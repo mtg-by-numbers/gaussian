@@ -1,0 +1,88 @@
+# Four seats. A real red 1/1 card with encore {3}{R} (Oracle id
+# 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8) is activated from p1's graveyard while
+# a real creature (Oracle id 2acb15bd-6c89-4ff3-ab32-beac67e9c88a) adds a 1/1
+# Frog token to the tokens its controller creates (CR 614.1a, 111.1). Four
+# tokens are made: three copies, one for each opponent, and the Frog, which is
+# not a copy (CR 702.141a). Only a copy is paired with an opponent, given haste
+# and the requirement, and sacrificed at the end step; the Frog stays.
+scenario encore-with-an-extra-token-replacement-keeps-the-extra-token-out-of-the-copies
+cites 702.141a 614.1a
+source cr-rule 702.141a
+seats 4
+format commander
+tag combat keyword oracle multiplayer token
+def "Stand-in Raider" oracle 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8
+def "Stand-in Frog Lender" oracle 2acb15bd-6c89-4ff3-ab32-beac67e9c88a
+
+[setup]
+card p1 graveyard "Stand-in Raider" as @enc
+card p1 battlefield "Stand-in Frog Lender" as @lender sick
+await-copy @a @enc
+await-copy @b @enc
+await-copy @c @enc
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @enc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @enc exile
+tokens p1 4 creature
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-not-offered
+offered attack @a p2
+
+[actions]
+p1 attack @a p2
+
+[expect]
+done-not-offered
+offered attack @b p3
+
+[actions]
+p1 attack @b p3
+
+[expect]
+done-not-offered
+offered attack @c p4
+
+[actions]
+p1 attack @c p4
+
+[expect]
+decision p1 priority attackers
+
+[actions]
+p1 pass-to p1 end
+
+[expect]
+tokens p1 4 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 1 creature
+decision p1 trigger-order
