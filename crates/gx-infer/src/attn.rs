@@ -41,9 +41,9 @@ pub mod net;
 mod stage1;
 
 pub use model::{Attn, Layers};
-pub use net::{AttnArch, test_net, test_net_cfg, write_net};
+pub use net::{AttnArch, test_net, test_net_cfg, test_net_cfg_front, write_net};
 
-use gx_encode::rows::v3::{FRONT_V3, GAME3_DIM, OBJ3_DIM, OPT3_DIM, SEAT3_DIM};
+use gx_encode::rows::v3::{FRONT_V3, GAME3_DIM, OBJ3_CARDLIB_DIM, OBJ3_DIM, OPT3_DIM, SEAT3_DIM};
 
 /// The architecture's registry name.
 pub const NAME: &str = "attn";
@@ -55,6 +55,9 @@ pub const FRONT: u32 = FRONT_V3;
 /// [`FRONT`]'s features with every fact absent, whatever the view carries. The
 /// trainer writes it, so a net reads in play what it read in training.
 pub const FRONT_NO_FACTS: u32 = 5;
+/// The front end of an `attn/1` net augmented with a frozen 64D card-library
+/// vector appended to each known object's `rows/3` row (`72 + 64 = 136` bytes).
+pub const FRONT_CARDLIB: u32 = 6;
 /// The encoder schema name `attn/1` pins.
 pub const ENCODER: &str = "rows/2";
 
@@ -207,8 +210,18 @@ impl Cfg {
         Ok(cfg)
     }
 
-    /// Expected `(kind, k, n)` for all [`LAYER_COUNT`] `LAYR` entries.
+    /// Expected `(kind, k, n)` for all [`LAYER_COUNT`] `LAYR` entries at [`FRONT`].
     pub fn shapes(&self) -> [(u8, u32, u32); LAYER_COUNT] {
+        self.shapes_for_front(FRONT)
+    }
+
+    /// Expected `(kind, k, n)` for all [`LAYER_COUNT`] `LAYR` entries at `front`.
+    pub fn shapes_for_front(&self, front: u32) -> [(u8, u32, u32); LAYER_COUNT] {
+        let obj_dim = if front == FRONT_CARDLIB {
+            OBJ3_CARDLIB_DIM as u32
+        } else {
+            OBJ3_DIM as u32
+        };
         let (k, d, ds, ht, do_, dp) = (
             self.k_latents as u32,
             self.d_model as u32,
@@ -219,7 +232,7 @@ impl Cfg {
         );
         [
             (KIND_CONFIG, 0, 8),
-            (KIND_DENSE, OBJ3_DIM as u32, d),
+            (KIND_DENSE, obj_dim, d),
             (KIND_LATENTS, k, d),
             (KIND_DENSE, d, d),
             (KIND_DENSE, d, d),

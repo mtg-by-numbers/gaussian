@@ -541,3 +541,73 @@ fn one_fitted_scratch_serves_two_nets_like_their_own() {
         assert_eq!(got, want, "a fitted scratch gives its own net's output");
     }
 }
+
+#[test]
+fn front_cardlib_passes_kit_simd_and_shared_scratch_with_front3() {
+    use gx_infer::attn::{Cfg, FRONT_CARDLIB, test_net_cfg_front};
+
+    let b6 = test_net_cfg_front(71, 4, Cfg::DEFAULT, FRONT_CARDLIB, None);
+    let m_scalar = loaded(&b6, Level::SCALAR).expect("scalar cardlib loads");
+    let m_fast = loaded(&b6, Level::detect()).expect("fast cardlib loads");
+
+    // Full kit conformance (zero alloc, batch == single, rotations, bounds).
+    check(m_fast.as_ref(), &ROWS_2, &[]).expect("FRONT_CARDLIB passes kit");
+
+    // Scalar vs detected SIMD parity + cold-vs-warm ObjCache parity.
+    let x = fixed(&ROWS_2, 0);
+    let mut s_scalar = Scratch::new(m_scalar.info());
+    let mut s_fast = Scratch::new(m_fast.info());
+    let mut out_scalar = vec![0i32; m_scalar.info().out_cells()];
+    let mut out_cold = vec![0i32; m_fast.info().out_cells()];
+    let mut out_warm = vec![0i32; m_fast.info().out_cells()];
+    m_scalar
+        .eval(
+            &x.obs(),
+            m_scalar.info().all(),
+            &mut s_scalar,
+            &mut Out {
+                cells: &mut out_scalar,
+            },
+        )
+        .expect("scalar");
+    m_fast
+        .eval(
+            &x.obs(),
+            m_fast.info().all(),
+            &mut s_fast,
+            &mut Out {
+                cells: &mut out_cold,
+            },
+        )
+        .expect("cold");
+    m_fast
+        .eval(
+            &x.obs(),
+            m_fast.info().all(),
+            &mut s_fast,
+            &mut Out {
+                cells: &mut out_warm,
+            },
+        )
+        .expect("warm");
+    assert_eq!(out_cold, out_scalar, "FRONT_CARDLIB SIMD matches scalar");
+    assert_eq!(out_warm, out_scalar, "FRONT_CARDLIB ObjCache warm matches cold");
+
+    // One Scratch shared across FRONT (72B) and FRONT_CARDLIB (136B) nets.
+    let b3 = test_net(73, 4, None);
+    let m3 = loaded(&b3, Level::detect()).expect("front=3 loads");
+    let mut shared = Scratch::default();
+    for m in [&m3, &m_fast, &m3, &m_fast] {
+        shared.fit(m.info());
+        let mut own = Scratch::new(m.info());
+        let (mut got, mut want) = (
+            vec![0i32; m.info().out_cells()],
+            vec![0i32; m.info().out_cells()],
+        );
+        m.eval(&x.obs(), m.info().all(), &mut shared, &mut Out { cells: &mut got })
+            .expect("shared");
+        m.eval(&x.obs(), m.info().all(), &mut own, &mut Out { cells: &mut want })
+            .expect("own");
+        assert_eq!(got, want, "shared scratch across front=3 and front=6 matches");
+    }
+}

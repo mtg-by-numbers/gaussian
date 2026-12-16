@@ -131,8 +131,10 @@ for every seat. `gx-infer`'s model kit and `gxnet kit` check them on a file.
 card text) and the option rows name what an option does. `attn/1` pools the object rows through a
 few learned latents with multi-head attention, then a trunk and the value, policy and auxiliary
 heads; its sizes (`k_latents`, `d_model`, `n_heads`, `d_seat`, `h_trunk`, `d_opt`, `d_pol`) are
-checked at load. The file says whether the net was trained on card facts (front end 3) or without
-them (5, a fit without `--cards`), and one trained without reads none in play. Neither has been shown to make the bot stronger; see H5 in [what we want to test](#what-we-want-to-test-and-why).
+checked at load. The file says whether the net was trained on card facts (front end 3), without
+them (5, a fit without `--cards`), or with card facts plus a frozen 64-byte `u7` per-card library
+projection (6, `FRONT_CARDLIB`, loaded from `GX_CARDLIB` in `GXCL` v1 format so new cards swap in
+without retraining); one trained without facts reads none in play. Neither 3 nor 5 alone has been shown to make the bot stronger; see H5 in [what we want to test](#what-we-want-to-test-and-why).
 
 ### Training from zero
 

@@ -197,6 +197,39 @@ pub fn encode_view_v3_edges(
     encode_view_v3_with_edges(v, p, facts, out, edges)
 }
 
+/// Expands `objs` encoded `rows/3` object rows in-place from stride [`OBJ3_DIM`] (72)
+/// to [`super::OBJ3_CARDLIB_DIM`] (136), appending each known object's frozen 64D
+/// card-library vector from `facts` (or zeros when unknown / absent). Zero allocation.
+pub fn expand_objs_cardlib_view(
+    v: &SeatView<'_>,
+    objs: usize,
+    facts: Option<&CardFacts>,
+    objs_buf: &mut [u8],
+) {
+    let dim_in = OBJ3_DIM;
+    let dim_out = super::OBJ3_CARDLIB_DIM;
+    let mut cards = [0u16; MAX_OBJECTS as usize];
+    v.for_each_v3_slot(objs, |i, _place, s, known, _ch, _attached| {
+        if known && i < cards.len() {
+            cards[i] = s.card;
+        }
+    });
+    for i in (0..objs).rev() {
+        let src0 = i * dim_in;
+        let dst0 = i * dim_out;
+        objs_buf.copy_within(src0..src0 + dim_in, dst0);
+        let tail = &mut objs_buf[dst0 + dim_in..dst0 + dim_out];
+        let card = cards[i];
+        if card != 0
+            && let Some(vec) = facts.and_then(|f| f.card_vec(card))
+        {
+            tail.copy_from_slice(vec);
+        } else {
+            tail.fill(0);
+        }
+    }
+}
+
 fn copy_attached_edges(objs: usize, attached: &[u16], e: &mut EdgesV3<'_>) {
     for (dst, &h) in e.obj_attached[..objs].iter_mut().zip(&attached[..objs]) {
         *dst = if usize::from(h) < objs { h } else { NO_OBJ };

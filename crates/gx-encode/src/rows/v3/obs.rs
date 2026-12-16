@@ -104,6 +104,38 @@ pub fn encode_obs_v3_edges(
     })
 }
 
+/// Expands `objs` encoded `rows/3` object rows in-place from stride [`OBJ3_DIM`] (72)
+/// to [`super::OBJ3_CARDLIB_DIM`] (136), appending each known object's frozen 64D
+/// card-library vector from `facts` (or zeros when unknown / absent). Zero allocation.
+pub fn expand_objs_cardlib_obs(
+    cells: &[i32],
+    objs: usize,
+    facts: Option<&CardFacts>,
+    objs_buf: &mut [u8],
+) {
+    let objs_off = ROWS_2.offset(2);
+    let ow = usize::from(OBJECT2_W);
+    let dim_in = OBJ3_DIM;
+    let dim_out = super::OBJ3_CARDLIB_DIM;
+    for i in (0..objs).rev() {
+        let r = &cells[objs_off + i * ow..objs_off + (i + 1) * ow];
+        let card = u16::try_from(r[2]).unwrap_or(0);
+        let known = r[3] & 1 != 0;
+        let src0 = i * dim_in;
+        let dst0 = i * dim_out;
+        objs_buf.copy_within(src0..src0 + dim_in, dst0);
+        let tail = &mut objs_buf[dst0 + dim_in..dst0 + dim_out];
+        if known
+            && card != 0
+            && let Some(vec) = facts.and_then(|f| f.card_vec(card))
+        {
+            tail.copy_from_slice(vec);
+        } else {
+            tail.fill(0);
+        }
+    }
+}
+
 fn write_obs_game(g: &[i32], out: &mut [u8; GAME3_DIM]) {
     out[0] = clamp7(i64::from(g[0]) * 4);
     out[1] = clamp7(i64::from(g[1]) * 8);

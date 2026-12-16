@@ -6,14 +6,14 @@ use gx_encode::SeatView;
 use gx_encode::facts::CardFacts;
 use gx_encode::rows::ROWS_2;
 use gx_encode::rows::v3::{
-    EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OPT3_DIM, OutV3, SEAT3_DIM, SEATS3, encode_obs_v3,
-    encode_view_v3_with,
+    EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM, OutV3, SEAT3_DIM, SEATS3,
+    encode_obs_v3, encode_view_v3_with, expand_objs_cardlib_obs, expand_objs_cardlib_view,
 };
 use gx_encode::view::Pending;
 use gx_simd::{Level, ShapeError, pool_max, pool_sum};
 
 use crate::attn::stage1::{MAX_OBJS, Stage1Bufs, weighted_sum_8, weighted_sum_8_packed};
-use crate::attn::{Cfg, FRONT_NO_FACTS, LayerNorm, requant_i8};
+use crate::attn::{Cfg, FRONT_CARDLIB, FRONT_NO_FACTS, LayerNorm, requant_i8};
 use crate::fixed::{softmax_q16, softmax_q16_with_scratch};
 use crate::mlp::Dense;
 use crate::model::{
@@ -75,8 +75,13 @@ pub struct Attn {
     facts: Option<Arc<CardFacts>>,
 }
 
-/// Computes the scratch byte count required for `cfg`.
+/// Computes the scratch byte count required for `cfg` at default `rows/3` width.
 pub fn scratch_bytes(c: &Cfg) -> usize {
+    scratch_bytes_for(c, OBJ3_DIM)
+}
+
+/// Computes the scratch byte count required for `cfg` at object row width `obj_w`.
+pub fn scratch_bytes_for(c: &Cfg, obj_w: usize) -> usize {
     let d = c.d_model;
     let k = c.k_latents;
     let ds = c.d_seat;
@@ -85,7 +90,7 @@ pub fn scratch_bytes(c: &Cfg) -> usize {
     let dp = c.d_pol;
 
     let bytes = MAX_SEATS * SEAT3_DIM
-        + Stage1Bufs::scratch_bytes(d)
+        + Stage1Bufs::scratch_bytes(d, obj_w)
         + MAX_OBJS
         + MAX_OPTS * OPT3_DIM
         + k * d // attn_out
@@ -180,7 +185,7 @@ struct Work<'s> {
 }
 
 impl<'s> Work<'s> {
-    fn new(s: &'s mut Scratch, c: &Cfg) -> Work<'s> {
+    fn new(s: &'s mut Scratch, c: &Cfg, obj_w: usize) -> Work<'s> {
         let (mut cells, mut bytes, obj_cache, opt_refs, opt_seats) = s.parts_with_cache();
         let d = c.d_model;
         let k = c.k_latents;
@@ -196,7 +201,7 @@ impl<'s> Work<'s> {
 
         Work {
             seats_u7: take(&mut bytes, MAX_SEATS * SEAT3_DIM),
-            s1: Stage1Bufs::take(&mut bytes, obj_cache, d),
+            s1: Stage1Bufs::take(&mut bytes, obj_cache, d, obj_w),
             groups: take(&mut bytes, MAX_OBJS),
             opts_u7: take(&mut bytes, MAX_OPTS * OPT3_DIM),
             attn_out: take(&mut bytes, k * d),
@@ -258,7 +263,7 @@ impl Attn {
         level: Level,
     ) -> Attn {
         info.scratch = scratch_cells(&l.cfg) as u32;
-        info.scratch_bytes = scratch_bytes(&l.cfg) as u32;
+        info.scratch_bytes = scratch_bytes_for(&l.cfg, l.obj_in.k) as u32;
         Attn {
             info,
             level,
@@ -280,6 +285,11 @@ impl Attn {
     /// Whether the net was trained on card facts; without them it reads none.
     fn reads_facts(&self) -> bool {
         self.info.front != FRONT_NO_FACTS
+    }
+
+    /// Whether the net appends a frozen 64D card-library vector to each object row.
+    fn uses_cardlib(&self) -> bool {
+        self.info.front == FRONT_CARDLIB
     }
 
     /// The model's configuration.
@@ -660,7 +670,7 @@ impl Attn {
         out: &mut Out<'_>,
     ) -> Result<usize, EvalError> {
         self.info.check_call(want, s, out)?;
-        let mut w = Work::new(s, &self.l.cfg);
+        let mut w = Work::new(s, &self.l.cfg, self.l.obj_in.k);
         let mut game = [0u8; GAME3_DIM];
         let facts = v
             .facts()
@@ -679,6 +689,9 @@ impl Attn {
             };
             encode_view_v3_with(v, p, facts, &mut out_v3).map_err(|_| EvalError::Obs)?
         };
+        if self.uses_cardlib() {
+            expand_objs_cardlib_view(v, enc.objects, facts, w.s1.objs_u7);
+        }
         self.forward(&game, enc, want, &mut w, out)?;
         Ok(enc.options)
     }
@@ -698,8 +711,9 @@ impl Model for Attn {
     ) -> Result<(), EvalError> {
         self.info.check_call(want, s, out)?;
         x.check(&ROWS_2).map_err(|_| EvalError::Obs)?;
-        let mut w = Work::new(s, &self.l.cfg);
+        let mut w = Work::new(s, &self.l.cfg, self.l.obj_in.k);
         let mut game = [0u8; GAME3_DIM];
+        let facts = self.facts.as_deref().filter(|_| self.reads_facts());
         let enc = {
             let mut out_v3 = OutV3 {
                 game: &mut game,
@@ -710,16 +724,12 @@ impl Model for Attn {
                 opt_refs: w.opt_refs,
                 opt_seats: w.opt_seats,
             };
-            encode_obs_v3(
-                x.cells,
-                x.rows,
-                x.options,
-                x.n,
-                self.facts.as_deref().filter(|_| self.reads_facts()),
-                &mut out_v3,
-            )
-            .map_err(|_| EvalError::Obs)?
+            encode_obs_v3(x.cells, x.rows, x.options, x.n, facts, &mut out_v3)
+                .map_err(|_| EvalError::Obs)?
         };
+        if self.uses_cardlib() {
+            expand_objs_cardlib_obs(x.cells, enc.objects, facts, w.s1.objs_u7);
+        }
         self.forward(&game, enc, want, &mut w, out)
     }
 

@@ -263,6 +263,11 @@ impl FaceFacts {
     }
 }
 
+mod cardlib;
+
+use cardlib::global_cardlib;
+pub use cardlib::{CARDLIB_DIM, CardLib};
+
 /// Every card face's facts, built once (`CardFacts::build`) and read-only
 /// afterwards; a policy may share one table among its bots.
 ///
@@ -276,6 +281,11 @@ pub struct CardFacts {
     /// Each card's [`card_key`] by card id (index 0 unused); empty when the
     /// program's owner gave none ([`CardFacts::with_keys`]).
     keys: Vec<i32>,
+    /// Per-card frozen library vector indexed by card id (index 0 zeros),
+    /// populated by [`CardFacts::with_cardlib`] or `GX_CARDLIB` in [`CardFacts::with_keys`].
+    cardlib: Vec<[u8; CARDLIB_DIM]>,
+    /// Frozen card library basis hash (`0` when absent).
+    cardlib_hash: u64,
 }
 
 /// A card's key: the same number in every program, for encoders that name
@@ -302,6 +312,9 @@ impl CardFacts {
             return Err("card keys: a key below 1");
         }
         self.keys = core::iter::once(0).chain(keys.iter().copied()).collect();
+        if let Some(lib) = global_cardlib() {
+            self = self.with_cardlib(lib);
+        }
         Ok(self)
     }
 
@@ -334,6 +347,8 @@ impl CardFacts {
             rows,
             index,
             keys: Vec::new(),
+            cardlib: Vec::new(),
+            cardlib_hash: 0,
         }
     }
 
