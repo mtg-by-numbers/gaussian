@@ -30,6 +30,7 @@ use gx_ir::value::Value;
 pub(super) fn line(
     colours: &[Mana],
     count: &Value,
+    class: u8,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
@@ -43,7 +44,7 @@ pub(super) fn line(
         let ty = m as u8;
         offs.push(c.words.len());
         c.words
-            .push(u32::from(u16::from(ty) << 8 | GENERIC << 12) | 1 << 16);
+            .push(u32::from(class) | u32::from(u16::from(ty) << 8 | GENERIC << 12) | 1 << 16);
         c.adds.push((ty, 0));
     }
     let (w, d, e) = (t.reg()?, t.reg()?, t.reg()?);
