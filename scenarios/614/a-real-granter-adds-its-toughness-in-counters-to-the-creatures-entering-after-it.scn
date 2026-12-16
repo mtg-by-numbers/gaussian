@@ -1,0 +1,37 @@
+# Four seats. A real creature (Oracle id c0891157-f3dd-4866-866f-fd13e9be9633)
+# makes each other creature its controller puts onto the battlefield enter with
+# additional +1/+1 counters equal to its toughness (CR 614.1c, 614.12, 208.1).
+# With a +1/+1 counter on it its toughness is 2, so the creature p1 casts enters
+# with 2.
+scenario a-real-granter-adds-its-toughness-in-counters-to-the-creatures-entering-after-it
+cites 614.1c 614.12 208.1
+source cr-rule 614.1c
+seats 4
+format commander
+tag replace entry counters oracle multiplayer
+def "Stand-in Weaver" oracle c0891157-f3dd-4866-866f-fd13e9be9633
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Weaver" counter +1/+1 1 as @weaver
+card p1 hand "Moss Bear" as @mine
+mana p1 {1}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mine battlefield
+counter @mine +1/+1 2
+power @mine 4
+counter @weaver +1/+1 1

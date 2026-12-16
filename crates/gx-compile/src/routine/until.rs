@@ -93,8 +93,11 @@ pub(super) fn exile(
     if is_group(s, d, end, t) {
         return exile_group(c, t);
     }
+    if is_zone(s, d, end, t) {
+        return exile_zone(s, c, t);
+    }
     let objs = exile_objs(s, d, &refused)?;
-    if t.batched || objs.iter().any(|o| matches!(o, ObjRef::Source)) {
+    if t.batched || (!end && objs.iter().any(|o| matches!(o, ObjRef::Source))) {
         return Err(refused());
     }
     let resolved: Vec<String> = objs
@@ -302,6 +305,29 @@ fn exile_held(resolved: &[String], t: &mut Text<'_>) -> Result<(), Refusal> {
     t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
     for o in resolved {
         t.lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+    }
+    m1p::delayed::exile_held(reg, t)
+}
+
+/// Whether the exile is `Move(Zone, Exile)` returned at the next end step.
+fn is_zone(s: &ObjSet, d: Destination, end: bool, t: &Text<'_>) -> bool {
+    end && !t.batched && d == Destination::Exile && matches!(s, ObjSet::Zone { .. })
+}
+
+/// CR 603.7c, 608.2f: exiling a zone set and returning it at the next end step
+/// collects the matching permanents, exiles them in one batch, and makes one
+/// held delayed return over the exiled set.
+fn exile_zone(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let reg = super::sacrifice::free_set(t, "delay")?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    let mark = t.next;
+    super::mill_this_way::collect_into(s, reg, c, t)?;
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    if crate::toggle::on("zone-return-next-end-dropped") {
+        t.lines.push(format!("MOVE_SET s{reg}, #5, #3"));
+        t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
+        return Ok(());
     }
     m1p::delayed::exile_held(reg, t)
 }

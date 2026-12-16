@@ -122,6 +122,15 @@ group! {
     /// A later instruction reads a payment of any amount as 1 when anything
     /// was paid, not as the number paid (wrong, CR 107.14).
     PayAnyPerformedIsFlag,
+    /// A delayed trigger over a moved set holds nothing, so the exiled object
+    /// never returns at the next end step (wrong, CR 603.7c).
+    HeldMovedEmpty,
+    /// A delayed trigger over a searched-and-put permanent holds nothing, so
+    /// it is never exiled at the next end step (wrong, CR 603.7c, 400.7).
+    HeldSearchPutEmpty,
+    /// A zone exile with a next-end-step return drops its delayed trigger, so
+    /// the exiled creatures never return (wrong, CR 603.7c, 610.3).
+    ZoneReturnNextEndDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -329,6 +338,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.14"],
         &["a-real-payment-of-any-amount-of-energy-deals-that-much"],
     ),
+    (
+        M::HeldMovedEmpty,
+        &["603.7c"],
+        &["a-real-gift-blink-returns-with-a-counter-at-the-next-end-step"],
+    ),
+    (
+        M::HeldSearchPutEmpty,
+        &["603.7c"],
+        &["a-real-search-put-exiles-the-found-creature-at-the-next-end-step"],
+    ),
+    (
+        M::ZoneReturnNextEndDropped,
+        &["603.7c"],
+        &["a-real-zone-exile-returns-all-your-creatures-at-the-next-end-step"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -376,6 +400,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnergyCostPaysNothing, "gx-compile::layout::parts::legs"),
     (M::PayAnyPerformedIsFlag, "gx-compile::routine::pay_any"),
     (M::TakeInitiativeMakesMonarch, "gx-compile::routine::seam"),
+    (M::HeldMovedEmpty, "gx-compile::routine::delayed_trigger"),
+    (M::HeldSearchPutEmpty, "gx-compile::routine::delayed_trigger"),
+    (M::ZoneReturnNextEndDropped, "gx-compile::routine::until"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -416,5 +443,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::EnergyGainIsOne => "energy-gain-is-one",
         M::EnergyCostPaysNothing => "energy-cost-pays-nothing",
         M::PayAnyPerformedIsFlag => "pay-any-performed-is-flag",
+        M::HeldMovedEmpty => "held-moved-empty",
+        M::HeldSearchPutEmpty => "held-search-put-empty",
+        M::ZoneReturnNextEndDropped => "zone-return-next-end-dropped",
     }
 }

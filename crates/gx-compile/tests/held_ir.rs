@@ -168,3 +168,31 @@ fn a_held_event_destination_is_followed() {
     let at = |x: Opcode| got.iter().position(|&c| c == x as u16).expect("op");
     assert!(at(Opcode::SetAdd) < at(Opcode::Delay));
 }
+
+/// CR 603.7c, 400.7, 608.2c: a delayed trigger holding `ObjSet::Moved(k)` of a
+/// search's put onto the battlefield copies the scalar register the put left
+/// into a held set register.
+#[test]
+fn a_held_moved_from_search_put_reads_its_register() {
+    use gx_ir::filter::{CardType, Filter};
+    use gx_ir::library::{Chosen, Dest, Library};
+    let search = Effect::Library(Box::new(Library::Search {
+        searcher: PlayerRef::You,
+        owner: PlayerRef::You,
+        filter: Filter::Type(CardType::Creature),
+        max: 1,
+        exact: false,
+        into: 0,
+    }));
+    let put = Effect::Library(Box::new(Library::Put {
+        from: Chosen::Selected(0),
+        to: Dest::Battlefield,
+        tapped: false,
+        controller: PlayerRef::You,
+    }));
+    let got = ops(vec![search, put, holding(ObjSet::Moved(1))], false)
+        .expect("search put + held delayed trigger compiles");
+    let at = |x: Opcode| got.iter().position(|&c| c == x as u16).expect("op");
+    assert!(at(Opcode::PutOntoBattlefield) < at(Opcode::SetAdd));
+    assert!(at(Opcode::SetAdd) < at(Opcode::Delay));
+}

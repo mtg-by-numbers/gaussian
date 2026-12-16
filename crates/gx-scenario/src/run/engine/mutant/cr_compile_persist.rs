@@ -9,6 +9,8 @@ group! {
     /// The persisting production's words keep class 0, so its mana empties as any other (wrong,
     /// CR 106.4, 611.2a).
     PersistingWordsPlain,
+    /// The persisting counted production's words keep class 0 (wrong, CR 106.4, 611.2a).
+    CountedWordsPlain,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenario.
@@ -16,18 +18,29 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must kill on an
 /// `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::PersistingWordsPlain,
-    &["106.4"],
-    &["a-real-attack-trigger-mana-stays-until-the-cleanup-step"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::PersistingWordsPlain,
+        &["106.4"],
+        &["a-real-attack-trigger-mana-stays-until-the-cleanup-step"],
+    ),
+    (
+        M::CountedWordsPlain,
+        &["106.4"],
+        &["a-real-counted-mana-stays-through-the-next-step"],
+    ),
+];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[(M::PersistingWordsPlain, "gx-compile::routine::mana::persist")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::PersistingWordsPlain, "gx-compile::routine::mana::persist"),
+    (M::CountedWordsPlain, "gx-compile::routine::mana::persist"),
+];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::PersistingWordsPlain => "mana-persists-plain",
+        M::CountedWordsPlain => "mana-persists-counted-plain",
     }
 }

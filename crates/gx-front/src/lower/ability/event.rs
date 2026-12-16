@@ -300,6 +300,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("LeavesBattlefield")) => TriggerEvent::Leaves(objects()?),
         // CR 603.10b: "when this phases out"; looks back at the permanent.
         ("Object", Some("PhasesOut")) => TriggerEvent::PhasesOut(objects()?),
+        // CR 702.26a, 702.26c, 603.10: "when this phases in"; post-event check.
+        ("Object", Some("PhasesIn")) => TriggerEvent::PhasesIn(objects()?),
         // CR 701.37a: "when this creature becomes monstrous".
         ("Object", Some("BecomesMonstrous")) => TriggerEvent::BecomesMonstrous(objects()?),
         // CR 701.50f: "whenever a creature you control connives".

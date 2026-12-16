@@ -411,6 +411,16 @@ pub(super) fn step_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
         PlayerSet::One(PlayerRef::ControllerOf(ObjRef::AttachedToSource)) => {
             Ok(seat::HOST_CONTROLLER)
         }
+        _ => player_event_seat_of(p),
+    }
+}
+
+/// The player relation of a step, draw or life-change row: [`seat_of`]'s, or
+/// "enchanted player" (CR 303.4, 701.3a), which only these rows read
+/// (`gx-core::trigger::program`).
+pub(super) fn player_event_seat_of(p: &PlayerSet) -> Result<u8, Refusal> {
+    match p {
+        PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source)) => Ok(seat::HOST_PLAYER),
         _ => seat_of(p),
     }
 }

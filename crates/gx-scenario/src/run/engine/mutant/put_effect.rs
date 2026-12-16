@@ -22,10 +22,12 @@ const STEM: &str = "a-real-artifact-puts-every-graveyard-creature-onto-the-battl
 
 const ARRIVES: &str = "a-real-sorcery-destroys-all-creatures-and-returns-one-as-a-black-zombie";
 
+const TARGETS: &str = "a-real-sorcery-returns-x-cards-and-with-six-or-more-they-are-four-four-creatures";
+
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::EffectSkipped, &["613.1e", "701.8a"], &[STEM, ARRIVES]),
+    (M::EffectSkipped, &["613.1e", "701.8a", "611.2c"], &[STEM, ARRIVES, TARGETS]),
     (M::ColourAddDropped, &["613.1e"], &[STEM]),
 ];
 

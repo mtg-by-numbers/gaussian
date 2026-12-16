@@ -43,6 +43,23 @@ pub(super) fn line(
             amount,
             identity: false,
         } => pick(colours, *amount, class, c, t)?,
+        Effect::AddManaCounted { mana, per, count } => {
+            // Wrong engine: the counted words keep class 0.
+            let class = if crate::toggle::on("mana-persists-counted-plain") {
+                0
+            } else {
+                class
+            };
+            super::counted(*mana, *per, count, class, c, t)?;
+        }
+        Effect::AddManaCountedEach { colours, count } => {
+            let class = if crate::toggle::on("mana-persists-counted-plain") {
+                0
+            } else {
+                class
+            };
+            super::each::line(colours, count, class, c, t)?;
+        }
         Effect::AddManaMore(_) | Effect::AddManaRider(_) | Effect::AddManaWhenSpent(_) => {
             return Err("compile:mana persists restriction".into());
         }

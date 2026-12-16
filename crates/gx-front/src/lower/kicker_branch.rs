@@ -196,6 +196,8 @@ fn branch(v: &Value, paid: bool) -> Result<(Vec<Target>, Vec<Effect>), Refusal> 
         super::lanes::m1_t4::apply_distinct(&mut ts, &distinct, 0);
         return Ok((ts, program(&bd)?));
     }
+    let delayed = super::lanes::m1p_delayed::branch(v)?;
+    let v = delayed.as_ref().unwrap_or(v);
     let (ts, bd) = branch_parts(v, "kicker branch fields")?;
     Ok((ts, program(bd)?))
 }

@@ -21,6 +21,12 @@ group! {
     PhasesOutNoLookBack,
     /// A "phases out" row hears a permanent phasing in, not out (CR 603.10b).
     PhasesOutHearsPhaseIn,
+    /// A "phases in" row looks back in time (before the permanent exists
+    /// again), so its own trigger never fires (CR 603.10, 702.26c).
+    PhasesInLooksBack,
+    /// A "phases in" row hears a permanent phasing out, not in (CR 702.26a,
+    /// 702.26c).
+    PhasesInHearsPhaseOut,
     /// A "damage is prevented" row hears every damage dealt, so unprevented
     /// damage triggers it (CR 615.13).
     PreventedHearsDamage,
@@ -39,6 +45,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LosesIgnoresLeavingObjects, "loses-ignores-leaving-objects"),
     (M::PhasesOutNoLookBack, "phases-out-no-look-back"),
     (M::PhasesOutHearsPhaseIn, "phases-out-hears-phase-in"),
+    (M::PhasesInLooksBack, "phases-in-looks-back"),
+    (M::PhasesInHearsPhaseOut, "phases-in-hears-phase-out"),
     (M::PreventedHearsDamage, "prevented-hears-damage"),
     (
         M::ControlChangeReadsNewController,
@@ -85,12 +93,28 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PhasesOutNoLookBack,
         &["603.10b"],
-        &["a-permanent-phasing-out-triggers-its-own-phases-out-watcher"],
+        &[
+            "a-permanent-phasing-out-triggers-its-own-phases-out-watcher",
+            "a-real-cards-phase-out-trigger-fires-and-looks-back",
+        ],
     ),
     (
         M::PhasesOutHearsPhaseIn,
         &["603.10b"],
-        &["a-phases-out-watcher-hears-another-permanent-but-not-its-return"],
+        &[
+            "a-phases-out-watcher-hears-another-permanent-but-not-its-return",
+            "a-real-cards-phase-out-trigger-fires-and-looks-back",
+        ],
+    ),
+    (
+        M::PhasesInLooksBack,
+        &["702.26c"],
+        &["a-real-cards-phase-out-trigger-fires-and-looks-back"],
+    ),
+    (
+        M::PhasesInHearsPhaseOut,
+        &["702.26a", "702.26c"],
+        &["a-real-cards-phase-out-trigger-fires-and-looks-back"],
     ),
     (
         M::PreventedHearsDamage,
@@ -121,6 +145,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LosesIgnoresLeavingObjects, "gx-core::trigger::program"),
     (M::PhasesOutNoLookBack, "gx-view::trig_index"),
     (M::PhasesOutHearsPhaseIn, "gx-view::trig_index"),
+    (M::PhasesInLooksBack, "gx-view::trig_index"),
+    (M::PhasesInHearsPhaseOut, "gx-view::trig_index"),
     (M::PreventedHearsDamage, "gx-view::trig_index"),
     (M::ControlChangeReadsNewController, "gx-core::trigger"),
     (

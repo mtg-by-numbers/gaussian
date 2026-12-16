@@ -7,7 +7,7 @@
 //! modifiers, a self-replacement (CR 614.12). A counter amount is a
 //! constant, the X its spell was cast with (CR 107.3m), a count of the cards
 //! of a graveyard its controller owns (CR 122.6), a count of the permanents of
-//! a battlefield set, or the greatest power among them (CR 614.12, 208.1) or the sum of two counts (`sums`).
+//! a battlefield set (a grant's amount may also read the granting permanent: its toughness or its counters, `own`), or the greatest power among them (CR 614.12, 208.1) or the sum of two counts (`sums`).
 //!
 //! A `SourceEntering` replacement whose one instruction is `ModifyEvent` of the
 //! entry state `Prepared` lowers to `Ability::EntersPrepared` (CR 723.3a,
@@ -60,6 +60,7 @@
 
 mod escaped;
 mod haste;
+mod own;
 mod sums;
 use sums::{counts_own_yard, on_battlefield};
 
@@ -106,7 +107,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/15";
+pub const VERSION: &str = "enter/16";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -214,6 +215,9 @@ fn grant(objects: &Value, add: &Value) -> Result<Grant, Refusal> {
 /// `Zone` `Permanent` `Shared Battlefield` set with `Not(SameObject(EventSubject))`
 /// dropped from a top-level `AllOf` (CR 614.12).
 fn grant_amount(v: &Value) -> Result<Num, Refusal> {
+    if let Some(n) = own::amount(v) {
+        return n;
+    }
     match kind(v) {
         Some("Constant") => args(v)
             .int()

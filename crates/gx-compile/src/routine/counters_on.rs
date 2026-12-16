@@ -23,6 +23,9 @@
 //! cells (CR 122.1), for the source and the lone target alike.
 
 use super::{Compiled, Refusal, Text, counter, counter_test, each_obj, guards};
+
+#[path = "counters_whole.rs"]
+mod whole;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::{ObjRef, ObjSet};
@@ -53,6 +56,9 @@ pub(super) fn line(
             counter,
             count,
         } => counter::move_counters(*from, *to, *counter, count.as_ref(), c, t),
+        Effect::CountersWhole(on, counter, remove) => {
+            whole::line(on, *counter, *remove, alone, c, t)
+        }
         Effect::PutPlayerCounters {
             players,
             counter,

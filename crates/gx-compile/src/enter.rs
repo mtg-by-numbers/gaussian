@@ -27,9 +27,10 @@
 
 use crate::filter::{Refusal, Site, Subtypes, type_bit};
 use crate::routine::{set_filter, trigger_cond};
+use gx_ir::arith::Expr;
 use gx_ir::effect::{Body, Counter, Effect};
 use gx_ir::enter::{Choose, Entry, Grant as IrGrant};
-use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
 use gx_ir::flow::Cond as C;
 use gx_ir::value::Value;
 use gx_prog::enter::{Grant, copy, grant_flags};
@@ -479,7 +480,25 @@ fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
         return Err("engine:entry grant".into());
     }
     let counter = counter_id(g.counter)?;
+    let mut own = 0u8;
     let (n, per_types, per_subtype) = match &g.amount {
+        // CR 614.1c, 208.1, 122.1: the amount is read from the granting
+        // permanent once, before the batch is written (CR 614.12).
+        Value::Expr(e) => {
+            own = match &**e {
+                Expr::Of(Prop::Toughness, ObjRef::Source) => grant_flags::GRANTER_TOUGHNESS,
+                // Only its own kind: the engine reads the kind the grant adds.
+                Expr::CountersOn(Some(k), ObjRef::Source) if *k == g.counter => {
+                    grant_flags::GRANTER_COUNTERS
+                }
+                _ => return Err("engine:entry grant".into()),
+            };
+            // Wrong compile (CR 614.1c): the amount is dropped, one counter.
+            if crate::toggle::on("granter-amount-dropped") {
+                own = 0;
+            }
+            (1, 0, 0)
+        }
         Value::Fixed(n) => (
             u8::try_from(*n)
                 .ok()
@@ -517,11 +536,12 @@ fn compile_grant(g: &IrGrant, st: &Subtypes) -> Result<Grant, Refusal> {
         n,
         per_types,
         per_subtype,
-        flags: if who.chosen {
-            grant_flags::CHOSEN_TYPE
-        } else {
-            0
-        },
+        flags: own
+            | if who.chosen {
+                grant_flags::CHOSEN_TYPE
+            } else {
+                0
+            },
     })
 }
 

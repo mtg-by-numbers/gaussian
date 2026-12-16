@@ -176,10 +176,10 @@ impl<'a> ProgFilters<'a> {
         self.build(f, crate::filter::fills::REPLACEMENT)
     }
 
-    /// [`code`](Self::code) for a damage source, which may have left the
-    /// battlefield and is then read from its last-known characteristics alone
-    /// (CR 113.7a, 608.2h, 609.7): the site fills no counters.
+    /// [`code`](Self::code) for a damage source that may have left (CR 113.7a, 608.2h,
+    /// 609.7): a fact a departed source does not keep is refused by name.
     pub fn source(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        crate::routine::m1p::dmgrepl_any::left_source(f)?;
         self.build(f, crate::filter::fills::CHOICE)
     }
 
