@@ -159,6 +159,93 @@ impl Record {
         }
     }
 
+    /// An empty reusable record buffer for zero-allocation streaming conversion.
+    pub(crate) fn empty() -> Record {
+        Record {
+            seed: 0,
+            rotation: 0,
+            seat: 0,
+            end: End::Over,
+            keyed: false,
+            rows: Vec::new(),
+            cells: Vec::new(),
+            n: 0,
+            options: Vec::new(),
+            visits: Vec::new(),
+            root: Vec::new(),
+            shares: Vec::new(),
+            turn: 0,
+            end_turn: 0,
+            place2: Vec::new(),
+            left: Vec::new(),
+            opt_q: Vec::new(),
+            opt_prior: Vec::new(),
+            cand: Vec::new(),
+        }
+    }
+
+    /// Populates `self` in place from a borrowed [`train::fast::SampleView`] and
+    /// [`train::Ending`], reusing every `Vec`'s allocation across samples.
+    pub(crate) fn reuse_from_view(
+        &mut self,
+        s: &train::fast::SampleView<'_>,
+        g: &train::Ending,
+        keyed: bool,
+        q_weighted: &mut Vec<i128>,
+    ) {
+        let n_opts = usize::from(s.n);
+        self.visits.clear();
+        self.visits.resize(n_opts, 0);
+        self.opt_prior.clear();
+        self.opt_prior.resize(n_opts, 0);
+        q_weighted.clear();
+        q_weighted.resize(n_opts, 0);
+        self.cand.clear();
+        self.cand.resize(n_opts, false);
+        for c in s.cands {
+            let idx = usize::from(c.option);
+            if idx < n_opts {
+                self.cand[idx] = true;
+                self.visits[idx] = self.visits[idx].saturating_add(c.visits);
+                self.opt_prior[idx] = self.opt_prior[idx].saturating_add(c.prior);
+                if c.visits > 0 {
+                    q_weighted[idx] += i128::from(c.q) * i128::from(c.visits);
+                }
+            }
+        }
+        self.opt_q.clear();
+        self.opt_q.reserve(n_opts);
+        for (&v, &qw) in self.visits.iter().zip(q_weighted.iter()) {
+            self.opt_q.push(if v > 0 {
+                (qw / i128::from(v)).clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
+            } else {
+                0
+            });
+        }
+        self.seed = g.seed;
+        self.rotation = g.rotation;
+        self.seat = s.seat;
+        self.end = g.end;
+        self.keyed = keyed;
+        self.rows.clear();
+        self.rows.extend_from_slice(s.rows);
+        self.cells.clear();
+        self.cells.extend_from_slice(s.cells);
+        self.n = s.n;
+        self.options.clear();
+        self.options.extend_from_slice(s.options);
+        self.root.clear();
+        self.root.extend_from_slice(s.value);
+        self.shares.clear();
+        self.shares.extend_from_slice(&g.shares);
+        self.turn = s.turn;
+        self.end_turn = g.turn;
+        self.place2.clear();
+        self.place2.extend_from_slice(&g.place2);
+        self.left.clear();
+        self.left.extend_from_slice(&g.left);
+    }
+
     /// Whether this record came from a capped game with an explicit no-winner
     /// outcome (`End::Capped` and all-zero `shares`).
     pub fn is_no_winner(&self) -> bool {
@@ -181,12 +268,25 @@ impl Record {
     /// Writes this record's state cells into a reusable `ROWS_2.cells()` buffer.
     pub fn write_cells(&self, cells: &mut [i32]) {
         cells.fill(0);
+        self.write_cells_active(cells);
+    }
+
+    /// Writes only each block's counted rows into `cells` (skipping the full
+    /// trailing zero-fill when callers only read active rows `0..rows[i]`).
+    pub(crate) fn write_cells_active(&self, cells: &mut [i32]) {
         let mut at = 0;
         for (i, (b, &r)) in ROWS_2.blocks.iter().zip(&self.rows).enumerate() {
             let n = b.width() * usize::from(r);
             let src = self.cells.get(at..at + n).unwrap_or(&[]);
             if let Some(dst) = cells.get_mut(ROWS_2.offset(i)..ROWS_2.offset(i) + src.len()) {
                 dst.copy_from_slice(src);
+            }
+            // Block 0 (game) is read even when `rows[0] == 0`.
+            if i == 0
+                && src.is_empty()
+                && let Some(dst) = cells.get_mut(0..b.width())
+            {
+                dst.fill(0);
             }
             at += n;
         }
@@ -368,13 +468,13 @@ pub fn key(digests: &[u64]) -> u64 {
 }
 
 /// Whether a file was recorded with `rows/4`.
-fn keyed(h: &Header) -> bool {
+pub(crate) fn keyed(h: &Header) -> bool {
     h.encoder == ROWS_4.name
 }
 
 /// Refuses a file of another encoder than `rows/2` or `rows/4`, which has
 /// `rows/2`'s shape.
-fn check_header(h: &Header) -> Result<(), Refused> {
+pub(crate) fn check_header(h: &Header) -> Result<(), Refused> {
     let (name, hash) = if keyed(h) {
         (ROWS_4.name, ROWS_4.hash())
     } else {
