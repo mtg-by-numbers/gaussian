@@ -64,7 +64,14 @@ pub(super) fn of_slot<G: EmitStore>(
     addl: u16,
 ) -> Option<Leg> {
     let (card, face) = card_of(g, slot)?;
-    of_face(prog, card, face, addl)
+    // CR 601.2c, 119.4: else a per-target record's life, for the targets chosen.
+    of_face(prog, card, face, addl).or_else(|| {
+        let o = ObjRef {
+            slot,
+            incarnation: 0,
+        };
+        super::per_target::life_leg(g, prog, o)
+    })
 }
 
 fn card_of<G: EmitStore>(g: &mut G, slot: u16) -> Option<(u16, u8)> {

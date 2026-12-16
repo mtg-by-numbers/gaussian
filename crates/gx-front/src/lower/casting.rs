@@ -403,14 +403,28 @@ fn targets_beyond(v: &Value) -> Option<u8> {
 }
 
 /// A required additional cost repeated per target past `beyond` (CR 601.2c,
-/// 601.2f, 118.9d): mana parts only for now; any other part refuses
-/// `shape:per-target cost parts`.
+/// 601.2f, 118.9d): mana parts and at most one fixed positive life payment
+/// (CR 119.4, 118.3); any other part refuses `shape:per-target cost parts`.
 fn per_target_additional(parts: &[Value], beyond: u8) -> Result<Casting, Refusal> {
+    let bad = || shape("per-target cost parts");
     let mut out = Vec::with_capacity(parts.len());
+    let mut life = false;
     for p in parts {
         match only(p) {
             Some(("Mana", syms)) => out.push(CostPart::Mana(mana_part(syms)?)),
-            _ => return Err(shape("per-target cost parts")),
+            Some(("Life", n))
+                if !life && n.get("kind").and_then(Value::str) == Some("Constant") =>
+            {
+                let n = n.get("args").and_then(Value::int).ok_or_else(bad)?;
+                let n = i32::try_from(n)
+                    .ok()
+                    .filter(|&n| n > 0 && n <= i32::from(u16::MAX));
+                life = true;
+                out.push(CostPart::PayLife(gx_ir::value::Value::Fixed(
+                    n.ok_or_else(bad)?,
+                )));
+            }
+            _ => return Err(bad()),
         }
     }
     Ok(Casting::PerTarget {
