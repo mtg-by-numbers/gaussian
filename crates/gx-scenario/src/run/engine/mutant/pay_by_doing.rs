@@ -15,6 +15,11 @@ group! {
     PayByDoingRestUnconditional,
     /// The arm of "if you don't" is dropped: a no does nothing (wrong, CR 608.2c).
     PayByDoingElseDropped,
+    /// An optional pick of one card with an "if you don't" arm: the arm never
+    /// runs, a done or an empty pick does nothing (wrong, CR 608.2c, 608.2d).
+    PayByDoingPickElseNever,
+    /// The same pick: the arm runs after a card was picked too (wrong, CR 608.2c).
+    PayByDoingPickElseAlways,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -49,7 +54,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-may-put-it-on-the-library-declined-returns-it-to-the-hand",
             "a-real-target-opponent-may-have-you-draw-no-loses-life",
+            "a-real-may-pick-a-milled-land-declined-gets-a-counter",
         ],
+    ),
+    (
+        M::PayByDoingPickElseNever,
+        &["118.12", "608.2d"],
+        &[
+            "a-real-may-pick-a-milled-land-declined-gets-a-counter",
+            "a-real-may-pick-with-no-land-milled-asks-nothing-and-gets-a-counter",
+        ],
+    ),
+    (
+        M::PayByDoingPickElseAlways,
+        &["118.12"],
+        &["a-real-may-pick-a-milled-land-puts-it-in-hand-and-no-counter"],
     ),
 ];
 
@@ -58,6 +77,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PayByDoingNotAsked, "gx-front::lower::lanes::pay_by_doing"),
     (M::PayByDoingRestUnconditional, "gx-front::lower::lanes::pay_by_doing"),
     (M::PayByDoingElseDropped, "gx-front::lower::lanes::pay_by_doing"),
+    (M::PayByDoingPickElseNever, "gx-compile::routine::flow::may::pick"),
+    (M::PayByDoingPickElseAlways, "gx-compile::routine::flow::may::pick"),
 ];
 
 pub const fn toggle(m: M) -> &'static str {
@@ -65,5 +86,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PayByDoingNotAsked => "pay-by-doing-not-asked",
         M::PayByDoingRestUnconditional => "pay-by-doing-rest-unconditional",
         M::PayByDoingElseDropped => "pay-by-doing-else-dropped",
+        M::PayByDoingPickElseNever => "pay-by-doing-pick-else-never",
+        M::PayByDoingPickElseAlways => "pay-by-doing-pick-else-always",
     }
 }

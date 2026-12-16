@@ -6,6 +6,7 @@
 
 use super::{fill, hole, try_may_pick};
 
+mod pick;
 mod signal;
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text};
@@ -192,7 +193,11 @@ fn shortcut(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Option<Result<(), Refusal>> {
-    if otherwise.is_some() {
+    if let Some(other) = otherwise {
+        // CR 608.2d: one card chosen, the pick list is the question.
+        if let Some(e @ Effect::ChooseCards(_)) = super::up_to_one(steps).filter(|_| !t.batched) {
+            return Some(pick::line(&e, other, c, t));
+        }
         let pick = may_cast_shape(steps) || super::up_to_one(steps).is_some();
         return (pick || super::may_pay(steps).is_some())
             .then(|| Err("compile:may else pick".into()));

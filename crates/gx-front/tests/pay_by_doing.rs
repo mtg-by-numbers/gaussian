@@ -558,3 +558,72 @@ fn real_faces_of_a_payment_by_a_target_player_do_not_refuse_the_action() {
         assert!(seen > 0, "the release has {id}");
     }
 }
+
+const MILLED: [&str; 2] = ["2b6cb199-1564-4214-b24f-624dc962c907", "8134f3fd-197a-4b44-a370-311cc955dea3"];
+
+fn mill(n: u32) -> String {
+    eff("Mill", &format!(r#"{{"amount":{},"players":{}}}"#, constant(n), one(YOU)), 0)
+}
+
+/// A choice of one card of
+/// the milled cards (the `Transition` of effect 0) and its move.
+fn pick_milled(from: &str) -> Vec<String> {
+    let objects = format!(
+        r#"{{"kind":"Matching","args":{{"filter":{{"kind":"CardType","args":"Land"}},"objects":{from}}}}}"#
+    );
+    let count = format!(r#"{{"Exactly":{}}}"#, constant(1));
+    let choose = format!(r#"{{"constraints":[],"count":{count},"objects":{objects},"player":{YOU}}}"#);
+    let selected = r#"{"kind":"Selected","args":1}"#;
+    let put = format!(r#"{{"destination":{{"OwnersHand":{{"counters":[],"states":[]}}}},"objects":{selected},"qualifiers":[]}}"#);
+    vec![eff("ChooseObjects", &choose, 1), eff("Move", &put, NONE)]
+}
+
+fn after_mill() -> String {
+    r#"{"kind":"Transition","args":{"phase":"After","result":0}}"#.to_string()
+}
+
+fn counter() -> String {
+    let place = format!(
+        r#"{{"amount":{},"kind":{{"PowerToughness":[1,1]}},"recipients":{{"kind":"Objects","args":{{"kind":"One","args":{{"kind":"Source"}}}}}},"selection":null}}"#,
+        constant(1)
+    );
+    eff("PutCounters", &format!(r#"{{"placements":[{place}]}}"#), NONE)
+}
+
+/// The optional pick of a land card from the milled ones, else a
+/// +1/+1 counter": the pick of one milled card is the "may" (one pick list) and
+/// the second list is the else arm (CR 118.12, 608.2c, 608.2d).
+#[test]
+fn a_pick_among_milled_cards_with_an_else_arm_is_one_may_else() {
+    let pick = pay(&action_part(&pick_milled(&after_mill()), YOU), true, YOU);
+    let got = lowered(&[mill(3), pick.clone(), if_not_paid(&[counter()], &[])]).expect("lowers");
+    let first = lowered(&[mill(3)]).expect("the mill lowers");
+    let [Effect::Mill(..)] = first.as_slice() else { panic!("{first:?}") };
+    let [mill_fx, Effect::MayElse(arms)] = got.as_slice() else { panic!("a mill and one MayElse: {got:?}") };
+    assert_eq!(mill_fx, &first[0]);
+    assert!(matches!(arms[0].as_slice(), [Effect::ChooseCards(_)]), "{arms:?}");
+    assert_eq!(arms[1], lowered(&[counter()]).unwrap());
+    // "if you do" with a then arm and no else arm is a plain May over the pick and the rest
+    let got = lowered(&[mill(3), pick.clone(), if_paid(&[counter()], &[])]).expect("lowers");
+    assert!(matches!(got.as_slice(), [_, Effect::May(_)]), "{got:?}");
+    // a pick that reads no mill (a bare after-phase read of nothing) and a pick from the hand with an else arm stay refused
+    let hand_pick = pay(&action_part(&pick_milled(&hand()), YOU), true, YOU);
+    assert!(refused(&[mill(3), hand_pick, if_not_paid(&[counter()], &[])]).contains("CostPart::PlayerAction"));
+    // the payer is another player: refused
+    let other = pay(&action_part(&pick_milled(&after_mill()), YOU), true, CONTROLLER);
+    assert!(refused(&[mill(3), other, if_not_paid(&[counter()], &[])]).contains("CostPart::PlayerAction"));
+}
+
+/// The real faces of the milled pick lower.
+#[test]
+fn real_faces_of_a_pick_among_milled_cards_lower() {
+    let Some(fs) = faces(&MILLED) else { return };
+    for id in MILLED {
+        let mut seen = 0;
+        for f in fs.iter().filter(|f| f.oracle_id == id) {
+            seen += 1;
+            judged(f).unwrap_or_else(|e| panic!("{id} refused: {e:?}"));
+        }
+        assert!(seen > 0, "the release has {id}");
+    }
+}

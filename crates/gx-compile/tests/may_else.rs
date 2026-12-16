@@ -89,18 +89,32 @@ fn a_step_that_cannot_be_chosen_runs_the_second_list() {
     assert_eq!(to(&s[no]), other, "{s:#?}");
 }
 
-/// A "may" that is one pick list has no yes or no to read: no second list.
-#[test]
-fn a_pick_list_has_no_second_list() {
-    let pick = Effect::ChooseCards(Box::new(gx_ir::effect::ChooseCards {
+fn pick() -> Effect {
+    Effect::ChooseCards(Box::new(gx_ir::effect::ChooseCards {
         player: PlayerRef::You,
         set: ObjSet::Zone { zone: Zone::Hand, players: Some(you()), filter: Filter::Card },
         n: 1,
         upto: true,
         to: Some(gx_ir::effect::Destination::LibraryBottom),
         tapped: false,
-    }));
-    let err = compile(vec![], vec![Effect::MayElse(Box::new([vec![pick], vec![gain(1)]]))]);
+    }))
+}
+
+/// A "may" that is one pick list has no yes or no to ask (CR 608.2d): the list
+/// is the question, a done or nothing to pick is the no, and the second list
+/// runs when no card moved (CR 608.2c): `COUNT_SET` of the pick, a jump past
+/// the list on a card.
+#[test]
+fn a_pick_list_runs_the_second_list_when_no_card_moved() {
+    let c = compile(vec![], vec![Effect::MayElse(Box::new([vec![pick()], vec![gain(1)]]))]).unwrap();
+    let s = asm(&c);
+    assert!(!s.iter().any(|l| l.contains("CHOOSE_MAY")), "{s:#?}");
+    let (moved, count, over, other) = (at(&s, "MOVE_SET"), at(&s, "COUNT_SET"), at(&s, "JUMP_IF"), at(&s, "GAIN_LIFE"));
+    assert!(moved < count && count < over && over < other, "{s:#?}");
+    assert!(to(&s[over]) > other, "{s:#?}");
+    // a pick that is not one card of a set stays refused: it has no moved set to count
+    let put = Effect::PutFromHand { filter: Filter::Card, upto: 1, tapped: false };
+    let err = compile(vec![], vec![Effect::MayElse(Box::new([vec![put], vec![gain(1)]]))]);
     assert_eq!(err.err().as_deref(), Some("compile:may else pick"));
 }
 
