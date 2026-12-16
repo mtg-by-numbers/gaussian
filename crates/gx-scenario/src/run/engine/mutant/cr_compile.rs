@@ -165,6 +165,7 @@ impl super::Mutation {
             Self::CrCompilePreventEach(m) => Some(super::cr_compile_prevent_each::toggle(m)),
             Self::LookTaken(m) => Some(super::look_taken::toggle(m)),
             Self::TokenSized(m) => Some(super::token_sized::toggle(m)),
+            Self::ShuffleThisWay(m) => Some(super::shuffle_this_way::toggle(m)),
             Self::CdaSplit(m) => super::cda_split::toggle(m),
             Self::DefenderToughness(m) => super::defender_toughness::toggle(m),
             Self::Cr702RealA(m) => super::cr_702_real_a::toggle(m),
