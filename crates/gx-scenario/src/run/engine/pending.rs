@@ -326,17 +326,18 @@ impl<G: Layout> Game<G> {
             Topic::Library => "library",
         };
         // A modal trigger's mode is the `TriggerOrder` frame's announce stage
-        // (CR 603.3c); a spell's is the cast frame's (CR 601.2b).
+        // (CR 603.3c); its divided shares report `Asked::Share` (CR 603.3d,
+        // 601.2d) and are not modes. A spell's mode is the cast frame's (601.2b).
         let trigger = {
             let r = self.g.regions();
             ctl::frame_at(r.frames, r.control.used, dec.frame)
                 .is_some_and(|f| f.kind == FrameKind::TriggerOrder)
         };
-        let mode = (trigger && dec.topic == Topic::Announce)
-            || matches!(
-                gx_core::control::cast::asked(&mut *self.g, &self.prog, dec.frame),
-                Some(gx_core::control::cast::Asked::Mode)
-            );
+        let asked = gx_core::control::cast::asked(&mut *self.g, &self.prog, dec.frame);
+        let mode = (trigger
+            && dec.topic == Topic::Announce
+            && !matches!(asked, Some(gx_core::control::cast::Asked::Share)))
+            || matches!(asked, Some(gx_core::control::cast::Asked::Mode));
         let required = self
             .pending()?
             .and_then(|d| self.choose_frame_bounds(&d))

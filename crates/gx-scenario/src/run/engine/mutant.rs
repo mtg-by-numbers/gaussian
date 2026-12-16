@@ -467,10 +467,27 @@ impl<G: Layout> Game<G> {
         self.wrong_seat_answers(a)
     }
 
-    /// The legal index answered for the chosen `index` of `count`: a
+    /// The legal index answered for the chosen `index` of `dec`: a
     /// replacement choice (CR 616.1, `replace`), a target, an announcement
     /// or a share, as the mutation misreads it.
-    pub(super) fn mutate_choice(&self, index: u32, count: u32, replace: bool, kind: Kind) -> u32 {
+    pub(super) fn mutate_choice(
+        &mut self,
+        dec: &gx_core::control::Decision,
+        index: u32,
+        replace: bool,
+        kind: Kind,
+    ) -> u32 {
+        let count = u32::from(dec.count);
+        let kind = if kind == Kind::Verb
+            && self.mutation == Mutation::ShareShifted
+            && matches!(
+                gx_core::control::cast::asked(&mut *self.g, &self.prog, dec.frame),
+                Some(gx_core::control::cast::Asked::Share)
+            ) {
+            Kind::Share
+        } else {
+            kind
+        };
         if let Some(i) = self.mutation.ext_choice(index, count, kind) {
             return i;
         }

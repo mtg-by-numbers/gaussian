@@ -37,9 +37,13 @@ pub fn asked<G: EmitStore>(
     let (pc, o, seat, plan, part, cursor, flags, window) = {
         let r = g.regions();
         let f = super::super::frame_at(r.frames, r.control.used, at)?;
-        // An `Activate` frame asks a share as a divided spell does (CR 601.2d,
-        // 602.2b), and otherwise only at its mana window (601.2g).
-        if f.kind == FrameKind::Activate && f.pc == super::super::activate::stage::DIVIDE {
+        // An `Activate` or `TriggerOrder` frame asks a share as a divided spell
+        // does (CR 601.2d, 602.2b, 603.3d); `Activate` also asks at its mana
+        // window (601.2g).
+        if (f.kind == FrameKind::Activate && f.pc == super::super::activate::stage::DIVIDE)
+            || (f.kind == FrameKind::TriggerOrder
+                && f.pc >= super::super::trigger::targets::DIVIDE_BASE)
+        {
             return Some(Asked::Share);
         }
         let window = f.kind == FrameKind::Activate && f.pc == super::super::activate::stage::MANA;

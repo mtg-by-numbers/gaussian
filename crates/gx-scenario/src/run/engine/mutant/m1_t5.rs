@@ -28,6 +28,14 @@ group! {
     /// least 1 (CR 601.2d). Engine point `activate-share-may-be-zero` in
     /// `gx-core::control::activate::divide`.
     ActivateShareMayBeZero,
+    /// A triggered ability that divides an amount never writes the shares it
+    /// is answered, so each target is dealt 0 (CR 601.2d, 603.3d). Engine
+    /// point `trigger-share-dropped` in `gx-core::control::trigger::divide`.
+    TriggerShareDropped,
+    /// A triggered ability's share may be 0, though each target takes at
+    /// least 1 (CR 601.2d, 603.3d). Engine point `trigger-share-may-be-zero`
+    /// in `gx-core::control::trigger::divide`.
+    TriggerShareMayBeZero,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +44,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::DivideReadUncapped, "divide-read-uncapped"),
     (M::ActivateShareDropped, "activate-share-dropped"),
     (M::ActivateShareMayBeZero, "activate-share-may-be-zero"),
+    (M::TriggerShareDropped, "trigger-share-dropped"),
+    (M::TriggerShareMayBeZero, "trigger-share-may-be-zero"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -49,6 +59,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::DividedSharesSwapped,
         &["601.2d"],
         &[
+            "a-triggered-divided-damage-gives-each-chosen-target-its-share",
+            "a-triggered-divided-damage-keeps-the-other-shares-when-a-target-is-gone",
             "an-activated-divided-damage-gives-each-chosen-target-its-share",
             "an-activated-divided-damage-keeps-the-other-shares-when-a-target-is-gone",
             "a-real-divided-damage-gives-each-target-its-share",
@@ -70,6 +82,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.2b"],
         &["an-activated-divided-damage-gives-each-target-at-least-one"],
     ),
+    (
+        M::TriggerShareDropped,
+        &["603.3d"],
+        &["a-triggered-divided-damage-with-one-target-gives-it-the-whole-amount"],
+    ),
+    (
+        M::TriggerShareMayBeZero,
+        &["603.3d"],
+        &["a-triggered-divided-damage-gives-each-target-at-least-one"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -78,6 +100,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DivideReadUncapped, "gx-core::control::cast::divide"),
     (M::ActivateShareDropped, "gx-core::control::activate::divide"),
     (M::ActivateShareMayBeZero, "gx-core::control::activate::divide"),
+    (M::TriggerShareDropped, "gx-core::control::trigger::divide"),
+    (M::TriggerShareMayBeZero, "gx-core::control::trigger::divide"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
