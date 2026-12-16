@@ -53,6 +53,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-attach-it-declined-leaves-it-loose-and-gives-nothing",
             "a-real-may-attach-it-of-another-seat-asks-only-its-controller",
             "a-real-may-put-a-stun-counter-declined-puts-none",
+            "a-real-may-choose-a-colour-declined-gives-nothing",
+            "a-real-may-choose-a-colour-of-another-seat-asks-only-its-controller",
         ],
     ),
     (
