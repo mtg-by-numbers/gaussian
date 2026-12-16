@@ -142,7 +142,7 @@ pub mod dyn_code {
     /// quiet test reads the seats from [`super::MONARCH_SEATS_SHIFT`]. One bit
     /// for both codes: they read the same things.
     pub const HOST_MONARCH: u16 = 1 << 8;
-    /// `static_cond::YARD_AT_LEAST`, `YARD_TYPES_AT_LEAST` and `HAND_AT_LEAST`:
+    /// `static_cond::YARD_AT_LEAST`, `YARD_TYPES_AT_LEAST`, `YARD_SUBTYPE_AT_LEAST` and `HAND_AT_LEAST`:
     /// read which cards are in which graveyard or hand (slot `ZONE`,
     /// `INCARNATION`), their printed types (`CHARS_BASE`) and the source's
     /// controller (`CONTROLLER`). One bit for the three: they read the same
@@ -196,6 +196,7 @@ pub mod dyn_code {
             }
             static_cond::YARD_AT_LEAST
             | static_cond::YARD_TYPES_AT_LEAST
+            | static_cond::YARD_SUBTYPE_AT_LEAST
             | static_cond::HAND_AT_LEAST => YARD_AT_LEAST,
             static_cond::LINKED_CREATURE_CARD => LINKED_CREATURE_CARD,
             static_cond::TURN_HISTORY => TURN_HISTORY,
