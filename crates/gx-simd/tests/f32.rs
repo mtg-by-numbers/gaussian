@@ -423,3 +423,107 @@ fn non_finite_inputs_and_refusals() {
         "k = 0: the empty dot +0 plus the bias"
     );
 }
+
+#[test]
+fn to_u7_and_adam_step_equal_scalar_at_every_level() {
+    let mut vals = vec![
+        -10.0f32,
+        -0.0,
+        0.0,
+        0.5 / 127.0,
+        1.5 / 127.0,
+        2.5 / 127.0,
+        126.5 / 127.0,
+        1.0,
+        1.5,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NAN,
+    ];
+    for i in 0..150 {
+        vals.push((i as f32 - 5.0) / 127.0);
+    }
+    let mut want_u8 = vec![0u8; vals.len()];
+    let mut want_f32 = vec![0.0f32; vals.len()];
+    k::to_u7(Level::SCALAR, &vals, &mut want_u8).unwrap();
+    k::to_u7_f32(Level::SCALAR, &vals, &mut want_f32).unwrap();
+    for lv in Level::detect().available() {
+        let mut got_u8 = vec![0u8; vals.len()];
+        let mut got_f32 = vec![0.0f32; vals.len()];
+        k::to_u7(lv, &vals, &mut got_u8).unwrap();
+        k::to_u7_f32(lv, &vals, &mut got_f32).unwrap();
+        assert_eq!(got_u8, want_u8, "to_u7 {}", lv.name());
+        assert_eq!(bits(&got_f32), bits(&want_f32), "to_u7_f32 {}", lv.name());
+    }
+    let n = 131;
+    let mut r = Rng(777);
+    let p0 = r.vals(n);
+    let g0 = r.vals(n);
+    let m0 = r.vals(n);
+    let v0: Vec<f32> = (0..n).map(|_| r.val().abs()).collect();
+    for wd in [0.0f32, 0.02] {
+        let cfg = k::AdamCfg {
+            lr: 1e-3,
+            b1: 0.9,
+            b2: 0.999,
+            c1: 0.1,
+            c2: 0.001,
+            eps: 1e-8,
+            wd,
+        };
+        let (mut pw, mut mw, mut vw) = (p0.clone(), m0.clone(), v0.clone());
+        k::adam_step(Level::SCALAR, &mut pw, &g0, &mut mw, &mut vw, cfg).unwrap();
+        for lv in Level::detect().available() {
+            let (mut p, mut m, mut v) = (p0.clone(), m0.clone(), v0.clone());
+            k::adam_step(lv, &mut p, &g0, &mut m, &mut v, cfg).unwrap();
+            assert_eq!(bits(&p), bits(&pw), "adam p wd={wd} {}", lv.name());
+            assert_eq!(bits(&m), bits(&mw), "adam m wd={wd} {}", lv.name());
+            assert_eq!(bits(&v), bits(&vw), "adam v wd={wd} {}", lv.name());
+        }
+    }
+}
+
+#[test]
+fn large_gemm_shapes_equal_scalar_at_every_level() {
+    let mut r = Rng(12345);
+    for (m, k_dim, n) in [(17, 48, 64), (13, 256, 128), (23, 466, 128), (11, 128, 1)] {
+        let x = r.vals(m * k_dim);
+        let w = r.vals(n * k_dim);
+        let b = r.vals(n);
+        let dy = r.vals(m * n);
+        let d = Dims { m, k: k_dim, n };
+        let mut out_s = vec![0.0f32; m * n];
+        gemm(Level::SCALAR, &x, &w, Some(&b), d, &mut out_s).unwrap();
+        let mut dx_s = r.vals(m * k_dim);
+        let dx_init = dx_s.clone();
+        gemm_nn(
+            Level::SCALAR,
+            &dy,
+            &w,
+            Dims { m, k: n, n: k_dim },
+            &mut dx_s,
+        )
+        .unwrap();
+        let mut dw_s = r.vals(n * k_dim);
+        let dw_init = dw_s.clone();
+        gemm_tn(
+            Level::SCALAR,
+            &dy,
+            &x,
+            Dims { m: n, k: m, n: k_dim },
+            &mut dw_s,
+        )
+        .unwrap();
+        for lv in Level::detect().available() {
+            let mut out = vec![0.0f32; m * n];
+            gemm(lv, &x, &w, Some(&b), d, &mut out).unwrap();
+            assert_eq!(bits(&out), bits(&out_s), "gemm {d:?} {}", lv.name());
+            let mut dx = dx_init.clone();
+            gemm_nn(lv, &dy, &w, Dims { m, k: n, n: k_dim }, &mut dx).unwrap();
+            assert_eq!(bits(&dx), bits(&dx_s), "gemm_nn {d:?} {}", lv.name());
+            let mut dw = dw_init.clone();
+            gemm_tn(lv, &dy, &x, Dims { m: n, k: m, n: k_dim }, &mut dw).unwrap();
+            assert_eq!(bits(&dw), bits(&dw_s), "gemm_tn {d:?} {}", lv.name());
+        }
+    }
+}

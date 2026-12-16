@@ -195,6 +195,56 @@ pub fn ln_all(level: Level, x: &[f32], out: &mut [f32]) -> Result<(), ShapeError
     Ok(())
 }
 
+/// `out[i] = (x[i] * 127.0).round_ties_even().clamp(0.0, 127.0) as u8`.
+pub fn to_u7(level: Level, x: &[f32], out: &mut [u8]) -> Result<(), ShapeError> {
+    len("out", Some(x.len()), out.len())?;
+    run!(level, to_u7(x, out));
+    Ok(())
+}
+
+/// `out[i] = f32::from((x[i] * 127.0).round_ties_even().clamp(0.0, 127.0) as u8)`.
+pub fn to_u7_f32(level: Level, x: &[f32], out: &mut [f32]) -> Result<(), ShapeError> {
+    len("out", Some(x.len()), out.len())?;
+    run!(level, to_u7_f32(x, out));
+    Ok(())
+}
+
+/// Hyperparameters for one fused [`adam_step`] pass.
+#[derive(Clone, Copy, Debug)]
+pub struct AdamCfg {
+    /// Learning rate.
+    pub lr: f32,
+    /// First moment decay `b1`.
+    pub b1: f32,
+    /// Second moment decay `b2`.
+    pub b2: f32,
+    /// Bias correction `1 - b1^t`.
+    pub c1: f32,
+    /// Bias correction `1 - b2^t`.
+    pub c2: f32,
+    /// Denominator epsilon.
+    pub eps: f32,
+    /// Decoupled weight decay (`0.0` disables).
+    pub wd: f32,
+}
+
+/// One fused Adam / AdamW update pass over equal-length slices `p`, `g`, `m`, `v`.
+pub fn adam_step(
+    level: Level,
+    p: &mut [f32],
+    g: &[f32],
+    m: &mut [f32],
+    v: &mut [f32],
+    cfg: AdamCfg,
+) -> Result<(), ShapeError> {
+    let n = p.len();
+    len("g", Some(n), g.len())?;
+    len("m", Some(n), m.len())?;
+    len("v", Some(n), v.len())?;
+    run!(level, adam_step(p, g, m, v, cfg));
+    Ok(())
+}
+
 /// The first value that is NaN or infinite, refused by index.
 pub fn finite(x: &[f32]) -> Result<(), ShapeError> {
     match x.iter().position(|v| !v.is_finite()) {
@@ -480,6 +530,52 @@ pub(crate) mod spec {
     pub(crate) fn ln_all(x: &[f32], out: &mut [f32]) {
         for (o, v) in out.iter_mut().zip(x) {
             *o = super::ln(*v);
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn to_u7(x: &[f32], out: &mut [u8]) {
+        for (o, &v) in out.iter_mut().zip(x) {
+            *o = (v * 127.0).round_ties_even().clamp(0.0, 127.0) as u8;
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn to_u7_f32(x: &[f32], out: &mut [f32]) {
+        for (o, &v) in out.iter_mut().zip(x) {
+            *o = f32::from((v * 127.0).round_ties_even().clamp(0.0, 127.0) as u8);
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn adam_step(
+        p: &mut [f32],
+        g: &[f32],
+        m: &mut [f32],
+        v: &mut [f32],
+        c: super::AdamCfg,
+    ) {
+        let b1m = 1.0 - c.b1;
+        let b2m = 1.0 - c.b2;
+        if c.wd > 0.0 {
+            for (((pi, &gi), mi), vi) in p.iter_mut().zip(g).zip(m.iter_mut()).zip(v.iter_mut()) {
+                let m_new = c.b1 * *mi + b1m * gi;
+                let v_new = c.b2 * *vi + b2m * (gi * gi);
+                *mi = m_new;
+                *vi = v_new;
+                let mut w = *pi;
+                w -= c.lr * c.wd * w;
+                w -= c.lr * (m_new / c.c1) / ((v_new / c.c2).sqrt() + c.eps);
+                *pi = w;
+            }
+        } else {
+            for (((pi, &gi), mi), vi) in p.iter_mut().zip(g).zip(m.iter_mut()).zip(v.iter_mut()) {
+                let m_new = c.b1 * *mi + b1m * gi;
+                let v_new = c.b2 * *vi + b2m * (gi * gi);
+                *mi = m_new;
+                *vi = v_new;
+                *pi -= c.lr * (m_new / c.c1) / ((v_new / c.c2).sqrt() + c.eps);
+            }
         }
     }
 }
