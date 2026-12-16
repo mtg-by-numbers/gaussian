@@ -23,6 +23,12 @@
 //! payer, a second cost part and a second payment (or a read of one) in the
 //! list.
 //!
+//! The action may be the controller's choice of a colour that the steps after
+//! it read: the shared colour lane lowers the
+//! choice and the steps that read it to one pick list inside the `May`, so the
+//! question comes first and a no chooses nothing (CR 608.2c, 608.2d). The choice
+//! of another player keeps its refusal.
+//!
 //! "If you don't" is the same pair read the other way: the `If` is a `Not` of
 //! the payment, or has an `otherwise` arm of its own. The lane lowers that to
 //! one [`Effect::MayElse`] whose second list is what a no does, which also runs
@@ -89,6 +95,7 @@ const ACTIONS: &[&str] = &[
     "Move",
     "Discard",
     "Attach",
+    "ChooseValue",
 ];
 
 /// Nodes naming an object that is not the ability's own target or the one
@@ -239,6 +246,7 @@ fn action_ok(inst: &Value, aimed: Option<&Value>) -> bool {
         && own
         && aimed_at
         && a.get("players").is_none_or(who)
+        && a.get("choosers").is_none_or(who)
         && !holds_other(op, OBJECTS, None)
 }
 
@@ -349,7 +357,9 @@ fn other_payer(a: &Value, payer: &Value) -> Option<Vec<Value>> {
     } else {
         return None;
     };
-    (!body.is_empty() && body.iter().all(|i| action_ok(i, aimed))).then(|| body.to_vec())
+    // A choice is the controller's own: another payer's yes does not make it.
+    let own = !body.iter().any(|i| holds(i, "ChooseValue"));
+    (own && !body.is_empty() && body.iter().all(|i| action_ok(i, aimed))).then(|| body.to_vec())
 }
 
 /// The pair at `at`, if it is exactly one in `ins`.
