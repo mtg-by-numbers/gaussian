@@ -2,7 +2,7 @@
 //! an ability's are by the "up to" lane (`lanes::m1_t4`; CR 700.2c, 601.2c, 107.3a).
 
 use super::lanes::m1_t4::{
-    Allow, MAX_TARGETS, Var, field_mut, fixed_places, rewrite, spread_specs, var_of,
+    Allow, MAX_TARGETS, Var, field_mut, fixed_places, rewrite, spread_specs, var_of, variable,
 };
 use crate::json::Value;
 use gx_ir::effect::TargetCount;
@@ -19,7 +19,7 @@ pub type ModeSpread = (
 
 /// How many targets the words of mode announcement `ann` spread to, a variable
 /// word not counted (it takes what the modes leave of eight).
-pub fn mode_places(ann: &Value) -> usize {
+pub fn mode_places(ann: &Value, any_only: bool) -> usize {
     let Some(specs) = ann.get("targets").and_then(Value::arr) else {
         return 0;
     };
@@ -27,7 +27,7 @@ pub fn mode_places(ann: &Value) -> usize {
         per_player: false,
         fixed: true,
         var: true,
-        any_only: false,
+        any_only,
     };
     (0..specs.len())
         .filter(|&s| var_of(&specs[s], allow).is_none())
@@ -37,12 +37,12 @@ pub fn mode_places(ann: &Value) -> usize {
 
 /// Whether mode announcement `ann` has an "X target", "up to X target", or
 /// "any number of target" word.
-pub fn mode_has_word(ann: &Value) -> bool {
+pub fn mode_has_word(ann: &Value, any_only: bool) -> bool {
     let allow = Allow {
         per_player: false,
         fixed: true,
         var: true,
-        any_only: false,
+        any_only,
     };
     ann.get("targets")
         .and_then(Value::arr)
@@ -56,13 +56,18 @@ pub fn mode_has_word(ann: &Value) -> bool {
 /// may carry one "X target" or "up to X target" word, which takes what its
 /// other targets leave (`None`: no variable word is lowered). `None`: the mode
 /// has no word this lane lowers, so the family lowers it as it is.
-pub fn spread_mode(ann: &Value, body: &Value, room: Option<usize>) -> Option<ModeSpread> {
+pub fn spread_mode(
+    ann: &Value,
+    body: &Value,
+    room: Option<usize>,
+    any_only: bool,
+) -> Option<ModeSpread> {
     let specs = ann.get("targets")?.arr()?;
     let allow = Allow {
         per_player: false,
         fixed: true,
         var: room.is_some(),
-        any_only: false,
+        any_only,
     };
     let spread = spread_specs(specs, allow, room.unwrap_or(MAX_TARGETS))?;
     let (mut ann, mut body) = (ann.clone(), body.clone());
@@ -77,4 +82,63 @@ pub fn spread_mode(ann: &Value, body: &Value, room: Option<usize>) -> Option<Mod
         })
     });
     Some((ann, body, spread.places, spread.distinct, word))
+}
+
+fn count_any(ann: Option<&Value>) -> usize {
+    let ts = ann.and_then(|a| a.get("targets")).and_then(Value::arr);
+    ts.map_or(0, |ts| {
+        ts.iter().filter(|t| variable(t) == Some(Var::Any)).count()
+    })
+}
+
+fn reflexive_any(v: &Value) -> usize {
+    match v {
+        Value::Obj(m) => {
+            let own = if v.get("kind").and_then(Value::str) == Some("ReflexiveTrigger") {
+                count_any(v.get("args").and_then(|a| a.get("announcement")))
+            } else {
+                0
+            };
+            own + m.iter().map(|(_, x)| reflexive_any(x)).sum::<usize>()
+        }
+        Value::Arr(xs) => xs.iter().map(reflexive_any).sum(),
+        _ => 0,
+    }
+}
+
+/// Counts `AnyNumber` target words in modal options (CR 700.2c), kicker
+/// `CostBranch` branches (CR 702.33d), and nested `ReflexiveTrigger`s (CR 603.12).
+pub(in crate::lower) fn extra_any_words(mut x: &Value) -> usize {
+    while x.get("kind").and_then(Value::str) == Some("WithPresentation") {
+        let Some(i) = x.get("args").and_then(|g| g.get("ability")) else {
+            return 0;
+        };
+        x = i;
+    }
+    let (kind, args) = (x.get("kind").and_then(Value::str), x.get("args"));
+    let modal = matches!(kind, Some("Spell" | "Triggered" | "Activated"))
+        .then(|| {
+            args?
+                .get("announcement")?
+                .get("modes")?
+                .get("options")?
+                .arr()
+        })
+        .flatten()
+        .map_or(0, |os| {
+            os.iter().map(|o| count_any(o.get("announcement"))).sum()
+        });
+    let is_kick = kind == Some("CostBranch")
+        && args.and_then(|g| g.get("keyword")).and_then(Value::str) == Some("Kicker");
+    let kicked: usize = if is_kick {
+        ["paid", "unpaid"]
+            .iter()
+            .filter_map(|b| args?.get(b))
+            .filter(|s| s.get("kind").and_then(Value::str) == Some("Spell"))
+            .map(|s| count_any(s.get("args").and_then(|g| g.get("announcement"))))
+            .sum()
+    } else {
+        0
+    };
+    modal + kicked + reflexive_any(x)
 }

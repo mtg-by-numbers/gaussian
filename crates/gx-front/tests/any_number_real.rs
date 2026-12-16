@@ -19,6 +19,15 @@ const CREWED: [&str; 4] = [
 ];
 /// A saga whose chapter III targets any number of cards in its controller's graveyard.
 const SAGA: &str = "bc475376-54eb-4846-9cfc-5fa2e7908905";
+/// A kicked instant whose kicked branch targets any number of creatures you control.
+const KICKED: &str = "4f6e2e47-34df-4bf3-a546-e06b42840167";
+/// Three more cards whose `Count::AnyNumber` sits in a kicked branch, modal trigger
+/// or reflexive trigger (exempt from the census gate even if another shape refuses).
+const EXEMPT: [&str; 3] = [
+    "169a4a77-12ff-4997-9550-bdcd456aa2f7",
+    "faffc9fb-32b3-4015-8c3f-e6b45002c050",
+    "c8de07d4-9bc1-4bfe-b5a4-0a58e05af022",
+];
 
 #[test]
 fn real_any_number_cards_lower() {
@@ -28,18 +37,23 @@ fn real_any_number_cards_lower() {
     };
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let schema = Schema::new(&rel.schema).expect("schema types");
-    let mut seen = 0;
+    let (mut seen, mut exempt) = (0, 0);
     rel.faces(|f, _| {
-        if !(CREWED.contains(&f.oracle_id.as_str()) || f.oracle_id == SAGA)
-            || !f.pool
-            || f.status != "unique"
-        {
+        if !f.pool || f.status != "unique" {
             return;
         }
-        seen += 1;
-        let low = lower::judge(&schema, f);
-        assert!(low.is_ok(), "{}: {:?}", f.oracle_id, low.err());
+        let id = f.oracle_id.as_str();
+        if CREWED.contains(&id) || id == SAGA || id == KICKED {
+            seen += 1;
+            let low = lower::judge(&schema, f);
+            assert!(low.is_ok(), "{id}: {:?}", low.err());
+        } else if EXEMPT.contains(&id) {
+            exempt += 1;
+            if let Err(rs) = lower::judge(&schema, f) {
+                assert!(!rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
+            }
+        }
     })
     .expect("faces decode");
-    assert_eq!(seen, 5, "the five cards are in the release");
+    assert_eq!((seen, exempt), (6, 3), "all nine cards are in the release");
 }

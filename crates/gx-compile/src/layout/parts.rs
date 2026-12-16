@@ -575,7 +575,9 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     };
     let (ts, extra) = xtarget::spell_targets(built, in_modal, st)?;
     row.targets = ts;
-    row.up_to = super::upto::mask(tgts) | extra;
+    // Read `up_to` from `&b.targets` before `kicked::promote` turned kicked-only
+    // `UpTo` slots into `KickedOnly`, so kicked optional words keep their mask.
+    row.up_to = super::upto::mask(&b.targets) | extra;
     row.counts = super::upto::counts(b)?;
     // An X no mana symbol shows (CR 107.3a) bounds a count as well.
     let lx = crate::casting::xlife::of_row(row)?;
