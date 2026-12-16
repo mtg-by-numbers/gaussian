@@ -15,6 +15,8 @@
 //! battlefield (`ObjSet::Created`). Any other shape of the pair keeps the
 //! refusal of its kinds.
 //!
+//! A `Move` of a target onto the battlefield under you whose arrival has the one state `Changes` lowers to the plain put and one `Continuous` on `Created(i)` ([`moved`], CR 400.7, 611.2c, 613.1).
+//!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
 use super::Hooks;
@@ -24,6 +26,7 @@ use crate::lower::ability::instructions;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::effect::{ChooseCards, Effect};
 use gx_ir::filter::{ObjSet, PlayerRef};
+use gx_ir::library::Library;
 
 /// The parser kinds this lane lowers: none, the chain is [`exempt`]ed.
 pub const KINDS: &[&str] = &[];
@@ -151,24 +154,77 @@ fn lower(ins: &[Value], i: usize, c: &Chain<'_>) -> Result<Vec<Effect>, Refusal>
         to: None,
         tapped: false,
     }))];
+    out.extend(changes_on(c.changes, idx)?);
+    Ok(out)
+}
+
+/// The effects of the arrival's `changes` on the objects the effect at `idx` made (CR 611.2c, 613.1).
+fn changes_on(changes: &Value, idx: usize) -> Result<Vec<Effect>, Refusal> {
     let s = |x: &str| Value::Str(x.into());
     let created = Value::Obj(vec![("kind".into(), s("Created")), ("args".into(), Value::Int(i64::try_from(idx).map_err(|_| shape("this way source"))?))]);
     let make = Value::Obj(vec![
         ("affected".into(), Value::Obj(vec![("Objects".into(), created)])),
-        ("changes".into(), c.changes.clone()),
+        ("changes".into(), changes.clone()),
         ("duration".into(), s("Indefinite")),
         ("evaluation".into(), s("Snapshot")),
         ("source".into(), Value::Obj(vec![("kind".into(), s("Source"))])),
     ]);
-    out.extend(crate::lower::effects::effects_of(&make)?);
-    Ok(out)
+    crate::lower::effects::effects_of(&make)
+}
+
+/// [`moved`] for `ins[i]`, with the body index the put will have.
+pub(crate) fn run_moved(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    moved(ins.get(i)?, 0).map(drop)?;
+    let at = instructions(&ins[..i]).map(|e| e.len());
+    Some((1, at.and_then(|at| moved(&ins[i], at).unwrap_or_else(|| Err(shape("arrival"))))))
+}
+
+/// A `Move` of a target onto the battlefield under the ability controller's control whose arrival
+/// has the one state `Changes` (CR 400.7, 608.2c, 613.1): the plain put at body index `idx`, then the
+/// changes as an effect with no end on what arrived (CR 611.2c). `None` for any other instruction.
+pub(crate) fn moved(inst: &Value, idx: usize) -> Option<Result<Vec<Effect>, Refusal>> {
+    let (_, "Move", ma) = effect_op(inst)? else {
+        return None;
+    };
+    let b = at(at(ma, "destination"), "Battlefield");
+    let arrival = at(b, "arrival");
+    let [state] = at(arrival, "states").arr()? else {
+        return None;
+    };
+    let changes = state.get("Changes")?;
+    let sel = at(ma, "objects");
+    if !matches!(kind(sel), Some("Targets" | "One" | "Union"))
+        || !at(ma, "qualifiers").arr().is_some_and(<[Value]>::is_empty)
+        || kind(at(at(b, "controller"), "Player")) != Some("AbilityController")
+        || !null(arrival.get("controller"))
+        || !at(arrival, "counters").arr().is_some_and(<[Value]>::is_empty)
+        || matches!(arrival.get("tapped"), Some(Value::Bool(true)))
+    {
+        return None;
+    }
+    Some((|| {
+        let plain = with(arrival, "states", Value::Arr(Vec::new()));
+        let dest = with(at(ma, "destination"), "Battlefield", with(b, "arrival", plain));
+        let op = with(at(args(inst), "operation"), "args", with(ma, "destination", dest));
+        let mut out = crate::lower::ability::effects(&op)?;
+        if !matches!(out.as_slice(), [Effect::Library(l)] if matches!(**l, Library::Put { .. })) {
+            return Err(shape("arrival"));
+        }
+        out.extend(changes_on(changes, idx)?);
+        Ok(out)
+    })())
+}
+
+/// Whether `v` is an instruction [`moved`] takes.
+fn moved_shape(v: &Value) -> bool {
+    moved(v, 0).is_some()
 }
 
 /// Whether some instruction list under `v` starts the chain.
 fn has_chain(v: &Value) -> bool {
     match v {
         Value::Arr(xs) => (0..xs.len()).any(|i| matched(xs, i).is_some()) || xs.iter().any(has_chain),
-        Value::Obj(kv) => kv.iter().any(|(_, x)| has_chain(x)),
+        Value::Obj(kv) => moved_shape(v) || kv.iter().any(|(_, x)| has_chain(x)),
         _ => false,
     }
 }

@@ -16,7 +16,7 @@
 //! refusal `compile:one object as a set`.
 
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{ObjRef, ObjSet};
 
 use super::{Compiled, Text};
 use crate::filter::Refusal;
@@ -60,7 +60,12 @@ fn is_creation(e: &Effect) -> bool {
         return matches!(
             &**l,
             Library::Put {
-                from: Chosen::Set(ObjSet::Zone { .. } | ObjSet::MovedWhere(..)),
+                from: Chosen::Set(
+                    ObjSet::Zone { .. }
+                        | ObjSet::MovedWhere(..)
+                        | ObjSet::One(ObjRef::Target(_))
+                        | ObjSet::Union(_)
+                ),
                 to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed,
                 ..
             }
