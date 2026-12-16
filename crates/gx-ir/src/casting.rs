@@ -173,6 +173,14 @@ pub enum Casting {
     /// serves the size of its caster's party (CR 700.8) and refuses any other
     /// value by name.
     ReduceByValue(crate::value::Value),
+    // #5760 (D-LABEL append)
+    /// CR 601.2c, 601.2f, 118.9d: an additional cost paid once for each chosen
+    /// target past `beyond` (`1` for "for each target beyond the first", `0`
+    /// for "for each target").
+    PerTarget {
+        cost: Box<crate::cost::Cost>,
+        beyond: u8,
+    },
 }
 
 /// A combat-phase timing window for spells and activated abilities (CR 506.8, 506.8g).

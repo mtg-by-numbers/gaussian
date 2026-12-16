@@ -77,6 +77,7 @@ mod on_stack;
 pub(crate) mod origin;
 mod origin_sig;
 mod paid_cost;
+mod per_target;
 mod required_cost;
 pub(crate) mod reserve;
 pub(crate) mod suspend;
@@ -623,7 +624,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     {
         // CR 601.2d: no more targets than the amount divided among them.
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-        if bound == count::Bound::Capped || divide::capped(cx, &spell, o, seat, i)? {
+        if bound == count::Bound::Capped
+            || divide::capped(cx, &spell, o, seat, i)?
+            || per_target::capped(cx, f, &spell, o)?
+        {
             return Ok(());
         }
         let by = controller(cx.g, o);
@@ -708,7 +712,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(at + SEAT, 1) as u8;
     if let Some(s) = spell
         && (divide::capped(cx, &s, o, seat, usize::from(i))?
-            || count::bound(cx, s.routine, at, usize::from(i)) == count::Bound::Capped)
+            || count::bound(cx, s.routine, at, usize::from(i)) == count::Bound::Capped
+            || per_target::capped(cx, f, &s, o)?)
     {
         return Err(StepError::OutOfRange);
     }
