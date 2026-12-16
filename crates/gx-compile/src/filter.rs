@@ -369,6 +369,8 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Lit> {
         Filter::WasDealtDamageThisTurn => atom::WAS_DEALT_DAMAGE_THIS_TURN,
         Filter::AttackedThisTurn => atom::ATTACKED_THIS_TURN,
         Filter::DealtDamageThisTurn => atom::DEALT_DAMAGE_THIS_TURN,
+        // CR 700.10: the permanent's activated-this-turn bit.
+        Filter::ActivatedThisTurn => atom::ACTIVATED_THIS_TURN,
         _ => return None,
     };
     Some(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1))
@@ -440,7 +442,8 @@ pub(super) fn literal(
         Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
-        | Filter::DealtDamageThisTurn => return Err("compile:filter literal".into()),
+        | Filter::DealtDamageThisTurn
+        | Filter::ActivatedThisTurn => return Err("compile:filter literal".into()),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),

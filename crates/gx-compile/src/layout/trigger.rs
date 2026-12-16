@@ -386,6 +386,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::CommitsCrime(p) => (On::CommitsCrime, seat_of(p)?, &ANY),
         // CR 700.14: the spender is the `Act` row's seat; no object.
         T::Expends { players, n } => (On::Expend(*n), seat_of(players)?, &ANY),
+        // CR 700.17: the chooser is the `Act` row's seat; no object.
+        T::FacesDilemma(p) => (On::Dilemma, seat_of(p)?, &ANY),
         // CR 107.14: the seat that gets the energy is the row's seat relation.
         T::GetsEnergy(p) => (On::GetsEnergy, seat_of(p)?, &ANY),
         // CR 309.4: an inert row; the engine pends a room's ability itself.
@@ -446,10 +448,16 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
     })
 }
 
-/// CR 700.14: an expend trigger needs the mana tally counted, to its threshold.
+/// CR 700.14, 700.17: an expend trigger needs the mana tally counted, to its
+/// threshold; a dilemma trigger needs the dilemmas counted.
 fn expend_cap(on: On, tally: &mut gx_prog::spell::tally::Clamp) {
-    if let On::Expend(n) = on {
-        tally.compares(gx_prog::spell::tally::CAST_MANA, i32::from(n));
+    match on {
+        On::Expend(n) => tally.compares(gx_prog::spell::tally::CAST_MANA, i32::from(n)),
+        // CR 700.17: the dilemma is counted and heard only when the tally is read.
+        On::Dilemma if !crate::toggle::on("dilemma-cap-forgotten") => {
+            tally.compares(gx_prog::spell::tally::DILEMMAS, 0)
+        }
+        _ => {}
     }
 }
 
