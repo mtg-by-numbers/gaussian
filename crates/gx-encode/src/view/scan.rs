@@ -4,9 +4,36 @@
 //! hidden-information fence bit for bit.
 
 use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::{ObjRef, resolve};
 use gx_view::seat_view;
 
 use super::{Object, Place, SeatView};
+
+/// Lightweight public summary of a listed object for `mlp` live view encoding
+/// (`gx-infer::mlp::view`): skips `owner`, `zone_seat`, `by_toughness`,
+/// `picked_in_round`, counter-kind unpacking, and stack-index re-scans while
+/// preserving the hidden-information fence bit for bit.
+#[derive(Clone, Copy, Debug)]
+pub struct NetObj {
+    pub place: Place,
+    pub known: bool,
+    pub card: u16,
+    pub controller: u8,
+    pub commander: bool,
+    pub attached: Option<u16>,
+    pub types: u16,
+    pub status: u16,
+    pub power: i16,
+    pub toughness: i16,
+    pub damage: u16,
+    pub mana_value: u8,
+    pub counters_sum: i64,
+    pub more_counters: bool,
+    pub colours: u8,
+    pub keywords_lo: u16,
+    /// Zero-based index on the stack when `place == Place::Stack`, else `u16::MAX`.
+    pub stack_pos: u16,
+}
 
 /// Lightweight public summary of a battlefield or stack object for leaf
 /// evaluators (`gx-search::eval::signals`): skips counters, attachments,
@@ -152,6 +179,82 @@ impl<'a> SeatView<'a> {
                     mana_value: ch.map_or(0, |e| e.mana_value),
                 });
             }
+        }
+    }
+
+    /// Visits every listed object in list order with a compact [`NetObj`]
+    /// summary for live `mlp` inference (bit-exact with [`Self::objects`]).
+    #[inline]
+    pub fn for_each_net_obj(&self, mut f: impl FnMut(NetObj)) {
+        let rel_tbl: [u8; 8] = core::array::from_fn(|s| self.rel(s as u8));
+        for &l in self.zones() {
+            for (k, &slot) in self.b.zone(l.zone).iter().enumerate() {
+                f(self.net_obj_for(l.place, k, usize::from(slot), &rel_tbl));
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn net_obj_for(&self, place: Place, k: usize, si: usize, rel_tbl: &[u8; 8]) -> NetObj {
+        let (n, seat, slots) = (self.b.n, self.seat, self.b.slots);
+        let s = slots.get(si).unwrap_or(&Slot::ZERO);
+        let known = seat_view::sees(s, seat, n);
+        let ch = (known || seat_view::public_chars(s, n))
+            .then(|| self.b.view_fields(si))
+            .flatten();
+        let attached = (s.attached != 0)
+            .then(|| resolve(slots, ObjRef::from_u32(s.attached)).and_then(|h| self.position(h)))
+            .flatten();
+        let counters_sum = if (s.counters_0 | s.counters_1 | s.counters_2) >> 8 != 0 {
+            i64::from((s.counters_0 >> 8) as i32)
+                + i64::from((s.counters_1 >> 8) as i32)
+                + i64::from((s.counters_2 >> 8) as i32)
+        } else {
+            0
+        };
+        let on_bf = place == Place::Battlefield;
+        let (types, keywords_lo, colours, power, toughness, mana_value) = match ch {
+            Some(e) => (
+                e.types,
+                e.keywords as u16,
+                e.colours,
+                if on_bf { e.power } else { 0 },
+                if on_bf { e.toughness } else { 0 },
+                e.mana_value,
+            ),
+            None => (0, 0, 0, 0, 0, 0),
+        };
+        let ctrl_raw = s.controller();
+        let controller = rel_tbl
+            .get(usize::from(ctrl_raw))
+            .copied()
+            .unwrap_or_else(|| self.rel(ctrl_raw));
+        NetObj {
+            place,
+            known,
+            card: if known {
+                s.card
+            } else {
+                seat_view::UNKNOWN_CARD
+            },
+            controller,
+            commander: known && s.cmdr & 3 != 0,
+            attached,
+            types,
+            status: s.status & seat_view::PUBLIC_STATUS,
+            power,
+            toughness,
+            damage: s.damage,
+            mana_value,
+            counters_sum,
+            more_counters: s.spill != gx_state::zone::END,
+            colours,
+            keywords_lo,
+            stack_pos: if place == Place::Stack {
+                k as u16
+            } else {
+                u16::MAX
+            },
         }
     }
 }

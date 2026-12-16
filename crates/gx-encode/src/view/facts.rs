@@ -10,6 +10,20 @@ use gx_state::zone;
 
 use super::{SeatFacts, SeatView};
 
+#[inline]
+fn add_pool(pool: &[u8], f: &mut SeatFacts) {
+    for &chunk in pool.as_chunks::<4>().0.iter().take(mana::CELLS) {
+        let c = u32::from_le_bytes(chunk);
+        let k = mana::count(c);
+        if k != 0 {
+            match f.mana.get_mut(usize::from(mana::ty(mana::key_of(c)))) {
+                Some(m) => *m = m.saturating_add(k),
+                None => f.mana_other = f.mana_other.saturating_add(k),
+            }
+        }
+    }
+}
+
 impl SeatView<'_> {
     /// The public numbers of the seat at relative position `r`.
     pub fn seat_facts(&self, r: u8) -> SeatFacts {
@@ -31,14 +45,16 @@ impl SeatView<'_> {
             f.energy = x.energy;
             f.designations = x.designations;
             f.lands_played = x.lands_played;
-            for i in 0..mana::CELLS {
-                let c = mana::cell(&x.mana_pool, i);
-                let k = mana::count(c);
-                match f.mana.get_mut(usize::from(mana::ty(mana::key_of(c)))) {
-                    Some(m) => *m = m.saturating_add(k),
-                    None => f.mana_other = f.mana_other.saturating_add(k),
-                }
+            let pool_any = x
+                .mana_pool
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .fold(0u64, |acc, &w| acc | u64::from_le_bytes(w));
+            if pool_any != 0 {
+                add_pool(&x.mana_pool, &mut f);
             }
+            f.commander_casts = cmd::casts(x, 0).max(cmd::casts(x, 1));
         }
         let n2 = 2 * n;
         f.commander_damage = self
@@ -46,11 +62,6 @@ impl SeatView<'_> {
             .cmd_damage
             .get(s * n2..(s + 1) * n2)
             .and_then(|c| c.iter().copied().max())
-            .unwrap_or(0);
-        f.commander_casts = self
-            .b
-            .seat(s)
-            .map(|x| (0..2).map(|k| cmd::casts(x, k)).max().unwrap_or(0))
             .unwrap_or(0);
         f
     }
