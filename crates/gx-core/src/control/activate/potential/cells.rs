@@ -35,20 +35,26 @@ pub(crate) fn potential_cells_only<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     cells: &mut [u32; unit::CELLS],
+    memo: Option<&mut plain::Memo>,
 ) -> Result<bool, StepError> {
-    // CR 106.12a: a "tapped for mana" trigger adds mana no source of its own
-    // holds, so the cells-only walk cannot be exact; the caller falls back.
-    if cx.env.derive.prog.features().flex_mana || cx.env.derive.prog.has_mana_trigger() {
-        return Ok(false);
-    }
     *cells = mana::pool(cx.g, seat);
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
+    let prog = cx.env.derive.prog;
     if gx_view::act_sets::walked(&cx.d.view(), usize::from(seat), true).mask() == 0 {
-        return Ok(true);
+        return Ok(!prog.has_mana_trigger()
+            || gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::TrigIndex));
+    }
+    // CR 106.12a: a "tapped for mana" trigger or flexible source needs the full
+    // walk whenever at least one mana source is live; when tapped out, the pool
+    // alone is already exact.
+    if prog.features().flex_mana || prog.has_mana_trigger() {
+        let no_trig = !prog.has_mana_trigger()
+            || gx_view::derive::fresh_or_answered(&*cx.d, gx_view::derive::ViewId::TrigIndex);
+        return Ok(no_trig && !super::super::walk::any_live_mana(cx, seat));
     }
     // A mana ability with a mana cost is no cell (CR 605.1a): the full walk reads it.
     let note = super::coupled::begin(cx);
-    let ok = potential_cells_only_nonempty(cx, seat, cells);
+    let ok = potential_cells_only_nonempty(cx, seat, cells, memo);
     let seen = super::coupled::end(cx, note);
     Ok(ok? && seen == [0; 2])
 }
@@ -58,7 +64,10 @@ pub(crate) fn potential_cells_only<
 /// chosen type. For such an ability [`merge_all`] is `mana::merge` of that
 /// word for every `chosen`: `classify_op` reads it as `Add(w)` (`resolved`
 /// keeps a word not of the chosen type) and every other op as `Other`.
-pub(super) fn plain_word(prog: &dyn Program, ab: &Ability<'_>) -> Option<u32> {
+pub(in crate::control::activate) fn plain_word(
+    prog: &dyn Program,
+    ab: &Ability<'_>,
+) -> Option<u32> {
     if !plain::is_plain(prog, ab) {
         return None;
     }
@@ -75,7 +84,7 @@ pub(super) fn plain_word(prog: &dyn Program, ab: &Ability<'_>) -> Option<u32> {
         }
     }
     let w = yield_of(found?, ab.effect.consts)?;
-    (mana::resolved(w, None) == Some(w)).then_some(w)
+    (mana::resolved(w, None) == Some(w) && w != plain::NO_WORD).then_some(w)
 }
 
 #[inline(never)]
@@ -83,9 +92,14 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     cells: &mut [u32; unit::CELLS],
+    memo: Option<&mut plain::Memo>,
 ) -> Result<bool, StepError> {
     let mut ok = true;
-    let mut memo = plain::Memo::new();
+    let mut local = None;
+    let memo = match memo {
+        Some(m) => m,
+        None => local.insert(plain::Memo::new()),
+    };
     // The masked walk hands each source its `mana_mask` (`walk::live_word`
     // reads the same view and status), and skips a source with none.
     walk(cx, seat, true, true, |cx, slot, mut want| {
@@ -97,7 +111,7 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
             let key = plain::key(card, face, i);
-            let w = if let Some(w) = memo.get(key) {
+            let w = if let Some(w) = memo.get_word(key) {
                 w
             } else {
                 let Some((ab, own)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
@@ -164,7 +178,7 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     memo: &mut plain::Memo,
 ) -> Result<(), StepError> {
     let n = want.count_ones();
-    if n == 0 || n > 4 {
+    if n == 0 || n > 6 {
         return source_with_want(cx, seat, slot, want, lost, budget, s);
     }
     let prog = cx.env.derive.prog;
@@ -178,7 +192,7 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if n == 1 {
         let i = want.trailing_zeros() as u8;
         let key = plain::key(card, face, i);
-        let w = match memo.get(key) {
+        let w = match memo.get_word(key) {
             Some(w) => w,
             None => {
                 let Some(w) = prog
@@ -240,10 +254,10 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     )
 }
 
-/// Tracks whether every ability scanned by `slot::scan_source` on a 2..=4
-/// ability permanent is a plain single-unit same-restriction `{T}` ability,
-/// recording it in `plain::Memo` on completion.
-pub(super) struct MultiTrack {
+/// Tracks whether every ability scanned on a 2..=6 ability permanent is a
+/// plain single-unit same-restriction `{T}` ability, recording it in
+/// `plain::Memo` on completion.
+pub(in crate::control::activate) struct MultiTrack {
     key: Option<u32>,
     w0: u32,
     mask: u8,
@@ -252,7 +266,11 @@ pub(super) struct MultiTrack {
 
 impl MultiTrack {
     #[inline]
-    pub(super) fn new(has_memo: bool, at: Option<(u16, u8)>, want: u64) -> Self {
+    pub(in crate::control::activate) fn new(
+        has_memo: bool,
+        at: Option<(u16, u8)>,
+        want: u64,
+    ) -> Self {
         let key = if has_memo && want < 128 {
             at.map(|(card, face)| plain::multi_key(card, face, want as u8))
         } else {
@@ -267,19 +285,41 @@ impl MultiTrack {
     }
 
     #[inline]
-    pub(super) fn drop_out(&mut self) {
+    pub(in crate::control::activate) fn new_plain(
+        memo: &plain::Memo,
+        at: Option<(u16, u8)>,
+        want: u64,
+        flags: u8,
+    ) -> Self {
+        let key = at.and_then(|(card, face)| {
+            ((2..=6).contains(&want.count_ones())
+                && want < 128
+                && flags & chars::ch_flag::LOST_ALL == 0)
+                .then(|| plain::multi_key(card, face, want as u8))
+                .filter(|&k| memo.get_multi(k).is_none())
+        });
+        Self {
+            key,
+            w0: 0,
+            mask: 0,
+            rest: 0,
+        }
+    }
+
+    #[inline]
+    pub(in crate::control::activate) fn drop_out(&mut self) {
         self.key = None;
     }
 
     #[inline]
-    pub(super) fn step(&mut self, prog: &dyn Program, ab: &Ability<'_>, ok: bool) {
+    pub(in crate::control::activate) fn step_word(&mut self, w: u32) {
         if self.key.is_none() {
             return;
         }
-        let Some(w) = ok.then(|| plain_word(prog, ab)).flatten() else {
+        if w == plain::NO_WORD {
             self.key = None;
             return;
-        };
+        }
         let k = unit::key_of(w);
         let ty = usize::from(unit::ty(k));
         let rest = k & alts::REST;
@@ -294,8 +334,27 @@ impl MultiTrack {
     }
 
     #[inline]
+    pub(super) fn step(&mut self, prog: &dyn Program, ab: &Ability<'_>, ok: bool) {
+        if self.key.is_none() {
+            return;
+        }
+        let Some(w) = ok.then(|| plain_word(prog, ab)).flatten() else {
+            self.key = None;
+            return;
+        };
+        self.step_word(w);
+    }
+
+    #[inline]
     pub(super) fn finish(self, memo: Option<&mut plain::Memo>) {
-        if let (Some(memo), Some(key)) = (memo, self.key)
+        if let Some(memo) = memo {
+            self.finish_into(memo);
+        }
+    }
+
+    #[inline]
+    pub(in crate::control::activate) fn finish_into(self, memo: &mut plain::Memo) {
+        if let Some(key) = self.key
             && self.mask != 0
         {
             memo.note_multi(key, self.w0, self.mask);

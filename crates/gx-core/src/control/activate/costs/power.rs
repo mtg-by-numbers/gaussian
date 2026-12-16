@@ -183,6 +183,31 @@ pub(crate) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let t = total(cx, at) + tap::power(cx, si, p.leg.kind == leg::TAP_POWER);
     let t = t.clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
     cx.set(at + TOTAL, 2, u64::from(t as u16))?;
+    // `bounds` reports `min - picked`: one more pick while short, none once
+    // `DONE` is listed (the floor is power, not a count).
+    let short = i64::from(t) < i64::from(p.leg.n);
+    cx.set(
+        at + offset_of!(FrameChoose, min),
+        1,
+        if short {
+            picked.saturating_add(2).min(255)
+        } else {
+            0
+        },
+    )?;
+    // Engine point (CR 601.2h, 702.122a): the old rule tapped a creature at its pick.
+    if gx_state::mutant::on("crew-taps-at-pick")
+        && let (Some(f), Some(inc)) = (
+            cx.frame(at as u16),
+            cx.g.regions().slots.get(si).map(|s| s.incarnation),
+        )
+    {
+        let o = ObjRef {
+            slot: si as u16,
+            incarnation: inc,
+        };
+        super::emit(cx, f, &Event::tap(0, o.to_u32()))?;
+    }
     let bit = at + choose::SET + si / 8;
     let b = cx.read(bit, 1);
     cx.set(bit, 1, b | 1 << (si % 8))?;
@@ -255,8 +280,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         &choose::Spec {
             kind: kind::OBJECT,
             seat: w.0,
-            // The floor is the leg's power, not a count: [`list`] decides `DONE`.
-            min: 0,
+            // The floor is the leg's power, not a count: [`list`] decides
+            // `DONE`. `min` is only what `choose::bounds` reports: one more
+            // pick while the total is short ([`answer`] keeps it so).
+            min: u8::from(l.n > 0),
             max: u8::MAX,
             apnap: false,
             dest: f.at,

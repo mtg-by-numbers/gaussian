@@ -200,7 +200,7 @@ eight seats.
 | Frame | Payload | Bytes, 4 seats | Bytes, 8 seats | Poses decisions | Layout owner |
 |---|---|---:|---:|---|---|
 | `Game` | starting seat, mulligan round, kept-seat mask and mulligan cursor, loop ring | 80 | 80 | mulligans | 04 |
-| `Turn` | turn number, active seat | 16 | 16 | no | 04 |
+| `Turn` | turn number, active seat, the turn's real-choice count `choices` | 24 | 24 | no | 04 |
 | `Step` | step, phase, cleanup repeat, batch id | 16 | 16 | no | 04 |
 | `Priority` | pass counter, live seats, reserved `team_passed` mask ([15](15-everything-in.md)) | 16 | 16 | yes | 04 |
 | `Cast` | object, ability, undo mark, modes, cost plan | 64 | 64 | yes: the announcements, targets and mana window, as `Choose` ([topic](#posed-decisions)) | [05](05-cast-resolve.md) |
@@ -222,7 +222,7 @@ The 04-owned payloads:
 
 ![Game frame, 80 bytes](img/04-frame-game.svg)
 
-![Turn frame, 16 bytes](img/04-frame-turn.svg)
+![Turn frame, 24 bytes](img/04-frame-turn.svg)
 
 ![Step frame, 16 bytes](img/04-frame-step.svg)
 
@@ -322,6 +322,21 @@ the decision kind, the posing frame's offset and the count. Decision kinds:
 `Priority` 0, `Choose` 1, `TriggerOrder` 2, `DeclareAttackers` 3,
 `DeclareBlockers` 4, `Mulligan` 5. The record has no tag field: the tag is the
 `CONTROL` facet generation after `SetDecision`.
+
+Player control (CR 724, #3497). The answering seat differs from the seat when
+the seat's turn is controlled: `pose`, the one place every frame's
+`Flow::Decide` becomes a decision, writes `answerer` as the controller held in
+the seat fact `ctl_by` (`Designate` id `CONTROLLED_BY`, seat + 1, 0 none) of the
+decision's seat, one byte read and one branch. The redirect is one level: a
+controller's own decisions go to whoever controls the controller, and the
+decisions it makes for the controlled seat do not. The legal list stays the
+decision's seat's, so only the controlled seat's resources pay (CR 724.5a), and
+concession is a session command, never a legal action (CR 724.6). A pending
+"controls the next turn" effect is a `CeRecord` with duration kind
+`NEXT_TURN_OF`; `turn::ended` makes the newest live one active for the seat
+whose turn began, and a skipped turn never reaches it (CR 724.1b). The fact and
+the widened `known` bytes (12 "Redact") land with the store change; the effect,
+the turn hook and the redirect are later changes of #3497.
 
 ### Algorithms
 
@@ -516,6 +531,18 @@ behaviour inside the loop is settled in the table above (#618): the clamp is a
 table of 64 `u16` on the program, one `min` per hashed tally while armed, no
 store bytes; a program with no tally read has the all-zero table, as masked as
 before.
+
+**Real choices this turn (CR 733.3; the arm of the fragmented-loop rule).**
+The `Turn` frame's `choices` (u16, saturating) counts the answers this turn to
+a decision of more than one option that is no priority pass, the predicate
+`on_answer` already uses above; it is written beside that call, one `FrameSet` per
+real choice (a pass, a one-option answer and every grant pay nothing), and a
+new turn's frame starts it at 0, so there is no reset event. Nothing reads it
+yet: a later change arms the rule at a count no normal turn reaches. Measured
+with `pair --summary`'s `max_turn_choices` at `3db67ebd2` over the Commander
+tables (four seats, 300 seeds a mix, four rotations): at most 48 real
+choices in one turn for the baseline policies (`hbot`, `heuristic`), 100 for the
+random policy, so the proposed arm of 256 holds above every turn seen.
 
 **Ending the turn (CR 725.1).**
 

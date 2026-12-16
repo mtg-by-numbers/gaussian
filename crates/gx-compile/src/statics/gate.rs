@@ -14,8 +14,9 @@
 //! answer only when every characteristic the filter reads is final by then
 //! (CR 613.1, 613.8): the gated static's parts must all sit in layer 6 or
 //! later, and the filter may read card types, subtypes, colours, the
-//! controller, the source ("another") and what the slot's base holds (a
-//! token), never abilities, power, toughness, status, counters or a mark. A
+//! controller, the source ("another"), what the slot's base holds (a
+//! token) and whether it is tapped (CR 110.5), never abilities, power,
+//! toughness, other status, counters or a mark. A
 //! gated static that writes a layer the filter reads (control, text, types,
 //! colours) refuses `engine:static controls where layer`, and a filter past
 //! those reads `engine:static controls where reads`.
@@ -127,8 +128,16 @@ pub(super) fn filter(
     } else {
         0
     };
+    // A count reads the tapped status of the permanents it counts (CR 110.5):
+    // `chars` walks again when a status moves while such a gate is live
+    // (`gx-view` `ce::head::special::STATUS_SCOPE`).
+    let tapped = if what == "controls where" {
+        f::TAPPED
+    } else {
+        0
+    };
     let reads_ok = pf.chars_reads & !CHARS == 0
-        && pf.self_reads & !(f::ZONE | f::CHARS_BASE | host_history) == 0
+        && pf.self_reads & !(f::ZONE | f::CHARS_BASE | host_history | tapped) == 0
         && !(what == "controls where" && pf.reads_turn_history())
         && !pf.reads_combat_defender()
         && !pf.reads_defending()

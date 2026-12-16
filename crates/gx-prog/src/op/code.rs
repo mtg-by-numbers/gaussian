@@ -220,7 +220,7 @@ impl OpGroup {
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
 /// 0xC0 to 0xFF, released from the deferred groups (02 "Op set").
-pub const FREE: (u8, u8) = (0xB9, 0xFF);
+pub const FREE: (u8, u8) = (0xBA, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -582,6 +582,10 @@ ops! {
     // player is the register `dst` holds on entry (`LOAD dst, who` first); `dst` is then the copy.
     CopyStackObjectFor = 0xB8 "COPY_STACK_OBJECT_FOR" Overflow [Dst Obj Obj] reads [STACK] chars [CHARS_COPY]
         emits [CopyStack StackWord];
+    // `idx` is the ability index of its face (0 to 7): this resolution is written down for the
+    // source's tag and `dst` is how many resolutions of the ability this turn hold, this one
+    // included (CR 603.7h).
+    Resolved = 0xB9 "RESOLVED" Overflow [Dst Index None] reads [LINK] chars [] emits [LinkSet];
 }
 
 const NO_ROW: u8 = 0xFF;

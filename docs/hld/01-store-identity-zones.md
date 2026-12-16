@@ -122,7 +122,7 @@ The store total is a multiple of 64 and the `derived` total a multiple of 8.
 |---|---|---|---|---:|---:|---|
 | header | seat fields (with `winners` and `game_over`), RNG, next timestamp, `batch_next`, day and night, slot high-water mark (u16, from the reserve), live-duration counts (2 x u16, from the reserve), damaged-permanent count (u16, the last of the reserve) | [01](#store-header), seat fields [13](13-multiplayer.md), mark [01](#slot-high-water-mark) | 64 B | 64 | 64 | one line of game-wide fields; the end of a game is state (CR 104.2); the mark is 2 of the 8 reserve bytes, so every slot-sized walk and the fork cost what the game uses, not S (no layout per seat count); the live-duration counts are 4 more, so a step end with nothing to end is two compares ([06](06-layers.md)), and the damaged count the last 2, so a cleanup with nothing damaged walks no slot |
 | seat records | mana pool, commander part, life, `SEAT_COUNTERS`, lands played, speed | [01](#seat-record); pool [05](05-cast-resolve.md), commander [13](13-multiplayer.md) | 96 B x N | 384 | 768 | one per seat (CR 102.1) |
-| seat facts | whole-game per-seat facts: turns taken, ring-bearer and level, dungeon and room, starting life, experience, tickets, 2 reserve bytes; written by `Designate` ([below](#facts-word)) | [01](#facts-word) | 16 B x N | 64 | 128 | D-ARCH1: one record a seat, a field a fact, no field shared |
+| seat facts | whole-game per-seat facts: turns taken, ring-bearer and level, dungeon and room, starting life, experience, tickets, `ctl_by` (who controls the seat's turn now, CR 724), 1 reserve byte; written by `Designate` ([below](#facts-word)) | [01](#facts-word) | 16 B x N | 64 | 128 | D-ARCH1: one record a seat, a field a fact, no field shared |
 | commander damage | `cmd_damage[victim][2 x owner + index]` | [13](13-multiplayer.md) | 1 B x N x 2N | 32 | 128 | per victim, per commander, two a seat (CR 903.10a, 702.124) |
 | padding | slots start on a 64-byte line | 01 | to 64 B | 32 | 0 | hot regions on lines ([14](14-speed-alloc.md#hot-region-layout)) |
 | slots | one object each | 01 | 64 B x S | 40,960 | 81,920 | worst case: S = 160N (100 cards, 40 stacked triggers, 20 tokens and copies a seat) |
@@ -424,7 +424,7 @@ record's reserve bytes and a derived view):
 | # | The fact is ... | Home | How it is allocated and written |
 |---|---|---|---|
 | 2 | a per-object fact of at most 8 bits that lasts as long as the object (on the stack only, carried from stack to battlefield, or until it leaves its zone) | the facts word | the next free field in the word's reserve; an appended `designation` id; `Designate` / `Undesignate`; the layout says whether a stack-to-battlefield move keeps it |
-| 4 | per seat and for the whole game | the seat facts record | the next free field; an appended `designation` id (`Designate` with a seat) |
+| 4 | per seat and for the whole game, or for one turn of the seat (`ctl_by`, id 51: seat + 1 of the player who controls the seat's turn, 0 none, CR 724.1; set by `turn::ended` as the seat's turn begins and cleared at the next one; owner decision 12-16 00:10Z, design-1215 #3497) | the seat facts record | the next free field (`ctl_by` took the first reserve byte, offset 14); an appended `designation` id (`Designate` with a seat) |
 
 Never: give an existing field a second meaning by object kind or flag bit;
 put a designation in slot `status` (bits 13 to 15 are engine hints); pick an id

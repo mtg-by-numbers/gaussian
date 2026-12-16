@@ -9,7 +9,7 @@ tick = 1024
 label = "a pass"
 regions = [
   { name = "Game", bytes = 80, kind = "procedure" },
-  { name = "Turn", bytes = 16, kind = "procedure" },
+  { name = "Turn", bytes = 24, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
   { name = "Priority", bytes = 16, kind = "procedure" },
 ]
@@ -18,7 +18,7 @@ regions = [
 label = "cast in a resolution"
 regions = [
   { name = "Game", bytes = 80, kind = "procedure" },
-  { name = "Turn", bytes = 16, kind = "procedure" },
+  { name = "Turn", bytes = 24, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
   { name = "Priority", bytes = 16, kind = "procedure" },
   { name = "Resolve", bytes = 48, kind = "procedure", note = "tail +8 + 64 m B, m <= 8" },
@@ -32,7 +32,7 @@ regions = [
 label = "SBA pass, legend choice"
 regions = [
   { name = "Game", bytes = 80, kind = "procedure" },
-  { name = "Turn", bytes = 16, kind = "procedure" },
+  { name = "Turn", bytes = 24, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
   { name = "Sba", bytes = 1944, kind = "procedure" },
   { name = "Choose", bytes = 24, kind = "procedure" },
@@ -42,7 +42,7 @@ regions = [
 label = "SBA pass, replacement choice"
 regions = [
   { name = "Game", bytes = 80, kind = "procedure" },
-  { name = "Turn", bytes = 16, kind = "procedure" },
+  { name = "Turn", bytes = 24, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
   { name = "Sba", bytes = 1944, kind = "procedure" },
   { name = "Replace, 80 events", bytes = 1344, kind = "procedure" },
@@ -53,7 +53,7 @@ regions = [
 label = "cascade, two sets"
 regions = [
   { name = "Game", bytes = 80, kind = "procedure" },
-  { name = "Turn", bytes = 16, kind = "procedure" },
+  { name = "Turn", bytes = 24, kind = "procedure" },
   { name = "Step", bytes = 16, kind = "procedure" },
   { name = "Priority", bytes = 16, kind = "procedure" },
   { name = "Resolve, 2 sets", bytes = 216, kind = "procedure", note = "tail +8 + 64 m B, m <= 8" },

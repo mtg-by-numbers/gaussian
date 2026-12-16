@@ -344,6 +344,9 @@ pub mod id {
     /// An ability of this permanent was activated this turn (battlefield,
     /// flag; CR 700.10).
     pub const ACTIVATED_THIS_TURN: u8 = 50;
+    /// Seat fact: seat + 1 of the player who controls this seat's turn now
+    /// (CR 724.1, 724.9).
+    pub const CONTROLLED_BY: u8 = 51;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -485,10 +488,11 @@ pub const SEAT: &[SeatField] = &[
     sf(id::START_LIFE, 9, 1),
     sf(id::EXPERIENCE, 10, 2),
     sf(id::TICKETS, 12, 2),
+    sf(id::CONTROLLED_BY, 14, 1),
 ];
 
 /// The record's reserve bytes as (offset, length): `reserve`.
-pub const SEAT_RESERVE: &[(u8, u8)] = &[(14, 2)];
+pub const SEAT_RESERVE: &[(u8, u8)] = &[(15, 1)];
 
 /// The seat entry of designation `id`.
 pub fn seat_entry(id: u8) -> Option<&'static SeatField> {
@@ -520,11 +524,11 @@ pub const fn seat_facts_to_bytes(s: &SeatFacts) -> [u8; SEAT_BYTES] {
     b[9] = s.start_life;
     b[10] = k[0];
     b[11] = k[1];
-    let (i, v) = (s.tickets.to_le_bytes(), s.reserve.to_le_bytes());
+    let i = s.tickets.to_le_bytes();
     b[12] = i[0];
     b[13] = i[1];
-    b[14] = v[0];
-    b[15] = v[1];
+    b[14] = s.ctl_by;
+    b[15] = s.reserve;
     b
 }
 
@@ -540,7 +544,8 @@ pub const fn seat_facts_from_bytes(b: &[u8; SEAT_BYTES]) -> SeatFacts {
         start_life: b[9],
         experience: u16::from_le_bytes([b[10], b[11]]),
         tickets: u16::from_le_bytes([b[12], b[13]]),
-        reserve: u16::from_le_bytes([b[14], b[15]]),
+        ctl_by: b[14],
+        reserve: b[15],
     }
 }
 

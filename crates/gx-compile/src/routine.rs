@@ -67,6 +67,7 @@ mod guards;
 mod mana_choices;
 mod meld;
 mod operand;
+pub(crate) mod resolved;
 mod sacrifice_special;
 mod seats;
 mod tokens;
@@ -299,6 +300,8 @@ pub(crate) struct Text<'s> {
     pub(super) held: bool,
     /// The face index of the ability's once-each-turn action ([`flow::once`]).
     pub(super) once: Option<u8>,
+    /// The register holding `Expr::TimesResolved`, taken by the first line ([`resolved`]).
+    resolved: Option<u8>,
     /// The target words gathered into set registers, when the body was
     /// compiled with them ([`word`]).
     word: Option<word::Plan>,
@@ -662,6 +665,7 @@ fn new_text<'s>(
         made: Vec::new(),
         held: held_once.0,
         once: held_once.1,
+        resolved: None,
         word: plan.cloned(),
     }
 }
@@ -693,6 +697,7 @@ fn compile_at(
             t.copies[usize::from(i)] = k;
         }
     }
+    resolved::prologue(b, &mut t)?;
     value::prologue(b, trigger, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let mark = t.next;

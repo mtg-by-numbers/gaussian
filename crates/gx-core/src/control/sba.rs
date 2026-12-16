@@ -496,6 +496,7 @@ fn regather<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The legend choice's legal list: `CHOOSE | OBJECT_BASE + slot` per member
 /// of the open group, by slot (canonical order). A view-pool capacity stall
 /// is returned, so `step` and `apply` count it (D5).
+#[inline(never)]
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -533,6 +534,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
 /// Answers the legend choice: the kept slot must be a member of the open
 /// group; its bit is cleared, so the rest of its group goes in the batch.
+#[inline(never)]
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

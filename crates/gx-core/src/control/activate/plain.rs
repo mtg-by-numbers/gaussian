@@ -38,7 +38,11 @@ use gx_view::derive::{Buffer, Program};
 use super::hand;
 
 /// Keys one memo holds (fits basics + single-ability + multi-plain mana sources).
-const WAYS: usize = 8;
+const WAYS: usize = 16;
+
+/// Sentinel stored in `words` when an ability is `is_plain` (ready = `{T}`)
+/// but has no single constant `plain_word` (e.g. chosen-colour or multi-op).
+pub(super) const NO_WORD: u32 = u32::MAX;
 
 /// No key: a face index of 0xFF with ability index 0xFF names no ability
 /// (indices are below [`super::MAX_ABILITIES`]).
@@ -212,7 +216,7 @@ pub(super) const fn multi_key(card: u16, face: u8, want: u8) -> u32 {
 /// chose to keep beside it. Multi-ability plain sources share the same table
 /// via [`multi_key`] (bit 7 set) and store their 6-bit type mask in bits
 /// `24..32` of the word (unused by `unit::word`).
-pub(super) struct Memo {
+pub(crate) struct Memo {
     keys: [u32; WAYS],
     words: [u32; WAYS],
     len: u8,
@@ -221,13 +225,20 @@ pub(super) struct Memo {
 
 impl Memo {
     /// An empty memo.
-    pub(super) const fn new() -> Self {
+    pub(in crate::control) const fn new() -> Self {
         Self {
             keys: [NONE; WAYS],
             words: [0; WAYS],
             len: 0,
             next: 0,
         }
+    }
+
+    /// The constant `plain_word` kept with `key` when the memo holds one
+    /// (excluding [`NO_WORD`] entries recorded by activation listing).
+    #[inline]
+    pub(super) fn get_word(&self, key: u32) -> Option<u32> {
+        self.get(key).filter(|&w| w != NO_WORD)
     }
 
     /// The word kept with `key` when the memo holds it.

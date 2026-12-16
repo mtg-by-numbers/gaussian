@@ -17,6 +17,7 @@ mod slot;
 mod word;
 pub(crate) use alts::buckets;
 pub(crate) use cells::potential_cells_only;
+pub(in crate::control::activate) use cells::{MultiTrack, plain_word};
 pub(crate) use coupled::tap_exclusive;
 pub(crate) use energy::spend;
 use legs::Budget;
@@ -573,7 +574,7 @@ pub(crate) fn try_potential_into_bar<
             bar.outer_reserved(),
         ),
         (0, 0),
-        (s, None),
+        (s, None, None),
     )
 }
 
@@ -603,7 +604,7 @@ pub(crate) fn try_potential_into_without<
     (skip, lost): (S, Option<&super::bar::Lost>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    try_potential_into_without_life(cx, seat, (skip, lost, None), (0, 0), (s, None))
+    try_potential_into_without_life(cx, seat, (skip, lost, None), (0, 0), (s, None, None))
 }
 
 /// [`try_potential_into`], and into `met` what the walk met.
@@ -612,8 +613,15 @@ pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     seat: u8,
     s: &mut Supply,
     met: &mut Met,
+    memo: Option<&mut super::plain::Memo>,
 ) -> Result<(), StepError> {
-    try_potential_into_without_life(cx, seat, ([None, None], None, None), (0, 0), (s, Some(met)))
+    try_potential_into_without_life(
+        cx,
+        seat,
+        ([None, None], None, None),
+        (0, 0),
+        (s, Some(met), memo),
+    )
 }
 
 /// [`try_potential_into_without`] with `extra`, the life already committed (CR 119.4)
@@ -633,14 +641,19 @@ pub(crate) fn try_potential_into_without_life<
     seat: u8,
     (skip, lost, outer): (S, Option<&super::bar::Lost>, Option<u16>),
     extra: (u32, u32),
-    (s, met): (&mut Supply, Option<&mut Met>),
+    (s, met, memo): (
+        &mut Supply,
+        Option<&mut Met>,
+        Option<&mut super::plain::Memo>,
+    ),
 ) -> Result<(), StepError> {
+    let mut local = super::plain::Memo::new();
+    let memo = memo.unwrap_or(&mut local);
     s.cells = mana::pool(cx.g, seat);
     (s.flex.len, s.multi.len, s.coupled.len) = (0, 0, 0);
     let note = coupled::begin(cx);
     let mut budget = Budget::with_skip(extra.0, &skip, outer).spent_energy(extra.1);
     if !cx.env.derive.prog.features().flex_mana {
-        let mut memo = super::plain::Memo::new();
         walk(cx, seat, true, true, |cx, slot, mut want| {
             if skip.skipped(slot) {
                 return Ok(true);
@@ -652,7 +665,7 @@ pub(crate) fn try_potential_into_without_life<
                 let i = want.trailing_zeros() as u8;
                 want &= want - 1;
                 let key = super::plain::key(card, face, i);
-                let w = if let Some(w) = memo.get(key) {
+                let w = if let Some(w) = memo.get_word(key) {
                     w
                 } else {
                     let Some((ab, own)) = super::plain::ability_in(&*cx.d, prog, at, slot, i)
@@ -702,10 +715,9 @@ pub(crate) fn try_potential_into_without_life<
             Ok(true)
         })?;
     } else {
-        let mut memo = super::plain::Memo::new();
         walk(cx, seat, true, true, |cx, slot, want| {
             if !skip.skipped(slot) {
-                cells::flex_source(cx, (seat, slot, want), lost, &mut budget, s, &mut memo)?;
+                cells::flex_source(cx, (seat, slot, want), lost, &mut budget, s, memo)?;
             }
             Ok(true)
         })?;

@@ -90,6 +90,7 @@ fn walk_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Word `k` of [`each`]'s set with the slots off the battlefield or phased
 /// out removed; with `want`, less those with no mask (`want[b]`, [`walk`]).
+#[inline(always)]
 fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, mana): (u8, bool),
@@ -119,6 +120,27 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         live |= u32::from(on) << b;
     }
     live
+}
+
+/// Whether `seat` controls at least one live, activatable mana source on the
+/// battlefield (assumes `SbaCand` is already fresh). Exits on the first live slot.
+pub(super) fn any_live_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    let mut words = act_sets::walked(&cx.d.view(), usize::from(seat), true).mask();
+    if words == 0 {
+        return false;
+    }
+    let mut want = [0u8; 32];
+    while words != 0 {
+        let k = words.trailing_zeros() as usize;
+        words &= words - 1;
+        if live_word(cx, (seat, true), k, Some(&mut want)) != 0 {
+            return true;
+        }
+    }
+    false
 }
 
 /// Cold `u64` mask decode when an 8-bit inline mask equals [`act_sets::OVERFLOW`].

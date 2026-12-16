@@ -18,12 +18,13 @@ Terms: [glossary](../glossary.md).
 
 | Facet | Read | Written |
 |---|---|---|
-| seat `CONTROLLED_BY` (answering seat) | `control::choose`, `legal`, `seat_view` | `CeAdd`, `CeEnd` of the player-control effect at turn start |
+| pending effect: a `CeRecord` (flag `PLAYER`, controller V, `regs[0]` the affected seat P, duration `dur::NEXT_TURN_OF`) | `turn::ended` (the newest live one for the seat whose turn began), `leave` (a departed V) | `CeAdd` of the effect; `CeEnd` by the turn-start sweep |
+| seat fact `CONTROLLED_BY` (`ctl_by`, seat + 1, 0 none; id 51; seat facts byte 14) | `control::pose` (the redirect, one byte), the `known` folds (`zone::widen_known`) | `Designate`/`Undesignate` from `turn::ended` (set at the start of P's turn, cleared at the next `ended`) and `leave` |
 | global `DESIGNATION` (monarch, initiative holders) | `trig_index`, `ce` conditions | `Designate`, `Undesignate` |
 | seat `COUNTERS` rad | inherent trigger at precombat main | `AddCounters`, `RemoveCounters` |
 | whole store | `Restart` | rebuilt from the program's deck lists |
 
-Cost: an answering-seat lookup per decision (one byte). Designations are one
+Cost: an answering-seat lookup per decision (one seat-facts byte, read by `pose`; the redirect is one level, a controller's own decisions go to whoever controls the controller, and the legal list stays the decision's seat's). The `known` folds (`ZoneMove` into a hand or an exile, `LookAt`, `Reveal`, `TurnFaceDown`) add the controller of each seat they grant (one byte per seat bit granted, none while no seat has one); at activation one `LookAt` per object P already knows gives V the same sight (724.4). The controller keeps what it saw until the object moves. Designations are one
 global byte each. No allocation, except `Restart`, which reuses the store.
 
 ## Rule map
@@ -33,19 +34,19 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 724 | Group title | none | `definition` | none |
-| 724.1 | Controlling another player's next turn | `gx-core::control::turn` applies a pending player-control effect at `TurnBegin` of the affected seat | `frame` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
-| 724.1a | The newest player-control effect wins | `gx-view::ce` timestamp order on `CONTROLLED_BY` | `view` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
-| 724.1b | A skipped turn keeps the effect waiting | `gx-core::control::turn` applies only on a turn actually taken | `frame` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
+| 724.1 | Controlling another player's next turn | `gx-core::control::turn::ended` makes a pending `NEXT_TURN_OF` effect active for the seat whose turn began (seat fact `CONTROLLED_BY`) | `frame` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
+| 724.1a | The newest player-control effect wins | `gx-view::ce` timestamp order of the pending records; a record whose controller left is gone (800.4a), so the newest live one wins | `view` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
+| 724.1b | A skipped turn keeps the effect waiting | `gx-core::control::turn::ended` runs only for a turn that began; a skipped turn pops with no `TurnBegin` | `frame` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
 | 724.2 | Limited-duration player control | `gx-view::ce` duration on the player-control record | `view` | partial: one card redirects only search picks; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
 | 724.3 | Only control of the player changes; objects keep their controllers | `gx-core::control::choose` answering seat only; `CONTROLLER` untouched | `decision` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
-| 724.4 | The controller sees what the controlled player sees | `gx-view::seat_view` union for the answering seat | `view` | partial: widening live only during the controlled turn; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
-| 724.5 | The controller makes all the controlled player's choices | `gx-core::control::choose` answering seat | `decision` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
+| 724.4 | The controller sees what the controlled player sees | `gx-state::zone::widen_known` in the `known` folds: the seat fact `CONTROLLED_BY` adds the controller's bit wherever a seat's bit is granted (`gx-state` test `player_control_sight`; the engine point `player-control-no-sight` and its scenario come with the `knows` expectation, #3497 PR 2) | `view` | partial: widening live only during the controlled turn; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
+| 724.5 | The controller makes all the controlled player's choices | `gx-core::control::pose` writes the answering seat from `CONTROLLED_BY` | `decision` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
 | 724.5a | Only the controlled player's resources pay | `gx-core::legal` enumerates the decision's seat, not the answerer | `decision` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
 | 724.5b | No out-of-game or tournament choices | none: the engine poses only rules decisions, so no such choice exists | `definition` | n/a |
-| 724.6 | The controller can't concede for the player | `gx-core::control::game` concede action accepted only from the seat itself | `decision` | partial: controller's concede concedes itself; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
+| 724.6 | The controller can't concede for the player | concede is a session command from the conceding seat's own connection, never a legal action (`gx-server`); `leave::designations` clears `CONTROLLED_BY` of a leaver's controllee | `decision` | partial: controller's concede concedes itself; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
 | 724.7 | The effect may restrict or require actions | `gx-core::legal` filter from the effect's restriction | `check` | partial: restriction noted, not enforced; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
-| 724.8 | The controller keeps making their own decisions | `gx-core::control::choose` answering seat per decision | `decision` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
-| 724.9 | Control of oneself changes nothing | `gx-view::ce` record with controller = seat, answering seat unchanged | `view` | deviates; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
+| 724.8 | The controller keeps making their own decisions | `gx-core::control::pose`: only a decision whose seat is the controlled seat is redirected | `decision` | follows; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
+| 724.9 | Control of oneself changes nothing | `turn::ended` writes `CONTROLLED_BY` 0 when the newest record's controller is the seat itself | `view` | deviates; gx unbuilt (#3497): no player-control effect; every decision is answered by its own seat |
 | 725 | Group title | none | `definition` | none |
 | 725.1 | Ending the turn: a fixed procedure | `gx-core::exec` `END_TURN` op | `op` | follows; gx follows |
 | 725.1a | Waiting triggers cease to exist | `END_TURN`: clear `PENDING` trigger records | `op` | follows; gx follows |

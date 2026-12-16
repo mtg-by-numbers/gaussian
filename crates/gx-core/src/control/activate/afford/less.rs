@@ -26,7 +26,7 @@ pub(super) fn walk_less<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     without: ([Option<u16>; 2], Option<&Lost>, Option<u16>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    try_potential_into_without_life(cx, seat, without, (0, 0), (s, None))
+    try_potential_into_without_life(cx, seat, without, (0, 0), (s, None, None))
 }
 
 /// What `pays` answers of the supply [`walk_less`] would write, without the

@@ -30,10 +30,8 @@ mod less;
 
 /// One listing's cached potential: stack only, filled in place on first use so
 /// callers whose abilities need no potential never zero `Supply::flex`.
-pub(super) struct Afford {
-    pot: Option<Supply>,
-    /// What the walk that filled `pot` met.
-    met: Met,
+pub(in crate::control) struct Afford {
+    pot: Option<(Supply, Met)>,
     /// Whether `pot` is the whole potential with nothing dropped by a declared
     /// limit (see [`is_exact`]).
     exact: bool,
@@ -45,19 +43,42 @@ pub(super) struct Afford {
     tried: bool,
     /// What the listing's crew costs share, from the first one on.
     pub(super) crew: Option<costs::Crew>,
+    /// Plain mana-source memo shared across `MANA` listing and potential walks.
+    pub(in crate::control) plain: Option<super::plain::Memo>,
 }
 
 impl Afford {
     /// An empty cache: no potential computed yet.
-    pub(super) const fn new() -> Self {
+    pub(in crate::control) const fn new() -> Self {
         Self {
             pot: None,
-            met: Met::new(),
             exact: true,
             barrable: None,
             tried: false,
             crew: None,
+            plain: None,
         }
+    }
+
+    /// Moves a cached `(pot, met, exact)` out for reuse by another listing on the same board.
+    #[inline]
+    pub(in crate::control) fn take_pot(&mut self) -> Option<(Supply, Met, bool)> {
+        self.pot.as_ref()?;
+        let (pot, met) = self.pot.take()?;
+        Some((pot, met, self.exact))
+    }
+
+    /// Stores a computed `(pot, met, exact)` for reuse by later listings on the same board.
+    #[inline]
+    pub(in crate::control) fn put_pot(&mut self, pot: Supply, met: Met, exact: bool) {
+        self.pot = Some((pot, met));
+        self.exact = exact;
+    }
+
+    /// Whether a potential walk produced an exact supply (no approximation or full cells).
+    #[inline]
+    pub(in crate::control) fn exact_of(pot: &Supply, before: u32, after: u32) -> bool {
+        is_exact(pot, before, after)
     }
 }
 
@@ -79,7 +100,6 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     pays_non_zero(cx, seat, slot, ab, af)
 }
 
-#[cold]
 #[inline(never)]
 fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -128,7 +148,7 @@ pub(super) fn ruled_out_cached(restricted_mana: bool, ab: &Ability<'_>, af: &Aff
         && af
             .pot
             .as_ref()
-            .is_some_and(|pot| !mana::pays(pot, &ab.cost, 0))
+            .is_some_and(|(pot, _)| !mana::pays(pot, &ab.cost, 0))
 }
 
 /// [`ruled_out_cached`] before a target search, filling the cache first from
@@ -164,9 +184,7 @@ pub(super) fn ruled_out_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if af.tried || af.pot.is_some() || ab.cost == [0; 8] || ab.mana {
         return false;
     }
-    // `potential_cells_only` answers `Ok(false)` at once for these programs.
-    let prog = cx.env.derive.prog;
-    if prog.features().flex_mana || prog.has_mana_trigger() || cx.env.restricted_mana {
+    if cx.env.restricted_mana {
         af.tried = true;
         return false;
     }
@@ -178,12 +196,16 @@ pub(super) fn ruled_out_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     af.tried = true;
     let mut cells = [0u32; gx_state::event::mana::CELLS];
-    if !matches!(super::potential_cells_only(cx, seat, &mut cells), Ok(true)) {
+    if !matches!(
+        super::potential_cells_only(cx, seat, &mut cells, af.plain.as_mut()),
+        Ok(true)
+    ) {
         return false;
     }
     let approx = cx.env.mana_approx;
-    let pot = af.pot.insert(Supply::of(cells));
-    af.met.note_plain();
+    let mut met = Met::new();
+    met.note_plain();
+    let (pot, _) = af.pot.insert((Supply::of(cells), met));
     af.exact = is_exact(pot, approx, approx);
     ruled_out_cached(cx.env.restricted_mana, ab, af)
 }
@@ -255,14 +277,17 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     // The largest supply the seat has: a cost it cannot pay no supply with
     // sources removed pays (see this function's docs).
-    let pot = match af.pot.as_ref() {
-        Some(pot) => pot,
+    let (pot, met) = match af.pot.as_ref() {
+        Some((pot, met)) => (pot, met),
         None => {
             let approx = cx.env.mana_approx;
-            let pot = af.pot.insert(Supply::of([0; gx_state::event::mana::CELLS]));
-            try_potential_met(cx, seat, pot, &mut af.met)?;
+            let plain = af.plain.get_or_insert_with(super::plain::Memo::new);
+            let (pot, met) = af
+                .pot
+                .insert((Supply::of([0; gx_state::event::mana::CELLS]), Met::new()));
+            try_potential_met(cx, seat, pot, met, Some(plain))?;
             af.exact = is_exact(pot, approx, cx.env.mana_approx);
-            pot
+            (&*pot, &*met)
         }
     };
     if af.exact && !mana::pays(pot, &t, admit) {
@@ -271,8 +296,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // A source its own `{T}` needs, or one a chosen cost leg needs as a
     // candidate (CR 601.2h, 602.2b), is left out of the potential.
     let lost = costs::lost_with(cx, seat, slot, ab, &mut af.barrable)?;
-    let reserved =
-        (ab.tap && (is_source(cx, seat, slot)? || af.met.took_slot(slot))).then_some(slot);
+    let reserved = (ab.tap && (is_source(cx, seat, slot)? || met.took_slot(slot))).then_some(slot);
     let outer = (ab.tap || costs::removes_self(ab)).then_some(slot);
     // The energy the ability's own cost takes is not there for a mana
     // ability to pay (CR 118.10, 107.14): its supply is walked without it.
@@ -285,7 +309,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             seat,
             ([reserved, None], lost.as_ref(), outer),
             (0, energy),
-            (&mut s, None),
+            (&mut s, None, af.plain.as_mut()),
         )?;
         return Ok(mana::pays(&s, &t, admit));
     }
@@ -296,7 +320,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             cx,
             seat,
             (reserved, lost.as_ref()),
-            (pot, &af.met, af.exact),
+            (pot, met, af.exact),
             |s| mana::pays(s, &t, admit),
         )? {
             return Ok(ok);

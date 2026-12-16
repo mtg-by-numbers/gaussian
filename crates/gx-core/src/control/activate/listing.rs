@@ -35,15 +35,33 @@ pub(crate) fn try_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cls: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    let mut af = Afford::new();
+    try_list_with(cx, seat, cls, sink, &mut af)
+}
+
+/// [`try_list`] reusing a caller-owned [`Afford`] cache across the same board.
+#[inline]
+pub(in crate::control) fn try_list_with<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cls: u8,
+    sink: &mut Sink,
+    af: &mut Afford,
+) -> Result<(), StepError> {
     // Abilities worked from a hand (CR 702.29) and abilities any player may
     // activate (CR 602.2): merged with the battlefield's by slot, so the list
     // stays in canonical order.
     if cls == crate::legal::class::ACTIVATE
         && (cx.env.any_player || cx.env.derive.prog.has_hand_abilities())
     {
-        return try_list_with_held(cx, seat, cls, sink);
+        return try_list_with_held(cx, seat, cls, sink, af);
     }
-    list_except(cx, seat, (cls, false), Bar::NONE, None, sink)
+    list_except(cx, seat, (cls, false), Bar::NONE, None, sink, af)
 }
 
 #[cold]
@@ -53,6 +71,7 @@ fn try_list_with_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     seat: u8,
     cls: u8,
     sink: &mut Sink,
+    af: &mut Afford,
 ) -> Result<(), StepError> {
     let mut held = crate::legal::Held::new();
     let hand = cx.env.derive.prog.has_hand_abilities();
@@ -61,10 +80,10 @@ fn try_list_with_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         fit = others::try_collect(cx, seat, &mut held)?;
     }
     if fit {
-        list_except(cx, seat, (cls, false), Bar::NONE, Some(&mut held), sink)?;
+        list_except(cx, seat, (cls, false), Bar::NONE, Some(&mut held), sink, af)?;
         held.flush(u32::MAX, sink);
     } else {
-        list_except(cx, seat, (cls, false), Bar::NONE, None, sink)?;
+        list_except(cx, seat, (cls, false), Bar::NONE, None, sink, af)?;
         hand::try_list(cx, seat, sink)?;
         if cx.env.any_player {
             others::try_list(cx, seat, sink)?;
@@ -82,6 +101,7 @@ fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     bar: Bar,
     held: Option<&mut crate::legal::Held>,
     sink: &mut Sink,
+    af: &mut Afford,
 ) -> Result<(), StepError> {
     let mana_class = cls == crate::legal::class::MANA;
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
@@ -95,7 +115,7 @@ fn list_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(());
     }
-    list_except_nonempty(cx, seat, (cls, paying), bar, held, sink)
+    list_except_nonempty(cx, seat, (cls, paying), bar, held, sink, af)
 }
 
 #[inline(never)]
@@ -106,11 +126,10 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     bar: Bar,
     mut held: Option<&mut crate::legal::Held>,
     sink: &mut Sink,
+    af: &mut Afford,
 ) -> Result<(), StepError> {
     let mana_class = cls == crate::legal::class::MANA;
-    let mut af = Afford::new();
-    let mut memo = plain::Memo::new();
-    walk(cx, seat, mana_class, true, |cx, slot, mut want| {
+    walk(cx, seat, mana_class, true, |cx, slot, orig_want| {
         if let Some(h) = held.as_deref_mut()
             && !h.flush(code(cls, operand(slot, 0)), sink)
         {
@@ -120,46 +139,87 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             return Ok(true);
         }
         let prog = cx.env.derive.prog;
-        // `ability_of` is `face_of` then `ability_at`; the face is read once.
-        // A face-down permanent has none of its own, only granted ones.
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
-        let (card, face) = at.unwrap_or((0, u8::MAX));
+        let mut track =
+            if mana_class && orig_want < 128 && (2..=6).contains(&orig_want.count_ones()) {
+                let flags = gx_view::chars::flags_at(
+                    gx_view::derive::Buffer::view(&*cx.d).chars,
+                    usize::from(slot),
+                );
+                let memo = af.plain.get_or_insert_with(plain::Memo::new);
+                super::potential::MultiTrack::new_plain(memo, at, orig_want, flags)
+            } else {
+                super::potential::MultiTrack::new(false, None, 0)
+            };
         let mut past = plain::Past::new();
+        let mut want = orig_want;
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let key = plain::key(card, face, i);
-            // A plain mana ability (see `plain`), decoded now or before: ready
-            // is `{T}`, and `bars` is `bars_plain`. Only a printed one is
-            // memoised: a granted one's index names no face's ability.
-            if !(mana_class && memo.get(key).is_some()) {
-                let printed = at.and_then(|(c, f)| prog.ability(c, f, i));
-                let own = printed.is_some();
-                let granted = || past.beyond(&*cx.d, prog, at, (slot, i, want != 0));
-                let Some(ab) = printed.or_else(granted) else {
-                    break;
-                };
-                if !(mana_class && own && plain::is_plain(prog, &ab)) {
-                    if ab.mana == mana_class
-                        && !bar.bars(slot, &ab)
-                        && try_ready_in(cx, seat, slot, &ab, paying, &mut af, i.saturating_add(1))?
-                        && !sink.push(code(cls, operand(slot, i)))
-                    {
-                        return Ok(false);
-                    }
-                    continue;
-                }
-                memo.note(key, 0);
+            match list_ability(
+                cx,
+                (seat, slot, i, want != 0),
+                (cls, paying, at),
+                bar,
+                (&mut past, &mut track, af, sink),
+            )? {
+                Some(true) => {}
+                Some(false) => return Ok(false),
+                None => break,
             }
-            if !bar.bars_plain(slot)
-                && pay::can_tap(cx, slot)
-                && !sink.push(code(cls, operand(slot, i)))
-            {
-                return Ok(false);
-            }
+        }
+        if mana_class && let Some(memo) = af.plain.as_mut() {
+            track.finish_into(memo);
         }
         Ok(true)
     })
+}
+
+#[inline(always)]
+fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, i, more): (u8, u16, u8, bool),
+    (cls, paying, at): (u8, bool, Option<(u16, u8)>),
+    bar: Bar,
+    (past, track, af, sink): (
+        &mut plain::Past,
+        &mut super::potential::MultiTrack,
+        &mut Afford,
+        &mut Sink,
+    ),
+) -> Result<Option<bool>, StepError> {
+    let mana_class = cls == crate::legal::class::MANA;
+    let prog = cx.env.derive.prog;
+    let (card, face) = at.unwrap_or((0, u8::MAX));
+    let key = plain::key(card, face, i);
+    if mana_class && let Some(w) = af.plain.as_ref().and_then(|m| m.get(key)) {
+        track.step_word(w);
+    } else {
+        let printed = at.and_then(|(c, f)| prog.ability(c, f, i));
+        let own = printed.is_some();
+        let granted = || past.beyond(&*cx.d, prog, at, (slot, i, more));
+        let Some(ab) = printed.or_else(granted) else {
+            track.drop_out();
+            return Ok(None);
+        };
+        if !(mana_class && own && plain::is_plain(prog, &ab)) {
+            track.drop_out();
+            if ab.mana == mana_class
+                && !bar.bars(slot, &ab)
+                && try_ready_in(cx, seat, slot, &ab, paying, af, i.saturating_add(1))?
+                && !sink.push(code(cls, operand(slot, i)))
+            {
+                return Ok(Some(false));
+            }
+            return Ok(Some(true));
+        }
+        let w = super::potential::plain_word(prog, &ab).unwrap_or(plain::NO_WORD);
+        af.plain.get_or_insert_with(plain::Memo::new).note(key, w);
+        track.step_word(w);
+    }
+    Ok(Some(
+        bar.bars_plain(slot) || !pay::can_tap(cx, slot) || sink.push(code(cls, operand(slot, i))),
+    ))
 }
 
 /// Appends the mana abilities `seat` may activate while paying (CR 601.2g,
@@ -195,7 +255,16 @@ pub(crate) fn try_list_paying_bar<
     bar: Bar,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    list_except(cx, seat, (crate::legal::class::MANA, true), bar, None, sink)
+    let mut af = Afford::new();
+    list_except(
+        cx,
+        seat,
+        (crate::legal::class::MANA, true),
+        bar,
+        None,
+        sink,
+        &mut af,
+    )
 }
 
 /// Whether `seat` has a mana ability it may activate now.

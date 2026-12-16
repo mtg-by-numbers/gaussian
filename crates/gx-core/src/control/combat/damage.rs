@@ -77,6 +77,7 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The frame's handler: the stage moves on before a batch is proposed, so
 /// a batch suspended in a `Replace` frame is never proposed again.
+#[inline(never)]
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

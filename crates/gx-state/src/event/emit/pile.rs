@@ -429,7 +429,8 @@ impl<B: MarkOps> Regions<'_, B> {
             let own = comp_owner(l.1);
             set_comp(sl, l.1);
             sl.set_controller(own);
-            sl.known = zone::known_after(zone::kind(to, self.n), own, self.n);
+            sl.known =
+                zone::known_after_widened(zone::kind(to, self.n), own, self.n, self.seat_facts);
         }
         let mut slots = [0; MAX_EXTRA];
         for (j, &(slot, comp, to_j, _, pt)) in l.3.iter().take(usize::from(l.2)).enumerate() {

@@ -2,7 +2,9 @@
 //! now knows it. Both only OR the mask into the slot's `known` byte (01 slot
 //! `known`); `Conceal` takes the mask `b` out of it: those seats may no longer
 //! look at the object (CR 406.3). The byte is journalled while a mark is open
-//! (D6). A move resets it (CR 400.7).
+//! (D6). A move resets it (CR 400.7). `Reveal` and `LookAt` also give the
+//! sight to the controller of each seat in the mask (CR 724.4,
+//! `zone::widen_known`); `Conceal` takes out exactly the mask named.
 
 use super::*;
 
@@ -26,7 +28,7 @@ impl<B: MarkOps> Regions<'_, B> {
             if matches!(kind, K::Conceal) {
                 s.known &= !(ev.b as u8);
             } else {
-                s.known |= ev.b as u8;
+                s.known |= crate::zone::widen_known(ev.b as u8, self.seat_facts);
             }
         }
         Ok((

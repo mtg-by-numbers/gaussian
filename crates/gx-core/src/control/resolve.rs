@@ -106,6 +106,7 @@ fn reg_at(i: usize) -> usize {
 }
 
 /// The `Resolve` frame's handler (CR 608.2).
+#[inline(never)]
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -669,6 +670,7 @@ pub(crate) fn put_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 
 /// The legal list of a `Resolve` frame's decision: the copy order's, else a
 /// Siege protector's.
+#[inline(never)]
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -683,6 +685,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 }
 
 /// Answers a `Resolve` frame's decision: a copy order's pick, else a Siege protector's.
+#[inline(never)]
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

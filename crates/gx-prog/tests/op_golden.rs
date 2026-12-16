@@ -173,6 +173,7 @@ const GOLDEN: &str = "\
 0xB6 MAY_PLAY
 0xB7 SOLE_TARGET
 0xB8 COPY_STACK_OBJECT_FOR
+0xB9 RESOLVED
 ";
 
 #[test]
@@ -211,7 +212,7 @@ fn every_byte_is_an_op_free_or_reserved() {
     }
     // The deferred blocks are released: 0xC0 to 0xFF is free, none reserved.
     assert!(DEFERRED.is_empty());
-    assert_eq!(FREE, (0xB9, 0xFF));
+    assert_eq!(FREE, (0xBA, 0xFF));
     assert!((FREE.0..=0xFF).all(|v| Opcode::from_u8(v).is_none()));
 }
 

@@ -219,7 +219,7 @@ record! {
     }
     SeatFacts = SeatFacts::ZERO => {
         turns_taken, ring_bearer, ring_level, room, dungeon, dungeons_done, start_life,
-        experience, tickets, reserve
+        experience, tickets, ctl_by, reserve
     }
     Slot = Slot::ZERO => {
         incarnation, card, face, zone, bits_owner, known, status, damage, timestamp,

@@ -113,6 +113,8 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::Devotion(mask) => devotion(*mask, c, t),
         // SEAM-LAY-1 (LAY-X1, seam 12-04): built by LAY-X15.
         Expr::TimesMutated => Err("engine:times mutated".into()),
+        // CR 603.7h: the count the routine's prologue took as the ability resolved.
+        Expr::TimesResolved => super::resolved::read(t),
         // CR 603.10a, 702.43a: the +1/+1 counters the dying source had, read
         // as its event occurs and carried in the pending trigger's amount
         // (`ctx.event_n`); `layout::trigger_row` accepts it only on the

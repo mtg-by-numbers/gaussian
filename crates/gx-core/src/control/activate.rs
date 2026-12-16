@@ -82,16 +82,18 @@ mod targets;
 mod walk;
 mod xcost;
 
-use afford::Afford;
+pub(in crate::control) use afford::Afford;
 pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
 pub(crate) use chosen::try_first_filter_or_chosen;
 pub use consts::{flag, stage};
 pub(super) use costs::power;
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
+pub(in crate::control) use listing::try_list_with;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
-pub(crate) use listing::{try_any_mana_bar, try_list, try_list_paying_bar};
+pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
 pub(crate) use mana_trigger::paying_mana_ability;
+pub(in crate::control) use plain::Memo as PlainMemo;
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
 pub(crate) use potential::{
     Met, SlotMana, buckets, claimed_pools, counted_yield, fold_end, one_unit, potential_cells_only,
@@ -327,8 +329,15 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(false);
     }
     // CR 602.5d, 702.6a: timing; 601.2c/602.2b: a candidate per target.
+    if (!ab.costs.is_empty()
+        || ab.effect.timing != gx_prog::spell::Timing::Instant
+        || !ab.effect.targets.is_empty())
+        && afford::ruled_out_first(cx, seat, ab, af)
+    {
+        return Ok(false);
+    }
     if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
-        && (afford::ruled_out_first(cx, seat, ab, af) || !targets::ready(cx, seat, slot, ab))
+        && !targets::ready(cx, seat, slot, ab)
     {
         return Ok(false);
     }
@@ -369,6 +378,7 @@ pub(super) fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C
 /// An `Activate` frame's decision list: a target (stage 2) or an object
 /// for a cost part (stage 6). A view-pool capacity stall is returned, so
 /// `step` counts it (D5).
+#[inline(never)]
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -406,6 +416,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 }
 
 /// Answers an `Activate` frame's decision (see [`enumerate`]).
+#[inline(never)]
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -606,6 +617,7 @@ fn marked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The `Activate` frame's handler: runs the stage in its pc.
+#[inline(never)]
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

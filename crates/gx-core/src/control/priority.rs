@@ -689,11 +689,7 @@ fn split_second_acts_point() -> bool {
     gx_state::mutant::on("split-second-casts-only")
 }
 
-/// The priority decision's legal list in canonical order (04): pass, which
-/// is always entry 0 (CR 117.3d), then playing a land (116.2a), mana
-/// abilities, casts and other activated abilities. While a split-second spell
-/// is on the stack, casts and non-mana activations are withheld (CR 702.61a,
-/// 702.61b).
+/// Priority legal list (04): pass (0), special actions, mana, casts, activations.
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     _f: FrameRef,
@@ -717,31 +713,37 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                     || cx.env.any_player,
             )
         };
-        // Canonical order: special actions (lands on empty stack, CR 116.2a;
-        // turning face-down creatures face up any time with priority, 116.2b),
-        // mana abilities (605.3a), casts, then other activated abilities (CR 602.2).
-        if stack_empty {
-            super::special::suspend::list(cx, h, true, sink)?;
-            if has_mana {
-                super::activate::try_list(cx, h, class::MANA, sink)?;
-            }
-            super::cast::list(cx, h, sink);
-            if has_act {
-                super::activate::try_list(cx, h, class::ACTIVATE, sink)?;
-            }
-        } else {
-            super::special::suspend::list(cx, h, false, sink)?;
-            let ss = stack_has_split_second(cx) & !super::special::spares_controller(cx.g, h);
-            if has_mana && !(ss && split_second_mana_point()) {
-                super::activate::try_list(cx, h, class::MANA, sink)?;
-            }
+        let ss = !stack_empty
+            && (stack_has_split_second(cx) & !super::special::spares_controller(cx.g, h));
+        if !has_mana && !has_act {
+            super::special::suspend::list(cx, h, stack_empty, sink)?;
             if !ss {
                 super::cast::list(cx, h, sink);
             }
-            if has_act && (!ss || split_second_acts_point()) {
-                super::activate::try_list(cx, h, class::ACTIVATE, sink)?;
-            }
+            return Ok(());
         }
+        enumerate_with_afford(cx, h, (stack_empty, ss, has_mana, has_act), sink)?;
+    }
+    Ok(())
+}
+
+#[inline(never)]
+fn enumerate_with_afford<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    h: u8,
+    (stack_empty, ss, has_mana, has_act): (bool, bool, bool, bool),
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let mut af = super::activate::Afford::new();
+    super::special::suspend::list(cx, h, stack_empty, sink)?;
+    if has_mana && !(ss && split_second_mana_point()) {
+        super::activate::try_list_with(cx, h, class::MANA, sink, &mut af)?;
+    }
+    if !ss {
+        super::cast::list_with_afford(cx, h, sink, &mut af);
+    }
+    if has_act && (!ss || split_second_acts_point()) {
+        super::activate::try_list_with(cx, h, class::ACTIVATE, sink, &mut af)?;
     }
     Ok(())
 }

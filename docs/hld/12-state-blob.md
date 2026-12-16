@@ -307,7 +307,13 @@ canonical decisions and a sync-point projection hash ([26 policies](26-policies.
   bytes, and `gx-view::seat_view` over the store (`sees`, `hidden`,
   `sees_at` per slot, `redact_slot`, `redact_slots`, `redact_links`). Both
   read only `ZONE` and `KNOWN`: no separate face-down test, since the
-  `TurnFaceDown` fold narrows `known` to the controller (CR 708.5). A card
+  `TurnFaceDown` fold narrows `known` to the controller (CR 708.5). The
+  controller of a controlled seat (CR 724.4, seat fact `ctl_by`) needs no reader
+  of its own: wherever a fold grants a seat a `known` bit (`ZoneMove` into a
+  hand, `LookAt`, `Reveal`, `TurnFaceDown`) `zone::widen_known` grants the
+  controller's bit too, so its seat view and redaction read what the controlled
+  seat's do, and the controller keeps it until the object moves. `Conceal`
+  takes out only the mask it names. A card
   exiled face down for another player to look at and play (CR 406.3) is known to
   that one seat and not to its owner: the same batch's `Conceal` and `LookAt`
   rows move the one bit of the mask. A hidden

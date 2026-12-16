@@ -317,6 +317,6 @@ fn departure_rows_of_a_split_departure() {
     assert_eq!(got, EXPECT_C, "rows (count, batches, digest)");
 }
 
-const EXPECT_A: (usize, usize, u64) = (20, 3, 13_139_720_349_738_657_578);
-const EXPECT_B: (usize, usize, u64) = (23, 4, 16_582_160_173_343_861_761);
-const EXPECT_C: (usize, usize, u64) = (393, 4, 4_449_497_366_565_194_953);
+const EXPECT_A: (usize, usize, u64) = (20, 3, 15_082_699_979_223_790_034);
+const EXPECT_B: (usize, usize, u64) = (23, 4, 10_065_039_943_200_301_401);
+const EXPECT_C: (usize, usize, u64) = (393, 4, 6_392_476_996_050_327_409);

@@ -64,6 +64,8 @@ pub(super) mod prepare;
 mod query;
 #[path = "reselect.rs"]
 mod reselect;
+#[path = "resolved.rs"]
+mod resolved;
 #[path = "status.rs"]
 mod status;
 #[path = "token_ops.rs"]
@@ -187,6 +189,7 @@ impl Exec<'_> {
             // CR 603.2h: the once-each-turn action's test and its record.
             Opcode::OnceTaken => self.once_taken_step(g, at)?,
             Opcode::OnceMark => self.once_mark_step(g, at)?,
+            Opcode::Resolved => self.resolved_step(g, at)?,
             // CR 701.65a: exile the permanent for its owner to cast for {2}.
             Opcode::Airbend => self.airbend_step(g, at)?,
             Opcode::HasSubtype

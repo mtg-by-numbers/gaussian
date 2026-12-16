@@ -591,6 +591,7 @@ impl Live {
         tally::stalled(env.stalls);
         let o = o.map_err(|e| super::stall::refusal(decisions, &e))?;
         tally::note_left(&self.g, decisions, &mut self.left_at);
+        tally::note_turn_choices(&self.g);
         match o {
             Outcome::Decision(next) => {
                 self.dec = next;

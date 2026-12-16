@@ -267,7 +267,9 @@ for the whole set, never one per object. Its controller is the routine's, its
 timestamp the store's next (613.7), its end cleanup (514.2), or, by the duration
 code, the controller's next turn (`UNTIL_YOUR_NEXT_TURN`) or the source leaving
 the battlefield (`WHILE_ON_BATTLEFIELD`, 611.2b: `until` is the source, and a
-source already gone makes no record). The priority loop runs the `Check` watch
+source already gone makes no record). A clock kind `NEXT_TURN_OF` (7) holds a player-control
+effect (CR 724.1) until the turn of the seat in its `regs[0]` begins; it is a
+clock kind, so a record of it costs the turn-start sweep and nothing else. The priority loop runs the `Check` watch
 before each state-based check, so the second ends at once. Cost: only routines
 that hold the op pay; one record is one `CeAdd` and the set is copied once.
 
