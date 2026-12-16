@@ -51,9 +51,10 @@ use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation
 use gx_ir::value::Value;
 
 pub use gx_prog::count::{
-    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT,
-    COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_PLUS_YARD, COUNT_TURN_TALLY,
-    COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, REL_HOST, REL_OPPONENT, REL_YOU,
+    COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_HAND, COUNT_HAND_HOST, COUNT_HOST_CREATURE,
+    COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE, COUNT_PLUS_YARD,
+    COUNT_TURN_TALLY, COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED, COUNT_YARD, REL_HOST, REL_OPPONENT,
+    REL_YOU,
 };
 use gx_prog::count::{
     EXT_ATTACHED_SOURCE, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS, EXT_TOKEN,
@@ -82,6 +83,8 @@ struct ZoneCount {
     /// Attached to the effect's source.
     attached: bool,
     untapped: bool,
+    /// Attached to a creature (CR 301.5, 303.4; [`COUNT_HOST_CREATURE`]).
+    host_creature: bool,
     /// 0 none, 1 the source, 2 the object the source is attached to.
     other: u8,
     rel: u64,
@@ -408,6 +411,10 @@ fn zone_of(set: &ObjSet, st: &Subtypes) -> Option<ZoneCount> {
     };
     let mut c = ZoneCount::default();
     walk(filter, &mut c, st).ok()?;
+    // The host test reads a permanent's attachment, which no card has.
+    if c.host_creature && *zone != Zone::Battlefield {
+        return None;
+    }
     match zone {
         // CR 611.3a: a battlefield count is the battlefield's, and its "you
         // control" or "an opponent controls" clause is its relation.
@@ -446,6 +453,7 @@ fn sum(a: ZoneCount, b: ZoneCount) -> Option<(u64, u16)> {
         && field.token == yard.token
         && field.attached == yard.attached
         && field.untapped == yard.untapped
+        && field.host_creature == yard.host_creature
         && field.other == yard.other;
     same.then(|| (pack(field) | COUNT_PLUS_YARD, ext_of(field)))
 }
@@ -489,6 +497,11 @@ fn pack(c: ZoneCount) -> u64 {
         | (u64::from(c.not_types) << COUNT_TYPES_NOT_SHIFT)
         | other
         | if c.untapped { COUNT_UNTAPPED } else { 0 }
+        | if c.host_creature {
+            COUNT_HOST_CREATURE
+        } else {
+            0
+        }
         | yard
 }
 
@@ -519,6 +532,13 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
             Ok(())
         }
         Filter::Colour(_) | Filter::Token | Filter::AttachedTo(_) => walk_ext(f, c),
+        // CR 301.5, 303.4: "each Aura attached to a creature": the host's own
+        // card type, read from its walked characteristics. Any other host
+        // test (its controller, a status, another type) is not one bit.
+        Filter::AttachedToMatching(h) if only_creature(h) => {
+            c.host_creature = true;
+            Ok(())
+        }
         Filter::Subtype(name) => {
             let id = st.id(name)?;
             if c.subtype != 0 && c.subtype != id {
@@ -606,6 +626,21 @@ fn walk_ext(f: &Filter, c: &mut ZoneCount) -> Result<(), Refusal> {
         _ => return Err(ATOM.into()),
     }
     Ok(())
+}
+
+/// Whether `f` says "creature" and nothing more (`Permanent` and `Any` say
+/// nothing).
+fn only_creature(f: &Filter) -> bool {
+    match f {
+        Filter::Type(t) => *t == gx_ir::filter::CardType::Creature,
+        Filter::AllOf(v) => {
+            let mut named = v
+                .iter()
+                .filter(|x| !matches!(x, Filter::Any | Filter::Permanent));
+            named.next().is_some_and(only_creature) && named.next().is_none()
+        }
+        _ => false,
+    }
 }
 
 /// A set of card types under `AnyOf`: a counted object matches any of them,

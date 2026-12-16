@@ -1,0 +1,54 @@
+# A real Aura (Oracle id bd92cacd-c7d8-43a2-a261-ea4754fefdc5) draws a card
+# for each Aura its controller controls that is attached to a creature when it
+# enters (CR 303.4, 301.5, 121.1). Itself and one more of its controller's
+# Auras on a creature count; an Aura of its controller's on a land and an
+# Aura of another seat on a creature do not.
+scenario a-real-aura-draws-for-the-auras-you-control-on-creatures
+cites 303.4b
+source cr-rule 303.4b
+seats 4
+format commander
+tag draw attach trigger oracle multiplayer
+def "Stand-in Reverie" oracle bd92cacd-c7d8-43a2-a261-ea4754fefdc5
+def "Stand-in Mantle" oracle 06413d87-d119-4c04-93d5-5ced7ad4a858
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Reverie" as @reverie
+card p1 battlefield "Stand-in Bear" as @host
+card p1 battlefield "Stand-in Bear" as @other
+card p2 battlefield "Stand-in Bear" as @theirbear
+card p2 battlefield "Stand-in Land" as @land
+card p1 battlefield "Stand-in Mantle" attached @other as @mine
+card p1 battlefield "Stand-in Mantle" attached @land as @onland controller p1
+card p2 battlefield "Stand-in Mantle" attached @theirbear as @theirs controller p2
+mana p1 {3}{W}
+card p1 library "Top Card" as @a
+card p1 library "Second Card" as @b
+card p1 library "Third Card" as @c
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @reverie
+p1 choose target @host
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+attached @reverie @host
+count p1 hand 2
+zone @a hand
+zone @b hand
+zone @c library
