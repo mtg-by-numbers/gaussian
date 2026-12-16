@@ -1727,3 +1727,100 @@ fn chars_record_matches_gaussians_golden() {
     assert_eq!(roll, bare.finish(0, 1).1, "not in the rolling digest");
     assert_eq!(perm_chars(1, canon::view_types::CREATURE, 0, Some(70_000), None).power, i16::MAX);
 }
+
+/// CR 702.22j, 510.1c: an attacker blocked by creatures including one with banding has the defending
+/// player divide its combat damage as `DIVISION`, one `ASSIGN` per point, options ascending ref with
+/// owner flags and no lethal floor; a trampler offers the defender only once every blocker holds lethal.
+#[test]
+fn banding_attacker_division_poses_assign_to_defending_player() {
+    let at = At { turn: 5, step: step::COMBAT_DAMAGE, active: 0, stack_empty: true };
+    // Two blockers of seat 1 listed out of ref order (`0xa1`, `0x9e`); 3 damage, lethal 1 each.
+    let div = CombatDivision {
+        source: dealt_ref(0, 8),
+        damage: 3,
+        creatures: vec![(dealt_ref(1, 0x11), Some(1), 1), (dealt_ref(1, 0x0e), Some(1), 1)],
+        defender: None,
+    };
+    let mut s = Session::new(PolicyName::Fixed, 0, 1209675113, 2, true);
+    let shares = divide_combat_damage(&mut s, 1, &[div], &at);
+    // No lethal floor: fixed policy takes the lowest-ref blocker (`0x9e`, input index 1) for all 3 points.
+    assert_eq!(shares, vec![(0, vec![0, 3], 0)]);
+    assert_eq!(s.k, 3);
+    let d_lines: Vec<&str> = s.lines.lines().filter(|l| l.starts_with("D\t")).collect();
+    let o_lines: Vec<&str> = s.lines.lines().filter(|l| l.starts_with("O\t")).collect();
+    assert_eq!(d_lines.len(), 3);
+    for (k, (d, o)) in d_lines.iter().zip(&o_lines).enumerate() {
+        assert_eq!(*d, format!("D\t0\t{k}\t1\t{}\t0000000000000000\t2\t16628b219ac3d438\t0\tc40000009e000002", kind::DIVISION));
+        assert_eq!(*o, format!("O\t0\t{k}\tc40000009e000002,c4000000a1000002"));
+    }
+    // Trample + banding (CR 702.19b, 702.22j): the attacked seat is offered only after every blocker holds lethal.
+    let trample = CombatDivision {
+        source: dealt_ref(0, 8),
+        damage: 4,
+        creatures: vec![(dealt_ref(1, 0), Some(1), 2)],
+        defender: Some(OptRec { kind: act::ASSIGN, target: seat_ref(1), owner: None, ..OptRec::default() }),
+    };
+    let mut st = Session::new(PolicyName::Fixed, 0, 42, 2, true);
+    let tshares = divide_combat_damage(&mut st, 1, &[trample], &at);
+    // Points 1-2 forced on the blocker (elided); points 3-4 offer seat 1 (sorts first) and the blocker.
+    assert_eq!(tshares, vec![(0, vec![2], 2)]);
+    assert_eq!((st.k, st.elided), (2, 2));
+}
+
+/// CR 702.22k, 510.1d: a blocker blocking creatures including one with banding has the attacking
+/// player divide its combat damage as `DIVISION`, one `ASSIGN` per point, options ascending ref with
+/// owner flags and no lethal floor; multiple divisions pose source by source in ascending ref.
+#[test]
+fn banding_blocker_division_poses_assign_to_attacking_player() {
+    let at = At { turn: 5, step: step::COMBAT_DAMAGE, active: 0, stack_empty: true };
+    // Blocker `0x90` blocking attackers `0x11` and `0x10` (listed out of ref order), 3 damage, lethal 2 each.
+    let div = CombatDivision {
+        source: dealt_ref(1, 0),
+        damage: 3,
+        creatures: vec![(dealt_ref(0, 1), Some(0), 2), (dealt_ref(0, 0), Some(0), 2)],
+        defender: None,
+    };
+    let mut s = Session::new(PolicyName::Fixed, 0, 7, 2, true);
+    let shares = divide_combat_damage(&mut s, 0, &[div], &at);
+    // No lethal floor: all 3 points go to `0x10` (input index 1).
+    assert_eq!(shares, vec![(0, vec![0, 3], 0)]);
+    assert_eq!(s.k, 3);
+    let d_lines: Vec<&str> = s.lines.lines().filter(|l| l.starts_with("D\t")).collect();
+    let o_lines: Vec<&str> = s.lines.lines().filter(|l| l.starts_with("O\t")).collect();
+    assert_eq!(d_lines.len(), 3);
+    for (k, (d, o)) in d_lines.iter().zip(&o_lines).enumerate() {
+        assert_eq!(*d, format!("D\t0\t{k}\t0\t{}\t0000000000000000\t2\t3808b076b0822b42\t0\tc400000010000001", kind::DIVISION));
+        assert_eq!(*o, format!("O\t0\t{k}\tc400000010000001,c400000011000001"));
+    }
+    // Two divisions for the same seat pose in ascending source ref order (matching gaussian's `plan_step_divisions`).
+    let hi = CombatDivision {
+        source: dealt_ref(1, 2),
+        damage: 1,
+        creatures: vec![(dealt_ref(0, 2), Some(0), 2), (dealt_ref(0, 3), Some(0), 2)],
+        defender: None,
+    };
+    let lo = CombatDivision {
+        source: dealt_ref(0, 5),
+        damage: 1,
+        creatures: vec![(dealt_ref(1, 4), Some(1), 2), (dealt_ref(1, 5), Some(1), 2)],
+        defender: None,
+    };
+    let mut sm = Session::new(PolicyName::Fixed, 0, 7, 2, true);
+    let mshares = divide_combat_damage(&mut sm, 0, &[hi, lo], &at);
+    assert_eq!(mshares, vec![(1, vec![1, 0], 0), (0, vec![1, 0], 0)]);
+    let os: Vec<&str> = sm.lines.lines().filter(|l| l.starts_with("O\t")).collect();
+    assert_eq!(os[0], "O\t0\t0\tc400000094000002,c400000095000002", "lower-ref source posed first");
+    assert_eq!(os[1], "O\t0\t1\tc400000012000001,c400000013000001", "higher-ref source posed second");
+    // Random picks still map back through sorted canonical options to the caller's creature indices.
+    let rand_div = CombatDivision {
+        source: dealt_ref(1, 0),
+        damage: 5,
+        creatures: vec![(dealt_ref(0, 1), Some(0), 2), (dealt_ref(0, 0), Some(0), 2)],
+        defender: None,
+    };
+    let mut sr = Session::new(PolicyName::Random, 0, 1209675113, 2, false);
+    let rshares = divide_combat_damage(&mut sr, 0, &[rand_div], &at);
+    assert_eq!(sr.k, 5);
+    assert_eq!(rshares[0].1.iter().sum::<u32>(), 5);
+    assert_eq!(rshares[0].2, 0);
+}
