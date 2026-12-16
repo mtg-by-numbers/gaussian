@@ -198,8 +198,7 @@ pub enum Effect {
         /// Which permanents they may sacrifice.
         set: ObjSet,
     },
-    /// Put up to `upto` cards passing `filter` from your hand onto the
-    /// battlefield (CR 608.2d).
+    /// Put up to `upto` cards passing `filter` from your hand onto the battlefield (CR 608.2d).
     PutFromHand {
         /// What a put card must be.
         filter: Filter,
@@ -300,14 +299,12 @@ pub enum Effect {
     },
     /// The controller gets an emblem with the ability (CR 114.1).
     CreateEmblem(Box<crate::ability::Ability>),
-    /// Put the creatures passing `from` onto the battlefield attacking
-    /// (CR 508.4).
+    /// Put the creatures passing `from` onto the battlefield attacking (CR 508.4).
     PutAttacking {
         /// What is put onto the battlefield attacking.
         from: Filter,
     },
-    /// If an object of the set would die this turn, exile it instead
-    /// (CR 614.1a).
+    /// If an object of the set would die this turn, exile it instead (CR 614.1a).
     DieExileThisTurn(ObjSet),
     /// Return the objects of `set` at the beginning of the next end step,
     /// under their owner's control when `under_owner` (CR 603.7, 610.3).
@@ -750,4 +747,7 @@ pub enum Effect {
     GameRule(crate::rule::Rule),
     /// The controller changes the targets of a spell or ability on the stack (CR 115.7).
     ChangeTargets(ObjRef),
+    /// `.0` picks one permanent of the battlefield set `.1`; later steps read it as
+    /// [`ObjRef::Picked`] (CR 608.2c, 608.2d). One pick list; no candidate, nothing chosen.
+    ChoosePermanent(crate::filter::PlayerRef, ObjSet),
 }

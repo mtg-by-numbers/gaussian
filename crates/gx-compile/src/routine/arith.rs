@@ -239,6 +239,8 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         ObjRef::Manifested(_) => return Err("engine:manifested object as a number".into()),
         ObjRef::Exiled(_) => return Err("engine:exiled object as a number".into()),
         ObjRef::Returned(_) => return Err("engine:returned object as a number".into()),
+        // CR 608.2c: the register the body's pick left its permanent in.
+        ObjRef::Picked(k) => t.picked_operand(k)?,
     };
     let code = prop_code(p);
     let d = t.reg()?;

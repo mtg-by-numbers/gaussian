@@ -139,7 +139,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
             obj_set(set, seen);
         }
         Effect::PutFromHand { filter: f, .. } => filter(f, seen),
-        Effect::ChooseMove { player, set, .. } => {
+        Effect::ChooseMove { player, set, .. } | Effect::ChoosePermanent(player, set) => {
             player_ref(*player, seen);
             obj_set(set, seen);
         }

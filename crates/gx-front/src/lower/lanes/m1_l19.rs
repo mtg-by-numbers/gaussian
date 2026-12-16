@@ -202,6 +202,11 @@ fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
             .map(ObjRef::Returned)
             .map_err(|_| shape("result after"));
     }
+    if let Some(n) = v.get(PICKED).and_then(Value::int) {
+        return u8::try_from(n)
+            .map(ObjRef::Picked)
+            .map_err(|_| shape("result after"));
+    }
     v.get(BECAME)
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
@@ -232,6 +237,7 @@ fn refers(v: &Value, to: Leaves) -> bool {
                             && v.get(MANIFESTED).is_none()
                             && v.get(EXILED).is_none()
                             && v.get(RETURNED).is_none()
+                            && v.get(PICKED).is_none()
                     }
                     _ => v.get(BEFORE).is_none(),
                 })
@@ -338,6 +344,13 @@ const MADE: u8 = 2;
 const EXILED_TOP: u8 = 3;
 /// A return of the source, or of the object an event moved, to the battlefield.
 const RETURN: u8 = 4;
+/// A one-object choice of a permanent that a later instruction reads
+/// (`super::pick_read`, CR 608.2c, 608.2d).
+const PICKED_ONE: u8 = 5;
+
+/// The member a `Result` after such a choice carries: its place among the
+/// body's picks, read as `ObjRef::Picked`.
+const PICKED: &str = "picked";
 
 /// The member a `Result` after a manifest carries: its place among the body's
 /// manifests, read as `ObjRef::Manifested`.
@@ -391,6 +404,9 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
         } else if let Some(id) = return_result(inst) {
             let n = seen.iter().filter(|e| e.2 == RETURN).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, RETURN));
+        } else if let Some(id) = super::pick_read::is_pick(ins, j) {
+            let n = seen.iter().filter(|e| e.2 == PICKED_ONE).count();
+            seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, PICKED_ONE));
         } else if let Some(id) = exile_top_result(inst) {
             let n = seen.iter().filter(|e| e.2 == EXILED_TOP).count();
             seen.push((
@@ -448,6 +464,7 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
         || v.get(MANIFESTED).is_some()
         || v.get(EXILED).is_some()
         || v.get(RETURNED).is_some()
+        || v.get(PICKED).is_some()
         || a.get("index").and_then(Value::int) != Some(0)
     {
         return None;
@@ -458,6 +475,7 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
         ("After", MADE) => Some(with(v, MANIFESTED, Value::Int(i64::from(target)))),
         ("After", RETURN) => Some(with(v, RETURNED, Value::Int(i64::from(target)))),
         ("After", EXILED_TOP) => Some(with(v, EXILED, Value::Int(i64::from(target)))),
+        ("After", PICKED_ONE) => Some(with(v, PICKED, Value::Int(i64::from(target)))),
         ("After", MOVE) => Some(with(v, BECAME, Value::Int(i64::from(target)))),
         ("Before", HAND) => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
         _ => None,

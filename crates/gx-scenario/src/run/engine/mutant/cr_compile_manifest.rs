@@ -1,6 +1,7 @@
 // group: CrCompileManifest + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::cr_compile_manifest`: wrong compiles of
-//! manifest, cloak and manifest dread (CR 701.40a, 701.40e, 608.2h), each a
+//! manifest, cloak and manifest dread (CR 701.40a, 701.40e, 608.2h) and of a
+//! read pick (CR 608.2c), each a
 //! branch in `gx-compile` behind `toggle::on("name")` ([`toggle`] names it).
 
 group! {
@@ -29,6 +30,10 @@ group! {
     /// moved, to the battlefield, is the ability's own source, the card as it
     /// was before it left, and not the new object (wrong, CR 400.7, 608.2c).
     ReturnedObjectIsTheOldOne,
+    /// "The chosen creature", read after a pick of a permanent, is the
+    /// ability's own source instead of the permanent chosen (wrong, CR
+    /// 608.2c, 608.2d).
+    PickedObjectIsTheSource,
 }
 
 const EXILER: &str = "a-real-exile-spell-has-the-creatures-controller-manifest";
@@ -42,6 +47,10 @@ const RETURN_ZOMBIE: &str = "a-real-creature-returned-from-an-opponents-death-be
 const RETURN_ATTACH: &str = "a-real-equipment-returns-a-dead-card-and-attaches-to-it";
 const RETURN_SWORD: &str =
     "a-real-equipment-in-the-graveyard-returns-and-attaches-to-a-new-creature";
+
+const GIANT: &str = "a-real-chosen-giant-deals-damage-equal-to-its-power";
+const COPY: &str = "a-real-chosen-creature-is-the-copy-a-target-becomes";
+const LESSER: &str = "a-real-attack-trigger-picks-an-attacker-with-lesser-power";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -62,6 +71,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["400.7"],
         &[RETURN_ZOMBIE, RETURN_ATTACH, RETURN_SWORD],
     ),
+    (M::PickedObjectIsTheSource, &["608.2h"], &[GIANT, COPY, LESSER]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -72,6 +82,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExiledPlayCardsNotFree, "gx-compile::routine::reveal_top"),
     (M::MayPlayUntilThisTurn, "gx-compile::routine::cast_permit"),
     (M::ReturnedObjectIsTheOldOne, "gx-compile::routine::regs"),
+    (M::PickedObjectIsTheSource, "gx-compile::routine::regs"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -84,5 +95,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ExiledPlayCardsNotFree => "exiled-play-cards-not-free",
         M::MayPlayUntilThisTurn => "may-play-until-this-turn",
         M::ReturnedObjectIsTheOldOne => "returned-object-is-the-old-one",
+        M::PickedObjectIsTheSource => "picked-object-is-the-source",
     }
 }
