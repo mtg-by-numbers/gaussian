@@ -101,6 +101,23 @@ fn scale_of(
     (n != 0).then(|| u8::try_from(n).unwrap_or(u8::MAX))
 }
 
+/// CR 607.2: "of the chosen type" reads what the source (slot, incarnation) chose as it entered.
+fn chosen_of(
+    (links, free): (
+        &[gx_state::store::d05_cast_resolve::LinkedAbilityRecord],
+        &[u32],
+    ),
+    m: &gx_prog::costmod::CostMod,
+    (slot, incarnation): (u16, u16),
+) -> Marks {
+    if m.filter.reads_chosen() && !gx_state::mutant::on("second-linked-reader-unread") {
+        let obj = ObjRef { slot, incarnation };
+        crate::chosen::marks_in(links, free, obj.to_u32())
+    } else {
+        Marks::EMPTY
+    }
+}
+
 impl Row {
     /// CR 601.2f: "other" spells exclude the card that works the modifier,
     /// which is the same object wherever it is (a card in the command zone
@@ -157,91 +174,82 @@ impl Active {
         // CR 113.6b, 903.6: a card in the command zone works the modifiers
         // that say so too, and a source there has no controller, so its owner
         // is who they count for (CR 113.8).
-        let cmd = zone::command(r.n);
-        let command = zone::segment(r.order, r.zones, r.index, cmd)
-            .iter()
-            .map(|si| (true, si));
-        let on_field = zone::segment(r.order, r.zones, r.index, bf)
-            .iter()
-            .map(|si| (false, si));
-        for (in_command, &si) in on_field.chain(command) {
-            let Some(s) = r.slots.get(usize::from(si)) else {
-                continue;
-            };
-            if s.status & status::PHASED_OUT != 0 {
-                continue;
-            }
-            let Some((card, face)) = source_face(prog, (copies, &v), (s, si), in_command) else {
-                continue;
-            };
-            let mods = prog.cost_mods(card, face);
-            if mods.is_empty() {
-                continue;
-            }
-            // Only a source with modifiers reads its controller and LOST_ALL.
-            let Some(ctl) = source_ctl(&v, (s, si), in_command) else {
-                continue;
-            };
-            let mine = if ctl == caster {
-                flag::YOU
-            } else {
-                flag::OPPONENTS
-            };
-            let level = chars::level_of(prog, s.ctl_base);
-            for (at, m) in mods.iter().enumerate() {
-                // Only a modifier that names the command zone works from it.
-                if in_command && m.flags & flag::COMMAND == 0 {
-                    continue;
-                }
-                // CR 717.2a: a Class level gates each modifier.
-                if m.flags & mine == 0
-                    || !chars::record_active(
-                        prog,
-                        level,
-                        (card, face),
-                        level_src::COST_MOD,
-                        at as u8,
-                    )
-                {
-                    continue;
-                }
-                let Some(scale) = scale_of(m, casts, &mut typed, |k| {
-                    gx_view::sba_cand::counters_in(r.counter_spill, s, k)
-                }) else {
+        let segs = [
+            (false, zone::segment(r.order, r.zones, r.index, bf)),
+            (
+                true,
+                zone::segment(r.order, r.zones, r.index, zone::command(r.n)),
+            ),
+        ];
+        for (in_command, seg) in segs {
+            for &si in seg {
+                let Some(s) = r.slots.get(usize::from(si)) else {
                     continue;
                 };
-                let Some(slot) = a.rows.get_mut(a.n) else {
-                    return Err(stall(CapacityExceeded {
-                        what: Capacity::Pool,
-                        need: a.n as u32 + 1,
-                        free: MAX_ACTIVE as u32,
-                    }));
+                if s.status & status::PHASED_OUT != 0 {
+                    continue;
+                }
+                let Some((card, face)) = source_face(prog, (copies, &v), (s, si), in_command)
+                else {
+                    continue;
                 };
-                *slot = Row {
-                    slot: si,
-                    card,
-                    meta: face | (at as u8) << 4,
-                    ctl,
-                    scale,
-                    chosen: if m.filter.reads_chosen()
-                        && !gx_state::mutant::on("second-linked-reader-unread")
+                let mods = prog.cost_mods(card, face);
+                if mods.is_empty() {
+                    continue;
+                }
+                // Only a source with modifiers reads its controller and LOST_ALL.
+                let Some(ctl) = source_ctl(&v, (s, si), in_command) else {
+                    continue;
+                };
+                let mine = if ctl == caster {
+                    flag::YOU
+                } else {
+                    flag::OPPONENTS
+                };
+                let level = chars::level_of(prog, s.ctl_base);
+                for (at, m) in mods.iter().enumerate() {
+                    // Only a modifier that names the command zone works from it.
+                    if in_command && m.flags & flag::COMMAND == 0 {
+                        continue;
+                    }
+                    // CR 717.2a: a Class level gates each modifier.
+                    if m.flags & mine == 0
+                        || !chars::record_active(
+                            prog,
+                            level,
+                            (card, face),
+                            level_src::COST_MOD,
+                            at as u8,
+                        )
                     {
-                        // CR 607.2: "of the chosen type" reads what this
-                        // permanent chose as it entered.
-                        let obj = ObjRef {
-                            slot: si,
-                            incarnation: s.incarnation,
-                        };
-                        crate::chosen::marks_in(r.links, r.links_free, obj.to_u32())
-                    } else {
-                        Marks::EMPTY
-                    },
-                };
-                a.n += 1;
-                a.subtypes |= m.filter.reads_subtypes();
-                a.commanders |= m.filter.reads_commander();
-                a.cast_from |= m.filter.reads_cast_from();
-                a.others |= m.flags & flag::OTHER != 0;
+                        continue;
+                    }
+                    let Some(scale) = scale_of(m, casts, &mut typed, |k| {
+                        gx_view::sba_cand::counters_in(r.counter_spill, s, k)
+                    }) else {
+                        continue;
+                    };
+                    let Some(slot) = a.rows.get_mut(a.n) else {
+                        return Err(stall(CapacityExceeded {
+                            what: Capacity::Pool,
+                            need: a.n as u32 + 1,
+                            free: MAX_ACTIVE as u32,
+                        }));
+                    };
+                    *slot = Row {
+                        slot: si,
+                        card,
+                        meta: face | (at as u8) << 4,
+                        ctl,
+                        scale,
+                        chosen: chosen_of((r.links, r.links_free), m, (si, s.incarnation)),
+                    };
+                    a.n += 1;
+                    a.subtypes |= m.filter.reads_subtypes();
+                    a.commanders |= m.filter.reads_commander();
+                    a.cast_from |= m.filter.reads_cast_from();
+                    a.others |= m.flags & flag::OTHER != 0;
+                }
             }
         }
         if typed {
