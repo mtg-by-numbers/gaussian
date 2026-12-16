@@ -4,10 +4,11 @@
 //! (`gx_compile::mech::splice`).
 //!
 //! Refused: `engine:splice quality` (any other filter, such as "any spell"),
-//! `engine:splice cost` (a cost that is not plain mana; the engine pays those
-//! legs in a later change) and `engine:splice amount`.
+//! `engine:splice cost` (a cost with more than one non-mana part, or a part the
+//! engine does not pay: it pays a tap, a sacrifice, a return to hand and an
+//! exile from the graveyard, CR 702.47a, 601.2h) and `engine:splice amount`.
 
-use super::super::{Refusal, args, cost, kind, mana_only, null};
+use super::super::{Refusal, args, cost, kind, null};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::cost::{Cost, CostPart};
@@ -42,9 +43,7 @@ pub(in super::super) fn splice(x: &Value) -> Result<Ability, Refusal> {
         .get("cost")
         .map(cost)
         .and_then(Result::ok)
-        .filter(|c: &Cost| {
-            mana_only(c).is_some() && matches!(c.parts.as_slice(), [CostPart::Mana(_)])
-        })
+        .filter(payable)
         .ok_or_else(|| Refusal::from("engine:splice cost"))?;
     Ok(Ability::Keyword(Keyword::Splice {
         onto: Box::new(onto),
@@ -59,4 +58,18 @@ fn card_type(f: &Value) -> Option<Filter> {
         .flatten()
         .and_then(|s| crate::lower::filter::card_type(s).ok())
         .map(Filter::Type)
+}
+
+/// A cost of plain mana, with at most one tap, sacrifice or move part beside it.
+fn payable(c: &Cost) -> bool {
+    let legs = |p: &&CostPart| !matches!(p, CostPart::Mana(_));
+    c.parts.iter().filter(legs).count() <= 1
+        && !c.parts.is_empty()
+        && c.parts.iter().all(|p| match p {
+            CostPart::Mana(m) => m.x == 0 && m.flex.is_empty(),
+            CostPart::TapUntapped { .. } | CostPart::Sacrifice { .. } | CostPart::Move { .. } => {
+                true
+            }
+            _ => false,
+        })
 }

@@ -48,12 +48,32 @@ fn any_other_quality_refuses() {
     }
 }
 
+const ARCANE: &str = r#"{"kind":"Subtype","args":"Arcane"}"#;
+
 #[test]
-fn a_cost_that_is_not_plain_mana_refuses() {
-    let c = r#"{"parts":[{"Sacrifice":null}]}"#;
-    let arcane = r#"{"kind":"Subtype","args":"Arcane"}"#;
-    assert_eq!(lower(arcane, c), Err("engine:splice cost".to_owned()));
-    assert_eq!(lower(arcane, "null"), Err("engine:splice cost".to_owned()));
+fn a_cost_the_engine_does_not_pay_refuses() {
+    for c in [
+        "null",
+        r#"{"parts":[]}"#,
+        r#"{"parts":[{"PayLife":{"Fixed":2}}]}"#,
+        r#"{"parts":[{"Mana":[{"Color":"Red"}]},{"Sacrifice":null},{"Sacrifice":null}]}"#,
+    ] {
+        assert_eq!(lower(ARCANE, c), Err("engine:splice cost".to_owned()), "{c}");
+    }
+}
+
+/// The four non-mana parts a printed splice cost has (CR 702.47a, 601.2h),
+/// as `gx-front` reads them from the card data.
+#[test]
+fn a_tap_a_sacrifice_a_return_and_an_exile_lower() {
+    let tap = r#"{"parts":[{"ChangeTapState":{"selections":[{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":"White","kind":"Color"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"kind":"Tapped"},"kind":"Not"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}],"symbol":false,"tapped":true}}]}"#;
+    let sac = r#"{"parts":[{"Sacrifice":{"choose":{"Exactly":{"args":2,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Mountain","kind":"Subtype"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}}]}"#;
+    let back = r#"{"parts":[{"Move":{"destination":{"OwnersHand":{"counters":[],"states":[]}},"selections":[{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":[{"args":"Blue","kind":"Color"},{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}]}}]}"#;
+    let gone = r#"{"parts":[{"Move":{"destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},"selections":[{"choose":{"Exactly":{"args":4,"kind":"Constant"}},"objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Graveyard"}}},"kind":"Zone"}}]}}]}"#;
+    for c in [tap, sac, back, gone] {
+        let got = lower(ARCANE, c);
+        assert!(matches!(got, Ok(Ability::Keyword(Keyword::Splice { .. }))), "{c}: {got:?}");
+    }
 }
 
 #[test]

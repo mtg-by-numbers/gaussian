@@ -64,10 +64,13 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     // total is paid in any order (601.2h), and mana abilities are activated
     // before costs are paid (601.2g), so a land tapped for mana may then be
     // sacrificed.
+    // CR 702.47a: a spliced card's tap is paid there too.
     if (fl & flag::ALT != 0 && super::costs::pre_mana_alt(cx.g, cx.env.derive.prog, o.slot))
         || (fl & flag::ALT == 0 && cx.env.has_casting && super::costs::pre_mana_tap(cx, f, o))
+        || (cx.env.has_casting && super::splice_legs::any(cx.g, cx.env.derive.prog, o, true))
     {
         cx.set(at + super::CURSOR, 1, 0)?;
+        super::splice_legs::enter(cx, f, o, true)?;
         return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
     }
     cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)

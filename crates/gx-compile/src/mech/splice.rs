@@ -17,9 +17,11 @@
 use crate::casting::MAX_PER_FACE;
 use crate::filter::{Refusal, Subtypes};
 use crate::layout::Row;
-use gx_ir::cost::{Cost, CostPart};
+use gx_ir::cost::Cost;
 use gx_ir::filter::Filter;
 use gx_prog::casting::{self as prog, flag};
+use gx_prog::spell::{Leg, leg};
+use gx_prog::spell_legs::EXILE_FROM_GRAVEYARD;
 
 /// Compiles `Keyword::Splice` into `row` (CR 702.47a).
 pub(super) fn keyword(
@@ -32,10 +34,7 @@ pub(super) fn keyword(
         return Err("engine:splice twice".into());
     }
     let (per_types, subtype) = quality(onto, st)?;
-    let pips = match cost.parts.as_slice() {
-        [CostPart::Mana(m)] if m.x == 0 && m.flex.is_empty() => crate::layout::pips(m),
-        _ => return Err("engine:splice cost".into()),
-    };
+    let (pips, alt) = pay(cost, st)?;
     if row.casting.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());
     }
@@ -58,6 +57,7 @@ pub(super) fn keyword(
     row.casting.records.push(prog::Casting {
         flags: flag::SPLICE,
         pips,
+        alt,
         per_types,
         subtype: if per_types == 0 { subtype } else { 0 },
         ..Default::default()
@@ -80,4 +80,34 @@ fn quality(f: &Filter, st: &Subtypes) -> Result<(u16, u16), Refusal> {
         }
         _ => Err(bad()),
     }
+}
+
+/// The splice cost as its mana and its one non-mana leg (CR 702.47a, 601.2h):
+/// a tap of untapped permanents, a sacrifice, a return to hand, or an exile of
+/// cards from the caster's graveyard; any other part refuses.
+fn pay(cost: &Cost, st: &Subtypes) -> Result<(gx_prog::spell::Pips, Leg), Refusal> {
+    let bad = || Refusal::from("engine:splice cost");
+    let r = crate::casting::alternative(cost, st).map_err(|_| bad())?;
+    let ok = matches!(
+        r.alt.kind,
+        0 | leg::TAP_UNTAPPED | leg::SACRIFICE | leg::MOVE | EXILE_FROM_GRAVEYARD
+    ) && (r.alt.kind == 0 || r.alt.n > 0)
+        && (r.alt.kind != 0 || r.pips != [0; 8]);
+    if !ok {
+        return Err(bad());
+    }
+    // The wrong compiles (points `splice-tap-leg-skipped` and its three
+    // siblings): the leg is dropped, so the card splices for its mana alone.
+    let name = match r.alt.kind {
+        leg::TAP_UNTAPPED => "splice-tap-leg-skipped",
+        leg::SACRIFICE => "splice-sacrifice-leg-skipped",
+        leg::MOVE => "splice-return-leg-skipped",
+        _ => "splice-exile-leg-skipped",
+    };
+    let alt = if crate::toggle::on(name) {
+        prog::Casting::NONE.alt
+    } else {
+        r.alt
+    };
+    Ok((r.pips, alt))
 }

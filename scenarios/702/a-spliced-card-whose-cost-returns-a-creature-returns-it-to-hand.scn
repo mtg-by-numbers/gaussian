@@ -1,0 +1,60 @@
+# Four seats: a real Arcane instant that makes a token and takes no target
+# (Oracle id 40759025-91e1-4755-a8cf-0b68c8e9220f) is cast with a real Arcane splice card whose splice cost is
+# returning a blue creature you control to its owner's hand (Oracle id abfde51c-dfe7-4382-8aa2-f0a7ac1b7048). The
+# creature the caster names returns with the cast (CR 702.47a, 601.2h); the
+# spliced text's target is chosen with the cast and the card is revealed with
+# the spell, then stays in hand (CR 702.47b).
+scenario a-spliced-card-whose-cost-returns-a-creature-returns-it-to-hand
+cites 702.47a 702.47b 601.2h
+source cr-rule 702.47a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Spirit Rite Stand-in" oracle 40759025-91e1-4755-a8cf-0b68c8e9220f
+def "Veil Splicer Stand-in" oracle abfde51c-dfe7-4382-8aa2-f0a7ac1b7048
+def "Blue Stand-in Guard" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+def "White Stand-in Guard" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Foe Stand-in Creature" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+
+[setup]
+card p1 hand "Spirit Rite Stand-in" as @host
+card p1 hand "Veil Splicer Stand-in" as @splice
+card p1 battlefield "Blue Stand-in Guard" as @blue
+card p1 battlefield "White Stand-in Guard" as @green
+card p2 battlefield "Foe Stand-in Creature" as @hound
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @host
+[expect]
+decision p1 choose
+[actions]
+p1 choose @splice
+p1 choose @hound
+[expect]
+decision p1 choose
+[actions]
+p1 choose @blue
+[expect]
+decision p1 priority main1
+pool p1 0
+zone @blue hand
+zone @green battlefield
+zone @splice hand
+zone @host stack
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @host graveyard
+zone @splice hand
+zone @green battlefield
+count p1 battlefield 2

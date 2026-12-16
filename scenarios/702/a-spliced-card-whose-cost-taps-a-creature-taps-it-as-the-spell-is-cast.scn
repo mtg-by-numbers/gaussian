@@ -1,0 +1,57 @@
+# Four seats: a real Arcane instant that makes a token and takes no target
+# (Oracle id 40759025-91e1-4755-a8cf-0b68c8e9220f) is cast with a real Arcane splice card whose splice cost is
+# tapping an untapped white creature (Oracle id fbfaf009-8276-4687-a3db-5a71dc13f174). The creature the caster
+# names is tapped as the spell is cast (CR 702.47a, 601.2h); the spliced text
+# targets p2's creature, chosen with the cast (CR 702.47d), and the splice
+# card stays in hand.
+scenario a-spliced-card-whose-cost-taps-a-creature-taps-it-as-the-spell-is-cast
+cites 702.47a 702.47d 601.2h
+source cr-rule 702.47a
+seats 4
+format commander
+tag keyword cost oracle multiplayer
+def "Spirit Rite Stand-in" oracle 40759025-91e1-4755-a8cf-0b68c8e9220f
+def "Strike Splicer Stand-in" oracle fbfaf009-8276-4687-a3db-5a71dc13f174
+def "White Stand-in Guard" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Foe Stand-in Creature" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+
+[setup]
+card p1 hand "Spirit Rite Stand-in" as @host
+card p1 hand "Strike Splicer Stand-in" as @splice
+card p1 battlefield "White Stand-in Guard" as @guard
+card p2 battlefield "Foe Stand-in Creature" as @hound
+mana p1 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @host
+[expect]
+decision p1 choose
+[actions]
+p1 choose @splice
+p1 choose @hound
+[expect]
+decision p1 choose
+[actions]
+p1 choose @guard
+[expect]
+decision p1 priority main1
+pool p1 0
+tapped @guard
+zone @splice hand
+zone @host stack
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+power @hound 4
+zone @host graveyard
+zone @splice hand
+count p1 battlefield 2
