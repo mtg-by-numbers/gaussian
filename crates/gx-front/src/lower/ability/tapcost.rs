@@ -238,12 +238,48 @@ fn any_number(v: &Value) -> usize {
     }
 }
 
+/// The crew costs of the token recipes `v` creates: each `Defined` recipe's
+/// own abilities that [`handles`] takes, counted by their "any number"s.
+fn token_crews(v: &Value) -> usize {
+    match v {
+        Value::Obj(entries) => entries
+            .iter()
+            .map(|(k, x)| {
+                if k == "Defined" {
+                    field(x, "abilities")
+                        .arr()
+                        .unwrap_or(&[])
+                        .iter()
+                        .filter(|t| handles_own(t))
+                        .map(any_number)
+                        .sum()
+                } else {
+                    token_crews(x)
+                }
+            })
+            .sum(),
+        Value::Arr(items) => items.iter().map(token_crews).sum(),
+        _ => 0,
+    }
+}
+
 /// Whether the ability value `a`'s own cost is exactly crew's power tap, so
-/// a `Count::AnyNumber` in it is the one position that count lowers. Any
-/// other "any number" in the same ability — a token recipe's cost, a
-/// sacrifice — keeps the count's refusal, so `judge` may not leave the kind
-/// out of its missing set.
+/// a `Count::AnyNumber` in it is the one position that count lowers. It is
+/// also the crew cost of each Vehicle token recipe the ability creates
+/// (CR 702.122a: the token's own ability), when those are every "any number"
+/// in it. Any other "any number" in the same ability — a sacrifice, a recipe
+/// that is not a crew — keeps the count's refusal, so `judge` may not leave
+/// the kind out of its missing set.
 pub(crate) fn handles(a: &Value) -> bool {
+    if handles_own(a) {
+        return true;
+    }
+    let crews = token_crews(a);
+    crews > 0 && any_number(a) == crews
+}
+
+/// [`handles`] without the token recipes: `a`'s own crew cost.
+fn handles_own(a: &Value) -> bool {
     let mut a = a;
     while kind(a) == Some("WithPresentation") {
         let Some(inner) = args(a).get("ability") else {
@@ -255,7 +291,7 @@ pub(crate) fn handles(a: &Value) -> bool {
     if kind(a) == Some("Static") {
         let changes = field(args(a), "changes").arr().unwrap_or(&[]);
         return matches!(changes, [g] if kind(g) == Some("GrantAbility")
-            && handles(args(g)) && any_number(a) == 1);
+            && handles_own(args(g)) && any_number(a) == 1);
     }
     if kind(a) != Some("Activated") {
         return false;

@@ -85,7 +85,9 @@ pub(crate) fn reached<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     at: usize,
     p: &List,
 ) -> bool {
-    total(cx, at) >= i64::from(p.leg.n)
+    // Engine point (CR 702.122a): crew stops one power short of its number.
+    let n = i64::from(p.leg.n) - i64::from(gx_state::mutant::on("crew-one-power-short"));
+    total(cx, at) >= n
 }
 
 /// The creatures the list may offer next (CR 702.122a, 107.1b), as a set: each

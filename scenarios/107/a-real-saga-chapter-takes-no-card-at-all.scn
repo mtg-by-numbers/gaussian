@@ -1,0 +1,48 @@
+# Four seats. The same real Saga (Oracle id
+# bc475376-54eb-4846-9cfc-5fa2e7908905): its chapter III may name no card
+# at all (CR 601.2c, 107.1c: any number includes zero), so DONE is offered
+# before the first pick and ends the word with the graveyard untouched.
+scenario a-real-saga-chapter-takes-no-card-at-all
+cites 107.1c
+source cr-rule 107.1c
+seats 4
+format commander
+tag oracle saga target multiplayer
+def "Stand-in Chronicle" oracle bc475376-54eb-4846-9cfc-5fa2e7908905
+
+[setup]
+card p1 battlefield "Stand-in Chronicle" as @saga counter lore 2
+card p1 graveyard "Filler Card" as @a
+card p1 graveyard "Filler Card" as @b
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+tape shuffle p1 2 1
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+count p1 library 2
+tape-empty
+pool p1 2

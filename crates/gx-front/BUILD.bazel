@@ -83,6 +83,7 @@ gx_tests(
         "finish_decks_095",
         "anytype",
         "anyof_words",
+        "any_number_real",
         "attacked_by_damage",
         "attacks_player",
         "becomes",

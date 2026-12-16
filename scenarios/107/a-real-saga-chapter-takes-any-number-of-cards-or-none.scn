@@ -1,0 +1,64 @@
+# Four seats. A real Saga (Oracle id bc475376-54eb-4846-9cfc-5fa2e7908905)
+# has a chapter III that targets any number of cards in its controller's
+# graveyard (CR 601.2c, 107.1c, 715.2): zero is a legal number, so the
+# controller may stop before any card is chosen, and after any card too. Of
+# three cards two are chosen, then DONE; the third stays in the graveyard.
+scenario a-real-saga-chapter-takes-any-number-of-cards-or-none
+cites 107.1c
+source cr-rule 107.1c
+seats 4
+format commander
+tag oracle saga target multiplayer
+def "Stand-in Chronicle" oracle bc475376-54eb-4846-9cfc-5fa2e7908905
+
+[setup]
+card p1 battlefield "Stand-in Chronicle" as @saga counter lore 2
+card p1 graveyard "Filler Card" as @a
+card p1 graveyard "Filler Card" as @b
+card p1 graveyard "Filler Card" as @c
+card p1 library "Filler Card" x 3
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[actions]
+p4 pass-to p1 draw
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @saga lore 3
+decision p1 choose
+offered choose @a
+offered choose @b
+offered choose @c
+offered choose done
+
+[actions]
+p1 choose @a
+p1 choose @b
+
+[expect]
+offered choose @c
+offered choose done
+
+[actions]
+tape shuffle p1 4 3 2 1
+p1 choose done
+
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a library
+zone @b library
+zone @c graveyard
+count p1 library 4
+tape-empty
+pool p1 2

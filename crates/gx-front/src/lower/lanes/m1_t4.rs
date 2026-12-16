@@ -184,10 +184,13 @@ fn exempt(a: &Value, k: &str) -> bool {
     if k != "Count::AnyNumber" {
         return false;
     }
+    let any = |ts: &[Value]| ts.iter().filter(|t| variable(t) == Some(Var::Any)).count();
+    // CR 714.2b: each chapter of a saga is a triggered ability of its own.
+    let chapters = crate::lower::saga::saga_chapters(a).unwrap_or(&[]);
     let words = spell_specs(a)
-        .map(|(_, ts)| ts.iter().filter(|t| variable(t) == Some(Var::Any)).count())
+        .map(|(_, ts)| any(ts))
         .or_else(|| modal_any_words(a))
-        .unwrap_or(0);
+        .unwrap_or_else(|| chapters.iter().filter_map(spell_specs).map(|(_, t)| any(t)).sum());
     words > 0 && words == any_numbers(a)
 }
 

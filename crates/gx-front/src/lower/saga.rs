@@ -28,6 +28,11 @@ fn unwrap_saga(mut a: &Value) -> Option<&Value> {
     (kind(a) == Some("Saga")).then(|| args(a))
 }
 
+/// The chapters of `a` when it is a Saga node (through any `WithPresentation`).
+pub(crate) fn saga_chapters(a: &Value) -> Option<&[Value]> {
+    unwrap_saga(a)?.get("chapters")?.arr()
+}
+
 /// Whether `a` is a triggered ability on a chapter event.
 fn is_chapter(a: &Value) -> bool {
     let mut a = a;
