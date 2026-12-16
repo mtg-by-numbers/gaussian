@@ -14,6 +14,7 @@
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
 use super::super::filter::filter;
+use super::super::lanes::token_attacking::defender_or_walker;
 use super::super::{Refusal, args, empty, kind, null, shape};
 use super::{bf_tapped, field, plain};
 use crate::json::Value;
@@ -135,10 +136,27 @@ pub(super) fn move_dest(d: &Value) -> Option<(Dest, bool)> {
         return plain(h).then_some((Dest::Zone(Destination::Hand), false));
     }
     let b = d.get("Battlefield")?;
+    if attacks_event_player(b) {
+        return Some((Dest::BattlefieldAttacking, true));
+    }
     let tapped = bf_tapped(b).ok()?;
     let c = field(b, "controller");
     let ctl_ok = c.str() == Some("Owner") || c.get("Player").is_some_and(is_you);
     ctl_ok.then_some((Dest::Battlefield, tapped))
+}
+
+/// Whether the battlefield arrival `b` is "tapped and attacking" the player the
+/// event names, under your control, with no counters (CR 508.4, 508.3a).
+fn attacks_event_player(b: &Value) -> bool {
+    let arr = field(b, "arrival");
+    let one = matches!(arr.get("states").and_then(Value::arr), Some([s])
+    if s.get("Attacking").is_some_and(|a| {
+        matches!(defender_or_walker(a), Ok((Some(PlayerRef::EventSubject), false)))
+    }));
+    one && null(arr.get("controller"))
+        && empty(arr.get("counters"))
+        && matches!(arr.get("tapped"), Some(Value::Bool(true)))
+        && field(b, "controller").get("Player").is_some_and(is_you)
 }
 
 fn is_random_bottom(a: &Value) -> bool {
@@ -305,7 +323,8 @@ fn match_look_take<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {
     {
         return None;
     }
-    let can_move_battlefield = can_move_dest.is_some() && matches!(to, Dest::Battlefield);
+    let can_move_battlefield =
+        can_move_dest.is_some() && matches!(to, Dest::Battlefield | Dest::BattlefieldAttacking);
     let (_, "ReorderLibrary", ra) = effect_op(ins.get(mv_idx + 1)?)? else {
         return None;
     };

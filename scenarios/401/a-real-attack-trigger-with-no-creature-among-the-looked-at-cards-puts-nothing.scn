@@ -1,0 +1,53 @@
+# Four seats. A real creature (Oracle id 0c92432d-ac76-47d2-af7a-fdffd4b546a2) attacks p3, who
+# controls eight lands: its trigger looks at p2's top eight cards (CR 701.20e).
+# With no creature card among them nothing is offered and nothing enters; all eight go to the
+# bottom (CR 401.4), so the card under them is on top.
+scenario a-real-attack-trigger-with-no-creature-among-the-looked-at-cards-puts-nothing
+cites 401.4
+source cr-rule 401.4
+seats 4
+format commander
+tag combat attack trigger library oracle multiplayer
+def "Stand-in Cub" oracle 0c92432d-ac76-47d2-af7a-fdffd4b546a2
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p2 battlefield "Stand-in Cub" as @cub
+card p3 battlefield "Plain Forest" x 8
+card p2 library "Filler Card" as @f1
+card p2 library "Filler Card" x 7
+card p2 library "Filler Card" as @under
+card p2 library "Filler Card" x 4
+card p1 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 8 0
+tape pick 7 0
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @cub p3
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+events LookAt 8
+count p2 battlefield 1
+library p2 @under
+tape-empty

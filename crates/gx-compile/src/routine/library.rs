@@ -238,9 +238,10 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
                 Dest::BattlefieldTransformed if *controller != super::put_counter::OWNER_EACH => {
                     player(controller, t)?
                 }
-                Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed | Dest::Zone(_) => {
-                    String::new()
-                }
+                Dest::BattlefieldUnderOwner
+                | Dest::BattlefieldTransformed
+                | Dest::BattlefieldAttacking
+                | Dest::Zone(_) => String::new(),
             };
             if t.this_way.read() {
                 return put_read(*to, *tapped, &who, c, t);
@@ -619,7 +620,7 @@ fn put_read(
         }
         Dest::Zone(Destination::Hand) => Zone::Hand,
         Dest::Zone(Destination::Graveyard) => Zone::Graveyard,
-        Dest::Zone(_) => return Err("engine:put zone".into()),
+        Dest::BattlefieldAttacking | Dest::Zone(_) => return Err("engine:put zone".into()),
     };
     let reg = t.reg()?;
     t.lines.push(format!("LOAD r{reg}, #0"));
@@ -627,7 +628,7 @@ fn put_read(
         Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed => {
             put_found(to, tapped, who, Some(reg), t)?;
         }
-        Dest::Zone(_) => {
+        Dest::BattlefieldAttacking | Dest::Zone(_) => {
             // Wrong compile (scenario mutant, CR 400.7, 608.2c): the card is
             // read before the move, as the object that left the library.
             let old = crate::toggle::on("found-read-is-the-old-object");
@@ -700,7 +701,7 @@ pub(in crate::routine) fn put_found(
         }
         Dest::Zone(Destination::Hand) => t.lines.push("MOVE_SET s0, #1, #0".into()),
         Dest::Zone(Destination::Graveyard) => t.lines.push("MOVE_SET s0, #3, #0".into()),
-        Dest::Zone(_) => return Err("engine:put zone".into()),
+        Dest::BattlefieldAttacking | Dest::Zone(_) => return Err("engine:put zone".into()),
     }
     t.found_live = false;
     Ok(())

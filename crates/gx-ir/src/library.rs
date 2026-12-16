@@ -48,6 +48,9 @@ pub enum Dest {
     BattlefieldUnderOwner,
     /// Onto the battlefield transformed: back face up (CR 712.11a, 714.4).
     BattlefieldTransformed,
+    /// Onto the battlefield tapped and attacking the player the event names
+    /// (CR 508.4, 508.3a, 506.3): a look-take's put, nothing else.
+    BattlefieldAttacking,
 }
 
 /// How long a card exiled by [`Library::ExilePlayable`] may be played (CR 601.2,

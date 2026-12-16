@@ -1,0 +1,74 @@
+# Four seats. A real creature (Oracle id 0c92432d-ac76-47d2-af7a-fdffd4b546a2) attacks p2, who
+# controls eight lands: its trigger looks at p1's top eight cards and p1 puts the creature card
+# among them onto the battlefield tapped and attacking that player (CR 508.4, 508.3a). It is
+# attacking p2, not p3 or p4, and was never declared as an attacker, so no attack trigger of its own
+# is raised (CR 508.4, 603.2); the other seven go to the bottom (CR 401.4), so the card under the
+# eight is now on top.
+scenario a-real-attack-trigger-puts-a-looked-at-creature-attacking-that-player
+cites 508.4 508.3a
+source cr-rule 508.4
+seats 4
+format commander
+tag combat attack trigger library oracle multiplayer
+def "Stand-in Cub" oracle 0c92432d-ac76-47d2-af7a-fdffd4b546a2
+def "Stand-in Wurm" oracle 009a8e38-74d0-4b4a-b8ca-62c9f3183531
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Stand-in Cub" as @cub
+card p2 battlefield "Plain Forest" x 8
+card p1 library "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" as @f1
+card p1 library "Filler Card" x 6
+card p1 library "Filler Card" as @under
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+tape pick 7 0
+tape pick 6 0
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @cub p2
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+events LookAt 8
+
+[actions]
+p1 choose @wurm
+
+[expect]
+zone @wurm battlefield
+tapped @wurm
+attacking @wurm
+events TriggerPend 1
+zone @f1 library
+decision p1 priority attackers
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p2 30
+life p3 40
+life p4 40
+tape-empty
