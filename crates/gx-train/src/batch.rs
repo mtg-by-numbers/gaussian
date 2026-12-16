@@ -45,6 +45,7 @@ pub struct BatchWork {
     works: Vec<Work>,
     losses: Vec<Loss>,
     errs: Vec<Option<Error>>,
+    quant: Option<Quant>,
     /// The reduced gradient from the last call.
     pub grad: Params,
 }
@@ -67,6 +68,7 @@ impl BatchWork {
             works: (0..threads).map(|_| Work::default()).collect(),
             losses: vec![Loss::default(); SHARDS],
             errs: vec![None; SHARDS],
+            quant: None,
             grad: Params::zeros(),
         }
     }
@@ -253,14 +255,22 @@ pub fn grad_with(
             ..*c
         }
     };
-    let q = if c.quant { Some(Quant::new(p)?) } else { None };
-    let pq = (p, q.as_ref());
+    let mut quant_slot = bw.quant.take();
+    if c.quant {
+        match &mut quant_slot {
+            Some(q) => q.refresh_at(lv, p, true, None)?,
+            None => quant_slot = Some(Quant::new(p)?),
+        }
+    }
+    let pq = (p, if c.quant { quant_slot.as_ref() } else { None });
     bw.grad.data.fill(0.0);
-    let mut loss = if threads <= 1 {
-        run_serial(lv, &c_eff, pq, batch, bw)?
+    let res = if threads <= 1 {
+        run_serial(lv, &c_eff, pq, batch, bw)
     } else {
-        run_parallel(lv, &c_eff, pq, batch, threads, bw)?
+        run_parallel(lv, &c_eff, pq, batch, threads, bw)
     };
+    bw.quant = quant_slot;
+    let mut loss = res?;
     if uniform_heads {
         let inv = 1.0 / batch.len() as f32;
         k::scale(lv, inv, &mut bw.grad.data);
