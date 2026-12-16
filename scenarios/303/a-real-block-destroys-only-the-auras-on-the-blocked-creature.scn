@@ -1,0 +1,53 @@
+# A real creature (Oracle id 68a6fd00-9cb0-4518-97aa-b7f475da58c1) destroys the
+# Auras attached to the creature it blocks (CR 303.4b, 301.5, 509.3a). Each Aura
+# is controlled by another seat than its host's, so only "attached to the other
+# creature of the block" can select it: the Aura on the blocked attacker is
+# destroyed, the Aura on a third creature stays.
+scenario a-real-block-destroys-only-the-auras-on-the-blocked-creature
+cites 303.4b
+source cr-rule 303.4b
+seats 4
+format commander
+tag attach combat trigger oracle multiplayer
+def "Stand-in Warden" oracle 68a6fd00-9cb0-4518-97aa-b7f475da58c1
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Boon" oracle 090d88a9-7f2d-4bd1-a30a-7c48d05068be
+
+[setup]
+card p1 battlefield "Stand-in Warden" as @warden
+card p2 battlefield "Stand-in Bear" as @attacker
+card p4 battlefield "Stand-in Bear" as @third
+card p3 battlefield "Stand-in Boon" attached @attacker as @onattacker controller p3
+card p3 battlefield "Stand-in Boon" attached @third as @onthird controller p3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @attacker p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @warden @attacker
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @onattacker graveyard
+zone @onthird battlefield
+attached @onthird @third
+zone @attacker battlefield

@@ -71,8 +71,8 @@ fn out_of_scope_attached_to_filter_shapes_refuse() {
         r#"{"kind":"AttachedTo","args":{"kind":"InSet","args":{"kind":"Targets","args":0}}}"#,
         // Host is nested AttachedTo(Source) ("attached to enchanted creature").
         r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"AttachedTo","args":{"kind":"Source"}}}}"#,
-        // Host is EventSubject / Affected / non-zero target index.
-        r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"EventSubject"}}}"#,
+        // Host is a block pair role outside a pair trigger, or Affected / non-zero target index.
+        r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"BlockPair","args":"Other"}}}"#,
         r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"Affected"}}}"#,
         r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"Target","args":{"slot":0,"index":1}}}}"#,
         r#"{"kind":"AttachedTo","args":{"kind":"Any"}}"#,
@@ -194,5 +194,42 @@ fn release_host_set_cards_lower() {
             .unwrap_or_else(|| panic!("{id} should lower"));
         let dbg = format!("{:?}", lowered.card.abilities);
         assert!(dbg.contains("AttachedToMatching"), "{id}: {dbg}");
+    }
+}
+
+/// CR 303.4, 608.2h: "attached to the source's host, now or last known" lowers
+/// to `AttachedTo(AttachedToSourceLki)`, positive and negated, with no unread field.
+#[test]
+fn attached_to_the_sources_host_lowers() {
+    let raw = r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"AttachedToCurrentOrLastKnown","args":{"kind":"Source"}}}}"#;
+    let v = json(raw);
+    let (res, ledger) = fields::armed(&v, || filter(&v));
+    assert_eq!(res.expect("lowers"), Filter::AttachedTo(ObjRef::AttachedToSourceLki));
+    assert!(ledger.unread(&v).is_empty());
+    // The host of another object stays refused (PR 4).
+    let other = r#"{"kind":"AttachedTo","args":{"kind":"SameObject","args":{"kind":"AttachedToCurrentOrLastKnown","args":{"kind":"Target","args":{"slot":0,"index":0}}}}}"#;
+    assert!(filter(&json(other)).is_err());
+}
+
+/// The two pool cards that name a block pair's other creature or the source's host lower
+/// as `AttachedTo(EventSubject)` and `AttachedTo(AttachedToSourceLki)`.
+#[test]
+fn release_named_object_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("attached_to_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    for (id, needle) in [
+        ("68a6fd00-9cb0-4518-97aa-b7f475da58c1", "AttachedTo(EventSubject)"),
+        ("d9193641-a7f4-40d3-ac62-15015acece4e", "AttachedTo(AttachedToSourceLki)"),
+    ] {
+        let lowered = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        let dbg = format!("{:?}", lowered.card.abilities);
+        assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
 }

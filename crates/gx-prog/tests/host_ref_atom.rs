@@ -5,7 +5,9 @@
 
 gx_alloc::install!();
 
-use gx_prog::filter::host_ref::{HostRef, IS_HOST, SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE};
+use gx_prog::filter::host_ref::{
+    ATTACHED_TO_HOST, HostRef, IS_HOST, SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE,
+};
 use gx_prog::filter::{self, ALL_CREATURE_SUBTYPE, Atom, Candidate, Filter, FilterCx, atom, cmp};
 
 fn on(value: i16, op: u8) -> Filter {
@@ -80,4 +82,40 @@ fn the_event_object_is_read_apart_from_the_host() {
     assert!(!filter::test(&f, &cand(6, ELF), &FilterCx::default()));
     assert!(f.reads_event_ref() && f.reads_event_object() && f.reads_subtypes());
     assert!(!on(SHARES_CREATURE_TYPE, cmp::EQ).reads_event_ref());
+}
+
+/// CR 303.4, 301.5: "attached to the source's host": the candidate's attachment is the host,
+/// not a third object, and an unattached candidate or an absent host fails.
+#[test]
+fn attached_to_the_host_is_the_hosts_attachments_only() {
+    let (f, g) = (on(ATTACHED_TO_HOST, cmp::EQ), on(ATTACHED_TO_HOST, cmp::NE));
+    let worn = |obj, attached_to| Candidate { obj, attached_to, ..Candidate::default() };
+    assert!(filter::test(&f, &worn(6, 5), &cx(5, NONE)));
+    assert!(!filter::test(&f, &worn(6, 9), &cx(5, NONE)));
+    assert!(!filter::test(&f, &worn(6, 0), &cx(5, NONE)));
+    assert!(filter::test(&g, &worn(6, 9), &cx(5, NONE)));
+    assert!(!filter::test(&f, &worn(6, 5), &cx(0, NONE)));
+    assert!(f.needs & gx_prog::filter::needs::ATTACHED != 0);
+}
+
+/// CR 603.2, 509.3a: "attached to the object the event names" (`ATTACHED_TO_EVENT_OBJECT`).
+#[test]
+fn attached_to_the_event_object_reads_the_events_object() {
+    let with = |op| {
+        let mut f = Filter::ANY;
+        f.atoms[0] = Atom { kind: atom::ATTACHED_TO_EVENT_OBJECT, cmp: op, value: 1, clauses: 0xff };
+        f.atoms_n = 1;
+        f.with_reads()
+    };
+    let (eq, ne) = (with(cmp::EQ), with(cmp::NE));
+    assert!(eq.reads_event_player() && eq.reads_event_object() && eq.needs & gx_prog::filter::needs::ATTACHED != 0);
+    let cx = FilterCx { event_object: 7, ..FilterCx::default() };
+    let worn = |attached_to| Candidate { obj: 1, attached_to, ..Candidate::default() };
+    assert!(filter::test(&eq, &worn(7), &cx));
+    assert!(!filter::test(&eq, &worn(8), &cx));
+    assert!(!filter::test(&eq, &worn(0), &cx));
+    assert!(filter::test(&ne, &worn(8), &cx));
+    // No event object: nothing is attached to it, even an unattached candidate.
+    assert!(!filter::test(&eq, &worn(0), &FilterCx::default()));
+    assert!(filter::test(&ne, &worn(0), &FilterCx::default()));
 }

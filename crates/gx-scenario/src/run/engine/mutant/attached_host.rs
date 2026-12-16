@@ -15,6 +15,11 @@ group! {
     PrintedTypesForHost,
     /// "You" and "an opponent" swap for the host's controller (wrong, CR 109.5, 613.1b).
     HostControllerSwapped,
+    /// "Attached to the other creature of the block" matches any attached permanent
+    /// (wrong, CR 303.4, 509.3a).
+    AttachedToEventObjectAny,
+    /// "Attached to the host" matches any attached permanent (wrong, CR 303.4, 608.2h).
+    AttachedToHostAny,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -51,6 +56,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["303.4b"],
         &["a-real-aura-removal-skips-an-aura-on-another-seats-creature"],
     ),
+    (
+        M::AttachedToEventObjectAny,
+        &["303.4b"],
+        &["a-real-block-destroys-only-the-auras-on-the-blocked-creature"],
+    ),
+    (
+        M::AttachedToHostAny,
+        &["303.4b"],
+        &["a-real-upkeep-returns-the-host-and-only-its-auras"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -62,6 +77,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PrintedTypesForHost, "gx-compile::filter"),
     (M::HostControllerSwapped, "gx-view::chars"),
     (M::HostControllerSwapped, "gx-compile::filter"),
+    (M::AttachedToEventObjectAny, "gx-compile::filter"),
+    (M::AttachedToHostAny, "gx-compile::filter"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`; an
@@ -70,6 +87,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::HostTestDropped => Some("host-filter-ignored"),
         M::AttackBitDroppedOnHost => Some("host-attacking-ignored"),
+        M::AttachedToEventObjectAny => Some("attached-to-event-object-any"),
+        M::AttachedToHostAny => Some("attached-to-host-any"),
         M::PrintedTypesForHost | M::HostControllerSwapped => None,
     }
 }

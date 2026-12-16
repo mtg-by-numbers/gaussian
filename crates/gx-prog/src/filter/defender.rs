@@ -167,7 +167,9 @@ impl super::Filter {
         (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
             matches!(
                 a.kind,
-                super::atom::EVENT_OBJECT | super::atom::DEALT_DAMAGE_TO_EVENT_OBJECT
+                super::atom::EVENT_OBJECT
+                    | super::atom::DEALT_DAMAGE_TO_EVENT_OBJECT
+                    | super::atom::ATTACHED_TO_EVENT_OBJECT
             )
         }) || self.reads_event_ref()
     }
