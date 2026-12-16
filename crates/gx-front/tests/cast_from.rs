@@ -272,3 +272,25 @@ fn a_static_granting_convoke_lowers() {
     }
     assert!(lowered(&ix, "1b3d7411-7a25-4353-83c0-d09525a4fa08").is_none());
 }
+
+#[test]
+fn a_static_granting_improvise_lowers() {
+    use gx_ir::costred::{Scale, Who};
+    let Some(dir) = ogram::default_dir() else { return };
+    let ix = Index::open(&Release::open(&dir).expect("release")).expect("index");
+    for oid in [
+        "78b2b68d-6e27-49f3-8373-6e19faf6f679",
+        "df3d5b86-7b75-4df9-8985-7159cde12261",
+    ] {
+        let abs = lowered(&ix, oid).unwrap_or_else(|| panic!("{oid} refused"));
+        let Some(Ability::CostMod(m)) = abs.iter().find(|a| matches!(a, Ability::CostMod(_)))
+        else {
+            panic!("{oid}: {abs:?}");
+        };
+        assert_eq!(
+            (m.who, m.scale, m.pips.is_empty(), m.increase),
+            (Who::You, Scale::GrantImprovise, true, false),
+            "{oid}"
+        );
+    }
+}

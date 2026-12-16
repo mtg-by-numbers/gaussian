@@ -5,7 +5,9 @@
 //! |---|---|---|
 //! | `Result { phase: After, result: r, index: 0 }` of an earlier `Move` of one target `i` to exile, a graveyard or the battlefield | `ObjRef::TargetBecame(i)` | 400.7, 608.2c |
 //! | `Result { phase: After, result: r, index: 0 }` of a `Move` of one target made by the action of a `PayCost`, read in the `then` of an `If` on `PaymentChosen` of that payment | `ObjRef::TargetBecame(i)` | 118.1, 400.7, 608.2c |
-//! | `Result { phase: Before, result: r, index: 0 }` of an earlier `Move` of one target `i`, a card in a graveyard, to a hand | `ObjRef::Target(i)` | 608.2c |
+//! | `Result { phase: Before \| After, result: r, index: 0 }` of an earlier `Move` of one target `i`, a card in a graveyard, to a hand | `ObjRef::Target(i)` | 608.2c |
+//! | `If` after an `Optional` body whose move of one target `i` it reads | the `If` inside the body, its `Result` as `ObjRef::TargetBecame(i)` (`m1_l19_fold`) | 608.2c |
+//! | `Result { phase: After }` in a gift's promised or unpromised `Spell` branch | the same, per branch (`branch`, asked by `lower::gift`) | 702.174a, 608.2c |
 //! | `AuraAfterEnchantedLeft { aura: Source, host: EventSubject }` | `ObjRef::SourceBecame` | 400.7, 603.10a, 704.5m |
 //! | `EventDestination`, or `Query { index: 0, InZone(One(EventDestination), z) }`, in a trigger of the source's own move to a graveyard or exile `z` | `ObjRef::SourceBecame` | 400.7e, 603.6, 603.10a |
 //! | the same, in a trigger of another object's move from the battlefield to `z` | `ObjRef::EventDestination` | 400.7e, 603.6c, 603.10a |
@@ -37,11 +39,11 @@
 //! zone (CR 400.7, 400.7e, 603.10a). In any other ability they keep their
 //! refusal.
 //!
-//! A move to a hand or a library leaves no object a later instruction can
-//! find (CR 400.2, 400.7): those refuse rather than read a stale reference.
-//! What the object was before a move to a hand is read from the target itself
-//! only when the target is announced as a card in a graveyard: it has the same
-//! characteristics in the hand. A permanent may have others there (its colours
+//! A move to a hidden zone leaves no object a later instruction can find (CR
+//! 400.2, 400.7): a move to a library refuses. A move to a hand is read as the
+//! target itself, before or after it, only when the target is announced as a
+//! card in a graveyard: it has the same characteristics in the hand (a test of
+//! its subtype after the move). A permanent may have others there (its colours
 //! changed, or it was a copy; CR 400.7, 608.2h), so one from any other zone
 //! keeps the refusal `shape:result before`.
 //!
@@ -131,6 +133,16 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     }
 }
 
+/// A gift's promised or unpromised `Spell` branch (CR 702.174a) with the
+/// `Result` nodes of its own moves marked, as the spell's own are; `None` when
+/// it reads none. Each branch is a body of its own, lowered by the gift family.
+pub(in crate::lower) fn branch(spell: &Value) -> Swap<Value> {
+    if !refers(spell, None) {
+        return Ok(None);
+    }
+    body_map_with(&targets_marked(spell), &|i, _| rewrite(i))
+}
+
 /// A `Move` into its owner's library `n`th from the top (CR 401.7); `None`
 /// keeps the shared lowering and its refusal for every other operation.
 fn effect(op: &str, a: &Value) -> Answer<Effect> {
@@ -178,15 +190,18 @@ fn obj_ref(v: &Value) -> Answer<ObjRef> {
 
 /// The object a resolved `Result` node names.
 fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
+    // CR 608.2c: the card a move from a graveyard to a hand took, as it was
+    // before it moved: the target itself, whose characteristics a hand keeps.
+    // Read after the move ("if that card is a Goblin card") it is the same card.
+    if let Some(i) = v.get(BEFORE).and_then(Value::int) {
+        // Wrong lowering (scenario mutant): the card is read as the source.
+        if crate::toggle::on("hand-read-uses-source") {
+            return Ok(ObjRef::Source);
+        }
+        return u8::try_from(i).map(ObjRef::Target).map_err(|_| shape("result before"));
+    }
     if args(v).get("phase").and_then(Value::str) != Some("After") {
-        // CR 608.2c: the card a move from a graveyard to a hand took, as it was
-        // before it moved: the target itself, whose characteristics a hand keeps.
-        return v
-            .get(BEFORE)
-            .and_then(Value::int)
-            .and_then(|i| u8::try_from(i).ok())
-            .map(ObjRef::Target)
-            .ok_or_else(|| shape("result before"));
+        return Err(shape("result before"));
     }
     if let Some(n) = v.get(MANIFESTED).and_then(Value::int) {
         return u8::try_from(n)
@@ -211,7 +226,8 @@ fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
     v.get(BECAME)
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
-        .map(ObjRef::TargetBecame)
+        // Wrong lowering (scenario mutant): the object made is read as the source.
+        .map(|i| if crate::toggle::on("move-read-uses-source") { ObjRef::Source } else { ObjRef::TargetBecame(i) })
         .ok_or_else(|| shape("result after"))
 }
 
@@ -235,6 +251,7 @@ fn refers(v: &Value, to: Leaves) -> bool {
                 && match args(v).get("phase").and_then(Value::str) {
                     Some("After") => {
                         v.get(BECAME).is_none()
+                            && v.get(BEFORE).is_none()
                             && v.get(MANIFESTED).is_none()
                             && v.get(EXILED).is_none()
                             && v.get(RETURNED).is_none()
@@ -327,7 +344,7 @@ fn moved_to(ev: &Value) -> Leaves {
 
 /// A move seen so far: the `result` id of its instruction, the target it
 /// moved, and whether it moved it from a graveyard to a hand (no object a later
-/// instruction can find; only the `Before` of it can be read).
+/// instruction can find; the card itself is read).
 ///
 /// The third member is [`MOVE`], [`HAND`], [`MADE`] for a manifest, cloak or
 /// manifest dread (CR 701.40a, 701.58a, 701.62a), or [`EXILED_TOP`] for a
@@ -390,8 +407,10 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
 /// `ins` with each instruction's `Result` nodes marked against the moves
 /// before it; an instruction's own move is noted after its references.
 fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
+    let folded = super::m1_l19_fold::fold_optional(ins);
+    let mut changed = folded.is_some();
+    let ins = folded.as_deref().unwrap_or(ins);
     let mut out = ins.to_vec();
-    let mut changed = false;
     // The moves of each payment made so far: `(its result id, moves)`.
     let mut paid: Vec<(i64, Seen)> = Vec::new();
     for (j, inst) in ins.iter().enumerate() {
@@ -408,16 +427,18 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
             seen.push((id, slot, u8::from(hand)));
         } else if let Some(moves) = paid_moves(inst) {
             paid.push(moves);
-        } else if let Some(id) = manifest_result(inst) {
+        } else if let Some((id, slot, _)) = super::m1_l19_fold::optional_moved(inst).filter(|_| super::m1_l19_fold::left_outside()) {
+            seen.push((id, slot, MOVE));
+        } else if let Some(id) = super::m1_l19_made::manifest_result(inst) {
             let n = seen.iter().filter(|e| e.2 == MADE).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, MADE));
-        } else if let Some(id) = return_result(inst) {
+        } else if let Some(id) = super::m1_l19_made::return_result(inst) {
             let n = seen.iter().filter(|e| e.2 == RETURN).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, RETURN));
         } else if let Some(id) = super::pick_read::is_pick(ins, j) {
             let n = seen.iter().filter(|e| e.2 == PICKED_ONE).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, PICKED_ONE));
-        } else if let Some(id) = exile_top_result(inst) {
+        } else if let Some(id) = super::m1_l19_made::exile_top_result(inst) {
             let n = seen.iter().filter(|e| e.2 == EXILED_TOP).count();
             seen.push((
                 id,
@@ -487,7 +508,7 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
         ("After", EXILED_TOP) => Some(with(v, EXILED, Value::Int(i64::from(target)))),
         ("After", PICKED_ONE) => Some(with(v, PICKED, Value::Int(i64::from(target)))),
         ("After", MOVE) => Some(with(v, BECAME, Value::Int(i64::from(target)))),
-        ("Before", HAND) => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
+        ("Before" | "After", HAND) => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
         _ => None,
     }
 }
@@ -610,7 +631,7 @@ fn graveyard_marked(a: &Value) -> Value {
 /// The `result` id and target of an instruction that moves one target to a
 /// public zone, exile (face up), a graveyard or the battlefield (CR 400.2), or
 /// from a graveyard to a hand (the third member true).
-fn moved_target(inst: &Value) -> Option<(i64, u8, bool)> {
+pub(super) fn moved_target(inst: &Value) -> Option<(i64, u8, bool)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -678,69 +699,4 @@ fn target_index(t: &Value) -> Option<u8> {
         (0, s) => u8::try_from(s).ok(),
         _ => None,
     }
-}
-
-/// The `result` id of an instruction that manifests, cloaks or manifests
-/// dread one card (CR 701.40a, 701.58a, 701.62a): the object it made is the
-/// one a later instruction reads. A manifest of a count or of another
-/// player's library lowers to something the compiler refuses.
-fn manifest_result(inst: &Value) -> Option<i64> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let op = a.get("operation")?;
-    let dread = kind(op) == Some("Keyword")
-        && args(op)
-            .get("action")
-            .is_some_and(|x| x.get("ManifestDread").is_some());
-    (kind(op) == Some("Manifest") || dread)
-        .then(|| a.get("result")?.int())
-        .flatten()
-}
-
-/// The `result` id of an instruction that exiles the top card (count 1) of a
-/// library face up (CR 406.1, 406.2, 608.2c): a later instruction reads the
-/// exiled card as `ObjRef::Exiled(n)`.
-fn exile_top_result(inst: &Value) -> Option<i64> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let op = a.get("operation")?;
-    if kind(op) != Some("Move") {
-        return None;
-    }
-    let m = args(op);
-    if !crate::lower::library::is_exile_top(m) {
-        return None;
-    }
-    let count = args(m.get("objects")?).get("count")?;
-    (kind(count) == Some("Constant") && args(count).int() == Some(1))
-        .then(|| a.get("result")?.int())
-        .flatten()
-}
-
-/// The `result` id of an instruction that returns the source, or the object
-/// the trigger's event moved, to the battlefield (CR 400.7, 603.6c, 608.2c): a
-/// later instruction reads the object that arrived as `ObjRef::Returned(n)`.
-fn return_result(inst: &Value) -> Option<i64> {
-    if kind(inst) != Some("Effect") {
-        return None;
-    }
-    let a = args(inst);
-    let op = a.get("operation")?;
-    let m = args(op);
-    if kind(op) != Some("Move") || m.get("destination")?.get("Battlefield").is_none() {
-        return None;
-    }
-    let one = m.get("objects")?;
-    let own = match (kind(one), kind(args(one))) {
-        (Some("One"), Some("Source" | "EventDestination")) => true,
-        (Some("One"), Some("Query")) => args(args(one))
-            .get("objects")
-            .is_some_and(|o| kind(o) == Some("InZone")),
-        _ => false,
-    };
-    own.then(|| a.get("result")?.int()).flatten()
 }

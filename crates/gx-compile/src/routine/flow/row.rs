@@ -217,6 +217,9 @@ pub(super) fn fold(k: &C) -> Result<Fold, Refusal> {
         }
         C::Is(ObjRef::Source, f) => Fold::Source(f.clone()),
         C::Is(ObjRef::AttachedToSource, f) => Fold::Attached(f.clone()),
+        // CR 603.4, 303.4: the row is tested when the event occurs, with the
+        // source on the battlefield, where its host now is the one it has.
+        C::Is(ObjRef::AttachedToSourceLki, f) => Fold::Attached(f.clone()),
         C::Kicked => Fold::Kicked(0),
         // CR 702.33f: the trigger tests the one kicker's kick bit.
         C::KickedWith(n @ 0..=1) => {
@@ -418,7 +421,11 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
         },
         Fold::Attached(f) => Cond {
             kind: cond::ATTACHED,
-            filter: filter::compile(&f, Site::Other, st)?,
+            filter: if on.is_some() {
+                filter::compile_with(&f, Site::Other, st, filter::fills::INTERVENING)?
+            } else {
+                filter::compile(&f, Site::Other, st)?
+            },
             cmp: 0,
             value: 0,
         },

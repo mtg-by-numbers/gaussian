@@ -1,0 +1,80 @@
+//! `gx-front::lower::lanes::m1_l19_made`: the instructions whose made object a
+//! later read finds (CR 400.7, 406.1, 608.2c), asked by `m1_l19`'s walk; it
+//! lowers no parser kind of its own.
+//!
+//! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
+
+use super::Hooks;
+use crate::json::Value;
+use crate::lower::{args, kind};
+
+/// The parser kinds this lane lowers: none.
+pub const KINDS: &[&str] = &[];
+
+/// This lane's hooks: none; the functions are asked by `m1_l19`.
+pub const HOOKS: Hooks = Hooks::NONE;
+
+/// The `result` id of an instruction that manifests, cloaks or manifests
+/// dread one card (CR 701.40a, 701.58a, 701.62a): the object it made is the
+/// one a later instruction reads. A manifest of a count or of another
+/// player's library lowers to something the compiler refuses.
+pub(super) fn manifest_result(inst: &Value) -> Option<i64> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = a.get("operation")?;
+    let dread = kind(op) == Some("Keyword")
+        && args(op)
+            .get("action")
+            .is_some_and(|x| x.get("ManifestDread").is_some());
+    (kind(op) == Some("Manifest") || dread)
+        .then(|| a.get("result")?.int())
+        .flatten()
+}
+
+/// The `result` id of an instruction that exiles the top card (count 1) of a
+/// library face up (CR 406.1, 406.2, 608.2c): a later instruction reads the
+/// exiled card as `ObjRef::Exiled(n)`.
+pub(super) fn exile_top_result(inst: &Value) -> Option<i64> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = a.get("operation")?;
+    if kind(op) != Some("Move") {
+        return None;
+    }
+    let m = args(op);
+    if !crate::lower::library::is_exile_top(m) {
+        return None;
+    }
+    let count = args(m.get("objects")?).get("count")?;
+    (kind(count) == Some("Constant") && args(count).int() == Some(1))
+        .then(|| a.get("result")?.int())
+        .flatten()
+}
+
+/// The `result` id of an instruction that returns the source, or the object
+/// the trigger's event moved, to the battlefield (CR 400.7, 603.6c, 608.2c): a
+/// later instruction reads the object that arrived as `ObjRef::Returned(n)`.
+pub(super) fn return_result(inst: &Value) -> Option<i64> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = a.get("operation")?;
+    let m = args(op);
+    if kind(op) != Some("Move") || m.get("destination")?.get("Battlefield").is_none() {
+        return None;
+    }
+    let one = m.get("objects")?;
+    let own = match (kind(one), kind(args(one))) {
+        (Some("One"), Some("Source" | "EventDestination")) => true,
+        (Some("One"), Some("Query")) => args(args(one))
+            .get("objects")
+            .is_some_and(|o| kind(o) == Some("InZone")),
+        _ => false,
+    };
+    own.then(|| a.get("result")?.int()).flatten()
+}

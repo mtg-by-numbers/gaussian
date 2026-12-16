@@ -94,7 +94,9 @@ fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
     if kind(v) != Some("Spell") {
         return Err(shape("gift branches"));
     }
-    let x = args(v);
+    // CR 608.2c: a later instruction reads the object an earlier one moved.
+    let marked = super::lanes::m1_l19::branch(v)?;
+    let x = args(marked.as_ref().unwrap_or(v));
     let targets = announcement(x.get("announcement"))?;
     let effects = program(field(x, "body"))?;
     Ok((targets, effects))

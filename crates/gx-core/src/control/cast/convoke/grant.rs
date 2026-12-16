@@ -1,4 +1,4 @@
-//! `gx-core::control::cast::convoke::grant`: static abilities granting convoke to spells their controller casts (CR 702.51a, 613.1f).
+//! `gx-core::control::cast::convoke::grant`: static abilities granting convoke or improvise to spells their controller casts (CR 702.51a, 613.1f).
 
 use gx_prog::casting::{Casting, MAX_PER_FACE, flag as cast_flag};
 use gx_prog::costmod::{CostMod, flag as mod_flag, grant};
@@ -69,6 +69,9 @@ pub(super) fn collect(prog: &dyn Program, tp: TapPay) -> ([Casting; MAX_PER_FACE
     };
     if tp.3 & grant::CONVOKE != 0 {
         push(mk(1 << 3, [1, 1, 1, 1, 1, 0, 0, 1]));
+    }
+    if tp.3 & grant::IMPROVISE != 0 {
+        push(mk(1, [0, 0, 0, 0, 0, 0, 0, 1]));
     }
     (recs, n)
 }

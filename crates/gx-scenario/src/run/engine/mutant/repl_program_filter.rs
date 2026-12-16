@@ -31,6 +31,9 @@ group! {
     /// A replacement's filter that asks "dealt damage by this permanent this turn"
     /// is tested without the damage pair, so no object ever passes it (wrong, CR 120.3, 614.1a).
     ReplDamagePairUnfilled,
+    /// "Lands you control enter untapped" leaves the tapped mark an entering land
+    /// already has (wrong, CR 614.1c, 616.1).
+    ReplUntappedIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -42,6 +45,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReplEnteringReadIgnoresCopy, "repl-entering-read-ignores-copy"),
     (M::ReplEnteringReadDropsExceptions, "repl-entering-read-drops-exceptions"),
     (M::ReplDamagePairUnfilled, "repl-damage-pair-unfilled"),
+    (M::ReplUntappedIgnored, "repl-untapped-ignored"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -108,6 +112,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.1a"],
         &["a-real-creature-exiles-what-it-damaged-this-turn-that-would-die"],
     ),
+    (
+        M::ReplUntappedIgnored,
+        &["614.1c"],
+        &["a-real-creature-makes-your-lands-enter-untapped"],
+    ),
+    (
+        M::ReplProgramFilterIgnored,
+        &["614.1c"],
+        &["a-real-creature-makes-your-lands-enter-untapped"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -130,6 +144,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReplEnteringReadIgnoresCopy, "gx-core::act::entering::copying"),
     (M::ReplEnteringReadDropsExceptions, "gx-core::act::entering::grant"),
     (M::ReplDamagePairUnfilled, "gx-core::replace::program_filter"),
+    (M::ReplUntappedIgnored, "gx-core::replace::zone_redirect"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is

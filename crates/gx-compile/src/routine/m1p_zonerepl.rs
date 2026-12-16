@@ -55,6 +55,10 @@ const FROM_LIBRARY: u8 = 14;
 /// [`routine::ZONE_REPL`]'s argument: the entering object enters tapped.
 pub const TAPPED: u16 = 2;
 
+/// [`routine::ZONE_REPL`]'s argument: the entering object enters untapped,
+/// whatever tapped it (CR 614.1c, 614.12).
+pub const UNTAPPED: u16 = 3;
+
 /// [`routine::ZONE_REPL`]'s argument: the move goes to its owner's library and
 /// that library is shuffled (CR 401.3, 701.24).
 pub const SHUFFLED: u16 = 0;
@@ -191,6 +195,16 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             (
                 ENTER,
                 routine::code(routine::ZONE_REPL, TAPPED),
+                pf.code(f)?,
+            )
+        }
+        // "Lands you control enter untapped": a row of the card's filters, as
+        // for the tapped rows over a filter (CR 614.12).
+        Repl::EntersUntapped(f) => {
+            entering_reads(f)?;
+            (
+                ENTER,
+                routine::code(routine::ZONE_REPL, UNTAPPED),
                 pf.code(f)?,
             )
         }
@@ -361,5 +375,24 @@ mod tests {
             (kind::ZONE_MOVE, ENTER, filter::ANY, filter::ANY)
         );
         assert_eq!(d.routine, routine::code(routine::ZONE_REPL, TAPPED));
+    }
+
+    #[test]
+    fn enters_untapped_over_a_filter_is_a_program_row() {
+        let (mut out, mut rows) = (Vec::new(), Vec::new());
+        let st = crate::filter::Subtypes::default();
+        let mut pf = ProgFilters::new(&st, &mut rows);
+        let lands = Filter::AllOf(vec![
+            Filter::Type(CardType::Land),
+            Filter::Controller(Relation::You),
+        ]);
+        row(&Repl::EntersUntapped(lands), &mut out, &mut pf).expect("compiles");
+        let [d] = out.as_slice() else {
+            panic!("one row")
+        };
+        assert_eq!(d.routine, routine::code(routine::ZONE_REPL, UNTAPPED));
+        assert_ne!(d.routine, routine::code(routine::ZONE_REPL, TAPPED));
+        // A row of the card's filters (bit 15 of the code), never a fixed relation.
+        assert_ne!(d.affected & 0x8000, 0);
     }
 }

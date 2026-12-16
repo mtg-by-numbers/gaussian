@@ -163,9 +163,9 @@ use patch::{diff, patch_status};
 use seed::{Reach, seed};
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
-    candidate, creature_types_of, fill_counters, fill_face, fill_family, fill_printed, fill_worn,
-    fill_worn_walk, filter_subtypes, has_subtype, is_basic_land_set, keeps_abilities,
-    of as subtypes,
+    candidate, creature_types_of, fill_counters, fill_face, fill_family, fill_host_of,
+    fill_printed, fill_worn, fill_worn_walk, filter_subtypes, has_subtype, is_basic_land_set,
+    keeps_abilities, of as subtypes,
 };
 pub use trace::{L6Step, has_layer6, layer6_trace};
 
@@ -439,9 +439,11 @@ impl Walk<'_, '_> {
         // once per entry so a member loop over any other entry pays one test.
         // None is a removal (113.10b); the recording stays out of `apply`, so
         // the trial apply (`chars::dep`) never acts on it.
-        // CR 607.2a, 613.4b, 613.1d: a linked part reads the last card exiled
-        // with its source; with no creature card there it changes nothing.
-        let Some(p) = ce::linked::part_of(self.f, self.prog, e.src, &p) else {
+        // CR 607.2a, 607.2d, 613.1d, 613.1e, 613.4b: a linked or chosen-mark
+        // part reads its source's link row; with none it changes nothing.
+        let Some(p) = ce::linked::part_of(self.f, self.prog, e.src, &p)
+            .and_then(|p| chosen::part_of(self.f, e.src, &p))
+        else {
             derive::put(self.started, e.effect as usize, true);
             return Ok(());
         };
@@ -454,14 +456,11 @@ impl Walk<'_, '_> {
             matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::PROTECTION != 0;
         let walk =
             matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::LANDWALK != 0;
+        let p = &p;
         for o in derive::members(mem) {
-            // CR 613.1d, 607.2: a layer-4 "is the chosen type" part adds what
-            // its source chose; a source with no mark adds nothing.
-            let Some((x, resolved)) = self.walk.get_mut(o).zip(chosen::part_of(self.f, e.src, &p))
-            else {
+            let Some(x) = self.walk.get_mut(o) else {
                 continue;
             };
-            let p = &resolved;
             match (p.op, regs) {
                 (Op::Copy, Some(r)) => copy::apply(self.prog, self.f, (Some(o), x), r),
                 (Op::Copy, None) => {}

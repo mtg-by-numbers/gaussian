@@ -60,8 +60,10 @@ pub const MANA_SUB_PROHIBIT: u16 = 0x0800;
 pub const MANA_SUB_PROP: u16 = 0x0400;
 
 mod flex;
+mod total;
 
 pub use flex::{FlexKind, FlexPip};
+pub use total::{TargetTotal, TotalCap, TotalProp};
 
 /// A target specification (CR 115.1): what one target may be.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

@@ -1,0 +1,49 @@
+# Four seats. The second seat casts the same real Ally: only the second seat is
+# asked, the yes or no first and then the colour (CR 608.2d), and it gives that
+# seat's Ally protection from it (CR 608.2c).
+scenario a-real-may-choose-a-colour-of-another-seat-asks-only-its-controller
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag trigger choice oracle multiplayer
+def "Stand-in Evangel" oracle 83b480ea-77c5-4e00-99d0-bea2a60a1bfe
+
+[setup]
+card p2 hand "Stand-in Evangel" as @evangel
+mana p2 {2}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @evangel
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p2 choose
+offered mode 0
+offered mode 4
+not-offered mode 5
+
+[actions]
+p2 choose 4
+
+[expect]
+has-keyword @evangel protection

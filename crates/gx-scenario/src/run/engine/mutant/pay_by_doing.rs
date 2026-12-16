@@ -52,6 +52,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-target-opponent-may-have-you-create-tokens-no-puts-counters-on-it",
             "a-real-may-attach-it-declined-leaves-it-loose-and-gives-nothing",
             "a-real-may-attach-it-of-another-seat-asks-only-its-controller",
+            "a-real-may-put-a-stun-counter-declined-puts-none",
+            "a-real-may-choose-a-colour-declined-gives-nothing",
+            "a-real-may-choose-a-colour-of-another-seat-asks-only-its-controller",
         ],
     ),
     (
@@ -63,6 +66,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-put-a-hand-card-on-the-bottom-declined-draws-nothing",
             "a-real-may-have-a-target-player-lose-life-declined-does-nothing",
             "a-real-may-attach-it-declined-leaves-it-loose-and-gives-nothing",
+            "a-real-may-put-a-stun-counter-declined-puts-none",
         ],
     ),
     (

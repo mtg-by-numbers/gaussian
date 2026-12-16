@@ -39,6 +39,8 @@ pub mod flag {
 pub mod grant {
     /// Granted convoke (CR 702.51a): tap creatures for WUBRG or generic.
     pub const CONVOKE: u8 = 1;
+    /// Granted improvise (CR 702.126a): tap artifacts for generic.
+    pub const IMPROVISE: u8 = 2;
 }
 
 /// Most cost modifiers one face has.

@@ -136,17 +136,58 @@ pub fn subtype_of(facts: &Facts<'_>, src: u32) -> Option<u16> {
     Some(marks(facts, src).ty).filter(|&t| t != 0)
 }
 
-/// `p` with an [`Op::AddChosenType`] part resolved to the source's chosen
-/// subtype: `None` when the source chose none, so the part adds nothing
-/// (CR 613.1d, 607.2). Any other op is returned as it is.
-pub fn part_of(facts: &Facts<'_>, src: u32, p: &Part) -> Option<Part> {
-    if p.op != Op::AddChosenType {
-        return Some(*p);
+/// The colour the source object `src` chose as it entered, `None` when it
+/// chose none (CR 105.3, 607.2d, 614.12): what [`Part::CHOSEN_COLOUR`] sets or
+/// adds.
+pub fn colour_of(facts: &Facts<'_>, src: u32) -> Option<u8> {
+    marks(facts, src).col
+}
+
+/// `p` with an [`Op::AddChosenType`] or chosen-colour ([`Part::CHOSEN_COLOUR`])
+/// part resolved from `src`'s marks in `(links, links_free)`: `None` when the
+/// source chose none, so the part changes nothing (CR 105.3, 607.2d, 613.1d,
+/// 613.1e). Any other part is returned as it is.
+pub fn part_of_in(
+    links: &[LinkedAbilityRecord],
+    links_free: &[u32],
+    src: u32,
+    p: &Part,
+) -> Option<Part> {
+    if p.op == Op::AddChosenType {
+        let id = Some(marks_in(links, links_free, src).ty).filter(|&t| t != 0)?;
+        return Some(Part {
+            op: Op::AddSubtypes,
+            arg: u64::from(id),
+            ..*p
+        });
     }
-    let id = subtype_of(facts, src)?;
-    Some(Part {
-        op: Op::AddSubtypes,
-        arg: u64::from(id),
-        ..*p
-    })
+    if p.arg == Part::CHOSEN_COLOUR && matches!(p.op, Op::SetColors | Op::AddColors) {
+        if gx_state::mutant::on("static-chosen-colour-ignored") {
+            return None;
+        }
+        let col = if gx_state::mutant::on("static-chosen-colour-always-white") {
+            0
+        } else {
+            marks_in(links, links_free, src).col?
+        };
+        let op = if p.op == Op::SetColors && gx_state::mutant::on("static-chosen-colour-adds") {
+            Op::AddColors
+        } else {
+            p.op
+        };
+        return Some(Part {
+            op,
+            arg: 1u64 << col,
+            ..*p
+        });
+    }
+    Some(*p)
+}
+
+/// `p` with an [`Op::AddChosenType`] or chosen-colour ([`Part::CHOSEN_COLOUR`])
+/// part resolved from `src`'s marks: `None` when the source chose none, so the
+/// part changes nothing (CR 105.3, 607.2d, 613.1d, 613.1e). Any other part is
+/// returned as it is.
+pub fn part_of(facts: &Facts<'_>, src: u32, p: &Part) -> Option<Part> {
+    part_of_in(facts.links, facts.links_free, src, p)
 }

@@ -16,12 +16,18 @@ group! {
     /// one: it gets a seat, haste, the requirement and the sacrifice (wrong,
     /// CR 702.141a, 614.1a, 111.1).
     ExtrasAreCopies,
+    /// Encore separates copies from extra tokens by name, so a non-copy extra
+    /// token sharing the copies' name is read as a copy (wrong, CR 702.141a,
+    /// 111.4, 614.1a, 616.1).
+    CopiesByName,
 }
 
 const ATTACKS: &str = "a-real-encore-card-makes-a-hasty-token-for-each-opponent-that-must-attack-it";
 const DOUBLED: &str =
     "encore-with-a-token-doubler-sends-each-extra-copy-at-its-original-opponent";
 const EXTRA: &str = "encore-with-an-extra-token-replacement-keeps-the-extra-token-out-of-the-copies";
+const SAME_NAME: &str =
+    "encore-keeps-an-extra-token-sharing-the-copies-name-out-of-the-batch";
 const SAC: &str = "a-real-encore-card-activated-after-combat-makes-tokens-that-are-sacrificed";
 
 pub const POINTS: &[(M, &str)] = &[(M::TokenAttacksAnybody, "encore-attacks-anybody")];
@@ -34,6 +40,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TokensStayInPlay, &["702.141a"], &[SAC]),
     (M::PairsByPosition, &["702.141a", "614.1a"], &[DOUBLED]),
     (M::ExtrasAreCopies, &["702.141a", "614.1a"], &[EXTRA]),
+    (
+        M::CopiesByName,
+        &["702.141a", "111.4", "614.1a", "616.1"],
+        &[SAME_NAME],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -42,6 +53,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TokensStayInPlay, "gx-compile::mech::encore"),
     (M::PairsByPosition, "gx-compile::mech::encore"),
     (M::ExtrasAreCopies, "gx-compile::mech::encore"),
+    (M::CopiesByName, "gx-compile::mech::encore"),
 ];
 
 /// The wrong-compile toggle of a variant (`None` for an engine point).
@@ -52,5 +64,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::TokensStayInPlay => Some("encore-tokens-stay"),
         M::PairsByPosition => Some("encore-pairs-by-position"),
         M::ExtrasAreCopies => Some("encore-extras-are-copies"),
+        M::CopiesByName => Some("encore-copies-by-name"),
     }
 }

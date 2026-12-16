@@ -20,6 +20,14 @@ group! {
     AttachedToEventObjectAny,
     /// "Attached to the host" matches any attached permanent (wrong, CR 303.4, 608.2h).
     AttachedToHostAny,
+    /// "Another creature than the one it is attached to" offers the current host
+    /// (wrong, CR 303.4, 115.3).
+    HostOfTargetOffered,
+    /// "The creature it was attached to" is the target itself (wrong, CR 608.2h, 303.4).
+    HostOfTargetIsTarget,
+    /// "The creature the enchanted Equipment is attached to" is the Equipment itself
+    /// (wrong, CR 303.4, 301.5).
+    HostOfHostIsHost,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -66,6 +74,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["303.4b"],
         &["a-real-upkeep-returns-the-host-and-only-its-auras"],
     ),
+    (
+        M::HostOfTargetOffered,
+        &["303.4b"],
+        &[
+            "an-aura-moves-to-a-creature-other-than-the-one-it-was-on",
+            "an-aura-is-gained-and-moved-off-its-host",
+        ],
+    ),
+    (
+        M::HostOfTargetIsTarget,
+        &["303.4b"],
+        &["a-real-destroyed-equipment-damages-the-creature-it-was-attached-to"],
+    ),
+    (
+        M::HostOfHostIsHost,
+        &["303.4b"],
+        &["an-aura-with-an-equipment-host-destroys-the-creature-the-equipment-is-on"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -79,6 +105,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HostControllerSwapped, "gx-compile::filter"),
     (M::AttachedToEventObjectAny, "gx-compile::filter"),
     (M::AttachedToHostAny, "gx-compile::filter"),
+    (M::HostOfTargetOffered, "gx-compile::filter"),
+    (M::HostOfTargetIsTarget, "gx-compile::filter"),
+    (M::HostOfHostIsHost, "gx-compile::filter"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`; an
@@ -89,6 +118,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::AttackBitDroppedOnHost => Some("host-attacking-ignored"),
         M::AttachedToEventObjectAny => Some("attached-to-event-object-any"),
         M::AttachedToHostAny => Some("attached-to-host-any"),
+        M::HostOfTargetOffered => Some("host-of-target-offered"),
+        M::HostOfTargetIsTarget => Some("host-of-target-is-target"),
+        M::HostOfHostIsHost => Some("host-of-host-is-host"),
         M::PrintedTypesForHost | M::HostControllerSwapped => None,
     }
 }

@@ -90,13 +90,14 @@ pub use marks::{
     open_mark_logged, rollback, undo_guard,
 };
 pub use moves::{
-    CREATE_COPY, CREATE_PATCH, CREATE_TOKEN, CYCLED, NO_COLLECT, NO_REGEN, SOURCELESS, enter_face,
+    CREATE_COPY, CREATE_EXTRA, CREATE_PATCH, CREATE_TOKEN, CYCLED, NO_COLLECT, NO_REGEN,
+    SOURCELESS, enter_face,
 };
 pub use objects::{DEALT_COMBAT, DEALT_UNPREVENTABLE};
 pub use patch::{LAYER_L1A, PATCH_WORDS, alloc_patch, copy_val, patch_to_words};
 pub use sets::{
-    CHOOSE_KIND, COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ, choose_pick,
-    tail as set_tail,
+    CHOOSE_KIND, COLLECT_NO_EXTRA, COLLECT_NONE, LkiTail, MAX_SETS, RESOLVE_KIND, RESOLVE_OBJ,
+    choose_pick, tail as set_tail,
 };
 pub use shields::{
     SHIELD_WORDS, controller, dur, shield_dur, shield_flag, shield_from_words, shield_to_words,

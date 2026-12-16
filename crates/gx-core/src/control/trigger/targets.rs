@@ -292,7 +292,9 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             return Ok(Stage::Moved);
         }
         true
-    } else if upto::continues(mask, i) {
+    } else if upto::continues(mask, i)
+        || super::super::cast::candidates::total::has_cap(cx, o.slot, i)
+    {
         let mut found = false;
         listed(
             cx,
@@ -406,7 +408,7 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(());
     };
     let ts = (t.effect.targets, usize::from(i));
-    if !upto::offer_done(cx, o.slot, usize::from(i), sink) {
+    if !upto::offer_done(cx, o.slot, usize::from(i), sink)? {
         return Ok(());
     }
     listed(cx, ts, (o.slot, t.effect.modes == 0), by, |c| {
@@ -458,7 +460,10 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // CR 601.2c: `DONE` leaves this "up to" target and the rest of its word
     // unchosen.
     let mask = upto::mask_of(cx, o.slot);
-    if action == upto::DONE && upto::optional(mask, usize::from(i)) {
+    if action == upto::DONE
+        && upto::optional(mask, usize::from(i))
+        && super::super::cast::candidates::total::allows_done(cx, o.slot, usize::from(i))?
+    {
         let end = upto::word_end(mask, usize::from(i), usize::from(n));
         return cx.set_pc(f.at, BASE + end as u16);
     }
@@ -489,6 +494,12 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if v == o.to_u32()
         || !target::legal_from(cx, &spec, v, by, colours, o.to_u32())?
         || upto::repeats(cx, o, v, usize::from(i))
+        || !super::super::cast::candidates::total::within_cap(
+            cx,
+            o,
+            t.effect.routine,
+            Some((usize::from(i), v)),
+        )?
     {
         return Err(StepError::OutOfRange);
     }

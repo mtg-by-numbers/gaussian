@@ -424,6 +424,9 @@ pub enum Repl {
         /// What the prevention is followed by.
         then: crate::shield::DamageThen,
     },
+    /// "Objects passing the filter enter untapped": another object's entering
+    /// is modified, whatever tapped it (CR 614.1c, 614.12, 616.1).
+    EntersUntapped(Filter),
 }
 
 /// One ability of a face.

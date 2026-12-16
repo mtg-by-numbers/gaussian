@@ -1,0 +1,31 @@
+# Four seats. A real creature (Oracle id e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2) says
+# lands you control enter untapped: a replacement effect of another permanent over
+# a filter (CR 614.1c). A real land that says it enters tapped (00b34fab-5a80-4a4d-b6cf-72479197677a)
+# is put onto the battlefield from its controller's hand and enters untapped: both
+# are replacements and the entering land's controller picks the order (CR 616.1),
+# so the effect that says untapped is applied last. An opponent's land is not
+# one the creature's controller controls: it enters tapped.
+scenario a-real-creature-makes-your-lands-enter-untapped
+cites 614.1c 614.12
+source cr-rule 614.1c
+seats 4
+format commander
+tag replace entry oracle
+engine-only "a land put onto the battlefield from a hand is no cast, and a played land is a special action that adds nothing to the entering replacement"
+def "Stand-in Hive" oracle e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2
+def "Stand-in Gorge" oracle 00b34fab-5a80-4a4d-b6cf-72479197677a
+
+[setup]
+card p1 battlefield "Stand-in Hive" as @hive
+card p1 hand "Stand-in Gorge" as @mine
+card p2 hand "Stand-in Gorge" as @theirs
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @mine battlefield
+p2 op MOVE @theirs battlefield
+
+[expect]
+untapped @mine
+tapped @theirs

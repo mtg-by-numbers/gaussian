@@ -1,0 +1,51 @@
+# Four seats. A real enchantment (Oracle id a86e7de8-8448-406c-b162-22c62bdc3813)
+# at each player's end step taps the untapped Islands that player controls and
+# deals damage to them equal to the number tapped this way (CR 608.2c, 701.26a); the
+# Islands keep the tapped status the tap gave them (CR 110.5c).
+# In p1's end step p1 controls two untapped Islands and one already tapped: two
+# are tapped and p1 takes two. Another player's Island is not touched, and the
+# Island that was already tapped is not counted.
+scenario a-real-end-step-tap-counts-only-the-islands-it-tapped
+cites 110.5c
+source cr-rule 110.5c
+seats 4
+format commander
+tag tap count oracle multiplayer
+def "Stand-in Tax" oracle a86e7de8-8448-406c-b162-22c62bdc3813
+def "Stand-in Island" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 battlefield "Stand-in Tax" as @tax
+card p1 battlefield "Stand-in Island" as @i1
+card p1 battlefield "Stand-in Island" as @i2
+card p1 battlefield "Stand-in Island" as @i3 tapped
+card p2 battlefield "Stand-in Island" as @j1
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main2
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @i1
+tapped @i2
+tapped @i3
+untapped @j1
+life p1 38
+life p2 40

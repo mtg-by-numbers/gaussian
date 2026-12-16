@@ -134,4 +134,8 @@ fn granted_convoke_compiles_to_grant_cost_mods() {
     assert_eq!((rc.cost_mods.mods[0].grant, rc.cost_mods.mods[0].pips), (grant::CONVOKE, [0; 8]));
     assert_eq!(compile(&mk(Scale::GrantConvoke, vec![(None, 1)], false)).unwrap_err(), "engine:cost modifier grant pips");
     assert_eq!(compile(&mk(Scale::GrantConvoke, vec![], true)).unwrap_err(), "engine:cost modifier grant pips");
+    let rc = compile(&mk(Scale::GrantImprovise, vec![], false)).expect("improvise");
+    assert_eq!((rc.cost_mods.mods[0].grant, rc.cost_mods.mods[0].pips), (grant::IMPROVISE, [0; 8]));
+    assert_eq!(compile(&mk(Scale::GrantImprovise, vec![(None, 1)], false)).unwrap_err(), "engine:cost modifier grant pips");
+    assert_eq!(compile(&mk(Scale::GrantImprovise, vec![], true)).unwrap_err(), "engine:cost modifier grant pips");
 }

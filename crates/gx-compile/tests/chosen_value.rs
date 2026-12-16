@@ -327,3 +327,71 @@ fn the_four_chosen_cards_compile() {
     .expect("faces decode");
     assert_eq!(seen, 4);
 }
+
+/// CR 105.3, 607.2d, 613.1e: "is the chosen color" (set or add) compiles to a
+/// layer-5 `Op::ChosenColor` part whether or not the release marks it
+/// characteristic-defining; two of the three lowered pool cards compile in full
+/// and the third (an aura whose trigger adds mana of the chosen colour) stops
+/// at `engine:tapped for mana shape`.
+#[test]
+fn static_chosen_colour_compiles_and_pool_cards_compile() {
+    use gx_compile::cda::CHOSEN_COLOUR;
+    use gx_front::{census::Schema, lower, ogram};
+    use gx_ir::cda::Mode;
+    let st = Subtypes::default();
+    for (mode, want) in [
+        (Mode::Set, Op::SetColors(CHOSEN_COLOUR)),
+        (Mode::Add, Op::AddColors(CHOSEN_COLOUR)),
+    ] {
+        for cda in [false, true] {
+            let x = Cda {
+                change: CdaChange::ChosenColor(mode),
+                cda,
+            };
+            let s = StaticAbility {
+                scope: IrScope::This,
+                changes: vec![Change::Cda(Box::new(x))],
+                cond: None,
+            };
+            let r = statics::row(&s, &st, &mut Vec::new()).expect("compiles");
+            let [p] = r.parts.as_slice() else {
+                panic!("one part");
+            };
+            assert_eq!(p.op, want);
+        }
+    }
+    let Some(dir) = ogram::default_dir() else {
+        println!("chosen_value: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const COMPILE_IDS: [&str; 2] = [
+        "410b7faf-365c-4b73-a64d-bddbe49cfded",
+        "4634fd4e-5b38-4cfb-ab73-bf3b14b3bdee",
+    ];
+    const MANA_TRIG_ID: &str = "c63402b2-1f8c-4004-82d8-48ea26bfe3fc";
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let mut seen = 0;
+    let mut saw_aura = false;
+    rel.faces(|f, _| {
+        if f.oracle_id == MANA_TRIG_ID {
+            saw_aura = true;
+            let card = lower::judge(&schema, f).expect("aura lowers").card;
+            assert_eq!(
+                compile(&card, &st).err().as_deref(),
+                Some("engine:tapped for mana shape"),
+                "{MANA_TRIG_ID}"
+            );
+            return;
+        }
+        let Some(id) = COMPILE_IDS.iter().find(|i| **i == f.oracle_id) else {
+            return;
+        };
+        seen += 1;
+        let card = lower::judge(&schema, f).expect("lowers").card;
+        assert_eq!(compile(&card, &st).map(|_| ()), Ok(()), "{id}");
+    })
+    .expect("faces decode");
+    assert_eq!(seen, 2);
+    assert!(saw_aura);
+}

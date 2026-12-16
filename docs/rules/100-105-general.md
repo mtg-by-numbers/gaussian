@@ -100,7 +100,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 104.6 | Restarting the game | none built: the `RESTART` op is `ExecError::Unsupported` (`gx-core::exec::game_end`; the restart family, CR 728, is unbuilt) | `frame` | follows; gx unbuilt: no effect restarts the game |
 | 105 | Group title | none | `definition` | none |
 | 105.1-105.2c | Five colours; monocoloured, multicoloured, colourless | `gx-prog::table` colour bits in the signature; an object's number of colours is `GET #COLOR_COUNT` (`Prop::ColorCount`, lowered for "that spell's colors" in `gx-front::lower::arith`, read in `gx-core::exec::each::colour_count`; real-card scenario `scenarios/105/a-real-cast-trigger-counts-the-spells-colours.scn`, engine point `ColourCountOne`) | `table` | follows; gx partial (105.2 partial, 105.2a partial) |
-| 105.3 | Effects change colour | `gx-view::ce` layer 5 | `view` | follows; gx follows |
+| 105.3 | Effects change colour | `gx-view::ce` layer 5; `gx-view::chars::chosen` resolves static chosen-colour parts from the source's entry mark | `view` | follows; gx follows |
 | 105.4 | Choosing a colour: one of five | `gx-core::control::choose` | `decision` | follows; gx follows |
 | 105.5 | Colour pairs | `gx-prog::table` the ten pairs | `table` | unknown: not reached; gx n/a: definition; no lowered effect names a colour pair |
 

@@ -172,6 +172,7 @@ fn reads(f: &Filter) -> u8 {
                 a.kind,
                 atom::TARGET_REF
                     | atom::ATTACHED_TO_TARGET
+                    | atom::TARGET_HOST
                     | atom::BLOCKED_BY_TARGET
                     | atom::SHARES_NAME
                     | atom::SHARES_COLOUR
@@ -226,6 +227,27 @@ fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// reading it with none is left out (CR 601.2c): `lookahead` is false for a
 /// modal spell, whose later specs may belong to a mode not chosen.
 pub(crate) fn listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (specs, i): (&[Target], usize),
+    (me, lookahead): (u16, bool),
+    by_source: (u8, u32),
+    each: impl FnMut(u32) -> bool,
+) -> Result<(), StepError> {
+    if super::super::total::has_cap(cx, me, i) {
+        return super::super::total::listed_capped(
+            cx,
+            (specs, i),
+            (me, lookahead),
+            by_source,
+            each,
+        );
+    }
+    listed_uncapped(cx, (specs, i), (me, lookahead), by_source, each)
+}
+
+/// [`listed`] without the `TargetTotal` filter (called directly when no total
+/// constraint applies, or wrapped by [`super::super::total::listed_capped`]).
+pub(crate) fn listed_uncapped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (specs, i): (&[Target], usize),
     (me, lookahead): (u16, bool),

@@ -123,7 +123,7 @@ mod word_library;
 
 use each_obj::{each_obj, each_obj_ops};
 pub(crate) use guards::{
-    emit_guards, emit_skips, eval_guards, host_lki, owner_needs_live_guard, patch_guards,
+    emit_guards, emit_skips, eval_guards, host_lki, host_of, owner_needs_live_guard, patch_guards,
     patch_skips, resolve_obj, set_filter, set_filter_owner, set_filter_seats, skip_hole,
 };
 pub use mana_choices::mana_choices;

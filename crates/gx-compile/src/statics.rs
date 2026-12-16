@@ -115,9 +115,9 @@ pub enum Op {
     AddTypes(u32),
     /// Layer 4: the card types become these (CR 613.1d).
     SetTypes(u16),
-    /// Layer 5: adds these colours, WUBRG bits 0 to 4 (CR 613.1e).
+    /// Layer 5: adds these colours, WUBRG bits 0 to 4, or [`crate::cda::CHOSEN_COLOUR`] (CR 613.1e).
     AddColors(u8),
-    /// Layer 5: the colours become these; none is colourless (CR 613.1e).
+    /// Layer 5: sets colours; none is colourless, [`crate::cda::CHOSEN_COLOUR`] reads the mark (CR 613.1e).
     SetColors(u8),
     /// Layer 6: loses all abilities (CR 613.1f).
     RemoveAll,
@@ -127,11 +127,9 @@ pub enum Op {
     SetToughness(i16),
     /// Layer 4: adds these subtype ids, 16 bits each (CR 613.1d, 205.3m).
     AddSubtypes(u64),
-    /// Layer 4: adds the creature type its source chose as it entered (CR
-    /// 607.2, 613.1d, 205.3m).
+    /// Layer 4: adds the creature type its source chose as it entered (CR 607.2, 613.1d, 205.3m).
     AddChosenType,
-    /// Layer 4: the creature types become these ids, 16 bits each; the
-    /// other subtypes stay (CR 205.3m, 613.1d).
+    /// Layer 4: the creature types become these ids, 16 bits each; others stay (CR 205.3m, 613.1d).
     SetCreatureTypes(u64),
     /// Layer 4: replaces existing subtypes of the matching card-type kinds
     /// with these ids, 16 bits each; basic land types also strip printed
