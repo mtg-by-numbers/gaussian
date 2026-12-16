@@ -311,6 +311,17 @@ pub(crate) fn found_on_top(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     Ok(())
 }
 
+/// Who comes to know the looked-at cards: the ability's controller only (CR 701.20e). The wrong
+/// engine (`look-at-first-seat`) shows them to the owner of another player's zone, or to the
+/// active player for the controller's own.
+fn viewer(whose: &PlayerRef, owner: &str) -> String {
+    match (crate::toggle::on("look-at-first-seat"), whose) {
+        (false, _) => "ctx.controller".to_owned(),
+        (true, PlayerRef::You) => "ctx.active".to_owned(),
+        (true, _) => owner.to_owned(),
+    }
+}
+
 /// Compiles `Effect::LookAtRandomInHand { player, n }` (CR 701.20e, 608.2b):
 /// picks one card at random from `who`'s hand (`CHOOSE_RANDOM`) and makes it
 /// known to `ctx.controller` only (`LOOK_AT`). An empty hand or illegal target
@@ -330,12 +341,59 @@ pub(in crate::routine) fn random_hand(
     let seat = player(who, t)?;
     let f = filter_ref(c, &Filter::Any, t.st)?;
     let r = t.reg()?;
-    let viewer = if crate::toggle::on("look-at-first-seat") {
-        "#0"
-    } else {
-        "ctx.controller"
-    };
+    let viewer = viewer(who, &seat);
     t.lines.push(format!("CHOOSE_RANDOM r{r}, {f}, {seat}"));
     t.lines.push(format!("LOOK_AT r{r}, {viewer}"));
     Ok(())
+}
+
+/// Compiles `Effect::LookAtTop { whose, n }` (CR 701.20e, 401.2, 107.1b): `TAKE_TOP s1, <whose>,
+/// <n>`, then a `LOOK_AT` of each card, to `ctx.controller` only, in one batch. Nothing moves.
+pub(in crate::routine) fn look_top(
+    whose: &PlayerRef,
+    n: &Value,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:look in a mana ability".into());
+    }
+    let count = match n {
+        Value::Fixed(k) if *k > TAKE_MAX => return Err("engine:look amount".into()),
+        // CR 107.1b: no cards, or a negative number of them, is nothing to look at.
+        Value::Fixed(k) if *k <= 0 => return Ok(()),
+        Value::Fixed(k) => format!("#{k}"),
+        Value::X => {
+            c.x = true;
+            "ctx.x".into()
+        }
+        v => crate::routine::value::amount(v, c, t)?,
+    };
+    let seat = player(whose, t)?;
+    c.library = true;
+    let r = t.reg()?;
+    t.lines.push(format!("TAKE_TOP s1, {seat}, {count}"));
+    each_in(1, r, &format!("LOOK_AT {{o}}, {}", viewer(whose, &seat)), t);
+    Ok(())
+}
+
+/// Compiles `Effect::LookAtHand(whose)` (CR 701.20e, 402.3): a `LOOK_AT` of each card of the hand,
+/// to `ctx.controller` only, in one batch. The hand does not change.
+pub(in crate::routine) fn look_hand(
+    whose: &PlayerRef,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:look in a mana ability".into());
+    }
+    let hand = gx_ir::filter::ObjSet::Zone {
+        zone: gx_ir::filter::Zone::Hand,
+        players: Some(gx_ir::filter::PlayerSet::One(*whose)),
+        filter: Filter::Any,
+    };
+    let seat = player(whose, t)?;
+    crate::routine::each_obj(&hand, false, false, t, c, |o| {
+        format!("LOOK_AT {o}, {}", viewer(whose, &seat))
+    })
 }
