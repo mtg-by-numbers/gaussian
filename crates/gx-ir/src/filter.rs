@@ -382,6 +382,11 @@ pub enum Filter {
     /// The creature had to attack this combat: an effect required it to attack
     /// when attackers were declared (CR 506.7).
     HadToAttack,
+    // #5626 blocked-by filter (D-LABEL append)
+    /// The attacking creature is blocked by the referenced blocker (CR 509.1h,
+    /// 509.2, 608.2h), using the blocker's last-known combat pairing when it
+    /// has left the battlefield while the attacker remains blocked in combat.
+    BlockedBy(ObjRef),
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

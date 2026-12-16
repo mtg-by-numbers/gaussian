@@ -27,8 +27,13 @@
 //! (or all excess when it left combat) to its controller (`Face::trample_over_planeswalkers`).
 //! Not built: flanking, "bands with other", a band's block and damage rules.
 
+use gx_prog::filter::{Filter, FilterCx, atom, blocked_by};
 use gx_state::event::EmitStore;
-use gx_state::event::emit::{combat_at, combat_header_flag, combat_role, protector_of};
+use gx_state::event::emit::{
+    NO_LKI, Regions, combat_at, combat_blocked_by, combat_header_flag, combat_role,
+    lki_row_blocking, protector_of,
+};
+use gx_state::event::push_ability::LKI_MASK;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -541,4 +546,81 @@ pub fn end_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         k += 1;
     }
     Ok(k)
+}
+
+/// [`blocked_by`] bitmask of `c` for `f` in `fx` (stack `q`); one bit test if unused.
+#[inline]
+pub(crate) fn blocked_by_bits<B: ?Sized>(
+    r: &Regions<'_, B>,
+    f: &Filter,
+    c: u32,
+    fx: &FilterCx,
+    q: u32,
+) -> u8 {
+    if f.reads_blocked_by() {
+        blocked_by_slow(r, f, c, fx, q)
+    } else {
+        0
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn blocked_by_slow<B: ?Sized>(r: &Regions<'_, B>, f: &Filter, c: u32, fx: &FilterCx, q: u32) -> u8 {
+    let mut bits = 0u8;
+    for a in f.atoms.iter().take(usize::from(f.atoms_n)) {
+        let (bit, blk, src) = match a.kind {
+            atom::BLOCKED_BY_SOURCE => (blocked_by::SOURCE, fx.source, true),
+            atom::BLOCKED_BY_TARGET => match u8::try_from(a.value)
+                .ok()
+                .and_then(|i| fx.targets.get(usize::from(i)).map(|&t| (i, t)))
+            {
+                Some((i, t)) => (blocked_by::target(i), t, false),
+                None => continue,
+            },
+            _ => continue,
+        };
+        if bits & bit == 0
+            && blk != 0
+            && (if gx_state::store::resolve(r.slots, ObjRef::from_u32(blk)).is_some() {
+                combat_blocked_by(r.combat, r.combatants, r.block_pairs, c, Some(blk))
+            } else {
+                src && combat_blocked_by(r.combat, r.combatants, r.block_pairs, c, None)
+                    && has_lki_block(r, q, blk, c)
+            })
+        {
+            bits |= bit;
+        }
+    }
+    bits
+}
+
+fn has_lki_block<B: ?Sized>(r: &Regions<'_, B>, q: u32, src: u32, c: u32) -> bool {
+    let used = |f: &[u32], i: usize| f.get(i / 32).is_some_and(|w| w & (1 << (i % 32)) == 0);
+    let at = |row: usize| {
+        used(r.lki_free, row)
+            .then(|| r.lki.get(row).copied().filter(|l| l.old == src))
+            .flatten()
+    };
+    let slot_lki = |si: usize| {
+        let s = r.slots.get(si).filter(|s| s.stack_source == src)?;
+        at(usize::from((s.cast_flags & LKI_MASK).checked_sub(1)?))
+    };
+    let stk = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+    let lki = (q != 0 && q != src)
+        .then(|| gx_state::store::resolve(r.slots, ObjRef::from_u32(q)))
+        .flatten()
+        .and_then(|si| slot_lki(usize::from(si)))
+        .or_else(|| stk.iter().find_map(|&si| slot_lki(usize::from(si))))
+        .or_else(|| {
+            r.pending.iter().enumerate().find_map(|(i, p)| {
+                (used(r.pending_free, i) && p.source == src && p.source_lki != NO_LKI)
+                    .then(|| at(usize::from(p.source_lki)))
+                    .flatten()
+            })
+        });
+    lki.is_some_and(|l| {
+        let (xs, n, _) = lki_row_blocking(&l, r.lki_spill);
+        xs.get(..n).is_some_and(|s| s.contains(&c))
+    })
 }

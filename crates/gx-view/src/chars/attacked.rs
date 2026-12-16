@@ -11,8 +11,8 @@
 //! pays one pass over the live combatant rows per candidate tested.
 
 use crate::derive::Facts;
-use gx_prog::filter::defender;
-use gx_state::event::emit::{combat_at, combat_role};
+use gx_prog::filter::{Filter, blocked_by, defender};
+use gx_state::event::emit::{combat_at, combat_blocked_by, combat_role};
 use gx_state::store::ObjRef;
 
 /// Combatant targets below this are seats; above it, an object ref
@@ -42,4 +42,20 @@ pub(super) fn code(f: &Facts<'_>, si: usize, you: u8) -> u8 {
         .filter(|c| c.target < SEAT_LIMIT)
         .and_then(|c| u8::try_from(c.target).ok())
         .map_or(defender::NONE, |s| defender::code(s, you))
+}
+
+/// [`blocked_by::SOURCE`] when `fl` reads it and slot `si` is blocked by `src`.
+#[inline]
+pub(super) fn blocked_by_source(f: &Facts<'_>, fl: &Filter, si: usize, src: u32) -> u8 {
+    let atk = f
+        .slots
+        .get(si)
+        .map_or(0, |s| si as u32 | u32::from(s.incarnation) << 16);
+    if fl.reads_blocked_by()
+        && combat_blocked_by(f.combat, f.combatants, f.block_pairs, atk, Some(src))
+    {
+        blocked_by::SOURCE
+    } else {
+        0
+    }
 }
