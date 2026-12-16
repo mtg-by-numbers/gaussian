@@ -1,0 +1,46 @@
+# Four seats. A real artifact (Oracle id d273f87d-1271-49d2-a628-2d1bd888f56c) says that when a token of one
+# kind would be created under its controller's control, one of each of several
+# kinds is created instead for each such token (CR 614.1a, 111.2). A real
+# instant (Oracle id 1b9ec782-0ba1-41f1-bc39-d3302494ecb3) destroys p2's creature and p1 creates a Food token:
+# p1 ends with the lender, a Food and a Treasure.
+scenario a-token-replacement-adds-one-of-each-kind-for-each-token
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace token oracle multiplayer
+def "Stand-in Feast Lender" oracle d273f87d-1271-49d2-a628-2d1bd888f56c
+def "Stand-in Doom Maker" oracle 1b9ec782-0ba1-41f1-bc39-d3302494ecb3
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Feast Lender" as @lender
+card p1 hand "Stand-in Doom Maker" as @doom
+card p2 battlefield "Moss Bear" as @bear
+mana p1 {2}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @doom target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @lender
+
+[expect]
+zone @bear graveyard
+zone @doom graveyard
+count p1 battlefield 3
+tokens p1 2 artifact
+decision p1 priority main1

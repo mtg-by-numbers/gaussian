@@ -397,6 +397,18 @@ pub enum Repl {
     /// the event as it was. Each face is a token of count one, as in
     /// [`Repl::TokensChange`].
     TokensMay(Vec<Box<crate::tokens::CreateTokens>>),
+    // #4800 (D-LABEL append; SIGN)
+    /// "If a token of `kind` would be created under your control, one of each
+    /// of these tokens is created instead", for each such token: the first face
+    /// takes the place of the token and every other face adds one token for each
+    /// the event makes of that kind (CR 614.1a, 111.1, 111.2). Each face is a
+    /// token of count one, as in [`Repl::TokensChange`].
+    TokensEach {
+        /// The kind of token the replacement is limited to.
+        kind: Box<crate::filter::Filter>,
+        /// The faces, two or more, in the order Oracle gives them.
+        tokens: Vec<Box<crate::tokens::CreateTokens>>,
+    },
 }
 
 /// One ability of a face.

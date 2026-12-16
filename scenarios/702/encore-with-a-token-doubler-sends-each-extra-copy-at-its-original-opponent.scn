@@ -1,0 +1,110 @@
+# Four seats. A real red 1/1 card with encore {3}{R} (Oracle id
+# 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8) is activated from p1's graveyard while
+# a real enchantment (Oracle id 84dc94b2-95fb-4d53-aaa2-191cb645639f) makes
+# twice as many tokens (CR 614.1a, 702.141a). Six tokens are made, two for each
+# opponent: each extra copy must attack the player its original was made for,
+# so each opponent is offered exactly two tokens and no other (CR 608.2f), and
+# all six are sacrificed at the end step.
+scenario encore-with-a-token-doubler-sends-each-extra-copy-at-its-original-opponent
+cites 702.141a 614.1a
+source cr-rule 702.141a
+seats 4
+format commander
+tag combat keyword oracle multiplayer token
+def "Stand-in Raider" oracle 7d9fc9e7-d80b-49c3-871c-ed25b3059ae8
+def "Token Twinner" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+
+[setup]
+card p1 graveyard "Stand-in Raider" as @enc
+card p1 battlefield "Token Twinner" as @twin
+await-copy @a1 @enc
+await-copy @a2 @enc
+await-copy @b1 @enc
+await-copy @b2 @enc
+await-copy @c1 @enc
+await-copy @c2 @enc
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @enc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @enc exile
+tokens p1 6 creature
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 attackers attackers
+done-not-offered
+offered attack @a1 p2
+
+[actions]
+p1 attack @a1 p2
+
+[expect]
+done-not-offered
+offered attack @a2 p2
+
+[actions]
+p1 attack @a2 p2
+
+[expect]
+done-not-offered
+offered attack @b1 p3
+
+[actions]
+p1 attack @b1 p3
+
+[expect]
+done-not-offered
+offered attack @b2 p3
+
+[actions]
+p1 attack @b2 p3
+
+[expect]
+done-not-offered
+offered attack @c1 p4
+
+[actions]
+p1 attack @c1 p4
+
+[expect]
+done-not-offered
+offered attack @c2 p4
+
+[actions]
+p1 attack @c2 p4
+p1 pass-to p1 end
+
+[expect]
+life p2 38
+life p3 38
+life p4 38
+tokens p1 6 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tokens p1 0 creature
+decision p1 trigger-order

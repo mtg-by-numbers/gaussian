@@ -91,3 +91,26 @@ pub(super) fn tokens_may(faces: usize, out: &mut Vec<ReplDef>) -> Result<(), Ref
     }
     Ok(())
 }
+
+/// A [`Repl::TokensEach`] of `faces` faces: the first takes the place of each
+/// token of `kind` the controller creates, every other adds one token for each
+/// the event makes of that kind (CR 614.1a, 111.1, 111.2). One rider row for
+/// each face, in the order the faces are listed.
+pub(super) fn tokens_each(
+    kind: &Filter,
+    faces: usize,
+    out: &mut Vec<ReplDef>,
+    pf: &mut ProgFilters<'_>,
+) -> Result<(), Refusal> {
+    let limit = Filter::AllOf(vec![
+        Filter::Token,
+        kind.clone(),
+        Filter::Controller(Relation::You),
+    ]);
+    let affected = pf.code(&limit)?;
+    for i in 0..faces {
+        let def = token_rider(i == 0, i != 0, out)?;
+        out.push(ReplDef { affected, ..def });
+    }
+    Ok(())
+}

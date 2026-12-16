@@ -275,6 +275,49 @@ fn token_change_lowers() {
     assert!(lowered(0, one).is_err());
 }
 
+/// "One of each of these instead" for each token of a kind (CR 614.1a, 111.1,
+/// 111.2): `each` true, no copy, two or more faces of count one.
+#[test]
+fn one_of_each_token_replacement_lowers() {
+    let made = |name: &str| {
+        format!(
+            r#"{{"amount":{{"kind":"Constant","args":1}},"recipe":{{"Defined":{{"abilities":[],
+            "abilities_of":null,"card_types":["Artifact"],"chosen_color":false,
+            "chosen_creature_type":false,"colors":[],"name":"FromSubtypes","power_toughness":null,
+            "subtypes":["{name}"],"supertypes":[]}}}},"words":"Rules"}}"#
+        )
+    };
+    let lowered = |each: bool, copies: u8, faces: &[&str]| {
+        let event = format!(
+            r#"{{"Tokens":{{"controllers":null,"creators":{YOU},"each":{each},
+            "effect_only":false,"tokens":{{"kind":"Subtype","args":"Food"}}}}}}"#
+        );
+        let list: Vec<String> = faces.iter().map(|f| made(f)).collect();
+        ability::ability(&replacement(
+            "Battlefield",
+            &event,
+            &[effect(
+                4294967295,
+                &modify(&format!(
+                    r#"{{"ReplaceTokens":{{"copies":{copies},"tokens":[{}]}}}}"#,
+                    list.join(",")
+                )),
+            )],
+        ))
+    };
+    let Ok(Ability::Replacement(Repl::TokensEach { tokens, .. })) =
+        lowered(true, 0, &["Food", "Treasure"])
+    else {
+        panic!("one of each lowers");
+    };
+    assert_eq!(tokens.len(), 2);
+    assert_eq!(tokens[1].face.subtypes, ["Treasure"]);
+    // One face, a kept copy, or a batch event (`each` false) is another form.
+    assert!(lowered(true, 0, &["Food"]).is_err());
+    assert!(lowered(true, 1, &["Food", "Treasure"]).is_err());
+    assert!(lowered(false, 0, &["Food", "Treasure"]).is_err());
+}
+
 /// A creator or a kind of token limits the change (CR 614.1a, 111.1, 111.2):
 /// "tokens you create" meets the same creation row as "under your control", a
 /// kind wraps the change in [`Repl::TokensOf`], and "that many" adds one token

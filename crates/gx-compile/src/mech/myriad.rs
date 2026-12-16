@@ -39,12 +39,12 @@ pub const HELD: u16 = 1 << 15;
 /// (bit 7, CR 603.7b).
 pub const KEY: u16 = STEP_BEGIN | 1 << 7 | END_COMBAT << 8;
 
-/// `r7` = the low base-16 digit of `r6`, `r6` = the rest.
+/// `r7` = the low base-16 digit of `r6`, `r6` = the rest (`r2` is scratch).
 fn pop(l: &mut Vec<String>) {
-    l.push("DIV r4, r6, #16".into());
-    l.push("MUL r2, r4, #16".into());
-    l.push("SUB r7, r6, r2".into());
-    l.push("LOAD r6, r4".into());
+    l.push("DIV r2, r6, #16".into());
+    l.push("MUL r7, r2, #16".into());
+    l.push("SUB r7, r6, r7".into());
+    l.push("LOAD r6, r2".into());
 }
 
 /// The ops of one instance.
@@ -79,19 +79,35 @@ fn text() -> String {
     l.push("COLLECT_NEXT s0".into());
     l.push("BATCH_OPEN".into());
     l.push("LOAD r6, r1".into());
+    l.push("LOAD r4, #0".into());
     let top = l.len();
     l.push(String::new());
     pop(&mut l);
     l.push("CREATE_TOKEN_COPY_TAPPED r5, ctx.self, ctx.controller".into());
+    l.push("ADD r4, r4, #1".into());
     l.push(format!("JUMP #{top}"));
     l[top] = format!("JUMP_IF_NOT r6, #{}", l.len());
     l.push("BATCH_CLOSE".into());
-    // 3: each token attacks its seat and is exiled at end of combat.
+    // 3: each token attacks the seat its original was made for and is exiled
+    // at end of combat. A replacement that makes more tokens (CR 614.1a) makes
+    // the same number for every seat, the copies of one original following it,
+    // so the seat changes after every `r3` tokens.
+    l.push("COUNT_SET r2, s0, #0".into());
+    l.push("MAX r4, r4, #1".into());
+    l.push("DIV r3, r2, r4".into());
+    // Scoped wrong compile (CR 702.116a): one seat for each token, in order.
+    if crate::toggle::on("myriad-pairs-by-position") {
+        l.push("LOAD r3, #1".into());
+    }
+    l.push("LOAD r4, #0".into());
     l.push("LOAD r6, r1".into());
     let head = l.len();
     l.push(String::new());
+    l.push(format!("JUMP_IF r4, #{}", l.len() + 7));
     pop(&mut l);
     l.push("SUB r7, r7, #1".into());
+    l.push("LOAD r4, r3".into());
+    l.push("SUB r4, r4, #1".into());
     // Scoped wrong compile (CR 702.116a): every token attacks the defending player.
     if crate::toggle::on("myriad-tokens-attack-defender") {
         l.push("ENTER_ATTACKING r5, r0".into());

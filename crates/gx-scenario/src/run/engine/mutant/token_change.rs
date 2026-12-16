@@ -62,12 +62,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "an-extra-token-replacement-adds-one-token-to-the-event",
             "a-token-replacement-makes-the-other-token-in-place-of-the-event-tokens",
+            "a-token-replacement-adds-one-of-each-kind-for-each-token",
+            "a-doubler-and-a-one-of-each-replacement-make-a-set-for-each-doubled-token",
         ],
     ),
     (
         M::PlusForEachRow,
         &["614.1a"],
-        &["an-extra-token-replacement-adds-one-token-to-the-event"],
+        &[
+            "an-extra-token-replacement-adds-one-token-to-the-event",
+            "a-doubler-and-a-one-of-each-replacement-make-a-set-for-each-doubled-token",
+        ],
     ),
     (
         M::CopyNotMade,
@@ -90,7 +95,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ThatManyIsOne,
         &["614.1a"],
-        &["a-that-many-token-replacement-adds-as-many-as-the-event-makes"],
+        &[
+            "a-that-many-token-replacement-adds-as-many-as-the-event-makes",
+            "a-doubler-and-a-one-of-each-replacement-make-a-set-for-each-doubled-token",
+        ],
     ),
     (
         M::MayDeclinedApplies,
