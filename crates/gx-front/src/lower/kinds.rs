@@ -110,6 +110,8 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::Draws",
     // "When you unlock this door" (CR 709.5h), `TriggerEvent::UnlocksThisDoor`.
     "PlayerEvent::UnlocksDoor",
+    // "Whenever you fully unlock a Room" (CR 709.5i), `TriggerEvent::FullyUnlocks`.
+    "PlayerEvent::FullyUnlocksRoom",
     "PlayerEvent::EntersUnderControl",
     "SpellEvent::Cast",
     // "Whenever you copy a spell" (CR 707.10), `TriggerEvent::Copies`.

@@ -169,8 +169,8 @@ fn double_faced_variants_refuse_by_name() {
 
 #[test]
 fn layouts_two_variants_refuse_by_name() {
-    // CR 709.5h, 709.5i: a Room's own door triggers compile; one that hears
-    // another Room does not.
+    // CR 709.5h, 709.5i: a Room's own door triggers compile, and so does one
+    // that hears another Room become fully unlocked.
     assert_eq!(face(on(TriggerEvent::UnlocksThisDoor)), None);
     assert_eq!(
         face(on(TriggerEvent::FullyUnlocks(Filter::SameObject(
@@ -178,10 +178,7 @@ fn layouts_two_variants_refuse_by_name() {
         )))),
         None
     );
-    assert_eq!(
-        face(on(TriggerEvent::FullyUnlocks(Filter::Any))),
-        want("engine:room trigger")
-    );
+    assert_eq!(face(on(TriggerEvent::FullyUnlocks(Filter::Any))), None);
     assert_eq!(
         face(on(TriggerEvent::Mutates(Filter::Any))),
         want("engine:mutates trigger")
