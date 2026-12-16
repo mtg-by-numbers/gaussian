@@ -51,6 +51,25 @@ fn a_card_type_quality_sets_the_type_mask() {
     assert_eq!(row.mech.hexproof_colours, 0);
 }
 
+/// CR 702.11d, 105.2a-c: monocoloured, multicoloured and colourless qualities
+/// sit in bits 5..=7 of the colour mask.
+#[test]
+fn colour_count_qualities_set_high_colour_bits() {
+    let mono = compiled(Filter::AllOf(vec![
+        Filter::Not(Box::new(Filter::Multicoloured)),
+        Filter::Not(Box::new(Filter::Colourless)),
+    ]))
+    .expect("monocoloured compiles");
+    assert_eq!(mono.mech.hexproof_colours, 1 << 7);
+    assert_eq!(mono.mech.hexproof_types, 0);
+
+    let multi = compiled(Filter::Multicoloured).expect("multicoloured compiles");
+    assert_eq!(multi.mech.hexproof_colours, 1 << 6);
+
+    let none = compiled(Filter::Colourless).expect("colourless compiles");
+    assert_eq!(none.mech.hexproof_colours, 1 << 5);
+}
+
 /// A quality the masks cannot hold refuses instead of being dropped.
 #[test]
 fn another_quality_refuses() {

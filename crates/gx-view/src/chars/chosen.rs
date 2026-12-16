@@ -191,3 +191,26 @@ pub fn part_of_in(
 pub fn part_of(facts: &Facts<'_>, src: u32, p: &Part) -> Option<Part> {
     part_of_in(facts.links, facts.links_free, src, p)
 }
+
+/// Resolves `p` from `src`'s entry choice (CR 607.2d, 613.1d-f): handles
+/// [`part_of`] plus layer-6 `AddKeywords` protection grants carrying
+/// `PROTECTION_CHOSEN` (inline colour resolution, or filtered spill marks).
+pub fn resolve_part(facts: &Facts<'_>, src: u32, p: &Part) -> Option<(Part, Option<Marks>)> {
+    use super::keyword::{PROTECTION_ARG, PROTECTION_CHOSEN, PROTECTION_FILTERED, kw};
+    const CHOSEN_PROT: u64 = kw::PROTECTION | (PROTECTION_CHOSEN as u64) << PROTECTION_ARG;
+    if p.op == Op::AddKeywords && p.arg & CHOSEN_PROT == CHOSEN_PROT {
+        let m = marks(facts, src);
+        let byte = (p.arg >> PROTECTION_ARG) as u8;
+        let cleared = p.arg & !(u64::from(PROTECTION_CHOSEN) << PROTECTION_ARG);
+        if byte & PROTECTION_FILTERED != 0 {
+            return Some((Part { arg: cleared, ..*p }, Some(m)));
+        }
+        if gx_state::mutant::on("granted-chosen-colour-ignored") {
+            return None;
+        }
+        let col = m.col?;
+        let arg = cleared | (1u64 << col) << PROTECTION_ARG;
+        return Some((Part { arg, ..*p }, None));
+    }
+    part_of(facts, src, p).map(|resolved| (resolved, None))
+}

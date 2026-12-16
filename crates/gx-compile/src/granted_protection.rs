@@ -19,29 +19,49 @@
 
 use crate::filter::{Refusal, Site, Subtypes, compile_with, fills};
 use crate::layout::keyword_bit;
-use crate::mech::{PROTECTED_BY_FILTER, PROTECTED_FROM_EVERYTHING, contextual};
+use crate::mech::{
+    PROTECTED_BY_CHOSEN, PROTECTED_BY_FILTER, PROTECTED_FROM_EVERYTHING, contextual,
+};
 use gx_ir::filter::Filter;
 use gx_ir::keyword::Keyword;
 
 /// Where the filter id rides: `gx_view::chars::PROTECTION_ID_ARG`.
 pub const ID_ARG: u32 = 56;
 
-/// The `AddKeywords` argument that grants protection from quality `q`
-/// (CR 702.16a). A quality that matches every object is protection from
-/// everything (CR 702.16j, no filter). One whose atoms read the source, an
-/// attachment or the event group, or the entry choice of the granting object
-/// (a granted quality is read in the protected permanent's own context), refuses
-/// `engine:granted protection quality`.
+/// The `AddKeywords` argument that grants protection from quality `q` from a
+/// resolving effect (CR 702.16a): a quality that reads an entry choice refuses,
+/// because a resolving spell's choice does not stay live in `links`.
 pub fn bits(q: &Filter, st: &Subtypes) -> Result<u64, Refusal> {
+    bits_with(q, st, false)
+}
+
+/// The `AddKeywords` argument that grants protection from quality `q` from a
+/// static ability (CR 702.16a, 607.2d, 613.1f): `Filter::ChosenColour` sets
+/// `PROTECTED_BY_CHOSEN` inline (layer 6 resolves the granting permanent's
+/// colour mark to a WUBRG bit), and a filtered quality reading the granting
+/// permanent's entry choice sets both `PROTECTED_BY_FILTER` and
+/// `PROTECTED_BY_CHOSEN` alongside its filter id.
+pub fn static_bits(q: &Filter, st: &Subtypes) -> Result<u64, Refusal> {
+    bits_with(q, st, true)
+}
+
+fn bits_with(q: &Filter, st: &Subtypes, allow_chosen: bool) -> Result<u64, Refusal> {
     let compiled = compile_with(q, Site::Other, st, fills::CHOICE)?;
     let base = keyword_bit(Keyword::ProtectionFrom(Box::new(q.clone())));
     let at = crate::layout::PROTECTION_ARG;
     if compiled == gx_prog::filter::Filter::ANY {
         return Ok(base | u64::from(PROTECTED_FROM_EVERYTHING) << at);
     }
-    if contextual(&compiled) || compiled.reads_chosen() {
+    if contextual(&compiled) || (!allow_chosen && compiled.reads_chosen()) {
         return Err("engine:granted protection quality".to_owned());
     }
+    if matches!(q, Filter::ChosenColour) {
+        return Ok(base | u64::from(PROTECTED_BY_CHOSEN) << at);
+    }
     let id = st.granted_protection(compiled)?;
-    Ok(base | u64::from(PROTECTED_BY_FILTER) << at | u64::from(id) << ID_ARG)
+    let mut flags = PROTECTED_BY_FILTER;
+    if compiled.reads_chosen() {
+        flags |= PROTECTED_BY_CHOSEN;
+    }
+    Ok(base | u64::from(flags) << at | u64::from(id) << ID_ARG)
 }

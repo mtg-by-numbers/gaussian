@@ -113,6 +113,22 @@ pub const PROTECTION_FILTERED: u8 = 1 << 6;
 /// `gx_compile::mech::PROTECTED_BY_CHOSEN`.
 pub const PROTECTION_CHOSEN: u8 = 1 << 7;
 
+/// Bit 5 of `Program::hexproof_from`'s colour byte: hexproof from colourless
+/// (CR 702.11d, 105.2c). Equal to `gx_compile::mech::HEXPROOF_COLOURLESS`.
+pub const HEXPROOF_COLOURLESS: u8 = 1 << 5;
+
+/// Bit 6 of `Program::hexproof_from`'s colour byte: hexproof from multicoloured
+/// (CR 702.11d, 105.2b). Equal to `gx_compile::mech::HEXPROOF_MULTICOLOURED`.
+pub const HEXPROOF_MULTICOLOURED: u8 = 1 << 6;
+
+/// Bit 7 of `Program::hexproof_from`'s colour byte: hexproof from monocoloured
+/// (CR 702.11d, 105.2a). Equal to `gx_compile::mech::HEXPROOF_MONOCOLOURED`.
+pub const HEXPROOF_MONOCOLOURED: u8 = 1 << 7;
+
+/// Bits 5..=7 of `Program::hexproof_from`'s colour byte: colour-count qualities.
+pub const HEXPROOF_COLOUR_COUNTS: u8 =
+    HEXPROOF_COLOURLESS | HEXPROOF_MULTICOLOURED | HEXPROOF_MONOCOLOURED;
+
 /// The colours entry `e` has protection from (CR 702.16a): its protection
 /// byte while it has the keyword.
 pub fn protection(e: &ChEntry) -> u8 {

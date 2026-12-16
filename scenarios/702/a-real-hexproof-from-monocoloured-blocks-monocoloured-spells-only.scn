@@ -1,0 +1,59 @@
+# CR 702.11d, 105.2a-c: Oracle id 64c15098-f893-44f2-bf7f-162db8ab80e9 has hexproof
+# from monocoloured: opponent monocoloured spells cannot target it; colourless, multicoloured and own can.
+scenario a-real-hexproof-from-monocoloured-blocks-monocoloured-spells-only
+cites 702.11d 105.2a 105.2b 105.2c
+source cr-rule 702.11d
+seats 4
+format commander
+tag keyword target multiplayer oracle
+def "Stand-in Marshal" oracle 64c15098-f893-44f2-bf7f-162db8ab80e9
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Spark" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Stand-in Exile" oracle 0c8cb2ec-5b58-497c-a6e7-2d25512d5a44
+def "Stand-in Lens" oracle 09e588c2-0fb8-4c30-aff3-433db7a07b6e
+
+[setup]
+card p1 battlefield "Stand-in Marshal" as @marshal
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Spark" as @own_spark
+card p2 hand "Stand-in Spark" as @opp_spark
+card p2 hand "Stand-in Exile" as @opp_exile
+card p2 battlefield "Stand-in Lens" as @lens
+mana p1 {R}
+mana p2 {3}{W}{B}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @own_spark
+[expect]
+offered target @marshal
+[actions]
+p1 choose target @bear
+p1 pass
+p2 cast @opp_spark
+[expect]
+not-offered target @marshal
+offered target @bear
+[actions]
+p2 choose target @bear
+p2 activate @lens
+[expect]
+offered target @marshal
+[actions]
+p2 choose target @marshal
+p2 cast @opp_exile
+[expect]
+offered target @marshal
+[actions]
+p2 choose target @marshal
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+zone @marshal exile

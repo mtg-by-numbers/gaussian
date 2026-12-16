@@ -65,9 +65,24 @@ fn filtered(
     if gx_state::mutant::on("granted-protection-ignored") {
         return false;
     }
-    super::granted_protections(spill, protected.spill, protected.granted)
+    if super::granted_protections(spill, protected.spill, protected.granted)
         .filter_map(|id| prog.granted_protection_filter(id))
         .any(test)
+    {
+        return true;
+    }
+    // CR 607.2d, 702.16a, 613.1f: a granted quality reading its granter's entry choice.
+    if gx_state::mutant::on("granted-chosen-type-ignored") {
+        return false;
+    }
+    super::granted_protections_chosen(spill, protected.spill, protected.granted).any(|(id, m)| {
+        let Some(f) = prog.granted_protection_filter(id) else {
+            return false;
+        };
+        let mut gcx = *cx;
+        super::chosen::set_cx(&mut gcx, m);
+        filter::test(f, &candidate(prog, source, source_obj, f, None), &gcx)
+    })
 }
 
 /// The entry of a colourless object of card types `types` and nothing else
