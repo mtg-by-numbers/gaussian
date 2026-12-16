@@ -23,7 +23,7 @@ use gx_view::derive::Source;
 
 use super::super::{Exec, ExecError, live};
 use super::At;
-use crate::marks::link::{ONCE_TAKEN, ONCE_TAKEN_N};
+use crate::marks::link::{ONCE_TAKEN_N, ONCE_TAKEN_SEATS, once_taken_id};
 
 impl Exec<'_> {
     fn once_source(&self) -> u32 {
@@ -32,6 +32,14 @@ impl Exec<'_> {
             .get(Ctx::Source as usize)
             .copied()
             .unwrap_or(0)
+    }
+
+    fn once_controller(&self) -> u8 {
+        self.ctx
+            .slots
+            .get(Ctx::Controller as usize)
+            .copied()
+            .unwrap_or(0) as u8
     }
 
     /// `ONCE_TAKEN dst, #idx`.
@@ -46,11 +54,11 @@ impl Exec<'_> {
         if idx >= u16::from(ONCE_TAKEN_N) {
             return Err(ExecError::Operand { pc, op: ins.op });
         }
-        let source = self.once_source();
+        let (source, seat) = (self.once_source(), self.once_controller());
         // Wrong on purpose under a mutant: the test as the ability resolves
         // never sees the mark, so two abilities both ask.
         let taken = !gx_state::mutant::on("do-once-not-tested-on-resolution")
-            && crate::marks::once_taken(g, source, idx as u8);
+            && crate::marks::once_taken(g, source, idx as u8, seat);
         self.set(dst, u32::from(taken));
         // Wrong on purpose under a mutant: asking uses the action up, taken or not.
         if !taken && gx_state::mutant::on("do-once-counts-the-trigger") {
@@ -79,7 +87,10 @@ impl Exec<'_> {
         idx: u16,
         pc: u16,
     ) -> Result<(), ExecError> {
-        let source = self.once_source();
+        let (source, seat) = (self.once_source(), self.once_controller());
+        if seat >= ONCE_TAKEN_SEATS {
+            return Ok(());
+        }
         // CR 113.7a: the resolving ability owns the row, not its source.
         let owner = if self.stack_obj != 0 {
             self.stack_obj
@@ -90,10 +101,11 @@ impl Exec<'_> {
         if live(g, owner).is_none() {
             return Ok(());
         }
+        let id = once_taken_id(idx as u8, seat);
         let value = crate::trigger::link::tag(source);
         let ev = Event::new(K::LinkSet, 1)
             .with_a(owner)
-            .with_b(u32::from(ONCE_TAKEN + idx) | (u32::from(value) << 16))
+            .with_b(u32::from(id) | (u32::from(value) << 16))
             .with_cause(gx_state::event::emit::LINK_BY_VALUE);
         self.stage(ev, pc)
     }

@@ -85,13 +85,13 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
-        "0x7E10",
+        "0x7E40",
         "mirror of link::ONCE_TAKEN (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
-        "0x7E17",
-        "mirror of the last id of link::ONCE_TAKEN's eight, pinned by blob_link_tag",
+        "0x7E7F",
+        "mirror of link::ONCE_TAKEN_LAST, pinned by blob_link_tag",
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
