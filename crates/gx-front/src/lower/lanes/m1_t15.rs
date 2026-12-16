@@ -29,7 +29,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::destination;
-use crate::lower::filter::{player_ref, set};
+use crate::lower::filter::{player_ref, set, set_list};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::effect::{ChooseCards, Destination, Effect};
 use gx_ir::filter::{ChosenUpTo, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone};
@@ -112,6 +112,13 @@ fn pick_count(count: &Value) -> Option<(u8, bool)> {
 
 /// Whether `objects` is a `Zone` set over some players' hand or graveyard.
 fn players_cards(objects: &Value) -> bool {
+    // CR 608.2d, 400.3: "from your hand or graveyard", the two zones' sets.
+    if kind(objects) == Some("Union") {
+        return matches!(
+            args(objects).arr(),
+            Some([a, b]) if a != b && [a, b].iter().all(|z| players_cards(z) && kind(z) == Some("Zone"))
+        );
+    }
     kind(objects) == Some("Zone")
         && matches!(
             field(field(args(objects), "scope"), "Players")
@@ -500,23 +507,16 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
 /// own zone; anything else refuses by shape.
 fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     let player = player_ref(p.player)?;
-    let mut set = set(p.objects)?;
+    let mut set = if kind(p.objects) == Some("Union") {
+        // "From your hand or graveyard": each zone's set, in order.
+        let mut arms = Vec::new();
+        set_list(p.objects, &mut arms)?;
+        ObjSet::Union(arms)
+    } else {
+        set(p.objects)?
+    };
     if p.can_move_battlefield {
-        use crate::lower::library::look::restrict_to_permanent;
-        set = match set {
-            ObjSet::Zone {
-                zone,
-                players,
-                filter,
-            } => ObjSet::Zone {
-                zone,
-                players,
-                filter: restrict_to_permanent(filter),
-            },
-            ObjSet::Moved(i) => ObjSet::MovedWhere(i, Box::new(restrict_to_permanent(Filter::Any))),
-            ObjSet::MovedWhere(i, f) => ObjSet::MovedWhere(i, Box::new(restrict_to_permanent(*f))),
-            other => other,
-        };
+        set = crate::lower::library::look::permanent_cards(set);
     }
     let own = match &set {
         ObjSet::Zone {
@@ -524,6 +524,17 @@ fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
             players: Some(PlayerSet::One(q)),
             ..
         } => *q == player,
+        // The chooser's hand and graveyard, one pick list (`gx-compile`
+        // `put_from_hand::hand_or_grave` refuses any other pair).
+        ObjSet::Union(arms) => matches!(
+            arms.as_slice(),
+            [
+                ObjSet::Zone { zone: za, players: Some(PlayerSet::One(a)), .. },
+                ObjSet::Zone { zone: zb, players: Some(PlayerSet::One(b)), .. },
+            ] if *a == player
+                && *b == player
+                && matches!((za, zb), (Zone::Hand, Zone::Graveyard) | (Zone::Graveyard, Zone::Hand))
+        ),
         ObjSet::Moved(_) | ObjSet::MovedWhere(..) => player == PlayerRef::You,
         _ => false,
     };

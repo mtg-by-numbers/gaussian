@@ -18,7 +18,7 @@ use super::super::{Refusal, args, empty, kind, null, shape};
 use super::{bf_tapped, field, plain};
 use crate::json::Value;
 use gx_ir::effect::{Destination, Effect};
-use gx_ir::filter::{CardType, Filter, PlayerRef};
+use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef};
 use gx_ir::library::{Dest, Library};
 use gx_ir::value::Value as Amount;
 use std::collections::BTreeSet;
@@ -389,6 +389,25 @@ pub(crate) fn restrict_to_permanent(pick: Filter) -> Filter {
         permanent_card_filter()
     } else {
         Filter::AllOf(vec![pick, permanent_card_filter()])
+    }
+}
+
+/// `set` with its cards restricted to permanent cards (CR 608.2d, 304.4, 307.4).
+pub(crate) fn permanent_cards(set: ObjSet) -> ObjSet {
+    match set {
+        ObjSet::Zone {
+            zone,
+            players,
+            filter,
+        } => ObjSet::Zone {
+            zone,
+            players,
+            filter: restrict_to_permanent(filter),
+        },
+        ObjSet::Union(arms) => ObjSet::Union(arms.into_iter().map(permanent_cards).collect()),
+        ObjSet::Moved(i) => ObjSet::MovedWhere(i, Box::new(restrict_to_permanent(Filter::Any))),
+        ObjSet::MovedWhere(i, f) => ObjSet::MovedWhere(i, Box::new(restrict_to_permanent(*f))),
+        other => other,
     }
 }
 

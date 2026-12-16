@@ -260,3 +260,54 @@ fn each_player_chooses_then_all_the_cards_move_at_once() {
         Err("engine:each player orders chosen cards".into())
     );
 }
+
+/// "Put a creature card from your hand or graveyard onto the battlefield": one
+/// `CHOOSE_OBJS` pick list over both zones (mode `HAND_GRAVE`, owner the chooser),
+/// then the put loop; never a choice per zone (CR 608.2d, 400.3).
+#[test]
+fn a_card_of_your_hand_or_graveyard_is_one_pick_list() {
+    use gx_prog::op::choose_objs;
+    let both = ObjSet::Union(vec![
+        cards(Zone::Hand, PlayerRef::You),
+        cards(Zone::Graveyard, PlayerRef::You),
+    ]);
+    let e = Effect::ChooseCards(Box::new(ChooseCards {
+        player: PlayerRef::You,
+        set: both,
+        n: 1,
+        upto: false,
+        to: None,
+        tapped: true,
+    }));
+    let b = Body {
+        targets: Vec::new(),
+        effects: vec![e],
+        ..Default::default()
+    };
+    let got = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    assert_eq!(
+        got.words.last().copied(),
+        Some(choose_objs::pack(1, 1, choose_objs::HAND_GRAVE))
+    );
+    let choices = got.ops.iter().filter(|o| o.code() == 0x3B).count();
+    assert_eq!(choices, 0, "no per-zone CHOOSE_HAND");
+    // The second zone is not a second set: a hand and another player's yard refuses.
+    let other = ObjSet::Union(vec![
+        cards(Zone::Hand, PlayerRef::You),
+        cards(Zone::Graveyard, PlayerRef::Target(0)),
+    ]);
+    let e = Effect::ChooseCards(Box::new(ChooseCards {
+        player: PlayerRef::You,
+        set: other,
+        n: 1,
+        upto: false,
+        to: None,
+        tapped: false,
+    }));
+    let b = Body {
+        targets: Vec::new(),
+        effects: vec![e],
+        ..Default::default()
+    };
+    assert!(routine::compile(&b, &Subtypes::default()).is_err());
+}

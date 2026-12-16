@@ -54,6 +54,10 @@ pub const SOURCE: u8 = 0x40;
 /// `reg`, CR 608.2d, 701.9a).
 pub const HAND: u8 = 0x80;
 
+/// Both [`HAND`] and [`PLAIN`] bits, a kind only like them: the mixed choice
+/// picks from a seat's hand or graveyard (CR 608.2d, 400.3).
+pub const HAND_GRAVE: u8 = HAND | PLAIN;
+
 /// Third tail byte: the mixed frame is a source-of-damage choice
 /// ([`begin_source`], CR 120.7, 609.7a).
 pub(super) const SOURCE_FLAG: u8 = 1;
@@ -65,6 +69,10 @@ pub(super) const SEATS_ONLY: u8 = 2;
 /// Third tail byte: the mixed frame picks from the hand of the seat in tail
 /// byte 3 ([`begin_hand`], CR 608.2d, 701.9a).
 pub(super) const HAND_FLAG: u8 = 3;
+
+/// Third tail byte: the mixed frame picks from the hand or the graveyard of the
+/// seat in tail byte 3 ([`begin_hand`], CR 608.2d, 400.3).
+pub(super) const HAND_GRAVE_FLAG: u8 = 4;
 
 /// The most seats a mask byte holds.
 const SEATS: usize = 8;
@@ -93,10 +101,13 @@ pub(super) fn is_seats_only<G: EmitStore>(g: &mut G, at: usize) -> bool {
     is(g, at) && byte(g, t + 2) == SEATS_ONLY
 }
 
-/// The seat whose hand a hand-choice mixed frame at `at` picks from.
-pub(super) fn hand_owner<G: EmitStore>(g: &mut G, at: usize) -> Option<u8> {
+/// The seat whose hand a hand-choice mixed frame at `at` picks from, and
+/// whether its graveyard is picked from too.
+pub(super) fn hand_owner<G: EmitStore>(g: &mut G, at: usize) -> Option<(u8, bool)> {
     let t = tail(g, at);
-    (is(g, at) && byte(g, t + 2) == HAND_FLAG).then(|| byte(g, t + 3))
+    let flag = byte(g, t + 2);
+    (is(g, at) && matches!(flag, HAND_FLAG | HAND_GRAVE_FLAG))
+        .then(|| (byte(g, t + 3), flag == HAND_GRAVE_FLAG))
 }
 
 /// Whether slot `sl` is where a source of damage may be (CR 120.7): a phased-in
@@ -171,8 +182,9 @@ pub(crate) fn begin_seats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 }
 
 /// Marks the candidates of the hand-choice mixed frame `at`: the cards in
-/// `owner`'s hand that pass `f` (tested against `ctl`), and records `owner` in
-/// tail byte 3 (CR 608.2d, 701.9a).
+/// `owner`'s hand that pass `f` (tested against `ctl`), and with `yard` those in
+/// their graveyard too, and records `owner` in tail byte 3 (CR 608.2d, 701.9a,
+/// 400.3).
 pub(crate) fn begin_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
@@ -180,10 +192,31 @@ pub(crate) fn begin_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     f: &pf::Filter,
     src: (u32, i16),
     ctl: u8,
+    yard: bool,
 ) -> Result<(), StepError> {
     super::object::begin(cx, at, owner, f, src, ctl, super::kind::HAND_ZONE)?;
+    if yard {
+        // `begin` writes whole words, so the hand's marks are kept and joined.
+        let base = usize::from(at) + SET + set_bytes(cx.g.regions().slots.len());
+        let words = (cx.g.regions().slots.len() / 8).div_ceil(8);
+        let mut hand = [0u64; crate::control::activate::SLOT_WORDS / 2];
+        for (k, w) in hand.iter_mut().enumerate().take(words) {
+            *w = cx.read(base + 8 * k, 8);
+        }
+        super::object::begin(cx, at, owner, f, src, ctl, super::kind::GRAVE_ZONE)?;
+        for (k, w) in hand.iter().enumerate().take(words) {
+            let now = cx.read(base + 8 * k, 8);
+            if now | w != now {
+                cx.set(base + 8 * k, 8, now | w)?;
+            }
+        }
+    }
     let t = tail(cx.g, usize::from(at));
-    cx.set(t + 2, 1, u64::from(HAND_FLAG))?;
+    cx.set(
+        t + 2,
+        1,
+        u64::from(if yard { HAND_GRAVE_FLAG } else { HAND_FLAG }),
+    )?;
     cx.set(t + 3, 1, u64::from(owner))
 }
 

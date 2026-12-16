@@ -186,6 +186,9 @@ group! {
     /// A delayed trigger over the card its Aura became holds nothing, so the
     /// card is never returned (wrong, CR 603.7c, 400.7).
     HeldSourceCardEmpty,
+    /// A real card's "put a land card from your hand or graveyard onto the
+    /// battlefield" offers the hand only (wrong, CR 608.2d, 400.3).
+    ChooseHandOrGraveHandOnly,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -449,6 +452,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-aura-whose-host-died-returns-at-the-next-end-step"],
     ),
     (
+        M::ChooseHandOrGraveHandOnly,
+        &["608.2d"],
+        &["a-real-trigger-puts-a-land-from-hand-or-graveyard-in-one-pick"],
+    ),
+    (
         M::ChooseHostChooserOnly,
         &["701.3"],
         &["a-real-aura-moves-to-a-land-another-player-controls"],
@@ -557,6 +565,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PileIsOneObject, "gx-compile::routine::piles"),
     (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSourceCardEmpty, "gx-compile::routine::delayed_trigger"),
+    (M::ChooseHandOrGraveHandOnly, "gx-compile::routine::put_from_hand"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -620,5 +629,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PileIsOneObject => "pile-is-one-object",
         M::HeldCreatedEmpty => "held-created-empty",
         M::HeldSourceCardEmpty => "held-source-card-empty",
+        M::ChooseHandOrGraveHandOnly => "choose-hand-or-grave-hand-only",
     }
 }
