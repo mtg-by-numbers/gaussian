@@ -233,6 +233,7 @@ Each row is one normalisation: the native question each engine asks, and the one
 | which replacement effect applies next (CR 616.1) | a replacement choose, one code per candidate entry | a `replacement` ask, one option per effect's source | `REPLACE` per effect: source in `a`, affected in `b`, purpose 0 | `replace-order` |
 | commander to the command zone (CR 903.9a) | a state-based or replacement YES / NO | `command_zone` / `leave` | `YES` / `NO` | `commander-zone` |
 | choose cards (discard, search, sacrifice) | object picks | a pick list | `PICK` per card, `DONE` once the minimum is met | `discard-pick`, `search-up-to` |
+| crew or saddle cost (CR 702.122a, 702.171a, 601.2h) | object picks over the untapped creatures, delivered whole | a tap-for-power request, one pick per card | `PICK` per creature of positive power, `DONE` once their powers total the cost; asked nothing while every such creature is needed | `crew-pick-then-done` |
 | collect evidence N (CR 701.59a) | object picks from the graveyard | a pick list of its own request kind | `PICK` per card, `DONE` once their mana values total N | `discard-pick` |
 | a choice of one of two piles another player separated (CR 700.3) | YES / NO, `YES` the pile the separator made | a two-pile modes ask, the separator's pile first | `CHOOSE`: `YES` / `NO`, purpose 0 | none |
 | scry, surveil | one arrange ask | one arrange ask with piles | `ARRANGE`: destinations, then the kept order | `arrange-*` |

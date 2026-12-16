@@ -1610,6 +1610,26 @@ fn a_crew_cost_is_a_choice_only_where_a_creature_can_stay_untapped() {
     assert_eq!(needed_power(&[0, 0], 1), None);
 }
 
+/// A creature of power 0 or less is not listed in a crew pick list, whatever the engine's own list says (CR 107.1b).
+#[test]
+fn a_crew_pick_list_leaves_out_a_creature_that_adds_nothing() {
+    // Three creatures of power 2, 0 and -1 toward 3: only the first is listed, and nothing is picked yet.
+    assert_eq!(power_picks(&[2, 0, -1], &[], 3), (vec![true, false, false], false));
+    // Two of power 2 and -1 toward 2: the negative creature stays out although the total could spare it.
+    assert_eq!(power_picks(&[2, 2, -1], &[0], 2), (vec![false, true, false], true));
+}
+
+/// A crew pick list ends without a decision when no creature is left to pick, and lists `DONE` once the powers reach the floor.
+#[test]
+fn a_crew_pick_list_ends_when_no_creature_is_left() {
+    // Every creature picked and the floor reached: nothing to offer, the list is complete (no `DONE` is asked alone).
+    assert_eq!(power_picks(&[3, 1], &[0, 1], 3), (vec![false, false], true));
+    // The floor reached with one creature left: it is still offered, and `DONE` is listed with it.
+    assert_eq!(power_picks(&[3, 1], &[0], 3), (vec![false, true], true));
+    // Every creature picked and the floor missed: nothing offered and the list cannot close.
+    assert_eq!(power_picks(&[1, 1], &[0, 1], 3), (vec![false, false], false));
+}
+
 /// A tap that adds two colours makes one mana of each, not two of either.
 #[test]
 fn a_yield_of_two_kinds_is_one_unit_of_each() {
