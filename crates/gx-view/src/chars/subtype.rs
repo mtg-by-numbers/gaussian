@@ -145,7 +145,8 @@ pub fn filter_subtypes(
     all_creature: bool,
     f: &pf::Filter,
 ) -> ObjectSubtypes {
-    if !all_creature {
+    let shares = reads_host_types(f);
+    if !all_creature && !shares {
         return base;
     }
     let mut out = NONE;
@@ -184,8 +185,58 @@ pub fn filter_subtypes(
             _ => {}
         }
     }
+    if shares {
+        return with_cells(creature_types_of(prog, base, all_creature), out);
+    }
     if chosen && let Some(cell) = out.get_mut(k) {
         *cell = pf::ALL_CREATURE_SUBTYPE;
+    }
+    out
+}
+
+/// Whether an atom of `f` compares creature types with the source's host (CR 205.3m).
+fn reads_host_types(f: &pf::Filter) -> bool {
+    f.atoms
+        .iter()
+        .take(usize::from(f.atoms_n))
+        .any(|a| a.kind == pf::atom::HOST_REF && a.value == pf::host_ref::SHARES_CREATURE_TYPE)
+}
+
+/// `r` with the cells of `extra` it lacks, while room is left.
+fn with_cells(mut r: ObjectSubtypes, extra: ObjectSubtypes) -> ObjectSubtypes {
+    for id in extra {
+        if id != 0
+            && !r.contains(&id)
+            && let Some(cell) = r.iter_mut().find(|c| **c == 0)
+        {
+            *cell = id;
+        }
+    }
+    r
+}
+
+/// The creature types in `base` (CR 205.3m), and [`pf::ALL_CREATURE_SUBTYPE`] when
+/// `all_creature` (changeling, CR 702.73a): what a creature-type comparison reads.
+pub fn creature_types_of(
+    prog: &dyn Program,
+    base: ObjectSubtypes,
+    all_creature: bool,
+) -> ObjectSubtypes {
+    let mut out = NONE;
+    let mut it = out.iter_mut();
+    if all_creature
+        && !gx_state::mutant::on("changeling-types-unread")
+        && let Some(cell) = it.next()
+    {
+        *cell = pf::ALL_CREATURE_SUBTYPE;
+    }
+    for id in base
+        .into_iter()
+        .filter(|&id| id != 0 && prog.is_creature_subtype(id))
+    {
+        if let Some(cell) = it.next() {
+            *cell = id;
+        }
     }
     out
 }

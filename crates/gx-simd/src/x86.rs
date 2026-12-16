@@ -21,6 +21,7 @@
 //! 16-bit step never saturates.
 
 mod f32;
+mod f32_elem;
 
 use core::arch::x86_64::*;
 
@@ -460,7 +461,8 @@ macro_rules! f32_tiers {
     ($($f:ident($($a:ident: $t:ty),*) $(-> $r:ty)?;)*) => {
         pub(crate) mod f32k {
             use super::f32 as x86_f32;
-            use crate::f32::{AdamCfg, spec};
+            use super::f32_elem as x86_elem;
+            use crate::f32::{AdamCfg, RequantOut, spec};
             use crate::{Dims, Level, Tier};
 
             pub(crate) fn gemm(
@@ -567,7 +569,7 @@ macro_rules! f32_tiers {
                     // SAFETY: the Level's tier was detected on this CPU.
                     Tier::Avx2 => unsafe { avx2(dst, srcs, accum) },
                     // SAFETY: the Level's tier was detected on this CPU (AVX-512F).
-                    Tier::Avx512Vnni => unsafe { x86_f32::sum_slices512(dst, srcs, accum) },
+                    Tier::Avx512Vnni => unsafe { x86_elem::sum_slices512(dst, srcs, accum) },
                 }
             }
 
@@ -592,6 +594,64 @@ macro_rules! f32_tiers {
                     Tier::Avx2 => unsafe { avx2(x, out) },
                     // SAFETY: the Level's tier was detected on this CPU (AVX-512F).
                     Tier::Avx512Vnni => unsafe { x86_f32::to_u7_f32_512(x, out) },
+                }
+            }
+
+            pub(crate) fn expand_u7(level: Level, src: &[u8], out: &mut [f32]) {
+                #[target_feature(enable = "avx2")]
+                fn avx2(src: &[u8], out: &mut [f32]) {
+                    spec::expand_u7(src, out);
+                }
+                match level.tier() {
+                    Tier::Scalar => spec::expand_u7(src, out),
+                    // SAFETY: the Level's tier was detected on this CPU.
+                    Tier::Avx2 => unsafe { avx2(src, out) },
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F/BW/VL).
+                    Tier::Avx512Vnni => unsafe { x86_elem::expand_u7_512(src, out) },
+                }
+            }
+
+            pub(crate) fn requant_act(
+                level: Level,
+                acc: &[i32],
+                mult: i32,
+                shift: u8,
+                out: RequantOut<'_>,
+            ) {
+                #[target_feature(enable = "avx2")]
+                fn avx2(acc: &[i32], mult: i32, shift: u8, out: RequantOut<'_>) {
+                    spec::requant_act(acc, mult, shift, out);
+                }
+                match level.tier() {
+                    Tier::Scalar => spec::requant_act(acc, mult, shift, out),
+                    // SAFETY: the Level's tier was detected on this CPU.
+                    Tier::Avx2 => unsafe { avx2(acc, mult, shift, out) },
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F/BW/VL).
+                    Tier::Avx512Vnni => unsafe {
+                        x86_elem::requant_act_512(acc, mult, shift, out)
+                    },
+                }
+            }
+
+            pub(crate) fn quantize_i8_deq(
+                level: Level,
+                src: &[f32],
+                scale: f64,
+                q_out: &mut [i8],
+                deq_out: &mut [f32],
+            ) {
+                #[target_feature(enable = "avx2")]
+                fn avx2(src: &[f32], scale: f64, q_out: &mut [i8], deq_out: &mut [f32]) {
+                    spec::quantize_i8_deq(src, scale, q_out, deq_out);
+                }
+                match level.tier() {
+                    Tier::Scalar => spec::quantize_i8_deq(src, scale, q_out, deq_out),
+                    // SAFETY: the Level's tier was detected on this CPU.
+                    Tier::Avx2 => unsafe { avx2(src, scale, q_out, deq_out) },
+                    // SAFETY: the Level's tier was detected on this CPU (AVX-512F/BW/VL).
+                    Tier::Avx512Vnni => unsafe {
+                        x86_elem::quantize_i8_deq_512(src, scale, q_out, deq_out)
+                    },
                 }
             }
 

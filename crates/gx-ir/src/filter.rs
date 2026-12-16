@@ -154,6 +154,12 @@ pub enum ObjRef {
     /// one that left; it reads nothing when a replacement sent the card
     /// elsewhere.
     Returned(u8),
+    // #3755 (CR 608.2c, 608.2d)
+    /// The permanent the body's `n`th pick ([`Effect::ChoosePermanent`], counting
+    /// those instructions in order, from 0) chose: "choose a creature you
+    /// control. It deals damage equal to its power". It reads nothing when the
+    /// set had no candidate.
+    Picked(u8),
 }
 
 /// One player the ability names.
@@ -452,6 +458,10 @@ pub enum SharedProp {
     Colours,
     /// At least one card type in common (CR 205.2a).
     CardTypes,
+    // #4988 shares a creature type (D-LABEL append)
+    /// At least one creature type in common (CR 205.3m, 702.73a): a changeling
+    /// shares with any object that has a creature type.
+    CreatureTypes,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact
@@ -511,6 +521,10 @@ pub enum ObjSet {
     /// were when it was created (CR 603.7c, 400.7); valid only in the body of
     /// a `DelayedTrigger` whose `hold` is `Some`.
     Held,
+    /// The objects the body's effect at index `.0` moved that passed `.1` as
+    /// they last existed before the move ("creatures they controlled that were
+    /// exiled this way"; CR 608.2h, 400.7j).
+    MovedBefore(u8, Box<Filter>),
 }
 
 /// The payload of [`ObjSet::ChosenUpTo`].

@@ -90,7 +90,14 @@ fn plain_run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, con
         printed_cost: true,
     };
     run(cx, who, (recs, spell), sink, |cx, more| {
-        pays_with(cx, &mut memo, seat, (slot, card, face), spell, (opt, more))
+        pays_with(
+            cx,
+            &mut memo,
+            seat,
+            (slot, card, face),
+            spell,
+            (opt, more, true),
+        )
     })
 }
 

@@ -411,8 +411,10 @@ pub(super) const THIS_WAY: &str = "compile:this way set";
 /// What a body's "this way" reads need while it compiles ([`record_this_way`], [`count_this_way`]).
 #[derive(Default)]
 pub(super) struct ThisWay {
-    /// Bit `k` set: a `Count(Moved(k))` in the body reads effect `k`'s move.
+    /// Bit `k` set: a `Moved*` read in the body reads effect `k`'s move.
     reads: u8,
+    /// Bit `k` set: `MovedBefore(k, _)` needs `MOVE_SET` LKI capture (bit 8).
+    lki_reads: u8,
     /// The index of the top-level effect being compiled.
     pub(super) at: usize,
     /// Each recorded move: (effect index, set register, the pc after its
@@ -447,8 +449,10 @@ impl ThisWay {
     /// The state for compiling `b`.
     pub(super) fn new(b: &Body) -> ThisWay {
         let ends = super::m1p::delayed::mask(b);
+        let (reads, lki_reads) = targets::this_way_mask(b);
         ThisWay {
-            reads: targets::this_way_mask(b),
+            reads,
+            lki_reads,
             returns: super::until::mask(b) | ends,
             ends,
             props: prop_reads(b),
@@ -498,6 +502,13 @@ impl ThisWay {
     /// Whether a later instruction reads the move of the effect being compiled.
     pub(super) fn read(&self) -> bool {
         !self.quiet && self.at < 8 && self.reads & (1 << self.at) != 0
+    }
+    pub(super) fn lki_flag(&self) -> u16 {
+        if !self.quiet && self.at < 8 && self.lki_reads & (1 << self.at) != 0 {
+            0x100
+        } else {
+            0
+        }
     }
 
     /// One past the highest scalar register holding captured properties or drawn cards.
@@ -554,25 +565,6 @@ pub(super) fn record_this_way_reg(t: &mut Text<'_>, reg: u8) {
     }
 }
 
-/// Compiles `Destroy(s)` that a later instruction counts: the objects go to a
-/// set register and `MOVE_SET` destroys them at once (CR 701.8a).
-pub(super) fn destroy_this_way(
-    s: &ObjSet,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    if t.batched || !matches!(s, ObjSet::Zone { .. }) {
-        return Err(THIS_WAY.into());
-    }
-    let reg = free_set(t, "destroy")?;
-    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
-    each_obj(s, true, false, t, c, |o| format!("SET_ADD s{reg}, {o}, #0"))?;
-    t.lines.push(format!("MOVE_SET s{reg}, #3, #1"));
-    record_this_way(t);
-    t.this_way.note_yours(); // CR 608.2c
-    Ok(())
-}
-
 /// Compiles `Move(s, d)` that a later instruction reads as `Moved(k)`: the
 /// objects go to a set register, the properties read of them are captured
 /// as they last existed (CR 608.2h), and `MOVE_SET` moves them at once; the
@@ -601,7 +593,10 @@ pub(super) fn move_this_way(
     c.regs = c.regs.max(t.next);
     t.next = mark;
     capture(reg, !matches!(s, ObjSet::One(_)), t)?;
-    t.lines.push(format!("MOVE_SET s{reg}, #{zone}, #{cause}"));
+    t.lines.push(format!(
+        "MOVE_SET s{reg}, #{zone}, #{}",
+        u16::from(cause) | t.this_way.lki_flag()
+    ));
     record_this_way(t);
     super::mill_this_way::note_target_move(s, reg, c, t)?;
     Ok(())
@@ -609,14 +604,14 @@ pub(super) fn move_this_way(
 
 /// The set register effect `k` left, when nothing since has changed it.
 pub(super) fn moved_reg(k: u8, t: &Text<'_>) -> Result<u8, Refusal> {
+    moved_reg_in(k, false, t)
+}
+pub(super) fn moved_reg_in(k: u8, allow_batched: bool, t: &Text<'_>) -> Result<u8, Refusal> {
     let Some(&(_, reg, from)) = t.this_way.moves.iter().find(|m| m.0 == usize::from(k)) else {
         return Err(THIS_WAY.into());
     };
     let name = format!("s{reg}");
     let set_op_dst = format!("SET_OP {name},");
-    // Reads of the set are fine; any other line naming it since the move may
-    // have changed it (`SEARCH` writes `s0` without naming it). A `SET_OP`
-    // that only reads `s{reg}` as its source (e.g. copying it) leaves it intact.
     let touched = t.lines[from..]
         .iter()
         .filter(|l| {
@@ -629,7 +624,7 @@ pub(super) fn moved_reg(k: u8, t: &Text<'_>) -> Result<u8, Refusal> {
                 || l.split(|ch: char| !ch.is_ascii_alphanumeric())
                     .any(|w| w == name)
         });
-    if t.batched || touched {
+    if (!allow_batched && t.batched) || touched {
         return Err(THIS_WAY.into());
     }
     Ok(reg)

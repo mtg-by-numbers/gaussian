@@ -203,7 +203,7 @@ fn effects_have_sacrifice_one(effects: &[Effect]) -> bool {
         // "Create a token, then attach this to it": the one token created.
         Effect::CreateTokenAndAttach(_) => true,
         // "Attach this to a permanent of your choice": the one pick (`lanes::sb_host`).
-        Effect::AttachToChosen { .. } => true,
+        Effect::AttachToChosen { .. } | Effect::ChoosePermanent(..) => true,
         // "Choose a Dwarf. Attach any number of Equipment to it": the one host
         // (`lanes::attach_any`).
         Effect::KeywordAct(k) => matches!(
@@ -295,7 +295,7 @@ fn card_has_sacrifice_one(card: &Card) -> bool {
 /// Guard for `Count::AsManyAsCan`: every lowered pool card whose kinds contain
 /// `Count::AsManyAsCan` must hold an `Effect::Sacrifice { one: true, .. }` (or
 /// `Effect::ChooseMove`, `Effect::ChooseCards`, `Effect::ChooseAct`, `Effect::ChooseRest`, `Effect::ChooseKinds`, `Effect::ChooseEach`, `Effect::CreateTokenAndAttach`,
-/// `Effect::AttachToChosen`,
+/// `Effect::AttachToChosen`, `Effect::ChoosePermanent`,
 /// `Effect::PutFromHand { upto: 1, .. }`, `Effect::LookAtRandomInHand`, `Effect::PutAttacking`, an exact
 /// `Library::Search`, or a
 /// `Library::SplitFound`, an impulse exile's `choose_one`, or a look's mandatory take) in its IR,

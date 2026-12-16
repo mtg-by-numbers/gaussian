@@ -1,0 +1,66 @@
+//! The host-reference atom (`atom::HOST_REF`, CR 301.5, 303.4, 608.2h, 205.3m):
+//! the candidate is the source's host, or shares a creature type with it; a
+//! changeling (every creature type, CR 702.73a) shares with any object that has
+//! one, and with no host nothing holds.
+
+gx_alloc::install!();
+
+use gx_prog::filter::host_ref::{HostRef, IS_HOST, SHARES_CREATURE_TYPE};
+use gx_prog::filter::{self, ALL_CREATURE_SUBTYPE, Atom, Candidate, Filter, FilterCx, atom, cmp};
+
+fn on(value: i16, op: u8) -> Filter {
+    let mut f = Filter::ANY;
+    f.atoms[0] = Atom { kind: atom::HOST_REF, cmp: op, value, clauses: 0xff };
+    f.atoms_n = 1;
+    f.with_reads()
+}
+
+fn cx(obj: u32, types: [u16; 8]) -> FilterCx {
+    FilterCx { host: HostRef { obj, creature_types: types }, ..FilterCx::default() }
+}
+
+fn cand(obj: u32, types: [u16; 8]) -> Candidate {
+    Candidate { obj, subtypes: types, ..Candidate::default() }
+}
+
+const ELF: [u16; 8] = [7, 9, 0, 0, 0, 0, 0, 0];
+const GOBLIN: [u16; 8] = [8, 0, 0, 0, 0, 0, 0, 0];
+const ANY: [u16; 8] = [ALL_CREATURE_SUBTYPE, 0, 0, 0, 0, 0, 0, 0];
+const NONE: [u16; 8] = [0; 8];
+
+#[test]
+fn the_host_is_itself_and_nothing_else() {
+    let (f, g) = (on(IS_HOST, cmp::EQ), on(IS_HOST, cmp::NE));
+    assert!(filter::test(&f, &cand(5, NONE), &cx(5, ELF)));
+    assert!(!filter::test(&f, &cand(6, ELF), &cx(5, ELF)));
+    assert!(!filter::test(&g, &cand(5, NONE), &cx(5, ELF)));
+    // With no host, "is the host" fails.
+    assert!(!filter::test(&f, &cand(5, NONE), &cx(0, NONE)));
+}
+
+#[test]
+fn a_creature_type_in_common_with_the_host_is_shared() {
+    let f = on(SHARES_CREATURE_TYPE, cmp::EQ);
+    assert!(filter::test(&f, &cand(6, [9, 0, 0, 0, 0, 0, 0, 0]), &cx(5, ELF)));
+    assert!(!filter::test(&f, &cand(6, GOBLIN), &cx(5, ELF)));
+    // A host with no creature type shares none, not even with itself.
+    assert!(!filter::test(&f, &cand(5, GOBLIN), &cx(5, NONE)));
+    assert!(!filter::test(&f, &cand(6, GOBLIN), &cx(0, NONE)));
+}
+
+#[test]
+fn a_changeling_shares_with_any_creature_type() {
+    let f = on(SHARES_CREATURE_TYPE, cmp::EQ);
+    assert!(filter::test(&f, &cand(6, ANY), &cx(5, GOBLIN)));
+    assert!(filter::test(&f, &cand(6, GOBLIN), &cx(5, ANY)));
+    assert!(filter::test(&f, &cand(6, ANY), &cx(5, ANY)));
+    assert!(!filter::test(&f, &cand(6, ANY), &cx(5, NONE)));
+    assert!(!filter::test(&f, &cand(6, NONE), &cx(5, ANY)));
+}
+
+#[test]
+fn the_atom_reads_the_candidates_subtypes_and_the_host() {
+    let f = on(SHARES_CREATURE_TYPE, cmp::EQ);
+    assert!(f.reads_subtypes() && f.reads_host_ref());
+    assert!(!Filter::ANY.reads_host_ref());
+}

@@ -390,3 +390,18 @@ fn a_group_total_in_the_after_phase_stays_refused() {
     let why = r.expect_err("an after-phase property is the new object's");
     assert!(why.iter().any(|w| w == "shape:this way source"), "{why:?}");
 }
+
+/// CR 608.2h, 400.7j: inside a per-player loop, counting or summing moved
+/// objects by who controlled them as they last existed lowers to `MovedBefore`.
+#[test]
+fn per_player_moved_before_controller_and_power_lower() {
+    let m = r#"{"args":{"filter":{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"args":0,"kind":"Bound"},"kind":"One"},"kind":"ControlledBy"}],"kind":"AllOf"},"objects":{"args":{"phase":"Before","result":0},"kind":"Transition"}},"kind":"Matching"}"#;
+    let wrap = |op: &str| format!(r#"{{"args":{{"binding":0,"body":{{"instructions":[{{"args":{{"operation":{op},"result":4294967295}},"kind":"Effect"}}]}},"in_chosen_direction":false,"players":{{"kind":"All"}},"starting_with":null}},"kind":"ForEachPlayer"}}"#);
+    let draw = wrap(&format!(r#"{{"args":{{"amount":{{"args":{m},"kind":"CountObjects"}},"players":{{"args":{{"args":0,"kind":"Bound"}},"kind":"One"}}}},"kind":"Draw"}}"#));
+    let power = wrap(&format!(r#"{{"args":{{"amount":{{"args":{{"aggregation":"Sum","objects":{m},"property":"Power"}},"kind":"Aggregate"}},"players":{{"args":{{"args":0,"kind":"Bound"}},"kind":"One"}}}},"kind":"GainLife"}}"#));
+    for (inst, want) in [(&draw, "MovedBefore(0, Controller(Bound(0)))"), (&power, "Sum(Power, MovedBefore(0, Controller(Bound(0))))")] {
+        let Some(r) = judge(&[EXILE_CREATURES, inst]) else { return };
+        let l = r.expect("per-player MovedBefore lowers");
+        assert!(shown(&l).contains(want), "{}", shown(&l));
+    }
+}

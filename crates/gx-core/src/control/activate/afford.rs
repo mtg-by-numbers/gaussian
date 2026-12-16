@@ -295,7 +295,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     }
     // A source its own `{T}` needs, or one a chosen cost leg needs as a
     // candidate (CR 601.2h, 602.2b), is left out of the potential.
-    let lost = costs::lost_with(cx, seat, slot, ab, &mut af.barrable)?;
+    let lost = costs::lost_with(cx, seat, slot, ab, &mut af.barrable, af.plain.as_ref())?;
     let reserved = (ab.tap && (is_source(cx, seat, slot)? || met.took_slot(slot))).then_some(slot);
     let outer = (ab.tap || costs::removes_self(ab)).then_some(slot);
     // The energy the ability's own cost takes is not there for a mana

@@ -1,0 +1,49 @@
+//! `gx-core::filter_cx::host`: the source's host for a filter that reads it
+//! ([`atom::HOST_REF`](gx_prog::filter::atom::HOST_REF); CR 301.5, 303.4, 608.2h).
+
+use gx_prog::filter::{Filter, host_ref::HostRef};
+use gx_state::store::{ObjRef, resolve};
+
+/// The object `source` is attached to now or, once it left the battlefield, the
+/// one it was last attached to (CR 608.2h), with its creature types (CR 205.3m,
+/// 702.73a); [`HostRef::EMPTY`] when `f` does not read it, or the host is gone
+/// or phased out. Test-only wrong engine: the source itself, not its host.
+pub(super) fn fill<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn gx_view::ce::part::Program,
+    f: &Filter,
+    source: u32,
+) -> HostRef {
+    if !f.reads_host_ref() || source == 0 {
+        return HostRef::EMPTY;
+    }
+    let host = if gx_state::mutant::on("host-ref-names-source") {
+        source
+    } else {
+        match crate::act::lki::held_live_lki_host(g, None, source) {
+            Some(h) => h.unwrap_or(0),
+            None => match crate::trigger::attached_of(g.regions().slots, source) {
+                0 => crate::act::lki::held_lki_host(g, None, source).unwrap_or(0),
+                h => h,
+            },
+        }
+    };
+    let Some(si) = resolve(g.regions().slots, ObjRef::from_u32(host)) else {
+        return HostRef::EMPTY;
+    };
+    let Some(e) = gx_view::chars::get(v, usize::from(si)) else {
+        return HostRef::EMPTY;
+    };
+    let all = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;
+    // Test-only wrong engine: the host's creature types are not read.
+    let types = if gx_state::mutant::on("host-types-unread") {
+        HostRef::EMPTY.creature_types
+    } else {
+        gx_view::chars::creature_types_of(prog, gx_view::chars::subtypes(prog, &e), all)
+    };
+    HostRef {
+        obj: host,
+        creature_types: types,
+    }
+}

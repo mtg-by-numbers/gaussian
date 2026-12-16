@@ -105,7 +105,8 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         | ObjRef::EventSpellSoleTarget
         | ObjRef::Manifested(_)
         | ObjRef::Exiled(_)
-        | ObjRef::Returned(_) => {}
+        | ObjRef::Returned(_)
+        | ObjRef::Picked(_) => {}
     }
 }
 
@@ -166,6 +167,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::Created(_)
         | ObjSet::Moved(_)
         | ObjSet::Found(_)
+        | ObjSet::MovedBefore(..)
         | ObjSet::Held => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
@@ -645,7 +647,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
-        Effect::ChooseMove { player, set, .. } => {
+        Effect::ChooseMove { player, set, .. } | Effect::ChoosePermanent(player, set) => {
             player_ref(*player, seen);
             obj_set(set, seen);
         }

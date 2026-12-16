@@ -83,7 +83,8 @@ pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     spell: &Spell<'_>,
     more_red: &Pips,
 ) -> Result<Option<WidePips>, StepError> {
-    locked_extra(cx, f, o, spell, more_red, 0)
+    let splice = super::splice::pips(cx.g, cx.env.derive.prog, o);
+    locked_with(cx, f, o, spell, more_red, (0, splice))
 }
 
 /// [`locked`] assuming `extra_targets` additional targets beyond those already
@@ -95,6 +96,20 @@ pub(super) fn locked_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     spell: &Spell<'_>,
     more_red: &Pips,
     extra_targets: usize,
+) -> Result<Option<WidePips>, StepError> {
+    let splice = super::splice::pips(cx.g, cx.env.derive.prog, o);
+    locked_with(cx, f, o, spell, more_red, (extra_targets, splice))
+}
+
+/// [`locked`] with explicit extra target count and splice pips (CR 702.47a,
+/// 601.2c, 601.2f).
+pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+    more_red: &Pips,
+    (extra_targets, extra_addl): (usize, Pips),
 ) -> Result<Option<WidePips>, StepError> {
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
@@ -149,7 +164,7 @@ pub(super) fn locked_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         .has_casting
         .then(|| super::per_target::surcharge_with(cx.g, cx.env.derive.prog, o, fl, extra_targets))
         .flatten();
-    let t = if addl == 0 && more.is_none() && per.is_none() {
+    let t = if addl == 0 && more.is_none() && per.is_none() && extra_addl == [0; 8] {
         cost::total_wide(&wide, &[spell.additional], &inc, (&only, &red))
     } else {
         let prog = cx.env.derive.prog;
@@ -160,7 +175,7 @@ pub(super) fn locked_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         let chosen = super::required_cost::pips(cx.g, prog, o.slot, addl);
         cost::total_wide(
             &wide,
-            &[spell.additional, kicks, more, chosen, per],
+            &[spell.additional, kicks, more, chosen, per, extra_addl],
             &inc,
             (&only, &red),
         )

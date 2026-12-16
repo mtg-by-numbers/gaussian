@@ -150,6 +150,7 @@ fn mods_pays<
     C: ChanceSource,
     const MODS: bool,
     const FLEX: bool,
+    const CASTING: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     memo: &mut Listing<MODS, FLEX>,
@@ -162,7 +163,14 @@ fn mods_pays<
         face_down: None,
         printed_cost: true,
     };
-    costmods::pays(cx, memo, seat, (slot, card, face), spell, opt)
+    costmods::pays_with(
+        cx,
+        memo,
+        seat,
+        (slot, card, face),
+        spell,
+        (opt, &[0; 8], CASTING),
+    )
 }
 
 /// Whether face `face` of `card` has casting records (CR 601.2b) or modes with
@@ -177,8 +185,51 @@ fn records<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     card: u16,
     face: u8,
 ) -> bool {
-    !cx.env.derive.prog.casting(card, face).is_empty()
+    cx.env
+        .derive
+        .prog
+        .casting(card, face)
+        .iter()
+        .any(|c| !c.splice())
         || (cx.env.has_mode_costs && mode_cost::face(cx.env.derive.prog, card, face))
+}
+
+#[inline(always)]
+fn unaffordable_targeted<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (card, face): (u16, u8),
+    spell: &gx_prog::spell::Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+) -> bool {
+    if spell.x != 0
+        || spell.targets.is_empty()
+        || cx.env.restricted_mana
+        || (FLEX && !cx.env.derive.prog.flex_pips(card, face).is_empty())
+    {
+        return false;
+    }
+    if MODS && memo.active.is_none() {
+        costmods::Active::collect_if_ok(cx, seat, &mut memo.active);
+    }
+    if (!MODS || memo.active.as_ref().is_some_and(costmods::Active::is_empty))
+        && (memo.has_pot() || list_help::cells_first(cx, memo, seat, false))
+        && memo.exact
+    {
+        let t = locked_total(spell, &[0; 8]);
+        if !memo.pays(&t, 0) {
+            memo.paid = Some((card, face, false));
+            return true;
+        }
+    }
+    false
 }
 
 /// The printed cast's test for a card no earlier copy answered (CR 601.2,
@@ -287,6 +338,9 @@ fn printed<
             cx, memo, seat, at, spell, tap,
         );
     }
+    if MODS && !CASTING && !command && unaffordable_targeted(cx, seat, (card, face), spell, memo) {
+        return Ok(false);
+    }
     // CR 700.2a: a modal spell whose every target is not to be had may still
     // have a mode whose targets are.
     let mut spell = *spell;
@@ -299,7 +353,7 @@ fn printed<
     }
     // 601.2f, 118.7: with cost modifiers the total is the battlefield's.
     if MODS {
-        return mods_pays(cx, memo, (seat, slot, card, face), &spell, command);
+        return mods_pays::<_, _, _, _, MODS, FLEX, CASTING>(cx, memo, id, &spell, command);
     }
     if !memo.has_pot() {
         memo.fill_pot(cx, seat)?;
@@ -327,9 +381,9 @@ fn printed<
 /// object that is a land and another card type is cast as a spell.
 #[inline(always)]
 fn land_and_more(types: u16) -> bool {
-    gx_state::mutant::on("land-with-another-type-castable")
-        && types & (1 << 8) != 0
+    types & (1 << 8) != 0
         && types & !(1 << 8) != 0
+        && gx_state::mutant::on("land-with-another-type-castable")
 }
 
 /// Engine point `kindred-cast-as-sorcery` (CR 300.2b): wrong, a kindred card

@@ -88,6 +88,7 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         // CR 406.1, 608.2c: the register the body's single-card top exile wrote.
         ObjRef::Exiled(k) => t.exiled_operand(k),
         ObjRef::Returned(k) => t.returned_operand(k),
+        ObjRef::Picked(k) => t.picked_operand(k),
     }
 }
 
@@ -175,6 +176,7 @@ pub(crate) fn emit_skips(
             ObjRef::Manifested(k) => t.made_operand(k)?,
             ObjRef::Exiled(k) => t.exiled_operand(k)?,
             ObjRef::Returned(k) => t.returned_operand(k)?,
+            ObjRef::Picked(k) => t.picked_operand(k)?,
             // CR 115.1, 707.10d: the only target of the spell being copied, read
             // by `SOLE_TARGET`; a spell with none leaves the register dead.
             ObjRef::EventSpellSoleTarget => match sole_target(t)? {
@@ -348,7 +350,10 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
     }
     // CR 608.2c: a moved set is counted (`routine::this_way`), never an effect's
     // set or a filter's.
-    if matches!(s, ObjSet::Moved(_) | ObjSet::MovedWhere(..)) {
+    if matches!(
+        s,
+        ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..)
+    ) {
         return Err("compile:this way set".into());
     }
     let ObjSet::Zone {

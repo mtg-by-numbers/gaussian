@@ -14,8 +14,8 @@
 //! damage, a token, a counter or a pump, a destroy or a move, naming no object
 //! but the source and the ability's targets; a discard of cards from the hand
 //! (a count or the whole hand, which a later step may read, 608.2c); or one card
-//! chosen from the hand and moved; or a search of the controller's library whose
-//! found cards are revealed or moved and the library shuffled (CR 118.12b: the
+//! chosen from the hand and moved; or an attach of the source to a target (CR
+//! 701.3a); or a search of the controller's library whose found cards are revealed or moved and the library shuffled (CR 118.12b: the
 //! "if you do" reads the choice to search, whatever was found). A target may be gone when the question
 //! comes: the compile then asks nothing and runs no step (118.3, 608.2d). A
 //! chosen, observed or recorded object outside that one pick, or the event's
@@ -82,6 +82,7 @@ const ACTIONS: &[&str] = &[
     "Destroy",
     "Move",
     "Discard",
+    "Attach",
 ];
 
 /// Nodes naming an object that is not the ability's own target or the one
@@ -212,8 +213,8 @@ fn action_ok(inst: &Value, aimed: Option<&Value>) -> bool {
     }
     let op = field(args(inst), "operation");
     let a = args(op);
-    // A destroy or a move acts on a target: any other set may be empty.
-    let aimed_at = !matches!(kind(op), Some("Destroy" | "Move")) || holds(op, "Target");
+    // A destroy, a move or an attach acts on a target: any other set may be empty.
+    let aimed_at = !matches!(kind(op), Some("Destroy" | "Move" | "Attach")) || holds(op, "Target");
     let who = |p: &Value| match aimed {
         None => one_you(p),
         Some(t) => kind(p) == Some("One") && args(p) == t,
@@ -438,7 +439,9 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
         then = then.iter().map(|x| read.iter().fold(x.clone(), |x, r| marked(&x, r, idx))).collect();
     }
     let mut inner = Vec::new();
-    for i in &p.action {
+    // Wrong lowering (scenario mutant): the attach is never done, only what follows it.
+    let dropped = crate::toggle::on("pay-by-doing-attach-dropped");
+    for i in p.action.iter().filter(|i| !(dropped && holds(i, "Attach"))) {
         match mill_marked(i, ins, at) {
             Ok(i) => inner.push(i),
             Err(e) => return Some((2, Err(e))),

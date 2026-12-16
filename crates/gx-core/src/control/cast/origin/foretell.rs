@@ -50,7 +50,7 @@ pub const fn value(seat: u8, turn: u32) -> u16 {
 
 /// Whether a row's value `v` lets `seat` cast the card in turn `turn`: its
 /// seat, and a later turn than the one it was foretold in (CR 702.143a).
-fn later(v: u16, seat: u8, turn: u32) -> bool {
+pub(super) fn later(v: u16, seat: u8, turn: u32) -> bool {
     // The wrong engine (scoped point `ForetoldCastSameTurn`) allows the turn
     // it was foretold in.
     (v & 7) as u8 == seat

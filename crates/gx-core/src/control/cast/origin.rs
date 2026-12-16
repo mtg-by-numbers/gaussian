@@ -651,7 +651,7 @@ fn own_reduction_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     (card, face): (u16, u8),
 ) -> Result<Pips, StepError> {
     let prog = cx.env.derive.prog;
-    if prog.casting(card, face).is_empty() {
+    if !prog.casting(card, face).iter().any(|c| !c.splice()) {
         return Ok([0; 8]);
     }
     let mut red = self_reduction(prog, card, face);

@@ -1,0 +1,61 @@
+# Four seats. A real artifact creature (Oracle id b713ee3a-b6cd-4cd7-b403-f0bbc683ea99)
+# with power 2: when it deals combat damage to a player, its controller may put
+# an artifact card from hand with mana value no greater than that damage onto
+# the battlefield. The damage is the trigger's event amount, read once when the
+# effect is applied (CR 608.2h), so with 2 damage dealt only the mana value 1
+# artifact is offered and the mana value 5 one is not (CR 603.2c, 120.3).
+scenario a-real-combat-damage-trigger-puts-a-card-by-the-damage-dealt
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag trigger combat oracle multiplayer
+def "Stand-in Ninja" oracle b713ee3a-b6cd-4cd7-b403-f0bbc683ea99
+def "Stand-in Trinket" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stand-in Colossus" oracle 9a02a9a7-39d9-4763-85d3-747a0540b60b
+
+[setup]
+card p1 battlefield "Stand-in Ninja" as @ninja
+card p1 hand "Stand-in Trinket" as @cheap
+card p1 hand "Stand-in Colossus" as @dear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @ninja p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 38
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @cheap
+not-offered choose @dear
+
+[actions]
+p1 choose @cheap
+
+[expect]
+zone @cheap battlefield
+zone @dear hand

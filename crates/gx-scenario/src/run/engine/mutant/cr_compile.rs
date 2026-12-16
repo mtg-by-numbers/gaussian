@@ -158,6 +158,7 @@ impl super::Mutation {
             Self::Mobilize(m) => super::mobilize::toggle(m),
             Self::Encore(m) => super::encore::toggle(m),
             Self::ChosenColour(m) => Some(super::chosen_colour::toggle(m)),
+            Self::AnyNumberLower(m) => Some(super::any_number_lower::toggle(m)),
             Self::ChosenType(m) => Some(super::chosen_type::toggle(m)),
             Self::CrCompileRing(m) => Some(super::cr_compile_ring::toggle(m)),
             Self::CrCompileMayMill(m) => Some(super::cr_compile_may_mill::toggle(m)),
@@ -282,6 +283,7 @@ impl super::Mutation {
             Self::Flow(super::flow::M::MayForced) => Some("split-found-choice-skipped"),
             Self::OwnersControl(m) => Some(super::owners_control::toggle(m)),
             Self::BoundCount(m) => Some(super::bound_count::toggle(m)),
+            Self::DredgeCompile(m) => Some(super::dredge_compile::toggle(m)),
             // The rule-wide intervening "if" mutants (`flow`, CR 603.4,
             // 608.2a) break a real card's compile the way they break a
             // card-table word: the row test dropped, or the resolution test.

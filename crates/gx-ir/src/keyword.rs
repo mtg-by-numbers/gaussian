@@ -246,6 +246,10 @@ pub enum Keyword {
     // #5305 (D-LABEL append)
     /// 702.22a: banding.
     Banding,
+    // #5761 dredge (D-LABEL append)
+    /// 702.52a: dredge N, a replacement of the owner's draw that works from
+    /// a graveyard (CR 702.52b: only with at least N cards in the library).
+    Dredge(u8),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

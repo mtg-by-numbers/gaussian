@@ -480,7 +480,7 @@ pub(super) fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             return Ok(false);
         }
     }
-    Ok(true)
+    super::splice::Ops(cx).targets_legal(o, spell, (by, colours))
 }
 
 /// Stage 2 of the `Cast` frame (CR 601.2c): the next target of the chosen
@@ -497,7 +497,11 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let i = cx.read(at + CURSOR, 1) as usize;
     let prog = cx.env.derive.prog;
     let rg = range_with(cx.g, prog, spell, o, cx.env.has_casting);
-    let Some(next) = rg.next_from(i) else {
+    let main = spell.targets.len().min(8);
+    let Some(next) = rg
+        .next_from(i)
+        .or_else(|| super::splice::next_target(cx.g, prog, o, main, i))
+    else {
         // 601.2d follows the targets when the spell divides and has chosen targets.
         if spell.divide > 0
             && let Some(first) = divided(cx.g, prog, spell, o, cx.env.has_casting).next_from(0)

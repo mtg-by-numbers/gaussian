@@ -11,7 +11,7 @@
 
 use gx_ir::effect::Target;
 use gx_ir::filter::{Filter, ObjRef, Relation, SharedProp};
-use gx_prog::filter::{MAX_TARGET_REFS, atom, cmp, needs};
+use gx_prog::filter::{MAX_TARGET_REFS, atom, cmp, host_ref, needs};
 
 use super::{Lit, Refusal, Site};
 
@@ -92,10 +92,22 @@ pub(super) fn shares_name(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
 /// `SHARES_TYPE`; CR 105.2, 205.2a, 115.3, 608.2c). Only the positive form
 /// compiles: "does not share" must hold for a target that is gone, which the
 /// atom's `NE` would not say apart from "shares nothing".
-pub(super) fn shares_with(p: SharedProp, o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+pub(super) fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
     let kind = match p {
         SharedProp::Colours => atom::SHARES_COLOUR,
         SharedProp::CardTypes => atom::SHARES_TYPE,
+        // CR 205.3m, 608.2h: a creature type shared with the source's host, now or last known.
+        SharedProp::CreatureTypes => {
+            return match o {
+                _ if neg => Err("engine:filter does not share".into()),
+                ObjRef::AttachedToSourceLki if site == Site::Routine => Ok(Lit::Atom(
+                    atom::HOST_REF,
+                    cmp::EQ,
+                    host_ref::SHARES_CREATURE_TYPE,
+                )),
+                _ => Err("engine:filter shares with".into()),
+            };
+        }
     };
     match o {
         _ if neg => Err("engine:filter does not share".into()),

@@ -97,7 +97,11 @@ pub(super) fn collects(list: &[Effect], i: usize) -> bool {
 /// destroy a choice reads (CR 608.2c) would lose its set.
 pub(super) fn reserve(list: &[Effect], t: &mut Text<'_>) {
     let later = |j: usize| {
-        j > 0 && matches!(list[j], Effect::ChooseCards(_) | Effect::Library(_)) && collects(list, j)
+        j > 0
+            && ((matches!(list[j], Effect::ChooseCards(_) | Effect::Library(_))
+                && collects(list, j))
+                || matches!(&list[j], Effect::ForEachPlayer(x)
+                    if (0..x.body.len()).any(|i| collects(&x.body, i))))
     };
     if (1..list.len()).any(later) {
         t.lines.push("SET_OP s0, s0, #0".into());

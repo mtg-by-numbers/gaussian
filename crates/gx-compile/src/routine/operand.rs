@@ -33,7 +33,7 @@ fn dynamic(f: &Filter, out: &mut Vec<Value>, x: bool) {
 /// The register an [`amount`] result names. Only a number a routine register
 /// holds can be copied into the filter context: `ctx.x` here is a paid
 /// object's number (CR 400.7j; the carrier is not built), anything else
-/// that is not a register (`ctx.event_n`, a constant) is refused by name.
+/// that is not a register (a constant) is refused by name; `ctx.event_n` is copied into one by the caller.
 fn register(a: &str) -> Result<u8, Refusal> {
     if a == "ctx.x" {
         return Err("compile:paid object filter operand".into());
@@ -115,7 +115,18 @@ fn filter_ref_regs_in(
                 t.lines.push(format!("ADD r{r}, ctx.x, #0"));
                 r
             }
-            _ => register(&amount(&v, c, t)?)?,
+            _ => {
+                let a = amount(&v, c, t)?;
+                // CR 608.2h: the trigger's event amount (a damage group's
+                // sum) is read once, copied into a register the filter names.
+                if a == "ctx.event_n" {
+                    let r = t.reg()?;
+                    t.lines.push(format!("ADD r{r}, ctx.event_n, #0"));
+                    r
+                } else {
+                    register(&a)?
+                }
+            }
         };
         regs.push((v, r));
     }

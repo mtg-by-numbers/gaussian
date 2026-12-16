@@ -37,7 +37,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::IgnoresLibrarySize,
         &["702.52a", "702.52b"],
-        &["dredge-with-too-few-cards-in-library-is-not-offered"],
+        &[
+            "dredge-with-too-few-cards-in-library-is-not-offered",
+            "a-real-dredge-six-is-not-offered-with-five-cards-in-the-library",
+        ],
     ),
     (
         M::Mandatory,
@@ -52,7 +55,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ListedOnBattlefield,
         &["702.52a", "113.6"],
-        &["dredge-on-the-battlefield-is-not-offered"],
+        &[
+            "dredge-on-the-battlefield-is-not-offered",
+            "a-real-dredge-land-on-the-battlefield-is-not-offered",
+        ],
     ),
     (
         M::OncePerBatch,

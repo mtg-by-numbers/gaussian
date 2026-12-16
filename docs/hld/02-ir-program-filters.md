@@ -330,6 +330,15 @@ compare. Three readings of the design above:
   `value` is present on the host (and `value != 0`); `NE` is the complement.
   The atom shares `needs::COUNTERS` (so `Filter` keeps its 320-byte size and
   `Candidate` stays 64 bytes).
+- **The source's host** (`atom::HOST_REF`, `Filter::SharesWith(CreatureTypes,
+  AttachedToSourceLki)` and `SameObject(AttachedToSourceLki)`; CR 301.5, 608.2h,
+  205.3m): `value` 0 holds for the host itself, 1 for a candidate that shares a
+  creature type with it, read against `FilterCx::host` (`gx-core::filter_cx::host`:
+  the host now, else the one the source's held last-known row names, with its
+  creature types, and the sentinel `ALL_CREATURE_SUBTYPE` for a changeling,
+  CR 702.73a). A candidate's cells are cut to creature types for it
+  (`gx_view::chars::filter_subtypes`). Compiled only at a routine's filter site;
+  no host, no match. It refuses a negated share, as `SHARES_COLOUR` does.
 - **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
   convoke". A family with a signature bit is that bit: decayed is
   `Filter::Keyword(Decayed)` and toxic is `Filter::Keyword(Toxic(0))` (the layered
