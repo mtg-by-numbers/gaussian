@@ -50,6 +50,96 @@ pub(super) fn while_until(
     Some((dur_kind, src))
 }
 
+/// Set register slot of `ADD_EFFECT`'s `a` operand (0 for a live scope, which
+/// uses those bits for a resolving seat register instead).
+pub(super) const fn set_reg(a: u16, live_scope: bool) -> usize {
+    if live_scope {
+        0
+    } else {
+        (a >> super::SET_SHIFT & 0xF) as usize
+    }
+}
+
+/// Duration code of `ADD_EFFECT`'s `c` operand (`ce::dur::*`, CR 611.2a).
+pub(super) fn dur_kind(kind: u16) -> Option<u8> {
+    use gx_state::event::emit::dur;
+    u8::try_from(kind).ok().filter(|d| {
+        matches!(
+            *d,
+            dur::INDEFINITE
+                | dur::END_OF_TURN
+                | dur::END_OF_COMBAT
+                | dur::UNTIL_YOUR_NEXT_TURN
+                | dur::WHILE_ON_BATTLEFIELD
+                | dur::WHILE_CONTROLLED
+                | dur::WHILE_TAPPED
+                | dur::WHILE_COUNTER
+        )
+    })
+}
+
+/// Resolves `ADD_EFFECT` registers: live dynamic scope registers when
+/// `live_scope`, else the part's `from_regs` values.
+pub(super) fn resolve_regs(
+    first: &Part,
+    (a, b, live_scope): (u16, gx_prog::op::Arg, bool),
+    seats: usize,
+    read: impl Fn(gx_prog::op::Arg) -> Result<Option<u32>, super::super::ExecError>,
+    part_regs: impl FnOnce() -> Result<Option<[i16; 3]>, super::super::ExecError>,
+) -> Result<Option<[i16; 3]>, super::super::ExecError> {
+    if live_scope {
+        live_scope_regs(first, (a, b), seats, read)
+    } else {
+        part_regs()
+    }
+}
+
+/// Dynamic seat and excluded-object registers for a live rules-only effect
+/// (`RULE_LIVE_SEAT` into `regs[2]`, `RULE_LIVE_EXCLUDE` into `regs[0..2]`;
+/// CR 611.2c, 608.2b, 608.2d, 400.7). Returns `None` when a required target
+/// register is dead or out of seat range, so no effect is added.
+pub(super) fn live_scope_regs(
+    first: &Part,
+    (a, b): (u16, gx_prog::op::Arg),
+    seats: usize,
+    read: impl Fn(gx_prog::op::Arg) -> Result<Option<u32>, super::super::ExecError>,
+) -> Result<Option<[i16; 3]>, super::super::ExecError> {
+    use gx_view::chars::ch_flag::{RULE_LIVE_EXCLUDE, RULE_LIVE_SEAT};
+    if first.op != Op::Rule {
+        return Ok(Some([0; 3]));
+    }
+    let bits = first.arg as u16;
+    let has_seat = bits & RULE_LIVE_SEAT != 0;
+    let has_excl = bits & RULE_LIVE_EXCLUDE != 0;
+    if !has_seat && !has_excl {
+        return Ok(Some([0; 3]));
+    }
+    let mut regs = [0i16; 3];
+    if has_excl {
+        let Some(v) = read(b)? else {
+            return Ok(None);
+        };
+        // Fits: split a 32-bit ObjRef across two 16-bit register cells.
+        regs[0] = v as u16 as i16;
+        regs[1] = (v >> 16) as u16 as i16;
+    }
+    if has_seat {
+        let seat_arg = if has_excl {
+            gx_prog::op::Arg::Reg((a >> super::SET_SHIFT & 0xF) as u8)
+        } else {
+            b
+        };
+        let Some(seat) = read(seat_arg)? else {
+            return Ok(None);
+        };
+        if (seat as usize) >= seats {
+            return Ok(None);
+        }
+        regs[2] = seat as i16;
+    }
+    Ok(Some(regs))
+}
+
 /// Whether `p` sets a characteristic state independently of prior identical
 /// applications (CR 613.7, 613.8c), so a later identical record supersedes it.
 pub(super) fn sets_state(p: &Part) -> bool {
