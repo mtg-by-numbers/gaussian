@@ -194,7 +194,14 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             }
         }
         Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
+        Library::SeparateSet(s) => separate_reads(s, seen),
     }
+}
+
+/// The set and the chooser a `SeparateSet` names.
+fn separate_reads(s: &gx_ir::library::SeparateSet, seen: &mut Seen) {
+    obj_set(&s.set, seen);
+    s.chooser.iter().for_each(|p| player_ref(*p, seen));
 }
 
 fn put_reads(l: &Library, seen: &mut Seen) {

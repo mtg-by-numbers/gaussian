@@ -1,0 +1,76 @@
+# CR 700.3a: each object being separated is in exactly one pile; 700.3c: the cards stay in the
+# graveyard while they are separated. A real sorcery (Oracle id b2ae0968-28ed-4ebb-a4e8-69ff6e6a6f1d)
+# has its controller separate the creature cards in their graveyard into two piles; an opponent
+# chooses a pile, which is exiled, and the other pile returns to the battlefield under the
+# controller's control. Four seats: p1 picks p3, splits four cards two and two, p3 takes the
+# pile p1 picked: those two are exiled and only the other two return, never a card of both.
+scenario a-graveyard-card-is-in-exactly-one-pile-exiled-or-returned
+cites 700.3a 700.3c
+source cr-rule 700.3a
+seats 4
+format commander
+tag spell graveyard pile oracle multiplayer
+def "Stand-in Pile Return" oracle b2ae0968-28ed-4ebb-a4e8-69ff6e6a6f1d
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Pile Return" as @spell
+card p1 graveyard "Ash Bear" as @g1
+card p1 graveyard "Ash Bear" as @g2
+card p1 graveyard "Ash Bear" as @g3
+card p1 graveyard "Ash Bear" as @g4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose p2
+offered choose p3
+offered choose p4
+not-offered choose p1
+
+[actions]
+p1 choose p3
+
+[expect]
+decision p1 choose
+offered choose @g1
+offered choose @g2
+offered choose @g3
+offered choose @g4
+offered choose done
+zone @g1 graveyard
+zone @g4 graveyard
+
+[actions]
+p1 choose @g1
+p1 choose @g2
+p1 choose done
+
+[expect]
+decision p3 choose
+zone @g1 graveyard
+zone @g3 graveyard
+
+[actions]
+p3 choose yes
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @g3 battlefield
+zone @g4 battlefield
+count p1 battlefield 2
+count p1 graveyard 1
