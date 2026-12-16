@@ -10,7 +10,7 @@
 //! characteristics are derived, never one mid-declaration pair.
 
 use gx_state::event::emit::{act_kind, combat_flag, combat_role};
-use gx_state::event::{Event, EventKind as K};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
@@ -35,6 +35,7 @@ pub(super) fn declared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 ) -> Result<(), StepError> {
     cx.set_pc(f.at, super::pc::POP)?;
     super::super::pull(cx)?;
+    spread_bands(cx)?;
     if !super::per_blocker_mutant() {
         observe_blockers(cx)?;
     }
@@ -109,4 +110,63 @@ fn observe_blockers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         super::pend_flanking_pair(cx, blk, att)?;
     }
     Ok(())
+}
+
+/// CR 702.22h: a creature declared as blocking one member of an attacking band
+/// blocks every other member too, one `DeclareBlocker` pair each, in one batch
+/// ahead of the closing observation (so every member "becomes blocked", 509.3c;
+/// a bound such as menace was checked on the declared member only, 509.1b).
+/// A pair a bandmate already has is not doubled (509.1a). The declared pairs
+/// are read first, so the pairs this adds spread no further.
+fn spread_bands<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    // Engine point (CR 702.22h): a block on a band member blocks that member only.
+    if gx_state::mutant::on("band-block-not-spread") {
+        return Ok(());
+    }
+    let (rows, declared) = (super::super::n_rows(cx.g), super::super::n_pairs(cx.g));
+    let mut batch = None;
+    for p in 0..declared {
+        let Some(pr) = super::super::pair(cx.g, p) else {
+            continue;
+        };
+        let (Some(a), Some(b)) = (
+            super::super::row(cx.g, usize::from(pr.attacker)),
+            super::super::row(cx.g, usize::from(pr.blocker)),
+        ) else {
+            continue;
+        };
+        let band = a.bits_band & 0xF;
+        if band == 0 || b.flags & combat_flag::ENTERED != 0 {
+            continue;
+        }
+        for r in 0..rows {
+            let Some(m) = super::super::row(cx.g, r) else {
+                continue;
+            };
+            if r == usize::from(pr.attacker)
+                || m.bits_band & 0xF != band
+                || !super::super::is(cx.g, &m, combat_role::ATTACKER)
+                || paired(cx.g, usize::from(pr.blocker), r)
+            {
+                continue;
+            }
+            let id = match batch {
+                Some(id) => id,
+                None => *batch.insert(cx.batch()?),
+            };
+            let ev = Event::new(K::DeclareBlocker, 0).with_a(b.obj).with_b(m.obj);
+            cx.emit_with(&Event { batch: id, ..ev }, &[])?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether blocker row `b` already has a pair against attacker row `a`.
+fn paired<G: EmitStore + ?Sized>(g: &mut G, b: usize, a: usize) -> bool {
+    (0..super::super::n_pairs(g)).any(|p| {
+        super::super::pair(g, p)
+            .is_some_and(|x| usize::from(x.blocker) == b && usize::from(x.attacker) == a)
+    })
 }
