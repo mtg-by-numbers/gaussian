@@ -279,8 +279,8 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
         s.dec = Some(dec);
         s.n = codes.len().min(CODES);
         b.codes[..s.n].copy_from_slice(&codes[..s.n]);
-        s.cands = *cands;
-        s.plans = *plans;
+        s.cands.copy_live_from(cands);
+        s.plans.copy_live_from(plans);
         (s.ord, s.spent) = counters;
         if key.1 < NO_SNAP {
             self.slots[usize::from(key.1)].kids += 1;
@@ -352,14 +352,20 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
     }
 
     /// Puts snapshot `i` back into the world buffers and the policies: the
-    /// store and `derived` copied back, the list tag cleared (as a held copy
-    /// clears it), every seat's policy copied.
+    /// store and `derived` copied back, the saved legal list kept for the
+    /// posed decision (so the first `apply` does not re-enumerate), and every
+    /// seat's policy copied.
     pub(super) fn restore(&self, i: u16, w: &mut World, pols: &mut [P; SEATS]) {
         let idx = usize::from(i);
         let s = &self.slots[idx];
         let b = &self.bufs[idx];
         fk::fork(&b.g, &b.d, &mut w.g, &mut w.d);
-        legal::clear_tag(&mut w.x.legal_tag);
+        if let Some(dec) = s.dec {
+            let list = (&mut w.x.legal[..], &mut w.x.legal_tag);
+            legal::keep(list, &*w.g, &dec, &b.codes[..s.n]);
+        } else {
+            legal::clear_tag(&mut w.x.legal_tag);
+        }
         for (p, q) in pols.iter_mut().zip(&s.pols) {
             p.fork_from(q);
         }

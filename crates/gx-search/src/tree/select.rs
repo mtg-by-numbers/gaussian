@@ -112,6 +112,9 @@ struct Sim {
     world: (u32, u64),
     /// Whether this simulation resumes (`Config::node_cache` armed).
     resume: bool,
+    /// Whether this simulation may save new snapshots (false on the last
+    /// simulation of a held world, which can never be resumed).
+    save_snaps: bool,
     /// Decisions the tree itself applied (the policy ordinal).
     ord: u32,
     /// Decisions the walks answered.
@@ -388,6 +391,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
                 seed: sim_seed,
                 world: (w, ws),
                 resume,
+                save_snaps: resume && (cfg.worlds == 0 || j + cfg.worlds < sim_budget),
                 ord: 1,
                 spent: 0,
                 points: 0,
