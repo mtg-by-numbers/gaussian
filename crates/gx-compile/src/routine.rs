@@ -289,9 +289,7 @@ pub(crate) struct Text<'s> {
     pub(super) look_used: bool,
     /// Payments made by a pick among a mill's cards (`pay_chosen`): (effect index, register).
     pub(super) chosen_pays: Vec<(usize, u8)>,
-    /// Result registers in body order: manifests (`ObjRef::Manifested`), single-card
-    /// top-of-library exiles (`ObjRef::Exiled`), returns (`ObjRef::Returned`) and
-    /// picks (`ObjRef::Picked`).
+    /// Result registers in body order: manifests, single-card top exiles, returns, picks.
     pub(super) made: Vec<u8>,
     pub(super) exiled: Vec<u8>,
     pub(super) returned: Vec<u8>,
