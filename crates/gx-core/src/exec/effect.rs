@@ -538,9 +538,11 @@ impl Exec<'_> {
                 return Ok(());
             }
             scope
-        } else if dur_kind == dur::WHILE_ON_BATTLEFIELD {
-            // CR 611.2b: "for as long as" the source stays on the battlefield; when
-            // it is already gone the duration never begins and nothing is made.
+        } else if matches!(dur_kind, dur::WHILE_ON_BATTLEFIELD | dur::WHILE_CONTROLLED) {
+            // CR 611.2b: "for as long as" the source stays on the battlefield (or,
+            // for `WHILE_CONTROLLED`, stays under its controller's control, ended by
+            // the duration check); when it is already gone the duration never
+            // begins and nothing is made.
             if !on_battlefield(g, src) {
                 return Ok(());
             }
