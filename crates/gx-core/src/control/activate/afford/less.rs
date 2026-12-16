@@ -13,7 +13,7 @@ use crate::control::activate::potential::{
 };
 use crate::control::activate::{
     Ctx, GameStore, Met, SLOT_WORDS, StepError, ability_of, bar::Lost, mana_mask,
-    try_potential_into_without,
+    try_potential_into_without_life,
 };
 use crate::mana::Supply;
 
@@ -23,11 +23,10 @@ use crate::mana::Supply;
 pub(super) fn walk_less<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    reserved: [Option<u16>; 2],
-    lost: Option<&Lost>,
+    without: ([Option<u16>; 2], Option<&Lost>, Option<u16>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    try_potential_into_without(cx, seat, (reserved, lost), s)
+    try_potential_into_without_life(cx, seat, without, (0, 0), (s, None))
 }
 
 /// What `pays` answers of the supply [`walk_less`] would write, without the

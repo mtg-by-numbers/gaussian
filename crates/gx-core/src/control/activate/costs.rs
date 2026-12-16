@@ -202,7 +202,7 @@ fn once_per_turn_key(n: u16, routine: u16) -> u16 {
 
 /// [`payable`] with the permanent in slot `gone` counted as no candidate:
 /// what is left to pay with once a mana ability has sacrificed it.
-fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
