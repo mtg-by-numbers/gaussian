@@ -49,6 +49,8 @@ pub const LOWERED: &[&str] = &[
     // "Each of your main phases" (CR 505.1), `anyof`: both main phases.
     "TurnPoint::MainPhaseBegins",
     "TurnPoint::EndStepBegins",
+    // "At end of combat" (CR 511.1), `Step::EndCombat`.
+    "TurnPoint::CombatEnds",
     "ObjectEvent::Attacks",
     "ObjectEvent::Blocks",
     // "Becomes blocked" (CR 509.3c), `TriggerEvent::BecomesBlocked`.

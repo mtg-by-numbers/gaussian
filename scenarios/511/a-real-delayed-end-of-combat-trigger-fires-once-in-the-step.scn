@@ -1,0 +1,60 @@
+# A real "at end of combat" ability (Oracle id 352844c5-2160-4787-97f1-9cd0fed060eb)
+# triggers as the end of combat step begins (CR 511.2), once, after the
+# combat damage step and not before: p1's creature attacks p4 unblocked, the
+# delayed trigger it set up at the declaration waits for the end of combat step
+# in a four-seat game, and then its controller sacrifices the creature.
+scenario a-real-delayed-end-of-combat-trigger-fires-once-in-the-step
+cites 511.2
+source cr-rule 511.2
+seats 4
+format commander
+tag turn combat trigger oracle multiplayer
+def "Stand-in Raider" oracle 352844c5-2160-4787-97f1-9cd0fed060eb
+
+[setup]
+card p1 battlefield "Stand-in Raider" as @raider
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @raider p4
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+count p1 stack 0
+decision p1 priority attackers
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+decision p1 priority end-combat
+events TriggerPend 2
+count p1 battlefield 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 battlefield 0
+count p1 graveyard 1

@@ -84,6 +84,15 @@ impl OracleBook {
         a
     }
     fn mutate_trigger<'a>(&self, mut t: Trigger<'a>) -> Trigger<'a> {
+        // CR 511.2: a real "at end of combat" row is heard in the end step, or
+        // (as the hand-built word is) in the second main phase.
+        if t.on == gx_prog::spell::On::Step(8) {
+            match self.mutation {
+                Mutation::EndCombatHeardInEndStep => t.on = gx_prog::spell::On::Step(10),
+                Mutation::EndCombatTriggerLate => t.on = gx_prog::spell::On::Step(9),
+                _ => {}
+            }
+        }
         if self.mutation == Mutation::AttacksReadAsBlocks && t.on == gx_prog::spell::On::Attacks {
             t.on = gx_prog::spell::On::Blocks;
         }
