@@ -512,6 +512,11 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if next != i {
         cx.set(at + CURSOR, 1, next as u64)?;
     }
+    // CR 707.10c: a copy's target with nothing to choose is left as it is.
+    if super::resolving::nothing_to_choose(cx, f, o)? {
+        cx.set(at + CURSOR, 1, next as u64 + 1)?;
+        return Ok(Flow::Continue);
+    }
     Ok(ask(seat))
 }
 

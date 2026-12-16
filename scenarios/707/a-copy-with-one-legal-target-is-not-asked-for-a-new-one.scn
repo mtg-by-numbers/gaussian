@@ -1,0 +1,58 @@
+# CR 707.10c: a copy's controller may choose new targets for it, but a target that
+# can only stay as it is leaves nothing to choose. The real instant with replicate
+# that destroys a target artifact (Oracle id fe725b27-49ef-41bc-91f9-9cd9871ad863)
+# is cast with the cost paid once at the only artifact on the battlefield. The
+# replicate trigger copies it; the artifact is the one legal target, so the copy
+# is put on the stack aimed at it with no decision, and it resolves first. Four seats.
+scenario a-copy-with-one-legal-target-is-not-asked-for-a-new-one
+cites 707.10c 702.56a
+source cr-rule 707.10c
+seats 4
+format commander
+tag keyword copy target choose oracle multiplayer
+def "Rust Spree" oracle fe725b27-49ef-41bc-91f9-9cd9871ad863
+def "Idle Relic" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+
+[setup]
+card p1 hand "Rust Spree" as @spree
+card p2 battlefield "Idle Relic" as @relic
+mana p1 {R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spree kick 1 target @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+count p1 stack 2
+zone @relic battlefield
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @relic graveyard
+zone @spree stack
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @spree graveyard
