@@ -106,6 +106,10 @@ pub mod prop {
     /// controller as [`CONTROLLER`] (CR 115.4, 608.2h: "that player or that
     /// permanent's controller" for an any-target slot).
     pub const PLAYER_OR_CONTROLLER: u8 = 33;
+    /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
+    /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
+    /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).
+    pub const MOVED_LKI: u8 = 0x80;
     /// The properties whose operand is a seat, read by `GET` from the seat's
     /// own fields or the game's header (`gx-core::exec::each`).
     pub const SEAT_PROPS: [u8; 9] = [

@@ -37,7 +37,7 @@ pub mod attacked_by;
 
 /// The `GET` of `prop::COLOR_COUNT` (CR 105.2).
 #[path = "colour_count.rs"]
-mod colour_count;
+pub(super) mod colour_count;
 
 /// The `GET` of `prop::MONARCH` (CR 726.2, 726.3).
 #[path = "each_monarch.rs"]
@@ -431,7 +431,7 @@ impl Exec<'_> {
                     return Ok(());
                 };
                 let prop = Self::imm(c);
-                match self.get(g, d, v, prop as u8, (prop >> 8) as u8, pc)? {
+                match self.get_or_lki(g, d, v, prop, pc)? {
                     Some(x) => self.set(a, x),
                     // CR 608.2b: an object that is gone leaves the register dead.
                     None => {
@@ -573,7 +573,7 @@ impl Exec<'_> {
     }
 
     /// `GET`: property `p` of `v`; `arg` is the colour mask of [`PIPS`].
-    fn get<G: EmitStore + Source + ?Sized>(
+    pub(super) fn get<G: EmitStore + Source + ?Sized>(
         &mut self,
         g: &mut G,
         d: &mut G::Derived,

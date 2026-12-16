@@ -57,7 +57,8 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     // The seat register and every temporary the body takes are dead once the
     // loop exits; any live binding or payment survives via `release`.
     let mark = t.next;
-    let batch = !t.batched && x.body.iter().any(makes_or_moves);
+    let collects_created = (0..x.body.len()).any(|i| super::created::collects(&x.body, i));
+    let batch = !t.batched && !collects_created && x.body.iter().any(makes_or_moves);
     if batch {
         t.lines.push("BATCH_OPEN".into());
         t.after_batch.clear();
@@ -76,8 +77,11 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
     // visited is shuffled once, after `BATCH_CLOSE` (CR 701.24a).
     let hoist = if t.batched { trailing_shuffles(x) } else { 0 };
     let keep = x.body.len() - hoist;
-    let done = x.body.iter().take(keep).try_for_each(|e| {
-        effect(&bind(e, x.binding, s), c, t)?;
+    let done = (0..keep).try_for_each(|i| {
+        if collects_created && super::created::collects(&x.body, i) {
+            t.lines.push("COLLECT_NEXT s0".into());
+        }
+        effect(&bind(&x.body[i], x.binding, s), c, t)?;
         t.release(body_mark, c);
         Ok(())
     });
@@ -179,6 +183,8 @@ fn number(v: &Value, k: u8, r: u8) -> Value {
             let (a, b) = two(a, b);
             Expr::Div(a, b, *m)
         }
+        Expr::Sum(p, s) => Expr::Sum(*p, super::bound_count::set(s, k, r)),
+        Expr::Most(p, s) => Expr::Most(*p, super::bound_count::set(s, k, r)),
         Expr::Players(p) => Expr::Players(set(p, k, r)),
         Expr::Life(p) => Expr::Life(player(p, k, r)),
         Expr::PartySize(p) => Expr::PartySize(player(p, k, r)),
@@ -407,6 +413,18 @@ fn bind_attached(e: &Effect, k: u8, r: u8) -> Option<Effect> {
             set: set.clone(),
             controller: player(controller, k, r),
             tapped: *tapped,
+            counter: *counter,
+            count: number(count, k, r),
+        },
+        Effect::CreateTokens(tokens) => {
+            Effect::CreateTokens(Box::new(gx_ir::tokens::CreateTokens {
+                count: number(&tokens.count, k, r),
+                who: player(&tokens.who, k, r),
+                face: tokens.face.clone(),
+            }))
+        }
+        Effect::AddCounters { on, counter, count } => Effect::AddCounters {
+            on: on.clone(),
             counter: *counter,
             count: number(count, k, r),
         },

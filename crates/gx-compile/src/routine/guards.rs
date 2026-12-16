@@ -348,7 +348,10 @@ pub(crate) fn set_filter_owner(s: &ObjSet) -> Result<ZoneSet, Refusal> {
     }
     // CR 608.2c: a moved set is counted (`routine::this_way`), never an effect's
     // set or a filter's.
-    if matches!(s, ObjSet::Moved(_) | ObjSet::MovedWhere(..)) {
+    if matches!(
+        s,
+        ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..)
+    ) {
         return Err("compile:this way set".into());
     }
     let ObjSet::Zone {

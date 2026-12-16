@@ -368,6 +368,17 @@ fn held_return(k: usize, t: &mut Text<'_>) -> Option<Result<(), Refusal>> {
     Some(super::m1p::delayed::exile_held(reg, t))
 }
 
+fn word_dest(arm: &Effect) -> Option<Result<(u16, u16, bool), Refusal>> {
+    match arm {
+        Effect::Move(_, d) if !matches!(d, Destination::LibraryShuffled) => {
+            let lib = matches!(d, Destination::LibraryTop | Destination::LibraryBottom);
+            Some(super::dest::set_zone(*d).map(|(z, c)| (z, u16::from(c), lib)))
+        }
+        Effect::Destroy(_) => Some(Ok((3, 1, false))),
+        _ => None,
+    }
+}
+
 fn each(
     arm: &Effect,
     first: u8,
@@ -396,20 +407,18 @@ fn each(
     }
     // CR 608.2c: a move a later instruction reads moves the word's own set at
     // once, and that set keeps the cards that arrived.
-    if let Effect::Move(_, d) = &arm
+    if let Some(dest) = word_dest(arm)
         && t.this_way.read()
         && t.word.as_ref().and_then(|w| w.once.get(k)) == Some(&true)
-        && !matches!(d, Destination::LibraryShuffled)
     {
-        let (zone, cause) = super::dest::set_zone(*d)?;
+        let (zone, cause, lib) = dest?;
+        let cause = cause | t.this_way.lki_flag();
         let reg = super::sacrifice::free_set(t, "move")?;
         let tag = format!("s@W{k}@");
         for l in t.lines.iter_mut() {
             *l = l.replace(&tag, &format!("s{reg}"));
         }
-        if matches!(d, Destination::LibraryTop | Destination::LibraryBottom) {
-            c.library = true;
-        }
+        c.library |= lib;
         super::sacrifice::capture(reg, true, t)?;
         // Scoped wrong compile (CR 610.3, 608.2c): the word's cards never move.
         if crate::toggle::on("moved-word-never-moves") {
@@ -420,8 +429,8 @@ fn each(
         super::sacrifice::record_this_way(t);
         return Ok(());
     }
-    // A move another instruction reads as "this way" collects its own set.
-    if matches!(arm, Effect::Move(..)) && t.this_way.read() {
+    // A move or destroy another instruction reads as "this way" collects its own set.
+    if matches!(arm, Effect::Move(..) | Effect::Destroy(_)) && t.this_way.read() {
         return Err("compile:registers".into());
     }
     // CR 401.4: the owner arranges cards put into a library together.

@@ -51,6 +51,7 @@ pub(super) fn within(s: &ObjSet, k: u8, to: Relation) -> ObjSet {
             players: *players,
             filter: filter(f, k, to),
         },
+        ObjSet::MovedBefore(i, f) => ObjSet::MovedBefore(*i, Box::new(filter(f, k, to))),
         ObjSet::Union(v) => ObjSet::Union(v.iter().map(|x| within(x, k, to)).collect()),
         other => other.clone(),
     }
@@ -79,6 +80,7 @@ pub(super) fn set(s: &ObjSet, k: u8, r: u8) -> ObjSet {
             players: players.as_ref().map(|p| super::players::set(p, k, r)),
             filter: filter(f, k, to(r)),
         },
+        ObjSet::MovedBefore(i, f) => ObjSet::MovedBefore(*i, Box::new(filter(f, k, to(r)))),
         ObjSet::Union(v) => ObjSet::Union(v.iter().map(|x| set(x, k, r)).collect()),
         other => other.clone(),
     }

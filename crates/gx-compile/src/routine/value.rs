@@ -119,6 +119,9 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
             if let ObjSet::Moved(k) = **s {
                 return sacrifice::count_this_way(k, t);
             }
+            if let ObjSet::MovedBefore(k, f) = &**s {
+                return super::mill_this_way::read_before(None, *k, f, c, t);
+            }
             if let ObjSet::MovedWhere(k, f) = &**s {
                 // A nested body's effects all carry its top-level effect's index
                 // (`this_way.at`): a move recorded at `k` is the later one, and

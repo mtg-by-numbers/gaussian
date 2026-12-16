@@ -506,6 +506,10 @@ pub enum ObjSet {
     /// were when it was created (CR 603.7c, 400.7); valid only in the body of
     /// a `DelayedTrigger` whose `hold` is `Some`.
     Held,
+    /// The objects the body's effect at index `.0` moved that passed `.1` as
+    /// they last existed before the move ("creatures they controlled that were
+    /// exiled this way"; CR 608.2h, 400.7j).
+    MovedBefore(u8, Box<Filter>),
 }
 
 /// The payload of [`ObjSet::ChosenUpTo`].

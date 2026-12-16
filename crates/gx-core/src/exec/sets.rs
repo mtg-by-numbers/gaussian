@@ -584,8 +584,9 @@ impl Exec<'_> {
         };
         let head = Self::word(g, t.at);
         let sh = 8 * set_tail::COLLECT;
+        let cb = 8 * set_tail::CAPTURE;
         let i = (head >> sh & 0xff) as usize;
-        let reset = (head & !(0xff << sh)) | u64::from(COLLECT_NONE) << sh;
+        let reset = (head & !((0xff << sh) | (0xff << cb))) | u64::from(COLLECT_NONE) << sh;
         let keep_redirected =
             cause == Cause::Destroy && !gx_state::mutant::on("destroy-batch-drops-redirected");
         // CR 701.9a, 702.35a: a discarded card stays in the set when a
@@ -658,5 +659,45 @@ impl Exec<'_> {
             .map_err(super::derive_err(pc))?;
         let v = d.view();
         Ok(crate::control::cast::legend::holds_legend(g, &v, seat))
+    }
+
+    /// `GET` wrapper: reads captured set LKI when `prop::MOVED_LKI` is set.
+    pub(super) fn get_or_lki<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        v: u32,
+        prop: u16,
+        pc: u16,
+    ) -> Result<Option<u32>, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        use gx_prog::filter::prop as P;
+        let (p, arg) = (prop as u8, (prop >> 8) as u8);
+        if arg & P::MOVED_LKI != 0
+            && !matches!(p, P::PIPS | P::MANA_SPENT)
+            && !gx_state::mutant::on("moved-set-reads-now")
+        {
+            return Ok(Self::get_moved_lki(g, v, p, arg));
+        }
+        self.get(g, d, v, p, arg, pc)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn get_moved_lki<G: EmitStore + ?Sized>(g: &mut G, v: u32, p: u8, arg: u8) -> Option<u32> {
+        use gx_prog::filter::prop;
+        let slot = (v >= SEAT_LIMIT).then(|| ObjRef::from_u32(v).slot)?;
+        let l = crate::act::moved_lki(g, usize::from(arg & !prop::MOVED_LKI), slot)?;
+        let e = gx_view::chars::from_bytes(&l.chars_copy);
+        match p {
+            prop::CONTROLLER => Some(u32::from(l.controller())),
+            prop::POWER => Some(e.power as i32 as u32),
+            prop::TOUGHNESS => Some(e.toughness as i32 as u32),
+            prop::MANA_VALUE => Some(u32::from(e.mana_value)),
+            prop::COLOR_COUNT => Some(super::each::colour_count::of(&e)),
+            _ => None,
+        }
     }
 }
