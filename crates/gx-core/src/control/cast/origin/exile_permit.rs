@@ -333,6 +333,9 @@ pub(super) fn push<
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
+    if !face_down(cx, seat, (slot, card), sink, memo) {
+        return false;
+    }
     let (foretold, plotted) = (
         super::foretell::foretold(cx, seat, slot),
         super::plot::plotted(cx, seat, slot),
@@ -380,6 +383,46 @@ pub(super) fn push<
         Spend::Type => HELD_FACE,
     };
     sink.push(code(class::CAST, operand(slot, face, super::EXILE_PERMIT)))
+}
+
+/// Pushes the face-down cast of the permitted card `(slot, card)` when its
+/// program says it has one and the {3} is payable now (CR 702.37c, 708.4: a
+/// card with morph may be cast face down from wherever it may be cast, so from
+/// exile under an impulse permission too, at the card's normal timing); `false`
+/// when the sink is full. It sorts before the cast at the card's own cost
+/// (mode `FACE_DOWN` under [`super::EXILE_PERMIT`]'s). A cast for {2}
+/// (CR 701.65a) names its own cost and offers none.
+fn face_down<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, card): (u16, u16),
+    sink: &mut Sink,
+    memo: &mut Listing<MODS, FLEX>,
+) -> bool {
+    // Engine point (CR 702.37c): a card in exile cast by a permission is
+    // offered no face-down cast.
+    if !cx.env.derive.prog.has_face_down_cast(card)
+        || gx_state::mutant::on("exile-permit-face-down-unoffered")
+        || held_two(cx, seat, slot)
+    {
+        return true;
+    }
+    let mut w = permitted(cx, seat, false);
+    if !core::iter::from_fn(|| w.pop()).any(|s| s == slot) {
+        return true;
+    }
+    !super::super::facedown::castable(cx, seat, (slot, card), memo)
+        || sink.push(code(
+            class::CAST,
+            operand(slot, 0, gx_state::event::emit::cast_as::FACE_DOWN),
+        ))
 }
 
 /// Whether a live `EXILE_HELD` row of the card in `slot` lets `seat` cast it for
