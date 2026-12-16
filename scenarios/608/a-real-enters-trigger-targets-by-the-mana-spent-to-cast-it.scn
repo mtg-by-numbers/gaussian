@@ -1,0 +1,70 @@
+# Four seats. A real creature (Oracle id bb956492-e3ed-483a-9169-5b795a8e619e,
+# {3}{W}{W}) returns, as it enters, a target noncreature, nonland permanent card
+# from its controller's graveyard whose mana value is no greater than the mana
+# spent to cast it (CR 601.2h; the number is determined once, as the effect is
+# applied, CR 608.2h). The spend is recorded as the cost is paid and carried onto
+# the permanent as it enters (CR 400.7); targets are chosen as the trigger is
+# put on the stack (CR 603.3d), so the same number limits the choice. Five mana
+# is spent: the mana value 3 card is offered and the mana value 10 one is not.
+scenario a-real-enters-trigger-targets-by-the-mana-spent-to-cast-it
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag cast mana trigger oracle multiplayer
+def "Stand-in Angel" oracle bb956492-e3ed-483a-9169-5b795a8e619e
+def "Stand-in Anthem" oracle 3754dce0-3e97-406f-8807-a4942a222c41
+def "Stand-in Colossus" oracle 730e39e6-c61d-48b5-8827-bfd952bf1be7
+def "White Spring" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Angel" as @angel
+card p1 graveyard "Stand-in Anthem" as @cheap
+card p1 graveyard "Stand-in Colossus" as @dear
+card p1 battlefield "White Spring" as @w1
+card p1 battlefield "White Spring" as @w2
+card p1 battlefield "White Spring" as @w3
+card p1 battlefield "White Spring" as @w4
+card p1 battlefield "White Spring" as @w5
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @w1
+p1 activate @w2
+p1 activate @w3
+p1 activate @w4
+p1 activate @w5
+p1 cast @angel
+
+[expect]
+decision p1 choose
+
+# Not the warp cost: the whole mana cost is paid.
+[actions]
+p1 choose no
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @angel battlefield
+decision p1 choose
+offered target @cheap
+not-offered target @dear
+
+[actions]
+p1 choose target @cheap
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @cheap battlefield
+zone @dear graveyard
