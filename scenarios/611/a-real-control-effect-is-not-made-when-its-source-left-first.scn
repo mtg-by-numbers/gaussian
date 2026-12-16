@@ -1,0 +1,43 @@
+# A real creature (Oracle id 026ef98e-4f0a-4a6d-b74f-d17ac8b10e37) whose
+# activated ability gains control of a target creature with a counter on it for
+# as long as it stays on the battlefield. Four seats. With the ability on the
+# stack its source is destroyed; the ability resolves and the effect is never
+# made, so the target stays p2's (CR 611.2b, 400.7). The target is p2's creature
+# (Oracle id 52e439d0-a263-4d53-9ae3-fa1f8aa8293e) with a +1/+1 counter.
+scenario a-real-control-effect-is-not-made-when-its-source-left-first
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect control layers multiplayer oracle
+def "Grafting Mage" oracle 026ef98e-4f0a-4a6d-b74f-d17ac8b10e37
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Grafting Mage" as @src counter +1/+1 2
+card p2 battlefield "Fire Pup" as @pup counter +1/+1 1
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src target @pup
+p1 op DESTROY @src
+
+[expect]
+zone @src graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+controller @pup p2
