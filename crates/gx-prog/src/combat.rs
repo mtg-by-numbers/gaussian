@@ -138,6 +138,10 @@ pub mod flags {
     /// The check applies only while its source is attacking a player and no
     /// other creature attacks that player (CR 506.6).
     pub const SOURCE_ATTACKING_ALONE: u8 = 8;
+    /// The check applies only while the permanent its source is attached to
+    /// is attacking a player and no other creature attacks that player
+    /// (CR 506.6, 303.4).
+    pub const HOST_ATTACKING_ALONE: u8 = 16;
 }
 
 impl Check {

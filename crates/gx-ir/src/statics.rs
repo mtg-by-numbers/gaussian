@@ -151,6 +151,12 @@ pub enum StaticCond {
     /// combat declaration like [`Self::SourceAttacking`], so it serves only a
     /// "can't be blocked" rule of its own source.
     SourceAttackingAlone,
+    // #4924 (506.6; D-LABEL append)
+    /// Applies only while the permanent its source is attached to is
+    /// attacking a player alone ("enchanted creature can't be blocked as long
+    /// as it's attacking alone"; CR 506.6, 303.4, 611.3a). Read at a combat
+    /// declaration like [`Self::SourceAttackingAlone`], on the host.
+    HostAttackingAlone,
 }
 
 /// A static ability (CR 604.1): its scope, the changes it makes, and an
