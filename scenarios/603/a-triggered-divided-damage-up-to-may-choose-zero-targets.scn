@@ -1,0 +1,47 @@
+# Four seats. Real creature fbf9f8c5-849f-45d5-8129-5fc683c21a04: its enters trigger divides 4
+# among up to four targets; choosing done at target 0 poses no share decision (CR 603.3d, 601.2c).
+scenario a-triggered-divided-damage-up-to-may-choose-zero-targets
+cites 603.3d
+source cr-rule 601.2c
+seats 4
+format commander
+tag trigger target divide oracle multiplayer
+def "Stand-in Ember" oracle fbf9f8c5-849f-45d5-8129-5fc683c21a04
+def "Marsh Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Ember" as @ember
+card p2 battlefield "Marsh Vole" as @a
+card p3 battlefield "Marsh Vole" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ember
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose done
+
+[expect]
+count p1 stack 1
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ember battlefield
+zone @a battlefield
+zone @b battlefield
+damage @a 0
+damage @b 0

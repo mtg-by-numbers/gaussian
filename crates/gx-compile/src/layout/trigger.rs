@@ -145,7 +145,6 @@ pub(super) fn trigger_row_with(
     let rest = library::from_library(ev, rest);
     let filter = filter::compile_with(&rest, Site::TriggerSubject, st, filter::fills::TRIGGER)?;
     worn_subject(&filter, ev)?;
-    let mode_history = routine::m1p::fight::mode_history(body)?;
     let once_ix = once_ix.filter(|_| limited);
     let c = routine_of(ev, body, st, (held, once_ix))?;
     if usize::from(c.targets) > targets.len() {
@@ -175,7 +174,7 @@ pub(super) fn trigger_row_with(
     // CR 605.1b: a "sacrifice" row that could be a mana ability is marked as one.
     let this =
         this | manatrig::sacrifice_bit(ev, (batch, nth, held), &c, (this, cond, targets.len()));
-    let mut tally = Box::new(c.tally);
+    let (mut tally, divide) = (Box::new(c.tally), trigger_divide(body, modes, this)?);
     tally.row(&cond);
     expend_cap(on, &mut tally);
     Ok(TriggerRow {
@@ -195,15 +194,29 @@ pub(super) fn trigger_row_with(
         modes,
         mode_targets,
         up_to: upto::mask(&body.targets) | extra_up_to,
-        mode_history,
+        mode_history: routine::m1p::fight::mode_history(body)?,
         created: crate::replace::finish_ability(c.created, for_mana)?,
         copy_excepts: c.copy_excepts,
         copy_names: c.copy_names,
         watches: c.watches,
         count_read: c.count_read,
+        divide,
         cant_be_countered: body.cant_be_countered,
         ..TriggerRow::default()
     })
+}
+
+/// The constant amount `body` divides among a triggered ability's targets
+/// (CR 603.3d, 601.2d); refuses a non-constant total, a modal trigger, or one
+/// whose `choices` run already carries an event group.
+fn trigger_divide(body: &Body, modes: u8, this: u8) -> Result<u16, Refusal> {
+    let divide = upto::divide(body)?;
+    if divide != 0
+        && (divide & gx_prog::spell::DIVIDE_READ != 0 || modes > 0 || this & this::GROUP != 0)
+    {
+        return Err("compile:divided total".into());
+    }
+    Ok(divide)
 }
 
 /// A trigger event without its wrappers: the batch, "the Nth time this turn" and

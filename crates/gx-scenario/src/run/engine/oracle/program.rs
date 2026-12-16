@@ -116,6 +116,9 @@ impl OracleBook {
         if self.mutation == Mutation::BatchTriggerPerObject && t.on == gx_prog::spell::On::Damage {
             t.this &= !gx_prog::spell::this::PER_SOURCE;
         }
+        if self.mutation == Mutation::TriggerTargetsDropped {
+            t.effect.targets = &[];
+        }
         t
     }
 }

@@ -3,15 +3,16 @@
 //!
 //! | Release shape | IR | CR |
 //! |---|---|---|
-//! | a spell or activated ability with one target word, `count: UpTo(Constant K)` or `Between(1 or 0, Constant K)` with `2 <= K <= 8`, `distribute: Constant N` with `K <= N`, no chooser or constraint, whose every instruction is a `DealDamage` of `DistributedShare(0)` to `Targets(0)` | `K` targets (`TargetKind::UpTo`, the first plain for a minimum of 1), `Body::divided` = `Divided { total: N }`, and each instruction once per target `i` with `Targets(i)` and `Value::Share(i)` | 601.2d, 115.1, 120.2 |
+//! | a spell, activated or triggered ability with one target word, `count: UpTo(Constant K)` or `Between(1 or 0, Constant K)` with `2 <= K <= 8`, `distribute: Constant N` with `K <= N`, no chooser or constraint, whose every instruction is a `DealDamage` of `DistributedShare(0)` to `Targets(0)` | `K` targets (`TargetKind::UpTo`, the first plain for a minimum of 1), `Body::divided` = `Divided { total: N }`, and each instruction once per target `i` with `Targets(i)` and `Value::Share(i)` | 601.2d, 115.1, 120.2 |
 //! | the same spell whose `distribute` is not constant (an aggregate read as it is cast) and whose count is `UpTo(distribute)` or `AnyNumber` ("among any number of target creatures") | `MAX_READ` (7) optional targets, `Divided { up_to: total, total }` with the total's `Value`; the engine caps the chosen targets at the total read as the spell is cast | 601.2c, 601.2d, 115.1d |
 //! | `DistributedShare(i)` | `Value::Share(i)` | 601.2d |
 //!
 //! The controller divides `N` as the spell is put on the stack, at least 1 to
 //! each chosen target (CR 601.2d); each damage reads its target's share at
 //! resolution, and a target gone illegal by then loses its share (CR 608.2b).
-//! An activated ability with a constant total divides the same way (CR 602.2b).
-//! Any other division (a count of X, a triggered ability, other instructions)
+//! An activated or triggered ability with a constant total divides the same
+//! way (CR 602.2b, 603.3d). Any other division (a count of X, a triggered
+//! ability with a non-constant total or intervening "if", other instructions)
 //! keeps today's refusal.
 //!
 //! The routine holds one register per target and one for every share, so a
@@ -61,23 +62,31 @@ fn constant(v: &Value) -> Option<i64> {
         .flatten()
 }
 
-/// The divided word of spell or activated ability `a`, when it is one this
-/// lane lowers.
+/// The divided word of spell, activated or triggered ability `a`, when it is
+/// one this lane lowers.
 fn word(a: &Value) -> Option<Word> {
-    if !matches!(a.get("kind")?.str()?, "Spell" | "Activated") {
+    let kind = a.get("kind")?.str()?;
+    if !matches!(kind, "Spell" | "Activated" | "Triggered") {
         return None;
     }
-    let ann = a.get("args")?.get("announcement")?;
+    let args = a.get("args")?;
+    if kind == "Triggered" && !args.get("intervening_if").is_none_or(Value::is_null) {
+        return None;
+    }
+    let ann = args.get("announcement")?;
     if !ann.get("modes").is_none_or(Value::is_null) {
         return None;
     }
-    let [t] = ann.get("targets")? .arr()? else {
+    let [t] = ann.get("targets")?.arr()? else {
         return None;
     };
     let c = t.get("count")?;
     let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
     let dist = t.get("distribute")?;
     let Some(total) = constant(dist) else {
+        if kind == "Triggered" {
+            return None;
+        }
         // A total read as the spell is cast: "any number of targets" is the
         // count `AnyNumber`, or `UpTo` of that same number (CR 601.2d).
         let any = c.str() == Some("AnyNumber") || c.get("UpTo") == Some(dist);
@@ -187,12 +196,15 @@ fn spread(a: &Value, w: &Word) -> Option<Value> {
     Some(a)
 }
 
-/// One divided spell or activated ability (see the module).
+/// One divided spell, activated or triggered ability (see the module).
 fn ability(a: &Value) -> Answer<Ability> {
     let w = word(a)?;
     let spread = spread(a, &w)?;
     Some(super::super::ability::ability(&spread).and_then(|mut ab| {
-        let (Ability::Spell(b) | Ability::Activated { body: b, .. }) = &mut ab else {
+        let (Ability::Spell(b)
+        | Ability::Activated { body: b, .. }
+        | Ability::Triggered { body: b, .. }) = &mut ab
+        else {
             return Err(shape("divided target"));
         };
         // A minimum of 1 makes the first target required: it is plain, and
@@ -227,7 +239,7 @@ fn number(v: &Value) -> Answer<Num> {
     Some(i.map(Num::Share).ok_or_else(|| shape("divided share")))
 }
 
-/// The word's count kind is lowered here, in a divided spell or activated ability only.
+/// The word's count kind is lowered here, in a divided spell, activated or triggered ability only.
 fn exempt(a: &Value, k: &str) -> bool {
     let Some(w) = word(a).filter(|w| spread(a, w).is_some()) else {
         return false;

@@ -57,6 +57,7 @@ impl RealBook {
                 targets: &t.targets,
                 routine,
                 modes: t.modes,
+                divide: t.divide,
                 ..Spell::EMPTY
             },
         })
