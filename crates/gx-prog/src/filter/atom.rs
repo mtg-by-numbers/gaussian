@@ -390,6 +390,14 @@ pub mod worn {
 pub mod family {
     /// Convoke (CR 702.51a): a casting record that taps creatures to pay.
     pub const CONVOKE: u8 = 1;
+    /// Flashback (CR 702.34a): a casting record that lets the owner cast it from their graveyard.
+    pub const FLASHBACK: u8 = 2;
+    /// Unearth (CR 702.84a): the face's keyword.
+    pub const UNEARTH: u8 = 4;
+    /// Morph or megamorph (CR 702.37a, 702.37b): the face's keyword.
+    pub const MORPH: u8 = 8;
+    /// Suspend (CR 702.62a): the face's keyword.
+    pub const SUSPEND: u8 = 16;
 }
 
 /// Bits of [`Candidate::blocked_by`](super::Candidate::blocked_by) (CR 509.1h, 509.2, 608.2h).

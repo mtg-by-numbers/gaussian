@@ -6,7 +6,19 @@
 //! blocking rule) it refuses `engine:keyword family site` rather than answer
 //! no for an object it never asked about.
 
-use gx_prog::filter::needs;
+use gx_ir::filter::KeywordFamily;
+use gx_prog::filter::{atom, needs};
+
+/// The [`atom::family`] bit of a keyword family.
+pub(super) const fn bit(f: KeywordFamily) -> u8 {
+    match f {
+        KeywordFamily::Convoke => atom::family::CONVOKE,
+        KeywordFamily::Flashback => atom::family::FLASHBACK,
+        KeywordFamily::Unearth => atom::family::UNEARTH,
+        KeywordFamily::Morph => atom::family::MORPH,
+        KeywordFamily::Suspend => atom::family::SUSPEND,
+    }
+}
 
 /// The [`needs`] bit a target spec fills for this atom: at choice, at
 /// castability and on resolution (`gx-core::target`).

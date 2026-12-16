@@ -505,6 +505,17 @@ pub enum KeywordFamily {
     /// Convoke (CR 702.51a): the face has a casting record that taps creatures
     /// to pay.
     Convoke,
+    // #4398 part 2 (D-LABEL append)
+    /// Flashback (CR 702.34a): the face has a casting record that lets its
+    /// owner cast it from their graveyard for another cost.
+    Flashback,
+    /// Unearth (CR 702.84a): the face has the keyword.
+    Unearth,
+    /// Morph (CR 702.37a), megamorph included (CR 702.37b); disguise
+    /// (CR 702.168) is a keyword of its own and does not count.
+    Morph,
+    /// Suspend (CR 702.62a): the face has the keyword.
+    Suspend,
 }
 
 /// A set of objects (CR 109).
