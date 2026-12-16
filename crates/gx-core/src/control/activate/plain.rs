@@ -37,8 +37,8 @@ use gx_view::derive::{Buffer, Program};
 
 use super::hand;
 
-/// Keys one memo holds.
-const WAYS: usize = 4;
+/// Keys one memo holds (fits basics + single-ability + multi-plain mana sources).
+const WAYS: usize = 8;
 
 /// No key: a face index of 0xFF with ability index 0xFF names no ability
 /// (indices are below [`super::MAX_ABILITIES`]).
@@ -107,23 +107,27 @@ impl Past {
         Self(None)
     }
 
-    /// [`ability_in`], the ability alone. `more`: the caller will ask another
-    /// index of this slot.
-    pub(crate) fn ability_in<'p, D: Buffer + ?Sized>(
+    /// [`ability_in`], with whether the ability is printed (`true`) or granted.
+    pub(crate) fn ability_in_own<'p, D: Buffer + ?Sized>(
         &mut self,
         d: &D,
         prog: &'p dyn Program,
         at: Option<(u16, u8)>,
         (slot, i, more): (u16, u8, bool),
-    ) -> Option<Ability<'p>> {
+    ) -> Option<(Ability<'p>, bool)> {
         let printed = at.and_then(|(c, f)| prog.ability(c, f, i));
-        if printed.is_none() && mana_grants_ignored() {
+        if let Some(ab) = printed {
+            let flags = chars::flags_at(d.view().chars, usize::from(slot));
+            return (flags & chars::ch_flag::LOST_ALL == 0).then_some((ab, true));
+        }
+        if mana_grants_ignored() {
             return None;
         }
-        self.get_with(d, prog, at, (slot, i, more), printed)
+        self.beyond(d, prog, at, (slot, i, more))
+            .map(|ab| (ab, false))
     }
 
-    /// `act_sets::ability_at` of index `i`; `more` as for [`Self::ability_in`].
+    /// `act_sets::ability_at` of index `i`; `more` as for [`Self::ability_in_own`].
     pub(crate) fn get<'p, D: Buffer + ?Sized>(
         &mut self,
         d: &D,
@@ -198,11 +202,20 @@ pub(super) fn is_plain(prog: &dyn Program, ab: &Ability<'_>) -> bool {
         })
 }
 
+/// The memo key of a multi-ability plain source (`want < 128`, bit 7 set so it
+/// never collides with a single-ability index `i < 64` or [`NONE`]).
+pub(super) const fn multi_key(card: u16, face: u8, want: u8) -> u32 {
+    (card as u32) << 16 | (face as u32) << 8 | 0x80 | want as u32
+}
+
 /// The plain abilities one walk has decoded, each with a word the caller
-/// chose to keep beside it.
+/// chose to keep beside it. Multi-ability plain sources share the same table
+/// via [`multi_key`] (bit 7 set) and store their 6-bit type mask in bits
+/// `24..32` of the word (unused by `unit::word`).
 pub(super) struct Memo {
     keys: [u32; WAYS],
     words: [u32; WAYS],
+    len: u8,
     next: u8,
 }
 
@@ -212,6 +225,7 @@ impl Memo {
         Self {
             keys: [NONE; WAYS],
             words: [0; WAYS],
+            len: 0,
             next: 0,
         }
     }
@@ -219,10 +233,18 @@ impl Memo {
     /// The word kept with `key` when the memo holds it.
     #[inline]
     pub(super) fn get(&self, key: u32) -> Option<u32> {
-        self.keys
-            .iter()
-            .zip(self.words.iter())
-            .find_map(|(&k, &w)| (k == key).then_some(w))
+        let n = usize::from(self.len);
+        if n == 0 {
+            return None;
+        }
+        let keys = self.keys.get(..n)?;
+        let words = self.words.get(..n)?;
+        for (&k, &w) in keys.iter().zip(words.iter()) {
+            if k == key {
+                return Some(w);
+            }
+        }
+        None
     }
 
     /// Holds `key` with `word`, in place of the oldest key when full.
@@ -233,6 +255,22 @@ impl Memo {
             *k = key;
             *w = word;
         }
+        if usize::from(self.len) < WAYS {
+            self.len += 1;
+        }
         self.next = self.next.wrapping_add(1);
+    }
+
+    /// The `(w0, type_mask)` kept for a multi-ability plain source key.
+    #[inline]
+    pub(super) fn get_multi(&self, key: u32) -> Option<(u32, u8)> {
+        let packed = self.get(key)?;
+        Some((packed & 0x00ff_ffff, (packed >> 24) as u8))
+    }
+
+    /// Holds a multi-ability plain source `(w0, type_mask)` under `key`.
+    #[inline]
+    pub(super) fn note_multi(&mut self, key: u32, w0: u32, mask: u8) {
+        self.note(key, (w0 & 0x00ff_ffff) | (u32::from(mask) << 24));
     }
 }

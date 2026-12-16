@@ -132,7 +132,7 @@ pub struct Clause {
 }
 
 pub mod atom;
-pub use atom::turn_history;
+pub use atom::{blocked_by, turn_history};
 mod codec;
 mod codes;
 mod cx;
@@ -608,8 +608,7 @@ pub struct Candidate {
     /// names (CR 122.1), clamped to `i16::MAX`: filled only for a filter that
     /// [reads it](Filter::reads_counters), else 0.
     pub counters: i16,
-    /// Its printed ability kinds ([`atom::printed`] bits, CR 702.29b), filled
-    /// only for a filter that [reads them](Filter::reads_printed), else 0.
+    /// Printed ability kinds ([`atom::printed`], CR 702.29b), filled when `reads_printed`.
     pub printed: u8,
     /// Its per-object this-turn history flags (`turn_history` bits, facts 53..=56).
     pub turn_history: u8,
@@ -621,6 +620,8 @@ pub struct Candidate {
     pub family: u8,
     /// Its name id (CR 201.2a), 0 for none ([`atom::SHARES_NAME`]).
     pub name: u32,
+    /// Blocked-by bits ([`blocked_by`], CR 509.1h, 509.2), filled when `reads_blocked_by`.
+    pub blocked_by: u8,
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms

@@ -375,9 +375,9 @@ fn tally<G: EmitStore + ?Sized>(
         if f.reads_worn() {
             chars::fill_worn(&mut c, f, (v, prog), (r.slots, r.counter_spill), si);
         }
-        // CR 508.1b, 506.4c: whom the creature attacks, for a filter that asks.
         if f.reads_defender() && f.reads_combat_defender() {
             c.defender = crate::control::combat::defender_code(&r, v, si, cx.controller, f);
+            c.blocked_by = crate::control::combat::blocked_by_bits(&r, f, o, cx, 0);
         }
         if pf::test(f, &c, cx) {
             n += if power {

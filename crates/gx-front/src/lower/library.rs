@@ -542,40 +542,79 @@ fn bf_controller(c: &Value, from: &ObjSet) -> Result<(Dest, PlayerRef), Refusal>
 /// reads the same value (`routine::put_counter::OWNER_EACH`).
 const OWNER_EACH: PlayerRef = PlayerRef::OwnerOf(ObjRef::SourceCard);
 
+/// Arrival state on a `Battlefield` move (`arrival.states`).
+enum BfState {
+    /// No special arrival state.
+    Plain,
+    /// Enters tapped and attacking (CR 508.4).
+    Attacking(Option<PlayerRef>),
+    /// Enters transformed: back face up (CR 712.11a).
+    Transformed,
+}
+
 /// A `Move` of a non-selected object set onto the battlefield (CR 400.6,
-/// 110.2a, 122.1, 122.6, 614.1d).
-fn bf_attacking(b: &Value) -> Result<Option<Option<PlayerRef>>, Refusal> {
+/// 110.2a, 122.1, 122.6, 614.1d, 712.11a).
+fn bf_state(b: &Value) -> Result<BfState, Refusal> {
     let states = field(b, "arrival").get("states");
     if empty(states) {
-        return Ok(None);
+        return Ok(BfState::Plain);
     }
     let Some([s]) = states.and_then(Value::arr) else {
         return Err(shape("arrival"));
     };
+    if s.str() == Some("Transformed") {
+        return Ok(BfState::Transformed);
+    }
     let Some(atk) = s.get("Attacking").filter(|v| v.obj().is_some()) else {
         return Err(shape("arrival"));
     };
     super::lanes::token_attacking::defender(atk)
-        .map(Some)
+        .map(BfState::Attacking)
         .map_err(|_| shape("arrival"))
 }
 
+fn put_battlefield_state(
+    state: BfState,
+    from: ObjSet,
+    (to, tapped, controller): (Dest, bool, PlayerRef),
+    counters: Option<(Counter, Amount)>,
+) -> Result<Effect, Refusal> {
+    match state {
+        BfState::Attacking(at) if to == Dest::Battlefield => {
+            Ok(Effect::Library(Box::new(Library::PutAttacking {
+                from: Chosen::Set(from),
+                controller,
+                tapped,
+                counters,
+                at,
+            })))
+        }
+        BfState::Transformed if counters.is_none() => {
+            // CR 712.11a, 110.2a: enter transformed under the named controller,
+            // or under each moved card's own owner (`OWNER_EACH`).
+            let controller = match to {
+                Dest::Battlefield => controller,
+                Dest::BattlefieldUnderOwner => OWNER_EACH,
+                _ => return Err(shape("arrival")),
+            };
+            Ok(Effect::Library(Box::new(Library::Put {
+                from: Chosen::Set(from),
+                to: Dest::BattlefieldTransformed,
+                tapped,
+                controller,
+            })))
+        }
+        _ => Err(shape("arrival")),
+    }
+}
+
 fn put_battlefield(a: &Value, b: &Value) -> Result<Effect, Refusal> {
-    let attacking = bf_attacking(b)?;
+    let state = bf_state(b)?;
     let (tapped, counters) = bf_arrival(b)?;
     let from = object_set(field(a, "objects"))?;
     let (to, controller) = bf_controller(field(b, "controller"), &from)?;
-    if let Some(at) = attacking {
-        if to != Dest::Battlefield {
-            return Err(shape("arrival"));
-        }
-        return Ok(Effect::Library(Box::new(Library::PutAttacking {
-            from: Chosen::Set(from),
-            controller,
-            tapped,
-            counters,
-            at,
-        })));
+    if !matches!(state, BfState::Plain) {
+        return put_battlefield_state(state, from, (to, tapped, controller), counters);
     }
     // CR 122.6: held exile returns with a single +1/+1 or -1/-1 counter under owner.
     if let Some((counter, count)) = &counters

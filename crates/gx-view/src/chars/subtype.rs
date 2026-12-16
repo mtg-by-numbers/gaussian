@@ -356,6 +356,7 @@ pub fn candidate(
         family: 0,
         // CR 201.2a: the name id the object's characteristics hold.
         name: e.name,
+        blocked_by: 0,
     }
 }
 

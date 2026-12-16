@@ -257,10 +257,6 @@ pub(super) struct Seeded {
     pub all: bool,
     /// R has a member.
     pub nonempty: bool,
-    /// A counted size is live ([`Reach::Battlefield`] from a full-walk
-    /// entry): `seed_walk` gives every battlefield and graveyard slot outside
-    /// R its committed entry, which is what the count reads.
-    pub counted: bool,
     /// Slots dirty in status facets alone ([`STATUS_ONLY`]).
     pub patch: [u16; PATCHES],
     /// How many of `patch`.
@@ -570,11 +566,6 @@ fn widened(
     let orders = &*parts.ce_orders;
     let moved = reach == Reach::Moved
         || unread::counts_moved(prog, facts, parts, set, (out.nonempty, added));
-    // A walked stack object may itself have a counted size, so a walk of any
-    // slot loads the entries a count reads, whatever it adds to R.
-    out.counted = ce::special(orders) & ce::head::special::FULL_WALK_ANY != 0
-        && (moved || out.nonempty)
-        && history::counts(prog, orders, &*parts.ce_entries);
     if !moved {
         return;
     }
@@ -634,7 +625,6 @@ pub(super) fn seed(r: &mut Refresh<'_, '_, '_>, wide: Option<Reach>) -> Seeded {
     let mut out = Seeded {
         all: view_full,
         nonempty: view_full && hi > 0,
-        counted: false,
         patch: [0; PATCHES],
         patches: 0,
         list: [0; RLIST],

@@ -20,6 +20,7 @@ lowering refuses the card for any reason, not only this shape. Card ids are kept
 | life lost or gained by a target or by every player, and damage dealt to you or to a target, this turn, as an amount (6 cards lower whole; measured at `b4894ffa6`) | this PR | `a-real-spell-drains-a-player-by-the-damage-dealt-to-that-player-this-turn`, `a-real-artifact-gains-the-life-lost-by-all-players-this-turn`, `a-real-end-step-if-reads-the-damage-its-controller-was-dealt-this-turn` |
 | the life lost or gained, or the damage dealt, by the controller's opponents this turn, as an amount (every seat's tally less the controller's own; no card lowers whole on it yet: each refuses elsewhere) | this PR | `the-opponents-total-is-every-seat-less-the-controllers` (unit tests) |
 | a static +X/+X over the controller's own this-turn tally (`COUNT_TURN_TALLY`, cards drawn and creatures entered; 2 cards lower whole, measured at `6e7470b32`) | this PR | `a-real-enchantment-pumps-by-the-cards-its-controller-drew-this-turn`, `a-real-enchantment-pumps-by-the-creatures-that-entered-under-its-controller` |
+| a layer-7a size (`SetPowerCount`, `SetBasePtCount`) over the controller's own this-turn tally, the same `COUNT_TURN_TALLY` word (1 card lowers whole) | this PR | `a-real-creature-sets-its-power-to-the-cards-its-controller-drew-this-turn` |
 
 ## Remaining shapes
 

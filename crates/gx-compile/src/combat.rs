@@ -275,6 +275,52 @@ pub fn blocked_by_effect(by: &IrFilter, st: &Subtypes) -> Result<Check, Refusal>
     })
 }
 
+/// Whether rule `x` of static `s` is a combat check read at a declaration: a
+/// combat requirement, or "can't be blocked as long as it's attacking alone"
+/// (CR 506.6, 509.1b), which is a [`Kind::CantBeBlockedBy`] check of the source.
+pub fn is_req_check(x: &Rule, s: &gx_ir::statics::StaticAbility) -> bool {
+    is_combat_req(x) || (*x == Rule::CantBeBlocked && alone_cond(s))
+}
+
+fn alone_cond(s: &gx_ir::statics::StaticAbility) -> bool {
+    s.cond == Some(gx_ir::statics::StaticCond::SourceAttackingAlone)
+}
+
+/// The check flag of a static gated on "attacking alone" (CR 506.6): zero for
+/// any other static. Such a static serves only a lone "can't be blocked" rule
+/// (`engine:attacking alone condition` otherwise): it has no layer condition.
+pub fn alone_flags(s: &gx_ir::statics::StaticAbility) -> Result<u8, Refusal> {
+    if !alone_cond(s) {
+        return Ok(0);
+    }
+    match &s.changes[..] {
+        [gx_ir::change::Change::Rule(x)] if **x == Rule::CantBeBlocked => {
+            Ok(gx_prog::combat::flags::SOURCE_ATTACKING_ALONE)
+        }
+        _ => Err("engine:attacking alone condition".to_owned()),
+    }
+}
+
+/// The check of "can't be blocked as long as it's attacking alone" over the
+/// static scope `sc` (CR 506.6, 509.1b): the source's own check, which no
+/// blocker passes while it holds. Any other scope refuses.
+fn unblockable_alone(sc: &IrScope, flags: u8) -> Result<Check, Refusal> {
+    if !matches!(
+        sc,
+        IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source))
+    ) {
+        return Err("engine:attacking alone scope".to_owned());
+    }
+    Ok(Check {
+        kind: Kind::CantBeBlockedBy,
+        scope: CheckScope::SelfOnly,
+        flags,
+        pips: [0; 8],
+        who: Filter::ANY,
+        by: Filter::ANY,
+    })
+}
+
 /// The check a `Change::CantBlock` `what` over the static scope `sc` (the
 /// blockers) compiles to (CR 509.1b): "`sc` can't block `what`" is "`what`
 /// can't be blocked by `sc`", so the attacker side is `what` and the blocker
@@ -418,6 +464,9 @@ fn req_scope(sc: &IrScope, err: &str) -> Result<CheckScope, Refusal> {
 pub fn combat_req(x: &Rule, sc: &IrScope, flags: u8, st: &Subtypes) -> Result<Check, Refusal> {
     if is_attack_where(x) {
         return attack_where(x, sc, flags, st);
+    }
+    if *x == Rule::CantBeBlocked {
+        return unblockable_alone(sc, flags);
     }
     let (kind, scope, by) = match x {
         Rule::MustBeBlockedByAll => (

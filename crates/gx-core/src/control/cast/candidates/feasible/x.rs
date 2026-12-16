@@ -77,6 +77,16 @@ pub(in crate::control) fn needs<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     reads(prog, spell) || leg(cx.g, prog, slot).is_some()
 }
 
+/// Whether the spell in `slot` announces an X: one in its mana cost, or one
+/// its additional cost pays ([`super::super::x_leg`], CR 107.3a).
+fn announces<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    slot: u16,
+) -> bool {
+    spell.x != 0 || crate::control::cast::x_leg::announces(cx.g, cx.env.derive.prog, slot)
+}
+
 /// The X values of window `w` at which some object may pay `l` for the spell
 /// `at.0` (CR 601.2b, 601.2h): the leg tried at each X still in `m`.
 fn leg_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -181,14 +191,17 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     w: u16,
 ) -> Result<u64, StepError> {
     let leg = leg(cx.g, cx.env.derive.prog, at.0);
-    let mut m = if spell.x != 0 || leg.is_some() {
+    let mut m = if announces(cx, spell, at.0) || leg.is_some() {
         !0
     } else if w == 0 {
         1
     } else {
         0
     };
-    if m != 0 {
+    // The wrong engine (scoped point `CostXCountSkipped`) does not hold an X
+    // paid by the additional cost to the legal targets of its word.
+    let skip = gx_state::mutant::on("x-cost-count-unbounded");
+    if m != 0 && !skip {
         m &= super::super::super::count::window(cx, spell, at, w)?;
     }
     if let (Some(l), true) = (&leg, m != 0 && !gx_state::mutant::on("cost-x-leg-ignored")) {
@@ -300,9 +313,10 @@ pub(super) fn spec<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
 ) -> Result<bool, StepError> {
     // X = 0 only for a spell that announces none.
-    for w in 0..if spell.x != 0 { WINDOWS } else { 1 } {
+    let announces = announces(cx, spell, slot);
+    for w in 0..if announces { WINDOWS } else { 1 } {
         let m = spec_window(cx, t, (slot, seat, 0), w)?;
-        if m != 0 && (spell.x != 0 || m & 1 != 0) {
+        if m != 0 && (announces || m & 1 != 0) {
             return Ok(true);
         }
     }

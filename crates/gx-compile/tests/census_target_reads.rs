@@ -99,7 +99,10 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
         // Seam M1-IR2 (M1L-19).
         ObjRef::TargetBecame(i) => seen.note(i, |_| {}),
-        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSubject => {}
+        ObjRef::SourceBecame
+        | ObjRef::EventDestination
+        | ObjRef::EventSubject
+        | ObjRef::EventSpellSoleTarget => {}
     }
 }
 
@@ -183,7 +186,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
             }
         }
         Filter::Not(x) => filter(x, seen),
-        Filter::SameObject(o) | Filter::AttachedTo(o) | Filter::SharesNameWith(o) => {
+        Filter::SameObject(o)
+        | Filter::AttachedTo(o)
+        | Filter::BlockedBy(o)
+        | Filter::SharesNameWith(o) => {
             obj_ref(*o, seen);
         }
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
@@ -221,6 +227,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
+        | Filter::ActivatedThisTurn
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted

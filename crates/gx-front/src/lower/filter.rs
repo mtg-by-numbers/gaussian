@@ -475,6 +475,11 @@ fn keyword_family(name: &str) -> Result<Filter, Refusal> {
     }
 }
 
+/// The filter that matches nothing (`Not(Any)`).
+fn nothing() -> Filter {
+    Filter::Not(Box::new(Filter::Any))
+}
+
 /// An `ObjectFilter`.
 pub fn filter(v: &Value) -> Result<Filter, Refusal> {
     // An M1 lane's lowering (SEAM-M1), else today's arms.
@@ -519,6 +524,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Cast") => super::cast_filter::filter(a)?,
         Some("SameObject") => same_object(a)?,
         Some("AttachedTo") => attached_to(a)?,
+        // CR 509.1h, 509.2, 608.2h: attacking creature blocked by the named object.
+        Some("BlockedByObject") => Filter::BlockedBy(obj_ref(a)?),
         // CR 201.2a: "with the same name as" an earlier target; compile lowers only a target.
         Some("SharesNameWith") => Filter::SharesNameWith(obj_ref(a)?),
         Some("Property") => {
@@ -539,11 +546,11 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             }
         }
         Some("Token") if crate::toggle::on("token-filter-reads-spell") => Filter::Spell,
-        Some("Token") if crate::toggle::on("token-filter-matches-none") => {
-            Filter::Not(Box::new(Filter::Any))
-        }
+        Some("Token") if crate::toggle::on("token-filter-matches-none") => nothing(),
         Some("Token") => Filter::Token,
         Some("Tapped") => Filter::Tapped,
+        // CR 700.10: "that was activated this turn".
+        Some("History") if super::transform::activated(v) => Filter::ActivatedThisTurn,
         // CR 700.9: a counter, an Equipment, or its controller's Aura on it.
         Some("Modified") => Filter::Modified,
         Some("Attacking") => Filter::Attacking,

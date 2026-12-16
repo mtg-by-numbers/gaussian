@@ -216,8 +216,6 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let r = cx.g.regions();
     let mut cand = chars::candidate(prog, &e, obj.to_u32(), &l.filter, r.slots.get(si));
     crate::facts::fill_turn_history(&mut cand, &l.filter, &r, si);
-    // CR 508.1b, 607.2: whom it attacks and the source's choice, as the pick fills them.
-    cand.defender = crate::control::combat::defender_code(&r, &v, si, seat, &l.filter);
     let mut fx = FilterCx {
         controller: seat,
         source: o.to_u32(),
@@ -226,6 +224,10 @@ fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ..FilterCx::default()
     };
     crate::chosen::fill_resolving(cx.g, &l.filter, &mut fx, 0);
+    // CR 508.1b, 509.1h: whom it attacks and who blocks it.
+    let r = cx.g.regions();
+    cand.defender = crate::control::combat::defender_code(&r, &v, si, seat, &l.filter);
+    cand.blocked_by = crate::control::combat::blocked_by_bits(&r, &l.filter, obj.to_u32(), &fx, 0);
     pf::test(&l.filter, &cand, &fx).then_some(obj)
 }
 

@@ -9,9 +9,12 @@ use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_view::chars;
 use gx_view::derive::{Buffer, Program};
 
 use super::super::{pay, plain};
+use super::alts;
+use super::slot::source_with_want_memo;
 use super::{
     Budget, Ctx, GameStore, StepError, chosen_ty, has_legged_free, is_flow_op, merge_all,
     source_with_want, try_ready, walk, yield_of,
@@ -56,12 +59,23 @@ pub(crate) fn potential_cells_only<
 /// word for every `chosen`: `classify_op` reads it as `Add(w)` (`resolved`
 /// keeps a word not of the chosen type) and every other op as `Other`.
 pub(super) fn plain_word(prog: &dyn Program, ab: &Ability<'_>) -> Option<u32> {
-    if !plain::is_plain(prog, ab) || ab.effect.ops.iter().any(is_flow_op) {
+    if !plain::is_plain(prog, ab) {
         return None;
     }
-    let mut adds = ab.effect.ops.iter().filter(|op| op.is(Opcode::AddMana));
-    let w = yield_of(*adds.next()?, ab.effect.consts)?;
-    (adds.next().is_none() && mana::resolved(w, None) == Some(w)).then_some(w)
+    let mut found = None;
+    for op in ab.effect.ops {
+        if is_flow_op(op) {
+            return None;
+        }
+        if op.is(Opcode::AddMana) {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(*op);
+        }
+    }
+    let w = yield_of(found?, ab.effect.consts)?;
+    (mana::resolved(w, None) == Some(w)).then_some(w)
 }
 
 #[inline(never)]
@@ -149,34 +163,142 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     s: &mut mana::Supply,
     memo: &mut plain::Memo,
 ) -> Result<(), StepError> {
-    if want.count_ones() != 1 {
+    let n = want.count_ones();
+    if n == 0 || n > 4 {
         return source_with_want(cx, seat, slot, want, lost, budget, s);
     }
     let prog = cx.env.derive.prog;
-    // A face-down permanent's abilities are granted ones only (CR 708.2a).
+    // A face-down permanent or one that lost all abilities has granted ones only.
+    if chars::flags_at(cx.d.view().chars, usize::from(slot)) & chars::ch_flag::LOST_ALL != 0 {
+        return source_with_want(cx, seat, slot, want, lost, budget, s);
+    }
     let Some((card, face)) = plain::face_of(cx.g, &*cx.d, prog, slot) else {
         return source_with_want(cx, seat, slot, want, lost, budget, s);
     };
-    let i = want.trailing_zeros() as u8;
-    let key = plain::key(card, face, i);
-    let w = match memo.get(key) {
-        Some(w) => w,
-        None => {
-            let Some(w) = prog
-                .ability(card, face, i)
-                .and_then(|ab| plain_word(prog, &ab))
-            else {
-                return source_with_want(cx, seat, slot, want, lost, budget, s);
-            };
-            memo.note(key, w);
-            w
+    if n == 1 {
+        let i = want.trailing_zeros() as u8;
+        let key = plain::key(card, face, i);
+        let w = match memo.get(key) {
+            Some(w) => w,
+            None => {
+                let Some(w) = prog
+                    .ability(card, face, i)
+                    .and_then(|ab| plain_word(prog, &ab))
+                else {
+                    return source_with_want_memo(
+                        cx,
+                        (seat, slot),
+                        (want, Some((card, face))),
+                        lost,
+                        budget,
+                        s,
+                        None,
+                    );
+                };
+                memo.note(key, w);
+                w
+            }
+        };
+        if !lost.is_some_and(|l| super::super::bar::lost_bit(l, 1, slot)) && pay::can_tap(cx, slot)
+        {
+            mana::merge(
+                &mut s.cells,
+                mana::with_snow(w, mana::slot_is_snow(&*cx.d, slot)),
+            );
         }
-    };
-    if !lost.is_some_and(|l| super::super::bar::lost_bit(l, 1, slot)) && pay::can_tap(cx, slot) {
-        mana::merge(
-            &mut s.cells,
-            mana::with_snow(w, mana::slot_is_snow(&*cx.d, slot)),
-        );
+        return Ok(());
     }
-    Ok(())
+    // 2..=4 plain single-unit same-restriction `{T}` abilities (dual/bridge/gate/triome lands):
+    // hit memo with zero `prog.ability` reads; on miss, `scan_source` decodes once and populates memo.
+    if want < 128
+        && let Some((w0, mask)) = memo.get_multi(plain::multi_key(card, face, want as u8))
+    {
+        if lost.is_some_and(|l| super::super::bar::lost_bit(l, 1, slot)) || !pay::can_tap(cx, slot)
+        {
+            return Ok(());
+        }
+        let w0 = mana::with_snow(w0, mana::slot_is_snow(&*cx.d, slot));
+        if mask.count_ones() == 1 {
+            mana::merge(&mut s.cells, w0);
+        } else {
+            let key = unit::key_of(w0) & alts::REST;
+            if !s.flex.push_buckets(&[(key, mask)]) {
+                cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+                mana::merge(&mut s.cells, w0);
+            }
+        }
+        return Ok(());
+    }
+    source_with_want_memo(
+        cx,
+        (seat, slot),
+        (want, Some((card, face))),
+        lost,
+        budget,
+        s,
+        Some(memo),
+    )
+}
+
+/// Tracks whether every ability scanned by `slot::scan_source` on a 2..=4
+/// ability permanent is a plain single-unit same-restriction `{T}` ability,
+/// recording it in `plain::Memo` on completion.
+pub(super) struct MultiTrack {
+    key: Option<u32>,
+    w0: u32,
+    mask: u8,
+    rest: u16,
+}
+
+impl MultiTrack {
+    #[inline]
+    pub(super) fn new(has_memo: bool, at: Option<(u16, u8)>, want: u64) -> Self {
+        let key = if has_memo && want < 128 {
+            at.map(|(card, face)| plain::multi_key(card, face, want as u8))
+        } else {
+            None
+        };
+        Self {
+            key,
+            w0: 0,
+            mask: 0,
+            rest: 0,
+        }
+    }
+
+    #[inline]
+    pub(super) fn drop_out(&mut self) {
+        self.key = None;
+    }
+
+    #[inline]
+    pub(super) fn step(&mut self, prog: &dyn Program, ab: &Ability<'_>, ok: bool) {
+        if self.key.is_none() {
+            return;
+        }
+        let Some(w) = ok.then(|| plain_word(prog, ab)).flatten() else {
+            self.key = None;
+            return;
+        };
+        let k = unit::key_of(w);
+        let ty = usize::from(unit::ty(k));
+        let rest = k & alts::REST;
+        if ((w >> 16) & 0xff) != 1 || ty >= unit::TYPES || (self.mask != 0 && rest != self.rest) {
+            self.key = None;
+            return;
+        }
+        if self.mask == 0 {
+            (self.w0, self.rest) = (w, rest);
+        }
+        self.mask |= 1u8 << ty;
+    }
+
+    #[inline]
+    pub(super) fn finish(self, memo: Option<&mut plain::Memo>) {
+        if let (Some(memo), Some(key)) = (memo, self.key)
+            && self.mask != 0
+        {
+            memo.note_multi(key, self.w0, self.mask);
+        }
+    }
 }

@@ -22,6 +22,7 @@ use gx_view::derive::{Buffer, Program};
 
 use super::{Unit, kw};
 
+mod alone;
 mod attack_where;
 mod effect_block;
 mod effect_reqs;
@@ -537,25 +538,14 @@ impl Row {
         if f & flags::SOURCE_UNTAPPED != 0 && self.tapped {
             return false;
         }
-        if f & flags::SOURCE_ATTACKING != 0 && !attacker(g, self.slot) {
+        if f & flags::SOURCE_ATTACKING != 0 && !alone::attacker(g, self.slot) {
+            return false;
+        }
+        if f & flags::SOURCE_ATTACKING_ALONE != 0 && !alone::attacks_alone(g, self.slot) {
             return false;
         }
         true
     }
-}
-
-/// Whether the creature in `slot` is attacking (CR 506.4): one of its combat
-/// rows is an attacker and its object still resolves.
-fn attacker<G: GameStore>(g: &mut G, slot: u16) -> bool {
-    for i in 0..super::n_rows(g) {
-        let Some(c) = super::row(g, i) else {
-            continue;
-        };
-        if ObjRef::from_u32(c.obj).slot == slot && super::is(g, &c, combat_role::ATTACKER) {
-            return true;
-        }
-    }
-    false
 }
 
 /// Whether `u` matches creature scope `scope` of a check from `(slot, attached, ctl)`.

@@ -1,0 +1,42 @@
+# CR 506.6: a creature is attacking a player alone if it attacks a player and no
+# other creature attacks that player, so another creature attacking a different
+# seat does not end it. A real creature (Oracle id
+# b56c5b39-2465-4a25-b806-bb84866e576f) of p1 can't be blocked as long as it's
+# attacking alone. Four seats: it attacks p2 while p1's bear attacks p3; p2 has
+# no blocker decision (nothing may block it), and p3's creature may block
+# the bear.
+scenario a-creature-attacking-a-player-alone-is-unblockable-while-others-attack-another-player
+cites 506.6
+source cr-rule 506.6
+seats 4
+format commander
+tag combat block multiplayer oracle
+def "Stand-in Prowler" oracle b56c5b39-2465-4a25-b806-bb84866e576f
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Prowler" as @prowler
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @blk2
+card p3 battlefield "Stand-in Bear" as @blk3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @prowler p2
+p1 attack @bear p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 blockers blockers
+offered block @blk3 @bear

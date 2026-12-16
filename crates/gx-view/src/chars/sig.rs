@@ -22,6 +22,7 @@ const _: () = assert!(KEYWORDS + 48 == 128);
 const _: () = assert!(KEYWORDS == super::kw::AT);
 
 /// Field `bits` wide at `at` of the signature word `s`.
+#[inline(always)]
 pub(super) fn field(s: u128, at: u32, bits: u32) -> u64 {
     ((s >> at) & ((1u128 << bits) - 1)) as u64
 }
@@ -30,17 +31,20 @@ pub(super) fn field(s: u128, at: u32, bits: u32) -> u64 {
 /// reading of "how many card types": a resolving `COUNT_DISTINCT` folds the
 /// masks of the objects it counts and a static's `YARD_TYPES_AT_LEAST` folds
 /// those of a graveyard, each then counted by its set bits.
+#[inline(always)]
 pub const fn type_bits(s: u128) -> u32 {
     ((s >> TYPES) & 0xFFFF) as u32
 }
 
 /// `s` with the field `bits` wide at `at` set to `v`.
+#[inline(always)]
 pub(super) fn set_field(s: &mut u128, at: u32, bits: u32, v: u64) {
     let m = ((1u128 << bits) - 1) << at;
     *s = (*s & !m) | (((v as u128) << at) & m);
 }
 
 /// The signature word of entry `e`.
+#[inline(always)]
 pub(super) fn of(e: &gx_state::store::d06_layers::ChEntry) -> u128 {
     u128::from_le_bytes(e.signature)
 }

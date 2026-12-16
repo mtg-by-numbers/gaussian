@@ -29,7 +29,9 @@ use crate::store::d06_layers::{ChEntry, LkiSpill, LkiSpillPool};
 use crate::zone::END;
 
 mod attached;
-pub use attached::{MAX_ATTACHED, lki_row_attached};
+pub use attached::{
+    MAX_ATTACHED, MAX_BLOCKING, combat_blocked_by, lki_row_attached, lki_row_blocking,
+};
 
 /// Most spill entries one fold takes: a subject, a source and one per group
 /// member ([`stack_word::MAX_RUN`]).
@@ -62,21 +64,18 @@ pub(in crate::event::emit) struct Spills {
     started: bool,
     /// Whether the header's prior bytes are journalled.
     header: bool,
-    /// The departing object whose counter cells (`kind 8 | n 24`) a fresh row
-    /// keeps, set by [`Regions::spills_counters`]; read again when the row is
-    /// written, the fold having changed nothing of its slot.
+    /// Counter cells (`kind 8 | n 24`) a fresh row keeps (`spills_counters`) and count.
     obj: u32,
-    /// Cells it has.
     pub(super) ncells: u8,
-    /// The departing spell whose image a fresh row keeps, set by
-    /// [`Regions::spills_spell`]; read again when the row is written.
+    /// Departing spell image (`spills_spell`) and `SPELL` entry count.
     spell: u32,
-    /// `SPELL` entries its image takes (0 none).
     pub(super) nspell: u8,
-    /// The departing host whose attached objects a fresh row keeps
-    /// ([`Regions::spills_attached`]), and how many it has (0 none).
+    /// Departing host's attached objects (`spills_attached`) and count.
     host: u32,
     pub(super) natt: u8,
+    /// Departing blocker's blocked attackers (`spills_blocking`) and count.
+    blocker: u32,
+    pub(super) nblk: u8,
 }
 
 impl Spills {
@@ -93,6 +92,8 @@ impl Spills {
         nspell: 0,
         host: 0,
         natt: 0,
+        blocker: 0,
+        nblk: 0,
     };
 }
 
@@ -199,14 +200,14 @@ pub fn lki_row_counter(l: &Lki, spill: &[LkiSpill], id: u8) -> u32 {
     total
 }
 
-/// Spill entries a fresh row needs for facts word `facts`, `ncells` counter
-/// cells, `nspell` spell-image entries and `natt` attached objects.
+/// Spill entries a fresh row needs for `facts` and the planned `Spills` counts.
 #[inline(always)]
-pub(super) fn entries_for(facts: Option<u64>, ncells: u8, nspell: u8, natt: u8) -> usize {
+pub(super) fn entries_for(facts: Option<u64>, s: &Spills) -> usize {
     usize::from(facts.is_some_and(|w| w != 0))
-        + usize::from(ncells).div_ceil(CELLS_PER_ENTRY)
-        + usize::from(nspell)
-        + attached::entries(natt)
+        + usize::from(s.ncells).div_ceil(CELLS_PER_ENTRY)
+        + usize::from(s.nspell)
+        + attached::entries(s.natt)
+        + attached::entries(s.nblk)
 }
 
 /// Most words a spell's image takes: 8 entries of three, X and the flags, the
@@ -698,8 +699,7 @@ impl<B: MarkOps> Regions<'_, B> {
             let b = self
                 .lki_spill
                 .get(usize::from(id))
-                .map(entry_to_bytes)
-                .unwrap_or([0; LkiSpill::SIZE]);
+                .map_or([0; LkiSpill::SIZE], entry_to_bytes);
             self.save::<{ region::LKI }>(
                 target::LKI_SPILL,
                 LkiSpill::SIZE * usize::from(id),

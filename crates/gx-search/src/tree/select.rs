@@ -42,6 +42,7 @@ mod cand;
 use budget::{adapt_budget, sample_root_temp, sim_budgets};
 mod depth;
 mod leaf;
+pub(super) mod pool;
 mod prior;
 pub(super) mod resume;
 mod sim;

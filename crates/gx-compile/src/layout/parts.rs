@@ -576,7 +576,9 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     row.targets = ts;
     row.up_to = super::upto::mask(tgts) | extra;
     row.counts = super::upto::counts(b)?;
-    if row.counts != 0 && row.x == 0 {
+    // An X no mana symbol shows (CR 107.3a) bounds a count as well.
+    let lx = crate::casting::xlife::of_row(row)?;
+    if row.counts != 0 && row.x == 0 && !lx {
         return Err("compile:target count without {X}".into());
     }
     super::kicked::check(b, tgts)?;
@@ -587,7 +589,6 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
     }
-    let lx = crate::casting::xlife::of_row(row)?;
     if r.x && row.x == 0 && !paid && !lx {
         return Err("compile:X without {X}".into());
     }

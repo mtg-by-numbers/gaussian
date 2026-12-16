@@ -291,7 +291,10 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
                 seen.became_early |= 1 << i;
             }
         }
-        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSubject => seen.outer = true,
+        ObjRef::SourceBecame
+        | ObjRef::EventDestination
+        | ObjRef::EventSubject
+        | ObjRef::EventSpellSoleTarget => seen.outer = true,
     }
 }
 
@@ -374,7 +377,10 @@ fn filter(f: &Filter, seen: &mut Seen) {
             }
         }
         Filter::Not(x) => filter(x, seen),
-        Filter::SameObject(o) | Filter::AttachedTo(o) | Filter::SharesNameWith(o) => {
+        Filter::SameObject(o)
+        | Filter::AttachedTo(o)
+        | Filter::BlockedBy(o)
+        | Filter::SharesNameWith(o) => {
             obj_ref(*o, seen);
         }
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
@@ -412,6 +418,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
+        | Filter::ActivatedThisTurn
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted

@@ -234,6 +234,25 @@ fn x_cards_are_one_additional_record_with_an_x_leg() {
 
 /// An exile of X cards from any zone but the caster's graveyard, and an X part
 /// beside another non-mana part, stay refused.
+/// CR 107.3a, 701.21a: "sacrifice X creatures" is one `ADDITIONAL` record.
+#[test]
+fn sacrifice_x_is_one_additional_record_with_a_sacrifice_x_leg() {
+    let row = compiled(vec![CostPart::SacrificeX {
+        set: ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter: Filter::Type(CardType::Creature),
+        },
+    }]).expect("compiles");
+    let rec = row
+        .casting
+        .records
+        .iter()
+        .find(|r| r.flags & flag::ADDITIONAL != 0)
+        .expect("an ADDITIONAL record");
+    assert_eq!(rec.alt.kind, spell_legs::SACRIFICE_X);
+}
+
 #[test]
 fn x_cards_beside_other_parts_or_off_the_graveyard_are_refused() {
     let hand = ObjSet::Zone {
@@ -396,4 +415,32 @@ fn every_release_additional_cost_face_compiles() {
     println!("additional-cost: faces {found}, compiled {compiled}");
     assert!(found > 0, "no release face lowers an additional cost");
     assert!(compiled > 0, "no additional-cost face compiles");
+}
+
+/// The release faces whose additional cost pays an X and whose target or
+/// target count reads the same X compile (CR 107.3a, 601.2b, 601.2c).
+#[test]
+fn x_cost_with_x_targets_compiles() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("additional-cost: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let cards = lower::cached_shared(&rel).expect("the faces decode");
+    let st = Subtypes::default();
+    for want in ["2fbf95b4", "fd1ce3e0", "fabbc474", "c82cc78b", "26e549c0"] {
+        let l = cards
+            .iter()
+            .find(|l| l.oracle_id.starts_with(want))
+            .unwrap_or_else(|| panic!("{want}: not lowered"));
+        let row = layout::compile(&l.card, &st).unwrap_or_else(|e| panic!("{want}: {e}"));
+        assert!(row.counts != 0, "{want}: no target-count mask");
+        assert!(
+            row.casting
+                .records
+                .iter()
+                .any(|r| r.flags & flag::ADDITIONAL != 0 && spell_legs::pays_x(r.alt.kind)),
+            "{want}: no X leg"
+        );
+    }
 }

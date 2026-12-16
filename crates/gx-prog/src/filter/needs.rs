@@ -90,11 +90,13 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         | atom::ATTACKED_CONTROLLER_THIS_COMBAT
         | atom::UNBLOCKED
         | atom::HAD_TO_ATTACK
+        | atom::BLOCKED_BY_SOURCE
         | atom::ENTERED_THIS_TURN
         | atom::WAS_DEALT_DAMAGE_THIS_TURN
         | atom::ATTACKED_THIS_TURN
         | atom::DEALT_DAMAGE_THIS_TURN
         | atom::ACTIVATED_THIS_TURN => DEFENDER,
+        atom::BLOCKED_BY_TARGET => DEFENDER | TARGETS,
         atom::EVENT_GROUP => EVENT_GROUP,
         atom::TARGET_REF
         | atom::SHARES_NAME
@@ -129,6 +131,9 @@ pub(super) const fn extra_reads(
         atom::ATTACHED_TO_TARGET | atom::ATTACHED_ANY => (0, f::ATTACH, 0),
         // CR 506.4c: the combat row's target and its planeswalker's controller.
         atom::ATTACKING_SEAT_OR_WALKER => (cf::CHARS_CONTROLLER, f::COMBAT, 0),
+        // CR 509.1h, 509.2: combat rows and block pairs.
+        atom::BLOCKED_BY_SOURCE => (0, f::COMBAT, f::COMBAT),
+        atom::BLOCKED_BY_TARGET => (0, f::COMBAT, 0),
         atom::ENTERED_THIS_TURN
         | atom::WAS_DEALT_DAMAGE_THIS_TURN
         | atom::ATTACKED_THIS_TURN

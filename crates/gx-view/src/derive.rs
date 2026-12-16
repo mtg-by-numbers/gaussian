@@ -36,7 +36,7 @@ use gx_state::store::d01_store_identity_zones::{CounterCell, Seat, SeatFacts, Sl
 use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::{CeRecord, ChEntry};
 use gx_state::store::d07_replacement::Shield;
-use gx_state::store::d10_combat::Combatant;
+use gx_state::store::d10_combat::{BlockPair, Combatant};
 use gx_state::store::d11_copy_faces::Patch;
 use gx_state::zone::ZoneHeader;
 
@@ -223,9 +223,7 @@ pub struct Facts<'a> {
     pub format: u8,
     /// The slots (01): `ce`, `chars` and `repl_index` sources.
     pub slots: &'a [Slot],
-    /// The store's slot high-water mark (01 "Slot high-water mark"), at
-    /// most S: every slot at or past it is a never-used free slot, so a
-    /// rebuild that collects from live slots stops there.
+    /// The store's slot high-water mark (01 "Slot high-water mark"), at most S.
     pub slot_high: usize,
     /// The `ce` records (06).
     pub ce: &'a [CeRecord],
@@ -266,9 +264,10 @@ pub struct Facts<'a> {
     pub lki: &'a [gx_state::store::d01_store_identity_zones::Lki],
     /// The combat header (10): its row count bounds [`Self::combatants`].
     pub combat: &'a [u8],
-    /// The combatant rows (10): a static filter that tests whom an attacker
-    /// attacks (CR 508.1b) reads the seat here.
+    /// The combatant rows (10): static filters reading attacked seat (CR 508.1b).
     pub combatants: &'a [Combatant],
+    /// The block pairs (10): static filters reading blocked-by (CR 509.1h).
+    pub block_pairs: &'a [BlockPair],
     /// The copy-exception patch pool (11): layer 0 and sublayer 1a walk a
     /// `CopyVal`'s patch chain here (CR 707.9b).
     pub patches: &'a [Patch],
@@ -288,14 +287,17 @@ pub trait Source {
     /// The fields views read.
     fn facts(&self) -> Facts<'_>;
 
-    /// The shield pool's free mask (set = free) and rows (07), without
-    /// building [`Facts`]: a caller that reads only these (the cleanup's
-    /// `ShieldEnd` walk, `gx_core::control::leave::shield_ends`) pays two
-    /// loads. The default builds [`Facts`]; a store overrides it with its
-    /// own two fields.
+    /// The shield pool's free mask (set = free) and rows (07), without building
+    /// [`Facts`]: a caller that reads only these pays two loads.
     fn shields_live(&self) -> (&[u32], &[gx_state::store::d07_replacement::Shield]) {
         let f = self.facts();
         (f.shields_free, f.shields)
+    }
+
+    /// The active seat (13-seat-header byte 2), without building [`Facts`].
+    #[inline]
+    fn active_seat(&self) -> u8 {
+        self.facts().active
     }
 }
 
@@ -548,10 +550,8 @@ fn check(facts: &Facts<'_>, parts: &Parts<'_>, work: &WalkParts<'_>) -> Result<(
     }
 }
 
-/// Refreshes view `v` if stale, after the views it depends on, in dependency
-/// order (D4; 06 "Flow"). Returns what it did. A failed refresh leaves the
-/// view stale (F4). Each view's module reads it after a pull
-/// (`sba_cand::pull`, `chars::get`, `ce::entries`).
+/// Refreshes view `v` if stale, after its dependencies (D4; 06 "Flow").
+/// A failed refresh leaves `v` stale (F4).
 pub fn pull<G, D, P, W>(
     g: &G,
     d: &mut D,

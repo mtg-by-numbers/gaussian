@@ -157,6 +157,13 @@ fn source_attacking() {
     assert_eq!(lower_cond(c), Ok(StaticCond::SourceAttacking));
 }
 
+/// CR 506.6, 611.3a: "as long as it's attacking alone".
+#[test]
+fn source_attacking_alone() {
+    let c = r#"{"kind":"ObjectMatches","args":{"object":{"kind":"Source"},"filter":{"kind":"State","args":"AttackingAlone"}}}"#;
+    assert_eq!(lower_cond(c), Ok(StaticCond::SourceAttackingAlone));
+}
+
 /// CR 102.1, 500.1, 611.3a: "during your turn" is the controller being the
 /// active player; another player's turn keeps the kind refusal.
 #[test]

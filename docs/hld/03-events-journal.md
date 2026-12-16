@@ -939,6 +939,165 @@ Per-object marks have their own readers: `damage_seats` scans the used link rows
 Not built: per-object this-turn marks for saddled, crewed, blocked and became-a-target (the registry holds
 damage, cast-this-turn, read-ahead, play-permit and mode marks), and a history measure for "spells cast this turn" and for attackers.
 
+## Pair and per-object combat history reads
+
+A design note for #2365, before any code (owner, 12-16): which reads of "what happened to this object" a
+card asks for, which of them serve cards, and where each one lives. It applies the placement rule of the
+worked example above: the module map gives the store's history to `gx-state`'s `event` and `facts`
+([00-overview](00-overview.md), module map rows `event` and `facts`) and the engine's per-turn marks to
+the `gx-core::marks` registry. Nothing here is built yet.
+
+| Read | Cards that compile in full with it | Home | New store bytes |
+|---|---|---|---|
+| a creature dealt damage by a given object this turn (a pair) | 25 | links-pool row, new per-turn id | 0 |
+| a creature that dealt damage to a player this turn | 8 | links-pool row (existing combat id, new any-damage id) | 0 |
+| blocked by a given creature this combat (a pair) | 1 | existing block pairs and departed-blocker LKI | 0 |
+| creatures of a type attacked this combat | 1 | read at the attack, no record | 0 |
+| attacked or blocked this combat (per object) | 0: dropped | two facts-word bits, when a card needs them | 0 |
+
+### Census
+
+Measured at `60c05a47e` with `gx-census` on the pinned release `faces-oracle-20261126100203-s240-g0.22.0-r4`
+(`crates/gx-front/src/ogram.rs:35`): 32,722 cards in `verdicts.tsv`. A read is matched on the IR tree of
+the `EventHistory` it lowers, not on card text. A card **compiles in full** with a read when every history
+tree it has is of the read's shape and every refusal it has is one the read removes
+(`ObjectFilter::Condition`, `ObjectRef::Candidate`, `HistoryWindow::ThisCombat`). Thirteen cards refuse on
+`HistoryWindow::ThisCombat` at this commit (nine at `03e4fdc3e`, the 12-16 census): twelve are below, and
+one is melee's count of players attacked, a per-seat read (`BatchPer::Defender`, `engine:mechanic Melee`),
+not a pair fact.
+
+<details>
+<summary>Every read the census found: 8 rows</summary>
+
+| Read | IR shape (`EventHistory`) | Cards | In full | Other refusals of the rest (cards) |
+|---|---|---|---|---|
+| damaged by the ability's source this turn | `Damage { sources: SameObject(Source), recipients: Objects(SameObject(Candidate)) }`, `ThisTurn` | 28 | 20 | `ReplacementActive::Battlefield` 4, `ObjectAction::Regenerate` 1, `BattlefieldState::Changes` 1, `Layout::flip` 1, `ObjectSet::FromHistoryDestinations` 1 |
+| damaged by the object the source is attached to | the same with `sources: SameObject(AttachedTo(Source))` | 4 | 2 | `EventSpec::WithOtherObject` 1, `ObjectRef::EventOther` 1, `ReplacementActive::Battlefield` 1 |
+| the candidate damaged the event's object | `sources: SameObject(Candidate)`, `recipients: Objects(SameObject(EventSubject))` | 3 | 2 | `ObjectRef::Bound` 1, `Instruction::ForEachObject` 1 |
+| damaged by a target | `sources: SameObject(Target(0))` | 2 | 1 | `ObjectAction::Regenerate` 1 |
+| the candidate dealt damage to a player | `sources: SameObject(Candidate)`, `recipients: Players(..)`, kind `Any` (7) or `Combat` (2) | 9 | 8 | `BattlefieldState::Changes` 1 |
+| attacked or blocked this combat, one object | `Object { event: Attacks or Blocks, objects: SameObject(Candidate) }`, `ThisCombat` | 9 | 0 | `TurnPoint::CombatEnds` 7, `Operation::PutCountersCapped` 4, `Duration::EndOfCombat` 1, `CounterName::VelocityCounter` 1, `ObjectState::ControlledSinceTurnBegan` 1, `AttackDefenders::Objects` 1, `Duration::DuringNextTurn` 1 |
+| blocked by, or blocked, a given creature this combat | `Pair { event: BecomesBlockedBy, objects: SameObject(Candidate), others: SameObject(Target(0)) }`, `ThisCombat`; one card reads its own blocks | 2 | 1 | `TurnWindow::Combat` 1 |
+| creatures of a type attacked this combat | `Object { event: Attacks, objects: Subtype(..) }`, `ThisCombat`, two of them | 2 | 1 | the other card is the per-object row's |
+
+</details>
+
+The four damage-pair rows are one read (37 cards, 25 in full); the 9 player rows are another. The
+per-object combat row compiles nothing on its own: 7 of its 9 cards also need the end of combat as a
+trigger point, `TurnPoint::CombatEnds`, which refuses 104 cards and is the only refusal of 60. That point is
+not a history read and gets its own issue. The this-turn block pairs ("blocked by a creature of a kind this
+turn", 11 cards, 3 in full) read a filter on the other object at the block and are not designed here.
+
+### What each read needs
+
+**A damage pair** (CR 120.3, 120.2a). Bit 54 of the facts word says an object was dealt damage this turn,
+not by what, so the read needs one record per (source, recipient) pair. The home is a per-turn row of the
+links pool under a new id `DAMAGE_PAIR` (`0x7E0B`, free in `gx-core/src/marks.rs:40`'s range): owner the
+source's `ObjRef`, value the recipient's 16-bit link tag (`gx-core/src/trigger/link.rs:52`), written by
+`LinkSet` with `LINK_BY_VALUE` (`gx-state/src/event/emit/link.rs:17`) so each recipient keeps its own row.
+It is the shape of the combat-damage seat record `DAMAGE_SEAT` (`marks.rs:82`), written beside the damage
+row in the same batch (`gx-core/src/act/toxic.rs:127`). Rejected: a journal scan (the `NoJournal` and
+`Undo` modes that search and the bench run keep no history to scan), a new store region (the four-seat
+store has 1,344 B left, [01](01-store-identity-zones.md#byte-ledger)) and a per-object field (a pair has
+no bound per object).
+
+<details>
+<summary>The damage pair, item by item: 6 rows</summary>
+
+| Item | Design |
+|---|---|
+| writer | `gx-core::act::damage_results` (`act.rs:462`), for each positive damage row to an object from a permanent: one load of a program fact, and only in a program that reads a pair a `LinkSet` row in the same batch. `MAX_RESULTS` (`act.rs:442`) is 5: a row makes at most 4 results today (counters, a deathtouch mark, loyalty or defense removed, lifelink), 5 with the `wither-also-marks-damage` engine point, so the slice raises it to 6. `DamageDealt`'s write-set (`docs/hld/spec/events.toml:276`) does not change. |
+| reader | an atom answered in `gx-core` before the filter runs, as `BLOCKED_BY_SOURCE` is (`gx-core/src/control/combat/mod.rs:553`): per candidate, first bit 54 `WAS_DEALT_DAMAGE_THIS_TURN` (one load; clear means no scan), then one pass over the used link rows for (owner, `DAMAGE_PAIR`, tag). The 20 cards of the first slice read it in a dies trigger's look-back state (CR 603.10a), before the batch writes anything. |
+| size at four seats | 8 B a row in the existing pool of S/2 = 320 rows that CR 607 links and every engine mark share (01, links pool row; 2,600 B), so 0 new bytes. Rows a turn: the distinct (permanent source, damaged object) pairs of a program with a reader; a combat writes at most two a block pair, and there are at most 160 block pairs (01, block pairs row), so the worst case is over the pool. A full pool is a counted capacity stall (`Capacity::Links`, `link.rs:138`), never a dropped row; per-turn ids are never reclaimed (`link.rs:82` reclaims only ids from `0x7F00` and card links). The first slice measures the peak live rows over the soak and commander-policy runs and states it. |
+| clears | `clear_turn_marks` frees every per-turn row as the next turn begins (`gx-core/src/control/activate/costs/loyalty.rs:374`, the per-turn test at `:434`), not at cleanup: a creature that dies in the cleanup step (CR 514.3a) still reads the turn. A zone move frees nothing. |
+| last-known information | a row names both objects by reference, so a source or recipient that has left still matches by the reference its event or LKI holds until the sweep; the new object a move makes has a new incarnation and never matches (CR 400.7, 608.2h). The tag keeps 4 incarnation bits, as every tag-valued mark does: an alias needs one slot reused 16 times in a turn (`INFERRED`: never seen). The id joins `TAG_VALUED` (`marks.rs:363`) so the blob's canonical order rewrites the value (`gx-blob/src/canon/rewrite.rs:29`). |
+| hot path | a program with no reader pays one fact load per damage row. With one: one `LinkSet` (a scan of the pool's free bitmap, 8 B and a free word journalled) per damage row to an object, and per filtered candidate one load plus a pool pass only when bit 54 is set. |
+
+</details>
+
+**A player damaged by the candidate** (CR 120.3a). A seat mask per source, 8 bits at eight seats: more
+than the facts word's 6 free bits (58 to 63, `gx-state/src/facts.rs:157`), so a per-turn row like the pair.
+
+- Combat damage is already recorded: `DAMAGE_SEAT` and its reader `damage_seats` (`marks.rs:606`). The 2
+  combat cards need lowering only.
+- Any damage takes a new id `DAMAGE_SEAT_ANY` (`0x7E0C`), written at the same point
+  (`toxic::seat_results`, `toxic.rs:74`) behind the same gate: one row per source that dealt damage to a
+  player this turn, at most one a permanent.
+- It clears, outlives a departure and costs as the pair does. `gx-encode`'s seat-relative rewrite of
+  seat-mask marks (`gx-encode/src/view/grants_links.rs:270`) takes the id.
+
+**Blocked by a given creature this combat** (CR 509.1h, 506.4). The engine already keeps this pair.
+
+- Where: the block pairs while both are in combat (`docs/hld/layouts/10-block-pair.toml`); a departed
+  blocker's attackers in its LKI spill (`lki_spill_kind::BLOCKING`, `facts.rs:92`, written by
+  `gx-state/src/event/emit/triggers/spill/attached.rs:187`); read by `Filter::BlockedBy`
+  (`gx-ir/src/filter.rs:394`).
+- Needed: the lowering, and the LKI branch for a target. The card destroys its target and then reads it,
+  so the blocker has left; today only the source takes that branch (`combat/mod.rs:588`, `src && ...`).
+- No storage and no clear of its own: the table clears at CR 511.3.
+- Gap, stated in the rules doc: an attacker removed from combat after it was blocked has lost its pair
+  (`emit/combat.rs:647`) and is not matched.
+
+**Creatures of a type attacked this combat** (CR 508.1, 603.4). The one card asks it as the intervening
+"if" of a trigger on its controller's attack. As for pack tactics (#3653), it is read once at the attack,
+over the attacking creatures its controller controls, and not again on resolution: an attack that happened
+stays true. No storage. Whether one object of both types meets both halves is the slice's to settle with a
+CR id (`INFERRED`: two objects).
+
+**Attacked or blocked this combat, per object** (CR 506.4, 508.1, 509.1, 511.3). What exists does not
+answer it:
+
+- `ATTACKED_SEAT` (`facts.rs:173`) outlives a removal from combat but is 0 for an attack on a planeswalker
+  or a battle; bit 55 spans every combat of the turn; a combatant row is zeroed when its creature is
+  removed from combat (`emit/combat.rs:8`).
+- It would take two facts bits, 58 attacked this combat and 59 blocked this combat (0 new bytes), set by
+  the `DeclareAttacker` and `DeclareBlocker` folds: one OR in each.
+- They would stay through CR 511.3 so the end of combat step reads them (CR 511.2), clear as the next
+  combat begins (`emit/combat.rs:594`), as a turn begins and on a zone move, and go into the LKI facts spill
+  as bits 53 to 57 do.
+- It serves **0 cards** alone and is dropped from the split. It comes back as a few lines in the first
+  slice of the end-of-combat trigger point that needs it (1 card with that point, 5 with
+  `Operation::PutCountersCapped` too).
+- The read of the creatures the source itself blocked this combat also serves 0 alone (it needs `TurnWindow::Combat`); then
+  `Filter::BlockedBy` over the source's LKI answers it.
+
+### Protected changes
+
+| Change | Slice | Protected path | Why it needs the owner |
+|---|---|---|---|
+| `Filter::WasDealtDamageBy(ObjRef)`, `Filter::DealtDamageTo(ObjRef)`, `Filter::DealtDamageToPlayer { players: Relation, combat: bool }` | PR 1, 3, 2 | `crates/gx-ir/src/filter.rs` | appended variants: exempt from `owner-ok` when nothing else in the file changes (#3486); listed for approval |
+| the blob schema version | PR 1, 2 | none | D17: a new history fact in the blob bumps it (`INFERRED` that a new per-turn link id is one; owner to confirm) |
+| bits 58 and 59 in the facts word's note | dropped read only | `docs/hld/layouts/01-slot-facts.toml` | a layout note; not in any slice below |
+
+No slice below changes a store layout, `crates/gx-state/src/store.rs`, `crates/gx-state/src/event.rs` or
+`docs/hld/spec/events.toml`: `LinkSet` (ordinal 55) and its `LINK` write-set exist, and the new rows are
+separate events in the damage batch, as `DAMAGE_SEAT`'s is. PR 1 and PR 2 change `gx-core`'s damage path,
+which the bench builds: each needs `benched=true` with its rows.
+
+### PR split
+
+Ordered by cards served per line. Line counts are estimates from the slices that added the this-turn bits
+(#3886, 677 lines) and `Filter::BlockedBy` (#5681, 667 lines); each slice's own census test proves its
+count.
+
+<details>
+<summary>Five slices, each under 600 lines: 5 rows</summary>
+
+| PR | Scope | Lines | Cards | Cards per 100 lines |
+|---|---|---|---|---|
+| 1 | `DAMAGE_PAIR` in the marks registry and `TAG_VALUED`, the writer in `damage_results` behind a new `Program` fact (a default body and a line in `forward_program!`), the core-answered atom, `Filter::WasDealtDamageBy(Source)`, the lowering of the source-shape tree for a dies trigger's event object in `gx-front`'s `m1_z12` lane (`crates/gx-front/src/lower/lanes/m1_z12.rs:197`), two scenarios (a death after damage this turn; none after a move made a new object), the peak-rows measure | about 560 | 20 | 3.6 |
+| 2 | the player read: lowering onto `DAMAGE_SEAT` for combat damage, `DAMAGE_SEAT_ANY` for any damage, `Filter::DealtDamageToPlayer`, one scenario each | about 400 | 8 | 2.0 |
+| 3 | the other pair shapes: `WasDealtDamageBy(AttachedToSource)`, `WasDealtDamageBy(Target(0))` and `DealtDamageTo(EventSubject)`, on PR 1's rows | about 350 | 5 | 1.4 |
+| 4 | blocked by a given creature this combat: the lowering onto `Filter::BlockedBy(Target(0))` and the departed-target LKI branch | about 180 | 1 | 0.6 |
+| 5 | creatures of a type attacked this combat, read at the attack | about 220 | 1 | 0.5 |
+
+</details>
+
+If PR 1 runs over 600 lines, its first half is the writer, the registry rows and the reader with unit tests
+(no card), and its second the IR, lowering and scenarios; they land back to back. Dropped: the per-object
+attacked-or-blocked read and the read of the creatures the source blocked (0 cards each alone),
+and melee's count (a per-seat read).
+
 ## How the reference engines do it
 
 ![Event kinds declared per engine, gaussian highlighted.](img/03-event-kinds.svg)

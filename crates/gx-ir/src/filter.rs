@@ -131,6 +131,11 @@ pub enum ObjRef {
     /// The object the trigger's event is about, as it last existed when it
     /// has left its zone (CR 603.2, 608.2h): "that creature".
     EventSubject,
+    // #5518 (CR 115.1, 707.10d)
+    /// The only target of the spell the trigger's event names, an object
+    /// (CR 115.1, 608.2b): "the sole target of that spell". It reads nothing
+    /// when the spell has no target, more than one, or a player.
+    EventSpellSoleTarget,
 }
 
 /// One player the ability names.
@@ -382,6 +387,15 @@ pub enum Filter {
     /// The creature had to attack this combat: an effect required it to attack
     /// when attackers were declared (CR 506.7).
     HadToAttack,
+    // #5626 blocked-by filter (D-LABEL append)
+    /// The attacking creature is blocked by the referenced blocker (CR 509.1h,
+    /// 509.2, 608.2h), using the blocker's last-known combat pairing when it
+    /// has left the battlefield while the attacker remains blocked in combat.
+    BlockedBy(ObjRef),
+    // #4971 (D-LABEL append)
+    /// An ability of the permanent was activated this turn (CR 700.10): a
+    /// mana ability is not counted yet, a loyalty ability is.
+    ActivatedThisTurn,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

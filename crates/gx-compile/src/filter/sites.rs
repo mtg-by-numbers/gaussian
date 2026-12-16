@@ -131,7 +131,8 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             | atom::ENTERED_THIS_TURN
             | atom::WAS_DEALT_DAMAGE_THIS_TURN
             | atom::ATTACKED_THIS_TURN
-            | atom::DEALT_DAMAGE_THIS_TURN => return None,
+            | atom::DEALT_DAMAGE_THIS_TURN
+            | atom::ACTIVATED_THIS_TURN => return None,
             atom::COUNTERS => "counters",
             atom::WORN => "attachment state",
             atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_TO_TARGET => "an attachment",
@@ -140,6 +141,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             | atom::ATTACKED_CONTROLLER_THIS_COMBAT => "the attacked player",
             atom::UNBLOCKED => "unblocked attackers",
             atom::HAD_TO_ATTACK => "attackers that had to attack",
+            atom::BLOCKED_BY_SOURCE | atom::BLOCKED_BY_TARGET => "blocking creatures",
             atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
             atom::DEALT_TO_CONTROLLER => "damage by the source",
             atom::EVENT_OBJECT => "the event's object",

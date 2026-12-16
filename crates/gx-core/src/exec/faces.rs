@@ -296,7 +296,7 @@ impl Exec<'_> {
         let op = ins.op;
         let [a, b, c] = ins.args;
         self.need_flush(pc)?;
-        let to = op == Opcode::CopyStackObjectTo;
+        let to = matches!(op, Opcode::CopyStackObjectTo | Opcode::CopyStackObjectFor);
         // CR 707.10d, 707.10e: the copy of `TO` waits for its target's legality.
         if to && !self.copy_legal(routine, ins, pc)? {
             return Ok(());
@@ -308,7 +308,12 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
-        let who = if to { Self::copy_controller() } else { c };
+        // `FOR` holds the controller in its own register on entry (CR 112.2).
+        let who = match op {
+            Opcode::CopyStackObjectTo => Self::copy_controller(),
+            Opcode::CopyStackObjectFor => a,
+            _ => c,
+        };
         let Some(who) = self.val(routine, who, pc, op)? else {
             self.kill(a);
             return Ok(());

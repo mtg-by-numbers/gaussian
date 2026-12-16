@@ -537,9 +537,11 @@ fn push_static_parts(
         }
         if p.op.is_pt_count() || walk_full {
             flags |= flag::FULL_WALK;
-            // CR 903.8: a count of commander casts moves with the seat's record.
+            // CR 903.8, 500.4: a count of commander casts or of a this-turn
+            // tally moves with the seat's record; a layer-7a size reads it too.
             if p.reads_commander_casts()
                 && !gx_state::mutant::on("commander-casts-static-not-rewalked")
+                && !(p.cda && gx_state::mutant::on("size-tally-not-rewalked"))
             {
                 b.dyn_codes |= head::dyn_code::TURN_HISTORY;
             }

@@ -54,7 +54,14 @@ pub(super) const ROOT: u16 = u16::MAX;
 /// nothing below it is saved.
 pub(super) const NO_SNAP: u16 = u16::MAX - 1;
 
-/// One saved point.
+/// Reusable `'static` store/derived/code buffers for one snapshot slot.
+pub(crate) struct SnapBuf {
+    g: Box<St>,
+    d: Box<Dv>,
+    codes: Box<[u32; CODES]>,
+}
+
+/// One saved point's metadata (the heavy buffers live in [`SnapBuf`]).
 pub(super) struct Snap<P> {
     /// The held world it belongs to (its world index).
     world: u32,
@@ -70,9 +77,7 @@ pub(super) struct Snap<P> {
     pub(super) spent: u32,
     /// Every seat's walk policy at the point.
     pols: [P; SEATS],
-    /// The point's legal list, `n` codes long.
-    pub(super) codes: Box<[u32; CODES]>,
-    /// Its length.
+    /// The point's legal list length.
     pub(super) n: usize,
     /// The point's candidates.
     pub(super) cands: Cands,
@@ -81,8 +86,6 @@ pub(super) struct Snap<P> {
     /// Live snapshots saved from this one: a slot with any is never evicted,
     /// so no live snapshot's parent is ever reused.
     kids: u16,
-    g: Box<St>,
-    d: Box<Dv>,
 }
 
 /// Index size for `cap` slots: `2 x cap` rounded up to a power of two.
@@ -103,6 +106,7 @@ fn snap_hash(world: u32, parent: u16, edge: u32, mask: usize) -> usize {
 /// held world's count (worlds past [`MAX_HELD`] never resume).
 pub(super) struct Snaps<P> {
     slots: Vec<Snap<P>>,
+    bufs: Vec<SnapBuf>,
     /// Open-addressed hash table (`slot index` or `NO_SNAP`), `2 x cap`
     /// rounded up to a power of two long, grown only; `mask` is the length in
     /// use, less one.
@@ -125,6 +129,7 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
     pub(super) fn new() -> Self {
         Self {
             slots: Vec::new(),
+            bufs: Vec::new(),
             index: Box::new([]),
             mask: 0,
             used: 0,
@@ -135,15 +140,23 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
         }
     }
 
+    /// Swaps the reusable heavy snapshot buffers with `bufs`, resetting live
+    /// slot occupancy.
+    pub(super) fn swap_bufs(&mut self, bufs: &mut Vec<SnapBuf>) {
+        core::mem::swap(&mut self.bufs, bufs);
+        self.used = 0;
+        self.cap = 0;
+    }
+
     /// Empties the pool and sizes it for a search: `cap` slots, grown (inside
     /// `alloc_scope!(search.fork)`) when fewer are held. `base` fills a new
     /// slot's policies.
     pub(super) fn reserve(&mut self, cap: u16, quota: u16, base: &P) {
-        if self.slots.len() < usize::from(cap) {
+        let want = usize::from(cap);
+        if self.slots.len() < want {
             gx_alloc::alloc_scope!(search.fork);
-            self.slots
-                .reserve_exact(usize::from(cap) - self.slots.len());
-            while self.slots.len() < usize::from(cap) {
+            self.slots.reserve_exact(want - self.slots.len());
+            while self.slots.len() < want {
                 self.slots.push(Snap {
                     world: 0,
                     parent: NO_SNAP,
@@ -152,13 +165,21 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
                     ord: 0,
                     spent: 0,
                     pols: core::array::from_fn(|_| base.clone()),
-                    codes: Box::new([0u32; CODES]),
                     n: 0,
                     cands: Cands::default(),
                     plans: Plans::default(),
                     kids: 0,
+                });
+            }
+        }
+        if self.bufs.len() < want {
+            gx_alloc::alloc_scope!(search.fork);
+            self.bufs.reserve_exact(want - self.bufs.len());
+            while self.bufs.len() < want {
+                self.bufs.push(SnapBuf {
                     g: Box::new(St::EMPTY),
                     d: Box::new(Dv::ZERO),
+                    codes: Box::new([0u32; CODES]),
                 });
             }
         }
@@ -201,6 +222,12 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
         &self.slots[usize::from(i)]
     }
 
+    /// Snapshot `i`'s saved legal codes slice (`..n`).
+    pub(super) fn codes(&self, i: u16) -> &[u32] {
+        let idx = usize::from(i);
+        &self.bufs[idx].codes[..self.slots[idx].n]
+    }
+
     /// Saves the world as it stands, reached from `parent` by `edge` in world
     /// `world`, with the point `(dec, codes, cands, plans)`, the policies and
     /// the two counters. A world at its quota (or a full pool) replaces its
@@ -239,17 +266,19 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
             }
             v
         };
-        let s = &mut self.slots[usize::from(i)];
+        let idx = usize::from(i);
+        let s = &mut self.slots[idx];
+        let b = &mut self.bufs[idx];
         (s.world, s.parent, s.edge) = key;
         s.kids = 0;
-        fk::fork(&w.g, &w.d, &mut s.g, &mut s.d);
+        fk::fork(&w.g, &w.d, &mut b.g, &mut b.d);
         for (q, p) in s.pols.iter_mut().zip(pols) {
             q.fork_from(p);
         }
         let (dec, codes, cands, plans) = point;
         s.dec = Some(dec);
         s.n = codes.len().min(CODES);
-        s.codes[..s.n].copy_from_slice(&codes[..s.n]);
+        b.codes[..s.n].copy_from_slice(&codes[..s.n]);
         s.cands = *cands;
         s.plans = *plans;
         (s.ord, s.spent) = counters;
@@ -326,8 +355,10 @@ impl<P: Clone + gx_policy::Policy> Snaps<P> {
     /// store and `derived` copied back, the list tag cleared (as a held copy
     /// clears it), every seat's policy copied.
     pub(super) fn restore(&self, i: u16, w: &mut World, pols: &mut [P; SEATS]) {
-        let s = &self.slots[usize::from(i)];
-        fk::fork(&s.g, &s.d, &mut w.g, &mut w.d);
+        let idx = usize::from(i);
+        let s = &self.slots[idx];
+        let b = &self.bufs[idx];
+        fk::fork(&b.g, &b.d, &mut w.g, &mut w.d);
         legal::clear_tag(&mut w.x.legal_tag);
         for (p, q) in pols.iter_mut().zip(&s.pols) {
             p.fork_from(q);

@@ -48,6 +48,9 @@ const DISCARD: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Discard":{"count"
 /// `540693f3`: sacrifice a creature.
 const SACRIFICE: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Sacrifice":{"choose":{"Exactly":{"args":1,"kind":"Constant"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}}]},"optional":false,"repetition":"Once"}}"#;
 
+/// `c82cc78b`: "sacrifice X creatures", the X announced with the spell.
+const SACRIFICE_X: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Sacrifice":{"choose":{"Exactly":{"kind":"AnnouncedX"}},"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}}}]},"optional":false,"repetition":"Once"}}"#;
+
 const RANDOM: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":true}}]},"optional":false,"repetition":"Once"}}"#;
 
 const LIFE: &str = r#"{"AdditionalCost":{"cost":{"parts":[{"Life":{"args":3,"kind":"Constant"}}]},"optional":false,"repetition":"Once"}}"#;
@@ -358,4 +361,13 @@ fn the_shared_cost_lowering_still_refuses_an_x_discard_and_an_x_exile() {
         let c = json(&format!(r#"{{"parts":[{part}]}}"#));
         assert_eq!(gx_front::lower::ability::cost(&c).expect_err("refused"), why);
     }
+}
+
+/// `c82cc78b`: "sacrifice X creatures" is one `SacrificeX` part (CR 107.3a, 701.21a).
+#[test]
+fn sacrifice_x_lowers_to_a_sacrifice_x_part() {
+    let Casting::AdditionalCost(c) = lowered(SACRIFICE_X) else {
+        panic!("not an additional cost")
+    };
+    assert!(matches!(c.parts.as_slice(), [CostPart::SacrificeX { .. }]));
 }

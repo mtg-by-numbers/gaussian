@@ -602,12 +602,9 @@ pub(crate) fn try_next_except<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             if let Some((s, i)) = act_::try_first_sacrificing(cx, seat, bar, &pips, admit)? {
                 return Ok(Auto::Activate(s, i));
             }
-            // Then a source that costs mana: its payers first, then it; last
-            // a mana ability that gives up an object it chooses.
-            if let Some((s, i)) = act_::try_first_filter(cx, seat, bar, &pips, admit)? {
-                return Ok(Auto::Activate(s, i));
-            }
-            if let Some((s, i)) = act_::try_first_chosen(cx, seat, bar, &pips, admit)? {
+            // Then a source that costs mana (filter) or gives up a chosen object,
+            // sharing one full potential walk.
+            if let Some((s, i)) = act_::try_first_filter_or_chosen(cx, seat, bar, &pips, admit)? {
                 return Ok(Auto::Activate(s, i));
             }
             tap_last::step(cx, seat, &pips, bar, admit)

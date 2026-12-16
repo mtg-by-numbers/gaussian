@@ -96,20 +96,20 @@ fn match_one(inst: &Value) -> Option<Value> {
 }
 
 fn map_vec(xs: &[Value], f: fn(&Value) -> Option<Value>) -> Option<Vec<Value>> {
-    let mut hit = false;
-    let out = xs
-        .iter()
-        .map(|x| f(x).inspect(|_| hit = true).unwrap_or_else(|| x.clone()))
-        .collect();
-    hit.then_some(out)
+    let mut out: Option<Vec<Value>> = None;
+    for (i, x) in xs.iter().enumerate() {
+        if let Some(new) = f(x) {
+            out.get_or_insert_with(|| xs.to_vec())[i] = new;
+        }
+    }
+    out
 }
 
 fn walk(v: &Value) -> Option<Value> {
     match v {
         Value::Obj(m) => {
-            let mut out = m.clone();
-            let mut changed = false;
-            for (k, x) in &mut out {
+            let mut out: Option<Vec<(String, Value)>> = None;
+            for (i, (k, x)) in m.iter().enumerate() {
                 let inner = walk(x);
                 let base = inner.as_ref().unwrap_or(x);
                 let again = (k == "instructions")
@@ -117,11 +117,10 @@ fn walk(v: &Value) -> Option<Value> {
                     .flatten()
                     .map(Value::Arr);
                 if let Some(new) = again.or(inner) {
-                    *x = new;
-                    changed = true;
+                    out.get_or_insert_with(|| m.clone())[i].1 = new;
                 }
             }
-            changed.then_some(Value::Obj(out))
+            out.map(Value::Obj)
         }
         Value::Arr(xs) => map_vec(xs, walk).map(Value::Arr),
         _ => None,

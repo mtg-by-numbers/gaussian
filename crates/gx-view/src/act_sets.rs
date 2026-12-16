@@ -547,11 +547,13 @@ pub struct Set<'v> {
 
 impl Set<'_> {
     /// Bit `k` set when [`Self::word`] `k` is not zero.
+    #[inline]
     pub fn mask(&self) -> u64 {
         self.mask
     }
 
     /// Word `k`: bit `b` is slot `32 k + b`.
+    #[inline]
     pub fn word(&self, k: usize) -> u32 {
         self.bytes
             .get(4 * k..4 * k + 4)
@@ -579,12 +581,14 @@ impl Set<'_> {
 
 /// `seat`'s activators (`mana` false) or mana sources (`mana` true), empty
 /// for a seat past N. Current after a pull of `sba_cand`.
+#[inline]
 pub fn set<'v>(v: &View<'v>, seat: usize, mana: bool) -> Set<'v> {
     set_k(v, seat, if mana { v.n } else { 0 })
 }
 
 /// `seat`'s activators with a non-mana ability (CR 602.1, 605.1a), empty
 /// for a seat past N. Current after a pull of `sba_cand`.
+#[inline]
 pub fn nonmana<'v>(v: &View<'v>, seat: usize) -> Set<'v> {
     set_k(v, seat, 2 * v.n)
 }
@@ -592,6 +596,7 @@ pub fn nonmana<'v>(v: &View<'v>, seat: usize) -> Set<'v> {
 /// Slot `si`'s ability masks `[non-mana, mana, {T}]`: bit `i` of each for
 /// ability `i` of the face its activator set membership was classified
 /// from; zero for a slot in no set. Current after a pull of `sba_cand`.
+#[inline]
 pub fn masks(v: &View<'_>, si: usize) -> [u8; 3] {
     let at = 3 * v.n * (v.s / 8 + 8) + 3 * si;
     v.mana_potential
@@ -602,6 +607,7 @@ pub fn masks(v: &View<'_>, si: usize) -> [u8; 3] {
 
 /// `seat`'s mana sources (`mana` true) or activators with a non-mana
 /// ability: the sets the priority listing walks.
+#[inline]
 pub fn walked<'v>(v: &View<'v>, seat: usize, mana: bool) -> Set<'v> {
     if mana {
         set(v, seat, true)
@@ -613,6 +619,7 @@ pub fn walked<'v>(v: &View<'v>, seat: usize, mana: bool) -> Set<'v> {
 /// The abilities of slot `si` the listing of mana (`mana` true) or non-mana
 /// abilities decodes: its mask for the class, less the `{T}` ones when the
 /// store says it is `tapped` (CR 602.5a, 107.5).
+#[inline]
 pub fn to_decode(v: &View<'_>, si: usize, mana: bool, tapped: bool) -> u8 {
     let [nonmana, mana_m, tap] = masks(v, si);
     (if mana { mana_m } else { nonmana }) & if tapped { !tap } else { 0xFF }
@@ -692,6 +699,7 @@ pub fn face_down<'v>(v: &View<'v>) -> Set<'v> {
 }
 
 /// Set `base + seat`; an empty set reads its word mask only.
+#[inline]
 fn set_k<'v>(v: &View<'v>, seat: usize, base: usize) -> Set<'v> {
     let none = Set {
         bytes: &[],

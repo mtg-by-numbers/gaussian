@@ -71,9 +71,10 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::Fights",
     // "Whenever this Vehicle becomes crewed" (CR 702.122e), `TriggerEvent::Crewed`.
     "ObjectEvent::Crewed",
-    // Transform and convert (CR 701.27a, 701.28a, 712.6), `lower::transform`.
+    // Transform and convert (CR 701.27a, 701.28a, 712.6, 712.11a), `lower::transform`, `lower::library`.
     "ObjectEvent::Transforms",
     "ObjectState::Transformed",
+    "BattlefieldState::Transformed",
     // Attachment state (CR 301.5, 303.4, 700.9), `lower::transform::state`.
     "ObjectState::Equipped",
     "ObjectState::Enchanted",
@@ -81,6 +82,10 @@ pub const LOWERED: &[&str] = &[
     "ObjectState::Unblocked",
     // "Had to attack this combat" (CR 506.7), `lower::transform::state`.
     "ObjectState::HadToAttack",
+    // "Was activated this turn" (CR 700.10), `lower::transform::activated`.
+    "ObjectFilter::History",
+    "ObjectHistory::AbilityActivated",
+    "ObjectWindow::ThisTurn",
     "KeywordAction::Transform",
     "KeywordAction::Convert",
     "PlayerEvent::GainsLife",
@@ -98,6 +103,8 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::CommitsCrime",
     // "Whenever you expend N" (CR 700.14), `TriggerEvent::Expends`.
     "PlayerEvent::Expends",
+    // "Whenever you face a dilemma" (CR 700.17), `TriggerEvent::FacesDilemma`.
+    "PlayerEvent::FacesDilemma",
     // "Whenever you get {E}" (CR 107.14), `TriggerEvent::GetsEnergy`.
     "PlayerEvent::GetsEnergy",
     "PlayerEvent::Draws",
@@ -237,6 +244,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::OwnedBy",
     "ObjectFilter::SameObject",
     "ObjectFilter::AttachedTo",
+    "ObjectFilter::BlockedByObject",
     "ObjectFilter::SharesNameWith",
     "ObjectFilter::Property",
     "ObjectFilter::Token",

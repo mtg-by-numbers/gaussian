@@ -80,6 +80,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if fresh {
             self.spills_counters(&mut spills, named)?;
             self.spills_attached(&mut spills, named)?;
+            self.spills_blocking(&mut spills, named);
         }
         self.spills_save(&mut spills, Some((row, fresh)), facts, ev.batch)?;
         self.patch_hold_save(

@@ -480,7 +480,8 @@ fn non_mana_additional(cost: &Value) -> Result<Casting, Refusal> {
             // CR 107.3a: "pay X life", the X announced with the spell.
             CostPart::PayLife(gx_ir::value::Value::X)
             | CostPart::DiscardX { .. }
-            | CostPart::ExileX { .. } => other += 1,
+            | CostPart::ExileX { .. }
+            | CostPart::SacrificeX { .. } => other += 1,
             CostPart::TapUntapped {
                 count,
                 set:

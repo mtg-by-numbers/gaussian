@@ -439,7 +439,7 @@ fn combat_req_flags(s: &StaticAbility) -> Result<u8, Refusal> {
         crate::combat::is_attack_where,
         "engine:attack where condition",
     )?;
-    Ok(lure | other | at)
+    Ok(lure | other | at | crate::combat::alone_flags(s)?)
 }
 
 /// The condition code and argument of a static ([`StaticRow::cond`]).
@@ -459,6 +459,7 @@ fn cond_arg(
         Some(StaticCond::SourceUntapped) => (cond::SOURCE_UNTAPPED, (0, 0)),
         Some(StaticCond::SourceAttacking) if no_parts && tax_flags != 0 => (cond::NONE, (0, 0)),
         Some(StaticCond::SourceAttacking) => (cond::SOURCE_ATTACKING, (0, 0)),
+        Some(StaticCond::SourceAttackingAlone) => (cond::NONE, (0, 0)),
         Some(&StaticCond::ControlsAtLeast(t, n)) => {
             (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n))
         }
@@ -698,15 +699,13 @@ pub fn row_with(
                 continue;
             }
             // Static combat requirements (CR 508.1d, 509.1c): combat checks.
-            Change::Rule(ref x) if crate::combat::is_combat_req(x) => {
+            Change::Rule(ref x) if crate::combat::is_req_check(x, s) => {
                 combat.push(crate::combat::combat_req(x, &s.scope, req_flags, st)?);
                 continue;
             }
-            // "The objects can't be blocked by objects that pass the filter"
-            // (CR 509.1b): a combat check, never a layer part, since every
-            // `chars` bit this would need is taken.
-            // "Can't block ..." is the same check read from the attacker's
-            // side (`crate::combat::cant_block`).
+            // "Can't be blocked by objects that pass the filter" (CR 509.1b): a
+            // combat check, never a layer part (every `chars` bit is taken);
+            // "can't block ..." is it read from the attacker's side.
             Change::BlockedBy(_) | Change::CantBlock(_) => {
                 combat.push(blocker_check(c, s, st)?);
                 continue;

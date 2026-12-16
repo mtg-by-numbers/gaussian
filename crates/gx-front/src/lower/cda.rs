@@ -31,9 +31,12 @@ use super::{Refusal, args, kind, shape, statics};
 use crate::json::Value;
 use crate::ogram::FaceRec;
 use gx_ir::ability::Ability;
+use gx_ir::arith::Expr;
 use gx_ir::cda::{Cda, CdaChange, Mode, Types};
 use gx_ir::change::Change;
+use gx_ir::filter::{PlayerRef, PlayerSet};
 use gx_ir::statics::{Scope, StaticAbility};
+use gx_ir::value::Value as Num;
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -389,8 +392,20 @@ fn counts(v: &Value) -> bool {
             args(v).arr(),
             Some([a, b]) if kind(a) == Some("CountObjects") && kind(b) == Some("CountObjects")
         ),
+        Some("EventHistory") => own_tally(v),
         _ => false,
     }
+}
+
+/// Whether `v` is the controller's own this-turn tally (CR 500.4, 604.3a:
+/// "equal to the number of cards you've drawn this turn"): the history lane
+/// lowers it to `Expr::TurnHistory` of the controller. Any other seat, every
+/// seat or an amount that is not a tally is not one.
+fn own_tally(v: &Value) -> bool {
+    matches!(
+        number(v),
+        Ok(Num::Expr(e)) if matches!(*e, Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _))
+    )
 }
 
 /// One counted size as the CDA's ability: `Value::Count` for a set, or

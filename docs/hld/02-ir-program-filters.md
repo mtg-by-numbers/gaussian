@@ -1366,6 +1366,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `AIRBEND` | 0xB4 | `obj` | - | - | `ZONE` | `ZoneMove`, `LinkSet` | [701](../rules/701-moving-cards.md) | new |
 | `ORDER_COPIES` | 0xB5 | `val` the number of copies the routine just made, the top of the stack | - | - | `STACK` | `StackWord` | [707](../rules/707-copying.md) | new |
 | `MAY_PLAY` | 0xB6 | `obj` a card in a graveyard | `index` 1 cast only | - | `LINK`, `ZONE`, `TURN` | `LinkSet` | [300](../rules/300-310-card-types.md) | new |
+| `SOLE_TARGET` | 0xB7 | `dst` | `obj` a stack object | - | `STACK` | none | [115](../rules/115-targets.md) | new |
+| `COPY_STACK_OBJECT_FOR` | 0xB8 | `dst` (holds the copy's controller on entry) | `obj` the spell | `obj` its new target | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 
 </details>
 
@@ -1374,10 +1376,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 21]
+  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 23]
 ```
 
-164 ops, against the 120 target of the vocabulary chart below. Every op that
+166 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 

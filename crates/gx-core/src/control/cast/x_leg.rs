@@ -96,10 +96,10 @@ fn cards<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     l: Leg,
 ) -> u16 {
-    let kind = if l.kind == spell_legs::DISCARD_X {
-        leg::DISCARD
-    } else {
-        spell_legs::EXILE_FROM_GRAVEYARD
+    let kind = match l.kind {
+        spell_legs::DISCARD_X => leg::DISCARD,
+        spell_legs::SACRIFICE_X => leg::SACRIFICE,
+        _ => spell_legs::EXILE_FROM_GRAVEYARD,
     };
     // `n` of `u16::MAX` leaves the count unbounded by the leg's own size.
     let l = Leg {
@@ -112,6 +112,8 @@ fn cards<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // let X pass the cards by one.
     let over = if kind == leg::DISCARD {
         gx_state::mutant::on("x-discard-unbounded")
+    } else if kind == leg::SACRIFICE {
+        gx_state::mutant::on("x-sacrifice-unbounded")
     } else {
         gx_state::mutant::on("x-exile-unbounded")
     };
@@ -129,6 +131,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let kind = match l.kind {
         spell_legs::LIFE_X => leg::LIFE,
         spell_legs::DISCARD_X => leg::DISCARD,
+        spell_legs::SACRIFICE_X => leg::SACRIFICE,
         spell_legs::EXILE_GY_X => spell_legs::EXILE_FROM_GRAVEYARD,
         _ => return l,
     };

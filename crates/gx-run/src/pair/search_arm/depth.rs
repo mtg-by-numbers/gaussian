@@ -61,6 +61,7 @@ static RUN: Mutex<Vec<(String, Tally)>> = Mutex::new(Vec::new());
 
 impl Drop for SearchArm<'_> {
     fn drop(&mut self) {
+        self.reclaim();
         super::qgap::merge(&self.name, &self.st.qgap);
         super::reuse::merge(&self.name, &self.st.reuse);
         let t = &self.st.depth;
