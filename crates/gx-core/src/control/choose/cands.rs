@@ -41,6 +41,8 @@ fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, k: u8, seat: u8, i: usize) -
 }
 
 /// A candidate not yet picked.
+// Asked of every slot of a listing: out of line it costs a call a slot.
+#[inline(always)]
 pub(super) fn open<G: EmitStore>(
     g: &mut G,
     v: &View<'_>,
