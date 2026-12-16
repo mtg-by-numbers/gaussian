@@ -269,8 +269,64 @@ fn token_change_lowers() {
         lowered(0, event),
         Ok(Ability::Replacement(Repl::TokensChange { instead: true, .. }))
     ));
-    // A count of the event with the copies kept ("that many more"), or two
-    // extra tokens, is not this form.
-    assert!(lowered(1, event).is_err());
+    // A count of the event with the copies kept is "that many more": a limit
+    // of its own (see `token_change_with_a_limit_lowers`). No copy and one
+    // token of a constant count is not a form.
     assert!(lowered(0, one).is_err());
+}
+
+/// A creator or a kind of token limits the change (CR 614.1a, 111.1, 111.2):
+/// "tokens you create" meets the same creation row as "under your control", a
+/// kind wraps the change in [`Repl::TokensOf`], and "that many" adds one token
+/// for each the event makes.
+#[test]
+fn token_change_with_a_limit_lowers() {
+    let amount = |a: &str| {
+        format!(
+            r#"{{"amount":{a},"recipe":{{"Defined":{{"abilities":[],"abilities_of":null,
+            "card_types":["Creature"],"chosen_color":false,"chosen_creature_type":false,
+            "colors":[],"name":"FromSubtypes","power_toughness":[{{"kind":"Constant","args":1}},
+            {{"kind":"Constant","args":1}}],"subtypes":["Frog"],"supertypes":[]}}}},"words":"Rules"}}"#
+        )
+    };
+    let lowered = |(who, creators): (&str, &str), limit: &str, copies: u8, a: &str| {
+        let event = format!(
+            r#"{{"Tokens":{{"controllers":{who},"creators":{creators},"each":false,
+            "effect_only":false,"tokens":{limit}}}}}"#
+        );
+        ability::ability(&replacement(
+            "Battlefield",
+            &event,
+            &[effect(
+                4294967295,
+                &modify(&format!(
+                    r#"{{"ReplaceTokens":{{"copies":{copies},"tokens":[{}]}}}}"#,
+                    amount(a)
+                )),
+            )],
+        ))
+    };
+    let one = r#"{"kind":"Constant","args":1}"#;
+    let many = r#"{"kind":"EventAmount"}"#;
+    let kind = r#"{"kind":"Subtype","args":"Treasure"}"#;
+    // The creator, with no kind, is the controller's row.
+    assert!(matches!(
+        lowered(("null", YOU), ANY, 1, one),
+        Ok(Ability::Replacement(Repl::TokensChange { instead: false, .. }))
+    ));
+    // Neither, or both, names no one creator.
+    assert!(lowered(("null", "null"), ANY, 1, one).is_err());
+    assert!(lowered((YOU, YOU), ANY, 1, one).is_err());
+    let Ok(Ability::Replacement(Repl::TokensOf { kind: k, that_many, change })) =
+        lowered((YOU, "null"), kind, 0, many)
+    else {
+        panic!("a kind of token wraps the change");
+    };
+    assert_eq!(*k, gx_ir::filter::Filter::Subtype("Treasure".into()));
+    assert!(!that_many);
+    assert!(matches!(*change, Repl::TokensChange { instead: true, .. }));
+    assert!(matches!(
+        lowered((YOU, "null"), ANY, 1, many),
+        Ok(Ability::Replacement(Repl::TokensOf { that_many: true, .. }))
+    ));
 }

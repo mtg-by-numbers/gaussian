@@ -114,6 +114,39 @@ fn token_change_compiles_with_rider_indices() {
     assert!(defs.iter().all(|d| d.qualifier == qual::CREATED && d.affected == filter::YOU));
 }
 
+/// CR 614.1a, 111.1: a kind-limited token replacement keeps its rider row but
+/// names the token kind under you as its affected side; "that many" sets the
+/// rider's bit and a plain kind-less wrapper keeps `YOU`.
+#[test]
+fn token_change_of_a_kind_compiles() {
+    let face = || {
+        Box::new(gx_ir::tokens::CreateTokens {
+            count: gx_ir::value::Value::Fixed(1),
+            who: gx_ir::filter::PlayerRef::You,
+            face: gx_ir::tokens::TokenFace::default(),
+        })
+    };
+    let of = |kind: gx_ir::filter::Filter, that_many: bool| {
+        Ability::Replacement(Repl::TokensOf {
+            kind: Box::new(kind),
+            that_many,
+            change: Box::new(Repl::TokensChange {
+                token: face(),
+                instead: false,
+            }),
+        })
+    };
+    let defs = row(vec![
+        of(gx_ir::filter::Filter::Type(gx_ir::filter::CardType::Creature), false),
+        of(gx_ir::filter::Filter::Any, true),
+    ]);
+    assert_eq!(defs[0].routine, routine::code(routine::REPEAT, routine::TOKEN_PLUS));
+    assert!(defs[0].affected & filter::PROGRAM != 0);
+    let many = routine::TOKEN_PLUS | routine::TOKEN_THAT_MANY | 1;
+    assert_eq!(defs[1].routine, routine::code(routine::REPEAT, many));
+    assert_eq!(defs[1].affected, filter::YOU);
+}
+
 /// A face keeps its definitions in printed order and a face with none keeps
 /// an empty list.
 #[test]
