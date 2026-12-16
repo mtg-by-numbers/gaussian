@@ -82,6 +82,10 @@ pub struct Env<'a, C> {
     /// listing and admission test a bool, and only a program with an ability
     /// any player may activate walks the other seats (CR 602.2).
     pub any_player: bool,
+    /// `Program::has_madness`, read once with it: the cast frame reads a madness
+    /// cost's `{X}` and designates its alternative cost (CR 702.35b) only when
+    /// this is true, so a program with no madness card pays nothing per cast.
+    pub has_madness: bool,
 }
 
 impl<'a, C: ChanceSource> Env<'a, C> {
@@ -166,6 +170,7 @@ macro_rules! core_scratch {
                     has_mode_costs: prog.has_mode_costs(),
                     has_unless_rules: prog.has_unless_rules(),
                     any_player: prog.has_any_player_abilities(),
+                    has_madness: prog.has_madness(),
                 }
             }
             fn legal_list(&self) -> (&[u32], &[u8; 16]) {

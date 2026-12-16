@@ -41,6 +41,8 @@ pub(super) fn cost(
 }
 
 /// Applies the face's madness `{X}` count to `spell` (CR 702.35b, 107.3a, 107.3b).
+#[cold]
+#[inline(never)]
 pub(in crate::control::cast) fn apply_x(
     prog: &dyn gx_view::derive::Program,
     card: u16,
@@ -75,10 +77,14 @@ pub(in crate::control::cast) fn spell_of<'p, G: EmitStore>(
     prog: &'p dyn gx_view::derive::Program,
     slot: u16,
 ) -> Option<Spell<'p>> {
-    let s = g.regions().slots.get(usize::from(slot)).copied()?;
-    let mut sp = prog.spell(s.card, s.face)?;
-    if s.cast_as == super::MADNESS {
-        apply_x(prog, s.card, s.face, &mut sp);
+    // Three fields, not the whole slot: a copied `Slot` outlives the `spell` call.
+    let (card, face, cast_as) = {
+        let s = g.regions().slots.get(usize::from(slot))?;
+        (s.card, s.face, s.cast_as)
+    };
+    let mut sp = prog.spell(card, face)?;
+    if cast_as == super::MADNESS {
+        apply_x(prog, card, face, &mut sp);
     }
     Some(sp)
 }
