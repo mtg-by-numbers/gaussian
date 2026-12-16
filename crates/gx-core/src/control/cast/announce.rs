@@ -447,7 +447,7 @@ pub fn mode_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> u32 {
 
 /// The choice-pool words of `spell`'s run: the mode word, then two shares
 /// a word; none when it neither has modes nor divides.
-pub(super) fn choice_words(spell: &Spell<'_>) -> u8 {
+pub(in crate::control) fn choice_words(spell: &Spell<'_>) -> u8 {
     let n = if spell.divide > 0 {
         spell.targets.len().min(8)
     } else {
@@ -464,7 +464,7 @@ pub(super) fn choice_words(spell: &Spell<'_>) -> u8 {
 /// most what is left after one for each chosen target still to come, so the
 /// total comes out exact (05 "no dead end"); the last chosen target takes the
 /// rest.
-pub(super) fn share_bounds<G: EmitStore>(
+pub(in crate::control) fn share_bounds<G: EmitStore>(
     g: &mut G,
     prog: &dyn gx_view::derive::Program,
     o: ObjRef,

@@ -124,6 +124,8 @@ pub struct AbilityRow {
     pub counts: u16,
     /// Its target count read from the game (`Program::trigger_count`).
     pub count_read: Option<gx_prog::spell::CountRead>,
+    /// The amount divided among its targets at 601.2d (CR 601.2d, 602.2b); 0 for none.
+    pub divide: u16,
     /// Any player may activate it (CR 602.2; `Limits::any_player`).
     pub any_player: bool,
     /// The tallies its routine compares with a constant (`Compiled::tally`).

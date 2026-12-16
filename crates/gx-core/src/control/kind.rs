@@ -154,8 +154,16 @@ pub const fn topic_of(kind: FrameKind, pc: u16, ckind: u8) -> Topic {
         FrameKind::TriggerOrder if pc == super::trigger::targets::MODE_PC => Topic::Announce,
         FrameKind::TriggerOrder if pc >= super::trigger::targets::BASE => Topic::Target,
         FrameKind::Activate if pc == super::activate::stage::TARGETS => Topic::Target,
-        FrameKind::Activate if pc == super::activate::stage::ANNOUNCE => Topic::Announce,
-        FrameKind::Activate if pc == super::activate::stage::MODE => Topic::Announce,
+        FrameKind::Activate
+            if matches!(
+                pc,
+                super::activate::stage::ANNOUNCE
+                    | super::activate::stage::MODE
+                    | super::activate::stage::DIVIDE
+            ) =>
+        {
+            Topic::Announce
+        }
         FrameKind::Activate if pc == super::activate::stage::MANA => Topic::Mana,
         FrameKind::Activate if pc == super::activate::stage::COSTS => Topic::Permanent,
         FrameKind::DeclareAttackers if pc == super::combat::attack::pc::MANA => Topic::Mana,

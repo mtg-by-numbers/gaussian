@@ -136,6 +136,7 @@ pub(crate) fn ability_row(
         any_player: limits.any_player,
         counts: upto::ability_counts(body, &legs)?,
         count_read: c.count_read,
+        divide: upto::divide(body)?,
         legs,
         identity,
         up_to: upto::mask(&body.targets) | extra_up_to,

@@ -65,4 +65,8 @@ pub mod stage {
     /// stops here for the option and runs on from it. A new number, so no
     /// earlier frame changes meaning.
     pub const FOR_MANA: u16 = 12;
+    /// 602.2b, 601.2d: the shares of a divided ability's amount, one `Choose`
+    /// decision per chosen target ([`super::divide`]), after its targets. A
+    /// new number, so no earlier frame changes meaning.
+    pub const DIVIDE: u16 = 13;
 }
