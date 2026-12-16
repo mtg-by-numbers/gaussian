@@ -412,6 +412,7 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         // the uses that read it again (`super::lanes::note_objects`).
         if let Some((used, res)) = super::lanes::hand_discard::triple(ins, i)
             .or_else(|| super::lanes::arrive_changes::run(ins, i))
+            .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
             .or_else(|| super::lanes::note_objects::run(ins, i))
         {
             out.extend(res?);
