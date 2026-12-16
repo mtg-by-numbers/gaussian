@@ -113,6 +113,7 @@ gx_tests(
         "reselect_trigger",
         "reveal_top",
         "reveal_until_rest",
+        "sb_colour",
         "search_pair",
         "selfhit",
         "size_one_side",
