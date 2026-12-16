@@ -63,19 +63,7 @@ impl World {
         };
         let mut words = [0u16; TRIG_LKI_WORDS];
         assert!(bytes_to_words(&lki_to_bytes(&rec), &mut words));
-        let ev = Event::new(K::SetLki, 5)
-            .with_b(i as u32)
-            .with_c(n as u32);
-        em(self, &ev, &words)
-    }
-
-    fn drop_set(&mut self) -> Result<ObjRef, EmitError> {
-        let ev = Event::new(K::SetLki, 5).with_cause(1);
-        em(self, &ev, &[])
-    }
-
-    fn pop(&mut self) {
-        em(self, &Event::new(K::FramePop, 5), &[]).unwrap();
+        em(self, &Event::new(K::SetLki, 5).with_b(i as u32).with_c(n as u32), &words)
     }
 
     fn free(&self) -> (bool, bool) {
@@ -101,7 +89,7 @@ fn a_run_of_images_is_held_until_the_frame_pops() {
         assert_eq!(w.g.lki[usize::from(t.slot)].old, o.to_u32());
     }
     assert_eq!(w.free(), (false, false));
-    w.pop();
+    em(&mut w, &Event::new(K::FramePop, 5), &[]).unwrap();
     assert_eq!(w.free(), (true, true), "the pop freed every row and the run");
     assert_eq!(armed.disarm(), 0);
 }
@@ -136,7 +124,7 @@ fn a_rollback_restores_the_pools() {
     for i in 0..3 {
         w.capture(i, 3).unwrap();
     }
-    w.drop_set().unwrap();
+    em(&mut w, &Event::new(K::SetLki, 5).with_cause(1), &[]).unwrap();
     assert_eq!(w.free(), (true, true), "a drop frees the run");
     w.capture(0, 1).unwrap();
     rollback::<J, (), St>(&mut w.g, &mut w.d, &mut (), m, &mut [], &[]).unwrap();

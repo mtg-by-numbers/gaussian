@@ -430,7 +430,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::PushAbility => self.fold_push_ability(ev),
             K::PopStack => self.fold_pop_stack(ev),
             K::FramePush => self.fold_frame_push(ev, payload),
-            K::FramePop => self.fold_frame_pop(ev),
+            K::FramePop => self.fold_frame_pop::<true>(ev),
             K::FrameSet => self.fold_frame_set(ev),
             K::SetDecision => self.fold_set_decision(ev),
             K::ChoiceMade => self.fold_choice_made(ev),

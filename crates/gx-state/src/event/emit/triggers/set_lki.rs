@@ -72,17 +72,13 @@ impl<B: MarkOps> Regions<'_, B> {
     /// The run word of the `Resolve` frame at `top` (the one test a `FramePop` pays).
     #[inline(always)]
     pub(in crate::event::emit) fn frame_set_run(&self, top: usize, size: usize) -> u16 {
-        let at = top + FrameResolve::SIZE + tail::RUN;
-        if size <= FrameResolve::SIZE
+        if size < FrameResolve::SIZE + tail::SETS
             || self.frames.get(top + frame::KIND) != Some(&RESOLVE_KIND)
-            || at + 2 > top + size
         {
             return 0;
         }
-        self.frames
-            .get(at..at + 2)
-            .and_then(|b| b.try_into().ok())
-            .map_or(0, u16::from_le_bytes)
+        self.set_run_word(top + FrameResolve::SIZE)
+            .map_or(0, |w| w.1)
     }
 
     /// `SetLki` cause 1: frees the collecting set's images.
