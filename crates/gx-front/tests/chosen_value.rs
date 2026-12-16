@@ -254,3 +254,54 @@ fn the_ten_becomes_a_chosen_type_cards_lower() {
     .expect("faces decode");
     assert_eq!(seen, 10, "every id is one face");
 }
+
+/// The three pool cards whose static reads "is the chosen color" from the
+/// colour chosen as the permanent entered (CR 105.3, 607.2d, 613.1e) lower,
+/// by Oracle id; the fourth (every zone) drops `Change::ChosenColor` and keeps
+/// `ObjectSet::AnyZone`.
+#[test]
+fn the_three_static_chosen_colour_cards_lower() {
+    use gx_front::ir::cda::Mode;
+    for (m, want) in [("Set", Mode::Set), ("Add", Mode::Add)] {
+        let c = parse(&format!(r#"{{"kind":"ChosenColor","args":{{"mode":"{m}"}}}}"#));
+        let Some(Ok(Change::Cda(x))) = lower::cda::change(&c) else {
+            panic!("{m} lowers");
+        };
+        assert_eq!(x.change, CdaChange::ChosenColor(want));
+    }
+    let Some(dir) = ogram::default_dir() else {
+        println!("chosen_value: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    const IDS: [&str; 3] = [
+        "410b7faf-365c-4b73-a64d-bddbe49cfded",
+        "4634fd4e-5b38-4cfb-ab73-bf3b14b3bdee",
+        "c63402b2-1f8c-4004-82d8-48ea26bfe3fc",
+    ];
+    const EVERY_ZONE: &str = "baf93873-35e6-4bf2-bdcc-78a5206422fb";
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let mut seen = 0;
+    let mut saw_every_zone = false;
+    rel.faces(|f, _| {
+        if f.oracle_id == EVERY_ZONE {
+            saw_every_zone = true;
+            let errs = lower::judge(&schema, f).expect_err("every-zone still refuses");
+            assert!(
+                !errs.iter().any(|e| e.contains("ChosenColor")),
+                "no ChosenColor refusal left: {errs:?}"
+            );
+            return;
+        }
+        if !IDS.contains(&f.oracle_id.as_str()) {
+            return;
+        }
+        seen += 1;
+        if let Err(r) = lower::judge(&schema, f) {
+            panic!("{} refuses: {r:?}", f.oracle_id);
+        }
+    })
+    .expect("faces decode");
+    assert_eq!(seen, 3, "every id is one face");
+    assert!(saw_every_zone, "every-zone card seen");
+}

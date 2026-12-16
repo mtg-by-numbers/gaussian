@@ -604,6 +604,9 @@ fn project_entry<B: ?Sized>(
     (si, ent, multi): (usize, &mut Prospective, &mut MultiTrack),
     (e, part): (&CeEntry, &Part),
 ) -> bool {
+    let Some(part) = chars::chosen::part_of_in(r.links, r.links_free, e.src, part) else {
+        return false;
+    };
     let is_multi = e.flags & ce::flag::MULTI != 0;
     if is_multi && let Some((matched, you)) = multi.lookup(e.effect) {
         if !matched {
@@ -612,16 +615,16 @@ fn project_entry<B: ?Sized>(
         let regs = (e.record != ce::NO_RECORD)
             .then(|| r.ce.get(usize::from(e.record)).map(|rec| rec.regs))
             .flatten();
-        return apply_part(prog, ent, part, (you, left), regs);
+        return apply_part(prog, ent, &part, (you, left), regs);
     }
     let Some(src) = resolve_source(prog, r, ch, si, e) else {
         return false;
     };
-    let matched = scope_matches(prog, r, pfs, (e, part, &src), ent);
+    let matched = scope_matches(prog, r, pfs, (e, &part, &src), ent);
     if is_multi {
         multi.record(e.effect, matched, src.you);
     }
-    matched && apply_part(prog, ent, part, (src.you, left), src.regs)
+    matched && apply_part(prog, ent, &part, (src.you, left), src.regs)
 }
 
 /// Fast gate: pulls `ce` and calls [`loses_abilities`] only when
