@@ -6,6 +6,7 @@
 //! | `RemoveCounters { removals: [{ kind, amount: Count(Exactly(n)), recipients: Objects(s), selection: null }] }` | `Effect::RemoveCounters(s, kind, n)` | 122.1, 122.8 |
 //! | the same with `amount: All` on one object `o` | `count: CountersOn(Some(kind), o)` | 122.1 |
 //! | the same with `amount: All` on a set | `Effect::CountersWhole(on, kind, true)` | 122.1 |
+//! | the same with `amount: All` and `kind: null` | `Effect::CountersWhole(on, EachKind, true)` | 122.1, 122.8 |
 //!
 //! Every other shape keeps a refusal by name: more than one removal
 //! (`shape:counter removals`), a removal the player selects ("remove up to
@@ -20,7 +21,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, counter, filter, kind, shape};
 use gx_ir::arith::Expr;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Counter, Effect};
 use gx_ir::filter::ObjSet;
 use gx_ir::value::Value as Num;
 
@@ -54,12 +55,16 @@ fn removal(a: &Value) -> Result<Effect, Refusal> {
     if kind(rec) != Some("Objects") {
         return Err(shape("counter removal recipients"));
     }
+    let on = filter::set(args(rec))?;
+    let amount = r.get("amount").unwrap_or(&Value::Null);
     let k = match r.get("kind").unwrap_or(&Value::Null) {
+        // "Remove all counters from it": every kind, each by its own number (CR 122.1).
+        Value::Null if matches!(amount, Value::Str(s) if s == "All") => {
+            return Ok(Effect::CountersWhole(on, Counter::EachKind, true));
+        }
         Value::Null => return Err(shape("counter removal kind")),
         k => counter::object_kind(k)?,
     };
-    let on = filter::set(args(rec))?;
-    let amount = r.get("amount").unwrap_or(&Value::Null);
     let count = match (amount, &on) {
         (Value::Str(s), ObjSet::One(o)) if s == "All" => {
             Num::Expr(Box::new(Expr::CountersOn(Some(k), *o)))

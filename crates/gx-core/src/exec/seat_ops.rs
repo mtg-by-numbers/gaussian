@@ -32,7 +32,9 @@ pub const ENTERING_COUNTER: u16 = 0x100;
 
 /// `ADD_COUNTERS` counter-operand flag with id 0 (`b`): the count `n` is a
 /// multiplier, and each kind of counter the object holds gets `n` times its own
-/// number (CR 701.10e: `n = 1` doubles every kind). Objects only.
+/// number (CR 701.10e: `n = 1` doubles every kind). Objects only. A
+/// `REMOVE_COUNTERS` with it takes `n` times each kind's number off (CR 122.1:
+/// `n = 1` removes every counter of every kind).
 pub const EACH_KIND_COUNTER: u16 = 0x200;
 
 impl Exec<'_> {
@@ -306,12 +308,12 @@ impl Exec<'_> {
             return Ok(());
         };
         let raw = Self::imm(b);
-        let scaled = op == Opcode::AddCounters && raw == EACH_KIND_COUNTER;
+        let scaled = raw == EACH_KIND_COUNTER;
         let (entering, id) = Self::counter_id(op, if scaled { 0 } else { raw });
         let count = amount(n);
         // CR 701.34a: counter id 0 of an `ADD_COUNTERS` is "one of each kind
         // the target already has" (proliferate), staged one row per kind.
-        let every = id == 0 && op == Opcode::AddCounters && !entering;
+        let every = id == 0 && (op == Opcode::AddCounters || scaled) && !entering;
         if (id == 0 && !every) || id > 0xff || count > 0xFFFF || (scaled && o < SEAT_LIMIT) {
             return Err(ExecError::Operand { pc, op });
         }
