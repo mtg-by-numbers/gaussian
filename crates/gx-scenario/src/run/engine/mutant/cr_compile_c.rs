@@ -195,6 +195,10 @@ group! {
     /// A delayed trigger over the card its Aura became holds nothing, so the
     /// card is never returned (wrong, CR 603.7c, 400.7).
     HeldSourceCardEmpty,
+    /// A delayed trigger over "that creature" of its creating block pair holds its own
+    /// source, so the creature across the block is never destroyed (wrong, CR 509.3d,
+    /// 603.7c).
+    HeldEventSubjectIsSource,
     /// A real card's "put a land card from your hand or graveyard onto the
     /// battlefield" offers the hand only (wrong, CR 608.2d, 400.3).
     ChooseHandOrGraveHandOnly,
@@ -474,6 +478,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-populate-token-is-sacrificed-at-the-next-end-step"],
     ),
     (
+        M::HeldEventSubjectIsSource,
+        &["509.3d"],
+        &[
+            "a-blocked-attacker-destroys-its-blocker-at-end-of-combat",
+            "a-blocking-creature-destroys-its-attacker-at-end-of-combat",
+            "a-blocked-attacker-is-destroyed-at-end-of-combat-after-its-blocker-left",
+        ],
+    ),
+    (
         M::HeldSourceCardEmpty,
         &["603.7c"],
         &["a-real-aura-whose-host-died-returns-at-the-next-end-step"],
@@ -600,6 +613,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PileIsOneObject, "gx-compile::routine::piles"),
     (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSourceCardEmpty, "gx-compile::routine::delayed_trigger"),
+    (M::HeldEventSubjectIsSource, "gx-compile::routine::delayed_trigger"),
     (M::ChooseHandOrGraveHandOnly, "gx-compile::routine::put_from_hand"),
     (M::ChooseCardsAttachDropped, "gx-compile::routine::put_from_hand"),
 ];
@@ -668,6 +682,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PileIsOneObject => "pile-is-one-object",
         M::HeldCreatedEmpty => "held-created-empty",
         M::HeldSourceCardEmpty => "held-source-card-empty",
+        M::HeldEventSubjectIsSource => "held-event-subject-is-source",
         M::ChooseHandOrGraveHandOnly => "choose-hand-or-grave-hand-only",
         M::ChooseCardsAttachDropped => "choose-cards-attach-dropped",
     }

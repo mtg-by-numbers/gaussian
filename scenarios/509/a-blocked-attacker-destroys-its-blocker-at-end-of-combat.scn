@@ -1,0 +1,75 @@
+# A real card (Oracle id b9ea2e9c-a83b-40dd-ad52-b16d65989ba3, a 1/2) whose
+# trigger on a block pair destroys "that creature" at end of combat (CR 509.3d,
+# 511.2): the creature on the other side of the block, held as the
+# trigger resolves and destroyed as the end of combat step begins, not at the
+# declaration and not the real card itself. Four seats: p1 attacks p2 with the
+# real card, p2 blocks it with a real 0/4 (Oracle id 08e6c786-d553-4c23-9137-cfad84146739) that survives combat damage; both are
+# still on the battlefield until the end of combat step, where only the 0/4 dies.
+scenario a-blocked-attacker-destroys-its-blocker-at-end-of-combat
+cites 509.3d 511.2
+source cr-rule 509.3d
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Stand-in Snake" oracle b9ea2e9c-a83b-40dd-ad52-b16d65989ba3
+def "Stand-in Wall" oracle 08e6c786-d553-4c23-9137-cfad84146739
+
+[setup]
+card p1 battlefield "Stand-in Snake" as @snake
+card p2 battlefield "Stand-in Wall" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @snake p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @wall @snake
+
+[expect]
+blocked @snake
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wall battlefield
+zone @snake battlefield
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+decision p1 priority end-combat
+zone @wall battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @wall graveyard
+zone @snake battlefield
