@@ -119,3 +119,44 @@ fn several_players_and_a_computed_count_refuse() {
     ]);
     assert_eq!(refusal(&b), "engine:discard this way count");
 }
+
+/// "Choose one: discard your hand, then draw cards equal to the number
+/// discarded this way": the mode's own effect 0 is the discard, so its read
+/// names the mode's set, not the modal's (CR 700.2a, 608.2c, 400.7j).
+#[test]
+fn a_mode_reads_the_discard_of_its_own_effects() {
+    let hand = ObjSet::Zone {
+        zone: Zone::Hand,
+        players: Some(you()),
+        filter: Filter::Any,
+    };
+    let mode = vec![
+        discard(you(), count(hand)),
+        draw(count(ObjSet::Moved(0))),
+    ];
+    let b = body(vec![Effect::Modal(Box::new(gx_ir::modal::Modal {
+        modes: vec![(0, vec![draw(Value::Fixed(1))]), (0, mode)],
+    }))]);
+    let c = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    let text = format!("{:?}", c.ops);
+    // One `MOVE_SET` into the graveyard with the discard cause (opcode 86),
+    // read by the mode's draw: the mode's own set register 0.
+    assert_eq!(text.matches("opcode: 86, modes: 21, a: 0, b: 3, c: 4").count(), 1, "{text}");
+}
+
+/// Two modes each reading their own effect 0: neither reads the other's set.
+#[test]
+fn each_mode_reads_its_own_first_effect() {
+    let mode = |n: i32| {
+        vec![
+            discard(you(), Value::Fixed(n)),
+            draw(count(ObjSet::Moved(0))),
+        ]
+    };
+    let b = body(vec![Effect::Modal(Box::new(gx_ir::modal::Modal {
+        modes: vec![(0, mode(1)), (0, mode(2))],
+    }))]);
+    let c = routine::compile(&b, &Subtypes::default()).expect("compiles");
+    let text = format!("{:?}", c.ops);
+    assert_eq!(text.matches("opcode: 86,").count(), 2, "{text}");
+}

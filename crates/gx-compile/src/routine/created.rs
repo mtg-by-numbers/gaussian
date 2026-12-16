@@ -112,9 +112,26 @@ pub(super) fn reserve(list: &[Effect], t: &mut Text<'_>) {
 /// one reads collecting its objects first ([`collects`]), releasing scratch
 /// registers after each instruction.
 pub(super) fn lines(list: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    each(list, false, c, t)
+}
+
+/// [`lines`] for one mode's effects: each is the effect `i` of its mode, the
+/// index a `Moved(i)` read in the mode names (CR 700.2a, 608.2c).
+pub(super) fn mode_lines(
+    list: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    each(list, true, c, t)
+}
+
+fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let mark = t.next;
     reserve(list, t);
     for i in 0..list.len() {
+        if indexed {
+            t.this_way.at = i;
+        }
         if collects(list, i) {
             t.lines.push(COLLECT.into());
         }
