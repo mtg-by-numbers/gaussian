@@ -1,0 +1,68 @@
+# Four seats. A real spell (Oracle id b4fc198f-3595-4880-ad12-96c18fbf9c33) holds two picks in one
+# ability: its caster chooses a nonland card from the revealed hand of the target opponent, who
+# discards it, and then, with no Faerie in play, chooses a card from the caster's own hand to exile.
+# Each is one pick list over one zone (CR 608.2d, 700.2, 609.3): the first offers only the
+# opponent's nonland cards, the second only the caster's own hand, never another player's.
+scenario a-real-revealed-hand-discard-and-own-hand-exile-are-two-pick-lists
+cites 700.2
+source cr-rule 700.2
+seats 4
+format commander
+tag choose discard oracle multiplayer
+def "Stand-in Probe" oracle b4fc198f-3595-4880-ad12-96c18fbf9c33
+def "Root Path" oracle 8b755881-a72d-4e21-a369-d2924eb4585a
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in J" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 hand "Stand-in Probe" as @probe
+card p1 hand "Ash Bear" as @mine_a
+card p1 hand "Root Path" as @mine_b
+card p2 hand "Root Path" as @spell
+card p2 hand "Ash Bear" as @bear
+card p2 hand "Stand-in J" as @land
+card p3 hand "Ash Bear" as @third
+mana p1 {B}{B}{B}{B}
+card p1 library "Ash Bear" x 5
+card p2 library "Ash Bear" x 5
+card p3 library "Ash Bear" x 5
+card p4 library "Ash Bear" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @probe target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @spell
+offered choose @bear
+not-offered choose @land
+not-offered choose @mine_a
+not-offered choose @third
+not-offered choose done
+
+[actions]
+p1 choose @spell
+
+[expect]
+zone @spell graveyard
+zone @bear hand
+decision p1 choose
+offered choose @mine_a
+offered choose @mine_b
+not-offered choose @bear
+not-offered choose @third
+not-offered choose done
+
+[actions]
+p1 choose @mine_b
+
+[expect]
+zone @mine_b exile
+zone @mine_a hand
+zone @third hand

@@ -173,7 +173,12 @@ pub fn set(v: &Value) -> Answer<ObjSet> {
     first(|h| h.set.and_then(|f| f(v)))
 }
 
-/// Whether some lane exempts kind `k` inside ability `a` ([`Hooks::exempt`]).
+/// Whether some lane exempts kind `k` inside ability `a` ([`Hooks::exempt`]),
+/// or, for `Operation::ChooseObjects`, every pick of the ability sits in an
+/// instruction run some lane lowers ([`crate::lower::picks::all_taken`]): an
+/// ability that holds a pick of one lane beside a pick of another still
+/// lowers, each pick being one pick list (CR 608.2d).
 pub fn exempt(a: &Value, k: &str) -> bool {
     ALL.iter().any(|l| l.hooks.exempt.is_some_and(|f| f(a, k)))
+        || (k == "Operation::ChooseObjects" && crate::lower::picks::all_taken(a))
 }

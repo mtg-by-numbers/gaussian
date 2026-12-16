@@ -162,11 +162,22 @@ fn players_hand(objects: &Value) -> bool {
 /// A `Move` destination that is a plain arrival under the ability
 /// controller's control: `(tapped)`, or `None` for any other shape.
 fn plain_arrival(dest: &Value) -> Option<bool> {
+    arrival_under(dest, |ctl| kind(ctl) == Some("AbilityController"))
+}
+
+/// A plain arrival under the control of `chooser`, who picks from their own
+/// hand: `(tapped)`, or `None` (CR 110.2a, 608.2d).
+fn chooser_arrival(dest: &Value, chooser: &Value) -> Option<bool> {
+    arrival_under(dest, |ctl| ctl == chooser)
+}
+
+/// A plain arrival whose controlling player passes `who`.
+fn arrival_under(dest: &Value, who: impl Fn(&Value) -> bool) -> Option<bool> {
     let b = dest.get("Battlefield")?;
-    // CR 110.2a: under whose control it enters; only "the ability's
-    // controller" is a put from that player's own hand.
+    // CR 110.2a: under whose control it enters; only the named player's own
+    // put from their hand is a plain arrival.
     let ctl = field(b, "controller");
-    if kind(field(ctl, "Player")) != Some("AbilityController") {
+    if !who(field(ctl, "Player")) {
         return None;
     }
     let arrival = field(b, "arrival");
@@ -182,6 +193,19 @@ fn plain_arrival(dest: &Value) -> Option<bool> {
         Some(Value::Bool(true)) => Some(true),
         Some(_) => None,
     }
+}
+
+/// The `To` of a card pick's `Move` that is no plain arrival of the controller:
+/// another player's own put (CR 110.2a), attached to the source (CR 303.4h), or
+/// a zone `ability::destination` lowers; any other arrival keeps its refusal.
+fn other_to<'a>(dest: &'a Value, player: &Value, you: bool) -> Option<To<'a>> {
+    if !you && let Some(tapped) = chooser_arrival(dest, player) {
+        return Some(To::Battlefield { tapped });
+    }
+    if you && super::put_attached::arrival(dest) {
+        return Some(To::Attached);
+    }
+    dest.get("Battlefield").is_none().then_some(To::Zone(dest))
 }
 
 /// Whether `dest` is an arrival under the ability controller's control, tapped
@@ -238,7 +262,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     }
     let dest = field(ma, "destination");
     if let Some(cd) = can_move_dest
-        && (cd != dest || plain_arrival(dest).is_none())
+        && (cd != dest || plain_arrival(dest).or(chooser_arrival(dest, player)).is_none())
     {
         return None;
     }
@@ -274,10 +298,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
         let to = match plain_arrival(dest) {
             Some(tapped) if you => To::Battlefield { tapped },
             Some(_) => return None,
-            // CR 303.4h: an Aura or Equipment card put onto the battlefield attached to the source.
-            None if you && super::put_attached::arrival(dest) => To::Attached,
-            None if dest.get("Battlefield").is_some() => return None,
-            None => To::Zone(dest),
+            None => other_to(dest, player, you)?,
         };
         return Some(Pair {
             objects,
@@ -544,6 +565,13 @@ fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     };
     if !own {
         return Err(shape("choose cards set"));
+    }
+    // Wrong lowering (scenario mutant): the pick is over the ability
+    // controller's hand, not the chooser's own.
+    if crate::toggle::on("that-player-pick-from-controller")
+        && let ObjSet::Zone { players, .. } = &mut set
+    {
+        *players = Some(PlayerSet::One(PlayerRef::You));
     }
     let (to, tapped) = match p.to {
         To::Battlefield { tapped } => (None, tapped),
