@@ -66,7 +66,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/7";
+pub const VERSION: &str = "replace/8";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -323,12 +323,15 @@ fn gain_life_plus(player: &Value, x: &Value) -> Option<Repl> {
     add_constant(amount).map(Repl::GainLifePlus)
 }
 
-/// A replacement that multiplies the tokens a player creates (CR 614.1a,
-/// 111.1): the event is `Tokens`
-/// of every kind of token, made under you by any creator, one event at a time
-/// (`each` false), and the body is one `ModifyEvent` `ReplaceTokens` of `N`
-/// copies of each and no other token. Extra tokens and "in place of" forms
-/// keep the refusal.
+/// A replacement that changes the tokens a player creates (CR 614.1a,
+/// 111.1): the event is `Tokens` of every kind of token, made under you by any
+/// creator, one event at a time (`each` false), and the body is one
+/// `ModifyEvent` `ReplaceTokens`: `N` copies of each and no other token
+/// ([`Repl::TokensTimes`]), one copy of each and one more token of a fixed
+/// face ("plus an additional ...", [`Repl::TokensChange`]), or no copy and a
+/// token of a face for as many as the event made ("that many ... instead").
+/// A kind of token the event is limited to, a creator and a count other than
+/// those keep the refusal.
 fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
     if filter::player_set(field(event, "controllers")).ok()? != PlayerSet::One(PlayerRef::You)
         || !field(event, "creators").is_null()
@@ -338,11 +341,35 @@ fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
         return None;
     }
     let replace = only_change(x)?.get("ReplaceTokens")?;
-    if !field(replace, "tokens").arr()?.is_empty() {
-        return None;
-    }
-    let n = u8::try_from(field(replace, "copies").int()?).ok()?;
-    (n >= 2).then_some(Repl::TokensTimes(n))
+    let copies = field(replace, "copies").int()?;
+    let list = field(replace, "tokens").arr()?;
+    let [made] = list else {
+        let n = u8::try_from(copies).ok()?;
+        return (list.is_empty() && n >= 2).then_some(Repl::TokensTimes(n));
+    };
+    let amount = field(made, "amount");
+    let instead = match (copies, kind(amount)) {
+        (1, Some("Constant")) if args(amount).int() == Some(1) => false,
+        (0, Some("EventAmount")) => true,
+        _ => return None,
+    };
+    let token = change_token(made, PlayerRef::You).ok()?;
+    Some(Repl::TokensChange { token, instead })
+}
+
+/// One recipe of a `ReplaceTokens` change as a token the player `who`
+/// creates, one of it (CR 614.1a, 111.1); the count is the caller's.
+fn change_token(t: &Value, who: PlayerRef) -> Result<Box<gx_ir::tokens::CreateTokens>, Refusal> {
+    let Some(d) = field(t, "recipe").get("Defined") else {
+        return Err("engine:token recipe".into());
+    };
+    let mut made_face = super::tokens::face(d)?;
+    super::predefined::complete(&mut made_face, field(t, "words"));
+    Ok(Box::new(gx_ir::tokens::CreateTokens {
+        count: gx_ir::value::Value::Fixed(1),
+        who,
+        face: made_face,
+    }))
 }
 
 /// A replacement of the energy a player gets that multiplies it by `n`

@@ -192,6 +192,20 @@ pub mod routine {
     pub const UMBRA_ARMOR: u8 = 15;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
+    /// The bits of a [`REPEAT`] argument that make it a token rider: no copy
+    /// count reaches them (a `u8`). The rest of the argument is the source
+    /// card's rider index, as for [`EXILE_RIDER`].
+    pub const TOKEN_MASK: u16 = 0xC00;
+    /// A [`REPEAT`] argument that adds the token `Program::repl_token(source
+    /// card, index)` to a creation row ("plus an additional token", CR 614.1a).
+    pub const TOKEN_PLUS: u16 = 0x800;
+    /// A [`REPEAT`] argument that makes a creation row that token instead ("that
+    /// many ... instead", CR 614.1a).
+    pub const TOKEN_SWAP: u16 = 0xC00;
+    /// Whether routine id `id` is a [`REPEAT`] token rider.
+    pub const fn is_token_rider(id: u16) -> bool {
+        form(id) == REPEAT && arg(id) & 0x800 != 0
+    }
 
     /// The routine id of `form` with `arg` (12 bits).
     pub const fn code(form: u8, arg: u16) -> u16 {

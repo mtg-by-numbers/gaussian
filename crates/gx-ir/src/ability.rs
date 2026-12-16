@@ -364,6 +364,18 @@ pub enum Repl {
     /// that many are created instead": each creation row of the controller
     /// is repeated `n` times, each copy a token of its own (CR 614.1a, 111.1).
     TokensTimes(u8),
+    // #4800 (D-LABEL append; SIGN)
+    /// "If one or more tokens would be created under your control, those
+    /// tokens plus an additional `token` are created instead" (`instead`
+    /// false), or "that many `token` are created instead" (`instead` true):
+    /// each creation row of the controller gains one more token of this face,
+    /// or becomes this face with the same count (CR 614.1a, 111.1).
+    TokensChange {
+        /// The token the replacement makes (its count is one).
+        token: Box<crate::tokens::CreateTokens>,
+        /// Whether it takes the place of the tokens the event would create.
+        instead: bool,
+    },
 }
 
 /// One ability of a face.
