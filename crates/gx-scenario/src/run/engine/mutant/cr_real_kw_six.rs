@@ -22,6 +22,14 @@ group! {
     SquadCopiesDoubled,
     /// Backup's granted abilities never wear off (wrong, CR 702.165).
     BackupGrantLasts,
+    /// Granted graveyard encore ignores its card filter (wrong, CR 113.10).
+    EncoreGrantIgnoresFilter,
+    /// Granted graveyard encore costs {0} instead of the card's mana cost (wrong, CR 202.1a).
+    EncoreGrantFree,
+    /// Granted graveyard encore leaves the card in the graveyard (wrong, CR 702.141a).
+    EncoreGrantKeepsCard,
+    /// Granted graveyard encore grants encore to opponents' graveyards too (wrong, CR 702.141a).
+    EncoreGrantAnySeat,
 }
 
 const RIOT: &str = "a-real-riot-creature-enters-with-a-counter-or-haste";
@@ -31,9 +39,17 @@ const CLEAVE_SORCERY: &str = "a-real-cleave-sorcery-without-targets-widens-its-d
 const CLEAVE_TARGET: &str = "a-real-cleave-spell-changes-its-target-filter-when-cleaved";
 const SQUAD: &str = "a-real-squad-creature-paid-twice-makes-two-token-copies";
 const BACKUP: &str = "a-real-backup-creature-grows-and-arms-another-creature";
+const ENCORE_GRANT: &str =
+    "a-real-encore-grant-gives-graveyard-artifact-creatures-encore-for-their-mana-cost";
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::ForetellCostsOne, "foretell-costs-one")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::ForetellCostsOne, "foretell-costs-one"),
+    (M::EncoreGrantIgnoresFilter, "encore-grant-ignores-filter"),
+    (M::EncoreGrantFree, "encore-grant-free"),
+    (M::EncoreGrantKeepsCard, "encore-grant-keeps-card"),
+    (M::EncoreGrantAnySeat, "encore-grant-any-seat"),
+];
 
 /// No row is rule-wide: each is claim-scoped to its scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -48,6 +64,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CleaveCostFree, &["702.148a"], &[CLEAVE_SORCERY, CLEAVE_TARGET]),
     (M::SquadCopiesDoubled, &["702.157"], &[SQUAD]),
     (M::BackupGrantLasts, &["702.165"], &[BACKUP]),
+    (M::EncoreGrantIgnoresFilter, &["113.10a"], &[ENCORE_GRANT]),
+    (M::EncoreGrantFree, &["202.1a"], &[ENCORE_GRANT]),
+    (M::EncoreGrantKeepsCard, &["702.141a"], &[ENCORE_GRANT]),
+    (M::EncoreGrantAnySeat, &["702.141a"], &[ENCORE_GRANT]),
 ];
 
 /// The module each wrong engine breaks (the rule-map Home column).
@@ -59,6 +79,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CleaveCostFree, "gx-front::lower::kicker_branch"),
     (M::SquadCopiesDoubled, "gx-front::lower::mech::kw2"),
     (M::BackupGrantLasts, "gx-front::lower::backup"),
+    (M::EncoreGrantIgnoresFilter, "gx-core::control::activate::encore_grant"),
+    (M::EncoreGrantFree, "gx-core::control::activate::encore_grant"),
+    (M::EncoreGrantKeepsCard, "gx-core::control::activate::encore_grant"),
+    (M::EncoreGrantAnySeat, "gx-core::control::activate::encore_grant"),
 ];
 
 /// The compile toggle a wrong compile of this group turns on.
@@ -70,6 +94,10 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::CleaveCostFree => Some("cleave-cost-free"),
         M::SquadCopiesDoubled => Some("squad-copies-doubled"),
         M::BackupGrantLasts => Some("backup-grant-lasts"),
-        M::ForetellCostsOne => None,
+        M::ForetellCostsOne
+        | M::EncoreGrantIgnoresFilter
+        | M::EncoreGrantFree
+        | M::EncoreGrantKeepsCard
+        | M::EncoreGrantAnySeat => None,
     }
 }

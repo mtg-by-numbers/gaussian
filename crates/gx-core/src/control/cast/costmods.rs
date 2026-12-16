@@ -510,7 +510,7 @@ pub(super) fn face_candidate(
 /// Candidate for a static spell-filter check on face `(card, face)` before it
 /// is on the stack, filling subtypes, CDA P/T, and changeling / all-creature
 /// types when `filter` reads subtypes (CR 205.3m, 601.3, 601.3e, 702.73a).
-pub(super) fn filter_candidate(
+pub(in crate::control) fn filter_candidate(
     prog: &dyn Program,
     caster: u8,
     (card, face): (u16, u8),

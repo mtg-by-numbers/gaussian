@@ -389,7 +389,7 @@ impl Exec<'_> {
         bad: ExecError,
     ) -> Result<Option<[i16; 3]>, ExecError> {
         for i in 0..8u8 {
-            let Some(p) = prog.part(rid, part.wrapping_add(i)) else {
+            let Some(p) = gx_view::ce::part_of(prog, rid, part.wrapping_add(i)) else {
                 break;
             };
             if p.from_regs {
@@ -489,9 +489,9 @@ impl Exec<'_> {
             };
             scope
         };
-        let rid = self.routine_id(g);
+        let rid = crate::control::activate::encore_grant::ce_routine(self.routine_id(g));
         let prog = self.work.derive.prog;
-        let first = prog.part(rid, part).ok_or(bad)?;
+        let first = gx_view::ce::part_of(prog, rid, part).ok_or(bad)?;
         let Some(regs) = guard::resolve_regs(
             &first,
             (a, b, live_scope),

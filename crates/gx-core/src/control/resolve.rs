@@ -402,7 +402,7 @@ pub fn effect_of<'p>(
     } else if s.cast_flags & ACTIVATED == 0 && r == crate::trigger::rebound::REBOUND {
         Some(crate::trigger::rebound::spell())
     } else if s.cast_flags & ACTIVATED != 0 {
-        prog.ability_by_routine(r).map(|a| a.effect)
+        super::activate::encore_grant::activated_effect(prog, r)
     } else if s.cast_flags & PROGRAM != 0 && r == crate::marks::routine::UNTIL_RETURN {
         Some(super::trigger::until_return_spell())
     } else if s.cast_flags & PROGRAM != 0 && r == crate::marks::routine::MYRIAD_EXILE {

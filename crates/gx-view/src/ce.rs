@@ -29,8 +29,8 @@ mod delta;
 pub mod ending;
 pub(crate) mod head;
 pub use builtin::{
-    BUILTIN_CONTROL_ROUTINE, BUILTIN_ENTRY_COPY_ROUTINE, BUILTIN_HONE_ROUTINE,
-    BUILTIN_MOD_PT_ROUTINE, BUILTIN_RIOT_HASTE_ROUTINE, part_of,
+    BUILTIN_CONTROL_ROUTINE, BUILTIN_ENCORE_ROUTINE, BUILTIN_ENTRY_COPY_ROUTINE,
+    BUILTIN_HONE_ROUTINE, BUILTIN_MOD_PT_ROUTINE, BUILTIN_RIOT_HASTE_ROUTINE, part_of,
 };
 pub(crate) use head::{set_walked_active, set_walked_left, walked_active, walked_left};
 mod history;

@@ -710,6 +710,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 gx_view::act_sets::walked(&v, usize::from(h), true).mask() != 0,
                 gx_view::act_sets::walked(&v, usize::from(h), false).mask() != 0
                     || cx.env.derive.prog.has_hand_abilities()
+                    || cx.env.derive.prog.has_player_rules()
                     || cx.env.any_player,
             )
         };

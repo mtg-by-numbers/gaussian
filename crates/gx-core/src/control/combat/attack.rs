@@ -307,7 +307,9 @@ pub(super) fn possible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     seat: u8,
     active: &Active,
 ) -> bool {
-    (cx.env.derive.prog.has_rules() || active.has_attack_reqs())
+    (cx.env.derive.prog.has_rules()
+        || cx.env.derive.prog.has_player_rules()
+        || active.has_attack_reqs())
         && cx.live_mask() & !(1 << seat) != 0
 }
 

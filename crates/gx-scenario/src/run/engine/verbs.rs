@@ -654,7 +654,15 @@ impl<G: Layout> Game<G> {
         let mut mana = None;
         if let Some(at) = self.ability_face(slot as usize) {
             let v = gx_view::derive::Buffer::view(&*self.d);
-            let has = self.prog.ability(at.0, at.1, 0).is_some()
+            let in_yard = self.prog.has_player_rules()
+                && self
+                    .g
+                    .regions()
+                    .slots
+                    .get(slot as usize)
+                    .is_some_and(|s| s.zone == zone::graveyard(usize::from(s.owner())));
+            let has = in_yard
+                || self.prog.ability(at.0, at.1, 0).is_some()
                 || gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot as usize, i8)
                     .is_some();
             if !has {

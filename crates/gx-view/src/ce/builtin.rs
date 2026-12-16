@@ -87,7 +87,29 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
             filter: part::Filter::SELF,
         });
     }
+    if routine == BUILTIN_ENCORE_ROUTINE {
+        return encore_part(part);
+    }
     prog.part(routine, part)
+}
+
+/// Layer parts for [`BUILTIN_ENCORE_ROUTINE`] (CR 702.141a, 702.10b, 508.1d).
+#[rustfmt::skip]
+fn encore_part(part: u8) -> Option<part::Part> {
+    use crate::chars::{ch_flag, kw};
+    let haste = part::Part {
+        ext: 0, layer: layer::L6, op: part::Op::AddKeywords, arg: kw::HASTE,
+        p: 0, t: 0, from_regs: false, cda: false, filter: part::Filter::SELF,
+    };
+    match part {
+        0 => Some(haste),
+        8 => Some(part::Part {
+            layer: layer::RULES, op: part::Op::Rule,
+            arg: u64::from(ch_flag::spare::ATTACK_PLAYER) << ch_flag::RULE_SPARE_SHIFT,
+            p: 5, t: 7, from_regs: true, ..haste
+        }),
+        _ => None,
+    }
 }
 
 /// Built-in layer-7c `Op::ModPt` routine (`from_regs: true`), used by keyword
@@ -111,3 +133,8 @@ pub const BUILTIN_RIOT_HASTE_ROUTINE: u16 = 0xFFFB;
 /// Built-in layer-1a routine of a permanent that entered as a copy (CR 614.1c, 707.2): one
 /// `Op::Copy` part, the copiable values in the record's registers. Nothing else reaches `0xFFFA`.
 pub const BUILTIN_ENTRY_COPY_ROUTINE: u16 = 0xFFFA;
+
+/// Built-in routine of a granted graveyard encore activation's token effects
+/// (CR 702.141a, 702.10b, 508.1d): part 0 haste (layer 6) and part 8
+/// `ATTACK_PLAYER` (layer RULES, seat in r7). Nothing else reaches `0xFFF9`.
+pub const BUILTIN_ENCORE_ROUTINE: u16 = 0xFFF9;

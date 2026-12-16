@@ -174,3 +174,43 @@ pub(crate) fn keyword(
     }
     Ok(())
 }
+
+/// Compiles a static granting `EncoreOwnCost` to graveyard cards (CR 702.141a, 113.10a, 202.1a).
+pub(crate) fn grant(
+    s: &gx_ir::statics::StaticAbility,
+    st: &Subtypes,
+    row: &mut Row,
+) -> Option<Result<(), Refusal>> {
+    use gx_ir::{ability::Ability::Keyword, change::Change::GrantAbility, filter::*};
+    use gx_prog::player_rule::{MAX_PER_FACE, PlayerRule, kind};
+    let [GrantAbility(ab)] = s.changes.as_slice() else {
+        return None;
+    };
+    let Keyword(gx_ir::keyword::Keyword::EncoreOwnCost) = **ab else {
+        return None;
+    };
+    if s.cond.is_some() {
+        return Some(Err("engine:granted encore condition".into()));
+    }
+    let gx_ir::statics::Scope::Objects(ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(PlayerSet::One(PlayerRef::You)),
+        filter,
+    }) = &s.scope
+    else {
+        return Some(Err("engine:granted encore scope".into()));
+    };
+    Some(
+        crate::filter::compile(filter, crate::filter::Site::Other, st).and_then(|filter| {
+            if row.player_rules.len() >= MAX_PER_FACE {
+                return Err("engine:player rules".into());
+            }
+            row.player_rules.push(PlayerRule {
+                kind: kind::ENCORE_GRAVE,
+                n: 0,
+                filter,
+            });
+            Ok(())
+        }),
+    )
+}

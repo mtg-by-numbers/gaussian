@@ -76,6 +76,11 @@ pub mod kind {
     /// (CR 502.3, 611.3a).
     pub const UNTAP_OTHERS: u8 = 14;
 
+    /// Cards in the seat's graveyard that [`PlayerRule::filter`] passes have
+    /// encore, with encore cost equal to each card's own mana cost
+    /// (CR 702.141a, 113.10, 611.3a, 202.1a, 118.6).
+    pub const ENCORE_GRAVE: u8 = 15;
+
     /// Whether `k` is one of the play permissions (CR 601.3) or the
     /// spend-as-any-type rule, which the cast listing reads with them.
     pub const fn is_permit(k: u8) -> bool {

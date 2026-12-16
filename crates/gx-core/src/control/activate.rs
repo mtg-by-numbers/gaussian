@@ -65,7 +65,9 @@ mod consts;
 pub(crate) mod cost_only;
 pub(super) mod costs;
 mod divide;
+pub(crate) mod encore_grant;
 pub(crate) use costs::could as could_board;
+use encore_grant::or_encore;
 mod filter;
 mod flex;
 mod hand;
@@ -261,7 +263,15 @@ pub(crate) fn try_activatable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     if !others::may_activate(cx, seat, (slot, i))? {
         return Ok(false);
     }
-    let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+    let g;
+    let Some(ab) = or_encore!(
+        ability_of(cx.g, &*cx.d, prog, slot, i),
+        g,
+        cx,
+        seat,
+        slot,
+        i
+    ) else {
         return Ok(false);
     };
     try_ready_in(
@@ -397,8 +407,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             return modes::enumerate(cx, f, &ab, sink);
         }
     } else if f.pc == stage::ANNOUNCE {
+        let g;
         if kind == super::DecisionKind::Choose
-            && let Some(ab) = frame_ability(cx, f)
+            && let Some(ab) = or_encore!(frame_ability(cx, f), g, cx, f)
         {
             if xcost::pending(cx, f, &ab) {
                 return xcost::list(cx, f, &ab, sink);
@@ -412,11 +423,11 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
     } else if f.pc != stage::COSTS && f.pc != stage::MANA {
         targets::enumerate(cx, f, kind, sink)?;
-    } else if f.pc == stage::COSTS
-        && kind == super::DecisionKind::Choose
-        && let Some(ab) = frame_ability(cx, f)
-    {
-        xcost::at_costs(cx, f, &ab, move |cx, ab| costs::enumerate(cx, f, ab, sink))?;
+    } else if f.pc == stage::COSTS && kind == super::DecisionKind::Choose {
+        let g;
+        if let Some(ab) = or_encore!(frame_ability(cx, f), g, cx, f) {
+            xcost::at_costs(cx, f, &ab, move |cx, ab| costs::enumerate(cx, f, ab, sink))?;
+        }
     }
     Ok(())
 }
@@ -442,7 +453,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if f.pc != stage::COSTS && f.pc != stage::ANNOUNCE {
         return targets::resume(cx, f, action);
     }
-    let ab = frame_ability(cx, f).ok_or(StepError::OutOfRange)?;
+    let g;
+    let ab = or_encore!(frame_ability(cx, f), g, cx, f).ok_or(StepError::OutOfRange)?;
     if f.pc == stage::ANNOUNCE {
         if xcost::pending(cx, f, &ab) {
             return xcost::answer(cx, f, &ab, action);
@@ -507,7 +519,16 @@ pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !others::may_activate(cx, seat, (slot, i))? {
         return Err(StepError::OutOfRange);
     }
-    let ab = ability_of(cx.g, &*cx.d, prog, slot, i).ok_or(StepError::OutOfRange)?;
+    let g;
+    let ab = or_encore!(
+        ability_of(cx.g, &*cx.d, prog, slot, i),
+        g,
+        cx,
+        seat,
+        slot,
+        i
+    )
+    .ok_or(StepError::OutOfRange)?;
     let at = i.saturating_add(1);
     if !try_ready_in(cx, seat, slot, &ab, false, &mut Afford::new(), at)? {
         return Err(StepError::OutOfRange);
@@ -641,7 +662,10 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // so only the proposal needs it (a sacrifice cost moves it, 602.2b).
     // CR 800.4a: a left seat's unmarked mana ability runs no further (#375).
     let gone = no_stack && (cx.live_mask() >> seat.min(7)) & 1 == 0 && !marked(cx, f);
-    let Some(ab) = frame_ability(cx, f).filter(|_| !gone && (live || f.pc > stage::PROPOSE)) else {
+    let g;
+    let Some(ab) = or_encore!(frame_ability(cx, f), g, cx, f)
+        .filter(|_| !gone && (live || f.pc > stage::PROPOSE))
+    else {
         return abandon(cx, f, no_stack);
     };
     match f.pc {
@@ -674,18 +698,15 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 kind: super::DecisionKind::Choose,
             }))
         }
-        // CR 602.2b: the mode, a decision of the activator.
-        stage::MODE => Ok(Flow::Decide(super::Ask {
-            seat,
-            answerer: seat,
-            kind: super::DecisionKind::Choose,
-        })),
+        // CR 602.2b: the mode or target, a decision of the activator.
+        stage::MODE | stage::TARGETS if f.pc == stage::MODE || targets::pending(cx, f) => {
+            Ok(Flow::Decide(super::Ask {
+                seat,
+                answerer: seat,
+                kind: super::DecisionKind::Choose,
+            }))
+        }
         stage::ANNOUNCE => cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue),
-        stage::TARGETS if targets::pending(cx, f) => Ok(Flow::Decide(super::Ask {
-            seat,
-            answerer: seat,
-            kind: super::DecisionKind::Choose,
-        })),
         stage::TARGETS => divide::after_targets(cx, f, &ab).map(|()| Flow::Continue),
         stage::DIVIDE => divide::step(cx, f, seat, &ab),
         stage::TOTAL => stages::total(cx, f, seat, src.slot, &ab),

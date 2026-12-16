@@ -625,6 +625,9 @@ pub mod routine {
     pub const MYRIAD_EXILE: u16 = 0x7F44;
     /// Encore's end-step sacrifice of the tokens its record holds (CR 702.141a).
     pub const ENCORE_SAC: u16 = 0x7F4A;
+    /// Granted graveyard encore's resolution routine (CR 702.141a, 113.10;
+    /// mirrors `gx_view::ce::BUILTIN_ENCORE_ROUTINE`).
+    pub const ENCORE_GRANT: u16 = 0x7F4B;
     /// The Siege defeat trigger (CR 310.12b).
     pub const SIEGE_DEFEAT: u16 = 0x7F40;
     /// The madness trigger (CR 702.35a): its owner may cast the exiled card
@@ -694,6 +697,7 @@ pub mod routine {
         (UNTIL_RETURN, UNTIL_RETURN, "UNTIL_RETURN"),
         (MYRIAD_EXILE, MYRIAD_EXILE, "MYRIAD_EXILE"),
         (ENCORE_SAC, ENCORE_SAC, "ENCORE_SAC"),
+        (ENCORE_GRANT, ENCORE_GRANT, "ENCORE_GRANT"),
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
         (MADNESS, MADNESS, "MADNESS"),
         (REBOUND, REBOUND, "REBOUND"),

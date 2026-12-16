@@ -54,7 +54,7 @@ pub mod candidates;
 pub mod convoke;
 pub(crate) mod cost_link;
 mod cost_x;
-mod costmods;
+pub(in crate::control) mod costmods;
 pub(crate) mod costs;
 pub(crate) mod count;
 pub mod delve;

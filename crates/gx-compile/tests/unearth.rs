@@ -178,3 +178,18 @@ fn madness_with_flex_pip_refuses() {
         Some("engine:madness cost")
     );
 }
+
+/// CR 702.141a, 113.10a, 202.1a: static granting encore equal to mana cost.
+#[test]
+#[rustfmt::skip]
+fn granted_encore_static_compiles_to_player_rule() {
+    use gx_ir::{change::Change::GrantAbility, filter::{Filter::{AllOf, Type}, ObjSet::Zone, PlayerRef::You, PlayerSet::One, Zone::Graveyard}, statics::{Scope::Objects, StaticAbility}};
+    let st = StaticAbility {
+        scope: Objects(Zone { zone: Graveyard, players: Some(One(You)), filter: AllOf(vec![Type(CardType::Artifact), Type(CardType::Creature)]) }),
+        changes: vec![GrantAbility(Box::new(Ability::Keyword(Keyword::EncoreOwnCost)))],
+        cond: None,
+    };
+    let row = layout::compile(&Card { types: vec![CardType::Creature], abilities: vec![Ability::Static(st)], ..Card::default() }, &Subtypes::default()).expect("granted encore compiles");
+    assert_eq!(row.player_rules.len(), 1);
+    assert_eq!(row.player_rules[0].kind, gx_prog::player_rule::kind::ENCORE_GRAVE);
+}

@@ -157,6 +157,9 @@ pub const LOWERED: &[&str] = &[
     // Costs (CR 118, 602.1a).
     "CostPart::TapSymbol",
     "CostPart::Mana",
+    // CR 202.1a, 118.6: a cost equal to an object's mana cost (granted encore
+    // lowers `Source`; any other shape keeps `CostPart::ManaCostOf`).
+    "CostPart::ManaCostOf",
     "CostPart::ChangeTapState",
     "CostPart::Sacrifice",
     "CostPart::Discard",

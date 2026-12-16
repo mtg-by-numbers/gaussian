@@ -52,7 +52,7 @@ pub(super) const CYCLING: u8 = 1 << 7;
 
 /// `Ability.zone` of an ability its owner's graveyard works
 /// (`gx_compile::cycling::GRAVEYARD`, CR 702.84a).
-const GRAVEYARD: u8 = 2;
+pub(super) const GRAVEYARD: u8 = 2;
 
 /// `Ability.zone` of an ability a hand works (`gx_compile::cycling::HAND`,
 /// CR 113.6j: its cost can be paid only there).
@@ -154,7 +154,10 @@ pub(super) fn try_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     seat: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if cx.env.derive.prog.has_hand_abilities() {
+    let prog = cx.env.derive.prog;
+    if prog.has_hand_abilities()
+        || (prog.has_player_rules() && super::encore_grant::yard_has_cards(cx.g, seat))
+    {
         walk_hand(cx, seat, sink)?;
     }
     Ok(())
@@ -176,8 +179,9 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
+    let encore = prog.has_player_rules() && super::encore_grant::yard_has_cards(cx.g, seat);
     let mut walk = SlotWalk::hand(cx.g, seat);
-    if prog.has_graveyard_abilities() {
+    if prog.has_graveyard_abilities() || encore {
         let r = cx.g.regions();
         for &s in zone::segment(
             r.order,
@@ -200,6 +204,9 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut af = Afford::new();
     while let Some(slot) = walk.pop() {
         let Some((card, face, mut want)) = printed(cx, seat, slot) else {
+            if encore && !super::encore_grant::list_slot(cx, seat, slot, &mut af, sink)? {
+                return Ok(());
+            }
             continue;
         };
         while want != 0 {
@@ -216,6 +223,9 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Ok(());
             }
         }
+        if encore && !super::encore_grant::list_slot(cx, seat, slot, &mut af, sink)? {
+            return Ok(());
+        }
     }
     Ok(())
 }
@@ -230,11 +240,13 @@ pub(super) fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     seat: u8,
     slot: u16,
 ) -> Result<bool, StepError> {
-    if !cx.env.derive.prog.has_hand_abilities() {
+    let prog = cx.env.derive.prog;
+    if !prog.has_hand_abilities() && !prog.has_player_rules() {
         return Ok(false);
     }
     cx.pull(ViewId::Chars)?;
-    Ok(printed(cx, seat, slot).is_some())
+    Ok(printed(cx, seat, slot).is_some()
+        || super::encore_grant::slot_built(cx, seat, slot, None).is_some())
 }
 
 /// CR 702.49b: the card whose hand ability is announced (it stays in the hand

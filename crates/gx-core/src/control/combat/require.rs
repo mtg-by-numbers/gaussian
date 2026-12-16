@@ -250,7 +250,8 @@ pub(super) fn attack_player<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
 ) -> bool {
-    cx.env.derive.prog.has_rules() && chars::attack_player(&cx.d.view(), usize::from(u.obj.slot))
+    (cx.env.derive.prog.has_rules() || cx.env.derive.prog.has_player_rules())
+        && chars::attack_player(&cx.d.view(), usize::from(u.obj.slot))
 }
 
 /// Whether `u` must attack, or must attack a named player (CR 508.1d).
@@ -406,8 +407,7 @@ fn collect_attack_players<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         if free || rec.scope != me {
             continue;
         }
-        let marked = prog
-            .part(rec.routine, rec.part)
+        let marked = gx_view::ce::part_of(prog, rec.routine, rec.part)
             .is_some_and(|x| x.op == Op::Rule && x.p == ATTACK_PLAYER);
         if marked
             && let Some(c) = usize::try_from(rec.regs[1])

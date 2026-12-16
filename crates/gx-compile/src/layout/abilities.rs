@@ -409,6 +409,9 @@ fn static_row(
     if let Some(r) = crate::mech::dredge::grant(s, row) {
         return r;
     }
+    if let Some(r) = crate::mech::encore::grant(s, st, row) {
+        return r;
+    }
     if row.statics.len() == crate::statics::MAX_STATICS {
         return Err("engine:static count".into());
     }

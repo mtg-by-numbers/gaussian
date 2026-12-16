@@ -264,6 +264,12 @@ fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal>
         (Some("Dredge"), ab @ Ability::Keyword(Keyword::Dredge(_))) => {
             Ok(Change::GrantAbility(Box::new(ab)))
         }
+        // CR 702.141a, 113.10, 202.1a: a static granting encore equal to the
+        // card's own mana cost lowers to the granted keyword; `gx-compile::mech::encore::grant`
+        // compiles a controller-graveyard static and refuses any other scope or effect.
+        (Some("Encore"), ab @ Ability::Keyword(Keyword::EncoreOwnCost)) => {
+            Ok(Change::GrantAbility(Box::new(ab)))
+        }
         (n, _) => Err(format!("shape:granted {}", n.unwrap_or("?"))),
     }
 }

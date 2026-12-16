@@ -735,7 +735,7 @@ fn walk_entries(
     }
     // Rules effects, after the last layer (CR 613.11): the last sweep, over
     // the rule entries only, when the program has a rule.
-    if w.prog.has_rules() {
+    if w.prog.has_rules() || w.prog.has_player_rules() {
         while next < n_entries {
             let at = CeEntry::SIZE * next;
             let e = ce::entry_from_bytes(ce_entries.get(at..).unwrap_or(&[]));

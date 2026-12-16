@@ -1,0 +1,81 @@
+# Four seats. Real 6/5 (c51078d9-a53a-49ae-9658-2bc00cce2b81) gives artifact
+# creature cards in its controller's graveyard encore equal to their mana cost
+# (CR 702.141a, 113.10a, 202.1a, 602.2b, 508.1d). Only {B} @ac is offered, not
+# {5}, non-artifact, non-creature, or p2's card; activation exiles @ac, makes 3
+# hasty tokens bound to attack each opponent, and sacrifices them at end step.
+scenario a-real-encore-grant-gives-graveyard-artifact-creatures-encore-for-their-mana-cost
+cites 702.141a 113.10a 202.1a
+source cr-rule 702.141a
+seats 4
+format commander
+tag combat keyword oracle multiplayer token
+def "Stand-in Surgeon" oracle c51078d9-a53a-49ae-9658-2bc00cce2b81
+def "Stand-in Automaton" oracle 931c2153-e5e5-4642-bff0-f9dadcc24c9a
+def "Stand-in Colossus" oracle 24e48968-bfeb-4965-9e06-8b04397fcb53
+def "Stand-in Warrior" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Stand-in Construct" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Citadel" oracle 02f16726-f2f6-4943-b71a-93f8e26251d3
+def "Green Patch" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+[setup]
+card p1 battlefield "Stand-in Surgeon" as @grant
+card p1 graveyard "Stand-in Automaton" as @ac
+card p1 graveyard "Stand-in Colossus" as @expensive
+card p1 graveyard "Stand-in Warrior" as @non_art
+card p1 graveyard "Stand-in Citadel" as @non_creat
+card p2 graveyard "Stand-in Construct" as @opp_ac
+card p2 battlefield "Green Patch" as @g1
+card p2 battlefield "Green Patch" as @g2
+await-copy @t2 @ac
+await-copy @t3 @ac
+await-copy @t4 @ac
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{B}{R}
+turn p1 main1
+priority p1
+[expect]
+offered activate @ac 0
+not-offered activate @expensive 0
+not-offered activate @non_art 0
+not-offered activate @non_creat 0
+[actions]
+p1 activate @ac
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @ac exile
+tokens p1 3 creature
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 attackers attackers
+done-not-offered
+offered attack @t2 p2
+not-offered attack @t2 p3
+[actions]
+p1 attack @t2 p2
+p1 attack @t3 p3
+p1 attack @t4 p4
+p1 pass-to p1 main2
+p1 pass-to p1 end
+[expect]
+tokens p1 3 creature
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+tokens p1 0 creature
+[actions]
+p1 pass-to p2 main1
+[expect]
+not-offered activate @opp_ac 0

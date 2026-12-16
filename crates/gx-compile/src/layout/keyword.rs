@@ -42,6 +42,7 @@ pub fn keyword_bit(k: Keyword) -> u64 {
         | K::Unearth(_)
         | K::Madness(_)
         | K::Dredge(_)
+        | K::EncoreOwnCost
         | K::Suspend(..)
         | K::Foretell(_)
         | K::Kicker

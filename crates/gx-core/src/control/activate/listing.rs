@@ -56,8 +56,11 @@ pub(in crate::control) fn try_list_with<
     // Abilities worked from a hand (CR 702.29) and abilities any player may
     // activate (CR 602.2): merged with the battlefield's by slot, so the list
     // stays in canonical order.
+    let prog = cx.env.derive.prog;
     if cls == crate::legal::class::ACTIVATE
-        && (cx.env.any_player || cx.env.derive.prog.has_hand_abilities())
+        && (cx.env.any_player
+            || prog.has_hand_abilities()
+            || (prog.has_player_rules() && super::encore_grant::yard_has_cards(cx.g, seat)))
     {
         return try_list_with_held(cx, seat, cls, sink, af);
     }
@@ -74,7 +77,9 @@ fn try_list_with_held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     af: &mut Afford,
 ) -> Result<(), StepError> {
     let mut held = crate::legal::Held::new();
-    let hand = cx.env.derive.prog.has_hand_abilities();
+    let prog = cx.env.derive.prog;
+    let hand = prog.has_hand_abilities()
+        || (prog.has_player_rules() && super::encore_grant::yard_has_cards(cx.g, seat));
     let mut fit = !hand || hand::try_collect(cx, seat, &mut held)?;
     if fit && cx.env.any_player {
         fit = others::try_collect(cx, seat, &mut held)?;

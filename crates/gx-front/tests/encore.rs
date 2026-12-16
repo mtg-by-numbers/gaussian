@@ -53,3 +53,12 @@ fn encore_with_more_than_mana_or_x_or_a_filter_refuses_by_name() {
         assert!(e == "engine:mechanic Encore" || e.contains("Tap"), "{e}");
     }
 }
+
+/// CR 702.141a, 202.1a: granted encore whose cost is `ManaCostOf(Source)` lowers.
+#[test]
+fn encore_mana_cost_of_source_lowers() {
+    let a = mech::ability(&node(r#"{"ManaCostOf":{"kind":"Source"}}"#, "null"))
+        .expect("a mechanic")
+        .expect("encore equal to its own mana cost lowers");
+    assert_eq!(a, Ability::Keyword(Keyword::EncoreOwnCost));
+}
