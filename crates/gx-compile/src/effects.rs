@@ -33,10 +33,13 @@
 //! Design: [06-layers.md](../../../docs/hld/06-layers.md), [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 mod block;
+mod chosen;
 mod dynamic;
 mod grant;
 mod merge;
+mod play;
 use grant::{grant_part, granted_keyword, with_more};
+pub(crate) use play::play_cards;
 mod live;
 use dynamic::{DynPump, has_double, load_size, operand, x_pump};
 
@@ -326,10 +329,7 @@ fn parts(
                 // A boast reduction is a static's, never a resolved effect's.
                 Change::BoastCostLess { .. } => return Err("engine:boast reduction effect".into()),
                 Change::NoLifeGain => return crate::routine::m1p::small::not_built(),
-                Change::Cda(ref x) => EffectPart::new(
-                    crate::cda::effect_op(x, st)?.ok_or("engine:effect change")?,
-                    false,
-                ),
+                Change::Cda(ref x) => chosen::cda_part(x, regs, st)?,
             })
         })
         .collect::<Result<_, Refusal>>()?;
@@ -379,7 +379,7 @@ pub(crate) fn table_with(
             if doubles && x_pump(x)?.is_some() {
                 return Err("engine:effect two X pumps".into());
             }
-            let regs = (doubles || x_pump(x)?.is_some()).then_some(X_REGS);
+            let regs = chosen::needs_regs(x, doubles)?.then_some(X_REGS);
             t.push(live::scope(x, st, parts(x, regs, st, granted)?)?);
         }
         if let Some(parts) = ring_parts(e) {
@@ -513,6 +513,13 @@ pub fn sets(lines: &[String]) -> u8 {
 /// The X pump's registers, loaded before its `ADD_EFFECT` reads them (CR
 /// 107.3a, 611.2d), when the effect has one.
 fn emit_pump(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if chosen::reads(x) {
+        // The pump's registers are the same two.
+        if has_double(x) || x_pump(x)?.is_some() {
+            return Err("engine:effect X registers".into());
+        }
+        return chosen::load(c, t);
+    }
     if let Some(dp) = x_pump(x)? {
         let (rp, rt) = X_REGS;
         // A target register past `rp` (a word's own were gathered, CR 608.2b) is read later.
@@ -647,6 +654,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         gx_ir::continuous::Duration::WhileYouControlSource => WHILE_CONTROLLED,
     };
     let doubles = has_double(x);
+    let dur = chosen::duration(dur, x);
     match &x.on {
         Recipient::Target(i) => {
             crate::layout::copy::line(x, c, t)?;
@@ -715,41 +723,5 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         Recipient::Players(_) => return Err("EffectSubjects::Players".into()),
         Recipient::AttackedBy(_) => crate::routine::m1z_10::attacked_by()?,
     }
-    Ok(())
-}
-
-/// Emits an [`gx_ir::play::PlayCards`] effect (CR 608.2g, 608.2d, 118.9):
-/// fills `s0` from the plain zone set with `FOR_EACH_OBJ` + `SET_ADD s0`, then
-/// emits `CAST s0, #flags, #65535`: `CAST_FREE` when `free`, always `CAST_ONE`
-/// (one card, its caster's choice), `CAST_MAY` when `may` (a `May`'s one step).
-pub(crate) fn play_cards(
-    x: &gx_ir::play::PlayCards,
-    may: bool,
-    c: &mut Compiled,
-    t: &mut Text<'_>,
-) -> Result<(), Refusal> {
-    if x.count != 1 {
-        return Err("engine:play cards count".into());
-    }
-    if !matches!(x.set, ObjSet::Zone { .. }) {
-        return Err("engine:play cards set".into());
-    }
-    let (fl, excluded) = set_filter(&x.set).map_err(|_| "engine:play cards set".to_owned())?;
-    let f = filter_ref_regs(c, &fl, t)?;
-    let r = t.reg()?;
-    t.lines.push("SET_OP s0, s0, #0".into());
-    let head = t.lines.len();
-    t.lines.push(String::new());
-    let skips = emit_skips(t, r, &excluded)?;
-    t.lines.push(format!("SET_ADD s0, r{r}, #0"));
-    let nx = t.lines.len();
-    t.lines.push(format!("NEXT #{head}"));
-    let end = t.lines.len();
-    if let Some(l) = t.lines.get_mut(head) {
-        *l = format!("FOR_EACH_OBJ r{r}, {f}, #{end}");
-    }
-    patch_skips(&mut t.lines, &skips, nx);
-    let flags = (u16::from(x.free) * CAST_FREE) | CAST_ONE | (u16::from(may) * CAST_MAY);
-    t.lines.push(format!("CAST s0, #{flags}, #65535"));
     Ok(())
 }

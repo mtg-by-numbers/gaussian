@@ -60,7 +60,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cda/12";
+pub const VERSION: &str = "cda/13";
 
 fn variable() -> Refusal {
     shape("variable cda")
@@ -127,14 +127,17 @@ fn colours(v: &Value) -> Result<Vec<gx_ir::filter::Colour>, Refusal> {
         .collect()
 }
 
-/// "It is the chosen creature type in addition" (CR 607.2, 613.1d, 205.3m):
-/// the only `ChosenType` the engine reads, a creature type added.
+/// "It is the chosen creature type in addition" (CR 607.2, 613.1d, 205.3m), a
+/// creature type added, or "becomes the creature type of your choice" (CR
+/// 608.2d, 205.3m), the creature types set: the only `ChosenType`s the engine
+/// reads.
 fn chosen_type(a: &Value) -> Result<CdaChange, Refusal> {
     match (
         a.get("kind").and_then(Value::str),
         a.get("mode").and_then(Value::str),
     ) {
         (Some("CreatureType"), Some("Add")) => Ok(CdaChange::AddChosenType),
+        (Some("CreatureType"), Some("Set")) => Ok(CdaChange::SetChosenType),
         _ => Err(shape("chosen type")),
     }
 }

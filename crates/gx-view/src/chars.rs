@@ -470,7 +470,7 @@ impl Walk<'_, '_> {
                     subtype::retain_fitting(self.prog, x, types(x));
                 }
                 (op, _) if subtype::is_op(op) => {
-                    subtype::apply(self.prog, x, p)?;
+                    subtype::apply(self.prog, x, &subtype::with_regs(p, regs))?;
                 }
                 _ => apply(p, x, (ctl, self.f.left), regs),
             }

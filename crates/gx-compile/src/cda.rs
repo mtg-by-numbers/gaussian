@@ -86,6 +86,9 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         CdaChange::SetBasePt(p, t) => Op::SetPt { p: *p, t: *t },
         CdaChange::LoseAllAbilities => Op::RemoveAll,
         CdaChange::AddChosenType => Op::AddChosenType,
+        // CR 205.3m, 608.2d: the type is read from the effect's registers, which
+        // only a resolved effect fills (`effects::parts`).
+        CdaChange::SetChosenType => return Err("engine:static chosen type set".into()),
         // A counted size is a characteristic-defining ability's alone (CR 604.3a).
         CdaChange::SetBasePtCount(_)
         | CdaChange::SetPowerCount(_)
@@ -160,6 +163,7 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
             "engine:cda size"
         }
         CdaChange::LoseAllAbilities => "engine:cda abilities",
+        CdaChange::SetChosenType => "engine:static chosen type set",
         CdaChange::SetBasePtCount(_)
         | CdaChange::SetPowerCount(_)
         | CdaChange::SetToughnessCount(_) => "engine:cda count",
