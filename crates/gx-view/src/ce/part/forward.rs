@@ -307,6 +307,9 @@ macro_rules! forward_program {
         fn madness_cost(&$s, card: u16, face: u8) -> Option<gx_prog::spell::Pips> {
             $inner.madness_cost(card, face)
         }
+        fn madness_x(&$s, card: u16, face: u8) -> u8 {
+            $inner.madness_x(card, face)
+        }
         fn has_rebound(&$s) -> bool {
             $inner.has_rebound()
         }

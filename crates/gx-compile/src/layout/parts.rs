@@ -602,7 +602,7 @@ pub(super) fn spell_routine(row: &mut Row, b: &Body, st: &Subtypes) -> Result<()
     if usize::from(r.targets) > row.targets.len() {
         return Err("compile:target register".into());
     }
-    if r.x && row.x == 0 && !paid && !lx {
+    if r.x && row.x == 0 && !paid && !lx && row.madness_x == 0 {
         return Err("compile:X without {X}".into());
     }
     if r.reads_group {

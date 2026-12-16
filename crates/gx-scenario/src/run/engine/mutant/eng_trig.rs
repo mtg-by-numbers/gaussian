@@ -35,6 +35,12 @@ group! {
     /// A spell cast for its madness cost is exiled as it leaves the stack, as
     /// a flashback spell is (CR 702.35c).
     MadnessSpellExiled,
+    /// A spell cast for its madness cost does not designate `facts::ALT`, so
+    /// a `Cond::AltCostPaid` branch takes the unpaid arm (CR 702.35b, 118.9).
+    MadnessBranchUnpaid,
+    /// A madness cast ignores `{X}` in the madness cost, so X is never
+    /// announced and reads 0 (CR 702.35b, 107.3a).
+    MadnessXUnannounced,
     /// A leaves-the-battlefield trigger of its own source carries no count of
     /// the +1/+1 counters the source had as it last existed: it reads 0
     /// (CR 603.10a, 702.43a).
@@ -65,6 +71,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MadnessDeclineStays, "madness-decline-stays"),
     (M::MadnessPaysManaCost, "madness-pays-mana-cost"),
     (M::MadnessSpellExiled, "madness-spell-exiled"),
+    (M::MadnessBranchUnpaid, "madness-branch-unpaid"),
+    (M::MadnessXUnannounced, "madness-x-unannounced"),
     (M::DiesCountersReadZero, "dies-counters-read-zero"),
     (M::DelayedControllerActive, "delayed-controller-active"),
     (M::DelayedDamageNamesNone, "delayed-damage-names-none"),
@@ -127,6 +135,19 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-madness-spell-resolves-into-the-graveyard"],
     ),
     (
+        M::MadnessBranchUnpaid,
+        &["702.35b"],
+        &[
+            "a-real-madness-branch-spell-uses-announced-x-when-cast-for-madness",
+            "a-real-madness-branch-control-spell-checks-toughness-against-x",
+        ],
+    ),
+    (
+        M::MadnessXUnannounced,
+        &["702.35b"],
+        &["a-real-madness-branch-spell-uses-announced-x-when-cast-for-madness"],
+    ),
+    (
         M::DiesCountersReadZero,
         &["702.43a"],
         &["a-real-modular-creature-moves-its-counters-when-it-dies"],
@@ -164,6 +185,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MadnessDeclineStays, "gx-core::trigger::madness"),
     (M::MadnessPaysManaCost, "gx-core::control::cast::origin::madness"),
     (M::MadnessSpellExiled, "gx-core::control::cast::origin"),
+    (
+        M::MadnessBranchUnpaid,
+        "gx-core::control::cast::origin::madness",
+    ),
+    (
+        M::MadnessXUnannounced,
+        "gx-core::control::cast::origin::madness",
+    ),
     (M::DiesCountersReadZero, "gx-core::trigger"),
     (M::DelayedControllerActive, "gx-core::exec::delay"),
     (M::DelayedDamageNamesNone, "gx-core::trigger"),

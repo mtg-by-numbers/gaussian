@@ -1,0 +1,38 @@
+# Four seats. Madness CostBranch unpaid branch (CR 702.35a-b, 118.9):
+# Oracle id a1fc4269-f3e4-4a59-849d-aa1727eef23a cast from hand for {3}{B}{B}
+# announces no X and takes the unpaid branch (3 Zombie tokens, 3 life).
+scenario a-real-madness-branch-spell-uses-fixed-branch-when-cast-from-hand
+cites 702.35 702.35b
+source cr-rule 702.35b
+seats 4
+format commander
+tag keyword madness oracle
+def "Grave Tide" oracle a1fc4269-f3e4-4a59-849d-aa1727eef23a
+
+[setup]
+card p1 hand "Grave Tide" as @spell
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell
+
+[expect]
+zone @spell stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @spell graveyard
+life p1 43
+count p1 battlefield 3
