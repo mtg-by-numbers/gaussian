@@ -615,6 +615,11 @@ fn walk_layers<'a>(
         let r = w.sets.get(..r_words).unwrap_or(&[]);
         w.off_field = r.iter().zip(&w.bf).all(|(a, b)| a & b == 0);
     }
+    // CR 611.3a: a scope whose filter names the stack or a graveyard reaches R's
+    // slots there, so R with no battlefield slot may still have a member.
+    if w.off_field && w.pfs && names_a_zone(r.prog, r.parts.ce_entries, n_entries) {
+        w.off_field = false;
+    }
     if r_words <= SMALL_WORDS {
         let mut small = [0u32; SMALL_WORDS];
         walk_entries(
@@ -662,6 +667,15 @@ pub(super) fn trace_walk(
         r.work.started.fill(0);
     }
     walk_layers(r, n_entries, words, r_words, &[], Some((target, visit)))
+}
+
+/// Whether some static entry's program filter names a zone (CR 611.3a): its scope
+/// is not the battlefield's alone.
+fn names_a_zone(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
+    (0..n).any(|i| {
+        let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
+        e.record == ce::NO_RECORD && scope::reaches_zones(prog.part_filter(e.routine, e.part))
+    })
 }
 
 fn walk_entries(

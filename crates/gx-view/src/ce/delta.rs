@@ -39,6 +39,9 @@ struct Sets {
     added: [u8; DELTA_MAX],
     kept: [u8; DELTA_MAX],
     bf: bool,
+    /// Some entry's filter names the stack or a graveyard (CR 611.3a): `compare`
+    /// marks those zones' slots once for the batch.
+    off: bool,
 }
 
 impl Sets {
@@ -123,6 +126,10 @@ fn reach_of(r: &Refresh<'_, '_, '_>, e: &CeEntry, sets: &mut Sets) {
         return;
     }
     sets.bf = true;
+    sets.off |= r
+        .prog
+        .part_filter(e.routine, e.part)
+        .is_some_and(|f| f.reads_zone());
 }
 
 /// Whether an entry's coming or going stays inside its reach: one that neither
@@ -241,6 +248,7 @@ pub(super) fn compare(r: &mut Refresh<'_, '_, '_>, old_n: usize, n: usize) -> Di
         added: [0; DELTA_MAX],
         kept: [0; DELTA_MAX],
         bf: false,
+        off: false,
     };
     let (old, new) = r.parts.ce_entries.split_at(CeEntry::SIZE * old_n);
     let mut diff = diff_entries(r, old, old_n, new, n, &mut sets);
@@ -265,6 +273,9 @@ pub(super) fn compare(r: &mut Refresh<'_, '_, '_>, old_n: usize, n: usize) -> Di
                 sets.reach(usize::from(si));
             }
         }
+        if sets.off {
+            reach_off_field(r, &mut sets);
+        }
         let s = r.parts.dr.s;
         let dlen = (s / 8).min(DELTA_MAX);
         let o = &mut *r.parts.ce_orders;
@@ -281,6 +292,18 @@ pub(super) fn compare(r: &mut Refresh<'_, '_, '_>, old_n: usize, n: usize) -> Di
         }
     }
     diff
+}
+
+/// Marks in `sets` every slot of the stack and of the graveyards: what an entry
+/// whose filter names one of those zones reaches (CR 611.3a).
+fn reach_off_field(r: &Refresh<'_, '_, '_>, sets: &mut Sets) {
+    let (order, zones, index, n) = (r.facts.order, r.facts.zones, r.facts.index, r.facts.n);
+    let yards = (0..n).map(gx_state::zone::graveyard);
+    for z in yards.chain([gx_state::zone::stack(n)]) {
+        for &si in gx_state::zone::segment(order, zones, index, z) {
+            sets.reach(usize::from(si));
+        }
+    }
 }
 
 /// Whether control entry `y` can reach slot `x`, as `chars`' scope test

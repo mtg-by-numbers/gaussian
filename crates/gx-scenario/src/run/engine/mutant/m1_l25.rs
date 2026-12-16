@@ -21,6 +21,10 @@ group! {
     /// A static's scope does not count an object with every creature type
     /// as of the source's chosen creature type (CR 205.3m, 607.2).
     StaticChosenTypeAllTypesUnseen,
+    /// A static whose scope names the stack or a graveyard tests only the
+    /// battlefield, so a spell or a card that moves there is never walked
+    /// against it (CR 611.3a, 113.6).
+    StaticZoneScopeBattlefieldOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CounterAnyReadsPlusOneOnly, "counter-any-reads-plus-one-only"),
     (M::StaticScopeCountersUnread, "static-scope-counters-unread"),
     (M::StaticChosenTypeAllTypesUnseen, "static-chosen-type-all-types-unseen"),
+    (M::StaticZoneScopeBattlefieldOnly, "static-zone-scope-battlefield-only"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -61,6 +66,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["607.2"],
         &["an-all-types-creature-gets-the-chosen-type-lords-bonus"],
     ),
+    (
+        M::StaticZoneScopeBattlefieldOnly,
+        &["611.3a"],
+        &[
+            "a-static-scope-reaches-spells-on-the-stack",
+            "a-static-scope-reaches-creature-cards-in-its-controllers-graveyard",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -69,6 +82,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CounterAnyReadsPlusOneOnly, "gx-view::sba_cand::counter"),
     (M::StaticScopeCountersUnread, "gx-view::chars::scope"),
     (M::StaticChosenTypeAllTypesUnseen, "gx-view::chars::scope"),
+    (M::StaticZoneScopeBattlefieldOnly, "gx-view::chars::scope"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
