@@ -51,7 +51,11 @@ fn text() -> String {
         "LOAD r0, #1".into(),
         "LOAD r4, #0".into(),
     ];
-    l.push("COLLECT_NEXT s0".into());
+    let extras = toggle::on("encore-extras-are-copies");
+    let by_name = !extras && toggle::on("encore-copies-by-name");
+    let set = if by_name { "s1" } else { "s0" };
+    let held_set = if by_name { super::myriad::S1 } else { 0 };
+    l.push(super::myriad::collect_copies(extras, by_name));
     l.push("BATCH_OPEN".into());
     // Scoped wrong compile (CR 702.141a): one token, for the next player only.
     let one = toggle::on("encore-one-token");
@@ -62,7 +66,7 @@ fn text() -> String {
         String::new()
     });
     l.push("CREATE_TOKEN_COPY r5, ctx.self, ctx.controller".into());
-    super::myriad::first_copy(&mut l, 7);
+    super::myriad::first_copy(&mut l, 7, by_name);
     l.push("ADD r2, r3, #1".into());
     l.push("MUL r2, r2, r0".into());
     l.push("ADD r1, r1, r2".into());
@@ -73,12 +77,12 @@ fn text() -> String {
         l[head] = format!("FOR_EACH_SEAT r3, #{}, #{}", seats::OPPONENTS, l.len());
     }
     l.push("BATCH_CLOSE".into());
-    super::myriad::only_copies(&mut l, 7, "encore-extras-are-copies");
+    super::myriad::only_copies(&mut l, 7, by_name);
     // 2: each token, in the order made, with the seat its original was made
     // for: a replacement that makes more tokens (CR 614.1a) makes the same
     // number for every seat, the copies of one original following it, so the
     // seat changes after every `r0` tokens (CR 608.2f).
-    l.push("COUNT_SET r2, s1, #0".into());
+    l.push(format!("COUNT_SET r2, {set}, #0"));
     l.push("MAX r4, r4, #1".into());
     l.push("DIV r0, r2, r4".into());
     // Scoped wrong compile (CR 702.141a): one seat for each token, in order.
@@ -97,15 +101,12 @@ fn text() -> String {
     l.push("ADD_EFFECT #0, r5, #0".into());
     l.push(format!("ADD_EFFECT #{}, r5, #{THIS_TURN}", effects::SLOT));
     l.push(format!("NEXT #{each}"));
-    l[each] = format!("FOR_EACH_IN r5, s1, #{}", l.len());
+    l[each] = format!("FOR_EACH_IN r5, {set}, #{}", l.len());
     // 3: the tokens are sacrificed at the next end step, together.
     // Scoped wrong compile (CR 702.141a): they stay.
     if !toggle::on("encore-tokens-stay") {
         l.push(format!("JUMP_IF_NOT r1, #{}", l.len() + 2));
-        l.push(format!(
-            "DELAY #{ROUTINE}, #0, #{}",
-            KEY | HELD | super::myriad::S1
-        ));
+        l.push(format!("DELAY #{ROUTINE}, #0, #{}", KEY | HELD | held_set));
     }
     l.push("RET".into());
     l.join("\n")
@@ -154,8 +155,13 @@ pub(crate) fn keyword(
     row.abilities.push(AbilityRow {
         cost: pips(m),
         ops: crate::routine::assemble_text(&text())?,
-        // 2 set registers (`s0` the batch, `s1` its copies), 8 scalar registers.
-        regs: (2 << 4) | 8,
+        // 1 set register (`s0`, high nibble), or 2 when `encore-copies-by-name`
+        // filters into `s1`; 8 scalar registers.
+        regs: (if !toggle::on("encore-extras-are-copies") && toggle::on("encore-copies-by-name") {
+            2 << 4
+        } else {
+            1 << 4
+        }) | 8,
         sorcery: true,
         legs,
         zone: crate::cycling::GRAVEYARD,

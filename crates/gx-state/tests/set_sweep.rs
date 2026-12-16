@@ -7,7 +7,8 @@
 gx_alloc::install!();
 
 use gx_state::event::emit::{
-    COLLECT_NONE, NO_BODY, NO_COLLECT, RESOLVE_KIND, frame_bytes, frame_set, set_tail,
+    COLLECT_NO_EXTRA, COLLECT_NONE, CREATE_EXTRA, CREATE_TOKEN, NO_BODY, NO_COLLECT, RESOLVE_KIND,
+    enter_face, frame_bytes, frame_set, set_tail,
 };
 use gx_state::event::{EmitError, Event, EventKind as K, emit, open_mark, rollback};
 use gx_state::journal::{Journal, NoJournal};
@@ -161,4 +162,62 @@ fn no_collect_destroy_move_is_skipped_and_rolls_back() {
     rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
     assert_eq!(armed.disarm(), 0);
     assert!(*g == snap, "byte-equal after rollback");
+}
+
+/// A `Cause::Create` token carrying `CREATE_EXTRA` sets `status::TOKEN` (never
+/// `status::COPY`), is skipped when the collect byte carries `COLLECT_NO_EXTRA`
+/// (even with `CREATE_TAPPED`), is still collected by a plain collect byte, and
+/// rolls back byte-equally (D6, CR 614.1a, 111.1).
+#[test]
+fn collect_no_extra_skips_extra_tokens_and_rolls_back() {
+    let (mut g, mut d, t, _) = game();
+    let bf = pack_dest(zone::battlefield(4), Pos::Top);
+    set(
+        &mut g,
+        &mut d,
+        t + set_tail::COLLECT,
+        1,
+        u64::from(1 | COLLECT_NO_EXTRA),
+    );
+    set(&mut g, &mut d, t + set_tail::BATCH, 4, 9);
+    let snap = *g;
+    let armed = gx_alloc::check::arm();
+    let m = open_mark::<NoJournal, (), St>(&mut g, &()).unwrap();
+    let orig = em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::zone_move(9, 20 | (100 << 16), bf, Cause::Create)
+            .with_b(100)
+            .with_flags(CREATE_TOKEN),
+    )
+    .unwrap();
+    let extra = em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::zone_move(9, 21 | (100 << 16), bf, Cause::Create)
+            .with_b(100)
+            .with_flags(CREATE_EXTRA | enter_face::CREATE_TAPPED),
+    )
+    .unwrap();
+    assert!(bit(&g, t, 1, orig.slot), "original token collected");
+    assert!(!bit(&g, t, 1, extra.slot), "CREATE_EXTRA token skipped");
+    let st = g.slots[usize::from(extra.slot)].status;
+    assert_ne!(st & zone::status::TOKEN, 0, "still a token");
+    assert_eq!(st & zone::status::COPY, 0, "never a card/spell copy");
+    assert_ne!(st & zone::status::TAPPED, 0, "CREATE_TAPPED still applies");
+    rollback::<NoJournal, (), St>(&mut g, &mut d, &mut (), m, &mut [], &[]).unwrap();
+    assert_eq!(armed.disarm(), 0);
+    assert!(*g == snap, "byte-equal after rollback");
+    // Plain collect (without COLLECT_NO_EXTRA) still collects CREATE_EXTRA.
+    set(&mut g, &mut d, t + set_tail::COLLECT, 1, 1);
+    set(&mut g, &mut d, t + set_tail::BATCH, 4, 10);
+    let kept = em::<NoJournal>(
+        &mut g,
+        &mut d,
+        Event::zone_move(10, 22 | (100 << 16), bf, Cause::Create)
+            .with_b(100)
+            .with_flags(CREATE_EXTRA),
+    )
+    .unwrap();
+    assert!(bit(&g, t, 1, kept.slot), "plain collect keeps CREATE_EXTRA");
 }
