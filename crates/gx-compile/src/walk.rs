@@ -43,6 +43,8 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
             | Effect::MayCast(arms)
             | Effect::MayByElse(_, arms) => arms.iter().for_each(|a| push(a, out)),
             Effect::ChooseAmong(lists) => lists.iter().for_each(|a| push(a, out)),
+            // The production a persist wrapper keeps (colour identity reads its symbols, CR 903.4).
+            Effect::AddManaPersists(inner, _) => push(std::slice::from_ref(&**inner), out),
             // A for-each-player instruction's body, run once per seat.
             Effect::ForEachPlayer(x) => push(&x.body, out),
             // A modal spell's modes (CR 700.2a), in printed order.

@@ -104,6 +104,7 @@ fn mana_registers_its_kinds() {
             "DistinctProperty::CreatureTypes",
             "Operand::Program",
             "ManaProduction::CouldProduce",
+            "ManaUse::Persists",
         ]
     );
     let f = families::ALL
@@ -289,10 +290,9 @@ fn a_restriction_outside_the_set_refuses_by_name() {
     assert_eq!(lower(&two, &both), Err("shape:mana restriction".into()));
     let spent = r#"{"WhenSpent":{"abilities":false,"body":null}}"#;
     assert_eq!(lower(&two, spent), Err("shape:mana when spent".into()));
-    assert_eq!(
-        lower(&two, r#"{"Persists":"EndOfTurn"}"#),
-        Err("shape:mana persists".into())
-    );
+    // Persists beside another clause keeps its refusal (`mana_persists.rs` lowers it alone).
+    let both = format!(r#"{{"Either":[{{"Persists":"EndOfTurn"}},{}]}}"#, cast(CREATURE));
+    assert_eq!(lower(&two, &both), Err("shape:mana persists".into()));
     // A choice of other than the five colours has no ability per type to
     // carry the class.
     let two_colours = format!(

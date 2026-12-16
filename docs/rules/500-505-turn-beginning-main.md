@@ -45,9 +45,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 500.2 | A step with priority ends when the stack is empty and all pass | `gx-core::control::priority` pass counter | `frame` | follows; gx follows |
 | 500.3 | A step without priority ends when its actions are done | `gx-core::control::step` | `frame` | follows; gx partial (500.3 partial) |
 | 500.4 | Effects lasting until a step or phase end as it begins | `gx-core::control::step` Begin: `CeEnd` by duration | `frame` | partial: until-your-next-turn expiry timing |
-| 500.5 | Effects lasting until end of a step expire; pools empty | `gx-core::control::step` End: `CeEnd`, `EmptyPool` | `frame` | follows; gx follows |
+| 500.5 | Effects lasting until end of a step expire; pools empty | `gx-core::control::step` End: `CeEnd`, `EmptyPool`; persisting mana stays (`control::step::pool`) | `frame` | follows; gx follows |
 | 500.5a | "Until end of combat" ends with the combat phase | `gx-core::control::step` End of the combat phase; `ADD_EFFECT`'s `dur::END_OF_COMBAT` (`scenarios/500/until-end-of-combat-lasts-through-the-end-of-combat-step.scn`) | `frame` | follows; gx follows |
-| 500.5b | "Until end of turn" follows 514.2 | `gx-core::control::step` cleanup (514.2) | `frame` | follows; gx follows |
+| 500.5b | "Until end of turn" follows 514.2 | `gx-core::control::step` cleanup (514.2); persisting mana turns plain there (`scenarios/500/a-real-attack-trigger-mana-stays-until-the-cleanup-step.scn`) | `frame` | follows; gx follows |
 | 500.6 | "At the beginning of" triggers trigger as the step begins | `gx-core::trigger` probe on `StepBegin` | `index` | follows; gx follows |
 | 500.7 | Extra turns go directly after; the newest is taken first | `gx-core::control::turn` extra-turn queue | `frame` | follows; gx follows |
 | 500.8 | Extra phases go directly after; the newest first | `gx-core::control::turn` plan insertion; real cards: `gx-front::lower::lanes::m1p_combat` lowers `KeywordAction::AdditionalPhase` (combat) to `Effect::AddCombatAfterThis`, compiled to `ADD_COMBAT` (`gx-core::exec::m1p_combat`: the combat phase after the current phase) | `frame` | partial: same-step grant order |

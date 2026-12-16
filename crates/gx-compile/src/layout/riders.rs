@@ -38,6 +38,7 @@ pub(super) fn finish(st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
             RiderKey::Trigger(SpentOn::ManaValueAtLeast(_), _) => {
                 (table::MANA_VALUE_AT_LEAST, None, table::NO_GRANT)
             }
+            RiderKey::Persist(_) => (table::PERSISTS, None, table::NO_GRANT),
             RiderKey::Haste(sub, until) => {
                 let grant = match until {
                     RiderUntil::EndOfTurn => table::HASTE_EOT,
@@ -64,6 +65,7 @@ pub(super) fn finish(st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
             test,
             arg: match (&key, name) {
                 (RiderKey::Trigger(SpentOn::ManaValueAtLeast(n), _), _) => u16::from(*n),
+                (RiderKey::Persist(_), _) => 1,
                 (_, name) => name.map_or(Ok(0), |n| st.id(n))?,
             },
             grant,

@@ -248,6 +248,7 @@ files! {
     mana_chosen_type = "mana_chosen_type.rs",
     mana_counted = "mana_counted.rs",
     mana_each_unit = "mana_each_unit.rs",
+    mana_persists = "mana_persists.rs",
     mana_sets = "mana_sets.rs",
     mana_spent = "mana_spent.rs",
     mana_subtypes = "mana_subtypes.rs",

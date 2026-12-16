@@ -1,0 +1,71 @@
+# Four seats. A real creature (Oracle id b7115ed6-526c-491d-828f-f60b18437361) adds one mana of
+# any colour when it attacks, and that mana does not empty as steps end (CR 106.4, 500.5). p1
+# chooses red, then taps a land for {R}: two red units, one of which stays. A {R} instant (Oracle
+# id 0140cf53-71ef-4d37-9197-48aab35ca4a2) is paid with the plain unit (CR 601.2h: spending the
+# unit that stays first would only empty more), so one unit is left after the instant resolves
+# and after the next step begins.
+scenario a-real-plain-mana-pays-before-mana-that-stays
+cites 601.2h
+source cr-rule 601.2h
+seats 4
+format commander
+tag mana trigger cast oracle multiplayer
+def "Stand-in Quartermaster" oracle b7115ed6-526c-491d-828f-f60b18437361
+def "Stand-in Mountain" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Stand-in Rush" oracle 0140cf53-71ef-4d37-9197-48aab35ca4a2
+
+[setup]
+card p1 battlefield "Stand-in Quartermaster" as @qm
+card p1 battlefield "Stand-in Mountain" as @land
+card p1 hand "Stand-in Rush" as @rush
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @qm p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 choose 3
+
+[expect]
+pool p1 1
+
+[actions]
+p1 activate @land
+
+[expect]
+pool p1 2
+
+[actions]
+p1 cast @rush target @qm
+
+[expect]
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @qm 4
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+pool p1 1

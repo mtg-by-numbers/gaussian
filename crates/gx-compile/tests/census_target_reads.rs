@@ -680,6 +680,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             obj_set(&x.pick, seen);
             obj_set(&x.rest, seen);
         }
+        Effect::AddManaPersists(inner, _) => effect(inner, seen),
     }
 }
 
