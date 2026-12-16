@@ -166,11 +166,7 @@ fn spell_of<'p, G: EmitStore>(
     prog: &'p dyn gx_view::derive::Program,
     slot: u16,
 ) -> Option<Spell<'p>> {
-    let (card, face) = {
-        let s = g.regions().slots.get(slot as usize).copied()?;
-        (s.card, s.face)
-    };
-    prog.spell(card, face)
+    origin::madness::spell_of(g, prog, slot)
 }
 
 /// The controller of stack object `o` (the caster, 601.2a).
@@ -371,7 +367,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // 601.2a: before the spell moves, the frame names the face cast.
     let face = cx.read(at + FACE, 2) as u32;
     let spell = if f.pc == stage::PROPOSE {
-        faces::spell_at(cx.g, prog, o.slot, face as u8)
+        origin::madness::spell_at(cx.g, prog, o.slot, face)
     } else {
         spell_of(cx.g, prog, o.slot)
     };
@@ -550,7 +546,10 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 601.2b, 118.9: a spell cast by its alternative cost designates
         // which one (D-ARCH1 rule 2); the stack object keeps it through the
         // carry mask when it resolves into a permanent.
-        if fl & flag::ALT != 0 || origin::escape::cast_with(cx.g, cx.env.derive.prog, o) {
+        if fl & flag::ALT != 0
+            || origin::escape::cast_with(cx.g, cx.env.derive.prog, o)
+            || origin::madness::cast_with(cx.g, o)
+        {
             origin::designate_alt(cx, o)?;
         }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).

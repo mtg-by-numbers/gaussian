@@ -27,6 +27,10 @@ const CLEAVE_DIFF_IDS: &[&str] = &[
 const CLEAVE_NO_TGT_ID: &str = "d41987b0-2ea0-4cc7-8608-70c486db76eb";
 const ENTWINE_MANA_ID: &str = "98c44298-7b6a-4f98-bcb7-1a63a4c29f87";
 const ENTWINE_SAC_ID: &str = "43cee9b6-9853-4337-869a-45540c9db10f";
+const MADNESS_BRANCH_IDS: &[&str] = &[
+    "a1fc4269-f3e4-4a59-849d-aa1727eef23a",
+    "b8647f54-f50b-4bc6-bd44-fda25ef189fa",
+];
 const BF: TargetBase = TargetBase::Object(Zone::Battlefield);
 const TWO_RED: &str = r#"{"parts":[{"Mana":[{"Generic":2},{"Color":"Red"}]}]}"#;
 const ONE_WHITE: &str = r#"{"parts":[{"Mana":[{"Generic":1},{"Color":"White"}]}]}"#;
@@ -215,8 +219,8 @@ fn cleave_and_overload_refusals() {
     let too_many = branch("Cleave", ONE_WHITE, &spell(&p4, &[]), &spell(&u5, &[]));
     assert_eq!(lowered("Instant", &too_many).unwrap_err(), "shape:cost branch targets");
 
-    let madness = branch("Madness", TWO_RED, &spell(&[], &[]), &spell(&[], &[]));
-    assert_eq!(lowered("Instant", &madness).unwrap_err(), "shape:conditional cast cost");
+    let other = branch("Awaken", TWO_RED, &spell(&[], &[]), &spell(&[], &[]));
+    assert_eq!(lowered("Instant", &other).unwrap_err(), "shape:conditional cast cost");
 }
 
 #[test]
@@ -293,4 +297,74 @@ fn entwine_refusals() {
     let bad_cost = r#"{"parts":[{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":false}}]}"#;
     let bad = branch("Entwine", bad_cost, &modal(2, 2, &o1), &modal(1, 1, &o1));
     assert_eq!(lowered("Instant", &bad).unwrap_err(), "shape:entwine cost");
+}
+
+#[test]
+fn real_madness_branch_faces_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("cost_branch: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("pinned release opens");
+    let ix = Index::open(&rel).expect("lowered index opens");
+
+    for oid in MADNESS_BRANCH_IDS {
+        let low = ix
+            .lower_one(oid)
+            .expect("lower_one")
+            .unwrap_or_else(|| panic!("{oid} refused"));
+        assert!(low.card.abilities.iter().any(|a| matches!(
+            a,
+            Ability::Keyword(gx_ir::keyword::Keyword::Madness(m)) if m.x == 1
+        )));
+        let b = spell_of(&low.card);
+        assert!(matches!(
+            b.effects.as_slice(),
+            [Effect::If {
+                cond: Cond::AltCostPaid,
+                ..
+            }]
+        ));
+    }
+}
+
+#[test]
+fn madness_branch_lowers_and_refuses() {
+    let d0 = destroy(0);
+    let x_black = r#"{"parts":[{"Mana":["X",{"Color":"Black"},{"Color":"Black"}]}]}"#;
+    let ok = branch(
+        "Madness",
+        x_black,
+        &spell(&[tgt(0, false)], &[&d0]),
+        &spell(&[tgt(0, false)], &[&d0]),
+    );
+    let card = lowered("Sorcery", &ok).expect("madness branch lowers");
+    assert!(matches!(
+        &card.abilities[0],
+        Ability::Keyword(gx_ir::keyword::Keyword::Madness(m)) if m.x == 1 && m.pips[2] == 2
+    ));
+    let b = spell_of(&card);
+    assert_eq!(b.targets.len(), 1);
+    assert!(matches!(
+        b.effects.as_slice(),
+        [Effect::If {
+            cond: Cond::AltCostPaid,
+            ..
+        }]
+    ));
+
+    assert_eq!(
+        lowered("Creature", &ok).unwrap_err(),
+        "shape:madness branch on a permanent"
+    );
+    let diff = branch(
+        "Madness",
+        x_black,
+        &spell(&[tgt(0, false)], &[&d0]),
+        &spell(&[tgt(0, true)], &[&d0]),
+    );
+    assert_eq!(lowered("Sorcery", &diff).unwrap_err(), "shape:madness branch targets");
+    let non_mana = r#"{"parts":[{"Discard":{"count":{"args":1,"kind":"Constant"},"filter":{"kind":"Any"},"random":false}}]}"#;
+    let bad_cost = branch("Madness", non_mana, &spell(&[], &[]), &spell(&[], &[]));
+    assert_eq!(lowered("Sorcery", &bad_cost).unwrap_err(), "shape:madness cost");
 }

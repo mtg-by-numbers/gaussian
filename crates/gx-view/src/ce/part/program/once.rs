@@ -43,6 +43,12 @@ macro_rules! items {
             let _ = routine;
             &[]
         }
+        /// How many `{X}` symbols the madness cost of face `face` of card `card`
+        /// has (CR 702.35a, 107.3a); 0 by default.
+        fn madness_x(&self, card: u16, face: u8) -> u8 {
+            let _ = (card, face);
+            0
+        }
     };
 }
 pub(in crate::ce::part) use items;

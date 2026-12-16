@@ -74,6 +74,7 @@ pub(crate) fn entering<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     };
     let kind = prog.alt_rider(s.card, s.face);
     if !matches!(kind, rider::DASH | rider::BLITZ | rider::WARP)
+        || s.cast_as == super::MADNESS
         || dest != zone::battlefield(cx.layout_seats())
     {
         return Ok(None);

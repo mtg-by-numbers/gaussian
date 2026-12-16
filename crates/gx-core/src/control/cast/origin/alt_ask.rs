@@ -279,18 +279,21 @@ pub(in crate::control::cast) fn designate_alt<
     }
     let ord = {
         let prog = cx.env.derive.prog;
-        let card_face =
+        let slot =
             cx.g.regions()
                 .slots
                 .get(usize::from(o.slot))
-                .map(|s| (s.card, s.face));
-        card_face
-            .and_then(|(card, face)| {
+                .map(|s| (s.card, s.face, s.cast_as));
+        slot.and_then(|(card, face, cast_as)| {
+            if cast_as == MADNESS {
+                Some(super::madness::ALT_ORD)
+            } else {
                 prog.casting(card, face)
                     .iter()
                     .position(|c| c.alternative() || c.escape())
-            })
-            .and_then(|i| u32::try_from(i).ok())
+                    .and_then(|i| u32::try_from(i).ok())
+            }
+        })
     };
     // 5 bits hold the alternative cost id (1 to 31).
     let Some(ord) = ord.filter(|&i| i < 31) else {

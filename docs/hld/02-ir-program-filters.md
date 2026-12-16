@@ -694,6 +694,8 @@ ctx.self, #prop::GIFT_PROMISED` in a routine and as a trigger's leading
 
 **Entwine branches** (`gx-front::lower::kicker_branch`, `gx-compile::casting`, `gx-core::control::cast::kick`; CR 702.42a, 702.42b, 118.8, 601.2b). An `Entwine` `CostBranch` on a modal instant or sorcery whose `paid` branch selects all modes with identical options and rules lowers to `Casting::Entwine(Cost)` (mana, sacrifice, or both) and the `unpaid` modal spell. Paying entwine sets all mode bits on the stack object, skips mode selection without marking the spell kicked (CR 702.33d), and is offered only when the entwine cost is payable and every mode has legal targets.
 
+**Madness branches** (`gx-front::lower::kicker_branch`, `gx-compile::cycling::madness`, `gx-core::control::cast::origin::madness`; CR 702.35a, 702.35b, 107.3a, 118.9, 118.9c, 202.3e). A `Madness` `CostBranch` on an instant or sorcery whose `paid` and `unpaid` branches share identical target specs lowers to `Keyword::Madness(ManaCost)` (allowing `{X}`, compiled to `Row::madness_x` / `Program::madness_x`) and one spell `If(AltCostPaid, paid, unpaid)`. A madness cast (`origin::MADNESS`) announces and pays `madness_x` `{X}` symbols without changing the stack spell's mana value when its printed mana cost has no `{X}` (CR 118.9c, 202.3e), and designates `facts::ALT` at `COMMIT` so `Cond::AltCostPaid` selects the `paid` branch.
+
 **Echo** (`gx-core::act::echo`; CR 702.30a, 603.4). A face whose entry
 carries `enter::flags::ECHO` is "echo due" for the seat that gains it: a
 facts-word entry (D-ARCH1: `ECHO_SEAT` holds `seat + 1`, `ECHO_ASKED` is a
