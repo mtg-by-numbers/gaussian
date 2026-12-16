@@ -80,35 +80,90 @@ fn add_ok(l: &mut Loaded, v: &gx_view::derive::View<'_>, i: usize) -> bool {
     })
 }
 
-/// CR 702.51c: adds the creatures among the first `n` staged taps to the
-/// count of creatures that convoked the spell (`marks::link::CONVOKED`, owned
-/// by the spell; the entry of a permanent spell reads it).
+/// CR 702.51c: records each creature among the first `n` staged taps as a
+/// tag-valued `marks::link::CONVOKED` row (`LINK_BY_VALUE`) owned by the spell.
 fn record_convoked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     cf: FrameRef,
     n: usize,
 ) -> Result<(), StepError> {
-    let v = cx.d.view();
-    let mut made = 0u16;
-    for e in cx.env.staged.get(..n).unwrap_or(&[]) {
-        let slot = usize::from(ObjRef::from_u32(e.a).slot);
-        if chars::get(&v, slot).is_some_and(|c| chars::types(&c) & CREATURE != 0) {
-            made += 1;
+    let mut tags = [0u16; MAX];
+    let mut made = 0usize;
+    {
+        let v = cx.d.view();
+        for e in cx.env.staged.get(..n).unwrap_or(&[]) {
+            let slot = usize::from(ObjRef::from_u32(e.a).slot);
+            if chars::get(&v, slot).is_some_and(|c| chars::types(&c) & CREATURE != 0)
+                && let Some(dst) = tags.get_mut(made)
+            {
+                *dst = crate::marks::link::tag(e.a);
+                made += 1;
+            }
         }
     }
     if made == 0 {
         return Ok(());
     }
     let spell = super::super::obj(cx, cf).to_u32();
-    let total =
-        crate::marks::link_value(cx.g, spell, crate::marks::link::CONVOKED).saturating_add(made);
     let b = cx.batch()?;
-    let w = u32::from(crate::marks::link::CONVOKED) | u32::from(total) << 16;
-    cx.emit_with(
-        &Event::new(EventKind::LinkSet, b).with_a(spell).with_b(w),
-        &[],
-    )?;
+    for &t in tags.get(..made).unwrap_or(&[]) {
+        let w = u32::from(crate::marks::link::CONVOKED) | u32::from(t) << 16;
+        let ev = Event::new(EventKind::LinkSet, b)
+            .with_a(spell)
+            .with_b(w)
+            .with_cause(gx_state::event::emit::LINK_BY_VALUE);
+        cx.emit_with(&ev, &[])?;
+    }
     Ok(())
+}
+
+/// How many creatures convoked `owner` (CR 702.51c): the number of live
+/// `CONVOKED` link rows owned by `owner`.
+pub(crate) fn convoked_count<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, owner: u32) -> u16 {
+    let r = g.regions();
+    if owner == 0 || crate::control::step::none_used(r.links_free, r.links.len()) {
+        return 0;
+    }
+    let n = crate::marks::used_rows(r.links_free, r.links.len())
+        .filter(|&i| {
+            r.links
+                .get(i)
+                .is_some_and(|rec| rec.owner == owner && rec.link == crate::marks::link::CONVOKED)
+        })
+        .count();
+    u16::try_from(n).unwrap_or(u16::MAX)
+}
+
+/// Whether `obj` convoked `source` (CR 702.51c, 400.7): `source` owns a live
+/// `CONVOKED` row whose 16-bit tag matches `obj`.
+pub(crate) fn convoked_by<B: ?Sized>(
+    r: &gx_state::event::emit::Regions<'_, B>,
+    source: u32,
+    obj: u32,
+) -> bool {
+    if gx_state::mutant::on("convoked-set-matches-every-tapped") {
+        return gx_state::store::resolve(r.slots, ObjRef::from_u32(obj)).is_some_and(|si| {
+            r.slots
+                .get(usize::from(si))
+                .is_some_and(|s| s.status & status::TAPPED != 0)
+        });
+    }
+    if source == 0 || obj == 0 || crate::control::step::none_used(r.links_free, r.links.len()) {
+        return false;
+    }
+    let want = crate::marks::link::tag(obj);
+    let slot_only = gx_state::mutant::on("convoked-matches-slot-only");
+    crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links.get(i).is_some_and(|rec| {
+            rec.owner == source
+                && rec.link == crate::marks::link::CONVOKED
+                && if slot_only {
+                    rec.value & 0x0FFF == want & 0x0FFF
+                } else {
+                    rec.value == want
+                }
+        })
+    })
 }
 
 /// The creature card type bit (`chars::types` order).

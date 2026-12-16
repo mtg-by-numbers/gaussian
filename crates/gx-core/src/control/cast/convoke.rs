@@ -47,7 +47,7 @@ use crate::mana;
 
 mod assign;
 mod beside;
-pub(crate) use assign::Ops;
+pub(crate) use assign::{Ops, convoked_by, convoked_count};
 
 /// The window's one convoke/improvise action, `CHOOSE | OPEN` (before `delve::OPEN`).
 pub const OPEN: u32 = 0x00ff_fffe;

@@ -21,6 +21,15 @@ group! {
     /// An entry that reads "for each creature that convoked it" counts every
     /// tapped permanent its controller has (wrong, CR 702.51c).
     ConvokedReadsEveryTapped,
+    /// `convoked_by` matches every tapped permanent instead of reading the
+    /// source's `CONVOKED` rows (wrong, CR 702.51c).
+    ConvokedSetMatchesEveryTapped,
+    /// `carry_convoked` skips copying the spell's `CONVOKED` rows onto the
+    /// permanent it becomes on entry (wrong, CR 702.51c, 400.7).
+    ConvokedNotCarriedOnEntry,
+    /// `convoked_by` compares only the 12-bit slot of a `CONVOKED` tag,
+    /// ignoring incarnation so a blinked creature still matches (wrong, CR 400.7, 702.51c).
+    ConvokedMatchesSlotOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +38,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EnterCountedMaxIsCount, "enter-counted-max-is-count"),
     (M::BloodthirstXTakesOne, "bloodthirst-x-takes-one"),
     (M::ConvokedReadsEveryTapped, "convoked-reads-every-tapped"),
+    (M::ConvokedSetMatchesEveryTapped, "convoked-set-matches-every-tapped"),
+    (M::ConvokedNotCarriedOnEntry, "convoked-not-carried-on-entry"),
+    (M::ConvokedMatchesSlotOnly, "convoked-matches-slot-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -57,6 +69,24 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::ConvokedReadsEveryTapped,
     &["702.51c"],
     &["a-real-creature-enters-with-counters-for-each-creature-that-convoked-it"],
+), (
+    M::ConvokedSetMatchesEveryTapped,
+    &["702.51c"],
+    &[
+        "a-real-creature-puts-counters-on-each-creature-that-convoked-it",
+        "a-real-creature-gives-flying-counters-to-creatures-that-convoked-it",
+    ],
+), (
+    M::ConvokedNotCarriedOnEntry,
+    &["702.51c"],
+    &[
+        "a-real-creature-puts-counters-on-each-creature-that-convoked-it",
+        "a-real-creature-gives-flying-counters-to-creatures-that-convoked-it",
+    ],
+), (
+    M::ConvokedMatchesSlotOnly,
+    &["400.7", "702.51c"],
+    &["a-real-creature-gives-flying-counters-to-creatures-that-convoked-it"],
 )];
 
 /// The module each engine point breaks.
@@ -65,4 +95,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EnterCountedMaxIsCount, "gx-core::act::entering::counted_amount"),
     (M::BloodthirstXTakesOne, "gx-core::act::entering::spell_fact::opp_damage"),
     (M::ConvokedReadsEveryTapped, "gx-core::act::entering::spell_fact::tapped_of"),
+    (M::ConvokedSetMatchesEveryTapped, "gx-core::control::cast::convoke::assign::convoked_by"),
+    (M::ConvokedNotCarriedOnEntry, "gx-core::control::cast::cost_link::carry_convoked"),
+    (M::ConvokedMatchesSlotOnly, "gx-core::control::cast::convoke::assign::convoked_by"),
 ];

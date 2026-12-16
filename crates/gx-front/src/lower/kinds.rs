@@ -84,10 +84,13 @@ pub const LOWERED: &[&str] = &[
     "ObjectState::Unblocked",
     // "Had to attack this combat" (CR 506.7), `lower::transform::state`.
     "ObjectState::HadToAttack",
-    // "Was activated this turn" (CR 700.10), `lower::transform::activated`.
+    // "Was activated this turn" (CR 700.10), `lower::transform::history`;
+    // "that convoked it / this spell" (CR 702.51c), `Filter::ConvokedSource`.
     "ObjectFilter::History",
     "ObjectHistory::AbilityActivated",
+    "ObjectHistory::Convoked",
     "ObjectWindow::ThisTurn",
+    "ObjectWindow::ThisGame",
     "KeywordAction::Transform",
     "KeywordAction::Convert",
     "PlayerEvent::GainsLife",
