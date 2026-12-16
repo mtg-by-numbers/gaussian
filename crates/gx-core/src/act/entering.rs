@@ -1,25 +1,13 @@
-//! The entering objects' own entry modifiers (07 "Algorithms", the ETB
-//! projection's narrow case; CR 614.1c, 614.1d, 614.12, 122.6, 107.3m).
+//! The entering and transforming objects' own modifiers (07 "Algorithms",
+//! CR 614.1c, 614.1d, 614.12, 122.6, 107.3m, 701.27i).
 //!
-//! A permanent that enters tapped or with counters by its own ability
-//! applies that self-replacement once, to the proposed batch, before any
-//! probe (614.12: it reads the permanent as it would exist). "Tapped" and
-//! "with N counters" commute with every other replacement, so no CR 616.1
-//! order arises. Each `ZoneMove` onto the battlefield (not a `Create`)
-//! whose card has a `Program::entry` is rewritten: `TAPPED` sets
-//! `enter_face::TAPPED` in its `b` (the fold sets the status, no `Tap`
-//! event), and each counter kind adds one `AddCounters` row naming the
-//! object the move makes (its own and granted counters of one kind merged:
-//! one event, CR 122.6, 616.1), placed after the move and any `Attach` or
-//! `TurnFaceDown` of that object (the pattern of `control::resolve`'s
-//! `entering_attach`).
+//! Each `ZoneMove` onto the battlefield with `Program::entry` sets `TAPPED`
+//! in `b` and inserts merged `AddCounters` rows naming the new object after
+//! the move and any `Attach`/`TurnFaceDown` rows; `turn` stages counter and
+//! mark rows on `SetFace` (transform or convert) naming the live permanent.
 //!
-//! "Enters tapped unless ..." ([`flags::TAPPED_IF`]) tests the entry's
-//! conditions with the trigger path's evaluator (`trigger::cond::holds`), for
-//! the controller the permanent will have, before the batch is written: the
-//! permanent is not yet on the battlefield (CR 614.12), so "other lands" and
-//! "lands" count the same set. It pulls `chars` once, only for a batch that
-//! holds such an entry.
+//! `flags::TAPPED_IF` tests conditions via `trigger::cond::holds` before the
+//! batch is written (CR 614.12), pulling `chars` only when needed.
 //!
 //! Permanents already on the battlefield may also grant entering counters to
 //! *other* permanents and tokens their controller puts onto the battlefield
@@ -106,6 +94,7 @@ mod room;
 mod spell_entry;
 mod spell_fact;
 pub(crate) mod stamps;
+pub(crate) mod turn;
 
 pub(crate) use own::create_owner;
 use spell_entry::is_spell_entry;
@@ -134,6 +123,8 @@ impl Scan {
     /// Two moves onto the battlefield are out of APNAP order of their
     /// controllers, so phase 1 sorts them (CR 613.7m, [`stamps`]).
     const STAMPS: u8 = 32;
+    /// Some `SetFace` transform or convert has a turn entry (CR 701.27i).
+    const TURNS: u8 = 64;
 
     /// Whether the batch must be staged by `entering`.
     #[inline]
@@ -349,7 +340,7 @@ fn scan_move<G: EmitStore + ?Sized>(
         return Scan::ENTRIES | Scan::GRANTS;
     }
     if seen & Scan::ENTRIES == 0
-        && prog.has_entries()
+        && (prog.has_entries() || prog.has_turn_entries())
         && own::entry_for(prog, events, ev, s, r.n).is_some()
         // Engine point (CR 708.3): a card put in face down still meets the
         // entry of its hidden front face.
@@ -371,7 +362,11 @@ pub(crate) fn any<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, events: 
     let mut seen = stamps::Seen::default();
     for ev in events {
         if ev.kind != K::ZoneMove as u8 || ev.cause == Cause::Cease as u8 {
-            flags |= u8::from(meld::blocked_face_down(g, prog, ev)) * Scan::STRANDED;
+            flags |= if prog.has_turn_entries() && turn::has_entry(g, prog, ev) {
+                Scan::TURNS
+            } else {
+                u8::from(meld::blocked_face_down(g, prog, ev)) * Scan::STRANDED
+            };
             continue;
         }
         let to_bf = zone::unpack_dest(ev.c()).0
@@ -471,10 +466,14 @@ where
         let ev = room::staged(g, pcx.prog, ev, scan.0 & room::FLAG != 0);
         rows.push(Event { batch, ..ev })?;
     }
+    let mut choosing = hosting;
     if scan.has_entries() {
-        return Ok(apply(g, d, pcx, rows, scan.has_grants())? || hosting);
+        choosing |= apply(g, d, pcx, rows, scan.has_grants())?;
     }
-    Ok(hosting)
+    if scan.0 & Scan::TURNS != 0 {
+        choosing |= turn::apply(g, d, pcx, rows)?;
+    }
+    Ok(choosing)
 }
 
 /// The amount of a counted entry (CR 122.6, 614.1c, 614.12): the objects
@@ -542,7 +541,7 @@ where
 /// Inserts one `AddCounters` row for object `me` at `at`, naming the seat
 /// that puts the counters (CR 122.6, 122.6a): the row lands in the entering
 /// batch, so a trigger on the counters being put hears that player.
-fn insert_counter(
+pub(super) fn insert_counter(
     rows: &mut Rows<'_>,
     at: usize,
     batch: u16,
@@ -598,7 +597,7 @@ fn apply<G: EmitStore + Source>(
 where
     G::Derived: Buffer,
 {
-    let has_entries = pcx.prog.has_entries();
+    let has_entries = pcx.prog.has_entries() || pcx.prog.has_turn_entries();
     let mut granters = if has_grants {
         Some(grant::Granters::read(g, d, pcx)?)
     } else {

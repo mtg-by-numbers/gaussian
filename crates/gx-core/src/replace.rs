@@ -351,6 +351,9 @@ pub fn rewrite<G: EmitStore + ?Sized>(
     Ok(match routine::form(id) {
         routine::DROP => {
             rows.remove(at);
+            if crate::act::entering::turn::is_turn(&ev) {
+                crate::act::entering::turn::drop_staged(rows, at, ev.a);
+            }
             result::SKIPPED
         }
         routine::PREVENT if counters::is_rider(id) => counters::prevent_and_change(rows, at, arg)?,

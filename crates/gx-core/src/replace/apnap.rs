@@ -23,6 +23,12 @@ fn creator_rank<G: EmitStore + ?Sized>(
         let m = prev.iter().rposition(|mv| r.makes(Some(mv), obj))?;
         rank.get(m).copied()
     };
+    let turned = |obj: u32| -> Option<u8> {
+        let m = prev
+            .iter()
+            .rposition(|sf| crate::act::entering::turn::is_turn(sf) && sf.a == obj)?;
+        rank.get(m).copied()
+    };
     match ev.event_kind() {
         Some(K::Attach) => match (made(g, ev.a), made(g, ev.b)) {
             (Some(a), Some(b)) => Some(a.max(b)),
@@ -34,13 +40,13 @@ fn creator_rank<G: EmitStore + ?Sized>(
         Some(K::ZoneMove) if ev.cause == gx_state::zone::Cause::Cease as u8 && ev.b != 0 => {
             made(g, ev.b)
         }
-        Some(K::AddCounters | K::Designate) if ev.a != 0 => made(g, ev.a),
+        Some(K::AddCounters | K::Designate) if ev.a != 0 => made(g, ev.a).or_else(|| turned(ev.a)),
         Some(K::LinkSet)
             if crate::act::entering::chosen::names_made_object(ev)
                 && !(crate::mana::spent::is_carry(ev)
                     && gx_state::mutant::on("mana-record-ranked-alone")) =>
         {
-            made(g, ev.a)
+            made(g, ev.a).or_else(|| turned(ev.a))
         }
         _ => None,
     }

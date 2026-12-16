@@ -48,6 +48,18 @@ macro_rules! items {
         fn repl_routine_at(&self, routine: u16, index: u16) -> Option<crate::repl_index::ReplDef> {
             (index == 0).then(|| self.repl_routine(routine)).flatten()
         }
+        /// Whether some face has an "as this transforms" modifier
+        /// ([`turn_entry`](Self::turn_entry); CR 701.27i, 701.28a). False by default.
+        fn has_turn_entries(&self) -> bool {
+            false
+        }
+        /// "As this transforms" modifiers of face `face` of card `card`, read from
+        /// the face being turned to (CR 701.27i, 701.28a).
+        /// [`gx_prog::enter::Entry::NONE`] by default.
+        fn turn_entry(&self, card: u16, face: u8) -> gx_prog::enter::Entry {
+            let _ = (card, face);
+            gx_prog::enter::Entry::NONE
+        }
     };
 }
 

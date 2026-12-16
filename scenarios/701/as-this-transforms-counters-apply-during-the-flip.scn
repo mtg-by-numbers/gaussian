@@ -1,0 +1,39 @@
+# Transform-time counters apply during the flip so a 0/0 back face survives
+# and its intervening-if transform trigger sees the counters (CR 701.27i, 701.27f, 603.4).
+scenario as-this-transforms-counters-apply-during-the-flip
+cites 701.27i 701.27f
+source cr-rule 701.27i
+seats 4
+format commander
+tag faces counters triggers
+def "Stand-in Husk" creature 1/1 back "Stand-in Awakened Husk" layout transforming
+def "Stand-in Awakened Husk" creature 0/0 transforms-with +1/+1 2 triggered transforms "GAIN_LIFE ctx.controller, #3; RET" intervening count "creature you-control with-plus-one" ge 1
+def "Stand-in Flip Rite" sorcery cost {G} target creature does "SET_FACE r0, #0, #0; RET"
+[setup]
+card p1 library "Chalk Flat" x 5
+card p2 library "Chalk Flat" x 5
+card p3 library "Chalk Flat" x 5
+card p4 library "Chalk Flat" x 5
+card p1 battlefield "Stand-in Husk" as @h
+card p1 hand "Stand-in Flip Rite" as @rite
+mana p1 {G}
+turn p1 main1
+priority p1
+[actions]
+p1 cast @rite target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @h battlefield
+counter @h +1/+1 2
+power @h 2
+toughness @h 2
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+life p1 43
