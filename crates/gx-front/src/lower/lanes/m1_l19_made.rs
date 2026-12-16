@@ -78,3 +78,19 @@ pub(super) fn return_result(inst: &Value) -> Option<i64> {
     };
     own.then(|| a.get("result")?.int()).flatten()
 }
+
+/// The `result` id of an amass instruction (CR 701.47a): the Army it chooses
+/// and grows is the object a later instruction reads, as the pick of a
+/// permanent is (`ObjRef::Picked`, CR 608.2c). An amass nothing reads has a
+/// result id no `Result` names; it is still counted, as `gx-compile` pins the
+/// Army of every amass of a body that reads a pick.
+pub(super) fn amass_result(inst: &Value) -> Option<i64> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = a.get("operation")?;
+    let amass = kind(op) == Some("Keyword")
+        && args(op).get("action").is_some_and(|x| x.get("Amass").is_some());
+    amass.then(|| a.get("result")?.int()).flatten()
+}

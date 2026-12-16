@@ -51,6 +51,10 @@ const RETURN_SWORD: &str =
 const GIANT: &str = "a-real-chosen-giant-deals-damage-equal-to-its-power";
 const COPY: &str = "a-real-chosen-creature-is-the-copy-a-target-becomes";
 const LESSER: &str = "a-real-attack-trigger-picks-an-attacker-with-lesser-power";
+const AMASS_DAMAGE: &str = "a-real-amass-army-deals-damage-equal-to-its-power-to-each-non-army";
+const AMASS_MILL: &str = "a-real-amass-mills-a-player-as-many-cards-as-the-armys-power";
+const AMASS_GEAR: &str = "a-real-equipment-attaches-itself-to-the-army-it-amassed";
+const SPREE_PICK: &str = "a-real-spree-mode-chooses-a-creature-that-gains-indestructible";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -71,7 +75,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["400.7"],
         &[RETURN_ZOMBIE, RETURN_ATTACH, RETURN_SWORD],
     ),
-    (M::PickedObjectIsTheSource, &["608.2h"], &[GIANT, COPY, LESSER]),
+    (
+        M::PickedObjectIsTheSource,
+        &["608.2h"],
+        &[GIANT, COPY, LESSER, AMASS_DAMAGE, AMASS_MILL, AMASS_GEAR, SPREE_PICK],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[

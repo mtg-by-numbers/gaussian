@@ -491,3 +491,32 @@ fn a_gift_branch_read_of_no_move_refuses() {
         assert_eq!(e, vec!["shape:result after".to_string()]);
     }
 }
+
+/// CR 701.47a, 702.172a, 608.2c: the Army an amass chose, and the creature a
+/// spree mode's choice made, are read by a later instruction as the body's
+/// pick (`ObjRef::Picked(0)`). Oracle ids of four such cards of the release.
+#[test]
+fn an_amassed_army_and_a_spree_pick_are_read_as_the_picked_object() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("after_move: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let ids = [
+        "3a06f4c1-2af1-495f-914f-1ac4e26f87d4",
+        "65c5e120-7a3d-475f-9bb2-8ddb5062e4ba",
+        "eda99a16-6a7c-4f39-8a6b-a284e6afd3fc",
+        "7e7ec3d6-a84f-4cc3-93f4-4d181d41e126",
+    ];
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if ids.contains(&f.oracle_id.as_str()) {
+            let l = lower::judge(&schema, f).expect("the card lowers");
+            assert!(shown(&l).contains("Picked(0)"), "{}: {}", f.oracle_id, shown(&l));
+            seen += 1;
+        }
+    })
+    .expect("the faces decode");
+    assert_eq!(seen, ids.len());
+}

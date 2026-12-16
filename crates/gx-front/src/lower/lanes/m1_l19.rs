@@ -8,6 +8,8 @@
 //! | `Result { phase: Before \| After, result: r, index: 0 }` of an earlier `Move` of one target `i`, a card in a graveyard, to a hand | `ObjRef::Target(i)` | 608.2c |
 //! | `If` after an `Optional` body whose move of one target `i` it reads | the `If` inside the body, its `Result` as `ObjRef::TargetBecame(i)` (`m1_l19_fold`) | 608.2c |
 //! | `Result { phase: After }` in a gift's promised or unpromised `Spell` branch | the same, per branch (`branch`, asked by `lower::gift`) | 702.174a, 608.2c |
+//! | `Result { phase: After, result: r, index: 0 }` of an earlier amass (`Keyword { Amass }`) | `ObjRef::Picked(n)`, the Army the amass chose, counted among the body's picks (`m1_l19_made::amass_result`) | 701.47a, 608.2c |
+//! | `Result { phase: After }` in a spree mode's `Spell` | the same, per mode (`branch`, asked by `lower::spree`) | 702.172a, 608.2c |
 //! | `AuraAfterEnchantedLeft { aura: Source, host: EventSubject }` | `ObjRef::SourceBecame` | 400.7, 603.10a, 704.5m |
 //! | `EventDestination`, or `Query { index: 0, InZone(One(EventDestination), z) }`, in a trigger of the source's own move to a graveyard or exile `z` | `ObjRef::SourceBecame` | 400.7e, 603.6, 603.10a |
 //! | the same, in a trigger of another object's move from the battlefield to `z` | `ObjRef::EventDestination` | 400.7e, 603.6c, 603.10a |
@@ -435,7 +437,9 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
         } else if let Some(id) = super::m1_l19_made::return_result(inst) {
             let n = seen.iter().filter(|e| e.2 == RETURN).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, RETURN));
-        } else if let Some(id) = super::pick_read::is_pick(ins, j) {
+        } else if let Some(id) = super::m1_l19_made::amass_result(inst)
+            .or_else(|| super::pick_read::is_pick(ins, j))
+        {
             let n = seen.iter().filter(|e| e.2 == PICKED_ONE).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, PICKED_ONE));
         } else if let Some(id) = super::m1_l19_made::exile_top_result(inst) {

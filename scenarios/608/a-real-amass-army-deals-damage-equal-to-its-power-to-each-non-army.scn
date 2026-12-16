@@ -1,0 +1,42 @@
+# Four seats. A real sorcery (Oracle id 3a06f4c1-2af1-495f-914f-1ac4e26f87d4) amasses
+# Zombies 2 and then "the Army you amassed" deals damage equal to its power to each
+# non-Army creature. Seat 1 controls no Army, so a 0/0 Zombie Army token is made and gets
+# two +1/+1 counters; that Army, a 2/2, deals 2 damage to each creature that is not an
+# Army: seat 2's 2/2 dies and its 1/7 survives, and the Army itself is not hit (CR
+# 701.47a, 608.2c). A wrong engine that reads the spell as the Army deals no damage.
+scenario a-real-amass-army-deals-damage-equal-to-its-power-to-each-non-army
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag keyword token damage oracle multiplayer
+def "Army Sweep Stand-in" oracle 3a06f4c1-2af1-495f-914f-1ac4e26f87d4
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Old Stone Stand-in" oracle 575d08b2-3150-47d2-8f83-e8bb1f184c0f
+
+[setup]
+card p1 hand "Army Sweep Stand-in" as @sweep
+card p2 battlefield "Plain Bear" as @bear
+card p2 battlefield "Old Stone Stand-in" as @stone
+await @army "0/0 Zombie"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{B}{R}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+stats @army 2 2
+zone @army battlefield
+zone @bear graveyard
+zone @stone battlefield
