@@ -35,9 +35,10 @@ fn push<'a>(effects: &'a [Effect], out: &mut Vec<&'a Effect>) {
                     push(then, out);
                 }
             }
-            Effect::May(steps) | Effect::MayBy(_, steps) | Effect::MayOnceEachTurn(steps) => {
-                push(steps, out)
-            }
+            Effect::May(steps)
+            | Effect::MayBy(_, steps)
+            | Effect::MayOnceEachTurn(steps)
+            | Effect::GainControlThen(_, _, steps) => push(steps, out),
             Effect::ChooseOne(arms)
             | Effect::MayElse(arms)
             | Effect::MayCast(arms)

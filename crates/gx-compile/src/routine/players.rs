@@ -298,6 +298,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::ChooseOne(a) => Effect::ChooseOne(two(a)),
         Effect::MayElse(a) => Effect::MayElse(two(a)),
         Effect::MayByElse(p, a) => Effect::MayByElse(player(p, k, r), two(a)),
+        Effect::GainControlThen(p, o, v) => Effect::GainControlThen(player(p, k, r), *o, all(v)),
         Effect::ChooseAmong(a) => Effect::ChooseAmong(a.iter().map(|v| all(v)).collect()),
         Effect::DamageFrom { source, to, amount } => Effect::DamageFrom {
             source: *source,

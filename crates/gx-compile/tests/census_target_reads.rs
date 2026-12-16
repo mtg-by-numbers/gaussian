@@ -495,12 +495,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::MayByElse(p, arms) => {
             player_ref(*p, seen);
-            effects(&arms[0], seen);
-            effects(&arms[1], seen);
+            arms.iter().for_each(|v| effects(v, seen));
+        }
+        Effect::GainControlThen(p, o, v) => {
+            player_ref(*p, seen);
+            obj_ref(*o, seen);
+            effects(v, seen);
         }
         Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
-            effects(&arms[0], seen);
-            effects(&arms[1], seen);
+            arms.iter().for_each(|v| effects(v, seen))
         }
         Effect::ChooseAmong(lists) => lists.iter().for_each(|v| effects(v, seen)),
         Effect::Intervening(c) => cond(c, seen),
@@ -523,12 +526,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             Discard::AnyNumber => {}
             Discard::Objects(s) => obj_set(s, seen),
-            Discard::ChosenFromHand {
-                chooser,
-                from,
-                filter: f,
-                ..
-            } => {
+            Discard::ChosenFromHand { chooser, from, filter: f, .. } => {
                 player_ref(*chooser, seen);
                 player_ref(*from, seen);
                 filter(f, seen);

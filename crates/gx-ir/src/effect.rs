@@ -750,4 +750,6 @@ pub enum Effect {
     AddManaPersists(Box<Effect>, crate::continuous::Duration), // SIGN gx-d99c
     /// #4390: each object of `on` has its `counter` counters doubled (CR 701.10e) or, with `.2`, all taken off (CR 122.1).
     CountersWhole(ObjSet, Counter, bool),
+    /// #4578: `.0` gains control of `.1` indefinitely; `.2` runs only if control actually changes (CR 613.1b, 611.2a, 608.2b, 608.2c, 800.4b).
+    GainControlThen(PlayerRef, ObjRef, Vec<Effect>),
 }

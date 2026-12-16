@@ -1,0 +1,102 @@
+//! `gx-compile::routine::seam::gain_control`: a player gains control of a
+//! permanent indefinitely; `then` runs only when control actually changes
+//! (CR 613.1b, 611.2a, 608.2b, 608.2c, 609.3, 800.4b). `Op::Control` reads the
+//! seat from `r0` (`from_regs`, CR 611.2d), saving/restoring `r0` when needed.
+
+use super::super::{Compiled, Text, filter_ref_regs, player};
+use crate::effects::{INDEFINITE, next_part};
+use crate::filter::Refusal;
+use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, Zone};
+use gx_prog::filter::prop;
+
+/// Compiles `Effect::GainControlThen(to, on, then)` into `t`.
+pub(in crate::routine) fn line(
+    to: PlayerRef,
+    on: ObjRef,
+    then: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let obj = match on {
+        ObjRef::Source => "ctx.self".to_owned(),
+        ObjRef::Target(i) => {
+            c.targets = c.targets.max(i + 1);
+            format!("r{i}")
+        }
+        _ => return Err("engine:gain control object".into()),
+    };
+    if let PlayerRef::Target(i) = to {
+        c.targets = c.targets.max(i + 1);
+    }
+    let part = next_part(t)?;
+    let live = Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::SameObject(on),
+    ]);
+    let live = filter_ref_regs(c, &live, t)?;
+    let mark = t.next;
+    let who = player(&to, t)?;
+    let save_r0 = !matches!(to, PlayerRef::Target(0)) && t.next > 0;
+    let (seat, ctl) = (t.reg()?, t.reg()?);
+    let save = if save_r0 { Some(t.reg()?) } else { None };
+    // CR 608.2b, 608.2c, 400.7: `COUNT` checks live battlefield presence with no LKI fallback.
+    let gone_jump = (!crate::toggle::on("pay-by-doing-gain-control-runs-if-gone")).then(|| {
+        t.lines.push(format!("COUNT r{seat}, {live}"));
+        let j = t.pc();
+        t.lines.push(String::new());
+        j
+    });
+    // CR 800.4b, 608.2b: `PLAYER_OR_CONTROLLER` kills `seat` if the player left or is dead.
+    t.lines.push(format!(
+        "GET r{seat}, {who}, #{}",
+        prop::PLAYER_OR_CONTROLLER
+    ));
+    t.lines
+        .push(format!("GET r{ctl}, {obj}, #{}", prop::CONTROLLER));
+    // CR 608.2c, 609.3: control changes only if `to` is in the game and does not control `on`.
+    if crate::toggle::on("pay-by-doing-gain-control-runs-when-unchanged") {
+        t.lines.push(format!("LOAD r{ctl}, #1"));
+    } else {
+        t.lines.push(format!("NE r{ctl}, r{ctl}, r{seat}"));
+    }
+    let apply_jump = t.pc();
+    t.lines.push(String::new());
+    let skip_jump = t.pc();
+    t.lines.push(String::new());
+    let apply = t.pc();
+    if !crate::toggle::on("pay-by-doing-gain-control-no-control") {
+        if let Some(sv) = save {
+            let apply_obj = if on == ObjRef::Target(0) {
+                format!("r{sv}")
+            } else {
+                obj
+            };
+            t.lines.push(format!("LOAD r{sv}, r0"));
+            t.lines.push(format!("LOAD r0, r{seat}"));
+            t.lines
+                .push(format!("ADD_EFFECT #{part}, {apply_obj}, #{INDEFINITE}"));
+            t.lines.push(format!("LOAD r0, r{sv}"));
+        } else {
+            t.lines
+                .push(format!("ADD_EFFECT #{part}, {obj}, #{INDEFINITE}"));
+        }
+    }
+    t.release(mark, c);
+    for e in then {
+        super::super::line(e, c, t)?;
+    }
+    let end = t.pc();
+    for (j, text) in [
+        (gone_jump, format!("JUMP_IF_NOT r{seat}, #{end}")),
+        (Some(apply_jump), format!("JUMP_IF r{ctl}, #{apply}")),
+        (Some(skip_jump), format!("JUMP #{end}")),
+    ] {
+        if let Some(j) = j
+            && let Some(l) = t.lines.get_mut(j)
+        {
+            *l = text;
+        }
+    }
+    Ok(())
+}
