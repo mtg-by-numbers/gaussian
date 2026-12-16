@@ -375,6 +375,32 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     Ok(())
 }
 
+/// CR 707.10c: whether the copy `o`'s target at the frame's cursor has
+/// nothing to choose: the one answer listed is the target it has, so leaving
+/// it as it is is the only way to go on and no decision is posed. A target
+/// with another answer (a legal one beside it, or an up-to target's `DONE`)
+/// is asked as before; so is any target of a spell that is not a copy's
+/// new targets.
+pub(super) fn nothing_to_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Result<bool, StepError> {
+    let at = f.at as usize;
+    if !copys_new_targets(cx, at, o) || gx_state::mutant::on("copy-target-always-asked") {
+        return Ok(false);
+    }
+    let i = cx.read(at + super::CURSOR, 1) as usize;
+    let Some(kept) = kept_answer(cx, at, o, i) else {
+        return Ok(false);
+    };
+    let mut codes = [0u32; 2];
+    let mut sink = crate::legal::Sink::all(&mut codes);
+    super::enumerate(cx, f, crate::control::DecisionKind::Choose, &mut sink)?;
+    let n = sink.count();
+    Ok(n == 1 && codes[0] == crate::legal::code(crate::legal::class::CHOOSE, kept))
+}
+
 /// Stage 4 (CR 601.2e) of a `Cast` frame over `o`: a copy's new targets end
 /// here, each judged as it was chosen and the ones left as they were allowed
 /// to be illegal (707.10c); a changed target (115.7a) rolls back to the old
