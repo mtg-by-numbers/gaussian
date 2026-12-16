@@ -409,6 +409,21 @@ pub enum Filter {
     /// from the spell's `CONVOKED` link rows (carried onto the permanent the
     /// spell becomes on entry, CR 400.7).
     ConvokedSource,
+    // #4988 shares a characteristic with an earlier target (D-LABEL append)
+    /// The object shares the characteristic with the referenced object (CR
+    /// 109.3, 105.2, 205.2): "each other creature that shares a color with it".
+    /// Only an earlier target is lowered.
+    SharesWith(SharedProp, ObjRef),
+}
+
+/// A characteristic two objects can share ([`Filter::SharesWith`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SharedProp {
+    /// At least one colour in common (CR 105.2, 105.4): a colourless object
+    /// shares none.
+    Colours,
+    /// At least one card type in common (CR 205.2a).
+    CardTypes,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

@@ -508,6 +508,7 @@ pub(super) fn literal(
         Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
+        Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg)?,
         // CR 601.2a, 601.2f: the zone a spell is cast from, read only where a cost is set.
         Filter::CastFrom(z) if site == Site::SpellCost => {
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)

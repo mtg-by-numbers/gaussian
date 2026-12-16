@@ -10,7 +10,7 @@
 //! resolving object (CR 608.2b), so "a land other than target 0" compiles there.
 
 use gx_ir::effect::Target;
-use gx_ir::filter::{Filter, ObjRef, Relation};
+use gx_ir::filter::{Filter, ObjRef, Relation, SharedProp};
 use gx_prog::filter::{MAX_TARGET_REFS, atom, cmp, needs};
 
 use super::{Lit, Refusal, Site};
@@ -88,6 +88,24 @@ pub(super) fn shares_name(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
     }
 }
 
+/// "Shares a colour / a card type with target `i`" (`SHARES_COLOUR`,
+/// `SHARES_TYPE`; CR 105.2, 205.2a, 115.3, 608.2c). Only the positive form
+/// compiles: "does not share" must hold for a target that is gone, which the
+/// atom's `NE` would not say apart from "shares nothing".
+pub(super) fn shares_with(p: SharedProp, o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
+    let kind = match p {
+        SharedProp::Colours => atom::SHARES_COLOUR,
+        SharedProp::CardTypes => atom::SHARES_TYPE,
+    };
+    match o {
+        _ if neg => Err("engine:filter does not share".into()),
+        ObjRef::Target(i) if usize::from(i) < MAX_TARGET_REFS => {
+            Ok(Lit::Atom(kind, cmp::EQ, i16::from(i)))
+        }
+        _ => Err("engine:filter shares with".into()),
+    }
+}
+
 /// Whether `f` names target `k` or a later one: a target is chosen after only
 /// the earlier ones (CR 601.2c), so the spec at index `k` may not read these.
 pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
@@ -95,7 +113,8 @@ pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
         Filter::SameObject(ObjRef::Target(i))
         | Filter::AttachedTo(ObjRef::Target(i))
         | Filter::BlockedBy(ObjRef::Target(i))
-        | Filter::SharesNameWith(ObjRef::Target(i)) => usize::from(*i) >= k,
+        | Filter::SharesNameWith(ObjRef::Target(i))
+        | Filter::SharesWith(_, ObjRef::Target(i)) => usize::from(*i) >= k,
         Filter::Owner(Relation::TargetPlayer(i))
         | Filter::Controller(Relation::TargetPlayer(i)) => usize::from(*i) >= k,
         Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(|x| forward_ref(x, k)),

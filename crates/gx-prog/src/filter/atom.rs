@@ -213,6 +213,20 @@ pub const WAS_DEALT_DAMAGE_BY_SOURCE: u8 = 45;
 /// Candidate convoked the ability's source spell (CR 702.51c).
 /// Read against [`Candidate::blocked_by`](super::Candidate::blocked_by) [`blocked_by::CONVOKED_SOURCE`].
 pub const CONVOKED_SOURCE: u8 = 46;
+/// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
+/// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
+/// [`FilterCx::sigs`](super::FilterCx::sigs); a target that is gone, not an object or
+/// colourless shares none.
+pub const SHARES_COLOUR: u8 = 48;
+/// Candidate shares a card type with earlier target `value` (CR 205.2a, 115.3):
+/// `EQ` only; reads the candidate's type bits against [`FilterCx::sigs`](super::FilterCx::sigs).
+pub const SHARES_TYPE: u8 = 49;
+
+/// The colour bits (white to green; CR 105.1) of the signature's colour field that
+/// [`SHARES_COLOUR`] counts: colourless and multicoloured are not colours.
+pub const SHARED_COLOURS: u32 = 0x1f;
+/// The card type bits of the signature's type field that [`SHARES_TYPE`] counts.
+pub const SHARED_TYPES: u32 = 0xffff;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -265,6 +279,8 @@ pub const ALL: &[(u8, &str)] = &[
     (BLOCKED_BY_TARGET, "BLOCKED_BY_TARGET"),
     (WAS_DEALT_DAMAGE_BY_SOURCE, "WAS_DEALT_DAMAGE_BY_SOURCE"),
     (CONVOKED_SOURCE, "CONVOKED_SOURCE"),
+    (SHARES_COLOUR, "SHARES_COLOUR"),
+    (SHARES_TYPE, "SHARES_TYPE"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching

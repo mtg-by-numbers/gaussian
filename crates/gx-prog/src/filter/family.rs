@@ -39,6 +39,15 @@ impl Filter {
             .any(|a| a.kind == atom::SHARES_NAME)
     }
 
+    /// Whether an atom compares a colour or card type with an earlier target, so
+    /// [`FilterCx::sigs`](super::FilterCx::sigs) must be filled (CR 105.2, 205.2a).
+    pub fn reads_shared(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(|a| matches!(a.kind, atom::SHARES_COLOUR | atom::SHARES_TYPE))
+    }
+
     /// Whether an atom tests the source's meld partner, so
     /// [`FilterCx::meld_name`](super::FilterCx::meld_name) must be filled
     /// (CR 701.42b).
