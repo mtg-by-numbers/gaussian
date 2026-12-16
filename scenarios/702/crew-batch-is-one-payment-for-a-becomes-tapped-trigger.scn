@@ -1,0 +1,54 @@
+# A crew cost taps its creatures as one payment (CR 601.2h): a pick taps
+# nothing, so a "becomes tapped" trigger (CR 603.2, 603.2e) has not seen it,
+# and `done` taps every creature at once, so each of them triggers its
+# ability once.
+scenario crew-batch-is-one-payment-for-a-becomes-tapped-trigger
+cites 702.122a
+source cr-rule 702.122a
+seats 4
+format duel
+tag activate cost trigger
+def "Brass Hull" artifact creature 4/4 activated {0} "GAIN_LIFE ctx.controller, #1; RET" cost tap-power 3 "creature"
+def "Moss Cub" creature 2/2 triggered taps this "GAIN_LIFE ctx.controller, #1; RET"
+def "Stand-in Shell" creature 0/3
+
+[setup]
+card p1 battlefield "Brass Hull" as @hull
+card p1 battlefield "Moss Cub" as @cub1
+card p1 battlefield "Moss Cub" as @cub2
+card p1 battlefield "Stand-in Shell" as @shell
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hull
+p1 choose @cub1
+
+# One 2/2 is short of 3.
+[expect]
+not-offered choose done
+
+[actions]
+p1 choose @cub2
+
+# Both creatures are picked and neither is tapped, so nothing has triggered;
+# the Shell is left to tap, so the list is still open.
+[expect]
+untapped @cub1
+untapped @cub2
+events TriggerPend 0
+offered choose done
+
+[actions]
+p1 choose done
+
+# One payment tapped both: each creature's trigger is pending.
+[expect]
+tapped @cub1
+tapped @cub2
+events TriggerPend 2
+decision p1 trigger-order

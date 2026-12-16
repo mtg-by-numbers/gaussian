@@ -1,0 +1,63 @@
+# A crew cost is one pick list (CR 702.122a, 601.2h): naming a creature taps
+# nothing, the whole set is paid at `done`, and the creatures are tapped
+# together. Two 2/2 creatures reach a crew 3; the 0/3 creature is left out.
+scenario crew-picks-tap-nothing-until-done
+cites 702.122a
+source cr-rule 702.122a
+seats 4
+format duel
+tag activate cost
+def "Brass Hull" artifact creature 4/4 activated {0} "GAIN_LIFE ctx.controller, #1; RET" cost tap-power 3 "creature"
+def "Stand-in Ox" creature 2/2
+def "Stand-in Shell" creature 0/3
+
+[setup]
+card p1 battlefield "Brass Hull" as @hull
+card p1 battlefield "Stand-in Ox" as @ox1
+card p1 battlefield "Stand-in Ox" as @ox2
+card p1 battlefield "Stand-in Shell" as @shell
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hull
+p1 choose @ox1
+
+# One pick: nothing is tapped yet, and the creature is not offered again.
+[expect]
+decision p1 choose
+untapped @ox1
+untapped @ox2
+not-offered choose @ox1
+not-offered choose done
+
+[actions]
+p1 choose @ox2
+
+# The total reaches 3, and still nothing is tapped.
+[expect]
+untapped @ox1
+untapped @ox2
+offered choose done
+
+[actions]
+p1 choose done
+
+# `done` pays the whole set; the creature that was not picked stays untapped.
+[expect]
+tapped @ox1
+tapped @ox2
+untapped @shell
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p1 21

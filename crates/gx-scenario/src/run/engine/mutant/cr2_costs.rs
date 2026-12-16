@@ -609,4 +609,24 @@ mod tests {
             );
         }
     }
+
+    /// CR 702.122a, 601.2h: a crew leg that stops at one creature offers `done`
+    /// after the first pick, where the pick list wants the whole power.
+    #[test]
+    fn a_crew_leg_that_stops_at_one_fails_the_pick_list() {
+        let (msg, line) = killed("CrewCountsOne", "702/crew-picks-tap-nothing-until-done.scn");
+        assert_eq!(line, 36, "{msg}");
+        assert_eq!(
+            msg, "expected Offered(false, Choose, [Word(\"done\")]), engine has offered true"
+        );
+    }
+
+    /// CR 601.2h: a crew list that taps at each pick fails the scenario that
+    /// checks the creature is still untapped after its pick.
+    #[test]
+    fn a_crew_list_that_taps_at_each_pick_fails_the_untapped_check() {
+        let (msg, line) = killed("CrewTapsAtPick", "702/crew-picks-tap-nothing-until-done.scn");
+        assert_eq!(line, 33, "{msg}");
+        assert_eq!(msg, "expected Untapped(\"ox1\"), engine has tapped true");
+    }
 }
