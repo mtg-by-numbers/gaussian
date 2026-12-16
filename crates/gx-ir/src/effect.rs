@@ -80,8 +80,7 @@ pub enum Effect {
         /// may be chosen (CR 903.4f); false for every other choice.
         identity: bool,
     },
-    /// The `then` effects if the condition holds when it is tested, else
-    /// the `otherwise` effects (CR 608.2c).
+    /// The `then` effects if the condition holds when tested, else the `otherwise` ones (CR 608.2c).
     If {
         /// The condition.
         cond: crate::flow::Cond,
@@ -92,9 +91,8 @@ pub enum Effect {
     },
     /// Effects its controller may choose to perform (CR 608.2d).
     May(Vec<Effect>),
-    /// An intervening "if": only as the first effect of a triggered
-    /// ability's body; false on resolution, the ability does nothing (CR
-    /// 603.4).
+    /// An intervening "if": only as the first effect of a triggered ability's body; false on
+    /// resolution, the ability does nothing (CR 603.4).
     Intervening(crate::flow::Cond),
     /// A library instruction (CR 701.23, 701.22; `crate::library`).
     Library(Box<crate::library::Library>),
@@ -750,4 +748,6 @@ pub enum Effect {
     LookAtTop { whose: PlayerRef, n: Value },
     /// The controller looks at a whole hand: known to them only (CR 701.20e, 402.3).
     LookAtHand(PlayerRef),
+    /// The mana the inner effect adds does not empty as steps end for the duration (CR 106.4, 500.5, 611.2a).
+    AddManaPersists(Box<Effect>, crate::continuous::Duration), // SIGN gx-d99c
 }

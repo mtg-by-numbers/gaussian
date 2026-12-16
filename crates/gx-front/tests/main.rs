@@ -205,6 +205,7 @@ files! {
     mana_bundles = "mana_bundles.rs",
     mana_chosen_type = "mana_chosen_type.rs",
     mana_counted = "mana_counted.rs",
+    mana_persists = "mana_persists.rs",
     mana_prohibition = "mana_prohibition.rs",
     mana_prop = "mana_prop.rs",
     mana_spent = "mana_spent.rs",

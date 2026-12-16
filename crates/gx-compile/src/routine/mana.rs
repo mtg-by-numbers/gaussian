@@ -20,6 +20,7 @@
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
 mod each;
+mod persist;
 
 use super::{Compiled, Text};
 use crate::filter::{Refusal, RiderKey};
@@ -395,6 +396,7 @@ pub(super) fn is_line(e: &Effect) -> bool {
             | Effect::AddManaWhenSpent(_)
             | Effect::AddManaCounted { .. }
             | Effect::AddManaCountedEach { .. }
+            | Effect::AddManaPersists(..)
     )
 }
 
@@ -412,6 +414,7 @@ pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<
             count,
         } => counted(*m, *per, count, c, t)?,
         Effect::AddManaCountedEach { colours, count } => each::line(colours, count, c, t)?,
+        Effect::AddManaPersists(inner, d) => persist::line(inner, *d, c, t)?,
         _ => return Err("compile:not a mana line".into()),
     }
     Ok(())
