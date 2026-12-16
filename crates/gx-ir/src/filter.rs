@@ -458,6 +458,10 @@ pub enum SharedProp {
     Colours,
     /// At least one card type in common (CR 205.2a).
     CardTypes,
+    // #4988 shares a creature type (D-LABEL append)
+    /// At least one creature type in common (CR 205.3m, 702.73a): a changeling
+    /// shares with any object that has a creature type.
+    CreatureTypes,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact
