@@ -45,7 +45,8 @@ pub const COUNT_PLUS_YARD: u64 = 1 << 20;
 /// ids and each commander's card, never its zone or the battlefield's slots.
 pub const COUNT_CMDR_MV: u64 = 1 << 21;
 
-/// Bit 22 of a count `arg`: under [`COUNT_CMDR_MV`], add the commanders'
+/// Bit 22 of a count `arg`: under [`COUNT_CMDR_MV`] (else it is
+/// [`COUNT_HOST_CREATURE`]), add the commanders'
 /// mana values instead of taking the greatest. No lowering makes this bit;
 /// the mutation `CommanderMvSums` sets it, so a partner scenario can show
 /// that a sum and a maximum differ (CR 903.3c).
@@ -78,6 +79,13 @@ pub const COUNT_OTHER_SOURCE: u64 = 1 << 24;
 /// Bit 25 of a count `arg`: the count excludes the object the source is
 /// attached to (CR 301.5f, 303.4m; the "other" of an Aura's counted pump).
 pub const COUNT_OTHER_ATTACHED: u64 = 1 << 25;
+
+/// Bit 22 of a count `arg`, when [`COUNT_CMDR_MV`] is clear: the counted
+/// objects must be attached to a creature (CR 301.5, 303.4, 613.1d; "each Aura
+/// you control attached to a creature"). The test reads the host's walked
+/// card types, so a land made a creature counts and a creature that stopped
+/// being one does not; an unattached object never passes.
+pub const COUNT_HOST_CREATURE: u64 = 1 << 22;
 
 /// Bit 16 of a count `arg`: under [`COUNT_HAND`], whose hand is counted. Unset
 /// is the effect controller's; set, the hand of the controller of the object

@@ -383,6 +383,22 @@ fn count_filter(
 }
 
 /// The row `Cond` of the folded condition `f`.
+/// The filter of an "attached to" row: the host's test, filled for an intervening
+/// "if" when `trigger`. Wrong, on purpose, for the scenario mutant: no test.
+fn attached_filter(
+    f: &gx_ir::filter::Filter,
+    st: &Subtypes,
+    trigger: bool,
+) -> Result<gx_prog::filter::Filter, Refusal> {
+    if crate::toggle::on("host-condition-dropped") {
+        Ok(gx_prog::filter::Filter::ANY)
+    } else if trigger {
+        filter::compile_with(f, Site::Other, st, filter::fills::INTERVENING)
+    } else {
+        filter::compile(f, Site::Other, st)
+    }
+}
+
 fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
     Ok(match f {
         Fold::Count(s, op, n) => {
@@ -421,11 +437,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
         },
         Fold::Attached(f) => Cond {
             kind: cond::ATTACHED,
-            filter: if on.is_some() {
-                filter::compile_with(&f, Site::Other, st, filter::fills::INTERVENING)?
-            } else {
-                filter::compile(&f, Site::Other, st)?
-            },
+            filter: attached_filter(&f, st, on.is_some())?,
             cmp: 0,
             value: 0,
         },

@@ -1,0 +1,46 @@
+# A real Aura (Oracle id bd92cacd-c7d8-43a2-a261-ea4754fefdc5) gives its host
+# +1/+1 for each Aura its controller controls that is attached to a creature
+# (CR 613.4c, 301.5, 303.4). Itself and another of its controller's Auras on a
+# creature count; an Aura of its controller's on a land and an Aura of
+# another seat on a creature do not. A land made a creature by an effect is a
+# creature host, as it is now (CR 613.1d), and the count drops at once when an
+# Aura leaves (CR 611.3a).
+scenario a-real-aura-pumps-by-the-auras-you-control-on-creatures
+cites 613.4c
+source cr-rule 613.4c
+seats 4
+format commander
+engine-only "the Aura is an op-placed permanent: a cast adds nothing to how its static counts the Auras of its controller"
+tag layers count attach oracle multiplayer
+def "Stand-in Reverie" oracle bd92cacd-c7d8-43a2-a261-ea4754fefdc5
+def "Stand-in Mantle" oracle 06413d87-d119-4c04-93d5-5ced7ad4a858
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @host counter +1/+1 1
+card p1 battlefield "Stand-in Bear" as @other
+card p2 battlefield "Stand-in Bear" as @theirbear
+card p2 battlefield "Stand-in Land" as @land
+card p1 battlefield "Stand-in Reverie" attached @host as @reverie
+card p1 battlefield "Stand-in Mantle" attached @other as @mine
+card p1 battlefield "Stand-in Mantle" attached @land as @onland controller p1
+card p2 battlefield "Stand-in Mantle" attached @theirbear as @theirs controller p2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+attached @reverie @host
+power @host 5
+toughness @host 5
+
+[actions]
+p1 op MOVE @mine graveyard
+
+[expect]
+power @host 4
+toughness @host 4

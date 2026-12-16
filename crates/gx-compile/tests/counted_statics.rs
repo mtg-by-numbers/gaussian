@@ -10,7 +10,7 @@ gx_alloc::install!();
 
 use gx_compile::cda::{COUNT_HAND, COUNT_PLUS_YARD, COUNT_YARD, REL_OPPONENT, REL_YOU};
 use gx_compile::count::{
-    COUNT_HAND_HOST, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE,
+    COUNT_HAND_HOST, COUNT_HOST_CREATURE, COUNT_KEYWORD_SHIFT, COUNT_OTHER_ATTACHED, COUNT_OTHER_SOURCE,
     COUNT_TYPES_NOT_SHIFT, COUNT_UNTAPPED,
 };
 use gx_compile::filter::Subtypes;
@@ -486,6 +486,43 @@ fn a_pump_per_aura_attached_to_the_source_compiles() {
         Op::ModPtCount(u64::from(ENCHANTMENT) | (u64::from(subtype("Aura")) << 32))
     );
     assert_eq!(p.ext, flagged(gx_prog::count::EXT_ATTACHED_SOURCE));
+}
+
+/// "Each Aura you control attached to `host`" as a counted set.
+fn auras_on(host: Filter) -> ObjSet {
+    battlefield(Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Subtype("Aura".into()),
+        Filter::AttachedToMatching(Box::new(host)),
+        Filter::Controller(Relation::You),
+    ]))
+}
+
+#[test]
+fn a_pump_per_aura_attached_to_a_creature_compiles() {
+    // CR 301.5, 303.4: "for each Aura you control attached to a creature".
+    let host = Filter::AllOf(vec![Filter::Permanent, Filter::Type(CardType::Creature)]);
+    let p = part(IrScope::This, counted_pump(auras_on(host))).expect("the pump compiles");
+    assert_eq!(
+        p.op,
+        Op::ModPtCount(REL_YOU | COUNT_HOST_CREATURE | (u64::from(subtype("Aura")) << 32))
+    );
+}
+
+#[test]
+fn a_pump_per_aura_attached_to_anything_else_refuses() {
+    // The count word has one host bit: a creature. A land, a controller or
+    // a status of the host is not one it can carry.
+    for host in [
+        Filter::Type(CardType::Land),
+        Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+        ]),
+        Filter::Not(Box::new(Filter::Type(CardType::Creature))),
+    ] {
+        assert!(part(IrScope::This, counted_pump(auras_on(host))).is_err());
+    }
 }
 
 #[test]
