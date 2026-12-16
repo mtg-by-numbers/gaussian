@@ -23,6 +23,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::CounterLimitRemovesAll,
     &["704.5r"],
     &["a-permanent-over-its-counter-limit-loses-the-excess"],
+), (
+    M::CounterLimitRemovesAll,
+    &["122.4"],
+    &["a-permanent-over-its-counter-limit-loses-the-excess"],
 )];
 
 /// The module each engine point breaks.
