@@ -229,6 +229,11 @@ pub const HOST: u8 = 50;
 /// [`Candidate::turn_history`](super::Candidate::turn_history) bit
 /// [`turn_history::DEALT_TO_EVENT`]; the object is [`FilterCx::event_object`](super::FilterCx::event_object).
 pub const DEALT_DAMAGE_TO_EVENT_OBJECT: u8 = 51;
+/// The object the ability's source is attached to now or, once it left, was last
+/// attached to (CR 301.5, 303.4, 608.2h): `value` is [`host_ref::IS_HOST`](super::host_ref::IS_HOST)
+/// (the candidate is it) or [`host_ref::SHARES_CREATURE_TYPE`](super::host_ref::SHARES_CREATURE_TYPE)
+/// (CR 205.3m). Read against [`FilterCx::host`](super::FilterCx::host); with no host nothing holds.
+pub const HOST_REF: u8 = 52;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -301,6 +306,7 @@ pub const ALL: &[(u8, &str)] = &[
     (SHARES_TYPE, "SHARES_TYPE"),
     (HOST, "HOST"),
     (DEALT_DAMAGE_TO_EVENT_OBJECT, "DEALT_DAMAGE_TO_EVENT_OBJECT"),
+    (HOST_REF, "HOST_REF"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching

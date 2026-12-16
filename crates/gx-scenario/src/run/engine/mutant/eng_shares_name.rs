@@ -15,12 +15,24 @@ group! {
     /// filter for "shares a colour / a card type with" matches no object (wrong,
     /// CR 105.2, 205.2a).
     SharesSigUnread,
+    /// The filter's host is the ability's source itself, which is gone once it was
+    /// sacrificed, so no creature takes "enchanted creature or one that shares a
+    /// type with it" (wrong, CR 608.2h, 303.4).
+    HostRefNamesSource,
+    /// The host's creature types are not read, so only the host itself is taken
+    /// (wrong, CR 205.3m).
+    HostTypesUnread,
+    /// An object with every creature type carries none to share (wrong, CR 702.73a).
+    ChangelingTypesUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::SharesNameUnread, "shares-name-unread"),
     (M::SharesSigUnread, "shares-sig-unread"),
+    (M::HostRefNamesSource, "host-ref-names-source"),
+    (M::HostTypesUnread, "host-types-unread"),
+    (M::ChangelingTypesUnread, "changeling-types-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -39,10 +51,28 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["105.2"],
         &["a-real-destroy-takes-each-enchantment-that-shares-a-colour-with-the-target"],
     ),
+    (
+        M::HostRefNamesSource,
+        &["205.3m", "608.2h"],
+        &["a-real-sacrificed-aura-pumps-each-creature-sharing-a-type-with-its-host"],
+    ),
+    (
+        M::HostTypesUnread,
+        &["205.3m", "608.2h"],
+        &["a-real-sacrificed-aura-pumps-each-creature-sharing-a-type-with-its-host"],
+    ),
+    (
+        M::ChangelingTypesUnread,
+        &["205.3m", "608.2h"],
+        &["a-real-sacrificed-aura-pumps-each-creature-sharing-a-type-with-its-host"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::SharesNameUnread, "gx-core::filter_cx::targets::fill_names"),
     (M::SharesSigUnread, "gx-core::filter_cx::targets::fill_names"),
+    (M::HostRefNamesSource, "gx-core::filter_cx::host::fill"),
+    (M::HostTypesUnread, "gx-core::filter_cx::host::fill"),
+    (M::ChangelingTypesUnread, "gx-view::chars::subtype::creature_types_of"),
 ];

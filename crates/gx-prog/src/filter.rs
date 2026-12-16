@@ -5,8 +5,7 @@
 //! `(sig & mask) == want` after its context patch, then at most [`MAX_ATOMS`]
 //! residual [`Atom`]s reading candidate `chars` fields (power, toughness, mana
 //! value) or ability context ([`FilterCx`]). Context-relative patches OR
-//! one-hot(seat) into mask (and want for `EQ`). Nothing allocates or panics;
-//! a [`Filter`] is `Copy` and held inline.
+//! one-hot(seat) into mask (and want for `EQ`). Nothing allocates or panics.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -126,6 +125,7 @@ mod codes;
 mod cx;
 mod eval;
 mod family;
+pub mod host_ref;
 pub mod needs;
 pub mod operand;
 mod subs;
@@ -319,9 +319,8 @@ impl Filter {
         self.needs & needs::EVENT_GROUP != 0
     }
 
-    /// Whether an atom tests a subtype, so the candidate's subtype cells
-    /// must be filled ([`Candidate::subtypes`]): one bit test, and a decoded
-    /// filter answers too. The chosen-type atom reads them too (CR 607.2).
+    /// Whether an atom tests a subtype, so [`Candidate::subtypes`] must be filled
+    /// (one bit test; the chosen-type atom reads them too, CR 607.2).
     pub const fn reads_subtypes(&self) -> bool {
         self.needs & needs::SUBTYPES != 0
     }
@@ -653,12 +652,11 @@ pub struct FilterCx {
     /// The object references of the earlier targets (`ObjRef::to_u32`, CR 115.3),
     /// 0 for none, for [`atom::TARGET_REF`]; a filter with no such atom never reads them.
     pub targets: [u32; MAX_TARGET_REFS],
-    /// The earlier targets' name ids (CR 201.2a), 0 for none ([`atom::SHARES_NAME`]).
+    /// The earlier targets' name ids, 0 for none ([`atom::SHARES_NAME`]).
     pub names: [u32; MAX_TARGET_REFS],
     /// The earlier targets' low signature words, 0 for none ([`atom::SHARES_COLOUR`], [`atom::SHARES_TYPE`]).
     pub sigs: [u32; MAX_TARGET_REFS],
-    /// The seats of the earlier targets that are players, [`NO_TARGET_SEAT`] for none, for
-    /// [`atom::OWNER_TARGET_PLAYER`] and [`atom::CONTROLLER_TARGET_PLAYER`]; a filter with no such atom never reads them.
+    /// The earlier targets' player seats, [`NO_TARGET_SEAT`] for none ([`atom::OWNER_TARGET_PLAYER`], [`atom::CONTROLLER_TARGET_PLAYER`]).
     pub target_seats: [u8; MAX_TARGET_REFS],
     /// Seats the source dealt combat damage this turn (CR 510.2), filled only
     /// for a filter that [reads it](Filter::reads_mark).
@@ -684,6 +682,8 @@ pub struct FilterCx {
     /// The name id of the ability's source (CR 201.2a, 201.5), 0 for none: read
     /// only for a filter that [reads it](Filter::reads_source_name).
     pub source_name: u32,
+    /// The source's current or last-known host ([`atom::HOST_REF`]; CR 608.2h).
+    pub host: host_ref::HostRef,
 }
 
 #[inline(always)]

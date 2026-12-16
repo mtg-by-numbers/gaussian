@@ -15,10 +15,27 @@ pub(super) fn filter(k: &str, a: &Value) -> Result<Filter, Refusal> {
     let prop = match a.get("property").and_then(Value::str) {
         Some("Colors") => SharedProp::Colours,
         Some("CardTypes") => SharedProp::CardTypes,
+        Some("CreatureTypes") => SharedProp::CreatureTypes,
         _ => return Err(shape("shared property")),
     };
     match obj_ref(a.get("with").unwrap_or(&Value::Null))? {
         r @ ObjRef::Target(_) => Ok(Filter::SharesWith(prop, r)),
+        // CR 205.3m, 608.2h: a creature type shared with the source's host, now or last known.
+        r @ ObjRef::AttachedToSourceLki if prop == SharedProp::CreatureTypes => {
+            Ok(Filter::SharesWith(prop, r))
+        }
         _ => Err(shape("shares with a reference")),
     }
+}
+
+/// Whether `a` (a `Shares`'s arguments) compares creature types with the source's
+/// current-or-last-known host (CR 205.3m, 608.2h).
+pub(super) fn on_host_types(a: &Value) -> bool {
+    let w = a.get("with").unwrap_or(&Value::Null);
+    a.get("property").and_then(Value::str) == Some("CreatureTypes")
+        && w.get("kind").and_then(Value::str) == Some("AttachedToCurrentOrLastKnown")
+        && w.get("args")
+            .and_then(|x| x.get("kind"))
+            .and_then(Value::str)
+            == Some("Source")
 }

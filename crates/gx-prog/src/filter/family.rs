@@ -48,6 +48,15 @@ impl Filter {
             .any(|a| matches!(a.kind, atom::SHARES_COLOUR | atom::SHARES_TYPE))
     }
 
+    /// Whether an atom reads the source's host ([`atom::HOST_REF`]), so
+    /// [`FilterCx::host`](super::FilterCx::host) must be filled (CR 608.2h).
+    pub fn reads_host_ref(&self) -> bool {
+        self.atoms
+            .iter()
+            .take(usize::from(self.atoms_n))
+            .any(|a| a.kind == atom::HOST_REF)
+    }
+
     /// Whether an atom tests the source's meld partner, so
     /// [`FilterCx::meld_name`](super::FilterCx::meld_name) must be filled
     /// (CR 701.42b).

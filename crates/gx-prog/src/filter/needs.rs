@@ -78,6 +78,8 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
     use super::atom;
     match kind {
         atom::SUBTYPE | atom::SUBTYPE_IN => SUBTYPES,
+        // CR 205.3m: the candidate's creature types, read against the host's.
+        atom::HOST_REF => SUBTYPES,
         atom::CHOSEN_TYPE => SUBTYPES | CHOSEN,
         atom::CHOSEN_COLOUR => CHOSEN,
         atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_ANY => ATTACHED,
@@ -166,6 +168,12 @@ pub(super) const fn extra_reads(
             cf::CHARS_TYPES | cf::CHARS_CONTROLLER,
             f::ATTACH | f::CHARS_BASE | f::CONTROLLER | f::COMBAT | f::PHASING | f::ZONE,
             f::CONTROLLER,
+        ),
+        // CR 301.5, 303.4, 608.2h, 205.3m: the attachment link and the host's creature types.
+        atom::HOST_REF => (
+            cf::CHARS_SUBTYPES,
+            f::ATTACH | f::CHARS_BASE | f::PHASING | f::ZONE,
+            0,
         ),
         // CR 702.51a: the face the copy value names.
         atom::FAMILY => (cf::CHARS_COPY, 0, 0),
