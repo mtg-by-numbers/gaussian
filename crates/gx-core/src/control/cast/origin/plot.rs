@@ -46,7 +46,7 @@ pub const FACE: u8 = 2;
 
 /// Whether a row's value `v` lets `seat` cast the card in turn `turn`: its
 /// seat, and a later turn than the one it was plotted in (CR 702.170d).
-fn later(v: u16, seat: u8, turn: u32) -> bool {
+pub(super) fn later(v: u16, seat: u8, turn: u32) -> bool {
     // The wrong engine (scoped point `PlottedCastSameTurn`) allows the turn
     // it was plotted in.
     (v & 7) as u8 == seat

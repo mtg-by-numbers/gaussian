@@ -135,23 +135,22 @@ fn walk<G: EmitStore + ?Sized>(
         if s.status & status::PHASED_OUT != 0 {
             continue;
         }
-        let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, usize::from(si))
-        else {
+        let idx = usize::from(si);
+        if chars::controller_at(v, idx) != Some(seat) {
+            continue;
+        }
+        if chars::flags_at(v.chars, idx) & ch_flag::LOST_ALL != 0
+            && !gx_state::mutant::on("player-rule-ignores-layer-six")
+        {
+            continue;
+        }
+        let Some((card, face)) = chars::ability_face(prog, copies, s, v.chars, idx) else {
             continue;
         };
         let list = prog.player_rules(card, face);
         if list.is_empty()
             || (gx_state::event::emit::class_level(s.ctl_base) > 1
                 && gx_state::mutant::on("class-unbarred-lapses"))
-        {
-            continue;
-        }
-        let Some(e) = chars::get(v, usize::from(si)) else {
-            continue;
-        };
-        if (e.flags & ch_flag::LOST_ALL != 0
-            && !gx_state::mutant::on("player-rule-ignores-layer-six"))
-            || e.controller() != seat
         {
             continue;
         }
