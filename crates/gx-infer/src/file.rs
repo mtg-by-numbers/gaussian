@@ -190,12 +190,15 @@ pub struct Archs {
 }
 
 impl Archs {
-    /// The built-in architectures: [`UNIFORM`] and `attn/1` (at the host's
+    /// The built-in architectures: [`UNIFORM`], `mlp/3`, and `attn/1` (at the host's
     /// detected SIMD level).
     pub fn builtin() -> Archs {
         Archs {
             entries: vec![
                 Box::new(UniformArch),
+                Box::new(crate::mlp3::Mlp3Arch {
+                    level: gx_simd::Level::detect(),
+                }),
                 Box::new(crate::attn::AttnArch {
                     level: gx_simd::Level::detect(),
                 }),
@@ -203,7 +206,7 @@ impl Archs {
         }
     }
 
-    /// All built-in architectures (`uniform/1`, `mlp/1`, `mlp/2`, `attn/1`) pinned to
+    /// All built-in architectures (`uniform/1`, `mlp/1`, `mlp/2`, `mlp/3`, `attn/1`) pinned to
     /// `level`.
     pub fn for_level(level: gx_simd::Level) -> Archs {
         Archs {
@@ -211,6 +214,7 @@ impl Archs {
                 Box::new(UniformArch),
                 Box::new(crate::mlp::MlpArch { level }),
                 Box::new(crate::mlp::Mlp2Arch { level }),
+                Box::new(crate::mlp3::Mlp3Arch { level }),
                 Box::new(crate::attn::AttnArch { level }),
             ],
         }

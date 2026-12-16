@@ -4,6 +4,54 @@
 //! the module map row of `gx-infer` in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use crate::model::{ModelInfo, ObjCache};
+use gx_encode::rows::v3::{NO_OBJ, NO_SEAT};
+use gx_encode::rows::{MAX_TARGETS, ROWS_2};
+
+/// Relation edge scratch buffers for `mlp/3` (`EdgesV3` + neighbor degrees).
+#[derive(Clone, Debug)]
+pub(crate) struct EdgeScratch {
+    pub obj_attached: Box<[u16]>,
+    pub obj_blocking: Box<[u16]>,
+    pub obj_attack_seat: Box<[u8]>,
+    pub targets: Box<[(u16, u16)]>,
+    pub target_seats: Box<[(u16, u8)]>,
+    pub edge_deg: Box<[u16]>,
+}
+
+impl EdgeScratch {
+    fn new() -> Self {
+        let (no, nt) = (ROWS_2.blocks[2].rows.max(), usize::from(MAX_TARGETS));
+        Self {
+            obj_attached: vec![NO_OBJ; no].into(),
+            obj_blocking: vec![NO_OBJ; no].into(),
+            obj_attack_seat: vec![NO_SEAT; no].into(),
+            targets: vec![(NO_OBJ, NO_OBJ); nt].into(),
+            target_seats: vec![(NO_OBJ, NO_SEAT); nt].into(),
+            edge_deg: vec![0; no].into(),
+        }
+    }
+    pub(crate) fn as_v3(&mut self) -> gx_encode::rows::v3::EdgesV3<'_> {
+        gx_encode::rows::v3::EdgesV3 {
+            obj_attached: &mut self.obj_attached,
+            obj_blocking: &mut self.obj_blocking,
+            obj_attack_seat: &mut self.obj_attack_seat,
+            targets: &mut self.targets,
+            target_seats: &mut self.target_seats,
+        }
+    }
+}
+
+pub(crate) type EdgeParts<'a> = (
+    &'a mut [i32],
+    &'a mut [u8],
+    &'a mut [[u16; 3]],
+    &'a mut [[u8; 2]],
+    Option<&'a mut EdgeScratch>,
+);
+
+fn is_mlp3(info: &ModelInfo) -> bool {
+    info.arch == crate::mlp3::NAME && info.major == crate::mlp3::MAJOR
+}
 
 /// Caller-owned working memory, sized once from [`ModelInfo::scratch`] and
 /// [`ModelInfo::scratch_bytes`]: that many `i32` cells and bytes (a net's `u8`
@@ -13,6 +61,7 @@ pub struct Scratch {
     cells: Vec<i32>,
     bytes: Vec<u8>,
     obj_cache: Option<Box<ObjCache>>,
+    edges: Option<Box<EdgeScratch>>,
     opt_refs: Vec<[u16; 3]>,
     opt_seats: Vec<[u8; 2]>,
 }
@@ -20,10 +69,10 @@ pub struct Scratch {
 impl Scratch {
     /// Scratch for `info`'s model.
     pub fn new(info: &ModelInfo) -> Scratch {
-        let is_attn = info.arch == crate::attn::NAME;
+        let (is_attn, mlp3) = (info.arch == crate::attn::NAME, is_mlp3(info));
         let obj_cache = is_attn.then(|| Box::new(ObjCache::new()));
-        let max_opts = if is_attn {
-            gx_encode::rows::ROWS_2.options.rows.max()
+        let max_opts = if is_attn || mlp3 {
+            ROWS_2.options.rows.max()
         } else {
             0
         };
@@ -31,6 +80,7 @@ impl Scratch {
             cells: vec![0; info.scratch as usize],
             bytes: vec![0; info.scratch_bytes as usize],
             obj_cache,
+            edges: mlp3.then(|| Box::new(EdgeScratch::new())),
             opt_refs: vec![[gx_encode::rows::v3::NO_OBJ; 3]; max_opts],
             opt_seats: vec![[gx_encode::rows::v3::NO_SEAT; 2]; max_opts],
         }
@@ -47,10 +97,14 @@ impl Scratch {
         if self.bytes.len() < info.scratch_bytes as usize {
             self.bytes = vec![0; info.scratch_bytes as usize];
         }
-        if info.arch == crate::attn::NAME {
-            if self.obj_cache.is_none() {
-                self.obj_cache = Some(Box::new(ObjCache::new()));
-            }
+        let (is_attn, mlp3) = (info.arch == crate::attn::NAME, is_mlp3(info));
+        if is_attn && self.obj_cache.is_none() {
+            self.obj_cache = Some(Box::new(ObjCache::new()));
+        }
+        if mlp3 && self.edges.is_none() {
+            self.edges = Some(Box::new(EdgeScratch::new()));
+        }
+        if is_attn || mlp3 {
             let m = gx_encode::rows::ROWS_2.options.rows.max();
             if self.opt_refs.len() < m {
                 self.opt_refs = vec![[gx_encode::rows::v3::NO_OBJ; 3]; m];
@@ -62,9 +116,12 @@ impl Scratch {
     /// Whether [`Scratch::fit`] to `info` would allocate nothing.
     pub fn fits(&self, info: &ModelInfo) -> bool {
         let n = info.scratch as usize;
+        let (is_attn, mlp3) = (info.arch == crate::attn::NAME, is_mlp3(info));
         self.cells.len() >= n
             && self.bytes.len() >= info.scratch_bytes as usize
-            && (info.arch != crate::attn::NAME || self.obj_cache.is_some())
+            && (!is_attn || self.obj_cache.is_some())
+            && (!mlp3 || self.edges.is_some())
+            && (!(is_attn || mlp3) || self.opt_refs.len() >= ROWS_2.options.rows.max())
     }
 
     /// Its cells.
@@ -94,6 +151,17 @@ impl Scratch {
             self.obj_cache.as_deref_mut(),
             &mut self.opt_refs,
             &mut self.opt_seats,
+        )
+    }
+
+    pub(crate) fn parts_with_edges(&mut self) -> EdgeParts<'_> {
+        let e = self.edges.as_deref_mut();
+        (
+            &mut self.cells,
+            &mut self.bytes,
+            &mut self.opt_refs,
+            &mut self.opt_seats,
+            e,
         )
     }
 
