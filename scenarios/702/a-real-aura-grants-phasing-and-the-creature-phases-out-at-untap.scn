@@ -1,0 +1,39 @@
+# CR 702.26a, 613.1f, 502.1: a real Aura (Oracle id 6e422d5e-d9f5-492d-b82a-31f7274d4153)
+# gives the enchanted creature phasing. In a four-seat Commander game the
+# enchanted creature (a plain 2/2, Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0)
+# phases out in its controller's untap step; another seat's plain creature
+# does not, since the grant reaches the enchanted permanent only.
+scenario a-real-aura-grants-phasing-and-the-creature-phases-out-at-untap
+cites 702.26a 613.1f 502.1
+source cr-rule 702.26a
+seats 4
+format commander
+tag status keyword layer oracle multiplayer continuous
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Drift Aura" oracle 6e422d5e-d9f5-492d-b82a-31f7274d4153
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Drift Aura" attached @bear as @aura
+card p2 battlefield "Stand-in Bear" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p4 end
+priority p4
+
+[expect]
+has-keyword @bear phasing
+phased-in @bear
+
+[actions]
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+phased-out @bear
+zone @bear battlefield
+phased-in @other

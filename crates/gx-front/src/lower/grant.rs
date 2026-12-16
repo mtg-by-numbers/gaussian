@@ -190,9 +190,49 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
                 };
                 Ok(Change::GrantKeyword(Keyword::Toxic(n)))
             }
+            Some(Ok(ab @ (Ability::Activated { .. } | Ability::Keyword(_)))) => {
+                unit_or_activated(mechanic_name(a), ab)
+            }
             Some(Err(r)) => Err(r),
             _ => Err("Change::GrantAbility".to_owned()),
         },
         _ => Err("Change::GrantAbility".to_owned()),
+    }
+}
+
+/// CR 113.10b, 613.1f: a granted outlast is its activated ability with the
+/// grantee as its source, as a granted activated ability is; granted phasing
+/// is a keyword bit. Any other such mechanic is refused by name: dethrone has
+/// no keyword bit, and split second is not yet read from a static whose scope
+/// is the stack.
+fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal> {
+    match (name, ab) {
+        (
+            Some("Outlast"),
+            Ability::Activated {
+                cost,
+                mut limits,
+                body,
+            },
+        ) => {
+            // Wrong lowering (scenario mutant): not sorcery speed.
+            if crate::toggle::on("granted-outlast-any-speed") {
+                limits.sorcery = false;
+            }
+            Ok(Change::GrantAbility(Box::new(Ability::Activated {
+                cost,
+                limits,
+                body,
+            })))
+        }
+        (Some("Phasing"), Ability::Keyword(k)) => Ok(Change::GrantKeyword(
+            // Wrong lowering (scenario mutant): the grant is haste.
+            if crate::toggle::on("granted-phasing-is-haste") {
+                Keyword::Haste
+            } else {
+                k
+            },
+        )),
+        (n, _) => Err(format!("shape:granted {}", n.unwrap_or("?"))),
     }
 }
