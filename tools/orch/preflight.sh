@@ -20,6 +20,8 @@
 #   mutant-points tools/static/mutant_points.py (every on(..) site has its POINTS row; no build)
 #   test-binaries tools/static/test_binaries.py (one test binary per crate; no build)
 #   install-check cargo test -p gx-alloc --test tests install:: , when the diff adds a crates/*/tests or benches file
+#   rules-map   cargo test -p gx-scenario --test tests -- ledger corpus::every_scenario_dry_runs,
+#               when the diff touches docs/rules/ or scenarios/; SKIP otherwise
 #   docs-site   tools/site/build.py --check, when the diff touches docs/, tools/site/ or a page builder
 #               (~6 s, as the gate's docs-site); SKIP otherwise or when the markdown package is missing
 #   lanes-flat  tools/static/lanes_flat.py (no file in a subfolder of gx-front's lower/lanes; Bazel copies *.rs only)
@@ -640,6 +642,20 @@ elif ic_out=$(nice -n 10 env CARGO_BUILD_JOBS="$JOBS" cargo test -q -p gx-alloc 
 else
 	first=$(printf '%s\n' "$ic_out" | grep -m1 -E "panicked at|^error" || printf '%s\n' "$ic_out" | tail -1)
 	report install-check FAIL $((SECONDS - t0)) "$first"
+fi
+
+# 11c3. rules-map: rules-map and scenario ledger checks failed only in CI (#5693, #5720).
+t0=$SECONDS
+if ! grep -qE '^(docs/rules/|scenarios/)' "$changed_file"; then
+	report rules-map SKIP $((SECONDS - t0)) "no docs/rules/ or scenarios/ change"
+elif [ ! -f crates/gx-scenario/tests/ledger.rs ]; then
+	report rules-map SKIP $((SECONDS - t0)) "crates/gx-scenario/tests/ledger.rs absent"
+elif rm_out=$(nice -n 10 env CARGO_BUILD_JOBS="$JOBS" RUST_TEST_THREADS="${RUST_TEST_THREADS:-$JOBS}" cargo test -q -p gx-scenario --test tests -- ledger corpus::every_scenario_dry_runs 2>&1); then
+	report rules-map PASS $((SECONDS - t0)) "gx-scenario ledger + dry-run ok"
+else
+	failed=$(printf '%s\n' "$rm_out" | awk '/^failures:$/{p=1; next} p && /^    [^ ]/{sub(/^    /, ""); print} p && /^$/{p=0}' | head -3 | paste -sd ', ' -)
+	[ -n "$failed" ] || failed=$(printf '%s\n' "$rm_out" | grep -m1 -E "panicked at|^error" || printf '%s\n' "$rm_out" | tail -1)
+	report rules-map FAIL $((SECONDS - t0)) "$failed"
 fi
 
 # 11d. downstream: a change to engine, IR or compile behaviour can break a crate that depends on it
