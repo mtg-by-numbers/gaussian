@@ -300,7 +300,10 @@ fn check_event_reads(
     // An attack row's batch is one declaration by one player (CR 508.1, 508.3a):
     // the attacker's controller rides in the first member's subject
     // (`gx-core::trigger::player::subject_byte`), so "that player" is that seat.
-    let one_declarer = matches!(ev, TriggerEvent::AttacksDefender { .. });
+    let one_declarer = matches!(
+        ev,
+        TriggerEvent::AttacksDefender { .. } | TriggerEvent::AttacksEnchanted { .. }
+    );
     if c.reads_event_subject && batch && !one_declarer {
         return Err("engine:event subject on a batch trigger".into());
     }
@@ -467,6 +470,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         | T::AttacksPlayer { .. }
         | T::AttacksEachDefender { .. }
         | T::AttacksEnchantedPlayer { .. }
+        | T::AttacksEnchanted { .. }
         | T::AttacksWith { .. } => attack_parts(ev)?,
     })
 }
@@ -514,6 +518,9 @@ fn attack_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         ),
         // CR 508.3b, 303.4, 701.3a: only the seat the source is attached to is
         // the defender; `gx-core::trigger::attack` reads the attachment.
+        // CR 508.3a, 303.4, 701.3a: one row per attacking creature, heard when
+        // its defender is the seat the source is attached to.
+        T::AttacksEnchanted { attackers } => (On::Attacks, seat::ENCHANTED_DEFENDER, attackers),
         T::AttacksEnchantedPlayer { attackers, .. } => {
             (On::Attacks, seat::ENCHANTED_DEFENDER, attackers)
         }

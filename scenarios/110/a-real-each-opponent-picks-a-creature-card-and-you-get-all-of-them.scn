@@ -1,0 +1,74 @@
+# Four seats. A real sorcery (Oracle id 10e286b0-7245-4c30-a7a9-6d4a9c49b0a7): each opponent
+# chooses a creature card in their graveyard, and the chosen cards are put onto the battlefield
+# under the caster's control. The opponents choose in turn order from the active seat (CR 101.4):
+# seats 2, 3 and 4, each offered only their own creature cards (CR 608.2d); nothing moves until
+# the last has chosen, then all three enter together under seat 1 (CR 608.2c, 110.2a). A wrong
+# engine that moves each pick at once shows the later choosers a graveyard already emptied.
+scenario a-real-each-opponent-picks-a-creature-card-and-you-get-all-of-them
+cites 110.2a
+source cr-rule 110.2a
+seats 4
+format commander
+tag turn-order choose oracle multiplayer
+def "Every Graveyard Raid" oracle 10e286b0-7245-4c30-a7a9-6d4a9c49b0a7
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Twin Gem" oracle b0a96e47-91da-43ee-93dd-f866721029c6
+
+[setup]
+card p1 hand "Every Graveyard Raid" as @raid
+card p1 graveyard "Plain Cub" as @mine
+card p2 graveyard "Plain Cub" as @a1
+card p2 graveyard "Plain Cub" as @a2
+card p3 graveyard "Plain Cub" as @b1
+card p3 graveyard "Twin Gem" as @gem
+card p4 graveyard "Plain Cub" as @c1
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p1 {3}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @raid
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+offered choose @a1
+offered choose @a2
+not-offered choose @mine
+not-offered choose @b1
+
+[actions]
+p2 choose @a2
+
+[expect]
+decision p3 choose
+offered choose @b1
+not-offered choose @gem
+zone @a2 graveyard
+
+[actions]
+p3 choose @b1
+
+[expect]
+decision p4 choose
+offered choose @c1
+
+[actions]
+p4 choose @c1
+
+[expect]
+zone @a2 battlefield
+zone @b1 battlefield
+zone @c1 battlefield
+controller @a2 p1
+controller @b1 p1
+controller @c1 p1
+zone @a1 graveyard
+zone @mine graveyard
