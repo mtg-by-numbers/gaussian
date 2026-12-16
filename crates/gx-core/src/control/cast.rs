@@ -210,7 +210,7 @@ fn plain_spell_of<'p, G: EmitStore>(
         let s = g.regions().slots.get(slot as usize)?;
         (s.card, s.face)
     };
-    prog.spell(card, face)
+    facedown::spell_of(prog, card, face)
 }
 
 /// The controller of stack object `o` (the caster, 601.2a).

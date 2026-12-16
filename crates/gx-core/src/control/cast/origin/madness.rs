@@ -82,7 +82,7 @@ pub(in crate::control::cast) fn spell_of<'p, G: EmitStore>(
         let s = g.regions().slots.get(usize::from(slot))?;
         (s.card, s.face, s.cast_as)
     };
-    let mut sp = prog.spell(card, face)?;
+    let mut sp = crate::control::cast::facedown::spell_of(prog, card, face)?;
     if cast_as == super::MADNESS {
         apply_x(prog, card, face, &mut sp);
     }
