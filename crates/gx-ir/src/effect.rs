@@ -722,19 +722,16 @@ pub enum Effect {
     // #4578 (appended)
     /// An optional cast (CR 608.2g): the cast and the steps if cast, then the steps if not.
     MayCast(Box<[Vec<Effect>; 2]>),
-    /// The controller may play (only cast when `.1`) the cards of `.0` in a graveyard
-    /// this turn (CR 305.1, 601.3, 611.2a): "play that milled card".
+    /// The controller may play (only cast when `.1`) the cards of `.0` in a graveyard this turn (CR 305.1, 601.3, 611.2a).
     MayPlayThisTurn(ObjSet, bool),
     // #4583 part 2 (appended)
-    /// The controller has a rule until their next turn begins (CR 611.2a, 500.1): as
-    /// [`Effect::TurnRule`], outlasting the turn. Only `Rule::Hexproof` is lowered.
+    /// The controller has a rule until their next turn begins (CR 611.2a, 500.1); only `Rule::Hexproof` is lowered.
     TurnRuleUntilYourNextTurn(crate::rule::Rule),
     /// The controller has a rule for the rest of the game (#2732; CR 611.2a, 402.2).
     GameRule(crate::rule::Rule),
     /// The controller changes the targets of a spell or ability on the stack (CR 115.7).
     ChangeTargets(ObjRef),
-    /// `.0` picks one permanent of the battlefield set `.1`; later steps read it as
-    /// [`ObjRef::Picked`] (CR 608.2c, 608.2d). One pick list; no candidate, nothing chosen.
+    /// `.0` picks one permanent of the battlefield set `.1`; later steps read it as [`ObjRef::Picked`] (CR 608.2c, 608.2d).
     ChoosePermanent(crate::filter::PlayerRef, ObjSet),
     // SIGN: gx-d99c #5159 list 098, appended
     /// The controller looks at the top `n` cards of a library: known to them only (CR 701.20e, 401.2).
@@ -747,4 +744,6 @@ pub enum Effect {
     CountersWhole(ObjSet, Counter, bool),
     /// #4578: `.0` gains control of `.1` indefinitely; `.2` runs only if control actually changes (CR 613.1b, 611.2a, 608.2b, 608.2c, 800.4b).
     GainControlThen(PlayerRef, ObjRef, Vec<Effect>),
+    /// #5152: the next time an object of `.0` would leave the battlefield this turn, exile it instead (CR 614.1, 614.5).
+    LeaveExileNext(ObjSet), // SIGN gx-d99c
 }

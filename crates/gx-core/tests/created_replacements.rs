@@ -42,6 +42,7 @@ const DECK: [u16; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 /// The spell routine ids the program serves (a spell's is its card id).
 const R_EXILE: u16 = 201;
 const R_PREVENT_COMBAT: u16 = 202;
+const R_LEAVE_EXILE: u16 = 203;
 
 /// The row a one-effect instant compiles to.
 fn compiled(e: Effect) -> layout::Row {
@@ -93,6 +94,7 @@ fn this() -> ObjSet {
 struct Cards {
     exile: ReplDef,
     prevent_combat: ReplDef,
+    leave_exile: ReplDef,
 }
 
 impl Cards {
@@ -103,6 +105,7 @@ impl Cards {
                 set: this(),
                 combat_only: true,
             }))),
+            leave_exile: def_of(Effect::LeaveExileNext(this())),
         }
     }
 }
@@ -133,6 +136,7 @@ impl Program for Cards {
         match r {
             R_EXILE => Some(self.exile),
             R_PREVENT_COMBAT => Some(self.prevent_combat),
+            R_LEAVE_EXILE => Some(self.leave_exile),
             _ => None,
         }
     }
@@ -544,4 +548,75 @@ fn the_prevention_serves_only_its_recipient() {
     w.add_body(unit, R_PREVENT_COMBAT);
     w.act_batch(&[combat_hit(attacker, other, 2, true)]);
     assert_eq!(w.g.slots[usize::from(other.slot)].damage, 2);
+}
+
+/// CR 614.1, 614.3, 614.5, 614.6: `Effect::LeaveExileNext` redirects die,
+/// hand, and library departures to exile and spends its one-shot shield row;
+/// an already-exile departure leaves the move untouched; choosing regeneration
+/// leaves the shield unspent for a later departure that turn.
+#[test]
+fn leave_exile_next_redirects_departures_and_spends_shield() {
+    let add_once = |w: &mut W, unit: ObjRef| {
+        w.add_shield(Shield {
+            recipient: unit.to_u32(),
+            source: unit.to_u32(),
+            remaining: 1,
+            rider: R_LEAVE_EXILE,
+            flags: shield_flag::BODY,
+            ..Shield::ZERO
+        })
+    };
+
+    // Bounce to hand, tuck to library, and death all redirect to exile and free the shield row.
+    for (seed, dest, cause) in [
+        (11, zone::hand(0), Cause::Effect),
+        (12, zone::library(0), Cause::Effect),
+        (13, zone::graveyard(0), Cause::Destroy),
+    ] {
+        let mut w = W::new(seed);
+        let unit = w.create(0);
+        let sh = add_once(&mut w, unit);
+        assert!(!w.shield_free(sh), "shield live before departure");
+        let mv = Event::zone_move(0, unit.to_u32(), pack_dest(dest, Pos::Top), cause);
+        let armed = gx_alloc::check::arm();
+        let out = w.act_batch(&[mv]);
+        assert_eq!(armed.disarm(), 0);
+        assert!(matches!(out, Acted::Done { result: r, .. } if r & result::MODIFIED != 0));
+        assert_eq!(w.zone(unit), zone::exile(n4::N), "redirected to exile (seed {seed})");
+        assert!(w.shield_free(sh), "one-shot shield spent on apply (seed {seed})");
+    }
+
+    // Already moving to exile does not trigger the replacement.
+    let mut w = W::new(14);
+    let unit = w.create(0);
+    let sh = add_once(&mut w, unit);
+    let ex = Event::zone_move(0, unit.to_u32(), pack_dest(zone::exile(n4::N), Pos::Top), Cause::Effect);
+    let out = w.act_batch(&[ex]);
+    assert!(matches!(out, Acted::Done { result: 0, .. }), "no rewrite on exile move");
+    assert_eq!(w.zone(unit), zone::exile(n4::N));
+    assert!(!w.shield_free(sh), "shield not spent when not applied");
+
+    // CR 616.1e + 614.3: choosing regeneration keeps the permanent and leaves
+    // the one-shot leave-exile shield unspent for a subsequent bounce.
+    let mut w = W::new(15);
+    w.pick = 1; // pick regeneration over LeaveExileNext
+    let unit = w.create(0);
+    let sh = add_once(&mut w, unit);
+    let regen = w.add_shield(Shield {
+        recipient: unit.to_u32(),
+        source: unit.to_u32(),
+        remaining: 1,
+        flags: shield_flag::REGENERATION | shield_flag::ONCE,
+        ..Shield::ZERO
+    });
+    w.em(damage(unit, 3));
+    w.next_check();
+    assert_eq!(w.zone(unit), zone::battlefield(n4::N), "regenerated");
+    assert!(w.shield_free(regen), "regeneration spent");
+    assert!(!w.shield_free(sh), "leave-exile shield kept when regeneration won");
+
+    let bounce = Event::zone_move(0, unit.to_u32(), pack_dest(zone::hand(0), Pos::Top), Cause::Effect);
+    w.act_batch(&[bounce]);
+    assert_eq!(w.zone(unit), zone::exile(n4::N), "second departure exiled");
+    assert!(w.shield_free(sh), "leave-exile shield now spent");
 }

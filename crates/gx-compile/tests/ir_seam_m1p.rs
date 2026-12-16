@@ -274,6 +274,12 @@ fn die_exile_this_turn_compiles() {
     assert_eq!(refusal(Effect::DieExileThisTurn(this())), None);
 }
 
+/// `Effect::LeaveExileNext` (CR 614.1, 614.5): built by the created lane.
+#[test]
+fn leave_exile_next_compiles() {
+    assert_eq!(refusal(Effect::LeaveExileNext(this())), None);
+}
+
 /// `Effect::ReturnAtNextEndStep` (CR 603.7, 610.3).
 #[test]
 fn return_at_next_end_step_refuses() {

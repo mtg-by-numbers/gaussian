@@ -11,6 +11,33 @@ use gx_state::event::emit::{DEALT_UNPREVENTABLE, SHIELD_WORDS, shield_flag, shie
 use gx_state::store::d07_replacement::Shield;
 use gx_view::derive::Source;
 
+/// Runs `rewrite` for entry `e` on row `at`, and for a one-shot
+/// (`NextOccurrence`) redirect shield (`remaining != SHIELD_ALL`) stages
+/// `ShieldEnd` so the shield ends on its first application (CR 614.1, 614.3,
+/// 614.5).
+pub(super) fn rewrite_entry<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<u8, ReplError> {
+    let finite = repl_index::routine::form(e.routine) == repl_index::routine::REDIRECT
+        && e.shield != NIL
+        && shield_left(g, e, rows.rows()).is_some_and(|l| l != SHIELD_ALL);
+    if finite && gx_state::mutant::on("leave-exile-next-ignored") {
+        return Ok(0);
+    }
+    let bit = super::rewrite(g, ch, rows, at, e.routine)?;
+    if finite && let Some(ev) = rows.ev.get(at) {
+        rows.insert_child(
+            at,
+            Event::new(K::ShieldEnd, ev.batch).with_c(u32::from(e.shield)),
+        )?;
+    }
+    Ok(bit)
+}
+
 /// Whether `ev` is damage that can't be prevented (CR 615.12): a
 /// `DamageDealt` row carrying [`DEALT_UNPREVENTABLE`].
 pub(super) fn unpreventable(ev: Option<&Event>) -> bool {
@@ -35,6 +62,12 @@ fn staged_use(rows: &[Event], k: u16) -> u32 {
 pub(super) fn shield_left<G: Source + ?Sized>(g: &G, e: &ReplEntry, rows: &[Event]) -> Option<u16> {
     if e.shield == NIL {
         return None;
+    }
+    if rows
+        .iter()
+        .any(|r| r.event_kind() == Some(K::ShieldEnd) && r.c() == u32::from(e.shield))
+    {
+        return Some(0);
     }
     let r = g
         .facts()

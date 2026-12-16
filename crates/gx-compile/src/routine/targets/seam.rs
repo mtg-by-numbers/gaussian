@@ -65,6 +65,7 @@ pub(super) fn other(e: &Effect, seen: &mut Seen) {
 fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
     match e {
         Effect::DieExileThisTurn(s)
+        | Effect::LeaveExileNext(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)
         | Effect::BecomeRenowned(s)

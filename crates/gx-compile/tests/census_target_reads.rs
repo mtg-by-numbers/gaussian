@@ -631,6 +631,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::DrawUpTo { player, .. } => player_ref(*player, seen),
         Effect::Meld { objects, .. } => obj_set(objects, seen),
         Effect::DieExileThisTurn(s)
+        | Effect::LeaveExileNext(s)
         | Effect::ReturnAtNextEndStep { set: s, .. }
         | Effect::SkipNextUntap(s)
         | Effect::BecomeRenowned(s) => obj_set(s, seen),

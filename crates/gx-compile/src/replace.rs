@@ -316,6 +316,11 @@ pub struct ReplDef {
 /// CR 700.4).
 pub const DIE: u16 = 1 << 1;
 
+/// The zone-move class bits of leaving the battlefield for any zone other than
+/// exile (`ZoneClass::Die | LeaveHand | LeaveLibrary | LeaveOther`, CR 614.1,
+/// 614.6): matches `gx_view::repl_index::unearth::UNEARTH_ZQ`.
+pub const LEAVE_NON_EXILE: u16 = (1 << 1) | (1 << 3) | (1 << 4) | (1 << 5);
+
 /// The zone-move class bit of any zone to the battlefield, a token creation
 /// included (`ZoneClass::Enter`, CR 111.1).
 pub const ENTER: u16 = 1;

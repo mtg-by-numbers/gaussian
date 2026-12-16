@@ -54,6 +54,7 @@ pub const KINDS: &[&str] = &[
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
     effect: Some(effect),
+    exempt: Some(exempt),
     ..Hooks::NONE
 };
 
@@ -61,23 +62,105 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-/// One `Operation` by its kind: a `CreateReplacement` of one of the two shapes
-/// above, else `None`.
+/// One `Operation` by its kind: a `CreateReplacement` of one of the supported
+/// shapes, else `None`.
 fn effect(k: &str, a: &Value) -> Answer<Effect> {
-    if k != "CreateReplacement"
-        || field(a, "duration").str() != Some("EndOfTurn")
-        || field(a, "limit").str() != Some("UntilExpired")
-    {
+    if k != "CreateReplacement" || field(a, "duration").str() != Some("EndOfTurn") {
         return None;
     }
     let event = field(a, "event");
-    if let Some(z) = event.get("ZoneChange") {
-        return die_exile(z, a);
+    match field(a, "limit").str() {
+        Some("UntilExpired") => {
+            if let Some(z) = event.get("ZoneChange") {
+                return die_exile(z, a);
+            }
+            if let Some(d) = event.get("Damage") {
+                return prevent(d, a);
+            }
+            None
+        }
+        Some("NextOccurrence") => event.get("Object").and_then(|o| leave_exile_next(o, a)),
+        _ => None,
     }
-    if let Some(d) = event.get("Damage") {
-        return prevent(d, a);
+}
+
+/// A one-shot replacement for the rest of the turn: the next time that object
+/// would leave the battlefield, exile it instead of putting it anywhere else
+/// (CR 614.1, 614.5, 614.6).
+fn leave_exile_next(o: &Value, a: &Value) -> Answer<Effect> {
+    if field(o, "event").str() != Some("LeavesBattlefield")
+        || change(a)?.get("SetDestination")?.str() != Some("Exile")
+    {
+        return None;
     }
-    None
+    same_object(field(o, "objects")).map(|r| r.map(Effect::LeaveExileNext))
+}
+
+/// Whether `a` is a `CreateReplacement` of the next-leave-exile shape (checked
+/// during census before `Result` rewriting and without field accounting).
+fn is_leave_exile_next(a: &Value) -> bool {
+    let Some(o) = field(a, "event").get("Object") else {
+        return false;
+    };
+    let ins = field(a, "body")
+        .get("instructions")
+        .and_then(Value::arr)
+        .unwrap_or(&[]);
+    let [one] = ins else { return false };
+    let op = field(args(one), "operation");
+    field(a, "duration").str() == Some("EndOfTurn")
+        && field(a, "limit").str() == Some("NextOccurrence")
+        && field(o, "event").str() == Some("LeavesBattlefield")
+        && kind(field(o, "objects")) == Some("SameObject")
+        && kind(one) == Some("Effect")
+        && kind(op) == Some("ModifyEvent")
+        && field(args(op), "change")
+            .get("SetDestination")
+            .and_then(Value::str)
+            == Some("Exile")
+}
+
+fn count_obj_events(ev: &Value) -> usize {
+    if ev.get("Object").is_some() {
+        1
+    } else if let Some(xs) = ev.get("Either").and_then(Value::arr) {
+        xs.iter().map(count_obj_events).sum()
+    } else {
+        0
+    }
+}
+
+/// Exempts `ReplacedObjectEvent::LeavesBattlefield`, `ReplacementEvent::Object`,
+/// and `ReplacementLimit::NextOccurrence` only inside an ability where every
+/// occurrence sits in a matched `leave_exile_next` replacement (CR 614.1, 614.5).
+fn exempt(a: &Value, k: &str) -> bool {
+    let idx = match k {
+        "ReplacedObjectEvent::LeavesBattlefield" => 0,
+        "ReplacementEvent::Object" => 1,
+        "ReplacementLimit::NextOccurrence" => 2,
+        _ => return false,
+    };
+    let mut counts = [0usize; 4]; // [leaves_bf, obj_event, next_occ, matched]
+    tally_leave_next(a, &mut counts);
+    counts[3] > 0 && counts[idx] == counts[3]
+}
+
+fn tally_leave_next(v: &Value, n: &mut [usize; 4]) {
+    match v {
+        Value::Arr(xs) => xs.iter().for_each(|x| tally_leave_next(x, n)),
+        Value::Obj(kv) => {
+            if matches!(kind(v), Some("CreateReplacement" | "Replacement")) {
+                n[1] += count_obj_events(field(args(v), "event"));
+            }
+            if kind(v) == Some("CreateReplacement") && is_leave_exile_next(args(v)) {
+                n[3] += 1;
+            }
+            kv.iter().for_each(|(_, x)| tally_leave_next(x, n));
+        }
+        Value::Str(s) if s == "LeavesBattlefield" => n[0] += 1,
+        Value::Str(s) if s == "NextOccurrence" => n[2] += 1,
+        _ => {}
+    }
 }
 
 /// The one `ModifyEvent` change the replacement's body makes, if it is

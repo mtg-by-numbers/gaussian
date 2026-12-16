@@ -488,3 +488,61 @@ fn players_and_objects_and_players_prevention_lowers_unit_and_release() {
         },
     );
 }
+
+/// CR 614.1, 614.5: `CreateReplacement` of `ReplacedObjectEvent::LeavesBattlefield`
+/// with `ReplacementLimit::NextOccurrence` and `SetDestination("Exile")` lowers
+/// to `Effect::LeaveExileNext` (unit + field accounting + negative shapes +
+/// release Oracle ids 445ad01c and f87bf51e).
+#[test]
+fn leave_exile_next_cards_lower() {
+    let op = json(&format!(
+        r#"{{"kind":"CreateReplacement","args":{{"body":{},"duration":"EndOfTurn",
+        "event":{{"Object":{{"event":"LeavesBattlefield",
+        "objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},"limit":"NextOccurrence"}}}}"#,
+        body(EXILE)
+    ));
+    let (res, ledger) = fields::armed(&op, || ability::effect(&op));
+    assert_eq!(res.expect("lowers"), Effect::LeaveExileNext(ObjSet::One(ObjRef::Source)));
+    assert!(ledger.unread(&op).is_empty(), "{:?}", ledger.unread(&op));
+
+    // Wrong limit, wrong duration, or non-SameObject filter stay refused.
+    for bad in [
+        format!(
+            r#"{{"kind":"CreateReplacement","args":{{"body":{},"duration":"EndOfTurn",
+            "event":{{"Object":{{"event":"LeavesBattlefield",
+            "objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},"limit":"UntilExpired"}}}}"#,
+            body(EXILE)
+        ),
+        format!(
+            r#"{{"kind":"CreateReplacement","args":{{"body":{},"duration":"Indefinite",
+            "event":{{"Object":{{"event":"LeavesBattlefield",
+            "objects":{{"kind":"SameObject","args":{{"kind":"Source"}}}}}}}},"limit":"NextOccurrence"}}}}"#,
+            body(EXILE)
+        ),
+        format!(
+            r#"{{"kind":"CreateReplacement","args":{{"body":{},"duration":"EndOfTurn",
+            "event":{{"Object":{{"event":"LeavesBattlefield",
+            "objects":{{"kind":"Any"}}}}}},"limit":"NextOccurrence"}}}}"#,
+            body(EXILE)
+        ),
+    ] {
+        assert!(ability::effect(&json(&bad)).is_err(), "must refuse: {bad}");
+    }
+
+    let want = Effect::LeaveExileNext(ObjSet::One(ObjRef::TargetBecame(0)));
+    visit_many(&["445ad01c", "f87bf51e"], |id, schema, f| {
+        let l = lower::judge(schema, f).unwrap_or_else(|r| panic!("{id}: {r:?}"));
+        let effects = match id {
+            "445ad01c" => match l.card.abilities.get(1) {
+                Some(Ability::Triggered { body, .. }) => &body.effects,
+                other => panic!("{id}: expected triggered ability, got {other:?}"),
+            },
+            "f87bf51e" => match l.card.abilities.first() {
+                Some(Ability::Spell(b)) => &b.effects,
+                other => panic!("{id}: expected spell, got {other:?}"),
+            },
+            _ => unreachable!(),
+        };
+        assert_eq!(effects.last(), Some(&want), "{id}: {effects:?}");
+    });
+}

@@ -47,6 +47,26 @@ pub(crate) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
                 format!("SHIELD {o}, #{SHIELD_ALL}, #{idx}")
             })
         }
+        Effect::LeaveExileNext(set) => {
+            // Wrong compile (scenario mutant `NextLeaveExileDiesOnly`): watches
+            // only `ZoneClass::Die`, missing hand/library/other departures (CR 614.1, 614.6).
+            let zq = if crate::toggle::on("leave-exile-next-dies-only") {
+                replace::DIE
+            } else {
+                replace::LEAVE_NON_EXILE
+            };
+            // Wrong compile (scenario mutant `NextLeaveExileAnyObject`): drops
+            // `filter::SELF` to `filter::ANY`, exiling other departing permanents (CR 614.1, 400.7).
+            let affected = if crate::toggle::on("leave-exile-next-any-object") {
+                filter::ANY
+            } else {
+                filter::SELF
+            };
+            let idx = c.push_shield(leave_exile_def(zq, affected))?;
+            each_obj(set, alone, false, t, c, |o| {
+                format!("SHIELD {o}, #1, #{idx}")
+            })
+        }
         Effect::DieExileMatching { objects } => {
             let affected = live_affected(objects, true).ok_or("engine:die exile filter")?;
             let idx = c.push_shield(die_exile_def(affected))?;
@@ -108,6 +128,20 @@ const fn die_exile_def(affected: u16) -> ReplDef {
     ReplDef {
         kind: kind::ZONE_MOVE,
         zq: replace::DIE,
+        qualifier: qual::ANY,
+        class: class::OTHER,
+        flags: 0,
+        routine: routine::code(routine::REDIRECT, routine::ZONE_EXILE),
+        affected,
+        source: filter::ANY,
+    }
+}
+
+/// Leave-the-battlefield-to-exile redirect [`ReplDef`] (CR 614.1, 614.5, 614.6).
+const fn leave_exile_def(zq: u16, affected: u16) -> ReplDef {
+    ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq,
         qualifier: qual::ANY,
         class: class::OTHER,
         flags: 0,

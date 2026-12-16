@@ -475,7 +475,7 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
         routine::ZONE_REPL if repl_index::everywhere::is_dredge(e.routine) => {
             zone_redirect::apply_dredge(g, rows, at, &e)?
         }
-        _ => rewrite(g, ch, rows, at, e.routine)?,
+        _ => shield::rewrite_entry(g, ch, rows, at, &e)?,
     };
     // CR 614.6: a replacement matching destruction itself ("would be destroyed,
     // exile it instead", `qual::DESTROYED`) replaces destruction away, so a

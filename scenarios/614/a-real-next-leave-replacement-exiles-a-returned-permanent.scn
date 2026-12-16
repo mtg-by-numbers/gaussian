@@ -1,0 +1,92 @@
+# Four seats. A real creature (Oracle id 445ad01c-c899-424d-8666-ee7bb2a6e535)
+# triggers whenever its controller casts a historic spell, returning target
+# nonland permanent card from their graveyard to the battlefield with haste, a
+# delayed end-step exile trigger, and a one-shot replacement exiling it if it
+# would leave the battlefield instead of putting it anywhere else (CR 614.1,
+# 614.5, 614.6, 400.7). Returning two cards via two 0-mana artifact spells:
+# bouncing the first exiles it instead of returning it to hand, destroying the
+# second exiles it instead of putting it into the graveyard, and destroying an
+# unrelated fourth seat's creature still sends that creature to its graveyard.
+scenario a-real-next-leave-replacement-exiles-a-returned-permanent
+cites 614.6
+source cr-rule 614.6
+seats 4
+format commander
+tag replace zone oracle multiplayer
+def "Stand-in Archon" oracle 445ad01c-c899-424d-8666-ee7bb2a6e535
+def "Stand-in Relic" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Snare" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Stand-in Doom" oracle 03df6a57-37c9-46d3-83b3-4a6240100714
+
+[setup]
+card p1 battlefield "Stand-in Archon" as @archon
+card p1 graveyard "Stand-in Bear" as @ret1
+card p1 graveyard "Stand-in Bear" as @ret2
+card p1 hand "Stand-in Relic" as @relic1
+card p1 hand "Stand-in Relic" as @relic2
+card p2 hand "Stand-in Doom" as @kill1
+card p2 hand "Stand-in Doom" as @kill2
+card p3 hand "Stand-in Snare" as @bounce
+card p4 battlefield "Stand-in Bear" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p2 {2}{B}{B}{B}{B}
+mana p3 {U}
+turn p1 main1
+priority p1
+
+[actions]
+# First historic spell returns @ret1; bouncing it exiles it instead of hand.
+p1 cast @relic1
+p1 choose target @ret1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 cast @bounce target @ret1
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+# Second historic spell returns @ret2; destroying p4's unrelated creature first
+# leaves @other in its graveyard and keeps @ret2's shield live, then destroying
+# @ret2 exiles it instead of putting it into its graveyard.
+p1 cast @relic2
+p1 choose target @ret2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 cast @kill2 target @other
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 pass
+p2 cast @kill1 target @ret2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @other graveyard
+zone @ret2 exile
+zone @ret1 exile
+zone @archon battlefield
+zone @relic1 battlefield
+zone @relic2 battlefield
