@@ -63,7 +63,7 @@ pub(crate) fn is_pick(ins: &[Value], at: usize) -> Option<i64> {
 }
 
 /// Whether `v` holds a `Result` (after, index 0) or `Selected` node of `r`.
-fn reads(v: &Value, r: i64, node: &str) -> bool {
+pub(super) fn reads(v: &Value, r: i64, node: &str) -> bool {
     match v {
         Value::Arr(xs) => xs.iter().any(|x| reads(x, r, node)),
         Value::Obj(kv) => {

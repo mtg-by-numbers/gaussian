@@ -187,9 +187,9 @@ fn every_other_shape_keeps_its_refusal() {
             ]),
         ),
         (
-            "their put onto your battlefield",
+            "their put from a hand onto your battlefield",
             body(&[
-                choose(TARGET, &cards(TARGET, "Graveyard", ANY), &a, 0),
+                choose(TARGET, &cards(TARGET, "Hand", ANY), &a, 0),
                 mv(0, &plain),
             ]),
         ),

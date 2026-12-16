@@ -79,7 +79,7 @@ pub(super) fn set_move(
 /// The `MOVE_SET` operands of `x.to`; `None` for the battlefield, attached or not.
 fn zone_move(x: &ChooseCards, c: &mut Compiled) -> Result<Option<(u16, u8, bool)>, Refusal> {
     match x.to {
-        Some(Destination::BattlefieldAttached(_)) => Ok(None),
+        Some(Destination::BattlefieldAttached(_) | Destination::BattlefieldYours) => Ok(None),
         d => d.map(|d| set_move(d, x.n, c)).transpose(),
     }
 }
@@ -138,6 +138,19 @@ pub(super) fn cards(x: &ChooseCards, c: &mut Compiled, t: &mut Text<'_>) -> Resu
 /// set and nothing moves: "each player chooses" asks every seat first and the
 /// caller moves the union at once (CR 101.4).
 pub(super) fn cards_into(
+    x: &ChooseCards,
+    gather: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    // CR 608.2d, 400.3: a card of a graveyard that is not the chooser's own.
+    match other_yards(x) {
+        Some(from) => yards(x, from, gather, c, t),
+        None => own_cards(x, gather, c, t),
+    }
+}
+
+fn own_cards(
     x: &ChooseCards,
     gather: Option<u8>,
     c: &mut Compiled,
@@ -266,6 +279,76 @@ fn hand_or_grave(x: &ChooseCards) -> Option<&Filter> {
     .then_some(fa)
 }
 
+/// The graveyards and filter of `x` when it picks cards that are not only the
+/// chooser's own.
+fn other_yards(x: &ChooseCards) -> Option<(&PlayerSet, &Filter)> {
+    match &x.set {
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: Some(whose),
+            filter,
+        } if *whose != PlayerSet::One(x.player) => Some((whose, filter)),
+        _ => None,
+    }
+}
+
+/// Compiles [`ChooseCards`] when `x.player` picks cards of the graveyards
+/// `whose` names, which are not only their own (CR 608.2d, 400.3, 609.3): the
+/// cards that pass the filter are gathered into a set register, and the
+/// chooser's one pick list (`CHOOSE_HAND`, set mode) is over that set.
+fn yards(
+    x: &ChooseCards,
+    (whose, filter): (&PlayerSet, &Filter),
+    gather: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let bound = |p: &PlayerRef| matches!(p, PlayerRef::Bound(_));
+    let named = match whose {
+        PlayerSet::One(p) | PlayerSet::Opponents(p) | PlayerSet::OpponentsExcept(p) => bound(p),
+        PlayerSet::All => false,
+    };
+    if named || bound(&x.player) {
+        return Err("engine:each player chooses cards".into());
+    }
+    if x.n > CHOOSE_N_MAX {
+        return Err("engine:choose cards count".into());
+    }
+    let to = zone_move(x, c)?;
+    if gather.is_some() && matches!(to, Some((_, _, true))) {
+        return Err("engine:each player orders chosen cards".into());
+    }
+    let pool = sacrifice::free_set(t, "choose cards")?;
+    t.lines.push(format!("SET_OP s{pool}, s{pool}, #0"));
+    // Wrong compile (scenario mutant): only the chooser's own graveyard is read.
+    let from = if crate::toggle::on("yards-own-only") {
+        PlayerSet::One(x.player)
+    } else {
+        *whose
+    };
+    let zone = ObjSet::Zone {
+        zone: Zone::Graveyard,
+        players: Some(from),
+        filter: filter.clone(),
+    };
+    let mark = t.next;
+    super::each_obj(&zone, true, false, t, c, |o| {
+        format!("SET_ADD s{pool}, {o}, #0")
+    })?;
+    t.release(mark, c);
+    let f = filter_ref_regs(c, filter, t)?;
+    let seat = player(&x.player, t)?;
+    let k = t.reg()?;
+    let (min, max) = bounds(choose_n(x.n), x.upto);
+    emit_choose_hand_word(k, &seat, min, max, choose_hand::SET, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{pool}, {f}, r{k}"));
+    if let Some(all) = gather {
+        t.lines.push(format!("SET_OP s{all}, s{pool}, #2"));
+        return Ok(());
+    }
+    finish_cards((pool, k), to, x, (&seat, &seat), c, t)
+}
+
 /// Compiles [`ChooseCards`] when `x.player` picks cards from another player
 /// `from`'s hand (`CHOOSE_OBJS` with `choose_objs::HAND`; CR 608.2d, 609.3).
 fn other_hand(
@@ -311,6 +394,14 @@ fn finish_cards(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // CR 110.2a: "under your control" is the ability controller, not the chooser;
+    // wrong compile (scenario mutant): the chooser controls what they picked.
+    let put_seat = match x.to {
+        Some(Destination::BattlefieldYours) if !crate::toggle::on("yours-put-under-chooser") => {
+            "ctx.controller"
+        }
+        _ => put_seat,
+    };
     let Some((zone, cause, order)) = to else {
         let host = match x.to {
             Some(Destination::BattlefieldAttached(h)) => Some(resolve_obj(h, t)?),
