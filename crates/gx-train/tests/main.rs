@@ -27,6 +27,7 @@ files! {
     param = "param.rs",
     quant = "quant.rs",
     score = "score.rs",
+    td_target = "td_target.rs",
     train = "train.rs",
     two_seat = "two_seat.rs",
 }
