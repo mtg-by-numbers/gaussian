@@ -80,6 +80,10 @@ pub const YARD_TYPES_AT_LEAST: u8 = 22;
 /// Applies only while its controller has at least `n` cards in their hand
 /// ([`super::StaticRow::arg`] `(0, n)`, CR 611.3a, 402.1).
 pub const HAND_AT_LEAST: u8 = 23;
+/// Applies only while its controller has at least `n` cards of a subtype in
+/// their own graveyard ([`super::StaticRow::arg`] `(subtype id, n)`, CR 611.3a,
+/// 404.1, 205.3).
+pub const YARD_SUBTYPE_AT_LEAST: u8 = 24;
 /// The flag of a negated gate: the top bit of the count byte of
 /// [`super::StaticRow::arg`] (CR 611.3a, 508.1c, 509.1b). The code stays the
 /// inner gate's.
@@ -97,6 +101,7 @@ pub const fn negatable(code: u8) -> bool {
             | DURING_YOUR_TURN
             | YARD_AT_LEAST
             | YARD_TYPES_AT_LEAST
+            | YARD_SUBTYPE_AT_LEAST
             | HAND_AT_LEAST
             | TURN_HISTORY
             | SOURCE_MATCHES

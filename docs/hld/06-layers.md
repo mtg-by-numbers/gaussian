@@ -705,6 +705,11 @@ graveyard, tally and source gates the walk decides. A gate whose source slot is 
 neither way. The count byte then holds at most 127. A negated union of conditions, or a
 negated test of another player's board, is not lowered.
 
+**Subtype in the graveyard (CR 611.3a, 404.1, 205.3).** "As long as there's a Lesson card in your graveyard"
+(`StaticCond::YardAtLeast` over one subtype) is the gate `YARD_SUBTYPE_AT_LEAST`: the argument is the subtype's
+program id and the count; it shares the `YARD_AT_LEAST` `dyn_code` bit and counts the controller's own
+graveyard cards of any type. A filter past one card-type mask or one subtype refuses `engine:static yard filter`.
+
 **Thresholds (CR 611.3a, 205.2a, 402.1, 709.4).** "Four or more card types among cards in your graveyard"
 (`StaticCond::YardTypesAtLeast`, code `YARD_TYPES_AT_LEAST`) and "at least `n` cards in your hand"
 (`HandAtLeast`, `HAND_AT_LEAST`) are walk-time gates of the controller's own graveyard and hand. Both

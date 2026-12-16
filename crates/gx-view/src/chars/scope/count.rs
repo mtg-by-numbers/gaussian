@@ -5,6 +5,8 @@
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md); module map row
 //! in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
+mod yard_subtype;
+
 use super::trial;
 use crate::ce::part::{
     COUNT_CMDR_CASTS, COUNT_CMDR_MV, COUNT_CMDR_MV_SUM, COUNT_HAND, COUNT_HAND_HOST,
@@ -221,6 +223,7 @@ impl Walk<'_, '_> {
         match e.reserve as u8 {
             static_cond::YARD_TYPES_AT_LEAST => return self.yard_types_holds(e, ctl),
             static_cond::HAND_AT_LEAST => return self.hand_holds(e, ctl),
+            static_cond::YARD_SUBTYPE_AT_LEAST => return self.yard_subtype_holds(e, ctl),
             _ => {}
         }
         let Some(slot) = self.f.slots.get(e.src as u16 as usize) else {

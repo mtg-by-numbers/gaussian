@@ -40,6 +40,7 @@ impl Walk<'_, '_> {
                 | static_cond::DURING_YOUR_TURN
                 | static_cond::YARD_AT_LEAST
                 | static_cond::YARD_TYPES_AT_LEAST
+                | static_cond::YARD_SUBTYPE_AT_LEAST
                 | static_cond::HAND_AT_LEAST
                 | static_cond::TURN_HISTORY
                 | static_cond::SOURCE_MATCHES

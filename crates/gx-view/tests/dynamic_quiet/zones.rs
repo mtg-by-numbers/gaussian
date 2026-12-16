@@ -157,6 +157,7 @@ fn every_condition_follows_a_card_through_every_zone() {
     for code in [
         static_cond::YARD_AT_LEAST,
         static_cond::YARD_TYPES_AT_LEAST,
+        static_cond::YARD_SUBTYPE_AT_LEAST,
         static_cond::HAND_AT_LEAST,
         static_cond::TURN_HISTORY,
     ] {
