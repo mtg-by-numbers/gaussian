@@ -34,6 +34,11 @@
 //! asking that player: the damage dealt to them alone is the action, and what
 //! "if they don't" says is the second list (CR 118.12, 608.2c, 608.2d).
 //!
+//! A target player may make the payment as well, either by having the source
+//! deal damage to them or by having the controller draw or make a token: the
+//! same `MayByElse`, asking that player, whose action is their own or the
+//! controller's.
+//!
 //! The doer may be a player the ability targets ("you may have target player
 //! lose 3 life"): the controller makes the choice, the actions on that player
 //! alone are one `May` as before.
@@ -253,22 +258,31 @@ fn action(a: &Value) -> Option<(Vec<Value>, Option<Value>)> {
     ok.then(|| (body.to_vec(), None))
 }
 
-/// The body of a payment by `payer`, the controller of a target (CR 118.12):
-/// the damage that payer has the source deal to themselves, or a life change
-/// or draw of their own: one action of the doer, the payer.
+/// The body of a payment by `payer`, the controller of a target or a target
+/// player (CR 118.12): the damage that payer has the source deal to themselves,
+/// or a life change or draw of their own, one action of the doer, the payer;
+/// and for a target player also what that player has the controller do, an
+/// action of the controller.
 fn other_payer(a: &Value, payer: &Value) -> Option<Vec<Value>> {
-    if kind(payer) != Some("ControllerOf") || kind(args(payer)) != Some("Target") {
+    let of_target = kind(payer) == Some("ControllerOf") && kind(args(payer)) == Some("Target");
+    let player = kind(payer) == Some("Target");
+    if !of_target && !player {
         return None;
     }
     let [part] = field(field(a, "cost"), "parts").arr()? else {
         return None;
     };
     let pa = part.get("PlayerAction")?;
-    if field(pa, "player") != payer {
-        return None;
-    }
+    let doer = field(pa, "player");
     let body = instrs(field(pa, "body"));
-    (!body.is_empty() && body.iter().all(|i| action_ok(i, Some(payer)))).then(|| body.to_vec())
+    let aimed = if doer == payer {
+        Some(payer)
+    } else if player && is_you(doer) {
+        None
+    } else {
+        return None;
+    };
+    (!body.is_empty() && body.iter().all(|i| action_ok(i, aimed))).then(|| body.to_vec())
 }
 
 /// The pair at `at`, if it is exactly one in `ins`.
@@ -375,7 +389,7 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
     } else if let Some(who) = decider {
         // CR 118.12, 608.2d: the payer is asked, not the controller.
         instructions(&inner).and_then(|e| {
-            Ok(vec![if p.declined.is_empty() {
+            Ok(vec![if p.declined.is_empty() || crate::toggle::on("pay-by-doing-else-dropped") {
                 Effect::MayBy(who, e)
             } else {
                 Effect::MayByElse(who, Box::new([e, instructions(p.declined)?]))
