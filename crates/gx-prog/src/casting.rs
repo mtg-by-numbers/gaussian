@@ -137,6 +137,10 @@ pub mod flag {
     /// while the count is at most [`super::Casting::at_least`] (`<= 0` for
     /// "no <type> cards in hand", CR 118.9, 601.2b, 601.2f).
     pub const AT_MOST: u32 = 536_870_912;
+    /// A required additional cost paid once for each chosen target past
+    /// [`super::Casting::beyond`] (CR 601.2c, 601.2f, 118.9d):
+    /// [`super::Casting::pips`] holds the increase per extra target.
+    pub const PER_TARGET: u32 = 1_073_741_824;
 }
 
 /// Combat timing window codes (CR 506.8, 506.8a-506.8e, 506.8g).
@@ -250,6 +254,10 @@ pub struct Casting {
     /// (bit `i` for target `i`, CR 118.9, 601.2c, 702.148a): chosen only when
     /// this alternative cost is paid; 0 when none.
     pub paid_targets: u8,
+    /// With [`flag::PER_TARGET`], the number of chosen targets excluded before
+    /// the per-target additional cost applies (`1` for "for each target beyond
+    /// the first", `0` for "for each target"; CR 601.2c, 601.2f).
+    pub beyond: u8,
 }
 
 impl Default for Casting {
@@ -275,6 +283,7 @@ impl Casting {
         at_least: 0,
         unpaid_targets: 0,
         paid_targets: 0,
+        beyond: 0,
     };
 
     /// Whether this record is a jump-start permission (CR 702.133a).
@@ -461,6 +470,12 @@ impl Casting {
     /// `alt.filter` ([`flag::TARGETS_MATCH`]).
     pub const fn targets_match(&self) -> bool {
         self.flags & flag::TARGETS_MATCH != 0
+    }
+
+    /// Whether this record adds [`Self::pips`] for each chosen target past
+    /// [`Self::beyond`] ([`flag::PER_TARGET`], CR 601.2c, 601.2f, 118.9d).
+    pub const fn per_target(&self) -> bool {
+        self.flags & flag::PER_TARGET != 0
     }
 
     /// Whether this record holds the cast to the declare attackers step in

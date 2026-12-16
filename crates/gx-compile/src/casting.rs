@@ -22,6 +22,7 @@ use gx_ir::filter::ObjSet;
 use gx_prog::casting::{self as prog, flag};
 use gx_prog::spell::{GENERIC, Pips, leg};
 
+mod per_target;
 pub(crate) mod xlife;
 mod yard;
 pub use prog::MAX_PER_FACE;
@@ -330,6 +331,8 @@ pub fn row(x: &Casting, st: &Subtypes, rows: &mut Rows) -> Result<(), Refusal> {
         // CR 601.3, 508.1: a restriction that every way to cast the card reads.
         Casting::OnlyWhenAttacked => flag_only(flag::WHEN_ATTACKED, 0),
         Casting::OnlyCombatWindow(w) => combat_window_row(*w),
+        // CR 601.2c, 601.2f, 118.9d: additional cost paid once per target past `beyond`.
+        Casting::PerTarget { cost, beyond } => per_target::row(cost, *beyond)?,
     };
     if rows.records.len() >= MAX_PER_FACE {
         return Err("engine:casting records".into());

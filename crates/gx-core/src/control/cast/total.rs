@@ -83,6 +83,19 @@ pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     spell: &Spell<'_>,
     more_red: &Pips,
 ) -> Result<Option<WidePips>, StepError> {
+    locked_extra(cx, f, o, spell, more_red, 0)
+}
+
+/// [`locked`] assuming `extra_targets` additional targets beyond those already
+/// written (`per_target::capped`, CR 601.2c, 601.2f).
+pub(super) fn locked_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+    more_red: &Pips,
+    extra_targets: usize,
+) -> Result<Option<WidePips>, StepError> {
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
     // 118.9: cast without paying its mana cost; additional costs stay.
@@ -129,17 +142,25 @@ pub(super) fn locked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     // 702.120a: a surcharge for each chosen mode past the first joins the
     // additional costs (a spell that is not modal pays one test).
     let more = modes::surcharge(cx.g, cx.env.derive.prog, spell, o);
-    let t = if addl == 0 && more.is_none() {
+    // 601.2c, 601.2f, 118.9d: per-target additional cost joins the additional
+    // costs so it stays when cast without paying the mana cost.
+    let per = cx
+        .env
+        .has_casting
+        .then(|| super::per_target::surcharge_with(cx.g, cx.env.derive.prog, o, fl, extra_targets))
+        .flatten();
+    let t = if addl == 0 && more.is_none() && per.is_none() {
         cost::total_wide(&wide, &[spell.additional], &inc, (&only, &red))
     } else {
         let prog = cx.env.derive.prog;
         let kicks = kick::sum(cx.g, prog, o.slot, addl);
         let more = more.unwrap_or([0; 8]);
+        let per = per.unwrap_or([0; 8]);
         // CR 601.2b, 118.8: the mana a required cost's choice took.
         let chosen = super::required_cost::pips(cx.g, prog, o.slot, addl);
         cost::total_wide(
             &wide,
-            &[spell.additional, kicks, more, chosen],
+            &[spell.additional, kicks, more, chosen, per],
             &inc,
             (&only, &red),
         )

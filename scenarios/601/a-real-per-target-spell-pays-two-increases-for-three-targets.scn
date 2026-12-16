@@ -1,0 +1,50 @@
+# Four seats. A real instant (Oracle id 5b01acaf-bcf4-4ac1-ac62-2f25a45c2589,
+# {2}{G}) costs {1}{G} more to cast for each target beyond the first (CR
+# 601.2c, 601.2f). Targeting three creatures adds two increases, for a total of
+# {4}{G}{G}{G}, leaving the pool empty and untapping and pumping all three.
+scenario a-real-per-target-spell-pays-two-increases-for-three-targets
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost target oracle multiplayer
+def "Verdant Surge" oracle 5b01acaf-bcf4-4ac1-ac62-2f25a45c2589
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Verdant Surge" as @surge
+card p1 battlefield "Plain Cub" as @a tapped
+card p2 battlefield "Plain Cub" as @b tapped
+card p3 battlefield "Plain Cub" as @c tapped
+mana p1 {4}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge
+p1 choose target @a
+p1 choose target @b
+p1 choose target @c
+p1 choose done
+
+[expect]
+zone @surge stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+untapped @a
+untapped @b
+untapped @c
+power @a 4
+power @b 4
+power @c 4

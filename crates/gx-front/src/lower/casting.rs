@@ -63,12 +63,13 @@ pub const KINDS: &[&str] = &[
     "CastingRule::If",
     "CastingRule::Flash",
     "CostRepetition::Once",
+    "CostRepetition::TargetsBeyond",
     // The permission's `leave_stack`, checked to be exile (CR 702.34a).
     "Destination::Exile",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/11";
+pub const VERSION: &str = "casting/12";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -393,14 +394,46 @@ fn reduce_by_count(r: &Value) -> Option<ObjSet> {
     matches!(set, ObjSet::Zone { .. }).then_some(set)
 }
 
-/// A required additional cost, once (CR 601.2b): mana only, or with one
-/// discard, sacrifice, fixed life, tap, or move part (CR 601.2h, 118.3,
-/// 118.8), beside at most one mana part.
+/// Reads `{"TargetsBeyond": n}` from an additional cost's `repetition` field.
+fn targets_beyond(v: &Value) -> Option<u8> {
+    let (k, n) = only(v)?;
+    (k == "TargetsBeyond")
+        .then(|| n.int().and_then(|n| u8::try_from(n).ok()))
+        .flatten()
+}
+
+/// A required additional cost repeated per target past `beyond` (CR 601.2c,
+/// 601.2f, 118.9d): mana parts only for now; any other part refuses
+/// `shape:per-target cost parts`.
+fn per_target_additional(parts: &[Value], beyond: u8) -> Result<Casting, Refusal> {
+    let mut out = Vec::with_capacity(parts.len());
+    for p in parts {
+        match only(p) {
+            Some(("Mana", syms)) => out.push(CostPart::Mana(mana_part(syms)?)),
+            _ => return Err(shape("per-target cost parts")),
+        }
+    }
+    Ok(Casting::PerTarget {
+        cost: Box::new(Cost { parts: out }),
+        beyond,
+    })
+}
+
+/// A required additional cost, once (CR 601.2b) or per target past `beyond`
+/// (CR 601.2c, 601.2f): mana only, or once with one discard, sacrifice, fixed
+/// life, tap, or move part (CR 601.2h, 118.3, 118.8), beside at most one mana
+/// part.
 fn additional(a: &Value) -> Result<Casting, Refusal> {
     let cost = a.get("cost").unwrap_or(&Value::Null);
-    let once = a.get("repetition").and_then(Value::str) == Some("Once")
-        && a.get("optional") == Some(&Value::Bool(false));
+    let req = a.get("optional") == Some(&Value::Bool(false));
     let parts = cost.get("parts").and_then(Value::arr).unwrap_or(&[]);
+    if req
+        && !parts.is_empty()
+        && let Some(beyond) = a.get("repetition").and_then(targets_beyond)
+    {
+        return per_target_additional(parts, beyond);
+    }
+    let once = req && a.get("repetition").and_then(Value::str) == Some("Once");
     let mana = parts
         .iter()
         .all(|p| only(p).is_some_and(|(k, _)| k == "Mana"));
