@@ -1,0 +1,41 @@
+# Four seats. A real creature (Oracle id 83856c3a-652e-4afc-9dc0-0072324ac36f)
+# taps a target creature and its controller may put a stun counter on it; if
+# they do, the source gets a stun counter too. A no still taps it and puts none anywhere. (CR 122.1d, 118.12, 608.2c,
+# 608.2d).
+scenario a-real-may-put-a-stun-counter-declined-puts-none
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag counters choice oracle multiplayer
+def "Stand-in Warden" oracle 83856c3a-652e-4afc-9dc0-0072324ac36f
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Stand-in Warden" as @warden
+card p2 battlefield "Fire Pup" as @cub
+mana p1 {2}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @warden ability 0 target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose no
+
+[expect]
+tapped @cub
+counter @cub stun 0
+counter @warden stun 0
