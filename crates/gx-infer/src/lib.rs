@@ -14,6 +14,7 @@ pub mod file;
 pub mod fixed;
 pub mod kit;
 pub mod mlp;
+pub mod mlp3;
 pub mod model;
 pub mod net;
 mod scratch;
