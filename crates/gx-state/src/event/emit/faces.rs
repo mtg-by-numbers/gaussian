@@ -150,7 +150,9 @@ impl<B: MarkOps> Regions<'_, B> {
         s.timestamp = ts;
         s.status |= status::FACE_DOWN;
         s.down = ev.cause;
-        s.known = (1u32 << s.controller()) as u8;
+        let who = (1u32 << s.controller()) as u8;
+        let seen = crate::zone::widen_known(who, self.seat_facts);
+        self.slot_mut(si, ev)?.known = seen;
         Ok(touched(si))
     }
 

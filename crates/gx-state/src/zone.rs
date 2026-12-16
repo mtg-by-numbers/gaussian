@@ -9,7 +9,7 @@
 //! library, the top object of the stack. Everything works on borrowed store
 //! regions ([`Parts`]), so one body serves every seat count; nothing allocates.
 
-use crate::store::d01_store_identity_zones::{CounterCell, Slot};
+use crate::store::d01_store_identity_zones::{CounterCell, SeatFacts, Slot};
 
 /// A slot in no zone: free, or ceased to exist (01, `ZoneMove` causes `Create`
 /// and `Cease`). Also the zone-header index of an unused zone number.
@@ -460,6 +460,25 @@ pub const fn known_after(to: ZoneKind, owner: u8, n: usize) -> u8 {
     } else {
         0
     }
+}
+
+/// `known` with the controller of every seat in it added (CR 724.4: a
+/// player who controls another player's turn may see what that player may
+/// see). `ctl_by` is the seat facts' `ctl_by` byte, seat + 1, 0 none; with no
+/// controller the mask is returned as it came.
+pub fn widen_known(known: u8, facts: &[SeatFacts]) -> u8 {
+    let mut out = known;
+    let mut rest = known;
+    while rest != 0 {
+        let s = rest.trailing_zeros() as usize;
+        rest &= rest - 1;
+        if let Some(c) = facts.get(s).and_then(|f| f.ctl_by.checked_sub(1))
+            && c < 8
+        {
+            out |= 1 << c;
+        }
+    }
+    out
 }
 
 // ---------------------------------------------------------------- destinations

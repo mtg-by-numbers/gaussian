@@ -348,6 +348,7 @@ impl<'a, B> Regions<'a, B> {
             next_ts: &mut self.header.next_ts,
             slot_high: &mut self.header.slot_high,
             seats: self.seats,
+            seat_facts: self.seat_facts,
             counter_spill: self.counter_spill,
             counter_free: self.counter_free,
             locked: self.locked,
