@@ -21,7 +21,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::AttacksUnblockedAsAttack,
     &["508.3f", "509.3g"],
-    &["a-blocked-attacker-with-the-real-word-never-triggers"],
+    &[
+        "a-blocked-attacker-with-the-real-word-never-triggers",
+        "a-real-unblocked-attack-on-you-that-is-blocked-does-not-trigger",
+    ],
 )];
 
 /// The module each wrong compile breaks.

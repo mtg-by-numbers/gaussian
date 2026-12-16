@@ -61,7 +61,8 @@ fn refusal(ability_json: &Value) -> String {
 
 #[test]
 fn the_family_registers_its_kind_and_version() {
-    assert_eq!(atkdef::KINDS, ["EventSpec::Attack"]);
+    assert_eq!(atkdef::KINDS, ["EventSpec::Attack", "EventSpec::AttackUnblocked"]);
+    assert!(families::lowered("EventSpec::AttackUnblocked"));
     assert!(families::lowered("EventSpec::Attack"));
 }
 

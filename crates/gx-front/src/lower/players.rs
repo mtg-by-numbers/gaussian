@@ -74,6 +74,15 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
         Some("EventSubject") if super::evsubj::enchanted_attacked() => {
             Some(Ok(PlayerRef::EnchantedBy(ObjRef::Source)))
         }
+        // CR 508.1, 509.1h: "that player" of a batch of unblocked attackers is
+        // the attackers' controller, the active player.
+        Some("EventSubject") if super::atkdef::reads_attacking_player() => {
+            Some(Ok(if crate::toggle::on("unblocked-batch-player-is-you") {
+                PlayerRef::You
+            } else {
+                PlayerRef::ActivePlayer
+            }))
+        }
         Some("EventSubject") => Some(Ok(PlayerRef::EventSubject)),
         // CR 115.4, 608.2h: "that player or that permanent's controller" for a
         // target slot; `gx-compile` emits `prop::PLAYER_OR_CONTROLLER` when the
