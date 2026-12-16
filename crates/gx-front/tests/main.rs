@@ -345,6 +345,7 @@ files! {
     turn_history_filter = "turn_history_filter.rs",
     turn_phase = "turn_phase.rs",
     turn_player_rules = "turn_player_rules.rs",
+    turn_tally_static = "turn_tally_static.rs",
     turns_begun = "turns_begun.rs",
     two_faced = "two_faced.rs",
     umbra_armor = "umbra_armor.rs",

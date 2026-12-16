@@ -7,6 +7,7 @@ use super::{SELF_TYPES, cond_keys, gate, keys_are, object};
 use crate::json::Value;
 use crate::lower::filter::card_type;
 use crate::lower::{Refusal, args, kind, shape};
+use gx_ir::arith::History;
 use gx_ir::change::Change;
 use gx_ir::filter::CardType;
 use gx_ir::rule::Rule;
@@ -36,6 +37,8 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         Some("PlayerState") if crate::lower::lanes::m1_l17::is_max_speed_you(a) => {
             Ok(StaticCond::MaxSpeed)
         }
+        // CR 700.13, 700.11, 611.3a, 500.4: a crime or a descent this turn.
+        Some("PlayerState") => turn_tally(a).ok_or_else(refuse),
         // CR 122.1f, 611.3a: an opponent has N or more poison counters
         // (corrupted).
         Some("ExistsPlayer") => {
@@ -78,6 +81,29 @@ pub(super) fn cond(c: &Value, s: &StaticAbility) -> Result<StaticCond, Refusal> 
         // (CR 611.3a) or their life total (CR 119.1).
         Some("Compare") => compare(c),
         _ => Err(refuse()),
+    }
+}
+
+/// A crime or a descent of the controller this turn is their own tally of
+/// the turn, of at least one (CR 700.13, 700.11, 500.4); `None` for any other
+/// player state.
+fn turn_tally(a: &Value) -> Option<StaticCond> {
+    use crate::lower::lanes::m1_l17::{is_committed_crime_you, is_descended_you};
+    if is_committed_crime_you(a) {
+        // Wrong, for the scenarios: the tally of a descent, or no minimum.
+        Some(match () {
+            () if crate::toggle::on("tally-static-reads-descended") => {
+                StaticCond::TurnHistory(History::Descended, 1)
+            }
+            () if crate::toggle::on("tally-static-no-minimum") => {
+                StaticCond::TurnHistory(History::Crimes, 0)
+            }
+            () => StaticCond::TurnHistory(History::Crimes, 1),
+        })
+    } else if is_descended_you(a) {
+        Some(StaticCond::TurnHistory(History::Descended, 1))
+    } else {
+        None
     }
 }
 
