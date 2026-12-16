@@ -43,7 +43,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use cond::cond;
 use gx_ir::ability::Ability;
-use gx_ir::arith::Expr;
+use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{CardType, ObjRef, PlayerRef, PlayerSet};
 use gx_ir::keyword::Keyword;
@@ -227,7 +227,9 @@ fn countable(n: &Num) -> bool {
         Num::Count(_) => true,
         Num::Expr(e) => matches!(
             **e,
-            Expr::CountersOn(Some(_), ObjRef::Source)
+            // CR 305.6, 105.2: the basic land types or colours among a set.
+            Expr::Distinct(_, DistinctProp::BasicLandTypes | DistinctProp::Colours)
+                | Expr::CountersOn(Some(_), ObjRef::Source)
                 | Expr::CommanderCasts(PlayerRef::You)
                 | Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
         ),

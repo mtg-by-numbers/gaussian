@@ -1,0 +1,37 @@
+# CR 105.2, 613.4c: the real creature (Oracle id
+# 913bca28-faf9-42e6-a8c0-469cd9bc0208) gets +1/+0 for each colour among the
+# Allies its controller controls: each colour counts once however many Allies
+# have it, and another seat's Ally adds nothing. Four seats: the first controls six Allies with four colours
+# between them; the second controls a red one.
+scenario a-real-static-pump-counts-the-colours-among-your-allies
+cites 105.2
+source cr-rule 105.2
+seats 4
+format commander
+tag static count colour multiplayer oracle
+def "Stand-in Banner" oracle 913bca28-faf9-42e6-a8c0-469cd9bc0208
+def "Pale Ally" oracle 18fe834f-4417-4df8-a49c-98e9bf2f87d2
+def "Watch Ally" oracle 5b38a1e4-a6af-4094-9392-70a87759e20d
+def "Dusk Ally" oracle 1915a311-209b-4628-8122-af3055a78fed
+def "Lone Ally" oracle 8bc7c769-33e0-4482-95fc-b344b772e174
+def "Tide Ally" oracle 979e670e-bbd8-4595-8d9d-ad1c0bc422e3
+def "Ember Ally" oracle e2bc1600-eeec-443b-99e4-dd61497edd5b
+
+[setup]
+card p1 battlefield "Stand-in Banner" as @banner
+card p1 battlefield "Pale Ally"
+card p1 battlefield "Watch Ally"
+card p1 battlefield "Dusk Ally"
+card p1 battlefield "Lone Ally"
+card p1 battlefield "Tide Ally"
+card p2 battlefield "Ember Ally"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @banner 4
+toughness @banner 2

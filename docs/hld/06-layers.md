@@ -647,7 +647,11 @@ token (111.1), bit 15 `EXT_COUNTERS` the count is the counters of the kind `arg`
 effect's source and no set of objects (122.1, 604.3: "for each charge counter on it"; a static
 pump's alone). A counter put on or taken off the source dirties its `COUNTERS` facet, which
 `ce` reads (`SLOT_INPUTS`), and a counted entry then re-walks the battlefield as for any
-counted size. Bits 5 and 6 are free. A walk tests `ext` only when it is not zero. The bit table is one module,
+counted size. Bit 5 (`EXT_DISTINCT_TYPES`) counts different values, not objects: under `COUNT_YARD`
+the card types among the graveyard cards (205.2a), else the basic land types (305.6, one land can
+have several) or the colours (105.2, colourless is none) among the counted permanents, the property
+in `arg` bits 26 to 31 (so no keyword test then; a static pump's alone: "for each basic land type
+among lands you control"). Bit 6 is free. A walk tests `ext` only when it is not zero. The bit table is one module,
 `gx_prog::count`; bit 22 stays where it is. A count of untapped objects reads a
 status bit, so `ce` sets `head::special::STATUS_SCOPE` for it and a tap alone re-walks the
 board rather than patching the slot's status (611.3a, 110.5). Phased-out permanents are not counted

@@ -18,7 +18,10 @@ use crate::ce::part::{
 use crate::chars::{ChEntry, Walk, field, has_subtype, sig, sig_of};
 use crate::derive;
 use crate::sba_cand::counter;
-use gx_prog::count::{EXT_COUNTERS, EXT_DISTINCT_TYPES, EXT_FLAGS};
+use gx_prog::count::{
+    COUNT_DISTINCT_SHIFT, DISTINCT_COLOURS, DISTINCT_LAND_TYPES, EXT_COUNTERS, EXT_DISTINCT_TYPES,
+    EXT_FLAGS,
+};
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::{self, status};
@@ -431,9 +434,8 @@ impl Walk<'_, '_> {
         } else {
             (rel, ctl)
         };
-        // CR 205.2a, 604.3: "the number of card types among cards in graveyards".
-        if distinct_yard_types(p) {
-            return self.yard_card_types(types_any, rel, ctl);
+        if let Some(n) = self.distinct_values(p, types_any, (rel, ctl), e) {
+            return n;
         }
         let subtype = (p.arg >> 32) as u16;
         let extra = Extra::of(p.arg, p.ext, self.f, e);
@@ -462,6 +464,81 @@ impl Walk<'_, '_> {
             };
         }
         n
+    }
+
+    /// The count of a part that counts different values, not objects, or `None`
+    /// for any other part: the card types among graveyard cards (CR 205.2a, 604.3,
+    /// "the number of card types among cards in graveyards"), or the basic land
+    /// types or colours among the permanents (CR 305.6, 105.2, 613.4c), whose
+    /// property the keyword bits name.
+    fn distinct_values(
+        &self,
+        p: &Part,
+        types_any: u16,
+        (rel, ctl): (u8, u8),
+        e: &CeEntry,
+    ) -> Option<i32> {
+        if distinct_yard_types(p) {
+            return Some(self.yard_card_types(types_any, rel, ctl));
+        }
+        let what = distinct_on_field(p)?;
+        let arg = p.arg & !(0x3F << COUNT_DISTINCT_SHIFT);
+        let subtype = (p.arg >> 32) as u16;
+        Some(self.field_distinct(what, arg, (p.ext, subtype), (rel, ctl), e))
+    }
+
+    /// The number of different basic land types (`what` [`DISTINCT_LAND_TYPES`],
+    /// CR 305.6: one land has several) or colours ([`DISTINCT_COLOURS`], CR
+    /// 105.2: colourless is none) among the battlefield permanents the count
+    /// word `arg` and `ext` pick out, as the walk stands (layers 4 and 5 are
+    /// done in layer 7, CR 613.1d, 613.1e).
+    #[cold]
+    #[inline(never)]
+    fn field_distinct(
+        &self,
+        what: u64,
+        arg: u64,
+        (ext, subtype): (u16, u16),
+        (rel, ctl): (u8, u8),
+        e: &CeEntry,
+    ) -> i32 {
+        let extra = Extra::of(arg, ext, self.f, e);
+        let prog = self.prog;
+        let basics = prog.basic_land_subtypes();
+        let mask = core::cell::Cell::new(0u32);
+        let every = gx_state::mutant::on("static-distinct-counts-permanents");
+        // Engine point: counts every player's permanents (CR 613.4c).
+        let rel = if gx_state::mutant::on("static-distinct-ignores-controller") {
+            0
+        } else {
+            rel
+        };
+        // Engine point: one basic land type per land (CR 305.6).
+        let first = gx_state::mutant::on("static-distinct-one-type-per-land");
+        let n = self.count_if(arg as u16, rel, ctl, |w, o| {
+            if extra.as_ref().is_some_and(|x| !x.passes(self, w, o))
+                || !(subtype == 0 || has_subtype(prog, w, subtype))
+            {
+                return false;
+            }
+            let bits = if what == DISTINCT_LAND_TYPES {
+                basics
+                    .iter()
+                    .enumerate()
+                    .filter(|&(_, &id)| has_subtype(prog, w, id))
+                    .take(if first { 1 } else { 5 })
+                    .fold(0u32, |m, (k, _)| m | 1 << k)
+            } else {
+                field(sig_of(w), sig::COLOURS, 8) as u32 & 0x1F
+            };
+            mask.set(mask.get() | bits);
+            every
+        });
+        if every {
+            n
+        } else {
+            mask.get().count_ones() as i32
+        }
     }
 
     /// The counters of kind `id` on `e`'s source (CR 122.1, 604.3), 0 when it
@@ -630,4 +707,17 @@ impl Walk<'_, '_> {
 /// ([`EXT_DISTINCT_TYPES`] under [`COUNT_YARD`]; CR 205.2a, 604.3).
 fn distinct_yard_types(p: &Part) -> bool {
     p.arg & COUNT_YARD != 0 && p.ext & (EXT_FLAGS | EXT_DISTINCT_TYPES) == EXT_DISTINCT_TYPES
+}
+
+/// The property ([`DISTINCT_LAND_TYPES`] or [`DISTINCT_COLOURS`]) a counted part
+/// reads the different values of among battlefield permanents ([`EXT_DISTINCT_TYPES`]
+/// without [`COUNT_YARD`], the property in `arg` bits 26..32).
+fn distinct_on_field(p: &Part) -> Option<u64> {
+    if p.arg & (COUNT_YARDS | COUNT_HAND | COUNT_CMDR_MV) != 0 || p.ext & EXT_DISTINCT_TYPES == 0 {
+        return None;
+    }
+    match (p.arg >> COUNT_DISTINCT_SHIFT) & 0x3F {
+        k @ (DISTINCT_LAND_TYPES | DISTINCT_COLOURS) => Some(k),
+        _ => None,
+    }
 }

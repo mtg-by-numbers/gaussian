@@ -135,6 +135,7 @@ files! {
     discard_hand_cost = "discard_hand_cost.rs",
     discard_random = "discard_random.rs",
     discard_this_way = "discard_this_way.rs",
+    distinct_pump = "distinct_pump.rs",
     divided_share = "divided_share.rs",
     dmgtrig_per_recipient = "dmgtrig_per_recipient.rs",
     dmgtrig_per_source = "dmgtrig_per_source.rs",
