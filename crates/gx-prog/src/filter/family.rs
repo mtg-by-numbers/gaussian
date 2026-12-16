@@ -57,6 +57,14 @@ impl Filter {
             .any(|a| a.kind == atom::HOST_REF)
     }
 
+    /// Whether an atom reads the object the triggering event is about by its creature
+    /// types, so [`FilterCx::event_ref`](super::FilterCx::event_ref) must be filled (CR 603.2, 608.2h).
+    pub fn reads_event_ref(&self) -> bool {
+        self.atoms.iter().take(usize::from(self.atoms_n)).any(|a| {
+            a.kind == atom::HOST_REF && a.value == super::host_ref::SHARES_EVENT_CREATURE_TYPE
+        })
+    }
+
     /// Whether an atom tests the source's meld partner, so
     /// [`FilterCx::meld_name`](super::FilterCx::meld_name) must be filled
     /// (CR 701.42b).

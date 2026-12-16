@@ -23,6 +23,22 @@ use gx_state::store::d06_layers::CeRecord;
 use gx_state::zone;
 use gx_view::ce::part::{Op, Part, Program, layer};
 
+/// Duration `(dur_kind, until)` for a "for as long as" continuous effect on
+/// its source (CR 611.2b); `None` when the source's status prevents the
+/// duration from starting (gone from the battlefield, or already untapped for
+/// `WHILE_TAPPED`).
+pub(super) fn while_until(dur_kind: u8, src: u32, status: Option<u16>) -> Option<(u8, u32)> {
+    use gx_state::event::emit::dur;
+    let st = status?;
+    if dur_kind == dur::WHILE_TAPPED && st & zone::status::TAPPED == 0 {
+        if !gx_state::mutant::on("while-tapped-begins-untapped") {
+            return None;
+        }
+        return Some((dur::INDEFINITE, src));
+    }
+    Some((dur_kind, src))
+}
+
 /// Whether `p` sets a characteristic state independently of prior identical
 /// applications (CR 613.7, 613.8c), so a later identical record supersedes it.
 pub(super) fn sets_state(p: &Part) -> bool {

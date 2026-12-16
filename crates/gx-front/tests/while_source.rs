@@ -79,6 +79,19 @@ fn real_cards_lower_or_keep_the_refusal() {
             v[id]
         );
     }
+    // PR 3: while the source remains tapped lowers; a target staying tapped keeps its refusal.
+    assert!(
+        v["0cd5eef6-6830-4c6d-8578-2726900c39a5"].is_empty(),
+        "0cd5eef6-6830-4c6d-8578-2726900c39a5 lowers: {:?}",
+        v["0cd5eef6-6830-4c6d-8578-2726900c39a5"]
+    );
+    assert!(
+        v["693c071a-d6b5-4a96-8fe3-8c61fa9406bc"]
+            .iter()
+            .any(|r| r == "Duration::WhileMatches"),
+        "693c071a-d6b5-4a96-8fe3-8c61fa9406bc keeps its refusal: {:?}",
+        v["693c071a-d6b5-4a96-8fe3-8c61fa9406bc"]
+    );
 }
 
 /// "For as long as you control the source" lowers to its own duration; another
@@ -95,6 +108,25 @@ fn you_controlling_the_source_lowers_to_its_own_duration() {
         r#"{"WhileControlled":{"object":{"kind":"Target"},"player":{"kind":"AbilityController"}}}"#,
         r#"{"WhileControlled":{"object":{"kind":"Source"},"player":{"kind":"Target"}}}"#,
         r#"{"WhileControlled":null}"#,
+    ] {
+        assert!(effect(&grant(d)).is_err(), "{d}");
+    }
+}
+
+/// "For as long as the source remains tapped" lowers to its own duration; a
+/// target staying tapped, another filter, or extra fields stay refused (CR 611.2b).
+#[test]
+fn the_source_staying_tapped_lowers_to_its_own_duration() {
+    let ok = r#"{"WhileMatches":{"object":{"kind":"Source"},"filter":{"kind":"Tapped"}}}"#;
+    let r = effect(&grant(ok));
+    let Ok(Effect::Continuous(Continuous { duration, .. })) = r else {
+        panic!("lowers: {r:?}");
+    };
+    assert_eq!(duration, Duration::WhileSourceTapped);
+    for d in [
+        r#"{"WhileMatches":{"object":{"kind":"Target","args":{"slot":0,"index":0}},"filter":{"kind":"Tapped"}}}"#,
+        r#"{"WhileMatches":{"object":{"kind":"Source"},"filter":{"kind":"Untapped"}}}"#,
+        r#"{"WhileMatches":null}"#,
     ] {
         assert!(effect(&grant(d)).is_err(), "{d}");
     }

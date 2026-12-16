@@ -1,7 +1,9 @@
 //! `gx-prog::filter::host_ref`: the object the ability's source is attached to,
 //! or last was (CR 301.5, 303.4, 608.2h), as a filter reads it
 //! ([`atom::HOST_REF`](super::atom::HOST_REF)): the object itself (value 0) and
-//! a creature type it shares with the candidate (value 1; CR 205.3m).
+//! a creature type it shares with the candidate (value 1; CR 205.3m); and the
+//! object a trigger's event is about, as a creature type it shares with the
+//! candidate (value 2; CR 603.2, 608.2h).
 
 use super::{ALL_CREATURE_SUBTYPE, Candidate, FilterCx, ObjectSubtypes};
 
@@ -9,6 +11,10 @@ use super::{ALL_CREATURE_SUBTYPE, Candidate, FilterCx, ObjectSubtypes};
 pub const IS_HOST: i16 = 0;
 /// [`atom::HOST_REF`](super::atom::HOST_REF) value: the candidate shares a creature type with the host.
 pub const SHARES_CREATURE_TYPE: i16 = 1;
+
+/// [`atom::HOST_REF`](super::atom::HOST_REF) value: the candidate shares a creature type with the
+/// object the triggering event is about ([`FilterCx::event_ref`]).
+pub const SHARES_EVENT_CREATURE_TYPE: i16 = 2;
 
 /// The host as the context holds it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -34,7 +40,7 @@ impl HostRef {
         }
         match value {
             IS_HOST => c.obj == self.obj,
-            SHARES_CREATURE_TYPE => {
+            SHARES_CREATURE_TYPE | SHARES_EVENT_CREATURE_TYPE => {
                 let any = |s: &ObjectSubtypes| s.iter().any(|&id| id != 0);
                 // CR 702.73a: an object with every creature type shares one with any
                 // object that has a creature type.
@@ -55,5 +61,10 @@ impl HostRef {
 
 /// Whether atom `a` of a filter holds for `c` in `cx`.
 pub(super) fn eval(value: i16, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
-    (i16::from(cx.host.holds(value, c)), 1)
+    let of = if value == SHARES_EVENT_CREATURE_TYPE {
+        &cx.event_ref
+    } else {
+        &cx.host
+    };
+    (i16::from(of.holds(value, c)), 1)
 }

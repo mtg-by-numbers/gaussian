@@ -201,6 +201,9 @@ fn designated(objs: &Value) -> bool {
     match kind(objs) {
         Some("One") => matches!(kind(args(objs)), Some("Source" | "Target")),
         Some("Targets") => args(objs).int().is_some(),
+        // A resolved `Transition` names the specific objects an earlier
+        // instruction acted on, not a live zone query (CR 611.2c).
+        Some("Transition") => objs.get(super::lanes::m1_thisway::EFFECT).is_some(),
         Some("Union") => {
             let xs = args(objs).arr().unwrap_or(&[]);
             !xs.is_empty() && xs.iter().all(designated)
@@ -291,9 +294,21 @@ pub(crate) fn while_you_control_source(d: &Value) -> bool {
     })
 }
 
+/// Whether `d` is `WhileMatches { object: Source, filter: Tapped }`: "for as
+/// long as this remains tapped" (CR 611.2b).
+pub(crate) fn while_source_tapped(d: &Value) -> bool {
+    d.get("WhileMatches").is_some_and(|w| {
+        w.obj().is_some_and(|p| p.len() == 2)
+            && w.get("object")
+                .is_some_and(|o| kind(o) == Some("Source") && o.obj().is_some_and(|p| p.len() == 1))
+            && w.get("filter")
+                .is_some_and(|f| kind(f) == Some("Tapped") && f.obj().is_some_and(|p| p.len() == 1))
+    })
+}
+
 /// The "for as long as" durations of the source (CR 611.2b): it stays on the
-/// battlefield, or its ability's controller controls it. Wrong lowerings sit
-/// behind toggles for the scenarios' wrong engines.
+/// battlefield, its ability's controller controls it, or it remains tapped.
+/// Wrong lowerings sit behind toggles for the scenarios' wrong engines.
 fn while_duration(d: &Value) -> Option<Duration> {
     let on = crate::toggle::on;
     if while_source(d) {
@@ -309,6 +324,13 @@ fn while_duration(d: &Value) -> Option<Duration> {
             _ if on("while-controlled-ends-with-turn") => Duration::EndOfTurn,
             _ if on("while-controlled-ignores-control") => Duration::WhileSourceOnBattlefield,
             _ => Duration::WhileYouControlSource,
+        });
+    }
+    if while_source_tapped(d) {
+        return Some(match () {
+            _ if on("while-source-never-ends") => Duration::Indefinite,
+            _ if on("while-tapped-ends-with-turn") => Duration::EndOfTurn,
+            _ => Duration::WhileSourceTapped,
         });
     }
     None

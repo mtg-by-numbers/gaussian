@@ -414,7 +414,7 @@ fn pool_edges(p: &Parts<'_>, w: &mut W<'_>) -> Result<(), CanonError> {
 fn until_is_obj(r: &CeRecord) -> bool {
     matches!(
         r.dur_kind,
-        dur::WHILE_ON_BATTLEFIELD | dur::WHILE_CONTROLLED
+        dur::WHILE_ON_BATTLEFIELD | dur::WHILE_CONTROLLED | dur::WHILE_TAPPED
     )
 }
 

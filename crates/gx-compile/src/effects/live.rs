@@ -19,6 +19,37 @@ use gx_ir::continuous::Continuous;
 use gx_ir::effect::Recipient;
 use gx_ir::filter::ObjSet;
 
+/// `ADD_EFFECT` duration code for `d` (`ce::dur::*`, CR 611.2a, 611.2b).
+pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> u16 {
+    use gx_ir::continuous::Duration as D;
+    match d {
+        D::EndOfTurn => super::END_OF_TURN,
+        D::Indefinite => super::INDEFINITE,
+        D::UntilYourNextTurn => super::UNTIL_YOUR_NEXT_TURN,
+        D::WhileSourceOnBattlefield => super::WHILE_ON_BATTLEFIELD,
+        D::WhileYouControlSource => super::WHILE_CONTROLLED,
+        D::WhileSourceTapped => super::WHILE_TAPPED,
+    }
+}
+
+/// `ADD_EFFECT` scoped to the set register recorded by an earlier effect
+/// (`ObjSet::Moved(k)`, CR 608.2c, 611.2c).
+pub(super) fn moved_set(
+    x: &Continuous,
+    k: u8,
+    part: usize,
+    dur: u16,
+    c: &mut crate::routine::Compiled,
+    t: &mut crate::routine::Text<'_>,
+) -> Result<(), Refusal> {
+    let reg = crate::routine::sacrifice::moved_reg(k, t)?;
+    crate::layout::copy::line(x, c, t)?;
+    super::emit_pump(x, c, t)?;
+    let a = part as u16 | ((u16::from(reg) + 1) << 8);
+    t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
+    Ok(())
+}
+
 /// `ADD_EFFECT` of a live effect: no locked set, the part's own scope.
 pub(super) fn line(part: usize, dur: u16, t: &mut crate::routine::Text<'_>) {
     let a = part as u16 | super::LIVE_SCOPE;

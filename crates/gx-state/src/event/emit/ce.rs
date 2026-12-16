@@ -78,6 +78,9 @@ pub mod dur {
     /// Until the turn of the seat in `until` begins: a player-control effect
     /// waits for that seat's next turn taken (CR 724.1, 724.1b).
     pub const NEXT_TURN_OF: u8 = 7;
+    /// For as long as an object remains tapped on the battlefield: `until` is
+    /// its ObjRef (CR 611.2b, 400.7).
+    pub const WHILE_TAPPED: u8 = 8;
 
     /// Whether a record of `kind` ends only at a named point (the cleanup,
     /// a step or a turn beginning, the end of combat), never at a plain
