@@ -259,8 +259,19 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
+    /// Whether the innermost frame holds set images (`SetLki`; CR 608.2h).
     #[inline(always)]
-    pub(super) fn fold_frame_pop(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+    pub(super) fn pop_holds_images(&self) -> bool {
+        let (top, used) = (self.control.top as usize, self.control.used as usize);
+        self.control.depth != 0 && self.frame_set_run(top, used.wrapping_sub(top)) != 0
+    }
+
+    /// `FramePop`; `IMAGES` frees the run of set images the frame holds.
+    #[inline(always)]
+    pub(super) fn fold_frame_pop<const IMAGES: bool>(
+        &mut self,
+        ev: &Event,
+    ) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::FramePop;
         if self.control.depth == 0 {
             return Err(EmitError::BadOperand(k));
@@ -274,9 +285,16 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(k));
         }
         let below = u16_at(self.frames, top + frame::BELOW);
+        let held = self.frame_set_run(top, size) * u16::from(IMAGES);
+        let freed = (held != 0)
+            .then(|| self.set_lki_free_save(held, k, ev.batch))
+            .transpose()?;
         self.save_frames(top, size, ev.batch)?;
         if let Some(f) = self.frames.get_mut(top..used) {
             f.fill(0);
+        }
+        if let Some(p) = freed {
+            self.set_lki_free_put(p);
         }
         self.control.used = top as u16;
         self.control.top = if below == frame::NONE_BELOW { 0 } else { below };

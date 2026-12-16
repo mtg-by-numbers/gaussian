@@ -271,7 +271,7 @@ fn stream(g: &mut St, d: &mut Dv, log: &mut Rec) {
         // A `Resolve` frame naming a target (`b`), so a `TargetLki` row has an
         // entry to write: the frame carries no body, and two `FrameSet` rows
         // name the resolving object and its one target LKI entry.
-        let size = FrameResolve::SIZE + 8 + Lki::SIZE;
+        let size = FrameResolve::SIZE + set_tail::SETS + Lki::SIZE;
         put(
             g,
             d,
@@ -370,5 +370,5 @@ fn a_mixed_stream_records_the_same_bytes() {
 /// merge added `TargetLki` (`0xd255_e833_02d0_1f01`), adding
 /// `LibraryRandomBottom` moved it to `0x502e_f053_68ff_8837`, adding
 /// `GroupLki` to `0xc675_5468_d443_7c46`, and adding `SourceLki` (one push
-/// and one row a round) moved it to `0x5f20_96b6_b272_b763`; #1994's 36-word image here.
-const STREAM_SUM: u64 = 0x5103_3d17_b3e9_6d9f;
+/// and one row a round) moved it to `0x5f20_96b6_b272_b763`; #1994's 36-word image here; the 16-byte set-tail head moved it to `0x5bce_28b5_9c86_e85b`.
+const STREAM_SUM: u64 = 0x5bce_28b5_9c86_e85b;

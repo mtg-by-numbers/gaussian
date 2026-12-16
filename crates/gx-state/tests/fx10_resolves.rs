@@ -73,13 +73,13 @@ impl World {
         };
         self.em(push(16, 0));
         let at = 16;
-        let size = FrameResolve::SIZE + 8 + Lki::SIZE * n;
+        let size = FrameResolve::SIZE + set_tail::SETS + Lki::SIZE * n;
         self.em(push(size, RESOLVE_KIND));
         let t = at + FrameResolve::SIZE;
         self.set(at + RESOLVE_OBJ, 4, u64::from(obj));
         self.set(t + set_tail::K, 1, 0);
         self.set(t + set_tail::LKI_N, 1, n as u64);
-        t + 8
+        t + set_tail::SETS
     }
 
     fn ok(&mut self, ev: &Event, prev: Option<&Event>) -> bool {
@@ -380,7 +380,7 @@ fn source_lki_resolves_for_a_live_stack_ability() {
 /// `operands_resolve` move together.
 #[test]
 fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
-    const NAMING: [K; 39] = [
+    const NAMING: [K; 40] = [
         K::ZoneMove,
         K::Tap,
         K::Untap,
@@ -418,6 +418,7 @@ fn only_kinds_with_an_object_or_pool_operand_fail_on_a_ceased_one() {
         K::TriggerPut,
         K::PendingLki,
         K::TargetLki,
+        K::SetLki,
         K::GroupLki,
         K::SourceLki,
     ];

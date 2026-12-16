@@ -104,6 +104,10 @@ pub(crate) use lki::{
     held_lki_owner, held_spell_row, lki_card_slot, pending_source_lki,
 };
 
+/// A collecting set member's last-known image (CR 608.2h, 400.7j): see
+/// `act::lki::set`.
+pub use lki::moved_lki;
+
 /// One proposed batch: its events, the proposing effect's self-replacements
 /// (CR 614.15), and the Scratch staging that `Shuffle` rows index (phase 3).
 #[derive(Clone, Copy)]

@@ -100,10 +100,15 @@ fn decision(o: Outcome) -> Decision {
 impl World {
     /// A four-seat game, played to the active seat's upkeep.
     fn new() -> Self {
+        Self::with_text(TEXT)
+    }
+
+    /// [`Self::new`] with the spell's routine `text`.
+    fn with_text(text: &str) -> Self {
         let mut g = Box::new(St::EMPTY);
         g.set_rng(&Xoshiro256::from_seed(1605));
         let mut ops = [Op::ZERO; 24];
-        let len = assemble(TEXT, &mut ops).unwrap() + 1;
+        let len = assemble(text, &mut ops).unwrap() + 1;
         let book = Book { ops, len, consts: [0; 5] };
         let mut w = Self {
             g,
@@ -332,4 +337,39 @@ fn a_separator_that_left_picks_nothing() {
     assert_eq!(after.kind, DecisionKind::Priority);
     // The leaver's own body went with it; the others are in the pile left over.
     assert_eq!(w.zone(b[usize::from(sep)]), zone::NONE);
+}
+
+/// Gather the four bodies, exile them (`cause` `#259` keeps their last-known images, `#3`
+/// keeps none), then wait on a pile choice, so a test reads the live `Resolve` frame.
+fn sweep_text(cause: u16) -> String {
+    format!(
+        "LOAD r1, k0\nSET_ADD s0, r1, #0\nLOAD r1, k1\nSET_ADD s0, r1, #0\n\
+         LOAD r1, k2\nSET_ADD s0, r1, #0\nLOAD r1, k3\nSET_ADD s0, r1, #0\n\
+         MOVE_SET s0, #5, #{cause}\nLOAD r2, k4\nCHOOSE_HAND r0, #0, r2\nRET"
+    )
+}
+
+fn free_words(w: &mut World) -> (Vec<u32>, Vec<u32>) {
+    let r = gx_state::event::EmitStore::regions(&mut *w.g);
+    (r.targets_free.to_vec(), r.lki_free.to_vec())
+}
+
+/// D-20261216-1; CR 608.2h, 400.7j: a `MOVE_SET` whose cause operand has bit 8 holds each
+/// exiled member's image (with the controller it had), read by slot after the move, until
+/// the frame pops, which frees every row and the run.
+#[test]
+fn a_captured_move_set_holds_each_members_image_until_the_frame_pops() {
+    let mut w = World::with_text(&sweep_text(259));
+    let before = free_words(&mut w);
+    let sep = (w.seat + 1) % 4;
+    let (b, ch) = pile_choice(&mut w, sep);
+    for (s, o) in b.iter().enumerate() {
+        assert_eq!(w.zone(*o), zone::exile(4));
+        let l = gx_core::act::moved_lki(&mut *w.g, 0, o.slot).expect("an image of each member");
+        assert_eq!((l.old, l.controller(), l.from, l.to), (o.to_u32(), s as u8, zone::battlefield(4), zone::exile(4)));
+    }
+    assert_ne!(free_words(&mut w), before, "rows and pool entries are held");
+    let done = w.pick(&ch, code(class::DONE, 0));
+    assert_eq!(done.kind, DecisionKind::Priority);
+    assert_eq!(free_words(&mut w), before, "the pop freed every row and the run");
 }

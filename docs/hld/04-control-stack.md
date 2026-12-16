@@ -230,7 +230,7 @@ The 04-owned payloads:
 
 ![Resolve frame, 56 bytes](img/04-frame-resolve.svg)
 
-![Resolve frame set tail, 88 bytes at four seats with one set](img/04-frame-resolve-sets.svg)
+![Resolve frame set tail, 96 bytes at four seats with one set](img/04-frame-resolve-sets.svg)
 
 The set tail (planned) follows the 48 bytes above. k is the routine's set
 register count, 0 to 6, so k = 0 keeps today's frame. `collect` and `batch`
@@ -239,6 +239,11 @@ When the object has object-capable targets (a spec with `zones != 0`), the
 tail also carries `lki_n` 72-byte target LKI entries after the sets, one per
 object-capable target (m = `lki_n`, 0 to 8): a `TargetLki` fold writes a
 36-word staged `lki.toml` image there, `refs` forced to 0 ([04-frame-resolve-lki](layouts/04-frame-resolve-lki.toml), CR 608.2h).
+
+The head is 16 bytes: `run` (offset 8, u16) names a targets-pool run of the last-known
+images of the last `MOVE_SET` batch's members (CR 608.2h, 400.7j); `SetLki` writes it,
+cause 1 and every `FramePop` free it. Moved bytes (owner-approved D-20261216-1): `set[0]`
+from 8 to 16, every later register and the `lki_n` entries with it.
 
 ![Choose frame, 24 bytes](img/04-frame-choose.svg)
 

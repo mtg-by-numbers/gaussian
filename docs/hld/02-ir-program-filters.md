@@ -951,7 +951,7 @@ A **set-valued receipt** ("the cards exiled this way", "the chosen creatures",
 "the tokens created this way") lives in a **set register**: one bit per slot,
 S/8 bytes (80 at four seats, 160 at eight). A routine declares k set registers,
 0 to 6, at compile time; the `Resolve` frame then carries a **set tail** of
-8 + 80k bytes after its 8 registers ([04](04-control-stack.md#data)), and a
+16 + 80k bytes after its 8 registers ([04](04-control-stack.md#data)), and a
 routine with none keeps the 56-byte frame. A mana ability holds no set register
 (`Activate` resolves in place with no set tail, CR 605.3a, 605.3b; D6); it
 refuses `engine:set in a mana ability`. Every fold that bumps a slot's
@@ -1010,7 +1010,7 @@ fixed at compile time: an **object set** (one bit per slot) or a **tally** (4-by
 vote rows, [Vote](#planned-ops)). A set of players is a seat mask in a scalar
 register (bit i is seat i, CR 102.1), so it needs no set register.
 
-![Resolve frame set tail, 88 bytes at four seats with one set](img/04-frame-resolve-sets.svg)
+![Resolve frame set tail, 96 bytes at four seats with one set](img/04-frame-resolve-sets.svg)
 
 **Algorithm.**
 

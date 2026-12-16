@@ -59,7 +59,7 @@ fn set_face_meld_and_pile_departure() {
     assert!((s0.card, s1.card) == (11, 10) && s0.timestamp < s1.timestamp);
     h.rb(&snap, m);
     let t = FrameResolve::SIZE;
-    h.em(Event::new(K::FramePush, 2).with_a(NO_BODY).with_c(frame_bytes(RESOLVE_KIND, t + 8 + h.0.slots.len() / 8, 0)));
+    h.em(Event::new(K::FramePush, 2).with_a(NO_BODY).with_c(frame_bytes(RESOLVE_KIND, t + set_tail::SETS + h.0.slots.len() / 8, 0)));
     for (o, w, v) in [(RESOLVE_OBJ, 4, a.to_u32()), (t + set_tail::K, 1, 1), (t + set_tail::COLLECT, 1, 0), (t + set_tail::BATCH, 4, 7)] {
         h.em(Event::new(K::FrameSet, 2).with_b(v).with_c(frame_set(o as u16, w)));
     }
