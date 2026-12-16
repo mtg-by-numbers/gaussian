@@ -30,7 +30,7 @@ use gx_state::rng::ChanceSource;
 use super::{
     Afford, Bar, Ctx, GameStore, StepError, ability_of, mana_mask, operand, pay, plain,
     potential::{SlotPot, chosen_ty, free, life_cost, merge_all},
-    try_potential_into_without, try_potential_into_without_life, try_ready, try_ready_in, walk,
+    try_potential_into_without_life, try_ready, try_ready_in, walk,
 };
 use crate::legal::{Sink, class, code};
 use crate::mana::{self, Supply};
@@ -76,7 +76,11 @@ impl SacCache {
             try_potential_into_without_life(
                 cx,
                 seat,
-                ([Some(slot), bar.reserved()], bar.lost.as_ref()),
+                (
+                    [Some(slot), bar.reserved()],
+                    bar.lost.as_ref(),
+                    bar.outer_reserved(),
+                ),
                 (extra_life, 0),
                 (&mut sup, None),
             )?;
@@ -91,11 +95,16 @@ impl SacCache {
             Some(s) => s,
             None => {
                 let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-                try_potential_into_without(
+                try_potential_into_without_life(
                     cx,
                     seat,
-                    ([Some(slot), bar.reserved()], bar.lost.as_ref()),
-                    &mut s,
+                    (
+                        [Some(slot), bar.reserved()],
+                        bar.lost.as_ref(),
+                        bar.outer_reserved(),
+                    ),
+                    (0, 0),
+                    (&mut s, None),
                 )?;
                 s
             }
@@ -450,7 +459,13 @@ fn lazy_base<'b, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         Some(sup) => Ok(sup),
         None => {
             let mut sup = Supply::of([0; gx_state::event::mana::CELLS]);
-            try_potential_into_without(cx, seat, ([bar.reserved(), None], Some(all)), &mut sup)?;
+            try_potential_into_without_life(
+                cx,
+                seat,
+                ([bar.reserved(), None], Some(all), bar.outer_reserved()),
+                (0, 0),
+                (&mut sup, None),
+            )?;
             Ok(base.insert(sup))
         }
     }
@@ -472,7 +487,11 @@ fn free_slot_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     try_potential_into_without_life(
         cx,
         seat,
-        ([Some(slot), bar.reserved()], Some(all)),
+        (
+            [Some(slot), bar.reserved()],
+            Some(all),
+            bar.outer_reserved(),
+        ),
         (u32::MAX, 0),
         (&mut sup, None),
     )?;
@@ -520,7 +539,10 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 && free(&ab)
                 && mask != 0
                 && !bar.bars(slot, &ab)
-                && try_ready(cx, seat, slot, &ab, true)?)
+                && try_ready(cx, seat, slot, &ab, true)?
+                && bar.outer_reserved().is_none_or(|g| {
+                    super::costs::payable_without(cx, seat, slot, &ab, (Some(g), None), 0)
+                }))
             {
                 continue;
             }

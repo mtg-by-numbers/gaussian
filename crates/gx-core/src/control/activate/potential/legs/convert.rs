@@ -64,7 +64,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             seat,
             slot,
             costs::removes_self(&ab),
-            None,
+            budget.outer_reserved,
             ab.tap.then_some(slot),
         );
         let mut cands = [0u32; SLOT_WORDS];

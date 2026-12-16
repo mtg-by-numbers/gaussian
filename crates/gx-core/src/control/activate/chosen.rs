@@ -29,7 +29,7 @@ use super::costs::{self, SLOT_BASE, Who};
 use super::{
     Bar, Ctx, FrameRef, GameStore, SLOT_WORDS, StepError, ability_of, bits, flag, mana_mask,
     potential::{chosen_ty, free, life_cost, merge_all},
-    try_potential_into_without, try_ready, walk,
+    try_potential_into_bar, try_potential_into_without_life, try_ready, walk,
 };
 use crate::control::cast::autopay::{mechanical_admit, pure_ops_admit};
 use crate::legal::{class, code};
@@ -107,11 +107,16 @@ fn units_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     bar: &Bar,
 ) -> Result<u32, StepError> {
     let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-    try_potential_into_without(
+    try_potential_into_without_life(
         cx,
         seat,
-        ([Some(slot), bar.reserved()], bar.lost.as_ref()),
-        &mut s,
+        (
+            [Some(slot), bar.reserved()],
+            bar.lost.as_ref(),
+            bar.outer_reserved(),
+        ),
+        (0, 0),
+        (&mut s, None),
     )?;
     Ok(s.units())
 }
@@ -254,12 +259,7 @@ pub(crate) fn try_first_filter_or_chosen<
     admit: u128,
 ) -> Result<Option<(u16, u8)>, StepError> {
     let mut full = Supply::of([0; gx_state::event::mana::CELLS]);
-    try_potential_into_without(
-        cx,
-        seat,
-        ([bar.reserved(), None], bar.lost.as_ref()),
-        &mut full,
-    )?;
+    try_potential_into_bar(cx, seat, &bar, &mut full)?;
     if !mana::pays(&full, total, admit) {
         return Ok(None);
     }
@@ -299,7 +299,13 @@ fn try_first_chosen_body<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             {
                 continue;
             }
-            let who = (seat, slot, costs::removes_self(&ab), bar.reserved(), None);
+            let who = (
+                seat,
+                slot,
+                costs::removes_self(&ab),
+                bar.outer_reserved(),
+                None,
+            );
             // A mechanical source about to be given up makes its mana first.
             let Some(p) = victim(cx, &l, who, &bar, admit)? else {
                 continue;
@@ -311,11 +317,16 @@ fn try_first_chosen_body<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             if p.live {
                 // The object is a source: the total must stay payable without it.
                 let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-                try_potential_into_without(
+                try_potential_into_without_life(
                     cx,
                     seat,
-                    ([Some(p.slot), bar.reserved()], bar.lost.as_ref()),
-                    &mut s,
+                    (
+                        [Some(p.slot), bar.reserved()],
+                        bar.lost.as_ref(),
+                        bar.outer_reserved(),
+                    ),
+                    (0, 0),
+                    (&mut s, None),
                 )?;
                 let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
                 merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);

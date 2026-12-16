@@ -22,6 +22,7 @@ const SEAT: usize = offset_of!(CastFrame, seat);
 #[derive(Clone, Copy)]
 pub struct Bar {
     pub(super) reserved: Option<u16>,
+    pub(super) outer_reserved: Option<u16>,
     pub(super) lost: Option<Lost>,
 }
 
@@ -59,6 +60,7 @@ impl Bar {
     /// Nothing is barred.
     pub const NONE: Self = Self {
         reserved: None,
+        outer_reserved: None,
         lost: None,
     };
 
@@ -66,6 +68,7 @@ impl Bar {
     pub const fn slot(reserved: Option<u16>) -> Self {
         Self {
             reserved,
+            outer_reserved: reserved,
             lost: None,
         }
     }
@@ -73,6 +76,13 @@ impl Bar {
     /// The slot an activation with `{T}` keeps for its own cost.
     pub const fn reserved(&self) -> Option<u16> {
         self.reserved
+    }
+
+    /// The slot an enclosing activation reserves from inner mana abilities'
+    /// cost legs (`{T}` or a sacrifice/move of its source as "this", matching
+    /// `costs::outer::reserved`, CR 118.3, 601.2g, 602.2b).
+    pub const fn outer_reserved(&self) -> Option<u16> {
+        self.outer_reserved
     }
 
     /// Whether ability `ab` of the permanent in `slot` is barred.
@@ -92,6 +102,7 @@ impl Bar {
     /// CR 118.3, 601.2g, 602.2b).
     pub(super) fn bars_victim(&self, slot: u16) -> bool {
         self.reserved == Some(slot)
+            || self.outer_reserved == Some(slot)
             || self
                 .lost
                 .as_ref()
@@ -119,6 +130,7 @@ pub(crate) fn try_frame_bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     Ok(Bar {
         reserved: ab.tap.then_some(src),
+        outer_reserved: (ab.tap || costs::removes_self(&ab)).then_some(src),
         lost: super::xcost::at_costs(cx, f, &ab, move |cx, ab| costs::lost(cx, seat, src, ab))?,
     })
 }
