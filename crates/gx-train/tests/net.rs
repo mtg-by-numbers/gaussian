@@ -15,7 +15,7 @@ use gx_train::Error;
 use gx_train::batch::Sample;
 use gx_train::cards::{self, CARDS, OPTS};
 use gx_train::input::Input;
-use gx_train::net::{self, Config, Loss, Target, Work};
+use gx_train::net::{self, Config, Loss, ShardOut, Target, Work};
 use gx_train::param::{LAYERS, Params};
 use gx_train::quant::Quant;
 
@@ -601,6 +601,90 @@ fn batched_forward_and_backward_match_single_sample_bits() {
                 for (a, b) in w_bat.clamped().iter().zip(&ref_clamped) {
                     assert!(a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits()));
                 }
+            }
+        }
+    }
+}
+
+/// Bit-exact parity between G=4 tapered `net::loss_grad_super_batch` and per-shard
+/// `net::loss_grad_batch` across `cards=0` (`Dims::V1`) and `rows/4` card tables,
+/// float and QAT, empty/no-policy shards, and every available SIMD level.
+#[test]
+fn super_batch_matches_per_shard_batched_bits() {
+    let mut r = Rng(137);
+    let (ow, pw) = (usize::from(OBJECT2_W), usize::from(OPTION2_W));
+    let mask = [true, false, true, false, true, true, false, true];
+    let cases = [
+        (Dims::V1, false),
+        (Dims { emb: 12, hid: 20, cards: 64, opts: 32 }, true),
+    ];
+    // 4 shards over 6 samples: normal+masked, value-only (m_opt=0), empty (3..3), mixed+zero-opt.
+    let bounds = [(0usize, 2usize), (2, 3), (3, 3), (3, 6)];
+    for (d, keyed) in cases {
+        let inputs: Vec<Input> = (0..6)
+            .map(|idx| {
+                let mut o = obs(30 + idx as u64, (idx % 3) as u8);
+                if keyed {
+                    for i in 0..usize::from(o.rows[2]) {
+                        o.cells[ROWS_2.offset(2) + i * ow + 2] = [0, 700 + i as i32 / 3][i % 2];
+                    }
+                    (o.options[3 * pw + 1], o.options[3 * pw + 2]) = (LIBRARY_CARD, 55 + idx);
+                }
+                if idx == 5 { (o.n, o.options) = (0, Vec::new()); }
+                if keyed { Input::keyed(&o.obs(), 4) } else { Input::new(&o.obs(), 4) }.expect("in")
+            })
+            .collect();
+        let vs: Vec<Vec<f32>> = inputs.iter().enumerate().map(|(i, x)| {
+            let mut v = shares(&mut r, x.seats);
+            if i == 4 { v.iter_mut().for_each(|s| *s *= 0.5); }
+            if i == 3 { Vec::new() } else { v }
+        }).collect();
+        let ps: Vec<Vec<f32>> = inputs.iter().enumerate().map(|(i, x)| {
+            if matches!(i, 2 | 5) { Vec::new() } else { shares(&mut r, x.opts) }
+        }).collect();
+        let samples: Vec<Sample<'_>> = (0..inputs.len()).map(|i| Sample {
+            input: &inputs[i],
+            target: Target { value: &vs[i], policy: &ps[i], policy_mask: if i == 1 { &mask } else { &[] } },
+        }).collect();
+        let mut p = Params::init_of(d, 7);
+        if keyed {
+            for t in [CARDS, OPTS] {
+                p.table_mut(t).iter_mut().for_each(|v| *v = (r.f() * 0.4 - 0.2) as f32);
+            }
+        }
+        let (q_owned, dense_len) = (Quant::new(&p).expect("quant"), p.dense_len());
+        for quant in [false, true] {
+            let (c, q) = (Config { quant, ..Config::default() }, quant.then_some(&q_owned));
+            for lv in Level::detect().available() {
+                let (mut w_ref, mut ref_out) = (Work::default(), Vec::new());
+                for &(a, b) in &bounds {
+                    let mut g = Params::zeros_of(d);
+                    let l = net::loss_grad_batch(lv, &c, (&p, q), &samples[a..b], &mut w_ref, &mut g).expect("ref");
+                    ref_out.push((l, g));
+                }
+                let mut gs: Vec<Params> = (0..bounds.len()).map(|_| {
+                    let mut g = Params::zeros_of(d);
+                    g.data[..dense_len].fill(77.0);
+                    g
+                }).collect();
+                let mut outs: Vec<ShardOut<'_>> = bounds.iter().zip(&mut gs).map(|(&(a, b), g)| ShardOut {
+                    samples_start: a, samples_end: b, g, loss: Loss { value: 9.0, policy: 9.0 },
+                }).collect();
+                let mut w_sup = Work::default();
+                net::loss_grad_super_batch(lv, &c, (&p, q), &samples, &mut outs, &mut w_sup).expect("super");
+                for (sh, (l_ref, g_ref)) in outs.iter().zip(&ref_out) {
+                    assert_eq!((sh.loss.value.to_bits(), sh.loss.policy.to_bits()), (l_ref.value.to_bits(), l_ref.policy.to_bits()));
+                    assert!(sh.g.data.iter().zip(&g_ref.data).all(|(a, b)| a.to_bits() == b.to_bits()));
+                }
+                let mut g_np = Params::zeros_of(d);
+                g_np.data[..dense_len].fill(33.0);
+                let mut sh_np = [ShardOut { samples_start: 0, samples_end: 1, g: &mut g_np, loss: Loss::default() }];
+                net::loss_grad_super_batch(lv, &c, (&p, q), &samples[2..3], &mut sh_np, &mut w_sup).expect("np");
+                assert_eq!(sh_np[0].g.digest(), ref_out[1].1.digest());
+                sh_np[0].g.data[..dense_len].fill(55.0);
+                sh_np[0].samples_end = 0;
+                net::loss_grad_super_batch(lv, &c, (&p, q), &[], &mut sh_np, &mut w_sup).expect("empty");
+                assert!(sh_np[0].g.data[..dense_len].iter().all(|&v| v == 0.0));
             }
         }
     }

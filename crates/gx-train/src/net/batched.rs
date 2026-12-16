@@ -128,7 +128,7 @@ fn back_layer(
     Ok(())
 }
 
-fn zero_layers(g: &mut Params, layers: &[Layer]) {
+pub(super) fn zero_layers(g: &mut Params, layers: &[Layer]) {
     for &l in layers {
         let (wl, bl) = g.layer_mut(l);
         wl.fill(0.0);
@@ -398,7 +398,7 @@ pub(super) fn pass_batch(
     heads_batch(lv, c, samples, all_opts, w, on_sample_loss)
 }
 
-fn scatter_opt_grad(
+pub(super) fn scatter_opt_grad(
     lv: Level,
     (emb_w, hid, opt_w): Tri,
     sample: &Sample<'_>,
@@ -461,28 +461,18 @@ fn options_back_batch(
     Ok(())
 }
 
-fn trunk_back_batch(
+/// Propagates trunk input gradients (`w.d[3]`) through context narrow/spread
+/// and seat clamp into `w.d[0]` (`dpre` for `Layer::Seat`).
+pub(super) fn trunk_ctx_back(
     lv: Level,
     c: &Config,
     p: &Params,
     samples: &[Sample<'_>],
     w: &mut Work,
-    g: &mut Params,
 ) -> Result<(), Error> {
     let m = *w.seat_off.last().unwrap_or(&0);
-    if m == 0 {
-        zero_layers(g, &[Layer::Value, Layer::Trunk, Layer::Seat]);
-        return Ok(());
-    }
-    let (seat_w, hid, trunk_w) = (p.dims.seat_in(), p.dims.hid, p.dims.trunk_in());
-    let dx = Some((w.dt.as_mut_slice(), false));
-    back_layer(lv, p, Layer::Value, (&w.t, &w.d_logits, m), g, dx)?;
-    let [dpre, dh, dseat, dctx] = &mut w.d;
-    dpre.resize(m * hid, 0.0);
-    layer::clamp_back(lv, &w.dt, &w.t_m, dpre)?;
-    dctx.resize(m * trunk_w, 0.0);
-    let dx = Some((dctx.as_mut_slice(), true));
-    back_layer(lv, p, Layer::Trunk, (&w.trunk_in, dpre, m), g, dx)?;
+    let (hid, trunk_w) = (p.dims.hid, p.dims.trunk_in());
+    let [dpre, dh, _, dctx] = &mut w.d;
     dh.resize(m * hid, 0.0);
     let (sum, dctx_raw) = (zero(&mut w.ctx_sum, hid), zero(&mut w.pre, hid));
     for (i, sample) in samples.iter().enumerate() {
@@ -497,25 +487,20 @@ fn trunk_back_batch(
         layer::spread(lv, dctx_raw, &mut dh[sa * hid..sb * hid])?;
     }
     layer::clamp_back(lv, dh, &w.h_m, dpre)?;
-    dseat.resize(m * seat_w, 0.0);
-    let dx = Some((dseat.as_mut_slice(), true));
-    back_layer(lv, p, Layer::Seat, (&w.seat_in, dpre, m), g, dx)
+    Ok(())
 }
 
-fn board_back_batch(
+/// Propagates seat input gradients (`w.d[2]`) through board/own narrows,
+/// pooling, and object clamp into `w.pre` (`dpre` for `Layer::Obj`).
+pub(super) fn board_pool_back(
     lv: Level,
     c: &Config,
     p: &Params,
     samples: &[Sample<'_>],
     w: &mut Work,
-    g: &mut Params,
 ) -> Result<(), Error> {
-    let m = *w.obj_off.last().unwrap_or(&0);
-    if m == 0 {
-        zero_layers(g, &[Layer::Obj]);
-        return Ok(());
-    }
     let d = p.dims;
+    let m = *w.obj_off.last().unwrap_or(&0);
     let (emb_w, own_w, seat_w) = (d.emb, PLACES * d.emb, d.seat_in());
     let [tmp, dboard, dseat, dpools] = &mut w.d;
     for (i, sample) in samples.iter().enumerate() {
@@ -542,7 +527,54 @@ fn board_back_batch(
     }
     w.pre.resize(m * emb_w, 0.0);
     layer::clamp_back(lv, &w.de, &w.emb_m, &mut w.pre)?;
+    Ok(())
+}
+
+fn trunk_back_batch(
+    lv: Level,
+    c: &Config,
+    p: &Params,
+    samples: &[Sample<'_>],
+    w: &mut Work,
+    g: &mut Params,
+) -> Result<(), Error> {
+    let m = *w.seat_off.last().unwrap_or(&0);
+    if m == 0 {
+        zero_layers(g, &[Layer::Value, Layer::Trunk, Layer::Seat]);
+        return Ok(());
+    }
+    let (seat_w, hid, trunk_w) = (p.dims.seat_in(), p.dims.hid, p.dims.trunk_in());
+    let dx = Some((w.dt.as_mut_slice(), false));
+    back_layer(lv, p, Layer::Value, (&w.t, &w.d_logits, m), g, dx)?;
+    let [dpre, _, _, dctx] = &mut w.d;
+    dpre.resize(m * hid, 0.0);
+    layer::clamp_back(lv, &w.dt, &w.t_m, dpre)?;
+    dctx.resize(m * trunk_w, 0.0);
+    let dx = Some((dctx.as_mut_slice(), true));
+    back_layer(lv, p, Layer::Trunk, (&w.trunk_in, dpre, m), g, dx)?;
+    trunk_ctx_back(lv, c, p, samples, w)?;
+    let [dpre, _, dseat, _] = &mut w.d;
+    dseat.resize(m * seat_w, 0.0);
+    let dx = Some((dseat.as_mut_slice(), true));
+    back_layer(lv, p, Layer::Seat, (&w.seat_in, dpre, m), g, dx)
+}
+
+fn board_back_batch(
+    lv: Level,
+    c: &Config,
+    p: &Params,
+    samples: &[Sample<'_>],
+    w: &mut Work,
+    g: &mut Params,
+) -> Result<(), Error> {
+    let m = *w.obj_off.last().unwrap_or(&0);
+    if m == 0 {
+        zero_layers(g, &[Layer::Obj]);
+        return Ok(());
+    }
+    board_pool_back(lv, c, p, samples, w)?;
     back_layer(lv, p, Layer::Obj, (&w.feats_f32, &w.pre, m), g, None)?;
+    let emb_w = p.dims.emb;
     for (i, sample) in samples.iter().enumerate() {
         let (oa, ob) = (w.obj_off[i], w.obj_off[i + 1]);
         cards::back(lv, g, CARDS, sample.input, &w.pre[oa * emb_w..ob * emb_w])?;
