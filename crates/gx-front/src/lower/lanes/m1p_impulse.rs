@@ -220,10 +220,9 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
 fn rewrite(v: &Value) -> Result<Option<Value>, Refusal> {
     match v {
         Value::Obj(m) => {
-            let mut out = m.clone();
-            let mut changed = false;
-            for (k, x) in &mut out {
-                let swapped = match (k.as_str(), &*x) {
+            let mut out: Option<Vec<(String, Value)>> = None;
+            for (i, (k, x)) in m.iter().enumerate() {
+                let swapped = match (k.as_str(), x) {
                     ("instructions", Value::Arr(ins)) => pairs(ins)?,
                     _ => None,
                 };
@@ -232,22 +231,19 @@ fn rewrite(v: &Value) -> Result<Option<Value>, Refusal> {
                     None => rewrite(x)?,
                 };
                 if let Some(new) = swapped {
-                    *x = new;
-                    changed = true;
+                    out.get_or_insert_with(|| m.clone())[i].1 = new;
                 }
             }
-            Ok(changed.then_some(Value::Obj(out)))
+            Ok(out.map(Value::Obj))
         }
         Value::Arr(xs) => {
-            let mut out = xs.clone();
-            let mut changed = false;
-            for x in &mut out {
+            let mut out: Option<Vec<Value>> = None;
+            for (i, x) in xs.iter().enumerate() {
                 if let Some(new) = rewrite(x)? {
-                    *x = new;
-                    changed = true;
+                    out.get_or_insert_with(|| xs.clone())[i] = new;
                 }
             }
-            Ok(changed.then_some(Value::Arr(out)))
+            Ok(out.map(Value::Arr))
         }
         _ => Ok(None),
     }

@@ -158,9 +158,8 @@ fn rewrite(ins: &[Value]) -> Option<Vec<Value>> {
 fn walk(v: &Value) -> Option<Value> {
     match v {
         Value::Obj(m) => {
-            let mut out = m.clone();
-            let mut changed = false;
-            for (k, x) in &mut out {
+            let mut out: Option<Vec<(String, Value)>> = None;
+            for (i, (k, x)) in m.iter().enumerate() {
                 let inner = walk(x);
                 let base = inner.as_ref().unwrap_or(x);
                 let again = (k == "instructions")
@@ -168,25 +167,21 @@ fn walk(v: &Value) -> Option<Value> {
                     .flatten()
                     .and_then(rewrite);
                 if let Some(new) = again {
-                    *x = Value::Arr(new);
-                    changed = true;
+                    out.get_or_insert_with(|| m.clone())[i].1 = Value::Arr(new);
                 } else if let Some(new) = inner {
-                    *x = new;
-                    changed = true;
+                    out.get_or_insert_with(|| m.clone())[i].1 = new;
                 }
             }
-            changed.then_some(Value::Obj(out))
+            out.map(Value::Obj)
         }
         Value::Arr(xs) => {
-            let mut out = xs.clone();
-            let mut changed = false;
-            for x in &mut out {
+            let mut out: Option<Vec<Value>> = None;
+            for (i, x) in xs.iter().enumerate() {
                 if let Some(new) = walk(x) {
-                    *x = new;
-                    changed = true;
+                    out.get_or_insert_with(|| xs.clone())[i] = new;
                 }
             }
-            changed.then_some(Value::Arr(out))
+            out.map(Value::Arr)
         }
         _ => None,
     }
