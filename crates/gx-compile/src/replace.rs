@@ -211,6 +211,17 @@ pub mod routine {
     /// Instead, `arg` copies of the event: a creation row becomes `arg`
     /// tokens (CR 614.1a, 111.1).
     pub const REPEAT: u8 = 6;
+    /// [`REPEAT`] argument bits that make a creation row take a rider token
+    /// (`gx_view::repl_index::routine::TOKEN_PLUS`, `TOKEN_SWAP`).
+    pub const TOKEN_PLUS: u16 = 0x800;
+    /// See [`TOKEN_PLUS`]: the token takes the place of the row's.
+    pub const TOKEN_SWAP: u16 = 0xC00;
+    /// Whether a routine word is an exile rider or a [`REPEAT`] token rider:
+    /// each takes the next index of the face's token faces.
+    pub const fn is_rider(code: u16) -> bool {
+        let (form, arg) = ((code >> 12) as u8, code & 0xFFF);
+        form == EXILE_RIDER || (form == REPEAT && arg & 0x800 != 0)
+    }
     /// The exile zone code (`gx_core::exec::zone_code::EXILE`).
     pub const ZONE_EXILE: u16 = 5;
     /// Exile instead and create the rider's token (CR 614.1a, 614.6, 111.1).
@@ -565,6 +576,31 @@ fn amount_def(r: &Repl) -> ReplDef {
     }
 }
 
+/// The row of a token rider: a creation of the controller whose `REPEAT`
+/// argument holds the mode bits and the next rider index (CR 614.1a, 111.1).
+fn token_rider(instead: bool, out: &[ReplDef]) -> Result<ReplDef, Refusal> {
+    let rider = out.iter().filter(|d| routine::is_rider(d.routine)).count();
+    let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
+    if rider >= 0x400 {
+        return Err("engine:replacement riders".into());
+    }
+    let mode = if instead {
+        routine::TOKEN_SWAP
+    } else {
+        routine::TOKEN_PLUS
+    };
+    Ok(ReplDef {
+        kind: kind::ZONE_MOVE,
+        zq: ENTER,
+        qualifier: qual::CREATED,
+        class: class::OTHER,
+        flags: 0,
+        routine: routine::code(routine::REPEAT, mode | rider),
+        affected: filter::YOU,
+        source: filter::ANY,
+    })
+}
+
 /// Compiles `r` into `out`, a face's replacement definitions in printed
 /// order (CR 614.1, 615.1). A [`Repl::DiesExileInstead`] takes the next rider
 /// index, the order of the face's token faces (`crate::tokens::Rows::repl`).
@@ -602,10 +638,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             if *objects != want {
                 return Err("engine:replacement objects".into());
             }
-            let rider = out
-                .iter()
-                .filter(|d| (d.routine >> 12) as u8 == routine::EXILE_RIDER)
-                .count();
+            let rider = out.iter().filter(|d| routine::is_rider(d.routine)).count();
             let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
             ReplDef {
                 kind: kind::ZONE_MOVE,
@@ -633,6 +666,9 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             affected: filter::SELF,
             source: filter::ANY,
         },
+        // CR 614.1a, 111.1: each creation row under your control gains the
+        // rider token, or becomes it.
+        Repl::TokensChange { instead, .. } => token_rider(*instead, out)?,
         Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
         // CR 614.1a, 111.1: each creation row under your control is repeated.
         Repl::TokensTimes(n) => ReplDef {

@@ -1,0 +1,85 @@
+# A real card (Oracle id b9ea2e9c-a83b-40dd-ad52-b16d65989ba3, a 1/2) blocks a
+# real 2/2 (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0). Its trigger on the
+# block pair destroys "that creature" at end of combat (CR 509.3d, 603.7c, 511.2).
+# An effect then exiles the blocker, which leaves combat (CR 506.4); the 2/2
+# stays blocked (CR 509.1h) and deals nothing to p2, and the delayed trigger,
+# whose source is gone, still destroys it as the end of combat step begins.
+# Four seats.
+scenario a-blocked-attacker-is-destroyed-at-end-of-combat-after-its-blocker-left
+cites 509.1h 506.4 509.3d 511.2
+source cr-rule 509.1h
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Stand-in Snake" oracle b9ea2e9c-a83b-40dd-ad52-b16d65989ba3
+def "Stand-in Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Hound" as @hound
+card p2 battlefield "Stand-in Snake" as @snake
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @hound p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+
+[actions]
+p2 block @snake @hound
+
+[expect]
+blocked @hound
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @snake battlefield
+zone @hound battlefield
+count p2 stack 0
+
+[actions]
+p1 op MOVE @snake exile
+
+[expect]
+zone @snake exile
+out-of-combat @snake
+blocked @hound
+
+[actions]
+p1 pass-to p1 end-combat
+
+[expect]
+decision p1 priority end-combat
+blocked @hound
+zone @hound battlefield
+life p2 40
+count p2 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @hound graveyard
+life p2 40

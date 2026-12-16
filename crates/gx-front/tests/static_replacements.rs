@@ -215,7 +215,7 @@ fn token_doubler_lowers() {
         ability::ability(&tokens(3, "", YOU)),
         Ok(Ability::Replacement(Repl::TokensTimes(3)))
     );
-    // One copy and a named extra token is the later "extra token" form.
+    // A recipe that is not a defined token stays refused.
     assert_eq!(
         refusal(&tokens(1, r#"{"words":"CreatingEffect"}"#, YOU)),
         Some("Ability::Replacement".to_owned())
@@ -226,4 +226,51 @@ fn token_doubler_lowers() {
         refusal(&tokens(2, "", opp)),
         Some("Ability::Replacement".to_owned())
     );
+}
+
+/// "Those tokens plus an additional token are created instead" and "that many
+/// of another token instead" (CR 614.1a, 111.1): one copy and one constant
+/// token, or no copy and the event's amount of one token.
+#[test]
+fn token_change_lowers() {
+    let made = |amount: &str| {
+        format!(
+            r#"{{"amount":{amount},"recipe":{{"Defined":{{"abilities":[],"abilities_of":null,
+            "card_types":["Creature"],"chosen_color":false,"chosen_creature_type":false,
+            "colors":["Green"],"name":"FromSubtypes","power_toughness":[{{"kind":"Constant","args":1}},
+            {{"kind":"Constant","args":1}}],"subtypes":["Frog"],"supertypes":[]}}}},"words":"Rules"}}"#
+        )
+    };
+    let lowered = |copies: u8, amount: &str| {
+        let event = format!(
+            r#"{{"Tokens":{{"controllers":{YOU},"creators":null,"each":false,
+            "effect_only":false,"tokens":{ANY}}}}}"#
+        );
+        ability::ability(&replacement(
+            "Battlefield",
+            &event,
+            &[effect(
+                4294967295,
+                &modify(&format!(
+                    r#"{{"ReplaceTokens":{{"copies":{copies},"tokens":[{}]}}}}"#,
+                    made(amount)
+                )),
+            )],
+        ))
+    };
+    let one = r#"{"kind":"Constant","args":1}"#;
+    let event = r#"{"kind":"EventAmount"}"#;
+    let Ok(Ability::Replacement(Repl::TokensChange { token, instead })) = lowered(1, one) else {
+        panic!("one copy and one more token lowers");
+    };
+    assert!(!instead);
+    assert_eq!(token.face.subtypes, ["Frog"]);
+    assert!(matches!(
+        lowered(0, event),
+        Ok(Ability::Replacement(Repl::TokensChange { instead: true, .. }))
+    ));
+    // A count of the event with the copies kept ("that many more"), or two
+    // extra tokens, is not this form.
+    assert!(lowered(1, event).is_err());
+    assert!(lowered(0, one).is_err());
 }

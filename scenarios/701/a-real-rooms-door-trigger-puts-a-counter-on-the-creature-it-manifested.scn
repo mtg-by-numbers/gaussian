@@ -1,0 +1,60 @@
+# A real Room (Oracle id 2b46394e-d337-4b1a-88e6-7fdac2ee4ac4), cast as its
+# right half: its "when you unlock this door" trigger manifests dread and then
+# puts a +1/+1 counter on "that creature" (CR 701.62a). The counter
+# goes on the face-down creature the trigger's controller chose, not on the Room
+# that holds the trigger, and not on the card put into the graveyard. Four seats.
+scenario a-real-rooms-door-trigger-puts-a-counter-on-the-creature-it-manifested
+cites 701.62a
+source cr-rule 701.62a
+seats 4
+format commander
+tag token faces trigger oracle multiplayer
+def "Stand-in Gallery" oracle 2b46394e-d337-4b1a-88e6-7fdac2ee4ac4
+def "Hidden Colossus" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Hidden Drake" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 hand "Stand-in Gallery" as @room
+mana p1 {W}{W}{U}{U}{B}{B}{R}{R}{G}{G}{6}
+card p1 library "Hidden Colossus" as @first
+card p1 library "Hidden Drake" as @second
+card p1 library "Filler Card" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @room face 2 as half
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @room battlefield
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+known-to @first p1
+known-to @second p1
+
+[actions]
+p1 choose @second
+
+[expect]
+zone @second battlefield
+face-down @second
+stats @second 3 3
+zone @first graveyard
+zone @third library
+count p1 battlefield 2

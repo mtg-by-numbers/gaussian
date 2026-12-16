@@ -234,6 +234,7 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         // in `evmember`'s loop into a register that outlives it.
         ObjRef::EventSubject => return of_subject(p, c, t),
         ObjRef::EventSpellSoleTarget => return Err("engine:event spell sole target".into()),
+        ObjRef::Manifested(_) => return Err("engine:manifested object as a number".into()),
     };
     let code = prop_code(p);
     let d = t.reg()?;

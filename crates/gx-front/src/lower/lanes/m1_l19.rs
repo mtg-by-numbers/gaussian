@@ -187,6 +187,11 @@ fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
             .map(ObjRef::Target)
             .ok_or_else(|| shape("result before"));
     }
+    if let Some(n) = v.get(MANIFESTED).and_then(Value::int) {
+        return u8::try_from(n)
+            .map(ObjRef::Manifested)
+            .map_err(|_| shape("result after"));
+    }
     v.get(BECAME)
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
@@ -212,7 +217,7 @@ fn refers(v: &Value, to: Leaves) -> bool {
         Value::Obj(m) => {
             (kind(v) == Some("Result")
                 && match args(v).get("phase").and_then(Value::str) {
-                    Some("After") => v.get(BECAME).is_none(),
+                    Some("After") => v.get(BECAME).is_none() && v.get(MANIFESTED).is_none(),
                     _ => v.get(BEFORE).is_none(),
                 })
                 || to.is_some_and(|z| of_source(v, z.zone).is_some_and(|x| !marked(x)))
@@ -301,7 +306,22 @@ fn moved_to(ev: &Value) -> Leaves {
 /// A move seen so far: the `result` id of its instruction, the target it
 /// moved, and whether it moved it from a graveyard to a hand (no object a later
 /// instruction can find; only the `Before` of it can be read).
-type Seen = Vec<(i64, u8, bool)>;
+///
+/// The third member is [`MOVE`], [`HAND`], or [`MADE`] for a manifest, cloak or
+/// manifest dread (CR 701.40a, 701.58a, 701.62a): the second then counts it
+/// among the body's such instructions.
+type Seen = Vec<(i64, u8, u8)>;
+
+/// A move whose object a later instruction reads where it went.
+const MOVE: u8 = 0;
+/// A move from a graveyard to a hand.
+const HAND: u8 = 1;
+/// A manifest, cloak or manifest dread of one card.
+const MADE: u8 = 2;
+
+/// The member a `Result` after a manifest carries: its place among the body's
+/// manifests, read as `ObjRef::Manifested`.
+const MANIFESTED: &str = "manifested";
 
 /// The rewrite for an ability whose event moved an object to `to`.
 fn rewrite_for(to: Leaves) -> fn(&[Value]) -> Swap<Vec<Value>> {
@@ -334,8 +354,11 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
             out[j] = new;
             changed = true;
         }
-        if let Some(m) = moved_target(inst) {
-            seen.push(m);
+        if let Some((id, slot, hand)) = moved_target(inst) {
+            seen.push((id, slot, u8::from(hand)));
+        } else if let Some(id) = manifest_result(inst) {
+            let n = seen.iter().filter(|e| e.2 == MADE).count();
+            seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, MADE));
         }
     }
     Ok(changed.then_some(out))
@@ -383,6 +406,7 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
     if kind(v) != Some("Result")
         || v.get(BECAME).is_some()
         || v.get(BEFORE).is_some()
+        || v.get(MANIFESTED).is_some()
         || a.get("index").and_then(Value::int) != Some(0)
     {
         return None;
@@ -390,8 +414,9 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
     let r = a.get("result").and_then(Value::int)?;
     let &(_, target, hand) = seen.iter().rev().find(|(id, ..)| *id == r)?;
     match (a.get("phase").and_then(Value::str)?, hand) {
-        ("After", false) => Some(with(v, BECAME, Value::Int(i64::from(target)))),
-        ("Before", true) => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
+        ("After", MADE) => Some(with(v, MANIFESTED, Value::Int(i64::from(target)))),
+        ("After", MOVE) => Some(with(v, BECAME, Value::Int(i64::from(target)))),
+        ("Before", HAND) => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
         _ => None,
     }
 }
@@ -553,4 +578,23 @@ fn target_index(t: &Value) -> Option<u8> {
         (0, s) => u8::try_from(s).ok(),
         _ => None,
     }
+}
+
+/// The `result` id of an instruction that manifests, cloaks or manifests
+/// dread one card (CR 701.40a, 701.58a, 701.62a): the object it made is the
+/// one a later instruction reads. A manifest of a count or of another
+/// player's library lowers to something the compiler refuses.
+fn manifest_result(inst: &Value) -> Option<i64> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = a.get("operation")?;
+    let dread = kind(op) == Some("Keyword")
+        && args(op)
+            .get("action")
+            .is_some_and(|x| x.get("ManifestDread").is_some());
+    (kind(op) == Some("Manifest") || dread)
+        .then(|| a.get("result")?.int())
+        .flatten()
 }

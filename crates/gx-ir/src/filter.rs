@@ -136,6 +136,11 @@ pub enum ObjRef {
     /// (CR 115.1, 608.2b): "the sole target of that spell". It reads nothing
     /// when the spell has no target, more than one, or a player.
     EventSpellSoleTarget,
+    // #5515 (CR 701.40a, 701.58a, 701.62a, 608.2c)
+    /// The face-down object the body's `n`th manifest, cloak or manifest dread
+    /// made (counting those instructions in order, from 0): "put two +1/+1
+    /// counters on that creature". It reads nothing when the library gave none.
+    Manifested(u8),
 }
 
 /// One player the ability names.

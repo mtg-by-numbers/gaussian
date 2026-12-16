@@ -86,6 +86,34 @@ fn tokens_times_compiles() {
     );
 }
 
+/// CR 614.1a, 111.1: a token rider is a creation row of the controller whose
+/// `REPEAT` argument carries its mode bits and its rider index; the next rider
+/// takes the next index, an exile rider's included.
+#[test]
+fn token_change_compiles_with_rider_indices() {
+    let face = || {
+        Box::new(gx_ir::tokens::CreateTokens {
+            count: gx_ir::value::Value::Fixed(1),
+            who: gx_ir::filter::PlayerRef::You,
+            face: gx_ir::tokens::TokenFace::default(),
+        })
+    };
+    let defs = row(vec![
+        Ability::Replacement(Repl::TokensChange {
+            token: face(),
+            instead: false,
+        }),
+        Ability::Replacement(Repl::TokensChange {
+            token: face(),
+            instead: true,
+        }),
+    ]);
+    let code = |mode: u16, rider: u16| routine::code(routine::REPEAT, mode | rider);
+    assert_eq!(defs[0].routine, code(routine::TOKEN_PLUS, 0));
+    assert_eq!(defs[1].routine, code(routine::TOKEN_SWAP, 1));
+    assert!(defs.iter().all(|d| d.qualifier == qual::CREATED && d.affected == filter::YOU));
+}
+
 /// A face keeps its definitions in printed order and a face with none keeps
 /// an empty list.
 #[test]

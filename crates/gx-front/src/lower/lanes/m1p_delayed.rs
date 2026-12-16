@@ -157,7 +157,7 @@ fn has_outer_ref(v: &Value) -> bool {
     match v {
         Value::Arr(xs) => xs.iter().any(has_outer_ref),
         Value::Obj(kv) => {
-            matches!(kind(v), Some("Target" | "Targets" | "Created" | "Transition" | "Result" | "EventSubject" | "EventDestination" | "Query"))
+            matches!(kind(v), Some("Target" | "Targets" | "Created" | "Transition" | "Result" | "EventSubject" | "EventDestination" | "Query" | "BlockPair"))
                 || kv.iter().any(|(_, x)| has_outer_ref(x))
         }
         _ => false,
@@ -194,7 +194,11 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
         // CR 603.7c, 608.2h: "it" of the creating trigger's event, held as it is now.
         let mut subject = None;
         if let Some(b) = swap_outer(body, &mut subject, &|v| {
-            (kind(v) == Some("One") && kind(args(v)) == Some("EventSubject"))
+            // CR 509.3d, 603.7c: "that creature" of a block pair is the pair row's subject.
+            let pair = kind(v) == Some("One")
+                && kind(args(v)) == Some("BlockPair")
+                && crate::lower::filter::obj_ref(args(v)).is_ok_and(|o| o == ObjRef::EventSubject);
+            ((kind(v) == Some("One") && kind(args(v)) == Some("EventSubject")) || pair)
                 .then_some(ObjRef::EventSubject)
         }) && subject.is_some()
         {
@@ -358,7 +362,7 @@ pub(super) fn swap_outer<T: PartialEq>(
     match v {
         Value::Arr(xs) => xs.iter().map(|x| swap_outer(x, seen, take)).collect::<Option<Vec<_>>>().map(Value::Arr),
         Value::Obj(kv) => {
-            if matches!(kind(v), Some("Target" | "Targets" | "Created" | "Transition" | "Result" | "EventSubject" | "EventDestination" | "Query")) {
+            if matches!(kind(v), Some("Target" | "Targets" | "Created" | "Transition" | "Result" | "EventSubject" | "EventDestination" | "Query" | "BlockPair")) {
                 return None;
             }
             kv.iter().map(|(k, x)| Some((k.clone(), swap_outer(x, seen, take)?))).collect::<Option<Vec<_>>>().map(Value::Obj)

@@ -7,12 +7,12 @@ use crate::fixed::softmax_q16;
 use crate::mlp::dims::{MAX_EMB, MAX_HID, option_row};
 use crate::mlp::front::{self, ATTACHMENTS, GROUPS, PLACES};
 use crate::mlp::model::{Mlp, OBJECTS, OPTIONS, SEATS, Work, k, rescale_policy_logits};
-use crate::mlp::{OBJ, OWN, embed, total};
+use crate::mlp::{OBJ, OWN, embed, total_groups};
 use crate::model::{EvalError, Heads, Out, Scratch, equal_shares};
 use gx_encode::SeatView;
 use gx_encode::facts::CardFacts;
 use gx_encode::rows::{MAX_TARGETS, ROWS_2};
-use gx_encode::view::{Act, Named, Object, Pending, SeatFacts};
+use gx_encode::view::{Act, Named, NetObj, Pending, SeatFacts};
 use gx_simd::{narrow, pool_sum};
 
 #[inline(always)]
@@ -26,19 +26,31 @@ fn clamp7(v: i64) -> u8 {
 }
 
 #[inline(always)]
+fn clamp7_u32(v: u32) -> u8 {
+    v.min(127) as u8
+}
+
+#[inline(always)]
 fn write_game_view(v: &SeatView<'_>, seats: usize, objects: usize, out: &mut [u8; 8]) {
     out[0] = clamp7(i64::from(v.turn() as i32) * 4);
-    out[1] = clamp7(i64::from(v.step()) * 8);
+    out[1] = clamp7_u32(u32::from(v.step()) * 8);
     out[2] = clamp7(i64::from(v.stack_len() as i32) * 16);
-    out[3] = clamp7(i64::from(objects as i32) >> 2);
-    out[4] = clamp7(i64::from(seats as i32) * 16);
+    out[3] = clamp7_u32((objects as u32) >> 2);
+    out[4] = clamp7_u32((seats as u32) * 16);
     out[5] = on(v.active() == 0);
     out[6] = on(v.priority() == 0);
     out[7] = 0;
 }
 
 #[inline(always)]
-fn write_seat_view(v: &SeatView<'_>, f: &SeatFacts, attackers: u16, targeted: u16, out: &mut [u8]) {
+fn write_seat_view(
+    active: u8,
+    priority: u8,
+    f: &SeatFacts,
+    attackers: u16,
+    targeted: u16,
+    out: &mut [u8; 20],
+) {
     let rel = f.rel;
     out[0] = on(rel == 0);
     out[1] = on(rel == 1);
@@ -47,49 +59,52 @@ fn write_seat_view(v: &SeatView<'_>, f: &SeatFacts, attackers: u16, targeted: u1
     out[4] = on((4..=7).contains(&rel));
     out[5] = on(f.left);
     out[6] = clamp7(i64::from(f.life) * 2);
-    out[7] = clamp7(i64::from(f.poison) * 12);
-    out[8] = clamp7(i64::from(f.hand) * 12);
-    out[9] = clamp7(i64::from(f.library));
-    out[10] = clamp7(i64::from(f.graveyard) * 4);
-    out[11] = clamp7(i64::from(f.lands_played) * 64);
-    let mana = i64::from(f.mana[0])
-        + i64::from(f.mana[1])
-        + i64::from(f.mana[2])
-        + i64::from(f.mana[3])
-        + i64::from(f.mana[4])
-        + i64::from(f.mana[5])
-        + i64::from(f.mana_other);
-    out[12] = clamp7(mana * 16);
-    out[13] = clamp7(i64::from(f.commander_damage) * 6);
+    out[7] = clamp7_u32(u32::from(f.poison) * 12);
+    out[8] = clamp7_u32(u32::from(f.hand) * 12);
+    out[9] = clamp7_u32(u32::from(f.library));
+    out[10] = clamp7_u32(u32::from(f.graveyard) * 4);
+    out[11] = clamp7_u32(u32::from(f.lands_played) * 64);
+    let mana = u32::from(f.mana[0])
+        + u32::from(f.mana[1])
+        + u32::from(f.mana[2])
+        + u32::from(f.mana[3])
+        + u32::from(f.mana[4])
+        + u32::from(f.mana[5])
+        + u32::from(f.mana_other);
+    out[12] = clamp7_u32(mana.saturating_mul(16));
+    out[13] = clamp7_u32(u32::from(f.commander_damage) * 6);
     out[14] = on(f.designations != 0);
-    out[15] = clamp7(i64::from(attackers) * 32);
-    out[16] = clamp7(i64::from(targeted) * 32);
-    out[17] = on(v.active() == rel);
-    out[18] = on(v.priority() == rel);
-    out[19] = clamp7((i64::from(f.rad) + i64::from(f.energy)) * 8);
+    out[15] = clamp7_u32(u32::from(attackers) * 32);
+    out[16] = clamp7_u32(u32::from(targeted) * 32);
+    out[17] = on(active == rel);
+    out[18] = on(priority == rel);
+    out[19] = clamp7_u32((u32::from(f.rad) + u32::from(f.energy)).saturating_mul(8));
 }
 
 #[inline(always)]
-fn write_object_view(v: &SeatView<'_>, obj: &Object, o: &mut [u8]) -> u8 {
-    let place = obj.place as i32;
-    o[0] = on(place == 1);
-    o[1] = on(place == 2);
-    o[2] = on(place == 3);
-    o[3] = on(place == 4);
-    o[4] = on(place == 5);
-    o[5] = on(place == 6);
+fn write_object_view(obj: &NetObj, o: &mut [u8; OBJ]) -> u8 {
+    let place = obj.place as usize;
+    o[0] = 0;
+    o[1] = 0;
+    o[2] = 0;
+    o[3] = 0;
+    o[4] = 0;
+    o[5] = 0;
+    if (1..=6).contains(&place) {
+        o[place - 1] = 127;
+    }
     o[6] = on(obj.known);
     o[7] = on(obj.controller == 0);
     o[8] = on(obj.commander);
     o[9] = on(obj.attached.is_some());
-    let ty = i32::from(obj.types);
+    let ty = obj.types;
     o[10] = on(ty & (1 << 3) != 0);
     o[11] = on(ty & (1 << 8) != 0);
     o[12] = on(ty & 1 != 0);
     o[13] = on(ty & (1 << 5) != 0);
     o[14] = on(ty & (1 << 11) != 0);
     o[15] = on(ty & ((1 << 6) | (1 << 13)) != 0);
-    let st = i32::from(obj.status);
+    let st = obj.status;
     o[16] = on(st & 1 != 0);
     o[17] = on(st & (1 << 6) != 0);
     o[18] = on(st & (1 << 8) != 0);
@@ -97,39 +112,41 @@ fn write_object_view(v: &SeatView<'_>, obj: &Object, o: &mut [u8]) -> u8 {
     o[20] = on(st & (3 << 4) != 0);
     o[21] = clamp7(i64::from(obj.power) * 8);
     o[22] = clamp7(i64::from(obj.toughness) * 8);
-    o[23] = clamp7(i64::from(obj.damage) * 8);
-    o[24] = clamp7(i64::from(obj.mana_value) * 12);
-    let c = obj.counters;
-    o[25] = clamp7(
-        (i64::from(c[0].1 as i32) + i64::from(c[1].1 as i32) + i64::from(c[2].1 as i32)) * 8,
-    );
+    o[23] = clamp7_u32(u32::from(obj.damage) * 8);
+    o[24] = clamp7_u32(u32::from(obj.mana_value) * 12);
+    o[25] = clamp7(obj.counters_sum * 8);
     o[26] = on(obj.more_counters);
     let col = obj.colours;
-    o[27] = on(col & 1 != 0);
-    o[28] = on(col & (1 << 1) != 0);
-    o[29] = on(col & (1 << 2) != 0);
-    o[30] = on(col & (1 << 3) != 0);
-    o[31] = on(col & (1 << 4) != 0);
-    let kw = obj.keywords as u32;
-    o[32] = on(kw & 1 != 0);
-    o[33] = on(kw & (1 << 1) != 0);
-    o[34] = on(kw & (1 << 2) != 0);
-    o[35] = on(kw & (1 << 3) != 0);
-    o[36] = on(kw & (1 << 4) != 0);
-    o[37] = on(kw & (1 << 5) != 0);
-    o[38] = on(kw & (1 << 6) != 0);
-    o[39] = on(kw & (1 << 7) != 0);
-    o[40] = on(kw & (1 << 8) != 0);
-    o[41] = on(kw & (1 << 9) != 0);
-    o[42] = on(kw & (1 << 10) != 0);
-    o[43] = on(kw & (1 << 11) != 0);
+    if col == 0 {
+        o[27..32].fill(0);
+    } else {
+        o[27] = on(col & 1 != 0);
+        o[28] = on(col & (1 << 1) != 0);
+        o[29] = on(col & (1 << 2) != 0);
+        o[30] = on(col & (1 << 3) != 0);
+        o[31] = on(col & (1 << 4) != 0);
+    }
+    let kw = obj.keywords_lo & 0x0FFF;
+    if kw == 0 {
+        o[32..44].fill(0);
+    } else {
+        o[32] = on(kw & 1 != 0);
+        o[33] = on(kw & (1 << 1) != 0);
+        o[34] = on(kw & (1 << 2) != 0);
+        o[35] = on(kw & (1 << 3) != 0);
+        o[36] = on(kw & (1 << 4) != 0);
+        o[37] = on(kw & (1 << 5) != 0);
+        o[38] = on(kw & (1 << 6) != 0);
+        o[39] = on(kw & (1 << 7) != 0);
+        o[40] = on(kw & (1 << 8) != 0);
+        o[41] = on(kw & (1 << 9) != 0);
+        o[42] = on(kw & (1 << 10) != 0);
+        o[43] = on(kw & (1 << 11) != 0);
+    }
     o[44] = 0;
     o[45] = 0;
-    o[46] = if place == 2 {
-        match v.stack_index(obj.at) {
-            Some(p) if p <= 7 => (127 - 16 * p) as u8,
-            _ => 0,
-        }
+    o[46] = if obj.stack_pos <= 7 {
+        (127 - 16 * obj.stack_pos) as u8
     } else {
         0
     };
@@ -146,7 +163,7 @@ fn write_object_view(v: &SeatView<'_>, obj: &Object, o: &mut [u8]) -> u8 {
 }
 
 #[inline(always)]
-fn write_option_view(a: &Act, p: &Pending<'_>, out: &mut [u8]) {
+fn write_option_view(a: &Act, p: &Pending<'_>, out: &mut [u8; 16]) {
     let c = a.class;
     out[0] = on(c <= 0x0f);
     out[1] = on((0x10..=0x1f).contains(&c));
@@ -163,7 +180,7 @@ fn write_option_view(a: &Act, p: &Pending<'_>, out: &mut [u8]) {
     out[12] = on(matches!(a.target, Named::Object(_)));
     out[13] = on(matches!(a.target, Named::Seat(_)));
     out[14] = clamp7(i64::from(a.value) * 8);
-    out[15] = clamp7(i64::from(p.kind as i32) * 16);
+    out[15] = clamp7_u32(u32::from(p.kind as u8) * 16);
 }
 
 #[inline]
@@ -176,13 +193,14 @@ fn encode_objects(
     let mut att_buf = [0u16; 64];
     let mut att_n = 0usize;
     let mut att_overflow = false;
-    for ((obj, f), (gr, key)) in v
-        .objects()
-        .zip(feats.as_chunks_mut::<OBJ>().0.iter_mut())
-        .zip(groups.iter_mut().zip(keys.iter_mut()))
-    {
-        *gr = write_object_view(v, &obj, f);
-        *key = facts.map_or(0, |t| t.key(obj.card));
+    let mut i = 0usize;
+    let feat_rows = feats.as_chunks_mut::<OBJ>().0;
+    v.for_each_net_obj(|obj| {
+        if i >= n_obj {
+            return;
+        }
+        groups[i] = write_object_view(&obj, &mut feat_rows[i]);
+        keys[i] = facts.map_or(0, |t| t.key(obj.card));
         if let Some(a) = obj.attached
             && usize::from(a) < n_obj
         {
@@ -193,21 +211,22 @@ fn encode_objects(
                 att_overflow = true;
             }
         }
-    }
+        i += 1;
+    });
     if !att_overflow {
         for &a in &att_buf[..att_n] {
             let c = &mut feats[usize::from(a) * OBJ + ATTACHMENTS];
             *c = c.saturating_add(32).min(127);
         }
     } else {
-        for obj in v.objects() {
+        v.for_each_net_obj(|obj| {
             if let Some(a) = obj.attached
                 && usize::from(a) < n_obj
             {
                 let c = &mut feats[usize::from(a) * OBJ + ATTACHMENTS];
                 *c = c.saturating_add(32).min(127);
             }
-        }
+        });
     }
 }
 
@@ -273,6 +292,47 @@ fn wanted_rows<'a>(p: &Pending<'a>, n_opts: usize) -> Option<Option<&'a [u16]>> 
     (!past).then_some(rows)
 }
 
+#[inline(always)]
+fn fill_opt_row(
+    a: &Act,
+    p: &Pending<'_>,
+    (n_obj, m, emb, hid): (usize, usize, usize, usize),
+    (w_emb, w_t): (&[u8], &[u8]),
+    row: &mut [u8],
+) {
+    let (f, rest) = row.split_at_mut(front::OPTION.len());
+    if let Some(fa) = f.first_chunk_mut::<16>() {
+        write_option_view(a, p, fa);
+    }
+    let (embs, seat_out) = rest.split_at_mut(3 * emb);
+    let obj_ref = |nm: Named| match nm {
+        Named::Object(i) if usize::from(i) < n_obj => Some(usize::from(i)),
+        _ => None,
+    };
+    let parts = [obj_ref(a.subject), obj_ref(a.target), obj_ref(a.attacker)];
+    for (dst, r) in embs.chunks_exact_mut(emb).zip(parts) {
+        if let Some(r) = r {
+            dst.copy_from_slice(&w_emb[r * emb..][..emb]);
+        } else {
+            dst.fill(0);
+        }
+    }
+    let seat_ref = match a.subject {
+        Named::Seat(sr) => Some(usize::from(sr)),
+        _ => match a.target {
+            Named::Seat(sr) => Some(usize::from(sr)),
+            _ => None,
+        },
+    };
+    for (dst, id) in seat_out.chunks_exact_mut(hid).zip([seat_ref, Some(0)]) {
+        if let Some(r) = id.filter(|&r| r < m) {
+            dst.copy_from_slice(&w_t[r * hid..][..hid]);
+        } else {
+            dst.fill(0);
+        }
+    }
+}
+
 impl Mlp {
     #[inline]
     fn eval_policy_view(
@@ -302,43 +362,33 @@ impl Mlp {
         };
         let n_rows = wanted.map_or(n_opts, <[u16]>::len);
         let code = |j: usize| wanted.map_or(j, |w| w.get(j).map_or(n_opts, |&i| usize::from(i)));
-        let acts = (0..n_rows).filter_map(|j| opts.get(code(j)));
-        for (a, row) in acts.zip(w.opt_in.chunks_exact_mut(d.opt_in())) {
-            row.fill(0);
-            let (f, rest) = row.split_at_mut(front::OPTION.len());
-            write_option_view(&a, p, f);
-            let (embs, seat_out) = rest.split_at_mut(3 * emb);
-            let obj_ref = |nm: Named| match nm {
-                Named::Object(i) if usize::from(i) < n_obj => Some(usize::from(i)),
-                _ => None,
-            };
-            let parts = [obj_ref(a.subject), obj_ref(a.target), obj_ref(a.attacker)];
-            for (dst, r) in embs.chunks_exact_mut(emb).zip(parts) {
-                if let Some(r) = r {
-                    dst.copy_from_slice(&w.emb[r * emb..][..emb]);
-                }
-            }
-            let seat_ref = match a.subject {
-                Named::Seat(sr) => Some(usize::from(sr)),
-                _ => match a.target {
-                    Named::Seat(sr) => Some(usize::from(sr)),
-                    _ => None,
-                },
-            };
-            for (dst, id) in seat_out.chunks_exact_mut(hid).zip([seat_ref, Some(0)]) {
-                if let Some(r) = id.filter(|&r| r < m) {
-                    dst.copy_from_slice(&w.t[r * hid..][..hid]);
-                }
-            }
-        }
         let (rows, facts) = (self.l.opts.rows(), v.facts().or(p.facts));
         let keys = core::mem::take(&mut w.keys);
-        let row = |j: usize| {
-            let a = opts.get(code(j))?;
-            let key = subject_key(a.subject, &keys[..n_obj], facts);
-            option_row(key, (a.class, a.ability, a.face, a.mode), rows)
-        };
-        k(self.option_layer(n_rows, row, w))?;
+        let mut opt_rows_buf = [u32::MAX; 32];
+        let cache_rows = rows > 0 && n_rows <= opt_rows_buf.len();
+        let acts = (0..n_rows).filter_map(|j| opts.get(code(j)));
+        for (j, (a, row)) in acts.zip(w.opt_in.chunks_exact_mut(d.opt_in())).enumerate() {
+            fill_opt_row(&a, p, (n_obj, m, emb, hid), (w.emb, w.t), row);
+            if cache_rows {
+                let key = subject_key(a.subject, &keys[..n_obj], facts);
+                opt_rows_buf[j] = option_row(key, (a.class, a.ability, a.face, a.mode), rows)
+                    .map_or(u32::MAX, |r| r as u32);
+            }
+        }
+        if cache_rows {
+            let row = |j: usize| {
+                let r = opt_rows_buf[j];
+                (r != u32::MAX).then_some(r as usize)
+            };
+            k(self.option_layer(n_rows, row, w))?;
+        } else {
+            let row = |j: usize| {
+                let a = opts.get(code(j))?;
+                let key = subject_key(a.subject, &keys[..n_obj], facts);
+                option_row(key, (a.class, a.ability, a.face, a.mode), rows)
+            };
+            k(self.option_layer(n_rows, row, w))?;
+        }
         let out_pol = &mut out.cells[at..at + n_opts];
         self.put_logits(&w.opt_h[..n_rows * hid], wanted, (&mut w.acc, out_pol))?;
         Ok(n_opts)
@@ -408,7 +458,7 @@ impl Mlp {
             &mut w.pools[..GROUPS * emb_w],
         ))?;
         let width = PLACES * emb_w;
-        total(w.pools, width, w.total);
+        total_groups(w.pools, width, seats, w.total);
 
         let mut game_u7 = [0u8; 8];
         write_game_view(v, seats, n_obj, &mut game_u7);
@@ -417,16 +467,13 @@ impl Mlp {
         if m > 0 {
             k(narrow(lv, w.total, l.pool, board_u7))?;
         }
+        let (active, priority) = (v.active(), v.priority());
         for (r, row) in w.seat_in.chunks_exact_mut(seat_in).take(m).enumerate() {
-            row.fill(0);
             let sf = v.seat_facts(r as u8);
-            write_seat_view(
-                v,
-                &sf,
-                seat_att[r],
-                seat_tgt[r],
-                &mut row[..front::SEAT.len()],
-            );
+            if let Some(sa) = row.first_chunk_mut::<20>() {
+                write_seat_view(active, priority, &sf, seat_att[r], seat_tgt[r], sa);
+            }
+            row[front::SEAT.len()..OWN].fill(0);
             let own = &w.pools[r * width..(r + 1) * width];
             k(narrow(lv, own, l.pool, &mut row[OWN..game_at]))?;
             row[game_at..board].copy_from_slice(&game_u7);
