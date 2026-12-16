@@ -656,10 +656,12 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
         Some("Spell") if !null(field(x, "announcement").get("modes")) => {
             super::modal::spell(x).unwrap_or_else(|| Err("ModeSelection".into()))
         }
-        Some("Spell") => Ok(Ability::Spell(body(
-            x.get("body"),
-            announcement(x.get("announcement"))?,
-        )?)),
+        Some("Spell") => super::dmgby::with_spell(x, || {
+            Ok(Ability::Spell(body(
+                x.get("body"),
+                announcement(x.get("announcement"))?,
+            )?))
+        }),
         Some("Activated") => {
             // Crew is an activated ability like any other (CR 702.122a): its
             // cost prices it, and it may be activated any time its controller

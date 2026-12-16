@@ -257,6 +257,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::Property",
     "ObjectFilter::Token",
     "ObjectFilter::Tapped",
+    "ObjectFilter::DamagedBy",
     // CR 700.9, `Filter::Modified`.
     "ObjectFilter::Modified",
     "ObjectFilter::Attacking",

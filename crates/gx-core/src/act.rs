@@ -567,7 +567,7 @@ where
 }
 
 /// Pushes post-damage side effects (lifelink life gain and per-turn
-/// `DAMAGE_PAIR` row for a live permanent source; CR 120.3, 120.8).
+/// `DAMAGE_PAIR` row for a live permanent or stack source; CR 120.3, 120.8).
 fn push_damage_extras<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::ce::part::Program,
@@ -587,7 +587,15 @@ fn push_damage_extras<G: EmitStore + ?Sized>(
     if !prog.has_damage_pairs() || gx_state::mutant::on("damage-pair-never-written") {
         return;
     }
-    if src_slot.is_some_and(|s| g.regions().slots.get(s).is_some_and(|sl| sl.zone == bf)) {
+    // A spell on the stack is one object for its whole resolution (CR 400.7): the
+    // creatures it hurt are those "dealt damage this way" (CR 608.2c).
+    let stack = zone::stack(g.regions().n);
+    if src_slot.is_some_and(|s| {
+        g.regions()
+            .slots
+            .get(s)
+            .is_some_and(|sl| sl.zone == bf || sl.zone == stack)
+    }) {
         put(Event::new(K::LinkSet, ev.batch)
             .with_a(ev.a)
             .with_b(
