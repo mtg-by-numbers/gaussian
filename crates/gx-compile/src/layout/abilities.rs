@@ -63,19 +63,16 @@ pub(crate) fn ability_row(
         Some(cond) => legs.push(parts::act_cond(cond, st)?),
         None => {}
     }
+    let once = |kind| spell::Leg {
+        kind,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    };
     if limits.once_each_turn && !crate::toggle::on("once-per-turn-dropped") {
-        legs.push(spell::Leg {
-            kind: spell::leg::ONCE_PER_TURN,
-            n: 1,
-            filter: gx_prog::filter::Filter::ANY,
-        });
+        legs.push(once(spell::leg::ONCE_PER_TURN));
     }
     if limits.once {
-        legs.push(spell::Leg {
-            kind: gx_prog::spell_legs::ONCE_EVER,
-            n: 1,
-            filter: gx_prog::filter::Filter::ANY,
-        });
+        legs.push(once(gx_prog::spell_legs::ONCE_EVER));
     }
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
     let paid = paid::mark(cost, body, &mut legs)?;
@@ -135,6 +132,7 @@ pub(crate) fn ability_row(
         sorcery: limits.sorcery,
         any_player: limits.any_player,
         counts: upto::ability_counts(body, &legs)?,
+        totals: upto::totals(body)?,
         count_read: c.count_read,
         divide: upto::divide(body)?,
         legs,

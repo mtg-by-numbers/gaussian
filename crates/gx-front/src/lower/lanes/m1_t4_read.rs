@@ -75,6 +75,7 @@ fn word(a: &Value) -> Option<(Value, u8, u8, Value)> {
         fixed: true,
         var: false,
         any_only: true,
+        totals: false,
     };
     let sum = |r: core::ops::Range<usize>| r.map(|i| fixed_places(&specs, i, allow)).sum::<usize>();
     let (before, after) = (sum(0..s), sum(s + 1..specs.len()));

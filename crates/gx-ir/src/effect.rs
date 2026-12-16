@@ -23,7 +23,7 @@ mod target;
 pub use target::{Target, TargetBase, TargetForm, TargetKind};
 mod body;
 pub use body::TargetRead;
-pub use body::{Body, TargetCount};
+pub use body::{Body, TargetCount, TargetTotal, TotalCap, TotalProp};
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 

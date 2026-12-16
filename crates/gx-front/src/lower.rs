@@ -76,6 +76,7 @@ pub mod mostlife;
 pub(crate) mod picks;
 pub(crate) mod thisway_lki;
 mod token_may;
+mod total_word;
 // Wave 11.
 pub mod cast_filter;
 pub mod casting;

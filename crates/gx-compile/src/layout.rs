@@ -26,11 +26,10 @@ use gx_ir::card::Card;
 use gx_ir::cost::CostPart;
 use gx_ir::effect::Body;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{self, GENERIC, Pips, SNOW, Timing};
+use gx_prog::spell::{self, GENERIC, On, Pips, SNOW, Timing, seat, this};
 
 use crate::filter::{self, Refusal, Subtypes};
 use crate::routine;
-use gx_prog::spell::{On, seat, this};
 
 mod abilities;
 mod again;
@@ -119,9 +118,10 @@ pub struct AbilityRow {
     /// A modal ability's first target index of each mode, then the total
     /// (CR 700.2c); empty when it is not modal.
     pub mode_targets: Vec<u8>,
-    /// Its target-count mask: the words whose number the announced X bounds
-    /// (CR 601.2c, 602.2b, 107.3a; [`upto::counts`]).
+    /// Its target-count mask: words an announced X bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Its target-total caps (CR 601.2c; [`upto::totals`], `Program::target_totals`).
+    pub totals: Vec<spell::TargetTotal>,
     /// Its target count read from the game (`Program::trigger_count`).
     pub count_read: Option<gx_prog::spell::CountRead>,
     /// The amount divided among its targets at 601.2d (CR 601.2d, 602.2b); 0 for none.
@@ -214,6 +214,8 @@ pub struct TriggerRow {
     pub count_read: Option<gx_prog::spell::CountRead>,
     /// The amount divided among its targets at 601.2d (CR 603.3d, 601.2d); 0 for none.
     pub divide: u16,
+    /// Its target-total caps (CR 601.2c; [`upto::totals`], `Program::target_totals`).
+    pub totals: Vec<spell::TargetTotal>,
     /// The ability can't be countered (CR 603.1a, 101.2; `Program::trigger_cant_be_countered`).
     pub cant_be_countered: bool,
 }
@@ -248,6 +250,7 @@ impl Default for TriggerRow {
             once_with_prev: false,
             count_read: None,
             divide: 0,
+            totals: Vec::new(),
             cant_be_countered: false,
         }
     }
@@ -367,9 +370,10 @@ pub struct Row {
     pub mode_targets: Vec<u8>,
     /// Its spell's up-to target mask (CR 601.2c; [`upto`]).
     pub up_to: u16,
-    /// Its spell's target-count mask: the words whose number the announced X
-    /// bounds (CR 601.2c, 107.3a; [`upto::counts`]).
+    /// Its spell's target-count mask: words an announced X bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Its spell's target-total caps (CR 601.2c; [`upto::totals`], `Program::target_totals`).
+    pub totals: Vec<spell::TargetTotal>,
     /// Its spell's target count read from the game (`Program::trigger_count`).
     pub count_read: Option<gx_prog::spell::CountRead>,
     /// How many modes its spell chooses and its per-extra-mode surcharge
@@ -736,9 +740,8 @@ fn compile_rows(
 
 /// Whether a routine's constant `words` hold an encoded filter that reads a
 /// damage pair (CR 120.3) or the seats a permanent dealt damage of any kind to
-/// (CR 120.3a): a filter operand
-/// names its first word, not its length, so every offset is tried. A word run
-/// that merely decodes as one only turns the record on.
+/// (CR 120.3a): a filter operand names its first word, not its length, so every
+/// offset is tried. A word run that merely decodes as one only turns the record on.
 fn routine_reads_damage(words: &[u32]) -> bool {
     (0..words.len()).any(|k| {
         gx_prog::filter::Filter::decode(&words[k..])

@@ -53,6 +53,38 @@ pub fn counts(b: &Body) -> Result<u16, Refusal> {
     Ok(m)
 }
 
+/// The total caps of body `b` (CR 601.2c; `Program::target_totals`): each row
+/// sums one characteristic over the word's targets, `places` in a row from
+/// `start`, all of them `UpTo` places of one word.
+pub fn totals(b: &Body) -> Result<Vec<gx_prog::spell::TargetTotal>, Refusal> {
+    use gx_ir::effect::{TotalCap, TotalProp};
+    use gx_prog::spell as sp;
+    b.totals
+        .iter()
+        .map(|t| {
+            let (lo, hi) = (
+                usize::from(t.start),
+                usize::from(t.start) + usize::from(t.places),
+            );
+            let word = b.targets.get(lo..hi).filter(|w| !w.is_empty() && hi <= 8);
+            if !word.is_some_and(|w| w.iter().all(|t| matches!(t.kind, TargetKind::UpTo(..)))) {
+                return Err("compile:target total".into());
+            }
+            Ok(sp::TargetTotal {
+                mask: (lo..hi).fold(0u8, |m, i| m | 1 << i),
+                prop: match t.prop {
+                    TotalProp::ManaValue => sp::TotalProp::ManaValue,
+                    TotalProp::Power => sp::TotalProp::Power,
+                },
+                cap: match t.cap {
+                    TotalCap::Fixed(n) => sp::TotalCap::Fixed(n),
+                    TotalCap::X => sp::TotalCap::CastX,
+                },
+            })
+        })
+        .collect()
+}
+
 /// The target-count mask of an activated ability with cost legs `legs`: an X
 /// bounds a word only when the activator announces it (CR 602.2b, 107.3a).
 pub fn ability_counts(b: &Body, legs: &[gx_prog::spell::Leg]) -> Result<u16, Refusal> {

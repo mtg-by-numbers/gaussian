@@ -1,0 +1,62 @@
+# Four seats. A real creature with {X} in its cost (Oracle id
+# d37e8f75-c7cb-4270-bb2f-0125e972ed15) has an enters trigger that destroys any
+# number of target artifacts and enchantments with total mana value X or less,
+# X being the value it was cast with (CR 601.2c). Cast with X
+# of 3, after the one-mana artifact (1) the two-mana one fits (3) and the
+# three-mana one (4) is not offered; the two chosen fill the total, so the word ends.
+scenario a-real-creature-destroys-artifacts-and-enchantments-of-total-mana-value-x-or-less
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag oracle target trigger multiplayer
+def "Stand-in Maw" oracle d37e8f75-c7cb-4270-bb2f-0125e972ed15
+def "Stand-in Trinket One" oracle 09aeea91-b1dc-443f-a509-4758f052c0a7
+def "Stand-in Trinket Two" oracle 02acf8b2-6108-4496-9803-7199ca7e199a
+def "Stand-in Trinket Three" oracle 02e81bb8-ba80-4483-9b9f-973dcae0fc9d
+
+[setup]
+card p1 hand "Stand-in Maw" as @maw
+card p2 battlefield "Stand-in Trinket One" as @a
+card p2 battlefield "Stand-in Trinket Two" as @b
+card p2 battlefield "Stand-in Trinket Three" as @c
+mana p1 {3}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @maw x 3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered target @a
+
+[actions]
+p1 choose target @a
+
+[expect]
+decision p1 choose
+offered target @b
+not-offered target @c
+offered choose done
+
+[actions]
+p1 choose target @b
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @a graveyard
+zone @b graveyard
+zone @c battlefield
+counter @maw +1/+1 3

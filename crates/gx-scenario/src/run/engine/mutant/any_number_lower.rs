@@ -8,24 +8,48 @@ group! {
     /// A kicked branch's "any number of target" word keeps only one target
     /// (wrong, CR 702.33d, 601.2c).
     KickedAnyNumberKeepsOne,
+    /// A total cap on an any-number word is not kept (CR 601.2c).
+    TotalDropped,
+    /// A total of mana value is read as one of power, and the reverse (CR 601.2c).
+    TotalPropSwapped,
+    /// A written cap is one more than it says (CR 601.2c).
+    TotalCapPlusOne,
+    /// A cap of the cast X is read as 0 (CR 601.2c, 107.3m).
+    TotalCapXZero,
 }
 
 const KICKED: &str = "a-real-kicked-spell-gives-any-number-of-creatures-indestructible";
+const MV8: &str = "a-real-sorcery-targets-allies-with-total-mana-value-eight-or-less";
+const POW10: &str = "a-real-sorcery-targets-creature-cards-with-total-power-ten-or-less";
+const XCAP: &str = "a-real-creature-destroys-artifacts-and-enchantments-of-total-mana-value-x-or-less";
+const MV10: &str = "a-real-graveyard-creature-returns-artifacts-of-total-mana-value-ten-or-less";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped: CR ids and the scenario stems each must kill on `[expect]`.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::KickedAnyNumberKeepsOne, &["702.33d"], &[KICKED]),
+    (M::TotalDropped, &["601.2c"], &[MV8, POW10, XCAP, MV10]),
+    (M::TotalPropSwapped, &["601.2c"], &[MV8, POW10, XCAP, MV10]),
+    (M::TotalCapPlusOne, &["601.2c"], &[MV8, MV10]),
+    (M::TotalCapXZero, &["601.2c"], &[XCAP]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
     (M::KickedAnyNumberKeepsOne, "gx-front::lower::kicker_branch"),
+    (M::TotalDropped, "gx-front::lower::lanes::m1_t4"),
+    (M::TotalPropSwapped, "gx-front::lower::lanes::m1_t4"),
+    (M::TotalCapPlusOne, "gx-front::lower::lanes::m1_t4"),
+    (M::TotalCapXZero, "gx-front::lower::lanes::m1_t4"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::KickedAnyNumberKeepsOne => "kicked-any-number-keeps-one",
+        M::TotalDropped => "total-dropped",
+        M::TotalPropSwapped => "total-prop-swapped",
+        M::TotalCapPlusOne => "total-cap-plus-one",
+        M::TotalCapXZero => "total-cap-x-zero",
     }
 }
