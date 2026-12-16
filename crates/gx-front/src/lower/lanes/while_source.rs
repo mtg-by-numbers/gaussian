@@ -6,6 +6,7 @@
 //! | `CreateContinuousEffect { duration: WhileOnBattlefield(Source), .. }` | `Continuous { duration: WhileSourceOnBattlefield, .. }` | 611.2b |
 //! | `CreateContinuousEffect { duration: WhileControlled(Source, AbilityController), .. }` | `Continuous { duration: WhileYouControlSource, .. }` | 611.2b, 800.4a |
 //! | `CreateContinuousEffect { duration: WhileMatches { Source, Tapped }, .. }` | `Continuous { duration: WhileSourceTapped, .. }` | 611.2b |
+//! | `CreateContinuousEffect { duration: WhileMatches { Affected, Counters > 0 }, .. }` on one object | `Continuous { duration: WhileAffectedHasCounter(k), .. }` | 611.2b, 122.1 |
 //! | `SetTapped(Zone)` then `CreateContinuousEffect` on `Transition { Before, r }` | `ObjSet::Moved(i)` of the tapped zone set | 608.2c, 611.2c |
 //!
 //! The shared `check_effect` reads the duration. The census names it by kind,
@@ -21,7 +22,9 @@ use super::Hooks;
 use super::m1_thisway::{EFFECT, Swap, with};
 use crate::json::Value;
 use crate::lower::ability::instructions;
-use crate::lower::effects::{while_source, while_source_tapped, while_you_control_source};
+use crate::lower::effects::{
+    while_counter, while_source, while_source_tapped, while_you_control_source,
+};
 use crate::lower::{args, kind, shape};
 
 /// The parser kinds this lane lowers: none of its own (the kind is shared).
@@ -38,13 +41,20 @@ pub const HOOKS: Hooks = Hooks {
 /// belongs to a `CreateContinuousEffect` of the source (CR 611.2b).
 fn exempt(a: &Value, k: &str) -> bool {
     let (key, ours): (&str, fn(&Value) -> bool) = match k {
-        "Duration::WhileOnBattlefield" => ("WhileOnBattlefield", while_source),
-        "Duration::WhileControlled" => ("WhileControlled", while_you_control_source),
-        "Duration::WhileMatches" => ("WhileMatches", while_source_tapped),
+        "Duration::WhileOnBattlefield" => ("WhileOnBattlefield", |a| dur(a, while_source)),
+        "Duration::WhileControlled" => ("WhileControlled", |a| dur(a, while_you_control_source)),
+        "Duration::WhileMatches" => ("WhileMatches", |a| {
+            dur(a, while_source_tapped) || while_counter(a).is_some()
+        }),
         _ => return false,
     };
     let (all, own) = count(a, key, ours);
     own > 0 && all == own
+}
+
+/// Whether the `duration` of the effect `a` is one `ours` accepts.
+fn dur(a: &Value, ours: fn(&Value) -> bool) -> bool {
+    a.get("duration").is_some_and(ours)
 }
 
 /// `n` when it is `Transition { phase: Before, result: r }` read by a
@@ -86,7 +96,7 @@ pub(super) fn tapped_ref(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
 }
 
 /// How many `key` values `v` holds, and how many of them are the duration of
-/// a `CreateContinuousEffect` that `ours` accepts.
+/// a `CreateContinuousEffect` whose arguments `ours` accepts.
 fn count(v: &Value, key: &str, ours: fn(&Value) -> bool) -> (usize, usize) {
     match v {
         Value::Obj(m) => {
@@ -98,9 +108,7 @@ fn count(v: &Value, key: &str, ours: fn(&Value) -> bool) -> (usize, usize) {
                 let (a, b) = count(x, key, ours);
                 t = (t.0 + a, t.1 + b);
             }
-            if kind(v) == Some("CreateContinuousEffect")
-                && args(v).get("duration").is_some_and(ours)
-            {
+            if kind(v) == Some("CreateContinuousEffect") && ours(args(v)) {
                 t.1 += 1;
             }
             t

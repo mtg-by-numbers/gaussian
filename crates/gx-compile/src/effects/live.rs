@@ -20,16 +20,22 @@ use gx_ir::effect::Recipient;
 use gx_ir::filter::ObjSet;
 
 /// `ADD_EFFECT` duration code for `d` (`ce::dur::*`, CR 611.2a, 611.2b).
-pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> u16 {
+///
+/// "While it has a counter" also carries the counter's id in the high byte
+/// (`ce::dur::WHILE_COUNTER`, CR 611.2b, 122.1).
+pub(super) fn dur_code(d: gx_ir::continuous::Duration) -> Result<u16, Refusal> {
     use gx_ir::continuous::Duration as D;
-    match d {
+    Ok(match d {
+        D::WhileAffectedHasCounter(k) => {
+            super::WHILE_COUNTER | u16::from(crate::routine::counter::of(k)?) << 8
+        }
         D::EndOfTurn => super::END_OF_TURN,
         D::Indefinite => super::INDEFINITE,
         D::UntilYourNextTurn => super::UNTIL_YOUR_NEXT_TURN,
         D::WhileSourceOnBattlefield => super::WHILE_ON_BATTLEFIELD,
         D::WhileYouControlSource => super::WHILE_CONTROLLED,
         D::WhileSourceTapped => super::WHILE_TAPPED,
-    }
+    })
 }
 
 /// `ADD_EFFECT` scoped to the set register recorded by an earlier effect

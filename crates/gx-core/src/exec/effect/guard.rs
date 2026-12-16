@@ -27,8 +27,19 @@ use gx_view::ce::part::{Op, Part, Program, layer};
 /// its source (CR 611.2b); `None` when the source's status prevents the
 /// duration from starting (gone from the battlefield, or already untapped for
 /// `WHILE_TAPPED`).
-pub(super) fn while_until(dur_kind: u8, src: u32, status: Option<u16>) -> Option<(u8, u32)> {
+///
+/// `WHILE_COUNTER` needs one scoped object (`lone` is the counter id then):
+/// its `until` is the id, and with no counter on the object the record ends at
+/// the first check (CR 611.2b, 122.1).
+pub(super) fn while_until(
+    dur_kind: u8,
+    (src, lone): (u32, Option<u8>),
+    status: Option<u16>,
+) -> Option<(u8, u32)> {
     use gx_state::event::emit::dur;
+    if dur_kind == dur::WHILE_COUNTER {
+        return lone.map(|id| (dur_kind, u32::from(id)));
+    }
     let st = status?;
     if dur_kind == dur::WHILE_TAPPED && st & zone::status::TAPPED == 0 {
         if !gx_state::mutant::on("while-tapped-begins-untapped") {

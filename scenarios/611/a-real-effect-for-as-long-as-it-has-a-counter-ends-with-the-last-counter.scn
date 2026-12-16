@@ -1,0 +1,87 @@
+# A real land (Oracle id 867dbd5a-c3cf-41ce-980b-c9babc6f30f2) whose activated
+# ability puts a counter on a target creature and makes it another creature
+# type for as long as it has a counter of that kind. Four seats; p1 and p3
+# each control one, and the targets are p2's and p4's creature (Oracle id
+# 52e439d0-a263-4d53-9ae3-fa1f8aa8293e). p2's already has one such counter: the
+# effect holds through a turn change while any counter is left and ends when
+# the last one is removed. p4's leaves the battlefield and comes back as a
+# new object, and a counter put on that object does not bring the effect back
+# (CR 611.2b, 122.1, 400.7).
+scenario a-real-effect-for-as-long-as-it-has-a-counter-ends-with-the-last-counter
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect counter layers multiplayer oracle
+def "Dusk Well" oracle 867dbd5a-c3cf-41ce-980b-c9babc6f30f2
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Dusk Well" as @src1
+card p3 battlefield "Dusk Well" as @src3
+mana p1 {3}{B}
+mana p3 {3}{B}
+card p2 battlefield "Fire Pup" as @pup2 counter shadow 1
+card p4 battlefield "Fire Pup" as @pup4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-subtype @pup2 Wraith
+not-subtype @pup4 Wraith
+
+[actions]
+p1 activate @src1 ability 1 target @pup2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+subtype @pup2 Wraith
+
+[actions]
+p1 pass
+p2 pass
+p3 activate @src3 ability 1 target @pup4
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+subtype @pup4 Wraith
+
+[actions]
+p1 op MOVE @pup4 hand
+p1 op MOVE @pup4 battlefield
+p1 op ADD_COUNTERS @pup4 shadow 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+not-subtype @pup4 Wraith
+subtype @pup2 Wraith
+
+[actions]
+p1 pass-to p2 main1
+p2 op REMOVE_COUNTERS @pup2 shadow 1
+
+[expect]
+subtype @pup2 Wraith
+
+[actions]
+p2 op REMOVE_COUNTERS @pup2 shadow 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+not-subtype @pup2 Wraith

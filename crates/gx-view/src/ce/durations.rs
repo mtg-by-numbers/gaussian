@@ -69,6 +69,15 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
                     .is_some_and(|x| x.status & gx_state::zone::status::TAPPED != 0)
             })
         }
+        // CR 611.2b, 122.1: for as long as the one scoped object, still on the
+        // battlefield, has a counter of kind `until`.
+        (dur::WHILE_COUNTER, _) if !gx_state::mutant::on("while-counter-never-ends") => {
+            !on_bf(rec.scope).is_some_and(|s| {
+                f.slots
+                    .get(s)
+                    .is_some_and(|x| crate::sba_cand::counters_of(f, x, rec.until as u8) > 0)
+            })
+        }
         // CR 400.7, 611.2a: an indefinite record scoped to a single object ends
         // once that object leaves its zone (new incarnation; phasing keeps it,
         // CR 702.26d). Unscoped (`NONE`) and locked-set (`SET..`) records stay

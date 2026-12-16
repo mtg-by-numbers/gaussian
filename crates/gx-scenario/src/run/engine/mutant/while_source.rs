@@ -20,6 +20,10 @@ group! {
     /// `WHILE_TAPPED` still makes an indefinite record when its source is
     /// already untapped on resolution (wrong, CR 611.2b).
     TappedBeginsUntapped,
+    /// "For as long as it has a counter" ends with the turn (wrong, CR 611.2b, 514.2).
+    CounterEndsWithTurn,
+    /// `WHILE_COUNTER` never ends when the last counter goes (wrong, CR 611.2b, 122.1).
+    CounterNeverEnds,
 }
 
 const CONTROL: &str = "a-real-control-effect-for-as-long-as-its-source-stays-ends-when-it-dies";
@@ -35,12 +39,15 @@ const TAPPED_LEAVE: &str =
 const TAPPED_NEVER: &str =
     "a-real-effect-for-as-long-as-its-source-remains-tapped-never-begins-when-untapped-first";
 
+const COUNTER: &str = "a-real-effect-for-as-long-as-it-has-a-counter-ends-with-the-last-counter";
+
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// The `gx_state::mutant::on` name each engine point turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::TappedNeverEnds, "while-tapped-never-ends"),
     (M::TappedBeginsUntapped, "while-tapped-begins-untapped"),
+    (M::CounterNeverEnds, "while-counter-never-ends"),
 ];
 
 /// Claim-scoped: CR ids and the scenario stems each must kill.
@@ -51,6 +58,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TappedEndsWithTurn, &["611.2b"], &[TAPPED_UNTAP]),
     (M::TappedNeverEnds, &["611.2b"], &[TAPPED_UNTAP, TAPPED_LEAVE]),
     (M::TappedBeginsUntapped, &["611.2b"], &[TAPPED_NEVER]),
+    (M::CounterEndsWithTurn, &["611.2b"], &[COUNTER]),
+    (M::CounterNeverEnds, &["611.2b"], &[COUNTER]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -60,6 +69,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::TappedEndsWithTurn, "gx-front::lower::effects"),
     (M::TappedNeverEnds, "gx-view::ce::durations"),
     (M::TappedBeginsUntapped, "gx-core::exec::effect"),
+    (M::CounterEndsWithTurn, "gx-front::lower::effects"),
+    (M::CounterNeverEnds, "gx-view::ce::durations"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.
@@ -69,6 +80,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::ControlledEndsWithTurn => Some("while-controlled-ends-with-turn"),
         M::ControlledIgnoresControl => Some("while-controlled-ignores-control"),
         M::TappedEndsWithTurn => Some("while-tapped-ends-with-turn"),
-        M::TappedNeverEnds | M::TappedBeginsUntapped => None,
+        M::CounterEndsWithTurn => Some("while-counter-ends-with-turn"),
+        M::TappedNeverEnds | M::TappedBeginsUntapped | M::CounterNeverEnds => None,
     }
 }
