@@ -7,6 +7,7 @@
 //! | `TurnRule(Rule::Hexproof)` | `GRANT_RULE #HEXPROOF, #0` | 702.11c |
 //! | `TurnRuleUntilYourNextTurn(Rule::Hexproof)` | `GRANT_RULE #(HEXPROOF \| UNTIL_NEXT_TURN), #0` | 611.2a, 500.1 |
 //! | `TurnRule(Rule::FlashSpells(f))` | `GRANT_RULE #FLASH_FOR, #n` | 601.3e |
+//! | `TurnRule(Rule::CastFromGraveyard(f))` | `GRANT_RULE #CAST_FROM_GRAVE, #n` | 601.3 |
 //! | `GameRule(Rule::NoMaxHandSize)` | `GRANT_RULE #(NO_MAX_HAND \| FOR_GAME), #0` | 402.2 |
 //!
 //! The one instruction records the rule for the ability's controller until the
@@ -65,6 +66,28 @@ pub(super) fn line(r: &Rule, until: bool, t: &mut Text<'_>) -> Result<(), Refusa
             }
             t.lines
                 .push(format!("GRANT_RULE #{}, #{n}", kind::FLASH_FOR));
+            Ok(())
+        }
+        // CR 601.3, 611.2a: casting spells from your graveyard this turn.
+        // `n` is 1 for any spell, or `1 + subtype_id` (2..=255) for one subtype.
+        Rule::CastFromGraveyard(f) => {
+            let n = match f {
+                Filter::Any => 1u8,
+                Filter::Subtype(name) => {
+                    let id = t.st.id(name)?;
+                    u8::try_from(id)
+                        .ok()
+                        .and_then(|x| x.checked_add(1))
+                        .ok_or_else(|| "compile:turn rule subtype".to_owned())?
+                }
+                _ => return Err("engine:turn rule cast filter".to_owned()),
+            };
+            let same = format!("GRANT_RULE #{},", kind::CAST_FROM_GRAVE);
+            if t.lines.iter().any(|l| l.starts_with(&same)) {
+                return Err("engine:turn rule given twice".to_owned());
+            }
+            t.lines
+                .push(format!("GRANT_RULE #{}, #{n}", kind::CAST_FROM_GRAVE));
             Ok(())
         }
         _ => Err("engine:turn rule".to_owned()),

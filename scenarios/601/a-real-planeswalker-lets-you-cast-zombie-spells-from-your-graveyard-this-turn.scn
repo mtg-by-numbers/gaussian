@@ -1,0 +1,119 @@
+# A resolving ability that lets its controller cast spells of one subtype
+# from their graveyard this turn (CR 601.3, 611.2a, 611.2c, 113.7a, 205.3m,
+# 514.2, 702.73a). Four seats. A real planeswalker (Oracle id
+# 4f66489c-5a19-40ad-9126-461fa8231f1b) with 3 loyalty activates its -3
+# ability and goes to the graveyard before it resolves (CR 113.7a). Once it
+# resolves, p1 may cast a Zombie and a Changeling (CR 702.73a) from p1's
+# graveyard at their mana costs, plus a Zombie put there later the same turn
+# (CR 611.2c), never a non-Zombie; p2 gets no permission (CR 109.5); and the
+# permission ends with the turn (CR 514.2).
+scenario a-real-planeswalker-lets-you-cast-zombie-spells-from-your-graveyard-this-turn
+cites 601.3
+source cr-rule 601.3
+seats 4
+format commander
+tag cast graveyard loyalty oracle multiplayer
+def "Stand-in Walker" oracle 4f66489c-5a19-40ad-9126-461fa8231f1b
+def "Stand-in Ghoul" oracle 17ae652c-b1c7-4dde-ae9e-50b9e286776c
+def "Stand-in Rodent" oracle bca13a12-6723-4a5e-8f1b-21646a8b3e7e
+def "Stand-in Mimic" oracle 338f0ab6-f744-4e5a-a358-05e71b93758d
+def "Stand-in Shift" oracle 7ad6be4e-5c3c-4633-a641-beb06e4129b9
+def "Stand-in Bog" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walker counter loyalty 3
+card p1 graveyard "Stand-in Ghoul" as @ghoul1
+card p1 graveyard "Stand-in Rodent" as @rodent
+card p1 graveyard "Stand-in Mimic" as @mimic
+card p1 battlefield "Stand-in Ghoul" as @ghoul_late
+card p1 graveyard "Stand-in Ghoul" as @ghoul_next
+card p1 battlefield "Stand-in Bog" as @b1
+card p1 battlefield "Stand-in Bog" as @b2
+card p1 battlefield "Stand-in Bog" as @b3
+mana p1 {1}{1}{1}{B}{G}
+card p2 graveyard "Stand-in Shift" as @p2_shift
+mana p2 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-turn @ghoul1
+not-castable-turn @rodent
+not-castable-turn @mimic
+
+# Activating -3 removes the last 3 loyalty counters; the planeswalker dies
+# before its ability resolves, yet the permission still takes effect (CR 113.7a).
+[actions]
+p1 activate @walker ability 2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @walker graveyard
+castable-turn @ghoul1
+castable-turn @mimic
+not-castable-turn @rodent
+
+# Casting the Zombie and the Changeling from the graveyard resolves both onto
+# the battlefield at their printed mana costs (CR 601.3, 702.73a).
+[actions]
+p1 cast @ghoul1 as turn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @mimic as turn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+zone @ghoul1 battlefield
+zone @mimic battlefield
+
+# A Zombie put into the graveyard after the ability resolved is castable too
+# (CR 611.2c: a rules-changing continuous effect does not lock its set).
+[actions]
+p1 op DESTROY @ghoul_late
+
+[expect]
+zone @ghoul_late graveyard
+castable-turn @ghoul_late
+
+# Passing priority to p2: p2 did not get the permission (CR 109.5, 601.3).
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-castable-turn @p2_shift
+
+# Normal timing still applies: the permission does not grant flash, so a
+# Zombie creature in the graveyard is not castable during the end step
+# (CR 601.3, 302.1).
+[actions]
+p2 pass-to p1 end
+
+[expect]
+decision p1 priority end
+not-castable-turn @ghoul_next
+
+# Advancing to p1's next turn: the permission ended in the cleanup step
+# (CR 611.2a, 514.2), so the remaining Zombie in the graveyard is no longer
+# castable from it.
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+
+[expect]
+decision p1 priority main1
+not-castable-turn @ghoul_next

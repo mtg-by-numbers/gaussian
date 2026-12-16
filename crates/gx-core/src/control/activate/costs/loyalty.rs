@@ -440,7 +440,11 @@ fn clear_turn_marks_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                             // turn outlasts this one; that turn's start ends it.
                             && !crate::marks::turn_rule::lasts(rec)
                             && !(rec.link == crate::marks::link::DAMAGE_PAIR
-                                && gx_state::mutant::on("damage-pair-survives-turn")))
+                                && gx_state::mutant::on("damage-pair-survives-turn"))
+                            && !(rec.link == crate::marks::link::TURN_RULE
+                                && (rec.value >> 3) & 15
+                                    == u16::from(gx_prog::player_rule::kind::CAST_FROM_GRAVE)
+                                && gx_state::mutant::on("turn-grave-cast-survives-turn")))
                             || (rec.link >= ACT_LIMIT_BIT && rec.value != turn)
                             // Engine point `exhaust-mark-swept-each-turn` (CR
                             // 702.177a): wrong, a spent "only once" mark is

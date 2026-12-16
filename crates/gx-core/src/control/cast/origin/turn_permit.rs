@@ -39,7 +39,51 @@ use gx_state::zone;
 use super::super::{Listing, SlotWalk, operand};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
-use crate::marks::link::CAST_THIS_TURN;
+use crate::marks::link::{CAST_THIS_TURN, TURN_RULE};
+
+/// The land card type bit (02-signature order; CR 305.9).
+const LAND: u16 = 1 << 8;
+
+/// Whether any this-turn cast mark or turn graveyard cast rule is active
+/// for `seat` (CR 601.3, 611.2a).
+#[inline]
+pub(in crate::control::cast) fn any<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    seat: u8,
+) -> bool {
+    crate::marks::any_mark(g, CAST_THIS_TURN) || (prog.has_turn_rules() && has_grave_rule(g, seat))
+}
+
+/// Value mask for matching `CAST_FROM_GRAVE` rows: seat + kind normally,
+/// or kind alone under the `turn-grave-cast-any-seat` mutant (CR 601.3, 109.5).
+#[inline]
+fn grave_rule_mask() -> u16 {
+    if gx_state::mutant::on("turn-grave-cast-any-seat") {
+        0x78u16
+    } else {
+        0x7Fu16
+    }
+}
+
+/// Whether `seat` (or any seat under mutant `turn-grave-cast-any-seat`) holds
+/// a live `TURN_RULE` of `kind::CAST_FROM_GRAVE` (CR 601.3, 611.2a).
+#[cold]
+#[inline(never)]
+fn has_grave_rule<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, seat: u8) -> bool {
+    let mask = grave_rule_mask();
+    let want =
+        crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0) & mask;
+    let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return false;
+    }
+    crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links
+            .get(i)
+            .is_some_and(|rec| rec.link == TURN_RULE && rec.value & mask == want)
+    })
+}
 
 /// Adds to `walk` the graveyard or exile slots of `seat` whose card a live
 /// `CAST_THIS_TURN` row marks for that seat (CR 601.3, 406.3a): the permission
@@ -64,6 +108,100 @@ pub(super) fn slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             if i < rows {
                 mark_row(r.links.get(i), (seat, grave, exile), r.slots, walk);
             }
+        }
+    }
+    if cx.env.derive.prog.has_turn_rules() {
+        grave_rule_slots(cx, seat, walk);
+    }
+}
+
+/// Collects `seat`'s active `CAST_FROM_GRAVE` rules: `(any_spell, subs, count)`.
+fn active_grave_rules(
+    links: &[LinkedAbilityRecord],
+    links_free: &[u32],
+    seat: u8,
+) -> (bool, [u16; 16], usize) {
+    let mut subs = [0u16; 16];
+    let mut n_subs = 0usize;
+    if crate::control::step::none_used(links_free, links.len()) {
+        return (false, subs, 0);
+    }
+    let mask = grave_rule_mask();
+    let want =
+        crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0) & mask;
+    for i in crate::marks::used_rows(links_free, links.len()) {
+        let Some(rec) = links.get(i) else { continue };
+        if rec.link != TURN_RULE || rec.value & mask != want {
+            continue;
+        }
+        let n = ((rec.value >> 7) & 0xFF).max(1);
+        if n == 1 {
+            return (true, subs, 0);
+        }
+        let id = n - 1;
+        if !subs.iter().take(n_subs).any(|&x| x == id)
+            && let Some(cell) = subs.get_mut(n_subs)
+        {
+            *cell = id;
+            n_subs += 1;
+        }
+    }
+    (false, subs, n_subs)
+}
+
+/// Whether `card` passes the active `CAST_FROM_GRAVE` subtype list (CR 601.3,
+/// 205.3m, 702.73a).
+fn grave_card_matches(
+    prog: &dyn gx_view::derive::Program,
+    card: u16,
+    face_keywords: u64,
+    subs: &[u16],
+    no_changeling: bool,
+) -> bool {
+    let face_subs = prog.subtypes(card, 0);
+    let changeling = !no_changeling && face_keywords & gx_view::chars::kw::CHANGELING != 0;
+    subs.iter()
+        .any(|&id| face_subs.contains(&id) || (changeling && prog.is_creature_subtype(id)))
+}
+
+/// Adds to `walk` every non-land, non-token, non-copy card in `seat`'s
+/// graveyard covered by a live `TURN_RULE` of `kind::CAST_FROM_GRAVE`
+/// (CR 601.3, 611.2a, 611.2c, 305.9, 205.3m, 702.73a).
+#[cold]
+#[inline(never)]
+fn grave_rule_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    walk: &mut SlotWalk,
+) {
+    // Wrong on purpose under a mutant: the turn graveyard rule is ignored.
+    if gx_state::mutant::on("turn-grave-cast-ignored") {
+        return;
+    }
+    let r = cx.g.regions();
+    let (any_spell, subs, n_subs) = active_grave_rules(r.links, r.links_free, seat);
+    if !any_spell && n_subs == 0 {
+        return;
+    }
+    let any_sub = any_spell || gx_state::mutant::on("turn-grave-cast-any-subtype");
+    let no_changeling = gx_state::mutant::on("turn-grave-cast-no-changeling");
+    let prog = cx.env.derive.prog;
+    let grave = zone::graveyard(usize::from(seat));
+    let sub_slice = subs.get(..n_subs).unwrap_or(&[]);
+    for &si in zone::segment(r.order, r.zones, r.index, grave) {
+        let Some(slot) = r.slots.get(usize::from(si)) else {
+            continue;
+        };
+        if slot.status & (zone::status::TOKEN | zone::status::COPY) != 0 {
+            continue;
+        }
+        let face = prog.face(slot.card, 0);
+        // CR 305.9: a land card can never be cast as a spell.
+        if face.types & LAND != 0 {
+            continue;
+        }
+        if any_sub || grave_card_matches(prog, slot.card, face.keywords, sub_slice, no_changeling) {
+            walk.insert(si);
         }
     }
 }
@@ -114,7 +252,8 @@ pub(super) fn push<
     sink: &mut Sink,
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
-    if cx.env.derive.prog.face(card, 0).no_cost {
+    let face = cx.env.derive.prog.face(card, 0);
+    if face.no_cost || face.types & LAND != 0 {
         return true;
     }
     if !castable(cx, seat, (slot, card), memo).unwrap_or(false) {
