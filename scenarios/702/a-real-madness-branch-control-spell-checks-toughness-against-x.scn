@@ -1,0 +1,61 @@
+# Four seats. Targeted Madness CostBranch with {X} (CR 702.35a-b, 107.3a, 118.9):
+# Oracle id b8647f54-f50b-4bc6-bd44-fda25ef189fa ({2}{U}{U}, madness {X}{U}{U})
+# cast via madness with X = 3 targeting p2's 4/3 (02d50c11-51e3-4b3f-bf3d-3b1775d514f6,
+# toughness 3 > 2) gains control of it because its madness cost was paid.
+scenario a-real-madness-branch-control-spell-checks-toughness-against-x
+cites 702.35 702.35a 702.35b
+source cr-rule 702.35b
+seats 4
+format commander
+tag keyword madness oracle
+def "Pit Hound" oracle 64aa732c-d939-48c7-b1d6-c73fa1eedb40
+def "Mind Claim" oracle b8647f54-f50b-4bc6-bd44-fda25ef189fa
+def "Stand-in Wurm" oracle 02d50c11-51e3-4b3f-bf3d-3b1775d514f6
+
+[setup]
+card p1 battlefield "Pit Hound" as @hound
+card p1 hand "Mind Claim" as @claim
+card p2 battlefield "Stand-in Wurm" as @wurm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {3}{U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hound discard @claim
+
+[expect]
+zone @claim exile
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose 3
+p1 choose @wurm
+
+[expect]
+new-object @claim
+zone @claim stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @claim graveyard
+controller @wurm p1

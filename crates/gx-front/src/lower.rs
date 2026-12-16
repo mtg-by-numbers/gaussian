@@ -98,6 +98,7 @@ pub mod untap_next;
 // M1L.
 pub mod replace;
 mod replace_counter;
+mod replace_dies;
 mod replace_from;
 mod replace_then;
 // Wave 12.
@@ -595,6 +596,7 @@ pub(crate) fn judge_as(
                 && !((grant_ok || replace_ok) && k == "ReplacementActive::Battlefield")
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
+                && !costred::exempt(a, k)
                 && !lossactive::exempt(a, k)
                 && !token_may::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)

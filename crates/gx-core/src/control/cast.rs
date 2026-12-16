@@ -166,8 +166,48 @@ fn spell_of<'p, G: EmitStore>(
     prog: &'p dyn gx_view::derive::Program,
     slot: u16,
 ) -> Option<Spell<'p>> {
+    origin::madness::spell_of(g, prog, slot)
+}
+
+/// [`spell_of`] for the frame's context: the madness `{X}` read only when the
+/// program has a madness card (`Env::has_madness`).
+fn spell_for<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    prog: &'p dyn gx_view::derive::Program,
+    slot: u16,
+) -> Option<Spell<'p>> {
+    if cx.env.has_madness {
+        spell_of(cx.g, prog, slot)
+    } else {
+        plain_spell_of(cx.g, prog, slot)
+    }
+}
+
+/// The frame's spell: at `stage::PROPOSE` the face named by `face` (601.2a).
+fn frame_spell<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, 'p, J, L, G, C>,
+    f: FrameRef,
+    slot: u16,
+    face: u32,
+) -> Option<Spell<'p>> {
+    let prog = cx.env.derive.prog;
+    if f.pc != stage::PROPOSE {
+        spell_for(cx, prog, slot)
+    } else if cx.env.has_madness {
+        origin::madness::spell_at(cx.g, prog, slot, face)
+    } else {
+        faces::spell_at(cx.g, prog, slot, face as u8)
+    }
+}
+
+/// [`spell_of`] for a program with no madness card (`Env::has_madness` false).
+fn plain_spell_of<'p, G: EmitStore>(
+    g: &mut G,
+    prog: &'p dyn gx_view::derive::Program,
+    slot: u16,
+) -> Option<Spell<'p>> {
     let (card, face) = {
-        let s = g.regions().slots.get(slot as usize).copied()?;
+        let s = g.regions().slots.get(slot as usize)?;
         (s.card, s.face)
     };
     prog.spell(card, face)
@@ -370,11 +410,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let o = obj(cx, f);
     // 601.2a: before the spell moves, the frame names the face cast.
     let face = cx.read(at + FACE, 2) as u32;
-    let spell = if f.pc == stage::PROPOSE {
-        faces::spell_at(cx.g, prog, o.slot, face as u8)
-    } else {
-        spell_of(cx.g, prog, o.slot)
-    };
+    let spell = frame_spell(cx, f, o.slot, face);
     let Some(spell) = spell else {
         return abandon(cx, f);
     };
@@ -550,7 +586,10 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 601.2b, 118.9: a spell cast by its alternative cost designates
         // which one (D-ARCH1 rule 2); the stack object keeps it through the
         // carry mask when it resolves into a permanent.
-        if fl & flag::ALT != 0 || origin::escape::cast_with(cx.g, cx.env.derive.prog, o) {
+        if fl & flag::ALT != 0
+            || origin::escape::cast_with(cx.g, cx.env.derive.prog, o)
+            || (cx.env.has_madness && origin::madness::cast_with(cx.g, o))
+        {
             origin::designate_alt(cx, o)?;
         }
         // `cause` is the zone the spell was cast from (03 `CastCommitted`).
@@ -611,7 +650,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let prog = cx.env.derive.prog;
     let o = obj(cx, f);
     let i = cx.read(f.at as usize + CURSOR, 1) as usize;
-    let Some(spell) = spell_of(cx.g, prog, o.slot) else {
+    let Some(spell) = spell_for(cx, prog, o.slot) else {
         return Ok(());
     };
     // CR 601.2c, 107.3a: a word X bounds takes no `DONE` below X and no
@@ -704,7 +743,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .to_u32()
     };
     let prog = cx.env.derive.prog;
-    let spell = spell_of(cx.g, prog, o.slot);
+    let spell = spell_for(cx, prog, o.slot);
     let spec = splice::spec_at(cx.g, prog, o, spell.as_ref(), usize::from(i));
     let Some(spec) = spec else {
         return Err(StepError::OutOfRange);

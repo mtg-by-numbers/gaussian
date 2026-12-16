@@ -1,0 +1,54 @@
+# Four seats. A creature that grants its controller's flying creatures "spells
+# your opponents cast that target this creature cost {2} more" (CR 613.1f,
+# 113.10, 601.2f; real card, Oracle id aab55af7-8084-47b6-910f-75a75a6313a4) taxes
+# a spell an opponent casts at one of those creatures, and no other spell: not
+# one at a creature without flying, not one at an opponent's own flying creature.
+# p2 holds {G} x 8 and three {G} pumps (Oracle id 5748ebf1-24e3-499d-ab7c-c2cebd462a24):
+# at the ground creature it costs {G}, at p2's own flier {G}, at p1's flier {G}{2}.
+scenario a-real-spell-an-opponent-casts-at-a-flying-creature-costs-two-more
+cites 601.2f
+source cr-rule 601.2f
+seats 4
+format commander
+tag cast cost oracle multiplayer
+def "Stand-in Granter" oracle aab55af7-8084-47b6-910f-75a75a6313a4
+def "Stand-in Flier" oracle 6bc14f1e-1df8-4e72-b05a-a848faa3b080
+def "Stand-in Cub" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+def "Stand-in Pump" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Stand-in Granter" as @granter
+card p1 battlefield "Stand-in Flier" as @flier
+card p1 battlefield "Stand-in Cub" as @cub
+card p2 battlefield "Stand-in Flier" as @own
+card p2 hand "Stand-in Pump" as @a
+card p2 hand "Stand-in Pump" as @b
+card p2 hand "Stand-in Pump" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+mana p2 {G}{G}{G}{G}{G}{G}{G}{G}
+
+[actions]
+p2 cast @a target @cub
+
+[expect]
+zone @a stack
+pool p2 7
+
+[actions]
+p2 cast @b target @own
+
+[expect]
+zone @b stack
+pool p2 6
+
+[actions]
+p2 cast @c target @flier
+
+[expect]
+zone @c stack
+pool p2 3

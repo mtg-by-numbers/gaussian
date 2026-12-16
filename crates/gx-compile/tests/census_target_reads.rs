@@ -186,12 +186,10 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
 
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
-        Filter::AllOf(v) | Filter::AnyOf(v) => {
-            for x in v {
-                filter(x, seen);
-            }
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
+        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => {
+            filter(x, seen)
         }
-        Filter::Not(x) | Filter::AttachedToMatching(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
@@ -314,7 +312,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         }
         Cond::Paid(_) | Cond::Kicked | Cond::KickedWith(_) | Cond::GiftPromised => {}
         Cond::OpponentHasMore(m) => measure(m, seen),
-        Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
+        Cond::Monarch(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters | Cond::SubjectCounters(..) => {}
         Cond::EventSubjectIs(f) => filter(f, seen),
@@ -495,12 +493,15 @@ fn effect(e: &Effect, seen: &mut Seen) {
         }
         Effect::MayByElse(p, arms) => {
             player_ref(*p, seen);
-            effects(&arms[0], seen);
-            effects(&arms[1], seen);
+            arms.iter().for_each(|v| effects(v, seen));
+        }
+        Effect::GainControlThen(p, o, v) => {
+            player_ref(*p, seen);
+            obj_ref(*o, seen);
+            effects(v, seen);
         }
         Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
-            effects(&arms[0], seen);
-            effects(&arms[1], seen);
+            arms.iter().for_each(|v| effects(v, seen))
         }
         Effect::ChooseAmong(lists) => lists.iter().for_each(|v| effects(v, seen)),
         Effect::Intervening(c) => cond(c, seen),
@@ -523,12 +524,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             }
             Discard::AnyNumber => {}
             Discard::Objects(s) => obj_set(s, seen),
-            Discard::ChosenFromHand {
-                chooser,
-                from,
-                filter: f,
-                ..
-            } => {
+            Discard::ChosenFromHand { chooser, from, filter: f, .. } => {
                 player_ref(*chooser, seen);
                 player_ref(*from, seen);
                 filter(f, seen);

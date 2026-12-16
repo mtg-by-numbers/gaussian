@@ -1,0 +1,42 @@
+# A static that raises every creature of its own name while an opponent controls
+# a red permanent that is not a token applies (CR 604.2, 611.3a): a real 3/3
+# (Oracle id 78171447-1bc8-4588-b427-5b82701324c5) and a second copy of it each
+# have an open gate while the third seat's real red 2/2 (Oracle id
+# ee969637-a20e-4163-97c0-9fd5cb17b741) is there, and each static raises both
+# copies by one (CR 613.4c, layer 7c), so both are 5/5. The bonus ends when the
+# red creature is destroyed.
+scenario a-real-same-named-static-applies-while-an-opponent-controls-a-red-permanent
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers oracle
+engine-only "the removal is an op: how the red creature leaves is not what the gate reads"
+def "Twin Guard" oracle 78171447-1bc8-4588-b427-5b82701324c5
+def "Red Pawn" oracle ee969637-a20e-4163-97c0-9fd5cb17b741
+
+[setup]
+card p1 battlefield "Twin Guard" as @first
+card p2 battlefield "Twin Guard" as @second
+card p3 battlefield "Red Pawn" as @red
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @first 5
+toughness @first 5
+power @second 5
+toughness @second 5
+
+[actions]
+p1 op DESTROY @red
+
+[expect]
+power @first 3
+toughness @first 3
+power @second 3
+toughness @second 3

@@ -22,6 +22,7 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Rela
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
+mod dies_rider;
 mod from;
 mod token_rows;
 pub mod turn;
@@ -663,28 +664,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             kind: dk,
             to,
         } => redirect(sources, objects, players.as_ref(), *dk, *to)?,
-        Repl::DiesExileInstead { objects, .. } => {
-            let want = Filter::AllOf(vec![
-                Filter::Type(CardType::Creature),
-                Filter::Controller(Relation::Opponent),
-                Filter::Not(Box::new(Filter::Token)),
-            ]);
-            if *objects != want {
-                return Err("engine:replacement objects".into());
-            }
-            let rider = out.iter().filter(|d| routine::is_rider(d.routine)).count();
-            let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
-            ReplDef {
-                kind: kind::ZONE_MOVE,
-                zq: DIE,
-                qualifier: qual::ANY,
-                class: class::OTHER,
-                flags: 0,
-                routine: routine::code(routine::EXILE_RIDER, rider),
-                affected: filter::OPPONENT_NONTOKEN_CREATURE,
-                source: filter::ANY,
-            }
-        }
+        Repl::DiesExileInstead { objects, .. } => dies_rider::def(objects, out)?,
         Repl::PreventDamageCounters {
             objects,
             kind: dk,

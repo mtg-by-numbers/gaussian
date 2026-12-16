@@ -1,0 +1,65 @@
+# Four seats. Madness CostBranch with {X} (CR 702.35a-c, 107.3a, 118.9):
+# Oracle id a1fc4269-f3e4-4a59-849d-aa1727eef23a ({3}{B}{B}, madness {X}{B}{B})
+# discarded via 64aa732c-d939-48c7-b1d6-c73fa1eedb40 and cast for madness with
+# X = 4 creates 4 Zombie tokens and gains 4 life instead of 3 or 0.
+scenario a-real-madness-branch-spell-uses-announced-x-when-cast-for-madness
+cites 702.35 702.35a 702.35b 702.35c
+source cr-rule 702.35b
+seats 4
+format commander
+tag keyword madness oracle
+def "Pit Hound" oracle 64aa732c-d939-48c7-b1d6-c73fa1eedb40
+def "Grave Tide" oracle a1fc4269-f3e4-4a59-849d-aa1727eef23a
+
+[setup]
+card p1 battlefield "Pit Hound" as @hound
+card p1 hand "Grave Tide" as @mad
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {4}{B}{B}
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @hound discard @mad
+
+[expect]
+zone @mad exile
+count p1 graveyard 0
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 4
+
+[expect]
+new-object @mad
+zone @mad stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mad graveyard
+life p1 44
+count p1 battlefield 5

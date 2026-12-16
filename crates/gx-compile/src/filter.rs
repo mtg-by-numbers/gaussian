@@ -215,6 +215,13 @@ fn relation_lit(owner: bool, r: Relation, neg: bool) -> Result<Lit, Refusal> {
         (false, Relation::TargetPlayer(k)) => relation::controlled_by_target(k, neg),
         (false, Relation::DefendingPlayerOfSource) => Ok(Lit::Atom(atom::DEFENDING_PLAYER, op, 1)),
         (true, Relation::DefendingPlayerOfSource) => Err("engine:defending player owner".into()),
+        // CR 303.4, 701.3a: the player the source Aura is attached to.
+        // Wrong compile (CR 303.4, 109.5): the Aura's controller.
+        (false, Relation::EnchantedPlayer) if crate::toggle::on("enchanted-controls-reads-you") => {
+            Ok(Lit::Patch(relation_patch(Relation::You, false, neg)))
+        }
+        (false, Relation::EnchantedPlayer) => Ok(Lit::Atom(atom::ENCHANTED_PLAYER, op, 1)),
+        (true, Relation::EnchantedPlayer) => Err("engine:enchanted player owner".into()),
         (false, Relation::EventSubject) => Ok(Lit::Atom(atom::EVENT_PLAYER, op, 1)),
         (true, Relation::EventSubject) => Err(EVENT_PLAYER_SITE.into()),
         (false, Relation::OpponentSeat(i)) => {
@@ -490,6 +497,8 @@ pub(super) fn literal(
             sig_lit(sig::CAST_FROM + zone_code(*z), neg)
         }
         Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
+        // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
+        Filter::HasTargetMatching(_) => return Err("engine:filter spell targets site".into()),
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
         }
@@ -625,14 +634,29 @@ pub fn compile_regs(
     compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
 }
 
-/// [`compile_regs`] for the set an `Effect::Meld` chooses from (CR 701.42a): the
-/// one site where `Filter::Named` compiles, to the meld-partner atom.
+/// [`compile_regs`] for the set an `Effect::Meld` chooses from (CR 701.42a):
+/// `Filter::Named` compiles to the meld-partner atom.
 pub fn compile_partner(f: &Filter, st: &Subtypes) -> Result<pf::Filter, Refusal> {
     let sx = Scratch {
         partner: true,
         ..Scratch::default()
     };
     compile_in(f, Site::Routine, st, fills::ROUTINE, &sx)
+}
+
+/// [`compile_with`] for a meld card's condition filter naming its own meld
+/// partner (CR 701.42b): `Filter::Named` compiles to the meld-partner atom.
+pub fn compile_partner_with(
+    f: &Filter,
+    site: Site,
+    st: &Subtypes,
+    fills: u16,
+) -> Result<pf::Filter, Refusal> {
+    let sx = Scratch {
+        partner: true,
+        ..Scratch::default()
+    };
+    compile_in(f, site, st, fills, &sx)
 }
 
 fn build(f: &Filter, site: Site, st: &Subtypes, sx: &Scratch<'_>) -> Result<pf::Filter, Refusal> {

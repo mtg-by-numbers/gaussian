@@ -908,7 +908,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
   under it at an `[expect]` fact, on cases that play real cards.
 
 <details>
-<summary>Templates, 8 rows</summary>
+<summary>Templates, 10 rows</summary>
 
 | Template | CR | Cards | Facts | Wrong engine |
 |---|---|---|---|---|
@@ -920,6 +920,8 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 | `crewed-size` | 301.7b, 702.122a, 611.2a | Vehicles with printed P/T and one Crew ability | `has-type creature`, printed `stats`, `not-type creature` next turn | `VehicleSizeDropped` |
 | `flashback-exile` | 702.34a | instants and sorceries with a mana flashback cost, countered on the stack | `zone exile`, empty graveyard | `FlashbackStaysInGraveyard` |
 | `untap-lock` | 502.3, 611.2a | spells that lock a permanent's next untap step, paired with a control Aura | `tapped` after both the former and new controller's untap steps | `SkipUntapPinsController` |
+| `borrowed-permanent` | 701.21a, 109.5, 603.3a | creatures with Blitz, a self-sacrifice activation or a dies trigger, owned by one seat and controlled by another | owner's graveyard on sacrifice, controller's life or hand change, stolen Blitz creature stays | `SacrificeCostToController`, `BlitzSacksStolen`, `StolenTriggerForOwner` |
+| `that-player` | 603.2 | permanents with a step, cast or zone-change trigger acting on `"that player"` | triggering seat's life or hand changes, the other three seats untouched | `EventSubjectPlayerUnfilled` |
 
 </details>
 

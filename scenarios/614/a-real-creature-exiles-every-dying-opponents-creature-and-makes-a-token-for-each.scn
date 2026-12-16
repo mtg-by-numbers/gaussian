@@ -1,0 +1,44 @@
+# Four seats. A real permanent (Oracle id 0523e271-5e0b-4e4b-9eac-86f915d18952):
+# if a creature an opponent controls would die, exile it instead; when you do,
+# create a token. Two opponents' creatures, a third opponent's creature token and
+# the controller's own creature are destroyed at once: each opposing creature, the
+# token included, is exiled and the controller makes one token for each; their own
+# creature dies as usual (CR 614.1a, 614.6, 700.4, 111.1).
+scenario a-real-creature-exiles-every-dying-opponents-creature-and-makes-a-token-for-each
+cites 614.1a 614.6
+source cr-rule 614.6
+seats 4
+format commander
+engine-only "the deaths are one destroy op over four seats' creatures: a cast would only add the cast to a replacement the death meets"
+tag replace token oracle multiplayer
+def "Stand-in Huntmaster" oracle 0523e271-5e0b-4e4b-9eac-86f915d18952
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Huntmaster" as @head
+card p1 battlefield "Moss Bear" as @own
+card p2 battlefield "Moss Bear" as @a
+card p3 battlefield "Moss Bear" token as @tok
+card p4 battlefield "Moss Bear" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a @tok @own @c
+
+[expect]
+stale @a
+stale @tok
+stale @c
+count p2 exile 1
+count p4 exile 1
+count p2 graveyard 0
+count p3 graveyard 0
+count p4 graveyard 0
+count p1 graveyard 1
+count p1 battlefield 4
+tokens p1 3 creature

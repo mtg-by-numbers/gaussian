@@ -38,6 +38,9 @@ group! {
     /// A static's "committed a crime this turn" has a minimum of zero, so it
     /// holds with no crime (wrong, CR 611.3a, 700.13).
     TallyStaticNoMinimum,
+    /// "A creature enchanted player controls" lowers as "a creature you
+    /// control": the Aura's own controller (wrong, CR 303.4, 109.5).
+    EnchantedControlsReadsYou,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -98,6 +101,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-reads-the-toughness-of-the-card-it-exiled"],
     ),
     (
+        M::EnchantedControlsReadsYou,
+        &["302.4c"],
+        &["a-curse-shrinks-only-the-creatures-the-enchanted-player-controls"],
+    ),
+    (
         M::TallyStaticReadsDescended,
         &["700.13"],
         &["a-real-static-bonus-holds-while-a-crime-is-committed-this-turn"],
@@ -121,6 +129,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MovedPropertyReadsSource, "gx-compile::routine::arith"),
     (M::TallyStaticReadsDescended, "gx-front::lower::statics::cond"),
     (M::TallyStaticNoMinimum, "gx-front::lower::statics::cond"),
+    (M::EnchantedControlsReadsYou, "gx-compile::filter"),
+    // The seat the atom reads is filled in `gx-view` (a static's scope).
+    (M::EnchantedControlsReadsYou, "gx-view::chars"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -137,6 +148,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::MovedPropertyReadsSource => "moved-property-reads-source",
         M::TallyStaticReadsDescended => "tally-static-reads-descended",
         M::TallyStaticNoMinimum => "tally-static-no-minimum",
+        M::EnchantedControlsReadsYou => "enchanted-controls-reads-you",
     }
 }
 
@@ -231,6 +243,7 @@ impl super::Mutation {
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
+            Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::CrCompileCountersWhole(m) => Some(super::cr_compile_counters_whole::toggle(m)),
             Self::CrCompilePersist(m) => Some(super::cr_compile_persist::toggle(m)),
@@ -255,6 +268,7 @@ impl super::Mutation {
             Self::CrLeftC(m) => super::cr_left_c::toggle(m),
             Self::CrLeftB(m) => super::cr_left_b::toggle(m),
             Self::Cr702RealB(m) => super::cr_702_real_b::toggle(m),
+            Self::CrRealKwC(m) => super::cr_real_kw_c::toggle(m),
             Self::PutEffect(m) => Some(super::put_effect::toggle(m)),
             Self::M1T5(m) => super::m1_t5::toggle(m),
             Self::Cr711Real(m) => super::cr_711_real::toggle(m),

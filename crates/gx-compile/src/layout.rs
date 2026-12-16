@@ -115,8 +115,7 @@ pub struct AbilityRow {
     /// How many modes it chooses one of as it is activated (CR 602.2b,
     /// 700.2a); 0 when it is not modal.
     pub modes: u8,
-    /// A modal ability's first target index of each mode, then the total
-    /// (CR 700.2c); empty when it is not modal.
+    /// A modal ability's first target index of each mode, then the total (CR 700.2c); empty if not modal.
     pub mode_targets: Vec<u8>,
     /// Its target-count mask: words an announced X bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
@@ -415,9 +414,10 @@ pub struct Row {
     /// `fused::AFTERMATH` (2) when its right half has aftermath (CR 702.102a,
     /// 702.127a); `gx_view::ce::part::split::{FUSE, AFTERMATH}`.
     pub split: u8,
-    /// Its madness cost (CR 702.35a; [`crate::cycling::madness`],
-    /// `Program::madness_cost`); `None` without madness.
+    /// Its madness cost (CR 702.35a; [`crate::cycling::madness`], `Program::madness_cost`); `None` without.
     pub madness: Option<Pips>,
+    /// Its madness cost's `{X}` count (CR 702.35a, 107.3a; `Program::madness_x`); 0 without.
+    pub madness_x: u8,
     /// Its bestow cost (CR 702.103a; [`crate::bestow`]).
     pub bestow: Option<crate::bestow::Bestow>,
     /// The tallies its spell routine compares with a constant (`Compiled::tally`).

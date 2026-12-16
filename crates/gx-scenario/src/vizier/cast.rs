@@ -45,6 +45,22 @@ fn back_modes<'a>(i: CastInfo, ms: &[u32], buf: &'a [u32; 1]) -> Result<&'a [u32
     }
 }
 
+/// The `cast` verb's arguments: the card, and the copy of a prepared permanent's
+/// prepare spell named `as prepared` (CR 723.3c) or the face and mode `plan` chose.
+fn cast_args(h: &str, (face, mode): (u8, u8), prepared: bool) -> Vec<Arg> {
+    let mut args = vec![Arg::Handle(h.to_string())];
+    if prepared {
+        args.extend([Arg::Word("as".into()), Arg::Word("prepared".into())]);
+        return args;
+    }
+    for (k, v) in [("face", face), ("cast-as", mode)] {
+        if v != 0 {
+            args.extend([Arg::Word(k.into()), Arg::Int(i64::from(v))]);
+        }
+    }
+    args
+}
+
 fn ok<T>(r: Option<Result<T, RunRefusal>>) -> Result<T, Refusal> {
     r.ok_or_else(|| Refusal::fault("no game"))?
         .map_err(|e| match e {
@@ -266,6 +282,7 @@ impl Driver<'_> {
             divisions,
             hold,
             back,
+            prepared,
             ..
         } = a
         else {
@@ -294,12 +311,7 @@ impl Driver<'_> {
         if info.0 == L::NORMAL {
             (face, mode) = info.4;
         }
-        let mut args = vec![Arg::Handle(h.clone())];
-        for (k, v) in [("face", face), ("cast-as", mode)] {
-            if v != 0 {
-                args.extend([Arg::Word(k.into()), Arg::Int(i64::from(v))]);
-            }
-        }
+        let mut args = cast_args(&h, (face, mode), *prepared);
         let hm = prep.is_some();
         let defer_mana = hm || self.next_pays_or_cancels(at, *by);
         if hm {
@@ -451,17 +463,14 @@ impl Driver<'_> {
         Ok(true)
     }
 
-    /// A lone player target for a spell with no target slot is corpus skew.
-    fn untargeted_player(&mut self, h: &str, targets: &[Target], ti: usize) -> Result<(), Refusal> {
-        if let ([Target::Player(_)], 0) = (targets, ti)
-            && self.eng.spell_target_slots(h) == Some(0)
-        {
-            return Err(Refusal::unsupported(
-                "corpus:untargeted-spell-target",
-                "a player target for a spell with no target",
-            ));
+    /// A lone player target for a spell with no target slot is never posed:
+    /// there is nothing to choose (CR 601.2c) and it changes no game state, so
+    /// the fixture's extra word is counted as used.
+    fn untargeted_player(&mut self, h: &str, targets: &[Target], ti: usize) -> usize {
+        match (targets, ti) {
+            ([Target::Player(_)], 0) if self.eng.spell_target_slots(h) == Some(0) => 1,
+            _ => ti,
         }
-        Ok(())
     }
 
     fn entwine_consumed(&mut self, h: &str, sp: &[u32], m0: u8) -> Result<bool, Refusal> {
@@ -556,7 +565,7 @@ impl Driver<'_> {
             return Err(Refusal::illegal("the extra cost cannot be paid"));
         }
         check_unused_choices(choices, &used, ks)?;
-        self.untargeted_player(h, targets, ti)?;
+        let ti = self.untargeted_player(h, targets, ti);
         unused_spell_choice(mi < sp.len(), ti < targets.len(), xl.is_some())?;
         if ci < costs.len() {
             return Err(Refusal::unsupported("action:cast-cost-choice", "cast cost"));

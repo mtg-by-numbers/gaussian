@@ -474,6 +474,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::AttacksDefender { .. }
         | T::AttacksPlayer { .. }
         | T::AttacksEachDefender { .. }
+        | T::AttacksEnchantedPlayer { .. }
         | T::AttacksWith { .. } => attack_parts(ev)?,
     })
 }
@@ -519,6 +520,11 @@ fn attack_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
             if *opponents { seat::OTHERS } else { 0 } | if *walkers { seat::WALKERS } else { 0 },
             attackers,
         ),
+        // CR 508.3b, 303.4, 701.3a: only the seat the source is attached to is
+        // the defender; `gx-core::trigger::attack` reads the attachment.
+        T::AttacksEnchantedPlayer { attackers, .. } => {
+            (On::Attacks, seat::ENCHANTED_DEFENDER, attackers)
+        }
         T::AttacksWith {
             players, attackers, ..
         } => (

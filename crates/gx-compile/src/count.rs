@@ -595,6 +595,7 @@ fn walk(f: &Filter, c: &mut ZoneCount, st: &Subtypes) -> Result<(), Refusal> {
                 Relation::EventSubject => return Err(crate::filter::EVENT_PLAYER_SITE.into()),
                 Relation::OpponentSeat(_) => return Err("engine:opponent seat count".into()),
                 Relation::Bound(_) => return Err("engine:bound player count".into()),
+                Relation::EnchantedPlayer => return Err("engine:enchanted player count".into()),
                 Relation::DefendingPlayerOfSource => {
                     return Err("engine:defending player count".into());
                 }

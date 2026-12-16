@@ -1,0 +1,30 @@
+# Boast abilities (CR 702.142b): an effect that refers to boast abilities
+# refers to those alone. A real creature (Oracle id 06b77a80-4968-4385-960a-fb66bb4faa94)
+# makes boast abilities its controller activates cost {1} less for each Dragon
+# that player controls. P1 also controls a real changeling, which is a Dragon
+# (4e779540-e667-457e-9071-4cbbd777d9a9), whose pump ability ({1}{B}) is not a
+# boast ability: with one black mana it is not offered. A wrong engine that
+# applies the reduction to every activated ability offers it. Four seats.
+scenario a-real-boast-cost-reduction-leaves-other-abilities-alone
+cites 702.142b
+source cr-rule 702.142b
+seats 4
+format commander
+tag keyword activated cost oracle multiplayer
+def "Stand-in Berserker" oracle 06b77a80-4968-4385-960a-fb66bb4faa94
+def "Stand-in Shifter" oracle 4e779540-e667-457e-9071-4cbbd777d9a9
+def "Black Mire" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Berserker" as @bers
+card p1 battlefield "Stand-in Shifter" as @shift
+card p1 battlefield "Black Mire" as @mire
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @shift 0

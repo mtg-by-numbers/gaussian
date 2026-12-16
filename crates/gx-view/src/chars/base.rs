@@ -185,16 +185,24 @@ pub(super) fn stack_mana_value(
     }
 }
 
-/// How many `{X}` the cost of copiable values `copy` has (CR 107.3a): read
-/// only for a spell with an X on the stack. At least 1, so an X set for a
-/// face whose row counts none still counts once.
+/// How many `{X}` the cost of copiable values `copy` has (CR 107.3a, 118.9c,
+/// 202.3e): read only for a spell with an X on the stack. At least 1 so an X
+/// set for a face whose row counts none still counts once, except when the X
+/// belongs only to an alternative madness cost (`s.x == 0`, `madness_x != 0`):
+/// an alternative cost does not change a spell's mana value (CR 118.9c).
 fn x_times(prog: &dyn Program, copy: u32) -> u8 {
     let face = copy_val::face(copy);
     if face & copy_val::PROFILE != 0 {
         return 1;
     }
-    prog.spell(copy_val::card(copy), face)
-        .map_or(1, |s| s.x.max(1))
+    let card = copy_val::card(copy);
+    prog.spell(card, face).map_or(1, |s| {
+        if s.x == 0 && prog.madness_x(card, face) != 0 {
+            0
+        } else {
+            s.x.max(1)
+        }
+    })
 }
 
 #[cfg(test)]
@@ -218,5 +226,30 @@ mod tests {
             assert_eq!(chosen_size(&f, &NoProgram, si), None);
         }
         assert_eq!(chosen::LINK_READS.load(Ordering::Relaxed), 0);
+    }
+
+    /// CR 118.9c, 202.3e: an `{X}` in a madness alternative cost does not add
+    /// X to the spell's mana value on the stack when its printed cost has none.
+    #[test]
+    fn madness_x_does_not_add_to_stack_mana_value() {
+        struct P;
+        impl Program for P {
+            fn face(&self, _: u16, _: u8) -> crate::ce::part::Face {
+                crate::ce::part::Face {
+                    mana_value: 5,
+                    ..NoProgram.face(0, 0)
+                }
+            }
+            fn spell(&self, _: u16, _: u8) -> Option<gx_prog::spell::Spell<'_>> {
+                Some(gx_prog::spell::Spell::EMPTY)
+            }
+            fn madness_x(&self, _: u16, _: u8) -> u8 {
+                1
+            }
+        }
+        let mut s = Store::EMPTY.slots[0];
+        s.cast_x = 4;
+        let copy = copy_val::pack(1, 0, 0);
+        assert_eq!(stack_mana_value(5, &s, zone_bit::STACK, &P, copy), 5);
     }
 }

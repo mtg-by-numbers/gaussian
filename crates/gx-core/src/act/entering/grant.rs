@@ -38,6 +38,7 @@
 
 use gx_prog::enter::{Grant, grant_flags};
 use gx_prog::filter::{ObjectSubtypes, object_subtypes};
+use gx_prog::spell::tally;
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, status};
@@ -397,7 +398,10 @@ impl<'a> Granters<'a> {
         G::Derived: Buffer,
     {
         for gi in 0..self.n {
-            let Some(&Granter { slot, grants, .. }) = self.list.get(gi) else {
+            let Some(&Granter {
+                ctl, slot, grants, ..
+            }) = self.list.get(gi)
+            else {
                 continue;
             };
             for (k, gr) in grants.iter().enumerate() {
@@ -405,7 +409,10 @@ impl<'a> Granters<'a> {
                     continue;
                 }
                 let si = usize::from(slot);
-                let v = if gr.flags & grant_flags::GRANTER_TOUGHNESS != 0 {
+                let v = if gr.flags & grant_flags::TALLY != 0 {
+                    // CR 500.4, 614.12: the granter's controller's tally, before the batch.
+                    u16::from(gr.n).saturating_mul(tally_of(g, ctl, gr.per_types))
+                } else if gr.flags & grant_flags::GRANTER_TOUGHNESS != 0 {
                     let t = chars::toughness(&d.view(), si).unwrap_or(0).max(0);
                     u16::try_from(t).unwrap_or(0)
                 } else {
@@ -493,6 +500,31 @@ impl<'a> Granters<'a> {
         out.read_own_amounts(g, d)?;
         Ok(out)
     }
+}
+
+/// The this-turn tally `id` of seat `ctl` (CR 500.4), or with
+/// `tally::ANY_OPPONENT` 1 when some opponent still in the game has at least one
+/// point of it (CR 102.2, 800.4a), else 0.
+fn tally_of<G: EmitStore + ?Sized>(g: &mut G, ctl: u8, id: u16) -> u16 {
+    let read = |g: &mut G, s: u8, id: u16| crate::exec::tally::read(g, usize::from(s), id);
+    if id & tally::ANY_OPPONENT == 0 {
+        // Engine point (CR 700.4): every seat's creatures that died, not the controller's own.
+        let id = if gx_state::mutant::on("entry-tally-every-seat") {
+            id | tally::EVERY_SEAT
+        } else {
+            id
+        };
+        return read(g, ctl, id).map_or(0, |n| u16::try_from(n).unwrap_or(u16::MAX));
+    }
+    let id = id & !tally::ANY_OPPONENT;
+    // Engine point (CR 102.2): the controller's own tally stands for an opponent's.
+    let own = gx_state::mutant::on("entry-tally-reads-controller");
+    let n = crate::exec::seats(g).min(8) as u8;
+    u16::from((0..n).any(|s| {
+        (s != ctl || own)
+            && !crate::exec::each::left(g, s)
+            && read(g, s, id).is_some_and(|v| v >= 1)
+    }))
 }
 
 /// Counts phased-in battlefield permanents controlled by `ctl` whose layer

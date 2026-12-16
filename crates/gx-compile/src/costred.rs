@@ -95,6 +95,14 @@ fn flags_of(m: &CostMod, command: bool, other: bool) -> u8 {
         | bit(other, flag::OTHER)
 }
 
+/// `f` as the targets' filter when it is "spells that target ..." (`!refuse`), and whether it was.
+fn targets_filter(f: Filter, refuse: bool) -> (Filter, bool) {
+    match f {
+        Filter::HasTargetMatching(of) if !refuse => (*of, true),
+        f => (f, false),
+    }
+}
+
 fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Result<(), Refusal> {
     if rows.mods.len() >= MAX_PER_FACE {
         return Err("engine:cost modifiers".into());
@@ -110,6 +118,9 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
     } else {
         (m.spells.clone(), false)
     };
+    // CR 115.1, 601.2c, 601.2f: "spells that target <objects>" is the objects' filter, read on
+    // each target of the spell once its targets are chosen (`flag::TARGETING`).
+    let (spells, targeting) = targets_filter(spells, command || m.scale != Scale::Fixed);
     let filter =
         crate::filter::compile_with(&spells, Site::SpellCost, st, crate::filter::fills::CHOICE)?;
     // A row is read from the battlefield, where "this spell" is no spell.
@@ -157,7 +168,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         return Err("engine:cost modifier coloured only".into());
     }
     rows.mods.push(costmod::CostMod {
-        flags: who | flags_of(m, command, other),
+        flags: who | flags_of(m, command, other) | if targeting { flag::TARGETING } else { 0 },
         per_counter,
         per_type,
         grant,

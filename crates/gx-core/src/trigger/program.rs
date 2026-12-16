@@ -440,15 +440,11 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         // per row); its relation to the source's controller is the row's seat test.
         Some(K::SeatLeaves) => return seat_left_ok(g, t, (e, ev), ctl),
         Some(K::DeclareAttacker) if ev.flags() & ENTERED_ATTACKER != 0 => return false,
-        // CR 508.3a: an attack row that names a defender rejects an attack
-        // on anyone else, then falls through to the attacker's own test; a
-        // plain "whenever a creature attacks" carries no such bit.
-        Some(K::DeclareAttacker)
-            if t.seat & (seat::DEFENDER | seat::WALKERS | seat::OTHERS) != 0 =>
-        {
-            let ok = super::attack::defender_of(g, d, at)
-                .is_some_and(|def| super::attack::accepts(t.seat, def, ctl));
-            if !ok {
+        // CR 508.3a, 508.3b: an attack row that names a defender (you, a planeswalker
+        // you control, opponents, or the player its Aura enchants) rejects an attack
+        // on anyone else, then falls through to the attacker's own test.
+        Some(K::DeclareAttacker) if super::attack::names_defender(t.seat) => {
+            if !super::attack::defender_ok(g, d, (e, at), (t.seat, ctl)) {
                 return false;
             }
         }

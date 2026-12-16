@@ -104,9 +104,9 @@ pub enum Act {
         /// `divisions N = [a, b]`: each target's share of a divided amount (CR 601.2d).
         divisions: Vec<u32>,
         hold: bool,
-        /// `face back`: the card's other face, the form `mode 2` names on a
-        /// card with two (CR 712.8b).
+        /// `face back`: the other face (CR 712.8b); `prepared`: its prepare spell's copy (CR 723.3c).
         back: bool,
+        prepared: bool,
     },
     Activate {
         by: usize,

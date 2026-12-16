@@ -104,8 +104,22 @@ fn removing_all_of_a_kind_from_a_set_is_one_instruction() {
     };
     assert!(matches!(on, ObjSet::Zone { .. }), "{on:?}");
     assert_eq!((*counter, *remove), (Counter::Charge, true));
+    // No kind named with "all": every kind it holds goes (CR 122.1).
+    let effects = lowered(&from_all("null")).expect("lowers");
+    let [Effect::CountersWhole(on, counter, remove)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert!(matches!(on, ObjSet::Zone { .. }), "{on:?}");
+    assert_eq!((*counter, *remove), (Counter::EachKind, true));
+}
+
+/// One object with no kind and "all" is the same whole removal; a fixed number
+/// of no kind still refuses.
+#[test]
+fn removing_all_of_every_kind_from_one_object() {
+    let effects = lowered(&remove("null", r#""All""#, "null")).expect("lowers");
     assert_eq!(
-        lowered(&from_all("null")).expect_err("refused"),
-        "shape:counter removal kind"
+        effects,
+        vec![Effect::CountersWhole(ObjSet::One(ObjRef::Source), Counter::EachKind, true)]
     );
 }

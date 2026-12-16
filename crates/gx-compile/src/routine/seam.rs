@@ -8,6 +8,7 @@ use gx_ir::effect::Effect;
 
 mod amass;
 mod explore;
+mod gain_control;
 mod owners;
 
 /// Compile one of the planned effects through its own module.
@@ -66,6 +67,8 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
         Effect::Amass { n, .. } => amass::line(n, c, t),
         // CR 613.1b (#2913): each player gains control of what they own.
         Effect::OwnersGainControl(f) => owners::line(f, c, t),
+        // CR 613.1b, 608.2c (#4578): a player gains control of a permanent; if they do, `then`.
+        Effect::GainControlThen(to, on, then) => gain_control::line(*to, *on, then, c, t),
         // CR 701 (#2379): keyword actions the engine performs as one action.
         Effect::KeywordAct(a) => super::keyword_act::line(a, c, t),
         _ => Err("engine:not a planned effect".into()),

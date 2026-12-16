@@ -146,9 +146,10 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
             Effect::If {
                 then, otherwise, ..
             } => checked(otherwise)? + checked(then)?,
-            Effect::May(steps) | Effect::MayBy(_, steps) | Effect::MayOnceEachTurn(steps) => {
-                checked(steps)?
-            }
+            Effect::May(steps)
+            | Effect::MayBy(_, steps)
+            | Effect::MayOnceEachTurn(steps)
+            | Effect::GainControlThen(_, _, steps) => checked(steps)?,
             Effect::ChooseOne(arms)
             | Effect::MayElse(arms)
             | Effect::MayCast(arms)

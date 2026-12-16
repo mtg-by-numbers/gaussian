@@ -316,3 +316,13 @@ With the release linked the class held 39 rows at `ab2385dee` (the mutant lists 
 - claim now `gx partial` (a sibling subrule is unbuilt or has no scenario): 700.8 (700.8d), 701.12 (701.12d to 701.12h), 702.26 (702.26n), 702.85 (702.85b), 702.125 (702.125c), 702.138 (702.138d), 702.142 (702.142b), 702.157 (702.157b), 702.175 (702.175b).
 
 Still open (7): 122.4, 309.6, 614.1b, 614.17, 700.3c, 700.3d, 702.145a: each passes but no mutant fails the scenario on an expectation.
+
+## PR 5 (the last 12 rows, re-measured at `2e36eca50`)
+
+With the release linked the class held 12 rows at `2e36eca50` (the earlier pull requests, with the mutant lists that moved since, took the rest); this pull request leaves 0 (`gx-ledger --out`, `gx_claims.py --ledger`, release `faces-oracle-20261126100203-s240-g0.22.0-r4`). No other class rose (`untailed-open` 17 before and after).
+
+- own mutant rows (an existing wrong engine, one id each): 100.1 (re-measured: it read dry only because the run's file was clobbered), 122.4, 309.6, 508.1e, 614.1b, 614.17, 702.145a; 702.47, 702.47b, 702.47d, 612.10 and 601.2f (splice, one row per id); 702.52 and 702.52b (dredge);
+- scenario cites that named a rule the scenario does not exercise, dropped: 702.47b, 702.47c, 702.47d and 702.47e from the four splice-cost-leg scenarios (they prove 702.47a and 601.2h); 702.47 added to the arcane-splice scenario;
+- claim now `gx partial`: 700.3c, 700.3d (a scenario each, no mutant fails either on the rule), 702.47 (702.47c and 702.47e have no scenario).
+
+Left: a mutant for 700.3c and 700.3d (needs a wrong compile in `gx-compile::routine::library::piles`), and a scenario each for 702.47c and 702.47e.

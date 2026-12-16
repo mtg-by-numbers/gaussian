@@ -12,6 +12,10 @@ group! {
     /// A face-down card in exile that a player plays is not turned face up
     /// before it is played (CR 406.3a).
     PlayedExileCardStaysDown,
+    /// The spell a face-down exiled card becomes is checked for a legal target
+    /// as the colourless face-down card, not as the face-up spell the target
+    /// stage reads (CR 406.3a, 601.2c).
+    CastSourceReadsFaceDown,
     /// A card an effect puts onto the battlefield under another player's
     /// control enters under its owner's control instead (CR 110.2a).
     EntersUnderItsOwner,
@@ -27,6 +31,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::PlayedExileCardStaysDown,
         "played-exile-card-stays-face-down",
     ),
+    (M::CastSourceReadsFaceDown, "cast-source-reads-face-down"),
     (M::EntersUnderItsOwner, "enters-under-its-owner"),
 ];
 
@@ -47,6 +52,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-face-down-exiled-card-is-turned-face-up-to-be-played"],
     ),
     (
+        M::CastSourceReadsFaceDown,
+        &["406.3a"],
+        &["a-face-down-exiled-card-is-checked-and-targeted-as-the-spell"],
+    ),
+    (
         M::EntersUnderItsOwner,
         &["110.2a", "601.1"],
         &[
@@ -60,5 +70,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::CreatedControlledByAnother, "gx-state::zone::reset_transient"),
     (M::PlayedExileCardStaysDown, "gx-core::control::cast::begin"),
+    (M::CastSourceReadsFaceDown, "gx-core::target::source_face"),
     (M::EntersUnderItsOwner, "gx-state::event::emit::moves"),
 ];

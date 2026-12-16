@@ -72,6 +72,27 @@ pub(super) fn accepts(fl: u8, d: Defender, ctl: u8) -> bool {
     }
 }
 
+/// Whether an attack row's `seat` byte names a defender: you, a planeswalker, the
+/// opponents, or the player its source Aura is attached to ([`seat::ENCHANTED_DEFENDER`]).
+pub(super) fn names_defender(fl: u8) -> bool {
+    fl & (seat::DEFENDER | seat::WALKERS | seat::OTHERS) != 0
+        || fl & seat::RELATION == seat::ENCHANTED_DEFENDER
+}
+
+/// Whether the declaration at `at` attacks a defender the row `e` of `seat` byte
+/// `fl`, controlled by `ctl`, hears (CR 508.3a, 508.3b).
+pub(super) fn defender_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    (e, at): (&gx_state::store::d08_triggers::TrigEntry, &Seen<'_>),
+    (fl, ctl): (u8, u8),
+) -> bool {
+    if fl & seat::RELATION == seat::ENCHANTED_DEFENDER {
+        return super::host::attacked_ok(g, d, e, at);
+    }
+    defender_of(g, d, at).is_some_and(|def| accepts(fl, def, ctl))
+}
+
 /// The defender the `DeclareAttacker` event at `at` names, or `None` when the
 /// target is not resolvable (a departed permanent, whose attack is still the
 /// event's, CR 508.1k): `b` below [`SEAT_LIMIT`] is a seat, anything else an

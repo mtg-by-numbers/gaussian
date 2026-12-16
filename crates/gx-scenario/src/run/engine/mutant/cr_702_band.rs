@@ -50,6 +50,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-band-takes-creatures-with-banding-and-one-without"],
     ),
     (
+        M::BandTakesAnyPlain,
+        &["508.1e"],
+        &["a-band-takes-creatures-with-banding-and-one-without"],
+    ),
+    (
         M::BlockStaysOnOneMember,
         &["702.22h"],
         &["a-block-on-one-band-member-blocks-the-whole-band"],

@@ -1,0 +1,58 @@
+# A real Aura that enchants a player (Oracle id b6689782-08d8-48e1-a05d-cd040dfe85bc)
+# untaps the nonland permanents of its controller and of each opponent attacking
+# the enchanted player when that player is attacked (CR 508.3b, 508.1b, 303.4,
+# 608.2c). p1 enchants p3; p2 attacks p3: p1's tapped creature and p2's attacker
+# untap, p4's, who does not attack, stays tapped.
+scenario an-untap-curse-untaps-for-the-attacking-opponents-and-no-other
+cites 508.1b
+source cr-rule 508.1b
+seats 4
+format commander
+tag combat attack trigger attach oracle multiplayer
+def "Stand-in Curse" oracle b6689782-08d8-48e1-a05d-cd040dfe85bc
+def "Ash Bear" oracle 03ce2235-50d9-4f67-b588-166b9b37c664
+
+[setup]
+card p1 hand "Stand-in Curse" as @curse
+card p1 battlefield "Ash Bear" as @mine tapped
+card p2 battlefield "Ash Bear" as @a
+card p4 battlefield "Ash Bear" as @other tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{G}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @curse target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @curse battlefield
+
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p3
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+untapped @mine
+untapped @a
+tapped @other

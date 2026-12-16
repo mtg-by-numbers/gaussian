@@ -1,0 +1,36 @@
+# Real triggered meld card without its named partner (Oracle ids
+# 852edc00-9d98-427c-9869-7d0c8c121118; CR 701.42b, 603.4): the intervening-if
+# count finds no creature of the partner's name (another creature does not
+# count), so nothing is exiled or melded.
+scenario a-real-triggered-meld-does-not-trigger-without-its-named-partner
+cites 701.42a 701.42b
+source cr-rule 701.42b
+seats 2
+format duel
+tag meld oracle
+def "Stand-in Left" oracle 852edc00-9d98-427c-9869-7d0c8c121118
+def "Stand-in Other" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Right" oracle 1c29ae09-cc93-4a2a-b432-3c78ae01c1ed
+def "Stand-in Whole" oracle 6923cf6b-7d3e-4d95-abaf-1df1a04ac7c1
+
+[setup]
+card p1 battlefield "Stand-in Left" as @left
+card p1 battlefield "Stand-in Other" as @other
+card p2 battlefield "Stand-in Right" as @right
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 0
+events TriggerPend 0
+zone @left battlefield
+zone @other battlefield
+zone @right battlefield
+count p1 exile 0
+count p2 exile 0

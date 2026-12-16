@@ -30,6 +30,13 @@ use super::{Exec, ExecError, Routine, SEAT_LIMIT, amount, each, live_existing};
 /// (CR 122.6, 614.1c).
 pub const ENTERING_COUNTER: u16 = 0x100;
 
+/// `ADD_COUNTERS` counter-operand flag with id 0 (`b`): the count `n` is a
+/// multiplier, and each kind of counter the object holds gets `n` times its own
+/// number (CR 701.10e: `n = 1` doubles every kind). Objects only. A
+/// `REMOVE_COUNTERS` with it takes `n` times each kind's number off (CR 122.1:
+/// `n = 1` removes every counter of every kind).
+pub const EACH_KIND_COUNTER: u16 = 0x200;
+
 impl Exec<'_> {
     /// `DRAW`: CR 121.2 draws one card at a time, each in its own batch.
     pub(super) fn draw<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -300,12 +307,14 @@ impl Exec<'_> {
         else {
             return Ok(());
         };
-        let (entering, id) = Self::counter_id(op, Self::imm(b));
+        let raw = Self::imm(b);
+        let scaled = raw == EACH_KIND_COUNTER;
+        let (entering, id) = Self::counter_id(op, if scaled { 0 } else { raw });
         let count = amount(n);
         // CR 701.34a: counter id 0 of an `ADD_COUNTERS` is "one of each kind
         // the target already has" (proliferate), staged one row per kind.
-        let every = id == 0 && op == Opcode::AddCounters && !entering;
-        if (id == 0 && !every) || id > 0xff || count > 0xFFFF {
+        let every = id == 0 && (op == Opcode::AddCounters || scaled) && !entering;
+        if (id == 0 && !every) || id > 0xff || count > 0xFFFF || (scaled && o < SEAT_LIMIT) {
             return Err(ExecError::Operand { pc, op });
         }
         if count == 0 {
@@ -375,12 +384,37 @@ impl Exec<'_> {
                 None => return Ok(()),
             }
         };
-        if !every {
-            self.stage(ev, pc)?;
-            return Ok(());
-        }
-        for &k in kinds.get(..held).unwrap_or(&[]) {
-            self.stage(ev.with_c(u32::from(k) | count << 8), pc)?;
+        let each = every.then_some((kinds.get(..held).unwrap_or(&[]), count, scaled));
+        self.stage_kinds(g, (ev, o), each, pc)
+    }
+
+    /// Stages `ev`, or (`each`, an id 0 `ADD_COUNTERS`) one row per kind: each kind
+    /// in `kinds` gets `count`, or with `scaled` (CR 701.10e) `count` times the number
+    /// of that kind `o` holds; a zero or oversize number stages nothing.
+    fn stage_kinds<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        (ev, o): (Event, u32),
+        each: Option<(&[u8], u32, bool)>,
+        pc: u16,
+    ) -> Result<(), ExecError> {
+        let Some((kinds, count, scaled)) = each else {
+            return self.stage(ev, pc);
+        };
+        for &k in kinds {
+            let each = if scaled {
+                let si = live_existing(g, o).unwrap_or(0);
+                super::counters::counters_on(g, si, k).saturating_mul(count)
+            } else {
+                count
+            };
+            if each > 0 && each <= 0xFFFF {
+                self.stage(ev.with_c(u32::from(k) | each << 8), pc)?;
+                // Mutant: only the first kind the object holds is doubled.
+                if scaled && gx_state::mutant::on("each-kind-doubles-first-only") {
+                    break;
+                }
+            }
         }
         Ok(())
     }

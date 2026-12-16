@@ -1,0 +1,47 @@
+# Four seats. A real creature (Oracle id 91a45e96-2a93-4c48-b472-11904d2b856d) makes
+# each other Vampire its controller puts onto the battlefield enter with an additional
+# +1/+1 counter as long as an opponent lost life this turn (CR 614.1c, 614.12, 102.2,
+# 119.3). Only p2 losing life counts: p1's own loss does not. A second copy enters
+# first with no opponent's loss (no counter), then after p3 loses life (one counter
+# for each of the two granters on the battlefield).
+scenario a-real-granter-gives-a-counter-only-while-an-opponent-lost-life-this-turn
+cites 614.1c 614.12
+source cr-rule 614.1c
+seats 4
+format commander
+tag replace entry counters history oracle multiplayer
+def "Stand-in Bat" oracle 91a45e96-2a93-4c48-b472-11904d2b856d
+
+[setup]
+card p1 battlefield "Stand-in Bat" as @bat
+card p1 hand "Stand-in Bat" as @first
+card p1 hand "Stand-in Bat" as @second
+mana p1 {B}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op LOSE_LIFE p1 2
+p1 cast @first
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @first battlefield
+counter @first +1/+1 0
+events TriggerPend 0
+
+[actions]
+p1 op LOSE_LIFE p3 1
+p1 op PUT_ONTO_BATTLEFIELD @second p1 0
+
+# Two Vampires are on the battlefield, each a granter: two counters.
+[expect]
+zone @second battlefield
+counter @second +1/+1 2

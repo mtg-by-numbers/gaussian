@@ -55,7 +55,14 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
             format!("r{r}")
         }
         PlayerRef::ActivePlayer => "ctx.active".into(),
-        // CR 303.4: "enchanted player" is read by a trigger's own player set only.
+        // CR 303.4, 701.3a: "enchanted player" of the source Aura, the seat it is
+        // attached to; any other object keeps its refusal.
+        PlayerRef::EnchantedBy(ObjRef::Source) => {
+            let r = t.reg()?;
+            t.lines
+                .push(format!("GET r{r}, ctx.self, #{}", prop::ENCHANTED_PLAYER));
+            format!("r{r}")
+        }
         PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
         PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
@@ -108,6 +115,16 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
     })
 }
 
+/// The filter of a counted set: a meld card's own partner name compiles to the
+/// meld-partner atom (CR 701.42b), anything else as any filter.
+fn count_filter_ref(c: &mut Compiled, f: &Filter, t: &mut Text<'_>) -> Result<String, Refusal> {
+    if super::linked::partner::is_meld_partner_filter(f) {
+        super::operand::filter_ref_partner(c, f, t)
+    } else {
+        filter_ref(c, f, t.st)
+    }
+}
+
 pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
     match v {
         Value::Fixed(n) => u16::try_from(*n)
@@ -152,7 +169,7 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
                 let f = if zs.event_group {
                     event_group_filter_ref(c)
                 } else {
-                    filter_ref(c, &zs.filter, t.st)?
+                    count_filter_ref(c, &zs.filter, t)?
                 };
                 let r = t.reg()?;
                 t.lines.push(format!("COUNT r{r}, {f}"));
@@ -172,7 +189,7 @@ pub(crate) fn amount(v: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<St
                 None => None,
             };
             let eval = eval_guards(&zs.guards, c, t)?;
-            let f = filter_ref(c, &zs.filter, t.st)?;
+            let f = count_filter_ref(c, &zs.filter, t)?;
             let o = t.reg()?;
             t.lines.push(format!("LOAD r{acc}, #0"));
             let dead_skip = if let Some((who, _)) = owner.as_ref().filter(|_| owner_guard) {
