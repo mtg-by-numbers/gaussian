@@ -465,9 +465,11 @@ pub fn body(b: Option<&Value>, targets: Vec<Target>) -> Result<Body, Refusal> {
     if ins.is_empty() {
         return Err(shape("empty body"));
     }
+    let mut effects = instructions(ins)?;
+    super::pay::that_player(&mut effects);
     Ok(Body {
         targets,
-        effects: instructions(ins)?,
+        effects,
         ..Default::default()
     })
 }

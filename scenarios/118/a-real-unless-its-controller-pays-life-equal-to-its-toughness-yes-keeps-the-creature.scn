@@ -1,0 +1,44 @@
+# Four seats. The real instant (Oracle id ea38a211-a7b0-49fe-b5dc-7eca7610cccb)
+# destroys a target creature unless its controller pays life equal to its
+# toughness. The second seat casts it against the first seat's creature, so only
+# the first seat is asked, not the caster; the toughness read as the payment is
+# made (2) is the life paid (CR 118.12, 608.2d, 119.4). A yes: the controller pays 2 and the creature lives.
+scenario a-real-unless-its-controller-pays-life-equal-to-its-toughness-yes-keeps-the-creature
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag spell choice life oracle multiplayer
+def "Stand-in Vortex" oracle ea38a211-a7b0-49fe-b5dc-7eca7610cccb
+def "Bramble Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 hand "Stand-in Vortex" as @vortex
+card p1 battlefield "Bramble Cub" as @cub
+mana p2 {1}{U}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @vortex target @cub
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+life p1 38
+zone @cub battlefield
+life p2 40
+life p3 40
+life p4 40
