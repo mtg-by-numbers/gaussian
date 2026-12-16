@@ -1,0 +1,85 @@
+# A real sorcery (Oracle id fbe61f74-1b3c-4e12-8758-7029872c9ff1) that has each
+# player put a creature card from their graveyard onto the battlefield. p3 is
+# the active player and has no creature card there, so the choosers are p4, p1,
+# p2 (CR 101.4, one pick list per player). Nothing moves while they choose: when
+# p1 and p2 are choosing, p4's pick is still in its graveyard. Then all three
+# cards enter in one batch (CR 101.4, 603.2): each of two creatures that gain
+# life for another creature entering sees the other and the third one.
+scenario a-real-each-player-puts-a-graveyard-creature-onto-the-battlefield-after-all-have-chosen
+cites 101.4
+source cr-rule 101.4
+seats 4
+format commander
+tag turn-order choose oracle
+def "Stand-in Raise" oracle fbe61f74-1b3c-4e12-8758-7029872c9ff1
+def "Stand-in Watcher" oracle 6ca2a89e-7032-4864-b4e9-66f3178f90ab
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quiet Charm" oracle 07ae1fe5-5c3e-4d94-b809-8defd2ef44e3
+
+[setup]
+card p3 hand "Stand-in Raise" as @raise
+card p4 graveyard "Stand-in Watcher" as @d1
+card p4 graveyard "Quiet Charm" as @d2
+card p1 graveyard "Stand-in Watcher" as @a1
+card p1 graveyard "Quiet Charm" as @a2
+card p2 graveyard "Plain Cub" as @b1
+card p2 graveyard "Quiet Charm" as @b2
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 4
+card p3 library "Filler Card" x 4
+card p4 library "Filler Card" x 4
+mana p3 {1}{B}
+turn p3 main1 number 3
+priority p3
+
+[actions]
+p3 cast @raise
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p4 choose
+offered choose @d1
+not-offered choose @d2
+
+[actions]
+p4 choose @d1
+
+[expect]
+decision p1 choose
+zone @d1 graveyard
+
+[actions]
+p1 choose @a1
+
+[expect]
+decision p2 choose
+zone @d1 graveyard
+zone @a1 graveyard
+
+[actions]
+p2 choose @b1
+
+[expect]
+zone @d1 battlefield
+zone @a1 battlefield
+zone @b1 battlefield
+zone @d2 graveyard
+zone @a2 graveyard
+zone @b2 graveyard
+decision p4 trigger-order
+
+[actions]
+p4 order 1
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p4 stack 2
+count p1 stack 2
