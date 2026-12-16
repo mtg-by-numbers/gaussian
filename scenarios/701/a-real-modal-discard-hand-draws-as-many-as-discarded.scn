@@ -1,0 +1,42 @@
+# Four seats. A real modal sorcery (Oracle id 0d6507b0-c986-49d1-aea3-77b2cf2a7433):
+# the second mode discards your hand, then draws cards equal to the number
+# discarded this way (CR 701.9a, 700.2a, 608.2c, 400.7j). After the cast p1's
+# hand is four cards; all four go to the graveyard and four are drawn, so the
+# hand keeps its size, the graveyard holds them and the spell, and no other
+# seat's hand or graveyard is touched. The count is the mode's own discard,
+# read through the mode's own effect index.
+scenario a-real-modal-discard-hand-draws-as-many-as-discarded
+cites 701.9a
+source cr-rule 701.9a
+seats 4
+format commander
+tag modal discard hand draw oracle multiplayer
+def "Stand-in Lesson" oracle 0d6507b0-c986-49d1-aea3-77b2cf2a7433
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Lesson" as @lesson
+card p1 hand "Plain Cub" x 4
+card p2 hand "Plain Cub" x 2
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{R}{W}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @lesson mode 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @lesson graveyard
+count p1 hand 4
+count p1 graveyard 5
+count p1 library 2
+count p2 hand 2
+count p2 graveyard 0

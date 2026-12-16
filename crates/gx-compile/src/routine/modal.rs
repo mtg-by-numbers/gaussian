@@ -13,12 +13,14 @@
 //! by their own (renumbered) indices, so they read the target registers the
 //! `Resolve` frame loaded for the chosen modes alone (CR 700.2c, 608.2b);
 //! the registers of the other modes' targets hold nothing and no effect of
-//! those modes runs.
+//! those modes runs. A mode compiles with a moved-set state of its own, its
+//! effect `i` being the `i` a `Moved(i)` read in that mode names (CR 608.2c).
 //!
 //! Design: [05-cast-resolve.md](../../../../docs/hld/05-cast-resolve.md) "Modes and their targets"; module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text};
+use super::{Compiled, Text, sacrifice::ThisWay};
 use crate::filter::Refusal;
+use gx_ir::effect::Body;
 use gx_ir::modal::{MAX_MODES, Modal};
 
 /// Compiles a modal spell's modes `x` into `t`.
@@ -42,7 +44,16 @@ pub(super) fn line(x: &Modal, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
         let skip = t.pc();
         t.lines.push(String::new());
         t.next = test;
-        super::created::lines(effects, c, t)?;
+        // CR 608.2c: a `Moved(i)` in a mode names the mode's own effect `i`,
+        // so the mode compiles with a moved-set state of its own.
+        let mode = Body {
+            effects: effects.clone(),
+            ..Body::default()
+        };
+        let outer = core::mem::replace(&mut t.this_way, ThisWay::new(&mode));
+        let done = super::created::mode_lines(effects, c, t);
+        t.this_way = outer;
+        done?;
         t.release(mark, c);
         let next = t.pc();
         if let Some(l) = t.lines.get_mut(skip) {
