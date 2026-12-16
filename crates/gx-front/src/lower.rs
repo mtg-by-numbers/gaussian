@@ -94,6 +94,7 @@ pub mod sacrifice;
 pub mod untap_next;
 // M1L.
 pub mod replace;
+mod replace_counter;
 mod replace_then;
 // Wave 12.
 pub mod yard_cast;
@@ -567,7 +568,7 @@ pub(crate) fn judge_as(
         let mut akinds = BTreeSet::new();
         schema.ability(a, &mut akinds);
         let grant_ok = enter::lowers_battlefield_grant(a);
-        let replace_ok = replace::lowers_battlefield(a);
+        let replace_ok = replace::lowers_battlefield(a) || replace_counter::lowers(a);
         // Crew's cost is the one position a count of "any number" lowers
         // (CR 702.122a), and a search's count (CR 701.23a); every other one
         // keeps the count's refusal.

@@ -42,6 +42,10 @@ pub enum CounterRider {
     RemoveOne,
     /// Put one counter for each 1 damage prevented.
     PutPerPrevented,
+    // #2726 (D-LABEL append)
+    /// Remove one counter for each 1 damage prevented (at most the counters it
+    /// has); with the damage of simultaneous sources summed (CR 615.5, 122.1).
+    RemoveThatMany,
 }
 
 /// What a [`Repl::PreventDamageThen`](crate::ability::Repl::PreventDamageThen)

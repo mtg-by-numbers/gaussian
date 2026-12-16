@@ -396,3 +396,38 @@ fn damage_edits_and_a_filtered_entering_row_compile() {
     );
     assert!(refused.is_err());
 }
+
+/// CR 615.5, 122.1: "while it has a +1/+1 counter" puts the test on a program
+/// row of the affected filter, and "that many" removes by the damage.
+#[test]
+fn prevention_while_it_has_a_counter_names_a_program_row() {
+    let objects = Filter::AllOf(vec![
+        Filter::SameObject(ObjRef::Source),
+        Filter::Counters {
+            kind: 1,
+            cmp: gx_ir::value::Cmp::Gt,
+            value: gx_ir::value::Value::Fixed(0),
+        },
+    ]);
+    let rows = compile_repl(Repl::PreventDamageCounters {
+        objects,
+        kind: DamageClass::Any,
+        rider: CounterRider::RemoveThatMany,
+    })
+    .expect("compiles");
+    let [r] = rows.as_slice() else {
+        panic!("one row: {rows:?}")
+    };
+    assert_eq!(r.routine, routine::code(routine::PREVENT, routine::ALL_REMOVE_THAT_MANY));
+    assert_eq!(r.affected, filter::PROGRAM);
+    // A counter test on another object is not a recipient shape.
+    let other = Filter::AllOf(vec![Filter::Type(CardType::Creature)]);
+    assert!(
+        compile_repl(Repl::PreventDamageCounters {
+            objects: other,
+            kind: DamageClass::Any,
+            rider: CounterRider::RemoveOne,
+        })
+        .is_err()
+    );
+}

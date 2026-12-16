@@ -237,20 +237,7 @@ fn prevent_counters(damage: &Value, x: &Value) -> Option<Repl> {
     let objects = filter::filter(field(damage, "recipients").get("Objects")?).ok()?;
     let op = field(args(second), "operation");
     let rider = match kind(op)? {
-        "RemoveCounters" => {
-            let [r] = field(args(op), "removals").arr()? else {
-                return None;
-            };
-            let one = field(field(field(r, "amount"), "Count"), "Exactly");
-            let ok = kind(one) == Some("Constant")
-                && args(one).int() == Some(1)
-                && kind(field(r, "player")) == Some("AbilityController")
-                && is_plus_one(field(r, "kind"))
-                && matches!(field(r, "selection"), Value::Null)
-                && objects_are(field(r, "recipients"), "Source")
-                && objects == Filter::SameObject(ObjRef::Source);
-            ok.then_some(CounterRider::RemoveOne)?
-        }
+        "RemoveCounters" => remove_rider(op, &objects)?,
         "PutCounters" => {
             let [p] = field(args(op), "placements").arr()? else {
                 return None;
@@ -274,6 +261,27 @@ fn prevent_counters(damage: &Value, x: &Value) -> Option<Repl> {
         objects,
         kind: dk,
         rider,
+    })
+}
+
+/// The rider of a `RemoveCounters` `op`: one +1/+1 counter from this
+/// permanent, or "that many" (the damage prevented, CR 615.5).
+fn remove_rider(op: &Value, objects: &Filter) -> Option<CounterRider> {
+    let [r] = field(args(op), "removals").arr()? else {
+        return None;
+    };
+    let one = field(field(field(r, "amount"), "Count"), "Exactly");
+    let many = kind(one) == Some("EventAmount");
+    let ok = (many || (kind(one) == Some("Constant") && args(one).int() == Some(1)))
+        && kind(field(r, "player")) == Some("AbilityController")
+        && is_plus_one(field(r, "kind"))
+        && matches!(field(r, "selection"), Value::Null)
+        && objects_are(field(r, "recipients"), "Source")
+        && *objects == Filter::SameObject(ObjRef::Source);
+    ok.then_some(if many {
+        CounterRider::RemoveThatMany
+    } else {
+        CounterRider::RemoveOne
     })
 }
 
