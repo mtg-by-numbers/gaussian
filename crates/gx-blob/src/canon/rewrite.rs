@@ -26,6 +26,10 @@ const ONCE_TAKEN_LINKS: (u16, u16) = (0x7E10, 0x7E17);
 /// pair row holding the recipient's tag (CR 120.3, 603.10a).
 const DAMAGE_PAIR_LINK: u16 = 0x7E0B;
 
+/// `gx_core::marks::link::RESOLVED` and the id of its eighth ability index:
+/// the resolution marks hold their source's tag (CR 603.7h).
+const RESOLVED_LINKS: (u16, u16) = (0x7E30, 0x7E37);
+
 /// Whether a link row with id `link` carries a 16-bit object tag in `value`
 /// (mirror of `gx_core::marks::link::is_tag_valued`, pinned equal by
 /// `crates/gx-scenario/tests/blob_link_tag.rs`).
@@ -35,6 +39,7 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
         || link == PREPARED_COPY_LINK
         || link == DAMAGE_PAIR_LINK
         || (link >= ONCE_TAKEN_LINKS.0 && link <= ONCE_TAKEN_LINKS.1)
+        || (link >= RESOLVED_LINKS.0 && link <= RESOLVED_LINKS.1)
 }
 
 /// `gx_core::marks::link::ACT_ONCE_GRANT`: the mark of a granted "activate only

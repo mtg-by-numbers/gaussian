@@ -38,6 +38,8 @@ struct Seen {
     performed: u8,
     /// The body reads `Expr::Performed(CARRIED)` (`reflexive`).
     carried: bool,
+    /// The body reads `Expr::TimesResolved` (`resolved`).
+    resolved: bool,
     returned: u8,
     /// Bit mask of targets an instruction walked so far moved, in any branch
     /// (unlike `returned`, which a branch resets).
@@ -183,6 +185,13 @@ pub(super) fn reads_carried(b: &Body) -> bool {
     let mut seen = Seen::default();
     effects(&b.effects, &mut seen);
     seen.carried
+}
+
+/// Whether the body reads `Expr::TimesResolved` (CR 603.7h).
+pub(super) fn reads_resolved(b: &Body) -> bool {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen.resolved
 }
 
 /// Whether the body reads the event that triggered it (its subject, group or
@@ -469,6 +478,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. }
             | Expr::WatchedBy { .. } => {}
+            Expr::TimesResolved => seen.resolved = true,
             Expr::Performed(i) if *i == super::reflexive::CARRIED => seen.carried = true,
             Expr::Performed(i) => seen.performed |= 1u8.checked_shl(u32::from(*i)).unwrap_or(0),
             Expr::StartingLife(p) => player_ref(*p, seen),

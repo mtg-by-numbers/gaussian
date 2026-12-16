@@ -82,13 +82,9 @@ fn release_family_cards() {
         let dbg = format!("{:?}", lowered.card.abilities);
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
-    // Another reason keeps these two out of the lowered index: a count of
-    // abilities resolved this turn, and a "protected by" filter.
-    for id in [
-        "3a1be8b3-16e2-4fae-bea7-3a98f2f9db38",
-        "39867856-c1f3-442a-abe9-53f8f73777d0",
-    ] {
-        let got = ix.lower_one(id).expect("the index answers");
-        assert!(got.is_none(), "{id} still refuses for its other reason");
-    }
+    // Another reason keeps this one out of the lowered index: a "protected
+    // by" filter.
+    let id = "39867856-c1f3-442a-abe9-53f8f73777d0";
+    let got = ix.lower_one(id).expect("the index answers");
+    assert!(got.is_none(), "{id} still refuses for its other reason");
 }

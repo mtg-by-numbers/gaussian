@@ -245,6 +245,14 @@ pub enum Expr {
     /// "for each creature that convoked it"); 0 when it was not cast or
     /// convoked by none. Only an entry's counter amount reads it today.
     ConvokeCount(ObjRef),
+    // #4923 (owner decision 12-15 16:46Z (5), D-LABEL append)
+    /// The number of times this ability has resolved this turn, counting the
+    /// resolution now (CR 603.7h, 608.2): "if this is the second time this
+    /// ability has resolved this turn" is `Compare(TimesResolved, Eq, 2)`.
+    /// One count for each ability of a face and each source object (CR
+    /// 400.7); a copy of the ability on the stack is another ability. Only the
+    /// body of a face's own activated or triggered ability reads it.
+    TimesResolved,
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.
