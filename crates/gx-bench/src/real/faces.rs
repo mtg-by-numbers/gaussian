@@ -251,16 +251,17 @@ impl Faces {
 
     /// The row id of face `face` of card `card` (faces 2 and 3 like face 1): the
     /// card's own row for face 0, a card without that face or an unknown face.
+    #[inline]
     pub fn row_of(&self, card: u16, face: u8) -> u16 {
-        let own = self
-            .rows
-            .get(usize::from(card).wrapping_sub(1))
-            .copied()
-            .unwrap_or([card, 0, 0, 0]);
-        match own.get(usize::from(face)) {
-            Some(&row) if face != 0 && row != 0 => row,
-            _ => card,
+        if face == 0 || !self.any {
+            return card;
         }
+        self.rows
+            .get(usize::from(card).wrapping_sub(1))
+            .and_then(|own| own.get(usize::from(face)))
+            .copied()
+            .filter(|&row| row != 0)
+            .unwrap_or(card)
     }
 
     /// The layout code of `card` (`Program::layout`).
