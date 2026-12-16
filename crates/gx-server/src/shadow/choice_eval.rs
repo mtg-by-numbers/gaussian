@@ -15,26 +15,33 @@ use gx_state::{journal::NoJournal, scratch::n4::Scratch, store::ObjRef, store::n
 use gx_view::{ce::part::Program, chars, derive::Buffer, sba_cand::counter as ctr};
 
 use crate::sbagent::msg::{Candidate, Choose, Player, Semantic};
-use crate::shadow::{ShadowSession, StagedState, search::facts_for_eval, stage};
+use crate::shadow::{ShadowSession, StagedState, choice_other, search::facts_for_eval, stage};
 
-type Work = (n4::Store, n4::Derived, Scratch);
-const DISC_KWS: &str = "madness flashback jump-start unearth";
-const PUMP_KWS: &str = "gets +|+1/+1|equip|enchant creature you control";
-fn is_fin(k: &str) -> bool {
-    matches!(k, "finish_target_selection" | "finish_selection")
+pub(super) type Work = (n4::Store, n4::Derived, Scratch);
+pub(super) const DISC_KWS: &str = "madness flashback jump-start unearth";
+const PUMP_KWS: &str = "gets +|+1/+1|equip|enchant creature you control|hexproof|indestructible|lifelink|deathtouch|flying|trample|vigilance|first strike|double strike|haste|menace|protection|regenerate|prevent|can't be blocked|proliferate";
+pub(super) fn is_fin(k: &str) -> bool {
+    k.starts_with("finish_")
+}
+pub(super) fn any_kw(t: &str, kws: &str) -> bool {
+    kws.split('|').any(|k| t.contains(k))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Eff {
+pub(super) enum Eff {
     Dmg(i32),
     Kill(bool),
     Exile,
     Counter,
     Return(bool),
     Pump(u32),
+    Debuff(i32),
     Gain(i32),
     Tap,
+    Untap,
     Discard,
+    Draw(u32),
+    Keep,
     Search(bool),
 }
 
@@ -42,7 +49,7 @@ struct Ctx<'a>(
     &'a ShadowSession,
     Option<&'a Player>,
     &'a StagedState,
-    (usize, Eff, bool),
+    (usize, Eff, bool, &'a [Candidate]),
 );
 
 /// Evaluates `choose_target`, `choose_cost_target`, and `select_object` choices
@@ -53,19 +60,28 @@ pub fn evaluate_choice(
     seed: u64,
     (spec, reads_keys): (&Spec, bool),
 ) -> Option<u64> {
-    let (k, eff) = classify_req(sess, req)?;
-    let base = stage::stage_observation(sess, req, seed).ok()?;
+    let cs = &req.decision.candidates;
+    if cs.len() < 2 || req.decision.observation.players.is_empty() {
+        return None;
+    }
+    let f = cs.iter().find(|c| !is_fin(&c.semantic.kind))?;
+    let k = f.semantic.kind.as_str();
+    let base = stage::stage_board(sess, req, seed);
     let mut eval = spec.resolve().with_facts(facts_for_eval(&base, reads_keys));
-    let mut w = Box::new((base.buf.0, base.buf.1, Scratch::ZERO));
+    let mut w = alloc_work();
     let seat = ["p0", "p1"][base.seat as usize];
     let ps = &req.decision.observation.players;
     let own = ps.iter().find(|x| x.seat == seat);
     let bf = own.map_or(&[][..], |x| &x.battlefield);
     let lands = bf.iter().filter(|b| ci(&b.obj.types, "land")).count();
-    let ctx = Ctx(sess, own, &base, (lands, eff, k == "choose_target"));
+    if !matches!(k, "choose_target" | "choose_cost_target" | "select_object") {
+        return choice_other::In(sess, req, &base, own, lands).eval(k, &mut w, &mut eval);
+    }
+    let eff = classify_req(sess, req, &base, k, f);
+    let ctx = Ctx(sess, own, &base, (lands, eff, k == "choose_target", cs));
     let (mut best, mut mapped) = (None::<(i64, u64)>, 0usize);
-    for c in &req.decision.candidates {
-        (w.0, w.1) = (base.buf.0, base.buf.1);
+    for c in cs {
+        reset_work(&base, &mut w);
         if let Some((sc, ok)) = ctx.score_cand(c, &mut w, &mut eval) {
             mapped += usize::from(ok);
             if best.is_none_or(|(b, _)| sc > b) {
@@ -92,26 +108,55 @@ impl Ctx<'_> {
             let p = u8::from(s == "p1");
             return self.on_player(p, w, ev).map(|v| (v, true));
         }
-        let adj = match self.3.1 {
-            Eff::Search(bf) => self.on_search(c, w, bf)?,
-            _ => {
-                let id = tgt_obj(&c.semantic, self.3.2)?;
-                self.on_obj(id, *self.2.v2_to_obj.get(id)?, c, w)?
-            }
+        let id = tgt_obj(&c.semantic, self.3.2);
+        let obj = id.and_then(|i| Some((i, *self.2.v2_to_obj.get(i)?)));
+        let adj = match (self.3.1, obj) {
+            (Eff::Search(bf), _) => self.on_search(c, w, bf)?,
+            (Eff::Keep, _) => self.on_keep(c, w)?,
+            (_, Some((id, o))) => self.on_obj(id, o, c, w)?,
+            (e, None) => self.on_search(c, w, matches!(e, Eff::Return(true)))?,
         };
         Some((self.score(ev, w).saturating_add(adj), true))
     }
     fn on_player(&self, seat: u8, w: &mut Work, ev: &mut Evaluator) -> Option<i64> {
-        let (k, n) = match self.3.1 {
-            Eff::Dmg(n) => (EventKind::LoseLife, n),
-            Eff::Gain(n) => (EventKind::GainLife, n),
-            _ => return None,
+        use Eff as E;
+        let (opp, s) = (seat != self.2.seat, usize::from(seat));
+        let (sgn, uk) = ([-1i64, 1][opp as usize], opp.then_some(self.0.unknown_card));
+        let (lb, hd, gy) = (zone::library(s), zone::hand(s), zone::graveyard(s));
+        let adj = match self.3.1 {
+            E::Dmg(n) if !lose_life(w, seat, n) => {
+                return Some([i64::MIN + 1, i64::MAX][opp as usize]);
+            }
+            E::Dmg(_) => 0,
+            E::Gain(n) => [0, 0][em(w, Event::gain_life(0, seat, n.max(0) as u32, 0)) as usize],
+            E::Draw(n) => {
+                let m = mv_top(w, (lb, hd, n as usize), Cause::Effect, None);
+                -sgn * 120 * i64::from(n) - i64::from(m == 0 && !opp) * 4000
+            }
+            E::Discard => [sgn * 150; 2][(mv_top(w, (hd, gy, 1), Cause::Discard, uk) > 0) as usize],
+            E::Exile => {
+                let m = mv_top(w, (gy, zone::exile(n4::N), 16), Cause::Exile, None);
+                sgn * (40 + m * 35)
+            }
+            E::Kill(true) => {
+                let o = find_perm(self.2, w, (seat, true, ty::CREATURE));
+                o.map_or(0, |x| mv(w, x, gy, Cause::Sacrifice)) + sgn * 180
+            }
+            E::Pump(_) | E::Untap | E::Return(_) | E::Keep | E::Search(_) => -sgn * 300,
+            _ => [sgn * 120; 2][lose_life(w, seat, 2) as usize],
         };
-        em(w, Event::new(k, 0).with_seat(seat).with_b(n.max(0) as u32));
-        if k == EventKind::LoseLife && w.0.regions().seats[usize::from(seat)].life <= 0 {
-            return Some([i64::MIN + 1, i64::MAX][usize::from(seat != self.2.seat)]);
+        Some(self.score(ev, w).saturating_add(adj))
+    }
+    fn on_keep(&self, c: &Candidate, w: &mut Work) -> Option<i64> {
+        let kid = tgt_obj(&c.semantic, false)?;
+        for x in self.3.3 {
+            let id = tgt_obj(&x.semantic, false).filter(|&i| i != kid);
+            if let Some(&o) = id.and_then(|i| self.2.v2_to_obj.get(i)) {
+                let ow = usize::from(w.0.regions().slots[usize::from(o.slot)].owner());
+                mv(w, o, zone::graveyard(ow), Cause::Sba);
+            }
         }
-        Some(self.score(ev, w))
+        self.2.v2_to_obj.get(kid).map(|_| 0)
     }
     fn on_obj(&self, id: &str, o: ObjRef, c: &Candidate, w: &mut Work) -> Option<i64> {
         use Eff as E;
@@ -131,7 +176,9 @@ impl Ctx<'_> {
             }
             E::Exile => {
                 let tr = [0, self.trig(card, ctl, 1)][usize::from(sl.zone == bf)];
-                Some(mv(w, o, zone::exile(n4::N), Cause::Exile) + tr)
+                let g = i64::from(sl.zone == gy) * sgn;
+                let v0 = g * (50 + i64::from(self.2.prog.face(card, 0).mana_value) * 20);
+                Some(mv(w, o, zone::exile(n4::N), Cause::Exile) + tr + v0)
             }
             E::Discard => {
                 let tb = self.discard_tb(id, c).unwrap_or(0);
@@ -154,18 +201,31 @@ impl Ctx<'_> {
                 let g = [-val, val][usize::from(ow == vw)];
                 Some([g, self.trig(card, ctl, 2)][usize::from(sl.zone == bf)])
             }
-            E::Pump(k) => {
-                let cw = u32::from(ctr::PLUS_ONE) | (k.min(0xffff) << 8);
-                let ev = Event::new(EventKind::AddCounters, 0).with_a(o.to_u32());
-                em(w, ev.with_c(cw));
-                Some(0)
+            E::Pump(_) | E::Gain(_) | E::Draw(_) => {
+                let k = if let E::Pump(k) = self.3.1 { k } else { 1 };
+                Some(emit_ctr(w, o, EventKind::AddCounters, ctr::PLUS_ONE, k) - sgn * 60)
             }
-            E::Tap => {
-                em(w, Event::tap(0, o.to_u32()));
-                let pw = e.map_or(0, |x| i64::from(x.power.max(0)));
-                Some([sgn * (200 + pw * 50), 0][usize::from(sl.status & zone::status::TAPPED != 0)])
+            E::Tap | E::Untap => {
+                let (un, tap) = (self.3.1 == E::Untap, sl.status & zone::status::TAPPED != 0);
+                let ev = [Event::tap(0, o.to_u32()), Event::untap(0, o.to_u32())][un as usize];
+                em(w, ev);
+                let b = 200 + e.map_or(0, |x| i64::from(x.power.max(0))) * 50;
+                Some([[sgn * b, 0][tap as usize], [0, -sgn * b][tap as usize]][un as usize])
             }
-            _ => None,
+            E::Debuff(n) => {
+                if let Some(x) = e
+                    && chars::types(&x) & ty::CREATURE != 0
+                    && i32::from(x.toughness) <= n
+                {
+                    return Some(mv(w, o, gy, Cause::Sba) + self.trig(card, ctl, 0));
+                }
+                let k = EventKind::AddCounters;
+                Some(emit_ctr(w, o, k, ctr::MINUS_ONE, n.max(1) as u32) + sgn * 80)
+            }
+            E::Counter => {
+                Some(emit_ctr(w, o, EventKind::RemoveCounters, ctr::PLUS_ONE, 1) + sgn * 110)
+            }
+            _ => Some(mv(w, o, gy, Cause::Effect)),
         }
     }
     fn on_dmg(&self, o: ObjRef, si: usize, ctl: u8, n: i32, w: &mut Work) -> i64 {
@@ -191,18 +251,14 @@ impl Ctx<'_> {
             mv(w, o, dst, Cause::Effect);
             w.0.regions().slots[usize::from(o.slot)].card
         } else {
-            let r = &c.semantic.raw_semantic;
-            let co = r.get("card").unwrap_or(r);
-            let dt = (!c.display_text.is_empty()).then_some(c.display_text.as_str());
-            let nm = rstr(co, "card_name").or_else(|| rstr(co, "name")).or(dt)?;
-            let &card = self.0.name_to_card.get(nm)?;
-            let sl = (0..w.0.regions().slots.len()).find(|&i| zone::bit(w.0.regions().free, i))?;
-            let ev = Event::zone_move(0, sl as u32, pack_dest(dst, Pos::Bottom), Cause::Create);
-            em(w, ev.with_b(u32::from(card) | (u32::from(vw) << 24))).then_some(card)?
+            let card = cand_card(self.0, self.2, c).unwrap_or(self.0.unknown_card);
+            create_in(w, vw, dst, card)?;
+            card
         };
         let f = self.2.prog.face(card, 0);
+        let land = f.types & ty::LAND != 0 || c.display_text.to_ascii_lowercase().contains("land");
         let nl = 120 + i64::from(f.mana_value) * 15 + i64::from(f.power.max(0)) * 20;
-        let sc = [nl, [40, 240][usize::from(self.3.0 < 4)]][usize::from(f.types & ty::LAND != 0)];
+        let sc = [nl, [40, 240][usize::from(self.3.0 < 4)]][usize::from(land)];
         Some([sc, 0][usize::from(bf)])
     }
     fn discard_tb(&self, id: &str, c: &Candidate) -> Option<i64> {
@@ -240,16 +296,7 @@ impl Ctx<'_> {
     }
 }
 
-fn classify_req<'a>(sess: &ShadowSession, req: &'a Choose) -> Option<(&'a str, Eff)> {
-    let (cs, obs) = (&req.decision.candidates, &req.decision.observation);
-    if cs.len() < 2 || obs.players.is_empty() {
-        return None;
-    }
-    let f = cs.iter().find(|c| !is_fin(&c.semantic.kind))?;
-    let k = f.semantic.kind.as_str();
-    if !matches!(k, "choose_target" | "choose_cost_target" | "select_object") {
-        return None;
-    }
+fn classify_req(s: &ShadowSession, req: &Choose, b: &StagedState, k: &str, f: &Candidate) -> Eff {
     let c = &req.decision.context;
     let g = |key| rstr(&f.semantic.raw_semantic, key).unwrap_or("");
     let (tx, pu) = (
@@ -257,50 +304,87 @@ fn classify_req<'a>(sess: &ShadowSession, req: &'a Choose) -> Option<(&'a str, E
         c.purpose.as_deref().unwrap_or(""),
     );
     let t = format!("{tx} {pu} {} {}", g("cost_kind"), g("purpose")).to_ascii_lowercase();
-    let h = |w| t.contains(w);
-    let cost = match (h("sacrifice"), h("discard"), h("exile")) {
-        (true, ..) => Some(Eff::Kill(true)),
-        (_, true, _) => Some(Eff::Discard),
-        (.., true) => Some(Eff::Exile),
-        _ => None,
-    };
-    let eff = match k {
-        "choose_cost_target" => cost,
-        "select_object" => cost.or_else(|| cls_text(&t, false)),
-        _ => cls_text(&t, true).or_else(|| {
-            let nm = obs.stack.last()?.card_name.as_deref()?;
-            ops_eff(sess.prog.spell(*sess.name_to_card.get(nm)?, 0)?.ops)
-        }),
-    }?;
-    Some((k, eff))
+    let is_t = k == "choose_target";
+    cls_text(&t, is_t)
+        .or_else(|| is_t.then(|| source_ops_eff(s, req, b, f)).flatten())
+        .unwrap_or_else(|| infer_by_zone(req, b, k, &t))
 }
-fn cls_text(t: &str, is_tgt: bool) -> Option<Eff> {
-    let h = |w| t.contains(w);
-    if !is_tgt && (h("search") || h("tutor")) {
-        return Some(Eff::Search(h("battlefield")));
+pub(super) fn cls_text(t: &str, is_tgt: bool) -> Option<Eff> {
+    let (h, b) = (|w| any_kw(t, w), t.contains("battlefield"));
+    let ret = h("return|bounce") && (!is_tgt || b || h("graveyard|hand|bounce"));
+    let ctr_sp = h("counter target|counter spell|counter activated|counter triggered");
+    let un = t
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .any(|w| w == "untap");
+    let tap = h(["tap", "tap target"][is_tgt as usize])
+        || h("doesn't untap|can't attack|can't block|convoke|improvise|crew");
+    let dmg = h("damage|deals |fight");
+    let deb = h("gets -|-1/-1|-2/-2|-3/-3|-4/-4|-x/-x");
+    let rules = [
+        (!is_tgt && h("search|tutor"), Eff::Search(b)),
+        (!is_tgt && h("keep|legend"), Eff::Keep),
+        (dmg, Eff::Dmg(parse_num(t, "damage", 2))),
+        (deb, Eff::Debuff(parse_num(t, "/-", 2))),
+        (ret, Eff::Return(b)),
+        (h("destroy|gain control|exchange control"), Eff::Kill(false)),
+        (h("exile"), Eff::Exile),
+        (ctr_sp, Eff::Counter),
+        (h("sacrifice"), Eff::Kill(true)),
+        (h("discard|mill"), Eff::Discard),
+        (un, Eff::Untap),
+        (h(PUMP_KWS), Eff::Pump(parse_num(t, "/", 1) as u32)),
+        (h("lose") && h("life"), Eff::Dmg(parse_num(t, "life", 2))),
+        (h("draw"), Eff::Draw(parse_num(t, "card", 1) as u32)),
+        (h("gain") && h(" life"), Eff::Gain(parse_num(t, "life", 3))),
+        (h("remove") && h("counter"), Eff::Counter),
+        (tap, Eff::Tap),
+    ];
+    rules.into_iter().find_map(|(ok, e)| ok.then_some(e))
+}
+fn source_ops_eff(s: &ShadowSession, r: &Choose, b: &StagedState, f: &Candidate) -> Option<Eff> {
+    let stk = r.decision.observation.stack.last();
+    let sid = stk
+        .and_then(|x| x.source_id.as_deref())
+        .or(r.decision.context.source_id.as_deref())
+        .or(f.semantic.source_id.as_deref());
+    let nm = stk
+        .and_then(|x| x.card_name.as_deref())
+        .and_then(|n| s.name_to_card.get(n).copied());
+    let c = nm.or_else(|| Some(b.buf.0.slots[usize::from(b.v2_to_obj.get(sid?)?.slot)].card))?;
+    let p = &s.prog;
+    let sp = p.spell(c, 0).and_then(|x| ops_eff(x.ops));
+    sp.or_else(|| (0..8).find_map(|i| ops_eff(p.ability(c, 0, i)?.effect.ops)))
+        .or_else(|| (0..MAX_TRIGGERS).find_map(|i| ops_eff(p.trigger(c, 0, i)?.effect.ops)))
+}
+fn infer_by_zone(req: &Choose, base: &StagedState, k: &str, t: &str) -> Eff {
+    let (vw, bf) = (usize::from(base.seat), t.contains("battlefield"));
+    let (mut pl, mut zh) = (false, None);
+    for c in &req.decision.candidates {
+        let (s, r) = (&c.semantic, &c.semantic.raw_semantic);
+        if is_fin(&s.kind) {
+            continue;
+        }
+        let hp = s.target_player.is_some();
+        let hp = hp || rstr(r.get("target").unwrap_or(r), "player").is_some();
+        pl |= hp;
+        if !hp && zh.is_none() {
+            let o = tgt_obj(s, k == "choose_target").and_then(|i| base.v2_to_obj.get(i));
+            zh = o.map(|o| base.buf.0.slots[usize::from(o.slot)].zone);
+        }
     }
-    if is_tgt && (h("damage") || h("deals ")) {
-        return Some(Eff::Dmg(parse_num(t, "damage", 2)));
-    }
-    if h("return") {
-        let bf = h("battlefield");
-        return (!is_tgt || bf || h("graveyard") || h("hand")).then_some(Eff::Return(bf));
-    }
-    if is_tgt && PUMP_KWS.split('|').any(h) {
-        return Some(Eff::Pump(parse_num(t, "/", 1) as u32));
-    }
-    if is_tgt && h("gain") && h("life") {
-        return Some(Eff::Gain(parse_num(t, "life", 3)));
-    }
-    let ctr_sp = h("counter target") || h("counter spell");
-    let tap = h(["tap", "tap target"][usize::from(is_tgt)]);
-    match (h("destroy"), h("exile"), ctr_sp, tap) {
-        (true, ..) => Some(Eff::Kill(false)),
-        (_, true, ..) => Some(Eff::Exile),
-        (.., true, _) => Some(Eff::Counter),
-        (.., true) => Some(Eff::Tap),
-        _ => None,
-    }
+    let (hd, gy, co) = (zone::hand(vw), zone::graveyard(vw), k != "choose_target");
+    let rules = [
+        (zh == Some(zone::stack(n4::N)), Eff::Counter),
+        (co && zh == Some(hd), Eff::Discard),
+        (k == "choose_cost_target" && zh == Some(gy), Eff::Exile),
+        (co && zh.is_some_and(|z| z != gy), Eff::Kill(true)),
+        (zh == Some(gy), Eff::Return(bf)),
+        (zh == Some(zone::graveyard(1 - vw)), Eff::Exile),
+        (zh.is_none() && k == "select_object", Eff::Search(bf)),
+        (zh.is_none() && k == "choose_cost_target", Eff::Kill(true)),
+    ];
+    let hit = rules.into_iter().find_map(|(ok, e)| ok.then_some(e));
+    hit.unwrap_or([Eff::Kill(false), Eff::Dmg(2)][pl as usize])
 }
 fn ops_eff(ops: &[Op]) -> Option<Eff> {
     use Opcode as O;
@@ -313,33 +397,115 @@ fn ops_eff(ops: &[Op]) -> Option<Eff> {
         O::DealDamage | O::DealDamageUnpreventable | O::DealDamageExcess => {
             Some(Eff::Dmg(imm(i.args[2], 2)))
         }
-        O::Destroy | O::DestroyNoRegen => Some(Eff::Kill(false)),
-        O::Exile | O::ImpulseExile => Some(Eff::Exile),
-        O::Counter => Some(Eff::Counter),
+        O::Fight | O::FightEach | O::LoseLife => Some(Eff::Dmg(imm(i.args[1], 2))),
+        O::Destroy | O::DestroyNoRegen | O::ExchangeControl => Some(Eff::Kill(false)),
+        O::Sacrifice => Some(Eff::Kill(true)),
+        O::Exile | O::ImpulseExile | O::Airbend => Some(Eff::Exile),
+        O::Counter | O::RemoveCounters => Some(Eff::Counter),
         O::Tap => Some(Eff::Tap),
-        O::AddCounters => Some(Eff::Pump(1)),
+        O::Untap => Some(Eff::Untap),
+        O::AddCounters | O::Regenerate | O::Shield | O::AttachTo => Some(Eff::Pump(1)),
         O::GainLife => Some(Eff::Gain(imm(i.args[1], 3))),
+        O::Draw => Some(Eff::Draw(imm(i.args[1], 1) as u32)),
+        O::Discard | O::Mill => Some(Eff::Discard),
+        O::PutOntoBattlefield | O::ReturnEndStep => Some(Eff::Return(true)),
+        O::Move => Some(Eff::Return(false)),
+        O::Search => Some(Eff::Search(false)),
         _ => None,
     })
 }
-fn em(w: &mut Work, ev: Event) -> bool {
+#[inline(never)]
+fn alloc_work() -> Box<Work> {
+    Box::new((n4::Store::EMPTY, n4::Derived::ZERO, Scratch::ZERO))
+}
+pub(super) fn reset_work(base: &StagedState, w: &mut Work) {
+    w.0 = base.buf.0;
+    w.1 = base.buf.1;
+}
+pub(super) fn score_state(base: &StagedState, ev: &mut Evaluator, w: &mut Work) -> i64 {
+    let (p, vw) = (&base.prog, base.seat);
+    let _ = chars::pull(&w.0, &mut w.1, p, &mut w.2);
+    ev.value(&mut w.0, &mut w.1, p, &mut w.2, vw)[usize::from(vw)]
+}
+pub(super) fn em(w: &mut Work, ev: Event) -> bool {
     emit::<NoJournal, (), n4::Store>(&mut w.0, &mut w.1, &mut (), &ev, &[]).is_ok()
 }
-fn mv(w: &mut Work, o: ObjRef, to: u8, c: Cause) -> i64 {
+fn emit_ctr(w: &mut Work, o: ObjRef, k: EventKind, id: u8, n: u32) -> i64 {
+    let c = u32::from(id) | (n.min(0xffff) << 8);
+    em(w, Event::new(k, 0).with_a(o.to_u32()).with_c(c));
+    0
+}
+pub(super) fn lose_life(w: &mut Work, seat: u8, n: i32) -> bool {
+    em(w, Event::lose_life(0, seat, n.max(0) as u32, 0));
+    w.0.regions().seats[usize::from(seat)].life > 0
+}
+pub(super) fn mv(w: &mut Work, o: ObjRef, to: u8, c: Cause) -> i64 {
     let ev = Event::zone_move(0, o.to_u32(), pack_dest(to, Pos::Bottom), c);
     em(w, ev);
     0
 }
+pub(super) fn create_in(w: &mut Work, seat: u8, to: u8, card: u16) -> Option<ObjRef> {
+    let sl = (0..w.0.regions().slots.len()).find(|&i| zone::bit(w.0.regions().free, i))?;
+    let ev = Event::zone_move(0, sl as u32, pack_dest(to, Pos::Bottom), Cause::Create);
+    let ev = ev.with_b(u32::from(card) | (u32::from(seat) << 24));
+    emit::<NoJournal, (), n4::Store>(&mut w.0, &mut w.1, &mut (), &ev, &[]).ok()
+}
+pub(super) fn mv_top(w: &mut Work, (f, to, n): (u8, u8, usize), c: Cause, mk: Option<u16>) -> i64 {
+    let mut moved = 0i64;
+    while (moved as usize) < n {
+        let r = w.0.regions();
+        let Some(&si) = zone::segment(r.order, r.zones, r.index, f).last() else {
+            break;
+        };
+        let sl = &mut r.slots[usize::from(si)];
+        sl.card = mk.unwrap_or(sl.card);
+        let o = ObjRef::from_u32(u32::from(si) | (u32::from(sl.incarnation) << 16));
+        mv(w, o, to, c);
+        moved += 1;
+    }
+    moved
+}
+pub(super) fn find_perm(
+    b: &StagedState,
+    w: &mut Work,
+    (s, ch, m): (u8, bool, u16),
+) -> Option<ObjRef> {
+    let r = w.0.regions();
+    let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(n4::N));
+    let sc = |&si: &u16| {
+        let sl = r.slots[usize::from(si)];
+        let f = b.prog.face(sl.card, 0);
+        let ok = sl.controller() == s && (m == 0 || f.types & m != 0);
+        let v = i64::from(f.mana_value) * 15 + i64::from(f.power.max(0)) * 20;
+        let o = ObjRef::from_u32(u32::from(si) | (u32::from(sl.incarnation) << 16));
+        ok.then_some(([v, -v][ch as usize], o))
+    };
+    bf.iter()
+        .filter_map(sc)
+        .max_by_key(|&(k, _)| k)
+        .map(|(_, o)| o)
+}
+pub(super) fn cand_card(sess: &ShadowSession, base: &StagedState, c: &Candidate) -> Option<u16> {
+    if let Some(&o) = tgt_obj(&c.semantic, false).and_then(|i| base.v2_to_obj.get(i)) {
+        return Some(base.buf.0.slots[usize::from(o.slot)].card);
+    }
+    let r = &c.semantic.raw_semantic;
+    let co = r.get("card").or_else(|| r.get("object")).unwrap_or(r);
+    let nm = rstr(co, "card_name")
+        .or_else(|| rstr(co, "name"))
+        .unwrap_or(&c.display_text);
+    sess.name_to_card.get(nm).copied()
+}
 fn ci(xs: &[String], w: &str) -> bool {
     xs.iter().any(|s| s.eq_ignore_ascii_case(w))
 }
-fn rstr<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
+pub(super) fn rstr<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
     v.get(k).and_then(Value::str)
 }
 fn tgt_obj(sem: &Semantic, is_tgt: bool) -> Option<&str> {
     let r = &sem.raw_semantic;
-    let fk = ["target", "object", "choice", "candidate", "card"]
-        .into_iter()
+    let fk = "target object choice candidate card permanent subject cost_target selected"
+        .split(' ')
         .find_map(|k| {
             let x = r.get(k).map(|v| v.get("object").unwrap_or(v))?;
             x.str().or_else(|| rstr(x, "object_id"))
@@ -348,12 +514,12 @@ fn tgt_obj(sem: &Semantic, is_tgt: bool) -> Option<&str> {
     sem.target_object
         .as_deref()
         .or(fk)
-        .or_else(|| rstr(r, "object_id"))
+        .or_else(|| rstr(r, "object_id").or_else(|| rstr(r, "target_id")))
         .or(s)
 }
-fn parse_num(t: &str, kw: &str, def: i32) -> i32 {
+pub(super) fn parse_num(t: &str, kw: &str, def: i32) -> i32 {
     let tok = t.find(kw).and_then(|i| t[..i].split_whitespace().last());
-    tok.and_then(|s| s.trim_start_matches('+').parse::<i32>().ok())
+    tok.and_then(|s| s.trim_start_matches(['+', '-']).parse::<i32>().ok())
         .filter(|&n| n > 0)
         .map_or(def, |n| n.min(99))
 }

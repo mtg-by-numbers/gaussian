@@ -3,6 +3,7 @@
 //! Design: [28-rl-interface-spec.md](../../../../docs/hld/28-rl-interface-spec.md).
 
 pub mod choice_eval;
+mod choice_other;
 pub mod map;
 pub mod multidet;
 pub mod prog;
@@ -257,7 +258,11 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             self.stats.mapped_ok += 1;
             return first.candidate_id;
         }
-        let kind = first.semantic.kind.as_str();
+        let kind = cs
+            .iter()
+            .map(|c| c.semantic.kind.as_str())
+            .find(|&k| !matches!(k, "finish_target_selection" | "finish_selection"))
+            .unwrap_or(first.semantic.kind.as_str());
         if kind == "mulligan" {
             self.stats.mapped_ok += 1;
             return mulligan_pick(req, cs);
