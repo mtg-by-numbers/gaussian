@@ -57,6 +57,11 @@ fn supported_event(ev: &TriggerEvent) -> bool {
 fn event_subject_held(c: &mut Compiled, t: &mut Text<'_>) -> Result<u8, Refusal> {
     let reg = super::sacrifice::free_set(t, "delay")?;
     t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    // Wrong engine (scenario mutant): the trigger holds its own source, not the event's object.
+    if crate::toggle::on("held-event-subject-is-source") {
+        t.lines.push(format!("SET_ADD s{reg}, ctx.self, #0"));
+        return Ok(reg);
+    }
     super::evmember::each(c, t, |_, t, m| {
         t.lines.push(format!("SET_ADD s{reg}, {m}, #0"));
         Ok(())

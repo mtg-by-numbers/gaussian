@@ -80,7 +80,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EndCombatHeardInEndStep,
         &["511.2"],
-        &["a-real-delayed-end-of-combat-trigger-fires-once-in-the-step"],
+        &[
+            "a-real-delayed-end-of-combat-trigger-fires-once-in-the-step",
+            "a-blocked-attacker-destroys-its-blocker-at-end-of-combat",
+            "a-blocked-attacker-is-destroyed-at-end-of-combat-after-its-blocker-left",
+        ],
     ),
 ];
 

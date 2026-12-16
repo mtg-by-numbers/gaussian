@@ -50,6 +50,7 @@ files! {
     real_anyof = "real_anyof.rs",
     real_attached = "real_attached.rs",
     real_attacks_defender = "real_attacks_defender.rs",
+    real_block_pair = "real_block_pair.rs",
     real_case = "real_case.rs",
     real_casting = "real_casting.rs",
     real_class = "real_class.rs",
