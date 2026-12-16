@@ -348,6 +348,9 @@ pub(super) fn you_create(event: &Value) -> bool {
 /// [`Repl::TokensOf`]; "that many ..." extras add one token for each the event
 /// makes. Another count keeps the refusal.
 fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
+    if let Some(each) = tokens_each(event, x) {
+        return Some(each);
+    }
     if !you_create(event) {
         return None;
     }
@@ -388,6 +391,39 @@ fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
         kind: Box::new(kind_filter),
         that_many,
         change: Box::new(change),
+    })
+}
+
+/// A replacement that makes one of each of several tokens for each token of a
+/// kind its controller creates (CR 614.1a, 111.1, 111.2): the event is `Tokens`
+/// of one kind made by you, each token its own event (`each` true), and the body
+/// is one `ModifyEvent` `ReplaceTokens` of no copy and two or more tokens of
+/// count one ([`Repl::TokensEach`]).
+fn tokens_each(event: &Value, x: &Value) -> Option<Repl> {
+    if !matches!(field(event, "each"), Value::Bool(true))
+        || !field(event, "controllers").is_null()
+        || filter::player_set(field(event, "creators")).ok()? != PlayerSet::One(PlayerRef::You)
+        || !matches!(field(event, "effect_only"), Value::Bool(false))
+    {
+        return None;
+    }
+    let kind_filter = filter::filter(field(event, "tokens")).ok()?;
+    let replace = only_change(x)?.get("ReplaceTokens")?;
+    let list = field(replace, "tokens").arr()?;
+    if field(replace, "copies").int()? != 0 || list.len() < 2 {
+        return None;
+    }
+    let mut tokens = Vec::with_capacity(list.len());
+    for made in list {
+        let amount = field(made, "amount");
+        if kind(amount) != Some("Constant") || args(amount).int() != Some(1) {
+            return None;
+        }
+        tokens.push(change_token(made, PlayerRef::You).ok()?);
+    }
+    Some(Repl::TokensEach {
+        kind: Box::new(kind_filter),
+        tokens,
     })
 }
 

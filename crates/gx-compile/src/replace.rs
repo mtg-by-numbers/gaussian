@@ -658,6 +658,9 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         Repl::TokensChange { instead, .. } => token_rows::token_rider(*instead, false, out)?,
         Repl::TokensOf { .. } => return token_rows::tokens_of(r, out, pf),
         Repl::TokensMay(faces) => return token_rows::tokens_may(faces.len(), out),
+        Repl::TokensEach { kind, tokens } => {
+            return token_rows::tokens_each(kind, tokens.len(), out, pf);
+        }
         Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
         // CR 614.1a, 111.1: each creation row under your control is repeated.
         Repl::TokensTimes(n) => ReplDef {

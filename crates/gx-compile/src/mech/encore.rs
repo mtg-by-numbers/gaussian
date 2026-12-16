@@ -37,16 +37,20 @@ pub const KEY: u16 = 39 | 1 << 7 | (10 + 1) << 8;
 /// `ADD_EFFECT`'s duration for "this turn" (`gx-state::event::emit::ce::dur`).
 const THIS_TURN: u16 = effects::END_OF_TURN;
 
-/// `r7` = the low base-16 digit of `r6`, `r6` = the rest.
+/// `r7` = the low base-16 digit of `r6`, `r6` = the rest (`r2` is scratch).
 fn pop(l: &mut Vec<String>) {
-    l.push("DIV r4, r6, #16".into());
-    l.push("MUL r2, r4, #16".into());
-    l.push("SUB r7, r6, r2".into());
-    l.push("LOAD r6, r4".into());
+    l.push("DIV r2, r6, #16".into());
+    l.push("MUL r7, r2, #16".into());
+    l.push("SUB r7, r6, r7".into());
+    l.push("LOAD r6, r2".into());
 }
 
 fn text() -> String {
-    let mut l: Vec<String> = vec!["LOAD r1, #0".into(), "LOAD r0, #1".into()];
+    let mut l: Vec<String> = vec![
+        "LOAD r1, #0".into(),
+        "LOAD r0, #1".into(),
+        "LOAD r4, #0".into(),
+    ];
     l.push("COLLECT_NEXT s0".into());
     l.push("BATCH_OPEN".into());
     // Scoped wrong compile (CR 702.141a): one token, for the next player only.
@@ -62,17 +66,32 @@ fn text() -> String {
     l.push("MUL r2, r2, r0".into());
     l.push("ADD r1, r1, r2".into());
     l.push("MUL r0, r0, #16".into());
+    l.push("ADD r4, r4, #1".into());
     if !one {
         l.push(format!("NEXT #{head}"));
         l[head] = format!("FOR_EACH_SEAT r3, #{}, #{}", seats::OPPONENTS, l.len());
     }
     l.push("BATCH_CLOSE".into());
-    // 2: each token, in the order made, with its seat.
+    // 2: each token, in the order made, with the seat its original was made
+    // for: a replacement that makes more tokens (CR 614.1a) makes the same
+    // number for every seat, the copies of one original following it, so the
+    // seat changes after every `r0` tokens (CR 608.2f).
+    l.push("COUNT_SET r2, s0, #0".into());
+    l.push("MAX r4, r4, #1".into());
+    l.push("DIV r0, r2, r4".into());
+    // Scoped wrong compile (CR 702.141a): one seat for each token, in order.
+    if toggle::on("encore-pairs-by-position") {
+        l.push("LOAD r0, #1".into());
+    }
+    l.push("LOAD r4, #0".into());
     l.push("LOAD r6, r1".into());
     let each = l.len();
     l.push(String::new());
+    l.push(format!("JUMP_IF r4, #{}", l.len() + 7));
     pop(&mut l);
     l.push("SUB r7, r7, #1".into());
+    l.push("LOAD r4, r0".into());
+    l.push("SUB r4, r4, #1".into());
     l.push("ADD_EFFECT #0, r5, #0".into());
     l.push(format!("ADD_EFFECT #{}, r5, #{THIS_TURN}", effects::SLOT));
     l.push(format!("NEXT #{each}"));
