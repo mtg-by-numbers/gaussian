@@ -31,6 +31,7 @@ use gx_oracle::trace::ExceptionClass;
 use gx_prog::spell::MAX_TRIGGERS;
 use gx_state::event::EmitStore;
 use gx_state::event::emit::combat_role;
+use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_state::store::d09_sba::SbaFrame;
 use gx_state::store::d13_multiplayer::SeatHeader;
@@ -281,23 +282,38 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     /// Grain Rule 10's code for the frame at `at`: the cast or activation the
-    /// decision belongs to, or 0 for a decision outside one.
+    /// decision belongs to, or 0 for a decision outside one. A `Choose` frame
+    /// pushed above a `Cast` or `Activate` (crew, saddle, a cast's pick list)
+    /// resolves to its `dest` frame (CR 601.2h, 602.2b).
     pub(super) fn purpose_at(&mut self, at: u16) -> u64 {
         let info = {
             let r = EmitStore::regions(self.g);
-            frame_at(r.frames, r.control.used, at).map(|f| {
-                let off = usize::from(f.at) + offset_of!(CastFrame, obj);
-                let w = r
-                    .frames
-                    .get(off..off + 4)
-                    .map_or(0, |s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
-                let fl = r
-                    .frames
-                    .get(usize::from(f.at) + offset_of!(CastFrame, flags))
-                    .copied()
-                    .unwrap_or(0);
-                (f.kind, fl, ObjRef::from_u32(w))
-            })
+            frame_at(r.frames, r.control.used, at)
+                .and_then(|f| {
+                    if f.kind != FrameKind::Choose {
+                        return Some(f);
+                    }
+                    let off = usize::from(f.at) + offset_of!(FrameChoose, dest);
+                    let d = r
+                        .frames
+                        .get(off..off + 2)
+                        .map(|s| u16::from_le_bytes([s[0], s[1]]))?;
+                    frame_at(r.frames, r.control.used, d)
+                        .filter(|g| matches!(g.kind, FrameKind::Cast | FrameKind::Activate))
+                })
+                .map(|f| {
+                    let off = usize::from(f.at) + offset_of!(CastFrame, obj);
+                    let w = r
+                        .frames
+                        .get(off..off + 4)
+                        .map_or(0, |s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
+                    let fl = r
+                        .frames
+                        .get(usize::from(f.at) + offset_of!(CastFrame, flags))
+                        .copied()
+                        .unwrap_or(0);
+                    (f.kind, fl, ObjRef::from_u32(w))
+                })
         };
         let Some((fk, flags, obj)) = info else {
             return 0;
