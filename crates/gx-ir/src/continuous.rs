@@ -50,13 +50,6 @@ pub enum Duration {
     WhileAffectedHasCounter(crate::effect::Counter),
 }
 
-impl Duration {
-    /// Whether it is "for as long as the affected object has a counter".
-    pub const fn is_counter(self) -> bool {
-        matches!(self, Self::WhileAffectedHasCounter(_))
-    }
-}
-
 /// A continuous effect made at resolution, until end of turn or with no end.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Continuous {

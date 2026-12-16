@@ -55,6 +55,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::change::{Amount, Change};
 use gx_ir::continuous::Continuous;
+use gx_ir::continuous::Duration;
 use gx_ir::effect::{Body, Effect, KeywordAct, Recipient};
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_prog::op::REGS;
@@ -652,7 +653,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
     let part = next_part(t)?;
     let dur = live::dur_code(x.duration)?;
     // CR 611.2b: the counter is read on the one object the effect affects.
-    if x.duration.is_counter()
+    if matches!(x.duration, Duration::WhileAffectedHasCounter(_))
         && !matches!(
             &x.on,
             Recipient::Target(_) | Recipient::Objects(ObjSet::One(_))
