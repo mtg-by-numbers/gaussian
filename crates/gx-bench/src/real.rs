@@ -21,6 +21,7 @@ pub mod cycling;
 pub mod effects;
 pub mod enter;
 pub mod faces;
+pub mod flat;
 pub mod legality;
 pub use legality::{legalities, legality_of};
 pub mod mana;
@@ -61,12 +62,8 @@ pub const DECK: usize = 100;
 /// The real-card program: one compiled row per card id (id = index + 1).
 pub struct RealBook {
     pub(crate) rows: Vec<Row>,
-    /// The `ADD_MANA` constants per (row, ability), as `kI`.
-    words: Vec<Vec<Vec<u32>>>,
-    /// The triggered abilities' `ADD_MANA` constants per (row, trigger), as `kI`.
-    trigger_words: Vec<Vec<Vec<u32>>>,
-    /// The spell routine's `ADD_MANA` constants per row.
-    spell_words: Vec<Vec<u32>>,
+    /// Compact contiguous tables for abilities, spells, triggers, subtypes, and card bitsets.
+    flat: flat::FlatBook,
     /// Some row has a triggered ability (`Features::triggers`).
     triggers: bool,
     /// The static abilities (`Program::statics`, `Program::part`).
@@ -151,6 +148,7 @@ pub struct Real {
 
 impl RealBook {
     /// The compiled row of card id `card`.
+    #[inline]
     pub fn row(&self, card: u16) -> Option<&Row> {
         self.rows.get(usize::from(card).checked_sub(1)?)
     }
@@ -158,8 +156,7 @@ impl RealBook {
 
 impl Program for RealBook {
     fn subtypes(&self, card: u16, f: u8) -> gx_prog::filter::Subtypes {
-        self.row(self.dfc.row_of(card, f))
-            .map_or([0; 4], |r| r.subtypes)
+        self.flat.subtypes(self.dfc.row_of(card, f))
     }
     fn face(&self, card: u16, f: u8) -> Face {
         let card = self.dfc.row_of(card, f);
@@ -228,7 +225,7 @@ impl Program for RealBook {
         self.flex_pips
     }
     fn flex_pips(&self, card: u16, f: u8) -> &[gx_prog::spell::FlexPip] {
-        self.row(self.dfc.row_of(card, f)).map_or(&[], |r| &r.flex)
+        self.flex_pips_of(self.dfc.row_of(card, f))
     }
     fn morph_flex(&self, card: u16) -> &[gx_prog::spell::Leg] {
         self.row(self.dfc.row_of(card, 0))
@@ -550,8 +547,7 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn has_flash_for(&self) -> bool { self.players.flash() }
     fn player_rules(&self, card: u16, f: u8) -> &[gx_prog::player_rule::PlayerRule] {
-        self.row(self.dfc.row_of(card, f))
-            .map_or(&[], |r| &r.player_rules)
+        self.player_rules_of(self.dfc.row_of(card, f))
     }
     fn cant_be_countered(&self, card: u16, f: u8) -> bool {
         self.row(self.dfc.row_of(card, f))
@@ -608,7 +604,6 @@ impl RealBook {
                 statics::BASE
             ));
         }
-        let (words, trigger_words, spell_words) = rows::words(&rows);
         let statics = statics::Statics::of(&rows)?.with_off_field(|c, f| dfc.row_of(c, f));
         let class = class::Levels::of(&rows);
         let sagas = saga::Sagas::of(&rows, &st)?;
@@ -618,6 +613,7 @@ impl RealBook {
         let modes = modal::Modes::of(&rows);
         let (hand, cda) = (cycling::HandAbilities::of(&rows), cda::Cdas::of(&rows));
         let (pay, casting) = (pay::CostAbilities::of(&rows), casting::Castings::of(&rows));
+        let flat = flat::FlatBook::of(&rows, &casting, &dfc, &statics);
         let (mana, rules) = (
             mana::RestrictedMana::of(&rows, st.mana_subtypes()?),
             rule::Rules::of(&rows),
@@ -648,9 +644,7 @@ impl RealBook {
             dfc,
             faces,
             rows,
-            words,
-            trigger_words,
-            spell_words,
+            flat,
             flex,
             flex_pips,
             mech,

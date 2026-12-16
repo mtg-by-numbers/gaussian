@@ -72,34 +72,6 @@ pub(crate) fn deck_facts(
     v
 }
 
-/// Per-row `ADD_MANA` constant pools, as `kI`: each ability's, each
-/// triggered ability's, and the spell routine's (`RealBook`'s word tables).
-pub(super) type Words = (Vec<Vec<Vec<u32>>>, Vec<Vec<Vec<u32>>>, Vec<Vec<u32>>);
-
-/// The constant pools of every row of the program (see [`Words`]).
-pub(super) fn words(rows: &[Row]) -> Words {
-    let word = |&(t, n): &(u8, u8)| {
-        use gx_state::event::mana as m;
-        m::word(m::key(0, t, m::GENERIC), n)
-    };
-    let pool = |adds: &[(u8, u8)], raw: &[u32]| -> Vec<u32> {
-        adds.iter().map(word).chain(raw.iter().copied()).collect()
-    };
-    let mut out: Words = (Vec::new(), Vec::new(), Vec::new());
-    for r in rows {
-        out.0.push(
-            r.abilities
-                .iter()
-                .map(|a| pool(&a.adds, &a.words))
-                .collect(),
-        );
-        out.1
-            .push(r.triggers.iter().map(|t| pool(&t.adds, &t.words)).collect());
-        out.2.push(pool(&r.adds, &r.words));
-    }
-    out
-}
-
 /// Facts of a program that only a few cards make true, read once from its rows.
 pub(crate) struct Rare {
     /// `Program::has_crimes` ([`crimes`]).

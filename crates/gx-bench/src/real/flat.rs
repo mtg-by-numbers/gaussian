@@ -1,0 +1,557 @@
+//! `gx-bench::real::flat`: compact contiguous tables for `RealBook`'s hot
+//! `Program::ability`, `Program::spell`, `Program::trigger`, `Program::subtypes`,
+//! `Program::flex_pips`, and `Program::player_rules` lookups, avoiding 1.5 KB
+//! `Row` strides and per-row heap `Vec` pointer chases.
+//!
+//! Design: [14-speed-alloc.md](../../../../docs/hld/14-speed-alloc.md).
+
+use gx_compile::layout::{Row, types};
+use gx_prog::filter::{Filter, Subtypes};
+use gx_prog::op::d02_ir_program_filters::Op;
+use gx_prog::spell::{Ability, Cond, Leg, On, Pips, Spell, Target, Timing, Trigger};
+
+use super::casting::Castings;
+use super::faces::Faces;
+use super::statics::Statics;
+use super::{ABILITIES, trigger_routine, trigger_split};
+
+const AB_ANY_PLAYER: u8 = 1 << 0;
+const AB_TAP: u8 = 1 << 1;
+const AB_MANA: u8 = 1 << 2;
+const AB_SORCERY: u8 = 1 << 3;
+
+const SP_IS_SPELL: u8 = 1 << 0;
+const SP_GIFT: u8 = 1 << 1;
+const SP_SORCERY: u8 = 1 << 2;
+
+/// Borrowed per-card-id bitsets indexed by 1-based card id (`w[id / 64] >> (id % 64)`).
+/// Back-face bits are folded into their front card id so a single bit test on
+/// `slot.card` covers every face of a multi-faced card.
+#[derive(Clone, Copy, Debug)]
+pub struct CardMasks<'a> {
+    /// Cards with at least one `player_rules` entry.
+    pub player_rules: &'a [u64],
+    /// Cards with at least one `cost_mods` entry.
+    pub cost_mods: &'a [u64],
+    /// Cards with suspend, foretell, or plot casting records.
+    pub special_hand: &'a [u64],
+    /// Cards with an ability any player may activate.
+    pub any_player: &'a [u64],
+    /// Cards castable from a graveyard (flashback, yard, retrace, jump-start, legged, aftermath).
+    pub yard_cast: &'a [u64],
+    /// Cards with at least one static ability.
+    pub statics: &'a [u64],
+}
+
+impl CardMasks<'_> {
+    /// Whether `card` (1-based card id) is set in bitset `bits`.
+    #[inline]
+    pub fn has(bits: &[u64], card: u16) -> bool {
+        let i = usize::from(card);
+        bits.get(i / 64)
+            .is_some_and(|w| w & (1u64 << (i % 64)) != 0)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct RowSpan {
+    off: u32,
+    own: u16,
+    total: u16,
+}
+
+#[derive(Clone, Copy)]
+struct FlatAbility {
+    cost: Pips,
+    ops_off: u32,
+    consts_off: u32,
+    targets_off: u32,
+    legs_off: u32,
+    ops_len: u16,
+    consts_len: u16,
+    targets_len: u16,
+    legs_len: u16,
+    flags: u8,
+    regs: u8,
+    modes: u8,
+    identity: u8,
+    zone: u8,
+}
+
+#[derive(Clone, Copy, Default)]
+struct FlatSpell {
+    cost: Pips,
+    additional: Pips,
+    ops_off: u32,
+    consts_off: u32,
+    targets_off: u32,
+    ops_len: u16,
+    consts_len: u16,
+    targets_len: u16,
+    divide: u16,
+    regs: u8,
+    modes: u8,
+    x: u8,
+    flags: u8,
+}
+
+#[derive(Clone, Copy)]
+struct FlatTrigger {
+    filter: Filter,
+    cond: Cond,
+    members: [Cond; 2],
+    ops_off: u32,
+    consts_off: u32,
+    targets_off: u32,
+    ops_len: u16,
+    consts_len: u16,
+    targets_len: u16,
+    on: On,
+    seat: u8,
+    this: u8,
+    regs: u8,
+    modes: u8,
+    zone: u8,
+    once_with_prev: bool,
+}
+
+/// Contiguous packed lookup tables for abilities, spells, triggers, subtypes,
+/// flex-pip presence, and per-card feature bitsets.
+pub(super) struct FlatBook {
+    ab_rows: Vec<RowSpan>,
+    abilities: Vec<FlatAbility>,
+    spells: Vec<FlatSpell>,
+    tr_rows: Vec<RowSpan>,
+    triggers: Vec<FlatTrigger>,
+    subtypes: Vec<Subtypes>,
+    ops: Vec<Op>,
+    consts: Vec<u32>,
+    targets: Vec<Target>,
+    legs: Vec<Leg>,
+    has_flex: Vec<u64>,
+    player_rules_row: Vec<u64>,
+    player_rules_mask: Vec<u64>,
+    cost_mods_mask: Vec<u64>,
+    special_hand_mask: Vec<u64>,
+    any_player_mask: Vec<u64>,
+    yard_cast_mask: Vec<u64>,
+    statics_mask: Vec<u64>,
+}
+
+fn push_consts(dst: &mut Vec<u32>, adds: &[(u8, u8)], raw: &[u32]) -> (u32, u16) {
+    use gx_state::event::mana as m;
+    let off = dst.len() as u32;
+    dst.extend(
+        adds.iter()
+            .map(|&(t, n)| m::word(m::key(0, t, m::GENERIC), n)),
+    );
+    dst.extend_from_slice(raw);
+    (off, (dst.len() as u32 - off) as u16)
+}
+
+fn push_slice<T: Copy>(dst: &mut Vec<T>, src: &[T]) -> (u32, u16) {
+    if src.is_empty() {
+        return (0, 0);
+    }
+    let off = dst.len() as u32;
+    dst.extend_from_slice(src);
+    (off, src.len() as u16)
+}
+
+#[inline]
+fn get_slice<T>(buf: &[T], off: u32, len: u16) -> &[T] {
+    if len == 0 {
+        return &[];
+    }
+    let s = off as usize;
+    buf.get(s..s + usize::from(len)).unwrap_or(&[])
+}
+
+#[inline]
+fn set_bit(bits: &mut [u64], id: u16) {
+    let i = usize::from(id);
+    if let Some(w) = bits.get_mut(i / 64) {
+        *w |= 1u64 << (i % 64);
+    }
+}
+
+#[inline]
+fn has_row_bit(bits: &[u64], card: u16) -> bool {
+    let Some(k) = usize::from(card).checked_sub(1) else {
+        return false;
+    };
+    bits.get(k / 64)
+        .is_some_and(|w| w & (1u64 << (k % 64)) != 0)
+}
+
+impl FlatBook {
+    fn push_abilities(&mut self, r: &Row) {
+        let off = self.abilities.len() as u32;
+        let total = r.abilities.len() as u16;
+        let own = r
+            .abilities
+            .len()
+            .saturating_sub(usize::from(r.granted_abilities)) as u16;
+        self.ab_rows.push(RowSpan { off, own, total });
+        for a in &r.abilities {
+            let (ops_off, ops_len) = push_slice(&mut self.ops, &a.ops);
+            let (consts_off, consts_len) = push_consts(&mut self.consts, &a.adds, &a.words);
+            let (targets_off, targets_len) = push_slice(&mut self.targets, &a.targets);
+            let (legs_off, legs_len) = push_slice(&mut self.legs, &a.legs);
+            let flags = (u8::from(a.any_player) * AB_ANY_PLAYER)
+                | (u8::from(a.tap) * AB_TAP)
+                | (u8::from(a.mana) * AB_MANA)
+                | (u8::from(a.sorcery) * AB_SORCERY);
+            self.abilities.push(FlatAbility {
+                cost: a.cost,
+                ops_off,
+                consts_off,
+                targets_off,
+                legs_off,
+                ops_len,
+                consts_len,
+                targets_len,
+                legs_len,
+                flags,
+                regs: a.regs,
+                modes: a.modes,
+                identity: a.identity,
+                zone: a.zone,
+            });
+        }
+    }
+
+    fn push_spell(&mut self, card: u16, r: &Row, casting: &Castings) {
+        if r.types & types::LAND != 0 {
+            self.spells.push(FlatSpell::default());
+            return;
+        }
+        let (ops_off, ops_len) = push_slice(&mut self.ops, &r.ops);
+        let (consts_off, consts_len) = push_consts(&mut self.consts, &r.adds, &r.words);
+        let (targets_off, targets_len) = push_slice(&mut self.targets, &r.targets);
+        let flags = SP_IS_SPELL
+            | (u8::from(r.gift) * SP_GIFT)
+            | (u8::from(r.timing == Timing::Sorcery) * SP_SORCERY);
+        self.spells.push(FlatSpell {
+            cost: r.cost,
+            additional: casting.additional(card),
+            ops_off,
+            consts_off,
+            targets_off,
+            ops_len,
+            consts_len,
+            targets_len,
+            regs: r.regs,
+            modes: r.modes,
+            x: r.x,
+            divide: r.divide,
+            flags,
+        });
+    }
+
+    fn push_triggers(&mut self, r: &Row) {
+        let off = self.triggers.len() as u32;
+        self.tr_rows.push(RowSpan {
+            off,
+            own: u16::from(r.own_triggers),
+            total: r.triggers.len() as u16,
+        });
+        for t in &r.triggers {
+            let (ops_off, ops_len) = push_slice(&mut self.ops, &t.ops);
+            let (consts_off, consts_len) = push_consts(&mut self.consts, &t.adds, &t.words);
+            let (targets_off, targets_len) = push_slice(&mut self.targets, &t.targets);
+            self.triggers.push(FlatTrigger {
+                filter: t.filter,
+                cond: t.cond,
+                members: t.members,
+                ops_off,
+                consts_off,
+                targets_off,
+                ops_len,
+                consts_len,
+                targets_len,
+                on: t.on,
+                seat: t.seat,
+                this: t.this,
+                regs: t.regs,
+                modes: t.modes,
+                zone: t.zone,
+                once_with_prev: t.once_with_prev,
+            });
+        }
+    }
+
+    fn mark_row(&mut self, k: usize, r: &Row, casting: &Castings, statics: &Statics) {
+        let card = (k + 1) as u16;
+        if !r.flex.is_empty() {
+            self.has_flex[k / 64] |= 1u64 << (k % 64);
+        }
+        if !r.player_rules.is_empty() {
+            self.player_rules_row[k / 64] |= 1u64 << (k % 64);
+            set_bit(&mut self.player_rules_mask, card);
+        }
+        if !r.cost_mods.mods.is_empty() {
+            set_bit(&mut self.cost_mods_mask, card);
+        }
+        if casting.suspend(card).is_some()
+            || casting.foretell(card).is_some()
+            || casting.plot(card).is_some()
+        {
+            set_bit(&mut self.special_hand_mask, card);
+        }
+        if r.abilities.iter().any(|a| a.any_player) {
+            set_bit(&mut self.any_player_mask, card);
+        }
+        let has_yard = casting
+            .of_card(card)
+            .iter()
+            .any(|c| c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.legged())
+            || r.split & gx_view::ce::part::split::AFTERMATH != 0;
+        if has_yard {
+            set_bit(&mut self.yard_cast_mask, card);
+        }
+        if !statics.of_card(card).is_empty() {
+            set_bit(&mut self.statics_mask, card);
+        }
+    }
+
+    pub(super) fn of(rows: &[Row], casting: &Castings, dfc: &Faces, statics: &Statics) -> Self {
+        let n = rows.len();
+        let (row_words, mask_words) = (n.div_ceil(64), (n + 1).div_ceil(64));
+        let mut book = Self {
+            ab_rows: Vec::with_capacity(n),
+            abilities: Vec::new(),
+            spells: Vec::with_capacity(n),
+            tr_rows: Vec::with_capacity(n),
+            triggers: Vec::new(),
+            subtypes: Vec::with_capacity(n),
+            ops: Vec::new(),
+            consts: Vec::new(),
+            targets: Vec::new(),
+            legs: Vec::new(),
+            has_flex: vec![0u64; row_words],
+            player_rules_row: vec![0u64; row_words],
+            player_rules_mask: vec![0u64; mask_words],
+            cost_mods_mask: vec![0u64; mask_words],
+            special_hand_mask: vec![0u64; mask_words],
+            any_player_mask: vec![0u64; mask_words],
+            yard_cast_mask: vec![0u64; mask_words],
+            statics_mask: vec![0u64; mask_words],
+        };
+        for (k, r) in rows.iter().enumerate() {
+            book.subtypes.push(r.subtypes);
+            book.mark_row(k, r, casting, statics);
+            book.push_abilities(r);
+            book.push_spell((k + 1) as u16, r, casting);
+            book.push_triggers(r);
+        }
+        // Fold back faces into their front card id so one bit-test covers all faces.
+        for card in 1..=(n as u16) {
+            for f in 1..=2u8 {
+                let back = dfc.row_of(card, f);
+                if back == card {
+                    continue;
+                }
+                for mask in [
+                    &mut book.player_rules_mask,
+                    &mut book.cost_mods_mask,
+                    &mut book.any_player_mask,
+                    &mut book.statics_mask,
+                ] {
+                    if CardMasks::has(mask, back) {
+                        set_bit(mask, card);
+                    }
+                }
+            }
+        }
+        book
+    }
+
+    #[inline]
+    pub(super) fn card_masks(&self) -> CardMasks<'_> {
+        CardMasks {
+            player_rules: &self.player_rules_mask,
+            cost_mods: &self.cost_mods_mask,
+            special_hand: &self.special_hand_mask,
+            any_player: &self.any_player_mask,
+            yard_cast: &self.yard_cast_mask,
+            statics: &self.statics_mask,
+        }
+    }
+
+    #[inline]
+    pub(super) fn subtypes(&self, card: u16) -> Subtypes {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|i| self.subtypes.get(i))
+            .copied()
+            .unwrap_or([0; 4])
+    }
+
+    #[inline]
+    pub(super) fn has_flex_row(&self, card: u16) -> bool {
+        has_row_bit(&self.has_flex, card)
+    }
+
+    #[inline]
+    pub(super) fn has_player_rules_row(&self, card: u16) -> bool {
+        has_row_bit(&self.player_rules_row, card)
+    }
+
+    #[inline]
+    fn build_ability(&self, card: u16, idx: usize, i: u8) -> Option<Ability<'_>> {
+        let a = self.abilities.get(idx)?;
+        Some(Ability {
+            any_player: a.flags & AB_ANY_PLAYER != 0,
+            cost: a.cost,
+            tap: a.flags & AB_TAP != 0,
+            mana: a.flags & AB_MANA != 0,
+            effect: Spell {
+                ops: get_slice(&self.ops, a.ops_off, a.ops_len),
+                consts: get_slice(&self.consts, a.consts_off, a.consts_len),
+                regs: a.regs,
+                targets: get_slice(&self.targets, a.targets_off, a.targets_len),
+                timing: if a.flags & AB_SORCERY != 0 {
+                    Timing::Sorcery
+                } else {
+                    Timing::Instant
+                },
+                routine: ABILITIES + card * 8 + u16::from(i),
+                modes: a.modes,
+                ..Spell::EMPTY
+            },
+            costs: get_slice(&self.legs, a.legs_off, a.legs_len),
+            identity: a.identity,
+            zone: a.zone,
+        })
+    }
+
+    #[inline]
+    pub(super) fn ability_printed(&self, card: u16, i: u8) -> Option<Ability<'_>> {
+        let span = *self.ab_rows.get(usize::from(card).checked_sub(1)?)?;
+        (u16::from(i) < span.own)
+            .then(|| self.build_ability(card, span.off as usize + usize::from(i), i))?
+    }
+
+    #[inline]
+    pub(super) fn ability_row(&self, card: u16, i: u8) -> Option<Ability<'_>> {
+        let span = *self.ab_rows.get(usize::from(card).checked_sub(1)?)?;
+        (u16::from(i) < span.total)
+            .then(|| self.build_ability(card, span.off as usize + usize::from(i), i))?
+    }
+
+    #[inline]
+    pub(super) fn spell_row(&self, card: u16) -> Option<Spell<'_>> {
+        let sp = self.spells.get(usize::from(card).checked_sub(1)?)?;
+        if sp.flags & SP_IS_SPELL == 0 {
+            return None;
+        }
+        Some(Spell {
+            cost: sp.cost,
+            additional: sp.additional,
+            targets: get_slice(&self.targets, sp.targets_off, sp.targets_len),
+            timing: if sp.flags & SP_SORCERY != 0 {
+                Timing::Sorcery
+            } else {
+                Timing::Instant
+            },
+            ops: get_slice(&self.ops, sp.ops_off, sp.ops_len),
+            consts: get_slice(&self.consts, sp.consts_off, sp.consts_len),
+            regs: sp.regs,
+            routine: card,
+            modes: sp.modes,
+            x: sp.x,
+            divide: sp.divide,
+            gift: sp.flags & SP_GIFT != 0,
+        })
+    }
+
+    #[inline]
+    fn get_trigger(&self, card: u16, i: u8, own_only: bool) -> Option<&FlatTrigger> {
+        let span = *self.tr_rows.get(usize::from(card).checked_sub(1)?)?;
+        let lim = if own_only { span.own } else { span.total };
+        (u16::from(i) < lim).then(|| self.triggers.get(span.off as usize + usize::from(i)))?
+    }
+
+    #[inline]
+    fn build_trigger<'a>(&'a self, card: u16, i: u8, t: &'a FlatTrigger) -> Option<Trigger<'a>> {
+        let routine = trigger_routine(card, i)?;
+        Some(Trigger {
+            on: t.on,
+            seat: t.seat,
+            this: t.this,
+            filter: t.filter,
+            effect: Spell {
+                ops: get_slice(&self.ops, t.ops_off, t.ops_len),
+                consts: get_slice(&self.consts, t.consts_off, t.consts_len),
+                regs: t.regs,
+                targets: get_slice(&self.targets, t.targets_off, t.targets_len),
+                routine,
+                modes: t.modes,
+                ..Spell::EMPTY
+            },
+        })
+    }
+
+    #[inline]
+    pub(super) fn trigger_printed(&self, card: u16, i: u8) -> Option<Trigger<'_>> {
+        self.build_trigger(card, i, self.get_trigger(card, i, true)?)
+    }
+
+    #[inline]
+    pub(super) fn trigger_row(&self, card: u16, i: u8) -> Option<Trigger<'_>> {
+        self.build_trigger(card, i, self.get_trigger(card, i, false)?)
+    }
+
+    #[inline]
+    pub(super) fn trigger_zone(&self, card: u16, i: u8) -> u8 {
+        self.get_trigger(card, i, false).map_or(0, |t| t.zone)
+    }
+
+    #[inline]
+    pub(super) fn trigger_cond(&self, routine: u16) -> Cond {
+        trigger_split(routine)
+            .and_then(|(c, i)| self.get_trigger(c, i, false))
+            .map_or(Cond::NONE, |t| t.cond)
+    }
+
+    #[inline]
+    pub(super) fn once_with_prev(&self, routine: u16) -> bool {
+        trigger_split(routine)
+            .and_then(|(c, i)| self.get_trigger(c, i, false))
+            .is_some_and(|t| t.once_with_prev)
+    }
+
+    #[inline]
+    pub(super) fn trigger_members(&self, routine: u16) -> [Cond; 2] {
+        trigger_split(routine)
+            .and_then(|(c, i)| self.get_trigger(c, i, false))
+            .map_or([Cond::NONE; 2], |t| t.members)
+    }
+}
+
+impl super::RealBook {
+    /// Precomputed per-card-id feature bitsets (front-card folded over all faces).
+    #[inline]
+    pub fn card_masks(&self) -> CardMasks<'_> {
+        self.flat.card_masks()
+    }
+
+    #[inline]
+    pub(super) fn flex_pips_of(&self, row: u16) -> &[gx_prog::spell::FlexPip] {
+        if self.flat.has_flex_row(row) {
+            self.row(row).map_or(&[], |r| &r.flex)
+        } else {
+            &[]
+        }
+    }
+
+    #[inline]
+    pub(super) fn player_rules_of(&self, row: u16) -> &[gx_prog::player_rule::PlayerRule] {
+        if self.flat.has_player_rules_row(row) {
+            self.row(row).map_or(&[], |r| &r.player_rules)
+        } else {
+            &[]
+        }
+    }
+}

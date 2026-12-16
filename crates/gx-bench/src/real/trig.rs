@@ -2,8 +2,8 @@
 //! as `Program` serves them: a row's trigger, and the intervening "if" of
 //! one routine; and which activated abilities a face prints.
 
-use super::{ABILITIES, RealBook, TRIGGERS, trigger_routine, trigger_split};
-use gx_prog::spell::{Ability, Spell, Trigger};
+use super::{ABILITIES, RealBook, TRIGGERS};
+use gx_prog::spell::{Ability, Trigger};
 
 /// The card id and ability index of printed activated-ability routine
 /// `routine`, or `None` for another routine (`Program::ability_by_routine`).
@@ -17,72 +17,49 @@ pub(super) fn printed_ability(routine: u16) -> Option<(u16, u8)> {
 impl RealBook {
     /// The zone printed trigger `i` of card row `card` works from
     /// (`Program::trigger_zone`; CR 113.6b): 0, 2 for a graveyard, 4 for the command zone or the battlefield, 5 for the command zone alone.
+    #[inline]
     pub(super) fn trigger_zone_of(&self, card: u16, i: u8) -> u8 {
-        self.row(card)
-            .and_then(|r| r.triggers.get(usize::from(i)))
-            .map_or(0, |t| t.zone)
+        self.flat.trigger_zone(card, i)
     }
 
     /// The card's own printed trigger `i` (`Program::trigger`): a granted row
     /// (CR 113.10) is the engine's by routine only.
+    #[inline]
     pub(super) fn trigger_printed(&self, card: u16, i: u8) -> Option<Trigger<'_>> {
-        (i < self.row(card)?.own_triggers).then(|| self.trigger_row(card, i))?
+        self.flat.trigger_printed(card, i)
     }
 
     /// The card's own printed activated ability `i` (`Program::ability`): the
     /// last `granted_abilities` rows are granted (CR 113.10a) and are the
     /// engine's by routine only.
+    #[inline]
     pub(super) fn ability_printed(&self, card: u16, i: u8) -> Option<Ability<'_>> {
-        let r = self.row(card)?;
-        let own = r.abilities.len() - usize::from(r.granted_abilities);
-        (usize::from(i) < own).then(|| self.ability_row(card, i))?
+        self.flat.ability_printed(card, i)
     }
 
+    #[inline]
     pub(super) fn trigger_row(&self, card: u16, i: u8) -> Option<Trigger<'_>> {
-        let t = self.row(card)?.triggers.get(usize::from(i))?;
-        let consts = self
-            .trigger_words
-            .get(usize::from(card).checked_sub(1)?)?
-            .get(usize::from(i))?;
-        let routine = trigger_routine(card, i)?;
-        Some(Trigger {
-            on: t.on,
-            seat: t.seat,
-            this: t.this,
-            filter: t.filter,
-            effect: Spell {
-                ops: &t.ops,
-                consts,
-                regs: t.regs,
-                targets: &t.targets,
-                routine,
-                modes: t.modes,
-                ..Spell::EMPTY
-            },
-        })
+        self.flat.trigger_row(card, i)
     }
 
     /// The intervening "if" of the triggered ability whose routine is
     /// `routine`: its row's `cond` (`Program::trigger_cond`).
+    #[inline]
     pub(super) fn trigger_cond_of(&self, routine: u16) -> gx_prog::spell::Cond {
-        trigger_split(routine)
-            .and_then(|(c, i)| self.row(c)?.triggers.get(usize::from(i)))
-            .map_or(gx_prog::spell::Cond::NONE, |t| t.cond)
+        self.flat.trigger_cond(routine)
     }
 
     /// Whether the row of `routine` shares its once-each-turn limit with the
     /// row before it (`Program::once_with_prev`; CR 603.2h).
+    #[inline]
     pub(super) fn once_with_prev_of(&self, routine: u16) -> bool {
-        trigger_split(routine)
-            .and_then(|(c, i)| self.row(c)?.triggers.get(usize::from(i)))
-            .is_some_and(|t| t.once_with_prev)
+        self.flat.once_with_prev(routine)
     }
 
     /// The members of that row's compound `cond`
     /// (`Program::trigger_cond_members`; CR 603.4).
+    #[inline]
     pub(super) fn trigger_members_of(&self, routine: u16) -> [gx_prog::spell::Cond; 2] {
-        trigger_split(routine)
-            .and_then(|(c, i)| self.row(c)?.triggers.get(usize::from(i)))
-            .map_or([gx_prog::spell::Cond::NONE; 2], |t| t.members)
+        self.flat.trigger_members(routine)
     }
 }

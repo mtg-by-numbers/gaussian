@@ -4,8 +4,8 @@
 //!
 //! Moved out of [`super`] unchanged (the file-length cap).
 
-use super::{ABILITIES, RealBook, types};
-use gx_prog::spell::{Ability, Spell, Timing};
+use super::{RealBook, types};
+use gx_prog::spell::{Ability, Spell};
 
 /// Whether some row has an ability any player may activate
 /// (`Program::has_any_player_abilities`).
@@ -41,52 +41,14 @@ pub(super) fn basics(rows: &[gx_compile::layout::Row]) -> [Option<u16>; 5] {
 }
 
 impl RealBook {
+    #[inline]
     pub(super) fn spell_row(&self, card: u16) -> Option<Spell<'_>> {
-        let r = self.row(card).filter(|r| r.types & types::LAND == 0)?;
-        let consts = self.spell_words.get(usize::from(card).checked_sub(1)?)?;
-        Some(Spell {
-            cost: r.cost,
-            additional: self.casting.additional(card),
-            targets: &r.targets,
-            timing: r.timing,
-            ops: &r.ops,
-            consts,
-            regs: r.regs,
-            routine: card,
-            modes: r.modes,
-            x: r.x,
-            divide: r.divide,
-            gift: r.gift,
-        })
+        self.flat.spell_row(card)
     }
 
+    #[inline]
     pub(super) fn ability_row(&self, card: u16, i: u8) -> Option<Ability<'_>> {
-        let k = usize::from(card).checked_sub(1)?;
-        let a = self.rows.get(k)?.abilities.get(usize::from(i))?;
-        let w = self.words.get(k)?.get(usize::from(i))?;
-        Some(Ability {
-            any_player: a.any_player,
-            cost: a.cost,
-            tap: a.tap,
-            mana: a.mana,
-            effect: Spell {
-                ops: &a.ops,
-                consts: w,
-                regs: a.regs,
-                targets: &a.targets,
-                timing: if a.sorcery {
-                    Timing::Sorcery
-                } else {
-                    Timing::Instant
-                },
-                routine: ABILITIES + card * 8 + u16::from(i),
-                modes: a.modes,
-                ..Spell::EMPTY
-            },
-            costs: &a.legs,
-            identity: a.identity,
-            zone: a.zone,
-        })
+        self.flat.ability_row(card, i)
     }
 }
 
