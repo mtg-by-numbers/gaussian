@@ -141,6 +141,12 @@ pub enum ObjRef {
     /// made (counting those instructions in order, from 0): "put two +1/+1
     /// counters on that creature". It reads nothing when the library gave none.
     Manifested(u8),
+    // #5515 (CR 406.1, 406.2, 608.2c)
+    /// The card the body's `n`th single-card top-of-library exile moved to
+    /// exile (counting those instructions in order, from 0): "exile the top
+    /// card of your library. If it's a land card, ...". It reads nothing when
+    /// the library was empty or a replacement sent the card elsewhere.
+    Exiled(u8),
 }
 
 /// One player the ability names.

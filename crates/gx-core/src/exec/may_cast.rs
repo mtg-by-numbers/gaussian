@@ -65,11 +65,12 @@ impl Exec<'_> {
         self.stage(ev, pc)
     }
 
-    /// `MAY_PLAY obj, #cast_only` (CR 305.1, 601.3): the card `obj` names, in a
-    /// graveyard, may be played (cast, or played as a land unless `cast_only`)
-    /// by the resolving ability's controller until the turn ends. The mark is
-    /// the impulse permission's own row (`EXILE_PERMIT`, this turn), whose
-    /// listing reads a card of a graveyard as it reads one of exile.
+    /// `MAY_PLAY obj, #flags` (CR 305.1, 601.3, 611.2a): the card `obj` names
+    /// (in a graveyard or exile) may be played (cast, or played as a land
+    /// unless bit 0 is set) by the resolving ability's controller for the
+    /// window in bits 1..=2 (`0` this turn, `1` end of your next turn, `2` your
+    /// next end step). The mark is the impulse permission's own row
+    /// (`EXILE_PERMIT`), whose listing reads a card of a graveyard or exile.
     pub(super) fn may_play_step<G: EmitStore + Source>(
         &mut self,
         g: &mut G,
@@ -93,7 +94,9 @@ impl Exec<'_> {
             .unwrap_or(0) as u8;
         let r = g.regions();
         let now = (r.turn_plan.turn_no, r.turn_plan.active, r.turn_plan.cursor);
-        let value = exile_permit::window(0, seat, now, Self::imm(b) != 0);
+        let flags = Self::imm(b);
+        let until = ((flags >> 1) & 3) as u8;
+        let value = exile_permit::window(until, seat, now, flags & 1 != 0);
         let ev = Event::new(K::LinkSet, 0)
             .with_a(obj)
             .with_b(u32::from(EXILE_PERMIT) | (u32::from(value) << 16));

@@ -85,6 +85,8 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::EventSpellSoleTarget => Err("engine:event spell sole target".into()),
         // CR 701.40a, 608.2c: the register the body's manifest wrote.
         ObjRef::Manifested(k) => t.made_operand(k),
+        // CR 406.1, 608.2c: the register the body's single-card top exile wrote.
+        ObjRef::Exiled(k) => t.exiled_operand(k),
     }
 }
 
@@ -170,6 +172,7 @@ pub(crate) fn emit_skips(
             ObjRef::EventDestination => super::event_destination(t)?,
             ObjRef::EventSubject => return Err("engine:event subject".into()),
             ObjRef::Manifested(k) => t.made_operand(k)?,
+            ObjRef::Exiled(k) => t.exiled_operand(k)?,
             // CR 115.1, 707.10d: the only target of the spell being copied, read
             // by `SOLE_TARGET`; a spell with none leaves the register dead.
             ObjRef::EventSpellSoleTarget => match sole_target(t)? {

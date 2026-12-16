@@ -255,6 +255,14 @@ fn real_pool_cards_lower() {
         "ae18580a-1753-4dc8-b437-8a779b1a6e4d",
         "d4e124af-d335-4c42-b60a-fe578f69f7ed",
         "ed6607f4-20ab-4d3f-a8af-bcc148423336",
+        // CR 406.1, 608.2c: single-card top exile whose exiled card is read later.
+        "1e080c7d-102c-4d28-bcb9-62b36d400d13",
+        "458800d3-47b7-4f28-8371-25c8d1e60011",
+        "5e7eca9c-a7b8-4b7b-a0a0-e8937530145a",
+        "b93732e4-7aeb-4c37-a415-2b0ff46e2056",
+        "c22589e1-1721-43a3-897e-990af6ebcffa",
+        "c8e96a51-24c9-4955-8bf0-6ef448fa8011",
+        "d4b5e09b-9ca2-4b51-a4f8-080741810df8",
     ] {
         let card = index
             .lower_one(id)

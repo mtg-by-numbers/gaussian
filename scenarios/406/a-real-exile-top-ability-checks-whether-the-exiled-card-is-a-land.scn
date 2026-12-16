@@ -1,0 +1,45 @@
+# Real creature (Oracle id c8e96a51-24c9-4955-8bf0-6ef448fa8011): activates for
+# {R} to exile the top card of its controller's library, getting -4/-0 if that
+# card is a land and +2/+0 otherwise (CR 406.1, 608.2c). Four seats.
+scenario a-real-exile-top-ability-checks-whether-the-exiled-card-is-a-land
+cites 406.1
+source cr-rule 406.1
+seats 4
+format commander
+tag exile library resolve oracle multiplayer
+def "Ember Gambler" oracle c8e96a51-24c9-4955-8bf0-6ef448fa8011
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Ember Gambler" as @gambler
+mana p1 {R}{R}
+card p1 library "Moss Bear" as @nonland
+card p1 library "Red Peak" as @land
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @gambler
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @nonland exile
+face-up @nonland
+stats @gambler 4 4
+[actions]
+p1 activate @gambler
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @land exile
+face-up @land
+stats @gambler 0 4

@@ -103,7 +103,8 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         | ObjRef::EventDestination
         | ObjRef::EventSubject
         | ObjRef::EventSpellSoleTarget
-        | ObjRef::Manifested(_) => {}
+        | ObjRef::Manifested(_)
+        | ObjRef::Exiled(_) => {}
     }
 }
 

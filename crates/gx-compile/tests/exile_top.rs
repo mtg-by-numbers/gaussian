@@ -258,6 +258,47 @@ fn exile_top_inside_for_each_player_compiles() {
     assert!(got.library);
 }
 
+/// CR 406.1, 608.2c, 611.2a: reading `ObjRef::Exiled(0)` after a single-card
+/// `ExileTop` captures the exiled card into a pinned register and encodes
+/// `MayPlayUntil`'s window; reading it before any exile refuses.
+#[test]
+fn exiled_result_register_and_may_play_until() {
+    use gx_ir::filter::{CardType, ObjRef};
+    use gx_ir::flow::Cond;
+    use gx_ir::library::PlayUntil;
+
+    let ok = compile(vec![
+        exile_top(PlayerRef::You, Value::Fixed(1)),
+        Effect::If {
+            cond: Cond::Is(
+                ObjRef::Exiled(0),
+                Filter::Not(Box::new(Filter::Type(CardType::Land))),
+            ),
+            then: vec![Effect::Library(Box::new(Library::MayPlayUntil {
+                card: ObjRef::Exiled(0),
+                until: PlayUntil::EndOfYourNextTurn,
+                cast_only: true,
+            }))],
+            otherwise: vec![],
+        },
+    ])
+    .expect("Exiled(0) + MayPlayUntil compiles");
+    let play = ok
+        .ops
+        .iter()
+        .find(|o| o.code() == Opcode::MayPlay as u16)
+        .expect("MAY_PLAY emitted");
+    assert_eq!(play.b, 3, "EndOfYourNextTurn (1 << 1) | cast_only (1)");
+
+    let err = compile(vec![Effect::Library(Box::new(Library::MayPlayUntil {
+        card: ObjRef::Exiled(0),
+        until: PlayUntil::ThisTurn,
+        cast_only: true,
+    }))])
+    .expect_err("reading Exiled(0) before any ExileTop refuses");
+    assert_eq!(err, "compile:exiled object before its exile");
+}
+
 /// Negative counts, counts with bit 15 set, and mana abilities refuse by name.
 #[test]
 fn exile_top_refuses_invalid_shapes() {

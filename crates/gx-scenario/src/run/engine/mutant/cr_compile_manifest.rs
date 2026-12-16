@@ -15,12 +15,25 @@ group! {
     /// the counter lands on it and not on the face-down creature (wrong, CR
     /// 701.62a, 608.2c).
     ManifestedObjectIsTheSource,
+    /// "That card", read after a single-card top-of-library exile, is the
+    /// ability's own source instead of the exiled card (wrong, CR 406.1,
+    /// 608.2c).
+    ExiledObjectIsTheSource,
+    /// A free cast of the card a top-of-library exile moved drops the free-cast
+    /// flag and requires its mana cost (wrong, CR 118.9, 608.2g).
+    ExiledPlayCardsNotFree,
+    /// A "until the end of your next turn" cast permission on an exiled card
+    /// expires at the end of the current turn instead (wrong, CR 611.2a).
+    MayPlayUntilThisTurn,
 }
 
 const EXILER: &str = "a-real-exile-spell-has-the-creatures-controller-manifest";
 const TWO: &str = "a-real-manifest-spell-takes-two-cards-one-at-a-time";
 const SURGE: &str = "a-real-manifest-spell-puts-its-counters-on-the-card-it-manifested";
 const ROOM: &str = "a-real-rooms-door-trigger-puts-a-counter-on-the-creature-it-manifested";
+const EXILE_LAND: &str = "a-real-exile-top-ability-checks-whether-the-exiled-card-is-a-land";
+const EXILE_FREE: &str = "a-real-first-spell-exile-trigger-casts-a-nonland-for-free";
+const EXILE_NEXT: &str = "a-real-exile-top-trigger-permits-casting-until-end-of-next-turn";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -29,12 +42,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ManifestByTheCaster, &["701.40a"], &[EXILER]),
     (M::ManifestCountIgnored, &["701.40e"], &[TWO]),
     (M::ManifestedObjectIsTheSource, &["701.62a", "701.40a"], &[ROOM, SURGE]),
+    (
+        M::ExiledObjectIsTheSource,
+        &["406.1"],
+        &[EXILE_LAND, EXILE_NEXT],
+    ),
+    (M::ExiledPlayCardsNotFree, &["608.2g"], &[EXILE_FREE]),
+    (M::MayPlayUntilThisTurn, &["406.1"], &[EXILE_NEXT]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
     (M::ManifestByTheCaster, "gx-compile::routine::keyword_act"),
     (M::ManifestCountIgnored, "gx-compile::routine::keyword_act"),
     (M::ManifestedObjectIsTheSource, "gx-compile::routine::regs"),
+    (M::ExiledObjectIsTheSource, "gx-compile::routine::regs"),
+    (M::ExiledPlayCardsNotFree, "gx-compile::routine::reveal_top"),
+    (M::MayPlayUntilThisTurn, "gx-compile::routine::cast_permit"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -43,5 +66,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::ManifestByTheCaster => "manifest-by-the-caster",
         M::ManifestCountIgnored => "manifest-count-ignored",
         M::ManifestedObjectIsTheSource => "manifested-object-is-the-source",
+        M::ExiledObjectIsTheSource => "exiled-object-is-the-source",
+        M::ExiledPlayCardsNotFree => "exiled-play-cards-not-free",
+        M::MayPlayUntilThisTurn => "may-play-until-this-turn",
     }
 }

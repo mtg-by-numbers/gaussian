@@ -23,11 +23,39 @@ use super::guards::resolve_obj;
 use super::{Compiled, Text};
 use crate::filter::Refusal;
 use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::library::{Library, PlayUntil};
 
 /// Compiles the permission `o` grants into `t`.
 pub(super) fn line(o: ObjRef, _c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let card = resolve_obj(o, t)?;
     t.lines.push(format!("MAY_CAST {card}"));
+    Ok(())
+}
+
+/// Compiles `Library::MayPlayUntil` (CR 305.1, 601.3, 611.2a): marks one card
+/// in exile (or a graveyard) playable for `until` with `MAY_PLAY`.
+pub(super) fn play_until(x: &Library, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let Library::MayPlayUntil {
+        card,
+        until,
+        cast_only,
+    } = *x
+    else {
+        return Err("compile:not a play permission".into());
+    };
+    let obj = resolve_obj(card, t)?;
+    // Wrong compile (CR 611.2a): permission expires this turn instead of later.
+    let window = if crate::toggle::on("may-play-until-this-turn") {
+        0u8
+    } else {
+        match until {
+            PlayUntil::ThisTurn => 0,
+            PlayUntil::EndOfYourNextTurn => 1,
+            PlayUntil::YourNextEndStep => 2,
+        }
+    };
+    let flags = (window << 1) | u8::from(cast_only);
+    t.lines.push(format!("MAY_PLAY {obj}, #{flags}"));
     Ok(())
 }
 

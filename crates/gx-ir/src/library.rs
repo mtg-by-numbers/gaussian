@@ -498,4 +498,15 @@ pub enum Library {
     /// The controller separates a set of objects in any zone into two piles and a player
     /// chooses one (CR 700.3): see [`SeparateSet`].
     SeparateSet(Box<SeparateSet>),
+    // SIGN: #5515, appended
+    /// The controller may play (only cast when `cast_only`) the single card
+    /// `card` names from exile until `until` (CR 305.1, 601.3, 611.2a).
+    MayPlayUntil {
+        /// The exiled card.
+        card: crate::filter::ObjRef,
+        /// How long it may be played.
+        until: PlayUntil,
+        /// Cast only (a land may not be played).
+        cast_only: bool,
+    },
 }
