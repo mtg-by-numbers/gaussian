@@ -136,3 +136,51 @@ fn release_player_damage_cards_compile() {
         assert!(ix.lower_one(refused).expect("lookup ok").is_none(), "{refused} stays refused");
     }
 }
+
+/// CR 120.3, 603.2: the creature that dealt damage to the dying creature compiles
+/// to the event-object pair read and turns the damage-pair record on; the
+/// equipment that reads "damaged by the equipped creature" lowers but the
+/// compiler refuses the host's pair (`engine:filter damage pair atom`) at its
+/// next refusal.
+#[test]
+fn release_event_object_pair_card_compiles() {
+    use gx_front::{lower::index::Index, ogram};
+    let Some(dir) = ogram::default_dir() else {
+        println!("turn_history_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let st = Subtypes::default();
+    let id = "e0165326-f1a6-4fc0-94c1-4b33f24d36f5";
+    let l = ix.lower_one(id).expect("lower").expect("lowered");
+    let row = gx_compile::layout::compile(&l.card, &st).expect("compiles");
+    assert!(row.reads_damage_pairs(), "the routine's filter reads a pair");
+    let host = ix.lower_one("d16976b8-4eda-4415-bc16-c20d958b6f59").expect("lower");
+    let l = host.expect("the equipment lowers");
+    let e = gx_compile::layout::compile(&l.card, &st).expect_err("the host pair is refused");
+    assert!(e.to_string().contains("damage pair atom"), "{e}");
+}
+
+/// CR 120.3, 603.2: "the candidate dealt damage to the event's object" is one
+/// atom over `needs::MARK | needs::EVENT_PLAYER`, read against the pair bit.
+#[test]
+fn event_object_pair_filter_compiles_and_evaluates() {
+    use gx_prog::filter::needs;
+    let st = Subtypes::default();
+    let ir = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::DealtDamageTo(gx_ir::filter::ObjRef::EventSubject),
+    ]);
+    let f = gx_compile::filter::compile_with(&ir, Site::Other, &st, gx_compile::filter::fills::INTERVENING)
+        .expect("compiles where the event is filled");
+    assert_eq!(f.atoms[0].kind, atom::DEALT_DAMAGE_TO_EVENT_OBJECT);
+    assert!(f.reads_damage_pair());
+    assert_eq!(f.needs & (needs::MARK | needs::EVENT_PLAYER), needs::MARK | needs::EVENT_PLAYER);
+    let cx = FilterCx::default();
+    assert!(filter::test(&f, &creature(turn_history::DEALT_TO_EVENT), &cx));
+    assert!(!filter::test(&f, &creature(turn_history::DAMAGED_BY_SOURCE), &cx));
+    // A site that does not fill the event's object refuses it.
+    let none = gx_compile::filter::compile_with(&ir, Site::Other, &st, 0);
+    assert!(none.is_err());
+}

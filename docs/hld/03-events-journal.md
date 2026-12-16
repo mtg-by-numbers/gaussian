@@ -1094,6 +1094,16 @@ count.
 
 </details>
 
+PR 3 landed in part (#2365, recounted at `438c5fd4e` on the pinned release): of the 5 cards by IR shape, 1
+compiles in full (the creature that dealt damage to the dying one, `Filter::DealtDamageTo(EventSubject)`,
+atom `DEALT_DAMAGE_TO_EVENT_OBJECT`, read as `(candidate, event's object)` in the same `DAMAGE_PAIR` rows)
+and 1 more lowers (`WasDealtDamageBy(AttachedToSource)`, refused at compile as `engine:filter damage pair
+atom` and past that as `engine:cost move set`, so the host atom is not built). The rest stop before any pair
+read: `shape:source test on a look-back trigger`, `shape:result after`, `EventSpec::WithOtherObject`,
+`ReplacementActive::Battlefield`, `Instruction::ForEachObject`; the target shape (`Target(0)`, 1 card in a
+delayed trigger) waits for the delayed trigger to hold its spell's targets. A routine's constant filter that
+reads a pair now turns the record on too (`routine_reads_damage`).
+
 If PR 1 runs over 600 lines, its first half is the writer, the registry rows and the reader with unit tests
 (no card), and its second the IR, lowering and scenarios; they land back to back. Dropped: the per-object
 attacked-or-blocked read and the read of the creatures the source blocked (0 cards each alone),

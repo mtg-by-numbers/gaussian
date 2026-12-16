@@ -152,8 +152,24 @@ impl super::Filter {
     /// shares [`needs::MARK`](super::needs::MARK).
     pub fn reads_damage_pair(&self) -> bool {
         self.needs & super::needs::MARK != 0
-            && (self.atoms.iter().take(self.atoms_n.into()))
-                .any(|a| a.kind == super::atom::WAS_DEALT_DAMAGE_BY_SOURCE)
+            && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
+                matches!(
+                    a.kind,
+                    super::atom::WAS_DEALT_DAMAGE_BY_SOURCE
+                        | super::atom::DEALT_DAMAGE_TO_EVENT_OBJECT
+                )
+            })
+    }
+
+    /// Whether an atom names the object the triggering event names (CR 603.2):
+    /// the resolving trigger keeps its event group for it.
+    pub fn reads_event_object(&self) -> bool {
+        (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
+            matches!(
+                a.kind,
+                super::atom::EVENT_OBJECT | super::atom::DEALT_DAMAGE_TO_EVENT_OBJECT
+            )
+        })
     }
 
     /// Whether an atom tests [`atom::DEALT_DAMAGE_TO_PLAYER`] (CR 120.3a):

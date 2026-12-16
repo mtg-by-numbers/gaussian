@@ -410,7 +410,7 @@ fn fold_row(f: Fold, on: Option<On>, st: &Subtypes) -> Result<Cond, Refusal> {
             // trigger row (`on.is_some()`); entry conditions (`on.is_none()`)
             // test an entering permanent before it has counters (CR 614.12).
             filter: if on.is_some() {
-                filter::compile_with(&f, Site::Other, st, filter::fills::STATE)?
+                filter::compile_with(&f, Site::Other, st, filter::fills::INTERVENING)?
             } else {
                 filter::compile(&f, Site::Other, st)?
             },

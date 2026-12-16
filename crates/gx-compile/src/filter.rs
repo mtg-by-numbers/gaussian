@@ -302,6 +302,9 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
         Filter::ActivatedThisTurn => atom::ACTIVATED_THIS_TURN,
         // CR 120.3, 603.10a: creature dealt damage by the ability's source this turn.
         Filter::WasDealtDamageBy(ObjRef::Source) => atom::WAS_DEALT_DAMAGE_BY_SOURCE,
+        // CR 120.3, 603.2: the candidate dealt damage to the event's object.
+        Filter::DealtDamageTo(ObjRef::EventSubject) => atom::DEALT_DAMAGE_TO_EVENT_OBJECT,
+        Filter::DealtDamageTo(_) => return Some(Err("engine:filter damage pair atom".into())),
         Filter::WasDealtDamageBy(_) => return Some(Err("engine:filter damage pair atom".into())),
         // CR 510.2: controller dealt combat damage by source this turn.
         Filter::DealtDamageToControllerBySource => atom::DEALT_TO_CONTROLLER,
@@ -406,6 +409,7 @@ pub(super) fn literal(
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn
         | Filter::WasDealtDamageBy(_)
+        | Filter::DealtDamageTo(_)
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
         | Filter::DealtDamageToPlayer { .. } => return Err("compile:filter literal".into()),

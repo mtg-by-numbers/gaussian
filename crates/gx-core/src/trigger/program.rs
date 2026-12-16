@@ -701,7 +701,12 @@ fn fill_subject<B: ?Sized>(
 ) {
     crate::facts::fill_turn_history_opt(c, f, r, si);
     let obj = c.obj;
-    crate::facts::fill_damage_pair(c, f, r, source, obj);
+    // A trigger's subject filter reads the pair of its own source only (`fills::TRIGGER`).
+    let cx = pf::FilterCx {
+        source,
+        ..pf::FilterCx::default()
+    };
+    crate::facts::fill_damage_pair(c, f, r, &cx, obj);
     // CR 702.51a: the face the subject has, live or held (a cast event's is a spell
     // on the stack).
     chars::fill_family(c, f, view.1, ch);

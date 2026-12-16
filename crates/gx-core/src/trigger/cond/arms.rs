@@ -10,6 +10,22 @@ use gx_state::zone;
 use gx_view::chars::{self, count};
 use gx_view::derive::Buffer;
 
+/// Fills the player and object the event names into `cx` (CR 603.2, 603.4), for a
+/// filter that reads them.
+pub(super) fn fill_event<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    ev: Option<&Event>,
+    (f, cx): (&gx_prog::filter::Filter, &mut gx_prog::filter::FilterCx),
+) {
+    if f.reads_event_player()
+        && let Some(e) = ev
+    {
+        cx.event_player = super::event_seat(g, v, ev).unwrap_or(gx_prog::filter::NO_EVENT_PLAYER);
+        cx.event_object = super::super::event_object(e);
+    }
+}
+
 /// Whether [`gx_prog::spell::cond::MANA_SPENT`] holds (CR 601.2h, 207.2c, 603.4): mana spent
 /// to cast the source or (with `EVENT_SUBJECT`) the event's subject compares
 /// by `cmp` with `value`.

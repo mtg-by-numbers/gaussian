@@ -106,20 +106,19 @@ pub(crate) fn fill_turn_history_opt<B: ?Sized>(
     }
 }
 
-/// Sets [`turn_history::DAMAGED_BY_SOURCE`] on `c` when `f` reads a damage
-/// pair and `source` dealt damage to `cand` this turn (CR 120.3, 603.10a):
-/// one bit test when `f` reads none, then bit 54 on a live slot before any
-/// links-pool scan.
+/// Sets the damage-pair bits of `c.turn_history` (CR 120.3, 603.10a) that `f`
+/// reads: one bit test when `f` reads none, then per atom the pair it names
+/// (the source, its host, or the event's object).
 #[inline]
 pub(crate) fn fill_damage_pair<B: ?Sized>(
     c: &mut gx_prog::filter::Candidate,
     f: &gx_prog::filter::Filter,
     r: &gx_state::event::emit::Regions<'_, B>,
-    source: u32,
+    cx: &gx_prog::filter::FilterCx,
     cand: u32,
 ) {
     if f.reads_damage_pair() {
-        fill_damage_pair_slow(c, r, source, cand);
+        fill_damage_pair_slow(c, f, r, cx, cand);
     }
     if f.reads_damage_seats() {
         fill_damage_seats_slow(c, r, cand);
@@ -164,40 +163,74 @@ fn fill_damage_seats_slow<B: ?Sized>(
 #[inline(never)]
 fn fill_damage_pair_slow<B: ?Sized>(
     c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
     r: &gx_state::event::emit::Regions<'_, B>,
-    source: u32,
+    cx: &gx_prog::filter::FilterCx,
     cand: u32,
 ) {
-    if source == 0 || cand == 0 {
-        return;
+    use gx_prog::filter::{atom, turn_history as th};
+    for a in f.atoms.iter().take(f.atoms_n.into()) {
+        // (the damager, the object it damaged, the bit the pair sets, any recipient)
+        let (by, to, bit, any_to) = match a.kind {
+            atom::WAS_DEALT_DAMAGE_BY_SOURCE => (cx.source, cand, th::DAMAGED_BY_SOURCE, false),
+            // Engine point (CR 120.3): wrong, the pair is read the other way round.
+            atom::DEALT_DAMAGE_TO_EVENT_OBJECT
+                if gx_state::mutant::on("damage-pair-event-reversed") =>
+            {
+                (cx.event_object, cand, th::DEALT_TO_EVENT, false)
+            }
+            // Engine point (CR 120.3): wrong, damage to any object counts.
+            atom::DEALT_DAMAGE_TO_EVENT_OBJECT => (
+                cand,
+                cx.event_object,
+                th::DEALT_TO_EVENT,
+                gx_state::mutant::on("damage-pair-ignores-recipient"),
+            ),
+            _ => continue,
+        };
+        if damage_pair_row(r, (by, to), any_to) {
+            c.turn_history |= bit;
+        }
     }
-    if let Some(si) = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(cand))
+}
+
+/// Whether `by` dealt damage to `to` this turn (CR 120.3, 603.10a): bit 54 on
+/// a live `to` before any scan of the links pool, then one pass over its used
+/// rows. Both are object references (`ObjRef::to_u32`), 0 for none.
+fn damage_pair_row<B: ?Sized>(
+    r: &gx_state::event::emit::Regions<'_, B>,
+    (by, to): (u32, u32),
+    any_to: bool,
+) -> bool {
+    if by == 0 || to == 0 {
+        return false;
+    }
+    if let Some(si) = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(to))
         && r.facts
             .get(usize::from(si))
             .is_none_or(|&w| get(w, gx_state::facts::WAS_DEALT_DAMAGE_THIS_TURN) == 0)
     {
-        return;
+        return false;
     }
     if crate::control::step::none_used(r.links_free, r.links.len()) {
-        return;
+        return false;
     }
-    let want = crate::trigger::link::tag(cand);
+    let want = crate::trigger::link::tag(to);
     let any_src = gx_state::mutant::on("damage-pair-ignores-source");
     let any_inc = gx_state::mutant::on("damage-pair-ignores-incarnation");
-    let hit = crate::marks::used_rows(r.links_free, r.links.len())
+    crate::marks::used_rows(r.links_free, r.links.len())
         .filter_map(|i| r.links.get(i))
         .any(|rec| {
             rec.link == crate::marks::link::DAMAGE_PAIR
-                && (any_src || rec.owner == source)
-                && if any_inc {
+                && (any_src || rec.owner == by)
+                && if any_to {
+                    true
+                } else if any_inc {
                     rec.value & 0x0FFF == want & 0x0FFF
                 } else {
                     rec.value == want
                 }
-        });
-    if hit {
-        c.turn_history |= gx_prog::filter::turn_history::DAMAGED_BY_SOURCE;
-    }
+        })
 }
 
 /// Fills [`Candidate::turn_history`](gx_prog::filter::Candidate::turn_history)

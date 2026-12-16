@@ -1,0 +1,59 @@
+# Four seats, real Oracle card e0165326-f1a6-4fc0-94c1-4b33f24d36f5 (a 2/2 that,
+# when it dies, makes the base power and toughness of each creature that
+# dealt damage to it this turn 0/2). p2's and p3's bears each deal 1 damage to
+# it and it dies; p4's bear dealt its damage to another creature instead, so it
+# is not one of them (CR 120.3, 603.10a: the dying creature is read as it was
+# before the batch). p1's pinger (Oracle id 031ddf1e-afcf-4b09-8859-4df0f0ab5dcf)
+# pinged p4's other bear, so it is not one of them either. Only the two creatures
+# that damaged it become 0/2.
+scenario a-dying-creature-resets-only-the-creatures-that-damaged-it-this-turn
+cites 120.3
+source cr-rule 120.3
+seats 4
+format commander
+tag damage trigger history oracle multiplayer
+def "Dusk Hag" oracle e0165326-f1a6-4fc0-94c1-4b33f24d36f5
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Ash Pinger" oracle 031ddf1e-afcf-4b09-8859-4df0f0ab5dcf
+
+[setup]
+card p1 battlefield "Dusk Hag" as @hag
+card p2 battlefield "Ash Bear" as @a
+card p3 battlefield "Ash Bear" as @b
+card p1 battlefield "Ash Pinger" as @e
+card p4 battlefield "Ash Bear" as @d
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @e target @d
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DEAL_DAMAGE @a @hag 1
+p1 op DEAL_DAMAGE @b @hag 1
+p1 pass
+
+[expect]
+zone @hag graveyard
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+power @a 0
+toughness @a 2
+power @b 0
+toughness @b 2
+power @e 1
+toughness @e 1
+power @d 2

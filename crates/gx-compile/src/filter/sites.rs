@@ -146,6 +146,7 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             atom::CHOSEN_TYPE | atom::CHOSEN_COLOUR => "a chosen value",
             atom::DEALT_TO_CONTROLLER
             | atom::WAS_DEALT_DAMAGE_BY_SOURCE
+            | atom::DEALT_DAMAGE_TO_EVENT_OBJECT
             | atom::DEALT_DAMAGE_TO_PLAYER => "damage by the source",
             atom::EVENT_OBJECT => "the event's object",
             atom::SEAT_OFFSET | atom::DEFENDING_PLAYER | atom::EVENT_PLAYER | atom::PROTECTOR => {
@@ -321,5 +322,11 @@ pub const SITES: &[Row] = &[
         site: Site::Other,
         fills: fills::STATE,
         facts: &[Counters, Mark],
+    },
+    Row {
+        name: "intervening",
+        site: Site::Other,
+        fills: fills::INTERVENING,
+        facts: &[Counters, Mark, EventPlayer],
     },
 ];

@@ -87,6 +87,26 @@ fn same_source(v: &Value) -> bool {
         && kind(args(v)) == Some("Source")
 }
 
+/// Whether `v` is `SameObject(AttachedTo(Source))` (CR 301.5): the object the
+/// ability's source is attached to.
+fn same_attached_source(v: &Value) -> bool {
+    let a = args(v);
+    keys(v, &["kind", "args"])
+        && kind(v) == Some("SameObject")
+        && keys(a, &["kind", "args"])
+        && kind(a) == Some("AttachedTo")
+        && keys(args(a), &["kind"])
+        && kind(args(a)) == Some("Source")
+}
+
+/// Whether `v` is `SameObject(EventSubject)` (CR 603.2).
+fn same_event_subject(v: &Value) -> bool {
+    keys(v, &["kind", "args"])
+        && kind(v) == Some("SameObject")
+        && keys(args(v), &["kind"])
+        && kind(args(v)) == Some("EventSubject")
+}
+
 /// `Players(One(AbilityController))`: the ability's controller as the defender.
 fn controller_defenders(d: &Value) -> bool {
     let one = at(d, "Players");
@@ -174,34 +194,58 @@ fn damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
         return Err(shape("history event"));
     }
     match at(d, "subject").str() {
-        Some("Recipient") => {
-            let rec_obj = keys(rec, &["Objects"]) && rec.get("Objects").is_some_and(same_candidate);
-            if !rec_obj {
-                return Err(shape("history event"));
-            }
-            let any_src = keys(sources, &["kind"]) && kind(sources) == Some("Any");
-            if src_kind == Some("Any") && any_src {
-                Ok((
-                    Filter::WasDealtDamageThisTurn,
-                    crate::toggle::on("was-dealt-damage-this-turn-filter-inverted"),
-                ))
-            } else if src_kind == Some("Permanent") && same_source(sources) {
-                Ok((Filter::WasDealtDamageBy(ObjRef::Source), false))
-            } else {
-                Err(shape("history event"))
-            }
-        }
-        Some("Source") => {
-            if src_kind == Some("Permanent") && rec.str() == Some("Any") && same_candidate(sources) {
-                Ok((
-                    Filter::DealtDamageThisTurn,
-                    crate::toggle::on("dealt-damage-this-turn-filter-inverted"),
-                ))
-            } else {
-                Err(shape("history event"))
-            }
-        }
+        Some("Recipient") => damaged_candidate(src_kind, sources, rec),
+        Some("Source") => dealt_by_candidate(src_kind, sources, rec),
         _ => Err(shape("history event")),
+    }
+}
+
+/// `subject: Recipient`, `recipients: Objects(SameObject(Candidate))`: the
+/// candidate was dealt damage this turn, by anything, by the ability's source
+/// (CR 120.3, 603.10a) or by the object it is attached to (CR 301.5).
+fn damaged_candidate(
+    src_kind: Option<&str>,
+    sources: &Value,
+    rec: &Value,
+) -> Result<(Filter, bool), String> {
+    let rec_obj = keys(rec, &["Objects"]) && rec.get("Objects").is_some_and(same_candidate);
+    if !rec_obj {
+        return Err(shape("history event"));
+    }
+    let any_src = keys(sources, &["kind"]) && kind(sources) == Some("Any");
+    if src_kind == Some("Any") && any_src {
+        Ok((
+            Filter::WasDealtDamageThisTurn,
+            crate::toggle::on("was-dealt-damage-this-turn-filter-inverted"),
+        ))
+    } else if src_kind == Some("Permanent") && same_source(sources) {
+        Ok((Filter::WasDealtDamageBy(ObjRef::Source), false))
+    } else if src_kind == Some("Permanent") && same_attached_source(sources) {
+        Ok((Filter::WasDealtDamageBy(ObjRef::AttachedToSource), false))
+    } else {
+        Err(shape("history event"))
+    }
+}
+
+/// `subject: Source`, `sources: SameObject(Candidate)`: the candidate dealt damage
+/// this turn, to anything (CR 120.2a, 120.3) or to the event's object (CR 603.2).
+fn dealt_by_candidate(
+    src_kind: Option<&str>,
+    sources: &Value,
+    rec: &Value,
+) -> Result<(Filter, bool), String> {
+    if src_kind != Some("Permanent") || !same_candidate(sources) {
+        return Err(shape("history event"));
+    }
+    if rec.str() == Some("Any") {
+        Ok((
+            Filter::DealtDamageThisTurn,
+            crate::toggle::on("dealt-damage-this-turn-filter-inverted"),
+        ))
+    } else if keys(rec, &["Objects"]) && rec.get("Objects").is_some_and(same_event_subject) {
+        Ok((Filter::DealtDamageTo(ObjRef::EventSubject), false))
+    } else {
+        Err(shape("history event"))
     }
 }
 

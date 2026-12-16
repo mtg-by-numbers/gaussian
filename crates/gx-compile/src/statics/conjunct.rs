@@ -18,6 +18,16 @@ pub(super) fn atom(why: &str) -> Refusal {
 pub(super) const EMPTY_ANY_OF: &str = "empty any of";
 pub(super) const CONTRADICTORY: &str = "contradictory controllers";
 
+/// Folds "you control" or "an opponent controls" into `s` (CR 109.4).
+fn controller(r: Relation, s: &mut Scope) -> Result<(), Refusal> {
+    let want = [Rel::Opponent, Rel::You][usize::from(r == Relation::You)];
+    if s.ctl != Rel::Any && s.ctl != want {
+        return Err(atom(CONTRADICTORY));
+    }
+    s.ctl = want;
+    Ok(())
+}
+
 /// Folds one conjunct of a set's filter into `s`, or names the atom the
 /// walk cannot test.
 pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
@@ -40,13 +50,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
             Some(_) => return Err(atom("two types")),
             None => return Err(atom("any of")),
         },
-        Filter::Controller(r @ (Relation::You | Relation::Opponent)) => {
-            let want = [Rel::Opponent, Rel::You][usize::from(*r == Relation::You)];
-            if s.ctl != Rel::Any && s.ctl != want {
-                return Err(atom(CONTRADICTORY));
-            }
-            s.ctl = want;
-        }
+        Filter::Controller(r @ (Relation::You | Relation::Opponent)) => controller(*r, s)?,
         Filter::Controller(_) => return Err("engine:target player static".into()),
         Filter::Not(b) if **b == Filter::SameObject(ObjRef::Source) => s.other = true,
         Filter::Not(_) => return Err(atom("not")),
@@ -82,6 +86,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         // the source's seat mask; a static's affected set is read with none.
         Filter::DealtDamageToControllerBySource
         | Filter::WasDealtDamageBy(_)
+        | Filter::DealtDamageTo(_)
         | Filter::DealtDamageToPlayer { .. } => return Err(HISTORY_IN_STATIC.into()),
         // CORE-1 (seam CORE): CORE-2 builds the linked-exile atom.
         Filter::AttackedControllerThisCombat => {
