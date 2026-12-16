@@ -195,8 +195,7 @@ pub mod cmp {
     /// ([`FilterCx::x`]; the announced X, CR 107.3a, unless the filter's
     /// operand names another value).
     pub const OPND0: u8 = 8;
-    /// Flag on a code: the right side is operand 1 plus the value
-    /// ([`FilterCx::x1`]).
+    /// Flag on a code: the right side is operand 1 plus the value ([`FilterCx::x1`]).
     pub const OPND1: u8 = 16;
     /// [`OPND0`] under its first name: the announced X.
     pub const X: u8 = OPND0;
