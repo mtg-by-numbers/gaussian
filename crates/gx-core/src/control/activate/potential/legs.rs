@@ -90,6 +90,10 @@ pub(super) fn is_free_leg(kind: u8) -> bool {
     is_pool_leg(kind)
         || (kind == leg::REMOVE_COUNTERS_SELF
             && !gx_state::mutant::on("counter-mana-potential-ignored"))
+        // CR 605.1a, 601.2g, 118.3: a source that returns or exiles itself as
+        // the cost is paid (`removes_self`) spends itself once, as a sacrifice does.
+        || (matches!(kind, spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE)
+            && !gx_state::mutant::on("move-self-mana-potential-ignored"))
         || [
             leg::SACRIFICE_SELF,
             leg::ADD_COUNTERS_SELF,
@@ -344,7 +348,7 @@ impl<'a> Budget<'a> {
         if self.converting {
             return Ok(cap.min(1));
         }
-        let self_sac = costs::sacrifices_self(ab);
+        let self_sac = costs::removes_self(ab);
         let sac_bar = !self.can_self_sac(slot) || lost.is_some_and(|l| bar::lost_bit(l, 0, slot));
         let tap_bar = !self.can_tap_self(slot) || lost.is_some_and(|l| bar::lost_bit(l, 1, slot));
         if cap == 0 || (self_sac && sac_bar) || (ab.tap && tap_bar) {
@@ -475,7 +479,7 @@ fn pool_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ab: &Ability<'_>,
     life: &mut LifeBudget,
 ) -> (u16, u32) {
-    let lim = if costs::sacrifices_self(ab) || ab.costs.iter().any(|l| is_per_ab_leg(l.kind)) {
+    let lim = if costs::removes_self(ab) || ab.costs.iter().any(|l| is_per_ab_leg(l.kind)) {
         1
     } else {
         u16::MAX
@@ -576,7 +580,7 @@ fn is_counted_tap_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             || !ab.tap
             || lost_ab(lost, cand, &ab)
             || has_tap_leg(&ab)
-            || (costs::sacrifices_self(&ab) && bit(&pools.sac, cand))
+            || (costs::removes_self(&ab) && bit(&pools.sac, cand))
         {
             continue;
         }

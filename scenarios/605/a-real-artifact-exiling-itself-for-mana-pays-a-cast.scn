@@ -1,0 +1,41 @@
+# Four seats. A real artifact card whose blue mana ability costs {T} and exiling
+# itself (Oracle id 566533af-5e67-463f-ac33-dfcf1ec735c9) is on seat one's
+# battlefield with a {U} instant (Oracle id
+# 713332c1-5bd8-400f-bfff-c1ca0697a043) in hand and no other mana: a mana
+# ability may be activated while paying, and exiling its own source is a cost it
+# can pay (CR 605.3a, 601.2g, 118.3), so the cast is listed and, once cast, paid
+# by that ability, which leaves the artifact in exile. A two-mana creature is
+# out of reach: the one artifact makes one mana.
+scenario a-real-artifact-exiling-itself-for-mana-pays-a-cast
+cites 605.3a 601.2g 118.3
+source cr-rule 601.2g
+seats 4
+format commander
+tag mana cast exile oracle multiplayer
+def "Stand-in Vial" oracle 566533af-5e67-463f-ac33-dfcf1ec735c9
+def "Stand-in Opt" oracle 713332c1-5bd8-400f-bfff-c1ca0697a043
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Vial" as @vial
+card p1 hand "Stand-in Opt" as @jab
+card p1 hand "Stand-in Bear" as @pair
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @jab
+not-castable @pair
+
+[actions]
+p1 cast @jab
+p1 activate @vial ability 0
+
+[expect]
+zone @jab stack
+zone @vial exile
+pool p1 0
