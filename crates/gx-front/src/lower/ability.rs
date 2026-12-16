@@ -378,6 +378,7 @@ pub(crate) fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect
         .or_else(|| super::lanes::coin_flip::pair(ins, i))
         .or_else(|| super::lanes::meld_chain::triple(ins, i))
         .or_else(|| super::lanes::pick_read::pair(ins, i))
+        .or_else(|| super::lanes::each_pick::pair(ins, i))
 }
 
 /// Lowers a slice of `Instruction` values (shared by [`body`] and

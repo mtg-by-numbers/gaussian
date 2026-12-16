@@ -36,4 +36,10 @@ pub enum Destination {
     /// Aura that cannot enchant the host stays where it is; an Equipment that
     /// cannot be attached to it enters unattached. Only a `ChooseCards` names it.
     BattlefieldAttached(crate::filter::ObjRef),
+    // #3755 (D-LABEL append)
+    /// The battlefield under the ability controller's control, though another
+    /// player chose the card from a graveyard (CR 110.2a, 608.2d): "an opponent
+    /// chooses an artifact card in their graveyard; put that card onto the
+    /// battlefield under your control". Only a `ChooseCards` names it.
+    BattlefieldYours,
 }

@@ -366,6 +366,7 @@ files! {
     warp = "warp.rs",
     while_source = "while_source.rs",
     yard_cast = "yard_cast.rs",
+    yard_pick = "yard_pick.rs",
     yard_static = "yard_static.rs",
     zone_replacements = "zone_replacements.rs",
 }
