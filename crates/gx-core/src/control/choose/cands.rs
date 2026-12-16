@@ -21,6 +21,7 @@ pub(crate) fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool 
 /// layer 2's, from `chars` (`v`, pulled by the caller; D12, CR 613.1b).
 /// A `LIBRARY` choice has its own test ([`open`]): its
 /// candidate set is in the frame.
+#[inline(always)]
 fn candidate<G: EmitStore>(g: &mut G, v: &View<'_>, k: u8, seat: u8, i: usize) -> bool {
     if k > kind::YES_NO {
         return family!(k, m => m::candidate(g, v, seat, i), false);
