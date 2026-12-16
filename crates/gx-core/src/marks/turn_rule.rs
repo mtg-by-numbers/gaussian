@@ -21,12 +21,43 @@ pub const fn lasts(rec: &gx_state::store::d05_cast_resolve::LinkedAbilityRecord)
 }
 
 /// Whether `rec` is a rule row of `seat` that lasts until its next turn:
-/// the row that ends as that seat's turn begins (CR 611.2a, 500.1).
+/// the row that ends as that seat's turn begins (CR 611.2a, 500.1). An attack
+/// requirement row is not: it is read during that turn ([`attack_objects`]).
 pub const fn ends_at_turn_start(
     rec: &gx_state::store::d05_cast_resolve::LinkedAbilityRecord,
     seat: u8,
 ) -> bool {
-    lasts(rec) && (rec.value & 7) as u8 == seat
+    lasts(rec) && (rec.value & 7) as u8 == seat && !is_attack_row(rec)
+}
+
+/// Whether `rec` is a row of `ATTACK_NEXT_TURN` (CR 508.1d, 611.2a).
+pub const fn is_attack_row(rec: &gx_state::store::d05_cast_resolve::LinkedAbilityRecord) -> bool {
+    rec.link == super::link::TURN_RULE
+        && (rec.value >> 3) & 15 == gx_prog::player_rule::kind::ATTACK_OBJECT as u16
+}
+
+/// The objects `seat`'s creatures must attack this turn if able (CR 508.1d): the
+/// owners of its attack rows that apply now, up to `out.len()`; how many.
+pub fn attack_objects<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    seat: u8,
+    out: &mut [u32],
+) -> usize {
+    let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return 0;
+    }
+    let mut n = 0;
+    for rec in used_rows(r.links_free, r.links.len()).filter_map(|i| r.links.get(i)) {
+        if is_attack_row(rec)
+            && (rec.value & 7) as u8 == seat
+            && let Some(o) = out.get_mut(n)
+        {
+            *o = rec.owner;
+            n += 1;
+        }
+    }
+    n
 }
 
 /// Runs `f` over the numbers of `seat`'s rows of `kind` under the link id `id`

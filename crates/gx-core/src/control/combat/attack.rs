@@ -300,14 +300,17 @@ fn required<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether a CR 508.1d requirement can stand in the way at all: the program
-/// has a rule or active attack-requirement check, and the attacking seat has a
+/// has a rule, a rule row or an active attack-requirement check, and the attacking seat has a
 /// live opponent to attack.
 pub(super) fn possible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     active: &Active,
 ) -> bool {
-    (cx.env.derive.prog.has_rules() || active.has_attack_reqs())
+    // `has_turn_rules`: an `ATTACK_NEXT_TURN` row may name an object to attack (CR 508.1d).
+    (cx.env.derive.prog.has_rules()
+        || cx.env.derive.prog.has_turn_rules()
+        || active.has_attack_reqs())
         && cx.live_mask() & !(1 << seat) != 0
 }
 
@@ -319,11 +322,19 @@ pub(super) fn owed_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     scan: &Scan,
     unless: &mut super::rule::UnlessCache,
 ) -> bool {
-    if !candidate(cx, u, scan.seat, unless) {
+    // Engine point (CR 508.1c, 508.1d): the wrong engine owes an object requirement
+    // to a creature that cannot attack.
+    let forced = gx_state::mutant::on("attack-next-turn-forces-the-unable")
+        && super::require::attack_object(cx, u);
+    if !forced && !candidate(cx, u, scan.seat, unless) {
         return false;
     }
     let must = super::require::must_attack(cx, u);
-    if !must && !scan.active.has_attack_reqs() && !super::require::attack_player(cx, u) {
+    if !must
+        && !scan.active.has_attack_reqs()
+        && !super::require::attack_player(cx, u)
+        && !super::require::attack_object(cx, u)
+    {
         return false;
     }
     // CR 508.1c, 508.1d: a creature with no defender it may attack is not owed.

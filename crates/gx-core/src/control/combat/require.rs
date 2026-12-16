@@ -29,6 +29,7 @@
 use gx_state::event::emit::ce_scope;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 use gx_view::ce::part::Op;
 use gx_view::chars::{self, ch_flag};
 use gx_view::derive::Buffer;
@@ -253,13 +254,51 @@ pub(super) fn attack_player<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cx.env.derive.prog.has_rules() && chars::attack_player(&cx.d.view(), usize::from(u.obj.slot))
 }
 
-/// Whether `u` must attack, or must attack a named player (CR 508.1d).
+/// Most objects one seat's creatures can be told to attack at once (CR 508.1d).
+const OBJS: usize = 4;
+
+/// The slots of the objects an effect says `u` attacks if able (CR 508.1d, 611.2a):
+/// `ATTACK_NEXT_TURN`'s rows of its controller that apply this turn; the number.
+#[inline]
+fn attack_objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+    out: &mut [u16; OBJS],
+) -> usize {
+    if !cx.env.derive.prog.has_turn_rules() {
+        return 0;
+    }
+    let mut raw = [0u32; OBJS];
+    let n = crate::marks::turn_rule::attack_objects(cx.g, u.controller, &mut raw);
+    let mut k = 0;
+    for &o in raw.iter().take(n) {
+        // CR 400.7: an object that left is not one to attack.
+        if let Some(s) = gx_state::store::resolve(cx.g.regions().slots, ObjRef::from_u32(o))
+            && let Some(d) = out.get_mut(k)
+        {
+            *d = s;
+            k += 1;
+        }
+    }
+    k
+}
+
+/// Whether an effect says `u` attacks an object if able (CR 508.1d).
+#[inline]
+pub(super) fn attack_object<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    attack_objects(cx, u, &mut [0; OBJS]) > 0
+}
+
+/// Whether `u` must attack, or must attack a named player or object (CR 508.1d).
 #[inline]
 pub(super) fn required<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
 ) -> bool {
-    must_attack(cx, u) || attack_player(cx, u)
+    must_attack(cx, u) || attack_player(cx, u) || attack_object(cx, u)
 }
 
 /// Which targets a required attacker may be sent at: the ones that obey at
@@ -278,6 +317,9 @@ pub(super) struct Pref {
     total: u8,
     /// Player-directed attack requirements ("attacks player S if able"), per seat S.
     target_reqs: [u8; SEATS],
+    /// The slots of the objects "attacks that object if able" names, and how many.
+    objs: [u16; OBJS],
+    n_objs: u8,
     /// Best requirement count achievable on a tax-free target (0 if none is free).
     best: u8,
 }
@@ -295,14 +337,19 @@ impl Pref {
             let tgt = self.target_reqs.get(s).copied().unwrap_or(0);
             self.base.saturating_add(goads).saturating_add(tgt)
         } else {
+            let slot = (t - TARGET_OBJ) as u16;
+            let named = self.objs.iter().take(usize::from(self.n_objs));
             self.base
+                .saturating_add(named.filter(|&&s| s == slot).count() as u8)
         }
     }
 
     /// Whether attacking `t` (a seat, or [`TARGET_OBJ`] and a slot) obeys at
     /// least as many requirements as the best tax-free target does.
     pub(super) fn allows(&self, t: u32) -> bool {
-        self.best == 0 || self.obeyed(t) >= self.best
+        // Engine point (CR 508.1d): the wrong engine lets an object requirement be obeyed anywhere.
+        let anywhere = self.n_objs > 0 && gx_state::mutant::on("attack-next-turn-attacks-anybody");
+        anywhere || self.best == 0 || self.obeyed(t) >= self.best
     }
 }
 
@@ -442,6 +489,7 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if attack_player(cx, u) {
         collect_attack_players(cx, u.obj.to_u32(), &mut p);
     }
+    p.n_objs = attack_objects(cx, u, &mut p.objs) as u8;
     let live = cx.live_mask();
     // Engine point (CR 802.3a): the wrong engine reads a requirement that
     // names no player as naming the next opponent in turn order.
@@ -476,7 +524,35 @@ pub(super) fn pref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
         }
     }
+    best_objects(cx, u, walkers, active, &mut p);
     p
+}
+
+/// CR 508.1d: an object an effect names obeys that requirement when it is a
+/// defender `u` may attack with no cost: it raises the bar `p.best` to its count.
+fn best_objects<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+    walkers: &SlotSet,
+    active: &Active,
+    p: &mut Pref,
+) {
+    for &o in p.objs.iter().take(usize::from(p.n_objs)) {
+        let slot = usize::from(o);
+        if super::members(walkers, 0).any(|w| w == slot)
+            && let Some(w) = super::unit(cx, slot)
+            && Active::of_walker(&w).is_none_or(|d| active.may_attack(cx, u, d))
+            && checks::is_zero(&active.attack_cost(
+                u,
+                checks::Defending::Permanent {
+                    seat: w.controller,
+                    walker: true,
+                },
+            ))
+        {
+            p.best = p.best.max(p.obeyed(TARGET_OBJ + slot as u32));
+        }
+    }
 }
 
 /// The wrong engine's reading of a requirement that names no player (CR

@@ -67,7 +67,21 @@ pub(super) fn line(a: &KeywordAct, c: &mut Compiled, t: &mut Text<'_>) -> Result
             super::attach::attach_any(what, player, host, c, t)
         }
         KeywordAct::Clash(win) => super::clash::line(win, c, t),
+        KeywordAct::AttackNextTurn { player, object } => attack_next_turn(player, *object, t),
     }
+}
+
+/// `ATTACK_NEXT_TURN seat, obj` (CR 508.1d, 611.2a): `gx-core`'s `exec::attack_next_turn`
+/// writes a row the declare-attackers frame reads at that seat's next turn.
+fn attack_next_turn(p: &PlayerRef, o: ObjRef, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let s = super::player(p, t)?;
+    let d = resolve_obj(o, t)?;
+    // Test-only wrong compile (`mutant::cr2_combat`): a requirement lowered as a
+    // prohibition would never be read, so nothing is made.
+    if !crate::toggle::on("must-attack-as-cant") {
+        t.lines.push(format!("ATTACK_NEXT_TURN {s}, {d}"));
+    }
+    Ok(())
 }
 
 /// The source Vehicle becomes crewed (CR 702.122e): `DESIGNATE ctx.self, #OBJ_CREWED,

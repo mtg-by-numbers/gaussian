@@ -220,7 +220,7 @@ impl OpGroup {
 /// "Planned ops": `IN_SET` 0xA0, `TALLY` 0xA2, `REGENERATE` 0xA4 and
 /// `DESTROY_NO_REGEN` 0xA5, and 0xA6 to 0xB1 are taken) and the block
 /// 0xC0 to 0xFF, released from the deferred groups (02 "Op set").
-pub const FREE: (u8, u8) = (0xBA, 0xFF);
+pub const FREE: (u8, u8) = (0xBB, 0xFF);
 
 /// Opcode blocks reserved for the deferred groups of 15 (D23, D24), eight each:
 /// none now. The eight groups (stickers and tickets, ante, subgames,
@@ -586,6 +586,8 @@ ops! {
     // source's tag and `dst` is how many resolutions of the ability this turn hold, this one
     // included (CR 603.7h).
     Resolved = 0xB9 "RESOLVED" Overflow [Dst Index None] reads [LINK] chars [] emits [LinkSet];
+    // CR 508.1d, 611.2a: the seat's creatures attack the object during the seat's next turn if able.
+    AttackNextTurn = 0xBA "ATTACK_NEXT_TURN" Overflow [Obj Obj None] reads [LINK] chars [] emits [LinkSet];
 }
 
 const NO_ROW: u8 = 0xFF;
