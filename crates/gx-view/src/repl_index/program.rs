@@ -19,6 +19,13 @@ pub const PLAYER_YOU: u16 = 0xC000;
 pub const PLAYER_OPPONENT: u16 = 0xC001;
 /// Any player.
 pub const PLAYER_ANY: u16 = 0xC002;
+/// The source's controller, as a player only, while it is their turn (CR 102.1,
+/// 500.1): "during your turn, prevent all damage that would be dealt to you".
+pub const PLAYER_YOU_ACTIVE: u16 = 0xC003;
+/// The source object itself, while its controller's turn it is (CR 102.1,
+/// 500.1): "during your turn, prevent all damage that would be dealt to this
+/// creature". No player passes it.
+pub const SELF_ACTIVE: u16 = 0xC004;
 
 /// Whether `f` is a program or player code.
 #[inline(always)]
@@ -36,7 +43,7 @@ pub const fn row(f: u16) -> Option<u16> {
     }
 }
 
-/// Whether `f` is a player relation ([`PLAYER_YOU`], [`PLAYER_OPPONENT`], [`PLAYER_ANY`]).
+/// Whether `f` is a fixed relation under the player bit ([`PLAYER_YOU`] to [`SELF_ACTIVE`]).
 #[inline(always)]
 pub const fn is_player(f: u16) -> bool {
     f & (PROGRAM | PLAYER_BIT) == PROGRAM | PLAYER_BIT

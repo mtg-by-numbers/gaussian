@@ -24,6 +24,7 @@ use gx_ir::statics::{Scope, StaticAbility};
 
 mod from;
 mod token_rows;
+pub mod turn;
 
 /// The event kind codes (`gx_state::event::EventKind` ordinals, D5).
 pub mod kind {
@@ -695,6 +696,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             then,
         } => prevent_then(*you, *dk, *then)?,
         Repl::PreventDamageFrom { .. } => return from::row(r, out, pf),
+        Repl::OnYourTurn(inner) => return turn::on_your_turn(inner, out, pf),
         Repl::PreventCombatDamageToSelf => ReplDef {
             kind: kind::DAMAGE_DEALT,
             zq: 0,

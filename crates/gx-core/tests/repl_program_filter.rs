@@ -31,6 +31,8 @@ const _: () = {
     assert!(c::filter::PLAYER_YOU == program::PLAYER_YOU);
     assert!(c::filter::PLAYER_OPPONENT == program::PLAYER_OPPONENT);
     assert!(c::filter::PLAYER_ANY == program::PLAYER_ANY);
+    assert!(gx_compile::replace::turn::PLAYER_YOU_ACTIVE == program::PLAYER_YOU_ACTIVE);
+    assert!(gx_compile::replace::turn::SELF_ACTIVE == program::SELF_ACTIVE);
 };
 
 const SRC_ARTIFACT: u16 = 1;
