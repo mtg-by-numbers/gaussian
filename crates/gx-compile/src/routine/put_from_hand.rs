@@ -39,7 +39,8 @@
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::{
-    Compiled, Text, emit_choose_hand_word, filter_ref, filter_ref_regs, player, sacrifice,
+    Compiled, Text, emit_choose_hand_word, filter_ref, filter_ref_regs, player, resolve_obj,
+    sacrifice,
 };
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseCards, Destination};
@@ -73,6 +74,14 @@ pub(super) fn set_move(
         }
         _ => return Err("engine:choose cards destination".into()),
     })
+}
+
+/// The `MOVE_SET` operands of `x.to`; `None` for the battlefield, attached or not.
+fn zone_move(x: &ChooseCards, c: &mut Compiled) -> Result<Option<(u16, u8, bool)>, Refusal> {
+    match x.to {
+        Some(Destination::BattlefieldAttached(_)) => Ok(None),
+        d => d.map(|d| set_move(d, x.n, c)).transpose(),
+    }
 }
 
 /// Poses the owner's order choice (CR 401.4) over the chosen cards already
@@ -190,7 +199,7 @@ pub(super) fn cards_into(
     if matches!(x.player, PlayerRef::Bound(_)) {
         return Err("engine:each player chooses cards".into());
     }
-    let to = x.to.map(|d| set_move(d, x.n, c)).transpose()?;
+    let to = zone_move(x, c)?;
     if gather.is_some() && matches!(to, Some((_, _, true))) {
         return Err("engine:each player orders chosen cards".into());
     }
@@ -273,7 +282,7 @@ fn other_hand(
     if x.n > 127 {
         return Err("engine:choose cards count".into());
     }
-    let to = x.to.map(|d| set_move(d, x.n, c)).transpose()?;
+    let to = zone_move(x, c)?;
     if sacrifice::free_set(t, "choose cards")? != 0 {
         return Err("engine:choose cards beside a set register".into());
     }
@@ -303,7 +312,11 @@ fn finish_cards(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     let Some((zone, cause, order)) = to else {
-        return put_loop(set_reg, put_seat, x.tapped, t);
+        let host = match x.to {
+            Some(Destination::BattlefieldAttached(h)) => Some(resolve_obj(h, t)?),
+            _ => None,
+        };
+        return put_loop(set_reg, put_seat, (x.tapped, host), t);
     };
     t.lines
         .push(format!("MOVE_SET s{set_reg}, #{zone}, #{cause}"));
@@ -357,20 +370,29 @@ pub(super) fn line(
     emit_choose_hand_word(k, &seat, 0, 1, choose_hand::HAND, c, t);
     t.lines.push(format!("CHOOSE_HAND r{set_reg}, {f}, r{k}"));
     t.next = mark;
-    put_loop(set_reg, &seat, tapped, t)
+    put_loop(set_reg, &seat, (tapped, None), t)
 }
 
 /// Puts the cards of set register `set_reg` onto the battlefield under
-/// `seat`'s control as one batch, tapped when `tapped` (CR 110.2a, 614.1d).
-fn put_loop(set_reg: u8, seat: &str, tapped: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// `seat`'s control as one batch, tapped when `tapped` (CR 110.2a, 614.1d), or
+/// attached to the object operand `host` as each enters (CR 303.4h, 303.4i).
+fn put_loop(
+    set_reg: u8,
+    seat: &str,
+    (tapped, host): (bool, Option<String>),
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     t.lines.push("BATCH_OPEN".into());
     let head = t.pc();
     t.lines.push(String::new());
     let r = t.reg()?;
-    t.lines.push(format!(
-        "PUT_ONTO_BATTLEFIELD r{r}, {seat}, #{}",
-        u8::from(tapped)
-    ));
+    // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): the
+    // card enters and is never attached.
+    let host = host.filter(|_| !crate::toggle::on("choose-cards-attach-dropped"));
+    t.lines.push(match host {
+        Some(h) => format!("PUT_ATTACHED r{r}, {seat}, {h}"),
+        None => format!("PUT_ONTO_BATTLEFIELD r{r}, {seat}, #{}", u8::from(tapped)),
+    });
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     t.lines.push("BATCH_CLOSE".into());

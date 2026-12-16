@@ -91,6 +91,8 @@ enum To<'a> {
     Battlefield { tapped: bool },
     /// `Battlefield`, tapped and attacking (CR 508.4): [`attacking_arrival`].
     Attacking,
+    /// `Battlefield`, attached to the source (CR 303.4h): `put_attached::arrival`.
+    Attached,
     /// Any other destination, lowered by `ability::destination`.
     Zone(&'a Value),
 }
@@ -272,6 +274,8 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
         let to = match plain_arrival(dest) {
             Some(tapped) if you => To::Battlefield { tapped },
             Some(_) => return None,
+            // CR 303.4h: an Aura or Equipment card put onto the battlefield attached to the source.
+            None if you && super::put_attached::arrival(dest) => To::Attached,
             None if dest.get("Battlefield").is_some() => return None,
             None => To::Zone(dest),
         };
@@ -544,6 +548,7 @@ fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
     let (to, tapped) = match p.to {
         To::Battlefield { tapped } => (None, tapped),
         To::Zone(d) => (Some(destination(d)?), false),
+        To::Attached => (Some(Destination::BattlefieldAttached(ObjRef::Source)), false),
         To::Hand | To::Attacking => return Err(shape("choose cards set")),
     };
     let (n, upto) = p.count;
@@ -637,32 +642,6 @@ fn attacking_only_in_arrival(v: &Value) -> bool {
     })
 }
 
-/// Whether every `AttachedTo` state in `v` is in the `entry` of a `CreateTokens`
-/// operation, which `tokens::effects` lowers (`Effect::CreateTokensAttached`);
-/// one in a `Move`'s arrival stays named.
-fn attached_only_in_token_entry(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        return xs.iter().all(attached_only_in_token_entry);
-    }
-    let token_op = kind(v) == Some("CreateTokens");
-    v.obj().is_none_or(|kv| {
-        kv.iter().all(|(k, x)| match k.as_str() {
-            "AttachedTo" => false,
-            _ if token_op && k == "args" => args_only_in_token_entry(x),
-            _ => attached_only_in_token_entry(x),
-        })
-    })
-}
-
-/// A `CreateTokens` operation's arguments: its `entry` may name the state, its
-/// `tokens` may not.
-fn args_only_in_token_entry(a: &Value) -> bool {
-    a.obj().is_none_or(|kv| {
-        kv.iter()
-            .all(|(k, x)| k == "entry" || attached_only_in_token_entry(x))
-    })
-}
-
 /// Whether the kind `k` is lowered here inside ability `a`: every
 /// `ChooseObjects` instruction is a pair [`pair`] takes, every `AnyNumber`
 /// count a controller's sacrifice, every last-known host the tap [`effect`] takes.
@@ -680,7 +659,7 @@ fn exempt(a: &Value, k: &str) -> bool {
         // CR 508.4: the state lowers only as the arrival of a put from hand.
         "BattlefieldState::Attacking" => attacking_only_in_arrival(a),
         // CR 303.4f, 303.7: the state lowers only as the entry of created tokens.
-        "BattlefieldState::AttachedTo" => attached_only_in_token_entry(a),
+        "BattlefieldState::AttachedTo" => super::put_attached::only_in_arrival(a),
         _ => false,
     }
 }

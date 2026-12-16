@@ -29,4 +29,11 @@ pub enum Destination {
     /// resolution (CR 401.4, 400.3). One object only; the compiler refuses a
     /// set.
     LibraryTopOrBottom,
+    // #3755 (D-LABEL append)
+    /// The battlefield under the chooser's control, attached to the object
+    /// `ObjRef` names as it enters (CR 303.4h, 303.4i, 301.5e): "put an Aura
+    /// or Equipment card onto the battlefield attached to this creature". An
+    /// Aura that cannot enchant the host stays where it is; an Equipment that
+    /// cannot be attached to it enters unattached. Only a `ChooseCards` names it.
+    BattlefieldAttached(crate::filter::ObjRef),
 }
