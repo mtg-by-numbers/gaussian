@@ -1,0 +1,96 @@
+# Four seats, real Oracle card 031ddf1e-afcf-4b09-8859-4df0f0ab5dcf (a 1/1
+# permanent that taps to ping a creature and grows by a +1/+1 counter each time
+# a creature it damaged this turn dies): p1's pinger damages b1, p3's pinger
+# damages b2, p4's pinger damages b3. Destroying b1 triggers only p1's pinger
+# (CR 120.3, 603.10a); destroying p4's pinger and b3 together in one batch
+# still triggers p4's pinger in the leaves-the-battlefield look-back state
+# (CR 603.10a). On the next turn b2 takes lethal damage from another source and
+# dies: p3's pinger's per-turn damage-pair row was cleared at turn begin, so it
+# does not trigger.
+scenario creature-dealt-damage-by-source-this-turn-dies-triggers
+cites 603.10a 120.3
+source cr-rule 603.10a
+seats 4
+format commander
+tag damage trigger oracle multiplayer
+def "Ash Pinger" oracle 031ddf1e-afcf-4b09-8859-4df0f0ab5dcf
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Dark Fell" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+def "Spark Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Ash Pinger" as @p1
+card p3 battlefield "Ash Pinger" as @p2
+card p4 battlefield "Ash Pinger" as @p3
+card p2 battlefield "Ash Bear" as @b1
+card p2 battlefield "Ash Bear" as @b2
+card p2 battlefield "Ash Bear" as @b3
+card p2 battlefield "Red Peak" as @peak
+card p1 hand "Dark Fell" as @fell
+card p2 hand "Spark Bolt" as @bolt
+mana p1 {1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @p1 target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DEAL_DAMAGE @p2 @b2 1
+p1 op DEAL_DAMAGE @p3 @b3 1
+
+[expect]
+damage @b2 1
+damage @b3 1
+
+[actions]
+p1 cast @fell target @b1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+events TriggerPend 1
+zone @b1 graveyard
+power @p1 2
+power @p2 1
+power @p3 1
+
+[actions]
+p1 op DESTROY @p3 @b3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @b3 graveyard
+zone @p3 graveyard
+events TriggerPend 2
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @peak
+p2 cast @bolt target @b2
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @b2 graveyard
+power @p1 2
+power @p2 1
+events TriggerPend 2

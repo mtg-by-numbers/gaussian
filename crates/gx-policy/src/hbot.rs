@@ -183,6 +183,23 @@ impl Acts {
         spill: false,
     };
 
+    /// Copies only the live prefix `..src.used` of the activation table.
+    #[inline]
+    fn fork_from(&mut self, src: &Self) {
+        self.turn = src.turn;
+        self.used = src.used;
+        self.full = src.full;
+        self.spill = src.spill;
+        let n = usize::from(src.used);
+        if n != 0 {
+            self.at[..n].copy_from_slice(&src.at[..n]);
+            self.count[..n].copy_from_slice(&src.count[..n]);
+            self.ability[..n].copy_from_slice(&src.ability[..n]);
+            self.keywords[..n].copy_from_slice(&src.keywords[..n]);
+            self.size[..n].copy_from_slice(&src.size[..n]);
+        }
+    }
+
     /// Clears the table when turn `t` is a new turn (CR 500.1).
     fn turn(&mut self, t: u32) {
         if self.turn != t {
@@ -319,12 +336,12 @@ impl Memory {
         self.no_cast = src.no_cast;
         self.no_attack = src.no_attack;
         self.attacking = src.attacking;
-        self.acts = src.acts;
-        self.aims = src.aims;
+        self.acts.fork_from(&src.acts);
+        self.aims.fork_from(&src.aims);
         self.overflow = src.overflow;
         self.combat = src.combat;
         self.declared = src.declared;
-        self.plan = src.plan;
+        self.plan.fork_from(&src.plan);
         self.repeat.clear();
     }
 }

@@ -149,6 +149,8 @@ pub enum Where {
     /// Is a transformed permanent (CR 701.27h): the signature's transformed
     /// status bit, set only while a double-faced permanent has its back face up.
     Transformed,
+    /// Has at least one +1/+1 counter (CR 122.1a): the `COUNTERS` atom, `GE`, 1.
+    WithPlusOne,
     /// Has power at most the spell's announced X (CR 107.3a): the `POWER`
     /// atom, `LE`, flagged [`cmp::X`](gx_prog::filter::cmp::X).
     PowerAtMostX,

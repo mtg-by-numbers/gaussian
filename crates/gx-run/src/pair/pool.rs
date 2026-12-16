@@ -14,8 +14,11 @@ use gx_bench::real_cmdr::stamp::Stamp;
 use gx_bench::real_cmdr::standins::{Stock, StoodIn, stand_in};
 use gx_prog::format::{FORMATS, FormatId};
 
+mod cache;
+
 use super::game::{self, N, Source, Tables};
 use super::json::PoolMeta;
+use super::share;
 
 /// Maximum number of linked 4-deck [`Tables`] cached by [`DeckPool`].
 const CACHE_CAP: usize = 64;
@@ -306,11 +309,17 @@ impl PodCache {
     }
 }
 
-/// Pool of validated single-commander decks linked on demand into 4-seat pods.
-pub struct DeckPool {
-    pool: Pool,
+/// Shared validated deck entries for a directory + split + stand-in setting,
+/// reused across jobs in `pair --batch`.
+pub(super) struct LoadedDecks {
+    pool: Arc<Pool>,
     decks: Vec<DeckEntry>,
     skipped: usize,
+}
+
+/// Pool of validated single-commander decks linked on demand into 4-seat pods.
+pub struct DeckPool {
+    loaded: Arc<LoadedDecks>,
     cfg: PoolConfig,
     cache: Mutex<PodCache>,
 }
@@ -400,8 +409,9 @@ fn resolve_text_deck(
         .collect()
 }
 
-/// Resolves, optionally stands in, and validates a single deck file under `format`.
-fn load_one_deck(
+/// Resolves and optionally stands in a single deck file (returning its content
+/// hash so cached validation verdicts avoid re-lowering untouched decks).
+fn parse_one_deck(
     stem: String,
     path: &Path,
     is_ids: bool,
@@ -409,8 +419,9 @@ fn load_one_deck(
     pool: &Pool,
     stock: Option<&Stock>,
     names_cache: &mut Option<Names>,
-) -> Result<Option<DeckEntry>, String> {
+) -> Result<Option<(DeckEntry, u64)>, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let hash = fnv1a_64(text.as_bytes());
     let (list, stood) = if is_ids && stock.is_none() {
         (game::list_from_tsv(&text), None)
     } else {
@@ -434,15 +445,72 @@ fn load_one_deck(
     if list.commanders.len() != want_cmd {
         return Ok(None);
     }
-    let Ok(linked) = link::link(pool, core::slice::from_ref(&list)) else {
-        return Ok(None);
+    Ok(Some((DeckEntry { stem, list, stood }, hash)))
+}
+
+/// Scans, resolves, and validates all decks in `cfg`, consulting the sealed
+/// per-deck verdict cache so warm runs skip re-linking unchanged decks.
+fn load_decks_inner(cfg: &PoolConfig) -> Result<LoadedDecks, String> {
+    let pool = share::load_pool()?;
+    let mut owned_stock = None;
+    let stock = if cfg.standins {
+        Some(share::stock(&pool, &mut owned_stock)?)
+    } else {
+        None
     };
-    if linked.commanders.first().map_or(0, Vec::len) != want_cmd
-        || linked.check(0, &FORMATS[format as usize]).is_err()
-    {
-        return Ok(None);
+    let all_files = scan_deck_files(&cfg.dir)?;
+    let mut names_cache = None;
+    let mut candidates = Vec::new();
+    let mut skipped = 0usize;
+    for (stem, path, is_ids) in all_files {
+        if !in_split(&stem, cfg.split, cfg.holdout) {
+            continue;
+        }
+        match parse_one_deck(
+            stem,
+            &path,
+            is_ids,
+            cfg.format,
+            &pool,
+            stock,
+            &mut names_cache,
+        )? {
+            Some(entry) => candidates.push(entry),
+            None => skipped += 1,
+        }
     }
-    Ok(Some(DeckEntry { stem, list, stood }))
+    let mut verdicts = cache::load(cfg.standins, cfg.format);
+    let mut dirty = false;
+    let fmt = &FORMATS[cfg.format as usize];
+    let want_cmd = usize::from(cfg.format == FormatId::Commander);
+    let mut decks = Vec::with_capacity(candidates.len());
+    for (entry, hash) in candidates {
+        let ok = match verdicts.get(&(entry.stem.clone(), hash)).copied() {
+            Some(v) => v,
+            None => {
+                let v = link::link(&pool, core::slice::from_ref(&entry.list)).is_ok_and(|linked| {
+                    linked.commanders.first().map_or(0, Vec::len) == want_cmd
+                        && linked.check(0, fmt).is_ok()
+                });
+                verdicts.insert((entry.stem.clone(), hash), v);
+                dirty = true;
+                v
+            }
+        };
+        if ok {
+            decks.push(entry);
+        } else {
+            skipped += 1;
+        }
+    }
+    if dirty {
+        cache::save(cfg.standins, cfg.format, &verdicts);
+    }
+    Ok(LoadedDecks {
+        pool,
+        decks,
+        skipped,
+    })
 }
 
 impl DeckPool {
@@ -456,58 +524,40 @@ impl DeckPool {
                 cfg.seats
             ));
         }
-        let pool = Pool::load().map_err(|m| game::missing(&m))?;
-        let stock = if cfg.standins {
-            Some(Stock::load(&pool).map_err(|m| game::missing(&m))?)
-        } else {
-            None
-        };
-        let all_files = scan_deck_files(&cfg.dir)?;
-        let mut names_cache = None;
-        let mut decks = Vec::new();
-        let mut skipped = 0usize;
-        for (stem, path, is_ids) in all_files {
-            if !in_split(&stem, cfg.split, cfg.holdout) {
-                continue;
-            }
-            match load_one_deck(
-                stem,
-                &path,
-                is_ids,
-                cfg.format,
-                &pool,
-                stock.as_ref(),
-                &mut names_cache,
-            )? {
-                Some(entry) => decks.push(entry),
-                None => skipped += 1,
-            }
-        }
-        let fmt_name = FORMATS[cfg.format as usize].name;
-        eprintln!(
-            "pair: deck-pool {}: {} valid {fmt_name} decks ({} skipped) [seats={}, split={}, holdout={:.2}, schedule={}, standins={}]",
-            cfg.dir.display(),
-            decks.len(),
-            skipped,
-            cfg.seats,
-            cfg.split.as_str(),
-            cfg.holdout,
-            cfg.schedule.as_str(),
+        let key = share::DeckPoolKey::new(
+            cfg.dir.clone(),
             cfg.standins,
+            cfg.split,
+            cfg.holdout,
+            cfg.seats,
+            cfg.format,
         );
-        if decks.len() < cfg.seats {
+        let (loaded, cached) = share::load_decks(key, || load_decks_inner(&cfg))?;
+        let fmt_name = FORMATS[cfg.format as usize].name;
+        if !cached {
+            eprintln!(
+                "pair: deck-pool {}: {} valid {fmt_name} decks ({} skipped) [seats={}, split={}, holdout={:.2}, schedule={}, standins={}]",
+                cfg.dir.display(),
+                loaded.decks.len(),
+                loaded.skipped,
+                cfg.seats,
+                cfg.split.as_str(),
+                cfg.holdout,
+                cfg.schedule.as_str(),
+                cfg.standins,
+            );
+        }
+        if loaded.decks.len() < cfg.seats {
             return Err(format!(
                 "--deck-pool {}: at least {} valid {fmt_name} decks are needed, found {} ({} skipped)",
                 cfg.dir.display(),
                 cfg.seats,
-                decks.len(),
-                skipped
+                loaded.decks.len(),
+                loaded.skipped
             ));
         }
         Ok(DeckPool {
-            pool,
-            decks,
-            skipped,
+            loaded,
             cfg,
             cache: Mutex::new(PodCache::default()),
         })
@@ -515,25 +565,25 @@ impl DeckPool {
 
     /// Number of valid decks in this pool (after split).
     pub fn len(&self) -> usize {
-        self.decks.len()
+        self.loaded.decks.len()
     }
 
     /// Whether the pool has zero decks (always `false` after `load`).
     pub fn is_empty(&self) -> bool {
-        self.decks.is_empty()
+        self.loaded.decks.is_empty()
     }
 
     /// Number of files in this split skipped as invalid or multi-commander.
     pub fn skipped(&self) -> usize {
-        self.skipped
+        self.loaded.skipped
     }
 
     /// JSON metadata summary for the result document.
     pub fn meta(&self) -> PoolMeta {
         PoolMeta {
             dir: self.cfg.dir.display().to_string(),
-            count: self.decks.len(),
-            skipped: self.skipped,
+            count: self.loaded.decks.len(),
+            skipped: self.loaded.skipped,
             schedule: self.cfg.schedule.as_str(),
             split: self.cfg.split.as_str(),
         }
@@ -542,7 +592,7 @@ impl DeckPool {
     /// Deterministic 4 distinct deck indices for `seed`.
     pub fn pod_indices(&self, seed: u64) -> [usize; N] {
         select_pod(
-            self.decks.len(),
+            self.loaded.decks.len(),
             self.cfg.schedule,
             self.cfg.base_seed,
             self.cfg.seeds_per_pod,
@@ -553,7 +603,7 @@ impl DeckPool {
     /// Deterministic deck indices for `seed` (`self.cfg.seats` entries).
     pub fn pod_indices_for(&self, seed: u64) -> Vec<usize> {
         select_pod_for(
-            self.decks.len(),
+            self.loaded.decks.len(),
             self.cfg.seats,
             self.cfg.schedule,
             self.cfg.base_seed,
@@ -575,8 +625,11 @@ impl DeckPool {
             return Ok(hit);
         }
         let seats = self.cfg.seats;
-        let lists: Vec<List> = idx.iter().map(|&i| self.decks[i].list.clone()).collect();
-        let linked = link::link(&self.pool, &lists).map_err(|r| game::refused(&r))?;
+        let lists: Vec<List> = idx
+            .iter()
+            .map(|&i| self.loaded.decks[i].list.clone())
+            .collect();
+        let linked = link::link(&self.loaded.pool, &lists).map_err(|r| game::refused(&r))?;
         if linked.decks.len() != seats {
             return Err(format!(
                 "{} decks linked, {seats} needed",
@@ -589,12 +642,17 @@ impl DeckPool {
         } else {
             [0; N]
         };
-        let stems: Vec<String> = idx.iter().map(|&i| self.decks[i].stem.clone()).collect();
-        let stood_refs: Vec<Option<&StoodIn>> =
-            idx.iter().map(|&i| self.decks[i].stood.as_ref()).collect();
+        let stems: Vec<String> = idx
+            .iter()
+            .map(|&i| self.loaded.decks[i].stem.clone())
+            .collect();
+        let stood_refs: Vec<Option<&StoodIn>> = idx
+            .iter()
+            .map(|&i| self.loaded.decks[i].stood.as_ref())
+            .collect();
         let tables = Arc::new(
             Tables {
-                facts: game::facts_of(&linked.book, &game::oracle_ids(&self.pool, &lists))?,
+                facts: game::facts_of(&linked.book, &game::oracle_ids(&self.loaded.pool, &lists))?,
                 book: linked.book,
                 decks,
                 commanders,

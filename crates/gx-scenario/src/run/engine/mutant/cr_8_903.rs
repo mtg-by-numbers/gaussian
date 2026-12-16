@@ -49,6 +49,16 @@ group! {
     /// A colour chosen before the game is dropped: neither the deck check nor
     /// the identity sees it (CR 903.4b).
     ChosenColourIgnored,
+    /// A Commander deck is ninety-nine cards, one short of the hundred
+    /// (CR 903.5a).
+    CommanderDeckNinetyNine,
+    /// A Commander deck may hold two copies of a card that is not a basic
+    /// land (CR 903.5b).
+    CommanderTwoCopies,
+    /// A creature that is not legendary has no colour identity in a Commander deck (CR 903.5c).
+    PlainCreaturesHaveNoDeckIdentity,
+    /// A creature that is not legendary may be a commander (CR 903.3).
+    CommanderNeedsNoLegendary,
     /// Two partner commanders' deck takes the first commander's colour
     /// identity alone, not the union of both (CR 702.124c).
     PartnerIdentityFirstOnly,
@@ -94,6 +104,26 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::CommanderDeckNinetyNine,
+        &["903.5a"],
+        &["a-real-commander-deck-is-held-to-its-size-copies-and-identity"],
+    ),
+    (
+        M::CommanderTwoCopies,
+        &["903.5b"],
+        &["a-real-commander-deck-is-held-to-its-size-copies-and-identity"],
+    ),
+    (
+        M::PlainCreaturesHaveNoDeckIdentity,
+        &["903.5c"],
+        &["a-real-commander-deck-is-held-to-its-size-copies-and-identity"],
+    ),
+    (
+        M::CommanderNeedsNoLegendary,
+        &["903.1"],
+        &["a-real-creature-that-is-not-legendary-cannot-lead-a-commander-deck"],
+    ),
     (
         M::OrderConcedeDeferred,
         &["800.4d"],
@@ -184,6 +214,11 @@ pub(in crate::run::engine) fn deck_format(m: Mutation, f: &mut Format) {
     match m {
         Mutation::BrawlSizeAsCommander => (f.deck_min, f.deck_max) = (100, Some(100)),
         Mutation::BrawlNoCommanderRule => f.commander = None,
+        Mutation::CommanderDeckNinetyNine if f.commander.is_some() => {
+            f.deck_min = f.deck_min.saturating_sub(1);
+            f.deck_max = f.deck_max.map(|n| n.saturating_sub(1));
+        }
+        Mutation::CommanderTwoCopies if f.commander.is_some() => f.copies = 2,
         Mutation::BrawlNoPlaneswalker => {
             if let Some(c) = f.commander.as_mut() {
                 c.planeswalker = false;
@@ -205,6 +240,12 @@ pub(in crate::run::engine) fn deck_facts(m: Mutation, f: &mut DeckFacts) {
             f.kinds = f.kinds.or(Kinds::LEGENDARY).or(Kinds::CREATURE);
         }
         Mutation::LandIdentityIgnored => f.land_types = LandTypes::NONE,
+        Mutation::PlainCreaturesHaveNoDeckIdentity if f.kinds.has(Kinds::CREATURE) && !f.kinds.has(Kinds::LEGENDARY) => {
+            f.identity = Identity::NONE;
+        }
+        Mutation::CommanderNeedsNoLegendary if f.kinds.has(Kinds::CREATURE) => {
+            f.kinds = f.kinds.or(Kinds::LEGENDARY);
+        }
         _ => {}
     }
 }

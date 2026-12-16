@@ -153,7 +153,7 @@ pub struct Object {
 }
 
 mod scan;
-pub use scan::{BoardObj, PriorityObj};
+pub use scan::{BoardObj, NetObj, PriorityObj};
 
 /// One seat's public numbers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -405,9 +405,14 @@ pub struct SeatView<'a> {
     /// The listed zones in list order; `nz` are in use.
     zl: [Listed; LISTED],
     nz: usize,
+    /// Direct map from zone number (`0..32`) to its index in `zl` (`u8::MAX` if unlisted).
+    zone_idx: [u8; 32],
     /// `offs[i]`: the list position of zone `i`'s first object;
     /// `offs[nz]`: the object count. Built on first read by `offs()`.
     offs: core::cell::OnceCell<[u16; LISTED + 1]>,
+    /// Last `(slot, pos)` resolved by [`Self::position`], skipping repeated zone scans
+    /// for adjacent actions naming the same slot (`u16::MAX`: empty).
+    last_pos: core::cell::Cell<(u16, u16)>,
     /// The pick set of an open APNAP round, read on first use: the bytes of
     /// the top `Choose` frame's slot bitset, as a range of the frame bytes.
     picks: core::cell::OnceCell<Option<(usize, usize)>>,
@@ -471,9 +476,13 @@ impl<'a> SeatView<'a> {
             zone: zone::hand(usize::from(seat)),
         });
         let mut zl = [NO_ZONE; LISTED];
+        let mut zone_idx = [u8::MAX; 32];
         let mut nz = 0;
         for (dst, l) in zl.iter_mut().zip(shared.chain(graves).chain(hand)) {
             *dst = l;
+            if let Some(zi) = zone_idx.get_mut(usize::from(l.zone)) {
+                *zi = nz as u8;
+            }
             nz += 1;
         }
         SeatView {
@@ -481,7 +490,9 @@ impl<'a> SeatView<'a> {
             seat,
             zl,
             nz,
+            zone_idx,
             offs: core::cell::OnceCell::new(),
+            last_pos: core::cell::Cell::new((u16::MAX, 0)),
             picks: core::cell::OnceCell::new(),
             facts: None,
         }
@@ -562,13 +573,23 @@ impl<'a> SeatView<'a> {
     }
 
     /// The position of slot `slot` in the list, if listed: its zone's
-    /// offset plus its index in that zone. Cost: a scan of the listed zone
-    /// numbers (at most [`LISTED`]) and of the one zone that holds it.
+    /// offset plus its index in that zone.
+    #[inline]
     fn position(&self, slot: u16) -> Option<u16> {
+        let (prev, pos) = self.last_pos.get();
+        if prev == slot && slot != u16::MAX {
+            return Some(pos);
+        }
         let z = self.b.slots.get(usize::from(slot))?.zone;
-        let i = self.zones().position(|l| l.zone == z)?;
+        let i = match self.zone_idx.get(usize::from(z)).copied() {
+            Some(u8::MAX) => return None,
+            Some(i) => usize::from(i),
+            None => self.zones().position(|l| l.zone == z)?,
+        };
         let k = self.b.zone(z).iter().position(|&s| s == slot)?;
-        Some(self.offs().get(i)?.saturating_add(k as u16))
+        let res = self.offs().get(i)?.saturating_add(k as u16);
+        self.last_pos.set((slot, res));
+        Some(res)
     }
 
     /// The listed objects, in list order.

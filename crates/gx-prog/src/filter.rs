@@ -2,23 +2,11 @@
 //! that runs them (02 "Filter form", "Algorithms: filter test").
 //!
 //! A [`Filter`] is at most [`MAX_CLAUSES`] signature [`Clause`]s, each
-//! `(sig & mask) == want` after its context patch, then at most
-//! [`MAX_ATOMS`] residual [`Atom`]s that read the candidate's `chars`
-//! fields the signature does not hold (power, toughness, mana value). A
-//! filter with no clause has no signature test; one with no atom has no
-//! residual. Context-relative atoms ("you control", "an opponent
-//! controls", "you own") are patches: the clause ORs one-hot(seat) into its
-//! mask, and into its want for `EQ` patches (02 "Context-relative atoms").
-//!
-//! The residual is a short list of predicate atoms, not a routine: the
-//! filter is tested where no `Resolve` frame runs (target legality, 115.1,
-//! 608.2b), and each atom is what a two-op residual routine (`GET`, a
-//! compare, `RETURN`) would compute (02 "Filter form", decision of
-//! 2026-11-29). An atom that reads the ability rather than the candidate
-//! (the source itself, the object it is attached to, the creature type or
-//! colour it chose, CR 607.2) reads [`FilterCx`] instead. Nothing here
-//! allocates or panics; a [`Filter`] is `Copy` and holds no reference, so a
-//! target specification carries it inline.
+//! `(sig & mask) == want` after its context patch, then at most [`MAX_ATOMS`]
+//! residual [`Atom`]s reading candidate `chars` fields (power, toughness, mana
+//! value) or ability context ([`FilterCx`]). Context-relative patches OR
+//! one-hot(seat) into mask (and want for `EQ`). Nothing allocates or panics;
+//! a [`Filter`] is `Copy` and held inline.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -693,15 +681,17 @@ pub struct FilterCx {
     pub source_name: u32,
 }
 
+#[inline(always)]
 const fn one_hot(seat: u8, at: u32) -> u128 {
     if seat < 8 {
-        1u128 << (at + seat as u32)
+        ((1u64 << seat) as u128) << at
     } else {
         0
     }
 }
 
 /// The clause's (mask, want) after its patch for context `cx`.
+#[inline(always)]
 pub const fn patched(c: &Clause, cx: &FilterCx) -> (u128, u128) {
     let (mut m, mut w) = (c.mask, c.want);
     if patch::has_ctrl(c.patch) {
@@ -725,15 +715,20 @@ pub const fn patched(c: &Clause, cx: &FilterCx) -> (u128, u128) {
 /// one signature and different atoms passes a candidate that fits any one.
 pub fn test(f: &Filter, c: &Candidate, cx: &FilterCx) -> bool {
     if f.n == 0 {
-        return atoms_hold(f, c, cx, 0xff, true);
+        return f.atoms_n == 0 || atoms_hold(f, c, cx, 0xff, true);
     }
+    let sig = c.sig;
+    let has_atoms = f.atoms_n != 0;
     for (k, cl) in f.clauses.iter().take(usize::from(f.n)).enumerate() {
-        let (m, w) = patched(cl, cx);
-        // CTRL_NE and OWNER_NE need some other seat's bit: an object
-        // with no controller is controlled by no opponent.
-        let other = (!patch::ctrl_ne(cl.patch) || c.sig & (0xffu128 << sig::CTL) & !m != 0)
-            && (!patch::owner_ne(cl.patch) || c.sig & (0xffu128 << sig::OWNER) & !m != 0);
-        if c.sig & m == w && other && atoms_hold(f, c, cx, 1u8 << (k & 7), false) {
+        let matched = if cl.patch == patch::NONE {
+            sig & cl.mask == cl.want
+        } else {
+            let (m, w) = patched(cl, cx);
+            sig & m == w
+                && (!patch::ctrl_ne(cl.patch) || sig & (0xffu128 << sig::CTL) & !m != 0)
+                && (!patch::owner_ne(cl.patch) || sig & (0xffu128 << sig::OWNER) & !m != 0)
+        };
+        if matched && (!has_atoms || atoms_hold(f, c, cx, 1u8 << (k & 7), false)) {
             return true;
         }
     }

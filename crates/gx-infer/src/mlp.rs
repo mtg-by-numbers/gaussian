@@ -295,10 +295,16 @@ pub fn seat_inputs(
     Ok(())
 }
 
-/// The board pools: the sum over controllers of their `width` pools' cells.
+/// The board pools: the sum over active controllers of their `width` pools' cells.
 pub(crate) fn total(pools: &[i32], width: usize, out: &mut [i32]) {
+    total_groups(pools, width, pools.len() / width, out);
+}
+
+/// The board pools summed over the first `n_ctrl` controller slices of `pools`.
+#[inline]
+pub(crate) fn total_groups(pools: &[i32], width: usize, n_ctrl: usize, out: &mut [i32]) {
     out.fill(0);
-    for pool in pools.chunks_exact(width) {
+    for pool in pools.chunks_exact(width).take(n_ctrl) {
         out.iter_mut().zip(pool).for_each(|(t, p)| *t += p);
     }
 }

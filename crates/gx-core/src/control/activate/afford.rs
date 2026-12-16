@@ -273,6 +273,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     let lost = costs::lost_with(cx, seat, slot, ab, &mut af.barrable)?;
     let reserved =
         (ab.tap && (is_source(cx, seat, slot)? || af.met.took_slot(slot))).then_some(slot);
+    let outer = (ab.tap || costs::removes_self(ab)).then_some(slot);
     // The energy the ability's own cost takes is not there for a mana
     // ability to pay (CR 118.10, 107.14): its supply is walked without it.
     let energy = super::potential::spend(ab).1;
@@ -282,7 +283,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         try_potential_into_without_life(
             cx,
             seat,
-            ([reserved, None], lost.as_ref()),
+            ([reserved, None], lost.as_ref(), outer),
             (0, energy),
             (&mut s, None),
         )?;
@@ -301,7 +302,7 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             return Ok(ok);
         }
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-        less::walk_less(cx, seat, [reserved, None], lost.as_ref(), &mut s)?;
+        less::walk_less(cx, seat, ([reserved, None], lost.as_ref(), outer), &mut s)?;
         return Ok(mana::pays(&s, &t, admit));
     }
     // Nothing barred: an exact `pot` already answered above, a built-short one

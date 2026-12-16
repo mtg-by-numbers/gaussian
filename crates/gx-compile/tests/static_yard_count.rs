@@ -52,12 +52,24 @@ fn card_types_are_the_mask() {
     assert_eq!(r.arg, (1u16 << type_bit(CardType::Creature), 4));
 }
 
-/// A filter past card types (a subtype) is not a mask: it refuses by name,
+/// CR 205.3: a subtype is not a card-type mask: it is its own gate code, the
+/// program's subtype id in the mask place, and a negation turns it round.
+#[test]
+fn a_subtype_is_its_own_gate() {
+    let r = compile(Filter::Subtype("Lesson".to_owned()), 1).expect("compiles");
+    assert_eq!(r.cond, cond::YARD_SUBTYPE_AT_LEAST);
+    assert_eq!(r.arg, (1, 1), "the first subtype named is id 1");
+    let other = compile(Filter::Subtype("Desert".to_owned()), 3).expect("compiles");
+    assert_eq!(other.arg.1, 3);
+    assert!(cond::negatable(cond::YARD_SUBTYPE_AT_LEAST));
+}
+
+/// A filter that is neither a card type nor a subtype still refuses by name,
 /// never counted as every card.
 #[test]
-fn a_subtype_refuses() {
+fn a_filter_past_both_refuses() {
     assert_eq!(
-        compile(Filter::Subtype("Lesson".to_owned()), 1)
+        compile(Filter::Controller(gx_ir::filter::Relation::You), 1)
             .err()
             .as_deref(),
         Some("engine:static yard filter")

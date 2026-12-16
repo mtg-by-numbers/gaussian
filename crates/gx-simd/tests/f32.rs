@@ -524,6 +524,29 @@ fn large_gemm_shapes_equal_scalar_at_every_level() {
             let mut dw = dw_init.clone();
             gemm_tn(lv, &dy, &x, Dims { m: n, k: m, n: k_dim }, &mut dw).unwrap();
             assert_eq!(bits(&dw), bits(&dw_s), "gemm_tn {d:?} {}", lv.name());
+            // Overwrite variants match zeroed + accumulate bit for bit.
+            let mut dx0 = vec![0.0f32; m * k_dim];
+            gemm_nn(Level::SCALAR, &dy, &w, Dims { m, k: n, n: k_dim }, &mut dx0).unwrap();
+            let mut dx_set = vec![99.0f32; m * k_dim];
+            k::gemm_nn_set(lv, &dy, &w, Dims { m, k: n, n: k_dim }, &mut dx_set).unwrap();
+            assert_eq!(bits(&dx_set), bits(&dx0), "gemm_nn_set {d:?} {}", lv.name());
+            let mut dw0 = vec![0.0f32; n * k_dim];
+            gemm_tn(Level::SCALAR, &dy, &x, Dims { m: n, k: m, n: k_dim }, &mut dw0).unwrap();
+            let mut dw_set = vec![99.0f32; n * k_dim];
+            k::gemm_tn_set(lv, &dy, &x, Dims { m: n, k: m, n: k_dim }, &mut dw_set).unwrap();
+            assert_eq!(bits(&dw_set), bits(&dw0), "gemm_tn_set {d:?} {}", lv.name());
+        }
+    }
+    let slices: Vec<Vec<f32>> = (0..17).map(|_| r.vals(197)).collect();
+    let refs: Vec<&[f32]> = slices.iter().map(|v| v.as_slice()).collect();
+    let init = r.vals(197);
+    for accum in [false, true] {
+        let mut want = init.clone();
+        k::sum_slices(Level::SCALAR, &mut want, &refs, accum).unwrap();
+        for lv in Level::detect().available() {
+            let mut got = init.clone();
+            k::sum_slices(lv, &mut got, &refs, accum).unwrap();
+            assert_eq!(bits(&got), bits(&want), "sum_slices accum={accum} {}", lv.name());
         }
     }
 }

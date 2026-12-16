@@ -538,7 +538,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         let r = g.regions();
         let slot = si.and_then(|si| r.slots.get(si));
         let mut c = chars::candidate(prog, &ch, row_object(t, at), &t.filter, slot);
-        fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch, ctl));
+        fill_subject(&mut c, &t.filter, (&v, prog), &r, (si, &ch, ctl), e.source);
         came_from(&mut c, (t, e), at, r.n);
         control_change::prior_controller(&mut c, slot, t, at);
         let attached = if t.filter.reads_attached() {
@@ -551,6 +551,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
             source: e.source,
             attached,
             source_card: 0,
+            mark: crate::target::mark_of(g, &t.filter, e.source),
             protector: crate::chosen::protector_cx(g, &t.filter, e.source),
             source_name: crate::filter_cx::source_name(g, &v, prog, &t.filter, e.source, 0),
             ..FilterCx::default()
@@ -696,8 +697,11 @@ fn fill_subject<B: ?Sized>(
     view: (&gx_view::derive::View<'_>, &dyn Program),
     r: &gx_state::event::emit::Regions<'_, B>,
     (si, ch, you): (Option<usize>, &gx_state::store::d06_layers::ChEntry, u8),
+    source: u32,
 ) {
     crate::facts::fill_turn_history_opt(c, f, r, si);
+    let obj = c.obj;
+    crate::facts::fill_damage_pair(c, f, r, source, obj);
     // CR 702.51a: the face the subject has, live or held (a cast event's is a spell
     // on the stack).
     chars::fill_family(c, f, view.1, ch);

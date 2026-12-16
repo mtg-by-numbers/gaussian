@@ -1,15 +1,9 @@
 //! `gx-core::control::replace::entry`: the `Replace` frame's entry stage
-//! (CR 614.1c, 614.12, 607.2, 607.2f, 205.3m, 105.1, 800.4a): the "as this
-//! enters, choose a creature type, a colour or a word" questions of a batch.
+//! (CR 614.1c, 614.12, 607.2, 607.2f, 205.3m, 105.1, 701.27i, 800.4a).
 //!
-//! The frame holds the batch after phase 1 has finished, one staged mark row
-//! per surviving entry choice (`act::entering::chosen`). [`entry_run`] asks
-//! each mark in turn — a `Choose` frame above the `Replace` frame, of kind
-//! `TYPE`, `COLOUR` or `WORD`, whose answer [`answer`] writes into the row — and,
-//! with no mark left, commits phases 2 to 4 on the batch it held: the answer and
-//! the move are one batch, so whatever watches the entry finds the choice (CR 614.12).
-//! A chooser who left (CR 800.4a), or a program with nothing to offer, drops the
-//! row and the permanent enters with no choice. Run only for a batch with a mark.
+//! Holds the batch after phase 1, asking each pending mark row in turn via a
+//! `Choose` frame above `Replace`, then commits phases 2 to 4 in one batch.
+//! A departed chooser (CR 800.4a) or empty offer drops the mark row.
 
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
@@ -26,6 +20,7 @@ use crate::replace::{self as repl, Rows};
 mod copy;
 pub(super) mod devour;
 pub(super) mod tribute;
+mod turn;
 use copy::{copied_value, copy_none, copy_staged};
 pub(in crate::control) use copy::{copy_choice, copy_options};
 
@@ -89,6 +84,9 @@ fn mark_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 return Some(m.seat());
             }
             return crate::act::entering::chosen::chooser_in(cx.g, &[m], 1, me);
+        }
+        if crate::act::entering::turn::is_turn(&m) && m.a == me {
+            return turn::seat(cx, f, usize::from(slot), me);
         }
     }
     crate::act::entering::chosen::chooser_in(cx.g, &[], 0, me)

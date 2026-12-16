@@ -151,6 +151,7 @@ pub(super) struct Budget<'a> {
     energy: EnergyBudget,
     legs_touched: bool,
     skip: Skip<'a>,
+    outer_reserved: Option<u16>,
     pools: Option<Pools>,
     /// Set while `convert` counts a source whose tap leg took a counted source.
     converting: bool,
@@ -168,6 +169,7 @@ impl<'a> Budget<'a> {
             energy: EnergyBudget::new(0),
             legs_touched: false,
             skip: None,
+            outer_reserved: None,
             pools: None,
             converting: false,
             starved: [0; STARVED],
@@ -182,12 +184,13 @@ impl<'a> Budget<'a> {
         self
     }
     #[inline]
-    pub(super) fn with_skip(extra_life: u32, skip: &'a dyn SkipCheck) -> Self {
+    pub(super) fn with_skip(extra_life: u32, skip: &'a dyn SkipCheck, outer: Option<u16>) -> Self {
         Self {
             life: LifeBudget::new(extra_life),
             energy: EnergyBudget::new(0),
             legs_touched: false,
             skip: Some(skip),
+            outer_reserved: outer,
             pools: None,
             converting: false,
             starved: [0; STARVED],
@@ -349,7 +352,11 @@ impl<'a> Budget<'a> {
         }
         cx.pull(ViewId::Chars)?;
         cx.pull(ViewId::SbaCand)?;
-        let (who, skip, mut trial) = ((seat, slot), self.skip, self.pools.unwrap_or(Pools::EMPTY));
+        let (who, skip, mut trial) = (
+            (seat, slot, self.outer_reserved),
+            self.skip,
+            self.pools.unwrap_or(Pools::EMPTY),
+        );
         let p = if commit {
             self.pools.get_or_insert(Pools::EMPTY)
         } else {
@@ -374,7 +381,7 @@ impl<'a> Budget<'a> {
 
 fn claim_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    who: (u8, u16),
+    who: (u8, u16, Option<u16>),
     (ab, skip, lost): (&Ability<'_>, Skip<'_>, Option<&Lost>),
     cap: u16,
     p: &mut Pools,
@@ -640,7 +647,7 @@ pub(crate) fn claimed_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if !has_leg(cx, seat, skip, false)? {
         return Ok(None);
     }
-    let mut budget = Budget::with_skip(0, &skip);
+    let mut budget = Budget::with_skip(0, &skip, None);
     let mut s = Supply::of([0; unit::CELLS]);
     super::walk(cx, seat, true, true, |cx, slot, want| {
         if skip != Some(slot) {
@@ -668,7 +675,7 @@ fn clear_bit(set: &mut [u32; SLOT_WORDS], slot: u16) {
 
 fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot): (u8, u16),
+    (seat, slot, outer): (u8, u16, Option<u16>),
     (ab, l, skip, lost): (&Ability<'_>, &Leg, Skip<'_>, Option<&Lost>),
     (cap, keep): (u16, bool),
     pools: &mut Pools,
@@ -677,7 +684,7 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         seat,
         slot,
         costs::removes_self(ab),
-        None,
+        outer,
         ab.tap.then_some(slot),
     );
     let (mut cands, mut total) = ([0u32; SLOT_WORDS], 0u16);

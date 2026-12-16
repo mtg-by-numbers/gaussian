@@ -106,6 +106,63 @@ pub(crate) fn fill_turn_history_opt<B: ?Sized>(
     }
 }
 
+/// Sets [`turn_history::DAMAGED_BY_SOURCE`] on `c` when `f` reads a damage
+/// pair and `source` dealt damage to `cand` this turn (CR 120.3, 603.10a):
+/// one bit test when `f` reads none, then bit 54 on a live slot before any
+/// links-pool scan.
+#[inline]
+pub(crate) fn fill_damage_pair<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    f: &gx_prog::filter::Filter,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    source: u32,
+    cand: u32,
+) {
+    if f.reads_damage_pair() {
+        fill_damage_pair_slow(c, r, source, cand);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn fill_damage_pair_slow<B: ?Sized>(
+    c: &mut gx_prog::filter::Candidate,
+    r: &gx_state::event::emit::Regions<'_, B>,
+    source: u32,
+    cand: u32,
+) {
+    if source == 0 || cand == 0 {
+        return;
+    }
+    if let Some(si) = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(cand))
+        && r.facts
+            .get(usize::from(si))
+            .is_none_or(|&w| get(w, gx_state::facts::WAS_DEALT_DAMAGE_THIS_TURN) == 0)
+    {
+        return;
+    }
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return;
+    }
+    let want = crate::trigger::link::tag(cand);
+    let any_src = gx_state::mutant::on("damage-pair-ignores-source");
+    let any_inc = gx_state::mutant::on("damage-pair-ignores-incarnation");
+    let hit = crate::marks::used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .any(|rec| {
+            rec.link == crate::marks::link::DAMAGE_PAIR
+                && (any_src || rec.owner == source)
+                && if any_inc {
+                    rec.value & 0x0FFF == want & 0x0FFF
+                } else {
+                    rec.value == want
+                }
+        });
+    if hit {
+        c.turn_history |= gx_prog::filter::turn_history::DAMAGED_BY_SOURCE;
+    }
+}
+
 /// Fills [`Candidate::turn_history`](gx_prog::filter::Candidate::turn_history)
 /// (when `reads_defender`) and departed LKI [`Candidate::attached_to`](gx_prog::filter::Candidate::attached_to)
 /// (when `reads_attached`, CR 301.5, 303.4) for live or departed `obj` (CR 608.2h).

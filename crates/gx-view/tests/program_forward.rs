@@ -382,6 +382,7 @@ impl Program for NonDefault {
     }
     #[rustfmt::skip] fn has_aftermath(&self) -> bool { true }
     #[rustfmt::skip] fn has_chance_rows(&self) -> bool { true }
+    #[rustfmt::skip] fn has_damage_pairs(&self) -> bool { true }
     #[rustfmt::skip] fn tally_reads(&self) -> u64 { 0x5A5A }
     fn features(&self) -> Features {
         Features { faces: true, triggers: true, flex_mana: true }
@@ -406,12 +407,14 @@ impl Program for NonDefault {
     }
     #[rustfmt::skip]
     fn has_entries(&self) -> bool { true }
-    fn has_entry_grants(&self) -> bool {
-        true
-    }
-    fn entry_grants(&self, _: u16, _: u8) -> &[gx_prog::enter::Grant] {
-        &SAMPLE_GRANTS
-    }
+    #[rustfmt::skip]
+    fn has_turn_entries(&self) -> bool { true }
+    #[rustfmt::skip]
+    fn turn_entry(&self, _: u16, _: u8) -> gx_prog::enter::Entry { gx_prog::enter::Entry { flags: gx_prog::enter::flags::CHOOSE_COLOUR, ..gx_prog::enter::Entry::NONE } }
+    #[rustfmt::skip]
+    fn has_entry_grants(&self) -> bool { true }
+    #[rustfmt::skip]
+    fn entry_grants(&self, _: u16, _: u8) -> &[gx_prog::enter::Grant] { &SAMPLE_GRANTS }
     fn identity(&self, _: u16) -> u8 {
         0b10101
     }
@@ -657,7 +660,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.statics(1, 0), &SAMPLE_STATICS);
     assert_eq!(p.layout(1), layout::SPLIT);
     assert_eq!(p.split_flags(1), split::AFTERMATH);
-    assert!(p.has_aftermath() && p.has_chance_rows() && p.features().faces && p.tally_reads() == 0x5A5A);
+    assert!(p.has_aftermath() && p.has_chance_rows() && p.has_damage_pairs() && p.features().faces && p.tally_reads() == 0x5A5A);
     assert_eq!(p.part(7, 0), Some(SAMPLE_PART));
     assert!(p.features().triggers && p.features().flex_mana);
     assert!(p.has_landwalk());
@@ -665,7 +668,7 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.siege_subtype(), 42);
     assert_eq!(p.role_subtype(), 43);
     assert_eq!(p.attachment_subtypes(), [44, 45]);
-    assert!(p.has_entries());
+    assert!(p.has_entries() && p.has_turn_entries() && p.turn_entry(1, 0).flags == gx_prog::enter::flags::CHOOSE_COLOUR);
     assert!(p.has_entry_grants());
     assert_eq!(p.entry_grants(1, 0), &SAMPLE_GRANTS);
     assert_eq!(p.identity(1), 0b10101);

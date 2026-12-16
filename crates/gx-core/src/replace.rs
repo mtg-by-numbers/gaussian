@@ -305,6 +305,7 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
             && zone_redirect::affected_ok(g, prog, ch, &e, (ev, staged))
                 .unwrap_or_else(|| affected_ok(g, prog, ch, &e, (ev, staged)))
             && source_ok(g, prog, ch, &e, ev)
+            && tokens::once_for_event(&e, ev, staged)
         {
             repl_index::insert(&mut out, i);
         }
@@ -351,6 +352,9 @@ pub fn rewrite<G: EmitStore + ?Sized>(
     Ok(match routine::form(id) {
         routine::DROP => {
             rows.remove(at);
+            if crate::act::entering::turn::is_turn(&ev) {
+                crate::act::entering::turn::drop_staged(rows, at, ev.a);
+            }
             result::SKIPPED
         }
         routine::PREVENT if counters::is_rider(id) => counters::prevent_and_change(rows, at, arg)?,

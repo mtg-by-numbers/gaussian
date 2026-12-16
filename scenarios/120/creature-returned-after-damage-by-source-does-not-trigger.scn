@@ -1,0 +1,57 @@
+# Four seats, real Oracle card 031ddf1e-afcf-4b09-8859-4df0f0ab5dcf (a 1/1
+# permanent that taps to ping a creature and grows by a +1/+1 counter each time
+# a creature it damaged this turn dies): p1's pinger damages a bear, then a
+# bounce spell returns that bear to hand and p1 recasts it as a new object in
+# the same slot (CR 400.7). A burn spell deals lethal damage to the new object:
+# its death does not match the prior object's damage-pair row (CR 120.3, 400.7).
+scenario creature-returned-after-damage-by-source-does-not-trigger
+cites 120.3 400.7
+source cr-rule 120.3
+seats 4
+format commander
+tag damage trigger oracle multiplayer
+def "Ash Pinger" oracle 031ddf1e-afcf-4b09-8859-4df0f0ab5dcf
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Tide Lift" oracle 837182db-1bf3-4a2c-bd01-1af9d9873561
+def "Spark Bolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+
+[setup]
+card p1 battlefield "Ash Pinger" as @p1
+card p1 battlefield "Ash Bear" as @bear
+card p1 hand "Tide Lift" as @bounce
+card p1 hand "Spark Bolt" as @bolt
+mana p1 {U}{1}{G}{R}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @p1 @bear 1
+
+[expect]
+damage @bear 1
+
+[actions]
+p1 cast @bounce target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bolt target @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+power @p1 1
+events TriggerPend 0

@@ -92,6 +92,7 @@ gx_tests(
         "support_rows",
         "umbra_armor",
         "sacrifice_mana_trigger",
+        "turn_history_filter",
         "warp",
     ],
     census_data = [
@@ -146,6 +147,7 @@ gx_tests(
         "support_rows",
         "umbra_armor",
         "sacrifice_mana_trigger",
+        "turn_history_filter",
         "warp",
     ],
     oracle = ORACLE,

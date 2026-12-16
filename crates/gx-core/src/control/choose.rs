@@ -53,6 +53,7 @@ use super::{
     Ask, Ctx, Decision, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, priority,
     replace, step,
 };
+use crate::control::activate::power;
 use crate::legal::operand::OBJECT_BASE;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use gx_view::derive::{Buffer, ViewId};
@@ -143,7 +144,8 @@ macro_rules! family {
 mod cands;
 mod delivery;
 pub use cands::pick_shape;
-use cands::{answers, any_left, framed, open, open_marked, open_one, picked_slot};
+pub(crate) use cands::picked_slot;
+use cands::{answers, any_left, framed, open, open_marked, open_one};
 pub use chosen::asks_host;
 pub use delivery::deliver;
 use delivery::deliver_all;
@@ -162,7 +164,7 @@ const KINDX: usize = offset_of!(FrameChoose, kindx);
 /// The option count of an `OPTION` choice (`filter` is otherwise unused).
 const FILTER: usize = offset_of!(FrameChoose, filter);
 /// The pick set: one bit per slot, after the record.
-const SET: usize = FrameChoose::SIZE;
+pub(crate) const SET: usize = FrameChoose::SIZE;
 
 /// The seat operand of `CHOOSE_OBJ` that names every live seat, the active
 /// seat first (CR 101.4).
@@ -411,10 +413,14 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let live = round::round_mask(cx, at);
     pull_chars(cx)?;
     let convoke_dest = super::cast::convoke::Ops(cx).is_choose(at);
+    let crew = power::of(cx, at);
     let left = if ck & 0x0f == kind::NAME {
         name::total(cx.env.derive.prog) > 0
     } else if let Some(cast_f) = convoke_dest {
         super::cast::convoke::Ops(cx).list_open((cast_f, at, seat), None)
+    } else if let Some(p) = crew {
+        let set = power::open(cx, at, &p);
+        set.iter().any(|&w| w != 0)
     } else {
         let v = cx.d.view();
         any_left(cx.g, &v, at, ck & 0x0f, seat)
@@ -518,6 +524,19 @@ const fn slot_base(k: u8) -> u32 {
 /// `slot` to the pick set (or `CHOOSE | 0|1` records yes or no) and counts the
 /// pick. Nothing outside the frame changes until [`run`] delivers.
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    d: Decision,
+    action: u32,
+) -> Result<(), StepError> {
+    // A crew or saddle list answers by the power its picks add up to.
+    match power::of(cx, f.at as usize) {
+        Some(p) => power::answer(cx, f.at as usize, &p, action),
+        None => answer(cx, f, d, action),
+    }
+}
+
+fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     d: Decision,
@@ -637,6 +656,10 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         {
             sink.push(code(class::DONE, 0));
         }
+        return Ok(());
+    }
+    if let Some(p) = power::of(cx, at) {
+        power::list(cx, at, &p, sink);
         return Ok(());
     }
     let v = cx.d.view();

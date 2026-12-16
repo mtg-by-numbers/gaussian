@@ -124,6 +124,12 @@ macro_rules! forward_program {
         fn entry(&$s, card: u16, face: u8) -> gx_prog::enter::Entry {
             $inner.entry(card, face)
         }
+        fn has_turn_entries(&$s) -> bool {
+            $inner.has_turn_entries()
+        }
+        fn turn_entry(&$s, card: u16, face: u8) -> gx_prog::enter::Entry {
+            $inner.turn_entry(card, face)
+        }
         fn printed_loyalty(&$s, card: u16, face: u8) -> i16 {
             $inner.printed_loyalty(card, face)
         }
@@ -534,6 +540,9 @@ macro_rules! forward_program {
         }
         fn enters_prepared(&$s, card: u16, face: u8) -> bool {
             $inner.enters_prepared(card, face)
+        }
+        fn has_damage_pairs(&$s) -> bool {
+            $inner.has_damage_pairs()
         }
         fn has_crimes(&$s) -> bool {
             $inner.has_crimes()

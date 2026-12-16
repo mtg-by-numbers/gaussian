@@ -56,9 +56,17 @@ impl Ctx {
     ];
 
     /// The slot for its number.
+    #[inline(always)]
     pub const fn from_u16(v: u16) -> Option<Ctx> {
-        match Ctx::ALL.split_at_checked(v as usize) {
-            Some((_, [c, ..])) => Some(*c),
+        match v {
+            0 => Some(Ctx::Source),
+            1 => Some(Ctx::Controller),
+            2 => Some(Ctx::Owner),
+            3 => Some(Ctx::Active),
+            4 => Some(Ctx::EventA),
+            5 => Some(Ctx::EventB),
+            6 => Some(Ctx::EventN),
+            7 => Some(Ctx::X),
             _ => None,
         }
     }
@@ -279,25 +287,33 @@ impl Instr {
     }
 
     /// [`Instr::decode`] of an op with nothing wrong, or `None`.
+    #[inline]
     fn decode_fit(op: Op) -> Option<Instr> {
-        let fits = FITS.get(usize::from(op.opcode))?;
-        if op.modes >> 6 != 0 || fits.modes >> op.modes & 1 == 0 {
+        let fits = *FITS.get(usize::from(op.opcode))?;
+        if op.modes >= 64 || (fits.modes >> op.modes) & 1 == 0 {
             return None;
         }
-        let arg = |i: u8, v: u16| {
-            if fits.unused >> i & 1 != 0 {
+        #[inline(always)]
+        fn arg(unused: bool, mode_bits: u8, v: u16) -> Option<Arg> {
+            if unused {
                 return (v == 0).then_some(Arg::None);
             }
-            match Mode::from_bits(op.modes >> (2 * i)) {
+            match Mode::from_bits(mode_bits) {
                 Mode::Reg => (v < REGS).then_some(Arg::Reg(v as u8)),
                 Mode::Imm => Some(Arg::Imm(v)),
                 Mode::Const => Some(Arg::Const(v)),
                 Mode::Ctx => Ctx::from_u16(v).map(Arg::Ctx),
             }
-        };
+        }
+        let u = fits.unused;
+        let m = op.modes;
         Some(Instr {
             op: fits.code,
-            args: [arg(0, op.a)?, arg(1, op.b)?, arg(2, op.c)?],
+            args: [
+                arg(u & 1 != 0, m, op.a)?,
+                arg(u & 2 != 0, m >> 2, op.b)?,
+                arg(u & 4 != 0, m >> 4, op.c)?,
+            ],
         })
     }
 

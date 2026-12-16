@@ -33,6 +33,9 @@ pub struct Cr2PwbattleWords {
     /// `enters-with KIND N|x`: (kind name, count; `None` for the spell's X),
     /// at most two per def (CR 614.1c, 122.6, 107.3m).
     pub enters_with: Vec<(String, Option<u8>)>,
+    /// `transforms-with KIND N`: (kind name, count), at most two per def
+    /// (CR 701.27i, 701.28a).
+    pub transforms_with: Vec<(String, u8)>,
     /// `enters-with-per-in-graveyard KIND "SUBTYPE"`: (kind name, counted
     /// subtype), counter pair 0 counting the controller's graveyard cards of
     /// that subtype as it enters (CR 614.1c, 122.6, 614.12).
@@ -101,6 +104,13 @@ fn enters_with(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         Some(count(c, "an enters-with count")?)
     };
     d.cr2_pwbattle.enters_with.push((kind, n));
+    Ok(())
+}
+
+fn transforms_with(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let kind = c.word("a counter kind")?.to_string();
+    let n = count(c, "a transforms-with count")?;
+    d.cr2_pwbattle.transforms_with.push((kind, n));
     Ok(())
 }
 
@@ -210,6 +220,11 @@ pub const WORDS: &[Word] = &[
         name: "enters-with",
         parse: enters_with,
         help: "enters-with KIND N|x: enters with N (or X) counters of KIND (CR 614.1c, 122.6, 107.3m)",
+    },
+    Word {
+        name: "transforms-with",
+        parse: transforms_with,
+        help: "transforms-with KIND N: as it transforms, it gets N counters of KIND (CR 701.27i, 701.28a)",
     },
     Word {
         name: "enters-with-per-in-graveyard",

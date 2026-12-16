@@ -273,7 +273,7 @@ pub(super) fn bonus<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     skip: S,
-    lost: Option<&crate::control::activate::bar::Lost>,
+    (lost, outer): (Option<&crate::control::activate::bar::Lost>, Option<u16>),
     (extra_life, extra_energy): (u32, u32),
     supply: &mut Supply,
 ) -> Result<Option<Option<[u32; SLOT_WORDS]>>, StepError> {
@@ -289,7 +289,7 @@ pub(super) fn bonus<
     let mut gain = Supply::of([0; unit::CELLS]);
     // CR 118.10, 107.14: the energy an ability's own cost takes is not there
     // for a mana ability to pay here either.
-    let mut budget = super::legs::Budget::with_skip(extra_life, &skip).spent_energy(
+    let mut budget = super::legs::Budget::with_skip(extra_life, &skip, outer).spent_energy(
         if gx_state::mutant::on("energy-bonus-not-reserved") {
             0
         } else {
@@ -394,6 +394,6 @@ pub(in crate::control::activate) fn alone<
         *w &= !(1 << (slot % 32));
     }
     let mut gain = Supply::of([0; unit::CELLS]);
-    bonus(cx, seat, skip, None, (0, 0), &mut gain)?;
+    bonus(cx, seat, skip, (None, None), (0, 0), &mut gain)?;
     Ok(gain.cells)
 }

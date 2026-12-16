@@ -396,6 +396,9 @@ pub enum Filter {
     /// An ability of the permanent was activated this turn (CR 700.10): a
     /// mana ability is not counted yet, a loyalty ability is.
     ActivatedThisTurn,
+    // #2365 damage-pair history filter (D-LABEL append)
+    /// The object was dealt damage by the referenced object this turn (CR 120.3).
+    WasDealtDamageBy(ObjRef),
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

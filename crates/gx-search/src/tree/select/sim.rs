@@ -34,27 +34,14 @@ struct Point<'c> {
     cands: Cands,
     /// The alternative plans computed at this point, in edge order.
     plans: Plans,
-    /// The plan of the chosen edge (when it is a plan edge), as its `[u16
-    /// slots; 24]` set: the sources to tap and the ability each activates.
-    plan: Plan,
-    /// How many of `plan.src` are set.
-    plan_len: u8,
 }
 
-impl Point<'_> {
-    /// The plan of the candidate at `key` in this world: its plan when the
-    /// candidate is a plan edge and the plan's signature is listed here.
-    fn chosen(&mut self, cand: Cand, key: EdgeKey) -> Option<Plan> {
-        self.plan = Plan::default();
-        self.plan_len = 0;
-        if cand.variant != Some(Variant::Plan) {
-            return None;
-        }
-        let p = *self.plans.get(key.state())?;
-        self.plan = p;
-        self.plan_len = p.n;
-        (p.n > 0).then_some(p)
+#[inline]
+fn chosen_plan(plans: &Plans, cand: Cand, key: EdgeKey) -> Option<Plan> {
+    if cand.variant != Some(Variant::Plan) {
+        return None;
     }
+    plans.get(key.state()).copied().filter(|p| p.n > 0)
 }
 
 /// Where a simulation goes once it has played its edge.
@@ -93,6 +80,54 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         ok
     }
 
+    /// Borrows `(cands, plans)` for the active point without copying.
+    #[inline(always)]
+    fn active_point<'b>(
+        &'b self,
+        pt: &'b Point<'_>,
+        rp: &'b RootPoint,
+        cur: u16,
+        use_root: bool,
+        borrowed: bool,
+    ) -> (&'b Cands, &'b Plans) {
+        if !borrowed {
+            (&pt.cands, &pt.plans)
+        } else if use_root {
+            (&rp.cands, &rp.plans)
+        } else {
+            let s = self.snaps.get(cur);
+            (&s.cands, &s.plans)
+        }
+    }
+
+    /// Tries to advance through a cached snapshot, or materializes the world.
+    #[inline(always)]
+    fn step_from_snap(
+        &mut self,
+        root: &Root<'_>,
+        (node, e, cur): (u32, u32, u16),
+        trail: &mut Trail,
+        pt: &mut Point<'_>,
+        sim: &mut Sim,
+        out: &mut Outcome,
+    ) -> Option<Option<(u32, Decision, u16)>> {
+        if let Some((s, c)) = self.resumable(e, cur, trail, sim) {
+            let snap = self.snaps.get(s);
+            let d = snap.dec?;
+            trail.at[trail.n] = (node, e);
+            trail.n += 1;
+            (sim.ord, sim.spent) = (snap.ord, snap.spent);
+            out.resumed += 1;
+            return Some(Some((c, d, s)));
+        }
+        if cur != ROOT {
+            let src = self.snaps.codes(cur);
+            pt.n = src.len();
+            pt.codes[..pt.n].copy_from_slice(src);
+        }
+        self.go_live(root, cur, sim, out).then_some(None)
+    }
+
     fn simulate_with(
         &mut self,
         root: &Root<'_>,
@@ -104,22 +139,20 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     ) -> bool {
         let mut pt = Point {
             codes,
-            n: root.codes.len(),
-            cands: rp.cands,
-            plans: rp.plans,
-            plan: Plan::default(),
-            plan_len: 0,
+            n: 0,
+            cands: Cands::default(),
+            plans: Plans::default(),
         };
-        pt.codes[..pt.n].copy_from_slice(root.codes);
         let (mut node, mut dec) = (r0, root.dec);
         let mut trail = Trail::EMPTY;
-        // The snapshot the world stands at: its root until a point is saved,
-        // `NO_SNAP` without resume or below a point the pool could not keep.
         let mut cur = if sim.resume { ROOT } else { NO_SNAP };
         let mut live = !resumes;
+        let mut borrowed = true;
         loop {
             let mut avail = [0u32; MAX_CANDIDATES];
-            let (keys, pass) = self.offered(node, &pt.cands, sim, out);
+            let use_root = cur == ROOT || !resumes;
+            let (cands, _) = self.active_point(&pt, rp, cur, use_root, borrowed);
+            let (keys, pass) = self.offered(node, cands, sim, out);
             let cap = sim.cap_for(self.tree.node(node).seat);
             let (a, cut) = self
                 .tree
@@ -130,36 +163,28 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             };
             sim.points += 1;
             let key = self.tree.edge(e).key;
-            let Some(&cand) = pt.cands.find(key) else {
+            let (cands, plans) = self.active_point(&pt, rp, cur, use_root, borrowed);
+            let Some(&cand) = cands.find(key) else {
                 return false;
             };
-            let plan = pt.chosen(cand, key);
+            let plan = chosen_plan(plans, cand, key);
             if !live {
-                if let Some((s, c)) = self.resumable(e, cur, &trail, sim) {
-                    // Today's `descend` would return `Descend(c, d)` here:
-                    // take it from the snapshot without playing.
-                    let snap = self.snaps.get(s);
-                    let Some(d) = snap.dec else {
-                        return false;
-                    };
-                    trail.at[trail.n] = (node, e);
-                    trail.n += 1;
-                    (node, dec, cur) = (c, d, s);
-                    pt.n = snap.n;
-                    pt.codes[..pt.n].copy_from_slice(self.snaps.codes(s));
-                    (pt.cands, pt.plans) = (snap.cands, snap.plans);
-                    (sim.ord, sim.spent) = (snap.ord, snap.spent);
-                    out.resumed += 1;
-                    continue;
+                match self.step_from_snap(root, (node, e, cur), &mut trail, &mut pt, sim, out) {
+                    Some(Some((c, d, s))) => {
+                        (node, dec, cur) = (c, d, s);
+                        continue;
+                    }
+                    Some(None) => live = true,
+                    None => return false,
                 }
-                if !self.go_live(root, cur, sim, out) {
-                    return false;
-                }
-                live = true;
             }
             let replay = self.tree.edge(e).child != NONE;
-            let Some((o, steps)) =
-                self.play(&dec, &pt.codes[..pt.n], cand, plan.as_ref(), sim, out)
+            let play_codes = if borrowed && use_root {
+                root.codes
+            } else {
+                &pt.codes[..pt.n]
+            };
+            let Some((o, steps)) = self.play(&dec, play_codes, cand, plan.as_ref(), sim, out)
             else {
                 return false;
             };
@@ -169,9 +194,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let Some(at) = self.advance(o, sim, out, &mut pt) else {
                 return false;
             };
-            // Only snapshot revisited internal edges (`replay`): 1-visit leaves
-            // never waste a 220 KB fork copy or burn a world's quota.
+            borrowed = false;
             if replay
+                && sim.save_snaps
                 && cur != NO_SNAP
                 && let At::Searched(d) = at
             {
@@ -401,8 +426,6 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             out.net_reads += (self.eval.evals() - reads) as u32;
             pt.cands = cands;
             pt.plans = plans;
-            pt.plan = Plan::default();
-            pt.plan_len = 0;
             out.raw_keyed += u32::from(pt.cands.raw);
             out.cut += u32::from(pt.cands.cut);
             match pt.cands.n {

@@ -1,0 +1,59 @@
+# Four seats. A real creature (Oracle id da1c1c70-c2fa-4ba7-89fe-d9af3fb353b9)
+# makes a token, tapped and attacking, when it attacks and pings the
+# opponents when another creature enters under its controller. A real
+# enchantment (Oracle id 84dc94b2-95fb-4d53-aaa2-191cb645639f) makes twice as
+# many tokens (CR 614.1a). p1 attacks p2 with the creature: both tokens are new
+# objects (CR 111.1) that enter tapped and attacking (CR 508.4), each sent to
+# the player p1 chooses (here p3), so p3 takes the damage of both: 2 from the pings
+# and 2 from the tokens (one token would leave it at 37).
+scenario an-extra-token-keeps-the-attacking-flag-of-the-original
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace token combat attack oracle multiplayer
+def "Stand-in Chief" oracle da1c1c70-c2fa-4ba7-89fe-d9af3fb353b9
+def "Token Twinner" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+
+[setup]
+card p1 battlefield "Stand-in Chief" as @chief
+card p1 battlefield "Token Twinner" as @twin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @chief p2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 order 0
+p1 pass-to p1 main2
+
+[expect]
+count p1 battlefield 4
+tokens p1 2 creature
+life p2 36
+life p3 36
+life p4 38

@@ -6,21 +6,100 @@
 //! the pool keeps the cards it has lowered.
 
 use std::cell::RefCell;
-use std::sync::OnceLock;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use gx_bench::real_cmdr::link::Pool;
 use gx_bench::real_cmdr::standins::Stock;
+use gx_prog::format::FormatId;
 use gx_state::scratch::n4::Scratch;
 
 use super::game::{Dv, St, missing};
+use super::pool::{DeckSplit, LoadedDecks};
 
 /// Whether the card data is kept for the process.
 static SHARING: AtomicBool = AtomicBool::new(false);
 /// The pool of a batch, loaded by the first job that links a list.
-static POOL: OnceLock<Result<Pool, String>> = OnceLock::new();
+static POOL: OnceLock<Result<Arc<Pool>, String>> = OnceLock::new();
 /// The stand-in stock of a batch, loaded by the first job that needs one.
 static STOCK: OnceLock<Result<Stock, String>> = OnceLock::new();
+
+/// Key identifying a loaded deck directory (independent of seeds/schedule/turns).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct DeckPoolKey {
+    pub dir: PathBuf,
+    pub standins: bool,
+    pub split: u8,
+    pub holdout_bits: u64,
+    pub seats: usize,
+    pub format: u8,
+}
+
+impl DeckPoolKey {
+    pub(super) fn new(
+        dir: PathBuf,
+        standins: bool,
+        split: DeckSplit,
+        holdout: f64,
+        seats: usize,
+        format: FormatId,
+    ) -> Self {
+        Self {
+            dir,
+            standins,
+            split: split as u8,
+            holdout_bits: holdout.to_bits(),
+            seats,
+            format: format as u8,
+        }
+    }
+}
+
+type DeckCell = Arc<OnceLock<Result<Arc<LoadedDecks>, String>>>;
+
+static DECK_POOLS: OnceLock<Mutex<BTreeMap<DeckPoolKey, DeckCell>>> = OnceLock::new();
+
+/// Returns a shared `Arc<Pool>` when batch-sharing is active, else loads a fresh one.
+pub(super) fn load_pool() -> Result<Arc<Pool>, String> {
+    if SHARING.load(Ordering::Relaxed) {
+        return POOL
+            .get_or_init(|| Pool::load().map(Arc::new).map_err(|m| missing(&m)))
+            .as_ref()
+            .map(Arc::clone)
+            .map_err(Clone::clone);
+    }
+    Pool::load().map(Arc::new).map_err(|m| missing(&m))
+}
+
+/// Returns a cached [`LoadedDecks`] for `key` in `--batch` mode (single-flight
+/// across concurrent open batch jobs), or loads via `build`.
+pub(super) fn load_decks(
+    key: DeckPoolKey,
+    build: impl FnOnce() -> Result<LoadedDecks, String>,
+) -> Result<(Arc<LoadedDecks>, bool), String> {
+    if !SHARING.load(Ordering::Relaxed) {
+        return Ok((Arc::new(build()?), false));
+    }
+    let map = DECK_POOLS.get_or_init(|| Mutex::new(BTreeMap::new()));
+    let cell = {
+        let mut guard = map.lock().unwrap_or_else(|e| e.into_inner());
+        Arc::clone(
+            guard
+                .entry(key)
+                .or_insert_with(|| Arc::new(OnceLock::new())),
+        )
+    };
+    let mut built_here = false;
+    let res = cell.get_or_init(|| {
+        built_here = true;
+        build().map(Arc::new)
+    });
+    res.as_ref()
+        .map(|d| (Arc::clone(d), !built_here))
+        .map_err(Clone::clone)
+}
 
 /// From now on the card data is loaded once for this process and kept.
 pub fn share_pool() {
@@ -36,14 +115,8 @@ pub(super) fn batch() -> bool {
 /// `f` over the card pool: the process's own when sharing, else one loaded
 /// for this call and dropped after it.
 pub(super) fn with_pool<R>(f: impl FnOnce(&Pool) -> Result<R, String>) -> Result<R, String> {
-    if SHARING.load(Ordering::Relaxed) {
-        let pool = POOL
-            .get_or_init(|| Pool::load().map_err(|m| missing(&m)))
-            .as_ref()
-            .map_err(Clone::clone)?;
-        return f(pool);
-    }
-    f(&Pool::load().map_err(|m| missing(&m))?)
+    let pool = load_pool()?;
+    f(&pool)
 }
 
 /// The stand-in stock over `pool`: the process's own when sharing, else one

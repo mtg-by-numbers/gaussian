@@ -65,6 +65,8 @@ pub(super) struct Row {
     /// How it enters (CR 614.1c; `Program::entry`): loyalty or defense
     /// counters (CR 306.5b, 310.4b). A lane's `row` fills it.
     pub(super) entry: Entry,
+    /// "As this transforms" modifiers (CR 701.27i; `Program::turn_entry`).
+    pub(super) turn_entry: Entry,
     /// Entering-counter grants for other permanents its controller puts onto
     /// the battlefield (CR 614.1c, 614.12; `Program::entry_grants`).
     pub(super) grants: Vec<Grant>,

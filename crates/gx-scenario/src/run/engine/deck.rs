@@ -246,6 +246,9 @@ pub(super) fn verdicts(
         *slot = *f;
         // A rule-wide wrong engine of the deck check breaks a real card's facts
         // the way it breaks a def's.
+        if mutation == Mutation::DeckIdentityIgnored {
+            slot.identity = Identity::NONE;
+        }
         super::mutant::cr_8_903::deck_facts(mutation, slot);
         mutation.ext_deck_facts(slot);
     }

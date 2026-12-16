@@ -180,21 +180,24 @@ pub(super) fn source_filter(
     Ok(pf)
 }
 
-/// The card-type mask ([`crate::filter::type_bit`] order, `0`: any card) of a
-/// `YardAtLeast` count, "as long as `n` or more [cards] are in your graveyard"
-/// (CR 611.3a, 404.1, 205.2a): every card, one card type, or a union of card
-/// types (a "permanent card", an "instant and/or sorcery card"). The view
-/// counts the cards of its controller's graveyard that have any of the mask's
-/// types; any other filter refuses `engine:static yard filter`.
-pub(super) fn yard_mask(filter: &Filter) -> Result<u16, Refusal> {
+/// The condition code and argument of a `YardAtLeast` gate, "as long as `n` or
+/// more [cards] are in your graveyard" (CR 611.3a, 404.1, 205.2a, 205.3): every
+/// card (mask `0`), one card type, or a union of card types (a "permanent card",
+/// an "instant and/or sorcery card") as a mask, which the view counts over the
+/// cards of its controller's graveyard; or one subtype ("a Lesson card"), its
+/// program id in the mask place under `YARD_SUBTYPE_AT_LEAST`. Any other filter
+/// refuses `engine:static yard filter`.
+pub(super) fn yard_cond(filter: &Filter, n: u8, st: &Subtypes) -> Result<(u8, (u16, u8)), Refusal> {
     let refuse = || -> Refusal { "engine:static yard filter".into() };
-    match filter {
-        Filter::Any => Ok(0),
-        &Filter::Type(t) => Ok(1 << crate::filter::type_bit(t)),
+    let mask = match filter {
+        Filter::Subtype(s) => return Ok((super::cond::YARD_SUBTYPE_AT_LEAST, (st.id(s)?, n))),
+        Filter::Any => 0,
+        &Filter::Type(t) => 1 << crate::filter::type_bit(t),
         Filter::AnyOf(fs) if !fs.is_empty() => fs.iter().try_fold(0u16, |m, f| match f {
             &Filter::Type(t) => Ok(m | 1 << crate::filter::type_bit(t)),
             _ => Err(refuse()),
-        }),
-        _ => Err(refuse()),
-    }
+        })?,
+        _ => return Err(refuse()),
+    };
+    Ok((super::cond::YARD_AT_LEAST, (mask, n)))
 }

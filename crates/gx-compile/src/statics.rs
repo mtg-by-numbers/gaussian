@@ -447,6 +447,7 @@ fn cond_arg(
     c: Option<&StaticCond>,
     no_parts: bool,
     tax_flags: u8,
+    st: &Subtypes,
 ) -> Result<(u8, (u16, u8)), Refusal> {
     Ok(match c {
         None => (cond::NONE, (0, 0)),
@@ -481,9 +482,7 @@ fn cond_arg(
         // CR 611.3a, 122.1: the source's own filter rides beside the row.
         Some(StaticCond::SourceMatches(_)) => (cond::SOURCE_MATCHES, (0, 0)),
         // CR 611.3a, 404.1: cards of a type mask in the controller's graveyard.
-        Some(StaticCond::YardAtLeast { filter, n }) => {
-            (cond::YARD_AT_LEAST, (gate::yard_mask(filter)?, *n))
-        }
+        Some(StaticCond::YardAtLeast { filter, n }) => gate::yard_cond(filter, *n, st)?,
         // CR 611.3a, 205.2a, 404.1, 709.4: the types are counted in the walk.
         Some(&StaticCond::YardTypesAtLeast(n)) => (cond::YARD_TYPES_AT_LEAST, (0, n)),
         // CR 611.3a, 402.1: the controller's hand is counted in the walk.
@@ -509,7 +508,7 @@ fn cond_arg(
             if matches!(**inner, StaticCond::Not(_)) {
                 return Err("engine:static not condition".to_owned());
             }
-            let (code, (mask, n)) = cond_arg(Some(inner), no_parts, tax_flags)?;
+            let (code, (mask, n)) = cond_arg(Some(inner), no_parts, tax_flags, st)?;
             if !cond::negatable(code) {
                 return Err("engine:static not condition".to_owned());
             }
@@ -740,7 +739,7 @@ pub fn row_with(
     // abilities" scope before it has counters (`gx-core`
     // `act::entering::remove_all`), so that scope may not count them.
     counter_site(&sc, &parts)?;
-    let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags | req_flags)?;
+    let (cond, arg) = cond_arg(s.cond.as_ref(), parts.is_empty(), tax_flags | req_flags, st)?;
     let cond_filter = cond_gate(s.cond.as_ref(), &parts, st)?;
     Ok(StaticRow {
         ascend: cond == cond::TEN_PERMANENTS && parts.is_empty(),

@@ -4,46 +4,33 @@
 //! reach the number, which have positive power, and asks nothing while every
 //! one of them is needed.
 
-use std::mem::offset_of;
-
-use gx_core::control::{Decision, FrameKind, activate, frame_at};
+use gx_core::control::{Decision, activate, frame_at};
 use gx_core::legal::operand::{Action, OBJECT_BASE, decode};
 use gx_prog::spell::leg;
 use gx_prog::spell_legs;
 use gx_state::event::EmitStore;
-use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::{ce::part::Program, chars, derive::Buffer};
 
 use super::CanonSession;
-
-/// The cost plan's `x` word, where the engine keeps the total tapped so far
-/// (`gx-core`'s `costs::tap::TOTAL_AT`, private to the engine).
-const TOTAL_AT: usize = offset_of!(CastFrame, plan) + 14;
 
 impl<P: Program> CanonSession<'_, P> {
     /// The power still missing when `d` picks a creature for such a cost (0 or
     /// less once it is reached), and whether the cost is crew's (only crew
     /// counts the power bonus, CR 702.122a, not saddle, CR 702.171a); `None`
-    /// for any other decision.
+    /// for any other decision. The decision is the pick list's `Choose` frame,
+    /// whose running total the engine reports (`activate::progress`).
     pub(super) fn power_owed(&mut self, d: &Decision) -> Option<(i32, bool)> {
         let r = EmitStore::regions(self.g);
         let f = frame_at(r.frames, r.control.used, d.frame)?;
-        if f.kind != FrameKind::Activate || f.pc != activate::stage::COSTS {
-            return None;
-        }
-        let at = usize::from(f.at);
-        let word = |off: usize| {
-            let b = r.frames.get(at + off..at + off + 2)?;
-            Some(u16::from_le_bytes([b[0], b[1]]))
-        };
-        let part = *r.frames.get(at + offset_of!(CastFrame, part))?;
-        let total = word(TOTAL_AT)?.cast_signed();
-        let ab = self
-            .book
-            .ability_by_routine(word(offset_of!(CastFrame, ability))?)?;
-        let l = ab.costs.get(usize::from(part & 15))?;
-        spell_legs::taps_power(l.kind)
-            .then(|| (i32::from(l.n) - i32::from(total), l.kind == leg::TAP_POWER))
+        let at = activate::progress(r.frames, r.control.used, f)?;
+        let ab = self.book.ability_by_routine(at.routine)?;
+        let l = ab.costs.get(usize::from(at.leg))?;
+        spell_legs::taps_power(l.kind).then(|| {
+            (
+                i32::from(l.n) - i32::from(at.power),
+                l.kind == leg::TAP_POWER,
+            )
+        })
     }
 
     /// The power the creature option `code` adds to the total, as the engine

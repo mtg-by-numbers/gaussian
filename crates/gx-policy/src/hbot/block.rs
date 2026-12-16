@@ -136,6 +136,17 @@ impl Plan {
         rows: [Block::NONE; BLOCKS],
     };
 
+    /// Copies only the live prefix `..src.n` of the block plan.
+    #[inline]
+    pub(super) fn fork_from(&mut self, src: &Self) {
+        self.key = src.key;
+        self.n = src.n;
+        let n = usize::from(src.n);
+        if n != 0 {
+            self.rows[..n].copy_from_slice(&src.rows[..n]);
+        }
+    }
+
     /// The combat this plan was made for.
     fn key(&self) -> (u32, u8) {
         self.key

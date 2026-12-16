@@ -99,6 +99,10 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
         Destination::LibraryShuffled => return Err("compile:shuffled library move".into()),
         // One object's own routine ([`super::top_or_bottom`]), never a lone op.
         Destination::LibraryTopOrBottom => return Err("compile:top or bottom move".into()),
+        // Only `ChooseCards` names it ([`super::put_from_hand`]), never a lone move.
+        Destination::BattlefieldAttached(_) => {
+            return Err("compile:attached battlefield move".into());
+        }
     })
 }
 
@@ -114,7 +118,8 @@ pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
         Destination::LibraryBottom => (256, 0),
         Destination::LibraryFromTop(_)
         | Destination::LibraryShuffled
-        | Destination::LibraryTopOrBottom => {
+        | Destination::LibraryTopOrBottom
+        | Destination::BattlefieldAttached(_) => {
             return Err(super::sacrifice::THIS_WAY.into());
         }
     })
@@ -389,8 +394,8 @@ fn from_top(n: u8) -> Result<u16, Refusal> {
     Ok((FROM_TOP | u16::from(n - 1)) << 8)
 }
 
-/// Whether a `Move` destination returns its object to the battlefield: none
-/// does today. A read after such a return must follow the object, which the
+/// Whether a `Move` destination returns its object to the battlefield: only
+/// `BattlefieldAttached` does. A read after such a return must follow the object, which the
 /// copy cannot do (CR 608.2h), so `line` refuses it. The match is exhaustive,
 /// no wildcard: a new `Destination` cannot compile without choosing.
 pub(super) const fn returns_to_battlefield(d: Destination) -> bool {
@@ -403,5 +408,6 @@ pub(super) const fn returns_to_battlefield(d: Destination) -> bool {
         | Destination::LibraryFromTop(_)
         | Destination::LibraryShuffled
         | Destination::LibraryTopOrBottom => false,
+        Destination::BattlefieldAttached(_) => true,
     }
 }
