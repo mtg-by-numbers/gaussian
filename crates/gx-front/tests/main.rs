@@ -300,6 +300,7 @@ files! {
     spectacle = "spectacle.rs",
     spell_colour_change = "spell_colour_change.rs",
     spell_sacrifice_history = "spell_sacrifice_history.rs",
+    splice_lowering = "splice_lowering.rs",
     split = "split.rs",
     split_mechs = "split_mechs.rs",
     split_second = "split_second.rs",

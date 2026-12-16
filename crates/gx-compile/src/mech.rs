@@ -83,6 +83,7 @@ mod foretell;
 pub mod myriad;
 mod plot;
 mod reconfigure;
+mod splice;
 mod suspend;
 
 /// [`Mech::attach`] codes, equal to `gx_view::ce::part::attach`.
@@ -666,6 +667,8 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Encore(_) => return Err("engine:encore".into()),
         // CR 702.52a: a graveyard-listed optional draw replacement.
         Keyword::Dredge(n) => return dredge::keyword(*n, row),
+        // CR 702.47a: one splice casting record the cast path reads.
+        Keyword::Splice { onto, cost } => return splice::keyword(onto, cost, st, row),
         Keyword::Madness(m) => return crate::cycling::madness::keyword(m, row),
         Keyword::Suspend(n, m) => return suspend::keyword(*n, m, row),
         Keyword::Bestow(m) => return crate::bestow::keyword(m, c, row),
