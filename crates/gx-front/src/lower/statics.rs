@@ -527,6 +527,11 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     {
         return r;
     }
+    // CR 603.2d, 611.3a: the conditional form of an extra trigger gates the
+    // extra trigger, not a static's effect.
+    if kind(one) == Some("TriggerRule") {
+        return again_when(c, one);
+    }
     if kind(one) != Some("Static") {
         return Err(format!("Ability::{}", kind(one).unwrap_or("?")));
     }
@@ -535,6 +540,20 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     };
     s.cond = Some(cond(c, &s)?);
     Ok(Ability::Static(s))
+}
+
+/// The extra-trigger ability `one` with the condition `c` on it (CR 603.2d).
+fn again_when(c: &Value, one: &Value) -> Result<Ability, Refusal> {
+    let Ability::TriggersAgain(mut t) = super::again::ability(args(one))? else {
+        return Err(shape("conditional then"));
+    };
+    let none = StaticAbility {
+        scope: Scope::This,
+        changes: Vec::new(),
+        cond: None,
+    };
+    t.condition = Some(cond(c, &none)?);
+    Ok(Ability::TriggersAgain(t))
 }
 
 /// The abilities one printed ability `a` lowers to when it is a `Conditional`

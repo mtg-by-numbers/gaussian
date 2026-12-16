@@ -5,6 +5,7 @@
 
 use crate::ability::TriggerEvent;
 use crate::filter::Filter;
+use crate::statics::StaticCond;
 
 /// "A triggered ability of [sources] triggers an additional time", for the
 /// event `cause` names when it names one (CR 603.2d).
@@ -14,4 +15,8 @@ pub struct TriggersAgain {
     pub cause: Option<TriggerEvent>,
     /// What the triggering ability's source must be, its controller included.
     pub sources: Filter,
+    /// "As long as ...": the extra trigger happens only while the
+    /// condition holds for the permanent that makes it (CR 603.2d, 611.3a);
+    /// `None`: always.
+    pub condition: Option<StaticCond>,
 }

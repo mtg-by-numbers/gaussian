@@ -1,0 +1,33 @@
+# Four seats. A real creature (Oracle id 33d2584b-bf29-4c22-bd45-14ba2fb98c0e)
+# makes a triggered ability of itself or of an Equipment attached to it trigger
+# an additional time as long as it is equipped. Its Equipment, attached to it,
+# triggers when another creature enters under its controller: one creature
+# entering pends that trigger twice (CR 603.2d, 611.3a).
+scenario a-real-equipped-creature-makes-its-equipments-trigger-happen-again
+cites 603.2d
+source cr-rule 603.2d
+seats 4
+format commander
+tag trigger multiplayer oracle attach
+engine-only "the creature is put onto the battlefield by an op: the count of pending triggers is the fact, and casting it adds nothing"
+def "Cloud Stand-in" oracle 33d2584b-bf29-4c22-bd45-14ba2fb98c0e
+def "Iron Spur" oracle 881c3dd4-49df-48c3-b514-509990332e25
+def "Lone Recruit" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+
+[setup]
+card p1 battlefield "Cloud Stand-in" as @host
+card p1 battlefield "Iron Spur" attached @host as @spur
+card p1 hand "Lone Recruit" as @pup
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op MOVE @pup battlefield
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order

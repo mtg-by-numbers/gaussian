@@ -17,6 +17,7 @@
 use gx_ir::ability::TriggerEvent;
 use gx_ir::again::TriggersAgain;
 use gx_ir::filter::Zone;
+use gx_ir::statics::StaticCond;
 use gx_prog::again::{Again, Cause};
 use gx_prog::filter::atom;
 use gx_prog::spell::{On, this};
@@ -37,8 +38,27 @@ pub(super) fn row(x: &TriggersAgain, st: &Subtypes, rows: &mut Vec<Again>) -> Re
     }
     let sources = compile(&x.sources, st)?;
     let cause = x.cause.as_ref().map(|ev| cause(ev, st)).transpose()?;
-    rows.push(Again { sources, cause });
+    let when = x.condition.as_ref().map(|c| condition(c, st)).transpose()?;
+    rows.push(Again {
+        sources,
+        cause,
+        when,
+    });
     Ok(())
+}
+
+/// The gate on an extra trigger (CR 603.2d, 611.3a): a test of the
+/// extra-trigger permanent itself, read as a source filter. Any other
+/// condition refuses by name.
+fn condition(c: &StaticCond, st: &Subtypes) -> Result<gx_prog::filter::Filter, Refusal> {
+    let StaticCond::SourceMatches(f) = c else {
+        return Err("engine:extra trigger condition".into());
+    };
+    let g = compile(f, st)?;
+    if g.reads_mark() || g.reads_chosen() || g.reads_defending() {
+        return Err("engine:extra trigger condition reads".into());
+    }
+    Ok(g)
 }
 
 /// A filter read from the extra-trigger permanent: the sources filter may
