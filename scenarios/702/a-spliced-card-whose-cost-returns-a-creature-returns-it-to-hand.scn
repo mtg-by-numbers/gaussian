@@ -5,7 +5,7 @@
 # spliced text's target is chosen with the cast and the card is revealed with
 # the spell, then stays in hand (CR 702.47b).
 scenario a-spliced-card-whose-cost-returns-a-creature-returns-it-to-hand
-cites 702.47a 702.47b 601.2h
+cites 702.47a 601.2h
 source cr-rule 702.47a
 seats 4
 format commander

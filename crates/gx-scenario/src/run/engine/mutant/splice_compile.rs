@@ -34,12 +34,43 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SpliceRecordUnwritten,
-        &["702.47a", "702.47b", "702.47d", "612.10"],
+        &["702.47a"],
         &[
             "a-real-arcane-splice-adds-a-targeted-damage-text-to-an-untargeted-host",
             "a-real-instant-or-sorcery-splice-is-offered-onto-an-instant-that-is-not-arcane",
             "two-real-spliced-cards-resolve-in-the-order-their-caster-chose",
             "a-spell-whose-only-target-is-in-spliced-text-does-not-resolve-when-it-is-illegal",
+        ],
+    ),
+    (
+        M::SpliceRecordUnwritten,
+        &["702.47"],
+        &[
+            "a-real-arcane-splice-adds-a-targeted-damage-text-to-an-untargeted-host",
+        ],
+    ),
+    (
+        M::SpliceRecordUnwritten,
+        &["702.47b"],
+        &[
+            "a-real-arcane-splice-adds-a-targeted-damage-text-to-an-untargeted-host",
+            "two-real-spliced-cards-resolve-in-the-order-their-caster-chose",
+        ],
+    ),
+    (
+        M::SpliceRecordUnwritten,
+        &["702.47d"],
+        &[
+            "a-spell-whose-only-target-is-in-spliced-text-does-not-resolve-when-it-is-illegal",
+        ],
+    ),
+    (
+        M::SpliceRecordUnwritten,
+        &["612.10"],
+        &[
+            "a-real-arcane-splice-adds-a-targeted-damage-text-to-an-untargeted-host",
+            "a-real-instant-or-sorcery-splice-is-offered-onto-an-instant-that-is-not-arcane",
+            "two-real-spliced-cards-resolve-in-the-order-their-caster-chose",
         ],
     ),
     (
@@ -49,7 +80,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::FreeSplice,
-        &["702.47a", "601.2f"],
+        &["702.47a"],
+        &[
+            "a-real-arcane-splice-adds-a-targeted-damage-text-to-an-untargeted-host",
+            "a-real-instant-or-sorcery-splice-is-offered-onto-an-instant-that-is-not-arcane",
+            "two-real-spliced-cards-resolve-in-the-order-their-caster-chose",
+        ],
+    ),
+    (
+        M::FreeSplice,
+        &["601.2f"],
         &[
             "a-real-arcane-splice-adds-a-targeted-damage-text-to-an-untargeted-host",
             "a-real-instant-or-sorcery-splice-is-offered-onto-an-instant-that-is-not-arcane",

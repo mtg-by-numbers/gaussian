@@ -91,6 +91,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-dungeon-on-its-bottom-room-completes-once-its-ability-is-gone"],
     ),
     (
+        M::DungeonRemovedBeforeAbility,
+        &["309.6"],
+        &["a-dungeon-on-its-bottom-room-completes-once-its-ability-is-gone"],
+    ),
+    (
         M::CompletedNotCounted,
         &["309.7"],
         &["a-dungeon-on-its-bottom-room-completes-once-its-ability-is-gone"],

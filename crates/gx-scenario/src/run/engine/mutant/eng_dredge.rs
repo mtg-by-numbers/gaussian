@@ -40,12 +40,25 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DrawsToo,
-        &["702.52", "702.52a", "614.11"],
+        &["702.52a", "614.11"],
+        &["dredge-on-draw-step-mills-and-returns-without-drawing"],
+    ),
+    (
+        M::DrawsToo,
+        &["702.52"],
         &["dredge-on-draw-step-mills-and-returns-without-drawing"],
     ),
     (
         M::IgnoresLibrarySize,
-        &["702.52a", "702.52b"],
+        &["702.52a"],
+        &[
+            "dredge-with-too-few-cards-in-library-is-not-offered",
+            "a-real-dredge-six-is-not-offered-with-five-cards-in-the-library",
+        ],
+    ),
+    (
+        M::IgnoresLibrarySize,
+        &["702.52b"],
         &[
             "dredge-with-too-few-cards-in-library-is-not-offered",
             "a-real-dredge-six-is-not-offered-with-five-cards-in-the-library",

@@ -5,7 +5,7 @@
 # text destroys p2's creature while the caster controls a Swamp, and the
 # splice card stays in hand until the spell leaves the stack (CR 702.47e).
 scenario a-spliced-card-whose-cost-exiles-graveyard-cards-exiles-them
-cites 702.47a 702.47e 601.2h
+cites 702.47a 601.2h
 source cr-rule 702.47a
 seats 4
 format commander
