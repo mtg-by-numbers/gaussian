@@ -20,6 +20,17 @@ group! {
     /// attacking player at trigger time instead of the creature's controller at
     /// resolution time (wrong, CR 508.3a, 608.2h).
     AttackControllerIsActive,
+    /// "One or more creatures attack you and aren't blocked" lowers to one
+    /// trigger for each unblocked attacker instead of one for the declaration
+    /// (wrong, CR 603.2c).
+    UnblockedBatchPerAttacker,
+    /// "One or more creatures attack you and aren't blocked" lowers with no test
+    /// of whom they attack: an unblocked attacker of any player triggers it
+    /// (wrong, CR 508.1b).
+    UnblockedBatchAnyDefender,
+    /// "That player" of such a trigger lowers to the controller of the trigger's
+    /// source, not the attackers' controller (wrong, CR 508.1, 608.2c).
+    UnblockedBatchPlayerIsYou,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -44,6 +55,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.3a", "608.2h"],
         &["an-attack-trigger-reads-the-attacking-creatures-controller-on-resolution"],
     ),
+    (
+        M::UnblockedBatchPerAttacker,
+        &["509.3g"],
+        &["a-real-unblocked-attack-by-two-creatures-triggers-once"],
+    ),
+    (
+        M::UnblockedBatchAnyDefender,
+        &["508.3f"],
+        &["a-real-unblocked-attack-on-another-player-does-not-trigger"],
+    ),
+    (
+        M::UnblockedBatchPlayerIsYou,
+        &["509.3g"],
+        &["a-real-unblocked-attack-on-you-hands-the-artifact-to-the-attacker"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -51,6 +77,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::DefendingIsAnyOpponent, "gx-prog::filter"),
     (M::AttackBatchPerAttacker, "gx-front::lower::lanes::m1p_combat"),
     (M::AttackControllerIsActive, "gx-front::lower::filter"),
+    (M::UnblockedBatchPerAttacker, "gx-front::lower::atkdef"),
+    (M::UnblockedBatchAnyDefender, "gx-front::lower::atkdef"),
+    (M::UnblockedBatchPlayerIsYou, "gx-front::lower::players"),
 ];
 
 /// The wrong-compile toggle a mutant turns on in `gx_front::toggle` and
@@ -60,6 +89,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::DefendingIsAnyOpponent => None,
         M::AttackBatchPerAttacker => Some("attack-batch-per-attacker"),
         M::AttackControllerIsActive => Some("attack-controller-is-active"),
+        M::UnblockedBatchPerAttacker => Some("unblocked-batch-per-attacker"),
+        M::UnblockedBatchAnyDefender => Some("unblocked-batch-any-defender"),
+        M::UnblockedBatchPlayerIsYou => Some("unblocked-batch-player-is-you"),
     }
 }
 

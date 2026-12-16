@@ -1,0 +1,60 @@
+# A real artifact (Oracle id 98492d7d-3b9e-4ae1-ac45-1b508d6d2670) watches a
+# four-seat combat for creatures an opponent controls that attack its controller
+# and are not blocked (CR 509.1h, 603.2c). p2 attacks p1 with one creature and
+# p1 does not block: at the declaration of blockers the trigger goes on the
+# stack once, and "that player" is p2, the attacker's controller (CR 508.1): p2
+# draws three cards, gains control of the tapped artifact and untaps it (CR
+# 608.2c, 613.1b). p1 draws nothing.
+scenario a-real-unblocked-attack-on-you-hands-the-artifact-to-the-attacker
+cites 509.3g 508.3f
+source cr-rule 509.3g
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Prize Gem" oracle 98492d7d-3b9e-4ae1-ac45-1b508d6d2670
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Prize Gem" as @gem tapped
+card p2 battlefield "Ash Bear" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+
+# Nothing fires at the attack: the word waits for the blockers.
+[expect]
+events TriggerPend 0
+attacking @a
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+# p1 has no creature to block with: the declaration is over and the batch fires once.
+[expect]
+events TriggerPend 1
+count p2 hand 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 hand 3
+count p1 hand 0
+controller @gem p2
+untapped @gem

@@ -430,8 +430,37 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
         .collect())
 }
 
+/// "That player gains control of this permanent" in the body of a batch of
+/// unblocked attackers (CR 613.1b, 611.2a, 608.2c): `GainControlThen` of the
+/// source to the attackers' controller. `None` for any other effect.
+fn attacker_gains_source(a: &Value) -> Option<Result<Effect, Refusal>> {
+    if !super::atkdef::reads_attacking_player() {
+        return None;
+    }
+    let [ch] = a.get("changes")?.arr()? else {
+        return None;
+    };
+    let ok = kind(ch) == Some("SetController")
+        && kind(args(ch)) == Some("EventSubject")
+        && a.get("duration").and_then(Value::str) == Some("Indefinite")
+        && a.get("evaluation").and_then(Value::str) == Some("Snapshot")
+        && kind(a.get("source")?) == Some("Source")
+        && matches!(a.get("affected")?.get("Objects"), Some(o)
+            if kind(o) == Some("One") && kind(args(o)) == Some("Source"));
+    ok.then(|| {
+        Ok(Effect::GainControlThen(
+            super::filter::player_ref(args(ch))?,
+            ObjRef::Source,
+            Vec::new(),
+        ))
+    })
+}
+
 /// The arguments of one `CreateContinuousEffect`.
 pub fn effect(a: &Value) -> Result<Effect, Refusal> {
+    if let Some(r) = attacker_gains_source(a) {
+        return r;
+    }
     let duration = check_effect(a)?;
     let on = read_as(a, on(a.get("affected").unwrap_or(&Value::Null))?);
     let changes = a
