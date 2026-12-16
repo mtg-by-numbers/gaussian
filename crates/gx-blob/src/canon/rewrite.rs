@@ -22,9 +22,10 @@ const PREPARED_COPY_LINK: u16 = 0x7F70;
 /// convoked the owner spell (CR 702.51c).
 const CONVOKED_LINK: u16 = 0x7F77;
 
-/// `gx_core::marks::link::ONCE_TAKEN` and the id of its eighth ability index:
-/// the once-each-turn action marks hold their source's tag (CR 603.2h).
-const ONCE_TAKEN_LINKS: (u16, u16) = (0x7E10, 0x7E17);
+/// `gx_core::marks::link::ONCE_TAKEN` and the last id of its 64-id
+/// `(ability index, controller seat)` block: the once-each-turn action marks
+/// hold their source's tag (CR 603.2h, 109.5).
+const ONCE_TAKEN_LINKS: (u16, u16) = (0x7E40, 0x7E7F);
 
 /// `gx_core::marks::link::DAMAGE_PAIR`: per-turn (source, recipient) damage
 /// pair row holding the recipient's tag (CR 120.3, 603.10a).

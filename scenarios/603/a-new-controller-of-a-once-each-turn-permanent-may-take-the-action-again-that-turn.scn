@@ -1,0 +1,107 @@
+# Four seats. A real creature (Oracle id 46ea8d02-b087-44f7-8403-93ffc1d3a8ad):
+# when a token enters under its controller, they may put a +1/+1 counter on each
+# creature they control, but only once each turn. CR 603.2h speaks of the
+# source's controller: p1 takes the action, p2 gains control of the creature in
+# the same turn (634d6357-af76-4e25-8c63-81522bc726f5) and may take the action
+# once (CR 603.2h, 109.5), a second token for p2 does not trigger, and p1
+# regaining control in the same turn still has the action already taken.
+scenario a-new-controller-of-a-once-each-turn-permanent-may-take-the-action-again-that-turn
+cites 603.2h
+source cr-rule 603.2h
+seats 4
+format commander
+tag trigger control multiplayer oracle
+def "Counter Keeper" oracle 46ea8d02-b087-44f7-8403-93ffc1d3a8ad
+def "Sudden Seizure" oracle 634d6357-af76-4e25-8c63-81522bc726f5
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Counter Keeper" as @keeper
+card p1 battlefield "Ash Bear" as @p1bear
+card p2 battlefield "Ash Bear" as @p2bear
+card p2 hand "Sudden Seizure" as @grab2
+card p1 hand "Sudden Seizure" as @grab1
+mana p2 {R}{R}{R}{R}{R}
+mana p1 {R}{R}{R}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @p1bear p1
+
+[expect]
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose yes
+
+[expect]
+power @p1bear 3
+
+[actions]
+p1 pass
+p2 cast @grab2 target @keeper
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+controller @keeper p2
+
+[actions]
+p1 op CREATE_TOKEN_COPY @p2bear p2
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 choose
+
+[actions]
+p2 choose yes
+
+[expect]
+power @p2bear 3
+
+[actions]
+p1 op CREATE_TOKEN_COPY @p2bear p2
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 cast @grab1 target @keeper
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @keeper p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @p1bear p1
+
+[expect]
+events TriggerPend 2
+power @p1bear 3

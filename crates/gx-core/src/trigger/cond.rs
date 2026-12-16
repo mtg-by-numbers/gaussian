@@ -727,7 +727,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         // CR 506.5: the only attacker the declaration made.
         cond::ATTACKS_ALONE => ev.is_some_and(|e| super::attack::declared_alone(g, e)),
         // CR 603.2h: the action, not the trigger, is limited; declining uses nothing up.
-        cond::ONCE_NOT_TAKEN => !crate::marks::once_taken(g, source, c.value as u8),
+        cond::ONCE_NOT_TAKEN => !crate::marks::once_taken(g, source, c.value as u8, ctl),
         // CR 508.3b: the attackers of the player, or the planeswalker's
         // controller, this declaration attacks.
         cond::ATTACKERS_ON_DEFENDER => ev.is_some_and(|e| {

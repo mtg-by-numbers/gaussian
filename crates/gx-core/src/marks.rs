@@ -115,19 +115,31 @@ pub mod link {
     /// reclaims a row of it, so the dead owner (the spell that resolved) does
     /// not end it. The rule is the seat's, read by seat alone.
     pub const GAME_RULE: u16 = 0x7C00;
-    /// The first of eight ids, one for each ability index of a face (the id is
-    /// `ONCE_TAKEN + index`): the action "you may do it, but only once each
-    /// turn" of a triggered ability was taken this turn (CR 603.2h, 400.7).
-    /// The value is the tag of the ability's source (`trigger::link::tag`), so
-    /// a new object is a new source, a copy of the card has its own limit, and
-    /// the row is the object's, not its controller's. The owner is the ability
-    /// on the stack as the action is taken (live then, as a `LinkSet` needs;
-    /// the source may be gone as it resolves), one row for each (owner, id,
-    /// value) (`LINK_BY_VALUE`); readers match id and value and never ask the
-    /// owner, so the row outlives the ability that wrote it. Per-turn: the
-    /// sweep frees it when the next turn begins. Tag-valued, so the canonical
-    /// order rewrites the slot (`gx-blob::canon`).
-    pub const ONCE_TAKEN: u16 = 0x7E10;
+    /// The first of 64 ids, one for each `(ability index, controller seat)`
+    /// pair (`once_taken_id(index, seat)`): the action "you may do it, but only
+    /// once each turn" of a triggered ability was taken this turn by that seat
+    /// (CR 603.2h, 400.7, 109.5). The value is the tag of the ability's source
+    /// (`trigger::link::tag`), so a new object is a new source, a copy of the
+    /// card has its own limit, and a new controller in the same turn has not
+    /// taken the action. The owner is the ability on the stack as the action is
+    /// taken (live then, as a `LinkSet` needs; the source may be gone as it
+    /// resolves), one row for each (owner, id, value) (`LINK_BY_VALUE`);
+    /// readers match id and value and never ask the owner, so the row outlives
+    /// the ability that wrote it. Per-turn: the sweep frees it when the next
+    /// turn begins. Tag-valued, so the canonical order rewrites the slot
+    /// (`gx-blob::canon`).
+    pub const ONCE_TAKEN: u16 = 0x7E40;
+    /// How many controller seats [`ONCE_TAKEN`] reserves per ability index.
+    pub const ONCE_TAKEN_SEATS: u8 = 8;
+    /// The last id of [`ONCE_TAKEN`]'s 64-id block (`0x7E7F`).
+    pub const ONCE_TAKEN_LAST: u16 =
+        ONCE_TAKEN + (ONCE_TAKEN_N as u16) * (ONCE_TAKEN_SEATS as u16) - 1;
+    /// The per-turn link id for ability `idx` (`0..ONCE_TAKEN_N`) and
+    /// controller `seat` (`0..ONCE_TAKEN_SEATS`).
+    #[inline]
+    pub const fn once_taken_id(idx: u8, seat: u8) -> u16 {
+        ONCE_TAKEN + (idx as u16) * (ONCE_TAKEN_SEATS as u16) + (seat as u16)
+    }
     /// Eight ids (`RESOLVED + ability index`): one row for each resolution
     /// of the ability this turn (CR 603.7h), owned by the ability on the stack
     /// and valued with its source's tag (`exec::resolved`). Per-turn, tag-valued.
@@ -345,14 +357,70 @@ pub mod link {
         (PERMIT_TYPES, "PERMIT_TYPES"),
         (TURN_RULE, "TURN_RULE"),
         (GAME_RULE, "GAME_RULE"),
-        (ONCE_TAKEN, "ONCE_TAKEN_0"),
-        (ONCE_TAKEN + 1, "ONCE_TAKEN_1"),
-        (ONCE_TAKEN + 2, "ONCE_TAKEN_2"),
-        (ONCE_TAKEN + 3, "ONCE_TAKEN_3"),
-        (ONCE_TAKEN + 4, "ONCE_TAKEN_4"),
-        (ONCE_TAKEN + 5, "ONCE_TAKEN_5"),
-        (ONCE_TAKEN + 6, "ONCE_TAKEN_6"),
-        (ONCE_TAKEN + 7, "ONCE_TAKEN_7"),
+        (once_taken_id(0, 0), "ONCE_TAKEN_0_0"),
+        (once_taken_id(0, 1), "ONCE_TAKEN_0_1"),
+        (once_taken_id(0, 2), "ONCE_TAKEN_0_2"),
+        (once_taken_id(0, 3), "ONCE_TAKEN_0_3"),
+        (once_taken_id(0, 4), "ONCE_TAKEN_0_4"),
+        (once_taken_id(0, 5), "ONCE_TAKEN_0_5"),
+        (once_taken_id(0, 6), "ONCE_TAKEN_0_6"),
+        (once_taken_id(0, 7), "ONCE_TAKEN_0_7"),
+        (once_taken_id(1, 0), "ONCE_TAKEN_1_0"),
+        (once_taken_id(1, 1), "ONCE_TAKEN_1_1"),
+        (once_taken_id(1, 2), "ONCE_TAKEN_1_2"),
+        (once_taken_id(1, 3), "ONCE_TAKEN_1_3"),
+        (once_taken_id(1, 4), "ONCE_TAKEN_1_4"),
+        (once_taken_id(1, 5), "ONCE_TAKEN_1_5"),
+        (once_taken_id(1, 6), "ONCE_TAKEN_1_6"),
+        (once_taken_id(1, 7), "ONCE_TAKEN_1_7"),
+        (once_taken_id(2, 0), "ONCE_TAKEN_2_0"),
+        (once_taken_id(2, 1), "ONCE_TAKEN_2_1"),
+        (once_taken_id(2, 2), "ONCE_TAKEN_2_2"),
+        (once_taken_id(2, 3), "ONCE_TAKEN_2_3"),
+        (once_taken_id(2, 4), "ONCE_TAKEN_2_4"),
+        (once_taken_id(2, 5), "ONCE_TAKEN_2_5"),
+        (once_taken_id(2, 6), "ONCE_TAKEN_2_6"),
+        (once_taken_id(2, 7), "ONCE_TAKEN_2_7"),
+        (once_taken_id(3, 0), "ONCE_TAKEN_3_0"),
+        (once_taken_id(3, 1), "ONCE_TAKEN_3_1"),
+        (once_taken_id(3, 2), "ONCE_TAKEN_3_2"),
+        (once_taken_id(3, 3), "ONCE_TAKEN_3_3"),
+        (once_taken_id(3, 4), "ONCE_TAKEN_3_4"),
+        (once_taken_id(3, 5), "ONCE_TAKEN_3_5"),
+        (once_taken_id(3, 6), "ONCE_TAKEN_3_6"),
+        (once_taken_id(3, 7), "ONCE_TAKEN_3_7"),
+        (once_taken_id(4, 0), "ONCE_TAKEN_4_0"),
+        (once_taken_id(4, 1), "ONCE_TAKEN_4_1"),
+        (once_taken_id(4, 2), "ONCE_TAKEN_4_2"),
+        (once_taken_id(4, 3), "ONCE_TAKEN_4_3"),
+        (once_taken_id(4, 4), "ONCE_TAKEN_4_4"),
+        (once_taken_id(4, 5), "ONCE_TAKEN_4_5"),
+        (once_taken_id(4, 6), "ONCE_TAKEN_4_6"),
+        (once_taken_id(4, 7), "ONCE_TAKEN_4_7"),
+        (once_taken_id(5, 0), "ONCE_TAKEN_5_0"),
+        (once_taken_id(5, 1), "ONCE_TAKEN_5_1"),
+        (once_taken_id(5, 2), "ONCE_TAKEN_5_2"),
+        (once_taken_id(5, 3), "ONCE_TAKEN_5_3"),
+        (once_taken_id(5, 4), "ONCE_TAKEN_5_4"),
+        (once_taken_id(5, 5), "ONCE_TAKEN_5_5"),
+        (once_taken_id(5, 6), "ONCE_TAKEN_5_6"),
+        (once_taken_id(5, 7), "ONCE_TAKEN_5_7"),
+        (once_taken_id(6, 0), "ONCE_TAKEN_6_0"),
+        (once_taken_id(6, 1), "ONCE_TAKEN_6_1"),
+        (once_taken_id(6, 2), "ONCE_TAKEN_6_2"),
+        (once_taken_id(6, 3), "ONCE_TAKEN_6_3"),
+        (once_taken_id(6, 4), "ONCE_TAKEN_6_4"),
+        (once_taken_id(6, 5), "ONCE_TAKEN_6_5"),
+        (once_taken_id(6, 6), "ONCE_TAKEN_6_6"),
+        (once_taken_id(6, 7), "ONCE_TAKEN_6_7"),
+        (once_taken_id(7, 0), "ONCE_TAKEN_7_0"),
+        (once_taken_id(7, 1), "ONCE_TAKEN_7_1"),
+        (once_taken_id(7, 2), "ONCE_TAKEN_7_2"),
+        (once_taken_id(7, 3), "ONCE_TAKEN_7_3"),
+        (once_taken_id(7, 4), "ONCE_TAKEN_7_4"),
+        (once_taken_id(7, 5), "ONCE_TAKEN_7_5"),
+        (once_taken_id(7, 6), "ONCE_TAKEN_7_6"),
+        (once_taken_id(7, 7), "ONCE_TAKEN_7_7"),
         (RESOLVED, "RESOLVED_0"),
         (RESOLVED + 1, "RESOLVED_1"),
         (RESOLVED + 2, "RESOLVED_2"),
@@ -406,7 +474,7 @@ pub mod link {
         (PREPARED_COPY, PREPARED_COPY),
         (DAMAGE_PAIR, DAMAGE_PAIR),
         (CONVOKED, CONVOKED),
-        (ONCE_TAKEN, ONCE_TAKEN + ONCE_TAKEN_N as u16 - 1),
+        (ONCE_TAKEN, ONCE_TAKEN_LAST),
         (RESOLVED, RESOLVED + ONCE_TAKEN_N as u16 - 1),
     ];
 

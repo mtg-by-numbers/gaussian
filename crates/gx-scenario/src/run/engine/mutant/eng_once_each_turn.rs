@@ -17,6 +17,10 @@ group! {
     /// The mark is the card's, not the object's: every copy of the card shares one
     /// limit (wrong, CR 400.7, 603.2h).
     CopiesShareLimit,
+    /// The mark is the object's alone, not its controller's: a new controller
+    /// in the same turn is treated as having already taken the action (wrong,
+    /// CR 603.2h, 109.5).
+    ControlChangeSharesLimit,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AskUsesActionUp, "do-once-counts-the-trigger"),
     (M::ResolutionSkipsTest, "do-once-not-tested-on-resolution"),
     (M::CopiesShareLimit, "do-once-shared-by-copies"),
+    (M::ControlChangeSharesLimit, "do-once-ignores-controller"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -36,13 +41,17 @@ const DIED: &str =
     "a-source-that-dies-between-two-once-each-turn-abilities-still-has-its-action-taken";
 const PAID: &str = "a-once-each-turn-action-with-a-payment-is-taken-when-the-payment-is-made";
 const COPIES: &str = "two-copies-of-a-once-each-turn-card-each-have-their-own-limit";
+const RETURNED: &str = "a-once-each-turn-permanent-that-leaves-and-returns-may-take-the-action-again";
+const CONTROL: &str =
+    "a-new-controller-of-a-once-each-turn-permanent-may-take-the-action-again-that-turn";
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::AskUsesActionUp, &["603.2h"], &[DECLINED, PAID]),
     (M::ResolutionSkipsTest, &["603.2h"], &[STACKED, DIED]),
-    (M::CopiesShareLimit, &["603.2h"], &[COPIES]),
+    (M::CopiesShareLimit, &["603.2h"], &[COPIES, RETURNED]),
+    (M::ControlChangeSharesLimit, &["603.2h"], &[CONTROL]),
 ];
 
 /// The module each engine point breaks.
@@ -50,4 +59,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AskUsesActionUp, "gx-core::exec"),
     (M::ResolutionSkipsTest, "gx-core::exec"),
     (M::CopiesShareLimit, "gx-core::marks"),
+    (M::ControlChangeSharesLimit, "gx-core::marks"),
 ];
