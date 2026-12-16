@@ -321,10 +321,7 @@ pub(crate) fn resolve_ctx<G: GameStore>(
         } else {
             None
         };
-        let ev_a = named.or_else(|| {
-            si.and_then(|i| crate::trigger::player::ref_seat(g, i))
-                .or_else(|| crate::trigger::player::departed_seat(g, si))
-        });
+        let ev_a = named.or_else(|| crate::trigger::player::resolving_seat(g, si));
         if let Some(v) = ev_a
             && let Some(s) = ctx.slots.get_mut(gx_prog::op::Ctx::EventA as usize)
         {

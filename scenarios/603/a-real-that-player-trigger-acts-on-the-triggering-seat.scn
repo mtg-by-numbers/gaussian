@@ -1,0 +1,35 @@
+# Four seats. A real dies trigger deals 2 damage to the dying creature's
+# controller (CR 603.6c, 603.2): when p3's creature dies, p3 takes the damage
+# and p1 is untouched.
+scenario a-real-that-player-trigger-acts-on-the-triggering-seat
+cites 603.6c
+source cr-rule 603.6c
+seats 4
+format duel
+tag trigger dies oracle multiplayer
+def "Death Toll" oracle 7127fc35-600c-4397-8c01-5327d3c4944b
+def "Plain Scout" oracle 014d00fc-434a-4b06-84b2-afd930677d61
+def "Dark Removal" oracle 4c054431-3667-4e28-9d68-03b43447c35b
+
+[setup]
+card p2 battlefield "Death Toll" as @watch
+card p3 battlefield "Plain Scout" as @victim
+card p2 hand "Dark Removal" as @kill
+mana p2 {1}{B}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+
+[actions]
+p2 cast @kill target @victim
+p2 pass-to p2 empty
+
+[expect]
+zone @victim graveyard
+life p3 18
+life p1 20
+life p2 20
+life p4 20

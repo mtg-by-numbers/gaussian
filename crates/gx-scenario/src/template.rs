@@ -11,6 +11,7 @@ pub mod five;
 pub mod pool;
 pub mod relate;
 pub mod sacrifice;
+pub mod two;
 
 use crate::dsl;
 use crate::ledger::Pin;
@@ -178,6 +179,20 @@ pub const SPECS: &[Spec] = &[
         name: "untap-lock",
         expand: five::expand_untap,
         wrong: &[Mutation::SkipUntapPinsController],
+    },
+    Spec {
+        name: "borrowed-permanent",
+        expand: two::expand_borrowed,
+        wrong: &[
+            Mutation::SacrificeCostToController,
+            Mutation::BlitzSacksStolen,
+            Mutation::StolenTriggerForOwner,
+        ],
+    },
+    Spec {
+        name: "that-player",
+        expand: two::expand_that_player,
+        wrong: &[Mutation::EventSubjectPlayerUnfilled],
     },
 ];
 
