@@ -578,6 +578,12 @@ fn blocked_by_slow<B: ?Sized>(r: &Regions<'_, B>, f: &Filter, c: u32, fx: &Filte
                 Some((i, t)) => (blocked_by::target(i), t, false),
                 None => continue,
             },
+            atom::CONVOKED_SOURCE => {
+                if super::cast::convoke::convoked_by(r, fx.source, c) {
+                    bits |= blocked_by::CONVOKED_SOURCE;
+                }
+                continue;
+            }
             _ => continue,
         };
         if bits & bit == 0

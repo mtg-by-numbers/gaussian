@@ -2173,6 +2173,17 @@ fn set_units(set: &[&PayPermanent], ways: &[&PayWay]) -> Vec<usize> {
     out
 }
 
+/// The pick list of a cost paid with power (crew, CR 702.122a, 601.2h) after the creatures in `chosen` (places in
+/// `powers`): which creature may be picked next, and whether the picks reach `minimum` (`DONE` is listed then).
+/// Only a creature of positive power is listed (CR 107.1b: a creature of power 0 or less adds nothing, so gaussian's
+/// own list leaves it out, grain rule 3), and a creature already picked is not listed again. With none left the
+/// list ends without a decision, `DONE` being implied once `complete`.
+pub fn power_picks(powers: &[i32], chosen: &[usize], minimum: i32) -> (Vec<bool>, bool) {
+    let total: i32 = chosen.iter().filter_map(|&i| powers.get(i)).sum();
+    let addable = powers.iter().enumerate().map(|(i, &p)| p > 0 && !chosen.contains(&i)).collect();
+    (addable, total >= minimum)
+}
+
 /// The creatures still to tap for a cost paid with power (crew, CR 702.122a), by place in `left` (the power each would
 /// add, 0 for one that does not help), when every one that helps is needed for the `owed` power; `None` where some choice
 /// is left, or nothing is owed or left.

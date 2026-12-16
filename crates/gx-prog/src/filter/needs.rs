@@ -97,6 +97,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         | atom::DEALT_DAMAGE_THIS_TURN
         | atom::ACTIVATED_THIS_TURN => DEFENDER,
         atom::BLOCKED_BY_TARGET => DEFENDER | TARGETS,
+        atom::CONVOKED_SOURCE => DEFENDER | MARK,
         atom::EVENT_GROUP => EVENT_GROUP,
         atom::TARGET_REF
         | atom::SHARES_NAME
@@ -134,6 +135,8 @@ pub(super) const fn extra_reads(
         // CR 509.1h, 509.2: combat rows and block pairs.
         atom::BLOCKED_BY_SOURCE => (0, f::COMBAT, f::COMBAT),
         atom::BLOCKED_BY_TARGET => (0, f::COMBAT, 0),
+        // CR 702.51c: the source's convoke link rows.
+        atom::CONVOKED_SOURCE => (0, 0, f::LINK),
         atom::ENTERED_THIS_TURN
         | atom::WAS_DEALT_DAMAGE_THIS_TURN
         | atom::ATTACKED_THIS_TURN

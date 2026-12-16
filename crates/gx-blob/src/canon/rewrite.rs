@@ -18,6 +18,10 @@ const CARD_LINK_MAX: u16 = 0x00FF;
 /// prepare spell holds the permanent's tag (CR 723.3c).
 const PREPARED_COPY_LINK: u16 = 0x7F70;
 
+/// `gx_core::marks::link::CONVOKED`: each row holds the tag of a creature that
+/// convoked the owner spell (CR 702.51c).
+const CONVOKED_LINK: u16 = 0x7F77;
+
 /// `gx_core::marks::link::ONCE_TAKEN` and the id of its eighth ability index:
 /// the once-each-turn action marks hold their source's tag (CR 603.2h).
 const ONCE_TAKEN_LINKS: (u16, u16) = (0x7E10, 0x7E17);
@@ -38,6 +42,7 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
     link <= CARD_LINK_MAX
         || link == PREPARED_COPY_LINK
         || link == DAMAGE_PAIR_LINK
+        || link == CONVOKED_LINK
         || (link >= ONCE_TAKEN_LINKS.0 && link <= ONCE_TAKEN_LINKS.1)
         || (link >= RESOLVED_LINKS.0 && link <= RESOLVED_LINKS.1)
 }

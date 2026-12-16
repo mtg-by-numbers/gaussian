@@ -502,3 +502,59 @@ fn real_faces_of_a_payment_by_a_controller_do_not_refuse_the_action() {
         assert!(seen > 0, "the release has {id}");
     }
 }
+
+/// A target player makes the payment (CR 118.12, 608.2c, 608.2d): the damage to
+/// themselves is the yes and the else arm is the no; or what they have the
+/// controller do (the doer is the controller, the payer a target opponent).
+/// One `MayByElse` asking that player, the question a "may" with no else
+/// arm being one `MayBy`.
+#[test]
+fn a_payment_by_a_target_player_is_a_may_by_else() {
+    let who = gx_ir::filter::PlayerRef::Target(0);
+    // the payer has the source deal damage to them
+    let own = pay(&action_part(&[damage_to(TARGET, 4)], TARGET), true, TARGET);
+    let dmg = lowered(&[damage_to(TARGET, 4)]).expect("the damage lowers");
+    let got = lowered(&[own.clone(), if_not_paid(&[of_you("Draw", 3)], &[])]).expect("lowers");
+    let rest = lowered(&[of_you("Draw", 3)]).expect("lowers");
+    assert_eq!(got, vec![Effect::MayByElse(who, Box::new([dmg, rest]))]);
+    // the payer has the controller draw: the doer is the controller
+    let draw = pay(&action_part(&[of_you("Draw", 1)], YOU), true, TARGET);
+    let got = lowered(&[draw.clone(), if_not_paid(&[lose_life_of(TARGET)], &[])]).expect("lowers");
+    let yes = lowered(&[of_you("Draw", 1)]).expect("lowers");
+    let no = lowered(&[lose_life_of(TARGET)]).expect("lowers");
+    assert_eq!(got, vec![Effect::MayByElse(who, Box::new([yes.clone(), no]))]);
+    let got = lowered(&[draw, if_paid(&[], &[])]).expect("lowers");
+    assert_eq!(got, vec![Effect::MayBy(who, yes)]);
+    // an action on a player other than the payer, a payment not optional and a
+    // doer that is neither the payer nor the controller stay refused
+    let other = r#"{"kind":"Target","args":{"index":1,"slot":1}}"#;
+    let to_other = pay(&action_part(&[damage_to(other, 4)], TARGET), true, TARGET);
+    assert!(refused(&[to_other, if_not_paid(&[], &[])]).contains("CostPart::PlayerAction"));
+    let forced = pay(&action_part(&[damage_to(TARGET, 4)], TARGET), false, TARGET);
+    assert!(refused(&[forced, if_not_paid(&[], &[])]).contains("CostPart::PlayerAction"));
+    let third = pay(&action_part(&[of_you("Draw", 1)], other), true, TARGET);
+    assert!(refused(&[third, if_not_paid(&[], &[])]).contains("CostPart::PlayerAction"));
+}
+
+const BY_TARGET: [&str; 5] = [
+    "7f61a2a6-2fe2-48ec-8e2e-74d147be0a0a",
+    "abfdfae5-61aa-42d6-9c8e-83fda59de233",
+    "b52788ff-9956-400a-bf26-17e58f673af0",
+    "ca507eea-1b04-4488-813e-ca970640e227",
+    "edce515d-828e-49ae-8651-6d14f7470a62",
+];
+
+/// The real faces of a payment by a target player no longer refuse the action.
+#[test]
+fn real_faces_of_a_payment_by_a_target_player_do_not_refuse_the_action() {
+    let Some(fs) = faces(&BY_TARGET) else { return };
+    for id in BY_TARGET {
+        let mut seen = 0;
+        for f in fs.iter().filter(|f| f.oracle_id == id) {
+            seen += 1;
+            let no = judged(f).err().unwrap_or_default().join(" ");
+            assert!(!no.contains("CostPart::PlayerAction"), "{id}: {no}");
+        }
+        assert!(seen > 0, "the release has {id}");
+    }
+}

@@ -564,10 +564,10 @@ impl<G: Layout> Game<G> {
             return Err(refused("no cancellable decision pending"));
         }
         let r = self.g.regions();
-        let cast_like = matches!(
-            ctl::frame_at(r.frames, r.control.used, dec.frame).map(|f| f.kind),
-            Some(FrameKind::Cast | FrameKind::Activate)
-        );
+        let cast_like = ctl::frame_at(r.frames, r.control.used, dec.frame).is_some_and(|f| {
+            matches!(f.kind, FrameKind::Cast | FrameKind::Activate)
+                || ctl::activate::progress(r.frames, r.control.used, f).is_some()
+        });
         let want = match dec.topic {
             Topic::YesNo => code(class::CHOOSE, 0),
             Topic::Mana if self.listed(code(class::DONE, ABANDON))? => code(class::DONE, ABANDON),

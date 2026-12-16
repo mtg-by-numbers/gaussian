@@ -179,7 +179,7 @@ fn samples() -> Vec<Filter> {
         F::Modified, F::Equipped, F::Enchanted, F::HasFamily(KeywordFamily::Convoke),
         F::AttackingPlayerOrWalker(r), F::Named("Stand-in".into()),
         F::SharesNameWith(ObjRef::Target(0)), F::CastFrom(Zone::Hand), F::IsAttached,
-        F::HadToAttack, F::BlockedBy(o), F::WasDealtDamageBy(o),
+        F::HadToAttack, F::BlockedBy(o), F::WasDealtDamageBy(o), F::ConvokedSource,
     ]
 }
 
@@ -201,7 +201,8 @@ fn listed(f: &Filter) {
         | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached | F::HadToAttack
         | F::ActivatedThisTurn
         | F::BlockedBy(_)
-        | F::WasDealtDamageBy(_) => {}
+        | F::WasDealtDamageBy(_)
+        | F::ConvokedSource => {}
     }
 }
 

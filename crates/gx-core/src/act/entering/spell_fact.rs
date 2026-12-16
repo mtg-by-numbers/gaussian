@@ -50,7 +50,7 @@ pub(super) fn read<G: EmitStore + ?Sized>(
                 // Wrong engine: every tapped permanent its controller has.
                 tapped_of(g, si)
             } else {
-                crate::marks::link_value(g, ev.a, crate::marks::link::CONVOKED)
+                crate::control::cast::convoke::convoked_count(g, ev.a)
             };
             Some(n.saturating_mul(c.value as u16))
         }

@@ -121,7 +121,9 @@ impl super::Filter {
             && (self.atoms.iter().take(self.atoms_n.into())).any(|a| {
                 matches!(
                     a.kind,
-                    super::atom::BLOCKED_BY_SOURCE | super::atom::BLOCKED_BY_TARGET
+                    super::atom::BLOCKED_BY_SOURCE
+                        | super::atom::BLOCKED_BY_TARGET
+                        | super::atom::CONVOKED_SOURCE
                 )
             })
     }
@@ -141,6 +143,7 @@ impl super::Filter {
                     | super::atom::ATTACKED_CONTROLLER_THIS_COMBAT
                     | super::atom::BLOCKED_BY_SOURCE
                     | super::atom::BLOCKED_BY_TARGET
+                    | super::atom::CONVOKED_SOURCE
             )
         })
     }

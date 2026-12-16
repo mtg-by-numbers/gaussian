@@ -1,0 +1,46 @@
+# Four seats. The same real enchantment: the opponent says yes, so the controller draws a
+# card and the opponent loses nothing (CR 118.12, 608.2c).
+scenario a-real-target-opponent-may-have-you-draw-yes-draws-and-loses-nothing
+cites 118.12
+source cr-rule 118.12
+seats 4
+format commander
+tag spell choice oracle multiplayer
+def "Stand-in Dilemma" oracle abfdfae5-61aa-42d6-9c8e-83fda59de233
+
+[setup]
+card p1 hand "Stand-in Dilemma" as @dil
+mana p1 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p3 choose
+
+[actions]
+p3 choose yes
+
+[expect]
+life p3 40
+count p1 hand 1

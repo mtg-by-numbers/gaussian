@@ -1,0 +1,66 @@
+# Four seats. A real artifact (Oracle id 95ac482c-c6ad-49b4-937e-460241ae355f)
+# exiles the top two cards of its controller's library and lets them play the
+# one they choose until the end of their next turn; the chosen card is a real
+# creature with morph (Oracle id
+# 3607d700-5a05-4e68-8863-3514c68566ef, printed cost {6}{G}{G}). The card may be
+# cast face down for {3} (CR 702.37a, 702.37c, 708.4) from any zone it could be
+# played from, so from exile under the permission too, though its printed cost is
+# out of reach: the first seat is offered the face-down cast, pays {3} and gets
+# a 2/2 with no name.
+scenario a-real-morph-card-exiled-by-impulse-is-cast-face-down
+cites 702.37c
+source cr-rule 702.37c
+seats 4
+format commander
+tag faces cast exile oracle multiplayer
+def "Spark Trinket" oracle 95ac482c-c6ad-49b4-937e-460241ae355f
+def "Baloth Stand-in" oracle 3607d700-5a05-4e68-8863-3514c68566ef
+
+[setup]
+card p1 battlefield "Spark Trinket" as @trinket
+mana p1 {1}{3}
+card p1 library "Baloth Stand-in" as @c
+card p1 library "Filler Card" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @trinket
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c
+
+[expect]
+zone @c exile
+offered cast @c as face-down
+
+[actions]
+p1 cast @c as face-down
+
+[expect]
+zone @c stack
+face-down @c
+mana-value @c 0
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield
+face-down @c
+stats @c 2 2

@@ -15,12 +15,17 @@ group! {
     /// even when the copy has chosen it for an earlier one, and the answer is
     /// then refused (CR 115.3, 115.7 broken).
     CopyKeptTargetMayRepeat,
+    /// The choice of new targets for a copy is posed though the one answer
+    /// listed is the target the copy has, so there is nothing to choose
+    /// (CR 707.10c broken).
+    SoleTargetAsked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CopyTargetMustChange, "copy-target-must-change"),
     (M::CopyKeptTargetMayRepeat, "copy-kept-target-may-repeat"),
+    (M::SoleTargetAsked, "copy-target-always-asked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -39,10 +44,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["115.7"],
         &["a-divided-copys-kept-target-is-not-offered-after-it-was-chosen-again"],
     ),
+    (
+        M::SoleTargetAsked,
+        &["707.10c"],
+        &["a-copy-with-one-legal-target-is-not-asked-for-a-new-one"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CopyTargetMustChange, "gx-core::control::cast::resolving"),
     (M::CopyKeptTargetMayRepeat, "gx-core::control::cast::resolving"),
+    (M::SoleTargetAsked, "gx-core::control::cast::resolving"),
 ];

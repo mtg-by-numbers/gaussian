@@ -107,7 +107,14 @@ pub(crate) fn delve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
-/// What a permanent spell takes from its casting: mana spent, cards exiled to pay.
+/// Whether `ev` is a carried `CONVOKED` link row naming the entering permanent
+/// (CR 702.51c, 400.7).
+pub(crate) fn is_convoked_carry(ev: &Event) -> bool {
+    ev.event_kind() == Some(K::LinkSet) && ev.b as u16 == crate::marks::link::CONVOKED
+}
+
+/// What a permanent spell takes from its casting: mana spent, convoking
+/// creatures, cards exiled to pay.
 pub(crate) fn carry_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
@@ -117,7 +124,58 @@ pub(crate) fn carry_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if cx.env.derive.prog.has_mana_spent() {
         crate::mana::spent::carry(cx, o, dest, staged)?;
     }
+    carry_convoked(cx, o, dest, staged)?;
     carry(cx, o, dest, staged)
+}
+
+/// Copies the `CONVOKED` rows of spell `o` onto the permanent it becomes on
+/// the battlefield (CR 702.51c, 400.7).
+fn carry_convoked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    dest: u8,
+    staged: &mut usize,
+) -> Result<(), StepError> {
+    if dest != zone::battlefield(cx.layout_seats())
+        || gx_state::mutant::on("convoked-not-carried-on-entry")
+    {
+        return Ok(());
+    }
+    {
+        let r = cx.g.regions();
+        if crate::control::step::none_used(r.links_free, r.links.len()) {
+            return Ok(());
+        }
+    }
+    let old = o.to_u32();
+    let me = ObjRef {
+        slot: o.slot,
+        incarnation: zone::next_incarnation(o.incarnation),
+    }
+    .to_u32();
+    let mut from = 0usize;
+    loop {
+        let hit = {
+            let r = cx.g.regions();
+            used_rows(r.links_free, r.links.len())
+                .filter(|&i| i >= from)
+                .find_map(|i| {
+                    let rec = r.links.get(i)?;
+                    (rec.owner == old && rec.link == crate::marks::link::CONVOKED)
+                        .then_some((i, rec.value))
+                })
+        };
+        let Some((i, tag_val)) = hit else {
+            return Ok(());
+        };
+        from = i + 1;
+        let ev = Event::new(K::LinkSet, 0)
+            .with_a(me)
+            .with_b(u32::from(crate::marks::link::CONVOKED) | u32::from(tag_val) << 16)
+            .with_cause(gx_state::event::emit::LINK_BY_VALUE);
+        crate::control::step::stage(cx, *staged, ev)?;
+        *staged += 1;
+    }
 }
 
 /// Re-points the rows of spell `o`'s paid cards at its permanent (CR 607.2q, 400.7).

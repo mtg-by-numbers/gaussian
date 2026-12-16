@@ -140,6 +140,8 @@ fn vizier_cast_additional_cost_choices_end_to_end() {
 }
 
 const PHYREXIAN_ACTIVATED: &str = "c4779671-2a01-4eef-847c-ede36091fc4a";
+const CREW3_VEHICLE: &str = "c1eb530c-dd36-40ae-8617-6bb6969565e1";
+const POWER3_CREATURE: &str = "711eea87-0fa3-46e0-a42b-fa5a86455f04";
 
 #[test]
 fn vizier_activate_answers_phyrexian_symbols_with_mana_then_life() {
@@ -154,4 +156,45 @@ fn vizier_activate_answers_phyrexian_symbols_with_mana_then_life() {
     let (code, out) = run_vizier(&st, "A activate $a ability printed 1;\nA activate $b ability printed 1;");
     assert_eq!(code, Code::Legal, "{out}");
     assert!(out.contains("A.life = 18;\n"), "{out}");
+}
+
+#[test]
+fn vizier_crew_pick_list_closes_with_spare_creatures_and_rejects_short_power() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let st = format!(
+        "card oracle \"{CREW3_VEHICLE}\" as $v {{ owner = A; controller = A; zone = battlefield; controlled_since = before_current_turn; }}\n\
+         card oracle \"{POWER3_CREATURE}\" as $pilot {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $a {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $b {{ owner = A; controller = A; zone = battlefield; }}\n\
+         card oracle \"{BEAR}\" as $spare {{ owner = A; controller = A; zone = battlefield; controlled_since = before_current_turn; }}"
+    );
+    let (c, out) = run_vizier(
+        &st,
+        "A activate $v ability printed 2 choosing { sacrifice = $pilot; };\nA pass priority;",
+    );
+    assert_eq!(c, Code::Legal, "{out}");
+    assert!(out.contains("$pilot.tapped = true;\n"), "{out}");
+    assert!(out.contains("$spare.tapped = false;\n"), "{out}");
+
+    let (c, out) = run_vizier(
+        &st,
+        "A activate $v ability printed 2 choosing { sacrifice = $a; sacrifice = $b; };\n\
+         A attack [$spare] at B hold;",
+    );
+    assert_eq!(c, Code::Legal, "{out}");
+    assert!(out.contains("$a.tapped = true;\n") && out.contains("$b.tapped = true;\n"), "{out}");
+
+    let (c, out) = run_vizier(
+        &st,
+        "A activate $v ability printed 2 choosing { sacrifice = $a; };",
+    );
+    assert_eq!(c, Code::Illegal, "{out}");
+
+    let (c, out) = run_vizier(
+        &st,
+        "A activate $v ability printed 2 choosing { sacrifice = $a; };\nA payment cancel;",
+    );
+    assert_eq!(c, Code::Unsupported, "{out}");
 }
