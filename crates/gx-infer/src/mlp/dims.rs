@@ -220,6 +220,44 @@ impl Table {
         })
     }
 
+    /// Builds a table directly from `w` (`rows * width` weights) and `mult`.
+    pub fn from_parts(
+        w: Vec<i8>,
+        rows: usize,
+        width: usize,
+        mult: i32,
+    ) -> Result<Table, &'static str> {
+        if w.len() != rows * width {
+            return Err("a table's length is not its shape's");
+        }
+        if !(1..=Table::MAX_MULT).contains(&mult) {
+            return Err("a table multiplier outside 1..=32767");
+        }
+        Ok(Table { width, w, mult })
+    }
+
+    /// Updates table weights and multiplier in place, reusing the backing
+    /// buffer.
+    pub fn update(
+        &mut self,
+        w: &[i8],
+        rows: usize,
+        width: usize,
+        mult: i32,
+    ) -> Result<(), &'static str> {
+        if w.len() != rows * width {
+            return Err("a table's length is not its shape's");
+        }
+        if !(1..=Table::MAX_MULT).contains(&mult) {
+            return Err("a table multiplier outside 1..=32767");
+        }
+        self.width = width;
+        self.w.resize(w.len(), 0);
+        self.w.copy_from_slice(w);
+        self.mult = mult;
+        Ok(())
+    }
+
     /// Its multiplier.
     pub fn mult(&self) -> i32 {
         self.mult
