@@ -19,6 +19,30 @@ use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone::status;
 
+/// [`cond_reserve`] of the static `at = (card, face, idx)` of `slot`, and
+/// `STATUS_SCOPE` when it is a count gate that reads the tapped status of what
+/// it counts (CR 110.5, 611.3a): decided in the walk, which walks again when a
+/// status moves.
+fn kept_reserve(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    b: &mut Builder<'_>,
+    slot: (usize, &Slot),
+    at: (u16, u8, u8),
+    monarch: bool,
+) -> Option<u16> {
+    let r = cond_reserve(f, prog, slot, at, monarch, &mut b.dyn_codes)?;
+    if r as u8 == part::static_cond::CONTROLS_AT_LEAST
+        && prog
+            .static_cond_filter(at.0, at.1, at.2)
+            .is_some_and(|g| g.self_reads & gx_state::event::facet::TAPPED != 0)
+        && !gx_state::mutant::on("static-gate-status-not-rewalked")
+    {
+        b.special |= head::special::STATUS_SCOPE;
+    }
+    Some(r)
+}
+
 /// The Class level in `ctl_base` (CR 717.2d), `0` in a program with no Class.
 #[inline(always)]
 fn class_level(prog: &dyn Program, ctl_base: u8) -> u8 {
@@ -327,14 +351,7 @@ pub(super) fn add(
                 };
                 let codes = b.dyn_codes;
                 let Some(reserve) = (!conds).then_some(0).or_else(|| {
-                    cond_reserve(
-                        f,
-                        prog,
-                        (si, slot),
-                        (card, face, idx as u8),
-                        monarch,
-                        &mut b.dyn_codes,
-                    )
+                    kept_reserve(f, prog, b, (si, slot), (card, face, idx as u8), monarch)
                 }) else {
                     continue;
                 };
