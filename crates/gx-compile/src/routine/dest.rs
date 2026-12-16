@@ -117,6 +117,8 @@ pub(super) fn move_op(d: Destination, c: &mut Compiled) -> Result<String, Refusa
         Destination::LibraryShuffled => return Err("compile:shuffled library move".into()),
         // One object's own routine ([`super::top_or_bottom`]), never a lone op.
         Destination::LibraryTopOrBottom => return Err("compile:top or bottom move".into()),
+        // Random-order bottom placement requires `MOVE_SET` (`mill_this_way::move_matching`).
+        Destination::LibraryBottomRandom => return Err("compile:random bottom move".into()),
         // Only `ChooseCards` names it ([`super::put_from_hand`]), never a lone move.
         Destination::BattlefieldAttached(_) | Destination::BattlefieldYours => {
             return Err("compile:attached battlefield move".into());
@@ -134,6 +136,7 @@ pub(super) fn set_zone(d: Destination) -> Result<(u16, u8), Refusal> {
         Destination::Graveyard => (3, 0),
         Destination::LibraryTop => (0, 0),
         Destination::LibraryBottom => (256, 0),
+        Destination::LibraryBottomRandom => (1024, 0),
         Destination::LibraryFromTop(_)
         | Destination::LibraryShuffled
         | Destination::LibraryTopOrBottom
@@ -216,6 +219,7 @@ pub(super) fn reads_or_moves_library(e: &Effect) -> bool {
                 d,
                 Destination::LibraryTop
                     | Destination::LibraryBottom
+                    | Destination::LibraryBottomRandom
                     | Destination::LibraryFromTop(_)
             ) || set_reads_library(s)
         }
@@ -424,6 +428,7 @@ pub(super) const fn returns_to_battlefield(d: Destination) -> bool {
         | Destination::Graveyard
         | Destination::LibraryTop
         | Destination::LibraryBottom
+        | Destination::LibraryBottomRandom
         | Destination::LibraryFromTop(_)
         | Destination::LibraryShuffled
         | Destination::LibraryTopOrBottom => false,

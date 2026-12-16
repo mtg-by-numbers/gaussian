@@ -326,6 +326,15 @@ pub(in crate::routine) fn cond(b: &Body, on: Option<On>, st: &Subtypes) -> Resul
     }
 }
 
+/// Compiles one IR condition `k` to a row [`Cond`] with no event (`on: None`),
+/// for a static replacement gate (`crate::replace::turn::when_cond`; CR 614.1, 615.1, 611.3a).
+pub(crate) fn cond_of_ir(k: &C, st: &Subtypes) -> Result<Cond, Refusal> {
+    if let Some(row) = early(k, None)? {
+        return Ok(row);
+    }
+    fold_row(fold(k)?, None, st)
+}
+
 /// Whether `k` is exactly the source in the battlefield or the command zone:
 /// the "if" of a trigger that works in both (CR 113.6b, 903.6). The trigger
 /// index lists the source only from those zones, so the row has nothing to

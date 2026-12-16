@@ -515,7 +515,7 @@ fn exile_top(
         let next = t.pc() + 1;
         t.lines.push(format!("FOR_EACH_IN r{r}, s{reg}, #{next}"));
     }
-    super::sacrifice::record_this_way(t);
+    super::sacrifice::record_this_way_reg(t, reg);
     super::sacrifice::capture(reg, true, t)?;
     Ok(())
 }

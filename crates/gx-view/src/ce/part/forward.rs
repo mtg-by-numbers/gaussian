@@ -490,6 +490,9 @@ macro_rules! forward_program {
         fn repl_filter(&$s, card: u16, face: u8, k: u16) -> Option<&gx_prog::filter::Filter> {
             $inner.repl_filter(card, face, k)
         }
+        fn repl_cond(&$s, card: u16, face: u8, k: u16) -> Option<(&gx_prog::spell::Cond, u16)> {
+            $inner.repl_cond(card, face, k)
+        }
         fn repl_token(&$s, card: u16, rider: u16) -> u16 {
             $inner.repl_token(card, rider)
         }

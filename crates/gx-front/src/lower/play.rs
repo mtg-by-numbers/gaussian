@@ -57,9 +57,11 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     let Some((cost, into_exile)) = plain_terms(a) else {
         return Err(shape("play cards terms"));
     };
-    if cost.str() != Some("Free") {
-        return Err(shape("play cards cost"));
-    }
+    let free = match cost.str() {
+        Some("Free") => true,
+        Some("Normal") => false,
+        _ => return Err(shape("play cards cost")),
+    };
     if !matches!(into_exile, Value::Bool(false)) {
         return Err(shape("play cards into exile"));
     }
@@ -68,6 +70,9 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("play cards count"));
     }
     let set = super::filter::set(a.get("cards").unwrap_or(&Value::Null))?;
+    if !free && !matches!(&set, ObjSet::Moved(_) | ObjSet::MovedWhere(..)) {
+        return Err(shape("play cards cost"));
+    }
     // Of a zone's cards, only a hand's: the one zone this cast is proven on.
     // Until schema 238 the release wrote a free cast from a graveyard or the
     // command zone as `PlayWith`, which nothing lowered; they stay refused
@@ -78,7 +83,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     }
     Ok(Effect::PlayCards(Box::new(PlayCards {
         set,
-        free: true,
+        free,
         count: 1,
     })))
 }

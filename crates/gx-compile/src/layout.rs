@@ -347,12 +347,11 @@ pub struct Row {
     pub again: Vec<gx_prog::again::Again>,
     /// Its replacement and prevention definitions (CR 614.1, 615.1; [`crate::replace`]).
     pub repl: Vec<crate::replace::ReplDef>,
-    /// The compiled filter rows its replacement definitions name by a
-    /// [`crate::replace::filter::PROGRAM`] code (`Program::repl_filter`).
+    /// Compiled filter rows named by `PROGRAM` codes (`Program::repl_filter`).
     pub repl_filters: Vec<gx_prog::filter::Filter>,
-    /// The shields its spell's resolution creates (CR 615.1, 615.3;
-    /// [`crate::replace::created`]), served by its spell routine's id
-    /// (`Program::repl_routine`).
+    /// Condition and inner affected filter rows (`Program::repl_cond`).
+    pub repl_conds: Vec<(spell::Cond, u16)>,
+    /// Spell-resolution shields (`crate::replace::created`; `Program::repl_routine`).
     pub created: Vec<crate::replace::ReplDef>,
     /// Colour identity as a commander, WUBRG bits (CR 903.4; `crate::cmdr`).
     pub identity: u8,
@@ -362,8 +361,7 @@ pub struct Row {
     pub cost_rows: crate::pay::Rows,
     /// How many modes its spell chooses one of (CR 700.2a); 0 when it is not modal.
     pub modes: u8,
-    /// A modal spell's first target index of each mode, then the total
-    /// (CR 700.2c, 601.2c); empty when it is not modal.
+    /// Modal spell's first target index per mode, then total (CR 700.2c, 601.2c).
     pub mode_targets: Vec<u8>,
     /// Its spell's up-to target mask (CR 601.2c; [`upto`]).
     pub up_to: u16,
@@ -470,6 +468,7 @@ impl Row {
                 all.compares(s.arg.0, i32::from(s.arg.1));
             }
         }
+        self.repl_conds.iter().for_each(|(c, _)| all.row(c));
         all
     }
 
@@ -520,6 +519,7 @@ impl Row {
         let ts = |v: &[spell::Target]| v.iter().any(|t| reads(&t.filter));
         let cond = |c: &spell::Cond| reads(&c.filter);
         self.repl_filters.iter().any(reads)
+            || self.repl_conds.iter().any(|(c, _)| cond(c))
             || ts(&self.targets)
             || routine_reads_damage(&self.words)
             || self
