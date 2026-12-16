@@ -4,9 +4,10 @@ use std::sync::Arc;
 
 use gx_encode::rows::v3::{
     EncodedV3, GAME3_DIM, GROUPS3, NO_OBJ, OBJ3_DIM, OPT3_DIM, OutV3, PLACES3, SEAT3_DIM, SEATS3,
-    encode_obs_v3_edges,
+    encode_obs_v3_edges, encode_view_v3_with_edges, write_view_card_keys,
 };
-use gx_encode::{Schema, facts::CardFacts, rows::ROWS_2};
+use gx_encode::view::{Named, Pending};
+use gx_encode::{Schema, SeatView, facts::CardFacts, rows::ROWS_2};
 use gx_simd::{Level, ShapeError, narrow, pool_max, pool_sum, requant};
 
 use crate::file::{Arch, LoadError, Loaded, NetFile};
@@ -338,11 +339,12 @@ impl Mlp3 {
 
     fn pol(
         &self,
-        c: (EncodedV3, usize, Heads, &Obs<'_>),
+        c: (EncodedV3, usize, Heads),
+        add_opt: impl FnOnce(&[i32], &mut [i32]) -> Res,
         w: &mut Work<'_>,
         o: &mut Out<'_>,
     ) -> Res {
-        let (enc, m, want, x) = c;
+        let (enc, m, want) = c;
         let Some(pol) = self.policy.filter(|&p| want.has(p) && enc.options > 0) else {
             return Ok(());
         };
@@ -368,14 +370,7 @@ impl Mlp3 {
         }
         let acc = &mut w.acc[..n * dopt];
         ke(l.opt_enc.acc(lv, opt_in, n, acc))?;
-        let rows = l.opt_table.rows();
-        if rows > 0 {
-            let at = At::default();
-            for (j, a) in acc.chunks_exact_mut(dopt).enumerate() {
-                let (k, v) = option_key(&at, x, j, enc.objects);
-                ke(l.opt_table.add(lv, option_row(k, v, rows), a))?;
-            }
-        }
+        add_opt(&w.keys[..enc.objects], acc)?;
         ke(requant(lv, acc, l.opt_enc.mult, l.opt_enc.shift, opt_h))?;
         opt_g.fill(0);
         let osum = &mut w.tc[..dopt];
@@ -410,6 +405,34 @@ impl Mlp3 {
         ke(head.acc(lv, pol1_h, n, out_pol))?;
         rescale_policy_logits(out_pol, head.shift);
         w.tb = tmp;
+        Ok(())
+    }
+
+    fn add_opt_view(
+        &self,
+        v: &SeatView<'_>,
+        p: Option<&Pending<'_>>,
+        keys: &[i32],
+        acc: &mut [i32],
+    ) -> Res {
+        let rows = self.l.opt_table.rows();
+        let (Some(p), true) = (p, rows > 0) else {
+            return Ok(());
+        };
+        let opts = v.options(p).map_err(|_| EvalError::Obs)?;
+        let opt_facts = v.facts().or(p.facts);
+        for (a, acc_row) in opts.iter().zip(acc.chunks_exact_mut(self.l.cfg.d_opt)) {
+            let key = match a.subject {
+                Named::Object(i) => keys.get(usize::from(i)).copied().unwrap_or(0),
+                Named::Card { card, .. } => opt_facts.map_or(0, |f| f.key(card)),
+                _ => 0,
+            };
+            let verb = (a.class, a.ability, a.face, a.mode);
+            ke(self
+                .l
+                .opt_table
+                .add(self.level, option_row(key, verb, rows), acc_row))?;
+        }
         Ok(())
     }
 
@@ -449,7 +472,64 @@ impl Mlp3 {
         }
         self.encode_board(enc, &mut w)?;
         let m = self.trunk((&game, enc, want), &mut w, out)?;
-        self.pol((enc, m, want, x), &mut w, out)
+        let rows = self.l.opt_table.rows();
+        let add_opt = |_: &[i32], acc: &mut [i32]| -> Res {
+            if rows > 0 {
+                let at = At::default();
+                for (j, a) in acc.chunks_exact_mut(self.l.cfg.d_opt).enumerate() {
+                    let (k, v) = option_key(&at, x, j, enc.objects);
+                    ke(self.l.opt_table.add(self.level, option_row(k, v, rows), a))?;
+                }
+            }
+            Ok(())
+        };
+        self.pol((enc, m, want), add_opt, &mut w, out)
+    }
+
+    fn eval_view_impl(
+        &self,
+        v: &SeatView<'_>,
+        p: Option<&Pending<'_>>,
+        want: Heads,
+        s: &mut Scratch,
+        out: &mut Out<'_>,
+    ) -> Res<usize> {
+        self.info.check_call(want, s, out)?;
+        let mut w = Work::new(s, &self.l.cfg)?;
+        let mut game = [0u8; GAME3_DIM];
+        let reads_facts = !self.l.cfg.keyed() && self.info.front != FRONT_NO_FACTS;
+        let facts = reads_facts
+            .then(|| {
+                v.facts()
+                    .or_else(|| p.and_then(|p| p.facts))
+                    .or(self.facts.as_deref())
+            })
+            .flatten();
+        let mut out_v3 = OutV3 {
+            game: &mut game,
+            seats: w.seats,
+            objects: w.objs,
+            groups: w.groups,
+            options: w.opts,
+            opt_refs: w.refs,
+            opt_seats: w.oseats,
+        };
+        let mut e3 = w.edges.as_v3();
+        let e = self.l.cfg.edges_enabled().then_some(&mut e3);
+        let enc =
+            encode_view_v3_with_edges(v, p, facts, &mut out_v3, e).map_err(|_| EvalError::Obs)?;
+        if self.l.cfg.keyed() {
+            write_view_card_keys(v, enc.objects, &mut w.keys[..enc.objects]);
+        }
+        self.encode_board(enc, &mut w)?;
+        let m = self.trunk((&game, enc, want), &mut w, out)?;
+        self.pol(
+            (enc, m, want),
+            |keys, acc| self.add_opt_view(v, p, keys, acc),
+            &mut w,
+            out,
+        )?;
+        Ok(enc.options)
     }
 }
 
@@ -459,5 +539,15 @@ impl Model for Mlp3 {
     }
     fn eval(&self, x: &Obs<'_>, want: Heads, s: &mut Scratch, out: &mut Out<'_>) -> Res {
         self.eval_obs(x, NO_OBJ, want, s, out)
+    }
+    fn eval_view(
+        &self,
+        v: &SeatView<'_>,
+        p: Option<&Pending<'_>>,
+        want: Heads,
+        s: &mut Scratch,
+        out: &mut Out<'_>,
+    ) -> Option<Res<usize>> {
+        Some(self.eval_view_impl(v, p, want, s, out))
     }
 }

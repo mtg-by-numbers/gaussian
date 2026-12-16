@@ -230,13 +230,30 @@ pub fn expand_objs_cardlib_view(
     }
 }
 
+/// Writes each listed object's `rows/4` stable card key (`v.facts().key(card)`,
+/// `0` when unknown or unkeyed) into `keys[..objs]` with zero heap allocation.
+pub fn write_view_card_keys(v: &SeatView<'_>, objs: usize, keys: &mut [i32]) {
+    let kf = v.facts();
+    v.for_each_v3_slot(objs, |i, _place, sl, known, _, _| {
+        if i < keys.len() {
+            keys[i] = if known {
+                kf.map_or(0, |f| f.key(sl.card))
+            } else {
+                0
+            };
+        }
+    });
+}
+
 fn copy_attached_edges(objs: usize, attached: &[u16], e: &mut EdgesV3<'_>) {
     for (dst, &h) in e.obj_attached[..objs].iter_mut().zip(&attached[..objs]) {
         *dst = if usize::from(h) < objs { h } else { NO_OBJ };
     }
 }
 
-fn encode_view_v3_with_edges(
+/// [`encode_view_v3_edges`] with `facts` alone: `None` encodes no card fact,
+/// whatever `v` and `p` carry, as a record encoded without them. Zero heap allocation.
+pub fn encode_view_v3_with_edges(
     v: &SeatView<'_>,
     p: Option<&Pending<'_>>,
     facts: Option<&CardFacts>,
