@@ -467,6 +467,9 @@ pub fn apply_entry<G: EmitStore + Source + ?Sized>(
             bit
         }
         routine::UMBRA_ARMOR => regen::apply_umbra(g, ch, rows, at, &e)?,
+        routine::ZONE_REPL if repl_index::everywhere::is_dredge(e.routine) => {
+            zone_redirect::apply_dredge(g, rows, at, &e)?
+        }
         _ => rewrite(g, ch, rows, at, e.routine)?,
     };
     // CR 614.6: a replacement matching destruction itself ("would be destroyed,

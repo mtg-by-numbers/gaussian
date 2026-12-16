@@ -329,11 +329,11 @@ fn has_entries(
         || counters::lists(facts, slot)
         || unearth::unearth_here(facts, slot, si)
         || rebound::here(prog, facts, slot, si)
-        || (visible(prog, facts, ch, si, slot)
-            && piled_defs(prog, (copies, facts.piles), slot, ch, si)
-                .next()
-                .is_some())
-        || everywhere::lists(prog, copies, slot, ch, si)
+        || if visible(prog, facts, ch, si, slot) {
+            piled_defs(prog, (copies, facts.piles), slot, ch, si).any(everywhere::on_battlefield)
+        } else {
+            everywhere::lists(prog, copies, slot, ch, si)
+        }
 }
 
 /// Adds slot `si`'s entries, then its counter rules entries (122.1c,
@@ -355,17 +355,19 @@ fn add_slot(
         }
         .to_u32();
         for def in piled_defs(prog, (copies, facts.piles), slot, ch, si) {
-            b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
+            if everywhere::on_battlefield(def) {
+                b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
+            }
         }
     } else {
-        // CR 113.6: a definition that functions in every zone.
+        // CR 113.6, 702.52a: definitions that function outside the battlefield.
         let src = ObjRef {
             slot: si as u16,
             incarnation: slot.incarnation,
         }
         .to_u32();
         for def in everywhere::defs_of(prog, copies, slot, ch, si) {
-            if everywhere::is(def) {
+            if everywhere::active_off_bf(def, slot) {
                 b.add(&entry_of(def, src, NIL), def.zq, Some(si))?;
             }
         }
@@ -620,11 +622,12 @@ fn lists(prog: &dyn Program, facts: &Facts<'_>, (chars, copies): (&[u8], bool), 
             || counters::lists(facts, slot)
             || unearth::unearth_here(facts, slot, si)
             || rebound::here(prog, facts, slot, si)
-            || (visible(prog, facts, chars, si, slot)
-                && piled_defs(prog, (copies, facts.piles), slot, chars, si)
-                    .next()
-                    .is_some())
-            || everywhere::lists(prog, copies, slot, chars, si)
+            || if visible(prog, facts, chars, si, slot) {
+                piled_defs(prog, (copies, facts.piles), slot, chars, si)
+                    .any(everywhere::on_battlefield)
+            } else {
+                everywhere::lists(prog, copies, slot, chars, si)
+            }
     })
 }
 

@@ -48,23 +48,26 @@ pub fn numbering_ok<G: Source + ?Sized, D: Buffer + ?Sized>(
             && !lost(si)
             && let Some((card, face)) = chars::ability_face(prog, copies, slot, ch.chars, si)
         {
-            for def in defs(prog, card, face) {
+            for def in defs(prog, card, face)
+                .iter()
+                .filter(|d| repl_index::everywhere::on_battlefield(d))
+            {
                 if idx.entry(i) != repl_index::entry_of(def, src, NIL) {
                     return false;
                 }
                 i += 1;
             }
-        } else if prog.has_repl_defs()
+        } else if (prog.has_repl_defs() || slot.card >= repl_index::stub::FIRST)
             && slot.zone != gx_state::zone::NONE
             && slot.status & hidden == 0
             && !lost(si)
             && let Some((card, face)) = chars::ability_face(prog, copies, slot, ch.chars, si)
         {
-            // CR 113.6: outside the battlefield, only the definitions that
-            // function in every zone.
+            // CR 113.6, 702.52a: outside the battlefield, definitions that
+            // function in every zone or in the owner's graveyard.
             for def in defs(prog, card, face)
                 .iter()
-                .filter(|d| repl_index::everywhere::is(d))
+                .filter(|d| repl_index::everywhere::active_off_bf(d, slot))
             {
                 if idx.entry(i) != repl_index::entry_of(def, src, NIL) {
                     return false;

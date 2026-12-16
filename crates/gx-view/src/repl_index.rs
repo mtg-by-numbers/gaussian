@@ -192,6 +192,7 @@ pub mod routine {
     pub const UMBRA_ARMOR: u8 = 15;
     /// "All" for [`PREVENT`].
     pub const ALL: u16 = 0xFFF;
+    pub use super::everywhere::DREDGE;
     /// The bits of a [`REPEAT`] argument that make it a token rider: no copy
     /// count reaches them (a `u8`). The rest of the argument is the source
     /// card's rider index, as for [`EXILE_RIDER`].
@@ -300,6 +301,8 @@ pub mod filter {
     pub const RED_SPELL_YOU: u16 = 26;
     /// A red planeswalker permanent you control (CR 306.1, 105.2, 614.1a).
     pub const RED_PLANESWALKER_YOU: u16 = 27;
+    /// Source's owner drawing while the source is in a graveyard (CR 702.52a).
+    pub const GRAVEYARD_OWNER: u16 = 28;
 
     /// The WUBRG bit a colour source filter names, if `f` is one.
     pub const fn colour_bit(f: u16) -> Option<u8> {
@@ -615,7 +618,7 @@ pub fn numbering_in_order<G: Source + ?Sized, D: Buffer + ?Sized>(
             .and_then(|s| {
                 let own =
                     build::piled_defs(prog, (copies, f.piles), s, v.chars, usize::from(r.slot));
-                same::slot_step(own, &idx, n, i, src)
+                same::slot_step(own, s, &idx, n, i, src)
             });
         let Some(step) = step else { return false };
         (i, prev) = (i + step, Some(r.slot));
@@ -699,7 +702,7 @@ pub fn entry_of(def: &ReplDef, source: u32, shield: u16) -> ReplEntry {
         shield,
     };
     e.set_class(chance::build_class(def));
-    e.set_flags(def.flags);
+    e.set_flags(everywhere::entry_flags(def));
     e
 }
 

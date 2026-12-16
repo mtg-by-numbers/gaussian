@@ -368,6 +368,17 @@ stubs! {
         qualifier: super::chance::QUAL_DIE,
         ..def(K::Chance, routine::code(routine::DROP, 0), filter::YOU)
     }];
+    /// Dredge 2: from your graveyard, if you have at least 2 cards in your
+    /// library, you may mill 2 cards and return this card to your hand instead
+    /// of drawing (CR 702.52a; test card set only).
+    DREDGE_TWO = 0xF706, "Stub Dredge Two" => [ReplDef {
+        flags: flags::OPTIONAL,
+        ..def(
+            K::Draw,
+            routine::code(routine::ZONE_REPL, routine::DREDGE | 2),
+            filter::GRAVEYARD_OWNER,
+        )
+    }];
     /// "If this permanent would leave the battlefield for a hand or the
     /// command zone, you may exile it instead" (optional, affected SELF;
     /// CR 614.1a, 616.1; a commander's card replacement beside its 903.9b

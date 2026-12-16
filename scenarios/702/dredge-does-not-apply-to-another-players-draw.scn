@@ -1,0 +1,30 @@
+# Four seats: p1 has a dredge 2 card in p1's graveyard while p2 enters p2's
+# draw step. Dredge replaces only its owner's draws (CR 702.52a), so p2 is
+# offered nothing and draws normally.
+scenario dredge-does-not-apply-to-another-players-draw
+cites 702.52a
+source cr-rule 702.52a
+seats 4
+format commander
+tag keyword replace draw
+[setup]
+card p1 graveyard "Stub Dredge Two" as @dredge
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 upkeep
+priority p2
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+[expect]
+decision p2 priority draw
+zone @dredge graveyard
+count p2 hand 1
+count p2 library 4
+count p1 hand 0
+count p1 library 5
+events Draw 1
