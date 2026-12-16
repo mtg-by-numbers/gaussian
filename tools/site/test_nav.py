@@ -92,9 +92,11 @@ class NavTitles(unittest.TestCase):
         design = next(s for s in sections if s.key == "design")
         bots = next(g for g in design.groups if g.heading == "Bots and policies")
         self.assertEqual(bots.rels(), ["hld/26-policies.md", "policies.md",
-                                       "bot-howto.md", "search-bot.md", "policy-cost.md", "seeding.md"])
+                                       "bot-howto.md", "net-howto.md", "search-bot.md",
+                                       "policy-cost.md", "seeding.md"])
         items = {i.rel: i.label() for i in bots.items}
         self.assertEqual(items["bot-howto.md"], "Writing a bot")
+        self.assertEqual(items["net-howto.md"], "Using and training nets")
         self.assertEqual(items["seeding.md"], "Seeding")
         self.assertEqual(items["policy-cost.md"], "Policy cost")
         self.assertEqual(items["search-bot.md"], "Search bot and nets")

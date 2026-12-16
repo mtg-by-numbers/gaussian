@@ -11,6 +11,7 @@ Six registered baseline policies live in `gx-policy::registry` (`first`, `random
 This page is the consolidated entry point for bots, seeding, state encoding, policy cost and cross-engine parity:
 
 - **[Writing a bot and registering it](bot-howto.md):** the how-to for an author, in the tree and from a crate of your own: a bot that inherits from the default bot, the registry lines and tests, the paired harness, an encoder held to the kit, the evaluation interface and what is still planned.
+- **[Using, training and plugging in a net](net-howto.md):** step-by-step commands to seat a `.gxn` net, record `.gxtrain.zst` corpora and train with `gx-train`, export from PyTorch to `gxnet/2`, implement a custom Rust `Model`/`Arch`, or connect an external GPU/Python model over `UdsBatchClient` or `gx-spellbench`.
 - **[The search bot and its nets](search-bot.md):** the search seat and the nets on main, its knobs and how to run it, which measurements to trust, and the open hypotheses with the experiment that settles each.
 - **[Policies design](hld/26-policies.md):** the `gx-policy` contract, policy-versus-driver boundary, canonical decisions and how gaussian compares with gorge.
 - **[Seeding](seeding.md):** the stateless SplitMix64 decision-seed primitive, domain-separation tags, golden vectors and instruction cost per draw.

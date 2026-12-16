@@ -33,7 +33,7 @@ Every command and listing on this page was run at commit `d2a0409e3` (track B's 
 | a seat at a served table | yes, as `native-<name>` | no |
 | a name in a run file | yes: `[[seat]] policy = "<name>"`, once the name is in the registry ([A6](#a6-where-else-the-name-works)) | yes: build a `Policies` and pass it to the runner's `RunFile::read` and `execute` |
 | your own encoder, held to the kit | yes | yes: the encoder registry is a value you build |
-| a net | a bot that holds its weights; no model trait or net file yet | the same |
+| a net | `gx_infer::Model` and `gxnet/2` (`mlp/1`, `mlp/2`, `attn/1`) or `UdsBatchClient` ([Using and training nets](net-howto.md)) | the same, plus custom `Arch` in `Archs` |
 
 The seams that turn each remaining "no" into a "yes" are designed and not built ([the planned seam](#the-planned-seam)).
 
@@ -458,14 +458,11 @@ At commit `d2a0409e3`, a table loop of its own made those calls, printed `encode
 mybot/tally resolves at hash 42e7e07fb4d8008d` and checked 52 seat views with no failure. The kit needs the counting allocator, which is the
 `gx_alloc::install!();` line at the top of `main.rs`.
 
-### B6. A net, today
+### B6. A net, on main
 
-gaussian has no model trait and no net file loader yet ([plugging into the evaluation interface](#plugging-into-the-evaluation-interface)).
-What works today is a bot that holds its weights: it encodes inside `choose` into a buffer
-of fixed size, scores the rows and answers the best one. `src/linear.rs` is a struct with
-the default bot (`inner`) and `weights: [i32; W]`, one weight per column of an option row
-of the reference encoder (`W` is `gx_encode::rows::OPTION_W`, and `ROWS` is 1,024, the most
-rows it writes). Its `Info`, `reset` and constructor are `berserk`'s; this is its `choose`:
+The `Model` trait (`gx_infer::Model`), the `gxnet/2` loader (`gx_infer::load`), built-in architectures (`uniform/1`, `mlp/1`, `mlp/2`, `attn/1`), the model conformance kit (`gx_infer::kit::check`) and the CPU trainer (`gx-train`) are all on main; [Using and training nets](net-howto.md) walks through seating an existing `.gxn`, training a built-in net, exporting from PyTorch, implementing a custom `Arch`, and attaching a GPU/Python model over `UdsBatchClient` or `gx-spellbench`.
+
+If you instead want a minimal inline linear scorer inside a `Policy` with no net file at all, `src/linear.rs` shows the shape: a struct holding the default bot (`inner`) and `weights: [i32; W]`, one weight per column of an option row of the reference encoder (`W` is `gx_encode::rows::OPTION_W`, and `ROWS` is 1,024, the most rows it writes). Its `Info`, `reset` and constructor are `berserk`'s; this is its `choose`:
 
 ```rust
 fn choose(&mut self, v: &SeatView<'_>, p: &Pending<'_>, cx: &Ctx) -> u16 {
@@ -512,7 +509,7 @@ hidden cards, a set of named signals, and a mixer
 | `SeatEncoder`, `Schema`, `Registry`, the conformance kit, the reference encoder `rows/1` | on main | [Encoders](hld/22-encoders.md) |
 | `NetHeader`: a net names its encoder and schema hash, checked at load | on main, types only | `crates/gx-infer/src/net.rs` |
 | Leaf evaluator: seven signals, the `fixed` mixer, the `shares` normaliser; belief reserved | on main | `crates/gx-search/src/eval.rs`, [the leaf evaluator](search-bot.md#the-leaf-evaluator) |
-| The `Model` trait, the `gxnet/2` file, `mlp/1` and `attn/1`, the trainer | on main | `crates/gx-infer`, `crates/gx-train`, [nets](search-bot.md#nets-the-model-contract) |
+| The `Model` trait, the `gxnet/2` file, `mlp/1`, `mlp/2`, `attn/1`, the trainer | on main | `crates/gx-infer`, `crates/gx-train`, [Using and training nets](net-howto.md) |
 | Net as a search leaf signal and prior; `[seat.eval]` keys | on main, opt-in | [runs/README.md](../runs/README.md#search-settings) |
 
 **What works today: your own encoder.** Implement `SeatEncoder`, describe its output in a
@@ -537,10 +534,7 @@ interface with today's hand-written leaf as its first body.
 
 ## The planned seam
 
-Nothing below is on main, and nothing here has a date: the model trait, the net file and the
-evaluator (which remove B6's hand-held weights; the [roadmap](roadmap.md) has the rows), and
-an adapter for a bot written against another engine's own decision interface (which removes
-porting such a bot to `Policy` by hand).
+Still planned with no date: pluggable heuristic signals, custom mixers and belief models in the evaluator registry (beyond the built-in seven signals, `fixed` mixer and `net:<head>` slots), and an adapter for a bot written against another engine's own decision interface (which removes porting such a bot to `Policy` by hand). The `Model` trait, `gxnet/2` loader and `Archs` registry are already on main ([Using and training nets](net-howto.md)).
 
 <details>
 <summary>Where it lives</summary>
