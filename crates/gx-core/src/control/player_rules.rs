@@ -125,14 +125,22 @@ fn walk<G: EmitStore + ?Sized>(
     seat: u8,
     mut each: impl FnMut(u16, (u16, u8), &[PlayerRule]),
 ) {
-    let copies = chars::copies(v.ce_orders);
     let r = g.regions();
-    let bf = zone::battlefield(r.n);
-    for &si in zone::segment(r.order, r.zones, r.index, bf) {
+    let seg = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+    if seg.is_empty() {
+        return;
+    }
+    let copies = chars::copies(v.ce_orders);
+    let mask = (!copies)
+        .then(|| prog.card_masks().map(|m| m.player_rules))
+        .flatten();
+    for &si in seg {
         let Some(s) = r.slots.get(usize::from(si)) else {
             break;
         };
-        if s.status & status::PHASED_OUT != 0 {
+        if s.status & status::PHASED_OUT != 0
+            || mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, s.card))
+        {
             continue;
         }
         let idx = usize::from(si);

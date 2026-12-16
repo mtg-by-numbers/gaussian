@@ -44,14 +44,9 @@
 //! when it leaves the stack. A mark is an `ObjRef`, so it dies with its
 //! object (CR 400.7); a per-turn one, so it dies with the turn (CR 514.2).
 //!
-//! Cost: with no casting record in the program (`has_casting` false) and no
-//! live mark, one bitmap word test per listing (the engine's links pool).
-//! With casting records, one walk of the seat's graveyard per listing, and
-//! the printed cast's tests for the cards that have a flashback or yard
-//! record; with live marks, one pass over the pool's used rows and a test
-//! per marked card. A per-seat bit "its graveyard holds a card with a
-//! record", kept by the `ZoneMove` fold, would make the walk free when it
-//! holds none.
+//! Cost: with no casting record (`has_casting` false) and no live mark, one
+//! bitmap test per listing; otherwise graveyard/mark/permit scans filtered by
+//! `CardMasks::yard_cast`.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
@@ -305,27 +300,30 @@ fn next_slot(mut walks: [&mut SlotWalk; 4]) -> Option<(u16, [bool; 4])> {
     Some((least, hit))
 }
 
-/// Adds to `walk` the graveyard slots of `seat` whose card has a casting
-/// record of the two graveyard permissions. `casting` is the program's
-/// `has_casting`, read once by the caller, and `has_aftermath` is read once
-/// here: program facts, not read again per card.
+/// Adds `seat`'s graveyard slots with a casting record or aftermath to `walk`.
 fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     casting: bool,
     walk: &mut SlotWalk,
 ) {
-    let prog = cx.env.derive.prog;
-    let after = prog.has_aftermath();
     let r = cx.g.regions();
-    for &s in zone::segment(
+    let yard = zone::segment(
         r.order,
         r.zones,
         r.index,
         zone::graveyard(usize::from(seat)),
-    ) {
+    );
+    if yard.is_empty() {
+        return;
+    }
+    let prog = cx.env.derive.prog;
+    let mask = prog.card_masks().map(|m| m.yard_cast);
+    let after = prog.has_aftermath();
+    for &s in yard {
         let record = r.slots.get(usize::from(s)).is_some_and(|x| {
             x.status & (status::TOKEN | status::COPY) == 0
+                && !mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, x.card))
                 && ((casting
                     && chars::casting_active(prog, x.card, 0).any(|c| {
                         c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.legged()
