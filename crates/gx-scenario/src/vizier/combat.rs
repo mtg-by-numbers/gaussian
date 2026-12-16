@@ -21,6 +21,7 @@ impl Driver<'_> {
         by: usize,
         attackers: &[(String, Option<Target>)],
         at: &Target,
+        bands: &[Vec<String>],
         hold: bool,
     ) -> Result<(), Refusal> {
         self.blockers_declared = false;
@@ -43,6 +44,7 @@ impl Driver<'_> {
             }
             let prep = self.begin_pay(idx, by)?;
             self.done(by, "attackers", Verb::Attack)?;
+            self.announce_bands(by, bands)?;
             manual = prep.is_some();
             if prep.is_some() {
                 self.finish_or_resolve(idx, prep, None)?;
@@ -62,6 +64,24 @@ impl Driver<'_> {
         } else {
             self.finish_combat()
         }
+    }
+
+    /// The band choice that follows the declaration (CR 508.1e): each band's
+    /// members one at a time, `done` closing it, then `done` once more when
+    /// the engine still offers a band after the last one written.
+    fn announce_bands(&mut self, by: usize, bands: &[Vec<String>]) -> Result<(), Refusal> {
+        let done = || Arg::Word("done".into());
+        for band in bands {
+            for x in band {
+                let h = self.handle(x)?;
+                self.apply(by, Verb::Attack, vec![Arg::Word("band".into()), h])?;
+            }
+            self.apply(by, Verb::Attack, vec![Arg::Word("band".into()), done()])?;
+        }
+        if !bands.is_empty() && self.read()?.decision == Some((by as u8, "choose")) {
+            self.apply(by, Verb::Attack, vec![Arg::Word("band".into()), done()])?;
+        }
+        Ok(())
     }
 
     /// The player an attack at `t` is made against: the player itself, or a

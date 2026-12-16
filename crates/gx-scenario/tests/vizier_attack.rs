@@ -99,3 +99,37 @@ fn a_target_that_is_not_a_permanent_is_illegal() {
     let (code, out) = once(&st, "A attack [$x -> $z] at B hold;");
     assert_eq!(code, Code::Illegal, "{out}");
 }
+
+/// A creature with banding (CR 702.22a).
+const BANDER: &str = "543af1f4-f93f-4c7f-a067-ad2db599a4ae";
+
+fn bands(ids: &[(&str, &str)]) -> String {
+    ids.iter()
+        .map(|(id, a)| card(id, a, "A", ""))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `band [..]` announces the band after the declaration (CR 508.1e, 702.22c):
+/// one with banding and one without may form it, and the attack is legal.
+#[test]
+fn a_band_of_a_bander_and_a_plain_creature_is_announced() {
+    if !have_release() {
+        return;
+    }
+    let st = bands(&[(BANDER, "a"), (BEAR, "b")]);
+    let (code, out) = run(&st, "A attack [$a, $b] at B band [$a, $b] hold;");
+    assert_eq!(code, Code::Legal, "{out}");
+}
+
+/// Two creatures without banding cannot form a band (CR 702.22c), so the
+/// engine does not offer the choice and the case is illegal.
+#[test]
+fn a_band_without_banding_is_illegal() {
+    if !have_release() {
+        return;
+    }
+    let st = bands(&[(BEAR, "a"), (BEAR, "b")]);
+    let (code, out) = once(&st, "A attack [$a, $b] at B band [$a, $b] hold;");
+    assert_eq!(code, Code::Illegal, "{out}");
+}

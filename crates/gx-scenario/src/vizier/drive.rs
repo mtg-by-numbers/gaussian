@@ -353,8 +353,9 @@ impl Driver<'_> {
                 by,
                 attackers,
                 at: target,
+                bands,
                 hold,
-            } => self.attack(at, *by, attackers, target, *hold),
+            } => self.attack(at, *by, attackers, target, bands, *hold),
             Act::Block { by, pairs, .. } => self.block(at, *by, pairs),
             Act::Assign {
                 by,
