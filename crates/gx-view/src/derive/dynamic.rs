@@ -92,7 +92,6 @@ pub fn fresh_or_answered<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
 
 /// Whether the views `need` are fresh, [`dirty`] said no, and nothing it
 /// depends on was written since: a pull has nothing to do.
-#[cold]
 fn answered<D: Buffer + ?Sized>(d: &D, need: u8, active: Option<u8>) -> bool {
     let v = d.view();
     let mask = v.view_generation(super::FRESH_WORD);
@@ -110,7 +109,6 @@ fn answered<D: Buffer + ?Sized>(d: &D, need: u8, active: Option<u8>) -> bool {
 
 /// [`super::pull`] beside a live dynamic condition (CR 611.3a). Out of line, so a
 /// board with none pays the one test that sends it here.
-#[cold]
 #[inline(never)]
 pub(super) fn pull<G, D, P, W>(
     g: &G,
@@ -279,7 +277,7 @@ pub(super) fn take_read(parts: &mut Parts<'_>, f: &Facts<'_>, prog: &dyn Program
 const TAKING: u32 = crate::chars::seed::WIDEN | crate::ce::head::special::DYNAMIC;
 
 /// [`take_read`] beside an entry or a condition that may widen a walk.
-#[cold]
+#[inline(never)]
 fn take(parts: &mut Parts<'_>, f: &Facts<'_>, prog: &dyn Program) {
     crate::ce::set_walked_left(parts.ce_orders, f.left);
     let codes = crate::ce::dyn_codes(parts.ce_orders);
@@ -334,7 +332,6 @@ pub(crate) fn history_moved(dr: &DerivedRegions<'_>, ce_orders: &[u8], n_seats: 
 /// other facet counts on a slot a condition can read: not on one that was in
 /// a zone no condition reads when `chars` was committed and still is
 /// ([`crate::chars::seed::unread`]).
-#[cold]
 #[inline(never)]
 pub(crate) fn dirty(
     dr: &DerivedRegions<'_>,
@@ -350,13 +347,13 @@ pub(crate) fn dirty(
     if r.always {
         return true;
     }
-    let zones = zones(ce_orders, ents);
-    if r.slot != 0
-        && super::any_dirty(dr, r.slot, |si| {
+    if r.slot != 0 {
+        let zones = zones(ce_orders, ents);
+        if super::any_dirty(dr, r.slot, |si| {
             !crate::chars::seed::unread(f, chars, zones, si)
-        })
-    {
-        return true;
+        }) {
+            return true;
+        }
     }
     if r.own != 0 && super::any_dirty(dr, r.own, |si| crate::ce::status_source(f, prog, si)) {
         return true;
@@ -405,7 +402,6 @@ fn life_dirty(
 /// [`dyn_code`] facets is dirty and `mask` already covers `need`, delegates to
 /// [`refresh_closure`] when only non-dynamic views are stale, and otherwise
 /// refreshes `ce` first and then the rest of `need`.
-#[cold]
 #[inline(never)]
 pub(super) fn refresh(
     facts: &Facts<'_>,
