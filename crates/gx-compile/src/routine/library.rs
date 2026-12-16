@@ -14,6 +14,7 @@
 //! | `LookTake`, `RevealUntil`, `RevealFound` | [`look`]'s | 701.20, 401.4 |
 //! | `Hideaway` | [`hidden`]'s (brief M1T-10) | 702.75a |
 //! | `SplitFound { take, to, rest }` | [`split_found`]'s: a look's choice of `take` among the found cards, then two puts | 701.23a, 400.6 |
+//! | `SeparateSet { set, chooser, chosen, other }` | [`pile_set`]'s: a set of any zone separated by the controller, a player chooses a pile, each pile's fate | 700.3 |
 //! | `ExileTop { player, n }` | `TAKE_TOP sN, seat, n`; `MOVE_SET sN, #(exile, in library order), #3` | 401.1, 406.1, 406.2, 608.2c |
 //!
 //! `SEARCH`'s counts ride in its result register (`max | min << 8`, loaded
@@ -36,6 +37,7 @@
 
 pub(in crate::routine) mod look;
 mod pair;
+mod pile_set;
 mod piles;
 
 use super::{Compiled, Text, each_obj, each_seat, filter_ref, filter_ref_regs, hidden, player};
@@ -283,6 +285,7 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Library::RevealTop { player, n } => super::reveal_top::line(player, *n, c, t)?,
         Library::PutAttacking { .. } => put_attacking(x, c, t)?,
         Library::RevealPiles { .. } | Library::RevealPilesChosen { .. } => piles::of(x, c, t)?,
+        Library::SeparateSet(s) => pile_set::of(s, c, t)?,
     }
     Ok(())
 }

@@ -50,16 +50,16 @@ const KINDS_OF: [&str; 8] = [
     "SequenceEnd::Bottom",
 ];
 
-fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
+pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }
 
-fn obj(members: Vec<(&str, Value)>) -> Value {
+pub(super) fn obj(members: Vec<(&str, Value)>) -> Value {
     Value::Obj(members.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
 
 /// `(result, operation kind, operation arguments)` of an `Effect` instruction.
-fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
+pub(super) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
     if kind(inst) != Some("Effect") {
         return None;
     }
@@ -68,7 +68,7 @@ fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
     Some((a.get("result").and_then(Value::int), kind(op)?, args(op)))
 }
 
-fn is_you(v: &Value) -> bool {
+pub(super) fn is_you(v: &Value) -> bool {
     kind(v) == Some("AbilityController")
 }
 
@@ -102,7 +102,7 @@ fn revealed(inst: &Value) -> Option<(i64, i64)> {
 }
 
 /// Whether `v` is one of your opponents.
-fn is_opponent(v: &Value) -> bool {
+pub(super) fn is_opponent(v: &Value) -> bool {
     kind(v) == Some("OneOf")
         && kind(args(v)) == Some("OpponentsOf")
         && is_you(field(args(v), "args"))
@@ -211,17 +211,22 @@ fn rewrite(ins: &[Value]) -> Option<Vec<Value>> {
 
 /// `v` with every `instructions` array (at any depth) rewritten; `None` when nothing matched.
 fn walk(v: &Value) -> Option<Value> {
+    walk_by(v, rewrite)
+}
+
+/// [`walk`] with the rewrite of an instruction array another lane's.
+pub(super) fn walk_by(v: &Value, rw: fn(&[Value]) -> Option<Vec<Value>>) -> Option<Value> {
     match v {
         Value::Obj(m) => {
             let mut out = m.clone();
             let mut changed = false;
             for (k, x) in &mut out {
-                let inner = walk(x);
+                let inner = walk_by(x, rw);
                 let base = inner.as_ref().unwrap_or(x);
                 let again = (k == "instructions")
                     .then(|| base.arr())
                     .flatten()
-                    .and_then(rewrite);
+                    .and_then(rw);
                 if let Some(new) = again {
                     *x = Value::Arr(new);
                     changed = true;
@@ -236,7 +241,7 @@ fn walk(v: &Value) -> Option<Value> {
             let mut out = xs.clone();
             let mut changed = false;
             for x in &mut out {
-                if let Some(new) = walk(x) {
+                if let Some(new) = walk_by(x, rw) {
                     *x = new;
                     changed = true;
                 }

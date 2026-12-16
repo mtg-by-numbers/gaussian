@@ -88,33 +88,12 @@ fn line(
     let r = t.reg()?;
     t.lines.push(format!("TAKE_TOP s1, ctx.controller, #{n}"));
     each_in(1, r, &format!("REVEAL {{o}}, #{ALL}"), t);
-    let (mask, tmp, pow, cand) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
-    // The seats other than the controller: 255 - 2^controller.
-    t.lines.push(format!("LOAD r{pow}, #1"));
-    for k in 1..SEATS {
-        t.lines.push(format!("LT r{tmp}, ctx.controller, #{k}"));
-        t.lines.push(format!("LOAD r{mask}, #1"));
-        t.lines.push(format!("SUB r{mask}, r{mask}, r{tmp}"));
-        t.lines.push(format!("MUL r{mask}, r{mask}, r{pow}"));
-        t.lines.push(format!("ADD r{pow}, r{pow}, r{mask}"));
-    }
-    t.lines.push(format!("LOAD r{cand}, #255"));
-    t.lines.push(format!("SUB r{cand}, r{cand}, r{pow}"));
-    // The controller chooses one of them; CHOOSE_SEAT's `who` packs chooser, min 1, max 1.
-    t.lines.push(format!("LOAD r{tmp}, #256"));
-    t.lines.push(format!("MUL r{tmp}, r{tmp}, #257"));
-    t.lines.push(format!("ADD r{tmp}, r{tmp}, ctx.controller"));
-    t.lines
-        .push(format!("CHOOSE_SEAT r{mask}, r{cand}, r{tmp}"));
-    let none = t.pc();
-    t.lines.push(String::new());
-    // The picked mask 2^s becomes the seat s: 7 less the seats whose bit is above it.
-    let seat = pow;
-    t.lines.push(format!("LOAD r{seat}, #{}", SEATS - 1));
-    for k in 1..SEATS {
-        t.lines.push(format!("LT r{tmp}, r{mask}, #{}", 1u32 << k));
-        t.lines.push(format!("SUB r{seat}, r{seat}, r{tmp}"));
-    }
+    let Opponent {
+        mask,
+        tmp,
+        seat,
+        none,
+    } = opponent(t)?;
     // CR 700.3: the separator is an opponent; the wrong compile separates it yourself.
     let (separator, chooser) = actors(roles, seat);
     let any = filter_ref(c, &Filter::Any, t.st)?;
@@ -155,4 +134,54 @@ fn line(
         *l = format!("JUMP_IF_NOT r{mask}, #{end}");
     }
     Ok(())
+}
+
+/// The registers of [`opponent`].
+pub(super) struct Opponent {
+    /// The register holding the picked seat's bit (`2^seat`, 0 when no opponent is left).
+    pub mask: u8,
+    /// A scratch register, free to reuse.
+    pub tmp: u8,
+    /// The register holding the picked opponent's seat.
+    pub seat: u8,
+    /// The line the caller patches with a jump to its end when no opponent is left.
+    pub none: usize,
+}
+
+/// The controller picks one of the other seats (`CHOOSE_SEAT` over `255 - 2^controller`, the
+/// picked mask turned to its seat by seven `LT`/`SUB` steps; CR 700.3, 800.4a).
+pub(super) fn opponent(t: &mut Text<'_>) -> Result<Opponent, Refusal> {
+    let (mask, tmp, pow, cand) = (t.reg()?, t.reg()?, t.reg()?, t.reg()?);
+    // The seats other than the controller: 255 - 2^controller.
+    t.lines.push(format!("LOAD r{pow}, #1"));
+    for k in 1..SEATS {
+        t.lines.push(format!("LT r{tmp}, ctx.controller, #{k}"));
+        t.lines.push(format!("LOAD r{mask}, #1"));
+        t.lines.push(format!("SUB r{mask}, r{mask}, r{tmp}"));
+        t.lines.push(format!("MUL r{mask}, r{mask}, r{pow}"));
+        t.lines.push(format!("ADD r{pow}, r{pow}, r{mask}"));
+    }
+    t.lines.push(format!("LOAD r{cand}, #255"));
+    t.lines.push(format!("SUB r{cand}, r{cand}, r{pow}"));
+    // The controller chooses one of them; CHOOSE_SEAT's `who` packs chooser, min 1, max 1.
+    t.lines.push(format!("LOAD r{tmp}, #256"));
+    t.lines.push(format!("MUL r{tmp}, r{tmp}, #257"));
+    t.lines.push(format!("ADD r{tmp}, r{tmp}, ctx.controller"));
+    t.lines
+        .push(format!("CHOOSE_SEAT r{mask}, r{cand}, r{tmp}"));
+    let none = t.pc();
+    t.lines.push(String::new());
+    // The picked mask 2^s becomes the seat s: 7 less the seats whose bit is above it.
+    let seat = pow;
+    t.lines.push(format!("LOAD r{seat}, #{}", SEATS - 1));
+    for k in 1..SEATS {
+        t.lines.push(format!("LT r{tmp}, r{mask}, #{}", 1u32 << k));
+        t.lines.push(format!("SUB r{seat}, r{seat}, r{tmp}"));
+    }
+    Ok(Opponent {
+        mask,
+        tmp,
+        seat,
+        none,
+    })
 }
