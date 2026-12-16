@@ -20,6 +20,9 @@ group! {
     /// counter from blocking, not only the objects of its set (wrong, CR 702.98a,
     /// 611.3a).
     UnleashBarAnySeat,
+    /// A grant whose amount reads its granter (its toughness, its counters)
+    /// compiles as one counter (wrong, CR 614.1c, 208.1, 122.1).
+    GranterAmountDropped,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -56,6 +59,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.98a", "611.3a"],
         &["another-seats-dog-is-not-asked-and-not-barred-by-the-granter"],
     ),
+    (
+        M::GranterAmountDropped,
+        &["614.1c", "614.12"],
+        &[
+            "a-real-granter-adds-its-toughness-in-counters-to-the-creatures-entering-after-it",
+            "a-real-granter-adds-as-many-counters-as-it-has-to-the-creatures-entering-after-it",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -67,6 +78,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GrantedChoiceDropped, "gx-compile::enter"),
     (M::UnleashBarDropped, "gx-compile::enter"),
     (M::UnleashBarAnySeat, "gx-compile::enter"),
+    (M::GranterAmountDropped, "gx-compile::enter"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -76,5 +88,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::GrantedChoiceDropped => "granted-choice-dropped",
         M::UnleashBarDropped => "granted-unleash-bar-dropped",
         M::UnleashBarAnySeat => "granted-unleash-bar-any-seat",
+        M::GranterAmountDropped => "granter-amount-dropped",
     }
 }
