@@ -63,6 +63,7 @@ pub(super) fn refuse<T>(k: &C) -> Result<T, Refusal> {
         C::DefenderHasMostLife => "DefenderHasMostLife",
         C::DefenderCount(..) => "DefenderCount",
         C::MaxSpeed(_) => "MaxSpeed",
+        C::AttacksEnchanted(_) => "AttacksEnchanted",
         C::DayNight(_) => "DayNight",
         C::FlipWon => "FlipWon",
         C::TributeNotPaid => "TributeNotPaid",

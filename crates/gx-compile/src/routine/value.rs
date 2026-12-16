@@ -55,7 +55,14 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
             format!("r{r}")
         }
         PlayerRef::ActivePlayer => "ctx.active".into(),
-        // CR 303.4: "enchanted player" is read by a trigger's own player set only.
+        // CR 303.4, 701.3a: "enchanted player" of the source Aura, the seat it is
+        // attached to; any other object keeps its refusal.
+        PlayerRef::EnchantedBy(ObjRef::Source) => {
+            let r = t.reg()?;
+            t.lines
+                .push(format!("GET r{r}, ctx.self, #{}", prop::ENCHANTED_PLAYER));
+            format!("r{r}")
+        }
         PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
         PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {

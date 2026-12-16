@@ -45,6 +45,9 @@ pub(super) fn cond(
     if let TriggerEvent::AttacksPlayer { attackers, min } = ev {
         return per_player(attackers, *min, cond::ATTACKERS_ON_PLAYER, (got, bits), st);
     }
+    if let TriggerEvent::AttacksEnchantedPlayer { attackers, min } = ev {
+        return per_player(attackers, *min, cond::ATTACKERS_ON_PLAYER, (got, bits), st);
+    }
     if let TriggerEvent::AttacksEachDefender {
         attackers,
         min,

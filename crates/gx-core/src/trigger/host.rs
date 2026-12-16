@@ -61,8 +61,27 @@ pub(super) fn ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 /// when `source` is gone or attached to no player.
 #[cold]
 #[inline(never)]
-fn enchanted_seat<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> Option<u8> {
+pub(super) fn enchanted_seat<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> Option<u8> {
     let slots = &*g.regions().slots;
     let si = gx_state::store::resolve(slots, gx_state::store::ObjRef::from_u32(source))?;
     gx_state::event::emit::host_seat(slots.get(usize::from(si))?.attached)
+}
+
+/// Whether the `DeclareAttacker` event at `at` attacks the player `e`'s source
+/// is attached to (CR 508.3b, 303.4, 701.3a): a seat target, never a planeswalker
+/// or a battle (CR 508.1b).
+pub(super) fn attacked_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    e: &TrigEntry,
+    at: &super::Seen<'_>,
+) -> bool {
+    // Engine point (CR 508.3b): wrong, an attack on any player.
+    if gx_state::mutant::on("curse-attack-any-player") {
+        return true;
+    }
+    let Some(super::attack::Defender::Seat(s)) = super::attack::defender_of(g, d, at) else {
+        return false;
+    };
+    enchanted_seat(g, e.source) == Some(s)
 }
