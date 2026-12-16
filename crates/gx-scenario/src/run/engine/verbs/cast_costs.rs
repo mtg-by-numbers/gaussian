@@ -408,10 +408,22 @@ impl<G: Layout> Game<G> {
         &mut self,
         costs_only: bool,
     ) -> Result<bool, Refusal> {
-        Ok(match self.pending_kind()? {
-            Some((FrameKind::Cast, cast::stage::COSTS)) => true,
-            Some((FrameKind::Activate, activate::stage::COSTS)) => costs_only,
-            Some((FrameKind::Cast, cast::stage::MANA)) => !costs_only,
+        let Some(dec) = self.pending()? else {
+            return Ok(false);
+        };
+        let r = self.g.regions();
+        let Some(f) = frame_at(r.frames, r.control.used, dec.frame) else {
+            return Ok(false);
+        };
+        Ok(match (f.kind, f.pc) {
+            (FrameKind::Cast, cast::stage::COSTS) => true,
+            (FrameKind::Activate, activate::stage::COSTS) => costs_only,
+            // CR 702.122a, 702.171a: a crew or saddle pick list is a `Choose`
+            // frame over an `Activate` frame in its cost stage.
+            (FrameKind::Choose, _) => {
+                costs_only && activate::progress(r.frames, r.control.used, f).is_some()
+            }
+            (FrameKind::Cast, cast::stage::MANA) => !costs_only,
             _ => false,
         })
     }
