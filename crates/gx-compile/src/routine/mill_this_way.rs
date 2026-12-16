@@ -245,6 +245,21 @@ pub(super) fn move_matching(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    if d == Destination::LibraryBottomRandom {
+        // CR 401.4, 400.7, 608.2c: collect the remaining cards and move them
+        // to the bottom of their owner's library in a random order (position 4).
+        if t.batched {
+            return Err(sacrifice::THIS_WAY.into());
+        }
+        let tmp = sacrifice::free_set(t, "move matching")?;
+        t.lines.push(format!("SET_OP s{tmp}, s{tmp}, #0"));
+        each_moved(k, f, false, c, t, |o| format!("SET_ADD s{tmp}, {o}, #0"))?;
+        c.library = true;
+        // Wrong compile (mutant `exiled-rest-top-of-library`): put the rest on top.
+        let zone = u16::from(!crate::toggle::on("exiled-rest-top-of-library")) * 1024;
+        t.lines.push(format!("MOVE_SET s{tmp}, #{zone}, #0"));
+        return Ok(());
+    }
     let op = dest::move_op(d, c)?;
     each_moved(k, f, !t.batched, c, t, |o| op.replace("{o}", o))
 }

@@ -520,6 +520,9 @@ impl Program for RealBook {
     fn repl_filter(&self, card: u16, f: u8, k: u16) -> Option<&gx_prog::filter::Filter> {
         replace::filter(&self.rows, self.dfc.row_of(card, f), k)
     }
+    fn repl_cond(&self, card: u16, f: u8, k: u16) -> Option<(&gx_prog::spell::Cond, u16)> {
+        replace::cond(&self.rows, self.dfc.row_of(card, f), k)
+    }
     fn has_repl_routines(&self) -> bool {
         self.replace.routines()
     }

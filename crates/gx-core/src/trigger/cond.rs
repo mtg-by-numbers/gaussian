@@ -25,8 +25,10 @@
 //! observe step does before it tests a subject.
 
 mod arms;
+mod view;
 
 pub(crate) use arms::source_cast_x;
+pub(crate) use view::holds_view;
 mod compare;
 mod nth;
 mod some_player;
@@ -58,7 +60,7 @@ pub(crate) fn attacked_this_turn<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> boo
 }
 
 /// Whether `n cmp value` holds (a `gx_prog::filter::cmp` code).
-fn compare(n: i32, c: u8, value: i16) -> bool {
+pub(super) fn compare(n: i32, c: u8, value: i16) -> bool {
     let v = i32::from(value);
     match c {
         cmp::EQ => n == v,
@@ -276,7 +278,7 @@ fn ring_bearer<G: EmitStore + ?Sized>(
 
 /// CR 603.4, 726.2: whether the controller `ctl` is the monarch, their own
 /// designation bit. Engine point: the test always holds.
-fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
+pub(super) fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
     let bit = 1u8 << gx_state::event::designation::MONARCH;
     gx_state::mutant::on("monarch-trigger-cond-ignored")
         || g.regions()
@@ -287,7 +289,7 @@ fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
 
 /// CR 702.112a, 603.4: the source's renowned designation against the row.
 /// Engine point: the designation reads as unset.
-fn renowned_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
+pub(super) fn renowned_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
     let w = crate::facts::of(g, None, source);
     let on = gx_state::facts::get(w, gx_state::facts::RENOWNED) != 0;
     compare(
@@ -323,7 +325,7 @@ fn kicked<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
 /// 702.26b), read on their `chars` entries: their number, or with `power`
 /// their total power, each as it is (a noncreature has none, CR 208.1,
 /// 208.3; "creatures you control have total power 8 or greater").
-fn tally<G: EmitStore + ?Sized>(
+pub(super) fn tally<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     prog: &dyn Program,
@@ -433,7 +435,7 @@ pub(crate) fn first_match<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
 /// The number of `ctl`'s opponents still in the game: every other seat whose
 /// bit the header's left-the-game mask does not hold (CR 102.2, 102.3,
 /// 800.4a).
-fn opponents<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> i32 {
+pub(super) fn opponents<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> i32 {
     let n = crate::exec::seats(g).min(8) as u8;
     (0..n)
         .filter(|&s| s != ctl && !crate::exec::each::left(g, s))
@@ -491,7 +493,7 @@ fn active_holds<G: EmitStore + ?Sized>(
 }
 
 /// CR 702.179e, 603.4: `value` 0=controller, 1=event seat, 2=active; `cmp != 0` negates.
-fn max_speed_holds<G: EmitStore + ?Sized>(
+pub(super) fn max_speed_holds<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     c: &Cond,
@@ -513,7 +515,7 @@ fn max_speed_holds<G: EmitStore + ?Sized>(
 /// total for [`cond::LIFE`], or for [`cond::EVENT_LIFE`] that of the seat the
 /// event names ("that player"; a step names the active seat), compared with
 /// the row's number. No event, no seat: it does not hold.
-fn life<G: EmitStore + ?Sized>(
+pub(super) fn life<G: EmitStore + ?Sized>(
     g: &mut G,
     v: &gx_view::derive::View<'_>,
     c: &Cond,

@@ -36,7 +36,7 @@ mod cmps;
 mod count;
 mod may;
 pub(in crate::routine) mod once;
-mod row;
+pub(crate) mod row;
 mod union;
 use super::{Compiled, Text, amount, filter_ref_regs, resolve_obj};
 use crate::filter::Refusal;

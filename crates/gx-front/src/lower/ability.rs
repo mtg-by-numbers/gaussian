@@ -178,12 +178,11 @@ pub(crate) fn destination(d: &Value) -> Result<Destination, Refusal> {
         "OwnersGraveyard" => Destination::Graveyard,
         "Exile" if field(a, "visibility").str() == Some("FaceUp") => Destination::Exile,
         "Library" if top_or_bottom(a) => Destination::LibraryTopOrBottom,
-        "Library" => match field(a, "position").str() {
-            Some("Top") => Destination::LibraryTop,
-            Some("Bottom") => Destination::LibraryBottom,
-            Some("Shuffled") if field(a, "order").str() == Some("DestinationDefault") => {
-                Destination::LibraryShuffled
-            }
+        "Library" => match (field(a, "position").str(), field(a, "order").str()) {
+            (Some("Top"), _) => Destination::LibraryTop,
+            (Some("Bottom"), _) => Destination::LibraryBottom,
+            (Some("BottomRandom"), Some("DestinationDefault")) => Destination::LibraryBottomRandom,
+            (Some("Shuffled"), Some("DestinationDefault")) => Destination::LibraryShuffled,
             _ => return Err(shape("library position")),
         },
         other => return Err(format!("MovementDestination::{other}")),

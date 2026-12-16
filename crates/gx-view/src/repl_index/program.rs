@@ -13,6 +13,8 @@
 pub const PROGRAM: u16 = 0x8000;
 /// Bit 14, with [`PROGRAM`]: a player-only relation.
 pub const PLAYER_BIT: u16 = 0x4000;
+/// Base code of a conditional replacement row (`Program::repl_cond`; CR 614.1, 615.1, 611.3a).
+pub const COND_BASE: u16 = 0xE000;
 /// The source's controller, as a player only (CR 109.5).
 pub const PLAYER_YOU: u16 = 0xC000;
 /// A player other than the source's controller, as a player only.
@@ -43,8 +45,18 @@ pub const fn row(f: u16) -> Option<u16> {
     }
 }
 
+/// The conditional replacement row `f` names (`Program::repl_cond`), else `None`.
+#[inline(always)]
+pub const fn cond_row(f: u16) -> Option<u16> {
+    if f & COND_BASE == COND_BASE {
+        Some(f & !COND_BASE)
+    } else {
+        None
+    }
+}
+
 /// Whether `f` is a fixed relation under the player bit ([`PLAYER_YOU`] to [`SELF_ACTIVE`]).
 #[inline(always)]
 pub const fn is_player(f: u16) -> bool {
-    f & (PROGRAM | PLAYER_BIT) == PROGRAM | PLAYER_BIT
+    f & COND_BASE == PROGRAM | PLAYER_BIT
 }

@@ -32,6 +32,9 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
     (ev, staged): (&Event, &[Event]),
 ) -> bool {
     let code = e.affected_filter;
+    if let Some(k) = program::cond_row(code) {
+        return cond_ok(g, prog, ch, e, k, (ev, staged));
+    }
     if program::is_player(code) {
         let you = you_of(g, ch, e);
         // "During your turn" (CR 102.1, 500.1): the controller is the active player.
@@ -71,6 +74,46 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
         Affected::Obj(v) => object_ok(g, prog, ch, (f, &fx), v),
         _ => false,
     }
+}
+
+/// Whether `e`'s conditional replacement row `k` holds now and `ev` passes its
+/// inner affected filter (CR 614.1, 615.1, 611.3a).
+fn cond_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    k: u16,
+    at: (&Event, &[Event]),
+) -> bool {
+    let Some((cond, inner_affected, you)) = (|| {
+        if e.shield != NIL {
+            return None;
+        }
+        let si = slot_of(g, e.source)?;
+        let slot = *g.regions().slots.get(si)?;
+        let (card, face) =
+            chars::ability_face(prog, chars::copies(ch.ce_orders), &slot, ch.chars, si)?;
+        let (cond, inner) = prog.repl_cond(card, face, k)?;
+        Some((cond, inner, you_of(g, ch, e)?))
+    })() else {
+        return false;
+    };
+    // Wrong engine (mutant `repl-cond-gate-ignored`): skip the condition gate.
+    if !gx_state::mutant::on("repl-cond-gate-ignored")
+        && !crate::trigger::cond::holds_view(g, ch, prog, cond, you, e.source)
+    {
+        return false;
+    }
+    if program::cond_row(inner_affected).is_some() {
+        return false;
+    }
+    let inner = ReplEntry {
+        affected_filter: inner_affected,
+        ..*e
+    };
+    super::zone_redirect::affected_ok(g, prog, ch, &inner, at)
+        .unwrap_or_else(|| super::filters::affected_ok(g, prog, ch, &inner, at))
 }
 
 /// Whether the object `ev` puts onto the battlefield passes `f` as it would

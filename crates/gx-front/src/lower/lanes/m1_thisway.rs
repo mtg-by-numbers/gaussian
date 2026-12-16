@@ -423,6 +423,9 @@ fn effect_at(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
         return exile_read::reflexive_body(op, rewrite)
             .map(|new| new.map(|new| with(inst, "args", with(a, "operation", new))));
     }
+    if let Some(new) = exile_read::play_cards_exiled(ins, j, op)? {
+        return Ok(Some(with(inst, "args", with(a, "operation", new))));
+    }
     let new = map_node(op, &mut |n| resolve(ins, j, n))?;
     Ok(new.map(|new| with(inst, "args", with(a, "operation", new))))
 }

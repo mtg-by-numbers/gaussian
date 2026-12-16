@@ -61,7 +61,7 @@ mod each_obj;
 mod emblem;
 mod evmember;
 mod fight;
-mod flow;
+pub(crate) mod flow;
 pub(crate) mod follow;
 mod guards;
 mod mana_choices;

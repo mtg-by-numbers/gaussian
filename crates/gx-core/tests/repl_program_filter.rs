@@ -33,6 +33,7 @@ const _: () = {
     assert!(c::filter::PLAYER_ANY == program::PLAYER_ANY);
     assert!(gx_compile::replace::turn::PLAYER_YOU_ACTIVE == program::PLAYER_YOU_ACTIVE);
     assert!(gx_compile::replace::turn::SELF_ACTIVE == program::SELF_ACTIVE);
+    assert!(gx_compile::replace::turn::COND_BASE == program::COND_BASE);
 };
 
 const SRC_ARTIFACT: u16 = 1;

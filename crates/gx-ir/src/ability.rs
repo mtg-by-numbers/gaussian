@@ -449,6 +449,16 @@ pub enum Repl {
     /// [`Repl::PreventDamage`] whose recipient is the controller or this
     /// permanent; any other shape keeps its refusal.
     OnYourTurn(Box<Repl>),
+    // #5152 (D-LABEL append)
+    /// A battlefield replacement gated on a game-state condition tested as the
+    /// event would happen (CR 614.1, 615.1, 611.3a): "as long as ..." or
+    /// "while ..." around a replacement ability.
+    When {
+        /// The condition that must hold when the event would occur.
+        cond: Box<crate::flow::Cond>,
+        /// The gated replacement.
+        repl: Box<Repl>,
+    },
 }
 
 /// One ability of a face.

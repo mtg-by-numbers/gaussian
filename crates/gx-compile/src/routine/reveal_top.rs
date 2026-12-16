@@ -111,7 +111,7 @@ pub(super) fn may_cast(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     match x.set {
-        ObjSet::Moved(_) => cast(x, ask, c, t),
+        ObjSet::Moved(_) | ObjSet::MovedWhere(..) => cast(x, ask, c, t),
         ObjSet::One(ObjRef::Exiled(k)) => cast_exiled(k, x, ask, c, t),
         _ => crate::effects::play_cards(x, ask, c, t),
     }
@@ -153,7 +153,8 @@ fn cast(x: &PlayCards, may: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     let (k, cap) = match &x.set {
         ObjSet::Moved(k) => (*k, None),
         ObjSet::MovedWhere(k, f) => match &**f {
-            Filter::Compare(Prop::ManaValue, Cmp::Le, v) => (*k, Some(v)),
+            Filter::Compare(Prop::ManaValue, Cmp::Le, v) if x.free && !may => (*k, Some(v)),
+            f if may => return cast_filtered(*k, f, x.free, c, t),
             _ => return Err("engine:play cards set".into()),
         },
         _ => return Err("engine:play cards set".into()),
@@ -176,5 +177,28 @@ fn cast(x: &PlayCards, may: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<
     };
     t.lines.push(format!("SET_OP s{pick}, s{reg}, #1"));
     t.lines.push(format!("CAST s{pick}, #{flags}, {cap}"));
+    Ok(())
+}
+
+/// Filters moved set `k` by `f` into a free set register and offers at most one cast (CR 608.2g, 608.2d).
+fn cast_filtered(
+    k: u8,
+    f: &Filter,
+    free: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let pick = sacrifice::free_set(t, "play cards")?;
+    // Wrong compile (mutant `exiled-cast-ignores-filter`): drop the card filter.
+    let any = Filter::Any;
+    let f = if crate::toggle::on("exiled-cast-ignores-filter") {
+        &any
+    } else {
+        f
+    };
+    t.lines.push(format!("SET_OP s{pick}, s{pick}, #0"));
+    super::mill_this_way::each_moved(k, f, false, c, t, |o| format!("SET_ADD s{pick}, {o}, #0"))?;
+    let flags = (if free { CAST_FREE } else { 0 }) | CAST_ONE | CAST_MAY;
+    t.lines.push(format!("CAST s{pick}, #{flags}, #65535"));
     Ok(())
 }
