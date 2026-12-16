@@ -45,8 +45,11 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// them (see `delayed_reads`). The size choice, the madness mark, the haste
 /// of suspend and of an alternative cost, the mana rider and the prepared
 /// copy's tag are read only for the object they name while it is that object,
-/// so none outlives it either.
-pub const OBJECT_MARKS: [u16; 14] = [
+/// so none outlives it either. The convoke rows (`CONVOKED`, one per creature
+/// that convoked a spell, carried onto its permanent) are one more per spell
+/// of a convoke deck and every link walk pays for each, so they go with their
+/// owner too; a delayed trigger that names the object may still read them.
+pub const OBJECT_MARKS: [u16; 15] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -61,6 +64,7 @@ pub const OBJECT_MARKS: [u16; 14] = [
     crate::marks::link::ALT_HASTE,
     crate::marks::link::MANA_RIDER,
     crate::marks::link::PREPARED_COPY,
+    crate::marks::link::CONVOKED,
 ];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from
@@ -391,12 +395,12 @@ pub fn clear_turn_marks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     clear_turn_marks_slow(cx)
 }
 
-/// Whether a waiting delayed trigger may still read the spend row `rec` of a
+/// Whether a waiting delayed trigger may still read the spend or convoke row `rec` of a
 /// gone object: the trigger made by that spell asks what was spent on it, on
 /// a later turn (CR 603.7c, 608.2h). Other marks never wait on a trigger.
 fn delayed_reads(delayed: &[Delayed], free: &[u32], rec: &LinkedAbilityRecord) -> bool {
-    use crate::marks::link::{SPENT_SNOW, SPENT_WU};
-    (SPENT_WU..=SPENT_SNOW).contains(&rec.link)
+    use crate::marks::link::{CONVOKED, SPENT_SNOW, SPENT_WU};
+    ((SPENT_WU..=SPENT_SNOW).contains(&rec.link) || rec.link == CONVOKED)
         && crate::marks::used_rows(free, delayed.len()).any(|i| {
             delayed
                 .get(i)
