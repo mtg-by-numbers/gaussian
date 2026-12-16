@@ -463,17 +463,14 @@ impl Driver<'_> {
         Ok(true)
     }
 
-    /// A lone player target for a spell with no target slot is corpus skew.
-    fn untargeted_player(&mut self, h: &str, targets: &[Target], ti: usize) -> Result<(), Refusal> {
-        if let ([Target::Player(_)], 0) = (targets, ti)
-            && self.eng.spell_target_slots(h) == Some(0)
-        {
-            return Err(Refusal::unsupported(
-                "corpus:untargeted-spell-target",
-                "a player target for a spell with no target",
-            ));
+    /// A lone player target for a spell with no target slot is never posed:
+    /// there is nothing to choose (CR 601.2c) and it changes no game state, so
+    /// the fixture's extra word is counted as used.
+    fn untargeted_player(&mut self, h: &str, targets: &[Target], ti: usize) -> usize {
+        match (targets, ti) {
+            ([Target::Player(_)], 0) if self.eng.spell_target_slots(h) == Some(0) => 1,
+            _ => ti,
         }
-        Ok(())
     }
 
     fn entwine_consumed(&mut self, h: &str, sp: &[u32], m0: u8) -> Result<bool, Refusal> {
@@ -568,7 +565,7 @@ impl Driver<'_> {
             return Err(Refusal::illegal("the extra cost cannot be paid"));
         }
         check_unused_choices(choices, &used, ks)?;
-        self.untargeted_player(h, targets, ti)?;
+        let ti = self.untargeted_player(h, targets, ti);
         unused_spell_choice(mi < sp.len(), ti < targets.len(), xl.is_some())?;
         if ci < costs.len() {
             return Err(Refusal::unsupported("action:cast-cost-choice", "cast cost"));
