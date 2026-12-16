@@ -432,9 +432,7 @@ impl Reader<'_> {
         if at_w != "at" {
             return Err(uns("action:attack-form", s));
         }
-        if tail.iter().any(|t| *t == Tok::Word("band".into())) {
-            return Err(Refusal::unsupported("action:attack-band", "band"));
-        }
+        let (bands, tail) = band_groups(tail, s)?;
         let hold = hold_only(tail, s)?;
         let mut attackers = Vec::new();
         for it in items(l) {
@@ -452,6 +450,7 @@ impl Reader<'_> {
             by,
             attackers,
             at,
+            bands,
             hold,
         })
     }
@@ -666,6 +665,28 @@ fn parse_face(t: &Tok) -> Result<bool, Refusal> {
         Tok::Word(w) if w == "back" => Ok(true),
         other => Err(Refusal::invalid(format!("face {other:?}"))),
     }
+}
+
+/// The `band [$a, $b]` groups leading an attack's tail, and what follows.
+fn band_groups<'t>(
+    mut tail: &'t [Tok],
+    s: &Stmt,
+) -> Result<(Vec<Vec<String>>, &'t [Tok]), Refusal> {
+    let mut bands = Vec::new();
+    while let [Tok::Word(w), Tok::Group('[', l), rest @ ..] = tail
+        && w == "band"
+    {
+        let mut band = Vec::new();
+        for it in items(l) {
+            match it {
+                [Tok::Alias(x)] => band.push(x.clone()),
+                _ => return Err(uns("action:attack-form", s)),
+            }
+        }
+        bands.push(band);
+        tail = rest;
+    }
+    Ok((bands, tail))
 }
 
 fn hold_only(tail: &[Tok], s: &Stmt) -> Result<bool, Refusal> {
