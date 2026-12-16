@@ -10,6 +10,7 @@ use gx_front::json;
 use gx_front::lower;
 use gx_front::ogram::FaceRec;
 use gx_ir::ability::Ability;
+use gx_ir::arith::{Expr, History};
 use gx_ir::cda::CdaChange;
 use gx_ir::change::Change;
 use gx_ir::filter::{CardType, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
@@ -186,4 +187,59 @@ fn one_counted_side_keeps_the_other_printed_side() {
     let (pt, ch) = lowered_changes(&face("[2,0]", &sized("null", YARD_SPELLS)));
     assert_eq!(pt, Some((2, 0)));
     assert_eq!(ch, [CdaChange::SetToughnessCount(yard_spells())]);
+}
+
+/// "The number of cards you've drawn this turn", as the release spells it;
+/// `who` is the players the draws are counted for.
+fn drawn(who: &str) -> String {
+    format!(
+        r#"{{"kind":"EventHistory","args":{{"event":{{"Player":{{"event":"Draws","objects":null,
+        "players":{who}}}}},"measure":"Occurrences","window":"ThisTurn"}}}}"#
+    )
+}
+
+const ME: &str = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+
+fn base(power: &str, toughness: &str) -> String {
+    format!(
+        r#"{{"kind":"SetBasePowerToughness","args":{{"power":{power},"toughness":{toughness}}}}}"#
+    )
+}
+
+fn tally(who: PlayerSet) -> Num {
+    Num::Expr(Box::new(Expr::TurnHistory(who, History::Draws)))
+}
+
+/// CR 604.3a, 121.2, 500.4: a power CDA over the controller's own draws this
+/// turn is a counted power over the turn's tally.
+#[test]
+fn a_power_over_the_cards_drawn_this_turn_is_a_counted_power() {
+    let f = face("[0,3]", &power_static(&base(&drawn(ME), "null")));
+    assert_eq!(
+        lowered_power(&f),
+        (
+            Some((0, 3)),
+            CdaChange::SetPowerCount(tally(PlayerSet::One(PlayerRef::You)))
+        )
+    );
+}
+
+/// CR 604.3a: equal sides over the tally set both, layer 7a.
+#[test]
+fn equal_sides_over_the_tally_set_the_base_size() {
+    let d = drawn(ME);
+    let star = r#"{"Star":{"offset":0,"subtract":false}}"#;
+    let f = face(&format!("[{star},{star}]"), &power_static(&base(&d, &d)));
+    let (_, change) = lowered_power(&f);
+    assert_eq!(change, CdaChange::SetBasePtCount(tally(PlayerSet::One(PlayerRef::You))));
+}
+
+/// Another seat's draws, every seat's, or a window that is not this turn is no
+/// count a CDA reads.
+#[test]
+fn another_seat_or_every_seat_refuses() {
+    for who in [r#"{"kind":"All"}"#, r#"{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}"#] {
+        let f = face("[0,3]", &power_static(&base(&drawn(who), "null")));
+        assert!(lower::lower(&f).is_err(), "{who}");
+    }
 }
