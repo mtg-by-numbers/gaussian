@@ -364,6 +364,10 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         crate::control::cast::delve::paid(cx, dest, rows as u8)?;
         return Ok(rows);
     }
+    // A crew or saddle list (CR 702.122a, 702.171a): one batch of taps.
+    if kind == FrameKind::Activate {
+        return crate::control::activate::power::rows(cx, at);
+    }
     if kind != FrameKind::Resolve {
         return Err(StepError::Unbuilt(kind));
     }

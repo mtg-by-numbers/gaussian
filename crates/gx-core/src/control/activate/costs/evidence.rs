@@ -2,7 +2,7 @@
 //! (CR 701.59a, 701.59b): exile any number of cards from the activator's graveyard whose
 //! total mana value is the leg's `n` or more.
 //!
-//! Paid as [`super::tap`]'s power leg is: one `Choose` pick at a time, each card exiled at
+//! Paid one `Choose` pick at a time, each card exiled at
 //! once through `act` (CR 601.2h), the running total of mana values in the cost plan's `x`
 //! word ([`tap::TOTAL_AT`]), and `DONE` offered once it reaches `n`. The leg is offered only
 //! while the graveyard's cards total `n` (CR 701.59b: a player who cannot exile that much

@@ -29,7 +29,7 @@ impl SeatView<'_> {
     /// mana, so it does not say that the cost is met.
     pub fn paying(&self, p: &Pending<'_>) -> Option<Paying> {
         let f = frame_at(self.b.frames, self.b.used, p.frame)?;
-        let at = activate::progress(self.b.frames, f)?;
+        let at = activate::progress(self.b.frames, self.b.used, f)?;
         let power = || {
             let Named::Object(i) = self.named_slot(ObjRef::from_u32(at.source).slot) else {
                 return None;
