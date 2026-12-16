@@ -318,6 +318,21 @@ the decision kind, the posing frame's offset and the count. Decision kinds:
 `DeclareBlockers` 4, `Mulligan` 5. The record has no tag field: the tag is the
 `CONTROL` facet generation after `SetDecision`.
 
+Player control (CR 724, #3497). The answering seat differs from the seat when
+the seat's turn is controlled: `pose`, the one place every frame's
+`Flow::Decide` becomes a decision, writes `answerer` as the controller held in
+the seat fact `ctl_by` (`Designate` id `CONTROLLED_BY`, seat + 1, 0 none) of the
+decision's seat, one byte read and one branch. The redirect is one level: a
+controller's own decisions go to whoever controls the controller, and the
+decisions it makes for the controlled seat do not. The legal list stays the
+decision's seat's, so only the controlled seat's resources pay (CR 724.5a), and
+concession is a session command, never a legal action (CR 724.6). A pending
+"controls the next turn" effect is a `CeRecord` with duration kind
+`NEXT_TURN_OF`; `turn::ended` makes the newest live one active for the seat
+whose turn began, and a skipped turn never reaches it (CR 724.1b). The fact and
+the widened `known` bytes (12 "Redact") land with the store change; the effect,
+the turn hook and the redirect are later changes of #3497.
+
 ### Algorithms
 
 ```text

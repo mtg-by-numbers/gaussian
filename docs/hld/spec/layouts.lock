@@ -965,7 +965,8 @@ F 01-seat-facts dungeons_done off=64 bits=8 kind=counters
 F 01-seat-facts start_life off=72 bits=8 kind=counters
 F 01-seat-facts experience off=80 bits=16 kind=counters
 F 01-seat-facts tickets off=96 bits=16 kind=counters
-F 01-seat-facts reserve off=112 bits=16 kind=status
+F 01-seat-facts ctl_by off=112 bits=8 kind=seats
+F 01-seat-facts reserve off=120 bits=8 kind=status
 R 01-slot-facts size=8
 F 01-slot-facts alt off=0 bits=5 kind=status
 F 01-slot-facts zone off=5 bits=3 kind=status

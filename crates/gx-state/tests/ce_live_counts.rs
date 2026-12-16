@@ -50,7 +50,7 @@ fn the_clock_kinds_are_the_named_points() {
     for k in 0..=7u8 {
         let clock = matches!(
             k,
-            dur::END_OF_TURN | dur::UNTIL_STEP | dur::UNTIL_YOUR_NEXT_TURN | dur::END_OF_COMBAT
+            dur::END_OF_TURN | dur::UNTIL_STEP | dur::UNTIL_YOUR_NEXT_TURN | dur::END_OF_COMBAT | dur::NEXT_TURN_OF
         );
         assert_eq!(dur::is_clock(k), clock, "kind {k}");
     }

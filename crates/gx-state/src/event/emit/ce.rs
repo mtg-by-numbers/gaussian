@@ -75,6 +75,9 @@ pub mod dur {
     pub const UNTIL_YOUR_NEXT_TURN: u8 = 5;
     /// Until end of combat: ends as the combat phase ends (CR 511.3).
     pub const END_OF_COMBAT: u8 = 6;
+    /// Until the turn of the seat in `until` begins: a player-control effect
+    /// waits for that seat's next turn taken (CR 724.1, 724.1b).
+    pub const NEXT_TURN_OF: u8 = 7;
 
     /// Whether a record of `kind` ends only at a named point (the cleanup,
     /// a step or a turn beginning, the end of combat), never at a plain
@@ -84,7 +87,7 @@ pub mod dur {
     pub const fn is_clock(kind: u8) -> bool {
         matches!(
             kind,
-            END_OF_TURN | UNTIL_STEP | UNTIL_YOUR_NEXT_TURN | END_OF_COMBAT
+            END_OF_TURN | UNTIL_STEP | UNTIL_YOUR_NEXT_TURN | END_OF_COMBAT | NEXT_TURN_OF
         )
     }
 }

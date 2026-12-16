@@ -4,12 +4,12 @@
 
 use super::{
     Cause, DREW_EMPTY, END, FREE_CELL, FREE_SLOT, MoveError, NONE, Pos, ZoneHeader, ZoneKind, bit,
-    hand, header_of, insert, kind, known_after, library, next_incarnation, position, remove,
-    repositions, segment, set_bit, stack, status,
+    hand, header_of, insert, kind, known_after_widened, library, next_incarnation, position,
+    remove, repositions, segment, set_bit, stack, status,
 };
 use crate::event::emit::ce_scope;
 use crate::store::ObjRef;
-use crate::store::d01_store_identity_zones::{CounterCell, Seat, Slot};
+use crate::store::d01_store_identity_zones::{CounterCell, Seat, SeatFacts, Slot};
 
 /// The store regions a zone fold reads and writes, borrowed from one store.
 pub struct Parts<'a> {
@@ -32,6 +32,8 @@ pub struct Parts<'a> {
     pub slot_high: &'a mut u16,
     /// The seat records.
     pub seats: &'a mut [Seat],
+    /// The seat facts (`ctl_by` widens what a move makes known, CR 724.4).
+    pub seat_facts: &'a [SeatFacts],
     /// The counter spill pool's cells and free mask (set when free).
     pub counter_spill: &'a mut [CounterCell],
     /// Counter spill free mask.
@@ -198,7 +200,7 @@ impl Parts<'_> {
                 s.timestamp = !s.timestamp;
             }
             *self.next_ts = self.next_ts.wrapping_add(1);
-            s.known = known_after(tk, s.owner(), self.n);
+            s.known = known_after_widened(tk, s.owner(), self.n, self.seat_facts);
         }
         if let Some(d) = self.slots.get_mut(si) {
             *d = s;

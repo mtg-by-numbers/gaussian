@@ -525,6 +525,7 @@ macro_rules! layout {
                         next_ts: &mut self.header.next_ts,
                         slot_high: &mut self.header.slot_high,
                         seats: &mut self.seats,
+                        seat_facts: &self.seat_facts,
                         counter_spill: &mut self.counter_spill,
                         counter_free: &mut self.counter_free,
                         locked: self.locked.as_flattened_mut(),

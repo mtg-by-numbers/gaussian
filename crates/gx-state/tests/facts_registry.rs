@@ -124,7 +124,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert!(!ids.contains(&14), "id 14 is reserved for suspected");
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&50));
+    assert_eq!(sorted.last(), Some(&51));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }
@@ -205,6 +205,7 @@ fn the_registry_matches_the_generated_seat_facts_record() {
         (des::START_LIFE, at::START_LIFE),
         (des::EXPERIENCE, at::EXPERIENCE),
         (des::TICKETS, at::TICKETS),
+        (des::CONTROLLED_BY, at::CTL_BY),
     ];
     assert_eq!(offsets.len(), SEAT.len());
     for (id, off) in offsets {
@@ -228,6 +229,7 @@ fn the_registry_matches_the_generated_seat_facts_record() {
             (des::START_LIFE, u32::from(rec.start_life)),
             (des::EXPERIENCE, u32::from(rec.experience)),
             (des::TICKETS, u32::from(rec.tickets)),
+            (des::CONTROLLED_BY, u32::from(rec.ctl_by)),
         ];
         for (other, v) in all {
             assert_eq!(

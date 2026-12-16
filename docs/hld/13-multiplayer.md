@@ -54,6 +54,8 @@ CR 704.6c and offers the 903.9a return.
 
 ![The SeatLeaves batch: cease, end control effects, leave, drop triggers, game over test](img/13-multi-leave-flow.svg)
 
+A controller that leaves ends the player-control effects it holds (CR 800.4a): the pending `NEXT_TURN_OF` records through the grantee sweep, and `leave::designations` clears the seat fact `ctl_by` of every seat it controls, so the withdrawn decision is posed again to the seat it belongs to (#3497; the clear lands with the turn hook).
+
 Every departure is `SeatLeaves` first, then the steps (#423): a concession,
 the lose-the-game op and a loss the `Sba` pass finds put only the leavers'
 `SeatLeaves` (a concession and the op also `TailOwed` 1) in their batch, and
