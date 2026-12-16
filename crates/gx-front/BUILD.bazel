@@ -99,6 +99,7 @@ gx_tests(
         "last_turn_casts",
         "look_arrange",
         "look_read",
+        "look_taken_read",
         "misread",
         "move_target_cost",
         "once_each_turn",

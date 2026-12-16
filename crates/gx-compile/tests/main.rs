@@ -235,6 +235,7 @@ files! {
     look_arrange = "look_arrange.rs",
     look_take = "look_take.rs",
     look_take_lowered = "look_take_lowered.rs",
+    look_taken_count = "look_taken_count.rs",
     loses_ability = "loses_ability.rs",
     loses_phases_trigger = "loses_phases_trigger.rs",
     loyalty_costs = "loyalty_costs.rs",
