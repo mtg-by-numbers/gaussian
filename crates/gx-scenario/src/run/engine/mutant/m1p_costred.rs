@@ -78,6 +78,10 @@ group! {
     /// seat alone (CR 601.2f, 700.4). Engine point
     /// `reduction-tally-reads-caster`.
     ReductionTallyReadsCaster,
+    /// A static reduction counting the permanents that pass a filter ("for each
+    /// Ally you control") counts every permanent (CR 601.2f, 118.7a). Engine
+    /// point `filtered-cost-count-ignores-filter`.
+    FilteredCostCountIgnoresFilter,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -110,6 +114,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::OriginModeCostUnchecked, "origin-mode-cost-unchecked"),
     (M::UndauntedCountsDeparted, "undaunted-counts-departed"),
     (M::ReductionTallyReadsCaster, "reduction-tally-reads-caster"),
+    (
+        M::FilteredCostCountIgnoresFilter,
+        "filtered-cost-count-ignores-filter",
+    ),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -249,6 +257,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-spell-costs-less-once-an-opponent-cast-two-spells",
         ],
     ),
+    (
+        M::FilteredCostCountIgnoresFilter,
+        &["601.2f"],
+        &["a-real-static-reduction-counts-the-allies-you-control"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -287,6 +300,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::OriginModeCostUnchecked, "gx-core::control::cast::origin"),
     (M::UndauntedCountsDeparted, "gx-core::control::cast::affinity"),
     (M::ReductionTallyReadsCaster, "gx-core::control::cast::affinity"),
+    (
+        M::FilteredCostCountIgnoresFilter,
+        "gx-core::control::cast::costmods",
+    ),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

@@ -242,7 +242,7 @@ fn a_static_granting_affinity_for_a_type_lowers_to_a_counted_reduction() {
                 _ => None,
             })
             .unwrap_or_else(|| panic!("{oid}: {abs:?}"));
-        assert_eq!((m.who, m.scale), (Who::You, Scale::PerControlled(t)), "{oid}");
+        assert_eq!((m.who, m.scale.clone()), (Who::You, Scale::PerControlled(t)), "{oid}");
         assert_eq!(m.pips, vec![(None, 1)], "{oid}");
         assert!(!m.increase, "{oid}");
     }
@@ -265,7 +265,7 @@ fn a_static_granting_convoke_lowers() {
             panic!("{oid}: {abs:?}");
         };
         assert_eq!(
-            (m.who, m.scale, m.pips.is_empty(), m.increase),
+            (m.who, m.scale.clone(), m.pips.is_empty(), m.increase),
             (Who::You, scale, true, false),
             "{oid}"
         );
@@ -287,7 +287,7 @@ fn a_static_granting_improvise_lowers() {
             panic!("{oid}: {abs:?}");
         };
         assert_eq!(
-            (m.who, m.scale, m.pips.is_empty(), m.increase),
+            (m.who, m.scale.clone(), m.pips.is_empty(), m.increase),
             (Who::You, Scale::GrantImprovise, true, false),
             "{oid}"
         );

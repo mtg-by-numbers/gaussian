@@ -55,7 +55,7 @@ const ONE_RED: Pips = [0, 0, 0, 1, 0, 0, 0, 1];
 /// `{1}`.
 const ONE: Pips = [0, 0, 0, 0, 0, 0, 0, 1];
 
-fn modifier(flags: u8, pips: Pips) -> CostMod {
+fn modifier(flags: u16, pips: Pips) -> CostMod {
     CostMod {
         flags,
         pips,

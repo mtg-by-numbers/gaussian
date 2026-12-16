@@ -55,7 +55,7 @@ fn an_activated_ability_of_the_command_zone_alone_has_only_that_zone() {
 #[test]
 fn a_cost_reduction_of_both_zones_is_flagged() {
     let rows = rows(REDUCER);
-    let mods: Vec<u8> = rows.iter().flat_map(|r| r.cost_mods.mods.iter().map(|m| m.flags)).collect();
+    let mods: Vec<u16> = rows.iter().flat_map(|r| r.cost_mods.mods.iter().map(|m| m.flags)).collect();
     assert_eq!(mods.len(), 1);
     assert_eq!(mods[0] & (flag::COMMAND | flag::OTHER), flag::COMMAND | flag::OTHER);
     assert_eq!(mods[0] & flag::INCREASE, 0);

@@ -382,7 +382,7 @@ fn reduce_by_party(r: &Value) -> Option<gx_ir::value::Value> {
 /// One uncoloured reduction counted by `CountObjects` of a zone set (CR
 /// 601.2f, 118.7a): "for each creature on the battlefield". `None` when the
 /// amount is not that; the compiler decides which sets it can read.
-fn reduce_by_count(r: &Value) -> Option<ObjSet> {
+pub(super) fn reduce_by_count(r: &Value) -> Option<ObjSet> {
     if !matches!(r.get("color"), None | Some(Value::Null)) {
         return None;
     }

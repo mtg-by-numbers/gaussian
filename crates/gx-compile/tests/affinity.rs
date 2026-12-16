@@ -123,3 +123,46 @@ fn coloured_only_cost_mod_compiles_with_its_flag_and_refuses_an_increase() {
     let e = costred::row(&mk(vec![(None, 1)], false), &st, &mut rows);
     assert_eq!(e.unwrap_err(), "engine:cost modifier coloured only");
 }
+
+/// A static reduction counted by permanents compiles to a row that holds the counted
+/// filter and the `PER_FILTER` flag; an increase, or a set that is not the battlefield,
+/// is refused (CR 601.2f, 118.7a).
+#[test]
+fn per_counted_cost_mod_compiles_with_its_filter() {
+    use gx_compile::costred::{self, Rows as CostRows};
+    use gx_ir::costred::{CostMod, Scale, Who};
+    use gx_ir::filter::{CardType, Filter, ObjSet, Relation, Zone};
+    use gx_prog::costmod::flag;
+
+    let st = Subtypes::default();
+    let set = |zone| {
+        Box::new(ObjSet::Zone {
+            zone,
+            players: None,
+            filter: Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Controller(Relation::You),
+            ]),
+        })
+    };
+    let mk = |zone, increase| CostMod {
+        who: Who::You,
+        spells: Filter::Any,
+        pips: vec![(None, 1)],
+        increase,
+        scale: Scale::PerCounted(set(zone)),
+        coloured_only: false,
+    };
+    let mut rows = CostRows::default();
+    costred::row(&mk(Zone::Battlefield, false), &st, &mut rows).expect("compiles");
+    let m = rows.mods[0];
+    assert_eq!(m.flags, flag::YOU | flag::PER_FILTER);
+    assert_eq!((m.per_type, m.per_counter), (0, 0));
+    assert!(!m.counted.is_any());
+    assert!(m.filter.is_any());
+    let mut rows = CostRows::default();
+    let e = costred::row(&mk(Zone::Battlefield, true), &st, &mut rows);
+    assert_eq!(e.unwrap_err(), "engine:cost modifier count increase");
+    let e = costred::row(&mk(Zone::Graveyard, false), &st, &mut rows);
+    assert_eq!(e.unwrap_err(), "engine:count reduction");
+}
