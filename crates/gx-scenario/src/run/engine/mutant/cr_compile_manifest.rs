@@ -1,6 +1,7 @@
 // group: CrCompileManifest + HOMES + SCOPED
 //! `gx-scenario::run::engine::mutant::cr_compile_manifest`: wrong compiles of
-//! manifest, cloak and manifest dread (CR 701.40a, 701.40e, 608.2h), each a
+//! manifest, cloak and manifest dread (CR 701.40a, 701.40e, 608.2h) and of a
+//! read pick (CR 608.2c), each a
 //! branch in `gx-compile` behind `toggle::on("name")` ([`toggle`] names it).
 
 group! {
@@ -25,6 +26,10 @@ group! {
     /// A "until the end of your next turn" cast permission on an exiled card
     /// expires at the end of the current turn instead (wrong, CR 611.2a).
     MayPlayUntilThisTurn,
+    /// "The chosen creature", read after a pick of a permanent, is the
+    /// ability's own source instead of the permanent chosen (wrong, CR
+    /// 608.2c, 608.2d).
+    PickedObjectIsTheSource,
 }
 
 const EXILER: &str = "a-real-exile-spell-has-the-creatures-controller-manifest";
@@ -34,6 +39,10 @@ const ROOM: &str = "a-real-rooms-door-trigger-puts-a-counter-on-the-creature-it-
 const EXILE_LAND: &str = "a-real-exile-top-ability-checks-whether-the-exiled-card-is-a-land";
 const EXILE_FREE: &str = "a-real-first-spell-exile-trigger-casts-a-nonland-for-free";
 const EXILE_NEXT: &str = "a-real-exile-top-trigger-permits-casting-until-end-of-next-turn";
+
+const GIANT: &str = "a-real-chosen-giant-deals-damage-equal-to-its-power";
+const COPY: &str = "a-real-chosen-creature-is-the-copy-a-target-becomes";
+const LESSER: &str = "a-real-attack-trigger-picks-an-attacker-with-lesser-power";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -49,6 +58,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::ExiledPlayCardsNotFree, &["608.2g"], &[EXILE_FREE]),
     (M::MayPlayUntilThisTurn, &["406.1"], &[EXILE_NEXT]),
+    (M::PickedObjectIsTheSource, &["608.2h"], &[GIANT, COPY, LESSER]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -58,6 +68,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExiledObjectIsTheSource, "gx-compile::routine::regs"),
     (M::ExiledPlayCardsNotFree, "gx-compile::routine::reveal_top"),
     (M::MayPlayUntilThisTurn, "gx-compile::routine::cast_permit"),
+    (M::PickedObjectIsTheSource, "gx-compile::routine::regs"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -69,5 +80,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ExiledObjectIsTheSource => "exiled-object-is-the-source",
         M::ExiledPlayCardsNotFree => "exiled-play-cards-not-free",
         M::MayPlayUntilThisTurn => "may-play-until-this-turn",
+        M::PickedObjectIsTheSource => "picked-object-is-the-source",
     }
 }

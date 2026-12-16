@@ -104,7 +104,8 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         | ObjRef::EventSubject
         | ObjRef::EventSpellSoleTarget
         | ObjRef::Manifested(_)
-        | ObjRef::Exiled(_) => {}
+        | ObjRef::Exiled(_)
+        | ObjRef::Picked(_) => {}
     }
 }
 
@@ -643,7 +644,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
-        Effect::ChooseMove { player, set, .. } => {
+        Effect::ChooseMove { player, set, .. } | Effect::ChoosePermanent(player, set) => {
             player_ref(*player, seen);
             obj_set(set, seen);
         }

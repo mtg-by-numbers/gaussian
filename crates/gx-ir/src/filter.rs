@@ -147,6 +147,12 @@ pub enum ObjRef {
     /// card of your library. If it's a land card, ...". It reads nothing when
     /// the library was empty or a replacement sent the card elsewhere.
     Exiled(u8),
+    // #3755 (CR 608.2c, 608.2d)
+    /// The permanent the body's `n`th pick ([`Effect::ChoosePermanent`], counting
+    /// those instructions in order, from 0) chose: "choose a creature you
+    /// control. It deals damage equal to its power". It reads nothing when the
+    /// set had no candidate.
+    Picked(u8),
 }
 
 /// One player the ability names.

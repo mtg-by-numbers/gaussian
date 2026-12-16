@@ -45,6 +45,20 @@ impl Text<'_> {
             .ok_or_else(|| "compile:exiled object before its exile".into())
     }
 
+    /// The operand holding the permanent the body's `k`th pick chose
+    /// (`ObjRef::Picked`, CR 608.2c, 608.2d); a read before that pick compiled
+    /// has no register and refuses.
+    pub(crate) fn picked_operand(&self, k: u8) -> Result<String, Refusal> {
+        // Wrong compile (CR 608.2d): "the chosen creature" is the source.
+        if crate::toggle::on("picked-object-is-the-source") {
+            return Ok("ctx.self".into());
+        }
+        self.picked
+            .get(usize::from(k))
+            .map(|r| format!("r{r}"))
+            .ok_or_else(|| "compile:picked object before its pick".into())
+    }
+
     /// Allocates the next free scalar register, updating the peak count.
     pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
         let r = self.next;
@@ -123,12 +137,8 @@ impl Text<'_> {
         for &(_, r) in &self.chosen_pays {
             floor = floor.max(r + 1);
         }
-        for &r in &self.made {
-            floor = floor.max(r + 1);
-        }
-        for &r in &self.exiled {
-            floor = floor.max(r + 1);
-        }
+        let held = [&self.made, &self.picked, &self.exiled];
+        floor = held.into_iter().flatten().fold(floor, |f, &r| f.max(r + 1));
         floor = floor.max(super::pay::live_floor(self));
         floor
     }

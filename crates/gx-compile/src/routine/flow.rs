@@ -53,6 +53,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     if let Some(res) = super::until::try_exile_batch(e, c, t) {
         return res;
     }
+    super::attach::picked::asked_first(e)?;
     match e {
         Effect::If {
             cond: k,
