@@ -646,17 +646,14 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         | Repl::DamagePlus { .. }
         | Repl::PreventDamage { .. }
         | Repl::PreventDamageAmount { .. }
-        | Repl::DamageEdit(_) => {
-            return crate::routine::m1p::dmgrepl::row(r, out, pf);
-        }
+        | Repl::DamageEdit(_) => return crate::routine::m1p::dmgrepl::row(r, out, pf),
         Repl::EntersTapped(_)
+        | Repl::EntersUntapped(_)
         | Repl::ToGraveyardInstead { .. }
         | Repl::DiesInstead { .. }
         | Repl::SelfToLibraryShuffled { .. }
         | Repl::RegenerateSelf
-        | Repl::CantEnter { .. } => {
-            return crate::routine::m1p::zonerepl::row(r, out, pf);
-        }
+        | Repl::CantEnter { .. } => return crate::routine::m1p::zonerepl::row(r, out, pf),
         Repl::RedirectDamage {
             sources,
             objects,

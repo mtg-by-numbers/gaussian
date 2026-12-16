@@ -44,6 +44,8 @@ pub(super) const SHUFFLED: u16 = 0;
 pub(super) const REVEALED_SHUFFLED: u16 = 1;
 /// `ZONE_REPL`'s argument: the entering object enters tapped (CR 614.1d).
 pub(super) const TAPPED: u16 = 2;
+/// `ZONE_REPL`'s argument: the entering object enters untapped (CR 614.1c).
+pub(super) const UNTAPPED: u16 = 3;
 
 /// Whether `ev` passes entry `e`'s affected filter when it is one of this
 /// lane's; `None` leaves every other filter to the shared test.
@@ -146,6 +148,21 @@ pub(super) fn rewrite<G: EmitStore + ?Sized>(
         };
         if let Some(r) = rows.ev.get_mut(at) {
             *r = tapped;
+        }
+        return Ok(result::MODIFIED);
+    }
+    if arg == UNTAPPED {
+        // Wrong engine (scenario mutant `ReplUntappedIgnored`): the tapped mark stays.
+        if gx_state::mutant::on("repl-untapped-ignored") {
+            return Ok(0);
+        }
+        let untapped = if ev.cause == Cause::Create as u8 {
+            ev.with_flags(ev.flags() & !enter_face::CREATE_TAPPED)
+        } else {
+            ev.with_b(ev.b & !enter_face::TAPPED)
+        };
+        if let Some(r) = rows.ev.get_mut(at) {
+            *r = untapped;
         }
         return Ok(result::MODIFIED);
     }
