@@ -645,5 +645,5 @@ fn frame_spell<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     f: FrameRef,
 ) -> Option<(Spell<'p>, ObjRef)> {
     let o = obj(cx, f);
-    spell_of(cx.g, prog, o.slot).map(|s| (s, o))
+    super::spell_for(cx, prog, o.slot).map(|s| (s, o))
 }

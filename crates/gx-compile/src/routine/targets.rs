@@ -313,13 +313,13 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     }
 }
 
-/// A filter's relation atom: `Relation::TargetPlayer(i)` is about the player
-/// chosen as target `i`, so the body reads target register `i` (CR 115.1).
+/// A filter's relation atom: `TargetPlayer(i)` reads target register `i` (CR 115.1).
 fn relation(r: Relation, seen: &mut Seen) {
     match r {
         Relation::You
         | Relation::Opponent
         | Relation::DefendingPlayerOfSource
+        | Relation::EnchantedPlayer
         | Relation::OpponentSeat(_) => {}
         Relation::TargetPlayer(i) => note(i, seen),
         Relation::EventSubject | Relation::Bound(_) => seen.outer = true,
@@ -392,12 +392,10 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
 
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
-        Filter::AllOf(v) | Filter::AnyOf(v) => {
-            for x in v {
-                filter(x, seen);
-            }
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
+        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => {
+            filter(x, seen)
         }
-        Filter::Not(x) | Filter::AttachedToMatching(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
@@ -577,7 +575,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
         | Cond::SpellCastFrom(_) => {}
         // Seam M1-IR2 (M1L-17, M1L-22).
         Cond::OpponentHasMore(m) => measure(m, seen),
-        Cond::Monarch(p) | Cond::MaxSpeed(p) => player_ref(*p, seen),
+        Cond::Monarch(p) | Cond::MaxSpeed(p) | Cond::AttacksEnchanted(p) => player_ref(*p, seen),
         Cond::HighestAmong(_, f) => filter(f, seen),
         Cond::SubjectHadCounters
         | Cond::SubjectCounters(..)
@@ -635,7 +633,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
             note_moved(s, seen);
             obj_set(s, seen);
         }
-        Effect::AddCountersEach { on, .. } => obj_set(on, seen),
+        Effect::AddCountersEach { on, .. } | Effect::CountersWhole(on, ..) => obj_set(on, seen),
         Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::Regenerate(s)

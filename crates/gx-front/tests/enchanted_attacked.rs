@@ -1,0 +1,98 @@
+//! "Whenever enchanted player is attacked" (CR 508.3b, 303.4, 701.3a, 603.2c):
+//! `Batch { per: Defender, event: Attack { defenders: Players(One(EnchantedBy(
+//! Source))) } }` lowers to `TriggerEvent::AttacksEnchantedPlayer`, and "that
+//! player" and "each opponent attacking that player" of its body read the
+//! enchanted player (`PlayerRef::EnchantedBy`, `Cond::AttacksEnchanted`). The
+//! samples are written by hand in the parser's shape: no card text.
+
+gx_alloc::install!();
+
+use gx_front::ir::ability::{Ability, TriggerEvent};
+use gx_front::ir::effect::Effect;
+use gx_front::ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_front::ir::flow::Cond;
+use gx_front::json;
+use gx_front::lower;
+use gx_front::ogram::FaceRec;
+
+const ENCHANTED: &str = r#"{"Players":{"kind":"One","args":{"kind":"EnchantedBy","args":{"kind":"Source"}}}}"#;
+const CREATURE: &str = r#"{"kind":"CardType","args":"Creature"}"#;
+const THAT: &str = r#"{"kind":"One","args":{"kind":"EventSubject"}}"#;
+/// "Each opponent attacking that player": the opponents with the matching attack.
+const ATTACKING: &str = r#"{"kind":"Intersection","args":[{"kind":"OpponentsOf","args":{"kind":"AbilityController"}},{"kind":"Matching","args":{"binding":0,"condition":{"kind":"PlayerAttacks","args":{"attacker":{"kind":"Bound","args":0},"defender":{"kind":"EventSubject"}}}}}]}"#;
+
+fn draw(players: &str) -> String {
+    format!(
+        r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Draw","args":{{"amount":{{"kind":"Constant","args":1}},"players":{players}}}}}}}}}"#
+    )
+}
+
+fn card(event: &str, body: &str) -> FaceRec {
+    let text = format!(
+        r#"{{"characteristics":{{"card_types":["Enchantment"],"supertypes":[],"subtypes":["Aura","Curse"],"mana_cost":[{{"Generic":2}}]}},"abilities":[{{"kind":"Triggered","args":{{"event":{event},"body":{{"instructions":[{body}]}}}}}}]}}"#
+    );
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        meld: None,
+        card: json::parse(text.as_bytes()).expect("card json"),
+    }
+}
+
+fn batch(attackers: &str, by: &str, defenders: &str) -> String {
+    format!(
+        r#"{{"Batch":{{"count":null,"event":{{"Attack":{{"attackers":{attackers},"by":{by},"defenders":{defenders}}}}},"including":null,"per":"Defender"}}}}"#
+    )
+}
+
+fn lowered(event: &str, body: &str) -> Result<(TriggerEvent, Vec<Effect>), String> {
+    let c = lower::lower(&card(event, body))?;
+    match c.abilities.into_iter().next() {
+        Some(Ability::Triggered { event, body, .. }) => Ok((event, body.effects)),
+        other => panic!("one trigger expected, got {other:?}"),
+    }
+}
+
+const ALL: &str = r#"{"kind":"All"}"#;
+const ANY: &str = r#"{"kind":"Any"}"#;
+
+/// Red on main: `BatchPer::Defender` refuses the enchanted player.
+#[test]
+fn an_attack_on_the_enchanted_player_lowers() {
+    let want = TriggerEvent::AttacksEnchantedPlayer {
+        attackers: Filter::Type(CardType::Creature),
+        min: 1,
+    };
+    let ev = batch(CREATURE, ALL, ENCHANTED);
+    assert_eq!(lowered(&ev, &draw(THAT)).map(|x| x.0), Ok(want));
+}
+
+/// "That player" of the body is the enchanted player, not the attacker's.
+#[test]
+fn that_player_of_the_body_is_the_enchanted_player() {
+    let ev = batch(CREATURE, ALL, ENCHANTED);
+    let (_, body) = lowered(&ev, &draw(THAT)).expect("lowers");
+    let want = PlayerSet::One(PlayerRef::EnchantedBy(ObjRef::Source));
+    assert!(matches!(&body[..], [Effect::Draw(p, _)] if *p == want), "{body:?}");
+}
+
+/// "Each opponent attacking that player": the opponents loop, its body done at
+/// the seats whose creatures attack the enchanted player (CR 508.1b, 608.2c).
+#[test]
+fn each_opponent_attacking_that_player_is_a_loop_with_the_attack_test() {
+    let ev = batch(ANY, "null", ENCHANTED);
+    let (_, body) = lowered(&ev, &draw(ATTACKING)).expect("lowers");
+    let [Effect::ForEachPlayer(each)] = &body[..] else {
+        panic!("one loop expected: {body:?}");
+    };
+    let [Effect::If { cond, .. }] = &each.body[..] else {
+        panic!("one test expected: {:?}", each.body);
+    };
+    assert_eq!(*cond, Cond::AttacksEnchanted(PlayerRef::Bound(each.binding)));
+}

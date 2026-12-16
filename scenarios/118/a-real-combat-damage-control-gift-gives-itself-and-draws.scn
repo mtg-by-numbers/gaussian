@@ -1,0 +1,33 @@
+# Four seats. A real combat-damage trigger gives the damaged player control of
+# the source; if they do, its controller draws, makes tapped Treasures, and loses life (CR 118.12, 613.1b, 608.2c).
+scenario a-real-combat-damage-control-gift-gives-itself-and-draws
+cites 118.12 613.1b
+source cr-rule 118.12
+seats 4
+format commander
+tag combat trigger control oracle multiplayer
+def "Stand-in Lancer" oracle 70fbb378-d905-47cf-8c54-cc166a7867b3
+
+[setup]
+card p1 battlefield "Stand-in Lancer" as @lancer
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @lancer p2
+p1 pass-to p1 main2
+
+[expect]
+life p2 38
+controller @lancer p2
+count p1 hand 2
+tokens p1 2
+life p1 38

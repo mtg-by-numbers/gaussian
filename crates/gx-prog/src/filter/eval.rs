@@ -63,6 +63,16 @@ fn is_target_host(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
     c.obj != 0 && host.is_some_and(|&h| h == c.obj)
 }
 
+/// CR 303.4, 701.3a: whether `c` is controlled by the player the source is
+/// attached to, a player host (slot `0x8000 | seat`, incarnation 0).
+fn enchanted_player(c: &Candidate, cx: &FilterCx) -> bool {
+    let ctl = (c.sig >> sig::CTL) as u8;
+    cx.attached >> 16 == 0
+        && cx.attached as u16 & !7 == 0x8000
+        && ctl != 0
+        && ctl.trailing_zeros() == u32::from(cx.attached as u16 & 7)
+}
+
 /// Evaluates a per-object this-turn history or inverse attachment atom; `None`
 /// for any other atom kind.
 #[inline]
@@ -294,6 +304,7 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             ),
             1,
         ),
+        atom::ENCHANTED_PLAYER => (i16::from(enchanted_player(c, cx)), 1),
         // CR 603.2: "that player controls", the event's player.
         atom::EVENT_PLAYER => (
             i16::from(

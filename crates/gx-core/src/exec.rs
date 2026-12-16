@@ -43,6 +43,7 @@ pub(crate) mod counters;
 mod damage;
 mod discard;
 pub mod each;
+mod each_enchanted;
 mod effect;
 mod entry_mutant;
 mod error;
@@ -72,7 +73,7 @@ use counters::counters_on;
 pub use error::ExecError;
 use error::derive_err;
 use obj_ops::live_existing;
-pub use seat_ops::ENTERING_COUNTER;
+pub use seat_ops::{EACH_KIND_COUNTER, ENTERING_COUNTER};
 pub use sets::{cast_flag, set_op};
 pub use types::{Context, Done, Regs, Routine, Work};
 

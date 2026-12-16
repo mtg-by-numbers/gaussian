@@ -1,0 +1,46 @@
+# Real triggered meld pair (Oracle ids 852edc00-9d98-427c-9869-7d0c8c121118 and
+# 1c29ae09-cc93-4a2a-b432-3c78ae01c1ed; CR 701.42a, 701.42b, 603.4): at the
+# beginning of combat on its controller's turn, if that player both owns and
+# controls the card and its named partner, the pair is exiled and melds into the
+# combined card, which enters as one permanent.
+scenario a-real-triggered-meld-pair-melds-at-beginning-of-combat
+cites 701.42a 701.42b
+source cr-rule 701.42b
+seats 2
+format duel
+tag meld oracle
+def "Stand-in Left" oracle 852edc00-9d98-427c-9869-7d0c8c121118
+def "Stand-in Right" oracle 1c29ae09-cc93-4a2a-b432-3c78ae01c1ed
+def "Stand-in Whole" oracle 6923cf6b-7d3e-4d95-abaf-1df1a04ac7c1
+
+[setup]
+card p1 battlefield "Stand-in Left" as @left
+card p1 battlefield "Stand-in Right" as @right
+await @whole "Stand-in Whole"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @right
+
+[actions]
+p1 choose @right
+
+[expect]
+zone @whole battlefield
+count p1 battlefield 1
+count p1 exile 0

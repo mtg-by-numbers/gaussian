@@ -84,3 +84,42 @@ fn other_removals_refuse_by_shape() {
         lowered(&remove(r#"{"PowerToughness":[-1,-1]}"#, ONE, r#""Chosen""#)).expect_err("refused");
     assert_eq!(chosen, "shape:counter removal selection");
 }
+
+/// CR 122.1: "remove all gold counters from all creatures" is one instruction
+/// over the set; with no kind named it still refuses.
+#[test]
+fn removing_all_of_a_kind_from_a_set_is_one_instruction() {
+    let all = r#"{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}"#;
+    let from_all = |kind: &str| {
+        format!(
+            r#"{{"args":{{"removals":[{{"amount":"All","kind":{kind},
+            "player":{{"kind":"AbilityController"}},
+            "recipients":{{"args":{all},"kind":"Objects"}},
+            "selection":null}}]}},"kind":"RemoveCounters"}}"#
+        )
+    };
+    let effects = lowered(&from_all(r#"{"Named":"ChargeCounter"}"#)).expect("lowers");
+    let [Effect::CountersWhole(on, counter, remove)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert!(matches!(on, ObjSet::Zone { .. }), "{on:?}");
+    assert_eq!((*counter, *remove), (Counter::Charge, true));
+    // No kind named with "all": every kind it holds goes (CR 122.1).
+    let effects = lowered(&from_all("null")).expect("lowers");
+    let [Effect::CountersWhole(on, counter, remove)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert!(matches!(on, ObjSet::Zone { .. }), "{on:?}");
+    assert_eq!((*counter, *remove), (Counter::EachKind, true));
+}
+
+/// One object with no kind and "all" is the same whole removal; a fixed number
+/// of no kind still refuses.
+#[test]
+fn removing_all_of_every_kind_from_one_object() {
+    let effects = lowered(&remove("null", r#""All""#, "null")).expect("lowers");
+    assert_eq!(
+        effects,
+        vec![Effect::CountersWhole(ObjSet::One(ObjRef::Source), Counter::EachKind, true)]
+    );
+}

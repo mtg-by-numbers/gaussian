@@ -3,9 +3,9 @@
 //! report the capacity stall instead of dropping the rest silently.
 
 use super::pending::{PendingImage, PendingStage, record_pending};
-use super::{MAX_SNAPS, Snap, record_for};
+use super::{MAX_SNAPS, StackStage, record_for};
 use crate::replace::ReplError;
-use gx_state::event::emit::{NO_LKI, TRIG_LKI_WORDS};
+use gx_state::event::emit::NO_LKI;
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d08_triggers::Pending;
@@ -54,29 +54,64 @@ fn record_pending_past_source_capacity_stalls() {
     assert_eq!((v.rows.len(), v.images.len()), (MAX_SNAPS, MAX_SNAPS));
 }
 
-/// CR 113.7a, 608.2h: 25 activated abilities on the stack awaiting one source.
-#[test]
-fn record_for_past_capacity_stalls() {
-    let mut slots = [Slot::ZERO; ROWS];
-    let mut stack = [0u16; ROWS];
+/// Abilities waiting on one source: three times `MAX_SNAPS`.
+const MANY: usize = 3 * MAX_SNAPS;
+
+/// `MANY` activated abilities of `SRC`, as slots and a stack segment.
+fn stack_of() -> ([Slot; MANY], [u16; MANY]) {
+    let mut slots = [Slot::ZERO; MANY];
+    let mut stack = [0u16; MANY];
     for (i, (s, at)) in slots.iter_mut().zip(stack.iter_mut()).enumerate() {
         s.stack_source = SRC.to_u32();
         s.incarnation = 1;
         *at = i as u16;
     }
-    let mut snaps = [Snap::ZERO; MAX_SNAPS];
-    let mut n = 0;
+    (slots, stack)
+}
+
+/// CR 113.7a, 608.2h: far more abilities than `MAX_SNAPS` waiting on one source
+/// share one image, one row each.
+#[test]
+fn record_for_many_abilities_one_source_share_an_image() {
+    let (slots, stack) = stack_of();
+    let mut st = StackStage::NEW;
     let res = record_for(
         (&slots, &[], 4),
         &stack,
         SRC.to_u32(),
-        ([0u16; TRIG_LKI_WORDS + gx_state::facts::WORDS], false),
-        (&mut snaps, &mut n),
+        PendingImage::ZERO,
+        &mut st,
     );
     assert_eq!(
         res,
-        Err(ReplError::Staging),
-        "a 25th snapshot is no silent drop"
+        Ok(()),
+        "{MANY} abilities of one source stage one image"
     );
-    assert_eq!(n, MAX_SNAPS);
+    assert_eq!((st.n, st.ni), (MANY, 1));
+    assert!(st.rows[..st.n].iter().all(|r| r.image == 0));
+}
+
+/// CR 113.7a, 608.2h: a source count past `MAX_SNAPS` is no silent drop.
+#[test]
+fn record_for_past_source_capacity_stalls() {
+    let mut slots = [Slot::ZERO; ROWS];
+    let mut stack = [0u16; ROWS];
+    for (i, (s, at)) in slots.iter_mut().zip(stack.iter_mut()).enumerate() {
+        s.stack_source = 100 + i as u32;
+        s.incarnation = 1;
+        *at = i as u16;
+    }
+    let mut st = StackStage::NEW;
+    let mut res = Ok(());
+    for i in 0..ROWS {
+        res = record_for(
+            (&slots, &[], 4),
+            &stack,
+            100 + i as u32,
+            PendingImage::ZERO,
+            &mut st,
+        );
+    }
+    assert_eq!(res, Err(ReplError::Staging));
+    assert_eq!((st.n, st.ni), (MAX_SNAPS, MAX_SNAPS));
 }

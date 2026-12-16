@@ -5,7 +5,7 @@
 # targets p2's creature, chosen with the cast (CR 702.47d), and the splice
 # card stays in hand.
 scenario a-spliced-card-whose-cost-taps-a-creature-taps-it-as-the-spell-is-cast
-cites 702.47a 702.47d 601.2h
+cites 702.47a 601.2h
 source cr-rule 702.47a
 seats 4
 format commander

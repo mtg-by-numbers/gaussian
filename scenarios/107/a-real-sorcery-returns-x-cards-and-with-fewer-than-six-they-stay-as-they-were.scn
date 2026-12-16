@@ -1,0 +1,46 @@
+# Four seats. The same real sorcery (Oracle id fdfac093-a5c0-47b4-9052-e0af517d83cf) cast by p1
+# with X = 3 on an artifact card: a card of mana value 4 is not offered, the artifact card arrives
+# under p1's control and, X being under 6, is no creature (CR 107.3a, 608.2c, 400.7).
+scenario a-real-sorcery-returns-x-cards-and-with-fewer-than-six-they-stay-as-they-were
+cites 107.3a
+source cr-rule 107.3a
+seats 4
+format commander
+tag battlefield target x oracle multiplayer
+def "Stand-in Dance" oracle fdfac093-a5c0-47b4-9052-e0af517d83cf
+def "Stand-in Trinket" oracle 02acf8b2-6108-4496-9803-7199ca7e199a
+def "Stand-in Heavy" oracle 004584f8-fd89-4a3e-9782-c117dbe1532b
+
+[setup]
+card p1 hand "Stand-in Dance" as @dance
+card p1 graveyard "Stand-in Trinket" as @art
+card p1 graveyard "Stand-in Heavy" as @heavy
+mana p1 {3}{W}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dance x 3
+
+[expect]
+decision p1 choose
+offered target @art
+not-offered target @heavy
+
+[actions]
+p1 choose target @art
+p1 choose done
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @art battlefield
+controller @art p1
+power @art 0
+zone @heavy graveyard

@@ -106,6 +106,15 @@ pub mod prop {
     /// controller as [`CONTROLLER`] (CR 115.4, 608.2h: "that player or that
     /// permanent's controller" for an any-target slot).
     pub const PLAYER_OR_CONTROLLER: u8 = 33;
+    /// The seat the object is attached to as a player host (CR 303.4, 701.3a,
+    /// 702.5d): "enchanted player"; no value when it is attached to an object
+    /// or to nothing, or is gone.
+    pub const ENCHANTED_PLAYER: u8 = 34;
+    /// 1 when the seat the operand names controls a creature that attacks the
+    /// player the resolving ability's source is attached to, else 0 (CR 508.1b,
+    /// 303.4, 701.3a): "each opponent attacking that player". A seat with none,
+    /// or an ability whose source is attached to no player, reads 0.
+    pub const ATTACKS_ENCHANTED: u8 = 35;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).

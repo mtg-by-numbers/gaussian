@@ -414,6 +414,9 @@ pub struct Row {
     /// Its madness cost (CR 702.35a; [`crate::cycling::madness`],
     /// `Program::madness_cost`); `None` without madness.
     pub madness: Option<Pips>,
+    /// How many `{X}` symbols its madness cost has (CR 702.35a, 107.3a;
+    /// `Program::madness_x`); 0 without `{X}` in the madness cost.
+    pub madness_x: u8,
     /// Its bestow cost (CR 702.103a; [`crate::bestow`]).
     pub bestow: Option<crate::bestow::Bestow>,
     /// The tallies its spell routine compares with a constant (`Compiled::tally`).

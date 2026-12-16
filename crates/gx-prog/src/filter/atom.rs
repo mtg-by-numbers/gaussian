@@ -250,6 +250,11 @@ pub const TARGET_HOST: u8 = 54;
 /// `value` is a [`colour_among`] set; `EQ` shares, `NE` does not. Reads the candidate's five
 /// colour bits against [`FilterCx::common_colours`](super::FilterCx::common_colours).
 pub const COMMON_COLOUR: u8 = 55;
+/// Its controller is the player the ability's source is attached to (CR 303.4,
+/// 701.3a, 109.5): `EQ` is, `NE` is not. Read against
+/// [`FilterCx::attached`](super::FilterCx::attached) when it names a player (an
+/// object host, or none, matches nothing: `EQ` false, `NE` true).
+pub const ENCHANTED_PLAYER: u8 = 56;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -326,6 +331,7 @@ pub const ALL: &[(u8, &str)] = &[
     (ATTACHED_TO_EVENT_OBJECT, "ATTACHED_TO_EVENT_OBJECT"),
     (TARGET_HOST, "TARGET_HOST"),
     (COMMON_COLOUR, "COMMON_COLOUR"),
+    (ENCHANTED_PLAYER, "ENCHANTED_PLAYER"),
 ];
 
 /// The sets of [`COMMON_COLOUR`] (`value`).
@@ -390,6 +396,14 @@ pub mod worn {
 pub mod family {
     /// Convoke (CR 702.51a): a casting record that taps creatures to pay.
     pub const CONVOKE: u8 = 1;
+    /// Flashback (CR 702.34a): a casting record that lets the owner cast it from their graveyard.
+    pub const FLASHBACK: u8 = 2;
+    /// Unearth (CR 702.84a): the face's keyword.
+    pub const UNEARTH: u8 = 4;
+    /// Morph or megamorph (CR 702.37a, 702.37b): the face's keyword.
+    pub const MORPH: u8 = 8;
+    /// Suspend (CR 702.62a): the face's keyword.
+    pub const SUSPEND: u8 = 16;
 }
 
 /// Bits of [`Candidate::blocked_by`](super::Candidate::blocked_by) (CR 509.1h, 509.2, 608.2h).

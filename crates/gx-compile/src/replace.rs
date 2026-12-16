@@ -22,6 +22,7 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Rela
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
+mod dies_rider;
 mod from;
 mod token_rows;
 pub mod turn;
@@ -176,10 +177,10 @@ impl<'a> ProgFilters<'a> {
         self.build(f, crate::filter::fills::REPLACEMENT)
     }
 
-    /// [`code`](Self::code) for a damage source, which may have left the
-    /// battlefield and is then read from its last-known characteristics alone
-    /// (CR 113.7a, 608.2h, 609.7): the site fills no counters.
+    /// [`code`](Self::code) for a damage source that may have left (CR 113.7a, 608.2h,
+    /// 609.7): a fact a departed source does not keep is refused by name.
     pub fn source(&mut self, f: &Filter) -> Result<u16, Refusal> {
+        crate::routine::m1p::dmgrepl_any::left_source(f)?;
         self.build(f, crate::filter::fills::CHOICE)
     }
 
@@ -663,28 +664,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             kind: dk,
             to,
         } => redirect(sources, objects, players.as_ref(), *dk, *to)?,
-        Repl::DiesExileInstead { objects, .. } => {
-            let want = Filter::AllOf(vec![
-                Filter::Type(CardType::Creature),
-                Filter::Controller(Relation::Opponent),
-                Filter::Not(Box::new(Filter::Token)),
-            ]);
-            if *objects != want {
-                return Err("engine:replacement objects".into());
-            }
-            let rider = out.iter().filter(|d| routine::is_rider(d.routine)).count();
-            let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
-            ReplDef {
-                kind: kind::ZONE_MOVE,
-                zq: DIE,
-                qualifier: qual::ANY,
-                class: class::OTHER,
-                flags: 0,
-                routine: routine::code(routine::EXILE_RIDER, rider),
-                affected: filter::OPPONENT_NONTOKEN_CREATURE,
-                source: filter::ANY,
-            }
-        }
+        Repl::DiesExileInstead { objects, .. } => dies_rider::def(objects, out)?,
         Repl::PreventDamageCounters {
             objects,
             kind: dk,

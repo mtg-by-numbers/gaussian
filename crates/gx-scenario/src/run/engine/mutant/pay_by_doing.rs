@@ -35,6 +35,15 @@ group! {
     /// The step after an optional forage follows a no, or a forage that could
     /// not be done, too (wrong, CR 608.2c).
     PayByDoingForageRestUnconditional,
+    /// A control transfer omits its layer-2 control effect, leaving the
+    /// permanent with its controller while running the rest (wrong, CR 613.1b).
+    PayByDoingGainControlNoControl,
+    /// A control transfer skips its battlefield check, running the rest even
+    /// after the permanent left (wrong, CR 608.2c, 400.7).
+    PayByDoingGainControlRunsIfGone,
+    /// A control transfer skips its live-seat / unchanged-controller check,
+    /// running the rest even if the recipient left the game (wrong, CR 800.4b, 608.2c).
+    PayByDoingGainControlRunsWhenUnchanged,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -134,6 +143,25 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-forage-with-a-short-graveyard-is-not-asked-and-draws-nothing",
         ],
     ),
+    (
+        M::PayByDoingGainControlNoControl,
+        &["118.12", "613.1b"],
+        &[
+            "a-real-control-gift-ability-gives-permanent-and-draws",
+            "a-real-control-gift-modal-spell-gives-permanent-and-draws-three",
+            "a-real-combat-damage-control-gift-gives-itself-and-draws",
+        ],
+    ),
+    (
+        M::PayByDoingGainControlRunsIfGone,
+        &["118.12"],
+        &["a-real-combat-damage-control-gift-skips-when-gone"],
+    ),
+    (
+        M::PayByDoingGainControlRunsWhenUnchanged,
+        &["118.12", "800.4b"],
+        &["a-real-combat-damage-control-gift-skips-when-seat-leaves"],
+    ),
 ];
 
 /// The module each wrong lowering breaks.
@@ -148,6 +176,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PayByDoingAttachDropped, "gx-front::lower::lanes::pay_by_doing"),
     (M::PayByDoingForageForced, "gx-front::lower::pay"),
     (M::PayByDoingForageRestUnconditional, "gx-front::lower::pay"),
+    (M::PayByDoingGainControlNoControl, "gx-compile::routine::seam::gain_control"),
+    (M::PayByDoingGainControlRunsIfGone, "gx-compile::routine::seam::gain_control"),
+    (M::PayByDoingGainControlRunsWhenUnchanged, "gx-compile::routine::seam::gain_control"),
 ];
 
 pub const fn toggle(m: M) -> &'static str {
@@ -162,5 +193,8 @@ pub const fn toggle(m: M) -> &'static str {
         M::PayByDoingAttachDropped => "pay-by-doing-attach-dropped",
         M::PayByDoingForageForced => "pay-by-doing-forage-forced",
         M::PayByDoingForageRestUnconditional => "pay-by-doing-forage-rest-unconditional",
+        M::PayByDoingGainControlNoControl => "pay-by-doing-gain-control-no-control",
+        M::PayByDoingGainControlRunsIfGone => "pay-by-doing-gain-control-runs-if-gone",
+        M::PayByDoingGainControlRunsWhenUnchanged => "pay-by-doing-gain-control-runs-when-unchanged",
     }
 }

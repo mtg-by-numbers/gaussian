@@ -16,7 +16,7 @@
 //! refusal `compile:one object as a set`.
 
 use gx_ir::effect::{Effect, Recipient};
-use gx_ir::filter::ObjSet;
+use gx_ir::filter::{ObjRef, ObjSet};
 
 use super::{Compiled, Text};
 use crate::filter::Refusal;
@@ -60,7 +60,12 @@ fn is_creation(e: &Effect) -> bool {
         return matches!(
             &**l,
             Library::Put {
-                from: Chosen::Set(ObjSet::Zone { .. } | ObjSet::MovedWhere(..)),
+                from: Chosen::Set(
+                    ObjSet::Zone { .. }
+                        | ObjSet::MovedWhere(..)
+                        | ObjSet::One(ObjRef::Target(_))
+                        | ObjSet::Union(_)
+                ),
                 to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed,
                 ..
             }
@@ -123,6 +128,32 @@ pub(super) fn mode_lines(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     each(list, true, c, t)
+}
+
+/// [`lines`] for one `If` arm; for a top-level spell branch (`Gift` / `Kicker`,
+/// CR 702.174a, 702.33a) with no outer moves, gives the arm its own moved-set
+/// state so a delayed return or held move inside it names its own effect `i`.
+pub(super) fn branch_lines(
+    cond: &gx_ir::flow::Cond,
+    list: &[Effect],
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let branch = matches!(
+        cond,
+        gx_ir::flow::Cond::GiftPromised | gx_ir::flow::Cond::Kicked
+    );
+    if !branch || t.this_way.has_moves() {
+        return lines(list, c, t);
+    }
+    let body = gx_ir::effect::Body {
+        effects: list.to_vec(),
+        ..gx_ir::effect::Body::default()
+    };
+    let outer = core::mem::replace(&mut t.this_way, super::sacrifice::ThisWay::new(&body));
+    let done = mode_lines(list, c, t);
+    t.this_way = outer;
+    done
 }
 
 fn each(list: &[Effect], indexed: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {

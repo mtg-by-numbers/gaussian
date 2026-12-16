@@ -110,6 +110,19 @@ pub(crate) fn ref_seat<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> Option<u3
     v.checked_sub(1)
 }
 
+/// The player seat a resolving triggered ability reads into `ctx.event_a`
+/// (D-M5; CR 603.2, 603.10a): `REF_SEAT`, else the controller of its departed
+/// subject's LKI row.
+pub(crate) fn resolving_seat<G: EmitStore + ?Sized>(g: &mut G, si: Option<usize>) -> Option<u32> {
+    // Engine point (CR 603.2): leave `ctx.event_a` unset so "that player"
+    // silently reads seat 0 instead of the triggering player.
+    if gx_state::mutant::on("event-subject-player-unfilled") {
+        return None;
+    }
+    si.and_then(|i| ref_seat(g, i))
+        .or_else(|| departed_seat(g, si))
+}
+
 /// The player the triggering event of stack object `q` names (CR 603.2,
 /// 603.2: "that player"), as its target filters read it before it resolves:
 /// the seat its facts word's `REF_SEAT` holds (D-M5), or the controller its

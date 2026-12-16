@@ -1,6 +1,7 @@
 //! `gx-front::lower::kicker_branch`: the `CostBranch` spell-branch lowering
 //! family for Kicker (CR 702.33a, 702.33d, 702.33g), Overload (CR 702.96a),
-//! Cleave (CR 702.148a), and Entwine (CR 702.42a).
+//! Cleave (CR 702.148a), Entwine (CR 702.42a), and Madness (CR 702.35a,
+//! 702.35b).
 //!
 //! A kicker spell whose kicked part differs is given by the parser as an
 //! `Ability::CostBranch` with keyword `Kicker`, the kicker cost and a `paid`
@@ -41,7 +42,7 @@ use gx_ir::flow::Cond;
 pub const KINDS: &[&str] = &[];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "kicker_branch/5";
+pub const VERSION: &str = "kicker_branch/6";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -49,8 +50,8 @@ fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
 
 /// The abilities a printed `CostBranch` `a` lowers to, or `None` when `a`
 /// (through its presentation wrapper) is not a `CostBranch` with keyword
-/// `Kicker`, `Multikicker`, `Overload`, or `Cleave`. `earlier` is the face's
-/// abilities so far.
+/// `Kicker`, `Multikicker`, `Overload`, `Cleave`, `Entwine`, or `Madness`.
+/// `earlier` is the face's abilities so far.
 pub fn abilities(
     a: &Value,
     one_shot: bool,
@@ -72,6 +73,7 @@ pub fn abilities(
         Some("Overload") => Some(lower_alt(x, one_shot, labelled, earlier, true)),
         Some("Cleave") => Some(lower_alt(x, one_shot, labelled, earlier, false)),
         Some("Entwine") => Some(lower_entwine(x, one_shot, labelled, earlier)),
+        Some("Madness") => Some(lower_madness(x, one_shot, labelled, earlier)),
         _ => None,
     }
 }
@@ -196,6 +198,8 @@ fn branch(v: &Value, paid: bool) -> Result<(Vec<Target>, Vec<Effect>), Refusal> 
         super::lanes::m1_t4::apply_distinct(&mut ts, &distinct, 0);
         return Ok((ts, program(&bd)?));
     }
+    let delayed = super::lanes::m1p_delayed::branch(v)?;
+    let v = delayed.as_ref().unwrap_or(v);
     let (ts, bd) = branch_parts(v, "kicker branch fields")?;
     Ok((ts, program(bd)?))
 }
@@ -507,4 +511,63 @@ fn entwine_cost(x: &Value) -> Result<Casting, Refusal> {
     } else {
         Err(shape("entwine cost"))
     }
+}
+
+/// Lowers a `Madness` `CostBranch` (CR 702.35a, 702.35b, 107.3a) on an instant
+/// or sorcery whose `paid` and `unpaid` branches share identical targets to
+/// [`gx_ir::keyword::Keyword::Madness`] (allowing `{X}`) and one spell
+/// `If AltCostPaid then paid else unpaid`.
+fn lower_madness(
+    x: &Value,
+    one_shot: bool,
+    labelled: bool,
+    earlier: &[Ability],
+) -> Result<Vec<Ability>, Refusal> {
+    use gx_ir::keyword::Keyword;
+    if !only_keys(x, &["keyword", "cost", "paid", "unpaid"]) || labelled {
+        return Err(shape("madness branch fields"));
+    }
+    if !one_shot {
+        return Err(shape("madness branch on a permanent"));
+    }
+    if earlier.iter().any(|a| matches!(a, Ability::Spell(_))) {
+        return Err(shape("two spell abilities"));
+    }
+    if earlier
+        .iter()
+        .any(|a| matches!(a, Ability::Keyword(Keyword::Madness(_))))
+    {
+        return Err(shape("madness twice"));
+    }
+    if earlier.iter().any(|a| {
+        matches!(
+            a,
+            Ability::Casting(c)
+                if matches!(**c, Casting::Overload(_) | Casting::Cleave(_) | Casting::AlternativeCost(_))
+        )
+    }) {
+        return Err(shape("cost branch with another alternative cost"));
+    }
+    let c = cost(field(x, "cost"))?;
+    let m = match c.parts.as_slice() {
+        [CostPart::Mana(m)] if m.flex.is_empty() && m.snow == 0 => *m,
+        _ => return Err(shape("madness cost")),
+    };
+    let (paid_targets, paid_body) = branch_parts(field(x, "paid"), "madness branch fields")?;
+    let (unpaid_targets, unpaid_body) = branch_parts(field(x, "unpaid"), "madness branch fields")?;
+    if paid_targets != unpaid_targets {
+        return Err(shape("madness branch targets"));
+    }
+    Ok(vec![
+        Ability::Keyword(Keyword::Madness(m)),
+        Ability::Spell(Body {
+            targets: unpaid_targets,
+            effects: vec![Effect::If {
+                cond: Cond::AltCostPaid,
+                then: program(paid_body)?,
+                otherwise: program(unpaid_body)?,
+            }],
+            ..Default::default()
+        }),
+    ])
 }

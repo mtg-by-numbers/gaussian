@@ -54,7 +54,7 @@ pub use counts::Counts;
 pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};
 pub use oracle::{Printed, Prog, Special};
-pub use payment::PaymentPending;
+pub use payment::{AMBIGUOUS_CONVOKE, PaymentPending};
 pub use pending::{ActionProbe, PendingChoice, ckind};
 pub use program::ScenarioProgram;
 pub use snapshot::{GameRead, ObjectRead, SeatRead};

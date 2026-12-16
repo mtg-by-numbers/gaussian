@@ -156,7 +156,7 @@ impl OracleBook {
     /// subtype (a Role has no size). `None` for another form of name, or none
     /// or several such faces.
     fn token_by_size(&self, name: &str) -> Option<u16> {
-        let first = u16::try_from(self.names.len()).ok()? + 1;
+        let first = u16::try_from(self.printed.len()).ok()? + 1;
         if !name.contains('/') {
             let s = *self.subtypes.get(name)?;
             let mut hits = (first..=self.rows)
@@ -261,7 +261,11 @@ impl Prog {
     pub fn token_face(&self, name: &str) -> Option<u16> {
         match self {
             Prog::Scen(p) => p.token_face(name),
-            Prog::Real(b) => b.token_by_size(name),
+            Prog::Real(b) => b
+                .names
+                .get(name)
+                .and_then(|&row| u16::try_from(row + 1).ok())
+                .or_else(|| b.token_by_size(name)),
         }
     }
 
@@ -509,6 +513,7 @@ pub(super) fn build(
                 Err(e) => return Err(at(i, refused(format!("oracle id {id}: {e:?}")))),
             }
         }
+        facts::append_meld_results(&opened.index, &mut cards);
         if mutation == Mutation::PreventionIgnored {
             use gx_front::ir::ability::{Ability, Repl};
             use gx_front::ir::shield::DamageHow;
@@ -556,7 +561,7 @@ pub(super) fn build(
             .enumerate()
             .map(|(i, d)| (d.item.name.clone(), i))
             .collect();
-        let def_names: Vec<String> = defs.iter().map(|d| d.item.name.clone()).collect();
+        let def_names = facts::def_names(defs.iter().map(|d| d.item.name.as_str()), &cards);
         let face_has_pt: Vec<Vec<bool>> = cards
             .iter()
             .map(|l| {

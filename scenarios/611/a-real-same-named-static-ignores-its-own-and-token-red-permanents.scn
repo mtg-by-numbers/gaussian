@@ -1,0 +1,28 @@
+# The gate of the same static reads whose permanent it is (CR 611.3a, 109.4):
+# the source's own controller's red permanent does not turn it on, and neither
+# does a red token of an opponent (CR 111.1, "nontoken"), so it stays at its
+# printed 3/3 (Oracle ids 78171447-1bc8-4588-b427-5b82701324c5 and
+# ee969637-a20e-4163-97c0-9fd5cb17b741).
+scenario a-real-same-named-static-ignores-its-own-and-token-red-permanents
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format commander
+tag static layers oracle
+def "Twin Guard" oracle 78171447-1bc8-4588-b427-5b82701324c5
+def "Red Pawn" oracle ee969637-a20e-4163-97c0-9fd5cb17b741
+
+[setup]
+card p1 battlefield "Twin Guard" as @guard
+card p1 battlefield "Red Pawn" as @mine
+card p3 battlefield "Red Pawn" as @tok token
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[expect]
+power @guard 3
+toughness @guard 3

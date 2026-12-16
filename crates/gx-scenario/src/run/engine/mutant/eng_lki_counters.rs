@@ -22,6 +22,9 @@ group! {
     /// that changed zones since for a new object in its slot, and leaves it
     /// out where the rule counts it (CR 400.7, 608.2h).
     CountAttachedIncarnationOnly,
+    /// Doubling every kind of counter an object holds doubles only the first
+    /// kind, so an object with two kinds keeps the second as it was (CR 701.10e).
+    EachKindDoublesFirstOnly,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CountAllKindsFirstOnly, "count-all-kinds-first-only"),
     (M::CountAttachedReadsLiveBoard, "count-attached-reads-live-board"),
     (M::CountAttachedIncarnationOnly, "count-attached-incarnation-only"),
+    (M::EachKindDoublesFirstOnly, "each-kind-doubles-first-only"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -64,6 +68,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-count-of-what-was-attached-counts-a-card-that-moved-beside-a-token"],
     ),
+    (
+        M::EachKindDoublesFirstOnly,
+        &["122.1a"],
+        &[
+            "doubling-each-kind-of-counter-on-a-target",
+            "doubling-each-kind-on-two-targets-reads-each-number-first",
+            "removing-all-counters-takes-every-kind-off-the-target",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -75,4 +88,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CountAllKindsFirstOnly, "gx-core::exec::counters"),
     (M::CountAttachedReadsLiveBoard, "gx-core::exec::each"),
     (M::CountAttachedIncarnationOnly, "gx-core::exec::each"),
+    (M::EachKindDoublesFirstOnly, "gx-core::exec::seat_ops"),
 ];

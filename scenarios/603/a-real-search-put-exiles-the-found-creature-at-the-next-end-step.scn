@@ -1,0 +1,56 @@
+# Four seats. A real creature (Oracle id 3aeb28ac-8ed2-4a90-a631-d84361ac6acc)
+# searches its controller's library for a Dragon permanent card, puts it onto
+# the battlefield with haste, and exiles that permanent at the beginning of the
+# next end step (CR 603.7c, 400.7, 608.2c).
+scenario a-real-search-put-exiles-the-found-creature-at-the-next-end-step
+cites 603.7c
+source cr-rule 603.7c
+seats 4
+format commander
+tag trigger delayed search decision oracle multiplayer
+def "Stand-in Caller" oracle 3aeb28ac-8ed2-4a90-a631-d84361ac6acc
+def "Red Drake" oracle 0bf1f2c1-2148-4302-a6e7-d509a005a85f
+
+[setup]
+tape shuffle p1 4 3 2 1
+card p1 battlefield "Stand-in Caller" as @caller
+card p1 library "Red Drake" as @drake
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}{R}{R}
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @caller
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @drake
+
+[actions]
+p1 choose @drake
+
+[expect]
+zone @drake battlefield
+controller @drake p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @drake exile
+count p1 stack 0

@@ -37,6 +37,9 @@ group! {
     /// A prevention that applies "during your turn" applies on every player's turn
     /// (wrong, CR 615.1, 500.1).
     ReplTurnGateIgnored,
+    /// "If a creature an opponent controls would die, exile it instead" compiles as
+    /// the nontoken-only row: an opponent's token dies as usual (wrong, CR 614.1a, 700.4).
+    DiesRiderSparesTokens,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -135,6 +138,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-prevention-of-damage-to-you-and-to-this-stops-on-another-players-turn"],
     ),
     (
+        M::DiesRiderSparesTokens,
+        &["614.1a"],
+        &["a-real-creature-exiles-every-dying-opponents-creature-and-makes-a-token-for-each"],
+    ),
+    (
         M::ReplProgramFilterIgnored,
         &["614.1c"],
         &["a-real-creature-makes-your-lands-enter-untapped"],
@@ -163,6 +171,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReplDamagePairUnfilled, "gx-core::replace::program_filter"),
     (M::ReplUntappedIgnored, "gx-core::replace::zone_redirect"),
     (M::ReplTurnGateIgnored, "gx-core::replace::program_filter"),
+    (M::DiesRiderSparesTokens, "gx-compile::replace"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
@@ -171,6 +180,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
     match m {
         M::ReplAnotherForgotten => Some("repl-another-forgotten"),
         M::DamageEditKindDropped => Some("damage-edit-kind-dropped"),
+        M::DiesRiderSparesTokens => Some("dies-rider-spares-tokens"),
         _ => None,
     }
 }

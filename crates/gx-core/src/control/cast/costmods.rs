@@ -31,6 +31,7 @@ use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError, stall};
 use super::Listing;
+mod targeting;
 pub(super) mod typed;
 use super::origin_sig::{listing_origin, with_origin};
 use crate::chosen::Marks;
@@ -75,6 +76,8 @@ pub(super) struct Active {
     /// Some kept modifier spares its own source ([`flag::OTHER`]), so the
     /// candidate names the object a spell is (CR 601.2f).
     others: bool,
+    /// Per row, the spell's distinct targets passing a `flag::TARGETING` filter (CR 601.2f).
+    hits: [u8; MAX_ACTIVE],
 }
 
 /// How many times the pips of `m` apply (CR 601.2f), or `None` when they
@@ -122,7 +125,7 @@ impl Row {
     /// CR 601.2f: "other" spells exclude the card that works the modifier,
     /// which is the same object wherever it is (a card in the command zone
     /// is the spell once cast, CR 903.8): whether `c` is that card's spell.
-    fn spares(&self, flags: u8, c: &Candidate) -> bool {
+    fn spares(&self, flags: u16, c: &Candidate) -> bool {
         flags & flag::OTHER != 0
             && c.obj != 0
             && ObjRef::from_u32(c.obj).slot == self.slot
@@ -146,6 +149,7 @@ impl Active {
         commanders: false,
         cast_from: false,
         others: false,
+        hits: [0; MAX_ACTIVE],
     };
 
     /// Collects into `dst` when `None`, leaving `dst` untouched on error so
@@ -296,7 +300,7 @@ impl Active {
     ) -> (Pips, Pips, Pips) {
         let mut grants = grants;
         let (mut inc, mut red, mut only): (Pips, Pips, Pips) = ([0; 8], [0; 8], [0; 8]);
-        for r in self.rows.iter().take(self.n) {
+        for (i, r) in self.rows.iter().take(self.n).enumerate() {
             let Some(m) = prog
                 .cost_mods(r.card, r.meta & 15)
                 .get(usize::from(r.meta >> 4))
@@ -331,7 +335,12 @@ impl Active {
                 c
             };
             let any_spell = m.grant != 0 && super::convoke::grant_any_spell();
-            if !any_spell && !pf::test(&m.filter, cand, &fx) {
+            let times = if m.flags & flag::TARGETING != 0 {
+                self.hits.get(i).copied().unwrap_or(0)
+            } else {
+                u8::from(any_spell || pf::test(&m.filter, cand, &fx))
+            };
+            if times == 0 {
                 continue;
             }
             if m.grant != 0 {
@@ -342,7 +351,8 @@ impl Active {
                 }
                 continue;
             }
-            typed::add_mod_pips(m, r.scale, (&mut inc, &mut red, &mut only));
+            let scale = r.scale.saturating_mul(times);
+            typed::add_mod_pips(m, scale, (&mut inc, &mut red, &mut only));
         }
         (inc, red, only)
     }
@@ -572,6 +582,7 @@ fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if active.is_empty() {
         return Ok(([0; 8], [0; 8], [0; 8]));
     }
+    active.hits = active.target_hits(cx, o)?;
     let (mut c, e) = active.object_candidate(cx, o)?;
     if active.cast_from {
         // CR 601.2a: the zone the cast frame names.

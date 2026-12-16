@@ -34,11 +34,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::DredgeCountOneOver,
-        &["702.52a", "702.52b"],
+        &["702.52a"],
         &[
             "a-real-dredge-one-card-is-offered-with-exactly-one-card-in-the-library",
             "a-real-dredge-creature-is-offered-on-the-draw-step-and-mills-three",
         ],
+    ),
+    (
+        M::DredgeCountOneOver,
+        &["702.52b"],
+        &["a-real-dredge-one-card-is-offered-with-exactly-one-card-in-the-library"],
     ),
     (
         M::GrantedDredgeNotCompiled,

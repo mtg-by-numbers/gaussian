@@ -1,7 +1,7 @@
 // group: Curse + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::curse`: wrong engines of an Aura that
-//! enchants a player (CR 303.4, 702.5d, 704.5m, 800.4a): two engine points,
-//! one in `gx-core::trigger::program` and one in `gx-view::sba_cand::attach`.
+//! enchants a player (CR 303.4, 702.5d, 704.5m, 800.4a): five engine points,
+//! in `gx-core::trigger`, `gx-core::exec` and `gx-view::sba_cand::attach`.
 
 group! {
     Curse;
@@ -11,12 +11,31 @@ group! {
     /// An Aura on a player who has left the game stays on the battlefield
     /// (wrong, CR 704.5m, 800.4a).
     CurseStaysAfterPlayerLeaves,
+    /// "Whenever enchanted player is attacked" hears an attack on any player
+    /// (wrong, CR 508.3b, 303.4).
+    CurseAttackAnyPlayer,
+    /// "Each opponent attacking that player" is every opponent (wrong, CR 508.1b).
+    OpponentsAttackingIgnored,
+    /// "That player" of a Curse's body is the Aura's controller (wrong, CR
+    /// 303.4, 701.3a).
+    EnchantedReadIsController,
+    /// A static's scope reads no player host: "creatures enchanted player
+    /// controls" reaches nobody (wrong, CR 303.4, 613.6).
+    StaticHostUnread,
+    /// A trigger's filter reads no player host: "a land enchanted player
+    /// controls" never matches (wrong, CR 303.4, 603.2).
+    TriggerHostUnread,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::EnchantedPlayerIsController, "enchanted-player-is-controller"),
     (M::CurseStaysAfterPlayerLeaves, "curse-stays-after-player-leaves"),
+    (M::CurseAttackAnyPlayer, "curse-attack-any-player"),
+    (M::OpponentsAttackingIgnored, "opponents-attacking-ignored"),
+    (M::EnchantedReadIsController, "enchanted-read-is-controller"),
+    (M::StaticHostUnread, "curse-static-host-unread"),
+    (M::TriggerHostUnread, "curse-trigger-host-unread"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -37,10 +56,43 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["704.5m"],
         &["a-curse-on-a-player-who-leaves-goes-to-the-graveyard"],
     ),
+    (
+        M::CurseAttackAnyPlayer,
+        &["508.3b"],
+        &["a-curse-hears-an-attack-on-the-enchanted-player-alone"],
+    ),
+    (
+        M::OpponentsAttackingIgnored,
+        &["508.1b"],
+        &[
+            "a-curse-hears-an-attack-on-the-enchanted-player-alone",
+            "an-untap-curse-untaps-for-the-attacking-opponents-and-no-other",
+        ],
+    ),
+    (
+        M::EnchantedReadIsController,
+        &["508.1b"],
+        &["a-curses-that-player-is-the-enchanted-player"],
+    ),
+    (
+        M::StaticHostUnread,
+        &["302.4c"],
+        &["a-curse-shrinks-only-the-creatures-the-enchanted-player-controls"],
+    ),
+    (
+        M::TriggerHostUnread,
+        &["702.5d"],
+        &["a-curse-answers-only-a-land-the-enchanted-player-plays"],
+    ),
 ];
 
 /// The module each mutation breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::EnchantedPlayerIsController, "gx-core::trigger"),
     (M::CurseStaysAfterPlayerLeaves, "gx-view::sba_cand"),
+    (M::CurseAttackAnyPlayer, "gx-core::trigger"),
+    (M::OpponentsAttackingIgnored, "gx-core::exec"),
+    (M::EnchantedReadIsController, "gx-core::exec"),
+    (M::StaticHostUnread, "gx-view::chars"),
+    (M::TriggerHostUnread, "gx-core::trigger"),
 ];

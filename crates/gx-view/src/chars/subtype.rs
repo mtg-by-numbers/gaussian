@@ -17,7 +17,7 @@
 mod worn;
 pub use worn::{fill_host_of, fill_worn, fill_worn_walk};
 
-use super::{ChEntry, ID, ch_flag};
+use super::{ChEntry, ID, ch_flag, kw};
 use crate::ce::part::{Op, Part, Program, copy_val};
 use crate::derive::DeriveError;
 use gx_prog::filter::{
@@ -511,6 +511,27 @@ fn bits(prog: &dyn Program, card: u16, face: u8) -> u8 {
         .any(|c| c.tap_pay() && c.per_types & super::CREATURE != 0)
     {
         out |= family::CONVOKE;
+    }
+    // CR 702.84a, 702.37a, 702.62a: the keyword the face itself has (its
+    // signature bit, carried by the copy value in every zone).
+    let kws = prog.face(card, face).keywords;
+    for (bit, mask) in [
+        (family::UNEARTH, kw::UNEARTH),
+        (family::MORPH, kw::MORPH),
+        (family::SUSPEND, kw::SUSPEND),
+    ] {
+        if kws & mask != 0 {
+            out |= bit;
+        }
+    }
+    // CR 702.34a: a record that lets its owner cast it from their graveyard.
+    // A wrong read counts the other keywords' faces as flashback too.
+    let any = gx_state::mutant::on("family-filter-flashback-reads-other-keywords")
+        && out & (family::UNEARTH | family::MORPH | family::SUSPEND) != 0;
+    if (any || super::level::casting_active(prog, card, face).any(|c| c.flashback()))
+        && !gx_state::mutant::on("family-filter-flashback-unread")
+    {
+        out |= family::FLASHBACK;
     }
     out
 }

@@ -22,11 +22,9 @@ pub use recipient::Recipient;
 mod target;
 pub use target::{Target, TargetBase, TargetForm, TargetKind};
 mod body;
-pub use body::TargetRead;
-pub use body::{Body, TargetCount};
+pub use body::{Body, TargetCount, TargetRead};
 mod counter_names;
 pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
-
 /// One effect instruction (CR 608.2c).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Effect {
@@ -261,8 +259,7 @@ pub enum Effect {
     // SEAM-LAY-1 (LAY-X1, seam 12-04)
     /// The controller unlocks a locked door of each Room of the set (CR 709.5f).
     UnlockDoor(ObjSet),
-    /// The controller locks or unlocks a door of each Room of the set (CR
-    /// 709.5f-g).
+    /// The controller locks or unlocks a door of each Room of the set (CR 709.5f-g).
     LockOrUnlockDoor(ObjSet),
     /// Each permanent of the set becomes prepared (CR 723.3a).
     Prepare(ObjSet),
@@ -287,8 +284,7 @@ pub enum Effect {
     // M1P-0b (seam M1P)
     /// After this phase, an additional combat phase happens (CR 500.8, 506.1).
     AddCombatAfterThis,
-    /// `a` and `b` fight: each deals damage equal to its power to the other
-    /// (CR 701.14a).
+    /// `a` and `b` fight: each deals damage equal to its power to the other (CR 701.14a).
     Fight {
         /// The first fighter.
         a: ObjRef,
@@ -372,8 +368,7 @@ pub enum Effect {
     // Cards chunk 11 (IR 147, D-LABEL)
     /// Create a delayed triggered ability that lasts until end of turn (CR
     /// 603.7a, 603.7b; `crate::ability::DelayedTrigger`): "when that creature
-    /// dies this turn, ...", "until end of turn, whenever a creature you
-    /// control dies, ...".
+    /// dies this turn, ...", "until end of turn, whenever a creature you control dies, ...".
     DelayedTrigger(Box<crate::ability::DelayedTrigger>),
     // SB-ATTACH (IR 93, 96)
     /// Attach `what` to `to` (CR 701.3a): "attach this Equipment to target
@@ -456,8 +451,7 @@ pub enum Effect {
     },
     // #3617 (D-LABEL append)
     /// Look at `n` cards chosen at random from `player`'s hand (CR 701.20e):
-    /// each picked card becomes known to the ability's controller only and
-    /// stays in the hand.
+    /// each picked card becomes known to the ability's controller only and stays in the hand.
     LookAtRandomInHand {
         /// The player whose hand is looked at.
         player: crate::filter::PlayerRef,
@@ -696,8 +690,7 @@ pub enum Effect {
     // SIGN: #2727, appended
     /// For each player of a set, one permanent is chosen (by that player or by
     /// the controller), then all the picks are acted on together: "each
-    /// opponent chooses a creature they control. Return those creatures"
-    /// (CR 608.2d, 101.4).
+    /// opponent chooses a creature they control. Return those creatures" (CR 608.2d, 101.4).
     ChooseEach(Box<ChooseEach>),
     // #4578 (appended)
     /// The controller may do the first list, and does the second when they
@@ -750,4 +743,8 @@ pub enum Effect {
     LookAtHand(PlayerRef),
     /// The mana the inner effect adds does not empty as steps end for the duration (CR 106.4, 500.5, 611.2a).
     AddManaPersists(Box<Effect>, crate::continuous::Duration), // SIGN gx-d99c
+    /// #4390: each object of `on` has its `counter` counters doubled (CR 701.10e) or, with `.2`, all taken off (CR 122.1).
+    CountersWhole(ObjSet, Counter, bool),
+    /// #4578: `.0` gains control of `.1` indefinitely; `.2` runs only if control actually changes (CR 613.1b, 611.2a, 608.2b, 608.2c, 800.4b).
+    GainControlThen(PlayerRef, ObjRef, Vec<Effect>),
 }

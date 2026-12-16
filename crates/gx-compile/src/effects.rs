@@ -379,6 +379,7 @@ pub(crate) fn table_with(
                     | Effect::Reflexive { .. }
                     | Effect::Amass { .. }
                     | Effect::KeywordAct(_)
+                    | Effect::GainControlThen(..)
             )
         {
             return Err("engine:effect count".into());
@@ -436,8 +437,11 @@ pub(crate) fn table_with(
 /// legendary part first (`replace_ring_bearer` reads the first), then the
 /// rules mark; the owners' control part; `None` for any other effect.
 fn ring_parts(e: &Effect) -> Option<Vec<EffectPart>> {
-    // CR 613.1b: `routine::seam::owners`' part reads its seat from `r0`.
-    if matches!(e, Effect::OwnersGainControl(_)) {
+    // CR 613.1b: `routine::seam::owners` and `gain_control` parts read their seat from `r0`.
+    if matches!(
+        e,
+        Effect::OwnersGainControl(_) | Effect::GainControlThen(..)
+    ) {
         return Some(vec![EffectPart::new(Op::Control, true)]);
     }
     let Effect::KeywordAct(a) = e else {

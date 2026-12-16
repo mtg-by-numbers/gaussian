@@ -14,11 +14,16 @@
 //! Cost: cold; reached only by a madness trigger's cast.
 
 use gx_prog::spell::{Pips, Spell, Timing};
+use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
 
 use super::super::UNCASTABLE;
 use crate::control::{Ctx, GameStore, StepError};
+
+/// `facts::ALT` ordinal (0-based; written as 31) for madness casts (CR 702.35b, 118.9).
+pub(super) const ALT_ORD: u32 = 30;
 
 /// The madness cost stage `TOTAL` locks for face `face` of card `card`
 /// (CR 702.35b, 118.9); `None` (unpayable) when the face has none.
@@ -33,6 +38,64 @@ pub(super) fn cost(
         return Some(spell.cost);
     }
     prog.madness_cost(card, face)
+}
+
+/// Applies the face's madness `{X}` count to `spell` (CR 702.35b, 107.3a, 107.3b).
+#[cold]
+#[inline(never)]
+pub(in crate::control::cast) fn apply_x(
+    prog: &dyn gx_view::derive::Program,
+    card: u16,
+    face: u8,
+    spell: &mut Spell<'_>,
+) {
+    if !gx_state::mutant::on("madness-x-unannounced") {
+        spell.x = prog.madness_x(card, face);
+    }
+}
+
+/// The spell at `stage::PROPOSE`, with `madness_x` when cast via madness.
+pub(in crate::control::cast) fn spell_at<'p, G: EmitStore>(
+    g: &mut G,
+    prog: &'p dyn gx_view::derive::Program,
+    slot: u16,
+    face_word: u32,
+) -> Option<Spell<'p>> {
+    let face = face_word as u8;
+    let mut sp = crate::control::cast::faces::spell_at(g, prog, slot, face)?;
+    if (face_word >> 8) as u8 == super::MADNESS
+        && let Some(card) = g.regions().slots.get(usize::from(slot)).map(|s| s.card)
+    {
+        apply_x(prog, card, face, &mut sp);
+    }
+    Some(sp)
+}
+
+/// The spell of stack slot `slot`, with `madness_x` when cast via madness.
+pub(in crate::control::cast) fn spell_of<'p, G: EmitStore>(
+    g: &mut G,
+    prog: &'p dyn gx_view::derive::Program,
+    slot: u16,
+) -> Option<Spell<'p>> {
+    // Three fields, not the whole slot: a copied `Slot` outlives the `spell` call.
+    let (card, face, cast_as) = {
+        let s = g.regions().slots.get(usize::from(slot))?;
+        (s.card, s.face, s.cast_as)
+    };
+    let mut sp = prog.spell(card, face)?;
+    if cast_as == super::MADNESS {
+        apply_x(prog, card, face, &mut sp);
+    }
+    Some(sp)
+}
+
+/// Whether stack object `o` was cast for its madness cost (CR 702.35b, 118.9).
+pub(in crate::control::cast) fn cast_with<G: EmitStore>(g: &mut G, o: ObjRef) -> bool {
+    !gx_state::mutant::on("madness-branch-unpaid")
+        && g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .is_some_and(|s| s.cast_as == super::MADNESS)
 }
 
 /// Whether `seat` can cast face `face` of the card in `slot` for its madness
@@ -60,6 +123,7 @@ pub(in crate::control::cast) fn payable<
         return Ok(false);
     }
     spell.cost = cost(prog, card, face, &spell).unwrap_or(c);
+    apply_x(prog, card, face, &mut spell);
     spell.timing = Timing::Instant;
     super::testable(cx, seat, (slot, card), &spell, false, face)
 }

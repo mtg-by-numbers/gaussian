@@ -168,12 +168,27 @@ impl Cx<'_, '_> {
                     .resolve(e.src)
                     .and_then(|si| facts.slots.get(si))
                     .map(|x| x.attached)
-                    .filter(|&a| a != 0 && facts.resolve(a).is_some())
+                    // CR 303.4, 701.3a: a player host has no slot to resolve; the
+                    // enchanted-player atom reads it as it is.
+                    .filter(|&a| {
+                        a != 0
+                            && (facts.resolve(a).is_some()
+                                || (gx_state::event::emit::host_seat(a).is_some()
+                                    && !gx_state::mutant::on("curse-static-host-unread")))
+                    })
                     .unwrap_or(0)
             } else {
                 0
             },
             source_card: 0,
+            // CR 201.5, 611.3a: "creatures named this", the source's own name.
+            source_name: if f.reads_source_name()
+                && !gx_state::mutant::on("static-source-name-unread")
+            {
+                self.entries.source_name((facts, self.prog), e.src)
+            } else {
+                0
+            },
             // CR 310.9e: the player who protects the static's source, read
             // only by a filter that asks.
             protector: if f.reads_protector() {

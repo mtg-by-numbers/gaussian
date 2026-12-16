@@ -74,7 +74,8 @@ fn a_case_reads_with_the_profile_defaults() {
             x: None,
             divisions: vec![],
             hold: true,
-            back: false
+            back: false,
+            prepared: false
         }
     );
     assert_eq!(c.actions[1], Act::Pass(0));
@@ -335,10 +336,6 @@ fn what_gaussian_does_not_serve_is_refused_by_kind() {
     assert_eq!(
         refused(&one, "A activate $a ability printed 1 producing snow;"),
         (uns, "action:producing")
-    );
-    assert_eq!(
-        refused(&one, "A cast prepared $a;"),
-        (uns, "action:cast-prepared")
     );
     assert_eq!(
         refused(&one, "A choose for $a choice 1 = \"text\";"),

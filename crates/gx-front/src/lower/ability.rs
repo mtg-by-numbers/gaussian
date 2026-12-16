@@ -410,10 +410,7 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         // A card chosen among those a destroy put into graveyards, put onto the
         // battlefield changed (`super::lanes::arrive_changes`); a noted set and
         // the uses that read it again (`super::lanes::note_objects`).
-        if let Some((used, res)) = super::lanes::hand_discard::triple(ins, i)
-            .or_else(|| super::lanes::arrive_changes::run(ins, i))
-            .or_else(|| super::lanes::note_objects::run(ins, i))
-        {
+        if let Some((used, res)) = lane_run(ins, i) {
             out.extend(res?);
             i += used;
             continue;
@@ -447,6 +444,17 @@ pub(crate) fn instructions(ins: &[Value]) -> Result<Vec<Effect>, Refusal> {
         i += 1;
     }
     Ok(out)
+}
+
+/// The first lane that takes the instructions from `ins[i]`: a hand discard, a
+/// card put onto the battlefield changed, a noted set, a loop over the opponents
+/// attacking the enchanted player (`super::players::attackers_loop`).
+fn lane_run(ins: &[Value], i: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    super::lanes::hand_discard::triple(ins, i)
+        .or_else(|| super::lanes::arrive_changes::run(ins, i))
+        .or_else(|| super::lanes::arrive_changes::run_moved(ins, i))
+        .or_else(|| super::lanes::note_objects::run(ins, i))
+        .or_else(|| super::players::attackers_loop(ins, i))
 }
 
 /// A `Program` of effect instructions.

@@ -52,14 +52,10 @@ fn trigger_args(a: &Value) -> Option<&Value> {
     }
 }
 
-/// The args of the action's `Program` when the trigger `x` is exactly "you may
-/// do <program>, only once each turn": the whole body one `PlayersDo` of the
-/// controller, optional, limited, with nothing else to it.
-fn program(x: &Value) -> Option<&Value> {
-    if !x.get("intervening_if").is_none_or(Value::is_null) {
-        return None;
-    }
-    let [inst] = field(field(x, "body"), "instructions").arr()? else {
+/// The args of the action's `Program` when `body` is a single `PlayersDo` of
+/// the controller, optional, limited, with one program and no "otherwise".
+fn once_program(body: &Value) -> Option<&Value> {
+    let [inst] = field(body, "instructions").arr()? else {
         return None;
     };
     let op = field(args(inst), "operation");
@@ -77,10 +73,22 @@ fn program(x: &Value) -> Option<&Value> {
         && is_true(field(a, "once_each_turn"))
         && is_false(field(a, "any_one"))
         && field(a, "otherwise").arr().is_some_and(<[Value]>::is_empty)
-        && kind(prog) == Some("Program")
-        // A second "may" inside is another limit's: refused by name.
-        && !holds(args(prog), "PlayersDo");
+        && kind(prog) == Some("Program");
     ok.then(|| args(prog))
+}
+
+/// The args of the action's `Program` when the trigger `x` is exactly "you may
+/// do <program>, only once each turn": the whole body one `PlayersDo` of the
+/// controller, optional, limited, with nothing else to it. The parser wraps
+/// some such triggers twice in the same `PlayersDo` node; one identical wrapper
+/// is peeled, while any different nested `PlayersDo` stays refused by name.
+fn program(x: &Value) -> Option<&Value> {
+    if !x.get("intervening_if").is_none_or(Value::is_null) {
+        return None;
+    }
+    let inner = once_program(field(x, "body"))?;
+    let inner = once_program(inner).unwrap_or(inner);
+    (!holds(inner, "PlayersDo")).then_some(inner)
 }
 
 /// `x` with its body replaced by the action's program.

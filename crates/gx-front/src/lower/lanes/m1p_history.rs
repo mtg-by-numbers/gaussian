@@ -225,6 +225,11 @@ fn lost_life(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
     }
 }
 
+/// The number of an `EventHistory` `v` as [`history`] reads it, for a caller outside this lane.
+pub(crate) fn amount(v: &Value) -> Answer<Num> {
+    history(v)
+}
+
 /// An `EventHistory` of a zone change, a spell cast, a player's sacrifices, or
 /// the points of life its controller gained or lost this turn; `None` for any
 /// other number.

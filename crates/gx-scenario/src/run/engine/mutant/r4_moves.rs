@@ -19,6 +19,9 @@ group! {
     ExertAttackSkipsUntapLock,
     /// Exerting on attack drops the linked trigger (CR 701.43d, 607.2h).
     ExertAttackNoLinkedTrigger,
+    /// An attacker that did not exert pends the linked trigger when another
+    /// attacker exerted (CR 607.2h).
+    ExertLinkedTriggerForEveryAttacker,
     /// Exerting as an activation cost makes no mark, so the permanent untaps
     /// as usual (CR 701.43a, 602.2b).
     ExertCostLeavesNoMark,
@@ -35,6 +38,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExertAttackAlwaysFires, "exert-attack-always-fires"),
     (M::ExertAttackSkipsUntapLock, "exert-attack-skips-untap-lock"),
     (M::ExertAttackNoLinkedTrigger, "exert-attack-no-linked-trigger"),
+    (M::ExertLinkedTriggerForEveryAttacker, "exert-linked-trigger-for-every-attacker"),
     (M::ExertCostLeavesNoMark, "exert-cost-leaves-no-mark"),
     (M::DamageDoubleAdds, "damage-double-adds-two"),
 ];
@@ -76,6 +80,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-creature-may-exert-as-it-attacks"],
     ),
     (
+        M::ExertLinkedTriggerForEveryAttacker,
+        &["607.2h"],
+        &["a-linked-trigger-follows-only-the-attacker-that-exerted"],
+    ),
+    (
         M::ExertCostLeavesNoMark,
         &["701.43a"],
         &[
@@ -98,6 +107,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExertAttackAlwaysFires, "gx-core::control::combat::exert"),
     (M::ExertAttackSkipsUntapLock, "gx-core::control::combat::exert"),
     (M::ExertAttackNoLinkedTrigger, "gx-core::control::combat::exert"),
+    (M::ExertLinkedTriggerForEveryAttacker, "gx-core::control::combat::exert"),
     (M::ExertCostLeavesNoMark, "gx-core::control::activate::costs"),
     (M::DamageDoubleAdds, "gx-core::replace::damage_amount"),
 ];

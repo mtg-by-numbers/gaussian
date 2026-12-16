@@ -42,6 +42,9 @@ std::thread_local! {
     /// The block pair the body belongs to, as `(it is a "blocks" row, its
     /// creature is the source alone)` (CR 509.3a, 509.3d); [`pair`].
     static PAIR: Cell<Option<(bool, bool)>> = const { Cell::new(None) };
+    /// Whether the body belongs to a "whenever enchanted player is attacked"
+    /// trigger, whose event player is the enchanted player (CR 508.3b, 303.4).
+    static ENCHANTED_ATTACKED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Restores the previous flags when dropped.
@@ -175,9 +178,24 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         _ => None,
     };
     let before = PAIR.with(|c| c.replace(pair));
-    let out = f();
+    let out = enchanted_scope(ev, f);
     PAIR.with(|c| c.set(before));
     out
+}
+
+/// Runs `f` with [`enchanted_attacked`] set when `ev` is the enchanted player's attack.
+fn enchanted_scope<T>(ev: &TriggerEvent, f: impl FnOnce() -> T) -> T {
+    let on = matches!(ev, TriggerEvent::AttacksEnchantedPlayer { .. });
+    let before = ENCHANTED_ATTACKED.with(|c| c.replace(on));
+    let out = f();
+    ENCHANTED_ATTACKED.with(|c| c.set(before));
+    out
+}
+
+/// Whether the body being lowered is that of "whenever enchanted player is
+/// attacked": "that player" is the player the source is attached to.
+pub fn enchanted_attacked() -> bool {
+    ENCHANTED_ATTACKED.with(Cell::get)
 }
 
 /// The block pair of the body being lowered: `(a "blocks" row, its creature

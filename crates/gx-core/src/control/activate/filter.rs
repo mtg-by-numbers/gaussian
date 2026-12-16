@@ -158,10 +158,9 @@ fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     p: &mut Probe<'_>,
     filters: &mut [(u16, u8, u8); CANDS],
 ) -> Result<Option<usize>, StepError> {
-    let (seat, admit, bar) = (p.seat, p.admit, p.bar);
     let (mut n_filters, mut over) = (0usize, false);
-    walk(cx, seat, true, true, |cx, slot, mut want| {
-        if bar.reserved() == Some(slot) {
+    walk(cx, p.seat, true, true, |cx, slot, mut want| {
+        if p.bar.reserved() == Some(slot) {
             return Ok(true);
         }
         let prog = cx.env.derive.prog;
@@ -171,27 +170,87 @@ fn candidates<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
                 break;
             };
-            p.apart &= !ab.mana || independent(&ab);
-            if !ab.mana || bar.bars(slot, &ab) || pure_ops_admit(&ab, admit) == 0 {
-                continue;
-            }
-            if coupled::shaped(&ab) {
-                let cap = coupled_ready(cx, seat, slot, &ab);
-                match filters.get_mut(n_filters) {
-                    Some(f) if cap > 0 => (*f, n_filters) = ((slot, i, cap), n_filters + 1),
-                    None if cap > 0 => over = true,
-                    _ => {}
-                }
-            } else if plain(cx, seat, slot, &ab)? {
-                match p.plains.get_mut(p.n_plains) {
-                    Some(x) => (*x, p.n_plains) = ((slot, i), p.n_plains + 1),
-                    None => over = true,
-                }
-            }
+            over |= !record_cand(cx, p, (slot, i, &ab), (filters, &mut n_filters))?;
         }
         Ok(true)
     })?;
     Ok((!over).then_some(n_filters))
+}
+
+/// Classifies one ability of `slot` into `filters` or `p.plains`; `false` when
+/// either list is past [`CANDS`].
+fn record_cand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    p: &mut Probe<'_>,
+    (slot, i, ab): (u16, u8, &Ability<'_>),
+    (filters, n_filters): (&mut [(u16, u8, u8); CANDS], &mut usize),
+) -> Result<bool, StepError> {
+    p.apart &= !ab.mana || independent(ab);
+    if !ab.mana || p.bar.bars(slot, ab) {
+        return Ok(true);
+    }
+    let pure = pure_ops_admit(ab, p.admit) != 0;
+    if coupled::shaped(ab) {
+        if !pure && !counted_filter_admit(cx, p.seat, slot, ab, p.admit) {
+            return Ok(true);
+        }
+        let cap = coupled_ready(cx, p.seat, slot, ab);
+        if cap == 0 {
+            return Ok(true);
+        }
+        let Some(f) = filters.get_mut(*n_filters) else {
+            return Ok(false);
+        };
+        (*f, *n_filters) = ((slot, i, cap), *n_filters + 1);
+    } else if pure && plain(cx, p.seat, slot, ab)? {
+        let Some(x) = p.plains.get_mut(p.n_plains) else {
+            return Ok(false);
+        };
+        (*x, p.n_plains) = ((slot, i), p.n_plains + 1);
+    }
+    Ok(true)
+}
+
+/// Whether `ab` is a pure counted filter whose steady board-counted yield is
+/// admitted by `admit` (CR 601.2g, 605.3b, 608.2h): no targets, no side-effect
+/// ops, and the same count [`coupled::counted_word`] reads for the listing.
+#[cold]
+#[inline(never)]
+fn counted_filter_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    ab: &Ability<'_>,
+    admit: u128,
+) -> bool {
+    use gx_prog::op::Opcode as O;
+    if !ab.effect.targets.is_empty()
+        || !ab.effect.ops.iter().all(|op| {
+            [
+                O::Ret,
+                O::Load,
+                O::Count,
+                O::Add,
+                O::Sub,
+                O::Mul,
+                O::Min,
+                O::Max,
+                O::Eq,
+                O::Ne,
+                O::Lt,
+                O::Le,
+                O::CountCounters,
+                O::GetTally,
+                O::Get,
+                O::AddMana,
+            ]
+            .iter()
+            .any(|&o| op.is(o))
+        })
+    {
+        return false;
+    }
+    coupled::counted_word(cx, seat, slot, ab).is_some_and(|w| mana::admits(admit, unit::key_of(w)))
 }
 
 /// Whether `ab` is a plain mechanical source: ready, `{T}` and nothing else.

@@ -82,6 +82,7 @@ gx_tests(
     card_data = [
         "finish_decks_095",
         "anytype",
+        "arrival_changes_target",
         "anyof_words",
         "any_number_real",
         "attacked_by_damage",
@@ -110,6 +111,7 @@ gx_tests(
         "pay_by_doing",
         "pay_choose_value",
         "pay_forage",
+        "pay_gain_control",
         "pay_hand_top",
         "pool_digital_default",
         "prepare_cards",
@@ -235,6 +237,7 @@ gx_tests(
     # `census_out` reads it with `cached_with_verdicts` to check the census it
     # writes, `ir_version` through `Index::open`.
     census_data = [
+        "arrival_changes_target",
         "finish_decks_095",
         "activate_only_if",
         "additional_cost_parts",

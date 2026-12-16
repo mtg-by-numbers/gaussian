@@ -15,27 +15,32 @@ use crate::spell::Pips;
 /// Bits of [`CostMod::flags`].
 pub mod flag {
     /// It changes the spells its controller casts.
-    pub const YOU: u8 = 1;
+    pub const YOU: u16 = 1;
     /// It changes the spells every other seat casts (CR 102.3).
-    pub const OPPONENTS: u8 = 2;
+    pub const OPPONENTS: u16 = 2;
     /// It adds to the cost instead of taking from it (CR 118.7).
-    pub const INCREASE: u8 = 4;
+    pub const INCREASE: u16 = 4;
     /// A reduction that lowers coloured mana only: never generic, and what
     /// is past the coloured mana of the cost is dropped (CR 601.2f, 118.7).
-    pub const COLOURED_ONLY: u8 = 8;
+    pub const COLOURED_ONLY: u16 = 8;
     /// The pips are multiplied by the times the caster cast a commander from
     /// the command zone this game (CR 903.8, 601.2f).
-    pub const PER_CMDR_CAST: u8 = 16;
+    pub const PER_CMDR_CAST: u16 = 16;
     /// Its source works from the command zone as well as the battlefield
     /// (CR 113.6b, 903.6): the owner of a card there is who it counts for.
-    pub const COMMAND: u8 = 32;
+    pub const COMMAND: u16 = 32;
     /// It changes no spell that is its own source ("other" spells): the card
     /// that works it from the command zone is not changed by itself.
-    pub const OTHER: u8 = 64;
+    pub const OTHER: u16 = 64;
+    /// The filter tests the spell's targets, not the spell: the pips apply once
+    /// for each distinct object target that passes it (CR 115.1, 601.2c, 601.2f).
+    /// Read where the cost is set, after targets are chosen; a cost listed before
+    /// that (no targets yet) is not changed by it.
+    pub const TARGETING: u16 = 128;
     /// The pips are multiplied by the battlefield objects that pass
     /// [`super::CostMod::counted`], the modifier's controller as "you"
     /// (CR 601.2f, 118.7a).
-    pub const PER_FILTER: u8 = 128;
+    pub const PER_FILTER: u16 = 256;
 }
 
 /// Bits of [`CostMod::grant`]: a tap-pay casting ability granted to matching
@@ -54,7 +59,7 @@ pub const MAX_PER_FACE: usize = 2;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CostMod {
     /// [`flag`] bits; 0 changes nothing.
-    pub flags: u8,
+    pub flags: u16,
     /// Counter kind id (`gx_view::sba_cand::counter`, e.g. `1` for +1/+1) on
     /// the source permanent multiplying [`Self::pips`], or 0 when the amount
     /// is constant (CR 601.2f, 122.1).

@@ -14,7 +14,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
 use super::super::super::{Ctx, FrameRef, GameStore, StepError};
-use gx_view::derive::ViewId;
+use gx_view::derive::{Buffer, ViewId};
 
 use super::emit;
 
@@ -97,12 +97,18 @@ pub(super) fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if gx_state::mutant::on("sacrifice-cost-leaves-object") {
         return Ok(true);
     }
-    let owner =
+    let seat = if gx_state::mutant::on("sacrifice-cost-to-controller") {
+        // Engine point (CR 701.21a): a sacrificed permanent goes to its
+        // controller's graveyard instead of its owner's.
+        let _ = cx.pull(ViewId::Chars);
+        gx_view::chars::get(&cx.d.view(), usize::from(o.slot)).map_or(0, |c| c.controller())
+    } else {
         cx.g.regions()
             .slots
             .get(usize::from(o.slot))
-            .map_or(0, |s| s.owner());
-    let to = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
+            .map_or(0, |s| s.owner())
+    };
+    let to = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
     emit(
         cx,
         f,

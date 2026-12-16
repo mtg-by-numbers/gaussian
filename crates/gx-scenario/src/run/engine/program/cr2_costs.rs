@@ -31,7 +31,7 @@ pub(super) fn row(
         row.additional = pips(m, false)?;
     }
     for x in &w.mods {
-        let flags = x.scope
+        let flags = u16::from(x.scope)
             | if x.increase {
                 costmod::flag::INCREASE
             } else {

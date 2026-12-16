@@ -376,8 +376,12 @@ compare. Three readings of the design above:
   printed kinds (`fills::TARGET`, `ROUTINE`, `TRIGGER`); a static's scope, a cost, a
   blocking rule, a state condition and a cost reduction refuse
   `engine:keyword family site`. Every other family keeps its refusal
-  `KeywordFamily::<name>`; flashback, unearth, morph and suspend are the next
-  facts of this atom.
+  `KeywordFamily::<name>`. Flashback (CR 702.34a: a casting record that lets the
+  owner cast it from their graveyard), unearth (702.84a), morph (702.37a; megamorph
+  counts, disguise does not) and suspend (702.62a) are the next facts of this atom
+  (`atom::family` 2, 4, 8, 16): the last three are the face's own signature bit
+  (`Program::face`), read in every zone; a keyword granted to an object is not
+  read, and no granting of these is lowered.
 - **The chosen creature type or colour** (`atom::CHOSEN_TYPE`, `atom::CHOSEN_COLOUR`;
   CR 607.2): the choice an entering permanent's controller made for it
   (614.1c, 614.12) is a linked-ability mark on that object
@@ -693,6 +697,8 @@ ctx.self, #prop::GIFT_PROMISED` in a routine and as a trigger's leading
 **Overload and Cleave branches** (`gx-front::lower::kicker_branch`, `gx-compile::layout::alt_targets`; CR 702.96a, 702.148a, 118.9, 601.2c). An `Overload` or `Cleave` `CostBranch` on an instant or sorcery lowers to `Casting::Overload` or `Casting::Cleave` (fixed-pip mana-only alternative cost) and one spell `If(AltCostPaid, paid, unpaid)`. Any common prefix of `unpaid` and `paid` targets stays plain; remaining `unpaid` targets become `TargetKind::UnpaidAltOnly(TargetBase)` and remaining `paid` targets follow as `TargetKind::PaidAltOnly(TargetBase)`, with paid-branch target slots shifted past the unpaid-only ones.
 
 **Entwine branches** (`gx-front::lower::kicker_branch`, `gx-compile::casting`, `gx-core::control::cast::kick`; CR 702.42a, 702.42b, 118.8, 601.2b). An `Entwine` `CostBranch` on a modal instant or sorcery whose `paid` branch selects all modes with identical options and rules lowers to `Casting::Entwine(Cost)` (mana, sacrifice, or both) and the `unpaid` modal spell. Paying entwine sets all mode bits on the stack object, skips mode selection without marking the spell kicked (CR 702.33d), and is offered only when the entwine cost is payable and every mode has legal targets.
+
+**Madness branches** (`gx-front::lower::kicker_branch`, `gx-compile::cycling::madness`, `gx-core::control::cast::origin::madness`; CR 702.35a, 702.35b, 107.3a, 118.9, 118.9c, 202.3e). A `Madness` `CostBranch` on an instant or sorcery whose `paid` and `unpaid` branches share identical target specs lowers to `Keyword::Madness(ManaCost)` (allowing `{X}`, compiled to `Row::madness_x` / `Program::madness_x`) and one spell `If(AltCostPaid, paid, unpaid)`. A madness cast (`origin::MADNESS`) announces and pays `madness_x` `{X}` symbols without changing the stack spell's mana value when its printed mana cost has no `{X}` (CR 118.9c, 202.3e), and designates `facts::ALT` at `COMMIT` so `Cond::AltCostPaid` selects the `paid` branch.
 
 **Echo** (`gx-core::act::echo`; CR 702.30a, 603.4). A face whose entry
 carries `enter::flags::ECHO` is "echo due" for the seat that gains it: a

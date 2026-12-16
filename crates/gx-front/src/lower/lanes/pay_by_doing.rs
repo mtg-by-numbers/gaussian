@@ -63,6 +63,12 @@
 //! The doer may be a player the ability targets ("you may have target player
 //! lose 3 life"): the controller makes the choice, the actions on that player
 //! alone are one `May` as before.
+//!
+//! A mandatory payment by a target player or the triggering event's player
+//! whose one action is an indefinite `SetController` to that player on a target
+//! or the source, followed by "if they do" with no else arm, lowers to one
+//! [`Effect::GainControlThen`] (CR 613.1b, 611.2a, 608.2b, 608.2c, 609.3,
+//! 800.4b): the follow-up runs only if control actually changes.
 
 use super::Hooks;
 use crate::json::Value;
@@ -452,9 +458,67 @@ fn discards(action: &[Value]) -> Vec<&Value> {
     results.filter(|r| !matches!(r, Value::Int(n) if *n == i64::from(u32::MAX))).collect()
 }
 
+/// A mandatory control-transfer payment by a target player or event player
+/// followed by "if they do" with no else arm (CR 613.1b, 611.2a, 608.2c):
+/// returns `(payer, object, then)`.
+fn gain_control_pair(ins: &[Value], at: usize) -> Option<(&Value, &Value, &[Value])> {
+    let (pay, iff) = (ins.get(at)?, ins.get(at + 1)?);
+    let op = field(args(pay), "operation");
+    if kind(pay) != Some("Effect") || kind(iff) != Some("If") || kind(op) != Some("PayCost") {
+        return None;
+    }
+    let pa_args = args(op);
+    let payer = field(pa_args, "player");
+    if pa_args.get("optional") != Some(&Value::Bool(false))
+        || !matches!(kind(payer), Some("Target" | "EventSubject"))
+    {
+        return None;
+    }
+    let [part] = field(field(pa_args, "cost"), "parts").arr()? else { return None };
+    let pa = part.get("PlayerAction")?;
+    let [inst] = instrs(field(pa, "body")) else { return None };
+    let ce_op = field(args(inst), "operation");
+    let ce = args(ce_op);
+    let objs = field(field(ce, "affected"), "Objects");
+    let obj = args(objs);
+    let [ch] = field(ce, "changes").arr()? else { return None };
+    let ok = field(pa, "player") == payer
+        && kind(inst) == Some("Effect")
+        && kind(ce_op) == Some("CreateContinuousEffect")
+        && ce.get("duration").and_then(Value::str) == Some("Indefinite")
+        && ce.get("evaluation").and_then(Value::str) == Some("Snapshot")
+        && kind(field(ce, "source")) == Some("Source")
+        && kind(objs) == Some("One")
+        && matches!(kind(obj), Some("Source" | "Target"))
+        && kind(ch) == Some("SetController")
+        && args(ch) == payer;
+    let iff_a = args(iff);
+    let cond = field(iff_a, "condition");
+    if !ok
+        || kind(cond) != Some("PaymentChosen")
+        || args(cond) != field(args(pay), "result")
+        || !instrs(field(iff_a, "otherwise")).is_empty()
+    {
+        return None;
+    }
+    let then = instrs(field(iff_a, "then"));
+    let has_pay = |x: &Value| holds(x, "PayCost") || holds(x, "PaymentChosen");
+    let others = ins.iter().enumerate().any(|(i, x)| i != at && i != at + 1 && has_pay(x));
+    (!others && !then.iter().any(has_pay)).then_some((payer, obj, then))
+}
+
 /// The effects of the pair at `at` in `ins` and the instructions it took, or
 /// `None` for any other shape (`ability::instructions`).
 pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
+    if let Some((payer, obj, then)) = gain_control_pair(ins, at) {
+        let res = (|| {
+            let to = crate::lower::filter::player_ref(payer)?;
+            let on = crate::lower::filter::obj_ref(obj)?;
+            let then = instructions(then)?;
+            Ok(vec![Effect::GainControlThen(to, on, then)])
+        })();
+        return Some((2, res));
+    }
     let p = matched(ins, at)?;
     // Wrong lowering (scenario mutant): the action is forced, never asked.
     let forced = crate::toggle::on("pay-by-doing-not-asked");
@@ -524,7 +588,7 @@ fn pairs(v: &Value) -> usize {
     match v {
         Value::Arr(xs) => {
             let own = (0..xs.len())
-                .filter(|&i| matched(xs, i).is_some())
+                .filter(|&i| matched(xs, i).is_some() || gain_control_pair(xs, i).is_some())
                 .count();
             own + xs.iter().map(pairs).sum::<usize>()
         }

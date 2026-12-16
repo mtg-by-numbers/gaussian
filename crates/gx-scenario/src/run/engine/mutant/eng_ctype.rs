@@ -11,27 +11,41 @@ group! {
     /// routine's register only, never onto the resolving object, so "the
     /// chosen type" after it matches nothing (CR 607.2).
     ResolutionTypeUnkept,
+    /// A creature type chosen as a spell or ability resolves is not written
+    /// when its object already holds one, so a second choice by the same
+    /// ability reads the first (CR 607.1c).
+    ResolvingChoiceFirstSticks,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
-pub const POINTS: &[(M, &str)] = &[(M::ResolutionTypeUnkept, "resolution-type-unkept")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::ResolutionTypeUnkept, "resolution-type-unkept"),
+    (M::ResolvingChoiceFirstSticks, "resolving-choice-first-sticks"),
+];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::ResolutionTypeUnkept,
-    &["607.2"],
-    &[
-        "a-real-spell-destroys-the-creature-type-chosen-as-it-resolves",
-        "a-real-ability-reads-the-creature-type-chosen-after-its-source-left",
-    ],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::ResolutionTypeUnkept,
+        &["607.2"],
+        &[
+            "a-real-spell-destroys-the-creature-type-chosen-as-it-resolves",
+            "a-real-ability-reads-the-creature-type-chosen-after-its-source-left",
+        ],
+    ),
+    (
+        M::ResolvingChoiceFirstSticks,
+        &["607.1c"],
+        &["an-ability-that-chooses-reads-only-its-own-choice"],
+    ),
+];
 
 /// The module each engine point breaks.
-pub const HOMES: &[(M, &str)] = &[(
-    M::ResolutionTypeUnkept,
-    "gx-core::control::choose::chosen",
-)];
+pub const HOMES: &[(M, &str)] = &[
+    (M::ResolutionTypeUnkept, "gx-core::control::choose::chosen"),
+    (M::ResolvingChoiceFirstSticks, "gx-core::control::choose::chosen"),
+];

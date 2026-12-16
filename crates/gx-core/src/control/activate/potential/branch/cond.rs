@@ -468,6 +468,37 @@ fn scan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Some(())
 }
 
+/// Whether paying `ab` (tapping sources or changing counters on its source)
+/// cannot change what its board count reads (CR 605.3b, 608.2h).
+pub(super) fn steady_count(ab: &gx_prog::spell::Ability<'_>) -> bool {
+    use gx_prog::op::spec::facet;
+    use gx_prog::spell::leg;
+    let steady = |f: &pf::Filter| f.self_reads & facet::TAPPED == 0;
+    let ctrs = ab
+        .costs
+        .iter()
+        .any(|l| matches!(l.kind, leg::REMOVE_COUNTERS_SELF | leg::ADD_COUNTERS_SELF));
+    ab.costs.iter().all(|l| steady(&l.filter))
+        && ab.effect.ops.iter().all(|op| {
+            if ctrs && (op.is(Opcode::CountCounters) || op.is(Opcode::Get)) {
+                return false;
+            }
+            if !(op.is(Opcode::Count) || op.is(Opcode::ForEachObj)) {
+                return true;
+            }
+            Instr::decode(*op).ok().is_some_and(|ins| {
+                let Some(&Arg::Imm(k)) = ins.args.get(1) else {
+                    return false;
+                };
+                ab.effect
+                    .consts
+                    .get(usize::from(k)..)
+                    .and_then(pf::Filter::decode)
+                    .is_some_and(|f| steady(&f))
+            })
+        })
+}
+
 /// Whether `f` reads what only a resolving frame holds: an event group, or an
 /// atom about the ability rather than the candidate (its source, the object it
 /// is attached to, the object its source became, the type or colour it chose).

@@ -155,3 +155,41 @@ fn generic_immediate_delayed_triggers_compile() {
     let (ops, key, tgts) = check(vec![tgt], vec![dt(TriggerEvent::Leaves(Filter::Any), draw, Some(0), None)]);
     assert!(ops.contains(&Opcode::Link) && key == delayed::key(false, true, true) && tgts == 1);
 }
+
+/// CR 603.7a, 603.7c, 400.7, 608.2f: exiling the source itself or a zone set
+/// and returning at the next end step compiles onto the delayed-record path.
+#[test]
+fn source_and_zone_exiles_make_next_end_step_delayed_records() {
+    use gx_ir::filter::{CardType, Filter, Zone};
+    use gx_prog::op::{Arg, Instr};
+
+    let src_ops = compiled(vec![exile(ObjRef::Source), back(ObjSet::Moved(0), true)])
+        .expect("source exile + next-end-step return compiles");
+    let count = |ops: &[u8], x: Opcode| ops.iter().filter(|&&o| o == x as u8).count();
+    assert_eq!(count(&src_ops, Opcode::Exile), 1);
+    assert_eq!(count(&src_ops, Opcode::Link), 1);
+    assert_eq!(count(&src_ops, Opcode::Delay), 1);
+
+    let zone = ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::Type(CardType::Creature),
+    };
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![
+            Effect::Move(zone, Destination::Exile),
+            back(ObjSet::Moved(0), true),
+        ],
+        ..Default::default()
+    };
+    let c = compile(&body, &Subtypes::default()).expect("zone exile + next-end-step return compiles");
+    let ops: Vec<Instr> = c.ops.iter().map(|&o| Instr::decode(o).unwrap()).collect();
+    assert_eq!(ops.iter().filter(|i| i.op == Opcode::MoveSet).count(), 1);
+    assert_eq!(ops.iter().filter(|i| i.op == Opcode::Delay).count(), 1);
+    let delay = ops.iter().find(|i| i.op == Opcode::Delay).unwrap();
+    let Arg::Imm(key) = delay.args[2] else {
+        panic!("immediate delay key");
+    };
+    assert_ne!(key & (1 << 15), 0, "HELD_ENGINE bit set in {key:#x}");
+}

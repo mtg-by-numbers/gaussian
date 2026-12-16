@@ -446,6 +446,7 @@ impl Program for OracleBook {
         fn suspend_flex(&self, card: u16) -> &[gx_prog::spell::Leg];
         fn has_madness(&self) -> bool;
         fn madness_cost(&self, card: u16, face: u8) -> Option<Pips>;
+        fn madness_x(&self, card: u16, face: u8) -> u8;
         fn has_rebound(&self) -> bool;
         fn rebound(&self, card: u16, face: u8) -> bool;
         fn reads_cast_from(&self, card: u16, face: u8) -> bool;

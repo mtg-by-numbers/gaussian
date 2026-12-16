@@ -6,7 +6,7 @@
 # splice cost is paid with the host's (CR 601.2f); the revealed card stays in
 # hand (CR 702.47a).
 scenario a-real-arcane-splice-adds-a-targeted-damage-text-to-an-untargeted-host
-cites 702.47a 702.47b 612.10 601.2f
+cites 702.47 702.47a 702.47b 612.10 601.2f
 source cr-rule 702.47a
 seats 4
 format commander

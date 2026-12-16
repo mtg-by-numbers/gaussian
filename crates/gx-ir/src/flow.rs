@@ -162,6 +162,12 @@ pub enum Cond {
     /// the number (CR 508.3a, 603.2). Tested when the attack is declared;
     /// false when the source attacks no player.
     DefenderCount(Filter, Cmp, Value),
+    // SIGN: #3247 (D-LABEL append)
+    /// The player controls a creature that attacks the player the source Aura
+    /// is attached to (CR 508.1b, 303.4, 701.3a): "each opponent attacking that
+    /// player", with the player a loop binds. Read as the instruction runs; false
+    /// when the source is attached to no player.
+    AttacksEnchanted(PlayerRef),
 }
 
 /// The game's day and night designation (CR 732.1).

@@ -17,16 +17,25 @@
 //! ([`Scale::PerCounted`], CR 601.2f, 118.7a). Any other static, and any
 //! other player rule, returns `None`: today's path and today's refusal.
 //!
+//! Spells that target objects (CR 115.1, 601.2c, 601.2f): the spell filter the
+//! release spells `TargetsAny(Objects(set))` lowers to [`Filter::HasTargetMatching`]
+//! over the battlefield objects of the set (a cost change for opponents' spells
+//! aimed at your creatures). The form granted to a class of permanents
+//! (CR 613.1f, 113.10) is the same row on the granting permanent with the
+//! grantees as the set: each grantee has its own ability, so the row applies once
+//! for each distinct grantee a spell targets. Any other set (a player, a spell,
+//! this object) keeps its refusal.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{colour, filter, player_set};
+use super::filter::{and, colour, filter, player_set, set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::ability::Ability;
 use gx_ir::casting::Pips;
 use gx_ir::costred::{CostMod, Scale, Who};
 use gx_ir::effect::{Counter, Mana};
-use gx_ir::filter::{Colour, Filter, PlayerRef, PlayerSet};
+use gx_ir::filter::{Colour, Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -211,7 +220,51 @@ fn who(affected: &Value) -> Result<Who, Refusal> {
     }
 }
 
+/// The battlefield objects `s` names as a filter, for a spell target (CR 115.1, 110.1).
+fn battlefield_set(s: &Value) -> Result<Filter, Refusal> {
+    match set(s)? {
+        ObjSet::Zone {
+            zone: Zone::Battlefield,
+            players: None,
+            filter,
+        } => Ok(and(Filter::Zone(Zone::Battlefield), filter)),
+        _ => Err(shape("spell targets set")),
+    }
+}
+
+/// The set of a `TargetsAny(Objects(set))` spell filter, `None` for any other filter.
+fn targets_set(v: &Value) -> Option<&Value> {
+    (kind(v) == Some("TargetsAny") && kind(args(v)) == Some("Objects")).then(|| args(args(v)))
+}
+
+/// Whether `set` is "this" (`One(Source)`), the grantee of a granted ability (CR 113.10b).
+fn is_this(set: &Value) -> bool {
+    kind(set) == Some("One") && kind(args(set)) == Some("Source")
+}
+
+/// The spell filter of a `SpellCost` rule: `TargetsAny` over `grantee` when the
+/// rule is granted and names "this", over its own battlefield set otherwise.
+fn spells_of(v: &Value, grantee: Option<&Filter>) -> Result<Filter, Refusal> {
+    let Some(s) = targets_set(v) else {
+        return filter(v);
+    };
+    let f = match grantee {
+        Some(g) if is_this(s) => g.clone(),
+        Some(_) => return Err(shape("spell targets set")),
+        None => battlefield_set(s)?,
+    };
+    Ok(Filter::HasTargetMatching(Box::new(f)))
+}
+
 fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
+    lower_with(rule, affected, None)
+}
+
+fn lower_with(
+    rule: &Value,
+    affected: &Value,
+    grantee: Option<&Filter>,
+) -> Result<Ability, Refusal> {
     let m = rule.get("modifier").unwrap_or(&Value::Null);
     let (mk, body) = only(m).ok_or_else(|| shape("cost modifier"))?;
     let increase = mk == "Increase";
@@ -227,7 +280,7 @@ fn lower(rule: &Value, affected: &Value) -> Result<Ability, Refusal> {
     }
     Ok(Ability::CostMod(Box::new(CostMod {
         who,
-        spells: filter(rule.get("spells").unwrap_or(&Value::Null))?,
+        spells: spells_of(rule.get("spells").unwrap_or(&Value::Null), grantee)?,
         pips,
         increase,
         scale,
@@ -365,13 +418,61 @@ fn granted_affinity_of(x: &Value, objs: &Value, m: &Value) -> Result<Ability, Re
     })))
 }
 
+/// A static that grants its objects a cost rule over spells that target "this"
+/// (CR 613.1f, 113.10): the cost row on the granting permanent, over the grantees.
+fn granted_targeting(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let objs = x.get("affected")?.get("Objects")?;
+    let [c] = x.get("changes")?.arr()? else {
+        return None;
+    };
+    let g = args(c);
+    if kind(c) != Some("GrantAbility") || kind(g) != Some("Static") {
+        return None;
+    }
+    let inner = args(g);
+    let [rule] = inner.get("changes")?.arr()? else {
+        return None;
+    };
+    let rule = spell_cost(rule)?;
+    targets_set(rule.get("spells")?)?;
+    let affected = inner.get("affected")?.get("Players")?;
+    Some((|| {
+        super::statics::check_keys(x, &["kind", "affected", "changes"])?;
+        super::statics::check_keys(inner, &["kind", "affected", "changes"])?;
+        if kind(inner) != Some("Ordinary") {
+            return Err(shape("cost granted static"));
+        }
+        let grantees = battlefield_set(objs)?;
+        lower_with(rule, affected, Some(&grantees))
+    })())
+}
+
+/// Whether every `TargetsAny` of ability `a` is the spell filter of a cost rule this
+/// family lowers (the census's exemption for `ObjectFilter::TargetsAny`).
+pub fn exempt(a: &Value, k: &str) -> bool {
+    fn walk(v: &Value, n: &mut [u32; 2]) {
+        if let Some(items) = v.arr() {
+            items.iter().for_each(|x| walk(x, n));
+        }
+        let Some(members) = v.obj() else { return };
+        n[0] += u32::from(kind(v) == Some("TargetsAny"));
+        if let Some(sp) = v.get("SpellCost").and_then(|r| r.get("spells")) {
+            n[1] += u32::from(targets_set(sp).is_some());
+        }
+        members.iter().for_each(|(_, x)| walk(x, n));
+    }
+    let mut n = [0; 2];
+    walk(a, &mut n);
+    k == "ObjectFilter::TargetsAny" && n[0] > 0 && n[0] == n[1]
+}
+
 /// The ability a `Static` ability's arguments `x` lower to when it changes
 /// spell costs, or `None` for today's path (`super::statics::ability`).
 pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     if kind(x) != Some("Ordinary") {
         return None;
     }
-    if let Some(r) = granted_affinity(x) {
+    if let Some(r) = granted_affinity(x).or_else(|| granted_targeting(x)) {
         return Some(r);
     }
     let changes = x.get("changes").and_then(Value::arr)?;

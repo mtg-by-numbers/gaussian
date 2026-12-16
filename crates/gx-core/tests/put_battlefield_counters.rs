@@ -9,7 +9,7 @@ use gx_compile::layout::types::{ARTIFACT, CREATURE};
 use gx_compile::routine::counter as ids;
 use gx_compile::routine::{Compiled, assemble_text, compile};
 use gx_core::control::StoreRng;
-use gx_core::exec::{Context, ENTERING_COUNTER, Exec, ExecError, Routine, Work};
+use gx_core::exec::{Context, EACH_KIND_COUNTER, ENTERING_COUNTER, Exec, ExecError, Routine, Work};
 use gx_ir::effect::{Body, Counter, Effect, Players, Target, TargetKind};
 use gx_ir::filter::{CardType, Filter, ObjRef as IrObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::value::Value;
@@ -153,4 +153,55 @@ fn already_on_battlefield_gets_no_counters_and_bad_operands_error() {
         ex.regs.r[0] = bf_card.to_u32();
         assert_eq!(ex.run::<Undo, (), St, StoreRng>(&mut w.g, &mut w.d, &mut (), &mut rng, &Routine { ops: &ops, consts: &[] }, 64).unwrap_err(), ExecError::Operand { pc: 0, op });
     }
+}
+
+/// CR 701.10e, 122.1, 608.2f: `ADD_COUNTERS` with `EACH_KIND_COUNTER` gives each kind
+/// the object holds its own number times the count, none to a kind it lacks; a
+/// player operand is refused.
+#[test]
+fn every_kind_is_doubled_by_its_own_number() {
+    let mut w = World::new();
+    let o = w.put(0, zone::battlefield(4), ZERO);
+    let run = |w: &mut World, text: String| {
+        let ops = assemble_text(&text).unwrap();
+        let (mut st, mut pay, mut rng) = ([Event::ZERO; 16], [0u16; 16], StoreRng);
+        let mut ex = Exec::new(Context::seats(0, 0), Work { staged: &mut st, payload: &mut pay, derive: PullCx::new(&w.book, &mut *w.x) });
+        ex.regs.r[0] = o.to_u32();
+        ex.run::<Undo, (), St, StoreRng>(&mut w.g, &mut w.d, &mut (), &mut rng, &Routine { ops: &ops, consts: &[] }, 64)
+    };
+    let (a, b) = (ids::PLUS_ONE, ids::CHARGE);
+    run(&mut w, format!("ADD_COUNTERS r0, #{a}, #3\nADD_COUNTERS r0, #{b}, #2\nRET")).unwrap();
+    assert_eq!((w.cnt(o.slot, a), w.cnt(o.slot, b), w.cnt(o.slot, ids::LORE)), (3, 2, 0));
+    run(&mut w, format!("ADD_COUNTERS r0, #{EACH_KIND_COUNTER}, #1\nRET")).unwrap();
+    assert_eq!((w.cnt(o.slot, a), w.cnt(o.slot, b), w.cnt(o.slot, ids::LORE)), (6, 4, 0));
+    run(&mut w, format!("ADD_COUNTERS r0, #{EACH_KIND_COUNTER}, #2\nRET")).unwrap();
+    assert_eq!((w.cnt(o.slot, a), w.cnt(o.slot, b)), (18, 12));
+    let e = run(&mut w, format!("ADD_COUNTERS ctx.controller, #{EACH_KIND_COUNTER}, #1\nRET")).unwrap_err();
+    assert_eq!(e, ExecError::Operand { pc: 0, op: Opcode::AddCounters });
+}
+
+/// CR 122.1: `REMOVE_COUNTERS` with `EACH_KIND_COUNTER` takes every counter of
+/// every kind the object holds off, none from a kind it lacks; a player operand
+/// is refused, and without the flag id 0 is still an operand error.
+#[test]
+fn every_kind_is_removed_by_its_own_number() {
+    let mut w = World::new();
+    let o = w.put(0, zone::battlefield(4), ZERO);
+    let run = |w: &mut World, text: String| {
+        let ops = assemble_text(&text).unwrap();
+        let (mut st, mut pay, mut rng) = ([Event::ZERO; 16], [0u16; 16], StoreRng);
+        let mut ex = Exec::new(Context::seats(0, 0), Work { staged: &mut st, payload: &mut pay, derive: PullCx::new(&w.book, &mut *w.x) });
+        ex.regs.r[0] = o.to_u32();
+        ex.run::<Undo, (), St, StoreRng>(&mut w.g, &mut w.d, &mut (), &mut rng, &Routine { ops: &ops, consts: &[] }, 64)
+    };
+    let (a, b) = (ids::PLUS_ONE, ids::CHARGE);
+    run(&mut w, format!("ADD_COUNTERS r0, #{a}, #3\nADD_COUNTERS r0, #{b}, #2\nRET")).unwrap();
+    run(&mut w, format!("REMOVE_COUNTERS r0, #{EACH_KIND_COUNTER}, #1\nRET")).unwrap();
+    assert_eq!((w.cnt(o.slot, a), w.cnt(o.slot, b), w.cnt(o.slot, ids::LORE)), (0, 0, 0));
+    // Nothing held: nothing staged, no error.
+    run(&mut w, format!("REMOVE_COUNTERS r0, #{EACH_KIND_COUNTER}, #1\nRET")).unwrap();
+    let e = run(&mut w, "REMOVE_COUNTERS r0, #0, #1\nRET".into()).unwrap_err();
+    assert_eq!(e, ExecError::Operand { pc: 0, op: Opcode::RemoveCounters });
+    let e = run(&mut w, format!("REMOVE_COUNTERS ctx.controller, #{EACH_KIND_COUNTER}, #1\nRET")).unwrap_err();
+    assert_eq!(e, ExecError::Operand { pc: 0, op: Opcode::RemoveCounters });
 }

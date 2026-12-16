@@ -91,7 +91,28 @@ fn doubling_one_kind_adds_as_many() {
         }]
     );
     assert_eq!(
-        lowered(&double("null")).expect_err("refused"),
-        "shape:double counters"
+        lowered(&double("null")).expect("lowers"),
+        vec![Effect::CountersWhole(ObjSet::One(ObjRef::Source), Counter::EachKind, false)]
+    );
+}
+
+/// CR 701.10e: doubling one kind on each creature is one instruction over the
+/// set, each object counting its own; every kind at once is `Counter::EachKind`.
+#[test]
+fn doubling_one_kind_on_each_of_a_set_is_one_instruction() {
+    let all = r#"{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"}"#;
+    let double = |kind: &str| {
+        format!(r#"{{"args":{{"kind":{kind},"objects":{all}}},"kind":"DoubleCounters"}}"#)
+    };
+    let effects = lowered(&double(r#"{"PowerToughness":[1,1]}"#)).expect("lowers");
+    let [Effect::CountersWhole(on, counter, remove)] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    assert!(matches!(on, ObjSet::Zone { .. }), "{on:?}");
+    assert_eq!((*counter, *remove), (Counter::PlusOne, false));
+    let effects = lowered(&double("null")).expect("lowers");
+    assert!(
+        matches!(&effects[..], [Effect::CountersWhole(ObjSet::Zone { .. }, Counter::EachKind, false)]),
+        "{effects:?}"
     );
 }

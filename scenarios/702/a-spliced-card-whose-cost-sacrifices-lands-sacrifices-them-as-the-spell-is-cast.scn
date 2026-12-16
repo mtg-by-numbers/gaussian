@@ -5,7 +5,7 @@
 # spliced text deals 4 damage to p2's creature, the spell being its source
 # (CR 702.47c), and the splice card stays in hand.
 scenario a-spliced-card-whose-cost-sacrifices-lands-sacrifices-them-as-the-spell-is-cast
-cites 702.47a 702.47c 601.2h
+cites 702.47a 601.2h
 source cr-rule 702.47a
 seats 4
 format commander

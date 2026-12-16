@@ -28,6 +28,10 @@ group! {
     /// A meld takes a partner another player controls or owns (wrong,
     /// CR 701.42a).
     MeldTakesOthersCards,
+    /// A meld trigger's intervening-if count drops the partner's name, so any
+    /// creature of the same type makes the ability trigger (wrong, CR 701.42b,
+    /// 603.4).
+    MeldCondIgnoresPartner,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -40,6 +44,14 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MeldPartnerUnread, "meld-partner-unread"),
     (M::MeldTakesOthersCards, "meld-takes-others-cards"),
 ];
+
+/// The compile toggle a wrong compile of this group turns on.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::MeldCondIgnoresPartner => Some("meld-cond-ignores-partner"),
+        _ => None,
+    }
+}
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
 pub const ALL: &[(M, &[&str])] = &[];
@@ -75,12 +87,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::MeldPartnerUnread,
         &["701.42b"],
-        &["a-meld-card-finds-the-partner-its-program-names-among-same-kind-cards"],
+        &[
+            "a-meld-card-finds-the-partner-its-program-names-among-same-kind-cards",
+            "a-real-activated-meld-pair-exiles-and-melds-into-the-combined-face",
+            "a-real-triggered-meld-pair-melds-at-beginning-of-combat",
+        ],
     ),
     (
         M::MeldTakesOthersCards,
         &["701.42a"],
         &["a-card-another-player-controls-is-not-melded"],
+    ),
+    (
+        M::MeldCondIgnoresPartner,
+        &["701.42b"],
+        &["a-real-triggered-meld-does-not-trigger-without-its-named-partner"],
     ),
 ];
 
@@ -93,4 +114,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PileLeavesOneCard, "gx-state::event::emit::pile"),
     (M::MeldPartnerUnread, "gx-core::filter_cx"),
     (M::MeldTakesOthersCards, "gx-core::exec"),
+    (M::MeldCondIgnoresPartner, "gx-compile::routine::flow::row"),
 ];
