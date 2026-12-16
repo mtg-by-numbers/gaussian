@@ -1,0 +1,35 @@
+# Four seats: a real dredge 3 card (Oracle id aedc3e69-3163-4b8d-97b2-0ad92f28a6dc) is in p1's graveyard
+# with five cards in the library. The draw step offers it (CR 702.52a); accepting
+# mills three and returns it to hand with no card drawn.
+scenario a-real-dredge-creature-is-offered-on-the-draw-step-and-mills-three
+cites 702.52a 614.11
+source cr-rule 702.52a
+seats 4
+format commander
+tag keyword replace draw oracle multiplayer
+def "Stage Dredger Three" oracle aedc3e69-3163-4b8d-97b2-0ad92f28a6dc
+
+[setup]
+card p1 graveyard "Stage Dredger Three" as @dredge
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose @dredge
+[expect]
+zone @dredge hand
+count p1 hand 1
+count p1 library 2
+count p1 graveyard 3
+events Draw 0
+decision p1 priority draw

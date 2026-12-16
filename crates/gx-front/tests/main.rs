@@ -121,6 +121,7 @@ files! {
     draw_history = "draw_history.rs",
     draw_up_to = "draw_up_to.rs",
     drawn_follow_up = "drawn_follow_up.rs",
+    dredge_lowering = "dredge_lowering.rs",
     dungeon_cards = "dungeon_cards.rs",
     effect_durations = "effect_durations.rs",
     embalm = "embalm.rs",

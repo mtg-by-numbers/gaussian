@@ -1,0 +1,35 @@
+# Four seats: a real land with dredge 2 (Oracle id cdc4048a-73ec-4ec1-a179-2b36c397bf1a) in p1's
+# graveyard is offered on the draw step (CR 702.52a); accepting mills two and
+# returns the land to hand.
+scenario a-real-dredge-land-is-offered-from-the-graveyard
+cites 702.52a
+source cr-rule 702.52a
+seats 4
+format commander
+tag keyword replace draw oracle multiplayer
+def "Stage Dredge Land" oracle cdc4048a-73ec-4ec1-a179-2b36c397bf1a
+
+[setup]
+card p1 graveyard "Stage Dredge Land" as @dredge
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose @dredge
+[expect]
+zone @dredge hand
+count p1 hand 1
+count p1 library 3
+count p1 graveyard 2
+events Draw 0
+decision p1 priority draw

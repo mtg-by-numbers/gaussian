@@ -41,6 +41,7 @@ pub fn keyword_bit(k: Keyword) -> u64 {
         | K::Megamorph(_)
         | K::Unearth(_)
         | K::Madness(_)
+        | K::Dredge(_)
         | K::Suspend(..)
         | K::Foretell(_)
         | K::Kicker

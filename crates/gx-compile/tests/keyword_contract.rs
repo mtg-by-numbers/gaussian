@@ -138,6 +138,8 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::SplitSecond => None, // 702.61a
         // CR 702.22: banding arrives as a `Mechanic` node (`gx-front::lower::mech`).
         K::Banding => None, // 702.22a
+        // CR 702.52a: dredge arrives as a `Mechanic` node (`gx-front::lower::mech`).
+        K::Dredge(_) => None, // 702.52a: the card count
         // CR 702.37b: megamorph arrives as a `Mechanic` node with its cost.
         K::Megamorph(_) => None, // 702.37b: the turn-face-up mana cost
         K::Annihilator(_) => None, // 702.86a: the sacrifice count
