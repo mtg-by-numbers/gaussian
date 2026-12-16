@@ -124,7 +124,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert!(!ids.contains(&14), "id 14 is reserved for suspected");
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&51));
+    assert_eq!(sorted.last(), Some(&52));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }
@@ -473,4 +473,20 @@ fn turn_history_bits_are_registered_in_reserve_bits_53_to_57() {
     let spilled = lki_row_facts(&g.lki[usize::from(row)], &g.lki_spill).expect("LKI facts spill");
     assert_eq!(spilled, saved_word, "LKI spill preserves all five bits");
     assert_eq!(facts::get(spilled, facts::TURN_HISTORY), 0b11111);
+}
+
+/// `SPLICED` (CR 702.47b) is a 3-bit stack value in the reserve that no zone
+/// move carries and no copy takes (CR 707.2, 400.7).
+#[test]
+fn spliced_is_a_three_bit_uncarried_stack_value() {
+    let f = facts::SPLICED;
+    assert_eq!((f.shift, f.width, f.carry), (58, 3, false));
+    let m = mask(f);
+    assert_eq!(m & mask(facts::RESERVE), m, "outside reserve");
+    assert_eq!(m & CARRY_MASK, 0, "must not carry across zones");
+    assert_eq!(m & facts::COPY_MASK, 0, "a copy has none");
+    assert_eq!(des::SPLICED, 52);
+    let e = facts::object_entry(des::SPLICED).expect("registered");
+    assert!(e.value && e.at == At::Stack && e.field == f);
+    assert_eq!(e.max_value(4), 7);
 }

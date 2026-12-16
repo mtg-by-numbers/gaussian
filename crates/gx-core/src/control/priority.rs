@@ -314,7 +314,7 @@ pub(super) fn push_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         });
         match spell {
             Some(sp) => (
-                usize::from(sp.regs >> 4),
+                usize::from(super::resolve::splice::regs(cx.g, prog, top, sp.regs) >> 4),
                 object_targets(cx, prog, &sp, top),
                 routine,
             ),

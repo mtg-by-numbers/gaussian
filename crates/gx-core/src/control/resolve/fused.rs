@@ -181,7 +181,7 @@ pub(super) fn to_right<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 
 /// Empties the frame's set registers and its collect target, for the right
 /// half's own `regs` (the tail was sized for the larger half).
-fn empty_sets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn empty_sets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<(), StepError> {
