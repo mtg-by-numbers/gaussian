@@ -68,6 +68,9 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     if routine::form(e.routine) == routine::SHIELD_GAIN {
         return shield_gain(g, rows, at, e);
     }
+    if routine::is_token_rider(e.routine) {
+        return super::tokens::rider(g, prog, ch, rows, at, e);
+    }
     if routine::form(e.routine) != routine::EXILE_RIDER {
         return Ok(());
     }

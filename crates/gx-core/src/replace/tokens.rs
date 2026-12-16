@@ -4,12 +4,14 @@
 //! No free slot left is a capacity stall ([`ReplError::Staging`]), never a
 //! wrong board.
 
-use super::{ReplError, Rows};
+use super::{ReplEntry, ReplError, Rows, controller_of, result, slot_of};
+use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::free_scan;
 use gx_state::zone::Cause;
-
-use super::result;
+use gx_view::ce::part::Program;
+use gx_view::derive::{Source, View};
+use gx_view::repl_index::routine;
 
 /// A copy of creation row `ev` with a slot of its own (the low half of `a`
 /// is the slot, the high half the card).
@@ -38,11 +40,94 @@ pub(super) fn repeat<G: EmitStore + ?Sized>(
     at: usize,
     arg: u16,
 ) -> Result<u8, ReplError> {
+    // A token rider adds or swaps a token in [`rider`], once the row is set.
+    if arg & routine::TOKEN_MASK != 0 {
+        return Ok(result::MODIFIED);
+    }
     let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
     let create = ev.event_kind() == Some(K::ZoneMove) && ev.cause == Cause::Create as u8;
-    for _ in 1..arg.max(1) {
+    // Engine point (CR 614.1a, 111.1, wrong): no copy of the creation is made.
+    let copies = if gx_state::mutant::on("token-copy-not-made") && create {
+        1
+    } else {
+        arg.max(1)
+    };
+    for _ in 1..copies {
         let copy = if create { fresh_slot(g, rows, ev)? } else { ev };
         rows.insert_child(at, copy)?;
     }
     Ok(result::INSTEAD)
+}
+
+/// After a [`routine::REPEAT`] token rider (`TOKEN_PLUS` or `TOKEN_SWAP`)
+/// applied to creation row `at` (CR 614.1a, 111.1): "plus an additional token"
+/// stages one token of the rider's face for the replacement's controller as a
+/// child of the row, in a slot of its own, part of the same modified event (it
+/// is made by the replacement, so it enters neither tapped nor attacking); "that
+/// many ... instead" gives the row that face, its count, slot and flags kept.
+pub(super) fn rider<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<(), ReplError> {
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    if ev.event_kind() != Some(K::ZoneMove) || ev.cause != Cause::Create as u8 {
+        return Ok(());
+    }
+    let arg = routine::arg(e.routine);
+    let (Some(src), Some(seat)) = (slot_of(g, e.source), controller_of(g, ch, e.source)) else {
+        return Ok(());
+    };
+    let card = g.regions().slots.get(src).map_or(0, |s| s.card);
+    let token = prog.repl_token(card, arg & !routine::TOKEN_MASK);
+    if token == 0 || crate::exec::each::left(g, seat) {
+        return Ok(());
+    }
+    // Engine point (CR 614.1a, wrong): the rider's token is never made.
+    if gx_state::mutant::on("token-rider-dropped") {
+        return Ok(());
+    }
+    if arg & routine::TOKEN_MASK == routine::TOKEN_SWAP {
+        // The row keeps its flags but a size or copy patch, which was the old
+        // token's.
+        let flags = ev.flags() & !CREATE_PATCH;
+        let at_row = ev
+            .with_a((ev.a & 0xFFFF) | u32::from(token) << 16)
+            .with_b(u32::from(token) | u32::from(seat) << 24)
+            .with_flags(flags);
+        if let Some(r) = rows.ev.get_mut(at) {
+            *r = at_row;
+        }
+        return Ok(());
+    }
+    let slot = fresh_slot(g, rows, ev)?.a & 0xFFFF;
+    let make = Event::zone_move(
+        ev.batch,
+        slot | u32::from(token) << 16,
+        ev.c(),
+        Cause::Create,
+    )
+    .with_b(u32::from(token) | u32::from(seat) << 24)
+    .with_flags(CREATE_TOKEN);
+    rows.insert_child(at, make)
+}
+
+/// Whether entry `e` meets creation row `ev` of the batch `staged`: an "plus an
+/// additional token" rider is one change to the creation event, so only the
+/// batch's first creation row meets it, not each token the effect makes (CR
+/// 614.1a, 614.5, 111.1).
+pub(super) fn once_for_event(e: &ReplEntry, ev: &Event, staged: &[Event]) -> bool {
+    if e.routine >> 12 != u16::from(routine::REPEAT)
+        || routine::arg(e.routine) & routine::TOKEN_MASK != routine::TOKEN_PLUS
+        || gx_state::mutant::on("token-plus-for-each-row")
+    {
+        return true;
+    }
+    staged
+        .iter()
+        .find(|r| r.event_kind() == Some(K::ZoneMove) && r.cause == Cause::Create as u8)
+        .is_none_or(|first| first.a & 0xFFFF == ev.a & 0xFFFF)
 }

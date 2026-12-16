@@ -325,7 +325,9 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                     r.triggers.push(body(b, st)?);
                 }
             }
-            Ability::Replacement(Repl::DiesExileInstead { token, .. }) => {
+            Ability::Replacement(
+                Repl::DiesExileInstead { token, .. } | Repl::TokensChange { token, .. },
+            ) => {
                 if let Value::Fixed(1) = token.count {
                     r.repl.push(face(&token.face, st)?);
                 } else {
