@@ -93,6 +93,7 @@ pub use autopay::autopay_on;
 pub(crate) use faces::options as face_options;
 pub use faces::{arg as operand, split};
 pub use list_help::list;
+pub(in crate::control) use list_help::list_with_afford;
 pub(crate) use origin::inactive_alt_mask;
 pub use targets::targets_of;
 use timing::{header_byte, main_phase, stack_empty};
@@ -235,21 +236,17 @@ static EMPTY_SUPPLY: mana::Supply = mana::Supply::of([0; gx_state::event::mana::
 /// potential, and whether the last card's locked total was payable from it,
 /// keyed by its card and face (a hand often holds copies of one card).
 struct Listing<const MODS: bool, const FLEX: bool> {
-    /// Cells-only potential when `!features().flex_mana` and no sacrificing source
-    /// is present: keeps `Flex` and `Multi` unzeroed on the hot path.
     cells: Option<[u32; gx_state::event::mana::CELLS]>,
-    /// Full potential when flexible/multi sources or `supply()` need it.
     full: Option<mana::Supply>,
+    met: Option<super::activate::Met>,
+    exact: bool,
     paid: Option<(u16, u8, bool)>,
-    seats_only: Option<(u16, u8)>, // a card and face whose targets are players only
-    /// The battlefield's cost modifiers for the seat, once a card needs them.
+    seats_only: Option<(u16, u8)>,
     active: Option<costmods::Active>,
-    /// The cells-only walk was tried before any target search, to pay first (`list_help`).
     tried: bool,
-    /// Sorcery timing's window and the program's player rules, once read (`list_help`).
     window: Option<(bool, bool)>,
-    /// The permanents whose player rules the seat has, once a card needs them (`list_help`).
     sources: Option<super::player_rules::Sources>,
+    plain: Option<super::activate::PlainMemo>,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -259,12 +256,15 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         Self {
             cells: None,
             full: None,
+            met: None,
+            exact: true,
             paid: None,
             seats_only: None,
             active: None,
             tried: false,
             window: None,
             sources: None,
+            plain: None,
         }
     }
 
@@ -280,7 +280,12 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         seat: u8,
     ) -> Result<(), StepError> {
         let mut cells = [0u32; gx_state::event::mana::CELLS];
-        if super::activate::potential_cells_only(cx, seat, &mut cells)? {
+        let memo = if MODS || FLEX {
+            self.plain.as_mut()
+        } else {
+            None
+        };
+        if super::activate::potential_cells_only(cx, seat, &mut cells, memo)? {
             self.cells = Some(cells);
         } else {
             self.fill_pot_full(cx, seat)?;
@@ -288,20 +293,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         Ok(())
     }
 
-    #[cold]
-    #[inline(never)]
-    fn fill_pot_full<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-        &mut self,
-        cx: &mut Ctx<'_, '_, J, L, G, C>,
-        seat: u8,
-    ) -> Result<(), StepError> {
-        let s = self
-            .full
-            .insert(mana::Supply::of([0; gx_state::event::mana::CELLS]));
-        super::activate::try_potential_into(cx, seat, s)
-    }
-
-    #[inline]
+    #[inline(always)]
     pub(super) fn pays(&self, pips: &Pips, admit: u128) -> bool {
         if let Some(c) = &self.cells {
             mana::pays_cells(c, pips, admit)
@@ -364,6 +356,7 @@ pub fn abandon<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The `Cast` frame's handler: runs the stage in its pc.
+#[inline(never)]
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -597,6 +590,7 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The target decision's list: every legal candidate for the target at the
 /// frame's cursor, ascending (seats, then slots + 16).
+#[inline(never)]
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -660,6 +654,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
 /// Answers a target decision: the chosen target is written by `StackWord`
 /// and the cursor moves on (CR 601.2c).
+#[inline(never)]
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

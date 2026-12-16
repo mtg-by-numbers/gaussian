@@ -200,6 +200,7 @@ fn total_cost<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The legal list: `ATTACK` codes in slot then target order, then `DONE`; at
 /// `pc::MANA`, the 508.1i mana window.
+#[inline(never)]
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -559,6 +560,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// The answer: `ATTACK` proposes one `DeclareAttacker` (the cursor moves on
 /// first, so a suspended batch never repeats); `DONE` moves to tapping; at
 /// `pc::MANA`, answers the 508.1i mana window.
+#[inline(never)]
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
