@@ -18,7 +18,7 @@ routine's ops in order. Terms: [glossary](../glossary.md).
 ## Rules designed here
 
 <details>
-<summary>Full numbers: rules designed here, 6 rows</summary>
+<summary>Full numbers: rules designed here, 7 rows</summary>
 
 | CR | Designed here | Rules doc |
 |---|---|---|
@@ -28,6 +28,7 @@ routine's ops in order. Terms: [glossary](../glossary.md).
 | 608, 609, 610 | `Resolve` frame, target recheck, LKI reads, effects | [608-resolving.md](../rules/608-resolving.md), [609-610-effects.md](../rules/609-610-effects.md) |
 | 106, 118 | mana pool, mana units, restrictions, cost parts, cost totals | [106-mana.md](../rules/106-mana.md), [118-costs.md](../rules/118-costs.md) |
 | 701.2, 701.5, 701.18 | activate, cast and play as keyword actions | [701-moving-cards.md](../rules/701-moving-cards.md) |
+| 702.47, 612.10 | splice casting records, stage-1 reveal and order, mark-ordered part walk, copy truncation | [702-a-costs.md](../rules/702-a-costs.md), [611-612-continuous-and-text.md](../rules/611-612-continuous-and-text.md) |
 
 </details>
 
@@ -1287,6 +1288,162 @@ Aura elsewhere leaves it unattached: phase 1 drops an `Attach` whose object
 is neither live nor the one the `ZoneMove` before it makes on the
 battlefield. An Aura put onto the battlefield without
 being cast (303.4f) is not built: no choice is posed.
+
+#### Splice (CR 702.47, 612.10)
+
+Splice is a static ability that works from its owner's hand (CR 702.47a): as
+that seat casts a spell of the named quality, it may reveal one or more cards
+with splice from hand, add their splice costs as additional costs (CR 601.2b,
+601.2f, 601.2h, 118.8) and append their rules text after the main spell's own
+text (CR 702.47b, 612.10). The spell keeps the main spell's characteristics and
+loses every splice change when it leaves the stack (CR 702.47c, 702.47e, 400.7).
+Approved design (owner 2026-12-16, #3498, option A; not built yet): splice
+reuses casting records, hand picks, linked-ability marks and the fused-spell
+multi-routine walk, adding no store region, frame byte, event kind or decision
+kind.
+
+| Piece | Design |
+|---|---|
+| IR (`gx-ir`) | `Keyword::Splice { onto, cost }` appended last in `Keyword` (after `VentureOnlyByName`) |
+| Program (`gx-prog`) | `Casting` record with `flag::SPLICE` (next free bit, `1 << 30` at `696aef7d1`), `subtype` or `per_types`, `pips`, optional `alt: Leg`; no new `Program` method |
+| Store (`gx-state`, `gx-core`) | 3-bit `spliced` field in the facts word's reserve (`01-slot-facts.toml`, bits 58 to 60 and id 51 at `696aef7d1`, not carried) plus six link ids `SPLICE_0..SPLICE_5` (`gx-core::marks::link`, `0x7F77..=0x7F7C` at `696aef7d1`) |
+| Cast (`gx-core::control::cast`) | stage 1 after modes, before targets: `Choose` (`HAND`, min 0, `DONE`) to pick cards, then one `HAND` pick per position except the last for order; `Reveal`, `LinkSet` and `Designate` under the undo mark |
+| Resolve and copies (`gx-core`) | `Resolve` walks main then parts in mark order (`flags` bit 128 `SPLICED_PART`, generalising `fused::to_right`); `copy_to` and copy readers truncate targets to the main spell (CR 707.2) |
+
+**Data.**
+
+- **IR and program.** `Keyword::Splice { onto: Box<crate::filter::Filter>, cost: Box<crate::cost::Cost> }`
+  appends at the end of `gx-ir`'s `Keyword` enum (pure append, no existing
+  variant shifts). `gx-compile::casting` emits one `gx_prog::casting::Casting`
+  record with `flag::SPLICE` (`1 << 30` at `696aef7d1`; bits 0 to 29 are taken
+  through `AT_MOST`): `subtype` holds the spell subtype (such as Arcane) or
+  `per_types` holds the card-type bits ("instant or sorcery"), `pips` holds the
+  splice mana cost and `alt` holds the one non-mana leg (`leg::NONE` for
+  mana-only). Every `.casting(` reader in `gx-core` and `gx-view` ignores
+  `flag::SPLICE` rows so a splice record is never treated as a way to cast its
+  own card. `gx-bench`'s real-card program copies casting rows verbatim, so no
+  bench source edit is needed.
+- **Store facts and marks.** The `Cast` frame's `flags` byte has all eight bits
+  taken and its `reserve` byte belongs to convoke and costs; the `Resolve` frame
+  is 56 of 56 bytes with `flags` bit 128 free. Splice therefore takes one 3-bit
+  `spliced` field in the slot facts word's reserve
+  (`docs/hld/layouts/01-slot-facts.toml`, bits 58 to 60 at `696aef7d1`, not
+  carried, designation id 51, allocated through `gx_state::facts`): `0` not yet
+  asked, `1` asked with none spliced, and `1 + k` (`2..=7`) for `k` spliced
+  cards. Each spliced card is one `LinkedAbilityRecord` on the spell's `ObjRef`
+  with link id `SPLICE_0 + i` (`gx-core::marks::link`, six `ENGINE`-range ids
+  `0x7F77..=0x7F7C` at `696aef7d1`, `NON_TAG_VALUED`) and `value` the spliced
+  card's `u16` card id. Because neither the uncarried fact nor the
+  object-lifetime marks follow the spell off the stack, CR 702.47e and CR 400.7
+  hold without cleanup code.
+
+**Stage 1, targets, total and costs.**
+
+- **Candidates (stage 1, CR 601.2b, 702.47b).** After modes and before targets,
+  when `Program::has_casting()` holds and the spell's `spliced` fact is `0`,
+  stage 1 walks the caster's hand once for cards with a `flag::SPLICE` record
+  whose quality (`subtype` or `per_types`) the spell on the stack matches. Each
+  card may be spliced at most once per spell (CR 702.47b). A candidate is
+  offered only when every target of its spell routine has a legal choice
+  (CR 702.47b), the combined target count fits the 8-target run, the card count
+  fits the 6-card cap and the spell's total with it stays payable (the joint
+  feasibility kickers use; "Dead ends" above).
+- **Reveal and order (no new decision kind).** One `Choose` of kind `HAND`
+  (minimum 0, with `DONE`) collects the spliced cards. Because a `HAND` pick set
+  delivers slots in ascending slot order, choosing two or more cards poses one
+  more `HAND` pick per position except the last ("which spliced card's effect
+  happens next", CR 702.47b). Delivery emits, under the cast's undo mark: one
+  `Reveal` per spliced card (all seats; the card stays in hand, CR 702.47a), one
+  `LinkSet` per position `(spell, SPLICE_0 + i, card_id)`, and `Designate`
+  setting `spliced = 1 + count` (`1` when none were spliced, gating re-entry).
+- **Targets (stage 2, CR 702.47d, 601.2c).** `propose` enters stage 1 whenever a
+  matching splice candidate exists. Once stage 1 delivers `k` spliced cards,
+  `n_tgt` grows by the sum of their target counts, and target index `i` reads
+  its spec from the part owning `i` — the main spell first, then each spliced
+  card in chosen order — writing into the spell's single targets run.
+- **Total and payment (stages 5 and 7, CR 702.47a, 601.2f, 601.2h, 118.8).**
+  Stage `TOTAL` adds each spliced card's `pips` as an additional cost before
+  increases and reductions apply to the whole spell. Mana-only splice costs land
+  first; non-mana splice legs (tap an untapped creature, sacrifice permanents of
+  a subtype, exile cards from your graveyard, return a creature to hand) are
+  paid one leg per spliced card in stage `COSTS` in 601.2h order.
+- **Rollback (CR 734, 601.2e, 601.2h).** `Reveal`, `LinkSet`, `Designate` and
+  `StackWord` all emit inside the cast's undo mark ([D6](00-decisions.md)), so
+  an abandoned or illegal cast rolls back the reveal, splice marks, `spliced`
+  fact and targets together.
+
+**Part walk at resolution (CR 702.47c, 702.47d, 608.2b, 612.10).**
+
+- **Recheck.** Stage 1 of `Resolve` tests every part's target specs against the
+  spell's single targets run (main spell first, then spliced parts in mark
+  order). If the spell has at least one target across all parts and every target
+  is illegal, the whole spell fails to resolve and leaves the stack without
+  effect (CR 702.47d, 608.2b). Otherwise the main part's dead target bits sit in
+  `dead` and the dead bits for targets past the main part wait in `half_dead`
+  (up to 7 bits, as a fused split spell's right half uses).
+- **Execution and set tail.** The `Resolve` frame's set tail is sized for the
+  largest set-register count across the main spell and every spliced part. Every
+  part runs with `ctx.self` equal to the spell on the stack, so self-references,
+  damage sources and characteristics (colour, mana value, types) are the main
+  spell's (CR 702.47c).
+- **Advancing parts.** When the main routine ends (where `fused::to_right` runs)
+  and the spell's `spliced` fact is above `1`, the frame turns to the next part:
+  it reads the lowest remaining `SPLICE_0..SPLICE_5` mark on the spell, loads
+  that part's targets from the run into registers `0..`, slices its dead bits
+  out of `half_dead` into `dead`, empties the set tail, resets `pc`, `iter` and
+  `aux` to `0`, sets `flags` bit 128 (`SPLICED_PART`) with `explicit_routine`
+  set to that card's spell routine and emits `LinkClear` for that mark. Clearing
+  each mark as its part starts lets a suspension mid-part resume in the active
+  part (`routine` in the header) and lets the next transition pick the lowest
+  remaining mark with no new frame byte; `LinkClear` is journalled like any
+  event, so undo restores it. When no `SPLICE_*` mark remains, the spell leaves
+  the stack (CR 608.2n, 702.47e).
+
+**Copies (CR 707.2, 707.10).** Splice is a text-changing effect (CR 612.10), not
+a copiable value, so a copy of a spliced spell has none of the spliced text or
+targets. `facts::COPY_MASK` excludes the uncarried `spliced` field and
+`CopyStack` copies no `SPLICE_*` link marks. `exec::copy_to` and every copy
+target reader truncate the targets run to the main spell's own target count
+whenever the original's `spliced` fact is above `1`, so a copy never inherits or
+asks for targets belonging to spliced text.
+
+**Caps.**
+
+- At most **6 spliced cards** per spell (bounded by the 3-bit `spliced` field
+  values `2..=7` and `SPLICE_0..SPLICE_5`).
+- At most **8 targets in all** per spell (bounded by the targets run and 8
+  registers; at most 7 targets across spliced parts so their dead bits fit
+  `half_dead`).
+- **No splice onto a fused split spell** in the initial build (both share
+  `half_dead`).
+- Past any cap, the candidate card is not offered at stage 1 — never silently
+  dropped.
+
+**Read-sets, write-sets, costs and cross-engine.**
+
+- **Facets.** Stage 1 reads `ZONE` (hand) and `chars` (spell quality, target
+  legality) and writes `KNOWN` (`Reveal`), `LINK` (`LinkSet`), `DESIGNATION`
+  (`Designate` of `spliced`) and `CONTROL`. Resolution reads `DESIGNATION`
+  (`spliced`) and `LINK` (`SPLICE_*`) and writes `LINK` (`LinkClear`) plus each
+  part's own writes.
+- **Hot-path cost and allocations.** Priority listing does not change (splice
+  never makes an uncastable spell castable). Per cast: one
+  `Program::has_casting()` check (already read) and, when set, one hand walk at
+  `propose` and stage 1. Per spell resolution: one bit-field read on the slot
+  facts word that `fused::lookup` already loads. Allocations: none
+  ([D2](00-decisions.md)).
+- **Search and cross-engine (D22).** Splicing `k` cards adds up to `k` `HAND`
+  picks and, for `k >= 2`, `k - 1` order picks; the initial pick set is
+  order-free, so search shares transpositions with other `HAND` picks. No new
+  decision kind is added. Until the cast intent carries spliced card indices in
+  order and L0's `StackRec` (`12-blob-stack.toml`) carries a spliced spill, the
+  vizier keeps its `action:payment-splice` refusal and splicing games abstain in
+  cross-engine translation.
+- **Rejected alternatives.** A dedicated `splice` store pool and a 64-byte
+  `Resolve` frame (design B) spend protected layout capacity for a 30-card
+  mechanic against [D23](00-decisions.md). A copy-exception patch in
+  `11-patch.toml` (design C) makes spliced text copiable and breaks CR 707.2
+  without special-casing every copy path.
 
 ### Read-sets and write-sets
 
