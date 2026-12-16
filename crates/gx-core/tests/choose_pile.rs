@@ -373,3 +373,22 @@ fn a_captured_move_set_holds_each_members_image_until_the_frame_pops() {
     assert_eq!(done.kind, DecisionKind::Priority);
     assert_eq!(free_words(&mut w), before, "the pop freed every row and the run");
 }
+
+/// D-20261216-1; CR 608.2h: full LKI pool stalls a capturing `MOVE_SET` cleanly.
+#[test]
+fn a_full_lki_pool_refuses_a_capturing_move_set_cleanly() {
+    let mut w = World::with_text(&sweep_text(259));
+    let sep = (w.seat + 1) % 4;
+    let (b, caster) = armed(&mut w, sep);
+    let d = w.main1();
+    let mut cur = w.cast_card(&d, caster);
+    for _ in 0..3 {
+        cur = decision(w.apply(&cur, 0));
+    }
+    w.g.lki_free.fill(0);
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+    let res = apply::<J, (), St, StoreRng>(&mut w.g, &mut w.d, &mut (), &mut env, cur.tag, 0);
+    assert!(matches!(res, Err(gx_core::control::StepError::Stall(c)) if c.what == gx_state::journal::Capacity::Lki), "{res:?}");
+    assert!(b.iter().all(|o| w.zone(*o) == zone::battlefield(4)));
+}

@@ -181,7 +181,7 @@ pub(super) fn cards_into(
             &Filter::Any,
             Some(sacrifice::moved_reg(*k, t)?),
         ),
-        ObjSet::MovedWhere(..) => return Err(sacrifice::THIS_WAY.into()),
+        ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..) => return Err(sacrifice::THIS_WAY.into()),
         ObjSet::Held => return Err("engine:held set".into()),
         _ => return Err("engine:choose cards set".into()),
     };

@@ -1,0 +1,86 @@
+//! `Transition { phase: Before }` reads of a moved set's controller (CR 608.2h).
+
+use std::cell::RefCell;
+
+use crate::json::Value;
+use crate::lower::lanes::m1_thisway::{EFFECT, atoms, with};
+use crate::lower::{Refusal, args, kind, shape};
+
+pub(crate) const BEFORE: &str = "before";
+
+std::thread_local! {
+    static TARGETS: RefCell<Vec<Value>> = const { RefCell::new(Vec::new()) };
+}
+
+struct Guard(Vec<Value>);
+impl Drop for Guard {
+    fn drop(&mut self) {
+        TARGETS.with(|c| c.replace(std::mem::take(&mut self.0)));
+    }
+}
+
+pub(crate) fn with_targets<T>(a: &Value, f: impl FnOnce() -> T) -> T {
+    let mut cur = a;
+    while kind(cur) == Some("WithPresentation") {
+        cur = args(cur).get("ability").unwrap_or(&Value::Null);
+    }
+    let ts = args(cur).get("announcement").and_then(|n| n.get("targets"));
+    let _g = Guard(TARGETS.with(|c| c.replace(ts.and_then(Value::arr).unwrap_or(&[]).to_vec())));
+    f()
+}
+
+pub(crate) fn is_target_word(v: &Value) -> bool {
+    v.get("up_to_word").is_some()
+}
+
+fn bf_filter(objects: &Value) -> Option<Value> {
+    if kind(objects) == Some("Zone") {
+        let a = args(objects);
+        let scope = a.get("scope").and_then(|s| s.get("Shared"));
+        return (scope.and_then(Value::str) == Some("Battlefield"))
+            .then(|| a.get("filter").cloned().unwrap_or(Value::Null));
+    }
+    let slot =
+        is_target_word(objects).then(|| args(objects).arr()?.first()?.get("args")?.int())??;
+    TARGETS.with(|c| {
+        let ts = c.borrow();
+        let spec = ts
+            .iter()
+            .find(|s| s.get("slot").and_then(Value::int) == Some(slot))?;
+        let obj = spec.get("kind")?.get("Object")?;
+        let zones = obj.get("zones").and_then(Value::arr)?;
+        let ok = obj.get("kind").and_then(Value::str) == Some("Permanent")
+            && zones.len() == 1
+            && zones[0].str() == Some("Battlefield");
+        ok.then(|| spec.get("filter").cloned().unwrap_or(Value::Null))
+    })
+}
+
+pub(crate) fn match_before(
+    n: &Value,
+    t: &Value,
+    g: &Value,
+    idx: i64,
+    op_args: &Value,
+) -> Result<Value, Refusal> {
+    let err = || shape("matching this way");
+    let filt = bf_filter(op_args.get("objects").unwrap_or(&Value::Null)).ok_or_else(err)?;
+    let have = atoms(&filt);
+    let rest: Vec<&Value> = atoms(g).into_iter().filter(|a| !have.contains(a)).collect();
+    if rest.is_empty() {
+        return Ok(with(t, EFFECT, Value::Int(idx)));
+    }
+    let [one] = rest.as_slice() else {
+        return Err(err());
+    };
+    let before = args(t).get("phase").and_then(Value::str) == Some("Before");
+    if kind(one) != Some("ControlledBy") || !before {
+        return Err(err());
+    }
+    let marked = with(&with(t, EFFECT, Value::Int(idx)), BEFORE, Value::Bool(true));
+    Ok(with(
+        n,
+        "args",
+        with(&with(args(n), "filter", (*one).clone()), "objects", marked),
+    ))
+}

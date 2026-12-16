@@ -1,0 +1,51 @@
+# Four-seat Commander (CR 608.2h, 400.7j): Oracle id 25e1d5fe exiles all creatures and gives
+# each player a 0/0 with +1/+1 counters equal to their exiled creatures' last-known power.
+scenario a-real-exile-sweep-reads-last-controller-and-power
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer exile token counters oracle lki
+def "Fold of Forms" oracle 25e1d5fe-c2d8-4a11-ad54-bf1626f9ab45
+def "Cinder Wave" oracle e4bcd4ea-e7cd-4471-8f3b-18bb51d3d70c
+def "Ridge Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Ridge Bear" as @stolen controller p2 counter +1/+1 1
+card p3 battlefield "Ridge Bear" as @pumped counter +1/+1 1
+card p4 battlefield "Ridge Bear" as @plain
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+card p1 hand "Fold of Forms" as @sweep
+card p1 hand "Cinder Wave" as @burn
+mana p1 {4}{G}{U}{R}
+turn p1 main1 number 3
+priority p1
+[actions]
+p1 cast @sweep
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @burn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @stolen exile
+zone @pumped exile
+zone @plain exile
+count p1 battlefield 0
+count p2 battlefield 1
+count p3 battlefield 1
+count p4 battlefield 0

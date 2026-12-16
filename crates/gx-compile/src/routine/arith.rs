@@ -73,6 +73,12 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         // CR 608.2h: "that creature's toughness", read before the sacrifice
         // moved it (`routine::sacrifice::capture`).
         Expr::Sum(p, ObjSet::Moved(k)) => super::sacrifice::moved_prop(*k, *p, t),
+        Expr::Sum(p, ObjSet::MovedBefore(k, f)) => {
+            super::mill_this_way::read_before(Some(("ADD", *p)), *k, f, c, t)
+        }
+        Expr::Most(p, ObjSet::MovedBefore(k, f)) => {
+            super::mill_this_way::read_before(Some(("MAX", *p)), *k, f, c, t)
+        }
         Expr::Most(p, s) => fold("MAX", *p, s, c, t),
         Expr::Sum(p, s) => fold("ADD", *p, s, c, t),
         Expr::Players(p) => players(p, t),

@@ -78,7 +78,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !refers(a) {
         return None;
     }
-    match body_map_with(a, &|ins, lead| shifted(ins, lead)) {
+    crate::lower::thisway_lki::with_targets(a, || match body_map_with(a, &|ins, lead| shifted(ins, lead)) {
         Ok(Some(copy)) => Some(lower_ability(&copy)),
         Ok(None) => match modal_map(a, rewrite) {
             Ok(Some(copy)) => Some(lower_ability(&copy)),
@@ -86,7 +86,7 @@ fn ability(a: &Value) -> Answer<Ability> {
             Err(e) => Some(Err(e)),
         },
         Err(e) => Some(Err(e)),
-    }
+    })
 }
 
 /// A triggered ability (including each half an `AnyOf` trigger splits into,
@@ -242,6 +242,9 @@ fn milled(v: &Value) -> Result<ObjSet, Refusal> {
         return Err(shape("this way source"));
     }
     let f = crate::lower::filter::filter(a.get("filter").unwrap_or(&Value::Null))?;
+    if t.get(crate::lower::thisway_lki::BEFORE).is_some() {
+        return Ok(ObjSet::MovedBefore(index(t)?, Box::new(f)));
+    }
     Ok(ObjSet::MovedWhere(index(t)?, Box::new(f)))
 }
 
@@ -392,7 +395,7 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
             }
             continue;
         }
-        if kind(inst) == Some("Optional") {
+        if matches!(kind(inst), Some("Optional" | "ForEachPlayer")) {
             if let Some(new) = optional(ins, j, inst)? {
                 out[j] = new;
                 changed = true;
@@ -449,12 +452,13 @@ fn body_arm(ins: &[Value], j: usize, body: &Value, self_exile: bool) -> Swap<Val
     Ok(changed.then(|| with(body, "instructions", Value::Arr(out))))
 }
 
-/// An `Optional` ("you may ...") at position `j` of `ins`, its body's
+/// An `Optional` or `ForEachPlayer` at position `j` of `ins`, its body's
 /// effects' references marked (CR 608.2c, 608.2d).
 fn optional(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
     let a = args(inst);
     let body = a.get("body").unwrap_or(&Value::Null);
-    Ok(body_arm(ins, j, body, true)?.map(|b| with(inst, "args", with(a, "body", b))))
+    let self_exile = kind(inst) == Some("Optional");
+    Ok(body_arm(ins, j, body, self_exile)?.map(|b| with(inst, "args", with(a, "body", b))))
 }
 
 /// `v` with `f`'s replacement of each node it answers for (the first node on a
@@ -551,7 +555,7 @@ fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(g) = filter
         && !implied(g, op)
     {
-        return Err(shape("matching this way"));
+        return crate::lower::thisway_lki::match_before(n, t, g, idx, op).map(Some);
     }
     Ok(Some(with(t, EFFECT, Value::Int(idx))))
 }
@@ -663,7 +667,9 @@ fn enters(op_args: &Value) -> bool {
         return false;
     };
     let objects = op_args.get("objects").unwrap_or(&Value::Null);
-    d.get("Battlefield").is_some() || !matches!(kind(objects), Some("One" | "Zone"))
+    d.get("Battlefield").is_some()
+        || (!matches!(kind(objects), Some("One" | "Zone"))
+            && !crate::lower::thisway_lki::is_target_word(objects))
 }
 
 /// The operation whose moved objects a `ReturnAfter` names.
@@ -730,7 +736,7 @@ fn implied(g: &Value, op_args: &Value) -> bool {
 }
 
 /// A filter's conjuncts.
-fn atoms(f: &Value) -> Vec<&Value> {
+pub(in crate::lower) fn atoms(f: &Value) -> Vec<&Value> {
     match (kind(f), args(f).arr()) {
         (Some("AllOf"), Some(xs)) => xs.iter().collect(),
         _ => vec![f],
