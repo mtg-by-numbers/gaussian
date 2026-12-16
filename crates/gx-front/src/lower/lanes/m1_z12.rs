@@ -24,6 +24,11 @@
 //!   wrapped in `Condition::Not`): `Damage { grouping: SourceRecipient, kind:
 //!   Any, recipients: Any, source_kind: Permanent, sources:
 //!   SameObject(Candidate), subject: Source }`, `Occurrences`, `ThisTurn`, `>= 1`.
+//! - Whether a candidate permanent dealt damage to "you", an opponent or a player
+//!   this turn (CR 120.3a, 102.2), any damage or combat damage only (CR 510.2),
+//!   lowers to [`Filter::DealtDamageToPlayer`] (an `AnyOf` of "you" and "an
+//!   opponent" for every player): the same `Damage` tree with `recipients:
+//!   Players(..)`.
 //!
 //! Exactly these trees lower; any other measure, window, event shape, count or
 //! comparison refuses by shape. `ObjectFilter::Condition` and
@@ -39,7 +44,7 @@ use super::super::filter::{and, set as lower_set};
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use gx_ir::filter::{Filter, ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none; the
 /// three it needs are [`exempt`]ed inside the one shape.
@@ -156,12 +161,18 @@ fn damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
     ) {
         return Err(shape("history event"));
     }
-    if at(d, "grouping").str() != Some("SourceRecipient") || at(d, "kind").str() != Some("Any") {
+    if at(d, "grouping").str() != Some("SourceRecipient") {
         return Err(shape("history event"));
     }
     let src_kind = at(d, "source_kind").str();
     let sources = at(d, "sources");
     let rec = at(d, "recipients");
+    if at(d, "subject").str() == Some("Source") && keys(rec, &["Players"]) {
+        return player_damage(d, src_kind, sources, rec);
+    }
+    if at(d, "kind").str() != Some("Any") {
+        return Err(shape("history event"));
+    }
     match at(d, "subject").str() {
         Some("Recipient") => {
             let rec_obj = keys(rec, &["Objects"]) && rec.get("Objects").is_some_and(same_candidate);
@@ -192,6 +203,50 @@ fn damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
         }
         _ => Err(shape("history event")),
     }
+}
+
+/// `subject: Source`, `sources: SameObject(Candidate)`, `recipients: Players(..)`:
+/// the candidate dealt damage to "you", an opponent or a player this turn
+/// (CR 120.3a, 102.2), any kind or combat only (CR 510.2). "A player" is the
+/// `AnyOf` "you" and "an opponent".
+fn player_damage(
+    d: &Value,
+    src_kind: Option<&str>,
+    sources: &Value,
+    rec: &Value,
+) -> Result<(Filter, bool), String> {
+    let combat = match at(d, "kind").str() {
+        Some("Any") => false,
+        Some("Combat") => true,
+        _ => return Err(shape("history event")),
+    };
+    if src_kind != Some("Permanent") || !same_candidate(sources) {
+        return Err(shape("history event"));
+    }
+    let p = at(rec, "Players");
+    let to = |players| Filter::DealtDamageToPlayer { players, combat };
+    let me = || keys(args(p), &["kind"]) && kind(args(p)) == Some("AbilityController");
+    let f = match kind(p) {
+        Some("One") if keys(p, &["kind", "args"]) && me() => to(Relation::You),
+        Some("OpponentsOf") if keys(p, &["kind", "args"]) && me() => {
+            // Engine point (CR 102.2): wrong, "an opponent" reads the controller's own seat.
+            if crate::toggle::on("player-damage-opponent-as-you") {
+                to(Relation::You)
+            } else {
+                to(Relation::Opponent)
+            }
+        }
+        Some("All") if keys(p, &["kind"]) => Filter::AnyOf(vec![to(Relation::You), to(Relation::Opponent)]),
+        _ => return Err(shape("history event")),
+    };
+    // Engine point (CR 510.2): wrong, a combat-only read counts every damage.
+    let f = match (f, crate::toggle::on("player-damage-combat-dropped")) {
+        (Filter::DealtDamageToPlayer { players, .. }, true) => {
+            Filter::DealtDamageToPlayer { players, combat: false }
+        }
+        (f, _) => f,
+    };
+    Ok((f, false))
 }
 
 /// "At least one": `Compare { comparison GreaterOrEqual, value Constant 1 }`.

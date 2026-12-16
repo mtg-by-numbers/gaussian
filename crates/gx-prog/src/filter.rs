@@ -610,6 +610,10 @@ pub struct Candidate {
     pub name: u32,
     /// Blocked-by bits ([`blocked_by`], CR 509.1h, 509.2), filled when `reads_blocked_by`.
     pub blocked_by: u8,
+    /// Seats it dealt any damage to this turn (CR 120.3a), when `reads_damage_seats`.
+    pub dealt_seats: u16,
+    /// Seats it dealt combat damage to this turn (CR 510.2), when `reads_damage_seats`.
+    pub dealt_combat_seats: u16,
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms
@@ -651,12 +655,10 @@ pub struct FilterCx {
     pub targets: [u32; MAX_TARGET_REFS],
     /// The earlier targets' name ids (CR 201.2a), 0 for none ([`atom::SHARES_NAME`]).
     pub names: [u32; MAX_TARGET_REFS],
-    /// The earlier targets' low signature words (CR 105.2, 205.2a), 0 for none
-    /// ([`atom::SHARES_COLOUR`], [`atom::SHARES_TYPE`]).
+    /// The earlier targets' low signature words, 0 for none ([`atom::SHARES_COLOUR`], [`atom::SHARES_TYPE`]).
     pub sigs: [u32; MAX_TARGET_REFS],
-    /// The seats of the earlier targets that are players, [`NO_TARGET_SEAT`] for
-    /// none, for [`atom::OWNER_TARGET_PLAYER`] and [`atom::CONTROLLER_TARGET_PLAYER`]; a filter with no such atom never
-    /// reads them.
+    /// The seats of the earlier targets that are players, [`NO_TARGET_SEAT`] for none, for
+    /// [`atom::OWNER_TARGET_PLAYER`] and [`atom::CONTROLLER_TARGET_PLAYER`]; a filter with no such atom never reads them.
     pub target_seats: [u8; MAX_TARGET_REFS],
     /// Seats the source dealt combat damage this turn (CR 510.2), filled only
     /// for a filter that [reads it](Filter::reads_mark).

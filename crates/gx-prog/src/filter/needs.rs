@@ -105,7 +105,9 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         | atom::SHARES_TYPE
         | atom::OWNER_TARGET_PLAYER
         | atom::CONTROLLER_TARGET_PLAYER => TARGETS,
-        atom::DEALT_TO_CONTROLLER | atom::WAS_DEALT_DAMAGE_BY_SOURCE => MARK,
+        atom::DEALT_TO_CONTROLLER
+        | atom::WAS_DEALT_DAMAGE_BY_SOURCE
+        | atom::DEALT_DAMAGE_TO_PLAYER => MARK,
         atom::DEFENDING_PLAYER => DEFENDING,
         atom::COUNTERS => COUNTERS,
         atom::EVENT_PLAYER | atom::EVENT_OBJECT => EVENT_PLAYER,
@@ -146,6 +148,8 @@ pub(super) const fn extra_reads(
         | atom::ACTIVATED_THIS_TURN => (0, f::DESIGNATION, 0),
         // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn DAMAGE_PAIR row.
         atom::WAS_DEALT_DAMAGE_BY_SOURCE => (0, f::DESIGNATION | f::LINK, f::LINK),
+        // CR 120.3a, 510.2: the candidate's own per-turn seat rows.
+        atom::DEALT_DAMAGE_TO_PLAYER => (0, f::LINK, f::LINK),
         // CR 700.9: the attachment chain, the counter cells, each attachment's
         // types and controller, and the host's controller.
         atom::WORN => (

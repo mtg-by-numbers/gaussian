@@ -1,0 +1,45 @@
+# Four seats. A real creature (Oracle id 43f89524-4b22-4707-9aba-6eb4c01d75dc)
+# gets a +1/+1 counter at each end step if it dealt damage to an opponent this
+# turn (CR 120.3a; "opponent", CR 102.2). p1 controls three of them: the first deals 1 damage
+# to p2, an opponent; the second deals 1 to p1, its own controller, who is not
+# an opponent; the third deals none. Only the first has a trigger to put on the
+# stack at the end step, and only it grows.
+scenario a-real-end-step-trigger-grows-only-a-creature-that-dealt-damage-to-an-opponent
+cites 120.3a
+source cr-rule 120.3a
+seats 4
+format commander
+tag damage trigger history oracle multiplayer
+def "Mist Monk" oracle 43f89524-4b22-4707-9aba-6eb4c01d75dc
+
+[setup]
+card p1 battlefield "Mist Monk" as @opp
+card p1 battlefield "Mist Monk" as @self
+card p1 battlefield "Mist Monk" as @none
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+[actions]
+p1 op DEAL_DAMAGE @opp p2 1
+p1 op DEAL_DAMAGE @self p1 1
+p1 pass-to p1 end
+
+[expect]
+life p2 39
+life p1 39
+events TriggerPend 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @opp 2
+power @self 1
+power @none 1

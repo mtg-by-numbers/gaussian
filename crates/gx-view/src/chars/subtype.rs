@@ -357,6 +357,10 @@ pub fn candidate(
         // CR 201.2a: the name id the object's characteristics hold.
         name: e.name,
         blocked_by: 0,
+        // CR 120.3a, 510.2: per-turn seat rows are link-pool state a caller
+        // with the store fills ([`reads_damage_seats`](pf::Filter::reads_damage_seats)).
+        dealt_seats: 0,
+        dealt_combat_seats: 0,
     }
 }
 

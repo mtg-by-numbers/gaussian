@@ -261,6 +261,36 @@ fn each_player_chooses_then_all_the_cards_move_at_once() {
     );
 }
 
+/// "Each player puts a creature card from their hand or graveyard onto the
+/// battlefield": every seat's pick waits in a set register while the next seat
+/// chooses, then one batch puts them all under their owners (CR 101.4, 603.2);
+/// no put sits inside the seat loop. A host to attach to keeps the loop.
+#[test]
+fn each_player_chooses_then_all_the_cards_enter_in_one_batch() {
+    let each = |zone: Zone, seats: Seats, tapped: bool, to: Option<Destination>| {
+        let mut pick = choose(PlayerRef::Bound(0), zone, 1, true, to);
+        if let Effect::ChooseCards(x) = &mut pick {
+            x.tapped = tapped;
+        }
+        Effect::ForEachPlayer(Box::new(ForEach {
+            binding: 0,
+            seats,
+            body: vec![pick],
+        }))
+    };
+    // Opcodes: 8 `FOR_EACH_SEAT`, 10 `BATCH_OPEN`, 65 `PUT_ONTO_BATTLEFIELD`;
+    // its `c` is the flags: 32 under the owner, 1 tapped.
+    for zone in [Zone::Hand, Zone::Graveyard] {
+        let got = compiled(each(zone, Seats::All, false, None)).unwrap();
+        let (put, seats) = (got.find("opcode: 65,"), got.find("opcode: 8,"));
+        assert!(seats < put && put.is_some(), "the put follows the loop: {got}");
+        assert_eq!(got.matches("opcode: 10,").count(), 1, "{got}");
+        assert!(got.contains("opcode: 65, modes: 28, a: 0, b: 1, c: 32"), "{got}");
+    }
+    let tapped = compiled(each(Zone::Hand, Seats::Opponents, true, None)).unwrap();
+    assert!(tapped.contains("opcode: 65, modes: 28, a: 0, b: 1, c: 33"), "{tapped}");
+}
+
 /// "Put a creature card from your hand or graveyard onto the battlefield": one
 /// `CHOOSE_OBJS` pick list over both zones (mode `HAND_GRAVE`, owner the chooser),
 /// then the put loop; never a choice per zone (CR 608.2d, 400.3).

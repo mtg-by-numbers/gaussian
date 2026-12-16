@@ -4,7 +4,7 @@
 //!
 //! | IR body | Ops |
 //! |---|---|
-//! | one `ChooseCards { player: bound seat, set: that seat's hand or graveyard, to: hand, graveyard, exile or (one card) library }` | `SET_OP sP, sP, #0`; `FOR_EACH_SEAT r, #seats, #e`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; `MOVE_SET sP, #zone, #cause` |
+//! | one `ChooseCards { player: bound seat, set: that seat's hand or graveyard, to: hand, graveyard, exile, (one card) library or the battlefield }` | `SET_OP sP, sP, #0`; `FOR_EACH_SEAT r, #seats, #e`, the seat's `CHOOSE_HAND`, `SET_OP sP, s, #2`, `NEXT`; `MOVE_SET sP, #zone, #cause`, or for the battlefield `BATCH_OPEN`; `FOR_EACH_IN o, sP, #e2`; `PUT_ONTO_BATTLEFIELD o, ctx.controller, #(tapped \| owner)`; `NEXT`; `BATCH_CLOSE` |
 //!
 //! `sP` is a set register no earlier line names; a seat's pick waits there
 //! while the next seat chooses, so a later chooser sees none of the earlier
@@ -14,10 +14,13 @@
 
 use super::super::{Compiled, Text, put_from_hand, sacrifice};
 use crate::filter::Refusal;
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Destination, Effect};
 use gx_ir::filter::PlayerRef;
 use gx_ir::players::{ForEach, Seats};
 use gx_prog::filter::seats;
+
+/// `PUT_ONTO_BATTLEFIELD`'s owner-control flag bit (`gx-core::exec::library::put_flag::OWNER`, CR 110.2a).
+const PUT_OWNER: u8 = 32;
 
 /// Compiles `x` as one round of choices and one simultaneous move when its
 /// body has that shape; `Ok(false)` leaves `x` to the loop of `players::line`.
@@ -28,10 +31,13 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     if pick.player != PlayerRef::Bound(x.binding) || t.batched {
         return Ok(false);
     }
-    let Some(dest) = pick.to else {
-        return Ok(false);
+    // `to: None` is the battlefield (CR 110.2a): every card enters under its
+    // owner, the seat that chose it from its own hand or graveyard.
+    let moved = match pick.to {
+        Some(Destination::BattlefieldAttached(_)) => return Ok(false),
+        Some(d) => Some(put_from_hand::set_move(d, pick.n, c)?),
+        None => None,
     };
-    let (zone, cause, _) = put_from_hand::set_move(dest, pick.n, c)?;
     let Some(all) = (1..6).find(|&i| !sacrifice::names_set(t, i)) else {
         return Err("engine:each player chooses cards beside a set register".into());
     };
@@ -57,8 +63,31 @@ pub(super) fn line(x: &ForEach, c: &mut Compiled, t: &mut Text<'_>) -> Result<bo
     let end = t.pc();
     t.lines[head] = format!("FOR_EACH_SEAT r{s}, #{code}, #{end}");
     t.release(mark, c);
-    if !in_turn {
-        t.lines.push(format!("MOVE_SET s{all}, #{zone}, #{cause}"));
+    if in_turn {
+        return Ok(true);
+    }
+    match moved {
+        Some((zone, cause, _)) => t.lines.push(format!("MOVE_SET s{all}, #{zone}, #{cause}")),
+        None => put_all(all, pick.tapped, t)?,
     }
     Ok(true)
+}
+
+/// Puts every card of `s{all}` onto the battlefield as one batch (CR 101.4,
+/// 603.2: an "enters" trigger sees all of them), each under its owner
+/// (`PUT_OWNER`), tapped when `tapped`.
+fn put_all(all: u8, tapped: bool, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let o = t.reg()?;
+    t.lines.push("BATCH_OPEN".into());
+    let at = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!(
+        "PUT_ONTO_BATTLEFIELD r{o}, ctx.controller, #{}",
+        u8::from(tapped) | PUT_OWNER
+    ));
+    t.lines.push(format!("NEXT #{at}"));
+    let out = t.pc();
+    t.lines.push("BATCH_CLOSE".into());
+    t.lines[at] = format!("FOR_EACH_IN r{o}, s{all}, #{out}");
+    Ok(())
 }

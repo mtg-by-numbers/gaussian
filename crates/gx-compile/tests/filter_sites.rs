@@ -204,6 +204,7 @@ fn listed(f: &Filter) {
         | F::BlockedBy(_)
         | F::WasDealtDamageBy(_)
         | F::ConvokedSource
+        | F::DealtDamageToPlayer { .. }
         | F::SharesWith(..) => {}
     }
 }

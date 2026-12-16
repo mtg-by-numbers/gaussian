@@ -570,6 +570,7 @@ pub(super) fn obj_matches<G: EmitStore + ?Sized>(
             let slot = r.slots.get(si);
             let mut k = chars::candidate(prog, &e, obj, f, slot);
             crate::facts::fill_turn_history(&mut k, f, &r, si);
+            crate::facts::fill_damage_pair(&mut k, f, &r, cx.source, obj);
             if counters {
                 chars::fill_counters(&mut k, f, r.counter_spill, slot);
             }
@@ -607,6 +608,8 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         },
         source_card: 0,
         protector: crate::chosen::protector_cx(g, &c.filter, source),
+        // CR 510.2: the seats the source dealt combat damage to, for an atom that asks.
+        mark: crate::target::mark_of(g, &c.filter, source),
         ..FilterCx::default()
     };
     // CR 607.2: the source's own choice, for an atom that asks for it.

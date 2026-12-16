@@ -1,0 +1,79 @@
+# Four seats. A real legendary flier (Oracle id 2eb1b429-8d11-42f3-8815-5a60b6a4e2d5)
+# makes each opponent sacrifice a creature of their choice that dealt combat damage
+# to its controller this turn (CR 510.2, 120.3a). p2 attacks p1 with two bears and
+# p1's bear blocks the larger one: that one deals its damage to the blocker, which dies,
+# and not to p1, so only the second counts (the blocked bear is not offered). p3's bear and p4's
+# bear each dealt damage to p1 earlier in the turn, but not combat damage, so they
+# do not count: p2 is offered the second bear alone, and p3 and p4 are asked for none.
+scenario a-real-trigger-sacrifices-only-a-creature-that-dealt-combat-damage-to-you
+cites 510.2 120.3a
+source cr-rule 510.2
+seats 4
+format commander
+tag combat damage trigger oracle multiplayer
+def "Gale Wraith" oracle 2eb1b429-8d11-42f3-8815-5a60b6a4e2d5
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stone Ox" oracle 2f5bf099-2e01-4e1c-9ebf-0ce0ac66939e
+
+[setup]
+card p1 battlefield "Gale Wraith" as @wraith
+card p2 battlefield "Stone Ox" as @atk
+card p2 battlefield "Moss Bear" as @atk2
+card p1 battlefield "Moss Bear" as @blk
+card p3 battlefield "Moss Bear" as @far
+card p4 battlefield "Moss Bear" as @pinged
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 begin-combat
+priority p2
+
+[actions]
+p3 op DEAL_DAMAGE @far p1 1
+p4 op DEAL_DAMAGE @pinged p1 1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @atk p1
+p2 attack @atk2 p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p1 block @blk @atk
+p1 block done
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+life p1 36
+events TriggerPend 1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 choose
+offered choose @atk2
+not-offered choose @atk
+not-offered choose @far
+not-offered choose @pinged
+
+[actions]
+p2 choose @atk2
+
+[expect]
+zone @blk graveyard
+zone @atk battlefield
+damage @atk 2
+zone @atk2 graveyard
+zone @far battlefield
+zone @pinged battlefield
+decision p1 choose

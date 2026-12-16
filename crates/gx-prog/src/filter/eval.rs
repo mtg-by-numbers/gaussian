@@ -112,7 +112,6 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             ),
             1,
         )),
-        // CR 105.2, 205.2a: a colour or a card type in common with earlier target `value`.
         atom::SHARES_COLOUR | atom::SHARES_TYPE => Some(shares_sig(a, c, cx)),
         // CR 702.51a: a keyword family of the candidate's face.
         atom::FAMILY => Some((i16::from(c.family & a.value as u8 != 0), 1)),
@@ -144,7 +143,25 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             i16::from(c.blocked_by & super::blocked_by::CONVOKED_SOURCE != 0),
             1,
         )),
+        atom::DEALT_DAMAGE_TO_PLAYER => Some((i16::from(dealt_to_player(a, c, cx)), 1)),
         _ => turn_history_lhs(a.kind, c.turn_history),
+    }
+}
+
+/// CR 120.3a, 510.2, 102.2: whether the candidate's damage record holds the
+/// controller's seat (`YOU`) or another seat (`OPPONENT`), for any damage or,
+/// with `COMBAT`, combat damage only.
+fn dealt_to_player(a: &Atom, c: &Candidate, cx: &FilterCx) -> bool {
+    let m = if a.value & atom::player_damage::COMBAT != 0 {
+        c.dealt_combat_seats
+    } else {
+        c.dealt_seats
+    };
+    let me = 1u16.checked_shl(u32::from(cx.controller)).unwrap_or(0);
+    if a.value & atom::player_damage::RELATION == atom::player_damage::YOU {
+        m & me != 0
+    } else {
+        m & !me != 0
     }
 }
 

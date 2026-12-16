@@ -111,7 +111,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::EachChooseMoveInTurn,
         &["101.4"],
-        &["a-real-each-opponent-exiles-a-card-chooses-in-turn-order-then-all-exile-together"],
+        &[
+            "a-real-each-opponent-exiles-a-card-chooses-in-turn-order-then-all-exile-together",
+            "a-real-each-player-puts-a-graveyard-creature-onto-the-battlefield-after-all-have-chosen",
+            "a-real-each-player-may-put-a-card-from-their-hand-onto-the-battlefield-all-at-once",
+        ],
     ),
 ];
 

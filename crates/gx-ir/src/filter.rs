@@ -409,6 +409,16 @@ pub enum Filter {
     /// from the spell's `CONVOKED` link rows (carried onto the permanent the
     /// spell becomes on entry, CR 400.7).
     ConvokedSource,
+    // #2365 player-damage history filter (D-LABEL append)
+    /// The permanent dealt damage to a player of `players` this turn (CR 120.3a):
+    /// `combat` limits it to combat damage (CR 510.2). `You` and `Opponent` are
+    /// read against the ability's controller; "a player" is their `AnyOf`.
+    DealtDamageToPlayer {
+        /// Which players, relative to the ability's controller.
+        players: Relation,
+        /// Only combat damage counts.
+        combat: bool,
+    },
     // #4988 shares a characteristic with an earlier target (D-LABEL append)
     /// The object shares the characteristic with the referenced object (CR
     /// 109.3, 105.2, 205.2): "each other creature that shares a color with it".
