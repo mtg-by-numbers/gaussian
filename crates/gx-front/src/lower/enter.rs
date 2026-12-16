@@ -665,6 +665,21 @@ fn counter(k: &Value) -> Result<Counter, Refusal> {
     super::counter::object_kind(k)
 }
 
+/// The creatures that convoked the entering permanent's spell, or that many
+/// times a constant (CR 702.51c).
+fn convoked(v: &Value) -> Result<Num, Refusal> {
+    match filter::number(v) {
+        Ok(Num::Expr(e))
+            if matches!(&*e, Expr::ConvokeCount(ObjRef::Source))
+                || matches!(&*e, Expr::Mul(Num::Fixed(_), Num::Expr(c)) | Expr::Mul(Num::Expr(c), Num::Fixed(_))
+                    if matches!(&**c, Expr::ConvokeCount(ObjRef::Source))) =>
+        {
+            Ok(Num::Expr(e))
+        }
+        _ => Err(shape("enter counter amount")),
+    }
+}
+
 /// A counter amount: a constant from 1 to 255, the X of the spell the
 /// permanent was (`CastX` of the source, CR 107.3m), or a count of the cards
 /// of a graveyard its controller owns (CR 122.6).
@@ -698,6 +713,10 @@ fn amount(v: &Value) -> Result<Num, Refusal> {
             Ok(Num::Kicks) => Ok(Num::Kicks),
             _ => Err(shape("enter counter amount")),
         },
+        // CR 702.51c, 614.1c: "for each creature that convoked it", alone or
+        // times a constant ("two +1/+1 counters for each").
+        Some("ConvokeCount") => convoked(v),
+        Some("Multiply") => convoked(v),
         Some("ManaSpent") => match filter::number(v) {
             Ok(Num::Expr(e))
                 if matches!(

@@ -48,6 +48,9 @@ pub mod counted {
     /// The damage dealt this turn to the living opponents of the entering
     /// permanent's controller, added up, 0 for none (CR 702.54b, 614.1c).
     pub const OPP_DAMAGE: u8 = 4;
+    /// The creatures that convoked the entering permanent's spell, times the
+    /// factor in `conds[1].value` (CR 702.51c, 614.1c). A permanent not cast reads 0.
+    pub const CONVOKED: u8 = 5;
     /// Every counted-amount kind, with its name: the registry `tests/id_registry.rs` checks.
     pub const ALL: &[(u8, &str)] = &[
         (COUNT, "COUNT"),
@@ -55,6 +58,7 @@ pub mod counted {
         (MANA_SPENT, "MANA_SPENT"),
         (KICKS, "KICKS"),
         (OPP_DAMAGE, "OPP_DAMAGE"),
+        (CONVOKED, "CONVOKED"),
     ];
 }
 
