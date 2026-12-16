@@ -43,6 +43,17 @@ fn kept_reserve(
     Some(r)
 }
 
+/// Whether a count gate whose filter reads power or toughness is, under the
+/// `static-gate-power-not-rewalked` mutant, left out of the full walk, so a
+/// power that moves does not decide it again (CR 611.3a, 613.4).
+fn gate_power_unwalked(prog: &dyn Program, reserve: u16, at: (u16, u8, u8)) -> bool {
+    reserve as u8 == part::static_cond::CONTROLS_AT_LEAST
+        && gx_state::mutant::on("static-gate-power-not-rewalked")
+        && prog
+            .static_cond_filter(at.0, at.1, at.2)
+            .is_some_and(|g| g.chars_reads & gx_prog::op::spec::chars_field::CHARS_PT != 0)
+}
+
 /// The Class level in `ctl_base` (CR 717.2d), `0` in a program with no Class.
 #[inline(always)]
 fn class_level(prog: &dyn Program, ctl_base: u8) -> u8 {
@@ -237,9 +248,10 @@ fn push_kept(
     st: &part::Static,
     at: (u32, u32, u8),
     (effect, reserve, codes): (u16, u16, u16),
+    walks: bool,
 ) -> Result<(), DeriveError> {
     let before = b.n;
-    push_static_parts(prog, b, st, at, (effect, reserve))?;
+    push_static_parts(prog, b, st, at, (effect, reserve), walks)?;
     if b.n == before {
         b.dyn_codes = codes;
     }
@@ -365,12 +377,14 @@ pub(super) fn add(
                 if effect >= effects {
                     return Err(DeriveError::Capacity(ID));
                 }
+                let walks = !gate_power_unwalked(prog, reserve, (card, face, idx as u8));
                 push_kept(
                     prog,
                     b,
                     st,
                     (src.to_u32(), slot.timestamp, zones),
                     (effect as u16, reserve, codes),
+                    walks,
                 )?;
                 effect += 1;
             }

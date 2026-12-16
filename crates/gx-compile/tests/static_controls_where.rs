@@ -11,6 +11,7 @@ use gx_compile::statics::{StaticRow, cond, row};
 use gx_ir::cda::{Cda, CdaChange};
 use gx_ir::change::{Amount, Change};
 use gx_ir::filter::{CardType, Filter, Prop, Relation};
+use gx_ir::rule::Rule;
 use gx_ir::statics::{Scope, StaticAbility, StaticCond};
 use gx_ir::value::{Cmp, Value};
 
@@ -90,13 +91,15 @@ fn a_gate_on_a_type_change_refuses() {
 }
 
 /// CR 613.4: power is final only after layer 7, so a gate that reads it
-/// refuses; so does a combat-status test, which no gate refresh follows. A
-/// tapped test compiles (CR 110.5): the layer walk is run again when a status moves.
+/// refuses on a layer part; so does a combat-status test, which no gate refresh
+/// follows. A tapped test compiles (CR 110.5): the layer walk is run again when a
+/// status moves. A rules-layer part (CR 613.11) reads power final, so its gate may
+/// compare it.
 #[test]
 fn a_gate_reading_power_or_status_refuses() {
     let power = Filter::Compare(Prop::Power, Cmp::Ge, Value::Fixed(4));
     assert_eq!(
-        compile(pump(), power).err().as_deref(),
+        compile(pump(), power.clone()).err().as_deref(),
         Some("engine:static controls where reads")
     );
     assert_eq!(
@@ -104,6 +107,7 @@ fn a_gate_reading_power_or_status_refuses() {
         Some("engine:static controls where reads")
     );
     assert!(compile(pump(), Filter::Tapped).is_ok());
+    assert!(compile(Change::Rule(Box::new(Rule::IgnoreDefender)), power).is_ok());
 }
 
 /// The row of a gate whose whole filter is `f`.

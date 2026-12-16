@@ -101,6 +101,32 @@ pub(crate) fn link_owner(f: &Facts<'_>, prog: &dyn Program, si: usize) -> bool {
             .any(|idx| prog.static_cond(card, face, idx as u8) == static_cond::LINKED_CREATURE_CARD)
 }
 
+/// Whether the entries of a static with condition code `code` carry
+/// `flag::FULL_WALK`: the walk decides the condition against the battlefield,
+/// so `chars` widens to it. `kept` is false only under the
+/// `static-gate-power-not-rewalked` mutant (CR 611.3a, 613.4).
+pub(super) fn walks_full(code: u8, kept: bool) -> bool {
+    (kept
+        && matches!(
+            code,
+            static_cond::CONTROLS_AT_LEAST
+                | static_cond::CONTROLS_COMMANDER
+                | static_cond::LIFE_AT_LEAST
+                | static_cond::LIFE_OVER_START
+                | static_cond::DURING_YOUR_TURN
+                | static_cond::HOST_CONTROLLER_MONARCH
+                | static_cond::HOST_CONTROLLER_NOT_MONARCH
+                | static_cond::LINKED_CREATURE_CARD
+                | static_cond::HOST_MATCHES
+                | static_cond::MAX_SPEED
+                | static_cond::SOURCE_MATCHES
+                | static_cond::OPPONENT_SEAT_COUNTERS
+        ))
+        || (code == static_cond::TURN_HISTORY
+            && !gx_state::mutant::on("static-turn-history-not-rewalked"))
+        || (is_yard(code) && !gx_state::mutant::on("static-yard-count-not-rewalked"))
+}
+
 /// Packs `CeEntry.reserve` for a walk-time static condition
 /// (`CITYS_BLESSING`, `CONTROLS_AT_LEAST`, `CONTROLS_COMMANDER`,
 /// `DURING_YOUR_TURN`, `LIFE_AT_LEAST` or `LIFE_OVER_START`, CR 611.3a,
