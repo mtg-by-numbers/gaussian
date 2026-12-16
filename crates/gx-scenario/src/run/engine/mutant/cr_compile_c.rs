@@ -420,7 +420,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TargetBecameEffectUsesSource,
         &["400.7j"],
-        &["a-returned-permanent-gains-a-keyword-from-the-same-effect"],
+        &[
+            "a-returned-permanent-gains-a-keyword-from-the-same-effect",
+            "a-real-upkeep-payment-returns-a-creature-that-gains-haste",
+        ],
     ),
     (
         M::SourceBecameOwnerIsController,
