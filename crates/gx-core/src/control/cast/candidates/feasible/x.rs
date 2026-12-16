@@ -49,6 +49,16 @@ pub(in crate::control) fn reads(prog: &dyn Program, spell: &Spell<'_>) -> bool {
     })
 }
 
+/// Whether the spell in `slot` announces an X: one in its mana cost, or one
+/// its additional cost pays ([`super::super::x_leg`], CR 107.3a).
+fn announces<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    slot: u16,
+) -> bool {
+    spell.x != 0 || crate::control::cast::x_leg::announces(cx.g, cx.env.derive.prog, slot)
+}
+
 /// The X values 64 * `w` and up for which spec `t` has a legal candidate, 64
 /// at a time (CR 601.2c): each candidate's [`gx_prog::filter::x_mask_from`],
 /// ORed, stopping when every value is in.
@@ -115,14 +125,17 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: (u16, u8, u32),
     w: u16,
 ) -> Result<u64, StepError> {
-    let mut m = if spell.x != 0 {
+    let mut m = if announces(cx, spell, at.0) {
         !0
     } else if w == 0 {
         1
     } else {
         0
     };
-    if m != 0 {
+    // The wrong engine (scoped point `CostXCountSkipped`) does not hold an X
+    // paid by the additional cost to the legal targets of its word.
+    let skip = gx_state::mutant::on("x-cost-count-unbounded");
+    if m != 0 && !skip {
         m &= super::super::super::count::window(cx, spell, at, w)?;
     }
     let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
@@ -231,9 +244,10 @@ pub(super) fn spec<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
 ) -> Result<bool, StepError> {
     // X = 0 only for a spell that announces none.
-    for w in 0..if spell.x != 0 { WINDOWS } else { 1 } {
+    let announces = announces(cx, spell, slot);
+    for w in 0..if announces { WINDOWS } else { 1 } {
         let m = spec_window(cx, t, (slot, seat, 0), w)?;
-        if m != 0 && (spell.x != 0 || m & 1 != 0) {
+        if m != 0 && (announces || m & 1 != 0) {
             return Ok(true);
         }
     }
