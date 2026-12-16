@@ -28,6 +28,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-may-draw-then-discard-declined-does-nothing",
             "a-real-may-destroy-then-gain-life-declined-does-nothing",
             "a-real-may-have-a-target-player-lose-life-declined-does-nothing",
+            "a-real-target-opponent-may-take-damage-no-draws-three",
+            "a-real-target-opponent-may-have-you-draw-no-loses-life",
             "a-real-may-put-it-on-the-library-declined-returns-it-to-the-hand",
         ],
     ),
@@ -44,7 +46,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PayByDoingElseDropped,
         &["118.12"],
-        &["a-real-may-put-it-on-the-library-declined-returns-it-to-the-hand"],
+        &[
+            "a-real-may-put-it-on-the-library-declined-returns-it-to-the-hand",
+            "a-real-target-opponent-may-have-you-draw-no-loses-life",
+        ],
     ),
 ];
 
