@@ -393,6 +393,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::AddCounters { .. }
         | Effect::RemoveCounters(..)
         | Effect::MoveCounters { .. }
+        | Effect::CountersWhole(..)
         | Effect::PutPlayerCounters { .. } => counters_on::line(e, alone, c, t)?,
         e if seats::is_seat_line(e) => seat_line(e, alone, c, t)?,
         Effect::DrawUpTo { player, n } => draw_up_to::line(player, n, c, t)?,
