@@ -596,3 +596,23 @@ fn a_rooms_second_printed_unlock_line_pays_the_locked_half() {
         assert_eq!(code, Code::Legal, "mode {m}: {out}");
     }
 }
+
+/// A creature that enters prepared (CR 723.3a) with a prepare spell, and a
+/// vanilla creature that has none.
+const PREPARE_CARD: &str = "5ba7abbc-f6e8-40c2-800b-11efd10cca5b";
+
+#[test]
+fn cast_prepared_casts_the_prepare_spell_copy_once() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    // CR 723.3c: the copy is a second spell cast by the controller; CR 601.2i:
+    // casting it ends the designation, so a second `cast prepared` has no copy.
+    let st = c(PREPARE_CARD, "hand", "blue: 2, colorless: 5");
+    ok(&st, "A cast $s; A cast prepared $s;", "A.spells_cast = 2");
+    let (code, out) = once(&st, "A cast $s; A cast prepared $s; A cast prepared $s;");
+    assert_eq!(code, Code::Illegal, "{out}");
+    // A permanent that is not prepared has no copy to cast (CR 723.3c).
+    let (code, out) = once(&card(VAN, "s", "A", "battlefield"), "A cast prepared $s;");
+    assert_eq!(code, Code::Illegal, "{out}");
+}
