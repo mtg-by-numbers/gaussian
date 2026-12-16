@@ -7,12 +7,12 @@ Tree search in four-seat Magic runs out of simulations long before it runs out o
 > **The short version**
 >
 > - **Policy = instinct, value = judgment.** A policy head focuses 50–100 simulations on the strongest moves; a value head scores each seat's win share at leaves so the tree can stop early.
-> - **Pure win/loss outcomes starve value; perceived win-rate targets fix calibration—but shallow leaves still need tactical gradient.** Training on raw Commander outcomes overfits card tables in under an epoch (`16.7%` blended leaf), while smooth targets (`mix:0.25` or teacher `v_T`) cure calibration (`ECE 0.035`, `AUC 0.735`). Yet in shallow 3-ply four-seat `max-n` search, static win-prob leaves still lose (`15.1%`) while a `147.9 KiB` soft neural prior over the heuristic leaf lifts live 4-top Commander play to **`34.38%`** (`+7.0 pp` over heuristic).
-> - **MageZero is a Hierarchical Graph Transformer.** Two sparse local passes, 2 global Transformer layers, 3 routed policy heads, and 2-pass clipped PPO beat A2C by +80–100 Elo—and scale to uncapped 4-player Commander (`v3` VCal: `0.27%` caps, `92.2%` vs 3× `rnd`, `36.7%–41.4%` vs 3× `heur` on unseen precons with zero search).
-> - **Exact-integer quantization loses almost nothing.** Quantized `i8` models (with or without `rows/4` card/option tables) match CPU and GPU bit-for-bit (`0` share/logit diff), and distilling smooth `v_T` targets shrinks float↔`i8` drift 6× (`99.2%` argmax parity).
-> - **Distillation beats its own GPU teacher on CPU—and card tables split by generalization regime.** On fixed-pool 1v1 Pauper (`15.8%` stand-ins), adding `rows/4` card/option tables (`4096/4096`) cuts policy KL `-44.6%`, hits **`75.6%`** pure neural CPU search vs `hbot` (`+14.7 pp` over its own 100-sim GPU teacher), and wins **`53.9%` direct H2H vs heuristic `search-tree-100`** (7/8 decks, `58.0%` ex-Spy). On unseen-deck Commander, omitting card tables (`s_nocards`, `147.9 KiB`) acts as a regularizing bottleneck that beats its own 2.41M teacher (`AUC 0.735`, `Brier 0.1629`).
+> - **Gen-2 `TD(λ)` neural-leaf self-search solved the shallow-leaf Commander problem.** Raw outcomes overfit (`16.7%`) and static teacher `v_T` targets calibrate (`ECE 0.035`, `AUC 0.735`) yet stall at shallow 3-ply leaves (`15.1%` pure leaf). Retraining with `TD(λ=0.7, K=8)` on neural-leaf self-search pushed `v4_gen2_r4_916k` (`916 KiB` `i8` `mlp/2` `64/128` `rows/4`) to **`31.82% [27.55%, 36.10%]`** (`t=+3.18`, `p≈0.002`, `+9.10 pp` / `1.40×`) in 320 paired 1v3 games vs `3× search-tree-50` on 21 strictly unseen Commander precons (`0.792 ms/dec`), while `v4_gen2_wide128_256_r4` (`2.1 MiB`) cleared both nulls (`30.57%` win, `2.4104` place) and `v4_gen2_t4_148k` (`148 KiB`, `cards=0`) hit `28.88%`.
+> - **1v1 Pauper Gen-2 `TD(λ)` broke through to `59.57%` vs heuristic search.** On updated-engine Pauper (`15.8%` stand-ins), `p7_gen2_r4_td` (`916 KiB`) jumped from `53.9%` to **`59.57% [53.46%, 65.40%]`** vs `search-tree-100` (`152W/103L/1C`, `ECE` halved `0.0857 → 0.0399`, `54.88%` pure neural leaf). Deep-400 (`p12`) reached `75.88%` vs `hbot` and showed bag-of-objects `mlp/2` hits its architectural ceiling near `~59.6%`.
+> - **4P Commander 0-sim PPO scales to `32,768` games (`14.17M` states) and plateaus around `16k–17.5k` games.** Our clean-room Hierarchical Graph Transformer reaches `40.6%–44.5%` vs `3×` 0-sim `heur` and `22.7%–24.2%` vs `3× hbot` on unseen precons with zero search, lifting its distilled CPU student by `+4.27 pp` over `v3`.
+> - **Architecture frontier: `mlp/3 + rows/4` beats both `mlp/2` and `attn/1` Perceiver.** `attn/1` softmax cross-attention (`sum(w)=1`) attenuates additive `Δ₁`/`Δ₄` tactical leaf gradients (`56.45%` Pauper, `26.64%` Cmdr). **`mlp/3 + rows/4`** (landed in `#5346`, `659 KiB` — `28%` smaller than `mlp/2`) adds 1-hop `EdgesV3` pooling, integer LayerNorm, and routed `Priority`/`Target`/`Binary` heads, beating `mlp/2` across both formats (`+17.0 pp` Binary head, `+5.37 pp` Cmdr Target head, `-14%` to `-37%` KL).
 
-*Previously in this series: [How a search looks ahead](13-search-primer.md) introduced PUCT, four-seat `max-n`, and redealt worlds; [Cheaper decisions, same games, part 3](30-cheaper-decisions-3.md) cut the engine work under each simulation. Where the search bot's open hypotheses sit today is [The search bot and its nets](../search-bot.md).*
+*Previously in this series: [How a search looks ahead](13-search-primer.md) introduced PUCT, four-seat `max-n`, and redealt worlds; [Cheaper decisions, same games, part 3](30-cheaper-decisions-3.md) cut the engine work under each simulation. For hands-on CLI commands see [Using, training and plugging in a net](../net-howto.md); for open search hypotheses see [The search bot and its nets](../search-bot.md).*
 
 ![Policy head instinct and Value head judgment in four-seat search](img/34-policy-and-value.svg)
 
@@ -82,23 +82,24 @@ Evaluated across 160 paired games (40 seeds × 4 rotations) on 21 held-out Comma
 
 ## 2. Where network evaluation stands today
 
-Gaussian separates what is already merged and tested on `main` (`2267a990f`) from the training lines measured on side branches.
+Gaussian separates what is already merged and tested on `main` from the GPU training lines measured on side branches. For hands-on CLI commands to inspect, train, and seat nets on `main`, see [Using, training and plugging in a net](../net-howto.md).
 
-- **Built on `main`:** Four allocation-free encoders (`rows/1` to `rows/4`, including compiled-program card abilities—never card text—and stable card keys); exact-integer `mlp/1`, flexible-width `mlp/2`, and attention (`attn/1`) architectures; bit-exact CPU-to-GPU verification tools; four-seat round-robin deck pools; native `.gxtrain.zst` zstd compression at rest (`PR #5496`, **`48×` corpus shrink**: `14.63 GB → 0.30 GB`); and three Commander stall/hang fixes including the deterministic barred-victim autopay fix (`PR #5510`, **`0` hangs across `640` live 4-top games**). Updated engine card coverage also cut 8-deck Pauper stand-ins from **`25.4% → 15.8%`** (`-37.7%`, `Rally` `5 → 2`) and expanded valid Commander precons to `109` (`88` train / `21` unseen eval).
-- **Measured on side branches:** Our clean-room GPU Entity Graph Transformer (`experiments/entity-rl/`), bit-exact `rows/4` distillation + uncapped GNN VCal (`rows4-distill`), and a five-upgrade Commander `mlp/2` lift verified across 1,800 four-seat games.
+- **Built on `main`:** Four allocation-free encoders (`rows/1`–`rows/4`, with compiled-program `CardFacts`, `EdgesV3`, and stable keys); exact-integer `mlp/1`, `mlp/2`, `mlp/3` (with optional `rows/4` tables and fused zero-alloc `eval_view`, `#5346`), and `attn/1`; native truncated `TD(λ, K)` targets (`--value td[:L[:K]]`, `#5685`); `5.86×–7.06×` faster bit-exact `gx-train fit` (`#5661`); transparent `.gxtrain.zst` compression (`#5496`, `48×` shrink); and Commander stall/autopay fixes (`#5339`, `#5510`, `0/640` live hangs). Updated card coverage also cut 8-deck Pauper stand-ins from `25.4% → 15.8%` and expanded valid Commander precons to `109` (`88` train / `21` unseen eval).
+- **Measured on side branches:** Our clean-room GPU Entity Graph Transformer (`experiments/entity-rl/`), `32,768`-game 4P Commander PPO scale-up, Gen-2 `TD(λ)` iterative neural-leaf distillation (`rows4-distill`), and `mlp/3` vs `attn/1` ablations.
 
 <details>
-<summary>Technical details: encoders, net contract, compression, and stall/autopay fixes on main, 7 rows</summary>
+<summary>Technical details: encoders, net contract, training targets, compression, and fixes on main, 8 rows</summary>
 
-| Area | Built on `main` (`2267a990f`) | Key details |
+| Area | Built on `main` | Key details |
 |---|---|---|
-| Encoders (`gx-encode`) | `rows/1`–`rows/4`, `SeatView::extra` | `rows/3` (`8 / 28 / 72 / 32`) carries IR `CardFacts`; `rows/4` adds 31-bit `card_key` |
-| Models (`gx-infer`) | `uniform/1`, `mlp/1`, `mlp/2`, `attn/1` | `mlp/2` supports variable `emb`/`hid` widths and hashed `cards`/`opts` tables |
-| Parity & export (`gx-train`) | `gxnet/2`, `GOLD` digests, `gxnet kit`, `eval-corpus` | `policy_shift_min(k)` prevents Q16 shift overflow for wide heads |
+| Encoders (`gx-encode`) | `rows/1`–`rows/4`, `EdgesV3`, `SeatView::extra` | `rows/3` (`8 / 28 / 72 / 32`) carries `CardFacts` + 1-hop edges; `rows/4` adds 31-bit `card_key` |
+| Models (`gx-infer`) | `uniform/1`, `mlp/1`, `mlp/2`, `mlp/3`, `attn/1` | `mlp/3` (`#5346`) adds 1-hop edges, trunk LN, 3 routed heads, optional `rows/4` tables, fused `eval_view` |
+| Training & parity (`gx-train`) | `gxnet/2`, `GOLD`, `kit`, `eval-corpus`, `--value td` | Native `--value td[:L[:K]]` (`#5685`); `5.86×–7.06×` bit-exact `fit` speedup (`#5661`) |
 | Corpus tools (`gx-run`) | `--deck-pool`, `--deck-split`, `--deck-holdout` | Generates balanced 4-seat round-robin Commander training records |
 | Compression at rest (`gx-log`, `gx-run`, `gx-train`) | `ZstdWriter`, transparent `.gxtrain.zst` (`#5496`) | `--jobs`-deterministic; shrinks corpora `48.3×` (`14.63 GB → 0.30 GB`); `.gxdistill.zst` `48–89×` |
-| Stall & autopay fixes (`gx-view`, `gx-core`) | `MAX_SLOT_ABILITIES = 64`, `is_noop_mod_pt`, barred-victim autopay (`#5510`) | Eliminated `18/18` view stalls, `6/6` staging stalls, and `Gilded Goose`+Food infinite autopay (`seed=30041` hang → `1.19s`; `0/640` live hangs) |
-| Deck coverage (`origin/main`) | Updated Pauper & Commander pools | Pauper stand-ins `25.4% → 15.8%` (`Rally 5 → 2`); Commander `109` valid precons (`88` train / `21` unseen eval, `5` zero-stand-in) |
+| Stall & autopay fixes (`gx-view`, `gx-core`) | `MAX_SLOT_ABILITIES = 64`, `is_noop_mod_pt`, barred-victim autopay (`#5510`) | Eliminated `18/18` view stalls, `6/6` staging stalls, and `Gilded Goose`+Food hang (`0/640` live hangs) |
+| Deck coverage (`origin/main`) | Updated Pauper & Commander pools | Pauper stand-ins `25.4% → 15.8%` (`Rally 5 → 2`); Commander `109` valid precons (`88` train / `21` unseen eval) |
+| Guide (`docs/`) | [Using, training and plugging in a net](../net-howto.md) | End-to-end recipes for seating, training, PyTorch export, and custom `Arch` plugins |
 
 </details>
 
@@ -113,7 +114,7 @@ To set a concrete 1v1 yardstick, we ran our clean-room GPU Entity GNN to true pl
 In **4-player Commander** across `87` training precons and **`21` strictly unseen eval precons** (null win share = `25.0%`), the two model families plateau in very different places:
 
 - **`main` `mlp/2` (`rows/4`, `545 KiB`, `3,999` iter-0 `search-tree-50` games, stall rate down `7.9×` to `0.475%`):** Default `--value outcome` memorizes the `4,096` card rows in under 1 epoch (unseen Brier `0.3269`), crashing blended-leaf search to `16.67%`. Switching to **`vcal` (`--value mix:0.25 --value-weight 0.15 --weight-decay 0.02`)** cures memorization completely (unseen Brier `0.1847–0.1866`, matching the 50-sim heuristic ceiling `0.1833`) and rescues blended-leaf search from **`16.67% → 30.56%`** (`+13.9 pp`). Value plateaus by `600–1,800` games, policy still climbs at `4,000` games (`79.2% → 80.8%`), and live 4-top search plateaus around **`~25–27%`** (`96/192` width adds zero OOS gain).
-- **4-player Entity GNN (`2.41M` params, 4-seat cross-entropy value head, `0-sim` PPO):** Breaks decisively past `mlp/2`'s `~25–27%` ceiling **with zero search**. With capped games (`stage1/best.pt`, `2,560g`), it hit **`75.8%`** vs 3× `rnd`, **`41.4%`** (`43.0%` at `3,072g`) vs 3× `heur`, and **`20.3%`** vs 3× `hbot`. Simply lifting the decision cap (`max-decisions=8000`, unregularized `v2`) dropped cap rates from `35–43% → 0.29%`—removing accidental label smoothing so the value head memorized early-game training deck IDs (`10×` train→eval CatCE gap, `heur` WR crashing `41.4% → 25.8%`). Adding **VCal regularization (`v3`: `AdamW wd=0.01`, `vf_label_smooth=0.25`, `vf_coef=0.20`, `epochs=1`, `4,096g`)** kept `0.27%` caps (`0.00%` Stage 2), lifted unseen 128-game `rnd` WR to **`92.2%`** (`36.7%` vs 3× `heur`, `15.6%` vs 3× `hbot`), cut extreme teacher predictions **`9×`** (`63.7% → 7.1%`), and cut BinCE **`-56%`** (`1.531 → 0.666`).
+- **4-player Entity GNN (`2.41M` params, 4-seat value head, `0-sim` PPO) scales `8×` to `32,768` games (`14.17M` states) and plateaus around `16k–17.5k` games:** Lifting the decision cap (`max-decisions=8000`) without regularization (`v2`) caused value memorization (`heur` WR `41.4% → 25.8%`). Adding **VCal regularization (`v3`: `AdamW wd=0.01`, `vf_label_smooth=0.25`, `vf_coef=0.20`, `epochs=1`)** cut caps to `0.10%–0.27%` and extreme teacher predictions `9×`. Scaling `8×` to `32,768` games (`v4`: Stage 1 `24,576g` + Stage 2 `8,192g`) peaked around **`16k–17.5k` games** (**`40.6%–44.5%`** vs `3×` 0-sim `heur`, **`22.7%–24.2%`** vs `3× hbot`, `93.8%–96.1%` vs `3× rnd`) and stayed flat through `32k`. On paired 256-game unseen evals, `v4` beat `v3` (`39.84%` vs `37.50%` `heur`; `19.53%` vs `18.36%` `hbot`) and lifted distilled CPU search by **`+4.27 pp`**.
 
 <details>
 <summary>Full numbers: 81.9k Pauper GNN plateau, 4P Commander GNN plateau (capped vs uncapped VCal), and 4k Commander mlp/2 scaling</summary>
@@ -134,9 +135,12 @@ In **4-player Commander** across `87` training precons and **`21` strictly unsee
 | Checkpoint | Cum. Games | Cap Rate | Calibration (`Ext%` / `BinCE`) | vs 3× `rnd` | vs 3× `heur` | vs 3× `hbot` |
 |---|---:|---:|---|---:|---:|---:|
 | `stage1/best.pt` (capped, `lr=3e-4`) | 2,560 | `35–43%` | `87.1%` / `0.625` | `75.8%` | **`41.4%`** | **`20.3%`** |
-| `stage2/best.pt` (capped, `lr=1e-4`) | 3,072 | `35–43%` | — | `72.7%` | **`43.0%`** | `15.6%` |
+| `stage2/best.pt` (capped, `lr=1e-4`) | 3,072 | `35–43%` | — | `72.7%` | `43.0%` | `15.6%` |
 | `v2` uncapped unreg (`wd=0`, `ep=2`) | 4,096 | `0.29%` | `63.7%` / `1.531` *(overfit)* | — | `25.8%` | — |
-| **`v3` uncapped VCal (`wd=0.01`, `ls=0.25`)** | **4,096** | **`0.27%`** | **`7.1%` / `0.666`** (`9×` fewer ext.) | **`92.2%`** | `36.7%` | `15.6%` |
+| `v3` uncapped VCal (`wd=0.01`, `ls=0.25`) | 4,096 | `0.27%` | `7.1%` / `0.666` (`9×` fewer ext.) | `92.2%` | `36.7%` | `15.6%` |
+| **`v4` Stage 1 peak (`iter 64`)** | **16,384** | **`0.11%`** | paired 256g: `39.84%` heur | **`96.1%`** | **`40.6%`** | **`24.2%`** |
+| **`v4` Stage 2 peak (`iter 4`, 32k run)** | **17,408** | **`0.10%`** | paired 256g: `19.53%` hbot | **`93.8%`** | **`44.5%`** | **`22.7%`** |
+| `v4` Stage 2 tail (`iter 16 → 32`) | 32,768* | `0.10%` | flat across `20k → 32k` | `94.5% → 92.2%` | `43.8% → 44.5%` | `17.2% → 18.8%` |
 
 #### 4-Player Commander `main` `mlp/2` (`rows/4`, 3,999 games = 1.37M samples, `0.475%` stalls)
 
@@ -171,9 +175,9 @@ The biggest lessons, however, came from training stability and batching rather t
 
 </details>
 
-## 4. What carries over to `mlp` (and two pitfalls caught)
+## 4. What carries over to `mlp/3` (and two pitfalls caught)
 
-You do not need floating-point attention at CPU search leaves to capture the best structural ideas from a Graph Transformer. Five concrete upgrades verified on our Commander `mlp/2` branch transfer directly:
+You do not need floating-point attention at CPU search leaves to capture the best structural ideas from a Graph Transformer. Five concrete upgrades—now landed on `main` as exact-integer **`mlp/3`** with optional `rows/4` tables (`#5346`: `#5842`, `#5971`, `#5977`)—transfer directly:
 
 ![Five structural upgrades carried from NetGraph into exact-integer mlp](img/34-magezero-to-mlp.svg)
 
@@ -222,12 +226,33 @@ Across 1,800 four-seat Commander games generated from 85 training precons and te
 | **`mlp/2-M`** `64/128/64/64` | **147.5k / 0** | **150.7 KiB** | **0 share / 0 logit diff** | **27.36% [21.42%, 33.29%] (#1, 160g Cmdr)** |
 | `mlp/2-L` `96/192/64/64` | 281.4k / 0 | 285.5 KiB | 0 share / 0 logit diff | 22.64% [16.53%, 28.75%] (160g Cmdr) |
 | `gorge MLPNet` `[16384,32]` | 78.1k (13.0%) / 524.3k (87.0%) | `f32` GPU | — | 77.3% vs `hbot` (100s, 8-deck Pauper) |
-| `Entity GNN` (`d=128, 4h`) | ~1.92M / ~0.58M `FeatureVocab` | `bf16` GPU | `0.00e+00` bf16 drift | **`73.4%`** (100s Pauper) / **`92.2%` rnd · `36.7–41.4%` heur** (0s Cmdr) |
-| **Distilled `s_nocards`** (`cards=0`) | **147.5k / 0** (`166×` smaller) | **`147.9 KiB` `i8`** | **0-diff `kit` GOLD** | **`34.38%`** live Cmdr soft prior (`+7.0 pp`), **`AUC 0.735`** (`77.0%` blend Pauper) |
-| **Distilled `s2`** (`rows/4` `4k/4k`) | **147.5k / `4k`+`4k` tables** | **`i8` (`gxnet/2`)** | **0-diff `kit` GOLD** | **`75.6%`** pure CPU Pauper (`+14.7 pp` > teacher), **`53.9%`** H2H vs heur |
+| `Entity GNN` (`d=128, 4h`) | ~1.92M / ~0.58M `FeatureVocab` | `bf16` GPU | `0.00e+00` bf16 drift | **`73.4%`** (100s Pauper) / **`40.6–44.5%` heur · `22.7–24.2%` hbot** (0s Cmdr) |
+| **Gen-2 `v4_gen2_r4_916k`** (`mlp/2` `64/128` `rows/4`) | **147.5k / `4k`+`4k` tables** | **`916 KiB` `i8`** | **0-diff `kit` GOLD** | **`31.82% [27.55%, 36.10%]`** 1v3 Cmdr (`+9.10 pp` / `1.40×`, `0.792 ms/dec`) |
+| **Gen-2 `p7_gen2_r4_td`** (`mlp/2` `64/128` `rows/4`) | **147.5k / `4k`+`4k` tables** | **`916 KiB` `i8`** | **0-diff `kit` GOLD** | **`59.57% [53.46%, 65.40%]`** H2H vs `search-tree-100` (`54.88%` pure) |
+| `attn/1` Perceiver (`c32` / `w64`) | `85–267 KiB` `i8` | `85–267 KiB` | 0-diff `kit` GOLD | `56.45%` Pauper / `26.64%` 1v3 Cmdr (`+59%` CPU; softmax damps `Δ₁`/`Δ₄`) |
+| **`mlp/3` + `rows/4`** (`#5346`, on `main`) | **edges + LN + 3 heads / opt. `4k`+`4k`** | **`659 KiB` `i8`** (`-28%`) | **0-diff `kit` GOLD** | **Beats `mlp/2` on both formats** (`+17.0 pp` Binary, `+5.37 pp` Cmdr Target, `-14%`–`-37%` KL) |
 
-- **Corpus scaling pays off:** Moving from 600 to 1,800 training games lifted `mlp/2-M` by **+3.85 pp** on unseen precons (24.68% vs 20.83%, 320 paired games).
-- **`mlp/2-M` (150.7 KiB) is the sweet spot:** It ranked #1 in the 160-game four-way showdown (**27.36%**) even without compiled card facts, while the larger `mlp/2-L` (285.5 KiB) overfit at 1,800 games (22.64%).
+- **Architecture frontier (`attn/1` vs `mlp/3 + rows/4`):** `attn/1` Perceiver packs high per-byte density (`85 KiB`), but softmax cross-attention normalizes weights (`sum(w) = 1`), averaging away single-object additions and removals by `1/N` (`rv Δ₁/Δ₄` drops from `0.128/0.321` on `c32` to `0.040/0.261` on `w64`), leaving it at `56.45%` Pauper and `26.64%` Cmdr at `+59%` CPU cost. Widening `mlp/2` to `128/256` (`2.1 MiB`) clears both 1v3 Commander nulls (`30.57%` win, `2.4104` place) but costs `+8–12%` CPU and trails `64/128` in 4-way and Pauper play.
+- **`mlp/3 + rows/4` breaks the bag-of-objects ceiling (`#5346`):** Keeping additive sum-pooling while adding 1-hop `EdgesV3` neighbor pooling, trunk integer LayerNorm, option competition, and 3 routed policy heads (`Priority`/`Target`/`Binary`) shrinks packed size `28%` (`916 → 659 KiB`, `+0.5%–3.2%` MACs) while beating `mlp/2` on both formats (`+17.0 pp` Binary head, `+5.37 pp` Cmdr Target head, `-14%` to `-37%` policy KL). Optional `rows/4` tables let unseen-precon Commander use `0/0` (`146.9 KiB`, `KL 0.0368`) while fixed-pool Pauper keeps `4096/4096` (`659.0 KiB`).
+
+<details>
+<summary>Full numbers: architecture frontier and mlp/3 + rows/4 ablations, 11 rows</summary>
+
+| Run / Family | Front / Tables | Size | MACs / CPU | Brier / AUC | `rv Δ₁ / Δ₄` | `td Δ₄` | Pol `t1` / `KL` | Target `t1` / Live |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| `mlp/2` `64/128` (`p7` / `v4_gen2_r4`) | `f4` `4096/4096` | `916 KiB` | `1.00×` | `0.1426 / 0.8803` | `— / 0.390` | `0.328` | — | **`59.57%`** Paup / **`31.82%`** Cmdr |
+| `mlp/2` `128/256` (`p13` / `wide`) | `f4` `4096/4096` | `2,103 KiB` | `+8–12%` | `0.1478 / 0.7702` | `— / 0.338` | — | — | `52.55%` Paup / `30.57%` (`pl 2.4104`) |
+| `attn/1` Perceiver (`c32` / `w64`) | `f3` `0/0` | `85–267 KiB` | `+59%` Cmdr | — | `0.128 / 0.321` → `0.040 / 0.261` | — | — | `56.45%` Paup / `26.64%` Cmdr |
+| Paup `M0_mlp2_r4` (baseline) | `f4` `4096/4096` | `915.8 KiB` | `599.3k` | `0.1442 / 0.8760` | `0.1305 / 0.3164` | `0.2758` | `95.20% / 0.0567` | `81.59%` |
+| Paup `M2_optcomp_ln_r4` | `f4` `4096/4096` | `648.0 KiB` | `526.9k` | `0.1438 / 0.8764` | **`0.1800 / 0.3723`** | **`0.3090`** | `95.45% / 0.0535` | `82.46%` |
+| Paup `M2_f3_optcomp_ln_r4` | `f3` `4096/4096` | `651.0 KiB` | `585.7k` | **`0.1419 / 0.8801`** | `0.1526 / 0.3272` | `0.2825` | **`95.51% / 0.0487`** | `81.13%` |
+| **Paup `M3_f3_mlp3_r4`** | **`f3` `4096/4096`** | **`659.0 KiB`** | `602.1k` (`+0.5%`) | `0.1427 / 0.8785` | `0.1604 / 0.3352` | `0.3022` | **`95.51%`** / `0.0495` | `81.69%` |
+| Paup `M3_f3_nocards` | `f3` `0/0` | `146.9 KiB` | `602.1k` | `0.1471 / 0.8705` | `0.0811 / 0.2881` | `0.2805` | `92.34% / 0.0886` | `65.49%` |
+| Cmdr `C0_mlp2_r4` (baseline) | `f4` `4096/4096` | `915.8 KiB` | `1,013.5k` | `0.1512 / 0.7667` | `0.1033 / 0.3258` | `0.2883` | `95.08% / 0.0585` | `45.67%` |
+| **Cmdr `C2_f3_mlp3_r4`** | **`f3` `4096/4096`** | **`659.0 KiB`** | `1,046.2k` (`+3.2%`) | `0.1565 / 0.7559` | **`0.1300 / 0.3573`** | **`0.3340`** | `95.70% / 0.0513` | **`50.56%`** |
+| **Cmdr `C3_f3_issue5346_nocards`** | **`f3` `0/0`** | **`146.9 KiB`** | `1,046.2k` (`+3.2%`) | `0.1547 / 0.7605` | `0.1139 / 0.3378` | `0.2842` | **`95.91% / 0.0368`** | `50.08%` |
+
+</details>
 
 <details>
 <summary>Full numbers: integer quantization specs, 600g and 1,800g fits, 11 rows</summary>
@@ -252,27 +277,47 @@ Precon split: `117` local precons filtered to `106` valid single-commander decks
 
 </details>
 
-## 6. Live GNN → `i8` distillation and two optimization passes
+## 6. Live GNN → `i8` distillation, Gen-2 `TD(λ)` self-search, and speed
 
-Running a 2.5M-parameter Graph Transformer at every CPU search leaf would crush simulation budgets, while training a small CPU net from single-pass game outcomes starves its value head. Distillation resolves both in four steps:
+Running a 2.5M-parameter Graph Transformer at every CPU search leaf would crush simulation budgets, while training a small CPU net from single-pass game outcomes starves its value head. Distillation plus iterative `TD(λ)` self-search resolves both in four steps:
 
 ![Four-stage GPU teacher to exact-integer CPU student distillation loop](img/34-distillation-loop.svg)
 
 1. **Train the GPU Entity GNN teacher:** Run clipped PPO on GPU (with VCal `AdamW wd=0.01` + `vf_label_smooth=0.25` for uncapped 4-seat pods) to build rich board intuition and continuous per-seat win-share estimates (`v_T`).
 2. **Record paired soft targets:** Stream-compress compact student observations (`rows/2` or `rows/4`) into `.gxdistill.zst` (`48–89×`) alongside the teacher's full move-preference logits, continuous perceived win shares (`v_T`), and terminal outcomes (`z`).
-3. **Distill with perceived win-rate targets:** Train a `41–151 KiB` (`cards=0`) or `rows/4`-table exact-integer student with Hinton policy KL (`T = 2.0`) plus continuous `v_T` / `z` value loss (the same perceived-win-rate insight as Oracle's *Lessons From AlphaZero Part 4*).
-4. **Verify bit-exact parity and deploy:** Confirm 0-diff `gxnet kit` gold parity (`7/7` `rows/4` tests exact) and drop the `i8` student directly into CPU `gx-search` with zero heap allocation.
+3. **Bootstrap tactical leaves with `TD(λ=0.7, K=8)` self-search:** Native `--value td[:L[:K]]` (`#5685`) blends short-horizon search backups into value targets, restoring the 1–4 ply tactical gradient (`Δ₄`) that static win-probability targets miss.
+4. **Verify bit-exact parity and deploy:** Confirm 0-diff `gxnet kit` gold parity and drop the `i8` student directly into CPU `gx-search` with zero heap allocation.
 
-### What live distillation proved (Pauper `rows/4` breakthrough + Commander bottleneck)
+### What live distillation and Gen-2 `TD(λ)` self-search proved
 
-- **Fixed-pool 1v1 Pauper (`15.8%` stand-ins) + `rows/4` card/option tables beats both its GPU teacher and heuristic search on CPU:** On the earlier `25.4%`-stand-in engine, a `151 KiB` `cards=0` student (`pauper-mlp2-pure-vt.gxn`, `166×` smaller than its 25 MB teacher) already hit **`77.0%`** blended (`w=32`, `92k leaves/s`) and **`72.3%`** pure neural value (`normalise=direct`, `129k leaves/s` — `12×` faster than GPU GNN). After engine card coverage cut Pauper stand-ins to **`15.8%`** (`Rally 5 → 2`), the stale GPU teacher (`stage2-65k.pt`) slipped to `60.9%` (`100-sim`), whereas distilling into `rows/4` with hashed card and option tables (**`s2`: `cards=4096, opts=4096, table-wd=0.02`**) cut holdout policy KL **`-44.6%`** (`0.1043 → 0.0578`, `pol_top1` `93.6% → 96.0%`), lifted live `0-sim` play `+6.3 pp` (`52.2%` on 256g, matching the GPU GNN's `53.1%` at `223×` CPU speed), lifted 256-game **pure neural CPU search vs `hbot` to `75.6%`** (**`+14.7 pp`** over its own 100-sim GPU teacher), and won **256-game direct H2H against heuristic `search-tree-100` at `53.9%`** (`136W/116L/4C`, winning 7/8 decks; **`58.0%`** ex-Spy, with `blend w=32` ahead of `pure_direct` `47.7%` by `+6.2 pp` H2H).
-- **Perceived win rate (`v_T`) beats pure outcome (`z`), while shallow VL-batched `MCTS-24` hurts distillation:** Pure `z` overfit (`Brier 0.2184`, `AUC 0.8189`), widened `i8` quantization drift `6×`, and dropped live pure-`net:value` search to `56.6%`, whereas `v_T` cut Brier to `0.1438` and pushed float↔`i8` argmax parity to **`99.2%`** (with `normalise=direct` unlocking `+6.7 to +7.4 pp` on pure neural value). Trying to enrich Pauper targets with shallow VL-batched `MCTS-24` (`--sims 24 --vl-batch 8 --worlds 4`, only 3 waves across 4 worlds) degraded teacher value from **`Brier 0.1513 / AUC 0.8625`** (`0-sim` `V_raw`) down to **`Brier 0.1956 / AUC 0.7611`** (`root_q`) and produced `45.1%` noisy 1-hot `pi` targets (`-8.2 pp` on 128g `pure_direct`). MCTS distillation requires deeper trees (`sims >= 64–100`, `vl_batch <= 4`).
-- **Fixed-pool card tables vs. unseen-deck Commander generalization (the `s_nocards` bottleneck):** Card/option tables shine on fixed-pool 1v1 Pauper, where every eval card appears in training. On **21 strictly unseen Commander precons**, `rows/4` card tables (`s_cards4k`, `s_cards4k_opts4k`) re-memorized training-deck card IDs (`Brier 0.1876 / 0.1834`, `AUC 0.641 / 0.660`), while omitting card tables (**`s_nocards.gxn`, `147.9 KiB`, `cards=0`**) acted as a structural bottleneck that **beat its own 2.41M uncapped `v3` GPU teacher**: unseen **`Brier 0.1629`** (beating uniform `0.1875` and teacher `0.2231`), **`BinCE 0.4949`**, **`AUC 0.735`** (`+0.128` over teacher; early `0.599` / mid `0.739` / late `0.841`), **`ECE 0.035`**, **`Top-1 45.2%`**, and **`pol_top1 93.05%`**.
-- **640-game live 4-top Commander search (`0` hangs) proves shallow 3-ply tactical gradient—not calibration—blocks static win-prob leaves:** Deployed as a soft neural prior (`prior=net;prior_temp=2;prior_mix=0.15`) over the heuristic leaf, `s_nocards.gxn` hit **`34.38% [27.11%, 41.64%]`** (**`+7.0 pp`** over heuristic `27.40%`, mean place `2.347`). Yet **pure neural value leaves (`normalise=direct`) still lost (`15.1%` vs `heur 61.4%`)** even with textbook calibration (`ECE 0.035`, `AUC 0.735`)—proving that in shallow 50-sim `max-n` search (median depth `3`), a smooth win-probability leaf lacks the local tactical gradient needed to punish 1–2 ply blunders.
-- **Clear next lever past `80%` on CPU Pauper:** Retrain the 1v1 Pauper GNN teacher fresh on the `15.8%`-stand-in engine (recovering the `-12.5 pp` card-semantics shift on `stage2-65k.pt`), then distill its `0-sim` `V_raw` + logits into a `rows/4` `4096/4096` `i8` student.
+- **4P Commander Gen-2 `TD(λ)` solved the shallow-leaf bottleneck (`31.82%` 1v3 record):** Static teacher `v_T` targets calibrated (`s_nocards.gxn`, `ECE 0.035`, `AUC 0.735`, `34.38%` as a soft prior) yet lost as a pure leaf (`15.1%`) because smooth win-prob targets lacked local 3-ply tactical gradient. Retraining on `800g` of neural-leaf self-search with `TD(λ=0.7, K=8)` unlocked the `w=32` blended leaf: **`v4_gen2_r4_916k`** (`916 KiB` `rows/4`) hit **`31.82% [27.55%, 36.10%]`** (`t=+3.18`, `p≈0.002`, `+9.10 pp` / `1.40×` vs `3× search-tree-50` `22.73%`, `0.792 ms/dec`, `0` errors across `320` paired games on 21 unseen precons). **`v4_gen2_wide128_256_r4`** (`2.1 MiB`) cleared both nulls (`30.57%` win, `2.4104` place), and **`v4_gen2_t4_148k`** (`148 KiB`, `cards=0`) reached `28.88%`.
+- **1v1 Pauper Gen-2 `TD(λ)` jumped from `53.9%` to `59.57%` H2H vs heuristic search:** On updated-engine Pauper (`15.8%` stand-ins), initial `0-sim` `v_T` distillation into `rows/4` (`s2`, `4096/4096`) already cut policy KL `-44.6%`, hit `75.6%` pure CPU vs `hbot` (`+14.7 pp` over its GPU teacher), and won `53.9%` H2H vs `search-tree-100`—yet trailed on `Wildfire` (`TD Δ₄ r = 0.094–0.102`). Switching to `TD(λ=0.7, K=8)` restored `Wildfire TD Δ₄ r → 0.357`, and Gen-2 neural-leaf self-search (**`p7_gen2_r4_td`**, `916 KiB`) reached **`59.57% [53.46%, 65.40%]`** (`152W/103L/1C`, `ECE` halved `0.0857 → 0.0399`, `54.88%` pure neural leaf). Gen-3 (`p10`, `58.59%`, `ECE 0.0266`) and Deep-400 (`p12`, `75.88%` vs `hbot`, `55.08%` pure) confirmed bag-of-objects `mlp/2` plateaus near `~59.6%`.
+- **Perceived win rate (`v_T`) still beats raw outcomes (`z`), while shallow VL-batched `MCTS-24` hurts:** Pure `z` overfit (`Brier 0.2184`), widened `i8` quantization drift `6×`, and dropped pure-leaf Pauper to `56.6%`, whereas `v_T` cut Brier to `0.1438` (`99.2%` float↔`i8` argmax parity). Shallow `MCTS-24` (`vl_batch=8`, `worlds=4`, only 3 waves) degraded teacher value (`AUC 0.8625 → 0.7611`) and dropped student search `-8.2 pp`; deeper trees (`sims >= 64–100`) or `TD(λ, K)` backups are required.
+- **CPU training and search throughput landed on `main`:** Persistent worker pooling, batched AVX-512 shard GEMMs, and streaming corpus loading (`#5661`: `#5808`, `#5811`, `#5965`–`#5975`) sped `gx-train fit` up **`5.86×–7.06×`** with bit-exact weights (`76.18s → 12.70s` on 6 threads; `62.24s → 10.63s` on 8 threads), while engine hot-path passes lifted 4P Commander `search-tree-50` `2–3×`.
 
 <details>
-<summary>Full numbers: live Pauper (25.4% &amp; 15.8% stand-ins), uncapped Commander VCal distillation, and Optimization Passes #1 &amp; #2</summary>
+<summary>Full numbers: Gen-2 TD(λ) Pauper and Commander records, prior distillation, and CPU/GPU speedups</summary>
+
+#### 1v1 Pauper Gen-2 / Gen-3 / Deep-400 `TD(λ=0.7, K=8)` (`916 KiB` `rows/4`, 256g H2H)
+
+| Model | Target / Generation | Brier / AUC | ECE | `rv Δ₄ r` / WF `td Δ₄` | vs `heur100` (`w=32`) | Pure vs `heur100` | vs `hbot` (`w=32`) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `f2_r4_vt` / `f4_r4_wd01` | 0-sim GNN `v_T` baseline | `0.1494 / 0.8820` | `0.0857` | `0.214 / 0.102` | `51.37%` / `56.45%` | `52.54%` / `51.37%` | `74.71%` / `75.00%` |
+| `p2_hybrid_r4_td` | Gen-1 `512g` `st100` `TD(0.7,8)` | `0.1561 / 0.8690` | `0.0798` | `0.423 / 0.357` | `56.05%` / `54.49%` | `53.91%` | `74.31%` / `73.05%` |
+| `p6_2048g` | Gen-1 `2,048g` `st100` `TD` | `0.1561 / 0.8718` | `0.0857` | `0.480 / 0.385` | `55.47%` | `53.32%` | `74.71%` |
+| **`p7_gen2_r4_td`** | **Gen-2 `1,024g` by `p6` neural leaf** | `0.1426 / 0.8803` | **`0.0399`** | `0.390 / 0.328` | **`59.57% [53.46%, 65.40%]`** | `54.88%` | `73.33%` |
+| `p10_gen3_accum` | Gen-3 `1,024g` by `p7` (+Gen-2 window) | `0.1421 / 0.8795` | **`0.0266`** | `0.367 / 0.312` | **`58.59%`** | `53.71%` | `73.33%` |
+| `p12_deep400` | Deep-400 `512g` by `p7` (`+25% pol`) | **`0.1409` / `0.8818`** | `0.0315` | `0.306 / 0.282` | `55.08%` | **`55.08%`** | **`75.88%`** |
+
+#### 4P Commander Gen-1 vs Gen-2 `TD(λ)` Arenas (320 paired games, 21 strictly unseen precons, `0` errors)
+
+| Arena (`320g`) | Key Arm(s) | Win Share `[t-95% CI]` | Mean Place | Takeaway |
+|---|---|---:|---:|---|
+| `arena_v4_vs_v3_320g` | `v4_t4_hybrid_td` (`w=0 / w=32`) vs `v3` / `heur` | `28.02%` / `27.97%` | `2.4354` | `v4` teacher beats `v3` (`23.75%`) by `+4.27 pp` & `heur` (`20.26%`) |
+| `arena_v4_gen2_320g` | `v4_gen2_t4_148k` + `v4_gen2_r4_916k` (`w=32`) | `27.81% + 27.14%` | `2.4698 / 2.5370` | Gen-2 blended leaves dethrone Gen-1 `w=0` (`21.72%`) & `heur` (`23.33%`) |
+| **`arena_v4_gen2_r4_916k_1v3`** | **`v4_gen2_r4_916k` (`916 KiB`, `w=32`) vs `3× heur`** | **`31.82% [27.55%, 36.10%]`** | `2.4573` | **All-time 1v3 record** (`t=+3.18`, `p≈0.002`, `+9.10 pp` / `1.40×`, `0.792 ms/dec`) |
+| `arena_v4_gen2_t4_148k_1v3` | `v4_gen2_t4_148k` (`148 KiB`, `w=32`) vs `3× heur` | `28.88% [24.84%, 32.92%]` | `2.4969` | Strong `cards=0` runner-up (`+5.17 pp` / `1.22×` vs `3× heur` `23.71%`) |
+| **`arena_v4_gen2_wide128_256_r4_1v3`** | **`v4_gen2_wide128_256_r4` (`2.1 MiB`) vs `3× heur`** | **`30.57% [26.68%, 34.47%]`** | **`2.4104`** | First 1v3 model to clear **both** `>25%` win & `<2.50` place nulls |
 
 #### Live 128-Game CPU `gx-search` Pauper Distillation Matrix (`25.4%` stand-ins, `100 sims` vs `hbot`, 0-diff `gxnet kit`)
 
@@ -315,6 +360,7 @@ Running a 2.5M-parameter Graph Transformer at every CPU search leaf would crush 
 | GPU IS-MCTS (`vl_batch=8`) | `285.6 leaves/s` | **`2,894–10,720 leaves/s`** | `10,720+ leaves/s` | **`10.1×`+** |
 | `entity_distill_dump --sims 16` | — | `84.4 s` (`664 leaves/s`, `vl=1`) | **`18.9 s`** (**`3,017 leaves/s`**, `vl=8`) | **`4.47×`** |
 | `distill_mlp.py` (42.4k, 6 ep) | — | `18.79 s` (`16.54 s` fit) | **`10.12 s`** (`8.23 s` fit, `100%` `i8` argmax) | **`2.01×`** fit |
+| `gx-train fit` (4ep `64,128`, 310k Cmdr) | `76.18 s` (`t6`) / `62.24 s` (`t8`) | `25.26 s` / `16.45 s` | **`12.70 s` (`t6`) / `10.63 s` (`t8`) / `8.81 s` (`t12`)** (`#5661`) | **`5.86×–7.06×`** |
 
 *(Note: `torch.compile(dynamic=True)` was benchmarked and rejected in Pass #1 due to a 58s warmup and 3.1× dynamic-shape recompilation stall; hand-written Triton 3.6 CSR kernels eliminated the ~7 ms Python launch floor with zero warmup stall and bit-exact `0.00e+00` bf16 chunk parity.)*
 
@@ -323,21 +369,24 @@ Running a 2.5M-parameter Graph Transformer at every CPU search leaf would crush 
 ## Sources
 
 <details>
-<summary>Engineering notes: code, commits, and design documents, 8 rows</summary>
+<summary>Engineering notes: code, commits, and design documents, 11 rows</summary>
 
 | Component | Location / Commit | Notes |
 |---|---|---|
 | Search evaluator, `NET_UNIT`, `direct` | [`crates/gx-search/src/eval.rs`](../../crates/gx-search/src/eval.rs) | `NET_UNIT = 65_536`; `direct` normaliser |
-| `rows/3`, `rows/4`, `SeatView::extra` | [`crates/gx-encode/src/rows.rs`](../../crates/gx-encode/src/rows.rs) | `00cbe30f3` (`#5335`), `22-encoders.md` |
+| `rows/3`, `rows/4`, `EdgesV3`, `SeatView::extra` | [`crates/gx-encode/src/rows.rs`](../../crates/gx-encode/src/rows.rs) | `00cbe30f3` (`#5335`), `22-encoders.md` |
 | Exact `mlp/1`, `mlp/2`, `attn/1`, `kit` | [`crates/gx-infer/src/mlp.rs`](../../crates/gx-infer/src/mlp.rs) | `gxnet/2` contract and `GOLD` digests |
-| QAT, `policy_shift_min`, `eval-corpus` | [`crates/gx-train/src/quant.rs`](../../crates/gx-train/src/quant.rs) | `ec6326839` (`#5331`), `eval_corpus.rs` |
+| Exact `mlp/3` + optional `rows/4` + fused `eval_view` | [`crates/gx-infer/src/mlp3.rs`](../../crates/gx-infer/src/mlp3.rs) | `#5346` (`d1fe393a1`, `8a811f25f`, `dc71db6fc`) |
+| QAT, `policy_shift_min`, `eval-corpus`, `--value td` | [`crates/gx-train/src/quant.rs`](../../crates/gx-train/src/quant.rs) | `#5331`, `#5685` (`f3cbdcd27`, truncated `TD(λ, K)`) |
+| `5.86×–7.06×` bit-exact `gx-train fit` speedup | [`crates/gx-train/src/fit.rs`](../../crates/gx-train/src/fit.rs) | `#5661` (`5004b741c`, `#5975`, `#5808`, `#5811`) |
 | Native `.gxtrain.zst` compression at rest | [`crates/gx-log/src/train/zst.rs`](../../crates/gx-log/src/train/zst.rs) | `cc059d41a` (`#5496`), `48.3×` shrink |
 | Barred-victim autopay fix (Commander hangs) | [`crates/gx-core/src/control/activate/chosen.rs`](../../crates/gx-core/src/control/activate/chosen.rs) | `8ef3040e0` (`#5510`), `0/640` live hangs |
 | Round-robin `--deck-pool` and stall fixes | [`crates/gx-run/src/pair/pool.rs`](../../crates/gx-run/src/pair/pool.rs) | `4404ad8a7` (`#5334`), `87f0f18d2` (`#5339`) |
+| Hands-on CLI & custom-arch guide | [Using, training and plugging in a net](../net-howto.md) | Seating, training, PyTorch export, custom `Arch` (`#5964`, `#5981`) |
 | Side branches & open hypothesis ledger | [The search bot and its nets](../search-bot.md) | Route A (`mlp-v2-cmdr`), Route B (`entity-rl`, `rows4-distill`) |
 
 </details>
 
 ---
 
-*Series index: [All articles](README.md) · Previous: [Cheaper decisions, same games, part 3](30-cheaper-decisions-3.md) · Current status: [The search bot and its nets](../search-bot.md).*
+*Series index: [All articles](README.md) · Previous: [Cheaper decisions, same games, part 3](30-cheaper-decisions-3.md) · How-to: [Using, training and plugging in a net](../net-howto.md) · Current status: [The search bot and its nets](../search-bot.md).*
