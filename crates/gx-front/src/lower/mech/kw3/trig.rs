@@ -152,6 +152,18 @@ fn afflict(n: i32) -> Ability {
 /// response does not move it; one is taken off for this spell. Copies are not
 /// cast (CR 707.10), so they add to no count.
 fn storm() -> Ability {
+    Ability::Triggered {
+        event: TriggerEvent::Cast {
+            players: PlayerSet::One(PlayerRef::You),
+            spells: Filter::SameObject(ObjRef::Source),
+        },
+        body: storm_body(ObjRef::Source),
+    }
+}
+
+/// The storm copy of the spell `of`: the source for the spell's own trigger, the event's
+/// spell for one a permanent gives (CR 702.40a, 113.10).
+pub(super) fn storm_body(of: ObjRef) -> Body {
     // Wrong lowerings: the tally read as the trigger resolves, or own spells only.
     let tally = |players| Num::Expr(Box::new(Expr::TurnHistory(players, History::SpellsCast)));
     let all = if toggle::on("storm-reads-tally-at-resolution") {
@@ -166,16 +178,10 @@ fn storm() -> Ability {
     } else {
         Num::Expr(Box::new(Expr::Sub(all, Num::Fixed(1))))
     };
-    Ability::Triggered {
-        event: TriggerEvent::Cast {
-            players: PlayerSet::One(PlayerRef::You),
-            spells: Filter::SameObject(ObjRef::Source),
-        },
-        body: body(vec![Effect::CopySpell(Box::new(CopySpell {
-            spell: ObjRef::Source,
-            controller: PlayerRef::You,
-            times: before,
-            retarget: true,
-        }))]),
-    }
+    body(vec![Effect::CopySpell(Box::new(CopySpell {
+        spell: of,
+        controller: PlayerRef::You,
+        times: before,
+        retarget: true,
+    }))])
 }

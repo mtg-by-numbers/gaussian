@@ -270,7 +270,6 @@ fn a_static_granting_convoke_lowers() {
             "{oid}"
         );
     }
-    assert!(lowered(&ix, "1b3d7411-7a25-4353-83c0-d09525a4fa08").is_none());
 }
 
 #[test]

@@ -1,0 +1,26 @@
+# CR 702.40a, 613.1f: the real Dragon (Oracle id 258f5045-3aa7-4b95-a15f-3172577294a8) gives storm to
+# the spells its own controller casts. p2 casts the real instant that adds mana (Oracle id
+# 86ef6474-613f-41fb-931c-d4279b03ed99): no storm trigger goes on the stack. Four seats.
+scenario an-opponents-instant-gets-no-storm-from-a-grant-you-control
+cites 702.40a
+source cr-rule 702.40a
+seats 4
+format commander
+tag keyword trigger cast oracle multiplayer
+def "Storm Granter" oracle 258f5045-3aa7-4b95-a15f-3172577294a8
+def "Quiet Charm" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
+
+[setup]
+card p1 battlefield "Storm Granter"
+card p2 hand "Quiet Charm" as @c2
+mana p2 {1}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass
+p2 cast @c2
+
+[expect]
+count p1 stack 0
+count p2 stack 1
