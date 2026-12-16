@@ -73,6 +73,7 @@ pub mod modal;
 mod modeword;
 pub mod mostlife;
 pub(crate) mod picks;
+mod token_may;
 // Wave 11.
 pub mod cast_filter;
 pub mod casting;
@@ -587,6 +588,7 @@ pub(crate) fn judge_as(
                 && !(tap_ok && k == "Count::AnyNumber")
                 && !lanes::exempt(a, k)
                 && !lossactive::exempt(a, k)
+                && !token_may::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)
             {
                 missing_set.insert(k.clone());

@@ -24,7 +24,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status, unpack_dest};
 use gx_view::ce::part::Program;
 use gx_view::derive::{Source, View};
-use gx_view::repl_index::{EMPTY, routine};
+use gx_view::repl_index::{EMPTY, ReplIndex, routine};
 
 /// Whether `ev`'s object is a nontoken creature controlled by a player other
 /// than `you` (the `OPPONENT_NONTOKEN_CREATURE` affected filter).
@@ -58,7 +58,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
-    rows: &mut Rows<'_>,
+    (idx, rows): (&ReplIndex<'_>, &mut Rows<'_>),
     at: usize,
     e: &ReplEntry,
 ) -> Result<(), ReplError> {
@@ -69,7 +69,7 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
         return shield_gain(g, rows, at, e);
     }
     if routine::is_token_rider(e.routine) {
-        return super::tokens::rider(g, prog, ch, rows, at, e);
+        return super::tokens::rider(g, prog, ch, (idx, rows), at, e);
     }
     if routine::form(e.routine) != routine::EXILE_RIDER {
         return Ok(());

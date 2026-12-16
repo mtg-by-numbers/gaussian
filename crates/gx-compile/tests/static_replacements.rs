@@ -147,6 +147,31 @@ fn token_change_of_a_kind_compiles() {
     assert_eq!(defs[1].affected, filter::YOU);
 }
 
+/// CR 614.1a, 616.1: an optional token replacement is one optional "instead"
+/// rider row for each face, in the order of its faces.
+#[test]
+fn optional_token_replacement_compiles_one_optional_row_for_each_face() {
+    let face = || {
+        Box::new(gx_ir::tokens::CreateTokens {
+            count: gx_ir::value::Value::Fixed(1),
+            who: gx_ir::filter::PlayerRef::You,
+            face: gx_ir::tokens::TokenFace::default(),
+        })
+    };
+    let defs = row(vec![
+        Ability::Replacement(Repl::TokensChange {
+            token: face(),
+            instead: false,
+        }),
+        Ability::Replacement(Repl::TokensMay(vec![face(), face()])),
+    ]);
+    assert_eq!(defs.len(), 3);
+    let swap = |rider: u16| routine::code(routine::REPEAT, routine::TOKEN_SWAP | rider);
+    assert_eq!((defs[1].routine, defs[2].routine), (swap(1), swap(2)));
+    assert_eq!(defs[0].flags, 0);
+    assert!(defs[1..].iter().all(|d| d.flags == 1 && d.affected == filter::YOU));
+}
+
 /// A face keeps its definitions in printed order and a face with none keeps
 /// an empty list.
 #[test]

@@ -539,6 +539,7 @@ pub(super) fn build(
                                 | Repl::TokensTimes(_)
                                 | Repl::TokensChange { .. }
                                 | Repl::TokensOf { .. }
+                                | Repl::TokensMay(_)
                         )
                     )
                 });
