@@ -368,7 +368,7 @@ fn excess_rider(
 
 /// The first lane that lowers a pair (or triple) of instructions at `i`, a flip
 /// and the "if you win" after it included (`super::lanes::coin_flip`).
-fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect, Refusal>)> {
+pub(crate) fn lane_pair(ins: &[Value], i: usize) -> Option<(usize, Result<Effect, Refusal>)> {
     super::lanes::m1_t15::pair(ins, i)
         .or_else(|| super::lanes::choose_act::pair(ins, i))
         .or_else(|| super::lanes::sb_colour::split(ins, i))
