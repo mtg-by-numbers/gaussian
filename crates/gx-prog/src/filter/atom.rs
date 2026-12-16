@@ -210,6 +210,9 @@ pub const BLOCKED_BY_TARGET: u8 = 44;
 /// Read against [`Candidate::turn_history`](super::Candidate::turn_history)
 /// bit [`turn_history::DAMAGED_BY_SOURCE`].
 pub const WAS_DEALT_DAMAGE_BY_SOURCE: u8 = 45;
+/// Candidate convoked the ability's source spell (CR 702.51c).
+/// Read against [`Candidate::blocked_by`](super::Candidate::blocked_by) [`blocked_by::CONVOKED_SOURCE`].
+pub const CONVOKED_SOURCE: u8 = 46;
 /// Candidate dealt damage to a player this turn (CR 120.3a, 510.2): `value` is
 /// [`player_damage::relation`] bits plus [`player_damage::COMBAT`] for combat damage only.
 /// Read against [`Candidate::dealt_seats`](super::Candidate::dealt_seats) (or
@@ -267,6 +270,7 @@ pub const ALL: &[(u8, &str)] = &[
     (BLOCKED_BY_SOURCE, "BLOCKED_BY_SOURCE"),
     (BLOCKED_BY_TARGET, "BLOCKED_BY_TARGET"),
     (WAS_DEALT_DAMAGE_BY_SOURCE, "WAS_DEALT_DAMAGE_BY_SOURCE"),
+    (CONVOKED_SOURCE, "CONVOKED_SOURCE"),
     (DEALT_DAMAGE_TO_PLAYER, "DEALT_DAMAGE_TO_PLAYER"),
 ];
 
@@ -332,4 +336,6 @@ pub mod blocked_by {
     pub const fn target(i: u8) -> u8 {
         if i < 4 { 1u8 << (1 + i) } else { 0 }
     }
+    /// Convoked the ability's source spell (CR 702.51c).
+    pub const CONVOKED_SOURCE: u8 = 1 << 5;
 }

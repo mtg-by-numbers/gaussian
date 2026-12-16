@@ -114,6 +114,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::HasFamily(_) => return Err(atom("keyword family")),
         // CR 601.2a: the zone a spell is cast from is read only as a cost is set.
         Filter::CastFrom(_) => return Err(atom("cast from")),
+        // CR 702.51c: convoking creatures are read from the source's link rows, not a static walk.
+        Filter::ConvokedSource => return Err(atom("convoked")),
     }
     Ok(())
 }

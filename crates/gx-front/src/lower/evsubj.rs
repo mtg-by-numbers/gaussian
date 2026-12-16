@@ -16,7 +16,7 @@
 use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
 use gx_ir::dmgtrig::{Per, Recipients, Subject};
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::filter::{Filter, ObjRef, Zone};
 
 std::thread_local! {
     /// Whether the body being lowered belongs to a single zone-change trigger
@@ -29,6 +29,10 @@ std::thread_local! {
     static IN_TARGET_BODY: Cell<bool> = const { Cell::new(false) };
     /// Whether the triggering event's subject is necessarily `ObjRef::Source`.
     static SUBJECT_IS_SOURCE: Cell<bool> = const { Cell::new(false) };
+    /// Whether the body belongs to the source's own enters-the-battlefield
+    /// trigger (`ZoneChange { to: Battlefield, filter: SameObject(Source) }`,
+    /// CR 603.6a), where `EventSubject` is `ObjRef::Source`.
+    static SELF_ENTER: Cell<bool> = const { Cell::new(false) };
     /// Whether the body belongs to a trigger of the source's own attack
     /// (`On::Attacks`, whose stack object keeps the defending seat, CR 508.5).
     static SOURCE_ATTACKS: Cell<bool> = const { Cell::new(false) };
@@ -41,7 +45,7 @@ std::thread_local! {
 }
 
 /// Restores the previous flags when dropped.
-struct Guard(bool, bool, bool, bool, bool, bool);
+struct Guard(bool, bool, bool, bool, bool, bool, bool);
 
 impl Drop for Guard {
     fn drop(&mut self) {
@@ -51,6 +55,7 @@ impl Drop for Guard {
         SUBJECT_IS_SOURCE.with(|c| c.set(self.3));
         SOURCE_ATTACKS.with(|c| c.set(self.4));
         ANY_ATTACKS.with(|c| c.set(self.5));
+        SELF_ENTER.with(|c| c.set(self.6));
     }
 }
 
@@ -149,6 +154,10 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         TriggerEvent::Attacks(f) | TriggerEvent::AttacksAlone(f) if is_self_source(f)
     );
     let any_attacks = matches!(ev, TriggerEvent::Attacks(_) | TriggerEvent::AttacksAlone(_));
+    let self_enter = matches!(
+        ev,
+        TriggerEvent::ZoneChange { to: Zone::Battlefield, objects, .. } if is_self_source(objects)
+    );
     let _guard = Guard(
         IN_BODY.with(|c| c.replace(zc)),
         IN_OBJ_BODY.with(|c| c.replace(obj)),
@@ -156,6 +165,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
         SUBJECT_IS_SOURCE.with(|c| c.replace(self_subj)),
         SOURCE_ATTACKS.with(|c| c.replace(source_attacks)),
         ANY_ATTACKS.with(|c| c.replace(any_attacks)),
+        SELF_ENTER.with(|c| c.replace(self_enter)),
     );
     let pair = match ev {
         TriggerEvent::Blocks(o) | TriggerEvent::BlocksAttacker(o) => {
@@ -202,6 +212,12 @@ pub fn in_target_body() -> bool {
 /// whose `EventSubject` is necessarily `ObjRef::Source` (CR 603.2).
 pub fn subject_is_source() -> bool {
     SUBJECT_IS_SOURCE.with(Cell::get)
+}
+
+/// Whether the body being lowered is the source's own enters-the-battlefield
+/// trigger (`ZoneChange` to battlefield of `Source`, CR 603.6a).
+pub fn self_enter() -> bool {
+    SELF_ENTER.with(Cell::get)
 }
 
 /// Whether the body being lowered is the trigger of the source's own attack

@@ -1,0 +1,59 @@
+# CR 702.51c, 400.7: a creature that convoked a permanent spell is tracked by
+# object identity onto the permanent's enters-the-battlefield trigger: "put a
+# flying counter on each creature that convoked it". Two creatures convoke a
+# real 3/4, one is exiled and returned before the trigger resolves (a new
+# object, CR 400.7), and a third creature was already tapped without convoking:
+# only the creature that convoked it and stayed the same object gets flying.
+scenario a-real-creature-gives-flying-counters-to-creatures-that-convoked-it
+cites 702.51 702.51c 400.7
+source cr-rule 702.51c
+seats 4
+format commander
+tag keyword convoke counter trigger oracle
+def "Convoke Siren" oracle 1800ae74-0b54-4547-ab8f-ea61418d73e8
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Instant Blink" oracle 0fd57894-b917-41c8-a394-360d1d31b236
+
+[setup]
+card p1 hand "Convoke Siren" as @siren
+card p1 hand "Instant Blink" as @blink
+card p1 battlefield "Ash Bear" as @c1
+card p1 battlefield "Ash Bear" as @c2
+card p1 battlefield "Ash Bear" as @idle tapped
+mana p1 {U}{U}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @siren
+p1 convoke
+p1 choose @c1
+p1 choose @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @blink target @c2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @c1
+zone @siren battlefield
+new-object @siren
+zone @c1 battlefield
+zone @c2 battlefield
+new-object @c2
+has-keyword @c1 flying
+not-keyword @c2 flying
+not-keyword @idle flying

@@ -222,6 +222,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::ExiledWith { .. }
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
+        | Filter::ConvokedSource
         | Filter::Transformed
         | Filter::Unblocked
         | Filter::HadToAttack

@@ -43,17 +43,17 @@ impl Canon {
                     (hand.clone(), hand.iter().map(|c| room && !chosen.contains(c)).collect(), !room)
                 }
                 RequestKind::TapForPower { cards, powers, minimum, .. } => {
-                    let total: i32 = chosen
-                        .iter()
-                        .filter_map(|c| cards.iter().position(|x| x == c).map(|i| i32::from(powers[i])))
-                        .sum();
-                    // Only a creature of positive power helps, and while every one left is needed there is no choice.
-                    let left: Vec<i32> = cards.iter().zip(powers).map(|(c, &p)| if chosen.contains(c) { 0 } else { i32::from(p).max(0) }).collect();
+                    let powers: Vec<i32> = powers.iter().map(|&p| i32::from(p)).collect();
+                    let picked: Vec<usize> = chosen.iter().filter_map(|c| cards.iter().position(|x| x == c)).collect();
+                    let total: i32 = picked.iter().map(|&i| powers[i]).sum();
+                    // While every creature that helps is needed there is no choice.
+                    let left: Vec<i32> = powers.iter().enumerate().map(|(i, &p)| if picked.contains(&i) { 0 } else { p.max(0) }).collect();
                     if let Some(needed) = needed_power(&left, i32::from(*minimum) - total) {
                         chosen.extend(needed.into_iter().map(|i| cards[i]));
                         continue;
                     }
-                    (cards.clone(), left.iter().map(|&p| p > 0).collect(), total >= i32::from(*minimum))
+                    let (addable, complete) = power_picks(&powers, &picked, i32::from(*minimum));
+                    (cards.clone(), addable, complete)
                 }
                 _ => {
                     let (cards, v) = selection_verdict(game, request, &chosen)?;
