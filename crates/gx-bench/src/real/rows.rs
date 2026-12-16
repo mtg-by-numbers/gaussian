@@ -110,6 +110,8 @@ pub(crate) struct Rare {
     pub(crate) mana_spent: bool,
     /// `Program::has_spell_copy`: some row copies a stack object (CR 707.10).
     pub(crate) spell_copy: bool,
+    /// `Program::has_damage_pairs`: some row reads per-turn damage pairs (CR 120.3).
+    pub(crate) damage_pairs: bool,
     /// `Program::rare`: the word, set once the book is whole ([`Rare::with_word`]).
     pub(crate) word: u32,
     /// Some row has a state trigger (CR 603.8).
@@ -124,6 +126,7 @@ impl Rare {
             turn_rules: turn_rules(rows),
             mana_spent: rows.iter().any(Row::reads_mana_spent),
             spell_copy: rows.iter().any(Row::copies_spell),
+            damage_pairs: rows.iter().any(Row::reads_damage_pairs),
             word: 0,
             state: rows
                 .iter()
@@ -154,6 +157,9 @@ macro_rules! rare_methods {
         }
         fn has_spell_copy(&$s) -> bool {
             $s.rare.spell_copy
+        }
+        fn has_damage_pairs(&$s) -> bool {
+            $s.rare.damage_pairs
         }
         fn rare(&$s) -> u32 {
             $s.rare.word

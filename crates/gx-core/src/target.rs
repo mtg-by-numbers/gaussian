@@ -398,6 +398,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         }
         c.turn_history = crate::facts::turn_history_of(&regions, si);
     }
+    crate::facts::fill_damage_pair(&mut c, fl, &regions, fx.source, v);
     Ok(if MASK {
         filter::x_mask_from(&spec.filter, &c, fx, base)
     } else if filter::test(&spec.filter, &c, fx) {

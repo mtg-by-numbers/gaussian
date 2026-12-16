@@ -443,8 +443,9 @@ fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize) -> u32 {
 
 /// The most results one damage row stages (CR 120.3): counters, a
 /// deathtouch flag, lost loyalty on a creature planeswalker, lifelink's
-/// life gain, and the per-turn combat-damage seat record (D-M1S-1).
-pub const MAX_RESULTS: usize = 5;
+/// life gain, the per-turn combat-damage seat record (D-M1S-1), and the
+/// per-turn damage-pair record (`link::DAMAGE_PAIR`).
+pub const MAX_RESULTS: usize = 6;
 
 /// Card-type bit of a battle (02-signature `types` bit 1).
 const BATTLE: u16 = 1 << 1;
@@ -557,13 +558,40 @@ where
         let c = u32::from(counter::LOYALTY + u8::from(t & BATTLE != 0)) | n.min(0xFFFF) << 8;
         put(Event::new(K::RemoveCounters, ev.batch).with_a(to).with_c(c));
     }
+    push_damage_extras(g, pcx.prog, ev, src_slot, (bf, t, life), put);
+    Ok(k)
+}
+
+/// Pushes post-damage side effects (lifelink life gain and per-turn
+/// `DAMAGE_PAIR` row for a live permanent source; CR 120.3, 120.8).
+fn push_damage_extras<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    ev: &Event,
+    src_slot: Option<usize>,
+    (bf, t, life): (u8, u16, Option<Event>),
+    mut put: impl FnMut(Event),
+) {
     // A permanent that cannot be dealt damage is dealt none (CR 120.1a):
     // no result, so no lifelink gain and no `DamageDealt` (120.8; F5).
-    let dealt = t == 0 || t & (ty::CREATURE | BATTLE | ty::PLANESWALKER) != 0;
-    if dealt && let Some(e) = life {
+    if t != 0 && t & (ty::CREATURE | BATTLE | ty::PLANESWALKER) == 0 {
+        return;
+    }
+    if let Some(e) = life {
         put(e);
     }
-    Ok(k)
+    if !prog.has_damage_pairs() || gx_state::mutant::on("damage-pair-never-written") {
+        return;
+    }
+    if src_slot.is_some_and(|s| g.regions().slots.get(s).is_some_and(|sl| sl.zone == bf)) {
+        put(Event::new(K::LinkSet, ev.batch)
+            .with_a(ev.a)
+            .with_b(
+                u32::from(crate::marks::link::DAMAGE_PAIR)
+                    | u32::from(crate::trigger::link::tag(ev.b)) << 16,
+            )
+            .with_cause(gx_state::event::emit::LINK_BY_VALUE));
+    }
 }
 
 /// The counters damage `n` removes from a permanent of types `t` (CR 306.8,

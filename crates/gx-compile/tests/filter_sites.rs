@@ -179,7 +179,7 @@ fn samples() -> Vec<Filter> {
         F::Modified, F::Equipped, F::Enchanted, F::HasFamily(KeywordFamily::Convoke),
         F::AttackingPlayerOrWalker(r), F::Named("Stand-in".into()),
         F::SharesNameWith(ObjRef::Target(0)), F::CastFrom(Zone::Hand), F::IsAttached,
-        F::HadToAttack, F::BlockedBy(o),
+        F::HadToAttack, F::BlockedBy(o), F::WasDealtDamageBy(o),
     ]
 }
 
@@ -200,7 +200,8 @@ fn listed(f: &Filter) {
         | F::Equipped | F::Enchanted | F::HasFamily(_) | F::AttackingPlayerOrWalker(_)
         | F::Named(_) | F::SharesNameWith(_) | F::CastFrom(_) | F::IsAttached | F::HadToAttack
         | F::ActivatedThisTurn
-        | F::BlockedBy(_) => {}
+        | F::BlockedBy(_)
+        | F::WasDealtDamageBy(_) => {}
     }
 }
 
@@ -240,4 +241,35 @@ fn blocked_by_compiles_evaluates_and_gates_sites() {
     assert!(compile_with(&bt, Site::Routine, &st, fills::ROUTINE).is_ok() && compile_with(&bt, Site::Static, &st, fills::SCOPE).is_err());
     assert!(compile(&bs, Site::Other, &st).is_err() && compile(&bt, Site::Other, &st).is_err() && compile(&Filter::BlockedBy(ObjRef::SourceCard), Site::Other, &st).is_err());
     assert!(compile_with(&Filter::BlockedBy(ObjRef::Target(4)), Site::Routine, &st, fills::ROUTINE).is_err());
+}
+
+#[test]
+fn was_dealt_damage_by_source_compiles_evaluates_and_gates_sites() {
+    use gx_compile::filter::{compile, type_bit};
+    use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, cmp, needs, sig, turn_history};
+    let (st, cx) = (Subtypes::default(), FilterCx::default());
+    let cr = 1u128 << (sig::TYPES + type_bit(CardType::Creature));
+    let hit = |f, th| {
+        let c = Candidate { sig: cr, turn_history: th, ..Default::default() };
+        pf::test(f, &c, &cx)
+    };
+    let cw = |f: &Filter, s, fl| compile_with(f, s, &st, fl);
+    let ds = Filter::WasDealtDamageBy(ObjRef::Source);
+    let f = Filter::AllOf(vec![Filter::Type(CardType::Creature), ds.clone()]);
+    let pos = cw(&f, Site::TriggerSubject, fills::TRIGGER).unwrap();
+    assert_eq!(
+        (pos.atoms[0].kind, pos.atoms[0].cmp, pos.needs),
+        (atom::WAS_DEALT_DAMAGE_BY_SOURCE, cmp::EQ, needs::MARK)
+    );
+    assert!(pos.reads_damage_pair() && pos.reads_mark());
+    assert!(hit(&pos, turn_history::DAMAGED_BY_SOURCE) && !hit(&pos, turn_history::WAS_DEALT_DAMAGE));
+    let mut w = [0u32; pf::MAX_WORDS];
+    let n = pos.encode(&mut w);
+    assert_eq!(pf::Filter::decode(&w[..n]), Some(pos));
+    let neg = cw(&Filter::Not(Box::new(ds.clone())), Site::TriggerSubject, fills::TRIGGER).unwrap();
+    assert!(!hit(&neg, turn_history::DAMAGED_BY_SOURCE) && hit(&neg, 0));
+    assert!(cw(&ds, Site::SpellTarget, fills::TARGET).is_ok());
+    assert!(cw(&ds, Site::Routine, fills::ROUTINE).is_ok());
+    assert!(cw(&ds, Site::Static, fills::SCOPE).is_err() && compile(&ds, Site::Other, &st).is_err());
+    assert!(cw(&Filter::WasDealtDamageBy(ObjRef::Target(0)), Site::Routine, fills::ROUTINE).is_err());
 }

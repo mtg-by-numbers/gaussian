@@ -541,6 +541,9 @@ macro_rules! forward_program {
         fn enters_prepared(&$s, card: u16, face: u8) -> bool {
             $inner.enters_prepared(card, face)
         }
+        fn has_damage_pairs(&$s) -> bool {
+            $inner.has_damage_pairs()
+        }
         fn has_crimes(&$s) -> bool {
             $inner.has_crimes()
         }

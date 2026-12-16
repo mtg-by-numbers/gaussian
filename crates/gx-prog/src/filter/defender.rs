@@ -145,6 +145,14 @@ impl super::Filter {
         })
     }
 
+    /// Whether an atom tests [`atom::WAS_DEALT_DAMAGE_BY_SOURCE`] (CR 120.3):
+    /// shares [`needs::MARK`](super::needs::MARK).
+    pub fn reads_damage_pair(&self) -> bool {
+        self.needs & super::needs::MARK != 0
+            && (self.atoms.iter().take(self.atoms_n.into()))
+                .any(|a| a.kind == super::atom::WAS_DEALT_DAMAGE_BY_SOURCE)
+    }
+
     /// Whether an atom tests a per-object this-turn history flag (CR 120.2a,
     /// 120.3, 403.4, 508.6): shares [`needs::DEFENDER`](super::needs::DEFENDER).
     pub fn reads_turn_history(&self) -> bool {

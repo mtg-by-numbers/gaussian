@@ -105,6 +105,11 @@ macro_rules! items {
             let _ = (card, face);
             false
         }
+        /// Whether some filter of the program reads per-turn (source, recipient)
+        /// damage pairs (CR 120.3): gates `LinkSet` writes in `damage_results`.
+        fn has_damage_pairs(&self) -> bool {
+            false
+        }
     };
 }
 

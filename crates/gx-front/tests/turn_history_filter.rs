@@ -58,6 +58,19 @@ fn entered_and_damaged_this_turn_lower_and_read_all_fields() {
             cond_wrap(&history_cmp(DMG_EV, "Occurrences", "ThisTurn", "GreaterOrEqual", 1), true),
             Filter::Not(Box::new(Filter::WasDealtDamageThisTurn)),
         ),
+        (
+            cond_wrap(
+                &history_cmp(
+                    r#"{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":{"Objects":{"args":{"kind":"Candidate"},"kind":"SameObject"}},"source_kind":"Permanent","sources":{"args":{"kind":"Source"},"kind":"SameObject"},"subject":"Recipient"}}"#,
+                    "Occurrences",
+                    "ThisTurn",
+                    "GreaterOrEqual",
+                    1,
+                ),
+                false,
+            ),
+            Filter::WasDealtDamageBy(gx_ir::filter::ObjRef::Source),
+        ),
     ];
     for (v, want) in cases {
         let (res, ledger) = fields::armed(&v, || filter(&v));
@@ -121,7 +134,7 @@ fn out_of_scope_candidate_history_shapes_refuse() {
         ),
         cond_wrap(
             &history_cmp(
-                r#"{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":{"Objects":{"args":{"kind":"Candidate"},"kind":"SameObject"}},"source_kind":"Permanent","sources":{"args":{"kind":"Source"},"kind":"SameObject"},"subject":"Recipient"}}"#,
+                r#"{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":{"Objects":{"args":{"kind":"Candidate"},"kind":"SameObject"}},"source_kind":"Any","sources":{"args":{"kind":"Source"},"kind":"SameObject"},"subject":"Recipient"}}"#,
                 "Occurrences",
                 "ThisTurn",
                 "GreaterOrEqual",
@@ -235,6 +248,8 @@ fn release_entered_and_damaged_this_turn_cards_lower() {
         ("c1157d79-38ea-4a88-b346-7b12614ff78a", "WasDealtDamageThisTurn"),
         // Negated WasDealtDamageThisTurn (If ObjectMatches after Destroy).
         ("df7500e8-76b4-49b3-a427-9a28ffa14637", "Not(WasDealtDamageThisTurn)"),
+        // Source-shape damage pair (dies trigger reading creature damaged by source this turn).
+        ("031ddf1e-afcf-4b09-8859-4df0f0ab5dcf", "WasDealtDamageBy(Source)"),
     ];
     for (id, needle) in cases {
         let lowered = ix
@@ -244,16 +259,12 @@ fn release_entered_and_damaged_this_turn_cards_lower() {
         let dbg = format!("{:?}", lowered.card.abilities);
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
-    // Pair-relation faces stay refused.
-    for id in [
-        "031ddf1e-afcf-4b09-8859-4df0f0ab5dcf",
-        "37f5d022-2989-4b44-9bca-dc6b606afe10",
-    ] {
-        assert!(
-            ix.lower_one(id).expect("lookup ok").is_none(),
-            "{id} should stay refused"
-        );
-    }
+    // Other pair-relation faces stay refused until PRs 2-3.
+    let refused = "37f5d022-2989-4b44-9bca-dc6b606afe10";
+    assert!(
+        ix.lower_one(refused).expect("lookup ok").is_none(),
+        "{refused} should stay refused"
+    );
 }
 
 /// CR 508.6, 120.2a, 115.1: positive and negated `AttackedThisTurn` and

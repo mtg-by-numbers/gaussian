@@ -22,6 +22,10 @@ const PREPARED_COPY_LINK: u16 = 0x7F70;
 /// the once-each-turn action marks hold their source's tag (CR 603.2h).
 const ONCE_TAKEN_LINKS: (u16, u16) = (0x7E10, 0x7E17);
 
+/// `gx_core::marks::link::DAMAGE_PAIR`: per-turn (source, recipient) damage
+/// pair row holding the recipient's tag (CR 120.3, 603.10a).
+const DAMAGE_PAIR_LINK: u16 = 0x7E0B;
+
 /// Whether a link row with id `link` carries a 16-bit object tag in `value`
 /// (mirror of `gx_core::marks::link::is_tag_valued`, pinned equal by
 /// `crates/gx-scenario/tests/blob_link_tag.rs`).
@@ -29,6 +33,7 @@ const ONCE_TAKEN_LINKS: (u16, u16) = (0x7E10, 0x7E17);
 pub const fn is_tag_valued_link(link: u16) -> bool {
     link <= CARD_LINK_MAX
         || link == PREPARED_COPY_LINK
+        || link == DAMAGE_PAIR_LINK
         || (link >= ONCE_TAKEN_LINKS.0 && link <= ONCE_TAKEN_LINKS.1)
 }
 

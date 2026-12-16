@@ -71,3 +71,35 @@ fn positive_and_negated_turn_history_filters_compile_and_evaluate() {
         assert!(filter::test(&neg, &creature(0), &cx));
     }
 }
+
+/// CR 120.3, 603.10a: all 19 newly-lowered source-shape damage-pair cards
+/// compile and set `Row::reads_damage_pairs`.
+#[test]
+fn release_damage_pair_source_cards_compile() {
+    use gx_front::{lower::index::Index, ogram};
+    let Some(dir) = ogram::default_dir() else {
+        println!("turn_history_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let st = Subtypes::default();
+    let ids = concat!(
+        "031ddf1e-afcf-4b09-8859-4df0f0ab5dcf 0a07a676-890f-49a2-9a2d-17d7b1dc6868 ",
+        "2b211adb-de44-4468-b65d-907a09aa7e9d 448037c0-20b5-4ca4-9d8f-2702b4697127 ",
+        "4789357c-3ab7-4327-b5ee-b1110ddb876f 5b48e926-fc0e-403c-a47b-1f1d96e2eaf7 ",
+        "6c48d888-9f5d-43f4-adbd-61dbdba09260 705d89f6-13a8-4f40-a01a-3d5d0ce4f34e ",
+        "7409906d-7111-48fa-bfea-8b95e0fdb7dc 749141aa-f6c4-4ad8-b146-406e68ae9b0b ",
+        "7b7b3a34-13ff-45d4-ad0d-ac4bad9d0581 a51ec70d-1356-4403-a858-b99445bac54a ",
+        "a5dabc98-0db9-4b4f-b2d2-f74dbd022d22 ade8f21a-a7bb-4bd9-a7f2-9fa3060ff1e8 ",
+        "c640350b-16a5-4227-87fa-8b24fdb367c7 d2c68c15-761e-4aea-89d8-f7fe8f44905c ",
+        "e262ea6f-c8c7-45c7-a9a6-29dcbe6300a4 e8941499-2b31-417b-b2d2-10a144826703 ",
+        "fc728cd7-2b5b-45f3-896a-a45648bcb61d"
+    );
+    for id in ids.split_whitespace() {
+        let l = ix.lower_one(id).expect("lower").unwrap_or_else(|| panic!("not lowered: {id}"));
+        let row = gx_compile::layout::compile(&l.card, &st)
+            .unwrap_or_else(|e| panic!("compile refused {id}: {e}"));
+        assert!(row.reads_damage_pairs(), "{id} missed reads_damage_pairs");
+    }
+}

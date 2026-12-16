@@ -221,9 +221,8 @@ impl Exec<'_> {
                 return false;
             };
             let mut c = gx_view::chars::candidate(prog, &e, raw, f, g.regions().slots.get(si));
-            // CR 122.1: the count of counters on the live object.
             let r = g.regions();
-            gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+            gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si)); // CR 122.1
             gx_view::chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), si);
             gx_view::chars::fill_face(&mut c, f, prog, r.slots.get(si), &e); // CR 702.29b, 702.51a
             if f.reads_defender() {
@@ -232,16 +231,17 @@ impl Exec<'_> {
                     crate::control::combat::blocked_by_bits(&r, f, raw, &cx, self.stack_obj);
                 c.turn_history = crate::facts::turn_history_of(&r, si);
             }
+            crate::facts::fill_damage_pair(&mut c, f, &r, cx.source, raw);
             return pf::test(f, &c, &cx);
         }
         let Some(e) = crate::act::held_lki(g, self.group, raw) else {
             return false;
         };
-        // CR 903.3: a departed member that is a physical card still answers the
-        // marker its slot keeps; a token or copy names no slot (903.3a, 707.2).
+        // CR 903.3, 707.2: departed physical card keeps its slot marker; token or copy has none.
         let slot = crate::act::lki_card_slot(g.regions().slots, &e, raw);
         let mut c = gx_view::chars::candidate(prog, &e, raw, f, slot);
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, raw);
+        crate::facts::fill_damage_pair(&mut c, f, &g.regions(), cx.source, raw);
         gx_view::chars::fill_family(&mut c, f, prog, &e); // CR 702.51a: the face it had
         pf::test(f, &c, &cx)
     }
