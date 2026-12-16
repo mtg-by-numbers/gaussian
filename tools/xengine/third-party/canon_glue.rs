@@ -211,6 +211,10 @@ fn restriction_admits(game: &Game, q: &ActionOption, purpose: PayFor) -> bool {
             if abilities && !spells {
                 return false;
             }
+            // Mana spent "only to cast colorless spells" (CR 105.2c, 106.6) pays no spell that has a color.
+            if name.contains("Colorless") && chars.colors.0 != 0 {
+                return false;
+            }
             let t = chars.types;
             let typed = [("rtifact", CardType::Artifact), ("Instant", CardType::Instant), ("Sorcery", CardType::Sorcery), ("Creature", CardType::Creature)];
             let named: Vec<CardType> = typed.iter().filter(|(w, _)| name.contains(w)).map(|&(_, c)| c).collect();
@@ -2761,6 +2765,8 @@ impl Canon {
                 self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
             }
             RequestKind::DiscardToHandSize { .. } => self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request)),
+            // Collect evidence (CR 701.59a): gaussian's pick list of graveyard cards, `DONE` once their mana values reach N.
+            RequestKind::CollectEvidence { .. } => self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request)),
             RequestKind::TapForPower { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
                 self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
@@ -2842,6 +2848,15 @@ impl Canon {
                 if game.cards.get(game.state.obj(*source).card).modal.is_none() && eligible.contains(&NO_EXTRA_MODE) =>
             {
                 Answer::Modes(vec![NO_EXTRA_MODE])
+            }
+            // The choice of one of two piles another player separated (CR 700.3): gaussian's `CHOOSE` of `YES` (the pile
+            // the separator made, partner B's first) and `NO` (the other), as its routine poses it.
+            RequestKind::ChooseModes { modes, eligible, .. } if modes.len() == 2 && modes.iter().all(|m| matches!(m, Label::Pile { .. })) => {
+                let first = modes.iter().position(|m| matches!(m, Label::Pile { first: true, .. })).unwrap_or(0) as u8;
+                let recs = [OptRec::new(act::YES), OptRec::new(act::NO)];
+                let yes = self.sess.decide(me.0, kind::CHOOSE, 0, &recs, &at(game)) == Some(0);
+                let want = if yes { first } else { 1 - first };
+                Answer::Modes(eligible.iter().copied().filter(|&m| m == want).take(1).collect())
             }
             RequestKind::ChooseModes { eligible, count, at_most, source, .. } => {
                 // A modal trigger's modes (CR 700.2, bulleted list) are chosen as it is put on the stack

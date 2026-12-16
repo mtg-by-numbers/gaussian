@@ -233,6 +233,8 @@ Each row is one normalisation: the native question each engine asks, and the one
 | which replacement effect applies next (CR 616.1) | a replacement choose, one code per candidate entry | a `replacement` ask, one option per effect's source | `REPLACE` per effect: source in `a`, affected in `b`, purpose 0 | `replace-order` |
 | commander to the command zone (CR 903.9a) | a state-based or replacement YES / NO | `command_zone` / `leave` | `YES` / `NO` | `commander-zone` |
 | choose cards (discard, search, sacrifice) | object picks | a pick list | `PICK` per card, `DONE` once the minimum is met | `discard-pick`, `search-up-to` |
+| collect evidence N (CR 701.59a) | object picks from the graveyard | a pick list of its own request kind | `PICK` per card, `DONE` once their mana values total N | `discard-pick` |
+| a choice of one of two piles another player separated (CR 700.3) | YES / NO, `YES` the pile the separator made | a two-pile modes ask, the separator's pile first | `CHOOSE`: `YES` / `NO`, purpose 0 | none |
 | scry, surveil | one arrange ask | one arrange ask with piles | `ARRANGE`: destinations, then the kept order | `arrange-*` |
 | divide damage | an amount per recipient | one option per split | `DIVISION`: one `ASSIGN` per point above the floor | `division-*` |
 | a cast as though it had flash for an extra cost (CR 702.8a, 601.2f) | the plain cast, listed at instant timing at the raised cost | a cast option of mode `mayflash`, which only the potential-cast walk prices | the plain `CAST` (`x` = face); off sorcery timing it is the only cast of the card, in a main phase the plain cast covers it | `priority-mayflash-cast` |
