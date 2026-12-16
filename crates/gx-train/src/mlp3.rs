@@ -8,10 +8,12 @@
 //! module map row `gx-train` in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 pub mod export;
+pub mod input;
 pub mod param;
 pub mod quant;
 
 pub use export::{export_gxnet2, front_for, load};
+pub use input::{Mlp3Input, Mlp3InputScratch, Mlp3Target, encode_data_sample};
 pub use param::{Mlp3Layout, Mlp3Params};
 pub use quant::{Mlp3Quant, QDense, QTable};
 

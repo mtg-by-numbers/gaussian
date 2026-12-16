@@ -24,6 +24,7 @@ files! {
     corpus = "corpus.rs",
     layer = "layer.rs",
     mlp3_export = "mlp3_export.rs",
+    mlp3_input = "mlp3_input.rs",
     net = "net.rs",
     param = "param.rs",
     quant = "quant.rs",
