@@ -122,7 +122,8 @@ pub use level::{casting_active, cda_active, level_of, record_active};
 mod granted;
 pub use granted::{
     high_water as granted_high_water, landwalks as granted_landwalks,
-    protections as granted_protections, routines as granted_routines,
+    protections as granted_protections, protections_chosen as granted_protections_chosen,
+    routines as granted_routines,
 };
 mod members;
 use members::{counter_pt_pass, seed_walk};
@@ -155,6 +156,7 @@ pub use colour::colour_byte;
 use commit::commit;
 use keyword::keyword_counters_pass;
 pub use keyword::{
+    HEXPROOF_COLOUR_COUNTS, HEXPROOF_COLOURLESS, HEXPROOF_MONOCOLOURED, HEXPROOF_MULTICOLOURED,
     LANDWALK_ARG, LANDWALK_BASIC_MASK, LANDWALK_VARIANT_SHIFT, PROTECTION_ARG, PROTECTION_CHOSEN,
     PROTECTION_EVERYTHING, PROTECTION_FILTERED, PROTECTION_ID_ARG, TOXIC_ARG, WARD_ARG,
     granted_filter_id, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
@@ -439,10 +441,9 @@ impl Walk<'_, '_> {
         // once per entry so a member loop over any other entry pays one test.
         // None is a removal (113.10b); the recording stays out of `apply`, so
         // the trial apply (`chars::dep`) never acts on it.
-        // CR 607.2a, 607.2d, 613.1d, 613.1e, 613.4b: a linked or chosen-mark
-        // part reads its source's link row; with none it changes nothing.
-        let Some(p) = ce::linked::part_of(self.f, self.prog, e.src, &p)
-            .and_then(|p| chosen::part_of(self.f, e.src, &p))
+        // CR 607.2a, 607.2d, 613.1d-f, 613.4b: resolve linked/choice parts once.
+        let Some((p, prot_marks)) = ce::linked::part_of(self.f, self.prog, e.src, &p)
+            .and_then(|p| chosen::resolve_part(self.f, e.src, &p))
         else {
             derive::put(self.started, e.effect as usize, true);
             return Ok(());
@@ -456,7 +457,8 @@ impl Walk<'_, '_> {
             matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::PROTECTION != 0;
         let walk =
             matches!(p.op, Op::AddKeywords | Op::RemoveKeywords) && p.arg & kw::LANDWALK != 0;
-        let p = &p;
+        let pr = prot.then_some((p.op, p.arg, prot_marks));
+        let wk = walk.then_some((p.op, p.arg));
         for o in derive::members(mem) {
             let Some(x) = self.walk.get_mut(o) else {
                 continue;
@@ -465,17 +467,14 @@ impl Walk<'_, '_> {
                 (Op::Copy, Some(r)) => copy::apply(self.prog, self.f, (Some(o), x), r),
                 (Op::Copy, None) => {}
                 (Op::SetTypes | Op::RemoveTypes, _) => {
-                    apply(p, x, (ctl, self.f.left), regs);
+                    apply(&p, x, (ctl, self.f.left), regs);
                     subtype::retain_fitting(self.prog, x, types(x));
                 }
                 (op, _) if subtype::is_op(op) => {
-                    subtype::apply(self.prog, x, &subtype::with_regs(p, regs))?;
+                    subtype::apply(self.prog, x, &subtype::with_regs(&p, regs))?;
                 }
-                _ => apply(p, x, (ctl, self.f.left), regs),
+                _ => apply(&p, x, (ctl, self.f.left), regs),
             }
-            // In this member's walk order, so a grant applied after a
-            // removal stays and one before it is dropped (113.10b, 113.10c).
-            let (pr, wk) = (prot.then_some((p.op, p.arg)), walk.then_some((p.op, p.arg)));
             granted::record(self.grants, o, grants, pr, wk)?;
         }
         derive::put(self.started, e.effect as usize, true);
