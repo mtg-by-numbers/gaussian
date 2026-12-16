@@ -212,3 +212,39 @@ fn modal_and_reflexive_triggers_any_number_compile_and_x_refuses() {
     assert_eq!(row.triggers.iter().find(|t| t.targets.len() == 8).unwrap().up_to, 0xFEFF);
     assert!(compile(&refl(r#"{"Exactly":{"kind":"AnnouncedX","args":null}}"#)).is_err());
 }
+
+/// CR 601.2c: a word's total cap becomes the row's `Program::target_totals`
+/// entry, its mask the word's targets; a cap over targets that are not all
+/// optional places of one word is refused, never dropped.
+#[test]
+fn a_word_total_cap_compiles_to_a_totals_row() {
+    use gx_ir::{card::Card, effect::{TargetBase, TargetTotal, TotalCap, TotalProp}, filter::CardType};
+    use gx_prog::spell as sp;
+
+    let f = Filter::Type(CardType::Creature);
+    let mk = |kind| Target { kind, filter: f.clone(), players: Players::All };
+    let spread: Vec<_> = (0..8u8)
+        .map(|k| mk(TargetKind::UpTo(TargetBase::Object(Zone::Battlefield), k)))
+        .collect();
+    let cap = TargetTotal { start: 0, places: 8, prop: TotalProp::Power, cap: TotalCap::Fixed(10) };
+    let card = |targets: Vec<Target>, totals| Card {
+        types: vec![CardType::Sorcery],
+        abilities: vec![gx_ir::ability::Ability::Spell(Body {
+            targets,
+            effects: vec![Effect::Tap(word(8))],
+            totals,
+            ..Default::default()
+        })],
+        ..Default::default()
+    };
+    let row = layout::compile(&card(spread.clone(), vec![cap]), &Subtypes::default()).unwrap();
+    assert_eq!(
+        row.totals,
+        [sp::TargetTotal { mask: 0xFF, prop: sp::TotalProp::Power, cap: sp::TotalCap::Fixed(10) }]
+    );
+    let x = TargetTotal { cap: TotalCap::X, prop: TotalProp::ManaValue, ..cap };
+    let row = layout::compile(&card(spread, vec![x]), &Subtypes::default()).unwrap();
+    assert_eq!(row.totals[0].cap, sp::TotalCap::CastX);
+    let plain = vec![mk(TargetKind::Object(Zone::Battlefield)); 8];
+    assert!(layout::compile(&card(plain, vec![cap]), &Subtypes::default()).is_err());
+}

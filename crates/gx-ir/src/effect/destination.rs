@@ -42,4 +42,7 @@ pub enum Destination {
     /// chooses an artifact card in their graveyard; put that card onto the
     /// battlefield under your control". Only a `ChooseCards` names it.
     BattlefieldYours,
+    // #5152 (D-LABEL append)
+    /// Its owner's library, on the bottom in a random order (CR 401.4, 400.3).
+    LibraryBottomRandom,
 }

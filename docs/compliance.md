@@ -290,6 +290,8 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   `hold`, another `assign`, or another non-priority decision stops it;
 - `cast prepared $x` casts the copy of the prepared permanent's prepare spell (CR 723.3c); a permanent with no copy is an illegal case;
 - an empty pick list (`[]`) declines an open yes/no choice (`Topic::YesNo`);
+- `true` or `false` at an optional replacement that offers a decline (a dredge, CR 702.52a) applies its first entry or declines it;
+- `choose ... = division [T:n, ...]` names a divided trigger's targets in order, then each share the engine asks for (CR 601.2d, 603.3d); `division []` names none; `dungeon "NAME"` stays unsupported (`engine:dungeon-not-lowered`: no dungeon lowers yet, CR 701.49);
 - `payment auto`, `payment cancel`, `payment commit` and `payment spend <colour>` drive open
   resolution payment asks (`kind::PAY`), floating-pool spends and `Topic::Mana` closes
   (`DONE` and `ABANDON`); sub-forms the engine does not drive yet stay refused under specific

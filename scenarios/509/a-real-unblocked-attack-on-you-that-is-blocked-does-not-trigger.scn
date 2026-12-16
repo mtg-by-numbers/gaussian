@@ -1,0 +1,55 @@
+# The real artifact (Oracle id 98492d7d-3b9e-4ae1-ac45-1b508d6d2670) waits for attackers
+# of its controller that no creature blocks (CR 509.1h, 508.3f). p2 attacks p1 and
+# p1 blocks the attacker: nothing triggers, p2 draws nothing and p1 keeps the artifact.
+scenario a-real-unblocked-attack-on-you-that-is-blocked-does-not-trigger
+cites 509.3g 508.3f
+source cr-rule 509.3g
+seats 4
+format commander
+tag combat trigger oracle multiplayer
+def "Prize Gem" oracle 98492d7d-3b9e-4ae1-ac45-1b508d6d2670
+def "Ash Bear" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Prize Gem" as @gem
+card p1 battlefield "Field Hound" as @h
+card p2 battlefield "Ash Bear" as @a
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 begin-combat number 3
+priority p2
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack @a p1
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p1 blockers blockers
+
+[actions]
+p1 block @h @a
+
+[expect]
+blocked @a
+events TriggerPend 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+events TriggerPend 0
+count p2 hand 0
+controller @gem p1

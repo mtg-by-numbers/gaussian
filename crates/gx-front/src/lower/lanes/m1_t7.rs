@@ -25,8 +25,9 @@ use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
 use gx_ir::library::{Library, PlayUntil};
+use gx_ir::rule::Rule;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`). Every kind
 /// it meets is already lowered by the shared families; this lane adds one
@@ -166,6 +167,71 @@ fn target_card(p: &Value) -> Result<ObjRef, String> {
     }
 }
 
+/// Whether `p` is the controller's graveyard as a `Zone` object set:
+/// `cards` is `Zone(Card, Players(One(Affected | AbilityController), Graveyard))`,
+/// `action` is `CastSpell`, and `origins` is `["Graveyard"]` (CR 601.3, 611.2a,
+/// 611.2c). Lowers to [`Effect::TurnRule`] with [`Rule::CastFromGraveyard`],
+/// combining the card-set filter and the permission filter.
+fn graveyard_set(a: &Value, p: &Value) -> Option<Result<Effect, String>> {
+    if p.get("action").and_then(Value::str) != Some("CastSpell")
+        || !matches!(
+            p.get("origins").and_then(Value::arr),
+            Some([Value::Str(z)]) if z == "Graveyard"
+        )
+    {
+        return None;
+    }
+    let cards = p.get("cards")?;
+    if kind(cards) != Some("Zone") {
+        return None;
+    }
+    if let Err(e) = super::super::statics::check_keys(
+        a,
+        &[
+            "kind",
+            "affected",
+            "changes",
+            "duration",
+            "evaluation",
+            "source",
+        ],
+    ) {
+        return Some(Err(e));
+    }
+    if super::super::statics::check_keys(p, &["action", "cards", "filter", "origins"]).is_err() {
+        return None;
+    }
+    let z = args(cards);
+    if kind(z) != Some("Card")
+        || super::super::statics::check_keys(z, &["kind", "scope", "filter"]).is_err()
+    {
+        return None;
+    }
+    let [(sk, sv)] = z.get("scope")?.obj()? else {
+        return None;
+    };
+    if sk != "Players"
+        || super::super::statics::check_keys(sv, &["players", "zone"]).is_err()
+        || sv.get("zone").and_then(Value::str) != Some("Graveyard")
+    {
+        return None;
+    }
+    let players = sv.get("players")?;
+    if kind(players) != Some("One")
+        || !matches!(kind(args(players)), Some("Affected" | "AbilityController"))
+    {
+        return None;
+    }
+    let cf = super::super::filter::filter(z.get("filter").unwrap_or(&Value::Null));
+    let pf = super::super::filter::filter(p.get("filter").unwrap_or(&Value::Null));
+    let filter = match (cf, pf) {
+        (Ok(Filter::Any), Ok(f)) | (Ok(f), Ok(Filter::Any)) => f,
+        (Ok(l), Ok(r)) => Filter::AllOf(vec![l, r]),
+        (Err(e), _) | (_, Err(e)) => return Some(Err(e)),
+    };
+    Some(Ok(Effect::TurnRule(Rule::CastFromGraveyard(filter))))
+}
+
 /// One `Operation` by kind: `CreateContinuousEffect` over one cast
 /// permission is this lane's, else today's lowering and refusal.
 fn cast_permit(k: &str, a: &Value) -> Answer<Effect> {
@@ -178,6 +244,9 @@ fn cast_permit(k: &str, a: &Value) -> Answer<Effect> {
     }
     if until != PlayUntil::ThisTurn {
         return None;
+    }
+    if let Some(res) = graveyard_set(a, p) {
+        return Some(res);
     }
     Some(target_card(p).map(Effect::MayCastThisTurn))
 }

@@ -1,0 +1,59 @@
+//! Pure game-state [`Cond`] evaluation over `&View` (`gx-core::replace::program_filter`; CR 614.1, 615.1, 611.3a).
+
+use super::{
+    compare, life, max_speed_holds, monarch_row, obj_matches, opponents, renowned_row, some_player,
+    tally,
+};
+use gx_prog::filter::FilterCx;
+use gx_prog::spell::{Cond, cond};
+use gx_state::event::EmitStore;
+use gx_view::derive::{Program, View};
+
+pub(crate) fn holds_view<G: EmitStore + ?Sized>(
+    g: &mut G,
+    v: &View<'_>,
+    prog: &dyn Program,
+    c: &Cond,
+    ctl: u8,
+    source: u32,
+) -> bool {
+    let att = c.filter.reads_attached() || c.kind == cond::ATTACHED;
+    let attached = if att {
+        super::super::attached_of(g.regions().slots, source)
+    } else {
+        0
+    };
+    let mut cx = FilterCx {
+        controller: ctl,
+        source,
+        attached,
+        protector: crate::chosen::protector_cx(g, &c.filter, source),
+        mark: crate::target::mark_of(g, &c.filter, source),
+        ..FilterCx::default()
+    };
+    if c.filter.reads_chosen() {
+        crate::chosen::fill_cx(g, &mut cx);
+    }
+    match c.kind {
+        cond::NONE => true,
+        cond::COUNT => compare(tally(g, v, prog, &c.filter, &cx, false), c.cmp, c.value),
+        cond::SOURCE => obj_matches((g, v, prog), (source, &c.filter, &cx), true),
+        cond::ATTACHED => {
+            attached != 0 && obj_matches((g, v, prog), (attached, &c.filter, &cx), false)
+        }
+        cond::SUM_POWER_AT_LEAST => {
+            compare(tally(g, v, prog, &c.filter, &cx, true), c.cmp, c.value)
+        }
+        cond::LIFE => life(g, v, c, ctl, None),
+        cond::LOWEST_LIFE => some_player::lowest_life(g, c),
+        cond::OPPONENTS => compare(opponents(g, ctl), c.cmp, c.value),
+        cond::MONARCH => monarch_row(g, ctl),
+        cond::RENOWNED => renowned_row(g, source, c),
+        cond::TURN_HISTORY => c.tally_id().is_some_and(|id| {
+            gx_prog::spell::tally::assert_read(prog.tally_reads(), id);
+            some_player::turn_history(g, c, ctl, id)
+        }),
+        cond::MAX_SPEED => max_speed_holds(g, v, c, ctl, None),
+        _ => false,
+    }
+}

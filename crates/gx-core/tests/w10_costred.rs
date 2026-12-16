@@ -72,7 +72,7 @@ fn spells(types: u16, colours: u8) -> Filter {
     f.with_reads()
 }
 
-fn modifier(flags: u8, pips: Pips, filter: Filter) -> CostMod {
+fn modifier(flags: u16, pips: Pips, filter: Filter) -> CostMod {
     CostMod {
         flags,
         pips,

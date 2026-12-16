@@ -160,12 +160,17 @@ const UNFILLED: u16 = gx_prog::filter::needs::EVENT_GROUP
 pub struct ProgFilters<'a> {
     st: &'a Subtypes,
     rows: &'a mut Vec<gx_prog::filter::Filter>,
+    conds: Option<&'a mut Vec<(gx_prog::spell::Cond, u16)>>,
 }
 
 impl<'a> ProgFilters<'a> {
     /// A builder appending to `rows`, filters read through the subtype numbering `st`.
     pub fn new(st: &'a Subtypes, rows: &'a mut Vec<gx_prog::filter::Filter>) -> Self {
-        Self { st, rows }
+        Self {
+            st,
+            rows,
+            conds: None,
+        }
     }
 
     /// The code of `f` as an entry's affected or source filter: any filter is
@@ -677,6 +682,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         } => prevent_then(*you, *dk, *then)?,
         Repl::PreventDamageFrom { .. } => return from::row(r, out, pf),
         Repl::OnYourTurn(inner) => return turn::on_your_turn(inner, out, pf),
+        Repl::When { cond, repl } => return turn::when_cond(cond, repl, out, pf),
         Repl::PreventCombatDamageToSelf => ReplDef {
             kind: kind::DAMAGE_DEALT,
             zq: 0,

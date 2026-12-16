@@ -281,10 +281,6 @@ fn ordered_answers_read_empty_targets_and_ordinals() {
         refused("", "A choose for $x choice 0 = ordered \"text\";"),
         (Code::Unsupported, "action:choose-form")
     );
-    assert_eq!(
-        refused("", "A choose for $x choice 0 = division [$a:1];"),
-        (Code::Unsupported, "action:choose-form")
-    );
 }
 
 #[test]
@@ -514,6 +510,36 @@ fn begin_cast_and_word_lists_read() {
     );
     assert_eq!(
         refused("", "A choose for $s choice 0 = dungeon \"x\";"),
+        (Code::Unsupported, "engine:dungeon-not-lowered")
+    );
+    assert_eq!(
+        refused("", "A choose for $s choice 0 = component \"x\";"),
         (Code::Unsupported, "action:choose-form")
+    );
+}
+
+#[test]
+fn a_division_reads_its_shares_in_order() {
+    let c = read(&case(
+        &format!("card oracle \"{ID1}\" as $s {{ owner = A; zone = hand; }}"),
+        "A choose for $s choice 0 = division [$s: 1, B:2];\nA choose for $s choice 0 = division [];",
+    ))
+    .expect("reads");
+    assert_eq!(
+        c.actions,
+        [
+            Act::ChooseDivision {
+                by: 0,
+                shares: vec![(Target::Object("s".into()), 1), (Target::Player(1), 2)],
+            },
+            Act::ChooseDivision {
+                by: 0,
+                shares: Vec::new()
+            },
+        ]
+    );
+    assert_eq!(
+        refused("", "A choose for $s choice 0 = division [$s];"),
+        (Code::Unsupported, "action:choose-division")
     );
 }

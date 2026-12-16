@@ -40,6 +40,9 @@ group! {
     /// "If a creature an opponent controls would die, exile it instead" compiles as
     /// the nontoken-only row: an opponent's token dies as usual (wrong, CR 614.1a, 700.4).
     DiesRiderSparesTokens,
+    /// A conditional battlefield replacement skips its condition gate and applies
+    /// unconditionally (wrong, CR 615.1, 611.3a).
+    ReplCondGateIgnored,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -53,6 +56,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReplDamagePairUnfilled, "repl-damage-pair-unfilled"),
     (M::ReplUntappedIgnored, "repl-untapped-ignored"),
     (M::ReplTurnGateIgnored, "repl-turn-gate-ignored"),
+    (M::ReplCondGateIgnored, "repl-cond-gate-ignored"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -147,6 +151,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.1c"],
         &["a-real-creature-makes-your-lands-enter-untapped"],
     ),
+    (
+        M::ReplCondGateIgnored,
+        &["615.1"],
+        &["a-real-pilot-prevents-damage-only-while-an-artifact-creature-you-control-attacks"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -172,6 +181,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReplUntappedIgnored, "gx-core::replace::zone_redirect"),
     (M::ReplTurnGateIgnored, "gx-core::replace::program_filter"),
     (M::DiesRiderSparesTokens, "gx-compile::replace"),
+    (M::ReplCondGateIgnored, "gx-core::replace::program_filter"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is

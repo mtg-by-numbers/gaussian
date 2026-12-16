@@ -65,19 +65,16 @@ pub(crate) fn ability_row(
         Some(cond) => legs.push(parts::act_cond(cond, st)?),
         None => {}
     }
+    let once = |kind| spell::Leg {
+        kind,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    };
     if limits.once_each_turn && !crate::toggle::on("once-per-turn-dropped") {
-        legs.push(spell::Leg {
-            kind: spell::leg::ONCE_PER_TURN,
-            n: 1,
-            filter: gx_prog::filter::Filter::ANY,
-        });
+        legs.push(once(spell::leg::ONCE_PER_TURN));
     }
     if limits.once {
-        legs.push(spell::Leg {
-            kind: gx_prog::spell_legs::ONCE_EVER,
-            n: 1,
-            filter: gx_prog::filter::Filter::ANY,
-        });
+        legs.push(once(gx_prog::spell_legs::ONCE_EVER));
     }
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
     let paid = paid::mark(cost, body, &mut legs)?;
@@ -137,6 +134,7 @@ pub(crate) fn ability_row(
         sorcery: limits.sorcery,
         any_player: limits.any_player,
         counts: upto::ability_counts(body, &legs)?,
+        totals: upto::totals(body)?,
         count_read: c.count_read,
         divide: upto::divide(body)?,
         legs,
@@ -359,10 +357,7 @@ pub(super) fn abilities<'a>(
             Ability::Prototype { .. } | Ability::ColourIndicator(_) => {}
             // CR 903.3a: read by the deck check (`identity::deck_facts`) only.
             Ability::CanBeCommander | Ability::DeckCopies(_) => {}
-            Ability::Replacement(r) => {
-                let mut pf = crate::replace::ProgFilters::new(st, &mut row.repl_filters);
-                crate::replace::row(r, &mut row.repl, &mut pf)?;
-            }
+            Ability::Replacement(r) => repl_row(r, st, row)?,
             Ability::CantBeCountered => row.cant_be_countered = true, // CR 101.2
             Ability::TriggersAgain(x) => super::again::row(x, st, &mut row.again)?,
             // CR 723.3a: the entry row carries it (`gx_prog::enter::Entry::prepared`).
@@ -375,6 +370,13 @@ pub(super) fn abilities<'a>(
     row.effects.abilities = ea;
     trig.finish(row);
     Ok(spell_body)
+}
+
+/// Compiles a replacement or prevention ability onto `row` (CR 614.1, 615.1).
+fn repl_row(r: &gx_ir::ability::Repl, st: &Subtypes, row: &mut Row) -> Result<(), Refusal> {
+    let mut pf =
+        crate::replace::ProgFilters::with_conds(st, &mut row.repl_filters, &mut row.repl_conds);
+    crate::replace::row(r, &mut row.repl, &mut pf)
 }
 
 /// Links a face's `ExertedAsAttacks` trigger index onto its preceding

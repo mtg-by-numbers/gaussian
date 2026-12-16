@@ -29,6 +29,7 @@ gx_tests(
     lib = ":gx_compile",
     card_data = [
         "finish_decks_095",
+        "attack_unblocked",
         "predefined_tokens",
         "put_then_change_cards",
         "flush_pool",
@@ -101,6 +102,7 @@ gx_tests(
     ],
     census_data = [
         "finish_decks_095",
+        "attack_unblocked",
         "put_then_change_cards",
         "choose_may_obj_loop",
         "choose_objects_shapes",

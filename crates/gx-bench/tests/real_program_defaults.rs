@@ -26,6 +26,7 @@ const MACROS: &[(&str, &str)] = &[
     ("mode_methods", include_str!("../src/real/modal.rs")),
     ("typed_methods", include_str!("../src/real/mana.rs")),
     ("madness_methods", include_str!("../src/real/casting.rs")),
+    ("count_methods", include_str!("../src/real/upto.rs")),
 ];
 
 /// The defaulted methods `RealBook` leaves at the default, each with why that is right.

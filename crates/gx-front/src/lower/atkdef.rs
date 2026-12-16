@@ -23,30 +23,37 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::ability::TriggerEvent;
-use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
 
 /// The parser kinds this family lowers (joined to `super::lowered`). The two
 /// `AttackDefenders` kinds of a `CombatCost` are the `rule` family's; here
 /// they are read in the event position.
-pub const KINDS: &[&str] = &["EventSpec::Attack"];
+pub const KINDS: &[&str] = &["EventSpec::Attack", "EventSpec::AttackUnblocked"];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "atkdef/5";
+pub const VERSION: &str = "atkdef/6";
 
 /// The keys an `Attack` event reads; any other non-inert key refuses
 /// (`shape:attack key`).
 const KEYS: [&str; 3] = ["attackers", "by", "defenders"];
 
+/// [`IN_BODY`]: no batched attack trigger.
+const NONE: u8 = 0;
+/// [`IN_BODY`]: a batched attack-defender trigger.
+const DEFENDER: u8 = 1;
+/// [`IN_BODY`]: a batch of attackers no creature blocks (CR 509.1h, 603.2c).
+const UNBLOCKED: u8 = 2;
+
 std::thread_local! {
     /// Whether the ability being lowered is a batched attack-defender trigger
     /// (CR 508.3a, 603.2c): read only by `ControllerOf(EventSubject)`.
-    static IN_BODY: Cell<bool> = const { Cell::new(false) };
+    static IN_BODY: Cell<u8> = const { Cell::new(NONE) };
 }
 
 /// Restores the previous [`IN_BODY`] flag when dropped, so an early `?` return
 /// cannot leave it set for the next ability.
-struct InBodyGuard(bool);
+struct InBodyGuard(u8);
 
 impl Drop for InBodyGuard {
     fn drop(&mut self) {
@@ -60,10 +67,18 @@ impl Drop for InBodyGuard {
 /// through [`super::evsubj`] instead so controller is read at resolution time
 /// (CR 608.2h).
 pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
-    let on = matches!(
-        event,
-        TriggerEvent::Batch(inner) if matches!(**inner, TriggerEvent::AttacksDefender { .. })
-    );
+    let on = match event {
+        TriggerEvent::Batch(inner) => match **inner {
+            TriggerEvent::AttacksDefender { .. } => DEFENDER,
+            TriggerEvent::AttacksUnblocked(_) => UNBLOCKED,
+            _ => NONE,
+        },
+        // The wrong lowering of `unblocked` keeps the body of the batch.
+        TriggerEvent::AttacksUnblocked(_) if crate::toggle::on("unblocked-batch-per-attacker") => {
+            UNBLOCKED
+        }
+        _ => NONE,
+    };
     let _guard = InBodyGuard(IN_BODY.with(|c| c.replace(on)));
     f()
 }
@@ -72,12 +87,69 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
 /// `ControllerOf(EventSubject)` is the attacking player
 /// ([`PlayerRef::ActivePlayer`]).
 pub fn reads_event_subject() -> bool {
-    IN_BODY.with(Cell::get)
+    IN_BODY.with(Cell::get) != NONE
+}
+
+/// Whether the body being lowered is a batch of unblocked attackers' (CR 509.1h,
+/// 603.2c): the batch names no player, so "that player", the attackers' one
+/// controller, is the active player (CR 508.1).
+pub fn reads_attacking_player() -> bool {
+    IN_BODY.with(Cell::get) == UNBLOCKED
 }
 /// The event an `EventSpec` `v` of kind `Attack` lowers to, or `None` for
 /// today's `EventSpec::Attack` refusal (`super::ability::trigger_event`).
 pub fn event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    if let Some(a) = v.get("AttackUnblocked") {
+        return Some(unblocked(a));
+    }
     Some(attack(v.get("Attack")?))
+}
+
+/// A batch of creatures that attack the controller and are left unblocked (CR
+/// 508.1b, 509.1h, 603.2c): one trigger for the declaration of blockers when at
+/// least one attacker of `defenders` is left unblocked. A count above one, a planeswalker
+/// defender set or a defender other than the controller refuses.
+fn unblocked(a: &Value) -> Result<TriggerEvent, Refusal> {
+    for (k, x) in a.obj().unwrap_or(&[]) {
+        if !["attackers", "count", "defenders"].contains(&k.as_str())
+            && !super::statics::is_inert(x)
+        {
+            return Err(shape("attack unblocked key"));
+        }
+    }
+    let one = match field(a, "count").arr() {
+        Some([cmp, n]) => {
+            cmp.str() == Some("GreaterOrEqual")
+                && kind(n) == Some("Constant")
+                && args(n).int() == Some(1)
+        }
+        _ => false,
+    };
+    if !one {
+        return Err(shape("attack unblocked count"));
+    }
+    let Some([(k, set)]) = field(a, "defenders").obj() else {
+        return Err(shape("attack unblocked defenders"));
+    };
+    if k != "Players" || player_set(set)? != PlayerSet::One(PlayerRef::You) {
+        return Err(shape("attack unblocked defenders"));
+    }
+    // CR 508.1b: a creature attacks one player, so attacking you is that seat.
+    let attacking = if crate::toggle::on("unblocked-batch-any-defender") {
+        Filter::Any
+    } else {
+        Filter::AttackingPlayer(Relation::You)
+    };
+    let each = TriggerEvent::AttacksUnblocked(Filter::AllOf(vec![
+        filter(field(a, "attackers"))?,
+        attacking,
+    ]));
+    // Wrong lowering (scenario mutant): one trigger for each unblocked attacker.
+    Ok(if crate::toggle::on("unblocked-batch-per-attacker") {
+        each
+    } else {
+        TriggerEvent::Batch(Box::new(each))
+    })
 }
 
 /// The source's own attack at "a player with the most life" (CR 702.105a,

@@ -116,6 +116,7 @@ pub const fn bits(x: &Rule) -> Option<u16> {
         | Rule::ExtraLands(_)
         | Rule::Hexproof
         | Rule::FlashSpells(_)
+        | Rule::CastFromGraveyard(_)
         | Rule::UntapEachOtherStep => return None,
     })
 }

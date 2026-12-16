@@ -1,0 +1,54 @@
+# Four seats. Real creature (4884ad6c): tap exiles 6, casts Vehicle/artifact creature, bottoms rest (CR 608.2g, 401.4).
+scenario a-real-pilot-taps-to-exile-six-cast-an-artifact-creature-and-bottom-the-rest
+cites 608.2g
+source cr-rule 608.2g
+seats 4
+format commander
+tag trigger exile cast resolve oracle multiplayer
+def "Stand-in Pilot" oracle 4884ad6c-2290-44fc-ab9e-6e6b75b2d69a
+def "Stand-in Construct" oracle 2dfafd63-83fb-4783-8e12-30018680a905
+def "Stand-in Footman" oracle 0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb
+def "Stand-in Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Grove" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+[setup]
+card p1 battlefield "Stand-in Pilot" as @pilot
+card p1 battlefield "Stand-in Meadow" as @land
+card p1 library "Stand-in Construct" as @art
+card p1 library "Stand-in Footman" as @footman
+card p1 library "Stand-in Meadow" x 4
+card p1 library "Stand-in Grove" as @seventh
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+tape pick 5 0
+tape pick 4 0
+tape pick 3 0
+tape pick 2 0
+turn p1 begin-combat
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @pilot p3
+p1 activate @land
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @art exile
+zone @footman exile
+decision p1 choose
+offered choose @art
+not-offered choose @footman
+[actions]
+p1 choose @art
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @art battlefield
+zone @footman library
+library p1 @seventh

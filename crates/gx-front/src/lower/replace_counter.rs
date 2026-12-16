@@ -16,8 +16,8 @@
 use super::{Refusal, args, kind, replace, shape};
 use crate::json::Value;
 use gx_ir::ability::{Ability, Repl};
-use gx_ir::arith::History;
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::arith::{Expr, History};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop};
 use gx_ir::flow::Cond as FlowCond;
 use gx_ir::value::{Cmp, Value as Num};
 
@@ -108,7 +108,9 @@ pub fn conditional(x: &Value) -> Option<Result<Ability, Refusal>> {
     if let Some(one) = inner(x, exists_player) {
         return Some(entry_while(field(x, "condition"), one));
     }
-    let one = inner(x, has_counter)?;
+    let Some(one) = inner(x, has_counter) else {
+        return when_repl(x);
+    };
     let lowered = replace::ability(args(one))?;
     Some(lowered.and_then(|ab| match ab {
         Ability::Replacement(Repl::PreventDamageCounters {
@@ -141,4 +143,59 @@ pub(crate) fn lowers(mut a: &Value) -> bool {
         a = i;
     }
     kind(a) == Some("Conditional") && matches!(conditional(args(a)), Some(Ok(_)))
+}
+
+/// Whether `c` is a pure game-state test (no event subject or target; CR 614.1, 615.1, 611.3a).
+fn state_cond(c: &FlowCond) -> bool {
+    match c {
+        FlowCond::Compare(Num::Count(s), _, Num::Fixed(_))
+        | FlowCond::Compare(Num::Fixed(_), _, Num::Count(s)) => matches!(&**s, ObjSet::Zone { .. }),
+        FlowCond::Compare(Num::Expr(e), _, Num::Fixed(_))
+        | FlowCond::Compare(Num::Fixed(_), _, Num::Expr(e)) => matches!(
+            &**e,
+            Expr::TurnHistory(PlayerSet::One(PlayerRef::You), _)
+                | Expr::Life(PlayerRef::You)
+                | Expr::LowestLife
+                | Expr::Sum(Prop::Power, _)
+                | Expr::Of(_, ObjRef::Source)
+                | Expr::Players(PlayerSet::Opponents(PlayerRef::You))
+        ),
+        FlowCond::Is(ObjRef::Source | ObjRef::AttachedToSource, _)
+        | FlowCond::MaxSpeed(PlayerRef::You)
+        | FlowCond::Monarch(PlayerRef::You)
+        | FlowCond::Renowned => true,
+        FlowCond::Not(inner) => state_cond(inner),
+        _ => false,
+    }
+}
+
+/// A `Conditional` around one battlefield `Replacement` gated by [`state_cond`].
+fn when_repl(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let [one] = field(x, "then").arr()? else {
+        return None;
+    };
+    let other = field(x, "otherwise");
+    if kind(one) != Some("Replacement")
+        || field(args(one), "active").str() != Some("Battlefield")
+        || !(matches!(other, Value::Null) || other.arr().is_some_and(<[Value]>::is_empty))
+    {
+        return None;
+    }
+    let cond = crate::lower::flow::condition(field(x, "condition")).ok()?;
+    let Ok(Ability::Replacement(r)) =
+        replace::ability(args(one)).or_else(|| super::lanes::ability(one))?
+    else {
+        return None;
+    };
+    let ok = state_cond(&cond)
+        && !matches!(
+            r,
+            Repl::SelfToLibraryShuffled { .. } | Repl::When { .. } | Repl::OnYourTurn(_)
+        );
+    ok.then(|| {
+        Ok(Ability::Replacement(Repl::When {
+            cond: Box::new(cond),
+            repl: Box::new(r),
+        }))
+    })
 }

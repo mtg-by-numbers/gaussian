@@ -177,6 +177,15 @@ pub fn filter(rows: &[Row], card: u16, k: u16) -> Option<&gx_prog::filter::Filte
         .and_then(|r| r.repl_filters.get(usize::from(k)))
 }
 
+/// Conditional replacement row `k` of card id `card` (`Program::repl_cond`).
+pub fn cond(rows: &[Row], card: u16, k: u16) -> Option<(&gx_prog::spell::Cond, u16)> {
+    usize::from(card)
+        .checked_sub(1)
+        .and_then(|i| rows.get(i))
+        .and_then(|r| r.repl_conds.get(usize::from(k)))
+        .map(|(c, a)| (c, *a))
+}
+
 /// Maps each ability or trigger row's created definitions, returning an empty
 /// vector when no row on the face creates one.
 fn created_list<'a>(

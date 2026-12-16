@@ -5,6 +5,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `LookTake { n, pick, upto, reveal, to, tapped }` | `TAKE_TOP s1, ctx.controller, #n`; a `LOOK_AT` of each, one batch; `LOAD rK, #upto \| 0x8000`; `SEARCH rK, #pick, ctx.controller` (the look's choice among `s1`, into `s0`); `SET_OP s1, s0, #3`; a `REVEAL` of each pick, one batch, when `reveal`; the picks to `to`; `MOVE_SET s1, #1024, #0` | 701.20e, 701.20a, 401.4 |
+//! | `LookTake { to: BattlefieldAttacking, .. }` | the same, the picks put one at a time: `PUT_ONTO_BATTLEFIELD r, ctx.controller, #tapped` then `ENTER_ATTACKING r, <the source's defending seat>` | 508.4, 508.3a, 506.3 |
 //! | `RevealUntil { filter, to, tapped }` | `SET_OP s1, s1, #0` (the set starts empty); `LOAD rI, #256`; `MUL rI, rI, #256` (the one-card flag, bit 16); loop: `ADD rI, rI, #1`; `TAKE_TOP s0, ctx.controller, rI` (the card at that depth); `FOR_EACH_IN rC, s0, #end` (none left: the library is done); `REVEAL rC, #255`; `SET_ADD s1, rC, #0`; `TEST rT, #filter, rC`; `JUMP_IF_NOT rT, #loop`; `SET_ADD s1, rC, #1`; it to `to`; end: `MOVE_SET s1, #1024, #0` | 701.20a, 401.4 |
 //! | `RevealFound(0)` | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; `REVEAL r, #255`; `NEXT`; `BATCH_CLOSE` | 701.20a |
 //!
@@ -31,11 +32,11 @@
 //! routine that runs the same reveal-until twice (a seat loop) would carry the
 //! first run's cards into the second.
 
-use super::super::{Compiled, Text, filter_ref_regs};
+use super::super::{Compiled, Text, filter_ref_regs, player};
 use super::{put_found, searched};
 use crate::filter::Refusal;
 use gx_ir::effect::Destination;
-use gx_ir::filter::PlayerRef;
+use gx_ir::filter::{ObjRef, PlayerRef};
 use gx_ir::library::{Dest, Library};
 use gx_ir::value::Value;
 
@@ -148,9 +149,50 @@ pub(super) fn take(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         if *reveal {
             each_in(0, r, &format!("REVEAL {{o}}, #{ALL}"), t);
         }
-        put_found(*to, *tapped, "ctx.controller", Some(r), t)?;
+        if *to == Dest::BattlefieldAttacking {
+            put_attacking(*tapped, r, c, t)?;
+        } else {
+            put_found(*to, *tapped, "ctx.controller", Some(r), t)?;
+        }
     }
     random_bottom(t);
+    Ok(())
+}
+
+/// Puts each taken card onto the battlefield and, as it arrives, onto the attack
+/// at the source's defending player, the player the event names (CR 508.4,
+/// 508.3a, 506.3): `PUT_ONTO_BATTLEFIELD` leaves the new object in its register.
+fn put_attacking(tapped: bool, r: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if !c.adds.is_empty() || t.batched {
+        return Err("engine:put attacking in a mana ability or batch".into());
+    }
+    let mark = t.next;
+    let at = PlayerRef::DefendingPlayerOf(ObjRef::Source);
+    let seat = player(&at, t)?;
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!(
+        "PUT_ONTO_BATTLEFIELD r{r}, ctx.controller, #{}",
+        u8::from(tapped)
+    ));
+    if crate::toggle::on("look-put-attacking-not-attacking") {
+        // Wrong compile (scenario mutant, CR 508.4): the card enters and is
+        // never put onto the attack.
+    } else if crate::toggle::on("look-put-attacking-asks-defender") {
+        // Wrong compile (scenario mutant, CR 508.4): the controller picks the
+        // defender, as for a put with no player named.
+        t.lines.push(format!("ENTER_ATTACKING r{r}, {seat}"));
+        t.lines.push(format!("RESELECT r{r}, #0"));
+    } else {
+        t.lines.push(format!("ENTER_ATTACKING r{r}, {seat}"));
+    }
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s0, #{end}");
+    }
+    t.release(mark, c);
+    t.found_live = false;
     Ok(())
 }
 
@@ -176,7 +218,10 @@ pub(super) fn until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         ),
         Dest::Zone(Destination::Hand) => "MOVE {o}, #1, #0".into(),
         Dest::Zone(Destination::Graveyard) => "MOVE {o}, #3, #0".into(),
-        Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed | Dest::Zone(_) => {
+        Dest::BattlefieldUnderOwner
+        | Dest::BattlefieldTransformed
+        | Dest::BattlefieldAttacking
+        | Dest::Zone(_) => {
             return Err("engine:put zone".into());
         }
     };

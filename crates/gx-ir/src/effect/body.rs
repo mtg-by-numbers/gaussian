@@ -41,6 +41,43 @@ pub struct Body {
     /// (CR 603.1a, 101.2): it works while the ability is on the stack, so a
     /// counter effect leaves it there. `false` for an ability that can be.
     pub cant_be_countered: bool,
+    // #5754
+    /// The caps on the sum of one characteristic over a word of `targets`
+    /// ("any number of target ... with total mana value 6 or less", CR 601.2c);
+    /// the announce step keeps the chosen targets within each. Empty for none.
+    pub totals: Vec<TargetTotal>,
+}
+
+/// A characteristic a [`TargetTotal`] sums (CR 202.3, 208.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TotalProp {
+    /// Mana value.
+    ManaValue,
+    /// Power.
+    Power,
+}
+
+/// The bound of a [`TargetTotal`] (the sum is at most the cap).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TotalCap {
+    /// A number written on the card.
+    Fixed(u16),
+    /// The X announced with the spell or ability, or the source's cast X for a
+    /// triggered ability (CR 107.3a, 107.3m).
+    X,
+}
+
+/// "Total `prop` N or less" over the `places` targets from `start` (CR 601.2c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TargetTotal {
+    /// The word's first target.
+    pub start: u8,
+    /// The places it spreads over.
+    pub places: u8,
+    /// What is summed.
+    pub prop: TotalProp,
+    /// The most the sum may be.
+    pub cap: TotalCap,
 }
 
 /// A target word spread over `places` optional targets from `start` of which

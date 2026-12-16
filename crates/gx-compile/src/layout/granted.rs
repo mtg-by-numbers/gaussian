@@ -295,6 +295,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         modes,
         mode_targets,
         counts,
+        totals,
         count_read,
         divide,
         any_player,
@@ -314,6 +315,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && *modes == 0
         && mode_targets.is_empty()
         && *counts == 0
+        && totals.is_empty()
         && count_read.is_none()
         && *divide == 0
         && created.is_empty()

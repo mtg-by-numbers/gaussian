@@ -12,7 +12,9 @@
 //! (`shape:cost amount`), a `Reduce` that mixes coloured-only and other
 //! reductions (`shape:cost spill`), another cost part or symbol
 //! (`shape:cost increase`), other players (`PlayerSet::*`) and a static
-//! //! with several changes (`shape:cost changes`). Any other static, and any
+//! with several changes (`shape:cost changes`). A single reduction counted by
+//! a battlefield set (`CountObjects`) of "your" spells scales by it
+//! ([`Scale::PerCounted`], CR 601.2f, 118.7a). Any other static, and any
 //! other player rule, returns `None`: today's path and today's refusal.
 //!
 //! Spells that target objects (CR 115.1, 601.2c, 601.2f): the spell filter the
@@ -156,6 +158,16 @@ fn reductions(m: &Value) -> Result<(Pips, Scale, bool), Refusal> {
         counted?;
         return Ok((vec![(colour_of(r)?, 1)], Scale::PerCommanderCast, only));
     }
+    // CR 601.2f, 118.7a: "for each creature you control" scales one generic reduction.
+    if let [r] = reds
+        && let Some(set) = super::casting::reduce_by_count(r)
+    {
+        return Ok((
+            vec![(colour_of(r)?, 1)],
+            Scale::PerCounted(Box::new(set)),
+            only,
+        ));
+    }
     let mut out = Vec::new();
     for r in reds {
         let amt = r.get("amount").unwrap_or(&Value::Null);
@@ -263,7 +275,7 @@ fn lower_with(
         reductions(body)?
     };
     // The count is the controller's: "you" is the one caster it reads.
-    if scale == Scale::PerCommanderCast && who != Who::You {
+    if matches!(scale, Scale::PerCommanderCast | Scale::PerCounted(_)) && who != Who::You {
         return Err(shape("cost players"));
     }
     Ok(Ability::CostMod(Box::new(CostMod {

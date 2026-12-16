@@ -52,6 +52,40 @@ pub(in crate::lower) fn exiled_in_zone(
     Ok(Some(with(n, "args", with(a, "objects", marked))))
 }
 
+/// Marks `Transition(After, r)` (alone or inside `Matching`) in `PlayCards`'s `cards`
+/// when `r` names an earlier exile in `src[..limit]` (CR 400.7, 406.1, 608.2c, 608.2g).
+pub(in crate::lower) fn play_cards_exiled(src: &[Value], limit: usize, op: &Value) -> Swap<Value> {
+    if kind(op) != Some("PlayCards") {
+        return Ok(None);
+    }
+    let a = args(op);
+    let cards = a.get("cards").unwrap_or(&Value::Null);
+    let (wrapped, t) = match kind(cards) {
+        Some("Matching") => (true, args(cards).get("objects").unwrap_or(&Value::Null)),
+        Some("Transition") => (false, cards),
+        _ => return Ok(None),
+    };
+    let ok = kind(t) == Some("Transition")
+        && t.get(EFFECT).is_none()
+        && args(t).get("phase").and_then(Value::str) == Some("After");
+    let Some(r) = ok
+        .then(|| args(t).get("result").and_then(Value::int))
+        .flatten()
+    else {
+        return Ok(None);
+    };
+    let Some((idx, _)) = mover(src, limit, r, EXILERS)?.filter(|(_, ex)| exiles(ex)) else {
+        return Ok(None);
+    };
+    let m = with(t, EFFECT, Value::Int(idx));
+    let new_cards = if wrapped {
+        with(cards, "args", with(args(cards), "objects", m))
+    } else {
+        m
+    };
+    Ok(Some(with(op, "args", with(a, "cards", new_cards))))
+}
+
 /// Marks `InZone(Exile, Transition(After, r))` inside an `Optional` body when
 /// `nested[0]` is the matching `Move` to exile (compiled at outer effect index
 /// `base`, CR 400.7, 406.1, 608.2c, 608.2d).

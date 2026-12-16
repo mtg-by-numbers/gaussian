@@ -38,6 +38,12 @@ group! {
     /// ability's own source instead of the permanent chosen (wrong, CR
     /// 608.2c, 608.2d).
     PickedObjectIsTheSource,
+    /// A filtered cast from cards exiled by an earlier instruction drops the
+    /// card filter and offers any spell among them (wrong, CR 608.2g, 608.2d).
+    ExiledCastIgnoresFilter,
+    /// Moving the remaining exiled cards to the bottom of the library in a
+    /// random order puts them on top instead (wrong, CR 401.4, 608.2c).
+    ExiledRestTopOfLibrary,
 }
 
 const EXILER: &str = "a-real-exile-spell-has-the-creatures-controller-manifest";
@@ -64,6 +70,8 @@ const AMASS_DAMAGE: &str = "a-real-amass-army-deals-damage-equal-to-its-power-to
 const AMASS_MILL: &str = "a-real-amass-mills-a-player-as-many-cards-as-the-armys-power";
 const AMASS_GEAR: &str = "a-real-equipment-attaches-itself-to-the-army-it-amassed";
 const SPREE_PICK: &str = "a-real-spree-mode-chooses-a-creature-that-gains-indestructible";
+const PILOT_CAST: &str =
+    "a-real-pilot-taps-to-exile-six-cast-an-artifact-creature-and-bottom-the-rest";
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -96,6 +104,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &[GIANT, COPY, LESSER, AMASS_DAMAGE, AMASS_MILL, AMASS_GEAR, SPREE_PICK],
     ),
+    (M::ExiledCastIgnoresFilter, &["608.2g"], &[PILOT_CAST]),
+    (M::ExiledRestTopOfLibrary, &["608.2g"], &[PILOT_CAST]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -108,6 +118,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReturnedObjectIsTheOldOne, "gx-compile::routine::regs"),
     (M::HeldReturnedIsTheSource, "gx-compile::routine::delayed_trigger"),
     (M::PickedObjectIsTheSource, "gx-compile::routine::regs"),
+    (M::ExiledCastIgnoresFilter, "gx-compile::routine::reveal_top"),
+    (M::ExiledRestTopOfLibrary, "gx-compile::routine::mill_this_way"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -122,5 +134,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::ReturnedObjectIsTheOldOne => "returned-object-is-the-old-one",
         M::HeldReturnedIsTheSource => "held-returned-is-the-source",
         M::PickedObjectIsTheSource => "picked-object-is-the-source",
+        M::ExiledCastIgnoresFilter => "exiled-cast-ignores-filter",
+        M::ExiledRestTopOfLibrary => "exiled-rest-top-of-library",
     }
 }

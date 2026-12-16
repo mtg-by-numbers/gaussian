@@ -8,7 +8,8 @@
 //! | `Target { slot: s, index: i }` of that word | target `start(s) + i` | 115.1 |
 //! | such a word with the one constraint `DifferentFromTarget(s - 1)` ("up to two other targets"), the spec before it one plain target | its places start at 1, so the word continues target `s - 1`'s and none of its targets may be that target again | 115.3, 601.2c |
 //! | a spell's `TargetSpec` with `count: Exactly(AnnouncedX)`, `UpTo(AnnouncedX)` or `AnyNumber`, an object word with no chooser, constraints or division, no modes | the places the other targets leave of eight, each `TargetKind::UpTo(base, k)`, and for an X a `Body::counts` entry the announce step reads (min X for "X", none for "up to X"; max X) | 115.1d, 601.2c, 107.3a |
-//! | the same word on an activated ability (X announced with its cost), or "any number of" on a triggered one; "X" and "up to X" on a triggered ability are refused (its X is not announced) | 602.2b, 603.3d |
+//! | the same word on an activated ability (X announced with its cost), or "any number of" on a triggered one (two such words share the places the other targets leave, half each); "X" and "up to X" on a triggered ability are refused (its X is not announced) | 602.2b, 603.3d |
+//! | that "any number of" word with the one constraint "total mana value or power N or less" (N a number, or the cast X of the source) in a spell, activated or triggered ability with no modes, also under `Scoped` | spread as above, the constraint dropped and kept as a `Body::totals` row the announce step reads | 601.2c, 608.2b |
 //! | the same word on a target of a mode of a modal spell | spread as above inside the mode ([`spread_mode`]); the modes' targets stay concatenated in mode order | 700.2c, 601.2c |
 //!
 //! The word's specs stay one per target, so every later target and every
@@ -24,7 +25,7 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::shape;
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Body, TargetCount, TargetKind};
+use gx_ir::effect::{Body, TargetCount, TargetKind, TargetTotal};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Relation};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -88,37 +89,7 @@ fn fixed_multi(t: &Value) -> Option<i64> {
     .then_some(n)
 }
 
-/// How a variable-count word's number of targets is fixed (CR 601.2c, 107.3a).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::lower) enum Var {
-    /// "X target ...".
-    ExactX,
-    /// "up to X target ...".
-    UpToX,
-    /// "any number of target ...".
-    Any,
-}
-
-/// The variable count of target spec `t` (a plain object word: no chooser,
-/// constraint or division) that this lane lowers in a spell.
-pub(in crate::lower) fn variable(t: &Value) -> Option<Var> {
-    let c = t.get("count")?;
-    let x = |v: &Value| v.get("kind").and_then(Value::str) == Some("AnnouncedX");
-    let var = if c.str() == Some("AnyNumber") {
-        Var::Any
-    } else if c.get("Exactly").is_some_and(x) {
-        Var::ExactX
-    } else if c.get("UpTo").is_some_and(x) {
-        Var::UpToX
-    } else {
-        return None;
-    };
-    let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
-    let kind_ok = t.get("kind")?.get("Object").is_some()
-        || t.get("kind")?.str() == Some("DamageRecipient")
-        || (var == Var::Any && t.get("kind")?.str() == Some("Player"));
-    (kind_ok && plain("chooser") && plain("constraints") && plain("distribute")).then_some(var)
-}
+pub(in crate::lower) use crate::lower::total_word::{Var, total_of, variable, variable_with};
 
 fn any_numbers(v: &Value) -> usize {
     match v {
@@ -132,7 +103,10 @@ fn any_numbers(v: &Value) -> usize {
 /// The target specs of `a` when it is a spell or ability with no modes.
 fn spell_specs(a: &Value) -> Option<(&str, &[Value])> {
     let mut x = a;
-    while x.get("kind").and_then(Value::str) == Some("WithPresentation") {
+    while matches!(
+        x.get("kind").and_then(Value::str),
+        Some("WithPresentation" | "Scoped")
+    ) {
         x = x.get("args")?.get("ability")?;
     }
     let k = x.get("kind").and_then(Value::str)?;
@@ -164,17 +138,21 @@ fn exempt(a: &Value, k: &str) -> bool {
     if k != "Count::AnyNumber" {
         return false;
     }
-    let any = |ts: &[Value]| ts.iter().filter(|t| variable(t) == Some(Var::Any)).count();
+    let any = |tr: bool, ts: &[Value]| {
+        ts.iter()
+            .filter(|t| variable_with(t, Some(tr)) == Some(Var::Any))
+            .count()
+    };
     let chapters = crate::lower::saga::saga_chapters(a).unwrap_or(&[]);
     let own = spell_specs(a).map_or_else(
         || {
             chapters
                 .iter()
                 .filter_map(spell_specs)
-                .map(|(_, t)| any(t))
+                .map(|(k, t)| any(k == "Triggered", t))
                 .sum()
         },
-        |(_, ts)| any(ts),
+        |(k, ts)| any(k == "Triggered", ts),
     );
     let words = own + crate::lower::modeword::extra_any_words(a);
     words > 0 && words == any_numbers(a)
@@ -350,6 +328,8 @@ pub(in crate::lower) struct SpreadSpecs {
     pub(in crate::lower) distinct: Vec<(u8, u8)>,
     /// The variable-count word, if any: (first target, places, count).
     pub(in crate::lower) var: Option<(u8, u8, Var)>,
+    /// The total cap of the variable word, if it has one.
+    pub(in crate::lower) total: Option<TargetTotal>,
 }
 
 enum SpecKind {
@@ -384,11 +364,15 @@ pub(in crate::lower) struct Allow {
     pub(in crate::lower) var: bool,
     /// Only "any number of": a trigger's X is not one its controller announces.
     pub(in crate::lower) any_only: bool,
+    /// An "any number of" word may carry a total cap ([`total_of`]), kept as a
+    /// `Body::totals` row: only where the lowering keeps the row.
+    pub(in crate::lower) totals: bool,
 }
 
 /// The variable count of `t` this site lowers.
 pub(in crate::lower) fn var_of(t: &Value, allow: Allow) -> Option<Var> {
-    variable(t).filter(|v| allow.var && (!allow.any_only || *v == Var::Any))
+    variable_with(t, allow.totals.then_some(allow.any_only))
+        .filter(|v| allow.var && (!allow.any_only || *v == Var::Any))
 }
 
 /// How many targets spec `s` of `specs` spreads to when it is no variable word.
@@ -440,7 +424,7 @@ fn push_spec(out: &mut SpreadSpecs, t: &Value, kind: SpecKind) {
         if clear_count {
             clear(&mut c, "count", Value::Null);
         }
-        if clear_other {
+        if clear_other || matches!(kind, SpecKind::Var { .. }) {
             clear(&mut c, "constraints", Value::Arr(vec![]));
         }
         let (place, opp, excl) = match kind {
@@ -487,8 +471,10 @@ pub(in crate::lower) fn spread_specs(
     }
     // One variable word takes the places the other targets leave (the
     // engine holds eight targets in all, `MAX_TARGETS`).
-    let words = specs.iter().filter(|t| var_of(t, allow).is_some()).count();
-    if words > 1 {
+    // Several "any number of" words (no announced X) share those places.
+    let vars: Vec<Var> = specs.iter().filter_map(|t| var_of(t, allow)).collect();
+    let words = vars.len();
+    if words > 1 && vars.iter().any(|v| *v != Var::Any) {
         return None;
     }
     let mut others = 0;
@@ -497,8 +483,8 @@ pub(in crate::lower) fn spread_specs(
             others += places(&classify(specs, s, allow, 0)?);
         }
     }
-    let rest = room as i64 - others;
-    if words == 1 && rest < 1 {
+    let rest = (room as i64 - others) / words.max(1) as i64;
+    if words >= 1 && rest < 1 {
         return None;
     }
     let mut out = SpreadSpecs {
@@ -512,14 +498,31 @@ pub(in crate::lower) fn spread_specs(
         opps: vec![],
         distinct: vec![],
         var: None,
+        total: None,
     };
     for (s, t) in specs.iter().enumerate() {
         if t.get("slot").and_then(Value::int) != Some(s as i64) {
             return None;
         }
-        let kind = classify(specs, s, allow, rest)?;
+        let mut kind = classify(specs, s, allow, rest)?;
+        // Scoped wrong lowering (CR 601.2c): a later "any number of" word keeps one place.
+        if let SpecKind::Var { places, .. } = &mut kind
+            && s > 0
+            && crate::toggle::on("any-second-word-one-place")
+        {
+            *places = 1;
+        }
         if let SpecKind::Var { places, var } = kind {
-            out.var = Some((out.places.len() as u8, places as u8, var));
+            let start = out.places.len() as u8;
+            out.var = Some((start, places as u8, var));
+            out.total = total_of(t, allow.any_only)
+                .filter(|_| allow.totals)
+                .map(|(prop, cap)| TargetTotal {
+                    start,
+                    places: places as u8,
+                    prop,
+                    cap,
+                });
         }
         push_spec(&mut out, t, kind);
     }
@@ -572,6 +575,7 @@ struct SpreadAbility {
     opps: Vec<Option<u8>>,
     distinct: Vec<(u8, u8)>,
     var: Option<(u8, u8, Var)>,
+    total: Option<TargetTotal>,
 }
 
 /// The ability with its "up to", fixed multi-target, and per-opponent words
@@ -597,6 +601,7 @@ fn spread(a: &Value) -> Option<SpreadAbility> {
         fixed: true,
         var: true,
         any_only: k == Some("Triggered"),
+        totals: true,
     };
     let mut spread = spread_specs(&specs, allow, MAX_TARGETS)?;
     let Value::Obj(fields) = args else {
@@ -617,6 +622,7 @@ fn spread(a: &Value) -> Option<SpreadAbility> {
         opps: spread.opps,
         distinct: spread.distinct,
         var: spread.var,
+        total: spread.total,
     })
 }
 
@@ -649,6 +655,9 @@ pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
             }
         }
         apply_distinct(&mut body.targets, &s.distinct, 0);
+        if !crate::toggle::on("total-dropped") {
+            body.totals.extend(s.total);
+        }
         if let Some((start, places, var)) = s.var
             && var != Var::Any
         {

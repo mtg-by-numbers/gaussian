@@ -50,3 +50,9 @@ fn the_row_compares_the_players_lands_with_the_controllers() {
 fn an_opponents_attack_at_you_or_your_walker_compiles() {
     assert_eq!(compiles("c6639b52-b51d-46e7-a83c-c4621b1cecaa"), Ok(()));
 }
+
+/// CR 615.1, 611.3a, 508.1k, 608.2g, 401.4: conditional prevention and exile-cast-bottom (list 098).
+#[test]
+fn conditional_prevention_and_exile_cast_bottom_compiles() {
+    assert_eq!(compiles("4884ad6c-2290-44fc-ab9e-6e6b75b2d69a"), Ok(()));
+}

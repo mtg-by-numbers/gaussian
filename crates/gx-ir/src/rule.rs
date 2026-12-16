@@ -97,6 +97,10 @@ pub enum Rule {
     /// (CR 601.3e, 702.8a): given for the turn by `Effect::TurnRule`, or as a
     /// static's change through `Change::FlashFor`.
     FlashSpells(Filter),
+    // SIGN: #5152 (appended)
+    /// The seat may cast spells that pass the filter from its graveyard
+    /// (CR 601.3, 611.2a): given for the turn by `Effect::TurnRule`.
+    CastFromGraveyard(Filter),
 }
 
 impl Rule {
@@ -140,6 +144,7 @@ impl Rule {
             Self::CrewBonus(n) => return (21, i32::from(*n)),
             Self::UntapEachOtherStep => return (22, 0),
             Self::FlashSpells(f) => return (23, filter_hash(f)),
+            Self::CastFromGraveyard(f) => return (24, filter_hash(f)),
             Self::AttackTax { cost, walkers } => (3u64, *cost, *walkers),
             Self::BlockTax(cost) => (4u64, *cost, false),
             Self::MustAttack => return (5, 0),

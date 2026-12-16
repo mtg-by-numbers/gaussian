@@ -86,13 +86,34 @@ fn pips_of(m: &CostMod) -> Result<Pips, Refusal> {
 }
 
 /// The flag bits of a row besides who it changes.
-fn flags_of(m: &CostMod, command: bool, other: bool) -> u8 {
-    let bit = |on: bool, f: u8| if on { f } else { 0 };
+fn flags_of(m: &CostMod, command: bool, other: bool) -> u16 {
+    let bit = |on: bool, f: u16| if on { f } else { 0 };
     bit(m.increase, flag::INCREASE)
         | bit(m.coloured_only, flag::COLOURED_ONLY)
         | bit(m.scale == Scale::PerCommanderCast, flag::PER_CMDR_CAST)
+        | bit(matches!(m.scale, Scale::PerCounted(_)), flag::PER_FILTER)
         | bit(command, flag::COMMAND)
         | bit(other, flag::OTHER)
+}
+
+/// The filter a [`Scale::PerCounted`] row counts (CR 601.2f, 118.7a): the caster's own
+/// battlefield walk, so only a reduction of your own spells names it; any other scale
+/// counts no filter ([`Filter::ANY`](gx_prog::filter::Filter::ANY)).
+fn counted_of(m: &CostMod, st: &Subtypes) -> Result<gx_prog::filter::Filter, Refusal> {
+    use crate::routine::m1p::costred::{COUNT, filtered};
+    match &m.scale {
+        Scale::PerCounted(set) if !m.increase && m.who == Who::You => {
+            filtered(set, st).map_err(|e| {
+                if e == COUNT {
+                    "engine:count reduction".to_owned()
+                } else {
+                    e
+                }
+            })
+        }
+        Scale::PerCounted(_) => Err("engine:cost modifier count increase".into()),
+        _ => Ok(gx_prog::filter::Filter::ANY),
+    }
 }
 
 /// `f` as the targets' filter when it is "spells that target ..." (`!refuse`), and whether it was.
@@ -145,8 +166,10 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         Scale::PerControlled(_)
         | Scale::PerCommanderCast
         | Scale::GrantConvoke
-        | Scale::GrantImprovise => 0,
+        | Scale::GrantImprovise
+        | Scale::PerCounted(_) => 0,
     };
+    let counted = counted_of(m, st)?;
     let per_type = match m.scale {
         Scale::PerControlled(t) if !m.increase => 1u16 << crate::filter::type_bit(t),
         Scale::PerControlled(_) => return Err("engine:cost modifier count increase".into()),
@@ -174,6 +197,7 @@ fn row_with(m: &CostMod, st: &Subtypes, rows: &mut Rows, command: bool) -> Resul
         grant,
         pips,
         filter,
+        counted,
     });
     Ok(())
 }

@@ -29,6 +29,47 @@ const EXEMPT: [&str; 3] = [
     "c8de07d4-9bc1-4bfe-b5a4-0a58e05af022",
 ];
 
+/// Four cards whose any-number target word has a total mana value or power cap
+/// (a number, or the source's cast X; a graveyard ability included).
+const TOTALED: [&str; 4] = [
+    "9d2b9f3b-9ba1-4f28-8cd9-490803190e24",
+    "ad5ff61f-79d6-4dd9-b4fe-17f7a0055c44",
+    "d37e8f75-c7cb-4270-bb2f-0125e972ed15",
+    "e790f7e6-45f5-45df-b8e5-bcbda4f69f8a",
+];
+/// A modal trigger whose mode has a capped word: still refused, by name.
+const MODAL_TOTALED: &str = "85aa53e8-f062-4d02-bc69-1413f7f0dcf1";
+
+/// Cap rows the capped words lower to (CR 601.2c): none are dropped.
+#[test]
+fn real_totaled_cards_lower_with_their_caps() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("any_number_real: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema types");
+    let (mut seen, mut modal) = (0, 0);
+    rel.faces(|f, _| {
+        if !f.pool || f.status != "unique" {
+            return;
+        }
+        let id = f.oracle_id.as_str();
+        if TOTALED.contains(&id) {
+            seen += 1;
+            let low = lower::judge(&schema, f).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+            let debug = format!("{:?}", low.card);
+            assert!(debug.contains("totals: [TargetTotal"), "{id}: no cap row kept");
+        } else if id == MODAL_TOTALED {
+            modal += 1;
+            let rs = lower::judge(&schema, f).expect_err("a capped modal word is refused");
+            assert!(rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
+        }
+    })
+    .expect("faces decode");
+    assert_eq!((seen, modal), (4, 1), "all five cards are in the release");
+}
+
 #[test]
 fn real_any_number_cards_lower() {
     let Some(dir) = ogram::default_dir() else {
