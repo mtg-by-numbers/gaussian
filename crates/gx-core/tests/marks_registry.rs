@@ -501,6 +501,12 @@ const NOT_SWEPT: &[(u16, &str)] = &[
         link::CONVOKED,
         "owned by the spell and carried onto the permanent it becomes; a full pool reclaims dead rows once its owner is gone",
     ),
+    (link::SPLICE.0, "owned by the spell, cleared as its part starts"),
+    (link::SPLICE.0 + 1, "as SPLICE_0"),
+    (link::SPLICE.0 + 2, "as SPLICE_0"),
+    (link::SPLICE.0 + 3, "as SPLICE_0"),
+    (link::SPLICE.0 + 4, "as SPLICE_0"),
+    (link::SPLICE.1, "as SPLICE_0"),
     (
         link::FORETOLD,
         "the exile permit sweep frees it when its card leaves exile",

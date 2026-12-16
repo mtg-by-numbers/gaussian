@@ -59,6 +59,7 @@ mod finish;
 pub(crate) mod fused;
 mod levels;
 mod linked;
+pub(crate) mod splice;
 mod tail;
 use begin_cast::begin_cast;
 use finish::finish;
@@ -99,6 +100,9 @@ pub mod flag {
     /// The controller orders the copies a routine just made (CR 707.10d); `aux`
     /// holds `n << 16 | k`.
     pub const ORDERING: u8 = 64;
+    /// A spliced card's text runs (CR 702.47b, 612.10): the header `routine`
+    /// names it.
+    pub const SPLICED_PART: u8 = 128;
 }
 
 fn reg_at(i: usize) -> usize {
@@ -138,7 +142,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let ctl = cx.read(at + CTL, 1) as u8;
     let (iter, aux) = (cx.read(at + ITER, 2) as u16, cx.read(at + AUX, 4) as u32);
     let (ctx, source, triggered) = resolve_ctx(cx.g, si, o, ability, ctl);
-    let half = fused.map_or(spell, |card| fused::half(prog, card, fl, spell));
+    let half = splice::half(prog, (fused, fl, routine), spell);
     let rt = Routine {
         ops: half.ops,
         consts: half.consts,
@@ -162,7 +166,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     ex.sets = has_tail(f).then_some(f.at + FrameResolve::SIZE as u16);
     // CR 603.3c, 700.2a: `Opcode::Mode` reads this object's chosen mode.
     ex.stack_obj = o.to_u32();
-    ex.explicit_routine = fused.map(|card| fused::routine(prog, card, fl, spell));
+    ex.explicit_routine = splice::routine(prog, (fused, fl, routine), spell);
     // CR 701.27g, 701.28f (ability timestamp) and CR 603.2c (batch event group).
     if let Some(si) = si.filter(|_| ability)
         && let Some(s) = cx.g.regions().slots.get(si)
@@ -189,7 +193,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 apply_case_solve(cx, si, source)?;
             }
             let n = cast::modes::count(cx.g, prog, &spell, o, !ability && cx.env.has_casting);
-            finish(cx, f, o, n, false)
+            splice::end(cx, f, o, (n, spell.targets.len().min(8)))
         }
         Err(ExecError::Suspended { pc, .. }) => {
             suspend(cx, f, &regs, pc, [u64::from(iter), u64::from(aux)])
@@ -462,6 +466,7 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // CR 702.16b: an ability's colours are its source's (REVIEW F1).
     let colours = target::stack_colours(cx, o.to_u32())?;
     let (mut live, mut dead, mut chosen) = (0, 0u8, 0);
+    let main = spell.targets.len().min(8);
     let each = spell.targets.iter().zip(t).enumerate();
     for (i, (spec, v)) in each.take(rg.end()).filter(|e| rg.has(e.0)) {
         let ok = target::legal_from(cx, spec, v, by, colours, o.to_u32())?;
@@ -472,6 +477,9 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set(at + reg_at(i), 4, u64::from(v))?;
         }
     }
+    // CR 702.47d: the spliced parts' targets count with the spell's.
+    let (pn, plive, pchosen) = splice::recheck(cx, f, o, main, (by, colours))?;
+    let (n, mut live, chosen) = (n + pn, live + plive, chosen + pchosen);
     // CR 601.2c, 608.2b: a word X bounds keeps the targets still legal.
     let counted = cx.env.derive.prog.target_counts(spell.routine) != 0;
     if counted && dead != 0 && gx_state::mutant::on("target-count-any-gone-fizzles") {
@@ -482,7 +490,8 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if dead != 0 {
         cx.set(at + DEAD, 1, u64::from(dead))?;
     }
-    init_tail(cx, f, spell.regs)?;
+    let regs = splice::regs(cx.g, cx.env.derive.prog, o, spell.regs);
+    init_tail(cx, f, regs)?;
     cx.set(at + FLAGS, 1, u64::from(fl | flag::RECHECKED))?;
     // 608.2b: no target legal, it does not resolve: a spell, permanent or
     // not, goes to its owner's graveyard. One whose

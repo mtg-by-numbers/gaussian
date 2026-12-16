@@ -308,6 +308,10 @@ pub mod link {
     /// spells and abilities that read the set of convoking creatures. An
     /// object-lifetime mark (CR 400.7). Owner #4850's.
     pub const CONVOKED: u16 = 0x7F77;
+    /// Ids on a spell, one per spliced card (CR 702.47b): `value` is the card
+    /// id, `SPLICE.0 + i` the card whose text runs `i`-th after the spell's
+    /// own; cleared as its part starts (CR 612.10). Object-lifetime (CR 400.7).
+    pub const SPLICE: (u16, u16) = (0x7F78, 0x7F7D);
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -319,6 +323,12 @@ pub mod link {
         (AMPLIFY, "AMPLIFY"),
         (TRIBUTE, "TRIBUTE"),
         (CONVOKED, "CONVOKED"),
+        (SPLICE.0, "SPLICE_0"),
+        (SPLICE.0 + 1, "SPLICE_1"),
+        (SPLICE.0 + 2, "SPLICE_2"),
+        (SPLICE.0 + 3, "SPLICE_3"),
+        (SPLICE.0 + 4, "SPLICE_4"),
+        (SPLICE.1, "SPLICE_5"),
         (EXERT, "EXERT"),
         (UNEARTHED, "UNEARTHED (retired)"),
         (ECHO, "ECHO (retired)"),
@@ -406,6 +416,12 @@ pub mod link {
     /// id in [`ALL`] to be classified here or in [`TAG_VALUED`].
     pub const NON_TAG_VALUED: &[u16] = &[
         EXERT,
+        SPLICE.0,
+        SPLICE.0 + 1,
+        SPLICE.0 + 2,
+        SPLICE.0 + 3,
+        SPLICE.0 + 4,
+        SPLICE.1,
         ACT_COUNT,
         ACT_COUNT + 1,
         ACT_COUNT + 2,

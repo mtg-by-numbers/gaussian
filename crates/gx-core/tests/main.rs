@@ -354,6 +354,7 @@ files! {
     source_lki_rows = "source_lki_rows.rs",
     source_name = "source_name.rs",
     spare_candidates = "spare_candidates.rs",
+    splice_resolve = "splice_resolve.rs",
     stack_ability_counters = "stack_ability_counters.rs",
     stall_count = "stall_count.rs",
     start_engines = "start_engines.rs",

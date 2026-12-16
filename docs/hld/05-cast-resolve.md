@@ -1312,7 +1312,7 @@ kind.
 |---|---|
 | IR (`gx-ir`) | `Keyword::Splice { onto, cost }` appended last in `Keyword` (after `VentureOnlyByName`) |
 | Program (`gx-prog`) | `Casting` record with `flag::SPLICE` (next free bit, `1 << 30` at `696aef7d1`), `subtype` or `per_types`, `pips`, optional `alt: Leg`; no new `Program` method |
-| Store (`gx-state`, `gx-core`) | 3-bit `spliced` field in the facts word's reserve (`01-slot-facts.toml`, bits 58 to 60 and id 51 at `696aef7d1`, not carried) plus six link ids `SPLICE_0..SPLICE_5` (`gx-core::marks::link`, `0x7F77..=0x7F7C` at `696aef7d1`) |
+| Store (`gx-state`, `gx-core`) | 3-bit `spliced` field in the facts word's reserve (`01-slot-facts.toml`, bits 58 to 60 and id 52, not carried) plus six link ids `SPLICE_0..SPLICE_5` (`gx-core::marks::link`, `0x7F78..=0x7F7D`) |
 | Cast (`gx-core::control::cast`) | stage 1 after modes, before targets: `Choose` (`HAND`, min 0, `DONE`) to pick cards, then one `HAND` pick per position except the last for order; `Reveal`, `LinkSet` and `Designate` under the undo mark |
 | Resolve and copies (`gx-core`) | `Resolve` walks main then parts in mark order (`flags` bit 128 `SPLICED_PART`, generalising `fused::to_right`); `copy_to` and copy readers truncate targets to the main spell (CR 707.2) |
 
@@ -1333,12 +1333,12 @@ kind.
   taken and its `reserve` byte belongs to convoke and costs; the `Resolve` frame
   is 56 of 56 bytes with `flags` bit 128 free. Splice therefore takes one 3-bit
   `spliced` field in the slot facts word's reserve
-  (`docs/hld/layouts/01-slot-facts.toml`, bits 58 to 60 at `696aef7d1`, not
-  carried, designation id 51, allocated through `gx_state::facts`): `0` not yet
+  (`docs/hld/layouts/01-slot-facts.toml`, bits 58 to 60, not
+  carried, designation id 52, allocated through `gx_state::facts`): `0` not yet
   asked, `1` asked with none spliced, and `1 + k` (`2..=7`) for `k` spliced
   cards. Each spliced card is one `LinkedAbilityRecord` on the spell's `ObjRef`
   with link id `SPLICE_0 + i` (`gx-core::marks::link`, six `ENGINE`-range ids
-  `0x7F77..=0x7F7C` at `696aef7d1`, `NON_TAG_VALUED`) and `value` the spliced
+  `0x7F78..=0x7F7D`, `NON_TAG_VALUED`; `0x7F77` is `CONVOKED`) and `value` the spliced
   card's `u16` card id. Because neither the uncarried fact nor the
   object-lifetime marks follow the spell off the stack, CR 702.47e and CR 400.7
   hold without cleanup code.

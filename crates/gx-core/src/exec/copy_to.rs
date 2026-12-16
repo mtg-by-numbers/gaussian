@@ -5,6 +5,7 @@
 //! [`ExecError::Legal`] before the copy exists.
 
 use super::{Exec, ExecError, Routine};
+use crate::control::resolve::splice;
 use gx_prog::op::{Arg, Ctx, Instr};
 use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
 use gx_state::store::ObjRef;
@@ -77,7 +78,10 @@ impl Exec<'_> {
             .get(usize::from(orig.slot))
             .and_then(|s| stack_word::run(s.targets_at))
             .map_or(0, |(_, n)| n);
-        for i in 0..n {
+        // CR 707.2: spliced text's targets are not the copy's: the run keeps
+        // its length, only the main text's entries are written.
+        let main = splice::main_targets(g, self.work.derive.prog, orig);
+        for i in 0..main.map_or(n, |m| m.min(n)) {
             let ev = Event::new(K::StackWord, 0)
                 .with_a(now.to_u32())
                 .with_b(v.unwrap_or(stack_word::UNCHOSEN))

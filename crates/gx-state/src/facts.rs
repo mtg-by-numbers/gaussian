@@ -199,6 +199,12 @@ pub const DEALT_DAMAGE_THIS_TURN: Field = field(56, 1, false);
 /// begins; preserved in LKI spill. Owner decision 12-15 (#4971).
 pub const ACTIVATED_THIS_TURN: Field = field(57, 1, false);
 
+/// Bits 58-60: splice on a spell (CR 702.47a, 702.47b; `05-cast-resolve.md`,
+/// "Splice"): `0` not yet asked, `1` asked with none spliced, `1 + k` (`2..=7`)
+/// for `k` spliced cards. Not carried and in no copy mask, so a copy and a
+/// permanent have none (CR 707.2, 400.7).
+pub const SPLICED: Field = field(58, 3, false);
+
 /// Bits 53-57: the five per-object this-turn history flags together, in the
 /// same bit order as `gx_prog::filter::turn_history` (bits 0..=4). The folds
 /// of the events that make them write them, in no write-set (`emit::history`).
@@ -347,6 +353,8 @@ pub mod id {
     /// Seat fact: seat + 1 of the player who controls this seat's turn now
     /// (CR 724.1, 724.9).
     pub const CONTROLLED_BY: u8 = 51;
+    /// The spell's splice state, 1 to 7 (stack, value; CR 702.47b).
+    pub const SPLICED: u8 = 52;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -439,6 +447,7 @@ pub const OBJECT: &[Entry] = &[
         ACTIVATED_THIS_TURN,
         At::Battlefield,
     ),
+    val(id::SPLICED, SPLICED, At::Stack),
 ];
 
 /// The object entry of designation `id`.

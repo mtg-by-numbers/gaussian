@@ -6,6 +6,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone;
 
 use super::{Exec, live};
+use crate::control::resolve::splice;
 
 /// What a copy is made from.
 pub(super) struct CopyOriginal {
@@ -46,9 +47,12 @@ impl Exec<'_> {
                     slot: i as u16,
                     incarnation: s.incarnation,
                 };
+                let has = s.targets_at != 0;
+                // CR 707.2: a spliced spell's copy has only the main text's targets.
+                let main = splice::main_targets(g, self.work.derive.prog, obj);
                 return Some(CopyOriginal {
                     obj,
-                    targets: s.targets_at != 0,
+                    targets: has && main.is_none_or(|n| n > 0),
                     row: None,
                 });
             }
