@@ -96,3 +96,24 @@ fn each_opponent_attacking_that_player_is_a_loop_with_the_attack_test() {
     };
     assert_eq!(*cond, Cond::AttacksEnchanted(PlayerRef::Bound(each.binding)));
 }
+
+fn single(attackers: &str, by: &str, defenders: &str) -> String {
+    format!(r#"{{"Attack":{{"attackers":{attackers},"by":{by},"defenders":{defenders}}}}}"#)
+}
+
+/// "Whenever a creature attacks enchanted player" (CR 508.3a, 303.4, 701.3a): one
+/// trigger for each attacker; "it" and "its controller" read that creature.
+/// Red on main: `shape:attack defenders`.
+#[test]
+fn a_creature_attacking_the_enchanted_player_lowers_per_attacker() {
+    let ev = single(CREATURE, ALL, ENCHANTED);
+    let want = TriggerEvent::AttacksEnchanted { attackers: Filter::Type(CardType::Creature) };
+    assert_eq!(lowered(&ev, &draw(THAT)).map(|x| x.0), Ok(want));
+}
+
+/// The attacker's controller is no test: a creature of any player counts.
+#[test]
+fn a_set_attacking_player_is_another_event() {
+    let ev = single(CREATURE, r#"{"kind":"One","args":{"kind":"AbilityController"}}"#, ENCHANTED);
+    assert!(lowered(&ev, &draw(THAT)).is_err());
+}

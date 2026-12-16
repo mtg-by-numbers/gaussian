@@ -164,6 +164,7 @@ fn is_before_move(ev: &TriggerEvent) -> bool {
         | TriggerEvent::AttacksPlayer { .. }
         | TriggerEvent::AttacksEachDefender { .. }
         | TriggerEvent::AttacksEnchantedPlayer { .. }
+        | TriggerEvent::AttacksEnchanted { .. }
         | TriggerEvent::Attacks(_)
         | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::Blocks(_) => true,

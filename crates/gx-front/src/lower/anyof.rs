@@ -288,7 +288,7 @@ fn class(e: &TriggerEvent) -> Class {
         T::Attacks(_) | T::AttacksAlone(_) => Class::Other(0),
         // The same engine event as a plain attack, so an alternative pair of
         // the two is never provably disjoint (CR 508.3a, 603.2c).
-        T::AttacksDefender { .. } => Class::Other(0),
+        T::AttacksDefender { .. } | T::AttacksEnchanted { .. } => Class::Other(0),
         // Seam M1Z-14: a player's declaration of attackers is the same
         // declaration (CR 508.1).
         T::AttacksWith { .. }
@@ -396,7 +396,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::Connives(f)
         | T::Fights(f)
         | T::Crewed(f) => Some(f),
-        T::AttacksDefender { attackers, .. } => Some(attackers),
+        T::AttacksDefender { attackers, .. } | T::AttacksEnchanted { attackers } => Some(attackers),
         T::CountersPut { objects, .. }
         | T::LastCounterRemoved { objects, .. }
         | T::ControlChange { objects, .. }

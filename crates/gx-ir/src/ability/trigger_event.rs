@@ -424,4 +424,14 @@ pub enum TriggerEvent {
         /// The least number of such attackers, 1 or more.
         min: u8,
     },
+    // SIGN: #3247 (D-LABEL append)
+    /// "Whenever a creature attacks enchanted player": once for each creature
+    /// passing `attackers` that attacks the player the source Aura is attached
+    /// to (CR 508.3a, 508.1b, 303.4, 701.3a). An attack on a planeswalker or a
+    /// battle never counts (CR 508.1b); the attacker's controller is not
+    /// restricted. The body's "it" is that creature.
+    AttacksEnchanted {
+        /// What the attacking creature must be.
+        attackers: Filter,
+    },
 }
