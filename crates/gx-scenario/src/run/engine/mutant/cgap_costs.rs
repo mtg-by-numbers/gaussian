@@ -64,6 +64,10 @@ group! {
     /// the amount it read (CR 118.12, 608.2c, 119.4 broken). Engine point
     /// `life-value-pays-one`.
     LifeValuePaysOne,
+    /// A resolving payment of life equal to a value by another player is asked
+    /// of the ability's controller (CR 118.12 broken). Engine point
+    /// `scaled-payer-is-controller`.
+    ScaledPayerIsController,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -76,6 +80,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::RandomDiscardFilterIgnored, "random-discard-filter-ignored"),
     (M::UntapCostSkipsStun, "untap-cost-skips-stun"),
     (M::LifeValuePaysOne, "life-value-pays-one"),
+    (M::ScaledPayerIsController, "scaled-payer-is-controller"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -151,6 +156,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::LifeValuePaysOne,
     &["118.12"],
     &["a-real-creature-enters-and-its-power-in-life-is-paid-for-counters"],
+), (
+    M::ScaledPayerIsController,
+    &["118.12"],
+    &["a-real-unless-its-controller-pays-life-equal-to-its-toughness-yes-keeps-the-creature"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -172,6 +181,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs::untap",
     ),
     (M::LifeValuePaysOne, "gx-core::control::activate::costs::life"),
+    (M::ScaledPayerIsController, "gx-core::exec::pay"),
 ];
 
 /// The snapshot and hook plan of this group's wrong engines: each changes a
