@@ -145,6 +145,10 @@ pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
         // source (CR 113.10b). Only the mechanics in `GRANTABLE` are served;
         // any other is refused by name (`shape:granted <mechanic>`).
         Some("Mechanic" | "WithPresentation") => match super::mech::ability(a) {
+            // CR 702.22a, 613.1f: granted banding is a layer-6 keyword bit.
+            Some(Ok(Ability::Keyword(Keyword::Banding))) => {
+                Ok(Change::GrantKeyword(Keyword::Banding))
+            }
             Some(Ok(
                 ab @ (Ability::Triggered { .. }
                 | Ability::Keyword(Keyword::Annihilator(_) | Keyword::Myriad)),

@@ -33,17 +33,9 @@
 //!   excess (or all, if unblocked) to that planeswalker's controller.
 //! - **Plain trample whose recipient is gone** (506.4c, 702.19f): as no trample.
 //!
-//! Every chosen amount waits in the `CombatDamage` frame, one `u16` per
-//! block pair, then one per combat row (the planeswalker's amount of that
-//! row's attacker), after its record (`amount + 1`, 0 while unchosen), so
-//! the step's assignments are still one batch (510.2) after any number of
-//! decisions. The frame is that long only when the step began with block
-//! pairs or combat rows. The default amount ([`default_amount`], what a seat that never
-//! answers differently gets) is the division before the choice existed:
-//! lethal to each blocker in block order, the rest to the last, a
-//! trampler's excess to what it attacks. One blocker blocks one attacker
-//! (no "block an additional creature" records yet, `block`), so lethal
-//! never counts another attacker's assignment of the same step.
+//! Chosen amounts wait in the `CombatDamage` frame (`blocker` handles CR 510.1d, 702.22j-k).
+mod blocker;
+pub(super) use blocker::blocker;
 
 use core::mem::offset_of;
 
@@ -72,7 +64,7 @@ const SET: usize = FrameChoose::SIZE;
 /// combat rows: the record, then one `u16` per pair and one per row padded
 /// to 8 bytes (D7). With neither it is the record alone.
 pub const fn frame_size(pairs: usize, rows: usize) -> usize {
-    FrameDamage::SIZE + (2 * (pairs + rows)).next_multiple_of(8)
+    FrameDamage::SIZE + (2 * (2 * pairs + rows)).next_multiple_of(8)
 }
 
 /// One open amount decision.
@@ -85,6 +77,8 @@ pub struct Ask {
     pub row: usize,
     /// Whether the amount is the planeswalker's (CR 702.19c).
     pub walker: bool,
+    /// Whether the source is a blocker dividing among attackers (CR 510.1d).
+    pub blocker: bool,
     /// Fewest damage it may take.
     pub lo: u32,
     /// Most damage it may take.
@@ -203,6 +197,7 @@ fn walker_share<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             slot,
             row: i,
             walker: true,
+            blocker: false,
             lo,
             hi: left,
             default: lo,
@@ -381,6 +376,7 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let over = trample_recipient(cx, c, &u);
     let deathtouch = u.any(kw::DEATHTOUCH);
     let m = damage::live_blockers(cx, i);
+    let seat = blocker::attacker_assigner(cx, i, u.controller);
     // Engine point (CR 702.19d): wrong, no blocker left assigns nothing.
     let over = over.filter(|_| m != 0 || !gx_state::mutant::on("trample-no-blocker-assigns-none"));
     let (mut left, mut short, mut seen) = (power, false, 0);
@@ -400,10 +396,11 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                     slot: p,
                     row: i,
                     walker: false,
+                    blocker: false,
                     lo,
                     hi,
                     default,
-                    seat: u.controller,
+                    seat,
                 }));
             }
         };
@@ -419,7 +416,7 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     {
         if (to as usize) >= cx.seats() && trample_over_pw(cx, &u) {
             // CR 702.19c: the planeswalker's amount past the blockers.
-            match walker_share(cx, (at, i, u.controller), to, left)? {
+            match walker_share(cx, (at, i, seat), to, left)? {
                 Ok(share) if put => k = stage_over_pw(cx, (c.obj, to), (left, share), k)?,
                 Ok(_) => {}
                 Err(a) => return Ok(Walk::Ask(a)),
@@ -451,7 +448,7 @@ fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(Some(a));
         }
     }
-    Ok(None)
+    blocker::pending(cx, at, step)
 }
 
 /// Pushes the `Choose` for `a` above the damage frame at `at`.
@@ -599,10 +596,10 @@ pub fn open_divisions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     if !matches!(cx.frame(dest), Some(d) if d.kind == FrameKind::CombatDamage) {
         return;
     }
-    let step = damage::step_of(cx, dest);
-    if super::pull(cx).is_err() {
+    let Ok(Some(cur)) = pending(cx, dest) else {
         return;
-    }
+    };
+    let step = damage::step_of(cx, dest);
     for i in 0..super::n_rows(cx.g) {
         let Some(c) = super::row(cx.g, i) else {
             continue;
@@ -611,11 +608,13 @@ pub fn open_divisions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             continue;
         }
         if let Ok(Walk::Ask(a)) = attacker(cx, dest, (i, &c), 0, step, false)
+            && a.seat == cur.seat
             && let Some(dv) = division_of(cx, dest, &a)
         {
             visit(dv);
         }
     }
+    blocker::open_divisions(cx, dest, step, cur.seat, &mut visit);
 }
 
 /// The [`Division`] of the open amount `a` of the damage frame at `dest`.
@@ -624,6 +623,9 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     dest: u16,
     a: &Ask,
 ) -> Option<Division> {
+    if a.blocker {
+        return blocker::division_of(cx, dest, a);
+    }
     let i = a.row;
     let c = super::row(cx.g, i)?;
     let u = damage::unit_of(cx, c.obj)?;

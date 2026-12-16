@@ -6,8 +6,8 @@ cites 702.22d 508.1e
 source cr-rule 702.22d
 seats 4
 format commander
-tag combat keyword multiplayer
-def "Stand-in Banner" creature 2/2 keywords banding
+tag combat keyword oracle multiplayer
+def "Stand-in Banner" oracle 1c6c1604-0724-40b1-9df6-71e57e5063c9
 
 [setup]
 card p1 battlefield "Stand-in Banner" as @b1

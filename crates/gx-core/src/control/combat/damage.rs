@@ -37,7 +37,6 @@ use super::assign::Walk;
 use super::{Unit, kw};
 use crate::control::step::{Proposed, propose, stage};
 use crate::control::{Ctx, Flow, FrameKind, FrameRef, GameStore, StepError};
-use crate::exec;
 
 /// The frame's stages (its header `pc`).
 pub mod pc {
@@ -191,8 +190,16 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
         }
     }
-    for p in 0..super::n_pairs(cx.g) {
-        k = blocker(cx, p, k, step)?;
+    for i in 0..super::n_rows(cx.g) {
+        let Some(c) = super::row(cx.g, i) else {
+            continue;
+        };
+        if super::is(cx.g, &c, combat_role::BLOCKER) {
+            match super::assign::blocker(cx, f.at, (i, &c), k, step, true)? {
+                Walk::Done(n) => k = n,
+                ask @ Walk::Ask(_) => return Ok(ask),
+            }
+        }
     }
     Ok(Walk::Done(k))
 }
@@ -256,46 +263,32 @@ pub(super) fn pair_blocker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     unit_of(cx, b.obj).map(|u| (u, b.obj))
 }
 
-/// Pair `p`'s blocker deals its power to the attacker (CR 510.1d).
-fn blocker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// The live attackers blocked by blocker row `i`.
+pub(super) fn live_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    p: usize,
-    k: usize,
-    step: u8,
-) -> Result<usize, StepError> {
-    let Some(pr) = super::pair(cx.g, p) else {
-        return Ok(k);
-    };
-    if pr.blocker == NO_ROW || first_pair_of(cx.g, pr.blocker) != Some(p) {
-        return Ok(k);
-    }
-    let (Some(b), Some(a)) = (
-        super::row(cx.g, pr.blocker as usize),
-        super::row(cx.g, pr.attacker as usize),
-    ) else {
-        return Ok(k);
-    };
-    if !super::is(cx.g, &b, combat_role::BLOCKER) || !super::is(cx.g, &a, combat_role::ATTACKER) {
-        return Ok(k);
-    }
-    let Some(u) = unit_of(cx, b.obj) else {
-        return Ok(k);
-    };
-    let power = if gx_state::mutant::on("toughness-damage-blocker-by-power") {
-        u.power.max(0) as u32
-    } else {
-        dealt(cx, &u)
-    };
-    if power == 0 || !deals(&b, &u, step) {
-        return Ok(k);
-    }
-    stage(cx, k, exec::damage(b.obj, a.obj, power, true))?;
-    Ok(k + 1)
+    i: usize,
+) -> usize {
+    (0..super::n_pairs(cx.g))
+        .filter(|&p| pair_attacker(cx, p, i).is_some())
+        .count()
 }
 
-/// The first pair naming blocker row `row` (a blocker deals its damage once).
-fn first_pair_of<G: EmitStore>(g: &mut G, row: u16) -> Option<usize> {
-    (0..super::n_pairs(g)).find(|&p| super::pair(g, p).is_some_and(|x| x.blocker == row))
+/// Pair `p`'s attacker when the pair has blocker row `i` and the attacker is
+/// still a live attacking creature (CR 510.1d).
+pub(super) fn pair_attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    p: usize,
+    i: usize,
+) -> Option<(Unit, u32)> {
+    let pr = super::pair(cx.g, p)?;
+    if pr.blocker as usize != i || pr.attacker == NO_ROW {
+        return None;
+    }
+    let a = super::row(cx.g, pr.attacker as usize)?;
+    if !super::is(cx.g, &a, combat_role::ATTACKER) {
+        return None;
+    }
+    unit_of(cx, a.obj).map(|u| (u, a.obj))
 }
 
 /// What an unblocked attacker's target receives damage as: a live seat, or
