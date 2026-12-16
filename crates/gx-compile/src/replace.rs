@@ -22,6 +22,7 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Rela
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
+mod from;
 mod token_rows;
 
 /// The event kind codes (`gx_state::event::EventKind` ordinals, D5).
@@ -230,7 +231,7 @@ pub mod routine {
     /// each takes the next index of the face's token faces.
     pub const fn is_rider(code: u16) -> bool {
         let (form, arg) = ((code >> 12) as u8, code & 0xFFF);
-        form == EXILE_RIDER || (form == REPEAT && arg & 0x800 != 0)
+        form == EXILE_RIDER || (form == REPEAT && arg & 0x800 != 0) || super::from::is_token(code)
     }
     /// The exile zone code (`gx_core::exec::zone_code::EXILE`).
     pub const ZONE_EXILE: u16 = 5;
@@ -693,6 +694,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             kind: dk,
             then,
         } => prevent_then(*you, *dk, *then)?,
+        Repl::PreventDamageFrom { .. } => return from::row(r, out, pf),
         Repl::PreventCombatDamageToSelf => ReplDef {
             kind: kind::DAMAGE_DEALT,
             zq: 0,

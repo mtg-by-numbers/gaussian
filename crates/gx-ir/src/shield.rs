@@ -60,6 +60,18 @@ pub enum DamageThen {
     ExileTop,
 }
 
+/// What a [`Repl::PreventDamageFrom`](crate::ability::Repl::PreventDamageFrom)
+/// does with the damage it prevented (CR 615.5). #2726.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FromThen {
+    /// Each opponent of the controller mills `n` times that many cards
+    /// (CR 701.17a).
+    EachOpponentMills(u8),
+    /// The controller creates that many of this token, one of the face's
+    /// `count` 1 (CR 111.2).
+    Tokens(Box<crate::tokens::CreateTokens>),
+}
+
 /// The destination of a [`Repl::RedirectDamage`] (CR 614.9). #3479.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RedirectTo {

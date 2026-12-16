@@ -327,6 +327,10 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::RedirectDamage { .. }
                 | Repl::PreventDamageCounters { .. }
                 | Repl::PreventDamageThen { .. }
+                | Repl::PreventDamageFrom {
+                    then: gx_ir::shield::FromThen::EachOpponentMills(_),
+                    ..
+                }
                 | Repl::DamageEdit(_)
                 | Repl::EntersTapped(_)
                 | Repl::EntersUntapped(_)
@@ -354,6 +358,10 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                     repl_face(token, &mut r, st)?;
                 }
             }
+            Ability::Replacement(Repl::PreventDamageFrom {
+                then: gx_ir::shield::FromThen::Tokens(token),
+                ..
+            }) => repl_face(token, &mut r, st)?,
             Ability::Replacement(Repl::TokensOf { change, .. }) => {
                 if let Repl::TokensChange { token, .. } = &**change {
                     repl_face(token, &mut r, st)?;

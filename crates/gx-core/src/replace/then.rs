@@ -69,14 +69,28 @@ pub(super) fn apply<G: EmitStore + ?Sized>(
         u32::from(arg - MILL)
     };
     let count = n.saturating_mul(times) as usize;
+    if top_rows(g, rows, (at, ev.batch), (seat, count, arg == EXILE_TOP), 0)? == 0 {
+        rows.remove(at);
+    }
+    Ok(result::PREVENTED)
+}
+
+/// Stages the moves of the top `count` cards of `seat`'s library, to exile or
+/// to the graveyard (a mill), as rows `k`, `k + 1`, ...; returns the next `k`.
+pub(super) fn top_rows<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    (at, batch): (usize, u16),
+    (seat, count, exile): (u8, usize, bool),
+    mut k: usize,
+) -> Result<usize, ReplError> {
     let r = g.regions();
     let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat)));
-    let (to, cause) = if arg == EXILE_TOP {
+    let (to, cause) = if exile {
         (zone::exile(r.n), Cause::Exile)
     } else {
         (zone::graveyard(usize::from(seat)), Cause::Mill)
     };
-    let mut k = 0;
     for &si in lib.iter().take(count) {
         let Some(slot) = r.slots.get(usize::from(si)) else {
             continue;
@@ -85,19 +99,16 @@ pub(super) fn apply<G: EmitStore + ?Sized>(
             slot: si,
             incarnation: slot.incarnation,
         };
-        let row = Event::zone_move(ev.batch, obj.to_u32(), pack_dest(to, Pos::Top), cause);
+        let row = Event::zone_move(batch, obj.to_u32(), pack_dest(to, Pos::Top), cause);
         put(rows, at, k, row)?;
         k += 1;
     }
-    if k == 0 {
-        rows.remove(at);
-    }
-    Ok(result::PREVENTED)
+    Ok(k)
 }
 
 /// Stages `row` as the `k`th row of the rider: the first takes the place of
 /// the damage row, each later one follows it (CR 616.1f: nothing applied yet).
-fn put(rows: &mut Rows<'_>, at: usize, k: usize, row: Event) -> Result<(), ReplError> {
+pub(super) fn put(rows: &mut Rows<'_>, at: usize, k: usize, row: Event) -> Result<(), ReplError> {
     if k == 0 {
         *rows.ev.get_mut(at).ok_or(ReplError::Staging)? = row;
         rows.set_applied(at, EMPTY)

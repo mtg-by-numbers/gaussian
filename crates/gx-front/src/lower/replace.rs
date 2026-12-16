@@ -66,7 +66,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/11";
+pub const VERSION: &str = "replace/12";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -97,7 +97,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     let r = if let Some(damage) = event.get("Damage") {
         prevent_combat_damage(damage, x)
             .or_else(|| prevent_counters(damage, x))
-            .or_else(|| super::replace_then::prevent_then(damage, x))?
+            .or_else(|| super::replace_then::prevent_then(damage, x))
+            .or_else(|| super::replace_from::prevent_from(damage, x))?
     } else if let Some(zone) = event.get("ZoneChange") {
         dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
@@ -653,13 +654,7 @@ pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
     };
     let dk = kind_of(field(d, "kind").str()?)?;
     let (objects, players) = damage_recipients(field(d, "recipients"))?;
-    let sources = filter::filter(field(d, "sources")).ok()?;
-    let sources = match field(d, "source_kind").str()? {
-        "Any" => sources,
-        "Permanent" => on_zone(sources, Zone::Battlefield),
-        "Spell" => on_zone(sources, Zone::Stack),
-        _ => return None,
-    };
+    let sources = damage_sources(d)?;
     // "Prevent all combat damage that would be dealt to this" is the M1 shape.
     if change == DamageChange::PreventAll
         && dk == DamageClass::Combat
@@ -714,6 +709,19 @@ pub(crate) fn damage_any(d: &Value, change: DamageChange) -> Option<Repl> {
             })))
         }
     }
+}
+
+/// The source filter of a plain damage event `d`: a source of kind `Permanent`
+/// is also on the battlefield, one of kind `Spell` on the stack (CR 109.2,
+/// 110.1); any other kind answers `None`.
+pub(super) fn damage_sources(d: &Value) -> Option<Filter> {
+    let sources = filter::filter(field(d, "sources")).ok()?;
+    Some(match field(d, "source_kind").str()? {
+        "Any" => sources,
+        "Permanent" => on_zone(sources, Zone::Battlefield),
+        "Spell" => on_zone(sources, Zone::Stack),
+        _ => return None,
+    })
 }
 
 /// `f` and also in zone `z`.
