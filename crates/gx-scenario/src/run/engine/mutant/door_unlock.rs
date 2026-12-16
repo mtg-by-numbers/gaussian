@@ -48,6 +48,8 @@ group! {
     UnlockTriggerSkippedOnEntry,
     /// A Room that becomes fully unlocked triggers nothing (CR 709.5i).
     FullyUnlockNever,
+    /// A permanent hears only its own Room become fully unlocked, never another's (CR 709.5i).
+    FullyUnlockHeardByNone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -71,6 +73,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UnlockOfferedFaceDown, "unlock-offered-face-down"),
     (M::UnlockTriggerSkippedOnEntry, "unlock-trigger-skipped-on-entry"),
     (M::FullyUnlockNever, "fully-unlock-never"),
+    (M::FullyUnlockHeardByNone, "fully-unlock-heard-by-none"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -175,6 +178,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["709.5i"],
         &["a-room-triggers-as-a-door-unlocks-and-when-it-is-fully-unlocked"],
     ),
+    (
+        M::FullyUnlockHeardByNone,
+        &["709.5i"],
+        &["a-permanent-hears-another-room-become-fully-unlocked"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -198,4 +206,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnlockOfferedFaceDown, "gx-core::control::special::room"),
     (M::UnlockTriggerSkippedOnEntry, "gx-core::trigger::door"),
     (M::FullyUnlockNever, "gx-core::trigger::door"),
+    (M::FullyUnlockHeardByNone, "gx-core::trigger::door"),
 ];

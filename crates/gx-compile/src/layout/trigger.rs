@@ -436,8 +436,11 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::FullyUnlocks(Filter::SameObject(gx_ir::filter::ObjRef::Source)) => {
             (On::FullyUnlock, seat::ANY, &ME)
         }
+        // CR 709.5i: another Room becoming fully unlocked is the `Act` the engine
+        // observes (`gx-core::trigger::door`); the filter names the Room.
+        T::FullyUnlocks(f) => (On::FullyUnlock, seat::ANY, f),
         // Seam 12-04 (SEAM-LAY-1): built by the layout lanes.
-        T::FullyUnlocks(_) | T::Mutates(_) => return Err(pending::trigger(ev)),
+        T::Mutates(_) => return Err(pending::trigger(ev)),
         T::OnceEachTurn(..) => return Err("engine:nested once each turn".into()),
         T::AttacksDefender { .. }
         | T::AttacksPlayer { .. }

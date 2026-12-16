@@ -18,7 +18,7 @@ use super::{field, filter, null, player_set, shape, zone};
 use crate::json::Value;
 use crate::lower::Refusal;
 use gx_ir::ability::{Step, TriggerEvent};
-use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Relation};
 
 /// A `TurnPoint` name as a [`Step`].
 fn step(p: Option<&str>) -> Result<Step, Refusal> {
@@ -204,6 +204,25 @@ fn unlocks_door(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
     )
 }
 
+/// "Whenever you fully unlock a Room" (CR 709.5i), a player event: the Room is
+/// one the player controls, so the controller joins the object filter.
+fn fully_unlocks(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
+    let a = v
+        .get("Player")
+        .filter(|a| field(a, "event").str() == Some("FullyUnlocksRoom"))?;
+    let you = PlayerSet::One(PlayerRef::You);
+    Some(
+        match (filter(field(a, "objects")), player_set(field(a, "players"))) {
+            (Ok(o), Ok(p)) if p == you => Ok(TriggerEvent::FullyUnlocks(Filter::AllOf(vec![
+                o,
+                Filter::Controller(Relation::You),
+            ]))),
+            (Err(e), _) | (_, Err(e)) => Err(e),
+            _ => Err(shape("fully unlocks room")),
+        },
+    )
+}
+
 /// "Whenever you create a token" (CR 111.2, 603.2): the creator set and what
 /// the created token must be.
 fn creates_token(a: &Value) -> Result<TriggerEvent, Refusal> {
@@ -383,6 +402,7 @@ fn day_night_event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
 fn own_event(v: &Value) -> Option<Result<TriggerEvent, Refusal>> {
     day_night_event(v)
         .or_else(|| unlocks_door(v))
+        .or_else(|| fully_unlocks(v))
         .or_else(|| control_change_event(v))
         .or_else(|| fights_event(v))
 }

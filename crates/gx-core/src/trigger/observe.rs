@@ -254,6 +254,17 @@ fn spell_source(prog: &dyn Program, e: &TrigEntry) -> u8 {
     }
 }
 
+/// CR 709.5i: whether `e` is a Room's own "fully unlock" row met by the
+/// `FULLY_UNLOCKED` act: `door::pend_opened` pends those per half, so this event
+/// is for the rows of other permanents.
+fn own_fully_unlock(prog: &dyn Program, ev: &Event, e: &TrigEntry) -> bool {
+    ev.cause == gx_state::event::emit::act_kind::FULLY_UNLOCKED
+        && ev.kind == K::Act as u8
+        && prog.trigger_by_routine(e.ability).is_some_and(|t| {
+            t.this & gx_prog::spell::this::RELATION_MASK == gx_prog::spell::this::SOURCE
+        })
+}
+
 /// One phase's matching over `rows` (08 "Observe"); `back` selects phase 2.
 pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     g: &mut G,
@@ -280,7 +291,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         };
         for i in bits(&c) {
             let e = idx.entry(i);
-            if (e.flags & flags::LOOK_BACK != 0) != back {
+            if (e.flags & flags::LOOK_BACK != 0) != back || own_fully_unlock(prog, ev, &e) {
                 continue;
             }
             // CR 704.8: a wrong engine lets a leaver see the batch after the

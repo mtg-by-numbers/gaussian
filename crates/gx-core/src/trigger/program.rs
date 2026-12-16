@@ -62,6 +62,8 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
         (On::Fights, act_kind::FOUGHT) => true,
         (On::Exerts, act_kind::EXERTED) => seat_ok(t.seat, event_seat(g, at.ev), ctl),
         (On::Crewed, act_kind::CREWED) => true,
+        // CR 709.5i: the Room's controller test is in the row's filter.
+        (On::FullyUnlock, act_kind::FULLY_UNLOCKED) => true,
         _ => false,
     }
 }
@@ -76,6 +78,7 @@ fn declared_cause(cause: u8) -> bool {
             | act_kind::EXERTED
             | act_kind::FOUGHT
             | act_kind::CREWED
+            | act_kind::FULLY_UNLOCKED
     )
 }
 

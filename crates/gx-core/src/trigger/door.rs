@@ -9,7 +9,7 @@
 
 use super::*;
 use gx_prog::spell::On;
-use gx_state::event::emit::face_change;
+use gx_state::event::emit::{act_kind, face_change};
 use gx_state::facts::{self, DOOR_0, DOOR_1};
 
 /// The door (0 left, 1 right) bits of a facts word.
@@ -115,6 +115,35 @@ fn pend_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
     Ok(())
 }
 
+/// CR 709.5i: the other permanents' "whenever you fully unlock a Room" rows hear
+/// the Room `src` (controller `ctl`) as an `Act` of [`act_kind::FULLY_UNLOCKED`]
+/// matched like any observed event, never emitted.
+fn heard<J: Journal, L: FullLog + ?Sized, G: EmitStore + gx_view::derive::Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut gx_view::derive::PullCx<'_>,
+    (src, ctl, batch): (u32, u8, u16),
+) -> Result<(), TrigError>
+where
+    G::Derived: gx_view::derive::Buffer,
+{
+    // Engine point (CR 709.5i): only a Room's own rows hear it.
+    if gx_state::mutant::on("fully-unlock-heard-by-none") {
+        return Ok(());
+    }
+    pcx.pull(&*g, d, gx_view::derive::ViewId::TrigIndex)
+        .map_err(TrigError::Derive)?;
+    let ev = Event::new(K::Act, batch)
+        .with_a(src)
+        .with_seat(ctl)
+        .with_cause(act_kind::FULLY_UNLOCKED);
+    let rows = [ev];
+    let mut m = Matches::new();
+    super::observe::collect(g, &*d, pcx.prog, &rows, batch, false, &mut m)?;
+    super::pend::<J, L, G>(g, d, log, (&rows, &[]), batch, &m)
+}
+
 /// Phase 4: pends the door triggers of `rows` (module docs).
 #[cold]
 #[inline(never)]
@@ -175,6 +204,7 @@ where
             .any(|e| opened(g, e).is_some_and(|(s, _)| s == slot));
         if both && !later && !never {
             pend_rows::<J, L, G>((g, d, log), (prog, card), at, (On::FullyUnlock, None))?;
+            heard::<J, L, G>(g, d, log, pcx, (src.to_u32(), ctl, batch))?;
         }
     }
     Ok(())

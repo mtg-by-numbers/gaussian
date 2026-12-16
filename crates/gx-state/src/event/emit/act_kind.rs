@@ -43,6 +43,10 @@ pub const EXPEND: u8 = 10;
 /// A player faced a dilemma (CR 700.17): they chose one or more modes for a
 /// spell or ability. `seat` the chooser. Observed only, never emitted.
 pub const DILEMMA: u8 = 11;
+/// A Room became fully unlocked (CR 709.5i): `a` the Room and `seat` its
+/// controller. Observed only, never emitted: `gx-core::trigger::door` hears it
+/// for the rows of other permanents.
+pub const FULLY_UNLOCKED: u8 = 12;
 
 /// Every action id, with its name: the registry `tests/act_kind_ids.rs` checks (no id
 /// twice, every id listed).
@@ -58,4 +62,5 @@ pub const ALL: &[(u8, &str)] = &[
     (CREWED, "CREWED"),
     (EXPEND, "EXPEND"),
     (DILEMMA, "DILEMMA"),
+    (FULLY_UNLOCKED, "FULLY_UNLOCKED"),
 ];

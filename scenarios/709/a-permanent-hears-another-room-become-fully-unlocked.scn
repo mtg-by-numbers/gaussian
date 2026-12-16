@@ -1,0 +1,77 @@
+# A permanent whose ability says "whenever you fully unlock a Room" (a real
+# creature, Oracle id 0180c67b-c5c8-4a67-9562-d51f9e7ffff5) hears another Room
+# (Oracle id f7574379-d10e-4bbf-b0b1-13feee753d8b) become fully unlocked
+# (CR 709.5i). Two real artifacts (Oracle id 62320290-ac8e-4f92-bb06-3368f66ae0a9)
+# open its doors one after the other: the first leaves it half unlocked and the
+# creature hears nothing; the second fully unlocks it, so the creature's trigger
+# goes on the stack beside the door's own. Four seats.
+scenario a-permanent-hears-another-room-become-fully-unlocked
+cites 709.5i
+source cr-rule 709.5i
+seats 4
+format commander
+tag faces layouts trigger oracle multiplayer
+def "Hall Alpha" oracle f7574379-d10e-4bbf-b0b1-13feee753d8b
+def "Key Ring" oracle 62320290-ac8e-4f92-bb06-3368f66ae0a9
+def "Scout Stand-in" oracle 0180c67b-c5c8-4a67-9562-d51f9e7ffff5
+
+[setup]
+card p1 battlefield "Hall Alpha" as @room
+card p1 battlefield "Key Ring" as @ring
+card p1 battlefield "Key Ring" as @ring2
+card p1 battlefield "Scout Stand-in" as @scout
+mana p1 {W}{W}{W}{U}{U}{U}{U}{U}{3}{3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ring ability 1 target @room
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 choose @scout
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# The first door's own trigger resolved (a counter on the creature); the Room
+# is half unlocked, so the creature has heard nothing of it.
+[expect]
+power @scout 2
+
+[actions]
+p1 activate @ring2 ability 1 target @room
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+# Two triggers at once: the opened door's own and the creature's, which heard
+# the Room become fully unlocked (the first door's trigger is the third pend).
+[expect]
+decision p1 trigger-order
+events TriggerPend 3
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 choose
