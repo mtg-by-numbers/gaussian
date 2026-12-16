@@ -99,7 +99,10 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
         // Seam M1-IR2 (M1L-19).
         ObjRef::TargetBecame(i) => seen.note(i, |_| {}),
-        ObjRef::SourceBecame | ObjRef::EventDestination | ObjRef::EventSubject => {}
+        ObjRef::SourceBecame
+        | ObjRef::EventDestination
+        | ObjRef::EventSubject
+        | ObjRef::EventSpellSoleTarget => {}
     }
 }
 

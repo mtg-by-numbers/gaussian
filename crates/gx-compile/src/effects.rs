@@ -178,6 +178,8 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::EventDestination => crate::routine::event_destination(t)?,
         // SK-E1 (seam 12-04): built by that lane.
         ObjRef::EventSubject => return Err("engine:event subject".into()),
+        // #5518: read only as a set's excluded object (`routine::guards`).
+        ObjRef::EventSpellSoleTarget => return Err("engine:event spell sole target".into()),
     })
 }
 

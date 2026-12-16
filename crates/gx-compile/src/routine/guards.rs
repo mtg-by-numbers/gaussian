@@ -81,6 +81,8 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::EventDestination => super::event_destination(t),
         // SK-E1 (seam 12-04): built by that lane.
         ObjRef::EventSubject => Err("engine:event subject".into()),
+        // #5518: read only as a set's excluded object (`emit_skips`).
+        ObjRef::EventSpellSoleTarget => Err("engine:event spell sole target".into()),
     }
 }
 
@@ -92,7 +94,10 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
 fn skippable(o: &ObjRef) -> bool {
     matches!(
         o,
-        ObjRef::Source | ObjRef::Target(_) | ObjRef::EventDestination
+        ObjRef::Source
+            | ObjRef::Target(_)
+            | ObjRef::EventDestination
+            | ObjRef::EventSpellSoleTarget
     )
 }
 
@@ -102,6 +107,28 @@ pub(crate) fn owner_needs_live_guard(p: &PlayerRef) -> bool {
         PlayerRef::ControllerOf(ObjRef::AttachedToSource)
             | PlayerRef::OwnerOf(ObjRef::AttachedToSource)
     )
+}
+
+/// The register `SOLE_TARGET` reads the copied spell's only target into, for
+/// the loop that leaves it out (CR 115.1, 707.10d); `None` under the wrong
+/// compile `copy-keeps-sole-target`, which leaves nothing out.
+fn sole_target(t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    if crate::toggle::on("copy-keeps-sole-target") {
+        return Ok(None);
+    }
+    let spell = super::copy_spell::spell_operand()
+        .ok_or_else(|| "engine:event spell sole target".to_owned())?;
+    let tmp = t.reg()?;
+    t.lines.push(format!("SOLE_TARGET r{tmp}, {spell}"));
+    Ok(Some(format!("r{tmp}")))
+}
+
+/// The operand of an excluded object, `None` for one the wrong compile leaves in.
+fn excluded_operand(ex: ObjRef, t: &mut Text<'_>) -> Result<Option<String>, Refusal> {
+    match ex {
+        ObjRef::EventSpellSoleTarget => sole_target(t),
+        _ => resolve_obj(ex, t).map(Some),
+    }
 }
 
 /// Emits `EQ` + the pass jump over the skip for each object in `excluded`,
@@ -140,6 +167,12 @@ pub(crate) fn emit_skips(
             // CR 400.7, 603.6c: the object the event's move made.
             ObjRef::EventDestination => super::event_destination(t)?,
             ObjRef::EventSubject => return Err("engine:event subject".into()),
+            // CR 115.1, 707.10d: the only target of the spell being copied, read
+            // by `SOLE_TARGET`; a spell with none leaves the register dead.
+            ObjRef::EventSpellSoleTarget => match sole_target(t)? {
+                Some(op) => op,
+                None => continue,
+            },
         };
         t.lines.push(format!("EQ r{k}, r{loop_reg}, {ex_op}"));
         skips.push(skip_hole(&mut t.lines, k, true));
@@ -451,7 +484,9 @@ pub(crate) fn emit_guards(
         let k = t.reg()?;
         k_reg = Some(k);
         for &ex in excluded {
-            let ex_op = resolve_obj(ex, t)?;
+            let Some(ex_op) = excluded_operand(ex, t)? else {
+                continue;
+            };
             if ex == ObjRef::AttachedToSource {
                 t.lines.push(format!("LOAD r{k}, #0"));
             }

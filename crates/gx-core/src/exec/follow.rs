@@ -404,6 +404,7 @@ impl Exec<'_> {
             | Opcode::CopyStackObject
             | Opcode::CopyStackObjectSame
             | Opcode::CopyStackObjectTo
+            | Opcode::CopyStackObjectFor
                 if self.aux != 0 =>
             {
                 return self.restart_copy(g, a, pc);

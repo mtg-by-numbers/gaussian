@@ -131,6 +131,11 @@ pub enum ObjRef {
     /// The object the trigger's event is about, as it last existed when it
     /// has left its zone (CR 603.2, 608.2h): "that creature".
     EventSubject,
+    // #5518 (CR 115.1, 707.10d)
+    /// The only target of the spell the trigger's event names, an object
+    /// (CR 115.1, 608.2b): "the sole target of that spell". It reads nothing
+    /// when the spell has no target, more than one, or a player.
+    EventSpellSoleTarget,
 }
 
 /// One player the ability names.
