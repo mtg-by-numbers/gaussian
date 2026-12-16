@@ -87,6 +87,7 @@ pub(crate) use bar::try_frame_bar;
 pub use bar::{Bar, barred, frame_bar};
 pub(crate) use chosen::try_first_chosen;
 pub use consts::{flag, stage};
+pub(super) use costs::power;
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
 pub(crate) use filter::try_first_filter;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};

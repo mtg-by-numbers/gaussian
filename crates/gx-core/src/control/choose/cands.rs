@@ -12,7 +12,7 @@ use gx_view::chars;
 use gx_view::derive::View;
 
 /// Whether slot `i` is in the pick set of the frame at `at`.
-pub(super) fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
+pub(crate) fn picked_slot<G: EmitStore>(g: &mut G, at: usize, i: usize) -> bool {
     byte(g, at + SET + i / 8) & (1 << (i % 8)) != 0
 }
 

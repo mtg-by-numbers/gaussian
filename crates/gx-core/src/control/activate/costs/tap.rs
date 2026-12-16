@@ -3,21 +3,14 @@
 //!
 //! Two kinds: [`leg::TAP_UNTAPPED`] taps `n` untapped permanents the
 //! activator controls that pass the leg's filter, the source counting itself
-//! when it passes (CR 602.2b); [`leg::TAP_POWER`] taps any number of untapped
-//! creatures other than the source whose total power is at least `n`
-//! (CR 702.122a crew, 702.171a saddle). Both are paid one pick at a time: a
-//! `Choose` decision among the candidates, each answered by tapping that
-//! permanent at once through `act` (CR 601.2h: every part is paid in the
-//! order chosen, under the activation's undo mark, so a replacement or a
-//! "becomes tapped" trigger sees it, D4).
-//!
-//! A [`leg::TAP_POWER`] pick is offered only while the total stays reachable
-//! after it ([`open`]): the creatures tapped are one set whose powers sum to
-//! `n` or more (CR 702.122a), so a creature whose negative power (CR 107.1b)
-//! would leave every completion short is no pick. Offering it sent the leg to
-//! its failure, the activation rolled back to its mark (CR 734.1) and the
-//! decision it started from was posed again over the same store (05 "Dead
-//! ends").
+//! when it passes (CR 602.2b), one pick at a time: a `Choose` decision among
+//! the candidates, each answered by tapping that permanent at once through
+//! `act` (CR 601.2h, under the activation's undo mark, so a replacement or a
+//! "becomes tapped" trigger sees it, D4). [`leg::TAP_POWER`] taps any number
+//! of untapped creatures other than the source whose total power is at least
+//! `n` (CR 702.122a crew, 702.171a saddle): one pick list, nothing tapped by a
+//! pick and every creature tapped in one batch at `DONE` ([`super::power`]);
+//! this file only decides whether it is payable.
 //!
 //! The tap is a cost, not the permanent's own `{T}`, so it needs no haste:
 //! a creature that entered this turn pays it like any other (CR 302.6).
@@ -25,12 +18,11 @@
 //! Where the progress lives: [`leg::TAP_UNTAPPED`] counts its picks in the
 //! frame's `part` byte high nibble, as every multi-object leg does; a leg of
 //! more than 15 (a tap of a large X) counts them in the cost plan's
-//! `legs[2]` word (`costs::PICKS_AT`). A [`leg::TAP_POWER`] leg may tap any
-//! number of creatures, past that nibble's 15, so its running total is a
-//! signed 16-bit word: the cost plan's `x` (05-cost-plan.toml, offset 14), read as the bits of an `i16` (a negative
-//! power lowers the total, CR 107.1b), which an `Activate` frame never writes
-//! (a spell's announced X lives there; an ability's X is the stack object's
-//! `cast_x`, [`super::power_x`]). The nibble only marks the leg started.
+//! `legs[2]` word (`costs::PICKS_AT`). A collect-evidence leg ([`super::evidence`])
+//! keeps its running total as a signed 16-bit word in the cost plan's `x`
+//! (05-cost-plan.toml, offset 14), read as the bits of an `i16`, which an
+//! `Activate` frame never writes otherwise (a spell's announced X lives there;
+//! an ability's X is the stack object's `cast_x`, [`super::power_x`]).
 //!
 //! A permanent a replacement keeps untapped cannot pay a tap cost (CR 101.2,
 //! 614.17c): the tap the cost would make never happens, so it is no candidate
@@ -56,12 +48,11 @@ use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
 use super::super::super::combat::{SlotSet, members};
-use super::super::super::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError};
-use super::{NIBBLE, PART, Paid, SLOT_BASE, Who, each, fit_set};
-use crate::legal::{Sink, class, code};
+use super::super::super::{Ctx, FrameRef, GameStore, StepError};
+use super::{Who, each, fit_set};
 
 /// The cost plan's `x` word (05-cost-plan.toml: `PLAN + 14`), a
-/// [`leg::TAP_POWER`] leg's running total. See the module docs.
+/// collect-evidence leg's running total. See the module docs.
 pub(super) const TOTAL_AT: usize = offset_of!(CastFrame, plan) + 14;
 
 /// Whether leg kind `k` taps permanents as its cost (CR 602.2b, 702.122a).
@@ -73,7 +64,7 @@ pub(super) const fn taps(k: u8) -> bool {
 /// (CR 613.4c), as the arithmetic the total sums; 0 for an object with no
 /// power (CR 208.5). `crew` is whether the leg is crew's: only crew counts the
 /// bonus, saddle's total is the plain power (CR 702.171a).
-fn power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     si: usize,
     crew: bool,
@@ -182,87 +173,14 @@ pub(in super::super) fn crew_payable<
     c.total - own >= i64::from(l.n)
 }
 
-/// The creatures a [`leg::TAP_POWER`] leg may tap next (CR 702.122a, 107.1b),
-/// as a set: each candidate after whose tap some set of the others still
-/// brings the total to `n`. That is the running total, plus the candidate's
-/// power, plus every other candidate's positive power; so a candidate of
-/// power 0 or more is always in while the leg is payable, and one of negative
-/// power only while the total has that much to spare. `chars` must be pulled.
-/// Cost: one walk of the leg's candidates and two power reads for each.
-fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    l: &Leg,
-    w: Who,
-) -> SlotSet {
-    let crew = l.kind == leg::TAP_POWER;
-    let all = fit_set(cx, l, w);
-    let mut reach = i64::from(total(cx, f));
-    for si in members(&all, 0) {
-        reach += power(cx, si, crew).max(0);
-    }
-    let spare = reach - i64::from(l.n);
-    let mut set = all;
-    for si in members(&all, 0) {
-        if spare + power(cx, si, crew).min(0) < 0
-            && let Some(word) = set.get_mut(si / 32)
-        {
-            *word &= !(1 << (si % 32));
-        }
-    }
-    set
-}
-
-/// Whether any creature is left for `l` to tap ([`open`]): a
-/// [`leg::TAP_POWER`] leg ends when none is (CR 702.122a). `chars` must be
-/// pulled.
-pub(super) fn left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    l: &Leg,
-    w: Who,
-) -> bool {
-    open(cx, f, l, w).iter().any(|&word| word != 0)
-}
-
-/// A [`leg::TAP_POWER`] leg's decision list (CR 702.122a): each creature it
-/// may tap next ([`open`]) as `CHOOSE | slot + 16`, ascending, then `DONE`
-/// once the total reaches `n`.
-pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    l: &Leg,
-    w: Who,
-    sink: &mut Sink,
-) {
-    if super::evidence::is(l.kind) {
-        return super::evidence::list(cx, f, l, w, sink);
-    }
-    let set = open(cx, f, l, w);
-    for si in members(&set, 0) {
-        if !sink.push(code(class::CHOOSE, si as u32 + SLOT_BASE)) {
-            return;
-        }
-    }
-    if may_stop(cx, f, l) {
-        sink.push(code(class::DONE, 0));
-    }
-}
-
-/// A [`leg::TAP_POWER`] leg's running total: the powers of the creatures it
-/// has tapped so far, signed (CR 107.1b) in the word's bits.
+/// A collect-evidence leg's running total: the mana values it has exiled so
+/// far, in the word's bits.
 pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> i16 {
     // Fits: the i16 total `tap_one` stored as a u16 (clamped there), read back bit for bit.
     cx.read(f.at as usize + TOTAL_AT, 2) as u16 as i16
-}
-
-/// Whether a total of `t` reaches the leg's `n` (CR 702.122a): signed, so a
-/// total below 0 is short of every `n`.
-const fn reached(t: i16, n: u16) -> bool {
-    t as i32 >= n as i32
 }
 
 /// Whether a `class::CANT` replacement keeps the permanent in `si` untapped
@@ -338,103 +256,22 @@ pub(super) fn cant_event<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     !repl_index::is_empty(&cand) && crate::replace::narrow(&idx, &cand).1
 }
 
-/// The cost stage's arm for a [`leg::TAP_POWER`] leg (CR 702.122a): it ends
-/// on `DONE` or when no creature is left that it may tap ([`open`]), and only
-/// when the total reaches `n`.
-pub(super) fn run_power<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    w: Who,
-    l: &Leg,
-    part: u8,
-    nx: u8,
-) -> Result<Paid, StepError> {
-    let at = f.at as usize;
-    // The frame's body is zeroed at push, so the nibble names the leg's first
-    // entry; it goes to 1 and stays there, since the picks have no count.
-    if part >> 4 == 0 {
-        cx.set(at + PART, 1, u64::from((part & 15) | 0x10))?;
-        cx.set(at + TOTAL_AT, 2, 0)?;
-    }
-    if !left(cx, f, l, w) {
-        // Nothing is left to tap: paid only if the total already reaches `n`
-        // (CR 702.122a, 601.2h), else the activation rolls back. No listed
-        // pick leads there ([`open`]); a total the board no longer reaches
-        // does.
-        if !reached(total(cx, f), l.n) {
-            return Ok(Paid::Fail);
-        }
-        cx.set(at + PART, 1, u64::from(nx))?;
-        return Ok(Paid::On(Flow::Continue));
-    }
-    Ok(Paid::On(Flow::Decide(Ask {
-        seat: w.0,
-        answerer: w.0,
-        kind: DecisionKind::Choose,
-    })))
-}
-
-/// Whether [`leg::TAP_POWER`]'s `DONE` is offered: the total already reaches
-/// `n`, so tapping more is the activator's choice (CR 702.122a "any number").
-fn may_stop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    l: &Leg,
-) -> bool {
-    spell_legs::taps_power(l.kind) && reached(total(cx, f), l.n)
-}
-
-/// Answers `DONE`: the leg is paid and the cost stage moves on (CR 702.122a).
-pub(super) fn stop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    l: &Leg,
-    part: u8,
-) -> Result<(), StepError> {
-    if super::evidence::is(l.kind) {
-        return super::evidence::stop(cx, f, l, part);
-    }
-    if !may_stop(cx, f, l) {
-        return Err(StepError::OutOfRange);
-    }
-    let nx = (part & 15) + 1;
-    if usize::from(nx) > NIBBLE {
-        return Err(StepError::OutOfRange);
-    }
-    cx.set(f.at as usize + PART, 1, u64::from(nx))
-}
-
-/// Pays one pick of leg `l` (CR 602.2b, 702.122a, 601.2h): the permanent in
-/// `si` is tapped at once, and the leg's progress moves on. A
-/// [`leg::TAP_POWER`] pick the list does not hold ([`open`]) is refused.
+/// Pays one pick of a [`leg::TAP_UNTAPPED`] leg (CR 602.2b, 601.2h): the
+/// permanent in `si` is tapped at once, and the leg's pick count moves on. A
+/// [`leg::TAP_POWER`] leg is no pick of this kind: it is one pick list
+/// ([`super::power`]).
 pub(super) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    (si, w): (usize, Who),
+    si: usize,
     l: &Leg,
     part: u8,
 ) -> Result<(), StepError> {
-    let at = f.at as usize;
-    if spell_legs::taps_power(l.kind) {
-        let set = open(cx, f, l, w);
-        if set
-            .get(si / 32)
-            .is_none_or(|word| word & (1 << (si % 32)) == 0)
-        {
-            return Err(StepError::OutOfRange);
-        }
+    if l.kind != leg::TAP_UNTAPPED {
+        return Err(StepError::OutOfRange);
     }
-    if l.kind == leg::TAP_UNTAPPED {
-        // The high nibble counts the picks, or the word for a large leg.
-        super::count_pick(cx, f, l, part)?;
-    } else {
-        // CR 107.1b: a negative power lowers the total, so the word keeps its
-        // sign; it saturates at the `i16` bounds, past which a total is over
-        // or short of every `n` either way.
-        let t = i64::from(total(cx, f)) + power(cx, si, l.kind == leg::TAP_POWER);
-        let t = t.clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
-        cx.set(at + TOTAL_AT, 2, u64::from(t as u16))?;
-    }
+    // The high nibble counts the picks, or the word for a large leg.
+    super::count_pick(cx, f, l, part)?;
     let inc = cx.g.regions().slots.get(si).map_or(0, |s| s.incarnation);
     let o = ObjRef {
         slot: si as u16,
