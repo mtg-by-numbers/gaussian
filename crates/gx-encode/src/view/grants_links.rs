@@ -167,7 +167,7 @@ impl SeatView<'_> {
         out.controller = Some(self.rel(r.controller()));
         out.dur_kind = r.dur_kind;
         match r.dur_kind {
-            dur::WHILE_ON_BATTLEFIELD | dur::WHILE_CONTROLLED => {
+            dur::WHILE_ON_BATTLEFIELD | dur::WHILE_CONTROLLED | dur::WHILE_TAPPED => {
                 out.until_object = self.named_obj_ref(r.until)
             }
             dur::UNTIL_STEP => out.until_num = r.until,

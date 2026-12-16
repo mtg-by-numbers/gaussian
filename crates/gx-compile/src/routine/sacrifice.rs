@@ -603,7 +603,7 @@ pub(super) fn move_this_way(
 }
 
 /// The set register effect `k` left, when nothing since has changed it.
-pub(super) fn moved_reg(k: u8, t: &Text<'_>) -> Result<u8, Refusal> {
+pub(crate) fn moved_reg(k: u8, t: &Text<'_>) -> Result<u8, Refusal> {
     moved_reg_in(k, false, t)
 }
 pub(super) fn moved_reg_in(k: u8, allow_batched: bool, t: &Text<'_>) -> Result<u8, Refusal> {

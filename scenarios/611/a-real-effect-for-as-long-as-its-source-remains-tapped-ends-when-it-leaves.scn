@@ -1,0 +1,48 @@
+# A real artifact (Oracle id 0cd5eef6-6830-4c6d-8578-2726900c39a5) whose
+# activated ability taps all other artifacts and keeps them from untapping
+# during their controllers' untap steps for as long as it remains tapped. Four
+# seats; p2's artifact is Oracle id 02acf8b2-6108-4496-9803-7199ca7e199a.
+# While still tapped, the source is destroyed; leaving the battlefield ends the
+# effect at once, so p2's artifact untaps on p2's untap step (CR 611.2b).
+scenario a-real-effect-for-as-long-as-its-source-remains-tapped-ends-when-it-leaves
+cites 611.2b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect status untap multiplayer oracle
+def "Lock Lever" oracle 0cd5eef6-6830-4c6d-8578-2726900c39a5
+def "Brass Lamp" oracle 02acf8b2-6108-4496-9803-7199ca7e199a
+
+[setup]
+card p1 battlefield "Lock Lever" as @src
+mana p1 {2}
+card p2 battlefield "Brass Lamp" as @g2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @src
+tapped @g2
+
+[actions]
+p1 op DESTROY @src
+
+[expect]
+zone @src graveyard
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+untapped @g2

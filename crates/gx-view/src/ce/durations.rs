@@ -61,6 +61,14 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
         (dur::WHILE_CONTROLLED, _) => !on_bf(rec.until)
             .and_then(|s| crate::chars::get(v, s))
             .is_some_and(|e| e.controller() == rec.controller()),
+        // CR 611.2b: for as long as the source stays tapped on the battlefield.
+        (dur::WHILE_TAPPED, _) if !gx_state::mutant::on("while-tapped-never-ends") => {
+            !on_bf(rec.until).is_some_and(|s| {
+                f.slots
+                    .get(s)
+                    .is_some_and(|x| x.status & gx_state::zone::status::TAPPED != 0)
+            })
+        }
         // CR 400.7, 611.2a: an indefinite record scoped to a single object ends
         // once that object leaves its zone (new incarnation; phasing keeps it,
         // CR 702.26d). Unscoped (`NONE`) and locked-set (`SET..`) records stay
