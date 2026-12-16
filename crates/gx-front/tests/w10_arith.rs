@@ -93,10 +93,11 @@ fn arith_registers_its_kinds() {
         "DistinctProperty::Colors",
         "Expr::PartySize",
         "Expr::ConvokeCount",
+        "Expr::TimesResolvedThisTurn",
     ] {
         assert!(arith::KINDS.contains(&k), "{k}");
     }
-    assert_eq!(arith::KINDS.len(), 35);
+    assert_eq!(arith::KINDS.len(), 36);
 }
 
 /// CR 107.1: "twice X", a sum, a difference, nested.

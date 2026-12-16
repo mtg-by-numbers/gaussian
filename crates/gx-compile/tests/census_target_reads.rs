@@ -259,6 +259,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::Performed(_)
             | Expr::Devotion(_)
             | Expr::TimesMutated
+            | Expr::TimesResolved
             | Expr::LowestLife
             | Expr::SpellsLastTurnMax
             | Expr::ConvokeCount(_)

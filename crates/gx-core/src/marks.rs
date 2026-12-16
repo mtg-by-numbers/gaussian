@@ -128,6 +128,10 @@ pub mod link {
     /// sweep frees it when the next turn begins. Tag-valued, so the canonical
     /// order rewrites the slot (`gx-blob::canon`).
     pub const ONCE_TAKEN: u16 = 0x7E10;
+    /// Eight ids (`RESOLVED + ability index`): one row for each resolution
+    /// of the ability this turn (CR 603.7h), owned by the ability on the stack
+    /// and valued with its source's tag (`exec::resolved`). Per-turn, tag-valued.
+    pub const RESOLVED: u16 = 0x7E30;
     /// First of eight ids, one for each use of an activated ability this turn,
     /// "activate no more than N times each turn" (CR 602.5b): `ACT_COUNT + k`
     /// valued with the routine id says use `k` happened. The owner is the
@@ -328,6 +332,14 @@ pub mod link {
         (ONCE_TAKEN + 5, "ONCE_TAKEN_5"),
         (ONCE_TAKEN + 6, "ONCE_TAKEN_6"),
         (ONCE_TAKEN + 7, "ONCE_TAKEN_7"),
+        (RESOLVED, "RESOLVED_0"),
+        (RESOLVED + 1, "RESOLVED_1"),
+        (RESOLVED + 2, "RESOLVED_2"),
+        (RESOLVED + 3, "RESOLVED_3"),
+        (RESOLVED + 4, "RESOLVED_4"),
+        (RESOLVED + 5, "RESOLVED_5"),
+        (RESOLVED + 6, "RESOLVED_6"),
+        (RESOLVED + 7, "RESOLVED_7"),
         (ACT_COUNT, "ACT_COUNT_0"),
         (ACT_COUNT + 1, "ACT_COUNT_1"),
         (ACT_COUNT + 2, "ACT_COUNT_2"),
@@ -370,6 +382,7 @@ pub mod link {
         CARD,
         (PREPARED_COPY, PREPARED_COPY),
         (ONCE_TAKEN, ONCE_TAKEN + ONCE_TAKEN_N as u16 - 1),
+        (RESOLVED, RESOLVED + ONCE_TAKEN_N as u16 - 1),
     ];
 
     /// Every named link id in [`ALL`] whose `value` is not an object tag

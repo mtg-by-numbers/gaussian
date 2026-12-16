@@ -95,6 +95,16 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
+        "0x7E30",
+        "mirror of link::RESOLVED (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E37",
+        "mirror of the last id of link::RESOLVED's eight, pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
         "0x7F73",
         "mirror of link::ACT_ONCE_GRANT (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),

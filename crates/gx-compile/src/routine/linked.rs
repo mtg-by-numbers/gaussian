@@ -40,6 +40,8 @@ thread_local! {
 pub(crate) struct Paragraph {
     face: Option<u8>,
     para: u8,
+    /// The ability's face index, for its resolution count (CR 603.7h).
+    _index: super::resolved::Index,
 }
 
 impl Drop for Paragraph {
@@ -59,6 +61,7 @@ pub(crate) fn paragraph(c: &Card, idx: usize) -> Paragraph {
     let held = Paragraph {
         face: FACE.get(),
         para: PARA.get(),
+        _index: super::resolved::ability(idx),
     };
     let p = c.paragraph(idx);
     if p != 0 && split(c) && !crate::toggle::on("paragraph-link-is-face-wide") {
