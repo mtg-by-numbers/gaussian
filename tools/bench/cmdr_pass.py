@@ -24,6 +24,7 @@ Each Callgrind run is one core and under 1 GB; GX_BENCH_WORKERS caps how many ru
 
 import argparse
 import collections
+import contextlib
 import glob
 import json
 import os
@@ -96,6 +97,12 @@ def pulls(calls, decisions):
     return {"pulls": pull / decisions, "idle": max(0, pull - refresh) / decisions}
 
 
+def _front_leftover(own, limit=5):
+    """(total, formatted top) of `gx_front::` instructions left over in `own`."""
+    front = sorted(((v, k) for k, v in own.items() if "gx_front::" in k), key=lambda x: (-x[0], x[1]))
+    return sum(v for v, _ in front), ", ".join(f"{k} ({v:,})" for v, k in front[:limit])
+
+
 def table(count, row):
     """One table on one binary: its decisions, games, instructions and functions, per unit."""
     R.CACHE_SIM = False
@@ -112,30 +119,76 @@ def table(count, row):
     if not work:
         return {"row": row, "error": "no decisions: is the card release linked (tools/cards/fetch.sh)?"}
     if got[1][0] <= got[0][0]:
-        return {"row": row, "error": "the measured run cost no more than the bare setup: their setups differ"}
+        setup, top = _front_leftover(less(got[0][1][0], got[1][1][0]))
+        detail = f" (bare setup had {setup:,} extra gx_front Ir; top: {top})" if top else ""
+        return {"row": row, "error": f"the measured run cost no more than the bare setup: their setups differ{detail}"}
     for name in (PULL, REFRESH):
         if not got[1][1][1].get(name):
             return {"row": row, "error": f"{name} is not in the profile: the pull count cannot be taken "
                                          "(was the function renamed?)"}
     own, calls, incl = (less(b, a) for a, b in zip(got[0][1], got[1][1]))
-    setup = sum(v for k, v in own.items() if "gx_front::" in k)
+    setup, top = _front_leftover(own)
     if setup > 0.01 * (got[1][0] - got[0][0]):
-        return {"row": row, "error": "the front end's work did not cancel: the two setups differ"}
+        return {"row": row, "error": f"the front end's work did not cancel: the two setups differ "
+                                     f"({setup:,} / {got[1][0] - got[0][0]:,} Ir; top: {top})"}
     return {"row": row, "decisions": work, "ir": got[1][0] - got[0][0], "plays": R.parse_plays(got[1][2]),
             "own": own, "calls": calls, "incl": incl, **pulls(calls, work)}
+
+
+RELEASE_ASSETS = ("SHA256SUMS", "manifest.json", "faces.jsonl.gz", "oracle-source.jsonl.gz")
+CACHE_PREFIXES = ("lowered-", "verdicts-", "source-")
+CACHE_EXTS = (".jsonl", ".idx", ".tsv")
+
+
+def _release_dir():
+    d = os.environ.get("GX_ORACLE_DIR") or os.path.join(R.ROOT, ".cards", "oracle-grammar")
+    real = os.path.realpath(d)
+    return real if os.path.isfile(os.path.join(real, "manifest.json")) else None
+
+
+@contextlib.contextmanager
+def _isolated_cards(src=None):
+    """A private release directory under scratch so concurrent cache eviction in the shared card release
+    cannot unlink `lowered-*`/`verdicts-*`/`source-*` between the bare setup and the measured run."""
+    src = os.path.realpath(src) if src else _release_dir()
+    if not src or not os.path.isfile(os.path.join(src, "manifest.json")):
+        yield None
+        return
+    with tempfile.TemporaryDirectory(prefix="cards", dir=R.scratch()) as priv:
+        for name in os.listdir(src):
+            path = os.path.join(src, name)
+            if not os.path.isfile(path):
+                continue
+            dst = os.path.join(priv, name)
+            if name in RELEASE_ASSETS or (name.startswith("schema-") and name.endswith(".json")):
+                os.symlink(path, dst)
+            elif name.startswith(CACHE_PREFIXES) and name.endswith(CACHE_EXTS):
+                try:
+                    os.link(path, dst)
+                except OSError:
+                    pass
+        yield priv
 
 
 def tables(binary, rows):
     if not os.path.exists(binary):
         sys.exit(f"cmdr_pass: no binary at {binary}: cargo build --profile profiling -p gx-bench --bin gx-bench")
     R.PINNED["path"] = os.path.abspath(binary)
-    # The first run after a front-end change rebuilds the caches beside the card release. Under Callgrind that
-    # would land in one of the two runs and not in the other, so one plain run does it first.
-    warm = R.run_bin([rows[0], "0", "4"])
-    if warm.returncode:
-        sys.exit(f"cmdr_pass: {rows[0]}: {warm.stderr.strip()[-300:]}")
-    with ThreadPoolExecutor(max_workers=min(4, R.workers(len(rows)))) as ex:
-        got = list(ex.map(lambda r: table(R.callgrind, r), rows))
+    with _isolated_cards() as priv:
+        prev_env = dict(R.MEASURE_ENV)
+        try:
+            if priv:
+                R.MEASURE_ENV["GX_ORACLE_DIR"] = priv
+            # Populate any missing caches inside the private release directory in one plain run so both
+            # Callgrind runs (`n=0` and `n=1`) read the exact same warmed caches with no concurrent eviction.
+            warm = subprocess.run([R.binary(), rows[0], "0", "4"], capture_output=True, text=True, env=R.MEASURE_ENV)
+            if warm.returncode:
+                sys.exit(f"cmdr_pass: {rows[0]}: {warm.stderr.strip()[-300:]}")
+            with ThreadPoolExecutor(max_workers=min(4, R.workers(len(rows)))) as ex:
+                got = list(ex.map(lambda r: table(R.callgrind, r), rows))
+        finally:
+            R.MEASURE_ENV.clear()
+            R.MEASURE_ENV.update(prev_env)
     for t in got:
         if "error" in t:
             sys.exit(f"cmdr_pass: {t['row']}: {t['error']}")
