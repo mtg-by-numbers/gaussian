@@ -174,6 +174,14 @@ impl Cx<'_, '_> {
                 0
             },
             source_card: 0,
+            // CR 201.5, 611.3a: "creatures named this", the source's own name.
+            source_name: if f.reads_source_name()
+                && !gx_state::mutant::on("static-source-name-unread")
+            {
+                self.entries.source_name((facts, self.prog), e.src)
+            } else {
+                0
+            },
             // CR 310.9e: the player who protects the static's source, read
             // only by a filter that asks.
             protector: if f.reads_protector() {
