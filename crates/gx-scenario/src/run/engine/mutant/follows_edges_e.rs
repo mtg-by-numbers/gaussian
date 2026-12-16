@@ -41,6 +41,9 @@ group! {
     /// creatures on its way past the skipped steps (CR 508.8 broken on the
     /// "as though it did not exist" edge).
     EmptyCombatTapsBystanders,
+    /// A real "at end of combat" row is heard in the end step instead of the
+    /// end of combat step (CR 511.2 broken on the "as the step begins" edge).
+    EndCombatHeardInEndStep,
 }
 
 /// No rule-wide rows: each edge mutant is claim-scoped to its scenario.
@@ -74,6 +77,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["508.8"],
         &["a-real-combat-without-attackers-skips-to-end-of-combat"],
     ),
+    (
+        M::EndCombatHeardInEndStep,
+        &["511.2"],
+        &["a-real-delayed-end-of-combat-trigger-fires-once-in-the-step"],
+    ),
 ];
 
 /// The module each edge mutant breaks (`Mutation::homes`).
@@ -83,6 +91,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CleanupKeepsEight, "gx-core::control::step"),
     (M::BlockerOffersFirstAttackerOnly, "gx-core::control::combat"),
     (M::EmptyCombatTapsBystanders, "gx-core::control::step"),
+    (M::EndCombatHeardInEndStep, "gx-compile::layout::parts"),
 ];
 
 /// Snapshot and hook plan (`HookPlan::of`): `Before.slots` and `Before.turns`

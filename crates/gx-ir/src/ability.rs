@@ -35,6 +35,8 @@ pub enum Step {
     // M1Z-8 (seam M1-combat)
     /// The declare attackers step (CR 508).
     DeclareAttackers,
+    /// The end of combat step (CR 511).
+    EndCombat,
 }
 
 mod trigger_event;

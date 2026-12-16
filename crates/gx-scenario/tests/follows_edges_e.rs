@@ -52,6 +52,12 @@ const EDGES: &[Edge] = &[
         dies_on: "untapped @bear",
         whole: &[],
     },
+    Edge {
+        scenario: "scenarios/511/a-real-delayed-end-of-combat-trigger-fires-once-in-the-step.scn",
+        mutant: "EndCombatHeardInEndStep",
+        dies_on: "events TriggerPend 2",
+        whole: &[],
+    },
 ];
 
 /// The 1-based line of the `n`th line of `text` that is exactly `want`.
