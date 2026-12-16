@@ -188,7 +188,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
                 filter(x, seen);
             }
         }
-        Filter::Not(x) => filter(x, seen),
+        Filter::Not(x) | Filter::AttachedToMatching(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)

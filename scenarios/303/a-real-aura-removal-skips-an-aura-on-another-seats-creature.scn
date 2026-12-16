@@ -1,0 +1,46 @@
+# A real tapping creature (Oracle id 86ddbc56-3318-49cf-be95-78772ef87637)
+# destroys target Aura attached to a creature its controller controls (CR
+# 303.4, 301.5, 613.1b): an Aura on the controller's own creature is offered
+# and an Aura on another seat's creature is not, whoever controls the Aura.
+scenario a-real-aura-removal-skips-an-aura-on-another-seats-creature
+cites 303.4b
+source cr-rule 303.4b
+seats 4
+format commander
+tag attach target filter oracle multiplayer
+def "Stand-in Cleric" oracle 86ddbc56-3318-49cf-be95-78772ef87637
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sky Mantle" oracle 06413d87-d119-4c04-93d5-5ced7ad4a858
+
+[setup]
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 battlefield "Stand-in Bear" as @mine
+card p2 battlefield "Stand-in Bear" as @theirs
+card p3 battlefield "Sky Mantle" attached @mine as @onmine
+card p3 battlefield "Sky Mantle" attached @theirs as @ontheirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @cleric
+
+[expect]
+decision p1 choose
+offered target @onmine
+not-offered target @ontheirs
+
+[actions]
+p1 choose target @onmine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @onmine graveyard
+zone @ontheirs battlefield
+attached @ontheirs @theirs

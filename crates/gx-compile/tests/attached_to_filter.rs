@@ -11,10 +11,10 @@ use gx_ir::card::Card;
 use gx_ir::change::Change;
 use gx_ir::cost::ManaCost;
 use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::keyword::Keyword;
 use gx_ir::statics::{Scope as IrScope, StaticAbility};
-use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, cmp, needs, sig};
+use gx_prog::filter::{self as pf, Candidate, FilterCx, atom, atom::host, cmp, needs, sig};
 use gx_prog::op::spec::facet;
 
 fn aura_cand(attached_to: u32) -> Candidate {
@@ -124,4 +124,67 @@ fn static_scope_and_spell_targets_handle_attached_to() {
 
     let fwd = spell(vec![bf(Filter::AttachedTo(ObjRef::Target(0)))], Filter::SameObject(ObjRef::Target(0)));
     assert!(layout::compile(&fwd, &st).is_err());
+}
+
+/// CR 301.5, 303.4, 613: `AttachedToMatching` is one `HOST` atom over the host's
+/// fact bits (types, control, attacking): an Aura on a creature you control
+/// matches only a host with all of them; the negation is the complement.
+#[test]
+fn attached_to_matching_compiles_to_one_host_atom() {
+    let st = Subtypes::default();
+    let cx = FilterCx::default();
+    let on = |h: u8| Candidate { host: h, ..Candidate::default() };
+    let creature_you = Filter::AllOf(vec![
+        Filter::Permanent,
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::You),
+    ]);
+    let ir = Filter::AttachedToMatching(Box::new(creature_you));
+    let f = compile_with(&ir, Site::SpellTarget, &st, fills::TARGET).expect("target site");
+    let a = f.atoms[0];
+    let want = host::CREATURE | host::YOU;
+    assert_eq!((f.atoms_n, a.kind, a.cmp, a.value), (1, atom::HOST, cmp::EQ, i16::from(want)));
+    assert_eq!(f.needs, needs::COUNTERS);
+    assert!(f.reads_host());
+    assert!(pf::test(&f, &on(want | host::ATTACKING), &cx));
+    assert!(!pf::test(&f, &on(host::CREATURE | host::OPPONENT), &cx), "another seat's creature");
+    assert!(!pf::test(&f, &on(host::LAND | host::YOU), &cx), "a land");
+    assert!(!pf::test(&f, &on(0), &cx), "not attached");
+    let neg = Filter::Not(Box::new(ir));
+    let n = compile_with(&neg, Site::SpellTarget, &st, fills::TARGET).expect("negated");
+    assert_eq!(n.atoms[0].cmp, cmp::NE);
+    assert!(pf::test(&n, &on(host::LAND | host::YOU), &cx));
+    assert!(!pf::test(&n, &on(want), &cx));
+    // "An attacking creature an opponent controls".
+    let opp = Filter::AttachedToMatching(Box::new(Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::Opponent),
+        Filter::Attacking,
+    ])));
+    let o = compile_with(&opp, Site::SpellTarget, &st, fills::TARGET).expect("opponent");
+    assert_eq!(o.atoms[0].value, i16::from(host::CREATURE | host::OPPONENT | host::ATTACKING));
+}
+
+/// A host filter outside the fact bits (a subtype, a disjunction, no test at
+/// all) refuses `engine:host filter`; a site that does not fill the host
+/// byte refuses by the counters' site name.
+#[test]
+fn attached_to_matching_refuses_what_the_host_bits_cannot_say() {
+    let st = Subtypes::default();
+    let creature = || Filter::Type(CardType::Creature);
+    for host_filter in [
+        Filter::Subtype("Elf".into()),
+        Filter::AnyOf(vec![creature(), Filter::Type(CardType::Land)]),
+        Filter::Permanent,
+        Filter::AllOf(vec![creature(), Filter::Tapped]),
+    ] {
+        let ir = Filter::AttachedToMatching(Box::new(host_filter.clone()));
+        let e = compile_with(&ir, Site::SpellTarget, &st, fills::TARGET).unwrap_err();
+        assert_eq!(e, "engine:host filter", "{host_filter:?}");
+    }
+    let ir = Filter::AttachedToMatching(Box::new(creature()));
+    assert_eq!(
+        compile_with(&ir, Site::Other, &st, fills::COST).unwrap_err(),
+        "engine:counter filter site"
+    );
 }

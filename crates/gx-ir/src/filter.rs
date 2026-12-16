@@ -442,6 +442,12 @@ pub enum Filter {
     /// 603.10a): "if it dealt damage to that creature this turn" reads the
     /// event's object.
     DealtDamageTo(ObjRef),
+    // #5766 the host's own characteristics (D-LABEL append)
+    /// The permanent is attached to a permanent that matches the filter (CR
+    /// 301.5, 303.4): "Aura attached to a creature you control". The host is
+    /// read by its current characteristics (CR 613); only the host-fact bits
+    /// (types, "you" or opponent control, attacking) compile.
+    AttachedToMatching(Box<Filter>),
 }
 
 /// A characteristic two objects can share ([`Filter::SharesWith`]).

@@ -1,0 +1,48 @@
+# A real tapping creature (Oracle id f57901c2-80c6-49d6-8de3-c96aaeb72bbf)
+# destroys target Aura attached to a creature (CR 303.4, 301.5). Of two Auras
+# in play, the one on a creature is offered as a target and the one on a land
+# is not; the offered Aura is destroyed and the other stays attached.
+scenario a-real-aura-removal-targets-only-an-aura-on-a-creature
+cites 303.4b
+source cr-rule 303.4b
+seats 4
+format commander
+tag attach target filter oracle multiplayer
+def "Stand-in Harpist" oracle f57901c2-80c6-49d6-8de3-c96aaeb72bbf
+def "Stand-in Mire" oracle 3d8ac41c-0566-48b2-a744-39db2f72272c
+def "Stand-in Land" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sky Mantle" oracle 06413d87-d119-4c04-93d5-5ced7ad4a858
+
+[setup]
+card p1 battlefield "Stand-in Harpist" as @harpist
+card p2 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Land" as @land
+card p3 battlefield "Sky Mantle" attached @bear as @ward
+card p3 battlefield "Stand-in Mire" attached @land as @mire
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @harpist
+
+[expect]
+decision p1 choose
+offered target @ward
+not-offered target @mire
+
+[actions]
+p1 choose target @ward
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @ward graveyard
+zone @mire battlefield
+attached @mire @land

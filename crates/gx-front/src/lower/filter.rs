@@ -201,8 +201,7 @@ pub(crate) fn paid_object(v: &Value, (phase, view): (&str, &str)) -> Option<u8> 
     Some(k)
 }
 
-/// Permanents attached to the source or a target (`SameObject(Source | Target)`
-/// or direct `Source | Target`; CR 301.5, 303.4, 608.2c).
+/// Permanents attached to the source, a target or a matching host (CR 301.5, 303.4, 608.2c).
 fn attached_to(v: &Value) -> Result<Filter, Refusal> {
     let target = if kind(v) == Some("SameObject") {
         args(v)
@@ -212,6 +211,7 @@ fn attached_to(v: &Value) -> Result<Filter, Refusal> {
     let obj = match kind(target) {
         Some("Source") => ObjRef::Source,
         Some("Target") => ObjRef::Target(target_index(args(target))?),
+        Some("InSet") => return super::host_filter::lower(args(target)),
         _ => return Err(shape("attached to")),
     };
     Ok(Filter::AttachedTo(obj))

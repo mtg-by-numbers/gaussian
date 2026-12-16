@@ -65,7 +65,11 @@ fn bits(
 
 /// The [`host`] bits of the live unphased battlefield permanent slot `si` is
 /// attached to, relative to filter controller `you` (CR 301.5, 303.4, 613, 702.26b).
-fn host_bits(entry: &dyn Fn(usize) -> Option<ChEntry>, slots: &[Slot], si: usize, you: u8) -> u8 {
+fn host_bits(
+    (entry, prog): (&dyn Fn(usize) -> Option<ChEntry>, &dyn Program),
+    slots: &[Slot],
+    (si, you): (usize, u8),
+) -> u8 {
     let Some(attached) = slots.get(si).map(|s| s.attached) else {
         return 0;
     };
@@ -84,7 +88,13 @@ fn host_bits(entry: &dyn Fn(usize) -> Option<ChEntry>, slots: &[Slot], si: usize
     if crate::chars::status(&he) & (1 << pf::status::PERMANENT) == 0 {
         return 0;
     }
-    let types = crate::chars::types(&he);
+    // CR 613.1d: the host's types as layer 4 leaves them, never its printed ones.
+    let types = if gx_state::mutant::on("host-reads-printed-types") {
+        let face = crate::chars::printed_face(prog, hslot.card, hslot.face);
+        prog.face(hslot.card, face).types
+    } else {
+        crate::chars::types(&he)
+    };
     let mut out = 0u8;
     if types & ty::CREATURE != 0 {
         out |= host::CREATURE;
@@ -104,7 +114,7 @@ fn host_bits(entry: &dyn Fn(usize) -> Option<ChEntry>, slots: &[Slot], si: usize
     if hslot.status & status::ATTACKING != 0 {
         out |= host::ATTACKING;
     }
-    out |= if he.controller() == you {
+    out |= if (he.controller() == you) != gx_state::mutant::on("host-controller-inverted") {
         host::YOU
     } else {
         host::OPPONENT
@@ -133,7 +143,7 @@ pub fn fill_worn(
         c.worn = bits((&|x| get(v, x), prog), store, si, &host);
     }
     if f.reads_host() {
-        c.host = host_bits(&|x| get(v, x), store.0, si, you);
+        c.host = host_bits((&|x| get(v, x), prog), store.0, (si, you));
     }
 }
 
@@ -155,6 +165,6 @@ pub fn fill_worn_walk(
         c.worn = bits((entry, prog), store, si, host);
     }
     if f.reads_host() {
-        c.host = host_bits(entry, store.0, si, you);
+        c.host = host_bits((entry, prog), store.0, (si, you));
     }
 }
