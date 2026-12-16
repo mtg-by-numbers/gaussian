@@ -79,9 +79,9 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Counters { .. } => return Err(atom("counters")),
         // CR 510.2 (M1S-7): the damage record is read where an ability runs, with
         // the source's seat mask; a static's affected set is read with none.
-        Filter::DealtDamageToControllerBySource | Filter::WasDealtDamageBy(_) => {
-            return Err(HISTORY_IN_STATIC.into());
-        }
+        Filter::DealtDamageToControllerBySource
+        | Filter::WasDealtDamageBy(_)
+        | Filter::DealtDamageToPlayer { .. } => return Err(HISTORY_IN_STATIC.into()),
         // CORE-1 (seam CORE): CORE-2 builds the linked-exile atom.
         Filter::AttackedControllerThisCombat => {
             return Err("engine:attacked controller this combat not built".into());

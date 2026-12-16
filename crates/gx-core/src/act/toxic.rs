@@ -135,6 +135,18 @@ where
             .with_a(src)
             .with_b(u32::from(link::DAMAGE_SEAT) | u32::from(mask) << 16));
     }
+    // Damage of any kind (CR 120.3a): the twin row of a permanent source,
+    // written only where some filter reads it (`Program::has_damage_pairs`).
+    if n != 0
+        && pcx.prog.has_damage_pairs()
+        && !gx_state::mutant::on("damage-seat-any-never-written")
+        && permanent_source(g, src)
+    {
+        let mask = any_seats(g, src) | 1u16 << (to & 15);
+        put(Event::new(K::LinkSet, ev.batch)
+            .with_a(src)
+            .with_b(u32::from(link::DAMAGE_SEAT_ANY) | u32::from(mask) << 16));
+    }
     // Engine point (CR 120.3g): a toxic source's combat damage gives poison
     // instead of its other results (no life lost).
     if kw & chars::kw::TOXIC == 0 || !gx_state::mutant::on("toxic-damage-loses-no-life") {
@@ -207,6 +219,25 @@ where
             .with_seat(to)
             .with_c(u32::from(counter::POISON) | u32::from(n) << 8),
     ))
+}
+
+/// Whether `src` is a permanent on the battlefield now: the owner a per-turn
+/// damage row names must be live (`LinkSet`), and only a permanent's row is read.
+fn permanent_source<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> bool {
+    let r = g.regions();
+    store::resolve(r.slots, ObjRef::from_u32(src))
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| s.zone == gx_state::zone::battlefield(r.n))
+}
+
+/// The seat mask `src` dealt damage of any kind to this turn (CR 120.3a): its
+/// [`link::DAMAGE_SEAT_ANY`] row, 0 for none.
+fn any_seats<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> u16 {
+    let r = g.regions();
+    crate::marks::used_rows(r.links_free, r.links.len())
+        .filter_map(|i| r.links.get(i))
+        .find(|rec| rec.owner == src && rec.link == link::DAMAGE_SEAT_ANY)
+        .map_or(0, |rec| rec.value)
 }
 
 #[cfg(test)]

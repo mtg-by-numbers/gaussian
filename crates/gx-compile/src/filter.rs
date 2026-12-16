@@ -112,80 +112,7 @@ pub(crate) struct Scratch<'a> {
 /// the engine fills at each kind of site, so a filter compiled there may read
 /// them. A filter that reads one its site does not fill refuses: `compile`
 /// fills none. Each operand lane owns its own constant in its own file.
-pub mod fills {
-    use super::{counters, family, needs, operand_read, operand_reg, operand_x, relation};
-
-    /// A spell's or an ability's target spec, at choice, at castability and on
-    /// resolution (CR 601.2c, 602.2b, 603.3d, 608.2b).
-    pub const TARGET: u16 = operand_x::AT_TARGET
-        | operand_read::AT_TARGET
-        | relation::AT_TARGET
-        | counters::AT_TARGET
-        | family::AT_TARGET
-        | needs::DEFENDING
-        | needs::EVENT_PLAYER
-        | needs::ATTACHED
-        | needs::SOURCE_CARD
-        | needs::MARK
-        | needs::DEFENDER
-        | needs::CHOSEN;
-    /// A cost leg's object filter, at payment (CR 601.2h).
-    pub const COST: u16 =
-        operand_x::AT_COST | needs::ATTACHED | needs::SOURCE_CARD | needs::DEFENDER | needs::CHOSEN;
-    /// A blocking restriction, as blockers are declared (CR 509.1b): the
-    /// source's attachment is read (CR 301.5).
-    pub const COMBAT: u16 = operand_read::AT_COMBAT | needs::ATTACHED;
-    /// The blocker side of a blocking restriction: [`COMBAT`], and the
-    /// blocker's counters are counted as blockers are declared (CR 122.1).
-    pub const COMBAT_BLOCKER: u16 = COMBAT | counters::AT_COMBAT;
-    /// A blocking restriction a resolving effect makes: it has no source
-    /// permanent to read an attachment from.
-    pub const COMBAT_EFFECT: u16 = operand_read::AT_COMBAT;
-    /// A routine op's filter operand, once as the effect applies (CR 608.2h).
-    pub const ROUTINE: u16 = needs::X
-        | operand_reg::AT_ROUTINE
-        | relation::AT_ROUTINE
-        | counters::AT_ROUTINE
-        | family::AT_ROUTINE
-        | needs::ATTACHED
-        | needs::SOURCE_CARD
-        | needs::EVENT_PLAYER
-        | needs::MARK
-        | needs::DEFENDER
-        | needs::CHOSEN;
-    /// A trigger's subject filter, as the event is seen (CR 603.2, 603.4).
-    pub const TRIGGER: u16 = operand_read::AT_TRIGGER
-        | counters::AT_TRIGGER
-        | family::AT_TRIGGER
-        | needs::ATTACHED
-        | needs::MARK
-        | needs::DEFENDER
-        | needs::CHOSEN;
-    /// The attackers a trigger-time count tests (`cond::COUNT`; CR 508.3a, 603.2):
-    /// each object's counters are read ("modified", CR 700.9).
-    pub const TRIGGER_COUNT: u16 = counters::AT_TRIGGER;
-    /// A static's program scope, as the layer walk tests a member (CR 611.3a).
-    pub const SCOPE: u16 = counters::AT_SCOPE | needs::ATTACHED | needs::DEFENDER | needs::CHOSEN;
-    /// A replacement's affected filter, as the event is probed (CR 614.1): the
-    /// probe reads no attachment and no combat state.
-    pub const REPLACEMENT: u16 = counters::AT_SCOPE | needs::CHOSEN;
-    /// The source's entry choice (CR 607.2) and no more: a replacement's
-    /// damage source, a cost modifier's spell, a play-from-the-top permission
-    /// and a protection quality.
-    pub const CHOICE: u16 = needs::CHOSEN;
-    /// A trigger's intervening count (CR 603.4): `trigger::cond` fills whom
-    /// each creature attacks, the source's choice and its own power or
-    /// toughness ([`kind::PROP_OF`](gx_prog::filter::operand::kind) only).
-    pub const COND: u16 = needs::DEFENDER | needs::CHOSEN | operand_read::AT_TRIGGER;
-    /// The facts every site fills, so no `fills` word names them: the
-    /// candidate builder (`gx-view::chars::candidate`) reads the subtype cells
-    /// and the commander mark for any filter that asks (CR 205.3, 903.3).
-    pub const EVERYWHERE: u16 = needs::SUBTYPES | needs::COMMANDER;
-    /// An activation condition on the ability's own source (CR 602.5b).
-    pub const ACTIVATION: u16 = counters::AT_ACTIVATION | needs::ATTACHED;
-    /// A state trigger's condition on its own source (CR 603.8).
-    pub const STATE: u16 = counters::AT_STATE;
-}
+pub mod fills;
 
 /// The refusal of "that player controls" (the triggering event's player, CR
 /// 603.2) anywhere but a triggered ability's target.
@@ -380,6 +307,21 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
         Filter::DealtDamageToControllerBySource => atom::DEALT_TO_CONTROLLER,
         // CR 702.51c: creatures that convoked the source spell.
         Filter::ConvokedSource => atom::CONVOKED_SOURCE,
+        // CR 120.3a, 510.2, 102.2: damage to "you" or to an opponent this turn.
+        Filter::DealtDamageToPlayer { players, combat } => {
+            use atom::player_damage as pd;
+            let rel = match players {
+                Relation::You => pd::YOU,
+                Relation::Opponent => pd::OPPONENT,
+                _ => return Some(Err("engine:filter player damage relation".into())),
+            };
+            let value = rel | if *combat { pd::COMBAT } else { 0 };
+            return Some(Ok(Lit::Atom(
+                atom::DEALT_DAMAGE_TO_PLAYER,
+                [cmp::EQ, cmp::NE][usize::from(neg)],
+                value,
+            )));
+        }
         _ => return None,
     };
     Some(Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1)))
@@ -465,7 +407,8 @@ pub(super) fn literal(
         | Filter::ActivatedThisTurn
         | Filter::WasDealtDamageBy(_)
         | Filter::DealtDamageToControllerBySource
-        | Filter::ConvokedSource => return Err("compile:filter literal".into()),
+        | Filter::ConvokedSource
+        | Filter::DealtDamageToPlayer { .. } => return Err("compile:filter literal".into()),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),

@@ -1086,7 +1086,7 @@ count.
 | PR | Scope | Lines | Cards | Cards per 100 lines |
 |---|---|---|---|---|
 | 1 | `DAMAGE_PAIR` in the marks registry and `TAG_VALUED`, the writer in `damage_results` behind a new `Program` fact (a default body and a line in `forward_program!`), the core-answered atom, `Filter::WasDealtDamageBy(Source)`, the lowering of the source-shape tree for a dies trigger's event object in `gx-front`'s `m1_z12` lane (`crates/gx-front/src/lower/lanes/m1_z12.rs:197`), two scenarios (a death after damage this turn; none after a move made a new object), the peak-rows measure | about 560 | 20 | 3.6 |
-| 2 | the player read: lowering onto `DAMAGE_SEAT` for combat damage, `DAMAGE_SEAT_ANY` for any damage, `Filter::DealtDamageToPlayer`, one scenario each | about 400 | 8 | 2.0 |
+| 2 | the player read: lowering onto `DAMAGE_SEAT` for combat damage, `DAMAGE_SEAT_ANY` for any damage, `Filter::DealtDamageToPlayer`, one scenario each | about 400 | 8 (7 in full at `9913d14d3`: one more refuses `shape:source test on a look-back trigger`) | 2.0 |
 | 3 | the other pair shapes: `WasDealtDamageBy(AttachedToSource)`, `WasDealtDamageBy(Target(0))` and `DealtDamageTo(EventSubject)`, on PR 1's rows | about 350 | 5 | 1.4 |
 | 4 | blocked by a given creature this combat: the lowering onto `Filter::BlockedBy(Target(0))` and the departed-target LKI branch | about 180 | 1 | 0.6 |
 | 5 | creatures of a type attacked this combat, read at the attack | about 220 | 1 | 0.5 |

@@ -202,7 +202,8 @@ fn listed(f: &Filter) {
         | F::ActivatedThisTurn
         | F::BlockedBy(_)
         | F::WasDealtDamageBy(_)
-        | F::ConvokedSource => {}
+        | F::ConvokedSource
+        | F::DealtDamageToPlayer { .. } => {}
     }
 }
 

@@ -610,6 +610,10 @@ pub struct Candidate {
     pub name: u32,
     /// Blocked-by bits ([`blocked_by`], CR 509.1h, 509.2), filled when `reads_blocked_by`.
     pub blocked_by: u8,
+    /// Seats it dealt any damage to this turn (CR 120.3a), when `reads_damage_seats`.
+    pub dealt_seats: u16,
+    /// Seats it dealt combat damage to this turn (CR 510.2), when `reads_damage_seats`.
+    pub dealt_combat_seats: u16,
 }
 
 /// The context a filter's patches, its source atoms and its chosen atoms

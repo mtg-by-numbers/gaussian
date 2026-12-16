@@ -501,13 +501,23 @@ impl Row {
     /// Whether any filter of this face reads per-turn (source, recipient)
     /// damage pairs (`Program::has_damage_pairs`, CR 120.3).
     pub fn reads_damage_pairs(&self) -> bool {
-        let ts = |v: &[spell::Target]| v.iter().any(|t| t.filter.reads_damage_pair());
+        let reads =
+            |f: &gx_prog::filter::Filter| f.reads_damage_pair() || f.reads_damage_seats_any();
+        let ts = |v: &[spell::Target]| v.iter().any(|t| reads(&t.filter));
+        let cond = |c: &spell::Cond| reads(&c.filter);
         ts(&self.targets)
-            || self.abilities.iter().any(|a| ts(&a.targets))
+            || routine_reads_seats(&self.words)
             || self
-                .triggers
+                .abilities
                 .iter()
-                .any(|t| t.filter.reads_damage_pair() || ts(&t.targets))
+                .any(|a| ts(&a.targets) || routine_reads_seats(&a.words))
+            || self.triggers.iter().any(|t| {
+                reads(&t.filter)
+                    || ts(&t.targets)
+                    || cond(&t.cond)
+                    || t.members.iter().any(cond)
+                    || routine_reads_seats(&t.words)
+            })
     }
 
     /// Whether any routine, trigger condition or entry modifier of this face
@@ -702,4 +712,14 @@ fn compile_rows(
     row.mech.cast_from = row.reads_cast_from();
     crate::dungeon::refuse_free_venture(&row)?;
     routine::validate::finish_row(row)
+}
+
+/// Whether a routine's constant `words` hold an encoded filter that reads the
+/// seats a permanent dealt damage of any kind to (CR 120.3a): a filter operand
+/// names its first word, not its length, so every offset is tried. A word run
+/// that merely decodes as one only turns the record on.
+fn routine_reads_seats(words: &[u32]) -> bool {
+    (0..words.len()).any(|k| {
+        gx_prog::filter::Filter::decode(&words[k..]).is_some_and(|f| f.reads_damage_seats_any())
+    })
 }

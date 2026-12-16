@@ -103,3 +103,36 @@ fn release_damage_pair_source_cards_compile() {
         assert!(row.reads_damage_pairs(), "{id} missed reads_damage_pairs");
     }
 }
+
+/// CR 120.3a, 510.2, 102.2: the 7 cards that read "the candidate dealt damage
+/// to a player this turn" (any damage or combat only; you or an opponent) lower and
+/// compile; two more still refuse (`BattlefieldState::Changes`, a look-back source test).
+#[test]
+fn release_player_damage_cards_compile() {
+    use gx_front::{lower::index::Index, ogram};
+    let Some(dir) = ogram::default_dir() else {
+        println!("turn_history_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let st = Subtypes::default();
+    let ids = concat!(
+        "2eb1b429-8d11-42f3-8815-5a60b6a4e2d5 37f5d022-2989-4b44-9bca-dc6b606afe10 ",
+        "43f89524-4b22-4707-9aba-6eb4c01d75dc 934808a1-31d9-4b82-9626-5f1286a52f1d ",
+        "e29350cd-c6ff-454d-a1fc-0c1bb60047b1 ebdd29c0-2c33-4410-a05c-80ced58c7b81 ",
+        "fd66aa66-75a2-41b6-8d57-dc4b9c221ccb"
+    );
+    let mut reads = 0;
+    for id in ids.split_whitespace() {
+        let l = ix.lower_one(id).expect("lower").unwrap_or_else(|| panic!("not lowered: {id}"));
+        let row = gx_compile::layout::compile(&l.card, &st)
+            .unwrap_or_else(|e| panic!("compile refused {id}: {e}"));
+        reads += usize::from(row.reads_damage_pairs());
+    }
+    // The combat-only card reads the always-written combat row: no gate.
+    assert_eq!(reads, 6, "every any-damage row sets the gate its seat row needs");
+    for refused in ["c0ebc1df-51ea-413b-bb88-7666a53ad783", "ccb0f59b-7947-4563-9e16-5d23246f4232"] {
+        assert!(ix.lower_one(refused).expect("lookup ok").is_none(), "{refused} stays refused");
+    }
+}

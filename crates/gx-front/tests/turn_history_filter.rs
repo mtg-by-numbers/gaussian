@@ -185,16 +185,6 @@ fn out_of_scope_candidate_history_shapes_refuse() {
         ),
         cond_wrap(
             &history_cmp(
-                r#"{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}},"source_kind":"Permanent","sources":{"args":{"kind":"Candidate"},"kind":"SameObject"},"subject":"Source"}}"#,
-                "Occurrences",
-                "ThisTurn",
-                "GreaterOrEqual",
-                1,
-            ),
-            false,
-        ),
-        cond_wrap(
-            &history_cmp(
                 r#"{"Damage":{"grouping":"SourceRecipient","kind":"Any","recipients":"Any","source_kind":"Any","sources":{"args":{"kind":"Candidate"},"kind":"SameObject"},"subject":"Source"}}"#,
                 "Occurrences",
                 "ThisTurn",
@@ -250,6 +240,8 @@ fn release_entered_and_damaged_this_turn_cards_lower() {
         ("df7500e8-76b4-49b3-a427-9a28ffa14637", "Not(WasDealtDamageThisTurn)"),
         // Source-shape damage pair (dies trigger reading creature damaged by source this turn).
         ("031ddf1e-afcf-4b09-8859-4df0f0ab5dcf", "WasDealtDamageBy(Source)"),
+        // Player shape: a target that dealt damage to the controller this turn.
+        ("37f5d022-2989-4b44-9bca-dc6b606afe10", "DealtDamageToPlayer"),
     ];
     for (id, needle) in cases {
         let lowered = ix
@@ -259,8 +251,8 @@ fn release_entered_and_damaged_this_turn_cards_lower() {
         let dbg = format!("{:?}", lowered.card.abilities);
         assert!(dbg.contains(needle), "{id}: expected {needle} in {dbg}");
     }
-    // Other pair-relation faces stay refused until PRs 2-3.
-    let refused = "37f5d022-2989-4b44-9bca-dc6b606afe10";
+    // A face with another refusal of its own stays refused (`BattlefieldState::Changes`).
+    let refused = "c0ebc1df-51ea-413b-bb88-7666a53ad783";
     assert!(
         ix.lower_one(refused).expect("lookup ok").is_none(),
         "{refused} should stay refused"
@@ -341,4 +333,44 @@ fn release_attacked_and_dealt_damage_this_turn_cards_lower() {
         back_dbg.contains("Not(AttackedThisTurn)"),
         "expected Not(AttackedThisTurn) on back face: {back_dbg}"
     );
+}
+
+/// CR 120.3a, 510.2, 102.2: "the candidate dealt damage to a player this turn"
+/// lowers to `DealtDamageToPlayer` for you or an opponent (any damage or combat
+/// only), to their `AnyOf` for every player, and refuses any other recipient.
+#[test]
+fn player_damage_this_turn_lowers_by_relation_and_kind() {
+    use gx_ir::filter::Relation;
+    let ev = |kind: &str, players: &str| {
+        format!(
+            r#"{{"Damage":{{"grouping":"SourceRecipient","kind":"{kind}","recipients":{{"Players":{players}}},"source_kind":"Permanent","sources":{{"args":{{"kind":"Candidate"}},"kind":"SameObject"}},"subject":"Source"}}}}"#
+        )
+    };
+    let me = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+    let opp = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let all = r#"{"kind":"All"}"#;
+    let to = |players, combat| Filter::DealtDamageToPlayer { players, combat };
+    let cases = [
+        ("Any", me, to(Relation::You, false)),
+        ("Combat", me, to(Relation::You, true)),
+        ("Any", opp, to(Relation::Opponent, false)),
+        ("Combat", opp, to(Relation::Opponent, true)),
+        ("Any", all, Filter::AnyOf(vec![to(Relation::You, false), to(Relation::Opponent, false)])),
+        ("Combat", all, Filter::AnyOf(vec![to(Relation::You, true), to(Relation::Opponent, true)])),
+    ];
+    for (kind, players, want) in cases {
+        let v = cond_wrap(&history_cmp(&ev(kind, players), "Occurrences", "ThisTurn", "GreaterOrEqual", 1), false);
+        let (res, ledger) = fields::armed(&v, || filter(&v));
+        assert_eq!(res.expect("player damage lowers"), want, "{kind} {players}");
+        assert!(ledger.unread(&v).is_empty(), "unread fields: {:?}", ledger.unread(&v));
+    }
+    // Another kind or another player set stays refused.
+    for (kind, players) in [
+        ("Noncombat", me),
+        ("Any", r#"{"args":{"kind":"EventSubject"},"kind":"One"}"#),
+        ("Any", r#"{"args":{"kind":"Target"},"kind":"One"}"#),
+    ] {
+        let v = cond_wrap(&history_cmp(&ev(kind, players), "Occurrences", "ThisTurn", "GreaterOrEqual", 1), false);
+        assert!(filter(&v).is_err(), "{kind} {players} must refuse");
+    }
 }

@@ -236,6 +236,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Enchanted
         | Filter::IsAttached
         | Filter::HasFamily(_)
+        | Filter::DealtDamageToPlayer { .. }
         | Filter::CastFrom(_) => {}
     }
 }

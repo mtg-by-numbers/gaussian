@@ -431,6 +431,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
+        | Filter::DealtDamageToPlayer { .. }
         | Filter::ActivatedThisTurn
         | Filter::Modified
         | Filter::Equipped
