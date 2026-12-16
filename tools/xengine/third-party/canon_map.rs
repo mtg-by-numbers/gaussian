@@ -2192,3 +2192,53 @@ pub fn needed_power(left: &[i32], owed: i32) -> Option<Vec<usize>> {
     let least = helps.iter().map(|&i| left[i]).min()?;
     (owed > 0 && left.iter().sum::<i32>() - least < owed).then_some(helps)
 }
+
+/// One combatant's combat damage division (CR 510.1c, 510.1d, 702.19b, 702.22j, 702.22k), engine-neutral: the
+/// damage source's canonical ref, the damage to divide, each recipient creature's `(ref, owner, lethal)`, and the
+/// optional defender `ASSIGN` record (for a trampler whose excess may go to the defender once every blocker holds
+/// its lethal damage).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CombatDivision {
+    pub source: u16,
+    pub damage: u32,
+    pub creatures: Vec<(u16, Option<u8>, u32)>,
+    pub defender: Option<OptRec>,
+}
+
+/// Poses combat damage divisions for `seat` (CR 510.1c, 510.1d, 702.19b, 702.22j, 702.22k) as the contract's
+/// `DIVISION`: one `ASSIGN` decision per point, source by source in ascending canonical ref, options the recipient
+/// creatures (`b` = ref, `flags` = owner) in ascending ref with no lethal floor; a trampler's defender is offered
+/// once every blocker holds its lethal damage from the earlier points. Returns `(division index, per-creature
+/// shares, defender share)` in the order posed.
+pub fn divide_combat_damage(
+    sess: &mut Session,
+    seat: u8,
+    divisions: &[CombatDivision],
+    at: &At,
+) -> Vec<(usize, Vec<u32>, u32)> {
+    let mut order: Vec<(u16, usize)> = divisions.iter().enumerate().map(|(i, d)| (d.source, i)).collect();
+    order.sort_unstable();
+    let mut out = Vec::with_capacity(divisions.len());
+    for (_, di) in order {
+        let d = &divisions[di];
+        let recs: Vec<OptRec> = d
+            .creatures
+            .iter()
+            .map(|&(target, owner, _)| OptRec { kind: act::ASSIGN, target, owner, ..OptRec::default() })
+            .collect();
+        let mut got = vec![0u32; d.creatures.len() + 1];
+        for _ in 0..d.damage {
+            let lethal_held = d.creatures.iter().enumerate().all(|(i, &(_, _, l))| got[i] >= l);
+            let mut offered = recs.clone();
+            if lethal_held && let Some(w) = d.defender {
+                offered.push(w);
+            }
+            // Nothing to divide among (no live creature, no defender): the engine's own amounts stand.
+            let Some(i) = sess.decide(seat, kind::DIVISION, 0, &offered, at) else { break };
+            got[i] += 1;
+        }
+        let def_share = got.pop().unwrap_or(0);
+        out.push((di, got, def_share));
+    }
+    out
+}

@@ -585,47 +585,34 @@ impl Canon {
         Some(OptRec { kind: act::ASSIGN, target, owner, ..OptRec::default() })
     }
 
-    /// A blocked attacker's combat damage (CR 510.1c) as the contract's `DIVISION`: one `ASSIGN` decision per
-    /// point, attacker by attacker in ascending ref, its options the attacker's blockers (ref in `b`, owner in
-    /// `flags`) with no lethal floor; a trampler's defender (CR 702.19b) is offered once every blocker holds its
-    /// lethal damage from the earlier points. `None` (native) for banding (CR 702.22j) or a recipient with no ref.
+    /// Combat damage division (CR 510.1c, 510.1d, 702.19b, 702.22j, 702.22k) as the contract's `DIVISION`: one
+    /// `ASSIGN` decision per point to `me` (the seat partner B asks, including banding overrides), source by source
+    /// in ascending ref, its options the recipient creatures (ref in `b`, owner in `flags`) with no lethal floor; a
+    /// trampler's defender (CR 702.19b) is offered once every blocker holds its lethal damage from the earlier
+    /// points. `None` (native) only for a defender recipient with no ref.
     pub(crate) fn combat_damage(&mut self, game: &Game, me: PlayerId, divisions: &[DamageDivision]) -> Option<Answer> {
-        if divisions.iter().any(|d| d.banding) {
-            return None;
-        }
         self.follow(game);
         let at = at(game);
-        let mut order: Vec<(u16, usize)> = divisions.iter().enumerate().map(|(i, d)| (self.r(Some(d.source)), i)).collect();
-        order.sort_unstable();
         // A trampler's defender with no ref is checked before any point is posed.
-        let mut walkers = Vec::with_capacity(divisions.len());
+        let mut divs = Vec::with_capacity(divisions.len());
         for d in divisions {
-            walkers.push(if d.may_assign_to_defender { Some(self.defender_rec(game, &d.defender)?) } else { None });
+            let defender = if d.may_assign_to_defender { Some(self.defender_rec(game, &d.defender)?) } else { None };
+            let creatures = d
+                .creatures
+                .iter()
+                .enumerate()
+                .map(|(i, &c)| (self.r(Some(c)), owner_of(game, c), d.lethal.get(i).copied().unwrap_or(0)))
+                .collect();
+            divs.push(CombatDivision { source: self.r(Some(d.source)), damage: u32::from(d.damage), creatures, defender });
         }
         let mut shares = Vec::new();
-        for &(_, di) in &order {
+        for (di, got, def_share) in divide_combat_damage(&mut self.sess, me.0, &divs, &at) {
             let d = &divisions[di];
-            let mut recs: Vec<OptRec> = Vec::with_capacity(d.creatures.len() + 1);
-            for &c in &d.creatures {
-                recs.push(OptRec { kind: act::ASSIGN, target: self.r(Some(c)), owner: owner_of(game, c), ..OptRec::default() });
-            }
-            let walker = walkers[di];
-            let mut got = vec![0u32; d.creatures.len() + 1];
-            for _ in 0..d.damage {
-                let lethal_held = d.creatures.iter().enumerate().all(|(i, _)| got[i] >= d.lethal.get(i).copied().unwrap_or(0));
-                let mut offered = recs.clone();
-                if lethal_held && let Some(w) = walker {
-                    offered.push(w);
-                }
-                // Nothing to divide among (no live blocker, no defender): the engine's own amounts stand.
-                let Some(i) = self.sess.decide(me.0, kind::DIVISION, 0, &offered, &at) else { break };
-                got[i] += 1;
-            }
             for (i, &c) in d.creatures.iter().enumerate() {
                 shares.push((d.source, Some(c), got[i]));
             }
-            if got[d.creatures.len()] > 0 {
-                shares.push((d.source, None, got[d.creatures.len()]));
+            if def_share > 0 {
+                shares.push((d.source, None, def_share));
             }
         }
         Some(Answer::Shares(shares))
