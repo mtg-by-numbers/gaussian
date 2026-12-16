@@ -31,6 +31,14 @@ fn compare(code: u8, v: i16, k: i16) -> bool {
 /// Whether the candidate has a colour or a card type in common with the earlier
 /// target `a.value`, whose low signature word is in `cx.sigs` (CR 105.2, 205.2a).
 fn shares_sig(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
+    if a.kind == atom::SHARES_NAME {
+        let named = c.name != 0
+            && cx
+                .names
+                .get(a.value as u16 as usize)
+                .is_some_and(|&n| n == c.name);
+        return (i16::from(named), 1);
+    }
     let (shift, bits) = if a.kind == atom::SHARES_COLOUR {
         (sig::COLOURS, atom::SHARED_COLOURS)
     } else {
@@ -101,18 +109,8 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             ),
             1,
         )),
-        // CR 201.2a: the candidate's name is the name of earlier target `value`.
-        atom::SHARES_NAME => Some((
-            i16::from(
-                c.name != 0
-                    && cx
-                        .names
-                        .get(a.value as u16 as usize)
-                        .is_some_and(|&n| n == c.name),
-            ),
-            1,
-        )),
-        atom::SHARES_COLOUR | atom::SHARES_TYPE => Some(shares_sig(a, c, cx)),
+        // CR 201.2a, 105.2, 205.2a: a name, a colour or a card type in common with earlier target `value`.
+        atom::SHARES_NAME | atom::SHARES_COLOUR | atom::SHARES_TYPE => Some(shares_sig(a, c, cx)),
         // CR 702.51a: a keyword family of the candidate's face.
         atom::FAMILY => Some((i16::from(c.family & a.value as u8 != 0), 1)),
         // CR 700.9, 301.5, 303.4: a state of the candidate's attachment chain.
