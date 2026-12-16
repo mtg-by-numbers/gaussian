@@ -658,12 +658,9 @@ pub struct FilterCx {
     pub sigs: [u32; MAX_TARGET_REFS],
     /// The earlier targets' player seats, [`NO_TARGET_SEAT`] for none ([`atom::OWNER_TARGET_PLAYER`], [`atom::CONTROLLER_TARGET_PLAYER`]).
     pub target_seats: [u8; MAX_TARGET_REFS],
-    /// Seats the source dealt combat damage this turn (CR 510.2), filled only
-    /// for a filter that [reads it](Filter::reads_mark).
+    /// Seats the source dealt combat damage this turn (CR 510.2), for [`Filter::reads_mark`].
     pub mark: u16,
-    /// The defending player of the ability's source (CR 506.2), a seat, or
-    /// [`NO_DEFENDING`]: filled only for a filter that
-    /// [reads it](Filter::reads_defending).
+    /// The ability source's defending player (CR 506.2), a seat or [`NO_DEFENDING`]: for [`Filter::reads_defending`].
     pub defending: u8,
     /// The player the triggering event names (CR 603.2), a seat, or
     /// [`NO_EVENT_PLAYER`]: filled only for a filter that
@@ -684,8 +681,7 @@ pub struct FilterCx {
     pub source_name: u32,
     /// The source's current or last-known host ([`atom::HOST_REF`]; CR 608.2h).
     pub host: host_ref::HostRef,
-    /// The object the triggering event is about and its creature types
-    /// ([`atom::HOST_REF`] value 2; CR 603.2, 608.2h).
+    /// The triggering event's object and its creature types (HOST_REF value 2; CR 603.2).
     pub event_ref: host_ref::HostRef,
 }
 
