@@ -109,6 +109,7 @@ gx_tests(
         "pay_by_cast",
         "pay_by_doing",
         "pay_forage",
+        "pay_hand_top",
         "pool_digital_default",
         "prepare_cards",
         "reselect_trigger",

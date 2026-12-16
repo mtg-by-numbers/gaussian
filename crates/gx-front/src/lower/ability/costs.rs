@@ -158,6 +158,63 @@ pub(in crate::lower) fn is_forage_action(a: &Value) -> bool {
         && you(args(who))
 }
 
+/// Whether `a` is the `PlayerAction` cost part "put a card from your hand on
+/// top of your library" (CR 118.3, 400.3, 602.2b): the ability controller
+/// chooses one card from their own hand and moves it to the top of its owner's
+/// library, plain.
+pub(in crate::lower) fn is_put_hand_top_action(a: &Value) -> bool {
+    let you = |v: &Value| kind(v) == Some("AbilityController");
+    let one_you = |v: &Value| kind(v) == Some("One") && you(args(v));
+    if !you(field(a, "player")) {
+        return false;
+    }
+    let Some([pick, put]) = field(field(a, "body"), "instructions").arr() else {
+        return false;
+    };
+    if kind(pick) != Some("Effect") || kind(put) != Some("Effect") {
+        return false;
+    }
+    let (p, m) = (
+        field(args(pick), "operation"),
+        field(args(put), "operation"),
+    );
+    let (pa, ma) = (args(p), args(m));
+    let res = field(args(pick), "result");
+    let _ = args(put).get("result");
+    let one = |c: &Value| {
+        c.get("AsManyAsCan")
+            .or_else(|| c.get("Exactly"))
+            .is_some_and(|n| kind(n) == Some("Constant") && args(n).int() == Some(1))
+    };
+    let objs = field(pa, "objects");
+    let z = args(objs);
+    let own_hand = kind(objs) == Some("Zone")
+        && kind(z) == Some("Card")
+        && kind(field(z, "filter")) == Some("Any")
+        && field(z, "scope").get("Players").is_some_and(|pl| {
+            field(pl, "zone").str() == Some("Hand") && one_you(field(pl, "players"))
+        });
+    let Some(lib) = field(ma, "destination").get("Library") else {
+        return false;
+    };
+    let arr = field(lib, "arrival");
+    let plain = crate::lower::empty(arr.get("counters")) && crate::lower::empty(arr.get("states"));
+    let top = field(lib, "position").str() == Some("Top")
+        && field(lib, "order").str() == Some("DestinationDefault")
+        && plain;
+    kind(p) == Some("ChooseObjects")
+        && you(field(pa, "player"))
+        && crate::lower::empty(pa.get("constraints"))
+        && one(field(pa, "count"))
+        && own_hand
+        && matches!(res, Value::Int(n) if *n != i64::from(u32::MAX))
+        && kind(m) == Some("Move")
+        && kind(field(ma, "objects")) == Some("Selected")
+        && args(field(ma, "objects")) == res
+        && crate::lower::empty(ma.get("qualifiers"))
+        && top
+}
+
 pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     if p.str() == Some("TapSymbol") {
         return Ok(CostPart::Tap);
@@ -228,6 +285,16 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
         "PlayerAction" if is_reveal_hand_action(a) => CostPart::RevealHand,
         // CR 701.61a: "you may forage" is a payment whose one action is the keyword.
         "PlayerAction" if is_forage_action(a) => crate::lower::keyword_act::forage_cost(),
+        // CR 118.3, 400.3, 602.2b: "put a card from your hand on top of your library" as a cost.
+        "PlayerAction" if is_put_hand_top_action(a) => CostPart::Move {
+            set: gx_ir::filter::ObjSet::Zone {
+                zone: gx_ir::filter::Zone::Hand,
+                players: Some(gx_ir::filter::PlayerSet::One(gx_ir::filter::PlayerRef::You)),
+                filter: gx_ir::filter::Filter::Any,
+            },
+            count: 1,
+            to: gx_ir::effect::Destination::LibraryTop,
+        },
         "RemoveCounters" => return Err("CostPart::RemoveCounters".into()),
         other => return Err(format!("CostPart::{other}")),
     })

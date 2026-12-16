@@ -112,13 +112,17 @@ pub(super) fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 
 /// Pays a chosen move leg (`leg::MOVE`, `leg::MOVE_EXILE`,
 /// `spell_legs::EXILE_FROM_GRAVEYARD`, `spell_legs::EXILE_FROM_HAND`,
-/// `spell_legs::RETURN_FROM_GRAVEYARD`); returns `Ok(false)` for other legs.
+/// `spell_legs::RETURN_FROM_GRAVEYARD`, `spell_legs::PUT_FROM_HAND_TOP`);
+/// returns `Ok(false)` for other legs.
 pub(super) fn pay_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     o: ObjRef,
     kind: u8,
 ) -> Result<bool, StepError> {
+    if kind == spell_legs::PUT_FROM_HAND_TOP {
+        return pay_library_top(cx, f, o).map(|()| true);
+    }
     let exile = match kind {
         leg::MOVE => false,
         leg::MOVE_EXILE | spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::EXILE_FROM_HAND => true,
@@ -127,4 +131,34 @@ pub(super) fn pay_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     };
     pay(cx, f, o, exile)?;
     Ok(true)
+}
+
+/// CR 118.3, 400.3, 602.2b: puts `o` from hand onto the top of its owner's library.
+fn pay_library_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+) -> Result<(), StepError> {
+    let owner =
+        cx.g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .map_or(0, |s| s.owner());
+    let (to, pos, cause) = if gx_state::mutant::on("put-from-hand-top-discards") {
+        (
+            zone::graveyard(usize::from(owner)),
+            Pos::Top,
+            Cause::Discard,
+        )
+    } else if gx_state::mutant::on("put-from-hand-top-to-bottom") {
+        (zone::library(usize::from(owner)), Pos::Bottom, Cause::Cost)
+    } else {
+        (zone::library(usize::from(owner)), Pos::Top, Cause::Cost)
+    };
+    emit(
+        cx,
+        f,
+        &Event::zone_move(0, o.to_u32(), pack_dest(to, pos), cause),
+    )
+    .map(|_| ())
 }
