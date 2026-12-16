@@ -24,12 +24,11 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(kind));
         }
         self.save_slot(si, slot_at::KNOWN, 1, ev.batch)?;
-        let seen = crate::zone::widen_known(ev.b as u8, self.seat_facts);
         if let Some(s) = self.slots.get_mut(si) {
             if matches!(kind, K::Conceal) {
                 s.known &= !(ev.b as u8);
             } else {
-                s.known |= seen;
+                s.known |= crate::zone::widen_known(ev.b as u8, self.seat_facts);
             }
         }
         Ok((

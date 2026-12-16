@@ -4,8 +4,8 @@
 
 use super::{
     Cause, DREW_EMPTY, END, FREE_CELL, FREE_SLOT, MoveError, NONE, Pos, ZoneHeader, ZoneKind, bit,
-    hand, header_of, insert, kind, known_after, library, next_incarnation, position, remove,
-    repositions, segment, set_bit, stack, status, widen_known,
+    hand, header_of, insert, kind, known_after_widened, library, next_incarnation, position,
+    remove, repositions, segment, set_bit, stack, status,
 };
 use crate::event::emit::ce_scope;
 use crate::store::ObjRef;
@@ -200,7 +200,7 @@ impl Parts<'_> {
                 s.timestamp = !s.timestamp;
             }
             *self.next_ts = self.next_ts.wrapping_add(1);
-            s.known = widen_known(known_after(tk, s.owner(), self.n), self.seat_facts);
+            s.known = known_after_widened(tk, s.owner(), self.n, self.seat_facts);
         }
         if let Some(d) = self.slots.get_mut(si) {
             *d = s;

@@ -462,11 +462,62 @@ pub const fn known_after(to: ZoneKind, owner: u8, n: usize) -> u8 {
     }
 }
 
+/// `(1 << seat)` widened with `seat`'s controller when `ctl_by != 0`
+/// (CR 724.4). The common case (`ctl_by == 0`) is one byte load and one
+/// branch; the widening itself is out of line.
+#[inline]
+pub fn widen_seat(seat: u8, facts: &[SeatFacts]) -> u8 {
+    let mask = (1u32 << seat) as u8;
+    let ctl = facts.get(seat as usize).map_or(0, |f| f.ctl_by);
+    if ctl == 0 { mask } else { widen_ctl(mask, ctl) }
+}
+
+#[cold]
+#[inline(never)]
+fn widen_ctl(mask: u8, ctl: u8) -> u8 {
+    let c = ctl - 1;
+    if c < 8 { mask | (1 << c) } else { mask }
+}
+
+/// [`known_after`] widened for a controlled seat (CR 724.4). Public zones are
+/// already known to every seat and non-hand hidden zones to none, so only
+/// `ZoneKind::Hand` reads `facts` (one `ctl_by` byte).
+#[inline]
+pub fn known_after_widened(to: ZoneKind, owner: u8, n: usize, facts: &[SeatFacts]) -> u8 {
+    if to.is_public() {
+        ((1u32 << n) - 1) as u8
+    } else if matches!(to, ZoneKind::Hand) {
+        widen_seat(owner, facts)
+    } else {
+        0
+    }
+}
+
 /// `known` with the controller of every seat in it added (CR 724.4: a
 /// player who controls another player's turn may see what that player may
 /// see). `ctl_by` is the seat facts' `ctl_by` byte, seat + 1, 0 none; with no
 /// controller the mask is returned as it came.
+#[inline]
 pub fn widen_known(known: u8, facts: &[SeatFacts]) -> u8 {
+    let all = ((1u32 << facts.len().min(8)) - 1) as u8;
+    if known == 0 || known == all {
+        return known;
+    }
+    if known.is_power_of_two() {
+        let s = known.trailing_zeros() as usize;
+        let ctl = facts.get(s).map_or(0, |f| f.ctl_by);
+        return if ctl == 0 {
+            known
+        } else {
+            widen_ctl(known, ctl)
+        };
+    }
+    widen_known_many(known, facts)
+}
+
+#[cold]
+#[inline(never)]
+fn widen_known_many(known: u8, facts: &[SeatFacts]) -> u8 {
     let mut out = known;
     let mut rest = known;
     while rest != 0 {

@@ -96,6 +96,14 @@ fn a_look_at_for_a_controlled_seat_reaches_its_controller_only() {
     let rev = Event::new(K::Reveal, 1).with_a(obj(&g, 4)).with_b(0b10);
     em(&mut g, &mut d, rev);
     assert_eq!(known(&g, 4), 0b0011);
+    // Multi-seat partial LookAt widens only the controlled seat in the mask.
+    let pair = Event::new(K::LookAt, 1).with_a(obj(&g, 5)).with_b(0b0110);
+    em(&mut g, &mut d, pair);
+    assert_eq!(known(&g, 5), 0b0111);
+    // Conceal removes only the named mask, not the widened controller bit.
+    let hide = Event::new(K::Conceal, 1).with_a(obj(&g, 5)).with_b(0b0010);
+    em(&mut g, &mut d, hide);
+    assert_eq!(known(&g, 5), 0b0101);
 }
 
 /// A permanent turned face down is known to its controller (CR 708.5) and to
