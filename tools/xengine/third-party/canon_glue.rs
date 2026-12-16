@@ -724,6 +724,17 @@ fn looked_land(game: &Game, me: PlayerId, source: ObjectId) -> Option<ObjectId> 
     game.chars(top).types.has(CardType::Land).then_some(top)
 }
 
+/// The card an "exile the top card ... you may cast it" of `source` exiled (CR 701.13, 601.2): the newest object in either
+/// seat's exile zone (an exiled card is a new object, CR 400.7). `None` for another card text or no exiled card.
+fn exiled_to_cast(game: &Game, me: PlayerId, source: ObjectId) -> Option<ObjectId> {
+    let text = game.cards.get(game.state.obj(source).card).text.to_ascii_lowercase();
+    if !text.contains("exile the top card") || !text.contains("you may cast") {
+        return None;
+    }
+    let opp = PlayerId(1 - me.0);
+    game.state.zone(Zone::exile(me)).iter().chain(game.state.zone(Zone::exile(opp)).iter()).copied().max()
+}
+
 /// Whether answering `request` with yes puts a card into `me`'s hand, on a copy of the game.
 fn yes_fills_hand(game: &Game, me: PlayerId, request: &Request) -> bool {
     let hand = |g: &Game| g.state.zone(Zone::hand(me)).len();
@@ -3182,6 +3193,11 @@ impl Canon {
                 if game.state.zone(Zone::exile(game.state.obj(*source).owner)).contains(source) =>
             {
                 self.may_object(game, me, *source)
+            }
+            // "Exile the top card of a library. You may cast it" (CR 601.2, 608.2d): partner B asks `Purpose::Cast` with the
+            // ability's source (the permanent, not the card) and the exiled card is the newest object in either exile zone.
+            RequestKind::May { purpose: Purpose::Cast, source } if let Some(card) = exiled_to_cast(game, me, *source) => {
+                self.may_object(game, me, card)
             }
             RequestKind::May { source, .. } => {
                 if !self.is_paying(game, p, *source)
