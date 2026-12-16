@@ -383,7 +383,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         &spec.filter,
         (&cx.d.view(), prog),
         (regions.slots, regions.counter_spill),
-        si,
+        (si, fx.controller),
     );
     chars::fill_printed(&mut c, &spec.filter, prog, slot); // CR 702.29b
     if let Some(e) = &e {

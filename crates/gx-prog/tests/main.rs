@@ -31,6 +31,7 @@ files! {
     r#gen = "gen.rs",
     headroom = "headroom.rs",
     history_atom = "history_atom.rs",
+    host_atom = "host_atom.rs",
     id_registry = "id_registry.rs",
     meld_partner_atom = "meld_partner_atom.rs",
     op_alloc = "op_alloc.rs",

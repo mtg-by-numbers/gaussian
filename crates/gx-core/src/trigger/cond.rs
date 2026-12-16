@@ -370,10 +370,9 @@ fn tally<G: EmitStore + ?Sized>(
         crate::facts::fill_turn_history(&mut c, f, &r, si);
         // CR 700.9, 122.1: "modified" reads the object's counters and attachments.
         if f.reads_counters() {
+            let st = (&*r.slots, &*r.counter_spill);
             chars::fill_counters(&mut c, f, r.counter_spill, Some(s));
-        }
-        if f.reads_worn() {
-            chars::fill_worn(&mut c, f, (v, prog), (r.slots, r.counter_spill), si);
+            chars::fill_worn(&mut c, f, (v, prog), st, (si, cx.controller));
         }
         if f.reads_defender() && f.reads_combat_defender() {
             c.defender = crate::control::combat::defender_code(&r, v, si, cx.controller, f);
@@ -574,8 +573,8 @@ pub(super) fn obj_matches<G: EmitStore + ?Sized>(
             if counters {
                 chars::fill_counters(&mut k, f, r.counter_spill, slot);
             }
-            // CR 700.9: the attachment state, for the source and for its host.
-            chars::fill_worn(&mut k, f, (v, prog), (r.slots, r.counter_spill), si);
+            let st = (&*r.slots, &*r.counter_spill);
+            chars::fill_worn(&mut k, f, (v, prog), st, (si, cx.controller));
             pf::test(f, &k, cx)
         })
     })

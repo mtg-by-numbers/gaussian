@@ -142,8 +142,19 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
             1,
         )),
         atom::DEALT_DAMAGE_TO_PLAYER => Some((i16::from(dealt_to_player(a, c, cx)), 1)),
-        _ => turn_history_lhs(a.kind, c.turn_history),
+        _ => bit_lhs(a, c),
     }
+}
+
+/// Evaluates `atom::HOST` (CR 301.5, 303.4, 613) or a per-object this-turn
+/// history atom against `c`; `None` for any other atom kind.
+#[inline]
+const fn bit_lhs(a: &Atom, c: &Candidate) -> Option<(i16, i16)> {
+    if a.kind == atom::HOST {
+        let mask = a.value as u8;
+        return Some(((mask != 0 && c.host & mask == mask) as i16, 1));
+    }
+    turn_history_lhs(a.kind, c.turn_history)
 }
 
 /// CR 120.3a, 510.2, 102.2: whether the candidate's damage record holds the

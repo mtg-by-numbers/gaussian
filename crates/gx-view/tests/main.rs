@@ -63,6 +63,7 @@ files! {
     granted_protection = "granted_protection.rs",
     granted_triggers = "granted_triggers.rs",
     has_statics = "has_statics.rs",
+    host_fill = "host_fill.rs",
     host_matches_static = "host_matches_static.rs",
     host_monarch_static = "host_monarch_static.rs",
     incremental_attach = "incremental_attach.rs",

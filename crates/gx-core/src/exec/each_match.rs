@@ -8,6 +8,7 @@ use gx_prog::op::Ctx;
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_view::ce::part::zone_bit;
+use gx_view::chars;
 use gx_view::derive::{Buffer, Source};
 
 use super::mutants::{fails, unseen};
@@ -189,10 +190,10 @@ impl Exec<'_> {
             if was {
                 c.attached_to = source;
             }
-            // CR 122.1: the count of counters on the object.
-            gx_view::chars::fill_counters(&mut c, f, r.counter_spill, Some(s));
-            gx_view::chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), si);
-            gx_view::chars::fill_face(&mut c, f, prog, Some(s), &e); // CR 702.29b, 702.51a
+            let st = (&*r.slots, &*r.counter_spill);
+            chars::fill_counters(&mut c, f, st.1, Some(s)); // CR 122.1
+            chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
+            chars::fill_face(&mut c, f, prog, Some(s), &e); // CR 702.29b, 702.51a
             // CR 508.1b: whom the creature attacks, from the combat table.
             if f.reads_defender() {
                 c.defender = crate::control::combat::defender_code(&r, &v, si, cx.controller, f);

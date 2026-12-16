@@ -306,7 +306,7 @@ impl Exec<'_> {
                 gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
                 // CR 700.9: the attachment state of the live object.
                 let st = (&*r.slots, &*r.counter_spill);
-                gx_view::chars::fill_worn(&mut c, f, (&v, prog), st, si);
+                gx_view::chars::fill_worn(&mut c, f, (&v, prog), st, (si, cx.controller));
                 gx_view::chars::fill_printed(&mut c, f, prog, r.slots.get(si)); // CR 702.29b
                 gx_view::chars::fill_family(&mut c, f, prog, &e); // CR 702.51a
                 pf::test(f, &c, &cx)

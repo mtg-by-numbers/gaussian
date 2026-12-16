@@ -28,7 +28,7 @@ fn own_side(f: &Facts<'_>, prog: &dyn Program, e: &CeEntry, p: &Part) -> Option<
         .has_part_filters()
         .then(|| prog.part_filter(e.routine, e.part))
         .flatten();
-    if pf.is_some_and(|x| x.reads_worn()) {
+    if pf.is_some_and(|x| x.reads_worn() || x.reads_host()) {
         return None;
     }
     let yours = p.filter.ctl == Rel::You

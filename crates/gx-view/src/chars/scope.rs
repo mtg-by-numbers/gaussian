@@ -149,7 +149,7 @@ impl Cx<'_, '_> {
         .to_u32();
         let mut c = super::candidate(self.prog, w, obj, f, Some(slot));
         self.entries
-            .fill(&mut c, f, (facts, self.prog), (slot, o, w));
+            .fill(&mut c, f, (facts, self.prog), (slot, o, w, you));
         if f.reads_defender() {
             if !gx_state::mutant::on("static-attacked-seat-unseen") {
                 c.defender = u16::from(super::attacked::code(facts, o, you));
