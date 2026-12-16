@@ -40,9 +40,21 @@ const STEP_BEGIN: u16 = 39;
 /// `gx-core::control::step::id::END`, plus one: the key's qualifier is the
 /// step number plus one.
 const END_STEP: u16 = 10 + 1;
+/// The key bit that makes the delayed record hold the objects of the set
+/// register in bits 12 to 14 (`gx-core::exec::delay::HELD_ENGINE`, CR 603.7c).
+pub const HELD: u16 = 1 << 15;
+/// `PUT_ONTO_BATTLEFIELD` flag for entering under the owner's control
+/// (`gx-core::exec::put_flag::OWNER`, CR 110.2a).
+const PUT_OWNER: u8 = 32;
 /// The delayed record's key: a `StepBegin` of the end step (kind in bits 0 to
-/// 6, the qualifier in bits 8 to 15), once (bit 7, CR 603.7b).
+/// 6, the qualifier in bits 8 to 11), once (bit 7, CR 603.7b).
 pub const KEY: u16 = STEP_BEGIN | 1 << 7 | END_STEP << 8;
+
+/// The delayed record's key for a set of exiled objects held in set register
+/// `reg` (`0..=5`, CR 603.7c): one delayed trigger returns the whole set.
+pub(crate) fn held_key(reg: u8) -> u16 {
+    KEY | HELD | (u16::from(reg) << 12)
+}
 
 /// The refusal of a return this compile cannot serve.
 const REFUSED: &str = "compile:return at next end step";
@@ -81,6 +93,57 @@ pub(crate) fn record(m: u8, t: &mut Text<'_>) {
     let routine = crate::routine::until::ROUTINE;
     t.lines.push(format!("LINK r{m}, #{routine}"));
     t.lines.push(format!("DELAY #{routine}, #{FILTER}, #{KEY}"));
+}
+
+/// The lines that make one delayed return for the whole set of exiled objects
+/// in set register `reg` (CR 603.7a, 603.7c, 400.7): when at least one object
+/// reached exile (`COUNT_SET`), one `DELAY` holds `s{reg}` until the next end
+/// step.
+pub(crate) fn record_set(reg: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    // Test-only wrong compile: the objects are never returned.
+    if crate::toggle::on("next-end-return-dropped") {
+        return Ok(());
+    }
+    let mark = t.next;
+    // Test-only wrong compile: they return at once, not at the next end step.
+    if crate::toggle::on("next-end-returns-at-once") {
+        let o = t.reg()?;
+        t.lines.push("BATCH_OPEN".into());
+        let head = t.pc();
+        t.lines.push(String::new());
+        t.lines.push(format!(
+            "PUT_ONTO_BATTLEFIELD r{o}, ctx.controller, #{PUT_OWNER}"
+        ));
+        t.lines.push(format!("NEXT #{head}"));
+        let end = t.pc();
+        t.lines[head] = format!("FOR_EACH_IN r{o}, s{reg}, #{end}");
+        t.lines.push("BATCH_CLOSE".into());
+        t.peak = t.peak.max(t.next);
+        t.next = mark;
+        return Ok(());
+    }
+    let a = t.reg()?;
+    let routine = crate::routine::until::ROUTINE;
+    let key = held_key(reg);
+    t.lines.push(format!("COUNT_SET r{a}, s{reg}, #0"));
+    let skip = t.pc() + 2;
+    t.lines.push(format!("JUMP_IF_NOT r{a}, #{skip}"));
+    t.lines.push(format!("DELAY #{routine}, #{FILTER}, #{key}"));
+    t.peak = t.peak.max(t.next);
+    t.next = mark;
+    Ok(())
+}
+
+/// The exile of the set in set register `reg` and the one held delayed return
+/// that follows it (CR 603.7c, 608.2f): the objects that reached exile are
+/// recorded for the return's read, and the return is marked compiled.
+pub(crate) fn exile_held(reg: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    crate::routine::sacrifice::capture(reg, true, t)?;
+    t.lines.push(format!("MOVE_SET s{reg}, #5, #3"));
+    crate::routine::sacrifice::record_this_way(t);
+    record_set(reg, t)?;
+    t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
+    Ok(())
 }
 
 /// `ReturnAtNextEndStep`: nothing more when [`crate::routine::until::exile`] compiled

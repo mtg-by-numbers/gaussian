@@ -58,18 +58,39 @@ pub const UNTIL_RETURN_OPS: [Op; 3] = [
     Op::new(Opcode::Ret, 0, 0, 0, 0),
 ];
 
+/// The return of [`UNTIL_RETURN`] as a delayed triggered ability on the stack
+/// (CR 603.7, 603.7c, 110.2a, 603.6a): every exiled card the delayed record
+/// names (one-member event group) or holds (the whole exiled set) returns to
+/// the battlefield under its owner's control in one batch (`BATCH_OPEN;
+/// FOR_EACH_OBJ r0, EVENT_GROUP; PUT_ONTO_BATTLEFIELD r0, ctx.controller,
+/// #OWNER; NEXT; BATCH_CLOSE; RET`).
+pub const DELAYED_RETURN_OPS: [Op; 6] = [
+    MYRIAD_EXILE_OPS[0],
+    MYRIAD_EXILE_OPS[1],
+    Op::new(
+        Opcode::PutOntoBattlefield,
+        (Mode::Reg as u8) | ((Mode::Ctx as u8) << 2) | ((Mode::Imm as u8) << 4),
+        0,
+        Slot::Controller as u16,
+        crate::exec::put_flag::OWNER,
+    ),
+    MYRIAD_EXILE_OPS[3],
+    MYRIAD_EXILE_OPS[4],
+    MYRIAD_EXILE_OPS[5],
+];
+
 /// The [`UNTIL_RETURN`] routine as a stack object's effect: a return at the
-/// beginning of a step is a delayed triggered ability (CR 603.7), so it goes
-/// on the stack and resolves through `control::resolve`, the object it names
-/// in `ctx.event_a` (CR 610.3).
+/// beginning of a step is a delayed triggered ability (CR 603.7, 603.7c), so
+/// it goes on the stack and resolves through `control::resolve`, returning
+/// every card its event group holds under its owner's control in one batch.
 pub fn spell() -> gx_prog::spell::Spell<'static> {
     gx_prog::spell::Spell {
         cost: [0; 8],
         additional: [0; 8],
         targets: &[],
-        ops: &UNTIL_RETURN_OPS,
-        consts: &[],
-        regs: 2,
+        ops: &DELAYED_RETURN_OPS,
+        consts: &EVENT_GROUP_WORDS,
+        regs: 1,
         timing: gx_prog::spell::Timing::Instant,
         routine: UNTIL_RETURN,
         modes: 0,

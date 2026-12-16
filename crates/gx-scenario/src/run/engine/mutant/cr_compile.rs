@@ -314,6 +314,8 @@ impl super::Mutation {
             // "create N tokens creates one" (CR 701.7a) breaks a real token
             // copy's count the same way.
             Self::M1pCopytok(m) => Some(super::m1p_copytok::toggle(m)),
+            // M1P-17: the delayed-return lane's wrong compiles.
+            Self::M1pDelayed(m) => Some(super::m1p_delayed::toggle(m)),
             // M1P-19: the resolution-choice lane's wrong compiles.
             Self::M1pChoose(m) => Some(super::m1p_choose::toggle(m)),
             Self::M1pManaBundles(m) => Some(super::m1p_mana_bundles::toggle(m)),
