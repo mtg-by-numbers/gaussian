@@ -5,8 +5,9 @@
 gx_alloc::install!();
 
 use gx_core::control::game::{self, Setup};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, Topic, apply, step};
 use gx_core::marks::link;
+use gx_prog::casting::{Casting, flag as cflag};
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Spell, Target, Timing};
@@ -63,11 +64,26 @@ impl Text {
 struct Book {
     cast: &'static [Target],
     texts: [Text; 3],
+    splices: [Option<Casting>; 3],
+    arcane: bool,
 }
 
 impl Program for Book {
     fn face(&self, _: u16, _: u8) -> Face {
-        Face { power: 1, toughness: 1, ..Face::default() }
+        let types = if self.splices.iter().any(Option::is_some) { 1 << 6 } else { 0 };
+        Face { power: 1, toughness: 1, types, ..Face::default() }
+    }
+    fn subtypes(&self, card: u16, _: u8) -> [u16; 4] {
+        if self.arcane && card == 1 { [7, 0, 0, 0] } else { [0; 4] }
+    }
+    fn has_casting(&self) -> bool {
+        self.splices.iter().any(Option::is_some)
+    }
+    fn casting(&self, card: u16, _: u8) -> &[Casting] {
+        let Some(Some(c)) = usize::from(card).checked_sub(1).and_then(|i| self.splices.get(i)) else {
+            return &[];
+        };
+        core::slice::from_ref(c)
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
@@ -237,7 +253,7 @@ static P1: [Target; 1] = [PLAYER];
 
 fn book(cast: &'static [Target], specs: [&'static [Target]; 3], src: [&str; 3]) -> Book {
     let t = |i: usize| Text::new(src[i], specs[i], 7 + i as u16);
-    Book { cast, texts: [t(0), t(1), t(2)] }
+    Book { cast, texts: [t(0), t(1), t(2)], splices: [None; 3], arcane: false }
 }
 
 /// CR 702.47b, 612.10: the main text runs, then each spliced text in the
@@ -319,4 +335,85 @@ fn a_copy_of_a_spliced_spell_has_no_part() {
     w.resolve(p);
     // The copy (top of the stack) runs the main text alone; then the original.
     assert_eq!(w.log.0, [(0, 3), (0, 3), (1, 2), (2, 5)]);
+}
+
+fn splice_rec(subtype: u16, per_types: u16, r_pips: u8) -> Casting {
+    Casting { flags: cflag::SPLICE, pips: [0, 0, 0, r_pips, 0, 0, 0, 0], subtype, per_types, ..Casting::NONE }
+}
+
+fn prep_hand(w: &mut World, seat: u8, cards: &[u16], r_mana: u8) -> Vec<u16> {
+    let mut hand = {
+        let r = w.g.regions();
+        zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat))).to_vec()
+    };
+    hand.sort_unstable();
+    let out: Vec<u16> = hand.iter().skip(1).zip(cards).map(|(&si, &c)| { w.g.slots[usize::from(si)].card = c; si }).collect();
+    w.with(|cx| {
+        let b = cx.batch().unwrap();
+        let ev = Event::new(K::AddMana, b).with_seat(seat).with_c(mana::word(mana::key(0, 3, mana::GENERIC), r_mana));
+        cx.emit_with(&ev, &[]).unwrap();
+    });
+    out
+}
+
+/// CR 702.47a-d, 612.10, 601.2b, 601.2c, 601.2f: cast-time splice reveals the
+/// card, keeps it in hand, adds its targets and cost, and resolves after main.
+#[test]
+fn cast_path_splices_one_card_adds_cost_and_keeps_it_in_hand() {
+    let mut b = book(&P1, [&P1, &P1, &P1], LOSE);
+    (b.arcane, b.splices[1]) = (true, Some(splice_rec(7, 0, 1)));
+    let mut w = World::new(b);
+    let d = w.until_cast();
+    let (seat, sp) = (d.seat, prep_hand(&mut w, d.seat, &[2], 1)[0]);
+    let pick = decision(w.apply(&d, 1));
+    assert_eq!((pick.topic, pick.count), (Topic::Hand, 2));
+    let t0 = decision(w.apply(&pick, 0));
+    assert_eq!((t0.topic, w.g.slots[usize::from(sp)].zone, w.g.slots[usize::from(sp)].known), (Topic::Target, zone::hand(usize::from(seat)), 0x0F));
+    let t1 = decision(w.apply(&t0, 0));
+    let p = decision(w.apply(&t1, 1));
+    let pool: u32 = (0..mana::CELLS).map(|i| u32::from(mana::count(mana::cell(&w.g.seats[usize::from(seat)].mana_pool, i)))).sum();
+    assert_eq!((p.kind, w.stack_len(), pool), (DecisionKind::Priority, 1, 1));
+    w.resolve(p);
+    assert_eq!((&w.log.0[..], w.g.slots[usize::from(sp)].zone), (&[(0, 3), (1, 2)][..], zone::hand(usize::from(seat))));
+}
+
+/// CR 702.47b: two spliced cards pose an order pick and resolve in chosen order.
+#[test]
+fn cast_path_orders_two_spliced_cards_in_chosen_order() {
+    let mut b = book(&P1, [&P1, &P1, &P1], LOSE);
+    (b.arcane, b.splices[1], b.splices[2]) = (true, Some(splice_rec(7, 0, 1)), Some(splice_rec(7, 0, 1)));
+    let mut w = World::new(b);
+    let d = w.until_cast();
+    prep_hand(&mut w, d.seat, &[2, 3], 2);
+    let p0 = decision(w.apply(&d, 1));
+    let p1 = decision(w.apply(&p0, 0));
+    let ord = decision(w.apply(&p1, 0));
+    assert_eq!((p0.count, p1.count, ord.topic, ord.count), (3, 2, Topic::Hand, 2));
+    let t0 = decision(w.apply(&ord, 1)); // card 3 before card 2
+    let t1 = decision(w.apply(&t0, 0));
+    let t2 = decision(w.apply(&t1, 1));
+    let p = decision(w.apply(&t2, 2));
+    w.resolve(p);
+    assert_eq!(w.log.0, [(0, 3), (1, 5), (2, 2)]);
+}
+
+/// CR 702.47a, 702.47b: quality, target legality, and cost filter offers.
+#[test]
+fn cast_path_filters_by_quality_targets_and_cost() {
+    static PERM: [Target; 1] = [PERMANENT];
+    let mut b = book(&P1, [&P1, &P1, &P1], LOSE);
+    (b.splices[1], b.splices[2]) = (Some(splice_rec(7, 0, 1)), Some(splice_rec(0, (1 << 6) | (1 << 13), 1)));
+    let mut w = World::new(b);
+    let d = w.until_cast();
+    prep_hand(&mut w, d.seat, &[2, 3], 2);
+    let pick = decision(w.apply(&d, 1));
+    assert_eq!((pick.topic, pick.count), (Topic::Hand, 2));
+    for (specs, r_pips, extra) in [([&P1[..], &PERM[..], &P1[..]], 1, 1), ([&P1[..], &P1[..], &P1[..]], 2, 0)] {
+        let mut bx = book(&P1, specs, LOSE);
+        (bx.arcane, bx.splices[1]) = (true, Some(splice_rec(7, 0, r_pips)));
+        let mut wx = World::new(bx);
+        let dx = wx.until_cast();
+        prep_hand(&mut wx, dx.seat, &[2], extra);
+        assert_eq!(decision(wx.apply(&dx, 1)).topic, Topic::Target);
+    }
 }

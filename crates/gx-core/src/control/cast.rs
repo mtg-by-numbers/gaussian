@@ -80,6 +80,7 @@ mod paid_cost;
 mod per_target;
 mod required_cost;
 pub(crate) mod reserve;
+pub(crate) mod splice;
 pub(crate) mod suspend;
 mod target_pay;
 mod targets;
@@ -396,7 +397,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             {
                 return Ok(ask(modes::chooser::asked(cx, f, (&spell, part), seat)));
             }
-            cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue)
+            splice::Ops(cx).advance_or_targets(f, seat)
         }
         stage::DIVIDE => {
             let i = cx.read(at + CURSOR, 1) as usize;
@@ -513,11 +514,7 @@ fn propose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     cx.set(at + OBJ, 4, u64::from(new.to_u32()))?;
     cx.set(at + N_TGT, 1, announce::targets_for(spell, 0) as u64)?;
-    let next = if flex::needs_announce(cx, f, o, spell) {
-        stage::ANNOUNCE
-    } else {
-        stage::TARGETS
-    };
+    let next = splice::Ops(cx).next_stage(f, o, spell, seat)?;
     cx.set_pc(f.at, next)?;
     Ok(Flow::Continue)
 }
@@ -618,10 +615,11 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     };
     // CR 601.2c, 107.3a: a word X bounds takes no `DONE` below X and no
     // target at X.
+    if i >= spell.targets.len() {
+        return splice::Ops(cx).enumerate_target(o, &spell, i, sink);
+    }
     let bound = count::bound(cx, spell.routine, f.at as usize, i);
-    if i < spell.targets.len()
-        && (bound == count::Bound::Below || candidates::upto::offer_done(cx, o.slot, i, sink))
-    {
+    if bound == count::Bound::Below || candidates::upto::offer_done(cx, o.slot, i, sink) {
         // CR 601.2d: no more targets than the amount divided among them.
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
         if bound == count::Bound::Capped
@@ -675,7 +673,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return announce_answer(cx, f, action);
     }
     if class_of(action) != class::CHOOSE {
-        return candidates::upto::answer_done(cx, f.at as usize, OBJ, action);
+        return splice::Ops(cx).answer_done_or_upto(f.at as usize, OBJ, action);
     }
     let at = f.at as usize;
     let o = obj(cx, f);
@@ -705,12 +703,13 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let prog = cx.env.derive.prog;
     let spell = spell_of(cx.g, prog, o.slot);
-    let spec = spell.and_then(|s| s.targets.get(usize::from(i)).copied());
+    let spec = splice::spec_at(cx.g, prog, o, spell.as_ref(), usize::from(i));
     let Some(spec) = spec else {
         return Err(StepError::OutOfRange);
     };
     let seat = cx.read(at + SEAT, 1) as u8;
     if let Some(s) = spell
+        && usize::from(i) < s.targets.len()
         && (divide::capped(cx, &s, o, seat, usize::from(i))?
             || count::bound(cx, s.routine, at, usize::from(i)) == count::Bound::Capped
             || per_target::capped(cx, f, &s, o)?)
@@ -721,7 +720,8 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let colours = target::source_colours(cx, o.to_u32())?;
     let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?;
     // CR 707.10c: the target left as it is, even illegal, is written by no one.
-    let repeats = candidates::feasible::joint::answer_repeats(cx, o, v, i);
+    let repeats = usize::from(i) < spell.map_or(0, |s| s.targets.len())
+        && candidates::feasible::joint::answer_repeats(cx, o, v, i);
     if !ok && !repeats && resolving::kept_answer(cx, at, o, usize::from(i)) == Some(a) {
         return cx.set(at + CURSOR, 1, u64::from(i) + 1);
     }
