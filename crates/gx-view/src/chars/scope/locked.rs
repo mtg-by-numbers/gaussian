@@ -4,7 +4,8 @@
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md); module map row
 //! in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::{CeEntry, Cx, NO_RECORD};
+use super::{CeEntry, ChEntry, Cx, NO_RECORD, Part, ch_flag};
+use crate::ce::part::Op;
 
 impl Cx<'_, '_> {
     /// Engine points (debug builds only), both wrong: `live-effect-locked`
@@ -20,5 +21,37 @@ impl Cx<'_, '_> {
             gx_state::mutant::on("static-locked-at-entry")
         };
         wrong && self.f.slots.get(o).is_some_and(|x| x.timestamp > e.ts)
+    }
+
+    /// Dynamic seat and object-exclusion tests on a live rules-only record
+    /// (`RULE_LIVE_SEAT` in `CeRecord.regs[2]`, `RULE_LIVE_EXCLUDE` in
+    /// `CeRecord.regs[0..2]`; CR 611.2c, 115.1, 400.7, 608.2d).
+    #[inline]
+    pub(super) fn live_rule_ok(&self, e: &CeEntry, p: &Part, entry: &ChEntry, o: usize) -> bool {
+        if e.record == NO_RECORD || p.op != Op::Rule {
+            return true;
+        }
+        let bits = p.arg as u16;
+        let seat = bits & ch_flag::RULE_LIVE_SEAT != 0;
+        let excl = bits & ch_flag::RULE_LIVE_EXCLUDE != 0;
+        if !seat && !excl {
+            return true;
+        }
+        let Some(rec) = self.f.ce.get(e.record as usize) else {
+            return false;
+        };
+        if seat && !gx_state::mutant::on("live-rule-ignores-seat") {
+            let want = u8::try_from(rec.regs[2]).unwrap_or(u8::MAX);
+            if entry.controller() != want {
+                return false;
+            }
+        }
+        if excl && !gx_state::mutant::on("live-rule-ignores-exclude") {
+            let obj = u32::from(rec.regs[0] as u16) | (u32::from(rec.regs[1] as u16) << 16);
+            if obj != 0 && self.f.resolve(obj) == Some(o) {
+                return false;
+            }
+        }
+        true
     }
 }

@@ -734,7 +734,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
             let a = part as u16 | SET_SCOPE;
             t.lines.push(format!("ADD_EFFECT #{a}, ctx.self, #{dur}"));
         }
-        Recipient::Live(_) => live::line(part, dur, t),
+        Recipient::Live(s) => live::line(s, part, dur, c, t)?,
         Recipient::Players(_) => return Err("EffectSubjects::Players".into()),
         Recipient::AttackedBy(_) => crate::routine::m1z_10::attacked_by()?,
     }

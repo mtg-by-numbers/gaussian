@@ -27,6 +27,13 @@ pub const RULE_BITS: u8 = CANT_ATTACK | CANT_BLOCK | CANT_BE_BLOCKED | MUST_ATTA
 /// The bit of an [`super::Op::Rule`] part's `arg` that names the signature's
 /// spare byte rather than the flags byte.
 pub const RULE_SPARE_SHIFT: u32 = 4;
+/// A live rules-only effect's scope restricts to permanents controlled by the
+/// seat in `CeRecord.regs[2]` (CR 611.2c, 109.5, 115.1); rides in `Part.arg`
+/// above the 12 rule and spare bits.
+pub const RULE_LIVE_SEAT: u16 = 1 << 12;
+/// A live rules-only effect's scope excludes the object in `CeRecord.regs[0..2]`
+/// (CR 611.2c, 400.7); rides in `Part.arg` above the 12 rule and spare bits.
+pub const RULE_LIVE_EXCLUDE: u16 = 1 << 13;
 
 /// The signature's spare byte, one rules effect per bit (CR 613.11).
 pub mod spare {

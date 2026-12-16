@@ -129,7 +129,7 @@ impl Text<'_> {
 
     /// The register holding target `i`'s original reference, or `i` when the
     /// body reads no information about it (CR 608.2h).
-    pub(super) fn copy(&self, i: u8) -> u8 {
+    pub(crate) fn copy(&self, i: u8) -> u8 {
         match self.copies.get(usize::from(i)) {
             Some(&k) if k != NO_COPY => k,
             _ => i,
