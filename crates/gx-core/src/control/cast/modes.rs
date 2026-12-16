@@ -480,6 +480,9 @@ pub(super) fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             return Ok(false);
         }
     }
+    if !super::candidates::total::within_cap(cx, o, spell.routine, None)? {
+        return Ok(false);
+    }
     super::splice::Ops(cx).targets_legal(o, spell, (by, colours))
 }
 

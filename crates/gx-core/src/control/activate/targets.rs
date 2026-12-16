@@ -193,7 +193,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     // CR 601.2c, 602.2b, 107.3a: a word X bounds takes no `DONE` below X and
     // no target at X.
     let bound = count::bound(cx, ab.effect.routine, at, i);
-    if bound != count::Bound::Below && !upto::offer_done(cx, me, i, sink) {
+    if bound != count::Bound::Below && !upto::offer_done(cx, me, i, sink)? {
         return Ok(());
     }
     let o = stack_obj(cx, f);
@@ -272,6 +272,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     if !target::legal_from(cx, &spec, v, (seat, src.to_u32()), colours, q)?
         || upto::repeats(cx, o, v, usize::from(i))
+        || !super::super::cast::candidates::total::within_cap(
+            cx,
+            o,
+            ab.effect.routine,
+            Some((usize::from(i), v)),
+        )?
     {
         return Err(StepError::OutOfRange);
     }

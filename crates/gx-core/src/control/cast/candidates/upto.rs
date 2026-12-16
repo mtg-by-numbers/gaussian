@@ -132,13 +132,14 @@ pub(crate) fn offer_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     me: u16,
     i: usize,
     sink: &mut crate::legal::Sink,
-) -> bool {
+) -> Result<bool, crate::control::StepError> {
     let mask = mask_of(cx, me);
     // Engine point (CR 601.2c, 107.1c): a word of any number needs a first target.
-    !optional(mask, i)
+    Ok(!optional(mask, i)
         || gx_state::mutant::on("up-to-done-not-offered")
         || (!continues(mask, i) && gx_state::mutant::on("any-number-needs-one"))
-        || sink.push(DONE)
+        || !super::total::allows_done(cx, me, i)?
+        || sink.push(DONE))
 }
 
 /// Answers `DONE` at a cast or activation frame (a `CastFrame` at `at` whose
@@ -164,7 +165,7 @@ pub(crate) fn answer_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     // CR 601.2c: "X target": fewer than X chosen cannot be ended.
     let below = routine_of(cx, o.slot)
         .is_some_and(|r| cast::count::bound(cx, r, at, i) == cast::count::Bound::Below);
-    if action != DONE || !optional(mask, i) || below {
+    if action != DONE || !optional(mask, i) || below || !super::total::allows_done(cx, o.slot, i)? {
         return Err(crate::control::StepError::OutOfRange);
     }
     cx.set(at + cursor, 1, word_end(mask, i, n) as u64)

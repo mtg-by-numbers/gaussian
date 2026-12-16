@@ -17,6 +17,7 @@ use crate::control::activate::SLOT_WORDS;
 use crate::exec::zone_code;
 
 pub(crate) mod feasible;
+pub(crate) mod total;
 pub(crate) mod upto;
 use crate::target;
 pub(crate) use feasible::joint::listed;
@@ -35,7 +36,7 @@ fn single_shared_zone(zones: u8, layout: usize) -> Option<u8> {
 /// The slots in the zones `zones` names (a spec's zone mask), as a set: read
 /// from the zones' own lists, so a search for targets costs the objects there
 /// and not every card of the game (CR 115.1).
-fn named_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn named_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     zones: u8,
     layout: usize,
@@ -58,7 +59,7 @@ fn named_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The members of a slot set, ascending.
-fn ascending(set: [u32; SLOT_WORDS]) -> impl Iterator<Item = u16> {
+pub(super) fn ascending(set: [u32; SLOT_WORDS]) -> impl Iterator<Item = u16> {
     let mut next = (0usize, set[0]);
     core::iter::from_fn(move || {
         while next.1 == 0 {
