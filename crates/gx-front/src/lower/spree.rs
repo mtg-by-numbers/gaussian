@@ -5,7 +5,8 @@
 //! the total (CR 700.2h, 601.2f). The caster chooses one or more (CR 702.172a),
 //! so the spell is a pick of `1..=n` modes with no surcharge, budget or
 //! repeat, and the mode costs beside the modes; targets and effects lower as
-//! any modal spell's (`lower::modal::one_mode`). Refused by name: a cost that
+//! any modal spell's (`lower::modal::one_mode`); a mode that reads what its own
+//! choice or move made is lowered from a copy with those reads marked (`m1_l19::branch`). Refused by name: a cost that
 //! is not one plain mana part without `{X}` or flex pips (`shape:spree cost`),
 //! a mode that is modal or another shape (`shape:spree mode`), fewer than two
 //! or more than `MAX_MODES` modes (`shape:spree count`).
@@ -27,7 +28,15 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     let (mut targets, mut list, mut costs) = (Vec::new(), Vec::new(), Vec::new());
     for o in options {
         let spell = o.get("ability").filter(|a| kind(a) == Some("Spell"));
-        let Some(spell) = spell
+        // CR 608.2c: a mode that reads what its own choice or move made has the
+        // reads marked, as a spell's are.
+        let marked = spell
+            .map(super::lanes::m1_l19::branch)
+            .transpose()?
+            .flatten();
+        let Some(spell) = marked
+            .as_ref()
+            .or(spell)
             .map(args)
             .filter(|s| null(s.get("announcement").and_then(|a| a.get("modes"))))
         else {
