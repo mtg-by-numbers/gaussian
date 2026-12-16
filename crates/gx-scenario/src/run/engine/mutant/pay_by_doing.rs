@@ -7,6 +7,9 @@
 
 group! {
     PayByDoing;
+    /// A spree mode's read of its own mill keeps no card filter: the pick
+    /// offers every milled card (wrong, CR 702.172a, 608.2c, 701.17a).
+    PayByDoingSpreeReadsAll,
     /// The action is forced: no yes or no is asked and the draw always happens
     /// (wrong, CR 608.2d).
     PayByDoingNotAsked,
@@ -38,6 +41,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong lowerings: CR ids and the scenarios each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::PayByDoingSpreeReadsAll,
+        &["701.17a"],
+        &["a-real-spree-mode-mills-four-then-puts-two-milled-into-hand"],
+    ),
     (
         M::PayByDoingNotAsked,
         &["118.12"],
@@ -130,6 +138,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong lowering breaks.
 pub const HOMES: &[(M, &str)] = &[
+    (M::PayByDoingSpreeReadsAll, "gx-front::lower::spree"),
     (M::PayByDoingNotAsked, "gx-front::lower::lanes::pay_by_doing"),
     (M::PayByDoingRestUnconditional, "gx-front::lower::lanes::pay_by_doing"),
     (M::PayByDoingElseDropped, "gx-front::lower::lanes::pay_by_doing"),
@@ -143,6 +152,7 @@ pub const HOMES: &[(M, &str)] = &[
 
 pub const fn toggle(m: M) -> &'static str {
     match m {
+        M::PayByDoingSpreeReadsAll => "pay-by-doing-spree-reads-all",
         M::PayByDoingNotAsked => "pay-by-doing-not-asked",
         M::PayByDoingRestUnconditional => "pay-by-doing-rest-unconditional",
         M::PayByDoingElseDropped => "pay-by-doing-else-dropped",

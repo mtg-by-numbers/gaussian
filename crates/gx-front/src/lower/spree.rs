@@ -19,6 +19,38 @@ use gx_ir::ability::Ability;
 use gx_ir::effect::{Body, Effect};
 use gx_ir::modal::{MAX_MODES, Modal, ModalPick, ModalWeighted};
 
+/// A mode's `Spell` (CR 702.172a), a body of its own whose effects count from 0,
+/// with its reads of the mode's own earlier instructions marked as a spell's
+/// are (CR 608.2c); `None` when it reads none.
+fn branch(spell: &Value) -> Result<Option<Value>, Refusal> {
+    use super::lanes::m1_thisway::{body_map_with, refers, shifted};
+    if !refers(spell) {
+        return Ok(None);
+    }
+    let marked = body_map_with(spell, &|ins, lead| shifted(ins, lead))?;
+    // Wrong lowering (scenario mutant): the mode's read keeps no card filter.
+    if crate::toggle::on("pay-by-doing-spree-reads-all") {
+        return Ok(marked.as_ref().map(unfiltered));
+    }
+    Ok(marked)
+}
+
+/// `v` with every `Matching` around a `Transition` replaced by the `Transition`.
+fn unfiltered(v: &Value) -> Value {
+    match v {
+        Value::Obj(_) if kind(v) == Some("Matching") => {
+            let t = args(v).get("objects").unwrap_or(&Value::Null);
+            if kind(t) == Some("Transition") {
+                return t.clone();
+            }
+            v.clone()
+        }
+        Value::Obj(m) => Value::Obj(m.iter().map(|(k, x)| (k.clone(), unfiltered(x))).collect()),
+        Value::Arr(xs) => Value::Arr(xs.iter().map(unfiltered).collect()),
+        _ => v.clone(),
+    }
+}
+
 /// The spell ability a `Spree` ability's arguments `x` lower to.
 pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     let options = x.get("modes").and_then(Value::arr).unwrap_or(&[]);
@@ -34,8 +66,10 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
             .map(super::lanes::m1_l19::branch)
             .transpose()?
             .flatten();
-        let Some(spell) = marked
+        let then = marked.as_ref().or(spell).map(branch).transpose()?.flatten();
+        let Some(spell) = then
             .as_ref()
+            .or(marked.as_ref())
             .or(spell)
             .map(args)
             .filter(|s| null(s.get("announcement").and_then(|a| a.get("modes"))))
