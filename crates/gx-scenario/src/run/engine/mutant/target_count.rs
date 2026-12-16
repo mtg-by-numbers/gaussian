@@ -40,6 +40,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-x-target-word-takes-exactly-x-targets",
             "a-real-x-target-ability-takes-exactly-x-targets",
             "a-real-modal-x-target-word-takes-exactly-x-targets",
+            "a-real-x-target-damage-spell-hits-creatures-and-players",
         ],
     ),
     (
@@ -48,6 +49,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-x-target-word-takes-exactly-x-targets",
             "a-real-x-target-ability-takes-exactly-x-targets",
+            "a-real-x-target-damage-spell-hits-creatures-and-players",
         ],
     ),
     (

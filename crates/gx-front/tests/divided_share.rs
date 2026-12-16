@@ -7,7 +7,8 @@
 gx_alloc::install!();
 
 use gx_front::ir::ability::Ability;
-use gx_front::ir::effect::{Body, Effect, Recipient, TargetForm, TargetKind};
+use gx_front::ir::effect::{Body, Counter, Effect, Recipient, TargetForm, TargetKind};
+use gx_front::ir::filter::{ObjRef, ObjSet};
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower::ability;
@@ -115,4 +116,47 @@ fn any_number_of_targets_divide_a_total_read_at_cast() {
 #[test]
 fn a_count_that_is_not_the_total_refuses() {
     assert!(ability::ability(&spell(UP_TO_3, GREATEST_POWER, DAMAGE)).is_err());
+}
+
+const COUNTERS: &str = r#"{"args":{"operation":{"args":{"placements":[{"amount":{"args":0,"kind":"DistributedShare"},"kind":{"PowerToughness":[1,1]},"recipients":{"args":{"args":0,"kind":"Targets"},"kind":"Objects"},"selection":null}]},"kind":"PutCounters"},"result":4294967295},"kind":"Effect"}"#;
+const GAIN_LIFE: &str = r#"{"args":{"operation":{"args":{"amount":{"args":2,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":4294967294},"kind":"Effect"}"#;
+
+fn counter_ab(kind: &str, extra: &str, count: &str, instrs: &str) -> Value {
+    let tgt = format!(r#"{{"chooser":null,"constraints":[],"count":{count},"distribute":{CONSTANT_3},"filter":{{"args":"Creature","kind":"CardType"}},"kind":{{"Object":{{"kind":"Permanent","zones":["Battlefield"]}}}},"players":null,"slot":0}}"#);
+    parse(format!(r#"{{"kind":"{kind}","args":{{{extra}"announcement":{{"modes":null,"targets":[{tgt}]}},"body":{{"instructions":[{instrs}]}}}}}}"#).as_bytes()).expect("parses")
+}
+
+/// CR 601.2d, 602.2b, 603.3d, 122.1: divided counters lower on spells, activated
+/// and triggered abilities, and with a trailing non-target effect.
+#[test]
+fn divided_counters_lower_for_spell_activated_and_triggered() {
+    let act = r#""origin":"Ordinary","cost":{"parts":["TapSymbol"]},"limits":{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false},"#;
+    let trig = r#""event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}},"intervening_if":null,"limits":null,"#;
+    let trail = format!("{COUNTERS},{GAIN_LIFE}");
+    for (k, ex, c, ins, n) in [
+        ("Spell", "", UP_TO_3, COUNTERS, 3usize),
+        ("Activated", act, BETWEEN_1_3, COUNTERS, 3),
+        ("Triggered", trig, BETWEEN_1_3, trail.as_str(), 4),
+    ] {
+        let ab = ability::ability(&counter_ab(k, ex, c, ins)).unwrap_or_else(|e| panic!("{k}: {e}"));
+        let (Ability::Spell(b) | Ability::Activated { body: b, .. } | Ability::Triggered { body: b, .. }) = ab else {
+            panic!("unexpected: {ab:?}");
+        };
+        assert_eq!((b.targets.len(), b.effects.len()), (3, n), "{k}");
+        assert!(matches!(b.divided, Some(TargetForm::Divided { total: Num::Fixed(3), .. })));
+        for i in 0..3u8 {
+            assert_eq!(b.effects[usize::from(i)], Effect::AddCounters { on: ObjSet::One(ObjRef::Target(i)), counter: Counter::PlusOne, count: Num::Share(i) });
+        }
+    }
+}
+
+/// CR 601.2c, 107.3a: "deals N damage to each of X targets" (`DamageRecipient`).
+#[test]
+fn x_target_damage_recipients_lower() {
+    let dmg = r#"{"args":{"operation":{"args":{"additional":[],"amount":{"args":4,"kind":"Constant"},"preventable":true,"recipients":{"args":0,"kind":"Targets"},"rider":null,"source":{"kind":"Source"}},"kind":"DealDamage"},"result":4294967295},"kind":"Effect"}"#;
+    for (count, min_x) in [(r#"{"Exactly":{"kind":"AnnouncedX"}}"#, true), (r#"{"UpTo":{"kind":"AnnouncedX"}}"#, false)] {
+        let b = lowered(&spell(count, "null", dmg));
+        assert_eq!((b.targets.len(), b.counts.len()), (8, 1), "{count}");
+        assert_eq!((b.counts[0].min_x, b.counts[0].max_x), (min_x, true), "{count}");
+    }
 }

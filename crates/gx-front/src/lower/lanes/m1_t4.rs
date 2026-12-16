@@ -115,6 +115,7 @@ pub(in crate::lower) fn variable(t: &Value) -> Option<Var> {
     };
     let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
     let kind_ok = t.get("kind")?.get("Object").is_some()
+        || t.get("kind")?.str() == Some("DamageRecipient")
         || (var == Var::Any && t.get("kind")?.str() == Some("Player"));
     (kind_ok && plain("chooser") && plain("constraints") && plain("distribute")).then_some(var)
 }
