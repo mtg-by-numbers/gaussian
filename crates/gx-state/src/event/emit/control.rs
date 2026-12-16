@@ -17,7 +17,6 @@
 
 use super::*;
 use crate::facts::TURN_HISTORY;
-use crate::store::d04_control_stack::FrameResolve;
 use crate::zone::{pick, put};
 
 mod emit_fast;
@@ -264,8 +263,7 @@ impl<B: MarkOps> Regions<'_, B> {
     #[inline(always)]
     pub(super) fn pop_holds_images(&self) -> bool {
         let (top, used) = (self.control.top as usize, self.control.used as usize);
-        let size = used.wrapping_sub(top);
-        self.control.depth != 0 && size > FrameResolve::SIZE && self.frame_set_run(top, size) != 0
+        self.control.depth != 0 && self.frame_set_run(top, used.wrapping_sub(top)) != 0
     }
 
     /// `FramePop`; `IMAGES` frees the run of set images the frame holds.
@@ -288,10 +286,9 @@ impl<B: MarkOps> Regions<'_, B> {
         }
         let below = u16_at(self.frames, top + frame::BELOW);
         let held = self.frame_set_run(top, size) * u16::from(IMAGES);
-        let freed = match held {
-            0 => None,
-            w => Some(self.set_lki_free_save(w, k, ev.batch)?),
-        };
+        let freed = (held != 0)
+            .then(|| self.set_lki_free_save(held, k, ev.batch))
+            .transpose()?;
         self.save_frames(top, size, ev.batch)?;
         if let Some(f) = self.frames.get_mut(top..used) {
             f.fill(0);
