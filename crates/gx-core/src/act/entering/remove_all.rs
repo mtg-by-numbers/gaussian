@@ -4,7 +4,7 @@
 
 use gx_prog::filter::{self as pf, ALL_CREATURE_TYPES, Candidate, FilterCx, ObjectSubtypes};
 use gx_prog::subtype_kinds::ty as sub_ty;
-use gx_state::event::emit::{CREATE_COPY, CREATE_TOKEN, ce_scope, enter_face};
+use gx_state::event::emit::{CREATE_COPY, CREATE_EXTRA, CREATE_TOKEN, ce_scope, enter_face};
 use gx_state::event::{EmitStore, Event, Regions, designation};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d06_layers::CeEntry;
@@ -129,7 +129,7 @@ fn enter_info<B: ?Sized>(r: &Regions<'_, B>, (si, mf, _): Target, ev: &Event) ->
             ctl,
             owner: ctl,
             is_token: ev.flags() & CREATE_TOKEN != 0,
-            is_copy: ev.flags() & CREATE_COPY != 0,
+            is_copy: ev.flags() & CREATE_EXTRA == CREATE_COPY,
             transformed: false,
             tapped: ev.flags() & enter_face::CREATE_TAPPED != 0,
             commander: false,

@@ -46,6 +46,9 @@ pub const RESOLVE_OBJ: usize = core::mem::offset_of!(FrameResolve, obj);
 
 /// The tail's `collect` byte when no op collects (04-frame-resolve-sets.toml).
 pub const COLLECT_NONE: u8 = 0xFF;
+/// High bit of `collect` (set by `COLLECT_NEXT` when its operand carries it):
+/// skip replacement-added extra tokens (`CREATE_EXTRA`, CR 614.1a).
+pub const COLLECT_NO_EXTRA: u8 = 0x80;
 
 /// Byte offsets inside a set tail (04-frame-resolve-sets.toml).
 pub mod tail {
@@ -213,17 +216,26 @@ impl<B: MarkOps> Regions<'_, B> {
     /// The bit slot `si` should hold in register `i` of the tail at `t`
     /// after event `ev` (02 "Set registers" algorithm).
     fn wanted(&self, t: usize, i: usize, ev: &Event) -> bool {
-        let collect = self.frames.get(t + tail::COLLECT).copied();
+        let Some(raw) = self.frames.get(t + tail::COLLECT).copied() else {
+            return false;
+        };
+        if raw == COLLECT_NONE {
+            return false;
+        }
+        let reg = raw & !COLLECT_NO_EXTRA;
+        let no_extra = raw & COLLECT_NO_EXTRA != 0;
         let batch = self
             .frames
             .get(t + tail::BATCH..t + tail::BATCH + 4)
             .and_then(|b| b.try_into().ok())
             .map(u32::from_le_bytes);
-        collect == Some(i as u8)
+        reg == i as u8
             && batch == Some(u32::from(ev.batch))
             && !(ev.event_kind() == Some(K::ZoneMove)
-                && ev.cause == Cause::Destroy as u8
-                && ev.flags() & NO_COLLECT != 0)
+                && ((ev.cause == Cause::Destroy as u8 && ev.flags() & NO_COLLECT != 0)
+                    || (no_extra
+                        && ev.cause == Cause::Create as u8
+                        && ev.flags() & CREATE_EXTRA == CREATE_EXTRA)))
     }
 
     /// Slots `w` names: their count.

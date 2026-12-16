@@ -35,6 +35,9 @@ group! {
     /// An optional token replacement with two faces is applied again for the
     /// second face once the first is taken (wrong, CR 614.1a).
     MayFacesNotUsed,
+    /// A doubler cloning an extra token drops its extra-token mark so copy-only
+    /// readers treat the doubled extra as a copy (wrong, CR 614.1a, 616.1).
+    RepeatDropsExtra,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -49,6 +52,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MayAskedForEachRow, "token-may-asked-for-each-row"),
     (M::MaySwapsOneRow, "token-may-swaps-one-row"),
     (M::MayFacesNotUsed, "token-may-faces-not-used"),
+    (M::RepeatDropsExtra, "token-repeat-drops-extra"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -120,6 +124,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.1a"],
         &["a-token-replacement-with-two-faces-takes-one-for-the-event"],
     ),
+    (
+        M::RepeatDropsExtra,
+        &["614.1a", "616.1", "702.116a"],
+        &["a-myriad-extra-token-doubled-in-the-same-event-is-still-not-a-copy"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -134,4 +143,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MayAskedForEachRow, "gx-core::replace"),
     (M::MaySwapsOneRow, "gx-core::replace"),
     (M::MayFacesNotUsed, "gx-core::replace"),
+    (M::RepeatDropsExtra, "gx-core::replace"),
 ];
