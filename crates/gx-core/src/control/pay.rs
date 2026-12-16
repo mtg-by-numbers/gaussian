@@ -31,13 +31,13 @@ use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::derive::{Buffer, ViewId};
 use gx_view::repl_index;
 
+use super::cast::reserve::{set_stuck, stuck_bit};
 use super::cast::{autopay, stage};
 use super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError, activate};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::mana;
 
 const SEAT: usize = offset_of!(CastFrame, seat);
-
 /// The `DONE` operand that abandons a payment the window can never make:
 /// the payment fails and the frame rolls back to its mark (601.2h, 734.1).
 pub const ABANDON: u32 = 1;
@@ -86,6 +86,9 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         || super::cast::convoke::any(cx, f, seat)?
         || super::cast::delve::any(cx, f, seat)?
     {
+        // One `stuck` run per posing: `window` and `answer` read the bit.
+        let on = !pool_pays(cx, f, seat)? && stuck(cx, f, seat, &bar)?;
+        set_stuck(cx, f, on)?;
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -116,7 +119,7 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     super::cast::delve::list(cx, f, seat, sink)?;
     if pool_pays(cx, f, seat)? && !withheld(abilities != 0, t.generic == 0 && t.typed == [0; 7]) {
         sink.push(code(class::DONE, 0));
-    } else if stuck(cx, f, seat, &bar)? {
+    } else if stuck_bit(cx, f) {
         sink.push(code(class::DONE, ABANDON));
     }
     Ok(())
@@ -206,15 +209,13 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         class::DONE => {
             let ok = match arg_of(action) {
                 0 => pool_pays(cx, f, seat)?,
-                ABANDON => {
-                    let bar = bar(cx, f)?;
-                    !pool_pays(cx, f, seat)? && stuck(cx, f, seat, &bar)?
-                }
+                ABANDON => !pool_pays(cx, f, seat)? && stuck_bit(cx, f),
                 _ => false,
             };
             if !ok {
                 return Err(StepError::OutOfRange);
             }
+            set_stuck(cx, f, false)?;
             cx.set_pc(f.at, stage::PAY)
         }
         _ => Err(StepError::OutOfRange),

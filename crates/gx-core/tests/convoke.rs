@@ -247,6 +247,8 @@ impl Program for Book {
     }
 }
 
+#[path = "convoke/stuck.rs"]
+mod stuck;
 struct World {
     g: Box<St>,
     d: Box<Dv>,
