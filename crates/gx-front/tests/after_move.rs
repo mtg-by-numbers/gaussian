@@ -37,6 +37,11 @@ const AURA: &str = r#"{"abilities":[{"args":{"hosts":{"Permanents":{"args":"Crea
 /// top".
 const LEAVES_TO_LIBRARY: &str = r#"{"abilities":[{"args":{"kind":"Menace"},"kind":"Keyword"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"choose":"AnyNumber","objects":{"args":{"filter":{"args":{"args":{"kind":"Source"},"kind":"SameObject"},"kind":"Not"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Sacrifice"},"result":0},"kind":"Effect"},{"args":{"operation":{"args":{"amount":{"args":{"args":{"phase":"Before","result":0},"kind":"Transition"},"kind":"CountObjects"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Draw"},"result":4294967295},"kind":"Effect"}]},"event":{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"},{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"destination":{"Library":{"arrival":{"counters":[],"states":[]},"order":"DestinationDefault","position":{"FromTop":{"args":3,"kind":"Constant"}}}},"objects":{"args":{"kind":"EventDestination"},"kind":"One"},"qualifiers":[]},"kind":"Move"},"result":4294967295},"kind":"Effect"}]},"decider":{"kind":"AbilityController"}},"kind":"Optional"}]},"event":{"AnyOf":[{"ZoneChange":{"from":"Battlefield","objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Exile"}},{"ZoneChange":{"from":"Battlefield","objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Graveyard"}}]},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":3},{"Color":"Black"},{"Color":"Black"}],"power_toughness":[5,6],"subtypes":["Zombie","God"],"supertypes":["Legendary"]}}"#;
 
+/// "At the beginning of your upkeep, reveal the top card of your library. If it's
+/// a creature card, put it onto the battlefield. That creature gains haste until
+/// end of turn. Sacrifice it at the beginning of the next end step."
+const REVEAL_THEN_PUT: &str = r#"{"abilities":[{"args":{"announcement":{"modes":null,"targets":[]},"body":{"instructions":[{"args":{"operation":{"args":{"objects":{"args":{"count":{"args":1,"kind":"Constant"},"from":"Top","objects":{"args":{"filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"zone":"Library"}}},"kind":"Zone"}},"kind":"Take"}},"kind":"Reveal"},"result":0},"kind":"Effect"},{"args":{"condition":{"args":{"left":{"args":{"args":{"filter":{"args":"Creature","kind":"CardType"},"objects":{"args":0,"kind":"Observed"}},"kind":"Matching"},"kind":"CountObjects"},"test":{"args":{"comparison":"GreaterOrEqual","value":{"args":1,"kind":"Constant"}},"kind":"Compare"}},"kind":"Compare"},"otherwise":{"instructions":[]},"then":{"instructions":[{"args":{"operation":{"args":{"destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},"controller":{"Player":{"kind":"AbilityController"}}}},"objects":{"args":0,"kind":"Observed"},"qualifiers":[]},"kind":"Move"},"result":1},"kind":"Effect"},{"args":{"operation":{"args":{"affected":{"Objects":{"args":{"args":{"index":0,"phase":"After","result":1},"kind":"Result"},"kind":"One"}},"changes":[{"args":{"kind":"Haste"},"kind":"GrantKeyword"}],"duration":"EndOfTurn","evaluation":"Snapshot","source":{"kind":"Source"}},"kind":"CreateContinuousEffect"},"result":4294967295},"kind":"Effect"},{"args":{"operation":{"args":{"body":{"instructions":[{"args":{"operation":{"args":{"choose":null,"objects":{"args":{"args":{"index":0,"phase":"After","result":1},"kind":"Result"},"kind":"One"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"Sacrifice"},"result":4294967294},"kind":"Effect"}]},"event":{"Turn":{"players":{"kind":"All"},"point":"EndStepBegins"}},"expires":null,"intervening_if":null,"start":"Immediately"},"kind":"CreateDelayedTrigger"},"result":4294967293},"kind":"Effect"}]}},"kind":"If"}]},"event":{"Turn":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"point":"UpkeepBegins"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}},"kind":"Triggered"}],"characteristics":{"card_types":["Enchantment"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":[{"Generic":4},{"Color":"Red"},{"Color":"Green"}],"power_toughness":null,"subtypes":[],"supertypes":[]}}"#;
+
 fn face_rec(card: &str) -> FaceRec {
     FaceRec {
         oracle_id: "00000000-0000-0000-0000-000000000000".into(),
@@ -519,4 +524,27 @@ fn an_amassed_army_and_a_spree_pick_are_read_as_the_picked_object() {
     })
     .expect("the faces decode");
     assert_eq!(seen, ids.len());
+}
+
+/// CR 701.20a, 400.7, 603.7c, 608.2c: the creature a revealed card's put made gains
+/// haste and is the one the delayed trigger sacrifices.
+#[test]
+fn a_revealed_card_put_onto_the_battlefield_is_read_as_the_object_that_arrived() {
+    let Some(r) = judge(REVEAL_THEN_PUT) else { return };
+    let l = r.expect("the reveal, the put and both reads lower");
+    let s = shown(&l);
+    assert!(s.contains("on: Objects(One(Returned(0)))"), "{s}");
+    assert!(s.contains("hold: Some(One(Returned(0)))"), "{s}");
+}
+
+/// A delayed trigger that reads a result no instruction made keeps its refusal.
+#[test]
+fn a_read_of_a_move_that_was_not_the_put_refuses() {
+    let card = edited(
+        REVEAL_THEN_PUT,
+        r#""index":0,"phase":"After","result":1},"kind":"Result"},"kind":"One"},"players""#,
+        r#""index":0,"phase":"After","result":7},"kind":"Result"},"kind":"One"},"players""#,
+    );
+    let Some(r) = refused(&card) else { return };
+    assert!(r.iter().any(|x| x.contains("delayed return")), "{r:?}");
 }

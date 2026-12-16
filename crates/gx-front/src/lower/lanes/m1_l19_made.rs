@@ -55,8 +55,8 @@ pub(super) fn exile_top_result(inst: &Value) -> Option<i64> {
         .flatten()
 }
 
-/// The `result` id of an instruction that returns the source, or the object
-/// the trigger's event moved, to the battlefield (CR 400.7, 603.6c, 608.2c): a
+/// The `result` id of an instruction that returns the source, the object
+/// the trigger's event moved, or the card a reveal of the top card showed, to the battlefield (CR 400.7, 603.6c, 608.2c): a
 /// later instruction reads the object that arrived as `ObjRef::Returned(n)`.
 pub(super) fn return_result(inst: &Value) -> Option<i64> {
     if kind(inst) != Some("Effect") {
@@ -74,6 +74,8 @@ pub(super) fn return_result(inst: &Value) -> Option<i64> {
         (Some("One"), Some("Query")) => args(args(one))
             .get("objects")
             .is_some_and(|o| kind(o) == Some("InZone")),
+        // CR 701.20a, 608.2c: the one card a reveal of the top card showed.
+        (Some("Observed"), _) => true,
         _ => false,
     };
     own.then(|| a.get("result")?.int()).flatten()
