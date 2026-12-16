@@ -1,0 +1,72 @@
+# The planeswalker of Oracle id 7340dbcb-4b26-4038-be8c-a89e76294221, four
+# seats, targets p3 (CR 508.1d, 611.2a, 500.1). The requirement is the creatures
+# of that player in that player's next turn alone: p2's creature, whose turn
+# comes first, is not required to attack, and once p3's turn is over p3's own
+# creature is free again. Only p3's next turn holds it.
+scenario a-real-planeswalkers-requirement-holds-only-in-the-targets-next-turn
+cites 508.1d
+source cr-rule 508.1d
+seats 4
+format commander
+tag combat oracle multiplayer turn
+def "Stand-in Walker" oracle 7340dbcb-4b26-4038-be8c-a89e76294221
+def "Filler Ox" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walk counter loyalty 6
+card p2 battlefield "Filler Ox" as @pox
+card p3 battlefield "Filler Ox" as @ox
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walk ability 0 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+decision p2 attackers attackers
+done-offered
+offered attack @pox p1
+
+[actions]
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-not-offered
+
+[actions]
+p3 attack @ox @walk
+p3 pass-to p2 begin-combat
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 attack done
+p2 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-offered
+offered attack @ox p1

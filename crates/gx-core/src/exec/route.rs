@@ -18,6 +18,8 @@ use super::{Exec, ExecError, Routine};
 
 #[path = "airbend.rs"]
 mod airbend;
+#[path = "attack_next_turn.rs"]
+mod attack_next_turn;
 #[path = "copy_value.rs"]
 mod copy_value;
 #[path = "delay.rs"]
@@ -190,6 +192,8 @@ impl Exec<'_> {
             Opcode::OnceTaken => self.once_taken_step(g, at)?,
             Opcode::OnceMark => self.once_mark_step(g, at)?,
             Opcode::Resolved => self.resolved_step(g, at)?,
+            // CR 508.1d, 611.2a: the seat's creatures attack the object during its next turn.
+            Opcode::AttackNextTurn => self.attack_next_turn_step(g, at)?,
             // CR 701.65a: exile the permanent for its owner to cast for {2}.
             Opcode::Airbend => self.airbend_step(g, at)?,
             Opcode::HasSubtype

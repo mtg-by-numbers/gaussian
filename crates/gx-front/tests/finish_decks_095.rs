@@ -65,3 +65,23 @@ fn an_opponents_attack_at_you_or_your_walker_is_one_declaration() {
         Some(Effect::Intervening(Cond::Compare(gx_ir::value::Value::Count(s), ..))) if matches!(**s, ObjSet::Zone { .. })
     ));
 }
+
+/// CR 508.1d, 611.2a, 500.1: "during target opponent's next turn, creatures that
+/// player controls attack this permanent if able" is one effect over the target
+/// player and the source, not a rule of the controller.
+#[test]
+fn a_must_attack_during_the_targets_next_turn_is_one_effect() {
+    use gx_ir::effect::KeywordAct;
+    use gx_ir::filter::{ObjRef, PlayerRef};
+    let c = lowered("7340dbcb-4b26-4038-be8c-a89e76294221");
+    let found = c.abilities.iter().any(|a| match a {
+        Ability::Activated { body, .. } => body.effects.iter().any(|e| {
+            matches!(e, Effect::KeywordAct(a) if **a == KeywordAct::AttackNextTurn {
+                player: PlayerRef::Target(0),
+                object: ObjRef::Source,
+            })
+        }),
+        _ => false,
+    });
+    assert!(found, "{:?}", c.abilities);
+}

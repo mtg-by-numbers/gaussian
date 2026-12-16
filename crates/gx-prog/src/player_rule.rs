@@ -81,6 +81,11 @@ pub mod kind {
     /// `1 + subtype_id` (`2..=255`) for spells of one subtype.
     pub const CAST_FROM_GRAVE: u8 = 15;
 
+    /// A row of `ATTACK_NEXT_TURN`: the seat's creatures attack the object that owns the row
+    /// during the seat's next turn if able (CR 508.1d, 611.2a). It has the kind [`NONE`], the
+    /// one no face's rule has (every other kind is taken), so no reader of a rule sees it.
+    pub const ATTACK_OBJECT: u8 = NONE;
+
     /// Whether `k` is one of the play permissions (CR 601.3) or the
     /// spend-as-any-type rule, which the cast listing reads with them.
     pub const fn is_permit(k: u8) -> bool {
@@ -165,6 +170,8 @@ pub const UNTIL_NEXT_TURN: u16 = 0x10;
 /// Whether `ops` holds a `GRANT_RULE`, the op that gives a seat a rule for the
 /// turn (CR 611.2a): the fact behind `Program::has_turn_rules`.
 pub fn grants(ops: &[crate::op::d02_ir_program_filters::Op]) -> bool {
-    ops.iter()
-        .any(|o| o.opcode == crate::op::Opcode::GrantRule as u8)
+    ops.iter().any(|o| {
+        o.opcode == crate::op::Opcode::GrantRule as u8
+            || o.opcode == crate::op::Opcode::AttackNextTurn as u8
+    })
 }

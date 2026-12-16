@@ -342,6 +342,12 @@ impl Program for OracleBook {
         }
     }
 
+    fn has_turn_rules(&self) -> bool {
+        // The wrong engine that drops every attack requirement reads no row of one either.
+        self.mutation != Mutation::Cr2Combat(mutant::cr2_combat::M::MustAttackDropped)
+            && self.book.has_turn_rules()
+    }
+
     fn combat_checks(&self, card: u16, face: u8) -> &[CombatCheck] {
         let checks = self.book.combat_checks(card, face);
         if self.mutation == Mutation::Cr2Combat(mutant::cr2_combat::M::BlockReqDropped)
@@ -463,7 +469,6 @@ impl Program for OracleBook {
         fn has_combat_checks(&self) -> bool;
         fn effect_block(&self, routine: u16, part: u8) -> Option<&CombatCheck>;
         fn has_player_rules(&self) -> bool;
-        fn has_turn_rules(&self) -> bool;
         fn has_play_permits(&self) -> bool;
         fn has_retain_mana(&self) -> bool;
         fn player_rules(&self, card: u16, face: u8) -> &[PlayerRule];

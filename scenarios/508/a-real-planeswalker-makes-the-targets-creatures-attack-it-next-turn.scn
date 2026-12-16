@@ -1,0 +1,51 @@
+# A real planeswalker (Oracle id 7340dbcb-4b26-4038-be8c-a89e76294221), four
+# seats: its plus ability says that during target opponent's next turn that
+# player's creatures attack it if able (CR 508.1d, 611.2a). p3's turn: the ox
+# that can attack must attack the walker and nothing else, so no other
+# defender and no declaration without it is offered. The wall, which cannot
+# attack (CR 508.1c), is not forced (CR 508.1d: only as many requirements as
+# can be obeyed).
+scenario a-real-planeswalker-makes-the-targets-creatures-attack-it-next-turn
+cites 508.1d
+source cr-rule 508.1d
+seats 4
+format commander
+tag combat oracle multiplayer
+def "Stand-in Walker" oracle 7340dbcb-4b26-4038-be8c-a89e76294221
+def "Filler Ox" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+def "Filler Wall" oracle 35e684fd-69e3-4137-bf15-94f705191f5e
+
+[setup]
+card p1 battlefield "Stand-in Walker" as @walk counter loyalty 6
+card p3 battlefield "Filler Wall" as @wall
+card p3 battlefield "Filler Ox" as @ox
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @walk ability 0 target p3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p3 begin-combat
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 attackers attackers
+done-not-offered
+offered attack @ox @walk
+not-offered attack @ox p1
+not-offered attack @ox p2
+not-offered attack @ox p4
+not-offered attack @wall @walk
+
+[actions]
+p3 attack @ox @walk

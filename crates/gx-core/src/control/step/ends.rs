@@ -306,7 +306,39 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if gx_state::mutant::on("until-next-turn-rule-ends-at-cleanup") {
         n = stage_rule_ends(cx, n, None)?;
     }
+    n = stage_attack_row_ends(cx, n)?;
     end_after(cx, f, n, Point::Cleanup)
+}
+
+/// CR 514.2, 611.2a: as the turn is cleaned up, the active seat's `ATTACK_NEXT_TURN`
+/// rows end: they applied to this turn. Returns the new row count from `n`.
+fn stage_attack_row_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    mut n: usize,
+) -> Result<usize, StepError> {
+    let r = cx.g.regions();
+    // Wrong on purpose under a mutant: the row outlives its turn.
+    if none_used(r.links_free, r.links.len()) || gx_state::mutant::on("attack-next-turn-never-ends")
+    {
+        return Ok(n);
+    }
+    let seat = super::active(cx.g);
+    let mut from = 0;
+    loop {
+        let r = cx.g.regions();
+        let next = crate::marks::used_rows(r.links_free, r.links.len()).find(|&i| {
+            i >= from
+                && r.links.get(i).is_some_and(|rec| {
+                    crate::marks::turn_rule::is_attack_row(rec) && (rec.value & 7) as u8 == seat
+                })
+        });
+        let Some(i) = next else {
+            return Ok(n);
+        };
+        stage(cx, n, Event::new(K::LinkClear, 0).with_c(i as u32))?;
+        n += 1;
+        from = i + 1;
+    }
 }
 
 /// CR 511.3: as the combat phase ends, every combatant is removed from

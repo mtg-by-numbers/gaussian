@@ -56,3 +56,9 @@ fn an_opponents_attack_at_you_or_your_walker_compiles() {
 fn conditional_prevention_and_exile_cast_bottom_compiles() {
     assert_eq!(compiles("4884ad6c-2290-44fc-ab9e-6e6b75b2d69a"), Ok(()));
 }
+
+/// CR 508.1d, 611.2a: a creature attack requirement on a target player's next turn.
+#[test]
+fn a_must_attack_on_the_targets_next_turn_compiles() {
+    assert_eq!(compiles("7340dbcb-4b26-4038-be8c-a89e76294221"), Ok(()));
+}

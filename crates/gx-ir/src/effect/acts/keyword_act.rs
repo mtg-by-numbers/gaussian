@@ -90,6 +90,15 @@ pub enum KeywordAct {
     /// value: "if you win" (CR 701.30d). A tie is won by nobody. With no
     /// opponent left nothing happens.
     Clash(Vec<crate::effect::Effect>),
+    // SIGN: gx-d99c #5152 list 095, appended
+    /// During the next turn of `player`, the creatures that player controls attack
+    /// `object` if able (CR 508.1d, 611.2a, 500.1).
+    AttackNextTurn {
+        /// Whose creatures, and whose next turn.
+        player: PlayerRef,
+        /// What they attack: a planeswalker or battle.
+        object: ObjRef,
+    },
 }
 
 /// The three face-down actions of [`KeywordAct::Manifest`].
