@@ -152,6 +152,11 @@ pub mod link {
     /// when paid at declaration close, and rolled back on an unpayable attack
     /// tax (CR 508.1j). Per-turn.
     pub const EXERT_ATTACK: u16 = 0x7E0A;
+    /// Per-turn (source, recipient) damage pair (CR 120.3, 603.10a): owner is
+    /// the permanent source's `ObjRef`, value is the recipient's 16-bit tag
+    /// (`trigger::link::tag`), written with `LINK_BY_VALUE` in `damage_results`
+    /// only when `Program::has_damage_pairs` is true. Freed at `TurnBegin`.
+    pub const DAMAGE_PAIR: u16 = 0x7E0B;
 
     /// Id on a card in exile its controller may play for a time (CR 601.2, 305.1,
     /// 611.2a), holding the seat, the window and the turn it opened in
@@ -332,6 +337,7 @@ pub mod link {
         (ACT_COUNT + 7, "ACT_COUNT_7"),
         (ATTACKED_SEATS, "ATTACKED_SEATS"),
         (EXERT_ATTACK, "EXERT_ATTACK"),
+        (DAMAGE_PAIR, "DAMAGE_PAIR"),
         (MODES_GAME, "MODES_GAME"),
         (MODES_TURN, "MODES_TURN"),
         (ATTACKS_TURN, "ATTACKS_TURN"),
@@ -363,6 +369,7 @@ pub mod link {
     pub const TAG_VALUED: &[(u16, u16)] = &[
         CARD,
         (PREPARED_COPY, PREPARED_COPY),
+        (DAMAGE_PAIR, DAMAGE_PAIR),
         (ONCE_TAKEN, ONCE_TAKEN + ONCE_TAKEN_N as u16 - 1),
     ];
 

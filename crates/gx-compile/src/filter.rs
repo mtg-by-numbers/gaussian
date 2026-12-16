@@ -157,6 +157,7 @@ pub mod fills {
         | counters::AT_TRIGGER
         | family::AT_TRIGGER
         | needs::ATTACHED
+        | needs::MARK
         | needs::DEFENDER
         | needs::CHOSEN;
     /// The attackers a trigger-time count tests (`cond::COUNT`; CR 508.3a, 603.2):
@@ -363,7 +364,7 @@ fn worn_lit(mask: u8, neg: bool) -> Lit {
 
 /// Compiles a per-object this-turn history filter literal (CR 120.2a, 120.3,
 /// 120.3d, 400.7, 403.4, 508.4, 508.6, 701.15a).
-fn turn_history_lit(f: &Filter, neg: bool) -> Option<Lit> {
+fn turn_history_lit(f: &Filter, neg: bool) -> Option<Result<Lit, Refusal>> {
     let kind = match f {
         Filter::EnteredThisTurn => atom::ENTERED_THIS_TURN,
         Filter::WasDealtDamageThisTurn => atom::WAS_DEALT_DAMAGE_THIS_TURN,
@@ -371,9 +372,27 @@ fn turn_history_lit(f: &Filter, neg: bool) -> Option<Lit> {
         Filter::DealtDamageThisTurn => atom::DEALT_DAMAGE_THIS_TURN,
         // CR 700.10: the permanent's activated-this-turn bit.
         Filter::ActivatedThisTurn => atom::ACTIVATED_THIS_TURN,
+        // CR 120.3, 603.10a: creature dealt damage by the ability's source this turn.
+        Filter::WasDealtDamageBy(ObjRef::Source) => atom::WAS_DEALT_DAMAGE_BY_SOURCE,
+        Filter::WasDealtDamageBy(_) => return Some(Err("engine:filter damage pair atom".into())),
         _ => return None,
     };
-    Some(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1))
+    Some(Ok(Lit::Atom(kind, [cmp::EQ, cmp::NE][usize::from(neg)], 1)))
+}
+
+/// Compiles `Filter::SameObject(o)` (CR 109.2, 115.1, 301.5, 400.7e, 603.2).
+fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
+    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+    Ok(match o {
+        // "Another": the spell is on the stack, its target is not (115.5).
+        ObjRef::Source if neg && site == Site::SpellTarget => Lit::True,
+        ObjRef::Source => Lit::Atom(atom::SOURCE, op, 1),
+        ObjRef::AttachedToSource => Lit::Atom(atom::ATTACHED, op, 1),
+        ObjRef::SourceCard | ObjRef::SourceBecame => Lit::Atom(atom::SOURCE_CARD, op, 1),
+        ObjRef::Target(i) => relation::compile(i, neg, site)?,
+        ObjRef::EventSubject => Lit::Atom(atom::EVENT_OBJECT, op, 1),
+        _ => return Err("engine:filter same object atom".into()),
+    })
 }
 
 pub(super) fn literal(
@@ -384,7 +403,7 @@ pub(super) fn literal(
     sx: &Scratch<'_>,
 ) -> Result<Lit, Refusal> {
     if let Some(lit) = turn_history_lit(f, neg) {
-        return Ok(lit);
+        return lit;
     }
     let st = |b: u32| sig_lit(sig::STATUS + b, neg);
     Ok(match f {
@@ -443,7 +462,8 @@ pub(super) fn literal(
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
-        | Filter::ActivatedThisTurn => return Err("compile:filter literal".into()),
+        | Filter::ActivatedThisTurn
+        | Filter::WasDealtDamageBy(_) => return Err("compile:filter literal".into()),
         Filter::Card => st(status::CARD),
         Filter::Permanent => st(status::PERMANENT),
         Filter::Spell => st(status::SPELL),
@@ -482,27 +502,7 @@ pub(super) fn literal(
             let id = i16::try_from(table.id(s)?).map_err(|_| "compile:subtype ids".to_owned())?;
             Lit::Atom(atom::SUBTYPE, if neg { cmp::NE } else { cmp::EQ }, id)
         }
-        // "Another": the spell is on the stack, its target is not (115.5).
-        Filter::SameObject(ObjRef::Source) if neg && site == Site::SpellTarget => Lit::True,
-        // Elsewhere an atom on the source (CR 109.2, 115.1 family).
-        Filter::SameObject(ObjRef::Source) => {
-            Lit::Atom(atom::SOURCE, if neg { cmp::NE } else { cmp::EQ }, 1)
-        }
-        // CR 301.5, 303.4: the object the source is attached to now (no LKI fallback).
-        Filter::SameObject(ObjRef::AttachedToSource) => {
-            Lit::Atom(atom::ATTACHED, if neg { cmp::NE } else { cmp::EQ }, 1)
-        }
-        // CR 400.7, 400.7e: the card the source became, the same card across the move.
-        Filter::SameObject(ObjRef::SourceCard | ObjRef::SourceBecame) => {
-            Lit::Atom(atom::SOURCE_CARD, if neg { cmp::NE } else { cmp::EQ }, 1)
-        }
-        Filter::SameObject(ObjRef::Target(i)) => relation::compile(*i, neg, site)?,
-        // CR 603.2, 608.2h: the object the triggering event names, read where the
-        // engine fills it (`needs::EVENT_PLAYER`; a routine in a trigger's body).
-        Filter::SameObject(ObjRef::EventSubject) => {
-            Lit::Atom(atom::EVENT_OBJECT, if neg { cmp::NE } else { cmp::EQ }, 1)
-        }
-        Filter::SameObject(_) => return Err("engine:filter same object atom".into()),
+        Filter::SameObject(o) => same_object_lit(*o, neg, site)?,
         Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,

@@ -206,6 +206,10 @@ pub const BLOCKED_BY_SOURCE: u8 = 43;
 /// Candidate is an attacking creature blocked by earlier target `value` (CR 509.1h, 509.2, 115.3).
 /// Read against [`Candidate::blocked_by`](super::Candidate::blocked_by) [`blocked_by::target`].
 pub const BLOCKED_BY_TARGET: u8 = 44;
+/// Candidate was dealt damage by the ability's source this turn (CR 120.3, 603.10a).
+/// Read against [`Candidate::turn_history`](super::Candidate::turn_history)
+/// bit [`turn_history::DAMAGED_BY_SOURCE`].
+pub const WAS_DEALT_DAMAGE_BY_SOURCE: u8 = 45;
 
 /// Every atom kind, with its name: the registry `tests/id_registry.rs` checks (no kind twice, every kind listed).
 pub const ALL: &[(u8, &str)] = &[
@@ -256,6 +260,7 @@ pub const ALL: &[(u8, &str)] = &[
     (HAD_TO_ATTACK, "HAD_TO_ATTACK"),
     (BLOCKED_BY_SOURCE, "BLOCKED_BY_SOURCE"),
     (BLOCKED_BY_TARGET, "BLOCKED_BY_TARGET"),
+    (WAS_DEALT_DAMAGE_BY_SOURCE, "WAS_DEALT_DAMAGE_BY_SOURCE"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
@@ -271,6 +276,8 @@ pub mod turn_history {
     pub const DEALT_DAMAGE: u8 = 1 << 3;
     /// An ability of it was activated this turn (CR 700.10; facts bit 57).
     pub const ACTIVATED: u8 = 1 << 4;
+    /// Was dealt damage by the ability's source this turn (CR 120.3; core-answered from `DAMAGE_PAIR`).
+    pub const DAMAGED_BY_SOURCE: u8 = 1 << 5;
 }
 
 /// Bits of a [`PRINTED`] atom's mask and of `Program::printed_abilities`.

@@ -39,7 +39,7 @@ use super::super::filter::{and, set as lower_set};
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use gx_ir::filter::{Filter, ObjSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): none; the
 /// three it needs are [`exempt`]ed inside the one shape.
@@ -72,6 +72,14 @@ fn same_candidate(v: &Value) -> bool {
         && kind(v) == Some("SameObject")
         && keys(args(v), &["kind"])
         && kind(args(v)) == Some("Candidate")
+}
+
+/// Whether `v` is `SameObject(Source)` (CR 113.7).
+fn same_source(v: &Value) -> bool {
+    keys(v, &["kind", "args"])
+        && kind(v) == Some("SameObject")
+        && keys(args(v), &["kind"])
+        && kind(args(v)) == Some("Source")
 }
 
 /// `Players(One(AbilityController))`: the ability's controller as the defender.
@@ -156,13 +164,18 @@ fn damage_this_turn(d: &Value) -> Result<(Filter, bool), String> {
     let rec = at(d, "recipients");
     match at(d, "subject").str() {
         Some("Recipient") => {
-            let any_src = keys(sources, &["kind"]) && kind(sources) == Some("Any");
             let rec_obj = keys(rec, &["Objects"]) && rec.get("Objects").is_some_and(same_candidate);
-            if src_kind == Some("Any") && any_src && rec_obj {
+            if !rec_obj {
+                return Err(shape("history event"));
+            }
+            let any_src = keys(sources, &["kind"]) && kind(sources) == Some("Any");
+            if src_kind == Some("Any") && any_src {
                 Ok((
                     Filter::WasDealtDamageThisTurn,
                     crate::toggle::on("was-dealt-damage-this-turn-filter-inverted"),
                 ))
+            } else if src_kind == Some("Permanent") && same_source(sources) {
+                Ok((Filter::WasDealtDamageBy(ObjRef::Source), false))
             } else {
                 Err(shape("history event"))
             }

@@ -498,6 +498,18 @@ impl Row {
             || self.triggers.iter().any(|t| has(&t.ops))
     }
 
+    /// Whether any filter of this face reads per-turn (source, recipient)
+    /// damage pairs (`Program::has_damage_pairs`, CR 120.3).
+    pub fn reads_damage_pairs(&self) -> bool {
+        let ts = |v: &[spell::Target]| v.iter().any(|t| t.filter.reads_damage_pair());
+        ts(&self.targets)
+            || self.abilities.iter().any(|a| ts(&a.targets))
+            || self
+                .triggers
+                .iter()
+                .any(|t| t.filter.reads_damage_pair() || ts(&t.targets))
+    }
+
     /// Whether any routine, trigger condition or entry modifier of this face
     /// reads mana spent to cast a spell (`Program::has_mana_spent`, CR 601.2h).
     pub fn reads_mana_spent(&self) -> bool {
