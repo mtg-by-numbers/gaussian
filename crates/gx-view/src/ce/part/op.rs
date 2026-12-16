@@ -20,9 +20,11 @@ pub enum Op {
     RemoveSubtypes,
     /// Layer 4: the subtypes become the ids packed in `arg` (CR 205.1a).
     SetSubtypes,
-    /// Layer 5: add the colours in `arg`.
+    /// Layer 5: add the colours in `arg`, or the source's chosen colour when
+    /// `arg` is [`Part::CHOSEN_COLOUR`] (CR 105.3, 607.2d, 613.1e).
     AddColors,
-    /// Layer 5: the colours become `arg`.
+    /// Layer 5: the colours become `arg`, or the source's chosen colour when
+    /// `arg` is [`Part::CHOSEN_COLOUR`] (CR 105.3, 607.2d, 613.1e).
     SetColors,
     /// Layer 6: gain the keywords in `arg` (48 bits).
     AddKeywords,
@@ -224,6 +226,11 @@ const _: () = assert!(core::mem::size_of::<Part>() == 24);
 impl Part {
     /// [`Op::Control`]'s `arg` for "the effect's controller".
     pub const EFFECT_CONTROLLER: u64 = u64::MAX;
+
+    /// [`Op::SetColors`]'s and [`Op::AddColors`]'s `arg` for "the colour its
+    /// source chose as it entered" (CR 105.3, 607.2d, 613.1e); bit 7 sits
+    /// outside the five WUBRG colour bits `0..5`.
+    pub const CHOSEN_COLOUR: u64 = 1 << 7;
 
     /// Whether this part's amount is the controller's commander casts (CR
     /// 903.8, [`COUNT_CMDR_CASTS`]), which a cast's commit writes to the seat.

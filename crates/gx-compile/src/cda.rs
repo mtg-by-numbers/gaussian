@@ -39,6 +39,11 @@ fn type_mask(v: &[CardType]) -> u16 {
     v.iter().fold(0, |m, t| m | 1u16 << type_bit(*t))
 }
 
+/// Colour mask bit in [`Op::SetColors`] / [`Op::AddColors`] meaning "the colour
+/// its source chose as it entered" (CR 105.3, 607.2d, 613.1e), pinned to
+/// `gx_view::ce::part::Part::CHOSEN_COLOUR`.
+pub const CHOSEN_COLOUR: u8 = 1 << 7;
+
 fn colour_mask(v: &[Colour]) -> u8 {
     v.iter().fold(0, |m, c| m | 1u8 << (*c as u8))
 }
@@ -86,6 +91,8 @@ fn op_of(x: &Cda, st: &Subtypes) -> Result<Op, Refusal> {
         CdaChange::SetBasePt(p, t) => Op::SetPt { p: *p, t: *t },
         CdaChange::LoseAllAbilities => Op::RemoveAll,
         CdaChange::AddChosenType => Op::AddChosenType,
+        CdaChange::ChosenColor(Mode::Set) => Op::SetColors(CHOSEN_COLOUR),
+        CdaChange::ChosenColor(Mode::Add) => Op::AddColors(CHOSEN_COLOUR),
         // CR 205.3m, 608.2d: the type is read from the effect's registers, which
         // only a resolved effect fills (`effects::parts`).
         CdaChange::SetChosenType => return Err("engine:static chosen type set".into()),
@@ -168,11 +175,21 @@ pub fn part(x: &Cda, sc: &Scope, st: &Subtypes) -> Result<PartRow, Refusal> {
         | CdaChange::SetPowerCount(_)
         | CdaChange::SetToughnessCount(_) => "engine:cda count",
         // The release marks it characteristic-defining, but it acts in layer
-        // 4 like any type-adding static (CR 607.2, 613.1d): the same part.
+        // 4 or 5 like any other static (CR 105.3, 607.2d, 613.1d, 613.1e).
         CdaChange::AddChosenType => {
             return Ok(PartRow {
                 ext: 0,
                 op: Op::AddChosenType,
+                scope: *sc,
+            });
+        }
+        CdaChange::ChosenColor(m) => {
+            return Ok(PartRow {
+                ext: 0,
+                op: match m {
+                    Mode::Set => Op::SetColors(CHOSEN_COLOUR),
+                    Mode::Add => Op::AddColors(CHOSEN_COLOUR),
+                },
                 scope: *sc,
             });
         }
