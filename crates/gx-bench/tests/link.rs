@@ -489,6 +489,18 @@ fn an_initiative_card_brings_the_dungeons_into_the_program() {
         "the dungeons follow the lists' cards"
     );
     assert_eq!(with.decks, vec![vec![1]], "the list's card keeps id 1");
+    assert_eq!(
+        without.oracle_ids.len(),
+        without.book.len(),
+        "oracle_ids is 1:1 with book"
+    );
+    assert_eq!(
+        with.oracle_ids.len(),
+        with.book.len(),
+        "oracle_ids includes appended dungeon cards"
+    );
+    assert_eq!(with.oracle_ids[0], INITIATIVE);
+    assert!(with.oracle_ids.len() > 1);
 }
 
 /// The five basic lands by Oracle id, one per colour.
@@ -507,21 +519,29 @@ const BASICS: [&str; 5] = [
 /// card of the program is the source of a trigger put on the stack.
 #[test]
 fn a_real_game_that_takes_the_initiative_ventures() {
-    use gx_core::control::Outcome;
     use gx_bench::real_cmdr::link::Pool;
     use gx_bench::transition::n4::{Policy, RealWorld, Seating};
+    use gx_core::control::Outcome;
     let Some(p) = pool() else { return skip() };
     let _: &Pool = p;
     let mut main = vec![(INITIATIVE.to_owned(), 24)];
     main.extend(BASICS.iter().map(|b| ((*b).to_owned(), 7)));
-    let list = link::List { main, commanders: Vec::new() };
+    let list = link::List {
+        main,
+        commanders: Vec::new(),
+    };
     let l = link::link(p, &[list.clone(), list]).expect("links");
     let dungeons: Vec<u16> = {
         use gx_view::ce::part::Program;
         l.book.dungeons().iter().map(|d| d.card).collect()
     };
     assert!(!dungeons.is_empty(), "the dungeons are linked");
-    let libs = [l.decks[0].clone(), l.decks[1].clone(), Vec::new(), Vec::new()];
+    let libs = [
+        l.decks[0].clone(),
+        l.decks[1].clone(),
+        Vec::new(),
+        Vec::new(),
+    ];
     let real = Real {
         lowerable: l.book.len(),
         decks: libs.clone(),
@@ -551,9 +571,22 @@ fn a_real_game_that_takes_the_initiative_ventures() {
     let reach = w.reach.as_deref().expect("recorded");
     let from_room: u32 = dungeons
         .iter()
-        .map(|&c| reach.counts.triggered.get(usize::from(c)).copied().unwrap_or(0))
+        .map(|&c| {
+            reach
+                .counts
+                .triggered
+                .get(usize::from(c))
+                .copied()
+                .unwrap_or(0)
+        })
         .sum();
-    println!("link: initiative game casts={} room_triggers={from_room}", w.stats.casts);
+    println!(
+        "link: initiative game casts={} room_triggers={from_room}",
+        w.stats.casts
+    );
     assert!(w.stats.casts > 0, "the initiative card was cast");
-    assert!(from_room > 0, "a room's ability triggered: the venture happened");
+    assert!(
+        from_room > 0,
+        "a room's ability triggered: the venture happened"
+    );
 }

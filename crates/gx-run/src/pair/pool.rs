@@ -652,7 +652,7 @@ impl DeckPool {
             .collect();
         let tables = Arc::new(
             Tables {
-                facts: game::facts_of(&linked.book, &game::oracle_ids(&self.loaded.pool, &lists))?,
+                facts: game::facts_of(&linked.book, &linked.oracle_ids)?,
                 book: linked.book,
                 decks,
                 commanders,
