@@ -536,8 +536,12 @@ pub(super) fn build(
                                 | Repl::ToGraveyardInstead { .. }
                                 | Repl::DiesInstead { .. }
                                 | Repl::SelfToLibraryShuffled { .. }
+                                | Repl::TokensTimes(_)
+                                | Repl::TokensChange { .. }
+                                | Repl::TokensOf { .. }
+                                | Repl::TokensMay(_)
                         )
-                    ) && !matches!(a, Ability::Replacement(r) if r.changes_tokens())
+                    )
                 });
             }
         }

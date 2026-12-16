@@ -399,21 +399,6 @@ pub enum Repl {
     TokensMay(Vec<Box<crate::tokens::CreateTokens>>),
 }
 
-impl Repl {
-    /// Whether this replacement changes how many or which tokens a player
-    /// creates (CR 614.1a, 111.1).
-    #[must_use]
-    pub const fn changes_tokens(&self) -> bool {
-        matches!(
-            self,
-            Self::TokensTimes(_)
-                | Self::TokensChange { .. }
-                | Self::TokensOf { .. }
-                | Self::TokensMay(_)
-        )
-    }
-}
-
 /// One ability of a face.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Ability {
