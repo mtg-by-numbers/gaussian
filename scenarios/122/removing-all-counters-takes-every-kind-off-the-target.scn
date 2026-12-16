@@ -1,0 +1,42 @@
+# A real creature (Oracle id fcb2a95b-cef0-4b29-8b2b-538f380aff2b) is sacrificed
+# to remove all counters from a target permanent (CR 122.1, 122.8): every kind
+# on the target goes, however many of each, and a permanent that is not the
+# target keeps all of its own. Four seats.
+scenario removing-all-counters-takes-every-kind-off-the-target
+cites 122.1a
+source cr-rule 122.1a
+seats 4
+format commander
+tag counters oracle multiplayer
+def "Sweeper Stand-in" oracle fcb2a95b-cef0-4b29-8b2b-538f380aff2b
+def "Tall Guard" oracle 249b722e-2f4c-4884-bebb-e967f4fd3238
+def "Far Guard" oracle a382165d-d715-4836-b1ce-9e5d8dc56fb4
+
+[setup]
+card p1 battlefield "Sweeper Stand-in" as @source
+card p2 battlefield "Tall Guard" as @target counter +1/+1 3 counter charge 2 counter lore 1
+card p3 battlefield "Far Guard" as @far counter +1/+1 2 counter charge 1
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+card p3 library "Filler Card" x 9
+card p4 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @source 0
+
+[actions]
+p1 activate @source ability 0 target @target
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @source graveyard
+counter @target +1/+1 0
+counter @target charge 0
+counter @target lore 0
+counter @far +1/+1 2
+counter @far charge 1

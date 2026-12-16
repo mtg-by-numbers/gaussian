@@ -81,3 +81,18 @@ fn every_kind_is_one_add_per_member() {
     assert!(at(&c, Opcode::CountCounters).is_empty());
     assert_eq!(at(&c, Opcode::BatchOpen).len(), 1);
 }
+
+/// Every kind taken off: one `REMOVE_COUNTERS` per member, in one batch, never a
+/// `COUNT_COUNTERS` and never an `ADD_COUNTERS` (CR 122.1).
+#[test]
+fn removing_every_kind_is_one_remove_per_member() {
+    let body = Body {
+        effects: vec![Effect::CountersWhole(creatures(), Counter::EachKind, true)],
+        ..Default::default()
+    };
+    let c = routine::compile(&body, &Subtypes::default()).expect("compiles");
+    assert_eq!(at(&c, Opcode::RemoveCounters).len(), 1);
+    assert!(at(&c, Opcode::AddCounters).is_empty());
+    assert!(at(&c, Opcode::CountCounters).is_empty());
+    assert_eq!(at(&c, Opcode::BatchOpen).len(), 1);
+}

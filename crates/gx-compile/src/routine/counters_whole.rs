@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `CountersWhole { on: a set, counter: k, remove: false }` | `BATCH_OPEN`; per member `COUNT_COUNTERS d, o, #k`, `ADD_COUNTERS o, #k, d`; `BATCH_CLOSE` | 701.10e |
 //! | `CountersWhole { on: a set, counter: k, remove: true }` | the same with `REMOVE_COUNTERS` | 122.1 |
+//! | `CountersWhole { on, counter: EachKind, remove: true }` | per member `REMOVE_COUNTERS o, #0x200, #1`: every counter of every kind it holds | 122.1 |
 //! | `CountersWhole { on, counter: EachKind, remove: false }` | per member `ADD_COUNTERS o, #0x200, #1`: one more of each kind it holds, as many as it has | 701.10e |
 //!
 //! The counts and the changes are staged in the one batch, so every number is read
@@ -27,11 +28,7 @@ pub(super) fn line(
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     if k == Counter::EachKind {
-        return if remove {
-            Err("compile:remove every kind".into())
-        } else {
-            each_kind(on, alone, c, t)
-        };
+        return each_kind(on, remove, alone, c, t);
     }
     let id = counter::of(k)?;
     // Mutant: the counters are doubled, not taken off (or the reverse).
@@ -73,15 +70,28 @@ pub(super) fn line(
 const EACH_KIND: u16 = 0x200;
 
 /// Every kind on each member doubled (CR 701.10e).
-fn each_kind(on: &ObjSet, alone: bool, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+fn each_kind(
+    on: &ObjSet,
+    remove: bool,
+    alone: bool,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
     // Mutant: one more of each kind, not as many again.
     let id = if crate::toggle::on("counters-each-kind-adds-one") {
         0
     } else {
         EACH_KIND
     };
+    // Mutant: "remove all counters" doubles instead.
+    let remove = remove && !crate::toggle::on("counters-remove-every-kind-adds");
+    let put = if remove {
+        "REMOVE_COUNTERS"
+    } else {
+        "ADD_COUNTERS"
+    };
     let ops = |o: &str, lines: &mut Vec<String>| {
-        lines.push(format!("ADD_COUNTERS {o}, #{id}, #1"));
+        lines.push(format!("{put} {o}, #{id}, #1"));
     };
     if let Some(refs) = members::named(on) {
         if !alone {
