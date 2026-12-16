@@ -8,7 +8,7 @@ use gx_state::zone;
 group! {
     Start;
     /// The starting seat is the one after the seat the tape picks (CR 103.1).
-    SeatingIgnored,
+    StartingSeatIsNextSeat,
     /// The libraries are not shuffled at the start: no shuffle result is read (CR 103.3).
     ShuffleSkipped,
     /// Each opening hand is one card short (CR 103.5).
@@ -18,7 +18,7 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::SeatingIgnored, &["103.1"]),
+    (M::StartingSeatIsNextSeat, &["103.1"]),
     (M::ShuffleSkipped, &["103.3"]),
     (M::DealShort, &["103.5"]),
 ];
@@ -31,7 +31,7 @@ impl<G: crate::run::engine::Layout> crate::run::engine::Game<G> {
     ) -> crate::dsl::TapeEntry {
         use crate::dsl::{Seat, TapeEntry};
         match (self.mutation, t) {
-            (super::Mutation::SeatingIgnored, TapeEntry::Seating(s)) if self.seats > 0 => {
+            (super::Mutation::StartingSeatIsNextSeat, TapeEntry::Seating(s)) if self.seats > 0 => {
                 TapeEntry::Seating(Seat((s.0 + 1) % self.seats))
             }
             // `cr_401_order::RandomBottomInOrder`: each random pick is the first

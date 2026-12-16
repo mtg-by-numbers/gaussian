@@ -30,6 +30,11 @@ group! {
     ConstructedSizeIgnored,
     /// A constructed deck has no copy limit (CR 100.2a broken).
     ConstructedCopiesIgnored,
+    /// A constructed deck needs one card fewer than sixty (CR 100.2a broken).
+    ConstructedMinimumFiftyNine,
+    /// A constructed deck may hold five copies of a card that is not a basic
+    /// land (CR 100.2a broken).
+    ConstructedFiveCopies,
     /// A limited deck is held to the constructed numbers (CR 100.2b broken).
     LimitedAsConstructed,
     /// A Commander deck is held to the constructed numbers only (CR 100.2c).
@@ -98,6 +103,16 @@ pub const ALL: &[(M, &[&str])] = &[
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
+        M::ConstructedMinimumFiftyNine,
+        &["100.2"],
+        &["a-real-constructed-deck-needs-sixty-cards-and-four-copies"],
+    ),
+    (
+        M::ConstructedFiveCopies,
+        &["100.2"],
+        &["a-real-constructed-deck-needs-sixty-cards-and-four-copies"],
+    ),
+    (
         M::DepartedSeatControlApplied,
         &["800.4b"],
         &["a-control-effect-for-a-departed-seat-changes-nothing"],
@@ -117,6 +132,8 @@ impl Hooks for M {
         match self {
             M::ConstructedSizeIgnored => (f.deck_min, f.deck_max) = (0, None),
             M::ConstructedCopiesIgnored => f.copies = u8::MAX,
+            M::ConstructedMinimumFiftyNine => f.deck_min = 59,
+            M::ConstructedFiveCopies => f.copies = 5,
             M::LimitedAsConstructed => (f.deck_min, f.copies) = (60, 4),
             M::CommanderAsConstructed => {
                 (f.deck_min, f.deck_max, f.copies) = (60, None, 4);

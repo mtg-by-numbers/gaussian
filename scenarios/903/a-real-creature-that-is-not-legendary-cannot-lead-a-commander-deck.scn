@@ -1,0 +1,26 @@
+# A commander is a legendary creature (CR 903.3, 903.1). Two real cards: a
+# legendary creature that is red (Oracle id 584cee10-f18c-4633-95cc-f2e7a11841ac)
+# and a creature that is not legendary (02d4fe7d-ade4-40b1-b323-73a52c440525),
+# with a real basic land (a3fb7228-e76b-4e96-a40e-20b5fed75685). The first
+# leads a legal deck; the second is refused as a commander.
+scenario a-real-creature-that-is-not-legendary-cannot-lead-a-commander-deck
+cites 903.1 903.3
+source cr-rule 903.3
+seats 2
+format commander
+tag commander deck oracle
+def "Ember Chief" oracle 584cee10-f18c-4633-95cc-f2e7a11841ac
+def "Rot Stand-in" oracle 02d4fe7d-ade4-40b1-b323-73a52c440525
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+commander p1 "Ember Chief"
+card p1 library "Red Peak" x 99
+commander p2 "Rot Stand-in"
+card p2 library "Red Peak" x 99
+turn p1 main1
+priority p1
+
+[expect]
+deck p1 legal
+deck p2 commander
