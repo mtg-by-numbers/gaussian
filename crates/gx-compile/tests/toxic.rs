@@ -1,6 +1,7 @@
 //! Printed `Keyword::Toxic(n)` compiles into `kw::TOXIC` and sums into
-//! `row.mech.toxic` (CR 702.164a-b); granting `Keyword::Toxic` via an effect
-//! or static ability refuses as `engine:granted toxic`.
+//! `row.mech.toxic` (CR 702.164a-b); granted `Keyword::Toxic(n)` in a static
+//! ability or continuous effect compiles to `Op::AddKeywords(kw::TOXIC | n << 56)`
+//! (CR 702.164a-b, 613.1f).
 
 gx_alloc::install!();
 
@@ -49,7 +50,8 @@ fn two_toxic_one_instances_total_two() {
 }
 
 #[test]
-fn granted_toxic_refuses_in_effect_and_static() {
+fn granted_toxic_compiles_in_effect_and_static() {
+    use gx_compile::statics::Op;
     let st = Subtypes::default();
     let effect_card = Card {
         types: vec![CardType::Instant],
@@ -57,25 +59,53 @@ fn granted_toxic_refuses_in_effect_and_static() {
             targets: Vec::new(),
             effects: vec![Effect::Continuous(Continuous {
                 duration: gx_ir::continuous::Duration::EndOfTurn,
-                changes: vec![Change::GrantKeyword(Keyword::Toxic(1))],
+                changes: vec![
+                    Change::GrantKeyword(Keyword::Flying),
+                    Change::GrantKeyword(Keyword::Toxic(1)),
+                ],
                 on: Recipient::Objects(ObjSet::One(ObjRef::Source)),
             })],
             ..Default::default()
         })],
         ..Card::default()
     };
+    let row = compile(&effect_card, &st).expect("effect granting toxic compiles");
+    let ops: Vec<Op> = row.effects.spell[0].iter().map(|p| p.op).collect();
     assert_eq!(
-        compile(&effect_card, &st).unwrap_err(),
-        "engine:granted toxic"
+        ops,
+        [
+            Op::AddKeywords(kw::FLYING),
+            Op::AddKeywords(kw::TOXIC | 1u64 << gx_compile::layout::TOXIC_ARG),
+        ]
     );
 
     let static_card = creature_with(vec![Ability::Static(StaticAbility {
         scope: Scope::This,
-        changes: vec![Change::GrantKeyword(Keyword::Toxic(1))],
+        changes: vec![Change::GrantKeyword(Keyword::Toxic(2))],
+        cond: None,
+    })]);
+    let row = compile(&static_card, &st).expect("static granting toxic compiles");
+    let ops: Vec<Op> = row.statics[0].parts.iter().map(|p| p.op).collect();
+    assert_eq!(
+        ops,
+        [Op::AddKeywords(
+            kw::TOXIC | 2u64 << gx_compile::layout::TOXIC_ARG
+        )]
+    );
+
+    gx_compile::toggle::with(Some("granted-toxic-no-value"), || {
+        let row = compile(&static_card, &st).expect("toggle compiles");
+        let ops: Vec<Op> = row.statics[0].parts.iter().map(|p| p.op).collect();
+        assert_eq!(ops, [Op::AddKeywords(kw::TOXIC)]);
+    });
+
+    let zero_static = creature_with(vec![Ability::Static(StaticAbility {
+        scope: Scope::This,
+        changes: vec![Change::GrantKeyword(Keyword::Toxic(0))],
         cond: None,
     })]);
     assert_eq!(
-        compile(&static_card, &st).unwrap_err(),
-        "engine:granted toxic"
+        compile(&zero_static, &st).unwrap_err(),
+        "engine:keyword bit"
     );
 }

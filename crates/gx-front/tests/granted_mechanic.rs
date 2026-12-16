@@ -184,3 +184,33 @@ fn a_granted_static_of_a_layered_change_or_another_subject_still_refuses() {
         assert_eq!(got.err().as_deref(), Some("Change::GrantAbility"));
     }
 }
+
+/// CR 702.164a-b, 613.1f: a granted `toxic N` lowers to `Change::GrantKeyword(Keyword::Toxic(N))`,
+/// bare or under a presentation; non-positive or non-constant toxic keeps `engine:mechanic Toxic`.
+#[test]
+fn granted_toxic_lowers_to_grant_keyword() {
+    use gx_ir::keyword::Keyword;
+    for n in [1i64, 2] {
+        let payload = mech("Toxic", Some(n));
+        let wrapped = format!(
+            r#"{{"kind":"WithPresentation","args":{{"ability":{payload},"presentation":null}}}}"#
+        );
+        for p in [payload, wrapped] {
+            let Ability::Static(s) = ability::ability(&grant(&p)).expect("lowers") else {
+                panic!("a static")
+            };
+            assert_eq!(s.changes, [Change::GrantKeyword(Keyword::Toxic(n as u8))]);
+        }
+    }
+    assert_eq!(
+        ability::ability(&grant(&mech("Toxic", Some(0)))).unwrap_err(),
+        "engine:mechanic Toxic"
+    );
+    gx_front::toggle::with(Some("granted-toxic-always-one"), || {
+        let Ability::Static(s) = ability::ability(&grant(&mech("Toxic", Some(2)))).expect("lowers")
+        else {
+            panic!("a static")
+        };
+        assert_eq!(s.changes, [Change::GrantKeyword(Keyword::Toxic(1))]);
+    });
+}

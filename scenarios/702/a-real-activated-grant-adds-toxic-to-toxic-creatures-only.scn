@@ -1,0 +1,64 @@
+# CR 702.164a, 702.164b, 702.164c, 613.1f, 120.3g: a real Equipment (Oracle id
+# 8026533d-c0e7-48b7-9e1a-9a370899aa57) gives equipped creature +0/+2 and
+# toxic 1. A real creature (Oracle id af7abd22-3134-4872-bbe2-0ad84742d9e5) has
+# printed toxic 2 and an activated ability that gives other creatures you
+# control with toxic an additional toxic 1 until end of turn. In a four-seat
+# Commander game, the equipped plain 2/2 (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) matches "with toxic" through its
+# granted toxic and reaches total toxic value 2, an unequipped plain 2/2 gets
+# no toxic, and the granter itself stays at printed toxic 2.
+scenario a-real-activated-grant-adds-toxic-to-toxic-creatures-only
+cites 702.164a 702.164b 702.164c 613.1f 120.3g
+source cr-rule 702.164b
+seats 4
+format commander
+tag combat keyword layer oracle multiplayer continuous
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Blade" oracle 8026533d-c0e7-48b7-9e1a-9a370899aa57
+def "Stand-in Cleric" oracle af7abd22-3134-4872-bbe2-0ad84742d9e5
+def "Green Patch" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Bear" as @equipped
+card p1 battlefield "Stand-in Blade" attached @equipped as @blade
+card p1 battlefield "Stand-in Bear" as @plain
+card p1 battlefield "Stand-in Cleric" as @cleric
+card p1 battlefield "Green Patch" as @g1
+card p1 battlefield "Green Patch" as @g2
+card p1 battlefield "Green Patch" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 activate @g1
+p1 activate @g2
+p1 activate @g3
+p1 activate @cleric
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @equipped p2
+p1 attack @plain p3
+p1 attack @cleric p4
+p1 pass-to p1 main2
+
+[expect]
+attached @blade @equipped
+has-keyword @equipped toxic
+not-keyword @plain toxic
+life p2 38
+poison p2 2
+life p3 38
+poison p3 0
+life p4 37
+poison p4 2

@@ -613,7 +613,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
         // CR 702.33c: optional additional cost paid any number of times.
         "Multikicker" => kicker_cost(x, &refused, &c)
             .map(|pips| Ability::Casting(Box::new(Casting::Multikicker(pips)))),
-        // CR 702.164a: printed toxic N (granted toxic stays refused).
+        // CR 702.164a: printed or granted toxic N.
         "Toxic" => kw2::toxic(x, &refused),
         // CR 702.86a: printed or granted annihilator N.
         "Annihilator" => kw2::annihilator(x, &refused),

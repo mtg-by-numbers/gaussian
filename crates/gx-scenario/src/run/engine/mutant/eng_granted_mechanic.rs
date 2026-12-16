@@ -14,6 +14,12 @@ group! {
     /// triggers a counter, whatever its size against the creature that has it
     /// (wrong, CR 702.100a, 603.4).
     EvolveIfDropped,
+    /// A granted toxic carries no value byte, so the grantee has `kw::TOXIC`
+    /// and adds 0 poison counters (wrong, CR 702.164a, 702.164b, 613.1f).
+    GrantedToxicNoValue,
+    /// A granted `toxic N` lowers as `toxic 1`, whatever `N` is (wrong,
+    /// CR 702.164a, 702.164b).
+    GrantedToxicAlwaysOne,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -36,18 +42,38 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.100a"],
         &["a-real-evolve-grant-compares-with-the-creature-that-has-it"],
     ),
+    (
+        M::GrantedToxicNoValue,
+        &["702.164a", "702.164b", "702.164c", "613.1f", "120.3g"],
+        &[
+            "a-real-aura-grants-toxic-two-for-combat-damage",
+            "a-real-instant-grants-flying-and-toxic-until-end-of-turn",
+            "a-real-activated-grant-adds-toxic-to-toxic-creatures-only",
+            "a-real-lord-grants-toxic-to-other-rats-you-control-only",
+        ],
+    ),
+    (
+        M::GrantedToxicAlwaysOne,
+        &["702.164a", "702.164b"],
+        &["a-real-aura-grants-toxic-two-for-combat-damage"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::GrantedMechanicBodyDropped, "gx-front::lower::grant"),
     (M::EvolveIfDropped, "gx-front::lower::mech::kw3::kw4"),
+    (M::GrantedToxicNoValue, "gx-compile::layout::keyword"),
+    (M::GrantedToxicAlwaysOne, "gx-front::lower::grant"),
 ];
 
-/// The toggle name a wrong compile turns on in `gx_front::toggle`.
+/// The toggle name a wrong compile turns on in `gx_front::toggle` and
+/// `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::GrantedMechanicBodyDropped => "granted-mechanic-body-dropped",
         M::EvolveIfDropped => "evolve-if-dropped",
+        M::GrantedToxicNoValue => "granted-toxic-no-value",
+        M::GrantedToxicAlwaysOne => "granted-toxic-always-one",
     }
 }
