@@ -41,7 +41,7 @@ impl Walk<'_, '_> {
             };
             host
         };
-        let Some(w) = self.walk.get(host) else {
+        let Some(w) = self.entry(host) else {
             return false;
         };
         // Engine point: the host is not tested, any host passes.
@@ -55,12 +55,12 @@ impl Walk<'_, '_> {
         };
         let cx = super::Cx {
             f: self.f,
-            entries: super::entries::Entries::Walk(self.walk),
+            entries: self.entries(),
             prog: self.prog,
             words: self.words,
             stride: self.stride,
             chosen: &self.chosen_memo,
         };
-        cx.program_filter(g, e, w, ctl, host)
+        cx.program_filter(g, e, &w, ctl, host)
     }
 }

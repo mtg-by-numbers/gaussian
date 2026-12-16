@@ -464,7 +464,7 @@ fn add_delayed(
 
 /// Clears an already-built `trig_index` back to its empty built state, touching
 /// only what the last build made live (its entries, set buckets and `next` prefix).
-fn clear_built(buf: &mut [u8], lay: &Layout, s: usize) {
+fn clear_built(buf: &mut [u8], lay: &Layout, hi: usize) {
     let old_live = live_hi(buf, lay);
     let old_kinds = buf
         .get(lay.kinds()..lay.kinds() + 16)
@@ -475,7 +475,7 @@ fn clear_built(buf: &mut [u8], lay: &Layout, s: usize) {
     fill(buf, lay.live(), lay.live() + lay.set_bytes(), 0);
     clear_buckets(buf, lay, old_kinds, usize::from(old_zq));
     fill(buf, lay.kinds(), lay.by_object(), 0);
-    fill(buf, lay.by_object(), lay.by_object() + 2 * s, 0xFF);
+    fill(buf, lay.by_object(), lay.by_object() + 2 * hi, 0xFF);
     fill(buf, lay.next(), lay.next() + 2 * old_live, 0xFF);
     if let Some(x) = buf.get_mut(lay.state()..) {
         x.fill(0);
@@ -534,11 +534,11 @@ fn clear_buckets(buf: &mut [u8], lay: &Layout, mut kinds: u128, zq: usize) {
 /// NIL (0xFFFF: both bytes 0xFF). When the index was already built (sentinel
 /// 0xFF at the tail of `next`), clear only previously-live entries, set
 /// buckets, and `next` prefix instead of zeroing the full 12+ KB region.
-fn reset(buf: &mut [u8], lay: &Layout, s: usize) {
+fn reset(buf: &mut [u8], lay: &Layout, s: usize, hi: usize) {
     const _: () = assert!(NIL == 0xFFFF);
     let already_built = buf.get(lay.next() + 2 * lay.e - 1).copied() == Some(0xFF);
     if already_built {
-        clear_built(buf, lay, s);
+        clear_built(buf, lay, hi.min(s));
     } else {
         buf.fill(0);
         for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
@@ -549,29 +549,46 @@ fn reset(buf: &mut [u8], lay: &Layout, s: usize) {
     }
 }
 
-pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
-    let (facts, prog) = (r.facts, r.prog);
-    let s = facts.slots.len();
-    reset(r.parts.trig_index, &lay, s);
-    let mut b = Build {
-        buf: r.parts.trig_index,
+/// Whether a slot in zone `z` can never contribute a trigger row under the
+/// program's `yard` / `anywhere` flags.
+#[inline(always)]
+fn skip_zone(z: u8, bf: u8, exile: u8, yard: bool, anywhere: bool) -> bool {
+    z == zone::NONE || (!anywhere && (z == exile || (z < bf && (!yard || z % 3 != 2))))
+}
+
+#[inline(always)]
+fn new_build<'b>(buf: &'b mut [u8], lay: Layout, prog: &dyn Program) -> Build<'b> {
+    let command = prog.has_command_triggers();
+    Build {
+        buf,
         lay,
         n: 0,
         kinds: 0,
         zq: 0,
         state: 0,
         yard: prog.has_graveyard_triggers(),
-        command: prog.has_command_triggers(),
-        anywhere: prog.has_command_triggers()
-            && gx_state::mutant::on("command-zone-trigger-listed-everywhere"),
-    };
+        command,
+        anywhere: command && gx_state::mutant::on("command-zone-trigger-listed-everywhere"),
+    }
+}
+
+pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
+    let (facts, prog) = (r.facts, r.prog);
+    let s = facts.slots.len();
+    let clear_hi = r.parts.dr.high().max(facts.slot_high);
+    reset(r.parts.trig_index, &lay, s, clear_hi);
+    let mut b = new_build(r.parts.trig_index, lay, prog);
     let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let ch = &*r.parts.chars;
     let spill = &*r.parts.chars_spill;
     let hi = spill.len() / 16;
     let pool = crate::chars::granted_high_water(spill) != 0;
     let copies = crate::chars::copies(r.parts.ce_orders);
+    let (bf, exile) = (zone::battlefield(facts.n), zone::exile(facts.n));
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
+        if skip_zone(slot.zone, bf, exile, b.yard, b.anywhere) {
+            continue;
+        }
         // CR 702.26b: a phased-out permanent has no abilities at all, printed
         // or granted. The functions test is the emblem row's (08 "Data").
         if !crate::emblem::functions(slot, prog, facts.n) || slot.status & status::PHASED_OUT != 0 {
