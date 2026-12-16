@@ -111,6 +111,12 @@ pub(super) fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Re
                     cmp::EQ,
                     host_ref::SHARES_EVENT_CREATURE_TYPE,
                 )),
+                // CR 205.3m, 608.2h: the source itself, now or as it last existed.
+                ObjRef::Source if site == Site::Routine => Ok(Lit::Atom(
+                    atom::HOST_REF,
+                    cmp::EQ,
+                    host_ref::SHARES_SOURCE_CREATURE_TYPE,
+                )),
                 _ => Err("engine:filter shares with".into()),
             };
         }

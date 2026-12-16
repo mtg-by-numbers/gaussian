@@ -30,6 +30,12 @@ group! {
     /// An event subject that has left the battlefield has no creature types, not the ones
     /// it had as it left (wrong, CR 603.10a, 608.2h).
     EventHeldUnread,
+    /// The creature types of the ability's source are not read, so a candidate shares
+    /// none with it (wrong, CR 205.3m).
+    SourceTypesUnread,
+    /// A source that has left the battlefield has no creature types, not the ones it
+    /// had as it left (wrong, CR 205.3m, 608.2h).
+    SourceHeldUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,6 +47,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ChangelingTypesUnread, "changeling-types-unread"),
     (M::EventTypesUnread, "event-ref-types-unread"),
     (M::EventHeldUnread, "event-ref-held-unread"),
+    (M::SourceTypesUnread, "source-ref-types-unread"),
+    (M::SourceHeldUnread, "source-ref-held-unread"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -84,6 +92,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["205.3m"],
         &["a-real-dying-creature-reveals-a-card-sharing-its-type"],
     ),
+    (
+        M::SourceTypesUnread,
+        &["205.3m"],
+        &["a-real-attack-trigger-counts-creatures-sharing-a-type-with-its-source"],
+    ),
+    (
+        M::SourceHeldUnread,
+        &["205.3m", "608.2h"],
+        &["a-real-attack-trigger-counts-creatures-sharing-a-type-with-its-source-as-it-left"],
+    ),
 ];
 
 /// The module each wrong engine breaks.
@@ -95,4 +113,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ChangelingTypesUnread, "gx-view::chars::subtype::creature_types_of"),
     (M::EventTypesUnread, "gx-core::filter_cx::event_ref::fill"),
     (M::EventHeldUnread, "gx-core::filter_cx::event_ref::fill"),
+    (M::SourceTypesUnread, "gx-core::filter_cx::source_ref::fill"),
+    (M::SourceHeldUnread, "gx-core::filter_cx::source_ref::fill"),
 ];

@@ -65,6 +65,14 @@ impl Filter {
         })
     }
 
+    /// Whether an atom reads the ability's source by its creature types, so
+    /// [`FilterCx::source_ref`](super::FilterCx::source_ref) must be filled (CR 205.3m, 608.2h).
+    pub fn reads_source_ref(&self) -> bool {
+        self.atoms.iter().take(usize::from(self.atoms_n)).any(|a| {
+            a.kind == atom::HOST_REF && a.value == super::host_ref::SHARES_SOURCE_CREATURE_TYPE
+        })
+    }
+
     /// Whether an atom tests the source's meld partner, so
     /// [`FilterCx::meld_name`](super::FilterCx::meld_name) must be filled
     /// (CR 701.42b).

@@ -7,6 +7,7 @@ gx_alloc::install!();
 
 use gx_prog::filter::host_ref::{
     ATTACHED_TO_HOST, HostRef, IS_HOST, SHARES_CREATURE_TYPE, SHARES_EVENT_CREATURE_TYPE,
+    SHARES_SOURCE_CREATURE_TYPE,
 };
 use gx_prog::filter::{self, ALL_CREATURE_SUBTYPE, Atom, Candidate, Filter, FilterCx, atom, cmp};
 
@@ -118,4 +119,21 @@ fn attached_to_the_event_object_reads_the_events_object() {
     // No event object: nothing is attached to it, even an unattached candidate.
     assert!(!filter::test(&eq, &worn(0), &FilterCx::default()));
     assert!(filter::test(&ne, &worn(0), &FilterCx::default()));
+}
+
+#[test]
+fn the_source_is_read_apart_from_the_host_and_the_event_object() {
+    let f = on(SHARES_SOURCE_CREATURE_TYPE, cmp::EQ);
+    let all = FilterCx {
+        host: HostRef { obj: 5, creature_types: GOBLIN },
+        event_ref: HostRef { obj: 7, creature_types: GOBLIN },
+        source_ref: HostRef { obj: 9, creature_types: ELF },
+        ..FilterCx::default()
+    };
+    assert!(filter::test(&f, &cand(6, ELF), &all));
+    assert!(!filter::test(&f, &cand(6, GOBLIN), &all));
+    assert!(filter::test(&f, &cand(6, ANY), &all));
+    assert!(!filter::test(&f, &cand(6, ELF), &FilterCx::default()));
+    assert!(f.reads_source_ref() && f.reads_subtypes());
+    assert!(!f.reads_event_ref() && !on(SHARES_EVENT_CREATURE_TYPE, cmp::EQ).reads_source_ref());
 }

@@ -662,9 +662,7 @@ pub struct FilterCx {
     pub mark: u16,
     /// The ability source's defending player (CR 506.2), a seat or [`NO_DEFENDING`]: for [`Filter::reads_defending`].
     pub defending: u8,
-    /// The player the triggering event names (CR 603.2), a seat, or
-    /// [`NO_EVENT_PLAYER`]: filled only for a filter that
-    /// [reads it](Filter::reads_event_player).
+    /// The player the triggering event names (CR 603.2), a seat or [`NO_EVENT_PLAYER`]: for [`Filter::reads_event_player`].
     pub event_player: u8,
     /// The object the triggering event names (`ObjRef::to_u32`, CR 603.2), 0 for
     /// none: filled only for a filter that [reads it](Filter::reads_event_player).
@@ -683,6 +681,8 @@ pub struct FilterCx {
     pub host: host_ref::HostRef,
     /// The triggering event's object and its creature types (HOST_REF value 2; CR 603.2).
     pub event_ref: host_ref::HostRef,
+    /// The ability's source and its creature types (HOST_REF value 4; CR 205.3m, 608.2h).
+    pub source_ref: host_ref::HostRef,
 }
 
 #[inline(always)]

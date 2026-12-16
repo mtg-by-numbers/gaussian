@@ -347,6 +347,10 @@ compare. Three readings of the design above:
   `FilterCx::event_ref` (`gx-core::filter_cx::event_ref`: the first member of the
   ability's event group, live or as its held last-known row has it); the routine
   keeps the group for it (`Filter::reads_event_object`).
+  `value` 4 (`Filter::SharesWith(CreatureTypes, Source)`; CR 205.3m, 608.2h) reads the
+  ability's source against `FilterCx::source_ref` (`gx-core::filter_cx::source_ref`:
+  live, else as the resolving ability's held last-known row has it). Compiled only at
+  a routine's filter site.
 - **Keyword family** (`Filter::HasFamily`, `atom::FAMILY`; CR 702.51a): "that has
   convoke". A family with a signature bit is that bit: decayed is
   `Filter::Keyword(Decayed)` and toxic is `Filter::Keyword(Toxic(0))` (the layered
