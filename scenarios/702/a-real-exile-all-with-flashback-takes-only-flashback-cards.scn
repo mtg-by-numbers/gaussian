@@ -1,0 +1,55 @@
+# A real sorcery that exiles every flashback card from one seat's graveyard asks what
+# each card has, in a zone that is not the battlefield (CR 702.1, 702.34a; Oracle id
+# 37feb05b-1f69-4d0d-837c-592461a431e0): the target seat's flashback card goes to exile;
+# their cards with unearth (702.84a), suspend (702.62a), morph (702.37a), disguise
+# (702.168a), convoke (702.51a) and no keyword stay, and so does another seat's flashback
+# card. Four seats.
+scenario a-real-exile-all-with-flashback-takes-only-flashback-cards
+cites 702.1
+source cr-rule 702.1
+seats 4
+format commander
+tag keyword filter oracle multiplayer
+def "Stand-in sweep" oracle 37feb05b-1f69-4d0d-837c-592461a431e0
+def "Stand-in flashback" oracle 02e2dbde-2373-4f29-bd9d-787f1805b061
+def "Stand-in unearth" oracle 0192ba05-6144-4fec-a803-462ecdf64195
+def "Stand-in suspend" oracle 04cf02dc-f053-414e-87d8-1537f25bcbf4
+def "Stand-in morph" oracle 0aab31b7-7196-4843-b4f1-c15e9e05dd86
+def "Stand-in disguise" oracle 07d830a7-f0a2-4d46-9a53-101dca681603
+def "Stand-in convoke" oracle 0068f8c1-d1a2-4f7b-b39f-963acb2c023b
+
+[setup]
+card p1 hand "Stand-in sweep" as @sweep
+mana p1 {B}
+card p2 graveyard "Stand-in flashback" as @theirs
+card p2 graveyard "Stand-in unearth" as @unearth
+card p2 graveyard "Stand-in suspend" as @suspend
+card p2 graveyard "Stand-in morph" as @morph
+card p2 graveyard "Stand-in disguise" as @disguise
+card p2 graveyard "Stand-in convoke" as @convoke
+card p2 graveyard "Filler Card" as @plain
+card p3 graveyard "Stand-in flashback" as @other
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @theirs exile
+zone @unearth graveyard
+zone @suspend graveyard
+zone @morph graveyard
+zone @disguise graveyard
+zone @convoke graveyard
+zone @plain graveyard
+zone @other graveyard
+count p2 graveyard 6

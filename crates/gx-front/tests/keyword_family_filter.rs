@@ -1,7 +1,7 @@
 //! Lowering of "that has <keyword family>" (CR 702.51a, 702.147, 702.164;
 //! #4398): `ObjectFilter::HasKeywordFamily` is the signature bit where the
-//! family has one (decayed, toxic), one fact of the face for convoke, and a
-//! refusal by name for every other family.
+//! family has one (decayed, toxic), one fact of the face for convoke, flashback,
+//! unearth, morph and suspend, and a refusal by name for every other family.
 
 gx_alloc::install!();
 
@@ -28,6 +28,10 @@ fn mapped_families_lower_and_read_every_field() {
         ("Decayed", Filter::Keyword(Keyword::Decayed)),
         ("Toxic", Filter::Keyword(Keyword::Toxic(0))),
         ("Convoke", Filter::HasFamily(KeywordFamily::Convoke)),
+        ("Flashback", Filter::HasFamily(KeywordFamily::Flashback)),
+        ("Unearth", Filter::HasFamily(KeywordFamily::Unearth)),
+        ("Morph", Filter::HasFamily(KeywordFamily::Morph)),
+        ("Suspend", Filter::HasFamily(KeywordFamily::Suspend)),
     ];
     for (name, want) in cases {
         let v = json(&family(name));
@@ -52,7 +56,7 @@ fn a_negated_family_lowers() {
 /// refused because its family includes "hexproof from" (CR 702.11d).
 #[test]
 fn other_families_refuse_by_name() {
-    for name in ["Flashback", "Suspend", "Hexproof", "Morph", "Unearth"] {
+    for name in ["Hexproof", "Disguise", "Disturb", "Foretell", "Madness"] {
         let err = filter(&json(&family(name))).expect_err("refused");
         assert_eq!(err, format!("KeywordFamily::{name}"));
     }
@@ -73,6 +77,9 @@ fn release_family_cards() {
         ("06d219ff-0083-4c2a-b5b3-2b84bb58f57e", "Toxic"),
         ("1c832491-6b78-49c6-baf2-63f17847f5f5", "Toxic"),
         ("4c11bda3-903f-4b7c-9e5e-f6c5c91977cf", "Toxic"),
+        // "exiles all cards with flashback" and "cards with flashback you own in exile".
+        ("37feb05b-1f69-4d0d-837c-592461a431e0", "HasFamily(Flashback)"),
+        ("d3455e93-3a05-42db-945d-c4c85f4ac827", "HasFamily(Flashback)"),
     ];
     for (id, needle) in lowers {
         let lowered = ix

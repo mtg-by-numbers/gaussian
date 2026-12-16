@@ -376,8 +376,12 @@ compare. Three readings of the design above:
   printed kinds (`fills::TARGET`, `ROUTINE`, `TRIGGER`); a static's scope, a cost, a
   blocking rule, a state condition and a cost reduction refuse
   `engine:keyword family site`. Every other family keeps its refusal
-  `KeywordFamily::<name>`; flashback, unearth, morph and suspend are the next
-  facts of this atom.
+  `KeywordFamily::<name>`. Flashback (CR 702.34a: a casting record that lets the
+  owner cast it from their graveyard), unearth (702.84a), morph (702.37a; megamorph
+  counts, disguise does not) and suspend (702.62a) are the next facts of this atom
+  (`atom::family` 2, 4, 8, 16): the last three are the face's own signature bit
+  (`Program::face`), read in every zone; a keyword granted to an object is not
+  read, and no granting of these is lowered.
 - **The chosen creature type or colour** (`atom::CHOSEN_TYPE`, `atom::CHOSEN_COLOUR`;
   CR 607.2): the choice an entering permanent's controller made for it
   (614.1c, 614.12) is a linked-ability mark on that object

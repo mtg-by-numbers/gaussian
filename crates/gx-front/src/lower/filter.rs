@@ -12,8 +12,7 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use core::cell::Cell;
 use gx_ir::filter::{
-    CardType, Colour, Filter, KeywordFamily, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation,
-    Supertype, Zone,
+    CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Supertype, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value as Num};
@@ -456,20 +455,6 @@ pub fn scope(v: &Value) -> Result<(Zone, Option<PlayerSet>), Refusal> {
     Err("ZoneScope::?".into())
 }
 
-/// The filter of "that has <family>": a family with a signature bit is that bit
-/// (decayed, CR 702.147; toxic, CR 702.164: the bit is layered, so a granted toxic
-/// counts), convoke is a fact of the face (CR 702.51a). Hexproof refuses: its
-/// family includes "hexproof from" (CR 702.11d), which has a bit of its own.
-fn keyword_family(name: &str) -> Result<Filter, Refusal> {
-    match name {
-        "Decayed" => Ok(Filter::Keyword(Keyword::Decayed)),
-        // The bit alone is read: the number is not part of the question.
-        "Toxic" => Ok(Filter::Keyword(Keyword::Toxic(0))),
-        "Convoke" => Ok(Filter::HasFamily(KeywordFamily::Convoke)),
-        _ => Err(format!("KeywordFamily::{name}")),
-    }
-}
-
 /// The filter that matches nothing (`Not(Any)`).
 fn nothing() -> Filter {
     Filter::Not(Box::new(Filter::Any))
@@ -507,7 +492,7 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
             .and_then(Keyword::of)
             .map(Filter::Keyword)
             .ok_or_else(|| format!("Keyword::{}", kind(a).unwrap_or("?")))?,
-        Some("HasKeywordFamily") => keyword_family(s())?,
+        Some("HasKeywordFamily") => super::family_filter::filter(s())?,
         Some("ControlledBy") => Filter::Controller(relation(a)?),
         Some("OwnedBy") => match player_set(a)? {
             // CR 108.3, 111.2: every object has an owner.

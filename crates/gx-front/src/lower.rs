@@ -28,6 +28,7 @@ pub mod effects;
 pub mod evict;
 pub mod faces;
 pub mod families;
+mod family_filter;
 pub mod filter;
 mod host_filter;
 pub mod index;

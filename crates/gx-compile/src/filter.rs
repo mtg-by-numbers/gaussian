@@ -16,7 +16,7 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::filter::{
-    CardType, Colour, ColourAmong, Filter, KeywordFamily, ObjRef, Prop, Relation, Supertype, Zone,
+    CardType, Colour, ColourAmong, Filter, ObjRef, Prop, Relation, Supertype, Zone,
 };
 use gx_ir::keyword::Keyword;
 use gx_ir::value::{Cmp, Value};
@@ -294,13 +294,6 @@ fn blocked_by_lit(o: ObjRef, neg: bool) -> Result<Lit, Refusal> {
     }
 }
 
-/// The [`atom::family`] bit of a keyword family.
-fn family_bit(f: KeywordFamily) -> u8 {
-    match f {
-        KeywordFamily::Convoke => atom::family::CONVOKE,
-    }
-}
-
 /// The attachment-state atom for `mask` (`neg`: the opposite).
 fn worn_lit(mask: u8, neg: bool) -> Lit {
     Lit::Atom(
@@ -425,7 +418,7 @@ pub(super) fn literal(
         Filter::HasFamily(f) => Lit::Atom(
             atom::FAMILY,
             [cmp::EQ, cmp::NE][usize::from(neg)],
-            i16::from(family_bit(*f)),
+            i16::from(family::bit(*f)),
         ),
         // Handled by `turn_history_lit` above.
         Filter::EnteredThisTurn
