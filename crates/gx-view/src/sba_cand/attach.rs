@@ -78,7 +78,10 @@ pub(super) fn bits(
     }
     if let Some(seat) = host_seat(s.attached) {
         let n = f.n_seats.min(f.n).min(8);
-        let live = usize::from(seat) < n && f.left & seat_bit(usize::from(seat)) == 0;
+        // Engine point (CR 704.5m, 800.4a): wrong, a player who left still hosts.
+        let live = usize::from(seat) < n
+            && (f.left & seat_bit(usize::from(seat)) == 0
+                || gx_state::mutant::on("curse-stays-after-player-leaves"));
         return if live && player_host_fits_face(prog, &face, e, seat) {
             0
         } else {

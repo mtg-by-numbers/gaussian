@@ -39,7 +39,7 @@ pub mod kw2;
 pub mod kw3;
 pub mod renown;
 mod unit;
-use arms::{affinity, afterlife, hideaway, living_weapon, ninjutsu, reinforce};
+use arms::{affinity, afterlife, enchant_player, hideaway, living_weapon, ninjutsu, reinforce};
 use unit::{unit_casting, unit_keyword, unit_repl};
 
 /// The kinds this module lowers (added to the lowering's own list).
@@ -49,6 +49,7 @@ pub const LOWERED: &[&str] = &[
     "ActivationOrigin::Equip",
     "Operation::Attach",
     "EnchantHosts::Permanents",
+    "EnchantHosts::Players",
     "Keyword::Protection",
     "Keyword::Landwalk",
     "Keyword::Devoid",
@@ -352,6 +353,9 @@ fn hosts(f: &Filter) -> Option<Hosts> {
 /// and graveyard cards are not built.
 fn enchant(h: &Value) -> Result<Keyword, Refusal> {
     let refused = || "engine:enchant filter".to_owned();
+    if let Some(p) = h.get("Players") {
+        return enchant_player(p);
+    }
     let f = filter(h.get("Permanents").ok_or_else(refused)?)?;
     match hosts(&f) {
         Some(h) => Ok(Keyword::Enchant(h)),

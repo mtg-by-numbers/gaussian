@@ -261,6 +261,12 @@ pub enum Keyword {
         /// The splice cost.
         cost: Box<crate::cost::Cost>,
     },
+    // #3247 curses (D-LABEL append)
+    /// 702.5a, 702.5d: enchant player, or enchant opponent: the Aura's spell
+    /// targets a player (303.4a) and it is attached to a player (303.4, 701.3a).
+    /// `Some(Relation::Opponent)` restricts it to an opponent of the Aura's
+    /// controller; `None` is any player.
+    EnchantPlayer(Option<crate::filter::Relation>),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

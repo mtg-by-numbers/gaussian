@@ -45,6 +45,7 @@ pub const KINDS: &[&str] = &[
     "Instruction::ForEachPlayer",
     "PlayerRef::Bound",
     "PlayerRef::EventSubject",
+    "PlayerRef::EnchantedBy",
     "PlayerRef::PlayerOrControllerOf",
     "PlayerSet::OthersThan",
     "PlayerSet::Union",
@@ -86,6 +87,11 @@ pub fn player(p: &Value) -> Option<Result<PlayerRef, Refusal>> {
             if kind(args(p)) == Some("EventSubject") && super::evsubj::attacker_event() =>
         {
             Some(Ok(PlayerRef::DefendingPlayerOf(ObjRef::EventSubject)))
+        }
+        // CR 303.4, 701.3a: "enchanted player", the player the source Aura is
+        // attached to. Other objects than the source keep their refusal.
+        Some("EnchantedBy") if kind(args(p)) == Some("Source") => {
+            Some(Ok(PlayerRef::EnchantedBy(ObjRef::Source)))
         }
         _ => None,
     }

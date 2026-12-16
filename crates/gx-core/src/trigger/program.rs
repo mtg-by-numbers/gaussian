@@ -358,24 +358,6 @@ pub(super) fn seat_ok(rel: u8, s: u8, ctl: u8) -> bool {
     }
 }
 
-/// The controller of the object `source` is attached to now (CR 303.4,
-/// 301.5): its layer-2 controller from `chars` (CR 613.1b); `None` when
-/// `source` is attached to nothing live.
-#[cold]
-#[inline(never)]
-fn host_controller<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
-    g: &mut G,
-    d: &D,
-    source: u32,
-) -> Option<u8> {
-    let slots = &*g.regions().slots;
-    let host = super::attached_of(slots, source);
-    let si = (host != 0)
-        .then(|| gx_state::store::resolve(slots, gx_state::store::ObjRef::from_u32(host)))
-        .flatten()?;
-    chars::get(&d.view(), usize::from(si)).map(|c| c.controller())
-}
-
 /// The subject test of a program entry `e` for the event at `at`, whose
 /// trigger is controlled by `ctl`.
 pub(super) fn subject_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
@@ -443,9 +425,11 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 ) -> bool {
     let ev = at.ev;
     match ev.event_kind() {
-        // CR 303.4, 603.2: "the upkeep of enchanted creature's controller".
-        Some(K::StepBegin) if t.seat == seat::HOST_CONTROLLER => {
-            return host_controller(g, d, e.source) == Some(event_seat(g, ev));
+        // CR 303.4, 701.3a, 603.2: "the upkeep of enchanted creature's controller",
+        // "of enchanted player", "whenever enchanted player draws" (or gains or
+        // loses life).
+        Some(K::StepBegin | K::Draw | K::GainLife | K::LoseLife) if super::host::hosted(t.seat) => {
+            return super::host::ok(g, d, e, ev, (t.seat, ctl));
         }
         // Engine point (CR 720.3a): a "your" step row fires on any seat's step.
         Some(K::StepBegin) if gx_state::mutant::on("step-trigger-any-seat") => return true,

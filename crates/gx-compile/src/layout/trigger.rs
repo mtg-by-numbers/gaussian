@@ -8,7 +8,9 @@ use gx_ir::effect::Body;
 use gx_ir::filter::{Filter, ObjRef};
 use gx_prog::spell::{On, seat, this};
 
-use super::parts::{self, seat_of, step_id, step_seat_of, this_of, zone_change};
+use super::parts::{
+    self, player_event_seat_of, seat_of, step_id, step_seat_of, this_of, zone_change,
+};
 use super::{
     MAX_TARGETS, TriggerRow, atkwith, blocked, counters, library, manatrig, nth, pending,
     statetrig, targeting, upto,
@@ -376,9 +378,9 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         T::Copies { players, spells } => (On::CopiesSpell, seat_of(players)?, spells),
         // CR 701.6a, 603.10e: the spell's caster, tested as it was on the stack.
         T::Countered { players, spells } => (On::Countered, seat_of(players)?, spells),
-        T::Draws(p) => (On::Draw, seat_of(p)?, &ANY),
-        T::GainsLife(p) => (On::GainLife, seat_of(p)?, &ANY),
-        T::LosesLife(p) => (On::LoseLife, seat_of(p)?, &ANY),
+        T::Draws(p) => (On::Draw, player_event_seat_of(p)?, &ANY),
+        T::GainsLife(p) => (On::GainLife, player_event_seat_of(p)?, &ANY),
+        T::LosesLife(p) => (On::LoseLife, player_event_seat_of(p)?, &ANY),
         // CR 603.9, 603.10f: the loser's seat is the row's seat relation.
         T::PlayerLoses(p) => (On::PlayerLoses, seat_of(p)?, &ANY),
         // CR 603.10b: the phasing permanent is the event's subject.

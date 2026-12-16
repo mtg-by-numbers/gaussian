@@ -14,6 +14,7 @@ use gx_ir::effect::{Body, Counter, Destination, Effect, Players, Target, TargetK
 use gx_ir::filter::{
     CardType, Colour, Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation, Zone,
 };
+use gx_ir::keyword::Keyword;
 use gx_ir::library::Library;
 use gx_ir::scoped::{ScopeZone, Scoped};
 use gx_ir::tokens::{CreateTokens, TokenFace};
@@ -255,4 +256,17 @@ pub(super) fn affinity(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Abili
         }
     };
     Ok(Ability::Casting(Box::new(c)))
+}
+
+/// Enchant player (CR 702.5d, 303.4a): any player, or an opponent of the
+/// Aura's controller ("enchant opponent"); any other player set is refused.
+pub(super) fn enchant_player(p: &Value) -> Result<Keyword, Refusal> {
+    use gx_ir::filter::PlayerSet;
+    match super::super::filter::player_set(p)? {
+        PlayerSet::All => Ok(Keyword::EnchantPlayer(None)),
+        PlayerSet::Opponents(PlayerRef::You) => {
+            Ok(Keyword::EnchantPlayer(Some(Relation::Opponent)))
+        }
+        _ => Err("engine:enchant filter".to_owned()),
+    }
 }

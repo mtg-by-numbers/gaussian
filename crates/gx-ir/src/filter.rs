@@ -203,6 +203,11 @@ pub enum PlayerRef {
     /// The player a delayed trigger keeps (CR 603.7c), read by its body only
     /// (`DelayedTrigger::player`).
     Held,
+    // #3247 curses (D-LABEL append)
+    /// The player the Aura of an object is attached to, "enchanted player"
+    /// (CR 303.4, 701.3a): the player host of `ObjRef`, which is the ability's
+    /// source in a Curse's own text. Nobody when it is attached to no player.
+    EnchantedBy(ObjRef),
 }
 
 /// A set of players (CR 102.1, 102.3).
