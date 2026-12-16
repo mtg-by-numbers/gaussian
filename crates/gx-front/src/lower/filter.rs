@@ -510,8 +510,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("AttachedTo") => super::host_filter::attached_to(a)?,
         // CR 509.1h, 509.2, 608.2h: attacking creature blocked by the named object.
         Some("BlockedByObject") => Filter::BlockedBy(obj_ref(a)?),
-        // CR 201.2a, 105.2, 205.2a: shares a name, a colour or a card type with an earlier target.
-        Some(k @ ("SharesNameWith" | "Shares")) => super::shares::filter(k, a)?,
+        // CR 201.2a, 105.2, 205.2a: shares a name, a colour or a type with a target or a set.
+        Some(k) if super::shares::KINDS.contains(&k) => super::shares::filter(k, a)?,
         Some("Property") => {
             let p = a.get("property").unwrap_or(&Value::Null);
             let t = a.get("test").unwrap_or(&Value::Null);

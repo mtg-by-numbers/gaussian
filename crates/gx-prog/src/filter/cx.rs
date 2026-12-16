@@ -33,6 +33,7 @@ impl FilterCx {
         host: super::host_ref::HostRef::EMPTY,
         event_ref: super::host_ref::HostRef::EMPTY,
         source_ref: super::host_ref::HostRef::EMPTY,
+        common_colours: 0,
     };
 }
 

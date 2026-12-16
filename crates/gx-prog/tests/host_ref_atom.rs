@@ -137,3 +137,25 @@ fn the_source_is_read_apart_from_the_host_and_the_event_object() {
     assert!(f.reads_source_ref() && f.reads_subtypes());
     assert!(!f.reads_event_ref() && !on(SHARES_EVENT_CREATURE_TYPE, cmp::EQ).reads_source_ref());
 }
+
+#[test]
+fn a_colour_among_a_set_is_shared_by_a_candidate_with_one_of_them() {
+    use gx_prog::filter::{atom::colour_among, sig};
+    let on = |op| {
+        let mut f = Filter::ANY;
+        f.atoms[0] = Atom { kind: atom::COMMON_COLOUR, cmp: op, value: colour_among::MOST_COMMON, clauses: 0xff };
+        f.atoms_n = 1;
+        f.with_reads()
+    };
+    // Red and black (bits 3 and 2) tie; a red, a green and a colourless candidate.
+    let held = FilterCx { common_colours: 0b01100, ..FilterCx::default() };
+    let coloured = |bits: u128| Candidate { sig: bits << sig::COLOURS, ..Candidate::default() };
+    assert!(filter::test(&on(cmp::EQ), &coloured(0b01000), &held));
+    assert!(!filter::test(&on(cmp::EQ), &coloured(0b10000), &held));
+    assert!(!filter::test(&on(cmp::EQ), &coloured(0), &held));
+    assert!(filter::test(&on(cmp::NE), &coloured(0b10000), &held));
+    // No colour among the set: nothing shares one.
+    assert!(!filter::test(&on(cmp::EQ), &coloured(0b01000), &FilterCx::default()));
+    assert!(on(cmp::EQ).common_colour_set() == Some(colour_among::MOST_COMMON));
+    assert!(Filter::ANY.common_colour_set().is_none());
+}

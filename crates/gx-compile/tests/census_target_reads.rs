@@ -229,6 +229,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttackedControllerThisCombat
         | Filter::DealtDamageToControllerBySource
         | Filter::ConvokedSource
+        | Filter::SharesColourAmong(_)
         | Filter::Transformed
         | Filter::Unblocked
         | Filter::HadToAttack

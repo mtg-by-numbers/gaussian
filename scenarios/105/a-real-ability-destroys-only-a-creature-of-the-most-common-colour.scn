@@ -1,0 +1,52 @@
+# CR 105.1, 105.2: a real creature's tap ability (Oracle id 4d00c44b-8953-4b18-af73-2944321b6cd1)
+# destroys target creature if it shares a colour with the most common colour among all
+# permanents. Four seats: black is on three permanents (the source is one), red on two. The
+# activation targeting a red creature destroys nothing; a second activation, after an untap,
+# targeting a black creature of another seat destroys it.
+scenario a-real-ability-destroys-only-a-creature-of-the-most-common-colour
+cites 105.1 105.2
+source cr-rule 105.2
+seats 4
+format commander
+tag filter colour target oracle multiplayer
+def "Stand-in Assassin" oracle 4d00c44b-8953-4b18-af73-2944321b6cd1
+def "Stand-in Red" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Stand-in Black" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+
+[setup]
+card p1 battlefield "Stand-in Assassin" as @ass
+card p2 battlefield "Stand-in Black" as @black
+card p3 battlefield "Stand-in Red" as @red
+card p4 battlefield "Stand-in Red"
+card p3 battlefield "Stand-in Black"
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ass
+p1 choose target @red
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @red battlefield
+tapped @ass
+
+[actions]
+p1 op UNTAP @ass
+p1 activate @ass
+p1 choose target @black
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @black graveyard
+zone @red battlefield

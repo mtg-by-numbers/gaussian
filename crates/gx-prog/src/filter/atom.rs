@@ -240,6 +240,10 @@ pub const HOST_REF: u8 = 52;
 /// [`FilterCx::event_object`](super::FilterCx::event_object); with no such object nothing is
 /// attached to it (`EQ` false, `NE` true).
 pub const ATTACHED_TO_EVENT_OBJECT: u8 = 53;
+/// The candidate shares a colour with the colours among a set of permanents (CR 105.1, 105.2):
+/// `value` is a [`colour_among`] set; `EQ` shares, `NE` does not. Reads the candidate's five
+/// colour bits against [`FilterCx::common_colours`](super::FilterCx::common_colours).
+pub const COMMON_COLOUR: u8 = 54;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -314,7 +318,16 @@ pub const ALL: &[(u8, &str)] = &[
     (DEALT_DAMAGE_TO_EVENT_OBJECT, "DEALT_DAMAGE_TO_EVENT_OBJECT"),
     (HOST_REF, "HOST_REF"),
     (ATTACHED_TO_EVENT_OBJECT, "ATTACHED_TO_EVENT_OBJECT"),
+    (COMMON_COLOUR, "COMMON_COLOUR"),
 ];
+
+/// The sets of [`COMMON_COLOUR`] (`value`).
+pub mod colour_among {
+    /// The most common colour among all permanents, or one tied for it (CR 105.1).
+    pub const MOST_COMMON: i16 = 1;
+    /// A colour of a creature the controller controls (CR 109.4).
+    pub const YOUR_CREATURES: i16 = 2;
+}
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
 /// `gx_state::facts::TURN_HISTORY` (facts word bits 53 to 56).
