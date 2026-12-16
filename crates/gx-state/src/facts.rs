@@ -210,6 +210,27 @@ pub const ACTIVATED_THIS_TURN: Field = field(57, 1, false);
 /// permanent have none (CR 707.2, 400.7).
 pub const SPLICED: Field = field(58, 3, false);
 
+/// Bits 61-62: a card put into this graveyard from another zone this turn
+/// (CR 400.7, 404.1, 500.4, 514.2; owner decision 12-16): `0` not this turn,
+/// [`arrived::BATTLEFIELD`] (`1`) from the battlefield, [`arrived::LIBRARY`]
+/// (`2`) from a library, [`arrived::OTHER`] (`3`) from any other zone. Written
+/// by `Designate` (`id::ARRIVED`, `At::Graveyard`) from `gx-core` and cleared
+/// at turn start, both only when the program reads arrivals; not carried and
+/// cleared by any zone move. Bit 63 stays reserve.
+pub const ARRIVED: Field = field(61, 2, false);
+
+/// Values of [`ARRIVED`] (facts word bits 61-62, designation id 53).
+pub mod arrived {
+    /// Not put into this graveyard this turn.
+    pub const NONE: u8 = 0;
+    /// Put into this graveyard from the battlefield this turn.
+    pub const BATTLEFIELD: u8 = 1;
+    /// Put into this graveyard from a library this turn.
+    pub const LIBRARY: u8 = 2;
+    /// Put into this graveyard from any other zone this turn.
+    pub const OTHER: u8 = 3;
+}
+
 /// Bits 53-57: the five per-object this-turn history flags together, in the
 /// same bit order as `gx_prog::filter::turn_history` (bits 0..=4). The folds
 /// of the events that make them write them, in no write-set (`emit::history`).
@@ -360,6 +381,9 @@ pub mod id {
     pub const CONTROLLED_BY: u8 = 51;
     /// The spell's splice state, 1 to 7 (stack, value; CR 702.47b).
     pub const SPLICED: u8 = 52;
+    /// This card was put into this graveyard this turn, 1 to 3 (graveyard,
+    /// value: 1 battlefield, 2 library, 3 other; CR 400.7, 514.2).
+    pub const ARRIVED: u8 = 53;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -371,6 +395,8 @@ pub enum At {
     Battlefield,
     /// On the stack or the battlefield.
     StackOrBattlefield,
+    /// In any seat's graveyard.
+    Graveyard,
 }
 
 /// One designation of an object: its id, its field, whether the event's
@@ -453,6 +479,7 @@ pub const OBJECT: &[Entry] = &[
         At::Battlefield,
     ),
     val(id::SPLICED, SPLICED, At::Stack),
+    val(id::ARRIVED, ARRIVED, At::Graveyard),
 ];
 
 /// The object entry of designation `id`.

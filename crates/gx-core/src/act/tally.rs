@@ -78,13 +78,17 @@
 //! holds such a move, committed spell cast, or combat damage to a player; a
 //! land play is not one.
 
+mod arrived;
 mod attacked;
+mod cast;
 mod created;
 mod descended;
 
+pub(super) use arrived::Arrived;
+
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::spell::tally::{MAX_WATCHES, WATCH_FROM, Watch, edge};
-use gx_prog::subtype_kinds::ty::{CREATURE, INSTANT, LAND, SORCERY};
+use gx_prog::subtype_kinds::ty::{CREATURE, LAND};
 use gx_state::event::emit::kind_of;
 use gx_state::event::{EmitStore, Event, EventKind as K, emit, tally};
 use gx_state::journal::{FullLog, Journal};
@@ -165,13 +169,20 @@ pub(super) struct Pre<'w> {
     /// The watches' deaths: made by the first one, so a program that watches
     /// nothing never fills the table.
     watch_died: &'w mut Option<WatchDied>,
+    /// Cards moving into a graveyard this batch (`ARRIVED`, id 53): made only
+    /// for a program with `Program::reads_arrivals()`.
+    arrived: &'w mut Option<Arrived>,
     enter: [u64; WORDS],
     any: bool,
 }
 
 impl<'w> Pre<'w> {
-    /// No tally to write; `watch_died` (`None`) is where a watched death goes.
-    pub(super) const fn none(watch_died: &'w mut Option<WatchDied>) -> Self {
+    /// No tally to write; `watch_died` and `arrived` (`None`) hold optional
+    /// per-batch tables.
+    pub(super) const fn none(
+        watch_died: &'w mut Option<WatchDied>,
+        arrived: &'w mut Option<Arrived>,
+    ) -> Self {
         Self {
             died: [0; SEATS],
             died_ctl: [0; SEATS],
@@ -186,6 +197,7 @@ impl<'w> Pre<'w> {
             attacked: [0; SEATS],
             cast_yard: [0; SEATS],
             watch_died,
+            arrived,
             enter: [0; WORDS],
             any: false,
         }
@@ -220,6 +232,7 @@ where
     let reads = pcx.prog.tally_reads();
     let descended_read = reads & (1 << gx_prog::spell::tally::DESCENDED) != 0;
     let created_read = reads & (1 << gx_prog::spell::tally::TOKENS_CREATED) != 0;
+    let arrivals_read = pcx.prog.reads_arrivals();
     for (i, ev) in rows.iter().enumerate().take(MAX_ROWS) {
         if kind_of(ev.kind) != Some(K::ZoneMove) {
             continue;
@@ -240,6 +253,9 @@ where
         }
         if descended_read && let Some(si) = si {
             descended::tally(g, pcx.prog, (usize::from(si), from, to), pre);
+        }
+        if arrivals_read && let Some(si) = si {
+            arrived::scan(g, (usize::from(si), from, to), i, pre);
         }
         match zone::zone_class(ev.cause, from, to, n) {
             // A played land enters as a land (CR 305.1, 712.9: its played
@@ -421,6 +437,9 @@ where
                 .map_err(|err| ActError::Emit { row: k as u16, err })?;
             k += 1;
         }
+    }
+    if let Some(arr) = pre.arrived.as_ref() {
+        arrived::write::<J, L, G>((g, d, log), rows, batch, arr, &mut k)?;
     }
     if !pcx.prog.history_watches().is_empty() {
         write_watches::<J, L, G>((g, d, log, pcx), rows, batch, pre, k)?;
@@ -657,7 +676,7 @@ where
             }
             let yard = ev.cause == crate::exec::zone_code::GRAVEYARD
                 && pcx.prog.tally_reads() & (1 << gx_prog::spell::tally::CAST_FROM_YARD) != 0;
-            tally_cast(d, usize::from(si), yard, pre);
+            cast::spell(d, usize::from(si), yard, pre);
             continue;
         }
         if k == Some(K::LinkSet) {
@@ -676,75 +695,7 @@ where
             pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
             pulled = true;
         }
-        tally_freerunning(g, d, pcx.prog, ev.a, pre);
+        cast::freerunning(g, d, pcx.prog, ev.a, pre);
     }
     Ok(moves)
-}
-
-/// CR 601.2i, 205.2a: counts a committed spell cast in its controller's
-/// filtered spell-cast tallies (`NONCREATURE_SPELLS_CAST` when the spell is not
-/// a creature, `INSTANT_SORCERY_SPELLS_CAST` when it is an instant or sorcery).
-/// Assumes `d` holds fresh `chars`.
-fn tally_cast<D: Buffer>(d: &D, si: usize, yard: bool, pre: &mut Pre<'_>) {
-    let Some(e) = chars::get(&d.view(), si) else {
-        return;
-    };
-    let ty = chars::types(&e);
-    let ctl = usize::from(e.controller());
-    // CR 601.2a: a spell cast from a graveyard counts for its caster.
-    // Wrong engine (point `yard-cast-untallied`): never counted.
-    if yard
-        && !gx_state::mutant::on("yard-cast-untallied")
-        && let Some(c) = pre.cast_yard.get_mut(ctl)
-    {
-        *c = c.saturating_add(1);
-        pre.any = true;
-    }
-    if ty & CREATURE == 0
-        && let Some(c) = pre.noncreature_cast.get_mut(ctl)
-    {
-        *c = c.saturating_add(1);
-        pre.any = true;
-    }
-    if ty & (INSTANT | SORCERY) != 0
-        && let Some(c) = pre.instant_sorcery_cast.get_mut(ctl)
-    {
-        *c = c.saturating_add(1);
-        pre.any = true;
-    }
-}
-
-/// CR 702.173a, 510.2: counts combat damage dealt to a player by `src` for
-/// `src`'s controller when `src` is an Assassin (including changeling, CR
-/// 702.73a) or a commander (CR 903.3). Assumes `d` holds fresh `chars`.
-fn tally_freerunning<G: EmitStore + Source>(
-    g: &mut G,
-    d: &G::Derived,
-    prog: &dyn gx_view::derive::Program,
-    src: u32,
-    pre: &mut Pre<'_>,
-) where
-    G::Derived: Buffer,
-{
-    let si = gx_state::store::resolve(g.regions().slots, ObjRef::from_u32(src));
-    let is_commander = !gx_state::mutant::on("freerunning-ignores-commander")
-        && si
-            .and_then(|si| g.regions().slots.get(usize::from(si)))
-            .is_some_and(chars::is_commander);
-    let e = si
-        .and_then(|si| chars::get(&d.view(), usize::from(si)))
-        .or_else(|| super::held_lki(g, None, src));
-    let Some(e) = e else {
-        return;
-    };
-    let is_assassin = e.flags & chars::ch_flag::ALL_CREATURE_TYPES != 0
-        || chars::subtypes(prog, &e)
-            .iter()
-            .any(|&id| id != 0 && prog.subtype_name(id) == Some("Assassin"));
-    if (is_assassin || is_commander)
-        && let Some(c) = pre.freerunning.get_mut(usize::from(e.controller()))
-    {
-        *c = c.saturating_add(1);
-        pre.any = true;
-    }
 }
