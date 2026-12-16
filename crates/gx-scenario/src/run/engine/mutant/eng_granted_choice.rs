@@ -21,6 +21,12 @@ group! {
     /// A grant that adds as many counters as its granter has of the kind counts
     /// the granter's counters of every kind (wrong, CR 122.1, 614.1c).
     GranterCountersAnyKind,
+    /// A grant that adds a counter for each creature that died under its
+    /// controller's control this turn counts every seat's (wrong, CR 700.4, 614.1c).
+    EntryTallyEverySeat,
+    /// A grant that applies as long as an opponent lost life this turn reads the
+    /// controller's own loss as an opponent's (wrong, CR 102.2, 119.3, 614.1c).
+    EntryTallyReadsController,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +35,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UnleashMarkBars, "granted-unleash-mark-bars"),
     (M::ChoiceAskedOnce, "granted-choice-asked-once"),
     (M::GranterCountersAnyKind, "granter-counters-any-kind"),
+    (M::EntryTallyEverySeat, "entry-tally-every-seat"),
+    (M::EntryTallyReadsController, "entry-tally-reads-controller"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -61,6 +69,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.1c", "614.12"],
         &["a-real-granter-adds-as-many-counters-as-it-has-to-the-creatures-entering-after-it"],
     ),
+    (
+        M::EntryTallyEverySeat,
+        &["614.1c", "614.12"],
+        &["a-real-granter-adds-a-counter-for-each-creature-that-died-under-your-control-this-turn"],
+    ),
+    (
+        M::EntryTallyReadsController,
+        &["614.1c", "614.12"],
+        &["a-real-granter-gives-a-counter-only-while-an-opponent-lost-life-this-turn"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -69,4 +87,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UnleashMarkBars, "gx-core::chosen"),
     (M::ChoiceAskedOnce, "gx-core::act::entering::own"),
     (M::GranterCountersAnyKind, "gx-core::act::entering::grant"),
+    (M::EntryTallyEverySeat, "gx-core::act::entering::grant"),
+    (M::EntryTallyReadsController, "gx-core::act::entering::grant"),
 ];

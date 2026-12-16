@@ -221,3 +221,71 @@ fn unsupported_grants_and_over_cap_refuse() {
     };
     assert_eq!(row(&e, &st, &mut rows).unwrap_err(), "engine:entry grants");
 }
+
+/// CR 614.1c, 614.12, 700.4, 111.1: "nontoken creatures you control enter with a +1/+1 counter for
+/// each creature that died under your control this turn" compiles to a tally grant that skips tokens.
+#[test]
+fn nontoken_tally_grant_compiles() {
+    use gx_ir::arith::{Expr, History};
+    use gx_ir::filter::{PlayerRef, PlayerSet};
+    let st = Subtypes::default();
+    let g = IrGrant {
+        who: Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Controller(Relation::You),
+            Filter::Not(Box::new(Filter::Token)),
+        ]),
+        counter: Counter::PlusOne,
+        amount: Value::Expr(Box::new(Expr::TurnHistory(
+            PlayerSet::One(PlayerRef::You),
+            History::CreatureDiedControlled,
+        ))),
+    };
+    let compiled = compile_one(g, &st).expect("a tally grant compiles");
+    assert_eq!(
+        compiled,
+        Grant {
+            types_any: types::CREATURE,
+            subtype: 0,
+            counter: counter::PLUS_ONE,
+            n: 1,
+            per_types: gx_prog::spell::tally::CREATURE_DIED_CONTROLLED,
+            per_subtype: 0,
+            flags: grant_flags::TALLY | grant_flags::NONTOKEN,
+        }
+    );
+    assert!(!compiled.per());
+}
+
+/// CR 102.2, 119.3, 614.12: "as long as an opponent lost life this turn" compiles to a tally grant
+/// that reads some opponent's; another tally, comparison or a tally of every seat refuses.
+#[test]
+fn opponent_life_lost_grant_compiles() {
+    use gx_ir::arith::History;
+    use gx_ir::flow::Cond;
+    use gx_ir::value::Cmp;
+    let st = Subtypes::default();
+    let who = Filter::AllOf(vec![
+        Filter::Subtype("Vampire".into()),
+        Filter::Controller(Relation::You),
+    ]);
+    let when = |h, c, n| IrGrant {
+        who: who.clone(),
+        counter: Counter::PlusOne,
+        amount: Value::When(Box::new(Cond::OpponentHistory(h, c, Value::Fixed(n))), Box::new(Value::Fixed(1))),
+    };
+    let compiled = compile_one(when(History::LifeLost, Cmp::Ge, 1), &st).expect("compiles");
+    assert_eq!(compiled.flags, grant_flags::TALLY);
+    assert_eq!(
+        compiled.per_types,
+        gx_prog::spell::tally::LIFE_LOST | gx_prog::spell::tally::ANY_OPPONENT
+    );
+    assert!(!compiled.per());
+    for g in [
+        when(History::LifeGained, Cmp::Ge, 1),
+        when(History::LifeLost, Cmp::Ge, 2),
+        when(History::LifeLost, Cmp::Le, 1),
+    ] {
+        assert!(compile_one(g, &st).is_err());
+    }
+}

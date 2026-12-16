@@ -1,0 +1,63 @@
+# Four seats. A real creature (Oracle id ae5f30cc-a22e-4fbb-9510-e9429de3623c) makes
+# each nontoken creature its controller puts onto the battlefield enter with an
+# additional +1/+1 counter for each creature that died under that controller's
+# control this turn (CR 614.1c, 614.12, 700.4). One of p1's creatures dies, then p1
+# casts another: it enters with 1 counter. A creature of p2 that dies is not p1's
+# (the tally is the controller's own).
+scenario a-real-granter-adds-a-counter-for-each-creature-that-died-under-your-control-this-turn
+cites 614.1c 614.12
+source cr-rule 614.1c
+seats 4
+format commander
+tag replace entry counters history oracle multiplayer
+def "Stand-in Scavenger" oracle ae5f30cc-a22e-4fbb-9510-e9429de3623c
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Scavenger" as @scav
+card p1 battlefield "Moss Bear" as @mine
+card p2 battlefield "Moss Bear" as @theirs
+card p1 hand "Moss Bear" as @bear
+card p1 hand "Moss Bear" as @bear2
+mana p1 {1}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @theirs
+
+[expect]
+zone @theirs graveyard
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @bear2 p1 0
+
+[expect]
+zone @bear2 battlefield
+counter @bear2 +1/+1 0
+
+[actions]
+p1 op DESTROY @mine
+
+[expect]
+zone @mine graveyard
+
+# The granter's own trigger for a creature that died is resolved first.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @bear
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear battlefield
+counter @bear +1/+1 1
