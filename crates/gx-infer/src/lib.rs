@@ -8,6 +8,9 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(test)]
+gx_alloc::install!(root);
+
 pub mod attn;
 pub mod batch;
 pub mod file;

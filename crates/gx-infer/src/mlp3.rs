@@ -18,8 +18,11 @@
 //!   `5` `val_head`, `6` `opt_enc`, `7` `pol1`, `8..=10` `pol_{priority,target,binary}`,
 //!   `11` `card_table`, `12` `opt_table` (`0` bytes when `cards`/`opts == 0`).
 
+pub mod eval;
 #[cfg(test)]
 mod tests;
+
+pub use eval::{Mlp3, Mlp3Arch};
 
 use gx_encode::Schema;
 use gx_encode::rows::v3::{

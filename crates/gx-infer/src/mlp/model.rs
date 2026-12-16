@@ -178,7 +178,7 @@ impl<'s> Work<'s> {
 
 /// Brings a policy layer's sums from `shift` steps a doubling to
 /// [`LOGIT_SHIFT`]'s.
-pub(super) fn rescale_policy_logits(out: &mut [i32], shift: u8) {
+pub(crate) fn rescale_policy_logits(out: &mut [i32], shift: u8) {
     if shift == 0 || shift == LOGIT_SHIFT {
         return;
     }
