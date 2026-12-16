@@ -336,6 +336,10 @@ fn entry(
             other => legs.push(leg(other, st, payer, scaled)?),
         }
     }
+    // CR 107.3a: a payment during a resolution reads no announced X in a leg's filter.
+    if legs.iter().any(|l| l.filter.reads_x()) {
+        return Err(crate::filter::NUMBER.into());
+    }
     crate::layout::parts::self_leaving_last(&mut legs);
     let word = |i: usize| {
         let b = |k: usize| u32::from(p.get(i + k).copied().unwrap_or(0));

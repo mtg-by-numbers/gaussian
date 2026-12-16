@@ -37,6 +37,16 @@ pub(super) fn is_x(part: &CostPart) -> bool {
 /// Compiles one non-mana casting cost leg (`CostPart::RevealHand`, CR 118.9,
 /// 601.2b, 701.16a; or any leg [`crate::layout::parts::leg`] builds).
 pub(super) fn cast_leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
+    let l = cast_leg_x(part, st)?;
+    if l.filter.reads_x() {
+        return Err(crate::filter::NUMBER.into());
+    }
+    Ok(l)
+}
+
+/// [`cast_leg`] for a required additional cost, whose leg may compare its filter
+/// with the announced X (CR 107.3a, 601.2b; [`crate::layout::parts::leg_x`]).
+pub(super) fn cast_leg_x(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
     if matches!(part, CostPart::RevealHand) {
         return Ok(Leg {
             kind: REVEAL_HAND,
@@ -44,7 +54,7 @@ pub(super) fn cast_leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
             filter: gx_prog::filter::Filter::ANY,
         });
     }
-    crate::layout::parts::leg(part, st)
+    crate::layout::parts::leg_x(part, st)
 }
 
 /// Whether `kind` is a non-X required additional casting cost leg the engine pays.

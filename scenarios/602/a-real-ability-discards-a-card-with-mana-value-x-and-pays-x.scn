@@ -1,0 +1,58 @@
+# A real enchantment (Oracle id a45fd5cc-0085-4d4f-872b-b9251e8706cf): {X} and a discard of a card with mana
+# value X deal X damage to any target (CR 602.2b, 701.9a). X is bounded by the mana paid and the
+# cards in hand: cards of mana value 1 (452e3f5f-ce17-4682-966b-5cc100210aee) and 3 (b5b4cf54-ed5e-42d0-9d98-5fec76b0b0b8) with two mana offer 1 alone.
+scenario a-real-ability-discards-a-card-with-mana-value-x-and-pays-x
+cites 602.2b 701.9a
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost x discard filter oracle multiplayer
+def "Stand-in Invocation" oracle a45fd5cc-0085-4d4f-872b-b9251e8706cf
+def "Stand-in Splitter" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Plate" oracle b5b4cf54-ed5e-42d0-9d98-5fec76b0b0b8
+
+[setup]
+card p1 battlefield "Stand-in Invocation" as @engine
+card p1 hand "Stand-in Splitter" as @small
+card p1 hand "Stand-in Plate" as @big
+mana p1 {C}{C}
+life p2 40
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @engine
+
+[actions]
+p1 activate @engine
+
+[expect]
+decision p1 choose
+offered mode 1
+not-offered mode 0
+not-offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 1
+p1 choose target p2
+
+[expect]
+decision p1 choose
+offered choose @small
+not-offered choose @big
+
+[actions]
+p1 choose @small
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @small graveyard
+life p2 39

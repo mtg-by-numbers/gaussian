@@ -86,7 +86,7 @@ pub(crate) fn choice(
         CostPart::Sacrifice {
             set: ObjSet::Zone { .. },
             count,
-        } if *count > 0 => crate::layout::parts::leg(sac, st)?,
+        } if *count > 0 => crate::layout::parts::leg_x(sac, st)?,
         // CR 701.68a: blight N, N counters on one creature the caster controls.
         CostPart::Blight(n) if *n > 0 => crate::layout::parts::leg(sac, st)?,
         // CR 701.61a: forage, three graveyard cards or a Food (`legs::forage_leg`).

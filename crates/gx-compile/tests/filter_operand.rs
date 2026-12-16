@@ -50,7 +50,6 @@ fn every_value_kind_refuses_as_before() {
     for site in [
         Site::SpellTarget,
         Site::Other,
-        Site::Cost,
         Site::Static,
         Site::Combat,
     ] {
@@ -62,9 +61,11 @@ fn every_value_kind_refuses_as_before() {
     );
     // `compile_x` at a new site that has no announced X refuses too.
     assert_eq!(
-        compile_x(&creature_with(Value::X), Site::Cost, &Subtypes::default()).expect_err("no"),
+        compile_x(&creature_with(Value::X), Site::Combat, &Subtypes::default()).expect_err("no"),
         NUMBER
     );
+    // A cost leg reads the announced X (CR 107.3a, 602.2b).
+    assert!(compile_x(&creature_with(Value::X), Site::Cost, &Subtypes::default()).is_ok());
 }
 
 /// "Another target" (CR 115.3) refuses as before, negated or not, at every site

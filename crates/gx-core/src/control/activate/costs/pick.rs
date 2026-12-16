@@ -87,6 +87,10 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if l.filter.reads_chosen() {
         crate::chosen::fill_cx(cx.g, &mut fx);
     }
+    // CR 107.3a, 602.2b: the announced X, or none before it (any X may pay).
+    if l.filter.reads_x() && !gx_state::mutant::on("cost-x-unread") {
+        fx.x = cx.cost_x;
+    }
     let (taps, exiles) = (tap::taps(l.kind), exiles(l.kind));
     let watched = if taps {
         tap::watched(cx, EventKind::Tap)
@@ -201,25 +205,40 @@ fn in_place<M>(
 #[inline(always)]
 fn passes<M>(
     prog: &dyn Program,
+    at: (&Regions<'_, M>, &View<'_>),
+    l: &Leg,
+    who: Who,
+    fcx: &FitCtx,
+    si: usize,
+) -> bool {
+    window(prog, at, l, who, fcx, (si, None)) != 0
+}
+
+/// [`passes`] as a set of X (CR 107.3a, 601.2c): bit j of the result is X =
+/// `base + j` when `base` is given, each atom that reads X taken as
+/// [`pf::x_mask_from`] takes it; else bit 0 is whether the object passes.
+#[inline(always)]
+fn window<M>(
+    prog: &dyn Program,
     (r, v): (&Regions<'_, M>, &View<'_>),
     l: &Leg,
     (seat, ..): Who,
     fcx: &FitCtx,
-    si: usize,
-) -> bool {
+    (si, base): (usize, Option<u16>),
+) -> u64 {
     let (Some(s), Some(e)) = (r.slots.get(si), gx_view::chars::get(v, si)) else {
-        return false;
+        return 0;
     };
     if yard::controlled(l.kind, s.zone, fcx.n) && e.controller() != seat {
-        return false;
+        return 0;
     }
     // CR 122.8, 602.2b: only a permanent holding the counters can pay.
     if l.kind == spell_legs::REMOVE_COUNTERS_FROM && !super::kw::holds(l, r.counter_spill, s) {
-        return false;
+        return 0;
     }
     // CR 701.61a: the forage's filter tests the Food, never a graveyard card.
     if l.kind == spell_legs::FORAGE && s.zone != zone::battlefield(fcx.n) {
-        return true;
+        return !0;
     }
     let obj = ObjRef {
         slot: si as u16,
@@ -235,7 +254,33 @@ fn passes<M>(
         c.defender = crate::control::combat::defender_code(r, v, si, seat, &l.filter);
         c.turn_history = crate::facts::turn_history_of(r, si);
     }
-    pf::test(&l.filter, &c, &fcx.fx)
+    match base {
+        None => u64::from(pf::test(&l.filter, &c, &fcx.fx)),
+        Some(b) => pf::x_mask_from(&l.filter, &c, &fcx.fx, b),
+    }
+}
+
+/// The X values `base` and up (64 of them, CR 107.3a, 601.2c) at which some
+/// object may pay leg `l` for `who`: each candidate's [`window`], ORed.
+pub(in super::super) fn x_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+    who: Who,
+    base: u16,
+) -> u64 {
+    if cx.pull(ViewId::Chars).is_err() {
+        return 0;
+    }
+    let set = pool(cx, l, who.0);
+    let fcx = fit_ctx(cx, l, who);
+    let (prog, r, v) = (cx.env.derive.prog, cx.g.regions(), cx.d.view());
+    let mut m = 0;
+    for si in members(&set, 0) {
+        if in_place(&r, l, who, &fcx, si) {
+            m |= window(prog, (&r, &v), l, who, &fcx, (si, Some(base)));
+        }
+    }
+    m
 }
 
 /// Whether leg kind `k` pays by exiling the chosen object (CR 406.2).

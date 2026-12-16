@@ -34,6 +34,7 @@ mod family;
 use dnf::dnf;
 pub use dnf::peel_types;
 mod operand;
+pub(crate) use operand::NUMBER;
 mod operand_read;
 mod operand_reg;
 mod operand_x;
