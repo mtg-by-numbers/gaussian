@@ -153,38 +153,58 @@ pub(super) fn victim<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     });
     let battlefield = l.kind != spell_legs::EXILE_FROM_GRAVEYARD;
     let mut best: Option<(u8, u16, Option<u8>)> = None;
-    // A live one: the units the potential keeps, the rank, the slot.
-    let mut live: Option<(u32, u8, u16)> = None;
+    let mut live_set = [0u32; SLOT_WORDS];
+    let mut any_live = false;
     for slot in bits(&set) {
         let (rank, mech) = if battlefield {
             rank_of(cx, who, slot, bar, admit)?
         } else {
             (0, None)
         };
+        if rank == 0 {
+            return Ok(Some(Pick {
+                slot,
+                mech,
+                live: false,
+            }));
+        }
         if rank < 2 {
             if best.is_none_or(|(r, _, _)| rank < r) {
                 best = Some((rank, slot, mech));
             }
             continue;
         }
+        if best.is_none()
+            && let Some(w) = live_set.get_mut(usize::from(slot) / 32)
+        {
+            *w |= 1 << (slot % 32);
+            any_live = true;
+        }
+    }
+    if let Some((_, slot, mech)) = best {
+        return Ok(Some(Pick {
+            slot,
+            mech,
+            live: false,
+        }));
+    }
+    if !any_live {
+        return Ok(None);
+    }
+    // Only when no rank 0/1 candidate existed do we evaluate `units_without`.
+    let mut live: Option<(u32, u8, u16)> = None;
+    for slot in bits(&live_set) {
+        let (rank, _) = rank_of(cx, who, slot, bar, admit)?;
         let left = units_without(cx, who.0, slot, bar)?;
         if live.is_none_or(|(n, r, _)| left > n || (left == n && rank < r)) {
             live = Some((left, rank, slot));
         }
     }
-    Ok(match (best, live) {
-        (Some((_, slot, mech)), _) => Some(Pick {
-            slot,
-            mech,
-            live: false,
-        }),
-        (None, Some((_, _, slot))) => Some(Pick {
-            slot,
-            mech: None,
-            live: true,
-        }),
-        _ => None,
-    })
+    Ok(live.map(|(_, _, slot)| Pick {
+        slot,
+        mech: None,
+        live: true,
+    }))
 }
 
 /// Pays the chosen leg `l` of the mana ability in frame `f` by the rule's
@@ -220,16 +240,19 @@ pub(super) fn auto_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(true)
 }
 
-/// The rule's next activation (module doc), `None` when the ability of no
-/// source applies.
-pub(crate) fn try_first_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+/// Runs the filter step then the chosen step sharing one `full` potential walk.
+pub(crate) fn try_first_filter_or_chosen<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     bar: Bar,
-    total: &impl crate::cost::PipCost,
+    total: &crate::cost::WidePips,
     admit: u128,
 ) -> Result<Option<(u16, u8)>, StepError> {
-    let total = total.wide();
     let mut full = Supply::of([0; gx_state::event::mana::CELLS]);
     try_potential_into_without(
         cx,
@@ -237,9 +260,24 @@ pub(crate) fn try_first_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         ([bar.reserved(), None], bar.lost.as_ref()),
         &mut full,
     )?;
-    if !mana::pays(&full, &total, admit) {
+    if !mana::pays(&full, total, admit) {
         return Ok(None);
     }
+    if full.coupled.len != 0
+        && let Some(hit) = super::filter::try_first_filter_with(cx, seat, bar, total, admit, full)?
+    {
+        return Ok(Some(hit));
+    }
+    try_first_chosen_body(cx, seat, bar, total, admit)
+}
+
+fn try_first_chosen_body<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: Bar,
+    total: &crate::cost::WidePips,
+    admit: u128,
+) -> Result<Option<(u16, u8)>, StepError> {
     let mut pick: Option<(u16, u8)> = None;
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
@@ -281,7 +319,7 @@ pub(crate) fn try_first_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
                 )?;
                 let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
                 merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
-                if !mana::pays(&s, &total, admit) {
+                if !mana::pays(&s, total, admit) {
                     continue;
                 }
             }

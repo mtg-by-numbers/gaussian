@@ -15,6 +15,8 @@ use gx_prog::spell::leg;
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_view::act_sets;
+use gx_view::derive::View;
 
 use super::super::alts::REST;
 use super::super::slot::{self, SlotMana};
@@ -199,4 +201,43 @@ fn either(s: &mut Supply, a: Unit, b: Unit) -> bool {
         return s.flex.push_counted(a.0 & REST, types(a) | types(b));
     }
     s.multi.push_with(&[a.0, b.0], &[1, 1], &[a.1, b.1])
+}
+
+/// Union of every seat's mana-source bitset in `v` (used by `claim_leg` dry runs).
+pub(super) fn all_mana_bits(v: &View<'_>, seats: usize) -> [u32; SLOT_WORDS] {
+    let mut out = [0u32; SLOT_WORDS];
+    for s in 0..seats {
+        let set = act_sets::walked(v, s, true);
+        let mut m = set.mask();
+        while m != 0 {
+            let k = m.trailing_zeros() as usize;
+            m &= m - 1;
+            if let Some(dst) = out.get_mut(k) {
+                *dst |= set.word(k);
+            }
+        }
+    }
+    out
+}
+
+/// Marks `rem` candidates from `cands` in `pools`, preferring non-mana sources first.
+pub(super) fn mark_claimed(
+    v: &View<'_>,
+    (kind, slot, all): (u8, u16, bool),
+    cands: &[u32; SLOT_WORDS],
+    mut rem: u16,
+    pools: &mut Pools,
+) {
+    for pass in 0..3u8 {
+        for c in bits(cands) {
+            if rem == 0 {
+                return;
+            }
+            let has_mana = act_sets::has_mana(v, usize::from(c));
+            if all || u8::from(has_mana) * (1 + u8::from(c != slot)) == pass {
+                pools.mark(kind, c, slot);
+                rem -= 1;
+            }
+        }
+    }
 }

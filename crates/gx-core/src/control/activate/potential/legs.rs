@@ -681,47 +681,56 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ab.tap.then_some(slot),
     );
     let (mut cands, mut total) = ([0u32; SLOT_WORDS], 0u16);
-    // A dry run asks only how often the leg can be paid, so `cap` times is
-    // enough. A tapped source may be struck off below: there all are read.
-    let enough = if keep || l.kind == leg::TAP_UNTAPPED {
-        u16::MAX
+    // A dry run asks only how often the leg can be paid, so `cap * l.n` is
+    // enough. For `TAP_UNTAPPED`, non-mana candidates are never struck off
+    // below, so `need` of them ends a dry run early too.
+    let need = cap.saturating_mul(l.n);
+    let dry_tap = !keep && l.kind == leg::TAP_UNTAPPED;
+    let enough = if keep || dry_tap { u16::MAX } else { need };
+    let mana_bits = if dry_tap {
+        convert::all_mana_bits(&cx.d.view(), cx.g.regions().n)
     } else {
-        cap.saturating_mul(l.n)
+        [0u32; SLOT_WORDS]
     };
+    let mut safe = 0u16;
     costs::each_unordered(cx, l, who, |cand| {
         set_bit(&mut pools.seen, cand);
         if !pools.excluded(lost, skip, l.kind, slot, cand) {
             set_bit(&mut cands, cand);
             total = total.saturating_add(1);
+            if dry_tap && !bit(&mana_bits, cand) {
+                safe = safe.saturating_add(1);
+                if safe >= need {
+                    return false;
+                }
+            }
         }
         total < enough
     });
+    if dry_tap && safe >= need {
+        return Ok(cap);
+    }
     if l.kind == leg::TAP_UNTAPPED && total != 0 {
         let raw = cands;
         for c in bits(&raw) {
-            if is_counted_tap_source(cx, seat, c, lost, pools)? {
+            if act_sets::has_mana(&cx.d.view(), usize::from(c))
+                && is_counted_tap_source(cx, seat, c, lost, pools)?
+            {
                 clear_bit(&mut cands, c);
                 total -= 1;
             }
         }
     }
     let reps = total.checked_div(l.n).unwrap_or(0).min(cap);
-    if !keep {
-        return Ok(reps);
-    }
-    let (v, mut rem) = (&cx.d.view(), reps.saturating_mul(l.n));
-    let all = rem >= total;
-    for pass in 0..3u8 {
-        for c in bits(&cands) {
-            if rem == 0 {
-                return Ok(reps);
-            }
-            let has_mana = act_sets::has_mana(v, usize::from(c));
-            if all || u8::from(has_mana) * (1 + u8::from(c != slot)) == pass {
-                pools.mark(l.kind, c, slot);
-                rem -= 1;
-            }
-        }
+    if keep {
+        let rem = reps.saturating_mul(l.n);
+        convert::mark_claimed(
+            &cx.d.view(),
+            (l.kind, slot, rem >= total),
+            &cands,
+            rem,
+            pools,
+        );
     }
     Ok(reps)
 }
