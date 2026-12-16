@@ -271,7 +271,7 @@ fn board(cards: &[u16], flex: bool) -> [u32; 3] {
     let mut pot = Supply::of([0; unit::CELLS]);
     let mut met = Met::new();
     let approx = cx.env.mana_approx;
-    try_potential_met(&mut cx, 0, &mut pot, &mut met).unwrap();
+    try_potential_met(&mut cx, 0, &mut pot, &mut met, None).unwrap();
     let exact = is_exact(&pot, approx, cx.env.mana_approx);
     let (mut asked, mut told) = (0, 0);
     for k in 0..cards.len() as u16 {

@@ -133,6 +133,7 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The frame's handler.
+#[inline(never)]
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -234,6 +235,7 @@ fn finish_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The legal list: `BLOCK` codes in blocker slot then attacker row order,
 /// then `DONE`; at `pc::MANA`, the 509.1e mana window.
+#[inline(never)]
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -310,6 +312,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// closing batch at `pc::SENT`, CR 509.1i); `DONE` finishes the seat
 /// (moving to cost payment when block costs exist); at `pc::MANA`, answers the
 /// 509.1e mana window.
+#[inline(never)]
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

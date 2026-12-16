@@ -182,6 +182,12 @@ pub(crate) struct Sources {
 }
 
 impl Sources {
+    /// Whether no permanent with a player rule was found (and the table did not overflow).
+    #[inline]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.n == 0 && !self.over
+    }
+
     /// Each active rule with its source and its place in the source's list,
     /// in battlefield order; `None` when the seat has more such permanents
     /// than fit, and the caller must walk for itself.

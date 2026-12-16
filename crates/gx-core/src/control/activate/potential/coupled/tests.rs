@@ -272,7 +272,7 @@ fn filter_land_shaped_source_notes_coupled_and_forfeits_its_free_word() {
         with_source(card, false, |cx, _, _| {
             let mut cells = [0u32; unit::CELLS];
             assert!(
-                !potential_cells_only(cx, 0, &mut cells).unwrap(),
+                !potential_cells_only(cx, 0, &mut cells, None).unwrap(),
                 "card {card}"
             );
         });
@@ -364,7 +364,7 @@ fn filter_land_shaped_source_beside_another_pays_either_choice() {
 fn one_ability_sources_stay_cells_only() {
     with_sources(&[BASIC_G, BASIC_G], false, |cx, book, _| {
         let mut cells = [0u32; unit::CELLS];
-        assert!(potential_cells_only(cx, 0, &mut cells).unwrap());
+        assert!(potential_cells_only(cx, 0, &mut cells, None).unwrap());
         assert_eq!(Supply::of(cells).units(), 2);
         assert!(book.reads() <= 2, "{} reads", book.reads());
     });
@@ -391,7 +391,7 @@ fn coupled_only_and_unready_free_sources_note_coupled_and_fill() {
         // 2. `potential_cells_only`: returns false so the caller runs the full walk.
         with_source(card, false, |cx, _, _| {
             let mut cells = [0u32; unit::CELLS];
-            let ok = potential_cells_only(cx, 0, &mut cells).unwrap();
+            let ok = potential_cells_only(cx, 0, &mut cells, None).unwrap();
             assert!(
                 !ok,
                 "card {card}: potential_cells_only must hand off to full walk"

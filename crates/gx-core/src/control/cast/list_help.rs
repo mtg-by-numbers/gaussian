@@ -34,21 +34,41 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
 ) {
-    // Casts by another way or from another zone (CR 601.2b): the casting
-    // family's, merged into the printed ones by slot (canonical order). A
-    // this-turn cast permission (CR 601.3) is a store mark, not a program
-    // fact, so a live row there asks the same listing (one bitmap test when
-    // the pool is empty, the hot path of every program without one), and so
-    // is an impulse permission or a foretold card (CR 702.143a).
+    list_opt(cx, seat, sink, None);
+}
+
+/// [`list`] sharing a caller-owned [`Afford`](super::super::activate::Afford)
+/// potential cache across listings on the same board.
+pub(in crate::control) fn list_with_afford<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    af: &mut super::super::activate::Afford,
+) {
+    list_opt(cx, seat, sink, Some(af));
+}
+
+#[inline(always)]
+fn list_opt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    af: Option<&mut super::super::activate::Afford>,
+) {
     if cx.env.has_casting
         || cx.env.derive.prog.has_aftermath()
         || cx.env.derive.prog.has_play_permits()
         || crate::marks::any_mark(cx.g, crate::marks::link::CAST_THIS_TURN)
         || origin::exile_permit::any(cx.g)
     {
-        return list_both(cx, seat, sink);
+        return list_both(cx, seat, sink, af);
     }
-    list_printed(cx, seat, sink, None, None);
+    list_printed(cx, seat, sink, None, None, af);
 }
 
 /// [`list`] with the casts by another way or from another zone: those first,
@@ -59,17 +79,18 @@ fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
+    af: Option<&mut super::super::activate::Afford>,
 ) {
     let mut other = Held::new();
     // The player rules the first of the two listings finds serve the second:
     // nothing writes the store between them.
     let mut rules = None;
     if other.fill(|s| origin::list(cx, seat, s, &mut rules)) {
-        if list_printed(cx, seat, sink, Some(&mut other), rules.as_ref()) {
+        if list_printed(cx, seat, sink, Some(&mut other), rules.as_ref(), af) {
             other.flush(u32::MAX, sink);
         }
     } else {
-        list_printed(cx, seat, sink, None, rules.as_ref());
+        list_printed(cx, seat, sink, None, rules.as_ref(), af);
         origin::list(cx, seat, sink, &mut rules);
     }
 }
@@ -85,18 +106,14 @@ fn list_printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     sink: &mut Sink,
     held: Option<&mut Held>,
     rules: Option<&Sources>,
+    af: Option<&mut super::super::activate::Afford>,
 ) -> bool {
-    // 601.2f, 118.7: one copy of the listing for a program with cost
-    // modifiers, one for a program with none (one program read).
-    // 118.13, 601.2b: likewise for hybrid and Phyrexian pips, read once.
-    // A program with casting records has its own copy too (`castable`), so
-    // one without them lists with every casting-record test compiled out.
     if cx.env.flex_pips || cx.env.has_casting {
-        list_other(cx, seat, sink, held, rules)
+        list_other(cx, seat, sink, held, rules, af)
     } else if cx.env.derive.prog.has_cost_mods() {
-        list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held, None)
+        list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held, None, af)
     } else {
-        list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held, None)
+        list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held, None, None)
     }
 }
 
@@ -110,24 +127,27 @@ fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     sink: &mut Sink,
     held: Option<&mut Held>,
     rules: Option<&Sources>,
+    af: Option<&mut super::super::activate::Afford>,
 ) -> bool {
     let mods = cx.env.derive.prog.has_cost_mods();
     match (mods, cx.env.flex_pips, cx.env.has_casting) {
         (false, false, _) => {
-            list_with::<_, _, _, _, false, false, true>(cx, seat, sink, held, rules)
+            list_with::<_, _, _, _, false, false, true>(cx, seat, sink, held, rules, af)
         }
-        (true, false, _) => list_with::<_, _, _, _, true, false, true>(cx, seat, sink, held, rules),
+        (true, false, _) => {
+            list_with::<_, _, _, _, true, false, true>(cx, seat, sink, held, rules, af)
+        }
         (false, true, false) => {
-            list_with::<_, _, _, _, false, true, false>(cx, seat, sink, held, rules)
+            list_with::<_, _, _, _, false, true, false>(cx, seat, sink, held, rules, af)
         }
         (true, true, false) => {
-            list_with::<_, _, _, _, true, true, false>(cx, seat, sink, held, rules)
+            list_with::<_, _, _, _, true, true, false>(cx, seat, sink, held, rules, af)
         }
         (false, true, true) => {
-            list_with::<_, _, _, _, false, true, true>(cx, seat, sink, held, rules)
+            list_with::<_, _, _, _, false, true, true>(cx, seat, sink, held, rules, af)
         }
         (true, true, true) => {
-            list_with::<_, _, _, _, true, true, true>(cx, seat, sink, held, rules)
+            list_with::<_, _, _, _, true, true, true>(cx, seat, sink, held, rules, af)
         }
     }
 }
@@ -148,13 +168,12 @@ fn list_with<
     sink: &mut Sink,
     mut held: Option<&mut Held>,
     rules: Option<&Sources>,
+    mut af: Option<&mut super::super::activate::Afford>,
 ) -> bool {
     let mut memo = Listing::<MODS, FLEX>::new();
     if CASTING && let Some(found) = rules {
         memo.sources = Some(*found);
     }
-    // A program with no multi-faced card lists exactly as before faces
-    // existed: one read of the program fact per listing (11, third build).
     let faced = cx.env.derive.prog.features().faces;
     let mut walk = SlotWalk::empty();
     walk.add_hand(cx.g, seat);
@@ -166,11 +185,18 @@ fn list_with<
     if faced {
         faces::adventures(cx.g, seat, &mut walk);
     }
+    if (MODS || FLEX || CASTING)
+        && let Some(af) = af.as_deref_mut()
+    {
+        memo.take_afford(af);
+    }
+    let mut ok = true;
     while let Some(slot) = walk.pop() {
         if let Some(h) = held.as_deref_mut()
             && !h.flush(code(class::CAST, operand(slot, 0, 0)), sink)
         {
-            return false;
+            ok = false;
+            break;
         }
         let more = if faced && !CASTING {
             faces::list_card_lean::<_, _, _, _, MODS, FLEX>(cx, seat, slot, sink, &mut memo)
@@ -182,13 +208,64 @@ fn list_with<
                 || sink.push(code(class::CAST, operand(slot, 0, 0)))
         };
         if !more {
-            return false;
+            ok = false;
+            break;
         }
     }
-    true
+    if (MODS || FLEX || CASTING)
+        && let Some(af) = af
+    {
+        memo.return_afford(af);
+    }
+    ok
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
+    #[cold]
+    #[inline(never)]
+    pub(super) fn take_afford(&mut self, af: &mut super::super::activate::Afford) {
+        if af.plain.is_some() {
+            self.plain = af.plain.take();
+        }
+        if let Some((pot, met, exact)) = af.take_pot() {
+            self.full = Some(pot);
+            self.met = Some(met);
+            self.exact = exact;
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn return_afford(&mut self, af: &mut super::super::activate::Afford) {
+        if self.plain.is_some() {
+            af.plain = self.plain.take();
+        }
+        if self.met.is_some()
+            && let (Some(pot), Some(met)) = (self.full.take(), self.met.take())
+        {
+            af.put_pot(pot, met, self.exact);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn fill_pot_full<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> Result<(), StepError> {
+        let approx = cx.env.mana_approx;
+        let s = self
+            .full
+            .insert(mana::Supply::of([0; gx_state::event::mana::CELLS]));
+        let met = self.met.insert(super::super::activate::Met::new());
+        let plain = self
+            .plain
+            .get_or_insert_with(super::super::activate::PlainMemo::new);
+        super::super::activate::try_potential_met(cx, seat, s, met, Some(plain))?;
+        self.exact = super::super::activate::Afford::exact_of(s, approx, cx.env.mana_approx);
+        Ok(())
+    }
     /// Whether `seat` may cast face `face` of `card`, a sorcery-timed spell
     /// without printed flash, now (CR 307.5, 117.1a, 601.3e, 702.8a): its own
     /// main phase with an empty stack, or a permission ([`flash::ok_from`]).
@@ -240,16 +317,27 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         }
     }
 
-    /// Whether [`sorcery_ok`](Self::sorcery_ok) refuses every sorcery-timed
-    /// face of this listing: the window is shut and the program has no rule
-    /// that grants flash, so there is no permission to look for.
     #[inline]
     pub(super) fn sorcery_shut<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
     ) -> bool {
-        self.window(cx, seat) == (false, false)
+        let (open, rules) = self.window(cx, seat);
+        if open {
+            return false;
+        }
+        !rules || ((MODS || FLEX) && self.sources_empty(cx, seat))
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn sources_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> bool {
+        self.sources(cx, seat).is_ok_and(Sources::is_empty)
     }
 
     /// The window (active seat, stack, step) and `has_flash_for`, read
@@ -325,7 +413,12 @@ pub(super) fn cells_first<
     }
     memo.tried = true;
     let mut cells = [0u32; gx_state::event::mana::CELLS];
-    if let Ok(true) = super::super::activate::potential_cells_only(cx, seat, &mut cells) {
+    let plain = if MODS || FLEX {
+        memo.plain.as_mut()
+    } else {
+        None
+    };
+    if let Ok(true) = super::super::activate::potential_cells_only(cx, seat, &mut cells, plain) {
         memo.cells = Some(cells);
     }
     memo.has_pot()
