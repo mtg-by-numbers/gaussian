@@ -102,6 +102,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::Attacks(_)
         | TriggerEvent::AttacksAlone(_)
         | TriggerEvent::AttacksDefender { .. }
+        | TriggerEvent::AttacksEnchanted { .. }
         | TriggerEvent::Blocks(_)
         | TriggerEvent::BlocksAttacker(_)
         | TriggerEvent::BecomesBlockedBy(_)
@@ -136,6 +137,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::Attacks(_)
             | TriggerEvent::AttacksAlone(_)
             | TriggerEvent::AttacksDefender { .. }
+            | TriggerEvent::AttacksEnchanted { .. }
             | TriggerEvent::Blocks(_)
             | TriggerEvent::BlocksAttacker(_)
             | TriggerEvent::BecomesBlockedBy(_)
@@ -185,7 +187,10 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
 
 /// Runs `f` with [`enchanted_attacked`] set when `ev` is the enchanted player's attack.
 fn enchanted_scope<T>(ev: &TriggerEvent, f: impl FnOnce() -> T) -> T {
-    let on = matches!(ev, TriggerEvent::AttacksEnchantedPlayer { .. });
+    let on = matches!(
+        ev,
+        TriggerEvent::AttacksEnchantedPlayer { .. } | TriggerEvent::AttacksEnchanted { .. }
+    );
     let before = ENCHANTED_ATTACKED.with(|c| c.replace(on));
     let out = f();
     ENCHANTED_ATTACKED.with(|c| c.set(before));
