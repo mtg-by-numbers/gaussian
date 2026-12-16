@@ -97,6 +97,7 @@ pub const MECHANICS: &[&str] = &[
     "Daybound",
     "Nightbound",
     "Banding",
+    "Dredge",
 ];
 
 /// One `engine:mechanic <name>` refusal per mechanic name among a face's
@@ -530,13 +531,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             if !null(x.get("cost")) || !null(x.get("filter")) {
                 return Err(refused());
             }
-            let n = x
-                .get("amount")
-                .filter(|v| kind(v) == Some("Constant"))
-                .and_then(|v| args(v).int())
-                .and_then(|v| i32::try_from(v).ok())
-                .filter(|&v| v >= 0)
-                .ok_or_else(refused)?;
+            let n = kw2::soulshift_amount(x).ok_or_else(refused)?;
             Ok(Ability::Triggered {
                 event: TriggerEvent::ZoneChange {
                     from: Some(Zone::Battlefield),
@@ -616,6 +611,7 @@ fn mechanic(x: &Value) -> Result<Ability, Refusal> {
             .map(|pips| Ability::Casting(Box::new(Casting::Multikicker(pips)))),
         // CR 702.164a: printed or granted toxic N.
         "Toxic" => kw2::toxic(x, &refused),
+        "Dredge" => kw2::dredge(x), // CR 702.52a
         // CR 702.86a: printed or granted annihilator N.
         "Annihilator" => kw2::annihilator(x, &refused),
         // CR 702.75a: an enters trigger that looks at the top N cards, exiles

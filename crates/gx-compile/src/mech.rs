@@ -77,6 +77,7 @@ use crate::routine;
 
 pub(crate) mod annihilator;
 mod dethrone;
+mod dredge;
 pub mod encore;
 mod foretell;
 pub mod myriad;
@@ -663,6 +664,8 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Mutate(_) => return Err("engine:mutate".into()),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
         Keyword::Encore(_) => return Err("engine:encore".into()),
+        // CR 702.52a: a graveyard-listed optional draw replacement.
+        Keyword::Dredge(n) => return dredge::keyword(*n, row),
         Keyword::Madness(m) => return crate::cycling::madness::keyword(m, row),
         Keyword::Suspend(n, m) => return suspend::keyword(*n, m, row),
         Keyword::Bestow(m) => return crate::bestow::keyword(m, c, row),

@@ -99,6 +99,28 @@ pub(super) fn toxic(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability,
     Ok(Ability::Keyword(Keyword::Toxic(n)))
 }
 
+/// The constant amount of a soulshift N (CR 702.46a): zero or more.
+pub(super) fn soulshift_amount(x: &Value) -> Option<i32> {
+    x.get("amount")
+        .filter(|v| kind(v) == Some("Constant"))
+        .and_then(|v| args(v).int())
+        .and_then(|v| i32::try_from(v).ok())
+        .filter(|&v| v >= 0)
+}
+
+/// CR 702.52a: `Dredge N` with a constant N from 1 to 255 (the compile keeps N
+/// in one byte); any other amount refuses `engine:dredge amount`.
+pub(super) fn dredge(x: &Value) -> Result<Ability, Refusal> {
+    let n = x
+        .get("amount")
+        .filter(|v| kind(v) == Some("Constant"))
+        .and_then(|v| args(v).int())
+        .and_then(|v| u8::try_from(v).ok())
+        .filter(|&v| v >= 1)
+        .ok_or_else(|| Refusal::from("engine:dredge amount"))?;
+    Ok(Ability::Keyword(Keyword::Dredge(n)))
+}
+
 /// The `Annihilator` arm of [`super::mechanic`] (CR 702.86a): printed or
 /// granted `annihilator N` with a constant `1 <= N <= 127`.
 pub(super) fn annihilator(x: &Value, refused: &dyn Fn() -> Refusal) -> Result<Ability, Refusal> {

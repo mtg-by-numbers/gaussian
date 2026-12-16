@@ -1,0 +1,31 @@
+# Four seats: the same real dredge 2 land (Oracle id cdc4048a-73ec-4ec1-a179-2b36c397bf1a) on the
+# battlefield offers nothing, since dredge functions only in a graveyard
+# (CR 702.52a, 113.6): p1 draws normally.
+scenario a-real-dredge-land-on-the-battlefield-is-not-offered
+cites 702.52a 113.6
+source cr-rule 702.52a
+seats 4
+format commander
+tag keyword replace draw oracle multiplayer
+def "Stage Dredge Land" oracle cdc4048a-73ec-4ec1-a179-2b36c397bf1a
+
+[setup]
+card p1 battlefield "Stage Dredge Land" as @dredge
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority draw
+zone @dredge battlefield
+count p1 hand 1
+count p1 library 4
+count p1 graveyard 0
+events Draw 1

@@ -34,6 +34,8 @@ pub mod kind {
     pub const ADD_COUNTERS: u8 = 19;
     /// A zone move (`ZoneMove`).
     pub const ZONE_MOVE: u8 = 0;
+    /// A card draw (`Draw`, CR 121.2).
+    pub const DRAW: u8 = 1;
     /// A seat's departure (`SeatLeaves`, CR 104.3).
     pub const SEAT_LEAVES: u8 = 58;
     /// The game's end (`GameOver`, CR 104.2).
@@ -116,6 +118,8 @@ pub mod filter {
     pub const ARTIFACT: u16 = 19;
     /// The object the source is attached to, as the affected object (CR 301.5, 303.4).
     pub const HOST: u16 = 20;
+    /// The owner of a source card in a graveyard, as the drawing seat (CR 702.52a).
+    pub const GRAVEYARD_OWNER: u16 = 28;
     /// Bit 15 names row `code & 0x3FFF` of the card's compiled replacement
     /// filters (`Program::repl_filter`); with [`PLAYER_BIT`] also set, a player
     /// relation instead. Same values as `gx_view::repl_index::program`.
@@ -234,6 +238,8 @@ pub mod routine {
     pub const EXILE_RIDER: u8 = 10;
     /// The zone-replacement lane's rewrites (M1P-8b; `arg` names which).
     pub const ZONE_REPL: u8 = 12;
+    /// A [`ZONE_REPL`] argument flag for dredge (CR 702.52a); the low byte is N.
+    pub const DREDGE: u16 = 0x100;
     /// A shield row's use (07 "Body shield rows", D-M1S-3): the entry a
     /// created prevention is served by. Its 12-bit argument is the source
     /// clause's subtype id for [`filter::NON_SUBTYPE_CREATURE`], and unused
