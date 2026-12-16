@@ -99,6 +99,9 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 break;
             };
             let who = (you, obj);
+            if !when_ok(g, d, prog, &a, (si, who)) {
+                continue;
+            }
             if row_ok(g, d, prog, (e, at), (&src, src_si), (&a, who)) {
                 count += 1;
             }
@@ -109,6 +112,50 @@ pub(super) fn extra<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         return count * count;
     }
     count
+}
+
+/// Whether the gate of extra-trigger row `a` ("as long as this is equipped",
+/// CR 603.2d, 611.3a) holds for the permanent `who` in slot `si`, read when the
+/// trigger is put on the stack. A row with no gate always holds.
+fn when_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
+    g: &mut G,
+    d: &D,
+    prog: &dyn Program,
+    a: &gx_prog::again::Again,
+    (si, (you, obj)): (usize, (u8, u32)),
+) -> bool {
+    let Some(f) = a.when.as_ref() else {
+        return true;
+    };
+    // Engine point (CR 603.2d): the gate is not read.
+    if gx_state::mutant::on("extra-trigger-ignores-condition") {
+        return true;
+    }
+    let attached = if f.reads_attached() {
+        super::attached_of(g.regions().slots, obj)
+    } else {
+        0
+    };
+    let v = d.view();
+    let Some(ch) = chars::get(&v, si) else {
+        return false;
+    };
+    let r = g.regions();
+    let mut c = chars::candidate(prog, &ch, obj, f, r.slots.get(si));
+    // CR 700.9, 122.1: "equipped" and "modified" read attachments and counters.
+    if f.reads_counters() {
+        chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
+    }
+    if f.reads_worn() {
+        chars::fill_worn(&mut c, f, (&v, prog), (r.slots, r.counter_spill), si);
+    }
+    let cx = FilterCx {
+        controller: you,
+        source: obj,
+        attached,
+        ..FilterCx::default()
+    };
+    pf::test(f, &c, &cx)
 }
 
 /// Whether extra-trigger row `a` of the permanent `who` (its controller, its

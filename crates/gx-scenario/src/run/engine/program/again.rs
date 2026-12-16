@@ -62,7 +62,11 @@ pub(super) fn row(
                 filter: words::words_filter(f, zone_bit::BATTLEFIELD, ids, mutation)?,
             }),
         };
-        row.again.push(Again { sources, cause });
+        row.again.push(Again {
+            sources,
+            cause,
+            when: None,
+        });
     }
     Ok(())
 }
