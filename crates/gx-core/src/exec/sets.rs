@@ -13,7 +13,7 @@
 //! slot's current object.
 
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_state::event::emit::{COLLECT_NONE, frame_set, set_tail};
+use gx_state::event::emit::{COLLECT_NONE, NO_REGEN, frame_set, set_tail};
 use gx_state::event::{EmitStore, Event, EventKind as K, emit};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
@@ -485,7 +485,13 @@ impl Exec<'_> {
         let cause = Cause::from_u8(Self::imm(c) as u8).ok_or(bad)?;
         // Bit 8 of the cause operand: keep the members' last-known images
         // (CR 608.2h, 400.7j), which `act::lki` captures before the batch.
-        if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld) || Self::imm(c) > 0x1ff {
+        // Bit 9: a destroy that can't be regenerated (CR 701.8, 701.19c).
+        let no_regen =
+            Self::imm(c) & 0x200 != 0 && !gx_state::mutant::on("move-set-ignores-no-regen");
+        if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld)
+            || Self::imm(c) > 0x3ff
+            || (no_regen && cause != Cause::Destroy)
+        {
             return Err(bad);
         }
         let capture = u64::from(Self::imm(c) >> 8 & 1);
@@ -537,7 +543,15 @@ impl Exec<'_> {
             let to = zone_of(zop as u8, owner as usize, n).ok_or(bad)?;
             // CR 702.34a: a spell cast from a graveyard is exiled instead.
             let (to, pos) = exit.map_or((to, pos), |z| (z, Pos::Top));
-            self.stage(Event::zone_move(0, o, pack_dest(to, pos), cause), pc)?;
+            let ev = Event::zone_move(0, o, pack_dest(to, pos), cause);
+            self.stage(
+                if no_regen {
+                    ev.with_flags(NO_REGEN)
+                } else {
+                    ev
+                },
+                pc,
+            )?;
         }
         // The register is cleared and collects the batch (02 algorithm).
         for w in (0..t.len).step_by(8) {

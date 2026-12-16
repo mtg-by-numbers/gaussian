@@ -34,11 +34,11 @@ use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::arith::Expr;
 use gx_ir::effect::{Counter, Effect};
-use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Relation};
 use gx_ir::flow::Cond;
 use gx_ir::library::Library;
 use gx_ir::players::{ForEach, Seats};
-use gx_ir::value::Value as Num;
+use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
 pub const KINDS: &[&str] = &[
@@ -53,7 +53,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "players/7";
+pub const VERSION: &str = "players/8";
 
 /// The effect a body instruction `i` of kind `ForEachPlayer` lowers to, or `None` for today's `Instruction::<kind>` refusal (`super::flow::instruction`).
 pub fn instruction(i: &Value) -> Option<Result<Effect, Refusal>> {
@@ -121,8 +121,11 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
     let set = a.get("players").unwrap_or(&Value::Null);
     let (seats, only) = match matching(set) {
         Some((outer, m)) => (seats(outer)?, Some(poisoned(m, a)?)),
+        // CR 608.2c: "its controller", the players who controlled a moved object.
+        None if kind(set) == Some("Matching") => (Seats::All, Some(moved_by(args(set), a)?)),
         None => (seats(set)?, None),
     };
+    let moved = matches!(&only, Some(Cond::Compare(Num::Count(_), ..)));
     let null = |k: &str| a.get(k).is_none_or(Value::is_null);
     if !null("starting_with") {
         return Err(shape("for each starting player"));
@@ -133,7 +136,7 @@ fn for_each(a: &Value) -> Result<Effect, Refusal> {
     let bound = binding(a.get("binding").unwrap_or(&Value::Null))?;
     let mut body = super::ability::body(a.get("body"), Vec::new())?.effects;
     if let Some(cond) = only {
-        if !body.iter().all(keeps_poison) {
+        if !moved && !body.iter().all(keeps_poison) {
             return Err(shape("player set Matching"));
         }
         // The wrong lowering (`matching-players-ignored`) visits every one.
@@ -186,6 +189,30 @@ fn poisoned(m: &Value, a: &Value) -> Result<Cond, Refusal> {
                 ) =>
         {
             Ok(Cond::Compare(Num::Expr(x), by, Num::Fixed(n)))
+        }
+        _ => Err(deny()),
+    }
+}
+
+/// The condition of a bare `Matching` `m` of the loop `a`: the loop's player
+/// controlled one of the objects an earlier move made, as it last existed
+/// (CR 608.2c, 608.2h): `Count(MovedBefore(i, Controller(Bound))) > 0`. The
+/// body reads the same count, so the guard only skips a seat it would not act
+/// for, and no pass in the body changes the moved set. Any other `Matching`
+/// refuses by kind.
+fn moved_by(m: &Value, a: &Value) -> Result<Cond, Refusal> {
+    let deny = || shape("player set Matching");
+    let bound = binding(a.get("binding").unwrap_or(&Value::Null))?;
+    if binding(m.get("binding").unwrap_or(&Value::Null))? != bound {
+        return Err(deny());
+    }
+    let c = m.get("condition").ok_or_else(deny)?;
+    match super::flow::condition(c).map_err(|_| deny())? {
+        Cond::Compare(Num::Count(set), Cmp::Gt, Num::Fixed(0))
+            if matches!(&*set, ObjSet::MovedBefore(_, f)
+                if **f == Filter::Controller(Relation::Bound(bound))) =>
+        {
+            Ok(Cond::Compare(Num::Count(set), Cmp::Gt, Num::Fixed(0)))
         }
         _ => Err(deny()),
     }
