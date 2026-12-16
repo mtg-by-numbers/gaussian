@@ -1,11 +1,11 @@
 // group: TriggerReadCount + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::trigger_read_count`: the wrong engine of
-//! a triggered ability's number of targets read from the game (CR 603.3d,
+//! a spell's, an activated ability's or a trigger's number of targets read from the game (CR 603.3d,
 //! 601.2c; docs/hld/16-scenarios.md).
 
 group! {
     TriggerReadCount;
-    /// A trigger's "up to X target" word asks every place the eight targets allow,
+    /// An "up to X target" word asks every place the eight targets allow,
     /// whatever its count reads (CR 601.2c).
     TriggerCountIgnored,
 }
@@ -19,7 +19,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::TriggerCountIgnored,
     &["601.2c"],
-    &["a-real-trigger-chooses-as-many-targets-as-it-was-kicked"],
+    &[
+        "a-real-trigger-chooses-as-many-targets-as-it-was-kicked",
+        "a-real-activated-ability-chooses-as-many-targets-as-it-has-counters",
+        "a-real-spell-chooses-as-many-targets-as-copies-of-it-are-buried",
+    ],
 )];
 
 /// The module each engine point breaks.

@@ -196,7 +196,8 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if bound != count::Bound::Below && !upto::offer_done(cx, me, i, sink) {
         return Ok(());
     }
-    if bound == count::Bound::Capped {
+    let o = stack_obj(cx, f);
+    if bound == count::Bound::Capped || count::read_capped(cx, &ab.effect, (o, seat, true), i)? {
         return Ok(());
     }
     listed(cx, ts, (me, true), by_source, |c| {
@@ -256,11 +257,13 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .get(usize::from(i))
         .copied()
         .ok_or(StepError::OutOfRange)?;
-    if count::bound(cx, ab.effect.routine, at, usize::from(i)) == count::Bound::Capped {
+    let o = stack_obj(cx, f);
+    if count::bound(cx, ab.effect.routine, at, usize::from(i)) == count::Bound::Capped
+        || count::read_capped(cx, &ab.effect, (o, seat, true), usize::from(i))?
+    {
         return Err(StepError::OutOfRange);
     }
     let colours = target::source_colours(cx, src.to_u32())?;
-    let o = stack_obj(cx, f);
     // CR 115.3: a spec that reads the earlier targets reads them off the stack object.
     let q = if spec.filter.needs & gx_prog::filter::needs::TARGETS != 0 {
         o.to_u32()

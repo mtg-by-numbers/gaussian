@@ -17,6 +17,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
+use super::super::trigger;
 use super::candidates::{self, upto};
 use super::{Ctx, GameStore, StepError, X_AT};
 
@@ -61,6 +62,33 @@ pub(crate) fn bound<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     } else {
         Bound::Free
     }
+}
+
+/// Whether target `i` of `spell` lies at or past the count its word reads from
+/// the game (`Program::trigger_count`, CR 601.2c, 602.2b): the count ops run
+/// under stack object `o`'s context as the target is chosen, never kept, and
+/// the word ends where they say. `ability`: an activated ability, else a spell.
+pub(crate) fn read_capped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    (o, seat, ability): (ObjRef, u8, bool),
+    i: usize,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let Some(read) = prog.trigger_count(spell.routine) else {
+        return Ok(false);
+    };
+    let start = usize::from(read.start);
+    let end = upto::word_end(
+        prog.up_to_targets(spell.routine),
+        start,
+        spell.targets.len().min(8),
+    );
+    if !(start..end).contains(&i) {
+        return Ok(false);
+    }
+    let have = trigger::count::read_count(cx, (o, seat), (ability, spell), read)?;
+    Ok(i - start >= have)
 }
 
 /// The X of window `w` (64 values from `64 * w`) that the word of `spell`

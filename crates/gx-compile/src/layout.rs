@@ -122,6 +122,8 @@ pub struct AbilityRow {
     /// Its target-count mask: the words whose number the announced X bounds
     /// (CR 601.2c, 602.2b, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Its target count read from the game (`Program::trigger_count`).
+    pub count_read: Option<gx_prog::spell::CountRead>,
     /// Any player may activate it (CR 602.2; `Limits::any_player`).
     pub any_player: bool,
     /// The tallies its routine compares with a constant (`Compiled::tally`).
@@ -363,6 +365,8 @@ pub struct Row {
     /// Its spell's target-count mask: the words whose number the announced X
     /// bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Its spell's target count read from the game (`Program::trigger_count`).
+    pub count_read: Option<gx_prog::spell::CountRead>,
     /// How many modes its spell chooses and its per-extra-mode surcharge
     /// (CR 700.2, 700.2d, 702.120a; `Program::mode_pick`).
     pub mode_pick: spell::ModePick,
