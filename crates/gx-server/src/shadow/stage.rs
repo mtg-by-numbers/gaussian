@@ -289,9 +289,9 @@ impl<'a> Stager<'a> {
                     *v = v.saturating_sub(1);
                 }
                 if k.zone == "hand" {
-                    kh.push(cid);
+                    kh.push((cid, k.object_id.as_deref()));
                 } else if k.zone == "library" {
-                    kl.push(cid);
+                    kl.push((cid, k.object_id.as_deref()));
                 }
             }
             let mut pool: Vec<u16> = rem
@@ -321,13 +321,17 @@ impl<'a> Stager<'a> {
         s: u8,
         z: u8,
         need: usize,
-        known: Vec<u16>,
+        known: Vec<(u16, Option<&str>)>,
         it: &mut impl Iterator<Item = u16>,
     ) {
         let fb = self.sess.unknown_card;
         let mut dealt = 0;
-        for cid in known.into_iter().take(need) {
-            let _ = self.create(s, z, cid);
+        for (cid, oid) in known.into_iter().take(need) {
+            if let Ok(obj) = self.create(s, z, cid)
+                && let Some(id) = oid
+            {
+                self.bind(id, obj);
+            }
             dealt += 1;
         }
         for _ in dealt..need {
@@ -340,6 +344,17 @@ pub fn stage_observation(
     sess: &ShadowSession,
     req: &Choose,
     seed: u64,
+) -> Result<StagedState, String> {
+    stage_inner(sess, req, seed, true)
+}
+pub(crate) fn stage_board(sess: &ShadowSession, req: &Choose, seed: u64) -> StagedState {
+    stage_inner(sess, req, seed, false).expect("board stage without step is infallible")
+}
+fn stage_inner(
+    sess: &ShadowSession,
+    req: &Choose,
+    seed: u64,
+    step: bool,
 ) -> Result<StagedState, String> {
     let obs = &req.decision.observation;
     let mut st = Stager::new(sess, seed);
@@ -388,7 +403,20 @@ pub fn stage_observation(
     }
     st.buf.1.regions().bump(facet::ALL);
 
-    let (decision, codes) = enter_and_step(&mut st.buf, &st.prog, obs, kind, step_id, active)?;
+    let (decision, codes) = if step {
+        enter_and_step(&mut st.buf, &st.prog, obs, kind, step_id, active)?
+    } else {
+        let d = Decision {
+            tag: 0,
+            frame: 0,
+            seat: sess.own_seat,
+            answerer: sess.own_seat,
+            kind: gx_core::control::DecisionKind::Priority,
+            topic: gx_core::control::Topic::Plain,
+            count: 0,
+        };
+        (d, Vec::new())
+    };
     let _ = gx_view::chars::pull(&st.buf.0, &mut st.buf.1, &st.prog, &mut st.buf.2);
     let facts = if st.dyn_stubs {
         Arc::new(build_facts(&st.prog, &sess.oracle_keys))
