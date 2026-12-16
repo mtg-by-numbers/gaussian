@@ -1,0 +1,62 @@
+//! `gx-compile::filter::host`: [`Filter::AttachedToMatching`], the filter on
+//! the permanent an attachment is attached to (CR 301.5, 303.4, 613), as one
+//! [`atom::HOST`] literal over the host's fact bits.
+//!
+//! The gx-prog filter is flat atoms over one candidate, so the host's filter
+//! must be a conjunction of host facts: card types, "you" or "an opponent"
+//! controls, attacking. Anything else (a subtype, a colour, a disjunction)
+//! refuses `engine:host filter`. An empty conjunction ("attached to a
+//! permanent") refuses too: a player can be a host, and the atom reads a
+//! permanent's characteristics.
+
+use gx_ir::filter::{CardType, Filter, Relation};
+use gx_prog::filter::{atom, cmp};
+
+use super::{Lit, Refusal};
+
+const REFUSAL: &str = "engine:host filter";
+
+/// The host-fact mask of the host filter `f` (conjunctions only).
+fn mask(f: &Filter) -> Result<u8, Refusal> {
+    use atom::host as h;
+    Ok(match f {
+        Filter::Any | Filter::Permanent => 0,
+        Filter::Type(CardType::Creature) => h::CREATURE,
+        Filter::Type(CardType::Land) => h::LAND,
+        Filter::Type(CardType::Artifact) => h::ARTIFACT,
+        Filter::Type(CardType::Enchantment) => h::ENCHANTMENT,
+        Filter::Type(CardType::Planeswalker) => h::PLANESWALKER,
+        Filter::Attacking => h::ATTACKING,
+        Filter::Controller(Relation::You) => h::YOU,
+        Filter::Controller(Relation::Opponent) => h::OPPONENT,
+        Filter::AllOf(xs) => {
+            let mut m = 0;
+            for x in xs {
+                m |= mask(x)?;
+            }
+            m
+        }
+        _ => return Err(REFUSAL.into()),
+    })
+}
+
+/// Compiles `AttachedToMatching(f)` (`neg`: the complement, "not attached to
+/// such a permanent").
+pub(super) fn attached_to_matching(f: &Filter, neg: bool) -> Result<Lit, Refusal> {
+    let mut m = mask(f)?;
+    if m == 0 {
+        return Err(REFUSAL.into());
+    }
+    // The attached-to filter mutant of `statics` breaks this read the same way.
+    let neg = neg ^ crate::toggle::on("attached-to-filter-inverted");
+    let op = [cmp::EQ, cmp::NE][usize::from(neg)];
+    // Wrong, on purpose, for the scenario mutants: no host test at all, or
+    // the attacking bit dropped.
+    if crate::toggle::on("host-filter-ignored") {
+        return Ok(Lit::Atom(atom::ATTACHED_ANY, op, 1));
+    }
+    if crate::toggle::on("host-attacking-ignored") {
+        m &= !atom::host::ATTACKING;
+    }
+    Ok(Lit::Atom(atom::HOST, op, i16::from(m)))
+}

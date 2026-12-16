@@ -31,6 +31,7 @@ mod clause;
 mod counters;
 mod dnf;
 mod family;
+mod host;
 use dnf::dnf;
 pub use dnf::peel_types;
 mod operand;
@@ -457,6 +458,8 @@ pub(super) fn literal(
         }
         Filter::SameObject(o) => same_object_lit(*o, neg, site)?,
         Filter::AttachedTo(o) => attached_to_lit(*o, neg)?,
+        // CR 301.5, 303.4, 613: the host's own types, controller and combat status.
+        Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
         Filter::BlockedBy(o) => blocked_by_lit(*o, neg)?,
         Filter::SharesNameWith(o) => relation::shares_name(*o, neg)?,
         Filter::SharesWith(p, o) => relation::shares_with(*p, *o, neg, site)?,

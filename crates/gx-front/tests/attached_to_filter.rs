@@ -10,7 +10,7 @@ use gx_front::json::{Value, parse};
 use gx_front::lower::filter::filter;
 use gx_front::lower::index::Index;
 use gx_front::ogram::{self, Release};
-use gx_ir::filter::{Filter, ObjRef};
+use gx_ir::filter::{CardType, Filter, ObjRef, Relation};
 
 fn json(s: &str) -> Value {
     parse(s.as_bytes()).expect("sample JSON parses")
@@ -64,8 +64,9 @@ fn attached_to_filter_lowers_source_and_target_forms_and_reads_all_fields() {
 #[test]
 fn out_of_scope_attached_to_filter_shapes_refuse() {
     let bad = [
-        // Host is a Zone InSet ("attached to a creature").
-        r#"{"kind":"AttachedTo","args":{"kind":"InSet","args":{"kind":"Zone","args":{"scope":{"Shared":"Battlefield"},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}}}"#,
+        // Host is a Zone InSet outside the battlefield or over a player scope.
+        r#"{"kind":"AttachedTo","args":{"kind":"InSet","args":{"kind":"Zone","args":{"scope":{"Shared":"Graveyard"},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}}}"#,
+        r#"{"kind":"AttachedTo","args":{"kind":"InSet","args":{"kind":"Zone","args":{"scope":{"Players":{"zone":"Battlefield","players":{"kind":"One","args":{"kind":"AbilityController"}}}},"kind":"Permanent","filter":{"kind":"CardType","args":"Creature"}}}}}"#,
         // Host is Targets set ("attached to any of those creatures").
         r#"{"kind":"AttachedTo","args":{"kind":"InSet","args":{"kind":"Targets","args":0}}}"#,
         // Host is nested AttachedTo(Source) ("attached to enchanted creature").
@@ -125,5 +126,73 @@ fn release_attached_to_filter_cards_lower() {
             ix.lower_one(id).expect("lookup ok").is_none(),
             "{id} should stay refused"
         );
+    }
+}
+
+/// CR 301.5, 303.4: "attached to a creature (you control)" lowers to
+/// `AttachedToMatching` over the host's filter, positive and negated, reading
+/// every present JSON field.
+#[test]
+fn host_set_lowers_to_attached_to_matching() {
+    let host = |inner: &str| {
+        format!(
+            r#"{{"kind":"AttachedTo","args":{{"kind":"InSet","args":{{"kind":"Zone","args":{{"scope":{{"Shared":"Battlefield"}},"kind":"Permanent","filter":{inner}}}}}}}}}"#
+        )
+    };
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    let yours = r#"{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}"#;
+    let cases = [
+        (
+            host(creature),
+            Filter::AttachedToMatching(Box::new(Filter::AllOf(vec![
+                Filter::Permanent,
+                Filter::Type(CardType::Creature),
+            ]))),
+        ),
+        (
+            host(yours),
+            Filter::AttachedToMatching(Box::new(Filter::AllOf(vec![
+                Filter::Permanent,
+                Filter::AllOf(vec![
+                    Filter::Type(CardType::Creature),
+                    Filter::Controller(Relation::You),
+                ]),
+            ]))),
+        ),
+    ];
+    for (raw, want) in cases {
+        let v = json(&raw);
+        let (res, ledger) = fields::armed(&v, || filter(&v));
+        assert_eq!(res.expect("host filter lowers"), want);
+        let unread = ledger.unread(&v);
+        assert!(unread.is_empty(), "unread fields for {raw}: {unread:?}");
+    }
+}
+
+/// The eight pool cards that named a host set and nothing else lower.
+#[test]
+fn release_host_set_cards_lower() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("attached_to_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    for id in [
+        "330e109c-1885-4946-9edc-895408519b3d",
+        "3d4ec57a-8541-42ed-9790-7933f96c8adf",
+        "86ddbc56-3318-49cf-be95-78772ef87637",
+        "b8d66cd6-15db-41ff-bae3-60f1aad3ea23",
+        "f57901c2-80c6-49d6-8de3-c96aaeb72bbf",
+        "acfc3e07-757f-4ccf-a65e-bee07ce87f40",
+        "7b2e2c4b-b8fd-440c-8a79-de6532022745",
+        "fa879d99-3d2b-4a9a-a17f-d5ac109f8f44",
+    ] {
+        let lowered = ix
+            .lower_one(id)
+            .unwrap_or_else(|e| panic!("lower_one({id}) failed: {e:?}"))
+            .unwrap_or_else(|| panic!("{id} should lower"));
+        let dbg = format!("{:?}", lowered.card.abilities);
+        assert!(dbg.contains("AttachedToMatching"), "{id}: {dbg}");
     }
 }

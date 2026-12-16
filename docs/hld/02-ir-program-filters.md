@@ -329,7 +329,10 @@ compare. Three readings of the design above:
   controller (CR 613.1b, 613.1d, 613.8, 702.26b). `EQ` holds when every bit in
   `value` is present on the host (and `value != 0`); `NE` is the complement.
   The atom shares `needs::COUNTERS` (so `Filter` keeps its 320-byte size and
-  `Candidate` stays 64 bytes).
+  `Candidate` stays 64 bytes). `Filter::AttachedToMatching(F)` ("attached to a
+  creature you control") compiles to one such atom when `F` is a conjunction of
+  card types, "you" or "an opponent" control and attacking; anything else
+  refuses `engine:host filter`.
 - **The source's host** (`atom::HOST_REF`, `Filter::SharesWith(CreatureTypes,
   AttachedToSourceLki)` and `SameObject(AttachedToSourceLki)`; CR 301.5, 608.2h,
   205.3m): `value` 0 holds for the host itself, 1 for a candidate that shares a

@@ -182,6 +182,7 @@ fn samples() -> Vec<Filter> {
         F::HadToAttack, F::BlockedBy(o), F::WasDealtDamageBy(o), F::ConvokedSource,
         F::DealtDamageTo(o),
         F::SharesWith(SharedProp::Colours, ObjRef::Target(0)),
+        F::AttachedToMatching(Box::new(F::Type(CardType::Creature))),
     ]
 }
 
@@ -207,7 +208,8 @@ fn listed(f: &Filter) {
         | F::DealtDamageTo(_)
         | F::ConvokedSource
         | F::DealtDamageToPlayer { .. }
-        | F::SharesWith(..) => {}
+        | F::SharesWith(..)
+        | F::AttachedToMatching(_) => {}
     }
 }
 

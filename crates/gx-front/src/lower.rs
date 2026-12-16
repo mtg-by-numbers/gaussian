@@ -29,6 +29,7 @@ pub mod evict;
 pub mod faces;
 pub mod families;
 pub mod filter;
+mod host_filter;
 pub mod index;
 mod keyword_act;
 mod kinds;

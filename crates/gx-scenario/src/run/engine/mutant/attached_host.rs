@@ -1,0 +1,75 @@
+// group: AttachedHost + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::attached_host`: wrong engines of "attached
+//! to a creature you control" (CR 301.5, 303.4, 613): two compile branches in
+//! `gx-compile::filter::host` behind `toggle::on` ([`toggle`]), and two engine
+//! points in `gx-view::chars::worn`.
+
+group! {
+    AttachedHost;
+    /// The host's filter is never tested: any attachment matches (wrong, CR 301.5, 303.4).
+    HostTestDropped,
+    /// "Attacking" of the host is never tested (wrong, CR 508.1, 506.4).
+    AttackBitDroppedOnHost,
+    /// The host's types are the printed ones, not as layer 4 leaves them
+    /// (wrong, CR 613.1d).
+    PrintedTypesForHost,
+    /// "You" and "an opponent" swap for the host's controller (wrong, CR 109.5, 613.1b).
+    HostControllerSwapped,
+}
+
+/// The `gx_state::mutant::on` name each engine-point variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::PrintedTypesForHost, "host-reads-printed-types"),
+    (M::HostControllerSwapped, "host-controller-inverted"),
+];
+
+/// No mutation here is rule-wide: each applies to its scoped scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::HostTestDropped,
+        &["301.5a", "303.4b"],
+        &[
+            "a-real-aura-removal-targets-only-an-aura-on-a-creature",
+            "a-real-mass-destroy-takes-equipment-on-creatures-and-spares-an-aura-on-a-land",
+        ],
+    ),
+    (
+        M::AttackBitDroppedOnHost,
+        &["303.4b"],
+        &["a-real-mass-return-takes-auras-on-attacking-opponent-creatures"],
+    ),
+    (
+        M::PrintedTypesForHost,
+        &["303.4b"],
+        &["a-real-aura-removal-counts-a-land-made-a-creature-as-a-creature-host"],
+    ),
+    (
+        M::HostControllerSwapped,
+        &["303.4b"],
+        &["a-real-aura-removal-skips-an-aura-on-another-seats-creature"],
+    ),
+];
+
+/// The module each mutation breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::HostTestDropped, "gx-compile::filter"),
+    (M::AttackBitDroppedOnHost, "gx-compile::filter"),
+    // The host byte the filter's `HOST` atom reads is filled in `gx-view`.
+    (M::PrintedTypesForHost, "gx-view::chars"),
+    (M::PrintedTypesForHost, "gx-compile::filter"),
+    (M::HostControllerSwapped, "gx-view::chars"),
+    (M::HostControllerSwapped, "gx-compile::filter"),
+];
+
+/// The toggle name a wrong compile turns on in `gx_compile::toggle`; an
+/// engine point has none.
+pub const fn toggle(m: M) -> Option<&'static str> {
+    match m {
+        M::HostTestDropped => Some("host-filter-ignored"),
+        M::AttackBitDroppedOnHost => Some("host-attacking-ignored"),
+        M::PrintedTypesForHost | M::HostControllerSwapped => None,
+    }
+}
