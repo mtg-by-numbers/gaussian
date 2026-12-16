@@ -305,6 +305,14 @@ impl Canon {
         Some(if recs[i].kind == act::YES { Answer::Yes } else { Answer::No })
     }
 
+    /// A "you may" whose subject is the one object `subject` it would move (CR 608.2d, 601.2), as gaussian's pick list of
+    /// that object (ref and owner) and `DONE` (`decide_may_object`); `DONE` answers no.
+    pub(crate) fn may_object(&mut self, game: &Game, me: PlayerId, subject: ObjectId) -> Answer {
+        self.follow(game);
+        let at_subject = (self.r(Some(subject)), owner_of(game, subject));
+        if decide_may_object(&mut self.sess, me.0, at_subject, &at(game)) { Answer::Yes } else { Answer::No }
+    }
+
     /// One chosen colour (CR 105.1) as gaussian's `CHOOSE` of `MODE` options: W U B R G (`0..=4`) for colour
     /// choices, or `0, 1` for a two-colour "add X or Y" (`canon_map::color_choice_modes`, CR 608.2d).
     pub(crate) fn color(&mut self, game: &Game, me: PlayerId, purpose: u64, choices: &[Color]) -> Option<Answer> {

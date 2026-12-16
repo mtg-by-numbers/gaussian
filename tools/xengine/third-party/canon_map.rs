@@ -1496,6 +1496,13 @@ pub fn decide_madness_may(sess: &mut Session, seat: u8, purpose: u64, payable: b
     recs[i].kind == act::YES
 }
 
+/// A "you may" whose subject is one known object it would move (put onto the battlefield, cast; CR 608.2d, 601.2):
+/// gaussian's contract poses a choice over objects as one `CHOOSE` pick list, so this poses `[PICK(subject), DONE]`
+/// (purpose 0, never `YES` / `NO`), `DONE` meaning no. `true` on the pick.
+pub fn decide_may_object(sess: &mut Session, seat: u8, subject: (u16, Option<u8>), at: &At) -> bool {
+    decide_optional_pick(sess, seat, 0, &[subject], at).is_some()
+}
+
 /// One object already chosen in a collapsed optional or unless pick list, waiting to answer partner B's
 /// follow-up `ChooseCards` request without posing a second decision (CR 608.2d, 118.12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -712,6 +712,18 @@ fn yes_empties_graveyard(game: &Game, me: PlayerId, request: &Request) -> bool {
     copy.answer(request.id, request.player, Answer::Yes).is_err() || cards(&copy) < cards(game)
 }
 
+/// The land on top of `me`'s library that a "look at the top card of your library. If it's a land card, you may put it
+/// onto the battlefield" of `source` would move (CR 701.20a, 608.2d): `None` for another card text, an empty library or a
+/// top card that is no land (gaussian poses nothing for it, and the answer stays partner B's ordinary one).
+fn looked_land(game: &Game, me: PlayerId, source: ObjectId) -> Option<ObjectId> {
+    let text = game.cards.get(game.state.obj(source).card).text.to_ascii_lowercase();
+    if !text.contains("look at the top card of your library") || !text.contains("onto the battlefield") {
+        return None;
+    }
+    let top = game.state.library_cards(me).next()?;
+    game.chars(top).types.has(CardType::Land).then_some(top)
+}
+
 /// Whether answering `request` with yes puts a card into `me`'s hand, on a copy of the game.
 fn yes_fills_hand(game: &Game, me: PlayerId, request: &Request) -> bool {
     let hand = |g: &Game| g.state.zone(Zone::hand(me)).len();
@@ -3158,6 +3170,18 @@ impl Canon {
             {
                 self.sess.elided += 1;
                 Answer::No
+            }
+            // "Look at the top card of your library. If it's a land card, you may put it onto the battlefield" (CR 701.20a,
+            // 608.2d): the subject is the land on top, so gaussian's pick list of it and `DONE`, not `YES` / `NO`.
+            RequestKind::May { purpose: Purpose::Optional, source } if let Some(land) = looked_land(game, me, *source) => {
+                self.may_object(game, me, land)
+            }
+            // "Exile the top card ... you may cast it" (CR 601.2, 608.2d): partner B asks with the exiled card itself as the
+            // source, the one object the cast would move, so gaussian's pick list of it and `DONE`. Glue not compiled by the seat.
+            RequestKind::May { purpose: Purpose::CastFree, source }
+                if game.state.zone(Zone::exile(game.state.obj(*source).owner)).contains(source) =>
+            {
+                self.may_object(game, me, *source)
             }
             RequestKind::May { source, .. } => {
                 if !self.is_paying(game, p, *source)
