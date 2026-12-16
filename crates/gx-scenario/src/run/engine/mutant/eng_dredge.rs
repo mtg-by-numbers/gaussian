@@ -15,6 +15,12 @@ group! {
     ListedOnBattlefield,
     /// A multi-card draw offers dredge only once per batch instead of per draw (CR 121.2).
     OncePerBatch,
+    /// Granted graveyard-land dredge keeps applying after its static's source leaves (CR 702.52a, 113.6).
+    GrantedOutlivesSource,
+    /// Granted graveyard-land dredge also applies to nonland cards in your graveyard (CR 702.52a, 205.2a).
+    GrantedNonland,
+    /// Granted graveyard-land dredge also applies to opponents' graveyards (CR 702.52a, 404.1).
+    GrantedOpponentYard,
 }
 
 pub const POINTS: &[(M, &str)] = &[
@@ -24,6 +30,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyDrawer, "dredge-any-drawer"),
     (M::ListedOnBattlefield, "dredge-listed-on-battlefield"),
     (M::OncePerBatch, "dredge-once-per-batch"),
+    (M::GrantedOutlivesSource, "granted-dredge-outlives-source"),
+    (M::GrantedNonland, "granted-dredge-nonland"),
+    (M::GrantedOpponentYard, "granted-dredge-opponent-yard"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -65,6 +74,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.52a", "616.1"],
         &["dredge-offers-once-per-draw-and-picks-between-two"],
     ),
+    (
+        M::GrantedOutlivesSource,
+        &["702.52a", "113.6"],
+        &["granted-dredge-offers-two-lands-and-ends-when-source-leaves"],
+    ),
+    (
+        M::GrantedNonland,
+        &["702.52a"],
+        &["granted-dredge-ignores-nonlands-and-opponent-graveyards"],
+    ),
+    (
+        M::GrantedOpponentYard,
+        &["702.52a", "404.1"],
+        &["granted-dredge-ignores-nonlands-and-opponent-graveyards"],
+    ),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -74,4 +98,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnyDrawer, "gx-core::replace::zone_redirect"),
     (M::ListedOnBattlefield, "gx-view::repl_index::everywhere"),
     (M::OncePerBatch, "gx-core::exec::seat_ops"),
+    (M::GrantedOutlivesSource, "gx-view::repl_index::yard_grant"),
+    (M::GrantedNonland, "gx-view::repl_index::yard_grant"),
+    (M::GrantedOpponentYard, "gx-view::repl_index::yard_grant"),
 ];

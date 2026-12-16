@@ -44,9 +44,13 @@ pub const fn is(def: &ReplDef) -> bool {
 }
 
 /// Whether `def` functions on the battlefield (or an emblem in the command
-/// zone): every definition except graveyard-only ones (`GRAVEYARD_OWNER`, CR 702.52a).
+/// zone): every definition except graveyard-only ones (`GRAVEYARD_OWNER`, CR
+/// 702.52a) and graveyard-land dredge grants (`GRANT_GRAVEYARD_LAND`, listed
+/// onto the graveyard land cards instead).
 pub fn on_battlefield(def: &ReplDef) -> bool {
-    def.affected != filter::GRAVEYARD_OWNER || gx_state::mutant::on("dredge-listed-on-battlefield")
+    (def.affected != filter::GRAVEYARD_OWNER && def.affected != filter::GRANT_GRAVEYARD_LAND)
+        || (def.affected == filter::GRAVEYARD_OWNER
+            && gx_state::mutant::on("dredge-listed-on-battlefield"))
 }
 
 /// Whether `def` functions while its source `slot` is outside the battlefield:

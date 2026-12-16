@@ -62,7 +62,7 @@ mod emblem;
 mod evmember;
 mod fight;
 mod flow;
-mod follow;
+pub(crate) mod follow;
 mod guards;
 mod mana_choices;
 mod meld;

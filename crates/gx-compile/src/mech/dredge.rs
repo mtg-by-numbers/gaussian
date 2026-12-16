@@ -16,6 +16,10 @@ use crate::filter::Refusal;
 use crate::layout::Row;
 use crate::replace::{ReplDef, class, filter, flags, kind, routine};
 
+/// Affected filter of a static granting dredge to land cards in its controller's
+/// graveyard (CR 702.52a, 113.10); mirrors `gx_view::repl_index::filter`.
+const GRANT_GRAVEYARD_LAND: u16 = 29;
+
 /// Compiles `Keyword::Dredge(n)` into `row` (CR 702.52a).
 pub(crate) fn keyword(n: u8, row: &mut Row) -> Result<(), Refusal> {
     if row
@@ -46,4 +50,53 @@ pub const fn def(n: u8) -> ReplDef {
         affected: filter::GRAVEYARD_OWNER,
         source: filter::ANY,
     }
+}
+
+/// Compiles a static granting dredge N to land cards in its controller's
+/// graveyard (CR 702.52a, 113.10, 611.3a) onto `row.repl`.
+pub(crate) fn grant(
+    s: &gx_ir::statics::StaticAbility,
+    row: &mut Row,
+) -> Option<Result<(), Refusal>> {
+    use gx_ir::ability::Ability::Keyword;
+    use gx_ir::change::Change::GrantAbility;
+    use gx_ir::filter::{
+        CardType::Land,
+        Filter::{AllOf, Card, Type},
+        ObjSet,
+        PlayerRef::You,
+        PlayerSet::One,
+        Zone::Graveyard,
+    };
+    let [GrantAbility(ab)] = s.changes.as_slice() else {
+        return None;
+    };
+    let Keyword(gx_ir::keyword::Keyword::Dredge(n)) = **ab else {
+        return None;
+    };
+    Some((|| {
+        if s.cond.is_some() {
+            return Err("engine:granted dredge condition".into());
+        }
+        let gx_ir::statics::Scope::Objects(ObjSet::Zone {
+            zone: Graveyard,
+            players: Some(One(You)),
+            filter,
+        }) = &s.scope
+        else {
+            return Err("engine:granted dredge scope".into());
+        };
+        let ok = matches!(filter, Type(Land))
+            || matches!(filter, AllOf(v) if matches!(v.as_slice(), [Card, Type(Land)] | [Type(Land), Card]));
+        if !ok {
+            return Err("engine:granted dredge scope".into());
+        }
+        if !crate::toggle::on("granted-dredge-not-compiled") {
+            row.repl.push(ReplDef {
+                affected: GRANT_GRAVEYARD_LAND,
+                ..def(n)
+            });
+        }
+        Ok(())
+    })())
 }

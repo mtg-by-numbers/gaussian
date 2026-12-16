@@ -359,9 +359,10 @@ fn copy_index(
         copy_index_buckets(dd, d, kinds, zq, (buckets_at, set_bytes, live_bytes));
     }
     if !is_trig {
-        // `repl_index` stores 5 kept sets (`sources` + `counts`) at the top of
-        // the bucket array (`bucket::MAX - 5 .. bucket::MAX`).
-        let kept_at = buckets_at + (crate::event::bucket::MAX - 5) * set_bytes;
+        // `repl_index` stores `REPL_KEPT` kept sets (`sources`, the yard-grant
+        // summary and `counts`) at the top of the bucket array
+        // (`bucket::MAX - REPL_KEPT .. bucket::MAX`).
+        let kept_at = buckets_at + (crate::event::bucket::MAX - REPL_KEPT) * set_bytes;
         copy_slice(dd, d, kept_at, kinds_at);
     }
     copy_slice(dd, d, kinds_at, by_obj_at);
@@ -482,6 +483,10 @@ fn spill_bytes(d: &[u8], dd: &[u8], len: usize) -> usize {
     let n = u16_at(d, SPILL_HIGH_AT).max(u16_at(dd, SPILL_HIGH_AT));
     n.saturating_mul(SPILL_ENTRY_BYTES).min(len)
 }
+
+/// Bucket sets at the top of `repl_index`'s bucket array that hold kept words
+/// (mirrors gx-view `repl_index::build::KEPT`, which asserts equality).
+pub const REPL_KEPT: usize = 6;
 
 /// Bytes of one entry row of `repl_index` and of `trig_index` (mirrors gx-view
 /// `ReplEntry::SIZE`, `TrigEntry::SIZE`; the layout asserts below hold both).

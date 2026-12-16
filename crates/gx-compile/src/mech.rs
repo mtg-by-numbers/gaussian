@@ -77,7 +77,7 @@ use crate::routine;
 
 pub(crate) mod annihilator;
 mod dethrone;
-mod dredge;
+pub(crate) mod dredge;
 pub mod encore;
 mod foretell;
 pub mod myriad;
