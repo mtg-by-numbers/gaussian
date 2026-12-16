@@ -23,7 +23,7 @@ use gx_view::derive::{Buffer, Program, ViewId};
 use super::super::choose::{self, kind};
 use super::super::resolve::splice::{count, mark};
 use super::super::{Ask, Ctx, DecisionKind, Flow, FrameKind, FrameRef, GameStore, StepError};
-use super::{CURSOR, N_TGT, SlotWalk, candidates, convoke, total};
+use super::{CURSOR, N_TGT, SlotWalk, candidates, convoke, costs, total};
 use crate::legal::{Sink, arg_of, class, class_of, code, operand::OBJECT_BASE};
 use crate::{mana, marks::link, target};
 
@@ -246,12 +246,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
         let Some((r, sp)) = (n < MAX_CARDS)
             .then(|| slot_of(self.0.g, slot).filter(|s| s.zone == h))
             .flatten()
-            .and_then(|s| {
-                Some((
-                    rec_of(p, s.card).filter(|x| x.alt.kind == 0)?,
-                    p.spell(s.card, 0)?,
-                ))
-            })
+            .and_then(|s| Some((rec_of(p, s.card)?, p.spell(s.card, 0)?)))
         else {
             return Ok(false);
         };
@@ -269,7 +264,8 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
                 && (r.per_types == 0 || chars::types(&e) & r.per_types != 0)
         });
         let up = p.up_to_targets(sp.routine);
-        if !q {
+        // CR 601.2b, 118.3: a cost that cannot be paid cannot be chosen.
+        if !q || (r.alt.kind != 0 && costs::count(self.0, o, seat, &r.alt)? < r.alt.n) {
             return Ok(false);
         }
         for (i, t) in sp.targets.iter().enumerate() {

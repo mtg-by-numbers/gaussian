@@ -81,6 +81,7 @@ mod per_target;
 mod required_cost;
 pub(crate) mod reserve;
 pub(crate) mod splice;
+mod splice_legs;
 pub(crate) mod suspend;
 mod target_pay;
 mod targets;

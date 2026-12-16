@@ -1,25 +1,18 @@
 //! `gx-core::control::cast::costs`: stage `COSTS`, the alternative cost's
-//! non-mana parts (CR 601.2b, 601.2h) and a paid kicker's sacrifice (CR
-//! 702.33a, 118.3, `kick_cost`).
+//! non-mana parts (CR 601.2b, 601.2h), a paid kicker's sacrifice (CR 702.33a,
+//! 118.3, `kick_cost`) and a spliced card's leg (`splice_legs`).
 //!
-//! A face with a [`gx_prog::casting::flag::ALTERNATIVE`] record whose `alt` is
-//! a [`leg::TAP_UNTAPPED`] leg taps `n` untapped permanents its caster controls
-//! that pass the leg's filter while paying the alternative cost: one `Choose`
-//! per pick, each answered by emitting `Tap` at once inside the cast's own undo
-//! mark, as `cast::convoke` pays its own taps (CR 601.2h: every part is paid in
-//! the order chosen, so a replacement or a "becomes tapped" trigger sees it,
-//! D4). When fewer candidates remain than picks are still owed, the cast is
-//! abandoned exactly as an unpayable total is (CR 118.6): the undo mark rolls
-//! the tap, the spell's move and the frame back.
+//! A [`gx_prog::casting::flag::ALTERNATIVE`] record whose `alt` is a
+//! [`leg::TAP_UNTAPPED`] leg taps `n` untapped permanents its caster controls
+//! that pass the leg's filter: one `Choose` per pick, each answered by emitting
+//! `Tap` at once inside the cast's undo mark, as `cast::convoke` pays its taps
+//! (CR 601.2h: every part is paid in the order chosen, D4). Fewer candidates
+//! than picks owed abandons the cast (CR 118.6): the undo mark rolls it back.
+//! A kicked record's [`leg::SACRIFICE`] leg is paid the same way.
 //!
-//! A kicked record's [`leg::SACRIFICE`] leg is paid the same way, one `Choose`
-//! per permanent the caster controls that passes its filter, each answered by
-//! its `Sacrifice` move at once.
-//!
-//! Cost: `TOTAL` routes a cast here only when the caster took the alternative
-//! (`flag::ALT`, before the mana window) and `PAY` after the mana window for a kick with a
-//! sacrifice or a required additional cost (`after_pay`); every other cast never enters this stage. An alternative
-//! with no tap part pays one `flags` test here and no battlefield walk.
+//! Cost: `TOTAL` routes a cast here only for the alternative (`flag::ALT`,
+//! before the mana window) and `PAY` after it for a kick with a sacrifice or a
+//! required additional cost (`after_pay`); every other cast never enters.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
@@ -125,19 +118,20 @@ pub(super) fn cost_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     o: ObjRef,
 ) -> Option<Leg> {
     let prog = cx.env.derive.prog;
-    if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT == 0 {
-        let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
-        // CR 601.2b, 601.2h, 118.8, 702.81a: else the required additional
-        // cost's part or retrace's mandatory discard-a-land leg.
-        return super::kick_cost::leg(cx.g, prog, o.slot, addl)
+    let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
+    // CR 601.2b, 601.2h, 118.8, 702.81a: else a required cost or retrace's leg.
+    let main = if cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT == 0 {
+        super::kick_cost::leg(cx.g, prog, o.slot, addl)
             .or_else(|| flashback_leg(cx.g, prog, o.slot))
             .or_else(|| super::required_cost::of_slot(cx.g, prog, o.slot, addl))
             .map(|l| super::x_leg::resolve(cx, f, l))
             .or_else(|| super::origin::retrace::leg(cx.g, o.slot))
             .or_else(|| super::origin::jumpstart::leg(cx.g, o.slot))
-            .or_else(|| super::origin::escape::leg(cx.g, prog, o.slot));
-    }
-    alt_leg(cx.g, prog, o.slot)
+            .or_else(|| super::origin::escape::leg(cx.g, prog, o.slot))
+    } else {
+        alt_leg(cx.g, prog, o.slot)
+    };
+    super::splice_legs::current(cx, f, o, main)
 }
 
 /// The permanent in `si` as a candidate for leg `l` (CR 602.2b, 601.2h): on
@@ -296,7 +290,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Result<Flow, StepError> {
     let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
     let Some(l) = cost_leg(cx, f, o) else {
-        let next = if alt { stage::MANA } else { stage::COMMIT };
+        let next = super::splice_legs::after(cx, f, if alt { stage::MANA } else { stage::COMMIT });
         return cx.set_pc(f.at, next).map(|()| Flow::Continue);
     };
     // Tap legs (alternative or required additional) run before the mana window;
@@ -315,6 +309,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let picked = cx.read(f.at as usize + CURSOR, 1) as u16;
     let owes = super::blight_leg::owed(&l);
     if picked >= owes {
+        if super::splice_legs::is_part(cx, f) {
+            return super::splice_legs::advance(cx, f, o);
+        }
         return cx.set_pc(f.at, next).map(|()| Flow::Continue);
     }
     let l = super::forage_leg::narrow(l, picked);
@@ -724,7 +721,9 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let alt = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::ALT != 0;
     let addl = cx.read(f.at as usize + ADDL_AT, 2) as u16;
     let prog = cx.env.derive.prog;
-    let owed = if alt {
+    let owed = if super::splice_legs::any(cx.g, prog, o, false) {
+        true
+    } else if alt {
         cx.env.has_casting
             && alt_leg(cx.g, prog, o.slot).is_some_and(|l| l.kind != leg::TAP_UNTAPPED)
     } else {
@@ -744,6 +743,7 @@ pub(super) fn after_pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     // without paying the leg.
     if owed && !gx_state::mutant::on("cost-leg-skipped-after-mana") {
         cx.set(f.at as usize + CURSOR, 1, 0)?;
+        super::splice_legs::enter(cx, f, o, false)?;
         return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
     }
     cx.set_pc(f.at, stage::COMMIT).map(|()| Flow::Continue)

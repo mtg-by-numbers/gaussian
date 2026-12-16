@@ -1372,7 +1372,16 @@ kind.
   increases and reductions apply to the whole spell. Mana-only splice costs land
   first; non-mana splice legs (tap an untapped creature, sacrifice permanents of
   a subtype, exile cards from your graveyard, return a creature to hand) are
-  paid one leg per spliced card in stage `COSTS` in 601.2h order.
+  paid one leg per spliced card in stage `COSTS` in 601.2h order. Built
+  (`gx-core::control::cast::splice_legs`): the splice record's `alt` leg is the
+  one non-mana part (`TAP_UNTAPPED`, `SACRIFICE`, `MOVE`, `EXILE_FROM_GRAVEYARD`,
+  at most one per card, written by `gx-compile::mech::splice` through
+  `casting::alternative`); a card is offered only while the caster has enough
+  permanents or cards for its leg (CR 601.2b). The frame's `part` byte, unused
+  from `COSTS` on, holds the phase (taps before the mana window, every other
+  leg after `PAY`) and the spliced card being paid; each leg is paid by the
+  pick `costs::answer` already makes, the cast's own leg after the spliced
+  cards'.
 - **Rollback (CR 734, 601.2e, 601.2h).** `Reveal`, `LinkSet`, `Designate` and
   `StackWord` all emit inside the cast's undo mark ([D6](00-decisions.md)), so
   an abandoned or illegal cast rolls back the reveal, splice marks, `spliced`

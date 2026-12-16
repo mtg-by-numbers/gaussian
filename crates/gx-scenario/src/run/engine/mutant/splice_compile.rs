@@ -14,6 +14,17 @@ group! {
     /// The splice record has no cost, so a spliced card is paid for with
     /// nothing (wrong, CR 702.47a, 601.2f).
     FreeSplice,
+    /// The splice record drops its tap leg, so the creature is never tapped
+    /// for the splice (wrong, CR 702.47a, 601.2h).
+    SpliceTapLegSkipped,
+    /// The splice record drops its sacrifice leg (wrong, CR 702.47a, 601.2h).
+    SpliceSacrificeLegSkipped,
+    /// The splice record drops its return-to-hand leg (wrong, CR 702.47a,
+    /// 601.2h).
+    SpliceReturnLegSkipped,
+    /// The splice record drops its exile-from-graveyard leg (wrong, CR
+    /// 702.47a, 601.2h).
+    SpliceExileLegSkipped,
 }
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -45,6 +56,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "two-real-spliced-cards-resolve-in-the-order-their-caster-chose",
         ],
     ),
+    (
+        M::SpliceTapLegSkipped,
+        &["702.47a", "601.2h"],
+        &["a-spliced-card-whose-cost-taps-a-creature-taps-it-as-the-spell-is-cast"],
+    ),
+    (
+        M::SpliceSacrificeLegSkipped,
+        &["702.47a", "601.2h"],
+        &["a-spliced-card-whose-cost-sacrifices-lands-sacrifices-them-as-the-spell-is-cast"],
+    ),
+    (
+        M::SpliceReturnLegSkipped,
+        &["702.47a", "601.2h"],
+        &["a-spliced-card-whose-cost-returns-a-creature-returns-it-to-hand"],
+    ),
+    (
+        M::SpliceExileLegSkipped,
+        &["702.47a", "601.2h"],
+        &["a-spliced-card-whose-cost-exiles-graveyard-cards-exiles-them"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -52,6 +83,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SpliceRecordUnwritten, "gx-compile::mech::splice"),
     (M::AnySpellTakesSplice, "gx-compile::mech::splice"),
     (M::FreeSplice, "gx-compile::mech::splice"),
+    (M::SpliceTapLegSkipped, "gx-compile::mech::splice"),
+    (M::SpliceSacrificeLegSkipped, "gx-compile::mech::splice"),
+    (M::SpliceReturnLegSkipped, "gx-compile::mech::splice"),
+    (M::SpliceExileLegSkipped, "gx-compile::mech::splice"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -60,5 +95,9 @@ pub const fn toggle(m: M) -> &'static str {
         M::SpliceRecordUnwritten => "splice-not-compiled",
         M::AnySpellTakesSplice => "splice-onto-any-spell",
         M::FreeSplice => "splice-cost-dropped",
+        M::SpliceTapLegSkipped => "splice-tap-leg-skipped",
+        M::SpliceSacrificeLegSkipped => "splice-sacrifice-leg-skipped",
+        M::SpliceReturnLegSkipped => "splice-return-leg-skipped",
+        M::SpliceExileLegSkipped => "splice-exile-leg-skipped",
     }
 }
