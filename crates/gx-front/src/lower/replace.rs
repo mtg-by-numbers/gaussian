@@ -61,10 +61,12 @@ pub const KINDS: &[&str] = &[
     "Expr::Add",
     "ReplacementEvent::ZoneChange",
     "EventChange::SetDestination",
+    "ReplacementEvent::Tokens",
+    "EventChange::ReplaceTokens",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/6";
+pub const VERSION: &str = "replace/7";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -96,6 +98,8 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
         prevent_combat_damage(damage, x).or_else(|| prevent_counters(damage, x))?
     } else if let Some(zone) = event.get("ZoneChange") {
         dies_exile_instead(zone, x)?
+    } else if let Some(tokens) = event.get("Tokens") {
+        tokens_times(tokens, x)?
     } else {
         let player = event.get("Player")?;
         if field(player, "event").str() == Some("GetEnergy") {
@@ -317,6 +321,28 @@ fn gain_life_plus(player: &Value, x: &Value) -> Option<Repl> {
         return Some(Repl::GainLifeTimes(n));
     }
     add_constant(amount).map(Repl::GainLifePlus)
+}
+
+/// A replacement that multiplies the tokens a player creates (CR 614.1a,
+/// 111.1): the event is `Tokens`
+/// of every kind of token, made under you by any creator, one event at a time
+/// (`each` false), and the body is one `ModifyEvent` `ReplaceTokens` of `N`
+/// copies of each and no other token. Extra tokens and "in place of" forms
+/// keep the refusal.
+fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
+    if filter::player_set(field(event, "controllers")).ok()? != PlayerSet::One(PlayerRef::You)
+        || !field(event, "creators").is_null()
+        || !matches!(field(event, "each"), Value::Bool(false))
+        || kind(field(event, "tokens")) != Some("Any")
+    {
+        return None;
+    }
+    let replace = only_change(x)?.get("ReplaceTokens")?;
+    if !field(replace, "tokens").arr()?.is_empty() {
+        return None;
+    }
+    let n = u8::try_from(field(replace, "copies").int()?).ok()?;
+    (n >= 2).then_some(Repl::TokensTimes(n))
 }
 
 /// A replacement of the energy a player gets that multiplies it by `n`

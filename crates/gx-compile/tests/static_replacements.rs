@@ -67,6 +67,25 @@ fn gain_life_plus_compiles() {
     );
 }
 
+/// CR 614.1a, 111.1: "twice that many tokens" is one row on a token creation
+/// (`qual::CREATED`) of the controller, repeating the row `n` times.
+#[test]
+fn tokens_times_compiles() {
+    assert_eq!(
+        row(vec![Ability::Replacement(Repl::TokensTimes(2))]),
+        vec![ReplDef {
+            kind: kind::ZONE_MOVE,
+            zq: 1,
+            qualifier: qual::CREATED,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::REPEAT, 2),
+            affected: filter::YOU,
+            source: filter::ANY,
+        }]
+    );
+}
+
 /// A face keeps its definitions in printed order and a face with none keeps
 /// an empty list.
 #[test]

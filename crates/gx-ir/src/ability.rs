@@ -357,6 +357,11 @@ pub enum Repl {
         /// The zone it must come from; `None` is every zone.
         from: Option<Zone>,
     },
+    // #4800 (D-LABEL append; SIGN)
+    /// "If one or more tokens would be created under your control, `n` times
+    /// that many are created instead": each creation row of the controller
+    /// is repeated `n` times, each copy a token of its own (CR 614.1a, 111.1).
+    TokensTimes(u8),
 }
 
 /// One ability of a face.
