@@ -82,7 +82,7 @@ impl SacCache {
                     bar.outer_reserved(),
                 ),
                 (extra_life, 0),
-                (&mut sup, None),
+                (&mut sup, None, None),
             )?;
             self.cached = Some((slot, extra_life, sup));
             return Ok(sup);
@@ -104,7 +104,7 @@ impl SacCache {
                         bar.outer_reserved(),
                     ),
                     (0, 0),
-                    (&mut s, None),
+                    (&mut s, None, None),
                 )?;
                 s
             }
@@ -464,7 +464,7 @@ fn lazy_base<'b, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
                 seat,
                 ([bar.reserved(), None], Some(all), bar.outer_reserved()),
                 (0, 0),
-                (&mut sup, None),
+                (&mut sup, None, None),
             )?;
             Ok(base.insert(sup))
         }
@@ -493,7 +493,7 @@ fn free_slot_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             bar.outer_reserved(),
         ),
         (u32::MAX, 0),
-        (&mut sup, None),
+        (&mut sup, None, None),
     )?;
     Ok(free_slot.insert((slot, sup)).1)
 }

@@ -71,6 +71,7 @@ pub mod lossactive;
 pub mod modal;
 mod modeword;
 pub mod mostlife;
+pub(crate) mod picks;
 // Wave 11.
 pub mod cast_filter;
 pub mod casting;

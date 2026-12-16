@@ -10,14 +10,14 @@ gx_alloc::install!();
 use core::mem::offset_of;
 
 use gx_core::control::game::{self, Setup};
-use gx_core::control::loops::{fingerprint, on_answer, on_resolve};
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, StoreRng, Topic};
+use gx_core::control::loops::{count_answer, fingerprint, on_answer, on_resolve};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, FrameKind, StoreRng, Topic};
 use gx_core::legal::{class, code};
 use gx_state::event::Event;
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
-use gx_state::store::d04_control_stack::FrameGame;
+use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FrameTurn};
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::ce::part::{Face, Program};
@@ -31,6 +31,7 @@ const A: u16 = 2;
 const B: u16 = 3;
 const DECK: [u16; 30] = [FILL; 30];
 const FORCED: usize = offset_of!(FrameGame, forced);
+const CHOICES: usize = FrameGame::SIZE + offset_of!(FrameTurn, choices);
 
 struct Book;
 
@@ -228,4 +229,62 @@ fn resolves_count_only_once_turns_have_begun_and_stop_at_sixteen() {
         w.cx(|cx| on_resolve(cx).unwrap());
     }
     assert_eq!(w.forced(), 16);
+}
+
+/// A world past the mulligans with a fresh `Turn` frame above the `Game` one.
+fn in_a_turn() -> World {
+    let mut w = World::new(1);
+    w.cx(|cx| {
+        cx.set_pc(0, game::pc::PLAYING).unwrap();
+        cx.push(FrameKind::Turn, 0, &[0u8; FrameTurn::SIZE - FrameHeader::SIZE])
+            .unwrap();
+    });
+    w
+}
+
+impl World {
+    fn choices(&mut self) -> u64 {
+        self.cx(|cx| cx.read(CHOICES, 2))
+    }
+}
+
+#[test]
+fn a_real_choice_counts_in_the_turn_and_a_pass_or_one_option_does_not() {
+    let mut w = in_a_turn();
+    assert_eq!(w.choices(), 0, "a new turn counts from 0");
+    let pass = decision(DecisionKind::Priority, 3);
+    w.cx(|cx| count_answer(cx, pass, code(class::PASS, 0)).unwrap());
+    assert_eq!(w.choices(), 0, "a pass is no real choice");
+    let one = decision(DecisionKind::Choose, 1);
+    w.cx(|cx| count_answer(cx, one, code(class::CHOOSE, 0)).unwrap());
+    assert_eq!(w.choices(), 0, "one option is no real choice");
+    let two = decision(DecisionKind::Choose, 2);
+    w.cx(|cx| count_answer(cx, two, code(class::CHOOSE, 1)).unwrap());
+    assert_eq!(w.choices(), 1);
+    let cast = decision(DecisionKind::Priority, 3);
+    w.cx(|cx| count_answer(cx, cast, code(class::CHOOSE, 1)).unwrap());
+    assert_eq!(w.choices(), 2, "a priority answer that is no pass counts");
+}
+
+#[test]
+fn the_count_saturates_and_a_new_turn_frame_starts_it_over() {
+    let mut w = in_a_turn();
+    w.cx(|cx| cx.set(CHOICES, 2, u64::from(u16::MAX)).unwrap());
+    let two = decision(DecisionKind::Choose, 2);
+    w.cx(|cx| count_answer(cx, two, code(class::CHOOSE, 0)).unwrap());
+    assert_eq!(w.choices(), u64::from(u16::MAX), "saturates, never wraps");
+    w.cx(|cx| {
+        cx.pop().unwrap();
+        cx.push(FrameKind::Turn, 0, &[0u8; FrameTurn::SIZE - FrameHeader::SIZE])
+            .unwrap();
+    });
+    assert_eq!(w.choices(), 0);
+}
+
+#[test]
+fn before_turns_begin_nothing_is_counted() {
+    let mut w = World::new(1);
+    let two = decision(DecisionKind::Choose, 2);
+    w.cx(|cx| count_answer(cx, two, code(class::CHOOSE, 0)).unwrap());
+    assert_eq!(w.choices(), 0, "no Turn frame in the mulligans");
 }

@@ -425,6 +425,7 @@ fn to_bottom<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// to put on the bottom of the library (London mulligan; [`receive`]); a
 /// mulligan puts the hand on the bottom, shuffles and draws seven. Either
 /// moves the cursor to the next seat.
+#[inline(never)]
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -504,6 +505,7 @@ pub fn bottom_row(seat: u8, o: ObjRef) -> Event {
 /// The mulligan decision's legal list, in canonical order: keep, then
 /// mulligan while fewer than [`MAX_MULLIGANS`] rounds have passed (one more
 /// with a free first mulligan).
+#[inline(never)]
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

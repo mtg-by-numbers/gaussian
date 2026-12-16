@@ -46,6 +46,20 @@ pub fn view_fields(v: &View<'_>, slot: usize) -> Option<ViewFields> {
     })
 }
 
+/// The 16-byte signature word of slot `slot` alone, without decoding the other
+/// 40 bytes of [`ChEntry`]. Same `None` rules as [`get`](super::get).
+#[inline]
+pub fn sig_at(v: &View<'_>, slot: usize) -> Option<u128> {
+    if slot >= v.s {
+        return None;
+    }
+    let b = v
+        .chars
+        .get(ChEntry::SIZE * slot..)
+        .and_then(|s| s.first_chunk::<16>())?;
+    Some(u128::from_le_bytes(*b))
+}
+
 /// The `flags` byte of slot `slot`'s entry in `b` alone, at its generated
 /// offset (06-ch-entry), without decoding the other 55 bytes: the index
 /// refreshes read only `LOST_ALL` (CR 613.1f). 0 past the end, as [`entry_at`].
@@ -97,6 +111,62 @@ pub fn grants_at(b: &[u8], slot: usize) -> (u16, u8) {
     )
 }
 
+/// The zone byte of slot `slot`'s entry in `b` alone (1-byte load, 0 past the end).
+#[inline]
+pub(super) fn zone_at(b: &[u8], slot: usize) -> u8 {
+    const AT: usize = core::mem::offset_of!(ChEntry, signature) + (super::sig::ZONE as usize / 8);
+    const _: () = assert!(super::sig::ZONE.is_multiple_of(8));
+    b.get(ChEntry::SIZE * slot + AT).copied().unwrap_or(0)
+}
+
+/// Slot `slot`'s power (`!tough`) or toughness (`tough`), 0 for noncreatures
+/// (CR 208.3, 208.5), reading 4 bytes instead of decoding 56.
+#[inline]
+pub(super) fn size_at(v: &View<'_>, slot: usize, tough: bool) -> Option<i16> {
+    if slot >= v.s {
+        return None;
+    }
+    const TYPES_AT: usize =
+        core::mem::offset_of!(ChEntry, signature) + (super::sig::TYPES as usize / 8);
+    const _: () = assert!(
+        super::sig::TYPES.is_multiple_of(8)
+            && core::mem::offset_of!(ChEntry, power) == 24
+            && core::mem::offset_of!(ChEntry, toughness) == 26
+    );
+    let at = ChEntry::SIZE * slot;
+    let Some(x) = v
+        .chars
+        .get(at..)
+        .and_then(|s| s.first_chunk::<{ ChEntry::SIZE }>())
+    else {
+        return Some(0);
+    };
+    let types = u16::from_le_bytes([x[TYPES_AT], x[TYPES_AT + 1]]);
+    if types & super::CREATURE == 0 {
+        return Some(0);
+    }
+    let bytes = if tough {
+        [x[26], x[27]]
+    } else {
+        [x[24], x[25]]
+    };
+    Some(i16::from_le_bytes(bytes))
+}
+
+/// Slot `slot`'s `gen` field alone (2-byte load, 0 past the end).
+#[inline]
+pub(super) fn gen_at(v: &View<'_>, slot: usize) -> u16 {
+    if slot >= v.s {
+        return 0;
+    }
+    const AT: usize = core::mem::offset_of!(ChEntry, r#gen);
+    let base = ChEntry::SIZE * slot + AT;
+    v.chars
+        .get(base..)
+        .and_then(|s| s.first_chunk::<2>())
+        .map_or(0, |b| u16::from_le_bytes(*b))
+}
+
 #[inline]
 pub fn entry_at(b: &[u8], slot: usize) -> ChEntry {
     let at = ChEntry::SIZE * slot;
@@ -114,40 +184,28 @@ pub fn entry_at(b: &[u8], slot: usize) -> ChEntry {
 /// two entries are equal exactly when their encodings are.
 #[inline]
 pub(super) fn decode(x: &[u8; ChEntry::SIZE]) -> ChEntry {
-    let at = |i: usize| x.get(i..).unwrap_or(&[]);
-    let u16_at = |i: usize| {
-        at(i)
-            .first_chunk::<2>()
-            .map_or(0, |b| u16::from_le_bytes(*b))
-    };
-    let u32_at = |i: usize| {
-        at(i)
-            .first_chunk::<4>()
-            .map_or(0, |b| u32::from_le_bytes(*b))
-    };
-    let byte = |i: usize| x.get(i).copied().unwrap_or(0);
     let mut signature = [0u8; 16];
-    if let Some(sig) = x.first_chunk::<16>() {
-        signature = *sig;
+    signature.copy_from_slice(&x[..16]);
+    let mut subtypes = [0u16; 8];
+    for (dst, ch) in subtypes.iter_mut().zip(x[32..48].as_chunks::<2>().0) {
+        *dst = u16::from_le_bytes(*ch);
     }
     ChEntry {
         signature,
-        copy: u32_at(16),
-        name: u32_at(20),
-        // Fits: power and toughness are i16 (clamped, #3015) stored as u16, read back bit for bit.
-        power: u16_at(24) as i16,
-        // Fits: as for power, an i16 stored as a u16.
-        toughness: u16_at(26) as i16,
-        r#gen: u16_at(28),
-        changed: u16_at(30),
-        subtypes: core::array::from_fn(|k| u16_at(32 + 2 * k)),
-        spill: u16_at(48),
-        mana_value: byte(50),
-        bits_controller: byte(51),
-        flags: byte(52),
-        text_map: byte(53),
-        granted: byte(54),
-        protection: byte(55),
+        copy: u32::from_le_bytes([x[16], x[17], x[18], x[19]]),
+        name: u32::from_le_bytes([x[20], x[21], x[22], x[23]]),
+        power: i16::from_le_bytes([x[24], x[25]]),
+        toughness: i16::from_le_bytes([x[26], x[27]]),
+        r#gen: u16::from_le_bytes([x[28], x[29]]),
+        changed: u16::from_le_bytes([x[30], x[31]]),
+        subtypes,
+        spill: u16::from_le_bytes([x[48], x[49]]),
+        mana_value: x[50],
+        bits_controller: x[51],
+        flags: x[52],
+        text_map: x[53],
+        granted: x[54],
+        protection: x[55],
     }
 }
 
@@ -155,28 +213,26 @@ pub(super) fn decode(x: &[u8; ChEntry::SIZE]) -> ChEntry {
 const _: () = assert!(core::mem::offset_of!(ChEntry, spill) == 48 && ChEntry::SIZE == 56);
 
 /// The 56 bytes of entry `e` at the generated offsets (06-ch-entry).
+#[inline]
 pub(super) fn encode(e: &ChEntry) -> [u8; ChEntry::SIZE] {
     let mut x = [0u8; ChEntry::SIZE];
-    let mut w = EntryWriter { b: &mut x, at: 0 };
-    w.put(&e.signature);
-    w.put(&e.copy.to_le_bytes());
-    w.put(&e.name.to_le_bytes());
-    w.put(&e.power.to_le_bytes());
-    w.put(&e.toughness.to_le_bytes());
-    w.put(&e.r#gen.to_le_bytes());
-    w.put(&e.changed.to_le_bytes());
-    for s in e.subtypes {
-        w.put(&s.to_le_bytes());
+    x[..16].copy_from_slice(&e.signature);
+    x[16..20].copy_from_slice(&e.copy.to_le_bytes());
+    x[20..24].copy_from_slice(&e.name.to_le_bytes());
+    x[24..26].copy_from_slice(&e.power.to_le_bytes());
+    x[26..28].copy_from_slice(&e.toughness.to_le_bytes());
+    x[28..30].copy_from_slice(&e.r#gen.to_le_bytes());
+    x[30..32].copy_from_slice(&e.changed.to_le_bytes());
+    for (dst, s) in x[32..48].as_chunks_mut::<2>().0.iter_mut().zip(e.subtypes) {
+        *dst = s.to_le_bytes();
     }
-    w.put(&e.spill.to_le_bytes());
-    w.put(&[
-        e.mana_value,
-        e.bits_controller,
-        e.flags,
-        e.text_map,
-        e.granted,
-        e.protection,
-    ]);
+    x[48..50].copy_from_slice(&e.spill.to_le_bytes());
+    x[50] = e.mana_value;
+    x[51] = e.bits_controller;
+    x[52] = e.flags;
+    x[53] = e.text_map;
+    x[54] = e.granted;
+    x[55] = e.protection;
     x
 }
 
@@ -187,19 +243,6 @@ pub(super) fn put_entry(b: &mut [u8], slot: usize, e: &ChEntry) {
         .and_then(|x| x.first_chunk_mut::<{ ChEntry::SIZE }>())
     {
         *x = encode(e);
-    }
-}
-
-struct EntryWriter<'a> {
-    b: &'a mut [u8],
-    at: usize,
-}
-impl EntryWriter<'_> {
-    fn put(&mut self, x: &[u8]) {
-        if let Some(d) = self.b.get_mut(self.at..self.at + x.len()) {
-            d.copy_from_slice(x);
-        }
-        self.at += x.len();
     }
 }
 

@@ -378,6 +378,7 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
 
 /// The `Replace` frame's handler: it poses the decider's choice, or, at the
 /// entry stage, the next "as this enters, choose ..." (CR 614.1c, 614.12).
+#[inline(never)]
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -414,6 +415,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// candidate (or carries an out-of-range or disallowed amount) is refused
 /// before anything is written (CR 615.7). ReplError maps
 /// to `BadFrame` (staging to a stall) until `StepError` carries it.
+#[inline(never)]
 pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,

@@ -104,6 +104,9 @@ group! {
     /// An ability a permanent gives to the spells cast keeps the permanent as
     /// its source instead of the spell (CR 113.7, 702.85a).
     GivenAbilitySourceIsTheGiver,
+    /// `MOVE_SET` with `Cause::Sacrifice` drops sacrificed members that a
+    /// replacement sent to another zone (CR 701.21a, 614.1a).
+    SacrificeBatchDropsRedirected,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -140,6 +143,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::UmbraAuraCountedInBatch, "umbra-aura-counted-in-batch"),
     (M::DestroyBatchDropsRedirected, "destroy-batch-drops-redirected"),
     (M::DiscardBatchDropsRedirected, "discard-batch-drops-redirected"),
+    (M::SacrificeBatchDropsRedirected, "sacrifice-batch-drops-redirected"),
     (M::GivenAbilitySourceIsTheGiver, "given-ability-source-is-the-giver"),
 ];
 
@@ -347,6 +351,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["113.7"],
         &["the-cascade-given-to-a-spell-has-that-spell-as-its-source"],
     ),
+    (
+        M::SacrificeBatchDropsRedirected,
+        &["614.1a"],
+        &["a-real-upkeep-sacrifice-of-an-artifact-shuffled-away-still-counts"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -383,5 +392,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::UmbraAuraCountedInBatch, "gx-core::replace::regen"),
     (M::DestroyBatchDropsRedirected, "gx-core::exec::sets"),
     (M::DiscardBatchDropsRedirected, "gx-core::exec::sets"),
+    (M::SacrificeBatchDropsRedirected, "gx-core::exec::sets"),
     (M::GivenAbilitySourceIsTheGiver, "gx-core::trigger::observe"),
 ];

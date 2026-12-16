@@ -549,8 +549,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("Token") if crate::toggle::on("token-filter-matches-none") => nothing(),
         Some("Token") => Filter::Token,
         Some("Tapped") => Filter::Tapped,
-        // CR 700.10: "that was activated this turn".
-        Some("History") if super::transform::activated(v) => Filter::ActivatedThisTurn,
+        // CR 700.10, 702.51c: object-history filters ("activated this turn", "convoked it").
+        Some("History") if let Some(f) = super::transform::history(v) => f,
         // CR 700.9: a counter, an Equipment, or its controller's Aura on it.
         Some("Modified") => Filter::Modified,
         Some("Attacking") => Filter::Attacking,

@@ -90,7 +90,8 @@ fn a_gate_on_a_type_change_refuses() {
 }
 
 /// CR 613.4: power is final only after layer 7, so a gate that reads it
-/// refuses; so does a tapped test, which no gate refresh follows.
+/// refuses; so does a combat-status test, which no gate refresh follows. A
+/// tapped test compiles (CR 110.5): the layer walk is run again when a status moves.
 #[test]
 fn a_gate_reading_power_or_status_refuses() {
     let power = Filter::Compare(Prop::Power, Cmp::Ge, Value::Fixed(4));
@@ -99,9 +100,10 @@ fn a_gate_reading_power_or_status_refuses() {
         Some("engine:static controls where reads")
     );
     assert_eq!(
-        compile(pump(), Filter::Tapped).err().as_deref(),
+        compile(pump(), Filter::Attacking).err().as_deref(),
         Some("engine:static controls where reads")
     );
+    assert!(compile(pump(), Filter::Tapped).is_ok());
 }
 
 /// The row of a gate whose whole filter is `f`.

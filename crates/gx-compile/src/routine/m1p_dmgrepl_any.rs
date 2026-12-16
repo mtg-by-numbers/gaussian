@@ -178,6 +178,7 @@ fn left_source(f: &Filter) -> Result<(), Refusal> {
         | Filter::AttackedControllerThisCombat
         | Filter::Counters { .. }
         | Filter::DealtDamageToControllerBySource
+        | Filter::ConvokedSource
         | Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn

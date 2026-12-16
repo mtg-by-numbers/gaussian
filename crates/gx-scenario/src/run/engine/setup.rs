@@ -87,7 +87,7 @@ impl<G: Layout> Game<G> {
             viewed: vec![0u8; G::BLOB_BYTES].into_boxed_slice(),
             deferred: 0,
             pending_scry_bottom: None,
-            initial_passes: 0,
+            initial: (0, 0),
             auto_flex: false,
         }
     }
@@ -271,7 +271,7 @@ impl<G: Layout> Game<G> {
                 return Err(at(0)(refused("priority passed count past live seats")));
             }
             self.g.regions().header.seat_fields[3] = p;
-            self.initial_passes = passed;
+            self.initial.0 = passed;
             self.touched(None, None, facet::TURN | facet::CONTROL);
         }
         Ok(())

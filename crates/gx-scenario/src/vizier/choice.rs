@@ -694,6 +694,7 @@ impl Driver<'_> {
         for item in items {
             self.apply(by, Verb::Choose, vec![item])?;
         }
+        self.close_cost_stage(by, false)?;
         if self.cost_stage_pending()? {
             return Err(Refusal::illegal("incomplete cost payment"));
         }

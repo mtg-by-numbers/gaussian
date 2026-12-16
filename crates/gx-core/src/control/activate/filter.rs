@@ -263,7 +263,7 @@ fn refuted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             p.seat,
             (skip, lost, p.bar.outer_reserved()),
             (of.2, 0),
-            (&mut kept.s, None),
+            (&mut kept.s, None, None),
         )?;
         kept.whole = approx == cx.env.mana_approx;
         kept.of = Some(of);
@@ -391,7 +391,7 @@ impl After {
             p.seat,
             without,
             (life_cost(ab), 0),
-            (&mut to.s, None),
+            (&mut to.s, None, None),
         )?;
         let prog = cx.env.derive.prog;
         for &(fs, fi) in floated {

@@ -46,6 +46,15 @@ pub struct Ready {
     burn: u8,
 }
 
+impl Ready {
+    /// Whether [`open`] spends a per-turn play-permission allowance (`LinkSet`),
+    /// which may stall on link-table capacity.
+    #[inline(always)]
+    pub(in crate::control) fn burns(&self) -> bool {
+        self.burn != 0
+    }
+}
+
 /// [`begin`]'s checks, writing nothing: every refusal of [`begin`] that is
 /// not a capacity one happens here.
 pub fn prepare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

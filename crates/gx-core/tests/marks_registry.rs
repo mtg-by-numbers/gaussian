@@ -114,6 +114,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "mirror of link::DAMAGE_PAIR (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
     (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7F77",
+        "mirror of link::CONVOKED (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
         "gx-core/src/control/activate/costs/loyalty.rs",
         "0x7FFF",
         "mask of the routine field in a once-each-turn key, not an id",
@@ -494,7 +499,7 @@ const NOT_SWEPT: &[(u16, &str)] = &[
     (link::EXERT, "the untap step frees it"),
     (
         link::CONVOKED,
-        "owned by the spell, read as it enters; a full pool reclaims it once the spell is gone",
+        "owned by the spell and carried onto the permanent it becomes; a full pool reclaims dead rows once its owner is gone",
     ),
     (
         link::FORETOLD,

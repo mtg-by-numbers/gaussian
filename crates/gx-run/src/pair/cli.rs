@@ -45,7 +45,8 @@ usage: pair --candidate NAME --field NAME --seeds A..B --commit SHA
                     (capacity stall, error or halt), engine_errors (error or
                     halt: listed with list, seed and rotation, and the exit
                     status is 1), capacity_stalled (games with a capacity
-                    stall, D6 and D9) and allocs. Counts the process: not in a batch
+                    stall, D6 and D9), allocs and max_turn_choices (the most real
+                    choices one turn of any game had, CR 733.3). Counts the process: not in a batch
   --rotations N     rotations per seed, 1..=S (default S, the game's seats)
   --game-seats S    seats in the game, 2..=4 (default 4): the first S fixed decks,
                     or S stems of --decks; S rotations; nulls 1/S and (S+1)/2

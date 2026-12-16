@@ -174,13 +174,8 @@ fn optional(a: &Value) -> Result<Effect, Refusal> {
         Some(super::filter::player_ref(d).map_err(|_| shape("optional decider"))?)
     };
     let mut steps = effects(field(a, "body"))?;
-    // CR 121.2, 608.2d: "may draw up to N" is the one question with the answers
-    // 0 to N: 0 is the refusal, so no yes-or-no question comes before it.
-    if let [Effect::DrawUpTo { player, .. }] = steps.as_slice()
-        && *player == who.unwrap_or(PlayerRef::You)
-        && let Some(draw) = steps.pop()
-    {
-        return Ok(draw);
+    if let Some(one) = super::picks::up_to(who, &mut steps) {
+        return Ok(one);
     }
     Ok(match who {
         None => Effect::May(steps),

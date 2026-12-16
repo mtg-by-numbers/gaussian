@@ -47,17 +47,25 @@ fn fused_colours_first_half(
 /// a control effect away from it: one byte test per walked slot, 0 in a game
 /// with no control change. `sizes` is [`sizes_live`] of `f` and `prog`,
 /// asked once per walk rather than once per slot.
-pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize, sizes: bool) -> ChEntry {
-    let mut e = ChEntry::ZERO;
+/// Writes layer 0 of slot `si` directly into `e`, avoiding a 56-byte return copy.
+#[inline]
+pub(super) fn write_base(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    si: usize,
+    sizes: bool,
+    e: &mut ChEntry,
+) {
+    *e = ChEntry::ZERO;
     let Some(slot) = f.slots.get(si) else {
-        return e;
+        return;
     };
     if slot.zone == zone::NONE {
-        return e;
+        return;
     }
     let (mut face, copy) = copy::layer0_of(f, prog, slot);
     if copy_val::patch(copy) != 0 {
-        copy::apply_patch_face(prog, f.patches, copy, &mut face, Some(&mut e));
+        copy::apply_patch_face(prog, f.patches, copy, &mut face, Some(e));
     }
     // Test-only wrong engines (CR 200.3, 205.2c): a token reads no colour, or
     // no card type.
@@ -125,7 +133,6 @@ pub(super) fn base(f: &Facts<'_>, prog: &dyn Program, si: usize, sizes: bool) ->
     e.mana_value = stack_mana_value(face.mana_value, slot, zb, prog, copy);
     e.copy = copy;
     e.set_controller(ctl);
-    e
 }
 
 /// Whether any object can carry a chosen size now (CR 208.2b, 614.12a): a

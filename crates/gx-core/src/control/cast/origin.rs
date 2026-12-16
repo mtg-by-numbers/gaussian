@@ -194,12 +194,9 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
 }
 
-/// [`list`] over one `memo`: the graveyard's cards with a casting record of
-/// the two graveyard permissions and the cards a resolving ability marked
-/// this turn ([`turn_permit`]), merged by slot so the codes ascend (a cast
-/// operand sorts by slot, then by mode; `cast::faces::arg`). Within one slot
-/// the modes ascend too: flashback (8), a yard permission (9), this turn's
-/// (10), and a static play permission's (13 to 15, [`top_permit`]).
+/// [`list`] over one `memo`: graveyard casting records, turn/exile permits,
+/// and static play permits merged by slot (ascending modes 8, 9, 10, 13..=15).
+#[inline(never)]
 fn others<
     J: Journal,
     L: FullLog + ?Sized,

@@ -63,11 +63,16 @@ pub(super) fn seed_walk(
     for si in derive::members(set) {
         count += 1;
         if let Some(x) = r.work.walk.get_mut(si) {
-            *x = base::base(r.facts, r.prog, si, sizes);
+            base::write_base(r.facts, r.prog, si, sizes, x);
         }
     }
+    let mut last_src = usize::MAX;
     for i in 0..n_entries {
         let src = ce::src_at(r.parts.ce_entries, i) as u16 as usize;
+        if src == last_src {
+            continue;
+        }
+        last_src = src;
         if src < hi
             && !derive::has(set, src)
             && let Some(x) = r.work.walk.get_mut(src)
