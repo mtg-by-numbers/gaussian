@@ -11,6 +11,9 @@ const BRUTE4: &str = "3191c6ca-4d25-4ba3-bfe1-4aeab1295573"; // 4/4 vanilla
 const GUARD13: &str = "0a1a0911-dcd5-4a2f-8deb-abb5b273b0fb"; // 1/3 vanilla
 const TRAMPLER6: &str = "e4c96980-31ed-494e-89db-c0a0f1fd23fd"; // 6/5 trample
 const FS_TRAMPLER64: &str = "53390f91-a159-482f-9f64-f5adc812680b"; // 6/4 first strike, trample
+const BANDER13: &str = "543af1f4-f93f-4c7f-a067-ad2db599a4ae"; // 1/3 banding
+const BANDER23: &str = "1c6c1604-0724-40b1-9df6-71e57e5063c9"; // 2/3 banding
+const FS_BANDER11: &str = "5556a897-8947-4b78-81ce-a829508a4f11"; // 1/1 first strike, banding
 
 fn run_once(state: &str, actions: &str) -> (Code, String) {
     let src = format!(
@@ -190,17 +193,58 @@ fn multi_attacker_first_strike_hold_and_refusals() {
         "turn.step = combat_damage; combat.present = true",
     );
 
-    let plain = board(&[(BRUTE4, "atk", "A"), (BEAR, "blk", "B")]);
-    fail(
+    let plain = board(&[(BRUTE4, "atk", "A"), (BEAR, "blk", "B"), (BEAR, "idle", "A")]);
+    ok(
         &plain,
         &step("$atk", "$blk -> $atk", &asgn("B", "$blk", "[$atk: 2]")),
-        Code::Unsupported,
-        "action:assign-blocker",
+        "$atk.damage = 2; $blk.zone = B.graveyard; turn.phase = postcombat_main",
     );
     fail(
         &plain,
         &step("$atk", "$blk -> $atk", &asgn("A", "$atk", "[B: 4]")),
+        Code::Illegal,
+        "player not recipient",
+    );
+    fail(
+        &plain,
+        &step("$atk", "$blk -> $atk", &asgn("A", "$idle", "[B: 2]")),
         Code::Unsupported,
         "action:assign-unasked",
     );
+}
+
+#[test]
+fn banding_blocker_division_and_forced_band_assignments() {
+    if gx_front::ogram::default_dir().is_none() {
+        return;
+    }
+    let band = |atk: &str, blk: &str, tail: &str| {
+        format!("A attack [{atk}] at B band [{atk}] hold;\nB block [{blk}];\n{tail}")
+    };
+
+    // CR 702.22k (active player divides blocker damage) + 702.22j (defender assigns banders).
+    let st = board(&[(BANDER23, "b", "A"), (BEAR, "a", "A"), (BANDER13, "blk", "B")]);
+    let go = |tail: &str| band("$b, $a", "$blk -> $a", tail);
+    let ok_tail = format!(
+        "{}\n{}\n{}",
+        asgn("A", "$blk", "[$b: 1, $a: 0]"),
+        asgn("B", "$b", "[$blk: 2]"),
+        asgn("B", "$a", "[$blk: 2]"),
+    );
+    ok(&st, &go(&ok_tail), "$b.damage = 1; $a.damage = 0; $blk.zone = B.graveyard; turn.phase = postcombat_main");
+    fail(&st, &go(&asgn("B", "$blk", "[$b: 1, $a: 0]")), Code::Illegal, "");
+    let bad_forced = format!("{}\n{}", asgn("A", "$blk", "[$b: 1, $a: 0]"), asgn("A", "$b", "[$blk: 2]"));
+    fail(&st, &go(&bad_forced), Code::Illegal, "");
+
+    // CR 510.4 + 702.22j + 702.22k: first-strike forced assignment before regular blocker division.
+    let fs = board(&[(FS_BANDER11, "fs", "A"), (BEAR, "a", "A"), (BANDER13, "blk", "B")]);
+    let go_fs = |tail: &str| band("$fs, $a", "$blk -> $a", tail);
+    let fs_tail = format!(
+        "{}\n{}\n{}",
+        asgn("B", "$fs", "[$blk: 1]"),
+        asgn("A", "$blk", "[$fs: 1, $a: 0]"),
+        asgn("B", "$a", "[$blk: 2]"),
+    );
+    ok(&fs, &go_fs(&fs_tail), "$fs.zone = A.graveyard; $a.damage = 0; $blk.zone = B.graveyard; turn.phase = postcombat_main");
+    fail(&fs, &go_fs(&asgn("A", "$fs", "[$blk: 1]")), Code::Illegal, "");
 }
