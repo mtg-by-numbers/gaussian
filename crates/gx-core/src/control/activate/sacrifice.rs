@@ -439,6 +439,46 @@ pub(crate) fn try_first_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     try_first_extra(cx, seat, bar, &total.wide(), admit, true)
 }
 
+fn lazy_base<'b, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    base: &'b mut Option<Supply>,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    bar: Bar,
+    all: &[u32; 2 * super::SLOT_WORDS],
+) -> Result<&'b mut Supply, StepError> {
+    match base {
+        Some(sup) => Ok(sup),
+        None => {
+            let mut sup = Supply::of([0; gx_state::event::mana::CELLS]);
+            try_potential_into_without(cx, seat, ([bar.reserved(), None], Some(all)), &mut sup)?;
+            Ok(base.insert(sup))
+        }
+    }
+}
+
+fn free_slot_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    free_slot: &mut Option<(u16, Supply)>,
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    bar: Bar,
+    all: &[u32; 2 * super::SLOT_WORDS],
+) -> Result<Supply, StepError> {
+    if let Some((s, sup)) = *free_slot
+        && s == slot
+    {
+        return Ok(sup);
+    }
+    let mut sup = Supply::of([0; gx_state::event::mana::CELLS]);
+    try_potential_into_without_life(
+        cx,
+        seat,
+        ([Some(slot), bar.reserved()], Some(all)),
+        (u32::MAX, 0),
+        (&mut sup, None),
+    )?;
+    Ok(free_slot.insert((slot, sup)).1)
+}
+
 fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -451,10 +491,9 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // Every source's sacrificing abilities, no `{T}` ones.
     let mut all = [0u32; 2 * super::SLOT_WORDS];
     all[..super::SLOT_WORDS].fill(u32::MAX);
-    let mut base = Supply::of([0; gx_state::event::mana::CELLS]);
-    // What the sources that cost nothing make; a painful source is first taken for a type this
-    // leaves short, since one that adds a type already covered loses life for nothing (CR 119.4).
-    try_potential_into_without(cx, seat, ([bar.reserved(), None], Some(&all)), &mut base)?;
+    // Computed lazily on the first ready matching source: boards with no
+    // life-cost or self-sacrificing mana abilities skip the full-board walk.
+    let mut base: Option<Supply> = None;
     let mut cache = SacCache::new(admit, None);
     let mut free_slot: Option<(u16, Supply)> = None;
     let (mut closes, mut needed, mut short) = (None, None, None);
@@ -487,27 +526,15 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             }
             let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
             let pays = if life_only {
-                let mut s = match free_slot {
-                    Some((s, sup)) if s == slot => sup,
-                    _ => {
-                        let mut sup = Supply::of([0; gx_state::event::mana::CELLS]);
-                        try_potential_into_without_life(
-                            cx,
-                            seat,
-                            ([Some(slot), bar.reserved()], Some(&all)),
-                            (u32::MAX, 0),
-                            (&mut sup, None),
-                        )?;
-                        free_slot.insert((slot, sup)).1
-                    }
-                };
+                let mut s = free_slot_supply(&mut free_slot, cx, (seat, slot), bar, &all)?;
                 merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
                 mana::pays(&s, total, admit)
             } else {
-                let kept = base.cells;
-                merge_all(cx, &mut base.cells, &ab, seat, Some(slot), src);
-                let ok = mana::pays(&base, total, admit);
-                base.cells = kept;
+                let b = lazy_base(&mut base, cx, seat, bar, &all)?;
+                let kept = b.cells;
+                merge_all(cx, &mut b.cells, &ab, seat, Some(slot), src);
+                let ok = mana::pays(b, total, admit);
+                b.cells = kept;
                 ok
             };
             if pays {
@@ -515,11 +542,12 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 return Ok(false);
             }
             let useful = |cells| crate::control::cast::autopay::useful(cells, total, mask, admit);
-            // `short` implies `needed`'s test: the pool is part of the free supply.
-            let (want_needed, want_short) = (
-                needed.is_none() && useful(&pool),
-                life_only && short.is_none() && useful(&base.cells),
-            );
+            let want_needed = needed.is_none() && useful(&pool);
+            let want_short = if life_only && short.is_none() {
+                useful(&lazy_base(&mut base, cx, seat, bar, &all)?.cells)
+            } else {
+                false
+            };
             if (want_needed || want_short)
                 && cache.keeps_payable(cx, seat, slot, &bar, &ab, total)?
             {

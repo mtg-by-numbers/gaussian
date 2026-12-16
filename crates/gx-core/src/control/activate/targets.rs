@@ -71,6 +71,19 @@ pub(super) fn ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if ab.effect.timing == Timing::Sorcery && !sorcery_now(cx.g, seat) {
         return false;
     }
+    // CR 107.3a, 602.2b: a leg that compares with X needs an X some object pays with.
+    if super::xcost::reads_x(ab) {
+        let src = cx.g.regions().slots.get(usize::from(slot)).map_or(0, |s| {
+            ObjRef {
+                slot,
+                incarnation: s.incarnation,
+            }
+            .to_u32()
+        });
+        if !super::xcost::ready(cx, (seat, slot, src), ab) {
+            return false;
+        }
+    }
     if ab.effect.targets.is_empty() {
         return true;
     }

@@ -36,6 +36,7 @@ mod regen;
 mod rider;
 mod shield;
 mod source;
+mod tokens;
 pub(crate) mod unearth;
 mod values;
 mod zone_redirect;
@@ -109,9 +110,6 @@ pub enum ReplError {
     Derive(DeriveError),
     /// A chosen entry is not a candidate.
     NotCandidate(u16),
-    /// `routine::REPEAT` met a `Cause::Create` row: staged creations carry
-    /// a pre-picked slot, so copying the row would collide at fold time.
-    RepeatCreate,
     /// An entry choice switched on a counter grant while a replacement of
     /// entering counters is in play. The second pass puts those counters in
     /// after the stage that applies it, so it refuses the pair by name rather
@@ -399,15 +397,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             }
             result::MODIFIED
         }
-        routine::REPEAT => {
-            if ev.event_kind() == Some(K::ZoneMove) && ev.cause == Cause::Create as u8 {
-                return Err(ReplError::RepeatCreate);
-            }
-            for _ in 1..arg.max(1) {
-                rows.insert_child(at, ev)?;
-            }
-            result::INSTEAD
-        }
+        routine::REPEAT => tokens::repeat(g, rows, at, arg)?,
         routine::COUNTER_INSTEAD => counters::remove_instead(rows, at, arg)?,
         routine::ZONE_REPL => zone_redirect::rewrite(g, rows, at, arg)?,
         routine::GAIN_INSTEAD => {

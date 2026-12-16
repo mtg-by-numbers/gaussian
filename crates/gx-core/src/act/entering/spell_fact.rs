@@ -41,6 +41,19 @@ pub(super) fn read<G: EmitStore + ?Sized>(
             let n = crate::mana::spent::read(g, None, obj, c.value as u8);
             Some(u16::try_from(n).unwrap_or(u16::MAX))
         }
+        // CR 702.51c, 614.1c: the creatures that convoked the spell, times
+        // the factor `c.value` holds; a permanent not cast reads 0.
+        counted::CONVOKED => {
+            let n = if created {
+                0
+            } else if gx_state::mutant::on("convoked-reads-every-tapped") {
+                // Wrong engine: every tapped permanent its controller has.
+                tapped_of(g, si)
+            } else {
+                crate::marks::link_value(g, ev.a, crate::marks::link::CONVOKED)
+            };
+            Some(n.saturating_mul(c.value as u16))
+        }
         counted::OPP_DAMAGE => {
             let ctl = if created {
                 super::create_owner(ev)
@@ -72,4 +85,23 @@ fn opp_damage<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> u16 {
         };
     }
     u16::try_from(total).unwrap_or(u16::MAX)
+}
+
+/// The tapped permanents controlled by the controller of slot `si` (the wrong
+/// engine's read of "the creatures that convoked it", CR 702.51c).
+fn tapped_of<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> u16 {
+    let r = g.regions();
+    let ctl = r.slots.get(si).map_or(0, |s| s.controller());
+    let n = r
+        .slots
+        .iter()
+        .enumerate()
+        .filter(|&(i, s)| {
+            i != si
+                && s.controller() == ctl
+                && s.zone == gx_state::zone::battlefield(r.n)
+                && s.status & gx_state::zone::status::TAPPED != 0
+        })
+        .count();
+    u16::try_from(n).unwrap_or(u16::MAX)
 }

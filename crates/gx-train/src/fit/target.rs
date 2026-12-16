@@ -1,8 +1,95 @@
-//! Per-seat value targets and completed-Q policy targets shared by `mlp/1`
-//! and `attn/1` (`#4176`).
+//! Per-seat value targets (including truncated `TD(lambda, K)`) and
+//! completed-Q policy targets shared by `mlp/1`, `mlp/2` and `attn/1` (`#4176`).
+
+use core::borrow::Borrow;
 
 use crate::corpus::Record;
-use crate::fit::Value;
+
+/// Default eligibility decay `lambda` for [`Value::Td`].
+pub const TD_LAMBDA: f32 = 0.7;
+/// Default lookahead horizon `K` (game decisions) for [`Value::Td`].
+pub const TD_HORIZON: u32 = 8;
+
+/// What the value head is trained toward.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Value {
+    /// The game's final shares.
+    Outcome,
+    /// The search's root value per seat.
+    Root,
+    /// `w` of the final shares and `1 - w` of the root value; one alone
+    /// where the other has nothing to normalise.
+    Mix(f32),
+    /// Truncated `TD(lambda, horizon)` over future decisions' root values
+    /// within the same game, anchored to the game's terminal outcome shares
+    /// beyond the end of the game.
+    Td {
+        /// Eligibility decay `lambda` in `0..=1` (default `0.7`).
+        lambda: f32,
+        /// Lookahead horizon `K >= 1` in game decisions (default `8`).
+        horizon: u32,
+    },
+}
+
+impl Value {
+    /// [`Value::Td`] with defaults (`lambda = 0.7`, `horizon = 8`).
+    pub const fn td() -> Value {
+        Value::Td {
+            lambda: TD_LAMBDA,
+            horizon: TD_HORIZON,
+        }
+    }
+
+    /// `outcome`, `root`, `mix:W` (`W` in `0..=1`), or `td[:LAMBDA[:K]]`
+    /// (`LAMBDA` in `0..=1`, `K >= 1`).
+    pub fn parse(s: &str) -> Option<Value> {
+        match s {
+            "outcome" => Some(Value::Outcome),
+            "root" => Some(Value::Root),
+            "td" => Some(Value::td()),
+            _ => {
+                if let Some(rest) = s.strip_prefix("mix:") {
+                    let w: f32 = rest.parse().ok()?;
+                    return (w.is_finite() && (0.0..=1.0).contains(&w)).then_some(Value::Mix(w));
+                }
+                let mut it = s.strip_prefix("td:")?.split(':');
+                let lambda: f32 = it.next()?.parse().ok()?;
+                if !lambda.is_finite() || !(0.0..=1.0).contains(&lambda) {
+                    return None;
+                }
+                let horizon = match (it.next(), it.next()) {
+                    (None, _) => TD_HORIZON,
+                    (Some(k), None) => k.parse::<u32>().ok().filter(|&h| h >= 1)?,
+                    _ => return None,
+                };
+                Some(Value::Td { lambda, horizon })
+            }
+        }
+    }
+
+    /// Converts an `attn` root-value blend weight (`0` = outcome, `1` = root) into [`Value`].
+    pub fn from_root_mix(val_mix: f32) -> Value {
+        let r = val_mix.clamp(0.0, 1.0);
+        if r <= 0.0 {
+            Value::Outcome
+        } else if r >= 1.0 {
+            Value::Root
+        } else {
+            Value::Mix(1.0 - r)
+        }
+    }
+}
+
+impl core::fmt::Display for Value {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match *self {
+            Value::Outcome => write!(f, "outcome"),
+            Value::Root => write!(f, "root"),
+            Value::Mix(w) => write!(f, "mix:{w}"),
+            Value::Td { lambda, horizon } => write!(f, "td:{lambda}:{horizon}"),
+        }
+    }
+}
 
 /// Default visit offset `c_visit` for [`Policy::CompletedQ`].
 pub const COMPLETED_Q_VISIT: f32 = 50.0;
@@ -94,6 +181,11 @@ pub fn outcome_target(r: &Record, m: usize, abs_at: impl Fn(usize) -> usize) -> 
 }
 
 /// Per-seat value target over `m` seat rows under `value`, rotated via `abs_at`.
+///
+/// For [`Value::Td`], multi-decision trajectories use [`td_game_targets`] and
+/// [`project_seats`]; on a single isolated record (`T = 1`), `TD(lambda, K)`
+/// reduces to the terminal outcome shares (falling back to root value when
+/// terminal shares are absent).
 pub fn value_target(
     r: &Record,
     m: usize,
@@ -126,7 +218,122 @@ pub fn value_target(
             }
             (o, q) => o.or(q),
         },
+        Value::Td { .. } => {
+            if r.is_no_winner() {
+                root()
+            } else {
+                outcome().or_else(root)
+            }
+        }
     }
+}
+
+/// Normalised non-negative `root` distribution over absolute seats `0..seats`.
+fn abs_root(r: &Record, seats: usize, one: u64, root_leaf_weight: f32) -> Option<Vec<f64>> {
+    let unleafed;
+    let src = if root_leaf_weight > 0.0 {
+        unleafed = unleaf(r, one, root_leaf_weight);
+        &unleafed.root
+    } else {
+        &r.root
+    };
+    let raw: Vec<f64> = (0..seats)
+        .map(|s| src.get(s).map_or(0.0, |&v| v.max(0) as f64))
+        .collect();
+    let sum: f64 = raw.iter().sum();
+    (sum > 0.0).then(|| raw.into_iter().map(|x| x / sum).collect())
+}
+
+/// Normalised terminal outcome distribution over absolute seats `0..seats`.
+fn abs_outcome(r: &Record, seats: usize) -> Option<Vec<f64>> {
+    if r.is_no_winner() {
+        return None;
+    }
+    let raw: Vec<f64> = (0..seats)
+        .map(|s| r.shares.get(s).map_or(0.0, |&v| v as f64))
+        .collect();
+    let sum: f64 = raw.iter().sum();
+    (sum > 0.0).then(|| raw.into_iter().map(|x| x / sum).collect())
+}
+
+fn add_weighted(acc: &mut [f64], w_sum: &mut f64, w: f64, src: Option<&[f64]>) {
+    if w <= 0.0 {
+        return;
+    }
+    let Some(v) = src else {
+        return;
+    };
+    for (a, &x) in acc.iter_mut().zip(v) {
+        *a += w * x;
+    }
+    *w_sum += w;
+}
+
+/// Truncated `TD(lambda, horizon)` targets in absolute seat order for a single
+/// game (`G_t = (1-lam) * sum_{n=1..=K} lam^{n-1} r_{t+n} + lam^K r_{t+K+1}`,
+/// with `r_u` the normalised non-negative root distribution for `u < T` and
+/// terminal shares `z` — or last valid root distribution — for `u >= T`).
+/// Missing/zero intermediate `root` steps are skipped and renormalised.
+pub fn td_game_targets<R: Borrow<Record>>(
+    game: &[R],
+    seats: usize,
+    one: u64,
+    root_leaf_weight: f32,
+    (lambda, horizon): (f32, u32),
+) -> Vec<Option<Vec<f64>>> {
+    let t_len = game.len();
+    if t_len == 0 || seats == 0 {
+        return vec![None; t_len];
+    }
+    let lam = if lambda.is_finite() {
+        f64::from(lambda).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let k = horizon.max(1) as usize;
+    let rv: Vec<Option<Vec<f64>>> = game
+        .iter()
+        .map(|r| abs_root(r.borrow(), seats, one, root_leaf_weight))
+        .collect();
+    let oc = abs_outcome(game[0].borrow(), seats);
+    let tail = oc
+        .as_deref()
+        .or_else(|| rv.iter().rev().find_map(|x| x.as_deref()));
+
+    (0..t_len)
+        .map(|t| {
+            let m_in = t_len - 1 - t;
+            let mut acc = vec![0.0f64; seats];
+            let (mut w_sum, mut pow) = (0.0f64, 1.0f64);
+            for n in 1..=m_in.min(k) {
+                let w = (1.0 - lam) * pow;
+                pow *= lam;
+                add_weighted(&mut acc, &mut w_sum, w, rv[t + n].as_deref());
+            }
+            let tail_src = if m_in > k {
+                rv[t + k + 1].as_deref()
+            } else {
+                tail
+            };
+            add_weighted(&mut acc, &mut w_sum, pow, tail_src);
+            let sum: f64 = acc.iter().sum();
+            if w_sum > 0.0 && sum > 0.0 {
+                acc.iter_mut().for_each(|x| *x /= sum);
+                Some(acc)
+            } else {
+                oc.clone().or_else(|| rv[t].clone())
+            }
+        })
+        .collect()
+}
+
+/// Projects an absolute-seat probability vector `abs` onto `m` viewer-relative
+/// seat rows via `abs_at`, renormalising over the present rows.
+pub fn project_seats(abs: &[f64], m: usize, abs_at: impl Fn(usize) -> usize) -> Option<Vec<f32>> {
+    let raw: Vec<f64> = (0..m)
+        .map(|row| abs.get(abs_at(row)).copied().unwrap_or(0.0).max(0.0))
+        .collect();
+    norm(&raw)
 }
 
 /// `r` with its root value taken back through a net leaf's softmax.

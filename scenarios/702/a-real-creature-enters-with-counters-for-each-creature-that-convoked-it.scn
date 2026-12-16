@@ -1,0 +1,48 @@
+# CR 702.51c: a creature tapped to pay for a spell with convoke has convoked it,
+# and a permanent that entered from that spell reads them: "two +1/+1 counters
+# for each creature that convoked it". A real 6/6 is cast with three creatures
+# tapped for it and two other creatures already tapped that did not: it
+# enters with six counters, not ten.
+scenario a-real-creature-enters-with-counters-for-each-creature-that-convoked-it
+cites 702.51 702.51c
+source cr-rule 702.51c
+seats 4
+format commander
+tag keyword convoke counter entry oracle
+def "Convoke Dinosaur" oracle 3fe95820-cd7f-4f28-82bf-eb4350ea4179
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Convoke Dinosaur" as @dino
+card p1 battlefield "Ash Bear" as @c1
+card p1 battlefield "Ash Bear" as @c2
+card p1 battlefield "Ash Bear" as @c3
+card p1 battlefield "Ash Bear" as @idle tapped
+card p1 battlefield "Ash Bear" as @idle2 tapped
+mana p1 {G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @dino
+p1 convoke
+p1 choose @c1
+p1 choose @c2
+p1 choose @c3
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @c1
+tapped @c2
+tapped @c3
+zone @dino battlefield
+new-object @dino
+counter @dino +1/+1 6
+stats @dino 12 12

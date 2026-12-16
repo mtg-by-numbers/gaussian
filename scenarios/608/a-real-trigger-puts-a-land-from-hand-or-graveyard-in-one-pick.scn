@@ -1,0 +1,58 @@
+# Four seats. A real creature (Oracle id ffcffad7-6c33-4265-82c9-04045fdf371b) triggers whenever a
+# creature with a -1/-1 counter on it dies: its controller may put a land card from their hand or
+# graveyard onto the battlefield tapped. The text names two zones, so the choice is one pick list over
+# both (CR 608.2d, 400.3); the cards of other players' zones and the controller's nonland cards
+# are not offered. A wrong engine that offers only the hand has no graveyard land to pick.
+scenario a-real-trigger-puts-a-land-from-hand-or-graveyard-in-one-pick
+cites 608.2d
+source cr-rule 608.2d
+seats 4
+format commander
+tag choice oracle multiplayer
+def "Grave Warden" oracle ffcffad7-6c33-4265-82c9-04045fdf371b
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Plain Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Grave Warden" as @warden
+card p3 battlefield "Plain Bear" as @victim counter -1/-1 1
+card p1 hand "Blue Shore" as @handland
+card p1 hand "Plain Bear" as @handbear
+card p1 graveyard "Blue Shore" as @yardland
+card p1 graveyard "Plain Bear" as @yardbear
+card p2 hand "Blue Shore" as @theirhand
+card p2 graveyard "Blue Shore" as @theirs
+card p3 graveyard "Blue Shore" as @thirds
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @victim
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @victim graveyard
+decision p1 choose
+offered choose @handland
+offered choose @yardland
+not-offered choose @handbear
+not-offered choose @yardbear
+not-offered choose @theirhand
+not-offered choose @theirs
+not-offered choose @thirds
+
+[actions]
+p1 choose @yardland
+
+[expect]
+zone @yardland battlefield
+tapped @yardland
+zone @handland hand
+zone @theirs graveyard

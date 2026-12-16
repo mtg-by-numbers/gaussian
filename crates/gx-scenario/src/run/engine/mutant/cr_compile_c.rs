@@ -180,12 +180,24 @@ group! {
     /// A real card's chosen pile is treated as one object: one card of it goes to the hand
     /// and the rest of the pile goes with the other pile (wrong, CR 700.3b).
     PileIsOneObject,
+    /// A real card's set of another zone, separated into two piles, has its controller
+    /// choose the pile instead of the player the card names (wrong, CR 700.3).
+    PileSetYouChoose,
+    /// A real card's two piles of a set of another zone are not cut apart: the other pile
+    /// keeps the cards the first holds (wrong, CR 700.3a).
+    PileSetOverlap,
+    /// A real card's chosen pile of a set of another zone is treated as one object: only
+    /// its first card takes the chosen pile's fate (wrong, CR 700.3b).
+    PileSetIsOneObject,
     /// A delayed trigger over the token its creating ability made holds
     /// nothing, so the token is never sacrificed (wrong, CR 603.7c).
     HeldCreatedEmpty,
     /// A delayed trigger over the card its Aura became holds nothing, so the
     /// card is never returned (wrong, CR 603.7c, 400.7).
     HeldSourceCardEmpty,
+    /// A real card's "put a land card from your hand or graveyard onto the
+    /// battlefield" offers the hand only (wrong, CR 608.2d, 400.3).
+    ChooseHandOrGraveHandOnly,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -434,6 +446,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-chosen-pile-moves-as-its-cards-not-as-one-object"],
     ),
     (
+        M::PileSetYouChoose,
+        &["700.3"],
+        &["the-player-a-card-names-chooses-which-pile-of-creatures-is-destroyed"],
+    ),
+    (
+        M::PileSetIsOneObject,
+        &["700.3b"],
+        &["every-creature-of-the-chosen-pile-is-destroyed-not-one-of-them"],
+    ),
+    (
+        M::PileSetOverlap,
+        &["700.3a"],
+        &["a-graveyard-card-is-in-exactly-one-pile-exiled-or-returned"],
+    ),
+    (
         M::PilesOverlap,
         &["700.3a"],
         &["every-revealed-card-is-in-exactly-one-pile-the-controller-did-not-take"],
@@ -447,6 +474,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::HeldSourceCardEmpty,
         &["603.7c"],
         &["a-real-aura-whose-host-died-returns-at-the-next-end-step"],
+    ),
+    (
+        M::ChooseHandOrGraveHandOnly,
+        &["608.2d"],
+        &["a-real-trigger-puts-a-land-from-hand-or-graveyard-in-one-pick"],
     ),
     (
         M::ChooseHostChooserOnly,
@@ -553,10 +585,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AttachAnyPicksOne, "gx-compile::routine::attach"),
     (M::PilesYouSeparate, "gx-compile::routine::piles"),
     (M::PilesOverlap, "gx-compile::routine::piles"),
+    (M::PileSetYouChoose, "gx-compile::routine::pile_set"),
+    (M::PileSetOverlap, "gx-compile::routine::pile_set"),
+    (M::PileSetIsOneObject, "gx-compile::routine::pile_set"),
     (M::PilesYouChoose, "gx-compile::routine::piles"),
     (M::PileIsOneObject, "gx-compile::routine::piles"),
     (M::HeldCreatedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSourceCardEmpty, "gx-compile::routine::delayed_trigger"),
+    (M::ChooseHandOrGraveHandOnly, "gx-compile::routine::put_from_hand"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -616,9 +652,13 @@ pub const fn toggle(m: M) -> &'static str {
         M::AttachAnyPicksOne => "attach-any-picks-one",
         M::PilesYouSeparate => "piles-you-separate",
         M::PilesOverlap => "piles-overlap",
+        M::PileSetYouChoose => "pile-set-you-choose",
+        M::PileSetOverlap => "pile-set-overlap",
+        M::PileSetIsOneObject => "pile-set-is-one-object",
         M::PilesYouChoose => "piles-you-choose",
         M::PileIsOneObject => "pile-is-one-object",
         M::HeldCreatedEmpty => "held-created-empty",
         M::HeldSourceCardEmpty => "held-source-card-empty",
+        M::ChooseHandOrGraveHandOnly => "choose-hand-or-grave-hand-only",
     }
 }

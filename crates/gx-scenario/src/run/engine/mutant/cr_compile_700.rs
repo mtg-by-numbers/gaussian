@@ -45,6 +45,12 @@ group! {
     /// "An opponent chooses one" lowers with the controller as the chooser,
     /// so the caster is asked for the mode (wrong, CR 700.2e).
     ModesByOtherForgotten,
+    /// "Whenever you face a dilemma" asks for no dilemma to be counted, so the
+    /// tally is never kept and the trigger is never heard (wrong, CR 700.17).
+    DilemmaCapForgotten,
+    /// A target that "was activated this turn" asks for no permanent to be
+    /// marked as an ability goes on the stack, so none ever is (wrong, CR 700.10).
+    ActivatedMarkForgotten,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -105,6 +111,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["700.2e"],
         &["a-real-opponent-chooses-the-mode-of-a-sorcery-that-the-caster-picks-the-player-for"],
     ),
+    (
+        M::DilemmaCapForgotten,
+        &["700.17"],
+        &["a-real-creature-grows-for-the-player-who-chooses-the-modes"],
+    ),
+    (
+        M::ActivatedMarkForgotten,
+        &["700.10"],
+        &["a-real-instant-reaches-only-a-planeswalker-that-was-activated"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -120,6 +136,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CreatureLeftAnyPermanent, "gx-front::lower::lanes::sb_draws"),
     (M::CreatureDiedAnyControl, "gx-front::lower::lanes::m1p_history"),
     (M::ModesByOtherForgotten, "gx-front::lower::modal"),
+    (M::DilemmaCapForgotten, "gx-compile::layout::trigger"),
+    (M::ActivatedMarkForgotten, "gx-compile::layout"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -136,5 +154,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::CreatureLeftAnyPermanent => "creature-left-any-permanent",
         M::CreatureDiedAnyControl => "creature-died-under-any-control",
         M::ModesByOtherForgotten => "modes-by-other-forgotten",
+        M::DilemmaCapForgotten => "dilemma-cap-forgotten",
+        M::ActivatedMarkForgotten => "activated-mark-forgotten",
     }
 }

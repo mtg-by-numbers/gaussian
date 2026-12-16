@@ -392,6 +392,10 @@ pub enum Filter {
     /// 509.2, 608.2h), using the blocker's last-known combat pairing when it
     /// has left the battlefield while the attacker remains blocked in combat.
     BlockedBy(ObjRef),
+    // #4971 (D-LABEL append)
+    /// An ability of the permanent was activated this turn (CR 700.10): a
+    /// mana ability is not counted yet, a loyalty ability is.
+    ActivatedThisTurn,
 }
 
 /// A keyword family a filter asks about that no signature bit holds, one fact

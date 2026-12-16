@@ -99,19 +99,34 @@ fn a_target_site_accepts_x_and_a_bare_site_refuses() {
     }
 }
 
-/// A cost leg, a static scope, a trigger subject and a combat filter have no
+/// A static scope, a trigger subject and a combat filter have no
 /// announcement of X: each refuses, whatever else the site fills.
 #[test]
 fn the_other_sites_still_refuse_x() {
     let f = creature_with(Prop::ManaValue, Cmp::Le);
     let all = fills::TARGET | fills::COST | fills::COMBAT | fills::ROUTINE;
-    for site in [Site::Cost, Site::Static, Site::TriggerSubject, Site::Combat] {
+    for site in [Site::Static, Site::TriggerSubject, Site::Combat] {
         assert_eq!(
             compile_with(&f, site, &Subtypes::default(), all).unwrap_err(),
             NUMBER,
             "{site:?}"
         );
     }
+}
+
+/// A cost leg reads the announced X (CR 107.3a, 602.2b): "sacrifice a creature
+/// with mana value X" compiles at the cost site and its filter asks for X; a site
+/// that fills no X ([`fills::CHOICE`]) refuses it.
+#[test]
+fn a_cost_leg_reads_the_announced_x() {
+    let f = creature_with(Prop::ManaValue, Cmp::Eq);
+    let st = Subtypes::default();
+    let leg = compile_with(&f, Site::Cost, &st, fills::COST).expect("cost");
+    assert!(leg.reads_x());
+    assert_eq!(
+        compile_with(&f, Site::Cost, &st, fills::CHOICE).unwrap_err(),
+        NUMBER
+    );
 }
 
 fn target_mv_x_or_less() -> Target {

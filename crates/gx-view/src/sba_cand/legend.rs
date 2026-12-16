@@ -56,6 +56,7 @@ pub(super) fn legend_groups(
     groups.fill(0);
     let cap = groups.len() / 4;
     let mut used = 0usize;
+    let mut has_dup = false;
     for si in field.slots() {
         let (key, is_world) = group_probe(f, v, si);
         world |= is_world;
@@ -75,8 +76,15 @@ pub(super) fn legend_groups(
             None => return Err(DeriveError::Capacity(ViewId::SbaCand)),
         };
         if let Some([n0, n1, c, k]) = groups.get_mut(4 * g..4 * g + 4) {
-            [*n0, *n1, *c, *k] = [name as u8, (name >> 8) as u8, ctl, k.saturating_add(1)];
+            let next = k.saturating_add(1);
+            if next >= 2 {
+                has_dup = true;
+            }
+            [*n0, *n1, *c, *k] = [name as u8, (name >> 8) as u8, ctl, next];
         }
+    }
+    if !has_dup {
+        return Ok(world);
     }
     for si in field.slots() {
         let Some(key) = legend_key(f, v, si) else {

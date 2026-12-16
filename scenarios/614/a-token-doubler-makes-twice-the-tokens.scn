@@ -1,0 +1,32 @@
+# A real enchantment (Oracle id 84dc94b2-95fb-4d53-aaa2-191cb645639f) makes
+# tokens under its controller twice as many (CR 614.1a): a real sorcery
+# (Oracle id 5b2364d7-a811-4595-a1b4-224c70555ffa) that creates two tokens makes four, each a new object (CR 111.1) owned and
+# controlled by the caster (CR 111.2).
+scenario a-token-doubler-makes-twice-the-tokens
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace token oracle
+def "Token Twinner" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "Stand-in Pair Maker" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+
+[setup]
+card p1 battlefield "Token Twinner" as @twin
+card p1 hand "Stand-in Pair Maker" as @muster
+mana p1 {W}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @muster
+p1 pass
+p2 pass
+
+[expect]
+zone @muster graveyard
+count p1 battlefield 5
+count p2 battlefield 0
+decision p1 priority main1

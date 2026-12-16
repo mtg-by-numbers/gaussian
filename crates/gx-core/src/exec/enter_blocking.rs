@@ -132,28 +132,45 @@ impl Exec<'_> {
         let Some((arow, _)) = attacker_row(g, atk) else {
             return Ok(());
         };
-        let blocked = g
+        // CR 702.22i: one member of an attacking band made blocked blocks the
+        // whole band; each member not yet blocked becomes blocked.
+        let (nr, seat) = (combat::n_rows(g), crate::control::step::active(g));
+        let band = g
             .regions()
             .combatants
             .get(arow)
-            .is_some_and(|c| c.flags & gx_state::event::emit::combat_flag::BLOCKED != 0);
-        if blocked {
-            return Ok(());
+            .map_or(0, |c| c.bits_band & 0xF);
+        // Engine point (CR 702.22i): the effect blocks the named member only.
+        let band = if gx_state::mutant::on("band-blocked-not-spread") {
+            0
+        } else {
+            band
+        };
+        for r in 0..nr {
+            let Some(m) = g.regions().combatants.get(r).copied() else {
+                continue;
+            };
+            let mate = r == arow || (band != 0 && m.bits_band & 0xF == band);
+            if !mate
+                || m.flags & combat_role::MASK != combat_role::ATTACKER
+                || m.flags & gx_state::event::emit::combat_flag::BLOCKED != 0
+            {
+                continue;
+            }
+            self.stage(
+                Event::new(K::DeclareBlocker, 0)
+                    .with_a(m.obj)
+                    .with_flags(BECOME_BLOCKED),
+                pc,
+            )?;
+            // CR 509.3c: "becomes blocked" also hears a block an effect makes; the
+            // count row names one blocker for the attacker's own row.
+            // Engine point (CR 509.3c): the effect announces nothing.
+            if !gx_state::mutant::on("become-blocked-unannounced") {
+                self.stage(blockers_changed(m.obj, 0, 1, seat), pc)?;
+            }
         }
-        self.stage(
-            Event::new(K::DeclareBlocker, 0)
-                .with_a(atk)
-                .with_flags(BECOME_BLOCKED),
-            pc,
-        )?;
-        // CR 509.3c: "becomes blocked" also hears a block an effect makes; the
-        // count row names one blocker for the attacker's own row.
-        // Engine point (CR 509.3c): the effect announces nothing.
-        if gx_state::mutant::on("become-blocked-unannounced") {
-            return Ok(());
-        }
-        let seat = crate::control::step::active(g);
-        self.stage(blockers_changed(atk, 0, 1, seat), pc)
+        Ok(())
     }
 }
 

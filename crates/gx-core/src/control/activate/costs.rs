@@ -79,7 +79,7 @@ pub(super) use loyalty::counters as loyalty_counters;
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use moved::removes_self;
 use moved::sacrifice;
-pub(super) use pick::{Who, each_unordered};
+pub(super) use pick::{Who, each_unordered, x_window};
 use pick::{chosen, each, fit_set, fits, needs_candidates, pool_ok};
 pub(super) use tap::{Crew, crew_payable};
 
@@ -703,7 +703,7 @@ fn count_pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The frame's activator, source slot, whether the source is sacrificed as "this"
 /// (no candidate for another leg), and the source an enclosing activation keeps.
-fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn who<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ab: &Ability<'_>,

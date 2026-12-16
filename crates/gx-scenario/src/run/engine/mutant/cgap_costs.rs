@@ -48,6 +48,19 @@ group! {
     /// its own cost (CR 109.2, 602.2b broken). Engine point
     /// `cost-source-unread`.
     CostSourceUnread,
+    /// A cost leg's filter reads no announced X, so a compare with X reads 0
+    /// and no object pays (CR 107.3a, 602.2b broken). Engine point
+    /// `cost-x-unread`.
+    CostXUnread,
+    /// The announcement offers an X no object can pay a cost leg with
+    /// (CR 601.2b, 601.2c, 602.2b broken). Engine point `cost-x-offers-unpayable`.
+    CostXOffersUnpayable,
+    /// A cast's cost leg reads no announced X, so a compare with X reads 0 and
+    /// no object pays (CR 107.3a, 601.2h broken). Engine point `cast-cost-x-unread`.
+    CastCostXUnread,
+    /// The announcement of a cast offers an X no object can pay its additional
+    /// cost's leg with (CR 601.2b, 601.2h broken). Engine point `cost-x-leg-ignored`.
+    CostXLegIgnored,
     /// A cost leg's filter reads no source card, so "exile it" of the card the
     /// source became finds nothing to pay with (CR 400.7, 406.2 broken).
     /// Engine point `cost-source-card-unread`.
@@ -64,6 +77,10 @@ group! {
     /// the amount it read (CR 118.12, 608.2c, 119.4 broken). Engine point
     /// `life-value-pays-one`.
     LifeValuePaysOne,
+    /// A resolving payment of life equal to a value by another player is asked
+    /// of the ability's controller (CR 118.12 broken). Engine point
+    /// `scaled-payer-is-controller`.
+    ScaledPayerIsController,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -72,10 +89,15 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CostAttachedUnread, "cost-attached-unread"),
     (M::YardReturnToExile, "yard-return-to-exile"),
     (M::CostSourceUnread, "cost-source-unread"),
+    (M::CostXUnread, "cost-x-unread"),
+    (M::CostXOffersUnpayable, "cost-x-offers-unpayable"),
+    (M::CastCostXUnread, "cast-cost-x-unread"),
+    (M::CostXLegIgnored, "cost-x-leg-ignored"),
     (M::CostSourceCardUnread, "cost-source-card-unread"),
     (M::RandomDiscardFilterIgnored, "random-discard-filter-ignored"),
     (M::UntapCostSkipsStun, "untap-cost-skips-stun"),
     (M::LifeValuePaysOne, "life-value-pays-one"),
+    (M::ScaledPayerIsController, "scaled-payer-is-controller"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -136,6 +158,22 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["602.2b"],
     &["a-move-cost-leg-never-takes-its-own-source"],
 ), (
+    M::CostXUnread,
+    &["602.2b"],
+    &["a-real-ability-sacrifices-an-artifact-with-mana-value-x"],
+), (
+    M::CastCostXUnread,
+    &["601.2b"],
+    &["an-additional-sacrifice-with-mana-value-x-pays-the-announced-x"],
+), (
+    M::CostXLegIgnored,
+    &["118.3"],
+    &["an-additional-sacrifice-with-mana-value-x-announces-only-an-x-it-can-pay"],
+), (
+    M::CostXOffersUnpayable,
+    &["602.2b"],
+    &["a-real-ability-sacrifices-an-artifact-with-mana-value-x"],
+), (
     M::CostSourceCardUnread,
     &["406.2"],
     &["exiling-the-card-the-source-became-pays-a-trigger-cost"],
@@ -151,6 +189,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::LifeValuePaysOne,
     &["118.12"],
     &["a-real-creature-enters-and-its-power-in-life-is-paid-for-counters"],
+), (
+    M::ScaledPayerIsController,
+    &["118.12"],
+    &["a-real-unless-its-controller-pays-life-equal-to-its-toughness-yes-keeps-the-creature"],
 )];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -162,6 +204,13 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CostAttachedUnread, "gx-core::control::activate::costs"),
     (M::YardReturnToExile, "gx-core::control::activate::costs"),
     (M::CostSourceUnread, "gx-core::control::activate::costs"),
+    (M::CostXUnread, "gx-core::control::activate::costs"),
+    (M::CostXOffersUnpayable, "gx-core::control::activate::xcost"),
+    (M::CastCostXUnread, "gx-core::control::cast::cost_x"),
+    (
+        M::CostXLegIgnored,
+        "gx-core::control::cast::candidates::feasible::x",
+    ),
     (M::CostSourceCardUnread, "gx-core::control::activate::costs"),
     (
         M::RandomDiscardFilterIgnored,
@@ -172,6 +221,7 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs::untap",
     ),
     (M::LifeValuePaysOne, "gx-core::control::activate::costs::life"),
+    (M::ScaledPayerIsController, "gx-core::exec::pay"),
 ];
 
 /// The snapshot and hook plan of this group's wrong engines: each changes a

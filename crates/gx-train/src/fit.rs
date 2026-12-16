@@ -21,18 +21,19 @@
 //! and option Q values; or `none` (value-only training). Its value target
 //! is a share per seat row, read from the absolute seat the row's relative
 //! seat names, by [`Value`]: `outcome` (the default), the game's final shares;
-//! `root`, the search's root value per seat (negative parts as 0); or a mix.
-//! Each is normalised to sum to 1 over the rows; a sample with nothing to
-//! normalise (a stalled game's zero shares, or a leaf/gated sample's zero
-//! visits) skips that head.
+//! `root`, the search's root value per seat (negative parts as 0); `mix`, a
+//! blend of the two; or `td`, truncated `TD(lambda, K)` over future decisions'
+//! root values anchored to terminal shares. Each is normalised to sum to 1
+//! over the rows; a sample with nothing to normalise (a stalled game's zero
+//! shares, or a leaf/gated sample's zero visits) skips that head.
 
 pub mod best;
 mod sat;
 mod target;
 pub use sat::{CLAMPED_NAMES, Saturation};
 pub use target::{
-    COMPLETED_Q_SCALE, COMPLETED_Q_VISIT, Policy, outcome_target, policy_mask, policy_target,
-    unleaf, value_target,
+    COMPLETED_Q_SCALE, COMPLETED_Q_VISIT, Policy, TD_HORIZON, TD_LAMBDA, Value, outcome_target,
+    policy_mask, policy_target, project_seats, td_game_targets, unleaf, value_target,
 };
 use target::{active_count, first_max_masked};
 
@@ -52,54 +53,6 @@ use gx_infer::model::Obs;
 use gx_infer::{Out, Scratch};
 use gx_simd::Level;
 use std::path::PathBuf;
-
-/// What the value head is trained toward.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Value {
-    /// The game's final shares.
-    Outcome,
-    /// The search's root value per seat.
-    Root,
-    /// `w` of the final shares and `1 - w` of the root value; one alone
-    /// where the other has nothing to normalise.
-    Mix(f32),
-}
-
-impl Value {
-    /// `outcome`, `root` or `mix:W` (`W` in `0..=1`).
-    pub fn parse(s: &str) -> Option<Value> {
-        match s {
-            "outcome" => Some(Value::Outcome),
-            "root" => Some(Value::Root),
-            _ => {
-                let w: f32 = s.strip_prefix("mix:")?.parse().ok()?;
-                (0.0..=1.0).contains(&w).then_some(Value::Mix(w))
-            }
-        }
-    }
-
-    /// Converts an `attn` root-value blend weight (`0` = outcome, `1` = root) into [`Value`].
-    pub fn from_root_mix(val_mix: f32) -> Value {
-        let r = val_mix.clamp(0.0, 1.0);
-        if r <= 0.0 {
-            Value::Outcome
-        } else if r >= 1.0 {
-            Value::Root
-        } else {
-            Value::Mix(1.0 - r)
-        }
-    }
-}
-
-impl core::fmt::Display for Value {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Value::Outcome => write!(f, "outcome"),
-            Value::Root => write!(f, "root"),
-            Value::Mix(w) => write!(f, "mix:{w}"),
-        }
-    }
-}
 
 /// Learning-rate schedule over the fit's epochs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -329,7 +282,7 @@ impl Data {
 
     fn push_one(
         &mut self,
-        r: &Record,
+        (r, td_abs): (&Record, Option<&[f64]>),
         x: Input,
         one: u64,
         s: &Settings,
@@ -337,8 +290,19 @@ impl Data {
     ) {
         let i = self.inputs.len();
         let seats = usize::from(self.seats);
-        let (mut v, p) = targets_with(r, &x, seats, one, s.value, s.policy);
-        if s.root_leaf_weight > 0.0 {
+        let (mut v, p) = if matches!(s.value, Value::Td { .. }) {
+            let v = td_abs
+                .and_then(|abs| {
+                    project_seats(abs, x.seats, |row| {
+                        (usize::from(r.seat) + x.ids[row].unwrap_or(row)) % seats.max(1)
+                    })
+                })
+                .unwrap_or_default();
+            (v, policy_target(r, one, s.policy).unwrap_or_default())
+        } else {
+            targets_with(r, &x, seats, one, s.value, s.policy)
+        };
+        if s.root_leaf_weight > 0.0 && !matches!(s.value, Value::Td { .. }) {
             let plain = unleaf(r, one, s.root_leaf_weight);
             v = targets_with(&plain, &x, seats, one, s.value, Policy::None).0;
         }
@@ -367,6 +331,44 @@ impl Data {
         }
     }
 
+    fn push_game(
+        &mut self,
+        game: &[Record],
+        one: u64,
+        s: &Settings,
+        cells: &mut [i32],
+    ) -> Result<(), Error> {
+        let seats = usize::from(self.seats);
+        let td = match s.value {
+            Value::Td { lambda, horizon } => Some(td_game_targets(
+                game,
+                seats,
+                one,
+                s.root_leaf_weight,
+                (lambda, horizon),
+            )),
+            _ => None,
+        };
+        for (pos, r) in game.iter().enumerate() {
+            r.write_cells(cells);
+            let obs = Obs {
+                cells,
+                rows: &r.rows,
+                options: &r.options,
+                n: r.n,
+            };
+            let x = input(s, r, &obs, seats)?;
+            let td_abs = td.as_ref().and_then(|v| v[pos].as_deref());
+            self.push_one((r, td_abs), x, one, s, || Owned {
+                cells: cells.to_vec(),
+                rows: r.rows.clone(),
+                options: r.options.clone(),
+                n: r.n,
+            });
+        }
+        Ok(())
+    }
+
     /// Share of records from capped games with an explicit no-winner outcome.
     pub fn no_winner_share(&self) -> f64 {
         let total = self.inputs.len();
@@ -380,27 +382,36 @@ impl Data {
     /// `c`'s records through the front end, under `s`; the first record the
     /// front end refuses is refused.
     pub fn new(c: &Corpus, s: &Settings) -> Result<Data, Error> {
-        let seats = usize::from(c.seats);
         let mut d = Data::empty(c.seats, c.records.len(), s.agree.min(c.records.len()));
-        for r in &c.records {
-            let owned = r.obs();
-            let x = input(s, r, &owned.obs(), seats)?;
-            d.push_one(r, x, c.one, s, || owned);
+        let mut cells = vec![0i32; ROWS_2.cells()];
+        for game in c
+            .records
+            .chunk_by(|a, b| a.seed == b.seed && a.rotation == b.rotation)
+        {
+            d.push_game(game, c.one, s, &mut cells)?;
         }
         Ok(d)
     }
 
-    /// Like [`Data::new`], consuming `c` record by record so raw `i32` cells
+    /// Like [`Data::new`], consuming `c` game by game so raw `i32` cells
     /// are freed as each compact `u7` [`Input`] is built.
     pub fn from_corpus(c: Corpus, s: &Settings) -> Result<Data, Error> {
-        let seats = usize::from(c.seats);
         let one = c.one;
         let total = c.records.len();
         let mut d = Data::empty(c.seats, total, s.agree.min(total));
+        let mut cells = vec![0i32; ROWS_2.cells()];
+        let mut game: Vec<Record> = Vec::new();
         for r in c.records {
-            let owned = r.obs();
-            let x = input(s, &r, &owned.obs(), seats)?;
-            d.push_one(&r, x, one, s, || owned);
+            if let Some(prev) = game.last()
+                && (prev.seed != r.seed || prev.rotation != r.rotation)
+            {
+                d.push_game(&game, one, s, &mut cells)?;
+                game.clear();
+            }
+            game.push(r);
+        }
+        if !game.is_empty() {
+            d.push_game(&game, one, s, &mut cells)?;
         }
         Ok(d)
     }
@@ -411,23 +422,9 @@ impl Data {
     pub fn load_stream(paths: &[PathBuf], s: &Settings) -> Result<(CorpusMeta, Data), String> {
         let mut d = Data::empty(0, 0, s.agree);
         let mut cells = vec![0i32; ROWS_2.cells()];
-        let meta = corpus::stream(paths, |seats, one, r| -> Result<(), Error> {
+        let meta = corpus::stream_games(paths, |seats, one, game| -> Result<(), Error> {
             d.seats = seats;
-            r.write_cells(&mut cells);
-            let obs = Obs {
-                cells: &cells,
-                rows: &r.rows,
-                options: &r.options,
-                n: r.n,
-            };
-            let x = input(s, &r, &obs, usize::from(seats))?;
-            d.push_one(&r, x, one, s, || Owned {
-                cells: cells.clone(),
-                rows: r.rows.clone(),
-                options: r.options.clone(),
-                n: r.n,
-            });
-            Ok(())
+            d.push_game(game, one, s, &mut cells)
         })
         .map_err(|e| match e {
             Ok(refusal) => refusal.to_string(),

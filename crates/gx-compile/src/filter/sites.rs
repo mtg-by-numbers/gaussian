@@ -131,7 +131,8 @@ pub fn unfilled(f: &gx_prog::filter::Filter) -> Option<&'static str> {
             | atom::ENTERED_THIS_TURN
             | atom::WAS_DEALT_DAMAGE_THIS_TURN
             | atom::ATTACKED_THIS_TURN
-            | atom::DEALT_DAMAGE_THIS_TURN => return None,
+            | atom::DEALT_DAMAGE_THIS_TURN
+            | atom::ACTIVATED_THIS_TURN => return None,
             atom::COUNTERS => "counters",
             atom::WORN => "attachment state",
             atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_TO_TARGET => "an attachment",
@@ -223,12 +224,13 @@ pub const SITES: &[Row] = &[
     },
     // A cost leg reads the card its source became (`yard::source_card`) and
     // no damage history of it. Its pick (`activate::costs::pick`) and its
-    // check (`cast::costs`) both fill the choice and the attacked player.
+    // check (`cast::costs`) both fill the choice, the attacked player and the
+    // announced X (`Ctx::cost_x`).
     Row {
         name: "cost",
         site: Site::Cost,
         fills: fills::COST,
-        facts: &[Attached, SourceCard, Defender, Chosen],
+        facts: &[X, Attached, SourceCard, Defender, Chosen],
     },
     // A blocking check builds its candidate and context from the declaration
     // alone: no choice, no attacked player.

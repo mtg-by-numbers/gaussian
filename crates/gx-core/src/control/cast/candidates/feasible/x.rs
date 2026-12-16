@@ -27,6 +27,13 @@ const WINDOWS: u16 = 4;
 pub(in crate::control) struct XSet([u64; WINDOWS as usize]);
 
 impl XSet {
+    /// Keeps of window `w` (64 values of X) only the values in `m`.
+    pub(in crate::control) fn and(&mut self, w: u16, m: u64) {
+        if let Some(s) = self.0.get_mut(usize::from(w)) {
+            *s &= m;
+        }
+    }
+
     /// Whether X = `x` is in the set.
     pub(in crate::control) fn has(&self, x: u32) -> bool {
         self.0
@@ -47,6 +54,74 @@ pub(in crate::control) fn reads(prog: &dyn Program, spell: &Spell<'_>) -> bool {
     spell.targets.iter().enumerate().any(|(i, t)| {
         !(t.gift_only || t.kicked_only) && !upto::optional(up_to, i) && t.filter.reads_x()
     })
+}
+
+/// The required additional cost's leg of the spell in `slot` when its filter
+/// compares with the announced X (CR 107.3a, 601.2b): the caster announces an X
+/// only an object that passes the leg may name.
+pub(in crate::control) fn leg<G: gx_state::event::EmitStore>(
+    g: &mut G,
+    prog: &dyn Program,
+    slot: u16,
+) -> Option<gx_prog::spell::Leg> {
+    crate::control::cast::required_cost::of_slot(g, prog, slot, 0).filter(|l| l.filter.reads_x())
+}
+
+/// Whether `spell`, in `slot`, has a spec or a cost leg that reads X ([`reads`], [`leg`]).
+pub(in crate::control) fn needs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    slot: u16,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    reads(prog, spell) || leg(cx.g, prog, slot).is_some()
+}
+
+/// Whether the spell in `slot` announces an X: one in its mana cost, or one
+/// its additional cost pays ([`super::super::x_leg`], CR 107.3a).
+fn announces<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    slot: u16,
+) -> bool {
+    spell.x != 0 || crate::control::cast::x_leg::announces(cx.g, cx.env.derive.prog, slot)
+}
+
+/// The X values of window `w` at which some object may pay `l` for the spell
+/// `at.0` (CR 601.2b, 601.2h): the leg tried at each X still in `m`.
+fn leg_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &gx_prog::spell::Leg,
+    (slot, seat): (u16, u8),
+    (w, mut m): (u16, u64),
+) -> Result<u64, StepError> {
+    let Some(inc) =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .map(|s| s.incarnation)
+    else {
+        return Ok(0);
+    };
+    let o = ObjRef {
+        slot,
+        incarnation: inc,
+    };
+    let was = cx.cost_x;
+    let mut out = 0;
+    while m != 0 {
+        let b = m.trailing_zeros();
+        m &= m - 1;
+        cx.cost_x = gx_prog::filter::x_i16(u32::from(w) * 64 + b);
+        let mut any = false;
+        crate::control::cast::costs::each(cx, o, seat, l, |_| {
+            any = true;
+            false
+        })?;
+        out |= u64::from(any) << b;
+    }
+    cx.cost_x = was;
+    Ok(out)
 }
 
 /// The X values 64 * `w` and up for which spec `t` has a legal candidate, 64
@@ -115,15 +190,22 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     at: (u16, u8, u32),
     w: u16,
 ) -> Result<u64, StepError> {
-    let mut m = if spell.x != 0 {
+    let leg = leg(cx.g, cx.env.derive.prog, at.0);
+    let mut m = if announces(cx, spell, at.0) || leg.is_some() {
         !0
     } else if w == 0 {
         1
     } else {
         0
     };
-    if m != 0 {
+    // The wrong engine (scoped point `CostXCountSkipped`) does not hold an X
+    // paid by the additional cost to the legal targets of its word.
+    let skip = gx_state::mutant::on("x-cost-count-unbounded");
+    if m != 0 && !skip {
         m &= super::super::super::count::window(cx, spell, at, w)?;
+    }
+    if let (Some(l), true) = (&leg, m != 0 && !gx_state::mutant::on("cost-x-leg-ignored")) {
+        m = leg_window(cx, l, (at.0, at.1), (w, m))?;
     }
     let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
     for (i, t) in spell.targets.iter().enumerate() {
@@ -152,7 +234,7 @@ pub(in crate::control) fn allowed<
     at: (u16, u8, u32),
     hi: u8,
 ) -> Result<XSet, StepError> {
-    if !reads(cx.env.derive.prog, spell) {
+    if !needs(cx, spell, at.0) {
         return Ok(XSet([!0; WINDOWS as usize]));
     }
     let mut out = XSet::default();
@@ -171,7 +253,7 @@ pub(in crate::control) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     at: (u16, u8, u32),
     x: u16,
 ) -> Result<bool, StepError> {
-    Ok(!reads(cx.env.derive.prog, spell) || (window(cx, spell, at, x / 64)? >> (x % 64)) & 1 != 0)
+    Ok(!needs(cx, spell, at.0) || (window(cx, spell, at, x / 64)? >> (x % 64)) & 1 != 0)
 }
 
 /// Pushes every allowed X in `0..=hi` into `sink`, 64 values per window.
@@ -210,7 +292,7 @@ pub(in crate::control) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     spell: &Spell<'_>,
     at: (u16, u8, u32),
 ) -> Result<Option<u8>, StepError> {
-    if !reads(cx.env.derive.prog, spell) {
+    if !needs(cx, spell, at.0) {
         return Ok(Some(0));
     }
     for w in 0..WINDOWS {
@@ -231,9 +313,10 @@ pub(super) fn spec<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
 ) -> Result<bool, StepError> {
     // X = 0 only for a spell that announces none.
-    for w in 0..if spell.x != 0 { WINDOWS } else { 1 } {
+    let announces = announces(cx, spell, slot);
+    for w in 0..if announces { WINDOWS } else { 1 } {
         let m = spec_window(cx, t, (slot, seat, 0), w)?;
-        if m != 0 && (spell.x != 0 || m & 1 != 0) {
+        if m != 0 && (announces || m & 1 != 0) {
             return Ok(true);
         }
     }

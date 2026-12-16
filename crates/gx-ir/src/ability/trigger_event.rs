@@ -401,4 +401,9 @@ pub enum TriggerEvent {
         /// The total that triggers, 1 or more.
         n: u8,
     },
+    // SIGN: #4971 (D-LABEL append)
+    /// A player of the set faces a dilemma (CR 700.17, 603.2): they choose one
+    /// or more modes for a spell or ability. One occurrence per choice; the
+    /// chooser is the seat, which is not always the controller (CR 700.2e).
+    FacesDilemma(PlayerSet),
 }

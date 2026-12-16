@@ -233,3 +233,47 @@ fn create_a_token_then_attach_this_to_it_lowers() {
     let got = body(&[CREATE.into(), CHOOSE_CREATED.into()]);
     assert!(got.is_err(), "{got:?}");
 }
+
+/// CR 608.2d, 400.3: "put a creature card from your hand or graveyard onto the
+/// battlefield" is one `ChooseCards` over the union of the two zones, not two
+/// choices; a pair whose zones are another player's keeps its refusal.
+#[test]
+fn a_card_of_your_hand_or_graveyard_lowers_to_one_choice() {
+    let both = |a: &str, b: &str, p: &str| {
+        format!(
+            r#"{{"kind":"Union","args":[{},{}]}}"#,
+            cards(p, a, CREATURE),
+            cards(p, b, CREATURE)
+        )
+    };
+    let tapped = fill(BATTLEFIELD, &[("@tapped@", "true")]);
+    let got = one(body(&[
+        choose(
+            YOU,
+            &both("Hand", "Graveyard", YOU),
+            &count("AsManyAsCan", 1),
+            0,
+        ),
+        mv(0, &tapped),
+    ]));
+    let creature = Filter::AllOf(vec![Filter::Card, Filter::Type(CardType::Creature)]);
+    assert_eq!(
+        got.set,
+        ObjSet::Union(vec![
+            zone_set(Zone::Hand, PlayerRef::You, creature.clone()),
+            zone_set(Zone::Graveyard, PlayerRef::You, creature),
+        ])
+    );
+    assert_eq!((got.n, got.upto, got.to, got.tapped), (1, false, None, true));
+    // Another player's two zones, or two hands, are not "your hand or graveyard".
+    for set in [
+        both("Hand", "Graveyard", TARGET),
+        both("Hand", "Hand", YOU),
+    ] {
+        let r = body(&[
+            choose(YOU, &set, &count("AsManyAsCan", 1), 0),
+            mv(0, &tapped),
+        ]);
+        assert!(r.is_err(), "{set} must refuse, got {r:?}");
+    }
+}

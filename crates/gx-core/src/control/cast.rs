@@ -53,6 +53,7 @@ mod blight_leg;
 pub mod candidates;
 pub mod convoke;
 pub(crate) mod cost_link;
+mod cost_x;
 mod costmods;
 pub(crate) mod costs;
 pub(crate) mod count;
@@ -425,7 +426,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.set_pc(f.at, stage::TOTAL).map(|()| Flow::Continue)
         }
         stage::TOTAL => total::total(cx, f, o, &spell),
-        stage::COSTS => costs::run(cx, f, o, seat),
+        stage::COSTS => cx.costing(f, |cx| costs::run(cx, f, o, seat)),
         stage::MANA => pay::open(cx, f, seat),
         stage::PAY => {
             let t = cx.read_plan(at);
@@ -605,7 +606,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         return pay::window(cx, f, sink);
     }
     if kind == DecisionKind::Choose && f.pc == stage::COSTS {
-        return costs::list(cx, f, sink);
+        return cx.costing(f, |cx| costs::list(cx, f, sink));
     }
     if kind == DecisionKind::Choose && matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
         return announce_list(cx, f, sink);
@@ -668,7 +669,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return pay::answer(cx, f, action);
     }
     if f.pc == stage::COSTS {
-        return costs::answer(cx, f, action);
+        return cx.costing(f, |cx| costs::answer(cx, f, action));
     }
     if matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
         return announce_answer(cx, f, action);

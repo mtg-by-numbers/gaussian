@@ -80,6 +80,10 @@ macro_rules! layout {
             fn shields_live(&self) -> (&[u32], &[gx_state::store::d07_replacement::Shield]) {
                 (&self.shields_free, &self.shields)
             }
+            #[inline]
+            fn active_seat(&self) -> u8 {
+                self.header.seat_fields[ACTIVE_AT]
+            }
             fn facts(&self) -> Facts<'_> {
                 Facts {
                     n: gx_state::store::$m::N,
@@ -142,6 +146,7 @@ macro_rules! layout {
                     ce_orders: &mut self.ce_orders,
                 }
             }
+            #[inline]
             fn fresh_mask(&self) -> u32 {
                 let [.., a, b, c, d] = self.generations;
                 u32::from_le_bytes([a, b, c, d])

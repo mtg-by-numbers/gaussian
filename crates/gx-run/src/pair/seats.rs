@@ -35,6 +35,7 @@ pub(super) fn seat_of(listed: usize, rotation: usize, seats: usize) -> usize {
 }
 
 /// The listed arm at seat `seat` in rotation `rotation`.
+#[cfg(test)]
 pub(super) fn listed_at(seat: usize, rotation: usize, seats: usize) -> usize {
     (seat + seats - rotation) % seats
 }
@@ -73,12 +74,15 @@ fn seed_games(
     w: &mut record::Sinks,
 ) -> Result<Vec<Game>, String> {
     let n = t.seats;
+    let at: Vec<&str> = names.iter().take(n).map(String::as_str).collect();
+    let mut arms = arm::seated_for(policies, &at, &t.book, &t.facts)?;
     let mut out = Vec::with_capacity(a.rotations);
     for rotation in 0..a.rotations {
-        let at: Vec<&str> = (0..n)
-            .map(|s| names[listed_at(s, rotation, n)].as_str())
-            .collect();
-        let mut arms = arm::seated_for(policies, &at, &t.book, &t.facts)?;
+        if rotation > 0 {
+            // `listed_at(s, rotation, n) = (s + n - rotation) % n`: one right
+            // rotation per step seats each arm identically without rebuilding.
+            arms.rotate_right(1);
+        }
         let shift = if rotate_decks {
             deck_shift(seed, rotation, n)
         } else {

@@ -32,6 +32,14 @@ pub(super) fn matches(a: &Value) -> Result<Option<StaticCond>, Refusal> {
     if source && kind(f) == Some("State") && args(f).str() == Some("AttackingAlone") {
         return Ok(Some(StaticCond::SourceAttackingAlone));
     }
+    // CR 506.6, 303.4: the host of the static's source attacking alone.
+    if kind(o) == Some("AttachedTo")
+        && kind(args(o)) == Some("Source")
+        && kind(f) == Some("State")
+        && args(f).str() == Some("AttackingAlone")
+    {
+        return Ok(Some(StaticCond::HostAttackingAlone));
+    }
     // CR 303.4, 301.5: the host of the static's source.
     if kind(o) == Some("AttachedTo") && kind(args(o)) == Some("Source") {
         return Ok(Some(StaticCond::HostMatches(Box::new(filter(f)?))));

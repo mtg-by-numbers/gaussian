@@ -277,7 +277,7 @@ pub(super) fn announce_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
                 // CR 601.2b, 601.2c, 734: only an X that leaves every target
                 // spec a legal candidate; the rest would be reversed.
                 let hi = x_max(cx, f, seat, &spell, o)?;
-                if !x::reads(prog, &spell) || gx_state::mutant::on("announce-x-unfiltered") {
+                if !x::needs(cx, &spell, o.slot) || gx_state::mutant::on("announce-x-unfiltered") {
                     sink.push_range(code(class::CHOOSE, 0), u32::from(hi) + 1);
                     return Ok(());
                 }
@@ -386,8 +386,8 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                     Some(Announce::X) => {
                         let hi = x_max(cx, f, seat, &spell, o)?;
                         // CR 601.2b, 601.2c: not an X that leaves a target spec empty.
-                        let allowed =
-                            spell.x == 0 || x::allows(cx, &spell, (o.slot, seat, 0), v as u16)?;
+                        let allowed = (spell.x == 0 && x::leg(cx.g, prog, o.slot).is_none())
+                            || x::allows(cx, &spell, (o.slot, seat, 0), v as u16)?;
                         if v > u32::from(hi) || !allowed {
                             return Err(StepError::OutOfRange);
                         }

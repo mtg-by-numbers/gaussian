@@ -61,7 +61,7 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
   --holdout F        the fraction of games held out (0.1)
   --stride N         subsample every Nth training sample per game (1, attn)
   --best-epoch / --no-best-epoch  export best OOS epoch instead of final (enabled, attn)
-  --value T          outcome | root | mix:W, per-seat value target (outcome for mlp, mix:0.75 for attn)
+  --value T          outcome | root | mix:W | td[:L[:K]], value target (outcome; td defaults 0.7:8)
   --root-leaf-weight W  undo the net leaf's softmax at weight W in root values, 0 off (0, mlp)
   --policy T         visits | completed-q[:[V:]S] | none, policy target (visits)
   --policy-cands / --no-policy-cands  policy softmax over root candidates only (enabled, mlp)
@@ -736,8 +736,9 @@ mod tests {
         let parsed = parse(&args).expect("parse");
         assert!(parsed.s.cand_mask, "--policy-cands defaults on");
         let mut off = args.clone();
-        off.push("--no-policy-cands".to_owned());
-        assert!(!parse(&off).expect("parse off").s.cand_mask);
+        off.extend(["--no-policy-cands", "--value", "td:0.7:8"].map(str::to_owned));
+        let p_td = parse(&off).expect("parse td");
+        assert!(!p_td.s.cand_mask && p_td.s.value == Value::td());
         run(&parsed).expect("fit exports a net");
         assert!(out.is_file(), "exported net missing");
         assert!(out.with_extension("gxtw").is_file(), "checkpoint missing");

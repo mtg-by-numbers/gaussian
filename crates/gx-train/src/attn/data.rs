@@ -25,7 +25,8 @@ use crate::attn::fit::AttnSettings;
 use crate::attn::input::{AttnTarget, InputScratch, InputV3};
 use crate::corpus::{self, Corpus, CorpusMeta, Record};
 use crate::fit::{
-    Policy, Value, held_out, outcome_target, policy_mask, policy_target, value_target,
+    Policy, Value, held_out, outcome_target, policy_mask, policy_target, project_seats,
+    td_game_targets, value_target,
 };
 
 /// Maximum seats stored inline in [`SampleTargets`].
@@ -221,6 +222,16 @@ fn ingest_game<R: Borrow<Record>>(
     game_meta(data, records, work)?;
 
     let one_f = (one.max(1)) as f64;
+    let td = match s.resolved_value() {
+        Value::Td { lambda, horizon } => Some(td_game_targets(
+            records,
+            usize::from(data.seats),
+            one,
+            0.0,
+            (lambda, horizon),
+        )),
+        _ => None,
+    };
 
     // Pass 2: store kept samples compactly (stride filters training samples per game).
     for (pos, r) in records.iter().enumerate() {
@@ -233,7 +244,16 @@ fn ingest_game<R: Borrow<Record>>(
         if !is_held && pos % stride != 0 {
             continue;
         }
-        ingest_sample(data, (records, pos), one, one_f, s, is_held, &work.meta)?;
+        let td_abs = td.as_ref().and_then(|v| v[pos].as_deref());
+        ingest_sample(
+            data,
+            (records, pos),
+            one,
+            one_f,
+            s,
+            (is_held, td_abs),
+            &work.meta,
+        )?;
     }
     Ok(())
 }
@@ -286,7 +306,7 @@ fn ingest_sample<R: Borrow<Record>>(
     one: u64,
     one_f: f64,
     s: &AttnSettings,
-    is_held: bool,
+    (is_held, td_abs): (bool, Option<&[f64]>),
     meta: &[GameMeta],
 ) -> Result<(), Error> {
     let r = records[pos].borrow();
@@ -303,7 +323,7 @@ fn ingest_sample<R: Borrow<Record>>(
         (usize::from(r.seat) + rel) % seats.max(1)
     };
 
-    let (outcome_opt, value_opt) = value_targets(r, m, s.resolved_value(), &abs_at);
+    let (outcome_opt, value_opt) = value_targets(r, m, s.resolved_value(), td_abs, &abs_at);
     let (policy_off, policy_len) = push_policy(data, r, one, (s.policy, s.cand_mask))?;
     let (place2, place2_len) = place2_target(r, (m, seats), &abs_at);
     let (surv, surv_len) = surv_target(r, (m, seats), &abs_at);
@@ -357,11 +377,13 @@ fn value_targets(
     r: &Record,
     m: usize,
     value: Value,
+    td_abs: Option<&[f64]>,
     abs_at: &impl Fn(usize) -> usize,
 ) -> (Option<[f32; MAX_SEATS]>, Option<[f32; MAX_SEATS]>) {
     let outcome_opt = pack8(outcome_target(r, m, abs_at));
     let value_opt = match value {
         Value::Outcome => outcome_opt,
+        Value::Td { .. } => pack8(td_abs.and_then(|abs| project_seats(abs, m, abs_at))),
         _ => pack8(value_target(r, m, value, abs_at)),
     };
     (outcome_opt, value_opt)

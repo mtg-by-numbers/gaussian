@@ -201,9 +201,10 @@ pub const EXILE_GY_X: u8 = 59;
 pub const REVEAL_HAND: u8 = 60;
 
 /// Whether `k` is an additional-cost leg that pays the X announced with the
-/// spell, though no `{X}` of its mana cost shows it (CR 107.3a).
+/// spell, though no `{X}` of its mana cost shows it (CR 107.3a): life, cards,
+/// or permanents sacrificed ([`SACRIFICE_X`] in an additional-cost record).
 pub const fn pays_x(k: u8) -> bool {
-    k == LIFE_X || k == DISCARD_X || k == EXILE_GY_X
+    k == LIFE_X || k == DISCARD_X || k == EXILE_GY_X || k == SACRIFICE_X
 }
 
 /// Whether `k` is a tap-for-total-power leg, crew's or saddle's (CR 702.122a, 702.171a).

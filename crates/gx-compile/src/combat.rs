@@ -279,41 +279,52 @@ pub fn blocked_by_effect(by: &IrFilter, st: &Subtypes) -> Result<Check, Refusal>
 /// combat requirement, or "can't be blocked as long as it's attacking alone"
 /// (CR 506.6, 509.1b), which is a [`Kind::CantBeBlockedBy`] check of the source.
 pub fn is_req_check(x: &Rule, s: &gx_ir::statics::StaticAbility) -> bool {
-    is_combat_req(x) || (*x == Rule::CantBeBlocked && alone_cond(s))
+    is_combat_req(x) || (*x == Rule::CantBeBlocked && s.cond.as_ref().is_some_and(alone_cond))
 }
 
-fn alone_cond(s: &gx_ir::statics::StaticAbility) -> bool {
-    s.cond == Some(gx_ir::statics::StaticCond::SourceAttackingAlone)
+/// Whether `c` is a condition on "attacking alone" (CR 506.6), read as a check flag.
+pub fn alone_cond(c: &gx_ir::statics::StaticCond) -> bool {
+    use gx_ir::statics::StaticCond::{HostAttackingAlone, SourceAttackingAlone};
+    matches!(c, SourceAttackingAlone | HostAttackingAlone)
 }
 
 /// The check flag of a static gated on "attacking alone" (CR 506.6): zero for
 /// any other static. Such a static serves only a lone "can't be blocked" rule
 /// (`engine:attacking alone condition` otherwise): it has no layer condition.
 pub fn alone_flags(s: &gx_ir::statics::StaticAbility) -> Result<u8, Refusal> {
-    if !alone_cond(s) {
+    if !s.cond.as_ref().is_some_and(alone_cond) {
         return Ok(0);
     }
     match &s.changes[..] {
-        [gx_ir::change::Change::Rule(x)] if **x == Rule::CantBeBlocked => {
-            Ok(gx_prog::combat::flags::SOURCE_ATTACKING_ALONE)
-        }
+        [gx_ir::change::Change::Rule(x)] if **x == Rule::CantBeBlocked => Ok(
+            if s.cond == Some(gx_ir::statics::StaticCond::HostAttackingAlone) {
+                gx_prog::combat::flags::HOST_ATTACKING_ALONE
+            } else {
+                gx_prog::combat::flags::SOURCE_ATTACKING_ALONE
+            },
+        ),
         _ => Err("engine:attacking alone condition".to_owned()),
     }
 }
 
 /// The check of "can't be blocked as long as it's attacking alone" over the
 /// static scope `sc` (CR 506.6, 509.1b): the source's own check, which no
-/// blocker passes while it holds. Any other scope refuses.
+/// blocker passes while it holds: the source itself, or, for the host's
+/// condition, the object the source is attached to. Any other scope refuses.
 fn unblockable_alone(sc: &IrScope, flags: u8) -> Result<Check, Refusal> {
-    if !matches!(
-        sc,
-        IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source))
-    ) {
-        return Err("engine:attacking alone scope".to_owned());
-    }
+    let host = flags & gx_prog::combat::flags::HOST_ATTACKING_ALONE != 0;
+    let scope = match (sc, host) {
+        (IrScope::This | IrScope::Objects(ObjSet::One(ObjRef::Source)), false) => {
+            CheckScope::SelfOnly
+        }
+        (IrScope::Attached | IrScope::Objects(ObjSet::One(ObjRef::AttachedToSource)), true) => {
+            CheckScope::Attached
+        }
+        _ => return Err("engine:attacking alone scope".to_owned()),
+    };
     Ok(Check {
         kind: Kind::CantBeBlockedBy,
-        scope: CheckScope::SelfOnly,
+        scope,
         flags,
         pips: [0; 8],
         who: Filter::ANY,

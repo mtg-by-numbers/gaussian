@@ -80,6 +80,40 @@ fn add_ok(l: &mut Loaded, v: &gx_view::derive::View<'_>, i: usize) -> bool {
     })
 }
 
+/// CR 702.51c: adds the creatures among the first `n` staged taps to the
+/// count of creatures that convoked the spell (`marks::link::CONVOKED`, owned
+/// by the spell; the entry of a permanent spell reads it).
+fn record_convoked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cf: FrameRef,
+    n: usize,
+) -> Result<(), StepError> {
+    let v = cx.d.view();
+    let mut made = 0u16;
+    for e in cx.env.staged.get(..n).unwrap_or(&[]) {
+        let slot = usize::from(ObjRef::from_u32(e.a).slot);
+        if chars::get(&v, slot).is_some_and(|c| chars::types(&c) & CREATURE != 0) {
+            made += 1;
+        }
+    }
+    if made == 0 {
+        return Ok(());
+    }
+    let spell = super::super::obj(cx, cf).to_u32();
+    let total =
+        crate::marks::link_value(cx.g, spell, crate::marks::link::CONVOKED).saturating_add(made);
+    let b = cx.batch()?;
+    let w = u32::from(crate::marks::link::CONVOKED) | u32::from(total) << 16;
+    cx.emit_with(
+        &Event::new(EventKind::LinkSet, b).with_a(spell).with_b(w),
+        &[],
+    )?;
+    Ok(())
+}
+
+/// The creature card type bit (`chars::types` order).
+const CREATURE: u16 = 1 << 3;
+
 impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_, '_, J, L, G, C> {
     pub(crate) fn is_choose(&mut self, at: usize) -> Option<FrameRef> {
         let k = self.0.read(at + offset_of!(FrameChoose, ckind), 1) as u8;
@@ -155,7 +189,10 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
             Acted::Done {
                 emitted: 0, result, ..
             } if result & SKIPPED == 0 => Err(OOR),
-            Acted::Done { .. } => sub_plan_pips(c, cf, &delta),
+            Acted::Done { .. } => {
+                record_convoked(c, cf, l.4)?;
+                sub_plan_pips(c, cf, &delta)
+            }
             Acted::Suspended { .. } => {
                 c.set(cf.at as usize + PENDING_PIPS, 8, u64::from_le_bytes(delta))?;
                 c.set(cf.at as usize + PENDING_TAP_PIP, 1, 1)

@@ -1,0 +1,63 @@
+# A real artifact creature (Oracle id 4ebce651-ef95-4a96-b720-a23757d641c8): {T} and a sacrifice of an
+# artifact with mana value X return an artifact card of lesser mana value from the graveyard
+# (CR 602.2b). X is announced from the cost leg, and only an X that an artifact pays with and that
+# leaves a card to return is offered: artifacts of mana value 1 (452e3f5f-ce17-4682-966b-5cc100210aee) and 3
+# (b5b4cf54-ed5e-42d0-9d98-5fec76b0b0b8) and a graveyard card of mana value 2 (c8b143ad-43ec-4e0d-a440-e348daa31391) offer 3 alone.
+scenario a-real-ability-sacrifices-an-artifact-with-mana-value-x
+cites 602.2b
+source cr-rule 602.2b
+seats 4
+format commander
+tag activate cost x sacrifice filter oracle multiplayer
+def "Stand-in Welder" oracle 4ebce651-ef95-4a96-b720-a23757d641c8
+def "Stand-in Splitter" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Plate" oracle b5b4cf54-ed5e-42d0-9d98-5fec76b0b0b8
+def "Stand-in Boots" oracle c8b143ad-43ec-4e0d-a440-e348daa31391
+
+[setup]
+card p1 battlefield "Stand-in Welder" as @engine
+card p1 battlefield "Stand-in Splitter" as @small
+card p1 battlefield "Stand-in Plate" as @big
+card p1 graveyard "Stand-in Boots" as @back
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @engine
+
+[actions]
+p1 activate @engine
+
+[expect]
+decision p1 choose
+offered mode 3
+not-offered mode 0
+not-offered mode 1
+not-offered mode 2
+not-offered mode 4
+not-offered mode 5
+
+[actions]
+p1 choose 3
+p1 choose target @back
+
+[expect]
+decision p1 choose
+offered choose @big
+not-offered choose @small
+
+[actions]
+p1 choose @big
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @big graveyard
+zone @small battlefield
+zone @back battlefield

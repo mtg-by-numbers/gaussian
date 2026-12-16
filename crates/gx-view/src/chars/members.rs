@@ -45,19 +45,15 @@ pub fn words_visited() -> usize {
 
 /// Fills the walk before layer 1: layer 0 ([`base`]) for every slot in R,
 /// and the committed entry for each `ce` entry's source outside R. The walk
-/// reads a slot outside R only as a source (`live`, `effect_controller`):
-/// `scoped`, `apply` and `commit` touch members of R alone. So a one-slot R
-/// costs one slot plus the sources, not S (06 "Incremental behaviour"). With
-/// a live counted size (`counted`), the count reads every battlefield and
-/// graveyard slot, so those outside R get their committed entry too: no dirty
-/// input moved them, so it is what a fresh walk would give them (CR 604.3).
-/// Returns |R|.
+/// reads a slot outside R via `Walk::entry` / `Entries::Walk` (committed
+/// `chars`), or as a source (`live`, `effect_controller`): `scoped`, `apply`
+/// and `commit` touch members of R alone. So a one-slot R costs one slot plus
+/// the sources, not S (06 "Incremental behaviour"). Returns |R|.
 pub(super) fn seed_walk(
     r: &mut Refresh<'_, '_, '_>,
     n_entries: usize,
     r_words: usize,
     hi: usize,
-    counted: bool,
 ) -> u32 {
     let mut count = 0;
     let set = r.work.sets.get(..r_words).unwrap_or(&[]);
@@ -70,19 +66,6 @@ pub(super) fn seed_walk(
             *x = base::base(r.facts, r.prog, si, sizes);
         }
     }
-    if counted {
-        let f = r.facts;
-        let field = gx_state::zone::battlefield(f.n);
-        for &si in gx_state::zone::segment(f.order, f.zones, f.index, field) {
-            committed_outside_r(r.work.walk, r.parts.chars, set, hi, usize::from(si));
-        }
-        for seat in 0..f.n {
-            let gy = gx_state::zone::graveyard(seat);
-            for &si in gx_state::zone::segment(f.order, f.zones, f.index, gy) {
-                committed_outside_r(r.work.walk, r.parts.chars, set, hi, usize::from(si));
-            }
-        }
-    }
     for i in 0..n_entries {
         let src = ce::src_at(r.parts.ce_entries, i) as u16 as usize;
         if src < hi
@@ -93,19 +76,6 @@ pub(super) fn seed_walk(
         }
     }
     count
-}
-
-/// Gives a slot outside R its committed entry in the walk, so a counted
-/// size's `count` reads it without a walk (`count`, `count_yards`,
-/// `count_over` keep reading `walk`).
-#[inline]
-fn committed_outside_r(walk: &mut [ChEntry], chars: &[u8], set: &[u32], hi: usize, si: usize) {
-    if si < hi
-        && !derive::has(set, si)
-        && let Some(x) = walk.get_mut(si)
-    {
-        *x = entry_at(chars, si);
-    }
 }
 
 /// Layer 7c's counters (CR 613.4c, 122.1a; F16): applies every P/T counter

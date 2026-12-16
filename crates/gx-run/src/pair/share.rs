@@ -5,13 +5,15 @@
 //! needs one loads, for every later job: each is read, never loaded again, and
 //! the pool keeps the cards it has lowered.
 
+use std::cell::RefCell;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gx_bench::real_cmdr::link::Pool;
 use gx_bench::real_cmdr::standins::Stock;
+use gx_state::scratch::n4::Scratch;
 
-use super::game::missing;
+use super::game::{Dv, St, missing};
 
 /// Whether the card data is kept for the process.
 static SHARING: AtomicBool = AtomicBool::new(false);
@@ -54,4 +56,34 @@ pub(super) fn stock<'a>(pool: &Pool, own: &'a mut Option<Stock>) -> Result<&'a S
             .map_err(Clone::clone);
     }
     Ok(own.insert(Stock::load(pool).map_err(|m| missing(&m))?))
+}
+
+type LiveBufs = (Box<St>, Box<Dv>, Box<Scratch>);
+
+thread_local! {
+    static LIVE_BUFS: RefCell<Option<LiveBufs>> = const { RefCell::new(None) };
+}
+
+/// Takes a thread-local recycled `(St, Dv, Scratch)` triple, zeroed for a new game.
+pub(super) fn take_live_bufs() -> LiveBufs {
+    LIVE_BUFS.with(|cell| match cell.borrow_mut().take() {
+        Some((mut g, mut d, mut x)) => {
+            *g = St::EMPTY;
+            *d = Dv::ZERO;
+            *x = Scratch::ZERO;
+            (g, d, x)
+        }
+        None => (
+            Box::new(St::EMPTY),
+            Box::new(Dv::ZERO),
+            Box::new(Scratch::ZERO),
+        ),
+    })
+}
+
+/// Returns `(St, Dv, Scratch)` to the thread-local cache for reuse by the next game.
+pub(super) fn put_live_bufs(g: Box<St>, d: Box<Dv>, x: Box<Scratch>) {
+    let _ = LIVE_BUFS.try_with(|cell| {
+        *cell.borrow_mut() = Some((g, d, x));
+    });
 }

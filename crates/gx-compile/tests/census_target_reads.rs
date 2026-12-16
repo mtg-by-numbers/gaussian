@@ -227,6 +227,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
+        | Filter::ActivatedThisTurn
         | Filter::Modified
         | Filter::Equipped
         | Filter::Enchanted
@@ -260,6 +261,7 @@ fn value(v: &Value, seen: &mut Seen) {
             | Expr::TimesMutated
             | Expr::LowestLife
             | Expr::SpellsLastTurnMax
+            | Expr::ConvokeCount(_)
             | Expr::SubjectCountersLki(_)
             | Expr::Watched { .. }
             | Expr::WatchedBy { .. } => {}

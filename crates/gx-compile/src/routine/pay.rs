@@ -70,7 +70,8 @@ pub const PAY_MUST: u16 = 32;
 pub const PAY_UNLESS: u16 = 64;
 /// Both ops' payer bit: the payer is the seat in the register numbered by
 /// the `index` operand's high byte ([`PAYER_SHIFT`]), not the ability's
-/// controller (`Effect::PayBy`, CR 118.12).
+/// controller (`Effect::PayBy`, CR 118.12). Beside [`PAY_SCALE`] that byte
+/// numbers the scale's register and the payer's seat is in the next one.
 pub const PAY_PAYER: u16 = 128;
 /// Where the payer's register number sits in the `index` operand.
 pub const PAYER_SHIFT: u16 = 8;
@@ -224,8 +225,8 @@ fn leg(
 
 /// A life payment's leg (CR 119.4): a fixed number, half the payer's life, or
 /// (`scaled`, `line_value`) the amount the payment's register holds, read as it
-/// is made (CR 118.12, 608.2c, `LIFE_VALUE`); never beside another payer or an
-/// any-of option, which carry no such register.
+/// is made (CR 118.12, 608.2c, `LIFE_VALUE`); never beside an any-of option,
+/// which carries no such register.
 fn life(
     part: &CostPart,
     v: &gx_ir::value::Value,
@@ -335,6 +336,10 @@ fn entry(
             }),
             other => legs.push(leg(other, st, payer, scaled)?),
         }
+    }
+    // CR 107.3a: a payment during a resolution reads no announced X in a leg's filter.
+    if legs.iter().any(|l| l.filter.reads_x()) {
+        return Err(crate::filter::NUMBER.into());
     }
     crate::layout::parts::self_leaving_last(&mut legs);
     let word = |i: usize| {
@@ -489,22 +494,25 @@ pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         return r;
     }
     let who = super::player(&x.payer, t)?;
-    let r = match who.strip_prefix('r').and_then(|n| n.parse::<u16>().ok()) {
-        Some(r) => r,
-        None => {
-            let r = t.reg()?;
-            t.lines.push(format!("MAX r{r}, {who}, {who}"));
-            u16::from(r)
-        }
-    };
     let must = if x.must { PAY_MUST } else { 0 };
-    pair(
-        &x.pay,
-        c,
-        t,
-        must | PAY_PAYER | r << PAYER_SHIFT,
-        Some(&x.payer),
-    )
+    // "Pay life equal to ...", by another player (CR 118.12, 608.2c): the
+    // amount's register, then the payer's seat in the register after it.
+    let scale = line_value(&x.pay, c, t)?;
+    let mut r = who.strip_prefix('r').and_then(|n| n.parse::<u16>().ok());
+    if scale != 0 || r.is_none() {
+        let p = t.reg()?;
+        if scale != 0 && u16::from(p) != (scale >> PAYER_SHIFT & 7) + 1 {
+            return Err("engine:cost life payment".into());
+        }
+        t.lines.push(format!("MAX r{p}, {who}, {who}"));
+        r = Some(u16::from(p));
+    }
+    let at = if scale != 0 {
+        scale
+    } else {
+        r.unwrap_or(0) << PAYER_SHIFT
+    };
+    pair(&x.pay, c, t, must | PAY_PAYER | at, Some(&x.payer))
 }
 
 /// Compiles "you may pay `x` for each `k` counter on this" into `t` (CR

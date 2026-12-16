@@ -49,19 +49,15 @@ pub(super) const fn is_active(need: u8, mask: u32) -> bool {
 const ANSWERED: usize = ViewId::SeatView as usize;
 const _: () = assert!(!ViewId::SeatView.spec().built);
 
-/// Every facet a recorded condition may read but `TURN`, which each pass of
-/// priority writes.
-const READS: FacetSet = {
-    let r = reads(u16::MAX);
-    r.slot | r.own | r.seat | facet::LINK
-};
-
 /// What the answer of [`dirty`] depends on, as one sum: the generations of
-/// `ce`, of `chars`, of the [`READS`], and of `TURN` while a condition reads the
-/// active player. Every write to one of those facets, a rollback's too, bumps
-/// its generation, and none goes down. A dirty bit a view takes meanwhile can
-/// only turn the answer to no.
+/// `ce`, of `chars`, and only the facets read by `codes` (excluding `TURN`:
+/// `DURING_YOUR_TURN` compares the active seat directly via `Source::active_seat`).
+/// Returns `0` for unclassified `OTHER` conditions, which never cache.
 fn answer_stamp(generations: &[u8], codes: u16) -> u32 {
+    let r = reads(codes);
+    if r.always {
+        return 0;
+    }
     let Some(words) = generations
         .as_chunks::<4>()
         .0
@@ -71,13 +67,10 @@ fn answer_stamp(generations: &[u8], codes: u16) -> u32 {
     };
     let word = |i: usize| words.get(i).map_or(0, |b| u32::from_le_bytes(*b));
     let mut sum = word(64 + ViewId::Ce as usize).wrapping_add(word(64 + ViewId::Chars as usize));
-    let mut m = READS;
+    let mut m = r.slot | r.own | r.seat | if r.link { facet::LINK } else { 0 };
     while m != 0 {
         sum = sum.wrapping_add(word(m.trailing_zeros() as usize));
         m &= m - 1;
-    }
-    if codes & (dyn_code::DURING_YOUR_TURN | dyn_code::OTHER) != 0 {
-        sum = sum.wrapping_add(word(facet::TURN.trailing_zeros() as usize));
     }
     sealed(sum)
 }
@@ -94,20 +87,24 @@ pub fn fresh_by_mask<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
 /// dynamic condition ([`DYN`]), the kept answer.
 #[inline]
 pub fn fresh_or_answered<D: Buffer + ?Sized>(d: &D, v: ViewId) -> bool {
-    fresh_by_mask(d, v) || d.fresh_mask() & DYN != 0 && answered(d, closure(v))
+    fresh_by_mask(d, v) || d.fresh_mask() & DYN != 0 && answered(d, closure(v), None)
 }
 
 /// Whether the views `need` are fresh, [`dirty`] said no, and nothing it
-/// depends on was written since: a pull has nothing to do. It reads `derived`
-/// alone, so it is asked before the store's regions are looked up.
+/// depends on was written since: a pull has nothing to do.
 #[cold]
-fn answered<D: Buffer + ?Sized>(d: &D, need: u8) -> bool {
+fn answered<D: Buffer + ?Sized>(d: &D, need: u8, active: Option<u8>) -> bool {
     let v = d.view();
     let mask = v.view_generation(super::FRESH_WORD);
     if need & !BUILT != 0 || mask & u32::from(need) != u32::from(need) {
         return false;
     }
-    let stamp = answer_stamp(v.generations, crate::ce::dyn_codes(v.ce_orders));
+    let codes = crate::ce::dyn_codes(v.ce_orders);
+    if codes & dyn_code::DURING_YOUR_TURN != 0 && active.is_none_or(|a| turn_moved(v.ce_orders, a))
+    {
+        return false;
+    }
+    let stamp = answer_stamp(v.generations, codes);
     stamp != 0 && v.view_generation(ANSWERED) == stamp
 }
 
@@ -128,7 +125,7 @@ where
     P: Program,
     W: Work + ?Sized,
 {
-    if answered(&*d, need) {
+    if answered(&*d, need, Some(g.active_seat())) {
         return Ok(Pull::Fresh);
     }
     super::run::<true, _, _, _, _>(g, d, prog, w, (need, mask))
@@ -426,7 +423,12 @@ pub(super) fn refresh(
             set_view_generation(&mut parts.dr, ANSWERED, stamp);
             return Ok(0);
         }
-        return refresh_closure(facts, parts, prog, work, need, false, (views, moved));
+        let res = refresh_closure(facts, parts, prog, work, need, false, (views, moved))?;
+        if *views & ViewId::Ce.bit() == 0 {
+            let stamp = answer_stamp(parts.dr.generations, crate::ce::dyn_codes(parts.ce_orders));
+            set_view_generation(&mut parts.dr, ANSWERED, stamp);
+        }
+        return Ok(res);
     }
     let x = ViewId::Ce;
     let i = x as usize;

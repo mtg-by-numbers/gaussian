@@ -14,6 +14,7 @@ use gx_state::store::d06_layers::ChEntry;
 pub use gx_prog::op::d02_ir_program_filters::signature_keywords as kw;
 
 /// Whether entry `e` has every keyword in `mask` after layer 6.
+#[inline]
 pub fn has(e: &ChEntry, mask: u64) -> bool {
     super::keywords(e) & mask == mask
 }

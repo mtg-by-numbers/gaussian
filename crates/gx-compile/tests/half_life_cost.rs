@@ -164,3 +164,55 @@ fn a_counter_on_the_source_is_a_payment_leg() {
         Some(&(u32::from(want.kind) | u32::from(want.n) << 16))
     );
 }
+
+/// CR 118.12, 608.2c, 119.4: "unless its controller pays life equal to its
+/// toughness": the amount goes into one register and the payer's seat into the
+/// next, both ops carry the payer and scale bits with the first's number.
+#[test]
+fn a_value_of_life_paid_by_another_player_names_amount_and_payer() {
+    use gx_compile::routine::pay::{PAY_PAYER, PAY_PHASE, PAY_SCALE, PAYER_SHIFT};
+    use gx_ir::filter::{ObjRef, Prop};
+    use gx_prog::op::{Arg, Instr, Opcode};
+    let toughness = Value::Expr(Box::new(Expr::Of(Prop::Toughness, ObjRef::Target(0))));
+    let by = |amount| {
+        Effect::PayBy(Box::new(gx_ir::pay::PayBy {
+        payer: PlayerRef::ControllerOf(ObjRef::Target(0)),
+        pay: Pay {
+            cost: Cost {
+                parts: vec![CostPart::PayLife(amount)],
+            },
+        },
+        must: false,
+    })) };
+    let body = Body {
+        targets: Vec::new(),
+        effects: vec![by(toughness)],
+        ..Default::default()
+    };
+    let c = routine::compile(&body, &Subtypes::default()).expect("compiles");
+    let pays: Vec<_> = c
+        .ops
+        .iter()
+        .map(|o| Instr::decode(*o).expect("a valid op"))
+        .filter(|i| i.op == Opcode::PayCost)
+        .map(|i| match i.args[1] {
+            Arg::Imm(ix) => ix,
+            _ => panic!("{i:?}"),
+        })
+        .collect();
+    assert_eq!(pays.len(), 2, "{pays:?}");
+    for (ix, phase) in pays.iter().zip([0, PAY_PHASE]) {
+        assert_eq!(ix & 0xff, PAY_PAYER | phase, "{pays:?}");
+        assert_eq!(ix & PAY_SCALE, PAY_SCALE, "{pays:?}");
+        assert_eq!((ix >> PAYER_SHIFT) & 7, pays[0] >> PAYER_SHIFT & 7);
+    }
+    // Another amount shape is refused as for the controller.
+    let body = Body {
+        effects: vec![by(Value::X)],
+        ..Default::default()
+    };
+    assert_eq!(
+        routine::compile(&body, &Subtypes::default()).map(|c| c.words),
+        Err("engine:cost life payment".to_owned())
+    );
+}

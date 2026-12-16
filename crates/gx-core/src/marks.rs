@@ -288,6 +288,11 @@ pub mod link {
     /// counters (`TRIBUTE_PAID` or `TRIBUTE_UNPAID` of `crate::chosen`).
     /// An object-lifetime mark (CR 400.7).
     pub const TRIBUTE: u16 = 0x7F76;
+    /// Id on a spell holding how many creatures convoked it (CR 702.51c):
+    /// written as the pick list of a convoke payment is delivered (CR 601.2h),
+    /// read as the permanent spell enters ("for each creature that convoked
+    /// it", CR 614.1c). An object-lifetime mark (CR 400.7). Owner #4850's.
+    pub const CONVOKED: u16 = 0x7F77;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -298,6 +303,7 @@ pub mod link {
         (DEVOUR, "DEVOUR"),
         (AMPLIFY, "AMPLIFY"),
         (TRIBUTE, "TRIBUTE"),
+        (CONVOKED, "CONVOKED"),
         (EXERT, "EXERT"),
         (UNEARTHED, "UNEARTHED (retired)"),
         (ECHO, "ECHO (retired)"),
@@ -372,6 +378,7 @@ pub mod link {
     /// id in [`ALL`] to be classified here or in [`TAG_VALUED`].
     pub const NON_TAG_VALUED: &[u16] = &[
         EXERT,
+        CONVOKED,
         ACT_COUNT,
         ACT_COUNT + 1,
         ACT_COUNT + 2,

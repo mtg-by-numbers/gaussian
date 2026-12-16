@@ -240,6 +240,11 @@ pub enum Expr {
         /// What the permanent must be (no controller test).
         filter: Box<crate::filter::Filter>,
     },
+    // #4850 (D-LABEL append)
+    /// The number of creatures that convoked the object's spell (CR 702.51c:
+    /// "for each creature that convoked it"); 0 when it was not cast or
+    /// convoked by none. Only an entry's counter amount reads it today.
+    ConvokeCount(ObjRef),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

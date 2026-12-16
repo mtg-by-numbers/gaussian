@@ -132,6 +132,37 @@ pub enum Pair {
     },
 }
 
+// SIGN: #3499, appended
+/// What happens to the objects of one pile once a pile is chosen (CR 700.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PileFate {
+    /// Each object is destroyed (CR 701.8a).
+    Destroy,
+    /// Each object is exiled, face up (CR 406.1).
+    Exile,
+    /// Each object is put onto the battlefield under the controller's control (CR 400.6, 110.2a).
+    Battlefield,
+}
+
+// SIGN: #3499, appended
+/// "Separate `set` into two piles. `chooser` chooses one": the controller separates every
+/// object of `set` (a set in any zone, worked out as the instruction begins) into two piles,
+/// either of which may be empty (CR 700.3, 700.3d); `chooser` chooses one; `chosen` happens
+/// to each object of the chosen pile and `other` to each of the other. Every object is in
+/// exactly one pile (700.3a), a pile is not an object (700.3b), and nothing moves while the
+/// piles are made (700.3c).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SeparateSet {
+    /// The objects separated.
+    pub set: ObjSet,
+    /// Who chooses a pile; `None` is one of the controller's opponents, picked by the controller.
+    pub chooser: Option<PlayerRef>,
+    /// What happens to each object of the chosen pile.
+    pub chosen: Option<PileFate>,
+    /// What happens to each object of the other pile.
+    pub other: Option<PileFate>,
+}
+
 /// One library instruction (CR 701.23, 701.24, 701.22, 701.25).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Library {
@@ -463,4 +494,8 @@ pub enum Library {
         /// Where the pile not taken goes: `BottomChosen` or `Graveyard`.
         rest: Rest,
     },
+    // SIGN: #3499, appended
+    /// The controller separates a set of objects in any zone into two piles and a player
+    /// chooses one (CR 700.3): see [`SeparateSet`].
+    SeparateSet(Box<SeparateSet>),
 }

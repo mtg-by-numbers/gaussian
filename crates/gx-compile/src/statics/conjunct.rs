@@ -41,10 +41,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
             None => return Err(atom("any of")),
         },
         Filter::Controller(r @ (Relation::You | Relation::Opponent)) => {
-            let want = match *r {
-                Relation::You => Rel::You,
-                _ => Rel::Opponent,
-            };
+            let want = [Rel::Opponent, Rel::You][usize::from(*r == Relation::You)];
             if s.ctl != Rel::Any && s.ctl != want {
                 return Err(atom(CONTRADICTORY));
             }
@@ -96,12 +93,11 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         Filter::Transformed => return Err(atom("transformed")),
         // CR 509.1h, 506.7: unblocked and had-to-attack read combat rows, not a static walk.
         Filter::Unblocked | Filter::HadToAttack => return Err(atom("a combat row")),
-        // CR 120.2a, 120.3, 403.4, 508.6: per-object this-turn history reads the
-        // facts word, handled by the program scope (`program_scope`).
         Filter::EnteredThisTurn
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
-        | Filter::DealtDamageThisTurn => return Err(atom("turn history")),
+        | Filter::DealtDamageThisTurn
+        | Filter::ActivatedThisTurn => return Err(atom("turn history")),
         // CR 301.5, 303.4: permanents attached to an object are tested by the
         // program scope (`program_scope`).
         Filter::AttachedTo(_) => return Err(atom("attached to")),

@@ -10,8 +10,8 @@ use gx_state::store::d01_store_identity_zones::Slot;
 /// walk's own entries as it stands, or the committed `chars` bytes.
 #[derive(Clone, Copy)]
 pub(in crate::chars) enum Entries<'a> {
-    /// The walk's own entries, by slot.
-    Walk(&'a [ChEntry]),
+    /// The walk's own entries for slots in R, committed `chars` bytes outside R.
+    Walk(&'a [ChEntry], &'a [u8], &'a [u32]),
     /// The committed `chars` bytes.
     Committed(&'a [u8]),
 }
@@ -19,7 +19,13 @@ pub(in crate::chars) enum Entries<'a> {
 impl Entries<'_> {
     fn get(&self, x: usize) -> Option<ChEntry> {
         match self {
-            Entries::Walk(w) => w.get(x).copied(),
+            Entries::Walk(w, c, r) => {
+                if crate::derive::has(r, x) {
+                    w.get(x).copied()
+                } else {
+                    (x < w.len()).then(|| entry_at(c, x))
+                }
+            }
             Entries::Committed(b) => Some(entry_at(b, x)),
         }
     }

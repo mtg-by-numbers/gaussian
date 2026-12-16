@@ -15,15 +15,17 @@ use crate::filter::{Refusal, Site, Subtypes};
 const NUMBER: &str = "engine:filter number";
 
 /// Whether leg `l` makes the activator announce X: an `{X}` in the mana
-/// cost (CR 107.3k), a `-X` loyalty cost (CR 606.4) or a tap of X (CR 602.2b).
+/// cost (CR 107.3k), a `-X` loyalty cost (CR 606.4), a tap of X (CR 602.2b) or a
+/// leg whose filter compares with X ("discard a card with mana value X").
 pub(in crate::layout) fn announces_x(l: &spell::Leg) -> bool {
-    matches!(
-        l.kind,
-        leg::X_MANA
-            | gx_prog::spell_legs::LOYALTY_REMOVE_X
-            | gx_prog::spell_legs::TAP_UNTAPPED_X
-            | gx_prog::spell_legs::SACRIFICE_X
-    )
+    l.filter.reads_x()
+        || matches!(
+            l.kind,
+            leg::X_MANA
+                | gx_prog::spell_legs::LOYALTY_REMOVE_X
+                | gx_prog::spell_legs::TAP_UNTAPPED_X
+                | gx_prog::spell_legs::SACRIFICE_X
+        )
 }
 
 /// Whether the leg `l` writes a number into the ability's choice run as it is

@@ -1,0 +1,66 @@
+# An effect that makes one member of an attacking band blocked makes the whole
+# band blocked (CR 702.22i): a creature with banding and a creature
+# without it attack one seat and no blocker is declared; after blockers an
+# ability makes the creature without banding blocked, and the creature with
+# banding is blocked too, so neither deals damage to the defending player.
+scenario an-effect-that-blocks-one-band-member-blocks-the-whole-band
+cites 702.22i
+source cr-rule 702.22i
+seats 4
+format commander
+tag combat keyword activate multiplayer
+def "Stand-in Banner" creature 2/2 keywords banding
+def "Stand-in Squire" creature 2/2
+def "Stand-in Lantern" creature 0/1 activated {0} "BECOME_BLOCKED r0; RET" target creature
+
+[setup]
+card p1 battlefield "Stand-in Banner" as @banner
+card p1 battlefield "Stand-in Squire" as @hound
+card p2 battlefield "Stand-in Lantern" as @warden
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @banner p2
+p1 attack @hound p2
+p1 attack band @banner
+p1 attack band @hound
+p1 attack band done
+
+[expect]
+banded @banner
+banded @hound
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 block done
+p1 pass
+p2 activate @warden target @hound
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+blocked @hound
+blocked @banner
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+life p2 40

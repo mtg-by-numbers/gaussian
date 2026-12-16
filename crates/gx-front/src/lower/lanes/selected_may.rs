@@ -131,31 +131,27 @@ fn matched(inst: &Value, ones: &[i64]) -> Option<Value> {
 fn walk(v: &Value, ones: &[i64]) -> Option<Value> {
     match v {
         Value::Obj(m) => {
-            let mut out = m.clone();
-            let mut changed = false;
-            for (k, x) in &mut out {
+            let mut out: Option<Vec<(String, Value)>> = None;
+            for (i, (k, x)) in m.iter().enumerate() {
                 let new = if k == "instructions" {
                     x.arr().and_then(|ins| list(ins, ones))
                 } else {
                     walk(x, ones)
                 };
                 if let Some(new) = new {
-                    *x = new;
-                    changed = true;
+                    out.get_or_insert_with(|| m.clone())[i].1 = new;
                 }
             }
-            changed.then_some(Value::Obj(out))
+            out.map(Value::Obj)
         }
         Value::Arr(xs) => {
-            let mut out = xs.clone();
-            let mut changed = false;
-            for x in &mut out {
+            let mut out: Option<Vec<Value>> = None;
+            for (i, x) in xs.iter().enumerate() {
                 if let Some(new) = walk(x, ones) {
-                    *x = new;
-                    changed = true;
+                    out.get_or_insert_with(|| xs.clone())[i] = new;
                 }
             }
-            changed.then_some(Value::Arr(out))
+            out.map(Value::Arr)
         }
         _ => None,
     }

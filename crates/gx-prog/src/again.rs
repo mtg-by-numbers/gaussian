@@ -27,4 +27,7 @@ pub struct Again {
     pub sources: Filter,
     /// The event the extra trigger needs; `None`: any trigger of those sources.
     pub cause: Option<Cause>,
+    /// A test of the extra-trigger permanent itself ("as long as this is
+    /// equipped"), read when the trigger is put on the stack; `None`: always.
+    pub when: Option<Filter>,
 }

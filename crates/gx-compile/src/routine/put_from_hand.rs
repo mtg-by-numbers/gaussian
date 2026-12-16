@@ -148,7 +148,18 @@ pub(super) fn cards_into(
         && *from != x.player
         && !matches!(from, PlayerRef::Bound(_))
     {
-        return other_hand(x, *from, filter, gather, c, t);
+        return other_hand(x, (*from, choose_objs::HAND), filter, gather, c, t);
+    }
+    // CR 608.2d, 400.3: "a card from your hand or graveyard" is one pick list.
+    if let Some(filter) = hand_or_grave(x) {
+        // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"):
+        // the pick list offers the hand and never the graveyard.
+        let mode = if crate::toggle::on("choose-hand-or-grave-hand-only") {
+            choose_objs::HAND
+        } else {
+            choose_objs::HAND_GRAVE
+        };
+        return other_hand(x, (x.player, mode), filter, gather, c, t);
     }
     // CR 608.2c: "a creature card from among the cards milled this way".
     let (zone, filter, milled) = match &x.set {
@@ -213,11 +224,44 @@ fn choose_n(n: u8) -> u8 {
     }
 }
 
+/// The one filter both arms of `x.set` share when it is the chooser's own hand
+/// and graveyard, in either order (`Union` of two `Zone` sets).
+fn hand_or_grave(x: &ChooseCards) -> Option<&Filter> {
+    let ObjSet::Union(arms) = &x.set else {
+        return None;
+    };
+    let [
+        ObjSet::Zone {
+            zone: a,
+            players: Some(PlayerSet::One(pa)),
+            filter: fa,
+        },
+        ObjSet::Zone {
+            zone: b,
+            players: Some(PlayerSet::One(pb)),
+            filter: fb,
+        },
+    ] = arms.as_slice()
+    else {
+        return None;
+    };
+    let zones = matches!(
+        (a, b),
+        (Zone::Hand, Zone::Graveyard) | (Zone::Graveyard, Zone::Hand)
+    );
+    (zones
+        && fa == fb
+        && *pa == x.player
+        && *pb == x.player
+        && !matches!(x.player, PlayerRef::Bound(_)))
+    .then_some(fa)
+}
+
 /// Compiles [`ChooseCards`] when `x.player` picks cards from another player
 /// `from`'s hand (`CHOOSE_OBJS` with `choose_objs::HAND`; CR 608.2d, 609.3).
 fn other_hand(
     x: &ChooseCards,
-    from: PlayerRef,
+    (from, mode): (PlayerRef, u8),
     filter: &Filter,
     gather: Option<u8>,
     c: &mut Compiled,
@@ -239,7 +283,7 @@ fn other_hand(
     let (min, max) = bounds(choose_n(x.n), x.upto);
     let (shift, base) = (c.words.len(), c.words.len() + 1);
     c.words.push(1u32 << 28);
-    c.words.push(choose_objs::pack(min, max, choose_objs::HAND));
+    c.words.push(choose_objs::pack(min, max, mode));
     let (w, mask) = (t.reg()?, t.reg()?);
     t.lines.push(format!("MUL r{w}, {from_seat}, k@F{shift}"));
     t.lines.push(format!("ADD r{w}, r{w}, {seat}"));

@@ -452,14 +452,14 @@ fn cond_arg(
         None => (cond::NONE, (0, 0)),
         Some(StaticCond::Monarch) => (cond::MONARCH, (0, 0)),
         Some(StaticCond::TenPermanents) => (cond::TEN_PERMANENTS, (0, 0)),
-        // A tax reads "while this is untapped" and "while this is attacking"
-        // off its checks' flags; a static with layer parts keeps the code
-        // for the walk too (CR 611.3a).
+        // A tax reads "while untapped" and "while attacking" off its checks'
+        // flags; a static with layer parts keeps the code too (CR 611.3a).
         Some(StaticCond::SourceUntapped) if no_parts && tax_flags != 0 => (cond::NONE, (0, 0)),
         Some(StaticCond::SourceUntapped) => (cond::SOURCE_UNTAPPED, (0, 0)),
         Some(StaticCond::SourceAttacking) if no_parts && tax_flags != 0 => (cond::NONE, (0, 0)),
         Some(StaticCond::SourceAttacking) => (cond::SOURCE_ATTACKING, (0, 0)),
         Some(StaticCond::SourceAttackingAlone) => (cond::NONE, (0, 0)),
+        Some(StaticCond::HostAttackingAlone) => (cond::NONE, (0, 0)),
         Some(&StaticCond::ControlsAtLeast(t, n)) => {
             (cond::CONTROLS_AT_LEAST, (1 << type_bit(t), n))
         }

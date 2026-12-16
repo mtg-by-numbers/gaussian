@@ -478,6 +478,10 @@ const NOT_SWEPT: &[(u16, &str)] = &[
     (link::EXILE_HELD, "the exile permit sweep frees it"),
     (link::EXERT, "the untap step frees it"),
     (
+        link::CONVOKED,
+        "owned by the spell, read as it enters; a full pool reclaims it once the spell is gone",
+    ),
+    (
         link::FORETOLD,
         "the exile permit sweep frees it when its card leaves exile",
     ),

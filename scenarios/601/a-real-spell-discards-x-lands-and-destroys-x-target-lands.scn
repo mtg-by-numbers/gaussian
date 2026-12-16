@@ -1,0 +1,69 @@
+# A real sorcery (Oracle id fd1ce3e0-9c2d-48b6-9a14-4e71921cdfa4): "discard X land cards" as an
+# additional cost and an {X}{R} mana cost, and it destroys X target lands. One X (CR 107.3a) is
+# announced with the cast (CR 601.2b): the mana pays up to 3 and the hand holds three land cards,
+# but only two lands are on the battlefield to target, so X = 3 is not offered (CR 601.2c, 734).
+# X = 2 destroys both lands and discards two of the three land cards.
+scenario a-real-spell-discards-x-lands-and-destroys-x-target-lands
+cites 601.2c
+source cr-rule 601.2c
+seats 4
+format commander
+tag cast cost additional x discard target oracle multiplayer
+def "Stand-in Quake" oracle fd1ce3e0-9c2d-48b6-9a14-4e71921cdfa4
+def "Ember Flat" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 hand "Stand-in Quake" as @spell
+card p1 hand "Ember Flat" as @h1
+card p1 hand "Ember Flat" as @h2
+card p1 hand "Ember Flat" as @h3
+card p2 battlefield "Ember Flat" as @l1
+card p3 battlefield "Ember Flat" as @l2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{C}{C}{C}
+turn p1 main1
+priority p1
+
+[expect]
+castable @spell
+
+[actions]
+p1 cast @spell
+
+[expect]
+decision p1 choose
+offered mode 2
+not-offered mode 3
+
+[actions]
+p1 choose 2
+p1 choose target @l1
+p1 choose target @l2
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+p1 choose @h1
+p1 choose @h3
+
+[expect]
+zone @h1 graveyard
+zone @h3 graveyard
+zone @h2 hand
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @l1 graveyard
+zone @l2 graveyard
+zone @spell graveyard

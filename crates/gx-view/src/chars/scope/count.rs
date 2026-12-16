@@ -1,14 +1,6 @@
-//! `gx-view::chars::scope::count`: the readers of a counted P/T part
-//! (`Op::ModPtCount`, `Op::SetPtCount`; CR 604.3, 613.4a, 613.4c).
-//!
-//! The count is `arg`'s type mask, relation and subtype over the battlefield
-//! segment or the graveyard segments, plus the tests past them ([`Extra`]: a
-//! skipped "other" object, untapped objects, one keyword, the card types a
-//! counted object must have none of, and the hand of its host's controller;
-//! 611.3a, 109.2, 110.5, 702, 205.2, 301.5f). The plain count's loop carries
-//! no test for them: `count_if` and `count_yards_if` take the test as a
-//! closure, so a count with none of those bits instantiates the four tests it
-//! had.
+//! `gx-view::chars::scope::count`: readers of counted P/T parts (`Op::ModPtCount`,
+//! `Op::SetPtCount`; CR 604.3, 613.4a, 613.4c) over battlefield/graveyard segments
+//! plus [`Extra`] predicates (611.3a, 109.2, 110.5, 702, 205.2, 301.5f).
 //!
 //! Design: [06-layers.md](../../../../../docs/hld/06-layers.md); module map row
 //! in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
@@ -20,8 +12,7 @@ use crate::ce::part::{
     COUNT_UNTAPPED, COUNT_YARD, COUNT_YARDS, Op, Part, layer, zone_bit,
 };
 use crate::chars::{ChEntry, Walk, field, has_subtype, keyword, sig, sig_of};
-use crate::derive;
-use crate::derive::Facts;
+use crate::derive::{self, Facts};
 use crate::sba_cand::counter;
 use gx_prog::count::{
     EXT_ATTACHED_SOURCE, EXT_COLOURS, EXT_COLOURS_SHIFT, EXT_COUNTERS, EXT_DISTINCT_TYPES,
@@ -29,8 +20,7 @@ use gx_prog::count::{
 };
 use gx_prog::filter as pf;
 use gx_state::store::d06_layers::CeEntry;
-use gx_state::zone;
-use gx_state::zone::status;
+use gx_state::zone::{self, status};
 
 #[cfg(debug_assertions)]
 static PASSES: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -139,7 +129,7 @@ impl Walk<'_, '_> {
         };
         let cx = super::Cx {
             f: self.f,
-            entries: super::entries::Entries::Walk(self.walk),
+            entries: self.entries(),
             prog: self.prog,
             words: self.words,
             stride: self.stride,
@@ -177,16 +167,18 @@ impl Walk<'_, '_> {
         );
         for &si in bf {
             let si = usize::from(si);
-            let Some(slot) = self.f.slots.get(si) else {
-                continue;
-            };
-            if slot.status & status::PHASED_OUT != 0 {
+            if self
+                .f
+                .slots
+                .get(si)
+                .is_none_or(|s| s.status & status::PHASED_OUT != 0)
+            {
                 continue;
             }
-            let Some(w) = self.walk.get(si) else {
+            let Some(w) = self.entry(si) else {
                 continue;
             };
-            let s = sig_of(w);
+            let s = sig_of(&w);
             if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD {
                 continue;
             }
@@ -198,7 +190,7 @@ impl Walk<'_, '_> {
                 2 => w.controller() != ctl,
                 _ => true,
             };
-            if ok && pass(w, si) {
+            if ok && pass(&w, si) {
                 n += 1;
             }
         }
@@ -329,14 +321,14 @@ impl Walk<'_, '_> {
                 if !ok || self.f.left & derive::seat_bit(usize::from(owner)) != 0 {
                     continue;
                 }
-                let Some(w) = self.walk.get(si) else {
+                let Some(w) = self.entry(si) else {
                     continue;
                 };
-                let s = sig_of(w);
+                let s = sig_of(&w);
                 if types_any != 0 && field(s, sig::TYPES, 16) as u16 & types_any == 0 {
                     continue;
                 }
-                if pass(w, si) {
+                if pass(&w, si) {
                     n += 1;
                 }
             }
@@ -372,20 +364,23 @@ impl Walk<'_, '_> {
             if si < win.0 || si >= win.1 {
                 continue;
             }
-            let Some(slot) = self.f.slots.get(si) else {
-                continue;
-            };
-            if slot.status & status::PHASED_OUT != 0 {
+            if self
+                .f
+                .slots
+                .get(si)
+                .is_none_or(|s| s.status & status::PHASED_OUT != 0)
+            {
                 continue;
             }
-            let w = match over.iter().find(|c| usize::from(c.slot) == si) {
-                Some(c) => &c.entry,
-                None => match self.walk.get(si) {
-                    Some(w) => w,
-                    None => continue,
-                },
+            let Some(w) = over
+                .iter()
+                .find(|c| usize::from(c.slot) == si)
+                .map(|c| c.entry)
+                .or_else(|| self.entry(si))
+            else {
+                continue;
             };
-            let s = sig_of(w);
+            let s = sig_of(&w);
             if field(s, sig::ZONE, 8) as u8 != zone_bit::BATTLEFIELD {
                 continue;
             }
@@ -397,7 +392,7 @@ impl Walk<'_, '_> {
                 2 => w.controller() != ctl,
                 _ => true,
             };
-            if ok && (subtype == 0 || has_subtype(self.prog, w, subtype)) {
+            if ok && (subtype == 0 || has_subtype(self.prog, &w, subtype)) {
                 n += 1;
             }
         }
@@ -493,7 +488,7 @@ impl Walk<'_, '_> {
             .slots
             .get(src)
             .and_then(|x| self.f.resolve(x.attached))?;
-        self.walk.get(host).map(ChEntry::controller)
+        self.entry(host).map(|w| w.controller())
     }
 
     /// The commander amount `arg` names: the casts ([`COUNT_CMDR_CASTS`]) or

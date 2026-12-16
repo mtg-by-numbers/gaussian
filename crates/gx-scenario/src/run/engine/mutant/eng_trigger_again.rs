@@ -36,6 +36,10 @@ group! {
     /// An extra-trigger ability that names a permanent turned face up also
     /// hears a transform (CR 603.2d, 701.28b).
     ExtraTriggerFaceUpHearsTransform,
+    /// An extra-trigger ability limited to "as long as" a condition holds
+    /// makes the trigger happen again while the condition is false too
+    /// (CR 603.2d, 611.3a).
+    ExtraTriggerIgnoresCondition,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -49,6 +53,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ExtraTriggerAnyStep, "extra-trigger-any-step"),
     (M::ExtraTriggerCastAnySeat, "extra-trigger-cast-any-seat"),
     (M::ExtraTriggerFaceUpHearsTransform, "extra-trigger-face-up-hears-set-face"),
+    (M::ExtraTriggerIgnoresCondition, "extra-trigger-ignores-condition"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -105,6 +110,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2d"],
         &["an-extra-trigger-on-a-turn-face-up-leaves-a-transform-alone"],
     ),
+    (
+        M::ExtraTriggerIgnoresCondition,
+        &["603.2d"],
+        &["a-real-unequipped-creature-does-not-make-its-own-trigger-happen-again"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -118,4 +128,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExtraTriggerAnyStep, "gx-core::trigger::again"),
     (M::ExtraTriggerCastAnySeat, "gx-core::trigger::again"),
     (M::ExtraTriggerFaceUpHearsTransform, "gx-core::trigger::again"),
+    (M::ExtraTriggerIgnoresCondition, "gx-core::trigger::again"),
 ];

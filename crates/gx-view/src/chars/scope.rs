@@ -232,7 +232,7 @@ impl Walk<'_, '_> {
     ) -> bool {
         Cx {
             f: self.f,
-            entries: entries::Entries::Walk(self.walk),
+            entries: self.entries(),
             prog: self.prog,
             words: self.words,
             stride: self.stride,
@@ -438,7 +438,7 @@ impl Walk<'_, '_> {
             {
                 continue;
             }
-            if self.walk.get(si).is_some_and(|w| w.controller() == ctl) {
+            if self.entry(si).is_some_and(|w| w.controller() == ctl) {
                 return true;
             }
         }
@@ -638,7 +638,7 @@ impl Walk<'_, '_> {
     fn host_monarch(&self, e: &CeEntry) -> Option<bool> {
         let slot = self.f.slots.get(e.src as u16 as usize)?;
         let host = self.f.resolve(slot.attached)?;
-        let ctl = self.walk.get(host)?.controller();
+        let ctl = self.entry(host)?.controller();
         let bit = 1u8 << gx_state::event::designation::MONARCH;
         Some(self.f.seats.get(usize::from(ctl))?.designations & bit != 0)
     }

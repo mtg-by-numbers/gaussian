@@ -36,9 +36,10 @@ pub(super) fn announces<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16) 
     else {
         return false;
     };
-    prog.casting(card, face)
-        .iter()
-        .any(|c| c.flags & flag::ADDITIONAL != 0 && spell_legs::pays_x(c.alt.kind))
+    prog.casting(card, face).iter().any(|c| {
+        c.flags & flag::ADDITIONAL != 0
+            && (spell_legs::pays_x(c.alt.kind) || c.alt.filter.reads_x())
+    })
 }
 
 /// The X leg of the spell in `slot`.
@@ -68,6 +69,10 @@ pub(super) fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     if let Some(l) = l.filter(|l| l.kind != spell_legs::LIFE_X) {
         return cards(cx, o, seat, l);
     }
+    // CR 107.3a: a leg that compares with X names no amount: the objects bound it.
+    if super::candidates::feasible::x::leg(cx.g, prog, o.slot).is_some() {
+        return u16::from(u8::MAX);
+    }
     let cap = i32::from(u16::MAX - 2);
     let have =
         cx.g.regions()
@@ -91,10 +96,10 @@ fn cards<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     l: Leg,
 ) -> u16 {
-    let kind = if l.kind == spell_legs::DISCARD_X {
-        leg::DISCARD
-    } else {
-        spell_legs::EXILE_FROM_GRAVEYARD
+    let kind = match l.kind {
+        spell_legs::DISCARD_X => leg::DISCARD,
+        spell_legs::SACRIFICE_X => leg::SACRIFICE,
+        _ => spell_legs::EXILE_FROM_GRAVEYARD,
     };
     // `n` of `u16::MAX` leaves the count unbounded by the leg's own size.
     let l = Leg {
@@ -107,6 +112,8 @@ fn cards<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // let X pass the cards by one.
     let over = if kind == leg::DISCARD {
         gx_state::mutant::on("x-discard-unbounded")
+    } else if kind == leg::SACRIFICE {
+        gx_state::mutant::on("x-sacrifice-unbounded")
     } else {
         gx_state::mutant::on("x-exile-unbounded")
     };
@@ -124,6 +131,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let kind = match l.kind {
         spell_legs::LIFE_X => leg::LIFE,
         spell_legs::DISCARD_X => leg::DISCARD,
+        spell_legs::SACRIFICE_X => leg::SACRIFICE,
         spell_legs::EXILE_GY_X => spell_legs::EXILE_FROM_GRAVEYARD,
         _ => return l,
     };

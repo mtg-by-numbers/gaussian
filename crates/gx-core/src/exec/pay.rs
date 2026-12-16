@@ -100,7 +100,9 @@ pub const PAY_MUST: u16 = 32;
 pub const PAY_UNLESS: u16 = 64;
 /// Both ops' payer bit: the payer is the seat in the register the `index`
 /// operand's high byte numbers (`gx-compile` `routine::pay::PAY_PAYER`,
-/// CR 118.12), not the resolving ability's controller.
+/// CR 118.12), not the resolving ability's controller. Beside [`PAY_SCALE`]
+/// that register numbers the scale's amount and the payer's seat is in the
+/// next one.
 pub const PAY_PAYER: u16 = 128;
 /// The ward bit of the `index` operand (CR 702.21a), set only by the built-in
 /// Ward routine (`trigger::keyword`): the payer is the controller of the
@@ -193,13 +195,8 @@ impl Exec<'_> {
         // CR 702.21a), its last known one once it left the stack; with no
         // record of it, skip. Otherwise the payer is the
         // resolving ability's controller.
-        let ctl = if ix & PAY_PAYER != 0 {
-            let v = self
-                .regs
-                .r
-                .get(usize::from(ix >> 8))
-                .copied()
-                .unwrap_or(u32::MAX);
+        let ctl = if let Some(at) = payer_reg(ix) {
+            let v = self.regs.r.get(at).copied().unwrap_or(u32::MAX);
             if (v as usize) >= super::seats(g) {
                 self.set(a, 0);
                 return Ok(());
@@ -240,7 +237,7 @@ impl Exec<'_> {
                 .unwrap_or(0)
         };
         let seat = Self::seat(g, ctl, pc, op)?;
-        let scale = if ix & (PAY_SCALE | PAY_PAYER) == PAY_SCALE {
+        let scale = if ix & PAY_SCALE != 0 {
             SCALED | ((ix >> 8) as u8 & 7) << 1
         } else {
             0
@@ -280,6 +277,25 @@ impl Exec<'_> {
             reg,
         })
     }
+}
+
+/// The register holding the payer's seat for an `index` operand `ix` that
+/// names another payer (CR 118.12), `None` for the controller or a ward.
+/// Beside [`PAY_SCALE`] the high byte numbers the scale's register and the
+/// seat is in the register after it.
+fn payer_reg(ix: u16) -> Option<usize> {
+    // Engine point (CR 118.12): wrong, a scaled payment by another player is
+    // asked of the resolving ability's controller.
+    if ix & PAY_PAYER == 0
+        || (ix & PAY_SCALE != 0 && gx_state::mutant::on("scaled-payer-is-controller"))
+    {
+        return None;
+    }
+    Some(if ix & PAY_SCALE != 0 {
+        usize::from(ix >> 8 & 7) + 1
+    } else {
+        usize::from(ix >> 8)
+    })
 }
 
 /// The resolving ability's key base and the object whose cost entry it is:

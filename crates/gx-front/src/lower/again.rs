@@ -22,7 +22,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// The version of this family's lowering, in the lowered-faces cache key.
-pub const VERSION: &str = "again/1";
+pub const VERSION: &str = "again/2";
 
 /// `Ability::TriggerRule` (the payload `x`) as [`Ability::TriggersAgain`].
 pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
@@ -47,5 +47,6 @@ pub(super) fn ability(x: &Value) -> Result<Ability, Refusal> {
     Ok(Ability::TriggersAgain(Box::new(TriggersAgain {
         cause,
         sources,
+        condition: None,
     })))
 }

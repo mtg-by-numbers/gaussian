@@ -26,8 +26,8 @@
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::cost::{Cost, CostPart};
-use gx_ir::effect::Effect;
-use gx_ir::filter::PlayerRef;
+use gx_ir::effect::{Effect, Recipient};
+use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::flow::Cond;
 use gx_ir::pay::{Pay, PayBy};
 
@@ -41,7 +41,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "pay/7";
+pub const VERSION: &str = "pay/8";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -127,6 +127,48 @@ fn pay(a: &Value) -> Result<Effect, Refusal> {
     } else {
         Effect::PayMust(pay)
     })
+}
+
+/// "That player" after another player's payment (CR 118.12): the parser reads
+/// the damage a payment's consequence deals to "that player" as the source's
+/// controller, but the payer is the player the text names. After a
+/// [`Effect::PayBy`] whose payer is a target or a target's controller (a
+/// player the payment does not move), that recipient names the payer.
+pub fn that_player(effects: &mut [Effect]) {
+    let mut payer = None;
+    for e in effects {
+        match e {
+            Effect::PayBy(x) => {
+                payer = matches!(
+                    x.payer,
+                    PlayerRef::Target(_) | PlayerRef::ControllerOf(ObjRef::Target(_))
+                )
+                .then_some(x.payer);
+            }
+            e => {
+                if let Some(p) = payer {
+                    retarget(e, p);
+                }
+            }
+        }
+    }
+}
+
+/// `e` (and the arms of an `If`) with damage to the source's controller dealt to `p`.
+fn retarget(e: &mut Effect, p: PlayerRef) {
+    match e {
+        Effect::Damage {
+            to: Recipient::Players(set @ PlayerSet::One(PlayerRef::ControllerOf(ObjRef::Source))),
+            ..
+        } => *set = PlayerSet::One(p),
+        Effect::If {
+            then, otherwise, ..
+        } => then
+            .iter_mut()
+            .chain(otherwise)
+            .for_each(|e| retarget(e, p)),
+        _ => {}
+    }
 }
 
 /// "You may pay one or more {E}": the one cost part, a player action by the
@@ -222,5 +264,71 @@ mod chosen_x_tests {
         ));
         let got = chosen_x(&cost(r#"{"args":2,"kind":"Constant"}"#)).expect("a ManaWithX cost");
         assert_eq!(got.err().as_deref(), Some("CostPart::ManaWithX"));
+    }
+}
+
+#[cfg(test)]
+mod that_player_tests {
+    use super::*;
+    use gx_ir::flow::Cond;
+    use gx_ir::value::Value;
+
+    fn hit(to: PlayerRef) -> Effect {
+        Effect::Damage {
+            to: Recipient::Players(PlayerSet::One(to)),
+            amount: Value::Fixed(5),
+        }
+    }
+
+    fn after(payer: PlayerRef, to: PlayerRef) -> Vec<Effect> {
+        let mut e = vec![
+            Effect::PayBy(Box::new(PayBy {
+                payer,
+                pay: Pay {
+                    cost: Cost {
+                        parts: vec![CostPart::Tap],
+                    },
+                },
+                must: false,
+            })),
+            Effect::If {
+                cond: Cond::Not(Box::new(Cond::Paid(0))),
+                then: vec![hit(to)],
+                otherwise: Vec::new(),
+            },
+        ];
+        that_player(&mut e);
+        e
+    }
+
+    /// CR 118.12: "that player" after a payment by the controller of a target
+    /// is that controller, where the parser named the source's controller.
+    #[test]
+    fn the_payer_is_that_player_after_its_payment() {
+        let payer = PlayerRef::ControllerOf(ObjRef::Target(0));
+        let e = after(payer, PlayerRef::ControllerOf(ObjRef::Source));
+        let Effect::If { then, .. } = &e[1] else {
+            panic!("{e:?}")
+        };
+        assert_eq!(then, &vec![hit(payer)]);
+    }
+
+    /// Other recipients, and a payer that is no target's player, are left as lowered.
+    #[test]
+    fn other_recipients_and_payers_stay() {
+        let payer = PlayerRef::ControllerOf(ObjRef::Target(0));
+        let e = after(payer, PlayerRef::You);
+        let Effect::If { then, .. } = &e[1] else {
+            panic!("{e:?}")
+        };
+        assert_eq!(then, &vec![hit(PlayerRef::You)]);
+        let e = after(
+            PlayerRef::EventSubject,
+            PlayerRef::ControllerOf(ObjRef::Source),
+        );
+        let Effect::If { then, .. } = &e[1] else {
+            panic!("{e:?}")
+        };
+        assert_eq!(then, &vec![hit(PlayerRef::ControllerOf(ObjRef::Source))]);
     }
 }

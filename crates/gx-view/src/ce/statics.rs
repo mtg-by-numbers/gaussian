@@ -227,8 +227,21 @@ fn push_kept(
 /// layer-7c effect that is the counter's, not a static ability of the slot
 /// (`hone::here` tests the attach link first: one load for every slot that has
 /// none). A phased-out or face-down permanent has none (702.26b, 708.2a).
-#[inline]
+#[inline(always)]
 fn add_hone(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    b: &mut Builder<'_>,
+    (si, slot): (usize, &Slot),
+    (effect, effects): (usize, usize),
+) -> Result<usize, DeriveError> {
+    if slot.attached == ObjRef::NONE.to_u32() {
+        return Ok(0);
+    }
+    add_hone_attached(f, prog, b, (si, slot), (effect, effects))
+}
+
+fn add_hone_attached(
     f: &Facts<'_>,
     prog: &dyn Program,
     b: &mut Builder<'_>,
@@ -258,15 +271,16 @@ pub(super) fn add(
     let mut effect = super::riot::add(b, prog, f, first, effects)?;
     // A phased-out permanent's statics do not function (702.26b), and a
     // face-down one has none of its printed abilities (708.2a).
-    let hidden = status::PHASED_OUT | status::FACE_DOWN;
-    let conds = prog.has_static_conds();
+    let (hidden, conds) = (
+        status::PHASED_OUT | status::FACE_DOWN,
+        prog.has_static_conds(),
+    );
     let (monarch, blessing) = cond_state(f, conds);
     b.special |= (u32::from(monarch) * head::special::MONARCH)
         | (u32::from(blessing) << head::special::BLESSING_SHIFT);
-    let mut bases = 0u8;
     // A program with no static ability answers no slot's statics: one flag
     // test, not one lookup per slot (`Program::has_statics`).
-    let (statics_on, off_field) = (prog.has_statics(), prog.statics_off_field());
+    let (statics_on, off_field, mut bases) = (prog.has_statics(), prog.statics_off_field(), 0u8);
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
         // Cheapest tests first: most slots are free or hold a card with no
         // statics, and the zone bit is only needed for one that has some.
@@ -288,25 +302,26 @@ pub(super) fn add(
         let lower = crate::chars::lower_faces(prog, f.piles, slot);
         for (nth, (card, face)) in core::iter::once(top).chain(lower).enumerate() {
             let statics = prog.statics(card, face);
+            if statics.is_empty() {
+                continue;
+            }
             let src = ObjRef {
                 slot: si as u16,
                 incarnation: slot.incarnation,
             };
             let level = class_level(prog, slot.ctl_base);
             let sets = exception_sets(f, prog, (si, slot), b.special & head::special::COPY != 0);
-            let cases = prog.has_cases();
-            let solved = cases && gx_state::event::emit::is_solved(slot.ctl_base);
+            let unsolved = prog.has_cases() && !gx_state::event::emit::is_solved(slot.ctl_base);
             for (idx, st) in statics.iter().enumerate() {
                 if sets != 0 && defines_set(prog, st, sets) {
                     continue;
                 }
-                let gates = (level, cases && !solved);
                 let Some(zones) = zones_now(
                     f,
                     prog,
                     (slot, here),
                     (card, face, idx as u8, st.zones),
-                    gates,
+                    (level, unsolved),
                 ) else {
                     continue;
                 };

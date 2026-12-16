@@ -67,3 +67,11 @@ pub fn state(v: &Value) -> Option<Filter> {
         _ => None,
     }
 }
+
+/// An `ObjectFilter::History` atom `v` that asks whether an ability of the
+/// object was activated this turn (CR 700.10).
+pub fn activated(v: &Value) -> bool {
+    let a = args(v);
+    a.get("event").and_then(Value::str) == Some("AbilityActivated")
+        && a.get("window").and_then(Value::str) == Some("ThisTurn")
+}

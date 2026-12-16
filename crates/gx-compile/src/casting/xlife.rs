@@ -31,12 +31,23 @@ pub(super) fn is_x(part: &CostPart) -> bool {
         CostPart::PayLife(gx_ir::value::Value::X)
             | CostPart::DiscardX { .. }
             | CostPart::ExileX { .. }
+            | CostPart::SacrificeX { .. }
     )
 }
 
 /// Compiles one non-mana casting cost leg (`CostPart::RevealHand`, CR 118.9,
 /// 601.2b, 701.16a; or any leg [`crate::layout::parts::leg`] builds).
 pub(super) fn cast_leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
+    let l = cast_leg_x(part, st)?;
+    if l.filter.reads_x() {
+        return Err(crate::filter::NUMBER.into());
+    }
+    Ok(l)
+}
+
+/// [`cast_leg`] for a required additional cost, whose leg may compare its filter
+/// with the announced X (CR 107.3a, 601.2b; [`crate::layout::parts::leg_x`]).
+pub(super) fn cast_leg_x(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
     if matches!(part, CostPart::RevealHand) {
         return Ok(Leg {
             kind: REVEAL_HAND,
@@ -44,7 +55,7 @@ pub(super) fn cast_leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
             filter: gx_prog::filter::Filter::ANY,
         });
     }
-    crate::layout::parts::leg(part, st)
+    crate::layout::parts::leg_x(part, st)
 }
 
 /// Whether `kind` is a non-X required additional casting cost leg the engine pays.
@@ -98,6 +109,8 @@ pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
                 ..l
             }
         }
+        // CR 107.3a, 701.21a: the leg a sacrifice of X is in an ability.
+        CostPart::SacrificeX { .. } => crate::layout::parts::leg(part, st)?,
         CostPart::PayLife(gx_ir::value::Value::X) => Leg {
             kind: LIFE_X,
             n: 0,
@@ -108,20 +121,16 @@ pub(super) fn leg(part: &CostPart, st: &Subtypes) -> Result<Leg, Refusal> {
 }
 
 /// Whether `row` pays an X no mana symbol shows as an additional cost,
-/// refusing a face that mixes it with an X-sized target count, a target that
-/// reads X or a hybrid or Phyrexian symbol. A face with its own `{X}` shares
-/// the one announced X, which both bound.
+/// refusing a face that mixes it with a target that reads X or a hybrid or
+/// Phyrexian symbol. A face with its own `{X}` shares the one announced X,
+/// which both bound.
 pub(crate) fn of_row(row: &Row) -> Result<bool, Refusal> {
     let has = row
         .casting
         .records
         .iter()
         .any(|c| c.flags & flag::ADDITIONAL != 0 && pays_x(c.alt.kind));
-    if has
-        && (!row.flex.is_empty()
-            || row.counts != 0
-            || row.targets.iter().any(|t| t.filter.reads_x()))
-    {
+    if has && (!row.flex.is_empty() || row.targets.iter().any(|t| t.filter.reads_x())) {
         return Err("engine:additional cost X with another X".into());
     }
     Ok(has)

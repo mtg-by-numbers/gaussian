@@ -103,12 +103,12 @@ pub(crate) fn member<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, seat: u8,
     }
     // A hand-of-owner mixed choice (`CHOOSE_OBJS`, CR 608.2d, 701.9a) offers
     // the marked cards in that owner's hand.
-    if let Some(owner) = super::mixed::hand_owner(g, at) {
+    if let Some((owner, yard)) = super::mixed::hand_owner(g, at) {
+        let owner = usize::from(owner);
         return marked
-            && g.regions()
-                .slots
-                .get(i)
-                .is_some_and(|sl| sl.zone == zone::hand(usize::from(owner)));
+            && g.regions().slots.get(i).is_some_and(|sl| {
+                sl.zone == zone::hand(owner) || (yard && sl.zone == zone::graveyard(owner))
+            });
     }
     // A mixed choice (`CHOOSE_OBJS`) offers the marked permanents of every
     // controller (CR 701.34a).

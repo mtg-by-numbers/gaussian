@@ -491,10 +491,8 @@ impl Live {
     /// `seed`'s game over `t`'s decks rotated by `deck_shift` (deck `d` sits at
     /// seat `(d + deck_shift) % N`), stepped to its first decision.
     pub fn begin_rotated(t: &Tables, seed: u64, deck_shift: usize) -> Result<Live, String> {
-        let mut g = Box::new(St::EMPTY);
+        let (mut g, mut d, mut x) = share::take_live_bufs();
         g.set_rng(&Xoshiro256::from_seed(seed));
-        let mut d = Box::new(Dv::ZERO);
-        let mut x = Box::new(Scratch::ZERO);
         let dec = start(t, deck_shift, &mut g, &mut d, &mut x, &t.book)?;
         Ok(Live {
             g,
@@ -693,6 +691,7 @@ pub fn play_rotated(
     if let Some(tr) = train {
         tr.end(seed, &r, &live.g);
     }
+    share::put_live_bufs(live.g, live.d, live.x);
     r
 }
 
