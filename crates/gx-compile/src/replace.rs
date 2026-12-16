@@ -266,6 +266,9 @@ pub mod routine {
     /// A [`PREVENT`] of all the damage that also puts a +1/+1 counter on the
     /// damaged permanent for each 1 damage prevented (CR 615.5).
     pub const ALL_PUT_COUNTERS: u16 = 0xFFD;
+    /// A [`PREVENT`] of all the damage that also removes one +1/+1 counter for
+    /// each damage prevented (CR 615.5).
+    pub const ALL_REMOVE_THAT_MANY: u16 = 0xFF9;
     /// A [`PREVENT`] of half the damage, rounded up (CR 615.1).
     pub const HALF_UP: u16 = 0xFFC;
     /// A [`PREVENT`] of all the damage whose controller then gains that much
@@ -538,11 +541,12 @@ fn redirect(
 /// "If damage would be dealt to this (the object it is attached to, another
 /// creature you control), prevent it and change its +1/+1 counters" (CR 615.1,
 /// 615.5): one prevention row of the damaged object, whose routine argument
-/// names the counters. The row is of any source.
+/// names the counters. The row is of any source; "while it has a counter" is a program row.
 fn prevent_counters(
     objects: &Filter,
     dk: DamageClass,
     rider: CounterRider,
+    pf: &mut ProgFilters<'_>,
 ) -> Result<ReplDef, Refusal> {
     let others = Filter::AllOf(vec![
         Filter::Type(CardType::Creature),
@@ -553,11 +557,20 @@ fn prevent_counters(
         Filter::SameObject(ObjRef::Source) => filter::SELF,
         Filter::SameObject(ObjRef::AttachedToSource) => filter::HOST,
         o if *o == others => filter::OTHER_CREATURE_YOU,
+        Filter::AllOf(v)
+            if matches!(
+                v.as_slice(),
+                [Filter::SameObject(ObjRef::Source), Filter::Counters { .. }]
+            ) =>
+        {
+            pf.code(objects)?
+        }
         _ => return Err("engine:prevention counters recipients".into()),
     };
     let arg = match rider {
         CounterRider::RemoveOne => routine::ALL_REMOVE_COUNTER,
         CounterRider::PutPerPrevented => routine::ALL_PUT_COUNTERS,
+        CounterRider::RemoveThatMany => routine::ALL_REMOVE_THAT_MANY,
     };
     Ok(ReplDef {
         kind: kind::DAMAGE_DEALT,
@@ -677,7 +690,7 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             objects,
             kind: dk,
             rider,
-        } => prevent_counters(objects, *dk, *rider)?,
+        } => prevent_counters(objects, *dk, *rider, pf)?,
         Repl::PreventDamageThen {
             you,
             kind: dk,

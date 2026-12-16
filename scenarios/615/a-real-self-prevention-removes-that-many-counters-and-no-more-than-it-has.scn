@@ -1,0 +1,34 @@
+# Four seats. A real creature (Oracle id 787055e6-5d65-458e-a56e-66ef0574d2ca)
+# prevents damage to itself while it has a +1/+1 counter, and removes that many
+# counters: 3 damage takes 3 counters of 5; 4 more takes the 2 it has left and
+# the creature has none left (CR 615.5, 122.1).
+scenario a-real-self-prevention-removes-that-many-counters-and-no-more-than-it-has
+cites 615.5
+source cr-rule 615.5
+seats 4
+format commander
+tag replace damage counters oracle
+engine-only "the damage is an op from a real creature: a cast would only add the cast to a replacement the damage event meets"
+def "Stand-in Conjurant" oracle 787055e6-5d65-458e-a56e-66ef0574d2ca
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Conjurant" as @conj counter +1/+1 5
+card p3 battlefield "Ember Drake" as @drake
+turn p1 main1
+priority p1
+
+[actions]
+p3 op DEAL_DAMAGE @drake @conj 3
+
+[expect]
+zone @conj battlefield
+damage @conj 0
+counter @conj +1/+1 2
+
+[actions]
+p3 op DEAL_DAMAGE @drake @conj 4
+
+[expect]
+damage @conj 0
+counter @conj +1/+1 0

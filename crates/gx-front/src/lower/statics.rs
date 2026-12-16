@@ -521,6 +521,10 @@ pub fn conditional(x: &Value) -> Result<Ability, Refusal> {
     let [one] = then else {
         return Err(shape("conditional list"));
     };
+    // CR 615.1, 122.1: a counter-rider prevention while this has a counter.
+    if let Some(r) = super::replace_counter::conditional(x) {
+        return r;
+    }
     let c = x.get("condition").unwrap_or(&Value::Null);
     if is_max_speed(c)
         && let Some(r) = max_speed_non_static(one)
