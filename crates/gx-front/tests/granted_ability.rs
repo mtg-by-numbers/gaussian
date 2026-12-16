@@ -71,6 +71,51 @@ fn a_granted_triggered_ability_lowers() {
     assert!(matches!(got, Ability::Triggered { .. }), "{got:?}");
 }
 
+/// CR 207.2c, 603.1, 613.1f: an ability-word presentation wrapper on a granted
+/// triggered (or activated) ability has no rules meaning and unwraps to the
+/// bare ability.
+#[test]
+fn a_granted_labelled_ability_lowers() {
+    let wrapped = format!(
+        r#"{{"kind":"WithPresentation","args":{{"ability":{},"label":"Landfall","reminder":false}}}}"#,
+        triggered()
+    );
+    let got = granted(&grant(&wrapped)).expect("labelled trigger lowers");
+    assert_eq!(got, granted(&grant(&triggered())).expect("bare trigger"));
+
+    let nested = format!(
+        r#"{{"kind":"WithPresentation","args":{{"ability":{wrapped},"label":null,"reminder":true}}}}"#
+    );
+    assert_eq!(
+        granted(&grant(&nested)).expect("nested presentation lowers"),
+        got
+    );
+
+    let act_wrapped = format!(
+        r#"{{"kind":"WithPresentation","args":{{"ability":{},"label":"Channel","reminder":false}}}}"#,
+        activated()
+    );
+    assert_eq!(
+        granted(&grant(&act_wrapped)).expect("labelled activated lowers"),
+        granted(&grant(&activated())).expect("bare activated")
+    );
+
+    // Wrong lowering (scenario mutant): keeping the presentation wrapper gives
+    // no ability (+0/+0), while a bare granted trigger is unaffected.
+    gx_front::toggle::with(Some("granted-presentation-kept"), || {
+        let Ability::Static(s) = ability::ability(&grant(&wrapped)).expect("mutant lowers") else {
+            panic!("a static")
+        };
+        assert!(
+            matches!(s.changes.as_slice(), [Change::Pump { .. }]),
+            "{:?}",
+            s.changes
+        );
+        let bare = granted(&grant(&triggered())).expect("bare trigger unaffected");
+        assert!(matches!(bare, Ability::Triggered { .. }), "{bare:?}");
+    });
+}
+
 /// Any other payload (a mechanic here) refuses by the change's name.
 #[test]
 fn another_payload_keeps_the_refusal() {

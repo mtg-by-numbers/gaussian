@@ -25,6 +25,9 @@ group! {
     GrantedOutlastAnySpeed,
     /// A granted phasing gives haste instead (wrong, CR 702.26a, 613.1f).
     GrantedPhasingIsHaste,
+    /// A presentation wrapper on a granted triggered ability is kept instead of
+    /// unwrapped, so the ability is never granted (wrong, CR 207.2c, 603.1).
+    GrantedPresentationKept,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -72,6 +75,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.26a", "613.1f"],
         &["a-real-aura-grants-phasing-and-the-creature-phases-out-at-untap"],
     ),
+    (
+        M::GrantedPresentationKept,
+        &["207.2c", "603.1"],
+        &["a-real-saga-chapter-grants-a-labelled-landfall-trigger"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -82,6 +90,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GrantedToxicAlwaysOne, "gx-front::lower::grant"),
     (M::GrantedOutlastAnySpeed, "gx-front::lower::grant"),
     (M::GrantedPhasingIsHaste, "gx-front::lower::grant"),
+    (M::GrantedPresentationKept, "gx-front::lower::grant"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -94,5 +103,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::GrantedToxicAlwaysOne => "granted-toxic-always-one",
         M::GrantedOutlastAnySpeed => "granted-outlast-any-speed",
         M::GrantedPhasingIsHaste => "granted-phasing-is-haste",
+        M::GrantedPresentationKept => "granted-presentation-kept",
     }
 }
