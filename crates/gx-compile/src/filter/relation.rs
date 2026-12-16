@@ -42,6 +42,20 @@ pub(super) fn attached_to(i: u8, neg: bool) -> Result<Lit, Refusal> {
     Ok(Lit::Atom(atom::ATTACHED_TO_TARGET, op, i16::from(i)))
 }
 
+/// "The host of target `i`" (`neg`: "other than the host"): the `TARGET_HOST` atom
+/// (CR 301.5, 303.4, 608.2h). Wrong, on purpose, for the scenario mutant: any
+/// object.
+pub(super) fn host_of_target(i: u8, neg: bool) -> Result<Lit, Refusal> {
+    if usize::from(i) >= MAX_TARGET_REFS {
+        return Err("engine:filter host of target".into());
+    }
+    if crate::toggle::on("host-of-target-offered") {
+        return Ok(Lit::True);
+    }
+    let op = if neg { cmp::NE } else { cmp::EQ };
+    Ok(Lit::Atom(atom::TARGET_HOST, op, i16::from(i)))
+}
+
 /// "Blocked by target `i`" (`neg`: "not blocked by target `i`"): the
 /// `BLOCKED_BY_TARGET` atom (CR 509.1h, 509.2, 115.3, 608.2c).
 pub(super) fn blocked_by(i: u8, neg: bool) -> Result<Lit, Refusal> {
@@ -134,7 +148,7 @@ pub(super) fn shares_with(p: SharedProp, o: ObjRef, neg: bool, site: Site) -> Re
 /// the earlier ones (CR 601.2c), so the spec at index `k` may not read these.
 pub(crate) fn forward_ref(f: &Filter, k: usize) -> bool {
     match f {
-        Filter::SameObject(ObjRef::Target(i))
+        Filter::SameObject(ObjRef::Target(i) | ObjRef::HostOfTarget(i))
         | Filter::AttachedTo(ObjRef::Target(i))
         | Filter::BlockedBy(ObjRef::Target(i))
         | Filter::SharesNameWith(ObjRef::Target(i))

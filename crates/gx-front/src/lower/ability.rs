@@ -268,20 +268,7 @@ pub fn effect(op: &Value) -> Result<Effect, Refusal> {
                     unprev(Effect::DamageFrom { source, to, amount })
                 }
                 // Neither is an object a damage instruction can name.
-                ObjRef::AttachedToSource
-                | ObjRef::AttachedToSourceLki
-                | ObjRef::SourceCard
-                | ObjRef::Paid(_)
-                // M1L-19 (seam M1-IR2): built by that lane.
-                | ObjRef::TargetBecame(_)
-                | ObjRef::SourceBecame
-                | ObjRef::EventDestination
-                | ObjRef::EventSpellSoleTarget
-                | ObjRef::Manifested(_)
-                | ObjRef::Exiled(_)
-                | ObjRef::Returned(_) => {
-                    return Err(shape("damage source"));
-                }
+                _ => return Err(shape("damage source")),
             }
         }
         Some("Destroy") => destroy(a)?(set(field(a, "objects"))?),

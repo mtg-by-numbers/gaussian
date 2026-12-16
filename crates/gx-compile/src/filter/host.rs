@@ -6,8 +6,8 @@
 //! must be a conjunction of host facts: card types, "you" or "an opponent"
 //! controls, attacking. Anything else (a subtype, a colour, a disjunction)
 //! refuses `engine:host filter`. An empty conjunction ("attached to a
-//! permanent") refuses too: a player can be a host, and the atom reads a
-//! permanent's characteristics.
+//! permanent") tests that the host is a permanent of any controller (a player
+//! can be a host, and the atom reads a permanent's characteristics).
 
 use gx_ir::filter::{CardType, Filter, Relation};
 use gx_prog::filter::{atom, cmp};
@@ -40,12 +40,20 @@ fn mask(f: &Filter) -> Result<u8, Refusal> {
     })
 }
 
+/// Whether the wrong engine `name` is on: the host a routine reads is the
+/// object itself, not the one it is attached to (a scenario mutant, CR 303.4,
+/// 608.2h). The host read is the filter's relation, so its mutants live here.
+pub(crate) fn reads_the_object_itself(name: &'static str) -> bool {
+    crate::toggle::on(name)
+}
+
 /// Compiles `AttachedToMatching(f)` (`neg`: the complement, "not attached to
 /// such a permanent").
 pub(super) fn attached_to_matching(f: &Filter, neg: bool) -> Result<Lit, Refusal> {
     let mut m = mask(f)?;
+    // "A permanent": any host that is one, whoever controls it.
     if m == 0 {
-        return Err(REFUSAL.into());
+        m = atom::host::CONTROL;
     }
     // The attached-to filter mutant of `statics` breaks this read the same way.
     let neg = neg ^ crate::toggle::on("attached-to-filter-inverted");

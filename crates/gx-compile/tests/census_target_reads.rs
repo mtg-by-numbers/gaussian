@@ -94,7 +94,8 @@ fn note_owner(r: &mut Reads) {
 
 fn obj_ref(o: ObjRef, seen: &mut Seen) {
     match o {
-        ObjRef::Target(i) => seen.note(i, |_| {}),
+        ObjRef::Target(i) | ObjRef::HostOfTarget(i) => seen.note(i, |_| {}),
+        ObjRef::HostOfSourceHost => {}
         ObjRef::Paid(_) | ObjRef::Source | ObjRef::AttachedToSource => {}
         ObjRef::SourceCard | ObjRef::AttachedToSourceLki => {}
         // Seam M1-IR2 (M1L-19).

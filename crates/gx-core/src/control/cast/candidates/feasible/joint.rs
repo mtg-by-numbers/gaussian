@@ -172,6 +172,7 @@ fn reads(f: &Filter) -> u8 {
                 a.kind,
                 atom::TARGET_REF
                     | atom::ATTACHED_TO_TARGET
+                    | atom::TARGET_HOST
                     | atom::BLOCKED_BY_TARGET
                     | atom::SHARES_NAME
                     | atom::SHARES_COLOUR

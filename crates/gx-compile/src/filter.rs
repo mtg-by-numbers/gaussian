@@ -31,7 +31,7 @@ mod clause;
 mod counters;
 mod dnf;
 mod family;
-mod host;
+pub(crate) mod host;
 use dnf::dnf;
 pub use dnf::peel_types;
 mod operand;
@@ -364,6 +364,7 @@ fn same_object_lit(o: ObjRef, neg: bool, site: Site) -> Result<Lit, Refusal> {
         }
         ObjRef::SourceCard | ObjRef::SourceBecame => Lit::Atom(atom::SOURCE_CARD, op, 1),
         ObjRef::Target(i) => relation::compile(i, neg, site)?,
+        ObjRef::HostOfTarget(i) => relation::host_of_target(i, neg)?,
         ObjRef::EventSubject => Lit::Atom(atom::EVENT_OBJECT, op, 1),
         _ => return Err("engine:filter same object atom".into()),
     })

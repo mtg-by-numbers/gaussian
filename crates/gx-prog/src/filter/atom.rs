@@ -240,6 +240,12 @@ pub const HOST_REF: u8 = 52;
 /// [`FilterCx::event_object`](super::FilterCx::event_object); with no such object nothing is
 /// attached to it (`EQ` false, `NE` true).
 pub const ATTACHED_TO_EVENT_OBJECT: u8 = 53;
+/// The candidate is the object earlier target `value` (`value < MAX_TARGET_REFS`)
+/// is attached to, now or as it last was (CR 301.5, 303.4, 608.2h): `EQ` it is,
+/// `NE` it is not. Reads [`Candidate::obj`](super::Candidate::obj) against
+/// [`FilterCx::target_hosts`](super::FilterCx::target_hosts); a target that was
+/// attached to nothing, or is no object, has no host (`EQ` false, `NE` true).
+pub const TARGET_HOST: u8 = 54;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -314,6 +320,7 @@ pub const ALL: &[(u8, &str)] = &[
     (DEALT_DAMAGE_TO_EVENT_OBJECT, "DEALT_DAMAGE_TO_EVENT_OBJECT"),
     (HOST_REF, "HOST_REF"),
     (ATTACHED_TO_EVENT_OBJECT, "ATTACHED_TO_EVENT_OBJECT"),
+    (TARGET_HOST, "TARGET_HOST"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
@@ -403,4 +410,7 @@ pub mod host {
     pub const YOU: u8 = 1 << 6;
     /// The host is controlled by another seat (CR 102.2, 102.3, 613.1b).
     pub const OPPONENT: u8 = 1 << 7;
+    /// Both control bits: in a [`HOST`](super::HOST) mask, any controller (a
+    /// permanent host holds exactly one of them).
+    pub const CONTROL: u8 = YOU | OPPONENT;
 }

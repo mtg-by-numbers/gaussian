@@ -54,6 +54,35 @@ pub(crate) fn host_lki(t: &mut Text<'_>) -> Result<String, Refusal> {
     Ok(format!("r{r}"))
 }
 
+/// The host of target `i`, or of the source's host (CR 301.5, 303.4, 608.2h):
+/// the `ATTACHED` read of a register a departed target left holds its
+/// last-known host. `None` for any other reference.
+pub(crate) fn host_of(o: ObjRef, t: &mut Text<'_>) -> Option<Result<String, Refusal>> {
+    let from = match o {
+        // Wrong, on purpose, for the scenario mutant: the target itself.
+        ObjRef::HostOfTarget(i)
+            if crate::filter::host::reads_the_object_itself("host-of-target-is-target") =>
+        {
+            return Some(Ok(format!("r{}", t.copy(i))));
+        }
+        ObjRef::HostOfTarget(i) => Ok(format!("r{}", t.copy(i))),
+        // Wrong, on purpose, for the scenario mutant: the source's host itself.
+        ObjRef::HostOfSourceHost
+            if crate::filter::host::reads_the_object_itself("host-of-host-is-host") =>
+        {
+            return Some(host_lki(t));
+        }
+        ObjRef::HostOfSourceHost => host_lki(t),
+        _ => return None,
+    };
+    Some(from.and_then(|obj| {
+        let r = t.reg()?;
+        t.lines
+            .push(format!("GET r{r}, {obj}, #{}", prop::ATTACHED));
+        Ok(format!("r{r}"))
+    }))
+}
+
 pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal> {
     match o {
         ObjRef::Source => Ok("ctx.self".into()),
@@ -89,6 +118,9 @@ pub(crate) fn resolve_obj(o: ObjRef, t: &mut Text<'_>) -> Result<String, Refusal
         ObjRef::Exiled(k) => t.exiled_operand(k),
         ObjRef::Returned(k) => t.returned_operand(k),
         ObjRef::Picked(k) => t.picked_operand(k),
+        ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost => {
+            host_of(o, t).unwrap_or_else(|| Err("compile:host".into()))
+        }
     }
 }
 
@@ -102,6 +134,8 @@ fn skippable(o: &ObjRef) -> bool {
         o,
         ObjRef::Source
             | ObjRef::Target(_)
+            | ObjRef::HostOfTarget(_)
+            | ObjRef::HostOfSourceHost
             | ObjRef::EventDestination
             | ObjRef::EventSpellSoleTarget
     )
@@ -177,6 +211,9 @@ pub(crate) fn emit_skips(
             ObjRef::Exiled(k) => t.exiled_operand(k)?,
             ObjRef::Returned(k) => t.returned_operand(k)?,
             ObjRef::Picked(k) => t.picked_operand(k)?,
+            ObjRef::HostOfTarget(_) | ObjRef::HostOfSourceHost => {
+                host_of(ex, t).unwrap_or_else(|| Err("compile:host".into()))?
+            }
             // CR 115.1, 707.10d: the only target of the spell being copied, read
             // by `SOLE_TARGET`; a spell with none leaves the register dead.
             ObjRef::EventSpellSoleTarget => match sole_target(t)? {

@@ -622,8 +622,7 @@ pub struct Candidate {
 pub struct FilterCx {
     /// The ability's controller.
     pub controller: u8,
-    /// The ability's source as an object reference (CR 113.7), 0 for none:
-    /// a filter with no [`atom::SOURCE`] atom never reads it.
+    /// The ability's source as an object reference (CR 113.7), 0 for none, read by [`atom::SOURCE`].
     pub source: u32,
     /// The object the ability's source is attached to now (CR 301.5, 303.4),
     /// 0 for none: a filter with no [`atom::ATTACHED`] atom never reads it.
@@ -658,6 +657,8 @@ pub struct FilterCx {
     pub sigs: [u32; MAX_TARGET_REFS],
     /// The earlier targets' player seats, [`NO_TARGET_SEAT`] for none ([`atom::OWNER_TARGET_PLAYER`], [`atom::CONTROLLER_TARGET_PLAYER`]).
     pub target_seats: [u8; MAX_TARGET_REFS],
+    /// The objects the earlier targets are attached to (CR 301.5, 608.2h), 0 for none: [`atom::TARGET_HOST`].
+    pub target_hosts: [u32; MAX_TARGET_REFS],
     /// Seats the source dealt combat damage this turn (CR 510.2), for [`Filter::reads_mark`].
     pub mark: u16,
     /// The ability source's defending player (CR 506.2), a seat or [`NO_DEFENDING`]: for [`Filter::reads_defending`].
