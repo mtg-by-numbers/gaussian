@@ -185,3 +185,45 @@ fn every_other_shape_keeps_the_refusal() {
     );
     assert_eq!(refusal(&a), Some("Ability::Replacement".to_owned()));
 }
+
+/// "If one or more tokens would be created under your control, twice that
+/// many are created instead" (CR 614.1a, 111.1): `Tokens` of you, one
+/// `ModifyEvent` `ReplaceTokens` of two copies and no other token.
+#[test]
+fn token_doubler_lowers() {
+    let tokens = |copies: u8, extra: &str, controllers: &str| {
+        let event = format!(
+            r#"{{"Tokens":{{"controllers":{controllers},"creators":null,"each":false,
+            "effect_only":false,"tokens":{ANY}}}}}"#
+        );
+        replacement(
+            "Battlefield",
+            &event,
+            &[effect(
+                4294967295,
+                &modify(&format!(
+                    r#"{{"ReplaceTokens":{{"copies":{copies},"tokens":[{extra}]}}}}"#
+                )),
+            )],
+        )
+    };
+    assert_eq!(
+        ability::ability(&tokens(2, "", YOU)),
+        Ok(Ability::Replacement(Repl::TokensTimes(2)))
+    );
+    assert_eq!(
+        ability::ability(&tokens(3, "", YOU)),
+        Ok(Ability::Replacement(Repl::TokensTimes(3)))
+    );
+    // One copy and a named extra token is the later "extra token" form.
+    assert_eq!(
+        refusal(&tokens(1, r#"{"words":"CreatingEffect"}"#, YOU)),
+        Some("Ability::Replacement".to_owned())
+    );
+    // Tokens under an opponent's control are not the doubler's.
+    let opp = r#"{"kind":"One","args":{"kind":"Opponent"}}"#;
+    assert_eq!(
+        refusal(&tokens(2, "", opp)),
+        Some("Ability::Replacement".to_owned())
+    );
+}

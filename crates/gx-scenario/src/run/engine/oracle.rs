@@ -536,6 +536,7 @@ pub(super) fn build(
                                 | Repl::ToGraveyardInstead { .. }
                                 | Repl::DiesInstead { .. }
                                 | Repl::SelfToLibraryShuffled { .. }
+                                | Repl::TokensTimes(_)
                         )
                     )
                 });

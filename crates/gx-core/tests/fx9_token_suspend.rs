@@ -8,11 +8,11 @@
 
 gx_alloc::install!();
 
-use gx_core::act::{self, ActError};
+use gx_core::act;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
 use gx_core::legal::arg_of;
-use gx_core::replace::{DECLINE, OwnRepl, ReplError};
+use gx_core::replace::{DECLINE, OwnRepl};
 use gx_log::log::FullRing;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -627,16 +627,14 @@ fn rollback_across_token_creation_choice_is_byte_equal() {
     assert_eq!(armed.disarm(), 0);
 }
 
-/// CR 111.1, 614.1a: `routine::REPEAT` on a `Cause::Create` row cannot copy
-/// the pre-picked slot without colliding in `emit` (`MoveError::NotFree`), so
-/// phase 1 refuses it by name instead of letting phase 3 fail.
+/// CR 111.1, 614.1a: `routine::REPEAT` on a `Cause::Create` row ("twice that
+/// many tokens") copies the row onto a slot of its own, so the batch makes one
+/// token for each copy and none collides in `emit`.
 #[test]
-fn repeat_on_create_row_is_refused_in_phase1() {
+fn repeat_on_create_row_makes_a_token_for_each_copy() {
     let mut w = World::new(Book::new(TAP_FIRST, 1));
-    let mut before = Box::new(St::EMPTY);
     let armed = gx_alloc::check::arm();
     let slot = w.first_free();
-    *before = *w.g;
     let to = pack_dest(zone::battlefield(4), Pos::Top);
     let ev = Event::zone_move(0, slot | (8u32 << 16), to, Cause::Create)
         .with_b(8u32)
@@ -648,13 +646,7 @@ fn repeat_on_create_row_is_refused_in_phase1() {
     let res = w.with(|cx| {
         act::act::<Full, FullRing, St>(cx.g, cx.d, cx.log, &mut cx.env.derive, &[ev], &own, &[])
     });
-    assert_eq!(
-        res,
-        Err(ActError::Replace(ReplError::RepeatCreate)),
-        "REPEAT on Cause::Create is refused by name in phase 1"
-    );
-    assert!(*w.g == *before, "refused batch wrote nothing");
-    assert!(zone::bit(&w.g.free, slot as usize), "slot stays free");
-    assert_eq!(w.tokens(), (0, 0, u16::MAX), "no token created");
+    assert!(res.is_ok(), "REPEAT on Cause::Create is applied: {res:?}");
+    assert_eq!(w.tokens().0, 2, "one token for each copy");
     assert_eq!(armed.disarm(), 0);
 }

@@ -1,0 +1,45 @@
+# Two real enchantments (Oracle ids 84dc94b2-95fb-4d53-aaa2-191cb645639f and
+# 7246d45b-2185-4cdd-981b-5419b7d52bce), each "twice that many tokens", apply
+# one after another to the same creation, in the order its controller picks
+# (CR 616.1), each once: two tokens become eight, not four and not sixteen.
+# The choice is posed again for the copy the first doubler makes.
+scenario two-token-doublers-apply-once-each-in-the-players-order
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+tag replace token oracle
+def "Token Twinner" oracle 84dc94b2-95fb-4d53-aaa2-191cb645639f
+def "Token Twinner Too" oracle 7246d45b-2185-4cdd-981b-5419b7d52bce
+def "Stand-in Pair Maker" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+
+[setup]
+card p1 battlefield "Token Twinner" as @one
+card p1 battlefield "Token Twinner Too" as @two
+card p1 hand "Stand-in Pair Maker" as @muster
+mana p1 {W}{1}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @muster
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @one
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @two
+
+[expect]
+count p1 battlefield 10
+decision p1 priority main1

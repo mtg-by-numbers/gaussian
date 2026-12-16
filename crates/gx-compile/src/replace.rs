@@ -58,6 +58,8 @@ pub mod qual {
     pub const ANY: u8 = 0;
     /// "Would be destroyed" (CR 701.8): cause `Destroy`, any zones.
     pub const DESTROYED: u8 = 1;
+    /// Cause `Create` only: a token creation (CR 111.1).
+    pub const CREATED: u8 = 2;
     /// `SeatLeaves` with cause `LOSE` only: "can't lose the game" does not
     /// stop a concession (CR 104.3a, 104.3b).
     pub const LOST: u8 = 4;
@@ -206,6 +208,9 @@ pub mod routine {
     /// Send a `ZoneMove` to zone code `arg` instead (CR 614.1a); the arg is
     /// [`ZONE_EXILE`] for a created "exile it instead" row.
     pub const REDIRECT: u8 = 5;
+    /// Instead, `arg` copies of the event: a creation row becomes `arg`
+    /// tokens (CR 614.1a, 111.1).
+    pub const REPEAT: u8 = 6;
     /// The exile zone code (`gx_core::exec::zone_code::EXILE`).
     pub const ZONE_EXILE: u16 = 5;
     /// Exile instead and create the rider's token (CR 614.1a, 614.6, 111.1).
@@ -272,6 +277,10 @@ pub struct ReplDef {
 /// The zone-move class bit of battlefield to graveyard (`ZoneClass::Die`,
 /// CR 700.4).
 pub const DIE: u16 = 1 << 1;
+
+/// The zone-move class bit of any zone to the battlefield, a token creation
+/// included (`ZoneClass::Enter`, CR 111.1).
+pub const ENTER: u16 = 1;
 
 /// WUBRG offset from [`filter::COLOUR_W`] (CR 105.1).
 const fn colour_index(c: Colour) -> u16 {
@@ -625,6 +634,17 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             source: filter::ANY,
         },
         Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
+        // CR 614.1a, 111.1: each creation row under your control is repeated.
+        Repl::TokensTimes(n) => ReplDef {
+            kind: kind::ZONE_MOVE,
+            zq: ENTER,
+            qualifier: qual::CREATED,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::REPEAT, u16::from(*n)),
+            affected: filter::YOU,
+            source: filter::ANY,
+        },
         // CR 702.89a, 614.1a: if enchanted permanent would be destroyed,
         // instead remove all damage marked on it and destroy this Aura.
         Repl::UmbraArmor => {
