@@ -177,7 +177,12 @@ fn records<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     card: u16,
     face: u8,
 ) -> bool {
-    !cx.env.derive.prog.casting(card, face).is_empty()
+    cx.env
+        .derive
+        .prog
+        .casting(card, face)
+        .iter()
+        .any(|c| !c.splice())
         || (cx.env.has_mode_costs && mode_cost::face(cx.env.derive.prog, card, face))
 }
 

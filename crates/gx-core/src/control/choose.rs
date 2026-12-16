@@ -407,6 +407,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if ck & 0x0f == kind::PLAYER {
         return player::run(cx, f);
     }
+    if let Some(cast_f) = super::cast::splice::Ops(cx).is_choose(at) {
+        return super::cast::splice::Ops(cx).run(f, cast_f);
+    }
     let seat = byte(cx.g, at + SEAT);
     let picked = byte(cx.g, at + PICKED);
     let max = byte(cx.g, at + MAX);
@@ -529,9 +532,14 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
+    let at = f.at as usize;
+    if let Some(cast_f) = super::cast::splice::Ops(cx).is_choose(at) {
+        pull_chars(cx)?;
+        return super::cast::splice::Ops(cx).answer(cast_f, at, d.seat, action);
+    }
     // A crew or saddle list answers by the power its picks add up to.
-    match power::of(cx, f.at as usize) {
-        Some(p) => power::answer(cx, f.at as usize, &p, action),
+    match power::of(cx, at) {
+        Some(p) => power::answer(cx, at, &p, action),
         None => answer(cx, f, d, action),
     }
 }
@@ -657,6 +665,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             sink.push(code(class::DONE, 0));
         }
         return Ok(());
+    }
+    if let Some(cast_f) = super::cast::splice::Ops(cx).is_choose(at) {
+        return super::cast::splice::Ops(cx).enumerate(cast_f, at, sink);
     }
     if let Some(p) = power::of(cx, at) {
         power::list(cx, at, &p, sink);
