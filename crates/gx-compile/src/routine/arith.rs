@@ -238,6 +238,7 @@ fn of(p: Prop, o: ObjRef, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, 
         ObjRef::EventSpellSoleTarget => return Err("engine:event spell sole target".into()),
         ObjRef::Manifested(_) => return Err("engine:manifested object as a number".into()),
         ObjRef::Exiled(_) => return Err("engine:exiled object as a number".into()),
+        ObjRef::Returned(_) => return Err("engine:returned object as a number".into()),
     };
     let code = prop_code(p);
     let d = t.reg()?;

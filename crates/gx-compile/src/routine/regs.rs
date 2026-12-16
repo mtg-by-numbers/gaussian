@@ -45,6 +45,45 @@ impl Text<'_> {
             .ok_or_else(|| "compile:exiled object before its exile".into())
     }
 
+    /// The operand holding the object the body's `k`th return of one object
+    /// to the battlefield made (`ObjRef::Returned`, CR 400.7, 608.2c); a read
+    /// before that return compiled has no register and refuses.
+    pub(crate) fn returned_operand(&self, k: u8) -> Result<String, Refusal> {
+        // Wrong compile (CR 400.7, 608.2c): "it" is the object that left.
+        if crate::toggle::on("returned-object-is-the-old-one") {
+            return Ok("ctx.self".into());
+        }
+        self.returned
+            .get(usize::from(k))
+            .map(|r| format!("r{r}"))
+            .ok_or_else(|| "compile:returned object before its return".into())
+    }
+
+    /// The register pinned for a return of `set` to the battlefield a later
+    /// instruction of the body reads (`ObjRef::Returned`, CR 400.7, 608.2c):
+    /// the put leaves the new object in it (`exec::moved`). `None` for a set
+    /// no `Returned` names, a return of anything but the source or the object
+    /// an event moved, or a body that reads none.
+    pub(crate) fn pin_returned(
+        &mut self,
+        set: &gx_ir::filter::ObjSet,
+    ) -> Result<Option<u8>, Refusal> {
+        use gx_ir::filter::{ObjRef, ObjSet};
+        let one = matches!(
+            set,
+            ObjSet::One(ObjRef::Source | ObjRef::SourceBecame | ObjRef::EventDestination)
+        );
+        if !one || !format!("{:?}", self.effects).contains("Returned(") {
+            return Ok(None);
+        }
+        if self.batched {
+            return Err("compile:returned object in a batch".into());
+        }
+        let r = self.reg()?;
+        self.returned.push(r);
+        Ok(Some(r))
+    }
+
     /// Allocates the next free scalar register, updating the peak count.
     pub(crate) fn reg(&mut self) -> Result<u8, Refusal> {
         let r = self.next;
@@ -123,12 +162,8 @@ impl Text<'_> {
         for &(_, r) in &self.chosen_pays {
             floor = floor.max(r + 1);
         }
-        for &r in &self.made {
-            floor = floor.max(r + 1);
-        }
-        for &r in &self.exiled {
-            floor = floor.max(r + 1);
-        }
+        let results = self.made.iter().chain(&self.exiled).chain(&self.returned);
+        floor = floor.max(results.map(|&r| r + 1).max().unwrap_or(0));
         floor = floor.max(super::pay::live_floor(self));
         floor
     }

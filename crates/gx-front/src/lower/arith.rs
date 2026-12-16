@@ -297,7 +297,8 @@ fn object_property(a: &Value) -> Option<Expr> {
         ObjRef::EventSubject
         | ObjRef::EventSpellSoleTarget
         | ObjRef::Manifested(_)
-        | ObjRef::Exiled(_) => return None,
+        | ObjRef::Exiled(_)
+        | ObjRef::Returned(_) => return None,
     };
     Some(Expr::Of(p, o))
 }

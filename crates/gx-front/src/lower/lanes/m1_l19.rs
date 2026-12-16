@@ -197,6 +197,11 @@ fn result(v: &Value) -> Result<ObjRef, crate::lower::Refusal> {
             .map(ObjRef::Exiled)
             .map_err(|_| shape("result after"));
     }
+    if let Some(n) = v.get(RETURNED).and_then(Value::int) {
+        return u8::try_from(n)
+            .map(ObjRef::Returned)
+            .map_err(|_| shape("result after"));
+    }
     v.get(BECAME)
         .and_then(Value::int)
         .and_then(|i| u8::try_from(i).ok())
@@ -226,6 +231,7 @@ fn refers(v: &Value, to: Leaves) -> bool {
                         v.get(BECAME).is_none()
                             && v.get(MANIFESTED).is_none()
                             && v.get(EXILED).is_none()
+                            && v.get(RETURNED).is_none()
                     }
                     _ => v.get(BEFORE).is_none(),
                 })
@@ -330,6 +336,8 @@ const HAND: u8 = 1;
 const MADE: u8 = 2;
 /// A face-up exile of the top card of a library.
 const EXILED_TOP: u8 = 3;
+/// A return of the source, or of the object an event moved, to the battlefield.
+const RETURN: u8 = 4;
 
 /// The member a `Result` after a manifest carries: its place among the body's
 /// manifests, read as `ObjRef::Manifested`.
@@ -338,6 +346,11 @@ const MANIFESTED: &str = "manifested";
 /// The member a `Result` after a single-card top-of-library exile carries: its
 /// place among the body's such exiles, read as `ObjRef::Exiled`.
 const EXILED: &str = "exiled";
+
+/// The member a `Result` after a return of one object to the battlefield
+/// carries: its place among the body's such returns, read as
+/// `ObjRef::Returned` (CR 400.7, 608.2c).
+const RETURNED: &str = "returned";
 
 /// The rewrite for an ability whose event moved an object to `to`.
 fn rewrite_for(to: Leaves) -> fn(&[Value]) -> Swap<Vec<Value>> {
@@ -375,6 +388,9 @@ fn walk(ins: &[Value], seen: &mut Seen, to: Leaves) -> Swap<Vec<Value>> {
         } else if let Some(id) = manifest_result(inst) {
             let n = seen.iter().filter(|e| e.2 == MADE).count();
             seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, MADE));
+        } else if let Some(id) = return_result(inst) {
+            let n = seen.iter().filter(|e| e.2 == RETURN).count();
+            seen.push((id, u8::try_from(n).map_err(|_| shape("result after"))?, RETURN));
         } else if let Some(id) = exile_top_result(inst) {
             let n = seen.iter().filter(|e| e.2 == EXILED_TOP).count();
             seen.push((
@@ -431,6 +447,7 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
         || v.get(BEFORE).is_some()
         || v.get(MANIFESTED).is_some()
         || v.get(EXILED).is_some()
+        || v.get(RETURNED).is_some()
         || a.get("index").and_then(Value::int) != Some(0)
     {
         return None;
@@ -439,6 +456,7 @@ fn resolve(v: &Value, seen: &Seen) -> Option<Value> {
     let &(_, target, hand) = seen.iter().rev().find(|(id, ..)| *id == r)?;
     match (a.get("phase").and_then(Value::str)?, hand) {
         ("After", MADE) => Some(with(v, MANIFESTED, Value::Int(i64::from(target)))),
+        ("After", RETURN) => Some(with(v, RETURNED, Value::Int(i64::from(target)))),
         ("After", EXILED_TOP) => Some(with(v, EXILED, Value::Int(i64::from(target)))),
         ("After", MOVE) => Some(with(v, BECAME, Value::Int(i64::from(target)))),
         ("Before", HAND) => Some(with(v, BEFORE, Value::Int(i64::from(target)))),
@@ -644,4 +662,28 @@ fn exile_top_result(inst: &Value) -> Option<i64> {
     (kind(count) == Some("Constant") && args(count).int() == Some(1))
         .then(|| a.get("result")?.int())
         .flatten()
+}
+
+/// The `result` id of an instruction that returns the source, or the object
+/// the trigger's event moved, to the battlefield (CR 400.7, 603.6c, 608.2c): a
+/// later instruction reads the object that arrived as `ObjRef::Returned(n)`.
+fn return_result(inst: &Value) -> Option<i64> {
+    if kind(inst) != Some("Effect") {
+        return None;
+    }
+    let a = args(inst);
+    let op = a.get("operation")?;
+    let m = args(op);
+    if kind(op) != Some("Move") || m.get("destination")?.get("Battlefield").is_none() {
+        return None;
+    }
+    let one = m.get("objects")?;
+    let own = match (kind(one), kind(args(one))) {
+        (Some("One"), Some("Source" | "EventDestination")) => true,
+        (Some("One"), Some("Query")) => args(args(one))
+            .get("objects")
+            .is_some_and(|o| kind(o) == Some("InZone")),
+        _ => false,
+    };
+    own.then(|| a.get("result")?.int()).flatten()
 }
