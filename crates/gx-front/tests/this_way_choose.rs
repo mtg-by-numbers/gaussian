@@ -23,6 +23,9 @@ fn choose(r: u32, player: &str, count: &str) -> String {
     )
 }
 
+/// A second mode with no read: "you gain 1 life".
+const TO_HAND_NOTHING: &str = r#"{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},"players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},"result":4294967295},"kind":"Effect"}"#;
+
 const ONE: &str = r#"{"AsManyAsCan":{"args":1,"kind":"Constant"}}"#;
 
 /// "Put it into your hand."
@@ -132,4 +135,66 @@ fn a_bare_milled_choice_to_hand_lowers() {
     let l = r.expect("bare milled choice lowers");
     let s = shown(&l);
     assert!(s.contains("ChooseCards") && s.contains("Moved(0)"), "{s}");
+}
+
+/// A spree spell whose modes are `bodies` (one instruction list each, mode `i`
+/// costing `{i+1}`).
+fn spree(bodies: &[&[&str]]) -> String {
+    let modes: Vec<String> = bodies
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            format!(
+                r#"{{"ability":{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{}]}}}},"kind":"Spell"}},"cost":{{"parts":[{{"Mana":[{{"Generic":{}}}]}}]}}}}"#,
+                b.join(","),
+                i + 1
+            )
+        })
+        .collect();
+    format!(
+        r#"{{"abilities":[{{"args":{{"ability":{{"args":{{"modes":[{}]}},"kind":"Spree"}},"label":null,"reminder":true}},"kind":"WithPresentation"}}],
+"characteristics":{{"card_types":["Instant"],"color_indicator":[],"defense":null,"loyalty":null,"mana_cost":null,"power_toughness":null,"subtypes":[],"supertypes":[]}}}}"#,
+        modes.join(",")
+    )
+}
+
+/// The census verdict of a spree spell with `bodies` as modes.
+fn judge_spree(bodies: &[&[&str]]) -> Option<Result<lower::Lowered, Vec<String>>> {
+    let Some(dir) = ogram::default_dir() else {
+        println!("this_way_choose: SKIP: {}", ogram::ABSENT);
+        return None;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let rec = FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000000000".into(),
+        name: "Stub Spree".into(),
+        pool: true,
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        face_index: 0,
+        printed_pt: "Known".into(),
+        meld: None,
+        card: json::parse(spree(bodies).as_bytes()).expect("sample JSON parses"),
+    };
+    Some(lower::judge(&schema, &rec))
+}
+
+/// CR 702.172a, 608.2c, 701.17a: a spree mode that mills, then chooses from
+/// the milled cards, reads its own mill (the mode's effects count from 0).
+#[test]
+fn a_spree_mode_reads_its_own_mill() {
+    let up_to_two = r#"{"UpTo":{"args":2,"kind":"Constant"}}"#;
+    let mode: &[&str] = &[MILL, &choose(0, "AbilityController", up_to_two), TO_HAND];
+    let other: &[&str] = &[TO_HAND_NOTHING];
+    let Some(r) = judge_spree(&[mode, other]) else {
+        return;
+    };
+    let l = r.expect("the mode's mill and its choice lower");
+    let s = shown(&l);
+    assert!(
+        s.contains("ChooseCards") && s.contains("MovedWhere(0,"),
+        "{s}"
+    );
 }

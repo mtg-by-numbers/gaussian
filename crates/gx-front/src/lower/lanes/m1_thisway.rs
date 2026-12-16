@@ -12,6 +12,7 @@
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
 //! | `Transition { phase: Before or After, result: r }` over a `Discard`, bare or in a `Matching { filter, .. }` | `ObjSet::Moved(i)`, or `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.9a |
+//! | the same reads inside a spree mode's own `Spell`, whose effects count from 0 (`lower::spree`) | the same | 702.172a, 608.2c |
 //! | `Performed(r)` of a life loss, a life gain, a draw or damage | `Expr::Performed(i)`, `i` the mover's effect index | 608.2c, 119.3, 121.1 |
 //! | `CountManaSymbols { colors, permanents you control }` | `Expr::Devotion(mask)`, bits W U B R G | 700.5 |
 //!
@@ -261,7 +262,7 @@ fn exiled_marked(v: &Value) -> bool {
 }
 
 /// Whether `v` holds an unresolved `Transition` node anywhere.
-fn refers(v: &Value) -> bool {
+pub(in crate::lower) fn refers(v: &Value) -> bool {
     match v {
         Value::Obj(m) => {
             (matches!(kind(v), Some("Transition" | "Performed")) && v.get(EFFECT).is_none())
@@ -277,7 +278,7 @@ fn refers(v: &Value) -> bool {
 /// spell, a trigger or an activated ability (through a presentation wrapper)
 /// whose body is its own (a modal spell: `None`). An intervening if or a
 /// filtered event puts one effect before the body's: `f` is told as `lead`.
-pub(super) fn body_map_with(a: &Value, f: Rewrite) -> Swap<Value> {
+pub(in crate::lower) fn body_map_with(a: &Value, f: Rewrite) -> Swap<Value> {
     let x = args(a);
     match kind(a) {
         Some("WithPresentation") => {
@@ -308,13 +309,13 @@ pub(super) fn body_map_with(a: &Value, f: Rewrite) -> Swap<Value> {
 }
 
 /// A rewrite of a body's instructions, given the effects before them.
-pub(super) type Rewrite<'a> = &'a dyn Fn(&[Value], usize) -> Swap<Vec<Value>>;
+pub(in crate::lower) type Rewrite<'a> = &'a dyn Fn(&[Value], usize) -> Swap<Vec<Value>>;
 
 /// [`rewrite`] of a body that `lead` effects (an intervening "if" or a
 /// filtered event, one effect) come before: each index the rewrite marks is
 /// counted from the ability's first effect, so it is raised by `lead`
 /// (CR 603.4, 608.2c). A body reading nothing is left alone.
-fn shifted(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+pub(in crate::lower) fn shifted(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     let Some(new) = rewrite(ins)? else {
         return Ok(None);
     };
