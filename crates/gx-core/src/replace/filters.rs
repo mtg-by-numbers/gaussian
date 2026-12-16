@@ -163,11 +163,26 @@ pub(super) fn relation_ok(f: u16, itself: bool, seat: Option<u8>, you: Option<u8
     }
 }
 
+/// [`affected_ok_hot`] as one shared body: the token riders call it off the
+/// walk's path, so the walk keeps its own inlined copy (a third call site
+/// would stop the compiler inlining it there).
+#[inline(never)]
+pub(super) fn affected_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::ce::part::Program,
+    ch: &View<'_>,
+    e: &ReplEntry,
+    at: (&Event, &[Event]),
+) -> bool {
+    affected_ok_hot(g, prog, ch, e, at)
+}
+
 /// Whether `ev` passes entry `e`'s affected filter. `SELF` names the
 /// source object, or for a shield row its recipient, an object or a seat
 /// (CR 615.7). A "would win" entry ([`qual::WON`]) names seats too: the
 /// event's winner mask must intersect them (CR 104.2b, 101.2).
-pub(super) fn affected_ok<G: EmitStore + ?Sized>(
+#[inline(always)]
+pub(super) fn affected_ok_hot<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::ce::part::Program,
     ch: &View<'_>,
