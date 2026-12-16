@@ -12,6 +12,9 @@
 //! top of its owner's library and then shuffles each of those libraries once
 //! with `SHUFFLE` (CR 701.24a, 701.24c), even when the set is empty (CR
 //! 701.24d); a set of several owners refuses.
+//! When a later `Moved(i)` read names the move, a zone set takes the set form
+//! instead: `MOVE_SET` of the collected cards onto the library, then `SHUFFLE` of
+//! each owner, so the count reads the set (CR 608.2c, 400.7j).
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -47,6 +50,21 @@ pub(super) fn line(
         return top_or_bottom::line(s, alone, c, t);
     }
     if d == Destination::LibraryShuffled {
+        // CR 608.2c, 701.24a: a count of the cards shuffled in reads the set
+        // one `MOVE_SET` put on top, then each owner's library is shuffled.
+        if t.this_way.read()
+            && !alone
+            && let ObjSet::Zone {
+                players: Some(owners),
+                ..
+            } = s
+        {
+            super::sacrifice::move_this_way(s, Destination::LibraryTop, c, t)?;
+            if crate::toggle::on("shuffle-in-set-not-shuffled") {
+                return Ok(());
+            }
+            return super::each_seat(owners, true, t, |p| format!("SHUFFLE {p}"));
+        }
         return shuffled(s, alone, t, c);
     }
     if t.this_way.returns() {
