@@ -34,6 +34,13 @@ pub mod flag {
     pub const OTHER: u8 = 64;
 }
 
+/// Bits of [`CostMod::grant`]: a tap-pay casting ability granted to matching
+/// spells (CR 702.51a, 613.1f).
+pub mod grant {
+    /// Granted convoke (CR 702.51a): tap creatures for WUBRG or generic.
+    pub const CONVOKE: u8 = 1;
+}
+
 /// Most cost modifiers one face has.
 pub const MAX_PER_FACE: usize = 2;
 
@@ -50,6 +57,9 @@ pub struct CostMod {
     /// are multiplied by the number of permanents of those types the caster
     /// controls when the cost is set (CR 601.2f, 702.41a), or 0 when not.
     pub per_type: u16,
+    /// [`grant`] bits: a tap-pay ability granted to matching spells (0 for a
+    /// pip modifier; CR 702.51a, 613.1f).
+    pub grant: u8,
     /// The pips it adds or takes, in [`Pips`] order (W, U, B, R, G, C, `{S}`, generic).
     pub pips: Pips,
     /// What a spell must be for the change to apply, tested on the spell's
@@ -63,6 +73,7 @@ impl CostMod {
         flags: 0,
         per_counter: 0,
         per_type: 0,
+        grant: 0,
         pips: [0; 8],
         filter: Filter::ANY,
     };

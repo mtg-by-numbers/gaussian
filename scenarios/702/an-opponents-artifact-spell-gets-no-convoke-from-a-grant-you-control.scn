@@ -1,0 +1,27 @@
+# CR 702.51a, 613.1f: a creature giving artifact spells its controller casts convoke
+# (02dbb6f8-ef84-4156-87dc-34033e64fdb7) gives none to an opponent's artifact spell:
+# on that opponent's turn three of their blue creatures still cannot cast a {3}
+# artifact creature for nothing.
+scenario an-opponents-artifact-spell-gets-no-convoke-from-a-grant-you-control
+cites 702.51
+source cr-rule 702.51a
+seats 4
+format commander
+tag cast convoke oracle multiplayer
+def "Gearwright" oracle 02dbb6f8-ef84-4156-87dc-34033e64fdb7
+def "Tin Construct" oracle 7d592d5b-95cf-4416-9ade-1c23a8ba01d1
+def "Shore Scout" oracle 0bb1c704-47f1-4d0c-8158-cfcd0b5e4d06
+[setup]
+card p1 battlefield "Gearwright" as @wright
+card p2 battlefield "Shore Scout" as @s1
+card p2 battlefield "Shore Scout" as @s2
+card p2 battlefield "Shore Scout" as @s3
+card p2 hand "Tin Construct" as @art
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p2 main1
+priority p2
+[expect]
+not-castable @art

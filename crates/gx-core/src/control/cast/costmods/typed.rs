@@ -116,7 +116,7 @@ pub(super) fn slot_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
 /// The printed face a modifier of the source slot `si` is read from, or `None` when
 /// the slot has none. A card in the command zone is read as printed (CR 113.6b, 903.6).
 /// Cheap: the caller checks the modifier list before [`source_ctl`].
-pub(super) fn source_face(
+pub(in crate::control::cast) fn source_face(
     prog: &dyn Program,
     (copies, v): (bool, &gx_view::derive::View<'_>),
     (s, si): (&gx_state::store::d01_store_identity_zones::Slot, u16),
@@ -132,7 +132,7 @@ pub(super) fn source_face(
 /// The seat a modifier of the source slot `si` counts for, or `None` when the source
 /// works none: a card in the command zone has no controller, so its owner counts
 /// (CR 113.6b, 113.8, 903.6); a permanent that lost all abilities works none (CR 613.1f).
-pub(super) fn source_ctl(
+pub(in crate::control::cast) fn source_ctl(
     v: &gx_view::derive::View<'_>,
     (s, si): (&gx_state::store::d01_store_identity_zones::Slot, u16),
     in_command: bool,
@@ -142,4 +142,26 @@ pub(super) fn source_ctl(
     }
     let e = chars::get(v, usize::from(si))?;
     (e.flags & ch_flag::LOST_ALL == 0).then(|| e.controller())
+}
+
+/// Adds `m.pips * scale` into `(inc, red, only)`.
+pub(super) fn add_mod_pips(
+    m: &gx_prog::costmod::CostMod,
+    scale: u8,
+    (inc, red, only): (
+        &mut gx_prog::spell::Pips,
+        &mut gx_prog::spell::Pips,
+        &mut gx_prog::spell::Pips,
+    ),
+) {
+    let to = if m.flags & gx_prog::costmod::flag::INCREASE != 0 {
+        inc
+    } else if m.flags & gx_prog::costmod::flag::COLOURED_ONLY != 0 {
+        only
+    } else {
+        red
+    };
+    for (t, p) in to.iter_mut().zip(m.pips) {
+        *t = t.saturating_add(p.saturating_mul(scale));
+    }
 }

@@ -31,7 +31,7 @@ use gx_view::derive::{Buffer, Program, ViewId, seat_bit};
 
 use super::super::{Ctx, FrameRef, GameStore, StepError, stall};
 use super::Listing;
-mod typed;
+pub(super) mod typed;
 use super::origin_sig::{listing_origin, with_origin};
 use crate::chosen::Marks;
 use typed::{chars_pt, is_commander, slot_obj, source_ctl, source_face};
@@ -228,7 +228,8 @@ impl Active {
                         continue;
                     }
                     // CR 717.2a: a Class level gates each modifier.
-                    if m.flags & mine == 0
+                    if (m.flags & mine == 0
+                        && !(m.grant != 0 && super::convoke::grant_any_controller()))
                         || !chars::record_active(
                             prog,
                             level,
@@ -291,7 +292,9 @@ impl Active {
         prog: &dyn Program,
         c: &Candidate,
         entry: Option<&gx_state::store::d06_layers::ChEntry>,
+        grants: Option<&mut u8>,
     ) -> (Pips, Pips, Pips) {
+        let mut grants = grants;
         let (mut inc, mut red, mut only): (Pips, Pips, Pips) = ([0; 8], [0; 8], [0; 8]);
         for r in self.rows.iter().take(self.n) {
             let Some(m) = prog
@@ -327,25 +330,19 @@ impl Active {
             } else {
                 c
             };
-            if !pf::test(&m.filter, cand, &fx) {
+            let any_spell = m.grant != 0 && super::convoke::grant_any_spell();
+            if !any_spell && !pf::test(&m.filter, cand, &fx) {
                 continue;
             }
-            let to = if m.flags & flag::INCREASE != 0 {
-                &mut inc
-            } else if m.flags & flag::COLOURED_ONLY != 0 {
-                &mut only
-            } else {
-                &mut red
-            };
-            if r.scale == 1 {
-                for (t, p) in to.iter_mut().zip(m.pips) {
-                    *t = t.saturating_add(p);
+            if m.grant != 0 {
+                if let Some(g) = grants.as_deref_mut()
+                    && !super::convoke::grant_ignored()
+                {
+                    *g |= m.grant;
                 }
-            } else {
-                for (t, p) in to.iter_mut().zip(m.pips) {
-                    *t = t.saturating_add(p.saturating_mul(r.scale));
-                }
+                continue;
             }
+            typed::add_mod_pips(m, r.scale, (&mut inc, &mut red, &mut only));
         }
         (inc, red, only)
     }
@@ -580,7 +577,7 @@ fn battlefield_at_total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         // CR 601.2a: the zone the cast frame names.
         c.sig = with_origin(c.sig, from, None);
     }
-    Ok(active.apply(prog, &c, e.as_ref()))
+    Ok(active.apply(prog, &c, e.as_ref(), None))
 }
 
 /// Options describing the candidate cast [`pays`] evaluates.
@@ -602,9 +599,9 @@ fn apply_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (slot, card, face): (u16, u16, u8),
     face_down: Option<u8>,
     own: Pips,
-) -> (Pips, Pips, Pips) {
+) -> (Pips, Pips, Pips, u8) {
     let Some(active) = active.filter(|a| !a.is_empty()) else {
-        return ([0; 8], own, [0; 8]);
+        return ([0; 8], own, [0; 8], 0);
     };
     let prog = cx.env.derive.prog;
     let is_cmdr = is_commander(cx, active.commanders, slot);
@@ -612,11 +609,12 @@ fn apply_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut c = active.face_candidate(prog, seat, (card, face), face_down, pt, is_cmdr);
     c.sig = listing_origin(cx, active.cast_from, slot, c.sig);
     c.obj = slot_obj(cx, active.others, slot);
-    let (inc, mut red, only) = active.apply(prog, &c, None);
+    let mut grants = 0u8;
+    let (inc, mut red, only) = active.apply(prog, &c, None, Some(&mut grants));
     for (r, p) in red.iter_mut().zip(own) {
         *r = r.saturating_add(p);
     }
-    (inc, red, only)
+    (inc, red, only, grants)
 }
 
 /// Whether `seat` can pay for `(slot, card, face)` under cost modifiers (CR 601.2f, 601.2g).
@@ -682,7 +680,7 @@ pub(super) fn pays_with<
         }
         own
     };
-    let (inc, red, only) = apply_active(
+    let (inc, red, only, grants) = apply_active(
         cx,
         memo.active.as_ref(),
         seat,
@@ -705,14 +703,14 @@ pub(super) fn pays_with<
     if FLEX
         && opt.face_down.is_none()
         && opt.printed_cost
-        && let Some(ok) = super::flex::listing_pays(
+        && let Some(ok) = super::flex::listing_pays_granted(
             cx,
             seat,
             (slot, card, face),
             spell,
             memo.supply(),
             (&inc, &red, &only),
-            opt.command,
+            (opt.command, grants),
         )
     {
         if !skip_memo {
@@ -722,13 +720,13 @@ pub(super) fn pays_with<
     }
     let total = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
     let admit = super::super::admit::listing_spell(cx, (card, face), opt.face_down);
+    let printed = opt.face_down.is_none() && has_casting;
     let ok = memo.pays(&total, admit)
-        || (opt.face_down.is_none()
-            && has_casting
-            && super::convoke::pays_slow_skip(
+        || ((printed || grants != 0)
+            && super::convoke::pays_slow_granted(
                 cx,
                 (seat, Some(slot)),
-                (card, face),
+                super::convoke::TapPay(card, face, printed, grants),
                 memo.supply(),
                 &total,
                 admit,
