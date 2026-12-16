@@ -142,3 +142,54 @@ fn full_card_with_counted_tokens_compiles_via_layout() {
     let row = layout::compile(&spell, &Subtypes::default()).expect("spell compiles");
     assert_eq!(row.tokens.spell.len(), 1);
 }
+
+fn make_sized(count: Value) -> Body {
+    Body {
+        targets: Vec::new(),
+        effects: vec![Effect::CreateTokensSized(
+            Box::new(CreateTokens {
+                count,
+                who: PlayerRef::You,
+                face: token_face(),
+            }),
+            (Value::Fixed(3), Value::Fixed(3)),
+        )],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn sized_tokens_of_a_fixed_count_repeat_the_one_size_in_a_batch() {
+    let c = compile(&make_sized(Value::Fixed(2)), &Subtypes::default()).expect("compiles");
+    let want = assemble_text(
+        "LOAD r0, #3\n\
+         BATCH_OPEN\n\
+         CREATE_TOKEN_SIZED #1, #0, ctx.controller\n\
+         CREATE_TOKEN_SIZED #1, #0, ctx.controller\n\
+         BATCH_CLOSE\n\
+         RET",
+    )
+    .expect("expected ops assemble");
+    assert_eq!(format!("{:?}", c.ops), format!("{want:?}"));
+}
+
+#[test]
+fn sized_tokens_of_a_counted_number_loop_over_the_one_size() {
+    let count = Value::Count(Box::new(creatures_you_control()));
+    let c = compile(&make_sized(count), &Subtypes::default()).expect("compiles");
+    let want = assemble_text(
+        "LOAD r0, #3\n\
+         COUNT r2, #0\n\
+         BATCH_OPEN\n\
+         LOAD r3, r2\n\
+         LE r4, r3, #0\n\
+         JUMP_IF r4, #9\n\
+         CREATE_TOKEN_SIZED #1, #0, ctx.controller\n\
+         SUB r3, r3, #1\n\
+         JUMP #4\n\
+         BATCH_CLOSE\n\
+         RET",
+    )
+    .expect("expected ops assemble");
+    assert_eq!(format!("{:?}", c.ops), format!("{want:?}"));
+}
