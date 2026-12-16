@@ -327,6 +327,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::RedirectDamage { .. }
                 | Repl::PreventDamageCounters { .. }
                 | Repl::PreventDamageThen { .. }
+                | Repl::OnYourTurn(_)
                 | Repl::PreventDamageFrom {
                     then: gx_ir::shield::FromThen::EachOpponentMills(_),
                     ..

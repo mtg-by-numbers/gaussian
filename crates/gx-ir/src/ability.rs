@@ -442,6 +442,13 @@ pub enum Repl {
         /// What the prevention is followed by.
         then: crate::shield::FromThen,
     },
+    // #2726 (D-LABEL append)
+    /// "During your turn, ..." on a damage prevention: the inner replacement
+    /// applies only while its controller is the active player, tested as the
+    /// damage would be dealt (CR 614.1, 615.1, 102.1, 500.1). The inner one is a
+    /// [`Repl::PreventDamage`] whose recipient is the controller or this
+    /// permanent; any other shape keeps its refusal.
+    OnYourTurn(Box<Repl>),
 }
 
 /// One ability of a face.

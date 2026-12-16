@@ -7,7 +7,9 @@
 //! ([`replace::ability`]); the condition then narrows its recipients to this
 //! permanent while it has one, so it is tested as the damage would be dealt
 //! (an `AllOf` of `SameObject(Source)` and `Counters`). Any other condition,
-//! recipient or rider keeps the refusal.
+//! recipient or rider keeps the refusal. "During your turn" is a `Conditional`
+//! of `PlayerIsActive` of the ability's controller around a prevention of all
+//! damage to you or to this permanent: [`Repl::OnYourTurn`].
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -39,14 +41,19 @@ fn has_counter(c: &Value) -> bool {
         && args(field(args(f), "value")).int() == Some(0)
 }
 
+/// Whether `c` is "it is your turn" (the ability's controller is the active player).
+fn your_turn(c: &Value) -> bool {
+    kind(c) == Some("PlayerIsActive") && kind(args(c)) == Some("AbilityController")
+}
+
 /// The one replacement of a `Conditional`'s arguments `x` that is gated on
-/// this permanent having a +1/+1 counter.
-fn inner(x: &Value) -> Option<&Value> {
+/// `gate` (the condition test).
+fn inner(x: &Value, gate: fn(&Value) -> bool) -> Option<&Value> {
     let [one] = field(x, "then").arr()? else {
         return None;
     };
     let other = field(x, "otherwise");
-    (has_counter(field(x, "condition"))
+    (gate(field(x, "condition"))
         && kind(one) == Some("Replacement")
         && (matches!(other, Value::Null) || other.arr().is_some_and(<[Value]>::is_empty)))
     .then_some(one)
@@ -55,7 +62,19 @@ fn inner(x: &Value) -> Option<&Value> {
 /// Lowers the `Conditional` of arguments `x` to its replacement with the condition on its
 /// recipients, or `None` when it is not this shape.
 pub fn conditional(x: &Value) -> Option<Result<Ability, Refusal>> {
-    let one = inner(x)?;
+    if let Some(one) = inner(x, your_turn) {
+        let lowered = replace::ability(args(one)).or_else(|| super::lanes::ability(one))?;
+        return Some(lowered.and_then(|ab| match ab {
+            Ability::Replacement(
+                r @ Repl::PreventDamage {
+                    sources: Filter::Any,
+                    ..
+                },
+            ) => Ok(Ability::Replacement(Repl::OnYourTurn(Box::new(r)))),
+            _ => Err(shape("conditional then")),
+        }));
+    }
+    let one = inner(x, has_counter)?;
     let lowered = replace::ability(args(one))?;
     Some(lowered.and_then(|ab| match ab {
         Ability::Replacement(Repl::PreventDamageCounters {
