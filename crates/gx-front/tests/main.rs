@@ -329,6 +329,7 @@ files! {
     this_way_choose = "this_way_choose.rs",
     this_way_discard = "this_way_discard.rs",
     this_way_mill = "this_way_mill.rs",
+    this_way_tapped = "this_way_tapped.rs",
     times_kicked = "times_kicked.rs",
     token_entry = "token_entry.rs",
     token_names = "token_names.rs",

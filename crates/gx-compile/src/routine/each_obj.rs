@@ -155,7 +155,9 @@ pub(super) fn tap(
             let reg = sacrifice::free_set(t, "tap")?;
             t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
             each_obj_ops(s, (false, false, false), t, c, |o, lines| {
-                lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+                if !crate::toggle::on("tapped-this-way-empty") {
+                    lines.push(format!("SET_ADD s{reg}, {o}, #0"));
+                }
                 lines.push(format!("TAP {o}"));
             })?;
             sacrifice::record_this_way_reg(t, reg);
