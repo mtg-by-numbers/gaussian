@@ -76,6 +76,9 @@ group! {
     /// A real card's "doesn't untap during its controller's next untap step"
     /// marks nothing: the object untaps as usual (wrong, CR 502.3).
     UntapNextUnmarked,
+    /// A real card's "tapped this way" count names nothing: the tap fills no
+    /// set (wrong, CR 608.2c).
+    TappedThisWayEmpty,
     /// A real card's "[objects] target player controls" drops the relation:
     /// every player's objects are acted on (wrong, CR 601.2c, 109.5).
     TargetPlayerRelationDropped,
@@ -347,6 +350,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-spell-keeps-its-targets-tapped-through-one-untap-step"],
     ),
     (
+        M::TappedThisWayEmpty,
+        &["110.5c"],
+        &["a-real-end-step-tap-counts-only-the-islands-it-tapped"],
+    ),
+    (
         M::TargetPlayerRelationDropped,
         &["601.2c"],
         &[
@@ -610,6 +618,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PlayerAttacksAnyPlayer, "gx-front::lower::lanes::m1p_raid"),
     (M::RaidConditionDropped, "gx-compile::routine::m1p_raid"),
     (M::UntapNextUnmarked, "gx-compile::routine::untap_next"),
+    (M::TappedThisWayEmpty, "gx-compile::routine::each_obj"),
     (M::TargetPlayerRelationDropped, "gx-compile::routine::guards"),
     (M::EventPlayerRelationDropped, "gx-compile::routine::guards"),
     (M::DefendingPlayerRelationDropped, "gx-compile::routine::guards"),
@@ -687,6 +696,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PlayerAttacksAnyPlayer => "player-attacks-any-player",
         M::RaidConditionDropped => "raid-condition-dropped",
         M::UntapNextUnmarked => "untap-next-unmarked",
+        M::TappedThisWayEmpty => "tapped-this-way-empty",
         M::TargetPlayerRelationDropped => "target-player-relation-dropped",
         M::EventPlayerRelationDropped => "event-player-relation-dropped",
         M::DefendingPlayerRelationDropped => "defending-player-relation-dropped",
