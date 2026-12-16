@@ -140,6 +140,37 @@ impl ObsArena {
         self.samples.is_empty()
     }
 
+    /// Decodes observation `idx` into unpacked `ROWS_2`/`ROWS_4` `cells` and
+    /// `options`, returning `(rows, n_opts)` without per-sample allocations
+    /// after warm-up.
+    pub fn decode_into(
+        &self,
+        idx: usize,
+        packed_cells: &mut Vec<i32>,
+        cells: &mut Vec<i32>,
+        options: &mut Vec<i32>,
+    ) -> Result<([u16; 4], u16), Error> {
+        let p = self.samples[idx];
+        let off = p.off as usize;
+        let mid = off + p.cells_bytes as usize;
+        let end = mid + p.opts_bytes as usize;
+        decode_i32s(&self.buf[off..mid], packed_cells)?;
+        decode_i32s(&self.buf[mid..end], options)?;
+
+        cells.resize(ROWS_2.cells(), 0);
+        cells.fill(0);
+        let mut at = 0usize;
+        for (bi, (b, &r)) in ROWS_2.blocks.iter().zip(&p.rows).enumerate() {
+            let n = b.width() * usize::from(r);
+            let src = packed_cells.get(at..at + n).unwrap_or(&[]);
+            if let Some(dst) = cells.get_mut(ROWS_2.offset(bi)..ROWS_2.offset(bi) + src.len()) {
+                dst.copy_from_slice(src);
+            }
+            at += n;
+        }
+        Ok((p.rows, p.n_opts))
+    }
+
     /// Decodes observation `idx` and encodes `rows/3` into `sc.input` without
     /// per-sample heap allocations (after warm-up).
     pub fn encode_into(
@@ -149,33 +180,13 @@ impl ObsArena {
         facts: Option<&CardFacts>,
         sc: &mut InputScratch,
     ) -> Result<(), Error> {
-        let p = self.samples[idx];
-        let off = p.off as usize;
-        let mid = off + p.cells_bytes as usize;
-        let end = mid + p.opts_bytes as usize;
-        decode_i32s(&self.buf[off..mid], &mut sc.packed_cells)?;
-        decode_i32s(&self.buf[mid..end], &mut sc.options)?;
-
-        sc.cells.resize(ROWS_2.cells(), 0);
-        sc.cells.fill(0);
-        let mut at = 0usize;
-        for (bi, (b, &r)) in ROWS_2.blocks.iter().zip(&p.rows).enumerate() {
-            let n = b.width() * usize::from(r);
-            let src = sc.packed_cells.get(at..at + n).unwrap_or(&[]);
-            if let Some(dst) = sc
-                .cells
-                .get_mut(ROWS_2.offset(bi)..ROWS_2.offset(bi) + src.len())
-            {
-                dst.copy_from_slice(src);
-            }
-            at += n;
-        }
-
+        let (rows, n_opts) =
+            self.decode_into(idx, &mut sc.packed_cells, &mut sc.cells, &mut sc.options)?;
         let obs = Obs {
             cells: &sc.cells,
-            rows: &p.rows,
+            rows: &rows,
             options: &sc.options,
-            n: p.n_opts,
+            n: n_opts,
         };
         sc.input.encode_into(&obs, max_seats, facts, &mut sc.groups)
     }
