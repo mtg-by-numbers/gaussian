@@ -6,6 +6,7 @@ same-game test, with no valgrind and no binary.
 
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -112,6 +113,58 @@ class Table(unittest.TestCase):
         self.assertEqual(self.measured((10, ""), (100, play))["ir"], 90)
         self.assertIn("setups differ", self.measured((900, cold), (90, play))["error"])
         self.assertIn("setups differ", self.measured((10, ""), (1000, cold + play))["error"])
+
+    def test_front_end_refusal_lists_top_leftover_functions(self):
+        cold = (
+            "fn=gx_front::inflate::inflate\n1 500\n"
+            "fn=gx_front::json::parse\n1 900\n"
+            "fn=gx_front::lower::card\n1 200\n"
+        )
+        play = ("fn=view::walk\n1 90\ncfn=gx_view::derive::pull\ncalls=2 1\n1 0\n"
+                "cfn=gx_view::derive::refresh_closure\ncalls=1 1\n1 0\n")
+        err = self.measured((10, "fn=gx_front::json::parse\n1 100\n"), (1700, cold + play))["error"]
+        self.assertIn("the front end's work did not cancel", err)
+        self.assertIn("gx_front::json::parse (800)", err)
+        self.assertIn("gx_front::inflate::inflate (500)", err)
+        self.assertIn("gx_front::lower::card (200)", err)
+        self.assertLess(err.index("gx_front::json::parse"), err.index("gx_front::inflate::inflate"))
+
+    def test_bare_setup_refusal_lists_top_leftover_functions(self):
+        cold = "fn=gx_front::sha256::block\n1 900\n"
+        play = ("fn=view::walk\n1 90\ncfn=gx_view::derive::pull\ncalls=2 1\n1 0\n"
+                "cfn=gx_view::derive::refresh_closure\ncalls=1 1\n1 0\n")
+        err = self.measured((900, cold), (90, play))["error"]
+        self.assertIn("setups differ", err)
+        self.assertIn("gx_front::sha256::block (900)", err)
+
+
+class IsolateCards(unittest.TestCase):
+    def test_hardlinked_caches_survive_source_eviction_and_temp_files_are_skipped(self):
+        with tempfile.TemporaryDirectory(dir=P.R.scratch()) as src:
+            for name in ("SHA256SUMS", "manifest.json", "faces.jsonl.gz", "oracle-source.jsonl.gz", "schema-240.json"):
+                with open(os.path.join(src, name), "w", encoding="utf-8") as f:
+                    f.write(name)
+            for name in ("lowered-abc.jsonl", "lowered-abc.idx", "verdicts-abc.tsv", "source-def-p3.jsonl"):
+                with open(os.path.join(src, name), "w", encoding="utf-8") as f:
+                    f.write("data:" + name)
+            with open(os.path.join(src, "lowered-abc.jsonl.tmp-1-0"), "w", encoding="utf-8") as f:
+                f.write("partial")
+            with P._isolated_cards(src) as priv:
+                self.assertIsNotNone(priv)
+                self.assertTrue(os.path.islink(os.path.join(priv, "manifest.json")))
+                self.assertTrue(os.path.islink(os.path.join(priv, "schema-240.json")))
+                self.assertFalse(os.path.exists(os.path.join(priv, "lowered-abc.jsonl.tmp-1-0")))
+                # Evict all derived caches from the shared source directory; the private copy stays intact.
+                for name in ("lowered-abc.jsonl", "lowered-abc.idx", "verdicts-abc.tsv", "source-def-p3.jsonl"):
+                    os.unlink(os.path.join(src, name))
+                    with open(os.path.join(priv, name), encoding="utf-8") as f:
+                        self.assertEqual(f.read(), "data:" + name)
+            self.assertFalse(os.path.exists(priv))
+
+    def test_absent_release_yields_none(self):
+        with tempfile.TemporaryDirectory(dir=P.R.scratch()) as empty:
+            with P._isolated_cards(empty) as priv:
+                self.assertIsNone(priv)
 
 
 class Line(unittest.TestCase):
