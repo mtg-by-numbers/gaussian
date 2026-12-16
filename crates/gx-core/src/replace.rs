@@ -305,7 +305,9 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
             && zone_redirect::affected_ok(g, prog, ch, &e, (ev, staged))
                 .unwrap_or_else(|| affected_ok(g, prog, ch, &e, (ev, staged)))
             && source_ok(g, prog, ch, &e, ev)
-            && tokens::once_for_event(&e, ev, staged)
+            && tokens::once_for_event(&e, ev, staged, |r| {
+                affected_ok(g, prog, ch, &e, (r, staged))
+            })
         {
             repl_index::insert(&mut out, i);
         }

@@ -202,6 +202,12 @@ pub mod routine {
     /// A [`REPEAT`] argument that makes a creation row that token instead ("that
     /// many ... instead", CR 614.1a).
     pub const TOKEN_SWAP: u16 = 0xC00;
+    /// With [`TOKEN_PLUS`]: the rider adds one token for each creation row the
+    /// entry meets in the batch (`that many`, CR 614.1a), not one. The rider
+    /// index is the bits below it.
+    pub const TOKEN_THAT_MANY: u16 = 0x200;
+    /// The bits of a token rider's argument that are the rider index.
+    pub const TOKEN_INDEX: u16 = 0x1FF;
     /// Whether routine id `id` is a [`REPEAT`] token rider.
     pub const fn is_token_rider(id: u16) -> bool {
         form(id) == REPEAT && arg(id) & 0x800 != 0

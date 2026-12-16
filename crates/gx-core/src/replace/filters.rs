@@ -198,13 +198,33 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
             v == e.source,
             entering::obj_seat(g, ch, staged, ev, (v, e.affected_filter)),
         ),
-        Affected::Created(s) => (false, Some(s)),
+        // Engine point (CR 111.2, 614.1a, wrong): a token made by any player
+        // is the creator's of the entry.
+        Affected::Created(s) => (
+            false,
+            Some(if gx_state::mutant::on("token-created-any-creator") {
+                you.unwrap_or(s)
+            } else {
+                s
+            }),
+        ),
         Affected::Nothing => (false, None),
     };
     // A program code fails every fixed relation: its cold arm comes last.
     relation_ok(e.affected_filter, itself, seat, you)
         || (program::is_program(e.affected_filter)
-            && program_filter::affected_ok(g, prog, ch, e, (ev, staged)))
+            && (token_kind_ignored(ev)
+                || program_filter::affected_ok(g, prog, ch, e, (ev, staged))))
+}
+
+/// Engine point (CR 111.1, 614.1a, wrong): a creation meets a kind-limited
+/// token replacement whatever token it makes.
+#[cold]
+#[inline(never)]
+fn token_kind_ignored(ev: &Event) -> bool {
+    ev.event_kind() == Some(K::ZoneMove)
+        && ev.cause == Cause::Create as u8
+        && gx_state::mutant::on("token-kind-ignored")
 }
 
 /// Whether `obj` is a creature on the battlefield (`filter::CREATURE` as an

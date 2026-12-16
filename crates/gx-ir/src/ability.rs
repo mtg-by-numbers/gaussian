@@ -376,6 +376,20 @@ pub enum Repl {
         /// Whether it takes the place of the tokens the event would create.
         instead: bool,
     },
+    // #4800 (D-LABEL append; SIGN)
+    /// A [`Repl::TokensTimes`] or [`Repl::TokensChange`] that meets only the
+    /// tokens that pass `kind`, under the player who creates them (CR 614.1a,
+    /// 111.1, 111.2: the creator owns the token and controls it as it enters).
+    /// `that_many` makes a plus change add as many tokens as the event makes
+    /// of that kind, not one.
+    TokensOf {
+        /// The kind of token the replacement is limited to.
+        kind: Box<crate::filter::Filter>,
+        /// Whether a plus change adds one token for each token the event makes.
+        that_many: bool,
+        /// The change, a `TokensTimes` or `TokensChange`.
+        change: Box<Repl>,
+    },
 }
 
 /// One ability of a face.

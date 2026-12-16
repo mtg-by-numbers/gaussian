@@ -66,7 +66,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "replace/8";
+pub const VERSION: &str = "replace/9";
 
 /// Whether the `EventChange` `change` prevents all of the damage (CR 615.1):
 /// `PreventDamage` of `All`. Schema 239 gave the change its amount; a
@@ -330,31 +330,61 @@ fn gain_life_plus(player: &Value, x: &Value) -> Option<Repl> {
 /// ([`Repl::TokensTimes`]), one copy of each and one more token of a fixed
 /// face ("plus an additional ...", [`Repl::TokensChange`]), or no copy and a
 /// token of a face for as many as the event made ("that many ... instead").
-/// A kind of token the event is limited to, a creator and a count other than
-/// those keep the refusal.
+/// A kind of token the event is limited to, or a creator, wraps the change in
+/// [`Repl::TokensOf`]; "that many ..." extras add one token for each the event
+/// makes. Another count keeps the refusal.
 fn tokens_times(event: &Value, x: &Value) -> Option<Repl> {
-    if filter::player_set(field(event, "controllers")).ok()? != PlayerSet::One(PlayerRef::You)
-        || !field(event, "creators").is_null()
+    // The player who creates a token owns it and it enters under their
+    // control (CR 111.2): "tokens you create" and "tokens under your control"
+    // name the same row.
+    let who = match (field(event, "controllers"), field(event, "creators")) {
+        (c, Value::Null) if !c.is_null() => c,
+        (Value::Null, c) if !c.is_null() => c,
+        _ => return None,
+    };
+    if filter::player_set(who).ok()? != PlayerSet::One(PlayerRef::You)
         || !matches!(field(event, "each"), Value::Bool(false))
-        || kind(field(event, "tokens")) != Some("Any")
     {
         return None;
     }
+    let limit = field(event, "tokens");
+    let kind_filter = if kind(limit) == Some("Any") {
+        Filter::Any
+    } else {
+        filter::filter(limit).ok()?
+    };
     let replace = only_change(x)?.get("ReplaceTokens")?;
     let copies = field(replace, "copies").int()?;
     let list = field(replace, "tokens").arr()?;
-    let [made] = list else {
-        let n = u8::try_from(copies).ok()?;
-        return (list.is_empty() && n >= 2).then_some(Repl::TokensTimes(n));
-    };
-    let amount = field(made, "amount");
-    let instead = match (copies, kind(amount)) {
-        (1, Some("Constant")) if args(amount).int() == Some(1) => false,
-        (0, Some("EventAmount")) => true,
+    let (change, that_many) = match list {
+        [] => {
+            let n = u8::try_from(copies).ok()?;
+            (Repl::TokensTimes(n), false)
+        }
+        [made] => {
+            let amount = field(made, "amount");
+            let (instead, that_many) = match (copies, kind(amount), args(amount).int()) {
+                (1, Some("Constant"), Some(1)) => (false, false),
+                (1, Some("EventAmount"), _) => (false, true),
+                (0, Some("EventAmount"), _) => (true, false),
+                _ => return None,
+            };
+            let token = change_token(made, PlayerRef::You).ok()?;
+            (Repl::TokensChange { token, instead }, that_many)
+        }
         _ => return None,
     };
-    let token = change_token(made, PlayerRef::You).ok()?;
-    Some(Repl::TokensChange { token, instead })
+    if matches!(change, Repl::TokensTimes(n) if n < 2) {
+        return None;
+    }
+    if kind_filter == Filter::Any && !that_many {
+        return Some(change);
+    }
+    Some(Repl::TokensOf {
+        kind: Box::new(kind_filter),
+        that_many,
+        change: Box::new(change),
+    })
 }
 
 /// One recipe of a `ReplaceTokens` change as a token the player `who`
