@@ -37,6 +37,7 @@ const OWED: usize = 1;
 /// Bucket sets the kept words take, from the top id down: the source-slot
 /// set (S bits: four E-bit sets, E = S/4), then one for the counts.
 const KEPT: usize = 6;
+const _: () = assert!(KEPT == gx_state::fork::REPL_KEPT);
 const _: () = assert!(bucket::COUNT + KEPT <= bucket::MAX);
 
 /// Where the source-slot set starts (bit `si`: slot `si` has entries or grants).
