@@ -282,6 +282,7 @@ files! {
     pf6_act = "pf6_act.rs",
     phased_out_and_departed_ops = "phased_out_and_departed_ops.rs",
     phasing_indirect = "phasing_indirect.rs",
+    plain_mana_parity = "plain_mana_parity.rs",
     player_or_controller = "player_or_controller.rs",
     player_took = "player_took.rs",
     poison_counters = "poison_counters.rs",

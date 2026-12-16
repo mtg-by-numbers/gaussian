@@ -369,6 +369,39 @@ fn note_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+/// Fast path for `note` when `prog` precomputes plain mana words: returns `true`
+/// if ability `i` was handled without decoding `Ability`.
+#[inline(always)]
+fn note_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    b: &mut Board,
+    (si, ctrl, card, face, i): (u16, u8, u16, u8, u8),
+    (cacheable, makes_mask): (&mut bool, &mut u8),
+) -> bool {
+    let Some(Some((w, id))) = cx.env.derive.prog.plain_mana_word(card, face, i) else {
+        return false;
+    };
+    if w == plain::NO_WORD {
+        return false;
+    }
+    if id != 0 {
+        *cacheable = false;
+        if !identity::identity_ok(cx.g, ctrl, id) {
+            return true;
+        }
+    }
+    if (w >> 16) & 0xff != 0 {
+        let ty = usize::from(unit::ty(unit::key_of(w)));
+        if let Some(s) = b.makes.get_mut(ty) {
+            mark(s, si);
+            if ty < unit::TYPES {
+                *makes_mask |= 1u8 << ty;
+            }
+        }
+    }
+    true
+}
+
 /// Enters the mana abilities of the permanent in `si` into `b`, caching pure
 /// printed mana sources by `(card, face, want)` so identical lands across all
 /// seats decode once.
@@ -410,6 +443,17 @@ fn note<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     while left != 0 {
         let i = left.trailing_zeros() as u8;
         left &= left - 1;
+        if !lost_all
+            && let Some((card, face)) = at
+            && note_plain(
+                cx,
+                b,
+                (si, ctrl, card, face, i),
+                (&mut cacheable, &mut makes_mask),
+            )
+        {
+            continue;
+        }
         let Some((ab, own)) = past.ability_in_own(&*cx.d, prog, at, (si, i, left != 0)) else {
             cacheable = false;
             break;

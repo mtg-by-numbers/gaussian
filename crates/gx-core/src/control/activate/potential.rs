@@ -16,6 +16,7 @@ pub mod proved;
 mod slot;
 mod word;
 pub(crate) use alts::buckets;
+pub use cells::plain_ability_word;
 pub(crate) use cells::potential_cells_only;
 pub(in crate::control::activate) use cells::{MultiTrack, plain_word};
 pub(crate) use coupled::tap_exclusive;

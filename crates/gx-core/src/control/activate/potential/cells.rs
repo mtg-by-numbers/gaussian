@@ -59,18 +59,25 @@ pub(crate) fn potential_cells_only<
     Ok(ok? && seen == [0; 2])
 }
 
-/// The one word a plain ability (`plain::is_plain`) adds whatever its source
-/// chose: no flow op, one `ADD_MANA` op, a constant word that is not of the
-/// chosen type. For such an ability [`merge_all`] is `mana::merge` of that
-/// word for every `chosen`: `classify_op` reads it as `Add(w)` (`resolved`
-/// keeps a word not of the chosen type) and every other op as `Other`.
-pub(in crate::control::activate) fn plain_word(
-    prog: &dyn Program,
-    ab: &Ability<'_>,
-) -> Option<u32> {
-    if !plain::is_plain(prog, ab) {
+/// Static plain-mana classification for precomputation (`FlatBook`): `None` if
+/// not plain (ignoring `ab.identity`), `Some(u32::MAX)` if plain without a
+/// single constant word, else `Some(w)`.
+pub fn plain_ability_word(ab: &Ability<'_>, gated: bool) -> Option<u32> {
+    if gated
+        || !ab.mana
+        || !ab.tap
+        || ab.cost != [0; 8]
+        || !ab.costs.is_empty()
+        || ab.zone != 0
+        || ab.effect.timing != gx_prog::spell::Timing::Instant
+        || !ab.effect.targets.is_empty()
+    {
         return None;
     }
+    Some(single_const_word(ab).unwrap_or(plain::NO_WORD))
+}
+
+fn single_const_word(ab: &Ability<'_>) -> Option<u32> {
     let mut found = None;
     for op in ab.effect.ops {
         if is_flow_op(op) {
@@ -85,6 +92,59 @@ pub(in crate::control::activate) fn plain_word(
     }
     let w = yield_of(found?, ab.effect.consts)?;
     (mana::resolved(w, None) == Some(w) && w != plain::NO_WORD).then_some(w)
+}
+
+/// The one word a plain ability (`plain::is_plain`) adds whatever its source
+/// chose: no flow op, one `ADD_MANA` op, a constant word that is not of the
+/// chosen type. For such an ability [`merge_all`] is `mana::merge` of that
+/// word for every `chosen`: `classify_op` reads it as `Add(w)` (`resolved`
+/// keeps a word not of the chosen type) and every other op as `Other`.
+pub(in crate::control::activate) fn plain_word(
+    prog: &dyn Program,
+    ab: &Ability<'_>,
+) -> Option<u32> {
+    plain::is_plain(prog, ab)
+        .then(|| single_const_word(ab))
+        .flatten()
+}
+
+enum PlainLookup {
+    Word(u32),
+    Skip,
+    Fallback,
+    Miss,
+}
+
+#[inline(always)]
+fn lookup_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (card, face, i): (u16, u8, u8),
+    pre_ok: bool,
+    memo: &mut plain::Memo,
+) -> PlainLookup {
+    let key = plain::key(card, face, i);
+    if let Some(w) = memo.get_word(key) {
+        return PlainLookup::Word(w);
+    }
+    if let Some(pre) = pre_ok
+        .then(|| cx.env.derive.prog.plain_mana_word(card, face, i))
+        .flatten()
+    {
+        return match pre {
+            Some((_, id)) if id != 0 && !super::super::identity::identity_ok(cx.g, seat, id) => {
+                PlainLookup::Skip
+            }
+            Some((w, id)) if w != plain::NO_WORD => {
+                if id == 0 {
+                    memo.note(key, w);
+                }
+                PlainLookup::Word(w)
+            }
+            _ => PlainLookup::Fallback,
+        };
+    }
+    PlainLookup::Miss
 }
 
 #[inline(never)]
@@ -169,6 +229,29 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
 /// is 1, so `source_tracked` merges it with `merge_all`, which is
 /// `mana::merge` of its one word, else nothing. `chosen_ty` and the face read
 /// only. Any other slot or ability goes to `source` unchanged.
+#[inline(always)]
+fn lookup_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, card, face, want): (u8, u16, u8, u64),
+    memo: &plain::Memo,
+) -> Option<(u32, u8)> {
+    if want < 128
+        && let Some(m) = memo.get_multi(plain::multi_key(card, face, want as u8))
+    {
+        return Some(m);
+    }
+    if want < 256 {
+        let sid = super::super::identity::seat_identity(cx.g, seat);
+        return cx
+            .env
+            .derive
+            .prog
+            .plain_mana_multi(card, face, want as u8, sid)
+            .flatten();
+    }
+    None
+}
+
 pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, want): (u8, u16, u64),
@@ -191,14 +274,17 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     };
     if n == 1 {
         let i = want.trailing_zeros() as u8;
-        let key = plain::key(card, face, i);
-        let w = match memo.get_word(key) {
-            Some(w) => w,
-            None => {
-                let Some(w) = prog
-                    .ability(card, face, i)
-                    .and_then(|ab| plain_word(prog, &ab))
-                else {
+        let w = match lookup_plain(cx, seat, (card, face, i), true, memo) {
+            PlainLookup::Word(w) => w,
+            PlainLookup::Skip => return Ok(()),
+            lookup => {
+                let w = matches!(lookup, PlainLookup::Miss)
+                    .then(|| {
+                        prog.ability(card, face, i)
+                            .and_then(|ab| plain_word(prog, &ab))
+                    })
+                    .flatten();
+                let Some(w) = w else {
                     return source_with_want_memo(
                         cx,
                         (seat, slot),
@@ -209,7 +295,7 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
                         None,
                     );
                 };
-                memo.note(key, w);
+                memo.note(plain::key(card, face, i), w);
                 w
             }
         };
@@ -222,12 +308,11 @@ pub(super) fn flex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         }
         return Ok(());
     }
-    // 2..=4 plain single-unit same-restriction `{T}` abilities (dual/bridge/gate/triome lands):
-    // hit memo with zero `prog.ability` reads; on miss, `scan_source` decodes once and populates memo.
-    if want < 128
-        && let Some((w0, mask)) = memo.get_multi(plain::multi_key(card, face, want as u8))
-    {
-        if lost.is_some_and(|l| super::super::bar::lost_bit(l, 1, slot)) || !pay::can_tap(cx, slot)
+    // 2..=6 plain single-unit same-restriction `{T}` abilities: hit memo or precomputed table.
+    if let Some((w0, mask)) = lookup_multi(cx, (seat, card, face, want), memo) {
+        if mask == 0
+            || lost.is_some_and(|l| super::super::bar::lost_bit(l, 1, slot))
+            || !pay::can_tap(cx, slot)
         {
             return Ok(());
         }

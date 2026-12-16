@@ -131,4 +131,55 @@ fn a_real_identity_land_pays_the_commanders_colours() {
         id.count_ones(),
         paid.iter().filter(|p| **p).count()
     );
+    check_plain_mana(&book, id, (&mut *g, &mut *d, &mut *x), &paid);
+}
+
+fn check_plain_mana(
+    book: &RealBook,
+    id: u8,
+    (g, d, x): (&mut St, &mut Dv, &mut Scratch),
+    paid: &[bool; 5],
+) {
+    assert_eq!(book.plain_mana_word(0, 0, 0), Some(None));
+    for i in 0..5u8 {
+        let ab = book.ability(1, 0, i).expect("ability exists");
+        let want =
+            gx_core::control::activate::plain_ability_word(&ab, false).map(|w| (w, ab.identity));
+        assert_eq!(book.plain_mana_word(1, 0, i), Some(want));
+        assert_eq!(want.unwrap().1, 1u8 << i);
+    }
+    assert_eq!(book.plain_mana_multi(1, 0, 0x1f, 0), Some(Some((0, 0))));
+    assert_eq!(
+        book.plain_mana_multi(1, 0, 0x1f, id).unwrap().unwrap().1,
+        id
+    );
+    assert_eq!(
+        book.plain_mana_multi(1, 0, 0x1f, u8::MAX)
+            .unwrap()
+            .unwrap()
+            .1,
+        0x1f
+    );
+    struct NoPlain<'a>(&'a RealBook);
+    #[rustfmt::skip]
+    impl Program for NoPlain<'_> {
+        fn face(&self, c: u16, f: u8) -> gx_view::ce::part::Face { self.0.face(c, f) }
+        fn identity(&self, c: u16) -> u8 { self.0.identity(c) }
+        fn statics(&self, c: u16, f: u8) -> &[gx_view::ce::part::Static] { self.0.statics(c, f) }
+        fn has_statics(&self) -> bool { self.0.has_statics() }
+        fn part(&self, r: u16, p: u8) -> Option<gx_view::ce::part::Part> { self.0.part(r, p) }
+        fn ability(&self, c: u16, f: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> { self.0.ability(c, f, i) }
+        fn features(&self) -> gx_view::ce::part::features::Features { self.0.features() }
+    }
+    let (no_plain, mut src, mut log) = (NoPlain(book), StoreRng, ());
+    let mut env = Env::new(&mut src, &no_plain, x);
+    let mut cx = Ctx::<J, (), St, StoreRng>::new(g, d, &mut log, &mut env);
+    let (mine2, none2) = (potential(&mut cx, 0), potential(&mut cx, 1));
+    let pip = |c: usize| {
+        let mut p = [0u8; 8];
+        p[c] = 1;
+        p
+    };
+    assert_eq!([0, 1, 2, 3, 4].map(|c| pays(&mine2, &pip(c), 0)), *paid);
+    assert!(!(0..5).any(|c| pays(&none2, &pip(c), 0)));
 }
