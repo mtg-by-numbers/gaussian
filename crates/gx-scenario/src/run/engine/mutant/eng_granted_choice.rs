@@ -18,6 +18,9 @@ group! {
     /// A grant of unleash the object has already asks nothing: one choice where
     /// each instance makes its own (wrong, CR 702.98a, 702.136b).
     ChoiceAskedOnce,
+    /// A grant that adds as many counters as its granter has of the kind counts
+    /// the granter's counters of every kind (wrong, CR 122.1, 614.1c).
+    GranterCountersAnyKind,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GrantedChoiceAnySeat, "granted-choice-any-seat"),
     (M::UnleashMarkBars, "granted-unleash-mark-bars"),
     (M::ChoiceAskedOnce, "granted-choice-asked-once"),
+    (M::GranterCountersAnyKind, "granter-counters-any-kind"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -52,6 +56,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.98a", "611.3a"],
         &["a-dog-blocks-again-when-the-granter-has-left"],
     ),
+    (
+        M::GranterCountersAnyKind,
+        &["614.1c", "614.12"],
+        &["a-real-granter-adds-as-many-counters-as-it-has-to-the-creatures-entering-after-it"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -59,4 +68,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GrantedChoiceAnySeat, "gx-core::act::entering::grant"),
     (M::UnleashMarkBars, "gx-core::chosen"),
     (M::ChoiceAskedOnce, "gx-core::act::entering::own"),
+    (M::GranterCountersAnyKind, "gx-core::act::entering::grant"),
 ];

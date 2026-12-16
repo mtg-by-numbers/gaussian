@@ -325,6 +325,16 @@ pub mod grant_flags {
     pub const READ_AHEAD: u8 = 8;
     /// Only a card entering matches, never a token (CR 111.1, 614.12).
     pub const NONTOKEN: u8 = 16;
+    /// The grant adds as many counters as the granter's toughness (CR 614.1c,
+    /// 208.1): "a number of additional +1/+1 counters equal to its toughness",
+    /// read once before the batch is written (CR 614.12). `n` is 1.
+    pub const GRANTER_TOUGHNESS: u8 = 32;
+    /// The grant adds as many counters as the granter has of the kind it adds
+    /// (CR 614.1c, 122.1), read once before the batch is written (CR 614.12).
+    /// `n` is 1.
+    pub const GRANTER_COUNTERS: u8 = 64;
+    /// The bits that make a grant's amount a read of its granter.
+    pub const GRANTER_AMOUNT: u8 = GRANTER_TOUGHNESS | GRANTER_COUNTERS;
     /// The bits that make a grant an "as it enters" choice, not counters.
     pub const CHOICE: u8 = RIOT | UNLEASH | READ_AHEAD;
 }
