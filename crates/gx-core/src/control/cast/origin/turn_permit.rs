@@ -45,19 +45,30 @@ use crate::marks::link::{CAST_THIS_TURN, TURN_RULE};
 const LAND: u16 = 1 << 8;
 
 /// Whether any this-turn cast mark or turn graveyard cast rule is active
-/// for `seat` (CR 601.3, 611.2a).
+/// for `seat` (CR 601.3, 611.2a): one pass over the used link rows, the one
+/// pass the mark test always made; a seat with no `TURN_RULE` row does no
+/// graveyard work, and a row's rule value is read only for a `TURN_RULE` row.
 #[inline]
 pub(in crate::control::cast) fn any<G: gx_state::event::EmitStore + ?Sized>(
     g: &mut G,
-    prog: &dyn gx_view::derive::Program,
+    _prog: &dyn gx_view::derive::Program,
     seat: u8,
 ) -> bool {
-    crate::marks::any_mark(g, CAST_THIS_TURN) || (prog.has_turn_rules() && has_grave_rule(g, seat))
+    let r = g.regions();
+    if crate::control::step::none_used(r.links_free, r.links.len()) {
+        return false;
+    }
+    crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links.get(i).is_some_and(|rec| {
+            rec.link == CAST_THIS_TURN || (rec.link == TURN_RULE && grave_rule_row(rec.value, seat))
+        })
+    })
 }
 
 /// Value mask for matching `CAST_FROM_GRAVE` rows: seat + kind normally,
 /// or kind alone under the `turn-grave-cast-any-seat` mutant (CR 601.3, 109.5).
-#[inline]
+#[cold]
+#[inline(never)]
 fn grave_rule_mask() -> u16 {
     if gx_state::mutant::on("turn-grave-cast-any-seat") {
         0x78u16
@@ -66,23 +77,13 @@ fn grave_rule_mask() -> u16 {
     }
 }
 
-/// Whether `seat` (or any seat under mutant `turn-grave-cast-any-seat`) holds
-/// a live `TURN_RULE` of `kind::CAST_FROM_GRAVE` (CR 601.3, 611.2a).
-#[cold]
-#[inline(never)]
-fn has_grave_rule<G: gx_state::event::EmitStore + ?Sized>(g: &mut G, seat: u8) -> bool {
+/// Whether a `TURN_RULE` row's `value` is `seat`'s `CAST_FROM_GRAVE` rule.
+#[inline]
+fn grave_rule_row(value: u16, seat: u8) -> bool {
     let mask = grave_rule_mask();
     let want =
         crate::marks::turn_rule::pack(seat, gx_prog::player_rule::kind::CAST_FROM_GRAVE, 0) & mask;
-    let r = g.regions();
-    if crate::control::step::none_used(r.links_free, r.links.len()) {
-        return false;
-    }
-    crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
-        r.links
-            .get(i)
-            .is_some_and(|rec| rec.link == TURN_RULE && rec.value & mask == want)
-    })
+    value & mask == want
 }
 
 /// Adds to `walk` the graveyard or exile slots of `seat` whose card a live
