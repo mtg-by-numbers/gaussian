@@ -30,6 +30,10 @@ pub enum Duration {
     /// extra turn of that player comes first; for a player who left the game,
     /// until that turn would have begun (CR 800.4m).
     UntilYourNextTurn,
+    /// For as long as the source of the ability that made it stays on the
+    /// battlefield: it ends when the source leaves, and is not made at all
+    /// when the source has already left (CR 611.2b, 400.7).
+    WhileSourceOnBattlefield,
 }
 
 /// A continuous effect made at resolution, until end of turn or with no end.

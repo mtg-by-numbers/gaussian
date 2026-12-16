@@ -274,6 +274,13 @@ pub(crate) fn your_next_turn(d: &Value) -> bool {
         })
 }
 
+/// Whether `d` is `WhileOnBattlefield(Source)`: "for as long as this stays on
+/// the battlefield" (CR 611.2b, 610.3).
+pub(crate) fn while_source(d: &Value) -> bool {
+    d.get("WhileOnBattlefield")
+        .is_some_and(|w| kind(w) == Some("Source"))
+}
+
 /// The parts of one `CreateContinuousEffect` that every change shares: an
 /// until-end-of-turn duration (CR 611.2a), its evaluation, and its source.
 pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
@@ -283,6 +290,13 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
         // CR 611.2a: no stated end; the effect lasts as long as the game does.
         Some("Indefinite") => Duration::Indefinite,
         _ if your_next_turn(d) => Duration::UntilYourNextTurn,
+        // CR 611.2b: for as long as the source stays on the battlefield.
+        _ if while_source(d) => match () {
+            // Wrong lowerings behind toggles for the scenarios' wrong engines.
+            _ if crate::toggle::on("while-source-never-ends") => Duration::Indefinite,
+            _ if crate::toggle::on("while-source-ends-with-turn") => Duration::EndOfTurn,
+            _ => Duration::WhileSourceOnBattlefield,
+        },
         _ => return Err(format!("Duration::{}", tag(d))),
     };
     evaluation(a)?;
