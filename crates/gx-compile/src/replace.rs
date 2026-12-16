@@ -22,6 +22,8 @@ use gx_ir::filter::{CardType, Colour, Filter, ObjRef, PlayerRef, PlayerSet, Rela
 use gx_ir::shield::CreatedShield;
 use gx_ir::statics::{Scope, StaticAbility};
 
+mod token_rows;
+
 /// The event kind codes (`gx_state::event::EventKind` ordinals, D5).
 pub mod kind {
     /// A damage event (`DamageDealt`).
@@ -48,6 +50,8 @@ pub mod class {
 
 /// The entry flags (`gx_view::repl_index::flags`).
 pub mod flags {
+    /// The controller may decline it.
+    pub const OPTIONAL: u8 = 1;
     /// A prevention effect (CR 615).
     pub const PREVENTION: u8 = 2;
 }
@@ -578,66 +582,6 @@ fn amount_def(r: &Repl) -> ReplDef {
     }
 }
 
-/// The row of a token rider: a creation of the controller whose `REPEAT`
-/// argument holds the mode bits and the next rider index (CR 614.1a, 111.1).
-fn token_rider(instead: bool, that_many: bool, out: &[ReplDef]) -> Result<ReplDef, Refusal> {
-    let rider = out.iter().filter(|d| routine::is_rider(d.routine)).count();
-    let rider = u16::try_from(rider).map_err(|_| "engine:replacement riders")?;
-    if rider >= routine::TOKEN_THAT_MANY {
-        return Err("engine:replacement riders".into());
-    }
-    let mode = if instead {
-        routine::TOKEN_SWAP
-    } else if that_many {
-        routine::TOKEN_PLUS | routine::TOKEN_THAT_MANY
-    } else {
-        routine::TOKEN_PLUS
-    };
-    Ok(ReplDef {
-        kind: kind::ZONE_MOVE,
-        zq: ENTER,
-        qualifier: qual::CREATED,
-        class: class::OTHER,
-        flags: 0,
-        routine: routine::code(routine::REPEAT, mode | rider),
-        affected: filter::YOU,
-        source: filter::ANY,
-    })
-}
-
-/// A [`Repl::TokensOf`]: the row of its change, whose affected side is the
-/// tokens that pass the kind under the player who creates them (CR 614.1a,
-/// 111.1, 111.2), read from the creation row as the token would exist.
-fn tokens_of(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result<(), Refusal> {
-    let Repl::TokensOf {
-        kind,
-        that_many,
-        change,
-    } = r
-    else {
-        return Ok(());
-    };
-    let mut def = match &**change {
-        Repl::TokensChange { instead, .. } => token_rider(*instead, *that_many, out)?,
-        Repl::TokensTimes(_) if !*that_many => {
-            let mut one = Vec::new();
-            row(change, &mut one, pf)?;
-            one.pop().ok_or("engine:token replacement")?
-        }
-        _ => return Err("engine:token replacement".into()),
-    };
-    if **kind != Filter::Any {
-        let limit = Filter::AllOf(vec![
-            Filter::Token,
-            (**kind).clone(),
-            Filter::Controller(Relation::You),
-        ]);
-        def.affected = pf.code(&limit)?;
-    }
-    out.push(def);
-    Ok(())
-}
-
 /// Compiles `r` into `out`, a face's replacement definitions in printed
 /// order (CR 614.1, 615.1). A [`Repl::DiesExileInstead`] takes the next rider
 /// index, the order of the face's token faces (`crate::tokens::Rows::repl`).
@@ -705,8 +649,9 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
         },
         // CR 614.1a, 111.1: each creation row under your control gains the
         // rider token, or becomes it.
-        Repl::TokensChange { instead, .. } => token_rider(*instead, false, out)?,
-        Repl::TokensOf { .. } => return tokens_of(r, out, pf),
+        Repl::TokensChange { instead, .. } => token_rows::token_rider(*instead, false, out)?,
+        Repl::TokensOf { .. } => return token_rows::tokens_of(r, out, pf),
+        Repl::TokensMay(faces) => return token_rows::tokens_may(faces.len(), out),
         Repl::GainLifeTimes(_) | Repl::GainLifePlus(_) | Repl::GetEnergyTimes(_) => amount_def(r),
         // CR 614.1a, 111.1: each creation row under your control is repeated.
         Repl::TokensTimes(n) => ReplDef {

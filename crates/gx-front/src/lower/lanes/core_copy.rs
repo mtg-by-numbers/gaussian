@@ -62,6 +62,9 @@ fn copy_effect(k: &str, a: &Value) -> Answer<Effect> {
             gx_ir::continuous::Duration::WhileSourceOnBattlefield => {
                 return Err("Duration::WhileOnBattlefield".into());
             }
+            gx_ir::continuous::Duration::WhileYouControlSource => {
+                return Err("Duration::WhileControlled".into());
+            }
             // A copy until your next turn keeps its own refusal (CR 611.2a, 707.2).
             gx_ir::continuous::Duration::UntilYourNextTurn => {
                 return Err("Duration::UntilNextTurn".into());

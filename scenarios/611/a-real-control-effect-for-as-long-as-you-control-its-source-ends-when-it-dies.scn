@@ -1,0 +1,65 @@
+# A real legendary creature (Oracle id 44581d4f-746b-43b8-a34d-16dc383ab70e) whose
+# enters trigger gains control of a target creature or planeswalker for as long
+# as its controller controls it. Four seats; p2's creature is Oracle id
+# 52e439d0-a263-4d53-9ae3-fa1f8aa8293e.
+# It enters and takes the creature; the control lasts past the end of the turn (no
+# stated turn end); once the taker is destroyed the creature is p2's again at
+# once (CR 611.2b, 613.1b).
+scenario a-real-control-effect-for-as-long-as-you-control-its-source-ends-when-it-dies
+cites 611.2b 613.1b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect control layers multiplayer oracle
+def "Dusk Warden" oracle 44581d4f-746b-43b8-a34d-16dc383ab70e
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+
+[setup]
+card p1 hand "Dusk Warden" as @src
+mana p1 {4}{U}{B}
+card p2 battlefield "Fire Pup" as @pup
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @src battlefield
+decision p1 choose
+offered target @pup
+
+[actions]
+p1 choose target @pup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @pup p1
+
+[actions]
+p1 pass-to p2 main1
+
+[expect]
+controller @pup p1
+
+[actions]
+p3 op DESTROY @src
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @src graveyard
+controller @pup p2

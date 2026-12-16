@@ -11,7 +11,7 @@ use gx_state::free_scan;
 use gx_state::zone::Cause;
 use gx_view::ce::part::Program;
 use gx_view::derive::{Source, View};
-use gx_view::repl_index::routine;
+use gx_view::repl_index::{self, Bits, EMPTY, ReplIndex, flags, routine};
 
 /// A copy of creation row `ev` with a slot of its own (the low half of `a`
 /// is the slot, the high half the card).
@@ -69,7 +69,7 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     prog: &dyn Program,
     ch: &View<'_>,
-    rows: &mut Rows<'_>,
+    (idx, rows): (&ReplIndex<'_>, &mut Rows<'_>),
     at: usize,
     e: &ReplEntry,
 ) -> Result<(), ReplError> {
@@ -91,17 +91,7 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
         return Ok(());
     }
     if arg & routine::TOKEN_MASK == routine::TOKEN_SWAP {
-        // The row keeps its flags but a size or copy patch, which was the old
-        // token's.
-        let flags = ev.flags() & !CREATE_PATCH;
-        let at_row = ev
-            .with_a((ev.a & 0xFFFF) | u32::from(token) << 16)
-            .with_b(u32::from(token) | u32::from(seat) << 24)
-            .with_flags(flags);
-        if let Some(r) = rows.ev.get_mut(at) {
-            *r = at_row;
-        }
-        return Ok(());
+        return swap(g, (prog, ch, e, token, seat), (idx, rows), at);
     }
     // "That many": one more token for each creation row the entry meets (CR
     // 614.1a); the rows are the event's, read before any extra joins them.
@@ -135,6 +125,66 @@ pub(super) fn rider<G: EmitStore + Source + ?Sized>(
     Ok(())
 }
 
+/// The other optional swap faces of entry `e`'s source: one replacement
+/// applies once to the event, so taking a face uses them up (CR 614.5).
+fn sibling_faces(idx: &ReplIndex<'_>, e: &ReplEntry) -> Bits {
+    let mut faces = EMPTY;
+    // Engine point (CR 614.5, wrong): the other faces stay open to be taken.
+    if gx_state::mutant::on("token-may-faces-not-used") {
+        return faces;
+    }
+    let mut live = idx.live();
+    while let Some(j) = repl_index::first(&live) {
+        repl_index::remove(&mut live, j);
+        let o = idx.entry(j);
+        if o.source == e.source
+            && o.flags() & flags::OPTIONAL != 0
+            && routine::is_token_rider(o.routine)
+            && routine::arg(o.routine) & routine::TOKEN_MASK == routine::TOKEN_SWAP
+        {
+            repl_index::insert(&mut faces, j);
+        }
+    }
+    faces
+}
+
+/// A swap rider: row `at` becomes the rider's `token`, its count, slot and
+/// flags kept but a size or copy patch, which was the old token's. An
+/// optional swap is one choice for the event: every creation row the entry
+/// meets becomes the token, not only the one it was asked at, and the
+/// replacement's other faces are used up with it (CR 614.1a, 614.5, 616.1).
+fn swap<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    (prog, ch, e, token, seat): (&dyn Program, &View<'_>, &ReplEntry, u16, u8),
+    (idx, rows): (&ReplIndex<'_>, &mut Rows<'_>),
+    at: usize,
+) -> Result<(), ReplError> {
+    let may = e.flags() & flags::OPTIONAL != 0;
+    // Engine point (CR 614.1a, wrong): the swap changes only the row asked.
+    let only = may && gx_state::mutant::on("token-may-swaps-one-row");
+    let faces = if may { sibling_faces(idx, e) } else { EMPTY };
+    for i in 0..rows.n {
+        let Some(row) = rows.ev.get(i).copied() else {
+            break;
+        };
+        let met = may && is_create(&row) && affected_ok(g, prog, ch, e, (&row, rows.rows()));
+        if i != at && (!met || only) {
+            continue;
+        }
+        let swapped = row
+            .with_a((row.a & 0xFFFF) | u32::from(token) << 16)
+            .with_b(u32::from(token) | u32::from(seat) << 24)
+            .with_flags(row.flags() & !CREATE_PATCH);
+        if let Some(r) = rows.ev.get_mut(i) {
+            *r = swapped;
+        }
+        if let Some(a) = rows.applied.get_mut(i) {
+            a.iter_mut().zip(faces.iter()).for_each(|(w, f)| *w |= *f);
+        }
+    }
+    Ok(())
+}
+
 fn is_create(r: &Event) -> bool {
     r.event_kind() == Some(K::ZoneMove) && r.cause == Cause::Create as u8
 }
@@ -149,10 +199,17 @@ pub(super) fn once_for_event(
     staged: &[Event],
     mut meets: impl FnMut(&Event) -> bool,
 ) -> bool {
-    if e.routine >> 12 != u16::from(routine::REPEAT)
-        || routine::arg(e.routine) & routine::TOKEN_MASK != routine::TOKEN_PLUS
-        || gx_state::mutant::on("token-plus-for-each-row")
-    {
+    if e.routine >> 12 != u16::from(routine::REPEAT) {
+        return true;
+    }
+    // An optional swap is asked once for the event too, at the first row it
+    // meets (CR 614.1a, 616.1).
+    let mode = routine::arg(e.routine) & routine::TOKEN_MASK;
+    let once = mode == routine::TOKEN_PLUS
+        || (mode == routine::TOKEN_SWAP
+            && e.flags() & flags::OPTIONAL != 0
+            && !gx_state::mutant::on("token-may-asked-for-each-row"));
+    if !once || gx_state::mutant::on("token-plus-for-each-row") {
         return true;
     }
     staged

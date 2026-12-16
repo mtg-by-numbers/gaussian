@@ -345,6 +345,13 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
             ) => repl_face(token, &mut r, st)?,
             // The change a kind-limited replacement wraps takes its token's
             // place in the same order.
+            // Each alternative of an optional replacement is a rider face, in
+            // the order the entries are made.
+            Ability::Replacement(Repl::TokensMay(faces)) => {
+                for token in faces {
+                    repl_face(token, &mut r, st)?;
+                }
+            }
             Ability::Replacement(Repl::TokensOf { change, .. }) => {
                 if let Repl::TokensChange { token, .. } = &**change {
                     repl_face(token, &mut r, st)?;

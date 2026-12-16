@@ -390,6 +390,13 @@ pub enum Repl {
         /// The change, a `TokensTimes` or `TokensChange`.
         change: Box<Repl>,
     },
+    // #4800 (D-LABEL append; SIGN)
+    /// An optional replacement of the tokens the controller creates: one face
+    /// for each alternative they may take, as many tokens of it as the event
+    /// makes, as the event would happen (CR 614.1a, 616.1); taking none leaves
+    /// the event as it was. Each face is a token of count one, as in
+    /// [`Repl::TokensChange`].
+    TokensMay(Vec<Box<crate::tokens::CreateTokens>>),
 }
 
 /// One ability of a face.

@@ -330,3 +330,54 @@ fn token_change_with_a_limit_lowers() {
         Ok(Ability::Replacement(Repl::TokensOf { that_many: true, .. }))
     ));
 }
+
+/// An optional replacement of the tokens you create (CR 614.1a, 616.1): one `ChooseAction` by you over the faces
+/// and a last program that keeps the event lowers to [`Repl::TokensMay`]; a
+/// choice by another player, no keep, or a face with a count refuses.
+#[test]
+fn optional_token_replacement_lowers() {
+    let face = |name: &str, copies: u8, amount: &str| {
+        let token = format!(
+            r#"{{"amount":{amount},"recipe":{{"Defined":{{"abilities":[],"abilities_of":null,
+            "card_types":["Creature"],"chosen_color":false,"chosen_creature_type":false,
+            "colors":[],"name":"FromSubtypes","power_toughness":[{{"kind":"Constant","args":2}},
+            {{"kind":"Constant","args":2}}],"subtypes":["{name}"],"supertypes":[]}}}},"words":"Rules"}}"#
+        );
+        let tokens = if name.is_empty() { String::new() } else { token };
+        let change = modify(&format!(
+            r#"{{"ReplaceTokens":{{"copies":{copies},"tokens":[{tokens}]}}}}"#
+        ));
+        format!(
+            r#"{{"kind":"Program","args":{{"instructions":[{}]}}}}"#,
+            effect(4294967295, &change)
+        )
+    };
+    let many = r#"{"kind":"EventAmount"}"#;
+    let lowered = |actor: &str, options: &[String]| {
+        let event = format!(
+            r#"{{"Tokens":{{"controllers":null,"creators":{YOU},"each":false,
+            "effect_only":false,"tokens":{ANY}}}}}"#
+        );
+        let choose = format!(
+            r#"{{"kind":"ChooseAction","args":{{"actor":{actor},"options":[{}],"villainous":false}}}}"#,
+            options.join(",")
+        );
+        ability::ability(&replacement("Battlefield", &event, &[effect(4294967295, &choose)]))
+    };
+    let keep = face("", 1, many);
+    let cat = face("Cat", 0, many);
+    let dog = face("Dog", 0, many);
+    let Ok(Ability::Replacement(Repl::TokensMay(faces))) =
+        lowered(YOU, &[cat.clone(), dog.clone(), keep.clone()])
+    else {
+        panic!("a choice of faces and the event as it was lowers");
+    };
+    assert_eq!(faces.len(), 2);
+    assert!(lowered(YOU, &[cat.clone(), keep.clone()]).is_ok());
+    // Another player's choice, no keep, a keep that is not last, and a face
+    // with a count of its own are other abilities.
+    assert!(lowered(r#"{"kind":"All"}"#, &[cat.clone(), keep.clone()]).is_err());
+    assert!(lowered(YOU, &[cat.clone(), dog.clone()]).is_err());
+    assert!(lowered(YOU, &[keep.clone(), cat.clone()]).is_err());
+    assert!(lowered(YOU, &[face("Cat", 0, r#"{"kind":"Constant","args":1}"#), keep]).is_err());
+}

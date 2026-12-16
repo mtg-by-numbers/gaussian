@@ -61,6 +61,8 @@ fn code(d: Duration) -> u16 {
         Duration::UntilYourNextTurn => 5,
         // `ce::dur::WHILE_ON_BATTLEFIELD` (CR 611.2b).
         Duration::WhileSourceOnBattlefield => 3,
+        // `ce::dur::WHILE_CONTROLLED` (CR 611.2b).
+        Duration::WhileYouControlSource => 4,
     }
 }
 
@@ -71,6 +73,7 @@ fn every_duration_compiles_to_its_own_code() {
         Duration::Indefinite,
         Duration::UntilYourNextTurn,
         Duration::WhileSourceOnBattlefield,
+        Duration::WhileYouControlSource,
     ];
     let mut seen = Vec::new();
     for d in all {

@@ -71,6 +71,8 @@ pub const INDEFINITE: u16 = 0;
 pub const UNTIL_YOUR_NEXT_TURN: u16 = 5;
 /// `ADD_EFFECT`'s duration for "while the source stays" (`ce::dur::WHILE_ON_BATTLEFIELD`, CR 611.2b).
 pub const WHILE_ON_BATTLEFIELD: u16 = 3;
+/// `ADD_EFFECT`'s duration for "while you control the source" (`ce::dur::WHILE_CONTROLLED`, CR 611.2b).
+pub const WHILE_CONTROLLED: u16 = 4;
 /// `ADD_EFFECT`'s `a` bit: the scope is set register `(a >> 8) - 1`.
 pub const SET_SCOPE: u16 = 1 << 8;
 /// `ADD_EFFECT`'s `a` bit: no locked scope; the part's filter is read at each
@@ -642,6 +644,7 @@ pub(crate) fn line(x: &Continuous, c: &mut Compiled, t: &mut Text<'_>) -> Result
         gx_ir::continuous::Duration::Indefinite => INDEFINITE,
         gx_ir::continuous::Duration::UntilYourNextTurn => UNTIL_YOUR_NEXT_TURN,
         gx_ir::continuous::Duration::WhileSourceOnBattlefield => WHILE_ON_BATTLEFIELD,
+        gx_ir::continuous::Duration::WhileYouControlSource => WHILE_CONTROLLED,
     };
     let doubles = has_double(x);
     match &x.on {

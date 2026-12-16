@@ -81,7 +81,7 @@ where
                 (cursor, &cand, c),
                 shuf,
             )? {
-                rider::after(g, pcx.prog, &ch, rows, cursor, &idx.entry(i))?;
+                rider::after(g, pcx.prog, &ch, (&idx, rows), cursor, &idx.entry(i))?;
             }
             continue;
         }
@@ -112,7 +112,7 @@ where
             );
         if cant || lone || (n > 1 && alike::all(g, &idx, &ch, &sub, (first, &e))) {
             apply_one(g, (&idx, &ch), rows, (cursor, first, 0), shuf)?;
-            rider::after(g, pcx.prog, &ch, rows, cursor, &e)?;
+            rider::after(g, pcx.prog, &ch, (&idx, rows), cursor, &e)?;
             continue;
         }
         // A lone entry its affected object's owner decides (903.9b) asks
@@ -177,6 +177,13 @@ fn answer_row<G: EmitStore + Source + ?Sized>(
     if c.entry & DECLINE != 0 {
         if let Some(a) = rows.applied.get_mut(at) {
             repl_index::insert(a, i);
+        }
+        // Engine point (CR 614.1a, 616.1, wrong): a declined optional token
+        // replacement still makes its token.
+        if gx_state::mutant::on("token-may-declined-applies")
+            && repl_index::routine::is_token_rider(idx.entry(i).routine)
+        {
+            return Ok(Some(i));
         }
         return Ok(None);
     }

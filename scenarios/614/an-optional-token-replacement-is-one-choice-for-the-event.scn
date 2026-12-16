@@ -1,0 +1,45 @@
+# Four seats. A real creature (Oracle id e8a9dddd-4527-46cd-8b7e-4f83c5b51e48)
+# lets its controller create that many tokens of another kind instead of the
+# tokens they would create (CR 614.1a). A real instant (Oracle id
+# 5b2364d7-a811-4595-a1b4-224c70555ffa) makes two tokens as one event: p1 is
+# asked once (CR 616.1), and taking it turns both tokens into the other kind,
+# so p1 has the creature and two artifact tokens, no creature token.
+scenario an-optional-token-replacement-is-one-choice-for-the-event
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace token oracle multiplayer
+def "Stand-in Clue Lender" oracle e8a9dddd-4527-46cd-8b7e-4f83c5b51e48
+def "Stand-in Pair Maker" oracle 5b2364d7-a811-4595-a1b4-224c70555ffa
+
+[setup]
+card p1 battlefield "Stand-in Clue Lender" as @lender
+card p1 hand "Stand-in Pair Maker" as @pair
+mana p1 {W}{1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pair
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @lender
+
+[expect]
+zone @pair graveyard
+count p1 battlefield 3
+tokens p1 2 artifact
+tokens p1 0 creature
+decision p1 priority main1
