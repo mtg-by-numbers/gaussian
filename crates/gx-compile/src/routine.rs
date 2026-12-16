@@ -182,7 +182,7 @@ pub struct Compiled {
     pub copy_names: Vec<String>,
     /// The watched filters it reads ([`gx_prog::spell::tally::watch_local`]).
     pub watches: Vec<gx_prog::spell::tally::Watch>,
-    /// A trigger's read target count: its word's first target, the ops that
+    /// An ability's read target count: its word's first target, the ops that
     /// compute it (the routine's first) and the register they leave it in.
     pub count_read: Option<gx_prog::spell::CountRead>,
 }
@@ -696,7 +696,7 @@ fn compile_at(
         }
     }
     resolved::prologue(b, &mut t)?;
-    value::prologue(b, trigger, &mut c, &mut t)?;
+    value::prologue(b, &mut c, &mut t)?;
     t.prologue = t.lines.len();
     let mark = t.next;
     let fused = divided::run(b, &mut c, &mut t)?;

@@ -24,8 +24,8 @@ macro_rules! items {
         fn has_hand_stack_reads(&self) -> bool {
             true
         }
-        /// The target count trigger `routine` reads from the game as its targets
-        /// are chosen (CR 603.3d, 601.2c). `None` by default.
+        /// The target count spell, ability or trigger `routine` reads from the game
+        /// as its targets are chosen (CR 603.3d, 601.2c, 602.2b). `None` by default.
         fn trigger_count(&self, routine: u16) -> Option<gx_prog::spell::CountRead> {
             let _ = routine;
             None

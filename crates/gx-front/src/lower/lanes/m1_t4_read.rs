@@ -1,12 +1,13 @@
-//! `gx-front::lower::lanes::m1_t4_read`: a triggered ability's "up to <number
+//! `gx-front::lower::lanes::m1_t4_read`: an ability's "up to <number
 //! read from the game> target ..." (CR 603.3d, 601.2c). The release gives the
 //! word `count: UpTo(<expr>)` (times kicked, the event's amount, a count of
 //! objects or players): the expr is lowered to a [`TargetRead`] and the word is
 //! spread over the places the other targets leave of eight, as `UpTo(Constant)`
-//! of that many is (`m1_t4`); the engine reads the expr as the trigger's
-//! targets are chosen and asks no place past it. A word beside another "up to"
-//! word, in a modal trigger, or on a spell or activated ability keeps its
-//! refusal.
+//! of that many is (`m1_t4`); the engine reads the expr as the ability's
+//! targets are chosen and asks no place past it. The same for a spell and an
+//! activated ability, read as it is cast or activated (CR 601.2c, 602.2b) when
+//! the expr does not name the announced X. A word beside another "up to"
+//! word or in a modal ability keeps its refusal.
 //!
 //! Design: [601-602 casting and activating](../../../../../docs/rules/603-triggered-abilities.md).
 
@@ -35,20 +36,40 @@ fn expr(t: &Value) -> Option<&Value> {
     (k != "Constant" && k != "AnnouncedX").then_some(c)
 }
 
+/// Whether `v` holds a node of kind `k` anywhere.
+fn names(v: &Value, k: &str) -> bool {
+    match v {
+        Value::Obj(m) => {
+            v.get("kind").and_then(Value::str) == Some(k) || m.iter().any(|(_, x)| names(x, k))
+        }
+        Value::Arr(a) => a.iter().any(|x| names(x, k)),
+        _ => false,
+    }
+}
+
 /// The ability `a` with its read word's count made `UpTo(Constant places)`,
 /// the word's first target and its places, and the count expr.
 fn word(a: &Value) -> Option<(Value, u8, u8, Value)> {
     let mut out = a.clone();
     let x = inner(&mut out)?;
-    if x.get("kind")?.str()? != "Triggered" {
-        return None;
-    }
+    let triggered = match x.get("kind")?.str()? {
+        "Triggered" => true,
+        "Spell" | "Activated" => false,
+        _ => return None,
+    };
     let ann = field_mut(field_mut(x, "args")?, "announcement")?;
     if !ann.get("modes").is_none_or(Value::is_null) {
         return None;
     }
     let specs = ann.get("targets")?.arr()?.to_vec();
     let s = specs.iter().position(|t| expr(t).is_some())?;
+    // A spell or an activated ability reads its count as it is cast or
+    // activated, before any cost is paid: the announced X and the targets
+    // chosen so far are not in that context, so a count that names either
+    // keeps its refusal (CR 601.2b, 601.2c, 602.2b).
+    if !triggered && (names(expr(&specs[s])?, "AnnouncedX") || names(expr(&specs[s])?, "Target")) {
+        return None;
+    }
     let allow = Allow {
         per_player: true,
         fixed: true,

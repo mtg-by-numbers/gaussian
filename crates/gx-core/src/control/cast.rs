@@ -623,6 +623,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         // CR 601.2d: no more targets than the amount divided among them.
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
         if bound == count::Bound::Capped
+            || count::read_capped(cx, &spell, (o, seat, false), i)?
             || divide::capped(cx, &spell, o, seat, i)?
             || per_target::capped(cx, f, &spell, o)?
         {
@@ -712,6 +713,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         && usize::from(i) < s.targets.len()
         && (divide::capped(cx, &s, o, seat, usize::from(i))?
             || count::bound(cx, s.routine, at, usize::from(i)) == count::Bound::Capped
+            || count::read_capped(cx, &s, (o, seat, false), usize::from(i))?
             || per_target::capped(cx, f, &s, o)?)
     {
         return Err(StepError::OutOfRange);

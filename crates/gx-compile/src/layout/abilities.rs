@@ -135,6 +135,7 @@ pub(crate) fn ability_row(
         sorcery: limits.sorcery,
         any_player: limits.any_player,
         counts: upto::ability_counts(body, &legs)?,
+        count_read: c.count_read,
         legs,
         identity,
         up_to: upto::mask(&body.targets) | extra_up_to,
