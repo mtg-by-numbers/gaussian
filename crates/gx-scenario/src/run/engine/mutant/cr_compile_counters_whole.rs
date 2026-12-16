@@ -13,6 +13,9 @@ group! {
     CountersWholeFlips,
     /// The number is that of the +1/+1 counters, whatever kind is named (wrong, CR 122.1).
     CountersWholeCountsPlusOne,
+    /// Doubling every kind adds one of each kind it holds, not as many again
+    /// (wrong, CR 701.10e).
+    EachKindAddsOne,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -32,12 +35,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["122.1a"],
         &["removing-all-counters-of-a-kind-from-all-permanents"],
     ),
+    (
+        M::EachKindAddsOne,
+        &["122.1a"],
+        &[
+            "doubling-each-kind-of-counter-on-a-target",
+            "doubling-each-kind-on-two-targets-reads-each-number-first",
+        ],
+    ),
 ];
 
 /// The module each wrong compile breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CountersWholeFlips, "gx-compile::routine::counters_whole"),
     (M::CountersWholeCountsPlusOne, "gx-compile::routine::counters_whole"),
+    (M::EachKindAddsOne, "gx-compile::routine::counters_whole"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -45,5 +57,6 @@ pub const fn toggle(m: M) -> &'static str {
     match m {
         M::CountersWholeFlips => "counters-whole-flips",
         M::CountersWholeCountsPlusOne => "counters-whole-counts-plus-one",
+        M::EachKindAddsOne => "counters-each-kind-adds-one",
     }
 }

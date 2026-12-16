@@ -6,12 +6,12 @@
 //! | `CountCounters { kind, recipients: Objects(One(o)), information: CurrentOrLastKnown }` | `Expr::CountersOn(kind, o)`; a `null` kind is every kind (`None`) | 122.1, 608.2h |
 //! | `DoubleCounters { kind, objects: One(o) }` | `AddCounters { on: One(o), counter: kind, count: CountersOn(Some(kind), o) }` | 701.10e |
 //! | `DoubleCounters { kind, objects: a set }` | `CountersWhole(on, kind, false)` | 701.10e |
+//! | `DoubleCounters { kind: null, objects }` | `CountersWhole(on, EachKind, false)` | 701.10e |
 //!
 //! A count over a set of objects refuses `shape:counted counters' object`;
 //! any other `information` refuses `shape:counter information`. Doubling every
-//! kind of counter at once, or the counters of a set of objects, refuses
-//! `shape:double counters`: each kind needs its own count. The counters of one kind on each
-//! object of a set are `Effect::CountersWhole(_, _, false)` (CR 701.10e).
+//! kind of counter at once is `Counter::EachKind` (the engine reads each kind's own
+//! number); the counters of one kind on each object of a set are `Effect::CountersWhole(_, _, false)` (CR 701.10e).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -73,7 +73,11 @@ fn effect(op: &str, a: &Value) -> Answer<Effect> {
     }
     Some((|| {
         let k = match a.get("kind").unwrap_or(&Value::Null) {
-            Value::Null => return Err(shape("double counters")),
+            // Each kind the object holds, by its own number (CR 701.10e).
+            Value::Null => {
+                let on = filter::set(a.get("objects").unwrap_or(&Value::Null))?;
+                return Ok(Effect::CountersWhole(on, Counter::EachKind, false));
+            }
             k => counter::object_kind(k)?,
         };
         let o = match filter::set(a.get("objects").unwrap_or(&Value::Null))? {
