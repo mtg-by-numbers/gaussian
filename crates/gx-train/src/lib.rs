@@ -32,6 +32,7 @@ pub mod fit;
 pub mod init;
 pub mod input;
 pub mod layer;
+pub mod mlp3;
 pub mod net;
 pub mod optim;
 pub mod param;

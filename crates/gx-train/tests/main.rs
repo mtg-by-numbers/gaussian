@@ -23,6 +23,7 @@ files! {
     checks = "checks.rs",
     corpus = "corpus.rs",
     layer = "layer.rs",
+    mlp3_export = "mlp3_export.rs",
     net = "net.rs",
     param = "param.rs",
     quant = "quant.rs",
