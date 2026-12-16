@@ -143,10 +143,14 @@ fn emit_control_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         }
         FRAME_POP => {
             let mut r = g.regions();
-            let head = r.mb.head();
-            if let Err(e) = r.fold_frame_pop(ev) {
-                r.mb.truncate_to(head);
-                return Err(e);
+            if r.pop_holds_images() {
+                fold_pop_images(g, ev)?;
+            } else {
+                let head = r.mb.head();
+                if let Err(e) = r.fold_frame_pop_plain(ev) {
+                    r.mb.truncate_to(head);
+                    return Err(e);
+                }
             }
             (K::FramePop, 0)
         }
@@ -191,6 +195,20 @@ fn finish_seats(dr: &mut DerivedRegions<'_>, w: facet::FacetSet, mut seats: u16)
         dr.set_dirty_seat(seats.trailing_zeros() as usize, w);
         seats &= seats - 1;
     }
+}
+
+/// A `FramePop` of a frame holding set images, out of line over its own `Regions`
+/// (a refused fold truncates the mark buffer back, as the plain pop does).
+#[cold]
+#[inline(never)]
+fn fold_pop_images<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> Result<(), EmitError> {
+    let mut r = g.regions();
+    let head = r.mb.head();
+    let res = r.fold_frame_pop_images(ev);
+    if res.is_err() {
+        r.mb.truncate_to(head);
+    }
+    res.map(|_| ())
 }
 
 /// [`emit_control`]'s `PriorityTo` fold, out of line: its header save reads

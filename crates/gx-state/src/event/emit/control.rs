@@ -17,6 +17,7 @@
 
 use super::*;
 use crate::facts::TURN_HISTORY;
+use crate::store::d04_control_stack::FrameResolve;
 use crate::zone::{pick, put};
 
 mod emit_fast;
@@ -259,8 +260,21 @@ impl<B: MarkOps> Regions<'_, B> {
         Ok((ObjRef::NONE, Touched::default()))
     }
 
+    /// Whether the innermost frame is a `Resolve` frame holding set images
+    /// (`SetLki`): the one test a plain `FramePop` pays (CR 608.2h).
     #[inline(always)]
-    pub(super) fn fold_frame_pop(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+    pub(super) fn pop_holds_images(&self) -> bool {
+        let (top, used) = (self.control.top as usize, self.control.used as usize);
+        let size = used.wrapping_sub(top);
+        self.control.depth != 0 && size > FrameResolve::SIZE && self.frame_set_run(top, size) != 0
+    }
+
+    /// `FramePop` of a frame that holds no images.
+    #[inline(always)]
+    pub(super) fn fold_frame_pop_plain(
+        &mut self,
+        ev: &Event,
+    ) -> Result<(ObjRef, Touched), EmitError> {
         let k = K::FramePop;
         if self.control.depth == 0 {
             return Err(EmitError::BadOperand(k));
@@ -274,25 +288,54 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(k));
         }
         let below = u16_at(self.frames, top + frame::BELOW);
-        // CR 608.2h: a `Resolve` frame frees the last-known images its set
-        // tail holds (`SetLki`) when it pops.
-        let held = self.frame_set_run(top, size);
-        let freed = if held == 0 {
-            None
-        } else {
-            Some(self.set_lki_free_save(held, k, ev.batch)?)
-        };
         self.save_frames(top, size, ev.batch)?;
         if let Some(f) = self.frames.get_mut(top..used) {
             f.fill(0);
-        }
-        if let Some(p) = freed {
-            self.set_lki_free_put(p);
         }
         self.control.used = top as u16;
         self.control.top = if below == frame::NONE_BELOW { 0 } else { below };
         self.control.depth -= 1;
         Ok((ObjRef::NONE, Touched::default()))
+    }
+
+    /// `FramePop` of a `Resolve` frame holding set images: journals the run's
+    /// release and the frame, then clears both (CR 608.2h). Out of line over
+    /// its own `Regions`, so the plain pop keeps its small footprint.
+    #[cold]
+    #[inline(never)]
+    pub(super) fn fold_frame_pop_images(
+        &mut self,
+        ev: &Event,
+    ) -> Result<(ObjRef, Touched), EmitError> {
+        let k = K::FramePop;
+        let (top, used) = (self.control.top as usize, self.control.used as usize);
+        if top + frame::HEADER > used || used > self.frames.len() {
+            return Err(EmitError::BadOperand(k));
+        }
+        let size = u16_at(self.frames, top + frame::SIZE) as usize;
+        if top + size != used {
+            return Err(EmitError::BadOperand(k));
+        }
+        let below = u16_at(self.frames, top + frame::BELOW);
+        let held = self.frame_set_run(top, size);
+        let freed = self.set_lki_free_save(held, k, ev.batch)?;
+        self.save_frames(top, size, ev.batch)?;
+        if let Some(f) = self.frames.get_mut(top..used) {
+            f.fill(0);
+        }
+        self.set_lki_free_put(freed);
+        self.control.used = top as u16;
+        self.control.top = if below == frame::NONE_BELOW { 0 } else { below };
+        self.control.depth -= 1;
+        Ok((ObjRef::NONE, Touched::default()))
+    }
+
+    pub(super) fn fold_frame_pop(&mut self, ev: &Event) -> Result<(ObjRef, Touched), EmitError> {
+        if self.pop_holds_images() {
+            self.fold_frame_pop_images(ev)
+        } else {
+            self.fold_frame_pop_plain(ev)
+        }
     }
 
     #[inline(always)]
