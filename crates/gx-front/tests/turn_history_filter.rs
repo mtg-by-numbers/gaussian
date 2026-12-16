@@ -240,6 +240,9 @@ fn release_entered_and_damaged_this_turn_cards_lower() {
         ("df7500e8-76b4-49b3-a427-9a28ffa14637", "Not(WasDealtDamageThisTurn)"),
         // Source-shape damage pair (dies trigger reading creature damaged by source this turn).
         ("031ddf1e-afcf-4b09-8859-4df0f0ab5dcf", "WasDealtDamageBy(Source)"),
+        // Pair shapes: a dying creature's damagers, and what the equipped creature damaged.
+        ("d16976b8-4eda-4415-bc16-c20d958b6f59", "WasDealtDamageBy(AttachedToSource)"),
+        ("e0165326-f1a6-4fc0-94c1-4b33f24d36f5", "DealtDamageTo(EventSubject)"),
         // Player shape: a target that dealt damage to the controller this turn.
         ("37f5d022-2989-4b44-9bca-dc6b606afe10", "DealtDamageToPlayer"),
     ];

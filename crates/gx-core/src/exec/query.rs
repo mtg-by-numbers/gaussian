@@ -261,7 +261,7 @@ impl Exec<'_> {
             c.blocked_by = crate::control::combat::blocked_by_bits(&r, f, t, &cx, self.stack_obj);
             c.turn_history = crate::facts::turn_history_of(&r, si);
         }
-        crate::facts::fill_damage_pair(&mut c, f, &r, cx.source, t);
+        crate::facts::fill_damage_pair(&mut c, f, &r, &cx, t);
         // CR 122.1: the count of counters on the object.
         gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
         // CR 700.9: the attachment state.

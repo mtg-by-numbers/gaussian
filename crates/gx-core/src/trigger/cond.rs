@@ -569,7 +569,7 @@ pub(super) fn obj_matches<G: EmitStore + ?Sized>(
             let slot = r.slots.get(si);
             let mut k = chars::candidate(prog, &e, obj, f, slot);
             crate::facts::fill_turn_history(&mut k, f, &r, si);
-            crate::facts::fill_damage_pair(&mut k, f, &r, cx.source, obj);
+            crate::facts::fill_damage_pair(&mut k, f, &r, cx, obj);
             if counters {
                 chars::fill_counters(&mut k, f, r.counter_spill, slot);
             }
@@ -617,6 +617,7 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
     }
     super::operand::fill(g, d, &c.filter, &mut cx); // CR 603.4: the source's own power or toughness
     let v = d.view();
+    arms::fill_event(g, &v, ev, (&c.filter, &mut cx));
     match c.kind {
         cond::NONE => true,
         cond::COUNT => compare(tally(g, &v, prog, &c.filter, &cx, false), c.cmp, c.value),

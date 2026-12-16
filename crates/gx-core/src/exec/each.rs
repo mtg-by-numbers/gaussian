@@ -230,7 +230,7 @@ impl Exec<'_> {
                     crate::control::combat::blocked_by_bits(&r, f, raw, &cx, self.stack_obj);
                 c.turn_history = crate::facts::turn_history_of(&r, si);
             }
-            crate::facts::fill_damage_pair(&mut c, f, &r, cx.source, raw);
+            crate::facts::fill_damage_pair(&mut c, f, &r, &cx, raw);
             return pf::test(f, &c, &cx);
         }
         let Some(e) = crate::act::held_lki(g, self.group, raw) else {
@@ -240,7 +240,7 @@ impl Exec<'_> {
         let slot = crate::act::lki_card_slot(g.regions().slots, &e, raw);
         let mut c = gx_view::chars::candidate(prog, &e, raw, f, slot);
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, raw);
-        crate::facts::fill_damage_pair(&mut c, f, &g.regions(), cx.source, raw);
+        crate::facts::fill_damage_pair(&mut c, f, &g.regions(), &cx, raw);
         gx_view::chars::fill_family(&mut c, f, prog, &e); // CR 702.51a: the face it had
         pf::test(f, &c, &cx)
     }

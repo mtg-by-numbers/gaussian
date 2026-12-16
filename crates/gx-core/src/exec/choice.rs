@@ -301,7 +301,7 @@ impl Exec<'_> {
                         crate::control::combat::blocked_by_bits(&r, f, o, &cx, self.stack_obj);
                     c.turn_history = crate::facts::turn_history_of(&r, si);
                 }
-                crate::facts::fill_damage_pair(&mut c, f, &r, cx.source, o);
+                crate::facts::fill_damage_pair(&mut c, f, &r, &cx, o);
                 // CR 122.1: the count of counters on the live object.
                 gx_view::chars::fill_counters(&mut c, f, r.counter_spill, r.slots.get(si));
                 // CR 700.9: the attachment state of the live object.
@@ -327,7 +327,7 @@ impl Exec<'_> {
         let slot = crate::act::lki_card_slot(g.regions().slots, &e, o);
         let mut c = gx_view::chars::candidate(prog, &e, o, f, slot);
         crate::facts::fill_turn_history_obj(&mut c, f, g, self.group, o);
-        crate::facts::fill_damage_pair(&mut c, f, &g.regions(), cx.source, o);
+        crate::facts::fill_damage_pair(&mut c, f, &g.regions(), &cx, o);
         // CR 702.51a: a departed member has the face it had.
         gx_view::chars::fill_family(&mut c, f, prog, &e);
         Ok(pf::test(f, &c, &cx))

@@ -71,3 +71,6 @@ pub const ACTIVATION: u16 = counters::AT_ACTIVATION | needs::ATTACHED;
 /// A trigger's condition on its own source (CR 603.4, 603.8): it fills the
 /// source's damage seats and the candidate's own (`trigger::cond::holds`).
 pub const STATE: u16 = counters::AT_STATE | needs::MARK;
+/// A trigger row's intervening condition on its own source (CR 603.4): [`STATE`]
+/// and the player and object the event names (`trigger::cond::holds`).
+pub const INTERVENING: u16 = STATE | needs::EVENT_PLAYER;

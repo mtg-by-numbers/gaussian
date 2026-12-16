@@ -185,6 +185,7 @@ const fn turn_history_lhs(kind: u8, bits: u8) -> Option<(i16, i16)> {
         atom::DEALT_DAMAGE_THIS_TURN => turn_history::DEALT_DAMAGE,
         atom::ACTIVATED_THIS_TURN => turn_history::ACTIVATED,
         atom::WAS_DEALT_DAMAGE_BY_SOURCE => turn_history::DAMAGED_BY_SOURCE,
+        atom::DEALT_DAMAGE_TO_EVENT_OBJECT => turn_history::DEALT_TO_EVENT,
         _ => return None,
     };
     Some(((bits & mask != 0) as i16, 1))

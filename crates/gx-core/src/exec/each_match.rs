@@ -201,7 +201,7 @@ impl Exec<'_> {
                     crate::control::combat::blocked_by_bits(&r, f, o, &cx, self.stack_obj);
                 c.turn_history = crate::facts::turn_history_of(&r, si);
             }
-            crate::facts::fill_damage_pair(&mut c, f, &r, cx.source, o);
+            crate::facts::fill_damage_pair(&mut c, f, &r, &cx, o);
             if pf::test(f, &c, &cx) && !fails(f, &c, &e) {
                 return Ok(Some(o));
             }

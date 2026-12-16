@@ -192,6 +192,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)
         | Filter::WasDealtDamageBy(o)
+        | Filter::DealtDamageTo(o)
         | Filter::SharesNameWith(o)
         | Filter::SharesWith(_, o) => {
             obj_ref(*o, seen);

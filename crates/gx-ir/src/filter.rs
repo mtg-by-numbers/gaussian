@@ -430,6 +430,11 @@ pub enum Filter {
     /// 109.3, 105.2, 205.2): "each other creature that shares a color with it".
     /// Only an earlier target is lowered.
     SharesWith(SharedProp, ObjRef),
+    // #2365 damage-pair history filter, the damager side (D-LABEL append)
+    /// The object dealt damage to the referenced object this turn (CR 120.3,
+    /// 603.10a): "if it dealt damage to that creature this turn" reads the
+    /// event's object.
+    DealtDamageTo(ObjRef),
 }
 
 /// A characteristic two objects can share ([`Filter::SharesWith`]).

@@ -180,6 +180,7 @@ fn samples() -> Vec<Filter> {
         F::AttackingPlayerOrWalker(r), F::Named("Stand-in".into()),
         F::SharesNameWith(ObjRef::Target(0)), F::CastFrom(Zone::Hand), F::IsAttached,
         F::HadToAttack, F::BlockedBy(o), F::WasDealtDamageBy(o), F::ConvokedSource,
+        F::DealtDamageTo(o),
         F::SharesWith(SharedProp::Colours, ObjRef::Target(0)),
     ]
 }
@@ -203,6 +204,7 @@ fn listed(f: &Filter) {
         | F::ActivatedThisTurn
         | F::BlockedBy(_)
         | F::WasDealtDamageBy(_)
+        | F::DealtDamageTo(_)
         | F::ConvokedSource
         | F::DealtDamageToPlayer { .. }
         | F::SharesWith(..) => {}

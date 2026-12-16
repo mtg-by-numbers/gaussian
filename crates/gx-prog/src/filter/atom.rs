@@ -224,6 +224,11 @@ pub const DEALT_DAMAGE_TO_PLAYER: u8 = 47;
 /// bit in `value` is present on the host, `NE` is the complement. Read against
 /// [`Candidate::host`](super::Candidate::host).
 pub const HOST: u8 = 50;
+/// Candidate dealt damage this turn to the object the triggering event names
+/// (CR 120.3, 603.2, 603.10a). Read against
+/// [`Candidate::turn_history`](super::Candidate::turn_history) bit
+/// [`turn_history::DEALT_TO_EVENT`]; the object is [`FilterCx::event_object`](super::FilterCx::event_object).
+pub const DEALT_DAMAGE_TO_EVENT_OBJECT: u8 = 51;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -295,6 +300,7 @@ pub const ALL: &[(u8, &str)] = &[
     (SHARES_COLOUR, "SHARES_COLOUR"),
     (SHARES_TYPE, "SHARES_TYPE"),
     (HOST, "HOST"),
+    (DEALT_DAMAGE_TO_EVENT_OBJECT, "DEALT_DAMAGE_TO_EVENT_OBJECT"),
 ];
 
 /// Bits of [`Candidate::turn_history`](super::Candidate::turn_history), matching
@@ -312,6 +318,8 @@ pub mod turn_history {
     pub const ACTIVATED: u8 = 1 << 4;
     /// Was dealt damage by the ability's source this turn (CR 120.3; core-answered from `DAMAGE_PAIR`).
     pub const DAMAGED_BY_SOURCE: u8 = 1 << 5;
+    /// Dealt damage to the triggering event's object this turn (CR 120.3, 603.2).
+    pub const DEALT_TO_EVENT: u8 = 1 << 6;
 }
 
 /// The `value` of a [`DEALT_DAMAGE_TO_PLAYER`] atom (CR 120.3a, 102.2).

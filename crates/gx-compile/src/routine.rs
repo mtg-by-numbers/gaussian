@@ -334,8 +334,7 @@ pub(crate) fn filter_ref(c: &mut Compiled, f: &Filter, st: &Subtypes) -> Result<
 pub(crate) fn place_filter(c: &mut Compiled, pf: &gx_prog::filter::Filter) -> String {
     // CR 603.2, 608.2h: "other than the event's object" reads the event group, so
     // the trigger keeps it for the body.
-    let reads = |a: &gx_prog::filter::Atom| a.kind == gx_prog::filter::atom::EVENT_OBJECT;
-    c.reads_group |= pf.atoms.iter().take(usize::from(pf.atoms_n)).any(reads);
+    c.reads_group |= pf.reads_event_object();
     let off = c.words.len();
     c.words.resize(off + pf.words(), 0);
     if let Some(w) = c.words.get_mut(off..) {

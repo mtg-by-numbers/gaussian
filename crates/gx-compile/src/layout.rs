@@ -508,17 +508,17 @@ impl Row {
         let ts = |v: &[spell::Target]| v.iter().any(|t| reads(&t.filter));
         let cond = |c: &spell::Cond| reads(&c.filter);
         ts(&self.targets)
-            || routine_reads_seats(&self.words)
+            || routine_reads_damage(&self.words)
             || self
                 .abilities
                 .iter()
-                .any(|a| ts(&a.targets) || routine_reads_seats(&a.words))
+                .any(|a| ts(&a.targets) || routine_reads_damage(&a.words))
             || self.triggers.iter().any(|t| {
                 reads(&t.filter)
                     || ts(&t.targets)
                     || cond(&t.cond)
                     || t.members.iter().any(cond)
-                    || routine_reads_seats(&t.words)
+                    || routine_reads_damage(&t.words)
             })
     }
 
@@ -716,12 +716,14 @@ fn compile_rows(
     routine::validate::finish_row(row)
 }
 
-/// Whether a routine's constant `words` hold an encoded filter that reads the
-/// seats a permanent dealt damage of any kind to (CR 120.3a): a filter operand
+/// Whether a routine's constant `words` hold an encoded filter that reads a
+/// damage pair (CR 120.3) or the seats a permanent dealt damage of any kind to
+/// (CR 120.3a): a filter operand
 /// names its first word, not its length, so every offset is tried. A word run
 /// that merely decodes as one only turns the record on.
-fn routine_reads_seats(words: &[u32]) -> bool {
+fn routine_reads_damage(words: &[u32]) -> bool {
     (0..words.len()).any(|k| {
-        gx_prog::filter::Filter::decode(&words[k..]).is_some_and(|f| f.reads_damage_seats_any())
+        gx_prog::filter::Filter::decode(&words[k..])
+            .is_some_and(|f| f.reads_damage_pair() || f.reads_damage_seats_any())
     })
 }
