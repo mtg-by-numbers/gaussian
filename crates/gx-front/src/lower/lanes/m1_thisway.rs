@@ -396,7 +396,7 @@ fn rewrite(ins: &[Value]) -> Swap<Vec<Value>> {
             continue;
         }
         if matches!(kind(inst), Some("Optional" | "ForEachPlayer")) {
-            if let Some(new) = optional(ins, j, inst)? {
+            if let Some(new) = crate::lower::thisway_lki::optional(ins, j, inst)? {
                 out[j] = new;
                 changed = true;
             }
@@ -430,7 +430,7 @@ fn effect_at(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
 /// position `j` of `ins`, its effects' references to earlier outer instructions
 /// marked. When `self_exile` is true, also marks `InZone(Exile, Transition)`
 /// naming `nested[0]`'s exile at outer effect index `base` (CR 608.2c, 608.2d).
-fn body_arm(ins: &[Value], j: usize, body: &Value, self_exile: bool) -> Swap<Value> {
+pub(in crate::lower) fn body_arm(ins: &[Value], j: usize, body: &Value, self_exile: bool) -> Swap<Value> {
     let Some(nested) = body.get("instructions").and_then(Value::arr) else {
         return Ok(None);
     };
@@ -450,15 +450,6 @@ fn body_arm(ins: &[Value], j: usize, body: &Value, self_exile: bool) -> Swap<Val
         }
     }
     Ok(changed.then(|| with(body, "instructions", Value::Arr(out))))
-}
-
-/// An `Optional` or `ForEachPlayer` at position `j` of `ins`, its body's
-/// effects' references marked (CR 608.2c, 608.2d).
-fn optional(ins: &[Value], j: usize, inst: &Value) -> Swap<Value> {
-    let a = args(inst);
-    let body = a.get("body").unwrap_or(&Value::Null);
-    let self_exile = kind(inst) == Some("Optional");
-    Ok(body_arm(ins, j, body, self_exile)?.map(|b| with(inst, "args", with(a, "body", b))))
 }
 
 /// `v` with `f`'s replacement of each node it answers for (the first node on a
@@ -499,7 +490,7 @@ pub(in crate::lower) fn map_node(v: &Value, f: &mut dyn FnMut(&Value) -> Swap<Va
 /// whose filter that mover implies (CR 608.2c); a `Performed` of an earlier
 /// life loss, life gain or draw (CR 608.2c, 119.3, 121.1). `Ok(None)` leaves the
 /// node for its hook's refusal.
-fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
+pub(in crate::lower) fn resolve(ins: &[Value], j: usize, n: &Value) -> Swap<Value> {
     if let Some(m) = crate::lower::found_read::resolve(ins, j, n)? {
         return Ok(Some(m));
     }

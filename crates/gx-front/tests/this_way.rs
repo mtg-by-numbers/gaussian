@@ -405,3 +405,22 @@ fn per_player_moved_before_controller_and_power_lower() {
         assert!(shown(&l).contains(want), "{}", shown(&l));
     }
 }
+
+/// "Destroy all creatures. For each creature destroyed this way, its controller
+/// creates a token": the release writes it as a `ForEachPlayer` over a bare
+/// `Matching` of the players who controlled one (CR 608.2c, 608.2h, 400.7j).
+const EACH_CONTROLLER: &str = r#"{"args":{"binding":0,"body":{"instructions":[{"args":{"operation":{"args":{"entry":{"controller":null,"counters":[],"states":[],"tapped":false},"players":{"args":{"args":0,"kind":"Bound"},"kind":"One"},"tokens":[{"amount":{"args":{"args":{"filter":{"args":{"args":{"args":0,"kind":"Bound"},"kind":"One"},"kind":"ControlledBy"},"objects":{"args":{"phase":"Before","result":0},"kind":"Transition"}},"kind":"Matching"},"kind":"CountObjects"},"recipe":{"Defined":{"abilities":[{"args":{"kind":"Flying"},"kind":"Keyword"}],"abilities_of":null,"card_types":["Creature"],"chosen_color":false,"chosen_creature_type":false,"colors":["White"],"name":"FromSubtypes","power_toughness":[{"args":1,"kind":"Constant"},{"args":1,"kind":"Constant"}],"subtypes":["Spirit"],"supertypes":[]}},"words":"CreatingEffect"}]},"kind":"CreateTokens"},"result":4294967295},"kind":"Effect"}]},"in_chosen_direction":false,"players":{"args":{"binding":0,"condition":{"args":{"left":{"args":{"args":{"filter":{"args":{"args":{"args":0,"kind":"Bound"},"kind":"One"},"kind":"ControlledBy"},"objects":{"args":{"phase":"Before","result":0},"kind":"Transition"}},"kind":"Matching"},"kind":"CountObjects"},"test":{"args":{"comparison":"Greater","value":{"args":0,"kind":"Constant"}},"kind":"Compare"}},"kind":"Compare"}},"kind":"Matching"},"starting_with":null},"kind":"ForEachPlayer"}"#;
+
+/// Destroy all creatures.
+const DESTROY_ALL: &str = r#"{"args":{"operation":{"args":{"objects":{"args":{"filter":{"args":"Creature","kind":"CardType"},"kind":"Permanent","scope":{"Shared":"Battlefield"}},"kind":"Zone"},"regeneration":false},"kind":"Destroy"},"result":0},"kind":"Effect"}"#;
+
+/// CR 608.2c: a loop over "its controller" lowers to every seat under an `If` of
+/// that seat's own count, the body reading the same last-known count.
+#[test]
+fn a_loop_over_the_controllers_of_what_a_move_moved_lowers() {
+    let Some(r) = judge(&[DESTROY_ALL, EACH_CONTROLLER]) else { return };
+    let l = r.expect("the controllers' loop lowers");
+    let s = shown(&l);
+    assert!(s.contains("ForEachPlayer"), "{s}");
+    assert!(s.contains("MovedBefore(0, Controller(Bound(0)))"), "{s}");
+}

@@ -16,6 +16,7 @@
 //! | `Sum(p, Moved(i))` after effect `i`, one player's sacrifice of one ("that creature's toughness") | between its `CHOOSE_OBJ` and `MOVE_SET`: `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `GET rA, rO, #p`; `NEXT` (at most one member); the read is `rA`, the creature as it last existed on the battlefield | 608.2c, 608.2h |
 //! | `Destroy(set)` effect `i` that a later `Count(Moved(i))` reads | `SET_OP sN, sN, #0`; `FOR_EACH_OBJ r, #f, #end`; `SET_ADD sN, r, #0`; `NEXT`; `MOVE_SET sN, #3, #1` (indestructible members are spared, a member a replacement sent elsewhere is dropped); every other `Destroy` keeps its batch loop | 701.8a, 614.1a |
 //! | `Move(set, d)` effect `i` that a later `Moved(i)` read names, `d` any zone but the battlefield and a shuffle | the destroy's set form, the properties read captured as for a sacrifice (a move of a group adds each member's read: `GET rV, rO, #p`; `ADD rA, rA, rV`), then `MOVE_SET sN, #<zone>, #<cause>` (`dest::set_zone`); every other `Move` keeps its per-object ops | 608.2c, 608.2h, 614.1a |
+//! | `DestroyNoRegen(set)` that a later `Moved*` read names | the destroy's set form with cause bit 9 (`MOVE_SET sN, #3, #(1 \| 0x200 \| lki)`): no regeneration shield saves a member | 701.19c |
 //!
 //! `Moved` anywhere but a count or that property read, a count of a move that left no set register (a
 //! sacrifice of every permanent, a move in a nested body, an unrecorded index), one
