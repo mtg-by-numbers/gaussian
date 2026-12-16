@@ -64,6 +64,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-self-prevention-while-it-has-a-counter-stops-when-it-has-none"],
     ),
     (
+        M::ReplProgramFilterIgnored,
+        &["615.5"],
+        &[
+            "a-real-prevention-of-damage-you-deal-to-an-opponent-mills-each-opponent",
+            "a-real-prevention-of-spell-damage-you-deal-to-an-opponent-makes-a-token-for-each-damage",
+        ],
+    ),
+    (
         M::ReplAnotherForgotten,
         &["609.7"],
         &["a-real-another-source-you-control-deals-one-more-damage"],

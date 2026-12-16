@@ -11,7 +11,7 @@ use gx_compile::replace::{ProgFilters, ReplDef, class, filter, flags, kind, qual
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
 use gx_ir::card::Card;
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation};
-use gx_ir::shield::{DamageEdit, DamageHow};
+use gx_ir::shield::{DamageEdit, DamageHow, FromThen};
 
 fn row(abilities: Vec<Ability>) -> Vec<ReplDef> {
     let card = Card {
@@ -430,4 +430,31 @@ fn prevention_while_it_has_a_counter_names_a_program_row() {
         })
         .is_err()
     );
+}
+
+/// CR 615.5, 701.17a: "prevent that damage and each opponent mills that many
+/// cards" is one prevention row affected any opponent, from a program row of
+/// the source filter; the mill's count is the routine's argument. A count the
+/// routine cannot hold and a source that reads a departed source's state refuse.
+#[test]
+fn prevention_from_your_source_then_each_opponent_mills_is_one_row() {
+    let from = |sources: Filter, n: u8| {
+        compile_repl(Repl::PreventDamageFrom {
+            sources,
+            kind: DamageClass::Any,
+            then: FromThen::EachOpponentMills(n),
+        })
+    };
+    let mine = Filter::Controller(Relation::You);
+    let rows = from(mine.clone(), 2).expect("compiles");
+    let [r] = rows.as_slice() else {
+        panic!("one row: {rows:?}")
+    };
+    assert_eq!(r.routine, routine::code(routine::PREVENT, 0xFD2));
+    assert_eq!(r.affected, filter::PLAYER_OPPONENT);
+    assert_eq!(r.flags, flags::PREVENTION);
+    assert_ne!(r.source, filter::ANY);
+    assert!(from(mine.clone(), 0).is_err());
+    assert!(from(mine, 10).is_err());
+    assert!(from(Filter::Tapped, 1).is_err());
 }
