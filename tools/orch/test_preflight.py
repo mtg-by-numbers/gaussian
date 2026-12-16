@@ -97,6 +97,7 @@ class PreflightTests(unittest.TestCase):
         write_file(os.path.join(repo, "crates", "gx-ir", "src", "op.rs"), "pub enum Op { Nop }\n")
         write_file(os.path.join(repo, "crates", "gx-compile", "tests", "census.counts"), "ok 1\n")
         write_file(os.path.join(repo, "crates", "gx-alloc", "tests", "install.rs"), "// the install check\n")
+        write_file(os.path.join(repo, "crates", "gx-scenario", "tests", "ledger.rs"), "// ledger checks\n")
 
     def git(self, cwd, *args):
         env = dict(os.environ, **GIT_ENV)
@@ -319,11 +320,11 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
     # A new test or bench file must start with the allocator install; gx-alloc's test checks it.
-    def run_with_cargo_stub(self, exit_code):
+    def run_with_cargo_stub(self, exit_code, out="error: missing install"):
         home = os.path.join(self.tmp, "home")  # preflight puts $HOME/.cargo/bin first on PATH
         stub = os.path.join(home, ".cargo", "bin")
         write_file(os.path.join(stub, "cargo"),
-                   f"#!/bin/sh\necho \"$@\" >> '{self.tmp}/cargo.log'\necho 'error: missing install'\nexit {exit_code}\n")
+                   f"#!/bin/sh\necho \"$@\" >> '{self.tmp}/cargo.log'\nprintf '%s\\n' '{out}'\nexit {exit_code}\n")
         os.chmod(os.path.join(stub, "cargo"), 0o755)
         return self.run_preflight(HOME=home)
 
@@ -358,6 +359,26 @@ class PreflightTests(unittest.TestCase):
         write_file(os.path.join(self.wt, "crates", "a", "tests", "old.rs"), "fn t() { let _ = 1; }\n")
         r = self.run_with_cargo_stub(1)
         self.assertRegex(r.stdout, r"preflight: install-check +SKIP")
+
+    # #5723: editing docs/rules/ or scenarios/ runs the gx-scenario ledger and dry-run checks.
+    def test_rules_change_runs_rules_map(self):
+        write_file(os.path.join(self.wt, "docs", "rules", "100.md"), "| 100 | x | none | `definition` | none |\n")
+        r = self.run_with_cargo_stub(0)
+        self.assertRegex(r.stdout, r"preflight: rules-map +PASS")
+        self.assertIn("test -q -p gx-scenario --test tests -- ledger corpus::every_scenario_dry_runs", self.cargo_log())
+
+    def test_scenarios_change_failure_names_failing_test(self):
+        write_file(os.path.join(self.wt, "scenarios", "100", "a.scn"), "# a\n")
+        out = "failures:\n    ledger::variant_only::real_variant_only_list_is_clean_and_reads_na\n\ntest result: FAILED."
+        r = self.run_with_cargo_stub(1, out=out)
+        self.assertRegex(r.stdout, r"preflight: rules-map +FAIL.*ledger::variant_only::real_variant_only_list_is_clean_and_reads_na")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_unrelated_diff_skips_rules_map(self):
+        write_file(os.path.join(self.wt, "crates", "a", "src", "extra.rs"), "pub fn ok() {}\n")
+        r = self.run_with_cargo_stub(1)
+        self.assertRegex(r.stdout, r"preflight: rules-map +SKIP")
+        self.assertNotIn("gx-scenario", self.cargo_log())
 
     # The docs-site build check runs when docs/ or tools/site/ changes; no markdown package is a SKIP.
     # The CI runners have no markdown package: a test that needs the check to run brings a stub.
