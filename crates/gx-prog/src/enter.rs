@@ -333,8 +333,17 @@ pub mod grant_flags {
     /// (CR 614.1c, 122.1), read once before the batch is written (CR 614.12).
     /// `n` is 1.
     pub const GRANTER_COUNTERS: u8 = 64;
-    /// The bits that make a grant's amount a read of its granter.
-    pub const GRANTER_AMOUNT: u8 = GRANTER_TOUGHNESS | GRANTER_COUNTERS;
+    /// The grant adds `n` for each point of a this-turn tally of its granter's
+    /// controller (CR 614.1c, 500.4), read once before the batch is written
+    /// (CR 614.12). [`Grant::per_types`] holds the tally id
+    /// (`gx_prog::spell::tally`): with `ANY_OPPONENT` the tally is 1 when some
+    /// opponent still in the game has at least one point of it, else 0
+    /// ("as long as an opponent lost life this turn", CR 102.2, 119.3). No
+    /// permanent is counted, so the grant is not [`Grant::per`].
+    pub const TALLY: u8 = 128;
+    /// The bits that make a grant's amount a read of its granter or of a tally,
+    /// taken once before the batch.
+    pub const GRANTER_AMOUNT: u8 = GRANTER_TOUGHNESS | GRANTER_COUNTERS | TALLY;
     /// The bits that make a grant an "as it enters" choice, not counters.
     pub const CHOICE: u8 = RIOT | UNLEASH | READ_AHEAD;
 }
@@ -386,7 +395,7 @@ impl Grant {
 
     /// Whether the grant scales by a battlefield count (`per_types` or `per_subtype` non-zero).
     pub const fn per(&self) -> bool {
-        self.per_types != 0 || self.per_subtype != 0
+        self.flags & grant_flags::TALLY == 0 && (self.per_types != 0 || self.per_subtype != 0)
     }
 
     /// Whether its subtype is the granter's chosen creature type (CR 607.2),

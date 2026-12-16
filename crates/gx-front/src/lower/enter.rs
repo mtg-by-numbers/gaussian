@@ -107,7 +107,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "enter/16";
+pub const VERSION: &str = "enter/17";
 
 /// The ability a `Replacement` ability's arguments `x` lower to, or `None`
 /// for today's `Ability::Replacement` refusal (`super::ability::ability`).
@@ -256,6 +256,10 @@ fn grant_amount(v: &Value) -> Result<Num, Refusal> {
                 ),
             ]);
             Ok(Num::Count(Box::new(filter::set(&cleaned)?)))
+        }
+        // CR 500.4, 614.12: "for each creature that died under your control this turn".
+        Some("EventHistory") => {
+            super::lanes::m1p_history::amount(v).unwrap_or_else(|| Err(shape("entry grant")))
         }
         _ => Err(shape("entry grant")),
     }
