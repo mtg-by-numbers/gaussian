@@ -31,6 +31,7 @@ use super::{
 };
 use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::store::ObjRef;
 use gx_state::store::d07_replacement::ReplEntry;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::Program;
@@ -86,6 +87,7 @@ pub(super) fn affected_ok<G: EmitStore + ?Sized>(
             crate::act::entering::grant::entering_read(g, prog, ch, staged, ev)
                 .is_some_and(|i| i.is_creature() && i.controller() != you)
         }
+        filter::GRAVEYARD_OWNER => dredge_ok(g, e, ev, staged),
         _ => return None,
     })
 }
@@ -175,4 +177,101 @@ fn on_battlefield<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry) -> bool {
     slot_of(g, e.source)
         .and_then(|si| g.regions().slots.get(si).map(|s| s.zone))
         .is_some_and(|z| z == zone::battlefield(n))
+}
+
+/// `filter::GRAVEYARD_OWNER` (CR 702.52a, 702.52b): owner's `Draw` while the
+/// library holds at least N un-milled cards and the source is not yet returned.
+fn dredge_ok<G: EmitStore + ?Sized>(
+    g: &mut G,
+    e: &ReplEntry,
+    ev: &Event,
+    staged: &[Event],
+) -> bool {
+    let (Some(K::Draw), Affected::Seat(seat), Some(owner)) =
+        (ev.event_kind(), affected(ev), owner_of(g, e.source))
+    else {
+        return false;
+    };
+    if (seat != owner && !gx_state::mutant::on("dredge-any-drawer"))
+        || staged
+            .iter()
+            .any(|r| r.event_kind() == Some(K::ZoneMove) && r.a == e.source)
+    {
+        return false;
+    }
+    let n = gx_view::repl_index::everywhere::dredge_n(e.routine);
+    let milled = staged
+        .iter()
+        .filter(|r| {
+            r.event_kind() == Some(K::ZoneMove)
+                && r.cause == Cause::Mill as u8
+                && owner_of(g, r.a) == Some(seat)
+        })
+        .count();
+    let r = g.regions();
+    let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat))).len();
+    lib.saturating_sub(milled) >= n || gx_state::mutant::on("dredge-ignores-library-size")
+}
+
+/// Next top card of `seat`'s library not yet staged to move in `rows`.
+fn next_mill_card<G: EmitStore + ?Sized>(g: &mut G, rows: &Rows<'_>, seat: u8) -> Option<u32> {
+    let r = g.regions();
+    for &slot in zone::segment(r.order, r.zones, r.index, zone::library(usize::from(seat))) {
+        let obj = ObjRef {
+            slot,
+            incarnation: r.slots.get(usize::from(slot))?.incarnation,
+        }
+        .to_u32();
+        if !rows
+            .rows()
+            .iter()
+            .any(|row| row.event_kind() == Some(K::ZoneMove) && row.a == obj)
+        {
+            return Some(obj);
+        }
+    }
+    None
+}
+
+/// Applies dredge (`ZONE_REPL` with `DREDGE | N`, CR 702.52a): replaces `Draw`
+/// at `at` with N `Cause::Mill` moves (CR 701.17a) and the source's move to hand.
+pub(super) fn apply_dredge<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    at: usize,
+    e: &ReplEntry,
+) -> Result<u8, ReplError> {
+    let ev = *rows.ev.get(at).ok_or(ReplError::Staging)?;
+    let (seat, owner) = (ev.seat(), owner_of(g, e.source).ok_or(ReplError::Staging)?);
+    let n = gx_view::repl_index::everywhere::dredge_n(e.routine);
+    let gy = pack_dest(zone::graveyard(usize::from(seat)), Pos::Top);
+    let hand = pack_dest(zone::hand(usize::from(owner)), Pos::Top);
+    let (mut wrote, mut last) = (0usize, at);
+    while wrote < n
+        && let Some(obj) = next_mill_card(g, rows, seat)
+    {
+        let mill = Event::zone_move(ev.batch, obj, gy, Cause::Mill);
+        if wrote == 0 {
+            if let Some(r) = rows.ev.get_mut(at) {
+                *r = mill;
+            }
+        } else {
+            rows.insert_child(last, mill)?;
+            last += 1;
+        }
+        wrote += 1;
+    }
+    let ret = Event::zone_move(ev.batch, e.source, hand, Cause::Effect);
+    if wrote == 0 {
+        if let Some(r) = rows.ev.get_mut(at) {
+            *r = ret;
+        }
+    } else {
+        rows.insert_child(last, ret)?;
+        last += 1;
+    }
+    if gx_state::mutant::on("dredge-draws-too") {
+        rows.insert_child(last, ev)?;
+    }
+    Ok(result::INSTEAD)
 }

@@ -546,3 +546,55 @@ fn live_entries_counts_a_commander_outside_the_command_zone() {
     repl_index::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
     assert_eq!(repl_index::live_entries(&*w.d), 1);
 }
+
+/// `filter::GRAVEYARD_OWNER` (`stub::DREDGE_TWO`, CR 702.52a): listed only
+/// while the card is in its owner's graveyard (not battlefield, hand or face
+/// down), refreshes incrementally when moving into/out of the graveyard, and
+/// keeps `may_hear` and `numbering_in_order` accurate with zero allocations.
+#[test]
+fn dredge_lists_only_in_owners_graveyard_and_refreshes_incrementally() {
+    let mut w = World::new();
+    let bf = zone::battlefield(N);
+    let obj = w.create_face(0, bf, stub::DREDGE_TWO, 0);
+    let guard = gx_alloc::check::arm();
+    let idx = repl_index::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
+    assert_eq!(repl_index::count(&idx.live()), 0);
+    assert!(repl_index::numbering_in_order(&*w.g, &*w.d, &Prog));
+    drop(guard);
+
+    // Move battlefield -> owner's graveyard: `may_hear` invalidates and pull lists it.
+    let gy = zone::graveyard(0);
+    w.em(
+        Event::zone_move(0, obj, pack_dest(gy, Pos::Top), Cause::Destroy),
+        &[],
+    );
+    let guard = gx_alloc::check::arm();
+    assert_eq!(repl_index::may_hear(&*w.g, &mut *w.d, &Prog), None);
+    let idx = repl_index::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
+    assert_eq!(repl_index::count(&idx.live()), 1);
+    let e = idx.entry(0);
+    assert_eq!(e.affected_filter, filter::GRAVEYARD_OWNER);
+    assert_eq!(
+        e.routine,
+        routine::code(routine::ZONE_REPL, routine::DREDGE | 2)
+    );
+    assert_ne!(e.flags() & flags::OPTIONAL, 0);
+    assert!(repl_index::numbering_in_order(&*w.g, &*w.d, &Prog));
+    let obj2 = gx_state::store::ObjRef {
+        slot: gx_state::store::ObjRef::from_u32(obj).slot,
+        incarnation: w.g.slots[gx_state::store::ObjRef::from_u32(obj).slot as usize].incarnation,
+    }
+    .to_u32();
+    drop(guard);
+
+    // Move graveyard -> hand: entry disappears cleanly.
+    w.em(
+        Event::zone_move(0, obj2, pack_dest(zone::hand(0), Pos::Top), Cause::Effect),
+        &[],
+    );
+    let guard = gx_alloc::check::arm();
+    let idx = repl_index::pull(&*w.g, &mut *w.d, &Prog, &mut *w.w).unwrap();
+    assert_eq!(repl_index::count(&idx.live()), 0);
+    assert!(repl_index::numbering_in_order(&*w.g, &*w.d, &Prog));
+    drop(guard);
+}

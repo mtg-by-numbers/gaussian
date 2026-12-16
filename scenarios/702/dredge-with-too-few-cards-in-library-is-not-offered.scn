@@ -1,0 +1,29 @@
+# Four seats: p1 has a dredge 2 card in its graveyard but only one card in its
+# library. Dredge cannot apply with fewer than N cards (CR 702.52b), so no
+# choice is posed and p1 draws normally.
+scenario dredge-with-too-few-cards-in-library-is-not-offered
+cites 702.52a 702.52b
+source cr-rule 702.52b
+seats 4
+format commander
+tag keyword replace draw
+[setup]
+card p1 graveyard "Stub Dredge Two" as @dredge
+card p1 library "Filler Card" x 1
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 priority draw
+zone @dredge graveyard
+count p1 hand 1
+count p1 library 0
+count p1 graveyard 1
+events Draw 1

@@ -1,0 +1,33 @@
+# Four seats: p1 has a dredge 2 card in its graveyard and enters its draw
+# step. The turn-based draw offers dredge (CR 702.52a, 614.11); accepting mills
+# two cards and returns the dredge card to p1's hand with no card drawn.
+scenario dredge-on-draw-step-mills-and-returns-without-drawing
+cites 702.52 702.52a 614.11
+source cr-rule 702.52a
+seats 4
+format commander
+tag keyword replace draw
+[setup]
+card p1 graveyard "Stub Dredge Two" as @dredge
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose @dredge
+[expect]
+zone @dredge hand
+count p1 hand 1
+count p1 library 3
+count p1 graveyard 2
+events Draw 0
+decision p1 priority draw

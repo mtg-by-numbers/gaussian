@@ -73,6 +73,11 @@ impl Exec<'_> {
         // continues from there (W4-7).
         self.drawn = None;
         while u32::from(self.iter) < count {
+            // Engine point (CR 121.2): a multi-card draw stops after the first
+            // draw resumes from a replacement choice instead of offering each draw.
+            if self.iter > 0 && gx_state::mutant::on("dredge-once-per-batch") {
+                break;
+            }
             let top = {
                 let r = g.regions();
                 zone::segment(r.order, r.zones, r.index, zone::library(s as usize))

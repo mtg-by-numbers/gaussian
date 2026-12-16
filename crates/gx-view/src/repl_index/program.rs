@@ -5,7 +5,7 @@
 //! replacement filters (`Program::repl_filter`), tested on a cold arm by
 //! `gx-core::replace::program_filter` once every fixed relation failed. With
 //! [`PLAYER_BIT`] also set it is a player-only relation: no object passes it.
-//! The fixed table (`super::filter`) ends at 27, so the ranges never meet.
+//! The fixed table (`super::filter`) ends at 28, so the ranges never meet.
 //!
 //! Design: [07-replacement.md](../../../../docs/hld/07-replacement.md) ("Algorithms").
 

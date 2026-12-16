@@ -24,6 +24,7 @@ fn stateless(id: u16) -> bool {
             | routine::GAIN_INSTEAD
             | routine::EXILE_RIDER
             | routine::ZONE_REPL
+                if !repl_index::everywhere::is_dredge(id)
     )
 }
 

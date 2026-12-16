@@ -14,9 +14,46 @@ use super::{class, flags};
 use crate::ce::part::Program;
 use crate::derive::Facts;
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 
 /// The most entries one source is compared on; a source with more is moved.
 const MAX: usize = 16;
+
+/// Appends `def`'s entry bytes into `want` at `*n`, returning `false` on overflow.
+fn push_want(
+    want: &mut [[u8; ReplEntry::SIZE]; MAX],
+    n: &mut usize,
+    def: &ReplDef,
+    src: u32,
+) -> bool {
+    let Some(w) = want.get_mut(*n) else {
+        return false;
+    };
+    *w = entry_bytes(&entry_of(def, src, NIL));
+    *n += 1;
+    true
+}
+
+/// Fills `want` with the slot's own definitions (visible or off-battlefield).
+fn collect_defs(
+    prog: &dyn Program,
+    facts: &Facts<'_>,
+    (ch, copies): (&[u8], bool),
+    (si, slot, src): (usize, &Slot, u32),
+    want: &mut [[u8; ReplEntry::SIZE]; MAX],
+    n: &mut usize,
+) -> bool {
+    if visible(prog, facts, ch, si, slot) {
+        piled_defs(prog, (copies, facts.piles), slot, ch, si)
+            .filter(|def| everywhere::on_battlefield(def))
+            .all(|def| push_want(want, n, def, src))
+    } else {
+        everywhere::defs_of(prog, copies, slot, ch, si)
+            .iter()
+            .filter(|def| everywhere::active_off_bf(def, slot))
+            .all(|def| push_want(want, n, def, src))
+    }
+}
 
 /// Whether the entries listed for slot `si` (chain head `head`) are the ones a
 /// rebuild writes now. Conservative (`false`) for a commander or an unearthed
@@ -47,21 +84,18 @@ pub(super) fn entries_kept(
     // Expected entries in the order a build adds them.
     let mut want = [[0u8; ReplEntry::SIZE]; MAX];
     let mut n = 0;
-    if visible(prog, facts, ch, si, slot) {
-        for def in piled_defs(prog, (copies, facts.piles), slot, ch, si) {
-            let Some(w) = want.get_mut(n) else {
-                return false;
-            };
-            *w = entry_bytes(&entry_of(def, src, NIL));
-            n += 1;
-        }
-    }
-    for def in counters::defs_of(facts, slot) {
-        let Some(w) = want.get_mut(n) else {
-            return false;
-        };
-        *w = entry_bytes(&entry_of(&def, src, NIL));
-        n += 1;
+    if !collect_defs(
+        prog,
+        facts,
+        (ch, copies),
+        (si, slot, src),
+        &mut want,
+        &mut n,
+    ) || !counters::defs_of(facts, slot)
+        .into_iter()
+        .all(|def| push_want(&mut want, &mut n, &def, src))
+    {
+        return false;
     }
     // The chain lists the last entry added first.
     let mut at = head;
@@ -92,35 +126,39 @@ fn cant_lose(e: &ReplEntry) -> bool {
         && e.routine == routine::code(routine::DROP, 0)
 }
 
+/// Matches every definition in `iter` against `idx` starting at `0`.
+fn match_defs<'d>(
+    mut iter: impl Iterator<Item = &'d ReplDef>,
+    eq: &impl Fn(usize, &ReplDef) -> bool,
+) -> Option<usize> {
+    let first = iter.next()?;
+    if !eq(0, first) {
+        return None;
+    }
+    let mut k = 1;
+    for d in iter {
+        if !eq(k, d) {
+            return None;
+        }
+        k += 1;
+    }
+    Some(k)
+}
+
 /// The entries the next source of `numbering_in_order` lists from `i`: its
 /// definitions, then the counter rules entries.
 pub(super) fn slot_step<'d>(
     defs: impl Iterator<Item = &'d ReplDef> + Clone,
+    slot: &Slot,
     idx: &ReplIndex<'_>,
     n: usize,
     i: usize,
     src: u32,
 ) -> Option<usize> {
     let eq = |k: usize, d: &ReplDef| i + k < n && idx.entry(i + k) == entry_of(d, src, NIL);
-    let mut step = 0;
-    if defs.clone().next().is_some_and(|d0| eq(0, d0)) {
-        let all = defs.clone().enumerate().all(|(k, d)| eq(k, d));
-        step = all.then(|| defs.clone().count())?;
-    } else {
-        // CR 113.6: outside the battlefield, only the definitions that
-        // function in every zone.
-        let mut own = defs.filter(|d| everywhere::is(d));
-        if own.next().is_some_and(|d| eq(0, d)) {
-            let mut k = 1;
-            for d in own {
-                if !eq(k, d) {
-                    return None;
-                }
-                k += 1;
-            }
-            step = k;
-        }
-    }
+    let mut step = match_defs(defs.clone().filter(|d| everywhere::on_battlefield(d)), &eq)
+        .or_else(|| match_defs(defs.filter(|d| everywhere::active_off_bf(d, slot)), &eq))
+        .unwrap_or(0);
     // CR 122.1c, 122.1h: the counter rules entries, in this order, whichever
     // the permanent carries.
     for d in [shield_damage_def(), shield_destroy_def(), finality_def()] {

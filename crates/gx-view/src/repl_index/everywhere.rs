@@ -11,19 +11,57 @@
 //! slot outside the battlefield, and no entry beyond a source that carries the
 //! filter.
 
-use super::{ReplDef, filter};
+use super::{ReplDef, filter, flags, routine};
 use crate::ce::part::Program;
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, status};
+
+/// A [`routine::ZONE_REPL`] argument flag for dredge (CR 702.52a): low byte is N.
+pub const DREDGE: u16 = 0x100;
+
+/// Whether routine id `id` is a dredge `ZONE_REPL` rewrite (CR 702.52a).
+pub const fn is_dredge(id: u16) -> bool {
+    routine::form(id) == routine::ZONE_REPL && routine::arg(id) & DREDGE != 0
+}
+
+/// The dredge count N carried in a dredge routine id (`DREDGE | N`).
+pub const fn dredge_n(id: u16) -> usize {
+    (routine::arg(id) & 0xFF) as usize
+}
+
+/// Entry flags for `def` (clears `OPTIONAL` under engine point `dredge-mandatory`).
+pub(super) fn entry_flags(def: &ReplDef) -> u8 {
+    if is_dredge(def.routine) && gx_state::mutant::on("dredge-mandatory") {
+        def.flags & !flags::OPTIONAL
+    } else {
+        def.flags
+    }
+}
 
 /// Whether `def` functions in every zone (CR 113.6).
 pub const fn is(def: &ReplDef) -> bool {
     def.affected == filter::SELF_ANYWHERE
 }
 
+/// Whether `def` functions on the battlefield (or an emblem in the command
+/// zone): every definition except graveyard-only ones (`GRAVEYARD_OWNER`, CR 702.52a).
+pub fn on_battlefield(def: &ReplDef) -> bool {
+    def.affected != filter::GRAVEYARD_OWNER || gx_state::mutant::on("dredge-listed-on-battlefield")
+}
+
+/// Whether `def` functions while its source `slot` is outside the battlefield:
+/// `SELF_ANYWHERE` in any zone (CR 113.6), or `GRAVEYARD_OWNER` while in its
+/// owner's graveyard (CR 702.52a, 404.1).
+pub const fn active_off_bf(def: &ReplDef, slot: &Slot) -> bool {
+    def.affected == filter::SELF_ANYWHERE
+        || (def.affected == filter::GRAVEYARD_OWNER
+            && slot.zone == zone::graveyard(slot.owner() as usize))
+}
+
 /// The replacement definitions slot `si` has outside the battlefield: its
 /// face's, when it is in a zone and neither face down nor stripped of its
-/// abilities (CR 708.2a, 613.1f, 702.26b); only the ones that are [`is`] list.
+/// abilities (CR 708.2a, 613.1f, 702.26b); only those passing [`active_off_bf`]
+/// list.
 pub(super) fn defs_of<'p>(
     prog: &'p dyn Program,
     copies: bool,
@@ -31,7 +69,7 @@ pub(super) fn defs_of<'p>(
     ch: &[u8],
     si: usize,
 ) -> &'p [ReplDef] {
-    if !prog.has_repl_defs()
+    if (!prog.has_repl_defs() && slot.card < super::stub::FIRST)
         || slot.zone == zone::NONE
         || slot.status & (status::FACE_DOWN | status::PHASED_OUT) != 0
         || crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0
@@ -43,5 +81,7 @@ pub(super) fn defs_of<'p>(
 
 /// Whether slot `si` outside the battlefield lists an entry of its own.
 pub(super) fn lists(prog: &dyn Program, copies: bool, slot: &Slot, ch: &[u8], si: usize) -> bool {
-    defs_of(prog, copies, slot, ch, si).iter().any(is)
+    defs_of(prog, copies, slot, ch, si)
+        .iter()
+        .any(|def| active_off_bf(def, slot))
 }

@@ -1,0 +1,34 @@
+# Four seats: p1 has a dredge 2 card in its graveyard and enters its draw step.
+# Dredge is optional (CR 702.52a); declining draws normally and leaves the
+# dredge card in the graveyard.
+scenario dredge-declined-draws-normally
+cites 702.52a
+source cr-rule 702.52a
+seats 4
+format commander
+tag keyword replace draw
+[setup]
+card p1 graveyard "Stub Dredge Two" as @dredge
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+decision p1 choose
+[actions]
+# 32768 is DECLINE (0x8000) | entry 0 (@dredge).
+p1 choose 32768
+[expect]
+decision p1 priority draw
+zone @dredge graveyard
+count p1 hand 1
+count p1 library 4
+count p1 graveyard 1
+events Draw 1
