@@ -37,8 +37,7 @@
 use super::{Refusal, args, filter, kind};
 use crate::json::Value;
 use gx_ir::ability::{Ability, CounterRider, DamageClass, Repl};
-use gx_ir::effect::Effect;
-use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::filter::{Filter, ObjRef, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::{DamageEdit, DamageHow};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
@@ -100,7 +99,7 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
             .or_else(|| super::replace_then::prevent_then(damage, x))
             .or_else(|| super::replace_from::prevent_from(damage, x))?
     } else if let Some(zone) = event.get("ZoneChange") {
-        dies_exile_instead(zone, x)?
+        super::replace_dies::dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
         tokens_times(tokens, x).or_else(|| super::token_may::repl(tokens, x))?
     } else {
@@ -503,46 +502,6 @@ fn times_constant(v: &Value) -> Option<u8> {
     }
     let n = args(constant).int().and_then(|n| u8::try_from(n).ok())?;
     (n >= 2).then_some(n)
-}
-
-/// An opponent's nontoken creature that would die is exiled and a token is
-/// created instead (CR 614.1a, 614.6, 111.1): the battlefield-to-graveyard
-/// move of exactly that set, replaced by the move to exile and one creation
-/// of a token under you.
-fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {
-    if field(zone, "from").str() != Some("Battlefield")
-        || field(zone, "to").str() != Some("Graveyard")
-    {
-        return None;
-    }
-    let objects = filter::filter(field(zone, "objects")).ok()?;
-    let want = Filter::AllOf(vec![
-        Filter::Type(CardType::Creature),
-        Filter::Controller(Relation::Opponent),
-        Filter::Not(Box::new(Filter::Token)),
-    ]);
-    if objects != want {
-        return None;
-    }
-    let ins = x.get("body")?.get("instructions")?.arr()?;
-    let [dest, make] = ins else {
-        return None;
-    };
-    if change(dest)?.get("SetDestination")?.str() != Some("Exile") {
-        return None;
-    }
-    let op = args(make).get("operation")?;
-    if kind(make) != Some("Effect") {
-        return None;
-    }
-    let made = super::tokens::effects(args(op)).ok()?;
-    let [Effect::CreateTokens(token)] = made.as_slice() else {
-        return None;
-    };
-    (token.who == PlayerRef::You).then(|| Repl::DiesExileInstead {
-        objects,
-        token: token.clone(),
-    })
 }
 
 /// The `EventChange` of a body that is exactly one `Effect` `ModifyEvent`.

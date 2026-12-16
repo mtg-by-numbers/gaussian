@@ -81,3 +81,16 @@ fn another_filter_refuses() {
     .expect_err("refuses");
     assert!(err.contains("replacement objects"), "{err}");
 }
+
+/// A creature an opponent controls, a token too: the engine's opponent-creature code.
+#[test]
+fn a_filter_with_tokens_uses_the_opponent_creature_code() {
+    let any = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::Controller(Relation::Opponent),
+    ]);
+    let row = compile(&card(vec![repl(any, "Wolf")]), &Subtypes::default()).expect("compiles");
+    assert_eq!(row.repl.len(), 1);
+    assert_eq!(row.repl[0].affected, filter::OPPONENT_CREATURE);
+    assert_eq!(row.repl[0].routine, routine::code(routine::EXILE_RIDER, 0));
+}

@@ -97,6 +97,7 @@ pub mod untap_next;
 // M1L.
 pub mod replace;
 mod replace_counter;
+mod replace_dies;
 mod replace_from;
 mod replace_then;
 // Wave 12.
