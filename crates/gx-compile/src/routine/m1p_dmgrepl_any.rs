@@ -146,7 +146,6 @@ pub(crate) fn row(
 
 /// The code of a damage source filter, "another" kept (CR 609.7).
 pub(crate) fn source_code(sources: &Filter, pf: &mut ProgFilters<'_>) -> Result<u16, Refusal> {
-    left_source(sources)?;
     // Wrong compile (scenario mutant `ReplAnotherForgotten`): "another" is dropped,
     // so the source's own damage is changed too.
     if crate::toggle::on("repl-another-forgotten") {
@@ -166,7 +165,7 @@ fn without_another(f: &Filter) -> Filter {
 }
 
 /// Refuses a source filter that reads a fact a departed source does not keep.
-fn left_source(f: &Filter) -> Result<(), Refusal> {
+pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
     let bad = match f {
         Filter::Tapped
         | Filter::Attacking
