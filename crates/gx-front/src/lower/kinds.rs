@@ -253,6 +253,7 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::AttachedTo",
     "ObjectFilter::BlockedByObject",
     "ObjectFilter::SharesNameWith",
+    "ObjectFilter::Shares",
     "ObjectFilter::Property",
     "ObjectFilter::Token",
     "ObjectFilter::Tapped",

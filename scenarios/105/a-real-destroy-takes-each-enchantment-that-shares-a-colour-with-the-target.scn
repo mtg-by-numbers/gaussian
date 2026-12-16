@@ -1,0 +1,44 @@
+# CR 105.2, 115.3: the real instant that destroys a target enchantment and each
+# other enchantment that shares a color with it (Oracle id
+# a9367efe-82f2-43e4-9692-205567be6a0c) takes every enchantment with at least one
+# color of the target's, whoever controls it, and nothing else. Four seats: the
+# target is white; a white-blue enchantment on a second seat shares white; a blue
+# enchantment and a green enchantment on the third and fourth seats share none.
+scenario a-real-destroy-takes-each-enchantment-that-shares-a-colour-with-the-target
+cites 105.2
+source cr-rule 105.2
+seats 4
+format commander
+tag cast destroy colour oracle multiplayer
+def "Pale Sweep" oracle a9367efe-82f2-43e4-9692-205567be6a0c
+def "Dawn Ward" oracle 4692740f-be90-459f-8d90-c4ae71771595
+def "Tide Ward" oracle 49a8ca54-30d3-42d3-b122-334d24805e1b
+def "Deep Ward" oracle 70a93d0f-9a02-4e60-a2b8-827fd2410604
+def "Moss Ward" oracle 057fa60b-10b0-4612-be0d-157076c82241
+
+[setup]
+card p1 hand "Pale Sweep" as @sweep
+mana p1 {1}{W}
+card p2 battlefield "Dawn Ward" as @target
+card p3 battlefield "Tide Ward" as @shares
+card p3 battlefield "Deep Ward" as @blue
+card p4 battlefield "Moss Ward" as @green
+card p1 library "Filler Card" x 6
+card p2 library "Filler Card" x 6
+card p3 library "Filler Card" x 6
+card p4 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep target @target
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @target graveyard
+zone @shares graveyard
+zone @blue battlefield
+zone @green battlefield

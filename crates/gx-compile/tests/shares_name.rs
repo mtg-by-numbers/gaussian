@@ -11,7 +11,7 @@ use gx_ir::ability::Ability;
 use gx_ir::card::Card;
 use gx_ir::cost::ManaCost;
 use gx_ir::effect::{Body, Effect, Players, Target, TargetKind};
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, SharedProp, Zone};
 
 fn sorcery(share: Filter) -> Card {
     let set = ObjSet::Zone {
@@ -89,4 +89,23 @@ fn a_negated_name_relation_refuses_by_name() {
         &Subtypes::default(),
     );
     assert_eq!(row.err().as_deref(), Some("engine:filter different name"));
+}
+
+#[test]
+fn a_colour_or_type_shared_with_a_target_compiles_and_anything_else_refuses_by_name() {
+    // CR 105.2, 205.2a, 115.3: the positive form over a target is an atom.
+    for p in [SharedProp::Colours, SharedProp::CardTypes] {
+        let row = layout::compile(
+            &sorcery(Filter::SharesWith(p, ObjRef::Target(0))),
+            &Subtypes::default(),
+        );
+        assert!(row.is_ok(), "{p:?}: {:?}", row.err());
+        for o in [ObjRef::Source, ObjRef::EventSubject, ObjRef::Target(4)] {
+            let row = layout::compile(&sorcery(Filter::SharesWith(p, o)), &Subtypes::default());
+            assert_eq!(row.err().as_deref(), Some("engine:filter shares with"), "{p:?} {o:?}");
+        }
+        let neg = Filter::Not(Box::new(Filter::SharesWith(p, ObjRef::Target(0))));
+        let row = layout::compile(&sorcery(neg), &Subtypes::default());
+        assert_eq!(row.err().as_deref(), Some("engine:filter does not share"), "{p:?}");
+    }
 }

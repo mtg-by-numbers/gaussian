@@ -101,6 +101,8 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::EVENT_GROUP => EVENT_GROUP,
         atom::TARGET_REF
         | atom::SHARES_NAME
+        | atom::SHARES_COLOUR
+        | atom::SHARES_TYPE
         | atom::OWNER_TARGET_PLAYER
         | atom::CONTROLLER_TARGET_PLAYER => TARGETS,
         atom::DEALT_TO_CONTROLLER
@@ -157,6 +159,9 @@ pub(super) const fn extra_reads(
         ),
         // CR 702.51a: the face the copy value names.
         atom::FAMILY => (cf::CHARS_COPY, 0, 0),
+        // CR 105.2, 205.2a: the candidate's colours and card types.
+        atom::SHARES_COLOUR => (cf::CHARS_COLORS, 0, 0),
+        atom::SHARES_TYPE => (cf::CHARS_TYPES, 0, 0),
         // CR 201.2a: the candidate's name.
         atom::SHARES_NAME | atom::MELD_PARTNER | atom::SOURCE_NAME => (cf::CHARS_NAME, 0, 0),
         _ => (cf::CHARS_PT, 0, 0),

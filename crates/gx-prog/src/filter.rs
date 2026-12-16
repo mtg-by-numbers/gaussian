@@ -655,9 +655,10 @@ pub struct FilterCx {
     pub targets: [u32; MAX_TARGET_REFS],
     /// The earlier targets' name ids (CR 201.2a), 0 for none ([`atom::SHARES_NAME`]).
     pub names: [u32; MAX_TARGET_REFS],
-    /// The seats of the earlier targets that are players, [`NO_TARGET_SEAT`] for
-    /// none, for [`atom::OWNER_TARGET_PLAYER`] and [`atom::CONTROLLER_TARGET_PLAYER`]; a filter with no such atom never
-    /// reads them.
+    /// The earlier targets' low signature words, 0 for none ([`atom::SHARES_COLOUR`], [`atom::SHARES_TYPE`]).
+    pub sigs: [u32; MAX_TARGET_REFS],
+    /// The seats of the earlier targets that are players, [`NO_TARGET_SEAT`] for none, for
+    /// [`atom::OWNER_TARGET_PLAYER`] and [`atom::CONTROLLER_TARGET_PLAYER`]; a filter with no such atom never reads them.
     pub target_seats: [u8; MAX_TARGET_REFS],
     /// Seats the source dealt combat damage this turn (CR 510.2), filled only
     /// for a filter that [reads it](Filter::reads_mark).

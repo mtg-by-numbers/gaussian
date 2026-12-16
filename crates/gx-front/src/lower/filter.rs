@@ -526,8 +526,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         Some("AttachedTo") => attached_to(a)?,
         // CR 509.1h, 509.2, 608.2h: attacking creature blocked by the named object.
         Some("BlockedByObject") => Filter::BlockedBy(obj_ref(a)?),
-        // CR 201.2a: "with the same name as" an earlier target; compile lowers only a target.
-        Some("SharesNameWith") => Filter::SharesNameWith(obj_ref(a)?),
+        // CR 201.2a, 105.2, 205.2a: shares a name, a colour or a card type with an earlier target.
+        Some(k @ ("SharesNameWith" | "Shares")) => super::shares::filter(k, a)?,
         Some("Property") => {
             let p = a.get("property").unwrap_or(&Value::Null);
             let t = a.get("test").unwrap_or(&Value::Null);
