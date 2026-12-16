@@ -94,6 +94,13 @@ fn the_best_check_is_kept_not_the_last_step() {
     assert!(loss < held(&last), "better than the last step");
     let steps = d.train.len().div_ceil(16) * 40;
     assert!((1..steps).contains(&step), "step {step} of {steps}");
+    for threads in [1, 8] {
+        let s = Settings { threads, ..checked };
+        let mut best_t = None;
+        let p_t = fit::fit(Level::detect(), &s, &d, &mut |e| best_t = e.best).expect("fits");
+        assert_eq!(p_t.digest(), kept.digest(), "threads={threads}");
+        assert_eq!(best_t, Some((loss, step)), "threads={threads}");
+    }
 }
 
 /// Trained toward a flat root value, the target's own loss is at its floor

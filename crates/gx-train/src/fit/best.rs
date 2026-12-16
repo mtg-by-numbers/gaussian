@@ -94,6 +94,26 @@ impl Best {
         }
     }
 
+    /// After step `i` (from 0) of a pass: checks `p` via the persistent pool
+    /// at `checks` even points of the pass, its last step among them.
+    pub(crate) fn step_pool(
+        &mut self,
+        i: usize,
+        c: &Config,
+        pool: &mut crate::batch::pool::FitPool<'_>,
+    ) -> Result<(), Error> {
+        self.steps += 1;
+        let n = self.pass;
+        if (i + 1) * self.checks / n == i * self.checks / n {
+            return Ok(());
+        }
+        let loss = pool.result_loss(c, &self.held)?;
+        if self.best.as_ref().is_none_or(|(b, _, _)| loss < *b) {
+            self.best = Some((loss, self.steps, pool.params_clone()));
+        }
+        Ok(())
+    }
+
     /// After step `i` (from 0) of a pass: checks `p` at `checks` even points of
     /// the pass, its last step among them.
     pub fn step(

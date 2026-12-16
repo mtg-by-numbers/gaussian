@@ -38,12 +38,12 @@ pub use target::{
 };
 pub(crate) use target::{active_count, first_max_masked};
 
-use crate::batch::{self, BatchWork, Sample};
+use crate::batch::{self, Sample};
 use crate::corpus::{Corpus, CorpusMeta, Record};
 use crate::export::{self, Agreement};
 use crate::input::Input;
 use crate::net::{Config, Target, Work};
-use crate::optim::{self, Adam, Optim};
+use crate::optim::Adam;
 use crate::param::Params;
 use crate::quant::Quant;
 use crate::{Error, finite};
@@ -453,7 +453,7 @@ pub fn fit_from(
     lv: Level,
     s: &Settings,
     d: &Data,
-    mut p: Params,
+    p: Params,
     each: &mut dyn FnMut(&Epoch),
 ) -> Result<Params, Error> {
     if d.train.is_empty() {
@@ -468,56 +468,43 @@ pub fn fit_from(
     finite("init", &p.data)?;
     let mut opt = Adam::new(s.lr);
     opt.weight_decay = s.weight_decay;
-    let mut bw = BatchWork::new(s.threads);
     let mut best = best::Best::new(s, d);
     let mut order = d.train.clone();
-    let mut batch_buf: Vec<Sample<'_>> = Vec::with_capacity(s.batch.max(1));
-    for e in 0..s.epochs {
-        let c = Config {
-            quant: e >= s.float_epochs,
-            ..s.net
-        };
-        opt.lr = s.lr_decay.lr(s.lr, e, s.epochs);
-        shuffle(&mut order, s.seed, e);
-        let (mut val_sum, mut pol_sum) = (0.0f64, 0.0f64);
-        let (mut n_val, mut n_pol) = (0usize, 0usize);
-        for (i, chunk) in order.chunks(s.batch.max(1)).enumerate() {
-            batch_buf.clear();
-            batch_buf.extend(chunk.iter().map(|&i| d.sample(i)));
-            let loss = batch::grad_with(lv, &c, &p, &batch_buf, s.threads, &mut bw)?;
-            if s.grad_clip > 0.0 {
-                optim::clip_grad(&mut bw.grad, s.grad_clip)?;
+    let (p, ()) = batch::pool::with_pool(lv, d, s.threads, p, |pool| {
+        for e in 0..s.epochs {
+            let c = Config {
+                quant: e >= s.float_epochs,
+                ..s.net
+            };
+            opt.lr = s.lr_decay.lr(s.lr, e, s.epochs);
+            shuffle(&mut order, s.seed, e);
+            let (mut val_sum, mut pol_sum) = (0.0f64, 0.0f64);
+            let (mut n_val, mut n_pol) = (0usize, 0usize);
+            for (i, chunk) in order.chunks(s.batch.max(1)).enumerate() {
+                let (loss, bv, bp) = pool.step_batch(&c, chunk, s.grad_clip, &mut opt)?;
+                best.step_pool(i, &c, pool)?;
+                val_sum += f64::from(loss.value) * bv as f64;
+                pol_sum += f64::from(loss.policy) * bp as f64;
+                n_val += bv;
+                n_pol += bp;
             }
-            opt.step(lv, &mut p, &bw.grad)?;
-            best.step(lv, i, &c, &p, d)?;
-            let bv = batch_buf
-                .iter()
-                .filter(|x| !x.target.value.is_empty())
-                .count();
-            let bp = batch_buf
-                .iter()
-                .filter(|x| !x.target.policy.is_empty())
-                .count();
-            val_sum += f64::from(loss.value) * bv as f64;
-            pol_sum += f64::from(loss.policy) * bp as f64;
-            n_val += bv;
-            n_pol += bp;
+            let ev = pool.eval_losses(&c, &d.held)?;
+            each(&Epoch {
+                epoch: e + 1,
+                quant: c.quant,
+                lr: opt.lr,
+                train: Mean {
+                    value: val_sum / n_val.max(1) as f64,
+                    policy: pol_sum / n_pol.max(1) as f64,
+                },
+                held: ev.loss,
+                held_top1: ev.top1,
+                sat: ev.sat,
+                best: best.at(),
+            });
         }
-        let ev = eval_losses(lv, &c, &p, d, &d.held)?;
-        each(&Epoch {
-            epoch: e + 1,
-            quant: c.quant,
-            lr: opt.lr,
-            train: Mean {
-                value: val_sum / n_val.max(1) as f64,
-                policy: pol_sum / n_pol.max(1) as f64,
-            },
-            held: ev.loss,
-            held_top1: ev.top1,
-            sat: ev.sat,
-            best: best.at(),
-        });
-    }
+        Ok(())
+    })?;
     Ok(best.take(p))
 }
 
