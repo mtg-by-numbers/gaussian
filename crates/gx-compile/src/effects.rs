@@ -180,6 +180,8 @@ pub(crate) fn object_operand(o: &ObjRef, t: &mut Text<'_>) -> Result<String, Ref
         ObjRef::EventSubject => return Err("engine:event subject".into()),
         // #5518: read only as a set's excluded object (`routine::guards`).
         ObjRef::EventSpellSoleTarget => return Err("engine:event spell sole target".into()),
+        // CR 701.40a, 608.2c: the register the body's manifest wrote.
+        ObjRef::Manifested(k) => t.made_operand(*k)?,
     })
 }
 

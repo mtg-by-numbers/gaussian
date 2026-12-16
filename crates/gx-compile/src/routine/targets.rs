@@ -295,6 +295,8 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
         | ObjRef::EventDestination
         | ObjRef::EventSubject
         | ObjRef::EventSpellSoleTarget => seen.outer = true,
+        // CR 701.40a: the register the manifest itself left; no target is read.
+        ObjRef::Manifested(_) => {}
     }
 }
 
