@@ -27,7 +27,8 @@ mod view;
 
 pub use obs::{encode_obs_v3, encode_obs_v3_edges, expand_objs_cardlib_obs};
 pub use view::{
-    encode_view_v3, encode_view_v3_edges, encode_view_v3_with, expand_objs_cardlib_view,
+    encode_view_v3, encode_view_v3_edges, encode_view_v3_with, encode_view_v3_with_edges,
+    expand_objs_cardlib_view, write_view_card_keys,
 };
 
 use gx_core::legal::class;

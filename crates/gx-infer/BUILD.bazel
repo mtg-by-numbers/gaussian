@@ -18,8 +18,8 @@ rust_library(
 # real Commander decks of gx-bench through the pinned release.
 gx_tests(
     lib = ":gx_infer",
-    card_data = ["attn_net", "mlp_game"],
-    census_data = ["attn_net", "mlp_game"],
+    card_data = ["attn_net", "mlp3_net", "mlp_game"],
+    census_data = ["attn_net", "mlp3_net", "mlp_game"],
     oracle = ORACLE,
     deps = [
         "//crates/gx-encode:gx_encode",

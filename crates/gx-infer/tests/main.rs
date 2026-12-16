@@ -22,6 +22,7 @@ files! {
     file = "file.rs",
     kit = "kit.rs",
     mlp2_net = "mlp2_net.rs",
+    mlp3_net = "mlp3_net.rs",
     mlp_board = "mlp_board.rs",
     mlp_front = "mlp_front.rs",
     mlp_game = "mlp_game.rs",
