@@ -90,6 +90,7 @@ files! {
     copy_trigger = "copy_trigger.rs",
     cost_branch = "cost_branch.rs",
     cost_object_power = "cost_object_power.rs",
+    cost_targets = "cost_targets.rs",
     count_distinct = "count_distinct.rs",
     counted_statics = "counted_statics.rs",
     counter_filter = "counter_filter.rs",

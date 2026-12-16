@@ -392,12 +392,10 @@ fn recipient(r: &Recipient, seen: &mut Seen) {
 
 fn filter(f: &Filter, seen: &mut Seen) {
     match f {
-        Filter::AllOf(v) | Filter::AnyOf(v) => {
-            for x in v {
-                filter(x, seen);
-            }
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().for_each(|x| filter(x, seen)),
+        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => {
+            filter(x, seen)
         }
-        Filter::Not(x) | Filter::AttachedToMatching(x) => filter(x, seen),
         Filter::SameObject(o)
         | Filter::AttachedTo(o)
         | Filter::BlockedBy(o)

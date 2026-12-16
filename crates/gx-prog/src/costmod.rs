@@ -32,6 +32,11 @@ pub mod flag {
     /// It changes no spell that is its own source ("other" spells): the card
     /// that works it from the command zone is not changed by itself.
     pub const OTHER: u8 = 64;
+    /// The filter tests the spell's targets, not the spell: the pips apply once
+    /// for each distinct object target that passes it (CR 115.1, 601.2c, 601.2f).
+    /// Read where the cost is set, after targets are chosen; a cost listed before
+    /// that (no targets yet) is not changed by it.
+    pub const TARGETING: u8 = 128;
 }
 
 /// Bits of [`CostMod::grant`]: a tap-pay casting ability granted to matching
