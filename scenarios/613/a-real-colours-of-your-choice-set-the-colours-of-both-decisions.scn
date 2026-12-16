@@ -1,0 +1,58 @@
+# Four seats. A real instant (Oracle id d4a3c9a5-3c91-4135-a19d-98eb5bcf5e00)
+# makes a target permanent the colour or colours of its controller's choice, with no end.
+# The choice is made as the spell resolves (CR 608.2d) and is of at least one of the
+# five colours (CR 105.3): the first decision settles white, blue and black, the second
+# red and green. Choosing black, then red, makes the target black and red and nothing
+# else (CR 613.1e): its printed green is gone, and it is not white.
+scenario a-real-colours-of-your-choice-set-the-colours-of-both-decisions
+cites 613.1e
+source cr-rule 613.1e
+seats 4
+format commander
+tag layers choose oracle multiplayer
+def "Stand-in Lace" oracle d4a3c9a5-3c91-4135-a19d-98eb5bcf5e00
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Lace" as @lace
+card p1 battlefield "Plain Cub" as @cub
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+colour @cub G
+
+[actions]
+p1 cast @lace target @cub
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# White, blue and black: eight sets, 0 for none and 4 for black alone.
+[expect]
+decision p1 choose
+offered mode 0
+offered mode 4
+offered mode 7
+not-offered mode 8
+
+[actions]
+p1 choose 4
+
+# Red and green: four sets, 1 for red alone.
+[expect]
+decision p1 choose
+offered mode 3
+not-offered mode 4
+
+[actions]
+p1 choose 1
+
+[expect]
+colour @cub B R
