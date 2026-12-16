@@ -83,7 +83,9 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::HOST_REF => SUBTYPES | ATTACHED,
         atom::CHOSEN_TYPE => SUBTYPES | CHOSEN,
         atom::CHOSEN_COLOUR => CHOSEN,
-        atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_ANY => ATTACHED,
+        atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_ANY | atom::ENCHANTED_PLAYER => {
+            ATTACHED
+        }
         atom::ATTACHED_TO_TARGET => ATTACHED | TARGETS,
         atom::SOURCE_CARD => SOURCE_CARD,
         atom::PROTECTOR => PROTECTOR,
@@ -140,6 +142,7 @@ pub(super) const fn extra_reads(
     match kind {
         atom::ATTACHED_TO_SOURCE => (0, f::ATTACH, f::ZONE),
         atom::ATTACHED_TO_TARGET
+        | atom::ENCHANTED_PLAYER
         | atom::ATTACHED_ANY
         | atom::ATTACHED_TO_EVENT_OBJECT
         | atom::TARGET_HOST => (0, f::ATTACH, 0),

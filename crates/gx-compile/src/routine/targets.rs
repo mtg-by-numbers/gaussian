@@ -313,13 +313,13 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     }
 }
 
-/// A filter's relation atom: `Relation::TargetPlayer(i)` is about the player
-/// chosen as target `i`, so the body reads target register `i` (CR 115.1).
+/// A filter's relation atom: `TargetPlayer(i)` reads target register `i` (CR 115.1).
 fn relation(r: Relation, seen: &mut Seen) {
     match r {
         Relation::You
         | Relation::Opponent
         | Relation::DefendingPlayerOfSource
+        | Relation::EnchantedPlayer
         | Relation::OpponentSeat(_) => {}
         Relation::TargetPlayer(i) => note(i, seen),
         Relation::EventSubject | Relation::Bound(_) => seen.outer = true,

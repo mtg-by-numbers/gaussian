@@ -255,6 +255,12 @@ pub enum Relation {
     /// creature they control". Read only by a count inside the loop body
     /// (`gx_compile::routine::players`); any other site refuses by name.
     Bound(u8),
+    // SIGN (D2, #3247): appended last.
+    /// Controlled by the player the ability's source Aura is attached to
+    /// (CR 303.4, 701.3a, 109.5): "a creature enchanted player controls".
+    /// Read from the source's attachment, so a site that fills no attachment
+    /// refuses it by name.
+    EnchantedPlayer,
 }
 
 /// A numeric characteristic a filter compares (CR 208.1, 202.3).

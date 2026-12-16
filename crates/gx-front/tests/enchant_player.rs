@@ -79,3 +79,19 @@ fn the_player_another_object_enchants_refuses() {
     let p = r#"{"kind":"One","args":{"kind":"EnchantedBy","args":{"kind":"EventSubject"}}}"#;
     assert!(lower(&upkeep_trigger(p)).is_err());
 }
+
+/// "Creatures enchanted player controls" (CR 303.4, 701.3a, 109.5): a
+/// controller filter naming the source's own host lowers to
+/// `Relation::EnchantedPlayer`; another object's host stays refused.
+#[test]
+fn a_controller_filter_of_the_enchanted_player_lowers() {
+    use gx_front::ir::filter::Filter;
+    use gx_front::lower::filter::filter;
+    let f = |src: &str| {
+        filter(&json(&format!(
+            r#"{{"kind":"ControlledBy","args":{{"kind":"One","args":{{"kind":"EnchantedBy","args":{{"kind":"{src}"}}}}}}}}"#
+        )))
+    };
+    assert_eq!(f("Source"), Ok(Filter::Controller(Relation::EnchantedPlayer)));
+    assert!(f("EventSubject").is_err());
+}
