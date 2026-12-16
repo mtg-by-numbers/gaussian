@@ -11,6 +11,8 @@ use super::*;
 pub trait MarkOps: Copy {
     /// [`MarkBuffer::head`].
     fn head(&self) -> usize;
+    /// [`MarkBuffer::free`].
+    fn free(&self) -> usize;
     /// [`MarkBuffer::open_marks`].
     fn open_marks(&self) -> usize;
     /// [`MarkBuffer::newest`].
@@ -75,6 +77,9 @@ pub trait MarkOps: Copy {
 impl<const LEN: usize> MarkOps for MarkBuffer<LEN> {
     fn head(&self) -> usize {
         Self::head(self)
+    }
+    fn free(&self) -> usize {
+        Self::free(self)
     }
     fn open_marks(&self) -> usize {
         Self::open_marks(self)

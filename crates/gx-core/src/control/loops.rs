@@ -56,23 +56,73 @@ pub fn on_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(())
 }
 
+/// Whether answering `dec` with `code` is a real choice: more than one option
+/// and no priority pass (CR 104.4b, 733.3).
+#[inline(always)]
+fn is_real(dec: Decision, code: u32) -> bool {
+    dec.count != 1 && !(dec.kind == DecisionKind::Priority && class_of(code) == class::PASS)
+}
+
+#[inline(always)]
+fn u8_at(f: &[u8], at: usize) -> u8 {
+    f.get(at).copied().unwrap_or(0)
+}
+
+#[inline(always)]
+fn u16_at(f: &[u8], at: usize) -> u16 {
+    match f.get(at..at + 2) {
+        Some(&[a, b]) => u16::from_le_bytes([a, b]),
+        _ => 0,
+    }
+}
+
+#[inline(always)]
+fn u32_at(f: &[u8], at: usize) -> u32 {
+    match f.get(at..at + 4) {
+        Some(&[a, b, c, d]) => u32::from_le_bytes([a, b, c, d]),
+        _ => 0,
+    }
+}
+
+/// Clears `Game.forced..ring_at` when non-zero in a playing game (CR 104.4b).
+fn clear_forced<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let clear = {
+        let r = cx.g.regions();
+        let used = usize::from(r.control.used);
+        match r.frames.get(..FORCED + 4) {
+            Some(f) if used >= FORCED + 4 => {
+                u32_at(f, FORCED) != 0
+                    && u8_at(f, frame::KIND) == FrameKind::Game as u8
+                    && u16_at(f, frame::PC) == pc::PLAYING
+            }
+            _ => false,
+        }
+    };
+    if clear && !gx_state::mutant::on("loop-choice-keeps-the-ring") {
+        cx.set(FORCED, 4, 0)?;
+    }
+    Ok(())
+}
+
 /// An answer was accepted: unless it is a pass or the only option, it is a
 /// choice, so the count and the ring clear (CR 104.4b).
+#[inline(always)]
 pub fn on_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     dec: Decision,
     code: u32,
 ) -> Result<(), StepError> {
-    let pass = dec.kind == DecisionKind::Priority && class_of(code) == class::PASS;
-    if !pass
-        && dec.count != 1
-        && base_plays(cx)
-        && cx.read(FORCED, 4) != 0
-        && !gx_state::mutant::on("loop-choice-keeps-the-ring")
-    {
-        cx.set(FORCED, 4, 0)?;
+    if is_real(dec, code) {
+        clear_forced(cx)?;
     }
     Ok(())
+}
+
+#[inline(always)]
+fn counts_passes() -> bool {
+    gx_state::mutant::on("turn-choices-counts-passes")
 }
 
 /// An answer was accepted: if it is a real choice (a decision of more than
@@ -82,15 +132,37 @@ pub fn on_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// activation that is rolled back takes its count with it. The `Turn` frame
 /// is the one above the base `Game` frame while turns are played; a new turn
 /// pushes a new frame, so the count starts at 0.
+#[inline(always)]
 pub fn count_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     dec: Decision,
     code: u32,
 ) -> Result<(), StepError> {
-    let pass = dec.kind == DecisionKind::Priority && class_of(code) == class::PASS;
-    let real = (!pass && dec.count != 1) || gx_state::mutant::on("turn-choices-counts-passes");
-    if real && base_plays(cx) {
+    if is_real(dec, code) || counts_passes() {
         count_choice(cx)?;
+    }
+    Ok(())
+}
+
+/// [`on_answer`] and [`count_answer`] in one `is_real` check, so a pass or a
+/// one-option answer pays one branch and touches no store bytes.
+#[inline(always)]
+pub(super) fn on_answer_and_count<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    dec: Decision,
+    code: u32,
+) -> Result<(), StepError> {
+    if is_real(dec, code) {
+        clear_forced(cx)?;
+        return count_choice(cx);
+    }
+    if counts_passes() {
+        return count_choice(cx);
     }
     Ok(())
 }
@@ -100,14 +172,26 @@ fn count_choice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<(), StepError> {
     let at = FrameGame::SIZE;
-    if cx.read(at + frame::KIND, 1) != FrameKind::Turn as u64 {
-        return Ok(());
-    }
-    let n = cx.read(at + CHOICES, 2);
-    if n < u64::from(u16::MAX) {
-        cx.set(at + CHOICES, 2, n + 1)?;
-    }
-    Ok(())
+    let end = at + CHOICES + 2;
+    let next = {
+        let r = cx.g.regions();
+        let used = usize::from(r.control.used);
+        let Some(f) = r.frames.get(..end).filter(|_| used >= end) else {
+            return Ok(());
+        };
+        if u8_at(f, frame::KIND) != FrameKind::Game as u8
+            || u16_at(f, frame::PC) != pc::PLAYING
+            || u8_at(f, at + frame::KIND) != FrameKind::Turn as u8
+        {
+            return Ok(());
+        }
+        let n = u16_at(f, at + CHOICES);
+        if n == u16::MAX {
+            return Ok(());
+        }
+        u64::from(n + 1)
+    };
+    cx.set(at + CHOICES, 2, next)
 }
 
 /// At a priority grant after a resolution (the caller tests that): when

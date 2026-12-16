@@ -42,6 +42,11 @@ pub(super) fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     answer_atomic(cx, dec, posing, code)
 }
 
+/// Mark-buffer headroom for an unguarded priority cast or activation under an
+/// open mark (`on_answer` 16 B, `ChoiceMade` 16 B, `FullMark` up to 32 B,
+/// `FramePush` up to 72 B, `count_answer` 16 B).
+const OWN_MARK_ROOM: usize = 256;
+
 /// `ChoiceMade` and the posing frame's `resume` as one unit (04 "apply";
 /// D6): a resume that fails leaves the decision
 /// pending and the store, the decision record and the `Full` log as they
@@ -52,8 +57,8 @@ pub(super) fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 /// where it cannot close (marks are a stack): the guard is undone and the
 /// answer runs again unguarded, which repeats the same writes (no
 /// nondeterminism), and those begins roll their own mark back on failure.
-/// When no mark is open such an answer skips the guard up front
-/// ([`opens_own_mark`]): the guard there would always be undone and the
+/// Such an answer skips the guard up front ([`opens_own_mark`]) when its
+/// capacity checks pass: the guard there would always be undone and the
 /// answer run twice. All or nothing holds there without it: `begin` is split
 /// into its checks ([`prepare`], no writes, every refusal but capacity) and
 /// its writes, whose capacity refusals [`opens_own_mark`] rules out first.
@@ -69,16 +74,17 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         // action's own mark makes it all or nothing from its first write on,
         // and nothing between `ChoiceMade` and it can fail (below).
         let ready = prepare(cx, dec.seat, code)?;
-        super::loops::on_answer(cx, dec, code)?;
-        cx.answer(dec.frame, code)?;
-        ready.open(cx)?;
-        return super::loops::count_answer(cx, dec, code);
+        if !ready.burns() || !cx.g.regions().mb.is_open() {
+            super::loops::on_answer(cx, dec, code)?;
+            cx.answer(dec.frame, code)?;
+            ready.open(cx)?;
+            return super::loops::count_answer(cx, dec, code);
+        }
     }
     let m = guard::<J, L, G>(cx.g, cx.log).map_err(stall)?;
     let r = cx
         .answer(dec.frame, code)
-        .and_then(|()| super::loops::on_answer(cx, dec, code))
-        .and_then(|()| super::loops::count_answer(cx, dec, code))
+        .and_then(|()| super::loops::on_answer_and_count(cx, dec, code))
         .and_then(|()| resume(cx, posing, dec, code));
     if let Err(e) = r {
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
@@ -96,21 +102,19 @@ fn answer_atomic<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         undo_guard::<J, L, G>(cx.g, cx.d, cx.log, m)?;
         cx.answer(dec.frame, code)?;
         super::loops::on_answer(cx, dec, code)?;
-        super::loops::count_answer(cx, dec, code)?;
-        return resume(cx, posing, dec, code).map(|_| ());
+        resume(cx, posing, dec, code)?;
+        return super::loops::count_answer(cx, dec, code);
     }
     commit_guard::<J, L, G>(cx.g, cx.log, m).map_err(|e| StepError::from(EmitError::Mark(e)))
 }
 
 /// Whether `code`, answering `posing`, is a priority cast or activation
-/// (CR 601.2a, 602.2a) whose `begin` opens its own undo mark with no mark
-/// open, so the answer needs no guard of its own: `ChoiceMade` is the only
-/// write before that mark, [`prepare`] makes every check `begin` makes
-/// before it, and the only refusals after it are capacity ones, checked
-/// here first. With no mark open nothing is journalled, so `ChoiceMade`
-/// cannot stall; a mark level is free (`MAX_MARKS` is at least 1) and the
-/// empty buffer holds the `Full` mark record; the frame stack must hold the
-/// frame.
+/// (CR 601.2a, 602.2a) whose `begin` opens its own undo mark and needs no
+/// guard of its own: [`prepare`] makes every non-capacity check before any
+/// write, and the only refusals after it are capacity ones, ruled out here
+/// first (a mark level, record-buffer room when an enclosing mark is open,
+/// and frame-stack room). A `Cast` that spends a per-turn permission
+/// allowance (`burns`) still guards under an open mark.
 fn opens_own_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     posing: FrameRef,
@@ -125,7 +129,9 @@ fn opens_own_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     }
     let r = cx.g.regions();
     let used = usize::from(r.control.used);
-    !r.mb.is_open() && used + CastFrame::SIZE <= r.frames.len() && r.control.depth < u8::MAX
+    let room = !r.mb.is_open()
+        || (r.mb.open_marks() < gx_state::journal::MAX_MARKS && r.mb.free() >= OWN_MARK_ROOM);
+    room && used + CastFrame::SIZE <= r.frames.len() && r.control.depth < u8::MAX
 }
 
 /// `begin`'s checks for a priority cast or activation, writing nothing.
@@ -135,6 +141,11 @@ enum Ready {
 }
 
 impl Ready {
+    #[inline(always)]
+    fn burns(&self) -> bool {
+        matches!(self, Self::Cast(r) if r.burns())
+    }
+
     /// `begin`'s writes (its mark, then its frame).
     fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         self,
