@@ -36,13 +36,13 @@ pub use target::{
     COMPLETED_Q_SCALE, COMPLETED_Q_VISIT, Policy, TD_HORIZON, TD_LAMBDA, Value, outcome_target,
     policy_mask, policy_target, project_seats, td_game_targets, unleaf, value_target,
 };
-use target::{active_count, first_max_masked};
+pub(crate) use target::{active_count, first_max_masked};
 
 use crate::batch::{self, BatchWork, Sample};
 use crate::corpus::{Corpus, CorpusMeta, Record};
 use crate::export::{self, Agreement};
 use crate::input::Input;
-use crate::net::{self, Config, Target, Work};
+use crate::net::{Config, Target, Work};
 use crate::optim::{self, Adam, Optim};
 use crate::param::Params;
 use crate::quant::Quant;
@@ -334,7 +334,7 @@ impl Data {
         Ok(())
     }
 
-    fn sample(&self, i: usize) -> Sample<'_> {
+    pub(crate) fn sample(&self, i: usize) -> Sample<'_> {
         Sample {
             input: &self.inputs[i],
             target: Target {
@@ -430,43 +430,7 @@ pub fn eval_losses(
 ) -> Result<Eval, Error> {
     let q = if c.quant { Some(Quant::new(p)?) } else { None };
     let mut w = Work::default();
-    let (mut val, mut pol) = (0.0f64, 0.0f64);
-    let (mut n_val, mut n_pol) = (0usize, 0usize);
-    let mut top1 = (0u32, 0u32);
-    let mut sat = [Saturation::default(); 4];
-    for &i in idx {
-        let s = d.sample(i);
-        let l = match &q {
-            Some(q) => net::forward_quant(lv, c, q, s.input, &s.target, &mut w)?,
-            None => net::forward(lv, c, p, s.input, &s.target, &mut w)?,
-        };
-        if !s.target.value.is_empty() {
-            val += f64::from(l.value);
-            n_val += 1;
-        }
-        if !s.target.policy.is_empty() {
-            pol += f64::from(l.policy);
-            n_pol += 1;
-            if active_count(s.target.policy_mask, s.input.opts) >= 2 {
-                top1.1 += 1;
-                top1.0 += u32::from(
-                    first_max_masked(&w.policy, s.target.policy_mask)
-                        == first_max_masked(s.target.policy, s.target.policy_mask),
-                );
-            }
-        }
-        for (st, act) in sat.iter_mut().zip(w.clamped()) {
-            st.observe(act);
-        }
-    }
-    Ok(Eval {
-        loss: Mean {
-            value: val / n_val.max(1) as f64,
-            policy: pol / n_pol.max(1) as f64,
-        },
-        top1,
-        sat,
-    })
+    batch::barrier::eval_serial(lv, c, p, q.as_ref(), d, idx, &mut w)
 }
 
 /// Fits `d` under `s` at level `lv`, calling `each` after every epoch:

@@ -13,6 +13,8 @@
 //! n`. Which thread ran a shard changes no bit of it, so the mean gradient,
 //! and every weight after it, is the same at any thread count.
 
+pub mod barrier;
+
 use crate::cards::Touched;
 use crate::input::Input;
 use crate::net::{self, Config, Loss, Target, Work};
@@ -101,8 +103,7 @@ impl BatchWork {
 
 /// Shard `s`'s samples of `batch`.
 fn shard<'b, 'a>(batch: &'b [Sample<'a>], s: usize) -> &'b [Sample<'a>] {
-    let n = batch.len();
-    &batch[s * n / SHARDS..(s + 1) * n / SHARDS]
+    &batch[barrier::shard_bounds(batch.len(), s)]
 }
 
 /// A shard's summed losses and gradient into `(w, g)`: under `p`, or under
@@ -247,10 +248,7 @@ pub fn grad_with(
     };
     let mut quant_slot = bw.quant.take();
     if c.quant {
-        match &mut quant_slot {
-            Some(q) => q.refresh_at(lv, p, true, None)?,
-            None => quant_slot = Some(Quant::new(p)?),
-        }
+        barrier::refresh_quant(lv, &mut quant_slot, p, true, None)?;
     }
     let pq = (p, if c.quant { quant_slot.as_ref() } else { None });
     bw.grad.data.fill(0.0);
