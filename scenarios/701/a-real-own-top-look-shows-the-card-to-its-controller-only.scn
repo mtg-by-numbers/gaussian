@@ -1,0 +1,58 @@
+# A real creature (Oracle id e446bfa6-54b8-4dfa-98d3-023d12b7543d) has an ability that looks
+# at the top card of its controller's library. Four seats. p3 activates it during p2's turn:
+# only p3 comes to know the top card, it stays on top and the library keeps its size
+# (CR 701.20e, 401.2); activated again, it shows the same card.
+scenario a-real-own-top-look-shows-the-card-to-its-controller-only
+cites 701.20e 401.2
+source cr-rule 701.20e
+seats 4
+format commander
+tag effect hidden multiplayer oracle
+def "Veiled Watcher" oracle e446bfa6-54b8-4dfa-98d3-023d12b7543d
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Veiled Watcher" as @watcher
+mana p3 {1}{1}
+card p3 library "Plain Cub" as @top
+card p3 library "Plain Cub" as @next
+card p3 library "Filler Card" x 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+[expect]
+not-known @top p3
+
+[actions]
+p2 pass
+p3 activate @watcher
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+known @top p3
+not-known @top p1
+not-known @top p2
+not-known @top p4
+events LookAt 1
+zone @top library
+library p3 @top @next
+count p3 library 5
+
+[actions]
+p2 pass
+p3 activate @watcher
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+known @top p3
+not-known @top p4
+count p3 library 5
