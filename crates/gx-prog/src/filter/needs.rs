@@ -79,7 +79,8 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
     match kind {
         atom::SUBTYPE | atom::SUBTYPE_IN => SUBTYPES,
         // CR 205.3m: the candidate's creature types, read against the host's.
-        atom::HOST_REF => SUBTYPES,
+        // It also reads the candidate's attachment (attached to the host).
+        atom::HOST_REF => SUBTYPES | ATTACHED,
         atom::CHOSEN_TYPE => SUBTYPES | CHOSEN,
         atom::CHOSEN_COLOUR => CHOSEN,
         atom::ATTACHED | atom::ATTACHED_TO_SOURCE | atom::ATTACHED_ANY => ATTACHED,
@@ -114,6 +115,7 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         atom::DEFENDING_PLAYER => DEFENDING,
         atom::COUNTERS => COUNTERS,
         atom::EVENT_PLAYER | atom::EVENT_OBJECT => EVENT_PLAYER,
+        atom::ATTACHED_TO_EVENT_OBJECT => ATTACHED | EVENT_PLAYER,
         // The family atom shares the printed kinds' bit: the sites that fill one fill both.
         atom::PRINTED | atom::FAMILY => PRINTED,
         // Shares the counters bit: the sites that hold the store fill both.
@@ -136,7 +138,9 @@ pub(super) const fn extra_reads(
     use crate::op::spec::facet as f;
     match kind {
         atom::ATTACHED_TO_SOURCE => (0, f::ATTACH, f::ZONE),
-        atom::ATTACHED_TO_TARGET | atom::ATTACHED_ANY => (0, f::ATTACH, 0),
+        atom::ATTACHED_TO_TARGET | atom::ATTACHED_ANY | atom::ATTACHED_TO_EVENT_OBJECT => {
+            (0, f::ATTACH, 0)
+        }
         // CR 506.4c: the combat row's target and its planeswalker's controller.
         atom::ATTACKING_SEAT_OR_WALKER => (cf::CHARS_CONTROLLER, f::COMBAT, 0),
         // CR 509.1h, 509.2: combat rows and block pairs.

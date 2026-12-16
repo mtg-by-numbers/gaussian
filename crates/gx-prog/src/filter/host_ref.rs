@@ -15,6 +15,8 @@ pub const SHARES_CREATURE_TYPE: i16 = 1;
 /// [`atom::HOST_REF`](super::atom::HOST_REF) value: the candidate shares a creature type with the
 /// object the triggering event is about ([`FilterCx::event_ref`]).
 pub const SHARES_EVENT_CREATURE_TYPE: i16 = 2;
+/// [`atom::HOST_REF`](super::atom::HOST_REF) value: the candidate is attached to the host (CR 303.4, 301.5).
+pub const ATTACHED_TO_HOST: i16 = 3;
 
 /// The host as the context holds it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -40,6 +42,7 @@ impl HostRef {
         }
         match value {
             IS_HOST => c.obj == self.obj,
+            ATTACHED_TO_HOST => c.attached_to == self.obj,
             SHARES_CREATURE_TYPE | SHARES_EVENT_CREATURE_TYPE => {
                 let any = |s: &ObjectSubtypes| s.iter().any(|&id| id != 0);
                 // CR 702.73a: an object with every creature type shares one with any
