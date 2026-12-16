@@ -215,13 +215,15 @@ F 04-frame-priority flags off=80 bits=8 kind=control
 F 04-frame-priority reserve off=88 bits=8 kind=reserve
 F 04-frame-priority team_passed off=96 bits=16 kind=seats
 F 04-frame-priority reserve2 off=112 bits=16 kind=reserve
-R 04-frame-resolve-sets size=88
+R 04-frame-resolve-sets size=96
 F 04-frame-resolve-sets k off=0 bits=8 kind=stack
 F 04-frame-resolve-sets collect off=8 bits=8 kind=control
 F 04-frame-resolve-sets lki_n off=16 bits=8 kind=stack
-F 04-frame-resolve-sets pad off=24 bits=8 kind=reserve
+F 04-frame-resolve-sets capture off=24 bits=8 kind=control
 F 04-frame-resolve-sets batch off=32 bits=32 kind=control
-F 04-frame-resolve-sets set[0] off=64 bits=640 kind=link
+F 04-frame-resolve-sets run off=64 bits=16 kind=stack
+F 04-frame-resolve-sets pad2 off=80 bits=48 kind=reserve
+F 04-frame-resolve-sets set[0] off=128 bits=640 kind=link
 R 04-frame-resolve size=56
 F 04-frame-resolve header off=0 bits=64 kind=control
 F 04-frame-resolve obj off=64 bits=32 kind=identity
@@ -1013,3 +1015,4 @@ E facet_bit SEAT_MARKS 46
 E event_kind PatchAdd 128
 E event_kind PatchRef 129
 E event_kind BandJoin 130
+E event_kind SetLki 131

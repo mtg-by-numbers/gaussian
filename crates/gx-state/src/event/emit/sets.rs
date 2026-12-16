@@ -58,6 +58,10 @@ pub mod tail {
     pub const LKI_N: usize = core::mem::offset_of!(T, lki_n);
     /// `batch`: the event batch the collect register accepts (u32).
     pub const BATCH: usize = core::mem::offset_of!(T, batch);
+    /// `capture`: 1 when the running `MOVE_SET` keeps its members' images.
+    pub const CAPTURE: usize = core::mem::offset_of!(T, capture);
+    /// `run`: the targets-pool run of the last batch's member images (u16).
+    pub const RUN: usize = core::mem::offset_of!(T, run);
     /// The first set register.
     pub const SETS: usize = core::mem::offset_of!(T, set);
 }
@@ -146,7 +150,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 }
                 let k = (*self.frames.get(t + tail::K)? as usize).min(MAX_SETS);
                 let obj = self.frames.get(at + RESOLVE_OBJ..at + RESOLVE_OBJ + 4)?;
-                let entry = t + 8 + k * (self.slots.len() / 8);
+                let entry = t + tail::SETS + k * (self.slots.len() / 8);
                 let end = at + size as usize;
                 if end > self.frames.len() || entry + Lki::SIZE * n > end {
                     return None;

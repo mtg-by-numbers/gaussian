@@ -73,6 +73,7 @@ files! {
     rng_replay = "rng_replay.rs",
     rollback_walk = "rollback_walk.rs",
     savepoint = "savepoint.rs",
+    set_lki = "set_lki.rs",
     set_sweep = "set_sweep.rs",
     shield_use_journal = "shield_use_journal.rs",
     slot_high = "slot_high.rs",

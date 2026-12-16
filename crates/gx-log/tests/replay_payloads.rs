@@ -459,7 +459,7 @@ fn target_lki_replays_body() {
         &mut live,
         &mut d,
         &mut (),
-        &push(FrameResolve::SIZE + 8 + Lki::SIZE, RESOLVE_KIND),
+        &push(FrameResolve::SIZE + set_tail::SETS + Lki::SIZE, RESOLVE_KIND),
         &[],
     )
     .unwrap();
@@ -467,7 +467,7 @@ fn target_lki_replays_body() {
     set(&mut live, &mut d, 16 + RESOLVE_OBJ, 4, u64::from(spell));
     set(&mut live, &mut d, t + set_tail::K, 1, 0);
     set(&mut live, &mut d, t + set_tail::LKI_N, 1, 1);
-    let entry = t + 8;
+    let entry = t + set_tail::SETS;
 
     let armed = check::arm();
     let mut rec = Record::new(live);

@@ -53,7 +53,7 @@ fn game() -> (Box<St>, Box<Dv>, usize, [ObjRef; 2]) {
             .with_c(frame_bytes(kind, size, 0))
     };
     em::<NoJournal>(&mut g, &mut d, push(16, 0)).unwrap();
-    let size = FrameResolve::SIZE + 8 + 2 * (s / 8);
+    let size = FrameResolve::SIZE + set_tail::SETS + 2 * (s / 8);
     em::<NoJournal>(&mut g, &mut d, push(size, RESOLVE_KIND)).unwrap();
     let t = 16 + FrameResolve::SIZE;
     set(&mut g, &mut d, t + set_tail::K, 1, 2);

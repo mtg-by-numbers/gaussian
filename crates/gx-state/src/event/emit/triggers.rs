@@ -375,6 +375,7 @@ mod group;
 mod group_lki;
 mod lki;
 mod restore;
+mod set_lki;
 mod source_lki;
 mod spill;
 mod sweep;

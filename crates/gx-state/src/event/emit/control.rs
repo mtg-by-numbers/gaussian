@@ -274,9 +274,20 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(EmitError::BadOperand(k));
         }
         let below = u16_at(self.frames, top + frame::BELOW);
+        // CR 608.2h: a `Resolve` frame frees the last-known images its set
+        // tail holds (`SetLki`) when it pops.
+        let held = self.frame_set_run(top, size);
+        let freed = if held == 0 {
+            None
+        } else {
+            Some(self.set_lki_free_save(held, k, ev.batch)?)
+        };
         self.save_frames(top, size, ev.batch)?;
         if let Some(f) = self.frames.get_mut(top..used) {
             f.fill(0);
+        }
+        if let Some(p) = freed {
+            self.set_lki_free_put(p);
         }
         self.control.used = top as u16;
         self.control.top = if below == frame::NONE_BELOW { 0 } else { below };

@@ -91,7 +91,7 @@ impl<B: MarkOps> Regions<'_, B> {
     /// Finds an LKI row for `img` with room for `hits` additional references,
     /// falling back to a free row when an existing matching row would exceed
     /// `u8::MAX - 1`.
-    fn group_lki_alloc(
+    pub(super) fn group_lki_alloc(
         &self,
         img: &[u8; Lki::SIZE],
         hits: usize,
@@ -207,6 +207,10 @@ impl<B: MarkOps> Regions<'_, B> {
         ev: &Event,
         payload: &[u16],
     ) -> Result<(ObjRef, Touched), EmitError> {
+        // The collecting set's images (`set_lki.rs`) share this kind's door.
+        if ev.kind == K::SetLki as u8 {
+            return self.fold_set_lki(ev, payload);
+        }
         let bad = EmitError::BadOperand(K::GroupLki);
         let words = payload.get(ev.a as usize..).ok_or(bad)?;
         let img = words_to_bytes::<{ Lki::SIZE }>(words).ok_or(bad)?;

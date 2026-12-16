@@ -451,7 +451,7 @@ impl<'a, B: MarkOps> Regions<'a, B> {
             K::TriggerPut => self.fold_trigger_put(ev),
             K::PendingLki => self.fold_pending_lki(ev, payload),
             K::TargetLki => self.fold_target_lki(ev, payload),
-            K::GroupLki => self.fold_group_lki(ev, payload),
+            K::GroupLki | K::SetLki => self.fold_group_lki(ev, payload),
             K::SourceLki => self.fold_source_lki(ev, payload),
             K::DelayedAdd => self.fold_delayed_add(ev, payload),
             K::DelayedEnd => self.fold_delayed_end(ev),

@@ -111,6 +111,7 @@ macro_rules! extra_fn {
                     pre(g, Event::new(K::TriggerPend, 1), &w[..n]);
                     Event::new(K::PendingLki, 1).with_c(0)
                 }
+                K::SetLki => Event::new(K::SetLki, 1).with_a(0).with_b(0).with_c(1),
                 K::TargetLki => Event::new(K::TargetLki, 1)
                     .with_a(0)
                     .with_b(objs[5])

@@ -115,6 +115,8 @@ impl<B: MarkOps> Regions<'_, B> {
                 .target_lki_tail()
                 .is_some_and(|t| t.obj == ev.b && (ev.c() as usize) < t.n),
             K::GroupLki => self.group_lki_resolves(ev),
+            // The holder is the innermost set tail; `a` is a payload offset.
+            K::SetLki => self.set_tail().is_some(),
             // `b` is the stack ability that takes the source's row; `a` is a
             // payload word offset (checked by the fold against
             // `payload.len()`), never an index.

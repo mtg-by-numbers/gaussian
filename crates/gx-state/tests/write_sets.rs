@@ -98,7 +98,7 @@ fn board() -> (Box<St>, Box<Dv>, [u32; 8]) {
         &mut g,
         &mut d,
         push(
-            FrameResolve::SIZE + 8 + 2 * (s / 8) + Lki::SIZE,
+            FrameResolve::SIZE + set_tail::SETS + 2 * (s / 8) + Lki::SIZE,
             RESOLVE_KIND,
         ),
         &[],
@@ -203,7 +203,7 @@ fn payload(k: K, out: &mut [u16; 64]) -> usize {
             out[..TRIG_LKI_WORDS].fill(7);
             TRIG_LKI_WORDS
         }
-        K::TargetLki | K::GroupLki | K::SourceLki => {
+        K::TargetLki | K::GroupLki | K::SourceLki | K::SetLki => {
             out[..TRIG_LKI_WORDS].fill(7);
             TRIG_LKI_WORDS
         }

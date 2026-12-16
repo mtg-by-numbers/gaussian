@@ -483,9 +483,12 @@ impl Exec<'_> {
         let (t, reg) = self.set_reg(g, a, pc, op)?;
         let zop = Self::imm(b);
         let cause = Cause::from_u8(Self::imm(c) as u8).ok_or(bad)?;
-        if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld) || Self::imm(c) > 0xff {
+        // Bit 8 of the cause operand: keep the members' last-known images
+        // (CR 608.2h, 400.7j), which `act::lki` captures before the batch.
+        if matches!(cause, Cause::Create | Cause::Cease | Cause::Meld) || Self::imm(c) > 0x1ff {
             return Err(bad);
         }
+        let capture = u64::from(Self::imm(c) >> 8 & 1);
         let by_library = (zop >> 8) as u8 == position::IN_LIBRARY_ORDER;
         let pos = match (zop >> 8) as u8 & !position::IN_LIBRARY_ORDER {
             // Engine point `top-position-goes-to-bottom` (CR 701.24g).
@@ -543,13 +546,14 @@ impl Exec<'_> {
         // The batch `act` takes next is the header's `batch_next` (peeked).
         let batch = u64::from(g.regions().header.batch_next);
         let i = Self::imm(a) as u64;
-        // Only `collect` and `batch` change: the head's `k`, `lki_n` and
-        // reserve byte stay as the first entry wrote them
+        // Only `collect`, `batch` and `capture` change: the head's `k` and
+        // `lki_n` stay as the first entry wrote them
         // (04-frame-resolve-sets.toml; CR 400.7, 608.2h).
         let sh = 8 * set_tail::COLLECT;
         let bb = 8 * set_tail::BATCH;
-        let keep = !((0xffu64 << sh) | (0xffff_ffffu64 << bb));
-        let head = (Self::word(g, t.at) & keep) | i << sh | batch << bb;
+        let cb = 8 * set_tail::CAPTURE;
+        let keep = !((0xffu64 << sh) | (0xffff_ffffu64 << bb) | (0xffu64 << cb));
+        let head = (Self::word(g, t.at) & keep) | i << sh | batch << bb | capture << cb;
         Self::put_word::<J, L, G>(g, d, log, t.at, head, pc)?;
         // A suspension leaves the collect set; the restart ends it. A
         // replacement that shuffles its object in draws from `chance`

@@ -50,13 +50,13 @@ fn resolve_frame_sizes_cover_both_tails() {
     gx_alloc::alone!();
     for (s, set) in [(640, 80), (1280, 160)] {
         assert_eq!(resolve_size(s, 0, 0), 56);
-        assert_eq!(resolve_size(s, 1, 0), 64 + set);
-        assert_eq!(resolve_size(s, 0, 1), 136);
-        assert_eq!(resolve_size(s, 1, 2), 64 + set + 144);
-        assert_eq!(resolve_size(s, 6, 8), 64 + 6 * set + 576);
+        assert_eq!(resolve_size(s, 1, 0), 72 + set);
+        assert_eq!(resolve_size(s, 0, 1), 144);
+        assert_eq!(resolve_size(s, 1, 2), 72 + set + 144);
+        assert_eq!(resolve_size(s, 6, 8), 72 + 6 * set + 576);
         assert_eq!(resolve_size(s, 6, 8) % 8, 0);
         // An LKI tail alone still carries the set-tail head (k = 0).
-        assert_eq!(resolve_size(s, 0, 8), 64 + 576);
+        assert_eq!(resolve_size(s, 0, 8), 72 + 576);
     }
 }
 

@@ -93,8 +93,8 @@ where
     if rows.is_empty() {
         return empty_batch::<J, L, G>((g, d, log), batch);
     }
-    if lki::watching(g, rows) {
-        return lki::with_snapshots(g, d, pcx, rows, |g, d, pcx, snaps| {
+    if lki::watching(g, rows, batch) {
+        return lki::with_snapshots(g, d, pcx, rows, batch, |g, d, pcx, snaps| {
             commit_body::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, snaps, pre, rare))
         });
     }

@@ -357,7 +357,7 @@ impl<'a> World<'a> {
     }
 
     fn push_resolve_frame(&mut self, obj: ObjRef, lki_n: usize) {
-        let size = FrameResolve::SIZE + if lki_n > 0 { 8 + Lki::SIZE * lki_n } else { 0 };
+        let size = FrameResolve::SIZE + if lki_n > 0 { set_tail::SETS + Lki::SIZE * lki_n } else { 0 };
         let push = Event::new(K::FramePush, 0)
             .with_a(NO_BODY)
             .with_c(frame_bytes(RESOLVE_KIND, size, 0));
