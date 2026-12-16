@@ -411,10 +411,37 @@ fn resolving<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // The resolving spell or ability (CR 608.2): where the choice is kept.
     let obj = cx.read(usize::from(at) + super::super::resolve::OBJ, 4) as u32;
+    // Engine point `resolving-choice-first-sticks` (debug builds only, CR
+    // 607.1c): an ability's choice is kept on its source, and a source that
+    // already holds one keeps it, so a later activation reads the first.
+    let obj = if gx_state::mutant::on("resolving-choice-first-sticks") {
+        let src = stack_source(cx, obj);
+        if src != 0 {
+            if crate::chosen::marks(cx.g, src).ty != 0 {
+                return Ok(());
+            }
+            src
+        } else {
+            obj
+        }
+    } else {
+        obj
+    };
     let b = cx.batch()?;
     let ev = Event::new(gx_state::event::EventKind::LinkSet, b)
         .with_a(obj)
         .with_b(u32::from(CHOSEN_TYPE_LINK) | u32::from(v) << 16);
     cx.emit_with(&ev, &[])?;
     Ok(())
+}
+
+/// The source of the ability on the stack as `obj` (0 for a spell).
+fn stack_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    obj: u32,
+) -> u32 {
+    let slots = &cx.g.regions().slots;
+    gx_state::store::resolve(slots, ObjRef::from_u32(obj))
+        .and_then(|si| slots.get(usize::from(si)))
+        .map_or(0, |s| s.stack_source)
 }
