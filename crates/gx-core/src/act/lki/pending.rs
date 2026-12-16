@@ -21,9 +21,9 @@ pub(super) type LkiWords = [u16; TRIG_LKI_WORDS + gx_state::facts::WORDS];
 /// 603.3, 608.2h, 702.33d).
 #[derive(Clone, Copy)]
 pub(in crate::act) struct PendingImage {
-    lki_words: LkiWords,
+    pub(super) lki_words: LkiWords,
     /// Whether the words carry the source's facts word (D-ARCH1).
-    facts: bool,
+    pub(super) facts: bool,
 }
 
 impl PendingImage {

@@ -38,8 +38,8 @@ use group::{GroupSnap, MAX_GROUP_SNAPS};
 
 mod pending;
 use pending::{
-    LkiWords, PendingImage, PendingSnaps, PendingStage, emit_pending_snaps, has_pending,
-    pack_pending_lki, pending_awaits_lki, record_pending,
+    PendingImage, PendingSnaps, PendingStage, emit_pending_snaps, has_pending, pack_pending_lki,
+    pending_awaits_lki, record_pending,
 };
 
 mod card;
@@ -63,6 +63,12 @@ use crate::replace::ReplError;
 /// Maximum stack abilities staged in one batch, one `Lki` row each: the most
 /// stack holders one batch stages, so a departure past it is a capacity stall.
 const MAX_SNAPS: usize = 24;
+
+/// Stack-ability rows staged in one batch: one per ability (and per paid object)
+/// awaiting a moved source, up to half the slots at eight seats. The images
+/// are kept once per moved source ([`MAX_SNAPS`]); a row past this count is a
+/// capacity stall, never a drop.
+const MAX_SNAP_ROWS: usize = gx_state::store::n8::S / 2;
 
 /// Byte offsets of `ChEntry.gen` and `ChEntry.changed` (derived dirty
 /// counters, zeroed in snapshots so LKI bytes are canonical).
@@ -262,9 +268,8 @@ pub(super) fn with_hosts<G: EmitStore + ?Sized>(
 #[derive(Clone, Copy)]
 pub(super) struct Snap {
     stack_obj: u32,
-    lki_words: LkiWords,
-    /// Whether the words carry the source's facts word (D-ARCH1).
-    facts: bool,
+    /// The index of the source's staged image, shared by every ability of it.
+    image: u8,
     /// Whether the image is of the object the ability's cost named, not its
     /// source (CR 602.2b, 608.2h): held in `pile`.
     paid: bool,
@@ -273,9 +278,26 @@ pub(super) struct Snap {
 impl Snap {
     const ZERO: Self = Self {
         stack_obj: 0,
-        lki_words: [0; gx_state::event::emit::TRIG_LKI_WORDS + gx_state::facts::WORDS],
-        facts: false,
+        image: 0,
         paid: false,
+    };
+}
+
+/// The stack abilities' staging: one image per moved source and one row per
+/// ability awaiting it (CR 113.7a, 608.2h).
+struct StackStage {
+    images: [PendingImage; MAX_SNAPS],
+    ni: usize,
+    rows: [Snap; MAX_SNAP_ROWS],
+    n: usize,
+}
+
+impl StackStage {
+    const NEW: Self = Self {
+        images: [PendingImage::ZERO; MAX_SNAPS],
+        ni: 0,
+        rows: [Snap::ZERO; MAX_SNAP_ROWS],
+        n: 0,
     };
 }
 
@@ -285,6 +307,7 @@ impl Snap {
 #[derive(Clone, Copy)]
 pub(super) struct Snaps<'a> {
     pub(super) stack: &'a [Snap],
+    pub(super) stack_images: &'a [PendingImage],
     pub(super) pending: PendingSnaps<'a>,
     pub(super) groups: &'a [GroupSnap],
     /// The innermost `Resolve` frame's object the targets belong to.
@@ -296,6 +319,7 @@ pub(super) struct Snaps<'a> {
 impl Snaps<'_> {
     pub(super) const EMPTY: Self = Self {
         stack: &[],
+        stack_images: &[],
         pending: PendingSnaps::EMPTY,
         groups: &[],
         target_obj: 0,
@@ -430,8 +454,9 @@ fn source_watching<G: EmitStore + ?Sized>(g: &mut G, rows: &[Event]) -> bool {
     (stack_has_group || pending_any) && group::group_watching(&r, stack, pending_any, rows)
 }
 
-/// Appends one staged image for every stack ability awaiting LKI for moving
-/// object `src`. Past `MAX_SNAPS` it is a capacity stall
+/// Appends one row for every stack ability awaiting LKI for moving object
+/// `src`, all naming one image of it. Only a count of distinct sources past
+/// `MAX_SNAPS`, or of rows past `MAX_SNAP_ROWS`, is a capacity stall
 /// ([`ReplError::Staging`]), never a silent drop of the rest.
 fn record_for(
     (slots, choices, bf): (
@@ -441,9 +466,16 @@ fn record_for(
     ),
     stack: &[u16],
     src: u32,
-    (lki_words, facts): (LkiWords, bool),
-    (snaps, n): (&mut [Snap; MAX_SNAPS], &mut usize),
+    image: PendingImage,
+    st: &mut StackStage,
 ) -> Result<(), ReplError> {
+    let StackStage {
+        images,
+        ni,
+        rows: snaps,
+        n,
+    } = st;
+    let mut at = None;
     for &ab_slot in stack {
         let Some(ab) = slots.get(usize::from(ab_slot)) else {
             continue;
@@ -467,11 +499,19 @@ fn record_for(
             {
                 continue;
             }
+            let idx = match at {
+                Some(i) => i,
+                None => {
+                    *images.get_mut(*ni).ok_or(ReplError::Staging)? = image;
+                    *ni += 1;
+                    *ni - 1
+                }
+            };
+            at = Some(idx);
             let dst = snaps.get_mut(*n).ok_or(ReplError::Staging)?;
             *dst = Snap {
                 stack_obj,
-                lki_words,
-                facts,
+                image: idx as u8,
                 paid,
             };
             *n += 1;
@@ -512,7 +552,7 @@ where
     G::Derived: Buffer,
 {
     pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-    let (mut snaps, mut n) = ([Snap::ZERO; MAX_SNAPS], 0usize);
+    let mut stack_stage = StackStage::NEW;
     let mut pending_stage = PendingStage::NEW;
     let (mut group_snaps, mut gn) = ([GroupSnap::ZERO; MAX_GROUP_SNAPS], 0usize);
     let (mut target_snaps, mut tn) = ([TargetSnap::ZERO; MAX_TARGETS], 0usize);
@@ -569,8 +609,8 @@ where
                         (r.slots, r.choices, r.n),
                         stack,
                         ev.a,
-                        (lki_words, facts),
-                        (&mut snaps, &mut n),
+                        PendingImage::new(lki_words, facts),
+                        &mut stack_stage,
                     )?;
                 }
                 if pending_any {
@@ -601,7 +641,8 @@ where
         }
     }
     let collected = Snaps {
-        stack: snaps.get(..n).unwrap_or(&[]),
+        stack: stack_stage.rows.get(..stack_stage.n).unwrap_or(&[]),
+        stack_images: stack_stage.images.get(..stack_stage.ni).unwrap_or(&[]),
         pending: pending_stage.view(),
         groups: group_snaps.get(..gn).unwrap_or(&[]),
         target_obj: tail.as_ref().map_or(0, |t| t.obj()),
@@ -636,22 +677,21 @@ pub(super) fn emit_snaps<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>
     batch: u16,
 ) -> Result<(), ActError> {
     for snap in snaps.stack {
+        let Some(img) = snaps.stack_images.get(usize::from(snap.image)) else {
+            continue;
+        };
         let ev = Event::new(K::SourceLki, batch)
             .with_b(snap.stack_obj)
             .with_cause(
-                if snap.facts {
+                if img.facts {
                     source_lki_cause::FACTS
                 } else {
                     0
                 } | if snap.paid { source_lki_cause::PAID } else { 0 },
             );
         let n = gx_state::event::emit::TRIG_LKI_WORDS
-            + if snap.facts {
-                gx_state::facts::WORDS
-            } else {
-                0
-            };
-        let words = snap.lki_words.get(..n).unwrap_or(&snap.lki_words);
+            + if img.facts { gx_state::facts::WORDS } else { 0 };
+        let words = img.lki_words.get(..n).unwrap_or(&img.lki_words);
         emit::<J, L, G>(g, d, log, &ev, words).map_err(|err| ActError::Emit { row: 0, err })?;
     }
     emit_pending_snaps::<J, L, G>(g, d, log, snaps.pending, batch)?;
