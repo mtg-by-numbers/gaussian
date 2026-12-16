@@ -1,0 +1,60 @@
+# Four seats. A real artificer (Oracle id add020f8-a6ae-4ce1-8d4e-f48f3fd14767) pays X and
+# exiles an artifact card with mana value X from its controller's graveyard as an activation
+# cost (CR 400.7j, 602.2b), then creates two token copies of the exiled card (CR 707.2). If
+# the exiled card leaves exile before the ability resolves, the copy effect uses the card's
+# last-known values from exile (CR 608.2h) and still creates two copies of that card.
+scenario a-real-exiled-cost-card-copied-after-leaving-exile-uses-last-known-values
+cites 608.2h 400.7j
+source cr-rule 608.2h
+seats 4
+format commander
+tag activated cost exile lki token copy oracle multiplayer
+def "Relic Forger" oracle add020f8-a6ae-4ce1-8d4e-f48f3fd14767
+def "Tin Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+
+[setup]
+card p1 battlefield "Relic Forger" as @forger
+card p1 graveyard "Tin Myr" as @myr
+mana p1 {2}
+await-copy @copy1 @myr
+await-copy @copy2 @myr
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @forger ability 1
+p1 choose 2
+p1 choose @myr
+
+[expect]
+zone @myr exile
+count p1 stack 1
+
+# The exiled card leaves exile before the activated ability resolves (CR 608.2h).
+[actions]
+p1 op MOVE @myr graveyard
+
+[expect]
+zone @myr graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @myr graveyard
+count p1 stack 0
+tokens p1 2 artifact
+tokens p1 2 creature
+has-type @copy1 artifact
+has-type @copy1 creature
+stats @copy1 2 1
+stats @copy2 2 1
+count p1 battlefield 3

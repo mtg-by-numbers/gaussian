@@ -80,7 +80,10 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
             filter(objects, seen)
         }
         Effect::CreateTokenCopies(k) => {
-            obj_ref(k.of, seen);
+            match k.of {
+                ObjRef::Paid(p) if p < 8 => seen.paid_held.1 |= 1 << p,
+                o => obj_ref(o, seen),
+            }
             player_ref(k.who, seen);
             value(&k.count, seen);
         }
@@ -181,7 +184,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
                 obj_ref(ObjRef::Target(i), seen);
             }
             match &d.hold {
-                Some(ObjSet::One(ObjRef::Paid(k))) if *k < 8 => seen.paid_held |= 1 << k,
+                Some(ObjSet::One(ObjRef::Paid(k))) if *k < 8 => seen.paid_held.0 |= 1 << k,
                 Some(s) => obj_set(s, seen),
                 None => {}
             }
