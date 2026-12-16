@@ -16,28 +16,31 @@ use gx_front::lower::cache;
 
 use super::{Cand, Facts, Stock};
 
-/// Where the stock of the current sources sits in release directory `dir`.
-pub fn path(dir: &Path) -> PathBuf {
+/// Cache key covering release hashes, lowering/compiler sources, picker, and legality reader.
+pub fn cache_key() -> String {
     let picker = concat!(
         include_str!("../standins.rs"),
+        include_str!("index.rs"),
         include_str!("stock_cache.rs")
     );
-    let key = crate::real_cmdr::lists_cache_key_for(
+    crate::real_cmdr::lists_cache_key_for(
         &cache::key(),
         gx_compile::COMPILE_SOURCES,
         picker,
         include_str!("../../real.rs"),
-    );
-    gx_front::ogram::cache_dir(dir).join(format!("standins-{key}.tsv"))
+    )
+}
+
+/// Where the stock of the current sources sits in release directory `dir`.
+pub fn path(dir: &Path) -> PathBuf {
+    gx_front::ogram::cache_dir(dir).join(format!("standins-{}.tsv", cache_key()))
 }
 
 /// The stock in `bytes`, or `None` when the seal or a line does not hold.
 pub fn parse(bytes: &[u8]) -> Option<Stock> {
     let text = core::str::from_utf8(cache::unseal(bytes)?).ok()?;
-    let mut stock = Stock {
-        cands: Vec::new(),
-        facts: BTreeMap::new(),
-    };
+    let mut cands = Vec::new();
+    let mut facts = BTreeMap::new();
     for line in text.lines() {
         let mut f = line.split('\t');
         let kind = f.next()?;
@@ -57,11 +60,11 @@ pub fn parse(bytes: &[u8]) -> Option<Stock> {
                     role,
                     avoid: bit(0),
                 };
-                stock.facts.insert(id, x);
+                facts.insert(id, x);
             }
             "C" => {
                 let produces = num()?.try_into().ok()?;
-                stock.cands.push(Cand {
+                cands.push(Cand {
                     id,
                     name: f.next()?.to_owned(),
                     primary,
@@ -82,7 +85,7 @@ pub fn parse(bytes: &[u8]) -> Option<Stock> {
             return None;
         }
     }
-    Some(stock)
+    Some(Stock::from_parts(cands, facts))
 }
 
 /// A primary type outside the table.
@@ -164,10 +167,7 @@ mod tests {
             role: 512,
             avoid: false,
         };
-        let stock = Stock {
-            cands: vec![cand],
-            facts: BTreeMap::from([("b".to_owned(), facts)]),
-        };
+        let stock = Stock::from_parts(vec![cand], BTreeMap::from([("b".to_owned(), facts)]));
         let mut file = cache::seal_owned(render(&stock).expect("plain names"));
         let back = parse(&file).expect("reads back");
         assert_eq!(format!("{:?}", back.cands), format!("{:?}", stock.cands));

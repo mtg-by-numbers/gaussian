@@ -68,6 +68,8 @@ pub struct Pool {
     index: Index,
     /// One slot per index entry, filled on first access (`None`: unreadable).
     slots: Vec<OnceLock<Option<lower::Lowered>>>,
+    /// Cached refusal reasons per index entry (`empty` = compiles & linkable).
+    reasons_cache: Vec<OnceLock<Vec<String>>>,
     /// Every pool card's front-end refusal kinds, empty when it lowers.
     verdicts: BTreeMap<String, Vec<String>>,
     /// Legality status codes by Oracle id ([`ogram::Release::legalities`]).
@@ -92,10 +94,13 @@ impl Pool {
         let verdicts = lower::verdicts(&rel).map_err(|e| broken(&e))?;
         let mut legal = rel.legalities().map_err(|e| broken(&e))?;
         legal.retain(|id, _| verdicts.contains_key(id));
-        let slots = (0..index.len()).map(|_| OnceLock::new()).collect();
+        let n = index.len();
+        let slots = (0..n).map(|_| OnceLock::new()).collect();
+        let reasons_cache = (0..n).map(|_| OnceLock::new()).collect();
         Ok(Pool {
             index,
             slots,
+            reasons_cache,
             verdicts,
             legal,
             dir,
@@ -133,6 +138,17 @@ impl Pool {
                 }
             }
         }
+    }
+
+    /// Lowers every unset card in `lines` in one sequential pass over the cache.
+    pub fn prefill<'a>(&self, lines: impl IntoIterator<Item = &'a str>) {
+        let mut pos: Vec<usize> = lines
+            .into_iter()
+            .filter_map(|l| self.resolve(l).and_then(|id| self.position(id)))
+            .collect();
+        pos.sort_unstable();
+        pos.dedup();
+        self.fill(pos);
     }
 
     /// The release's dungeon cards, from outside the game (CR 701.49a, 701.49d):
@@ -179,18 +195,22 @@ impl Pool {
     /// [`ABSENT`].
     pub fn reasons(&self, oracle_id: &str) -> Vec<String> {
         if let Some(i) = self.position(oracle_id) {
-            let Some(l) = self.lowered(i) else {
-                return vec![UNREADABLE.to_owned()];
-            };
-            // CR 712.1, 701.42a: a melded card is no card of a deck.
-            if l.is_meld_result() {
-                return vec![MELD_RESULT.to_owned()];
-            }
-            let st = gx_compile::filter::Subtypes::default();
-            return gx_compile::layout::compile(&l.card, &st)
-                .err()
-                .into_iter()
-                .collect();
+            return self.reasons_cache[i]
+                .get_or_init(|| {
+                    let Some(l) = self.lowered(i) else {
+                        return vec![UNREADABLE.to_owned()];
+                    };
+                    // CR 712.1, 701.42a: a melded card is no card of a deck.
+                    if l.is_meld_result() {
+                        return vec![MELD_RESULT.to_owned()];
+                    }
+                    let st = gx_compile::filter::Subtypes::default();
+                    gx_compile::layout::compile(&l.card, &st)
+                        .err()
+                        .into_iter()
+                        .collect()
+                })
+                .clone();
         }
         match self.verdicts.get(oracle_id) {
             Some(ks) if !ks.is_empty() => ks.clone(),

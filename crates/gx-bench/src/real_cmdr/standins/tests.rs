@@ -53,8 +53,8 @@ fn classifies_functional_roles_and_avoids_hate_and_parasitic_tribal() {
 
 #[test]
 fn pick_prefers_clean_role_matched_stand_in_over_lower_uuid_hate_or_wrong_role() {
-    let stock = Stock {
-        cands: vec![
+    let stock = Stock::from_parts(
+        vec![
             // Lowest UUID: symmetrical hate enchantment at exact MV 3
             cand("0001-hate", 5, 3, 0b10000, 0, true),
             // Next lowest UUID: Aura enchantment at exact MV 3
@@ -66,8 +66,8 @@ fn pick_prefers_clean_role_matched_stand_in_over_lower_uuid_hate_or_wrong_role()
             // 2MV targeted removal instant
             cand("0005-removal", 6, 2, 0b00001, role::REMOVAL, false),
         ],
-        facts: BTreeMap::new(),
-    };
+        BTreeMap::new(),
+    );
     let used = BTreeSet::new();
 
     // Non-Aura 3MV enchantment avoids hate (0001) and Aura (0002) -> picks 0003.
@@ -99,10 +99,10 @@ fn pick_prefers_clean_role_matched_stand_in_over_lower_uuid_hate_or_wrong_role()
 
 #[test]
 fn pick_falls_back_to_avoid_candidate_when_no_clean_alternative_exists() {
-    let stock = Stock {
-        cands: vec![cand("0001-only-option", 1, 3, 0b00111, 0, true)],
-        facts: BTreeMap::new(),
-    };
+    let stock = Stock::from_parts(
+        vec![cand("0001-only-option", 1, 3, 0b00111, 0, true)],
+        BTreeMap::new(),
+    );
     let used = BTreeSet::new();
     let want = Facts {
         primary: Some(1),
