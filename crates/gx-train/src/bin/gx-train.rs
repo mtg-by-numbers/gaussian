@@ -46,8 +46,8 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
   --card-rows N[,M]  card tables: N object rows, M option rows (N/4); needs a rows/4
                      corpus (0, mlp only)
   --name NAME        the net's name (the file's stem)
-  --cache DIR        the dense corpus cache (target/gx-train/cache)
-  --no-cache         read cold, write no cache
+  --cache DIR        opt in to the dense corpus cache (off by default; streaming is faster)
+  --no-cache         read cold, write no cache (default)
   --seed N           initial weights and shuffle (1)
   --epochs N         passes over the training samples (8 for mlp, 4 for attn)
   --float-epochs N   the first N train the float pass, the rest the integer net (4, mlp)
@@ -130,7 +130,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         wd_set: false,
         out: PathBuf::new(),
         name: None,
-        cache: Some(PathBuf::from("target/gx-train/cache")),
+        cache: None,
         files: Vec::new(),
         eval_files: Vec::new(),
         cards_fixed: false,
