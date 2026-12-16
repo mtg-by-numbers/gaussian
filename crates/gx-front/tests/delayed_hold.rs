@@ -366,3 +366,118 @@ fn the_token_a_populate_made_is_held() {
     assert!(matches!(d.hold, Some(ObjSet::Created(_))), "{:?}", d.hold);
     assert!(d.once, "{d:?}");
 }
+
+/// CR 700.2a, 603.7a, 603.7c: a modal option with an exile and delayed return
+/// lowers its own mode body (both plain next-end-step return and held arrival).
+#[test]
+fn a_modal_option_exile_and_delayed_return_lowers() {
+    let opt = |ret: &str| {
+        format!(
+            r#"{{"announcement":{{"modes":null,"targets":[{TARGET}]}},"body":{{"instructions":[{},{ret}]}},"requires":null,"weight":1}}"#,
+            exile_target()
+        )
+    };
+    let ret_you = delayed(
+        ANY,
+        &[r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"Move","args":{
+            "destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},
+            "controller":{"Player":{"kind":"AbilityController"}}}},"objects":{"kind":"InZone","args":{"objects":
+            {"kind":"Transition","args":{"phase":"After","result":0}},"zone":"Exile"}},"qualifiers":[]}}}}"#
+            .to_owned()],
+    );
+    let spell = parse(
+        format!(
+        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":{{"budget":null,
+        "count":{{"maximum":{{"kind":"Constant","args":1}},"minimum":{{"kind":"Constant","args":1}}}},
+        "mechanism":{{"Announced":{{"chooser":"Controller","method":"PlayerChoice"}}}},
+        "options":[{},{}],
+        "rules":{{"acceptance":"Required","availability":"Any","repetition":"OnceEach","surcharge":null,"targets":"MayShare"}}}},
+        "targets":[]}},"body":{{"instructions":[]}}}}}}"#,
+        opt(&return_exiled()),
+        opt(&ret_you)
+    )
+    .as_bytes())
+    .expect("json");
+    let Ability::Spell(body) = ability::ability(&spell).expect("modal exile+return lowers") else {
+        panic!("not a spell");
+    };
+    let [Effect::Modal(m)] = body.effects.as_slice() else {
+        panic!("{:?}", body.effects);
+    };
+    assert!(matches!(
+        m.modes[0].1.as_slice(),
+        [Effect::Move(..), Effect::ReturnAtNextEndStep { set: ObjSet::Moved(0), under_owner: true }]
+    ), "{:?}", m.modes[0].1);
+    assert!(matches!(
+        m.modes[1].1.as_slice(),
+        [Effect::Move(..), Effect::DelayedTrigger(d)] if d.hold == Some(ObjSet::Moved(0))
+    ), "{:?}", m.modes[1].1);
+}
+
+/// CR 603.7c, 400.7, 608.2c: a search put onto the battlefield followed by a
+/// delayed trigger on `Result(After)` holds that moved set, and a graveyard-to-
+/// battlefield `Move` followed by a delayed sacrifice on `Transition(After)`
+/// holds the entered permanents as `Created`.
+#[test]
+fn search_put_and_zone_put_delayed_triggers_hold_what_entered() {
+    let search = r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Search","args":{
+        "also":[],"choices":[{"constraints":[],"count":{"UpTo":{"kind":"Constant","args":1}},
+        "filter":{"kind":"CardType","args":"Creature"}}],"either":false,
+        "library_owner":{"kind":"AbilityController"},"outside":false,
+        "searcher":{"kind":"AbilityController"},"top":null}}}}"#;
+    let put_sel = r#"{"kind":"Effect","args":{"result":1,"operation":{"kind":"Move","args":{
+        "destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},
+        "controller":{"Player":{"kind":"AbilityController"}}}},
+        "objects":{"kind":"Selected","args":0},"qualifiers":[]}}}}"#;
+    let exile_found = delayed(
+        ANY,
+        &[r#"{"kind":"Effect","args":{"result":4294967295,"operation":{"kind":"Move","args":{
+            "destination":{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}},
+            "objects":{"kind":"One","args":{"kind":"Result","args":{"index":0,"phase":"After","result":1}}},
+            "qualifiers":[]}}}}"#
+            .to_owned()],
+    );
+    let spell = parse(
+        format!(
+        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[]}},
+        "body":{{"instructions":[{search},{put_sel},{exile_found}]}}}}}}"#
+    )
+    .as_bytes())
+    .expect("json");
+    let Ability::Spell(body) = ability::ability(&spell).expect("search+put+delayed lowers") else {
+        panic!("not a spell");
+    };
+    let Some(Effect::DelayedTrigger(d)) = body.effects.last() else {
+        panic!("{:?}", body.effects);
+    };
+    assert_eq!(d.hold, Some(ObjSet::Moved(1)), "{:?}", body.effects);
+
+    let put_gy = r#"{"kind":"Effect","args":{"result":0,"operation":{"kind":"Move","args":{
+        "destination":{"Battlefield":{"arrival":{"controller":null,"counters":[],"states":[],"tapped":false},
+        "controller":{"Player":{"kind":"AbilityController"}}}},
+        "objects":{"kind":"Zone","args":{"filter":{"kind":"CardType","args":"Creature"},"kind":"Card",
+        "scope":{"Players":{"players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Graveyard"}}}},
+        "qualifiers":[]}}}}"#;
+    let sac_entered = delayed(
+        ANY,
+        &[format!(
+            r#"{{"kind":"Effect","args":{{"result":4294967295,"operation":{{"kind":"Sacrifice","args":{{
+            "choose":null,"objects":{{"kind":"Transition","args":{{"phase":"After","result":0}}}},
+            "players":{YOU}}}}}}}}}"#
+        )],
+    );
+    let spell2 = parse(
+        format!(
+        r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[]}},
+        "body":{{"instructions":[{put_gy},{sac_entered}]}}}}}}"#
+    )
+    .as_bytes())
+    .expect("json");
+    let Ability::Spell(body2) = ability::ability(&spell2).expect("zone put+delayed lowers") else {
+        panic!("not a spell");
+    };
+    let Some(Effect::DelayedTrigger(d2)) = body2.effects.last() else {
+        panic!("{:?}", body2.effects);
+    };
+    assert_eq!(d2.hold, Some(ObjSet::Created(0)), "{:?}", body2.effects);
+}
