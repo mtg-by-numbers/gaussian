@@ -507,7 +507,8 @@ impl Row {
             |f: &gx_prog::filter::Filter| f.reads_damage_pair() || f.reads_damage_seats_any();
         let ts = |v: &[spell::Target]| v.iter().any(|t| reads(&t.filter));
         let cond = |c: &spell::Cond| reads(&c.filter);
-        ts(&self.targets)
+        self.repl_filters.iter().any(reads)
+            || ts(&self.targets)
             || routine_reads_damage(&self.words)
             || self
                 .abilities

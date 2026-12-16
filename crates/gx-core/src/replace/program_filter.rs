@@ -180,5 +180,10 @@ fn object_ok<G: EmitStore + ?Sized>(
         (si, fx.controller),
     );
     crate::facts::fill_turn_history_opt(&mut c, f, &r, Some(si));
+    // CR 120.3: "dealt damage by this permanent this turn" reads the pair row.
+    // Wrong engine (scenario mutant `ReplDamagePairUnfilled`): the pair is never read.
+    if !gx_state::mutant::on("repl-damage-pair-unfilled") {
+        crate::facts::fill_damage_pair(&mut c, f, &r, fx, v);
+    }
     pf::test(f, &c, fx)
 }

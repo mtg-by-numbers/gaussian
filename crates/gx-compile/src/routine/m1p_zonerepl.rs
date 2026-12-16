@@ -96,6 +96,14 @@ fn opponent_creature(f: &Filter) -> bool {
     ])
 }
 
+/// "A creature dealt damage by this permanent this turn", as the front lowers it.
+fn dealt_by_source_creature(f: &Filter) -> bool {
+    *f == Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::WasDealtDamageBy(ObjRef::Source),
+    ])
+}
+
 /// "An instant or sorcery card, not a token", as the front lowers it.
 fn spell_card(f: &Filter) -> bool {
     *f == Filter::AllOf(vec![
@@ -133,7 +141,11 @@ fn opponent_owned_off_battlefield_creature(f: &Filter) -> bool {
 /// (`ANY`), a creature an opponent controls ([`filter::OPPONENT_CREATURE`]),
 /// or a nontoken creature an opponent owns
 /// ([`filter::OPPONENT_OWNED_NONTOKEN_CREATURE`]).
-fn dies_instead(objects: &Filter, to: &Destination) -> Result<(u16, u16, u16), Refusal> {
+fn dies_instead(
+    objects: &Filter,
+    to: &Destination,
+    pf: &mut ProgFilters<'_>,
+) -> Result<(u16, u16, u16), Refusal> {
     if *to != Destination::Exile {
         return Err("engine:zonerepl dies destination".into());
     }
@@ -142,6 +154,9 @@ fn dies_instead(objects: &Filter, to: &Destination) -> Result<(u16, u16, u16), R
         Filter::Any => filter::ANY,
         f if opponent_creature(f) => filter::OPPONENT_CREATURE,
         f if opponent_owned_nontoken_creature(f) => filter::OPPONENT_OWNED_NONTOKEN_CREATURE,
+        // "A creature dealt damage by this permanent this turn" (CR 120.3): a
+        // row of the card's filters, read on the object as it dies.
+        f if dealt_by_source_creature(f) => pf.code(f)?,
         _ => return Err("engine:zonerepl dies objects".into()),
     };
     let affected = if crate::toggle::on("dies-instead-any-object") {
@@ -194,7 +209,7 @@ fn def(r: &Repl, pf: &mut ProgFilters<'_>) -> Result<ReplDef, Refusal> {
             }
             (zq, routine::code(routine::REDIRECT, EXILE), affected)
         }
-        Repl::DiesInstead { objects, to } => dies_instead(objects, to)?,
+        Repl::DiesInstead { objects, to } => dies_instead(objects, to, pf)?,
         Repl::SelfToLibraryShuffled { reveal } => (
             GRAVEYARD,
             routine::code(

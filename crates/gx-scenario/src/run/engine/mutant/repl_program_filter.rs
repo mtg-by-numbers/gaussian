@@ -28,6 +28,9 @@ group! {
     /// An entering object that copies a permanent with copy exceptions is read without them,
     /// so an added type, subtype or colour is lost (wrong, CR 707.9b, 707.9d, 614.12).
     ReplEnteringReadDropsExceptions,
+    /// A replacement's filter that asks "dealt damage by this permanent this turn"
+    /// is tested without the damage pair, so no object ever passes it (wrong, CR 120.3, 614.1a).
+    ReplDamagePairUnfilled,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -38,6 +41,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReplEnteringReadPrinted, "repl-entering-read-printed"),
     (M::ReplEnteringReadIgnoresCopy, "repl-entering-read-ignores-copy"),
     (M::ReplEnteringReadDropsExceptions, "repl-entering-read-drops-exceptions"),
+    (M::ReplDamagePairUnfilled, "repl-damage-pair-unfilled"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -94,6 +98,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-artifact-that-enters-as-a-copy-of-a-copy-of-a-made-creature-enters-tapped",
         ],
     ),
+    (
+        M::ReplDamagePairUnfilled,
+        &["614.1a"],
+        &["a-real-creature-exiles-what-it-damaged-this-turn-that-would-die"],
+    ),
 ];
 
 /// The module each mutation breaks.
@@ -115,6 +124,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReplEnteringReadPrinted, "gx-core::act::entering::grant"),
     (M::ReplEnteringReadIgnoresCopy, "gx-core::act::entering::copying"),
     (M::ReplEnteringReadDropsExceptions, "gx-core::act::entering::grant"),
+    (M::ReplDamagePairUnfilled, "gx-core::replace::program_filter"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is

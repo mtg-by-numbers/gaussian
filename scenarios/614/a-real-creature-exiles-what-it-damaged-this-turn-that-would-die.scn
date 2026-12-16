@@ -1,0 +1,35 @@
+# Four seats. A real creature (Oracle id f895ec2e-7481-4280-a5c0-38b58c440faf)
+# makes a creature that it dealt damage to this turn go to exile instead of the
+# graveyard when it would die. The victim took 1 from its ability, then lethal damage
+# from another creature: exiled. A creature it never damaged, killed the same
+# way, goes to the graveyard (CR 614.1a, 700.4, 120.3).
+scenario a-real-creature-exiles-what-it-damaged-this-turn-that-would-die
+cites 614.1a
+source cr-rule 614.1a
+seats 4
+format commander
+tag replace damage exile oracle
+def "Stand-in Pyromancer" oracle f895ec2e-7481-4280-a5c0-38b58c440faf
+def "Ember Drake" oracle c0ce54a1-14a1-45f3-91d0-c57b581afc63
+
+[setup]
+card p1 battlefield "Stand-in Pyromancer" as @pyro
+card p3 battlefield "Ember Drake" as @victim
+card p4 battlefield "Ember Drake" as @bystander
+card p2 battlefield "Ember Drake" as @killer
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @pyro target @victim
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p2 op DEAL_DAMAGE @killer @bystander 9
+p2 op DEAL_DAMAGE @killer @victim 9
+p1 pass
+
+[expect]
+zone @bystander graveyard
+zone @victim exile

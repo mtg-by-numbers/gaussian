@@ -286,12 +286,12 @@ pub const SITES: &[Row] = &[
         facts: &[Counters, Attached, Defender, Chosen],
     },
     // The replacement probe reads no attachment (`ProgFilters::code`) and no
-    // combat state; the entry's choice is filled (`program_filter::row`).
+    // combat state; the entry's choice and the damage pair are filled (`program_filter`).
     Row {
         name: "replacement",
         site: Site::Other,
         fills: fills::REPLACEMENT,
-        facts: &[Counters, Chosen],
+        facts: &[Counters, Chosen, Mark],
     },
     // A replacement's departed damage source, a cost modifier's spell, a
     // play-from-the-top permission and a protection quality fill the entry

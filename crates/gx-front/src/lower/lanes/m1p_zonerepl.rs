@@ -231,8 +231,13 @@ fn dies_instead(x: &Value, from: &Value, objects: Filter, ins: &[Value]) -> Opti
         Filter::Owner(Relation::Opponent),
         Filter::Not(Box::new(Filter::Token)),
     ]);
+    let dealt_damage_by_source = Filter::AllOf(vec![
+        Filter::Type(CardType::Creature),
+        Filter::WasDealtDamageBy(ObjRef::Source),
+    ]);
     let known = objects == Filter::SameObject(ObjRef::Source)
         || objects == Filter::Any
+        || objects == dealt_damage_by_source
         || objects == opponent_creature
         || objects == opponent_owned_nontoken_creature;
     (field(x, "active").str() == Some("Battlefield")
