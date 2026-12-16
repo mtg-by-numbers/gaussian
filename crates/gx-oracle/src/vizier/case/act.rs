@@ -285,6 +285,9 @@ impl Reader<'_> {
     }
 
     fn choose(&self, by: usize, rest: &[Tok], s: &Stmt) -> Result<Act, Refusal> {
+        if let Some(named) = self.choose_named(by, rest, s) {
+            return named;
+        }
         match rest {
             // `choose for $anchor choice N = VALUE`: one value or a pick list.
             [

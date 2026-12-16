@@ -328,3 +328,62 @@ fn a_dread_pick_of_the_sole_library_card_is_taken_once() {
     // A card nobody manifested is no pick.
     assert_eq!(run(&state, "A cast $spell;\nA choose for $spell choice 0 = $spell;").0, Code::Illegal);
 }
+
+/// A card with dredge 3 (CR 702.52a).
+const DREDGER: &str = "64446130-46d0-4129-a718-ed6a04218100";
+
+#[test]
+fn a_boolean_answers_an_optional_dredge() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "turn {{ number = 2; active = A; phase = beginning; step = upkeep; upcoming = [B, A]; }}\n\
+         card oracle \"{DREDGER}\" as $dredge {{ owner = A; zone = graveyard; }}\n\
+         zone A.library bottom_to_top {{ card oracle \"{FILLER}\" as $c0; \
+             card oracle \"{FILLER}\" as $c1; card oracle \"{FILLER}\" as $c2; \
+             card oracle \"{FILLER}\" as $top; }}"
+    );
+    let go = |answer: &str| {
+        run(&state, &format!("A pass priority;\nB pass priority;\nA choose for $dredge choice 0 = {answer};"))
+    };
+    // `true` dredges: the card returns and the top three are milled (CR 702.52a).
+    let (code, out) = go("true");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$dredge.zone = A.hand", "$top.zone = A.graveyard", "$c0.zone = A.library"]);
+    // `false` declines: the draw is the top card and the dredge card stays.
+    let (code, out) = go("false");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$dredge.zone = A.graveyard", "$top.zone = A.hand"]);
+}
+
+/// A creature whose entry deals 5 damage divided among up to three targets.
+const DIVIDER: &str = "699bc130-2f1f-4bc8-a25f-9329e40efbb1";
+/// A 1-toughness creature.
+const SMALL: &str = "b40c5f3e-7080-4828-9215-79727c7a911f";
+
+#[test]
+fn a_division_names_the_targets_and_their_shares_of_a_trigger() {
+    if !have_release() {
+        return;
+    }
+    let state = format!(
+        "turn {{ number = 2; active = A; phase = precombat_main; step = none; upcoming = [B, A]; }}\n\
+         mana A = {{ red: 4, colorless: 12 }};\n\
+         card oracle \"{DIVIDER}\" as $subject {{ owner = A; zone = hand; }}\n\
+         card oracle \"{SMALL}\" as $small {{ owner = B; controller = B; zone = battlefield; }}"
+    );
+    let go = |split: &str| {
+        run(&state, &format!("A cast $subject;\nA choose for $subject choice 0 = division {split};\nA pass priority;\nB pass priority;"))
+    };
+    // The share goes to the target named (CR 601.2d, 603.3d, 120.3).
+    let (code, out) = go("[$small: 2, B: 3]");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$small.zone = B.graveyard", "B.life = 17"]);
+    // Shares that do not total the divided amount are no answer.
+    assert_eq!(go("[$small: 1, B: 3]").0, Code::Illegal);
+    // No target takes the whole division.
+    let (code, out) = go("[]");
+    assert_eq!(code, Code::Legal, "{out}");
+    has(&out, &["$small.zone = battlefield", "B.life = 20"]);
+}

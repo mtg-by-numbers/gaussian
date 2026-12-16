@@ -40,8 +40,24 @@ fn numbering(p: &PendingChoice) -> Numbering {
     }
 }
 
-/// The engine's answer to a fixture's `true`/`false` at an option list: the
-/// first arm is `true`, the second `false` (`ChooseOne`, CR 608.2d).
+/// The engine's answer to a fixture's `true`/`false` at an optional
+/// replacement that offers a decline code (`DECLINE` | entry, a dredge,
+/// CR 702.52a, 616.1): `true` applies the first entry, `false` declines.
+fn replacement_answer(p: &PendingChoice, word: &str) -> Option<u32> {
+    const DECLINE: u32 = 0x8000;
+    if p.topic != "replacement" {
+        return None;
+    }
+    let declines = |c: &&u32| **c & DECLINE != 0;
+    if word.eq_ignore_ascii_case("true") {
+        p.choices.iter().find(|c| !declines(c)).copied()
+    } else if word.eq_ignore_ascii_case("false") {
+        p.choices.iter().find(declines).copied()
+    } else {
+        None
+    }
+}
+
 /// Whether the decision is an object pick list (not a yes/no or an option).
 fn is_pick_list(p: &PendingChoice) -> bool {
     matches!(p.topic, "permanent" | "hand" | "library")
@@ -52,6 +68,8 @@ fn three_way(p: &PendingChoice) -> bool {
     p.ckind == Some(crate::run::engine::ckind::OPTION) && p.choices == [0, 1, 2]
 }
 
+/// The engine's answer to a fixture's `true`/`false` at an option list: the
+/// first arm is `true`, the second `false` (`ChooseOne`, CR 608.2d).
 fn option_answer(p: &PendingChoice, word: &str) -> Option<i64> {
     if p.ckind != Some(crate::run::engine::ckind::OPTION) {
         return None;
@@ -115,6 +133,9 @@ impl Driver<'_> {
             }
             if let Some(i) = option_answer(&p, word) {
                 return self.apply(by, Verb::Choose, vec![Arg::Int(i)]);
+            }
+            if let Some(c) = replacement_answer(&p, word) {
+                return self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(c))]);
             }
             // An optional pick ("you may discard a card") is one pick list
             // with `DONE`: `false` is `DONE`, `true` leaves the pick to the
