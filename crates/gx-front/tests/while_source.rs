@@ -80,3 +80,22 @@ fn real_cards_lower_or_keep_the_refusal() {
         );
     }
 }
+
+/// "For as long as you control the source" lowers to its own duration; another
+/// player's control, or another object, stays refused (CR 611.2b, 800.4a).
+#[test]
+fn you_controlling_the_source_lowers_to_its_own_duration() {
+    let ok = r#"{"WhileControlled":{"object":{"kind":"Source"},"player":{"kind":"AbilityController"}}}"#;
+    let r = effect(&grant(ok));
+    let Ok(Effect::Continuous(Continuous { duration, .. })) = r else {
+        panic!("lowers: {r:?}");
+    };
+    assert_eq!(duration, Duration::WhileYouControlSource);
+    for d in [
+        r#"{"WhileControlled":{"object":{"kind":"Target"},"player":{"kind":"AbilityController"}}}"#,
+        r#"{"WhileControlled":{"object":{"kind":"Source"},"player":{"kind":"Target"}}}"#,
+        r#"{"WhileControlled":null}"#,
+    ] {
+        assert!(effect(&grant(d)).is_err(), "{d}");
+    }
+}

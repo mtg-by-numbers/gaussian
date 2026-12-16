@@ -1,0 +1,88 @@
+# A real legendary creature (Oracle id 44581d4f-746b-43b8-a34d-16dc383ab70e) whose
+# enters trigger gains control of a target creature or planeswalker for as long
+# as its controller controls it. Four seats; p2's creature is Oracle id
+# 52e439d0-a263-4d53-9ae3-fa1f8aa8293e.
+# A second copy, p3's, takes the first copy; p1 no longer controls its source, so
+# the effect ends and the creature is p2's again at once, though the source
+# stays on the battlefield (CR 611.2b, 613.1b).
+scenario a-real-control-effect-for-as-long-as-you-control-its-source-ends-when-it-changes-hands
+cites 611.2b 613.1b
+source cr-rule 611.2b
+seats 4
+format commander
+tag effect control layers multiplayer oracle
+def "Dusk Warden" oracle 44581d4f-746b-43b8-a34d-16dc383ab70e
+def "Fire Pup" oracle 52e439d0-a263-4d53-9ae3-fa1f8aa8293e
+def "Blue Isle" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Black Fen" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Dusk Twin" oracle 44581d4f-746b-43b8-a34d-16dc383ab70e
+
+[setup]
+card p1 hand "Dusk Warden" as @src
+mana p1 {4}{U}{B}
+card p3 hand "Dusk Twin" as @twin
+card p3 battlefield "Blue Isle" as @isle1
+card p3 battlefield "Blue Isle" as @isle2
+card p3 battlefield "Blue Isle" as @isle3
+card p3 battlefield "Blue Isle" as @isle4
+card p3 battlefield "Blue Isle" as @isle5
+card p3 battlefield "Black Fen" as @fen
+card p2 battlefield "Fire Pup" as @pup
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @src
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @src battlefield
+decision p1 choose
+offered target @pup
+
+[actions]
+p1 choose target @pup
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+controller @pup p1
+
+[actions]
+p1 pass-to p3 main1
+p3 activate @fen
+p3 activate @isle1
+p3 activate @isle2
+p3 activate @isle3
+p3 activate @isle4
+p3 activate @isle5
+p3 cast @twin
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p3 choose
+offered target @src
+
+[actions]
+p3 choose target @src
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+controller @src p3
+controller @pup p2
+zone @src battlefield

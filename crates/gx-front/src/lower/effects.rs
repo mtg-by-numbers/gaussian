@@ -281,6 +281,39 @@ pub(crate) fn while_source(d: &Value) -> bool {
         .is_some_and(|w| kind(w) == Some("Source"))
 }
 
+/// Whether `d` is `WhileControlled` of the source by the ability's controller:
+/// "for as long as you control this" (CR 611.2b, 610.3).
+pub(crate) fn while_you_control_source(d: &Value) -> bool {
+    d.get("WhileControlled").is_some_and(|w| {
+        w.get("object").is_some_and(|o| kind(o) == Some("Source"))
+            && w.get("player")
+                .is_some_and(|p| kind(p) == Some("AbilityController"))
+    })
+}
+
+/// The "for as long as" durations of the source (CR 611.2b): it stays on the
+/// battlefield, or its ability's controller controls it. Wrong lowerings sit
+/// behind toggles for the scenarios' wrong engines.
+fn while_duration(d: &Value) -> Option<Duration> {
+    let on = crate::toggle::on;
+    if while_source(d) {
+        return Some(match () {
+            _ if on("while-source-never-ends") => Duration::Indefinite,
+            _ if on("while-source-ends-with-turn") => Duration::EndOfTurn,
+            _ => Duration::WhileSourceOnBattlefield,
+        });
+    }
+    if while_you_control_source(d) {
+        return Some(match () {
+            _ if on("while-source-never-ends") => Duration::Indefinite,
+            _ if on("while-controlled-ends-with-turn") => Duration::EndOfTurn,
+            _ if on("while-controlled-ignores-control") => Duration::WhileSourceOnBattlefield,
+            _ => Duration::WhileYouControlSource,
+        });
+    }
+    None
+}
+
 /// The parts of one `CreateContinuousEffect` that every change shares: an
 /// until-end-of-turn duration (CR 611.2a), its evaluation, and its source.
 pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
@@ -290,14 +323,7 @@ pub(crate) fn check_effect(a: &Value) -> Result<Duration, Refusal> {
         // CR 611.2a: no stated end; the effect lasts as long as the game does.
         Some("Indefinite") => Duration::Indefinite,
         _ if your_next_turn(d) => Duration::UntilYourNextTurn,
-        // CR 611.2b: for as long as the source stays on the battlefield.
-        _ if while_source(d) => match () {
-            // Wrong lowerings behind toggles for the scenarios' wrong engines.
-            _ if crate::toggle::on("while-source-never-ends") => Duration::Indefinite,
-            _ if crate::toggle::on("while-source-ends-with-turn") => Duration::EndOfTurn,
-            _ => Duration::WhileSourceOnBattlefield,
-        },
-        _ => return Err(format!("Duration::{}", tag(d))),
+        _ => while_duration(d).ok_or_else(|| format!("Duration::{}", tag(d)))?,
     };
     evaluation(a)?;
     if kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source") {
