@@ -1,0 +1,63 @@
+# CR 702.107a, 113.10b, 613.1f: a real creature (Oracle id 628f2deb-519e-4810-a7e5-e31316e9a4e0)
+# gives each other creature its controller has without a +1/+1 counter outlast.
+# In a four-seat Commander game p1's plain 2/2 (Oracle id
+# 14c8f55d-d177-4c25-a931-ebeb9e6062a0) is offered outlast on an empty stack in
+# its controller's main phase, not with a spell on the stack; the counter goes
+# on the grantee, not on the granter; the grant ends once it has a counter; and
+# another seat's 2/2 is never offered it.
+scenario a-real-lord-grants-outlast-to-creatures-without-counters-at-sorcery-speed
+cites 613.1f
+source cr-rule 613.1f
+seats 4
+format commander
+tag keyword layer oracle multiplayer continuous counters
+def "Stand-in Outlast Lord" oracle 628f2deb-519e-4810-a7e5-e31316e9a4e0
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Quick Spark" oracle 86ef6474-613f-41fb-931c-d4279b03ed99
+
+[setup]
+card p1 battlefield "Stand-in Outlast Lord" as @lord
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Bear" as @other
+card p1 hand "Quick Spark" as @spark
+mana p1 {R}{R}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @bear 0
+not-offered activate @other 0
+
+[actions]
+p1 cast @spark
+
+[expect]
+not-offered activate @bear 0
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 priority main1
+offered activate @bear 0
+
+[actions]
+p1 activate @bear ability 0
+p1 choose 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+tapped @bear
+counter @bear +1/+1 1
+untapped @lord
+not-offered activate @bear 0

@@ -214,3 +214,39 @@ fn granted_toxic_lowers_to_grant_keyword() {
         assert_eq!(s.changes, [Change::GrantKeyword(Keyword::Toxic(1))]);
     });
 }
+
+/// CR 702.107a, 113.10b, 702.26a, 613.1f: a granted outlast is the
+/// sorcery-speed activated ability; a granted phasing is a keyword grant; any other
+/// unit-keyword mechanic (dethrone has no keyword bit; split second is not yet
+/// read from a stack-scoped static) keeps a refusal by name.
+#[test]
+fn granted_outlast_and_phasing_lower() {
+    use gx_ir::keyword::Keyword;
+    let outlast = r#"{"kind":"Mechanic","args":{"amount":null,"cost":{"parts":[{"Mana":[{"Generic":2}]}]},"filter":null,"mechanic":"Outlast"}}"#;
+    let Ability::Activated { limits, .. } = granted(outlast).expect("outlast lowers") else {
+        panic!("an activated ability")
+    };
+    assert!(limits.sorcery, "outlast is sorcery speed");
+    gx_front::toggle::with(Some("granted-outlast-any-speed"), || {
+        let Ability::Activated { limits, .. } = granted(outlast).expect("lowers") else {
+            panic!("an activated ability")
+        };
+        assert!(!limits.sorcery);
+    });
+    let Ability::Static(s) = ability::ability(&grant(&mech("Phasing", None))).expect("lowers")
+    else {
+        panic!("a static")
+    };
+    assert_eq!(s.changes, [Change::GrantKeyword(Keyword::Phasing)]);
+    gx_front::toggle::with(Some("granted-phasing-is-haste"), || {
+        let Ability::Static(s) = ability::ability(&grant(&mech("Phasing", None))).expect("lowers")
+        else {
+            panic!("a static")
+        };
+        assert_eq!(s.changes, [Change::GrantKeyword(Keyword::Haste)]);
+    });
+    for name in ["Dethrone", "SplitSecond"] {
+        let got = granted(&mech(name, None));
+        assert_eq!(got.err(), Some(format!("shape:granted {name}")), "{name}");
+    }
+}

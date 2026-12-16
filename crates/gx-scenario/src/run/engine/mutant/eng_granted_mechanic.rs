@@ -20,6 +20,11 @@ group! {
     /// A granted `toxic N` lowers as `toxic 1`, whatever `N` is (wrong,
     /// CR 702.164a, 702.164b).
     GrantedToxicAlwaysOne,
+    /// A granted outlast is not sorcery speed: it is offered with a spell on
+    /// the stack (wrong, CR 702.107a, 602.5d).
+    GrantedOutlastAnySpeed,
+    /// A granted phasing gives haste instead (wrong, CR 702.26a, 613.1f).
+    GrantedPhasingIsHaste,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to its scenarios.
@@ -57,6 +62,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.164a", "702.164b"],
         &["a-real-aura-grants-toxic-two-for-combat-damage"],
     ),
+    (
+        M::GrantedOutlastAnySpeed,
+        &["613.1f"],
+        &["a-real-lord-grants-outlast-to-creatures-without-counters-at-sorcery-speed"],
+    ),
+    (
+        M::GrantedPhasingIsHaste,
+        &["702.26a", "613.1f"],
+        &["a-real-aura-grants-phasing-and-the-creature-phases-out-at-untap"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -65,6 +80,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EvolveIfDropped, "gx-front::lower::mech::kw3::kw4"),
     (M::GrantedToxicNoValue, "gx-compile::layout::keyword"),
     (M::GrantedToxicAlwaysOne, "gx-front::lower::grant"),
+    (M::GrantedOutlastAnySpeed, "gx-front::lower::grant"),
+    (M::GrantedPhasingIsHaste, "gx-front::lower::grant"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -75,5 +92,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::EvolveIfDropped => "evolve-if-dropped",
         M::GrantedToxicNoValue => "granted-toxic-no-value",
         M::GrantedToxicAlwaysOne => "granted-toxic-always-one",
+        M::GrantedOutlastAnySpeed => "granted-outlast-any-speed",
+        M::GrantedPhasingIsHaste => "granted-phasing-is-haste",
     }
 }
