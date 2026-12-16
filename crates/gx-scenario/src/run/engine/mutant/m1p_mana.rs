@@ -109,6 +109,9 @@ group! {
     /// A source that costs mana and adds a count from the board is listed as
     /// adding one (wrong, CR 605.3b, 608.2h).
     CoupledCountedAddsOne,
+    /// A source that costs mana and counts tapped or untapped permanents is
+    /// still counted before its own cost is paid (wrong, CR 605.3b, 608.2h).
+    CoupledCountedUnsteady,
     /// The mana potential counts a source with an each-unit ability and others
     /// by its first ability alone (wrong, CR 106.1, 605.1a, 605.3a). Engine
     /// point `potential-each-alts-unread` in
@@ -206,6 +209,7 @@ pub const POINTS: &[(M, &str)] = &[
         "coupled-cost-skips-ability-mana",
     ),
     (M::CoupledCountedAddsOne, "coupled-counted-adds-one"),
+    (M::CoupledCountedUnsteady, "coupled-counted-unsteady"),
     (
         M::ConvokePaysManaAbilityCost,
         "convoke-pays-mana-ability-cost",
@@ -391,6 +395,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-paid-source-that-adds-one-for-each-land-pays-a-cast"],
     ),
     (
+        M::CoupledCountedUnsteady,
+        &["605.3b", "608.2h", "601.2g"],
+        &["a-paid-source-counting-untapped-lands-is-not-listed"],
+    ),
+    (
         M::PotentialEachAltsUnread,
         &["106.6", "601.2g"],
         &["a-source-with-a-plain-and-a-restricted-ability-counts-the-restricted-two"],
@@ -507,6 +516,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::CoupledCountedAddsOne,
         "gx-core::control::activate::potential::coupled",
     ),
+    (
+        M::CoupledCountedUnsteady,
+        "gx-core::control::activate::potential::coupled",
+    ),
     (M::ConvokePaysManaAbilityCost, "gx-core::mana::coupled"),
     (M::ImproviseAndAbilityBoth, "gx-core::mana::coupled"),
     (
@@ -553,6 +566,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledCostSourceMaskIgnored
         | M::CoupledCostOneUnitAlts
         | M::CoupledCountedAddsOne
+        | M::CoupledCountedUnsteady
         | M::ConvokePaysManaAbilityCost
         | M::ImproviseAndAbilityBoth
         | M::PotentialEachAltsUnread
