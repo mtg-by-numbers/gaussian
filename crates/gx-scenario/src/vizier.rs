@@ -32,7 +32,7 @@ mod units;
 pub use types::creature_types;
 
 use crate::dsl::{self, Action, Arg, Seat, Verb};
-use crate::run::engine::{CombatDivision, GameRead, NOT_IN_RELEASE, OUTSIDE_POOL};
+use crate::run::engine::{CombatDivision, ForcedAssign, GameRead, NOT_IN_RELEASE, OUTSIDE_POOL};
 use crate::run::{CoreEngine, Engine, Refusal as RunRefusal};
 use gx_oracle::vizier::case::{self, Act, Case, Zone};
 use gx_oracle::vizier::{Code, Refusal};
@@ -333,8 +333,9 @@ struct Driver<'a> {
     resume_to: Option<usize>,
     /// The index of the fixture action being driven.
     at: usize,
-    /// Aliases declared as blockers in the current combat.
-    blockers: Vec<String>,
+    /// Forced single-recipient combat damage assignments snapshotted for the
+    /// current combat damage step (CR 510.1b-d, 702.22j-k).
+    forced_assigns: Option<assign::ForcedStep>,
     /// Unspent initial-state `mana` per seat (non-expiring across step ends).
     sticky_mana: Vec<[u32; 6]>,
     /// What each seat's mana abilities added, newest last (`source`).
@@ -418,7 +419,7 @@ impl<'a> Driver<'a> {
             mana_floor: None,
             resume_to: None,
             at: 0,
-            blockers: Vec::new(),
+            forced_assigns: None,
             sticky_mana,
             made: vec![Vec::new(); n],
             salt,
@@ -488,6 +489,17 @@ impl<'a> Driver<'a> {
     fn combat_division(&mut self) -> Result<Option<CombatDivision>, Refusal> {
         match self.eng.combat_division() {
             Some(Ok(dv)) => Ok(dv),
+            Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
+            Some(Err(RunRefusal::Refused(m))) => {
+                Err(Refusal::fault(format!("reading the game: {m}")))
+            }
+            None => Err(Refusal::fault("no game")),
+        }
+    }
+
+    fn combat_forced_assigns(&mut self) -> Result<Vec<ForcedAssign>, Refusal> {
+        match self.eng.combat_forced_assigns() {
+            Some(Ok(fs)) => Ok(fs),
             Some(Err(RunRefusal::NotImpl(m))) => Err(Refusal::unsupported("engine:not-impl", m)),
             Some(Err(RunRefusal::Refused(m))) => {
                 Err(Refusal::fault(format!("reading the game: {m}")))

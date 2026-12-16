@@ -25,7 +25,7 @@ impl Driver<'_> {
         hold: bool,
     ) -> Result<(), Refusal> {
         self.blockers_declared = false;
-        self.blockers.clear();
+        self.forced_assigns = None;
         let mut manual = false;
         if self.pass_until(by, "attackers")? {
             // The engine's attacker cursor only moves forward (CR 508.1a), so
@@ -67,12 +67,26 @@ impl Driver<'_> {
     }
 
     /// The band choice that follows the declaration (CR 508.1e): each band's
-    /// members one at a time, `done` closing it, then `done` once more when
-    /// the engine still offers a band after the last one written.
+    /// members one at a time (starting with a creature with banding, CR 702.22c,
+    /// whatever order the case wrote them in), `done` closing it, then `done`
+    /// once more when the engine still offers a band after the last one written.
     fn announce_bands(&mut self, by: usize, bands: &[Vec<String>]) -> Result<(), Refusal> {
         let done = || Arg::Word("done".into());
         for band in bands {
-            for x in band {
+            let lead = band
+                .iter()
+                .position(|x| {
+                    matches!(self.handle(x), Ok(Arg::Handle(h)) if self.eng.band_leader_offered(&h))
+                })
+                .unwrap_or(0);
+            for (i, x) in band.iter().enumerate() {
+                let x = if i == 0 {
+                    &band[lead]
+                } else if i <= lead {
+                    &band[i - 1]
+                } else {
+                    x
+                };
                 let h = self.handle(x)?;
                 self.apply(by, Verb::Attack, vec![Arg::Word("band".into()), h])?;
             }
@@ -114,9 +128,6 @@ impl Driver<'_> {
             for (b, at) in order {
                 let args = vec![self.handle(b)?, self.handle(at)?];
                 self.apply(by, Verb::Block, args)?;
-                if !self.blockers.iter().any(|x| x == b) {
-                    self.blockers.push(b.clone());
-                }
             }
             let prep = self.begin_pay(idx, by)?;
             self.done(by, "blockers", Verb::Block)?;

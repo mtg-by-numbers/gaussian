@@ -49,7 +49,7 @@ mod verbs;
 pub mod views;
 
 pub use ask::ShieldGroup;
-pub use combat::{CombatDivision, ExcessTarget};
+pub use combat::{CombatDivision, ExcessTarget, ForcedAssign};
 pub use counts::Counts;
 pub use mutant::Mutation;
 pub(crate) use oracle::{NOT_IN_RELEASE, OUTSIDE_POOL};

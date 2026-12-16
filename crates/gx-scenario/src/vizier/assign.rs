@@ -1,17 +1,53 @@
 //! `gx-scenario::vizier::assign`: driving `assign combat_damage from $src = [...]`
-//! (CR 510.1c, 702.19b-e; [docs/compliance.md](../../../../docs/compliance.md#driving)).
+//! (CR 510.1b-d, 702.19b-e, 702.22j-k;
+//! [docs/compliance.md](../../../../docs/compliance.md#driving)).
 
 use super::Driver;
 use super::drive::{PASSES, step_index};
 use crate::dsl::{Arg, Verb};
-use crate::run::engine::{CombatDivision, ExcessTarget};
+use crate::run::engine::{CombatDivision, ExcessTarget, ForcedAssign};
 use gx_oracle::vizier::Refusal;
-use gx_oracle::vizier::case::Target;
+use gx_oracle::vizier::case::{Act, Target};
+
+/// Unconsumed forced single-recipient combat damage assignments captured for
+/// one combat damage step, together with the alias-to-slot map live at that
+/// step (so a combatant that died in that step still resolves by alias).
+#[derive(Clone, Debug)]
+pub(super) struct ForcedStep {
+    aliases: Vec<(String, usize)>,
+    entries: Vec<ForcedAssign>,
+}
+
+impl ForcedStep {
+    fn slot_of(&self, alias: &str) -> Option<usize> {
+        self.aliases
+            .iter()
+            .find(|(a, _)| a == alias)
+            .map(|&(_, s)| s)
+    }
+
+    fn has_source(&self, alias: &str) -> bool {
+        self.slot_of(alias)
+            .is_some_and(|s| self.entries.iter().any(|e| e.source_slot == s))
+    }
+
+    fn take(&mut self, alias: &str) -> Option<ForcedAssign> {
+        let s = self.slot_of(alias)?;
+        let i = self.entries.iter().position(|e| e.source_slot == s)?;
+        Some(self.entries.remove(i))
+    }
+}
+
+enum DamageStop {
+    Open(CombatDivision),
+    Forced(ForcedStep),
+}
 
 impl Driver<'_> {
-    /// Advances through combat priority to the engine's `kind::DAMAGE` choice,
-    /// validates the division against CR 510.1c / 702.19b-e, answers every open
-    /// amount for `source`, and settles combat unless `hold`.
+    /// Advances through combat priority to the engine's `kind::DAMAGE` choice
+    /// (or validates a forced single-recipient assignment of that step),
+    /// answers every open amount for `source`, and settles combat unless `hold`
+    /// or another `assign` action follows.
     pub(super) fn assign(
         &mut self,
         by: usize,
@@ -22,14 +58,40 @@ impl Driver<'_> {
         let Arg::Handle(h) = self.handle(source)? else {
             return Err(Refusal::fault("a handle"));
         };
-        if self.eng.is_blocking(&h) || self.blockers.iter().any(|b| b == source) {
-            return Err(Refusal::unsupported("action:assign-blocker", source));
+        if let Some(entry) = self.take_forced(source) {
+            self.validate_forced(by, source, entry, shares)?;
+            return self.settle_after_assign(hold);
         }
-        let dv = self.pass_to_damage(source)?;
+        let dv = if let Some(dv) = self.combat_division()? {
+            if self.forced_assigns.is_none() {
+                self.forced_assigns = Some(self.snapshot_forced_assigns()?);
+            }
+            dv
+        } else {
+            self.forced_assigns = None;
+            match self.pass_to_damage(source)? {
+                DamageStop::Open(dv) => {
+                    self.forced_assigns = Some(self.snapshot_forced_assigns()?);
+                    dv
+                }
+                DamageStop::Forced(step) => {
+                    self.forced_assigns = Some(step);
+                    let entry = self
+                        .take_forced(source)
+                        .ok_or_else(|| Refusal::fault("forced assign vanished"))?;
+                    self.validate_forced(by, source, entry, shares)?;
+                    return self.settle_after_assign(hold);
+                }
+            }
+        };
         let Some(src) = self.eng.handle_slot(&h) else {
             return Err(Refusal::illegal(format!("${source} is not live")));
         };
         if src != dv.attacker_slot {
+            if let Some(entry) = self.take_forced(source) {
+                self.validate_forced(by, source, entry, shares)?;
+                return Ok(());
+            }
             return if dv.other_open.contains(&src) {
                 Err(Refusal::unsupported("action:assign-order", source))
             } else {
@@ -52,15 +114,103 @@ impl Driver<'_> {
             };
             self.apply(by, Verb::Choose, vec![Arg::Int(i64::from(n))])?;
         }
-        if hold { Ok(()) } else { self.finish_combat() }
+        self.settle_after_assign(hold)
     }
 
-    fn pass_to_damage(&mut self, source: &str) -> Result<CombatDivision, Refusal> {
+    fn settle_after_assign(&mut self, hold: bool) -> Result<(), Refusal> {
+        if hold || self.next_is_assign() {
+            Ok(())
+        } else {
+            self.finish_combat()
+        }
+    }
+
+    fn next_is_assign(&self) -> bool {
+        matches!(
+            self.case
+                .actions
+                .get(self.at + 1..)
+                .unwrap_or(&[])
+                .iter()
+                .find(|a| !matches!(a, Act::Checkpoint | Act::AssertReplay)),
+            Some(Act::Assign { .. })
+        )
+    }
+
+    fn take_forced(&mut self, source: &str) -> Option<ForcedAssign> {
+        self.forced_assigns.as_mut().and_then(|s| s.take(source))
+    }
+
+    fn snapshot_forced_assigns(&mut self) -> Result<ForcedStep, Refusal> {
+        let entries = self.combat_forced_assigns()?;
+        let aliases = self
+            .handles
+            .iter()
+            .filter_map(|(a, h)| self.eng.handle_slot(h).map(|s| (a.clone(), s)))
+            .collect();
+        Ok(ForcedStep { aliases, entries })
+    }
+
+    fn validate_forced(
+        &mut self,
+        by: usize,
+        source: &str,
+        entry: ForcedAssign,
+        shares: &[(Target, u32)],
+    ) -> Result<(), Refusal> {
+        if by != usize::from(entry.assigner) {
+            return Err(Refusal::illegal(format!(
+                "wrong player for combat damage assignment of ${source}"
+            )));
+        }
+        let mut got = None::<u32>;
+        for (target, amount) in shares {
+            let ok = match (target, entry.recipient) {
+                (Target::Object(alias), ExcessTarget::Slot(want)) => {
+                    self.forced_slot(alias) == Some(want)
+                }
+                (Target::Player(p), ExcessTarget::Seat(want)) => *p == usize::from(want),
+                _ => false,
+            };
+            if !ok {
+                let who = match target {
+                    Target::Object(a) => format!("${a}"),
+                    Target::Player(_) => "player".into(),
+                };
+                return Err(Refusal::illegal(format!(
+                    "{who} not recipient of ${source}"
+                )));
+            }
+            if got.replace(*amount).is_some() {
+                return Err(Refusal::illegal("duplicate combat damage recipient"));
+            }
+        }
+        let sum = got.unwrap_or(0);
+        if sum != entry.total {
+            return Err(Refusal::illegal(format!(
+                "assigned {sum} != {}",
+                entry.total
+            )));
+        }
+        Ok(())
+    }
+
+    fn forced_slot(&mut self, alias: &str) -> Option<usize> {
+        self.forced_assigns
+            .as_ref()
+            .and_then(|s| s.slot_of(alias))
+            .or_else(|| match self.handle(alias) {
+                Ok(Arg::Handle(h)) => self.eng.handle_slot(&h),
+                _ => None,
+            })
+    }
+
+    fn pass_to_damage(&mut self, source: &str) -> Result<DamageStop, Refusal> {
         let mut saw_combat = false;
         for _ in 0..PASSES {
             self.eng.rebind_handles();
             if let Some(dv) = self.combat_division()? {
-                return Ok(dv);
+                return Ok(DamageStop::Open(dv));
             }
             let r = self.read()?;
             let in_combat =
@@ -68,7 +218,17 @@ impl Driver<'_> {
             saw_combat |= in_combat;
             match r.decision {
                 Some((p, "priority")) if in_combat => {
+                    let pre_step = self.eng.step_no();
+                    let pre_forced = self.snapshot_forced_assigns()?;
                     self.apply(usize::from(p), Verb::Pass, Vec::new())?;
+                    self.eng.rebind_handles();
+                    if self.combat_division()?.is_none()
+                        && self.eng.step_no() != pre_step
+                        && self.read()?.step == "damage"
+                        && pre_forced.has_source(source)
+                    {
+                        return Ok(DamageStop::Forced(pre_forced));
+                    }
                 }
                 Some((_, "priority")) if saw_combat => {
                     return Err(Refusal::unsupported("action:assign-unasked", source));

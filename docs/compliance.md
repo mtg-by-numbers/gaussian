@@ -284,9 +284,10 @@ Each action is one or more scenario actions (`cast`, `activate`, `play`, `attack
   without `hold` made in combat that leaves an empty stack runs the combat to its end after it
   resolves (from declare-attackers on, unless a later `block` or `assign` of the case follows);
 - `assign combat_damage from $src = [...]` passes combat priority to the engine's combat damage
-  assignment choice (`kind::DAMAGE`, CR 510.1c, 702.19b-e), validates the division, answers every
-  open amount for `$src`, and finishes combat into the postcombat main phase unless `hold` or
-  another non-priority decision stops it;
+  assignment choice (`kind::DAMAGE`, CR 510.1c-d, 702.19b-e, 702.22j-k), validates the division
+  (or a uniquely forced single-recipient assignment of that step, including its banding assigner),
+  answers every open amount for `$src`, and finishes combat into the postcombat main phase unless
+  `hold`, another `assign`, or another non-priority decision stops it;
 - an empty pick list (`[]`) declines an open yes/no choice (`Topic::YesNo`);
 - `payment auto`, `payment cancel`, `payment commit` and `payment spend <colour>` drive open
   resolution payment asks (`kind::PAY`), floating-pool spends and `Topic::Mana` closes
@@ -381,7 +382,7 @@ or state. The kinds below are found before a game is built.
 </details>
 
 The run adds the kinds only a game shows: `setup:refused` (a card the census does not compile),
-`engine:not-impl`, `action:assign-blocker`, `action:assign-order`, `action:assign-unasked`,
+`engine:not-impl`, `action:assign-order`, `action:assign-unasked`,
 `drive:open-decision`, `drive:no-rest`, `directive:checkpoint-open-op`,
 `fact:mana`, `fact:pending_triggers`, `fact:phased_out`,
 `fact:unnamed-object`, `fact:result.reason`, `rng:sha256-case-id` (the observation changes with the

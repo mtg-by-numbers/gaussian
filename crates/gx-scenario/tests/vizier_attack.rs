@@ -120,6 +120,9 @@ fn a_band_of_a_bander_and_a_plain_creature_is_announced() {
     let st = bands(&[(BANDER, "a"), (BEAR, "b")]);
     let (code, out) = run(&st, "A attack [$a, $b] at B band [$a, $b] hold;");
     assert_eq!(code, Code::Legal, "{out}");
+    // Written with the non-bander first: the driver still opens the band with the bander.
+    let (code, out) = run(&st, "A attack [$a, $b] at B band [$b, $a] hold;");
+    assert_eq!(code, Code::Legal, "{out}");
 }
 
 /// Two creatures without banding cannot form a band (CR 702.22c), so the
