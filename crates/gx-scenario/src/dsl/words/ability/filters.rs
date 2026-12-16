@@ -85,6 +85,7 @@ fn where_of(
         ("tapped", _) => Where::Tapped,
         ("untapped", _) => Where::Untapped,
         ("transformed", _) => Where::Transformed,
+        ("with-plus-one", _) => Where::WithPlusOne,
         ("power<=x", _) => Where::PowerAtMostX,
         ("power<=lands", _) => Where::PowerRead(cmp::LE, Read::Lands),
         ("power<=source", _) => Where::PowerRead(cmp::LE, Read::SourcePower),

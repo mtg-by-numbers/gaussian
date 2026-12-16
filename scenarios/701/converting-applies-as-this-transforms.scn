@@ -1,0 +1,31 @@
+# Converting applies transform-time modifiers on the face converted into (CR 701.28, 701.27i).
+scenario converting-applies-as-this-transforms
+cites 701.28 701.27i
+source cr-rule 701.27i
+seats 4
+format commander
+tag faces counters
+def "Stand-in Mech" creature 1/1 back "Stand-in Vehicle Form" layout transforming
+def "Stand-in Vehicle Form" creature 0/0 transforms-with +1/+1 2
+def "Stand-in Convert Rite" sorcery cost {G} target creature does "SET_FACE r0, #1, #0; RET"
+[setup]
+card p1 library "Chalk Flat" x 5
+card p2 library "Chalk Flat" x 5
+card p3 library "Chalk Flat" x 5
+card p4 library "Chalk Flat" x 5
+card p1 battlefield "Stand-in Mech" as @h
+card p1 hand "Stand-in Convert Rite" as @rite
+mana p1 {G}
+turn p1 main1
+priority p1
+[actions]
+p1 cast @rite target @h
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+[expect]
+zone @h battlefield
+counter @h +1/+1 2
+power @h 2
+toughness @h 2

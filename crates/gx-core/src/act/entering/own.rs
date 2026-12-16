@@ -88,7 +88,15 @@ pub(super) fn entry_for(
     if s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n) {
         return None;
     }
-    active_entry(prog, s.card, enter_face_of(ev, s))
+    let face = enter_face_of(ev, s);
+    active_entry(prog, s.card, face).or_else(|| {
+        // Engine point (CR 701.27i, 712.11a): entering transformed applies "as this transforms".
+        (ev.b & enter_face::TRANSFORMED != 0
+            && prog.has_turn_entries()
+            && gx_state::mutant::on("turn-entry-on-enter-transformed"))
+        .then(|| prog.turn_entry(s.card, face))
+        .filter(Entry::any)
+    })
 }
 
 /// The entry of a `Cause::Create` token or copy onto the battlefield

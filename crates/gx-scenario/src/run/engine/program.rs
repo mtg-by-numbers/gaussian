@@ -612,9 +612,10 @@ impl Program for ScenarioProgram {
         self.face_at(card, face)
             .map_or(&[], |r| r.casting.as_slice())
     }
-    fn has_entries(&self) -> bool {
-        self.has.entries
-    }
+    #[rustfmt::skip]
+    fn has_entries(&self) -> bool { self.has.entries }
+    #[rustfmt::skip]
+    fn has_turn_entries(&self) -> bool { self.has.turn_entries }
     /// Printed `loyalty N` (CR 306.5b); 0 under `PrintedLoyaltyZero` (CR 306.5a broken).
     fn printed_loyalty(&self, card: u16, face: u8) -> i16 {
         if self.mutation == Mutation::Pb12(mutant::pb12::M::PrintedLoyaltyZero) {
@@ -631,15 +632,14 @@ impl Program for ScenarioProgram {
             printed::defense(self, card, face)
         }
     }
-    fn printed_abilities(&self, card: u16, face: u8) -> u8 {
-        printed::kinds(self, card, face)
-    }
-    fn entry(&self, card: u16, face: u8) -> Entry {
-        self.face_at(card, face).map_or(Entry::NONE, |r| r.entry)
-    }
-    fn has_entry_grants(&self) -> bool {
-        self.has.entry_grants
-    }
+    #[rustfmt::skip]
+    fn printed_abilities(&self, card: u16, face: u8) -> u8 { printed::kinds(self, card, face) }
+    #[rustfmt::skip]
+    fn entry(&self, card: u16, face: u8) -> Entry { self.face_at(card, face).map_or(Entry::NONE, |r| r.entry) }
+    #[rustfmt::skip]
+    fn turn_entry(&self, card: u16, face: u8) -> Entry { self.face_at(card, face).map_or(Entry::NONE, |r| r.turn_entry) }
+    #[rustfmt::skip]
+    fn has_entry_grants(&self) -> bool { self.has.entry_grants }
     fn entry_grants(&self, card: u16, face: u8) -> &[Grant] {
         self.face_at(card, face)
             .map_or(&[], |r| r.grants.as_slice())

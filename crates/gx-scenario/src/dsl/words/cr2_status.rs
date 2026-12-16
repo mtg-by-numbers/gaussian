@@ -83,6 +83,9 @@ pub struct Cr2StatusWords {
     /// `enters-choose-colour`: as it enters, its controller chooses a colour
     /// (CR 614.1c, 614.12, 105.1, 607.2).
     pub enters_choose_colour: bool,
+    /// `transforms-choose-colour`: as it transforms, its controller chooses a
+    /// colour (CR 701.27i, 614.12a, 105.1, 607.2).
+    pub transforms_choose_colour: bool,
     /// `enters-choose-word`: as it enters, its controller chooses between two
     /// words with no rules meaning (CR 614.12b, 607.2f).
     pub enters_choose_word: bool,
@@ -124,6 +127,11 @@ fn enters_choose_type(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
 
 fn enters_choose_colour(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     d.cr2_status.enters_choose_colour = true;
+    Ok(())
+}
+
+fn transforms_choose_colour(_c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    d.cr2_status.transforms_choose_colour = true;
     Ok(())
 }
 
@@ -433,6 +441,11 @@ pub const WORDS: &[Word] = &[
         name: "enters-choose-colour",
         parse: enters_choose_colour,
         help: "enters-choose-colour: as it enters, its controller chooses a colour (CR 614.1c, 614.12, 105.1)",
+    },
+    Word {
+        name: "transforms-choose-colour",
+        parse: transforms_choose_colour,
+        help: "transforms-choose-colour: as it transforms, its controller chooses a colour (CR 701.27i, 614.12a, 105.1)",
     },
     Word {
         name: "enters-choose-word",

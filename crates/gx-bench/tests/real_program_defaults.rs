@@ -52,6 +52,8 @@ const KEPT: &[(&str, &str)] = &[
     ("record_min_level", "`ClassRows` gates only statics, triggers and activated abilities, and the compiler refuses a level-gated record of any other list: `a_class_level_record_outside_the_gated_tables_is_refused`"),
     ("choosable_names", "the shortlist only prefaces the name universe (`name_count`, overridden), which holds every legal name (CR 201.4); an empty one changes no legal action, only what a bot sees first"),
     ("trigger_cant_be_countered", "no real card has a triggered ability that says it can't be countered yet (the front lowers no such text from the release), so false is the answer for every real trigger until one compiles (CR 603.1a)"),
+    ("has_turn_entries", "no real card with an \"as this transforms\" ability compiles yet (all 4 have other front gaps), so false is right until PR 3 wires RealBook (CR 701.27i)"),
+    ("turn_entry", "as `has_turn_entries` (CR 701.27i)"),
 ];
 
 /// `src` without its `//` comments.

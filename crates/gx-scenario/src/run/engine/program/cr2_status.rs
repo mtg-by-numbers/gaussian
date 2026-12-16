@@ -75,6 +75,9 @@ fn entry_flags(d: &Def, mutation: Mutation, row: &mut Row) {
     if d.cr2_status.enters_choose_colour {
         row.entry.flags |= gx_prog::enter::flags::CHOOSE_COLOUR;
     }
+    if d.cr2_status.transforms_choose_colour {
+        row.turn_entry.flags |= gx_prog::enter::flags::CHOOSE_COLOUR;
+    }
     // CR 614.12b, 607.2f: a choice between two words with no rules meaning.
     if d.cr2_status.enters_choose_word {
         row.entry.flags |= gx_prog::enter::flags::CHOOSE_WORD;
