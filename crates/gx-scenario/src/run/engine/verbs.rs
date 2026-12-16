@@ -296,9 +296,12 @@ impl<G: Layout> Game<G> {
         let mut targets = Vec::new();
         let mut costs: Vec<(&str, u32)> = Vec::new();
         let (x, tail) = split_x(tail);
+        // `divide N...`: the shares of a divided ability, asked after its targets (601.2d).
+        let (shares, tail) = split_shares(&tail);
         for pair in tail.chunks(2) {
             match pair {
                 [Arg::Word(w), Arg::Seat(s)] if w == "target" => targets.push(u32::from(s.0)),
+                [Arg::Word(w), Arg::Word(d)] if is_done(w, d) => targets.push(TARGET_DONE),
                 [Arg::Word(w), Arg::Handle(t)] if w == "target" => {
                     targets.push(self.slot_of(t)? + 16);
                 }
@@ -319,44 +322,13 @@ impl<G: Layout> Game<G> {
         // Whether ability `i` is a mana ability (CR 605.1a): the engine lists it
         // as `MANA`, any other as `ACTIVATE`, never both; `None` when the
         // card table does not say (the face has no such ability to read).
-        let mut mana = None;
-        if let Some(at) = self.ability_face(slot as usize) {
-            let v = gx_view::derive::Buffer::view(&*self.d);
-            let has = self.prog.ability(at.0, at.1, 0).is_some()
-                || gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot as usize, i8)
-                    .is_some();
-            if !has {
-                // A face no `def ... activated` names has a blank face (16).
-                return Err(not_impl(format!(
-                    "@{h} has no ability {i} in the card table (def ... activated)"
-                )));
-            }
-            if let Some(ab) =
-                gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot as usize, i8)
-            {
-                mana = Some(ab.mana);
-                cast_costs::strip_self_costs(ab.costs, slot, &mut costs);
-            }
-        }
+        let mana = self.ability_class(h, (slot, i, i8), &mut costs)?;
         let o = gx_core::control::activate::operand(slot as u16, i8);
         // The class follows the ability asked for; only when the table does not
         // say is either class taken, and never another index (602.2, 605.1a).
-        let (want, alt) = match mana {
-            Some(true) => (code(class::MANA, o), None),
-            Some(false) => (code(class::ACTIVATE, o), None),
-            None => (code(class::ACTIVATE, o), Some(code(class::MANA, o))),
-        };
-        let mut out = vec![Answer {
-            want,
-            alt,
-            kind: Kind::Verb,
-        }];
+        let mut out = vec![verb_answer(mana, o)];
         out.extend(x.map(|v| Answer::of(Kind::Announce, code(class::CHOOSE, v))));
-        out.extend(
-            targets
-                .iter()
-                .map(|&v| Answer::of(Kind::Target, code(class::CHOOSE, v))),
-        );
+        out.extend(target_answers(&targets, &shares));
         out.extend(
             costs
                 .iter()
@@ -617,4 +589,87 @@ fn split_x(tail: &[Arg]) -> (Option<u32>, Vec<Arg>) {
         }
     }
     (x, rest)
+}
+
+/// The shares `divide N...` names and the arguments without them (CR 601.2d).
+fn split_shares(tail: &[Arg]) -> (Vec<u32>, Vec<Arg>) {
+    let (mut shares, mut rest, mut on) = (Vec::new(), Vec::new(), false);
+    for a in tail {
+        match a {
+            Arg::Word(w) if w == "divide" => on = true,
+            Arg::Int(n) if on => shares.push(*n as u32),
+            other => {
+                on = false;
+                rest.push(other.clone());
+            }
+        }
+    }
+    (shares, rest)
+}
+
+/// Whether `target done` leaves an "up to" word's place unchosen (CR 601.2c).
+fn is_done(w: &str, d: &str) -> bool {
+    (w, d) == ("target", "done")
+}
+
+/// An activation's target answers, then its shares (CR 601.2c, 601.2d).
+fn target_answers(targets: &[u32], shares: &[u32]) -> Vec<Answer> {
+    let target = |&v: &u32| match v {
+        TARGET_DONE => Answer::done(),
+        v => Answer::of(Kind::Target, code(class::CHOOSE, v)),
+    };
+    let share = |&v: &u32| Answer::of(Kind::Share, code(class::CHOOSE, v));
+    targets
+        .iter()
+        .map(target)
+        .chain(shares.iter().map(share))
+        .collect()
+}
+
+/// The answer that begins an activation: `MANA` or `ACTIVATE`, whichever the
+/// ability is, and either when the card table does not say (CR 602.2, 605.1a).
+fn verb_answer(mana: Option<bool>, o: u32) -> Answer {
+    let (want, alt) = match mana {
+        Some(true) => (code(class::MANA, o), None),
+        Some(false) => (code(class::ACTIVATE, o), None),
+        None => (code(class::ACTIVATE, o), Some(code(class::MANA, o))),
+    };
+    Answer {
+        want,
+        alt,
+        kind: Kind::Verb,
+    }
+}
+
+impl<G: Layout> Game<G> {
+    /// Whether ability `i8` of the permanent in `slot` is a mana ability (CR
+    /// 605.1a), `None` when the card table does not say; its self costs leave
+    /// `costs` (the engine pays them itself).
+    fn ability_class(
+        &mut self,
+        h: &str,
+        (slot, i, i8): (u32, u32, u8),
+        costs: &mut Vec<(&str, u32)>,
+    ) -> Result<Option<bool>, Refusal> {
+        let mut mana = None;
+        if let Some(at) = self.ability_face(slot as usize) {
+            let v = gx_view::derive::Buffer::view(&*self.d);
+            let has = self.prog.ability(at.0, at.1, 0).is_some()
+                || gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot as usize, i8)
+                    .is_some();
+            if !has {
+                // A face no `def ... activated` names has a blank face (16).
+                return Err(not_impl(format!(
+                    "@{h} has no ability {i} in the card table (def ... activated)"
+                )));
+            }
+            if let Some(ab) =
+                gx_view::act_sets::ability_at(&self.prog, &v, Some(at), slot as usize, i8)
+            {
+                mana = Some(ab.mana);
+                cast_costs::strip_self_costs(ab.costs, slot, costs);
+            }
+        }
+        Ok(mana)
+    }
 }

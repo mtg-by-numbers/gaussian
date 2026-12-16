@@ -81,6 +81,7 @@ impl RealBook {
                 },
                 routine: ABILITIES + card * 8 + u16::from(i),
                 modes: a.modes,
+                divide: a.divide,
                 ..Spell::EMPTY
             },
             costs: &a.legs,

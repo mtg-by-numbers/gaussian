@@ -46,7 +46,7 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::{cost, mana, target};
 
 mod affinity;
-mod announce;
+pub(in crate::control) mod announce;
 pub mod autopay;
 mod behold_leg;
 mod blight_leg;
@@ -58,7 +58,7 @@ mod costmods;
 pub(crate) mod costs;
 pub(crate) mod count;
 pub mod delve;
-mod divide;
+pub(in crate::control) mod divide;
 mod facedown;
 pub(in crate::control) mod faces;
 mod flash;
