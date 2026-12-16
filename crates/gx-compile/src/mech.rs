@@ -96,6 +96,8 @@ pub mod attach {
     pub const EQUIPMENT: u8 = 2;
     /// A Fortification (CR 301.6).
     pub const FORTIFICATION: u8 = 3;
+    /// [`super::Mech::enchant`] bit of an Aura that enchants a player (CR 702.5d).
+    pub const ENCHANT_PLAYER: u16 = 0x8000;
 }
 
 /// Bit 6 of a face's protection byte: the face also has protection from what
@@ -535,6 +537,33 @@ fn enchant(
     Ok(())
 }
 
+/// `Keyword::EnchantPlayer(r)` (CR 702.5d, 303.4a): the Aura's one spell target
+/// is a player (an opponent of its controller for "enchant opponent"), and it
+/// may be attached only to one (`ENCHANT_PLAYER`, which the state-based check
+/// and the attach op read, 704.5m).
+fn enchant_player(r: Option<Relation>, c: &Card, row: &mut Row) -> Result<(), Refusal> {
+    if !subtype(c, "Aura") || !row.targets.is_empty() {
+        return Err("engine:enchant filter".into());
+    }
+    let (code, opponents) = match r {
+        None => (spell::enchant::ANY, false),
+        Some(Relation::Opponent) => (spell::enchant::OPPONENT, true),
+        Some(_) => return Err("engine:enchant filter".into()),
+    };
+    row.mech.attach = attach::AURA;
+    row.mech.enchant = attach::ENCHANT_PLAYER;
+    row.mech.enchant_controller = code;
+    // Compile toggle (CR 303.4a): wrong, "enchant opponent" may target its
+    // own controller.
+    let types = if opponents && !crate::toggle::on("enchant-opponent-targets-self") {
+        Target::OPPONENTS
+    } else {
+        0
+    };
+    row.targets = vec![Target::plain(0, types, true)];
+    Ok(())
+}
+
 /// `Keyword::EnchantWhere(f)` (CR 702.5a, 303.4a): one compiled filter is the
 /// Aura spell's target and what the Aura may stay attached to (704.5m, 303.4f),
 /// served by `Program::enchant_filter`. A filter that reads more than the host
@@ -643,6 +672,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
             return Ok(());
         }
         Keyword::Enchant(h) => return enchant(h, c, row, st),
+        Keyword::EnchantPlayer(r) => return enchant_player(*r, c, row),
         Keyword::Equip(m) if subtype(c, "Equipment") => {
             mark_equipment(row);
             attach_row(m, types::CREATURE, false, st)?

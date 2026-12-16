@@ -27,6 +27,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::WardLife(_)
         | Keyword::Dredge(_)
         | Keyword::Splice { .. } => false,
+        #[rustfmt::skip]
         Keyword::Flying
         | Keyword::Reach
         | Keyword::FirstStrike
@@ -53,7 +54,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Shroud
         | Keyword::Protection(_)
         | Keyword::Landwalk(_)
-        | Keyword::Enchant(_)
+        | Keyword::Enchant(_) | Keyword::EnchantWhere(_) | Keyword::EnchantPlayer(_)
         | Keyword::Equip(_)
         | Keyword::Fortify(_)
         | Keyword::Devoid
@@ -69,7 +70,6 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::Nightbound
         | Keyword::Mutate(_)
         | Keyword::Unearth(_)
-        | Keyword::EnchantWhere(_)
         | Keyword::HexproofFrom(_)
         | Keyword::Changeling
         | Keyword::Partner

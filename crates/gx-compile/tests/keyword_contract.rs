@@ -109,6 +109,7 @@ fn front_name(k: &Keyword) -> Option<&'static str> {
         K::Reconfigure(_) => None,  // 702.151a: the reconfigure mana cost
         K::Unearth(_) => None,      // 702.84a: the unearth mana cost
         K::EnchantWhere(_) => None, // 702.5a: the filter the Aura may enchant
+        K::EnchantPlayer(_) => None, // 702.5d: the relation of the player enchanted
         // M1P-0b (seam M1P): the keywords lane builds these.
         K::HexproofFrom(_) => None, // 702.11d: the objects a quality matches
         K::Changeling => None,      // 702.73a

@@ -55,6 +55,8 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
             format!("r{r}")
         }
         PlayerRef::ActivePlayer => "ctx.active".into(),
+        // CR 303.4: "enchanted player" is read by a trigger's own player set only.
+        PlayerRef::EnchantedBy(_) => return Err("engine:enchanted player read".into()),
         PlayerRef::DefendingPlayerOf(o) => return defending(*o, t),
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
             let k = if matches!(p, PlayerRef::OwnerOf(_)) {

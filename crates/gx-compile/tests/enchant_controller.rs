@@ -67,3 +67,45 @@ fn enchant_a_target_players_creature_still_refuses() {
         Some("engine:enchant filter".to_owned())
     );
 }
+
+fn player_aura(r: Option<Relation>) -> Card {
+    Card {
+        abilities: vec![Ability::Keyword(Keyword::EnchantPlayer(r))],
+        ..aura(None)
+    }
+}
+
+/// CR 702.5d, 303.4a: "enchant player" is an Aura whose one spell target is any
+/// player and which may be attached only to a player.
+#[test]
+fn enchant_player_targets_any_player_and_marks_the_row() {
+    let row = layout::compile(&player_aura(None), &Subtypes::default()).expect("compiles");
+    assert_eq!(row.mech.enchant, 0x8000, "ENCHANT_PLAYER");
+    assert_eq!(row.mech.enchant_controller, enchant::ANY);
+    let [t] = row.targets.as_slice() else {
+        panic!("one target");
+    };
+    assert!(t.players);
+    assert_eq!(t.zones, 0, "a player-only target names no zone");
+    assert_eq!(t.types & gx_prog::spell::Target::OPPONENTS, 0);
+}
+
+/// CR 303.4a: "enchant opponent" may not target its own controller.
+#[test]
+fn enchant_opponent_targets_only_opponents() {
+    let row = layout::compile(&player_aura(Some(Relation::Opponent)), &Subtypes::default())
+        .expect("compiles");
+    assert_eq!(row.mech.enchant_controller, enchant::OPPONENT);
+    assert_ne!(row.targets[0].types & gx_prog::spell::Target::OPPONENTS, 0);
+    assert_eq!(row.targets[0].seats(0b1111, 1), 0b1101);
+}
+
+#[test]
+fn enchant_player_on_a_non_aura_refuses() {
+    let mut c = player_aura(None);
+    c.subtypes.clear();
+    assert_eq!(
+        layout::compile(&c, &Subtypes::default()).err(),
+        Some("engine:enchant filter".to_owned())
+    );
+}

@@ -128,6 +128,7 @@ files! {
     effect_durations = "effect_durations.rs",
     embalm = "embalm.rs",
     emblem = "emblem.rs",
+    enchant_player = "enchant_player.rs",
     encore = "encore.rs",
     energy = "energy.rs",
     enter_attached = "enter_attached.rs",

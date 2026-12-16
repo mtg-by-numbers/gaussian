@@ -45,6 +45,7 @@ mod dmgtrig;
 pub(crate) mod expend;
 mod group;
 pub(crate) mod held;
+mod host;
 mod image;
 mod operand;
 use image::{Before, facts_before, lki_image, put_image, stage};
