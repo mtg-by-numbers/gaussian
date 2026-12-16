@@ -1,0 +1,62 @@
+# A static that applies "as long as you control no untapped lands" counts the
+# permanents its controller controls that are lands and untapped, as the game
+# stands (CR 611.3a, 110.5, 305.1): a real creature (Oracle id
+# 42784364-719a-49ca-b515-64146a8f82e8, a 2/1 that gets +2/+1 then) is
+# pumped only while every land its controller controls is tapped. Tapping or
+# untapping a land moves the gate at once, though no characteristic of the
+# land changed; an untapped land of another seat is not one its controller
+# controls, and an untapped creature is no land.
+scenario a-static-gated-on-controlling-no-untapped-land
+cites 611.3a
+source cr-rule 611.3a
+seats 4
+format duel
+tag static layers oracle multiplayer
+engine-only "the gate reads the tapped status of lands, which an op sets as a tap for mana would, so the ops are the point"
+def "Stand-in Grappler" oracle 42784364-719a-49ca-b515-64146a8f82e8
+def "Stand-in Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Grappler" as @grappler
+card p1 battlefield "Stand-in Forest" as @mine
+card p1 battlefield "Stand-in Bear" as @bear
+card p2 battlefield "Stand-in Forest" as @theirs
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Its controller has an untapped land: no bonus.
+[expect]
+power @grappler 2
+toughness @grappler 1
+
+# The only land it controls is tapped: the bonus applies, though the
+# opponent's land is untapped.
+[actions]
+p1 op TAP @mine
+
+[expect]
+power @grappler 4
+toughness @grappler 2
+
+# Untapped again: the bonus ends.
+[actions]
+p1 op UNTAP @mine
+
+[expect]
+power @grappler 2
+toughness @grappler 1
+
+# A creature of its controller tapped is no land; and another seat's land
+# tapped does not matter either.
+[actions]
+p1 op TAP @bear
+p2 op TAP @theirs
+
+[expect]
+power @grappler 2
+toughness @grappler 1

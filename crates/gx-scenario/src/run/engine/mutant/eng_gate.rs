@@ -31,6 +31,10 @@ group! {
     /// again when the flag moves, so it keeps the answer of the last walk
     /// (CR 611.3a, 120.3).
     HistoryNotRewalked,
+    /// A count gate that reads the tapped status of the permanents it counts
+    /// is not decided again when a status alone moves, so it keeps the answer
+    /// of the last walk (CR 611.3a, 110.5).
+    StatusNotRewalked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,6 +45,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::GateCountsOnlyYours, "static-gate-counts-only-yours"),
     (M::GateCountsOnlyOpponents, "static-gate-counts-only-opponents"),
     (M::HistoryNotRewalked, "static-gate-history-not-rewalked"),
+    (M::StatusNotRewalked, "static-gate-status-not-rewalked"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -55,6 +60,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-static-gated-on-another-permanent-of-a-subtype",
             "a-real-static-gated-on-another-permanent-of-a-colour",
+            "a-static-gated-on-controlling-no-untapped-land",
         ],
     ),
     (
@@ -89,6 +95,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["611.3a"],
         &["a-static-gated-on-its-source-being-dealt-damage-this-turn"],
     ),
+    (
+        M::StatusNotRewalked,
+        &["611.3a"],
+        &["a-static-gated-on-controlling-no-untapped-land"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -99,4 +110,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GateCountsOnlyYours, "gx-view::chars::scope"),
     (M::GateCountsOnlyOpponents, "gx-view::chars::scope"),
     (M::HistoryNotRewalked, "gx-view::ce::quiet"),
+    (M::StatusNotRewalked, "gx-view::ce::statics"),
 ];
