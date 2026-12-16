@@ -16,6 +16,9 @@ group! {
     AuraEnchantFilterIgnored,
     /// An attach effect aimed at its own Aura strips the Aura off its host (CR 303.4d).
     AuraAttachesItself,
+    /// An attach effect aimed at a host the Aura's enchant ability does not
+    /// name attaches anyway, the Aura then falling off (CR 702.5a, 701.3b).
+    EffectAttachIgnoresEnchant,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +28,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EquipmentCreatureStays, "equipment-creature-stays"),
     (M::AuraEnchantFilterIgnored, "enchant-filter-ignored"),
     (M::AuraAttachesItself, "aura-attaches-itself"),
+    (M::EffectAttachIgnoresEnchant, "effect-attach-ignores-enchant"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -58,6 +62,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["303.4d"],
         &["an-aura-cannot-enchant-itself"],
     ),
+    (
+        M::EffectAttachIgnoresEnchant,
+        &["702.5"],
+        &["attach-to-an-illegal-object-does-nothing"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -70,4 +79,5 @@ pub const HOMES: &[(M, &str)] = &[
     // mechanism at the state-based action it ends in.
     (M::AuraAttachesItself, "gx-core::exec::attach"),
     (M::AuraAttachesItself, "gx-view::sba_cand::attach"),
+    (M::EffectAttachIgnoresEnchant, "gx-core::exec::attach"),
 ];

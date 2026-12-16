@@ -111,7 +111,9 @@ impl Exec<'_> {
                 gx_view::chars::chosen::Marks::EMPTY
             }
         };
-        if !gx_view::sba_cand::attach::host_fits(prog, &e, &he, chosen) {
+        if !gx_view::sba_cand::attach::host_fits(prog, &e, &he, chosen)
+            && !gx_state::mutant::on("effect-attach-ignores-enchant")
+        {
             return Ok(());
         }
         let ev = Event::new(K::Attach, 0)

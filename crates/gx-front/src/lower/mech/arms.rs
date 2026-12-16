@@ -130,7 +130,9 @@ pub(super) fn ninjutsu(
         return Err(refused());
     }
     Ok(Ability::Scoped(Box::new(Scoped {
-        zone: if commander {
+        zone: if crate::toggle::on("ninjutsu-works-from-graveyard") {
+            ScopeZone::Graveyard
+        } else if commander {
             ScopeZone::HandOrCommand
         } else {
             ScopeZone::Hand
