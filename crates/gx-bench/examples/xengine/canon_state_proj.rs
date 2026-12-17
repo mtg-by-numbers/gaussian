@@ -95,9 +95,7 @@ impl ProjBuffers {
         self.exile.sort_unstable();
         self.command.clear();
         for &sl in &self.cm_slots {
-            if let Some(r) = refs.ref_of(g, sl) {
-                self.command.push(r);
-            }
+            self.command.push(refs.ref_of(g, sl).unwrap_or(REF_NONE));
         }
         self.command.sort_unstable();
         self.bf_pairs.clear();
