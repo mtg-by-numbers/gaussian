@@ -678,13 +678,14 @@ pub fn declining_does_something(text: &str) -> bool {
     })
 }
 
-/// A card an activation cost takes from its controller's hand or graveyard.
+/// A card an activation or cast additional cost takes from its controller's hand or graveyard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostCard {
     Hand,
     HandCreature,
     Graveyard,
     GraveyardCreature,
+    GraveyardInstantOrSorcery,
 }
 
 /// The cards the cost of the `ordinal`-th activated ability a text prints takes, mana abilities not counted: of which kind,
@@ -693,16 +694,37 @@ pub enum CostCard {
 pub fn cost_cards(text: &str, ordinal: u16) -> Option<(CostCard, usize, bool)> {
     let cost = printed_cost(text, ordinal)?;
     let many = |verb: &str, noun: &str, from: &str| {
-        let numbers = [("a", 1), ("another", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5)];
+        let numbers = [("a", 1), ("an", 1), ("another", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5)];
         numbers.into_iter().find(|(w, n)| cost.contains(&format!("{verb} {w} {noun}card{}{from}", if *n > 1 { "s" } else { "" })))
     };
     let kinds = [
         ("discard", "creature ", "", CostCard::HandCreature),
         ("discard", "", "", CostCard::Hand),
         ("exile", "creature ", " from your graveyard", CostCard::GraveyardCreature),
+        ("exile", "instant or sorcery ", " from your graveyard", CostCard::GraveyardInstantOrSorcery),
         ("exile", "", " from your graveyard", CostCard::Graveyard),
     ];
     kinds.into_iter().find_map(|(verb, noun, from, kind)| many(verb, noun, from).map(|(w, n)| (kind, n, w == "another")))
+}
+
+/// The hand cards a spell's mandatory additional cost takes ("As an additional cost to cast this spell, discard a
+/// card.", CR 601.2a, 601.2b, 601.2h): always excludes the spell card itself (`another == true`), since casting moves
+/// the spell to the stack before its costs are paid. `None` for an optional or "or" additional cost.
+pub fn cast_cost_cards(text: &str) -> Option<(CostCard, usize, bool)> {
+    let clause = text.lines().find_map(|l| {
+        let lo = l.trim().to_ascii_lowercase();
+        let rest = lo.strip_prefix("as an additional cost to cast this spell, ")?;
+        let clause = rest.split('.').next()?;
+        (!clause.contains(" or ") && !clause.contains("you may") && !clause.contains("unless")).then_some(clause.to_string())
+    })?;
+    let numbers = [("a", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5)];
+    let kinds = [("creature ", CostCard::HandCreature), ("", CostCard::Hand)];
+    kinds.into_iter().find_map(|(noun, kind)| {
+        numbers
+            .into_iter()
+            .find(|(w, n)| clause.contains(&format!("discard {w} {noun}card{}", if *n > 1 { "s" } else { "" })))
+            .map(|(_, n)| (kind, n, true))
+    })
 }
 
 /// The life the same cost takes, which a player with less cannot pay (CR 118.3b, 119.4).
@@ -1293,6 +1315,37 @@ pub const EXTRA_REF: u16 = 0xE000;
 pub fn permanents(sources: &[PaySource]) -> Vec<u16> {
     let mut last = REF_NONE;
     sources.iter().map(|s| { if s.source < EXTRA_REF { last = s.source; } last }).collect()
+}
+
+/// Keep-mask over `sources` for a payment whose cost itself sacrifices `sacrificed` (if any), given `self_sac[i]` for
+/// whether `sources[i]` comes from a mana ability that sacrifices its own permanent (CR 601.2g-h, 602.2b):
+/// - drops any self-sacrificing source on `sacrificed` (and its `EXTRA_REF` units): a permanent cannot be sacrificed
+///   both for mana and for the cost itself, while a non-sacrificing mana ability of that permanent stays (grain rule 2);
+/// - keeps at most one self-sacrificing multi-mana chain per permanent (duplicate base entries collapse in `group_sources`).
+pub fn sources_without_double_sacrifice(sources: &[PaySource], self_sac: &[bool], sacrificed: Option<u16>) -> Vec<bool> {
+    let perms = permanents(sources);
+    let mut seen_sac: Vec<u16> = Vec::new();
+    let mut drop_extra = false;
+    sources
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let sac = self_sac.get(i).copied().unwrap_or(false);
+            if s.source < EXTRA_REF {
+                if sac && sacrificed.is_some_and(|r| perms[i] == r) {
+                    drop_extra = true;
+                    return false;
+                }
+                drop_extra = sac && seen_sac.contains(&perms[i]);
+                if sac && !drop_extra {
+                    seen_sac.push(perms[i]);
+                }
+                true
+            } else {
+                !(drop_extra || (sac && sacrificed.is_some_and(|r| perms[i] == r)))
+            }
+        })
+        .collect()
 }
 
 /// A mana ability that costs mana (CR 605.1a: `{1}, {T}: Add {R}{W}`): what it costs, and what each mana it makes
