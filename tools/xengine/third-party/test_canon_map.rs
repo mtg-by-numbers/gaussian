@@ -1869,3 +1869,62 @@ fn banding_blocker_division_poses_assign_to_attacking_player() {
     assert_eq!(rshares[0].1.iter().sum::<u32>(), 5);
     assert_eq!(rshares[0].2, 0);
 }
+
+/// CR 614.1, 616.1, 702.52a, 121.6: lone optional replacement poses `[REPLACE, DONE]`,
+/// multiple optional replacements pose `[REPLACE..., DONE]` ascending, and mixed omits `DONE`.
+#[test]
+fn optional_replacement_poses_replace_and_done() {
+    let at = At { turn: 3, step: step::DRAW, active: 0, stack_empty: true };
+    let mut s = Session::new(PolicyName::Fixed, 0, 1209674322, 2, true);
+    assert_eq!(decide_replace(&mut s, 0, &[(dealt_ref(0, 0), Some(0))], seat_ref(0), true, &at), Some(0));
+    assert_eq!(s.lines.lines().find(|l| l.starts_with("D\t")).unwrap(), format!("D\t0\t0\t0\t{}\t0000000000000000\t2\t8be23b7af2af63b1\t0\tc700100000000001", kind::REPLACE));
+    assert_eq!(s.lines.lines().find(|l| l.starts_with("O\t")).unwrap(), "O\t0\t0\tc700100000000001,f000000000000000");
+
+    let cands = [(dealt_ref(0, 1), Some(0)), (dealt_ref(0, 0), Some(0))];
+    let mut sm = Session::new(PolicyName::Fixed, 0, 1209675285, 2, true);
+    assert_eq!(decide_replace(&mut sm, 0, &cands, seat_ref(0), true, &at), Some(1));
+    assert_eq!(sm.lines.lines().find(|l| l.starts_with("D\t")).unwrap(), format!("D\t0\t0\t0\t{}\t0000000000000000\t3\t2c7620eddc79152a\t0\tc700100000000001", kind::REPLACE));
+    assert_eq!(sm.lines.lines().find(|l| l.starts_with("O\t")).unwrap(), "O\t0\t0\tc700100000000001,c700110000000001,f000000000000000");
+
+    let mut sr = Session::new(PolicyName::Random, 0, 1209675859, 2, true);
+    assert!((0..16).any(|_| decide_replace(&mut sr, 1, &[(dealt_ref(1, 1), Some(1))], seat_ref(1), true, &at).is_none()));
+
+    let mut sx = Session::new(PolicyName::Fixed, 0, 7, 2, true);
+    assert_eq!(decide_replace(&mut sx, 0, &cands, seat_ref(0), false, &at), Some(1));
+    assert_eq!(sx.lines.lines().find(|l| l.starts_with("O\t")).unwrap(), "O\t0\t0\tc700100000000001,c700110000000001");
+}
+
+/// CR 614.1, 616.1, 702.52a: `PendingReplace` consumes follow-up `May` / `ChooseReplacement` prompts.
+#[test]
+fn pending_replace_consumes_apply_and_decline_followups() {
+    let mut slot = Some(PendingReplace::Apply { seat: 0, source: 11u32 });
+    assert_eq!(PendingReplace::take_may(&mut slot, 0, 11), Some(true));
+    assert_eq!((slot, PendingReplace::take_may(&mut None, 0, 11)), (None, None));
+
+    let mut slot = Some(PendingReplace::Decline { seat: 0, remaining: vec![10u32, 11, 12] });
+    assert_eq!(PendingReplace::take_may(&mut slot, 0, 10), Some(false));
+    assert_eq!(PendingReplace::take_choose(&mut slot, 0, &[11, 12]), Some(0));
+    assert_eq!(PendingReplace::take_may(&mut slot, 0, 11), Some(false));
+    assert_eq!(PendingReplace::take_may(&mut slot, 0, 12), Some(false));
+    assert_eq!(slot, None);
+
+    let mut stale = Some(PendingReplace::Apply { seat: 0, source: 11u32 });
+    assert_eq!(PendingReplace::take_may(&mut stale, 1, 11), None);
+    assert_eq!(stale, None);
+}
+
+/// CR 702.52a, 121.6: optional draw-replacement text matcher recognizes dredge keywords and
+/// single-sentence optional draw replacements while excluding grants, mandatory replacements and draws.
+#[test]
+fn optional_draw_replacement_matcher_is_narrow() {
+    assert!(is_optional_draw_replacement("Dredge 3 (If you would draw a card, you may mill three cards instead.)"));
+    assert!(is_optional_draw_replacement("This land enters tapped.\n{T}: Add {B}.\nDredge 2"));
+    assert!(is_optional_draw_replacement("Flying, dredge 5"));
+    assert!(is_optional_draw_replacement("If you would draw a card, you may skip that draw instead."));
+    assert!(is_optional_draw_replacement("If you would draw a card, you may put a study counter on this enchantment instead."));
+    assert!(is_optional_draw_replacement("If you would draw a card during your draw step, instead you may skip that draw."));
+    assert!(!is_optional_draw_replacement("Land cards in your graveyard have dredge 2."));
+    assert!(!is_optional_draw_replacement("If you would draw a card, exile the top two cards instead. You may play those cards this turn."));
+    assert!(!is_optional_draw_replacement("You may draw a card."));
+    assert!(!is_optional_draw_replacement("Whenever you draw a card, you may gain 1 life."));
+}
