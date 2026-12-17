@@ -503,7 +503,7 @@ fn effect(e: &Effect, seen: &mut Seen) {
         Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
             arms.iter().for_each(|v| effects(v, seen))
         }
-        Effect::ChooseAmong(lists) => lists.iter().for_each(|v| effects(v, seen)),
+        Effect::ChooseAmong(lists) | Effect::ChooseSubset(lists) => lists.iter().for_each(|v| effects(v, seen)),
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),
         Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| effects(v, seen)),

@@ -102,6 +102,48 @@ pub fn asked<G: EmitStore>(
     })
 }
 
+/// The stack object whose amount is divided and the index of the target whose
+/// share the frame at byte `at` asks (CR 601.2d, 602.2b, 603.3d): a `Cast` frame
+/// at `stage::DIVIDE`, an `Activate` frame at `activate::stage::DIVIDE`, or a
+/// `TriggerOrder` frame at `trigger::targets::DIVIDE_BASE` and up. `None` for
+/// any other frame. Read-only; a session calls it once per share ask.
+pub fn divide_at<G: EmitStore>(g: &mut G, at: u16) -> Option<(ObjRef, usize)> {
+    use super::super::{activate, trigger::targets::DIVIDE_BASE};
+    let r = g.regions();
+    let f = super::super::frame_at(r.frames, r.control.used, at)?;
+    let word = |off: usize| {
+        let b: [u8; 4] = r
+            .frames
+            .get(usize::from(at) + off..usize::from(at) + off + 4)?
+            .try_into()
+            .ok()?;
+        Some(ObjRef::from_u32(u32::from_le_bytes(b)))
+    };
+    match f.kind {
+        FrameKind::Cast if f.pc == stage::DIVIDE => {
+            let cursor = *r.frames.get(usize::from(at) + CURSOR)?;
+            Some((word(OBJ)?, usize::from(cursor)))
+        }
+        FrameKind::Activate if f.pc == activate::stage::DIVIDE => {
+            let cursor = *r.frames.get(usize::from(at) + CURSOR)?;
+            Some((word(MODES)?, usize::from(cursor)))
+        }
+        FrameKind::TriggerOrder if f.pc >= DIVIDE_BASE => {
+            // The trigger being put on the stack is the top object (603.3b).
+            let slot =
+                *gx_state::zone::segment(r.order, r.zones, r.index, gx_state::zone::stack(r.n))
+                    .first()?;
+            let s = r.slots.get(usize::from(slot))?;
+            let o = ObjRef {
+                slot,
+                incarnation: s.incarnation,
+            };
+            Some((o, usize::from(f.pc - DIVIDE_BASE)))
+        }
+        _ => None,
+    }
+}
+
 /// Full 16-bit-generic locked cost plan for the `Cast` or `Activate` frame at `at`.
 pub fn asked_plan<G: EmitStore>(g: &mut G, at: u16) -> Option<crate::cost::WidePips> {
     let r = g.regions();

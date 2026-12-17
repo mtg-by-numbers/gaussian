@@ -703,7 +703,7 @@ fn effect_rest(e: &Effect, seen: &mut Seen) {
             player_ref(*p, seen);
             exclusive_lists(&arms[..], seen)
         }
-        Effect::ChooseAmong(lists) => exclusive_lists(lists, seen),
+        Effect::ChooseAmong(lists) | Effect::ChooseSubset(lists) => exclusive_lists(lists, seen),
         Effect::Intervening(c) => cond(c, seen),
         Effect::Library(l) => library(l, seen),
         Effect::Modal(m) => exclusive_modes(&m.modes, seen),

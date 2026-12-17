@@ -714,6 +714,18 @@ fn a_cost_names_the_card_it_takes() {
     assert!(taps_untapped("Tap seven untapped Goats you control: Add {U}{R}."));
     assert!(!taps_untapped("Sacrifice seven Goats: Untap five Goats."));
     assert_eq!(cost_life("{B}: You may pay 7 life. If you do, seven Goats untap.", 0), None);
+    assert_eq!(cost_cards("{1}{B}, Exile an instant or sorcery card from your graveyard: Return this card from your graveyard to the battlefield.", 0), Some((CostCard::GraveyardInstantOrSorcery, 1, false)));
+    assert_eq!(cast_cost_cards("As an additional cost to cast this spell, discard a card.\nTarget player draws two cards."), Some((CostCard::Hand, 1, true)));
+    assert_eq!(cast_cost_cards("As an additional cost to cast this spell, discard two cards.\nDraw three cards."), Some((CostCard::Hand, 2, true)));
+    assert_eq!(cast_cost_cards("As an additional cost to cast this spell, discard a creature card.\nDraw two cards."), Some((CostCard::HandCreature, 1, true)));
+    for optional in [
+        "As an additional cost to cast this spell, discard a card or pay {2}.",
+        "As an additional cost to cast this spell, sacrifice a creature or discard a card.",
+        "As an additional cost to cast this spell, you may discard a card.",
+        "Squad {1}, discard a card. (As an additional cost to cast this spell, you may pay its squad cost any number of times.)",
+    ] {
+        assert_eq!(cast_cost_cards(optional), None, "{optional}");
+    }
 }
 
 /// A yield is read off the text only where one amount is printed (CR 106.1).
@@ -1421,6 +1433,14 @@ fn a_dual_tapped_beside_a_filter_makes_one_mana() {
     assert_eq!(taps.len(), 5);
 }
 
+/// A spell whose additional cost is "pay X life" announces an X (CR 601.2b, 107.3a); other costs and texts do not.
+#[test]
+fn an_additional_cost_that_pays_x_life_is_known() {
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, pay X life.\nDraw X cards."));
+    assert!(!additional_cost_pays_x("As an additional cost to cast this spell, pay 3 life.\nDraw a card."));
+    assert!(!additional_cost_pays_x("Pay X life: draw a card."));
+}
+
 /// A required additional cost that is mana or something else, in either printed order, and no other text.
 #[test]
 fn an_additional_cost_with_mana_as_one_way_is_known() {
@@ -2040,6 +2060,34 @@ fn banding_blocker_division_poses_assign_to_attacking_player() {
     assert_eq!(rshares[0].2, 0);
 }
 
+/// CR 508.1e, 702.22c, 702.22d: the attacking band choice poses `PICK` (ref, owner flag) per possible
+/// bandmate plus `DONE`, purpose `0`, sorted ascending ref, matching `band-pick` in `decisions.tsv`.
+#[test]
+fn band_pick_matches_golden_row() {
+    let at = At { turn: 4, step: step::DECLARE_ATTACKERS, active: 0, stack_empty: true };
+    let recs = [
+        OptRec { kind: act::PICK, source: dealt_ref(0, 2), owner: Some(0), ..OptRec::default() },
+        OptRec { kind: act::PICK, source: dealt_ref(0, 1), owner: Some(0), ..OptRec::default() },
+        OptRec::new(act::DONE),
+    ];
+    let mut s = Session::new(PolicyName::Fixed, 0, 42, 2, true);
+    // Fixed picks the lowest canonical option (`0x11`, input index 1).
+    let chosen = s.decide(0, kind::CHOOSE, 0, &recs, &at);
+    assert_eq!(chosen, Some(1));
+    let d = s.lines.lines().find(|l| l.starts_with("D\t")).expect("D row");
+    let o = s.lines.lines().find(|l| l.starts_with("O\t")).expect("O row");
+    assert_eq!(
+        d,
+        format!("D\t0\t0\t0\t{}\t0000000000000000\t3\t22ad82d83da24be8\t0\tb000110000000001", kind::CHOOSE)
+    );
+    assert_eq!(o, "O\t0\t0\tb000110000000001,b000120000000001,f000000000000000");
+    // A single-option closing `DONE` (when no more bandmates fit) is elided (grain rule 3).
+    let elided_before = s.elided;
+    assert_eq!(s.decide(0, kind::CHOOSE, 0, &[OptRec::new(act::DONE)], &at), Some(0));
+    assert_eq!(s.elided, elided_before + 1);
+    assert_eq!(s.k, 1);
+}
+
 /// CR 614.1, 616.1, 702.52a, 121.6: lone optional replacement poses `[REPLACE, DONE]`,
 /// multiple optional replacements pose `[REPLACE..., DONE]` ascending, and mixed omits `DONE`.
 #[test]
@@ -2097,4 +2145,59 @@ fn optional_draw_replacement_matcher_is_narrow() {
     assert!(!is_optional_draw_replacement("If you would draw a card, exile the top two cards instead. You may play those cards this turn."));
     assert!(!is_optional_draw_replacement("You may draw a card."));
     assert!(!is_optional_draw_replacement("Whenever you draw a card, you may gain 1 life."));
+}
+
+/// A source whose mana ability sacrifices itself is counted at most once, and never when the cost being paid
+/// sacrifices that same permanent (CR 601.2g-h, 602.2b); a non-sacrificing mana ability of that permanent
+/// still counts (grain rule 2).
+#[test]
+fn self_sacrificing_source_not_counted_twice_or_with_own_sacrifice() {
+    let any = 0b1_1111;
+    let tok = |source| PaySource { source, produces: any, opt: true, creature: false };
+    let two = Owed { generic: 2, ..Owed::default() };
+    let one = Owed { generic: 1, ..Owed::default() };
+    let check = |owed: &Owed, srcs: &[PaySource], self_sac: &[bool], sacrificed: Option<u16>| {
+        let keep = sources_without_double_sacrifice(srcs, self_sac, sacrificed);
+        let kept: Vec<PaySource> = srcs.iter().zip(keep).filter(|(_, k)| *k).map(|(&s, _)| s).collect();
+        has_payable_plan(owed, &[], &kept, &[], 20)
+    };
+    // Two self-sacrificing tokens paying `{2}, Sacrifice this artifact` on token 0x4000: only 0x4001 pays mana.
+    let pair = [tok(0x4000), tok(0x4001)];
+    assert!(!check(&two, &pair, &[true, true], Some(0x4000)));
+    assert!(check(&two, &pair, &[true, true], None));
+    // One self-sacrificing token listed twice counts at most once (cannot pay `{2}`).
+    let dup = [tok(0x4000), tok(0x4000)];
+    assert!(!check(&two, &dup, &[true, true], None));
+    // A single 2-mana self-sacrificing activation (`EXTRA_REF`) pays `{2}` for another cost, never its own sacrifice.
+    let double_sac = [tok(0x4000), PaySource { source: EXTRA_REF + 1, ..tok(0x4000) }];
+    assert!(check(&two, &double_sac, &[true, true], None));
+    assert!(!check(&two, &double_sac, &[true, true], Some(0x4000)));
+    // Grain rule 2: a permanent that taps without sacrificing itself still pays before its own sacrifice cost.
+    let rock = PaySource { source: 0x10, produces: COLORLESS, opt: true, creature: false };
+    assert!(check(&two, &[rock, tok(0x4001)], &[false, true], Some(0x10)));
+    // On one permanent with both `{T}: Add {C}` and `{T}, Sacrifice this: Add {R}{R}`, its own sacrifice keeps only `{T}`.
+    let mixed = [rock, PaySource { source: 0x10, produces: color_bit(3), opt: true, creature: false }, PaySource { source: EXTRA_REF + 1, produces: color_bit(3), opt: true, creature: false }];
+    assert!(!check(&two, &mixed, &[false, true, true], Some(0x10)));
+    assert!(check(&one, &mixed, &[false, true, true], Some(0x10)));
+}
+
+#[test]
+fn a_static_free_hand_permission_is_the_first_alternative_cost() {
+    // #6022: CR 118.9, 601.2b. The glue encodes such a cast as `CAST` with `x = 1`, as gaussian's `FREE_HAND` does.
+    assert!(grants_free_hand_cast("You may cast spells from your hand without paying their mana costs."));
+    assert!(grants_free_hand_cast("Flash. You may cast spells from your hand without paying their mana costs."));
+    assert!(!grants_free_hand_cast("When this enters, you may cast a spell from your hand without paying its mana cost."));
+    assert!(!grants_free_hand_cast("You may cast spells from your graveyard by paying life."));
+}
+
+#[test]
+fn station_threshold_names_the_striation_an_ability_is_printed_under() {
+    // CR 702.184a, 721.2a: the station line first, then striations; every line after a "N+ |" line belongs to it.
+    let text = "{T}: Add {B}.\nStation (Tap another Goat you control: Put charge counters on this.)\n8+ | Flying\n{1}{R}: This gets +2/+0 until end of turn.\n12+ | {B}, Pay 2 life: Draw a card.";
+    assert_eq!(station_threshold(text, 0), None, "the station line is under no striation");
+    assert_eq!(station_threshold(text, 1), Some(8), "an ability under 8+");
+    assert_eq!(station_threshold(text, 2), Some(12), "the next striation's own line");
+    assert_eq!(station_threshold(text, 3), None, "past the end");
+    let plain = "{1}, {T}: Draw a card.";
+    assert_eq!(station_threshold(plain, 0), None, "one above any striation");
 }

@@ -31,6 +31,7 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
                 | gx_ir::effect::Effect::MayCast(_)
                 | gx_ir::effect::Effect::MayByElse(..)
                 | gx_ir::effect::Effect::ChooseAmong(_)
+                | gx_ir::effect::Effect::ChooseSubset(_)
                 | gx_ir::effect::Effect::ChooseCreatureType
         )
     })

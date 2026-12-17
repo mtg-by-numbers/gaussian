@@ -678,13 +678,14 @@ pub fn declining_does_something(text: &str) -> bool {
     })
 }
 
-/// A card an activation cost takes from its controller's hand or graveyard.
+/// A card an activation or cast additional cost takes from its controller's hand or graveyard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostCard {
     Hand,
     HandCreature,
     Graveyard,
     GraveyardCreature,
+    GraveyardInstantOrSorcery,
 }
 
 /// The cards the cost of the `ordinal`-th activated ability a text prints takes, mana abilities not counted: of which kind,
@@ -693,16 +694,37 @@ pub enum CostCard {
 pub fn cost_cards(text: &str, ordinal: u16) -> Option<(CostCard, usize, bool)> {
     let cost = printed_cost(text, ordinal)?;
     let many = |verb: &str, noun: &str, from: &str| {
-        let numbers = [("a", 1), ("another", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5)];
+        let numbers = [("a", 1), ("an", 1), ("another", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5)];
         numbers.into_iter().find(|(w, n)| cost.contains(&format!("{verb} {w} {noun}card{}{from}", if *n > 1 { "s" } else { "" })))
     };
     let kinds = [
         ("discard", "creature ", "", CostCard::HandCreature),
         ("discard", "", "", CostCard::Hand),
         ("exile", "creature ", " from your graveyard", CostCard::GraveyardCreature),
+        ("exile", "instant or sorcery ", " from your graveyard", CostCard::GraveyardInstantOrSorcery),
         ("exile", "", " from your graveyard", CostCard::Graveyard),
     ];
     kinds.into_iter().find_map(|(verb, noun, from, kind)| many(verb, noun, from).map(|(w, n)| (kind, n, w == "another")))
+}
+
+/// The hand cards a spell's mandatory additional cost takes ("As an additional cost to cast this spell, discard a
+/// card.", CR 601.2a, 601.2b, 601.2h): always excludes the spell card itself (`another == true`), since casting moves
+/// the spell to the stack before its costs are paid. `None` for an optional or "or" additional cost.
+pub fn cast_cost_cards(text: &str) -> Option<(CostCard, usize, bool)> {
+    let clause = text.lines().find_map(|l| {
+        let lo = l.trim().to_ascii_lowercase();
+        let rest = lo.strip_prefix("as an additional cost to cast this spell, ")?;
+        let clause = rest.split('.').next()?;
+        (!clause.contains(" or ") && !clause.contains("you may") && !clause.contains("unless")).then_some(clause.to_string())
+    })?;
+    let numbers = [("a", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5)];
+    let kinds = [("creature ", CostCard::HandCreature), ("", CostCard::Hand)];
+    kinds.into_iter().find_map(|(noun, kind)| {
+        numbers
+            .into_iter()
+            .find(|(w, n)| clause.contains(&format!("discard {w} {noun}card{}", if *n > 1 { "s" } else { "" })))
+            .map(|(_, n)| (kind, n, true))
+    })
 }
 
 /// The life the same cost takes, which a player with less cannot pay (CR 118.3b, 119.4).
@@ -715,10 +737,38 @@ pub fn taps_untapped(text: &str) -> bool {
     text.lines().filter_map(|l| l.split_once(": ")).any(|(cost, _)| !cost.contains(['"', '(']) && cost.to_ascii_lowercase().contains(" untapped "))
 }
 
+/// Whether a split ability line is one [`printed_cost`] counts: a station line, or an activated non-mana ability.
+fn is_printed(&(cost, effect): &(&str, &str)) -> bool {
+    // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
+    cost.starts_with("Station (") || !effect.starts_with("Add ") && !cost.contains(['"', '('])
+}
+
+/// The "N" of the "N+ |" striation the `ordinal`-th activated ability `text` prints (counted as [`printed_cost`] does)
+/// is under: the abilities after a "N+ |" line belong to it until the next one, and the permanent has them only with N
+/// or more charge counters (CR 721.2a, 721.2b). `None` for one above any striation, the station line itself included
+/// (CR 702.184a), or a text with fewer abilities.
+pub fn station_threshold(text: &str, ordinal: u16) -> Option<u32> {
+    let mut threshold = None;
+    let mut seen = 0;
+    for line in text.lines() {
+        if let Some((n, _)) = line.split_once("+ |")
+            && let Ok(n) = n.trim().parse::<u32>()
+        {
+            threshold = Some(n);
+        }
+        if line.split_once(": ").is_some_and(|p| is_printed(&p)) {
+            if seen == ordinal {
+                return threshold;
+            }
+            seen += 1;
+        }
+    }
+    None
+}
+
 /// The cost of the `ordinal`-th activated ability `text` prints, as [`cost_cards`] counts them, in lower case.
 fn printed_cost(text: &str, ordinal: u16) -> Option<String> {
-    // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
-    let printed = |(cost, effect): &(&str, &str)| cost.starts_with("Station (") || !effect.starts_with("Add ") && !cost.contains(['"', '(']);
+    let printed = |p: &(&str, &str)| is_printed(p);
     let mut abilities = text.lines().filter_map(|l| l.split_once(": ")).filter(printed);
     Some(abilities.nth(usize::from(ordinal))?.0.to_ascii_lowercase())
 }
@@ -1143,6 +1193,13 @@ pub fn is_endure(verb: &str, ask: &str) -> bool {
     verb == "PutCounters" && ask.contains("instead of creating a Spirit token")
 }
 
+/// Whether a spell's required additional cost pays an `X` no mana symbol shows ("As an additional cost to cast this
+/// spell, pay X life"): the X is announced with the cast (CR 601.2b, 107.3a, 118.3).
+pub fn additional_cost_pays_x(text: &str) -> bool {
+    let lo = text.to_ascii_lowercase();
+    lo.split_once("as an additional cost to cast this spell, ").is_some_and(|(_, rest)| rest.split(['.', '\n']).next().is_some_and(|c| c.starts_with("pay x life")))
+}
+
 /// Whether a card's required additional cost is mana or something else ("pay {4} or sacrifice a creature", in either
 /// order; CR 601.2b, 118.8).
 pub fn mana_or_another_cost(text: &str) -> bool {
@@ -1293,6 +1350,37 @@ pub const EXTRA_REF: u16 = 0xE000;
 pub fn permanents(sources: &[PaySource]) -> Vec<u16> {
     let mut last = REF_NONE;
     sources.iter().map(|s| { if s.source < EXTRA_REF { last = s.source; } last }).collect()
+}
+
+/// Keep-mask over `sources` for a payment whose cost itself sacrifices `sacrificed` (if any), given `self_sac[i]` for
+/// whether `sources[i]` comes from a mana ability that sacrifices its own permanent (CR 601.2g-h, 602.2b):
+/// - drops any self-sacrificing source on `sacrificed` (and its `EXTRA_REF` units): a permanent cannot be sacrificed
+///   both for mana and for the cost itself, while a non-sacrificing mana ability of that permanent stays (grain rule 2);
+/// - keeps at most one self-sacrificing multi-mana chain per permanent (duplicate base entries collapse in `group_sources`).
+pub fn sources_without_double_sacrifice(sources: &[PaySource], self_sac: &[bool], sacrificed: Option<u16>) -> Vec<bool> {
+    let perms = permanents(sources);
+    let mut seen_sac: Vec<u16> = Vec::new();
+    let mut drop_extra = false;
+    sources
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let sac = self_sac.get(i).copied().unwrap_or(false);
+            if s.source < EXTRA_REF {
+                if sac && sacrificed.is_some_and(|r| perms[i] == r) {
+                    drop_extra = true;
+                    return false;
+                }
+                drop_extra = sac && seen_sac.contains(&perms[i]);
+                if sac && !drop_extra {
+                    seen_sac.push(perms[i]);
+                }
+                true
+            } else {
+                !(drop_extra || (sac && sacrificed.is_some_and(|r| perms[i] == r)))
+            }
+        })
+        .collect()
 }
 
 /// A mana ability that costs mana (CR 605.1a: `{1}, {T}: Add {R}{W}`): what it costs, and what each mana it makes
@@ -2532,4 +2620,14 @@ pub fn is_optional_draw_replacement(text: &str) -> bool {
         let s = s.split('(').next().unwrap_or(s);
         s.contains("would draw") && s.contains("instead") && s.contains(" may ")
     })
+}
+
+/// Whether a permanent's text gives its controller a static permission to cast spells from the hand without
+/// paying their mana costs (CR 118.9, 601.2b): the glue's one granted cast that has a field in the record (`CAST`,
+/// `x = 1`, the card's first alternative cost). A spell that is only free once (a trigger, an effect's "you may
+/// cast it without paying") is not that permission, which the verb "cast" over "spells" and "your hand" tells.
+pub fn grants_free_hand_cast(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    t.contains("cast spells from your hand without paying their mana costs")
+        || t.contains("cast spells from your hand without paying their mana cost")
 }

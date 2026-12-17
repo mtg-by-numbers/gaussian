@@ -46,7 +46,7 @@ use super::{Cand, CanonKind, CanonSession};
 type BlockerRow = (u16, u16, u16, u32, u32);
 
 impl<P: Program> CanonSession<'_, P> {
-    fn attacker_slot_of_row(&mut self, row: u32) -> Option<u16> {
+    pub(super) fn attacker_slot_of_row(&mut self, row: u32) -> Option<u16> {
         let r = EmitStore::regions(self.g);
         let rows = combat::rows(&*r.combat);
         let c = r.combatants.get(..rows)?.get(row as usize)?;
@@ -334,6 +334,10 @@ impl<P: Program> CanonSession<'_, P> {
             && let Some((r, owner)) = self.refs.ref_and_owner_of_objref(self.g, o)
         {
             pack(a, r, 0, 0, owner_flag(owner))
+        } else if let Some((act::ORDER, _)) = act_opt {
+            // A command-zone source (the monarch marker, a dungeon, an emblem) takes no ref (canon.rs): `REF_NONE`, no owner
+            // flag, as its candidate in the order row reads.
+            pack(act::ORDER, REF_NONE, 0, 0, owner_flag(None))
         } else {
             0
         }
@@ -593,6 +597,16 @@ impl<P: Program> CanonSession<'_, P> {
         Some(())
     }
 
+    /// Whether the face's additional cost pays an X no mana symbol shows, or
+    /// compares with the announced X (`gx-core` `x_leg::announces`).
+    fn cost_names_x(&self, card: u16, face: u8) -> bool {
+        self.book.has_casting()
+            && self.book.casting(card, face).iter().any(|c| {
+                c.flags & gx_prog::casting::flag::ADDITIONAL != 0
+                    && (gx_prog::spell_legs::pays_x(c.alt.kind) || c.alt.filter.reads_x())
+            })
+    }
+
     fn encode_announce(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
         let Some(f) = self.frame_ref(d.frame) else {
             self.stop_with(ExceptionClass::Unencodable, "missing announce frame");
@@ -651,7 +665,9 @@ impl<P: Program> CanonSession<'_, P> {
                 let same = self.book.mode_same(sp.routine);
                 return self.encode_modes(codes).map(|()| self.printed_modes(same));
             }
-            if sp.x != 0 && part < 3 {
+            // An X only the additional cost names ("pay X life"; CR 107.3a,
+            // 601.2b) is announced at the same stage as a mana {X}.
+            if (sp.x != 0 || self.cost_names_x(card, face)) && part < 3 {
                 return self.encode_numbers(codes, act::NUMBER);
             }
         }

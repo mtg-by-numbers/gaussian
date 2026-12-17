@@ -45,7 +45,9 @@ use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::derive::{Buffer, Program};
 
+mod masks;
 pub mod prop;
+pub use masks::{ability_mask, spell_mask};
 
 use super::{Ctx, FrameKind, FrameRef, GameStore, StepError};
 
@@ -380,20 +382,7 @@ pub(super) fn source_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let Some(e) = gx_view::chars::get(&cx.d.view(), usize::from(slot)) else {
         return Ok(0);
     };
-    let all_creature = e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0;
-    let subs = gx_view::chars::subtypes(prog, &e);
-    let types = gx_view::chars::types(&e);
-    let typed = typed_source(prog, types, &subs, all_creature, on_bf)?;
-    Ok(typed
-        | mask_with(
-            None,
-            Some(types),
-            on_bf,
-            &subs,
-            prog.mana_subtypes(),
-            all_creature,
-            Some(prog),
-        ))
+    ability_mask(prog, &e, on_bf)
 }
 
 /// The mask `slot`'s spell pays on the stack: respects face-down status
@@ -406,26 +395,9 @@ fn cast_mask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(0);
     };
     let prog = cx.env.derive.prog;
-    if s.status & gx_state::zone::status::FACE_DOWN != 0
-        || s.cast_as == gx_state::event::emit::cast_as::FACE_DOWN
-    {
-        return Ok(
-            mask_for(Some(prog.face_down(s.down).types), None, &[], false, prog)
-                | prop::bits(prog.mana_subtypes(), prop::Props::DOWN),
-        );
-    }
-    let printed = prog.face(s.card, s.face);
-    let subs = prog.subtypes(s.card, s.face);
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let entry = gx_view::chars::get(&cx.d.view(), usize::from(slot));
-    let all_creature = if let Some(e) = &entry {
-        e.flags & gx_view::chars::ch_flag::ALL_CREATURE_TYPES != 0
-    } else {
-        printed.keywords & gx_view::chars::kw::CHANGELING != 0
-    };
-    Ok(typed_bits(prog, printed.types, &subs, all_creature, false)?
-        | mask_for(Some(printed.types), None, &subs, all_creature, prog)
-        | prop::spell_bits(prog.mana_subtypes(), entry.as_ref(), &printed))
+    spell_mask(prog, &s, entry.as_ref())
 }
 
 /// The `admit` argument for a cast listing candidate `(card, face)` (or
