@@ -115,7 +115,8 @@ fn reflexive(objects: &str, condition: &str, moved: &str) -> Value {
 #[test]
 fn reflexive_rider_over_any_opponent_creature_lowers() {
     let a = reflexive(ANY_OPP, "null", MOVE);
-    let Ok(Ability::Replacement(Repl::DiesExileInstead { objects, token })) = ability::ability(&a)
+    let Ok(Ability::Replacement(Repl::DiesExileInsteadReflexive { objects, token })) =
+        ability::ability(&a)
     else {
         panic!("not lowered: {:?}", ability::ability(&a));
     };
@@ -130,7 +131,7 @@ fn reflexive_rider_over_any_opponent_creature_lowers() {
     let nontoken = reflexive(OBJECTS, "null", MOVE);
     assert!(matches!(
         ability::ability(&nontoken),
-        Ok(Ability::Replacement(Repl::DiesExileInstead { .. }))
+        Ok(Ability::Replacement(Repl::DiesExileInsteadReflexive { .. }))
     ));
 }
 

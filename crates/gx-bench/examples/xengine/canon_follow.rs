@@ -280,6 +280,17 @@ pub(super) fn pool_counts(cells: &[u32; unit::CELLS]) -> ([u8; TYPES], [u8; TYPE
     (free, held)
 }
 
+/// A pool in the `pool` column's encoding: the unrestricted group `WUBRGC`,
+/// then `,r` and the restricted group when one is non-empty.
+pub(super) fn push_pool(out: &mut String, cells: &[u32; unit::CELLS]) {
+    let (free, held) = pool_counts(cells);
+    push_counts(out, &free);
+    if held.iter().any(|&n| n != 0) {
+        out.push_str(",r");
+        push_counts(out, &held);
+    }
+}
+
 fn push_counts(out: &mut String, counts: &[u8; TYPES]) {
     for &n in counts {
         let _ = write!(out, "{:x}", n.min(DIGIT));
@@ -445,13 +456,8 @@ impl PayLog {
         let [steps, cost, pool_field, line] = &mut buf;
         self.steps_field(steps);
         self.cost_field(cost);
-        let (free, held) = pool_counts(pool);
         pool_field.clear();
-        push_counts(pool_field, &free);
-        if held.iter().any(|&n| n != 0) {
-            pool_field.push_str(",r");
-            push_counts(pool_field, &held);
-        }
+        push_pool(pool_field, pool);
         if self.n_k != self.k {
             self.n_k = self.k;
             self.n = 0;
@@ -484,6 +490,23 @@ impl PayLog {
 }
 
 impl<P: Program> CanonSession<'_, P> {
+    /// Emits the `Y` record (`--trace-verbose`): each seat's mana pool, in the
+    /// `M` record's encoding, so a divergence can name floating mana.
+    pub(super) fn emit_pools(&mut self) {
+        if !self.out.verbose {
+            return;
+        }
+        let mut line = String::new();
+        for seat in 0..self.seats {
+            if seat > 0 {
+                line.push('\t');
+            }
+            let pool = gx_core::mana::pool(self.g, seat as u8);
+            push_pool(&mut line, &pool);
+        }
+        self.out.pools(self.k, &line);
+    }
+
     /// Opens the payment log for the mana window posed by `d` (design 2: every
     /// window path takes this branch, the greedy fallback included). `codes`
     /// are the window's offered answers: XPAY5 reads the offered-source set
