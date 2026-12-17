@@ -89,8 +89,8 @@ impl CoreEngine {
         on_game!(self, g => Some(g.rule_choice_pending()), None)
     }
 
-    /// Whether `handle` is offered as a band leader at the pending band choice (CR 702.22c).
-    pub fn band_leader_offered(&mut self, handle: &str) -> bool {
+    /// Whether `handle` is offered as a bandmate at the pending band choice (CR 508.1e).
+    pub fn band_offered(&mut self, handle: &str) -> bool {
         on_game!(
             self,
             g => g.band_pair(handle).is_some_and(|[c, _]| matches!(g.listed(c), Ok(true))),

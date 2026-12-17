@@ -4,16 +4,17 @@
 //! Design: [10-combat.md](../../../../../docs/hld/10-combat.md) "Banding".
 //!
 //! After `DONE` and before the attackers tap (508.1f) the frame asks the
-//! attacking seat one `Choose` at a time. With no band open, the list holds
-//! each unbanded attacker with banding that has a bandmate it could take
-//! (a leader opens a new band), and `CHOOSE 0` to announce no more bands;
-//! with a band open, each unbanded attacker that may join it, and `CHOOSE 0`
-//! to close it once it holds two. `CHOOSE n` names the attacker of combatant row `n - 1`. A band
+//! attacking seat one `Choose` at a time, per leader: the lowest-row unbanded
+//! attacker with banding that has a possible bandmate, from the stage's cursor
+//! on. The list is `CHOOSE 0` (done: no more members, the cursor passes the
+//! leader) and `CHOOSE n` for each possible bandmate, the unbanded attacker of
+//! combatant row `n - 1` (never the leader). The first pick opens the band
+//! (leader and mate join); the list is posed again without the pick. A band
 //! holds any number of creatures with banding and at most one without
-//! (702.22c), all attacking the one declared target (702.22d). Ids are
-//! 1 to 15 in the combatant row's `band`; the open band is a byte of the
-//! frame's reserve. "Bands with other" is not built (no bit), and nothing
-//! offers a band while no attacker has banding, so no card is affected.
+//! (702.22c), all attacking the one declared target (702.22d). Ids are 1 to 15
+//! in the combatant row's `band`; the open band and the cursor are two bytes
+//! of the frame's reserve. "Bands with other" is not built (no bit), and
+//! nothing offers a band while no attacker has banding, so no card is affected.
 
 use core::mem::offset_of;
 
@@ -32,8 +33,9 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 /// The frame byte holding the open band's id (0: none); past the attack cost
 /// plan's 8 bytes in `reserve`, which this stage precedes.
 const OPEN: usize = offset_of!(FrameAttackers, reserve) + 9;
-/// [`OPEN`] once the seat announced no more bands.
-const FINISHED: u8 = 0xFF;
+/// The frame byte holding the leader cursor: rows below it were asked already
+/// (the open band's leader is the row at it).
+const LEAD: usize = offset_of!(FrameAttackers, reserve) + 8;
 /// The most bands one combat holds: the 4 bits of the row's `band`.
 const MAX_ID: u8 = 15;
 
@@ -74,14 +76,13 @@ fn attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// What the stage may offer now.
 struct Options {
-    /// The attacker rows that may be chosen.
+    /// The leader's row; `None` once no leader is left.
+    leader: Option<usize>,
+    /// The attacker rows that may be picked as bandmates.
     rows: u64,
-    /// Whether `CHOOSE 0` is offered: it closes the open band (two members) or,
-    /// with none open and a leader listed, announces no more bands.
-    close: bool,
     /// The open band's id, 0 with none.
     open: u8,
-    /// The id a leader opens.
+    /// The id a first pick opens.
     next: u8,
 }
 
@@ -91,14 +92,7 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Options, StepError> {
     super::pull(cx)?;
     let open = cx.read(f.at as usize + OPEN, 1) as u8;
-    if open == FINISHED {
-        return Ok(Options {
-            rows: 0,
-            close: false,
-            open,
-            next: 0,
-        });
-    }
+    let cursor = cx.read(f.at as usize + LEAD, 1) as usize;
     let (mut all, mut n) = ([None; 64], 0usize);
     attackers(cx, |a| {
         if let Some(x) = all.get_mut(n) {
@@ -108,46 +102,58 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     });
     let all = all.iter().flatten().copied();
     let next = all.clone().map(|a| a.band).max().unwrap_or(0) + 1;
-    let (mut members, mut plain, mut target) = (0u32, 0u32, None);
-    for a in all.clone().filter(|a| open != 0 && a.band == open) {
-        members += 1;
-        plain += u32::from(!a.banding);
-        target = Some(a.target);
-    }
-    // Engine points (CR 702.22d, 702.22c): a band takes attackers of another
-    // target, or any number of creatures without banding.
-    let (any_target, any_plain) = (
+    // Engine points (CR 702.22d, 702.22c, 508.1e): a band takes attackers of
+    // another target, any number of creatures without banding, an attacker of
+    // another band; the leader is the highest row instead of the lowest.
+    let (any_target, any_plain, any_banded, last) = (
         gx_state::mutant::on("band-target-ignored"),
         gx_state::mutant::on("band-takes-any-plain"),
+        gx_state::mutant::on("band-takes-banded"),
+        gx_state::mutant::on("band-leader-not-lowest"),
     );
+    let mate = |a: &Att, b: &Att| {
+        b.row != a.row && (b.band == 0 || any_banded) && (b.target == a.target || any_target)
+    };
+    let mut leaders = all.clone().filter(|a| {
+        a.row >= cursor
+            && a.banding
+            && a.band == open
+            && (open != 0 || (next <= MAX_ID && all.clone().any(|b| mate(a, &b))))
+    });
+    let leader = if open != 0 {
+        leaders.find(|a| a.row == cursor)
+    } else if last {
+        leaders.next_back()
+    } else {
+        leaders.next()
+    };
+    let Some(l) = leader else {
+        return Ok(Options {
+            leader: None,
+            rows: 0,
+            open,
+            next,
+        });
+    };
+    let plain = all
+        .clone()
+        .filter(|a| open != 0 && a.band == open && !a.banding)
+        .count();
     let mut rows = 0u64;
-    for a in all.clone().filter(|a| a.band == 0) {
-        let joins = match target {
-            // A leader: it has banding and another unbanded attacker shares
-            // its target (702.22c, 702.22d).
-            None => {
-                a.banding
-                    && next <= MAX_ID
-                    && all.clone().any(|b| {
-                        b.row != a.row && b.band == 0 && (b.target == a.target || any_target)
-                    })
-            }
-            Some(t) => (a.target == t || any_target) && (a.banding || plain == 0 || any_plain),
-        };
-        if joins {
-            rows |= 1u64.checked_shl(a.row as u32).unwrap_or(0);
-        }
+    for b in all.filter(|b| mate(&l, b) && (b.banding || plain == 0 || any_plain)) {
+        rows |= 1u64.checked_shl(b.row as u32).unwrap_or(0);
     }
     Ok(Options {
+        leader: Some(l.row),
         rows,
-        close: if open == 0 { rows != 0 } else { members >= 2 },
         open,
         next,
     })
 }
 
+/// `CHOOSE 0` (done), then each possible bandmate.
 fn list(o: &Options, sink: &mut Sink) -> bool {
-    if o.close && !sink.push(code(class::CHOOSE, 0)) {
+    if o.leader.is_none() || !sink.push(code(class::CHOOSE, 0)) {
         return false;
     }
     (0..64)
@@ -162,7 +168,11 @@ pub(super) fn after_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     f: FrameRef,
 ) -> Result<u16, StepError> {
     let o = options(cx, f)?;
-    Ok(if o.rows != 0 { pc::BAND } else { pc::TAP })
+    Ok(if o.leader.is_some() {
+        pc::BAND
+    } else {
+        pc::TAP
+    })
 }
 
 /// The stage: asks the next band choice, or taps the attackers (508.1f).
@@ -199,8 +209,9 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(())
 }
 
-/// Answers the stage: `CHOOSE 0` closes the open band; `CHOOSE n` puts the
-/// attacker of row `n - 1` in it, opening a new one first when none is.
+/// Answers the stage: `CHOOSE 0` passes the leader (closing its band, if any);
+/// `CHOOSE n` puts the attacker of row `n - 1` in the leader's band, opening it
+/// first (the leader joins) when none is.
 pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -210,25 +221,29 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         return Err(StepError::OutOfRange);
     }
     let o = options(cx, f)?;
-    let at = f.at as usize + OPEN;
+    let Some(lead) = o.leader else {
+        return Err(StepError::OutOfRange);
+    };
     let Some(row) = arg_of(action).checked_sub(1) else {
-        if !o.close {
-            return Err(StepError::OutOfRange);
-        }
-        // Closing the open band, or announcing no more.
-        return cx.set(at, 1, if o.open == 0 { u64::from(FINISHED) } else { 0 });
+        // The leader is done: the next one is a higher row, with no band open.
+        cx.set(f.at as usize + OPEN, 1, 0)?;
+        return cx.set(f.at as usize + LEAD, 1, lead as u64 + 1);
     };
     if row >= 64 || o.rows >> row & 1 == 0 {
         return Err(StepError::OutOfRange);
     }
     let id = if o.open == 0 { o.next } else { o.open };
+    let b = cx.batch()?;
+    if o.open == 0 {
+        cx.set(f.at as usize + OPEN, 1, u64::from(id))?;
+        cx.set(f.at as usize + LEAD, 1, lead as u64)?;
+        let obj = super::row(cx.g, lead).ok_or(StepError::OutOfRange)?.obj;
+        let ev = Event::new(K::BandJoin, b).with_a(obj).with_b(u32::from(id));
+        cx.emit_with(&ev, &[])?;
+    }
     let obj = super::row(cx.g, row as usize)
         .ok_or(StepError::OutOfRange)?
         .obj;
-    if o.open == 0 {
-        cx.set(at, 1, u64::from(id))?;
-    }
-    let b = cx.batch()?;
     let ev = Event::new(K::BandJoin, b).with_a(obj).with_b(u32::from(id));
     cx.emit_with(&ev, &[])?;
     Ok(())
