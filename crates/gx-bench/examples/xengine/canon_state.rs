@@ -177,6 +177,16 @@ impl RefTable {
         if is_ability_slot(st, card) {
             return None;
         }
+        // A command-zone object that is not a dealt commander (a dungeon,
+        // an emblem, the monarch marker; CR 114.1, 309.4, 724) takes no
+        // created ref: it encodes as REF_NONE and must not shift the later
+        // `0x4000 + n` refs.
+        {
+            let r = EmitStore::regions(g);
+            if r.slots[usize::from(slot)].zone == zone::command(r.n) {
+                return None;
+            }
+        }
         let key = (slot, inc);
         if let Some(&(r, _)) = self.created.get(&key) {
             return Some(r);
@@ -591,3 +601,7 @@ impl TraceOut {
         self.emit_line();
     }
 }
+
+#[cfg(test)]
+#[path = "canon_state_tests.rs"]
+mod tests;
