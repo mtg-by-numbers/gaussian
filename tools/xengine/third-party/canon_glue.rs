@@ -3428,7 +3428,10 @@ impl Canon {
             RequestKind::ChooseColors { choices, count, .. } if let Some(a) = self.planned_colors(game, me, *choices, *count) => a,
             RequestKind::ChooseColors { choices, count: 1, .. } => {
                 let choices: Vec<Color> = choices.iter().collect();
-                self.native_unless(game, p, request, st, |c| c.color(game, me, 0, &choices))
+                // A colour a triggered mana ability asks while a cast or activation is paid (CR 605.4a, 106.1b) takes the
+                // purpose of what is paid for (grain rule 10); anywhere else it is 0.
+                let purpose = if p.paying.is_some() && self.payment_begun { self.paying_purpose(game, p) } else { 0 };
+                self.native_unless(game, p, request, st, |c| c.color(game, me, purpose, &choices))
             }
             // "Add two mana in any combination of colors" as something resolves (CR 106.1b, 608.2d): a colour for each, one
             // at a time, as gaussian asks it. In a payment the plan decides, no decision.
