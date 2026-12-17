@@ -14,8 +14,12 @@ A `--parity` argument is FILE or NAME=FILE; without NAME the policy is `canon-X`
 else the first one given.
 
   {"schema": 1, "date", "commit", "engines": [...],
-   "policies": {"canon-fixed": {"compared", "identical", "excluded"}, ...},
-   "all": {"games_compared", "identical", "games_excluded"}}
+   "policies": {"canon-fixed": {"compared", "identical", "excluded", "left_out_payable"}, ...},
+   "all": {"games_compared", "identical", "games_excluded", "left_out_payable"}}
+
+`left_out_payable` (#6035) is the number of diverged games whose first divergence has an `N ... 1` record at its
+own decision: the glue left a play out of the list that a copy of the engine's game could pay. It is its own count,
+never folded into a class; it is present when the compare doc carries it.
 """
 import argparse
 import json
@@ -53,13 +57,18 @@ def summarize(inputs, commit, date, policy=None):
         if name in policies:
             raise ValueError(f"{name}: given twice")
         policies[name] = dict(zip(("compared", "identical", "excluded"), got))
+        left = doc["all"].get("left_out_payable_at_divergence")
+        if type(left) is int and left >= 0:
+            policies[name]["left_out_payable"] = left
         engines += [e for e in (doc.get("engines") or []) if isinstance(e, str) and e not in engines]
     pick = policy or inputs[0][0]
     if pick not in policies:
         raise ValueError(f"--policy {pick}: not among {sorted(policies)}")
     p = policies[pick]
-    return {"schema": SCHEMA, "date": date, "commit": commit, "engines": engines, "policies": policies,
-            "all": {"games_compared": p["compared"], "identical": p["identical"], "games_excluded": p["excluded"]}}
+    out = {"games_compared": p["compared"], "identical": p["identical"], "games_excluded": p["excluded"]}
+    if "left_out_payable" in p:
+        out["left_out_payable"] = p["left_out_payable"]
+    return {"schema": SCHEMA, "date": date, "commit": commit, "engines": engines, "policies": policies, "all": out}
 
 
 def main(argv=None):
