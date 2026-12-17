@@ -328,13 +328,15 @@ fn unblocked_trample<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     Ok(Walk::Done(k))
 }
 
-/// The trample overflow recipient for a blocked attacker (CR 702.19b, 702.19e).
+/// The trample overflow recipient for a blocked attacker `i` (CR 702.19b, 702.19e);
+/// none when a banding blocker hands the assignment to the defending player, who
+/// divides among the blockers only (CR 702.22j).
 fn trample_recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     c: &Combatant,
-    u: &super::Unit,
+    (i, u): (usize, &super::Unit),
 ) -> Option<u32> {
-    if !u.any(kw::TRAMPLE) {
+    if !u.any(kw::TRAMPLE) || blocker::attacker_assigner(cx, i, u.controller) != u.controller {
         return None;
     }
     if let Some(to) = damage::recipient(cx, c.target) {
@@ -373,7 +375,7 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
         return Ok(Walk::Done(k));
     }
-    let over = trample_recipient(cx, c, &u);
+    let over = trample_recipient(cx, c, (i, &u));
     let deathtouch = u.any(kw::DEATHTOUCH);
     let m = damage::live_blockers(cx, i);
     let seat = blocker::attacker_assigner(cx, i, u.controller);
@@ -629,7 +631,7 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let i = a.row;
     let c = super::row(cx.g, i)?;
     let u = damage::unit_of(cx, c.obj)?;
-    let over = match trample_recipient(cx, &c, &u) {
+    let over = match trample_recipient(cx, &c, (i, &u)) {
         None => Over::None,
         Some(to) if (to as usize) < cx.seats() && damage::recipient(cx, c.target) != Some(to) => {
             Over::Controller(to)

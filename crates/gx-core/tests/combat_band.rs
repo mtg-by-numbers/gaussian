@@ -161,3 +161,82 @@ fn banding_attacker_lets_active_player_assign_blocker_damage() {
     let _ = w.until(o, |_, d| d.kind == DecisionKind::Priority);
     assert!(!on_bf(&w, bear) && on_bf(&w, bander) && w.g.slots[bander.slot as usize].damage == 0);
 }
+
+/// Declares each of `blockers` on `att`; the last block ends the declaration.
+fn block_all(w: &mut W, att: ObjRef, blockers: &[ObjRef]) -> Outcome {
+    let mut d = w.to(DecisionKind::DeclareBlockers);
+    for (n, &b) in blockers.iter().enumerate() {
+        let c = block_code(w, b, att);
+        let o = w.pick(&d, c);
+        match o {
+            Outcome::Decision(next) if n + 1 < blockers.len() => d = next,
+            o => return o,
+        }
+    }
+    unreachable!()
+}
+
+fn life(w: &W, s: u8) -> i32 {
+    w.g.seats[s as usize].life
+}
+
+/// CR 702.22j, 510.1c: a trampler blocked by one banding creature puts all its
+/// damage on it; the defending player has no overflow recipient, so nothing is asked.
+#[test]
+fn trampler_blocked_by_one_bander_asks_nothing() {
+    let mut w = W::new(37);
+    let (a, def) = (w.active(), next_seat(w.active()));
+    let st = w.create(TRAMPLER, a);
+    let bander = w.create(BANDER, def);
+    let _ = w.declare_attackers(&[(st, def)]);
+    let o = block_all(&mut w, st, &[bander]);
+    // Pass priority through the damage step: a `Choose` would be the bug.
+    let mut o = o;
+    for _ in 0..4 {
+        o = w.until(o, |_, d| matches!(d.kind, DecisionKind::Choose | DecisionKind::Priority));
+        let Outcome::Decision(d) = &o else { panic!("{o:?}") };
+        assert_ne!(d.kind, DecisionKind::Choose, "nothing to divide with one blocker");
+        let d = *d;
+        o = w.apply(&d, 0);
+    }
+    assert_eq!(life(&w, def), 20, "no trample excess reaches the defending player");
+    assert!(!on_bf(&w, bander));
+}
+
+/// CR 702.22j: with two blockers the defending player divides among them only:
+/// every point may stay on the blockers, and the player takes none.
+#[test]
+fn trampler_blocked_by_two_offers_the_defender_blockers_only() {
+    let mut w = W::new(38);
+    let (a, def) = (w.active(), next_seat(w.active()));
+    let st = w.create(TRAMPLER, a);
+    let (bander, bear) = (w.create(BANDER, def), w.create(BEAR, def));
+    let _ = w.declare_attackers(&[(st, def)]);
+    let o = block_all(&mut w, st, &[bander, bear]);
+    let d = asked(w.until(o, |_, d| d.kind == DecisionKind::Choose));
+    assert_eq!(d.seat, def);
+    let amounts: Vec<u32> = (0..=3).map(|n| code(class::CHOOSE, n)).collect();
+    assert_eq!(w.codes(&d), amounts, "no lethal floor on the first blocker (510.1c)");
+    let o = w.pick(&d, code(class::CHOOSE, 2));
+    let _ = w.until(o, |_, d| d.kind == DecisionKind::Priority);
+    assert_eq!(life(&w, def), 20, "the rest went to the last blocker");
+    assert!(!on_bf(&w, bander) && w.g.slots[bear.slot as usize].damage == 1);
+}
+
+/// CR 702.19b: without banding the trampler's controller assigns, lethal first.
+#[test]
+fn trampler_blocked_without_banding_keeps_the_excess() {
+    let mut w = W::new(39);
+    let (a, def) = (w.active(), next_seat(w.active()));
+    let st = w.create(TRAMPLER, a);
+    let bear = w.create(BEAR, def);
+    let _ = w.declare_attackers(&[(st, def)]);
+    let o = block_all(&mut w, st, &[bear]);
+    let d = asked(w.until(o, |_, d| d.kind == DecisionKind::Choose));
+    assert_eq!(d.seat, a);
+    let amounts: Vec<u32> = (2..=3).map(|n| code(class::CHOOSE, n)).collect();
+    assert_eq!(w.codes(&d), amounts, "lethal to the blocker first");
+    let o = w.pick(&d, code(class::CHOOSE, 2));
+    let _ = w.until(o, |_, d| d.kind == DecisionKind::Priority);
+    assert_eq!(life(&w, def), 19);
+}
