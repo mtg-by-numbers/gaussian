@@ -229,7 +229,7 @@ impl<P: Program> CanonSession<'_, P> {
             (self.rng.draws > 0 || cur_rng != self.rng_seen).then_some("shuffles not shared")
         } else if self.out.chance.chances() > 0 {
             Some("non-shuffle random result")
-        } else if self.rng.draws > self.out.chance.explained() {
+        } else if self.rng.draws > self.out.chance.explained() + self.out.chance.one_draws {
             Some("random draw not explained by a shuffle")
         } else if self.out.chance.explained() == 0 && !picked_one && cur_rng != self.rng_seen {
             Some("random state moved with no shuffle")
