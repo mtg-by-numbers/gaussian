@@ -4,7 +4,7 @@
 # new target for the copy. The copy starts with the original's target, which has
 # left the graveyard and so is illegal. The player may leave any number of the
 # targets unchanged, even if illegal (CR 707.10c, 115.7d): the choice lists the
-# one other legal card and also the target as it is, and keeping it leaves the
+# one other legal card and done, which keeps the target as it is, and keeping it leaves the
 # copy to do nothing while the other card stays in the graveyard.
 scenario a-copys-target-that-became-illegal-may-be-kept
 cites 707.10c 115.7d
@@ -43,11 +43,12 @@ p1 choose yes
 
 [expect]
 decision p1 choose
-offered choose @a
+not-offered choose @a
 offered choose @b
+offered choose done
 
 [actions]
-p1 choose @a
+p1 choose done
 p1 pass
 p2 pass
 p3 pass

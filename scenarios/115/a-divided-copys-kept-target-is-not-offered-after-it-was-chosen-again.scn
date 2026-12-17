@@ -53,3 +53,4 @@ p1 choose target @b
 decision p1 choose
 not-offered target @c
 offered target @a
+not-offered choose done

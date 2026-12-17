@@ -713,6 +713,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
         return announce_answer(cx, f, action);
     }
+    if resolving::keep_by_done(cx, f, action)? {
+        return Ok(());
+    }
     if class_of(action) != class::CHOOSE {
         return splice::Ops(cx).answer_done_or_upto(f.at as usize, OBJ, action);
     }
@@ -762,12 +765,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let colours = target::source_colours(cx, o.to_u32())?;
     let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?
         && candidates::total::within_spell(cx, o, spell.as_ref(), (usize::from(i), v))?;
-    // CR 707.10c: the target left as it is, even illegal, is written by no one.
+    // CR 707.10c: a target kept as it is (`DONE`) is answered before this.
     let repeats = usize::from(i) < spell.map_or(0, |s| s.targets.len())
         && candidates::feasible::joint::answer_repeats(cx, o, v, i);
-    if !ok && !repeats && resolving::kept_answer(cx, at, o, usize::from(i)) == Some(a) {
-        return cx.set(at + CURSOR, 1, u64::from(i) + 1);
-    }
     if !ok || repeats {
         return Err(StepError::OutOfRange);
     }

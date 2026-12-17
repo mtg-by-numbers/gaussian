@@ -123,3 +123,7 @@ impl<P: Program> CanonSession<'_, P> {
 #[cfg(test)]
 #[path = "canon_mana_admit_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "canon_mana_admit_double_tests.rs"]
+mod double_tests;
