@@ -414,14 +414,24 @@ fn a_departed_choosers_option_choice_passes_to_a_picked_player() {
     assert_eq!(w.g.seats[0].life, 41, "r0 == 1 gained 1 life");
 }
 
-/// An option count of 1 or past the maximum is an operand error, not a choice.
+/// An option count of 1 or past the maximum (single- or multi-pick) is an operand error.
 #[test]
 fn a_count_outside_the_range_is_refused() {
-    for n in [1u16, 9] {
+    use gx_prog::op::choose_option as cop;
+    for imm in [
+        BASE + 1,
+        BASE + 9,
+        cop::pack(1, 1, 1),
+        cop::pack(9, 1, 5),
+        cop::pack(5, 0, 0),
+        cop::pack(5, 3, 2),
+        cop::pack(3, 1, 4),
+        cop::pack(5, 1, 5) | 0x8000,
+    ] {
         let ins = Instr::new(
             Opcode::ChooseValue,
             Arg::Reg(0),
-            Arg::Imm(BASE + n),
+            Arg::Imm(imm),
             Arg::Ctx(gx_prog::op::Ctx::Controller),
         )
         .encode()
@@ -453,7 +463,7 @@ fn a_count_outside_the_range_is_refused() {
                 pc: 0,
                 op: Opcode::ChooseValue
             }),
-            "count {n}"
+            "imm {imm:#x}"
         );
     }
 }
@@ -546,4 +556,176 @@ fn choose_card_type_reveal_splits_hand_and_graveyard() {
             vec![CARD_CREATURE, CARD_CREATURE, CARD_SORCERY]
         )
     );
+}
+
+/// Multi-pick `OPTION`: choose 1..=5 of 5 numbered options removes each pick,
+/// offers `DONE` once `min` is met, reports remaining bounds, delivers the
+/// bitmask into `r0`, and replays byte-equal (CR 105.1, 608.2d, 700.2).
+#[test]
+fn multi_option_removes_picked_offers_done_after_min_and_delivers_mask() {
+    let imm = gx_prog::op::choose_option::pack(5, 1, 5);
+    let routine =
+        format!("CHOOSE_VALUE r0, #{imm}, ctx.controller\nGAIN_LIFE ctx.controller, r0\nRET");
+    let seed = 37u64;
+    let mut base = Box::new(St::EMPTY);
+    base.set_rng(&Xoshiro256::from_seed(seed));
+    let mut w = World::start(Book::new(&routine, &[]), seed, Rec::new(*base));
+    let spell = w.create_in_hand(CARD_SPELL, 0);
+    let mut picks = Vec::new();
+    let d0 = w.cast_and_resolve(spell, &mut picks);
+    let opts = |ns: &[u32], done: bool| -> Vec<u32> {
+        let mut v: Vec<u32> = ns.iter().map(|&i| code(class::CHOOSE, i)).collect();
+        if done {
+            v.push(code(class::DONE, 0));
+        }
+        v
+    };
+    assert_eq!((d0.kind, d0.seat, d0.count), (DecisionKind::Choose, 0, 5));
+    assert_eq!(w.offered(&d0), opts(&[0, 1, 2, 3, 4], false));
+    let r = w.g.regions();
+    assert_eq!(
+        gx_core::control::choose::bounds(r.frames, r.control.used, d0.frame, 5),
+        Some((1, 5))
+    );
+    let bad = |w: &mut World<Rec>, d: Decision, act: u32| {
+        assert_eq!(
+            w.with(|cx| {
+                let f = cx.frame(d.frame).unwrap();
+                gx_core::control::choose::resume(cx, f, d, act)
+            }),
+            Err(gx_core::control::StepError::OutOfRange)
+        );
+    };
+    bad(&mut w, d0, code(class::DONE, 0));
+    let pick = |w: &mut World<Rec>, d: &Decision, act: u32, picks: &mut Vec<u16>| {
+        let i = w.find(d, act).expect("action offered");
+        picks.push(i);
+        match w.apply_armed(d, i) {
+            Outcome::Decision(next) => next,
+            other => panic!("expected decision: {other:?}"),
+        }
+    };
+    let d1 = pick(&mut w, &d0, code(class::CHOOSE, 2), &mut picks);
+    assert_eq!(w.offered(&d1), opts(&[0, 1, 3, 4], true));
+    bad(&mut w, d1, code(class::CHOOSE, 2));
+    let r = w.g.regions();
+    assert_eq!(
+        gx_core::control::choose::bounds(r.frames, r.control.used, d1.frame, 4),
+        Some((0, 4))
+    );
+    let d2 = pick(&mut w, &d1, code(class::CHOOSE, 0), &mut picks);
+    assert_eq!(w.offered(&d2), opts(&[1, 3, 4], true));
+    let d3 = pick(&mut w, &d2, code(class::CHOOSE, 4), &mut picks);
+    assert_eq!(w.offered(&d3), opts(&[1, 3], true));
+    let after = pick(&mut w, &d3, code(class::DONE, 0), &mut picks);
+    assert_eq!(after.kind, DecisionKind::Priority);
+    assert_eq!(w.g.seats[0].life, 40 + 0b10101, "mask 0b10101 = 21 life");
+
+    let mut replayed = Box::new(St::EMPTY);
+    let mut rd = Box::new(Dv::ZERO);
+    verify_into(&w.log, &*w.g, &mut *replayed, &mut *rd).unwrap();
+    let mut base2 = Box::new(St::EMPTY);
+    base2.set_rng(&Xoshiro256::from_seed(seed));
+    let mut w2 = World::start(Book::new(&routine, &[]), seed, Rec::new(*base2));
+    let _ = w2.create_in_hand(CARD_SPELL, 0);
+    let mut o = w2.step_armed();
+    for &i in &picks {
+        let Outcome::Decision(d) = o else {
+            panic!("replay stopped early: {o:?}");
+        };
+        o = w2.apply_armed(&d, i);
+    }
+    assert!(*w2.g == *w.g, "replay store must be byte-equal");
+    assert_eq!(w2.log.log.hash(), w.log.log.hash());
+}
+
+/// Multi-pick `OPTION` boundary cases: reaching `max` finishes without `DONE`,
+/// `min > 1` withholds `DONE` until `min` picks, `min == 0` allows immediate
+/// `DONE` (mask 0), and departed choosers pass on (CR 800.4g) or skip under
+/// `OPTION_LIVE` (CR 800.4a).
+#[test]
+fn multi_option_bounds_stop_at_max_zero_min_and_departed_seat() {
+    use gx_prog::op::{OPTION_LIVE, choose_option as cop};
+    let take = |w: &mut World<NoLog>, d: &Decision, act: u32| match w
+        .apply_armed(d, w.find(d, act).expect("act offered"))
+    {
+        Outcome::Decision(next) => next,
+        other => panic!("expected decision: {other:?}"),
+    };
+    let drive = |imm: u16, acts: &[u32]| -> i32 {
+        let rt =
+            format!("CHOOSE_VALUE r0, #{imm}, ctx.controller\nGAIN_LIFE ctx.controller, r0\nRET");
+        let mut w = World::start(Book::new(&rt, &[]), 41, NoLog);
+        let sp = w.create_in_hand(CARD_SPELL, 0);
+        let mut d = w.cast_and_resolve(sp, &mut Vec::new());
+        for &act in acts {
+            assert_eq!(d.kind, DecisionKind::Choose);
+            d = take(&mut w, &d, act);
+        }
+        assert_eq!(d.kind, DecisionKind::Priority);
+        w.g.seats[0].life
+    };
+    assert_eq!(
+        drive(
+            cop::pack(3, 1, 3),
+            &[
+                code(class::CHOOSE, 0),
+                code(class::CHOOSE, 1),
+                code(class::CHOOSE, 2)
+            ]
+        ),
+        47
+    );
+    assert_eq!(drive(cop::pack(3, 0, 2), &[code(class::DONE, 0)]), 40);
+    // min = 2, max = 3: DONE absent after 1 pick, present after 2.
+    let rt = format!(
+        "CHOOSE_VALUE r0, #{}, ctx.controller\nGAIN_LIFE ctx.controller, r0\nRET",
+        cop::pack(4, 2, 3)
+    );
+    let mut w = World::start(Book::new(&rt, &[]), 43, NoLog);
+    let sp = w.create_in_hand(CARD_SPELL, 0);
+    let d0 = w.cast_and_resolve(sp, &mut Vec::new());
+    let d1 = take(&mut w, &d0, code(class::CHOOSE, 1));
+    assert!(w.find(&d1, code(class::DONE, 0)).is_none());
+    let d2 = take(&mut w, &d1, code(class::CHOOSE, 3));
+    let after = take(&mut w, &d2, code(class::DONE, 0));
+    assert_eq!((after.kind, w.g.seats[0].life), (DecisionKind::Priority, 50));
+    // Departed chooser mid-pick passes remaining picks to proxy (CR 800.4g).
+    let rt = format!(
+        "ADD r1, #1, #0\nCHOOSE_VALUE r0, #{}, r1\nGAIN_LIFE ctx.controller, r0\nRET",
+        cop::pack(4, 1, 4)
+    );
+    let mut w = World::start(Book::new(&rt, &[]), 47, NoLog);
+    let sp = w.create_in_hand(CARD_SPELL, 0);
+    let d0 = w.cast_and_resolve(sp, &mut Vec::new());
+    let d1 = take(&mut w, &d0, code(class::CHOOSE, 1));
+    assert_eq!(d1.answerer, 1);
+    w.concede_armed(1);
+    let Outcome::Decision(proxy) = w.step_armed() else {
+        panic!("expected proxy pick");
+    };
+    let d2 = take(&mut w, &proxy, code(class::CHOOSE, 2));
+    assert_eq!(d2.answerer, 2);
+    assert_eq!(
+        w.offered(&d2),
+        vec![
+            code(class::CHOOSE, 0),
+            code(class::CHOOSE, 2),
+            code(class::CHOOSE, 3),
+            code(class::DONE, 0)
+        ]
+    );
+    let d3 = take(&mut w, &d2, code(class::CHOOSE, 3));
+    let after = take(&mut w, &d3, code(class::DONE, 0));
+    assert_eq!((after.kind, w.g.seats[0].life), (DecisionKind::Priority, 50));
+    // OPTION_LIVE skips a departed chooser with r0 = 0 (CR 800.4a).
+    let rt = format!(
+        "ADD r1, #1, #0\nCHOOSE_VALUE r0, #{}, r1\nGAIN_LIFE ctx.controller, r0\nRET",
+        cop::pack(4, 1, 4) | OPTION_LIVE
+    );
+    let mut w = World::start(Book::new(&rt, &[]), 53, NoLog);
+    let sp = w.create_in_hand(CARD_SPELL, 0);
+    w.concede_armed(1);
+    let after = w.cast_and_resolve(sp, &mut Vec::new());
+    assert_eq!((after.kind, w.g.seats[0].life), (DecisionKind::Priority, 40));
 }

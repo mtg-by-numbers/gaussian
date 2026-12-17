@@ -445,9 +445,9 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
             kind: kind::NAME | kind::TYPE,
             ..
         } => name::name_resolve(cx, f, e, regs, kept, last),
-        ExecError::Choose {
-            kind: kind::OPTION, ..
-        } => option::option_resolve(cx, f, e, regs, kept, last),
+        ExecError::Choose { kind: k, .. } if k & 0x0f == kind::OPTION => {
+            option::option_resolve(cx, f, e, regs, kept, last)
+        }
         // CR 707.10d, 707.10e: whether the object is a legal target for the copy.
         ExecError::Legal { .. } => {
             crate::control::resolve::copy_legal::answer(cx, f, e, regs, kept)
@@ -482,9 +482,9 @@ pub(crate) fn activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         ExecError::Choose {
             kind: kind::PAY, ..
         } => super::pay::pay_activate(cx, f, e, pc),
-        ExecError::Choose {
-            kind: kind::OPTION, ..
-        } => option::option_activate(cx, f, e, pc),
+        ExecError::Choose { kind: k, .. } if k & 0x0f == kind::OPTION => {
+            option::option_activate(cx, f, e, pc)
+        }
         _ => Err(exec_error(e, pc)),
     }
 }
