@@ -1,0 +1,55 @@
+# A creature with a {U} ability that exiles itself and returns itself under its owner's control
+# at the next end step (Oracle id b980bf11-9e12-4ee9-83c1-45706d9ae344) is activated twice, the second time in response to the first. The first resolution exiles it
+# and makes a delayed return; the second finds it gone and still makes its own delayed return
+# (CR 603.7a), which does nothing then if its object is not where it expects (CR 603.7c, 400.7).
+# At the beginning of the end step the seat orders two delayed triggers (CR 603.3b) and the
+# creature returns once.
+scenario an-exile-and-return-ability-used-twice-in-response-makes-two-delayed-returns
+cites 603.7c
+source cr-rule 603.7c
+seats 2
+format duel
+tag trigger delayed order exile oracle
+def "Stand-in Phaser" oracle b980bf11-9e12-4ee9-83c1-45706d9ae344
+
+[setup]
+card p1 battlefield "Stand-in Phaser" as @ph
+mana p1 {U}{U}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @ph ability 0
+p1 activate @ph ability 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @ph exile
+count p1 stack 0
+
+[actions]
+p1 pass-to p1 main2
+p1 pass
+p2 pass
+
+[expect]
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+
+[expect]
+zone @ph exile
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @ph battlefield

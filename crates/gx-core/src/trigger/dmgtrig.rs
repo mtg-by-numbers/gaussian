@@ -427,3 +427,56 @@ fn source_candidate<G: EmitStore + Source + ?Sized>(
     }
     Some(c)
 }
+
+/// Whether `ev`, a `LoseLife` row, is the loss damage to its seat caused: a
+/// `DamageDealt` row of the batch names the same source and seat (CR 120.3a).
+fn damage_loss(rows: &[Event], ev: &Event) -> bool {
+    ev.kind == K::LoseLife as u8
+        && ev.a != 0
+        && rows
+            .iter()
+            .any(|r| r.kind == K::DamageDealt as u8 && r.a == ev.a && r.b == u32::from(ev.seat()))
+}
+
+/// CR 603.2c, 510.2, 120.3a: damage dealt to one player at once is one loss of
+/// life, whatever the number of its sources (life gain is per source, CR 119.9).
+/// If `rows[ri]`, a damage-caused `LoseLife` row, continues a match of the
+/// same ability on a damage-caused loss of the same seat, its life is added to
+/// that match's `amount` (saturating) and this returns `true`: the ability
+/// triggers once, "that much" the seat's total.
+#[cold]
+#[inline(never)]
+pub(super) fn fold_loss(
+    idx: &gx_view::trig_index::TrigIndex<'_>,
+    m: &mut Matches,
+    rows: &[Event],
+    (e, ri): (&TrigEntry, usize),
+) -> bool {
+    let Some(ev) = rows.get(ri).filter(|ev| damage_loss(rows, ev)) else {
+        return false;
+    };
+    // Engine point (CR 603.2c): each damage source's loss triggers on its own.
+    if gx_state::mutant::on("life-loss-triggers-per-source") {
+        return false;
+    }
+    let mut found = false;
+    for x in m.as_mut_slice() {
+        let Some(first) = rows.get(usize::from(x.row)) else {
+            continue;
+        };
+        if first.seat() != ev.seat()
+            || !damage_loss(rows, first)
+            || !super::group::same_ability(&idx.entry(usize::from(x.entry)), e)
+        {
+            continue;
+        }
+        let base = if x.amount != 0 {
+            u32::from(x.amount)
+        } else {
+            first.b
+        };
+        x.amount = u16::try_from(base.saturating_add(ev.b)).unwrap_or(u16::MAX);
+        found = true;
+    }
+    found
+}

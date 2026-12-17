@@ -688,6 +688,45 @@ class OrderAndTailTests(unittest.TestCase):
         self.assertEqual((res["class"], res["field"]), ("projection", "battlefield.tapped,trailing"))
 
 
+class GlueProjectionRows(unittest.TestCase):
+    """#6039: partner B's glue writes a `P` row at each sync point and no `S`: a game whose two traces both carry
+    `P` rows keeps its status, and the rows name the differing projection fields from both sides."""
+
+    HEAD = OrderAndTailTests.HEAD
+    D0 = OrderAndTailTests.D0
+    D1 = OrderAndTailTests.D1
+    TAIL = "E\t0\t0\t1\t2\t2\t0\n"
+
+    def _pair(self, body_a, body_b):
+        ta = parity.parse_trace("a.tsv", self.HEAD + body_a)
+        tb = parity.parse_trace("b.tsv", self.HEAD.replace("engine=a", "engine=b") + body_b)
+        return ta["games"][0], tb["games"][0]
+
+    def _body(self, proj):
+        row = f"P\t0\t1\t{proj.hex()}\n" if proj is not None else ""
+        return self.D0 + row + self.D1 + self.TAIL
+
+    def test_rows_without_s_keep_the_status_and_name_the_fields(self):
+        mine = _pack_proj(bf=[(20, 0, 0, 0, 0, 0, 0, 0xFFFF)])
+        theirs = _pack_proj(life0=38, bf=[(20, 0, 1, 3, 0, 0, 0, 0xFFFF)])
+        bare = parity.compare_game(*self._pair(self._body(None), self._body(None)))
+        both = parity.compare_game(*self._pair(self._body(mine), self._body(theirs)))
+        self.assertEqual(both, bare)
+        self.assertEqual(bare["status"], "identical")
+        ga, gb = self._pair(self._body(mine), self._body(theirs))
+        self.assertEqual(ga["P"][1], mine)
+        self.assertEqual(gb["P"][1], theirs)
+        self.assertEqual(parity.projection_fields(ga["P"][1], gb["P"][1]),
+                         ["battlefield.damage", "battlefield.tapped", "seat0.life"])
+        self.assertEqual(parity.projection_fields(ga["P"][1], ga["P"][1]), [])
+
+    def test_rows_on_one_side_alone_change_nothing(self):
+        mine = _pack_proj(bf=[(20, 0, 0, 0, 0, 0, 0, 0xFFFF)])
+        res = parity.compare_game(*self._pair(self._body(mine), self._body(None)))
+        self.assertEqual(res["status"], "identical")
+
+
+
 class I16BoundExclusion(unittest.TestCase):
     """#3015: a game whose power or toughness sits at the i16 bound is excluded, not a difference."""
 
@@ -786,6 +825,19 @@ class FollowAndPayFixtures(unittest.TestCase):
         for bad in ("N\t0\t1\t4\t1\t3\t16\t0\t0\n", "N\t0\t1\t4\t1\t3\t16\t0\t0\t2\n"):
             with self.assertRaises(parity.ParseError):
                 parity.parse_trace("a.tsv", self.HEAD + body + bad)
+
+    def test_left_out_payable_at_the_divergence_is_its_own_count(self):
+        body = "S\t0\t0\t0000000000000010\n" + self.D0 + "E\t0\t0\t5\t1\t1\t0\n"
+        row = "N\t0\t{}\t4\t1\t3\t16\t0\t0\t{}\n"
+        a = parity.parse_trace("a.tsv", self.HEAD + body)["games"][0]
+        b = parity.parse_trace("a.tsv", self.HEAD + row.format(0, 1) + row.format(5, 1) + body)["games"][0]
+        res = {"status": "diverged", "class": "options", "k": 0, "field": "x", "depth": 0.0}
+        self.assertNotIn("left_out_at_k", parity._compare_left(dict(res), a, a))
+        got = parity._compare_left(dict(res), a, b)
+        self.assertEqual(got["left_out_at_k"], [[0, 0], [1, 1]])
+        tally = parity.Tally()
+        tally.add(0, got)
+        self.assertEqual(tally.out()["left_out_payable_at_divergence"], 1)
 
     def test_r_records_are_side_data(self):
         r = "R\t0\t1\t1\t3\t2,0,1\n"

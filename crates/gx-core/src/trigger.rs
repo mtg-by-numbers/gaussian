@@ -290,6 +290,8 @@ pub fn record(e: &TrigEntry, ev: &Event, batch: u16, x: &Match, obj_ctl: u8) -> 
     // 03 catalogue: life in `b`, damage in `c`, a count in `c`'s bits 8 up.
     // A count past the row's two bytes saturates, never wraps (F28).
     let amount = match kind_of(ev.kind) {
+        // CR 603.2c, 120.3a: a seat's summed damage losses, folded in `observe`.
+        Some(K::LoseLife) if x.amount != 0 => u32::from(x.amount),
         Some(K::GainLife | K::LoseLife) => ev.b,
         Some(K::DamageDealt) => ev.c(),
         // CR 603.2c, 608.2h: the sum of the batch's placements on this object.
