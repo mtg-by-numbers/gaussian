@@ -349,7 +349,7 @@ fn source_ops_eff(s: &ShadowSession, r: &Choose, b: &StagedState, f: &Candidate)
         .or(f.semantic.source_id.as_deref());
     let nm = stk
         .and_then(|x| x.card_name.as_deref())
-        .and_then(|n| s.name_to_card.get(n).copied());
+        .and_then(|n| s.lookup_card(n, false));
     let c = nm.or_else(|| Some(b.buf.0.slots[usize::from(b.v2_to_obj.get(sid?)?.slot)].card))?;
     let p = &s.prog;
     let sp = p.spell(c, 0).and_then(|x| ops_eff(x.ops));
@@ -494,7 +494,7 @@ pub(super) fn cand_card(sess: &ShadowSession, base: &StagedState, c: &Candidate)
     let nm = rstr(co, "card_name")
         .or_else(|| rstr(co, "name"))
         .unwrap_or(&c.display_text);
-    sess.name_to_card.get(nm).copied()
+    sess.lookup_card(nm, false)
 }
 fn ci(xs: &[String], w: &str) -> bool {
     xs.iter().any(|s| s.eq_ignore_ascii_case(w))
