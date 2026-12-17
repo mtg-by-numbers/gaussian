@@ -257,9 +257,10 @@ fn together(game: &Game, me: PlayerId, opts: &[Option<&ActionOption>]) -> Vec<bo
 }
 
 /// Whether the mana of option `q` pays a cost that is no cast's and no activation's (an unless payment as something
-/// resolves, CR 106.6, 118.12): mana that only casts spells or activates abilities does not.
-fn pays_anything(q: &ActionOption) -> bool {
-    q.restriction.is_none() && !q.pays_nothing
+/// resolves, CR 106.6, 118.12): mana that only casts spells or activates abilities does not, and mana whose
+/// restriction admits such a payment does (CR 608.2d).
+fn pays_anything(game: &Game, q: &ActionOption) -> bool {
+    !q.pays_nothing && restriction_admits(game, q, None)
 }
 
 /// What the seat may spend as though it were another kind of mana for `purpose` (CR 609.4b): a static ability of
@@ -2631,7 +2632,7 @@ impl Canon {
         }
         let options = self.payable_mana_options(game, me);
         let (srcs, opts) = self.pool_and_sources(game, me, &options);
-        let (srcs, opts): (Vec<PaySource>, Vec<Option<&ActionOption>>) = srcs.into_iter().zip(opts).filter(|(_, q)| q.is_none_or(pays_anything)).unzip();
+        let (srcs, opts): (Vec<PaySource>, Vec<Option<&ActionOption>>) = srcs.into_iter().zip(opts).filter(|(_, q)| q.is_none_or(|q| pays_anything(game, q))).unzip();
         let taps = self.tap_costs(game, me, &srcs, &opts, None);
         let filters = self.unless_filters(game, me, &options);
         let have = i64::from(game.state.player(me).life);
@@ -2640,7 +2641,7 @@ impl Canon {
 
     /// The mana abilities that cost mana and may pay an unless cost.
     fn unless_filters(&mut self, game: &Game, me: PlayerId, options: &[ActionOption]) -> Vec<CostedSource> {
-        let open: Vec<ActionOption> = options.iter().filter(|q| pays_anything(q)).cloned().collect();
+        let open: Vec<ActionOption> = options.iter().filter(|q| pays_anything(game, q)).cloned().collect();
         self.costed_sources(game, me, &open, None, true)
     }
 
@@ -2658,7 +2659,7 @@ impl Canon {
         let (mut srcs, mut opts) = self.pool_and_sources(game, me, options);
         // Mana already made for this payment has been taken off `remaining` while the pool still shows it: a
         // bare pool entry is no source here.
-        let keep: Vec<bool> = srcs.iter().zip(&opts).map(|(s, q)| s.opt && q.is_none_or(pays_anything)).collect();
+        let keep: Vec<bool> = srcs.iter().zip(&opts).map(|(s, q)| s.opt && q.is_none_or(|q| pays_anything(game, q))).collect();
         let mut it = keep.iter();
         srcs.retain(|_| *it.next().unwrap_or(&true));
         let mut it = keep.iter();
@@ -3489,7 +3490,7 @@ impl Canon {
                 if find(options, ActionKind::PayCost).is_none() && {
                     self.follow(game);
                     let (srcs, opts) = self.pool_and_sources(game, me, options);
-                    let (srcs, opts): (Vec<PaySource>, Vec<Option<&ActionOption>>) = srcs.into_iter().zip(opts).filter(|(_, q)| q.is_none_or(pays_anything)).unzip();
+                    let (srcs, opts): (Vec<PaySource>, Vec<Option<&ActionOption>>) = srcs.into_iter().zip(opts).filter(|(_, q)| q.is_none_or(|q| pays_anything(game, q))).unzip();
                     let taps = self.tap_costs(game, me, &srcs, &opts, None);
                     let filters = self.unless_filters(game, me, options);
                     let have = i64::from(game.state.player(me).life);
