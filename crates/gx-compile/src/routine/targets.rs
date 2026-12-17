@@ -9,7 +9,7 @@
 
 mod branch;
 pub(super) mod history;
-mod leaf;
+pub(super) mod leaf;
 mod paid_by;
 mod reads;
 use branch::{branches, exclusive_lists, exclusive_modes, for_each_player};
@@ -46,6 +46,7 @@ struct Seen {
     /// Bit mask of targets an instruction walked so far moved, in any branch
     /// (unlike `returned`, which a branch resets).
     moved_any: u8,
+    ctl: leaf::Ctl,
     /// Bit mask of targets read as `TargetBecame` before any move of them.
     became_early: u8,
     info_after_return: u8,
@@ -333,6 +334,7 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
             obj_ref(o, seen);
             if let ObjRef::Target(i) = o {
                 note_info(i, seen);
+                leaf::read_controller(p, i, seen);
             }
         }
         PlayerRef::DefendingPlayerOf(o) | PlayerRef::EnchantedBy(o) => obj_ref(o, seen),

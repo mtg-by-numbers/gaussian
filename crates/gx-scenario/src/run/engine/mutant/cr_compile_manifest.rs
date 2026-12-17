@@ -44,6 +44,10 @@ group! {
     /// Moving the remaining exiled cards to the bottom of the library in a
     /// random order puts them on top instead (wrong, CR 401.4, 608.2c).
     ExiledRestTopOfLibrary,
+    /// "That opponent", read after a control change of the target, is the
+    /// target's controller now (the caster), not the one it had when the spell
+    /// began resolving (wrong, CR 608.2c, 608.2h).
+    ControllerReadAfterControlChange,
 }
 
 const EXILER: &str = "a-real-exile-spell-has-the-creatures-controller-manifest";
@@ -70,6 +74,8 @@ const AMASS_DAMAGE: &str = "a-real-amass-army-deals-damage-equal-to-its-power-to
 const AMASS_MILL: &str = "a-real-amass-mills-a-player-as-many-cards-as-the-armys-power";
 const AMASS_GEAR: &str = "a-real-equipment-attaches-itself-to-the-army-it-amassed";
 const SPREE_PICK: &str = "a-real-spree-mode-chooses-a-creature-that-gains-indestructible";
+const CONTROL_THEN_DRAW: &str =
+    "a-real-control-then-that-opponent-draws-gives-the-draw-to-the-former-controller";
 const PILOT_CAST: &str =
     "a-real-pilot-taps-to-exile-six-cast-an-artifact-creature-and-bottom-the-rest";
 
@@ -106,6 +112,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (M::ExiledCastIgnoresFilter, &["608.2g"], &[PILOT_CAST]),
     (M::ExiledRestTopOfLibrary, &["608.2g"], &[PILOT_CAST]),
+    (M::ControllerReadAfterControlChange, &["608.2h"], &[CONTROL_THEN_DRAW]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -120,6 +127,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PickedObjectIsTheSource, "gx-compile::routine::regs"),
     (M::ExiledCastIgnoresFilter, "gx-compile::routine::reveal_top"),
     (M::ExiledRestTopOfLibrary, "gx-compile::routine::mill_this_way"),
+    (M::ControllerReadAfterControlChange, "gx-compile::routine::value"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -136,5 +144,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::PickedObjectIsTheSource => "picked-object-is-the-source",
         M::ExiledCastIgnoresFilter => "exiled-cast-ignores-filter",
         M::ExiledRestTopOfLibrary => "exiled-rest-top-of-library",
+        M::ControllerReadAfterControlChange => "controller-read-after-control-change",
     }
 }
