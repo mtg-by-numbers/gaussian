@@ -119,7 +119,20 @@ impl<P: Program> CanonSession<'_, P> {
                 None => return Some(Err("cost flex-split".to_owned())),
             }
         } else {
-            (0..opts).find(|&o| listed(o))?
+            // CR 107.4e, grain rule 2: the first listed way that a set without a
+            // source sacrificing itself pays, else the first listed way.
+            let acc = self.follow.flex_pips();
+            let mut lean = None;
+            for opt in (0..opts).filter(|&o| listed(o)) {
+                let mut pips = acc;
+                let mut life = 0u16;
+                pip.apply(opt, &mut pips, &mut life);
+                if self.lean_pays(d, pips) {
+                    lean = Some(opt);
+                    break;
+                }
+            }
+            lean.or_else(|| (0..opts).find(|&o| listed(o)))?
         };
         self.follow.flex_take(pip, opt);
         let i = codes
