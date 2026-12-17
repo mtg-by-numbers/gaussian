@@ -97,7 +97,9 @@
 //! 701.9a), the choice is one `CHOOSE` pick list (`PICK` per candidate, then `DONE` to decline,
 //! purpose `0`, skipped when there is no candidate); `YES` / `NO` and `UNLESS` stay for payments
 //! that choose no object (mana, life, the source itself) or more than one, and for another player's
-//! payment.
+//! payment. Between those two, an optional resolution act ("you may [act]. If/When you do, ...")
+//! with no consequence on declining is `CHOOSE` `YES` / `NO` (CR 608.2d), while `UNLESS` (`PAY` /
+//! `DECLINE`) is reserved for CR 118.12 "unless" elections whose decline has a consequence.
 //! "You may have this enter as a copy of" (CR 614.1c, 707.2) is such a list. Cards their owner orders on one end of a library
 //! (CR 401.4) are one `PICK` each, the first put first, the last none; a library's top or bottom is `MODE` `0` or `1`. What a creature put onto the battlefield attacking attacks (CR 508.4, 508.7) is one `TARGET` per defender (`b` as in `ATTACK`).
 //! A pick of permanents to untap as an effect resolves ("untap up to two

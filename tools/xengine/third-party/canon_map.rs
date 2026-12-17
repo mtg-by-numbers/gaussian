@@ -1052,20 +1052,35 @@ pub fn does_something_then(ask: &str, detail: &str) -> bool {
     !ask.contains("pay ") && ["If you do, ", "When you do, "].iter().any(|w| detail.starts_with(w))
 }
 
-/// Whether a card's text offers its one optional forage or collect evidence as "you may [act]. When you do," (a
-/// reflexive trigger, CR 603.12, 608.2d; 701.61a, 701.59a) with no "unless" and no "if you don't" anywhere (CR 118.12a):
-/// gaussian asks that payment as `YES` / `NO`, not an `UNLESS`. Other "you may [act]. When you do" payments (mana, a
-/// sacrifice) and "you may [act]. If you do" stay the payment request's own kind: gaussian poses those both ways today
-/// (a contract gap).
+/// Whether a card's text offers its one optional non-mana act — forage, collect evidence, or tapping untapped
+/// permanents — as "you may [act]. If/When you do," (CR 608.2d, 603.12, 701.61a, 701.59a) with no "unless",
+/// "if you don't", or "otherwise" (CR 118.12): gaussian poses that choice as `CHOOSE` `YES` / `NO`, not `UNLESS`
+/// (`PAY` / `DECLINE`). Reminder text in parentheses is stripped so a keyword's reminder neither hides the ability
+/// nor matches on its own.
 pub fn may_then(text: &str) -> bool {
-    let lo = text.to_ascii_lowercase();
-    if lo.contains(" unless ") || lo.contains("if you don't") || lo.matches("you may ").count() != 1 {
+    if text.to_ascii_lowercase().contains(" unless ") {
         return false;
     }
-    lo.split_once("you may ")
-        .filter(|(_, rest)| rest.starts_with("forage. ") || rest.starts_with("collect evidence "))
-        .and_then(|(_, rest)| rest.split_once(". "))
-        .is_some_and(|(_, next)| next.starts_with("when you do,"))
+    let mut stripped = String::with_capacity(text.len());
+    let mut depth = 0u32;
+    for ch in text.chars() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => stripped.push(ch.to_ascii_lowercase()),
+            _ => {}
+        }
+    }
+    if stripped.contains("if you don't") || stripped.contains("otherwise") || stripped.matches("you may ").count() != 1 {
+        return false;
+    }
+    let Some((_, rest)) = stripped.split_once("you may ") else { return false };
+    let Some((act, next)) = rest.split_once(". ") else { return false };
+    let act = act.trim();
+    let is_act = act == "forage"
+        || act.starts_with("collect evidence ")
+        || (act.starts_with("tap ") && act.contains(" untapped ") && !act.contains("pay ") && !act.contains('{'));
+    is_act && (next.starts_with("when you do,") || next.starts_with("if you do,"))
 }
 
 /// Whether partner B's yes or no question is an endure (CR 701.63a): counters on the permanent or a Spirit token.

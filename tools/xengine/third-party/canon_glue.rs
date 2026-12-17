@@ -3043,7 +3043,7 @@ impl Canon {
                 let may = pays_for_an_effect(question.ask)
                     || does_something_then(question.ask, question.detail)
                     || question.verb == "Extort"
-                    || may_then(game.cards.get(game.state.obj(*source).card).text);
+                    || (remaining.is_zero() && may_then(game.cards.get(game.state.obj(*source).card).text));
                 // gaussian asks a payment only when it can be paid now (CR 118.12; `exec/pay.rs` step 1): otherwise
                 // the decline is the one answer.
                 if find(options, ActionKind::PayCost).is_none() && {
