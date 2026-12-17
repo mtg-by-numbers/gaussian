@@ -147,6 +147,7 @@ pub(super) fn base(k: TargetKind) -> Option<TargetBase> {
         | TargetKind::KickedOnly(b)
         | TargetKind::UnpaidAltOnly(b)
         | TargetKind::PaidAltOnly(b)
+        | TargetKind::UnkickedOnly(b)
         | TargetKind::UpTo(b, _) => Some(b),
         TargetKind::Either(..) => None,
     }

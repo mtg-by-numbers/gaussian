@@ -1,11 +1,12 @@
-//! Kicked-spell target checks for [`super::spell_routine`] (CR 702.33g).
+//! Kicked-spell target checks for [`super::spell_routine`] (CR 702.33d, 702.33g).
 //!
 //! A plain target read only when the spell was kicked becomes a
 //! `TargetKind::KickedOnly` slot ([`promote`]: a bargained spell reads the same
 //! bits, CR 702.166d), or is refused (`engine:kicked target`) when it cannot
 //! (not a trailing slot, not a plain player, object or any-target kind). A
 //! `KickedOnly` slot is the built form and must be read only inside the
-//! then-branch of `Cond::Kicked`, in a plain (not modal, not divided) spell.
+//! then-branch of `Cond::Kicked`, and an `UnkickedOnly` slot only inside its
+//! otherwise-branch, both in a plain (not modal, not divided) spell.
 
 use gx_ir::effect::{Body, Effect, Target, TargetBase, TargetKind};
 use gx_ir::flow::Cond;
@@ -165,31 +166,41 @@ fn walk_kicked_targets(
 /// [`TargetKind::KickedOnly`] (CR 702.33g, 702.166d: chosen only when the spell
 /// was kicked or bargained), or `None` when no slot is, or when the marked
 /// slots would not be the trailing ones, or one is no plain or `UpTo` kind.
-/// An `UpTo` slot promoted here keeps its optional and continuation bits in
-/// `Row::up_to`, which `parts::spell_routine` reads from `&b.targets`.
+/// Existing [`TargetKind::UnkickedOnly`] slots stay as they are; an `UpTo` slot
+/// promoted here keeps its optional and continuation bits in `Row::up_to`,
+/// which `parts::spell_routine` reads from `&b.targets`.
 pub(super) fn promote(b: &Body) -> Option<Vec<Target>> {
     if b.targets.is_empty() {
         return None;
     }
+    let mut unkicked = 0u8;
+    for (i, t) in b.targets.iter().enumerate().take(8) {
+        if matches!(t.kind, TargetKind::UnkickedOnly(_)) {
+            unkicked |= 1 << i;
+        }
+    }
     let (mut kicked, mut uncond) = (0u8, 0u8);
     walk_kicked_targets(&b.effects, false, &mut kicked, &mut uncond);
-    let gated = kicked & !uncond;
+    let gated = kicked & !uncond & !unkicked;
     let first = (0..b.targets.len().min(8)).find(|i| gated & (1 << i) != 0)?;
+    let mut changed = false;
     let mut out = b.targets.clone();
     for (i, t) in out.iter_mut().enumerate().skip(first) {
+        if i >= 8 || gated & (1 << i) == 0 {
+            return None;
+        }
         let base = match t.kind {
             TargetKind::Player => TargetBase::Player,
             TargetKind::Object(z) => TargetBase::Object(z),
             TargetKind::Any => TargetBase::Any,
             TargetKind::UpTo(b, _) => b,
+            TargetKind::KickedOnly(_) => continue,
             _ => return None,
         };
-        if i >= 8 || gated & (1 << i) == 0 {
-            return None;
-        }
         t.kind = TargetKind::KickedOnly(base);
+        changed = true;
     }
-    Some(out)
+    changed.then_some(out)
 }
 
 /// Refuses a spell whose targets include one referenced only inside a kicked
@@ -207,26 +218,42 @@ fn check_kicked_targets(b: &Body, only: u8) -> Result<(), Refusal> {
 }
 
 /// Where a walk is: outside every kick branch, inside a `Cond::Kicked`
-/// then-branch, or inside a `Cond::KickedWith` then-branch.
+/// then-branch, inside a `Cond::Kicked` otherwise-branch, or inside a
+/// `Cond::KickedWith` then-branch.
 #[derive(Clone, Copy, PartialEq)]
 enum Ctx {
     Outside,
     Kicked,
+    Unkicked,
     With,
 }
 
-/// Adds `m` to the mask `ctx` collects.
-fn put(ctx: Ctx, outside: &mut u8, with: &mut u8, m: u8) {
+/// Target masks collected by [`walk_only`]: reads outside `Cond::Kicked`'s
+/// then-branch, reads outside its otherwise-branch, and reads under
+/// `Cond::KickedWith`.
+#[derive(Default)]
+struct Seen {
+    not_kicked: u8,
+    not_unkicked: u8,
+    with: u8,
+}
+
+/// Adds `m` to the masks `ctx` violates.
+fn put(ctx: Ctx, seen: &mut Seen, m: u8) {
     match ctx {
-        Ctx::Outside => *outside |= m,
-        Ctx::With => *with |= m,
-        Ctx::Kicked => {}
+        Ctx::Outside => {
+            seen.not_kicked |= m;
+            seen.not_unkicked |= m;
+        }
+        Ctx::Kicked => seen.not_unkicked |= m,
+        Ctx::Unkicked => seen.not_kicked |= m,
+        Ctx::With => seen.with |= m,
     }
 }
 
-/// Collects the target indexes read outside any kick branch and read inside a
-/// `KickedWith` branch.
-fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
+/// Collects the target indexes read outside `Cond::Kicked`'s kicked or
+/// unkicked branches and read inside a `KickedWith` branch.
+fn walk_only(list: &[Effect], ctx: Ctx, seen: &mut Seen) {
     for e in list {
         match e {
             Effect::If {
@@ -234,56 +261,55 @@ fn walk_only(list: &[Effect], ctx: Ctx, outside: &mut u8, with: &mut u8) {
                 then,
                 otherwise,
             } => {
-                put(ctx, outside, with, routine::targets::cond_mask(cond));
-                let inner = match (cond, ctx) {
-                    (Cond::Kicked, Ctx::Outside) => Ctx::Kicked,
-                    (Cond::KickedWith(_), Ctx::Outside) => Ctx::With,
-                    _ => ctx,
+                put(ctx, seen, routine::targets::cond_mask(cond));
+                let (t_ctx, e_ctx) = match (cond, ctx) {
+                    (Cond::Kicked, Ctx::Outside) => (Ctx::Kicked, Ctx::Unkicked),
+                    (Cond::KickedWith(_), Ctx::Outside) => (Ctx::With, Ctx::Outside),
+                    _ => (ctx, ctx),
                 };
-                walk_only(then, inner, outside, with);
-                walk_only(otherwise, ctx, outside, with);
+                walk_only(then, t_ctx, seen);
+                walk_only(otherwise, e_ctx, seen);
             }
-            Effect::May(v) | Effect::MayOnceEachTurn(v) => walk_only(v, ctx, outside, with),
+            Effect::May(v) | Effect::MayOnceEachTurn(v) => walk_only(v, ctx, seen),
             Effect::MayBy(p, v) => {
-                put(ctx, outside, with, routine::targets::player_mask(*p));
-                walk_only(v, ctx, outside, with);
+                put(ctx, seen, routine::targets::player_mask(*p));
+                walk_only(v, ctx, seen);
             }
             Effect::MayByElse(p, arms) => {
-                put(ctx, outside, with, routine::targets::player_mask(*p));
-                arms.iter().for_each(|v| walk_only(v, ctx, outside, with));
+                put(ctx, seen, routine::targets::player_mask(*p));
+                arms.iter().for_each(|v| walk_only(v, ctx, seen));
             }
             Effect::GainControlThen(p, o, v) => {
-                put(ctx, outside, with, gain_mask(*p, *o));
-                walk_only(v, ctx, outside, with);
+                put(ctx, seen, gain_mask(*p, *o));
+                walk_only(v, ctx, seen);
             }
             Effect::ChooseOne(arms) | Effect::MayElse(arms) | Effect::MayCast(arms) => {
-                arms.iter().for_each(|v| walk_only(v, ctx, outside, with));
+                arms.iter().for_each(|v| walk_only(v, ctx, seen));
             }
             Effect::ChooseAmong(lists) | Effect::ChooseSubset(lists) => {
                 for v in lists {
-                    walk_only(v, ctx, outside, with);
+                    walk_only(v, ctx, seen);
                 }
             }
-            Effect::ForEachPlayer(x) => walk_only(&x.body, ctx, outside, with),
+            Effect::ForEachPlayer(x) => walk_only(&x.body, ctx, seen),
             Effect::Modal(m) => {
                 for (_, v) in &m.modes {
-                    walk_only(v, ctx, outside, with);
+                    walk_only(v, ctx, seen);
                 }
             }
             Effect::ModalPick(p) | Effect::ModalCommander(p) => {
                 for (_, v) in &p.modal.modes {
-                    walk_only(v, ctx, outside, with);
+                    walk_only(v, ctx, seen);
                 }
             }
             Effect::ModalWeighted(p) => {
                 for (_, v) in &p.pick.modal.modes {
-                    walk_only(v, ctx, outside, with);
+                    walk_only(v, ctx, seen);
                 }
             }
             other => put(
                 ctx,
-                outside,
-                with,
+                seen,
                 routine::targets::mask(core::slice::from_ref(other)),
             ),
         }
@@ -317,30 +343,35 @@ fn has_modes(list: &[Effect]) -> bool {
 }
 
 /// The kicked-target checks of a spell body: the plain-target refusal, then
-/// the placement of every `KickedOnly` slot (CR 702.33g).
+/// the placement of every `KickedOnly` and `UnkickedOnly` slot (CR 702.33d, 702.33g).
 pub(super) fn check(b: &Body, targets: &[Target]) -> Result<(), Refusal> {
-    let mut only = 0u8;
-    for (i, t) in targets.iter().enumerate() {
-        if i < 8 && matches!(t.kind, TargetKind::KickedOnly(_)) {
-            only |= 1 << i;
+    let (mut only, mut unkicked) = (0u8, 0u8);
+    for (i, t) in targets.iter().enumerate().take(8) {
+        match t.kind {
+            TargetKind::KickedOnly(_) => only |= 1 << i,
+            TargetKind::UnkickedOnly(_) => unkicked |= 1 << i,
+            _ => {}
         }
     }
-    check_kicked_targets(b, only)?;
-    if only == 0 {
+    check_kicked_targets(b, only | unkicked)?;
+    if (only | unkicked) == 0 {
         return Ok(());
     }
     if has_modes(&b.effects) {
         return Err("compile:kicked target in modes".into());
     }
-    if routine::targets::share_mask(&b.effects) != 0 {
+    if b.divided.is_some() || routine::targets::share_mask(&b.effects) != 0 {
         return Err("compile:kicked target divided".into());
     }
-    let (mut outside, mut with) = (0u8, 0u8);
-    walk_only(&b.effects, Ctx::Outside, &mut outside, &mut with);
-    if outside & only != 0 {
+    let mut seen = Seen::default();
+    walk_only(&b.effects, Ctx::Outside, &mut seen);
+    if seen.not_kicked & only != 0 {
         return Err("compile:kicked target outside kick".into());
     }
-    if with & only != 0 {
+    if seen.not_unkicked & unkicked != 0 {
+        return Err("compile:unkicked target outside unkicked".into());
+    }
+    if seen.with & (only | unkicked) != 0 {
         return Err("engine:kicked target with".into());
     }
     Ok(())

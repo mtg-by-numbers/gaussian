@@ -290,3 +290,227 @@ fn triggered_ability_refuses() {
     };
     assert_eq!(err(&card(vec![a])), "compile:kicked target outside a spell");
 }
+
+fn unkicked_only(base: TargetBase, filter: Filter) -> Target {
+    Target {
+        kind: TargetKind::UnkickedOnly(base),
+        filter,
+        players: Players::All,
+    }
+}
+
+#[test]
+fn unkicked_only_object_base_compiles_marked() {
+    let c = spell(
+        vec![unkicked_only(
+            TargetBase::Object(Zone::Battlefield),
+            Filter::Type(CardType::Creature),
+        )],
+        vec![kicked(
+            vec![Effect::Draw(PlayerSet::One(PlayerRef::You), Value::Fixed(1))],
+            vec![damage(0)],
+        )],
+    );
+    let row = ok_row(&c);
+    assert_eq!(row.targets.len(), 1);
+    assert!(row.targets[0].unkicked_only);
+    assert!(!row.targets[0].kicked_only && !row.targets[0].gift_only);
+    assert_ne!(row.targets[0].zones, 0);
+    assert!(!row.targets[0].players);
+}
+
+#[test]
+fn unkicked_only_player_and_any_bases_compile_marked() {
+    let p = spell(
+        vec![unkicked_only(TargetBase::Player, Filter::Any)],
+        vec![kicked(
+            Vec::new(),
+            vec![Effect::Draw(
+                PlayerSet::One(PlayerRef::Target(0)),
+                Value::Fixed(1),
+            )],
+        )],
+    );
+    let rp = ok_row(&p);
+    assert!(rp.targets[0].unkicked_only && !rp.targets[0].kicked_only);
+    assert_eq!(rp.targets[0].zones, 0);
+    assert!(rp.targets[0].players);
+
+    let a = spell(
+        vec![unkicked_only(TargetBase::Any, Filter::Any)],
+        vec![kicked(Vec::new(), vec![damage(0)])],
+    );
+    let ra = ok_row(&a);
+    assert!(ra.targets[0].unkicked_only && !ra.targets[0].kicked_only);
+    assert_ne!(ra.targets[0].zones, 0);
+    assert!(ra.targets[0].players);
+}
+
+#[test]
+fn unkicked_only_with_kicked_any_number_word_compiles_and_keeps_up_to() {
+    let f = Filter::Type(CardType::Creature);
+    let mut targets = vec![unkicked_only(
+        TargetBase::Object(Zone::Battlefield),
+        f.clone(),
+    )];
+    targets.extend((0..7u8).map(|k| Target {
+        kind: TargetKind::UpTo(TargetBase::Object(Zone::Battlefield), k),
+        filter: f.clone(),
+        players: Players::All,
+    }));
+    let kicked_word = ObjSet::Union((1..8u8).map(|i| ObjSet::One(ObjRef::Target(i))).collect());
+    let c = spell(
+        targets,
+        vec![kicked(
+            vec![Effect::Tap(kicked_word)],
+            vec![Effect::Tap(ObjSet::One(ObjRef::Target(0)))],
+        )],
+    );
+    let row = ok_row(&c);
+    assert_eq!(row.targets.len(), 8);
+    assert!(row.targets[0].unkicked_only && !row.targets[0].kicked_only);
+    assert!(row.targets[1..8].iter().all(|t| t.kicked_only && !t.unkicked_only));
+    assert_eq!(row.up_to, 0xFCFE);
+}
+
+#[test]
+fn plain_then_unkicked_only_then_kicked_only_compiles() {
+    let c = spell(
+        vec![
+            plain(),
+            unkicked_only(
+                TargetBase::Object(Zone::Battlefield),
+                Filter::Type(CardType::Creature),
+            ),
+            only(
+                TargetBase::Object(Zone::Battlefield),
+                Filter::Type(CardType::Creature),
+            ),
+        ],
+        vec![kicked(vec![damage(0), damage(2)], vec![damage(0), damage(1)])],
+    );
+    let row = ok_row(&c);
+    assert_eq!(row.targets.len(), 3);
+    assert!(!row.targets[0].unkicked_only && !row.targets[0].kicked_only);
+    assert!(row.targets[1].unkicked_only && !row.targets[1].kicked_only);
+    assert!(!row.targets[2].unkicked_only && row.targets[2].kicked_only);
+}
+
+#[test]
+fn unkicked_only_order_and_mix_refuse() {
+    let before_plain = spell(
+        vec![unkicked_only(TargetBase::Any, Filter::Any), plain()],
+        vec![kicked(vec![damage(1)], vec![damage(0), damage(1)])],
+    );
+    assert_eq!(err(&before_plain), "compile:kicked target order");
+
+    let after_kicked = spell(
+        vec![
+            only(TargetBase::Any, Filter::Any),
+            unkicked_only(TargetBase::Any, Filter::Any),
+        ],
+        vec![kicked(vec![damage(0)], vec![damage(1)])],
+    );
+    assert_eq!(err(&after_kicked), "compile:kicked target order");
+
+    let gift = Target {
+        kind: TargetKind::GiftOnly(TargetBase::Any),
+        filter: Filter::Any,
+        players: Players::All,
+    };
+    let with_gift = spell(
+        vec![plain(), gift.clone(), unkicked_only(TargetBase::Any, Filter::Any)],
+        vec![kicked(vec![damage(0)], vec![damage(0), damage(2)])],
+    );
+    assert_eq!(err(&with_gift), "compile:kicked target with gift");
+
+    let gift_after = spell(
+        vec![plain(), unkicked_only(TargetBase::Any, Filter::Any), gift],
+        vec![kicked(vec![damage(0)], vec![damage(0), damage(1)])],
+    );
+    assert_eq!(err(&gift_after), "compile:kicked target with gift");
+
+    let alt = Target {
+        kind: TargetKind::UnpaidAltOnly(TargetBase::Any),
+        filter: Filter::Any,
+        players: Players::All,
+    };
+    let with_alt = spell(
+        vec![alt, unkicked_only(TargetBase::Any, Filter::Any)],
+        vec![kicked(Vec::new(), vec![damage(1)])],
+    );
+    assert_eq!(err(&with_alt), "compile:alt target with conditional target");
+}
+
+#[test]
+fn unkicked_only_placement_and_site_checks() {
+    let one = |effects| spell(vec![unkicked_only(TargetBase::Any, Filter::Any)], effects);
+
+    assert_eq!(
+        err(&one(vec![damage(0)])),
+        "compile:unkicked target outside unkicked"
+    );
+    assert_eq!(
+        err(&one(vec![kicked(vec![damage(0)], Vec::new())])),
+        "compile:unkicked target outside unkicked"
+    );
+    assert_eq!(
+        err(&one(vec![Effect::If {
+            cond: Cond::Not(Box::new(Cond::Kicked)),
+            then: vec![damage(0)],
+            otherwise: Vec::new(),
+        }])),
+        "compile:unkicked target outside unkicked"
+    );
+    assert_eq!(
+        err(&one(vec![Effect::If {
+            cond: Cond::KickedWith(0),
+            then: vec![damage(0)],
+            otherwise: Vec::new(),
+        }])),
+        "engine:kicked target with"
+    );
+
+    let deep = one(vec![kicked(Vec::new(), vec![Effect::May(vec![damage(0)])])]);
+    assert!(ok_row(&deep).targets[0].unkicked_only);
+
+    let modal = Effect::Modal(Box::new(gx_ir::modal::Modal {
+        modes: vec![(0, vec![damage(0)]), (1, Vec::new())],
+    }));
+    assert_eq!(
+        err(&one(vec![kicked(Vec::new(), vec![modal])])),
+        "compile:kicked target in modes"
+    );
+
+    assert_eq!(
+        err(&one(vec![kicked(
+            Vec::new(),
+            vec![Effect::Damage {
+                to: Recipient::Target(0),
+                amount: Value::Share(0),
+            }],
+        )])),
+        "compile:kicked target divided"
+    );
+
+    let b = body(
+        vec![unkicked_only(TargetBase::Any, Filter::Any)],
+        vec![kicked(Vec::new(), vec![damage(0)])],
+    );
+    let act = Ability::Activated {
+        cost: gx_ir::cost::Cost::default(),
+        limits: gx_ir::ability::Limits::default(),
+        body: b.clone(),
+    };
+    assert_eq!(err(&card(vec![act])), "compile:kicked target outside a spell");
+
+    let trig = Ability::Triggered {
+        event: TriggerEvent::ZoneChange {
+            from: None,
+            to: Zone::Battlefield,
+            objects: Filter::SameObject(ObjRef::Source),
+        },
+        body: b,
+    };
+    assert_eq!(err(&card(vec![trig])), "compile:kicked target outside a spell");
+}

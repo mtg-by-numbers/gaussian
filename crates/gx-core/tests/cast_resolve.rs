@@ -31,6 +31,7 @@ const PLAYER: [Target; 1] = [Target {
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
     kicked_only: false,
+    unkicked_only: false,
 }];
 const PERMANENT: [Target; 1] = [Target {
     zones: 1 << 2,
@@ -39,6 +40,7 @@ const PERMANENT: [Target; 1] = [Target {
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
     kicked_only: false,
+    unkicked_only: false,
 }];
 
 /// Every card is the same spell: `{R}{1}` plus an additional `{1}`.
@@ -698,6 +700,7 @@ fn shroud_and_hexproof_work_only_on_the_battlefield() {
         filter: gx_prog::filter::Filter::ANY,
         gift_only: false,
         kicked_only: false,
+        unkicked_only: false,
     };
     let armed = gx_alloc::check::arm();
     let (yard, field) = w.with(|cx| {
