@@ -1,7 +1,9 @@
 //! The leader's chance check (`CanonSession::check_chance`): post-deal
 //! shuffles become `R` records for the follower (`crate::canon_chance`), or
 //! take the partner's order when gaussian follows one
-//! (`crate::canon_shuffle_follow`), and so do random bottom orders; any other random result excludes the game.
+//! (`crate::canon_shuffle_follow`), and so do random bottom orders, while
+//! random discards and coin flips are followed inside the step
+//! (`canon_chance_step.rs`); any other random result excludes the game.
 
 use gx_bench::transition::n4::St;
 use gx_core::control::{Ctx, Decision, Env};

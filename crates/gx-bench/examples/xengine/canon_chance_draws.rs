@@ -5,7 +5,7 @@ use gx_state::event::{Event, EventKind};
 use gx_state::journal::FullMark;
 use gx_state::store::ObjRef;
 
-use super::{ChanceLog, LibOp, Row, apply_op};
+use super::{ChanceLog, ChanceRow, LibOp, Row, apply_op};
 
 /// One random result of a step ([`ChanceLog::step_draws`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,6 +21,11 @@ pub enum StepDraw {
     Pick {
         seat: u8,
         bound: u32,
+        value: u32,
+    },
+    /// A coin flip (`Purpose::Coin`; CR 705.1, 705.2): `0` heads/won, `1` tails/lost.
+    Flip {
+        seat: u8,
         value: u32,
     },
 }
@@ -46,14 +51,22 @@ impl ChanceLog {
                         });
                     }
                 }
-                Row::Chance(Some((seat, bound, value))) if i >= from => {
+                Row::Chance(ChanceRow::Pick(seat, bound, value)) if i >= from => {
                     out.push(StepDraw::Pick {
                         seat: *seat,
                         bound: *bound,
                         value: *value,
                     });
                 }
-                Row::Chance(None) | Row::Bottom(..) | Row::Placed(_) if i >= from => return None,
+                Row::Chance(ChanceRow::Flip(seat, value)) if i >= from => {
+                    out.push(StepDraw::Flip {
+                        seat: *seat,
+                        value: *value,
+                    });
+                }
+                Row::Chance(ChanceRow::Other) | Row::Bottom(..) | Row::Placed(_) if i >= from => {
+                    return None;
+                }
                 Row::Bottom(seat, order, _) => {
                     let l = libs.get_mut(usize::from(*seat))?;
                     l.retain(|x| !order.contains(x));
@@ -82,7 +95,7 @@ impl ChanceLog {
         let card = ObjRef::from_u32(ev.a).slot;
         let at = self.rows.len();
         if ev.event_kind() == Some(EventKind::LookAt) {
-            if let Some(r @ Row::Chance(Some(_))) = self.rows.last_mut() {
+            if let Some(r @ Row::Chance(ChanceRow::Pick(..))) = self.rows.last_mut() {
                 *r = Row::Looked(card);
                 (self.chances, self.looks) = (self.chances - 1, self.looks + 1);
             }
@@ -91,16 +104,30 @@ impl ChanceLog {
             Some(EventKind::ZoneMove | EventKind::PushSpell)
         ) && let Some(i) = (0..at).rfind(|&i| self.rows[i] == Row::Looked(card))
         {
-            self.rows[i] = Row::Chance(None);
+            self.rows[i] = Row::Chance(ChanceRow::Other);
             (self.chances, self.looks) = (self.chances + 1, self.looks - 1);
         }
     }
 
-    /// The picks logged since `from` were the partner's, so both engines share them.
-    pub fn share_picks(&mut self, from: FullMark) {
+    /// The coin flips logged since `from`, in order, as `(seat, value)`.
+    pub fn flips_since(&self, from: FullMark) -> Vec<(u8, u32)> {
+        let from = from.ring_tail.saturating_sub(self.base) as usize;
+        self.rows
+            .iter()
+            .skip(from)
+            .filter_map(|r| match r {
+                Row::Chance(ChanceRow::Flip(seat, value)) => Some((*seat, *value)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The picks and coin flips logged since `from` were the partner's, so both
+    /// engines share them.
+    pub fn share_draws(&mut self, from: FullMark) {
         let from = from.ring_tail.saturating_sub(self.base) as usize;
         for r in self.rows.iter_mut().skip(from) {
-            if matches!(r, Row::Chance(Some(_))) {
+            if matches!(r, Row::Chance(ChanceRow::Pick(..) | ChanceRow::Flip(..))) {
                 *r = Row::Lib(LibOp::Nop);
                 self.chances -= 1;
             }
@@ -147,8 +174,37 @@ mod tests {
         };
         assert_eq!(draws, [shuffle, picked]);
         // Only the step's own pick is shared; the one before it still excludes.
-        l.share_picks(from);
+        l.share_draws(from);
         assert_eq!(l.chances(), 1);
+    }
+
+    /// Coin flips are named in `step_draws` and `flips_since`, cleared by
+    /// `share_draws` without affecting die rolls, and never mistaken for a
+    /// look-at pick or a bottom-order pick.
+    #[test]
+    fn coin_flips_are_tracked_apart_from_picks_and_dice() {
+        let mut l = ChanceLog::default();
+        let flip = |seat, x| Event::chance(0, Purpose::Coin, 2, x, SourceFlag::Rng).with_seat(seat);
+        let from = l.mark();
+        l.append(&flip(1, 0));
+        l.append(&flip(0, 1));
+        assert_eq!(
+            l.step_draws(from),
+            Some(vec![
+                StepDraw::Flip { seat: 1, value: 0 },
+                StepDraw::Flip { seat: 0, value: 1 },
+            ])
+        );
+        assert_eq!(l.flips_since(from), [(1, 0), (0, 1)]);
+        // A look-at row does not turn a coin flip into a look.
+        l.append(&Event::new(EventKind::LookAt, 0).with_a(10));
+        assert_eq!((l.chances(), l.explained()), (2, 0));
+        // A die roll is unshared and makes step_draws decline.
+        l.append(&Event::chance(0, Purpose::Die, 6, 3, SourceFlag::Rng).with_seat(1));
+        assert_eq!(l.step_draws(from), None);
+        l.share_draws(from);
+        assert_eq!(l.chances(), 1, "the die roll stays unshared");
+        assert!(l.flips_since(from).is_empty());
     }
 
     /// A card picked at random and only looked at is shared; one that moves afterwards is not, and a rollback takes the
