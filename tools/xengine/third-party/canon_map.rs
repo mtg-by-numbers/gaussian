@@ -15,13 +15,13 @@ use std::hash::Hash;
 use std::fmt::Write as _;
 
 use crate::canon::{
-    CanonCtx, CanonFixed, CanonPolicy, CanonRandom, FLAG_KICKED, MAX_SEATS, REF_NONE, ROLLING_INIT, StartGame, act,
+    CanonCtx, Projection, CanonFixed, CanonPolicy, CanonRandom, FLAG_KICKED, MAX_SEATS, REF_NONE, ROLLING_INIT, StartGame, act,
     created_ref, dealt_ref, flag_owner, fnv1a64_update, kind, options_hash, owner_flag, pack, rolling,
     unpack,
 };
 use crate::trace::{
-    CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PermChars, ViewMode, chars_byte_len,
-    chars_bytes, chars_hash,
+    CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PermChars, ProjectionBytesRec,
+    ViewMode, chars_byte_len, chars_bytes, chars_hash,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -1790,6 +1790,21 @@ impl Session {
             let _ = CharsBytesRec { game: self.game, k: self.k, bytes: &bytes[..n] }.write(&mut f);
             self.push(&f, false);
         }
+    }
+
+    /// The verbose `P` record of a sync point at the current `k`: the state projection in `canon.rs`'s layout, from the
+    /// caller's lists (`graveyard`, `exile` and `command` sorted ascending, `battlefield` ascending by ref, the stack
+    /// top first). Side data, never in the rolling digest, and no `S`: nothing unless [`Self::verbose`] (gaussian's
+    /// `emit_sync` writes the same `P` after its `S`; `parity.py` reads both as side data).
+    pub fn projection(&mut self, p: &Projection) {
+        if !self.verbose {
+            return;
+        }
+        let mut bytes = vec![0u8; p.byte_len()];
+        let n = p.bytes(&mut bytes);
+        let mut line = String::new();
+        let _ = ProjectionBytesRec { game: self.game, k: self.k, bytes: &bytes[..n] }.write(&mut line);
+        self.push(&line, false);
     }
 
     /// Poses one decision over `recs`; the index of the chosen record, `None` when there is none.

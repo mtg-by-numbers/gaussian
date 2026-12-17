@@ -1788,6 +1788,33 @@ fn chars_record_matches_gaussians_golden() {
     assert_eq!(perm_chars(1, canon::view_types::CREATURE, 0, Some(70_000), None).power, i16::MAX);
 }
 
+/// #6039: the verbose `P` record of a sync point is `canon.rs`'s projection bytes (one seat's commander damage
+/// row of two zeros, the battlefield entry in its 14 bytes), side data, never in the rolling digest, no `S`; nothing
+/// without the verbose flag.
+#[test]
+fn projection_record_is_side_data_in_canons_layout() {
+    use canon::{BattlefieldEntry, Projection, SeatProjection};
+    let seat = |life| SeatProjection { life, lost: 0, poison: 0, hand_count: 7, library_count: 33, commander_tax: 0, commander_damage: &[0, 0] };
+    let seats = [seat(20), seat(18)];
+    let bf = [BattlefieldEntry { obj_ref: 0x0102, controller: 1, tapped: 1, damage: 2, plus_one: 3, minus_one: 0, loyalty: 0, attached_to: canon::REF_NONE }];
+    let p = Projection { turn: 3, step: 0, active: 0, priority: 1, seats: &seats, graveyard: &[4, 9], exile: &[], command: &[], battlefield: &bf, stack: &[7] };
+    let mut quiet = Session::new(PolicyName::Fixed, 3, 42, 2, false);
+    quiet.k = 12;
+    quiet.projection(&p);
+    assert!(quiet.lines.is_empty(), "off without the verbose flag");
+    let mut s = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    s.k = 12;
+    s.projection(&p);
+    let mut want = vec![0u8; p.byte_len()];
+    let n = p.bytes(&mut want);
+    let hex: String = want[..n].iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(s.lines, format!("P\t3\t12\t{hex}\n"));
+    assert!(!s.lines.contains("S\t"), "no S record");
+    let mut bare = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    bare.k = 12;
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "not in the rolling digest");
+}
+
 /// CR 702.22j, 510.1c: an attacker blocked by creatures including one with banding has the defending
 /// player divide its combat damage as `DIVISION`, one `ASSIGN` per point, options ascending ref with
 /// owner flags and no lethal floor; a trampler offers the defender only once every blocker holds lethal.

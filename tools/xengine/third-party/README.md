@@ -177,3 +177,9 @@ path of `xengine.rs` have never been compiled.
 - **A8** Both seats stay live for the whole game (`live = 0b11`); the two-seat game ends on a win.
 - **A9** `ObjectId` is `Copy + Eq + Hash`; `Obj::became` is an `Option<ObjectId>`; `request.player` is the seat
   the decision is asked of for every canonical request.
+- **P1** (#6039, the verbose `P` record) Partner B's `Obj` holds `damage`, `counters` (`count(CounterKind)` with
+  `PlusOnePlusOne`, `MinusOneMinusOne`, `Loyalty`) and `attached_to: Option<ObjectId>` (a permanent on a player is
+  not read); its `Player` holds `poison`; `Zone::EXILE` is the exile zone; the stack zone lists the bottom first. No
+  commanders (A3): tax and commander damage are 0, the command list empty. Written by `Canon::sync_projection` only
+  with `--trace-verbose`, never an `S`. Not compiled by the seat: root's replay of a game checks the reads and that
+  the `P` rows decode with `botview_diff._decode_projection`.
