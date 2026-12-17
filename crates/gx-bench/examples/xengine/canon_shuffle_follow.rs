@@ -15,8 +15,9 @@
 //! when cards went into the library before the shuffle or on top after it. A
 //! shuffle with no record keeps gaussian's own draw. Cards put on the bottom
 //! in a random order (`R … b`, CR 401.4) are followed the same way: the cards
-//! at the bottom take the partner's order ([`bottom_order`]). This lives in the
-//! driver only.
+//! at the bottom take the partner's order ([`bottom_order`]). Coin flips
+//! (`R … f`, CR 705.1, 705.2) are answered in order when the step runs again
+//! (`canon_chance_step.rs`). This lives in the driver only.
 //!
 //! The file is read once per run and kept per thread ([`install`]); a game
 //! arms its own follower after the deal ([`armed`]).
@@ -42,17 +43,20 @@ pub struct ShuffleScript {
     bottoms: Vec<((u32, u8, u32), Supplied)>,
     /// The cards that went from a hand to a graveyard (`R … c`), the same way.
     discards: Vec<((u32, u8, u32), Supplied)>,
+    /// Coin flips (`R … f`), as `((game, k), (seat, bit))` in file order
+    /// (`0` heads/won, `1` tails/lost; CR 705.1, 705.2).
+    flips: Vec<((u32, u32), (u8, u8))>,
     /// The partner's `CHOOSE` decisions with no purpose, as `(game, k, seat)`:
     /// the choices of something that resolves.
     choices: Vec<(u32, u32, u8)>,
 }
 
 impl ShuffleScript {
-    /// Reads every shuffle, bottom and discard record of a trace; other lines are
-    /// skipped. A malformed `R` line is an error.
+    /// Reads every shuffle, bottom, discard and coin-flip record of a trace;
+    /// other lines are skipped. A malformed `R` line is an error.
     pub fn parse(text: &str) -> Result<Self, String> {
         let (mut rows, mut bottoms, mut discards) = (Vec::new(), Vec::new(), Vec::new());
-        let mut choices = Vec::new();
+        let (mut flips, mut choices) = (Vec::new(), Vec::new());
         for (n, line) in text.lines().enumerate() {
             let f: Vec<&str> = line.split('\t').collect();
             if let ["D", game, k, seat, "4", "0000000000000000", ..] = f[..]
@@ -87,6 +91,9 @@ impl ShuffleScript {
                 if len == 0 || perm.len() != len as usize || perm.iter().any(|&b| b > 1) {
                     return Err(bad());
                 }
+                for bit in perm {
+                    flips.push(((game, k), (seat, bit as u8)));
+                }
                 continue;
             }
             let refs = f.get(6).map_or(Ok(Vec::new()), |w| list(w))?;
@@ -112,10 +119,12 @@ impl ShuffleScript {
         rows.sort_by_key(|r| r.0);
         bottoms.sort_by_key(|r| r.0);
         discards.sort_by_key(|r| r.0);
+        flips.sort_by_key(|r| r.0);
         Ok(Self {
             rows,
             bottoms,
             discards,
+            flips,
             choices,
         })
     }
@@ -141,6 +150,17 @@ impl ShuffleScript {
         let key = (game, seat, k);
         let at = self.rows.partition_point(|r| r.0 < key);
         self.rows.get(at + nth).filter(|r| r.0 == key).map(|r| &r.1)
+    }
+
+    /// The coin flips recorded before decision `k` of `game`, in file order,
+    /// each as `(seat, bit)` (`0` heads/won, `1` tails/lost; CR 705.1, 705.2).
+    pub fn flips(&self, game: u32, k: u32) -> impl Iterator<Item = (u8, u8)> + '_ {
+        let key = (game, k);
+        let at = self.flips.partition_point(|r| r.0 < key);
+        self.flips[at..]
+            .iter()
+            .take_while(move |r| r.0 == key)
+            .map(|r| r.1)
     }
 
     /// The bottom record of exactly the cards `refs` that `seat` put there
@@ -183,6 +203,7 @@ pub fn armed(game: u32) -> Option<ShuffleFollow> {
             script,
             game,
             seen: Vec::new(),
+            flip_seen: None,
         })
 }
 
@@ -194,6 +215,9 @@ pub struct ShuffleFollow {
     /// `(seat, k, shuffles seen)`: which record a second shuffle of the same
     /// seat before the same decision takes.
     seen: Vec<(u8, u32, usize)>,
+    /// `(k, flips consumed)` before decision `k`: a second step before the
+    /// same decision continues where the first left off.
+    flip_seen: Option<(u32, usize)>,
 }
 
 impl ShuffleFollow {
@@ -231,8 +255,42 @@ impl ShuffleFollow {
             .collect()
     }
 
-    /// Whether a shuffle or a discard of any seat is on record before decision `k`.
+    fn flips_skip(&self, k: u32) -> usize {
+        match self.flip_seen {
+            Some((at, n)) if at == k => n,
+            _ => 0,
+        }
+    }
+
+    /// The coin flips not yet consumed before decision `k`, in order, each as
+    /// `(seat, bit)` (`0` heads/won, `1` tails/lost; CR 705.1, 705.2).
+    pub fn flips(&self, k: u32) -> Vec<(u8, u8)> {
+        self.script
+            .flips(self.game, k)
+            .skip(self.flips_skip(k))
+            .collect()
+    }
+
+    /// Marks `n` coin flips before decision `k` as consumed by a step that
+    /// succeeded with them.
+    pub fn take_flips(&mut self, k: u32, n: usize) {
+        if n == 0 {
+            return;
+        }
+        self.flip_seen = Some((k, self.flips_skip(k) + n));
+    }
+
+    /// Whether a shuffle, discard or unconsumed coin flip is on record before
+    /// decision `k`.
     pub fn any(&self, k: u32) -> bool {
+        if self
+            .script
+            .flips(self.game, k)
+            .nth(self.flips_skip(k))
+            .is_some()
+        {
+            return true;
+        }
         (0..8).any(|s| {
             let key = (self.game, s, k);
             of_key(&self.script.rows, key).next().is_some()
@@ -510,8 +568,31 @@ mod tests {
 
     #[test]
     fn flip_records_are_accepted_alongside_old_r_records() {
-        let trace = "R\t7\t3\t1\t3\t2,0,1\t16,18,19\nR\t7\t21\t1\t1\t0\tf\nR\t7\t21\t0\t1\t1\tf\n";
+        let trace = "R\t7\t3\t1\t3\t2,0,1\t16,18,19\n\
+                     R\t7\t21\t1\t1\t0\tf\n\
+                     R\t7\t21\t0\t2\t1,0\tf\n\
+                     R\t7\t25\t1\t1\t1\tf\n";
         let parsed = ShuffleScript::parse(trace).expect("flip records alongside shuffle");
         assert!(parsed.get(7, 1, 3, 0).is_some());
+        assert_eq!(
+            parsed.flips(7, 21).collect::<Vec<_>>(),
+            [(1, 0), (0, 1), (0, 0)]
+        );
+        assert_eq!(parsed.flips(7, 25).collect::<Vec<_>>(), [(1, 1)]);
+        assert_eq!(parsed.flips(8, 21).count(), 0);
+        install(Some(parsed));
+        let mut f = armed(7).unwrap();
+        assert!(f.any(21));
+        assert!(!f.any(22));
+        assert_eq!(f.flips(21), [(1, 0), (0, 1), (0, 0)]);
+        f.take_flips(21, 1);
+        assert!(f.any(21));
+        assert_eq!(f.flips(21), [(0, 1), (0, 0)]);
+        f.take_flips(21, 2);
+        assert!(!f.any(21));
+        assert!(f.flips(21).is_empty());
+        assert!(f.any(25));
+        assert_eq!(f.flips(25), [(1, 1)]);
+        install(None);
     }
 }

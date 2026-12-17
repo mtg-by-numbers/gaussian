@@ -1,5 +1,6 @@
 //! Random results a step uses itself (`--shuffles`): a library shuffled and
-//! then drawn from, a card discarded at random as a cost (CR 701.24a, 701.9b).
+//! then drawn from, a card discarded at random as a cost, or a coin flip
+//! (CR 701.24a, 701.9b, 705.1, 705.2).
 //!
 //! The check after a step (`canon_adapter_chance.rs`) can re-order a library;
 //! it cannot change which cards have been drawn or discarded by then. So where
@@ -36,14 +37,28 @@ enum Give {
 #[derive(Debug, Default)]
 struct Told {
     give: VecDeque<Give>,
+    /// Remaining partner coin flips before this decision, as `(seat, bit)`.
+    flips: VecDeque<(u8, u8)>,
+    /// Coin flips handed out during this run, checked against `ChanceLog`.
+    flipped: Vec<(u8, u8)>,
     draw: u32,
 }
 
 impl ChanceSource for Told {
     const FLAG: SourceFlag = SourceFlag::Tape;
 
-    fn chance(&mut self, _: Purpose, bound: u32) -> Result<u32, ChanceError> {
+    fn chance(&mut self, purpose: Purpose, bound: u32) -> Result<u32, ChanceError> {
         self.draw += 1;
+        if purpose == Purpose::Coin && bound == 2 {
+            let Some((seat, bit)) = self.flips.pop_front() else {
+                return Err(ChanceError::BadResult { draw: self.draw });
+            };
+            self.flipped.push((seat, bit));
+            return Ok(u32::from(bit));
+        }
+        if purpose != Purpose::Pick {
+            return Err(ChanceError::BadResult { draw: self.draw });
+        }
         if bound == 1 {
             return Ok(0); // One card to pick from: the log keeps no result of it.
         }
@@ -106,7 +121,7 @@ impl<P: Program> CanonSession<'_, P> {
     /// Applies one answer, with the partner's random results where it has them.
     pub(super) fn apply_followed(&mut self, d: &Decision, idx: u16) -> Result<Outcome, StepError> {
         let any = |f: &crate::canon_shuffle_follow::ShuffleFollow| f.any(self.k);
-        if !self.out.chance.follow.as_ref().is_some_and(any) {
+        if !self.out.chance.share || !self.out.chance.follow.as_ref().is_some_and(any) {
             return self.apply_own(d, idx);
         }
         let saved = crate::canon_state::Saved::take(self.g, self.d, self.x);
@@ -115,7 +130,9 @@ impl<P: Program> CanonSession<'_, P> {
         let Some(draws) = self.out.chance.step_draws(mark) else {
             return Ok(first);
         };
-        let picks = draws.iter().any(|w| matches!(w, StepDraw::Pick { .. }));
+        let picks = draws
+            .iter()
+            .any(|w| matches!(w, StepDraw::Pick { .. } | StepDraw::Flip { .. }));
         // Cards left the library after its shuffle, here or in the partner's
         // record: a revealed top card may stay in one and not in the other.
         let drawn = |w: &StepDraw| match w {
@@ -126,7 +143,7 @@ impl<P: Program> CanonSession<'_, P> {
                 let theirs = theirs.map_or(Vec::new(), |f| f.shuffles(*seat, self.k));
                 !left.is_empty() || theirs.iter().any(|t| t.perm.len() != before.len())
             }
-            StepDraw::Pick { .. } => false,
+            StepDraw::Pick { .. } | StepDraw::Flip { .. } => false,
         };
         if !picks && !draws.iter().any(drawn) {
             return Ok(first);
@@ -149,7 +166,7 @@ impl<P: Program> CanonSession<'_, P> {
             };
             if let Ok(o) = again
                 && told.give.is_empty()
-                && self.told_fits(mark, shuffled, &gone)
+                && self.told_fits(mark, shuffled, &gone, &told.flipped)
             {
                 return Ok(o);
             }
@@ -164,8 +181,16 @@ impl<P: Program> CanonSession<'_, P> {
     /// source, the shuffles it answers, and the slots it discards.
     fn told(&mut self, draws: &[StepDraw]) -> Option<(Told, Vec<Told1>, Vec<u16>)> {
         let (mut told, mut shuffled, mut gone) = (Told::default(), Vec::new(), Vec::new());
+        if draws.iter().any(|w| matches!(w, StepDraw::Flip { .. })) {
+            let theirs = self.out.chance.follow.as_ref()?.flips(self.k);
+            if theirs.is_empty() {
+                return None;
+            }
+            told.flips.extend(theirs);
+        }
         for w in draws {
             match w {
+                StepDraw::Flip { .. } => {}
                 StepDraw::Pick { seat, bound, .. } => {
                     let theirs = self.out.chance.follow.as_ref()?.discards(*seat, self.k);
                     let r = EmitStore::regions(self.g);
@@ -228,9 +253,25 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     /// Whether the second run ended where the partner's records say: each
-    /// library is what its shuffle left but for cards still to leave, and the discarded cards are in no
-    /// hand. Then the positions take the partner's refs.
-    fn told_fits(&mut self, mark: FullMark, shuffled: Vec<Told1>, gone: &[u16]) -> bool {
+    /// library is what its shuffle left but for cards still to leave, the
+    /// discarded cards are in no hand, and every coin flip matched the
+    /// partner's seat and count. Then the positions take the partner's refs.
+    fn told_fits(
+        &mut self,
+        mark: FullMark,
+        shuffled: Vec<Told1>,
+        gone: &[u16],
+        flipped: &[(u8, u8)],
+    ) -> bool {
+        let logged = self.out.chance.flips_since(mark);
+        if logged.len() != flipped.len()
+            || !logged
+                .iter()
+                .zip(flipped)
+                .all(|(&(s1, _), &(s2, _))| s1 == s2)
+        {
+            return false;
+        }
         let libs = self.library_slots();
         // Cards may still be about to leave: a later step of the same window
         // puts a revealed card onto the battlefield.
@@ -251,7 +292,10 @@ impl<P: Program> CanonSession<'_, P> {
             }
             self.out.chance.settled.push((t.seat, t.line));
         }
-        self.out.chance.share_picks(mark);
+        if let Some(f) = self.out.chance.follow.as_mut() {
+            f.take_flips(self.k, flipped.len());
+        }
+        self.out.chance.share_draws(mark);
         true
     }
 
@@ -298,5 +342,13 @@ mod tests {
         assert_eq!(t.chance(Purpose::Pick, 1), Ok(0), "one card");
         t.give.push_back(Give::Value(3));
         assert!(t.chance(Purpose::Pick, 3).is_err(), "past the bound");
+        // Coin flips draw only from `flips`, never from `give`, and die rolls are refused.
+        t.give.push_back(Give::Value(0));
+        t.flips.extend([(1, 0), (0, 1)]);
+        assert!(t.chance(Purpose::Die, 6).is_err());
+        assert_eq!(t.chance(Purpose::Coin, 2), Ok(0));
+        assert_eq!(t.chance(Purpose::Coin, 2), Ok(1));
+        assert!(t.chance(Purpose::Coin, 2).is_err());
+        assert_eq!(t.flipped, [(1, 0), (0, 1)]);
     }
 }

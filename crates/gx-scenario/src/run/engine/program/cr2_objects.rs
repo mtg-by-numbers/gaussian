@@ -45,6 +45,11 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "opponent-discards",
         on: |_| (On::Discard, seat::OPPONENT),
     },
+    // "Whenever an opponent loses life" (CR 119.3, 603.2c).
+    TriggerWord {
+        name: "opponent-loses-life",
+        on: |_| (On::LoseLife, seat::OPPONENT),
+    },
     // "When you cycle this card" (CR 702.29c); `ability::trigger_row` adds the mark.
     TriggerWord {
         name: "cycle",

@@ -84,9 +84,12 @@
 //! among targets gives each target one point first (CR 601.2d), so its
 //! sequence places only the points above that floor. When several attackers
 //! of one combat damage step each divide their damage, the divisions are
-//! posed attacker by attacker in ascending canonical attacker ref, every point
-//! of one attacker before the next (CR 510.1 has the attackers assign at once
-//! and fixes no order among them).
+//! posed by announcing player, the active player's first and then the
+//! defending player's (CR 510.1; a banding blocker moves an attacker's
+//! division to the defending player, CR 702.22j, 702.22k), and within one
+//! player attacker by attacker in ascending canonical attacker ref, every
+//! point of one attacker before the next (CR 510.1 has one player's
+//! attackers assign at once and fixes no order among them).
 //!
 //! `UNLESS` (`kind::UNLESS`, CR 118.12) is the two-option election: `PAY` (`act::PAY`) or `DECLINE`
 //! (`act::DECLINE`). The payment a `PAY` leads to is the ordinary payment decisions. When it can be

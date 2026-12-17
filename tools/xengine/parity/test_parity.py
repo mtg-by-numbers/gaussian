@@ -826,6 +826,19 @@ class FollowAndPayFixtures(unittest.TestCase):
             with self.assertRaises(parity.ParseError):
                 parity.parse_trace("a.tsv", self.HEAD + body + bad)
 
+    def test_left_out_payable_at_the_divergence_is_its_own_count(self):
+        body = "S\t0\t0\t0000000000000010\n" + self.D0 + "E\t0\t0\t5\t1\t1\t0\n"
+        row = "N\t0\t{}\t4\t1\t3\t16\t0\t0\t{}\n"
+        a = parity.parse_trace("a.tsv", self.HEAD + body)["games"][0]
+        b = parity.parse_trace("a.tsv", self.HEAD + row.format(0, 1) + row.format(5, 1) + body)["games"][0]
+        res = {"status": "diverged", "class": "options", "k": 0, "field": "x", "depth": 0.0}
+        self.assertNotIn("left_out_at_k", parity._compare_left(dict(res), a, a))
+        got = parity._compare_left(dict(res), a, b)
+        self.assertEqual(got["left_out_at_k"], [[0, 0], [1, 1]])
+        tally = parity.Tally()
+        tally.add(0, got)
+        self.assertEqual(tally.out()["left_out_payable_at_divergence"], 1)
+
     def test_r_records_are_side_data(self):
         r = "R\t0\t1\t1\t3\t2,0,1\n"
         body = "S\t0\t0\t0000000000000010\n" + self.D0 + "E\t0\t0\t5\t1\t1\t0\n"

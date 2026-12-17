@@ -128,30 +128,90 @@ pub(super) fn source_zone(sl: &Slot, n: usize) -> bool {
     }
 }
 
-/// The slots of objects an ability on the stack refers to as its source that
-/// have since left the zone they were in and are still in a zone (CR 609.7a:
-/// "any object referred to by an object on the stack ... even if that object is
-/// no longer in the zone"): the slot of the ability's `stack_source` whose
-/// incarnation has moved on, unless an ability of the stack holds the slot now.
-pub(super) fn referred(slots: &[Slot], n: usize) -> impl Iterator<Item = usize> + '_ {
+/// What a source-of-damage choice reads besides the slots (CR 609.7a): the
+/// targets pool, the shield and delayed-trigger rows and their free masks.
+pub(super) struct Refs<'a> {
+    /// Every slot.
+    pub slots: &'a [Slot],
+    /// The targets pool a stack object's `targets_at` run indexes.
+    pub targets: &'a [gx_state::store::ObjRef],
+    /// The shield pool and its free mask (set bit = free row).
+    pub shields: &'a [gx_state::store::d07_replacement::Shield],
+    pub shields_free: &'a [u32],
+    /// The delayed triggers and their free mask (set bit = free row).
+    pub delayed: &'a [gx_state::store::d08_triggers::Delayed],
+    pub delayed_free: &'a [u32],
+    /// Seats in the game.
+    pub n: usize,
+}
+
+/// The slot a raw object word names when it is an object still in a zone:
+/// not a seat, not an unchosen target entry, not a slot that holds nothing.
+fn held(slots: &[Slot], raw: u32) -> Option<usize> {
+    if raw < crate::exec::SEAT_LIMIT || raw == gx_state::event::stack_word::UNCHOSEN {
+        return None;
+    }
+    let o = gx_state::store::ObjRef::from_u32(raw);
+    let i = usize::from(o.slot);
+    // A slot an ability of the stack has taken over holds no object: the one
+    // named ceased to exist (CR 111.7, 400.7), and an ability is no source
+    // (CR 120.7).
     slots
-        .iter()
-        .filter(move |a| {
-            a.zone == zone::stack(n)
-                && a.stack_source != 0
-                && a.stack_source != gx_state::event::emit::SOURCELESS
-        })
-        .map(|a| gx_state::store::ObjRef::from_u32(a.stack_source))
-        .filter(|o| {
-            !gx_state::mutant::on("source-pick-ignores-stack-refs")
-                && slots.get(usize::from(o.slot)).is_some_and(|s| {
-                    // A slot an ability of the stack has taken over holds no
-                    // object: the one named ceased to exist (CR 111.7, 400.7),
-                    // and an ability is no source (CR 120.7).
-                    s.zone != zone::NONE && s.incarnation != o.incarnation && s.stack_source == 0
-                })
-        })
-        .map(|o| usize::from(o.slot))
+        .get(i)
+        .filter(|s| s.zone != zone::NONE && s.stack_source == 0)
+        .map(|_| i)
+}
+
+/// Whether row `k` of a pool is in use (its bit in `free` is clear).
+fn used(free: &[u32], k: usize) -> bool {
+    free.get(k / 32).is_some_and(|w| w & (1 << (k % 32)) == 0)
+}
+
+/// The slots of objects an object waiting to act refers to, besides the
+/// [`source_zone`] ones, that are still in a zone (CR 609.7a: "any object
+/// referred to by an object on the stack, by a replacement or prevention effect
+/// waiting to apply, or by a delayed triggered ability waiting to trigger ...
+/// even if that object is no longer in the zone"): the `stack_source` of an
+/// ability on the stack whose incarnation has moved on, each target of a spell
+/// or ability on the stack, the source a "next time" shield names, and the
+/// object a delayed trigger names. A slot may be listed twice.
+pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a {
+    let on = !gx_state::mutant::on("source-pick-ignores-stack-refs");
+    let n = r.n;
+    let stack = r.slots.iter().filter(move |a| a.zone == zone::stack(n));
+    let src = stack.clone().filter_map(|a| {
+        let live = a.stack_source != 0 && a.stack_source != gx_state::event::emit::SOURCELESS;
+        let o = gx_state::store::ObjRef::from_u32(a.stack_source);
+        let moved = live
+            && r.slots.get(usize::from(o.slot)).is_some_and(|s| {
+                s.zone != zone::NONE && s.incarnation != o.incarnation && s.stack_source == 0
+            });
+        moved.then_some(usize::from(o.slot))
+    });
+    let targets = stack.flat_map(|a| {
+        let (first, k) = gx_state::event::stack_word::run(a.targets_at).unwrap_or((0, 0));
+        (first..first + k).filter_map(|j| r.targets.get(j).and_then(|t| held(r.slots, t.to_u32())))
+    });
+    let shields = r.shields.iter().enumerate().filter_map(|(k, sh)| {
+        let once = sh.flags & gx_state::event::emit::shield_flag::ONCE != 0;
+        let named = matches!(
+            sh.source_filter,
+            gx_view::repl_index::filter::SHIELD_SOURCE
+                | gx_view::repl_index::filter::SHIELD_SOURCE_ANY
+        );
+        (once && named && used(r.shields_free, k))
+            .then(|| held(r.slots, sh.source))
+            .flatten()
+    });
+    let delayed = r.delayed.iter().enumerate().filter_map(|(k, d)| {
+        used(r.delayed_free, k)
+            .then(|| held(r.slots, d.named))
+            .flatten()
+    });
+    src.chain(targets)
+        .chain(shields)
+        .chain(delayed)
+        .filter(move |_| on)
 }
 
 /// Marks the candidates of the source-of-damage frame `at` ([`source_zone`]
@@ -373,7 +433,16 @@ mod tests {
                 9,
             ),
         ];
-        let mut it = referred(&slots, n);
+        let refs = Refs {
+            slots: &slots,
+            targets: &[],
+            shields: &[],
+            shields_free: &[],
+            delayed: &[],
+            delayed_free: &[],
+            n,
+        };
+        let mut it = referred(&refs);
         assert_eq!((it.next(), it.next()), (Some(1), None));
     }
 }
