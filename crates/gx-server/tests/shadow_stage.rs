@@ -6,8 +6,11 @@ use std::sync::Arc;
 
 use gx_core::control::DecisionKind;
 use gx_front::json::parse;
-use gx_server::sbagent::msg::{parse_choose, parse_game_start};
-use gx_server::shadow::{ShadowCatalog, stage};
+use gx_server::sbagent::msg::{Choose, parse_choose, parse_game_start};
+use gx_server::sbagent::policy::Policy;
+use gx_server::shadow::{
+    Decider, ShadowCatalog, ShadowConfig, ShadowPolicy, ShadowSession, StagedState, stage,
+};
 use gx_state::event::EmitStore;
 use gx_state::zone;
 use gx_view::ce::part::{NoProgram, Program};
@@ -49,4 +52,79 @@ fn stage_stubs_and_hidden_redeal() {
         zone::segment(ra.order, ra.zones, ra.index, zone::hand(1)),
         zone::segment(rb.order, rb.zones, rb.index, zone::hand(1)),
     );
+}
+
+#[test]
+fn stage_board_stages_without_stepping() {
+    let cat = ShadowCatalog::custom(Arc::new(NoProgram), Vec::new());
+    let gs = parse_game_start(
+        &parse(br#"{"game_id":"s2","seat":"p0","agent_seed":3,"own_deck":{"deck_id":"d0","name":"S","decklist":[{"name":"Sprite","count":40}]},"opponent_deck":{"deck_id":"d1","name":"O","decklist":[{"name":"Golem","count":40}]}}"#).unwrap(),
+    );
+    let sess = cat.build_session(&gs, 9);
+    let req = parse_choose(
+        &parse(br#"{"game_id":"s2","decision":{"acting_seat":"p0","seat_step":0,"context":{"kind":"choice"},"observation":{"viewer":"p0","turn":0,"phase_step":"pregame","active_seat":"p0","priority_seat":null,"passed_seats":[],"players":[{"seat":"p0","life":20,"hand_count":1,"library_count":39,"hand":[{"object_id":"h1","card_name":"Sprite","owner_seat":"p0","controller_seat":"p0","zone":"hand","characteristics":{"types":["creature"],"mana_value":1,"power":1,"toughness":1}}],"battlefield":[],"graveyard":[],"exile":[]},{"seat":"p1","life":20,"hand_count":7,"library_count":33,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}],"stack":[],"known":[]},"candidates":[{"candidate_id":10,"semantic":{"kind":"mulligan","keep":true}},{"candidate_id":11,"semantic":{"kind":"mulligan","keep":false}}]}}"#).unwrap(),
+    );
+    let mut staged = stage::stage_board(&sess, &req, 123);
+    assert!(staged.codes.is_empty());
+    assert!(staged.v2_to_obj.contains_key("h1"));
+    let r = staged.buf.0.regions();
+    assert_eq!(zone::segment(r.order, r.zones, r.index, zone::hand(0)).len(), 1);
+    assert_eq!(zone::segment(r.order, r.zones, r.index, zone::hand(1)).len(), 7);
+}
+
+#[test]
+fn shadow_policy_mulligan_hook_overrides_land_heuristic() {
+    struct KeepZeroLand {
+        override_keep: bool,
+        saw_mulligan: u32,
+    }
+    impl Decider for KeepZeroLand {
+        fn decide(&mut self, _: &mut StagedState, _: &Choose) -> Option<usize> {
+            Some(0)
+        }
+        fn decide_mulligan(&mut self, sess: &ShadowSession, req: &Choose, seed: u64) -> Option<u64> {
+            self.saw_mulligan += 1;
+            let _ = stage::stage_board(sess, req, seed);
+            self.override_keep.then(|| {
+                req.decision
+                    .candidates
+                    .iter()
+                    .find(|c| c.semantic.keep == Some(true))
+                    .unwrap()
+                    .candidate_id
+            })
+        }
+    }
+
+    let cat = ShadowCatalog::custom(Arc::new(NoProgram), Vec::new());
+    let gs = parse_game_start(
+        &parse(br#"{"game_id":"m1","seat":"p0","agent_seed":5,"own_deck":{"deck_id":"d0","name":"Spy","decklist":[{"name":"Sprite","count":40}]},"opponent_deck":{"deck_id":"d1","name":"O","decklist":[{"name":"Golem","count":40}]}}"#).unwrap(),
+    );
+    let req = parse_choose(
+        &parse(br#"{"game_id":"m1","decision":{"acting_seat":"p0","seat_step":0,"context":{"kind":"mulligan"},"observation":{"viewer":"p0","turn":0,"phase_step":"pregame","active_seat":"p0","priority_seat":null,"passed_seats":[],"players":[{"seat":"p0","life":20,"hand_count":7,"library_count":33,"hand":[{"object_id":"h1","card_name":"Sprite","owner_seat":"p0","controller_seat":"p0","zone":"hand","characteristics":{"types":["creature"],"mana_value":1}}],"battlefield":[],"graveyard":[],"exile":[]},{"seat":"p1","life":20,"hand_count":7,"library_count":33,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}],"stack":[],"known":[]},"candidates":[{"candidate_id":10,"semantic":{"kind":"mulligan","keep":true}},{"candidate_id":11,"semantic":{"kind":"mulligan","keep":false}}]}}"#).unwrap(),
+    );
+
+    // Override active: keeps 0-land hand (candidate 10).
+    let mut pol_override = ShadowPolicy::new(
+        ShadowConfig::default(),
+        cat.clone(),
+        KeepZeroLand {
+            override_keep: true,
+            saw_mulligan: 0,
+        },
+    );
+    pol_override.game_start(&gs);
+    assert_eq!(pol_override.choose(&req), 10);
+
+    // Default fallback (`None`): legacy 2-5 land heuristic ships 0-land hand (candidate 11).
+    let mut pol_fallback = ShadowPolicy::new(
+        ShadowConfig::default(),
+        cat,
+        KeepZeroLand {
+            override_keep: false,
+            saw_mulligan: 0,
+        },
+    );
+    pol_fallback.game_start(&gs);
+    assert_eq!(pol_fallback.choose(&req), 11);
 }
