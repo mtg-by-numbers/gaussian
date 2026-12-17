@@ -10,6 +10,8 @@ mod crew;
 mod flex_announce;
 #[path = "canon_may.rs"]
 mod may;
+#[path = "canon_paid_for.rs"]
+mod paid_for;
 #[path = "canon_replace.rs"]
 mod replace_order;
 #[path = "canon_reselect.rs"]
@@ -301,6 +303,7 @@ impl<P: Program> CanonSession<'_, P> {
                     frame_at(r.frames, r.control.used, d)
                         .filter(|g| matches!(g.kind, FrameKind::Cast | FrameKind::Activate))
                 })
+                .and_then(|f| paid_for::under_mana_ability(r.frames, r.control.used, f))
                 .map(|f| {
                     let off = usize::from(f.at) + offset_of!(CastFrame, obj);
                     let w = r
