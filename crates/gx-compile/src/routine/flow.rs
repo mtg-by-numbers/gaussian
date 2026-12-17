@@ -560,10 +560,10 @@ pub(super) fn fill(t: &mut Text<'_>, at: usize, l: String) {
     }
 }
 
-/// A register operand of `v`'s own, or a new register; never one that holds
-/// a bound value, which later reads of the binding still need (CR 608.2h).
+/// A register operand of `v`'s own, or a new register; never one [`Text::holds`]
+/// (a bound value or the held resolutions count: later reads need it).
 fn dst(v: &[&str], t: &mut Text<'_>) -> Result<String, Refusal> {
-    let bound = |s: &str| t.bound_values.iter().any(|b| s == format!("r{}", b.1));
+    let bound = |s: &str| t.holds(s);
     let clobber = crate::toggle::on("bound-count-clobbered");
     match v
         .iter()
