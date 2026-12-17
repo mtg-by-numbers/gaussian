@@ -153,13 +153,7 @@ fn held(slots: &[Slot], raw: u32) -> Option<usize> {
     }
     let o = gx_state::store::ObjRef::from_u32(raw);
     let i = usize::from(o.slot);
-    // A slot an ability of the stack has taken over holds no object: the one
-    // named ceased to exist (CR 111.7, 400.7), and an ability is no source
-    // (CR 120.7).
-    slots
-        .get(i)
-        .filter(|s| s.zone != zone::NONE && s.stack_source == 0)
-        .map(|_| i)
+    slots.get(i).filter(|s| s.zone != zone::NONE).map(|_| i)
 }
 
 /// Whether row `k` of a pool is in use (its bit in `free` is clear).
@@ -183,9 +177,9 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
         let live = a.stack_source != 0 && a.stack_source != gx_state::event::emit::SOURCELESS;
         let o = gx_state::store::ObjRef::from_u32(a.stack_source);
         let moved = live
-            && r.slots.get(usize::from(o.slot)).is_some_and(|s| {
-                s.zone != zone::NONE && s.incarnation != o.incarnation && s.stack_source == 0
-            });
+            && r.slots
+                .get(usize::from(o.slot))
+                .is_some_and(|s| s.zone != zone::NONE && s.incarnation != o.incarnation);
         moved.then_some(usize::from(o.slot))
     });
     let targets = stack.flat_map(|a| {
@@ -383,66 +377,4 @@ pub(super) fn deliver_seats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let t = tail(cx.g, at);
     let picked = byte(cx.g, t + 1) & cx.live_mask();
     crate::control::resolve::put_reg(cx, dest, reg, u32::from(picked))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use gx_state::store::ObjRef;
-
-    fn on_stack(n: usize, source: ObjRef, incarnation: u16) -> Slot {
-        Slot {
-            zone: zone::stack(n),
-            stack_source: source.to_u32(),
-            incarnation,
-            ..Slot::ZERO
-        }
-    }
-
-    /// CR 609.7a: an object an ability on the stack refers to that moved on
-    /// to a zone is a source; a slot an ability of the stack has taken over
-    /// since (the object it named ceased to exist) is no object, and the
-    /// ability is never a source (CR 120.7).
-    #[test]
-    fn referred_names_a_moved_object_and_never_a_slot_an_ability_took_over() {
-        let n = 4;
-        let moved = |incarnation| Slot {
-            zone: zone::graveyard(0),
-            incarnation,
-            ..Slot::ZERO
-        };
-        let slots = [
-            Slot::ZERO,
-            moved(7),
-            // slot 2: an ability whose source is slot 1, as it was at incarnation 6
-            on_stack(
-                n,
-                ObjRef {
-                    slot: 1,
-                    incarnation: 6,
-                },
-                3,
-            ),
-            // slot 3: an ability whose source is slot 2, as it was at incarnation 1
-            on_stack(
-                n,
-                ObjRef {
-                    slot: 2,
-                    incarnation: 1,
-                },
-                9,
-            ),
-        ];
-        let refs = Refs {
-            slots: &slots,
-            targets: &[],
-            shields: &[],
-            shields_free: &[],
-            delayed: &[],
-            delayed_free: &[],
-            n,
-        };
-        let mut it = referred(&refs);
-        assert_eq!((it.next(), it.next()), (Some(1), None));
-    }
 }

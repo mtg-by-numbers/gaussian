@@ -459,6 +459,17 @@ pub enum Repl {
         /// The gated replacement.
         repl: Box<Repl>,
     },
+    /// "If an object passing `objects` would be put into a graveyard from the
+    /// battlefield, exile it instead. When you do, create `token`": the
+    /// destination becomes exile and the creation is a reflexive triggered
+    /// ability the replacement pends, its source the object with the static
+    /// ability (CR 603.12, 603.7a, 603.7f).
+    DiesExileInsteadReflexive {
+        /// The objects it applies to.
+        objects: Filter,
+        /// The token the reflexive trigger creates.
+        token: Box<crate::tokens::CreateTokens>,
+    },
 }
 
 /// One ability of a face.
