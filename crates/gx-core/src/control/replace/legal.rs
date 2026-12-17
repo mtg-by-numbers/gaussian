@@ -39,16 +39,13 @@ pub fn choices<G: EmitStore>(g: &mut G, f: FrameRef) -> Bits {
     cand_of(g, f)
 }
 
-/// Whether the open `Replace` frame `f` also offers the entering object's own
-/// entry ([`repl::OWN_ENTRY`], CR 614.1c, 616.1e).
+/// Whether the open `Replace` frame `f` also offers [`repl::OWN_ENTRY`] (CR 614.1c, 616.1e).
 pub fn has_own_cand<G: EmitStore>(g: &mut G, f: FrameRef) -> bool {
-    let r = g.regions();
-    let o = Off::at(G::SLOTS);
-    let at = f.at as usize + o.chosen();
-    r.frames
-        .get(at..at + 2)
-        .and_then(|b| b.try_into().ok())
-        .is_some_and(|b| u16::from_le_bytes(b) & super::OWN_CAND != 0)
+    let at = f.at as usize + Off::at(G::SLOTS).chosen();
+    g.regions()
+        .frames
+        .get(at)
+        .is_some_and(|&b| b & super::OWN_CAND as u8 != 0)
 }
 
 /// The legal list in canonical (strictly ascending) order:
@@ -252,24 +249,33 @@ fn push_split_amounts(splits: &[(u16, u8, u8)], max_amount: u8, sink: &mut Sink)
 /// shield can be declined, and an amount is accepted iff the entry is a
 /// splittable contested finite shield with `amount in min_a..=max_a`
 /// (07 "Replace frame step", CR 615.7).
+#[cold]
+#[inline(never)]
+fn check_own_entry<G: EmitStore>(
+    g: &mut G,
+    f: FrameRef,
+    chosen: Chosen,
+) -> Result<(), act::ActError> {
+    if !has_own_cand(g, f) {
+        return Err(act::ActError::Frame(StepError::OutOfRange));
+    }
+    (chosen.amount == 0)
+        .then_some(())
+        .ok_or(act::ActError::Replace(ReplError::NotCandidate(
+            chosen.entry,
+        )))
+}
+
 pub(super) fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     chosen: Chosen,
 ) -> Result<(), act::ActError> {
-    if chosen.entry == repl::OWN_ENTRY {
-        if !has_own_cand(cx.g, f) {
-            return Err(act::ActError::Frame(StepError::OutOfRange));
-        }
-        if chosen.amount != 0 {
-            return Err(act::ActError::Replace(ReplError::NotCandidate(
-                chosen.entry,
-            )));
-        }
-        return Ok(());
-    }
     let i = usize::from(chosen.entry & !DECLINE);
     if !repl_index::has(&cand_of(cx.g, f), i) {
+        if chosen.entry == repl::OWN_ENTRY {
+            return check_own_entry(cx.g, f, chosen);
+        }
         return Err(act::ActError::Frame(StepError::OutOfRange));
     }
     let decline = chosen.entry & DECLINE != 0;

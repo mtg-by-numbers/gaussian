@@ -96,7 +96,7 @@ mod spell_fact;
 pub(crate) mod stamps;
 pub(crate) mod turn;
 
-pub(crate) use own::{apply_deferred_own, create_owner, deferred_own_ready};
+pub(crate) use own::{create_owner, deferred_own};
 use spell_entry::is_spell_entry;
 
 /// What [`any`] saw in a single pass over a proposed batch.
@@ -599,7 +599,7 @@ where
     G::Derived: Buffer,
 {
     let has_entries = pcx.prog.has_entries() || pcx.prog.has_turn_entries();
-    let defer = has_entries && own::defer_own_entries(g, d, pcx)?;
+    let mut defer = None;
     let mut granters = if has_grants {
         Some(grant::Granters::read(g, d, pcx)?)
     } else {
@@ -640,8 +640,8 @@ where
         let mut acc: grant::Counters = [(0, 0); grant::KINDS];
         if let Some(e) = own_entry {
             let chose;
-            (at, chose) =
-                own::apply_own(g, d, pcx, rows, &mut acc, (i, at, si, me, &ev, &e), defer)?;
+            let mut a = (&mut acc, &mut defer);
+            (at, chose) = own::apply_own(g, d, pcx, rows, &mut a, (i, at, si, me, &ev, &e))?;
             choosing |= chose;
         }
         if let Some(gs) = granters.as_mut() {

@@ -365,8 +365,9 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
     put(&mut body, o.step() - 8, &[step as u8]);
     put(&mut body, o.runs() - 8, &[m as u8]);
     put(&mut body, o.result() - 8, &[rows.result]);
-    let own_bits = u16::from(step == CHOOSE && open.own_cand) * OWN_CAND;
-    put(&mut body, o.chosen() - 8, &own_bits.to_le_bytes());
+    if step == CHOOSE && open.own_cand {
+        put(&mut body, o.chosen() - 8, &OWN_CAND.to_le_bytes());
+    }
     put(&mut body, o.batch() - 8, &open.batch.to_le_bytes());
     put(&mut body, o.count() - 8, &(k as u16).to_le_bytes());
     put(

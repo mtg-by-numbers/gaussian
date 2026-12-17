@@ -7,13 +7,14 @@ use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, Cause};
+use gx_state::zone::{self, Cause, ZoneClass};
 use gx_view::ce::part::{copy_val, level_src};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
+use gx_view::repl_index;
 
 use super::{chapter, chosen, enter_face_of, grant, insert};
-use crate::replace::{ReplError, Rows};
+use crate::replace::{ReplError, Rows, probe};
 
 /// The owner/controller seat of a `Cause::Create` `ZoneMove` row: `ev.seat()`
 /// when `CREATE_PATCH` places the patch id in `ev.b`'s high byte (CR 707.9b),
@@ -219,9 +220,8 @@ pub(super) fn apply_own<G: EmitStore + Source>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
-    acc: &mut grant::Counters,
+    (acc, defer): &mut (&mut grant::Counters, &mut Option<bool>),
     (i, mut at, si, me, ev, e): (usize, usize, usize, u32, &Event, &Entry),
-    defer: bool,
 ) -> Result<(usize, bool), ReplError>
 where
     G::Derived: Buffer,
@@ -242,17 +242,6 @@ where
         let (ctl, from) = entering_ctl(g, (si, ev));
         reveal = crate::trigger::cond::first_match(g, &*d, pcx.prog, &e.reveal, (ctl, from));
         tap = reveal.is_none();
-    }
-    let deferred = defer && !create;
-    if tap
-        && !deferred
-        && let Some(r) = rows.ev.get_mut(i)
-    {
-        if create {
-            *r = r.with_flags(r.flags() | enter_face::CREATE_TAPPED);
-        } else {
-            r.b |= enter_face::TAPPED;
-        }
     }
     let mut chose = false;
     if let Some(card) = reveal {
@@ -318,21 +307,52 @@ where
     }
     let (more, picks) = pick_marks(rows, acc, (at, ev.batch, me), e)?;
     (at, chose) = (more, chose || picks);
-    let mut own_acc: grant::Counters = [(0, 0); grant::KINDS];
-    let dst = if deferred { &mut own_acc } else { acc };
-    collect_own_counters(g, d, pcx, (si, ev, e), dst)?;
-    if deferred && (tap || own_acc[0].1 != 0) {
-        rows.result |= crate::replace::result::OWN_DEFERRED;
-    }
+    stage_own_mods((g, d, pcx), rows, (acc, defer), (i, si, ev, e, tap))?;
     Ok((at, chose))
+}
+
+/// Applies or defers an entering permanent's own tap/counter modifiers (CR 614.1c, 616.1e).
+fn stage_own_mods<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &mut Rows<'_>,
+    (acc, defer): (&mut grant::Counters, &mut Option<bool>),
+    (i, si, ev, e, tap): (usize, usize, &Event, &Entry, bool),
+) -> Result<(), ReplError>
+where
+    G::Derived: Buffer,
+{
+    if ev.cause == Cause::Create as u8 {
+        if tap && let Some(r) = rows.ev.get_mut(i) {
+            *r = r.with_flags(r.flags() | enter_face::CREATE_TAPPED);
+        }
+        return collect_own_counters((g, d, pcx), (si, ev, e), acc);
+    }
+    let mut own_acc: grant::Counters = [(0, 0); grant::KINDS];
+    collect_own_counters((g, d, pcx), (si, ev, e), &mut own_acc)?;
+    if !tap && own_acc[0].1 == 0 {
+        return Ok(());
+    }
+    let d0 = match *defer {
+        Some(v) => v,
+        None => *defer.insert(should_defer_own((g, d, pcx), rows.rows(), i)?),
+    };
+    if d0 {
+        rows.result |= crate::replace::result::OWN_DEFERRED;
+        return Ok(());
+    }
+    if tap && let Some(r) = rows.ev.get_mut(i) {
+        r.b |= enter_face::TAPPED;
+    }
+    for (id, n) in own_acc.into_iter().take_while(|p| p.1 != 0) {
+        grant::add_counter(acc, id, n)?;
+    }
+    Ok(())
 }
 
 /// Adds an entering permanent's own fixed, X, conditional, and counted counters
 /// into `acc` (CR 107.3m, 122.6, 614.1c, 614.12).
 fn collect_own_counters<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
     (si, ev, e): (usize, &Event, &Entry),
     acc: &mut grant::Counters,
 ) -> Result<(), ReplError>
@@ -363,126 +383,121 @@ where
     Ok(())
 }
 
-/// Whether `repl_index` currently holds any `ZoneMove(Enter)` replacement
-/// (CR 614.1c, 614.12, 616.1e); when false, own modifiers stay inline.
-pub(super) fn defer_own_entries<G: EmitStore + Source>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
+/// Whether any non-`Create` entering move in `rs[from..]` meets an entering replacement
+/// (CR 614.1c, 614.12, 616.1e); when false, own modifiers stay inline so phase 1 pays nothing.
+#[cold]
+#[inline(never)]
+fn should_defer_own<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rs: &[Event],
+    from: usize,
 ) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
 {
-    if gx_state::mutant::on("own-entry-not-616-candidate") {
-        return Ok(false);
-    }
-    if let Some(k) = gx_view::repl_index::may_hear(&*g, &mut *d, pcx.prog)
-        && k & K::ZoneMove.mask() == 0
+    let mask = K::ZoneMove.mask();
+    if gx_state::mutant::on("own-entry-not-616-candidate")
+        || repl_index::may_hear(&*g, &mut *d, pcx.prog).is_some_and(|k| k & mask == 0)
     {
         return Ok(false);
     }
-    let idx = gx_view::repl_index::pull(&*g, &mut *d, &pcx.prog, &mut pcx.work)
-        .map_err(ReplError::Derive)?;
-    Ok(idx.kinds() & K::ZoneMove.mask() != 0
-        && idx.zq() & gx_state::zone::ZoneClass::Enter.bit() != 0)
+    repl_index::refresh_only(&*g, &mut *d, &pcx.prog, &mut pcx.work).map_err(ReplError::Derive)?;
+    let dv: &G::Derived = &*d;
+    let idx = repl_index::read(dv).map_err(ReplError::Derive)?;
+    let (ch, bf) = (dv.view(), zone::battlefield(g.regions().n));
+    Ok(idx.kinds() & mask != 0
+        && idx.zq() & ZoneClass::Enter.bit() != 0
+        && rs.get(from..).unwrap_or(&[]).iter().any(|ev| {
+            ev.kind == K::ZoneMove as u8
+                && ev.cause != Cause::Create as u8
+                && ev.cause != Cause::Cease as u8
+                && zone::unpack_dest(ev.c()).0 == bf
+                && !repl_index::is_empty(&probe(g, pcx.prog, &idx, &ch, ev, &repl_index::EMPTY, rs))
+        }))
 }
 
-fn deferred_entry<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    rows: &[Event],
-    ev: &Event,
-) -> Result<Option<(usize, Entry, bool, grant::Counters)>, ReplError>
-where
-    G::Derived: Buffer,
-{
-    if ev.cause == Cause::Create as u8 {
-        return Ok(None);
-    }
-    let Some((si, Some(e))) = entering_move(g, pcx.prog, rows, ev, true, false) else {
-        return Ok(None);
-    };
-    let down = super::face_down_profile(rows, ev);
-    let mf = super::meld::face(rows, ev);
-    if asks_copy(Some(e), ev)
-        || (down.is_some() && !super::face_down_entry_kept())
-        || super::remove_all::check(g, d, pcx, (si, mf, 0), ev)?
-    {
-        return Ok(None);
-    }
-    let mut tap = tapped(g, d, pcx, (&e, si, ev))?;
-    if e.reveal.kind != gx_prog::spell::cond::NONE && !tap {
-        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
-        let (ctl, from) = entering_ctl(g, (si, ev));
-        tap = crate::trigger::cond::first_match(g, &*d, pcx.prog, &e.reveal, (ctl, from)).is_none();
-    }
-    let mut acc: grant::Counters = [(0, 0); grant::KINDS];
-    collect_own_counters(g, d, pcx, (si, ev, &e), &mut acc)?;
-    Ok(Some((si, e, tap, acc)))
-}
-
-/// Whether `ev`'s deferred own entering modifier still applies (CR 614.1c, 616.1f).
-pub(crate) fn deferred_own_ready<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
-    rows: &[Event],
-    ev: &Event,
-) -> Result<bool, ReplError>
-where
-    G::Derived: Buffer,
-{
-    Ok(deferred_entry(g, d, pcx, rows, ev)?.is_some_and(|(_, _, tap, acc)| tap || acc[0].1 != 0))
-}
-
-/// Applies `cursor`'s deferred own entering modifier in phase 1 (CR 614.1c, 616.1e).
-pub(crate) fn apply_deferred_own<G: EmitStore + Source + ?Sized>(
-    g: &mut G,
-    d: &mut G::Derived,
-    pcx: &mut PullCx<'_>,
+/// Probes (`apply == false`) or applies (`apply == true`) `cursor`'s deferred own entering
+/// modifier in phase 1 (CR 614.1c, 616.1e, 616.1f).
+#[cold]
+#[inline(never)]
+pub(crate) fn deferred_own<G: EmitStore + Source + ?Sized>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
     rows: &mut Rows<'_>,
     cursor: usize,
-) -> Result<(), ReplError>
+    apply: bool,
+) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
 {
     let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
-    let Some((si, _, tap, acc)) = deferred_entry(g, d, pcx, rows.rows(), &ev)? else {
-        return Ok(());
+    let rs = rows.rows();
+    let Some((si, Some(e))) = (ev.cause != Cause::Create as u8)
+        .then(|| entering_move(g, pcx.prog, rs, &ev, true, false))
+        .flatten()
+    else {
+        return Ok(false);
     };
-    if tap && let Some(r) = rows.ev.get_mut(cursor) {
-        r.b |= enter_face::TAPPED;
-    }
-    if acc[0].1 == 0 {
-        return Ok(());
-    }
-    let me = super::made_ref_of(g, &ev, si);
-    let seat = super::entry_seat(g, pcx.prog, si, &ev);
-    let mut at = cursor + 1;
-    while at < rows.n
-        && rows.ev.get(at).is_some_and(|r| {
-            r.kind == K::Reveal as u8
-                || (r.a == me
-                    && (super::meld::is_child_after_move(r)
-                        || chosen::is_mark(r)
-                        || r.kind == K::AddCounters as u8))
-        })
+    let (down, mf) = (
+        super::face_down_profile(rs, &ev),
+        super::meld::face(rs, &ev),
+    );
+    if asks_copy(Some(e), &ev)
+        || (down.is_some() && !super::face_down_entry_kept())
+        || super::remove_all::check(g, d, pcx, (si, mf, 0), &ev)?
     {
+        return Ok(false);
+    }
+    let mut tap = tapped(g, d, pcx, (&e, si, &ev))?;
+    if e.reveal.kind != gx_prog::spell::cond::NONE && !tap {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        let cf = entering_ctl(g, (si, &ev));
+        tap = crate::trigger::cond::first_match(g, &*d, pcx.prog, &e.reveal, cf).is_none();
+    }
+    let mut acc: grant::Counters = [(0, 0); grant::KINDS];
+    collect_own_counters((g, d, pcx), (si, &ev, &e), &mut acc)?;
+    let has = tap || acc[0].1 != 0;
+    if apply && has {
+        rows.result |= crate::replace::result::OWN_APPLIED | crate::replace::result::MODIFIED;
+        if tap && let Some(r) = rows.ev.get_mut(cursor) {
+            r.b |= enter_face::TAPPED;
+        }
+        if acc[0].1 != 0 {
+            merge_own_counters(g, pcx.prog, rows, (cursor, si, &ev), acc)?;
+        }
+    }
+    Ok(has)
+}
+
+fn merge_own_counters<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &mut Rows<'_>,
+    (cursor, si, ev): (usize, usize, &Event),
+    acc: grant::Counters,
+) -> Result<(), ReplError> {
+    let (me, seat) = (
+        super::made_ref_of(g, ev, si),
+        super::entry_seat(g, prog, si, ev),
+    );
+    let mut at = cursor + 1;
+    let is_child = |r: &Event| {
+        r.kind == K::Reveal as u8
+            || (r.a == me
+                && (super::meld::is_child_after_move(r)
+                    || chosen::is_mark(r)
+                    || r.kind == K::AddCounters as u8))
+    };
+    while at < rows.n && rows.ev.get(at).is_some_and(is_child) {
         at += 1;
     }
-    for (id, n) in acc {
-        if n == 0 {
-            break;
-        }
-        if let Some(j) = (cursor + 1..rows.n).find(|&j| {
-            rows.ev.get(j).is_some_and(|r| {
-                r.kind == K::AddCounters as u8 && r.a == me && (r.c() & 0xff) as u8 == id
-            })
-        }) && let Some(r) = rows.ev.get_mut(j)
+    for (id, n) in acc.into_iter().take_while(|p| p.1 != 0) {
+        let same =
+            |r: &Event| r.kind == K::AddCounters as u8 && r.a == me && (r.c() & 0xff) as u8 == id;
+        if let Some(j) = (cursor + 1..rows.n).find(|&j| rows.ev.get(j).is_some_and(same))
+            && let Some(r) = rows.ev.get_mut(j)
         {
-            let total = (r.c() >> 8).saturating_add(u32::from(n)).min(0xFFFF);
-            *r = r.with_c(u32::from(id) | total << 8);
+            *r = r
+                .with_c(u32::from(id) | (r.c() >> 8).saturating_add(u32::from(n)).min(0xFFFF) << 8);
         } else {
             super::insert_counter(rows, at, ev.batch, me, seat, (id, n))?;
             at += 1;

@@ -68,10 +68,8 @@ const _: () = assert!(
 /// row's applied set without running its routine.
 pub const DECLINE: u16 = 0x8000;
 
-/// Virtual entry index for an entering permanent's own enters-tapped /
-/// enters-with-counters replacement (`Program::entry`, CR 614.1c, 614.12,
-/// 616.1e) when another replacement also applies to its `ZoneMove` onto the
-/// battlefield. Above `0..MAX_E` and below [`DECLINE`].
+/// Virtual entry index for an entering permanent's own entry replacement
+/// (`Program::entry`, CR 614.1c, 614.12, 616.1e). Above `0..MAX_E` and below [`DECLINE`].
 pub const OWN_ENTRY: u16 = repl_index::MAX_E as u16;
 
 /// A decider's answer for a row: the entry index (with optional [`DECLINE`]
@@ -97,9 +95,9 @@ pub mod result {
     pub const PREVENTED: u8 = 8;
     /// Internal flag: staged batch contains a `PatchAdd` row (cleared on `Phase1::Done`).
     pub(crate) const HAS_PATCH: u8 = 0x80;
-    /// Internal flag: entering permanent own modifiers deferred to phase 1 (cleared on `Phase1::Done`).
+    /// Internal flag: own entering modifiers deferred to phase 1 (cleared on `Phase1::Done`).
     pub(crate) const OWN_DEFERRED: u8 = 0x40;
-    /// Internal flag: `cursor` already applied its deferred own entry (cleared on advance / `Phase1::Done`).
+    /// Internal flag: `cursor` applied its deferred own entry (cleared on advance / `Phase1::Done`).
     pub(crate) const OWN_APPLIED: u8 = 0x20;
 }
 
@@ -552,6 +550,20 @@ pub fn own_first<G: EmitStore + ?Sized>(
         }
     }
     Ok(())
+}
+
+#[inline(always)]
+fn advance_plain<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    cursor: usize,
+    ev: &Event,
+) -> usize {
+    if crate::act::entering::names_moved(ev) && !entering::attach_holds(g, rows, cursor, ev) {
+        rows.remove(cursor);
+        return cursor;
+    }
+    cursor + 1
 }
 
 /// The cursor past final row `cursor`. A final `DamageDealt` row first
