@@ -397,6 +397,9 @@ impl<P: Program> CanonSession<'_, P> {
         let Some(ch) = self.pose_canon(d.answerer, k, purpose) else {
             return Ok(Outcome::Decision(d));
         };
+        if d.topic == Topic::Replacement && unpack(ch.code).act == act::DONE {
+            return self.apply_replacement_decline(&d, &buf[..n], ch);
+        }
         self.apply_native(&d, ch.native_idx)
     }
 

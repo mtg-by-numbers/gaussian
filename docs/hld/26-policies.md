@@ -194,7 +194,7 @@ action:  63..56   55..40   39..24   23..8    7..4         3..0
 | `PAY` | `0xC5` | none | `UNLESS` |
 | `DECLINE` | `0xC6` | none | `UNLESS` |
 | `REPLACE` | `0xC7` | `a` the effect's source, `b` the affected object or player | `REPLACE` |
-| `DONE` | `0xF0` | none: stop picking | `CHOOSE` |
+| `DONE` | `0xF0` | none: stop picking or decline optional replacements | `CHOOSE`, `BLOCK`, `REPLACE` |
 
 </details>
 
@@ -230,7 +230,7 @@ Each row is one normalisation: the native question each engine asks, and the one
 | ward (CR 702.21a) | a `PAY` choose with the `UNLESS` bit | an `unless_pay` modes ask with no source | `UNLESS`: `PAY` / `DECLINE`, purpose 0 | `ward-unless` |
 | an ability's "unless they pay" (CR 118.12), e.g. "loses 5 life unless they discard a card" | a `PAY` choose with the `UNLESS` bit | an `unless_pay` modes ask naming its source, its ability not switched (no `UnlessSwitched$`) | `UNLESS`: `PAY` / `DECLINE`, purpose 0; a switched ask ("you may pay; if you do") stays the `MODE 0` / `1` pair | `unless-ordinary-ability` |
 | a cast from another zone by permission (CR 601.3, 702.34a) | a cast whose mode is flashback, a graveyard, exile or library-top permission | a cast with no alternative cost | `CAST` with `x` = face, never the permission | `priority-permission-casts` |
-| which replacement effect applies next (CR 616.1) | a replacement choose, one code per candidate entry | a `replacement` ask, one option per effect's source | `REPLACE` per effect: source in `a`, affected in `b`, purpose 0 | `replace-order` |
+| which replacement effect applies next (CR 616.1, 614.1, 702.52a) | a replacement choose, one code per candidate entry plus declines for optional ones | a `replacement` ask, one option per effect's source | `REPLACE` per effect: source in `a`, affected in `b`, plus `DONE` when every applicable effect is optional (a lone optional is `REPLACE` / `DONE`), purpose 0 | `replace-order` |
 | commander to the command zone (CR 903.9a) | a state-based or replacement YES / NO | `command_zone` / `leave` | `YES` / `NO` | `commander-zone` |
 | choose cards (discard, search, sacrifice) | object picks | a pick list | `PICK` per card, `DONE` once the minimum is met | `discard-pick`, `search-up-to` |
 | crew or saddle cost (CR 702.122a, 702.171a, 601.2h) | object picks over the untapped creatures, delivered whole | a tap-for-power request, one pick per card | `PICK` per creature of positive power, `DONE` once their powers total the cost; asked nothing while every such creature is needed | `crew-pick-then-done` |
