@@ -14,8 +14,8 @@ use gx_prog::spell::Ability;
 use gx_state::event::mana as unit;
 use gx_view::ce::part::Program;
 
-use super::CanonSession;
 use super::yield_::LinearYield;
+use super::{CanonSession, costed};
 
 /// Units by type.
 type Types = [u8; unit::TYPES];
@@ -125,10 +125,10 @@ impl<P: Program> CanonSession<'_, P> {
     pub(super) fn note_units(&mut self, d: &Decision, (slot, ability): (u16, u8)) {
         self.mana_plan.each.now = None;
         let snow = self.snow_bit(slot) != 0;
-        let Some((_, mask, n)) = self
-            .slot_ability(slot, ability)
-            .and_then(|ab| each_unit(&ab, snow))
-        else {
+        let Some(ab) = self.slot_ability(slot, ability) else {
+            return;
+        };
+        let Some((_, mask, n)) = each_unit(&ab, snow) else {
             return;
         };
         let key = self.refs.ref_of(self.g, slot).map(u32::from);
@@ -136,14 +136,17 @@ impl<P: Program> CanonSession<'_, P> {
         let kept = made.iter().find(|m| Some(m.0) == key && m.1 == ability);
         let want = match kept.map(|m| m.2) {
             Some(w) if w.iter().sum::<u8>() == n => w,
-            _ => self.lacking(d, mask, n),
+            _ => self.lacking(d, mask, (n, &ab.cost)),
         };
         self.mana_plan.each.now = Some((d.frame, mask, want));
     }
 
-    fn lacking(&mut self, d: &Decision, mask: u8, n: u8) -> Types {
+    /// The types to pick for `n` units: those the cost lacks of what the pool holds
+    /// once the ability's own mana cost is paid from it (CR 601.2g, 605.1a).
+    fn lacking(&mut self, d: &Decision, mask: u8, (n, own): (u8, &[u8; 8])) -> Types {
         let pips = self.locked_pips(d).unwrap_or([0; 8]);
-        let have = types(&gx_core::mana::pool(self.g, d.seat));
+        let pool = costed::after_cost(&gx_core::mana::pool(self.g, d.seat), own);
+        let have = types(&pool);
         let (mut want, mut left) = ([0; unit::TYPES], n);
         for t in (0..unit::TYPES).filter(|&t| mask & (1 << t) != 0) {
             want[t] = pips[t].saturating_sub(have[t]).min(left);
