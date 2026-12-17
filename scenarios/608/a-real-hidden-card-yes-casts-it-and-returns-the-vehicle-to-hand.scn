@@ -54,12 +54,16 @@ p3 pass
 p4 pass
 p1 pass-to p1 empty
 
+# CR 608.2d, 702.75a: "you may cast the exiled card" is one pick list: the
+# hidden card, and `done` to decline; no yes or no first.
 [expect]
 life p2 35
 decision p1 choose
+offered choose @hidden
+offered choose done
 
 [actions]
-p1 choose yes
+p1 choose @hidden
 
 [expect]
 zone @hidden stack

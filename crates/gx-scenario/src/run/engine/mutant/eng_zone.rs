@@ -36,6 +36,9 @@ group! {
     ReboundNotOnce,
     /// Rebound's cast pays the card's mana cost (wrong, CR 702.88a, 702.88b).
     ReboundCastPaysManaCost,
+    /// Rebound's optional cast asks yes or no instead of one pick list with
+    /// `DONE` (wrong, CR 608.2d, 702.88a).
+    ReboundMayAsksYesNo,
     /// A scaled payment pays its cost once, whatever the count (wrong, CR
     /// 702.24a).
     PayScaleIgnored,
@@ -82,6 +85,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReboundAnyUpkeep, "rebound-any-upkeep"),
     (M::ReboundNotOnce, "rebound-not-once"),
     (M::ReboundCastPaysManaCost, "rebound-cast-pays-mana-cost"),
+    (M::ReboundMayAsksYesNo, "rebound-may-asks-yes-no"),
     (M::LeftBattlefieldUntallied, "left-battlefield-untallied"),
     (M::PayScaleIgnored, "pay-scale-ignored"),
     (M::LkiControllerUnread, "lki-controller-unread"),
@@ -146,6 +150,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ReboundCastPaysManaCost,
         &["702.88b"],
         &["a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep"],
+    ),
+    (
+        M::ReboundMayAsksYesNo,
+        &["702.88a"],
+        &[
+            "a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep",
+            "a-real-rebound-spell-not-cast-stays-in-exile",
+        ],
     ),
     (
         M::PayScaleIgnored,
@@ -219,6 +231,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReboundAnyUpkeep, "gx-core::trigger::rebound"),
     (M::ReboundNotOnce, "gx-core::trigger::rebound"),
     (M::ReboundCastPaysManaCost, "gx-core::trigger::rebound"),
+    (M::ReboundMayAsksYesNo, "gx-core::trigger::rebound"),
     (M::PayScaleIgnored, "gx-core::exec::pay"),
     (M::LkiControllerUnread, "gx-core::exec::each"),
     (M::LeftBattlefieldUntallied, "gx-core::act::tally"),

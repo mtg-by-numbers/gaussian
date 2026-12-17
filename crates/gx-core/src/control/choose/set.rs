@@ -27,8 +27,15 @@ use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameResolve;
 use gx_view::derive::View;
 
-use super::{DEST, Pick, REG, SEAT, SET, byte, has, set_bytes};
+use super::{CKIND, DEST, Pick, REG, SEAT, SET, byte, has, set_bytes};
 use crate::control::{Ctx, FrameKind, FrameRef, GameStore, StepError};
+
+/// `ckind` bit on a `SET` choice: one known card is offered as a pick list
+/// (`PICK` that card, `DONE` to decline; CR 608.2d, 702.88a, 702.75a), and
+/// delivery writes `1` (picked) or `0` (declined or chooser departed) into
+/// register `reg` of the destination `Resolve` frame rather than overwriting
+/// a set register.
+pub(crate) const BOOL_REG: u8 = 0x10;
 
 /// The kind's picks are objects, not answers.
 pub(super) const ANSWERS: bool = false;
@@ -96,9 +103,28 @@ pub(crate) fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
+/// Marks the single candidate slot `slot` in the frame's candidate bitset
+/// (for a [`BOOL_REG`] pick of one known card, CR 608.2d).
+pub(crate) fn begin_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    slot: u16,
+) -> Result<(), StepError> {
+    let s = cx.g.regions().slots.len();
+    let i = usize::from(slot);
+    if i >= s {
+        return Err(StepError::BadSetup);
+    }
+    let dst = usize::from(at) + SET + set_bytes(s) + i / 8;
+    let b = byte(cx.g, dst);
+    cx.set(dst, 1, u64::from(b | (1 << (i % 8))))
+}
+
 /// Delivers the pick into set register `reg` of the destination `Resolve`
 /// frame: one member, or the empty set when the chooser has left (CR 800.4a)
-/// so the `CAST` op's re-run ends. Any other destination is `Unbuilt`.
+/// so the `CAST` op's re-run ends; with [`BOOL_REG`], writes `1` (picked) or
+/// `0` (declined or departed) into register `reg`. Any other destination is
+/// `Unbuilt`.
 pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -110,6 +136,11 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
     if kind != FrameKind::Resolve {
         return Err(StepError::Unbuilt(kind));
+    }
+    if byte(cx.g, at + CKIND) & BOOL_REG != 0 {
+        let picked = has(cx.live_mask(), seat)
+            && (0..super::slots(cx.g)).any(|i| super::picked_slot(cx.g, at, i));
+        return crate::control::resolve::put_reg(cx, dest, reg, u32::from(picked));
     }
     let src = has(cx.live_mask(), seat).then_some(at + SET);
     crate::control::resolve::put_set(cx, dest, reg, src)

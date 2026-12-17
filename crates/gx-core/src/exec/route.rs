@@ -38,6 +38,7 @@ mod game_end;
 mod grant_rule;
 #[path = "hideaway.rs"]
 mod hideaway;
+pub(in crate::exec) use hideaway::hidden_pick_slot;
 #[path = "linked.rs"]
 mod linked;
 #[path = "m1p_choose.rs"]

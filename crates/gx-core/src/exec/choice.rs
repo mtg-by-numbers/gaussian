@@ -40,6 +40,7 @@ use crate::control::choose::{ALL_SEATS, APNAP, kind};
 use crate::control::{Ctx, Flow, FrameRef, GameStore, StepError, exec_error};
 
 mod library;
+pub(in crate::exec) use library::posed_instr;
 mod name;
 mod objs;
 pub mod option;
@@ -516,6 +517,24 @@ fn flow_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Err(exec_error(e, last));
     };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    // CR 608.2d, 702.75a: "you may play the exiled card" is one pick list of
+    // that card with `DONE` declining, never `YES` / `NO` first.
+    if kind == crate::control::choose::kind::FLOW
+        && let Some(slot) = super::route::hidden_pick_slot(cx, f, last, reg)
+    {
+        let spec = crate::control::choose::Spec {
+            kind: crate::control::choose::kind::SET | crate::control::choose::set::BOOL_REG,
+            seat,
+            min: 0,
+            max: 1,
+            apnap: false,
+            dest: f.at,
+            reg,
+        };
+        let frame = crate::control::choose::push(cx, &spec)?;
+        crate::control::choose::set::begin_one(cx, frame, slot)?;
+        return Ok(Flow::Continue);
+    }
     // A `HAND` choice with a `reg` is an each-player discard: every seat
     // chooses in APNAP order from `seat` (CR 101.4).
     let spec = crate::control::choose::Spec {
