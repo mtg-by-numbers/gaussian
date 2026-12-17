@@ -79,6 +79,10 @@ mod tests {
         rec.write(&mut out).unwrap();
         assert_eq!(out, GOLDEN);
         assert_eq!(parse_pool(&format!("{GOLDEN}\r\n")).unwrap(), rec);
+        assert_eq!(
+            super::super::parse_line(GOLDEN),
+            Ok(super::super::Record::Pool(rec))
+        );
     }
 
     #[test]
@@ -86,6 +90,10 @@ mod tests {
         assert_eq!(parse_pool("M\t3\t12\t000000"), Err(TraceError::UnknownTag));
         assert_eq!(parse_pool("Y\t3\t12"), Err(TraceError::WrongFieldCount));
         assert_eq!(parse_pool("Y\t3\t12\t00000"), Err(TraceError::InvalidPay));
+        assert_eq!(
+            super::super::parse_line("Y\t3\t12\t00000"),
+            Err(TraceError::InvalidPay)
+        );
         assert_eq!(
             parse_pool("Y\t3\t12\t000000\tzz0000"),
             Err(TraceError::InvalidPay)

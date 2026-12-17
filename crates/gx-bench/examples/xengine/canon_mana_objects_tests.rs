@@ -8,6 +8,7 @@ use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, On, Spell, Timing, Trigger, leg, seat, this};
+use gx_prog::spell_legs::MOVE_SELF_EXILE;
 use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_state::store::ObjRef;
@@ -71,6 +72,8 @@ const EACH: &str = "CHOOSE_VALUE r0, #258, ctx.controller\nEQ r1, r0, #0\nJUMP_I
 const ECHO_ROUTINE: u16 = 0x6100;
 /// Artifact: sacrifice this: add `{C}`.
 const FUSE: u16 = 30;
+/// Artifact: `{T}`, exile this: add `{W}` (CR 605.1a).
+const TORCH: u16 = 35;
 /// Artifact: whenever you sacrifice an artifact, add `{C}` (CR 605.1b).
 const LISTEN: u16 = 31;
 const LISTEN_ROUTINE: u16 = 0x6101;
@@ -123,6 +126,7 @@ struct Book {
     per_counter: [Op; 5],
     sac_artifact: [Leg; 1],
     sac_self: [Leg; 1],
+    exile_self: [Leg; 1],
     sac_creature: [Leg; 1],
     tap_creature: [Leg; 1],
     tap_two: [Leg; 1],
@@ -150,6 +154,7 @@ impl Book {
             per_counter,
             sac_artifact: [takes(leg::SACRIFICE, types::ARTIFACT)],
             sac_self: [takes(leg::SACRIFICE_SELF, 0)],
+            exile_self: [takes(MOVE_SELF_EXILE, 0)],
             sac_creature: [takes(leg::SACRIFICE, types::CREATURE)],
             tap_creature: [takes(leg::TAP_UNTAPPED, types::CREATURE)],
             tap_two: [Leg {
@@ -172,8 +177,8 @@ impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let types = match c {
             SP_1..=SP_3WU | SP_UUR | SP_HERD => types::INSTANT,
-            SMELTER | FUSE | LISTEN | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON | VIAL
-            | SHELL => types::ARTIFACT,
+            SMELTER | FUSE | TORCH | LISTEN | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON
+            | VIAL | SHELL => types::ARTIFACT,
             DRONE | TEAM | MASCOT => types::ARTIFACT | types::CREATURE,
             STOKER | GIANT | WALL | BRAID | SAGE => types::CREATURE,
             _ => types::LAND,
@@ -275,6 +280,7 @@ impl Program for Book {
         let (tap, costs, consts): (bool, &[Leg], &[u32]) = match (c, i) {
             (SMELTER, 0) => (false, &self.sac_artifact, &CC),
             (FUSE, 0) => (false, &self.sac_self, &C),
+            (TORCH, 0) => (true, &self.exile_self, &W),
             (PYRE, 0) => (false, &self.sac_creature, &W),
             (PYRE, 1) => (false, &self.sac_creature, &U),
             (HARNESS, 0) | (STABLE, 1) => (true, &self.tap_creature, &G),
@@ -613,4 +619,18 @@ fn a_power_cost_asks_only_among_creatures_that_help() {
         choice.decisions > 0 && !choice.tapped.contains(&3),
         "{choice:?}"
     );
+}
+
+/// A source whose cost taps it and exiles it is a candidate like one that sacrifices itself (CR 605.1a, 601.2g): `{W}{R}`
+/// from a creature and the artifact that is exiled for its mana (a permanent that left is no longer tapped).
+#[test]
+fn a_source_that_exiles_itself_pays() {
+    assert_eq!(pay(SP_WR, &[TORCH, STOKER], false), paid(&[1], &[], 0));
+}
+
+/// A creature tapped for mana is then sacrificed to another source in the same payment (CR 118.3, 601.2h, 605.1a):
+/// `{W}{R}` from the creature's `{R}` and the `{W}` its sacrifice makes.
+#[test]
+fn a_creature_tapped_for_mana_is_then_sacrificed() {
+    assert_eq!(pay(SP_WR, &[PYRE, STOKER], false), paid(&[], &[1], 0));
 }

@@ -142,6 +142,7 @@ where
     let room = rare_rows
         && (crate::trigger::room::any(pcx.prog, rows)
             || crate::trigger::door::any(g, pcx.prog, rows));
+    let reflex = crate::trigger::repl_reflex::any(rows);
     let taken = rare_rows && crate::trigger::initiative::any_taken(pcx.prog, rows);
     let held = rare_rows
         && (crate::trigger::suspend::any(pcx.prog, rows)
@@ -157,6 +158,7 @@ where
         && !room
         && !taken
         && !held
+        && !reflex
         && snaps.is_empty()
         && listen::unheard(&*g, &mut *d, pcx.prog, rows)
     {
@@ -297,6 +299,7 @@ where
                 crate::trigger::siege::pend_defeated::<J, L, G>(g, d, log, watch, batch)?;
             }
             crate::trigger::madness::pend_exiled::<J, L, G>(g, d, log, pcx.prog, (rows, batch))?;
+            crate::trigger::repl_reflex::pend::<J, L, G>(g, d, log, (rows, batch))?;
             if taken {
                 crate::trigger::initiative::pend_taken::<J, L, G>(g, d, log, rows, batch)?;
             }

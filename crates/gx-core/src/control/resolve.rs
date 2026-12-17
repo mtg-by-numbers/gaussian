@@ -397,8 +397,10 @@ pub fn effect_of<'p>(
     } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && r == crate::trigger::siege::SIEGE_DEFEAT
     {
         Some(crate::trigger::siege::spell())
-    } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0 && r == crate::trigger::madness::MADNESS {
-        Some(crate::trigger::madness::spell())
+    } else if s.cast_flags & (ACTIVATED | PROGRAM) == 0
+        && let Some(sp) = crate::trigger::repl_reflex::spell_of(r)
+    {
+        Some(sp)
     } else if s.cast_flags & ACTIVATED == 0 && r == crate::trigger::rebound::REBOUND {
         Some(crate::trigger::rebound::spell())
     } else if s.cast_flags & ACTIVATED != 0 {

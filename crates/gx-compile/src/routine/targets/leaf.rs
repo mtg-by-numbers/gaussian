@@ -8,6 +8,7 @@ use super::{
 };
 use gx_ir::cost::{Cost, CostPart};
 use gx_ir::discard::Discard;
+use gx_ir::filter::PlayerRef;
 use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::flow::Measure;
 use gx_ir::library::{Chosen, Dest, Library, Pair};
@@ -268,9 +269,37 @@ pub(super) fn tokens(k: &gx_ir::tokens::CreateTokens, seen: &mut Seen) {
     value(&k.count, seen);
 }
 
+/// Bit masks of targets whose controller the body changes with a continuous
+/// effect, and whose controller it names (CR 608.2c, 608.2h).
+#[derive(Default)]
+pub(super) struct Ctl {
+    pub(super) controlled: u8,
+    pub(super) read: u8,
+}
+
+/// Notes that `p` names the controller of target `i`.
+pub(super) fn read_controller(p: PlayerRef, i: u8, seen: &mut Seen) {
+    seen.ctl.read |= u8::from(i < 8 && matches!(p, PlayerRef::ControllerOf(_))) << (i & 7);
+}
+
 /// A continuous effect's recipients and its computed pumps.
 pub(super) fn continuous(ce: &gx_ir::continuous::Continuous, seen: &mut Seen) {
     recipient(&ce.on, seen);
+    if ce
+        .changes
+        .iter()
+        .any(|c| matches!(c, gx_ir::change::Change::Control))
+    {
+        match &ce.on {
+            gx_ir::effect::Recipient::Target(i)
+            | gx_ir::effect::Recipient::Objects(ObjSet::One(ObjRef::Target(i)))
+                if *i < 8 =>
+            {
+                seen.ctl.controlled |= 1 << *i;
+            }
+            _ => {}
+        }
+    }
     for ch in &ce.changes {
         if let gx_ir::change::Change::PumpExpr { power, toughness }
         | gx_ir::change::Change::SetBasePtExpr { power, toughness } = ch
@@ -308,4 +337,18 @@ pub(super) fn discard(d: &Discard, seen: &mut Seen) {
             filter(f, seen);
         }
     }
+}
+
+/// Bit mask of target indexes whose controller a continuous effect of the body changes.
+pub(in crate::routine) fn controlled_mask(b: &gx_ir::effect::Body) -> u8 {
+    let mut seen = super::Seen::default();
+    super::effects(&b.effects, &mut seen);
+    seen.ctl.controlled
+}
+
+/// Bit mask of target indexes whose controller the body names.
+pub(in crate::routine) fn controller_read_mask(b: &gx_ir::effect::Body) -> u8 {
+    let mut seen = super::Seen::default();
+    super::effects(&b.effects, &mut seen);
+    seen.ctl.read
 }

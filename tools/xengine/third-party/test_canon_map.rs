@@ -2076,6 +2076,25 @@ fn banding_blocker_division_poses_assign_to_attacking_player() {
     assert_eq!(rshares[0].2, 0);
 }
 
+#[test]
+fn alike_forms_follow_gaussian_stateless() {
+    let exile = "If a creature would die, instead exile it. When you do, create a 1/1 token.";
+    let plain = ReplShape { hint: "prevents all of the damage", ..ReplShape::default() };
+    assert!(repl_stateless(&plain), "a plain effect is not asked");
+    // Form ADD: "those tokens plus an additional token" (CR 614.1a, 616.1).
+    assert!(repl_stateless(&ReplShape { hint: "adds a token", plus: true, ..plain }), "an additional-token rider is not asked");
+    // Form EXILE_RIDER: exile, and a token made on it (CR 614.6).
+    let rider = ReplShape { hint: exile, zone_change: true, then: true, ..plain };
+    assert!(repl_stateless(&rider), "a token rider made on exile is not asked");
+    // Still asked: "you may", damage, one that is not a token rider, a rider with an after, plus with a rider.
+    assert!(!repl_stateless(&ReplShape { optional: true, ..rider }));
+    assert!(!repl_stateless(&ReplShape { hint: "adds damage", damage: true, ..plain }));
+    assert!(!repl_stateless(&ReplShape { hint: "exile it instead, then sacrifice a land", zone_change: true, then: true, ..plain }));
+    assert!(!repl_stateless(&ReplShape { hint: "creates a token instead of the draw", then: true, ..plain }), "not an exile");
+    assert!(!repl_stateless(&ReplShape { afterward: true, ..rider }));
+    assert!(!repl_stateless(&ReplShape { plus: true, ..rider }));
+}
+
 /// CR 508.1e, 702.22c, 702.22d: the attacking band choice poses `PICK` (ref, owner flag) per possible
 /// bandmate plus `DONE`, purpose `0`, sorted ascending ref, matching `band-pick` in `decisions.tsv`.
 #[test]
@@ -2204,6 +2223,81 @@ fn a_static_free_hand_permission_is_the_first_alternative_cost() {
     assert!(grants_free_hand_cast("Flash. You may cast spells from your hand without paying their mana costs."));
     assert!(!grants_free_hand_cast("When this enters, you may cast a spell from your hand without paying its mana cost."));
     assert!(!grants_free_hand_cast("You may cast spells from your graveyard by paying life."));
+}
+
+/// CR 115.3, 601.2c: `target_excludes_earlier` identifies later "other target" / "another target" / "third target"
+/// instances while ignoring independent "target" instances, reminder text, quoted abilities and non-slot references.
+#[test]
+fn target_excludes_earlier_matches_other_and_another_instances() {
+    let main_phase = "Exile target artifact or enchantment. If you cast this spell during your main phase, you may exile up to one other target artifact or enchantment.";
+    assert!(!target_excludes_earlier(main_phase, 0));
+    assert!(target_excludes_earlier(main_phase, 1));
+    assert!(!target_excludes_earlier(main_phase, 2));
+
+    let fight = "Target creature you control fights another target creature.";
+    assert!(!target_excludes_earlier(fight, 0));
+    assert!(target_excludes_earlier(fight, 1));
+
+    let three = "Deal 1 damage to any target, 2 damage to another target, and 3 damage to a third target.";
+    assert!(!target_excludes_earlier(three, 0));
+    assert!(target_excludes_earlier(three, 1));
+    assert!(target_excludes_earlier(three, 2));
+
+    let two_others = "Until end of turn, target creature gets +3/+3, up to one other target creature gets +2/+2, and up to one other target creature gets +1/+1.";
+    assert!(!target_excludes_earlier(two_others, 0));
+    assert!(target_excludes_earlier(two_others, 1));
+    assert!(target_excludes_earlier(two_others, 2));
+
+    let mixed = "Target creature you control and up to one other target creature you control each deal damage equal to their power to target creature you don't control.";
+    assert!(!target_excludes_earlier(mixed, 0));
+    assert!(target_excludes_earlier(mixed, 1));
+    assert!(!target_excludes_earlier(mixed, 2));
+
+    // Independent "target" instances may choose the same object twice (CR 115.3).
+    let indep = "Target creature gets +2/+0 until end of turn. Target creature gains first strike until end of turn.";
+    assert!(!target_excludes_earlier(indep, 0));
+    assert!(!target_excludes_earlier(indep, 1));
+
+    // Reminder text, quoted granted abilities, non-slot "each target", line boundaries and slot 0 never trigger.
+    let escape = "Exile target card from a graveyard. Escape—{3}{B}, Exile five other cards from your graveyard. (You may cast this card from your graveyard; other target text in parens is ignored.)";
+    assert!(!target_excludes_earlier(escape, 0));
+    assert!(!target_excludes_earlier(escape, 1));
+
+    let strive = "Strive — This spell costs {G} more to cast for each target beyond the first.\nUntil end of turn, any number of target creatures each get +1/+1 and gain \"{T}: This creature fights another target creature.\"";
+    assert!(!target_excludes_earlier(strive, 0));
+    assert!(!target_excludes_earlier(strive, 1));
+
+    assert!(!target_excludes_earlier("Split second\nTarget creature gets +5/+5.", 0));
+    assert!(!target_excludes_earlier("When this creature enters, another target creature gets +1/+1.", 0));
+    assert!(!target_excludes_earlier("Choose target card in a graveyard other than a basic land card.", 0));
+}
+
+/// CR 115.5, 115.3, 601.2c: `filter_cast_targets` drops the spell itself and, when an instance says
+/// "other"/"another", drops targets already chosen for earlier instances (leaving an optional second
+/// target unasked when no candidate remains).
+#[test]
+fn filter_cast_targets_drops_self_and_earlier_other_targets() {
+    let spell = dealt_ref(0, 0x0d);
+    let a = dealt_ref(0, 0x02);
+    let b = dealt_ref(1, 0x0b);
+
+    // CR 115.5: the spell itself is dropped from its own target list.
+    assert_eq!(filter_cast_targets(&[Some(a), Some(spell), Some(b)], Some(spell), &[], false), vec![true, false, true]);
+    // Unencodable `None` candidates stay for F4; `None` / `REF_NONE` self_ref drops nothing.
+    assert_eq!(filter_cast_targets(&[Some(a), None], Some(spell), &[], false), vec![true, true]);
+    assert_eq!(filter_cast_targets(&[Some(a), Some(spell)], Some(canon::REF_NONE), &[], false), vec![true, true]);
+
+    // CR 115.3, 601.2c: "other target" drops earlier chosen object and player targets; independent target keeps them.
+    let p1 = seat_ref(1);
+    assert_eq!(filter_cast_targets(&[Some(a), Some(b)], Some(spell), &[a], true), vec![false, true]);
+    assert_eq!(filter_cast_targets(&[Some(a), Some(b)], Some(spell), &[a], false), vec![true, true]);
+    assert_eq!(filter_cast_targets(&[Some(p1), Some(b)], Some(spell), &[p1], true), vec![false, true]);
+
+    // When the sole candidate was already chosen for slot 0, slot 1 ("up to one other target") has none left -> elided.
+    let keep = filter_cast_targets(&[Some(b)], Some(spell), &[b], true);
+    assert_eq!(keep, vec![false]);
+    let left: Vec<u16> = [b].into_iter().zip(keep).filter_map(|(r, k)| k.then_some(r)).collect();
+    assert!(left.is_empty());
 }
 
 #[test]

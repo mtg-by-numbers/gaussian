@@ -42,14 +42,14 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// (`mana::spent`, `mana::rider`) are written for every spell cast in a
 /// program that reads them, so they must not outlive the spell and the
 /// permanent it became; a delayed trigger that names the object may still read
-/// them (see `delayed_reads`). The size choice, the madness mark, the haste
+/// them (see `delayed_reads`). The size choice, the madness mark, the replacement's reflexive-trigger mark, the haste
 /// of suspend and of an alternative cost, the mana rider and the prepared
 /// copy's tag are read only for the object they name while it is that object,
 /// so none outlives it either. The convoke rows (`CONVOKED`, one per creature
 /// that convoked a spell, carried onto its permanent) are one more per spell
 /// of a convoke deck and every link walk pays for each, so they go with their
 /// owner too; a delayed trigger that names the object may still read them.
-pub const OBJECT_MARKS: [u16; 15] = [
+pub const OBJECT_MARKS: [u16; 16] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -60,6 +60,7 @@ pub const OBJECT_MARKS: [u16; 15] = [
     crate::marks::link::MANA_WHEN_SPENT,
     crate::marks::link::CHOSEN_SIZE,
     crate::marks::link::MADNESS,
+    crate::marks::link::REPL_REFLEX,
     crate::marks::link::SUSPEND_HASTE,
     crate::marks::link::ALT_HASTE,
     crate::marks::link::MANA_RIDER,

@@ -8,14 +8,14 @@ use gx_core::mana::{
     self,
     coupled::{COST_ADMIT, REPEAT},
 };
-use gx_prog::spell::{GENERIC, leg};
+use gx_prog::spell::GENERIC;
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_state::zone::{self, status};
 use gx_view::{ce::part::Program, chars, derive::Buffer};
 
 use super::CanonSession;
-use super::life::LifeBudget;
+use super::life::{LifeBudget, leaves_self};
 use super::multi::{Multi, best_over};
 use super::yield_::LinearYield;
 use crate::{canon_adapter::St, canon_state::CountingRng};
@@ -400,7 +400,7 @@ impl<P: Program> CanonSession<'_, P> {
                 let Some(ab) = self.slot_ability(si, i) else {
                     continue;
                 };
-                let sac_s = ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF);
+                let sac_s = ab.costs.iter().any(|l| leaves_self(l.kind));
                 if !ab.mana || ab.cost == [0; 8] || (sac_s && !sac) {
                     continue;
                 }

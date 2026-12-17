@@ -94,6 +94,7 @@ pub const fn is_inherent(ability: u16) -> bool {
             | SPEED_UP
             | super::siege::SIEGE_DEFEAT
             | super::madness::MADNESS
+            | super::repl_reflex::REPL_REFLEX
             | super::initiative::VENTURE
     ) || matches!(
         ability & STEAL_MASK,
