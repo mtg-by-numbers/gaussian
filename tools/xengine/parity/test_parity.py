@@ -688,6 +688,45 @@ class OrderAndTailTests(unittest.TestCase):
         self.assertEqual((res["class"], res["field"]), ("projection", "battlefield.tapped,trailing"))
 
 
+class GlueProjectionRows(unittest.TestCase):
+    """#6039: partner B's glue writes a `P` row at each sync point and no `S`: a game whose two traces both carry
+    `P` rows keeps its status, and the rows name the differing projection fields from both sides."""
+
+    HEAD = OrderAndTailTests.HEAD
+    D0 = OrderAndTailTests.D0
+    D1 = OrderAndTailTests.D1
+    TAIL = "E\t0\t0\t1\t2\t2\t0\n"
+
+    def _pair(self, body_a, body_b):
+        ta = parity.parse_trace("a.tsv", self.HEAD + body_a)
+        tb = parity.parse_trace("b.tsv", self.HEAD.replace("engine=a", "engine=b") + body_b)
+        return ta["games"][0], tb["games"][0]
+
+    def _body(self, proj):
+        row = f"P\t0\t1\t{proj.hex()}\n" if proj is not None else ""
+        return self.D0 + row + self.D1 + self.TAIL
+
+    def test_rows_without_s_keep_the_status_and_name_the_fields(self):
+        mine = _pack_proj(bf=[(20, 0, 0, 0, 0, 0, 0, 0xFFFF)])
+        theirs = _pack_proj(life0=38, bf=[(20, 0, 1, 3, 0, 0, 0, 0xFFFF)])
+        bare = parity.compare_game(*self._pair(self._body(None), self._body(None)))
+        both = parity.compare_game(*self._pair(self._body(mine), self._body(theirs)))
+        self.assertEqual(both, bare)
+        self.assertEqual(bare["status"], "identical")
+        ga, gb = self._pair(self._body(mine), self._body(theirs))
+        self.assertEqual(ga["P"][1], mine)
+        self.assertEqual(gb["P"][1], theirs)
+        self.assertEqual(parity.projection_fields(ga["P"][1], gb["P"][1]),
+                         ["battlefield.damage", "battlefield.tapped", "seat0.life"])
+        self.assertEqual(parity.projection_fields(ga["P"][1], ga["P"][1]), [])
+
+    def test_rows_on_one_side_alone_change_nothing(self):
+        mine = _pack_proj(bf=[(20, 0, 0, 0, 0, 0, 0, 0xFFFF)])
+        res = parity.compare_game(*self._pair(self._body(mine), self._body(None)))
+        self.assertEqual(res["status"], "identical")
+
+
+
 class I16BoundExclusion(unittest.TestCase):
     """#3015: a game whose power or toughness sits at the i16 bound is excluded, not a difference."""
 

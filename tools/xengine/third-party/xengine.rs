@@ -633,9 +633,9 @@ fn play(seated: Vec<Vec<String>>, seed: u64, script: Option<Scripted>, mut ops: 
                     return Err(format!("start game {}: seat {seat} holds {held} cards, the start line deals {}", d.game, s.hand_len));
                 }
             }
-            // The game's start is a sync point, as gaussian's first `S` (`XENGINE_TRACE_CHARS`, #5174).
+            // The game's start is a sync point, as gaussian's first `S` (`XENGINE_TRACE_CHARS`, #5174; the verbose `P`, #6039).
             if let Some(c) = canon.as_mut() {
-                c.sync_chars(&game);
+                c.sync_state(&game, game.state.turn.active.0);
             }
         }
         if let (Some((o, targets)), Some(c)) = (ops.as_mut(), canon.as_ref())

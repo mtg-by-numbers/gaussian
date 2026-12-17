@@ -1040,6 +1040,15 @@ fn cast_x(game: &Game, o: &ActionOption) -> u16 {
     }
 }
 
+/// What a battlefield permanent carries that the `P` record names, as `(damage, +1/+1 counters, -1/-1 counters,
+/// loyalty counters, the permanent it is attached to)`; each count saturates at `u16::MAX` as gaussian's does.
+/// ASSUMPTION P1: partner B's object holds `damage`, `counters` (`count(CounterKind)`) and `attached_to`.
+fn perm_marks(game: &Game, o: ObjectId) -> (u16, u16, u16, u16, Option<ObjectId>) {
+    let obj = game.state.obj(o);
+    let n = |k: CounterKind| obj.counters.count(k).min(u32::from(u16::MAX)) as u16;
+    (obj.damage.min(u32::from(u16::MAX)) as u16, n(CounterKind::PlusOnePlusOne), n(CounterKind::MinusOneMinusOne), n(CounterKind::Loyalty), obj.attached_to)
+}
+
 fn canon_step(s: Step) -> u8 {
     match s {
         Step::PrecombatMain => canon::step::PRECOMBAT_MAIN,
@@ -1285,6 +1294,82 @@ impl Canon {
             rows.push(perm_chars(self.refs.get(o).unwrap_or(REF_NONE), view_type_bits(c.types), c.colors.0, c.power, c.toughness));
         }
         self.sess.chars(&mut rows);
+    }
+
+    /// The sync points' side records: the `P` projection (verbose) and the `C` characteristics (`XENGINE_TRACE_CHARS`),
+    /// in gaussian's order (`P` after the `S` it has and this driver has not, then `C`). `priority` is the seat the
+    /// decision is posed to; at the game's start the active seat holds it.
+    pub(crate) fn sync_state(&mut self, game: &Game, priority: u8) {
+        self.sync_projection(game, priority);
+        self.sync_chars(game);
+    }
+
+    /// The verbose `P` record of a sync point (#6039): partner B's board in `canon.rs`'s `Projection` layout with this
+    /// driver's refs, as gaussian's `canon_state.rs` captures it. Side data and no `S` (an `S` enters the rolling
+    /// digest and the comparison). An object with no ref yet is left out, as gaussian's `ref_of` leaves one out.
+    /// ASSUMPTION P1: the reads of [`perm_marks`] and of `poison` name partner B's fields as this file believes them;
+    /// root's replay is their check.
+    pub(crate) fn sync_projection(&mut self, game: &Game, priority: u8) {
+        if !self.sess.verbose {
+            return;
+        }
+        self.follow(game);
+        let n = game.state.players.len().min(canon::MAX_SEATS);
+        let zeros = [0u16; canon::MAX_SEATS];
+        let seats: Vec<canon::SeatProjection> = (0..n)
+            .map(|s| {
+                let me = PlayerId(s as u8);
+                let pl = game.state.player(me);
+                canon::SeatProjection {
+                    life: pl.life,
+                    lost: u8::from(self.sess.live & (1 << s) == 0),
+                    poison: pl.poison.min(u32::from(u8::MAX)) as u8,
+                    hand_count: game.state.zone(Zone::hand(me)).len() as u16,
+                    library_count: game.state.library_cards(me).count() as u16,
+                    commander_tax: 0,
+                    commander_damage: &zeros[..n],
+                }
+            })
+            .collect();
+        let refs = &self.refs;
+        // A card (not a copy) by ref, ascending; a token or copy has none of the lists' entries (gaussian's `kept`).
+        let listed = |ids: &[ObjectId]| -> Vec<u16> {
+            let mut out: Vec<u16> = ids.iter().filter(|&&o| !game.state.obj(o).card_copy).filter_map(|&o| refs.get(o)).collect();
+            out.sort_unstable();
+            out
+        };
+        let mut graveyard: Vec<u16> = Vec::new();
+        for s in 0..n {
+            graveyard.extend(listed(game.state.zone(Zone::graveyard(PlayerId(s as u8)))));
+        }
+        graveyard.sort_unstable();
+        let exile = listed(game.state.zone(Zone::EXILE));
+        let mut battlefield: Vec<canon::BattlefieldEntry> = Vec::new();
+        for &o in game.state.zone(Zone::BATTLEFIELD) {
+            let Some(obj_ref) = refs.get(o) else { continue };
+            let obj = game.state.obj(o);
+            let (damage, plus_one, minus_one, loyalty, host) = perm_marks(game, o);
+            let attached_to = host.and_then(|h| refs.get(h)).unwrap_or(REF_NONE);
+            battlefield.push(canon::BattlefieldEntry { obj_ref, controller: obj.controller.0, tapped: u8::from(obj.tapped), damage, plus_one, minus_one, loyalty, attached_to });
+        }
+        battlefield.sort_unstable_by_key(|e| e.obj_ref);
+        // The stack zone holds the spells' cards, bottom first here; the projection lists the top first.
+        let mut stack: Vec<u16> = game.state.zone(Zone::STACK).iter().filter_map(|&o| refs.get(o)).collect();
+        stack.reverse();
+        let at = at(game);
+        let proj = canon::Projection {
+            turn: at.turn,
+            step: at.step,
+            active: at.active,
+            priority,
+            seats: &seats,
+            graveyard: &graveyard,
+            exile: &exile,
+            command: &[],
+            battlefield: &battlefield,
+            stack: &stack,
+        };
+        self.sess.projection(&proj);
     }
 
     /// ASSUMPTION A6: an object made during play off the battlefield gets its ref the first time a request shows
@@ -2187,7 +2272,7 @@ impl Canon {
         }
         // A priority decision posed is a sync point, as gaussian's (`canon_adapter.rs` `emit_sync`).
         if !recs.is_empty() && !elides(recs.len()) {
-            self.sync_chars(game);
+            self.sync_state(game, me.0);
         }
         let i = self.sess.decide(me.0, kind::PRIORITY, purpose(act::PASS, 0), &recs, &at).unwrap_or(0);
         let Some(o) = from[i] else { return Answer::Pass };
