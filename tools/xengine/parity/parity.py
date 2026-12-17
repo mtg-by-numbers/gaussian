@@ -26,6 +26,9 @@ order; O, P, U, C, F, M and R lines are side data keyed by game and stream index
                one side (two engines) the n-th `C` of a k pairs with the other's, the game's end not compared
   terminal     the E record differs, or one trace ends where the other goes on
 
+A `Y` record (each seat's mana pool at a sync point, #6039) is read into `game["Y"][k]`, side data too: it
+changes no class; at a divergence `detail.pool` names the seats whose pools differ when both sides wrote one.
+
 An `M` record (the payment a leader made) is read into `game["M"][(k, n)]`, side data like `O`,
 `P` and `U`: it is never part of the pair stream, so it changes no class and no rolling digest. Its
 trailing `offer=RRRR:t,…` field (the sources the leader's window offered; XPAY5, report-only) is
@@ -267,6 +270,13 @@ def _pay(f):
             _hexn(f[3], 16), _int(f[4], 0, 65535), steps, cost, pool, offer)
 
 
+def _pools(f):
+    """`Y`: each seat's mana pool at a sync point, one `M`-style pool field per seat (#6039)."""
+    if not f[2:] or not all(_pool(p) for p in f[2:]):
+        raise ValueError("invalid pool record")
+    return ("Y", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), tuple(f[2:]))
+
+
 def _shuffle(f):
     seat, n, perm = _int(f[2], 0, 255), _int(f[3], 0, 65535), f[4]
     if len(f) == 6 and f[5] == "f":
@@ -309,6 +319,7 @@ RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _excep
            "O": (3, _options), "P": (3, _projection), "B": (3, _botview), "U": (3, _view_bytes),
            "C": (3, _chars_hash), "F": (3, _chars_bytes),
            "M": ((8, 9), _pay), "R": ((5, 6, 7), _shuffle),
+           "Y": (tuple(range(3, 11)), _pools),
            "G": (5, _given), "N": (9, _left_out)}
 
 
@@ -366,11 +377,15 @@ def parse_trace(path, text=None):
             raise ParseError(f"{path}:{no}: {e}") from None
         game = games.setdefault(rec[1], {
             "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
-            "M": {}, "R": [], "G": [], "N": [], "C": {}, "F": {}, "C_at": {}, "F_at": {}, "C_seq": [], "F_seq": [],
+            "M": {}, "Y": {}, "R": [], "G": [], "N": [], "C": {}, "F": {}, "C_at": {}, "F_at": {}, "C_seq": [], "F_seq": [],
         })
         if rec[0] == "M":
             # Side data like O, P and U: the payment a leader made, never part of the pair stream.
             game["M"][(rec[2], rec[5])] = rec
+            continue
+        if rec[0] == "Y":
+            # Side data: the seats' pools at the sync point of k, read only to name a field at a divergence.
+            game["Y"][rec[2]] = rec[3]
             continue
         if rec[0] in ("R", "G", "N"):
             # Side data too: a shuffle the leader made after the deal, an object a payment gave up, or a play left
@@ -502,6 +517,15 @@ def _sync_class(ga, gb, ra, i):
     if names and all(n in ("battlefield.tapped", "pool") for n in names):
         return "payment", ",".join(names)
     return "projection", ",".join(names) or "bytes"
+
+
+def _pool_fields(ga, gb, k):
+    """`seatN.pool` for each seat whose floating mana differs at k, from both sides' `Y` rows; [] when a side has none."""
+    ya, yb = ga.get("Y", {}).get(k), gb.get("Y", {}).get(k)
+    if ya is None or yb is None:
+        return []
+    return [f"seat{n}.pool" for n in range(max(len(ya), len(yb)))
+            if (ya[n] if n < len(ya) else None) != (yb[n] if n < len(yb) else None)]
 
 
 def _walk(sa, sb, start=0):
@@ -750,6 +774,9 @@ def _compare(ga, gb):
         detail = _chars_detail(cfa, cfb)
     else:
         detail = None
+    pools = _pool_fields(ga, gb, k)
+    if pools:
+        detail = dict(detail or {}, pool=pools)
     if detail:
         res["detail"] = detail
     res["depth"] = round(min(1.0, k / _total(sa, sb)), 6)

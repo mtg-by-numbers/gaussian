@@ -727,6 +727,43 @@ class GlueProjectionRows(unittest.TestCase):
 
 
 
+class PoolRows(unittest.TestCase):
+    """#6039: a `Y` row (each seat's pool) is side data: it keeps the status and names the seats whose pools differ."""
+
+    HEAD = GlueProjectionRows.HEAD
+    TAIL = GlueProjectionRows.TAIL
+
+    def _game(self, d1, pools):
+        row = f"Y\t0\t1\t{pools}\n" if pools is not None else ""
+        body = GlueProjectionRows.D0 + row + d1 + self.TAIL
+        return parity.parse_trace("a.tsv", self.HEAD + body)["games"][0]
+
+    def test_pool_rows_keep_the_status_and_name_the_seats(self):
+        ga = self._game(GlueProjectionRows.D1, "000000\t010000")
+        gb = self._game(GlueProjectionRows.D1, "000000\t010000,r000100")
+        self.assertEqual(ga["Y"][1], ("000000", "010000"))
+        self.assertEqual(parity._pool_fields(ga, gb, 1), ["seat1.pool"])
+        self.assertEqual(parity._pool_fields(ga, ga, 1), [])
+        bare = self._game(GlueProjectionRows.D1, None)
+        self.assertEqual(parity._pool_fields(ga, bare, 1), [])
+        self.assertEqual(parity.compare_game(ga, gb), parity.compare_game(bare, bare))
+
+    def test_diverged_game_carries_the_pool_fields(self):
+        other = GlueProjectionRows.D1.replace("\t0\t3000100000000001", "\t1\t3000100000000001")
+        ga = self._game(GlueProjectionRows.D1, "000000\t000000")
+        gb = self._game(other, "000100\t000000")
+        res = parity.compare_game(ga, gb)
+        self.assertEqual((res["status"], res["class"]), ("diverged", "policy"))
+        self.assertEqual(res["detail"]["pool"], ["seat0.pool"])
+        same = parity.compare_game(ga, self._game(other, "000000\t000000"))
+        self.assertNotIn("pool", same.get("detail", {}))
+
+    def test_malformed_pool_row_is_refused(self):
+        for bad in ("0000", "zz0000", ""):
+            with self.assertRaises(parity.ParseError):
+                self._game(GlueProjectionRows.D1, bad)
+
+
 class I16BoundExclusion(unittest.TestCase):
     """#3015: a game whose power or toughness sits at the i16 bound is excluded, not a difference."""
 

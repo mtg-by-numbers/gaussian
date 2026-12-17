@@ -22,6 +22,7 @@
 //! | `C` | `C\tg\tk\tchars-hash` (side data: each permanent's layer results, [`CharsRec`]; verbose extra `F\tg\tk\tbytes-hex`) |
 //! | `O` | `O\tg\tk\taction,action,...` (verbose extra: sorted options) |
 //! | `P` | `P\tg\tk\tprojection-bytes-hex` (verbose extra: raw projection bytes) |
+//! | `Y` | `Y\tg\tk\tpool0\tpool1…` (verbose side data: each seat's mana pool, the `M` record's `pool` encoding, [`PoolRec`]) |
 //! | `B` | `B\tg\tk\tview-hash` (bot view hash, before the `D` it informed) |
 //! | `U` | `U\tg\tk\tview-bytes-hex` (verbose extra: raw bot view bytes) |
 //!
@@ -31,7 +32,7 @@
 //! Perf-mode rolling digests hash every `D`, `S`, and `E` line of a game
 //! (see `canon::rolling`). `rolling` stays over `D`, `S`, and `E` only:
 //! headers (`#`), exceptions (`X`), bot view records (`B`, `U`), verbose extras (`O`, `P`),
-//! payment scripts (`M`), layer results (`C`, `F`), and trace v2
+//! payment scripts (`M`), pools (`Y`), layer results (`C`, `F`), and trace v2
 //! observability records (`A`, `V`, `Q`, `K`, `W`, `R`, `H`, `T`, defined by
 //! `gx_policy::obs`) never enter it. Parity runs always use `view=masked`.
 //!
@@ -445,6 +446,11 @@ impl ProjectionBytesRec<'_> {
 #[path = "trace/pay.rs"]
 mod pay;
 pub use pay::{PayRec, parse_pay, write_pay};
+
+/// Pool records (`Y`): each seat's mana pool at a sync point (verbose side data).
+#[path = "trace/pool.rs"]
+mod pool;
+pub use pool::{PoolRec, parse_pool};
 
 /// Layer results records (`C`, `F`): each permanent's characteristics.
 #[path = "trace/chars.rs"]
