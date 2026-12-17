@@ -1,0 +1,62 @@
+# Declining a "you may behold" (CR 608.2d, 701.4a): the one pick list
+# offers `done`; choosing it pays nothing, so no Treasure is created and the
+# Dragon card stays in hand, unrevealed.
+scenario a-real-behold-may-be-declined-with-done
+cites 701.4a
+source cr-rule 701.4a
+seats 4
+format commander
+tag cost trigger oracle multiplayer
+def "Ember Seer" oracle 71cb48e2-2328-471c-a04a-7b6461f378f4
+def "Cinder Wyrm" oracle 7422f43d-0c1e-42cb-864d-1c63f2ec533a
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Ember Seer" as @seer
+card p1 hand "Cinder Wyrm" as @wyrmcard
+card p1 hand "Field Hound" as @houndcard
+card p1 battlefield "Cinder Wyrm" as @wyrm
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Cinder Wyrm" as @foewyrm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {R}{R}
+turn p1 main1
+priority p1
+
+[expect]
+castable @seer
+
+[actions]
+p1 cast @seer
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @seer battlefield
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# "You may behold" one object is one pick list (CR 608.2d): the objects, and
+# `done` to decline; no yes or no first.
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @wyrmcard hand
+hidden-from @wyrmcard p2
+tokens p1 0
+count p1 stack 0

@@ -18,6 +18,10 @@ group! {
     /// A spell's behold cost may behold the spell itself (CR 701.4a: a card
     /// in its caster's hand). Engine point `behold-counts-itself`.
     BeholdCountsItself,
+    /// A resolving "you may behold" asks yes or no first and then the pick,
+    /// not one pick list with `DONE` (CR 608.2d). Engine point
+    /// `behold-asked-first`.
+    BeholdAskedFirst,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -25,6 +29,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::BeholdHandUnread, "behold-hand-unread"),
     (M::CastBeholdNoHand, "cast-behold-no-hand"),
     (M::BeholdCountsItself, "behold-counts-itself"),
+    (M::BeholdAskedFirst, "behold-asked-first"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -49,6 +54,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.4a"],
         &["a-real-behold-never-beholds-the-spell-itself"],
     ),
+    (
+        M::BeholdAskedFirst,
+        &["701.4a"],
+        &[
+            "a-real-behold-takes-a-permanent-or-a-card-in-hand",
+            "a-real-behold-may-be-declined-with-done",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -56,6 +69,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::BeholdHandUnread, "gx-core::control::activate::costs::yard"),
     (M::CastBeholdNoHand, "gx-core::control::cast::costs"),
     (M::BeholdCountsItself, "gx-core::control::cast::costs"),
+    (M::BeholdAskedFirst, "gx-core::exec::pay"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
