@@ -46,7 +46,7 @@ use super::{Cand, CanonKind, CanonSession};
 type BlockerRow = (u16, u16, u16, u32, u32);
 
 impl<P: Program> CanonSession<'_, P> {
-    fn attacker_slot_of_row(&mut self, row: u32) -> Option<u16> {
+    pub(super) fn attacker_slot_of_row(&mut self, row: u32) -> Option<u16> {
         let r = EmitStore::regions(self.g);
         let rows = combat::rows(&*r.combat);
         let c = r.combatants.get(..rows)?.get(row as usize)?;

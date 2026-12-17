@@ -200,7 +200,12 @@
 //!    once the number is reached; one that taps permanents, none that rule 2's payment taps first (CR 601.2g, 601.2h).
 //! 4. Attackers are asked one creature at a time in ascending ref; a ATTACK option is offered only
 //!    if a legal declaration can follow from it given the picks already made, a NO pick being
-//!    final. The blocks are one pick list: a `BLOCK` (blocker, attacker) option per pair legal now,
+//!    final. After attacks are declared, bands (CR 508.1e, 702.22c, 702.22d) are asked per
+//!    attacker with banding in ascending ref that is in no band and has a possible bandmate: one
+//!    `CHOOSE` pick list (`PICK` per possible bandmate with its ref and owner flag, `DONE` to
+//!    close, purpose `0`), re-posed after each pick without it; picking `DONE` first forms no
+//!    band, and a pick that would add a second creature without banding or mix targets is not
+//!    listed. The blocks are one pick list: a `BLOCK` (blocker, attacker) option per pair legal now,
 //!    sorted, then `DONE` while the engine lets the declaration close (CR 509.1b, 509.1c); a pick
 //!    re-poses the list, and `DONE` ends it. A list that cannot close (a lone menace blocker, CR
 //!    702.111b) is what the engine decides.
