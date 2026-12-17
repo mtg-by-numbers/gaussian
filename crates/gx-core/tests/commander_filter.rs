@@ -209,6 +209,7 @@ fn target_filter_takes_the_commander_and_no_other_creature() {
         filter: f,
         gift_only: false,
         kicked_only: false,
+        unkicked_only: false,
     };
 
     let armed = gx_alloc::check::arm();

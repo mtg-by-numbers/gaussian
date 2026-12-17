@@ -106,7 +106,9 @@ const TAKES: [Static; 1] = on_bf(TAKE);
 #[rustfmt::skip]
 const PERMANENT: [Target; 1] = [Target {
     zones: 1 << 2, types: CREATURE, players: false, filter: PFilter::ANY,
-    gift_only: false, kicked_only: false,
+    gift_only: false,
+    kicked_only: false,
+    unkicked_only: false,
 }];
 
 /// The cards, counting every lookup.

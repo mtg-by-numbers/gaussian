@@ -116,6 +116,7 @@ fn accepts_player(k: TargetKind) -> bool {
             | TargetKind::Any
             | TargetKind::GiftOnly(TargetBase::Player | TargetBase::Any)
             | TargetKind::KickedOnly(TargetBase::Player | TargetBase::Any)
+            | TargetKind::UnkickedOnly(TargetBase::Player | TargetBase::Any)
             | TargetKind::UnpaidAltOnly(TargetBase::Player | TargetBase::Any)
             | TargetKind::PaidAltOnly(TargetBase::Player | TargetBase::Any)
     )

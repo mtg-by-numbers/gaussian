@@ -39,6 +39,7 @@ const PLAYER: Target = Target {
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
     kicked_only: false,
+    unkicked_only: false,
 };
 const KICKED: Target = Target {
     kicked_only: true,
@@ -142,6 +143,7 @@ impl Book {
             filter: gx_prog::filter::Filter::ANY,
             gift_only: false,
             kicked_only: false,
+            unkicked_only: false,
         }];
         Spell {
             cost: [0, 0, 0, 1, 0, 0, 0, 0],
