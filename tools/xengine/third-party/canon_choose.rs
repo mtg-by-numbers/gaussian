@@ -14,6 +14,25 @@ use crate::trace::ExceptionClass;
 const GRANTED: u8 = 128;
 
 impl Canon {
+    /// Whether the seat can pay the spell `source`'s cost with the splice costs of `chosen` and of `card` added
+    /// (CR 702.47a, 601.2f-h). A cost the glue does not follow (an `{X}`, a change of the cost) counts as payable.
+    fn splice_payable(&mut self, game: &Game, me: PlayerId, source: ObjectId, chosen: &[ObjectId], card: ObjectId) -> bool {
+        let def = game.cards.get(game.state.obj(source).card);
+        let changed = !def.own_cost_changes.is_empty()
+            || game.state.zone(Zone::BATTLEFIELD).iter().any(|&c| !game.cards.get(game.state.obj(c).card).cost_changes.is_empty());
+        if def.cost.x != 0 || changed {
+            return true;
+        }
+        let mut total = def.cost;
+        for &c in chosen.iter().chain([&card]) {
+            match game.cards.get(game.state.obj(c).card).splice {
+                Some(s) => total = total.plus(&s),
+                None => return true,
+            }
+        }
+        self.total_payable(game, me, &total)
+    }
+
     /// A choice of cards as gaussian's pick list: one `PICK` decision per card, its options every card that
     /// may be added now (the engine's own rule says which) and `DONE` once the cards chosen are an answer;
     /// it ends at `DONE` or when nothing more may be added. `None` (an `X` written) when the list can
@@ -58,7 +77,18 @@ impl Canon {
                 _ => {
                     let (cards, v) = selection_verdict(game, request, &chosen)?;
                     let add: Vec<bool> = (0..cards.len()).map(|i| v.addable.get(i)).collect();
-                    let tapped: Vec<bool> = cards.iter().zip(&add).map(|(&c, &a)| a && (!untaps || game.state.obj(c).tapped)).collect();
+                    let mut tapped: Vec<bool> = cards.iter().zip(&add).map(|(&c, &a)| a && (!untaps || game.state.obj(c).tapped)).collect();
+                    // A splice card whose cost the spell's total cost could not pay with it is not offered (CR 702.47a, 601.2f-h),
+                    // as gaussian lists it (`control/cast/splice.rs`): with none left, no decision.
+                    if let RequestKind::ChooseCards { source, purpose: Purpose::Splice, .. } = &request.kind {
+                        let before = tapped.iter().filter(|&&t| t).count();
+                        for (i, &c) in cards.iter().enumerate() {
+                            tapped[i] = tapped[i] && self.splice_payable(game, me, *source, &chosen, c);
+                        }
+                        if before > 0 && !tapped.contains(&true) {
+                            self.sess.elided += 1;
+                        }
+                    }
                     (cards, if v.complete || tapped.contains(&true) { tapped } else { add }, v.complete)
                 }
             };

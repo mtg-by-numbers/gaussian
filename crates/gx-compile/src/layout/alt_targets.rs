@@ -57,7 +57,9 @@ fn walk(list: &[Effect], ctx: u8, out: &mut [u8; 2]) {
             Effect::ChooseOne(a) | Effect::MayElse(a) | Effect::MayCast(a) => {
                 a.iter().for_each(|v| walk(v, ctx, out))
             }
-            Effect::ChooseAmong(a) => a.iter().for_each(|v| walk(v, ctx, out)),
+            Effect::ChooseAmong(a) | Effect::ChooseSubset(a) => {
+                a.iter().for_each(|v| walk(v, ctx, out))
+            }
             Effect::Modal(m) => m.modes.iter().for_each(|(_, v)| walk(v, ctx, out)),
             Effect::ModalPick(p) | Effect::ModalCommander(p) => {
                 p.modal.modes.iter().for_each(|(_, v)| walk(v, ctx, out))

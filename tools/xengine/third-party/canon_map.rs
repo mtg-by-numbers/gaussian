@@ -737,10 +737,38 @@ pub fn taps_untapped(text: &str) -> bool {
     text.lines().filter_map(|l| l.split_once(": ")).any(|(cost, _)| !cost.contains(['"', '(']) && cost.to_ascii_lowercase().contains(" untapped "))
 }
 
+/// Whether a split ability line is one [`printed_cost`] counts: a station line, or an activated non-mana ability.
+fn is_printed(&(cost, effect): &(&str, &str)) -> bool {
+    // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
+    cost.starts_with("Station (") || !effect.starts_with("Add ") && !cost.contains(['"', '('])
+}
+
+/// The "N" of the "N+ |" striation the `ordinal`-th activated ability `text` prints (counted as [`printed_cost`] does)
+/// is under: the abilities after a "N+ |" line belong to it until the next one, and the permanent has them only with N
+/// or more charge counters (CR 721.2a, 721.2b). `None` for one above any striation, the station line itself included
+/// (CR 702.184a), or a text with fewer abilities.
+pub fn station_threshold(text: &str, ordinal: u16) -> Option<u32> {
+    let mut threshold = None;
+    let mut seen = 0;
+    for line in text.lines() {
+        if let Some((n, _)) = line.split_once("+ |")
+            && let Ok(n) = n.trim().parse::<u32>()
+        {
+            threshold = Some(n);
+        }
+        if line.split_once(": ").is_some_and(|p| is_printed(&p)) {
+            if seen == ordinal {
+                return threshold;
+            }
+            seen += 1;
+        }
+    }
+    None
+}
+
 /// The cost of the `ordinal`-th activated ability `text` prints, as [`cost_cards`] counts them, in lower case.
 fn printed_cost(text: &str, ordinal: u16) -> Option<String> {
-    // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
-    let printed = |(cost, effect): &(&str, &str)| cost.starts_with("Station (") || !effect.starts_with("Add ") && !cost.contains(['"', '(']);
+    let printed = |p: &(&str, &str)| is_printed(p);
     let mut abilities = text.lines().filter_map(|l| l.split_once(": ")).filter(printed);
     Some(abilities.nth(usize::from(ordinal))?.0.to_ascii_lowercase())
 }
@@ -1850,6 +1878,31 @@ pub fn put_in_order(sess: &mut Session, seat: u8, cards: &[(u16, Option<u8>)], a
     put
 }
 
+/// Poses a cost that removes `total` counters from among permanents (CR 601.2h, 602.2b, 118.3) as the contract's
+/// pick list: one `PICK` per permanent still holding a counter (a permanent once, however many kinds it holds),
+/// one pick per counter removed; a pick with one permanent left is elided (grain rule 3). `pools` are each
+/// pool's permanent (ref and owner) and counters held. Per pool, how many counters are removed.
+pub fn pick_counter_pools(sess: &mut Session, seat: u8, purpose: u64, pools: &[((u16, Option<u8>), u32)], total: u32, at: &At) -> Vec<u32> {
+    let mut left: Vec<u32> = pools.iter().map(|p| p.1).collect();
+    let mut taken = vec![0u32; pools.len()];
+    for _ in 0..total {
+        // The first pool of each permanent that still holds a counter stands for it.
+        let mut open: Vec<usize> = Vec::new();
+        for i in 0..pools.len() {
+            if left[i] > 0 && !open.iter().any(|&j| pools[j].0.0 == pools[i].0.0) {
+                open.push(i);
+            }
+        }
+        let recs: Vec<OptRec> = open.iter().map(|&i| OptRec { kind: act::PICK, source: pools[i].0.0, owner: pools[i].0.1, ..OptRec::default() }).collect();
+        let Some(&first) = open.first() else { break };
+        let at_i = sess.decide(seat, kind::CHOOSE, purpose, &recs, at).unwrap_or(0);
+        let i = open.get(at_i).copied().unwrap_or(first);
+        left[i] -= 1;
+        taken[i] += 1;
+    }
+    taken
+}
+
 /// The contract's creature-type list (`tools/xengine/parity/golden/creature_types.tsv`, `|`-separated here; the
 /// engine-neutral test checks the two agree): a chosen creature type's `MODE` is its place in it.
 pub const CREATURE_TYPES: &str = "Advisor|Aenar|Aetherborn|Alien|Ally|Andorian|Android|Angel|Antelope|Ape|Archer|Archon|Armadillo|Army|\
@@ -2526,6 +2579,35 @@ pub fn divide_combat_damage(
     out
 }
 
+/// What `canon_glue::alike` reads of one replacement ability (the engine's `ReplacementDef`), so the test of "one printed
+/// ability several times over" is one function the tests can reach.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ReplShape<'a> {
+    pub hint: &'a str,
+    /// A zone-change effect (CR 614.6).
+    pub zone_change: bool,
+    pub optional: bool,
+    pub then: bool,
+    pub afterward: bool,
+    pub damage: bool,
+    pub plus: bool,
+}
+
+/// Whether the ability spends nothing of its source and asks nothing, as gaussian's `replace::alike::stateless` forms
+/// (CR 616.1; `canon.rs` "Replacement order" (b)): plain, or adding tokens to the creation (`plus`, ADD), or an exile that
+/// also makes tokens (`then`, EXILE_RIDER; the engine's `then` is a function, so its hint, which names what it does, tells
+/// a token rider from another one). "You may", damage and any other rider stay options.
+pub fn repl_stateless(s: &ReplShape) -> bool {
+    let h = s.hint;
+    let makes_tokens = s.zone_change && h.contains("exile") && h.contains("create") && h.contains("token");
+    !s.optional && !s.damage && !s.afterward && match (s.then, s.plus) {
+        (false, false) => true,
+        (false, true) => true,
+        (true, false) => makes_tokens,
+        (true, true) => false,
+    }
+}
+
 /// Follow-up `May` / `ChooseReplacement` answers owed to partner B after a `REPLACE` decision with
 /// optional effects (CR 614.1, 616.1, 702.52a): `Apply` answers the chosen source's `May` with yes;
 /// `Decline` (`DONE`) answers every declined source's follow-up prompts with no without posing again.
@@ -2602,4 +2684,91 @@ pub fn grants_free_hand_cast(text: &str) -> bool {
     let t = text.to_ascii_lowercase();
     t.contains("cast spells from your hand without paying their mana costs")
         || t.contains("cast spells from your hand without paying their mana cost")
+}
+
+/// Whether target instance `instance` (0-based, in rules-text order) of `text` is an "other target",
+/// "another target" or "third target" clause (CR 115.3, 601.2c): a later instance that excludes the
+/// objects or players chosen for the spell's earlier instances of "target". Parenthetical reminder text
+/// and quoted granted-ability text are skipped, as are non-slot references to the word "target"
+/// ("the target", "that target", "each target", "single target", "new target", "its target",
+/// "same target", "spell's target", "a target").
+pub fn target_excludes_earlier(text: &str, instance: usize) -> bool {
+    let mut in_parens = 0usize;
+    let mut in_quotes = false;
+    let mut prev = String::new();
+    let mut word = String::new();
+    let mut seen = 0usize;
+    let flush = |word: &mut String, prev: &mut String, seen: &mut usize| -> Option<bool> {
+        if word.is_empty() {
+            return None;
+        }
+        let hit = if word == "target" {
+            let non_slot = matches!(
+                prev.as_str(),
+                "the" | "that" | "each" | "single" | "new" | "its" | "same" | "spell's" | "a"
+            );
+            if non_slot {
+                None
+            } else {
+                let idx = *seen;
+                *seen += 1;
+                (idx == instance).then_some(idx > 0 && matches!(prev.as_str(), "other" | "another" | "third"))
+            }
+        } else {
+            None
+        };
+        std::mem::swap(prev, word);
+        word.clear();
+        hit
+    };
+    for ch in text.chars() {
+        if ch == '(' && !in_quotes {
+            if let Some(hit) = flush(&mut word, &mut prev, &mut seen) {
+                return hit;
+            }
+            in_parens += 1;
+            continue;
+        }
+        if ch == ')' && !in_quotes && in_parens > 0 {
+            in_parens -= 1;
+            continue;
+        }
+        if ch == '"' && in_parens == 0 {
+            if let Some(hit) = flush(&mut word, &mut prev, &mut seen) {
+                return hit;
+            }
+            in_quotes = !in_quotes;
+            continue;
+        }
+        if in_parens > 0 || in_quotes {
+            continue;
+        }
+        if ch.is_ascii_alphanumeric() || ch == '\'' || ch == '\u{2019}' {
+            word.push(if ch == '\u{2019}' { '\'' } else { ch.to_ascii_lowercase() });
+        } else {
+            if let Some(hit) = flush(&mut word, &mut prev, &mut seen) {
+                return hit;
+            }
+            if matches!(ch, '.' | '\n' | ';' | ':' | ',' | '•' | '—') {
+                prev.clear();
+            }
+        }
+    }
+    flush(&mut word, &mut prev, &mut seen).unwrap_or(false)
+}
+
+/// Which target candidates (by canonical ref, `None` for unencodable targets kept for F4) survive a
+/// spell cast's targeting filters: drops the spell itself when `self_ref` is given (CR 115.5) and, when
+/// `exclude_prior` is true, drops every target already chosen for an earlier instance of the same spell
+/// (CR 115.3, 601.2c).
+pub fn filter_cast_targets(cand_refs: &[Option<u16>], self_ref: Option<u16>, prior_refs: &[u16], exclude_prior: bool) -> Vec<bool> {
+    let self_ref = self_ref.filter(|&r| r != REF_NONE);
+    cand_refs
+        .iter()
+        .map(|&r| match r {
+            Some(r) if Some(r) == self_ref => false,
+            Some(r) if exclude_prior && prior_refs.contains(&r) => false,
+            _ => true,
+        })
+        .collect()
 }

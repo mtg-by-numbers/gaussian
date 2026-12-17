@@ -1,7 +1,6 @@
 //! `gx-ir::effect`: the typed IR: targets and one-shot effects (CR 115, 608.2c, 701).
 //!
-//! A [`Body`] is the targets an ability announces and the effects it runs in order (CR 601.2c, 608.2c).
-//! Each [`Effect`] acts on an object set, a player set or a target; the engine's op patterns are in `gx-compile::routine`.
+//! A [`Body`] is the targets an ability announces and the effects it runs in order (CR 601.2c, 608.2c). Each [`Effect`] acts on an object set, a player set or a target; the engine's op patterns are in `gx-compile::routine`.
 //!
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
@@ -343,10 +342,9 @@ pub enum Effect {
         this_turn: bool,
     },
     // SB-CHOOSE-AMONG (IR 117)
-    /// The controller chooses one of two to eight instruction lists as the
-    /// ability resolves and does that one (CR 608.2d): "the colour of your
-    /// choice" is five lists, one per colour in W U B R G order (CR 105.1),
-    /// each naming its colour where the text says "the chosen colour".
+    /// The controller chooses one of two to eight instruction lists as the ability resolves and does
+    /// that one (CR 608.2d): "the colour of your choice" is five lists, one per colour in W U B R G
+    /// order (CR 105.1), each naming its colour where the text says "the chosen colour".
     ChooseAmong(Vec<Vec<Effect>>),
     // rules r22 (IR 93)
     /// Put the objects of `set` onto the battlefield under their owners'
@@ -747,4 +745,6 @@ pub enum Effect {
     CountersWhole(ObjSet, Counter, bool),
     /// #4578: `.0` gains control of `.1` indefinitely; `.2` runs only if control actually changes (CR 613.1b, 611.2a, 608.2b, 608.2c, 800.4b).
     GainControlThen(PlayerRef, ObjRef, Vec<Effect>),
+    /// One or more of `n` options (`n` in `2..=8`) as one pick list (CR 608.2d, 700.2): `lists[m - 1]` runs for the set with bit `i` of `m` set for option `i`, so `2^n - 1` lists. SIGN gx-d99c
+    ChooseSubset(Vec<Vec<Effect>>),
 }

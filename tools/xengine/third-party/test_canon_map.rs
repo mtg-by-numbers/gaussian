@@ -1118,6 +1118,25 @@ fn cards_put_on_one_end_of_a_library_are_ordered_one_pick_each() {
     assert_eq!(s.k, 2, "one card has one order");
 }
 
+/// A cost that removes a counter from one of several permanents (CR 601.2h, 602.2b) is one `PICK` per permanent
+/// (a permanent once, however many kinds it holds); one permanent left is elided; one pick per counter removed.
+#[test]
+fn removing_counters_from_among_permanents_is_one_pick_each() {
+    let at = At { turn: 2, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: false };
+    let (a, b) = ((dealt_ref(0, 4), Some(0)), (dealt_ref(0, 7), Some(0)));
+    let mut s = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    let taken = pick_counter_pools(&mut s, 0, 0, &[(a, 1), (a, 2), (b, 1)], 1, &at);
+    assert_eq!(taken.iter().sum::<u32>(), 1);
+    assert_eq!((s.k, s.elided), (1, 0), "{}", s.lines);
+    assert!(!s.lines.contains(&format!("{:016x}", pack(act::DONE, 0, 0, 0, 0))), "{}", s.lines);
+    let mut one = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    assert_eq!(pick_counter_pools(&mut one, 0, 0, &[(a, 1), (b, 0)], 1, &at), [1, 0]);
+    assert_eq!((one.k, one.elided), (0, 1));
+    let mut two = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    assert_eq!(pick_counter_pools(&mut two, 0, 0, &[(a, 1), (b, 1)], 2, &at), [1, 1]);
+    assert_eq!((two.k, two.elided), (1, 1));
+}
+
 /// "Put one into your hand" of two cards looked at is one `PICK`; "up to one" lists `DONE` beside them; a place that
 /// takes every card left, or none, asks nothing (grain rule 3).
 #[test]
@@ -2060,6 +2079,53 @@ fn banding_blocker_division_poses_assign_to_attacking_player() {
     assert_eq!(rshares[0].2, 0);
 }
 
+#[test]
+fn alike_forms_follow_gaussian_stateless() {
+    let exile = "If a creature would die, instead exile it. When you do, create a 1/1 token.";
+    let plain = ReplShape { hint: "prevents all of the damage", ..ReplShape::default() };
+    assert!(repl_stateless(&plain), "a plain effect is not asked");
+    // Form ADD: "those tokens plus an additional token" (CR 614.1a, 616.1).
+    assert!(repl_stateless(&ReplShape { hint: "adds a token", plus: true, ..plain }), "an additional-token rider is not asked");
+    // Form EXILE_RIDER: exile, and a token made on it (CR 614.6).
+    let rider = ReplShape { hint: exile, zone_change: true, then: true, ..plain };
+    assert!(repl_stateless(&rider), "a token rider made on exile is not asked");
+    // Still asked: "you may", damage, one that is not a token rider, a rider with an after, plus with a rider.
+    assert!(!repl_stateless(&ReplShape { optional: true, ..rider }));
+    assert!(!repl_stateless(&ReplShape { hint: "adds damage", damage: true, ..plain }));
+    assert!(!repl_stateless(&ReplShape { hint: "exile it instead, then sacrifice a land", zone_change: true, then: true, ..plain }));
+    assert!(!repl_stateless(&ReplShape { hint: "creates a token instead of the draw", then: true, ..plain }), "not an exile");
+    assert!(!repl_stateless(&ReplShape { afterward: true, ..rider }));
+    assert!(!repl_stateless(&ReplShape { plus: true, ..rider }));
+}
+
+/// CR 508.1e, 702.22c, 702.22d: the attacking band choice poses `PICK` (ref, owner flag) per possible
+/// bandmate plus `DONE`, purpose `0`, sorted ascending ref, matching `band-pick` in `decisions.tsv`.
+#[test]
+fn band_pick_matches_golden_row() {
+    let at = At { turn: 4, step: step::DECLARE_ATTACKERS, active: 0, stack_empty: true };
+    let recs = [
+        OptRec { kind: act::PICK, source: dealt_ref(0, 2), owner: Some(0), ..OptRec::default() },
+        OptRec { kind: act::PICK, source: dealt_ref(0, 1), owner: Some(0), ..OptRec::default() },
+        OptRec::new(act::DONE),
+    ];
+    let mut s = Session::new(PolicyName::Fixed, 0, 42, 2, true);
+    // Fixed picks the lowest canonical option (`0x11`, input index 1).
+    let chosen = s.decide(0, kind::CHOOSE, 0, &recs, &at);
+    assert_eq!(chosen, Some(1));
+    let d = s.lines.lines().find(|l| l.starts_with("D\t")).expect("D row");
+    let o = s.lines.lines().find(|l| l.starts_with("O\t")).expect("O row");
+    assert_eq!(
+        d,
+        format!("D\t0\t0\t0\t{}\t0000000000000000\t3\t22ad82d83da24be8\t0\tb000110000000001", kind::CHOOSE)
+    );
+    assert_eq!(o, "O\t0\t0\tb000110000000001,b000120000000001,f000000000000000");
+    // A single-option closing `DONE` (when no more bandmates fit) is elided (grain rule 3).
+    let elided_before = s.elided;
+    assert_eq!(s.decide(0, kind::CHOOSE, 0, &[OptRec::new(act::DONE)], &at), Some(0));
+    assert_eq!(s.elided, elided_before + 1);
+    assert_eq!(s.k, 1);
+}
+
 /// CR 614.1, 616.1, 702.52a, 121.6: lone optional replacement poses `[REPLACE, DONE]`,
 /// multiple optional replacements pose `[REPLACE..., DONE]` ascending, and mixed omits `DONE`.
 #[test]
@@ -2160,4 +2226,91 @@ fn a_static_free_hand_permission_is_the_first_alternative_cost() {
     assert!(grants_free_hand_cast("Flash. You may cast spells from your hand without paying their mana costs."));
     assert!(!grants_free_hand_cast("When this enters, you may cast a spell from your hand without paying its mana cost."));
     assert!(!grants_free_hand_cast("You may cast spells from your graveyard by paying life."));
+}
+
+/// CR 115.3, 601.2c: `target_excludes_earlier` identifies later "other target" / "another target" / "third target"
+/// instances while ignoring independent "target" instances, reminder text, quoted abilities and non-slot references.
+#[test]
+fn target_excludes_earlier_matches_other_and_another_instances() {
+    let main_phase = "Exile target artifact or enchantment. If you cast this spell during your main phase, you may exile up to one other target artifact or enchantment.";
+    assert!(!target_excludes_earlier(main_phase, 0));
+    assert!(target_excludes_earlier(main_phase, 1));
+    assert!(!target_excludes_earlier(main_phase, 2));
+
+    let fight = "Target creature you control fights another target creature.";
+    assert!(!target_excludes_earlier(fight, 0));
+    assert!(target_excludes_earlier(fight, 1));
+
+    let three = "Deal 1 damage to any target, 2 damage to another target, and 3 damage to a third target.";
+    assert!(!target_excludes_earlier(three, 0));
+    assert!(target_excludes_earlier(three, 1));
+    assert!(target_excludes_earlier(three, 2));
+
+    let two_others = "Until end of turn, target creature gets +3/+3, up to one other target creature gets +2/+2, and up to one other target creature gets +1/+1.";
+    assert!(!target_excludes_earlier(two_others, 0));
+    assert!(target_excludes_earlier(two_others, 1));
+    assert!(target_excludes_earlier(two_others, 2));
+
+    let mixed = "Target creature you control and up to one other target creature you control each deal damage equal to their power to target creature you don't control.";
+    assert!(!target_excludes_earlier(mixed, 0));
+    assert!(target_excludes_earlier(mixed, 1));
+    assert!(!target_excludes_earlier(mixed, 2));
+
+    // Independent "target" instances may choose the same object twice (CR 115.3).
+    let indep = "Target creature gets +2/+0 until end of turn. Target creature gains first strike until end of turn.";
+    assert!(!target_excludes_earlier(indep, 0));
+    assert!(!target_excludes_earlier(indep, 1));
+
+    // Reminder text, quoted granted abilities, non-slot "each target", line boundaries and slot 0 never trigger.
+    let escape = "Exile target card from a graveyard. Escape—{3}{B}, Exile five other cards from your graveyard. (You may cast this card from your graveyard; other target text in parens is ignored.)";
+    assert!(!target_excludes_earlier(escape, 0));
+    assert!(!target_excludes_earlier(escape, 1));
+
+    let strive = "Strive — This spell costs {G} more to cast for each target beyond the first.\nUntil end of turn, any number of target creatures each get +1/+1 and gain \"{T}: This creature fights another target creature.\"";
+    assert!(!target_excludes_earlier(strive, 0));
+    assert!(!target_excludes_earlier(strive, 1));
+
+    assert!(!target_excludes_earlier("Split second\nTarget creature gets +5/+5.", 0));
+    assert!(!target_excludes_earlier("When this creature enters, another target creature gets +1/+1.", 0));
+    assert!(!target_excludes_earlier("Choose target card in a graveyard other than a basic land card.", 0));
+}
+
+/// CR 115.5, 115.3, 601.2c: `filter_cast_targets` drops the spell itself and, when an instance says
+/// "other"/"another", drops targets already chosen for earlier instances (leaving an optional second
+/// target unasked when no candidate remains).
+#[test]
+fn filter_cast_targets_drops_self_and_earlier_other_targets() {
+    let spell = dealt_ref(0, 0x0d);
+    let a = dealt_ref(0, 0x02);
+    let b = dealt_ref(1, 0x0b);
+
+    // CR 115.5: the spell itself is dropped from its own target list.
+    assert_eq!(filter_cast_targets(&[Some(a), Some(spell), Some(b)], Some(spell), &[], false), vec![true, false, true]);
+    // Unencodable `None` candidates stay for F4; `None` / `REF_NONE` self_ref drops nothing.
+    assert_eq!(filter_cast_targets(&[Some(a), None], Some(spell), &[], false), vec![true, true]);
+    assert_eq!(filter_cast_targets(&[Some(a), Some(spell)], Some(canon::REF_NONE), &[], false), vec![true, true]);
+
+    // CR 115.3, 601.2c: "other target" drops earlier chosen object and player targets; independent target keeps them.
+    let p1 = seat_ref(1);
+    assert_eq!(filter_cast_targets(&[Some(a), Some(b)], Some(spell), &[a], true), vec![false, true]);
+    assert_eq!(filter_cast_targets(&[Some(a), Some(b)], Some(spell), &[a], false), vec![true, true]);
+    assert_eq!(filter_cast_targets(&[Some(p1), Some(b)], Some(spell), &[p1], true), vec![false, true]);
+
+    // When the sole candidate was already chosen for slot 0, slot 1 ("up to one other target") has none left -> elided.
+    let keep = filter_cast_targets(&[Some(b)], Some(spell), &[b], true);
+    assert_eq!(keep, vec![false]);
+    let left: Vec<u16> = [b].into_iter().zip(keep).filter_map(|(r, k)| k.then_some(r)).collect();
+    assert!(left.is_empty());
+}
+
+#[test]
+fn station_threshold_names_the_striation_an_ability_is_printed_under() {
+    // CR 702.184a, 721.2a: the station line first, then striations; every line after a "N+ |" line belongs to it.
+    let text = "{T}: Add {B}.\nStation (Tap another Goat you control: Put charge counters on this.)\n8+ | Flying\n{1}{R}: This gets +2/+0 until end of turn.\n12+ | {B}, Pay 2 life: Draw a card.";
+    assert_eq!(station_threshold(text, 0), None, "the station line is under no striation");
+    assert_eq!(station_threshold(text, 1), Some(8), "an ability under 8+");
+    assert_eq!(station_threshold(text, 2), Some(12), "the next striation's own line");
+    assert_eq!(station_threshold(text, 3), None, "past the end");
+    let plain = "{1}, {T}: Draw a card.";
+    assert_eq!(station_threshold(plain, 0), None, "one above any striation");
 }

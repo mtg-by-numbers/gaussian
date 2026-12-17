@@ -368,3 +368,43 @@ fn lands_that_pay_leave_the_costed_creature_untapped() {
         res.trace
     );
 }
+
+#[test]
+fn a_hybrid_way_a_tap_only_set_pays_beats_an_earlier_way_only_a_sacrifice_source_pays() {
+    // `{1}{G/U}` (CR 107.4e) with a green source that sacrifices itself and two
+    // blue lands. The first way, green, is payable only with the sacrifice
+    // source, so the announce takes the second way, blue: the plan taps the two
+    // lands and keeps the source (grain rule 2; CR 601.2b, 601.2g).
+    let mut book = EdgeBook::new();
+    book.hybrid = [FlexPip::hybrid(4, 1)];
+    let res = run_book(
+        &book,
+        CARD_HYBRID,
+        &[(300, CARD_SAC), (301, CARD_ISLE), (302, CARD_ISLE)],
+        (false, true, false),
+    );
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    assert_eq!(
+        res.tapped,
+        [false, true, true],
+        "only the lands are tapped:\n{}",
+        res.trace
+    );
+}
+
+#[test]
+fn a_hybrid_with_no_tap_only_way_takes_its_first_way_and_the_sacrifice_source() {
+    // The same cast with one blue land: no way is paid without the source, so
+    // the first way, green, is taken and the source pays it.
+    let mut book = EdgeBook::new();
+    book.hybrid = [FlexPip::hybrid(4, 1)];
+    let res = run_book(
+        &book,
+        CARD_HYBRID,
+        &[(300, CARD_SAC), (301, CARD_ISLE)],
+        (false, true, false),
+    );
+    assert!(!res.stopped, "the payment must not stop:\n{}", res.trace);
+    // The source is sacrificed, not tapped, so only the land shows as tapped.
+    assert_eq!(res.tapped, [false, true], "{}", res.trace);
+}
