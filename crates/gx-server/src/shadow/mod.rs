@@ -56,6 +56,9 @@ pub trait Decider {
     fn decide_choice(&mut self, _sess: &ShadowSession, _req: &Choose, _seed: u64) -> Option<u64> {
         None
     }
+    fn decide_mulligan(&mut self, _sess: &ShadowSession, _req: &Choose, _seed: u64) -> Option<u64> {
+        None
+    }
     fn extra_stats_json(&self) -> Option<String> {
         None
     }
@@ -196,6 +199,23 @@ impl<D: Decider> ShadowPolicy<D> {
             assignments,
         }
     }
+    fn choose_mulligan(&mut self, req: &Choose, cs: &[Candidate]) -> u64 {
+        self.stats.mapped_ok += 1;
+        let sess = self.session.get_or_insert_with(|| {
+            let gs = GameStart {
+                seat: req.decision.acting_seat.clone(),
+                ..Default::default()
+            };
+            self.catalog.build_session(&gs, self.cfg.seed)
+        });
+        let dec_seed =
+            splitmix64(sess.base_seed ^ sess.decision_idx.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        sess.decision_idx += 1;
+        if let Some(cid) = self.decider.decide_mulligan(sess, req, dec_seed) {
+            return cid;
+        }
+        mulligan_pick(req, cs)
+    }
     fn choose_combat(&mut self, req: &Choose, kind: &str, dec_seed: u64) -> u64 {
         let is_block = kind == "declare_block";
         let gid = req.decision.group.as_ref().map_or(u64::MAX, |g| g.group_id);
@@ -264,8 +284,7 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             .find(|&k| !matches!(k, "finish_target_selection" | "finish_selection"))
             .unwrap_or(first.semantic.kind.as_str());
         if kind == "mulligan" {
-            self.stats.mapped_ok += 1;
-            return mulligan_pick(req, cs);
+            return self.choose_mulligan(req, cs);
         }
         if kind == "choose_starting_player" || kind == "order_pick" {
             self.stats.mapped_ok += 1;
