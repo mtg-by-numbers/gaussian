@@ -1,0 +1,49 @@
+# Two unblocked attackers deal combat damage to the same opponent at once
+# (CR 510.2): the opponent's loss of life is one event (CR 120.3a), so a
+# "whenever an opponent loses life" permanent triggers once (CR 603.2c) and
+# reads the total, 4. Life gain is the other way round (CR 119.9, lifelink is
+# per source). A loss outside damage is its own event: it triggers again.
+scenario simultaneous-combat-damage-is-one-opponent-life-loss-event
+cites 119.3
+source cr-rule 119.3
+seats 2
+format duel
+tag combat life trigger
+def "Ash Ledger" enchantment triggered opponent-loses-life "GAIN_LIFE ctx.controller, ctx.event_n; RET"
+def "Dune Runner" creature 2/2
+
+[setup]
+card p1 battlefield "Ash Ledger" as @ledger
+card p1 battlefield "Dune Runner" as @a
+card p1 battlefield "Dune Runner" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @a p2
+p1 attack @b p2
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p2 16
+events TriggerPend 1
+count p1 stack 1
+
+[actions]
+p1 pass-to p1 main2
+
+[expect]
+life p1 24
+
+[actions]
+p1 op LOSE_LIFE p2 1
+
+[expect]
+life p2 15
+events TriggerPend 2

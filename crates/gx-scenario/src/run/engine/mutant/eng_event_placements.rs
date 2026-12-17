@@ -22,6 +22,10 @@ group! {
     /// first placement's count on its object, not the batch's sum (CR 608.2h,
     /// 603.2c broken).
     CounterPlacementsSumFirstOnly,
+    /// An opponent-loses-life watcher triggers once for each source of one
+    /// batch of combat damage to that player, not once (CR 603.2c, 510.2,
+    /// 120.3a broken).
+    LifeLossTriggersPerSource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +40,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::CounterPlacementsSumFirstOnly,
         "counter-placements-sum-first-only",
     ),
+    (M::LifeLossTriggersPerSource, "life-loss-triggers-per-source"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -64,6 +69,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["608.2h"],
         &["a-counters-watcher-reads-the-sum-of-two-placements-on-its-object"],
     ),
+    (
+        M::LifeLossTriggersPerSource,
+        &["119.3"],
+        &["simultaneous-combat-damage-is-one-opponent-life-loss-event"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -72,4 +82,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SecondPlacementDropped, "gx-core::exec::seat_ops"),
     (M::CounterPlacementsTriggerEach, "gx-core::trigger::observe"),
     (M::CounterPlacementsSumFirstOnly, "gx-core::trigger::observe"),
+    (M::LifeLossTriggersPerSource, "gx-core::trigger::dmgtrig"),
 ];
