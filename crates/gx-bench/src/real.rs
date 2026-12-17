@@ -540,7 +540,7 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn has_retain_mana(&self) -> bool { self.players.retains() }
     #[rustfmt::skip]
-    fn has_flash_for(&self) -> bool { self.players.flash() }
+    fn has_flash_for(&self) -> bool { self.players.flash() || self.rare.turn_rules }
     fn player_rules(&self, card: u16, f: u8) -> &[gx_prog::player_rule::PlayerRule] {
         self.player_rules_of(self.dfc.row_of(card, f))
     }

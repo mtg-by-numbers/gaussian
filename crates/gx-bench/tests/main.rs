@@ -99,6 +99,7 @@ files! {
     real_tokens = "real_tokens.rs",
     real_trigger_mana = "real_trigger_mana.rs",
     real_trigger_restricted_mana = "real_trigger_restricted_mana.rs",
+    real_turn_flash = "real_turn_flash.rs",
     real_ward = "real_ward.rs",
     real_watches = "real_watches.rs",
     real_wiring = "real_wiring.rs",

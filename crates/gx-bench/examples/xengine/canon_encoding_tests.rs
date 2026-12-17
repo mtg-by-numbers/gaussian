@@ -758,9 +758,10 @@ fn bounced_commander_replacement_poses_yes_and_no() {
     }
 }
 
-/// Item 3 guard: non-commander `Topic::Replacement` choices still stop as unencodable.
+/// Item 3 guard: optional non-commander `Topic::Replacement` choices pose
+/// `kind::REPLACE` (`REPLACE` / `DONE`, CR 614.1, 616.1) instead of stopping.
 #[test]
-fn non_commander_replacement_still_stops_unencodable() {
+fn non_commander_optional_replacement_poses_replace_and_done() {
     let book = EncBook::new();
     let s0_main = vec![repl_stub::MAY_ENTER; 20];
     let other_main = vec![CARD_FILLER; 20];
@@ -771,18 +772,14 @@ fn non_commander_replacement_still_stops_unencodable() {
     let mut x = Box::new(Scratch::ZERO);
     let cfg = trace_cfg(&seats, 400, false);
     let out = play_canon(&mut g, &mut d, &mut x, &book, &cfg, None).expect("play");
-    let has_repl_stop = out.trace_lines.lines().any(|l| {
-        matches!(
-            parse_line(l),
-            Ok(Record::Exception(e))
-                if e.class == ExceptionClass::Unencodable && e.detail.starts_with("replacement")
-        )
+    let has_replace = out
+        .trace_lines
+        .lines()
+        .any(|l| matches!(parse_line(l), Ok(Record::Decision(r)) if r.kind == kind::REPLACE));
+    let has_unenc = out.trace_lines.lines().any(|l| {
+        matches!(parse_line(l), Ok(Record::Exception(e)) if e.class == ExceptionClass::Unencodable)
     });
-    assert!(
-        has_repl_stop,
-        "non-commander replacement choice must still stop unencodable, trace:\n{}",
-        out.trace_lines
-    );
+    assert!(has_replace && !has_unenc, "trace:\n{}", out.trace_lines);
 }
 
 #[path = "canon_may_tests.rs"]

@@ -122,11 +122,13 @@
 //! affected object or player in `b` (a seat ref for a player, the object's ref, the creating seat
 //! for an object the event creates, `REF_NONE` when the event affects nothing), so the options come
 //! in ascending source ref. After the chosen effect applies, the effects that still apply to the
-//! modified event (CR 616.1f) are posed again, and a lone one is elided (rule 3). Its `purpose` is
-//! `0`. Two regeneration shields of one source (CR 701.19a) are one option: whichever is used up,
-//! the same is left. Two other applicable effects of one source and an optional effect's decline (CR
-//! 614.1) have no form yet: the adapter stops with `X unencodable`. The commander's return (CR
-//! 903.9a) stays the `YES` / `NO` choose.
+//! modified event (CR 616.1f) are posed again, and a lone mandatory one is elided (rule 3). Its
+//! `purpose` is `0`. When every applicable effect is optional (CR 614.1, 702.52a, 121.6), one more
+//! option `DONE` (`act::DONE`, sorting after every `REPLACE`) declines all of them so none applies
+//! to the event; a lone optional effect is posed as `REPLACE` and `DONE`. Two regeneration shields
+//! of one source (CR 701.19a) are one option: whichever is used up, the same is left. Two other
+//! applicable effects of one source have no form yet: the adapter stops with `X unencodable`. The
+//! commander's return (CR 903.9a) stays the `YES` / `NO` choose.
 //!
 //! Nothing is asked, and the lowest-numbered effect applies, when two or more effects are left after
 //! CR 616.1a-d and either (a) each prevents all of the event's damage and does nothing else, none
