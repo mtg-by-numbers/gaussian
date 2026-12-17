@@ -1,52 +1,19 @@
 //! The restriction classes a cast or activation's mana payment admits
 //! (CR 106.6, 106.6a, 602.2b, 702.73a, 708.2a), for `canon_mana.rs`.
+//! The masks are gx-core's own (`control::admit::{spell_mask, ability_mask}`), never a copy.
 
 use std::mem::offset_of;
 
 use gx_core::control::{Decision, FrameKind, activate, admit, frame_at};
 use gx_state::event::EmitStore;
-use gx_state::event::emit::cast_as;
 use gx_state::store::ObjRef;
 use gx_state::store::d05_cast_resolve::CastFrame;
-use gx_state::zone::{self, status};
+use gx_state::zone;
 use gx_view::ce::part::Program;
-use gx_view::chars::{self, ch_flag, kw};
+use gx_view::chars;
 use gx_view::derive::Buffer;
 
 use super::CanonSession;
-
-/// Mirrors `gx_core::control::admit::mask_with`, adding changeling creature
-/// subtype classes when `all_creature` is true (CR 702.73a, 106.6).
-fn mask_with<P: Program>(
-    book: &P,
-    (spell, ability): (Option<u16>, Option<u16>),
-    on_bf: bool,
-    subs: &[u16],
-    all: bool,
-) -> u128 {
-    let list = book.mana_subtypes();
-    let mut out = match (spell, ability) {
-        (Some(t), _) => admit::mask(Some(t), None, subs, list),
-        (_, Some(t)) => admit::mask_ability(t, on_bf, subs, list),
-        _ => 0,
-    };
-    if !all || (spell.is_none() && ability.is_none()) {
-        return out;
-    }
-    for (k, &e) in list.iter().take(64).enumerate() {
-        let id = admit::entry_id(e);
-        if id != 0
-            && book.is_creature_subtype(id)
-            && spell.map_or_else(
-                || (on_bf || admit::entry_any_zone(e)) && admit::entry_pays_ability(e),
-                |t| admit::entry_admits(e, t),
-            )
-        {
-            out |= 1u128 << (64 + k as u32);
-        }
-    }
-    out
-}
 
 impl<P: Program> CanonSession<'_, P> {
     /// Matches `gx_core::control::admit::admit_slow`: handles `FrameKind::Cast`
@@ -82,17 +49,8 @@ impl<P: Program> CanonSession<'_, P> {
                 else {
                     return 0;
                 };
-                if sl.status & status::FACE_DOWN != 0 || sl.cast_as == cast_as::FACE_DOWN {
-                    let t = self.book.face_down(sl.down).types;
-                    return admit::mask(Some(t), None, &[], self.book.mana_subtypes());
-                }
-                let f = self.book.face(sl.card, sl.face);
-                let subs = self.book.subtypes(sl.card, sl.face);
-                let all = chars::get(&self.d.view(), usize::from(slot))
-                    .map_or(f.keywords & kw::CHANGELING != 0, |e| {
-                        e.flags & ch_flag::ALL_CREATURE_TYPES != 0
-                    });
-                mask_with(self.book, (Some(f.types), None), true, &subs, all)
+                let entry = chars::get(&self.d.view(), usize::from(slot));
+                admit::spell_mask(self.book, &sl, entry.as_ref()).unwrap_or(0)
             }
             FrameKind::Activate if !cost_only => {
                 let on_bf = {
@@ -104,11 +62,13 @@ impl<P: Program> CanonSession<'_, P> {
                 let Some(e) = chars::get(&self.d.view(), usize::from(slot)) else {
                     return 0;
                 };
-                let all = e.flags & ch_flag::ALL_CREATURE_TYPES != 0;
-                let subs = chars::subtypes(self.book, &e);
-                mask_with(self.book, (None, Some(chars::types(&e))), on_bf, &subs, all)
+                admit::ability_mask(self.book, &e, on_bf).unwrap_or(0)
             }
             _ => 0,
         }
     }
 }
+
+#[cfg(test)]
+#[path = "canon_mana_admit_tests.rs"]
+mod tests;

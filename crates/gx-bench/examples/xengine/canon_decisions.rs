@@ -46,7 +46,7 @@ use super::{Cand, CanonKind, CanonSession};
 type BlockerRow = (u16, u16, u16, u32, u32);
 
 impl<P: Program> CanonSession<'_, P> {
-    fn attacker_slot_of_row(&mut self, row: u32) -> Option<u16> {
+    pub(super) fn attacker_slot_of_row(&mut self, row: u32) -> Option<u16> {
         let r = EmitStore::regions(self.g);
         let rows = combat::rows(&*r.combat);
         let c = r.combatants.get(..rows)?.get(row as usize)?;
@@ -334,6 +334,10 @@ impl<P: Program> CanonSession<'_, P> {
             && let Some((r, owner)) = self.refs.ref_and_owner_of_objref(self.g, o)
         {
             pack(a, r, 0, 0, owner_flag(owner))
+        } else if let Some((act::ORDER, _)) = act_opt {
+            // A command-zone source (the monarch marker, a dungeon, an emblem) takes no ref (canon.rs): `REF_NONE`, no owner
+            // flag, as its candidate in the order row reads.
+            pack(act::ORDER, REF_NONE, 0, 0, owner_flag(None))
         } else {
             0
         }

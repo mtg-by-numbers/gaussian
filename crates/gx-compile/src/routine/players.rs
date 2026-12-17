@@ -29,6 +29,7 @@
 //! batch is not an op of the loop: every seat the loop visits is shuffled
 //! once, after `BATCH_CLOSE` (CR 701.24a; exec `NeedsFlush`).
 
+use super::choose_among::map as map_lists;
 use super::{Compiled, Text, filter_ref, line as effect};
 use crate::filter::{self, Refusal, Site, Subtypes};
 use gx_ir::arith::Expr;
@@ -299,7 +300,7 @@ fn bind(e: &Effect, k: u8, r: u8) -> Effect {
         Effect::MayElse(a) => Effect::MayElse(two(a)),
         Effect::MayByElse(p, a) => Effect::MayByElse(player(p, k, r), two(a)),
         Effect::GainControlThen(p, o, v) => Effect::GainControlThen(player(p, k, r), *o, all(v)),
-        Effect::ChooseAmong(a) => Effect::ChooseAmong(a.iter().map(|v| all(v)).collect()),
+        Effect::ChooseAmong(_) | Effect::ChooseSubset(_) => map_lists(e, |x| bind(x, k, r)),
         Effect::DamageFrom { source, to, amount } => Effect::DamageFrom {
             source: *source,
             to: bind_recipient(to, k, r),
