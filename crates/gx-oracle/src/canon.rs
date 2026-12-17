@@ -172,6 +172,9 @@
 //!    such source once (CR 601.2g-h). "Untapped sources" includes a permanent
 //!    that the same cost will sacrifice: its mana ability may be activated
 //!    before costs are paid (CR 601.2g before 601.2h; 602.2b).
+//!    A hybrid pip (CR 107.4e) takes its first listed way that a set without a source that
+//!    sacrifices itself pays, with the pips settled before it; if no way is paid so, its first
+//!    listed way (CR 601.2b, 601.2g).
 //!    Where a mana ability's cost in a payment takes other objects (a sacrifice, a tap, a card
 //!    discarded or exiled), the adapter chooses them and records no decision: one at a time, the
 //!    lowest ref that fits and is no source this payment has still to activate (the ability's own
