@@ -1,0 +1,50 @@
+# A real land (Oracle id fb0c0426-f1a6-4e52-9242-627786d3119a) has a {5}, {T}
+# token-creating ability whose cost is reduced by one generic for each Vampire
+# its activator controls (CR 601.2f, 118.7, 602.2b). With four generic mana in
+# the pool and no Vampire controlled, the ability is not offered; with one
+# Vampire on the battlefield, the locked cost is {4}, so the ability is offered
+# and pays all four mana to create a Blood artifact token.
+scenario a-real-land-activation-costs-one-less-for-each-vampire
+cites 602.2b 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag activate cost oracle
+def "Blood Manor" oracle fb0c0426-f1a6-4e52-9242-627786d3119a
+def "Nightfang" oracle 1adcf587-9035-4299-a2bd-62f805fdd897
+
+[setup]
+card p1 battlefield "Blood Manor" as @manor
+card p1 battlefield "Nightfang" as @vamp
+card p2 battlefield "Nightfang" as @opp_vamp
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+mana p1 {4}
+
+# With the controller's Vampire phased out (the opponent's never counts), {5}
+# stays locked and {4} is not enough.
+[actions]
+p1 op PHASE_OUT @vamp
+
+[expect]
+phased-out @vamp
+not-offered activate @manor 6
+
+# With one Vampire controlled, {5} becomes {4}, which the pool pays.
+[actions]
+p1 op PHASE_IN @vamp
+
+[expect]
+offered activate @manor 6
+
+[actions]
+p1 activate @manor ability 6
+p1 pass
+p2 pass
+
+[expect]
+tapped @manor
+pool p1 0
+tokens p1 1 artifact

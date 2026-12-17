@@ -37,12 +37,11 @@
 //! lowering's refusal: this lane answers only a limits node that carries a
 //! condition or a modifier.
 
-use super::super::ability::{announcement, body, cost};
 use super::super::filter::{comparison, filter, number, scope};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{Refusal, args, empty, kind, null, shape};
-use gx_ir::ability::{Ability, ActCond, Limits};
+use gx_ir::ability::{ActCond, Limits};
 use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::cost::CostPart;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Relation, Zone};
@@ -61,7 +60,6 @@ pub const KINDS: &[&str] = &[
 /// This lane's hooks: each set hook is asked before the shared lowering,
 /// and its `None` leaves today's lowering and refusal.
 pub const HOOKS: Hooks = Hooks {
-    ability: Some(ability),
     limits: Some(limits),
     exempt: Some(exempt),
     ..Hooks::NONE
@@ -118,54 +116,40 @@ fn count(n: Option<i64>) -> Result<u8, Refusal> {
         .ok_or_else(|| shape("activation limits"))
 }
 
-/// One ability (CR 602.5): only the activated-ability node whose `limits`
-/// carry a modifier, which the shared lowering refuses. Every other node,
-/// and an activated ability without a modifier, is the shared lowering's.
-fn ability(a: &Value) -> Answer<Ability> {
-    if kind(a) != Some("Activated") {
-        return None;
+/// An activated ability's [`Limits`] and any generic cost reduction carried by
+/// its `limits.modifiers` (CR 602.5, 601.2f, 118.7).
+///
+/// Every activated ability — bare, wrapped in `WithPresentation` (CR 207.2c),
+/// or `Equip` — lowers its limits here so a cost-reduction modifier is never
+/// silently dropped.
+pub(crate) fn activated_limits(l: Option<&Value>) -> Result<(Limits, Option<CostPart>), Refusal> {
+    let lv = l.unwrap_or(&Value::Null);
+    let mods = field(lv, "modifiers");
+    if empty(Some(mods)) {
+        return Ok((crate::lower::ability::limits(l)?, None));
     }
-    let x = args(a);
-    let mods = field(field(x, "limits"), "modifiers");
-    if mods.arr().is_none_or(<[_]>::is_empty) {
-        return None;
-    }
-    Some(activated(x, mods))
-}
-
-/// The activated ability `x`, with the reduction [`reduce`] writes pushed
-/// after every other cost part (so no body part index moves).
-fn activated(x: &Value, mods: &Value) -> Result<Ability, Refusal> {
-    // Crew is an activated ability like any other (CR 702.122a).
-    let origin = field(x, "origin").str();
-    if !matches!(origin, Some("Ordinary" | "Crew")) {
-        return Err(format!("ActivationOrigin::{}", origin.unwrap_or("?")));
-    }
-    let mut c = cost(field(x, "cost"))?;
-    if let Some(part) = reduce(mods)? {
-        c.parts.push(part);
-    }
-    Ok(Ability::Activated {
-        cost: c,
-        limits: limits_node(x.get("limits"))?,
-        body: body(x.get("body"), announcement(x.get("announcement"))?)?,
-    })
+    let red = reduce(mods)?;
+    let lim = limits_node(l, true)?;
+    // Wrong lowering (scenario mutant `ActivationReductionDropped`, CR 601.2f,
+    // 118.7): the generic cost reduction is dropped, so the full cost is locked.
+    let red = red.filter(|_| !crate::toggle::on("activation-reduction-dropped"));
+    Ok((lim, red))
 }
 
 /// An activated ability's [`Limits`] (CR 602.5) when it carries a `condition`
-/// or a `modifiers` list: the two timing booleans, the condition through
-/// [`cond`], and the modifier through [`reduce`] (which [`activated`] reads
-/// for the cost part). A null limits node is the shared lowering's.
+/// or a `modifiers` list: callers that cannot attach a reduced [`CostPart`]
+/// (anything bypassing [`activated_limits`]) refuse a cost-reduction modifier
+/// rather than silently dropping it. A null limits node is the shared lowering's.
 fn limits(l: &Value) -> Answer<Limits> {
     if null(l.get("condition")) && empty(l.get("modifiers")) {
         return None;
     }
-    Some(limits_node(Some(l)))
+    Some(limits_node(Some(l), false))
 }
 
 /// [`limits`] on the node itself: the shared refusal for every limit this
 /// lane does not lower.
-fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
+fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal> {
     let l = l.unwrap_or(&Value::Null);
     let any_player = crate::lower::activators::any_player(l)?;
     let once = crate::lower::activators::once(l)?;
@@ -203,9 +187,11 @@ fn limits_node(l: Option<&Value>) -> Result<Limits, Refusal> {
     // 602.1b, 602.5): the condition is dropped, so the ability is offered
     // whenever its cost can be paid.
     let cond = cond.filter(|_| !crate::toggle::on("activation-restriction-dropped"));
-    // The modifier is the cost part's (`reduce`, CR 601.2f): a reduction
-    // this lane lowers, else the named refusal.
-    reduce(field(l, "modifiers"))?;
+    // The modifier is the cost part's (`reduce`, CR 601.2f): refuse it unless
+    // the caller (`activated_limits`) consumed the returned `CostPart`.
+    if reduce(field(l, "modifiers"))?.is_some() && !allow_reduce {
+        return Err(refused());
+    }
     Ok(Limits {
         sorcery: matches!(l.get("sorcery"), Some(Value::Bool(true))),
         once_each_turn: matches!(l.get("once_each_turn"), Some(Value::Bool(true))),
