@@ -273,6 +273,8 @@ fn cost_of(game: &Game, o: &ActionOption) -> Option<ManaCost> {
                 (WAY_BACK_FACE, _) => def.back.map(|b| b.cost),
                 (WAY_PROTOTYPE, _) => def.prototype.as_ref().map(|p| p.cost),
                 (WAY_OVERLOAD, _) => def.overload,
+                // Bestow is an alternative cost (CR 702.103a, 118.9): the definition's bestow cost, with its bestowed face.
+                (WAY_BESTOW, _) => def.bestow.map(|_| def.bestow_cost),
                 (WAY_SPLIT_LEFT, Some((left, _))) => Some(left.cost),
                 (WAY_SPLIT_RIGHT, Some((_, right))) => Some(right.cost),
                 (way, _) => def.ways.get(way as usize - 1).map(|w| w.cost.mana).or_else(|| def.inset_face(way).map(|f| f.cost)),
