@@ -3230,6 +3230,14 @@ impl Canon {
             RequestKind::DiscardToHandSize { .. } => self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request)),
             // Collect evidence (CR 701.59a): gaussian's pick list of graveyard cards, `DONE` once their mana values reach N.
             RequestKind::CollectEvidence { .. } => self.native_unless(game, p, request, st, |c| c.picks(game, me, 0, request)),
+            // A cost that removes counters from among permanents (CR 601.2h, 602.2b): gaussian's pick list of the permanents.
+            RequestKind::RemoveCounters { pools, total, .. } => {
+                let purpose = if p.paying.is_some() { self.paying_purpose(game, p) } else { 0 };
+                self.follow(game);
+                let held: Vec<((u16, Option<u8>), u32)> = pools.iter().map(|pl| ((self.r(Some(pl.object)), owner_of(game, pl.object)), pl.count)).collect();
+                let taken = pick_counter_pools(&mut self.sess, me.0, purpose, &held, *total, &at(game));
+                Answer::Counters(pools.iter().zip(taken).filter(|&(_, n)| n > 0).map(|(pl, n)| (pl.object, pl.kind, n)).collect())
+            }
             RequestKind::TapForPower { source, .. } => {
                 let purpose = self.asked_purpose(game, p, *source);
                 self.native_unless(game, p, request, st, |c| c.picks(game, me, purpose, request))
