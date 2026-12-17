@@ -421,6 +421,11 @@ fn fixed_choose_and_order(out: &mut Vec<PolicyRow>) {
         vec![o0, o1, o2],
     ));
     out.push(p_row("fixed", true, ch_cx, kind::ORDER, 0, vec![o1, o2]));
+    // Three instances of one ability of one source (grain rule 6): x runs 0, 1, 2
+    // in the ascending ref of the object each instance's event names.
+    let o3 = pack(act::ORDER, dealt_ref(1, 3), 0, 2, owner_flag(Some(1)));
+    out.push(p_row("fixed", true, ch_cx, kind::ORDER, 0, vec![o1, o2, o3]));
+    out.push(p_row("fixed", true, ch_cx, kind::ORDER, 0, vec![o2, o3]));
 }
 
 fn random_cases(out: &mut Vec<PolicyRow>) {

@@ -2193,6 +2193,16 @@ pub fn printed_line(card: &str, ability: &str) -> usize {
     })
 }
 
+/// The order trigger `0..places.len()` are numbered in before `order_occurrences` counts them (`canon.rs` grain rule 6,
+/// CR 603.3b, 603.2): by place among the source's triggers, then by the ref of the object the trigger's event names
+/// (`subjects`, 0 for none), then by event order, which is the index. One source's instances of one printed ability so
+/// get the same index gaussian gives them, whichever way the engine lists them.
+pub fn order_by_event_ref(places: &[usize], subjects: &[u16]) -> Vec<u32> {
+    let mut left: Vec<u32> = (0..places.len() as u32).collect();
+    left.sort_by_key(|&i| (places[i as usize], subjects.get(i as usize).copied().unwrap_or(0), i));
+    left
+}
+
 /// Each still-unplaced trigger's occurrence among the same source's triggers in `left` (CR 603.3b), counted
 /// from 0 in `left` order: `refs[i]` is trigger `i`'s source ref, `left` the indexes not yet placed. gaussian
 /// renumbers from 0 at every `ORDER` decision, so this is recomputed after each placement.
