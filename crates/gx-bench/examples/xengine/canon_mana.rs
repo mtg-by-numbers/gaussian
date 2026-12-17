@@ -40,7 +40,7 @@ use gx_view::derive::Buffer;
 
 use super::CanonSession;
 pub(in crate::canon_adapter) use life::never_paid;
-use life::{LifeBudget, life_cost};
+use life::{LifeBudget, leaves_self, life_cost};
 use multi::{Multi, SlotYield, best_over};
 use objects::object_cost;
 use slot::SlotMech;
@@ -141,12 +141,10 @@ fn tap_only(ab: &Ability<'_>, sacrifice: bool) -> bool {
     ab.mana
         && (ab.tap
             || life_cost(ab) > 0
-            || (sacrifice && ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF)))
+            || (sacrifice && ab.costs.iter().any(|l| leaves_self(l.kind))))
         && ab.cost == [0; 8]
         && ab.costs.iter().all(|l| {
-            l.kind == leg::LIFE
-                || never_paid(l.kind)
-                || (sacrifice && l.kind == leg::SACRIFICE_SELF)
+            l.kind == leg::LIFE || never_paid(l.kind) || (sacrifice && leaves_self(l.kind))
         })
 }
 
