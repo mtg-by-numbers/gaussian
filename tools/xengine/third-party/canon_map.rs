@@ -20,7 +20,7 @@ use crate::canon::{
     unpack,
 };
 use crate::trace::{
-    CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PermChars, ProjectionBytesRec,
+    CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PermChars, PoolRec, ProjectionBytesRec,
     ViewMode, chars_byte_len, chars_bytes, chars_hash,
 };
 
@@ -2097,6 +2097,18 @@ impl Session {
         let n = p.bytes(&mut bytes);
         let mut line = String::new();
         let _ = ProjectionBytesRec { game: self.game, k: self.k, bytes: &bytes[..n] }.write(&mut line);
+        self.push(&line, false);
+    }
+
+    /// The verbose `Y` record of a sync point at the current `k` (#6039): each seat's mana pool, one field per seat in
+    /// seat order, in the `M` record's `pool` encoding (`pool_field`). Side data, never in the rolling digest; nothing
+    /// unless [`Self::verbose`] (gaussian's `emit_pools` writes the same `Y` after its `P`).
+    pub fn pools(&mut self, pools: &str) {
+        if !self.verbose {
+            return;
+        }
+        let mut line = String::new();
+        let _ = PoolRec { game: self.game, k: self.k, pools }.write(&mut line);
         self.push(&line, false);
     }
 
