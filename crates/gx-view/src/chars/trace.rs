@@ -15,8 +15,10 @@
 //! Design: [06-layers.md](../../../../docs/hld/06-layers.md); module map row in
 //! [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
+use crate::ce;
 use crate::ce::part::Op;
 use crate::derive::{self, Buffer, DeriveError, Program, Refresh, Source, Work};
+use gx_state::store::d06_layers::ChEntry;
 
 /// One layer-6 entry the walk applied.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,6 +45,43 @@ impl L6Step {
             reaches,
             ts,
         }
+    }
+}
+
+/// Runs the walk a from-zero refresh runs over the work buffers without
+/// committing: no `chars` byte, no dirty bit and no generation moves. The full
+/// seed puts every slot below `derived`'s mark in R, so nothing the walk reads
+/// is a committed entry of a slot the seed left alone. With `face_up`, that
+/// slot is re-seeded without `status::FACE_DOWN` (CR 702.37e, 702.168d, 708.8).
+fn probe_walk(
+    r: &mut Refresh<'_, '_, '_>,
+    face_up: Option<usize>,
+    visit: Option<(usize, &mut dyn FnMut(L6Step))>,
+) -> Result<(), DeriveError> {
+    let n_entries = ce::count_raw(r.parts.ce_orders);
+    if let Some(n) = r.work.grants.first_mut() {
+        *n = 0;
+    }
+    let seeded = super::seed(r, Some(super::Reach::All));
+    if !seeded.nonempty {
+        return Ok(());
+    }
+    let words = r.parts.dr.s / 32;
+    let hi = r.parts.dr.high();
+    let r_words = words.min(hi.div_ceil(32));
+    super::seed_walk(r, n_entries, r_words, hi);
+    if let Some(si) = face_up
+        && let Some(x) = r.work.walk.get_mut(si)
+    {
+        let sizes = super::base::sizes_live(r.facts, r.prog);
+        super::base::write_base_face_up(r.facts, r.prog, si, sizes, x);
+    }
+    if n_entries != 0 {
+        r.work.started.fill(0);
+    }
+    match visit {
+        Some((t, v)) => super::walk_layers(r, n_entries, words, r_words, &[], Some((t, v))),
+        None => super::walk_layers(r, n_entries, words, r_words, &[], None),
     }
 }
 
@@ -82,7 +121,49 @@ where
         take_seat: 0,
         take_slot: 0,
     };
-    super::trace_walk(&mut r, target, visit)
+    probe_walk(&mut r, None, Some((target, visit)))
+}
+
+/// The characteristics slot `target` would have if it were face up (CR 702.37e,
+/// 702.168d, 708.8), after every continuous effect that would apply to it
+/// across layers 1 through 7.
+///
+/// `chars` is pulled first, so the walk reads current `ce`. The walk then
+/// restarts from zero over the caller's work buffers with `target` seeded
+/// without `status::FACE_DOWN`; it commits nothing (no `chars` byte, no dirty
+/// bit, no generation), so the caller's view stays current.
+pub fn face_up<G, D, P, W>(
+    g: &G,
+    d: &mut D,
+    p: &P,
+    w: &mut W,
+    target: usize,
+) -> Result<Option<ChEntry>, DeriveError>
+where
+    G: Source + ?Sized,
+    D: Buffer + ?Sized,
+    P: Program,
+    W: Work + ?Sized,
+{
+    super::pull(g, d, p, w)?;
+    let facts = g.facts();
+    let mut parts = d.parts();
+    if target >= parts.dr.high() {
+        return Ok(None);
+    }
+    let prog: &dyn Program = p;
+    let mut work = w.walk_parts();
+    let mut r = Refresh {
+        facts: &facts,
+        parts: &mut parts,
+        prog,
+        work: &mut work,
+        full: true,
+        take_seat: 0,
+        take_slot: 0,
+    };
+    probe_walk(&mut r, Some(target), None)?;
+    Ok(r.work.walk.get(target).copied())
 }
 
 /// Whether `chars` and `ce` hold a layer-6 entry the walk would report: with
