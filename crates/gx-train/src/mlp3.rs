@@ -9,6 +9,7 @@
 
 pub mod bwd;
 pub mod export;
+pub mod fit;
 pub mod fwd;
 pub mod input;
 pub mod param;
@@ -16,6 +17,7 @@ pub mod quant;
 
 pub use bwd::loss_grad;
 pub use export::{export_gxnet2, front_for, load};
+pub use fit::{Mlp3Epoch, Mlp3Report, Mlp3Settings, evaluate_parallel, fit, fit_from, report};
 pub use fwd::{Mlp3Loss, Mlp3Work, forward};
 pub use input::{Mlp3Input, Mlp3InputScratch, Mlp3Target, encode_data_sample};
 pub use param::{Mlp3Layout, Mlp3Params};
