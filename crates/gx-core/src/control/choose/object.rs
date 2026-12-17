@@ -175,9 +175,16 @@ fn asked<G: EmitStore>(g: &mut G, sources: bool, field: u8) -> [u64; SLOT_WORDS 
             .for_each(|(i, _)| note(i));
         // CR 609.7a: any object an object on the stack refers to, even one
         // that has left the zone it was in.
-        super::mixed::referred(r.slots, r.n)
-            .filter(|&i| i < r.slots.len())
-            .for_each(&mut note);
+        let refs = super::mixed::Refs {
+            slots: r.slots,
+            targets: r.targets,
+            shields: r.shields,
+            shields_free: r.shields_free,
+            delayed: r.delayed,
+            delayed_free: r.delayed_free,
+            n: r.n,
+        };
+        super::mixed::referred(&refs).for_each(&mut note);
     } else {
         let held = zone::segment(r.order, r.zones, r.index, field);
         held.iter().for_each(|&i| note(usize::from(i)));
