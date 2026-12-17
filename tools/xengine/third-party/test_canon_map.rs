@@ -2189,3 +2189,15 @@ fn a_static_free_hand_permission_is_the_first_alternative_cost() {
     assert!(!grants_free_hand_cast("When this enters, you may cast a spell from your hand without paying its mana cost."));
     assert!(!grants_free_hand_cast("You may cast spells from your graveyard by paying life."));
 }
+
+#[test]
+fn station_threshold_names_the_striation_an_ability_is_printed_under() {
+    // CR 702.184a, 721.2a: the station line first, then striations; every line after a "N+ |" line belongs to it.
+    let text = "{T}: Add {B}.\nStation (Tap another Goat you control: Put charge counters on this.)\n8+ | Flying\n{1}{R}: This gets +2/+0 until end of turn.\n12+ | {B}, Pay 2 life: Draw a card.";
+    assert_eq!(station_threshold(text, 0), None, "the station line is under no striation");
+    assert_eq!(station_threshold(text, 1), Some(8), "an ability under 8+");
+    assert_eq!(station_threshold(text, 2), Some(12), "the next striation's own line");
+    assert_eq!(station_threshold(text, 3), None, "past the end");
+    let plain = "{1}, {T}: Draw a card.";
+    assert_eq!(station_threshold(plain, 0), None, "one above any striation");
+}
