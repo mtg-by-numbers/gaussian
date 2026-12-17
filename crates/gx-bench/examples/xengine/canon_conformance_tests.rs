@@ -7,7 +7,7 @@
 
 use gx_bench::transition::n4::{Dv, St};
 use gx_compile::layout::types;
-use gx_core::control::{Ctx, DecisionKind, Env, Outcome, activate, cast};
+use gx_core::control::{Ctx, DecisionKind, Env, Outcome, activate, cast, combat};
 use gx_core::legal::operand::{Action, decode};
 use gx_core::legal::{class, code};
 use gx_oracle::canon::{StartGame, act, kind, owner_flag, pack};
@@ -144,6 +144,7 @@ const CARD_HOST: u16 = 12;
 const CARD_SPLICE: u16 = 13;
 const CARD_CONVOKE: u16 = 14;
 const CARD_FILLER: u16 = 15;
+const CARD_BANDER: u16 = 16;
 
 struct CostPickBook {
     ret: [Op; 1],
@@ -172,13 +173,15 @@ impl CostPickBook {
 
 impl Program for CostPickBook {
     fn face(&self, c: u16, _: u8) -> Face {
-        let (t, p) = match c {
-            CARD_VEHICLE | CARD_FILLER => (types::ARTIFACT, 0),
-            CARD_PILOT => (types::CREATURE, 2),
-            _ => (types::INSTANT, 0),
+        let (t, p, kw) = match c {
+            CARD_VEHICLE | CARD_FILLER => (types::ARTIFACT, 0, 0),
+            CARD_PILOT => (types::CREATURE, 2, 0),
+            CARD_BANDER => (types::CREATURE, 2, combat::kw::BANDING),
+            _ => (types::INSTANT, 0, 0),
         };
         Face {
             types: t,
+            keywords: kw,
             power: p,
             toughness: p,
             name: u32::from(c),
@@ -519,4 +522,185 @@ fn cast_choose_pick_lists_carry_cast_purpose() {
         panic!("expected convoke Choose pick list");
     };
     assert_eq!(sess.purpose_of(&pick_d), want_purpose);
+}
+
+fn advance_to_band_choice<P: Program>(
+    sess: &mut CanonSession<'_, P>,
+    mut o: Outcome,
+    attackers: &[u16],
+) -> gx_core::control::Decision {
+    let mut ordered = attackers.to_vec();
+    ordered.sort_unstable();
+    o = sess.keep_all_mulligans(o).expect("mulligans");
+    let mut buf = [0u32; 1024];
+    for _ in 0..200 {
+        let Outcome::Decision(dec) = o else {
+            panic!("game ended before DeclareAttackers: {o:?}");
+        };
+        if dec.kind == DecisionKind::DeclareAttackers && dec.seat == 0 {
+            let mut cur = dec;
+            for &sl in &ordered {
+                let n = sess.list_codes(&cur, &mut buf);
+                let want = code(class::ATTACK, combat::operand(sl, 1));
+                let idx = buf[..n]
+                    .iter()
+                    .position(|&c| c == want)
+                    .unwrap_or_else(|| panic!("slot {sl} attack not listed"));
+                let Outcome::Decision(next) = sess.apply_native(&cur, idx as u16).expect("attack")
+                else {
+                    panic!("expected next DeclareAttackers decision");
+                };
+                cur = next;
+            }
+            if cur.kind == DecisionKind::DeclareAttackers {
+                let n = sess.list_codes(&cur, &mut buf);
+                let done = buf[..n]
+                    .iter()
+                    .position(|&c| matches!(decode(c), Action::Done))
+                    .expect("DONE in DeclareAttackers");
+                let Outcome::Decision(band_d) = sess.apply_native(&cur, done as u16).expect("done")
+                else {
+                    panic!("expected band Choose decision");
+                };
+                cur = band_d;
+            }
+            assert_eq!(cur.kind, DecisionKind::Choose);
+            return cur;
+        }
+        let n = sess.list_codes(&dec, &mut buf);
+        let pass = buf[..n]
+            .iter()
+            .position(|&c| matches!(decode(c), Action::Pass))
+            .unwrap_or(0);
+        o = sess.apply_native(&dec, pass as u16).expect("advance");
+    }
+    panic!("never reached seat 0 DeclareAttackers");
+}
+
+/// CR 508.1e, 702.22c, 702.22d: the band choice at the declaration of attackers
+/// encodes each possible bandmate as `PICK` (ref, owner flag) plus `DONE`,
+/// purpose 0, matches `band-pick` in `decisions.tsv`, elides a lone `DONE` once
+/// no further bandmate fits, and re-poses when a banding mate leaves room for a
+/// plain one.
+#[test]
+fn band_choice_encodes_picks_and_done_and_matches_golden_row() {
+    let book = CostPickBook::new();
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(Dv::ZERO),
+        Box::new(Scratch::ZERO),
+    );
+    let (mut sess, o) =
+        start_cost_pick_game(&mut g, &mut d, &mut x, &book, CARD_BANDER, CARD_PILOT);
+    let (b0, p1, p2) = (
+        slot_for_ref(&mut sess, 0x10),
+        slot_for_ref(&mut sess, 0x11),
+        slot_for_ref(&mut sess, 0x12),
+    );
+    for sl in [b0, p1, p2] {
+        put_on_battlefield(&mut sess, sl);
+    }
+    let band_d = advance_to_band_choice(&mut sess, o, &[b0, p1, p2]);
+    sess.out.trace.clear();
+
+    // Fixed policy picks lowest canonical code (`PICK a=0x11 own=0`), which
+    // fills the band's one non-banding slot (CR 702.22c); the closing lone
+    // `DONE` is then elided (grain rule 3).
+    let mut cur = Outcome::Decision(band_d);
+    let mut elided_before = sess.elided;
+    for _ in 0..8 {
+        let Outcome::Decision(dec) = cur else {
+            panic!("unexpected end during band choice");
+        };
+        if dec.kind != DecisionKind::Choose {
+            break;
+        }
+        cur = sess.handle_decision(dec).expect("handle band");
+        assert!(!sess.stopped, "band choice stopped: {}", sess.out.trace);
+    }
+    assert!(sess.elided > elided_before, "closing lone DONE was elided");
+    let recs = trace_decisions(&sess.out.trace);
+    assert_eq!(
+        recs.len(),
+        1,
+        "one posed D row before DONE elision: {recs:?}"
+    );
+    let row = FIXTURE
+        .lines()
+        .find(|l| l.starts_with("band-pick\t"))
+        .expect("band-pick row");
+    let c: Vec<&str> = row.split('\t').collect();
+    let want_opts: Vec<u64> = c[4]
+        .split(',')
+        .map(|h| parse_hex64(h).expect("hex"))
+        .collect();
+    let want_hash = parse_hex64(c[5]).expect("hash");
+    assert_eq!(c[1], "CHOOSE");
+    assert_eq!(c[2], "0");
+    assert_eq!(recs[0].kind, kind::CHOOSE);
+    assert_eq!(recs[0].purpose, 0);
+    assert_eq!(recs[0].n as usize, want_opts.len());
+    assert_eq!(recs[0].options_hash, want_hash);
+    assert_eq!(recs[0].action, want_opts[0]);
+
+    // Multi-pick with two banders + one plain creature: picking the second
+    // bander (0x11) re-poses `[PICK a=0x12 own=0, DONE]`, and picking 0x12
+    // elides the final `DONE`. Also test a stolen seat-1 creature's owner flag.
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(Dv::ZERO),
+        Box::new(Scratch::ZERO),
+    );
+    let (mut sess, o) =
+        start_cost_pick_game(&mut g, &mut d, &mut x, &book, CARD_PILOT, CARD_BANDER);
+    let (p0, b1, b2, stolen) = (
+        slot_for_ref(&mut sess, 0x10),
+        slot_for_ref(&mut sess, 0x11),
+        slot_for_ref(&mut sess, 0x12),
+        slot_for_ref(&mut sess, 0x90),
+    );
+    // Make `stolen` a plain creature owned by seat 1 but controlled by seat 0.
+    EmitStore::regions(sess.g).slots[usize::from(stolen)].card = CARD_PILOT;
+    for sl in [p0, b1, b2, stolen] {
+        put_on_battlefield(&mut sess, sl);
+    }
+    // `b1` (0x11) and `b2` (0x12) have banding; `stolen` (0x90, owned by seat 1)
+    // is plain. Attack with `b1`, `b2`, `stolen` (in slot order).
+    let mut atks = [b1, b2, stolen];
+    atks.sort_unstable();
+    let band_d = advance_to_band_choice(&mut sess, o, &atks);
+    sess.out.trace.clear();
+    elided_before = sess.elided;
+    let mut cur = Outcome::Decision(band_d);
+    for _ in 0..8 {
+        let Outcome::Decision(dec) = cur else {
+            panic!("unexpected end during multi-pick band");
+        };
+        if dec.kind != DecisionKind::Choose {
+            break;
+        }
+        cur = sess.handle_decision(dec).expect("handle multi-pick band");
+        assert!(!sess.stopped, "multi-pick band stopped: {}", sess.out.trace);
+    }
+    let recs = trace_decisions(&sess.out.trace);
+    assert_eq!(
+        recs.len(),
+        2,
+        "two posed band picks before DONE elision: {recs:?}"
+    );
+    assert!(
+        sess.elided > elided_before,
+        "closing DONE elided after plain pick"
+    );
+    assert_eq!(recs[0].purpose, 0);
+    assert_eq!(
+        recs[0].action,
+        pack(act::PICK, 0x12, 0, 0, owner_flag(Some(0)))
+    );
+    assert_eq!(recs[1].purpose, 0);
+    assert_eq!(recs[1].n, 2);
+    assert_eq!(
+        recs[1].action,
+        pack(act::PICK, 0x90, 0, 0, owner_flag(Some(1)))
+    );
 }

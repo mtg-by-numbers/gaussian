@@ -1219,6 +1219,11 @@ fn mana_action(o: &ActionOption, want: Option<usize>) -> Action {
 pub struct Canon {
     pub sess: Session,
     refs: RefMap<ObjectId>,
+    /// The objects in the command zone as of the last [`Self::follow`] (a request's entry): see [`Self::r`].
+    command_zone: Vec<ObjectId>,
+    /// Objects of the rules' own made in no zone, and how many objects [`Self::follow`] has scanned for them.
+    rules_sources: Vec<ObjectId>,
+    scanned: usize,
     /// The largest `X` the seat can pay for the cast it has just chosen, for the announcement that follows.
     x_values: Option<Vec<u32>>,
     /// That announcement is how often a multikicker or squad cost is paid.
@@ -1295,13 +1300,25 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, used: Vec::new(), used_for: None, second_way: None, x_values: None, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, mode_sets: None, tried: 0, yields: HashMap::new() }
+        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, x_values: None, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, mode_sets: None, tried: 0, yields: HashMap::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
     /// again) is not followed: the lookup is checked, never indexed.
     pub(crate) fn follow(&mut self, game: &Game) {
         self.refs.follow(|id| game.state.objects.get(id.index()).and_then(|o| o.became));
+        self.command_zone.clear();
+        self.command_zone.extend(game.state.zone(Zone::COMMAND).iter().copied());
+        // The rules' own source of the monarch's or a dungeon room's ability is an object made in no zone (`Zone::GONE`),
+        // never on the battlefield or the stack: it takes no ref either.
+        for i in self.scanned..game.state.objects.len() {
+            let id = ObjectId(i as _);
+            if game.state.objects[i].zone.is(ZoneKind::Gone) && self.refs.get(id).is_none() {
+                self.rules_sources.push(id);
+            }
+        }
+        self.scanned = game.state.objects.len();
+        self.command_zone.extend(self.rules_sources.iter().copied());
     }
 
     /// Each seat's library by ref, top first: what [`Self::observe_shuffles`] compares an answer's shuffles with.
@@ -1524,8 +1541,16 @@ impl Canon {
 
     /// ASSUMPTION A6: an object made during play off the battlefield gets its ref the first time a request shows
     /// it; one on the battlefield gets it by [`Self::mint_created`].
+    ///
+    /// An object in the command zone that holds no ref yet (the monarch's marker, a dungeon, an emblem: not a commander,
+    /// which is dealt one) takes none and is `REF_NONE`, as gaussian's `canon.rs` contract says (#6016): it must not
+    /// shift the created refs of the objects made after it.
     pub(crate) fn r(&mut self, id: Option<ObjectId>) -> u16 {
-        id.map_or(REF_NONE, |i| self.refs.get_or_create(i, 0))
+        id.map_or(REF_NONE, |i| match self.refs.get(i) {
+            Some(r) => r,
+            None if self.command_zone.contains(&i) => REF_NONE,
+            None => self.refs.get_or_create(i, 0),
+        })
     }
 
     /// The units mana option `o` adds where its definition states no constant ("add {G}{G} instead", "for each"), or where
@@ -2311,7 +2336,11 @@ impl Canon {
             return self.paying_purpose(game, p);
         }
         let free = !paying && game.state.zone(Zone::STACK).contains(&source);
-        purpose_of(if free { act::CAST } else { act::ORDER }, self.r(Some(source)), owner_of(game, source))
+        {
+            let r = self.r(Some(source));
+            // No ref, no owner flag (a command-zone source reads as gaussian's candidate for it does).
+            purpose_of(if free { act::CAST } else { act::ORDER }, r, if r == REF_NONE { None } else { owner_of(game, source) })
+        }
     }
 
     /// Picks `n` of `candidates` one decision each, the chosen one leaving the list. `least` is the engine's
@@ -2480,6 +2509,13 @@ impl Canon {
                 if game.state.zone(zone).iter().filter(|c| fits(c) && !(another && **c == s)).count() < count {
                     continue;
                 }
+            }
+            // Nor one printed under a striation its source has too few charge counters for (CR 702.184a, 721.2a).
+            if k == act::ACTIVATE
+                && let Some(s) = o.source
+                && station_threshold(game.cards.get(game.state.obj(s).card).text, ability).is_some_and(|n| game.state.obj(s).counters(CounterKind::Charge) < i32::try_from(n).unwrap_or(i32::MAX))
+            {
+                continue;
             }
             // Nor one that costs more life than its player has (CR 119.4).
             if k == act::ACTIVATE
