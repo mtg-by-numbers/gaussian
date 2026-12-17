@@ -428,7 +428,7 @@ fn payment_large_board_avoids_creatures() {
 #[test]
 fn golden_policy_rows_through_canon_map() {
     let mut fixed = CanonFixed::new();
-    let mut random = CanonRandom;
+    let mut random = CanonRandom::new();
     let (mut rows, mut via_session) = (0, 0);
     for line in POLICY_GOLDEN.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let c: Vec<&str> = line.split('\t').collect();

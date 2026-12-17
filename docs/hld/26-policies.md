@@ -113,6 +113,8 @@ Instead of translating compound intents live, gaussian deals once into a shared 
 
 Two engines play the same deal in lockstep only if they pose every decision in the same words. This section is that wording: the codes every adapter writes, the order of options, what a parity run compares, and how a difference between two engines is classified before anyone writes code. Conformance fixtures pin it, and both adapters must pass them. The byte-level reference is the module docs of [`gx_oracle::canon`](../../crates/gx-oracle/src/canon.rs) and [`gx_oracle::trace`](../../crates/gx-oracle/src/trace.rs); this section says what those codes mean between engines and how they change. gaussian leads a lockstep run; gorge follows it decision by decision. The encoding of the seat's own view is the other half, in [22 encoders](22-encoders.md#built-today-the-rows1-layout).
 
+`canon-random` draws uniformly over the sorted options, with one limit: a seat never draws the same `ACTIVATE` ability (same source and ordinal) a ninth time in one turn while another option is listed (`CANON_RANDOM_ACTIVATION_CAP` = 8, the count resets each turn and at `reset`). CR 602.1 sets no limit on activations; this is a policy limit only, so a free repeatable ability cannot keep a game running to an engine's decision cap (#5996). The Go port (`xcanon`) is not changed yet.
+
 ![The canon contract](img/26-canon-overview.svg)
 
 ### Classify every difference first

@@ -102,7 +102,7 @@ impl SeatPolicy {
                 Self::Fixed(p)
             }
             CanonKind::Random => {
-                let mut p = CanonRandom;
+                let mut p = CanonRandom::new();
                 p.reset(seed, seat);
                 Self::Random(p)
             }

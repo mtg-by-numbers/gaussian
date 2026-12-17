@@ -1671,7 +1671,7 @@ impl PolicyName {
     fn make(self) -> Box<dyn CanonPolicy> {
         match self {
             Self::Fixed => Box::new(CanonFixed::new()),
-            Self::Random => Box::new(CanonRandom),
+            Self::Random => Box::new(CanonRandom::new()),
         }
     }
 }

@@ -130,7 +130,7 @@ fn check_policy_golden(dir: &Path) -> Result<usize, String> {
     let path = dir.join("policy.tsv");
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut fixed = CanonFixed::new();
-    let mut rand = CanonRandom;
+    let mut rand = CanonRandom::new();
     let mut rows = 0usize;
     for line in text
         .lines()
