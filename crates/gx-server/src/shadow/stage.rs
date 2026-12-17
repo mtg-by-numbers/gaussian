@@ -127,7 +127,7 @@ impl<'a> Stager<'a> {
         let id = rec
             .card_name
             .as_deref()
-            .and_then(|nm| self.sess.name_to_card.get(nm).copied());
+            .and_then(|nm| self.sess.lookup_card(nm, rec.is_token));
         if let Some(id) = id {
             if id >= self.prog.stub_base() {
                 self.prog.set_stub(id, face_from_rec(rec));
@@ -246,7 +246,7 @@ impl<'a> Stager<'a> {
             let card = st
                 .card_name
                 .as_deref()
-                .and_then(|nm| self.sess.name_to_card.get(nm).copied())
+                .and_then(|nm| self.sess.lookup_card(nm, false))
                 .unwrap_or(self.sess.unknown_card);
             if let Ok(obj) = self.create(ow, zone::stack(n4::N), card) {
                 self.bind(&st.object_id, obj);
@@ -281,9 +281,7 @@ impl<'a> Stager<'a> {
             for k in obs.known.iter().filter(|k| seat_idx(&k.owner_seat) == s) {
                 let cid = self
                     .sess
-                    .name_to_card
-                    .get(&k.card_name)
-                    .copied()
+                    .lookup_card(&k.card_name, false)
                     .unwrap_or(self.sess.unknown_card);
                 if let Some(v) = rem.get_mut(&cid) {
                     *v = v.saturating_sub(1);

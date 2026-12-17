@@ -6,6 +6,9 @@ use std::collections::BTreeMap;
 
 use gx_core::legal::operand::{Action, Ref, decode, target};
 use gx_front::json::Value;
+use gx_prog::op::{Arg, Instr, Opcode};
+use gx_state::{event::mana, store::n4, zone};
+use gx_view::{ce::part::Program, chars, derive::Buffer};
 
 use crate::sbagent::msg::{Candidate, Choose};
 use crate::shadow::{CombatPlan, StagedState};
@@ -67,14 +70,13 @@ fn match_candidate(staged: &StagedState, actions: &[Action], c: &Candidate) -> O
                 .iter()
                 .position(|a| matches!(*a, Action::Cast { slot, .. } if slot == s))
         }
-        "activate_ability" => {
-            let s = src_slot?;
-            actions.iter().position(|a| matches!(*a, Action::Activate { slot, ability } if slot == s && ab.is_none_or(|w| w == ability)))
-        }
-        "activate_mana_ability" => {
-            let s = src_slot?;
-            actions.iter().position(|a| matches!(*a, Action::Mana { slot, ability } | Action::Activate { slot, ability } if slot == s && ab.is_none_or(|w| w == ability)))
-        }
+        "activate_ability" => match_activate(staged, actions, src_slot?, ab),
+        "activate_mana_ability" => match_mana(
+            staged,
+            actions,
+            src_slot?,
+            (ab, mana_choice_type(&sem.raw_semantic)),
+        ),
         "choose_target" | "select_object" | "choose_cost_target" => {
             let want = if let Some(p) = sem.target_player.as_deref() {
                 Ref::Seat(u8::from(p == "p1"))
@@ -108,6 +110,117 @@ fn match_candidate(staged: &StagedState, actions: &[Action], c: &Candidate) -> O
         }
         _ => None,
     }
+}
+
+fn slot_face(staged: &StagedState, slot: u16) -> Option<(u16, u8)> {
+    let sl = staged.buf.0.slots.get(usize::from(slot))?;
+    let v = staged.buf.1.view();
+    let on_bf = sl.zone == zone::battlefield(n4::N);
+    let copies = chars::copies(v.ce_orders) && on_bf;
+    chars::ability_face(&staged.prog, copies, sl, v.chars, usize::from(slot))
+}
+
+fn ability_ordinal(staged: &StagedState, slot: u16, raw: u8, want_mana: bool) -> u8 {
+    let Some((card, face)) = slot_face(staged, slot) else {
+        return raw;
+    };
+    (0..raw)
+        .filter(|&j| {
+            staged
+                .prog
+                .ability(card, face, j)
+                .is_none_or(|a| a.mana == want_mana)
+        })
+        .count() as u8
+}
+
+fn ability_mana_type(staged: &StagedState, slot: u16, raw: u8) -> Option<u8> {
+    let (card, face) = slot_face(staged, slot)?;
+    let ab = staged.prog.ability(card, face, raw)?;
+    let mut found = None;
+    for &op in ab.effect.ops {
+        if !op.is(Opcode::AddMana) {
+            continue;
+        }
+        let ins = Instr::decode(op).ok()?;
+        let w = match ins.args.get(1)? {
+            Arg::Const(k) => *ab.effect.consts.get(usize::from(*k))?,
+            Arg::Imm(v) => u32::from(*v),
+            _ => continue,
+        };
+        let ty = mana::ty(mana::key_of(w));
+        if usize::from(ty) < mana::TYPES {
+            if found.is_some_and(|prev| prev != ty) {
+                return None;
+            }
+            found = Some(ty);
+        }
+    }
+    found
+}
+
+fn mana_choice_type(raw: &Value) -> Option<u8> {
+    let s = raw.get("mana_choice").and_then(Value::str)?;
+    (s.len() == 1)
+        .then(|| {
+            "WUBRGC"
+                .find(s.to_ascii_uppercase().as_str())
+                .map(|i| i as u8)
+        })
+        .flatten()
+}
+
+fn match_activate(
+    staged: &StagedState,
+    actions: &[Action],
+    s: u16,
+    ab: Option<u8>,
+) -> Option<usize> {
+    actions.iter().position(|a| {
+        matches!(
+            *a,
+            Action::Activate { slot, ability }
+                if slot == s && ab.is_none_or(|w| ability_ordinal(staged, slot, ability, false) == w)
+        )
+    })
+}
+
+fn match_mana(
+    staged: &StagedState,
+    actions: &[Action],
+    s: u16,
+    (ab, want_ty): (Option<u8>, Option<u8>),
+) -> Option<usize> {
+    let is_mana = |a: &Action| matches!(*a, Action::Mana { slot, .. } if slot == s);
+    let exact = actions.iter().position(|a| {
+        is_mana(a)
+            && matches!(*a, Action::Mana { slot, ability }
+                if ab.is_none_or(|w| ability_ordinal(staged, slot, ability, true) == w)
+                && want_ty.is_none_or(|t| ability_mana_type(staged, slot, ability).is_none_or(|at| at == t)))
+    });
+    if exact.is_some() {
+        return exact;
+    }
+    if let Some(t) = want_ty {
+        let by_color = |min_ord: bool| {
+            actions.iter().position(|a| {
+                matches!(*a, Action::Mana { slot, ability }
+                    if slot == s
+                    && ability_mana_type(staged, slot, ability) == Some(t)
+                    && (!min_ord || ab.is_none_or(|w| ability_ordinal(staged, slot, ability, true) >= w)))
+            })
+        };
+        if let Some(idx) = by_color(true).or_else(|| by_color(false)) {
+            return Some(idx);
+        }
+    }
+    actions
+        .iter()
+        .position(|a| {
+            matches!(*a, Action::Mana { slot, ability }
+                if slot == s && ab.is_none_or(|w| ability_ordinal(staged, slot, ability, true) == w))
+        })
+        .or_else(|| match_activate(staged, actions, s, ab))
 }
 
 pub fn pick_combat_candidate(plan: &CombatPlan, req: &Choose) -> Option<u64> {

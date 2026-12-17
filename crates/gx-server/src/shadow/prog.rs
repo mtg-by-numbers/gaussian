@@ -2,16 +2,35 @@
 //! config, stats and combat plan types.
 //! Design: [28-rl-interface-spec.md](../../../../docs/hld/28-rl-interface-spec.md).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::sync::Arc;
 
-use gx_bench::real::Missing;
+use gx_bench::real::{Missing, RealBook};
 use gx_bench::real_cmdr::link;
 use gx_encode::facts::{CardFacts, card_key};
 use gx_view::ce::part::{Face, NoProgram, Program, Static, layout};
 
 use crate::json::Out;
 use crate::sbagent::msg::{DeckEntry, GameStart, push_canonical_str};
+
+/// Clean single-face sorcery/instant cards from `oracle-grammar` whose
+/// compiled routines create CR 111.10 predefined tokens (with activated or
+/// mana abilities), ensuring those token faces are linked into every real
+/// `ShadowProgram` even when neither deck list contains a maker for them.
+const TOKEN_ANCHORS: &[&str] = &[
+    "Toxin Analysis",       // Clue Token
+    "Vampire's Kiss",       // Blood Token
+    "Fanatical Offering",   // Map Token
+    "Bake into a Pie",      // Food Token
+    "Buy Your Silence",     // Treasure Token
+    "Spawning Breath",      // Eldrazi Spawn Token
+    "Call the Scions",      // Eldrazi Scion Token
+    "Gild",                 // Gold Token
+    "Excavation Explosion", // Powerstone Token
+    "Break Down",           // Junk Token
+    "Sami's Curiosity",     // Lander Token
+];
 
 pub type DynProg = Arc<dyn Program + Send + Sync>;
 
@@ -211,21 +230,39 @@ impl ShadowCatalog {
             let Self::Custom { prog, names: ns } = self else {
                 unreachable!()
             };
-            let m = ns
-                .iter()
-                .enumerate()
-                .map(|(i, n)| (n.clone(), (i + 1) as u16))
-                .collect();
+            let mut m = BTreeMap::new();
+            for (i, n) in ns.iter().enumerate() {
+                insert_aliases(&mut m, n, (i + 1) as u16);
+            }
             return (Arc::clone(prog), ns.len() as u16, m, Vec::new());
         };
-        let ok = |n: &&String| pool.resolve(n).is_some_and(|o| pool.reasons(o).is_empty());
-        let main: Vec<_> = names.iter().filter(ok).map(|n| (n.clone(), 1)).collect();
-        let list = [link::List {
-            main,
-            commanders: Vec::new(),
-        }];
-        let linked = (!list[0].main.is_empty())
-            .then(|| link::link(pool, &list).ok())
+        let mut resolved: Vec<(String, String)> = Vec::new();
+        let mut unique_oids: BTreeSet<String> = BTreeSet::new();
+        for name in names {
+            if let Some(oid) = resolve_pool_id(pool, name)
+                && pool.reasons(&oid).is_empty()
+            {
+                unique_oids.insert(oid.clone());
+                resolved.push((name.clone(), oid));
+            }
+        }
+        for &anchor in TOKEN_ANCHORS {
+            if let Some(oid) = pool.resolve(anchor)
+                && pool.reasons(oid).is_empty()
+            {
+                unique_oids.insert(oid.to_owned());
+            }
+        }
+        let oid_vec: Vec<String> = unique_oids.into_iter().collect();
+        let lists: Vec<link::List> = oid_vec
+            .chunks(link::MAX_DECK as usize)
+            .map(|ch| link::List {
+                main: ch.iter().map(|o| (o.clone(), 1)).collect(),
+                commanders: Vec::new(),
+            })
+            .collect();
+        let linked = (!lists.is_empty())
+            .then(|| link::link(pool, &lists).ok())
             .flatten();
         let Some(linked) = linked else {
             return (Arc::new(NoProgram), 0, BTreeMap::new(), Vec::new());
@@ -234,19 +271,165 @@ impl ShadowCatalog {
             .take_while(|&c| linked.book.row(c).is_some())
             .last()
             .unwrap_or(0);
-        let (mut map, mut keys) = (BTreeMap::new(), Vec::with_capacity(usize::from(end)));
+        let (mut oid_to_card, mut keys) = (BTreeMap::new(), Vec::with_capacity(usize::from(end)));
         for c in 1..=end {
-            let nm = linked.names.get(usize::from(c - 1));
-            let k = nm
-                .and_then(|n| {
-                    map.insert(n.clone(), c);
-                    pool.resolve(n)
-                })
-                .map_or(1, card_key);
+            let k = linked
+                .names
+                .get(usize::from(c - 1))
+                .and_then(|n| pool.resolve(n))
+                .map_or(1, |oid| {
+                    oid_to_card.insert(oid.to_owned(), c);
+                    card_key(oid)
+                });
             keys.push(k);
         }
+        let mut map = BTreeMap::new();
+        for (input_name, oid) in resolved {
+            if let Some(&c) = oid_to_card.get(&oid) {
+                map.insert(input_name, c);
+                if let Some(canon) = linked.names.get(usize::from(c - 1)) {
+                    insert_aliases(&mut map, canon, c);
+                }
+            }
+        }
+        index_book_tokens(&linked.book, end, &mut map);
         (Arc::new(linked.book), end, map, keys)
     }
+}
+
+fn insert_aliases(map: &mut BTreeMap<String, u16>, name: &str, c: u16) {
+    map.entry(name.to_owned()).or_insert(c);
+    if let Cow::Owned(folded) = fold_ascii(name) {
+        map.entry(folded).or_insert(c);
+    }
+    if let Some((front, _)) = name.split_once(" // ") {
+        map.entry(front.to_owned()).or_insert(c);
+        if let Cow::Owned(folded) = fold_ascii(front) {
+            map.entry(folded).or_insert(c);
+        }
+    }
+}
+
+fn resolve_pool_id(pool: &link::Pool, name: &str) -> Option<String> {
+    let try_one = |s: &str| pool.resolve(s).map(str::to_owned);
+    if let Some(id) = try_one(name) {
+        return Some(id);
+    }
+    if let Some((front, _)) = name.split_once(" // ")
+        && let Some(id) = try_one(front)
+    {
+        return Some(id);
+    }
+    if let Cow::Owned(folded) = fold_ascii(name) {
+        if let Some(id) = try_one(&folded) {
+            return Some(id);
+        }
+        if let Some((front, _)) = folded.split_once(" // ") {
+            return try_one(front);
+        }
+    }
+    None
+}
+
+fn index_book_tokens(book: &RealBook, end: u16, map: &mut BTreeMap<String, u16>) {
+    let first = book.len();
+    let mut seen = BTreeMap::new();
+    let mut by_name: BTreeMap<String, (u16, bool)> = BTreeMap::new();
+    let mut next = first;
+    let cards_end = first.min(usize::from(end)) as u16;
+    let rows = (1..=cards_end).filter_map(|c| book.row(c)).chain(
+        (cards_end.saturating_add(1)..=end).filter_map(|c| {
+            let r = book.row(c)?;
+            (!r.tokens.is_empty()).then_some(r)
+        }),
+    );
+    for row in rows {
+        let faces = row
+            .tokens
+            .spell
+            .iter()
+            .chain(row.tokens.abilities.iter().flat_map(|v| v.iter()))
+            .chain(row.tokens.triggers.iter().flat_map(|v| v.iter()))
+            .chain(row.tokens.repl.iter());
+        for f in faces {
+            let id = *seen.entry((&f.key, f.tapped, f.emblem)).or_insert_with(|| {
+                next += 1;
+                next as u16
+            });
+            if !f.emblem && !f.name.is_empty() {
+                record_token_name(&mut by_name, &f.name, id, f.tapped);
+            }
+        }
+    }
+    for (name, (id, _)) in by_name {
+        map.entry(name).or_insert(id);
+    }
+}
+
+fn record_token_name(
+    by_name: &mut BTreeMap<String, (u16, bool)>,
+    name: &str,
+    id: u16,
+    tapped: bool,
+) {
+    match by_name.entry(name.to_owned()) {
+        Entry::Vacant(e) => {
+            e.insert((id, tapped));
+        }
+        Entry::Occupied(mut e) if e.get().1 && !tapped => {
+            e.insert((id, false));
+        }
+        Entry::Occupied(_) => {}
+    }
+}
+
+pub(crate) fn fold_ascii(s: &str) -> Cow<'_, str> {
+    if s.is_ascii() {
+        return Cow::Borrowed(s);
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut changed = false;
+    for c in s.chars() {
+        if let Some(rep) = fold_char(c) {
+            out.push_str(rep);
+            changed = true;
+        } else {
+            out.push(c);
+        }
+    }
+    if changed {
+        Cow::Owned(out)
+    } else {
+        Cow::Borrowed(s)
+    }
+}
+
+fn fold_char(c: char) -> Option<&'static str> {
+    Some(match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' => "a",
+        'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'Ā' => "A",
+        'ç' => "c",
+        'Ç' => "C",
+        'è' | 'é' | 'ê' | 'ë' | 'ē' => "e",
+        'È' | 'É' | 'Ê' | 'Ë' | 'Ē' => "E",
+        'ì' | 'í' | 'î' | 'ï' | 'ī' => "i",
+        'Ì' | 'Í' | 'Î' | 'Ï' | 'Ī' => "I",
+        'ñ' => "n",
+        'Ñ' => "N",
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' => "o",
+        'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' | 'Ō' => "O",
+        'ù' | 'ú' | 'û' | 'ü' | 'ū' => "u",
+        'Ù' | 'Ú' | 'Û' | 'Ü' | 'Ū' => "U",
+        'ý' | 'ÿ' => "y",
+        'Ý' | 'Ÿ' => "Y",
+        'æ' => "ae",
+        'Æ' => "Ae",
+        'œ' => "oe",
+        'Œ' => "Oe",
+        'ß' => "ss",
+        'ẞ' => "Ss",
+        _ => return None,
+    })
 }
 
 pub fn build_facts(prog: &ShadowProgram, oracle_keys: &[i32]) -> CardFacts {
@@ -291,6 +474,40 @@ pub struct ShadowSession {
     pub decision_idx: u64,
     pub stubbed_cards: u32,
     pub combat_plan: Option<CombatPlan>,
+}
+
+impl ShadowSession {
+    /// Resolves a SpellBench card or token name to its compiled `CardId`,
+    /// falling back to ASCII diacritic folding, DFC front-face lookup
+    /// (`"A // B"` -> `"A"`), and `"<Name> Token"` for token records.
+    pub fn lookup_card(&self, name: &str, is_token: bool) -> Option<u16> {
+        let get = |s: &str| self.name_to_card.get(s).copied();
+        if let Some(id) = get(name) {
+            return Some(id);
+        }
+        if let Cow::Owned(folded) = fold_ascii(name)
+            && let Some(id) = get(&folded)
+        {
+            return Some(id);
+        }
+        if let Some((front, _)) = name.split_once(" // ") {
+            if let Some(id) = get(front) {
+                return Some(id);
+            }
+            if let Cow::Owned(folded) = fold_ascii(front)
+                && let Some(id) = get(&folded)
+            {
+                return Some(id);
+            }
+        }
+        if is_token && !name.ends_with(" Token") {
+            let with_tok = format!("{name} Token");
+            if let Some(id) = get(&with_tok) {
+                return Some(id);
+            }
+        }
+        None
+    }
 }
 
 pub fn splitmix64(mut x: u64) -> u64 {
