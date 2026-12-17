@@ -95,6 +95,7 @@ pub struct Mlp3Work {
     pub(crate) d_pol_logits: Vec<f32>,
     tmp: Vec<f32>,
     qsc: QScratch,
+    pub(crate) bwd: crate::mlp3::bwd::BwdScratch,
 }
 
 #[derive(Clone, Copy)]
