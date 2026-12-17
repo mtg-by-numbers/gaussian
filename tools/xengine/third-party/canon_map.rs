@@ -615,9 +615,58 @@ pub fn pays_with_counters(text: &str) -> bool {
     })
 }
 
-/// Whether a text adds mana each time its controller taps something for mana (CR 605.1b).
+/// Whether a text adds mana when a permanent is tapped for mana (CR 605.1b, 106.12a):
+/// `"Whenever you tap ... for ..., add ..."`, `"Whenever a player taps ... for ..., ... add ..."`,
+/// or `"Whenever ... is tapped for mana, ... add ..."`. When `own` is false (an opponent's
+/// permanent), only triggers that can add mana to another player match.
+pub fn taps_add_more_for(text: &str, own: bool) -> bool {
+    text.lines().any(|l| {
+        let Some((_, rest)) = l.split_once("henever ") else { return false };
+        let Some((cond, effect)) = rest.split_once(", ") else { return false };
+        let adds = effect.starts_with("add ") || effect.contains(" add ") || effect.contains(" adds ");
+        if !adds {
+            return false;
+        }
+        if let Some(after) = cond.strip_prefix("you tap ") {
+            own && after.contains(" for ")
+        } else if let Some(after) = cond.strip_prefix("a player taps ") {
+            after.contains(" for ")
+        } else {
+            cond.contains(" is tapped for mana")
+        }
+    })
+}
+
+/// Whether a text adds mana whenever a permanent is tapped for mana (CR 605.1b, 106.12a).
 pub fn taps_add_more(text: &str) -> bool {
-    text.lines().any(|l| l.split_once("henever you tap ").and_then(|(_, rest)| rest.split_once(", add ")).is_some_and(|(tapped, _)| tapped.contains(" for ")))
+    taps_add_more_for(text, true)
+}
+
+/// Combines per-colour-choice yields probed for one mana ability (CR 605.4a): units present in every
+/// choice's yield (e.g. a fixed `{G}` or any-colour bonus from an Aura on a dual land) keep their
+/// bitmask, while the remaining units are ORed across choices.
+pub fn combine_color_yields(each: &[Vec<u8>]) -> Option<Vec<u8>> {
+    let first = each.first()?;
+    let n = first.len();
+    if n == 0 || !each.iter().all(|u| u.len() == n) {
+        return None;
+    }
+    let mut rem: Vec<Vec<u8>> = each.to_vec();
+    let mut fixed = Vec::new();
+    for &u in first {
+        if rem[1..].iter().all(|v| v.contains(&u)) {
+            for v in &mut rem {
+                if let Some(pos) = v.iter().position(|&x| x == u) {
+                    v.remove(pos);
+                }
+            }
+            fixed.push(u);
+        }
+    }
+    let any = rem.iter().flatten().fold(0u8, |m, &b| m | b);
+    let mut out = vec![any; rem[0].len()];
+    out.extend(fixed);
+    Some(out)
 }
 
 /// Whether a text says "you may X. If you do, A. Otherwise, B" in one paragraph: declining has a consequence, so the
@@ -1286,6 +1335,137 @@ pub fn has_payable_plan(base: &Owed, flex: &[Flex], sources: &[PaySource], filte
     };
     let own: Vec<PaySource> = sources.iter().filter(|s| s.produces & FOR_COSTS == 0).copied().collect();
     plan(&own).is_some() || costed_plan(filters, sources, &plan).is_some()
+}
+
+/// What one source's activation cost taps, for enforcing grain rule 2 ("a permanent is tapped once";
+/// CR 118.3, 601.2g-h, 602.2b).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TapCost {
+    pub perm: u16,
+    pub taps_self: bool,
+    pub group: usize,
+    /// `(refs, count, each)`: untapped permanents the cost may tap (ascending), how many one
+    /// activation taps, and how many units in `sources` one activation yields.
+    pub others: Option<(Vec<u16>, usize, usize)>,
+}
+
+const TAP_ONCE_TRIES: u32 = 256;
+
+/// Finds a payment plan over `sources` that taps each permanent at most once (grain rule 2; CR 118.3,
+/// 601.2g-h, 602.2b), returning steps indexed into `sources`. `taps` is parallel to `sources`.
+pub fn tap_once_plan(sources: &[PaySource], taps: &[TapCost], plan: Plan) -> Option<Vec<(usize, Option<usize>)>> {
+    if !taps.iter().any(|t| t.others.is_some()) {
+        return plan(sources);
+    }
+    let mut active = vec![true; sources.len()];
+    tap_once_search(sources, taps, plan, &mut active, &mut { TAP_ONCE_TRIES })
+}
+
+fn tap_once_search(sources: &[PaySource], taps: &[TapCost], plan: Plan, active: &mut [bool], tries: &mut u32) -> Option<Vec<(usize, Option<usize>)>> {
+    let (sub, map): (Vec<PaySource>, Vec<usize>) = sources.iter().enumerate().filter(|&(i, _)| active[i]).map(|(i, &s)| (s, i)).unzip();
+    let steps: Vec<(usize, Option<usize>)> = plan(&sub)?.into_iter().map(|(i, sym)| (map[i], sym)).collect();
+    let drops = tap_once_clash(sources.len(), taps, active, &steps);
+    if drops.is_empty() {
+        return Some(steps);
+    }
+    for set in drops {
+        if *tries == 0 {
+            return None;
+        }
+        *tries -= 1;
+        for &j in &set { active[j] = false; }
+        let found = tap_once_search(sources, taps, plan, active, tries);
+        for &j in &set { active[j] = true; }
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
+/// Returns drop sets that resolve a tap-twice clash in `steps`, or empty when every permanent is tapped at most once.
+fn tap_once_clash(len: usize, taps: &[TapCost], active: &[bool], steps: &[(usize, Option<usize>)]) -> Vec<Vec<usize>> {
+    let mut gone: Vec<u16> = Vec::new();
+    let mut groups: Vec<(u16, usize, usize, usize)> = Vec::new();
+    for &(i, _) in steps {
+        let t = &taps[i];
+        if t.taps_self && t.perm != POOL_REF && !gone.contains(&t.perm) {
+            gone.push(t.perm);
+        }
+        if t.others.is_some() {
+            match groups.iter_mut().find(|g| g.0 == t.perm && g.1 == t.group) {
+                Some(g) => g.2 += 1,
+                None => groups.push((t.perm, t.group, 1, i)),
+            }
+        }
+    }
+    groups.sort_unstable_by_key(|&(p, g, _, _)| (p, g));
+    let (mut short, mut wanted) = (false, Vec::<u16>::new());
+    for &(_, _, used, sample) in &groups {
+        let Some((refs, count, each)) = &taps[sample].others else { continue };
+        for &r in refs { if !wanted.contains(&r) { wanted.push(r); } }
+        let mut need = used.div_ceil((*each).max(1)) * (*count).max(1);
+        for &r in refs {
+            if need > 0 && !gone.contains(&r) {
+                gone.push(r);
+                need -= 1;
+            }
+        }
+        short |= need > 0;
+    }
+    if !short {
+        return Vec::new();
+    }
+    let mut drops: Vec<Vec<usize>> = Vec::new();
+    for &(perm, group, _, sample) in &groups {
+        let avail: Vec<usize> = (0..len).filter(|&i| active[i] && taps[i].perm == perm && taps[i].group == group).collect();
+        if let Some((_, _, each)) = &taps[sample].others && !avail.is_empty() {
+            let drop_n = ((avail.len() - 1) % (*each).max(1)) + 1;
+            let set = avail[avail.len() - drop_n..].to_vec();
+            if !drops.contains(&set) { drops.push(set); }
+        }
+    }
+    for &(i, _) in steps {
+        let t = &taps[i];
+        if t.taps_self && t.perm != POOL_REF && wanted.contains(&t.perm) {
+            let set: Vec<usize> = (0..len).filter(|&j| active[j] && taps[j].perm == t.perm && taps[j].taps_self).collect();
+            if !set.is_empty() && !drops.contains(&set) { drops.push(set); }
+        }
+    }
+    drops
+}
+
+/// Keeps non-tapper sources and caps overlapping tapper groups against the untapped pool for `costed_plan`.
+fn cap_tapping_sources(sources: &[PaySource], taps: &[TapCost]) -> Vec<PaySource> {
+    let mut busy: Vec<u16> = Vec::new();
+    let mut keep: Vec<bool> = taps.iter().map(|t| t.others.is_none()).collect();
+    let mut seen: Vec<(u16, usize)> = Vec::new();
+    for t in taps {
+        let Some((refs, count, each)) = &t.others else { continue };
+        let key = (t.perm, t.group);
+        if seen.contains(&key) { continue; }
+        seen.push(key);
+        let idxs: Vec<usize> = (0..sources.len()).filter(|&j| taps[j].perm == t.perm && taps[j].group == t.group).collect();
+        let (count, each) = ((*count).max(1), (*each).max(1));
+        let free: Vec<u16> = refs.iter().copied().filter(|r| !busy.contains(r)).collect();
+        let acts = (free.len() / count).min(idxs.len() / each);
+        busy.extend(&free[..acts * count]);
+        if acts > 0 && t.taps_self && !busy.contains(&t.perm) { busy.push(t.perm); }
+        for &j in &idxs[..acts * each] { keep[j] = true; }
+    }
+    sources.iter().zip(keep).filter(|(_, k)| *k).map(|(s, _)| *s).collect()
+}
+
+/// Like [`has_payable_plan`], enforcing grain rule 2 ("a permanent is tapped once") against `taps`.
+pub fn has_payable_plan_tapping(base: &Owed, flex: &[Flex], sources: &[PaySource], taps: &[TapCost], filters: &[CostedSource], have: i64) -> bool {
+    if !taps.iter().any(|t| t.others.is_some()) {
+        return has_payable_plan(base, flex, sources, filters, have);
+    }
+    let plan = |s: &[PaySource]| {
+        if flex.is_empty() { plan_payment(base, s) } else { flex_split(base, flex, s, have).and_then(|r| plan_payment(&r.0, s)) }
+    };
+    let (own_srcs, own_taps): (Vec<_>, Vec<_>) = sources.iter().zip(taps).filter(|(s, _)| s.produces & FOR_COSTS == 0).map(|(s, t)| (*s, t.clone())).collect();
+    tap_once_plan(&own_srcs, &own_taps, &plan).is_some() || (!filters.is_empty() && costed_plan(filters, &cap_tapping_sources(sources, taps), &plan).is_some())
 }
 
 /// The steps of a payment, as `plan_payment` gives them, for what the caller owes.

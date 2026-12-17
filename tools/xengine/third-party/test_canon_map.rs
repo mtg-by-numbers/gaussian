@@ -1721,12 +1721,140 @@ fn a_may_with_an_otherwise_is_an_unless() {
     assert!(!declining_does_something("You may tap seven Goats. If you do, gain 9 life.\nOtherwise, exile five Goats."));
 }
 
-/// A permanent that adds mana whenever another is tapped for some.
+/// A permanent that adds mana whenever another is tapped for some (CR 605.1b, 106.12a).
 #[test]
 fn more_mana_for_a_tap_is_read_from_the_text() {
-    assert!(taps_add_more("Goats get +5/-1.\nWhenever you tap a Goat for {R}, add {G}{G}{G}."));
+    let own_only = "Goats get +5/-1.\nWhenever you tap a Goat for {R}, add {G}{G}{G}.";
+    assert!(taps_add_more(own_only));
+    assert!(taps_add_more_for(own_only, true));
+    assert!(!taps_add_more_for(own_only, false), "controller-only trigger does not add mana for an opponent");
     assert!(taps_add_more("Whenever you tap seven Goats for mana, add {U}{R}."));
     assert!(!taps_add_more("Whenever you tap seven Goats, gain 9 life."));
+    let aura_any = "Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional one mana of any color.";
+    let aura_g = "Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional {G}.";
+    let typed = "Whenever a Crag is tapped for mana, its controller adds an additional {R}.";
+    let sym = "Whenever a player taps a land for mana, that player adds one mana of any type that land produced.";
+    for text in [aura_any, aura_g, typed, sym] {
+        assert!(taps_add_more(text));
+        assert!(taps_add_more_for(text, false), "symmetrical or controller-of-land trigger applies for either player");
+    }
+    assert!(!taps_add_more("Whenever enchanted land is tapped for mana, its controller loses 1 life."));
+}
+
+/// Combining probed per-colour yields preserves fixed and any-colour Aura bonuses (CR 605.4a, 106.12a).
+#[test]
+fn extra_mana_on_tap_pays_priority_and_x() {
+    let (w, u, g) = (color_bit(0), color_bit(1), color_bit(4));
+    let any = 0b1_1111;
+    // Dual {W}/{G} land enchanted with +{G}: makes {W|G} + {G}, never {W}{W}.
+    assert_eq!(combine_color_yields(&[vec![w, g], vec![g, g]]), Some(vec![w | g, g]));
+    // Dual {W}/{G} land enchanted with +{U} (colour index between W and G): order-independent.
+    assert_eq!(combine_color_yields(&[vec![w, u], vec![u, g]]), Some(vec![w | g, u]));
+    // Dual {W}/{U} land enchanted with +one mana of any color: makes {W|U} + any.
+    assert_eq!(combine_color_yields(&[vec![w, any], vec![u, any]]), Some(vec![w | u, any]));
+    // Mana doubler on {W}/{G}: both units vary.
+    assert_eq!(combine_color_yields(&[vec![w, w], vec![g, g]]), Some(vec![w | g, w | g]));
+    assert_eq!(combine_color_yields(&[vec![w], vec![w, g]]), None);
+    // Three white lands, one enchanted with "+one mana of any color" -> 4 mana pays {3}{W} and X=0..=3 for {X}{W}.
+    let src = |source, produces| PaySource { source, produces, opt: true, creature: false };
+    let plain = [src(16, w), src(17, w), src(18, w)];
+    let with_aura = [src(16, w), src(17, w), src(18, w), src(EXTRA_REF + 1, any)];
+    let cost_3w = Owed { colored: [1, 0, 0, 0, 0], generic: 3, ..Owed::default() };
+    assert!(!has_payable_plan(&cost_3w, &[], &plain, &[], 20));
+    assert!(has_payable_plan(&cost_3w, &[], &with_aura, &[], 20));
+    let max_x = |srcs: &[PaySource]| {
+        (0u32..=6)
+            .take_while(|&x| has_payable_plan(&Owed { colored: [1, 0, 0, 0, 0], generic: x, ..Owed::default() }, &[], srcs, &[], 20))
+            .last()
+            .unwrap()
+    };
+    assert_eq!(max_x(&plain), 2);
+    assert_eq!(max_x(&with_aura), 3);
+}
+
+/// A mana ability whose cost taps N untapped creatures is counted at most once per disjoint set of N
+/// creatures (grain rule 2: "a permanent is tapped once"; CR 118.3, 601.2g-h, 602.2b, 107.3).
+#[test]
+fn tap_n_creatures_ability_counts_once_per_set() {
+    let (u, r, g) = (color_bit(1), color_bit(3), color_bit(4));
+    let any = 0b1_1111;
+    let land = |perm, produces| (PaySource { source: perm, produces, opt: true, creature: false }, TapCost { perm, taps_self: true, group: 0, others: None });
+    let tapper = |perm, source, produces, group, refs: &[u16], count, each, taps_self| {
+        (
+            PaySource { source, produces, opt: true, creature: true },
+            TapCost { perm, taps_self, group, others: Some((refs.to_vec(), count, each)) },
+        )
+    };
+    let check = |pairs: &[(PaySource, TapCost)], owed: &Owed, filters: &[CostedSource]| {
+        let (srcs, taps): (Vec<_>, Vec<_>) = pairs.iter().cloned().unzip();
+        has_payable_plan_tapping(owed, &[], &srcs, &taps, filters, 20)
+    };
+    // 3 green lands + 2 creatures each with "Tap two untapped creatures: Add one mana of any color" -> 4 mana,
+    // so {X}{G}{G} pays X = 0..=2 and never X = 3.
+    let board = [
+        land(16, g),
+        land(17, g),
+        land(18, g),
+        tapper(19, 19, any, 1, &[19, 20], 2, 1, false),
+        tapper(20, 20, any, 2, &[19, 20], 2, 1, false),
+    ];
+    let xgg = |x| Owed { colored: [0, 0, 0, 0, 2], generic: x, ..Owed::default() };
+    for x in 0..=2 {
+        assert!(check(&board, &xgg(x), &[]), "X={x} should be payable");
+    }
+    assert!(!check(&board, &xgg(3), &[]), "X=3 would tap the two creatures twice");
+    // Even with a costed filter on the board, the two-creature ability is still counted once.
+    let filter = CostedSource { source: 30, creature: false, cost: Owed { generic: 1, ..Owed::default() }, yields: vec![u], taps: true, cap: 1 };
+    assert!(!check(&board, &Owed { colored: [0, 1, 0, 0, 2], generic: 2, ..Owed::default() }, &[filter]));
+
+    // 4 creatures with two tap-two creatures (2 activations each): at most 2 mana, never 3.
+    let four = [
+        tapper(19, 19, any, 1, &[19, 20, 21, 22], 2, 1, false),
+        tapper(19, EXTRA_REF + 1, any, 1, &[19, 20, 21, 22], 2, 1, false),
+        tapper(20, 20, any, 2, &[19, 20, 21, 22], 2, 1, false),
+        tapper(20, EXTRA_REF + 2, any, 2, &[19, 20, 21, 22], 2, 1, false),
+    ];
+    assert!(check(&four, &Owed { generic: 2, ..Owed::default() }, &[]));
+    assert!(!check(&four, &Owed { generic: 3, ..Owed::default() }, &[]));
+
+    // 1 tap-two creature + 1 {T}: Add {G} creature: pays {U} or {G}, never {1}{G}.
+    let dork = (PaySource { source: 20, produces: g, opt: true, creature: true }, TapCost { perm: 20, taps_self: true, group: 2, others: None });
+    let pair = [tapper(19, 19, any, 1, &[19, 20], 2, 1, false), dork];
+    assert!(check(&pair, &Owed { colored: [0, 1, 0, 0, 0], ..Owed::default() }, &[]));
+    assert!(check(&pair, &Owed { colored: [0, 0, 0, 0, 1], ..Owed::default() }, &[]));
+    assert!(!check(&pair, &Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() }, &[]));
+
+    // {T}, Tap an untapped permanent + 1 land: pays {U} or {G}, never {1}{G}.
+    let self_and_other = [land(16, g), tapper(20, 20, any, 1, &[16], 1, 1, true)];
+    assert!(check(&self_and_other, &Owed { colored: [0, 1, 0, 0, 0], ..Owed::default() }, &[]));
+    assert!(check(&self_and_other, &Owed { colored: [0, 0, 0, 0, 1], ..Owed::default() }, &[]));
+    assert!(!check(&self_and_other, &Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() }, &[]));
+
+    // Two different-colour tap-two abilities: 2 creatures pay {R} or {U} not {R}{U}; 4 creatures pay {R}{U}.
+    let two_diff = [tapper(19, 19, r, 1, &[19, 20], 2, 1, false), tapper(20, 20, u, 2, &[19, 20], 2, 1, false)];
+    assert!(check(&two_diff, &Owed { colored: [0, 0, 0, 1, 0], ..Owed::default() }, &[]));
+    assert!(check(&two_diff, &Owed { colored: [0, 1, 0, 0, 0], ..Owed::default() }, &[]));
+    assert!(!check(&two_diff, &Owed { colored: [0, 1, 0, 1, 0], ..Owed::default() }, &[]));
+    let four_diff = [
+        tapper(19, 19, r, 1, &[19, 20, 21, 22], 2, 1, false),
+        tapper(19, EXTRA_REF + 1, r, 1, &[19, 20, 21, 22], 2, 1, false),
+        tapper(20, 20, u, 2, &[19, 20, 21, 22], 2, 1, false),
+        tapper(20, EXTRA_REF + 2, u, 2, &[19, 20, 21, 22], 2, 1, false),
+    ];
+    assert!(check(&four_diff, &Owed { colored: [0, 1, 0, 1, 0], ..Owed::default() }, &[]));
+    assert!(!check(&four_diff, &Owed { colored: [0, 1, 0, 1, 0], generic: 1, ..Owed::default() }, &[]));
+
+    // Multi-mana tap-two (2 units per activation) with 4 creatures: pays 4 mana, never 5.
+    let multi = [
+        tapper(19, 19, g, 1, &[19, 20, 21, 22], 2, 2, false),
+        tapper(19, EXTRA_REF + 1, g, 1, &[19, 20, 21, 22], 2, 2, false),
+        tapper(19, EXTRA_REF + 2, g, 1, &[19, 20, 21, 22], 2, 2, false),
+        tapper(19, EXTRA_REF + 3, g, 1, &[19, 20, 21, 22], 2, 2, false),
+        tapper(20, 20, g, 2, &[19, 20, 21, 22], 2, 2, false),
+        tapper(20, EXTRA_REF + 4, g, 2, &[19, 20, 21, 22], 2, 2, false),
+    ];
+    assert!(check(&multi, &Owed { colored: [0, 0, 0, 0, 4], ..Owed::default() }, &[]));
+    assert!(!check(&multi, &Owed { colored: [0, 0, 0, 0, 4], generic: 1, ..Owed::default() }, &[]));
 }
 
 /// A permanent that adds mana whenever its controller sacrifices one of a kind (CR 605.1b), read from the text.
