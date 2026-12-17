@@ -914,6 +914,35 @@ fn x_has_target(game: &Game, me: PlayerId, o: &ActionOption, x: u32) -> bool {
     false
 }
 
+/// Whether announcing `x` to the pending `PayCosts { announcing: true }` request stands in partner B
+/// (CR 601.2b-c, 602.2b, 107.3): partner B accepts `x`, does not roll the cast or activation back to
+/// priority, and every required `ChooseTarget` that follows has at least its required number of candidates.
+fn x_announcement_stands(game: &Game, me: PlayerId, x: u32) -> bool {
+    let mut copy = game.clone();
+    let mut a = Answer::Announce(x);
+    for _ in 0..8 {
+        let Some(id) = copy.pending().filter(|r| r.player == me).map(|r| r.id) else { return false };
+        if copy.answer(id, me, a).is_err() {
+            return false;
+        }
+        if copy.state.stack.len() > game.state.stack.len() {
+            return true;
+        }
+        a = match copy.pending().map(|r| (r.player, &r.kind)) {
+            Some((_, RequestKind::Priority { .. })) | None => return false,
+            Some((p, RequestKind::ChooseTarget { candidates, least, optional, together, .. })) if p == me && together.is_none() => {
+                let need = if *optional { 0 } else { *least as usize };
+                if candidates.len() < need {
+                    return false;
+                }
+                Answer::Targets(candidates.iter().copied().take(need).collect())
+            }
+            _ => return true,
+        };
+    }
+    true
+}
+
 /// A payment under way that needs a costed source (`canon_map::costed_plan`).
 struct CostedRun {
     /// The whole cost, and the taps still to make.
@@ -1273,6 +1302,8 @@ pub struct Canon {
     scanned: usize,
     /// The largest `X` the seat can pay for the cast it has just chosen, for the announcement that follows.
     x_values: Option<Vec<u32>>,
+    /// Whether `x_values` was already filtered against partner B's announcement request at priority.
+    x_checked: bool,
     /// That announcement is how often a multikicker or squad cost is paid.
     counts_kicks: bool,
     /// The source of the unless-pays whose `PAY` was chosen: its re-asks are payment steps, not decisions.
@@ -1350,7 +1381,7 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, x_values: None, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new() }
+        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, x_values: None, x_checked: false, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -2256,25 +2287,28 @@ impl Canon {
         let mut copy = game.clone();
         let asked = copy.pending().map(|r| r.id)?;
         let begun = copy.answer(asked, me, Answer::Act(first_filled(o))).is_ok();
-        let bounds = match copy.pending().map(|r| (r.id, &r.kind)) {
+        let range = match copy.pending().map(|r| &r.kind) {
             // Partner B takes back a spell announced with more targets than there are.
-            Some((id, RequestKind::PayCosts { announcing: true, least, most, .. })) if begun => {
-                let stands = |x: &u32| {
-                    let mut with = copy.clone();
-                    let taken = with.answer(id, me, Answer::Announce(*x)).is_ok();
-                    taken && with.pending().is_some_and(|r| !matches!(r.kind, RequestKind::Priority { .. }) || with.state.stack.len() > game.state.stack.len())
-                };
-                Some((*least..=(*most).min(MAX_X)).filter(stands).collect::<Vec<u32>>())
-            }
+            Some(RequestKind::PayCosts { announcing: true, least, most, .. }) if begun => Some((*least, (*most).min(MAX_X))),
             _ => None,
         };
         if o.kind == ActionKind::ActivateAbility && cost_of(game, o).is_some_and(|c| c.x == 0) {
+            let (lo, hi) = range?;
+            let all: Vec<u32> = (lo..=hi).collect();
+            let b = standing_x_values(&all, lo, hi, |x| x_announcement_stands(&copy, me, x))?;
+            self.x_checked = true;
             let mana = self.mana_taps_of_x(game, me, options, o);
-            return bounds.map(|b| { let most = b.last().map_or(0, |&x| x.saturating_sub(mana)); b.into_iter().filter(|&x| x <= most).collect() });
+            let most = b.last().map_or(0, |&x| x.saturating_sub(mana));
+            let kept: Vec<u32> = b.into_iter().filter(|&x| x <= most).collect();
+            return (!kept.is_empty()).then_some(kept);
         }
         // The X only the additional cost names has the bounds partner B asks for alone: no mana to pay for it.
         if o.kind == ActionKind::CastSpell && cost_of(game, o).is_none_or(|c| c.x == 0) {
-            return bounds.filter(|b| !b.is_empty());
+            let (lo, hi) = range?;
+            let all: Vec<u32> = (lo..=hi).collect();
+            let kept = standing_x_values(&all, lo, hi, |x| x_announcement_stands(&copy, me, x))?;
+            self.x_checked = true;
+            return Some(kept);
         }
         cost_of(game, o).filter(|c| c.x > 0)?;
         let have = game.state.players.get(usize::from(me.0)).map_or(0, |pl| i64::from(pl.life));
@@ -2293,8 +2327,9 @@ impl Canon {
             }
             xs.push(x);
         }
-        if let Some(bounds) = bounds {
-            xs.retain(|x| bounds.contains(x));
+        if let Some((lo, hi)) = range {
+            xs = standing_x_values(&xs, lo, hi, |x| x_announcement_stands(&copy, me, x))?;
+            self.x_checked = true;
         }
         if tied {
             xs.retain(|&x| x_has_target(game, me, o, x));
@@ -2361,7 +2396,15 @@ impl Canon {
         if let Some(x) = self.x_announced.take() {
             return Some(Answer::Announce(x));
         }
-        let xs = self.x_values.take()?;
+        let mut xs = self.x_values.take()?;
+        // A choice made before the announcement (e.g. a modal spell's modes, CR 601.2b, 700.2c) fixes which
+        // targets X counts, so filter the payable values against partner B's live announcement request.
+        if !self.counts_kicks
+            && !self.x_checked
+            && let Some(RequestKind::PayCosts { announcing: true, least, most, .. }) = game.pending().map(|r| &r.kind)
+        {
+            xs = standing_x_values(&xs, *least, *most, |x| x_announcement_stands(game, me, x))?;
+        }
         // A cost paid any number of times that can be paid once alone is a yes or no, as gaussian asks it.
         if self.counts_kicks && xs == [0, 1] {
             let yes = matches!(self.may(game, me, purpose)?, Answer::Yes);
@@ -2535,6 +2578,7 @@ impl Canon {
     fn priority(&mut self, game: &Game, p: &mut Policy, me: PlayerId, options: &[ActionOption], st: &mut GameStats) -> Answer {
         p.paying = None;
         self.x_values = None;
+        self.x_checked = false;
         self.kick_pending = false;
         self.own_tap = None;
         self.own_sac = None;

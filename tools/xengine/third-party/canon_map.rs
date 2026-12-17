@@ -779,6 +779,15 @@ pub fn x_is_a_targets(text: &str) -> bool {
     text.split("target ").skip(1).any(|t| t.split(['.', '\n']).next().is_some_and(|c| c.contains("mana value X") && !c.contains("mana value X or")))
 }
 
+/// Filters candidate `X` values (`xs`, already bounded by mana payment) against the pending announcement's
+/// `least..=most` bounds and a per-value `stands` predicate that probes whether partner B accepts `X` without
+/// rolling back and with enough legal candidates for every required target step (CR 601.2b-c, 602.2b, 107.3).
+/// Returns the standing values in order, or `None` when none stand.
+pub fn standing_x_values(xs: &[u32], least: u32, most: u32, mut stands: impl FnMut(u32) -> bool) -> Option<Vec<u32>> {
+    let kept: Vec<u32> = xs.iter().copied().filter(|&x| (least..=most).contains(&x) && stands(x)).collect();
+    (!kept.is_empty()).then_some(kept)
+}
+
 /// The values of `X` a spell whose target is fixed by it ("Counter target spell with mana value X") can take: the
 /// mana values of its candidate targets, each once, in order. `None` when its text does not tie `X` to a target's
 /// mana value, or it has no candidate target, so no value is fixed (CR 601.2b, 601.2c).

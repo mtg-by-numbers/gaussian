@@ -2244,6 +2244,37 @@ fn a_static_free_hand_permission_is_the_first_alternative_cost() {
     assert!(!grants_free_hand_cast("You may cast spells from your graveyard by paying life."));
 }
 
+/// CR 601.2b-c, 602.2b, 107.3, 700.2c: an `X` announcement filters mana-payable values against the
+/// pending announcement's bounds and whether each `X` stands with the chosen mode's required targets;
+/// a lone standing value (`[0]` with zero legal targets) elides in `Session::decide`.
+#[test]
+fn standing_x_values_caps_and_elides_at_announcement() {
+    let mana_8: Vec<u32> = (0..=8).collect();
+    // Mode 0 ("destroy X target ..."): 3 legal targets, so X > 3 rolls back / lacks candidates.
+    let kept = standing_x_values(&mana_8, 0, u32::MAX, |x| x <= 3);
+    assert_eq!(kept, Some(vec![0, 1, 2, 3]));
+    // Zero legal targets: only X = 0 stands, so the announcement elides (no D line).
+    let zero = standing_x_values(&[0, 1], 0, u32::MAX, |x| x == 0).unwrap();
+    assert_eq!(zero, [0]);
+    let recs: Vec<OptRec> = zero.iter().map(|&x| OptRec { kind: act::NUMBER, mode: x as u16, ..OptRec::default() }).collect();
+    let at = At { turn: 2, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: true };
+    let mut s = Session::new(PolicyName::Fixed, 0, 1, 2, false);
+    assert_eq!(s.decide(0, kind::CHOOSE, purpose_of(act::CAST, dealt_ref(0, 3), Some(0)), &recs, &at), Some(0));
+    assert_eq!((s.k, s.elided), (0, 1));
+    // Mode 1 (fixed single target, e.g. gain twice X life) or "up to X target" (CR 115.6): every payable X stands.
+    assert_eq!(standing_x_values(&mana_8, 0, u32::MAX, |_| true), Some(mana_8.clone()));
+    // Announcement bounds `least..=most` drop out-of-range values before probing `stands`.
+    let mut probed = Vec::new();
+    let bounded = standing_x_values(&mana_8, 1, 4, |x| {
+        probed.push(x);
+        x != 3
+    });
+    assert_eq!(probed, [1, 2, 3, 4]);
+    assert_eq!(bounded, Some(vec![1, 2, 4]));
+    // None stand (e.g. X >= 1 required with zero targets): `None`.
+    assert_eq!(standing_x_values(&[0, 1, 2], 1, u32::MAX, |_| false), None);
+}
+
 /// CR 115.3, 601.2c: `target_excludes_earlier` identifies later "other target" / "another target" / "third target"
 /// instances while ignoring independent "target" instances, reminder text, quoted abilities and non-slot references.
 #[test]
