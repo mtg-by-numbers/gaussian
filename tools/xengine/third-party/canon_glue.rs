@@ -1042,11 +1042,12 @@ fn cast_x(game: &Game, o: &ActionOption) -> u16 {
 
 /// What a battlefield permanent carries that the `P` record names, as `(damage, +1/+1 counters, -1/-1 counters,
 /// loyalty counters, the permanent it is attached to)`; each count saturates at `u16::MAX` as gaussian's does.
-/// ASSUMPTION P1: partner B's object holds `damage`, `counters` (`count(CounterKind)`) and `attached_to`.
+/// Proven by replay (#6046): partner B's object holds `damage`, `counters(kind)` and `attached_to`; the counter kinds are
+/// `PlusOne`, `MinusOne` and `Loyalty`.
 fn perm_marks(game: &Game, o: ObjectId) -> (u16, u16, u16, u16, Option<ObjectId>) {
     let obj = game.state.obj(o);
-    let n = |k: CounterKind| obj.counters.count(k).min(u32::from(u16::MAX)) as u16;
-    (obj.damage.min(u32::from(u16::MAX)) as u16, n(CounterKind::PlusOnePlusOne), n(CounterKind::MinusOneMinusOne), n(CounterKind::Loyalty), obj.attached_to)
+    let n = |k: CounterKind| obj.counters(k).clamp(0, i32::from(u16::MAX)) as u16;
+    (obj.damage.min(u32::from(u16::MAX)) as u16, n(CounterKind::PlusOne), n(CounterKind::MinusOne), n(CounterKind::Loyalty), obj.attached_to)
 }
 
 fn canon_step(s: Step) -> u8 {
@@ -1054,6 +1055,24 @@ fn canon_step(s: Step) -> u8 {
         Step::PrecombatMain => canon::step::PRECOMBAT_MAIN,
         Step::PostcombatMain => canon::step::POSTCOMBAT_MAIN,
         _ => STEP_OTHER,
+    }
+}
+
+/// The `canon::step` byte of every step, for the `P` record (a decision's `At` folds the steps it never reads).
+fn projection_step(s: Step) -> u8 {
+    match s {
+        Step::Untap => canon::step::UNTAP,
+        Step::Upkeep => canon::step::UPKEEP,
+        Step::Draw => canon::step::DRAW,
+        Step::PrecombatMain => canon::step::PRECOMBAT_MAIN,
+        Step::BeginCombat => canon::step::BEGIN_COMBAT,
+        Step::DeclareAttackers => canon::step::DECLARE_ATTACKERS,
+        Step::DeclareBlockers => canon::step::DECLARE_BLOCKERS,
+        Step::CombatDamage => canon::step::COMBAT_DAMAGE,
+        Step::EndOfCombat => canon::step::END_COMBAT,
+        Step::PostcombatMain => canon::step::POSTCOMBAT_MAIN,
+        Step::End => canon::step::END,
+        Step::Cleanup => canon::step::CLEANUP,
     }
 }
 
@@ -1307,8 +1326,7 @@ impl Canon {
     /// The verbose `P` record of a sync point (#6039): partner B's board in `canon.rs`'s `Projection` layout with this
     /// driver's refs, as gaussian's `canon_state.rs` captures it. Side data and no `S` (an `S` enters the rolling
     /// digest and the comparison). An object with no ref yet is left out, as gaussian's `ref_of` leaves one out.
-    /// ASSUMPTION P1: the reads of [`perm_marks`] and of `poison` name partner B's fields as this file believes them;
-    /// root's replay is their check.
+    /// Proven by replay (#6046): on matched games these rows equal gaussian's at every shared `k`.
     pub(crate) fn sync_projection(&mut self, game: &Game, priority: u8) {
         if !self.sess.verbose {
             return;
@@ -1323,7 +1341,7 @@ impl Canon {
                 canon::SeatProjection {
                     life: pl.life,
                     lost: u8::from(self.sess.live & (1 << s) == 0),
-                    poison: pl.poison.min(u32::from(u8::MAX)) as u8,
+                    poison: pl.poison().min(u32::from(u8::MAX)) as u8,
                     hand_count: game.state.zone(Zone::hand(me)).len() as u16,
                     library_count: game.state.library_cards(me).count() as u16,
                     commander_tax: 0,
@@ -1343,7 +1361,11 @@ impl Canon {
             graveyard.extend(listed(game.state.zone(Zone::graveyard(PlayerId(s as u8)))));
         }
         graveyard.sort_unstable();
-        let exile = listed(game.state.zone(Zone::EXILE));
+        let mut exile: Vec<u16> = Vec::new();
+        for s in 0..n {
+            exile.extend(listed(game.state.zone(Zone::exile(PlayerId(s as u8)))));
+        }
+        exile.sort_unstable();
         let mut battlefield: Vec<canon::BattlefieldEntry> = Vec::new();
         for &o in game.state.zone(Zone::BATTLEFIELD) {
             let Some(obj_ref) = refs.get(o) else { continue };
@@ -1356,11 +1378,16 @@ impl Canon {
         // The stack zone holds the spells' cards, bottom first here; the projection lists the top first.
         let mut stack: Vec<u16> = game.state.zone(Zone::STACK).iter().filter_map(|&o| refs.get(o)).collect();
         stack.reverse();
-        let at = at(game);
+        // The projection carries the full step (`canon::step`), not the decision's coarse `At` step; before the first turn
+        // (the game's start sync) it reads as gaussian's first sync, turn 1 at upkeep.
+        let (turn, step) = match game.state.turn.number {
+            0 => (1, canon::step::UPKEEP),
+            t => (t as u16, projection_step(game.state.turn.step())),
+        };
         let proj = canon::Projection {
-            turn: at.turn,
-            step: at.step,
-            active: at.active,
+            turn,
+            step,
+            active: game.state.turn.active.0,
             priority,
             seats: &seats,
             graveyard: &graveyard,
