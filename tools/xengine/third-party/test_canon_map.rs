@@ -2152,3 +2152,12 @@ fn self_sacrificing_source_not_counted_twice_or_with_own_sacrifice() {
     assert!(!check(&two, &mixed, &[false, true, true], Some(0x10)));
     assert!(check(&one, &mixed, &[false, true, true], Some(0x10)));
 }
+
+#[test]
+fn a_static_free_hand_permission_is_the_first_alternative_cost() {
+    // #6022: CR 118.9, 601.2b. The glue encodes such a cast as `CAST` with `x = 1`, as gaussian's `FREE_HAND` does.
+    assert!(grants_free_hand_cast("You may cast spells from your hand without paying their mana costs."));
+    assert!(grants_free_hand_cast("Flash. You may cast spells from your hand without paying their mana costs."));
+    assert!(!grants_free_hand_cast("When this enters, you may cast a spell from your hand without paying its mana cost."));
+    assert!(!grants_free_hand_cast("You may cast spells from your graveyard by paying life."));
+}
