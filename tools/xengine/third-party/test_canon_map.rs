@@ -2077,6 +2077,35 @@ fn alike_forms_follow_gaussian_stateless() {
     assert!(!repl_stateless(&ReplShape { hint: "creates a token instead of the draw", then: true, ..plain }), "not an exile");
     assert!(!repl_stateless(&ReplShape { afterward: true, ..rider }));
     assert!(!repl_stateless(&ReplShape { plus: true, ..rider }));
+}
+
+/// CR 508.1e, 702.22c, 702.22d: the attacking band choice poses `PICK` (ref, owner flag) per possible
+/// bandmate plus `DONE`, purpose `0`, sorted ascending ref, matching `band-pick` in `decisions.tsv`.
+#[test]
+fn band_pick_matches_golden_row() {
+    let at = At { turn: 4, step: step::DECLARE_ATTACKERS, active: 0, stack_empty: true };
+    let recs = [
+        OptRec { kind: act::PICK, source: dealt_ref(0, 2), owner: Some(0), ..OptRec::default() },
+        OptRec { kind: act::PICK, source: dealt_ref(0, 1), owner: Some(0), ..OptRec::default() },
+        OptRec::new(act::DONE),
+    ];
+    let mut s = Session::new(PolicyName::Fixed, 0, 42, 2, true);
+    // Fixed picks the lowest canonical option (`0x11`, input index 1).
+    let chosen = s.decide(0, kind::CHOOSE, 0, &recs, &at);
+    assert_eq!(chosen, Some(1));
+    let d = s.lines.lines().find(|l| l.starts_with("D\t")).expect("D row");
+    let o = s.lines.lines().find(|l| l.starts_with("O\t")).expect("O row");
+    assert_eq!(
+        d,
+        format!("D\t0\t0\t0\t{}\t0000000000000000\t3\t22ad82d83da24be8\t0\tb000110000000001", kind::CHOOSE)
+    );
+    assert_eq!(o, "O\t0\t0\tb000110000000001,b000120000000001,f000000000000000");
+    // A single-option closing `DONE` (when no more bandmates fit) is elided (grain rule 3).
+    let elided_before = s.elided;
+    assert_eq!(s.decide(0, kind::CHOOSE, 0, &[OptRec::new(act::DONE)], &at), Some(0));
+    assert_eq!(s.elided, elided_before + 1);
+    assert_eq!(s.k, 1);
+}
 
 /// CR 614.1, 616.1, 702.52a, 121.6: lone optional replacement poses `[REPLACE, DONE]`,
 /// multiple optional replacements pose `[REPLACE..., DONE]` ascending, and mixed omits `DONE`.
@@ -2169,4 +2198,13 @@ fn self_sacrificing_source_not_counted_twice_or_with_own_sacrifice() {
     let mixed = [rock, PaySource { source: 0x10, produces: color_bit(3), opt: true, creature: false }, PaySource { source: EXTRA_REF + 1, produces: color_bit(3), opt: true, creature: false }];
     assert!(!check(&two, &mixed, &[false, true, true], Some(0x10)));
     assert!(check(&one, &mixed, &[false, true, true], Some(0x10)));
+}
+
+#[test]
+fn a_static_free_hand_permission_is_the_first_alternative_cost() {
+    // #6022: CR 118.9, 601.2b. The glue encodes such a cast as `CAST` with `x = 1`, as gaussian's `FREE_HAND` does.
+    assert!(grants_free_hand_cast("You may cast spells from your hand without paying their mana costs."));
+    assert!(grants_free_hand_cast("Flash. You may cast spells from your hand without paying their mana costs."));
+    assert!(!grants_free_hand_cast("When this enters, you may cast a spell from your hand without paying its mana cost."));
+    assert!(!grants_free_hand_cast("You may cast spells from your graveyard by paying life."));
 }

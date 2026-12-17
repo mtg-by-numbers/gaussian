@@ -2622,3 +2622,13 @@ pub fn is_optional_draw_replacement(text: &str) -> bool {
         s.contains("would draw") && s.contains("instead") && s.contains(" may ")
     })
 }
+
+/// Whether a permanent's text gives its controller a static permission to cast spells from the hand without
+/// paying their mana costs (CR 118.9, 601.2b): the glue's one granted cast that has a field in the record (`CAST`,
+/// `x = 1`, the card's first alternative cost). A spell that is only free once (a trigger, an effect's "you may
+/// cast it without paying") is not that permission, which the verb "cast" over "spells" and "your hand" tells.
+pub fn grants_free_hand_cast(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    t.contains("cast spells from your hand without paying their mana costs")
+        || t.contains("cast spells from your hand without paying their mana cost")
+}

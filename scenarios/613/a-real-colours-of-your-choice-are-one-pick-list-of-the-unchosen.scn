@@ -1,9 +1,10 @@
 # Four seats. A real instant (Oracle id d4a3c9a5-3c91-4135-a19d-98eb5bcf5e00)
 # makes a target permanent the colour or colours of its controller's choice, with no end.
-# A choice of colours takes at least one (CR 105.3): after none of white, blue and
-# black, the second decision offers only red, green and both, never none. Choosing both
-# makes the target red and green (CR 613.1e).
-scenario a-real-colours-of-your-choice-never-offer-the-empty-set
+# The choice is made as the spell resolves (CR 608.2d) and is one pick list of the five
+# colours W U B R G, numbered 0 to 4 (CR 105.1): a colour chosen leaves the list and done
+# follows the first pick (CR 105.3, 700.2). Choosing black, red, then white makes the target
+# those three and nothing else (CR 613.1e): its printed green is gone.
+scenario a-real-colours-of-your-choice-are-one-pick-list-of-the-unchosen
 cites 613.1e
 source cr-rule 613.1e
 seats 4
@@ -23,23 +24,46 @@ card p4 library "Filler Card" x 5
 turn p1 main1
 priority p1
 
+[expect]
+colour @cub G
+
 [actions]
 p1 cast @lace target @cub
 p1 pass
 p2 pass
 p3 pass
 p4 pass
-p1 choose 0
 
-# None of white, blue and black so far: red, green or both, three options.
 [expect]
 decision p1 choose
 offered mode 0
-offered mode 2
-not-offered mode 3
+offered mode 4
+not-offered mode 5
 
 [actions]
 p1 choose 2
 
+# Black has left the list; done is offered.
 [expect]
-colour @cub R G
+decision p1 choose
+offered mode 0
+offered mode 3
+not-offered mode 2
+offered choose done
+
+[actions]
+p1 choose 3
+
+[expect]
+decision p1 choose
+offered mode 0
+not-offered mode 2
+not-offered mode 3
+offered choose done
+
+[actions]
+p1 choose 0
+p1 choose done
+
+[expect]
+colour @cub W B R
