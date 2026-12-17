@@ -1596,6 +1596,7 @@ impl Canon {
     pub(crate) fn sync_state(&mut self, game: &Game, priority: u8) {
         self.sync_projection(game, priority);
         self.sync_pools(game);
+        self.sync_zones(game);
         self.sync_chars(game);
     }
 
@@ -1612,6 +1613,31 @@ impl Canon {
             .map(|s| floats(game, PlayerId(s as u8)).iter().map(|&c| format!("{:x}", c.min(0xf))).collect())
             .collect();
         self.sess.pools(&fields.join("\t"));
+    }
+
+    /// The verbose `L` record of a sync point (#6122): each seat's `hand;library` refs in this driver's refs, the hand
+    /// ascending and the library top first, as gaussian's `emit_zones` writes them. A card with no ref yet is left out,
+    /// as gaussian's `ref_of` leaves one out. Side data and no `S`.
+    pub(crate) fn sync_zones(&mut self, game: &Game) {
+        if !self.sess.verbose {
+            return;
+        }
+        let n = game.state.players.len().min(canon::MAX_SEATS);
+        let list = |ids: &[ObjectId], sort: bool| -> String {
+            let mut refs: Vec<u16> = ids.iter().filter_map(|&o| self.refs.get(o)).collect();
+            if sort {
+                refs.sort_unstable();
+            }
+            refs.iter().map(|r| format!("{r:x}")).collect::<Vec<_>>().join(",")
+        };
+        let fields: Vec<String> = (0..n)
+            .map(|s| {
+                let me = PlayerId(s as u8);
+                let lib: Vec<ObjectId> = game.state.library_cards(me).collect();
+                format!("{};{}", list(game.state.zone(Zone::hand(me)), true), list(&lib, false))
+            })
+            .collect();
+        self.sess.zones(&fields.join("\t"));
     }
 
     /// The verbose `P` record of a sync point (#6039): partner B's board in `canon.rs`'s `Projection` layout with this

@@ -21,7 +21,7 @@ use crate::canon::{
 };
 use crate::trace::{
     CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PermChars, PoolRec, ProjectionBytesRec,
-    ViewMode, chars_byte_len, chars_bytes, chars_hash,
+    ViewMode, ZonesRec, chars_byte_len, chars_bytes, chars_hash,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -2118,6 +2118,18 @@ impl Session {
         }
         let mut line = String::new();
         let _ = PoolRec { game: self.game, k: self.k, pools }.write(&mut line);
+        self.push(&line, false);
+    }
+
+    /// The verbose `L` record of a sync point at the current `k` (#6122): each seat's `hand;library` refs, one field per
+    /// seat in seat order. Side data, never in the rolling digest; nothing unless [`Self::verbose`] (gaussian's
+    /// `emit_zones` writes the same `L` after its `Y`).
+    pub fn zones(&mut self, zones: &str) {
+        if !self.verbose {
+            return;
+        }
+        let mut line = String::new();
+        let _ = ZonesRec { game: self.game, k: self.k, zones }.write(&mut line);
         self.push(&line, false);
     }
 

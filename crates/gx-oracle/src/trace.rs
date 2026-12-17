@@ -23,6 +23,7 @@
 //! | `O` | `O\tg\tk\taction,action,...` (verbose extra: sorted options) |
 //! | `P` | `P\tg\tk\tprojection-bytes-hex` (verbose extra: raw projection bytes) |
 //! | `Y` | `Y\tg\tk\tpool0\tpool1…` (verbose side data: each seat's mana pool, the `M` record's `pool` encoding, [`PoolRec`]) |
+//! | `L` | `L\tg\tk\tseat0\tseat1…` (verbose side data: each seat's `hand;library` refs, hand sorted, library top first, [`ZonesRec`]) |
 //! | `B` | `B\tg\tk\tview-hash` (bot view hash, before the `D` it informed) |
 //! | `U` | `U\tg\tk\tview-bytes-hex` (verbose extra: raw bot view bytes) |
 //!
@@ -32,7 +33,7 @@
 //! Perf-mode rolling digests hash every `D`, `S`, and `E` line of a game
 //! (see `canon::rolling`). `rolling` stays over `D`, `S`, and `E` only:
 //! headers (`#`), exceptions (`X`), bot view records (`B`, `U`), verbose extras (`O`, `P`),
-//! payment scripts (`M`), pools (`Y`), layer results (`C`, `F`), and trace v2
+//! payment scripts (`M`), pools (`Y`), hidden zones (`L`), layer results (`C`, `F`), and trace v2
 //! observability records (`A`, `V`, `Q`, `K`, `W`, `R`, `H`, `T`, defined by
 //! `gx_policy::obs`) never enter it. Parity runs always use `view=masked`.
 //!
@@ -262,6 +263,7 @@ pub enum Record<'a> {
     OptionsRaw { game: u32, k: u32, raw: &'a str },
     ProjectionRaw { game: u32, k: u32, raw: &'a str },
     Pool(PoolRec<'a>),
+    Zones(ZonesRec<'a>),
     BotView(BotViewRec),
     ViewRaw { game: u32, k: u32, raw: &'a str },
 }
@@ -453,6 +455,11 @@ pub use pay::{PayRec, parse_pay, write_pay};
 mod pool;
 pub use pool::{PoolRec, parse_pool};
 
+/// Hidden-zone records (`L`): each seat's hand and library refs at a sync point (verbose side data).
+#[path = "trace/zones.rs"]
+mod zones;
+pub use zones::{ZonesRec, parse_zones};
+
 /// Layer results records (`C`, `F`): each permanent's characteristics.
 #[path = "trace/chars.rs"]
 mod chars;
@@ -480,6 +487,7 @@ pub fn parse_line(line: &str) -> Result<Record<'_>, TraceError> {
         "O" => parse_options_raw(&mut it),
         "P" => parse_projection_raw(&mut it),
         "Y" => parse_pool(line).map(Record::Pool),
+        "L" => parse_zones(line).map(Record::Zones),
         "B" => parse_bot_view(&mut it).map(Record::BotView),
         "U" => parse_view_raw(&mut it),
         _ => Err(TraceError::UnknownTag),

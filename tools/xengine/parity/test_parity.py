@@ -764,6 +764,41 @@ class PoolRows(unittest.TestCase):
                 self._game(GlueProjectionRows.D1, bad)
 
 
+class ZoneRows(unittest.TestCase):
+    """#6122: an `L` row (each seat's hand and library) is side data: it keeps the status and names the zones that differ."""
+
+    HEAD = GlueProjectionRows.HEAD
+    TAIL = GlueProjectionRows.TAIL
+
+    def _game(self, d1, zones):
+        row = f"L\t0\t1\t{zones}\n" if zones is not None else ""
+        body = GlueProjectionRows.D0 + row + d1 + self.TAIL
+        return parity.parse_trace("a.tsv", self.HEAD + body)["games"][0]
+
+    def test_zone_rows_keep_the_status_and_name_the_zones(self):
+        ga = self._game(GlueProjectionRows.D1, "1,2;a,b\t;")
+        gb = self._game(GlueProjectionRows.D1, "1,3;b,a\t;")
+        self.assertEqual(ga["L"][1], (("1,2", "a,b"), ("", "")))
+        self.assertEqual(parity._hidden_fields(ga, gb, 1), ["seat0.hand", "seat0.library"])
+        self.assertEqual(parity._hidden_fields(ga, ga, 1), [])
+        bare = self._game(GlueProjectionRows.D1, None)
+        self.assertEqual(parity._hidden_fields(ga, bare, 1), [])
+        self.assertEqual(parity.compare_game(ga, gb), parity.compare_game(bare, bare))
+
+    def test_diverged_game_carries_the_hidden_fields(self):
+        other = GlueProjectionRows.D1.replace("\t0\t3000100000000001", "\t1\t3000100000000001")
+        ga = self._game(GlueProjectionRows.D1, "1;a,b\t;")
+        gb = self._game(other, "1;b,a\t;")
+        res = parity.compare_game(ga, gb)
+        self.assertEqual((res["status"], res["class"]), ("diverged", "policy"))
+        self.assertEqual(res["detail"]["hidden"], ["seat0.library"])
+
+    def test_malformed_zone_row_is_refused(self):
+        for bad in ("1,2", "g;", "1,,2;", ""):
+            with self.assertRaises(parity.ParseError):
+                self._game(GlueProjectionRows.D1, bad)
+
+
 class I16BoundExclusion(unittest.TestCase):
     """#3015: a game whose power or toughness sits at the i16 bound is excluded, not a difference."""
 

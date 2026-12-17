@@ -457,6 +457,7 @@ impl<P: Program> CanonSession<'_, P> {
             Ok(()) => {
                 let hash = self.out.sync_from(self.k, &self.sync_proj);
                 self.emit_pools();
+                self.emit_zones();
                 hash
             }
             Err(err) => {

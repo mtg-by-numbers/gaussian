@@ -1998,6 +1998,22 @@ fn pool_record_is_side_data_in_gaussians_encoding() {
     assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "not in the rolling digest");
 }
 
+/// #6122: the verbose `L` record is gaussian's `ZonesRec` line (a `hand;library` field per seat), side data outside the
+/// rolling digest; nothing without the verbose flag.
+#[test]
+fn zones_record_is_side_data_in_gaussians_encoding() {
+    let mut quiet = Session::new(PolicyName::Fixed, 3, 42, 2, false);
+    quiet.zones("1,2;a,b\t;");
+    assert!(quiet.lines.is_empty(), "off without the verbose flag");
+    let mut s = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    s.k = 12;
+    s.zones("1,2;a,b\t;");
+    assert_eq!(s.lines, "L\t3\t12\t1,2;a,b\t;\n");
+    let mut bare = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    bare.k = 12;
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "not in the rolling digest");
+}
+
 /// CR 702.22j, 510.1c: an attacker blocked by creatures including one with banding has the defending
 /// player divide its combat damage as `DIVISION`, one `ASSIGN` per point, options ascending ref with
 /// owner flags and no lethal floor; a trampler offers the defender only once every blocker holds lethal.
