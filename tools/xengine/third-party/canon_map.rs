@@ -779,18 +779,13 @@ pub fn x_is_a_targets(text: &str) -> bool {
     text.split("target ").skip(1).any(|t| t.split(['.', '\n']).next().is_some_and(|c| c.contains("mana value X") && !c.contains("mana value X or")))
 }
 
-/// Whether the text makes `X` its number of targets ("destroy X target artifacts", "untap X target lands"): `X` is
-/// announced and then that many targets are chosen (CR 601.2b-c, 602.2b, 107.3). A "mana value X" tie is not one.
-pub fn x_counts_targets(text: &str) -> bool {
-    let mut at = 0;
-    while let Some(i) = text[at..].find("X target") {
-        let start = at + i;
-        if text[..start].chars().next_back().is_none_or(|c| !c.is_alphanumeric()) {
-            return true;
-        }
-        at = start + 1;
-    }
-    false
+/// Filters candidate `X` values (`xs`, already bounded by mana payment) against the pending announcement's
+/// `least..=most` bounds and a per-value `stands` predicate that probes whether partner B accepts `X` without
+/// rolling back and with enough legal candidates for every required target step (CR 601.2b-c, 602.2b, 107.3).
+/// Returns the standing values in order, or `None` when none stand.
+pub fn standing_x_values(xs: &[u32], least: u32, most: u32, mut stands: impl FnMut(u32) -> bool) -> Option<Vec<u32>> {
+    let kept: Vec<u32> = xs.iter().copied().filter(|&x| (least..=most).contains(&x) && stands(x)).collect();
+    (!kept.is_empty()).then_some(kept)
 }
 
 /// The values of `X` a spell whose target is fixed by it ("Counter target spell with mana value X") can take: the
