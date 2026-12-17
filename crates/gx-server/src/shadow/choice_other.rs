@@ -6,7 +6,8 @@ use crate::sbagent::msg::{Candidate, Choose, Player};
 use crate::shadow::choice_eval::{Eff as E, Work, *};
 use crate::shadow::{ShadowSession, StagedState};
 use gx_front::json::Value;
-use gx_prog::subtype_kinds::ty;
+use gx_prog::op::{Instr, Opcode, d02_ir_program_filters::Op};
+use gx_prog::{spell::MAX_TRIGGERS, subtype_kinds::ty};
 use gx_search::eval::Evaluator;
 use gx_state::event::{Event, EventKind, mana};
 use gx_state::{store::n4, zone, zone::Cause};
@@ -37,6 +38,8 @@ impl In<'_> {
                     let sk = is_fin(&x.semantic.kind) || any_kw(&ot, "done|finish|decline|none");
                     Ok(if sk {
                         0
+                    } else if ot.trim().is_empty() {
+                        self.blank_option(x, w)
                     } else {
                         self.apply(&ot, w, true).unwrap_or(-2000)
                     })
@@ -145,9 +148,62 @@ impl In<'_> {
                 Ok([0; 2][(mv_top(w, m, Cause::Effect, None) > 0) as usize])
             }
             _ if any_kw(t, "discard|sacrifice") => Ok(-i64::from(n) * 200),
-            _ if (t.contains("damage") || !pay_l) && !lose_life(w, opp, n) => Err(i64::MAX),
+            _ if (t.contains("damage") || !pay_l) && !lose_life(w, opp, n) => {
+                Err((i64::MAX / 2).saturating_add(i64::from(n)))
+            }
             _ => Ok(i64::from(n) * 40),
         }
+    }
+    fn blank_option(&self, c: &Candidate, w: &mut Work) -> i64 {
+        let r = &c.semantic.raw_semantic;
+        let idx = r.get("option_index").and_then(Value::uint);
+        let cnt = r.get("option_count").and_then(Value::uint);
+        if cnt == Some(2) && self.source_has_may_draw(c) {
+            return match idx {
+                Some(1) => self.apply("draw a card", w, true).unwrap_or(-2000),
+                _ => 0,
+            };
+        }
+        0
+    }
+    fn source_has_may_draw(&self, c: &Candidate) -> bool {
+        let Some(card) = self.option_source_card(c) else {
+            return false;
+        };
+        let p = &self.0.prog;
+        if p.spell(card, 0).is_some_and(|s| ops_may_draw(s.ops)) {
+            return true;
+        }
+        if (0..8).any(|i| {
+            p.ability(card, 0, i)
+                .is_some_and(|a| ops_may_draw(a.effect.ops))
+        }) {
+            return true;
+        }
+        (0..MAX_TRIGGERS).any(|i| {
+            p.trigger(card, 0, i)
+                .is_some_and(|t| ops_may_draw(t.effect.ops))
+        })
+    }
+    fn option_source_card(&self, c: &Candidate) -> Option<u16> {
+        let src = c.semantic.raw_semantic.get("source");
+        let name = src.and_then(|s| rstr(s, "card_name")).or(self
+            .1
+            .decision
+            .context
+            .source_name
+            .as_deref());
+        if let Some(id) = name.and_then(|n| self.0.lookup_card(n, false)) {
+            return Some(id);
+        }
+        let sid = src.and_then(|s| rstr(s, "object_id")).or(self
+            .1
+            .decision
+            .context
+            .source_id
+            .as_deref())?;
+        let obj = self.2.v2_to_obj.get(sid)?;
+        Some(self.2.buf.0.slots[usize::from(obj.slot)].card)
     }
     fn apply(&self, t: &str, w: &mut Work, opt: bool) -> Option<i64> {
         let (vw, opp, s) = (self.2.seat, 1 - self.2.seat, usize::from(self.2.seat));
@@ -196,4 +252,18 @@ fn opt_text(c: &Candidate) -> String {
     let ks = "text label description option mode method cost_kind name value".split(' ');
     let ex: Vec<_> = ks.filter_map(|k| rstr(r, k)).collect();
     format!("{} {}", c.display_text, ex.join(" ")).to_ascii_lowercase()
+}
+fn ops_may_draw(ops: &[Op]) -> bool {
+    let mut saw_may = false;
+    for &op in ops {
+        let Ok(ins) = Instr::decode(op) else {
+            continue;
+        };
+        if ins.op == Opcode::ChooseMay {
+            saw_may = true;
+        } else if saw_may && ins.op == Opcode::Draw {
+            return true;
+        }
+    }
+    false
 }

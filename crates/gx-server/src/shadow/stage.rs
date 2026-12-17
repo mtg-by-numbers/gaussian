@@ -5,11 +5,14 @@ use core::mem::offset_of;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use gx_core::chosen::{CHOSEN_COLOUR_LINK, CHOSEN_TYPE_LINK};
 use gx_core::control::{
     self, Ctx, Decision, Env, FrameKind, Outcome, StoreRng, combat, game, priority, step, turn,
 };
 use gx_core::legal::{self, Sink};
+use gx_core::marks::link as mark_link;
 use gx_encode::facts::CardFacts;
+use gx_front::json::Value;
 use gx_prog::format::FormatId;
 use gx_state::event::emit::{combat_at, emit};
 use gx_state::event::verify::{self, Damaged};
@@ -24,7 +27,10 @@ use gx_state::zone::{self, Cause, Pos, pack_dest, status};
 use gx_view::ce::part::{Face, Program};
 use gx_view::sba_cand::counter as ctr;
 
-use crate::sbagent::msg::{Choose, ObjRec, Observation, PermanentRec, Player};
+use crate::sbagent::choice::color_idx;
+use crate::sbagent::msg::{
+    Candidate, Choose, ChosenRec, ObjRec, Observation, PermanentRec, Player,
+};
 use crate::shadow::{ShadowProgram, ShadowSession, build_facts, splitmix64};
 
 const TYPES: &str = "artifact battle conspiracy creature dungeon enchantment instant kindred land phenomenon plane planeswalker scheme sorcery vanguard";
@@ -78,6 +84,7 @@ struct Stager<'a> {
     vis: [BTreeMap<u16, u32>; 2],
     attaches: Vec<(ObjRef, String)>,
     attackers: Vec<(ObjRef, u8)>,
+    blockers: Vec<(ObjRef, Vec<String>)>,
 }
 
 impl<'a> Stager<'a> {
@@ -102,6 +109,7 @@ impl<'a> Stager<'a> {
             vis: [BTreeMap::new(), BTreeMap::new()],
             attaches: Vec::new(),
             attackers: Vec::new(),
+            blockers: Vec::new(),
         }
     }
     fn emit(&mut self, ev: Event) -> Result<ObjRef, String> {
@@ -228,6 +236,89 @@ impl<'a> Stager<'a> {
         }
         if perm.attacking {
             self.attackers.push((obj, ctl));
+        }
+        if !perm.blocked_attackers.is_empty() {
+            self.blockers.push((obj, perm.blocked_attackers.clone()));
+        }
+        self.stage_chosen(obj, &perm.chosen);
+    }
+    fn stage_chosen(&mut self, obj: ObjRef, chosen: &[ChosenRec]) {
+        for ch in chosen {
+            let entry = match ch.kind.to_ascii_lowercase().as_str() {
+                "color" | "colour" => color_idx(&ch.value).map(|c| (CHOSEN_COLOUR_LINK, c as u16)),
+                "creature_type" | "subtype" => (1..self.prog.subtype_id_end())
+                    .find(|&id| {
+                        self.prog
+                            .subtype_name(id)
+                            .is_some_and(|n| n.eq_ignore_ascii_case(&ch.value))
+                    })
+                    .map(|id| (CHOSEN_TYPE_LINK, id)),
+                _ => None,
+            };
+            if let Some((link, val)) = entry {
+                let b = u32::from(link) | (u32::from(val) << 16);
+                let _ = self.emit(
+                    Event::new(EventKind::LinkSet, 0)
+                        .with_a(obj.to_u32())
+                        .with_b(b),
+                );
+            }
+        }
+    }
+    fn stage_exile_permits(&mut self, cands: &[Candidate], seat: u8, turn: u32) {
+        let exile = zone::exile(n4::N);
+        for c in cands {
+            if !matches!(c.semantic.kind.as_str(), "cast_spell" | "play_land") {
+                continue;
+            }
+            let Some(&obj) = c
+                .semantic
+                .source_id
+                .as_deref()
+                .and_then(|id| self.v2_to_obj.get(id))
+            else {
+                continue;
+            };
+            if self.buf.0.slots[usize::from(obj.slot)].zone != exile {
+                continue;
+            }
+            let is_plot = c
+                .semantic
+                .raw_semantic
+                .get("method")
+                .and_then(Value::str)
+                .is_some_and(|m| m.eq_ignore_ascii_case("plot"));
+            let (link, val) = if is_plot {
+                let prior = (turn.wrapping_sub(1) & 0x1FFF) as u16;
+                (mark_link::PLOTTED, u16::from(seat & 7) | (prior << 3))
+            } else {
+                let t = (turn & 0x3FF) as u16;
+                (mark_link::EXILE_PERMIT, u16::from(seat & 7) | (t << 5))
+            };
+            let b = u32::from(link) | (u32::from(val) << 16);
+            let _ = self.emit(
+                Event::new(EventKind::LinkSet, 0)
+                    .with_a(obj.to_u32())
+                    .with_b(b),
+            );
+        }
+    }
+    fn stage_combat(&mut self) {
+        for (obj, ctl) in core::mem::take(&mut self.attackers) {
+            let ev = Event::new(EventKind::DeclareAttacker, 0)
+                .with_seat(ctl)
+                .with_a(obj.to_u32());
+            let _ = self.emit(ev.with_b(u32::from(1 - (ctl & 1))));
+        }
+        for (blk, atts) in core::mem::take(&mut self.blockers) {
+            for att_v2 in atts {
+                if let Some(&att) = self.v2_to_obj.get(&att_v2) {
+                    let ev = Event::new(EventKind::DeclareBlocker, 0)
+                        .with_a(blk.to_u32())
+                        .with_b(att.to_u32());
+                    let _ = self.emit(ev);
+                }
+            }
         }
     }
     fn stage_stack_and_links(&mut self, obs: &Observation) {
@@ -380,10 +471,10 @@ fn stage_inner(
         "declare_block" => step::id::BLOCKERS,
         _ => step_id_of(&obs.phase_step),
     };
+    let turn_no = obs.turn.max(1);
     {
         let r = st.buf.0.regions();
-        (r.turn_plan.turn_no, r.turn_plan.active, r.turn_plan.cursor) =
-            (obs.turn.max(1), active, step_id);
+        (r.turn_plan.turn_no, r.turn_plan.active, r.turn_plan.cursor) = (turn_no, active, step_id);
         (
             r.header.seat_fields[1],
             r.header.seat_fields[2],
@@ -393,14 +484,10 @@ fn stage_inner(
             r.combat[combat_at::PHASE_IX] = 1;
         }
     }
-    if kind == "declare_block" {
-        for (obj, ctl) in core::mem::take(&mut st.attackers) {
-            let ev = Event::new(EventKind::DeclareAttacker, 0)
-                .with_seat(ctl)
-                .with_a(obj.to_u32());
-            let _ = st.emit(ev.with_b(u32::from(1 - (ctl & 1))));
-        }
+    if kind != "declare_attack" && !st.attackers.is_empty() {
+        st.stage_combat();
     }
+    st.stage_exile_permits(&req.decision.candidates, prio, turn_no);
     st.buf.1.regions().bump(facet::ALL);
 
     let (decision, codes) = if step {
@@ -551,12 +638,18 @@ fn face_from_rec(rec: &ObjRec) -> Face {
         .iter()
         .filter_map(kw)
         .fold(0u64, |m, i| m | (1u64 << i));
+    let colours = rec
+        .colors
+        .iter()
+        .filter_map(|c| color_idx(c))
+        .fold(0u8, |m, i| m | (1u8 << i));
     let cl = |v: Option<i32>| {
         v.unwrap_or(0)
             .clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
     };
     Face {
         types,
+        colours,
         keywords,
         power: cl(rec.power),
         toughness: cl(rec.toughness),
