@@ -185,6 +185,8 @@ pub const PASS_ON: u8 = 0x40;
 
 /// `ckind` bit on a `PAY` ask: "unless you pay" (CR 118.12), read by [`is_unless`].
 pub const UNLESS: u8 = 0x10;
+pub use mixed::fixed_pay;
+pub use option::is_pay_x;
 pub use pay::is_unless;
 
 /// What to choose and who chooses.
