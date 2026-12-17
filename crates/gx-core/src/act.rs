@@ -368,12 +368,14 @@ where
         Phase1::Choose {
             cursor,
             cand,
+            own_cand,
             decider,
         } => {
             let open = control::replace::Open {
                 batch,
                 cursor,
                 cand,
+                own_cand,
                 decider,
             };
             take_batch(g, batch)?;

@@ -8,8 +8,8 @@
 //! fresh-mask test when nothing moved.
 
 use super::{
-    Chosen, DECLINE, Phase1, PullCx, Reads, ReplError, Rows, advance, alike, apply_entry, narrow,
-    owner_of, probe, protection, result, rider, shield_answer_ok,
+    Chosen, DECLINE, Phase1, PullCx, Reads, ReplError, Rows, advance, advance_plain, alike,
+    apply_entry, narrow, owner_of, probe, protection, result, rider, shield_answer_ok,
 };
 use crate::act::shuffle::ShuffleSource;
 use gx_state::event::{EmitStore, EventKind as K};
@@ -36,6 +36,13 @@ where
     phase1_via(g, d, pcx, rows, cursor, chosen, None)
 }
 
+/// Outcome of one shared-index pass over `rows`.
+enum Pass {
+    Done,
+    Choose(Phase1),
+    Damage(usize),
+}
+
 /// [`phase1`] with an optional chance source for die rerolls (CR 706.2b).
 pub fn phase1_via<G: EmitStore + Source + ?Sized>(
     g: &mut G,
@@ -49,16 +56,39 @@ pub fn phase1_via<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    let mut stale = true;
-    while cursor < rows.n {
-        if stale {
+    if rows.result & result::OWN_DEFERRED != 0 {
+        if let Some(c) = phase1_own((g, d, pcx), rows, (cursor, chosen, shuf))? {
+            return Ok(c);
+        }
+        rows.result &= !(result::OWN_DEFERRED | result::OWN_APPLIED);
+    } else {
+        while cursor < rows.n {
             // The pull refreshes `chars` first; both are then read shared.
             repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
-            stale = false;
+            let dv: &G::Derived = d;
+            let ic = (repl_index::read(dv)?, dv.view());
+            match phase1_pass(g, pcx, ic, rows, (cursor, chosen.take(), shuf))? {
+                Pass::Done => break,
+                Pass::Choose(choose) => return Ok(choose),
+                Pass::Damage(at) => cursor = advance(g, d, pcx, rows, at)?,
+            }
         }
-        let dv: &G::Derived = d;
-        let idx = repl_index::read(dv)?;
-        let ch = dv.view();
+    }
+    if rows.result & result::HAS_PATCH != 0 {
+        prune_orphan_patches(rows);
+    }
+    Ok(Phase1::Done)
+}
+
+#[inline(always)]
+fn phase1_pass<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    pcx: &PullCx<'_>,
+    (idx, ch): (ReplIndex<'_>, View<'_>),
+    rows: &mut Rows<'_>,
+    (mut cursor, mut chosen, shuf): (usize, Option<Chosen>, Option<&dyn ShuffleSource>),
+) -> Result<Pass, ReplError> {
+    while cursor < rows.n {
         let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
         // CR 702.16e: protection prevents the damage before any entry.
         if protection::prevents(g, pcx.prog, &ch, &ev) {
@@ -86,8 +116,10 @@ where
             continue;
         }
         if repl_index::is_empty(&cand) {
-            stale = ev.event_kind() == Some(K::DamageDealt);
-            cursor = advance(g, d, pcx, rows, cursor)?;
+            if ev.kind == K::DamageDealt as u8 {
+                return Ok(Pass::Damage(cursor));
+            }
+            cursor = advance_plain(g, rows, cursor, &ev);
             continue;
         }
         let (sub, cant) = narrow(&idx, &cand);
@@ -121,16 +153,136 @@ where
             .then(|| owner_of(g, ev.a))
             .flatten();
         let decider = owner.unwrap_or_else(|| super::decider_in(g, &ch, &ev, rows.rows()));
-        return Ok(Phase1::Choose {
+        return Ok(Pass::Choose(Phase1::Choose {
             cursor,
             cand: sub,
+            own_cand: false,
             decider,
-        });
+        }));
     }
-    if rows.result & result::HAS_PATCH != 0 {
-        prune_orphan_patches(rows);
+    Ok(Pass::Done)
+}
+
+/// [`phase1_via`] when a non-`Create` entering permanent deferred its own
+/// tapped / counters modifier (`result::OWN_DEFERRED`; CR 614.1c, 616.1e).
+#[cold]
+#[inline(never)]
+fn phase1_own<G: EmitStore + Source + ?Sized>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &mut Rows<'_>,
+    (mut cursor, mut chosen, shuf): (usize, Option<Chosen>, Option<&dyn ShuffleSource>),
+) -> Result<Option<Phase1>, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let mut stale = true;
+    while cursor < rows.n {
+        if stale {
+            repl_index::refresh_only(g, d, &pcx.prog, &mut pcx.work)?;
+            stale = false;
+        }
+        let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
+        if protection::prevents(g, pcx.prog, &d.view(), &ev) {
+            rows.remove(cursor);
+            rows.result = (rows.result & !result::OWN_APPLIED) | result::PREVENTED;
+            chosen = None;
+            continue;
+        }
+        let own_cand = rows.result & result::OWN_APPLIED == 0
+            && ev.kind == K::ZoneMove as u8
+            && crate::act::entering::deferred_own((g, d, pcx), rows, cursor, false)?;
+        let dv: &G::Derived = d;
+        let (idx, ch) = (repl_index::read(dv)?, dv.view());
+        let (ap, rs) = (rows.applied_of(cursor), rows.rows());
+        let cand = probe(g, pcx.prog, &idx, &ch, &ev, &ap, rs);
+        let r = &mut Reads {
+            g: &mut *g,
+            prog: pcx.prog,
+        };
+        if let Some(c) = chosen.take() {
+            if answer_own(r, (&idx, &ch), rows, (cursor, &cand, c, own_cand), shuf)? {
+                crate::act::entering::deferred_own((g, d, pcx), rows, cursor, true)?;
+            }
+        } else if repl_index::is_empty(&cand) {
+            if own_cand {
+                crate::act::entering::deferred_own((g, d, pcx), rows, cursor, true)?;
+            } else {
+                stale = ev.event_kind() == Some(K::DamageDealt);
+                rows.result &= !result::OWN_APPLIED;
+                cursor = advance(g, d, pcx, rows, cursor)?;
+            }
+        } else if let Some(c) =
+            decide_own(r, (&idx, &ch), rows, (cursor, &ev, &cand, own_cand), shuf)?
+        {
+            return Ok(Some(c));
+        }
     }
-    Ok(Phase1::Done)
+    Ok(None)
+}
+
+fn answer_own<G: EmitStore + Source + ?Sized>(
+    reads: &mut Reads<'_, G>,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
+    rows: &mut Rows<'_>,
+    (cursor, cand, c, own_cand): (usize, &Bits, Chosen, bool),
+    shuf: Option<&dyn ShuffleSource>,
+) -> Result<bool, ReplError> {
+    if c.entry == super::OWN_ENTRY {
+        let other = repl_index::is_empty(cand)
+            || idx
+                .entry(repl_index::first(&narrow(idx, cand).0).unwrap_or(0))
+                .class()
+                == repl_index::class::OTHER;
+        return (own_cand && c.amount == 0 && other)
+            .then_some(true)
+            .ok_or(ReplError::NotCandidate(c.entry));
+    }
+    let n0 = rows.n;
+    if let Some(i) = answer_row(reads, idx, ch, rows, (cursor, cand, c), shuf)? {
+        rider::after(reads.g, reads.prog, ch, (idx, rows), cursor, &idx.entry(i))?;
+    }
+    if rows.n < n0 {
+        rows.result &= !result::OWN_APPLIED;
+    }
+    Ok(false)
+}
+
+fn decide_own<G: EmitStore + Source + ?Sized>(
+    reads: &mut Reads<'_, G>,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
+    rows: &mut Rows<'_>,
+    (cursor, ev, cand, own_cand): (usize, &gx_state::event::Event, &Bits, bool),
+    shuf: Option<&dyn ShuffleSource>,
+) -> Result<Option<Phase1>, ReplError> {
+    let (sub, cant) = narrow(idx, cand);
+    let first = repl_index::first(&sub).unwrap_or(0);
+    let n = repl_index::count(&sub);
+    let e = idx.entry(first);
+    let own_in_sub = own_cand && e.class() == repl_index::class::OTHER;
+    let lone = n == 1
+        && !own_in_sub
+        && e.flags() & flags::OPTIONAL == 0
+        && !super::shield_contested(reads, idx, ch, rows, cursor, first);
+    let collapse = (!own_in_sub && n > 1 && alike::all(reads.g, idx, ch, &sub, (first, &e)))
+        || (own_in_sub && alike::never_ordered());
+    if cant || lone || collapse {
+        let n0 = rows.n;
+        apply_one(reads.g, (idx, ch), rows, (cursor, first, 0), shuf)?;
+        rider::after(reads.g, reads.prog, ch, (idx, rows), cursor, &e)?;
+        if rows.n < n0 {
+            rows.result &= !result::OWN_APPLIED;
+        }
+        return Ok(None);
+    }
+    let owner = (n == 1 && !own_in_sub && repl_index::commander::owner_decides(&e))
+        .then(|| owner_of(reads.g, ev.a))
+        .flatten();
+    Ok(Some(Phase1::Choose {
+        cursor,
+        cand: sub,
+        own_cand: own_in_sub,
+        decider: owner.unwrap_or_else(|| super::decider_in(reads.g, ch, ev, rows.rows())),
+    }))
 }
 
 /// Drops any staged `PatchAdd` whose token creation was replaced away in phase 1 (CR 707.9b).

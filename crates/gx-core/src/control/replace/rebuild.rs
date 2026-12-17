@@ -313,6 +313,9 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let passed = i < cursor;
+        if i == cursor {
+            rows.result &= !crate::replace::result::OWN_APPLIED;
+        }
         rows.remove(i);
         cursor -= usize::from(passed);
         // A dropped damage row takes the rows staged from it (CR 120.3,

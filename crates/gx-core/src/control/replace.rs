@@ -51,7 +51,7 @@ pub(super) use entry::excluded_colour;
 pub(super) use entry::tribute::options as tribute_options;
 pub(super) use entry::{copy_choice, copy_options, host_choice, hosts};
 use legal::{chance_cost, check_entry};
-pub use legal::{choices, enumerate};
+pub use legal::{choices, enumerate, has_own_cand};
 pub(super) use rebuild::{Keys, entry_replace_frame, rebuilt};
 use stage::{payload_need, put_rows};
 
@@ -69,6 +69,10 @@ pub const ENTRY: u16 = 2;
 /// placeholder. After the last such answer phase 1 runs on the batch.
 pub const AHEAD: u16 = 3;
 
+/// `ReplaceFrame.chosen` bit 0: the entering object's own entry (`OWN_ENTRY`)
+/// is one of the open CR 616.1e candidates at `cursor`.
+pub(super) const OWN_CAND: u16 = 1;
+
 /// What [`suspend`] writes into a new frame besides the rows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Open {
@@ -78,6 +82,8 @@ pub struct Open {
     pub cursor: usize,
     /// Its earliest-class candidates (CR 616.1).
     pub cand: Bits,
+    /// Whether the entering object's own entry (`OWN_ENTRY`) is also open.
+    pub own_cand: bool,
     /// The seat that chooses.
     pub decider: u8,
 }
@@ -124,6 +130,9 @@ impl Off {
     }
     const fn result(&self) -> usize {
         self.tail + rel(offset_of!(ReplaceFrame, result))
+    }
+    const fn chosen(&self) -> usize {
+        self.tail + rel(offset_of!(ReplaceFrame, chosen))
     }
     const fn batch(&self) -> usize {
         self.tail + rel(offset_of!(ReplaceFrame, batch))
@@ -252,6 +261,7 @@ pub fn suspend_entry<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         batch,
         cursor: 0,
         cand: repl_index::EMPTY,
+        own_cand: false,
         decider: 0,
     };
     suspend_step::<J, L, G>(ENTRY, g, d, log, rows, &open, payload)
@@ -271,6 +281,7 @@ pub fn suspend_ahead<J: Journal, L: FullLog + ?Sized, G: EmitStore>(
         batch,
         cursor: 0,
         cand: repl_index::EMPTY,
+        own_cand: false,
         decider: 0,
     };
     suspend_step::<J, L, G>(AHEAD, g, d, log, rows, &open, payload)
@@ -354,6 +365,9 @@ fn suspend_in<const B: usize, const W: usize, J: Journal, L: FullLog + ?Sized, G
     put(&mut body, o.step() - 8, &[step as u8]);
     put(&mut body, o.runs() - 8, &[m as u8]);
     put(&mut body, o.result() - 8, &[rows.result]);
+    if step == CHOOSE && open.own_cand {
+        put(&mut body, o.chosen() - 8, &OWN_CAND.to_le_bytes());
+    }
     put(&mut body, o.batch() - 8, &open.batch.to_le_bytes());
     put(&mut body, o.count() - 8, &(k as u16).to_le_bytes());
     put(
@@ -630,12 +644,14 @@ fn carry_on<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Phase1::Choose {
                 cursor,
                 cand,
+                own_cand,
                 decider,
             } => {
                 let open = Open {
                     batch,
                     cursor,
                     cand,
+                    own_cand,
                     decider,
                 };
                 let frame = suspend::<J, L, G>(cx.g, cx.d, cx.log, rows, &open, cx.env.staging)

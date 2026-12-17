@@ -381,6 +381,7 @@ fn invent_batch(
         batch,
         cursor,
         cand: rng.bits(e_bits),
+        own_cand: false,
         decider: (case % 4) as u8,
     };
     (rows.n, open, pay_words)
@@ -569,6 +570,7 @@ fn make_corrupt_base() -> (
         batch: 1,
         cursor: 0,
         cand: set,
+        own_cand: false,
         decider: 0,
     };
     let at =
