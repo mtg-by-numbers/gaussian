@@ -163,14 +163,14 @@ pub use keyword::{
     granted_filter_id, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
 };
 use patch::{diff, patch_status};
-use seed::{Reach, seed};
+use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
     candidate, creature_types_of, fill_counters, fill_face, fill_family, fill_host_of,
     fill_printed, fill_worn, fill_worn_walk, filter_subtypes, has_subtype, is_basic_land_set,
     keeps_abilities, of as subtypes,
 };
-pub use trace::{L6Step, has_layer6, layer6_trace};
+pub use trace::{L6Step, face_up, has_layer6, layer6_trace};
 
 // ---------------------------------------------------------------- read
 
@@ -569,7 +569,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 /// games) to avoid zeroing all `MAX_WORDS` (160 bytes) on every walk.
 const SMALL_WORDS: usize = 16;
 
-fn walk_layers<'a>(
+pub(super) fn walk_layers<'a>(
     r: &'a mut Refresh<'_, '_, '_>,
     n_entries: usize,
     stride: usize,
@@ -633,34 +633,6 @@ fn walk_layers<'a>(
         let mut big = [0u32; MAX_WORDS];
         walk_entries(&mut w, o, e, n_entries, &mut big)
     }
-}
-
-/// Runs the walk a from-zero refresh runs over the work buffers, reporting
-/// every applied layer-6 entry to `visit` and committing nothing: no `chars`
-/// byte, no dirty bit and no generation moves. The full seed puts every slot
-/// below `derived`'s mark in R, so nothing the walk reads is a committed
-/// entry of a slot the seed left alone. [`layer6_trace`] wraps it.
-pub(super) fn trace_walk(
-    r: &mut Refresh<'_, '_, '_>,
-    target: usize,
-    visit: &mut dyn FnMut(L6Step),
-) -> Result<(), DeriveError> {
-    let n_entries = ce::count_raw(r.parts.ce_orders);
-    if let Some(n) = r.work.grants.first_mut() {
-        *n = 0;
-    }
-    let seeded = seed(r, Some(Reach::All));
-    if !seeded.nonempty {
-        return Ok(());
-    }
-    let words = r.parts.dr.s / 32;
-    let hi = r.parts.dr.high();
-    let r_words = words.min(hi.div_ceil(32));
-    seed_walk(r, n_entries, r_words, hi);
-    if n_entries != 0 {
-        r.work.started.fill(0);
-    }
-    walk_layers(r, n_entries, words, r_words, &[], Some((target, visit)))
 }
 
 /// Whether some static entry's program filter names a zone (CR 611.3a): its scope
