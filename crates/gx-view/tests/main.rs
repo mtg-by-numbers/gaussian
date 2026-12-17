@@ -27,6 +27,7 @@ files! {
     attached_to_scope = "attached_to_scope.rs",
     basic_land_replace = "basic_land_replace.rs",
     cant_untap = "cant_untap.rs",
+    card_masks = "card_masks.rs",
     cda_count = "cda_count.rs",
     cda_count_walk = "cda_count_walk.rs",
     ce_compare_reach = "ce_compare_reach.rs",

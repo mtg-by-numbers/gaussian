@@ -24,34 +24,7 @@ const SP_IS_SPELL: u8 = 1 << 0;
 const SP_GIFT: u8 = 1 << 1;
 const SP_SORCERY: u8 = 1 << 2;
 
-/// Borrowed per-card-id bitsets indexed by 1-based card id (`w[id / 64] >> (id % 64)`).
-/// Back-face bits are folded into their front card id so a single bit test on
-/// `slot.card` covers every face of a multi-faced card.
-#[derive(Clone, Copy, Debug)]
-pub struct CardMasks<'a> {
-    /// Cards with at least one `player_rules` entry.
-    pub player_rules: &'a [u64],
-    /// Cards with at least one `cost_mods` entry.
-    pub cost_mods: &'a [u64],
-    /// Cards with suspend, foretell, or plot casting records.
-    pub special_hand: &'a [u64],
-    /// Cards with an ability any player may activate.
-    pub any_player: &'a [u64],
-    /// Cards castable from a graveyard (flashback, yard, retrace, jump-start, legged, aftermath).
-    pub yard_cast: &'a [u64],
-    /// Cards with at least one static ability.
-    pub statics: &'a [u64],
-}
-
-impl CardMasks<'_> {
-    /// Whether `card` (1-based card id) is set in bitset `bits`.
-    #[inline]
-    pub fn has(bits: &[u64], card: u16) -> bool {
-        let i = usize::from(card);
-        bits.get(i / 64)
-            .is_some_and(|w| w & (1u64 << (i % 64)) != 0)
-    }
-}
+pub use gx_view::ce::part::CardMasks;
 
 #[derive(Clone, Copy)]
 struct RowSpan {
@@ -537,12 +510,6 @@ impl FlatBook {
 }
 
 impl super::RealBook {
-    /// Precomputed per-card-id feature bitsets (front-card folded over all faces).
-    #[inline]
-    pub fn card_masks(&self) -> CardMasks<'_> {
-        self.flat.card_masks()
-    }
-
     #[inline]
     pub(super) fn flex_pips_of(&self, row: u16) -> &[gx_prog::spell::FlexPip] {
         if self.flat.has_flex_row(row) {

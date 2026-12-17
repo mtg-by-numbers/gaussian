@@ -88,14 +88,17 @@ fn zones_now(
 /// `named` has a static for (`Program::statics_off_field`; `None` knows
 /// nothing). Most slots of a game stop at the last test.
 #[inline]
-fn may_function(named: Option<&[u64]>, slot: &Slot, n: usize, hidden: u16) -> bool {
-    let here = |w: &[u64]| {
-        let word = w.get(usize::from(slot.card / 64)).copied().unwrap_or(0);
-        word >> (slot.card % 64) & 1 != 0
-    };
+fn may_function(
+    (named, statics): (Option<&[u64]>, Option<&[u64]>),
+    slot: &Slot,
+    n: usize,
+    hidden: u16,
+) -> bool {
+    let here = |w: &[u64]| part::CardMasks::has(w, slot.card);
     slot.zone != gx_state::zone::NONE
         && slot.status & hidden == 0
         && (slot.zone >= gx_state::zone::battlefield(n) || named.is_none_or(here))
+        && statics.is_none_or(|w| slot.pile != 0 || part::CardMasks::has(w, slot.card))
 }
 
 /// The card and face whose statics the object in slot `si` has (CR 707.2, 611.3a): the copiable
@@ -314,26 +317,22 @@ pub(super) fn add(
     let (monarch, blessing) = cond_state(f, conds);
     b.special |= (u32::from(monarch) * head::special::MONARCH)
         | (u32::from(blessing) << head::special::BLESSING_SHIFT);
-    // A program with no static ability answers no slot's statics: one flag
-    // test, not one lookup per slot (`Program::has_statics`).
     let (statics_on, off_field, mut bases) = (prog.has_statics(), prog.statics_off_field(), 0u8);
+    let has_copy = b.special & head::special::COPY != 0;
+    let mask = (statics_on && !has_copy)
+        .then(|| prog.card_masks().map(|m| m.statics))
+        .flatten();
     for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
-        // Cheapest tests first: most slots are free or hold a card with no
-        // statics, and the zone bit is only needed for one that has some.
-        // A store controller still away from its base (`ctl_base`) keeps
-        // the control bit on after the last control effect ends, so the
-        // store follows layer 2 back (CR 613.1b): one OR per slot. Only the
-        // low nibble is the base; the high one is reserved (D8).
         bases |= slot.ctl_base;
         effect += add_hone(f, prog, b, (si, slot), (effect, effects))?;
-        if !statics_on || !may_function(off_field, slot, f.n, hidden) {
+        if !statics_on || !may_function((off_field, mask), slot, f.n, hidden) {
             continue;
         }
         let here = zone_bit_of(slot.zone, f.n);
         if here == 0 {
             continue;
         }
-        let top = face_for(f, prog, (si, slot), b.special & head::special::COPY != 0);
+        let top = face_for(f, prog, (si, slot), has_copy);
         // A merged permanent has the statics of every component (CR 702.140e).
         let lower = crate::chars::lower_faces(prog, f.piles, slot);
         for (nth, (card, face)) in core::iter::once(top).chain(lower).enumerate() {
@@ -346,7 +345,7 @@ pub(super) fn add(
                 incarnation: slot.incarnation,
             };
             let level = class_level(prog, slot.ctl_base);
-            let sets = exception_sets(f, prog, (si, slot), b.special & head::special::COPY != 0);
+            let sets = exception_sets(f, prog, (si, slot), has_copy);
             let unsolved = prog.has_cases() && !gx_state::event::emit::is_solved(slot.ctl_base);
             for (idx, st) in statics.iter().enumerate() {
                 if sets != 0 && defines_set(prog, st, sets) {

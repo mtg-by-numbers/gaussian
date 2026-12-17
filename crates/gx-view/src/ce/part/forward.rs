@@ -3,6 +3,35 @@
 
 use super::Program;
 
+/// Compact per-card bitsets (bit `card % 64` in `word[card / 64]`, OR'd over
+/// all faces of `card`) for O(1) battlefield/hand filtering without virtual
+/// calls per slot.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CardMasks<'a> {
+    /// Cards with any player rule on any face.
+    pub player_rules: &'a [u64],
+    /// Cards with any cost modifier on any face.
+    pub cost_mods: &'a [u64],
+    /// Cards with suspend, foretell, or plot.
+    pub special_hand: &'a [u64],
+    /// Cards with any `any_player` activated ability on any face.
+    pub any_player: &'a [u64],
+    /// Cards with any graveyard casting record or aftermath.
+    pub yard_cast: &'a [u64],
+    /// Cards with any static ability on any face.
+    pub statics: &'a [u64],
+}
+
+impl CardMasks<'_> {
+    /// Whether `card` has its bit set in `bits`.
+    #[inline(always)]
+    pub fn has(bits: &[u64], card: u16) -> bool {
+        let k = usize::from(card);
+        bits.get(k / 64)
+            .is_some_and(|w| w & (1u64 << (k % 64)) != 0)
+    }
+}
+
 /// Forwards every [`Program`] method to the program `$inner` names, so a
 /// wrapper answers exactly as the program it holds, the defaulted methods
 /// included (a wrapper that left one out answered its default: gx-web's
@@ -48,6 +77,9 @@ macro_rules! forward_program {
         }
         fn statics_off_field(&$s) -> Option<&[u64]> {
             $inner.statics_off_field()
+        }
+        fn card_masks(&$s) -> Option<$crate::ce::part::CardMasks<'_>> {
+            $inner.card_masks()
         }
         fn layout(&$s, card: u16) -> u8 {
             $inner.layout(card)

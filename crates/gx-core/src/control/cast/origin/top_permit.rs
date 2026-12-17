@@ -136,14 +136,31 @@ impl Permits {
         v: &View<'_>,
         who: Option<u8>,
     ) -> Permits {
+        let r = g.regions();
+        if zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)).is_empty() {
+            return Permits::NONE;
+        }
+        Self::of_with(prog, g, v, who, prog.card_masks().map(|m| m.player_rules))
+    }
+
+    fn of_with<G: EmitStore + ?Sized>(
+        prog: &dyn Program,
+        g: &mut G,
+        v: &View<'_>,
+        who: Option<u8>,
+        rules_mask: Option<&[u64]>,
+    ) -> Permits {
         let mut out = Permits::NONE;
         let copies = chars::copies(v.ce_orders);
+        let mask = (!copies).then_some(rules_mask).flatten();
         let r = g.regions();
         for &si in zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n)) {
             let Some(s) = r.slots.get(usize::from(si)) else {
                 break;
             };
-            if s.status & status::PHASED_OUT != 0 {
+            if s.status & status::PHASED_OUT != 0
+                || mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, s.card))
+            {
                 continue;
             }
             let idx = usize::from(si);

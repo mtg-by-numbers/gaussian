@@ -162,6 +162,30 @@ fn cost_now<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(affordable_legs(cx, seat, (slot, cost, legs), pot)?.then_some(cost))
 }
 
+/// Whether `seat`'s hand may hold a suspend, foretell, or plot card.
+fn has_hand_special<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> bool {
+    let r = cx.g.regions();
+    let hand = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
+    if hand.is_empty() {
+        return false;
+    }
+    cx.env
+        .derive
+        .prog
+        .card_masks()
+        .map(|m| m.special_hand)
+        .is_none_or(|bits| {
+            hand.iter().any(|&si| {
+                r.slots
+                    .get(usize::from(si))
+                    .is_some_and(|s| gx_view::ce::part::CardMasks::has(bits, s.card))
+            })
+        })
+}
+
 /// Appends `seat`'s special actions at a `Priority` decision, on an empty
 /// stack or not, in canonical order: with no suspend, foretell or plot card
 /// in the program the play-land and turn-face-up actions as before;
@@ -180,9 +204,33 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if !suspend && !foretell && !plot && !rooms {
         return plain(cx, seat, stack_empty, sink);
     }
+    list_special(
+        cx,
+        seat,
+        stack_empty,
+        (suspend, foretell, plot, rooms),
+        sink,
+    )
+}
+
+fn list_special<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    stack_empty: bool,
+    (suspend, foretell, plot, rooms): (bool, bool, bool, bool),
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let hand = (suspend || foretell || plot) && has_hand_special(cx, seat);
+    if !hand && !rooms {
+        return plain(cx, seat, stack_empty, sink);
+    }
     let mut mine = [0u32; HELD];
     let mut n = 0;
-    let mut walk = crate::control::cast::SlotWalk::hand(cx.g, seat);
+    let mut walk = if hand {
+        crate::control::cast::SlotWalk::hand(cx.g, seat)
+    } else {
+        crate::control::cast::SlotWalk::empty()
+    };
     let mut pot = None;
     while let Some(slot) = walk.pop() {
         for (on, action) in [
@@ -206,7 +254,12 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if rooms {
         // CR 116.2m: a Room's unlock codes, sorted in with the hand's.
         super::room::list(cx, seat, (&mut mine, &mut n))?;
-        mine.get_mut(..n).ok_or_else(full)?.sort_unstable();
+        if n > 1 {
+            mine.get_mut(..n).ok_or_else(full)?.sort_unstable();
+        }
+    }
+    if n == 0 {
+        return plain(cx, seat, stack_empty, sink);
     }
     let mut theirs = [0u32; HELD];
     let mut other = Sink::all(&mut theirs);
@@ -215,19 +268,25 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     if m > HELD {
         return Err(full());
     }
-    let (mut a, mut b) = (
-        mine.iter().take(n).peekable(),
-        theirs.iter().take(m).peekable(),
+    merge_codes(
+        mine.get(..n).unwrap_or(&[]),
+        theirs.get(..m).unwrap_or(&[]),
+        sink,
     );
+    Ok(())
+}
+
+fn merge_codes(mine: &[u32], theirs: &[u32], sink: &mut Sink) {
+    let (mut a, mut b) = (mine.iter().peekable(), theirs.iter().peekable());
     loop {
         let next = match (a.peek(), b.peek()) {
             (Some(&&x), Some(&&y)) if x < y => a.next(),
             (_, Some(_)) => b.next(),
             (Some(_), None) => a.next(),
-            (None, None) => return Ok(()),
+            (None, None) => return,
         };
         if next.is_some_and(|&c| !sink.push(c)) {
-            return Ok(());
+            return;
         }
     }
 }

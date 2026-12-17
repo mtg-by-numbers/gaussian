@@ -203,6 +203,8 @@ impl Program for RealBook {
     fn has_statics(&self) -> bool { self.statics.any() }
     #[rustfmt::skip]
     fn statics_off_field(&self) -> Option<&[u64]> { self.statics.off_field() }
+    #[rustfmt::skip]
+    fn card_masks(&self) -> Option<gx_view::ce::part::CardMasks<'_>> { Some(self.flat.card_masks()) }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         self.statics
             .part(routine, part)

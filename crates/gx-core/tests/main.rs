@@ -65,6 +65,7 @@ files! {
     candidate_scan_pulls = "candidate_scan_pulls.rs",
     cant_untap = "cant_untap.rs",
     cant_win = "cant_win.rs",
+    card_masks_parity = "card_masks_parity.rs",
     case_layout = "case_layout.rs",
     cast_announce = "cast_announce.rs",
     cast_choose_answers = "cast_choose_answers.rs",

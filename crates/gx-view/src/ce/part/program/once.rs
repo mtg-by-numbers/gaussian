@@ -56,6 +56,10 @@ macro_rules! items {
         fn reads_arrivals(&self) -> bool {
             false
         }
+        /// Per-card presence bitsets for hot battlefield/hand scans (`None`: check all).
+        fn card_masks(&self) -> Option<CardMasks<'_>> {
+            None
+        }
     };
 }
 pub(in crate::ce::part) use items;
