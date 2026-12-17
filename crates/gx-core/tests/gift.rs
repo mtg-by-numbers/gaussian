@@ -38,6 +38,7 @@ const PLAYER_TGT: Target = Target {
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
     kicked_only: false,
+    unkicked_only: false,
 };
 
 const PLAYER: [Target; 1] = [PLAYER_TGT];
@@ -52,6 +53,7 @@ const WITH_GIFT_GY: [Target; 2] = [
         filter: gx_prog::filter::Filter::ANY,
         gift_only: true,
         kicked_only: false,
+        unkicked_only: false,
     },
 ];
 

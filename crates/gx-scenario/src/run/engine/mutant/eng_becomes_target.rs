@@ -13,12 +13,16 @@ group! {
     /// Only the first object a spell or ability targets is heard, not each
     /// (CR 603.2).
     BecomesTargetFirstOnly,
+    /// A becomes-a-target row hears an object in any zone, not only a
+    /// permanent on the battlefield (CR 109.2, 603.2).
+    TargetHeardInAnyZone,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::BecomesTargetSeatIgnored, "becomes-target-seat-ignored"),
     (M::BecomesTargetFirstOnly, "becomes-target-first-only"),
+    (M::TargetHeardInAnyZone, "becomes-target-any-zone"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -37,10 +41,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.2"],
         &["a-permanent-that-becomes-a-target-triggers-its-watcher"],
     ),
+    (
+        M::TargetHeardInAnyZone,
+        &["603.2"],
+        &["a-card-in-a-graveyard-does-not-trigger-a-becomes-target-watcher"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::BecomesTargetSeatIgnored, "gx-core::trigger::program"),
     (M::BecomesTargetFirstOnly, "gx-core::trigger::becomes_target"),
+    (M::TargetHeardInAnyZone, "gx-core::trigger::program"),
 ];

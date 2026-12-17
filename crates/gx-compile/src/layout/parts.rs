@@ -40,6 +40,11 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
         TargetKind::KickedOnly(b) => (base(b), true),
         k => (k, false),
     };
+    // CR 702.33d: an unkicked-only target is its plain base, marked.
+    let (kind, unkicked_only) = match kind {
+        TargetKind::UnkickedOnly(b) => (base(b), true),
+        k => (k, false),
+    };
     // CR 118.9, 702.96a, 702.148a: an alternative-branch target compiles as its plain base.
     let kind = match kind {
         TargetKind::UnpaidAltOnly(b) | TargetKind::PaidAltOnly(b) => base(b),
@@ -73,6 +78,7 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
         }
         TargetKind::GiftOnly(_)
         | TargetKind::KickedOnly(_)
+        | TargetKind::UnkickedOnly(_)
         | TargetKind::UnpaidAltOnly(_)
         | TargetKind::PaidAltOnly(_)
         | TargetKind::UpTo(..) => {
@@ -81,6 +87,7 @@ pub(super) fn target(t: &IrTarget, site: Site, st: &Subtypes) -> Result<spell::T
     };
     out.gift_only = gift_only;
     out.kicked_only = kicked_only;
+    out.unkicked_only = unkicked_only;
     Ok(out)
 }
 
@@ -93,9 +100,56 @@ fn base(b: TargetBase) -> TargetKind {
     }
 }
 
+#[derive(Default)]
+struct TargetOrder {
+    gift: bool,
+    unkicked: bool,
+    kicked: bool,
+    alt: bool,
+}
+
+impl TargetOrder {
+    fn step(&mut self, x: &spell::Target, is_alt: bool, site: Site) -> Result<(), Refusal> {
+        if is_alt && site != Site::SpellTarget {
+            return Err("compile:alt target outside a spell".into());
+        }
+        self.alt |= is_alt;
+        if (x.kicked_only || x.unkicked_only) && site != Site::SpellTarget {
+            return Err("compile:kicked target outside a spell".into());
+        }
+        if x.kicked_only {
+            self.kicked = true;
+        } else if self.kicked {
+            return Err("compile:kicked target order".into());
+        }
+        if x.unkicked_only {
+            self.unkicked = true;
+        } else if self.unkicked && !x.kicked_only && !x.gift_only && !is_alt {
+            return Err("compile:kicked target order".into());
+        }
+        if x.gift_only {
+            self.gift = true;
+        } else if self.gift && !x.kicked_only && !x.unkicked_only {
+            return Err("compile:gift target order".into());
+        }
+        Ok(())
+    }
+
+    fn finish(&self) -> Result<(), Refusal> {
+        if self.gift && (self.kicked || self.unkicked) {
+            return Err("compile:kicked target with gift".into());
+        }
+        if self.alt && (self.gift || self.kicked || self.unkicked) {
+            return Err("compile:alt target with conditional target".into());
+        }
+        Ok(())
+    }
+}
+
 /// Compiles a target list, refusing a gift-only target before a plain one
-/// (CR 702.174m, 601.2c), a kicked-only target before a plain one or outside
-/// a spell, and a body with both kinds (CR 702.33g). Returns the compiled
+/// (CR 702.174m, 601.2c), a kicked-only or unkicked-only target out of
+/// `plain* -> unkicked_only* -> kicked_only*` order or outside a spell, and a
+/// body mixing conditional kinds (CR 702.33d, 702.33g). Returns the compiled
 /// targets and any extra continuation bits promoted from required
 /// pairwise-distinct words (`upto::promote_fixed_distinct`).
 pub(super) fn targets(
@@ -105,7 +159,7 @@ pub(super) fn targets(
     st: &Subtypes,
 ) -> Result<(Vec<spell::Target>, u16), Refusal> {
     let mut out = Vec::with_capacity(ts.len());
-    let (mut gift, mut kicked, mut alt) = (false, false, false);
+    let mut order = TargetOrder::default();
     let moved = filter::move_forward_exclusions(ts);
     let ts = moved.as_deref().unwrap_or(ts);
     let (promoted, extra) = super::upto::promote_fixed_distinct(
@@ -123,32 +177,11 @@ pub(super) fn targets(
             t.kind,
             TargetKind::UnpaidAltOnly(_) | TargetKind::PaidAltOnly(_)
         );
-        if is_alt && site != Site::SpellTarget {
-            return Err("compile:alt target outside a spell".into());
-        }
-        alt |= is_alt;
         let x = target(t, site, st)?;
-        if x.kicked_only && site != Site::SpellTarget {
-            return Err("compile:kicked target outside a spell".into());
-        }
-        if x.kicked_only {
-            kicked = true;
-        } else if kicked {
-            return Err("compile:kicked target order".into());
-        }
-        if x.gift_only {
-            gift = true;
-        } else if gift && !x.kicked_only {
-            return Err("compile:gift target order".into());
-        }
+        order.step(&x, is_alt, site)?;
         out.push(x);
     }
-    if gift && kicked {
-        return Err("compile:kicked target with gift".into());
-    }
-    if alt && (gift || kicked) {
-        return Err("compile:alt target with conditional target".into());
-    }
+    order.finish()?;
     Ok((out, extra))
 }
 

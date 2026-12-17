@@ -71,9 +71,11 @@ p4 pass
 
 [expect]
 decision p1 choose
+offered choose @hidden
+offered choose done
 
 [actions]
-p1 choose yes
+p1 choose @hidden
 
 [expect]
 zone @hidden stack

@@ -1,0 +1,35 @@
+# A real creature (Oracle id 39e32fdf-93bf-4390-8275-0d7d10ad7360) returns a creature card from its
+# controller's graveyard to the battlefield, which has no abilities as it enters: the card's own
+# "when this creature enters" ability never triggers (CR 603.6a, 613.1f, 614.12, 611.3c).
+scenario a-creature-returned-with-no-abilities-does-not-trigger-its-enters-ability
+cites 611.3c
+source cr-rule 611.3c
+seats 2
+format duel
+tag trigger zone oracle
+def "Stand-in Osteo" oracle 39e32fdf-93bf-4390-8275-0d7d10ad7360
+def "Stand-in Herald" oracle 05c5752a-6ccb-45ff-bb85-5f89efd5944b
+
+[setup]
+card p1 battlefield "Stand-in Osteo" as @osteo
+card p1 graveyard "Stand-in Herald" as @herald
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @osteo ability 0 target @herald
+p1 pass
+p2 pass
+
+[expect]
+zone @herald battlefield
+decision p1 priority main1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 20

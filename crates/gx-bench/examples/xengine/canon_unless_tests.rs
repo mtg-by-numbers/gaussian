@@ -107,6 +107,7 @@ impl DivBook {
             filter: gx_prog::filter::Filter::ANY,
             gift_only: false,
             kicked_only: false,
+            unkicked_only: false,
         };
         Self {
             base: StandInBook::new(),

@@ -509,6 +509,9 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
     let Some(ch) = keyword::subject_chars(g, &v, t.on, si, filter_subject(t, at)) else {
         return false;
     };
+    if !permanent_ok(t, &ch) {
+        return false;
+    }
     // CR 122.6: counters seat is the placer; every other row's seat is the subject's controller.
     let who = subject_seat(g, t, at, si, (ch.controller(), ctl));
     if !seat_ok(object_seat(t), who, ctl) {
@@ -707,4 +710,16 @@ fn fill_subject<B: ?Sized>(
         }
         chars::fill_worn(c, f, view, (r.slots, r.counter_spill), (si, you));
     }
+}
+
+/// CR 109.2, 603.2: a "becomes the target" row's subject is a permanent, so a
+/// card in another zone never matches it. Engine point: the zone is not tested.
+fn permanent_ok(
+    t: &gx_prog::spell::Trigger<'_>,
+    ch: &gx_state::store::d06_layers::ChEntry,
+) -> bool {
+    let sig = u128::from_le_bytes(ch.signature);
+    t.on != gx_prog::spell::On::BecomesTarget
+        || gx_state::mutant::on("becomes-target-any-zone")
+        || ((sig >> chars::sig::ZONE) & 0xFF) as u8 == gx_view::ce::part::zone_bit::BATTLEFIELD
 }
