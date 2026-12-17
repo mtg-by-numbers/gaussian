@@ -1,0 +1,59 @@
+# A permanent says: if a nontoken creature an opponent controls would die,
+# exile it instead; when you do, create a 2/2 Zombie token. Two opponents'
+# creatures are destroyed at once: both are exiled as the modified event and
+# no token exists yet. Each replacement made a reflexive triggered ability
+# of the permanent (CR 603.12, 603.7a, 603.7f); the controller orders the two
+# (CR 603.3b), and each makes one Zombie as it resolves.
+scenario exiled-instead-when-you-do-makes-each-token-from-its-own-ordered-trigger
+cites 614.1a
+source cr-rule 614.1a
+seats 3
+format duel
+tag replace trigger token multiplayer
+def "Gravewarden Lord" creature 2/2 replacement dies-exile-instead-reflexive "Grave Zombie"
+def "Grave Zombie" creature 2/2 subtype Zombie
+def "Filler Bear" creature 2/2
+
+[setup]
+card p1 battlefield "Gravewarden Lord"
+card p2 battlefield "Filler Bear" as @a
+card p3 battlefield "Filler Bear" as @b
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op DESTROY @a @b
+
+[expect]
+stale @a
+stale @b
+count p2 exile 1
+count p3 exile 1
+tokens p1 0 creature
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+tokens p1 0 creature
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+tokens p1 1 creature
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+
+[expect]
+tokens p1 2 creature

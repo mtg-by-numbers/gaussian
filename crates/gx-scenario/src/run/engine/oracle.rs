@@ -538,6 +538,7 @@ pub(super) fn build(
                             Repl::DamageMultiply { .. }
                                 | Repl::DamagePlus { .. }
                                 | Repl::DiesExileInstead { .. }
+                                | Repl::DiesExileInsteadReflexive { .. }
                                 | Repl::ToGraveyardInstead { .. }
                                 | Repl::DiesInstead { .. }
                                 | Repl::SelfToLibraryShuffled { .. }
