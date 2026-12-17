@@ -119,6 +119,14 @@ impl Text<'_> {
         Ok(r)
     }
 
+    /// Whether register operand `s` holds a bound value (CR 608.2h) or the
+    /// count of resolutions this turn (CR 603.7h): later steps read it again,
+    /// so an op never writes over it.
+    pub(crate) fn holds(&self, s: &str) -> bool {
+        let is = |r: u8| s.strip_prefix('r').and_then(|n| n.parse::<u8>().ok()) == Some(r);
+        self.resolved.is_some_and(is) || self.bound_values.iter().any(|b| is(b.1))
+    }
+
     /// One past the highest target register still holding a target a later op
     /// reads: `c.targets`, less the registers of the target words, which the top
     /// of the body gathered into sets (CR 608.2b), so an op may overwrite them.

@@ -1,0 +1,54 @@
+# A permanent (Oracle id 011da9c5-aa8a-4fa0-b1f2-62b9f3760476): when a token
+# enters under its controller, the first resolution this turn gains 1 life,
+# the second draws a card, the third puts a +1/+1 counter on each creature.
+# Two tokens entering together trigger it twice and the second
+# instance counts the first's resolution (CR 603.7h): one life and one card,
+# and a third token later in the turn puts the counters. The count is held
+# in one register for the whole body, so each "if this is the Nth time" step
+# reads the same number.
+scenario two-triggers-from-one-event-count-their-resolutions-in-order
+cites 603.7h
+source cr-rule 603.7h
+seats 2
+format commander
+tag trigger flow oracle
+def "Token Counter" oracle 011da9c5-aa8a-4fa0-b1f2-62b9f3760476
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Token Counter" as @counter
+card p1 battlefield "Ash Bear" as @bear
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+turn p1 main1
+priority p1
+
+[actions]
+p1 op CREATE_TOKEN_COPY @bear p1
+p1 op CREATE_TOKEN_COPY @bear p1
+
+[expect]
+events TriggerPend 2
+
+[actions]
+p1 order 0
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+life p1 41
+count p1 hand 1
+power @bear 2
+
+# A third token later in the turn is the third resolution: the counters.
+[actions]
+p1 op CREATE_TOKEN_COPY @bear p1
+p1 pass
+p2 pass
+
+[expect]
+life p1 41
+count p1 hand 1
+power @bear 3
