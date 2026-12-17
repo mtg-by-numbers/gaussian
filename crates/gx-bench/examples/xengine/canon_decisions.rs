@@ -432,6 +432,9 @@ impl<P: Program> CanonSession<'_, P> {
             Topic::YesNo => self.encode_yes_no(codes),
             Topic::Announce => self.encode_announce(d, codes),
             Topic::Hand | Topic::Permanent | Topic::Library => {
+                if d.topic == Topic::Permanent && self.is_fixed_pay_may(d) && codes.len() == 2 {
+                    return self.encode_fixed_pay(codes, act::YES, act::NO);
+                }
                 let base = self
                     .frame_ref(d.frame)
                     .and_then(|f| object_base(d.topic, f.kind, f.pc, 0))

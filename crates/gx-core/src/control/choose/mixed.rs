@@ -58,6 +58,14 @@ pub const HAND: u8 = 0x80;
 /// picks from a seat's hand or graveyard (CR 608.2d, 400.3).
 pub const HAND_GRAVE: u8 = HAND | PLAIN;
 
+/// Both [`SOURCE`] and [`PLAIN`] bits, a kind only like them: a fixed-object
+/// "unless" sacrifice payment (`pay_object`, CR 118.12).
+pub const PAY_UNLESS: u8 = SOURCE | PLAIN;
+
+/// Both [`HAND`] and [`SOURCE`] bits, a kind only like them: a fixed-object
+/// optional sacrifice payment with no consequence on declining (`pay_object`, CR 608.2d).
+pub const PAY_MAY: u8 = HAND | SOURCE;
+
 /// Third tail byte: the mixed frame is a source-of-damage choice
 /// ([`begin_source`], CR 120.7, 609.7a).
 pub(super) const SOURCE_FLAG: u8 = 1;
@@ -73,6 +81,13 @@ pub(super) const HAND_FLAG: u8 = 3;
 /// Third tail byte: the mixed frame picks from the hand or the graveyard of the
 /// seat in tail byte 3 ([`begin_hand`], CR 608.2d, 400.3).
 pub(super) const HAND_GRAVE_FLAG: u8 = 4;
+
+/// Third tail byte: fixed-object "unless" sacrifice payment (CR 118.12).
+pub(crate) const PAY_UNLESS_FLAG: u8 = 5;
+
+/// Third tail byte: fixed-object optional sacrifice payment with no consequence
+/// on declining (CR 608.2d).
+pub(crate) const PAY_MAY_FLAG: u8 = 6;
 
 /// The most seats a mask byte holds.
 const SEATS: usize = 8;
@@ -212,6 +227,38 @@ pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a 
         .chain(shields)
         .chain(delayed)
         .filter(move |_| on)
+}
+
+/// Whether the mixed frame at `at` is a fixed-object sacrifice payment
+/// (`pay_object`, CR 118.12, 608.2d): `Some(true)` for an "unless" election,
+/// `Some(false)` for an optional payment with no consequence on declining,
+/// `None` for any other frame.
+pub fn fixed_pay(frames: &[u8], used: u16, slots: usize, at: u16) -> Option<bool> {
+    let f = crate::control::frame_at(frames, used, at)?;
+    if f.kind != crate::control::FrameKind::Choose {
+        return None;
+    }
+    let off = usize::from(f.at);
+    if frames.get(off + CKIND).is_none_or(|&c| c & MIXED == 0) {
+        return None;
+    }
+    let t = off + SET + 2 * set_bytes(slots);
+    match frames.get(t + 2).copied() {
+        Some(PAY_UNLESS_FLAG) => Some(true),
+        Some(PAY_MAY_FLAG) => Some(false),
+        _ => None,
+    }
+}
+
+/// Records fixed-object payment `flag` ([`PAY_UNLESS_FLAG`] or [`PAY_MAY_FLAG`])
+/// in tail byte 2 of mixed frame `at`.
+pub(crate) fn set_pay_flag<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    flag: u8,
+) -> Result<(), StepError> {
+    let t = tail(cx.g, usize::from(at));
+    cx.set(t + 2, 1, u64::from(flag))
 }
 
 /// Marks the candidates of the source-of-damage frame `at` ([`source_zone`]

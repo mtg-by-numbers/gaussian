@@ -102,3 +102,32 @@ fn damage_to_the_source_controller_after_the_payer_stays_refused() {
         Err("engine:pay consequence hits the source's controller".to_owned())
     );
 }
+
+/// CR 118.12, 608.2d: a fixed-object payment whose decline triggers a
+/// consequence (`Not(Paid(0))`) upgrades its `CHOOSE_OBJS` word from `PAY_MAY`
+/// to `PAY_UNLESS`; an optional "if you do" keeps `PAY_MAY`.
+#[test]
+fn fixed_object_payment_marks_unless_only_when_decline_has_consequence() {
+    use gx_prog::op::choose_objs;
+    let target = ObjSet::One(ObjRef::Target(0));
+    let payer = PlayerRef::ControllerOf(ObjRef::Target(0));
+    let unless_words =
+        compile(by(payer, target.clone()), then_damage(payer)).expect("unless compiles");
+    assert!(
+        unless_words.contains(&choose_objs::pack(0, 1, choose_objs::PAY_UNLESS)),
+        "expected PAY_UNLESS in {unless_words:#x?}"
+    );
+    let may_words = compile(
+        by(payer, target),
+        vec![Effect::If {
+            cond: Cond::Paid(0),
+            then: vec![Effect::GainLife(PlayerSet::One(payer), Value::Fixed(2))],
+            otherwise: Vec::new(),
+        }],
+    )
+    .expect("may compiles");
+    assert!(
+        may_words.contains(&choose_objs::pack(0, 1, choose_objs::PAY_MAY)),
+        "expected PAY_MAY in {may_words:#x?}"
+    );
+}
