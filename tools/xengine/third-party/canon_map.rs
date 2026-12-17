@@ -2603,3 +2603,90 @@ pub fn grants_free_hand_cast(text: &str) -> bool {
     t.contains("cast spells from your hand without paying their mana costs")
         || t.contains("cast spells from your hand without paying their mana cost")
 }
+
+/// Whether target instance `instance` (0-based, in rules-text order) of `text` is an "other target",
+/// "another target" or "third target" clause (CR 115.3, 601.2c): a later instance that excludes the
+/// objects or players chosen for the spell's earlier instances of "target". Parenthetical reminder text
+/// and quoted granted-ability text are skipped, as are non-slot references to the word "target"
+/// ("the target", "that target", "each target", "single target", "new target", "its target",
+/// "same target", "spell's target", "a target").
+pub fn target_excludes_earlier(text: &str, instance: usize) -> bool {
+    let mut in_parens = 0usize;
+    let mut in_quotes = false;
+    let mut prev = String::new();
+    let mut word = String::new();
+    let mut seen = 0usize;
+    let flush = |word: &mut String, prev: &mut String, seen: &mut usize| -> Option<bool> {
+        if word.is_empty() {
+            return None;
+        }
+        let hit = if word == "target" {
+            let non_slot = matches!(
+                prev.as_str(),
+                "the" | "that" | "each" | "single" | "new" | "its" | "same" | "spell's" | "a"
+            );
+            if non_slot {
+                None
+            } else {
+                let idx = *seen;
+                *seen += 1;
+                (idx == instance).then_some(idx > 0 && matches!(prev.as_str(), "other" | "another" | "third"))
+            }
+        } else {
+            None
+        };
+        std::mem::swap(prev, word);
+        word.clear();
+        hit
+    };
+    for ch in text.chars() {
+        if ch == '(' && !in_quotes {
+            if let Some(hit) = flush(&mut word, &mut prev, &mut seen) {
+                return hit;
+            }
+            in_parens += 1;
+            continue;
+        }
+        if ch == ')' && !in_quotes && in_parens > 0 {
+            in_parens -= 1;
+            continue;
+        }
+        if ch == '"' && in_parens == 0 {
+            if let Some(hit) = flush(&mut word, &mut prev, &mut seen) {
+                return hit;
+            }
+            in_quotes = !in_quotes;
+            continue;
+        }
+        if in_parens > 0 || in_quotes {
+            continue;
+        }
+        if ch.is_ascii_alphanumeric() || ch == '\'' || ch == '\u{2019}' {
+            word.push(if ch == '\u{2019}' { '\'' } else { ch.to_ascii_lowercase() });
+        } else {
+            if let Some(hit) = flush(&mut word, &mut prev, &mut seen) {
+                return hit;
+            }
+            if matches!(ch, '.' | '\n' | ';' | ':' | ',' | '•' | '—') {
+                prev.clear();
+            }
+        }
+    }
+    flush(&mut word, &mut prev, &mut seen).unwrap_or(false)
+}
+
+/// Which target candidates (by canonical ref, `None` for unencodable targets kept for F4) survive a
+/// spell cast's targeting filters: drops the spell itself when `self_ref` is given (CR 115.5) and, when
+/// `exclude_prior` is true, drops every target already chosen for an earlier instance of the same spell
+/// (CR 115.3, 601.2c).
+pub fn filter_cast_targets(cand_refs: &[Option<u16>], self_ref: Option<u16>, prior_refs: &[u16], exclude_prior: bool) -> Vec<bool> {
+    let self_ref = self_ref.filter(|&r| r != REF_NONE);
+    cand_refs
+        .iter()
+        .map(|&r| match r {
+            Some(r) if Some(r) == self_ref => false,
+            Some(r) if exclude_prior && prior_refs.contains(&r) => false,
+            _ => true,
+        })
+        .collect()
+}

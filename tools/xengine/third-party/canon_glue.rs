@@ -717,7 +717,34 @@ fn priority_accepted(game: &Game, me: PlayerId, o: &ActionOption, kicked: bool) 
         return true;
     }
     let mut copy = game.clone();
-    let mut next = Answer::Act(first_filled(o));
+    let is_cast = o.kind == ActionKind::CastSpell;
+    let mut act = first_filled(o);
+    let mut target_slot = 0usize;
+    let mut chosen_targets: Vec<(bool, u32)> = Vec::new();
+    fn target_key(t: &Target) -> Option<(bool, u32)> {
+        match t {
+            Target::Player(q) => Some((true, u32::from(q.0))),
+            Target::Object(id) => Some((false, id.0)),
+            Target::None | Target::Ability(_) => None,
+        }
+    }
+    if is_cast && o.targets_required > 0 && !o.target_candidates.is_empty() {
+        let kept: Vec<Target> = o
+            .target_candidates
+            .iter()
+            .copied()
+            .filter(|&t| !matches!(t, Target::Object(id) if o.source == Some(id)))
+            .collect();
+        let n = if o.targets_optional { 0 } else { o.targets_required as usize };
+        if kept.len() < n {
+            return false;
+        }
+        let picked: Vec<Target> = kept.into_iter().take(n).collect();
+        chosen_targets.extend(picked.iter().filter_map(target_key));
+        target_slot = 1;
+        act.targets = picked.into_iter().collect();
+    }
+    let mut next = Answer::Act(act);
     let mut kick = kicked;
     let is_x = announces_x(game, o);
     for _ in 0..8 {
@@ -758,10 +785,25 @@ fn priority_accepted(game: &Game, me: PlayerId, o: &ActionOption, kicked: bool) 
                 if copy.cards.get(copy.state.obj(*source).card).modal.is_none() && eligible.contains(&NO_EXTRA_MODE) => Answer::Modes(vec![NO_EXTRA_MODE]),
             RequestKind::ChooseModes { eligible, count, .. } => return eligible.len() >= *count as usize,
             RequestKind::May { purpose: Purpose::PromiseGift(..), .. } => Answer::No,
-            RequestKind::ChooseTarget { candidates, least, optional, together, .. } if together.is_none() => {
+            RequestKind::ChooseTarget { source, candidates, least, optional, together, .. } if together.is_none() => {
+                let exclude_prior = is_cast && target_excludes_earlier(copy.cards.get(copy.state.obj(*source).card).text, target_slot);
+                let kept: Vec<Target> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|&t| {
+                        let is_self = is_cast && matches!(t, Target::Object(id) if id == *source || o.source == Some(id));
+                        let is_prior = exclude_prior && target_key(&t).is_some_and(|k| chosen_targets.contains(&k));
+                        !is_self && !is_prior
+                    })
+                    .collect();
                 let n = if *optional { 0 } else { *least as usize };
-                if candidates.len() < n { return false; }
-                Answer::Targets(candidates.iter().copied().take(n).collect())
+                if kept.len() < n { return false; }
+                let picked: Vec<Target> = kept.into_iter().take(n).collect();
+                if is_cast {
+                    chosen_targets.extend(picked.iter().filter_map(target_key));
+                    target_slot += 1;
+                }
+                Answer::Targets(picked.into_iter().collect())
             }
             RequestKind::ChooseCards { .. } => {
                 let mut chosen: Vec<ObjectId> = Vec::new();
@@ -859,7 +901,11 @@ fn x_has_target(game: &Game, me: PlayerId, o: &ActionOption, x: u32) -> bool {
         }
         a = match copy.pending().map(|r| &r.kind) {
             Some(RequestKind::PayCosts { announcing: true, .. }) => Answer::Announce(x),
-            Some(RequestKind::ChooseTarget { candidates, .. }) => return !candidates.is_empty(),
+            Some(RequestKind::ChooseTarget { source, candidates, .. }) => {
+                return candidates
+                    .iter()
+                    .any(|&t| o.kind != ActionKind::CastSpell || !matches!(t, Target::Object(id) if id == *source || o.source == Some(id)));
+            }
             Some(RequestKind::PayCosts { .. }) => return true,
             _ => return false,
         };
@@ -1279,6 +1325,9 @@ pub struct Canon {
     second_way: Option<(ObjectId, bool)>,
     /// The payment of the cast or activation being made has begun: its targets are chosen (CR 601.2c, 601.2g).
     payment_begun: bool,
+    /// Earlier targets (by canonical ref) chosen for the spell cast in progress: `(purpose, instances_seen, refs)`.
+    /// Cleared when a different cast starts, payment begins, or priority returns (CR 115.3, 601.2c).
+    cast_targets: Option<(u64, usize, Vec<u16>)>,
     /// The sets of modes the cast just chosen can pay for ([`Self::payable_modes`]).
     pub(crate) mode_sets: Option<Vec<u32>>,
     /// The answers [`payment_found`] has tried in this game.
@@ -1300,7 +1349,7 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, x_values: None, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, mode_sets: None, tried: 0, yields: HashMap::new() }
+        Canon { sess, refs, command_zone: Vec::new(), rules_sources: Vec::new(), scanned: 0, used: Vec::new(), used_for: None, second_way: None, x_values: None, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, own_sac: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, cast_targets: None, mode_sets: None, tried: 0, yields: HashMap::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -2343,6 +2392,59 @@ impl Canon {
         }
     }
 
+    /// Canonical ref of `t` without minting a new ref: `seat_ref` for a player, `self.refs.get` for an object.
+    fn target_canon_ref(&self, t: &Target) -> Option<u16> {
+        match t {
+            Target::Player(q) => Some(seat_ref(q.0)),
+            Target::Object(id) => self.refs.get(*id),
+            Target::None | Target::Ability(_) => None,
+        }
+    }
+
+    /// Drops illegal candidates from a spell cast's target list: the spell itself (CR 115.5) and, when the
+    /// source's text marks this target instance as "other target" / "another target", the targets already
+    /// chosen for earlier instances of the same cast (CR 115.3, 601.2c).
+    fn filter_cast_candidates(&self, game: &Game, purpose: u64, source: Option<ObjectId>, left: Vec<Target>) -> Vec<Target> {
+        let dec = OptRec::decode(purpose);
+        if dec.kind != act::CAST {
+            return left;
+        }
+        let (slot, prior): (usize, &[u16]) = match &self.cast_targets {
+            Some((p, n, refs)) if *p == purpose => (*n, refs.as_slice()),
+            _ => (0, &[]),
+        };
+        let exclude_prior = source
+            .and_then(|s| game.state.objects.get(s.index()))
+            .is_some_and(|o| target_excludes_earlier(game.cards.get(o.card).text, slot));
+        let cand_refs: Vec<Option<u16>> = left.iter().map(|t| self.target_canon_ref(t)).collect();
+        let keep = filter_cast_targets(&cand_refs, Some(dec.source), prior, exclude_prior);
+        left.into_iter()
+            .zip(keep)
+            .filter_map(|(t, k)| {
+                let is_self_id = source.is_some_and(|s| matches!(t, Target::Object(id) if id == s));
+                (k && !is_self_id).then_some(t)
+            })
+            .collect()
+    }
+
+    /// Records the targets chosen for one targeting instance of the spell cast in progress so later
+    /// "other target" / "another target" instances can exclude them (CR 115.3, 601.2c).
+    fn record_cast_targets(&mut self, purpose: u64, chosen: &[Target]) {
+        if OptRec::decode(purpose).kind != act::CAST {
+            return;
+        }
+        let picked: Vec<u16> = chosen.iter().filter_map(|t| self.target_canon_ref(t)).collect();
+        match &mut self.cast_targets {
+            Some((p, n, refs)) if *p == purpose => {
+                *n += 1;
+                refs.extend(picked);
+            }
+            slot => {
+                *slot = Some((purpose, 1, picked));
+            }
+        }
+    }
+
     /// Picks `n` of `candidates` one decision each, the chosen one leaving the list. `least` is the engine's
     /// minimum: once that many are picked, the records gain a `DONE` that declines the rest, so a legal
     /// "fewer than the maximum" is encodable (the contract's decline record, `parity/golden/policy.tsv`).
@@ -2393,13 +2495,17 @@ impl Canon {
 
     fn filled(&mut self, game: &Game, me: PlayerId, o: &ActionOption, left: Vec<Target>, purpose: u64, at: &At) -> Action {
         let mut a = Action::of(o);
+        let left = self.filter_cast_candidates(game, purpose, o.source, left);
         if o.targets_required > 0 && !left.is_empty() {
             // `targets_required` is the maximum; the minimum is the same, or 0 when `targets_optional` (F5), and
             // then the records carry the decline record from the first pick on.
             let n = o.targets_required as usize;
             let least = if o.targets_optional { 0 } else { n };
             a.targets = match self.pick_targets(game, me, purpose, left, least, n, false, at) {
-                Some(t) => t.into_iter().collect(),
+                Some(t) => {
+                    self.record_cast_targets(purpose, &t);
+                    t.into_iter().collect()
+                }
                 None => first_filled(o).targets,
             };
         }
@@ -2416,6 +2522,7 @@ impl Canon {
         self.own_tap = None;
         self.own_sac = None;
         self.payment_begun = false;
+        self.cast_targets = None;
         self.yields.clear();
         self.flex_ways.clear();
         self.x_announced = None;
@@ -3167,6 +3274,7 @@ impl Canon {
             }
             RequestKind::PayCosts { announcing: false, remaining, options, .. } => {
                 self.payment_begun = true;
+                self.cast_targets = None;
                 self.units_for = None;
                 self.pay(game, p, me, remaining, options)
             }
@@ -3672,10 +3780,6 @@ impl Canon {
                         self.x_announced = Some(x);
                     }
                 }
-                // `least` is the minimum and `count` the maximum, so a variable count can decline the rest.
-                let n = (*count as usize).min(candidates.len());
-                let least = if *optional { 0 } else { (*least as usize).min(n) };
-                let left: Vec<Target> = candidates.iter().copied().collect();
                 // Grain rule 10: an ability's targets asked outside its source's own cast or activation are a
                 // triggered ability's, put on the stack: `ORDER` with the trigger's source. Proliferate
                 // (CR 701.27a) is a non-targeting resolution choice (`PICK` / `DONE`, purpose 0) that this
@@ -3685,7 +3789,6 @@ impl Canon {
                 let paying = p.paying_act != act::SPECIAL && self.is_paying(game, p, *source);
                 let proliferate = !paying
                     && *optional
-                    && least == 0
                     && matches!(why, Purpose::Targets)
                     && game.cards.get(game.state.obj(*source).card).text.to_ascii_lowercase().contains("proliferate");
                 let purpose = if proliferate {
@@ -3695,12 +3798,21 @@ impl Canon {
                 } else {
                     self.paying_purpose(game, p)
                 };
+                // Drop illegal spell targets (the spell itself, CR 115.5; earlier targets for "other target",
+                // CR 115.3, 601.2c) before counting candidates so an optional slot with none left is elided.
+                let left = self.filter_cast_candidates(game, purpose, Some(*source), candidates.iter().copied().collect());
+                // `least` is the minimum and `count` the maximum, so a variable count can decline the rest.
+                let n = (*count as usize).min(left.len());
+                let least = if *optional { 0 } else { (*least as usize).min(n) };
                 // A trigger whose later target has no candidate leaves the stack (CR 603.3d): no target is asked.
                 if !paying && n == 1 && OptRec::decode(purpose).kind == act::ORDER && drops_trigger(game, request, left[0]) {
                     return Answer::Targets(left.into_iter().take(1).collect());
                 }
                 match self.pick_targets(game, me, purpose, left, least, n, proliferate, &at(game)) {
-                    Some(t) => Answer::Targets(t.into_iter().collect()),
+                    Some(t) => {
+                        self.record_cast_targets(purpose, &t);
+                        Answer::Targets(t.into_iter().collect())
+                    }
                     None => {
                         self.sess.native += 1;
                         crate::decide(game, p, request, st)
@@ -3710,13 +3822,17 @@ impl Canon {
             RequestKind::ChooseDividedTargets { source, candidates, total, max_targets, optional, .. } => {
                 self.follow(game);
                 let purpose = self.target_purpose(game, p, *source);
+                let left = self.filter_cast_candidates(game, purpose, Some(*source), candidates.iter().copied().collect());
                 // "Any number of targets" has no maximum: partner B gives 0.
-                let most = if *max_targets == 0 { candidates.len() } else { *max_targets as usize };
-                let most = most.min(*total as usize).min(candidates.len());
+                let most = if *max_targets == 0 { left.len() } else { *max_targets as usize };
+                let most = most.min(*total as usize).min(left.len());
                 let least = usize::from(!*optional).min(most);
                 let at = at(game);
-                match self.pick_targets(game, me, purpose, candidates.iter().copied().collect(), least, most, false, &at) {
-                    Some(t) => self.divided(game, me, purpose, &t, *total, &at),
+                match self.pick_targets(game, me, purpose, left, least, most, false, &at) {
+                    Some(t) => {
+                        self.record_cast_targets(purpose, &t);
+                        self.divided(game, me, purpose, &t, *total, &at)
+                    }
                     None => {
                         self.sess.native += 1;
                         crate::decide(game, p, request, st)
