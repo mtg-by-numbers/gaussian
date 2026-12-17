@@ -246,13 +246,13 @@ fn special_cost_of(game: &Game, o: &ActionOption) -> Option<ManaCost> {
         Some(by) => game.turn_up_way(source, by)?.turn_up,
         None => d.cost,
     };
-    let mana_only = whole.life == 0
-        && whole.energy == 0
-        && !whole.tap
-        && !whole.sacrifice_self
-        && !whole.discard_self
-        && whole.permanents.is_none()
-        && whole.exile_from_graveyard == 0;
+    let mana_only = whole.life() == 0
+        && whole.energy() == 0
+        && !whole.taps()
+        && !whole.sacrifices_self()
+        && !whole.discards_self()
+        && whole.parts.chosen_permanents().is_none()
+        && whole.parts.exiled_from_graveyard() == 0;
     mana_only.then_some(whole.mana)
 }
 
@@ -439,6 +439,13 @@ fn decide(game: &Game, p: &mut Policy, request: &Request, st: &mut GameStats) ->
             Some(o) => Answer::Act(Action::of(o)),
             None => Answer::Act(Action::of(&options[0])),
         },
+        // A choice of cards with a total to reach (partner B's goal; its own requests before the payments redesign): crew and saddle
+        // tap every creature that adds power, collect evidence exiles every card, craft takes the fewest materials.
+        RequestKind::ChooseCards { cards, rule, .. } if let Some(goal) = rule.goal.as_ref().filter(|g| g.of != "counters") => match goal.of {
+            "power" => Answer::Cards(cards.iter().zip(&goal.worth).filter(|&(_, &pw)| pw > 0).map(|(&c, _)| c).collect()),
+            "materials" => Answer::Cards(cards.iter().take(goal.least as usize).copied().collect()),
+            _ => Answer::Cards(cards.clone()),
+        },
         RequestKind::ChooseCards { rule, .. } => {
             let eligible = first_choices(game, request);
             let n = match rule.count {
@@ -491,8 +498,6 @@ fn decide(game: &Game, p: &mut Policy, request: &Request, st: &mut GameStats) ->
             Answer::Divided(if *total > 0 && !candidates.is_empty() { vec![(candidates[0], *total)] } else { Vec::new() })
         }
         RequestKind::ChoosePlayer { candidates, .. } => Answer::Player(candidates[0]),
-        RequestKind::CollectEvidence { cards, .. } => Answer::Cards(cards.clone()),
-        RequestKind::Craft { cards, minimum, .. } => Answer::Cards(cards[..*minimum as usize].to_vec()),
         RequestKind::RemoveCounters { pools, total, .. } => {
             let mut left = *total;
             let mut taken = Vec::new();
@@ -505,10 +510,7 @@ fn decide(game: &Game, p: &mut Policy, request: &Request, st: &mut GameStats) ->
             }
             Answer::Counters(taken)
         }
-        RequestKind::TapForPower { purpose: Purpose::TapToReduce, .. } => Answer::Cards(Vec::new()),
-        RequestKind::TapForPower { cards, powers, .. } => {
-            Answer::Cards(cards.iter().zip(powers).filter(|&(_, &pw)| pw > 0).map(|(&c, _)| c).collect())
-        }
+        RequestKind::TapToReduce { .. } => Answer::Cards(Vec::new()),
         RequestKind::DiscardToHandSize { count, hand } => Answer::Cards(hand.iter().take(*count as usize).copied().collect()),
         RequestKind::Mulligan { .. } => Answer::No,
         RequestKind::ChooseStartingPlayer { candidates } => {
