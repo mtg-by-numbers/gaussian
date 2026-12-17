@@ -1021,6 +1021,29 @@ fn madness_may_cast_gates_on_payable_plan() {
     assert!(!has_payable_plan(&zero, &[Flex::Phyrexian(R)], &[], &[], 1));
 }
 
+/// Issue #5992 (CR 608.2d, 601.2): a "you may" whose subject is one known object it would move (the land on top of
+/// the library, the exiled card) is gaussian's `CHOOSE` of `[PICK(object), DONE]`, purpose 0, never `YES` / `NO`;
+/// `DONE` is no. The golden row is the `D` line of the standing game's decision.
+#[test]
+fn may_on_one_known_object_is_a_pick_list() {
+    let at = At { turn: 3, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: false };
+    let card = dealt_ref(0, 9);
+    let want = [pack(act::PICK, card, 0, 0, owner_flag(Some(0))), pack(act::DONE, 0, 0, 0, 0)];
+    let mut yes = 0;
+    for seed in 0..32u64 {
+        let mut s = Session::new(PolicyName::Random, 0, seed, 2, false);
+        let said = decide_may_object(&mut s, 0, (card, Some(0)), &at);
+        assert_eq!((s.k, s.elided), (1, 0), "one decision, never elided");
+        let line = format!("D\t0\t0\t0\t{}\t{:016x}\t2\t{:016x}\t", kind::CHOOSE, 0u64, canon::options_hash(&want));
+        assert!(s.lines.starts_with(&line), "golden row: {}", s.lines);
+        let index: usize = s.lines.trim_end().rsplit('\t').nth(1).unwrap().parse().unwrap();
+        assert_eq!(said, index == 0, "PICK is yes, DONE is no");
+        assert!(!s.lines.contains(&format!("{:016x}", pack(act::YES, 0, 0, 0, 0))));
+        yes += usize::from(said);
+    }
+    assert!(0 < yes && yes < 32, "both answers are drawn: {yes}");
+}
+
 /// Issue #4186 repro 1 (CR 608.2d, 701.21a): permanent with an enters trigger "you may sacrifice another
 /// creature", one other creature in play (plus multi-candidate order and zero candidates). Poses one
 /// `CHOOSE` pick list (`PICK.. ; DONE`, purpose 0), remembers the pick for partner B's follow-up
