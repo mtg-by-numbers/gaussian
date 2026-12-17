@@ -208,6 +208,18 @@ impl Program for OracleBook {
             .map(|a| self.mutate_ability(a))
     }
 
+    fn plain_mana_word(&self, c: u16, f: u8, i: u8) -> Option<Option<(u32, u8)>> {
+        (self.mutation == Mutation::None)
+            .then(|| self.book.plain_mana_word(c, f, i))
+            .flatten()
+    }
+
+    fn plain_mana_multi(&self, c: u16, f: u8, w: u8, sid: u8) -> Option<Option<(u32, u8)>> {
+        (self.mutation == Mutation::None)
+            .then(|| self.book.plain_mana_multi(c, f, w, sid))
+            .flatten()
+    }
+
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.book
             .trigger(card, face, i)

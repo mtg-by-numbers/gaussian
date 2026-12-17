@@ -49,6 +49,20 @@ macro_rules! items {
             let _ = (card, face);
             0
         }
+        /// Precomputed plain-mana `(word, identity)` for printed ability `i` of
+        /// `(card, face)` (`None`: not precomputed; `Some(None)`: not plain;
+        /// `Some(Some((u32::MAX, id)))`: plain without a single constant word).
+        fn plain_mana_word(&self, card: u16, face: u8, i: u8) -> Option<Option<(u32, u8)>> {
+            let _ = (card, face, i);
+            None
+        }
+        /// Precomputed `(w0, type_mask)` for a 2..=6 plain `{T}` mana source
+        /// (`want` ability mask, `seat_id` identity mask; `Some(Some((0, 0)))`
+        /// if all disallowed by `seat_id`).
+        fn plain_mana_multi(&self, c: u16, f: u8, w: u8, sid: u8) -> Option<Option<(u32, u8)>> {
+            let _ = (c, f, w, sid);
+            None
+        }
         /// Whether any filter of the program reads the per-object graveyard
         /// arrival fact (`gx_state::facts::ARRIVED`, CR 400.7, 514.2): `gx-core`
         /// writes it beside the act tally scan and walks graveyards at turn

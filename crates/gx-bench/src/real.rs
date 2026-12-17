@@ -225,6 +225,10 @@ impl Program for RealBook {
         let (card, i) = trig::printed_ability(routine)?;
         self.ability_row(card, i)
     }
+    #[rustfmt::skip]
+    fn plain_mana_word(&self, c: u16, f: u8, i: u8) -> Option<Option<(u32, u8)>> { Some(self.flat.plain_mana_word(self.dfc.row_of(c, f), i)) }
+    #[rustfmt::skip]
+    fn plain_mana_multi(&self, c: u16, f: u8, w: u8, s: u8) -> Option<Option<(u32, u8)>> { Some(self.flat.plain_mana_multi(self.dfc.row_of(c, f), w, s)) }
     fn has_flex_pips(&self) -> bool {
         self.flex_pips
     }
@@ -610,7 +614,7 @@ impl RealBook {
         let modes = modal::Modes::of(&rows);
         let (hand, cda) = (cycling::HandAbilities::of(&rows), cda::Cdas::of(&rows));
         let (pay, casting) = (pay::CostAbilities::of(&rows), casting::Castings::of(&rows));
-        let flat = flat::FlatBook::of(&rows, &casting, &dfc, &statics);
+        let flat = flat::FlatBook::of(&rows, &casting, &dfc, &class, &cases, &statics);
         let (mana, rules) = (
             mana::RestrictedMana::of(&rows, st.mana_subtypes()?),
             rule::Rules::of(&rows),

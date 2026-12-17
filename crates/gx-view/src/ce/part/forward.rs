@@ -117,6 +117,12 @@ macro_rules! forward_program {
         fn ability_by_routine(&$s, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
             $inner.ability_by_routine(routine)
         }
+        fn plain_mana_word(&$s, c: u16, f: u8, i: u8) -> Option<Option<(u32, u8)>> {
+            $inner.plain_mana_word(c, f, i)
+        }
+        fn plain_mana_multi(&$s, c: u16, f: u8, w: u8, sid: u8) -> Option<Option<(u32, u8)>> {
+            $inner.plain_mana_multi(c, f, w, sid)
+        }
         fn features(&$s) -> $crate::ce::part::features::Features {
             $inner.features()
         }
