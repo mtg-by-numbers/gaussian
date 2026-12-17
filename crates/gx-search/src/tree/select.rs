@@ -185,6 +185,7 @@ pub struct Searcher<'a, P = Heuristic> {
     root_seen: Option<walk::RootKey>,
     /// The repeat guard is on ([`Self::with_repeat_guard`]).
     guard: bool,
+    root_logits: Vec<i32>,
 }
 
 impl<'a> Searcher<'a, Heuristic> {
@@ -220,6 +221,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             repeat: [TurnHistory::NEW; SEATS],
             guard: false,
             root_seen: None,
+            root_logits: Vec::new(),
         }
     }
 
@@ -309,7 +311,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             out.tt_unarmed = self.tt.is_none();
         }
         if usize::from(seat) >= SEATS || root.codes.len() <= 1 {
-            return out;
+            return self.skip_run(out);
         }
         // The one read of the true root: every world below is dealt from the
         // seat root (a clairvoyant sight's is the true root, by name). A
@@ -525,12 +527,12 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         if cfg.land_first && walk::land_first(&root.dec, root.codes, out.base) {
             // The base plays a land: played, not searched (`land_first`).
             out.lands_first += 1;
-            return None;
+            return self.drop_root_prior();
         }
         // A declaration's later decision is played by the macro a driver
         // chose at its first one, never searched again.
         if declaration(&root.dec) && !walk::searched(&root.dec, root.prev) {
-            return None;
+            return self.drop_root_prior();
         }
         let mut plans = Plans::default();
         let rc = if declaration(&root.dec) {
@@ -562,9 +564,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             .iter()
             .fold(0, |n, c| n + u8::from(c.variant == Some(Variant::Plan)));
         if rc.n < 2 {
-            return None;
+            return self.drop_root_prior();
         }
-        let prior = self.prior_here(&root.dec, root.codes, &rc, out);
+        let prior = self.root_prior(&root.dec, root.codes, &rc, out);
         let prior = prior::apply_root_noise(&rc, prior, (cfg.noise, cfg.noise_alpha), cx.seed);
         Some(RootPoint {
             cands: rc,

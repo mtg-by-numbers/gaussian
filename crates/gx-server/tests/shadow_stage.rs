@@ -128,3 +128,95 @@ fn shadow_policy_mulligan_hook_overrides_land_heuristic() {
     pol_fallback.game_start(&gs);
     assert_eq!(pol_fallback.choose(&req), 11);
 }
+
+#[test]
+fn search_decider_and_searcher_accept_one_shot_root_prior() {
+    use gx_search::sim::{Config as SimConfig, Never, Root, SearchCtx};
+    use gx_search::tree::Searcher;
+    use gx_server::shadow::{SearchConfig, SearchDecider};
+
+    let cat = ShadowCatalog::custom(Arc::new(NoProgram), Vec::new());
+    let gs = parse_game_start(
+        &parse(br#"{"game_id":"hp1","seat":"p0","agent_seed":11,"own_deck":{"deck_id":"d0","name":"S","decklist":[{"name":"Grove","count":20},{"name":"Sprite","count":20}]},"opponent_deck":{"deck_id":"d1","name":"O","decklist":[{"name":"Meadow","count":20},{"name":"Golem","count":20}]}}"#).unwrap(),
+    );
+    let sess = cat.build_session(&gs, 7);
+    let req = parse_choose(
+        &parse(br#"{"game_id":"hp1","decision":{"acting_seat":"p0","seat_step":1,"context":{"kind":"priority"},"observation":{"viewer":"p0","turn":2,"phase_step":"precombat_main","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{"seat":"p0","life":18,"hand_count":1,"library_count":38,"hand":[{"object_id":"h1","card_name":"Grove","owner_seat":"p0","controller_seat":"p0","zone":"hand","characteristics":{"types":["land"],"mana_value":0}}],"battlefield":[{"object_id":"b1","card_name":"Sprite","owner_seat":"p0","controller_seat":"p0","zone":"battlefield","characteristics":{"types":["creature"],"keywords":["flying"],"mana_value":2,"power":3,"toughness":2},"permanent":{"tapped":false,"summoning_sick":false,"damage":0}}],"graveyard":[],"exile":[]},{"seat":"p1","life":20,"hand_count":6,"library_count":34,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}],"stack":[],"known":[]},"candidates":[{"candidate_id":0,"semantic":{"kind":"pass"}},{"candidate_id":1,"semantic":{"kind":"play_land","source":{"object_id":"h1"}}}]}}"#).unwrap(),
+    );
+
+    let mut staged = stage::stage_observation(&sess, &req, 42).unwrap();
+    assert!(staged.codes.len() >= 2);
+    let _ = gx_view::chars::pull(
+        &staged.buf.0,
+        &mut staged.buf.1,
+        &staged.prog,
+        &mut staged.buf.2,
+    );
+
+    // 1. Direct Searcher::set_root_prior seeds root_prior and auto-clears for the next run.
+    let mut searcher = Searcher::new(&staged.prog);
+    let root = Root::new(
+        &staged.buf.0,
+        &staged.buf.1,
+        &staged.prog,
+        staged.decision,
+        &staged.codes,
+    );
+    let mut cfg = SimConfig::DEFAULT;
+    cfg.sims = 8;
+    cfg.stop_early = false;
+    cfg.land_first = false;
+    let mut logits = vec![0i32; staged.codes.len()];
+    logits[0] = 65_536 * 4;
+    searcher.set_root_prior(&logits);
+    let out1 = searcher.run(&root, &SearchCtx { seed: 99 }, &cfg, &mut Never);
+    assert!(out1.searched);
+    let n1 = usize::from(out1.root_n);
+    assert!(n1 >= 2);
+    let p_code0 = (0..n1)
+        .find(|&i| out1.root_codes[i] == 0)
+        .map(|i| out1.root_prior[i])
+        .unwrap();
+    assert!(p_code0 > 50_000, "expected strong prior on code 0, got {p_code0}");
+
+    // Second run without set_root_prior reverts to the default evaluator prior.
+    let out2 = searcher.run(&root, &SearchCtx { seed: 99 }, &cfg, &mut Never);
+    let n2 = usize::from(out2.root_n);
+    assert_eq!(n2, n1);
+    assert_ne!(out2.root_prior[..n2], out1.root_prior[..n1]);
+
+    // 2. SearchDecider::decide_with_root_prior succeeds on a staged priority state.
+    let mut decider = SearchDecider::new(SearchConfig {
+        sims: 8,
+        min_sims: 2,
+        stop_early: false,
+        ..SearchConfig::default()
+    })
+    .unwrap();
+    let pick = decider.decide_with_root_prior(&mut staged, &req, None, Some(&logits));
+    assert!(pick.is_some());
+
+    // 3. SearchDecider::decide_multi_with_root_prior invokes callback once per determinization.
+    let mut multi = SearchDecider::new(SearchConfig {
+        sims: 16,
+        min_sims: 2,
+        determinizations: 2,
+        stop_early: false,
+        ..SearchConfig::default()
+    })
+    .unwrap();
+    let mut st = gx_server::shadow::ShadowStats::default();
+    let mut calls = 0u32;
+    let mpick = multi
+        .decide_multi_with_root_prior((&sess, &req, 77), &mut st, |s, _| {
+            calls += 1;
+            let mut l = vec![0i32; s.codes.len()];
+            if !l.is_empty() {
+                l[0] = 65_536 * 4;
+            }
+            Some(l)
+        })
+        .unwrap();
+    assert!(mpick.is_some());
+    assert_eq!(calls, 2);
+}

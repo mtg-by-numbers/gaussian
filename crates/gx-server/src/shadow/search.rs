@@ -160,11 +160,23 @@ impl SearchDecider {
         req: &Choose,
         (sims, dl): (u32, Option<Instant>),
     ) -> Outcome {
+        self.run_search_budget_with_prior(s, req, (sims, dl), None)
+    }
+    pub(crate) fn run_search_budget_with_prior(
+        &mut self,
+        s: &mut StagedState,
+        req: &Choose,
+        (sims, dl): (u32, Option<Instant>),
+        root_logits: Option<&[i32]>,
+    ) -> Outcome {
         let _ = gx_view::chars::pull(&s.buf.0, &mut s.buf.1, &s.prog, &mut s.buf.2);
         let facts = facts_for_eval(s, self.reads_keys);
         let eval = self.spec.resolve().with_facts(Arc::clone(&facts));
         let pol = WithFacts::new(Hbot::new(), &facts);
         let mut t = Box::new(tree::Searcher::with_policy(&s.prog, pol).with_eval(eval));
+        if let Some(logits) = root_logits {
+            t.set_root_prior(logits);
+        }
         let root = Root::new(&s.buf.0, &s.buf.1, &s.prog, s.decision, &s.codes);
         let seed = splitmix64(s.seed ^ req.decision.seat_step.wrapping_mul(0x517c_c1b7_2722_0a95));
         let mut cfg = SimConfig::DEFAULT;
@@ -182,11 +194,16 @@ impl SearchDecider {
         self.stats.determinizations_total += 1;
         out
     }
-    fn run_search(&mut self, s: &mut StagedState, req: &Choose) -> Outcome {
+    fn run_search_with_prior(
+        &mut self,
+        s: &mut StagedState,
+        req: &Choose,
+        root_logits: Option<&[i32]>,
+    ) -> Outcome {
         let t0 = now();
         let dl =
             effective_ms(self.cfg.decision_ms, &req.clock).map(|m| t0 + Duration::from_millis(m));
-        let out = self.run_search_budget(s, req, (self.cfg.sims, dl));
+        let out = self.run_search_budget_with_prior(s, req, (self.cfg.sims, dl), root_logits);
         self.finish_decision(t0);
         out
     }
@@ -213,13 +230,17 @@ impl SearchDecider {
         }
         (out.base, Some(Variant::Base))
     }
-    fn decide_inner(
+    /// Runs search on `s` with optional external Q16 root policy logits (one
+    /// per legal code index in `s.codes`), mapping the chosen move through
+    /// `cmap` when supplied.
+    pub fn decide_with_root_prior(
         &mut self,
         s: &mut StagedState,
         req: &Choose,
         cmap: Option<&CandidateMap>,
+        root_logits: Option<&[i32]>,
     ) -> Option<usize> {
-        let out = (!s.codes.is_empty()).then(|| self.run_search(s, req))?;
+        let out = (!s.codes.is_empty()).then(|| self.run_search_with_prior(s, req, root_logits))?;
         let p = usize::from(self.pick_anytime(&out).0);
         let Some(c) = cmap else { return Some(p) };
         if c.to_wire(p).is_some() {
@@ -236,6 +257,44 @@ impl SearchDecider {
                     .filter(|&i| c.to_wire(i).is_some())
             })
     }
+    /// Plans combat declarations via search with optional external Q16 root
+    /// policy logits.
+    pub fn plan_combat_with_root_prior(
+        &mut self,
+        s: &mut StagedState,
+        r: &Choose,
+        (b, gid): (bool, u64),
+        root_logits: Option<&[i32]>,
+    ) -> Option<CombatPlan> {
+        let want = if b {
+            DecisionKind::DeclareBlockers
+        } else {
+            DecisionKind::DeclareAttackers
+        };
+        let mut out = BTreeMap::new();
+        if s.decision.kind == want && !s.codes.is_empty() {
+            let res = self.run_search_with_prior(s, r, root_logits);
+            let v = self.pick_anytime(&res).1.unwrap_or(Variant::Base);
+            if v != Variant::None {
+                play_combat(&mut self.hbot_fallback, s, r, (want, v), &mut out);
+            }
+        }
+        Some(CombatPlan {
+            group_id: gid,
+            is_block: b,
+            assignments: out,
+        })
+    }
+    /// Multi-determinization priority search with an optional per-world Q16
+    /// root policy logit provider (enabling 1 root call shared across `D` worlds).
+    pub fn decide_multi_with_root_prior(
+        &mut self,
+        a: (&ShadowSession, &Choose, u64),
+        st: &mut ShadowStats,
+        root_prior: impl FnMut(&mut StagedState, &CandidateMap) -> Option<Vec<i32>>,
+    ) -> Result<Option<u64>, String> {
+        multidet::choose_priority_with_prior(self, a, st, root_prior)
+    }
 }
 
 impl Decider for SearchDecider {
@@ -247,7 +306,7 @@ impl Decider for SearchDecider {
         self.hbot_fallback.reset(seed, seat);
     }
     fn decide(&mut self, s: &mut StagedState, req: &Choose) -> Option<usize> {
-        self.decide_inner(s, req, None)
+        self.decide_with_root_prior(s, req, None, None)
     }
     fn decide_mapped(
         &mut self,
@@ -255,7 +314,7 @@ impl Decider for SearchDecider {
         r: &Choose,
         c: &CandidateMap,
     ) -> Option<usize> {
-        self.decide_inner(s, r, Some(c))
+        self.decide_with_root_prior(s, r, Some(c), None)
     }
     fn plan_combat(
         &mut self,
@@ -264,24 +323,7 @@ impl Decider for SearchDecider {
         b: bool,
         gid: u64,
     ) -> Option<CombatPlan> {
-        let want = if b {
-            DecisionKind::DeclareBlockers
-        } else {
-            DecisionKind::DeclareAttackers
-        };
-        let mut out = BTreeMap::new();
-        if s.decision.kind == want && !s.codes.is_empty() {
-            let res = self.run_search(s, r);
-            let v = self.pick_anytime(&res).1.unwrap_or(Variant::Base);
-            if v != Variant::None {
-                play_combat(&mut self.hbot_fallback, s, r, (want, v), &mut out);
-            }
-        }
-        Some(CombatPlan {
-            group_id: gid,
-            is_block: b,
-            assignments: out,
-        })
+        self.plan_combat_with_root_prior(s, r, (b, gid), None)
     }
     fn decide_choice(&mut self, sess: &ShadowSession, req: &Choose, seed: u64) -> Option<u64> {
         if !self.cfg.choice_search {
