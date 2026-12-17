@@ -70,6 +70,7 @@ fn match_candidate(staged: &StagedState, actions: &[Action], c: &Candidate) -> O
                 .iter()
                 .position(|a| matches!(*a, Action::Cast { slot, .. } if slot == s))
         }
+        "special_action" => match_special(actions, src_slot?, &sem.raw_semantic),
         "activate_ability" => match_activate(staged, actions, src_slot?, ab),
         "activate_mana_ability" => match_mana(
             staged,
@@ -168,6 +169,33 @@ fn mana_choice_type(raw: &Value) -> Option<u8> {
                 .map(|i| i as u8)
         })
         .flatten()
+}
+
+fn match_special(actions: &[Action], s: u16, raw: &Value) -> Option<usize> {
+    match raw.get("action").and_then(Value::str) {
+        Some("plot") => actions
+            .iter()
+            .position(|a| matches!(*a, Action::Plot { slot } if slot == s)),
+        Some("foretell") => actions
+            .iter()
+            .position(|a| matches!(*a, Action::Foretell { slot } if slot == s)),
+        Some("suspend") => actions
+            .iter()
+            .position(|a| matches!(*a, Action::Suspend { slot } if slot == s)),
+        Some("turn_face_up") => actions
+            .iter()
+            .position(|a| matches!(*a, Action::TurnFaceUp { slot } if slot == s)),
+        _ => actions.iter().position(|a| {
+            matches!(
+                *a,
+                Action::Plot { slot }
+                    | Action::Foretell { slot }
+                    | Action::Suspend { slot }
+                    | Action::TurnFaceUp { slot }
+                    if slot == s
+            )
+        }),
+    }
 }
 
 fn match_activate(

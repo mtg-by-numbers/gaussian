@@ -293,3 +293,276 @@ fn bug_c_diacritic_and_dfc_name_resolution() {
         Action::Cast { .. }
     ));
 }
+
+#[test]
+fn bug_g_exile_impulse_and_plot_permissions() {
+    let Some(cat) = load_real_or_skip() else {
+        return;
+    };
+    let gs = game_start_with(
+        &[
+            "Rally at the Hornburg",
+            "Mountain",
+            "Great Furnace",
+            "Highway Robbery",
+        ],
+        &["Mountain"],
+    );
+    let sess = cat.build_session(&gs, 23);
+    assert_eq!(sess.stubbed_cards, 0);
+
+    let exile = [
+        r#"{"object_id":"ex_rally","card_name":"Rally at the Hornburg","owner_seat":"p0","controller_seat":"p0","zone":"exile","characteristics":{"types":["sorcery"],"colors":["red"],"mana_value":2}}"#,
+        r#"{"object_id":"ex_land","card_name":"Great Furnace","owner_seat":"p0","controller_seat":"p0","zone":"exile","characteristics":{"types":["artifact","land"],"mana_value":0}}"#,
+        r#"{"object_id":"ex_plot","card_name":"Highway Robbery","owner_seat":"p0","controller_seat":"p0","zone":"exile","characteristics":{"types":["sorcery"],"colors":["red"],"mana_value":2}}"#,
+    ]
+    .join(",");
+    let bf = [
+        perm_json("m1", "Mountain", r#""land""#, false),
+        perm_json("m2", "Mountain", r#""land""#, false),
+    ]
+    .join(",");
+    let cands = [
+        r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#,
+        r#"{"candidate_id":1,"semantic":{"kind":"cast_spell","method":null,"source":{"object_id":"ex_rally"}}}"#,
+        r#"{"candidate_id":2,"semantic":{"kind":"play_land","source":{"object_id":"ex_land"}}}"#,
+        r#"{"candidate_id":3,"semantic":{"kind":"cast_spell","method":"plot","source":{"object_id":"ex_plot"}}}"#,
+    ]
+    .join(",");
+    let raw = format!(
+        r#"{{"game_id":"sb-g","decision":{{"acting_seat":"p0","seat_step":1,"context":{{"kind":"priority"}},"observation":{{"viewer":"p0","turn":4,"phase_step":"precombat_main","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{{"seat":"p0","life":20,"lands_played":0,"mana_pool":{{}},"hand_count":0,"library_count":20,"hand":[],"battlefield":[{bf}],"graveyard":[],"exile":[{exile}]}},{{"seat":"p1","life":20,"lands_played":0,"mana_pool":{{}},"hand_count":4,"library_count":20,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}}],"stack":[],"known":[]}},"candidates":[{cands}]}}}}"#,
+    );
+    let req = parse_choose(&parse(raw.as_bytes()).unwrap());
+    let staged = stage::stage_observation(&sess, &req, 42).unwrap();
+    let cmap = CandidateMap::build(&staged, &req);
+    assert!(
+        cmap.unmapped_kinds.is_empty(),
+        "expected 0 unmapped exile candidates, got {:?}",
+        cmap.unmapped_kinds
+    );
+    let act = |cid: u64| decode(staged.codes[cmap.to_code(cid).expect("mapped")]);
+    assert!(matches!(act(1), Action::Cast { .. }));
+    assert!(matches!(act(2), Action::PlayLand { .. }));
+    assert!(matches!(act(3), Action::Cast { .. }));
+}
+
+#[test]
+fn bug_h_ninjutsu_combat_priority_and_blocker_staging() {
+    let Some(cat) = load_real_or_skip() else {
+        return;
+    };
+    let gs = game_start_with(
+        &[
+            "Moon-Circuit Hacker",
+            "Ninja of the Deep Hours",
+            "Faerie Miscreant",
+            "Island",
+        ],
+        &["Faerie Miscreant", "Island"],
+    );
+    let sess = cat.build_session(&gs, 29);
+    assert_eq!(sess.stubbed_cards, 0);
+
+    let hand = [
+        hand_json("mch", "Moon-Circuit Hacker", r#""enchantment","creature""#),
+        hand_json("ndh", "Ninja of the Deep Hours", r#""creature""#),
+    ]
+    .join(",");
+    let own_bf = [
+        r#"{"object_id":"atk1","card_name":"Faerie Miscreant","owner_seat":"p0","controller_seat":"p0","zone":"battlefield","characteristics":{"types":["creature"],"colors":["blue"],"keywords":["flying"],"mana_value":1,"power":1,"toughness":1},"permanent":{"tapped":true,"summoning_sick":false,"damage":0,"attacking":true,"blocking":false,"blocked_attackers":[]}}"#,
+        &perm_json("isl1", "Island", r#""land""#, false),
+        &perm_json("isl2", "Island", r#""land""#, false),
+    ]
+    .join(",");
+    let cands = [
+        r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#,
+        r#"{"candidate_id":1,"semantic":{"kind":"activate_ability","ability_index":0,"source":{"object_id":"mch"}}}"#,
+        r#"{"candidate_id":2,"semantic":{"kind":"activate_ability","ability_index":0,"source":{"object_id":"ndh"}}}"#,
+    ]
+    .join(",");
+    let make_req = |opp_bf: &str| {
+        let raw = format!(
+            r#"{{"game_id":"sb-h","decision":{{"acting_seat":"p0","seat_step":5,"context":{{"kind":"priority"}},"observation":{{"viewer":"p0","turn":3,"phase_step":"declare_blockers","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{{"seat":"p0","life":20,"lands_played":0,"mana_pool":{{}},"hand_count":2,"library_count":20,"hand":[{hand}],"battlefield":[{own_bf}],"graveyard":[],"exile":[]}},{{"seat":"p1","life":20,"lands_played":0,"mana_pool":{{}},"hand_count":4,"library_count":20,"hand":[],"battlefield":[{opp_bf}],"graveyard":[],"exile":[]}}],"stack":[],"known":[]}},"candidates":[{cands}]}}}}"#,
+        );
+        parse_choose(&parse(raw.as_bytes()).unwrap())
+    };
+
+    // Unblocked attacker during declare_blockers priority: both Ninjutsu activations map.
+    let req_unblocked = make_req("");
+    let staged = stage::stage_observation(&sess, &req_unblocked, 42).unwrap();
+    let cmap = CandidateMap::build(&staged, &req_unblocked);
+    assert!(
+        cmap.unmapped_kinds.is_empty(),
+        "expected both Ninjutsu activations to map, unmapped={:?}",
+        cmap.unmapped_kinds
+    );
+    assert!(matches!(
+        decode(staged.codes[cmap.to_code(1).unwrap()]),
+        Action::Activate { ability: 0, .. }
+    ));
+    assert!(matches!(
+        decode(staged.codes[cmap.to_code(2).unwrap()]),
+        Action::Activate { ability: 0, .. }
+    ));
+
+    // When the sole attacker is blocked via `blocked_attackers`, Ninjutsu is NOT offered.
+    let opp_blk = r#"{"object_id":"blk1","card_name":"Faerie Miscreant","owner_seat":"p1","controller_seat":"p1","zone":"battlefield","characteristics":{"types":["creature"],"colors":["blue"],"keywords":["flying"],"mana_value":1,"power":1,"toughness":1},"permanent":{"tapped":false,"summoning_sick":false,"damage":0,"attacking":false,"blocking":true,"blocked_attackers":[{"object_id":"atk1","card_name":"Faerie Miscreant","owner_seat":"p0","controller_seat":"p0","zone":"battlefield"}]}}"#;
+    let req_blocked = make_req(opp_blk);
+    let staged_blk = stage::stage_observation(&sess, &req_blocked, 42).unwrap();
+    let cmap_blk = CandidateMap::build(&staged_blk, &req_blocked);
+    assert!(cmap_blk.to_code(1).is_none());
+    assert!(cmap_blk.to_code(2).is_none());
+}
+
+#[test]
+fn bug_l_chosen_color_gates_token_colours_and_heap_gate() {
+    let Some(cat) = load_real_or_skip() else {
+        return;
+    };
+    let gs = game_start_with(
+        &[
+            "Sea Gate",
+            "Citadel Gate",
+            "Basilisk Gate",
+            "Heap Gate",
+            "Squadron Hawk",
+            "Sacred Cat",
+            "Preordain",
+            "Prismatic Strands",
+        ],
+        &["Mountain"],
+    );
+    let sess = cat.build_session(&gs, 31);
+    assert_eq!(sess.stubbed_cards, 0);
+
+    // Sea Gate (chosen white) + Citadel Gate (chosen blue) + stubbed white Embalm token.
+    let bf = [
+        r#"{"object_id":"sg","card_name":"Sea Gate","owner_seat":"p0","controller_seat":"p0","zone":"battlefield","characteristics":{"types":["land"],"mana_value":0},"permanent":{"tapped":false,"summoning_sick":false,"damage":0,"chosen":[{"kind":"color","value":"white"}]}}"#,
+        r#"{"object_id":"cg","card_name":"Citadel Gate","owner_seat":"p0","controller_seat":"p0","zone":"battlefield","characteristics":{"types":["land"],"mana_value":0},"permanent":{"tapped":false,"summoning_sick":false,"damage":0,"chosen":[{"kind":"color","value":"blue"}]}}"#,
+        r#"{"object_id":"hg","card_name":"Heap Gate","owner_seat":"p0","controller_seat":"p0","zone":"battlefield","characteristics":{"types":["land"],"mana_value":0},"permanent":{"tapped":false,"summoning_sick":false,"damage":0}}"#,
+        r#"{"object_id":"tok_cat","card_name":"Sacred Cat Embalmed Token","owner_seat":"p0","controller_seat":"p0","zone":"battlefield","characteristics":{"types":["creature"],"colors":["white"],"mana_value":0,"power":1,"toughness":1},"permanent":{"tapped":false,"summoning_sick":false,"damage":0,"is_token":true}}"#,
+    ]
+    .join(",");
+    let hand = [
+        hand_json("hawk", "Squadron Hawk", r#""creature""#),
+        hand_json("pre", "Preordain", r#""sorcery""#),
+    ]
+    .join(",");
+    let gy = [
+        r#"{"object_id":"gy_cat","card_name":"Sacred Cat","owner_seat":"p0","controller_seat":"p0","zone":"graveyard","characteristics":{"types":["creature"],"colors":["white"],"mana_value":1}}"#,
+        r#"{"object_id":"gy_ps","card_name":"Prismatic Strands","owner_seat":"p0","controller_seat":"p0","zone":"graveyard","characteristics":{"types":["instant"],"colors":["white"],"mana_value":3}}"#,
+    ]
+    .join(",");
+    let cands = [
+        r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#,
+        r#"{"candidate_id":1,"semantic":{"kind":"cast_spell","source":{"object_id":"hawk"}}}"#,
+        r#"{"candidate_id":2,"semantic":{"kind":"cast_spell","source":{"object_id":"pre"}}}"#,
+        r#"{"candidate_id":3,"semantic":{"kind":"activate_ability","ability_index":0,"source":{"object_id":"gy_cat"}}}"#,
+        r#"{"candidate_id":4,"semantic":{"kind":"cast_spell","source":{"object_id":"gy_ps"}}}"#,
+        r#"{"candidate_id":5,"semantic":{"kind":"activate_mana_ability","ability_index":0,"mana_choice":"C","source":{"object_id":"hg"}}}"#,
+    ]
+    .join(",");
+    let raw = format!(
+        r#"{{"game_id":"sb-l","decision":{{"acting_seat":"p0","seat_step":2,"context":{{"kind":"priority"}},"observation":{{"viewer":"p0","turn":4,"phase_step":"precombat_main","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{{"seat":"p0","life":20,"lands_played":0,"mana_pool":{{}},"hand_count":2,"library_count":20,"hand":[{hand}],"battlefield":[{bf}],"graveyard":[{gy}],"exile":[]}},{{"seat":"p1","life":20,"lands_played":0,"mana_pool":{{}},"hand_count":4,"library_count":20,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}}],"stack":[],"known":[]}},"candidates":[{cands}]}}}}"#,
+    );
+    let req = parse_choose(&parse(raw.as_bytes()).unwrap());
+    let staged = stage::stage_observation(&sess, &req, 42).unwrap();
+    let cmap = CandidateMap::build(&staged, &req);
+    assert!(
+        cmap.unmapped_kinds.is_empty(),
+        "expected all chosen-color gate & flashback candidates to map, unmapped={:?}",
+        cmap.unmapped_kinds
+    );
+    let act = |cid: u64| decode(staged.codes[cmap.to_code(cid).expect("mapped")]);
+    assert!(matches!(act(1), Action::Cast { .. }));
+    assert!(matches!(act(2), Action::Cast { .. }));
+    assert!(matches!(act(3), Action::Activate { .. }));
+    assert!(matches!(act(4), Action::Cast { .. }));
+    assert!(matches!(act(5), Action::Mana { ability: 0, .. }));
+}
+
+#[test]
+fn bug_m_highway_robbery_plot_special_action() {
+    let Some(cat) = load_real_or_skip() else {
+        return;
+    };
+    let gs = game_start_with(&["Highway Robbery", "Mountain"], &["Mountain"]);
+    let sess = cat.build_session(&gs, 37);
+    assert_eq!(sess.stubbed_cards, 0);
+
+    let bf = [
+        perm_json("m1", "Mountain", r#""land""#, false),
+        perm_json("m2", "Mountain", r#""land""#, false),
+    ]
+    .join(",");
+    let hand = hand_json("hr", "Highway Robbery", r#""sorcery""#);
+    let cands = [
+        r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#,
+        r#"{"candidate_id":1,"semantic":{"kind":"cast_spell","source":{"object_id":"hr"}}}"#,
+        r#"{"candidate_id":2,"semantic":{"kind":"special_action","action":"plot","source":{"object_id":"hr"}}}"#,
+    ]
+    .join(",");
+    let req = priority_choose("{}", &hand, &bf, &cands);
+    let staged = stage::stage_observation(&sess, &req, 42).unwrap();
+    let cmap = CandidateMap::build(&staged, &req);
+    assert!(
+        cmap.unmapped_kinds.is_empty(),
+        "expected Plot special_action to map, unmapped={:?}",
+        cmap.unmapped_kinds
+    );
+    assert!(matches!(
+        decode(staged.codes[cmap.to_code(2).unwrap()]),
+        Action::Plot { .. }
+    ));
+}
+
+#[test]
+fn bug_j_blank_choose_option_and_nyxborn_hydra_x_value() {
+    let Some(cat) = load_real_or_skip() else {
+        return;
+    };
+    let gs = game_start_with(
+        &[
+            "Moon-Circuit Hacker",
+            "Ninja of the Deep Hours",
+            "Winding Way",
+            "Nyxborn Hydra",
+        ],
+        &["Mountain"],
+    );
+    let sess = cat.build_session(&gs, 41);
+    let spec = gx_search::eval::Spec::DEFAULT;
+
+    let eval_opt = |card: &str, lib: u32| {
+        let raw = format!(
+            r#"{{"game_id":"sb-j","decision":{{"acting_seat":"p0","seat_step":1,"context":{{"kind":"choice","purpose":"effect_option","text":null,"source":{{"object_id":"s1","card_name":"{card}","owner_seat":"p0","controller_seat":"p0","zone":"stack"}}}},"observation":{{"viewer":"p0","turn":4,"phase_step":"combat_damage","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{{"seat":"p0","life":20,"hand_count":1,"library_count":{lib},"hand":[],"battlefield":[],"graveyard":[],"exile":[]}},{{"seat":"p1","life":18,"hand_count":4,"library_count":20,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}}],"stack":[{{"object_id":"s1","card_name":"{card}","owner_seat":"p0","controller_seat":"p0","stack_kind":"trigger"}}],"known":[]}},"candidates":[{{"candidate_id":0,"display_text":null,"semantic":{{"kind":"choose_option","option_count":2,"option_index":0,"option_label":null,"purpose":"effect_option","source":{{"object_id":"s1","card_name":"{card}"}}}}}},{{"candidate_id":1,"display_text":null,"semantic":{{"kind":"choose_option","option_count":2,"option_index":1,"option_label":null,"purpose":"effect_option","source":{{"object_id":"s1","card_name":"{card}"}}}}}}]}}}}"#,
+        );
+        let req = parse_choose(&parse(raw.as_bytes()).unwrap());
+        gx_server::shadow::choice_eval::evaluate_choice(&sess, &req, 42, (&spec, false))
+    };
+
+    // May-draw triggers pick option_index=1 (draw) with library > 1, and decline at library == 1.
+    assert_eq!(eval_opt("Moon-Circuit Hacker", 20), Some(1));
+    assert_eq!(eval_opt("Ninja of the Deep Hours", 20), Some(1));
+    assert_eq!(eval_opt("Moon-Circuit Hacker", 1), Some(0));
+    // Non-may-draw 2-option cards keep option_index=0 (Winding Way -> creature).
+    assert_eq!(eval_opt("Winding Way", 20), Some(0));
+
+    // Nyxborn Hydra X-value when opponent is at 1 life must pick X=9, not X=1.
+    let num_cands = (0..=9)
+        .map(|v| {
+            format!(
+                r#"{{"candidate_id":{v},"display_text":null,"semantic":{{"kind":"choose_number","minimum":0,"maximum":9,"purpose":"x_value","value":{v},"source":{{"object_id":"h1","card_name":"Nyxborn Hydra"}}}}}}"#
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let raw_num = format!(
+        r#"{{"game_id":"sb-j2","decision":{{"acting_seat":"p0","seat_step":1,"context":{{"kind":"choice","purpose":"x_value","text":null,"source":{{"object_id":"h1","card_name":"Nyxborn Hydra"}}}},"observation":{{"viewer":"p0","turn":8,"phase_step":"precombat_main","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{{"seat":"p0","life":26,"hand_count":1,"library_count":20,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}},{{"seat":"p1","life":1,"hand_count":2,"library_count":20,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}}],"stack":[{{"object_id":"h1","card_name":"Nyxborn Hydra","owner_seat":"p0","controller_seat":"p0","stack_kind":"spell"}}],"known":[]}},"candidates":[{num_cands}]}}}}"#,
+    );
+    let req_num = parse_choose(&parse(raw_num.as_bytes()).unwrap());
+    assert_eq!(
+        gx_server::shadow::choice_eval::evaluate_choice(&sess, &req_num, 42, (&spec, false)),
+        Some(9)
+    );
+}
