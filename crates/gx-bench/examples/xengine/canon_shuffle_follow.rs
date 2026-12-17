@@ -80,14 +80,21 @@ impl ShuffleScript {
                     .collect()
             };
             let (game, k, seat, len) = (num(f[1])?, num(f[2])?, num(f[3])?, num(f[4])?);
+            let seat = u8::try_from(seat).map_err(|_| bad())?;
             let perm = list(f[5])?;
+            // `f`: coin-flip bits (`0` heads/won, `1` tails/lost; CR 705.1, 705.2).
+            if f.len() == 7 && f[6] == "f" {
+                if len == 0 || perm.len() != len as usize || perm.iter().any(|&b| b > 1) {
+                    return Err(bad());
+                }
+                continue;
+            }
             let refs = f.get(6).map_or(Ok(Vec::new()), |w| list(w))?;
             let mut seen = vec![false; perm.len()];
             let is_perm = perm.iter().all(|&p| {
                 seen.get_mut(usize::from(p))
                     .is_some_and(|s| !std::mem::replace(s, true))
             });
-            let seat = u8::try_from(seat).map_err(|_| bad())?;
             if !is_perm
                 || perm.len() != len as usize
                 || !(refs.is_empty() || refs.len() == perm.len())
@@ -490,11 +497,21 @@ mod tests {
     fn malformed_records_are_refused() {
         assert!(ShuffleScript::parse("R\t7\t3\t1\t3\t2,2,1").is_err());
         assert!(ShuffleScript::parse("R\t7\t3\t1\t2\t1,0\t16").is_err());
+        assert!(ShuffleScript::parse("R\t7\t3\t1\t1\t2\tf").is_err());
+        assert!(ShuffleScript::parse("R\t7\t3\t1\t0\t\tf").is_err());
+        assert!(ShuffleScript::parse("R\t7\t3\t1\t2\t0\tf").is_err());
         assert!(
             ShuffleScript::parse("R\t7\t3\t1\t0\t")
                 .unwrap()
                 .get(7, 1, 3, 0)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn flip_records_are_accepted_alongside_old_r_records() {
+        let trace = "R\t7\t3\t1\t3\t2,0,1\t16,18,19\nR\t7\t21\t1\t1\t0\tf\nR\t7\t21\t0\t1\t1\tf\n";
+        let parsed = ShuffleScript::parse(trace).expect("flip records alongside shuffle");
+        assert!(parsed.get(7, 1, 3, 0).is_some());
     }
 }

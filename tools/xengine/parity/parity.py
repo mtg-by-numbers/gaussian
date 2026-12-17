@@ -269,6 +269,11 @@ def _pay(f):
 
 def _shuffle(f):
     seat, n, perm = _int(f[2], 0, 255), _int(f[3], 0, 65535), f[4]
+    if len(f) == 6 and f[5] == "f":
+        bits = tuple(_int(w, 0, 1) for w in perm.split(",")) if perm else ()
+        if n == 0 or len(bits) != n:
+            raise ValueError("invalid flip record")
+        return ("R", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), seat, bits, "f")
     order = [_int(w, 0, 65535) for w in perm.split(",")] if perm else []
     if len(order) != n or sorted(order) != list(range(n)):
         raise ValueError("invalid shuffle record")
