@@ -1421,6 +1421,14 @@ fn a_dual_tapped_beside_a_filter_makes_one_mana() {
     assert_eq!(taps.len(), 5);
 }
 
+/// A spell whose additional cost is "pay X life" announces an X (CR 601.2b, 107.3a); other costs and texts do not.
+#[test]
+fn an_additional_cost_that_pays_x_life_is_known() {
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, pay X life.\nDraw X cards."));
+    assert!(!additional_cost_pays_x("As an additional cost to cast this spell, pay 3 life.\nDraw a card."));
+    assert!(!additional_cost_pays_x("Pay X life: draw a card."));
+}
+
 /// A required additional cost that is mana or something else, in either printed order, and no other text.
 #[test]
 fn an_additional_cost_with_mana_as_one_way_is_known() {

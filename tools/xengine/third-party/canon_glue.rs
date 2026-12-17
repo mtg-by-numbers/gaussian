@@ -1007,6 +1007,10 @@ fn announces_x(game: &Game, o: &ActionOption) -> bool {
     if cost_of(game, o).is_some_and(|c| c.x > 0) {
         return true;
     }
+    // "As an additional cost, pay X life" (CR 601.2b, 118.3): the X of a cost no mana symbol shows, announced as a mana X is.
+    if o.kind == ActionKind::CastSpell && o.source.is_some_and(|s| additional_cost_pays_x(game.cards.get(game.state.obj(s).card).text)) {
+        return true;
+    }
     let ability = o.source.and_then(|s| game.chars(s).abilities().nth(o.index as usize));
     o.kind == ActionKind::ActivateAbility
         && ability.is_none_or(|a| match game.cards.ability(a) {
@@ -2087,6 +2091,10 @@ impl Canon {
         if o.kind == ActionKind::ActivateAbility && cost_of(game, o).is_some_and(|c| c.x == 0) {
             let mana = self.mana_taps_of_x(game, me, options, o);
             return bounds.map(|b| { let most = b.last().map_or(0, |&x| x.saturating_sub(mana)); b.into_iter().filter(|&x| x <= most).collect() });
+        }
+        // The X only the additional cost names has the bounds partner B asks for alone: no mana to pay for it.
+        if o.kind == ActionKind::CastSpell && cost_of(game, o).is_none_or(|c| c.x == 0) {
+            return bounds.filter(|b| !b.is_empty());
         }
         cost_of(game, o).filter(|c| c.x > 0)?;
         let have = game.state.players.get(usize::from(me.0)).map_or(0, |pl| i64::from(pl.life));
