@@ -737,10 +737,38 @@ pub fn taps_untapped(text: &str) -> bool {
     text.lines().filter_map(|l| l.split_once(": ")).any(|(cost, _)| !cost.contains(['"', '(']) && cost.to_ascii_lowercase().contains(" untapped "))
 }
 
+/// Whether a split ability line is one [`printed_cost`] counts: a station line, or an activated non-mana ability.
+fn is_printed(&(cost, effect): &(&str, &str)) -> bool {
+    // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
+    cost.starts_with("Station (") || !effect.starts_with("Add ") && !cost.contains(['"', '('])
+}
+
+/// The "N" of the "N+ |" striation the `ordinal`-th activated ability `text` prints (counted as [`printed_cost`] does)
+/// is under: the abilities after a "N+ |" line belong to it until the next one, and the permanent has them only with N
+/// or more charge counters (CR 721.2a, 721.2b). `None` for one above any striation, the station line itself included
+/// (CR 702.184a), or a text with fewer abilities.
+pub fn station_threshold(text: &str, ordinal: u16) -> Option<u32> {
+    let mut threshold = None;
+    let mut seen = 0;
+    for line in text.lines() {
+        if let Some((n, _)) = line.split_once("+ |")
+            && let Ok(n) = n.trim().parse::<u32>()
+        {
+            threshold = Some(n);
+        }
+        if line.split_once(": ").is_some_and(|p| is_printed(&p)) {
+            if seen == ordinal {
+                return threshold;
+            }
+            seen += 1;
+        }
+    }
+    None
+}
+
 /// The cost of the `ordinal`-th activated ability `text` prints, as [`cost_cards`] counts them, in lower case.
 fn printed_cost(text: &str, ordinal: u16) -> Option<String> {
-    // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
-    let printed = |(cost, effect): &(&str, &str)| cost.starts_with("Station (") || !effect.starts_with("Add ") && !cost.contains(['"', '(']);
+    let printed = |p: &(&str, &str)| is_printed(p);
     let mut abilities = text.lines().filter_map(|l| l.split_once(": ")).filter(printed);
     Some(abilities.nth(usize::from(ordinal))?.0.to_ascii_lowercase())
 }
@@ -2538,6 +2566,35 @@ pub fn divide_combat_damage(
         out.push((di, got, def_share));
     }
     out
+}
+
+/// What `canon_glue::alike` reads of one replacement ability (the engine's `ReplacementDef`), so the test of "one printed
+/// ability several times over" is one function the tests can reach.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ReplShape<'a> {
+    pub hint: &'a str,
+    /// A zone-change effect (CR 614.6).
+    pub zone_change: bool,
+    pub optional: bool,
+    pub then: bool,
+    pub afterward: bool,
+    pub damage: bool,
+    pub plus: bool,
+}
+
+/// Whether the ability spends nothing of its source and asks nothing, as gaussian's `replace::alike::stateless` forms
+/// (CR 616.1; `canon.rs` "Replacement order" (b)): plain, or adding tokens to the creation (`plus`, ADD), or an exile that
+/// also makes tokens (`then`, EXILE_RIDER; the engine's `then` is a function, so its hint, which names what it does, tells
+/// a token rider from another one). "You may", damage and any other rider stay options.
+pub fn repl_stateless(s: &ReplShape) -> bool {
+    let h = s.hint;
+    let makes_tokens = s.zone_change && h.contains("exile") && h.contains("create") && h.contains("token");
+    !s.optional && !s.damage && !s.afterward && match (s.then, s.plus) {
+        (false, false) => true,
+        (false, true) => true,
+        (true, false) => makes_tokens,
+        (true, true) => false,
+    }
 }
 
 /// Follow-up `May` / `ChooseReplacement` answers owed to partner B after a `REPLACE` decision with

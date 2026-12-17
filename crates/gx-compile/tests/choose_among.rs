@@ -13,7 +13,7 @@ use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{CardType, Filter, PlayerRef, PlayerSet};
 use gx_ir::library::{Dest, Library, Rest, Take};
 use gx_ir::value::Value;
-use gx_prog::op::{Arg, Instr, OPTION_BASE, Opcode};
+use gx_prog::op::{Arg, Instr, OPTION_BASE, Opcode, choose_option};
 
 fn sorcery_with(effect: Effect) -> Card {
     Card {
@@ -58,6 +58,49 @@ fn five_lists_are_one_five_option_decision() {
         5,
         "each list once"
     );
+}
+
+/// `ChooseSubset` of five options is one decision of one to five, 31 lists each compiled once,
+/// tested against the mask of its set (CR 105.1, 608.2d).
+#[test]
+fn a_subset_of_five_is_one_pick_list_with_a_list_per_mask() {
+    let subset = Effect::ChooseSubset((1..=31).map(gain).collect());
+    let row = layout::compile(&sorcery_with(subset), &Subtypes::default()).expect("compiles");
+    let ops: Vec<Instr> = row
+        .ops
+        .iter()
+        .filter_map(|o| Instr::decode(*o).ok())
+        .collect();
+    let picks: Vec<&Instr> = ops.iter().filter(|i| i.op == Opcode::ChooseValue).collect();
+    assert_eq!(picks.len(), 1, "one decision: {ops:?}");
+    assert_eq!(
+        picks[0].args[1],
+        Arg::Imm(choose_option::pack(5, 1, 5)),
+        "one to five of five"
+    );
+    assert_eq!(ops.iter().filter(|i| i.op == Opcode::GainLife).count(), 31);
+    let masks: Vec<&Arg> = ops
+        .iter()
+        .filter(|i| i.op == Opcode::Eq)
+        .map(|i| &i.args[2])
+        .collect();
+    assert_eq!(masks.len(), 30, "the last list is unguarded");
+    assert_eq!(masks[0], &Arg::Imm(1));
+    assert_eq!(masks[29], &Arg::Imm(30));
+}
+
+/// A list count that is not `2^n - 1` for `n` in `2..=8` refuses.
+#[test]
+fn a_subset_of_any_other_count_refuses() {
+    for n in [1, 2, 4, 30, 32] {
+        let e = Effect::ChooseSubset((1..=n).map(gain).collect());
+        assert!(
+            layout::compile(&sorcery_with(e), &Subtypes::default()).is_err(),
+            "{n} lists refuse"
+        );
+    }
+    let ok = Effect::ChooseSubset((1..=3).map(gain).collect());
+    assert!(layout::compile(&sorcery_with(ok), &Subtypes::default()).is_ok());
 }
 
 /// One list or more lists than the decision offers refuse.

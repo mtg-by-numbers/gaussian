@@ -1,0 +1,52 @@
+# A spell whose additional cost sacrifices its own target (CR 601.2c, 601.2h) leaves that
+# target in a graveyard, so it is no longer a legal "target creature" (CR 115.1). Its copy
+# starts with that target and its controller may choose new targets (CR 707.10c): the choice
+# lists the legal creatures, never the card in the graveyard, and keeping the old target is
+# answered by done (the target stays illegal; resolution treats it by CR 608.2b).
+scenario a-copys-target-sacrificed-as-a-cost-is-kept-by-done-not-listed
+cites 707.10c
+source cr-rule 707.10c
+seats 4
+format commander
+tag copy target choose cost
+def "Pyre Rite" instant cost {R} additional-sacrifice "creature" 1 target creature does "DESTROY r0; RET"
+def "Echo Rite" instant cost {U} target spell does "COPY_STACK_OBJECT r1, r0, ctx.controller; RET"
+def "Marsh Vole" creature 2/2
+
+[setup]
+card p1 hand "Pyre Rite" as @pyre
+mana p1 {R}
+card p1 battlefield "Marsh Vole" as @a
+card p2 hand "Echo Rite" as @echo
+mana p2 {U}
+card p2 battlefield "Marsh Vole" as @b
+card p3 battlefield "Marsh Vole" as @c
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @pyre target @a
+p1 choose @a
+p1 pass
+p2 cast @echo target @pyre
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @a graveyard
+decision p2 choose
+offered target @b
+offered target @c
+offered choose done
+
+[actions]
+p2 choose done
+
+[expect]
+decision p1 priority main1

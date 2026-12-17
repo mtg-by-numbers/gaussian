@@ -2060,6 +2060,53 @@ fn banding_blocker_division_poses_assign_to_attacking_player() {
     assert_eq!(rshares[0].2, 0);
 }
 
+#[test]
+fn alike_forms_follow_gaussian_stateless() {
+    let exile = "If a creature would die, instead exile it. When you do, create a 1/1 token.";
+    let plain = ReplShape { hint: "prevents all of the damage", ..ReplShape::default() };
+    assert!(repl_stateless(&plain), "a plain effect is not asked");
+    // Form ADD: "those tokens plus an additional token" (CR 614.1a, 616.1).
+    assert!(repl_stateless(&ReplShape { hint: "adds a token", plus: true, ..plain }), "an additional-token rider is not asked");
+    // Form EXILE_RIDER: exile, and a token made on it (CR 614.6).
+    let rider = ReplShape { hint: exile, zone_change: true, then: true, ..plain };
+    assert!(repl_stateless(&rider), "a token rider made on exile is not asked");
+    // Still asked: "you may", damage, one that is not a token rider, a rider with an after, plus with a rider.
+    assert!(!repl_stateless(&ReplShape { optional: true, ..rider }));
+    assert!(!repl_stateless(&ReplShape { hint: "adds damage", damage: true, ..plain }));
+    assert!(!repl_stateless(&ReplShape { hint: "exile it instead, then sacrifice a land", zone_change: true, then: true, ..plain }));
+    assert!(!repl_stateless(&ReplShape { hint: "creates a token instead of the draw", then: true, ..plain }), "not an exile");
+    assert!(!repl_stateless(&ReplShape { afterward: true, ..rider }));
+    assert!(!repl_stateless(&ReplShape { plus: true, ..rider }));
+}
+
+/// CR 508.1e, 702.22c, 702.22d: the attacking band choice poses `PICK` (ref, owner flag) per possible
+/// bandmate plus `DONE`, purpose `0`, sorted ascending ref, matching `band-pick` in `decisions.tsv`.
+#[test]
+fn band_pick_matches_golden_row() {
+    let at = At { turn: 4, step: step::DECLARE_ATTACKERS, active: 0, stack_empty: true };
+    let recs = [
+        OptRec { kind: act::PICK, source: dealt_ref(0, 2), owner: Some(0), ..OptRec::default() },
+        OptRec { kind: act::PICK, source: dealt_ref(0, 1), owner: Some(0), ..OptRec::default() },
+        OptRec::new(act::DONE),
+    ];
+    let mut s = Session::new(PolicyName::Fixed, 0, 42, 2, true);
+    // Fixed picks the lowest canonical option (`0x11`, input index 1).
+    let chosen = s.decide(0, kind::CHOOSE, 0, &recs, &at);
+    assert_eq!(chosen, Some(1));
+    let d = s.lines.lines().find(|l| l.starts_with("D\t")).expect("D row");
+    let o = s.lines.lines().find(|l| l.starts_with("O\t")).expect("O row");
+    assert_eq!(
+        d,
+        format!("D\t0\t0\t0\t{}\t0000000000000000\t3\t22ad82d83da24be8\t0\tb000110000000001", kind::CHOOSE)
+    );
+    assert_eq!(o, "O\t0\t0\tb000110000000001,b000120000000001,f000000000000000");
+    // A single-option closing `DONE` (when no more bandmates fit) is elided (grain rule 3).
+    let elided_before = s.elided;
+    assert_eq!(s.decide(0, kind::CHOOSE, 0, &[OptRec::new(act::DONE)], &at), Some(0));
+    assert_eq!(s.elided, elided_before + 1);
+    assert_eq!(s.k, 1);
+}
+
 /// CR 614.1, 616.1, 702.52a, 121.6: lone optional replacement poses `[REPLACE, DONE]`,
 /// multiple optional replacements pose `[REPLACE..., DONE]` ascending, and mixed omits `DONE`.
 #[test]
@@ -2171,4 +2218,16 @@ fn x_counts_targets_reads_the_wording() {
     assert!(!x_counts_targets("Target player gains X life."));
     assert!(!x_counts_targets("Destroy each permanent with mana value X targeted by nothing."));
     assert!(!x_counts_targets("Deal MAX target damage."));
+}
+
+#[test]
+fn station_threshold_names_the_striation_an_ability_is_printed_under() {
+    // CR 702.184a, 721.2a: the station line first, then striations; every line after a "N+ |" line belongs to it.
+    let text = "{T}: Add {B}.\nStation (Tap another Goat you control: Put charge counters on this.)\n8+ | Flying\n{1}{R}: This gets +2/+0 until end of turn.\n12+ | {B}, Pay 2 life: Draw a card.";
+    assert_eq!(station_threshold(text, 0), None, "the station line is under no striation");
+    assert_eq!(station_threshold(text, 1), Some(8), "an ability under 8+");
+    assert_eq!(station_threshold(text, 2), Some(12), "the next striation's own line");
+    assert_eq!(station_threshold(text, 3), None, "past the end");
+    let plain = "{1}, {T}: Draw a card.";
+    assert_eq!(station_threshold(plain, 0), None, "one above any striation");
 }

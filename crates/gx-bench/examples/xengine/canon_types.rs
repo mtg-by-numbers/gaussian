@@ -4,7 +4,7 @@
 
 use std::mem::offset_of;
 
-use gx_core::control::{Ctx, Decision, Env, FrameKind, choose, frame_at};
+use gx_core::control::{Ctx, Decision, Env, FrameKind, choose, combat, frame_at};
 use gx_core::legal::operand::{Action, OBJECT_BASE, Ref, decode, target};
 use gx_oracle::canon::{act, owner_flag, pack, unpack};
 use gx_oracle::trace::ExceptionClass;
@@ -98,20 +98,57 @@ impl<P: Program> CanonSession<'_, P> {
         }
     }
 
+    /// The band choice at the declaration of attackers (CR 508.1e, 702.22c,
+    /// 702.22d): `CHOOSE 0` is `DONE` and `CHOOSE n` names combatant row
+    /// `n - 1` as `PICK` (ref, owner flag).
+    fn encode_band(&mut self, codes: &[u32]) -> Option<()> {
+        self.cands.clear();
+        for (i, &c) in codes.iter().enumerate() {
+            let code = match decode(c) {
+                Action::Choose { n: 0 } => pack(act::DONE, 0, 0, 0, 0),
+                Action::Choose { n } => {
+                    let Some(sl) = self.attacker_slot_of_row(n - 1) else {
+                        self.stop_with(ExceptionClass::Unencodable, "bandmate row unresolved");
+                        return None;
+                    };
+                    let Some(r) = self.refs.ref_of(self.g, sl) else {
+                        self.stop_with(ExceptionClass::Unencodable, "bandmate has no ref");
+                        return None;
+                    };
+                    pack(act::PICK, r, 0, 0, owner_flag(self.owner_of(sl)))
+                }
+                _ => {
+                    self.stop_with(ExceptionClass::Unencodable, "unexpected band code");
+                    return None;
+                }
+            };
+            self.cands.push(Cand {
+                code,
+                native_idx: i as u16,
+                native_code: c,
+            });
+        }
+        Some(())
+    }
+
     /// A plain choose (CR 608.2d) by its kind: a damage or object count, an
-    /// object pick, a colour or a creature type.
+    /// object pick, a colour, a creature type or an attacking band choice.
     pub(super) fn encode_plain_choose(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
-        let ckind = {
+        let (fkind, fpc, ckind) = {
             let r = EmitStore::regions(self.g);
             let f = frame_at(r.frames, r.control.used, d.frame)?;
-            (f.kind == FrameKind::Choose)
+            let ckind = (f.kind == FrameKind::Choose)
                 .then(|| {
                     r.frames
                         .get(usize::from(f.at) + offset_of!(FrameChoose, ckind))
                         .map(|&c| c & 0x0f)
                 })
-                .flatten()
+                .flatten();
+            (f.kind, f.pc, ckind)
         };
+        if fkind == FrameKind::DeclareAttackers && fpc == combat::attack::pc::BAND {
+            return self.encode_band(codes);
+        }
         match ckind {
             Some(choose::kind::DAMAGE) => self.encode_numbers(codes, act::NUMBER),
             Some(choose::kind::OBJECT) => self.encode_picks(codes, OBJECT_BASE),
@@ -120,6 +157,11 @@ impl<P: Program> CanonSession<'_, P> {
             // enumerated ask, its ordinal as a mode.
             // Which defender a creature put onto the battlefield attacking attacks (CR 508.4, 508.7).
             Some(choose::kind::OPTION) if self.asks_defender(d) => self.encode_defenders(codes),
+            // One or more of the numbered options (CR 608.2d, 105.1) is one pick list: the unchosen
+            // options as modes, then done once enough are picked.
+            Some(choose::kind::OPTION) if codes.iter().any(|&c| decode(c) == Action::Done) => {
+                self.encode_modes(codes)
+            }
             Some(choose::kind::COLOUR | choose::kind::OPTION | choose::kind::WORD) => {
                 self.encode_numbers(codes, act::MODE)
             }

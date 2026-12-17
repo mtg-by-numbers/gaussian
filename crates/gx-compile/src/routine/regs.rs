@@ -5,11 +5,12 @@
 //! step finishes, keeping every register a later instruction may still read and
 //! recording the true high watermark in [`Compiled::regs`].
 
-use gx_ir::effect::Effect;
+use gx_ir::effect::{Body, Effect};
 use gx_ir::library::Library;
+use gx_prog::filter::prop;
 use gx_prog::op::REGS;
 
-use super::{Compiled, NO_COPY, Text};
+use super::{Compiled, NO_COPY, Text, targets, value};
 use crate::filter::Refusal;
 
 impl Text<'_> {
@@ -143,6 +144,35 @@ impl Text<'_> {
             Some(&k) if k != NO_COPY => k,
             _ => i,
         }
+    }
+
+    /// The copy of each target the body moves and reads information of (CR 608.2h),
+    /// and the controller of each target whose control the body changes before it
+    /// names that controller ("that opponent", CR 608.2c): both are read once, at
+    /// the start of resolution, into [`Text::copies`] (`i` and `8 + i`).
+    pub(super) fn snapshot_targets(&mut self, b: &Body) -> Result<(), Refusal> {
+        let info = targets::info_mask(b) & targets::moved_mask(b);
+        if info & targets::info_after_return_mask(b) != 0 {
+            return Err("compile:target read after return".into());
+        }
+        for i in (0..8u8).filter(|i| info & (1 << i) != 0) {
+            let k = self.reg()?;
+            self.lines.push(format!("LOAD r{k}, r{i}"));
+            self.copies[usize::from(i)] = k;
+        }
+        let ctl = targets::leaf::controlled_mask(b) & targets::leaf::controller_read_mask(b);
+        for i in (0..8u8).filter(|i| ctl & (1 << i) != 0) {
+            let k = self.reg()?;
+            let p = if value::target_may_be_player(i, self.targets) {
+                prop::PLAYER_OR_CONTROLLER
+            } else {
+                prop::CONTROLLER
+            };
+            self.lines
+                .push(format!("GET r{k}, r{}, #{p}", self.copy(i)));
+            self.copies[usize::from(i) + 8] = k;
+        }
+        Ok(())
     }
 
     /// One past the highest scalar register index any later instruction in this

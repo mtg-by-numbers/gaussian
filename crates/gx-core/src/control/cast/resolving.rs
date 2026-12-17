@@ -343,8 +343,8 @@ pub(super) fn kept_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 }
 
 /// The target decision's candidates for target `i` of `o` (CR 601.2c): the
-/// listed legal ones, and for a copy's new targets the one it has (707.10c),
-/// in the order of the codes.
+/// listed legal ones, and for a copy's new targets the one it has (707.10c): in
+/// the list while legal, else `DONE` keeps it.
 pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: usize,
@@ -360,19 +360,62 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             || !super::candidates::feasible::joint::code_repeats(cx, o, k, i)
     });
     super::listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
-        if let Some(k) = keep.filter(|&k| k <= c) {
-            if k < c {
-                sink.push(code(class::CHOOSE, k));
-            }
+        // The one it has is listed here while it is legal (CR 115.1).
+        if keep == Some(c) {
             keep = None;
         }
         sink.push(code(class::CHOOSE, c));
         true
     })?;
-    if let Some(k) = keep {
-        sink.push(code(class::CHOOSE, k));
+    // CR 707.10c, 608.2b: one that is no longer legal (it left, say) is kept
+    // by `DONE`, never listed as a target (the contract's `TARGET` row).
+    if keep.is_some() && !keeps_by_done_taken(cx, o.slot, i) {
+        sink.push(super::candidates::upto::DONE);
     }
     Ok(())
+}
+
+/// Whether `DONE` at target `i` of the stack object in `slot` is already an
+/// "up to" answer (listed by `offer_done`) and so cannot also mean keeping.
+fn keeps_by_done_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    i: usize,
+) -> bool {
+    let mask = super::candidates::upto::mask_of(cx, slot);
+    super::candidates::upto::optional(mask, i)
+}
+
+/// CR 707.10c: answers `DONE` at a copy's new targets as keeping the target
+/// it has (see [`done_keeps`]): the cursor moves on. False (no change) for any other answer.
+pub(super) fn keep_by_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    action: u32,
+) -> Result<bool, StepError> {
+    let (at, o) = (f.at as usize, super::obj(cx, f));
+    let i = cx.read(at + super::CURSOR, 1) as usize;
+    if action != super::candidates::upto::DONE
+        || f.pc != stage::TARGETS
+        || !copys_new_targets(cx, at, o)
+        || !done_keeps(cx, at, o, i)
+    {
+        return Ok(false);
+    }
+    cx.set(at + super::CURSOR, 1, i as u64 + 1)?;
+    Ok(true)
+}
+
+/// CR 707.10c: `DONE` answers target `i` of the copy `o` as keeping the target
+/// it has, when the frame at `at` chooses new targets, the target is not
+/// legal (so not listed) and `DONE` is not an "up to" answer.
+pub(super) fn done_keeps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: usize,
+    o: ObjRef,
+    i: usize,
+) -> bool {
+    kept_answer(cx, at, o, i).is_some() && !keeps_by_done_taken(cx, o.slot, i)
 }
 
 /// CR 707.10c: whether the copy `o`'s target at the frame's cursor has
@@ -398,7 +441,9 @@ pub(super) fn nothing_to_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     let mut sink = crate::legal::Sink::all(&mut codes);
     super::enumerate(cx, f, crate::control::DecisionKind::Choose, &mut sink)?;
     let n = sink.count();
-    Ok(n == 1 && codes[0] == crate::legal::code(crate::legal::class::CHOOSE, kept))
+    Ok(n == 1
+        && (codes[0] == crate::legal::code(crate::legal::class::CHOOSE, kept)
+            || codes[0] == super::candidates::upto::DONE && done_keeps(cx, at, o, i)))
 }
 
 /// Stage 4 (CR 601.2e) of a `Cast` frame over `o`: a copy's new targets end
