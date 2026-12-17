@@ -1118,6 +1118,25 @@ fn cards_put_on_one_end_of_a_library_are_ordered_one_pick_each() {
     assert_eq!(s.k, 2, "one card has one order");
 }
 
+/// A cost that removes a counter from one of several permanents (CR 601.2h, 602.2b) is one `PICK` per permanent
+/// (a permanent once, however many kinds it holds); one permanent left is elided; one pick per counter removed.
+#[test]
+fn removing_counters_from_among_permanents_is_one_pick_each() {
+    let at = At { turn: 2, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: false };
+    let (a, b) = ((dealt_ref(0, 4), Some(0)), (dealt_ref(0, 7), Some(0)));
+    let mut s = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    let taken = pick_counter_pools(&mut s, 0, 0, &[(a, 1), (a, 2), (b, 1)], 1, &at);
+    assert_eq!(taken.iter().sum::<u32>(), 1);
+    assert_eq!((s.k, s.elided), (1, 0), "{}", s.lines);
+    assert!(!s.lines.contains(&format!("{:016x}", pack(act::DONE, 0, 0, 0, 0))), "{}", s.lines);
+    let mut one = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    assert_eq!(pick_counter_pools(&mut one, 0, 0, &[(a, 1), (b, 0)], 1, &at), [1, 0]);
+    assert_eq!((one.k, one.elided), (0, 1));
+    let mut two = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    assert_eq!(pick_counter_pools(&mut two, 0, 0, &[(a, 1), (b, 1)], 2, &at), [1, 1]);
+    assert_eq!((two.k, two.elided), (1, 1));
+}
+
 /// "Put one into your hand" of two cards looked at is one `PICK`; "up to one" lists `DONE` beside them; a place that
 /// takes every card left, or none, asks nothing (grain rule 3).
 #[test]

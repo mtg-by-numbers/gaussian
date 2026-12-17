@@ -1878,6 +1878,31 @@ pub fn put_in_order(sess: &mut Session, seat: u8, cards: &[(u16, Option<u8>)], a
     put
 }
 
+/// Poses a cost that removes `total` counters from among permanents (CR 601.2h, 602.2b, 118.3) as the contract's
+/// pick list: one `PICK` per permanent still holding a counter (a permanent once, however many kinds it holds),
+/// one pick per counter removed; a pick with one permanent left is elided (grain rule 3). `pools` are each
+/// pool's permanent (ref and owner) and counters held. Per pool, how many counters are removed.
+pub fn pick_counter_pools(sess: &mut Session, seat: u8, purpose: u64, pools: &[((u16, Option<u8>), u32)], total: u32, at: &At) -> Vec<u32> {
+    let mut left: Vec<u32> = pools.iter().map(|p| p.1).collect();
+    let mut taken = vec![0u32; pools.len()];
+    for _ in 0..total {
+        // The first pool of each permanent that still holds a counter stands for it.
+        let mut open: Vec<usize> = Vec::new();
+        for i in 0..pools.len() {
+            if left[i] > 0 && !open.iter().any(|&j| pools[j].0.0 == pools[i].0.0) {
+                open.push(i);
+            }
+        }
+        let recs: Vec<OptRec> = open.iter().map(|&i| OptRec { kind: act::PICK, source: pools[i].0.0, owner: pools[i].0.1, ..OptRec::default() }).collect();
+        let Some(&first) = open.first() else { break };
+        let at_i = sess.decide(seat, kind::CHOOSE, purpose, &recs, at).unwrap_or(0);
+        let i = open.get(at_i).copied().unwrap_or(first);
+        left[i] -= 1;
+        taken[i] += 1;
+    }
+    taken
+}
+
 /// The contract's creature-type list (`tools/xengine/parity/golden/creature_types.tsv`, `|`-separated here; the
 /// engine-neutral test checks the two agree): a chosen creature type's `MODE` is its place in it.
 pub const CREATURE_TYPES: &str = "Advisor|Aenar|Aetherborn|Alien|Ally|Andorian|Android|Angel|Antelope|Ape|Archer|Archon|Armadillo|Army|\
