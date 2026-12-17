@@ -2625,7 +2625,7 @@ impl Canon {
     }
 
     /// Whether `me` has the mana now for `cost`, a total that is no cast's and no activation's.
-    fn total_payable(&mut self, game: &Game, me: PlayerId, cost: &ManaCost) -> bool {
+    pub(crate) fn total_payable(&mut self, game: &Game, me: PlayerId, cost: &ManaCost) -> bool {
         if cost.is_zero() {
             return true;
         }
