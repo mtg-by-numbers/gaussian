@@ -96,6 +96,9 @@ impl Exec<'_> {
                     }
                     None => None,
                 };
+                if !self.open {
+                    self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+                }
                 self.create_token::<J, L, G>(
                     g,
                     d,
@@ -216,6 +219,9 @@ impl Exec<'_> {
         } else {
             v
         };
+        if !self.open {
+            self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+        }
         self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None), pc)
     }
 

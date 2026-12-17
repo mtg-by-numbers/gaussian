@@ -362,3 +362,96 @@ fn token_copy_of_tapped_if_and_prototype_applies_entry_modifiers() {
         "prototype token copy applies printed face 0 counters (CR 719.3b, 707.2)"
     );
 }
+
+/// CR 611.2e, 613.1f, 614.12: a layer-6 `Op::RemoveAll` `CeAdd` staged in the
+/// same entry batch suppresses the entering permanent's own enters-tapped and
+/// counters modifiers while leaving an explicit `enter_face::TAPPED` from the
+/// putting effect itself intact.
+#[test]
+fn staged_remove_all_in_entry_batch_suppresses_own_entry_keeps_put_tapped() {
+    use gx_core::act;
+    use gx_log::log::FullRing;
+    use gx_state::event::emit::{RECORD_WORDS, enter_face, record_to_words};
+    use gx_state::store::ObjRef;
+    use gx_state::store::d06_layers::CeRecord;
+    use gx_state::zone::{Cause, Pos, pack_dest};
+    use gx_view::ce::part::layer;
+    use gx_view::derive::PullCx;
+
+    let mut w = W::new(59, Book::new(0, false));
+    let bf = zone::battlefield(4);
+    let gy = zone::graveyard(0);
+
+    // (a) Plain put + same-batch RemoveAll: SLEEPY_BEAST enters untapped with 0 counters.
+    let c1 = w.card(SLEEPY_BEAST, 0, gy);
+    let me1 = ObjRef {
+        slot: c1.slot,
+        incarnation: zone::next_incarnation(c1.incarnation),
+    }
+    .to_u32();
+    let rec1 = CeRecord {
+        scope: me1,
+        routine: HUSH_ROUTINE,
+        part: 0,
+        layer: layer::L6,
+        ..CeRecord::ZERO
+    };
+    let mut words1 = [0u16; RECORD_WORDS];
+    assert!(record_to_words(&rec1, &mut words1));
+    let rows1 = [
+        Event::zone_move(0, c1.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect).with_seat(0),
+        Event::new(K::CeAdd, 0).with_a(0).with_c(0),
+    ];
+    {
+        let mut pcx = PullCx::new(&w.book, &mut *w.x);
+        let armed = gx_alloc::check::arm();
+        let acted = act::act::<J, FullRing, St>(
+            &mut w.g, &mut w.d, &mut w.log, &mut pcx, &rows1, &[], &words1,
+        )
+        .unwrap();
+        assert_eq!(armed.disarm(), 0, "act allocated");
+        assert!(matches!(acted, Acted::Done { .. }));
+    }
+    let s1 = &w.g.slots[c1.slot as usize];
+    assert_eq!(s1.zone, bf);
+    assert_eq!(s1.status & status::TAPPED, 0, "own TAPPED suppressed");
+    assert_eq!(w.counters(c1.slot as usize, counter::PLUS_ONE), 0, "own counter suppressed");
+
+    // (b) Put-tapped + same-batch RemoveAll: explicit enter_face::TAPPED from the
+    // putting effect stays tapped while own counter is still suppressed.
+    let c2 = w.card(SLEEPY_BEAST, 0, gy);
+    let me2 = ObjRef {
+        slot: c2.slot,
+        incarnation: zone::next_incarnation(c2.incarnation),
+    }
+    .to_u32();
+    let rec2 = CeRecord {
+        scope: me2,
+        routine: HUSH_ROUTINE,
+        part: 0,
+        layer: layer::L6,
+        ..CeRecord::ZERO
+    };
+    let mut words2 = [0u16; RECORD_WORDS];
+    assert!(record_to_words(&rec2, &mut words2));
+    let rows2 = [
+        Event::zone_move(0, c2.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect)
+            .with_seat(0)
+            .with_b(enter_face::TAPPED),
+        Event::new(K::CeAdd, 0).with_a(0).with_c(1),
+    ];
+    {
+        let mut pcx = PullCx::new(&w.book, &mut *w.x);
+        let armed = gx_alloc::check::arm();
+        let acted = act::act::<J, FullRing, St>(
+            &mut w.g, &mut w.d, &mut w.log, &mut pcx, &rows2, &[], &words2,
+        )
+        .unwrap();
+        assert_eq!(armed.disarm(), 0, "act allocated");
+        assert!(matches!(acted, Acted::Done { .. }));
+    }
+    let s2 = &w.g.slots[c2.slot as usize];
+    assert_eq!(s2.zone, bf);
+    assert_ne!(s2.status & status::TAPPED, 0, "putting effect's TAPPED kept");
+    assert_eq!(w.counters(c2.slot as usize, counter::PLUS_ONE), 0, "own counter suppressed");
+}
