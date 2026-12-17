@@ -509,7 +509,9 @@ impl<P: Program> CanonSession<'_, P> {
                 };
                 (ly.single_unit(), Some(ly))
             } else {
-                let k = branch_unit_only(&ab).map(|k| k | self.snow_bit(slot));
+                let k = branch_unit_only(&ab)
+                    .and_then(|k| self.resolve_type_key(slot, k))
+                    .map(|k| k | self.snow_bit(slot));
                 let Some(k) = k.filter(|&k| gx_core::mana::admits(admit, k)) else {
                     continue;
                 };
