@@ -42,7 +42,7 @@ use gx_ir::flow::Cond;
 pub const KINDS: &[&str] = &[];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "kicker_branch/6";
+pub const VERSION: &str = "kicker_branch/7";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -103,9 +103,36 @@ fn lower(
         return Err(shape("kicker branch with another kicker"));
     }
     let casting = kicker(x)?;
-    let (paid_targets, paid) = branch(field(x, "paid"), true)?;
-    let (unpaid_targets, unpaid) = branch(field(x, "unpaid"), false)?;
-    let targets = targets(&paid_targets, &unpaid_targets)?;
+    let max = super::lanes::m1_t4::MAX_TARGETS;
+    let (paid_targets, paid) = branch(field(x, "paid"), true, max, (0, 0))?;
+    let (unpaid_targets, unpaid) = branch(field(x, "unpaid"), false, max, (0, 0))?;
+    if unpaid_targets.len() > paid_targets.len()
+        || !paid_targets
+            .iter()
+            .zip(unpaid_targets.iter())
+            .all(|(p, u)| same_prefix(p, u))
+    {
+        return Err(shape("kicker branch targets"));
+    }
+    let prefix = unpaid_targets
+        .iter()
+        .zip(paid_targets.iter())
+        .take_while(|(u, p)| u == p)
+        .count();
+    let (targets, paid) =
+        if prefix == unpaid_targets.len() || crate::toggle::on("kicked-any-number-min-one") {
+            (
+                targets(&paid_targets, &unpaid_targets, unpaid_targets.len())?,
+                paid,
+            )
+        } else {
+            let shift = unpaid_targets.len() - prefix;
+            if shift >= max {
+                return Err(shape("kicker branch targets"));
+            }
+            let (pt, pb) = branch(field(x, "paid"), true, max - shift, (prefix, shift))?;
+            (targets(&pt, &unpaid_targets, prefix)?, pb)
+        };
     Ok(vec![
         Ability::Casting(Box::new(casting)),
         Ability::Spell(Body {
@@ -178,29 +205,45 @@ fn branch_parts<'a>(v: &'a Value, why: &str) -> Result<(Vec<Target>, &'a Value),
 
 /// One `Spell` branch's targets and effects, spreading any "up to N",
 /// fixed multi-target, or "any number of" target word (CR 702.33d, 601.2c).
-fn branch(v: &Value, paid: bool) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
+fn branch(
+    v: &Value,
+    paid: bool,
+    max_room: usize,
+    (from, shift): (usize, usize),
+) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
     let (a, bd) = (field(args(v), "announcement"), field(args(v), "body"));
     let room = if paid && crate::toggle::on("kicked-any-number-keeps-one") {
         1
     } else {
-        super::lanes::m1_t4::MAX_TARGETS
+        max_room
     };
     let ok = kind(v) == Some("Spell")
         && only_keys(args(v), &["announcement", "body"])
         && only_keys(a, &["modes", "targets"])
         && only_keys(bd, &["instructions"]);
-    if let Some((ann, bd, places, distinct, _)) = ok
+    if let Some((mut ann, mut bd, places, distinct, _)) = ok
         .then(|| super::modeword::spread_mode(a, bd, paid.then_some(room), true))
         .flatten()
     {
+        if shift > 0 {
+            ann = shift_from(&ann, from as i64, shift as i64);
+            bd = shift_from(&bd, from as i64, shift as i64);
+        }
         let mut ts = announcement(Some(&ann))?;
         super::lanes::m1_t4::mark(&mut ts, &places)?;
-        super::lanes::m1_t4::apply_distinct(&mut ts, &distinct, 0);
+        super::lanes::m1_t4::apply_distinct(&mut ts, &distinct, shift as u8);
         return Ok((ts, program(&bd)?));
     }
     let delayed = super::lanes::m1p_delayed::branch(v)?;
     let v = delayed.as_ref().unwrap_or(v);
     let (ts, bd) = branch_parts(v, "kicker branch fields")?;
+    let shifted;
+    let bd = if shift > 0 {
+        shifted = shift_from(bd, from as i64, shift as i64);
+        &shifted
+    } else {
+        bd
+    };
     Ok((ts, program(bd)?))
 }
 
@@ -386,17 +429,21 @@ fn same_prefix(paid: &Target, unpaid: &Target) -> bool {
 /// [`TargetKind::KickedOnly`] slots, or as [`TargetKind::UpTo`] slots when
 /// continuing an optional word (promoted to kicked-only by `gx-compile` while
 /// keeping their up-to mask, CR 702.33g, 601.2c).
-fn targets(paid: &[Target], unpaid: &[Target]) -> Result<Vec<Target>, Refusal> {
-    if unpaid.len() > paid.len()
-        || !paid
-            .iter()
-            .zip(unpaid.iter())
-            .all(|(p, u)| same_prefix(p, u))
-    {
+fn targets(paid: &[Target], unpaid: &[Target], prefix: usize) -> Result<Vec<Target>, Refusal> {
+    let total = unpaid.len() + paid.len().saturating_sub(prefix);
+    if prefix < unpaid.len() && total > super::lanes::m1_t4::MAX_TARGETS {
         return Err(shape("kicker branch targets"));
     }
-    let mut out = unpaid.to_vec();
-    for t in &paid[unpaid.len()..] {
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(&unpaid[..prefix]);
+    for t in &unpaid[prefix..] {
+        let b = plain_base(t.kind).ok_or_else(|| shape("kicker branch targets"))?;
+        out.push(Target {
+            kind: TargetKind::UnkickedOnly(b),
+            ..t.clone()
+        });
+    }
+    for t in &paid[prefix..] {
         if matches!(t.kind, TargetKind::UpTo(..)) {
             out.push(t.clone());
             continue;
