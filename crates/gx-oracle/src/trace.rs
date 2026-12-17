@@ -261,6 +261,7 @@ pub enum Record<'a> {
     Exception(ExceptionRec<'a>),
     OptionsRaw { game: u32, k: u32, raw: &'a str },
     ProjectionRaw { game: u32, k: u32, raw: &'a str },
+    Pool(PoolRec<'a>),
     BotView(BotViewRec),
     ViewRaw { game: u32, k: u32, raw: &'a str },
 }
@@ -478,6 +479,7 @@ pub fn parse_line(line: &str) -> Result<Record<'_>, TraceError> {
         "X" => parse_exception(&mut it).map(Record::Exception),
         "O" => parse_options_raw(&mut it),
         "P" => parse_projection_raw(&mut it),
+        "Y" => parse_pool(line).map(Record::Pool),
         "B" => parse_bot_view(&mut it).map(Record::BotView),
         "U" => parse_view_raw(&mut it),
         _ => Err(TraceError::UnknownTag),
