@@ -59,12 +59,13 @@ impl SearchDecider {
         req: &Choose,
         cmap: &CandidateMap,
         (sims, dl): Budget,
+        root_logits: Option<&[i32]>,
     ) -> Vec<(u64, u64, i64)> {
         if s.codes.is_empty() {
             return Vec::new();
         }
         self.hbot_fallback.reset(s.seed, s.seat);
-        let out = self.run_search_budget(s, req, (sims, dl));
+        let out = self.run_search_budget_with_prior(s, req, (sims, dl), root_logits);
         let n = usize::from(out.root_n).min(out.root_codes.len());
         let short = out.stopped && (out.scored < self.cfg.min_sims.min(sims) || n == 0);
         if short {
@@ -102,8 +103,18 @@ impl SearchDecider {
 }
 pub(crate) fn choose_priority(
     dec: &mut SearchDecider,
+    a: (&ShadowSession, &Choose, u64),
+    stats: &mut ShadowStats,
+) -> Result<Option<u64>, String> {
+    choose_priority_with_prior(dec, a, stats, |_, _| None)
+}
+/// Multi-determinization priority search with an optional per-world external
+/// Q16 root policy logit callback (called after staging each determinization).
+pub fn choose_priority_with_prior(
+    dec: &mut SearchDecider,
     (sess, req, seed): (&ShadowSession, &Choose, u64),
     stats: &mut ShadowStats,
+    mut root_prior: impl FnMut(&mut StagedState, &CandidateMap) -> Option<Vec<i32>>,
 ) -> Result<Option<u64>, String> {
     let cs = &req.decision.candidates;
     let kind = cs.first().map_or("", |c| c.semantic.kind.as_str());
@@ -118,8 +129,9 @@ pub(crate) fn choose_priority(
                 Ok(false)
             };
         }
+        let logits = root_prior(&mut s, &cmap);
         let mut best = None;
-        for (wid, v, q) in d.search_root_distribution(&mut s, req, &cmap, b) {
+        for (wid, v, q) in d.search_root_distribution(&mut s, req, &cmap, b, logits.as_deref()) {
             let e = tot.entry(wid).or_default();
             (e.0, e.1) = (e.0.saturating_add(v), e.1.saturating_add(q));
             if best.is_none_or(|(bw, bv, bq)| (v, q, Reverse(wid)) > (bv, bq, Reverse(bw))) {
