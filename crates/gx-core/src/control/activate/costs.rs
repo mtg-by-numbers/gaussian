@@ -561,7 +561,33 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     each(cx, &l, seat, |si| {
         sink.push(code(class::CHOOSE, u32::from(si) + SLOT_BASE))
     });
+    // CR 608.2d, 701.4a: "you may behold" is one pick list, `DONE` declines.
+    if declinable(cx, f, &l) {
+        sink.push(code(class::DONE, 0));
+    }
     Ok(())
+}
+
+/// Whether leg `l`'s decision may be declined (`flag::DECLINE`, `exec::pay`).
+pub(super) fn declinable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    l: &Leg,
+) -> bool {
+    l.kind == spell_legs::BEHOLD
+        && cx.read(f.at as usize + super::FLAGS, 1) as u8 & super::flag::DECLINE != 0
+}
+
+/// Whether `action` is the `DONE` that declines the beheld object.
+pub(super) fn declined<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+    action: u32,
+) -> bool {
+    class_of(action) == class::DONE
+        && f.pc == super::stage::COSTS
+        && chosen_leg(cx, f, ab).is_some_and(|(l, _)| declinable(cx, f, &l))
 }
 
 /// Answers a cost decision: the chosen object is checked and paid at once

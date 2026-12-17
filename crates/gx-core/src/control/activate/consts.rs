@@ -24,6 +24,9 @@ pub mod flag {
     /// A mana ability begun by automatic payment: a chosen cost leg is paid
     /// by the rule's pick, not posed (`activate::chosen`).
     pub const AUTO: u8 = 16;
+    /// A cost-only frame whose one object pick may be declined, `DONE` rolling
+    /// the payment back (CR 608.2d, 701.4a: "you may behold").
+    pub const DECLINE: u8 = 32;
 
     /// Whether an `Activate` frame with flags `fl` pays under an undo
     /// mark: every stack ability's, and a [`MARKED`] mana ability's.

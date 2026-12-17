@@ -51,19 +51,15 @@ p2 pass
 p3 pass
 p4 pass
 
-# The optional payment is asked; `choose 1` pays.
+# "You may behold" one object is one pick list (CR 608.2d): the objects, and
+# `done` to decline; no yes or no first.
 [expect]
 decision p1 choose
-offered mode 0
-offered mode 1
-
-[actions]
-p1 choose 1
-
-[expect]
-decision p1 choose
+not-offered mode 0
+not-offered mode 1
 offered choose @wyrm
 offered choose @wyrmcard
+offered choose done
 not-offered choose @hound
 not-offered choose @houndcard
 not-offered choose @foewyrm
