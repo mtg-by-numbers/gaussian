@@ -1162,6 +1162,9 @@ pub struct Canon {
     /// The single object already chosen in a collapsed optional or unless pick list, waiting for partner B's
     /// follow-up `ChooseCards` request (CR 608.2d, 118.12).
     pub(crate) pending_pick: Option<PendingPick<ObjectId>>,
+    /// Follow-up `May` / `ChooseReplacement` answers owed after a `REPLACE` decision with optional effects
+    /// (CR 614.1, 616.1, 702.52a).
+    pub(crate) pending_replace: Option<PendingReplace<ObjectId>>,
     /// The cards just ordered to go on top of a library, the first put first, for partner B's second request.
     pub(crate) put_top: Vec<ObjectId>,
     /// How many more energy counters the number chosen for "any amount of {E}" pays ([`Self::energy`]).
@@ -1210,7 +1213,7 @@ impl Canon {
         }
         let mut sess = Session::new(policy, deal.game, deal.seed, deal.seats.len() as u8, verbose);
         sess.trace_chars = std::env::var_os("XENGINE_TRACE_CHARS").is_some_and(|v| v == "1");
-        Canon { sess, refs, used: Vec::new(), used_for: None, second_way: None, x_values: None, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, mode_sets: None, tried: 0, yields: HashMap::new() }
+        Canon { sess, refs, used: Vec::new(), used_for: None, second_way: None, x_values: None, counts_kicks: false, unless_paying: None, kick_pending: false, count_taps: false, revealing: None, own_tap: None, x_announced: None, flex_ways: Vec::new(), pending_pick: None, pending_replace: None, put_top: Vec::new(), energy_owed: None, shield_order: None, taking: None, costed_run: None, wanted: None, units_for: None, early: std::collections::VecDeque::new(), sacrificing: None, payment_begun: false, mode_sets: None, tried: 0, yields: HashMap::new() }
     }
 
     /// A link to an object the engine has since taken back (an object made only to be asked about is popped
@@ -2960,8 +2963,21 @@ impl Canon {
     pub fn answer(&mut self, game: &Game, p: &mut Policy, request: &Request, st: &mut GameStats) -> Answer {
         let me = request.player;
         self.mint_created(game);
+        if !matches!(request.kind, RequestKind::May { .. } | RequestKind::ChooseReplacement { .. }) {
+            self.pending_replace = None;
+        }
         match &request.kind {
             RequestKind::ChooseTarget { .. } | RequestKind::ChooseModes { .. } if !self.early.is_empty() => self.early.pop_front().unwrap_or(Answer::Cancel),
+            RequestKind::ChooseReplacement { sources, .. }
+                if let Some(i) = PendingReplace::take_choose(&mut self.pending_replace, me.0, sources) =>
+            {
+                Answer::Index(i as u8)
+            }
+            RequestKind::May { source, .. }
+                if let Some(yes) = PendingReplace::take_may(&mut self.pending_replace, me.0, *source) =>
+            {
+                if yes { Answer::Yes } else { Answer::No }
+            }
             RequestKind::Priority { options } => {
                 self.early.clear();
                 self.unless_paying = None;
@@ -3063,7 +3079,7 @@ impl Canon {
                 self.native_unless(game, p, request, st, |c| c.subtype(game, me, &names).map(|i| Answer::Subtype(choices[i])))
             }
             RequestKind::OrderTriggers { sources, abilities, .. } => self.order(game, p, request, sources, abilities, st),
-            RequestKind::ChooseReplacement { sources, hints, subject, .. } => self.replacement(game, me, sources, hints, *subject),
+            RequestKind::ChooseReplacement { sources, hints, subject, .. } => self.replacement(game, request, me, sources, hints, *subject),
             RequestKind::ChooseColors { choices, count, .. } if let Some(a) = self.planned_colors(game, me, *choices, *count) => a,
             RequestKind::ChooseColors { choices, count: 1, .. } => {
                 let choices: Vec<Color> = choices.iter().collect();
@@ -3457,6 +3473,11 @@ impl Canon {
                 self.may_object(game, me, card)
             }
             RequestKind::May { source, .. } => {
+                if !self.is_paying(game, p, *source)
+                    && let Some(ans) = self.optional_draw_replace(game, request, me, *source)
+                {
+                    return ans;
+                }
                 if !self.is_paying(game, p, *source)
                     && let Some(ans) = self.collapse_optional_pick(game, request, *source, || Answer::Yes, Answer::No)
                 {

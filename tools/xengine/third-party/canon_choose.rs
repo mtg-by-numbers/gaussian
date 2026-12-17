@@ -236,12 +236,12 @@ impl Canon {
         Answer::Order(placed)
     }
 
-    /// Which of several replacement or prevention effects applies first (CR 616.1), as gaussian's `REPLACE`: one option
-    /// per effect, its source in `a` and the affected object in `b` (the asked player where the event is about none;
-    /// `canon.rs` "Replacement order"). Partner B asks it of the affected player; it was answered natively, off the record.
+    /// Which of several replacement or prevention effects applies first (CR 616.1, 614.1, 702.52a), as gaussian's
+    /// `REPLACE`: one option per effect, its source in `a` and the affected object in `b` (the asked player where the
+    /// event is about none; `canon.rs` "Replacement order"), plus `DONE` when every listed effect is optional.
     /// Effects gaussian leaves unasked ([`crate::canon_glue::alike`]) are not asked here either (the first applies); a
     /// set of identical effects partner B shows as one option, where gaussian would list each, stops the game.
-    pub(crate) fn replacement(&mut self, game: &Game, me: PlayerId, sources: &[ObjectId], hints: &[std::borrow::Cow<'static, str>], subject: Option<ObjectId>) -> Answer {
+    pub(crate) fn replacement(&mut self, game: &Game, request: &Request, me: PlayerId, sources: &[ObjectId], hints: &[std::borrow::Cow<'static, str>], subject: Option<ObjectId>) -> Answer {
         if crate::canon_glue::alike(game, sources, hints, subject) {
             return Answer::Index(0);
         }
@@ -249,12 +249,58 @@ impl Canon {
             self.sess.exception(ExceptionClass::Unencodable, "replacement order: equal effects shown as one");
             return Answer::Index(0);
         }
+        let optional: Vec<bool> = sources.iter().enumerate().map(|(i, &s)| replacement_is_optional(game, request, me, i, s)).collect();
+        let all_optional = !optional.is_empty() && optional.iter().all(|&o| o);
         self.follow(game);
         let b = subject.map_or(seat_ref(me.0), |s| self.r(Some(s)));
-        let recs: Vec<OptRec> =
-            sources.iter().map(|&s| OptRec { kind: act::REPLACE, source: self.r(Some(s)), target: b, owner: owner_of(game, s), ..OptRec::default() }).collect();
-        let i = self.sess.decide(me.0, kind::REPLACE, 0, &recs, &at(game)).unwrap_or(0);
-        Answer::Index(i as u8)
+        let recs = self.card_refs(game, sources);
+        match decide_replace(&mut self.sess, me.0, &recs, b, all_optional, &at(game)) {
+            Some(i) => {
+                if optional[i] {
+                    self.pending_replace = Some(PendingReplace::Apply { seat: me.0, source: sources[i] });
+                }
+                Answer::Index(i as u8)
+            }
+            None => {
+                self.pending_replace = Some(PendingReplace::Decline { seat: me.0, remaining: sources.to_vec() });
+                Answer::Index(0)
+            }
+        }
+    }
+
+    /// A lone optional draw replacement (dredge, CR 702.52a; "if you would draw a card, you may ... instead",
+    /// CR 614.1, 121.6), as gaussian's `REPLACE` / `DONE` (`decide_replace`): `source` in `a`, drawing seat `me` in `b`.
+    /// `None` when `request` is not an optional draw replacement so ordinary `May` handling runs.
+    pub(crate) fn optional_draw_replace(&mut self, game: &Game, request: &Request, me: PlayerId, source: ObjectId) -> Option<Answer> {
+        let card = game.cards.get(game.state.obj(source).card);
+        let text_match = is_optional_draw_replacement(card.text) || card.replacements.iter().any(|r| r.optional.is_some());
+        if !text_match && !game.state.zone(Zone::graveyard(me)).contains(&source) {
+            return None;
+        }
+        let top = game.state.library_cards(me).next();
+        let mut decline = game.clone();
+        decline.answer(request.id, me, Answer::No).ok()?;
+        let draws_on_no = match top {
+            Some(t) => decline.state.zone(Zone::hand(me)).contains(&follow_obj(&decline, t)),
+            None => decline.pending().is_none(),
+        };
+        if !draws_on_no {
+            return None;
+        }
+        let mut accept = game.clone();
+        accept.answer(request.id, me, Answer::Yes).ok()?;
+        if top.is_some_and(|t| accept.state.zone(Zone::hand(me)).contains(&follow_obj(&accept, t))) {
+            return None;
+        }
+        if !text_match
+            && !(accept.state.zone(Zone::hand(me)).contains(&follow_obj(&accept, source))
+                && accept.state.library_cards(me).count() < game.state.library_cards(me).count())
+        {
+            return None;
+        }
+        self.follow(game);
+        let cand = [(self.r(Some(source)), owner_of(game, source))];
+        Some(if decide_replace(&mut self.sess, me.0, &cand, seat_ref(me.0), true, &at(game)).is_some() { Answer::Yes } else { Answer::No })
     }
 
     /// Whose damage a prevention shield prevents (CR 615.7), as gaussian asks it (`canon.rs` "Replacement order"): one
@@ -653,6 +699,26 @@ fn shield_damage(game: &Game, request: &Request, by: ObjectId, cards: &[ObjectId
             .sum()
     };
     Some(cards.iter().map(|&c| dealt(c)).collect())
+}
+
+/// Follows `id` through zone-change object links (`Object::became`, CR 400.7) to its current id in `game`.
+fn follow_obj(game: &Game, mut id: ObjectId) -> ObjectId {
+    while let Some(next) = game.state.objects.get(id.index()).and_then(|o| o.became) {
+        if next == id {
+            break;
+        }
+        id = next;
+    }
+    id
+}
+
+/// Whether option `idx` (`source`) of a `ChooseReplacement` request is optional (CR 614.1):
+/// selecting it leaves game state unchanged and immediately poses `May` for `source` to `me`.
+fn replacement_is_optional(game: &Game, request: &Request, me: PlayerId, idx: usize, source: ObjectId) -> bool {
+    let mut probe = game.clone();
+    probe.answer(request.id, me, Answer::Index(idx as u8)).is_ok()
+        && !state_mutated(game, &probe)
+        && matches!(probe.pending(), Some(r) if r.player == me && matches!(&r.kind, RequestKind::May { source: s, .. } if *s == source))
 }
 
 /// Answers the pending request of `me`; whether the engine took it.

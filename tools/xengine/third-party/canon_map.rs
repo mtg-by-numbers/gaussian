@@ -2465,3 +2465,71 @@ pub fn divide_combat_damage(
     }
     out
 }
+
+/// Follow-up `May` / `ChooseReplacement` answers owed to partner B after a `REPLACE` decision with
+/// optional effects (CR 614.1, 616.1, 702.52a): `Apply` answers the chosen source's `May` with yes;
+/// `Decline` (`DONE`) answers every declined source's follow-up prompts with no without posing again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PendingReplace<K> {
+    Apply { seat: u8, source: K },
+    Decline { seat: u8, remaining: Vec<K> },
+}
+
+impl<K: Copy + Eq> PendingReplace<K> {
+    /// Consumes a follow-up `May` for `(seat, source)`: `Some(yes)` or `None` (clearing stale state).
+    pub fn take_may(slot: &mut Option<Self>, seat: u8, source: K) -> Option<bool> {
+        match slot.take()? {
+            Self::Apply { seat: s, source: want } if s == seat && want == source => Some(true),
+            Self::Decline { seat: s, mut remaining } if s == seat => {
+                let pos = remaining.iter().position(|&x| x == source)?;
+                remaining.remove(pos);
+                if !remaining.is_empty() {
+                    *slot = Some(Self::Decline { seat: s, remaining });
+                }
+                Some(false)
+            }
+            _ => None,
+        }
+    }
+
+    /// Consumes a follow-up `ChooseReplacement` while declining `DONE`; clears stale state on mismatch.
+    pub fn take_choose(slot: &mut Option<Self>, seat: u8, sources: &[K]) -> Option<usize> {
+        if let Some(Self::Decline { seat: s, remaining }) = slot.as_ref()
+            && *s == seat
+            && let Some(idx) = sources.iter().position(|x| remaining.contains(x))
+        {
+            return Some(idx);
+        }
+        *slot = None;
+        None
+    }
+}
+
+/// Poses a `REPLACE` decision (CR 616.1, 614.1, 702.52a, 121.6): one `act::REPLACE` per candidate
+/// `(source_ref, owner)` targeting `affected` (`b`), plus `act::DONE` when `all_optional` is true.
+/// Returns `Some(i)` for the chosen candidate index, or `None` for `DONE`.
+pub fn decide_replace(sess: &mut Session, seat: u8, sources: &[(u16, Option<u8>)], affected: u16, all_optional: bool, at: &At) -> Option<usize> {
+    if sources.is_empty() {
+        return None;
+    }
+    let mut recs: Vec<OptRec> = sources.iter().map(|&(source, owner)| OptRec { kind: act::REPLACE, source, target: affected, owner, ..OptRec::default() }).collect();
+    if all_optional {
+        recs.push(OptRec::new(act::DONE));
+    }
+    let i = sess.decide(seat, kind::REPLACE, 0, &recs, at).unwrap_or(0);
+    (i < sources.len()).then_some(i)
+}
+
+/// Whether card rules text holds an optional draw replacement (CR 614.1, 121.6, 702.52a):
+/// its own `dredge N` keyword (not "have dredge N") or one sentence with "would draw", "may" and "instead".
+pub fn is_optional_draw_replacement(text: &str) -> bool {
+    let lo = text.to_ascii_lowercase();
+    let has_dredge = lo.lines().any(|l| {
+        let l = l.split('(').next().unwrap_or(l);
+        !l.contains("have dredge ") && l.split(',').any(|p| p.trim().strip_prefix("dredge ").and_then(|r| r.as_bytes().first()).is_some_and(u8::is_ascii_digit))
+    });
+    has_dredge || lo.split(['\n', '.']).any(|s| {
+        let s = s.split('(').next().unwrap_or(s);
+        s.contains("would draw") && s.contains("instead") && s.contains(" may ")
+    })
+}
