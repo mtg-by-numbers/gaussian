@@ -6,6 +6,7 @@
 //! Cost: these ops run only when a routine names them; a game without
 //! tokens or faces never enters this module.
 
+use crate::trigger::repl_reflex::card_operand;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::patch::{PatchBody, patch_body_to_words};
 use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face, face_change};
@@ -66,7 +67,7 @@ impl Exec<'_> {
                 } else {
                     (a, None)
                 };
-                let Some(card) = self.val(routine, b, pc, op)? else {
+                let Some(card) = self.val(routine, card_operand(b), pc, op)? else {
                     self.kill(dst);
                     return Ok(());
                 };
@@ -95,6 +96,9 @@ impl Exec<'_> {
                     }
                     None => None,
                 };
+                if !self.open {
+                    self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+                }
                 self.create_token::<J, L, G>(
                     g,
                     d,
@@ -215,6 +219,9 @@ impl Exec<'_> {
         } else {
             v
         };
+        if !self.open {
+            self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+        }
         self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None), pc)
     }
 

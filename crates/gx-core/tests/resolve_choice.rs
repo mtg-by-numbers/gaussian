@@ -34,6 +34,7 @@ const PERMANENT: [Target; 1] = [Target {
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
     kicked_only: false,
+    unkicked_only: false,
 }];
 
 /// Every card is the same spell: `{R}{1}` plus an additional `{1}`.

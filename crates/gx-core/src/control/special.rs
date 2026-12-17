@@ -220,6 +220,46 @@ pub(super) fn any_face_down<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     cx.pull(ViewId::SbaCand).is_ok() && act_sets::face_down(&cx.d.view()).mask() != 0
 }
 
+/// Whether the face-down permanent in `si` would still have its morph or
+/// disguise ability if it were face up (CR 702.37e, 702.168d, 613.1f, 708.8):
+/// true without walking when no live `ce` entry removes abilities or copies.
+fn face_up_keeps_turn_up_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: usize,
+    card: u16,
+) -> Result<bool, StepError> {
+    // Engine point (CR 702.168d, 702.37e): skips the face-up ability check and
+    // offers turning face up even while continuous effects would remove all
+    // abilities from the face-up permanent.
+    if gx_state::mutant::on("turn-up-ignores-lost-abilities") {
+        return Ok(true);
+    }
+    if !chars::rewrites_abilities(cx.d.view().ce_orders) {
+        return Ok(true);
+    }
+    let env = &mut *cx.env;
+    let Some(up) = chars::face_up(
+        &*cx.g,
+        &mut *cx.d,
+        &env.derive.prog,
+        &mut env.derive.work,
+        si,
+    )
+    .map_err(super::derive_error)?
+    else {
+        return Ok(false);
+    };
+    if up.flags & chars::ch_flag::LOST_ALL != 0 {
+        return Ok(false);
+    }
+    let f = gx_view::ce::part::copy_val::face(up.copy);
+    if f & gx_view::ce::part::copy_val::PROFILE != 0 {
+        return Ok(false);
+    }
+    let up_card = gx_view::ce::part::copy_val::card(up.copy);
+    Ok(up_card == card || env.derive.prog.morph_cost(up_card).is_some())
+}
+
 /// Cost of turning `slot` face up for `seat`, or `None` if
 /// `slot` is not a face-down non-token creature card controlled by `seat`
 /// on the battlefield with a payable cost: its morph cost, else its mana cost
@@ -233,28 +273,32 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, 'p, J, L, G, C>,
     seat: u8,
     (slot, by_mana): (u16, bool),
-) -> Option<(Pips, &'p [Leg])> {
+) -> Result<Option<(Pips, &'p [Leg])>, StepError> {
     let si = usize::from(slot);
     let s = {
         let r = cx.g.regions();
-        let s = r.slots.get(si).copied()?;
+        let Some(s) = r.slots.get(si).copied() else {
+            return Ok(None);
+        };
         if s.zone != zone::battlefield(r.n)
             || s.status & status::FACE_DOWN == 0
             || s.status & (status::PHASED_OUT | status::TOKEN) != 0
         {
-            return None;
+            return Ok(None);
         }
         s
     };
-    let entry = chars::get(&cx.d.view(), si)?;
+    let Some(entry) = chars::get(&cx.d.view(), si) else {
+        return Ok(None);
+    };
     if entry.controller() != seat {
-        return None;
+        return Ok(None);
     }
     let f = gx_view::ce::part::copy_val::face(entry.copy);
     let down = |profile: u8| f == gx_view::ce::part::copy_val::PROFILE | profile;
     let cloaked = down(gx_view::ce::part::face_down::CLOAK);
     if cloaked && gx_state::mutant::on("cloaked-not-special-turn-up") {
-        return None;
+        return Ok(None);
     }
     let prog = cx.env.derive.prog;
     let face = prog.face(s.card, 0);
@@ -272,7 +316,7 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let both_ways = cloaked
         || (down(gx_view::ce::part::face_down::MANIFEST) && manifest_mana_way(prog, s.card));
     if by_mana && (!both_ways || morph.is_none()) {
-        return None;
+        return Ok(None);
     }
     // CR 702.37e: a morph or disguise card of another type turns up for its
     // turn-up cost; the mana-cost ways are for creature cards only.
@@ -280,16 +324,22 @@ fn turn_up_cost<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if face.types & super::combat::ty::CREATURE == 0
         && (morph.is_none() || by_mana || gx_state::mutant::on("noncreature-morph-stays-down"))
     {
-        return None;
+        return Ok(None);
     }
     if let Some(c) = morph.filter(|_| !by_mana) {
+        // CR 702.37e, 702.168d: if the permanent wouldn't have its morph or
+        // disguise ability were it face up (layer 6 ability removal, CR 613.1f),
+        // it cannot be turned face up this way.
+        if !face_up_keeps_turn_up_ability(cx, si, s.card)? {
+            return Ok(None);
+        }
         // CR 107.4e, 602.2b: its hybrid and Phyrexian symbols, announced.
-        return Some((c, morph_legs(prog, s.card)));
+        return Ok(Some((c, morph_legs(prog, s.card))));
     }
     if face.no_cost {
-        return None;
+        return Ok(None);
     }
-    prog.spell(s.card, 0).map(|sp| (sp.cost, &[][..]))
+    Ok(prog.spell(s.card, 0).map(|sp| (sp.cost, &[][..])))
 }
 
 /// Whether `seat` can pay `cost` for turning `slot` face up, from its pool
@@ -388,7 +438,7 @@ fn push_turn_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if by_mana && gx_state::mutant::on("cloaked-morph-mana-way-unoffered") {
             break;
         }
-        let Some((cost, legs)) = turn_up_cost(cx, seat, (slot, by_mana)) else {
+        let Some((cost, legs)) = turn_up_cost(cx, seat, (slot, by_mana))? else {
             continue;
         };
         if turn_up_affordable(cx, seat, (slot, cost, legs), pot)?
@@ -484,7 +534,7 @@ pub fn turn_face_up<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx.pull(ViewId::Chars)?;
     let by_mana = u32::from(kind) == land::action::TURN_FACE_UP_BY_MANA;
     let key = if by_mana { COST_KEY_MANA } else { COST_KEY };
-    let (cost, legs) = turn_up_cost(cx, seat, (slot, by_mana)).ok_or(StepError::OutOfRange)?;
+    let (cost, legs) = turn_up_cost(cx, seat, (slot, by_mana))?.ok_or(StepError::OutOfRange)?;
     if !turn_up_affordable(cx, seat, (slot, cost, legs), &mut None)? {
         return Err(StepError::OutOfRange);
     }

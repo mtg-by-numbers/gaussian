@@ -83,12 +83,21 @@ enum LibOp {
     Nop,
 }
 
+/// One non-shuffle `Chance` row: a `Pick` keeps `(seat, bound, value)`, a
+/// `Flip` keeps `(seat, value)` (CR 705.1), and anything else stays unshared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChanceRow {
+    Pick(u8, u32, u32),
+    Flip(u8, u32),
+    Other,
+}
+
 /// One logged random row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Row {
     Shuffle(ShuffleRec),
-    /// A non-shuffle `Chance` row; a `Pick` keeps (seat, bound, value).
-    Chance(Option<(u8, u32, u32)>),
+    /// A non-shuffle `Chance` row.
+    Chance(ChanceRow),
     /// A `LibraryRandomBottom` row, with its record when the draws before it
     /// explain it (`None`: they do not, and stay counted as unshared).
     Bottom(u8, Vec<u16>, Option<BottomRec>),
@@ -97,6 +106,7 @@ enum Row {
     Placed(BottomRec),
     /// A pick whose card was only looked at, with that card's slot.
     Looked(u16),
+    One,
     Lib(LibOp),
 }
 
@@ -127,6 +137,8 @@ pub struct ChanceLog {
     looks: u64,
     /// Picks among one card since the last [`Self::forget_ones`].
     ones: u64,
+    /// Generator draws of picks among one card (rolled back ones left out).
+    pub one_draws: u64,
     /// Bottom records taken and not yet handed over ([`Self::take_bottoms`]).
     taken: Vec<BottomRec>,
     /// Each seat's library slots, top first, as of the last flush, kept moving
@@ -182,6 +194,7 @@ impl Default for ChanceLog {
             bottom_draws: 0,
             looks: 0,
             ones: 0,
+            one_draws: 0,
             taken: Vec::new(),
             libs: Vec::new(),
             follow: None,
@@ -238,6 +251,7 @@ impl ChanceLog {
         self.bottom_draws = 0;
         self.looks = 0;
         self.ones = 0;
+        self.one_draws = 0;
         self.taken.clear();
         self.settled.clear();
     }
@@ -247,7 +261,7 @@ impl ChanceLog {
         match r {
             Row::Shuffle(s) => self.recycle_order(s.order),
             Row::Bottom(_, order, _) => self.recycle_order(order),
-            Row::Chance(_) | Row::Lib(_) | Row::Placed(_) | Row::Looked(_) => {}
+            Row::Chance(_) | Row::Lib(_) | Row::Placed(_) | Row::Looked(_) | Row::One => {}
         }
     }
 
@@ -354,7 +368,7 @@ impl ChanceLog {
                     self.base += 1;
                     self.taken.push(rec);
                 }
-                Row::Looked(_) => self.base += 1,
+                Row::Looked(_) | Row::One => self.base += 1,
                 Row::Lib(op) => {
                     self.base += 1;
                     if let LibOp::Move(slot, ..) = op
@@ -385,7 +399,9 @@ impl ChanceLog {
                     .iter()
                     .zip((2..=k as u32).rev())
                     .map(|(r, bound)| match r {
-                        Row::Chance(Some((s, a, b))) if *s == seat && *a == bound && *b < bound => {
+                        Row::Chance(ChanceRow::Pick(s, a, b))
+                            if *s == seat && *a == bound && *b < bound =>
+                        {
                             Some(*b)
                         }
                         _ => None,
@@ -454,12 +470,19 @@ impl FullLog for ChanceLog {
             // A pick among one is no random result: every engine gets the same.
             Some(EventKind::Chance) if ev.a == 1 => {
                 self.ones += 1;
-                self.rows.push(Row::Lib(LibOp::Nop));
+                self.one_draws += 1;
+                self.rows.push(Row::One);
             }
             Some(EventKind::Chance) => {
                 self.chances += 1;
-                let pick = (ev.cause == Purpose::Pick as u8).then_some((ev.seat(), ev.a, ev.b));
-                self.rows.push(Row::Chance(pick));
+                let row = if ev.cause == Purpose::Pick as u8 {
+                    ChanceRow::Pick(ev.seat(), ev.a, ev.b)
+                } else if ev.cause == Purpose::Coin as u8 && ev.a == 2 {
+                    ChanceRow::Flip(ev.seat(), ev.b)
+                } else {
+                    ChanceRow::Other
+                };
+                self.rows.push(Row::Chance(row));
             }
             _ => {}
         }
@@ -493,6 +516,7 @@ impl FullLog for ChanceLog {
                     self.bottoms -= 1;
                     self.bottom_draws -= b.order.len() as u64 - 1;
                 }
+                Row::One => self.one_draws -= 1,
                 Row::Bottom(..) | Row::Lib(_) => {}
             }
             self.recycle_row(r);

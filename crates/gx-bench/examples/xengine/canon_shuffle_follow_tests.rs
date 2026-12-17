@@ -359,3 +359,226 @@ fn a_shuffle_the_step_settled_is_not_followed_again() {
         assert!(sess.out.trace.lines().any(|l| l == settled));
     });
 }
+
+/// Stand-in book plus two 0-mana sorceries that flip a coin (CR 705.1, 705.2):
+/// card 5 flips once (win: +3 life, then -25 life); card 6 flips once and on a
+/// win gains 3 life and flips again (win: +5 life), then -30 life.
+struct FlipBook {
+    base: crate::self_check::StandInBook,
+    one: Vec<gx_prog::op::d02_ir_program_filters::Op>,
+    two: Vec<gx_prog::op::d02_ir_program_filters::Op>,
+}
+
+impl FlipBook {
+    fn new() -> Self {
+        let asm = |text: &str| {
+            let mut ops = vec![gx_prog::op::d02_ir_program_filters::Op::ZERO; 16];
+            let n = gx_prog::op::assemble(text, &mut ops).expect("assemble flip");
+            ops.truncate(n);
+            ops
+        };
+        Self {
+            base: crate::self_check::StandInBook::new(),
+            one: asm("FLIP r0, ctx.controller\n\
+                 EQ r1, r0, #0\n\
+                 JUMP_IF_NOT r1, #4\n\
+                 GAIN_LIFE ctx.controller, #3\n\
+                 LOSE_LIFE ctx.controller, #25\n\
+                 RET"),
+            two: asm("FLIP r0, ctx.controller\n\
+                 EQ r1, r0, #0\n\
+                 JUMP_IF_NOT r1, #8\n\
+                 GAIN_LIFE ctx.controller, #3\n\
+                 FLIP r0, ctx.controller\n\
+                 EQ r1, r0, #0\n\
+                 JUMP_IF_NOT r1, #8\n\
+                 GAIN_LIFE ctx.controller, #5\n\
+                 LOSE_LIFE ctx.controller, #30\n\
+                 RET"),
+        }
+    }
+}
+
+impl gx_view::ce::part::Program for FlipBook {
+    fn face(&self, card: u16, face: u8) -> gx_view::ce::part::Face {
+        if matches!(card, 5 | 6) {
+            gx_view::ce::part::Face {
+                types: gx_compile::layout::types::SORCERY,
+                colours: 1,
+                name: u32::from(card),
+                ..gx_view::ce::part::Face::default()
+            }
+        } else {
+            self.base.face(card, face)
+        }
+    }
+
+    fn spell(&self, card: u16, face: u8) -> Option<gx_prog::spell::Spell<'_>> {
+        let ops = match card {
+            5 => &self.one,
+            6 => &self.two,
+            _ => return self.base.spell(card, face),
+        };
+        Some(gx_prog::spell::Spell {
+            cost: [0; 8],
+            timing: gx_prog::spell::Timing::Sorcery,
+            ops,
+            regs: 2,
+            routine: card,
+            ..gx_prog::spell::Spell::EMPTY
+        })
+    }
+
+    fn spell_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Spell<'_>> {
+        self.spell(routine, 0)
+    }
+
+    fn ability(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
+        self.base.ability(card, face, i)
+    }
+
+    fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
+        self.base.ability_by_routine(routine)
+    }
+
+    fn identity(&self, card: u16) -> u8 {
+        self.base.identity(card)
+    }
+}
+
+fn run_flip_game(card: u16, script: Option<&str>) -> super::CanonGameOut {
+    let book = FlipBook::new();
+    let mut d0 = vec![2u16; 20];
+    d0[0] = card;
+    let d1 = vec![2u16; 20];
+    let seats = [
+        crate::canon_state::SeatDeck {
+            file_name: "a.txt",
+            main: &d0,
+            commanders: &[],
+            expanded: &d0,
+        },
+        crate::canon_state::SeatDeck {
+            file_name: "b.txt",
+            main: &d1,
+            commanders: &[],
+            expanded: &d1,
+        },
+    ];
+    let cfg = super::CanonRunCfg {
+        game_idx: 0,
+        seed: 7,
+        policy: CanonKind::Random,
+        life: 20,
+        format: gx_prog::format::FormatId::Legacy as u8,
+        record_trace: true,
+        verbose: false,
+        pay_trace: false,
+        pay_follow: None,
+        ls: None,
+        lslog: false,
+        max_turns: 20,
+        max_decisions: crate::MAX_DECISIONS,
+        seats: &seats,
+        facts: None,
+    };
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(gx_bench::transition::n4::Dv::ZERO),
+        Box::new(gx_state::scratch::n4::Scratch::ZERO),
+    );
+    install(script.map(|s| ShuffleScript::parse(s).expect("flip script")));
+    let out = super::play_canon_with(
+        &mut g,
+        &mut d,
+        &mut x,
+        &book,
+        &cfg,
+        crate::deal::DealMode::Ordered,
+        None,
+    )
+    .expect("flip game");
+    install(None);
+    out
+}
+
+/// CR 705.1, 705.2: a coin flip after the deal follows the partner's `R … f`
+/// record (`0` heads/won, `1` tails/lost) end to end without excluding the
+/// game; a missing or wrong-seat record leaves `X chance`.
+#[test]
+fn coin_flips_follow_partner_f_records_end_to_end() {
+    let bare = run_flip_game(5, None);
+    let x_line = bare
+        .trace_lines
+        .lines()
+        .find(|l| l.starts_with("X\t") && l.contains("\tchance\t"))
+        .unwrap_or_else(|| panic!("unfollowed flip excludes as chance:\n{}", bare.trace_lines));
+    let k: u32 = x_line.split('\t').nth(2).unwrap().parse().unwrap();
+
+    let won = run_flip_game(5, Some(&format!("R\t0\t{k}\t0\t1\t0\tf\n")));
+    assert!(
+        !won.trace_lines.contains("\tchance\t"),
+        "{}",
+        won.trace_lines
+    );
+    assert_eq!(won.life[0], -2, "0 (won) gained 3 before losing 25");
+
+    let lost = run_flip_game(5, Some(&format!("R\t0\t{k}\t0\t1\t1\tf\n")));
+    assert!(
+        !lost.trace_lines.contains("\tchance\t"),
+        "{}",
+        lost.trace_lines
+    );
+    assert_eq!(lost.life[0], -5, "1 (lost) skipped the 3 life gain");
+
+    // Wrong seat or wrong decision stays excluded as chance.
+    let wrong_seat = run_flip_game(5, Some(&format!("R\t0\t{k}\t1\t1\t0\tf\n")));
+    assert!(
+        wrong_seat.trace_lines.contains("\tchance\t"),
+        "{}",
+        wrong_seat.trace_lines
+    );
+    let wrong_k = run_flip_game(5, Some(&format!("R\t0\t{}\t0\t1\t0\tf\n", k + 1)));
+    assert!(
+        wrong_k.trace_lines.contains("\tchance\t"),
+        "{}",
+        wrong_k.trace_lines
+    );
+}
+
+/// CR 705.1, 705.2: chained flips read bits in order (whether one multi-bit
+/// record or separate `f` records) and leave `X chance` when a flip has no bit.
+#[test]
+fn chained_coin_flips_follow_in_order_and_reject_short_records() {
+    let bare = run_flip_game(6, None);
+    let x_line = bare
+        .trace_lines
+        .lines()
+        .find(|l| l.starts_with("X\t") && l.contains("\tchance\t"))
+        .expect("unfollowed chained flip excludes as chance");
+    let k: u32 = x_line.split('\t').nth(2).unwrap().parse().unwrap();
+
+    // Two separate records: win then win -> +3 +5 -30 = -2.
+    let two_lines = format!("R\t0\t{k}\t0\t1\t0\tf\nR\t0\t{k}\t0\t1\t0\tf\n");
+    let ww = run_flip_game(6, Some(&two_lines));
+    assert!(!ww.trace_lines.contains("\tchance\t"), "{}", ww.trace_lines);
+    assert_eq!(ww.life[0], -2);
+
+    // One multi-bit record: win then lose -> +3 -30 = -7.
+    let wl = run_flip_game(6, Some(&format!("R\t0\t{k}\t0\t2\t0,1\tf\n")));
+    assert!(!wl.trace_lines.contains("\tchance\t"), "{}", wl.trace_lines);
+    assert_eq!(wl.life[0], -7);
+
+    // Lose on first flip -> only one flip needed -> -10.
+    let l = run_flip_game(6, Some(&format!("R\t0\t{k}\t0\t1\t1\tf\n")));
+    assert!(!l.trace_lines.contains("\tchance\t"), "{}", l.trace_lines);
+    assert_eq!(l.life[0], -10);
+
+    // Win on first flip with no second bit -> stays X chance.
+    let short = run_flip_game(6, Some(&format!("R\t0\t{k}\t0\t1\t0\tf\n")));
+    assert!(
+        short.trace_lines.contains("\tchance\t"),
+        "{}",
+        short.trace_lines
+    );
+}

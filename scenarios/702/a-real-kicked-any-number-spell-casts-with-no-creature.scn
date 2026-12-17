@@ -1,0 +1,45 @@
+# Two seats. A real kicker instant (Oracle id 4f6e2e47-34df-4bf3-a546-e06b42840167)
+# targets one creature unkicked and any number when kicked (CR 702.33d, 601.2c):
+# with no creature it is castable kicked (zero targets) when payable and resolves,
+# and uncastable when the kicker cannot be paid.
+scenario a-real-kicked-any-number-spell-casts-with-no-creature
+cites 702.33d
+source cr-rule 702.33d
+seats 2
+format duel
+tag oracle kicker target
+def "Stand-in Ward" oracle 4f6e2e47-34df-4bf3-a546-e06b42840167
+
+[setup]
+card p1 hand "Stand-in Ward" as @kicked
+card p2 hand "Stand-in Ward" as @unpayable
+mana p1 {2}{W}{W}
+mana p2 {W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered cast @kicked
+
+[actions]
+p1 cast @kicked kick 1
+
+[expect]
+decision p1 choose
+offered choose done
+
+[actions]
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+zone @kicked graveyard
+
+[actions]
+p1 pass
+
+[expect]
+not-offered cast @unpayable

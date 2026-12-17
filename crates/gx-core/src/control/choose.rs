@@ -185,6 +185,8 @@ pub const PASS_ON: u8 = 0x40;
 
 /// `ckind` bit on a `PAY` ask: "unless you pay" (CR 118.12), read by [`is_unless`].
 pub const UNLESS: u8 = 0x10;
+pub use mixed::fixed_pay;
+pub use option::is_pay_x;
 pub use pay::is_unless;
 
 /// What to choose and who chooses.
@@ -242,7 +244,8 @@ pub fn bounds(frames: &[u8], used: u16, at: u16, open: usize) -> Option<(u8, u8)
     }
     let off = usize::from(f.at);
     let k = *frames.get(off + CKIND)? & 0x0f;
-    if answers(k) || k == kind::MODAL {
+    let multi_opt = k == kind::OPTION && option::is_multi(frames, off);
+    if (answers(k) && !multi_opt) || k == kind::MODAL {
         return None;
     }
     let min = *frames.get(off + MIN)?;

@@ -324,6 +324,13 @@ pub mod link {
     /// id, `SPLICE.0 + i` the card whose text runs `i`-th after the spell's
     /// own; cleared as its part starts (CR 612.10). Object-lifetime (CR 400.7).
     pub const SPLICE: (u16, u16) = (0x7F78, 0x7F7D);
+    /// Id a replacement's `LinkSet` row carries when it makes a reflexive
+    /// trigger (CR 603.12, 603.7a): `a` the card the move made in exile, `c` the
+    /// source, `value` the token's card id, the cause (shifted left once) the
+    /// seat that controls the trigger. The batch's row pends it
+    /// (`trigger::repl_reflex`); the pool row it also writes is an
+    /// object-lifetime mark (CR 400.7) nothing reads.
+    pub const REPL_REFLEX: u16 = 0x7F7E;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -448,6 +455,7 @@ pub mod link {
         (REVEAL, "REVEAL"),
         (UNLEASH, "UNLEASH"),
         (MADNESS, "MADNESS"),
+        (REPL_REFLEX, "REPL_REFLEX"),
         (SUSPEND_HASTE, "SUSPEND_HASTE"),
         (FORETOLD, "FORETOLD"),
         (PLOTTED, "PLOTTED"),
@@ -528,6 +536,7 @@ pub mod link {
         REVEAL,
         UNLEASH,
         MADNESS,
+        REPL_REFLEX,
         SUSPEND_HASTE,
         FORETOLD,
         PLOTTED,
@@ -633,6 +642,9 @@ pub mod routine {
     /// The rebound trigger (CR 702.88a): at the beginning of its controller's
     /// next upkeep, they may cast the exiled card without paying its mana cost.
     pub const REBOUND: u16 = 0x7F42;
+    /// A replacement's reflexive trigger (CR 603.12, 603.7a): its controller
+    /// creates the token the amount names.
+    pub const REPL_REFLEX: u16 = 0x7F4B;
     /// Dash's end-step return (CR 702.109a): the permanent the delayed record
     /// names returns to its owner's hand.
     pub const DASH_RETURN: u16 = 0x7F3A;
@@ -697,6 +709,7 @@ pub mod routine {
         (SIEGE_DEFEAT, SIEGE_DEFEAT, "SIEGE_DEFEAT"),
         (MADNESS, MADNESS, "MADNESS"),
         (REBOUND, REBOUND, "REBOUND"),
+        (REPL_REFLEX, REPL_REFLEX, "REPL_REFLEX"),
         (DASH_RETURN, DASH_RETURN, "DASH_RETURN"),
         (BLITZ_SAC, BLITZ_SAC, "BLITZ_SAC"),
         (WARP_EXILE, WARP_EXILE, "WARP_EXILE"),

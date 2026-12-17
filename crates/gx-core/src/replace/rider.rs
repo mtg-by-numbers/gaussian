@@ -5,7 +5,10 @@
 //! `filter::OPPONENT_NONTOKEN_CREATURE` and whose routine is
 //! `routine::EXILE_RIDER`: [`super::rewrite`] sends the move to exile, and
 //! [`after`] stages the creation of the rider's token as a child row of that
-//! move, so the exile and the creation are one modified event (not a trigger).
+//! move, so the exile and the creation are one modified event (not a trigger);
+//! with `reflex::REFLEX` ("exile it instead. When you do, create ...", CR
+//! 603.12) it stages a `LinkSet` mark instead, which `trigger::repl_reflex`
+//! pends as a triggered ability of the source.
 //! The token's card id is `Program::repl_token(source card, rider index)`, it
 //! is made under the source's controller (CR 111.2), and a controller who has
 //! left the game makes none (CR 800.4b).
@@ -24,7 +27,7 @@ use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status, unpack_dest};
 use gx_view::ce::part::Program;
 use gx_view::derive::{Source, View};
-use gx_view::repl_index::{EMPTY, ReplIndex, routine};
+use gx_view::repl_index::{EMPTY, ReplIndex, reflex, routine};
 
 /// Whether `ev`'s object is a nontoken creature controlled by a player other
 /// than `you` (the `OPPONENT_NONTOKEN_CREATURE` affected filter).
@@ -86,9 +89,30 @@ pub(super) fn after<G: EmitStore + Source + ?Sized>(
         return Ok(());
     };
     let card = g.regions().slots.get(src).map_or(0, |s| s.card);
-    let token = prog.repl_token(card, routine::arg(e.routine));
+    let arg = routine::arg(e.routine);
+    let token = prog.repl_token(card, arg & reflex::INDEX);
     if token == 0 || crate::exec::each::left(g, seat) {
         return Ok(());
+    }
+    // CR 603.12, 603.7a: "When you do" is a reflexive trigger, not part of the
+    // modified event: the mark row names the source and the token, and phase 4
+    // pends the trigger (`trigger::repl_reflex`).
+    if arg & reflex::REFLEX != 0 && !gx_state::mutant::on("repl-reflex-in-event") {
+        // The mark rides on the card the move makes in exile (the source may
+        // leave in the same batch, as the madness mark does), naming the
+        // source in `c` and the controlling seat in the cause (CR 603.7f).
+        let o = ObjRef::from_u32(ev.a);
+        let made = ObjRef {
+            slot: o.slot,
+            incarnation: zone::next_incarnation(o.incarnation),
+        };
+        let mark = Event::new(K::LinkSet, ev.batch)
+            .with_a(made.to_u32())
+            .with_b(u32::from(crate::marks::link::REPL_REFLEX) | u32::from(token) << 16)
+            .with_c(e.source)
+            .with_cause(seat << 1);
+        rows.insert_child(at, mark)?;
+        return rows.set_applied(at + 1, EMPTY);
     }
     // Staged creations carry a pre-picked free slot: start past every one a
     // row of this batch already holds (CR 111.1).

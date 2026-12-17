@@ -244,6 +244,9 @@ pub mod routine {
     pub const ZONE_EXILE: u16 = 5;
     /// Exile instead and create the rider's token (CR 614.1a, 614.6, 111.1).
     pub const EXILE_RIDER: u8 = 10;
+    /// An [`EXILE_RIDER`] argument bit: the token is a reflexive trigger's
+    /// (CR 603.12); the rider index is the bits below it.
+    pub const REFLEX: u16 = 0x800;
     /// The zone-replacement lane's rewrites (M1P-8b; `arg` names which).
     pub const ZONE_REPL: u8 = 12;
     /// A [`ZONE_REPL`] argument flag for dredge (CR 702.52a); the low byte is N.
@@ -669,7 +672,8 @@ pub fn row(r: &Repl, out: &mut Vec<ReplDef>, pf: &mut ProgFilters<'_>) -> Result
             kind: dk,
             to,
         } => redirect(sources, objects, players.as_ref(), *dk, *to)?,
-        Repl::DiesExileInstead { objects, .. } => dies_rider::def(objects, out)?,
+        Repl::DiesExileInstead { objects, .. } => dies_rider::def(objects, false, out)?,
+        Repl::DiesExileInsteadReflexive { objects, .. } => dies_rider::def(objects, true, out)?,
         Repl::PreventDamageCounters {
             objects,
             kind: dk,

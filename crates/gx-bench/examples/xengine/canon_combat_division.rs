@@ -7,10 +7,11 @@
 //! the attacker's damage, the recipient's ref in `b` and its owner flags in
 //! `flags`, the options in ascending code order, purpose 0. The engine asks
 //! the attackers of a damage step in its row order; the contract poses their
-//! divisions in ascending canonical attacker ref (`canon.rs` "Arrange,
-//! division and unless"; CR 510.1 fixes no order among them). So the first
-//! amount ask of a step poses every point of every attacker with an open
-//! amount (`assign::open_divisions`), attacker by attacker in ascending ref,
+//! divisions the active player's first, then the defending player's (`canon.rs`
+//! "Arrange, division and unless"; CR 510.1, 702.22j), ascending canonical
+//! attacker ref within each player. So the first amount ask of a step poses
+//! every point of every attacker with an open amount of either player
+//! (`assign::open_step_divisions`) in that order,
 //! and each ask (that one and the later ones, of any attacker) is answered
 //! from the shares the points made. The plans live until the next decision
 //! that is not a `Choose` (a damage step's asks come back to back).
@@ -190,9 +191,10 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     /// Poses the points of every attacker of the step with an open amount
-    /// (`asked` among them), attacker by attacker in ascending canonical ref
-    /// (grain rule 4's order; the CR fixes none, 510.1), and stores each
-    /// one's shares.
+    /// (`asked` among them) and stores each one's shares: the active player's
+    /// divisions first, then the defending player's (CR 510.1; banding moves
+    /// an attacker's to the defending player, 702.22j), attacker by attacker
+    /// in ascending canonical ref within each player.
     fn plan_step_divisions(&mut self, d: &Decision, asked: &Division) -> Option<()> {
         let mut all: Vec<Division> = Vec::new();
         {
@@ -201,7 +203,7 @@ impl<P: Program> CanonSession<'_, P> {
             let mut cx =
                 Ctx::<NoJournal, (), St, CountingRng>::new(self.g, self.d, &mut log, &mut env);
             if let Some(f) = cx.frame(d.frame) {
-                assign::open_divisions(&mut cx, f, |dv| all.push(dv));
+                assign::open_step_divisions(&mut cx, f, |dv| all.push(dv));
             }
         }
         if !all.iter().any(|dv| dv.attacker == asked.attacker) {
@@ -218,15 +220,16 @@ impl<P: Program> CanonSession<'_, P> {
             };
             keyed.push((r, dv));
         }
-        keyed.sort_by_key(|&(r, _)| r);
+        let active = gx_core::control::step::active(self.g);
+        keyed.sort_by_key(|&(r, dv)| (dv.assigner != active, r));
         for (_, dv) in &keyed {
-            self.plan_combat_division(d, dv)?;
+            self.plan_combat_division(dv)?;
         }
         Some(())
     }
 
     /// Poses every point of the attacker's damage and stores the shares.
-    fn plan_combat_division(&mut self, d: &Decision, dv: &Division) -> Option<()> {
+    fn plan_combat_division(&mut self, dv: &Division) -> Option<()> {
         let mut codes = [0u64; DIVISION_MAX + 2];
         for (slot, &b) in codes.iter_mut().zip(&dv.blockers[..dv.n]) {
             *slot = self.assign_code(b)?;
@@ -251,7 +254,7 @@ impl<P: Program> CanonSession<'_, P> {
                     });
                 }
             }
-            let ch = self.pose_canon(d.answerer, kind::DIVISION, 0)?;
+            let ch = self.pose_canon(dv.assigner, kind::DIVISION, 0)?;
             shares[usize::from(ch.native_idx)] += 1;
         }
         self.combat_plans.push(dv.attacker as u16);
@@ -281,6 +284,7 @@ mod tests {
             current: 0,
             lo: 0,
             hi: 6,
+            assigner: 0,
             over,
             walker: None,
         }

@@ -657,11 +657,12 @@ fn mana_alone(line: &str, c: &Compiled) -> bool {
 /// (CR 118.12, 118.3c), so [`PAY_MUST`] comes off its ask. Any other must
 /// payment (energy, a card moved, read by an "if you can't") is made whenever
 /// it can be: it poses no ask (CR 118.12, 608.2d).
-pub(super) fn unless(x: &gx_ir::flow::Cond, c: &Compiled, t: &mut Text<'_>) {
+pub(super) fn unless(x: &gx_ir::flow::Cond, c: &mut Compiled, t: &mut Text<'_>) {
     let gx_ir::flow::Cond::Paid(n) = x else {
         return;
     };
-    if t.chosen_pays.iter().any(|p| p.0 == usize::from(*n)) {
+    if let Some(&(_, paid)) = t.chosen_pays.iter().find(|p| p.0 == usize::from(*n)) {
+        super::pay_object::mark_unless(paid, c, t);
         return;
     }
     let prior = t

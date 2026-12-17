@@ -51,9 +51,11 @@ pub(in crate::control) fn reads(prog: &dyn Program, spell: &Spell<'_>) -> bool {
         return true;
     }
     let up_to = prog.up_to_targets(spell.routine);
-    spell.targets.iter().enumerate().any(|(i, t)| {
-        !(t.gift_only || t.kicked_only) && !upto::optional(up_to, i) && t.filter.reads_x()
-    })
+    spell
+        .targets
+        .iter()
+        .enumerate()
+        .any(|(i, t)| !t.gift_only && !upto::optional(up_to, i) && t.filter.reads_x())
 }
 
 /// The required additional cost's leg of the spell in `slot` when its filter
@@ -199,6 +201,18 @@ fn spec_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(m)
 }
 
+fn slot_kicked<G: GameStore>(g: &mut G, slot: u16) -> bool {
+    let r = g.regions();
+    r.slots.get(usize::from(slot)).is_some_and(|s| {
+        gx_state::zone::kind(s.zone, r.n) == gx_state::zone::ZoneKind::Stack
+            && gx_prog::casting::kick::total(crate::act::lki::slot_kicks(s)) != 0
+    })
+}
+
+fn kick_skips(t: &gx_prog::spell::Target, kicked: bool) -> bool {
+    (kicked && t.unkicked_only) || (!kicked && t.kicked_only)
+}
+
 /// The X values of window `w` that leave every X-reading target spec of
 /// `spell` a legal candidate (CR 601.2b, 601.2c): the AND of the specs'
 /// windows. A spell with no `{X}` announces none, so only X = 0.
@@ -207,8 +221,10 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     spell: &Spell<'_>,
     at: (u16, u8, u32),
     w: u16,
-    alt: bool,
+    (alt, kicked): (bool, bool),
 ) -> Result<u64, StepError> {
+    let has_kick = super::super::super::announce::has_kick_targets(spell);
+    let kicked = kicked || (has_kick && slot_kicked(cx.g, at.0));
     let leg = leg(cx.g, cx.env.derive.prog, at.0);
     let alt_l = alt
         .then(|| alt_leg(cx.g, cx.env.derive.prog, at.0))
@@ -228,7 +244,7 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // paid by the additional cost to the legal targets of its word.
     let skip = gx_state::mutant::on("x-cost-count-unbounded");
     if m != 0 && !skip {
-        m &= super::super::super::count::window(cx, spell, at, w)?;
+        m &= super::super::super::count::window_for(cx, spell, at, w, kicked)?;
     }
     if m != 0 && !gx_state::mutant::on("cost-x-leg-ignored") {
         for l in [leg, alt_l].into_iter().flatten() {
@@ -239,7 +255,8 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for (i, t) in spell.targets.iter().enumerate() {
         // 702.174m: a gift-only target is only chosen after a promise.
         // 115.6, 601.2c: an "up to" target may be left unchosen.
-        if m == 0 || t.gift_only || t.kicked_only || upto::optional(up_to, i) {
+        if m == 0 || t.gift_only || (has_kick && kick_skips(t, kicked)) || upto::optional(up_to, i)
+        {
             continue;
         }
         if t.filter.reads_x() {
@@ -268,7 +285,7 @@ pub(in crate::control) fn allowed<
     let mut out = XSet::default();
     for w in 0..=u16::from(hi) / 64 {
         if let Some(slot) = out.0.get_mut(usize::from(w)) {
-            *slot = window(cx, spell, at, w, false)?;
+            *slot = window(cx, spell, at, w, (false, false))?;
         }
     }
     Ok(out)
@@ -282,7 +299,8 @@ pub(in crate::control) fn allows<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     x: u16,
     alt: bool,
 ) -> Result<bool, StepError> {
-    Ok(!needs(cx, spell, at.0, alt) || (window(cx, spell, at, x / 64, alt)? >> (x % 64)) & 1 != 0)
+    Ok(!needs(cx, spell, at.0, alt)
+        || (window(cx, spell, at, x / 64, (alt, false))? >> (x % 64)) & 1 != 0)
 }
 
 /// Pushes every allowed X in `0..=hi` into `sink`, 64 values per window.
@@ -296,8 +314,8 @@ pub(in crate::control) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     for w in 0..=hi / 64 {
         let base = u32::from(w) * 64;
         let span = (u32::from(hi) - base + 1).min(64);
-        let mut m =
-            window(cx, spell, at, w, alt)? & if span < 64 { (1u64 << span) - 1 } else { !0 };
+        let mut m = window(cx, spell, at, w, (alt, false))?
+            & if span < 64 { (1u64 << span) - 1 } else { !0 };
         if m == !0 {
             if !sink.push_range(code(class::CHOOSE, base), 64) {
                 return Ok(());
@@ -321,13 +339,13 @@ pub(in crate::control) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     at: (u16, u8, u32),
-    alt: bool,
+    (alt, kicked): (bool, bool),
 ) -> Result<Option<u8>, StepError> {
     if !needs(cx, spell, at.0, alt) {
         return Ok(Some(0));
     }
     for w in 0..WINDOWS {
-        let m = window(cx, spell, at, w, alt)?;
+        let m = window(cx, spell, at, w, (alt, kicked))?;
         if m != 0 {
             return Ok(u8::try_from(u32::from(w) * 64 + m.trailing_zeros()).ok());
         }
@@ -368,7 +386,7 @@ pub(in crate::control) fn completable<
     (free, alt): (bool, bool),
 ) -> Result<bool, StepError> {
     if free {
-        return Ok(window(cx, spell, at, 0, alt)? & 1 != 0);
+        return Ok(window(cx, spell, at, 0, (alt, false))? & 1 != 0);
     }
-    Ok(first(cx, spell, at, alt)?.is_some())
+    Ok(first(cx, spell, at, (alt, false))?.is_some())
 }

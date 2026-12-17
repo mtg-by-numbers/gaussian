@@ -15,15 +15,15 @@ group! {
     ColoursWubDropped,
     /// A choice of colours loses the red and green it chose (wrong, CR 105.3, 613.1e).
     ColoursRgDropped,
-    /// After none of white, blue and black, the choice also offers none of red and green
+    /// The pick list offers done before any colour is chosen, so none is a legal choice
     /// (wrong, CR 105.3: at least one colour).
     ColoursNoneOffered,
 }
 
 const CHOSEN: &str = "a-real-becomes-the-colour-chosen-sets-that-colour-only";
 const CLEANUP: &str = "a-real-becomes-the-colour-chosen-until-end-of-turn-ends-in-cleanup";
-const BOTH: &str = "a-real-colours-of-your-choice-set-the-colours-of-both-decisions";
-const NONE: &str = "a-real-colours-of-your-choice-never-offer-the-empty-set";
+const BOTH: &str = "a-real-colours-of-your-choice-are-one-pick-list-of-the-unchosen";
+const NONE: &str = "a-real-colours-of-your-choice-never-offer-done-before-a-colour";
 const KEEPS: &str = "a-real-becomes-the-colour-chosen-with-no-end-holds-next-turn";
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -44,7 +44,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::NoEndStopsInCleanup, "gx-front::lower::lanes::sb_colour"),
     (M::ColoursWubDropped, "gx-front::lower::lanes::sb_colour"),
     (M::ColoursRgDropped, "gx-front::lower::lanes::sb_colour"),
-    (M::ColoursNoneOffered, "gx-front::lower::lanes::sb_colour"),
+    (M::ColoursNoneOffered, "gx-compile::routine::choose_among"),
 ];
 
 /// The toggle name a wrong lowering turns on in `gx_front::toggle`.

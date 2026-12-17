@@ -40,6 +40,10 @@ group! {
     /// "If a creature an opponent controls would die, exile it instead" compiles as
     /// the nontoken-only row: an opponent's token dies as usual (wrong, CR 614.1a, 700.4).
     DiesRiderSparesTokens,
+    /// "Exile it instead. When you do, create a token" makes the token in the
+    /// modified event, as the older "and create" wording does: no trigger is
+    /// pended, so nothing is ordered or responded to (wrong, CR 603.12, 603.7a).
+    ReplReflexInEvent,
     /// A conditional battlefield replacement skips its condition gate and applies
     /// unconditionally (wrong, CR 615.1, 611.3a).
     ReplCondGateIgnored,
@@ -57,6 +61,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReplUntappedIgnored, "repl-untapped-ignored"),
     (M::ReplTurnGateIgnored, "repl-turn-gate-ignored"),
     (M::ReplCondGateIgnored, "repl-cond-gate-ignored"),
+    (M::ReplReflexInEvent, "repl-reflex-in-event"),
 ];
 
 /// No mutation here is rule-wide: each applies to its scoped scenarios.
@@ -147,6 +152,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-creature-exiles-every-dying-opponents-creature-and-makes-a-token-for-each"],
     ),
     (
+        M::ReplReflexInEvent,
+        &["614.1a"],
+        &[
+            "exiled-instead-when-you-do-makes-each-token-from-its-own-ordered-trigger",
+            "a-real-creature-exiles-every-dying-opponents-creature-and-makes-a-token-for-each",
+        ],
+    ),
+    (
         M::ReplProgramFilterIgnored,
         &["614.1c"],
         &["a-real-creature-makes-your-lands-enter-untapped"],
@@ -182,6 +195,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReplTurnGateIgnored, "gx-core::replace::program_filter"),
     (M::DiesRiderSparesTokens, "gx-compile::replace"),
     (M::ReplCondGateIgnored, "gx-core::replace::program_filter"),
+    (M::ReplReflexInEvent, "gx-core::replace::rider"),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is

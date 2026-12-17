@@ -27,6 +27,10 @@ const S_COUNTED_G: u16 = 23;
 const S_SAC_NOTAP: u16 = 24;
 /// Creature of power 2: `{T}`: add `{G}` for each of its power.
 const S_POWER_G: u16 = 25;
+/// A land whose `{T}` ability costs `{1}` and adds `{R}` (CR 605.1a).
+const S_FILTER_R: u16 = 26;
+/// An instant costing `{1}{R}{R}`.
+const S_SPELL_1RR: u16 = 27;
 /// `{W}`, tap two untapped permanents: nothing.
 const S_SPELL_TAP: u16 = 9;
 const TAPS_TWO: [Casting; 1] = [Casting {
@@ -129,12 +133,13 @@ impl YieldBook {
 impl Program for YieldBook {
     fn face(&self, card: u16, _face: u8) -> Face {
         let (types, pt) = match card {
-            S_SPELL_2W..=S_SPELL_1 | S_SPELL_MODAL | S_SPELL_TAP => (types::INSTANT, 0),
+            S_SPELL_2W..=S_SPELL_1 | S_SPELL_1RR | S_SPELL_MODAL | S_SPELL_TAP => {
+                (types::INSTANT, 0)
+            }
             S_POWER_G => (types::CREATURE, 2),
             S_CREATURE | S_SAC_NOTAP => (types::CREATURE, 1),
-            S_LAND_W | S_LAND_G | S_RIDER_CC | S_RIDER_FLEX | S_RIDER_UB | S_COUNTED_G => {
-                (types::LAND, 0)
-            }
+            S_LAND_W | S_LAND_G | S_FILTER_R | S_RIDER_CC | S_RIDER_FLEX | S_RIDER_UB
+            | S_COUNTED_G => (types::LAND, 0),
             _ => (types::ARTIFACT, 0),
         };
         Face {
@@ -154,6 +159,7 @@ impl Program for YieldBook {
             S_SPELL_1G => [0, 0, 0, 0, 1, 0, 0, 1],
             S_SPELL_UB => [0, 1, 1, 0, 0, 0, 0, 0],
             S_SPELL_1 => [0, 0, 0, 0, 0, 0, 0, 1],
+            S_SPELL_1RR => [0, 0, 0, 2, 0, 0, 0, 1],
             S_SPELL_MODAL => [0; 8],
             _ => return None,
         };
@@ -195,6 +201,10 @@ impl Program for YieldBook {
         let r = 0x5000 + 4 * card + u16::from(i);
         Some(match (card, i) {
             (S_LAND_W, 0) => mana_ab(&self.add_ops, &[W_1], &[], true, r),
+            (S_FILTER_R, 0) => Ability {
+                cost: [0, 0, 0, 0, 0, 0, 0, 1],
+                ..mana_ab(&self.add_ops, &[RED_1], &[], true, r)
+            },
             (S_LAND_G, 0) => mana_ab(&self.add_ops, &[GREEN_1], &[], true, r),
             (S_RIDER_CC, 0) => mana_ab(&self.dmg_ops, &[C_2], &[], true, r),
             (S_RIDER_FLEX, 0) => mana_ab(&self.life_ops, &[W_1], &[], true, r),
@@ -356,4 +366,26 @@ fn a_tap_cost_leaves_out_what_the_mana_taps() {
     let lands = [300, 301, 302, 303].map(|at| (at, S_LAND_W));
     assert_eq!(picks(&lands[..3]), (0, 3));
     assert_eq!(picks(&lands), (2, 3));
+}
+
+/// CR 601.2g, 605.1a: each filter's `{1}` is paid by its own plain land, so the unit
+/// one filter makes is not spent on the other's cost. The search tried only the
+/// pool's mana for the second cost and found no way to pay `{1}{R}{R}`.
+#[test]
+fn two_filters_each_paid_by_a_land_pay_two_red_without_fallback() {
+    let board = [
+        (300, S_FILTER_R),
+        (301, S_FILTER_R),
+        (302, S_LAND_W),
+        (303, S_LAND_W),
+        (304, S_LAND_W),
+    ];
+    let res = run_yield(S_SPELL_1RR, &board);
+    assert!(!res.stopped, "{}", res.trace);
+    assert!(
+        !res.trace.contains("mana plan fallback"),
+        "expected clean plan without fallback:\n{}",
+        res.trace
+    );
+    assert_eq!(res.tapped, [true; 5], "{}", res.trace);
 }

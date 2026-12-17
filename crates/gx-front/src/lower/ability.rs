@@ -714,8 +714,9 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
 /// An activated ability's cost, limits and body; a "could produce" mana body
 /// gates it (CR 106.7, 602.5b).
 fn activated(x: &Value) -> Result<Ability, Refusal> {
-    let mut limits = limits(x.get("limits"))?;
-    let cost = cost(field(x, "cost"))?;
+    let (mut limits, red) = super::lanes::m1_t2::activated_limits(x.get("limits"))?;
+    let mut cost = cost(field(x, "cost"))?;
+    cost.parts.extend(red);
     let scope = super::mana::could_scope();
     let body = match super::modal::trigger(x) {
         Some(modal) => modal?,

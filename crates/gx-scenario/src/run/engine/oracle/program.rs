@@ -391,6 +391,7 @@ impl Program for OracleBook {
         fn subtype_name(&self, id: u16) -> Option<&str>;
         fn has_statics(&self) -> bool;
         fn statics_off_field(&self) -> Option<&[u64]>;
+        fn card_masks(&self) -> Option<gx_view::ce::part::CardMasks<'_>>;
         fn meld_pair(&self, card: u16) -> Option<(u16, u16)>;
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;

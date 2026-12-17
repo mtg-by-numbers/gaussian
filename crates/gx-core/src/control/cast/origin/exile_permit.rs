@@ -453,7 +453,7 @@ pub(super) fn push<
     let castable = super::printed_testable(cx, seat, (slot, card), &spell, memo, true, 0)
         .unwrap_or(false)
         || (prog.has_casting()
-            && super::alt_cast::alt_castable(cx, seat, slot, (card, true), 0, memo)
+            && super::alt_cast::alt_castable(cx, seat, slot, (card, true), 0, memo, false)
                 .unwrap_or(false));
     if !castable {
         return true;

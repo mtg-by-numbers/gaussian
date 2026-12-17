@@ -1,0 +1,90 @@
+//! Tests for `gx_train::mlp3` float and exact-integer QAT forward passes.
+
+gx_alloc::install!();
+
+use core::f64::consts::LN_2;
+
+use gx_encode::rows::ROWS_4;
+use gx_infer::kit::fixed;
+use gx_infer::mlp3::{Cfg, EDGE_DISABLED};
+use gx_infer::model::{Out, POT, Scratch};
+use gx_simd::Level;
+use gx_train::mlp3::{
+    Mlp3Input, Mlp3Loss, Mlp3Params, Mlp3Quant, Mlp3Target, Mlp3TrainCfg, Mlp3Work, export_gxnet2,
+    forward, load,
+};
+
+fn init_cfg(edge_shift: u8, opt_shift: u8, (cards, opts): (u32, u32), seed: u64) -> Mlp3Params {
+    let cfg = Cfg { d_obj: 8, d_hid: 16, d_opt: 8, d_pol: 8, pool_shift: 2, edge_shift, ctx_shift: 2, opt_shift, cards, opts };
+    let mut p = Mlp3Params::init(cfg, seed).expect("init");
+    let l = p.layout;
+    for (sp, mul, md) in [(l.card_table, 37, 19), (l.opt_table, 29, 17)] {
+        for (i, v) in p.slice_mut(sp).iter_mut().enumerate() {
+            *v = (((i * mul) % md) as f32 - (md / 2) as f32) * 0.04;
+        }
+    }
+    p
+}
+
+#[test]
+fn qat_forward_matches_infer_across_modes_and_tables() {
+    let q16_to_nat = (LN_2 / 65_536.0) as f32;
+    let mut w = Mlp3Work::default();
+    let cases = [
+        (0, 0, (0, 0), true, 11),
+        (0, 0, (0, 0), false, 12),
+        (2, 2, (0, 0), true, 13),
+        (EDGE_DISABLED, 0, (0, 0), true, 14),
+        (0, 0, (64, 64), false, 15),
+        (EDGE_DISABLED, 1, (64, 64), false, 16),
+    ];
+    for (es, os, tbl, without_facts, seed) in cases {
+        let p = init_cfg(es, os, tbl, seed);
+        let (cfg, q) = (p.layout.cfg, Mlp3Quant::new(&p).expect("quant"));
+        let bytes = export_gxnet2(&p, "mlp3-fwd-test", 4, without_facts).expect("export");
+        let model = load(&bytes, Level::SCALAR).expect("load");
+        let info = model.info();
+        let (mut sc, mut cells) = (Scratch::new(info), vec![0i32; info.out_cells()]);
+        let tc = Mlp3TrainCfg { model: cfg, without_facts, quant: true, ..Mlp3TrainCfg::default() };
+        for sample in 0..4 {
+            let owned = fixed(cfg.schema(), sample);
+            let obs = owned.obs();
+            cells.fill(0);
+            model.eval(&obs, info.all(), &mut sc, &mut Out { cells: &mut cells }).expect("infer");
+            let x = Mlp3Input::new(&obs, 4, None, cfg.keyed()).expect("input");
+            let t = Mlp3Target::default();
+            let loss = forward(Level::SCALAR, &tc, (&p, Some(&q)), (&x, &t), &mut w).expect("qat");
+            assert_eq!(loss, Mlp3Loss::default());
+            for (r, (&pq, &cell)) in w.val_probs.iter().zip(&cells[info.offset(0)..][..x.seats]).enumerate() {
+                let pi = cell as f32 / POT as f32;
+                assert!((pq - pi).abs() < 2e-3, "sample {sample} seat {r}: qat={pq} infer={pi}");
+            }
+            for (j, (&lq, &cell)) in w.pol_logits.iter().zip(&cells[info.offset(1)..][..x.opts]).enumerate() {
+                let li = cell as f32 * q16_to_nat;
+                assert!((lq - li).abs() < 2e-4, "sample {sample} opt {j}: qat={lq} infer={li}");
+            }
+        }
+    }
+}
+
+#[test]
+fn float_forward_losses_masking_and_empty_board() {
+    let p = init_cfg(0, 0, (64, 64), 77);
+    let tc = Mlp3TrainCfg { model: p.layout.cfg, val_w: 0.5, pol_w: 1.0, val_smooth: 0.1, ..Mlp3TrainCfg::default() };
+    let owned = fixed(&ROWS_4, 0);
+    let mut x = Mlp3Input::new(&owned.obs(), 4, None, true).expect("input");
+    let mut w = Mlp3Work::default();
+    let (vt, pt, mut mask) = ([0.5, 0.25, 0.15, 0.10], vec![0.6; x.opts], vec![true; x.opts]);
+    if x.opts > 1 {
+        mask[x.opts - 1] = false;
+    }
+    let t = Mlp3Target { value: &vt[..x.seats], policy: &pt, policy_mask: &mask };
+    let l1 = forward(Level::SCALAR, &tc, (&p, None), (&x, &t), &mut w).expect("float fwd");
+    assert!(l1.value.is_finite() && l1.value > 0.0 && l1.policy.is_finite() && l1.policy > 0.0);
+    assert!(l1.total(&tc).is_finite() && (x.opts <= 1 || w.pol_probs[x.opts - 1] == 0.0));
+    x.objs = 0;
+    let z = vec![0.0; x.seats];
+    let t0 = Mlp3Target { value: &z, policy: &[], policy_mask: &[] };
+    let l0 = forward(Level::SCALAR, &tc, (&p, None), (&x, &t0), &mut w).expect("empty board");
+    assert!(l0.value.is_finite() && l0.value > 0.0 && l0.policy == 0.0);
+}

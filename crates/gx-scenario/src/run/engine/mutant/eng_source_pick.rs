@@ -9,8 +9,9 @@ group! {
     /// The pick offers only permanents: a spell on the stack and an object of
     /// the command zone are no choice of a source (CR 120.7, 609.7a).
     SourcePickBattlefieldOnly,
-    /// The pick leaves out an object an ability on the stack refers to that
-    /// has left its zone (CR 609.7a).
+    /// The pick leaves out an object an object on the stack refers to (a
+    /// departed source, a target) or a waiting shield or delayed trigger names
+    /// (CR 609.7a).
     SourcePickIgnoresStackRefs,
 }
 
@@ -37,7 +38,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SourcePickIgnoresStackRefs,
         &["609.7a"],
-        &["a-real-source-pick-offers-a-sacrificed-object-its-ability-on-the-stack-refers-to"],
+        &[
+            "a-real-source-pick-offers-a-sacrificed-object-its-ability-on-the-stack-refers-to",
+            "a-source-pick-offers-a-card-a-stack-ability-targets",
+            "a-source-pick-offers-an-object-a-waiting-shield-names",
+        ],
     ),
 ];
 

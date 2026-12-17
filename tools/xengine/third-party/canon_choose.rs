@@ -14,6 +14,25 @@ use crate::trace::ExceptionClass;
 const GRANTED: u8 = 128;
 
 impl Canon {
+    /// Whether the seat can pay the spell `source`'s cost with the splice costs of `chosen` and of `card` added
+    /// (CR 702.47a, 601.2f-h). A cost the glue does not follow (an `{X}`, a change of the cost) counts as payable.
+    fn splice_payable(&mut self, game: &Game, me: PlayerId, source: ObjectId, chosen: &[ObjectId], card: ObjectId) -> bool {
+        let def = game.cards.get(game.state.obj(source).card);
+        let changed = !def.own_cost_changes.is_empty()
+            || game.state.zone(Zone::BATTLEFIELD).iter().any(|&c| !game.cards.get(game.state.obj(c).card).cost_changes.is_empty());
+        if def.cost.x != 0 || changed {
+            return true;
+        }
+        let mut total = def.cost;
+        for &c in chosen.iter().chain([&card]) {
+            match game.cards.get(game.state.obj(c).card).splice {
+                Some(s) => total = total.plus(&s),
+                None => return true,
+            }
+        }
+        self.total_payable(game, me, &total)
+    }
+
     /// A choice of cards as gaussian's pick list: one `PICK` decision per card, its options every card that
     /// may be added now (the engine's own rule says which) and `DONE` once the cards chosen are an answer;
     /// it ends at `DONE` or when nothing more may be added. `None` (an `X` written) when the list can
@@ -29,7 +48,8 @@ impl Canon {
         let untaps = matches!(&request.kind, RequestKind::ChooseCards { purpose, .. } if format!("{purpose:?}") == "Untap");
         // A pick that must take every candidate has one outcome: no decision (grain rule 3): "each player sacrifices N"
         // with N on the battlefield, a cost that taps or sacrifices the only two.
-        if !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapForPower { .. })
+        if !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapToReduce { .. })
+            && power_goal(request).is_none()
             && let Some(all) = forced_pick(game, request)
         {
             // All of them, but their owner orders what goes on a library (CR 401.4).
@@ -37,28 +57,44 @@ impl Canon {
         }
         let mut chosen: Vec<ObjectId> = Vec::new();
         loop {
-            let (cards, addable, complete): (Vec<ObjectId>, Vec<bool>, bool) = match &request.kind {
-                RequestKind::DiscardToHandSize { count, hand } => {
+            // Creatures tapped for their power: crew and saddle's total (partner B's choice of cards whose goal is power), or
+            // harmonize's one creature, which takes nothing off unless chosen (CR 702.122a, 702.171a, 702.180a).
+            let tapped_for_power = match &request.kind {
+                RequestKind::TapToReduce { cards, powers, .. } => Some((cards, powers.clone(), 0)),
+                _ => power_goal(request),
+            };
+            let (cards, addable, complete): (Vec<ObjectId>, Vec<bool>, bool) = match (&request.kind, tapped_for_power) {
+                (RequestKind::DiscardToHandSize { count, hand }, _) => {
                     let room = chosen.len() < *count as usize;
                     (hand.clone(), hand.iter().map(|c| room && !chosen.contains(c)).collect(), !room)
                 }
-                RequestKind::TapForPower { cards, powers, minimum, .. } => {
-                    let powers: Vec<i32> = powers.iter().map(|&p| i32::from(p)).collect();
+                (_, Some((cards, powers, minimum))) => {
                     let picked: Vec<usize> = chosen.iter().filter_map(|c| cards.iter().position(|x| x == c)).collect();
                     let total: i32 = picked.iter().map(|&i| powers[i]).sum();
                     // While every creature that helps is needed there is no choice.
                     let left: Vec<i32> = powers.iter().enumerate().map(|(i, &p)| if picked.contains(&i) { 0 } else { p.max(0) }).collect();
-                    if let Some(needed) = needed_power(&left, i32::from(*minimum) - total) {
+                    if let Some(needed) = needed_power(&left, minimum - total) {
                         chosen.extend(needed.into_iter().map(|i| cards[i]));
                         continue;
                     }
-                    let (addable, complete) = power_picks(&powers, &picked, i32::from(*minimum));
+                    let (addable, complete) = power_picks(&powers, &picked, minimum);
                     (cards.clone(), addable, complete)
                 }
                 _ => {
                     let (cards, v) = selection_verdict(game, request, &chosen)?;
                     let add: Vec<bool> = (0..cards.len()).map(|i| v.addable.get(i)).collect();
-                    let tapped: Vec<bool> = cards.iter().zip(&add).map(|(&c, &a)| a && (!untaps || game.state.obj(c).tapped)).collect();
+                    let mut tapped: Vec<bool> = cards.iter().zip(&add).map(|(&c, &a)| a && (!untaps || game.state.obj(c).tapped)).collect();
+                    // A splice card whose cost the spell's total cost could not pay with it is not offered (CR 702.47a, 601.2f-h),
+                    // as gaussian lists it (`control/cast/splice.rs`): with none left, no decision.
+                    if let RequestKind::ChooseCards { source, purpose: Purpose::Splice, .. } = &request.kind {
+                        let before = tapped.iter().filter(|&&t| t).count();
+                        for (i, &c) in cards.iter().enumerate() {
+                            tapped[i] = tapped[i] && self.splice_payable(game, me, *source, &chosen, c);
+                        }
+                        if before > 0 && !tapped.contains(&true) {
+                            self.sess.elided += 1;
+                        }
+                    }
                     (cards, if v.complete || tapped.contains(&true) { tapped } else { add }, v.complete)
                 }
             };
@@ -236,12 +272,12 @@ impl Canon {
         Answer::Order(placed)
     }
 
-    /// Which of several replacement or prevention effects applies first (CR 616.1), as gaussian's `REPLACE`: one option
-    /// per effect, its source in `a` and the affected object in `b` (the asked player where the event is about none;
-    /// `canon.rs` "Replacement order"). Partner B asks it of the affected player; it was answered natively, off the record.
+    /// Which of several replacement or prevention effects applies first (CR 616.1, 614.1, 702.52a), as gaussian's
+    /// `REPLACE`: one option per effect, its source in `a` and the affected object in `b` (the asked player where the
+    /// event is about none; `canon.rs` "Replacement order"), plus `DONE` when every listed effect is optional.
     /// Effects gaussian leaves unasked ([`crate::canon_glue::alike`]) are not asked here either (the first applies); a
     /// set of identical effects partner B shows as one option, where gaussian would list each, stops the game.
-    pub(crate) fn replacement(&mut self, game: &Game, me: PlayerId, sources: &[ObjectId], hints: &[std::borrow::Cow<'static, str>], subject: Option<ObjectId>) -> Answer {
+    pub(crate) fn replacement(&mut self, game: &Game, request: &Request, me: PlayerId, sources: &[ObjectId], hints: &[std::borrow::Cow<'static, str>], subject: Option<ObjectId>) -> Answer {
         if crate::canon_glue::alike(game, sources, hints, subject) {
             return Answer::Index(0);
         }
@@ -249,12 +285,58 @@ impl Canon {
             self.sess.exception(ExceptionClass::Unencodable, "replacement order: equal effects shown as one");
             return Answer::Index(0);
         }
+        let optional: Vec<bool> = sources.iter().enumerate().map(|(i, &s)| replacement_is_optional(game, request, me, i, s)).collect();
+        let all_optional = !optional.is_empty() && optional.iter().all(|&o| o);
         self.follow(game);
         let b = subject.map_or(seat_ref(me.0), |s| self.r(Some(s)));
-        let recs: Vec<OptRec> =
-            sources.iter().map(|&s| OptRec { kind: act::REPLACE, source: self.r(Some(s)), target: b, owner: owner_of(game, s), ..OptRec::default() }).collect();
-        let i = self.sess.decide(me.0, kind::REPLACE, 0, &recs, &at(game)).unwrap_or(0);
-        Answer::Index(i as u8)
+        let recs = self.card_refs(game, sources);
+        match decide_replace(&mut self.sess, me.0, &recs, b, all_optional, &at(game)) {
+            Some(i) => {
+                if optional[i] {
+                    self.pending_replace = Some(PendingReplace::Apply { seat: me.0, source: sources[i] });
+                }
+                Answer::Index(i as u8)
+            }
+            None => {
+                self.pending_replace = Some(PendingReplace::Decline { seat: me.0, remaining: sources.to_vec() });
+                Answer::Index(0)
+            }
+        }
+    }
+
+    /// A lone optional draw replacement (dredge, CR 702.52a; "if you would draw a card, you may ... instead",
+    /// CR 614.1, 121.6), as gaussian's `REPLACE` / `DONE` (`decide_replace`): `source` in `a`, drawing seat `me` in `b`.
+    /// `None` when `request` is not an optional draw replacement so ordinary `May` handling runs.
+    pub(crate) fn optional_draw_replace(&mut self, game: &Game, request: &Request, me: PlayerId, source: ObjectId) -> Option<Answer> {
+        let card = game.cards.get(game.state.obj(source).card);
+        let text_match = is_optional_draw_replacement(card.text) || card.replacements.iter().any(|r| r.optional.is_some());
+        if !text_match && !game.state.zone(Zone::graveyard(me)).contains(&source) {
+            return None;
+        }
+        let top = game.state.library_cards(me).next();
+        let mut decline = game.clone();
+        decline.answer(request.id, me, Answer::No).ok()?;
+        let draws_on_no = match top {
+            Some(t) => decline.state.zone(Zone::hand(me)).contains(&follow_obj(&decline, t)),
+            None => decline.pending().is_none(),
+        };
+        if !draws_on_no {
+            return None;
+        }
+        let mut accept = game.clone();
+        accept.answer(request.id, me, Answer::Yes).ok()?;
+        if top.is_some_and(|t| accept.state.zone(Zone::hand(me)).contains(&follow_obj(&accept, t))) {
+            return None;
+        }
+        if !text_match
+            && !(accept.state.zone(Zone::hand(me)).contains(&follow_obj(&accept, source))
+                && accept.state.library_cards(me).count() < game.state.library_cards(me).count())
+        {
+            return None;
+        }
+        self.follow(game);
+        let cand = [(self.r(Some(source)), owner_of(game, source))];
+        Some(if decide_replace(&mut self.sess, me.0, &cand, seat_ref(me.0), true, &at(game)).is_some() { Answer::Yes } else { Answer::No })
     }
 
     /// Whose damage a prevention shield prevents (CR 615.7), as gaussian asks it (`canon.rs` "Replacement order"): one
@@ -303,6 +385,14 @@ impl Canon {
         let recs = [OptRec::new(act::YES), OptRec::new(act::NO)];
         let i = self.sess.decide(me.0, kind::CHOOSE, purpose, &recs, &at(game)).unwrap_or(0);
         Some(if recs[i].kind == act::YES { Answer::Yes } else { Answer::No })
+    }
+
+    /// A "you may" whose subject is the one object `subject` it would move (CR 608.2d, 601.2), as gaussian's pick list of
+    /// that object (ref and owner) and `DONE` (`decide_may_object`); `DONE` answers no.
+    pub(crate) fn may_object(&mut self, game: &Game, me: PlayerId, subject: ObjectId) -> Answer {
+        self.follow(game);
+        let at_subject = (self.r(Some(subject)), owner_of(game, subject));
+        if decide_may_object(&mut self.sess, me.0, at_subject, &at(game)) { Answer::Yes } else { Answer::No }
     }
 
     /// One chosen colour (CR 105.1) as gaussian's `CHOOSE` of `MODE` options: W U B R G (`0..=4`) for colour
@@ -585,47 +675,34 @@ impl Canon {
         Some(OptRec { kind: act::ASSIGN, target, owner, ..OptRec::default() })
     }
 
-    /// A blocked attacker's combat damage (CR 510.1c) as the contract's `DIVISION`: one `ASSIGN` decision per
-    /// point, attacker by attacker in ascending ref, its options the attacker's blockers (ref in `b`, owner in
-    /// `flags`) with no lethal floor; a trampler's defender (CR 702.19b) is offered once every blocker holds its
-    /// lethal damage from the earlier points. `None` (native) for banding (CR 702.22j) or a recipient with no ref.
+    /// Combat damage division (CR 510.1c, 510.1d, 702.19b, 702.22j, 702.22k) as the contract's `DIVISION`: one
+    /// `ASSIGN` decision per point to `me` (the seat partner B asks, including banding overrides), source by source
+    /// in ascending ref, its options the recipient creatures (ref in `b`, owner in `flags`) with no lethal floor; a
+    /// trampler's defender (CR 702.19b) is offered once every blocker holds its lethal damage from the earlier
+    /// points. `None` (native) only for a defender recipient with no ref.
     pub(crate) fn combat_damage(&mut self, game: &Game, me: PlayerId, divisions: &[DamageDivision]) -> Option<Answer> {
-        if divisions.iter().any(|d| d.banding) {
-            return None;
-        }
         self.follow(game);
         let at = at(game);
-        let mut order: Vec<(u16, usize)> = divisions.iter().enumerate().map(|(i, d)| (self.r(Some(d.source)), i)).collect();
-        order.sort_unstable();
         // A trampler's defender with no ref is checked before any point is posed.
-        let mut walkers = Vec::with_capacity(divisions.len());
+        let mut divs = Vec::with_capacity(divisions.len());
         for d in divisions {
-            walkers.push(if d.may_assign_to_defender { Some(self.defender_rec(game, &d.defender)?) } else { None });
+            let defender = if d.may_assign_to_defender { Some(self.defender_rec(game, &d.defender)?) } else { None };
+            let creatures = d
+                .creatures
+                .iter()
+                .enumerate()
+                .map(|(i, &c)| (self.r(Some(c)), owner_of(game, c), d.lethal.get(i).copied().unwrap_or(0)))
+                .collect();
+            divs.push(CombatDivision { source: self.r(Some(d.source)), damage: u32::from(d.damage), creatures, defender });
         }
         let mut shares = Vec::new();
-        for &(_, di) in &order {
+        for (di, got, def_share) in divide_combat_damage(&mut self.sess, me.0, &divs, &at) {
             let d = &divisions[di];
-            let mut recs: Vec<OptRec> = Vec::with_capacity(d.creatures.len() + 1);
-            for &c in &d.creatures {
-                recs.push(OptRec { kind: act::ASSIGN, target: self.r(Some(c)), owner: owner_of(game, c), ..OptRec::default() });
-            }
-            let walker = walkers[di];
-            let mut got = vec![0u32; d.creatures.len() + 1];
-            for _ in 0..d.damage {
-                let lethal_held = d.creatures.iter().enumerate().all(|(i, _)| got[i] >= d.lethal.get(i).copied().unwrap_or(0));
-                let mut offered = recs.clone();
-                if lethal_held && let Some(w) = walker {
-                    offered.push(w);
-                }
-                // Nothing to divide among (no live blocker, no defender): the engine's own amounts stand.
-                let Some(i) = self.sess.decide(me.0, kind::DIVISION, 0, &offered, &at) else { break };
-                got[i] += 1;
-            }
             for (i, &c) in d.creatures.iter().enumerate() {
                 shares.push((d.source, Some(c), got[i]));
             }
-            if got[d.creatures.len()] > 0 {
-                shares.push((d.source, None, got[d.creatures.len()]));
+            if def_share > 0 {
+                shares.push((d.source, None, def_share));
             }
         }
         Some(Answer::Shares(shares))
@@ -658,6 +735,26 @@ fn shield_damage(game: &Game, request: &Request, by: ObjectId, cards: &[ObjectId
             .sum()
     };
     Some(cards.iter().map(|&c| dealt(c)).collect())
+}
+
+/// Follows `id` through zone-change object links (`Object::became`, CR 400.7) to its current id in `game`.
+fn follow_obj(game: &Game, mut id: ObjectId) -> ObjectId {
+    while let Some(next) = game.state.objects.get(id.index()).and_then(|o| o.became) {
+        if next == id {
+            break;
+        }
+        id = next;
+    }
+    id
+}
+
+/// Whether option `idx` (`source`) of a `ChooseReplacement` request is optional (CR 614.1):
+/// selecting it leaves game state unchanged and immediately poses `May` for `source` to `me`.
+fn replacement_is_optional(game: &Game, request: &Request, me: PlayerId, idx: usize, source: ObjectId) -> bool {
+    let mut probe = game.clone();
+    probe.answer(request.id, me, Answer::Index(idx as u8)).is_ok()
+        && !state_mutated(game, &probe)
+        && matches!(probe.pending(), Some(r) if r.player == me && matches!(&r.kind, RequestKind::May { source: s, .. } if *s == source))
 }
 
 /// Answers the pending request of `me`; whether the engine took it.
@@ -728,5 +825,17 @@ fn color_index(c: Color) -> u16 {
         Color::Black => 2,
         Color::Red => 3,
         Color::Green => 4,
+    }
+}
+
+/// A choice of creatures to tap with total power N or more (crew, saddle, teamwork; CR 702.122a, 702.171a): partner B asks it as a
+/// choice of cards whose goal is a total of power. The cards, each one's power and N.
+pub(crate) fn power_goal(request: &Request) -> Option<(&Vec<ObjectId>, Vec<i32>, i32)> {
+    match &request.kind {
+        RequestKind::ChooseCards { cards, rule, .. } => {
+            let goal = rule.goal.as_ref().filter(|g| g.of == "power")?;
+            Some((cards, goal.worth.clone(), i32::try_from(goal.least).unwrap_or(i32::MAX)))
+        }
+        _ => None,
     }
 }

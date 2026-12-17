@@ -482,7 +482,7 @@ pub fn format_policy_tsv() -> String {
          # Columns: policy reset seed seat k turn step active stack_empty live commanders kind purpose options expected\n",
     );
     let mut fixed = CanonFixed::new();
-    let mut rand = CanonRandom;
+    let mut rand = CanonRandom::new();
     for row in rows {
         let got = match row.policy {
             "fixed" => {

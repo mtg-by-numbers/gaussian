@@ -7,13 +7,14 @@ use gx_state::event::emit::enter_face;
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, Cause};
+use gx_state::zone::{self, Cause, ZoneClass};
 use gx_view::ce::part::{copy_val, level_src};
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, PullCx, Source, ViewId};
+use gx_view::repl_index;
 
 use super::{chapter, chosen, enter_face_of, grant, insert};
-use crate::replace::{ReplError, Rows};
+use crate::replace::{ReplError, Rows, probe};
 
 /// The owner/controller seat of a `Cause::Create` `ZoneMove` row: `ev.seat()`
 /// when `CREATE_PATCH` places the patch id in `ev.b`'s high byte (CR 707.9b),
@@ -34,6 +35,59 @@ pub(crate) fn create_patch(ev: &Event) -> u8 {
     } else {
         0
     }
+}
+
+/// The seat that puts the counters an entry stages (CR 122.6, 122.6a): the
+/// controller the object enters under, read from its slot before the move
+/// folds — the resolving spell's controller from the stack, the creator for a
+/// `Cause::Create` token, else the card's owner (CR 110.2a, 608.3, 707.2).
+#[inline]
+pub(super) fn entry_seat<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    si: usize,
+    ev: &Event,
+) -> u8 {
+    if ev.cause == Cause::Create as u8 {
+        let ctl = create_owner(ev);
+        return prog.entry_counter_seat(ctl, ctl);
+    }
+    let r = g.regions();
+    let (ctl, owner) = r.slots.get(si).map_or((0, 0), |s| {
+        let stack = s.zone == zone::stack(r.n);
+        (if stack { s.controller() } else { s.owner() }, s.owner())
+    });
+    prog.entry_counter_seat(ctl, owner)
+}
+
+/// Whether `rows` stages a layer-6 `Op::RemoveAll` `CeAdd` scoped to `me` in
+/// the same batch (CR 611.2e, 613.1f, 614.12).
+#[inline]
+pub(super) fn staged_remove_all(
+    prog: &dyn Program,
+    rows: &[Event],
+    payload: &[u16],
+    me: u32,
+) -> bool {
+    !payload.is_empty() && staged_remove_all_slow(prog, rows, payload, me)
+}
+
+#[cold]
+#[inline(never)]
+fn staged_remove_all_slow(prog: &dyn Program, rows: &[Event], payload: &[u16], me: u32) -> bool {
+    use gx_view::ce::part::{Op, layer};
+    rows.iter().any(|r| {
+        r.kind == K::CeAdd as u8
+            && payload
+                .get(r.a as usize..)
+                .and_then(gx_state::event::emit::record_from_words)
+                .is_some_and(|rec| {
+                    rec.scope == me
+                        && (rec.part..rec.part.saturating_add(gx_view::ce::RECORD_PARTS))
+                            .map_while(|i| prog.part(rec.routine, i))
+                            .any(|p| p.op == Op::RemoveAll && p.layer == layer::L6)
+                })
+    })
 }
 
 /// The entry of `(card, face)`, if non-empty and active at Class level 1
@@ -149,7 +203,7 @@ pub(super) fn entering_move<G: EmitStore + ?Sized>(
 /// Whether the entry `e` of the object in slot `si` moved by `ev` enters
 /// tapped (CR 614.1d, 614.1c, 614.12, 707.2): always, or when its condition
 /// holds ([`holds`]).
-fn tapped<G: EmitStore + Source>(
+fn tapped<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -171,7 +225,7 @@ where
 /// zone it comes from, read as it would enter (CR 614.12, 110.2a, 400.6): for
 /// a `Cause::Create` the slot is still free, so the controller is
 /// `(ev.b >> 24) as u8`.
-fn entering_ctl<G: EmitStore>(g: &mut G, (si, ev): (usize, &Event)) -> (u8, u32) {
+fn entering_ctl<G: EmitStore + ?Sized>(g: &mut G, (si, ev): (usize, &Event)) -> (u8, u32) {
     let create = ev.cause == Cause::Create as u8;
     let ctl = if create {
         super::create_owner(ev)
@@ -193,7 +247,7 @@ fn entering_ctl<G: EmitStore>(g: &mut G, (si, ev): (usize, &Event)) -> (u8, u32)
 /// `ev`, read as it would enter (CR 614.12): for the controller it will
 /// have, `chars` pulled first. For `Cause::Create`, the slot is still free so
 /// the entering controller comes from `(ev.b >> 24) as u8`.
-fn holds<G: EmitStore + Source>(
+fn holds<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -219,7 +273,7 @@ pub(super) fn apply_own<G: EmitStore + Source>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
-    acc: &mut grant::Counters,
+    (acc, defer): &mut (&mut grant::Counters, &mut Option<bool>),
     (i, mut at, si, me, ev, e): (usize, usize, usize, u32, &Event, &Entry),
 ) -> Result<(usize, bool), ReplError>
 where
@@ -241,13 +295,6 @@ where
         let (ctl, from) = entering_ctl(g, (si, ev));
         reveal = crate::trigger::cond::first_match(g, &*d, pcx.prog, &e.reveal, (ctl, from));
         tap = reveal.is_none();
-    }
-    if tap && let Some(r) = rows.ev.get_mut(i) {
-        if create {
-            *r = r.with_flags(r.flags() | enter_face::CREATE_TAPPED);
-        } else {
-            r.b |= enter_face::TAPPED;
-        }
     }
     let mut chose = false;
     if let Some(card) = reveal {
@@ -313,17 +360,65 @@ where
     }
     let (more, picks) = pick_marks(rows, acc, (at, ev.batch, me), e)?;
     (at, chose) = (more, chose || picks);
-    // CR 107.3m: X is the X its spell was cast with, 0 otherwise.
-    let x = if create {
+    stage_own_mods((g, d, pcx), rows, (acc, defer), (i, si, ev, e, tap))?;
+    Ok((at, chose))
+}
+
+/// Applies or defers an entering permanent's own tap/counter modifiers (CR 614.1c, 616.1e).
+fn stage_own_mods<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &mut Rows<'_>,
+    (acc, defer): (&mut grant::Counters, &mut Option<bool>),
+    (i, si, ev, e, tap): (usize, usize, &Event, &Entry, bool),
+) -> Result<(), ReplError>
+where
+    G::Derived: Buffer,
+{
+    if ev.cause == Cause::Create as u8 {
+        if tap && let Some(r) = rows.ev.get_mut(i) {
+            *r = r.with_flags(r.flags() | enter_face::CREATE_TAPPED);
+        }
+        return collect_own_counters((g, d, pcx), (si, ev, e), acc);
+    }
+    let mut own_acc: grant::Counters = [(0, 0); grant::KINDS];
+    collect_own_counters((g, d, pcx), (si, ev, e), &mut own_acc)?;
+    if !tap && own_acc[0].1 == 0 {
+        return Ok(());
+    }
+    let d0 = match *defer {
+        Some(v) => v,
+        None => *defer.insert(should_defer_own((g, d, pcx), rows.rows(), i)?),
+    };
+    if d0 {
+        rows.result |= crate::replace::result::OWN_DEFERRED;
+        return Ok(());
+    }
+    if tap && let Some(r) = rows.ev.get_mut(i) {
+        r.b |= enter_face::TAPPED;
+    }
+    for (id, n) in own_acc.into_iter().take_while(|p| p.1 != 0) {
+        grant::add_counter(acc, id, n)?;
+    }
+    Ok(())
+}
+
+/// Adds an entering permanent's own fixed, X, conditional, and counted counters
+/// into `acc` (CR 107.3m, 122.6, 614.1c, 614.12).
+fn collect_own_counters<G: EmitStore + Source + ?Sized>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    (si, ev, e): (usize, &Event, &Entry),
+    acc: &mut grant::Counters,
+) -> Result<(), ReplError>
+where
+    G::Derived: Buffer,
+{
+    let x = if ev.cause == Cause::Create as u8 {
         0
     } else {
         u8::try_from(g.regions().slots.get(si).map_or(0, |s| s.cast_x)).unwrap_or(u8::MAX)
     };
     for k in 0..2 {
         if let Some((id, n)) = e.counter(k, x) {
-            // CR 608.2c, 614.12: a conditional pair 1 ("if it was kicked, it
-            // enters with two +1/+1 counters") is added only when its test
-            // holds as it would enter.
             if k == 1
                 && e.pair1_if.kind != gx_prog::spell::cond::NONE
                 && !gx_state::mutant::on("enter-pair1-if-ignored")
@@ -334,7 +429,134 @@ where
             grant::add_counter(acc, id, u16::from(n))?;
         }
     }
-    Ok((at, chose))
+    if let Some(c) = e.counted() {
+        let n = super::counted_amount(g, d, pcx, c, (si, ev))?;
+        grant::add_counter(acc, e.counters[0].0, n)?;
+    }
+    Ok(())
+}
+
+/// Whether any non-`Create` entering move in `rs[from..]` meets an entering replacement
+/// (CR 614.1c, 614.12, 616.1e); when false, own modifiers stay inline so phase 1 pays nothing.
+#[cold]
+#[inline(never)]
+fn should_defer_own<G: EmitStore + Source>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rs: &[Event],
+    from: usize,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let mask = K::ZoneMove.mask();
+    if gx_state::mutant::on("own-entry-not-616-candidate")
+        || repl_index::may_hear(&*g, &mut *d, pcx.prog).is_some_and(|k| k & mask == 0)
+    {
+        return Ok(false);
+    }
+    repl_index::refresh_only(&*g, &mut *d, &pcx.prog, &mut pcx.work).map_err(ReplError::Derive)?;
+    let dv: &G::Derived = &*d;
+    let idx = repl_index::read(dv).map_err(ReplError::Derive)?;
+    let (ch, bf) = (dv.view(), zone::battlefield(g.regions().n));
+    Ok(idx.kinds() & mask != 0
+        && idx.zq() & ZoneClass::Enter.bit() != 0
+        && rs.get(from..).unwrap_or(&[]).iter().any(|ev| {
+            ev.kind == K::ZoneMove as u8
+                && ev.cause != Cause::Create as u8
+                && ev.cause != Cause::Cease as u8
+                && zone::unpack_dest(ev.c()).0 == bf
+                && !repl_index::is_empty(&probe(g, pcx.prog, &idx, &ch, ev, &repl_index::EMPTY, rs))
+        }))
+}
+
+/// Probes (`apply == false`) or applies (`apply == true`) `cursor`'s deferred own entering
+/// modifier in phase 1 (CR 614.1c, 616.1e, 616.1f).
+#[cold]
+#[inline(never)]
+pub(crate) fn deferred_own<G: EmitStore + Source + ?Sized>(
+    (g, d, pcx): (&mut G, &mut G::Derived, &mut PullCx<'_>),
+    rows: &mut Rows<'_>,
+    cursor: usize,
+    apply: bool,
+) -> Result<bool, ReplError>
+where
+    G::Derived: Buffer,
+{
+    let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
+    let rs = rows.rows();
+    let Some((si, Some(e))) = (ev.cause != Cause::Create as u8)
+        .then(|| entering_move(g, pcx.prog, rs, &ev, true, false))
+        .flatten()
+    else {
+        return Ok(false);
+    };
+    let (down, mf) = (
+        super::face_down_profile(rs, &ev),
+        super::meld::face(rs, &ev),
+    );
+    if asks_copy(Some(e), &ev)
+        || (down.is_some() && !super::face_down_entry_kept())
+        || super::remove_all::check(g, d, pcx, (si, mf, 0), &ev)?
+    {
+        return Ok(false);
+    }
+    let mut tap = tapped(g, d, pcx, (&e, si, &ev))?;
+    if e.reveal.kind != gx_prog::spell::cond::NONE && !tap {
+        pcx.pull(&*g, d, ViewId::Chars).map_err(ReplError::Derive)?;
+        let cf = entering_ctl(g, (si, &ev));
+        tap = crate::trigger::cond::first_match(g, &*d, pcx.prog, &e.reveal, cf).is_none();
+    }
+    let mut acc: grant::Counters = [(0, 0); grant::KINDS];
+    collect_own_counters((g, d, pcx), (si, &ev, &e), &mut acc)?;
+    let has = tap || acc[0].1 != 0;
+    if apply && has {
+        rows.result |= crate::replace::result::OWN_APPLIED | crate::replace::result::MODIFIED;
+        if tap && let Some(r) = rows.ev.get_mut(cursor) {
+            r.b |= enter_face::TAPPED;
+        }
+        if acc[0].1 != 0 {
+            merge_own_counters(g, pcx.prog, rows, (cursor, si, &ev), acc)?;
+        }
+    }
+    Ok(has)
+}
+
+fn merge_own_counters<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    rows: &mut Rows<'_>,
+    (cursor, si, ev): (usize, usize, &Event),
+    acc: grant::Counters,
+) -> Result<(), ReplError> {
+    let (me, seat) = (
+        super::made_ref_of(g, ev, si),
+        super::entry_seat(g, prog, si, ev),
+    );
+    let mut at = cursor + 1;
+    let is_child = |r: &Event| {
+        r.kind == K::Reveal as u8
+            || (r.a == me
+                && (super::meld::is_child_after_move(r)
+                    || chosen::is_mark(r)
+                    || r.kind == K::AddCounters as u8))
+    };
+    while at < rows.n && rows.ev.get(at).is_some_and(is_child) {
+        at += 1;
+    }
+    for (id, n) in acc.into_iter().take_while(|p| p.1 != 0) {
+        let same =
+            |r: &Event| r.kind == K::AddCounters as u8 && r.a == me && (r.c() & 0xff) as u8 == id;
+        if let Some(j) = (cursor + 1..rows.n).find(|&j| rows.ev.get(j).is_some_and(same))
+            && let Some(r) = rows.ev.get_mut(j)
+        {
+            *r = r
+                .with_c(u32::from(id) | (r.c() >> 8).saturating_add(u32::from(n)).min(0xFFFF) << 8);
+        } else {
+            super::insert_counter(rows, at, ev.batch, me, seat, (id, n))?;
+            at += 1;
+        }
+    }
+    Ok(())
 }
 
 /// Where the entering object is: its slot, meld face, ref, the next mark row,

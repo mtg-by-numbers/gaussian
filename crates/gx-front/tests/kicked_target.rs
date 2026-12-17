@@ -259,3 +259,16 @@ fn another_keyword_keeps_todays_refusal() {
         "shape:conditional cast cost"
     );
 }
+
+#[test]
+fn kicked_any_number_replaces_required_unkicked_target() {
+    let one = r#"{"chooser":null,"constraints":[],"count":{"Exactly":{"args":1,"kind":"Constant"}},"distribute":null,"filter":{"args":"Creature","kind":"CardType"},"kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}"#;
+    let any = r#"{"chooser":null,"constraints":[],"count":"AnyNumber","distribute":null,"filter":{"args":"Creature","kind":"CardType"},"kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}"#;
+    let d_any = r#"{"args":{"operation":{"args":{"objects":{"args":0,"kind":"Targets"},"regeneration":true},"kind":"Destroy"},"result":4294967295},"kind":"Effect"}"#;
+    let card = lowered("Instant", &branch("Kicker", RED, &spell(&[any], &[d_any]), &spell(&[one], &[DESTROY_0]))).expect("lowers");
+    let Ability::Spell(b) = &card.abilities[1] else { panic!("expected a spell") };
+    let base = TargetBase::Object(gx_ir::filter::Zone::Battlefield);
+    assert_eq!(b.targets.len(), 8);
+    assert_eq!(b.targets[0].kind, TargetKind::UnkickedOnly(base));
+    assert!(b.targets[1..].iter().enumerate().all(|(k, t)| t.kind == TargetKind::UpTo(base, k as u8)));
+}

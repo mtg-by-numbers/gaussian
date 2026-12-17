@@ -118,6 +118,9 @@ fn walk_others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     cx.pull(ViewId::Chars)?;
     let prog = cx.env.derive.prog;
+    let mask = (!chars::copies(cx.d.view().ce_orders))
+        .then(|| prog.card_masks().map(|m| m.any_player))
+        .flatten();
     let seats = cx.g.regions().n;
     let mut af = Afford::new();
     let mut more = true;
@@ -126,6 +129,17 @@ fn walk_others<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .filter(|&o| o != seat)
     {
         walk(cx, other, false, true, |cx, slot, mut want| {
+            if let Some(bits) = mask
+                && cx
+                    .g
+                    .regions()
+                    .slots
+                    .get(usize::from(slot))
+                    .is_some_and(|s| !gx_view::ce::part::CardMasks::has(bits, s.card))
+                && chars::grants_at(cx.d.view().chars, usize::from(slot)).1 == 0
+            {
+                return Ok(true);
+            }
             while want != 0 {
                 let i = want.trailing_zeros() as u8;
                 want &= want - 1;

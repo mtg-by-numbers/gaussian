@@ -203,6 +203,8 @@ impl Program for RealBook {
     fn has_statics(&self) -> bool { self.statics.any() }
     #[rustfmt::skip]
     fn statics_off_field(&self) -> Option<&[u64]> { self.statics.off_field() }
+    #[rustfmt::skip]
+    fn card_masks(&self) -> Option<gx_view::ce::part::CardMasks<'_>> { Some(self.flat.card_masks()) }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         self.statics
             .part(routine, part)
@@ -544,7 +546,7 @@ impl Program for RealBook {
     #[rustfmt::skip]
     fn has_retain_mana(&self) -> bool { self.players.retains() }
     #[rustfmt::skip]
-    fn has_flash_for(&self) -> bool { self.players.flash() }
+    fn has_flash_for(&self) -> bool { self.players.flash() || self.rare.turn_rules }
     fn player_rules(&self, card: u16, f: u8) -> &[gx_prog::player_rule::PlayerRule] {
         self.player_rules_of(self.dfc.row_of(card, f))
     }

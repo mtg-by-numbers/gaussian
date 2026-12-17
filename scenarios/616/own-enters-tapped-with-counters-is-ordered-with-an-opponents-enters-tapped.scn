@@ -1,0 +1,95 @@
+# Two seats. A real creature (Oracle id a17633aa-b1a7-4ae5-b051-6747975d8a2f)
+# entering tapped with three stun counters enters first alone (no ask), then
+# twice under an opponent's creature making opponents' creatures enter tapped
+# (4bba3663-7f3c-4589-88aa-cf0bfe36b171; CR 614.1c, 614.12, 616.1, 616.1e):
+# both orders leave it tapped with three stun counters. Beside a creature
+# making your lands enter untapped (e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2),
+# ordering an enters-tapped land's own effect first (00b34fab-5a80-4a4d-b6cf-72479197677a)
+# leaves it untapped.
+scenario own-enters-tapped-with-counters-is-ordered-with-an-opponents-enters-tapped
+cites 616.1 616.1e 614.1c 614.12
+source cr-rule 616.1e
+seats 2
+format duel
+tag replace choose oracle
+def "Stand-in Sprite" oracle a17633aa-b1a7-4ae5-b051-6747975d8a2f
+def "Stand-in Noble" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Stand-in Hive" oracle e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2
+def "Stand-in Gorge" oracle 00b34fab-5a80-4a4d-b6cf-72479197677a
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Hive" as @hive
+card p1 battlefield "Blue Shore" as @u1
+card p1 battlefield "Blue Shore" as @u2
+card p2 battlefield "White Meadow" as @w1
+card p2 battlefield "White Meadow" as @w2
+card p1 hand "Stand-in Sprite" as @alone
+card p1 hand "Stand-in Sprite" as @first
+card p1 hand "Stand-in Sprite" as @second
+card p1 hand "Stand-in Gorge" as @gorge
+card p2 hand "Stand-in Noble" as @noble
+card p1 library "Blue Shore" x 10
+card p2 library "White Meadow" x 10
+turn p1 main2
+priority p1
+
+[actions]
+p1 activate @u1
+p1 cast @alone
+p1 pass
+p2 pass
+[expect]
+zone @alone battlefield
+tapped @alone
+counter @alone stun 3
+decision p1 priority main2
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @w1
+p2 activate @w2
+p2 cast @noble
+p2 pass
+p1 pass
+p2 pass-to p1 main1
+p1 activate @u1
+p1 cast @first
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose @first
+[expect]
+zone @first battlefield
+tapped @first
+counter @first stun 3
+decision p1 priority main1
+
+[actions]
+p1 activate @u2
+p1 cast @second
+p1 pass
+p2 pass
+[expect]
+decision p1 choose
+[actions]
+p1 choose @noble
+[expect]
+zone @second battlefield
+tapped @second
+counter @second stun 3
+decision p1 priority main1
+
+[actions]
+p1 play @gorge
+[expect]
+decision p1 choose
+[actions]
+p1 choose @gorge
+[expect]
+zone @gorge battlefield
+untapped @gorge
+decision p1 priority main1

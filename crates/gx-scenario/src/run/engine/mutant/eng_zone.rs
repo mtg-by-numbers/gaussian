@@ -36,6 +36,9 @@ group! {
     ReboundNotOnce,
     /// Rebound's cast pays the card's mana cost (wrong, CR 702.88a, 702.88b).
     ReboundCastPaysManaCost,
+    /// Rebound's optional cast asks yes or no instead of one pick list with
+    /// `DONE` (wrong, CR 608.2d, 702.88a).
+    ReboundMayAsksYesNo,
     /// A scaled payment pays its cost once, whatever the count (wrong, CR
     /// 702.24a).
     PayScaleIgnored,
@@ -70,6 +73,10 @@ group! {
     /// A static pump of the different values among permanents "you control"
     /// counts every player's (wrong, CR 613.4c).
     StaticDistinctIgnoresController,
+    /// An entering permanent's own enters-tapped / enters-with-counters
+    /// modifier always applies inline and is never offered as a CR 616.1e
+    /// candidate beside another entering replacement (wrong, CR 614.1c, 616.1e).
+    OwnEntryNot616Candidate,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -82,6 +89,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ReboundAnyUpkeep, "rebound-any-upkeep"),
     (M::ReboundNotOnce, "rebound-not-once"),
     (M::ReboundCastPaysManaCost, "rebound-cast-pays-mana-cost"),
+    (M::ReboundMayAsksYesNo, "rebound-may-asks-yes-no"),
     (M::LeftBattlefieldUntallied, "left-battlefield-untallied"),
     (M::PayScaleIgnored, "pay-scale-ignored"),
     (M::LkiControllerUnread, "lki-controller-unread"),
@@ -93,6 +101,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StaticDistinctCountsPermanents, "static-distinct-counts-permanents"),
     (M::StaticDistinctOneTypePerLand, "static-distinct-one-type-per-land"),
     (M::StaticDistinctIgnoresController, "static-distinct-ignores-controller"),
+    (M::OwnEntryNot616Candidate, "own-entry-not-616-candidate"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -146,6 +155,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ReboundCastPaysManaCost,
         &["702.88b"],
         &["a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep"],
+    ),
+    (
+        M::ReboundMayAsksYesNo,
+        &["702.88a"],
+        &[
+            "a-real-rebound-spell-is-exiled-and-cast-again-at-the-next-upkeep",
+            "a-real-rebound-spell-not-cast-stays-in-exile",
+        ],
     ),
     (
         M::PayScaleIgnored,
@@ -207,6 +224,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-static-pump-counts-the-colours-among-your-allies",
         ],
     ),
+    (
+        M::OwnEntryNot616Candidate,
+        &["616.1", "616.1e", "614.1c", "614.12"],
+        &["own-enters-tapped-with-counters-is-ordered-with-an-opponents-enters-tapped"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -219,6 +241,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ReboundAnyUpkeep, "gx-core::trigger::rebound"),
     (M::ReboundNotOnce, "gx-core::trigger::rebound"),
     (M::ReboundCastPaysManaCost, "gx-core::trigger::rebound"),
+    (M::ReboundMayAsksYesNo, "gx-core::trigger::rebound"),
     (M::PayScaleIgnored, "gx-core::exec::pay"),
     (M::LkiControllerUnread, "gx-core::exec::each"),
     (M::LeftBattlefieldUntallied, "gx-core::act::tally"),
@@ -230,4 +253,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StaticDistinctCountsPermanents, "gx-view::chars::scope::count"),
     (M::StaticDistinctOneTypePerLand, "gx-view::chars::scope::count"),
     (M::StaticDistinctIgnoresController, "gx-view::chars::scope::count"),
+    (M::OwnEntryNot616Candidate, "gx-core::act::entering::own"),
 ];

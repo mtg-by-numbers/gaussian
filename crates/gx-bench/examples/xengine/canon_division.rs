@@ -1,5 +1,6 @@
 //! The canonical `DIVISION` of a total divided among targets as a spell is
-//! cast (CR 601.2d), for `CanonSession`.
+//! cast, a triggered ability is put on the stack or an ability is activated
+//! (CR 601.2d, 602.2b, 603.3d), for `CanonSession`.
 //!
 //! The engine asks one share per target, in target order, each at least 1 and
 //! the last the rest (`cast::announce::share_bounds`). The contract (`canon.rs`
@@ -11,17 +12,12 @@
 //! target's count. The plan between the asks lives in `divide_plan`: the
 //! stack object's `u32` as two `u16`, then the eight shares by target index.
 
-use std::mem::offset_of;
-
-use gx_core::control::{
-    Decision, DecisionKind, FrameKind, Outcome, StepError, Topic, cast, frame_at,
-};
+use gx_core::control::{Decision, DecisionKind, FrameKind, Outcome, StepError, Topic, cast};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{act, kind, owner_flag, pack, seat_ref};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::{EmitStore, stack_word};
 use gx_state::store::ObjRef;
-use gx_state::store::d05_cast_resolve::CastFrame;
 use gx_view::ce::part::Program;
 
 use super::{Cand, CanonSession};
@@ -31,14 +27,12 @@ const HEAD: usize = 2;
 const MAX_TARGETS: usize = 8;
 
 impl<P: Program> CanonSession<'_, P> {
-    /// Whether `d` is a share ask of a divided cast (CR 601.2d).
+    /// Whether `d` is a share ask of a divided cast, triggered ability or
+    /// activated ability (CR 601.2d, 602.2b, 603.3d).
     pub(super) fn is_divide_ask(&mut self, d: &Decision) -> bool {
-        if d.kind != DecisionKind::Choose || d.topic != Topic::Announce {
-            return false;
-        }
-        let r = EmitStore::regions(self.g);
-        frame_at(r.frames, r.control.used, d.frame)
-            .is_some_and(|f| f.kind == FrameKind::Cast && f.pc == cast::stage::DIVIDE)
+        d.kind == DecisionKind::Choose
+            && d.topic == Topic::Announce
+            && cast::divide_at(self.g, d.frame).is_some()
     }
 
     /// Answers one share ask of a divided cast from the `DIVISION` sequence.
@@ -62,28 +56,34 @@ impl<P: Program> CanonSession<'_, P> {
     /// about, planning (and posing the points) first when the cast's first
     /// share is being asked.
     fn divide_answer(&mut self, d: &Decision, codes: &[u32], purpose: u64) -> Option<u16> {
-        let (o, cursor, card, face) = {
+        let (o, cursor) = cast::divide_at(self.g, d.frame)?;
+        let is_cast = {
             let r = EmitStore::regions(self.g);
-            let f = frame_at(r.frames, r.control.used, d.frame)?;
-            let at = usize::from(f.at);
-            let ob = r.frames.get(at + offset_of!(CastFrame, obj)..)?.get(..4)?;
-            let o = ObjRef::from_u32(u32::from_le_bytes([ob[0], ob[1], ob[2], ob[3]]));
-            let cursor = usize::from(*r.frames.get(at + offset_of!(CastFrame, cursor))?);
-            let sl = r.slots.get(usize::from(o.slot))?;
-            (o, cursor, sl.card, sl.face)
+            gx_core::control::frame_at(r.frames, r.control.used, d.frame)
+                .is_some_and(|f| f.kind == FrameKind::Cast)
         };
-        let Some((count, modes)) = self
-            .book
-            .spell(card, face)
-            .map(|s| (s.targets.len().min(MAX_TARGETS), s.modes))
-        else {
-            self.stop_with(ExceptionClass::Unencodable, "divided cast without a spell");
-            return None;
-        };
-        if modes != 0 {
-            self.stop_with(ExceptionClass::Unencodable, "modal divided cast");
-            return None;
+        let mut count = MAX_TARGETS;
+        if is_cast {
+            let (card, face) = {
+                let r = EmitStore::regions(self.g);
+                let sl = r.slots.get(usize::from(o.slot))?;
+                (sl.card, sl.face)
+            };
+            let Some((n, modes)) = self
+                .book
+                .spell(card, face)
+                .map(|s| (s.targets.len().min(MAX_TARGETS), s.modes))
+            else {
+                self.stop_with(ExceptionClass::Unencodable, "divided cast without a spell");
+                return None;
+            };
+            if modes != 0 {
+                self.stop_with(ExceptionClass::Unencodable, "modal divided cast");
+                return None;
+            }
+            count = n;
         }
+        // A trigger's or activation's targets beyond its own run read `UNCHOSEN`.
         let targets = cast::targets_of(self.g, o, MAX_TARGETS);
         // CR 601.2c: an "up to" target that was not chosen takes no share.
         let live: Vec<usize> = (0..count)

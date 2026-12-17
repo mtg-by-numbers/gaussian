@@ -95,11 +95,12 @@ pub(crate) fn read_capped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 /// whose number X sets can still fill: X is at most the word's places and
 /// the legal candidates of its target spec (CR 601.2c). `!0` when no word has
 /// a minimum.
-pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     at: (u16, u8, u32),
     w: u16,
+    kicked: bool,
 ) -> Result<u64, StepError> {
     let prog = cx.env.derive.prog;
     let counts = prog.target_counts(spell.routine);
@@ -121,10 +122,17 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             Some(super::modes::range_with(cx.g, prog, spell, o, false))
         })
         .flatten();
+    let has_kick = super::announce::has_kick_targets(spell);
     let mut i = 0;
     while i < n {
         let end = upto::word_end(up_to, i, n);
+        let skip_kick = has_kick
+            && spell
+                .targets
+                .get(i)
+                .is_some_and(|t| (kicked && t.unkicked_only) || (!kicked && t.kicked_only));
         if counts >> (8 + i) & 1 != 0
+            && !skip_kick
             && (picked.is_none_or(|p| p.has(i))
                 || gx_state::mutant::on("target-count-window-ignores-mode"))
         {

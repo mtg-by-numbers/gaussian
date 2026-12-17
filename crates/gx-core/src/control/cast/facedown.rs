@@ -18,7 +18,7 @@
 
 use core::mem::offset_of;
 
-use gx_prog::spell::{GENERIC, Pips};
+use gx_prog::spell::{GENERIC, Pips, Spell, Timing};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::d13_multiplayer::SeatHeader;
@@ -33,9 +33,29 @@ pub(super) const COST: Pips = {
     p
 };
 
+/// The spell of `face` of `card`; for a land card with a face-down cast, which
+/// has no spell row, a creature spell with no effect of its own (CR 708.4,
+/// 702.168a): the face-down cast prices it at [`COST`] and puts it on the stack.
+pub(super) fn spell_of(
+    prog: &dyn gx_view::derive::Program,
+    card: u16,
+    face: u8,
+) -> Option<Spell<'_>> {
+    prog.spell(card, face).or_else(|| {
+        (face == 0
+            && prog.face(card, 0).types & super::UNCASTABLE != 0
+            && prog.has_face_down_cast(card))
+        .then_some(Spell {
+            timing: Timing::Sorcery,
+            ..Spell::EMPTY
+        })
+    })
+}
+
 /// Whether `seat` may cast the card in `slot` face down now: the card's
-/// face is no land or other uncastable type, it is sorcery speed, and {3}
-/// under the battlefield's cost modifiers is payable. The memo's answer for
+/// face-down characteristics (a creature with no other types) are castable,
+/// it is sorcery speed, and {3} under the battlefield's cost modifiers is
+/// payable. The memo's answer for
 /// the printed cast is left as it was.
 #[cold]
 #[inline(never)]
@@ -53,10 +73,15 @@ pub(super) fn castable<
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
     let prog = cx.env.derive.prog;
-    let Some(mut spell) = prog.spell(card, 0) else {
+    let Some(mut spell) = spell_of(prog, card, 0) else {
         return false;
     };
-    if prog.face(card, 0).types & super::UNCASTABLE != 0 {
+    // CR 708.4, 702.168a: the face-down spell is a creature spell with no other
+    // types, so only the face-down characteristics gate the cast; the printed
+    // face's land or other uncastable type does not refuse it.
+    if gx_state::mutant::on("face-down-cast-refuses-land")
+        && prog.face(card, 0).types & super::UNCASTABLE != 0
+    {
         return false;
     }
     // CR 601.3e, 702.168a: sorcery timing, or a permission to cast spells as

@@ -66,33 +66,42 @@ impl Driver<'_> {
         }
     }
 
-    /// The band choice that follows the declaration (CR 508.1e): each band's
-    /// members one at a time (starting with a creature with banding, CR 702.22c,
-    /// whatever order the case wrote them in), `done` closing it, then `done`
-    /// once more when the engine still offers a band after the last one written.
+    /// The band choice that follows the declaration (CR 508.1e), asked per
+    /// leader: a band's leader is the one member the choice does not list as a
+    /// bandmate (the others are), so a leader outside the band is passed with
+    /// `done` until it is that member; then the other members are picked in
+    /// written order and `done` closes the band. A trailing `done` passes the
+    /// leaders the case did not write.
     fn announce_bands(&mut self, by: usize, bands: &[Vec<String>]) -> Result<(), Refusal> {
         let done = || Arg::Word("done".into());
         for band in bands {
-            let lead = band
-                .iter()
-                .position(|x| {
-                    matches!(self.handle(x), Ok(Arg::Handle(h)) if self.eng.band_leader_offered(&h))
-                })
-                .unwrap_or(0);
-            for (i, x) in band.iter().enumerate() {
-                let x = if i == 0 {
-                    &band[lead]
-                } else if i <= lead {
-                    &band[i - 1]
-                } else {
-                    x
-                };
-                let h = self.handle(x)?;
-                self.apply(by, Verb::Attack, vec![Arg::Word("band".into()), h])?;
+            let mut hs = Vec::new();
+            for x in band {
+                hs.push(self.handle(x)?);
+            }
+            loop {
+                if self.read()?.decision != Some((by as u8, "choose")) {
+                    return Err(Refusal::illegal("no band may be announced for that attack"));
+                }
+                let lead: Vec<usize> = (0..hs.len())
+                    .filter(|&i| !matches!(&hs[i], Arg::Handle(h) if self.eng.band_offered(h)))
+                    .collect();
+                if let [lead] = lead[..] {
+                    for h in hs
+                        .iter()
+                        .enumerate()
+                        .filter(|&(i, _)| i != lead)
+                        .map(|(_, h)| h)
+                    {
+                        self.apply(by, Verb::Attack, vec![Arg::Word("band".into()), h.clone()])?;
+                    }
+                    break;
+                }
+                self.apply(by, Verb::Attack, vec![Arg::Word("band".into()), done()])?;
             }
             self.apply(by, Verb::Attack, vec![Arg::Word("band".into()), done()])?;
         }
-        if !bands.is_empty() && self.read()?.decision == Some((by as u8, "choose")) {
+        while !bands.is_empty() && self.read()?.decision == Some((by as u8, "choose")) {
             self.apply(by, Verb::Attack, vec![Arg::Word("band".into()), done()])?;
         }
         Ok(())

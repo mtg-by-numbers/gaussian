@@ -21,6 +21,7 @@ files! {
     canon_conformance = "canon_conformance.rs",
     canon_golden = "canon_golden.rs",
     canon_kinds = "canon_kinds.rs",
+    canon_random_cap = "canon_random_cap.rs",
     heuristic_golden = "heuristic_golden.rs",
     vizier_case = "vizier_case.rs",
     vizier_case_aliases = "vizier_case_aliases.rs",

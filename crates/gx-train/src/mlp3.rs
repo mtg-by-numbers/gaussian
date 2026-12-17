@@ -7,12 +7,19 @@
 //! Design: [the net contract](../../../docs/search-bot.md#nets-the-model-contract);
 //! module map row `gx-train` in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+pub mod bwd;
+pub mod cli;
 pub mod export;
+pub mod fit;
+pub mod fwd;
 pub mod input;
 pub mod param;
 pub mod quant;
 
+pub use bwd::loss_grad;
 pub use export::{export_gxnet2, front_for, load};
+pub use fit::{Mlp3Epoch, Mlp3Report, Mlp3Settings, evaluate_parallel, fit, fit_from, report};
+pub use fwd::{Mlp3Loss, Mlp3Work, forward};
 pub use input::{Mlp3Input, Mlp3InputScratch, Mlp3Target, encode_data_sample};
 pub use param::{Mlp3Layout, Mlp3Params};
 pub use quant::{Mlp3Quant, QDense, QTable};

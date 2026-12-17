@@ -33,6 +33,7 @@ const PLAYER: Target = Target {
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
     kicked_only: false,
+    unkicked_only: false,
 };
 const ONE: [Target; 1] = [PLAYER];
 const TWO: [Target; 2] = [PLAYER, PLAYER];

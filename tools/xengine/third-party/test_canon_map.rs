@@ -428,7 +428,7 @@ fn payment_large_board_avoids_creatures() {
 #[test]
 fn golden_policy_rows_through_canon_map() {
     let mut fixed = CanonFixed::new();
-    let mut random = CanonRandom;
+    let mut random = CanonRandom::new();
     let (mut rows, mut via_session) = (0, 0);
     for line in POLICY_GOLDEN.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let c: Vec<&str> = line.split('\t').collect();
@@ -714,6 +714,18 @@ fn a_cost_names_the_card_it_takes() {
     assert!(taps_untapped("Tap seven untapped Goats you control: Add {U}{R}."));
     assert!(!taps_untapped("Sacrifice seven Goats: Untap five Goats."));
     assert_eq!(cost_life("{B}: You may pay 7 life. If you do, seven Goats untap.", 0), None);
+    assert_eq!(cost_cards("{1}{B}, Exile an instant or sorcery card from your graveyard: Return this card from your graveyard to the battlefield.", 0), Some((CostCard::GraveyardInstantOrSorcery, 1, false)));
+    assert_eq!(cast_cost_cards("As an additional cost to cast this spell, discard a card.\nTarget player draws two cards."), Some((CostCard::Hand, 1, true)));
+    assert_eq!(cast_cost_cards("As an additional cost to cast this spell, discard two cards.\nDraw three cards."), Some((CostCard::Hand, 2, true)));
+    assert_eq!(cast_cost_cards("As an additional cost to cast this spell, discard a creature card.\nDraw two cards."), Some((CostCard::HandCreature, 1, true)));
+    for optional in [
+        "As an additional cost to cast this spell, discard a card or pay {2}.",
+        "As an additional cost to cast this spell, sacrifice a creature or discard a card.",
+        "As an additional cost to cast this spell, you may discard a card.",
+        "Squad {1}, discard a card. (As an additional cost to cast this spell, you may pay its squad cost any number of times.)",
+    ] {
+        assert_eq!(cast_cost_cards(optional), None, "{optional}");
+    }
 }
 
 /// A yield is read off the text only where one amount is printed (CR 106.1).
@@ -1021,6 +1033,29 @@ fn madness_may_cast_gates_on_payable_plan() {
     assert!(!has_payable_plan(&zero, &[Flex::Phyrexian(R)], &[], &[], 1));
 }
 
+/// Issue #5992 (CR 608.2d, 601.2): a "you may" whose subject is one known object it would move (the land on top of
+/// the library, the exiled card) is gaussian's `CHOOSE` of `[PICK(object), DONE]`, purpose 0, never `YES` / `NO`;
+/// `DONE` is no. The golden row is the `D` line of the standing game's decision.
+#[test]
+fn may_on_one_known_object_is_a_pick_list() {
+    let at = At { turn: 3, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: false };
+    let card = dealt_ref(0, 9);
+    let want = [pack(act::PICK, card, 0, 0, owner_flag(Some(0))), pack(act::DONE, 0, 0, 0, 0)];
+    let mut yes = 0;
+    for seed in 0..32u64 {
+        let mut s = Session::new(PolicyName::Random, 0, seed, 2, false);
+        let said = decide_may_object(&mut s, 0, (card, Some(0)), &at);
+        assert_eq!((s.k, s.elided), (1, 0), "one decision, never elided");
+        let line = format!("D\t0\t0\t0\t{}\t{:016x}\t2\t{:016x}\t", kind::CHOOSE, 0u64, canon::options_hash(&want));
+        assert!(s.lines.starts_with(&line), "golden row: {}", s.lines);
+        let index: usize = s.lines.trim_end().rsplit('\t').nth(1).unwrap().parse().unwrap();
+        assert_eq!(said, index == 0, "PICK is yes, DONE is no");
+        assert!(!s.lines.contains(&format!("{:016x}", pack(act::YES, 0, 0, 0, 0))));
+        yes += usize::from(said);
+    }
+    assert!(0 < yes && yes < 32, "both answers are drawn: {yes}");
+}
+
 /// Issue #4186 repro 1 (CR 608.2d, 701.21a): permanent with an enters trigger "you may sacrifice another
 /// creature", one other creature in play (plus multi-candidate order and zero candidates). Poses one
 /// `CHOOSE` pick list (`PICK.. ; DONE`, purpose 0), remembers the pick for partner B's follow-up
@@ -1081,6 +1116,25 @@ fn cards_put_on_one_end_of_a_library_are_ordered_one_pick_each() {
     assert!(!s.lines.contains(&format!("{:016x}", pack(act::DONE, 0, 0, 0, 0))), "{}", s.lines);
     assert_eq!(put_in_order(&mut s, 0, &cards[..1], &at), [0]);
     assert_eq!(s.k, 2, "one card has one order");
+}
+
+/// A cost that removes a counter from one of several permanents (CR 601.2h, 602.2b) is one `PICK` per permanent
+/// (a permanent once, however many kinds it holds); one permanent left is elided; one pick per counter removed.
+#[test]
+fn removing_counters_from_among_permanents_is_one_pick_each() {
+    let at = At { turn: 2, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: false };
+    let (a, b) = ((dealt_ref(0, 4), Some(0)), (dealt_ref(0, 7), Some(0)));
+    let mut s = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    let taken = pick_counter_pools(&mut s, 0, 0, &[(a, 1), (a, 2), (b, 1)], 1, &at);
+    assert_eq!(taken.iter().sum::<u32>(), 1);
+    assert_eq!((s.k, s.elided), (1, 0), "{}", s.lines);
+    assert!(!s.lines.contains(&format!("{:016x}", pack(act::DONE, 0, 0, 0, 0))), "{}", s.lines);
+    let mut one = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    assert_eq!(pick_counter_pools(&mut one, 0, 0, &[(a, 1), (b, 0)], 1, &at), [1, 0]);
+    assert_eq!((one.k, one.elided), (0, 1));
+    let mut two = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    assert_eq!(pick_counter_pools(&mut two, 0, 0, &[(a, 1), (b, 1)], 2, &at), [1, 1]);
+    assert_eq!((two.k, two.elided), (1, 1));
 }
 
 /// "Put one into your hand" of two cards looked at is one `PICK`; "up to one" lists `DONE` beside them; a place that
@@ -1398,6 +1452,14 @@ fn a_dual_tapped_beside_a_filter_makes_one_mana() {
     assert_eq!(taps.len(), 5);
 }
 
+/// A spell whose additional cost is "pay X life" announces an X (CR 601.2b, 107.3a); other costs and texts do not.
+#[test]
+fn an_additional_cost_that_pays_x_life_is_known() {
+    assert!(additional_cost_pays_x("As an additional cost to cast this spell, pay X life.\nDraw X cards."));
+    assert!(!additional_cost_pays_x("As an additional cost to cast this spell, pay 3 life.\nDraw a card."));
+    assert!(!additional_cost_pays_x("Pay X life: draw a card."));
+}
+
 /// A required additional cost that is mana or something else, in either printed order, and no other text.
 #[test]
 fn an_additional_cost_with_mana_as_one_way_is_known() {
@@ -1427,9 +1489,10 @@ fn a_payment_of_no_mana_for_an_effect_is_a_may() {
     assert!(!does_something_then("pay {2}?", "If you do, draw a card"));
 }
 
-/// A card whose one "you may" forage or collect evidence is followed by "When you do", with no "unless" and no "if you don't", offers a
-/// `YES` / `NO` (CR 608.2d, 603.12); "you may pay {2}. If you don't" is an unless (CR 118.12a); "If you do" and a mana
-/// payment are left alone.
+/// A card whose one optional non-mana act (forage, collect evidence, or tapping untapped permanents) is followed by
+/// "When you do," or "If you do," — with no "unless", "if you don't", or "otherwise" — offers a `YES` / `NO`
+/// (CR 608.2d, 603.12, 701.61a, 701.59a); "unless", "if you don't", "otherwise", and mana payments stay `UNLESS`
+/// (CR 118.12).
 #[test]
 fn a_may_then_card_is_a_may() {
     assert!(may_then("When this creature enters, you may forage. When you do, return target permanent card from your graveyard to your hand."));
@@ -1440,6 +1503,27 @@ fn a_may_then_card_is_a_may() {
     assert!(!may_then("Whenever this creature attacks, you may pay {1}{W}. If you do, it endures 1."));
     assert!(!may_then("When this creature enters, you may sacrifice another creature or artifact. When you do, put a counter."));
     assert!(!may_then("You may pay {1}. If you do, draw a card. You may sacrifice it. If you do, gain 2 life."));
+}
+
+/// Optional non-mana acts with "If you do," (forage, including alongside keyword reminder text, collect evidence, and
+/// tapping untapped permanents) pose `YES` / `NO` (CR 608.2d, 701.61a); mana payments, "unless", "otherwise", and
+/// reminder-text-only keyword descriptions stay `UNLESS` (CR 118.12).
+#[test]
+fn a_may_if_you_do_non_mana_act_is_a_may() {
+    assert!(may_then("Reach\nWhen this creature enters, you may forage. If you do, draw a card. (To forage, exile three cards from your graveyard or sacrifice a Food.)"));
+    assert!(may_then("Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhen this creature enters, you may forage. If you do, put two +1/+1 counters on it. (To forage, exile three cards from your graveyard or sacrifice a Food.)"));
+    assert!(may_then("Whenever this creature enters or attacks, you may collect evidence 4. If you do, create two 2/1 creature tokens."));
+    assert!(may_then("Whenever this creature attacks, you may tap two untapped artifacts and/or creatures you control. If you do, discover 3."));
+    assert!(may_then("Whenever this creature attacks, you may tap two other untapped creatures you control. If you do, this creature can't be blocked this turn."));
+    assert!(may_then("At the beginning of combat on each player's turn, you may tap two untapped creatures you control. When you do, target creature gets +2/+2 until end of turn."));
+    // Negative cases: mana payments, "unless", declining consequences, reminder-text-only keywords, multiple optional acts.
+    assert!(!may_then("Whenever this creature attacks, you may pay {2}. If you do, draw a card."));
+    assert!(!may_then("When this creature enters, tap it unless you pay {2}."));
+    assert!(!may_then("At the beginning of your end step, you may tap two untapped creatures you control. If you do, draw a card. Otherwise, sacrifice this enchantment."));
+    assert!(!may_then("When this creature enters, you may forage. If you don't, sacrifice it."));
+    assert!(!may_then("Draw two cards.\nConspire (As you cast this spell, you may tap two untapped creatures you control that share a color with it. When you do, copy it.)"));
+    assert!(!may_then("When this creature enters, you may tap two untapped creatures you control and pay {1}. If you do, draw a card."));
+    assert!(!may_then("You may pay {1}. If you do, draw a card. You may forage. If you do, gain 2 life."));
 }
 
 /// Endure's yes or no is a two-mode choice (CR 701.63a); another "put counters?" is not.
@@ -1591,6 +1675,21 @@ fn discarded_cards_are_written_for_the_other_side_to_follow() {
     assert_eq!(line(&[16, 17, 18], &[30, u16::MAX]), None);
 }
 
+/// Each coin flip is written as an `R … f` side record (CR 705.1, 705.2): `0` for heads / won, `1` for tails / lost.
+#[test]
+fn coin_flips_are_written_as_f_records() {
+    let won = observed_flip(7, 21, 1, true);
+    let lost = observed_flip(7, 21, 0, false);
+    assert_eq!(won, "R\t7\t21\t1\t1\t0\tf");
+    assert_eq!(lost, "R\t7\t21\t0\t1\t1\tf");
+    let mut s = Session::new(PolicyName::Fixed, 7, 42, 2, false);
+    s.side(&won);
+    s.side(&lost);
+    let (text, roll) = s.finish(0, 1);
+    assert!(text.starts_with(&format!("{won}\n{lost}\n")));
+    assert_eq!(roll, Session::new(PolicyName::Fixed, 7, 42, 2, false).finish(0, 1).1);
+}
+
 /// A play left out as unpayable is written with what a copy of the game found.
 #[test]
 fn a_play_left_out_is_written_with_what_the_copy_found() {
@@ -1661,12 +1760,140 @@ fn a_may_with_an_otherwise_is_an_unless() {
     assert!(!declining_does_something("You may tap seven Goats. If you do, gain 9 life.\nOtherwise, exile five Goats."));
 }
 
-/// A permanent that adds mana whenever another is tapped for some.
+/// A permanent that adds mana whenever another is tapped for some (CR 605.1b, 106.12a).
 #[test]
 fn more_mana_for_a_tap_is_read_from_the_text() {
-    assert!(taps_add_more("Goats get +5/-1.\nWhenever you tap a Goat for {R}, add {G}{G}{G}."));
+    let own_only = "Goats get +5/-1.\nWhenever you tap a Goat for {R}, add {G}{G}{G}.";
+    assert!(taps_add_more(own_only));
+    assert!(taps_add_more_for(own_only, true));
+    assert!(!taps_add_more_for(own_only, false), "controller-only trigger does not add mana for an opponent");
     assert!(taps_add_more("Whenever you tap seven Goats for mana, add {U}{R}."));
     assert!(!taps_add_more("Whenever you tap seven Goats, gain 9 life."));
+    let aura_any = "Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional one mana of any color.";
+    let aura_g = "Enchant land\nWhenever enchanted land is tapped for mana, its controller adds an additional {G}.";
+    let typed = "Whenever a Crag is tapped for mana, its controller adds an additional {R}.";
+    let sym = "Whenever a player taps a land for mana, that player adds one mana of any type that land produced.";
+    for text in [aura_any, aura_g, typed, sym] {
+        assert!(taps_add_more(text));
+        assert!(taps_add_more_for(text, false), "symmetrical or controller-of-land trigger applies for either player");
+    }
+    assert!(!taps_add_more("Whenever enchanted land is tapped for mana, its controller loses 1 life."));
+}
+
+/// Combining probed per-colour yields preserves fixed and any-colour Aura bonuses (CR 605.4a, 106.12a).
+#[test]
+fn extra_mana_on_tap_pays_priority_and_x() {
+    let (w, u, g) = (color_bit(0), color_bit(1), color_bit(4));
+    let any = 0b1_1111;
+    // Dual {W}/{G} land enchanted with +{G}: makes {W|G} + {G}, never {W}{W}.
+    assert_eq!(combine_color_yields(&[vec![w, g], vec![g, g]]), Some(vec![w | g, g]));
+    // Dual {W}/{G} land enchanted with +{U} (colour index between W and G): order-independent.
+    assert_eq!(combine_color_yields(&[vec![w, u], vec![u, g]]), Some(vec![w | g, u]));
+    // Dual {W}/{U} land enchanted with +one mana of any color: makes {W|U} + any.
+    assert_eq!(combine_color_yields(&[vec![w, any], vec![u, any]]), Some(vec![w | u, any]));
+    // Mana doubler on {W}/{G}: both units vary.
+    assert_eq!(combine_color_yields(&[vec![w, w], vec![g, g]]), Some(vec![w | g, w | g]));
+    assert_eq!(combine_color_yields(&[vec![w], vec![w, g]]), None);
+    // Three white lands, one enchanted with "+one mana of any color" -> 4 mana pays {3}{W} and X=0..=3 for {X}{W}.
+    let src = |source, produces| PaySource { source, produces, opt: true, creature: false };
+    let plain = [src(16, w), src(17, w), src(18, w)];
+    let with_aura = [src(16, w), src(17, w), src(18, w), src(EXTRA_REF + 1, any)];
+    let cost_3w = Owed { colored: [1, 0, 0, 0, 0], generic: 3, ..Owed::default() };
+    assert!(!has_payable_plan(&cost_3w, &[], &plain, &[], 20));
+    assert!(has_payable_plan(&cost_3w, &[], &with_aura, &[], 20));
+    let max_x = |srcs: &[PaySource]| {
+        (0u32..=6)
+            .take_while(|&x| has_payable_plan(&Owed { colored: [1, 0, 0, 0, 0], generic: x, ..Owed::default() }, &[], srcs, &[], 20))
+            .last()
+            .unwrap()
+    };
+    assert_eq!(max_x(&plain), 2);
+    assert_eq!(max_x(&with_aura), 3);
+}
+
+/// A mana ability whose cost taps N untapped creatures is counted at most once per disjoint set of N
+/// creatures (grain rule 2: "a permanent is tapped once"; CR 118.3, 601.2g-h, 602.2b, 107.3).
+#[test]
+fn tap_n_creatures_ability_counts_once_per_set() {
+    let (u, r, g) = (color_bit(1), color_bit(3), color_bit(4));
+    let any = 0b1_1111;
+    let land = |perm, produces| (PaySource { source: perm, produces, opt: true, creature: false }, TapCost { perm, taps_self: true, group: 0, others: None });
+    let tapper = |perm, source, produces, group, refs: &[u16], count, each, taps_self| {
+        (
+            PaySource { source, produces, opt: true, creature: true },
+            TapCost { perm, taps_self, group, others: Some((refs.to_vec(), count, each)) },
+        )
+    };
+    let check = |pairs: &[(PaySource, TapCost)], owed: &Owed, filters: &[CostedSource]| {
+        let (srcs, taps): (Vec<_>, Vec<_>) = pairs.iter().cloned().unzip();
+        has_payable_plan_tapping(owed, &[], &srcs, &taps, filters, 20)
+    };
+    // 3 green lands + 2 creatures each with "Tap two untapped creatures: Add one mana of any color" -> 4 mana,
+    // so {X}{G}{G} pays X = 0..=2 and never X = 3.
+    let board = [
+        land(16, g),
+        land(17, g),
+        land(18, g),
+        tapper(19, 19, any, 1, &[19, 20], 2, 1, false),
+        tapper(20, 20, any, 2, &[19, 20], 2, 1, false),
+    ];
+    let xgg = |x| Owed { colored: [0, 0, 0, 0, 2], generic: x, ..Owed::default() };
+    for x in 0..=2 {
+        assert!(check(&board, &xgg(x), &[]), "X={x} should be payable");
+    }
+    assert!(!check(&board, &xgg(3), &[]), "X=3 would tap the two creatures twice");
+    // Even with a costed filter on the board, the two-creature ability is still counted once.
+    let filter = CostedSource { source: 30, creature: false, cost: Owed { generic: 1, ..Owed::default() }, yields: vec![u], taps: true, cap: 1 };
+    assert!(!check(&board, &Owed { colored: [0, 1, 0, 0, 2], generic: 2, ..Owed::default() }, &[filter]));
+
+    // 4 creatures with two tap-two creatures (2 activations each): at most 2 mana, never 3.
+    let four = [
+        tapper(19, 19, any, 1, &[19, 20, 21, 22], 2, 1, false),
+        tapper(19, EXTRA_REF + 1, any, 1, &[19, 20, 21, 22], 2, 1, false),
+        tapper(20, 20, any, 2, &[19, 20, 21, 22], 2, 1, false),
+        tapper(20, EXTRA_REF + 2, any, 2, &[19, 20, 21, 22], 2, 1, false),
+    ];
+    assert!(check(&four, &Owed { generic: 2, ..Owed::default() }, &[]));
+    assert!(!check(&four, &Owed { generic: 3, ..Owed::default() }, &[]));
+
+    // 1 tap-two creature + 1 {T}: Add {G} creature: pays {U} or {G}, never {1}{G}.
+    let dork = (PaySource { source: 20, produces: g, opt: true, creature: true }, TapCost { perm: 20, taps_self: true, group: 2, others: None });
+    let pair = [tapper(19, 19, any, 1, &[19, 20], 2, 1, false), dork];
+    assert!(check(&pair, &Owed { colored: [0, 1, 0, 0, 0], ..Owed::default() }, &[]));
+    assert!(check(&pair, &Owed { colored: [0, 0, 0, 0, 1], ..Owed::default() }, &[]));
+    assert!(!check(&pair, &Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() }, &[]));
+
+    // {T}, Tap an untapped permanent + 1 land: pays {U} or {G}, never {1}{G}.
+    let self_and_other = [land(16, g), tapper(20, 20, any, 1, &[16], 1, 1, true)];
+    assert!(check(&self_and_other, &Owed { colored: [0, 1, 0, 0, 0], ..Owed::default() }, &[]));
+    assert!(check(&self_and_other, &Owed { colored: [0, 0, 0, 0, 1], ..Owed::default() }, &[]));
+    assert!(!check(&self_and_other, &Owed { colored: [0, 0, 0, 0, 1], generic: 1, ..Owed::default() }, &[]));
+
+    // Two different-colour tap-two abilities: 2 creatures pay {R} or {U} not {R}{U}; 4 creatures pay {R}{U}.
+    let two_diff = [tapper(19, 19, r, 1, &[19, 20], 2, 1, false), tapper(20, 20, u, 2, &[19, 20], 2, 1, false)];
+    assert!(check(&two_diff, &Owed { colored: [0, 0, 0, 1, 0], ..Owed::default() }, &[]));
+    assert!(check(&two_diff, &Owed { colored: [0, 1, 0, 0, 0], ..Owed::default() }, &[]));
+    assert!(!check(&two_diff, &Owed { colored: [0, 1, 0, 1, 0], ..Owed::default() }, &[]));
+    let four_diff = [
+        tapper(19, 19, r, 1, &[19, 20, 21, 22], 2, 1, false),
+        tapper(19, EXTRA_REF + 1, r, 1, &[19, 20, 21, 22], 2, 1, false),
+        tapper(20, 20, u, 2, &[19, 20, 21, 22], 2, 1, false),
+        tapper(20, EXTRA_REF + 2, u, 2, &[19, 20, 21, 22], 2, 1, false),
+    ];
+    assert!(check(&four_diff, &Owed { colored: [0, 1, 0, 1, 0], ..Owed::default() }, &[]));
+    assert!(!check(&four_diff, &Owed { colored: [0, 1, 0, 1, 0], generic: 1, ..Owed::default() }, &[]));
+
+    // Multi-mana tap-two (2 units per activation) with 4 creatures: pays 4 mana, never 5.
+    let multi = [
+        tapper(19, 19, g, 1, &[19, 20, 21, 22], 2, 2, false),
+        tapper(19, EXTRA_REF + 1, g, 1, &[19, 20, 21, 22], 2, 2, false),
+        tapper(19, EXTRA_REF + 2, g, 1, &[19, 20, 21, 22], 2, 2, false),
+        tapper(19, EXTRA_REF + 3, g, 1, &[19, 20, 21, 22], 2, 2, false),
+        tapper(20, 20, g, 2, &[19, 20, 21, 22], 2, 2, false),
+        tapper(20, EXTRA_REF + 4, g, 2, &[19, 20, 21, 22], 2, 2, false),
+    ];
+    assert!(check(&multi, &Owed { colored: [0, 0, 0, 0, 4], ..Owed::default() }, &[]));
+    assert!(!check(&multi, &Owed { colored: [0, 0, 0, 0, 4], generic: 1, ..Owed::default() }, &[]));
 }
 
 /// A permanent that adds mana whenever its controller sacrifices one of a kind (CR 605.1b), read from the text.
@@ -1726,4 +1953,427 @@ fn chars_record_matches_gaussians_golden() {
     bare.k = 12;
     assert_eq!(roll, bare.finish(0, 1).1, "not in the rolling digest");
     assert_eq!(perm_chars(1, canon::view_types::CREATURE, 0, Some(70_000), None).power, i16::MAX);
+}
+
+/// #6039: the verbose `P` record of a sync point is `canon.rs`'s projection bytes (one seat's commander damage
+/// row of two zeros, the battlefield entry in its 14 bytes), side data, never in the rolling digest, no `S`; nothing
+/// without the verbose flag.
+#[test]
+fn projection_record_is_side_data_in_canons_layout() {
+    use canon::{BattlefieldEntry, Projection, SeatProjection};
+    let seat = |life| SeatProjection { life, lost: 0, poison: 0, hand_count: 7, library_count: 33, commander_tax: 0, commander_damage: &[0, 0] };
+    let seats = [seat(20), seat(18)];
+    let bf = [BattlefieldEntry { obj_ref: 0x0102, controller: 1, tapped: 1, damage: 2, plus_one: 3, minus_one: 0, loyalty: 0, attached_to: canon::REF_NONE }];
+    let p = Projection { turn: 3, step: 0, active: 0, priority: 1, seats: &seats, graveyard: &[4, 9], exile: &[], command: &[], battlefield: &bf, stack: &[7] };
+    let mut quiet = Session::new(PolicyName::Fixed, 3, 42, 2, false);
+    quiet.k = 12;
+    quiet.projection(&p);
+    assert!(quiet.lines.is_empty(), "off without the verbose flag");
+    let mut s = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    s.k = 12;
+    s.projection(&p);
+    let mut want = vec![0u8; p.byte_len()];
+    let n = p.bytes(&mut want);
+    let hex: String = want[..n].iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(s.lines, format!("P\t3\t12\t{hex}\n"));
+    assert!(!s.lines.contains("S\t"), "no S record");
+    let mut bare = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    bare.k = 12;
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "not in the rolling digest");
+}
+
+/// #6039: the verbose `Y` record is gaussian's `PoolRec` line (one pool field per seat), side data outside the rolling
+/// digest; nothing without the verbose flag.
+#[test]
+fn pool_record_is_side_data_in_gaussians_encoding() {
+    let mut quiet = Session::new(PolicyName::Fixed, 3, 42, 2, false);
+    quiet.pools("000000\t010000");
+    assert!(quiet.lines.is_empty(), "off without the verbose flag");
+    let mut s = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    s.k = 12;
+    s.pools("000000\t010000");
+    assert_eq!(s.lines, "Y\t3\t12\t000000\t010000\n");
+    let mut bare = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    bare.k = 12;
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "not in the rolling digest");
+}
+
+/// #6122: the verbose `L` record is gaussian's `ZonesRec` line (a `hand;library` field per seat), side data outside the
+/// rolling digest; nothing without the verbose flag.
+#[test]
+fn zones_record_is_side_data_in_gaussians_encoding() {
+    let mut quiet = Session::new(PolicyName::Fixed, 3, 42, 2, false);
+    quiet.zones("1,2;a,b\t;");
+    assert!(quiet.lines.is_empty(), "off without the verbose flag");
+    let mut s = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    s.k = 12;
+    s.zones("1,2;a,b\t;");
+    assert_eq!(s.lines, "L\t3\t12\t1,2;a,b\t;\n");
+    let mut bare = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    bare.k = 12;
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "not in the rolling digest");
+}
+
+/// CR 702.22j, 510.1c: an attacker blocked by creatures including one with banding has the defending
+/// player divide its combat damage as `DIVISION`, one `ASSIGN` per point, options ascending ref with
+/// owner flags and no lethal floor; a trampler offers the defender only once every blocker holds lethal.
+#[test]
+fn banding_attacker_division_poses_assign_to_defending_player() {
+    let at = At { turn: 5, step: step::COMBAT_DAMAGE, active: 0, stack_empty: true };
+    // Two blockers of seat 1 listed out of ref order (`0xa1`, `0x9e`); 3 damage, lethal 1 each.
+    let div = CombatDivision {
+        source: dealt_ref(0, 8),
+        damage: 3,
+        creatures: vec![(dealt_ref(1, 0x11), Some(1), 1), (dealt_ref(1, 0x0e), Some(1), 1)],
+        defender: None,
+    };
+    let mut s = Session::new(PolicyName::Fixed, 0, 1209675113, 2, true);
+    let shares = divide_combat_damage(&mut s, 1, &[div], &at);
+    // No lethal floor: fixed policy takes the lowest-ref blocker (`0x9e`, input index 1) for all 3 points.
+    assert_eq!(shares, vec![(0, vec![0, 3], 0)]);
+    assert_eq!(s.k, 3);
+    let d_lines: Vec<&str> = s.lines.lines().filter(|l| l.starts_with("D\t")).collect();
+    let o_lines: Vec<&str> = s.lines.lines().filter(|l| l.starts_with("O\t")).collect();
+    assert_eq!(d_lines.len(), 3);
+    for (k, (d, o)) in d_lines.iter().zip(&o_lines).enumerate() {
+        assert_eq!(*d, format!("D\t0\t{k}\t1\t{}\t0000000000000000\t2\t16628b219ac3d438\t0\tc40000009e000002", kind::DIVISION));
+        assert_eq!(*o, format!("O\t0\t{k}\tc40000009e000002,c4000000a1000002"));
+    }
+    // Trample + banding (CR 702.19b, 702.22j): the attacked seat is offered only after every blocker holds lethal.
+    let trample = CombatDivision {
+        source: dealt_ref(0, 8),
+        damage: 4,
+        creatures: vec![(dealt_ref(1, 0), Some(1), 2)],
+        defender: Some(OptRec { kind: act::ASSIGN, target: seat_ref(1), owner: None, ..OptRec::default() }),
+    };
+    let mut st = Session::new(PolicyName::Fixed, 0, 42, 2, true);
+    let tshares = divide_combat_damage(&mut st, 1, &[trample], &at);
+    // Points 1-2 forced on the blocker (elided); points 3-4 offer seat 1 (sorts first) and the blocker.
+    assert_eq!(tshares, vec![(0, vec![2], 2)]);
+    assert_eq!((st.k, st.elided), (2, 2));
+}
+
+/// CR 702.22k, 510.1d: a blocker blocking creatures including one with banding has the attacking
+/// player divide its combat damage as `DIVISION`, one `ASSIGN` per point, options ascending ref with
+/// owner flags and no lethal floor; multiple divisions pose source by source in ascending ref.
+#[test]
+fn banding_blocker_division_poses_assign_to_attacking_player() {
+    let at = At { turn: 5, step: step::COMBAT_DAMAGE, active: 0, stack_empty: true };
+    // Blocker `0x90` blocking attackers `0x11` and `0x10` (listed out of ref order), 3 damage, lethal 2 each.
+    let div = CombatDivision {
+        source: dealt_ref(1, 0),
+        damage: 3,
+        creatures: vec![(dealt_ref(0, 1), Some(0), 2), (dealt_ref(0, 0), Some(0), 2)],
+        defender: None,
+    };
+    let mut s = Session::new(PolicyName::Fixed, 0, 7, 2, true);
+    let shares = divide_combat_damage(&mut s, 0, &[div], &at);
+    // No lethal floor: all 3 points go to `0x10` (input index 1).
+    assert_eq!(shares, vec![(0, vec![0, 3], 0)]);
+    assert_eq!(s.k, 3);
+    let d_lines: Vec<&str> = s.lines.lines().filter(|l| l.starts_with("D\t")).collect();
+    let o_lines: Vec<&str> = s.lines.lines().filter(|l| l.starts_with("O\t")).collect();
+    assert_eq!(d_lines.len(), 3);
+    for (k, (d, o)) in d_lines.iter().zip(&o_lines).enumerate() {
+        assert_eq!(*d, format!("D\t0\t{k}\t0\t{}\t0000000000000000\t2\t3808b076b0822b42\t0\tc400000010000001", kind::DIVISION));
+        assert_eq!(*o, format!("O\t0\t{k}\tc400000010000001,c400000011000001"));
+    }
+    // Two divisions for the same seat pose in ascending source ref order (matching gaussian's `plan_step_divisions`).
+    let hi = CombatDivision {
+        source: dealt_ref(1, 2),
+        damage: 1,
+        creatures: vec![(dealt_ref(0, 2), Some(0), 2), (dealt_ref(0, 3), Some(0), 2)],
+        defender: None,
+    };
+    let lo = CombatDivision {
+        source: dealt_ref(0, 5),
+        damage: 1,
+        creatures: vec![(dealt_ref(1, 4), Some(1), 2), (dealt_ref(1, 5), Some(1), 2)],
+        defender: None,
+    };
+    let mut sm = Session::new(PolicyName::Fixed, 0, 7, 2, true);
+    let mshares = divide_combat_damage(&mut sm, 0, &[hi, lo], &at);
+    assert_eq!(mshares, vec![(1, vec![1, 0], 0), (0, vec![1, 0], 0)]);
+    let os: Vec<&str> = sm.lines.lines().filter(|l| l.starts_with("O\t")).collect();
+    assert_eq!(os[0], "O\t0\t0\tc400000094000002,c400000095000002", "lower-ref source posed first");
+    assert_eq!(os[1], "O\t0\t1\tc400000012000001,c400000013000001", "higher-ref source posed second");
+    // Random picks still map back through sorted canonical options to the caller's creature indices.
+    let rand_div = CombatDivision {
+        source: dealt_ref(1, 0),
+        damage: 5,
+        creatures: vec![(dealt_ref(0, 1), Some(0), 2), (dealt_ref(0, 0), Some(0), 2)],
+        defender: None,
+    };
+    let mut sr = Session::new(PolicyName::Random, 0, 1209675113, 2, false);
+    let rshares = divide_combat_damage(&mut sr, 0, &[rand_div], &at);
+    assert_eq!(sr.k, 5);
+    assert_eq!(rshares[0].1.iter().sum::<u32>(), 5);
+    assert_eq!(rshares[0].2, 0);
+}
+
+#[test]
+fn alike_forms_follow_gaussian_stateless() {
+    let exile = "If a creature would die, instead exile it. When you do, create a 1/1 token.";
+    let plain = ReplShape { hint: "prevents all of the damage", ..ReplShape::default() };
+    assert!(repl_stateless(&plain), "a plain effect is not asked");
+    // Form ADD: "those tokens plus an additional token" (CR 614.1a, 616.1).
+    assert!(repl_stateless(&ReplShape { hint: "adds a token", plus: true, ..plain }), "an additional-token rider is not asked");
+    // Form EXILE_RIDER: exile, and a token made on it (CR 614.6).
+    let rider = ReplShape { hint: exile, zone_change: true, then: true, ..plain };
+    assert!(repl_stateless(&rider), "a token rider made on exile is not asked");
+    // Still asked: "you may", damage, one that is not a token rider, a rider with an after, plus with a rider.
+    assert!(!repl_stateless(&ReplShape { optional: true, ..rider }));
+    assert!(!repl_stateless(&ReplShape { hint: "adds damage", damage: true, ..plain }));
+    assert!(!repl_stateless(&ReplShape { hint: "exile it instead, then sacrifice a land", zone_change: true, then: true, ..plain }));
+    assert!(!repl_stateless(&ReplShape { hint: "creates a token instead of the draw", then: true, ..plain }), "not an exile");
+    assert!(!repl_stateless(&ReplShape { afterward: true, ..rider }));
+    assert!(!repl_stateless(&ReplShape { plus: true, ..rider }));
+}
+
+/// CR 508.1e, 702.22c, 702.22d: the attacking band choice poses `PICK` (ref, owner flag) per possible
+/// bandmate plus `DONE`, purpose `0`, sorted ascending ref, matching `band-pick` in `decisions.tsv`.
+#[test]
+fn band_pick_matches_golden_row() {
+    let at = At { turn: 4, step: step::DECLARE_ATTACKERS, active: 0, stack_empty: true };
+    let recs = [
+        OptRec { kind: act::PICK, source: dealt_ref(0, 2), owner: Some(0), ..OptRec::default() },
+        OptRec { kind: act::PICK, source: dealt_ref(0, 1), owner: Some(0), ..OptRec::default() },
+        OptRec::new(act::DONE),
+    ];
+    let mut s = Session::new(PolicyName::Fixed, 0, 42, 2, true);
+    // Fixed picks the lowest canonical option (`0x11`, input index 1).
+    let chosen = s.decide(0, kind::CHOOSE, 0, &recs, &at);
+    assert_eq!(chosen, Some(1));
+    let d = s.lines.lines().find(|l| l.starts_with("D\t")).expect("D row");
+    let o = s.lines.lines().find(|l| l.starts_with("O\t")).expect("O row");
+    assert_eq!(
+        d,
+        format!("D\t0\t0\t0\t{}\t0000000000000000\t3\t22ad82d83da24be8\t0\tb000110000000001", kind::CHOOSE)
+    );
+    assert_eq!(o, "O\t0\t0\tb000110000000001,b000120000000001,f000000000000000");
+    // A single-option closing `DONE` (when no more bandmates fit) is elided (grain rule 3).
+    let elided_before = s.elided;
+    assert_eq!(s.decide(0, kind::CHOOSE, 0, &[OptRec::new(act::DONE)], &at), Some(0));
+    assert_eq!(s.elided, elided_before + 1);
+    assert_eq!(s.k, 1);
+}
+
+/// CR 614.1, 616.1, 702.52a, 121.6: lone optional replacement poses `[REPLACE, DONE]`,
+/// multiple optional replacements pose `[REPLACE..., DONE]` ascending, and mixed omits `DONE`.
+#[test]
+fn optional_replacement_poses_replace_and_done() {
+    let at = At { turn: 3, step: step::DRAW, active: 0, stack_empty: true };
+    let mut s = Session::new(PolicyName::Fixed, 0, 1209674322, 2, true);
+    assert_eq!(decide_replace(&mut s, 0, &[(dealt_ref(0, 0), Some(0))], seat_ref(0), true, &at), Some(0));
+    assert_eq!(s.lines.lines().find(|l| l.starts_with("D\t")).unwrap(), format!("D\t0\t0\t0\t{}\t0000000000000000\t2\t8be23b7af2af63b1\t0\tc700100000000001", kind::REPLACE));
+    assert_eq!(s.lines.lines().find(|l| l.starts_with("O\t")).unwrap(), "O\t0\t0\tc700100000000001,f000000000000000");
+
+    let cands = [(dealt_ref(0, 1), Some(0)), (dealt_ref(0, 0), Some(0))];
+    let mut sm = Session::new(PolicyName::Fixed, 0, 1209675285, 2, true);
+    assert_eq!(decide_replace(&mut sm, 0, &cands, seat_ref(0), true, &at), Some(1));
+    assert_eq!(sm.lines.lines().find(|l| l.starts_with("D\t")).unwrap(), format!("D\t0\t0\t0\t{}\t0000000000000000\t3\t2c7620eddc79152a\t0\tc700100000000001", kind::REPLACE));
+    assert_eq!(sm.lines.lines().find(|l| l.starts_with("O\t")).unwrap(), "O\t0\t0\tc700100000000001,c700110000000001,f000000000000000");
+
+    let mut sr = Session::new(PolicyName::Random, 0, 1209675859, 2, true);
+    assert!((0..16).any(|_| decide_replace(&mut sr, 1, &[(dealt_ref(1, 1), Some(1))], seat_ref(1), true, &at).is_none()));
+
+    let mut sx = Session::new(PolicyName::Fixed, 0, 7, 2, true);
+    assert_eq!(decide_replace(&mut sx, 0, &cands, seat_ref(0), false, &at), Some(1));
+    assert_eq!(sx.lines.lines().find(|l| l.starts_with("O\t")).unwrap(), "O\t0\t0\tc700100000000001,c700110000000001");
+}
+
+/// CR 614.1, 616.1, 702.52a: `PendingReplace` consumes follow-up `May` / `ChooseReplacement` prompts.
+#[test]
+fn pending_replace_consumes_apply_and_decline_followups() {
+    let mut slot = Some(PendingReplace::Apply { seat: 0, source: 11u32 });
+    assert_eq!(PendingReplace::take_may(&mut slot, 0, 11), Some(true));
+    assert_eq!((slot, PendingReplace::take_may(&mut None, 0, 11)), (None, None));
+
+    let mut slot = Some(PendingReplace::Decline { seat: 0, remaining: vec![10u32, 11, 12] });
+    assert_eq!(PendingReplace::take_may(&mut slot, 0, 10), Some(false));
+    assert_eq!(PendingReplace::take_choose(&mut slot, 0, &[11, 12]), Some(0));
+    assert_eq!(PendingReplace::take_may(&mut slot, 0, 11), Some(false));
+    assert_eq!(PendingReplace::take_may(&mut slot, 0, 12), Some(false));
+    assert_eq!(slot, None);
+
+    let mut stale = Some(PendingReplace::Apply { seat: 0, source: 11u32 });
+    assert_eq!(PendingReplace::take_may(&mut stale, 1, 11), None);
+    assert_eq!(stale, None);
+}
+
+/// CR 702.52a, 121.6: optional draw-replacement text matcher recognizes dredge keywords and
+/// single-sentence optional draw replacements while excluding grants, mandatory replacements and draws.
+#[test]
+fn optional_draw_replacement_matcher_is_narrow() {
+    assert!(is_optional_draw_replacement("Dredge 3 (If you would draw a card, you may mill three cards instead.)"));
+    assert!(is_optional_draw_replacement("This land enters tapped.\n{T}: Add {B}.\nDredge 2"));
+    assert!(is_optional_draw_replacement("Flying, dredge 5"));
+    assert!(is_optional_draw_replacement("If you would draw a card, you may skip that draw instead."));
+    assert!(is_optional_draw_replacement("If you would draw a card, you may put a study counter on this enchantment instead."));
+    assert!(is_optional_draw_replacement("If you would draw a card during your draw step, instead you may skip that draw."));
+    assert!(!is_optional_draw_replacement("Land cards in your graveyard have dredge 2."));
+    assert!(!is_optional_draw_replacement("If you would draw a card, exile the top two cards instead. You may play those cards this turn."));
+    assert!(!is_optional_draw_replacement("You may draw a card."));
+    assert!(!is_optional_draw_replacement("Whenever you draw a card, you may gain 1 life."));
+}
+
+/// A source whose mana ability sacrifices itself is counted at most once, and never when the cost being paid
+/// sacrifices that same permanent (CR 601.2g-h, 602.2b); a non-sacrificing mana ability of that permanent
+/// still counts (grain rule 2).
+#[test]
+fn self_sacrificing_source_not_counted_twice_or_with_own_sacrifice() {
+    let any = 0b1_1111;
+    let tok = |source| PaySource { source, produces: any, opt: true, creature: false };
+    let two = Owed { generic: 2, ..Owed::default() };
+    let one = Owed { generic: 1, ..Owed::default() };
+    let check = |owed: &Owed, srcs: &[PaySource], self_sac: &[bool], sacrificed: Option<u16>| {
+        let keep = sources_without_double_sacrifice(srcs, self_sac, sacrificed);
+        let kept: Vec<PaySource> = srcs.iter().zip(keep).filter(|(_, k)| *k).map(|(&s, _)| s).collect();
+        has_payable_plan(owed, &[], &kept, &[], 20)
+    };
+    // Two self-sacrificing tokens paying `{2}, Sacrifice this artifact` on token 0x4000: only 0x4001 pays mana.
+    let pair = [tok(0x4000), tok(0x4001)];
+    assert!(!check(&two, &pair, &[true, true], Some(0x4000)));
+    assert!(check(&two, &pair, &[true, true], None));
+    // One self-sacrificing token listed twice counts at most once (cannot pay `{2}`).
+    let dup = [tok(0x4000), tok(0x4000)];
+    assert!(!check(&two, &dup, &[true, true], None));
+    // A single 2-mana self-sacrificing activation (`EXTRA_REF`) pays `{2}` for another cost, never its own sacrifice.
+    let double_sac = [tok(0x4000), PaySource { source: EXTRA_REF + 1, ..tok(0x4000) }];
+    assert!(check(&two, &double_sac, &[true, true], None));
+    assert!(!check(&two, &double_sac, &[true, true], Some(0x4000)));
+    // Grain rule 2: a permanent that taps without sacrificing itself still pays before its own sacrifice cost.
+    let rock = PaySource { source: 0x10, produces: COLORLESS, opt: true, creature: false };
+    assert!(check(&two, &[rock, tok(0x4001)], &[false, true], Some(0x10)));
+    // On one permanent with both `{T}: Add {C}` and `{T}, Sacrifice this: Add {R}{R}`, its own sacrifice keeps only `{T}`.
+    let mixed = [rock, PaySource { source: 0x10, produces: color_bit(3), opt: true, creature: false }, PaySource { source: EXTRA_REF + 1, produces: color_bit(3), opt: true, creature: false }];
+    assert!(!check(&two, &mixed, &[false, true, true], Some(0x10)));
+    assert!(check(&one, &mixed, &[false, true, true], Some(0x10)));
+}
+
+#[test]
+fn a_static_free_hand_permission_is_the_first_alternative_cost() {
+    // #6022: CR 118.9, 601.2b. The glue encodes such a cast as `CAST` with `x = 1`, as gaussian's `FREE_HAND` does.
+    assert!(grants_free_hand_cast("You may cast spells from your hand without paying their mana costs."));
+    assert!(grants_free_hand_cast("Flash. You may cast spells from your hand without paying their mana costs."));
+    assert!(!grants_free_hand_cast("When this enters, you may cast a spell from your hand without paying its mana cost."));
+    assert!(!grants_free_hand_cast("You may cast spells from your graveyard by paying life."));
+}
+
+/// CR 601.2b-c, 602.2b, 107.3, 700.2c: an `X` announcement filters mana-payable values against the
+/// pending announcement's bounds and whether each `X` stands with the chosen mode's required targets;
+/// a lone standing value (`[0]` with zero legal targets) elides in `Session::decide`.
+#[test]
+fn standing_x_values_caps_and_elides_at_announcement() {
+    let mana_8: Vec<u32> = (0..=8).collect();
+    // Mode 0 ("destroy X target ..."): 3 legal targets, so X > 3 rolls back / lacks candidates.
+    let kept = standing_x_values(&mana_8, 0, u32::MAX, |x| x <= 3);
+    assert_eq!(kept, Some(vec![0, 1, 2, 3]));
+    // Zero legal targets: only X = 0 stands, so the announcement elides (no D line).
+    let zero = standing_x_values(&[0, 1], 0, u32::MAX, |x| x == 0).unwrap();
+    assert_eq!(zero, [0]);
+    let recs: Vec<OptRec> = zero.iter().map(|&x| OptRec { kind: act::NUMBER, mode: x as u16, ..OptRec::default() }).collect();
+    let at = At { turn: 2, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: true };
+    let mut s = Session::new(PolicyName::Fixed, 0, 1, 2, false);
+    assert_eq!(s.decide(0, kind::CHOOSE, purpose_of(act::CAST, dealt_ref(0, 3), Some(0)), &recs, &at), Some(0));
+    assert_eq!((s.k, s.elided), (0, 1));
+    // Mode 1 (fixed single target, e.g. gain twice X life) or "up to X target" (CR 115.6): every payable X stands.
+    assert_eq!(standing_x_values(&mana_8, 0, u32::MAX, |_| true), Some(mana_8.clone()));
+    // Announcement bounds `least..=most` drop out-of-range values before probing `stands`.
+    let mut probed = Vec::new();
+    let bounded = standing_x_values(&mana_8, 1, 4, |x| {
+        probed.push(x);
+        x != 3
+    });
+    assert_eq!(probed, [1, 2, 3, 4]);
+    assert_eq!(bounded, Some(vec![1, 2, 4]));
+    // None stand (e.g. X >= 1 required with zero targets): `None`.
+    assert_eq!(standing_x_values(&[0, 1, 2], 1, u32::MAX, |_| false), None);
+}
+
+/// CR 115.3, 601.2c: `target_excludes_earlier` identifies later "other target" / "another target" / "third target"
+/// instances while ignoring independent "target" instances, reminder text, quoted abilities and non-slot references.
+#[test]
+fn target_excludes_earlier_matches_other_and_another_instances() {
+    let main_phase = "Exile target artifact or enchantment. If you cast this spell during your main phase, you may exile up to one other target artifact or enchantment.";
+    assert!(!target_excludes_earlier(main_phase, 0));
+    assert!(target_excludes_earlier(main_phase, 1));
+    assert!(!target_excludes_earlier(main_phase, 2));
+
+    let fight = "Target creature you control fights another target creature.";
+    assert!(!target_excludes_earlier(fight, 0));
+    assert!(target_excludes_earlier(fight, 1));
+
+    let three = "Deal 1 damage to any target, 2 damage to another target, and 3 damage to a third target.";
+    assert!(!target_excludes_earlier(three, 0));
+    assert!(target_excludes_earlier(three, 1));
+    assert!(target_excludes_earlier(three, 2));
+
+    let two_others = "Until end of turn, target creature gets +3/+3, up to one other target creature gets +2/+2, and up to one other target creature gets +1/+1.";
+    assert!(!target_excludes_earlier(two_others, 0));
+    assert!(target_excludes_earlier(two_others, 1));
+    assert!(target_excludes_earlier(two_others, 2));
+
+    let mixed = "Target creature you control and up to one other target creature you control each deal damage equal to their power to target creature you don't control.";
+    assert!(!target_excludes_earlier(mixed, 0));
+    assert!(target_excludes_earlier(mixed, 1));
+    assert!(!target_excludes_earlier(mixed, 2));
+
+    // Independent "target" instances may choose the same object twice (CR 115.3).
+    let indep = "Target creature gets +2/+0 until end of turn. Target creature gains first strike until end of turn.";
+    assert!(!target_excludes_earlier(indep, 0));
+    assert!(!target_excludes_earlier(indep, 1));
+
+    // Reminder text, quoted granted abilities, non-slot "each target", line boundaries and slot 0 never trigger.
+    let escape = "Exile target card from a graveyard. Escape—{3}{B}, Exile five other cards from your graveyard. (You may cast this card from your graveyard; other target text in parens is ignored.)";
+    assert!(!target_excludes_earlier(escape, 0));
+    assert!(!target_excludes_earlier(escape, 1));
+
+    let strive = "Strive — This spell costs {G} more to cast for each target beyond the first.\nUntil end of turn, any number of target creatures each get +1/+1 and gain \"{T}: This creature fights another target creature.\"";
+    assert!(!target_excludes_earlier(strive, 0));
+    assert!(!target_excludes_earlier(strive, 1));
+
+    assert!(!target_excludes_earlier("Split second\nTarget creature gets +5/+5.", 0));
+    assert!(!target_excludes_earlier("When this creature enters, another target creature gets +1/+1.", 0));
+    assert!(!target_excludes_earlier("Choose target card in a graveyard other than a basic land card.", 0));
+}
+
+/// CR 115.5, 115.3, 601.2c: `filter_cast_targets` drops the spell itself and, when an instance says
+/// "other"/"another", drops targets already chosen for earlier instances (leaving an optional second
+/// target unasked when no candidate remains).
+#[test]
+fn filter_cast_targets_drops_self_and_earlier_other_targets() {
+    let spell = dealt_ref(0, 0x0d);
+    let a = dealt_ref(0, 0x02);
+    let b = dealt_ref(1, 0x0b);
+
+    // CR 115.5: the spell itself is dropped from its own target list.
+    assert_eq!(filter_cast_targets(&[Some(a), Some(spell), Some(b)], Some(spell), &[], false), vec![true, false, true]);
+    // Unencodable `None` candidates stay for F4; `None` / `REF_NONE` self_ref drops nothing.
+    assert_eq!(filter_cast_targets(&[Some(a), None], Some(spell), &[], false), vec![true, true]);
+    assert_eq!(filter_cast_targets(&[Some(a), Some(spell)], Some(canon::REF_NONE), &[], false), vec![true, true]);
+
+    // CR 115.3, 601.2c: "other target" drops earlier chosen object and player targets; independent target keeps them.
+    let p1 = seat_ref(1);
+    assert_eq!(filter_cast_targets(&[Some(a), Some(b)], Some(spell), &[a], true), vec![false, true]);
+    assert_eq!(filter_cast_targets(&[Some(a), Some(b)], Some(spell), &[a], false), vec![true, true]);
+    assert_eq!(filter_cast_targets(&[Some(p1), Some(b)], Some(spell), &[p1], true), vec![false, true]);
+
+    // When the sole candidate was already chosen for slot 0, slot 1 ("up to one other target") has none left -> elided.
+    let keep = filter_cast_targets(&[Some(b)], Some(spell), &[b], true);
+    assert_eq!(keep, vec![false]);
+    let left: Vec<u16> = [b].into_iter().zip(keep).filter_map(|(r, k)| k.then_some(r)).collect();
+    assert!(left.is_empty());
+}
+
+#[test]
+fn station_threshold_names_the_striation_an_ability_is_printed_under() {
+    // CR 702.184a, 721.2a: the station line first, then striations; every line after a "N+ |" line belongs to it.
+    let text = "{T}: Add {B}.\nStation (Tap another Goat you control: Put charge counters on this.)\n8+ | Flying\n{1}{R}: This gets +2/+0 until end of turn.\n12+ | {B}, Pay 2 life: Draw a card.";
+    assert_eq!(station_threshold(text, 0), None, "the station line is under no striation");
+    assert_eq!(station_threshold(text, 1), Some(8), "an ability under 8+");
+    assert_eq!(station_threshold(text, 2), Some(12), "the next striation's own line");
+    assert_eq!(station_threshold(text, 3), None, "past the end");
+    let plain = "{1}, {T}: Draw a card.";
+    assert_eq!(station_threshold(plain, 0), None, "one above any striation");
 }

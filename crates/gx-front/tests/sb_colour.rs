@@ -222,31 +222,20 @@ fn mask(l: &[Effect]) -> Option<u8> {
     set_colours(l).map(|cs| cs.iter().fold(0, |m, c| m | 1 << (*c as u8)))
 }
 
-/// CR 105.3, 608.2d, 613.1e: "the colour or colours of your choice" is a
-/// decision of W U B (eight sets) then one of R G; every non-empty set of
-/// the five colours is exactly one leaf, and no decision has over eight options.
+/// CR 105.1, 105.3, 608.2d, 613.1e: "the colour or colours of your choice" is one
+/// `ChooseSubset` of the five colours: every non-empty set is exactly one list, list
+/// `m - 1` for the set of mask `m`.
 #[test]
 fn the_colours_of_your_choice_are_the_thirty_one_sets() {
     let es = effects(&[choose_many(), becomes("Set", "Indefinite")]).expect("lowers");
-    let [Effect::ChooseAmong(first)] = &es[..] else {
+    let [Effect::ChooseSubset(lists)] = &es[..] else {
         panic!("one choice: {es:?}");
     };
-    assert_eq!(first.len(), 8, "W U B sets");
-    let mut seen = Vec::new();
-    for (wub, l) in first.iter().enumerate() {
-        let [Effect::ChooseAmong(second)] = &l[..] else {
-            panic!("a second decision: {l:?}");
-        };
-        assert_eq!(second.len(), if wub == 0 { 3 } else { 4 }, "R G sets after {wub}");
-        for (j, leaf) in second.iter().enumerate() {
-            let rg = if wub == 0 { j + 1 } else { j };
-            let want = u8::try_from(wub | rg << 3).expect("5 bits");
-            assert_eq!(mask(leaf), Some(want), "leaf {wub}/{j}");
-            seen.push(want);
-        }
+    assert_eq!(lists.len(), 31, "2^5 - 1 sets");
+    for (i, leaf) in lists.iter().enumerate() {
+        let want = u8::try_from(i + 1).expect("5 bits");
+        assert_eq!(mask(leaf), Some(want), "list {i}");
     }
-    seen.sort_unstable();
-    assert_eq!(seen, (1..32).collect::<Vec<u8>>(), "each non-empty set once");
 }
 
 /// A choice of colours read as one colour keeps the refusal, and so does

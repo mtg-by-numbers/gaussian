@@ -8,14 +8,14 @@ use gx_core::mana::{
     self,
     coupled::{COST_ADMIT, REPEAT},
 };
-use gx_prog::spell::{GENERIC, leg};
+use gx_prog::spell::GENERIC;
 use gx_state::event::{EmitStore, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_state::zone::{self, status};
 use gx_view::{ce::part::Program, chars, derive::Buffer};
 
 use super::CanonSession;
-use super::life::LifeBudget;
+use super::life::{LifeBudget, leaves_self};
 use super::multi::{Multi, best_over};
 use super::yield_::LinearYield;
 use crate::{canon_adapter::St, canon_state::CountingRng};
@@ -92,6 +92,12 @@ fn less(pool: &Pool, take: &[u16; unit::CELLS]) -> Pool {
         }
     }
     out
+}
+
+/// The pool `pool` leaves once the cost `own` of an ability is paid from it, as the
+/// engine's plan takes it first; the pool itself when `own` is free or not payable.
+pub(super) fn after_cost(pool: &Pool, own: &[u8; 8]) -> Pool {
+    mana::plan(pool, own, COST_ADMIT).map_or(*pool, |take| less(pool, &take))
 }
 
 /// The pools `cost` can leave, at most [`MAX_WAYS`]: what the engine's plan
@@ -219,11 +225,11 @@ impl Search<'_> {
                     base.1 |= u32::from(p.key == u32::from(c.0)) << pi;
                 }
             }
-            if self.pay(s, base, c) {
+            let paid = self.pay(s, base, c);
+            if paid {
                 self.try_c(s, base, c);
-            } else {
-                self.fund_plain(s, base, c);
             }
+            self.fund_plain(s, base, c, paid);
         }
     }
 
@@ -257,7 +263,17 @@ impl Search<'_> {
         }
     }
 
-    fn fund_plain<P: Program>(&mut self, s: &mut CanonSession<'_, P>, base: St0, c: &Costed) {
+    /// Funds `c`'s cost from plain sources. With `kept` the pool already pays it, and
+    /// the sources pay it too, so the pool's mana stays for the total: a unit made by
+    /// another source's cost is not spent on this one (CR 601.2g, 605.3a).
+    fn fund_plain<P: Program>(
+        &mut self,
+        s: &mut CanonSession<'_, P>,
+        base: St0,
+        c: &Costed,
+        kept: bool,
+    ) {
+        let own = if kept { [0; unit::CELLS] } else { base.0 };
         let (mut dd, mut map, mut nd) = ([PlanCand::EMPTY; MAX_CANDS], [0usize; MAX_CANDS], 0);
         let lim = c.4.iter().map(|&p| usize::from(p)).sum::<usize>().max(1);
         for (pi, &p) in self.1.iter().enumerate() {
@@ -267,7 +283,7 @@ impl Search<'_> {
             }
         }
         let (mut masks, ds) = ([0u32; MAX_PLANS], &dd[..nd]);
-        let Some(nm) = plan::each_minimal(&base.0, &c.4, ds, COST_ADMIT, &mut masks) else {
+        let Some(nm) = plan::each_minimal(&own, &c.4, ds, COST_ADMIT, &mut masks) else {
             return;
         };
         for &mask in &masks[..nm] {
@@ -278,12 +294,12 @@ impl Search<'_> {
             for (j, slot) in ch.iter_mut().enumerate().take(nd) {
                 *slot = mask & (1u32 << j) != 0;
             }
-            if !plan::assign_admit(&base.0, &c.4, ds, &ch[..nd], COST_ADMIT, &mut asg[..nd]) {
+            if !plan::assign_admit(&own, &c.4, ds, &ch[..nd], COST_ADMIT, &mut asg[..nd]) {
                 continue;
             }
             s.least_life(
                 self.0.1,
-                (&base.0, &c.4, COST_ADMIT),
+                (&own, &c.4, COST_ADMIT),
                 (ds, &ch[..nd]),
                 &mut asg[..nd],
             );
@@ -400,7 +416,7 @@ impl<P: Program> CanonSession<'_, P> {
                 let Some(ab) = self.slot_ability(si, i) else {
                     continue;
                 };
-                let sac_s = ab.costs.iter().any(|l| l.kind == leg::SACRIFICE_SELF);
+                let sac_s = ab.costs.iter().any(|l| leaves_self(l.kind));
                 if !ab.mana || ab.cost == [0; 8] || (sac_s && !sac) {
                     continue;
                 }
@@ -494,5 +510,33 @@ impl<P: Program> CanonSession<'_, P> {
             return Some(Err(if budgeted { "best" } else { "life" }));
         }
         Some(Ok(()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pool_of(words: &[u32]) -> Pool {
+        let mut p = [0; unit::CELLS];
+        words.iter().for_each(|&w| mana::merge(&mut p, w));
+        p
+    }
+
+    #[test]
+    fn the_pool_a_source_leaves_is_what_its_own_cost_does_not_take() {
+        let w = unit::word(unit::key(0, 0, unit::GENERIC), 4);
+        let u = unit::word(unit::key(0, 1, unit::GENERIC), 1);
+        let mut cost = [0u8; 8];
+        cost[GENERIC] = 5;
+        let left = after_cost(&pool_of(&[w, u]), &cost);
+        assert!(left.iter().all(|&c| unit::count(c) == 0), "{left:?}");
+        cost[GENERIC] = 6;
+        let kept = pool_of(&[w, u]);
+        assert_eq!(
+            after_cost(&kept, &cost),
+            kept,
+            "an unpayable cost takes nothing"
+        );
     }
 }

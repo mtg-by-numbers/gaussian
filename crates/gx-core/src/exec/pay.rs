@@ -441,36 +441,11 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         }
         return Ok(Flow::Continue);
     }
-    // CR 118.8, 118.12: the first option of a mandatory `OneOf` asks only when
-    // the second option (`j = 1`) is also payable; otherwise it pays at once
-    // and skips its paired pay op.
-    if max == 3 {
-        let alt_ready = match prog.cost_ability(entry_key(r, 1)) {
-            Some(alt) => activate::cost_only::ready_any(cx, seat, src.slot, &alt)?,
-            None => false,
-        };
-        if alt_ready {
-            crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-            push_pay_ask(cx, f.at, seat, reg, unless, has_mana(&ab))?;
-        } else {
-            crate::control::resolve::suspend(cx, f, regs, pc.wrapping_add(1), kept)?;
-            begin(
-                cx,
-                f,
-                seat,
-                src,
-                (entry_key(r, u16::from(min)), flex_of(prog, r, min)),
-                reg,
-                0,
-            )?;
-        }
-        return Ok(Flow::Continue);
+    if max == 3 || max == 0 {
+        let at = (pc, seat, reg, max);
+        return ask(cx, f, (regs, kept), at, (src, r, min, unless, &ab));
     }
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-    if max == 0 {
-        push_pay_ask(cx, f.at, seat, reg, unless, has_mana(&ab))?;
-        return Ok(Flow::Continue);
-    }
     // An X payment writes the raw X into the same field (never beside a scale).
     let scale = match x {
         Some(x) => x as u16,
@@ -481,11 +456,49 @@ pub(super) fn pay_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         f,
         seat,
         src,
-        (entry_key(r, u16::from(min)), flex_of(prog, r, min)),
+        (entry_key(r, u16::from(min)), flex_of(prog, r, min), false),
         reg,
         scale,
     )?;
     Ok(Flow::Continue)
+}
+
+/// The ask of a payment with one option or an any-of (`max` 0 or 3).
+/// CR 118.8, 118.12: the first option of a mandatory `OneOf` asks only when
+/// the second option (`j = 1`) is also payable; otherwise it pays at once and
+/// skips its paired pay op. CR 608.2d, 701.4a: "you may behold" one object is
+/// one pick list, `DONE` declining (the mark rolls back, `rK` 0), not a yes or
+/// no and then the pick.
+fn ask<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (regs, kept): (&Regs, [u64; 2]),
+    (pc, seat, reg, max): (u16, u8, u8, u8),
+    (src, r, min, unless, ab): (ObjRef, u16, u8, u8, &Ability<'_>),
+) -> Result<Flow, StepError> {
+    let prog = cx.env.derive.prog;
+    let behold =
+        max == 0 && unless == 0 && lone_behold(ab) && !gx_state::mutant::on("behold-asked-first");
+    let alt = match prog.cost_ability(entry_key(r, 1)).filter(|_| max == 3) {
+        Some(alt) => activate::cost_only::ready_any(cx, seat, src.slot, &alt)?,
+        None => false,
+    };
+    let now = behold || (max == 3 && !alt);
+    let at = if now { pc.wrapping_add(1) } else { pc };
+    crate::control::resolve::suspend(cx, f, regs, at, kept)?;
+    let key = (entry_key(r, u16::from(min)), flex_of(prog, r, min), behold);
+    if now {
+        begin(cx, f, seat, src, key, reg, 0)?;
+    } else {
+        push_pay_ask(cx, f.at, seat, reg, unless, has_mana(ab))?;
+    }
+    Ok(Flow::Continue)
+}
+
+/// Whether `ab` is exactly one beheld object (CR 701.4a): no mana, one
+/// `BEHOLD` leg of count 1.
+fn lone_behold(ab: &Ability<'_>) -> bool {
+    !has_mana(ab) && matches!(ab.costs, [l] if l.kind == gx_prog::spell_legs::BEHOLD && l.n == 1)
 }
 
 /// Whether the payment `r`'s option `j` has a symbol to announce.
@@ -582,7 +595,11 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         reg: min_bits >> 1 & 7,
     };
     let at = choose::push(cx, &spec)?;
-    choose::option::set_count(cx, at, lo as u8 + 1)?;
+    if has_x(&ab) {
+        choose::option::set_pay_x(cx, at, lo as u8 + 1)?;
+    } else {
+        choose::option::set_count(cx, at, lo as u8 + 1)?;
+    }
     Ok(Flow::Continue)
 }
 
@@ -593,7 +610,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     seat: u8,
     src: ObjRef,
-    (key, flex): (u16, bool),
+    (key, flex, decline): (u16, bool, bool),
     reg: u8,
     scale: u16,
 ) -> Result<(), StepError> {
@@ -610,7 +627,10 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     put(SCALE_AT, &scale.to_le_bytes());
     put(
         offset_of!(CastFrame, flags),
-        &[flag::NO_STACK | flag::MARKED | flag::COST_ONLY],
+        &[flag::NO_STACK
+            | flag::MARKED
+            | flag::COST_ONLY
+            | if decline { flag::DECLINE } else { 0 }],
     );
     let h = open_mark_logged::<J, L, G>(cx.g, cx.log).map_err(StepError::Stall)?;
     put(offset_of!(CastFrame, mark), &h.0.to_le_bytes());

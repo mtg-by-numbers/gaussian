@@ -51,11 +51,14 @@ p2 pass
 p3 pass
 p4 pass
 
+# CR 608.2d, 702.88a: declining with `done` leaves the card in exile.
 [expect]
 decision p1 choose
+offered choose @echo
+offered choose done
 
 [actions]
-p1 choose 0
+p1 choose done
 
 [expect]
 zone @echo exile

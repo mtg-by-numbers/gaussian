@@ -490,6 +490,7 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
         filter,
         gift_only: false,
         kicked_only: false,
+        unkicked_only: false,
     }
 }
 

@@ -61,6 +61,7 @@ fn up_to_three_targets() -> &'static [Target] {
         filter: f,
         gift_only: false,
         kicked_only: false,
+        unkicked_only: false,
     };
     Box::leak(Box::new([t, t, t]))
 }
@@ -86,6 +87,7 @@ fn three_targets() -> &'static [Target] {
         filter: any_creature(),
         gift_only: false,
         kicked_only: false,
+        unkicked_only: false,
     };
     Box::leak(Box::new([t, t, t]))
 }

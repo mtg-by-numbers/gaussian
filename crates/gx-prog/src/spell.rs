@@ -83,6 +83,8 @@ pub struct Target {
     pub gift_only: bool,
     /// Chosen only if the spell was kicked (CR 702.33g, 601.2c).
     pub kicked_only: bool,
+    /// Chosen only if the spell was not kicked (CR 702.33d, 601.2c).
+    pub unkicked_only: bool,
 }
 
 impl Target {
@@ -95,6 +97,7 @@ impl Target {
             filter: Filter::ANY,
             gift_only: false,
             kicked_only: false,
+            unkicked_only: false,
         }
     }
 }

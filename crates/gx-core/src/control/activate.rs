@@ -451,6 +451,12 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let seat = cx.read(f.at as usize + SEAT, 1) as u8;
         return flex::answer(cx, f, seat, &ab, action);
     }
+    // CR 608.2d, 701.4a: `DONE` declines a "you may behold": the payment rolls
+    // back and its register reads 0 (`exec::pay`).
+    if costs::declined(cx, f, &ab, action) {
+        let no_stack = cx.read(f.at as usize + FLAGS, 1) as u8 & flag::NO_STACK != 0;
+        return abandon(cx, f, no_stack).map(|_| ());
+    }
     xcost::at_costs(cx, f, &ab, move |cx, ab| costs::resume(cx, f, ab, action))
 }
 

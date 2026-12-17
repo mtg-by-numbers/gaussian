@@ -210,7 +210,7 @@ fn plain_spell_of<'p, G: EmitStore>(
         let s = g.regions().slots.get(slot as usize)?;
         (s.card, s.face)
     };
-    prog.spell(card, face)
+    facedown::spell_of(prog, card, face)
 }
 
 /// The controller of stack object `o` (the caster, 601.2a).
@@ -680,7 +680,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
         // A view-pool stall reaches `step` counted, never a 0-option list (D5).
         let lookahead = spell.modes == 0
-            && (!cx.env.has_casting || origin::inactive_alt_mask(cx.g, prog, o) == 0);
+            && (!cx.env.has_casting || announce::lookahead(cx.g, prog, &spell, o, i));
         // Decided once per listing: only a copy's new targets (CR 707.10c)
         // may keep a target; every other cast lists as it always did.
         if resolving::copys_new_targets(cx, f.at as usize, o) {
@@ -712,6 +712,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if matches!(f.pc, stage::ANNOUNCE | stage::DIVIDE) {
         return announce_answer(cx, f, action);
+    }
+    if resolving::keep_by_done(cx, f, action)? {
+        return Ok(());
     }
     if class_of(action) != class::CHOOSE {
         return splice::Ops(cx).answer_done_or_upto(f.at as usize, OBJ, action);
@@ -762,12 +765,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let colours = target::source_colours(cx, o.to_u32())?;
     let ok = target::legal(cx, &spec, v, (by, o.to_u32()), colours)?
         && candidates::total::within_spell(cx, o, spell.as_ref(), (usize::from(i), v))?;
-    // CR 707.10c: the target left as it is, even illegal, is written by no one.
+    // CR 707.10c: a target kept as it is (`DONE`) is answered before this.
     let repeats = usize::from(i) < spell.map_or(0, |s| s.targets.len())
         && candidates::feasible::joint::answer_repeats(cx, o, v, i);
-    if !ok && !repeats && resolving::kept_answer(cx, at, o, usize::from(i)) == Some(a) {
-        return cx.set(at + CURSOR, 1, u64::from(i) + 1);
-    }
     if !ok || repeats {
         return Err(StepError::OutOfRange);
     }
@@ -785,5 +785,5 @@ pub use super::pay::ABANDON;
 mod asked;
 mod castable;
 use asked::ask;
-pub use asked::{Asked, asked, asked_admit, asked_plan};
+pub use asked::{Asked, asked, asked_admit, asked_plan, divide_at};
 use castable::castable_card;

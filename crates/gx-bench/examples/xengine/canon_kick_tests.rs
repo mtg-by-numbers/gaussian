@@ -133,7 +133,7 @@ fn choosing_the_kicked_cast_answers_the_kicker_ask_yes_and_the_plain_one_no() {
             let n = sess.list_codes(&ask, &mut codes);
             assert_eq!(
                 ask_shape(sess.g, &ask, &codes[..n]),
-                Some(true),
+                Some((true, true)),
                 "a YES / NO kicker ask"
             );
             sess.kick.cast = want;
@@ -338,5 +338,95 @@ fn a_cost_paid_one_way_of_two_is_answered_unposed_by_the_sacrifice() {
             .filter(|l| l.starts_with("D\t"))
             .count();
         assert_eq!(after, posed, "nothing is posed: {}", sess.out.trace);
+    });
+}
+
+/// `Part of #6020` (CR 601.2b, 107.3a, 118.3): "as an additional cost, pay X
+/// life" names an X no mana symbol shows. The engine announces it with the
+/// other choices, so the cast's announce is one `NUMBER` over the amounts the
+/// engine offers (0 to the caster's life), purpose the cast, and no stop.
+#[test]
+fn an_x_only_the_additional_cost_names_is_one_number_row() {
+    let mut book = DivBook::build(0, false);
+    book.castings = vec![Casting {
+        flags: flag::ADDITIONAL,
+        pips: [0; 8],
+        alt: gx_prog::spell::Leg {
+            kind: gx_prog::spell_legs::LIFE_X,
+            n: 0,
+            filter: gx_prog::filter::Filter::ANY,
+        },
+        ..Default::default()
+    }];
+    with_session(&book, |sess, o| {
+        let d = advance_to(sess, o, |s, d| {
+            if d.kind != DecisionKind::Priority {
+                return false;
+            }
+            let mut buf = [0u32; 1024];
+            let n = s.list_codes(d, &mut buf);
+            (0..n).any(|i| cast_of_card4(s, buf[i]))
+        });
+        let mut buf = [0u32; 1024];
+        let n = sess.list_codes(&d, &mut buf);
+        let i = (0..n)
+            .find(|&i| cast_of_card4(sess, buf[i]))
+            .expect("a cast of card 4") as u16;
+        let Outcome::Decision(ask) = sess.apply_native(&d, i).expect("begin the cast") else {
+            panic!("no announce ask")
+        };
+        assert_eq!(ask.topic, Topic::Announce);
+        let mut codes = [0u32; 1024];
+        let n = sess.list_codes(&ask, &mut codes);
+        let amounts: Vec<u16> = codes[..n]
+            .iter()
+            .map(|&c| match decode(c) {
+                Action::Choose { n } => n as u16,
+                other => panic!("not a choose: {other:?}"),
+            })
+            .collect();
+        let life = EmitStore::regions(sess.g).seats[usize::from(ask.answerer)].life;
+        assert_eq!(
+            amounts,
+            (0..=life as u16).collect::<Vec<_>>(),
+            "0 to the life the caster has"
+        );
+        sess.handle_choose(ask).expect("announce ask");
+        assert!(!sess.stopped, "no stop: {}", sess.out.trace);
+        assert!(
+            !sess.out.trace.contains("unsupported cast announce"),
+            "{}",
+            sess.out.trace
+        );
+        let last = sess
+            .out
+            .trace
+            .lines()
+            .filter_map(|l| match parse_line(l) {
+                Ok(Record::Decision(r)) => Some(r),
+                _ => None,
+            })
+            .next_back()
+            .expect("a decision is posed");
+        assert_eq!(last.kind, kind::CHOOSE);
+        let mut buf = [0u64; 256];
+        let opts = sess
+            .out
+            .trace
+            .lines()
+            .find_map(|l| match parse_line(l) {
+                Ok(Record::OptionsRaw { k, raw, .. }) if k == last.k => {
+                    let n = parse_options_into(raw, &mut buf).expect("options");
+                    Some(buf[..n].to_vec())
+                }
+                _ => None,
+            })
+            .expect("the options of the X ask");
+        let mut want: Vec<u64> = amounts
+            .iter()
+            .map(|&v| pack(act::NUMBER, 0, 0, v, 0))
+            .collect();
+        want.sort_unstable();
+        assert_eq!(opts, want, "one NUMBER per amount");
     });
 }

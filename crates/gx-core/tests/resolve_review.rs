@@ -45,6 +45,7 @@ const CREATURE_TARGET: [Target; 1] = [Target {
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
     kicked_only: false,
+    unkicked_only: false,
 }];
 
 /// Card 1 (every library card) is one spell; `ROD`, `HOUND` and `BANNER`

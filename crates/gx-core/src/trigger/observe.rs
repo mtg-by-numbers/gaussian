@@ -304,6 +304,8 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 continue;
             }
             match test_entry(g, d, prog, (&idx, &e), &at, batch, out) {
+                // CR 603.2c, 120.3a: a seat's simultaneous damage losses are one event.
+                EntryMatch::Leader(_) if dmgtrig::fold_loss(&idx, out, rows, (&e, ri)) => {}
                 EntryMatch::Leader(ctl) => {
                     // CR 603.2, 603.2c, 510.2: a per-recipient or per-source
                     // damage row folds later occurrences of the same group into
