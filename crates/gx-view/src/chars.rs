@@ -163,7 +163,7 @@ pub use keyword::{
     granted_filter_id, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
 };
 use patch::{diff, patch_status};
-use seed::{Reach, seed};
+use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
     candidate, creature_types_of, fill_counters, fill_face, fill_family, fill_host_of,

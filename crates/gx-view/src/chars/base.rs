@@ -65,6 +65,8 @@ pub(super) fn write_base(
 
 /// [`write_base`] with `status::FACE_DOWN` cleared on `si`: layer 0 as the
 /// permanent would stand if it were face up (CR 702.37e, 702.168d, 708.8).
+#[cold]
+#[inline(never)]
 pub(super) fn write_base_face_up(
     f: &Facts<'_>,
     prog: &dyn Program,

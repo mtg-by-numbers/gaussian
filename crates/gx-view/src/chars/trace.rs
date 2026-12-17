@@ -53,22 +53,29 @@ impl L6Step {
 /// seed puts every slot below `derived`'s mark in R, so nothing the walk reads
 /// is a committed entry of a slot the seed left alone. With `face_up`, that
 /// slot is re-seeded without `status::FACE_DOWN` (CR 702.37e, 702.168d, 708.8).
-fn probe_walk(
-    r: &mut Refresh<'_, '_, '_>,
+#[cold]
+#[inline(never)]
+fn probe_walk<'a>(
+    r: &'a mut Refresh<'_, '_, '_>,
     face_up: Option<usize>,
-    visit: Option<(usize, &mut dyn FnMut(L6Step))>,
+    visit: Option<(usize, &'a mut dyn FnMut(L6Step))>,
 ) -> Result<(), DeriveError> {
+    let hi = r.parts.dr.high();
+    if hi == 0 {
+        return Ok(());
+    }
     let n_entries = ce::count_raw(r.parts.ce_orders);
     if let Some(n) = r.work.grants.first_mut() {
         *n = 0;
     }
-    let seeded = super::seed(r, Some(super::Reach::All));
-    if !seeded.nonempty {
-        return Ok(());
-    }
     let words = r.parts.dr.s / 32;
-    let hi = r.parts.dr.high();
     let r_words = words.min(hi.div_ceil(32));
+    if let Some(set) = r.work.sets.get_mut(..r_words) {
+        for (k, w) in set.iter_mut().enumerate() {
+            let below = hi.saturating_sub(32 * k).min(32) as u32;
+            *w = u32::MAX >> (32 - below);
+        }
+    }
     super::seed_walk(r, n_entries, r_words, hi);
     if let Some(si) = face_up
         && let Some(x) = r.work.walk.get_mut(si)
@@ -79,10 +86,7 @@ fn probe_walk(
     if n_entries != 0 {
         r.work.started.fill(0);
     }
-    match visit {
-        Some((t, v)) => super::walk_layers(r, n_entries, words, r_words, &[], Some((t, v))),
-        None => super::walk_layers(r, n_entries, words, r_words, &[], None),
-    }
+    super::walk_layers(r, n_entries, words, r_words, &[], visit)
 }
 
 /// The layer-6 steps of a from-zero `chars` walk, in the order the walk
@@ -132,6 +136,7 @@ where
 /// restarts from zero over the caller's work buffers with `target` seeded
 /// without `status::FACE_DOWN`; it commits nothing (no `chars` byte, no dirty
 /// bit, no generation), so the caller's view stays current.
+#[cold]
 pub fn face_up<G, D, P, W>(
     g: &G,
     d: &mut D,
