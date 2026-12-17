@@ -1165,6 +1165,13 @@ pub fn is_endure(verb: &str, ask: &str) -> bool {
     verb == "PutCounters" && ask.contains("instead of creating a Spirit token")
 }
 
+/// Whether a spell's required additional cost pays an `X` no mana symbol shows ("As an additional cost to cast this
+/// spell, pay X life"): the X is announced with the cast (CR 601.2b, 107.3a, 118.3).
+pub fn additional_cost_pays_x(text: &str) -> bool {
+    let lo = text.to_ascii_lowercase();
+    lo.split_once("as an additional cost to cast this spell, ").is_some_and(|(_, rest)| rest.split(['.', '\n']).next().is_some_and(|c| c.starts_with("pay x life")))
+}
+
 /// Whether a card's required additional cost is mana or something else ("pay {4} or sacrifice a creature", in either
 /// order; CR 601.2b, 118.8).
 pub fn mana_or_another_cost(text: &str) -> bool {
