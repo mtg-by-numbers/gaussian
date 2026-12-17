@@ -473,19 +473,12 @@ fn printed_testable<
     printed_cost: bool,
     face: u8,
 ) -> Result<bool, StepError> {
-    printed_testable_for(
-        cx,
-        seat,
-        (slot, card, face),
-        spell,
-        memo,
-        (printed_cost, false),
-    )
+    printed_testable_for(cx, seat, (slot, card, face), spell, memo, (printed_cost, 0))
 }
 
-/// `printed_testable` for the printed branch (`alt_paid = false`) or the face's
-/// alternative-cost branch (`alt_paid = true`), gating alt-branch targets.
-fn printed_testable_for<
+/// `printed_testable` for branch `mode`: `0` printed, `1` alternative-cost,
+/// `2` kicked (CR 118.9, 702.33d), gating branch targets.
+pub(super) fn printed_testable_for<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -498,7 +491,7 @@ fn printed_testable_for<
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
     memo: &mut Listing<MODS, FLEX>,
-    (printed_cost, alt_paid): (bool, bool),
+    (printed_cost, mode): (bool, u8),
 ) -> Result<bool, StepError> {
     let printed = cx.env.derive.prog.face(card, face);
     // CR 601.3: the card's own cast restriction binds every way to cast it.
@@ -534,12 +527,7 @@ fn printed_testable_for<
     }
     // CR 601.2b, 601.2c, 734: priced at the least X that leaves a target.
     let spell = &mut own.unwrap_or(*spell);
-    let skip = if cx.env.has_casting && !spell.targets.is_empty() {
-        inactive_alt_mask_for(cx.env.derive.prog, card, face, alt_paid)
-    } else {
-        0
-    };
-    if !super::candidates::feasible_priced::<_, _, _, _, true>(cx, spell, slot, seat, skip)?
+    if !super::candidates::feasible_branch(cx, spell, (slot, seat), (card, face), mode)?
         || !super::required_cost::check_tap(cx, memo, id, spell, (false, printed_cost, tap))?
     {
         return Ok(false);

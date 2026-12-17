@@ -83,10 +83,16 @@ pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(true)
 }
 
-/// Bitmask of inactive targets (`gift_only`, `kicked_only`, or `mask`).
-pub(crate) fn inactive_mask(specs: &[Target], skip_gift: bool, skip_kicked: bool, mut m: u8) -> u8 {
+/// Bitmask of inactive targets (`gift_only`, kick-gated opposite `kicked`, or `m`).
+pub(crate) fn inactive_mask(specs: &[Target], skip_gift: bool, kicked: bool, mut m: u8) -> u8 {
     for (i, t) in specs.iter().take(8).enumerate() {
-        if (skip_gift && t.gift_only) || (skip_kicked && t.kicked_only) {
+        if (skip_gift && t.gift_only)
+            || if kicked {
+                t.unkicked_only
+            } else {
+                t.kicked_only
+            }
+        {
             m |= 1 << i;
         }
     }
@@ -307,7 +313,10 @@ pub(crate) fn distinct<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let mut chosen = [0u32; MAX_TARGET_REFS];
     distinct_from(
         cx,
-        (specs, up_to),
+        (
+            specs,
+            up_to | u16::from(inactive_mask(specs, true, false, 0)),
+        ),
         0,
         (me, by_source),
         (&mut taken, &mut chosen),
@@ -324,7 +333,7 @@ fn distinct_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let Some(t) = specs.get(k) else {
         return Ok(true);
     };
-    if k >= 8 || t.gift_only || t.kicked_only || upto::optional(up_to, k) {
+    if k >= 8 || upto::optional(up_to, k) {
         return distinct_from(cx, (specs, up_to), k + 1, (me, by_source), (taken, chosen));
     }
     let mut skip = 0usize;

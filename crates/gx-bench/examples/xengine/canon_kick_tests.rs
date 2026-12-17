@@ -133,7 +133,7 @@ fn choosing_the_kicked_cast_answers_the_kicker_ask_yes_and_the_plain_one_no() {
             let n = sess.list_codes(&ask, &mut codes);
             assert_eq!(
                 ask_shape(sess.g, &ask, &codes[..n]),
-                Some(true),
+                Some((true, true)),
                 "a YES / NO kicker ask"
             );
             sess.kick.cast = want;

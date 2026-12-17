@@ -51,9 +51,11 @@ pub(in crate::control) fn reads(prog: &dyn Program, spell: &Spell<'_>) -> bool {
         return true;
     }
     let up_to = prog.up_to_targets(spell.routine);
-    spell.targets.iter().enumerate().any(|(i, t)| {
-        !(t.gift_only || t.kicked_only) && !upto::optional(up_to, i) && t.filter.reads_x()
-    })
+    spell
+        .targets
+        .iter()
+        .enumerate()
+        .any(|(i, t)| !t.gift_only && !upto::optional(up_to, i) && t.filter.reads_x())
 }
 
 /// The required additional cost's leg of the spell in `slot` when its filter
@@ -209,6 +211,25 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     w: u16,
     alt: bool,
 ) -> Result<u64, StepError> {
+    let layout = cx.layout_seats();
+    let kicked =
+        cx.g.regions()
+            .slots
+            .get(usize::from(at.0))
+            .is_some_and(|s| {
+                gx_state::zone::kind(s.zone, layout) == gx_state::zone::ZoneKind::Stack
+                    && gx_prog::casting::kick::total(crate::act::lki::slot_kicks(s)) != 0
+            });
+    window_for(cx, spell, at, w, (alt, kicked))
+}
+
+fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    w: u16,
+    (alt, kicked): (bool, bool),
+) -> Result<u64, StepError> {
     let leg = leg(cx.g, cx.env.derive.prog, at.0);
     let alt_l = alt
         .then(|| alt_leg(cx.g, cx.env.derive.prog, at.0))
@@ -228,7 +249,7 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // paid by the additional cost to the legal targets of its word.
     let skip = gx_state::mutant::on("x-cost-count-unbounded");
     if m != 0 && !skip {
-        m &= super::super::super::count::window(cx, spell, at, w)?;
+        m &= super::super::super::count::window_for(cx, spell, at, w, kicked)?;
     }
     if m != 0 && !gx_state::mutant::on("cost-x-leg-ignored") {
         for l in [leg, alt_l].into_iter().flatten() {
@@ -239,7 +260,8 @@ fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for (i, t) in spell.targets.iter().enumerate() {
         // 702.174m: a gift-only target is only chosen after a promise.
         // 115.6, 601.2c: an "up to" target may be left unchosen.
-        if m == 0 || t.gift_only || t.kicked_only || upto::optional(up_to, i) {
+        let skip_k = (kicked && t.unkicked_only) || (!kicked && t.kicked_only);
+        if m == 0 || t.gift_only || skip_k || upto::optional(up_to, i) {
             continue;
         }
         if t.filter.reads_x() {
@@ -323,11 +345,29 @@ pub(in crate::control) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     at: (u16, u8, u32),
     alt: bool,
 ) -> Result<Option<u8>, StepError> {
+    first_for(cx, spell, at, (alt, false))
+}
+
+pub(in crate::control) fn first_for<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &Spell<'_>,
+    at: (u16, u8, u32),
+    (alt, kicked): (bool, bool),
+) -> Result<Option<u8>, StepError> {
     if !needs(cx, spell, at.0, alt) {
         return Ok(Some(0));
     }
     for w in 0..WINDOWS {
-        let m = window(cx, spell, at, w, alt)?;
+        let m = if kicked {
+            window_for(cx, spell, at, w, (alt, true))?
+        } else {
+            window(cx, spell, at, w, alt)?
+        };
         if m != 0 {
             return Ok(u8::try_from(u32::from(w) * 64 + m.trailing_zeros()).ok());
         }

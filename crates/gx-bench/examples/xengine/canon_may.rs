@@ -131,7 +131,7 @@ impl<P: Program> CanonSession<'_, P> {
     /// leader chose is the kicked one, "no" otherwise; `None` for any other
     /// decision.
     pub(super) fn kick_answer(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
-        let yes_offered = kick::ask_shape(self.g, d, codes)?;
+        let (no_offered, yes_offered) = kick::ask_shape(self.g, d, codes)?;
         let f = self.frame_ref(d.frame)?;
         if !self.book.has_casting() {
             return None;
@@ -140,7 +140,7 @@ impl<P: Program> CanonSession<'_, P> {
         if !self.book.casting(card, face).iter().any(|c| c.kicker()) {
             return None;
         }
-        let want = std::mem::take(&mut self.kick.cast) && yes_offered;
+        let want = (std::mem::take(&mut self.kick.cast) || !no_offered) && yes_offered;
         codes
             .iter()
             .position(|&c| matches!(decode(c), Action::Choose { n } if (n != 0) == want))

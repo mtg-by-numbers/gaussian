@@ -251,7 +251,7 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     }
     if upto::has_required_distinct_in(up_to, r.clone()) && !ignores {
         let sk =
-            super::candidates::feasible::joint::inactive_mask(spell.targets, gift_only, true, 0);
+            super::candidates::feasible::joint::inactive_mask(spell.targets, gift_only, false, 0);
         return super::candidates::feasible::joint::distinct_words(
             cx,
             spell.targets,
@@ -390,6 +390,19 @@ fn copy_distinct_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     joint::distinct_words(cx, spell.targets, rg, up_to, sk, slot, (seat, 0))
 }
 
+fn copy_skip(
+    t: &gx_prog::spell::Target,
+    i: usize,
+    (p, k, alt): (bool, bool, u8),
+    up_to: u16,
+) -> bool {
+    (t.gift_only && !p)
+        || (t.kicked_only && !k)
+        || (t.unkicked_only && k)
+        || (i < 8 && (alt >> i) & 1 != 0)
+        || upto::optional(up_to, i)
+}
+
 /// [`feasible`] for stack object `o`, a copy that already has its modes
 /// (CR 707.10: it keeps them): only those modes' targets are to be chosen.
 pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -408,15 +421,11 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             0
         };
         let up_to = prog.up_to_targets(spell.routine);
+        let flags = (promised == Some(true), kicked, alt_skip);
         for (i, t) in spell.targets.iter().enumerate() {
-            if (t.gift_only && promised != Some(true))
-                || (t.kicked_only && !kicked)
-                || (i < 8 && (alt_skip >> i) & 1 != 0)
-                || upto::optional(up_to, i)
+            if !copy_skip(t, i, flags, up_to)
+                && first_candidate(cx, t, o.slot, (seat, 0))?.is_none()
             {
-                continue;
-            }
-            if first_candidate(cx, t, o.slot, (seat, 0))?.is_none() {
                 return Ok(false);
             }
         }
@@ -424,7 +433,7 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             cx,
             spell,
             up_to,
-            (promised != Some(true), !kicked, alt_skip),
+            (promised != Some(true), kicked, alt_skip),
             (o.slot, seat),
         );
     }

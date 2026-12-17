@@ -269,7 +269,9 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
             return Ok(false);
         }
         for (i, t) in sp.targets.iter().enumerate() {
-            if !candidates::upto::optional(up, i)
+            if !t.gift_only
+                && !t.kicked_only
+                && !candidates::upto::optional(up, i)
                 && candidates::first_candidate(self.0, t, o.slot, (seat, 0))?.is_none()
             {
                 return Ok(false);

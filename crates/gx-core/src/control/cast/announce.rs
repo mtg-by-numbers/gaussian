@@ -13,18 +13,27 @@ use gx_state::event::emit::{MODE_TAG, TAG_BITS};
 /// 601.2c): all of them when it was kicked, else those before the first
 /// kicked-only one. A spell with no kicked-only target pays one test.
 #[inline]
-pub(super) fn targets_for(spell: &Spell<'_>, kicks: u16) -> usize {
-    let n = spell.targets.len().min(8);
-    if gx_prog::casting::kick::total(kicks) != 0
-        || !spell.targets.last().is_some_and(|t| t.kicked_only)
-    {
-        return n;
-    }
+pub(super) fn has_kick_targets(spell: &Spell<'_>) -> bool {
     spell
         .targets
-        .iter()
-        .position(|t| t.kicked_only)
-        .unwrap_or(n)
+        .last()
+        .is_some_and(|t| t.kicked_only || t.unkicked_only)
+}
+
+#[inline]
+pub(super) fn has_unkicked_only(spell: &Spell<'_>) -> bool {
+    has_kick_targets(spell) && spell.targets.iter().take(8).any(|t| t.unkicked_only)
+}
+
+#[inline]
+pub(super) fn targets_for(spell: &Spell<'_>, kicks: u16) -> usize {
+    let n = spell.targets.len().min(8);
+    let k = gx_prog::casting::kick::total(kicks) != 0;
+    let drop = |t: &gx_prog::spell::Target| (k && t.unkicked_only) || (!k && t.kicked_only);
+    if !spell.targets.last().is_some_and(drop) {
+        return n;
+    }
+    spell.targets.iter().position(drop).unwrap_or(n)
 }
 
 /// The targets of `spell`, cast as stack object `o`, that it announces (CR 702.33g):
@@ -35,7 +44,7 @@ pub(super) fn active_targets<'a, G: EmitStore + ?Sized>(
     spell: &Spell<'a>,
     o: ObjRef,
 ) -> &'a [gx_prog::spell::Target] {
-    if !spell.targets.last().is_some_and(|t| t.kicked_only) {
+    if !has_kick_targets(spell) {
         return spell.targets;
     }
     active_kicked(g, spell, o)
@@ -58,18 +67,25 @@ fn active_kicked<'a, G: EmitStore + ?Sized>(
 /// kicked-only one (702.33g) comes after every other target: both are read by
 /// index, so a spell that breaks this is a program error (CR 601.2c).
 pub(super) fn check_order(spell: &Spell<'_>) -> Result<(), StepError> {
-    let flagged = |t: &gx_prog::spell::Target| t.gift_only || t.kicked_only;
+    let flagged = |t: &gx_prog::spell::Target| t.gift_only || t.kicked_only || t.unkicked_only;
     if !spell.gift && !spell.targets.iter().any(flagged) {
         return Ok(());
     }
     gift::check_order(spell)?;
-    let mut kicked = false;
+    let (mut unkicked, mut kicked, mut gift) = (false, false, false);
     for t in spell.targets.iter().take(8) {
-        if t.kicked_only {
-            kicked = true;
-        } else if kicked {
+        if (t.kicked_only && t.unkicked_only)
+            || (kicked && !t.kicked_only)
+            || (unkicked && !t.unkicked_only && !t.kicked_only)
+        {
             return Err(StepError::OutOfRange);
         }
+        kicked |= t.kicked_only;
+        unkicked |= t.unkicked_only;
+        gift |= t.gift_only;
+    }
+    if gift && (kicked || unkicked) {
+        return Err(StepError::OutOfRange);
     }
     Ok(())
 }
@@ -91,7 +107,7 @@ pub(crate) fn restrict_kicked<G: EmitStore + ?Sized>(
     o: ObjRef,
     p: modes::Picked,
 ) -> modes::Picked {
-    if !spell.targets.last().is_some_and(|t| t.kicked_only) {
+    if !has_kick_targets(spell) {
         return p;
     }
     restrict_unkicked(g, spell, o, p)
@@ -111,36 +127,77 @@ fn restrict_unkicked<G: EmitStore + ?Sized>(
 /// kicked, else 0 (CR 702.33g): those registers hold no target, so the
 /// resolution marks them dead (608.2b) and an op that reads one skips.
 pub fn unkicked_mask<G: EmitStore + ?Sized>(g: &mut G, spell: &Spell<'_>, o: ObjRef) -> u8 {
-    if !spell.targets.last().is_some_and(|t| t.kicked_only)
-        || gx_prog::casting::kick::total(kicks_of(g, o)) != 0
-        || gx_state::mutant::on("unkicked-announces-kicked-target")
-    {
+    if !has_kick_targets(spell) {
+        return 0;
+    }
+    let kicked = gx_prog::casting::kick::total(kicks_of(g, o)) != 0;
+    if !kicked && gx_state::mutant::on("unkicked-announces-kicked-target") {
         return 0;
     }
     let mut mask = 0u8;
     for (i, t) in spell.targets.iter().take(8).enumerate() {
-        if t.kicked_only {
-            mask |= 1 << i;
-        }
+        mask |= u8::from((kicked && t.unkicked_only) || (!kicked && t.kicked_only)) << i;
     }
     mask
 }
 
-/// Whether offering a kick would lead to a target stage with nothing to
-/// choose (the no-dead-end rule, F24): the spell's last target is kicked-only
-/// and has no legal candidate. A cold path, taken only for such a spell.
+pub(super) fn lookahead<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn gx_view::derive::Program,
+    spell: &Spell<'_>,
+    o: ObjRef,
+    i: usize,
+) -> bool {
+    let k = gx_prog::casting::kick::total(kicks_of(g, o));
+    let in_slice = ((1u16 << targets_for(spell, k)) - 1) as u8;
+    let kick_m = if k != 0 {
+        unkicked_mask(g, spell, o)
+    } else {
+        0
+    };
+    let m = (origin::inactive_alt_mask(g, prog, o) | kick_m) & in_slice;
+    u16::from(m) >> (i + 1).min(8) == 0
+}
+
+/// Whether choosing `kicked` would lead to a required target with no candidate (F24).
 pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     o: ObjRef,
     seat: u8,
+    kicked: bool,
 ) -> Result<bool, StepError> {
-    if !spell.targets.last().is_some_and(|t| t.kicked_only)
-        || gx_state::mutant::on("kick-dead-end-unchecked")
+    if kicked
+        && (!spell.targets.last().is_some_and(|t| t.kicked_only)
+            || gx_state::mutant::on("kick-dead-end-unchecked"))
+        || (!kicked && !has_unkicked_only(spell))
     {
         return Ok(false);
     }
-    dead_end(cx, spell.targets, spell.targets.len() - 1, o.slot, seat)
+    let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
+    for (i, t) in spell.targets.iter().take(8).enumerate() {
+        let on = (kicked && t.kicked_only) || (!kicked && t.unkicked_only);
+        if on
+            && !candidates::upto::optional(up_to, i)
+            && dead_end(cx, spell.targets, i, o.slot, seat)?
+        {
+            return Ok(true);
+        }
+    }
+    if spell.targets.len() > 1 && candidates::upto::has_required_distinct(up_to) {
+        let sk = candidates::feasible::joint::inactive_mask(spell.targets, true, kicked, 0);
+        let rg = 0..spell.targets.len().min(8);
+        return Ok(!candidates::feasible::joint::distinct_words(
+            cx,
+            spell.targets,
+            rg,
+            up_to,
+            sk,
+            o.slot,
+            (seat, 0),
+        )?);
+    }
+    Ok(false)
 }
 
 /// Whether promising a gift would lead to a target stage with nothing to
@@ -187,7 +244,7 @@ fn gift_dead_end_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         }
     }
     if spell.targets.len() > 1 && candidates::upto::has_required_distinct(up_to) {
-        let sk = candidates::feasible::joint::inactive_mask(spell.targets, false, true, skip);
+        let sk = candidates::feasible::joint::inactive_mask(spell.targets, false, false, skip);
         if !candidates::feasible::joint::distinct_words(
             cx,
             spell.targets,

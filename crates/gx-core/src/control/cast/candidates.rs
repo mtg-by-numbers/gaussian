@@ -325,7 +325,7 @@ pub(crate) fn targets_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     // Engine point `castable-targets-unchecked` (CR 601.2e, wrong): a proposed
     // spell with no legal target is judged legal.
     Ok(
-        feasible_loop::<_, _, _, _, false>(cx, spell, slot, seat, 0)?
+        feasible_loop::<_, _, _, _, false, false>(cx, spell, slot, seat, 0)?
             || gx_state::mutant::on("castable-targets-unchecked"),
     )
 }
@@ -340,11 +340,18 @@ pub(crate) fn targets_skip<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     seat: u8,
     skip: u8,
 ) -> Result<bool, StepError> {
-    feasible_loop::<_, _, _, _, true>(cx, spell, slot, seat, skip)
+    feasible_loop::<_, _, _, _, true, false>(cx, spell, slot, seat, skip)
 }
 
 #[inline(always)]
-fn feasible_loop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const S: bool>(
+fn feasible_loop<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const S: bool,
+    const K: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &gx_prog::spell::Spell<'_>,
     slot: u16,
@@ -360,7 +367,10 @@ fn feasible_loop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource,
         // 702.174m: a gift-only target is only chosen after a promise;
         // 702.33g: a kicked-only one only when kicked (not yet announced);
         // 702.96a, 702.148a: an alt-branch target skipped for the other branch.
-        if t.gift_only || t.kicked_only || (S && i < 8 && (skip >> i) & 1 != 0) {
+        if t.gift_only
+            || if K { t.unkicked_only } else { t.kicked_only }
+            || (S && i < 8 && (skip >> i) & 1 != 0)
+        {
             continue;
         }
         // A spec whose filter reads X or earlier targets is judged by the
@@ -382,7 +392,7 @@ fn feasible_loop<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource,
         let up_to = cx.env.derive.prog.up_to_targets(spell.routine);
         if upto::has_required_distinct(up_to) {
             let skip_mask =
-                feasible::joint::inactive_mask(spell.targets, true, true, if S { skip } else { 0 });
+                feasible::joint::inactive_mask(spell.targets, true, K, if S { skip } else { 0 });
             return feasible::joint::distinct_words(
                 cx,
                 spell.targets,
@@ -443,8 +453,33 @@ pub(crate) fn feasible_priced<
     // hook already judged: only an {X} spell is priced, out of line.
     Ok(
         (spell.x == 0 && feasible::x::leg(cx.g, cx.env.derive.prog, slot).is_none())
-            || priced_x(cx, spell, slot, seat)?,
+            || priced_x(cx, spell, slot, seat, false)?,
     )
+}
+
+/// [`feasible_priced`] for branch `mode`: `0` printed, `1` alt, `2` kicked.
+#[cold]
+#[inline(never)]
+pub(crate) fn feasible_branch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    spell: &mut gx_prog::spell::Spell<'_>,
+    (slot, seat): (u16, u8),
+    (card, face): (u16, u8),
+    mode: u8,
+) -> Result<bool, StepError> {
+    if mode == 2 {
+        return Ok(
+            feasible_loop::<_, _, _, _, false, true>(cx, spell, slot, seat, 0)?
+                && ((spell.x == 0 && feasible::x::leg(cx.g, cx.env.derive.prog, slot).is_none())
+                    || priced_x(cx, spell, slot, seat, true)?),
+        );
+    }
+    let skip = if cx.env.has_casting && !spell.targets.is_empty() {
+        super::origin::inactive_alt_mask_for(cx.env.derive.prog, card, face, mode == 1)
+    } else {
+        0
+    };
+    feasible_priced::<_, _, _, _, true>(cx, spell, slot, seat, skip)
 }
 
 /// The {X} arm of [`feasible_priced`], out of line: only a spell with `{X}`
@@ -456,11 +491,12 @@ fn priced_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     spell: &mut gx_prog::spell::Spell<'_>,
     slot: u16,
     seat: u8,
+    kicked: bool,
 ) -> Result<bool, StepError> {
     if !feasible::x::needs(cx, spell, slot, false) {
         return Ok(true);
     }
-    let Some(x) = feasible::x::first(cx, spell, (slot, seat, 0), false)? else {
+    let Some(x) = feasible::x::first_for(cx, spell, (slot, seat, 0), (false, kicked))? else {
         return Ok(false);
     };
     if spell.x != 0

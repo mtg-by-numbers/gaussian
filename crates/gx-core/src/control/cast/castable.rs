@@ -89,10 +89,16 @@ pub(super) fn castable_card<
     } else {
         printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, face, memo, command)?
     };
-    // CR 601.2b, 118.9: failing that, the alternative cost's test. The wrong
-    // engine (scoped point `AltCostNotListed`) lists the printed cost only.
-    if ok || lean || gx_state::mutant::on("alt-cost-not-listed") {
+    // CR 601.2b, 702.33d: a spell with unkicked-only targets may still be
+    // cast kicked; failing that, try its alternative cost (CR 118.9).
+    if ok || lean {
         return Ok(ok);
+    }
+    if super::kick::castable(cx, seat, slot, at, face, memo)? {
+        return Ok(true);
+    }
+    if gx_state::mutant::on("alt-cost-not-listed") {
+        return Ok(false);
     }
     origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo)
 }
