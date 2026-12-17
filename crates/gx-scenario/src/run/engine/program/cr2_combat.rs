@@ -291,23 +291,14 @@ pub(super) fn row(
             | CheckKind::CantAttackUnless
             | CheckKind::GoadedBySource
             | CheckKind::BlockExtra
+            | CheckKind::MinBlockers
             | CheckKind::MayExert => false,
             CheckKind::None => true,
         };
         if drop {
             continue;
         }
-        let cost = match &c.pips {
-            // A blocker limit's count is a plain number, in the first pip byte.
-            Some(s) if matches!(c.kind, CheckKind::MaxBlockers | CheckKind::BlockExtra) => {
-                let n = s.parse::<u8>().map_err(|_| format!("blocker count {s}"))?;
-                [n, 0, 0, 0, 0, 0, 0, 0]
-            }
-            Some(s) => pips(s, false)?,
-            None => [0; 8],
-        };
-        // `TaxIgnoresWalkers`: the seat-and-planeswalkers scope is served as
-        // the seat alone (CR 508.1h broken).
+        let cost = check_pips(c.kind, c.pips.as_deref())?;
         let scope = match c.scope {
             CheckScope::AttackingYouOrYours
                 if mutation == Mutation::Cr2Combat(M::TaxIgnoresWalkers) =>
@@ -316,9 +307,6 @@ pub(super) fn row(
             }
             s => s,
         };
-        // `TaxIgnoresCondition`: the check is served with no game-state
-        // condition, so it is charged whether or not its source is untapped
-        // or attacking (CR 611.3a broken).
         let flags = if mutation == Mutation::Cr2Combat(M::TaxIgnoresCondition) {
             0
         } else {
@@ -340,6 +328,20 @@ pub(super) fn row(
         });
     }
     Ok(())
+}
+
+fn check_pips(kind: CheckKind, raw: Option<&str>) -> Result<[u8; 8], String> {
+    let Some(s) = raw else {
+        return Ok([0; 8]);
+    };
+    if matches!(
+        kind,
+        CheckKind::MaxBlockers | CheckKind::MinBlockers | CheckKind::BlockExtra
+    ) {
+        let n = s.parse::<u8>().map_err(|_| format!("blocker count {s}"))?;
+        return Ok([n, 0, 0, 0, 0, 0, 0, 0]);
+    }
+    pips(s, false)
 }
 
 /// Whom a `cant-attack` or `cant-block` word affects.

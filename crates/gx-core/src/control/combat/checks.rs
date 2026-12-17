@@ -91,17 +91,12 @@ pub(super) struct Active {
     attack_reqs: bool,
     block_costs: bool,
     block_reqs: bool,
-    /// Some collected row is a [`Kind::CantBeBlockedBy`] (CR 509.1b): with
-    /// none, a block pair pays one bool test and reads no `chars` entry.
     block_filters: bool,
-    /// Some collected row is a [`Kind::MaxBlockers`] (CR 509.1b).
     max_blockers: bool,
-    /// Some collected row is a [`Kind::CantAttackYou`] or [`Kind::CantAttackUnless`] (CR 508.1c).
+    min_blockers: bool,
     attack_where: bool,
-    /// Some collected row is a [`Kind::GoadedBySource`] (CR 701.15b).
     goaded: bool,
-    /// More rows than [`MAX_ACTIVE`] were offered: counted as a capacity stall
-    /// by [`Self::collect`] (04 "Failure modes").
+    /// More rows than [`MAX_ACTIVE`] were offered (counted as a capacity stall).
     overflow: bool,
 }
 
@@ -126,6 +121,7 @@ impl Active {
         block_reqs: false,
         block_filters: false,
         max_blockers: false,
+        min_blockers: false,
         attack_where: false,
         goaded: false,
         overflow: false,
@@ -246,6 +242,7 @@ impl Active {
                 }
                 Kind::CantBeBlockedBy => self.block_filters = true,
                 Kind::MaxBlockers => self.max_blockers = true,
+                Kind::MinBlockers => self.min_blockers = true,
                 Kind::CantAttackYou | Kind::CantAttackUnless => self.attack_where = true,
                 Kind::GoadedBySource => self.goaded = true,
                 _ => {}

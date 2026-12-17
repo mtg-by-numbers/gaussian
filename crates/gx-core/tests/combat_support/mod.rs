@@ -525,28 +525,30 @@ impl Program for Book {
 
 const DECK: [u16; 12] = [1; 12];
 
-pub struct W<J = Undo, L = ()> {
+impl Default for Book {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+pub struct W<J = Undo, L = (), P = Book> {
     pub g: Box<St>,
     pub d: Box<Dv>,
     pub x: Box<Scratch>,
-    pub book: Book,
+    pub book: P,
     /// The `Full` log: `()` under `Undo`, a replayable record under `Full`.
     pub log: L,
     next: u16,
     j: PhantomData<J>,
 }
-
 impl W {
     pub fn new(seed: u64) -> Self {
         Self::start(seed)
     }
 }
-
 /// The ATTACK code for `o` against `target` (a seat or an object).
 pub fn attack_code(o: ObjRef, target: u32) -> u32 {
     code(class::ATTACK, operand(o.slot, target))
 }
-
 /// The BLOCK code for `blocker` on `attacker`'s combatant row.
 pub fn block_code(g: &St, blocker: ObjRef, attacker: ObjRef) -> u32 {
     let n = u16::from_le_bytes([g.combat[4], g.combat[5]]) as usize;
@@ -555,14 +557,12 @@ pub fn block_code(g: &St, blocker: ObjRef, attacker: ObjRef) -> u32 {
         .expect("attacker row");
     code(class::BLOCK, operand(blocker.slot, row as u32))
 }
-
 impl W {
-    /// The ATTACK code for `o` against `target` (a seat or an object).
     pub fn attack_code(o: ObjRef, target: u32) -> u32 {
         attack_code(o, target)
     }
-
-    /// The BLOCK code for `blocker` on `attacker`'s combatant row.
+}
+impl<J, L, P> W<J, L, P> {
     pub fn block_code(&self, blocker: ObjRef, attacker: ObjRef) -> u32 {
         block_code(&self.g, blocker, attacker)
     }
@@ -596,7 +596,7 @@ impl W<Full, Rec> {
     }
 }
 
-impl<J: Journal, L: FullLog + StartLog> W<J, L> {
+impl<J: Journal, L: FullLog + StartLog, P: Program + Default> W<J, L, P> {
     /// Seeds the store, starts the four-seat game into `log` (`Rec::new` for
     /// the logged games, `()` otherwise) and steps to the first priority.
     pub fn start(seed: u64) -> Self {
@@ -607,7 +607,7 @@ impl<J: Journal, L: FullLog + StartLog> W<J, L> {
             g,
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
-            book: Book::new(),
+            book: P::default(),
             log,
             next: 400,
             j: PhantomData,

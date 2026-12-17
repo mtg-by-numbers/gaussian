@@ -69,6 +69,10 @@ pub enum Kind {
     /// additional creature"): `n` is the check's first pip byte
     /// ([`Check::pips`]`[0]`, at least 1); several add.
     BlockExtra = 13,
+    /// Attackers in scope that pass [`Check::who`] can't be blocked except by
+    /// `n` or more creatures (CR 509.1b, 702.111a): `n` is the check's first
+    /// pip byte ([`Check::pips`]`[0]`, at least 2).
+    MinBlockers = 14,
 }
 
 /// Which creatures or pairs a combat check applies to, relative to its source

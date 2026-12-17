@@ -142,8 +142,8 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
         if !has_slot(&mine.slots, slot) || has_slot(excl, slot) {
             return Ok(true);
         }
-        let owed = pairs::owed_menace(self.0, seat);
         let active = Active::collect_blocks(self.0);
+        let owed = pairs::owed_min_blockers(self.0, seat, &active);
         mine.slots.iter_mut().zip(excl).for_each(|(w, &e)| *w &= !e);
         if let Some(r) = owed
             && !self.has_owed_partner(r, &mine, &active, slot)?
@@ -181,22 +181,20 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
         if active.has_max_blockers() && !pairs::has_room(self.0, &a, row, active) {
             return Ok(false);
         }
-        let base = checks::declared_block_cost(self.0, active, mine.seat);
-        for s in super::members(&mine.slots, 0).filter(|&s| s != usize::from(skip)) {
-            if let Some(b) = super::unit(self.0, s)
-                && pairs::pair_may_block(self.0, &a, &b, mine, active)
-                && (!active.has_block_costs()
-                    || checks::can_afford_block(
-                        self.0,
-                        mine.seat,
-                        &base,
-                        &active.block_cost(&b, &a),
-                    )?)
-            {
-                return Ok(true);
-            }
+        let need = usize::from(active.min_blockers_of(self.0, &a))
+            .saturating_sub(pairs::blocker_counts(self.0, row).0);
+        if need == 0 {
+            return Ok(true);
         }
-        Ok(false)
+        let base = checks::declared_block_cost(self.0, active, mine.seat);
+        pairs::partners_affordable(
+            self.0,
+            &a,
+            (row, skip, need),
+            mine,
+            active,
+            (&base, &[0; 8]),
+        )
     }
 
     fn block_options(&mut self, f: FrameRef, excl: &SlotSet, sink: &mut Sink) -> Res {
@@ -205,12 +203,12 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Excl<'_, '_
         }
         super::pull(self.0)?;
         let seat = self.0.read(f.at as usize + BLK_SEAT, 1) as u8;
+        let active = Active::collect_blocks(self.0);
         let (owed, mut mine) = (
-            pairs::owed_menace(self.0, seat),
+            pairs::owed_min_blockers(self.0, seat, &active),
             pairs::blockers(self.0, seat),
         );
         mine.slots.iter_mut().zip(excl).for_each(|(w, &e)| *w &= !e);
-        let active = Active::collect_blocks(self.0);
         let base = checks::declared_block_cost(self.0, &active, seat);
         let solved = active
             .has_block_reqs()

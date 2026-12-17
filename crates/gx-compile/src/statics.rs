@@ -293,18 +293,17 @@ fn program_scope(filter: &Filter, st: &Subtypes, rules_only: bool) -> Result<Sco
     })
 }
 
-/// Whether every change of the static is one rules-layer part (`Op::Rule`,
-/// CR 613.11). A static with no change is no rules-layer part, and a combat
-/// tax is a check read at a declaration, not a layer part (CR 508.1c). A
-/// blocker rule (`BlockedBy`, `MaxBlockers`, `CantBlock`, CR 509.1b) is a check too, whose
-/// own `who` reads the attacker at the declaration: its scope may compare
-/// power or toughness like a rules part's.
+/// Whether every change is a rules-layer part (`Op::Rule`, CR 613.11) or a
+/// blocker-rule check (`BlockedBy`, `MaxBlockers`, `MinBlockers`, `CantBlock`).
 fn all_rules(s: &StaticAbility) -> bool {
     !s.changes.is_empty()
         && s.changes.iter().all(|c| {
             matches!(
                 c,
-                Change::BlockedBy(_) | Change::MaxBlockers(_) | Change::CantBlock(_)
+                Change::BlockedBy(_)
+                    | Change::MaxBlockers(_)
+                    | Change::MinBlockers(_)
+                    | Change::CantBlock(_)
             ) || matches!(c, Change::Rule(x)
                     if !crate::player_rule::is_seat_rule(x) && !crate::combat::is_tax(x))
         })
@@ -321,8 +320,8 @@ fn layer_scope(s: &StaticAbility, st: &Subtypes) -> Result<Scope, Refusal> {
     }
 }
 
-/// The combat check of a `BlockedBy` or `CantBlock` change `c` of static `s`
-/// (CR 509.1b): a check carries no layer condition.
+/// The combat check of a blocker-rule change `c` of static `s` (CR 509.1b):
+/// a check carries no layer condition.
 fn blocker_check(
     c: &Change,
     s: &StaticAbility,
@@ -334,6 +333,8 @@ fn blocker_check(
     match c {
         Change::CantBlock(f) => crate::combat::cant_block(f, &s.scope, st),
         Change::BlockedBy(f) => crate::combat::blocked_by(f, &s.scope, st),
+        Change::MaxBlockers(n) => crate::combat::max_blockers(*n, &s.scope, st),
+        Change::MinBlockers(n) => crate::combat::min_blockers(*n, &s.scope, st),
         _ => Err("engine:blocked by scope".to_owned()),
     }
 }
@@ -345,7 +346,10 @@ fn blocker_rules_only(s: &StaticAbility) -> bool {
         && s.changes.iter().all(|c| {
             matches!(
                 c,
-                Change::BlockedBy(_) | Change::MaxBlockers(_) | Change::CantBlock(_)
+                Change::BlockedBy(_)
+                    | Change::MaxBlockers(_)
+                    | Change::MinBlockers(_)
+                    | Change::CantBlock(_)
             ) || matches!(c, Change::Rule(x) if crate::combat::is_combat_req(x))
         })
 }
@@ -698,20 +702,13 @@ pub fn row_with(
                 combat.push(crate::combat::combat_req(x, &s.scope, req_flags, st)?);
                 continue;
             }
-            // "Can't be blocked by objects that pass the filter" (CR 509.1b): a
-            // combat check, never a layer part (every `chars` bit is taken);
-            // "can't block ..." is it read from the attacker's side.
-            Change::BlockedBy(_) | Change::CantBlock(_) => {
+            // Blocker rules (`BlockedBy`, `CantBlock`, `MaxBlockers`,
+            // `MinBlockers`, CR 509.1b): combat checks, never layer parts.
+            Change::BlockedBy(_)
+            | Change::CantBlock(_)
+            | Change::MaxBlockers(_)
+            | Change::MinBlockers(_) => {
                 combat.push(blocker_check(c, s, st)?);
-                continue;
-            }
-            // "Can't be blocked by more than `n` creatures" (CR 509.1b): the
-            // same kind of combat check, with the limit in its pips.
-            Change::MaxBlockers(n) => {
-                if s.cond.is_some() {
-                    return Err("engine:blocked by condition".to_owned());
-                }
-                combat.push(crate::combat::max_blockers(n, &s.scope, st)?);
                 continue;
             }
             // M1P-0b (seam M1P): the permit, mana and small lanes build these.
