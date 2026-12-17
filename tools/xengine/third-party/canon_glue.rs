@@ -1033,7 +1033,8 @@ fn cast_x(game: &Game, o: &ActionOption) -> u16 {
     });
     match o.index {
         // Overload is the card's alternative cost (CR 702.96a); a prototyped spell is cast as another face (CR 718.3).
-        WAY_OVERLOAD => 1,
+        // Bestow is the card's first alternative cost too (CR 702.103a, 118.9).
+        WAY_OVERLOAD | WAY_BESTOW => 1,
         WAY_PROTOTYPE => PROTOTYPED,
         _ if printed && from_elsewhere => 0,
         way => u16::from(way),
