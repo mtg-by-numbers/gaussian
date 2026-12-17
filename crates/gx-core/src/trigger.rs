@@ -62,6 +62,7 @@ mod observe;
 pub(crate) mod player;
 pub(crate) mod program;
 pub mod rebound;
+pub mod repl_reflex;
 pub mod room;
 pub use observe::condition_holds;
 use observe::{Seen, collect, controller_of, event_seat};

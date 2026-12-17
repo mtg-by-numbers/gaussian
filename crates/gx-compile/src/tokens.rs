@@ -349,7 +349,9 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 }
             }
             Ability::Replacement(
-                Repl::DiesExileInstead { token, .. } | Repl::TokensChange { token, .. },
+                Repl::DiesExileInstead { token, .. }
+                | Repl::DiesExileInsteadReflexive { token, .. }
+                | Repl::TokensChange { token, .. },
             ) => repl_face(token, &mut r, st)?,
             // The change a kind-limited replacement wraps takes its token's
             // place in the same order.
