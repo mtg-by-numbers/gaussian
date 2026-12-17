@@ -10,6 +10,8 @@ mod crew;
 mod flex_announce;
 #[path = "canon_may.rs"]
 mod may;
+#[path = "canon_paid_for.rs"]
+mod paid_for;
 #[path = "canon_replace.rs"]
 mod replace_order;
 #[path = "canon_reselect.rs"]
@@ -301,13 +303,7 @@ impl<P: Program> CanonSession<'_, P> {
                     frame_at(r.frames, r.control.used, d)
                         .filter(|g| matches!(g.kind, FrameKind::Cast | FrameKind::Activate))
                 })
-                .and_then(|mut f| {
-                    // A triggered mana ability's colour (CR 605.4a) takes the purpose of what is paid for.
-                    while f.kind == FrameKind::Activate && f.pc == activate::stage::FOR_MANA {
-                        f = frame_at(r.frames, r.control.used, f.below)?;
-                    }
-                    Some(f)
-                })
+                .and_then(|f| paid_for::under_mana_ability(r.frames, r.control.used, f))
                 .map(|f| {
                     let off = usize::from(f.at) + offset_of!(CastFrame, obj);
                     let w = r
