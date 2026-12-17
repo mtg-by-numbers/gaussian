@@ -115,6 +115,9 @@ pub(super) fn answers(k: u8) -> bool {
 
 /// Whether the seat has anything left to choose.
 pub(super) fn any_left<G: EmitStore>(g: &mut G, v: &View<'_>, at: usize, k: u8, seat: u8) -> bool {
+    if k == kind::OPTION {
+        return option::any_left(g, at);
+    }
     if answers(k) {
         return true;
     }

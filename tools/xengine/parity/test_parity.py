@@ -804,8 +804,14 @@ class FollowAndPayFixtures(unittest.TestCase):
         discard = parity.parse_trace("a.tsv", self.HEAD + body + "R\t0\t2\t1\t2\t0,1\t31,29\tc\n")["games"][0]
         self.assertEqual(discard["R"], [("R", 0, 2, 1, (0, 1), (31, 29), "c")])
         self.assertEqual(parity.compare_game(discard, plain["games"][0])["status"], "identical")
+        flip = parity.parse_trace(
+            "a.tsv", self.HEAD + body + "R\t0\t2\t1\t1\t0\tf\nR\t0\t2\t0\t2\t1,0\tf\n",
+        )["games"][0]
+        self.assertEqual(flip["R"], [("R", 0, 2, 1, (0,), "f"), ("R", 0, 2, 0, (1, 0), "f")])
+        self.assertEqual(parity.compare_game(flip, plain["games"][0])["status"], "identical")
         for bad in ("R\t0\t2\t1\t2\t0,1\t31\tc", "R\t0\t1\t1\t3\t2,0,1\t30,31", "R\t0\t1\t1\t3\t2,0,1\t30,31,30",
                     "R\t0\t1\t1\t3\t2,0,1\t30,31,29\tx",
+                    "R\t0\t2\t1\t1\t2\tf", "R\t0\t2\t1\t0\t\tf", "R\t0\t2\t1\t2\t0\tf", "R\t0\t2\t1\t1\t0\tx",
                     "R\t0\t1\t1\t3\t2,0,0", "R\t0\t1\t1\t2\t0,1,2", "R\t0\t1\t1\t1\t1",
                     "R\t0\t1\t1\t3"):
             with self.assertRaises(parity.ParseError):

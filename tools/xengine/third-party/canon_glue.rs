@@ -1033,7 +1033,8 @@ fn cast_x(game: &Game, o: &ActionOption) -> u16 {
     });
     match o.index {
         // Overload is the card's alternative cost (CR 702.96a); a prototyped spell is cast as another face (CR 718.3).
-        WAY_OVERLOAD => 1,
+        // Bestow is the card's first alternative cost too (CR 702.103a, 118.9).
+        WAY_OVERLOAD | WAY_BESTOW => 1,
         WAY_PROTOTYPE => PROTOTYPED,
         _ if printed && from_elsewhere => 0,
         way => u16::from(way),
@@ -1223,6 +1224,25 @@ impl Canon {
                 _ => self.sess.exception(ExceptionClass::Chance, "shuffle of a library holding a card with no ref"),
             }
             done.push(seat);
+        }
+    }
+
+    /// Writes an `R … f` line for each coin flip the answer made (`Event::CoinFlipped` in `log[from..]`; CR 705.1,
+    /// 705.2), in the order they occurred, for gaussian to follow (`--shuffles`).
+    pub(crate) fn observe_flips(&mut self, game: &Game, from: usize) {
+        let flips: Vec<(u8, bool)> = game
+            .log
+            .get(from..)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|r| match &r.event {
+                Event::CoinFlipped { player, result, .. } => Some((player.0, result.won() || result.heads())),
+                _ => None,
+            })
+            .collect();
+        for (seat, won_or_heads) in flips {
+            let line = observed_flip(self.sess.game, self.sess.k, seat, won_or_heads);
+            self.sess.side(&line);
         }
     }
 

@@ -242,7 +242,8 @@ pub fn bounds(frames: &[u8], used: u16, at: u16, open: usize) -> Option<(u8, u8)
     }
     let off = usize::from(f.at);
     let k = *frames.get(off + CKIND)? & 0x0f;
-    if answers(k) || k == kind::MODAL {
+    let multi_opt = k == kind::OPTION && option::is_multi(frames, off);
+    if (answers(k) && !multi_opt) || k == kind::MODAL {
         return None;
     }
     let min = *frames.get(off + MIN)?;
