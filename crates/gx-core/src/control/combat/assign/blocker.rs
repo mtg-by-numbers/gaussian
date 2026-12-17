@@ -141,19 +141,20 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     Ok(None)
 }
 
-/// Visits every open blocker division answered by `seat`.
+/// Visits every open blocker division answered by `seat` (every seat's when
+/// `None`).
 pub(super) fn open_divisions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     dest: u16,
     step: u8,
-    seat: u8,
+    seat: Option<u8>,
     visit: &mut impl FnMut(Division),
 ) {
     for i in 0..cb::n_rows(cx.g) {
         if let Some(c) = cb::row(cx.g, i)
             && cb::is(cx.g, &c, combat_role::BLOCKER)
             && let Ok(Walk::Ask(a)) = blocker(cx, dest, (i, &c), 0, step, false)
-            && a.seat == seat
+            && seat.is_none_or(|s| a.seat == s)
             && let Some(dv) = division_of(cx, dest, &a)
         {
             visit(dv);
@@ -197,6 +198,7 @@ pub(super) fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         current,
         lo: a.lo,
         hi: a.hi,
+        assigner: a.seat,
         over: Over::None,
         walker: None,
     })
