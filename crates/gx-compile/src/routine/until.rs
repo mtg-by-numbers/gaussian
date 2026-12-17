@@ -137,17 +137,13 @@ pub(super) fn exile(
             None => o,
         };
         t.lines.push(format!("EXILE {reg}"));
+        if end && end_return(m, t)? {
+            continue;
+        }
         t.lines.push(format!("TEST r{a}, {in_exile}, {reg}"));
         let missing = t.pc();
         t.lines.push(String::new());
-        if end {
-            let r = m.ok_or_else(refused)?;
-            m1p::delayed::record(r, t);
-        } else if !crate::toggle::on("until-return-dropped") {
-            // Test-only wrong compile: the exile is never undone.
-            t.lines.push(format!("LINK {reg}, #{ROUTINE}"));
-            t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
-        }
+        record_after_test(end, m, &reg, t)?;
         let next = t.pc();
         t.lines[missing] = format!("JUMP_IF_NOT r{a}, #{next}");
     }
@@ -156,6 +152,31 @@ pub(super) fn exile(
         t.lines[at] = format!("JUMP #{after}");
     }
     t.this_way.returned |= 1u8.checked_shl(t.this_way.at as u32).unwrap_or(0);
+    Ok(())
+}
+
+/// The delayed return of an exile at the next end step, made whether or not the
+/// object reached exile (CR 603.7a: it may be gone already; the return's routine
+/// checks the zone when it triggers, CR 603.7c, 400.7). `false` when a test-only
+/// wrong compile asks for the return only after the exile took.
+fn end_return(m: Option<u8>, t: &mut Text<'_>) -> Result<bool, Refusal> {
+    if crate::toggle::on("delayed-return-needs-exile") {
+        return Ok(false);
+    }
+    m1p::delayed::record(m.ok_or_else(m1p::delayed::refused)?, t);
+    Ok(true)
+}
+
+/// The return record after the test that the object reached exile: the next-end-step
+/// delayed return (M1P-17) or the "until this leaves" link and delay.
+fn record_after_test(end: bool, m: Option<u8>, reg: &str, t: &mut Text<'_>) -> Result<(), Refusal> {
+    if end {
+        m1p::delayed::record(m.ok_or_else(m1p::delayed::refused)?, t);
+    } else if !crate::toggle::on("until-return-dropped") {
+        // Test-only wrong compile: the exile is never undone.
+        t.lines.push(format!("LINK {reg}, #{ROUTINE}"));
+        t.lines.push(format!("DELAY #{ROUTINE}, #{SELF}, #{KEY}"));
+    }
     Ok(())
 }
 
