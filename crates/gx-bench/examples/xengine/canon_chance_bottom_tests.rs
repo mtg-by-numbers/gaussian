@@ -110,3 +110,21 @@ fn a_pick_among_one_is_no_random_result() {
     l.append(&pick_ev(0, 2, 0));
     assert_eq!(l.chances(), 1);
 }
+
+/// Each pick among one card still moves the generator once: the draw count the adapter checks against the
+/// records takes it as explained, and a rolled-back one is not counted.
+#[test]
+fn a_pick_among_one_is_one_explained_draw() {
+    let mut l = ChanceLog::default();
+    l.append(&pick_ev(0, 1, 0));
+    let m = l.mark();
+    l.append(&pick_ev(0, 1, 0));
+    assert_eq!((l.one_draws, l.explained()), (2, 0));
+    l.restore(m).unwrap();
+    assert_eq!(l.one_draws, 1);
+    // Taking the flushed rows leaves the count: the generator's draws since the deal still include them.
+    assert!(l.take_shuffles().is_empty());
+    assert_eq!(l.one_draws, 1);
+    l.clear();
+    assert_eq!(l.one_draws, 0);
+}
