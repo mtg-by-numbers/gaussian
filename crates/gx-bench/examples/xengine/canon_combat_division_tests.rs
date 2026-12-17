@@ -38,6 +38,8 @@ const CARD_BEAR: u16 = 2;
 /// A 6/6 trampler with trample over planeswalkers, and a planeswalker.
 const CARD_OVER: u16 = 24;
 const CARD_WALKER: u16 = 25;
+/// A 2/2 with banding (CR 702.22).
+const CARD_BAND: u16 = 26;
 
 struct CombatBook(StandInBook);
 
@@ -49,6 +51,7 @@ impl Program for CombatBook {
             CARD_HUGE => (8, 8, kw::TRAMPLE),
             CARD_OVER => (6, 6, kw::TRAMPLE),
             CARD_WALKER => (0, 0, 0),
+            CARD_BAND => (2, 2, kw::BANDING),
             _ => return self.0.face(card, face),
         };
         Face {
@@ -606,6 +609,99 @@ fn two_attackers_divide_in_ascending_attacker_ref() {
                             &buf[..n]
                         );
                     };
+                    find(&|c| {
+                        class_of(c) == class::BLOCK
+                            && (c & 0xFF_FFFF) >> 12 == u32::from(s)
+                            && c & 0xFFF == row
+                    })
+                    .expect("block offered")
+                }
+                DecisionKind::DeclareAttackers | DecisionKind::DeclareBlockers => {
+                    find(&|c| class_of(c) == class::DONE).expect("done")
+                }
+                DecisionKind::Priority => find(&|c| class_of(c) == class::PASS).expect("pass"),
+                _ => 0,
+            };
+            o = sess.apply_native(&d, pick as u16).expect("apply");
+        }
+        panic!("no damage ask")
+    })
+}
+
+/// CR 510.1, 702.22j: two attackers of one damage step, each divided over two
+/// blockers. The lower-ref attacker is blocked by a banding creature, so the
+/// defending player divides it; the other attacker's controller (the active
+/// player) divides it. The active player's three points are posed first, then
+/// the defending player's, though the defending player's attacker has the
+/// lower ref and the lower row.
+#[test]
+fn the_active_players_division_precedes_the_defending_players() {
+    with_session(CanonKind::Fixed, |sess, o| {
+        let a = gx_core::control::step::active(sess.g);
+        let def = (a + 1) % 4;
+        let banded = create(sess, CARD_THREE, a, 400);
+        let plain = create(sess, CARD_THREE, a, 420);
+        let r_banded = sess.refs.ref_of(sess.g, banded).expect("ref");
+        let r_plain = sess.refs.ref_of(sess.g, plain).expect("ref");
+        assert!(r_banded < r_plain, "created first, lower ref");
+        let cards = [CARD_BAND, CARD_BEAR, CARD_BEAR, CARD_BEAR];
+        let blockers: Vec<u16> = (0..4)
+            .map(|i| create(sess, cards[i], def, 430 + i as u32))
+            .collect();
+        let refs: Vec<u16> = blockers
+            .iter()
+            .map(|&s| sess.refs.ref_of(sess.g, s).expect("ref"))
+            .collect();
+        let blocks = [banded, banded, plain, plain];
+        let (mut attacked, mut blocked, mut o) = (0, 0, o);
+        for _ in 0..3000 {
+            let Outcome::Decision(d) = o else {
+                panic!("game ended")
+            };
+            if d.kind == DecisionKind::Choose && d.topic == Topic::Plain {
+                let mut next = Outcome::Decision(d);
+                while let Outcome::Decision(d) = next {
+                    if !(d.kind == DecisionKind::Choose && d.topic == Topic::Plain) {
+                        break;
+                    }
+                    next = sess.handle_decision(d).expect("damage ask");
+                    assert!(!sess.stopped, "stopped: {}", sess.out.trace);
+                }
+                let ds = divisions(&sess.out.trace);
+                assert_eq!(ds.len(), 6, "three points each: {}", sess.out.trace);
+                for (i, dr) in ds.iter().enumerate() {
+                    let (seat, want) = if i < 3 {
+                        (a, [refs[2], refs[3]])
+                    } else {
+                        (def, [refs[0], refs[1]])
+                    };
+                    let got: Vec<u16> = options_of(&sess.out.trace, dr.k)
+                        .iter()
+                        .map(|&c| unpack(c).b)
+                        .collect();
+                    assert_eq!(dr.seat, seat, "point {i}: announcing seat");
+                    assert_eq!(got, want, "point {i}: the active player's attacker first");
+                }
+                return;
+            }
+            let mut buf = [0u32; 1024];
+            let n = sess.list_codes(&d, &mut buf);
+            let find = |f: &dyn Fn(u32) -> bool| buf[..n].iter().position(|&c| f(c));
+            let pick = match d.kind {
+                DecisionKind::DeclareAttackers if attacked < 2 => {
+                    attacked += 1;
+                    find(&|c| {
+                        class_of(c) == class::ATTACK
+                            && [banded, plain]
+                                .iter()
+                                .any(|&s| (c & 0xFF_FFFF) == (u32::from(s) << 12 | u32::from(def)))
+                    })
+                    .expect("attack offered")
+                }
+                DecisionKind::DeclareBlockers if blocked < 4 => {
+                    let (s, at) = (blockers[blocked], blocks[blocked]);
+                    blocked += 1;
+                    let row = row_of(sess, at).expect("attacker row");
                     find(&|c| {
                         class_of(c) == class::BLOCK
                             && (c & 0xFF_FFFF) >> 12 == u32::from(s)
