@@ -77,6 +77,9 @@ const TORCH: u16 = 35;
 /// Artifact: whenever you sacrifice an artifact, add `{C}` (CR 605.1b).
 const LISTEN: u16 = 31;
 const LISTEN_ROUTINE: u16 = 0x6101;
+/// Artifact: whenever you tap a permanent for `{C}`, add `{W}` or `{U}` (CR 605.4a).
+const MUSE: u16 = 36;
+const MUSE_ROUTINE: u16 = 0x6102;
 /// Artifact: `{2}`, tap creatures with total power 4 or more: nothing.
 const WAGON: u16 = 21;
 /// Creature of power 4.
@@ -122,6 +125,7 @@ struct Book {
     ret: [Op; 1],
     add: [Op; 2],
     each: [Op; 13],
+    pick: [Op; 7],
     add_two: [Op; 3],
     per_counter: [Op; 5],
     sac_artifact: [Leg; 1],
@@ -146,10 +150,22 @@ impl Book {
         assemble(count, &mut per_counter).unwrap();
         let mut each = [Op::ZERO; 13];
         assemble(EACH, &mut each).unwrap();
+        let mut pick = [Op::ZERO; 7];
+        assemble(
+            &EACH
+                .lines()
+                .take(5)
+                .chain(["ADD_MANA ctx.controller, k1", "RET"])
+                .collect::<Vec<_>>()
+                .join("\n"),
+            &mut pick,
+        )
+        .unwrap();
         Self {
             ret,
             add,
             each,
+            pick,
             add_two,
             per_counter,
             sac_artifact: [takes(leg::SACRIFICE, types::ARTIFACT)],
@@ -178,7 +194,7 @@ impl Program for Book {
         let types = match c {
             SP_1..=SP_3WU | SP_UUR | SP_HERD => types::INSTANT,
             SMELTER | FUSE | TORCH | LISTEN | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON
-            | VIAL | SHELL => types::ARTIFACT,
+            | VIAL | SHELL | MUSE => types::ARTIFACT,
             DRONE | TEAM | MASCOT => types::ARTIFACT | types::CREATURE,
             STOKER | GIANT | WALL | BRAID | SAGE => types::CREATURE,
             _ => types::LAND,
@@ -222,7 +238,7 @@ impl Program for Book {
     }
     fn trigger(&self, c: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         let on = match c {
-            ECHO => On::Tapped,
+            ECHO | MUSE => On::Tapped,
             LISTEN => On::Sacrifice,
             _ => return None,
         };
@@ -236,12 +252,12 @@ impl Program for Book {
                 Filter::ANY
             },
             effect: Spell {
-                ops: &self.add,
-                consts: &C,
-                routine: if c == LISTEN {
-                    LISTEN_ROUTINE
-                } else {
-                    ECHO_ROUTINE
+                ops: if c == MUSE { &self.pick } else { &self.add },
+                consts: if c == MUSE { &WU } else { &C },
+                routine: match c {
+                    LISTEN => LISTEN_ROUTINE,
+                    MUSE => MUSE_ROUTINE,
+                    _ => ECHO_ROUTINE,
                 },
                 ..Spell::EMPTY
             },
@@ -251,6 +267,7 @@ impl Program for Book {
         match r {
             ECHO_ROUTINE => self.trigger(ECHO, 0, 0),
             LISTEN_ROUTINE => self.trigger(LISTEN, 0, 0),
+            MUSE_ROUTINE => self.trigger(MUSE, 0, 0),
             _ => None,
         }
     }
@@ -633,4 +650,40 @@ fn a_source_that_exiles_itself_pays() {
 #[test]
 fn a_creature_tapped_for_mana_is_then_sacrificed() {
     assert_eq!(pay(SP_WR, &[PYRE, STOKER], false), paid(&[], &[1], 0));
+}
+
+/// The colour a triggered mana ability asks while a cast is paid carries the
+/// cast's purpose, never its own source's (grain rule 10; CR 605.4a, 601.2g).
+#[test]
+fn a_triggered_mana_colour_in_a_payment_carries_the_casts_purpose() {
+    let placed: Vec<(u32, u16)> = (300..).zip([WASTE, MUSE]).collect();
+    let rows = with_book_cast(
+        &Book::new(),
+        SP_1,
+        &placed,
+        (false, true),
+        |_, _, _| {},
+        |s, mut o, _| {
+            while let Outcome::Decision(d) = o {
+                if s.stopped || d.kind == DecisionKind::Priority {
+                    break;
+                }
+                o = s.handle_decision(d).expect("pay");
+            }
+            s.out
+                .trace
+                .lines()
+                .filter(|l| l.starts_with('D'))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        },
+    );
+    let colour = rows
+        .iter()
+        .find(|l| l.split('\t').nth(4) == Some("4"))
+        .unwrap_or_else(|| panic!("{rows:?}"));
+    assert!(
+        colour.split('\t').nth(5).unwrap().starts_with('3'),
+        "{colour}"
+    );
 }

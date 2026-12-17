@@ -250,6 +250,9 @@
 //!     adds is one `CHOOSE` of colour `MODE`s for each mana, in turn (CR
 //!     106.1b, 608.2d); nothing is asked when only one colour is possible.
 //!     Colours of mana made during a payment follow rule 2 and are no decision.
+//!     A colour a triggered mana ability asks while a cast or activation is paid (CR
+//!     605.4a, 106.1b) is posed, as a `CHOOSE` of colour `MODE`s, and its purpose is the
+//!     cast's or activation's (rule 10), not the mana source's.
 //!
 //! ## Projection (at each sync point)
 //!

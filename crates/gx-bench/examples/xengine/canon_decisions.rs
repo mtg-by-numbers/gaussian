@@ -301,6 +301,13 @@ impl<P: Program> CanonSession<'_, P> {
                     frame_at(r.frames, r.control.used, d)
                         .filter(|g| matches!(g.kind, FrameKind::Cast | FrameKind::Activate))
                 })
+                .and_then(|mut f| {
+                    // A triggered mana ability's colour (CR 605.4a) takes the purpose of what is paid for.
+                    while f.kind == FrameKind::Activate && f.pc == activate::stage::FOR_MANA {
+                        f = frame_at(r.frames, r.control.used, f.below)?;
+                    }
+                    Some(f)
+                })
                 .map(|f| {
                     let off = usize::from(f.at) + offset_of!(CastFrame, obj);
                     let w = r
