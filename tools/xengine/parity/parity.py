@@ -59,7 +59,10 @@ the states after the pick agreed, not that the choice was put to the policy and 
 An `N` record (`N game k turn seat act source x kicked found`) is a play the engine's adapter left out of the option
 list at decision `k` because the payment rule finds no plan for it; `found` is 1 where a copy of the engine's game
 found a payment (`left-out-payable`), else 0: not shown, which is no proof that it cannot be paid. A pair's result
-carries `left_out`, for each side the plays left out (each once a turn) and those found payable.
+carries `left_out`, for each side the plays left out (each once a turn) and those found payable. A diverged
+game also carries `left_out_at_k`, for each side the plays left out at the divergence's own decision `k` and those found
+payable, when there are any; a tally counts the games where either side has one found payable as
+`left_out_payable_at_divergence` (the glue's own plan, not the engines, is the first difference there).
 
 A game is excluded from a pair (never a pass) when an X record of class chance, stall,
 unencodable, error or panic sits at or before the divergence (or anywhere in an identical game)
@@ -657,14 +660,25 @@ def compare_game(ga, gb):
         res["silent"] = [len(ga["G"]), len(gb["G"])]
     if ga.get("N") or gb.get("N"):
         res["left_out"] = [_plays_left_out(ga), _plays_left_out(gb)]
+    return _compare_left(res, ga, gb)
+
+
+def _compare_left(res, ga, gb):
+    """`res` with `left_out_at_k` added when it diverged and either side left a play out at its decision `k`."""
+    if res.get("status") == "diverged":
+        at = [_plays_left_out(g, res["k"]) for g in (ga, gb)]
+        if any(n for n, _ in at):
+            res["left_out_at_k"] = at
     return res
 
 
-def _plays_left_out(game):
+def _plays_left_out(game, k=None):
     """The plays a side left out of its lists as unpayable, each once a turn, and how many of them a copy of its game
     could pay (class `left-out-payable`). The others are not shown to be payable, which is no proof that they are not."""
     found = {}
     for rec in game.get("N", ()):
+        if k is not None and rec[2] != k:
+            continue
         play = rec[3:9]
         found[play] = found.get(play, 0) or rec[9]
     return [len(found), sum(found.values())]
@@ -830,6 +844,7 @@ class Tally:
         self.excluded_detail = {}
         self.classes = {}
         self.first = {}
+        self.left_at_k = 0
 
     def add(self, game, res):
         if res["status"] == "excluded":
@@ -843,6 +858,8 @@ class Tally:
         if res["status"] == "identical":
             self.identical += 1
             return
+        if any(p for _, p in res.get("left_out_at_k", ())):
+            self.left_at_k += 1
         cls = res["class"]
         self.classes[cls] = self.classes.get(cls, 0) + 1
         keep = self.first.setdefault(cls, [])
@@ -864,6 +881,7 @@ class Tally:
             "identical_rate": round(self.identical / n, 6) if n else None,
             "mean_agreement_depth": round(sum(self.depths) / n, 6) if n else None,
             "class_histogram": dict(sorted(self.classes.items())),
+            "left_out_payable_at_divergence": self.left_at_k,
             "first_divergences": {c: self.first[c] for c in sorted(self.first)},
         }
 

@@ -84,6 +84,48 @@ fn a_colour_choice_and_a_trigger_mode_encode_as_mode_ordinals() {
     );
 }
 
+/// After the first colour of "the colour or colours of your choice" the pick list is the
+/// unchosen colours beside DONE: each colour keeps its ordinal as MODE and DONE is DONE, the
+/// shape partner B's glue poses (CR 105.1, 608.2d).
+#[test]
+fn a_colours_pick_list_encodes_the_unchosen_colours_and_done() {
+    let book = StandInBook::new();
+    let (mut g, mut d, mut x) = (
+        Box::new(St::EMPTY),
+        Box::new(Dv::ZERO),
+        Box::new(Scratch::ZERO),
+    );
+    let mut sess = empty_session(&mut g, &mut d, &mut x, &book);
+    let codes = [
+        code(class::CHOOSE, 0),
+        code(class::CHOOSE, 1),
+        code(class::CHOOSE, 3),
+        code(class::CHOOSE, 4),
+        code(class::DONE, 0),
+    ];
+    sess.encode_modes(&codes).expect("encodable");
+    let got: Vec<(u8, u16)> = sess
+        .cands
+        .iter()
+        .map(|c| {
+            let u = unpack(c.code);
+            (u.act, u.x)
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (act::MODE, 0),
+            (act::MODE, 1),
+            (act::MODE, 3),
+            (act::MODE, 4),
+            (act::DONE, 0)
+        ],
+        "the chosen colour (2) is gone; DONE closes the list"
+    );
+    assert_eq!(sess.cands[4].native_idx, 4, "DONE answers the native DONE");
+}
+
 /// A mixed pick list (proliferate or `CHOOSE_SEAT`) carries live seat codes
 /// below `OBJECT_BASE`; each encodes as `PICK` of its `seat_ref`.
 #[test]

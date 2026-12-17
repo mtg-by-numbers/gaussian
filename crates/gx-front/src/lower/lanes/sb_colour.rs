@@ -5,13 +5,14 @@
 //! | Instructions | Lowers to |
 //! |---|---|
 //! | `ChooseValue { kind: Color, choosers: One(AbilityController), options: [AnyColor], count: Exactly 1 }` (result unused), then the instructions up to the last that names `Chosen(Color)` | `Effect::ChooseAmong` of five lists, W U B R G: each those instructions with `Chosen(Color)` read as that colour |
+//! | the same with no listed options and `count: AtLeast 1` ("the colour or colours of your choice"), read by `ChosenColor` changes | `Effect::ChooseSubset` of 31 lists, one per non-empty set of the five colours |
 //!
 //! A target creature of yours gaining protection from the chosen colour until
 //! end of turn, all permanents of the chosen colour returned, or creatures of
 //! the chosen colour. A `ChosenColor` change ("becomes the colour of your
 //! choice", CR 613.1e, 611.2a) after the choice is one more read: each list
 //! rewrites it to `Colors { mode, colors: [c] }`, so the five lists lower as
-//! today's colour sets, and `Change::ChosenColor` is exempted only inside a
+//! today's colour sets (a choice of colours is one pick list of the five, then the unchosen ones and done, CR 105.3), and `Change::ChosenColor` is exempted only inside a
 //! matched choice ([`exempt`]); with no choice before it the refusal stands. The choice is one decision of
 //! five options on resolution (CR 608.2d), not a mode chosen on casting (CR
 //! 700.2). Any other chooser, option set or reference keeps the refusal:
@@ -228,15 +229,14 @@ fn plain(v: &Value) -> bool {
     }
 }
 
-/// The colour sets a choice of "one or more colours" is, as lists of `ChooseAmong`
-/// of at most [`gx_prog::op::OPTION_MAX`] options (CR 105.3): the first
-/// decision settles W U B (eight sets), the second R G (four sets). With
-/// none of W U B, R G is one of three (red, green, both), so the empty set is
-/// never offered. Each leaf is `rest` with its colours named.
+/// The colour sets a choice of "one or more colours" is, as one
+/// [`Effect::ChooseSubset`] of the five colours W U B R G (CR 105.1, 105.3,
+/// 608.2d): 31 lists, list `m - 1` for the set whose colour `i` is in it iff
+/// bit `i` of `m` is set, so the empty set is never offered. Each is `rest`
+/// with its colours named.
 fn subsets(rest: &[Value]) -> Result<Effect, Refusal> {
-    const ALL: [&str; 5] = COLOURS;
     let leaf = |m: usize| -> Result<Vec<Effect>, Refusal> {
-        // Wrong on purpose (test-only): the first or the second decision is lost.
+        // Wrong on purpose (test-only): the white, blue and black, or the red and green, are lost.
         let lost = if crate::toggle::on("chosen-colours-wub-dropped") {
             0b00111
         } else if crate::toggle::on("chosen-colours-rg-dropped") {
@@ -246,21 +246,15 @@ fn subsets(rest: &[Value]) -> Result<Effect, Refusal> {
         };
         let cs: Vec<&str> = (0..5)
             .filter(|b| m >> b & 1 == 1 && lost >> b & 1 == 0)
-            .map(|b| ALL[b])
+            .map(|b| COLOURS[b])
             .collect();
         let arm: Vec<Value> = rest.iter().map(|x| named(x, &cs)).collect();
         crate::lower::ability::instructions(&arm)
     };
-    let mut first = Vec::new();
-    for wub in 0..8usize {
-        // Wrong on purpose (test-only): the empty set is offered too.
-        let low = usize::from(wub == 0 && !crate::toggle::on("chosen-colours-none-offered"));
-        let second = (low..4)
-            .map(|rg| leaf(wub | rg << 3))
-            .collect::<Result<Vec<_>, _>>()?;
-        first.push(vec![Effect::ChooseAmong(second)]);
-    }
-    Ok(Effect::ChooseAmong(first))
+    (1..1usize << COLOURS.len())
+        .map(leaf)
+        .collect::<Result<Vec<_>, _>>()
+        .map(Effect::ChooseSubset)
 }
 
 /// Lowers the colour choice at `ins[at]` ([`matched`]) to

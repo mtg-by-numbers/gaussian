@@ -217,7 +217,7 @@ fn convert(es: &mut [Effect]) -> usize {
             } => convert_cond(cond) + convert(then) + convert(otherwise),
             Effect::May(v) | Effect::MayBy(_, v) | Effect::MayOnceEachTurn(v) => convert(v),
             Effect::ChooseOne(b) => b.iter_mut().map(|v| convert(v)).sum(),
-            Effect::ChooseAmong(b) => b.iter_mut().map(|v| convert(v)).sum(),
+            Effect::ChooseAmong(b) | Effect::ChooseSubset(b) => b.iter_mut().map(|v| convert(v)).sum(),
             Effect::CreateTokens(t)
             | Effect::CreateTokenAndAttach(t)
             | Effect::CreateTokensTapped(t)

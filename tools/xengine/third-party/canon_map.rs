@@ -737,10 +737,38 @@ pub fn taps_untapped(text: &str) -> bool {
     text.lines().filter_map(|l| l.split_once(": ")).any(|(cost, _)| !cost.contains(['"', '(']) && cost.to_ascii_lowercase().contains(" untapped "))
 }
 
+/// Whether a split ability line is one [`printed_cost`] counts: a station line, or an activated non-mana ability.
+fn is_printed(&(cost, effect): &(&str, &str)) -> bool {
+    // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
+    cost.starts_with("Station (") || !effect.starts_with("Add ") && !cost.contains(['"', '('])
+}
+
+/// The "N" of the "N+ |" striation the `ordinal`-th activated ability `text` prints (counted as [`printed_cost`] does)
+/// is under: the abilities after a "N+ |" line belong to it until the next one, and the permanent has them only with N
+/// or more charge counters (CR 721.2a, 721.2b). `None` for one above any striation, the station line itself included
+/// (CR 702.184a), or a text with fewer abilities.
+pub fn station_threshold(text: &str, ordinal: u16) -> Option<u32> {
+    let mut threshold = None;
+    let mut seen = 0;
+    for line in text.lines() {
+        if let Some((n, _)) = line.split_once("+ |")
+            && let Ok(n) = n.trim().parse::<u32>()
+        {
+            threshold = Some(n);
+        }
+        if line.split_once(": ").is_some_and(|p| is_printed(&p)) {
+            if seen == ordinal {
+                return threshold;
+            }
+            seen += 1;
+        }
+    }
+    None
+}
+
 /// The cost of the `ordinal`-th activated ability `text` prints, as [`cost_cards`] counts them, in lower case.
 fn printed_cost(text: &str, ordinal: u16) -> Option<String> {
-    // A station line is an activated ability (CR 702.184a), its cost in its reminder text.
-    let printed = |(cost, effect): &(&str, &str)| cost.starts_with("Station (") || !effect.starts_with("Add ") && !cost.contains(['"', '(']);
+    let printed = |p: &(&str, &str)| is_printed(p);
     let mut abilities = text.lines().filter_map(|l| l.split_once(": ")).filter(printed);
     Some(abilities.nth(usize::from(ordinal))?.0.to_ascii_lowercase())
 }
@@ -2592,4 +2620,14 @@ pub fn is_optional_draw_replacement(text: &str) -> bool {
         let s = s.split('(').next().unwrap_or(s);
         s.contains("would draw") && s.contains("instead") && s.contains(" may ")
     })
+}
+
+/// Whether a permanent's text gives its controller a static permission to cast spells from the hand without
+/// paying their mana costs (CR 118.9, 601.2b): the glue's one granted cast that has a field in the record (`CAST`,
+/// `x = 1`, the card's first alternative cost). A spell that is only free once (a trigger, an effect's "you may
+/// cast it without paying") is not that permission, which the verb "cast" over "spells" and "your hand" tells.
+pub fn grants_free_hand_cast(text: &str) -> bool {
+    let t = text.to_ascii_lowercase();
+    t.contains("cast spells from your hand without paying their mana costs")
+        || t.contains("cast spells from your hand without paying their mana cost")
 }

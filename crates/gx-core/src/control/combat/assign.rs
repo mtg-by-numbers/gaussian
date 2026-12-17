@@ -35,9 +35,11 @@
 //!
 //! Chosen amounts wait in the `CombatDamage` frame (`blocker` handles CR 510.1d, 702.22j-k).
 mod blocker;
+mod step_divisions;
 pub(super) use blocker::blocker;
 
 use core::mem::offset_of;
+pub use step_divisions::{open_divisions, open_step_divisions};
 
 use gx_state::event::emit::{combat_flag, combat_role, protector_of};
 use gx_state::journal::{FullLog, Journal};
@@ -328,13 +330,15 @@ fn unblocked_trample<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     Ok(Walk::Done(k))
 }
 
-/// The trample overflow recipient for a blocked attacker (CR 702.19b, 702.19e).
+/// The trample overflow recipient for a blocked attacker `i` (CR 702.19b, 702.19e);
+/// none when a banding blocker hands the assignment to the defending player, who
+/// divides among the blockers only (CR 702.22j).
 fn trample_recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     c: &Combatant,
-    u: &super::Unit,
+    (i, u): (usize, &super::Unit),
 ) -> Option<u32> {
-    if !u.any(kw::TRAMPLE) {
+    if !u.any(kw::TRAMPLE) || blocker::attacker_assigner(cx, i, u.controller) != u.controller {
         return None;
     }
     if let Some(to) = damage::recipient(cx, c.target) {
@@ -373,7 +377,7 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         }
         return Ok(Walk::Done(k));
     }
-    let over = trample_recipient(cx, c, &u);
+    let over = trample_recipient(cx, c, (i, &u));
     let deathtouch = u.any(kw::DEATHTOUCH);
     let m = damage::live_blockers(cx, i);
     let seat = blocker::attacker_assigner(cx, i, u.controller);
@@ -539,6 +543,10 @@ pub struct Division {
     /// The open ask's bounds.
     pub lo: u32,
     pub hi: u32,
+    /// The seat that announces the division: the attacker's controller, or
+    /// the defending player when the attacker is blocked by a creature with
+    /// banding (CR 510.1c, 702.22j).
+    pub assigner: u8,
     /// What the trample excess goes to.
     pub over: Over,
     /// The planeswalker's split of [`Over::Walker`], when its controller is
@@ -575,48 +583,6 @@ pub fn division<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     division_of(cx, dest, &a)
 }
 
-/// Every attacker of the damage step whose `Choose` is frame `f` that still
-/// has an open amount, as the [`Division`] of its first open amount, in row
-/// order (the order the walk asks them in): `visit` sees each once. A host
-/// that poses the step's divisions in another order (the cross-engine
-/// contract's ascending canonical attacker ref) plans them all at the first
-/// ask. An attacker over [`DIVISION_MAX`] live blockers is skipped.
-/// Read-only: the bounds are the walk's own, and one attacker's amounts never
-/// bound another's (one blocker blocks one attacker, module doc).
-#[inline(never)]
-pub fn open_divisions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    mut visit: impl FnMut(Division),
-) {
-    if f.kind != FrameKind::Choose || choose::ckind(cx, f) & 0x0f != kind::DAMAGE {
-        return;
-    }
-    let dest = cx.read(usize::from(f.at) + DEST, 2) as u16;
-    if !matches!(cx.frame(dest), Some(d) if d.kind == FrameKind::CombatDamage) {
-        return;
-    }
-    let Ok(Some(cur)) = pending(cx, dest) else {
-        return;
-    };
-    let step = damage::step_of(cx, dest);
-    for i in 0..super::n_rows(cx.g) {
-        let Some(c) = super::row(cx.g, i) else {
-            continue;
-        };
-        if !super::is(cx.g, &c, combat_role::ATTACKER) {
-            continue;
-        }
-        if let Ok(Walk::Ask(a)) = attacker(cx, dest, (i, &c), 0, step, false)
-            && a.seat == cur.seat
-            && let Some(dv) = division_of(cx, dest, &a)
-        {
-            visit(dv);
-        }
-    }
-    blocker::open_divisions(cx, dest, step, cur.seat, &mut visit);
-}
-
 /// The [`Division`] of the open amount `a` of the damage frame at `dest`.
 fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -629,7 +595,7 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let i = a.row;
     let c = super::row(cx.g, i)?;
     let u = damage::unit_of(cx, c.obj)?;
-    let over = match trample_recipient(cx, &c, &u) {
+    let over = match trample_recipient(cx, &c, (i, &u)) {
         None => Over::None,
         Some(to) if (to as usize) < cx.seats() && damage::recipient(cx, c.target) != Some(to) => {
             Over::Controller(to)
@@ -648,6 +614,7 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         current: 0,
         lo: a.lo,
         hi: a.hi,
+        assigner: a.seat,
         over,
         walker: None,
     };
