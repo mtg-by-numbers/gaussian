@@ -413,6 +413,9 @@ impl<P: Program> CanonSession<'_, P> {
         let Some(ch) = self.pose_canon(d.answerer, k, purpose) else {
             return Ok(Outcome::Decision(d));
         };
+        if d.topic == Topic::Replacement && unpack(ch.code).act == act::DONE {
+            return self.apply_replacement_decline(&d, &buf[..n], ch);
+        }
         self.apply_native(&d, ch.native_idx)
     }
 
@@ -590,6 +593,16 @@ impl<P: Program> CanonSession<'_, P> {
         Some(())
     }
 
+    /// Whether the face's additional cost pays an X no mana symbol shows, or
+    /// compares with the announced X (`gx-core` `x_leg::announces`).
+    fn cost_names_x(&self, card: u16, face: u8) -> bool {
+        self.book.has_casting()
+            && self.book.casting(card, face).iter().any(|c| {
+                c.flags & gx_prog::casting::flag::ADDITIONAL != 0
+                    && (gx_prog::spell_legs::pays_x(c.alt.kind) || c.alt.filter.reads_x())
+            })
+    }
+
     fn encode_announce(&mut self, d: &Decision, codes: &[u32]) -> Option<()> {
         let Some(f) = self.frame_ref(d.frame) else {
             self.stop_with(ExceptionClass::Unencodable, "missing announce frame");
@@ -648,7 +661,9 @@ impl<P: Program> CanonSession<'_, P> {
                 let same = self.book.mode_same(sp.routine);
                 return self.encode_modes(codes).map(|()| self.printed_modes(same));
             }
-            if sp.x != 0 && part < 3 {
+            // An X only the additional cost names ("pay X life"; CR 107.3a,
+            // 601.2b) is announced at the same stage as a mana {X}.
+            if (sp.x != 0 || self.cost_names_x(card, face)) && part < 3 {
                 return self.encode_numbers(codes, act::NUMBER);
             }
         }

@@ -83,12 +83,21 @@ enum LibOp {
     Nop,
 }
 
+/// One non-shuffle `Chance` row: a `Pick` keeps `(seat, bound, value)`, a
+/// `Flip` keeps `(seat, value)` (CR 705.1), and anything else stays unshared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChanceRow {
+    Pick(u8, u32, u32),
+    Flip(u8, u32),
+    Other,
+}
+
 /// One logged random row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Row {
     Shuffle(ShuffleRec),
-    /// A non-shuffle `Chance` row; a `Pick` keeps (seat, bound, value).
-    Chance(Option<(u8, u32, u32)>),
+    /// A non-shuffle `Chance` row.
+    Chance(ChanceRow),
     /// A `LibraryRandomBottom` row, with its record when the draws before it
     /// explain it (`None`: they do not, and stay counted as unshared).
     Bottom(u8, Vec<u16>, Option<BottomRec>),
@@ -385,7 +394,9 @@ impl ChanceLog {
                     .iter()
                     .zip((2..=k as u32).rev())
                     .map(|(r, bound)| match r {
-                        Row::Chance(Some((s, a, b))) if *s == seat && *a == bound && *b < bound => {
+                        Row::Chance(ChanceRow::Pick(s, a, b))
+                            if *s == seat && *a == bound && *b < bound =>
+                        {
                             Some(*b)
                         }
                         _ => None,
@@ -458,8 +469,14 @@ impl FullLog for ChanceLog {
             }
             Some(EventKind::Chance) => {
                 self.chances += 1;
-                let pick = (ev.cause == Purpose::Pick as u8).then_some((ev.seat(), ev.a, ev.b));
-                self.rows.push(Row::Chance(pick));
+                let row = if ev.cause == Purpose::Pick as u8 {
+                    ChanceRow::Pick(ev.seat(), ev.a, ev.b)
+                } else if ev.cause == Purpose::Coin as u8 && ev.a == 2 {
+                    ChanceRow::Flip(ev.seat(), ev.b)
+                } else {
+                    ChanceRow::Other
+                };
+                self.rows.push(Row::Chance(row));
             }
             _ => {}
         }

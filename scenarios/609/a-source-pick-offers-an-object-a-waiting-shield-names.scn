@@ -1,0 +1,52 @@
+# "Choose a source of damage" (CR 609.7a): a source may be "any object referred
+# to by a replacement or prevention effect waiting to apply, even if that
+# object is no longer in the zone it was in". p1 casts a ward and picks p3's
+# creature; the creature then goes to a graveyard with the shield still
+# waiting (no damage came). A second ward the same turn offers that card, and
+# not another card in the graveyard.
+scenario a-source-pick-offers-an-object-a-waiting-shield-names
+cites 609.7a 120.7
+source cr-rule 609.7a
+seats 4
+format commander
+tag choose source damage replace
+def "Stand-in Ward" instant cost {0} filter "in-any-zone" does "LOAD r1, #513; MUL r1, r1, #256; ADD r1, r1, #1; MUL r1, r1, #256; ADD r1, r1, ctx.controller; CHOOSE_OBJS r0, #0, r1; BATCH_OPEN; FOR_EACH_IN r2, s0, #10; SHIELD #0, r2, #130; NEXT #7; BATCH_CLOSE; RET"
+def "Stand-in Bear" creature 2/2
+def "Stand-in Idle" creature 1/1
+
+[setup]
+card p1 hand "Stand-in Ward" as @ward1
+card p1 hand "Stand-in Ward" as @ward2
+card p3 battlefield "Stand-in Bear" as @bear
+card p4 graveyard "Stand-in Idle" as @other
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ward1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+
+[actions]
+p1 choose @bear
+p1 op MOVE @bear graveyard
+p1 cast @ward2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @bear
+not-offered choose @other

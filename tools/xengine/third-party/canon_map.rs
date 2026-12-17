@@ -15,13 +15,13 @@ use std::hash::Hash;
 use std::fmt::Write as _;
 
 use crate::canon::{
-    CanonCtx, CanonFixed, CanonPolicy, CanonRandom, FLAG_KICKED, MAX_SEATS, REF_NONE, ROLLING_INIT, StartGame, act,
+    CanonCtx, Projection, CanonFixed, CanonPolicy, CanonRandom, FLAG_KICKED, MAX_SEATS, REF_NONE, ROLLING_INIT, StartGame, act,
     created_ref, dealt_ref, flag_owner, fnv1a64_update, kind, options_hash, owner_flag, pack, rolling,
     unpack,
 };
 use crate::trace::{
-    CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PermChars, ViewMode, chars_byte_len,
-    chars_bytes, chars_hash,
+    CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PermChars, ProjectionBytesRec,
+    ViewMode, chars_byte_len, chars_bytes, chars_hash,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -615,9 +615,58 @@ pub fn pays_with_counters(text: &str) -> bool {
     })
 }
 
-/// Whether a text adds mana each time its controller taps something for mana (CR 605.1b).
+/// Whether a text adds mana when a permanent is tapped for mana (CR 605.1b, 106.12a):
+/// `"Whenever you tap ... for ..., add ..."`, `"Whenever a player taps ... for ..., ... add ..."`,
+/// or `"Whenever ... is tapped for mana, ... add ..."`. When `own` is false (an opponent's
+/// permanent), only triggers that can add mana to another player match.
+pub fn taps_add_more_for(text: &str, own: bool) -> bool {
+    text.lines().any(|l| {
+        let Some((_, rest)) = l.split_once("henever ") else { return false };
+        let Some((cond, effect)) = rest.split_once(", ") else { return false };
+        let adds = effect.starts_with("add ") || effect.contains(" add ") || effect.contains(" adds ");
+        if !adds {
+            return false;
+        }
+        if let Some(after) = cond.strip_prefix("you tap ") {
+            own && after.contains(" for ")
+        } else if let Some(after) = cond.strip_prefix("a player taps ") {
+            after.contains(" for ")
+        } else {
+            cond.contains(" is tapped for mana")
+        }
+    })
+}
+
+/// Whether a text adds mana whenever a permanent is tapped for mana (CR 605.1b, 106.12a).
 pub fn taps_add_more(text: &str) -> bool {
-    text.lines().any(|l| l.split_once("henever you tap ").and_then(|(_, rest)| rest.split_once(", add ")).is_some_and(|(tapped, _)| tapped.contains(" for ")))
+    taps_add_more_for(text, true)
+}
+
+/// Combines per-colour-choice yields probed for one mana ability (CR 605.4a): units present in every
+/// choice's yield (e.g. a fixed `{G}` or any-colour bonus from an Aura on a dual land) keep their
+/// bitmask, while the remaining units are ORed across choices.
+pub fn combine_color_yields(each: &[Vec<u8>]) -> Option<Vec<u8>> {
+    let first = each.first()?;
+    let n = first.len();
+    if n == 0 || !each.iter().all(|u| u.len() == n) {
+        return None;
+    }
+    let mut rem: Vec<Vec<u8>> = each.to_vec();
+    let mut fixed = Vec::new();
+    for &u in first {
+        if rem[1..].iter().all(|v| v.contains(&u)) {
+            for v in &mut rem {
+                if let Some(pos) = v.iter().position(|&x| x == u) {
+                    v.remove(pos);
+                }
+            }
+            fixed.push(u);
+        }
+    }
+    let any = rem.iter().flatten().fold(0u8, |m, &b| m | b);
+    let mut out = vec![any; rem[0].len()];
+    out.extend(fixed);
+    Some(out)
 }
 
 /// Whether a text says "you may X. If you do, A. Otherwise, B" in one paragraph: declining has a consequence, so the
@@ -629,13 +678,14 @@ pub fn declining_does_something(text: &str) -> bool {
     })
 }
 
-/// A card an activation cost takes from its controller's hand or graveyard.
+/// A card an activation or cast additional cost takes from its controller's hand or graveyard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostCard {
     Hand,
     HandCreature,
     Graveyard,
     GraveyardCreature,
+    GraveyardInstantOrSorcery,
 }
 
 /// The cards the cost of the `ordinal`-th activated ability a text prints takes, mana abilities not counted: of which kind,
@@ -644,16 +694,37 @@ pub enum CostCard {
 pub fn cost_cards(text: &str, ordinal: u16) -> Option<(CostCard, usize, bool)> {
     let cost = printed_cost(text, ordinal)?;
     let many = |verb: &str, noun: &str, from: &str| {
-        let numbers = [("a", 1), ("another", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5)];
+        let numbers = [("a", 1), ("an", 1), ("another", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5)];
         numbers.into_iter().find(|(w, n)| cost.contains(&format!("{verb} {w} {noun}card{}{from}", if *n > 1 { "s" } else { "" })))
     };
     let kinds = [
         ("discard", "creature ", "", CostCard::HandCreature),
         ("discard", "", "", CostCard::Hand),
         ("exile", "creature ", " from your graveyard", CostCard::GraveyardCreature),
+        ("exile", "instant or sorcery ", " from your graveyard", CostCard::GraveyardInstantOrSorcery),
         ("exile", "", " from your graveyard", CostCard::Graveyard),
     ];
     kinds.into_iter().find_map(|(verb, noun, from, kind)| many(verb, noun, from).map(|(w, n)| (kind, n, w == "another")))
+}
+
+/// The hand cards a spell's mandatory additional cost takes ("As an additional cost to cast this spell, discard a
+/// card.", CR 601.2a, 601.2b, 601.2h): always excludes the spell card itself (`another == true`), since casting moves
+/// the spell to the stack before its costs are paid. `None` for an optional or "or" additional cost.
+pub fn cast_cost_cards(text: &str) -> Option<(CostCard, usize, bool)> {
+    let clause = text.lines().find_map(|l| {
+        let lo = l.trim().to_ascii_lowercase();
+        let rest = lo.strip_prefix("as an additional cost to cast this spell, ")?;
+        let clause = rest.split('.').next()?;
+        (!clause.contains(" or ") && !clause.contains("you may") && !clause.contains("unless")).then_some(clause.to_string())
+    })?;
+    let numbers = [("a", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5)];
+    let kinds = [("creature ", CostCard::HandCreature), ("", CostCard::Hand)];
+    kinds.into_iter().find_map(|(noun, kind)| {
+        numbers
+            .into_iter()
+            .find(|(w, n)| clause.contains(&format!("discard {w} {noun}card{}", if *n > 1 { "s" } else { "" })))
+            .map(|(_, n)| (kind, n, true))
+    })
 }
 
 /// The life the same cost takes, which a player with less cannot pay (CR 118.3b, 119.4).
@@ -1094,6 +1165,13 @@ pub fn is_endure(verb: &str, ask: &str) -> bool {
     verb == "PutCounters" && ask.contains("instead of creating a Spirit token")
 }
 
+/// Whether a spell's required additional cost pays an `X` no mana symbol shows ("As an additional cost to cast this
+/// spell, pay X life"): the X is announced with the cast (CR 601.2b, 107.3a, 118.3).
+pub fn additional_cost_pays_x(text: &str) -> bool {
+    let lo = text.to_ascii_lowercase();
+    lo.split_once("as an additional cost to cast this spell, ").is_some_and(|(_, rest)| rest.split(['.', '\n']).next().is_some_and(|c| c.starts_with("pay x life")))
+}
+
 /// Whether a card's required additional cost is mana or something else ("pay {4} or sacrifice a creature", in either
 /// order; CR 601.2b, 118.8).
 pub fn mana_or_another_cost(text: &str) -> bool {
@@ -1246,6 +1324,37 @@ pub fn permanents(sources: &[PaySource]) -> Vec<u16> {
     sources.iter().map(|s| { if s.source < EXTRA_REF { last = s.source; } last }).collect()
 }
 
+/// Keep-mask over `sources` for a payment whose cost itself sacrifices `sacrificed` (if any), given `self_sac[i]` for
+/// whether `sources[i]` comes from a mana ability that sacrifices its own permanent (CR 601.2g-h, 602.2b):
+/// - drops any self-sacrificing source on `sacrificed` (and its `EXTRA_REF` units): a permanent cannot be sacrificed
+///   both for mana and for the cost itself, while a non-sacrificing mana ability of that permanent stays (grain rule 2);
+/// - keeps at most one self-sacrificing multi-mana chain per permanent (duplicate base entries collapse in `group_sources`).
+pub fn sources_without_double_sacrifice(sources: &[PaySource], self_sac: &[bool], sacrificed: Option<u16>) -> Vec<bool> {
+    let perms = permanents(sources);
+    let mut seen_sac: Vec<u16> = Vec::new();
+    let mut drop_extra = false;
+    sources
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let sac = self_sac.get(i).copied().unwrap_or(false);
+            if s.source < EXTRA_REF {
+                if sac && sacrificed.is_some_and(|r| perms[i] == r) {
+                    drop_extra = true;
+                    return false;
+                }
+                drop_extra = sac && seen_sac.contains(&perms[i]);
+                if sac && !drop_extra {
+                    seen_sac.push(perms[i]);
+                }
+                true
+            } else {
+                !(drop_extra || (sac && sacrificed.is_some_and(|r| perms[i] == r)))
+            }
+        })
+        .collect()
+}
+
 /// A mana ability that costs mana (CR 605.1a: `{1}, {T}: Add {R}{W}`): what it costs, and what each mana it makes
 /// can pay.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1286,6 +1395,137 @@ pub fn has_payable_plan(base: &Owed, flex: &[Flex], sources: &[PaySource], filte
     };
     let own: Vec<PaySource> = sources.iter().filter(|s| s.produces & FOR_COSTS == 0).copied().collect();
     plan(&own).is_some() || costed_plan(filters, sources, &plan).is_some()
+}
+
+/// What one source's activation cost taps, for enforcing grain rule 2 ("a permanent is tapped once";
+/// CR 118.3, 601.2g-h, 602.2b).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TapCost {
+    pub perm: u16,
+    pub taps_self: bool,
+    pub group: usize,
+    /// `(refs, count, each)`: untapped permanents the cost may tap (ascending), how many one
+    /// activation taps, and how many units in `sources` one activation yields.
+    pub others: Option<(Vec<u16>, usize, usize)>,
+}
+
+const TAP_ONCE_TRIES: u32 = 256;
+
+/// Finds a payment plan over `sources` that taps each permanent at most once (grain rule 2; CR 118.3,
+/// 601.2g-h, 602.2b), returning steps indexed into `sources`. `taps` is parallel to `sources`.
+pub fn tap_once_plan(sources: &[PaySource], taps: &[TapCost], plan: Plan) -> Option<Vec<(usize, Option<usize>)>> {
+    if !taps.iter().any(|t| t.others.is_some()) {
+        return plan(sources);
+    }
+    let mut active = vec![true; sources.len()];
+    tap_once_search(sources, taps, plan, &mut active, &mut { TAP_ONCE_TRIES })
+}
+
+fn tap_once_search(sources: &[PaySource], taps: &[TapCost], plan: Plan, active: &mut [bool], tries: &mut u32) -> Option<Vec<(usize, Option<usize>)>> {
+    let (sub, map): (Vec<PaySource>, Vec<usize>) = sources.iter().enumerate().filter(|&(i, _)| active[i]).map(|(i, &s)| (s, i)).unzip();
+    let steps: Vec<(usize, Option<usize>)> = plan(&sub)?.into_iter().map(|(i, sym)| (map[i], sym)).collect();
+    let drops = tap_once_clash(sources.len(), taps, active, &steps);
+    if drops.is_empty() {
+        return Some(steps);
+    }
+    for set in drops {
+        if *tries == 0 {
+            return None;
+        }
+        *tries -= 1;
+        for &j in &set { active[j] = false; }
+        let found = tap_once_search(sources, taps, plan, active, tries);
+        for &j in &set { active[j] = true; }
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
+/// Returns drop sets that resolve a tap-twice clash in `steps`, or empty when every permanent is tapped at most once.
+fn tap_once_clash(len: usize, taps: &[TapCost], active: &[bool], steps: &[(usize, Option<usize>)]) -> Vec<Vec<usize>> {
+    let mut gone: Vec<u16> = Vec::new();
+    let mut groups: Vec<(u16, usize, usize, usize)> = Vec::new();
+    for &(i, _) in steps {
+        let t = &taps[i];
+        if t.taps_self && t.perm != POOL_REF && !gone.contains(&t.perm) {
+            gone.push(t.perm);
+        }
+        if t.others.is_some() {
+            match groups.iter_mut().find(|g| g.0 == t.perm && g.1 == t.group) {
+                Some(g) => g.2 += 1,
+                None => groups.push((t.perm, t.group, 1, i)),
+            }
+        }
+    }
+    groups.sort_unstable_by_key(|&(p, g, _, _)| (p, g));
+    let (mut short, mut wanted) = (false, Vec::<u16>::new());
+    for &(_, _, used, sample) in &groups {
+        let Some((refs, count, each)) = &taps[sample].others else { continue };
+        for &r in refs { if !wanted.contains(&r) { wanted.push(r); } }
+        let mut need = used.div_ceil((*each).max(1)) * (*count).max(1);
+        for &r in refs {
+            if need > 0 && !gone.contains(&r) {
+                gone.push(r);
+                need -= 1;
+            }
+        }
+        short |= need > 0;
+    }
+    if !short {
+        return Vec::new();
+    }
+    let mut drops: Vec<Vec<usize>> = Vec::new();
+    for &(perm, group, _, sample) in &groups {
+        let avail: Vec<usize> = (0..len).filter(|&i| active[i] && taps[i].perm == perm && taps[i].group == group).collect();
+        if let Some((_, _, each)) = &taps[sample].others && !avail.is_empty() {
+            let drop_n = ((avail.len() - 1) % (*each).max(1)) + 1;
+            let set = avail[avail.len() - drop_n..].to_vec();
+            if !drops.contains(&set) { drops.push(set); }
+        }
+    }
+    for &(i, _) in steps {
+        let t = &taps[i];
+        if t.taps_self && t.perm != POOL_REF && wanted.contains(&t.perm) {
+            let set: Vec<usize> = (0..len).filter(|&j| active[j] && taps[j].perm == t.perm && taps[j].taps_self).collect();
+            if !set.is_empty() && !drops.contains(&set) { drops.push(set); }
+        }
+    }
+    drops
+}
+
+/// Keeps non-tapper sources and caps overlapping tapper groups against the untapped pool for `costed_plan`.
+fn cap_tapping_sources(sources: &[PaySource], taps: &[TapCost]) -> Vec<PaySource> {
+    let mut busy: Vec<u16> = Vec::new();
+    let mut keep: Vec<bool> = taps.iter().map(|t| t.others.is_none()).collect();
+    let mut seen: Vec<(u16, usize)> = Vec::new();
+    for t in taps {
+        let Some((refs, count, each)) = &t.others else { continue };
+        let key = (t.perm, t.group);
+        if seen.contains(&key) { continue; }
+        seen.push(key);
+        let idxs: Vec<usize> = (0..sources.len()).filter(|&j| taps[j].perm == t.perm && taps[j].group == t.group).collect();
+        let (count, each) = ((*count).max(1), (*each).max(1));
+        let free: Vec<u16> = refs.iter().copied().filter(|r| !busy.contains(r)).collect();
+        let acts = (free.len() / count).min(idxs.len() / each);
+        busy.extend(&free[..acts * count]);
+        if acts > 0 && t.taps_self && !busy.contains(&t.perm) { busy.push(t.perm); }
+        for &j in &idxs[..acts * each] { keep[j] = true; }
+    }
+    sources.iter().zip(keep).filter(|(_, k)| *k).map(|(s, _)| *s).collect()
+}
+
+/// Like [`has_payable_plan`], enforcing grain rule 2 ("a permanent is tapped once") against `taps`.
+pub fn has_payable_plan_tapping(base: &Owed, flex: &[Flex], sources: &[PaySource], taps: &[TapCost], filters: &[CostedSource], have: i64) -> bool {
+    if !taps.iter().any(|t| t.others.is_some()) {
+        return has_payable_plan(base, flex, sources, filters, have);
+    }
+    let plan = |s: &[PaySource]| {
+        if flex.is_empty() { plan_payment(base, s) } else { flex_split(base, flex, s, have).and_then(|r| plan_payment(&r.0, s)) }
+    };
+    let (own_srcs, own_taps): (Vec<_>, Vec<_>) = sources.iter().zip(taps).filter(|(s, _)| s.produces & FOR_COSTS == 0).map(|(s, t)| (*s, t.clone())).collect();
+    tap_once_plan(&own_srcs, &own_taps, &plan).is_some() || (!filters.is_empty() && costed_plan(filters, &cap_tapping_sources(sources, taps), &plan).is_some())
 }
 
 /// The steps of a payment, as `plan_payment` gives them, for what the caller owes.
@@ -1790,6 +2030,21 @@ impl Session {
             let _ = CharsBytesRec { game: self.game, k: self.k, bytes: &bytes[..n] }.write(&mut f);
             self.push(&f, false);
         }
+    }
+
+    /// The verbose `P` record of a sync point at the current `k`: the state projection in `canon.rs`'s layout, from the
+    /// caller's lists (`graveyard`, `exile` and `command` sorted ascending, `battlefield` ascending by ref, the stack
+    /// top first). Side data, never in the rolling digest, and no `S`: nothing unless [`Self::verbose`] (gaussian's
+    /// `emit_sync` writes the same `P` after its `S`; `parity.py` reads both as side data).
+    pub fn projection(&mut self, p: &Projection) {
+        if !self.verbose {
+            return;
+        }
+        let mut bytes = vec![0u8; p.byte_len()];
+        let n = p.bytes(&mut bytes);
+        let mut line = String::new();
+        let _ = ProjectionBytesRec { game: self.game, k: self.k, bytes: &bytes[..n] }.write(&mut line);
+        self.push(&line, false);
     }
 
     /// Poses one decision over `recs`; the index of the chosen record, `None` when there is none.
@@ -2298,4 +2553,72 @@ pub fn repl_stateless(s: &ReplShape) -> bool {
         (true, false) => makes_tokens,
         (true, true) => false,
     }
+}
+
+/// Follow-up `May` / `ChooseReplacement` answers owed to partner B after a `REPLACE` decision with
+/// optional effects (CR 614.1, 616.1, 702.52a): `Apply` answers the chosen source's `May` with yes;
+/// `Decline` (`DONE`) answers every declined source's follow-up prompts with no without posing again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PendingReplace<K> {
+    Apply { seat: u8, source: K },
+    Decline { seat: u8, remaining: Vec<K> },
+}
+
+impl<K: Copy + Eq> PendingReplace<K> {
+    /// Consumes a follow-up `May` for `(seat, source)`: `Some(yes)` or `None` (clearing stale state).
+    pub fn take_may(slot: &mut Option<Self>, seat: u8, source: K) -> Option<bool> {
+        match slot.take()? {
+            Self::Apply { seat: s, source: want } if s == seat && want == source => Some(true),
+            Self::Decline { seat: s, mut remaining } if s == seat => {
+                let pos = remaining.iter().position(|&x| x == source)?;
+                remaining.remove(pos);
+                if !remaining.is_empty() {
+                    *slot = Some(Self::Decline { seat: s, remaining });
+                }
+                Some(false)
+            }
+            _ => None,
+        }
+    }
+
+    /// Consumes a follow-up `ChooseReplacement` while declining `DONE`; clears stale state on mismatch.
+    pub fn take_choose(slot: &mut Option<Self>, seat: u8, sources: &[K]) -> Option<usize> {
+        if let Some(Self::Decline { seat: s, remaining }) = slot.as_ref()
+            && *s == seat
+            && let Some(idx) = sources.iter().position(|x| remaining.contains(x))
+        {
+            return Some(idx);
+        }
+        *slot = None;
+        None
+    }
+}
+
+/// Poses a `REPLACE` decision (CR 616.1, 614.1, 702.52a, 121.6): one `act::REPLACE` per candidate
+/// `(source_ref, owner)` targeting `affected` (`b`), plus `act::DONE` when `all_optional` is true.
+/// Returns `Some(i)` for the chosen candidate index, or `None` for `DONE`.
+pub fn decide_replace(sess: &mut Session, seat: u8, sources: &[(u16, Option<u8>)], affected: u16, all_optional: bool, at: &At) -> Option<usize> {
+    if sources.is_empty() {
+        return None;
+    }
+    let mut recs: Vec<OptRec> = sources.iter().map(|&(source, owner)| OptRec { kind: act::REPLACE, source, target: affected, owner, ..OptRec::default() }).collect();
+    if all_optional {
+        recs.push(OptRec::new(act::DONE));
+    }
+    let i = sess.decide(seat, kind::REPLACE, 0, &recs, at).unwrap_or(0);
+    (i < sources.len()).then_some(i)
+}
+
+/// Whether card rules text holds an optional draw replacement (CR 614.1, 121.6, 702.52a):
+/// its own `dredge N` keyword (not "have dredge N") or one sentence with "would draw", "may" and "instead".
+pub fn is_optional_draw_replacement(text: &str) -> bool {
+    let lo = text.to_ascii_lowercase();
+    let has_dredge = lo.lines().any(|l| {
+        let l = l.split('(').next().unwrap_or(l);
+        !l.contains("have dredge ") && l.split(',').any(|p| p.trim().strip_prefix("dredge ").and_then(|r| r.as_bytes().first()).is_some_and(u8::is_ascii_digit))
+    });
+    has_dredge || lo.split(['\n', '.']).any(|s| {
+        let s = s.split('(').next().unwrap_or(s);
+        s.contains("would draw") && s.contains("instead") && s.contains(" may ")
+    })
 }

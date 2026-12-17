@@ -1,7 +1,7 @@
 //! The bottom record of cards that come to a library from outside it, each by a
 //! move of its own (CR 401.4, 702.85a).
 
-use super::{BottomRec, ChanceLog, LibOp, Pos, Row, before_picks, zone};
+use super::{BottomRec, ChanceLog, ChanceRow, LibOp, Pos, Row, before_picks, zone};
 
 impl ChanceLog {
     /// After a move to the bottom of the library `to`: when the last `k` rows
@@ -20,7 +20,7 @@ impl ChanceLog {
             return;
         };
         let pick = |r: &Row, bound: usize| match r {
-            Row::Chance(Some((_, a, b))) if *a as usize == bound && b < a => Some(*b),
+            Row::Chance(ChanceRow::Pick(_, a, b)) if *a as usize == bound && b < a => Some(*b),
             _ => None,
         };
         // A pick at bound `k + 1` before them: one more card is still to come.
