@@ -1614,6 +1614,21 @@ fn discarded_cards_are_written_for_the_other_side_to_follow() {
     assert_eq!(line(&[16, 17, 18], &[30, u16::MAX]), None);
 }
 
+/// Each coin flip is written as an `R … f` side record (CR 705.1, 705.2): `0` for heads / won, `1` for tails / lost.
+#[test]
+fn coin_flips_are_written_as_f_records() {
+    let won = observed_flip(7, 21, 1, true);
+    let lost = observed_flip(7, 21, 0, false);
+    assert_eq!(won, "R\t7\t21\t1\t1\t0\tf");
+    assert_eq!(lost, "R\t7\t21\t0\t1\t1\tf");
+    let mut s = Session::new(PolicyName::Fixed, 7, 42, 2, false);
+    s.side(&won);
+    s.side(&lost);
+    let (text, roll) = s.finish(0, 1);
+    assert!(text.starts_with(&format!("{won}\n{lost}\n")));
+    assert_eq!(roll, Session::new(PolicyName::Fixed, 7, 42, 2, false).finish(0, 1).1);
+}
+
 /// A play left out as unpayable is written with what a copy of the game found.
 #[test]
 fn a_play_left_out_is_written_with_what_the_copy_found() {

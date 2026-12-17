@@ -217,6 +217,12 @@ pub fn observed_discard(game: u32, k: u32, seat: u8, hand: &[u16], yard: &[u16])
     (!gone.is_empty()).then(|| format!("R\t{game}\t{k}\t{seat}\t{}\t{places}\t{refs}\tc", gone.len()))
 }
 
+/// The `R … f` line of a coin flip the engine made (CR 705.1, 705.2), for gaussian to follow (`--shuffles`):
+/// `0` for heads / won (matching gaussian's `FLIP` draw value, `gx-state::rng::flip_coin`), `1` for tails / lost.
+pub fn observed_flip(game: u32, k: u32, seat: u8, won_or_heads: bool) -> String {
+    format!("R\t{game}\t{k}\t{seat}\t1\t{}\tf", u8::from(!won_or_heads))
+}
+
 fn bottom_line(game: u32, k: u32, seat: u8, cards: &[u16]) -> Option<String> {
     let m = cards.len();
     if m < 2 || cards.contains(&REF_NONE) {

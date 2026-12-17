@@ -657,6 +657,7 @@ fn play(seated: Vec<Vec<String>>, seed: u64, script: Option<Scripted>, mut ops: 
         if let (Ok(_), Some(c), Some((from, before, hands))) = (&answered, canon.as_mut(), shuffled) {
             c.observe_discards(&game, &hands);
             c.observe_shuffles(&game, from, &before);
+            c.observe_flips(&game, from);
         }
         if let Err(Rejected(why)) = answered {
             // A refused answer is a trace that would lie about the game: the `D` record is already written,

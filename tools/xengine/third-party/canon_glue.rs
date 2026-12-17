@@ -1223,6 +1223,25 @@ impl Canon {
         }
     }
 
+    /// Writes an `R … f` line for each coin flip the answer made (`Event::CoinFlipped` in `log[from..]`; CR 705.1,
+    /// 705.2), in the order they occurred, for gaussian to follow (`--shuffles`).
+    pub(crate) fn observe_flips(&mut self, game: &Game, from: usize) {
+        let flips: Vec<(u8, bool)> = game
+            .log
+            .get(from..)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|r| match &r.event {
+                Event::CoinFlipped { player, result, .. } => Some((player.0, result.won() || result.heads())),
+                _ => None,
+            })
+            .collect();
+        for (seat, won_or_heads) in flips {
+            let line = observed_flip(self.sess.game, self.sess.k, seat, won_or_heads);
+            self.sess.side(&line);
+        }
+    }
+
     /// Writes an `R … b` line for each library, but the shuffled ones, whose bottom the answer put two or more cards on
     /// (CR 401.4). Partner B does not say whether their order was random; gaussian reads the line only where its own is.
     fn observe_bottoms(&mut self, game: &Game, before: &[Vec<u16>], shuffled: &[u8]) {
