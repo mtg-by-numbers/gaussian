@@ -7,7 +7,7 @@ This page walks through four tasks on `main`: seating an existing `.gxn` net in 
 | Goal | Interface on `main` | Conformance bar |
 |---|---|---|
 | Seat an existing `.gxn` net in search | `pair`, `play`, `gx-server` (`net=PATH;signals=...;prior=net`) | `gx-train gxnet inspect` and `gxnet kit` |
-| Train a built-in CPU net (`mlp/1`, `mlp/2`, `attn/1`) | `pair --train-record DIR` + `gx-train fit` | exact `i8` `GOLD` digests; paired `pair` run on fresh seeds |
+| Train a built-in CPU net (`mlp/1`, `mlp/2`, `mlp/3`, `attn/1`) | `pair --train-record DIR` + `gx-train fit` | exact `i8` `GOLD` digests; paired `pair` run on fresh seeds |
 | Train in PyTorch/JAX and ship on CPU | write a `gxnet/2` file for `mlp/1`, `mlp/2`, `mlp/3` or `attn/1` | `gx-train gxnet kit NET` + `eval-corpus --check-scalar` |
 | Implement a custom CPU architecture in Rust | `gx_infer::Model` + `gx_infer::Arch` in `Archs` | `gx_infer::kit::check` (0 alloc, batch parity, exact bits) |
 | Run an external GPU/Python model (e.g. GNN, PPO) | `gx_infer::batch::UdsBatchClient` or `gx-spellbench` NDJSON | [RL interface spec](hld/28-rl-interface-spec.md) (`§1`–`§11`) |
@@ -63,9 +63,9 @@ target/release/pair \
   --train-all-seats
 ```
 
-### Step 2b. Fit `mlp/1`, `mlp/2` or `attn/1` with `gx-train`
+### Step 2b. Fit `mlp/1`, `mlp/2`, `mlp/3` or `attn/1` with `gx-train`
 
-`gx-train fit` streams `.gxtrain` and `.gxtrain.zst` files directly (no dense cache needed by default), trains in float for `--float-epochs` then switches to quantization-aware integer training, and exports both `<out>.gxn` and `<out>.gxtw` (the float checkpoint for warm restarts via `--init`). Results are bit-reproducible at any `--threads` count and SIMD level (`GX_SIMD`).
+`gx-train fit` streams `.gxtrain` and `.gxtrain.zst` files directly (no dense cache needed by default), trains in float for `--float-epochs` then switches to quantization-aware integer training, and exports `<out>.gxn` plus its float checkpoint (`.gxtw` for `mlp`, `.gxm3` for `mlp3`) for warm restarts via `--init`. Results are bit-reproducible at any `--threads` count and SIMD level (`GX_SIMD`).
 
 ```sh
 cargo build --release -p gx-train --bin gx-train
@@ -96,14 +96,14 @@ target/release/gx-train fit \
 
 | Flag | Default | Purpose |
 |---|---|---|
-| `--arch mlp\|attn` | `mlp` | Selects `mlp/1` (`mlp/2` with `--width` or `--card-rows`) or `attn/1` |
+| `--arch mlp\|mlp3\|attn` | `mlp` | Selects `mlp/1` (`mlp/2` with `--width` or `--card-rows`), `mlp/3`, or `attn/1` |
 | `--corpus DIR` / `FILE.gxtrain[.zst]` | required | Repeatable input directories or files; streamed compressed by default |
 | `--eval-corpus DIR` / `--eval FILE` | `--holdout 0.1` | Explicit out-of-sample evaluation corpus |
 | `--width EMB,HID` | `32,64` | Object embedding and hidden trunk widths (`mlp/2` when non-default) |
 | `--card-rows N[,M]` | `0` | Hashed card-key table rows for objects (`N`) and options (`M`, default `N/4`); needs `rows/4` |
 | `--value T` | `outcome` | Value target: `outcome`, `root`, `mix:W`, or `td[:LAMBDA[:K]]` (`td` defaults to `0.7:8`) |
 | `--policy T` | `visits` | Policy target: `visits`, `completed-q[:[V:]S]`, or `none` |
-| `--init FILE` | random (`--seed 1`) | Warm-start `mlp` from a `.gxtw` float checkpoint or `.gxn` net file |
+| `--init FILE` | random (`--seed 1`) | Warm-start `mlp` (`.gxtw`/`.gxn`) or `mlp3` (`.gxm3`) from a saved checkpoint |
 | `--checks N` | `0` | Held-out checks per epoch; exports the best checkpoint instead of the last step |
 | `--cards fixed` | off | Populates `rows/3` `CardFacts` from the fixed decks using `GX_ORACLE_DIR` |
 | `--threads N` | host CPUs (cap 16) | Parallel step threads; bit-identical weights for every `N` |

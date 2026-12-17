@@ -8,6 +8,7 @@
 //! module map row `gx-train` in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 pub mod bwd;
+pub mod cli;
 pub mod export;
 pub mod fit;
 pub mod fwd;
