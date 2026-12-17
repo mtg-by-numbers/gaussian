@@ -418,7 +418,7 @@ fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
         Effect::Pay(_) | Effect::PayMust(_) | Effect::PayBy(_) | Effect::PayPerCounter(..) => {
             pay::dispatch(e, c, t)?
         }
-        Effect::ChooseAmong(lists) => choose_among::line(lists, c, t)?,
+        Effect::ChooseAmong(_) | Effect::ChooseSubset(_) => choose_among::effect(e, c, t)?,
         Effect::ForEachPlayer(x) => players::line(x, c, t)?,
         Effect::Discard(x) => discard::line(x, c, t)?,
         Effect::Reveal(s) => reveal_line(s, c, t)?,
