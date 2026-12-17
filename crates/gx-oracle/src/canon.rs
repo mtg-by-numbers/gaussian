@@ -270,7 +270,7 @@
 //! ## Policies
 //!
 //! - [`CanonFixed`] (`canon-fixed`): deterministic ref-order parity policy (`canon/policy.rs`).
-//! - [`CanonRandom`] (`canon-random`): stateless uniform draw parity policy (`canon/policy.rs`).
+//! - [`CanonRandom`] (`canon-random`): uniform draw parity policy; it never chooses an `ACTIVATE` ability a ninth time in one turn (`CANON_RANDOM_ACTIVATION_CAP` = 8) while another option is listed, a policy limit only (CR 602.1: no rules limit) (`canon/policy.rs`).
 //! - [`canon_heuristic`] ([`CANON_HEURISTIC`], `"canon-heuristic"`): stateless portable heuristic over [`BotView`] (`canon/heuristic.rs`).
 //!
 //! ## Start file (JSON Lines)
@@ -285,7 +285,7 @@
 mod policy {
     include!("canon/policy.rs");
 }
-pub use policy::{CanonCtx, CanonFixed, CanonPolicy, CanonRandom};
+pub use policy::{CANON_RANDOM_ACTIVATION_CAP, CanonCtx, CanonFixed, CanonPolicy, CanonRandom};
 
 mod heuristic {
     include!("canon/heuristic.rs");

@@ -164,20 +164,98 @@ impl CanonPolicy for CanonFixed {
     }
 }
 
-/// Secondary parity policy: stateless uniform draw using the shared seeding
-/// contract (`decision_seed(seed, seat, k)` reduced into `0..n` by
-/// multiply-shift).
-#[derive(Clone, Copy, Debug, Default)]
-pub struct CanonRandom;
+/// Most times one seat's `CanonRandom` chooses the same ability (`ACTIVATE` with the same source
+/// and ordinal) in one turn; past it, any other listed option is drawn instead. CR 602.1 sets no
+/// limit on activations: this bounds a policy artefact (a free repeatable ability drawn about half
+/// the time it is offered), not a rule.
+pub const CANON_RANDOM_ACTIVATION_CAP: u8 = 8;
+
+const ACT_SLOTS: usize = 24;
+
+/// Secondary parity policy: uniform draw using the shared seeding contract
+/// (`decision_seed(seed, seat, k)` reduced into `0..n` by multiply-shift). Its one memory is the
+/// per-turn count of each `ACTIVATE` ability it chose: once an ability was chosen
+/// [`CANON_RANDOM_ACTIVATION_CAP`] times this turn it is dropped from the draw while another
+/// option is listed (the draw is then over the remaining options, in order). Below the cap the
+/// draw is the plain one.
+#[derive(Clone, Copy, Debug)]
+pub struct CanonRandom {
+    turn: u16,
+    len: u8,
+    /// `(source, ordinal, times chosen this turn)`; a full table stops counting new abilities.
+    acts: [(u16, u16, u8); ACT_SLOTS],
+}
+
+impl Default for CanonRandom {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl CanonRandom {
+    /// Creates a new `CanonRandom` policy.
+    pub const fn new() -> Self {
+        Self {
+            turn: u16::MAX,
+            len: 0,
+            acts: [(0, 0, 0); ACT_SLOTS],
+        }
+    }
+
+    fn count(&self, a: u16, x: u16) -> u8 {
+        self.acts[..usize::from(self.len)]
+            .iter()
+            .find(|e| e.0 == a && e.1 == x)
+            .map_or(0, |e| e.2)
+    }
+
+    fn capped(&self, code: u64) -> bool {
+        let u = unpack(code);
+        u.act == act::ACTIVATE && self.count(u.a, u.x) >= CANON_RANDOM_ACTIVATION_CAP
+    }
+
+    fn record(&mut self, code: u64) {
+        let u = unpack(code);
+        if u.act != act::ACTIVATE {
+            return;
+        }
+        let n = usize::from(self.len);
+        if let Some(e) = self.acts[..n].iter_mut().find(|e| e.0 == u.a && e.1 == u.x) {
+            e.2 = e.2.saturating_add(1);
+        } else if n < ACT_SLOTS {
+            self.acts[n] = (u.a, u.x, 1);
+            self.len += 1;
+        }
+    }
+}
 
 impl CanonPolicy for CanonRandom {
-    fn reset(&mut self, _seed: u64, _seat: u8) {}
+    fn reset(&mut self, _seed: u64, _seat: u8) {
+        *self = Self::new();
+    }
 
     fn pick(&mut self, options: &[u64], _kind: u8, _purpose: u64, cx: &CanonCtx) -> u16 {
         if options.is_empty() {
             return 0;
         }
+        if self.turn != cx.turn {
+            self.turn = cx.turn;
+            self.len = 0;
+        }
         let d = seed::decision_seed(cx.seed, cx.seat, u64::from(cx.k));
-        seed::reduce(d, options.len() as u32) as u16
+        let open = options.iter().filter(|&&c| !self.capped(c)).count();
+        let idx = if open == 0 || open == options.len() {
+            seed::reduce(d, options.len() as u32) as usize
+        } else {
+            let j = seed::reduce(d, open as u32) as usize;
+            options
+                .iter()
+                .enumerate()
+                .filter(|&(_, &c)| !self.capped(c))
+                .nth(j)
+                .map_or(0, |(i, _)| i)
+        };
+        self.record(options[idx]);
+        idx as u16
     }
 }

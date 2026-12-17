@@ -56,7 +56,7 @@ fn policy_golden_vectors() {
 
     // Also parse the committed TSV back and evaluate every row independently.
     let mut fixed = CanonFixed::new();
-    let mut rand = CanonRandom;
+    let mut rand = CanonRandom::new();
     let mut count = 0usize;
     let mut seen_kinds = [false; 6];
     let mut seen_fixed = false;
@@ -472,7 +472,7 @@ fn hot_paths_do_not_allocate() {
         commanders: [1, 1, 1, 1, 0, 0, 0, 0],
     };
     let mut fixed = CanonFixed::new();
-    let mut rand = CanonRandom;
+    let mut rand = CanonRandom::new();
     let mut opt_buf = [0u64; 4];
     let mut hex_buf = [0u8; 8];
 
