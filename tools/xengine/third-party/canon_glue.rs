@@ -2481,6 +2481,13 @@ impl Canon {
                     continue;
                 }
             }
+            // Nor one printed under a striation its source has too few charge counters for (CR 702.184a, 721.2a).
+            if k == act::ACTIVATE
+                && let Some(s) = o.source
+                && station_threshold(game.cards.get(game.state.obj(s).card).text, ability).is_some_and(|n| game.state.obj(s).counters(CounterKind::Charge) < i32::try_from(n).unwrap_or(i32::MAX))
+            {
+                continue;
+            }
             // Nor one that costs more life than its player has (CR 119.4).
             if k == act::ACTIVATE
                 && let Some(s) = o.source
