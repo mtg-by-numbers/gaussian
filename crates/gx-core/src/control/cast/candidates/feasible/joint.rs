@@ -85,14 +85,14 @@ pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 
 /// Bitmask of inactive targets (`gift_only`, kick-gated opposite `kicked`, or `m`).
 pub(crate) fn inactive_mask(specs: &[Target], skip_gift: bool, kicked: bool, mut m: u8) -> u8 {
+    if !specs
+        .last()
+        .is_some_and(|t| t.gift_only || t.kicked_only || t.unkicked_only)
+    {
+        return m;
+    }
     for (i, t) in specs.iter().take(8).enumerate() {
-        if (skip_gift && t.gift_only)
-            || if kicked {
-                t.unkicked_only
-            } else {
-                t.kicked_only
-            }
-        {
+        if (skip_gift && t.gift_only) || (kicked && t.unkicked_only) || (!kicked && t.kicked_only) {
             m |= 1 << i;
         }
     }

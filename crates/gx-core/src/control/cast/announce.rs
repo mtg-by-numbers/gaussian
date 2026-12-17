@@ -13,9 +13,8 @@ use gx_state::event::emit::{MODE_TAG, TAG_BITS};
 /// 601.2c): all of them when it was kicked, else those before the first
 /// kicked-only one. A spell with no kicked-only target pays one test.
 #[inline]
-pub(super) fn has_kick_targets(spell: &Spell<'_>) -> bool {
-    spell
-        .targets
+pub(super) fn has_kick_targets(s: &Spell<'_>) -> bool {
+    s.targets
         .last()
         .is_some_and(|t| t.kicked_only || t.unkicked_only)
 }
@@ -28,6 +27,9 @@ pub(super) fn has_unkicked_only(spell: &Spell<'_>) -> bool {
 #[inline]
 pub(super) fn targets_for(spell: &Spell<'_>, kicks: u16) -> usize {
     let n = spell.targets.len().min(8);
+    if !has_kick_targets(spell) {
+        return n;
+    }
     let k = gx_prog::casting::kick::total(kicks) != 0;
     let drop = |t: &gx_prog::spell::Target| (k && t.unkicked_only) || (!k && t.kicked_only);
     if !spell.targets.last().is_some_and(drop) {
@@ -123,9 +125,8 @@ fn restrict_unkicked<G: EmitStore + ?Sized>(
     p.without(unkicked_mask(g, spell, o))
 }
 
-/// The target indices that are kicked-only when stack object `o` was not
-/// kicked, else 0 (CR 702.33g): those registers hold no target, so the
-/// resolution marks them dead (608.2b) and an op that reads one skips.
+/// The target indices gated off by kick state on stack object `o` (CR 702.33g):
+/// those registers hold no target, so resolution marks them dead (608.2b).
 pub fn unkicked_mask<G: EmitStore + ?Sized>(g: &mut G, spell: &Spell<'_>, o: ObjRef) -> u8 {
     if !has_kick_targets(spell) {
         return 0;
@@ -141,6 +142,7 @@ pub fn unkicked_mask<G: EmitStore + ?Sized>(g: &mut G, spell: &Spell<'_>, o: Obj
     mask
 }
 
+#[inline]
 pub(super) fn lookahead<G: EmitStore + ?Sized>(
     g: &mut G,
     prog: &dyn gx_view::derive::Program,
@@ -148,14 +150,12 @@ pub(super) fn lookahead<G: EmitStore + ?Sized>(
     o: ObjRef,
     i: usize,
 ) -> bool {
+    if !has_kick_targets(spell) {
+        return origin::inactive_alt_mask(g, prog, o) == 0;
+    }
     let k = gx_prog::casting::kick::total(kicks_of(g, o));
     let in_slice = ((1u16 << targets_for(spell, k)) - 1) as u8;
-    let kick_m = if k != 0 {
-        unkicked_mask(g, spell, o)
-    } else {
-        0
-    };
-    let m = (origin::inactive_alt_mask(g, prog, o) | kick_m) & in_slice;
+    let m = (origin::inactive_alt_mask(g, prog, o) | unkicked_mask(g, spell, o)) & in_slice;
     u16::from(m) >> (i + 1).min(8) == 0
 }
 
@@ -167,9 +167,10 @@ pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     seat: u8,
     kicked: bool,
 ) -> Result<bool, StepError> {
-    if kicked
-        && (!spell.targets.last().is_some_and(|t| t.kicked_only)
-            || gx_state::mutant::on("kick-dead-end-unchecked"))
+    if !has_kick_targets(spell)
+        || kicked
+            && (!spell.targets.last().is_some_and(|t| t.kicked_only)
+                || gx_state::mutant::on("kick-dead-end-unchecked"))
         || (!kicked && !has_unkicked_only(spell))
     {
         return Ok(false);
@@ -185,9 +186,10 @@ pub(super) fn kick_dead_end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
     }
     if spell.targets.len() > 1 && candidates::upto::has_required_distinct(up_to) {
-        let sk = candidates::feasible::joint::inactive_mask(spell.targets, true, kicked, 0);
+        use candidates::feasible::joint;
+        let sk = joint::inactive_mask(spell.targets, true, kicked, 0);
         let rg = 0..spell.targets.len().min(8);
-        return Ok(!candidates::feasible::joint::distinct_words(
+        return Ok(!joint::distinct_words(
             cx,
             spell.targets,
             rg,

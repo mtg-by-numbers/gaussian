@@ -89,18 +89,12 @@ pub(super) fn castable_card<
     } else {
         printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, face, memo, command)?
     };
-    // CR 601.2b, 702.33d: a spell with unkicked-only targets may still be
-    // cast kicked; failing that, try its alternative cost (CR 118.9).
+    // CR 601.2b, 702.33d, 118.9: failing that, a kicked cast (for a spell
+    // with unkicked-only targets) or an alternative cost.
     if ok || lean {
         return Ok(ok);
     }
-    if super::kick::castable(cx, seat, slot, at, face, memo)? {
-        return Ok(true);
-    }
-    if gx_state::mutant::on("alt-cost-not-listed") {
-        return Ok(false);
-    }
-    origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo)
+    origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo, true)
 }
 
 /// Whether the cast of the card in `slot` has a target with no legal candidate

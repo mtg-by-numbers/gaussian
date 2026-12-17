@@ -390,17 +390,12 @@ fn copy_distinct_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     joint::distinct_words(cx, spell.targets, rg, up_to, sk, slot, (seat, 0))
 }
 
-fn copy_skip(
-    t: &gx_prog::spell::Target,
-    i: usize,
-    (p, k, alt): (bool, bool, u8),
-    up_to: u16,
-) -> bool {
+fn copy_skip(t: &gx_prog::spell::Target, i: usize, (p, k, alt): (bool, bool, u8), up: u16) -> bool {
     (t.gift_only && !p)
         || (t.kicked_only && !k)
         || (t.unkicked_only && k)
         || (i < 8 && (alt >> i) & 1 != 0)
-        || upto::optional(up_to, i)
+        || upto::optional(up, i)
 }
 
 /// [`feasible`] for stack object `o`, a copy that already has its modes

@@ -453,13 +453,12 @@ pub(crate) fn feasible_priced<
     // hook already judged: only an {X} spell is priced, out of line.
     Ok(
         (spell.x == 0 && feasible::x::leg(cx.g, cx.env.derive.prog, slot).is_none())
-            || priced_x(cx, spell, slot, seat, false)?,
+            || priced_x::<_, _, _, _, false>(cx, spell, slot, seat)?,
     )
 }
 
 /// [`feasible_priced`] for branch `mode`: `0` printed, `1` alt, `2` kicked.
-#[cold]
-#[inline(never)]
+#[inline]
 pub(crate) fn feasible_branch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &mut gx_prog::spell::Spell<'_>,
@@ -471,7 +470,7 @@ pub(crate) fn feasible_branch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         return Ok(
             feasible_loop::<_, _, _, _, false, true>(cx, spell, slot, seat, 0)?
                 && ((spell.x == 0 && feasible::x::leg(cx.g, cx.env.derive.prog, slot).is_none())
-                    || priced_x(cx, spell, slot, seat, true)?),
+                    || priced_x::<_, _, _, _, true>(cx, spell, slot, seat)?),
         );
     }
     let skip = if cx.env.has_casting && !spell.targets.is_empty() {
@@ -486,17 +485,16 @@ pub(crate) fn feasible_branch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 /// pays for it.
 #[cold]
 #[inline(never)]
-fn priced_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn priced_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const K: bool>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &mut gx_prog::spell::Spell<'_>,
     slot: u16,
     seat: u8,
-    kicked: bool,
 ) -> Result<bool, StepError> {
     if !feasible::x::needs(cx, spell, slot, false) {
         return Ok(true);
     }
-    let Some(x) = feasible::x::first_for(cx, spell, (slot, seat, 0), (false, kicked))? else {
+    let Some(x) = feasible::x::first(cx, spell, (slot, seat, 0), (false, K))? else {
         return Ok(false);
     };
     if spell.x != 0

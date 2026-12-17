@@ -476,8 +476,7 @@ fn printed_testable<
     printed_testable_for(cx, seat, (slot, card, face), spell, memo, (printed_cost, 0))
 }
 
-/// `printed_testable` for branch `mode`: `0` printed, `1` alternative-cost,
-/// `2` kicked (CR 118.9, 702.33d), gating branch targets.
+/// `printed_testable` for branch `mode`: `0` printed, `1` alt, `2` kicked (CR 118.9, 702.33d).
 pub(super) fn printed_testable_for<
     J: Journal,
     L: FullLog + ?Sized,

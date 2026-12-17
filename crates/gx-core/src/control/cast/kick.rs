@@ -163,9 +163,10 @@ fn dead_end_v<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (idx, v): (usize, u32),
 ) -> Result<bool, StepError> {
     let prev = cx.read(f.at as usize + ADDL_AT, 2) as u16;
-    let can_no =
-        casting::kick::total(prev) != 0 || at(cx.g, cx.env.derive.prog, o.slot, idx + 1).is_some();
-    if v == 0 && can_no {
+    if v == 0
+        && (casting::kick::total(prev) != 0
+            || at(cx.g, cx.env.derive.prog, o.slot, idx + 1).is_some())
+    {
         return Ok(false);
     }
     announce::kick_dead_end(cx, spell, o, seat, v > 0)
@@ -449,43 +450,38 @@ pub(super) fn castable<
 ) -> Result<bool, StepError> {
     let prog = cx.env.derive.prog;
     let command = !in_hand && super::super::commander::from_command(cx.g, seat, slot);
-    let Some(mut base) = prog.spell(card, face).filter(|_| in_hand || command) else {
+    let Some(mut base) = (in_hand || command)
+        .then(|| prog.spell(card, face))
+        .flatten()
+        .filter(announce::has_unkicked_only)
+    else {
         return Ok(false);
     };
     let printed = prog.face(card, face);
-    if !announce::has_unkicked_only(&base)
-        || printed.no_cost
-        || printed.types & super::UNCASTABLE != 0
-    {
+    if printed.no_cost || printed.types & super::UNCASTABLE != 0 {
         return Ok(false);
     }
     if command {
         base.cost = total::with_generic(base.cost, super::super::commander::tax(cx.g, slot));
     }
-    let inc =
+    let incarnation =
         cx.g.regions()
             .slots
             .get(usize::from(slot))
             .map_or(0, |s| s.incarnation);
-    let obj = ObjRef {
-        slot,
-        incarnation: inc,
-    };
+    let obj = ObjRef { slot, incarnation };
     let (mut kicks, mut n) = ([Casting::NONE; 2], 0usize);
-    for c in chars::casting_active(prog, card, face).filter(|c| c.kicker() || c.multikicker()) {
+    for c in chars::casting_active(prog, card, face).filter(|c| c.is_kick()) {
         if let Some(dst) = kicks.get_mut(n) {
             (*dst, n) = (*c, n + 1);
         }
     }
     let (saved, mut ok) = (memo.paid, false);
     for rec in kicks.iter().take(n) {
-        let Some(addl) = checked_add_times(&base.additional, &rec.pips, 1) else {
+        let Some(additional) = checked_add_times(&base.additional, &rec.pips, 1) else {
             continue;
         };
-        let ks = Spell {
-            additional: addl,
-            ..base
-        };
+        let ks = Spell { additional, ..base };
         if kick_cost::payable(cx, seat, obj, rec)?
             && origin::printed_testable_for(cx, seat, (slot, card, face), &ks, memo, (true, 2))?
         {
