@@ -103,9 +103,11 @@ p4 pass
 
 [expect]
 decision p1 choose
+offered choose @vein
+offered choose done
 
 [actions]
-p1 choose yes
+p1 choose @vein
 
 [expect]
 zone @vein battlefield

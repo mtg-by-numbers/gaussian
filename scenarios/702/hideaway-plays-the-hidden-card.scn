@@ -58,9 +58,11 @@ p2 pass
 
 [expect]
 decision p1 choose
+offered choose @verse
+offered choose done
 
 [actions]
-p1 choose yes
+p1 choose @verse
 p1 pass
 p2 pass
 

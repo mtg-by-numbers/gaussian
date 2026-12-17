@@ -218,7 +218,12 @@ fn look_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The instruction at `last` of the `Resolve` frame `f`'s routine.
-pub(super) fn posed_instr<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(in crate::exec) fn posed_instr<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     last: u16,
@@ -354,7 +359,29 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     else {
         return Err(exec_error(e, last));
     };
+    let cast_kept = if kind == crate::control::choose::kind::SET
+        && let Some(Instr {
+            op: Opcode::Cast,
+            args: [_, Arg::Imm(flags), cap_arg],
+        }) = posed_instr(cx, f, last)
+    {
+        let cap = match cap_arg {
+            Arg::Imm(v) => u32::from(v),
+            Arg::Reg(r) => regs.r.get(usize::from(r)).copied().unwrap_or(0xFFFF),
+            _ => 0xFFFF,
+        };
+        Some(filter_cast_set(cx, f, reg, seat, flags, cap)?)
+    } else {
+        None
+    };
     crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
+    // CR 608.2d, 601.2: with no playable candidate left (or one mandatory one),
+    // skip the pick list; `CAST` re-runs on the pruned set.
+    if let Some(n) = cast_kept
+        && (n == 0 || (min > 0 && n == 1))
+    {
+        return Ok(Flow::Continue);
+    }
     let spec = crate::control::choose::Spec {
         kind: kind & !crate::control::choose::APNAP,
         seat,
@@ -368,6 +395,61 @@ pub(super) fn set_resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     crate::control::choose::set::begin(cx, frame, f.at, reg)?;
     crate::control::choose::clamp_bounds(cx, frame)?;
     Ok(Flow::Continue)
+}
+
+/// Prunes set register `reg` of `Resolve` frame `f` to cards with at least one
+/// face `seat` can legally and affordably cast under `flags` and cap `cap`
+/// (CR 601.2, 608.2g), returning how many remain.
+fn filter_cast_set<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    reg: u8,
+    seat: u8,
+    flags: u16,
+    cap: u32,
+) -> Result<usize, StepError> {
+    use gx_state::event::emit::set_tail;
+    use gx_state::store::d04_control_stack::FrameResolve;
+    let tail = usize::from(f.at) + FrameResolve::SIZE;
+    if usize::from(reg) >= cx.read(tail + set_tail::K, 1) as usize {
+        return Err(StepError::BadFrame(f.at));
+    }
+    let s = cx.g.regions().slots.len();
+    let len = s / 8;
+    let base = tail + set_tail::SETS + usize::from(reg) * len;
+    let mut kept = 0usize;
+    for w in (0..len).step_by(8) {
+        let orig = cx.read(base + w, 8);
+        if orig == 0 {
+            continue;
+        }
+        let mut next = orig;
+        let mut bits = orig;
+        while bits != 0 {
+            let b = bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            let si = w * 8 + b;
+            let card = cx.g.regions().slots.get(si).map(|sl| ObjRef {
+                slot: si as u16,
+                incarnation: sl.incarnation,
+            });
+            let ok = match card {
+                Some(c) => {
+                    crate::control::resolve::begin_cast::any_playable(cx, seat, c, flags, cap)?
+                }
+                None => false,
+            };
+            if ok {
+                kept += 1;
+            } else {
+                next &= !(1u64 << b);
+            }
+        }
+        if next != orig {
+            cx.set(base + w, 8, next)?;
+        }
+    }
+    Ok(kept)
 }
 
 /// The library family's choice in a mana ability's activation: today's
