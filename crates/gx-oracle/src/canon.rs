@@ -132,8 +132,8 @@
 //! optional or for one use, whatever made them; or (b) they are one ability several times over:
 //! equal but for their sources, those sources one card under one controller, none optional or for
 //! one use and none spending anything of its source as it applies (a shield's amount, a counter, the
-//! source itself), regeneration shields of the event's permanent counting as one ability (CR
-//! 701.19a). Otherwise every effect is an option (`gx-core::replace::alike`). An adapter whose
+//! source itself; a rider that makes objects is not), regeneration shields of the event's permanent
+//! counting as one ability (CR 701.19a). Otherwise every effect is an option (`gx-core::replace::alike`). An adapter whose
 //! engine shows identical effects as one option where (b) lists each stops with `X unencodable`.
 //!
 //! A prevention shield of an amount (CR 615.7) that damage two or more sources deal one player or

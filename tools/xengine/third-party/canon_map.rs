@@ -2270,3 +2270,32 @@ pub fn divide_combat_damage(
     }
     out
 }
+
+/// What `canon_glue::alike` reads of one replacement ability (the engine's `ReplacementDef`), so the test of "one printed
+/// ability several times over" is one function the tests can reach.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ReplShape<'a> {
+    pub hint: &'a str,
+    /// A zone-change effect (CR 614.6).
+    pub zone_change: bool,
+    pub optional: bool,
+    pub then: bool,
+    pub afterward: bool,
+    pub damage: bool,
+    pub plus: bool,
+}
+
+/// Whether the ability spends nothing of its source and asks nothing, as gaussian's `replace::alike::stateless` forms
+/// (CR 616.1; `canon.rs` "Replacement order" (b)): plain, or adding tokens to the creation (`plus`, ADD), or an exile that
+/// also makes tokens (`then`, EXILE_RIDER; the engine's `then` is a function, so its hint, which names what it does, tells
+/// a token rider from another one). "You may", damage and any other rider stay options.
+pub fn repl_stateless(s: &ReplShape) -> bool {
+    let h = s.hint;
+    let makes_tokens = s.zone_change && h.contains("exile") && h.contains("create") && h.contains("token");
+    !s.optional && !s.damage && !s.afterward && match (s.then, s.plus) {
+        (false, false) => true,
+        (false, true) => true,
+        (true, false) => makes_tokens,
+        (true, true) => false,
+    }
+}
