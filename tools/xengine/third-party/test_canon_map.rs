@@ -2060,6 +2060,25 @@ fn banding_blocker_division_poses_assign_to_attacking_player() {
     assert_eq!(rshares[0].2, 0);
 }
 
+#[test]
+fn alike_forms_follow_gaussian_stateless() {
+    let exile = "If a creature would die, instead exile it. When you do, create a 1/1 token.";
+    let plain = ReplShape { hint: "prevents all of the damage", ..ReplShape::default() };
+    assert!(repl_stateless(&plain), "a plain effect is not asked");
+    // Form ADD: "those tokens plus an additional token" (CR 614.1a, 616.1).
+    assert!(repl_stateless(&ReplShape { hint: "adds a token", plus: true, ..plain }), "an additional-token rider is not asked");
+    // Form EXILE_RIDER: exile, and a token made on it (CR 614.6).
+    let rider = ReplShape { hint: exile, zone_change: true, then: true, ..plain };
+    assert!(repl_stateless(&rider), "a token rider made on exile is not asked");
+    // Still asked: "you may", damage, one that is not a token rider, a rider with an after, plus with a rider.
+    assert!(!repl_stateless(&ReplShape { optional: true, ..rider }));
+    assert!(!repl_stateless(&ReplShape { hint: "adds damage", damage: true, ..plain }));
+    assert!(!repl_stateless(&ReplShape { hint: "exile it instead, then sacrifice a land", zone_change: true, then: true, ..plain }));
+    assert!(!repl_stateless(&ReplShape { hint: "creates a token instead of the draw", then: true, ..plain }), "not an exile");
+    assert!(!repl_stateless(&ReplShape { afterward: true, ..rider }));
+    assert!(!repl_stateless(&ReplShape { plus: true, ..rider }));
+}
+
 /// CR 508.1e, 702.22c, 702.22d: the attacking band choice poses `PICK` (ref, owner flag) per possible
 /// bandmate plus `DONE`, purpose `0`, sorted ascending ref, matching `band-pick` in `decisions.tsv`.
 #[test]
@@ -2263,4 +2282,16 @@ fn filter_cast_targets_drops_self_and_earlier_other_targets() {
     assert_eq!(keep, vec![false]);
     let left: Vec<u16> = [b].into_iter().zip(keep).filter_map(|(r, k)| k.then_some(r)).collect();
     assert!(left.is_empty());
+}
+
+#[test]
+fn station_threshold_names_the_striation_an_ability_is_printed_under() {
+    // CR 702.184a, 721.2a: the station line first, then striations; every line after a "N+ |" line belongs to it.
+    let text = "{T}: Add {B}.\nStation (Tap another Goat you control: Put charge counters on this.)\n8+ | Flying\n{1}{R}: This gets +2/+0 until end of turn.\n12+ | {B}, Pay 2 life: Draw a card.";
+    assert_eq!(station_threshold(text, 0), None, "the station line is under no striation");
+    assert_eq!(station_threshold(text, 1), Some(8), "an ability under 8+");
+    assert_eq!(station_threshold(text, 2), Some(12), "the next striation's own line");
+    assert_eq!(station_threshold(text, 3), None, "past the end");
+    let plain = "{1}, {T}: Draw a card.";
+    assert_eq!(station_threshold(plain, 0), None, "one above any striation");
 }

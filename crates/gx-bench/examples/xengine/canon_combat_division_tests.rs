@@ -423,6 +423,25 @@ fn the_player_is_offered_only_when_every_blocker_has_lethal() {
     assert!(offered > 0, "the player is offered once both have lethal");
 }
 
+/// CR 702.22j, 510.1c: a trampler blocked by a creature with banding is divided
+/// by the defending player among the blockers only: the attacked player is
+/// never offered, whatever the blockers hold.
+#[test]
+fn a_banding_blocker_leaves_the_player_out_of_the_division() {
+    let r = run(CARD_HUGE, &[CARD_BAND, CARD_BEAR], CanonKind::Random, None);
+    let ds = divisions(&r.trace);
+    assert!(!ds.is_empty(), "{}", r.trace);
+    for d in &ds {
+        let opts = options_of(&r.trace, d.k);
+        assert!(!opts.is_empty());
+        assert!(
+            opts.iter().all(|&c| r.refs.contains(&unpack(c).b)),
+            "a recipient that is no blocker: {opts:016x?}"
+        );
+    }
+    assert_eq!(r.life, 40, "no trample excess reaches the player");
+}
+
 /// CR 510.1c: a blocker that left before damage is no recipient.
 #[test]
 fn a_blocker_that_left_is_not_offered() {

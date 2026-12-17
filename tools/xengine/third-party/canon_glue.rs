@@ -2617,6 +2617,13 @@ impl Canon {
                     continue;
                 }
             }
+            // Nor one printed under a striation its source has too few charge counters for (CR 702.184a, 721.2a).
+            if k == act::ACTIVATE
+                && let Some(s) = o.source
+                && station_threshold(game.cards.get(game.state.obj(s).card).text, ability).is_some_and(|n| game.state.obj(s).counters(CounterKind::Charge) < i32::try_from(n).unwrap_or(i32::MAX))
+            {
+                continue;
+            }
             // Nor one that costs more life than its player has (CR 119.4).
             if k == act::ACTIVATE
                 && let Some(s) = o.source
@@ -3894,9 +3901,9 @@ pub fn seat_start(deal: &Deal, lists: &HashMap<String, Vec<String>>) -> Result<V
 
 /// Whether gaussian leaves these replacement effects unasked (CR 616.1; `gx-core::replace::alike`, `canon.rs` "Replacement
 /// order"): regeneration shields all of the event's permanent (CR 701.19a), or one printed ability several times over -
-/// one hint, of objects of one card under one controller, an ability that asks nothing and does nothing beside the event
-/// (no "you may", nothing run as or after it applies, no damage or object added): gaussian's effects that spend nothing of
-/// their source. Partner B has already made one option of each set it finds identical, and asks none of prevent-all ones.
+/// one hint, of objects of one card under one controller, an ability that asks nothing and spends nothing of its source
+/// (`repl_stateless`: no "you may", no damage, no rider but tokens added or made on exile): gaussian's effects that spend
+/// nothing of their source. Partner B has already made one option of each set it finds identical, and asks none of prevent-all ones.
 pub(crate) fn alike(game: &Game, sources: &[ObjectId], hints: &[std::borrow::Cow<'static, str>], subject: Option<ObjectId>) -> bool {
     let card = |s: ObjectId| game.state.obj(s).card;
     let shield = |s: ObjectId| {
@@ -3910,7 +3917,16 @@ pub(crate) fn alike(game: &Game, sources: &[ObjectId], hints: &[std::borrow::Cow
         && hints.windows(2).all(|w| w[0] == w[1]);
     let plain = |s: ObjectId, h: &str| {
         game.cards.get(card(s)).replacements.iter().any(|r| {
-            r.hint == h && r.optional.is_none() && r.then.is_none() && r.afterward.is_none() && r.damage.is_none() && r.plus.is_none()
+            r.hint == h
+                && repl_stateless(&ReplShape {
+                    hint: r.hint,
+                    zone_change: matches!(r.kind, ReplacementKind::ZoneChange),
+                    optional: r.optional.is_some(),
+                    then: r.then.is_some(),
+                    afterward: r.afterward.is_some(),
+                    damage: r.damage.is_some(),
+                    plus: r.plus.is_some(),
+                })
         })
     };
     one && sources.first().zip(hints.first()).is_some_and(|(&s, h)| plain(s, h.as_ref()))

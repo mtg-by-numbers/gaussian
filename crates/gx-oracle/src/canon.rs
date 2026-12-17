@@ -37,7 +37,7 @@
 //! | `NO_ATTACK` | `0x71` | `a` = creature |
 //! | `BLOCK` | `0x80` | `a` = blocker, `b` = attacker |
 //! | `NO_BLOCK` | `0x81` | retired: no block decision lists it (the block declaration is one pick list of `BLOCK` pairs and `DONE`); the code stays reserved |
-//! | `TARGET` | `0x90` | `b` = target |
+//! | `TARGET` | `0x90` | `b` = target; a copy's new targets (CR 707.10c) list a target the copy has only while it is legal (CR 115.1), else `DONE` keeps it (resolution treats it by CR 608.2b) |
 //! | `MODE` | `0x91` | `x` = mode ordinal in the printed mode list, also when modes already chosen or without legal targets are not offered, and for a mode chosen again (CR 700.2d); a chosen colour is 0..4 for W U B R G, a chosen creature type is its place in the contract's list of creature names in byte order (`tools/xengine/parity/golden/creature_types.tsv`) |
 //! | `NUMBER` | `0x92` | `x` = chosen number; for a shield split, `a` = the source ("Replacement order") |
 //! | `YES` | `0xA0` | — |
@@ -138,8 +138,8 @@
 //! optional or for one use, whatever made them; or (b) they are one ability several times over:
 //! equal but for their sources, those sources one card under one controller, none optional or for
 //! one use and none spending anything of its source as it applies (a shield's amount, a counter, the
-//! source itself), regeneration shields of the event's permanent counting as one ability (CR
-//! 701.19a). Otherwise every effect is an option (`gx-core::replace::alike`). An adapter whose
+//! source itself; a rider that makes objects is not), regeneration shields of the event's permanent
+//! counting as one ability (CR 701.19a). Otherwise every effect is an option (`gx-core::replace::alike`). An adapter whose
 //! engine shows identical effects as one option where (b) lists each stops with `X unencodable`.
 //!
 //! A prevention shield of an amount (CR 615.7) that damage two or more sources deal one player or
@@ -172,6 +172,9 @@
 //!    such source once (CR 601.2g-h). "Untapped sources" includes a permanent
 //!    that the same cost will sacrifice: its mana ability may be activated
 //!    before costs are paid (CR 601.2g before 601.2h; 602.2b).
+//!    A hybrid pip (CR 107.4e) takes its first listed way that a set without a source that
+//!    sacrifices itself pays, with the pips settled before it; if no way is paid so, its first
+//!    listed way (CR 601.2b, 601.2g).
 //!    Where a mana ability's cost in a payment takes other objects (a sacrifice, a tap, a card
 //!    discarded or exiled), the adapter chooses them and records no decision: one at a time, the
 //!    lowest ref that fits and is no source this payment has still to activate (the ability's own

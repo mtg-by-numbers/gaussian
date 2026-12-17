@@ -96,6 +96,8 @@ pub const SOLO_MENACE: u16 = 128;
 pub const CAP1_LURE: u16 = 129;
 /// A 2/2 creature with banding (CR 702.22a).
 pub const BANDER: u16 = 130;
+/// A 3/3 creature with trample (CR 702.19a).
+pub const TRAMPLER: u16 = 131;
 
 const FLY_GRANT_ROUTINE: u16 = 0x2014;
 const MUST_ATK_ROUTINE: u16 = 0x2010;
@@ -379,10 +381,11 @@ impl Program for Book {
                 name: u32::from(card),
                 ..Face::default()
             },
-            TOWERING_OX => Face {
+            TOWERING_OX | TRAMPLER => Face {
                 types: ty::CREATURE,
                 power: 3,
                 toughness: 3,
+                keywords: if card == TRAMPLER { kw::TRAMPLE } else { 0 },
                 name: u32::from(card),
                 ..Face::default()
             },
