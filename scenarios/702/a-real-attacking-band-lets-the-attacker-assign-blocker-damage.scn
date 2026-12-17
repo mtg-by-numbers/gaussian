@@ -30,7 +30,6 @@ p3 pass
 p4 pass
 p1 attack @banner p2
 p1 attack @squire p2
-p1 attack band @banner
 p1 attack band @squire
 p1 attack band done
 p1 pass

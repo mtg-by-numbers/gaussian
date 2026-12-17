@@ -36,8 +36,9 @@ fn asked(o: Outcome) -> Decision {
     }
 }
 
-/// Two creatures with banding and one without, all on one seat: any bander
-/// may lead, the plain one may join once, and closing needs two members.
+/// Two creatures with banding and two without, all on one seat: the lowest
+/// row with banding leads and lists every other attacker; the plain one joins
+/// once; the other bander leads next, over the unbanded ones only.
 #[test]
 fn a_band_takes_banders_and_one_other() {
     let mut w = W::new(31);
@@ -46,24 +47,18 @@ fn a_band_takes_banders_and_one_other() {
     let (b1, b2) = (w.create(BANDER, a), w.create(BANDER, a));
     let (p1, p2) = (w.create(BEAR, a), w.create(BEAR, a));
     let d = asked(w.declare_attackers(&[(b1, def), (b2, def), (p1, def), (p2, def)]));
-    let lead = [pick(&mut w, b1), pick(&mut w, b2)];
+    let want = [pick(&mut w, b2), pick(&mut w, p1), pick(&mut w, p2)];
     assert_eq!(
         w.codes(&d),
-        [close(), lead[0], lead[1]],
-        "only a creature with banding leads"
+        [close(), want[0], want[1], want[2]],
+        "b1 leads: every other attacker, never itself"
     );
-    let d = asked(w.pick(&d, lead[0]));
-    // One member: no close; the other bander and either plain creature join.
-    let want = [pick(&mut w, b2), pick(&mut w, p1), pick(&mut w, p2)];
-    assert_eq!(w.codes(&d), want);
     let d = asked(w.pick(&d, want[1]));
-    // Two members: close, or the other bander; the second plain one is out.
+    // Two members: done, or the other bander; the second plain one is out.
     assert_eq!(w.codes(&d), [close(), want[0]]);
-    // Closed: b2 is left, and p2 would be a second creature without banding in
-    // no band at all, so only b2 may lead; it has no bandmate left but p2.
+    // Closed: b2 leads next, over the unbanded p2 only.
     let d = asked(w.pick(&d, close()));
-    let last = pick(&mut w, b2);
-    assert_eq!(w.codes(&d), [close(), last]);
+    assert_eq!(w.codes(&d), [close(), want[2]]);
     let o = w.pick(&d, close());
     assert!(!matches!(&o, Outcome::Decision(d) if d.kind == DecisionKind::Choose));
     assert_eq!(band_of(&mut w, b1), Some(1));
@@ -96,19 +91,22 @@ fn no_banding_asks_nothing() {
     assert!(!matches!(o, Outcome::Decision(d) if d.kind == DecisionKind::Choose));
 }
 
-/// A bander declined alone stays out of every band: the choice may end with
-/// the close when two have joined, and answering `close()` with one is refused.
+/// A leader declined (`DONE` first) forms no band and is not asked again; the
+/// next leader is a higher row (CR 508.1e).
 #[test]
-fn a_band_of_one_cannot_close() {
+fn a_declined_leader_forms_no_band() {
     let mut w = W::new(34);
     let a = w.active();
     let def = next_seat(a);
-    let (b1, p1) = (w.create(BANDER, a), w.create(BEAR, a));
-    let d = asked(w.declare_attackers(&[(b1, def), (p1, def)]));
-    let lead = pick(&mut w, b1);
-    let d = asked(w.pick(&d, lead));
-    assert!(!w.codes(&d).contains(&close()), "one member cannot close");
-    assert!(w.try_apply(&d, 0).is_ok(), "the partner joins");
+    let (b1, b2, p1) = (w.create(BANDER, a), w.create(BANDER, a), w.create(BEAR, a));
+    let d = asked(w.declare_attackers(&[(b1, def), (b2, def), (p1, def)]));
+    let d = asked(w.pick(&d, close()));
+    // b2 leads now; b1, the earlier leader, is still a possible bandmate.
+    assert_eq!(w.codes(&d), [close(), pick(&mut w, b1), pick(&mut w, p1)]);
+    let o = w.pick(&d, close());
+    assert!(!matches!(&o, Outcome::Decision(d) if d.kind == DecisionKind::Choose));
+    assert_eq!(band_of(&mut w, b1), Some(0));
+    assert_eq!(band_of(&mut w, b2), Some(0));
 }
 
 fn block_code(w: &mut W, blk: ObjRef, att: ObjRef) -> u32 {
@@ -151,8 +149,6 @@ fn banding_attacker_lets_active_player_assign_blocker_damage() {
     let (bander, bear) = (w.create(BANDER, a), w.create(BEAR, a));
     let ox = w.create(TOWERING_OX, def);
     let d = asked(w.declare_attackers(&[(bander, def), (bear, def)]));
-    let c = pick(&mut w, bander);
-    let d = asked(w.pick(&d, c));
     let c = pick(&mut w, bear);
     let d = asked(w.pick(&d, c));
     let _ = w.pick(&d, close());

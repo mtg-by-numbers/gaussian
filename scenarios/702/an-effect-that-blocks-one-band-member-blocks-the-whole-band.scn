@@ -31,7 +31,6 @@ p3 pass
 p4 pass
 p1 attack @banner p2
 p1 attack @hound p2
-p1 attack band @banner
 p1 attack band @hound
 p1 attack band done
 

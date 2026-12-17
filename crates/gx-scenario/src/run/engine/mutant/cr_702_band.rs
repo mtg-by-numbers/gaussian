@@ -10,6 +10,10 @@ group! {
     BandTargetIgnored,
     /// A band takes any number of creatures without banding (CR 702.22c).
     BandTakesAnyPlain,
+    /// A leader's bandmates include attackers already in a band (CR 508.1e).
+    BandTakesBanded,
+    /// The leader is the highest row, not the lowest (CR 508.1e).
+    BandLeaderNotLowest,
     /// A block on one band member blocks that member only (CR 702.22h).
     BlockStaysOnOneMember,
     /// An effect that makes one band member blocked blocks that member only
@@ -27,6 +31,8 @@ group! {
 pub const POINTS: &[(M, &str)] = &[
     (M::BandTargetIgnored, "band-target-ignored"),
     (M::BandTakesAnyPlain, "band-takes-any-plain"),
+    (M::BandTakesBanded, "band-takes-banded"),
+    (M::BandLeaderNotLowest, "band-leader-not-lowest"),
     (M::BlockStaysOnOneMember, "band-block-not-spread"),
     (M::EffectBlocksOneMember, "band-blocked-not-spread"),
     (M::BandingAttackerAssignIgnored, "banding-attacker-assign-ignored"),
@@ -51,6 +57,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::BandTakesAnyPlain,
+        &["508.1e"],
+        &["a-band-takes-creatures-with-banding-and-one-without"],
+    ),
+    (
+        M::BandTakesBanded,
+        &["508.1e"],
+        &["a-band-takes-creatures-with-banding-and-one-without"],
+    ),
+    (
+        M::BandLeaderNotLowest,
         &["508.1e"],
         &["a-band-takes-creatures-with-banding-and-one-without"],
     ),
@@ -80,6 +96,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::BandTargetIgnored, "gx-core::control::combat"),
     (M::BandTakesAnyPlain, "gx-core::control::combat"),
+    (M::BandTakesBanded, "gx-core::control::combat"),
+    (M::BandLeaderNotLowest, "gx-core::control::combat"),
     (M::BlockStaysOnOneMember, "gx-core::control::combat"),
     (M::EffectBlocksOneMember, "gx-core::exec::enter_blocking"),
     (M::BandingAttackerAssignIgnored, "gx-core::control::combat"),
