@@ -46,6 +46,10 @@ group! {
     /// abilities keeps the enters triggers its printed abilities pended (wrong,
     /// CR 603.6a, 613.1f, 614.12).
     ArrivalNoAbilitiesKeepsEnterTriggers,
+    /// A permanent put onto the battlefield with an effect that takes all its
+    /// abilities still applies its own entry modifiers such as entering tapped
+    /// or with counters (wrong, CR 614.12, 613.1f, 611.2e).
+    ArrivalNoAbilitiesKeepsEnterModifiers,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -55,6 +59,10 @@ pub const POINTS: &[(M, &str)] = &[(M::TapIgnoresTappedState, "tap-ignores-tappe
     (
         M::ArrivalNoAbilitiesKeepsEnterTriggers,
         "arrival-no-abilities-keeps-enter-triggers",
+    ),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterModifiers,
+        "arrival-no-abilities-keeps-enter-modifiers",
     ),
     (M::SharedLimitCountsEachEvent, "shared-limit-counts-each-event"),
     (
@@ -127,6 +135,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["611.3c"],
         &["a-creature-returned-with-no-abilities-does-not-trigger-its-enters-ability"],
     ),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterModifiers,
+        &["614.12"],
+        &["a-creature-returned-with-no-abilities-enters-untapped"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -146,6 +159,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::GrantedRuleSurvivesLoss, "gx-view::chars"),
     (
         M::ArrivalNoAbilitiesKeepsEnterTriggers,
+        "gx-core::exec::effect",
+    ),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterModifiers,
         "gx-core::exec::effect",
     ),
 ];

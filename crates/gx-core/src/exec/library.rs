@@ -331,6 +331,9 @@ impl Exec<'_> {
             self.stage(ev, pc)?;
         }
         self.battle_protector(g, sl.card, back, o, seat, pc)?;
+        if !self.open {
+            self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+        }
         self.moved::<J, L, G>(g, d, log, a, o, pc)
     }
 

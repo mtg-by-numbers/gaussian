@@ -96,6 +96,7 @@ mod spell_fact;
 pub(crate) mod stamps;
 pub(crate) mod turn;
 
+use own::entry_seat;
 pub(crate) use own::{create_owner, deferred_own};
 use spell_entry::is_spell_entry;
 
@@ -104,27 +105,22 @@ use spell_entry::is_spell_entry;
 pub(crate) struct Scan(u8);
 
 impl Scan {
-    /// Some non-stranded move enters the battlefield with an own entry or
-    /// grant (CR 614.12).
+    /// Non-stranded battlefield move with own entry or grant (CR 614.12).
     const ENTRIES: u8 = 1;
-    /// Some row is an impossible move dropped at staging: a token that has
-    /// already left the battlefield (CR 111.8), or an instant or sorcery card
-    /// entering the battlefield face up (CR 400.4a, 304.4, 307.4).
+    /// Impossible move dropped at staging (CR 111.8, 400.4a, 304.4, 307.4).
     const STRANDED: u8 = 2;
-    /// Some row moves a live unearthed permanent off the battlefield to a
-    /// non-exile zone and must enter phase 1 for redirect (CR 702.84a).
+    /// Live unearthed permanent leaving battlefield to non-exile (CR 702.84a).
     const UNEARTH: u8 = 4;
-    /// Some non-stranded move enters the battlefield while the grant gate
-    /// (`gate::battlefield_grants`) is open (CR 614.1c, 614.12).
+    /// Non-stranded move onto battlefield while grant gate is open (CR 614.1c).
     const GRANTS: u8 = 8;
-    /// Some move puts an Aura card onto the battlefield with no `Attach`
-    /// row (CR 303.4g, [`aura`]).
+    /// Aura entering battlefield with no `Attach` row (CR 303.4g, [`aura`]).
     const AURA: u8 = 16;
-    /// Two moves onto the battlefield are out of APNAP order of their
-    /// controllers, so phase 1 sorts them (CR 613.7m, [`stamps`]).
+    /// Battlefield moves out of APNAP controller order (CR 613.7m, [`stamps`]).
     const STAMPS: u8 = 32;
-    /// Some `SetFace` transform or convert has a turn entry (CR 701.27i).
+    /// `SetFace` transform or convert with a turn entry (CR 701.27i).
     const TURNS: u8 = 64;
+    /// Batch's entering permanents lose all abilities as they enter (CR 614.12, 613.1f).
+    const NO_ABILITIES: u8 = 128;
 
     /// Whether the batch must be staged by `entering`.
     #[inline]
@@ -133,8 +129,18 @@ impl Scan {
     }
 
     #[inline]
-    const fn has_entries(self) -> bool {
+    pub(crate) const fn has_entries(self) -> bool {
         self.0 & Self::ENTRIES != 0
+    }
+
+    #[inline]
+    pub(crate) const fn with_no_abilities(self) -> Self {
+        Self(self.0 | Self::NO_ABILITIES)
+    }
+
+    #[inline]
+    const fn no_abilities(self) -> bool {
+        self.0 & Self::NO_ABILITIES != 0
     }
 
     #[inline]
@@ -429,7 +435,7 @@ pub(crate) fn stage<G: EmitStore + Source>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
-    (events, batch): (&[Event], u16),
+    (events, payload, batch): (&[Event], &[u16], u16),
     scan: Scan,
 ) -> Result<bool, ReplError>
 where
@@ -468,7 +474,7 @@ where
     }
     let mut choosing = hosting;
     if scan.has_entries() {
-        choosing |= apply(g, d, pcx, rows, scan.has_grants())?;
+        choosing |= apply(g, d, pcx, rows, payload, scan)?;
     }
     if scan.0 & Scan::TURNS != 0 {
         choosing |= turn::apply(g, d, pcx, rows)?;
@@ -560,29 +566,6 @@ pub(super) fn insert_counter(
     )
 }
 
-/// The seat that puts the counters an entry stages (CR 122.6, 122.6a): the
-/// controller the object enters under, read from its slot before the move
-/// folds — the resolving spell's controller from the stack, the creator for a
-/// `Cause::Create` token, else the card's owner (CR 110.2a, 608.3, 707.2).
-#[inline]
-pub(super) fn entry_seat<G: EmitStore + ?Sized>(
-    g: &mut G,
-    prog: &dyn Program,
-    si: usize,
-    ev: &Event,
-) -> u8 {
-    if ev.cause == Cause::Create as u8 {
-        let ctl = create_owner(ev);
-        return prog.entry_counter_seat(ctl, ctl);
-    }
-    let r = g.regions();
-    let (ctl, owner) = r.slots.get(si).map_or((0, 0), |s| {
-        let stack = s.zone == zone::stack(r.n);
-        (if stack { s.controller() } else { s.owner() }, s.owner())
-    });
-    prog.entry_counter_seat(ctl, owner)
-}
-
 /// Rewrites every staged move of `rows` whose card has an own entry or that
 /// receives entering counters from a permanent's grant (CR 614.1c, 614.1d,
 /// 614.12, 122.6), before `replace::own_first` and any probe. Returns whether
@@ -593,11 +576,13 @@ fn apply<G: EmitStore + Source>(
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
     rows: &mut Rows<'_>,
-    has_grants: bool,
+    payload: &[u16],
+    scan: Scan,
 ) -> Result<bool, ReplError>
 where
     G::Derived: Buffer,
 {
+    let (has_grants, no_abilities) = (scan.has_grants(), scan.no_abilities());
     let has_entries = pcx.prog.has_entries() || pcx.prog.has_turn_entries();
     let mut defer = None;
     let mut granters = if has_grants {
@@ -619,15 +604,17 @@ where
             .then(|| face_down_profile(rows.rows(), &ev))
             .flatten();
         let mf = meld::face(rows.rows(), &ev);
-        let own_entry = match own_entry.filter(|_| down.is_none() || face_down_entry_kept()) {
-            Some(e) if !remove_all::check(g, d, pcx, (si, mf, 0), &ev)? => Some(e),
-            _ => None,
-        };
+        let me = made_ref_of(g, &ev, si);
+        let suppressed = no_abilities
+            || (down.is_some() && !face_down_entry_kept())
+            || (own_entry.is_some()
+                && (own::staged_remove_all(pcx.prog, rows.rows(), payload, me)
+                    || remove_all::check(g, d, pcx, (si, mf, 0), &ev)?));
+        let own_entry = own_entry.filter(|_| !suppressed);
         if own_entry.is_none() && !has_grants {
             i += 1;
             continue;
         }
-        let me = made_ref_of(g, &ev, si);
         let seat = entry_seat(g, pcx.prog, si, &ev);
         let mut at = i + 1;
         while rows

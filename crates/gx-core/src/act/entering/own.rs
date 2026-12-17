@@ -37,6 +37,59 @@ pub(crate) fn create_patch(ev: &Event) -> u8 {
     }
 }
 
+/// The seat that puts the counters an entry stages (CR 122.6, 122.6a): the
+/// controller the object enters under, read from its slot before the move
+/// folds — the resolving spell's controller from the stack, the creator for a
+/// `Cause::Create` token, else the card's owner (CR 110.2a, 608.3, 707.2).
+#[inline]
+pub(super) fn entry_seat<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    si: usize,
+    ev: &Event,
+) -> u8 {
+    if ev.cause == Cause::Create as u8 {
+        let ctl = create_owner(ev);
+        return prog.entry_counter_seat(ctl, ctl);
+    }
+    let r = g.regions();
+    let (ctl, owner) = r.slots.get(si).map_or((0, 0), |s| {
+        let stack = s.zone == zone::stack(r.n);
+        (if stack { s.controller() } else { s.owner() }, s.owner())
+    });
+    prog.entry_counter_seat(ctl, owner)
+}
+
+/// Whether `rows` stages a layer-6 `Op::RemoveAll` `CeAdd` scoped to `me` in
+/// the same batch (CR 611.2e, 613.1f, 614.12).
+#[inline]
+pub(super) fn staged_remove_all(
+    prog: &dyn Program,
+    rows: &[Event],
+    payload: &[u16],
+    me: u32,
+) -> bool {
+    !payload.is_empty() && staged_remove_all_slow(prog, rows, payload, me)
+}
+
+#[cold]
+#[inline(never)]
+fn staged_remove_all_slow(prog: &dyn Program, rows: &[Event], payload: &[u16], me: u32) -> bool {
+    use gx_view::ce::part::{Op, layer};
+    rows.iter().any(|r| {
+        r.kind == K::CeAdd as u8
+            && payload
+                .get(r.a as usize..)
+                .and_then(gx_state::event::emit::record_from_words)
+                .is_some_and(|rec| {
+                    rec.scope == me
+                        && (rec.part..rec.part.saturating_add(gx_view::ce::RECORD_PARTS))
+                            .map_while(|i| prog.part(rec.routine, i))
+                            .any(|p| p.op == Op::RemoveAll && p.layer == layer::L6)
+                })
+    })
+}
+
 /// The entry of `(card, face)`, if non-empty and active at Class level 1
 /// (CR 717.2a). Normalizes prototyped faces (`face == 1`, `layout::PROTOTYPE`)
 /// via `chars::printed_face` so prototyped permanents and token copies of them
