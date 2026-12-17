@@ -755,12 +755,12 @@ fn asked_verb(game: &Game, me: PlayerId, request: &Request, m: u8) -> Option<Str
     }
 }
 
-/// Whether partner B marks play `o` `Unpayable` on its priority list (`ActionOption::looks`: `Payable`, `Unpayable`,
-/// `Unsure`). Partner B lists every play the rules let begin whether or not it can be paid (CR 601.2b-h, 602.2b); gaussian
-/// lists only plays whose cost can be paid, so an `Unpayable` one is left out and an `Unsure` one goes on to the payment
-/// probes below. Read through `Debug` so the glue names no path of the marker's type.
-pub(crate) fn unpayable(o: &ActionOption) -> bool {
-    format!("{:?}", o.looks).contains("Unpayable")
+/// Whether partner B's naive payability guess (`looks_payable`) reads play `o` as unpayable for `me`. Partner B lists every
+/// play the rules let begin whether or not it can be paid (CR 601.2b-h, 602.2b) and its offers carry no payability marker;
+/// gaussian lists only plays whose cost can be paid, so one the guess reads as unpayable is left out and the rest go on to
+/// the payment probes below.
+pub(crate) fn unpayable(game: &Game, me: PlayerId, o: &ActionOption) -> bool {
+    !looks_payable(&Advice::new(game), me, o)
 }
 
 /// Whether partner B accepts priority option `o` (`CAST` or `ACTIVATE`, `kicked` for a kicked cast) on a copy of the
@@ -2661,7 +2661,7 @@ impl Canon {
                         && let Some(ord) = special_ordinal(game, ability)
                     {
                         if special_cost_of(game, o).is_none() {
-                            if !unpayable(o) {
+                            if !unpayable(game, me, o) {
                                 self.sess.exception(ExceptionClass::Unencodable, "special action cost outside the payment rule");
                             }
                             continue;
@@ -2703,7 +2703,7 @@ impl Canon {
             if !free_hand && (o.paid_by.is_some() || (o.granted_by.is_some() && !elsewhere && k != act::ACTIVATE)) {
                 // F6: a permission or an alternative cost another object gives has no field in the record, so
                 // the option would encode like the card's own cast and two options would read alike.
-                if !unpayable(o) {
+                if !unpayable(game, me, o) {
                     self.sess.exception(ExceptionClass::Unencodable, "option granted or paid by another object");
                 }
                 continue;
@@ -2752,7 +2752,7 @@ impl Canon {
                 continue;
             }
             // Nor a play partner B marks `Unpayable` (it lists every play the rules let begin); `Unsure` ones are probed below.
-            if k != act::PLAY_LAND && unpayable(o) {
+            if k != act::PLAY_LAND && unpayable(game, me, o) {
                 self.left_out(game, p, me, o, &OptRec { kind: k, ability, ..OptRec::default() });
                 continue;
             }

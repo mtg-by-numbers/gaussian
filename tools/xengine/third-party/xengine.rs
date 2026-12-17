@@ -382,7 +382,7 @@ fn decide(game: &Game, p: &mut Policy, request: &Request, st: &mut GameStats) ->
                 Step::PostcombatMain => {
                     p.follow(game);
                     let tried = |o: &&ActionOption| !o.source.is_some_and(|s| p.given_up.contains(&(turn, s)));
-                    let can = |o: &&ActionOption| !canon_glue::unpayable(o) && cost_of(game, o).is_some_and(|c| payable(game, me, options, &c));
+                    let can = |o: &&ActionOption| !canon_glue::unpayable(game, me, o) && cost_of(game, o).is_some_and(|c| payable(game, me, options, &c));
                     let cast = options
                         .iter()
                         .filter(|o| o.kind == ActionKind::CastSpell && mana_ability(game, o).is_none())
