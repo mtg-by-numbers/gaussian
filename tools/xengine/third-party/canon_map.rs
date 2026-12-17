@@ -751,6 +751,20 @@ pub fn x_is_a_targets(text: &str) -> bool {
     text.split("target ").skip(1).any(|t| t.split(['.', '\n']).next().is_some_and(|c| c.contains("mana value X") && !c.contains("mana value X or")))
 }
 
+/// Whether the text makes `X` its number of targets ("destroy X target artifacts", "untap X target lands"): `X` is
+/// announced and then that many targets are chosen (CR 601.2b-c, 602.2b, 107.3). A "mana value X" tie is not one.
+pub fn x_counts_targets(text: &str) -> bool {
+    let mut at = 0;
+    while let Some(i) = text[at..].find("X target") {
+        let start = at + i;
+        if text[..start].chars().next_back().is_none_or(|c| !c.is_alphanumeric()) {
+            return true;
+        }
+        at = start + 1;
+    }
+    false
+}
+
 /// The values of `X` a spell whose target is fixed by it ("Counter target spell with mana value X") can take: the
 /// mana values of its candidate targets, each once, in order. `None` when its text does not tie `X` to a target's
 /// mana value, or it has no candidate target, so no value is fixed (CR 601.2b, 601.2c).

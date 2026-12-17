@@ -867,6 +867,29 @@ fn x_has_target(game: &Game, me: PlayerId, o: &ActionOption, x: u32) -> bool {
     false
 }
 
+/// Whether option `o`, whose `X` is its number of targets, has at least `x` candidates for its first target with `X`
+/// announced as `x`, on a copy of the game: an `X` above the legal targets cannot be completed (CR 601.2b-c, 107.3).
+/// `X = 0` asks no target.
+fn x_targets_stand(game: &Game, me: PlayerId, o: &ActionOption, x: u32) -> bool {
+    if x == 0 {
+        return true;
+    }
+    let mut copy = game.clone();
+    let mut a = Answer::Act(first_filled(o));
+    for _ in 0..3 {
+        let Some(id) = copy.pending().filter(|r| r.player == me).map(|r| r.id) else { return false };
+        if copy.answer(id, me, a).is_err() {
+            return false;
+        }
+        a = match copy.pending().map(|r| &r.kind) {
+            Some(RequestKind::PayCosts { announcing: true, .. }) => Answer::Announce(x),
+            Some(RequestKind::ChooseTarget { source, candidates, .. }) if Some(*source) == o.source => return candidates.len() >= x as usize,
+            _ => return false,
+        };
+    }
+    false
+}
+
 /// A payment under way that needs a costed source (`canon_map::costed_plan`).
 struct CostedRun {
     /// The whole cost, and the taps still to make.
@@ -2177,13 +2200,16 @@ impl Canon {
             }
             _ => None,
         };
+        // An "X target" stands only with that many candidates after the announcement (CR 601.2b-c).
+        let counts = o.source.is_some_and(|s| x_counts_targets(game.cards.get(game.state.obj(s).card).text));
+        let counted = |xs: Vec<u32>| if counts { xs.into_iter().filter(|&x| x_targets_stand(game, me, o, x)).collect() } else { xs };
         if o.kind == ActionKind::ActivateAbility && cost_of(game, o).is_some_and(|c| c.x == 0) {
             let mana = self.mana_taps_of_x(game, me, options, o);
-            return bounds.map(|b| { let most = b.last().map_or(0, |&x| x.saturating_sub(mana)); b.into_iter().filter(|&x| x <= most).collect() });
+            return bounds.map(|b| { let most = b.last().map_or(0, |&x| x.saturating_sub(mana)); counted(b.into_iter().filter(|&x| x <= most).collect()) });
         }
         // The X only the additional cost names has the bounds partner B asks for alone: no mana to pay for it.
         if o.kind == ActionKind::CastSpell && cost_of(game, o).is_none_or(|c| c.x == 0) {
-            return bounds.filter(|b| !b.is_empty());
+            return bounds.map(counted).filter(|b| !b.is_empty());
         }
         cost_of(game, o).filter(|c| c.x > 0)?;
         let have = game.state.players.get(usize::from(me.0)).map_or(0, |pl| i64::from(pl.life));
@@ -2208,6 +2234,7 @@ impl Canon {
         if tied {
             xs.retain(|&x| x_has_target(game, me, o, x));
         }
+        let xs = counted(xs);
         (!xs.is_empty()).then_some(xs)
     }
 

@@ -2161,3 +2161,14 @@ fn a_static_free_hand_permission_is_the_first_alternative_cost() {
     assert!(!grants_free_hand_cast("When this enters, you may cast a spell from your hand without paying its mana cost."));
     assert!(!grants_free_hand_cast("You may cast spells from your graveyard by paying life."));
 }
+
+#[test]
+fn x_counts_targets_reads_the_wording() {
+    assert!(x_counts_targets("Destroy X target artifacts and/or enchantments."));
+    assert!(x_counts_targets("{T}: Untap X target lands."));
+    assert!(x_counts_targets("Choose up to X target creatures. Tap them."));
+    assert!(!x_counts_targets("Counter target spell with mana value X."));
+    assert!(!x_counts_targets("Target player gains X life."));
+    assert!(!x_counts_targets("Destroy each permanent with mana value X targeted by nothing."));
+    assert!(!x_counts_targets("Deal MAX target damage."));
+}
