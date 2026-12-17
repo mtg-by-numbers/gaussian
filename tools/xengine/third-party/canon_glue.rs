@@ -2438,7 +2438,13 @@ impl Canon {
             let elsewhere = o.source.is_some_and(|s| !game.state.zone(Zone::hand(me)).contains(&s) && !game.state.zone(Zone::BATTLEFIELD).contains(&s));
             // An ability another object grants a permanent ("enchanted land has ...") is one of the permanent's
             // own abilities by then (CR 113.10, 613.1f): its ordinal among them is its encoding, as gaussian's.
-            if o.paid_by.is_some() || (o.granted_by.is_some() && !elsewhere && k != act::ACTIVATE) {
+            // A cast from the hand that a permanent's static "without paying its mana cost" permission gives, on a card
+            // with no alternative cost of its own, is that card's first alternative cost (CR 118.9, 601.2b): `CAST` with
+            // `x = 1`, as gaussian's `FREE_HAND` (`canon_adapter_act.rs`, `cast_x`). Any other granted option keeps F6.
+            let free_hand = k == act::CAST && o.index == 0 && o.paid_by.is_none() && !elsewhere && o.granted_by.is_some_and(|g| grants_free_hand_cast(game.cards.get(game.state.obj(g).card).text))
+                && o.source.is_some_and(|s| game.cards.get(game.state.obj(s).card).ways.is_empty());
+            let ability = if free_hand { 1 } else { ability };
+            if !free_hand && (o.paid_by.is_some() || (o.granted_by.is_some() && !elsewhere && k != act::ACTIVATE)) {
                 // F6: a permission or an alternative cost another object gives has no field in the record, so
                 // the option would encode like the card's own cast and two options would read alike.
                 self.sess.exception(ExceptionClass::Unencodable, "option granted or paid by another object");
