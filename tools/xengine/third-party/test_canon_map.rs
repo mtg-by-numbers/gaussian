@@ -2060,6 +2060,34 @@ fn banding_blocker_division_poses_assign_to_attacking_player() {
     assert_eq!(rshares[0].2, 0);
 }
 
+/// CR 508.1e, 702.22c, 702.22d: the attacking band choice poses `PICK` (ref, owner flag) per possible
+/// bandmate plus `DONE`, purpose `0`, sorted ascending ref, matching `band-pick` in `decisions.tsv`.
+#[test]
+fn band_pick_matches_golden_row() {
+    let at = At { turn: 4, step: step::DECLARE_ATTACKERS, active: 0, stack_empty: true };
+    let recs = [
+        OptRec { kind: act::PICK, source: dealt_ref(0, 2), owner: Some(0), ..OptRec::default() },
+        OptRec { kind: act::PICK, source: dealt_ref(0, 1), owner: Some(0), ..OptRec::default() },
+        OptRec::new(act::DONE),
+    ];
+    let mut s = Session::new(PolicyName::Fixed, 0, 42, 2, true);
+    // Fixed picks the lowest canonical option (`0x11`, input index 1).
+    let chosen = s.decide(0, kind::CHOOSE, 0, &recs, &at);
+    assert_eq!(chosen, Some(1));
+    let d = s.lines.lines().find(|l| l.starts_with("D\t")).expect("D row");
+    let o = s.lines.lines().find(|l| l.starts_with("O\t")).expect("O row");
+    assert_eq!(
+        d,
+        format!("D\t0\t0\t0\t{}\t0000000000000000\t3\t22ad82d83da24be8\t0\tb000110000000001", kind::CHOOSE)
+    );
+    assert_eq!(o, "O\t0\t0\tb000110000000001,b000120000000001,f000000000000000");
+    // A single-option closing `DONE` (when no more bandmates fit) is elided (grain rule 3).
+    let elided_before = s.elided;
+    assert_eq!(s.decide(0, kind::CHOOSE, 0, &[OptRec::new(act::DONE)], &at), Some(0));
+    assert_eq!(s.elided, elided_before + 1);
+    assert_eq!(s.k, 1);
+}
+
 /// CR 614.1, 616.1, 702.52a, 121.6: lone optional replacement poses `[REPLACE, DONE]`,
 /// multiple optional replacements pose `[REPLACE..., DONE]` ascending, and mixed omits `DONE`.
 #[test]
