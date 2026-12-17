@@ -154,7 +154,9 @@ fn checked(list: &[Effect]) -> Result<usize, Refusal> {
             | Effect::MayElse(arms)
             | Effect::MayCast(arms)
             | Effect::MayByElse(_, arms) => checked(&arms[0])? + checked(&arms[1])?,
-            Effect::ChooseAmong(lists) => lists.iter().map(|l| checked(l)).sum::<Result<_, _>>()?,
+            Effect::ChooseAmong(lists) | Effect::ChooseSubset(lists) => {
+                lists.iter().map(|l| checked(l)).sum::<Result<_, _>>()?
+            }
             Effect::ForEachPlayer(x) => checked(&x.body)?,
             Effect::Modal(m) => m
                 .modes

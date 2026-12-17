@@ -157,6 +157,11 @@ impl<P: Program> CanonSession<'_, P> {
             // enumerated ask, its ordinal as a mode.
             // Which defender a creature put onto the battlefield attacking attacks (CR 508.4, 508.7).
             Some(choose::kind::OPTION) if self.asks_defender(d) => self.encode_defenders(codes),
+            // One or more of the numbered options (CR 608.2d, 105.1) is one pick list: the unchosen
+            // options as modes, then done once enough are picked.
+            Some(choose::kind::OPTION) if codes.iter().any(|&c| decode(c) == Action::Done) => {
+                self.encode_modes(codes)
+            }
             Some(choose::kind::COLOUR | choose::kind::OPTION | choose::kind::WORD) => {
                 self.encode_numbers(codes, act::MODE)
             }
