@@ -37,7 +37,7 @@ const WIPE: [Static; 1] = [Static { routine: 0x4001, parts: 1, zones: zone_bit::
 #[rustfmt::skip]
 const ONE_LEG: [Leg; 1] = [Leg { kind: gx_prog::spell_legs::COULD_PRODUCE, n: 4, filter: Filter::ANY }];
 #[rustfmt::skip]
-const ONE_TGT: [Target; 1] = [Target { zones: 0, types: 0, players: true, filter: Filter::ANY, gift_only: false, kicked_only: false }];
+const ONE_TGT: [Target; 1] = [Target { zones: 0, types: 0, players: true, filter: Filter::ANY, gift_only: false, kicked_only: false, unkicked_only: false }];
 
 struct Book {
     pre: bool,
