@@ -49,9 +49,11 @@ p1 pass
 
 [expect]
 decision p2 choose
+offered choose @spark
+offered choose done
 
 [actions]
-p2 choose 1
+p2 choose @spark
 
 [expect]
 new-object @spark

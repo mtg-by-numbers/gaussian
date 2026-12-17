@@ -29,6 +29,9 @@ group! {
     /// `CHOOSE_MAY` guarding `HIDDEN` of a land poses a choice even when its
     /// controller can play no land (CR 305.2a, 305.2b, 608.2d broken).
     MayHiddenLandAlwaysAsks,
+    /// `CHOOSE_MAY` guarding `HIDDEN` asks yes or no instead of one pick list
+    /// of the hidden card with `DONE` (CR 608.2d, 702.75a broken).
+    HideawayMayAsksYesNo,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -40,6 +43,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::MayMoveCountersAlwaysAsks, "may-move-counters-always-asks"),
     (M::MayFightAlwaysAsks, "may-fight-always-asks"),
     (M::MayHiddenLandAlwaysAsks, "may-hidden-land-always-asks"),
+    (M::HideawayMayAsksYesNo, "hideaway-may-asks-yes-no"),
 ];
 
 /// No mutation here is rule-wide: each is claim-scoped to its scenarios.
@@ -81,6 +85,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["305.2a"],
         &["a-real-hideaway-land-is-not-offered-when-no-land-play-is-left"],
     ),
+    (
+        M::HideawayMayAsksYesNo,
+        &["608.2d"],
+        &[
+            "a-real-hidden-card-yes-casts-it-and-returns-the-vehicle-to-hand",
+            "a-real-hidden-card-no-leaves-the-vehicle-on-the-battlefield",
+        ],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -89,6 +101,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::MayMoveCountersAlwaysAsks, "gx-core::exec::counters"),
     (M::MayFightAlwaysAsks, "gx-core::exec::damage::fight"),
     (M::MayHiddenLandAlwaysAsks, "gx-core::exec::hideaway"),
+    (M::HideawayMayAsksYesNo, "gx-core::exec::hideaway"),
 ];
 
 impl Hooks for M {
@@ -109,7 +122,8 @@ impl Hooks for M {
             M::MoveCountersIgnoresDestZone
             | M::MayMoveCountersAlwaysAsks
             | M::MayFightAlwaysAsks
-            | M::MayHiddenLandAlwaysAsks => None,
+            | M::MayHiddenLandAlwaysAsks
+            | M::HideawayMayAsksYesNo => None,
         }
     }
 }

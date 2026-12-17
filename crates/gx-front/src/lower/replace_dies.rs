@@ -4,7 +4,9 @@
 //! is the move to exile and one creation of a token under you, either as
 //! `ModifyEvent` `SetDestination` then `CreateTokens`, or as a `Move` of the
 //! event's subject to exile then a `ReflexiveTrigger` of one creation ("When
-//! you do"; the creation is part of the same modified event, not a trigger).
+//! you do"; a reflexive triggered ability the replacement pends, CR 603.12,
+//! 603.7a, 603.7f: `reflexive`). The first form makes the token in the same
+//! modified event.
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
@@ -49,9 +51,9 @@ pub(super) fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {
         return None;
     };
     let op = args(make).get("operation")?;
-    let made = if super::replace::change(dest).and_then(|c| c.get("SetDestination")?.str())
-        == Some("Exile")
-    {
+    let reflexive =
+        super::replace::change(dest).and_then(|c| c.get("SetDestination")?.str()) != Some("Exile");
+    let made = if !reflexive {
         if kind(make) != Some("Effect") {
             return None;
         }
@@ -84,9 +86,14 @@ pub(super) fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {
     let [Effect::CreateTokens(token)] = made.as_slice() else {
         return None;
     };
-    (token.who == PlayerRef::You).then(|| Repl::DiesExileInstead {
-        objects,
-        token: token.clone(),
+    let token = token.clone();
+    if token.who != PlayerRef::You {
+        return None;
+    }
+    Some(if reflexive {
+        Repl::DiesExileInsteadReflexive { objects, token }
+    } else {
+        Repl::DiesExileInstead { objects, token }
     })
 }
 

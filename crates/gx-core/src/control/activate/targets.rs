@@ -134,7 +134,7 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !x::reads(cx.env.derive.prog, &spell) {
         return true;
     }
-    let Ok(Some(least)) = x::first(cx, &spell, (u16::MAX, seat, src), false) else {
+    let Ok(Some(least)) = x::first(cx, &spell, (u16::MAX, seat, src), (false, false)) else {
         return false;
     };
     // CR 606.6, 107.3k: a `-X` loyalty cost allows X up to the counters.

@@ -8,7 +8,7 @@ use super::*;
 
 /// Whether target slot `i` can name a player (CR 115.1, 115.4): a plain,
 /// conditional, or up-to `Any` or `Player` target.
-fn target_may_be_player(i: u8, targets: &[Target]) -> bool {
+pub(super) fn target_may_be_player(i: u8, targets: &[Target]) -> bool {
     use gx_ir::effect::{TargetBase, TargetKind};
     targets.get(usize::from(i)).is_some_and(|x| {
         matches!(
@@ -17,6 +17,7 @@ fn target_may_be_player(i: u8, targets: &[Target]) -> bool {
                 | TargetKind::Player
                 | TargetKind::GiftOnly(TargetBase::Any | TargetBase::Player)
                 | TargetKind::KickedOnly(TargetBase::Any | TargetBase::Player)
+                | TargetKind::UnkickedOnly(TargetBase::Any | TargetBase::Player)
                 | TargetKind::UpTo(TargetBase::Any | TargetBase::Player, _)
                 | TargetKind::UnpaidAltOnly(TargetBase::Any | TargetBase::Player)
                 | TargetKind::PaidAltOnly(TargetBase::Any | TargetBase::Player)
@@ -73,6 +74,14 @@ pub(crate) fn player(p: &PlayerRef, t: &mut Text<'_>) -> Result<String, Refusal>
             } else {
                 prop::CONTROLLER
             };
+            if !crate::toggle::on("controller-read-after-control-change")
+                && let ObjRef::Target(i) = *o
+                && matches!(p, PlayerRef::ControllerOf(_))
+                && let Some(&r) = t.copies.get(usize::from(i) + 8)
+                && r != NO_COPY
+            {
+                return Ok(format!("r{r}"));
+            }
             let (src, r) = match *o {
                 ObjRef::AttachedToSource => {
                     let r = t.reg()?;

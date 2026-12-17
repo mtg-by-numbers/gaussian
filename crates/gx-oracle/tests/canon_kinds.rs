@@ -142,3 +142,28 @@ fn an_unless_is_a_pay_or_decline_pair() {
         );
     }
 }
+
+/// An optional replacement decision (CR 614.1, 616.1, 702.52a) carries one
+/// `REPLACE` per optional effect in ascending source ref and one `DONE` after
+/// them to decline every optional effect.
+#[test]
+fn an_optional_replacement_sorts_done_after_replace() {
+    assert_eq!(kind::REPLACE, 9, "kind::REPLACE's byte");
+
+    let mut options = [
+        pack(act::DONE, 0, 0, 0, 0),
+        pack(act::REPLACE, CARD_B, 0, 0, owner_flag(Some(0))),
+        pack(act::REPLACE, CARD_A, 0, 0, owner_flag(Some(0))),
+    ];
+    sort_options(&mut options);
+    assert_eq!(unpack(options[0]).act, act::REPLACE);
+    assert_eq!(unpack(options[0]).a, CARD_A);
+    assert_eq!(unpack(options[1]).act, act::REPLACE);
+    assert_eq!(unpack(options[1]).a, CARD_B);
+    let done = unpack(options[2]);
+    assert_eq!(
+        (done.act, done.a, done.b, done.x, done.flags),
+        (act::DONE, 0, 0, 0, 0),
+        "DONE sorts after every REPLACE and carries no operands"
+    );
+}

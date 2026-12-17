@@ -296,7 +296,16 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         words::ability_targets(&t.aim, ids, mutation)?
     };
     let filter = match &t.filter {
-        Some(fw) => words::words_filter(fw, zone_bit::BATTLEFIELD, ids, mutation)?,
+        // CR 109.2, 603.2: an Oracle-lowered becomes-a-target row names no zone
+        // in its subject filter; the row's own battlefield test narrows it.
+        Some(fw) => {
+            let zone = if on == On::BecomesTarget {
+                0
+            } else {
+                zone_bit::BATTLEFIELD
+            };
+            words::words_filter(fw, zone, ids, mutation)?
+        }
         None => Filter::ANY,
     };
     Ok(TriggerRow {

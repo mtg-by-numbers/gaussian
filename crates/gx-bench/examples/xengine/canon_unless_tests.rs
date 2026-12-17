@@ -16,7 +16,7 @@ use gx_oracle::canon::{act, kind, pack, unpack};
 use gx_oracle::trace::{Record, parse_line};
 use gx_prog::format::FormatId;
 use gx_prog::op::d02_ir_program_filters::Op;
-use gx_prog::spell::{Spell, Target, Timing};
+use gx_prog::spell::{Ability, On, Spell, Target, Timing, Trigger, seat, this};
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_view::ce::part::{Face, Program};
@@ -44,7 +44,20 @@ pub(super) struct DivBook {
     pub(super) castings: Vec<gx_prog::casting::Casting>,
     /// Card 4 asks for a gift as it is cast (CR 702.174a).
     pub(super) gift: bool,
+    /// Card 1's enters trigger divides this amount among two target players (CR 603.3d).
+    trig: u16,
+    /// Card 1's second ability divides this amount among two target players (CR 602.2b).
+    act: u16,
+    /// Optional routine constants, cost pips, legs, and zero cast cost for card 4.
+    pub(super) consts: Vec<u32>,
+    pub(super) cost_pips: [u8; 8],
+    pub(super) legs: Vec<gx_prog::spell::Leg>,
+    pub(super) free: bool,
 }
+
+/// The effect routines of card 1's enters trigger and its divided ability.
+const TRIG_R: u16 = 0x4010;
+const ACT_R: u16 = 0x4011;
 
 impl DivBook {
     fn new(divide: u16) -> Self {
@@ -94,6 +107,7 @@ impl DivBook {
             filter: gx_prog::filter::Filter::ANY,
             gift_only: false,
             kicked_only: false,
+            unkicked_only: false,
         };
         Self {
             base: StandInBook::new(),
@@ -105,7 +119,42 @@ impl DivBook {
             two_ways: false,
             castings: Vec::new(),
             gift: false,
+            trig: 0,
+            act: 0,
+            consts: Vec::new(),
+            cost_pips: [0; 8],
+            legs: Vec::new(),
+            free: false,
         }
+    }
+
+    /// Card 1's effect of `routine`: two player targets and the amount divided.
+    fn divided_effect(&self, routine: u16, divide: u16) -> Spell<'_> {
+        Spell {
+            targets: &self.targets,
+            ops: &self.ops,
+            regs: 1,
+            routine,
+            divide,
+            ..Spell::EMPTY
+        }
+    }
+
+    fn enters_trigger(&self) -> Option<Trigger<'_>> {
+        (self.trig > 0).then(|| Trigger {
+            on: On::Enter,
+            seat: seat::ANY,
+            this: this::SOURCE,
+            filter: gx_prog::filter::Filter::ANY,
+            effect: self.divided_effect(TRIG_R, self.trig),
+        })
+    }
+
+    fn divided_ability(&self) -> Option<Ability<'_>> {
+        (self.act > 0).then(|| Ability {
+            effect: self.divided_effect(ACT_R, self.act),
+            ..Ability::default()
+        })
     }
 }
 
@@ -119,11 +168,16 @@ impl Program for DivBook {
             return self.base.spell(card, face);
         }
         Some(Spell {
-            cost: [1, 0, 0, 0, 0, 0, 0, 1],
+            cost: if self.free {
+                [0; 8]
+            } else {
+                [1, 0, 0, 0, 0, 0, 0, 1]
+            },
             targets: &self.targets,
             timing: Timing::Sorcery,
             ops: &self.ops,
-            regs: 1,
+            consts: &self.consts,
+            regs: 0x14,
             routine: 4,
             divide: self.divide,
             gift: self.gift,
@@ -136,11 +190,38 @@ impl Program for DivBook {
     }
 
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> {
+        if card == 1 && i == 1 {
+            return self.divided_ability();
+        }
         self.base.ability(card, face, i)
     }
 
     fn ability_by_routine(&self, routine: u16) -> Option<gx_prog::spell::Ability<'_>> {
+        if routine == ACT_R {
+            return self.divided_ability();
+        }
         self.base.ability_by_routine(routine)
+    }
+
+    fn features(&self) -> gx_view::ce::part::features::Features {
+        gx_view::ce::part::features::Features {
+            triggers: self.trig > 0,
+            ..gx_view::ce::part::features::Features::NONE
+        }
+    }
+
+    fn trigger(&self, card: u16, _face: u8, i: u8) -> Option<Trigger<'_>> {
+        if card == 1 && i == 0 {
+            return self.enters_trigger();
+        }
+        None
+    }
+
+    fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
+        if routine == TRIG_R {
+            return self.enters_trigger();
+        }
+        None
     }
 
     fn identity(&self, card: u16) -> u8 {
@@ -164,7 +245,7 @@ impl Program for DivBook {
         let way_b = self.two_ways && key == 4 | 1 << 15;
         (self.unless && (key == 4 || way_b)).then(|| gx_prog::spell::Ability {
             any_player: false,
-            cost: [0; 8],
+            cost: self.cost_pips,
             tap: false,
             mana: false,
             effect: Spell {
@@ -174,7 +255,7 @@ impl Program for DivBook {
                 routine: key,
                 ..Spell::EMPTY
             },
-            costs: &[],
+            costs: &self.legs,
             identity: 0,
             zone: 0,
         })
@@ -247,11 +328,16 @@ fn divided_cast_trace(divide: u16) -> String {
 
 /// [`divided_cast_trace`] of `book`; a target that may be left unchosen is.
 fn divided_trace_of(book: &DivBook) -> String {
+    divided_run(book).0
+}
+
+/// [`divided_trace_of`] and the shares the stack object holds when the asks end.
+fn divided_run(book: &DivBook) -> (String, [u16; 2]) {
     with_session(book, |sess, o| {
         let is_share = |s: &mut CanonSession<'_, DivBook>, d: &Decision| {
             d.kind == DecisionKind::Choose && d.topic == Topic::Announce && s.is_divide_ask(d)
         };
-        let mut o = o;
+        let (mut o, mut asked) = (o, 0usize);
         let mut dec = loop {
             let d = advance_to(sess, o, |s, d| d.topic == Topic::Target || is_share(s, d));
             if is_share(sess, &d) {
@@ -260,18 +346,30 @@ fn divided_trace_of(book: &DivBook) -> String {
             let mut buf = [0u32; 1024];
             let n = sess.list_codes(&d, &mut buf);
             let done = buf[..n].iter().position(|&c| decode(c) == Action::Done);
+            // The k-th target ask takes the k-th candidate: one divided word's
+            // targets are distinct (CR 115.3), and a trigger's list keeps the earlier pick.
             o = match done {
                 Some(i) => sess.apply_native(&d, i as u16).expect("no more targets"),
-                None => sess.handle_decision(d).expect("target"),
+                None => {
+                    let pick = asked.min(n - 1);
+                    asked += 1;
+                    sess.apply_native(&d, pick as u16).expect("target")
+                }
             };
         };
         // Every share ask of this cast, the last one (a single option) included.
         for _ in 0..MAX_SHARE_ROUNDS {
+            let (obj, _) = gx_core::control::cast::divide_at(sess.g, dec.frame).expect("share");
             let o = sess.handle_decision(dec).expect("share ask");
             assert!(!sess.stopped, "stopped: {}", sess.out.trace);
             match o {
                 Outcome::Decision(n) if is_share(sess, &n) => dec = n,
-                _ => return sess.out.trace.clone(),
+                _ => {
+                    let at = |s: &mut CanonSession<'_, DivBook>, i| {
+                        gx_core::control::cast::share_of(s.g, obj, i)
+                    };
+                    return (sess.out.trace.clone(), [at(sess, 0), at(sess, 1)]);
+                }
             }
         }
         panic!(
@@ -379,16 +477,16 @@ fn an_unless_ask_is_posed_as_unless_with_pay_and_decline() {
     assert_eq!(unpack(opts[0]).act, act::PAY);
 }
 
-/// CR 118.1, 608.2c: a spell's own "you may pay" ask is gorge's `unless_pay`
-/// mode pick: options MODE 0 (pay) then MODE 1 (decline), purpose 0, not YES / NO.
+/// CR 118.1, 608.2d: a resolving spell's single "you may pay" ask with no
+/// consequence on declining poses `CHOOSE` `YES` / `NO`, purpose 0, not
+/// `MODE 0` / `1` (`canon.rs`, #6017).
 #[test]
-fn a_spells_may_pay_ask_is_posed_as_modes() {
+fn a_spells_single_may_pay_ask_is_posed_as_yes_no() {
     let book = DivBook::plain_pay();
     let trace = with_session(&book, |sess, o| {
         let d = advance_to(sess, o, |s, d| {
-            d.topic == Topic::YesNo && s.is_spell_pay_ask(d)
+            d.topic == Topic::YesNo && !s.is_unless_ask(d) && !s.is_spell_pay_ask(d)
         });
-        assert!(!sess.is_unless_ask(&d));
         sess.handle_decision(d).expect("pay ask");
         assert!(!sess.stopped, "stopped: {}", sess.out.trace);
         sess.out.trace.clone()
@@ -403,17 +501,12 @@ fn a_spells_may_pay_ask_is_posed_as_modes() {
     let d = ds
         .iter()
         .find(|r| {
-            options_of(&trace, r.k)
-                .iter()
-                .all(|&c| unpack(c).act == act::MODE)
+            options_of(&trace, r.k) == vec![pack(act::YES, 0, 0, 0, 0), pack(act::NO, 0, 0, 0, 0)]
         })
-        .unwrap_or_else(|| panic!("a MODE decision: {trace}"));
-    let opts = options_of(&trace, d.k);
-    assert_eq!(opts.len(), 2, "{opts:016x?}");
+        .unwrap_or_else(|| panic!("a YES/NO decision: {trace}"));
     assert_eq!(
-        opts.iter().map(|&c| unpack(c).x).collect::<Vec<_>>(),
-        vec![0, 1],
-        "MODE 0 (pay), MODE 1 (decline)"
+        gx_oracle::canon::options_hash(&options_of(&trace, d.k)),
+        0x65aa_243c_8024_86f2
     );
 }
 
@@ -481,3 +574,57 @@ fn an_unless_payment_with_two_ways_is_pay_then_the_way() {
     }
     assert_eq!(seen, [true; 3], "every answer was played");
 }
+
+/// CR 603.3d, 601.2d: an enters trigger that divides 3 over two targets is the
+/// contract's `DIVISION` (one `ASSIGN` for the point above the floor) with the
+/// trigger's own purpose, as a divided cast is; not the engine's `x=1..n` share ask.
+#[test]
+fn a_divided_trigger_is_posed_as_a_division() {
+    let mut book = DivBook::build(0, false);
+    book.trig = 3;
+    let trace = divided_trace_of(&book);
+    let ds = divisions(&trace);
+    assert_eq!(ds.len(), 1, "one point above the floor: {trace}");
+    let opts = options_of(&trace, ds[0].k);
+    assert_eq!(opts.len(), 2, "both targets are offered: {opts:016x?}");
+    assert!(opts.iter().all(|&c| unpack(c).act == act::ASSIGN));
+    assert_ne!(
+        unpack(ds[0].purpose).act,
+        act::CAST,
+        "the trigger's purpose"
+    );
+}
+
+/// CR 603.3d, 601.2d: 5 over two targets poses 3 points, and each share the
+/// engine is told is the floor plus that target's count.
+#[test]
+fn a_divided_trigger_poses_a_point_each_and_applies_the_shares() {
+    let mut book = DivBook::build(0, false);
+    book.trig = 5;
+    let (trace, shares) = divided_run(&book);
+    let ds = divisions(&trace);
+    assert_eq!(ds.len(), 3, "{trace}");
+    // The engine's shares follow the picks: each target's count of picks plus 1.
+    let mut want = [1u16; 2];
+    for d in &ds {
+        let pick = options_of(&trace, d.k)[usize::from(d.chosen)];
+        let first = options_of(&trace, d.k)[0];
+        want[usize::from(pick != first)] += 1;
+    }
+    assert_eq!(shares, want, "{trace}");
+    assert_eq!(shares[0] + shares[1], 5);
+}
+
+/// CR 602.2b, 601.2d: an activated ability that divides 4 over two targets
+/// poses 2 points as `DIVISION`.
+#[test]
+fn a_divided_activation_is_posed_as_a_division() {
+    let mut book = DivBook::build(0, false);
+    book.act = 4;
+    let (trace, shares) = divided_run(&book);
+    assert_eq!(divisions(&trace).len(), 2, "{trace}");
+    assert_eq!(shares[0] + shares[1], 4, "{trace}");
+}
+
+#[path = "canon_pay_shape_tests.rs"]
+mod pay_shape_tests;

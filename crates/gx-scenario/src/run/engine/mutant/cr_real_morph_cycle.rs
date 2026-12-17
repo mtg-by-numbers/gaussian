@@ -17,6 +17,10 @@ group! {
     /// A card in exile that a permission lets its controller cast is offered
     /// no face-down cast (CR 702.37c).
     ExilePermitNoFaceDown,
+    /// A land card with morph or disguise is offered no face-down cast: the
+    /// printed face's types judge it, not the face-down 2/2 creature
+    /// (CR 702.168a, 708.4).
+    LandRefusesFaceDown,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
@@ -26,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::AnyCardCastsDown, "face-down-cast-without-morph"),
     (M::NoncreatureStaysDown, "noncreature-morph-stays-down"),
     (M::ExilePermitNoFaceDown, "exile-permit-face-down-unoffered"),
+    (M::LandRefusesFaceDown, "face-down-cast-refuses-land"),
 ];
 
 /// No row is rule-wide: each is claim-scoped to its scenario.
@@ -59,6 +64,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.37c"],
         &["a-real-morph-card-exiled-by-impulse-is-cast-face-down"],
     ),
+    (
+        M::LandRefusesFaceDown,
+        &["702.168a"],
+        &["a-real-disguise-land-is-cast-face-down-and-turns-up-for-its-disguise-cost"],
+    ),
 ];
 
 /// The module each wrong engine breaks (the rule-map Home column).
@@ -68,4 +78,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AnyCardCastsDown, "gx-core::control::cast"),
     (M::NoncreatureStaysDown, "gx-core::control::special"),
     (M::ExilePermitNoFaceDown, "gx-core::control::cast"),
+    (M::LandRefusesFaceDown, "gx-core::control::cast"),
 ];

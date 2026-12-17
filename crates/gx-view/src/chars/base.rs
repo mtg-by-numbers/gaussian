@@ -60,6 +60,38 @@ pub(super) fn write_base(
     let Some(slot) = f.slots.get(si) else {
         return;
     };
+    write_base_slot(f, prog, si, slot, sizes, e);
+}
+
+/// [`write_base`] with `status::FACE_DOWN` cleared on `si`: layer 0 as the
+/// permanent would stand if it were face up (CR 702.37e, 702.168d, 708.8).
+#[cold]
+#[inline(never)]
+pub(super) fn write_base_face_up(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    si: usize,
+    sizes: bool,
+    e: &mut ChEntry,
+) {
+    *e = ChEntry::ZERO;
+    let Some(&raw) = f.slots.get(si) else {
+        return;
+    };
+    let mut slot = raw;
+    slot.status &= !zone::status::FACE_DOWN;
+    write_base_slot(f, prog, si, &slot, sizes, e);
+}
+
+#[inline(always)]
+fn write_base_slot(
+    f: &Facts<'_>,
+    prog: &dyn Program,
+    si: usize,
+    slot: &gx_state::store::d01_store_identity_zones::Slot,
+    sizes: bool,
+    e: &mut ChEntry,
+) {
     if slot.zone == zone::NONE {
         return;
     }

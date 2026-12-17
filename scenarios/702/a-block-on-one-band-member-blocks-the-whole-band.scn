@@ -31,7 +31,6 @@ p4 pass
 p1 attack @b1 p2
 p1 attack @b2 p2
 p1 attack @s1 p2
-p1 attack band @b1
 p1 attack band @b2
 p1 attack band @s1
 p1 attack band done

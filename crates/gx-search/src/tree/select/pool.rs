@@ -91,6 +91,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             repeat: [TurnHistory::NEW; SEATS],
             guard: false,
             root_seen: None,
+            root_logits: Vec::new(),
         }
     }
 
@@ -106,6 +107,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     pub fn reset_game(&mut self) {
         self.repeat = [TurnHistory::NEW; SEATS];
         self.root_seen = None;
+        self.root_logits.clear();
         self.tree.clear();
     }
 

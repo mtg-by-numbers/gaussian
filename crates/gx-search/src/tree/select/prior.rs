@@ -8,6 +8,8 @@
 //! Design: [`crate::tree::node`] ("A net prior"), [`crate::eval::net`].
 
 use gx_core::control::Decision;
+use gx_infer::fixed::softmax_q16;
+use gx_infer::model::LOGIT_SHIFT;
 
 use gx_view::ce::part::Program;
 
@@ -31,6 +33,33 @@ use super::Sim;
 use super::{Policy, Searcher};
 
 impl<'a, P: Policy + Clone> Searcher<'a, P> {
+    /// Sets one-shot external Q16 policy logits (one per legal code index of
+    /// the next root) used to seed the root's PUCT prior (and rank root
+    /// candidates when `cand_order == CandOrder::Net`) on the next [`Self::run`].
+    /// Cleared automatically when `run` consumes or skips the root; non-root
+    /// tree nodes keep using [`Self::with_eval`].
+    pub fn set_root_prior(&mut self, logits: &[i32]) {
+        self.root_logits.clear();
+        self.root_logits.extend_from_slice(logits);
+    }
+
+    /// Clears any pending one-shot external root prior logits.
+    pub fn clear_root_prior(&mut self) {
+        self.root_logits.clear();
+    }
+
+    /// Clears any one-shot root prior on an unsearched early return from `run`.
+    pub(super) fn skip_run(&mut self, out: Outcome) -> Outcome {
+        self.root_logits.clear();
+        out
+    }
+
+    /// Clears any one-shot root prior on an unsearched early return from `root_point`.
+    pub(super) fn drop_root_prior<T>(&mut self) -> Option<T> {
+        self.root_logits.clear();
+        None
+    }
+
     /// What the tree's selection reads of `cfg` in a search for `seat`: the
     /// exploration constant, the first-play reduction, whether edges hold
     /// priors, and the paranoid seat.
@@ -41,17 +70,29 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         self.tree.set_paranoid((!cfg.max_n).then_some(seat));
     }
 
-    /// Whether this run seeds edge priors (net, root noise, or base prior).
+    /// Whether this run seeds edge priors (net, root noise, base prior, or
+    /// one-shot external root logits).
     pub(super) fn uses_priors(&self, cfg: &Config) -> bool {
         self.eval.prior_on()
             || cfg.noise > 0
             || self.eval.prior_base() > 0
             || self.eval.prior_base_opp() > 0
+            || !self.root_logits.is_empty()
     }
 
-    /// The root's candidates and plans at `ask`, ordered by the net's policy
-    /// score when `cfg.cand_order` is `net` and the list is wider than the cap.
+    /// The root's candidates and plans at `ask`, ordered by external root
+    /// logits (when supplied) or the net's policy score when `cfg.cand_order`
+    /// is `net` and the list is wider than the cap.
     pub(super) fn root_planned(&mut self, ask: &Point<'_>, cfg: &Config) -> (Cands, Plans) {
+        if self.root_logits.len() >= ask.codes.len() {
+            let ext = (cfg.cand_order == CandOrder::Net
+                && ask.codes.len() > ask.cap
+                && wider(&self.world.g, ask))
+            .then(|| Ranker::scored(&self.root_logits));
+            let World { g, d, x, .. } = &mut self.world;
+            let mut buf = Buf { g, d, x };
+            return pay::planned(&mut buf, self.program, ask, cfg, ext.as_ref());
+        }
         let read = net_read(
             &mut self.eval,
             &mut self.world,
@@ -68,6 +109,25 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             c.held = Held::of(c.as_slice(), l, h);
         }
         (c, p)
+    }
+
+    /// The root prior over `cands`: external Q16 logits when supplied via
+    /// [`Self::set_root_prior`], else [`Self::prior_here`]. Consumes and clears
+    /// any pending one-shot root logits.
+    pub(super) fn root_prior(
+        &mut self,
+        dec: &Decision,
+        codes: &[u32],
+        cands: &Cands,
+        out: &mut Outcome,
+    ) -> Option<Priors> {
+        let p = if self.root_logits.len() >= codes.len() {
+            logits_priors(cands, &self.root_logits)
+        } else {
+            self.prior_here(dec, codes, cands, out)
+        };
+        self.root_logits.clear();
+        p
     }
 
     /// The net prior over `cands` at `dec` (legal list `codes`) where the
@@ -236,6 +296,36 @@ pub(super) fn net_read<'e>(
 /// all.
 fn held_scores(cands: &Cands) -> Option<[i32; MAX_CANDIDATES]> {
     cands.held?.scores(cands.as_slice())
+}
+
+/// Converts external Q16 policy logits (one per legal code index) into Q16
+/// [`Priors`] over `cands`, deduplicating distinct codes through
+/// [`softmax_q16`] and splitting any shared code's share evenly across its
+/// variants (matching [`crate::eval::net::Read::shares_of`]).
+pub(super) fn logits_priors(cands: &Cands, logits: &[i32]) -> Option<Priors> {
+    let n = usize::from(cands.n).min(MAX_CANDIDATES);
+    if n < 2 {
+        return None;
+    }
+    let (mut p, codes) = priors_of(cands);
+    let mut uniq = [0u16; MAX_CANDIDATES];
+    let mut score = [0i32; MAX_CANDIDATES];
+    let mut m = 0usize;
+    for &c in &codes[..n] {
+        if !uniq[..m].contains(&c) {
+            uniq[m] = c;
+            score[m] = logits.get(usize::from(c)).copied().unwrap_or(0);
+            m += 1;
+        }
+    }
+    let mut share = [0i32; MAX_CANDIDATES];
+    softmax_q16(&score[..m], LOGIT_SHIFT, &mut share[..m]).ok()?;
+    for (dst, &c) in p.p[..n].iter_mut().zip(&codes[..n]) {
+        let j = uniq[..m].iter().position(|&x| x == c).unwrap_or(0);
+        let k = codes[..n].iter().filter(|&&x| x == c).count().max(1) as i32;
+        *dst = (share[j] / k).max(1) as u32;
+    }
+    Some(p)
 }
 
 /// The base answer (candidate 0) at `base` of 65,536, the rest evenly (each
@@ -438,5 +528,21 @@ mod tests {
                 assert!(p.p[..k].iter().sum::<u32>() <= one);
             }
         }
+    }
+
+    #[test]
+    fn logits_priors_matches_softmax_and_splits_variants() {
+        assert!(logits_priors(&make_cands(1), &[0, 65_536]).is_none());
+        let mut cands = make_cands(3);
+        // Two variants share code 1, one candidate has code 0.
+        cands.c[0].code = 0;
+        cands.c[1].code = 1;
+        cands.c[2].code = 1;
+        // code 1 has +1.0 (in base-2 Q16) over code 0 -> 2:1 probability ratio.
+        let p = logits_priors(&cands, &[0, 65_536]).expect("priors");
+        assert_eq!(p.n, 3);
+        assert_eq!(p.p[1], p.p[2]);
+        assert!(p.p[1] + p.p[2] > p.p[0]);
+        assert!(p.p[..3].iter().sum::<u32>() <= ONE as u32);
     }
 }

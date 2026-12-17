@@ -88,6 +88,10 @@ fn real_any_number_cards_lower() {
             seen += 1;
             let low = lower::judge(&schema, f);
             assert!(low.is_ok(), "{id}: {:?}", low.err());
+            if id == KICKED {
+                let s = format!("{:?}", low.unwrap().card);
+                assert!(s.contains("UnkickedOnly(") && s.contains("UpTo("), "{id}: {s}");
+            }
         } else if EXEMPT.contains(&id) {
             exempt += 1;
             if let Err(rs) = lower::judge(&schema, f) {

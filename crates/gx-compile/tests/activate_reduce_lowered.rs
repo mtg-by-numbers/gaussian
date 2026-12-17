@@ -62,3 +62,47 @@ fn the_lowered_reduction_compiles_to_one_leg() {
     assert_eq!(ab.legs[0].n, 1);
     assert_eq!(ab.cost[gx_prog::spell::GENERIC], 5);
 }
+
+/// CR 601.2f, 118.7, 205.3: a per-subtype reduction lowers to one `REDUCE_EACH`
+/// leg whose filter carries the subtype atom and reads subtypes.
+#[test]
+fn a_subtype_reduce_each_compiles_to_one_leg() {
+    let subtypes = Subtypes::default();
+    let card = Card {
+        types: vec![CardType::Land],
+        abilities: vec![Ability::Activated {
+            cost: Cost {
+                parts: vec![
+                    CostPart::Mana(ManaCost {
+                        generic: 5,
+                        ..ManaCost::default()
+                    }),
+                    CostPart::Tap,
+                    CostPart::ReduceGenericEach {
+                        per: 1,
+                        filter: Filter::Subtype("Vampire".to_owned()),
+                    },
+                ],
+            },
+            limits: Limits::default(),
+            body: body(),
+        }],
+        ..Card::default()
+    };
+    let row = compile(&card, &subtypes).expect("compiles");
+    let ab = &row.abilities[0];
+    assert_eq!(ab.legs.len(), 1);
+    assert_eq!(ab.legs[0].kind, leg::REDUCE_EACH);
+    assert_eq!(ab.legs[0].n, 1);
+    assert_eq!(ab.cost[gx_prog::spell::GENERIC], 5);
+    assert_eq!(ab.legs[0].filter.atoms_n, 1);
+    assert_eq!(
+        ab.legs[0].filter.atoms[0].kind,
+        gx_prog::filter::atom::SUBTYPE
+    );
+    assert_eq!(
+        ab.legs[0].filter.atoms[0].value,
+        i16::try_from(subtypes.lookup("Vampire")).unwrap()
+    );
+    assert_ne!(subtypes.lookup("Vampire"), 0);
+}

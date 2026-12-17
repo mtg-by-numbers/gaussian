@@ -61,7 +61,7 @@ pub const GOBLIN_TYPE_BEAST: u16 = 333;
 /// Stand-in Changeling creature with `CHOOSE_TYPE`.
 pub const SHIFT_TYPE_BEAST: u16 = 334;
 
-const HUSH_ROUTINE: u16 = 40;
+pub const HUSH_ROUTINE: u16 = 40;
 const FOE_HUSH_ROUTINE: u16 = 41;
 const CLONE_ROUTINE: u16 = 42;
 const GOBLIN_HUSH_ROUTINE: u16 = 43;

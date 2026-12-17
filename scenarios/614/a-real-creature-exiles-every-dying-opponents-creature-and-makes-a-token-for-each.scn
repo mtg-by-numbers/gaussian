@@ -2,14 +2,14 @@
 # if a creature an opponent controls would die, exile it instead; when you do,
 # create a token. Two opponents' creatures, a third opponent's creature token and
 # the controller's own creature are destroyed at once: each opposing creature, the
-# token included, is exiled and the controller makes one token for each; their own
-# creature dies as usual (CR 614.1a, 614.6, 700.4, 111.1).
+# token included, is exiled and the controller makes one token for each, from a
+# reflexive trigger of each exile that they order and resolve; their own
+# creature dies as usual (CR 614.1a, 614.6, 700.4, 603.12, 111.1).
 scenario a-real-creature-exiles-every-dying-opponents-creature-and-makes-a-token-for-each
 cites 614.1a 614.6
 source cr-rule 614.6
 seats 4
 format commander
-engine-only "the deaths are one destroy op over four seats' creatures: a cast would only add the cast to a replacement the death meets"
 tag replace token oracle multiplayer
 def "Stand-in Huntmaster" oracle 0523e271-5e0b-4e4b-9eac-86f915d18952
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
@@ -40,5 +40,31 @@ count p2 graveyard 0
 count p3 graveyard 0
 count p4 graveyard 0
 count p1 graveyard 1
+count p1 battlefield 1
+tokens p1 0 creature
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+decision p1 trigger-order
+
+[actions]
+p1 order 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
 count p1 battlefield 4
 tokens p1 3 creature

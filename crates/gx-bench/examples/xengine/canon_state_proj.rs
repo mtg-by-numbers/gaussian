@@ -95,9 +95,7 @@ impl ProjBuffers {
         self.exile.sort_unstable();
         self.command.clear();
         for &sl in &self.cm_slots {
-            if let Some(r) = refs.ref_of(g, sl) {
-                self.command.push(r);
-            }
+            self.command.push(refs.ref_of(g, sl).unwrap_or(REF_NONE));
         }
         self.command.sort_unstable();
         self.bf_pairs.clear();
@@ -205,6 +203,11 @@ impl ProjBuffers {
                 continue;
             }
             let sl = r.slots[usize::from(slot)];
+            // CR 702.26b: a phased-out permanent is treated as though it does
+            // not exist, so the projection omits it (partner B does the same).
+            if sl.status & status::PHASED_OUT != 0 {
+                continue;
+            }
             self.raw_bf.push(RawBfEntry {
                 slot,
                 controller: sl.controller(),
@@ -397,5 +400,63 @@ mod tests {
             REF_NONE,
             "out-of-range player host exports REF_NONE"
         );
+    }
+
+    /// CR 702.26b: a phased-out permanent is treated as though it does not
+    /// exist, so the sync-point projection omits it while keeping a phased-in
+    /// permanent beside it, and lists it again once it phases in.
+    #[test]
+    fn phased_out_permanent_is_omitted_from_battlefield_projection() {
+        let mut g = Box::new(St::EMPTY);
+        let mut d = Box::new(Dv::ZERO);
+        em(
+            &mut g,
+            &mut d,
+            Event::new(K::GameSetup, 0).with_seat(0).with_c(4),
+        );
+
+        let bf = zone::battlefield(4);
+        let phased = em(
+            &mut g,
+            &mut d,
+            Event::zone_move(0, 1, pack_dest(bf, Pos::Top), Cause::Create).with_b(10),
+        );
+        let kept = em(
+            &mut g,
+            &mut d,
+            Event::zone_move(0, 2, pack_dest(bf, Pos::Top), Cause::Create).with_b(11),
+        );
+
+        let mut refs = RefTable::new(g.slots.len());
+        let mut proj = ProjBuffers::default();
+        proj.capture(&mut g, &mut refs, 4, None);
+        assert_eq!(
+            proj.battlefield.len(),
+            2,
+            "both phased-in permanents listed"
+        );
+        let kept_ref = refs.ref_of(&mut g, kept.slot).expect("kept ref");
+
+        em(
+            &mut g,
+            &mut d,
+            Event::new(K::PhaseOut, 3).with_a(phased.to_u32()),
+        );
+        proj.capture(&mut g, &mut refs, 4, None);
+        assert_eq!(
+            proj.bf_slots,
+            vec![kept.slot],
+            "phased-out permanent must be omitted from projection (CR 702.26b)"
+        );
+        assert_eq!(proj.battlefield.len(), 1);
+        assert_eq!(proj.battlefield[0].obj_ref, kept_ref);
+
+        em(
+            &mut g,
+            &mut d,
+            Event::new(K::PhaseIn, 4).with_a(phased.to_u32()),
+        );
+        proj.capture(&mut g, &mut refs, 4, None);
+        assert_eq!(proj.battlefield.len(), 2, "phased-in permanent returns");
     }
 }

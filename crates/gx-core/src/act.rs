@@ -179,8 +179,26 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
+    act_shuffled_with::<J, L, G, O>(g, d, log, pcx, (p, shuf, false), obs)
+}
+
+/// [`act_shuffled`] with `no_abilities`: when true, entering permanents in this
+/// batch lose all abilities as they enter (CR 614.12, 613.1f, 611.2e), so their
+/// own entry modifiers are suppressed.
+pub(crate) fn act_shuffled_with<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    (p, shuf, no_abilities): (Proposal<'_>, Option<&dyn ShuffleSource>, bool),
+    obs: &mut O,
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
     let batch = g.regions().header.batch_next;
-    let scan = if p.events.iter().any(|e| {
+    let mut scan = if p.events.iter().any(|e| {
         e.kind == K::ZoneMove as u8
             || e.kind == K::TurnFaceDown as u8
             || (e.kind == K::SetFace as u8
@@ -191,6 +209,9 @@ where
     } else {
         entering::Scan::default()
     };
+    if no_abilities && scan.has_entries() {
+        scan = scan.with_no_abilities();
+    }
     if p.own.is_empty() && !scan.any() {
         // The no-listener test first, from the index as it stands: a batch
         // whose kinds the last build, plus the slots dirtied since, cannot
@@ -252,7 +273,7 @@ where
     O: observe::Observe + ?Sized,
 {
     let choosing = if scan.any() {
-        entering::stage(g, d, pcx, rows, (p.events, batch), scan)?
+        entering::stage(g, d, pcx, rows, (p.events, p.payload, batch), scan)?
     } else {
         for ev in p.events {
             rows.push(Event { batch, ..*ev })?;
@@ -368,12 +389,14 @@ where
         Phase1::Choose {
             cursor,
             cand,
+            own_cand,
             decider,
         } => {
             let open = control::replace::Open {
                 batch,
                 cursor,
                 cand,
+                own_cand,
                 decider,
             };
             take_batch(g, batch)?;

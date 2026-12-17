@@ -24,6 +24,7 @@ files! {
     activate_mana = "activate_mana.rs",
     activate_reduce = "activate_reduce.rs",
     activate_requires = "activate_requires.rs",
+    admit_changeling = "admit_changeling.rs",
     alternative_cost = "alternative_cost.rs",
     alternative_cost_legs = "alternative_cost_legs.rs",
     alternative_cost_paths = "alternative_cost_paths.rs",

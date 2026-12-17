@@ -57,7 +57,7 @@ pub(super) fn spell_at<'p, G: EmitStore>(
     face: u8,
 ) -> Option<Spell<'p>> {
     let card = g.regions().slots.get(usize::from(slot))?.card;
-    prog.spell(card, face)
+    super::facedown::spell_of(prog, card, face)
 }
 
 /// Whether `s` is a card on an adventure in exile that `seat` may cast: the

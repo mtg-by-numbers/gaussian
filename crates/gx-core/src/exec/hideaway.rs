@@ -27,15 +27,19 @@
 
 use core::mem::offset_of;
 
-use gx_prog::op::{Ctx, Opcode};
+use gx_prog::op::{Arg, Ctx, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d04_control_stack::FrameResolve;
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError, cast_flag, live};
 use super::At;
+use crate::control::{Ctx as ControlCtx, FrameRef, GameStore};
 
 /// The land card type bit (02-signature order).
 const LAND: u16 = 1 << 8;
@@ -326,4 +330,51 @@ impl Exec<'_> {
             mode: 0,
         })
     }
+}
+
+/// The slot of the exiled card a `CHOOSE_MAY reg, seat` guarding solely
+/// `HIDDEN #link` offers as one pick list with `DONE` declining (CR 608.2d,
+/// 702.75a); `None` when not a hideaway guard, when no card is linked in
+/// exile, or when the wrong engine (`hideaway-may-asks-yes-no`) falls back to
+/// `YES` / `NO`.
+pub(in crate::exec) fn hidden_pick_slot<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut ControlCtx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    last: u16,
+    reg: u8,
+) -> Option<u16> {
+    if gx_state::mutant::on("hideaway-may-asks-yes-no") {
+        return None;
+    }
+    let (Some(jump), Some(hidden)) = (
+        super::super::choice::posed_instr(cx, f, last.wrapping_add(1)),
+        super::super::choice::posed_instr(cx, f, last.wrapping_add(2)),
+    ) else {
+        return None;
+    };
+    if jump.op != Opcode::JumpIfNot
+        || jump.args[0] != Arg::Reg(reg)
+        || jump.args[1] != Arg::Imm(last.wrapping_add(3))
+        || hidden.op != Opcode::Hidden
+    {
+        return None;
+    }
+    let Arg::Imm(link) = hidden.args[0] else {
+        return None;
+    };
+    let at = usize::from(f.at);
+    let o = ObjRef::from_u32(cx.read(at + offset_of!(FrameResolve, obj), 4) as u32);
+    let source = {
+        let r = cx.g.regions();
+        gx_state::store::resolve(r.slots, o)
+            .and_then(|si| r.slots.get(usize::from(si)))
+            .filter(|s| s.stack_source != 0)
+            .map_or(o.to_u32(), |s| s.stack_source)
+    };
+    linked(cx.g, link, source).map(|raw| ObjRef::from_u32(raw).slot)
 }

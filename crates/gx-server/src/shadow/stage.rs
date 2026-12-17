@@ -347,7 +347,9 @@ pub fn stage_observation(
 ) -> Result<StagedState, String> {
     stage_inner(sess, req, seed, true)
 }
-pub(crate) fn stage_board(sess: &ShadowSession, req: &Choose, seed: u64) -> StagedState {
+/// Stages the board, stack, links, and hidden-zone redeal without running
+/// `enter_and_step` (infallible snapshot for choice/mulligan deciders).
+pub fn stage_board(sess: &ShadowSession, req: &Choose, seed: u64) -> StagedState {
     stage_inner(sess, req, seed, false).expect("board stage without step is infallible")
 }
 fn stage_inner(

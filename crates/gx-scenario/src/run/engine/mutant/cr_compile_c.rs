@@ -40,7 +40,7 @@ group! {
     IfTokenFacesThenFirst,
     /// A branch's test overwrites the register of the count it tests, so a
     /// count bound once reads 0 or 1 from the second branch on (wrong, CR
-    /// 608.2h).
+    /// 608.2h), and so does the count of resolutions this turn (CR 603.7h).
     BoundCountClobbered,
     /// "If you're the monarch" as an intervening "if" is tested only when the
     /// event occurs, never again as the ability resolves (wrong, CR 608.2a).
@@ -283,8 +283,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::BoundCountClobbered,
-        &["608.2h"],
-        &["investigating-once-for-each-opponent-with-more-cards-makes-that-many-clues"],
+        &["608.2h", "603.7h"],
+        &[
+            "investigating-once-for-each-opponent-with-more-cards-makes-that-many-clues",
+            "two-triggers-from-one-event-count-their-resolutions-in-order",
+        ],
     ),
     (
         M::MonarchResolveCheckSkipped,

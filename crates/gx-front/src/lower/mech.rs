@@ -397,7 +397,7 @@ fn attaches_source_to_target0(op: &Value) -> bool {
 /// kind and any other limit on the ability are variants the engine does not run.
 fn equip(x: &Value) -> Result<Keyword, Refusal> {
     let refused = || "engine:equip variant".to_owned();
-    let paid = cost(x.get("cost").unwrap_or(&Value::Null))?;
+    let mut paid = cost(x.get("cost").unwrap_or(&Value::Null))?;
     let targets = announcement(x.get("announcement"))?;
     let yours = Filter::AllOf(yours_parts().to_vec());
     let [t] = targets.as_slice() else {
@@ -406,7 +406,8 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
     if t.kind != TargetKind::Object(Zone::Battlefield) {
         return Err(refused());
     }
-    let l = super::ability::limits(x.get("limits"))?;
+    let (l, red) = super::lanes::m1_t2::activated_limits(x.get("limits"))?;
+    paid.parts.extend(red);
     let sorcery = l
         == Limits {
             sorcery: true,

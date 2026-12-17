@@ -11,7 +11,6 @@ source cr-rule 614.1c
 seats 4
 format commander
 tag replace entry oracle
-engine-only "a land put onto the battlefield from a hand is no cast, and a played land is a special action that adds nothing to the entering replacement"
 def "Stand-in Hive" oracle e8d20361-d9b7-4f9c-8ec5-3ac7c460dcb2
 def "Stand-in Gorge" oracle 00b34fab-5a80-4a4d-b6cf-72479197677a
 
@@ -24,6 +23,12 @@ priority p1
 
 [actions]
 p1 op MOVE @mine battlefield
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @mine
 p2 op MOVE @theirs battlefield
 
 [expect]

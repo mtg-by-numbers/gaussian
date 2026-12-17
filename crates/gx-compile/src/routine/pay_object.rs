@@ -99,11 +99,35 @@ fn emit(f: &Filter, payer: &PlayerRef, c: &mut Compiled, t: &mut Text<'_>) -> Re
     let seat = player(payer, t)?;
     let k = t.reg()?;
     let mask = t.reg()?;
-    emit_choose_objs_word(k, &seat, 0, 1, choose_objs::PLAIN, c, t);
+    emit_choose_objs_word(k, &seat, 0, 1, choose_objs::PAY_MAY, c, t);
     t.lines.push(format!("CHOOSE_OBJS r{mask}, {f}, r{k}"));
     t.next = mark;
     t.lines.push("MOVE_SET s0, #3, #2".into());
     t.lines.push(format!("COUNT_SET r{paid}, s0, #0"));
     t.chosen_pays.push((n, paid));
     Ok(())
+}
+
+/// Upgrades a fixed-object payment (`pay_object::emit`) whose result register
+/// is `paid` from [`choose_objs::PAY_MAY`] to [`choose_objs::PAY_UNLESS`] when
+/// a later `Not(Paid)` or `otherwise` arm makes declining consequential
+/// (CR 118.12). Non-`pay_object` entries in `chosen_pays` are left unchanged.
+pub(super) fn mark_unless(paid: u8, c: &mut Compiled, t: &Text<'_>) {
+    let want = format!("COUNT_SET r{paid}, s0, #0");
+    let Some(i) = t.lines.iter().rposition(|l| l == &want) else {
+        return;
+    };
+    let Some(off) = i
+        .checked_sub(3)
+        .and_then(|j| t.lines.get(j))
+        .and_then(|l| l.rsplit_once("k@F"))
+        .and_then(|(_, s)| s.parse::<usize>().ok())
+    else {
+        return;
+    };
+    if let Some(w) = c.words.get_mut(off)
+        && *w == choose_objs::pack(0, 1, choose_objs::PAY_MAY)
+    {
+        *w = choose_objs::pack(0, 1, choose_objs::PAY_UNLESS);
+    }
 }

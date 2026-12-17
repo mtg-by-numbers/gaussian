@@ -30,6 +30,14 @@ class Summarize(unittest.TestCase):
                          "canon-heuristic": {"compared": 10, "identical": 4, "excluded": 0}},
             "all": {"games_compared": 20, "identical": 14, "games_excluded": 2}})
 
+    def test_left_out_payable_is_its_own_count_when_present(self):
+        doc = {"engines": ["gaussian"], "all": {"games_compared": 5, "identical": 1, "games_excluded": 0,
+                                                 "left_out_payable_at_divergence": 2}}
+        got = summary.summarize([("canon-fixed", doc), ("canon-heuristic", HEUR)], "c", "d")
+        self.assertEqual(got["policies"]["canon-fixed"]["left_out_payable"], 2)
+        self.assertEqual(got["all"], {"games_compared": 5, "identical": 1, "games_excluded": 0, "left_out_payable": 2})
+        self.assertNotIn("left_out_payable", got["policies"]["canon-heuristic"])
+
     def test_policy_picks_the_all_block(self):
         got = summary.summarize([("canon-fixed", FIXED), ("canon-heuristic", HEUR)], "c", "d", "canon-heuristic")
         self.assertEqual(got["all"], {"games_compared": 10, "identical": 4, "games_excluded": 0})

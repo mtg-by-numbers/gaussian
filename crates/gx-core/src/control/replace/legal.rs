@@ -39,6 +39,15 @@ pub fn choices<G: EmitStore>(g: &mut G, f: FrameRef) -> Bits {
     cand_of(g, f)
 }
 
+/// Whether the open `Replace` frame `f` also offers [`repl::OWN_ENTRY`] (CR 614.1c, 616.1e).
+pub fn has_own_cand<G: EmitStore>(g: &mut G, f: FrameRef) -> bool {
+    let at = f.at as usize + Off::at(G::SLOTS).chosen();
+    g.regions()
+        .frames
+        .get(at)
+        .is_some_and(|&b| b & super::OWN_CAND as u8 != 0)
+}
+
 /// The legal list in canonical (strictly ascending) order:
 /// 1. `CHOOSE | i` for each candidate that applies without an amount split,
 /// 2. `CHOOSE | (DECLINE | i)` for each optional candidate or contested shield
@@ -96,6 +105,9 @@ fn enumerate_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<(), StepError> {
     let ch = cx.env.derive.prog.has_chance_rows() && is_chance(cx.g, f);
     if !ch && !push_all_apply(cand, sink) {
+        return Ok(());
+    }
+    if !ch && has_own_cand(cx.g, f) && !sink.push(code(class::CHOOSE, u32::from(repl::OWN_ENTRY))) {
         return Ok(());
     }
     // A view-pool stall reaches `step`/`apply` counted, never a truncated list (D5).
@@ -189,6 +201,9 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             return Ok(());
         }
     }
+    if has_own_cand(cx.g, f) && !sink.push(code(class::CHOOSE, u32::from(repl::OWN_ENTRY))) {
+        return Ok(());
+    }
     if !push_declines(declines, sink) {
         return Ok(());
     }
@@ -234,6 +249,23 @@ fn push_split_amounts(splits: &[(u16, u8, u8)], max_amount: u8, sink: &mut Sink)
 /// shield can be declined, and an amount is accepted iff the entry is a
 /// splittable contested finite shield with `amount in min_a..=max_a`
 /// (07 "Replace frame step", CR 615.7).
+#[cold]
+#[inline(never)]
+fn check_own_entry<G: EmitStore>(
+    g: &mut G,
+    f: FrameRef,
+    chosen: Chosen,
+) -> Result<(), act::ActError> {
+    if !has_own_cand(g, f) {
+        return Err(act::ActError::Frame(StepError::OutOfRange));
+    }
+    (chosen.amount == 0)
+        .then_some(())
+        .ok_or(act::ActError::Replace(ReplError::NotCandidate(
+            chosen.entry,
+        )))
+}
+
 pub(super) fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -241,6 +273,9 @@ pub(super) fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 ) -> Result<(), act::ActError> {
     let i = usize::from(chosen.entry & !DECLINE);
     if !repl_index::has(&cand_of(cx.g, f), i) {
+        if chosen.entry == repl::OWN_ENTRY {
+            return check_own_entry(cx.g, f, chosen);
+        }
         return Err(act::ActError::Frame(StepError::OutOfRange));
     }
     let decline = chosen.entry & DECLINE != 0;

@@ -11,6 +11,7 @@ use gx_front::ir::ability::Ability;
 use gx_front::ir::cost::{CostPart, ManaCost};
 use gx_front::ir::effect::{Counter, Effect};
 use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet, PlayerRef, Supertype};
+use gx_front::ir::keyword::Keyword;
 use gx_front::ir::value::Value as Num;
 use gx_front::json::{Value, parse};
 use gx_front::lower;
@@ -346,4 +347,99 @@ fn a_graveyard_return_with_a_counter_lowers() {
         let got = lower::judge(&schema, &yard_face(bad)).expect_err("refuses");
         assert!(got.contains(&want.to_owned()), "{got:?}");
     }
+}
+
+/// The amount: each Vampire permanent the activator controls.
+const VAMPIRE: &str = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{
+    "filter":{"kind":"AllOf","args":[
+        {"kind":"Subtype","args":"Vampire"},
+        {"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}
+    ]},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}}"#;
+
+/// CR 601.2f, 118.7, 207.2c: an activated ability wrapped in a presentation
+/// node (reminder text or ability word) keeps its generic reduction per
+/// subtype you control, never silently dropping the modifier.
+#[test]
+fn a_presented_subtype_reduction_lowers_to_reduce_generic_each() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("activate_reduce: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let mods = modifiers(VAMPIRE, "null", "null", false);
+    let mut f = face("[]");
+    f.card = json(&format!(
+        r#"{{"characteristics":{{"card_types":["Land"],"color_indicator":[],"defense":null,"loyalty":null,
+            "mana_cost":null,"power_toughness":null,"subtypes":[],"supertypes":[]}},
+          "name":"Test","schema_version":240,
+          "abilities":[{{"kind":"WithPresentation","args":{{"label":null,"reminder":true,"ability":
+            {{"kind":"Activated","args":{{"origin":"Ordinary",
+              "announcement":{{"modes":null,"targets":[]}},
+              "cost":{{"parts":[{{"Mana":[{{"Generic":5}}]}},"TapSymbol"]}},
+              "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":{mods},"once":false,"once_each_turn":false,"sorcery":false}},
+              "body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"GainLife","args":{{"players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},"amount":{{"kind":"Constant","args":1}}}}}},"result":4294967295}}}}]}}}}}}}}}}]}}"#
+    ));
+    let lowered = lower::judge(&schema, &f).expect("lowers");
+    let [Ability::Activated { cost, .. }] = &lowered.card.abilities[..] else {
+        panic!("expected one activated ability");
+    };
+    assert_eq!(cost.parts.len(), 3, "mana, tap, and the reduction last");
+    assert_eq!(
+        cost.parts[2],
+        CostPart::ReduceGenericEach {
+            per: 1,
+            filter: Filter::Subtype("Vampire".to_owned()),
+        }
+    );
+}
+
+/// CR 601.2f, 118.7, 702.6a, 207.2c: an Equip ability with a per-Equipment
+/// reduction modifier wrapped in a presentation node lowers to `EquipWhere`
+/// carrying the `ReduceGenericEach` part, never plain `Equip` with the
+/// reduction dropped.
+#[test]
+fn a_presented_equip_reduction_lowers_to_equip_where_with_reduce_each() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("activate_reduce: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema");
+    let other_equip = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{
+        "filter":{"kind":"AllOf","args":[
+            {"kind":"Subtype","args":"Equipment"},
+            {"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}},
+            {"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}}
+        ]},"kind":"Permanent","scope":{"Shared":"Battlefield"}}}}"#;
+    let mods = modifiers(other_equip, "null", "null", false);
+    let mut f = face("[]");
+    f.card = json(&format!(
+        r#"{{"characteristics":{{"card_types":["Artifact"],"color_indicator":[],"defense":null,"loyalty":null,
+            "mana_cost":[{{"Generic":2}}],"power_toughness":null,"subtypes":["Equipment"],"supertypes":[]}},
+          "name":"Test","schema_version":240,
+          "abilities":[{{"kind":"WithPresentation","args":{{"label":null,"reminder":true,"ability":
+            {{"kind":"Activated","args":{{"origin":"Equip",
+              "announcement":{{"modes":null,"targets":[{{"chooser":null,"constraints":[],"count":{{"Exactly":{{"args":1,"kind":"Constant"}}}},
+                "distribute":null,"filter":{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Creature"}},{{"kind":"ControlledBy","args":{{"kind":"One","args":{{"kind":"AbilityController"}}}}}}]}},
+                "kind":{{"Object":{{"kind":"Permanent","zones":["Battlefield"]}}}},"players":null,"slot":0}}]}},
+              "cost":{{"parts":[{{"Mana":[{{"Generic":3}}]}}]}},
+              "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":{mods},"once":false,"once_each_turn":false,"sorcery":true}},
+              "body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"Attach","args":{{"attachments":{{"kind":"One","args":{{"kind":"Source"}}}},"host":{{"kind":"Target","args":{{"index":0,"slot":0}}}}}}}},"result":4294967295}}}}]}}}}}}}}}}]}}"#
+    ));
+    let lowered = lower::judge(&schema, &f).expect("lowers");
+    let [Ability::Keyword(Keyword::EquipWhere { cost, .. })] = &lowered.card.abilities[..] else {
+        panic!("expected EquipWhere, got {:?}", lowered.card.abilities);
+    };
+    assert_eq!(cost.parts.len(), 2, "mana and the reduction");
+    assert_eq!(
+        cost.parts[1],
+        CostPart::ReduceGenericEach {
+            per: 1,
+            filter: Filter::AllOf(vec![
+                Filter::Subtype("Equipment".to_owned()),
+                Filter::Not(Box::new(Filter::SameObject(ObjRef::Source))),
+            ]),
+        }
+    );
 }

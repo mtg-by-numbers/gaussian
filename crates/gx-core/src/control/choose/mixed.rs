@@ -58,6 +58,14 @@ pub const HAND: u8 = 0x80;
 /// picks from a seat's hand or graveyard (CR 608.2d, 400.3).
 pub const HAND_GRAVE: u8 = HAND | PLAIN;
 
+/// Both [`SOURCE`] and [`PLAIN`] bits, a kind only like them: a fixed-object
+/// "unless" sacrifice payment (`pay_object`, CR 118.12).
+pub const PAY_UNLESS: u8 = SOURCE | PLAIN;
+
+/// Both [`HAND`] and [`SOURCE`] bits, a kind only like them: a fixed-object
+/// optional sacrifice payment with no consequence on declining (`pay_object`, CR 608.2d).
+pub const PAY_MAY: u8 = HAND | SOURCE;
+
 /// Third tail byte: the mixed frame is a source-of-damage choice
 /// ([`begin_source`], CR 120.7, 609.7a).
 pub(super) const SOURCE_FLAG: u8 = 1;
@@ -73,6 +81,13 @@ pub(super) const HAND_FLAG: u8 = 3;
 /// Third tail byte: the mixed frame picks from the hand or the graveyard of the
 /// seat in tail byte 3 ([`begin_hand`], CR 608.2d, 400.3).
 pub(super) const HAND_GRAVE_FLAG: u8 = 4;
+
+/// Third tail byte: fixed-object "unless" sacrifice payment (CR 118.12).
+pub(crate) const PAY_UNLESS_FLAG: u8 = 5;
+
+/// Third tail byte: fixed-object optional sacrifice payment with no consequence
+/// on declining (CR 608.2d).
+pub(crate) const PAY_MAY_FLAG: u8 = 6;
 
 /// The most seats a mask byte holds.
 const SEATS: usize = 8;
@@ -128,27 +143,116 @@ pub(super) fn source_zone(sl: &Slot, n: usize) -> bool {
     }
 }
 
-/// The slots of objects an ability on the stack refers to as its source that
-/// have since left the zone they were in and are still in a zone (CR 609.7a:
-/// "any object referred to by an object on the stack ... even if that object is
-/// no longer in the zone"): the slot of the ability's `stack_source` whose
-/// incarnation has moved on.
-pub(super) fn referred(slots: &[Slot], n: usize) -> impl Iterator<Item = usize> + '_ {
-    slots
-        .iter()
-        .filter(move |a| {
-            a.zone == zone::stack(n)
-                && a.stack_source != 0
-                && a.stack_source != gx_state::event::emit::SOURCELESS
-        })
-        .map(|a| gx_state::store::ObjRef::from_u32(a.stack_source))
-        .filter(|o| {
-            !gx_state::mutant::on("source-pick-ignores-stack-refs")
-                && slots
-                    .get(usize::from(o.slot))
-                    .is_some_and(|s| s.zone != zone::NONE && s.incarnation != o.incarnation)
-        })
-        .map(|o| usize::from(o.slot))
+/// What a source-of-damage choice reads besides the slots (CR 609.7a): the
+/// targets pool, the shield and delayed-trigger rows and their free masks.
+pub(super) struct Refs<'a> {
+    /// Every slot.
+    pub slots: &'a [Slot],
+    /// The targets pool a stack object's `targets_at` run indexes.
+    pub targets: &'a [gx_state::store::ObjRef],
+    /// The shield pool and its free mask (set bit = free row).
+    pub shields: &'a [gx_state::store::d07_replacement::Shield],
+    pub shields_free: &'a [u32],
+    /// The delayed triggers and their free mask (set bit = free row).
+    pub delayed: &'a [gx_state::store::d08_triggers::Delayed],
+    pub delayed_free: &'a [u32],
+    /// Seats in the game.
+    pub n: usize,
+}
+
+/// The slot a raw object word names when it is an object still in a zone:
+/// not a seat, not an unchosen target entry, not a slot that holds nothing.
+fn held(slots: &[Slot], raw: u32) -> Option<usize> {
+    if raw < crate::exec::SEAT_LIMIT || raw == gx_state::event::stack_word::UNCHOSEN {
+        return None;
+    }
+    let o = gx_state::store::ObjRef::from_u32(raw);
+    let i = usize::from(o.slot);
+    slots.get(i).filter(|s| s.zone != zone::NONE).map(|_| i)
+}
+
+/// Whether row `k` of a pool is in use (its bit in `free` is clear).
+fn used(free: &[u32], k: usize) -> bool {
+    free.get(k / 32).is_some_and(|w| w & (1 << (k % 32)) == 0)
+}
+
+/// The slots of objects an object waiting to act refers to, besides the
+/// [`source_zone`] ones, that are still in a zone (CR 609.7a: "any object
+/// referred to by an object on the stack, by a replacement or prevention effect
+/// waiting to apply, or by a delayed triggered ability waiting to trigger ...
+/// even if that object is no longer in the zone"): the `stack_source` of an
+/// ability on the stack whose incarnation has moved on, each target of a spell
+/// or ability on the stack, the source a "next time" shield names, and the
+/// object a delayed trigger names. A slot may be listed twice.
+pub(super) fn referred<'a>(r: &'a Refs<'a>) -> impl Iterator<Item = usize> + 'a {
+    let on = !gx_state::mutant::on("source-pick-ignores-stack-refs");
+    let n = r.n;
+    let stack = r.slots.iter().filter(move |a| a.zone == zone::stack(n));
+    let src = stack.clone().filter_map(|a| {
+        let live = a.stack_source != 0 && a.stack_source != gx_state::event::emit::SOURCELESS;
+        let o = gx_state::store::ObjRef::from_u32(a.stack_source);
+        let moved = live
+            && r.slots
+                .get(usize::from(o.slot))
+                .is_some_and(|s| s.zone != zone::NONE && s.incarnation != o.incarnation);
+        moved.then_some(usize::from(o.slot))
+    });
+    let targets = stack.flat_map(|a| {
+        let (first, k) = gx_state::event::stack_word::run(a.targets_at).unwrap_or((0, 0));
+        (first..first + k).filter_map(|j| r.targets.get(j).and_then(|t| held(r.slots, t.to_u32())))
+    });
+    let shields = r.shields.iter().enumerate().filter_map(|(k, sh)| {
+        let once = sh.flags & gx_state::event::emit::shield_flag::ONCE != 0;
+        let named = matches!(
+            sh.source_filter,
+            gx_view::repl_index::filter::SHIELD_SOURCE
+                | gx_view::repl_index::filter::SHIELD_SOURCE_ANY
+        );
+        (once && named && used(r.shields_free, k))
+            .then(|| held(r.slots, sh.source))
+            .flatten()
+    });
+    let delayed = r.delayed.iter().enumerate().filter_map(|(k, d)| {
+        used(r.delayed_free, k)
+            .then(|| held(r.slots, d.named))
+            .flatten()
+    });
+    src.chain(targets)
+        .chain(shields)
+        .chain(delayed)
+        .filter(move |_| on)
+}
+
+/// Whether the mixed frame at `at` is a fixed-object sacrifice payment
+/// (`pay_object`, CR 118.12, 608.2d): `Some(true)` for an "unless" election,
+/// `Some(false)` for an optional payment with no consequence on declining,
+/// `None` for any other frame.
+pub fn fixed_pay(frames: &[u8], used: u16, slots: usize, at: u16) -> Option<bool> {
+    let f = crate::control::frame_at(frames, used, at)?;
+    if f.kind != crate::control::FrameKind::Choose {
+        return None;
+    }
+    let off = usize::from(f.at);
+    if frames.get(off + CKIND).is_none_or(|&c| c & MIXED == 0) {
+        return None;
+    }
+    let t = off + SET + 2 * set_bytes(slots);
+    match frames.get(t + 2).copied() {
+        Some(PAY_UNLESS_FLAG) => Some(true),
+        Some(PAY_MAY_FLAG) => Some(false),
+        _ => None,
+    }
+}
+
+/// Records fixed-object payment `flag` ([`PAY_UNLESS_FLAG`] or [`PAY_MAY_FLAG`])
+/// in tail byte 2 of mixed frame `at`.
+pub(crate) fn set_pay_flag<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    flag: u8,
+) -> Result<(), StepError> {
+    let t = tail(cx.g, usize::from(at));
+    cx.set(t + 2, 1, u64::from(flag))
 }
 
 /// Marks the candidates of the source-of-damage frame `at` ([`source_zone`]

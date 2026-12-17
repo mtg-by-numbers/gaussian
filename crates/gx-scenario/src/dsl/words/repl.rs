@@ -210,9 +210,11 @@ fn replacement(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
         d.repl.defs.push(n.def);
         return Ok(());
     }
-    if first == "dies-exile-instead" {
+    if first == "dies-exile-instead" || first == "dies-exile-instead-reflexive" {
         // "If a nontoken creature an opponent controls would die, instead
-        // exile it and create a token" (CR 614.1a, 614.6, 111.1).
+        // exile it and create a token" (CR 614.1a, 614.6, 111.1); the
+        // `-reflexive` word is "exile it instead. When you do, create a token",
+        // a reflexive trigger of the source (CR 603.12, 603.7a, 603.7f).
         let token = c.string("the token's def name")?;
         let Ok(rider) = u16::try_from(d.repl.riders.len()) else {
             return err(line, "too many riders");
@@ -224,7 +226,15 @@ fn replacement(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
             qualifier: qual::ANY,
             class: class::OTHER,
             flags: 0,
-            routine: routine::code(routine::EXILE_RIDER, rider),
+            routine: routine::code(
+                routine::EXILE_RIDER,
+                rider
+                    | if first == "dies-exile-instead" {
+                        0
+                    } else {
+                        gx_view::repl_index::reflex::REFLEX
+                    },
+            ),
             affected: filter::OPPONENT_NONTOKEN_CREATURE,
             source: filter::ANY,
         });

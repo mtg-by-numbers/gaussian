@@ -6,8 +6,9 @@ use super::{DIE, ReplDef, class, filter, kind, qual, routine};
 use crate::filter::Refusal;
 use gx_ir::filter::{CardType, Filter, Relation};
 
-/// The row of a rider over `objects`, taking the next rider index of `out`.
-pub(super) fn def(objects: &Filter, out: &[ReplDef]) -> Result<ReplDef, Refusal> {
+/// The row of a rider over `objects` (its token made by a reflexive trigger
+/// when `reflexive`, CR 603.12), taking the next rider index of `out`.
+pub(super) fn def(objects: &Filter, reflexive: bool, out: &[ReplDef]) -> Result<ReplDef, Refusal> {
     let mine = [
         Filter::Type(CardType::Creature),
         Filter::Controller(Relation::Opponent),
@@ -30,7 +31,10 @@ pub(super) fn def(objects: &Filter, out: &[ReplDef]) -> Result<ReplDef, Refusal>
         qualifier: qual::ANY,
         class: class::OTHER,
         flags: 0,
-        routine: routine::code(routine::EXILE_RIDER, rider),
+        routine: routine::code(
+            routine::EXILE_RIDER,
+            rider | if reflexive { routine::REFLEX } else { 0 },
+        ),
         affected,
         source: filter::ANY,
     })

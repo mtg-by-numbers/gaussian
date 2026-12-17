@@ -1,0 +1,49 @@
+# A watcher on a creature you control hears a creature permanent on the
+# battlefield become the target of an opponent's spell, not a creature card in
+# a graveyard (CR 109.2, 603.2).
+scenario a-card-in-a-graveyard-does-not-trigger-a-becomes-target-watcher
+cites 603.2
+source cr-rule 603.2
+seats 2
+format duel
+tag trigger target
+def "Stand-in Wyrm" creature 3/3 triggered targeted-by-opponent from "creature you-control" "LOSE_LIFE ctx.event_a, #3; RET"
+def "Field Hound" creature 2/2
+def "Grave Probe" instant cost {0} target graveyard-card does "GAIN_LIFE ctx.controller, #1; RET"
+def "Swell Drain" instant cost {0} target creature does "GAIN_LIFE ctx.controller, #1; RET"
+
+[setup]
+card p1 battlefield "Stand-in Wyrm" as @wyrm
+card p1 graveyard "Field Hound" as @dead
+card p2 hand "Grave Probe" as @probe
+card p2 hand "Swell Drain" as @drain
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 main1
+priority p2
+
+# The opponent's spell on a creature card in p1's graveyard triggers nothing.
+[actions]
+p2 cast @probe target @dead
+
+[expect]
+count p2 stack 1
+life p2 20
+life p1 20
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+zone @probe graveyard
+life p2 21
+
+# The same player's spell on the creature on the battlefield triggers it.
+[actions]
+p2 cast @drain target @wyrm
+p2 pass
+p1 pass
+
+[expect]
+life p2 18

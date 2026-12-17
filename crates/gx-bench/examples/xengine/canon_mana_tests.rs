@@ -713,7 +713,7 @@ fn run_book<P: Program>(
                 if dec.kind == DecisionKind::Priority {
                     break;
                 }
-                assert_eq!(dec.topic, Topic::Mana, "unexpected decision: {dec:?}");
+                assert!(matches!(dec.topic, Topic::Mana | Topic::Announce));
                 o = sess.handle_decision(dec).expect("handle mana");
             }
             let allocs = armed.map_or(0, |a| a.disarm());

@@ -122,7 +122,7 @@ source ref and its owner seat — and every other decision carries `0`, an attac
 
 Not yet canonical (answered by the fixed policy's native answer, counted native): mulligans (parity runs
 keep every hand), colors with a count over one, the payment-free announce of an ability's
-`{X}`, and the `S` sync-point lines (no projection yet). Which replacement or prevention effect applies first (CR 616.1) is `REPLACE`, one option per effect, none asked where gaussian's equal-effects rule asks none (`canon_choose::replacement`, `canon_glue::alike`); whose damage a shield prevents (CR 615.7) is one `NUMBER` per source, of the splits an order of whole sources reaches (`canon_choose::shield_split`). A creature type is `MODE` over
+`{X}`, and the `S` sync-point lines (no projection yet). Which replacement or prevention effect applies first (CR 616.1) is `REPLACE`, one option per effect, plus `DONE` when every applicable effect is optional (a lone dredge or optional draw replacement is `REPLACE` / `DONE`, CR 614.1, 702.52a, 121.6), none asked where gaussian's equal-effects rule asks none (`canon_choose::replacement`, `canon_choose::optional_draw_replace`, `canon_glue::alike`); whose damage a shield prevents (CR 615.7) is one `NUMBER` per source, of the splits an order of whole sources reaches (`canon_choose::shield_split`). A creature type is `MODE` over
 the contract's list (`canon_map::CREATURE_TYPES`, the golden file's copy); cards looked at
 and split among places are one `PICK` per card of each place but the one that takes the rest, with `DONE` once the
 fewest are chosen, then one `PICK` per card for the order of the rest where the card says "in any order" (CR 401.4;
@@ -177,3 +177,9 @@ path of `xengine.rs` have never been compiled.
 - **A8** Both seats stay live for the whole game (`live = 0b11`); the two-seat game ends on a win.
 - **A9** `ObjectId` is `Copy + Eq + Hash`; `Obj::became` is an `Option<ObjectId>`; `request.player` is the seat
   the decision is asked of for every canonical request.
+- **P1** (#6039, the verbose `P` record) Partner B's `Obj` holds `damage`, `counters` (`count(CounterKind)` with
+  `PlusOnePlusOne`, `MinusOneMinusOne`, `Loyalty`) and `attached_to: Option<ObjectId>` (a permanent on a player is
+  not read); its `Player` holds `poison`; `Zone::EXILE` is the exile zone; the stack zone lists the bottom first. No
+  commanders (A3): tax and commander damage are 0, the command list empty. Written by `Canon::sync_projection` only
+  with `--trace-verbose`, never an `S`. Not compiled by the seat: root's replay of a game checks the reads and that
+  the `P` rows decode with `botview_diff._decode_projection`.

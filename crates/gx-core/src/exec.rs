@@ -135,6 +135,8 @@ pub struct Exec<'w> {
     drawn: Option<u32>,
     /// The `replace::result` bits of the last flushed batch.
     result: u8,
+    /// The next flushed batch's entering objects lose all abilities as they enter (CR 614.12).
+    arrival_no_abilities: bool,
 }
 
 /// An operand value: present, or read from a dead register (the op skips).
@@ -179,6 +181,7 @@ impl<'w> Exec<'w> {
             batches: 0,
             drawn: None,
             result: 0,
+            arrival_no_abilities: false,
         }
     }
 
@@ -402,6 +405,7 @@ impl<'w> Exec<'w> {
                 }
                 self.open = false;
                 self.unmade_watch(g);
+                self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
                 self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
                 self.unmade_settle(g);
             }

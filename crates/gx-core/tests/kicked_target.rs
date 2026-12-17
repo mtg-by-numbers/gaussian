@@ -39,6 +39,7 @@ const PLAYER: Target = Target {
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
     kicked_only: false,
+    unkicked_only: false,
 };
 const KICKED: Target = Target {
     kicked_only: true,
@@ -51,9 +52,21 @@ const KICKED_PERMANENT: Target = Target {
     kicked_only: true,
     ..PLAYER
 };
+const UNKICKED_PERMANENT: Target = Target {
+    zones: gx_view::ce::part::zone_bit::BATTLEFIELD,
+    players: false,
+    unkicked_only: true,
+    ..PLAYER
+};
+const UNKICKED_PLAYER: Target = Target {
+    unkicked_only: true,
+    ..PLAYER
+};
 static TWO: [Target; 2] = [PLAYER, KICKED];
 static TWO_NONE: [Target; 2] = [PLAYER, KICKED_PERMANENT];
 static BAD_ORDER: [Target; 2] = [KICKED, PLAYER];
+static BAD_UNKICKED_ORDER: [Target; 2] = [UNKICKED_PLAYER, PLAYER];
+static UNKICKED_OR_ANY: [Target; 3] = [UNKICKED_PERMANENT, KICKED_PERMANENT, KICKED_PERMANENT];
 const DRAIN: &str = "LOSE_LIFE r0, #1\nLOSE_LIFE r1, #2\nRET";
 const KICK1: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 1];
 
@@ -69,6 +82,7 @@ struct Book {
     castings: [Casting; 3],
     n_castings: usize,
     face_types: u16,
+    up_to: u16,
 }
 
 impl Book {
@@ -94,7 +108,13 @@ impl Book {
             castings: [Casting::NONE; 3],
             n_castings: 0,
             face_types: types::INSTANT,
+            up_to: 0,
         }
+    }
+
+    fn with_up_to(mut self, up_to: u16) -> Self {
+        self.up_to = up_to;
+        self
     }
 
     fn with_kicker(mut self, pips: Pips) -> Self {
@@ -142,6 +162,7 @@ impl Book {
             filter: gx_prog::filter::Filter::ANY,
             gift_only: false,
             kicked_only: false,
+            unkicked_only: false,
         }];
         Spell {
             cost: [0, 0, 0, 1, 0, 0, 0, 0],
@@ -198,6 +219,9 @@ impl Program for Book {
         } else {
             Some(self.spell())
         }
+    }
+    fn up_to_targets(&self, r: u16) -> u16 {
+        if r == ROUTINE { self.up_to } else { 0 }
     }
     fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
         match r {
@@ -541,4 +565,53 @@ fn copy_targets(kicked: bool) -> usize {
 fn a_copy_asks_the_targets_its_kicks_allow() {
     assert_eq!(copy_targets(true), 2);
     assert_eq!(copy_targets(false), 1);
+}
+
+/// CR 702.33d, 601.2c: with no permanent, an unkicked-only + optional
+/// kicked-only spell is castable only when the kicker is payable; kick=1 only,
+/// target ask is `DONE` only, and it resolves with zero allocations.
+#[test]
+fn unkicked_only_with_no_candidate_is_castable_only_when_kicker_payable() {
+    let mk = || {
+        Book::new("RET", &UNKICKED_OR_ANY)
+            .with_kicker(KICK1)
+            .with_up_to(0b0000_0100_0000_0110)
+    };
+    let mut w0 = World::new(mk());
+    let mut o = w0.step();
+    let seat = loop {
+        let d = decision(o);
+        if d.kind == DecisionKind::Priority {
+            w0.add_mana(d.seat, &[(3, 1)]);
+            break d.seat;
+        }
+        o = w0.apply(&d, 0);
+    };
+    assert!(!w0.with(|cx| (0..cx.g.regions().slots.len() as u16)
+        .any(|si| cast::castable(cx, seat, si).unwrap_or(false))));
+    let mut w = World::new(mk());
+    let prio = w.until_cast(&[(3, 1), (5, 1)]);
+    let cast_idx = (0..prio.count)
+        .find(|&i| class_of(w.code(&prio, i)) == class::CAST)
+        .expect("castable kicked");
+    let armed = gx_alloc::check::arm();
+    let d_kick = decision(w.apply(&prio, cast_idx));
+    assert_eq!((d_kick.count, arg_of(w.code(&d_kick, 0))), (1, 1));
+    let d_tgt = decision(w.apply(&d_kick, 0));
+    assert_eq!((d_tgt.count, w.code(&d_tgt, 0)), (1, gx_core::legal::code(class::DONE, 0)));
+    let p = decision(w.apply(&d_tgt, 0));
+    assert_eq!(p.kind, DecisionKind::Priority);
+    let _ = pass_round(&mut w, p);
+    assert_eq!(armed.disarm(), 0);
+}
+
+#[test]
+fn an_unkicked_only_target_before_a_plain_target_is_abandoned() {
+    let mut w = World::new(Book::new(DRAIN, &BAD_UNKICKED_ORDER).with_kicker(KICK1));
+    let prio = w.until_cast(&[(3, 1), (5, 2)]);
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+    let r = apply::<J, NoLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env, prio.tag, 1)
+        .and_then(|_| step::<J, NoLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env));
+    assert!(r.is_err(), "{r:?}");
 }

@@ -13,6 +13,10 @@ group! {
     /// whole exiled set, posing a trigger-order choice among them (wrong,
     /// CR 603.7c).
     DelayedReturnPerObject,
+    /// An exile that returns its object at the next end step makes the delayed
+    /// trigger only when the object reached exile, so an ability whose object is
+    /// already gone makes none (wrong, CR 603.7a).
+    DelayedReturnNeedsExile,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -21,19 +25,30 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong compiles: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::DelayedReturnPerObject,
-    &["603.7c"],
-    &["a-real-x-exile-makes-one-delayed-return-trigger-for-the-whole-set"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::DelayedReturnPerObject,
+        &["603.7c"],
+        &["a-real-x-exile-makes-one-delayed-return-trigger-for-the-whole-set"],
+    ),
+    (
+        M::DelayedReturnNeedsExile,
+        &["603.7c"],
+        &["an-exile-and-return-ability-used-twice-in-response-makes-two-delayed-returns"],
+    ),
+];
 
 /// The module each wrong compile breaks.
-pub const HOMES: &[(M, &str)] = &[(M::DelayedReturnPerObject, "gx-compile::routine::word")];
+pub const HOMES: &[(M, &str)] = &[
+    (M::DelayedReturnPerObject, "gx-compile::routine::word"),
+    (M::DelayedReturnNeedsExile, "gx-compile::routine::until"),
+];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::DelayedReturnPerObject => "delayed-return-per-object",
+        M::DelayedReturnNeedsExile => "delayed-return-needs-exile",
     }
 }
 

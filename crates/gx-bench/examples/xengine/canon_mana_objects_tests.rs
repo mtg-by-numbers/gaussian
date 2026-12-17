@@ -8,6 +8,7 @@ use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, On, Spell, Timing, Trigger, leg, seat, this};
+use gx_prog::spell_legs::MOVE_SELF_EXILE;
 use gx_state::event::{EmitStore, Event, EventKind, mana as unit};
 use gx_state::journal::NoJournal;
 use gx_state::store::ObjRef;
@@ -71,9 +72,14 @@ const EACH: &str = "CHOOSE_VALUE r0, #258, ctx.controller\nEQ r1, r0, #0\nJUMP_I
 const ECHO_ROUTINE: u16 = 0x6100;
 /// Artifact: sacrifice this: add `{C}`.
 const FUSE: u16 = 30;
+/// Artifact: `{T}`, exile this: add `{W}` (CR 605.1a).
+const TORCH: u16 = 35;
 /// Artifact: whenever you sacrifice an artifact, add `{C}` (CR 605.1b).
 const LISTEN: u16 = 31;
 const LISTEN_ROUTINE: u16 = 0x6101;
+/// Artifact: whenever you tap a permanent for `{C}`, add `{W}` or `{U}` (CR 605.4a).
+const MUSE: u16 = 36;
+const MUSE_ROUTINE: u16 = 0x6102;
 /// Artifact: `{2}`, tap creatures with total power 4 or more: nothing.
 const WAGON: u16 = 21;
 /// Creature of power 4.
@@ -119,10 +125,12 @@ struct Book {
     ret: [Op; 1],
     add: [Op; 2],
     each: [Op; 13],
+    pick: [Op; 7],
     add_two: [Op; 3],
     per_counter: [Op; 5],
     sac_artifact: [Leg; 1],
     sac_self: [Leg; 1],
+    exile_self: [Leg; 1],
     sac_creature: [Leg; 1],
     tap_creature: [Leg; 1],
     tap_two: [Leg; 1],
@@ -142,14 +150,27 @@ impl Book {
         assemble(count, &mut per_counter).unwrap();
         let mut each = [Op::ZERO; 13];
         assemble(EACH, &mut each).unwrap();
+        let mut pick = [Op::ZERO; 7];
+        assemble(
+            &EACH
+                .lines()
+                .take(5)
+                .chain(["ADD_MANA ctx.controller, k1", "RET"])
+                .collect::<Vec<_>>()
+                .join("\n"),
+            &mut pick,
+        )
+        .unwrap();
         Self {
             ret,
             add,
             each,
+            pick,
             add_two,
             per_counter,
             sac_artifact: [takes(leg::SACRIFICE, types::ARTIFACT)],
             sac_self: [takes(leg::SACRIFICE_SELF, 0)],
+            exile_self: [takes(MOVE_SELF_EXILE, 0)],
             sac_creature: [takes(leg::SACRIFICE, types::CREATURE)],
             tap_creature: [takes(leg::TAP_UNTAPPED, types::CREATURE)],
             tap_two: [Leg {
@@ -172,8 +193,8 @@ impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let types = match c {
             SP_1..=SP_3WU | SP_UUR | SP_HERD => types::INSTANT,
-            SMELTER | FUSE | LISTEN | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON | VIAL
-            | SHELL => types::ARTIFACT,
+            SMELTER | FUSE | TORCH | LISTEN | PYRE | HARNESS | PIT | FILLER | ECHO | WAGON
+            | VIAL | SHELL | MUSE => types::ARTIFACT,
             DRONE | TEAM | MASCOT => types::ARTIFACT | types::CREATURE,
             STOKER | GIANT | WALL | BRAID | SAGE => types::CREATURE,
             _ => types::LAND,
@@ -217,7 +238,7 @@ impl Program for Book {
     }
     fn trigger(&self, c: u16, _: u8, i: u8) -> Option<Trigger<'_>> {
         let on = match c {
-            ECHO => On::Tapped,
+            ECHO | MUSE => On::Tapped,
             LISTEN => On::Sacrifice,
             _ => return None,
         };
@@ -231,12 +252,12 @@ impl Program for Book {
                 Filter::ANY
             },
             effect: Spell {
-                ops: &self.add,
-                consts: &C,
-                routine: if c == LISTEN {
-                    LISTEN_ROUTINE
-                } else {
-                    ECHO_ROUTINE
+                ops: if c == MUSE { &self.pick } else { &self.add },
+                consts: if c == MUSE { &WU } else { &C },
+                routine: match c {
+                    LISTEN => LISTEN_ROUTINE,
+                    MUSE => MUSE_ROUTINE,
+                    _ => ECHO_ROUTINE,
                 },
                 ..Spell::EMPTY
             },
@@ -246,6 +267,7 @@ impl Program for Book {
         match r {
             ECHO_ROUTINE => self.trigger(ECHO, 0, 0),
             LISTEN_ROUTINE => self.trigger(LISTEN, 0, 0),
+            MUSE_ROUTINE => self.trigger(MUSE, 0, 0),
             _ => None,
         }
     }
@@ -275,6 +297,7 @@ impl Program for Book {
         let (tap, costs, consts): (bool, &[Leg], &[u32]) = match (c, i) {
             (SMELTER, 0) => (false, &self.sac_artifact, &CC),
             (FUSE, 0) => (false, &self.sac_self, &C),
+            (TORCH, 0) => (true, &self.exile_self, &W),
             (PYRE, 0) => (false, &self.sac_creature, &W),
             (PYRE, 1) => (false, &self.sac_creature, &U),
             (HARNESS, 0) | (STABLE, 1) => (true, &self.tap_creature, &G),
@@ -612,5 +635,55 @@ fn a_power_cost_asks_only_among_creatures_that_help() {
     assert!(
         choice.decisions > 0 && !choice.tapped.contains(&3),
         "{choice:?}"
+    );
+}
+
+/// A source whose cost taps it and exiles it is a candidate like one that sacrifices itself (CR 605.1a, 601.2g): `{W}{R}`
+/// from a creature and the artifact that is exiled for its mana (a permanent that left is no longer tapped).
+#[test]
+fn a_source_that_exiles_itself_pays() {
+    assert_eq!(pay(SP_WR, &[TORCH, STOKER], false), paid(&[1], &[], 0));
+}
+
+/// A creature tapped for mana is then sacrificed to another source in the same payment (CR 118.3, 601.2h, 605.1a):
+/// `{W}{R}` from the creature's `{R}` and the `{W}` its sacrifice makes.
+#[test]
+fn a_creature_tapped_for_mana_is_then_sacrificed() {
+    assert_eq!(pay(SP_WR, &[PYRE, STOKER], false), paid(&[], &[1], 0));
+}
+
+/// The colour a triggered mana ability asks while a cast is paid carries the
+/// cast's purpose, never its own source's (grain rule 10; CR 605.4a, 601.2g).
+#[test]
+fn a_triggered_mana_colour_in_a_payment_carries_the_casts_purpose() {
+    let placed: Vec<(u32, u16)> = (300..).zip([WASTE, MUSE]).collect();
+    let rows = with_book_cast(
+        &Book::new(),
+        SP_1,
+        &placed,
+        (false, true),
+        |_, _, _| {},
+        |s, mut o, _| {
+            while let Outcome::Decision(d) = o {
+                if s.stopped || d.kind == DecisionKind::Priority {
+                    break;
+                }
+                o = s.handle_decision(d).expect("pay");
+            }
+            s.out
+                .trace
+                .lines()
+                .filter(|l| l.starts_with('D'))
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        },
+    );
+    let colour = rows
+        .iter()
+        .find(|l| l.split('\t').nth(4) == Some("4"))
+        .unwrap_or_else(|| panic!("{rows:?}"));
+    assert!(
+        colour.split('\t').nth(5).unwrap().starts_with('3'),
+        "{colour}"
     );
 }

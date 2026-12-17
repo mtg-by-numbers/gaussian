@@ -5,7 +5,7 @@
 gx_alloc::install!();
 
 use gx_compile::layout::types::{CREATURE, ENCHANTMENT};
-use gx_state::event::{Event, emit};
+use gx_state::event::{Event, EventKind as K, emit};
 use gx_state::journal::NoJournal;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::d06_layers::ChEntry;
@@ -20,11 +20,14 @@ const CARD_GIVER: u16 = 2; // creatures you control have flying
 const CARD_TAKER: u16 = 3; // creatures you control lose flying
 const CARD_SELF: u16 = 4; // this permanent gains vigilance
 const CARD_X: u16 = 5; // creatures have trample
+const CARD_STRIP: u16 = 6; // creatures lose all abilities
+const CARD_RELIC: u16 = 7; // noncreature enchantment
 
 const R_GIVER: u16 = 10;
 const R_TAKER: u16 = 11;
 const R_SELF: u16 = 12;
 const R_X: u16 = 13;
+const R_STRIP: u16 = 14;
 
 const ALL_YOURS: Filter = Filter {
     self_only: false,
@@ -72,7 +75,7 @@ impl Program for Prog {
                 keywords: kw::TRAMPLE,
                 ..Face::default()
             },
-            CARD_GIVER | CARD_TAKER | CARD_SELF | CARD_X => Face {
+            CARD_GIVER | CARD_TAKER | CARD_SELF | CARD_X | CARD_STRIP | CARD_RELIC => Face {
                 types: ENCHANTMENT,
                 ..Face::default()
             },
@@ -85,11 +88,13 @@ impl Program for Prog {
         const T: [Static; 1] = st(R_TAKER);
         const F: [Static; 1] = st(R_SELF);
         const X: [Static; 1] = st(R_X);
+        const ST: [Static; 1] = st(R_STRIP);
         match card {
             CARD_GIVER => &G,
             CARD_TAKER => &T,
             CARD_SELF => &F,
             CARD_X => &X,
+            CARD_STRIP => &ST,
             _ => &[],
         }
     }
@@ -103,6 +108,7 @@ impl Program for Prog {
             R_TAKER => part(Op::RemoveKeywords, kw::FLYING, ALL_YOURS),
             R_SELF => part(Op::AddKeywords, kw::VIGILANCE, Filter::SELF),
             R_X => part(Op::AddKeywords, kw::TRAMPLE, ALL_CREATURES),
+            R_STRIP => part(Op::RemoveAll, 0, ALL_CREATURES),
             _ => return None,
         })
     }
@@ -194,6 +200,58 @@ fn the_trace_commits_nothing_and_allocates_nothing() {
     assert!(steps > 0, "the trace reported the layer-6 steps");
     assert_eq!(Snapshot::of(&d), before, "the trace wrote no byte");
     assert_eq!(allocs, 0, "the trace allocated");
+}
+
+/// CR 702.37e, 702.168d, 613.1f: `chars::face_up` evaluates layers 1..7 on
+/// the permanent's face-up characteristics without committing or allocating.
+/// Under "creatures lose all abilities", a face-down creature card still loses
+/// all abilities face up, while a face-down noncreature card does not even
+/// though it loses all abilities while face down.
+#[test]
+fn face_up_probe_applies_layer_six_without_committing_or_allocating() {
+    let (mut g, mut d, mut w) = board(&[CARD_TRAMPLER, CARD_RELIC, CARD_STRIP]);
+    let p = Prog;
+    for si in [0usize, 1] {
+        let obj = gx_state::store::ObjRef {
+            slot: si as u16,
+            incarnation: g.slots[si].incarnation,
+        };
+        em(&mut g, &mut d, Event::new(K::TurnFaceDown, 0).with_a(obj.to_u32()));
+    }
+    for v in TOP {
+        derive::pull(&*g, &mut *d, &p, &mut *w, v).expect("pull");
+    }
+    // Face down, both permanents are 2/2 creatures and lose all abilities.
+    for si in [0usize, 1] {
+        let e = chars::get(&d.view(), si).expect("face-down entry");
+        assert_ne!(
+            e.flags & chars::ch_flag::LOST_ALL,
+            0,
+            "slot {si} is a creature while face down"
+        );
+    }
+    let before = Snapshot::of(&d);
+    let armed = gx_alloc::check::arm();
+    let up_creature = chars::face_up(&*g, &mut *d, &p, &mut *w, 0)
+        .expect("face_up 0")
+        .expect("entry 0");
+    let up_noncreature = chars::face_up(&*g, &mut *d, &p, &mut *w, 1)
+        .expect("face_up 1")
+        .expect("entry 1");
+    let allocs = armed.disarm();
+    assert_ne!(
+        up_creature.flags & chars::ch_flag::LOST_ALL,
+        0,
+        "face-up creature loses all abilities"
+    );
+    assert_eq!(
+        up_noncreature.flags & chars::ch_flag::LOST_ALL,
+        0,
+        "face-up noncreature keeps its abilities"
+    );
+    assert_eq!(chars::types(&up_noncreature), ENCHANTMENT);
+    assert_eq!(Snapshot::of(&d), before, "face_up wrote no committed byte");
+    assert_eq!(allocs, 0, "face_up allocated");
 }
 
 /// The committed regions and the target's entry, compared field for field.
