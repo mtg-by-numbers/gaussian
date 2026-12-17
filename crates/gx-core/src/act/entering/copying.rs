@@ -588,11 +588,7 @@ where
     }
     let seat = super::entry_seat(g, pcx.prog, si, &mv);
     let mut acc: grant::Counters = [(0, 0); grant::KINDS];
-    (at, _) = own::apply_own(g, d, pcx, rows, &mut acc, (mi, at, si, me, &mv, &e))?;
-    if let Some(c) = e.counted() {
-        let n = super::counted_amount(g, d, pcx, c, (si, &mv))?;
-        grant::add_counter(&mut acc, e.counters[0].0, n)?;
-    }
+    (at, _) = own::apply_own(g, d, pcx, rows, &mut acc, (mi, at, si, me, &mv, &e), false)?;
     at = copy_grants(g, d, pcx, rows, (&mv, si, me, at), (&mut acc, &e))?;
     for (id, n) in acc {
         if n == 0 {

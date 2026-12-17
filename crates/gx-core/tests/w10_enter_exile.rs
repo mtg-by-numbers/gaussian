@@ -12,8 +12,9 @@ include!("w10_enter_support/world.rs");
 // ---- 614.12, 122.6: a redirected entry puts no counters (issue #693) ----
 
 /// "Stub May Exile Entering" (`stub::MAY_EXILE_ENTERING`): "if a creature
-/// would enter, exile it instead" (optional; choice 0 applies it, 1
-/// declines).
+/// would enter, exile it instead" (optional; beside `GRUB`'s own entry
+/// candidate under CR 616.1e, choice 0 applies exile, 1 applies `GRUB`'s own
+/// entry, and 2 declines exile).
 fn exile_holder(w: &mut W, d0: &Decision) -> u8 {
     let holder = (d0.seat + 2) % 4;
     w.put(stub::MAY_EXILE_ENTERING, holder, zone::battlefield(n4::N));
@@ -79,7 +80,7 @@ fn a_creature_exiled_instead_of_entering_gets_no_counters() {
 /// with its two counters, as before.
 #[test]
 fn a_declined_exile_leaves_the_entry_counters_alone() {
-    let (mut w, grub, at) = cast_grub_under_exile(1);
+    let (mut w, grub, at) = cast_grub_under_exile(2);
     assert!(w.on_battlefield(grub.slot));
     assert_eq!(w.counter_rows(at).len(), 1);
     assert_eq!(plus_ones(&w, grub.slot), 2);

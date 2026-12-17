@@ -39,6 +39,18 @@ pub fn choices<G: EmitStore>(g: &mut G, f: FrameRef) -> Bits {
     cand_of(g, f)
 }
 
+/// Whether the open `Replace` frame `f` also offers the entering object's own
+/// entry ([`repl::OWN_ENTRY`], CR 614.1c, 616.1e).
+pub fn has_own_cand<G: EmitStore>(g: &mut G, f: FrameRef) -> bool {
+    let r = g.regions();
+    let o = Off::at(G::SLOTS);
+    let at = f.at as usize + o.chosen();
+    r.frames
+        .get(at..at + 2)
+        .and_then(|b| b.try_into().ok())
+        .is_some_and(|b| u16::from_le_bytes(b) & super::OWN_CAND != 0)
+}
+
 /// The legal list in canonical (strictly ascending) order:
 /// 1. `CHOOSE | i` for each candidate that applies without an amount split,
 /// 2. `CHOOSE | (DECLINE | i)` for each optional candidate or contested shield
@@ -96,6 +108,9 @@ fn enumerate_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<(), StepError> {
     let ch = cx.env.derive.prog.has_chance_rows() && is_chance(cx.g, f);
     if !ch && !push_all_apply(cand, sink) {
+        return Ok(());
+    }
+    if !ch && has_own_cand(cx.g, f) && !sink.push(code(class::CHOOSE, u32::from(repl::OWN_ENTRY))) {
         return Ok(());
     }
     // A view-pool stall reaches `step`/`apply` counted, never a truncated list (D5).
@@ -189,6 +204,9 @@ fn enumerate_shielded_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
             return Ok(());
         }
     }
+    if has_own_cand(cx.g, f) && !sink.push(code(class::CHOOSE, u32::from(repl::OWN_ENTRY))) {
+        return Ok(());
+    }
     if !push_declines(declines, sink) {
         return Ok(());
     }
@@ -239,6 +257,17 @@ pub(super) fn check_entry<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     f: FrameRef,
     chosen: Chosen,
 ) -> Result<(), act::ActError> {
+    if chosen.entry == repl::OWN_ENTRY {
+        if !has_own_cand(cx.g, f) {
+            return Err(act::ActError::Frame(StepError::OutOfRange));
+        }
+        if chosen.amount != 0 {
+            return Err(act::ActError::Replace(ReplError::NotCandidate(
+                chosen.entry,
+            )));
+        }
+        return Ok(());
+    }
     let i = usize::from(chosen.entry & !DECLINE);
     if !repl_index::has(&cand_of(cx.g, f), i) {
         return Err(act::ActError::Frame(StepError::OutOfRange));

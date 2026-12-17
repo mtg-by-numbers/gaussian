@@ -68,6 +68,12 @@ const _: () = assert!(
 /// row's applied set without running its routine.
 pub const DECLINE: u16 = 0x8000;
 
+/// Virtual entry index for an entering permanent's own enters-tapped /
+/// enters-with-counters replacement (`Program::entry`, CR 614.1c, 614.12,
+/// 616.1e) when another replacement also applies to its `ZoneMove` onto the
+/// battlefield. Above `0..MAX_E` and below [`DECLINE`].
+pub const OWN_ENTRY: u16 = repl_index::MAX_E as u16;
+
 /// A decider's answer for a row: the entry index (with optional [`DECLINE`]
 /// bit) and, for a contested finite shield, the amount to prevent (`0` = as
 /// much as the shield can, for every non-split candidate; CR 615.7).
@@ -91,6 +97,10 @@ pub mod result {
     pub const PREVENTED: u8 = 8;
     /// Internal flag: staged batch contains a `PatchAdd` row (cleared on `Phase1::Done`).
     pub(crate) const HAS_PATCH: u8 = 0x80;
+    /// Internal flag: entering permanent own modifiers deferred to phase 1 (cleared on `Phase1::Done`).
+    pub(crate) const OWN_DEFERRED: u8 = 0x40;
+    /// Internal flag: `cursor` already applied its deferred own entry (cleared on advance / `Phase1::Done`).
+    pub(crate) const OWN_APPLIED: u8 = 0x20;
 }
 
 /// A self-replacement of the proposing effect (CR 614.15): `routine` runs on
@@ -505,6 +515,8 @@ pub enum Phase1 {
         cursor: usize,
         /// The earliest-class candidates.
         cand: Bits,
+        /// Whether [`OWN_ENTRY`] is also a candidate (CR 614.1c, 616.1e).
+        own_cand: bool,
         /// Who chooses.
         decider: u8,
     },

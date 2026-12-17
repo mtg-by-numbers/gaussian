@@ -630,7 +630,7 @@ fn project_entry<B: ?Sized>(
 /// Fast gate: pulls `ce` and calls [`loses_abilities`] only when
 /// `head::special::REMOVE_ALL` is set (CR 614.12).
 #[inline]
-pub(super) fn check<G: EmitStore + Source>(
+pub(super) fn check<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -653,7 +653,7 @@ where
 /// `ZoneMove` `ev`, after projecting existing Layer 2/4/5/6 effects (CR 614.12).
 #[cold]
 #[inline(never)]
-pub(super) fn loses_abilities<G: EmitStore + Source>(
+pub(super) fn loses_abilities<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -678,7 +678,7 @@ pub(super) struct Projected {
 /// on the battlefield after the existing Layer 2..=6 continuous effects, and
 /// whether a layer-6 `RemoveAll` applies to it (CR 614.12, 701.7b, 613.1).
 /// `None` for a face-down profile or an out-of-range slot.
-pub(super) fn project<G: EmitStore + Source>(
+pub(super) fn project<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,

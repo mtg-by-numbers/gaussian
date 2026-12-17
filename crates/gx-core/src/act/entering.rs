@@ -96,7 +96,7 @@ mod spell_fact;
 pub(crate) mod stamps;
 pub(crate) mod turn;
 
-pub(crate) use own::create_owner;
+pub(crate) use own::{apply_deferred_own, create_owner, deferred_own_ready};
 use spell_entry::is_spell_entry;
 
 /// What [`any`] saw in a single pass over a proposed batch.
@@ -162,7 +162,7 @@ fn made_ref(ev: &Event) -> u32 {
 /// Engine point `face-down-keeps-front-entry` (CR 708.3): wrong, a card put in
 /// face down still meets the entry of its hidden front face.
 #[cold]
-fn face_down_entry_kept() -> bool {
+pub(super) fn face_down_entry_kept() -> bool {
     gx_state::mutant::on("face-down-keeps-front-entry")
 }
 
@@ -203,7 +203,7 @@ fn enter_face_of(ev: &Event, s: &Slot) -> u8 {
 /// slot `si`'s pre-move incarnation when `ev` is `Cause::Create` (whose `a`
 /// high half carries the card id rather than an incarnation).
 #[inline]
-fn made_ref_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, si: usize) -> u32 {
+pub(super) fn made_ref_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, si: usize) -> u32 {
     let from = ObjRef::from_u32(ev.a);
     let inc = if ev.cause == Cause::Create as u8 {
         g.regions().slots.get(si).map_or(0, |s| s.incarnation)
@@ -485,7 +485,7 @@ where
 /// the stack, the creator of a `Cause::Create` token. Saturates at `u16::MAX`.
 #[cold]
 #[inline(never)]
-fn counted_amount<G: EmitStore + Source>(
+pub(super) fn counted_amount<G: EmitStore + Source + ?Sized>(
     g: &mut G,
     d: &mut G::Derived,
     pcx: &mut PullCx<'_>,
@@ -565,19 +565,20 @@ pub(super) fn insert_counter(
 /// folds — the resolving spell's controller from the stack, the creator for a
 /// `Cause::Create` token, else the card's owner (CR 110.2a, 608.3, 707.2).
 #[inline]
-fn entry_seat<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, si: usize, ev: &Event) -> u8 {
+pub(super) fn entry_seat<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    si: usize,
+    ev: &Event,
+) -> u8 {
     if ev.cause == Cause::Create as u8 {
         let ctl = create_owner(ev);
         return prog.entry_counter_seat(ctl, ctl);
     }
     let r = g.regions();
     let (ctl, owner) = r.slots.get(si).map_or((0, 0), |s| {
-        let ctl = if s.zone == zone::stack(r.n) {
-            s.controller()
-        } else {
-            s.owner()
-        };
-        (ctl, s.owner())
+        let stack = s.zone == zone::stack(r.n);
+        (if stack { s.controller() } else { s.owner() }, s.owner())
     });
     prog.entry_counter_seat(ctl, owner)
 }
@@ -598,6 +599,7 @@ where
     G::Derived: Buffer,
 {
     let has_entries = pcx.prog.has_entries() || pcx.prog.has_turn_entries();
+    let defer = has_entries && own::defer_own_entries(g, d, pcx)?;
     let mut granters = if has_grants {
         Some(grant::Granters::read(g, d, pcx)?)
     } else {
@@ -638,12 +640,9 @@ where
         let mut acc: grant::Counters = [(0, 0); grant::KINDS];
         if let Some(e) = own_entry {
             let chose;
-            (at, chose) = own::apply_own(g, d, pcx, rows, &mut acc, (i, at, si, me, &ev, &e))?;
+            (at, chose) =
+                own::apply_own(g, d, pcx, rows, &mut acc, (i, at, si, me, &ev, &e), defer)?;
             choosing |= chose;
-            if let Some(c) = e.counted() {
-                let n = counted_amount(g, d, pcx, c, (si, &ev))?;
-                grant::add_counter(&mut acc, e.counters[0].0, n)?;
-            }
         }
         if let Some(gs) = granters.as_mut() {
             let k = (si, mf, me, at, down, own_entry);

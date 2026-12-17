@@ -217,6 +217,7 @@ fn unearth_with_other_replacement_poses_cr616_choice() {
             cursor: 0,
             cand,
             decider,
+            ..
         } => (cand, decider),
         other => panic!("expected Phase1::Choose for unearth + class::OTHER, got {other:?}"),
     };
@@ -303,6 +304,7 @@ fn unearth_with_commander_903_9b_poses_cr616_choice() {
             cursor: 0,
             cand,
             decider: 0,
+            ..
         } => cand,
         other => panic!("expected Phase1::Choose for unearth + commander 903.9b, got {other:?}"),
     };

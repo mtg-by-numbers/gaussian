@@ -39,6 +39,7 @@ impl<P: Program> CanonSession<'_, P> {
         };
         let cand = replace::choices(self.g, f);
         let commander = repl_index::count(&cand) == 1
+            && !replace::has_own_cand(self.g, f)
             && repl_index::first(&cand).is_some_and(|i| {
                 repl_index::pull(&*self.g, &mut *self.d, self.book, &mut *self.x)
                     .is_ok_and(|idx| repl_index::commander::owner_decides(&idx.entry(i)))
@@ -94,28 +95,7 @@ impl<P: Program> CanonSession<'_, P> {
             return None;
         }
         let mut entries = [None; 64];
-        if let Ok(idx) = repl_index::pull(&*self.g, &mut *self.d, self.book, &mut *self.x) {
-            for ((e, dec), &c) in entries.iter_mut().zip(&mut decline).zip(codes) {
-                let Action::Choose { n } = decode(c) else {
-                    continue;
-                };
-                if n > u32::from(u16::MAX) {
-                    continue;
-                }
-                let raw = n as u16;
-                let entry = idx.entry(usize::from(raw & !DECLINE));
-                if raw & DECLINE != 0 {
-                    // Only an optional effect's decline has a canonical form;
-                    // a contested one-use shield's decline (CR 615.7) stops.
-                    if entry.flags() & repl_flags::OPTIONAL != 0 {
-                        *dec = true;
-                        *e = Some(entry);
-                    }
-                } else {
-                    *e = Some(entry);
-                }
-            }
-        }
+        self.decode_order_codes(f, codes, &mut entries, &mut decline, &mut sources);
         for (((s, r), &dec), e) in sources
             .iter_mut()
             .zip(&mut regen)
@@ -147,7 +127,7 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "replacement order: no source");
                 return None;
             }
-            if entry.is_some_and(|e| e.flags() & repl_flags::OPTIONAL == 0) {
+            if entry.is_none_or(|e| e.flags() & repl_flags::OPTIONAL == 0) {
                 all_optional = false;
             }
             let Some((a, owner)) = self.refs.ref_and_owner_of_objref(self.g, src) else {
@@ -179,6 +159,46 @@ impl<P: Program> CanonSession<'_, P> {
             });
         }
         Some(())
+    }
+
+    /// Decodes each `Replace` legal code into its `repl_index` entry, optional
+    /// decline flag, or entering-object source (`OWN_ENTRY`, CR 614.1c, 616.1e).
+    fn decode_order_codes(
+        &mut self,
+        f: gx_core::control::FrameRef,
+        codes: &[u32],
+        entries: &mut [Option<ReplEntry>],
+        decline: &mut [bool],
+        sources: &mut [ObjRef],
+    ) {
+        let cursor_ev = replace::cursor_event(self.g, f);
+        let Ok(idx) = repl_index::pull(&*self.g, &mut *self.d, self.book, &mut *self.x) else {
+            return;
+        };
+        for (((e, dec), s), &c) in entries.iter_mut().zip(decline).zip(sources).zip(codes) {
+            let Action::Choose { n } = decode(c) else {
+                continue;
+            };
+            let Ok(raw) = u16::try_from(n) else {
+                continue;
+            };
+            if raw == gx_core::replace::OWN_ENTRY {
+                if let Some(ev) = cursor_ev
+                    && ev.cause != gx_state::zone::Cause::Create as u8
+                {
+                    *s = ObjRef::from_u32(ev.a);
+                }
+                continue;
+            }
+            let entry = idx.entry(usize::from(raw & !DECLINE));
+            if raw & DECLINE != 0 {
+                if entry.flags() & repl_flags::OPTIONAL != 0 {
+                    (*dec, *e) = (true, Some(entry));
+                }
+            } else {
+                *e = Some(entry);
+            }
+        }
     }
 
     /// Applies `DONE` on a `REPLACE` decision (CR 614.1): declines every
