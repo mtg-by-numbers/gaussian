@@ -6,12 +6,12 @@
 
 gx_alloc::install!();
 
-use gx_compile::layout::types::ARTIFACT;
+use gx_compile::layout::types::{ARTIFACT, CREATURE, LAND};
 use gx_core::control::activate;
 use gx_core::control::game::{self, Setup};
 use gx_core::control::{Ctx, Env, StoreRng};
 use gx_core::legal::{Sink, class, code};
-use gx_prog::filter::{Atom, Clause, Filter, atom, cmp};
+use gx_prog::filter::{Atom, Clause, Filter, SUBTYPE_CELLS, Subtypes, atom, cmp};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Leg, Pips, Spell, Timing, leg};
 use gx_state::event::emit::mana;
@@ -40,12 +40,33 @@ const WEIGHT: u16 = 4;
 /// A non-artifact permanent with `{T}`: add `{1}` — a mana source, so the
 /// potential can outgrow the pool.
 const STONE: u16 = 5;
+/// A land whose `{5}, {T}` ability costs `{1}` less for each creature with
+/// subtype `VAMPIRE` its activator controls.
+const MANOR: u16 = 6;
+/// A creature with subtype `VAMPIRE`.
+const VAMP_CARD: u16 = 7;
+
+const VAMPIRE: u16 = 1;
 
 const R_ENGINE: u16 = 100;
 const R_WEIGHT: u16 = 101;
 const R_STONE: u16 = 102;
+const R_MANOR: u16 = 103;
 
 const DECK: [u16; 20] = [FILLER; 20];
+
+/// Permanents with subtype `VAMPIRE`, as `gx-compile` lowers `Filter::Subtype`.
+fn vampire_filter() -> Filter {
+    let mut f = Filter::ANY;
+    f.atoms[0] = Atom {
+        kind: atom::SUBTYPE,
+        cmp: cmp::EQ,
+        value: VAMPIRE as i16,
+        clauses: 1,
+    };
+    f.atoms_n = 1;
+    f.with_reads()
+}
 
 /// Artifacts other than the source: the `SOURCE` atom (`NE`) and the card
 /// type, as the compile step lowers "another artifact".
@@ -71,6 +92,7 @@ fn other_artifact() -> Filter {
 struct Book {
     ops: [Op; 3],
     legs: [Leg; 1],
+    manor_legs: [Leg; 1],
     stone: [Op; 3],
 }
 
@@ -86,6 +108,11 @@ impl Book {
                 kind: leg::REDUCE_EACH,
                 n: 1,
                 filter: other_artifact(),
+            }],
+            manor_legs: [Leg {
+                kind: leg::REDUCE_EACH,
+                n: 1,
+                filter: vampire_filter(),
             }],
             stone,
         }
@@ -158,19 +185,50 @@ impl Book {
             zone: 0,
         }
     }
+    /// `{5}, {T}` reduced by `{1}` for each permanent with subtype `VAMPIRE`
+    /// the activator controls (CR 601.2f, 118.7, 602.2b).
+    fn manor(&self) -> Ability<'_> {
+        let mut cost: Pips = [0; 8];
+        cost[gx_prog::spell::GENERIC] = 5;
+        Ability {
+            any_player: false,
+            cost,
+            tap: true,
+            mana: false,
+            effect: Spell {
+                ops: &self.ops,
+                consts: &[],
+                timing: Timing::Instant,
+                routine: R_MANOR,
+                regs: 1,
+                ..Spell::EMPTY
+            },
+            costs: &self.manor_legs,
+            identity: 0,
+            zone: 0,
+        }
+    }
 }
 
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
-        let types = if matches!(card, ENGINE | GEAR | WEIGHT) {
-            ARTIFACT
-        } else {
-            0
+        let types = match card {
+            ENGINE | GEAR | WEIGHT => ARTIFACT,
+            MANOR => LAND,
+            VAMP_CARD => CREATURE,
+            _ => 0,
         };
         Face {
             types,
             ..Face::default()
         }
+    }
+    fn subtypes(&self, card: u16, _: u8) -> Subtypes {
+        let mut out = [0u16; SUBTYPE_CELLS];
+        if card == VAMP_CARD {
+            out[0] = VAMPIRE;
+        }
+        out
     }
     fn statics(&self, _: u16, _: u8) -> &[Static] {
         &[]
@@ -186,6 +244,7 @@ impl Program for Book {
             ENGINE if i == 0 => Some(self.engine()),
             WEIGHT if i == 0 => Some(self.unpayable()),
             STONE if i == 0 => Some(self.source()),
+            MANOR if i == 0 => Some(self.manor()),
             _ => None,
         }
     }
@@ -194,6 +253,7 @@ impl Program for Book {
             R_ENGINE => Some(self.engine()),
             R_WEIGHT => Some(self.unpayable()),
             R_STONE => Some(self.source()),
+            R_MANOR => Some(self.manor()),
             _ => None,
         }
     }
@@ -379,5 +439,26 @@ fn a_reduction_survives_the_listings_cached_potential() {
     assert!(
         listed.contains(&code(class::ACTIVATE, activate::operand(engine.slot, 0))),
         "three other artifacts take all three generic off, which two sources pay"
+    );
+}
+
+/// CR 601.2f, 118.7, 602.2b: a `{5}, {T}` activation reduced by `{1}` for
+/// each permanent with a creature subtype the activator controls is not
+/// offered with `{4}` when only an opponent controls that subtype, and is
+/// offered with `{4}` once the activator controls one.
+#[test]
+fn a_subtype_reduction_lowers_the_locked_activation_cost() {
+    let mut w = World::new();
+    let manor = w.put(0, MANOR);
+    w.put(1, VAMP_CARD);
+    w.add_generic(0, 4);
+    assert!(
+        !w.offered(0, manor, 0),
+        "an opponent's creature of the subtype does not reduce the cost"
+    );
+    w.put(0, VAMP_CARD);
+    assert!(
+        w.offered(0, manor, 0),
+        "one controlled creature of the subtype lowers {{5}} to {{4}}"
     );
 }
