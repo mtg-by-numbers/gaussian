@@ -159,7 +159,7 @@ fn valid_cost(cost: &str) -> bool {
     }
 }
 
-fn valid_pool(pool: &str) -> bool {
+pub(super) fn valid_pool(pool: &str) -> bool {
     !pool.is_empty()
         && pool.split(',').all(|group| match group.strip_prefix('r') {
             Some(counts) => is_hex(counts, 6),
