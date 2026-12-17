@@ -255,7 +255,8 @@ pub(crate) struct Text<'s> {
     /// first effect so a read after it moves uses the stale reference the
     /// `Resolve` frame holds (CR 608.2h); [`NO_COPY`] for a target the body
     /// reads no information about or never moves.
-    pub(super) copies: [u8; 8],
+    /// Slots `8..16` hold the controller of target `i - 8` read at the start (CR 608.2c).
+    pub(super) copies: [u8; 16],
     /// The lines emitted before the body's first effect (the target copies):
     /// an `Intervening` is first only at this pc (CR 603.4).
     prologue: usize,
@@ -645,7 +646,7 @@ fn new_text<'s>(
         batch_zone_skip: Vec::new(),
         batch_seats: Vec::new(),
         after_batch: Vec::new(),
-        copies: [NO_COPY; 8],
+        copies: [NO_COPY; 16],
         prologue: 0,
         pre_counts: Default::default(),
         token_dest: None,
@@ -685,17 +686,7 @@ fn compile_at(
     follow::check_late(b)?;
     reflexive::check(&b.effects)?;
     word::gather(&mut t);
-    let info = targets::info_mask(b) & targets::moved_mask(b);
-    if info & targets::info_after_return_mask(b) != 0 {
-        return Err("compile:target read after return".into());
-    }
-    for i in 0..8u8 {
-        if info & (1 << i) != 0 {
-            let k = t.reg()?;
-            t.lines.push(format!("LOAD r{k}, r{i}"));
-            t.copies[usize::from(i)] = k;
-        }
-    }
+    t.snapshot_targets(b)?;
     resolved::prologue(b, &mut t)?;
     value::prologue(b, &mut c, &mut t)?;
     t.prologue = t.lines.len();
