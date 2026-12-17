@@ -454,7 +454,11 @@ impl<P: Program> CanonSession<'_, P> {
         let res = overlay_controllers(self.g, self.d, self.x, self.book, &mut proj);
         self.sync_proj = proj;
         match res {
-            Ok(()) => self.out.sync_from(self.k, &self.sync_proj),
+            Ok(()) => {
+                let hash = self.out.sync_from(self.k, &self.sync_proj);
+                self.emit_pools();
+                hash
+            }
             Err(err) => {
                 self.stop_view_err(err);
                 0

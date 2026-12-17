@@ -1963,6 +1963,22 @@ fn projection_record_is_side_data_in_canons_layout() {
     assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "not in the rolling digest");
 }
 
+/// #6039: the verbose `Y` record is gaussian's `PoolRec` line (one pool field per seat), side data outside the rolling
+/// digest; nothing without the verbose flag.
+#[test]
+fn pool_record_is_side_data_in_gaussians_encoding() {
+    let mut quiet = Session::new(PolicyName::Fixed, 3, 42, 2, false);
+    quiet.pools("000000\t010000");
+    assert!(quiet.lines.is_empty(), "off without the verbose flag");
+    let mut s = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    s.k = 12;
+    s.pools("000000\t010000");
+    assert_eq!(s.lines, "Y\t3\t12\t000000\t010000\n");
+    let mut bare = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    bare.k = 12;
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "not in the rolling digest");
+}
+
 /// CR 702.22j, 510.1c: an attacker blocked by creatures including one with banding has the defending
 /// player divide its combat damage as `DIVISION`, one `ASSIGN` per point, options ascending ref with
 /// owner flags and no lethal floor; a trampler offers the defender only once every blocker holds lethal.
