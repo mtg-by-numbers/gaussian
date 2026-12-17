@@ -28,6 +28,7 @@ use gx_core::control::{Decision, FrameKind, Outcome, StepError, Topic, frame_at}
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::trace::{PayRec, write_pay};
 use gx_state::event::{EmitStore, mana as unit};
+use gx_state::zone;
 use gx_view::ce::part::Program;
 
 // The step kinds, the step cap and the type count are the follower's too
@@ -505,6 +506,44 @@ impl<P: Program> CanonSession<'_, P> {
             push_pool(&mut line, &pool);
         }
         self.out.pools(self.k, &line);
+    }
+
+    /// Emits the `L` record (`--trace-verbose`): each seat's hand refs (sorted)
+    /// and library refs (top first), `hand;library`, so a divergence can name a
+    /// hidden-zone difference. Side data: never in the rolling digest.
+    pub(super) fn emit_zones(&mut self) {
+        if !self.out.verbose {
+            return;
+        }
+        let mut line = String::new();
+        for seat in 0..self.seats {
+            if seat > 0 {
+                line.push('\t');
+            }
+            let (hand, lib) = {
+                let r = EmitStore::regions(self.g);
+                let seg = |z| zone::segment(r.order, r.zones, r.index, z).to_vec();
+                (seg(zone::hand(seat)), seg(zone::library(seat)))
+            };
+            let mut refs = |slots: Vec<u16>| -> Vec<u16> {
+                slots
+                    .into_iter()
+                    .filter_map(|s| self.refs.ref_of(self.g, s))
+                    .collect()
+            };
+            let mut hand = refs(hand);
+            hand.sort_unstable();
+            let lib = refs(lib);
+            for (i, list) in [hand, lib].iter().enumerate() {
+                if i > 0 {
+                    line.push(';');
+                }
+                for (j, r) in list.iter().enumerate() {
+                    let _ = write!(line, "{}{r:x}", if j > 0 { "," } else { "" });
+                }
+            }
+        }
+        self.out.zones(self.k, &line);
     }
 
     /// Opens the payment log for the mana window posed by `d` (design 2: every
