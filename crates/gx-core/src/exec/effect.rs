@@ -45,6 +45,7 @@ use gx_view::derive::Source;
 
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing};
 
+mod arrival;
 mod full_records;
 mod full_sets;
 mod guard;
@@ -568,7 +569,8 @@ impl Exec<'_> {
         if set == 0 && !live_scope && !suspect && !ring && dur_kind == dur::INDEFINITE {
             self.end_superseded(g, &rec, pc)?;
         }
-        self.stage_record(g, rec, set, pc)
+        self.stage_record(g, rec, set, pc)?;
+        self.drop_arrival_triggers(g, (rid, part, set), pc)
     }
 
     /// Ends the live record `rec` makes again (CR 613.7, 613.8c, 611.2a;

@@ -42,12 +42,20 @@ group! {
     /// A rule a creature was granted ("can't be blocked") outlives a later
     /// "loses all abilities" (wrong, CR 613.1f, 613.7, 113.10).
     GrantedRuleSurvivesLoss,
+    /// A permanent put onto the battlefield with an effect that takes all its
+    /// abilities keeps the enters triggers its printed abilities pended (wrong,
+    /// CR 603.6a, 613.1f, 614.12).
+    ArrivalNoAbilitiesKeepsEnterTriggers,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[(M::TapIgnoresTappedState, "tap-ignores-tapped-state"),
     (M::FaceDownSourceTriggers, "face-down-source-triggers"),
     (M::GrantedRuleSurvivesLoss, "granted-rule-survives-loss"),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterTriggers,
+        "arrival-no-abilities-keeps-enter-triggers",
+    ),
     (M::SharedLimitCountsEachEvent, "shared-limit-counts-each-event"),
     (
         M::TriggerModeListedWithoutTarget,
@@ -114,6 +122,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.1b"],
         &["a-granted-unblockable-rule-ends-with-a-later-loss-of-all-abilities"],
     ),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterTriggers,
+        &["611.3c"],
+        &["a-creature-returned-with-no-abilities-does-not-trigger-its-enters-ability"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -131,6 +144,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SharedLimitCountsEachEvent, "gx-core::trigger::group"),
     (M::GrantedSelfRuleDropped, "gx-front::lower::grant"),
     (M::GrantedRuleSurvivesLoss, "gx-view::chars"),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterTriggers,
+        "gx-core::exec::effect",
+    ),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is
