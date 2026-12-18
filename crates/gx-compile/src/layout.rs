@@ -12,13 +12,6 @@
 //! word is left to the caller as (type, amount) (`gx-state::event::mana`
 //! is outside this crate's graph edge).
 //!
-//! What the engine cannot run refuses the card with an `engine:` kind:
-//! targets of activated abilities (`gx-core::control::activate` lists only
-//! target-free abilities), cost parts other than mana and `{T}` (the
-//! `Activate` frame pays only those: `{Q}`, sacrifice, discard, life and
-//! counter removal refuse by part), `{X}` in an activated cost, and the
-//! sorcery-speed and once-each-turn limits (CR 602.5b, 602.5d).
-//!
 //! Design: [11-copy-faces.md](../../../docs/hld/11-copy-faces.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::ability::Ability;
@@ -119,6 +112,8 @@ pub struct AbilityRow {
     pub mode_targets: Vec<u8>,
     /// Its target-count mask: words an announced X bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Its run word (`Program::run_word`, CR 601.2c, 107.3): 0 for none, else 1 + the entry of its targets run where the picks start.
+    pub run_word: u8,
     /// Its target-total caps (CR 601.2c; [`upto::totals`], `Program::target_totals`).
     pub totals: Vec<spell::TargetTotal>,
     /// Its target count read from the game (`Program::trigger_count`).
@@ -369,6 +364,8 @@ pub struct Row {
     pub up_to: u16,
     /// Its spell's target-count mask: words an announced X bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Its spell's run word (`Program::run_word`, CR 601.2c, 107.3): 0 for none, else 1 + the entry of its targets run where the picks start.
+    pub run_word: u8,
     /// Its spell's target-total caps (CR 601.2c; [`upto::totals`], `Program::target_totals`).
     pub totals: Vec<spell::TargetTotal>,
     /// Its spell's target count read from the game (`Program::trigger_count`).

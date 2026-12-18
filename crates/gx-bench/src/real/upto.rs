@@ -42,6 +42,22 @@ pub fn counts_of(rows: &[Row], routine: u16) -> u16 {
     mask.unwrap_or(0)
 }
 
+/// The run word of the spell or activated ability whose routine is `routine` among `rows`
+/// (`Program::run_word`; CR 601.2c, 107.3): 0 for a trigger or any other routine.
+pub fn run_word_of(rows: &[Row], routine: u16) -> u8 {
+    let row = |card: u16| rows.get(usize::from(card).checked_sub(1)?);
+    let at = if routine >= TRIGGERS {
+        None
+    } else if let Some(k) = routine.checked_sub(ABILITIES) {
+        row(k / 8).and_then(|r| r.abilities.get(usize::from(k % 8)).map(|a| a.run_word))
+    } else if routine < statics::BASE {
+        row(routine).map(|r| r.run_word)
+    } else {
+        None
+    };
+    at.unwrap_or(0)
+}
+
 /// The target-total caps of the spell, activated ability or trigger whose
 /// routine is `routine` among `rows` (`Program::target_totals`; CR 601.2c).
 pub fn totals_of(rows: &[Row], routine: u16) -> &[gx_prog::spell::TargetTotal] {
@@ -93,6 +109,9 @@ macro_rules! count_methods {
         }
         fn target_counts(&$s, r: u16) -> u16 {
             $crate::real::upto::counts_of(&$s.rows, r)
+        }
+        fn run_word(&$s, r: u16) -> u8 {
+            $crate::real::upto::run_word_of(&$s.rows, r)
         }
         fn target_totals(&$s, r: u16) -> &[gx_prog::spell::TargetTotal] {
             $crate::real::upto::totals_of(&$s.rows, r)

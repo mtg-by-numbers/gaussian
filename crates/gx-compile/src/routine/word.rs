@@ -21,6 +21,11 @@
 //! | any other `Move(word, d)` a later instruction reads as the cards moved | `MOVE_SET sK, #zone, #cause` on the word's own set, recorded for the read (CR 608.2c); only when one effect reads the word |
 //! | `SkipNextUntap(word)` | the loop of the other word effects (CR 502.3, 611.2a) |
 //!
+//! The picks of an X-bounded word (`ObjSet::RunWord`, CR 601.2c, 107.3, 608.2b; design
+//! 05 "X-bounded target word past eight places") are one more word: its set is `RUN_WORD sK, #n`
+//! (the picks run after the body's `n` places) and its loop register is the register of the word's
+//! own place (the body's first `TargetCount::start`), so the picks past eight places are read as a set.
+//!
 //! A shuffled-in `Move` of a word of the controller's own cards loops the move
 //! to the library top and shuffles once after `BATCH_CLOSE` (exec `NeedsFlush`).
 //!
@@ -46,6 +51,30 @@ pub(super) struct Plan {
     pub(super) words: Vec<Vec<u8>>,
     /// Whether exactly one effect reads the word at the top of the body.
     pub(super) once: Vec<bool>,
+    /// The run word's place register and the entry of the targets run its picks start at
+    /// (`ObjSet::RunWord`); its word is the one-entry `[place]`.
+    pub(super) run: Option<(u8, u8)>,
+}
+
+/// The run word of body `b`: its place's register and the first entry of its picks.
+fn run_of(b: &Body) -> Option<(u8, u8)> {
+    let c = b.counts.first()?;
+    Some((c.start, u8::try_from(b.targets.len()).ok()?))
+}
+
+/// The entry of `b`'s targets run where its run word's picks start, plus one (`Program::run_word`);
+/// 0 when no effect of `b` reads a run word.
+pub fn run_index(b: &Body) -> u8 {
+    let has = plan(b).is_some_and(|p| p.run.is_some() && p.words.iter().any(|w| w.len() == 1));
+    run_of(b).filter(|_| has).map_or(0, |(_, at)| at + 1)
+}
+
+/// The word `s` names: a union of targets, or the run word whose place is `run`.
+fn word_of(s: &ObjSet, run: Option<(u8, u8)>) -> Option<Vec<u8>> {
+    match (s, run) {
+        (ObjSet::RunWord, Some((place, _))) => Some(vec![place]),
+        _ => union_of(s),
+    }
 }
 
 /// The set an effect acts on, when it is one a word may be read by.
@@ -140,6 +169,9 @@ fn union_of(s: &ObjSet) -> Option<Vec<u8>> {
 
 /// The text of `word` as a set in the body's debug form.
 fn needle(word: &[u8]) -> String {
+    if word.len() == 1 {
+        return format!("{:?}", ObjSet::RunWord);
+    }
     let arms = word
         .iter()
         .map(|&i| ObjSet::One(ObjRef::Target(i)))
@@ -264,9 +296,10 @@ pub(super) fn plan(b: &Body) -> Option<Plan> {
     let mut rest = b.clone();
     let mut words: Vec<Vec<u8>> = Vec::new();
     let mut top = Vec::new();
+    let run = run_of(b);
     for e in effects_mut(&mut rest.effects) {
         if let Some(s) = set_of(e)
-            && let Some(w) = union_of(s)
+            && let Some(w) = word_of(s, run)
         {
             *s = ObjSet::Union(Vec::new());
             top.push(w.clone());
@@ -292,6 +325,7 @@ pub(super) fn plan(b: &Body) -> Option<Plan> {
         base: targets::used(&rest).max(loops),
         words,
         once,
+        run,
     })
 }
 
@@ -300,6 +334,13 @@ pub(super) fn plan(b: &Body) -> Option<Plan> {
 pub(super) fn gather(t: &mut Text<'_>) {
     let words = t.words().to_vec();
     for (k, w) in words.iter().enumerate() {
+        if let [_] = w.as_slice()
+            && let Some((_, at)) = t.word.as_ref().and_then(|p| p.run)
+        {
+            // CR 601.2c, 608.2b: the live picks among the X entries from `at`.
+            t.lines.push(format!("RUN_WORD s@W{k}@, #{at}"));
+            continue;
+        }
         t.lines.push(format!("SET_OP s@W{k}@, s@W{k}@, #0"));
         for i in w {
             t.lines.push(format!("SET_ADD s@W{k}@, r{i}, #0"));
@@ -314,7 +355,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Option<Res
     }
     let mut arm = e.clone();
     let s = set_of(&mut arm)?;
-    let w = union_of(s)?;
+    let w = word_of(s, t.word.as_ref().and_then(|p| p.run))?;
     let k = t.words().iter().position(|x| *x == w)?;
     let first = w[0];
     *s = ObjSet::One(ObjRef::Target(first));
