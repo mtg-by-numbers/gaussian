@@ -47,6 +47,7 @@ files! {
     seed_u64 = "seed_u64.rs",
     session = "session.rs",
     session_life = "session_life.rs",
+    shadow_belief = "shadow_belief.rs",
     shadow_bridge_fixes = "shadow_bridge_fixes.rs",
     shadow_bridge_upstream = "shadow_bridge_upstream.rs",
     shadow_choice_eval = "shadow_choice_eval.rs",

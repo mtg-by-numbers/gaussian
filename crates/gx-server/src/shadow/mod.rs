@@ -8,6 +8,7 @@ mod mana_bridge;
 pub mod map;
 pub mod multidet;
 pub mod prog;
+pub mod redeal;
 pub mod search;
 pub mod stage;
 
@@ -15,6 +16,7 @@ pub use prog::{
     CombatPlan, DynProg, ShadowCatalog, ShadowConfig, ShadowProgram, ShadowSession, ShadowStats,
     build_facts, splitmix64,
 };
+pub use redeal::BeliefStageStats;
 pub use search::{BudgetStop, LeafMode, Prior, SearchConfig, SearchDecider, SearchStats};
 pub use stage::StagedState;
 
@@ -207,7 +209,7 @@ impl<D: Decider> ShadowPolicy<D> {
                 seat: req.decision.acting_seat.clone(),
                 ..Default::default()
             };
-            self.catalog.build_session(&gs, self.cfg.seed)
+            self.catalog.build_session_with_config(&gs, &self.cfg)
         });
         let dec_seed =
             splitmix64(sess.base_seed ^ sess.decision_idx.wrapping_mul(0x9e37_79b9_7f4a_7c15));
@@ -271,7 +273,7 @@ impl<D: Decider> ShadowPolicy<D> {
 impl<D: Decider> Policy for ShadowPolicy<D> {
     fn game_start(&mut self, start: &GameStart) {
         self.fallback.game_start(start);
-        let sess = self.catalog.build_session(start, self.cfg.seed);
+        let sess = self.catalog.build_session_with_config(start, &self.cfg);
         self.stats = ShadowStats {
             stubbed_cards: sess.stubbed_cards,
             ..Default::default()
@@ -304,7 +306,7 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
                 seat: req.decision.acting_seat.clone(),
                 ..Default::default()
             };
-            self.catalog.build_session(&gs, self.cfg.seed)
+            self.catalog.build_session_with_config(&gs, &self.cfg)
         });
         let dec_seed =
             splitmix64(sess.base_seed ^ sess.decision_idx.wrapping_mul(0x9e37_79b9_7f4a_7c15));
@@ -393,6 +395,13 @@ pub(crate) fn record_combat_code(
 }
 
 pub(crate) fn record_stage(stats: &mut ShadowStats, staged: &StagedState) {
+    let b = staged.belief_stats;
+    if b.active {
+        stats.belief_decisions += 1;
+        stats.belief_known_hand_cards += u64::from(b.known_hand_cards);
+        stats.belief_known_top_cards += u64::from(b.known_top_cards);
+        stats.belief_known_bottom_cards += u64::from(b.known_bottom_cards);
+    }
     if staged.lossy_reasons.is_empty() {
         stats.staged_ok += 1;
         return;

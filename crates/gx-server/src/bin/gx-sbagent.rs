@@ -10,7 +10,7 @@ use gx_server::sbagent::policy::{First, Heuristic, Random};
 use gx_server::sbagent::{Agent, AgentConfig};
 use gx_server::shadow::{LeafMode, Prior, SearchConfig, ShadowCatalog, ShadowConfig, ShadowPolicy};
 
-const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic|hbot|search] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [--net PATH] [--sims N] [--decision-ms MS] [--min-sims N] [--determinizations N] [--leaf-mode pure|mix|played] [--net-weight W] [--prior net|uniform] [--no-stop-early] [--no-choice-search] [-h|--help] [-V|--version]";
+const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic|hbot|search] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [--net PATH] [--sims N] [--decision-ms MS] [--min-sims N] [--determinizations N] [--leaf-mode pure|mix|played] [--net-weight W] [--prior net|uniform] [--no-stop-early] [--no-choice-search] [--no-belief-redeal] [-h|--help] [-V|--version]";
 const VER: &str = env!("CARGO_PKG_VERSION");
 
 fn print_ok(s: &str) -> Result<(), String> {
@@ -37,6 +37,7 @@ fn parse_pos_u32(it: &mut impl Iterator<Item = String>, f: &str) -> Result<u32, 
 fn run() -> Result<(), String> {
     let (mut cfg, mut mode, mut seed) = (AgentConfig::default(), "heuristic".to_owned(), 0u64);
     let mut sc = SearchConfig::default();
+    let mut belief_redeal = true;
     let mut it = std::env::args().skip(1).peekable();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -66,12 +67,15 @@ fn run() -> Result<(), String> {
             "--no-stop-early" => sc.stop_early = false,
             "--no-choice-search" => sc.choice_search = false,
             "--choice-search" => sc.choice_search = true,
+            "--no-belief-redeal" => belief_redeal = false,
+            "--belief-redeal" => belief_redeal = true,
             other => return Err(format!("unknown argument: {other}")),
         }
     }
     let scfg = ShadowConfig {
         seed,
         verbose_stats: cfg.stats,
+        belief_redeal,
         ..ShadowConfig::default()
     };
     let (i, o) = (io::stdin().lock(), io::stdout().lock());
