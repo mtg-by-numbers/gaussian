@@ -48,6 +48,7 @@ files! {
     session = "session.rs",
     session_life = "session_life.rs",
     shadow_bridge_fixes = "shadow_bridge_fixes.rs",
+    shadow_bridge_upstream = "shadow_bridge_upstream.rs",
     shadow_choice_eval = "shadow_choice_eval.rs",
     shadow_multidet = "shadow_multidet.rs",
     shadow_no_leak = "shadow_no_leak.rs",

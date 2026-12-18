@@ -120,6 +120,7 @@ fn policy(
     let sc = ShadowConfig {
         seed,
         verbose_stats: true,
+        ..ShadowConfig::default()
     };
     let mut p = ShadowPolicy::new_search(sc, synth_catalog(), cfg).unwrap();
     p.game_start(&game_start());

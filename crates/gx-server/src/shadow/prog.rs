@@ -34,10 +34,20 @@ const TOKEN_ANCHORS: &[&str] = &[
 
 pub type DynProg = Arc<dyn Program + Send + Sync>;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ShadowConfig {
     pub seed: u64,
     pub verbose_stats: bool,
+    pub manual_mana_bridge: bool,
+}
+impl Default for ShadowConfig {
+    fn default() -> Self {
+        Self {
+            seed: 0,
+            verbose_stats: false,
+            manual_mana_bridge: true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -91,6 +101,7 @@ struct StubRouter {
     base: DynProg,
     stub_base: u16,
     stubs: Vec<Face>,
+    stub_subtypes: Vec<gx_prog::filter::Subtypes>,
 }
 impl core::ops::Deref for StubRouter {
     type Target = dyn Program + Send + Sync;
@@ -112,9 +123,18 @@ impl StubRouter {
             None => self.base.face(c, f),
         }
     }
+    fn subtypes(&self, c: u16, f: u8) -> gx_prog::filter::Subtypes {
+        match c.checked_sub(self.stub_base) {
+            Some(i) => self
+                .stub_subtypes
+                .get(usize::from(i))
+                .copied()
+                .unwrap_or([0; gx_prog::filter::SUBTYPE_CELLS]),
+            None => self.base.subtypes(c, f),
+        }
+    }
     stub_guards! {
         layout() -> u8 => layout::NORMAL;
-        subtypes(f: u8) -> gx_prog::filter::Subtypes => [0; gx_prog::filter::SUBTYPE_CELLS];
         statics(f: u8) -> &[Static] => &[];
         spell(f: u8) -> Option<gx_prog::spell::Spell<'_>> => None;
         ability(f: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> => None;
@@ -127,10 +147,12 @@ impl StubRouter {
 pub struct ShadowProgram(StubRouter);
 impl ShadowProgram {
     pub fn new(base: DynProg, stub_base: u16, stubs: Vec<Face>) -> Self {
+        let stub_subtypes = vec![[0; gx_prog::filter::SUBTYPE_CELLS]; stubs.len()];
         Self(StubRouter {
             base,
             stub_base,
             stubs,
+            stub_subtypes,
         })
     }
     pub fn stub_base(&self) -> u16 {
@@ -146,13 +168,30 @@ impl ShadowProgram {
         if let Some(i) = c.checked_sub(self.0.stub_base).map(usize::from) {
             if i >= self.0.stubs.len() {
                 self.0.stubs.resize(i + 1, Face::default());
+                self.0
+                    .stub_subtypes
+                    .resize(i + 1, [0; gx_prog::filter::SUBTYPE_CELLS]);
             }
             self.0.stubs[i] = f;
+        }
+    }
+    pub fn set_stub_subtypes(&mut self, c: u16, s: gx_prog::filter::Subtypes) {
+        if let Some(i) = c.checked_sub(self.0.stub_base).map(usize::from) {
+            if i >= self.0.stub_subtypes.len() {
+                self.0.stubs.resize(i + 1, Face::default());
+                self.0
+                    .stub_subtypes
+                    .resize(i + 1, [0; gx_prog::filter::SUBTYPE_CELLS]);
+            }
+            self.0.stub_subtypes[i] = s;
         }
     }
     pub fn push_stub(&mut self, f: Face) -> u16 {
         let id = self.0.stub_base.saturating_add(self.0.stubs.len() as u16);
         self.0.stubs.push(f);
+        self.0
+            .stub_subtypes
+            .push([0; gx_prog::filter::SUBTYPE_CELLS]);
         id
     }
 }
@@ -508,6 +547,42 @@ impl ShadowSession {
         }
         None
     }
+}
+
+pub(super) fn subtypes_for(prog: &ShadowProgram, names: &[String]) -> gx_prog::filter::Subtypes {
+    let mut out = [0u16; gx_prog::filter::SUBTYPE_CELLS];
+    let mut n = 0usize;
+    for sub in names {
+        if n >= out.len() {
+            break;
+        }
+        if let Some(id) = (1..prog.subtype_id_end()).find(|&id| {
+            prog.subtype_name(id)
+                .is_some_and(|nm| nm.eq_ignore_ascii_case(sub))
+        }) {
+            out[n] = id;
+            n += 1;
+        }
+    }
+    out
+}
+
+pub(super) fn stack_ability_routine(prog: &ShadowProgram, card: u16, is_act: bool) -> u16 {
+    if !is_act {
+        return prog.trigger(card, 0, 0).map_or(0, |tr| tr.effect.routine);
+    }
+    let mut first_any = 0u16;
+    for i in 0..8u8 {
+        if let Some(ab) = prog.ability(card, 0, i) {
+            if first_any == 0 {
+                first_any = ab.effect.routine;
+            }
+            if !ab.mana && ab.effect.routine != 0 {
+                return ab.effect.routine;
+            }
+        }
+    }
+    first_any
 }
 
 pub fn splitmix64(mut x: u64) -> u64 {
