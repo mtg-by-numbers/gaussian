@@ -268,6 +268,9 @@ pub struct Linked {
     pub book: RealBook,
     /// Names per card id (index = id - 1), for a gitignored list only.
     pub names: Vec<String>,
+    /// Oracle ids per card id (index = id - 1), 1:1 with `book` (including
+    /// any appended outside-the-game dungeon cards).
+    pub oracle_ids: Vec<String>,
     /// The deck check's facts by card id (index 0 unused), each with its
     /// legality word from the release.
     pub facts: Vec<DeckFacts>,
@@ -398,6 +401,7 @@ fn assemble(
         .collect();
     Ok(Linked {
         names: cards.iter().map(|l| l.name.clone()).collect(),
+        oracle_ids: cards.iter().map(|l| l.oracle_id.clone()).collect(),
         facts,
         book,
         decks,
