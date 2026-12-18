@@ -37,9 +37,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | CR | Subject | Home | Mechanism | Reference status |
 |---|---|---|---|---|
 | 510 | Group title | none | `definition` | none |
-| 510.1 | Active player assigns attackers' damage, then defending players blockers'; no stack | `CombatDamage` frame: attackers in slot order, then defending players in APNAP order | `frame` | follows; gx partial (510.1 partial) |
+| 510.1 | Active player assigns attackers' damage, then defending players blockers'; no stack | `CombatDamage` frame: attackers in slot order, then defending players in APNAP order | `frame` | follows; gx follows (1 scn): `scenarios/510/an-unblocked-attacker-hits-the-seat-it-attacks.scn` |
 | 510.1a | Assign damage equal to power; 0 or less assigns nothing | `CombatDamage` reads `chars` power; skips power <= 0 | `frame` | follows; gx follows |
-| 510.1b | Unblocked: to what it attacks; attacking nothing assigns nothing | `CombatDamage` reads `Combatant.target` | `frame` | follows; gx partial (510.1b partial) |
+| 510.1b | Unblocked: to what it attacks; attacking nothing assigns nothing | `CombatDamage` reads `Combatant.target` | `frame` | follows; gx follows (1 scn): `scenarios/510/an-unblocked-attacker-hits-the-seat-it-attacks.scn` |
 | 510.1c | Blocked: to its blockers; none left assigns nothing; one gets all; several divided as chosen | `gx-core::control::combat` (its `assign`): a `Choose` (kind `DAMAGE`) of 0 to the power left for each blocker but the last, the last the rest | `decision` | partial: D5: trample assignment automatic |
 | 510.1d | Blocking: to the attackers it blocks, divided as chosen when several | per-recipient amount `Choose` when blocked attackers > 1 | `decision` | follows; gx follows |
 | 510.1e | The total assignment is checked; illegal assignment is reversed | bounded remainders make every assignment legal; `verify` rechecks the total | `check` | follows; gx n/a: `scenarios/unobservable.txt` (D-PB3) |
