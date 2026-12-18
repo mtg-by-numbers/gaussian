@@ -324,6 +324,7 @@ files! {
     role_sba = "role_sba.rs",
     rollback_keeps = "rollback_keeps.rs",
     routine_filter_operand = "routine_filter_operand.rs",
+    run_word = "run_word.rs",
     sac_mana = "sac_mana.rs",
     sac_mana_scaling = "sac_mana_scaling.rs",
     sacrifice_choose = "sacrifice_choose.rs",

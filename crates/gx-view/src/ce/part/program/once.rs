@@ -30,6 +30,14 @@ macro_rules! items {
             let _ = routine;
             None
         }
+        /// The run word of spell or ability `routine` (CR 601.2c, 107.3a): 0 when
+        /// no target word of it is bounded by X past its places, else 1 + the
+        /// entry of its targets run where the word's picks start (the next X
+        /// entries, read by `RUN_WORD`). 0 by default.
+        fn run_word(&self, routine: u16) -> u8 {
+            let _ = routine;
+            0
+        }
         /// The target-total constraints of spell or ability `routine` (CR
         /// 601.2c): each row caps the sum of one characteristic across the
         /// chosen targets in its `mask`. Empty by default.

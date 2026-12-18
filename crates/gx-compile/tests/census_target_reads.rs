@@ -169,7 +169,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::Moved(_)
         | ObjSet::Found(_)
         | ObjSet::MovedBefore(..)
-        | ObjSet::Held => {}
+        | ObjSet::Held
+        | ObjSet::RunWord => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
     }
