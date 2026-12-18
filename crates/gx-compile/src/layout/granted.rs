@@ -295,6 +295,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         modes,
         mode_targets,
         counts,
+        run_word,
         totals,
         count_read,
         divide,
@@ -315,6 +316,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && *modes == 0
         && mode_targets.is_empty()
         && *counts == 0
+        && *run_word == 0
         && totals.is_empty()
         && count_read.is_none()
         && *divide == 0

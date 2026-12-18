@@ -1504,6 +1504,15 @@ eight, the scenario for nine mana sources and nine lands (X up to 9) and the mut
 with the old cap (an engine point needs a scenario to kill it). Protected: the
 appended `gx-ir` variant needs the owner's sign-off.
 
+PR 3 is split. Slice 3a (gx-compile, `Program::run_word` table): a body that reads
+`ObjSet::RunWord` compiles as a word (`routine::word`): `RUN_WORD sK, #n` at the top
+(`n` = the body's places, where the picks start), a `FOR_EACH_IN` over it whose loop
+register is the word's own place, and `Row::run_word` / `AbilityRow::run_word` = `n + 1`
+(0 for none), read by `gx-bench`'s `real::upto`. The front does not emit the form yet. Slice
+3b (the front spread of "X target" to one place plus `RunWord`, the cast loop, the X
+window over candidates, the nine-source scenario and the old-cap mutant) flips both
+together, because a body lowered to a run word needs the repeated pick to fill it.
+
 ### Read-sets and write-sets
 
 <details>
