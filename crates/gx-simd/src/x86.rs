@@ -20,8 +20,11 @@
 //! (32 multiply-adds); a pair of products is at most 32,512 in size, so the
 //! 16-bit step never saturates.
 
+mod elem;
 mod f32;
 mod f32_elem;
+
+pub(crate) use elem::{layernorm_u7, pool_max};
 
 use core::arch::x86_64::*;
 
@@ -76,7 +79,7 @@ pub(crate) fn dot(level: Level, a: &[u8], w: &[i8]) -> i32 {
 }
 
 /// Calls `$f::<MR, NT>` for the runtime `$mr` (1 to 8) and `$nt` (1 to 4, or
-/// 1 to 8 for one row); any other shape is a bug, never a silent fallthrough.
+/// 1 to 8 for up to two rows); any other shape is a bug, never a silent fallthrough.
 macro_rules! by_nt {
     ($f:ident, $m:literal, $nt:expr, ($($a:expr),*)) => {
         match $nt {
@@ -84,31 +87,31 @@ macro_rules! by_nt {
             2 => $f::<$m, 2>($($a),*),
             3 => $f::<$m, 3>($($a),*),
             4 => $f::<$m, 4>($($a),*),
-            t => unreachable!("{t} tiles: more than one row takes 1 to 4"),
+            t => unreachable!("{t} tiles: more than two rows take 1 to 4"),
         }
     };
 }
-/// One row takes up to 8 tiles in one pass (an accumulator a tile).
+/// One or two rows take up to 8 tiles in one pass (up to 16 accumulators on AVX-512).
 macro_rules! by_nt_wide {
-    ($f:ident, $nt:expr, ($($a:expr),*)) => {
+    ($f:ident, $m:literal, $nt:expr, ($($a:expr),*)) => {
         match $nt {
-            1 => $f::<1, 1>($($a),*),
-            2 => $f::<1, 2>($($a),*),
-            3 => $f::<1, 3>($($a),*),
-            4 => $f::<1, 4>($($a),*),
-            5 => $f::<1, 5>($($a),*),
-            6 => $f::<1, 6>($($a),*),
-            7 => $f::<1, 7>($($a),*),
-            8 => $f::<1, 8>($($a),*),
-            t => unreachable!("{t} tiles: one row takes 1 to 8"),
+            1 => $f::<$m, 1>($($a),*),
+            2 => $f::<$m, 2>($($a),*),
+            3 => $f::<$m, 3>($($a),*),
+            4 => $f::<$m, 4>($($a),*),
+            5 => $f::<$m, 5>($($a),*),
+            6 => $f::<$m, 6>($($a),*),
+            7 => $f::<$m, 7>($($a),*),
+            8 => $f::<$m, 8>($($a),*),
+            t => unreachable!("{t} tiles: up to two rows take 1 to 8"),
         }
     };
 }
 macro_rules! by_shape {
     ($f:ident, $mr:expr, $nt:expr, $a:tt) => {
         match $mr {
-            1 => by_nt_wide!($f, $nt, $a),
-            2 => by_nt!($f, 2, $nt, $a),
+            1 => by_nt_wide!($f, 1, $nt, $a),
+            2 => by_nt_wide!($f, 2, $nt, $a),
             3 => by_nt!($f, 3, $nt, $a),
             4 => by_nt!($f, 4, $nt, $a),
             5 => by_nt!($f, 5, $nt, $a),
@@ -121,14 +124,14 @@ macro_rules! by_shape {
 }
 
 /// The blocking both levels share: column blocks of up to 4 tiles outermost
-/// (`wide` tiles, at most 8, for a single row), then row blocks of up to
+/// (`wide` tiles, at most 8, for up to two rows), then row blocks of up to
 /// `acc / tn` rows (`tn` rounded up to a power of two; at most 8 rows).
 macro_rules! drive {
     ($f:ident, $acc:expr, $wide:expr, $x:expr, $w:expr, $bias:expr, $d:expr, $out:expr) => {{
         let nt = $d.n.div_ceil(TILE);
         let mut t0 = 0;
         while t0 < nt {
-            let tn = (nt - t0).min(if $d.m == 1 { $wide } else { 4 });
+            let tn = (nt - t0).min(if $d.m <= 2 { $wide } else { 4 });
             // `acc / tn` without a divide (tn is 1 to 8).
             let most = ($acc >> (tn > 1) as u32 >> (tn > 2) as u32 >> (tn > 4) as u32).clamp(1, 8);
             let mut r0 = 0;

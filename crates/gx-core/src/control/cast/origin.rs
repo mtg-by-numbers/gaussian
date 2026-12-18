@@ -166,6 +166,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     sink: &mut Sink,
     rules: &mut Option<Sources>,
+    af: Option<&mut super::super::activate::Afford>,
 ) {
     let prog = cx.env.derive.prog;
     let casting = prog.has_casting();
@@ -182,10 +183,10 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // One copy of the listing for a program with cost modifiers, one for a
     // program with none, as the printed listing does.
     match (prog.has_cost_mods(), cx.env.flex_pips) {
-        (false, false) => others::<_, _, _, _, false, false>(cx, seat, sink, casting, rules),
-        (true, false) => others::<_, _, _, _, true, false>(cx, seat, sink, casting, rules),
-        (false, true) => others::<_, _, _, _, false, true>(cx, seat, sink, casting, rules),
-        (true, true) => others::<_, _, _, _, true, true>(cx, seat, sink, casting, rules),
+        (false, false) => others::<_, _, _, _, false, false>(cx, seat, sink, casting, rules, af),
+        (true, false) => others::<_, _, _, _, true, false>(cx, seat, sink, casting, rules, af),
+        (false, true) => others::<_, _, _, _, false, true>(cx, seat, sink, casting, rules, af),
+        (true, true) => others::<_, _, _, _, true, true>(cx, seat, sink, casting, rules, af),
     }
 }
 
@@ -205,6 +206,7 @@ fn others<
     sink: &mut Sink,
     casting: bool,
     rules: &mut Option<Sources>,
+    mut af: Option<&mut super::super::activate::Afford>,
 ) {
     let memo = &mut Listing::<MODS, FLEX>::new();
     memo.sources = *rules;
@@ -222,8 +224,16 @@ fn others<
     if rules.is_none() {
         *rules = memo.sources;
     }
-    while let Some((slot, [recorded, marked, permitted, offered])) =
-        next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk])
+    let mut first = next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk]);
+    if first.is_none() {
+        return;
+    }
+    if let Some(af) = af.as_deref_mut() {
+        memo.take_afford(af);
+    }
+    while let Some((slot, [recorded, marked, permitted, offered])) = first
+        .take()
+        .or_else(|| next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk]))
     {
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
@@ -236,21 +246,24 @@ fn others<
             (&mut *sink, &mut *memo),
         ) {
             Some(true) => continue,
-            Some(false) => return,
+            Some(false) => break,
             None => {}
         }
         if recorded && !record_codes(cx, seat, (slot, card), sink, memo) {
-            return;
+            break;
         }
         if marked && !turn_permit::push(cx, seat, (slot, card), sink, memo) {
-            return;
+            break;
         }
         if permitted && !exile_permit::push(cx, seat, (slot, card), sink, memo) {
-            return;
+            break;
         }
         if offered && !top_permit::offer(cx, seat, (slot, card), sink, memo, &offers) {
-            return;
+            break;
         }
+    }
+    if let Some(af) = af {
+        memo.return_afford(af);
     }
 }
 

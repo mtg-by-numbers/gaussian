@@ -347,7 +347,7 @@ impl Mlp3 {
             let (ctx, tr_in) = (take(&mut b, dh), take(&mut b, m * tin));
             self.fill_seats((g, enc, m), seat_in, w)?;
             ke(l.seat_enc.act(lv, seat_in, m, &mut w.acc[..m * dh], seat_h))?;
-            let (ctx_acc, rest) = w.tc.split_at_mut(dh);
+            let ctx_acc = &mut w.tc[..dh];
             ctx_acc.fill(0);
             seat_h.chunks_exact(dh).for_each(|hr| add_u8(ctx_acc, hr));
             ke(narrow(lv, ctx_acc, cfg.ctx_shift, ctx))?;
@@ -358,12 +358,8 @@ impl Mlp3 {
             }
             let tout = &mut w.trunk[..m * dh];
             ke(l.trunk.act(lv, tr_in, m, &mut w.acc[..m * dh], tout))?;
-            let ln = &mut rest[..dh];
             for row in tout.chunks_exact_mut(dh) {
-                for (d, &v) in ln.iter_mut().zip(row.iter()) {
-                    *d = i32::from(v);
-                }
-                l.ln_trunk.apply(ln, row);
+                ke(l.ln_trunk.apply_u7_in_place(lv, row))?;
             }
             w.tb = tmp;
         }

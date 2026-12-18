@@ -510,13 +510,8 @@ impl Attn {
                 &mut w.acc[..m * ht],
                 &mut w.t1[..m * ht],
             ))?;
-            for r in 0..m {
-                let base = r * ht;
-                for j in 0..ht {
-                    w.ln_tmp[j] = i32::from(w.t1[base + j]);
-                }
-                l.ln_trunk
-                    .apply(&w.ln_tmp[..ht], &mut w.t1[base..base + ht]);
+            for row in w.t1[..m * ht].chunks_exact_mut(ht) {
+                k_err(l.ln_trunk.apply_u7_in_place(lv, row))?;
             }
             k_err(l.trunk2.act(
                 lv,
