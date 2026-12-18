@@ -91,19 +91,6 @@ pub(super) fn facts_of<S: AsRef<str>>(book: &RealBook, ids: &[S]) -> Result<Card
     Ok(f)
 }
 
-/// The Oracle ids of the program `link::link` makes of `lists`, by card id
-/// (index = id - 1): the distinct cards its lines name, in Oracle-id order.
-pub(super) fn oracle_ids<'a>(pool: &'a Pool, lists: &'a [List]) -> Vec<&'a str> {
-    let mut ids: Vec<&str> = lists
-        .iter()
-        .flat_map(|l| l.main.iter().map(|(c, _)| c).chain(&l.commanders))
-        .filter_map(|line| pool.resolve(line))
-        .collect();
-    ids.sort_unstable();
-    ids.dedup();
-    ids
-}
-
 /// What a played game left behind, in the form the scoring reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Played {
@@ -343,7 +330,7 @@ pub(crate) fn link_in(
         [0; N]
     };
     Ok(Tables {
-        facts: facts_of(&linked.book, &oracle_ids(pool, &deck_lists))?,
+        facts: facts_of(&linked.book, &linked.oracle_ids)?,
         book: linked.book,
         decks,
         commanders,
