@@ -105,6 +105,7 @@ fn mana_registers_its_kinds() {
             "Operand::Program",
             "ManaProduction::CouldProduce",
             "ManaUse::Persists",
+            "ManaProduction::DifferentColors",
         ]
     );
     let f = families::ALL
@@ -115,8 +116,7 @@ fn mana_registers_its_kinds() {
     assert_eq!(f.version, mana::VERSION);
     assert!(families::lowered("ManaUse::Either"));
     assert!(families::lowered("ManaProduction::CouldProduce"));
-    // M1P-4 lowers a spend-as only beside a play permission of the top of the
-    // library (`lanes::m1p_permit`); any other shape refuses by name.
+    // M1P-4 lowers a spend-as only beside a top-of-library permission (`lanes::m1p_permit`).
     assert!(families::lowered("SpendAs::AnyColor"));
 }
 

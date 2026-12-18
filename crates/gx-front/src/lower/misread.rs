@@ -1,7 +1,8 @@
 //! Two cards whose text the pinned grammar release reads without a word the
 //! text has (#5109). The decoded abilities of the named Oracle id are corrected
 //! before they are lowered; a face whose data no longer has the shape is left
-//! alone (the entry can go: `tests/misread.rs` says so).
+//! alone. From g0.22.4 the data reads both right, so the correction is inert;
+//! under the `CardMisreadKept` wrong engine the old readings are put back.
 //!
 //! | Text | Read as | Corrected to |
 //! |---|---|---|
@@ -57,6 +58,44 @@ fn that_card(v: &mut Value) -> Option<()> {
     Some(())
 }
 
+/// Takes the permanent types back out of the filter of a move to a graveyard:
+/// the reading to g0.22.0, for the wrong engine of `CardMisreadKept`.
+fn unpermanent(v: &mut Value) -> Option<()> {
+    let z = at(v, "ZoneChange")?;
+    if at(z, "to")?.str() != Some("Graveyard") {
+        return None;
+    }
+    let Value::Arr(all) = at(at(z, "objects")?, "args")? else {
+        return None;
+    };
+    let six = |x: &Value| {
+        kind(x) == Some("AnyOf")
+            && x.get("args")
+                .and_then(Value::arr)
+                .is_some_and(|m| m.len() == 6)
+    };
+    let i = all.iter().position(six)?;
+    all.remove(i);
+    Some(())
+}
+
+/// Makes a move of the sacrificed card one of the source again: the reading to
+/// g0.22.0, for the wrong engine of `CardMisreadKept`.
+fn unthat_card(v: &mut Value) -> Option<()> {
+    if kind(v) != Some("Move") {
+        return None;
+    }
+    let o = at(at(v, "args")?, "objects")?;
+    let paid = o
+        .get("args")
+        .and_then(|q| crate::lower::filter::paid_object(q, ("After", "Performed")));
+    if kind(o) != Some("One") || paid != Some(1) {
+        return None;
+    }
+    *o = parse(br#"{"kind":"One","args":{"kind":"Source"}}"#).ok()?;
+    Some(())
+}
+
 /// Applies `f` to every node under `v`; how many it corrected.
 fn walk(v: &mut Value, f: fn(&mut Value) -> Option<()>) -> usize {
     if f(v).is_some() {
@@ -72,9 +111,13 @@ fn walk(v: &mut Value, f: fn(&mut Value) -> Option<()>) -> usize {
 /// The face with its misread words corrected, when it is one of the two and
 /// its data still has the shape; `None` when nothing is to be corrected.
 pub fn fix(f: &FaceRec) -> Option<FaceRec> {
+    // The wrong engine of `CardMisreadKept`: the two cards are lowered as the
+    // data read them to g0.22.0, which reads them right from g0.22.4.
+    let wrong = crate::toggle::on("card-misread-kept");
     let correct = match f.oracle_id.as_str() {
-        // The wrong engine of `CardMisreadKept`: the data is lowered as read.
-        _ if crate::toggle::on("card-misread-kept") => return None,
+        PERMANENT_CARDS if wrong => unpermanent,
+        THAT_CARD if wrong => unthat_card,
+        _ if wrong => return None,
         PERMANENT_CARDS => permanent,
         THAT_CARD => that_card,
         _ => return None,

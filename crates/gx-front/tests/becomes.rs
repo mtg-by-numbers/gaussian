@@ -61,8 +61,8 @@ fn a_right_reading_is_untouched_and_a_wrong_shape_is_refused() {
     }
 }
 
-/// The three real cards still have an add in the pinned data (else an entry
-/// can go) and are corrected and lowered. Every other pool card with a one-type
+/// The three real cards have no add in the pinned data (g0.22.4 reads them as
+/// sets). Every other pool card with a one-type
 /// add whose text says "becomes a" and not "in addition" is printed, with the
 /// count, for a person to read (`--nocapture`).
 #[test]
@@ -87,10 +87,11 @@ fn pool_lists_every_single_add() {
         }
     })
     .expect("faces");
+    // From g0.22.4 the data reads each named card as a set: the correction is inert.
     for id in becomes::MISREAD {
-        assert!(seen.iter().any(|i| i == id), "the data reads {id} right: remove it from MISREAD");
+        assert!(!seen.iter().any(|i| i == id), "the data misreads {id} again");
     }
-    assert_eq!(corrected, becomes::MISREAD.len(), "each real card is corrected and not refused for its subtype change");
+    assert_eq!(corrected, 0, "no named card is corrected");
     let mut listed: Vec<_> = seen
         .iter()
         .filter(|i| !becomes::MISREAD.contains(&i.as_str()))

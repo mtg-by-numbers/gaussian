@@ -107,6 +107,9 @@ fn subtypes(e: &Value) -> Result<CdaChange, Refusal> {
     }
     let (mode, list) = match (e.get("Add"), e.get("Replace").map(|r| r.get("Creature"))) {
         (Some(names), None) => (Mode::Add, Some(names)),
+        // Wrong lowering (scenario mutant `BecomesTypeKeepsOthers`): "becomes a
+        // <creature type>" adds the type, as the release read it to g0.22.0.
+        (None, Some(names)) if crate::toggle::on("becomes-type-keeps-others") => (Mode::Add, names),
         (None, Some(names)) => (Mode::Set, names),
         _ => (Mode::Set, None),
     };

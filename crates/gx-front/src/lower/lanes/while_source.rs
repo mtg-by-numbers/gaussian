@@ -4,6 +4,7 @@
 //! | Parser kind | IR | CR |
 //! |---|---|---|
 //! | `CreateContinuousEffect { duration: WhileOnBattlefield(Source), .. }` | `Continuous { duration: WhileSourceOnBattlefield, .. }` | 611.2b |
+//! | `CreateContinuousEffect { duration: UntilEvent(Object { LeavesBattlefield, SameObject(Source) }), .. }` | `Continuous { duration: WhileSourceOnBattlefield, .. }` | 611.2b |
 //! | `CreateContinuousEffect { duration: WhileControlled(Source, AbilityController), .. }` | `Continuous { duration: WhileYouControlSource, .. }` | 611.2b, 800.4a |
 //! | `CreateContinuousEffect { duration: WhileMatches { Source, Tapped }, .. }` | `Continuous { duration: WhileSourceTapped, .. }` | 611.2b |
 //! | `CreateContinuousEffect { duration: WhileMatches { Affected, Counters > 0 }, .. }` on one object | `Continuous { duration: WhileAffectedHasCounter(k), .. }` | 611.2b, 122.1 |
@@ -24,7 +25,8 @@ use super::m1_thisway::{EFFECT, Swap, with};
 use crate::json::Value;
 use crate::lower::ability::instructions;
 use crate::lower::effects::{
-    while_counter, while_source, while_source_tapped, while_you_control_source,
+    until_source_leaves, while_counter, while_source, while_source_tapped,
+    while_you_control_source,
 };
 use crate::lower::{args, kind, shape};
 
@@ -43,6 +45,8 @@ pub const HOOKS: Hooks = Hooks {
 fn exempt(a: &Value, k: &str) -> bool {
     let (key, ours): (&str, fn(&Value) -> bool) = match k {
         "Duration::WhileOnBattlefield" => ("WhileOnBattlefield", |a| dur(a, while_source)),
+        // "Until this leaves the battlefield" (CR 611.2b): the same duration.
+        "Duration::UntilEvent" => ("UntilEvent", |a| dur(a, until_source_leaves)),
         "Duration::WhileControlled" => ("WhileControlled", |a| dur(a, while_you_control_source)),
         "Duration::WhileMatches" => ("WhileMatches", |a| {
             dur(a, while_source_tapped) || while_counter(a).is_some()

@@ -55,6 +55,7 @@ pub const KINDS: &[&str] = &[
     "PlayCost::Free",
     "ManaPayment::Spells",
     "SpendAs::AnyColor",
+    "SpendAs::AnyType",
     "PlayLimit::OnePerCardType",
     "PlayLimit::EachTurn",
     "TypeClass::Permanent",

@@ -32,12 +32,12 @@ use std::sync::{Arc, Mutex};
 pub mod source_cache;
 
 /// The pinned release tag.
-pub const TAG: &str = "faces-oracle-20261126100203-s240-g0.22.0-r4";
+pub const TAG: &str = "faces-oracle-20261126100203-s240-g0.22.4-r4";
 /// SHA-256 of the pinned release's `faces.jsonl.gz`.
-pub const FACES_SHA256: &str = "36931fae120fdfe252d8fb63d3b72ee3f632660b43a27743ff6107c8c5a4efd3";
+pub const FACES_SHA256: &str = "99fb6d4e1f4d138d89c3bd3103032a528888de60a678595cf739384835dad0e4";
 /// SHA-256 of the pinned release's `manifest.json`.
 pub const MANIFEST_SHA256: &str =
-    "b247197ba788e593e15d378e673bb9221d751de507cebb686e052cdcf353633f";
+    "ccb015162ed5167f0510801626dbd8e18ed937a3a51029934e4149d0f8ab6fcf";
 /// SHA-256 of the pinned release's `oracle-source.jsonl.gz`.
 pub const SOURCE_SHA256: &str = "30f26d420de629a9c701e1ed5a6b3ebb72f19c1e32227036adadb8bee5b13e8e";
 /// The IR schema version the release is built at.

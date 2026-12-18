@@ -281,10 +281,25 @@ pub(crate) fn your_next_turn(d: &Value) -> bool {
 }
 
 /// Whether `d` is `WhileOnBattlefield(Source)`: "for as long as this stays on
-/// the battlefield" (CR 611.2b, 610.3).
+/// the battlefield" (CR 611.2b, 610.3), or `UntilEvent` of the source itself
+/// leaving the battlefield, "until this leaves the battlefield", which ends the
+/// effect at the same moment (CR 611.2b, 400.7).
 pub(crate) fn while_source(d: &Value) -> bool {
     d.get("WhileOnBattlefield")
         .is_some_and(|w| kind(w) == Some("Source"))
+        || until_source_leaves(d)
+}
+
+/// Whether `d` is `UntilEvent(Object { LeavesBattlefield, SameObject(Source) })`.
+pub(crate) fn until_source_leaves(d: &Value) -> bool {
+    d.get("UntilEvent")
+        .and_then(|u| u.get("Object"))
+        .is_some_and(|o| {
+            o.get("event").and_then(Value::str) == Some("LeavesBattlefield")
+                && o.get("objects").is_some_and(|x| {
+                    kind(x) == Some("SameObject") && kind(args(x)) == Some("Source")
+                })
+        })
 }
 
 /// Whether `d` is `WhileControlled` of the source by the ability's controller:

@@ -84,7 +84,9 @@ pub fn supertype(n: &str) -> Result<Supertype, Refusal> {
 }
 
 mod aliases;
+mod paid;
 pub use aliases::{SUBTYPE_ALIASES, subtype};
+pub(crate) use paid::paid_performed_exempt;
 
 /// A colour name; colourless is not a colour (CR 105.1).
 pub fn colour(n: &str) -> Option<Colour> {
