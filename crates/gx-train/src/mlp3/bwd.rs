@@ -19,43 +19,48 @@ use crate::mlp3::quant::Mlp3Quant;
 /// Reusable backward scratch buffers embedded inside [`Mlp3Work`].
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BwdScratch {
-    d_trunk_out: Vec<f32>,
-    d_obj_emb: Vec<f32>,
-    d_pol1_h: Vec<f32>,
-    d_pol1_in: Vec<f32>,
-    d_opt_h: Vec<f32>,
-    d_opt_mean: Vec<f32>,
-    d_opt_max: Vec<f32>,
-    d_opt_in: Vec<f32>,
-    d_t_pre: Vec<f32>,
-    d_trunk_in: Vec<f32>,
-    d_seat_h: Vec<f32>,
-    d_ctx: Vec<f32>,
-    d_seat_in: Vec<f32>,
-    d_pools: Vec<f32>,
-    d_total: Vec<f32>,
-    d_sinc: Vec<f32>,
-    d_obj_raw: Vec<f32>,
-    d_tmp: Vec<f32>,
+    pub(crate) d_trunk_out: Vec<f32>,
+    pub(crate) d_obj_emb: Vec<f32>,
+    pub(crate) d_pol1_h: Vec<f32>,
+    pub(crate) d_pol1_in: Vec<f32>,
+    pub(crate) d_opt_h: Vec<f32>,
+    pub(crate) d_opt_mean: Vec<f32>,
+    pub(crate) d_opt_max: Vec<f32>,
+    pub(crate) d_opt_in: Vec<f32>,
+    pub(crate) d_t_pre: Vec<f32>,
+    pub(crate) d_trunk_in: Vec<f32>,
+    pub(crate) d_seat_h: Vec<f32>,
+    pub(crate) d_ctx: Vec<f32>,
+    pub(crate) d_seat_in: Vec<f32>,
+    pub(crate) d_pools: Vec<f32>,
+    pub(crate) d_total: Vec<f32>,
+    pub(crate) d_sinc: Vec<f32>,
+    pub(crate) d_obj_raw: Vec<f32>,
+    pub(crate) d_tmp: Vec<f32>,
 }
 
-fn zero(v: &mut Vec<f32>, n: usize) {
+pub(crate) fn zero(v: &mut Vec<f32>, n: usize) {
     v.clear();
     v.resize(n, 0.0);
 }
 
-fn add(lv: Level, src: &[f32], dst: &mut [f32]) -> Result<(), Error> {
+pub(crate) fn add(lv: Level, src: &[f32], dst: &mut [f32]) -> Result<(), Error> {
     Ok(k::axpy(lv, 1.0, src, dst)?)
 }
 
-fn gate_buf(lv: Level, dx: &mut Vec<f32>, mask: &[bool], tmp: &mut Vec<f32>) -> Result<(), Error> {
+pub(crate) fn gate_buf(
+    lv: Level,
+    dx: &mut Vec<f32>,
+    mask: &[bool],
+    tmp: &mut Vec<f32>,
+) -> Result<(), Error> {
     tmp.resize(dx.len(), 0.0);
     k::gate(lv, dx, mask, tmp)?;
     core::mem::swap(dx, tmp);
     Ok(())
 }
 
-fn dense_bwd(
+pub(crate) fn dense_bwd(
     lv: Level,
     (p, g): (&Mlp3Params, &mut Mlp3Params),
     sp: DenseSpan,
@@ -81,7 +86,7 @@ fn dense_bwd(
     Ok(())
 }
 
-fn ln_bwd_rows(
+pub(crate) fn ln_bwd_rows(
     dy: &[f32],
     (rows, dim): (usize, usize),
     (p, g): (&Mlp3Params, &mut Mlp3Params),

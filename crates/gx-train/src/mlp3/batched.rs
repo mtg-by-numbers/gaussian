@@ -46,20 +46,25 @@ impl BatchWork {
     }
 }
 
-pub(crate) fn build_offsets(xs: &[Mlp3Input], bw: &mut BatchWork) {
+pub(crate) fn build_offsets(
+    xs: &[Mlp3Input],
+    ts: &[Mlp3Target<'_>],
+    all_opts: bool,
+    bw: &mut BatchWork,
+) {
     for v in [&mut bw.obj_off, &mut bw.seat_off, &mut bw.opt_off] {
         v.clear();
         v.push(0);
     }
     bw.head_of.clear();
     let (mut o, mut s, mut c) = (0usize, 0usize, 0usize);
-    for x in xs {
-        (o, s, c) = (o + x.objs, s + x.seats, c + x.opts);
-        let hd = if x.opts > 0 {
-            route_policy_head(&x.opt[..OPT3_DIM]) as u8
-        } else {
-            u8::MAX
-        };
+    for (x, t) in xs.iter().zip(ts) {
+        (o, s) = (o + x.objs, s + x.seats);
+        let mut hd = u8::MAX;
+        if x.opts > 0 && (all_opts || t.policy.len() == x.opts) {
+            c += x.opts;
+            hd = route_policy_head(&x.opt[..OPT3_DIM]) as u8;
+        }
         bw.head_of.push(hd);
         bw.obj_off.push(o);
         bw.seat_off.push(s);
@@ -87,7 +92,12 @@ fn head_logits(
     Ok(())
 }
 
-fn pack_objs(lv: Level, q: bool, xs: &[Mlp3Input], bw: &mut BatchWork) -> Result<(), Error> {
+fn pack_objs(
+    lv: Level,
+    (q, need_f32): (bool, bool),
+    xs: &[Mlp3Input],
+    bw: &mut BatchWork,
+) -> Result<(), Error> {
     let (m, w) = (*bw.obj_off.last().unwrap_or(&0) * OBJ3_DIM, &mut bw.w);
     if !q {
         w.objs_f.resize(m, 0.0);
@@ -103,6 +113,10 @@ fn pack_objs(lv: Level, q: bool, xs: &[Mlp3Input], bw: &mut BatchWork) -> Result
                 *d = b & 0x7f;
             }
         }
+    }
+    if q && need_f32 {
+        w.objs_f.resize(m, 0.0);
+        k::expand_u7(lv, &w.qsc.xu, &mut w.objs_f)?;
     }
     Ok(())
 }
@@ -188,6 +202,7 @@ fn pool_board_one(ctx: Ctx<'_>, i: usize, x: &Mlp3Input, bw: &mut BatchWork) -> 
 
 pub(crate) fn fwd_board_batch(
     ctx: Ctx<'_>,
+    need_f32: bool,
     xs: &[Mlp3Input],
     bw: &mut BatchWork,
 ) -> Result<(), Error> {
@@ -195,7 +210,7 @@ pub(crate) fn fwd_board_batch(
     let (d, pw, sin) = (c.d_obj, PLACES3 * c.d_obj, c.seat_in());
     let m_obj = *bw.obj_off.last().unwrap_or(&0);
     let m_seat = *bw.seat_off.last().unwrap_or(&0);
-    pack_objs(ctx.lv, ctx.qat(), xs, bw)?;
+    pack_objs(ctx.lv, (ctx.qat(), need_f32), xs, bw)?;
     let (w, ints) = (&mut bw.w, ctx.qat().then_some(&mut bw.ints));
     let (qo, tbl) = (ctx.q.map(|m| &m.obj_in), Tbl::Cards(xs, &bw.obj_off));
     let out = (&mut w.obj_raw, &mut w.obj_raw_m, ints, &mut w.qsc);
@@ -338,7 +353,7 @@ fn fill_pol1_one(ctx: Ctx<'_>, i: usize, x: &Mlp3Input, bw: &mut BatchWork) -> R
     Ok(())
 }
 
-fn gather_head<T: Copy>(
+pub(crate) fn gather_head<T: Copy>(
     (ho, offs): (&[u8], &[usize]),
     (h, w): (usize, usize),
     src: &[T],
@@ -479,9 +494,9 @@ pub fn forward_batch(
     bw: &mut BatchWork,
 ) -> Result<(), Error> {
     zero(&mut bw.losses, xs.len());
-    build_offsets(xs, bw);
+    build_offsets(xs, ts, true, bw);
     let ctx = Ctx { lv, p, q };
-    fwd_board_batch(ctx, xs, bw)?;
+    fwd_board_batch(ctx, !ctx.qat(), xs, bw)?;
     fwd_trunk_batch(ctx, c, (xs, ts), bw)?;
     fwd_policy_batch(ctx, (xs, ts), bw)
 }
