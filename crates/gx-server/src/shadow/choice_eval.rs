@@ -306,8 +306,45 @@ fn classify_req(s: &ShadowSession, req: &Choose, b: &StagedState, k: &str, f: &C
     let t = format!("{tx} {pu} {} {}", g("cost_kind"), g("purpose")).to_ascii_lowercase();
     let is_t = k == "choose_target";
     cls_text(&t, is_t)
+        .or_else(|| is_t.then(|| undercity_hunter_eff(req)).flatten())
         .or_else(|| is_t.then(|| source_ops_eff(s, req, b, f)).flatten())
         .unwrap_or_else(|| infer_by_zone(req, b, k, &t))
+}
+fn undercity_hunter_eff(req: &Choose) -> Option<Eff> {
+    if !req
+        .decision
+        .context
+        .text
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .is_empty()
+    {
+        return None;
+    }
+    let is_hunter_trig = req.decision.observation.stack.first().is_some_and(|st| {
+        matches!(st.stack_kind.as_str(), "triggered_ability" | "trigger")
+            && st.card_name.as_deref() == Some("Avenging Hunter")
+    });
+    if !is_hunter_trig {
+        return None;
+    }
+    let (mut any, mut all_obj, mut all_pl) = (false, true, true);
+    for c in &req.decision.candidates {
+        if is_fin(&c.semantic.kind) {
+            continue;
+        }
+        any = true;
+        all_obj &= c.semantic.target_player.is_none() && c.semantic.target_object.is_some();
+        all_pl &= c.semantic.target_player.is_some();
+    }
+    if any && all_obj {
+        Some(Eff::Pump(2))
+    } else if any && all_pl {
+        Some(Eff::Dmg(5))
+    } else {
+        None
+    }
 }
 pub(super) fn cls_text(t: &str, is_tgt: bool) -> Option<Eff> {
     let (h, b) = (|w| any_kw(t, w), t.contains("battlefield"));
@@ -342,7 +379,7 @@ pub(super) fn cls_text(t: &str, is_tgt: bool) -> Option<Eff> {
     rules.into_iter().find_map(|(ok, e)| ok.then_some(e))
 }
 fn source_ops_eff(s: &ShadowSession, r: &Choose, b: &StagedState, f: &Candidate) -> Option<Eff> {
-    let stk = r.decision.observation.stack.last();
+    let stk = r.decision.observation.stack.first();
     let sid = stk
         .and_then(|x| x.source_id.as_deref())
         .or(r.decision.context.source_id.as_deref())

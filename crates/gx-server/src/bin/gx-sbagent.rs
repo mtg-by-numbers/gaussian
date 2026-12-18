@@ -72,6 +72,7 @@ fn run() -> Result<(), String> {
     let scfg = ShadowConfig {
         seed,
         verbose_stats: cfg.stats,
+        ..ShadowConfig::default()
     };
     let (i, o) = (io::stdin().lock(), io::stdout().lock());
     let res = match mode.as_str() {

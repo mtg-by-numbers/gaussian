@@ -4,6 +4,7 @@
 
 pub mod choice_eval;
 mod choice_other;
+mod mana_bridge;
 pub mod map;
 pub mod multidet;
 pub mod prog;
@@ -257,6 +258,14 @@ impl<D: Decider> ShadowPolicy<D> {
             None => self.fallback(req, &format!("unmapped:{kind}")),
         }
     }
+    fn choose_priority(&mut self, req: &Choose, cid: u64) -> u64 {
+        if self.cfg.manual_mana_bridge
+            && let Some(mana_cid) = mana_bridge::override_priority(req, cid)
+        {
+            return mana_cid;
+        }
+        cid
+    }
 }
 
 impl<D: Decider> Policy for ShadowPolicy<D> {
@@ -315,7 +324,7 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             return self.choose_combat(req, kind, dec_seed);
         }
         if self.decider.determinizations() > 1 {
-            return match self
+            let cid = match self
                 .decider
                 .decide_multi((sess, req, dec_seed), &mut self.stats)
             {
@@ -326,6 +335,7 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
                 Ok(None) => self.fallback(req, &format!("unmapped_pick:{kind}")),
                 Err(e) => self.fallback(req, &e),
             };
+            return self.choose_priority(req, cid);
         }
         let mut staged = match stage::stage_observation(sess, req, dec_seed) {
             Ok(s) => s,
@@ -337,13 +347,15 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             return self.fallback(req, &format!("unmapped:{kind}"));
         }
         self.decider.reset(staged.seed, staged.seat);
-        if let Some(idx) = self.decider.decide_mapped(&mut staged, req, &cmap)
+        let cid = if let Some(idx) = self.decider.decide_mapped(&mut staged, req, &cmap)
             && let Some(cid) = cmap.to_wire(idx)
         {
             self.stats.mapped_ok += 1;
-            return cid;
-        }
-        self.fallback(req, &format!("unmapped_pick:{kind}"))
+            cid
+        } else {
+            self.fallback(req, &format!("unmapped_pick:{kind}"))
+        };
+        self.choose_priority(req, cid)
     }
     fn stats_json(&self) -> Option<String> {
         let extra = self.decider.extra_stats_json();

@@ -14,9 +14,11 @@ use gx_core::marks::link as mark_link;
 use gx_encode::facts::CardFacts;
 use gx_front::json::Value;
 use gx_prog::format::FormatId;
-use gx_state::event::emit::{combat_at, emit};
+use gx_state::event::emit::{SOURCELESS, combat_at, emit};
 use gx_state::event::verify::{self, Damaged};
-use gx_state::event::{EmitDerived, EmitStore, Event, EventKind, counter, facet, mana};
+use gx_state::event::{
+    EmitDerived, EmitStore, Event, EventKind, counter, facet, mana, push_ability,
+};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
@@ -31,6 +33,7 @@ use crate::sbagent::choice::color_idx;
 use crate::sbagent::msg::{
     Candidate, Choose, ChosenRec, ObjRec, Observation, PermanentRec, Player,
 };
+use crate::shadow::prog::{stack_ability_routine, subtypes_for};
 use crate::shadow::{ShadowProgram, ShadowSession, build_facts, splitmix64};
 
 const TYPES: &str = "artifact battle conspiracy creature dungeon enchantment instant kindred land phenomenon plane planeswalker scheme sorcery vanguard";
@@ -139,12 +142,17 @@ impl<'a> Stager<'a> {
         if let Some(id) = id {
             if id >= self.prog.stub_base() {
                 self.prog.set_stub(id, face_from_rec(rec));
+                let subs = subtypes_for(&self.prog, &rec.subtypes);
+                self.prog.set_stub_subtypes(id, subs);
                 self.dyn_stubs = true;
             }
             return id;
         }
         self.dyn_stubs = true;
-        self.prog.push_stub(face_from_rec(rec))
+        let id = self.prog.push_stub(face_from_rec(rec));
+        let subs = subtypes_for(&self.prog, &rec.subtypes);
+        self.prog.set_stub_subtypes(id, subs);
+        id
     }
     fn stage_player(&mut self, p: &Player) {
         let s = seat_idx(&p.seat);
@@ -331,25 +339,48 @@ impl<'a> Stager<'a> {
                 );
             }
         }
+        // SpellBench v2 lists `obs.stack` top-first (`obs.stack[0]` is the top
+        // of the stack), and `create` appends with `Pos::Bottom` so index 0 of
+        // `zone::stack` remains the top of the stack (CR 405.2).
         for st in &obs.stack {
             let ctl = seat_idx(&st.controller_seat) as u8;
             let ow = seat_idx_or(&st.owner_seat, usize::from(ctl)) as u8;
+            let perm_obj = st
+                .source_id
+                .as_deref()
+                .and_then(|id| self.v2_to_obj.get(id).copied());
             let card = st
                 .card_name
                 .as_deref()
                 .and_then(|nm| self.sess.lookup_card(nm, false))
+                .or_else(|| perm_obj.map(|o| self.buf.0.slots[usize::from(o.slot)].card))
                 .unwrap_or(self.sess.unknown_card);
-            if let Ok(obj) = self.create(ow, zone::stack(n4::N), card) {
-                self.bind(&st.object_id, obj);
-                let sp = self.prog.spell(card, 0).map(|x| x.routine);
-                let sl = &mut self.buf.0.regions().slots[usize::from(obj.slot)];
-                sl.set_controller(ctl);
-                if let Some(rt) = sp {
-                    sl.stack_ability = rt;
+            let Ok(obj) = self.create(ow, zone::stack(n4::N), card) else {
+                continue;
+            };
+            self.bind(&st.object_id, obj);
+            let is_act = matches!(st.stack_kind.as_str(), "activated_ability" | "activated");
+            let is_trig = matches!(st.stack_kind.as_str(), "triggered_ability" | "trigger");
+            let rt = if is_act || is_trig {
+                stack_ability_routine(&self.prog, card, is_act)
+            } else {
+                self.prog.spell(card, 0).map_or(0, |x| x.routine)
+            };
+            let sl = &mut self.buf.0.regions().slots[usize::from(obj.slot)];
+            sl.set_controller(ctl);
+            if is_act || is_trig {
+                sl.stack_source = perm_obj.map_or(SOURCELESS, ObjRef::to_u32);
+                if is_act {
+                    sl.cast_flags |= push_ability::ACTIVATED;
+                } else {
+                    sl.cast_flags &= !push_ability::ACTIVATED;
                 }
-                if st.stack_kind == "spell" {
-                    *self.vis[usize::from(ow)].entry(card).or_default() += 1;
-                }
+            }
+            if rt != 0 {
+                sl.stack_ability = rt;
+            }
+            if st.stack_kind == "spell" {
+                *self.vis[usize::from(ow)].entry(card).or_default() += 1;
             }
         }
     }
