@@ -36,6 +36,7 @@ const ACT_TAP_LEG: u16 = 12; // Artifact: "{1}, Tap an untapped creature: RET"
 const ACT_TAP_BOTH: u16 = 13; // Creature: "{1}, {T}, Tap an untapped creature: RET"
 const SPAWN: u16 = 14; // Creature: "Sacrifice this: Add {G}"
 const TAP_OTHER_R: u16 = 15; // "{T}, Tap an untapped permanent you control: Add {R}"
+const DUAL_USE: u16 = 16; // Land: "{T}: Add {G}" and "{3}, {T}: RET"
 const PLAIN: u8 = 0;
 const DELVE: u8 = 1;
 const CONVOKE: u8 = 2;
@@ -80,10 +81,10 @@ impl Book {
         (a.effect.ops, a.effect.consts, a.effect.routine) = (&self.0, COLS.get(col)?, r);
         Some(a)
     }
-    fn act(&self, r: u16, tap: bool, costs: &'static [Leg]) -> Option<Ability<'_>> {
+    fn act(&self, r: u16, tap: bool, costs: &'static [Leg], n: u8) -> Option<Ability<'_>> {
         let mut a = Ability::default();
         (a.tap, a.cost[GENERIC], a.costs, a.effect.ops, a.effect.routine) =
-            (tap, 1, costs, &self.0[1..], r);
+            (tap, n, costs, &self.0[1..], r);
         Some(a)
     }
 }
@@ -94,7 +95,7 @@ impl Program for Book {
             TAP_OTHER_ANY | TAP_OTHER_R | EXILE_YARD_R | EXILE_YARD_FREE | RELIC | ACT_TAP_LEG => ty::ARTIFACT,
             TAP_TWO_ANY | DORK | BODY | ACT_TAP | ACT_TAP_BOTH | SPAWN => ty::CREATURE,
             ART_CREATURE => ty::ARTIFACT | ty::CREATURE,
-            FOREST => ty::LAND,
+            FOREST | DUAL_USE => ty::LAND,
             _ => return f,
         };
         (f.colours, f.power, f.toughness, f.name) = (u8::from(c == BODY) << 4, 1, 1, u32::from(c));
@@ -124,9 +125,11 @@ impl Program for Book {
             (EXILE_YARD_R, 0) => self.mana(r, true, 3, &LEGS[2..3]),
             (EXILE_YARD_FREE, 0) => self.mana(r, false, 3, &LEGS[2..3]),
             (FOREST | DORK, 0) => self.mana(r, true, 4, &[]),
-            (ACT_TAP, 0) => self.act(r, true, &[]),
-            (ACT_TAP_LEG, 0) => self.act(r, false, &LEGS[3..4]),
-            (ACT_TAP_BOTH, 0) => self.act(r, true, &LEGS[3..4]),
+            (ACT_TAP, 0) => self.act(r, true, &[], 1),
+            (ACT_TAP_LEG, 0) => self.act(r, false, &LEGS[3..4], 1),
+            (ACT_TAP_BOTH, 0) => self.act(r, true, &LEGS[3..4], 1),
+            (DUAL_USE, 0) => self.act(r, true, &[], 3),
+            (DUAL_USE, 1) => self.mana(r, true, 4, &[]),
             (SPAWN, 0) => self.mana(r, false, 4, &LEGS[4..5]),
             _ => None,
         }
@@ -322,5 +325,22 @@ fn a_source_tapped_for_a_cost_may_make_its_own_mana_instead() {
         for flex in [false, true] {
             assert_eq!(check(bf, 0, cost, (flex, PLAIN, false)), want, "{bf:?} {cost:?} {flex}");
         }
+    }
+}
+
+/// CR 602.2b, 601.2g-h, 118.3: a land whose `{3}, {T}` ability needs its own
+/// `{T}` is tapped for that cost, so it makes none of the `{3}`: two other
+/// lands do not pay it, three do.
+#[test]
+fn a_tap_cost_source_adds_none_of_its_own_mana_to_the_generic_cost() {
+    let (a, f) = (DUAL_USE, FOREST);
+    for (bf, want) in [
+        (&[a][..], false),
+        (&[a, f, f], false),
+        (&[a, f, f, f], true),
+        (&[a, f, f, f | TAPPED], false),
+        (&[a, a, f, f], true), // the other act land pays {3} with two forests
+    ] {
+        assert_eq!(check(bf, 0, p(0, 0, 0, 0, 0), (false, PLAIN, true)), want, "{bf:?}");
     }
 }
