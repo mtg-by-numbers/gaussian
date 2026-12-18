@@ -2030,7 +2030,20 @@ census made at another key is ignored and the test derives its own into
 `TEST_TMPDIR` as before; under `GX_ORACLE_REQUIRE` a stale census panics naming
 both keys, since a stale table under the gate is an error, not a silent
 re-derive. Nothing writes into the shared census: its directory is read-only
-runfiles, where the cache writes ignore their failure. Every crate whose
+runfiles, where the cache writes ignore their failure.
+
+A release that is not the pin (release day and its rehearsal) runs through
+`gx-census --unpinned --release DIR --out DIR`, with no source edit.
+`Release::open_unpinned` (`ogram/unpinned.rs`; `pub`, called by nothing else)
+checks the directory against its own `SHA256SUMS` (the manifest, faces and
+source hashes, and that the manifest names the same ones) and the schema
+version of the manifest and the schema file against `SCHEMA_VERSION`, and skips
+the tag and hash pins; a different schema version needs the front end adapted
+first. The binary prints `gx-census: UNPINNED release <tag>` on stderr and
+writes `key.txt` as `UNPINNED <tag> <key>`, which is never a lowering's key, so
+no reader takes the output for the shared census. `--pool-ids FILE` (one
+Oracle id per line; only with `--unpinned`) names the pool, since a card before
+its release is legal in no format and the legality rule would drop it. Every crate whose
 lowering tests read the table names them in `census_data` — `gx-front`,
 `gx-bench`, `gx-compile`, `gx-server`, `gx-web`, `gx-policy` and `gx-encode` —
 and `tools/build/tests/census_data_test.py` keeps those BUILD lists honest: a

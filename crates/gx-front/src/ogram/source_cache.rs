@@ -10,7 +10,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{SOURCE_SHA256, SourceIndex};
+use super::SourceIndex;
 use crate::lower::cache::{seal, unseal, write_atomic};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -26,22 +26,17 @@ pub fn path(dir: &Path, sha: &str) -> PathBuf {
     crate::ogram::cache_dir(dir).join(format!("source-{sha}-{RULE}.jsonl"))
 }
 
-/// The cache file for the pinned archive.
-fn pinned_path(dir: &Path) -> PathBuf {
-    path(dir, SOURCE_SHA256)
-}
-
-/// The cached [`SourceIndex`] of the pinned archive, when the file is present,
-/// sealed and parses.
-pub(super) fn read(dir: &Path) -> Option<SourceIndex> {
-    let bytes = std::fs::read(pinned_path(dir)).ok()?;
+/// The cached [`SourceIndex`] of the archive with SHA-256 `sha`, when the file
+/// is present, sealed and parses.
+pub(super) fn read(dir: &Path, sha: &str) -> Option<SourceIndex> {
+    let bytes = std::fs::read(path(dir, sha)).ok()?;
     let body = unseal(&bytes)?;
     parse(std::str::from_utf8(body).ok()?)
 }
 
 /// Writes `index` as a sealed cache beside the release, atomically and
 /// silently (a read-only release keeps reading without one).
-pub(super) fn write(dir: &Path, index: &SourceIndex) {
+pub(super) fn write(dir: &Path, sha: &str, index: &SourceIndex) {
     let mut body = String::new();
     for (id, codes) in index.legalities.iter() {
         body.push_str("L\t");
@@ -71,7 +66,7 @@ pub(super) fn write(dir: &Path, index: &SourceIndex) {
         escape(&mut body, text);
         body.push('\n');
     }
-    write_atomic(&pinned_path(dir), &seal(body.as_bytes()));
+    write_atomic(&path(dir, sha), &seal(body.as_bytes()));
 }
 
 fn escape(out: &mut String, s: &str) {

@@ -78,7 +78,7 @@ gx_tests(
     solo = ["lower_index"],
     # Files per bundled test binary: the card-data files are slow (74 s in one bundle of 40).
     bundle_size = 20,
-    heavy = ["source_cache"],
+    heavy = ["source_cache", "unpinned"],
     card_data = [
         "finish_decks_095",
         "anytype",
@@ -210,6 +210,7 @@ gx_tests(
         "shared_name",
         "snow_mana",
         "source_cache",
+        "unpinned",
         "spectacle",
         "spell_colour_change",
         "spell_sacrifice_history",

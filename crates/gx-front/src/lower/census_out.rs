@@ -21,7 +21,8 @@ pub const LOWERED_FILE: &str = "lowered.jsonl";
 pub const INDEX_FILE: &str = "lowered.idx";
 /// The sealed per-card verdicts of the same pass.
 pub const VERDICTS_FILE: &str = "verdicts.tsv";
-/// The lowering cache key the three files were made at: one hex line, [`cache::key`].
+/// The lowering cache key the three files were made at: one hex line, [`cache::key`]
+/// (`UNPINNED <tag> <key>` for a release that is not the pin).
 pub const KEY_FILE: &str = "key.txt";
 
 /// Runs the census pass and writes it into `out` under the fixed names above.
@@ -37,10 +38,14 @@ pub fn census_into(rel: &Release, out: &Path) -> Result<(), Error> {
     };
     std::fs::create_dir_all(out).map_err(|e| Error::Io(out.to_path_buf(), e))?;
     census_into_sink(rel, &sink)?;
-    cache::write_atomic(
-        &out.join(KEY_FILE),
-        format!("{}\n", cache::key()).as_bytes(),
-    );
+    // An unpinned release's key line says so and names the tag: it is never
+    // `cache::key()`, so no reader takes the directory for the shared census.
+    let key = if rel.is_unpinned() {
+        format!("UNPINNED {} {}\n", rel.tag(), cache::key())
+    } else {
+        format!("{}\n", cache::key())
+    };
+    cache::write_atomic(&out.join(KEY_FILE), key.as_bytes());
     for name in [LOWERED_FILE, INDEX_FILE, VERDICTS_FILE, KEY_FILE] {
         let path = out.join(name);
         if !path.is_file() {
