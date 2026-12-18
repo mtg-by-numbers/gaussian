@@ -2,7 +2,9 @@
 
 #[cfg(doc)]
 use super::Body;
+mod recipient;
 use super::{Filter, PlayerSet, Players, Value, Zone};
+pub use recipient::Recipient;
 
 /// One target specification: its kind and the filter an object target
 /// must pass (CR 115.1, 115.2).

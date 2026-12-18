@@ -1,4 +1,4 @@
-//! `gx-ir::effect::counter_names`: the append-only name lists behind
+//! `gx-ir::effect::counter::names`: the append-only name lists behind
 //! [`super::Counter::Plain`] and [`super::Counter::Keyword`] (CR 122.1,
 //! 122.1b). Moved out of [`super`] unchanged (the file-length cap);
 //! `gx_ir::effect` re-exports every item.
