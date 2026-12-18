@@ -412,7 +412,8 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::AddManaChoice { .. }
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
-        | Effect::AddManaWhenSpent(_) => {}
+        | Effect::AddManaWhenSpent(_)
+        | Effect::AddManaDifferent(_) => {}
         Effect::AddManaCounted { count, .. } | Effect::AddManaCountedEach { count, .. } => {
             value(count, seen)
         }

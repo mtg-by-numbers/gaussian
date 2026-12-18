@@ -19,6 +19,7 @@
 //! and `mana_subtypes` (`real.rs`, `Subtypes::mana_subtypes`) and the
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
+mod different;
 mod each;
 mod persist;
 
@@ -405,6 +406,7 @@ pub(super) fn is_line(e: &Effect) -> bool {
             | Effect::AddManaWhenSpent(_)
             | Effect::AddManaCounted { .. }
             | Effect::AddManaCountedEach { .. }
+            | Effect::AddManaDifferent(_)
             | Effect::AddManaPersists(..)
     )
 }
@@ -423,6 +425,7 @@ pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<
             count,
         } => counted(*m, *per, count, 0, c, t)?,
         Effect::AddManaCountedEach { colours, count } => each::line(colours, count, 0, c, t)?,
+        Effect::AddManaDifferent(n) => different::line(*n, c, t)?,
         Effect::AddManaPersists(inner, d) => persist::line(inner, *d, c, t)?,
         _ => return Err("compile:not a mana line".into()),
     }

@@ -697,8 +697,7 @@ pub enum Effect {
     /// follows "if you do".
     MayElse(Box<[Vec<Effect>; 2]>),
     // #3495, appended
-    /// The player takes the initiative (CR 727.2, 727.3): the designation moves
-    /// to them from its holder, and taking it again counts (CR 727.5).
+    /// The player takes the initiative (CR 727.2, 727.3): the designation moves to them, and taking it again counts (CR 727.5).
     TakeInitiative(crate::filter::PlayerRef),
     // #4578 (appended)
     /// [`Effect::MayElse`] with the named player as the one who chooses
@@ -720,8 +719,7 @@ pub enum Effect {
     // #4578 (appended)
     /// An optional cast (CR 608.2g): the cast and the steps if cast, then the steps if not.
     MayCast(Box<[Vec<Effect>; 2]>),
-    /// The controller may play (only cast when `.1`) the cards of `.0` in a graveyard
-    /// this turn (CR 305.1, 601.3, 611.2a): "play that milled card".
+    /// The controller may play (only cast when `.1`) the cards of `.0` in a graveyard this turn (CR 305.1, 601.3, 611.2a).
     MayPlayThisTurn(ObjSet, bool),
     // #4583 part 2 (appended)
     /// The controller has a rule until their next turn begins (CR 611.2a, 500.1): as
@@ -746,5 +744,7 @@ pub enum Effect {
     /// #4578: `.0` gains control of `.1` indefinitely; `.2` runs only if control actually changes (CR 613.1b, 611.2a, 608.2b, 608.2c, 800.4b).
     GainControlThen(PlayerRef, ObjRef, Vec<Effect>),
     /// One or more of `n` options (`n` in `2..=8`) as one pick list (CR 608.2d, 700.2): `lists[m - 1]` runs for the set with bit `i` of `m` set for option `i`, so `2^n - 1` lists. SIGN gx-d99c
-    ChooseSubset(Vec<Vec<Effect>>),
+    ChooseSubset(Vec<Vec<Effect>>), // SIGN: #6167, appended
+    /// `.0` mana (2 or 3), each of a colour its controller picks as the effect resolves, no two the same: "two mana of different colors" (CR 106.1, 605.3b). The picks come one after another, each among the colours not yet taken.
+    AddManaDifferent(u8),
 }
