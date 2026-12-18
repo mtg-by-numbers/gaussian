@@ -40,7 +40,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 100 | Group title | none | `definition` | none |
 | 100.1-100.1b | Two-player and multiplayer games | `gx-state::store` const seat count N (2 to 8) | `table` | follows: 2 to 8 seats; gx follows (2 scn): a two-seat and a four-seat game each deal one deck per seat and nothing else |
-| 100.2-100.2d | Decks: constructed, limited, Commander, supplementary | `gx-core::control::game` takes decks from the host; legality is the host's | `frame` | follows: deck supplied by host; the Limited row (100.2b) is in `gx-prog::format`; gx partial (100.2 partial, 100.2a partial) |
+| 100.2-100.2d | Decks: constructed, limited, Commander, supplementary | `gx-core::control::game` takes decks from the host; legality is the host's | `frame` | follows: deck supplied by host; the Limited row (100.2b) is in `gx-prog::format`; gx follows (4 scn): `scenarios/100/a-constructed-deck-needs-sixty-cards-and-four-copies.scn` |
 | 100.3 | Coins and dice | `gx-state::rng` | `op` | follows: seeded rng; gx follows (1 scn): a flip and a die roll in one resolution each draw a result from the generator and log a `Chance` event |
 | 100.4-100.4d | Sideboards | `gx-prog::table` sideboard list per seat | `table` | follows; gx partial: 100.4a follows (the sideboard has its size limit) and a sideboard card is set aside at the deal (`scenarios/100/a-sideboard-card-is-not-in-the-library-at-the-deal.scn`); 100.4b and 100.4d (limited and team card pools) have no observable shape; gx n/a: 100.4b in `scenarios/variant-only.txt` (D-PB2) |
 | 100.5 | Deck size | `gx-prog::format` deck checks; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
@@ -61,7 +61,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 103.1a-103.1c | Starting team, archenemy, Power Play | `gx-core::control::game` | `frame` | n/a |
 | 103.2-103.2a | Extra steps; sideboards set aside | `gx-core::control::game` | `frame` | follows; gx partial: 103.2a follows (2 scn), the sideboard set aside at the deal; 103.2 needs 103.2b, a reveal of a card with a deck-condition ability from outside the game |
 | 103.2b | Revealing a card with a deck-condition ability from outside the game | `gx-core::control::game` reveal decision | `decision` | not-impl: no reveal; gx not-impl: no scenario cites it |
-| 103.2c | Commanders to the command zone | `gx-core::control::game` | `frame` | follows; gx partial (103.2c partial) |
+| 103.2c | Commanders to the command zone | `gx-core::control::game` | `frame` | follows; gx follows (1 scn): `scenarios/103/each-commander-goes-to-the-command-zone-at-the-deal.scn` |
 | 103.2d-103.2e | Sticker sheets, conspiracies | `gx-core::control::game` start: sticker sheets, face-down conspiracies; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 103.3-103.3a | Shuffle decks and supplementary decks | `gx-state::zone` `Shuffle` in the `Game` frame | `event` | follows; gx follows |
 | 103.4 | Starting life 20 | `gx-core::control::game` | `frame` | follows; gx follows |
@@ -89,17 +89,17 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 104.3e | An effect says a player loses | `gx-core::exec` `LOSE_GAME` op; real cards: "you lose the game" lowers in `gx-front::lower::lanes::m1p_fight` and compiles in `gx-compile::routine::m1p_fight` | `op` | follows: `LOSE_GAME` on a seat a can't-lose effect protects changes nothing (`scenarios/104/a-seat-that-cannot-lose-keeps-everything.scn`); gx follows |
 | 104.3f | Win and lose at once: lose | `gx-core::control::game` resolves losses first | `frame` | follows: WIN_GAME names a seat that has left, nothing happens; gx follows |
 | 104.3g-104.3i | Team, range of influence and Emperor losses | `gx-core::control::game` | `frame` | n/a |
-| 104.3j | 21 combat damage from one commander | `gx-core::control::sba` | `check` | follows; gx partial (104.3j partial) |
+| 104.3j | 21 combat damage from one commander | `gx-core::control::sba` | `check` | follows; gx follows (1 scn): `scenarios/704/commander-damage-21-from-one-loses.scn` |
 | 104.3k | Judge penalty | `gx-core::control::game` host-issued loss: `SeatLeaves` lost; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
-| 104.4-104.4a | Draws; all remaining lose at once | `gx-core::control::game` | `frame` | follows; gx partial (104.4 partial) |
+| 104.4-104.4a | Draws; all remaining lose at once | `gx-core::control::game` | `frame` | follows; gx follows (3 scn): `scenarios/104/an-effect-makes-the-game-a-draw.scn` |
 | 104.4b | Mandatory loop with no way out is a draw | `gx-core::control::game` loop detection over journal store hashes | `check` | deviates: aborts the game |
-| 104.4c | An effect says the game is a draw | `gx-core::exec` `DRAW_GAME` op | `op` | follows; gx partial (104.4c partial) |
+| 104.4c | An effect says the game is a draw | `gx-core::exec` `DRAW_GAME` op | `op` | follows; gx follows (1 scn): `scenarios/104/an-effect-makes-the-game-a-draw.scn` |
 | 104.4d-104.4h | Team, range of influence and Emperor draws | `gx-core::control::game` | `frame` | n/a; gx n/a: 104.4e and 104.4f in `scenarios/variant-only.txt` (D-PB2) |
 | 104.4i | Intentional draw in a tournament | `gx-core::control::game` agreed draw: `GameOver` draw; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
 | 104.5 | Losers and draws leave the game | `gx-core::control::game` departure | `frame` | follows; gx follows |
 | 104.6 | Restarting the game | none built: the `RESTART` op is `ExecError::Unsupported` (`gx-core::exec::game_end`; the restart family, CR 728, is unbuilt) | `frame` | follows; gx unbuilt: no effect restarts the game |
 | 105 | Group title | none | `definition` | none |
-| 105.1-105.2c | Five colours; monocoloured, multicoloured, colourless | `gx-prog::table` colour bits in the signature; an object's number of colours is `GET #COLOR_COUNT` (`Prop::ColorCount`, lowered for "that spell's colors" in `gx-front::lower::arith`, read in `gx-core::exec::each::colour_count`; real-card scenario `scenarios/105/a-real-cast-trigger-counts-the-spells-colours.scn`, engine point `ColourCountOne`) | `table` | follows; gx partial (105.2 partial, 105.2a partial) |
+| 105.1-105.2c | Five colours; monocoloured, multicoloured, colourless | `gx-prog::table` colour bits in the signature; an object's number of colours is `GET #COLOR_COUNT` (`Prop::ColorCount`, lowered for "that spell's colors" in `gx-front::lower::arith`, read in `gx-core::exec::each::colour_count`; real-card scenario `scenarios/105/a-real-cast-trigger-counts-the-spells-colours.scn`, engine point `ColourCountOne`) | `table` | follows; gx follows (16 scn): `scenarios/105/a-real-ability-destroys-only-a-creature-of-the-most-common-colour.scn` |
 | 105.3 | Effects change colour | `gx-view::ce` layer 5; `gx-view::chars::chosen` resolves static chosen-colour parts from the source's entry mark | `view` | follows; gx follows |
 | 105.4 | Choosing a colour: one of five | `gx-core::control::choose` | `decision` | follows; gx follows |
 | 105.5 | Colour pairs | `gx-prog::table` the ten pairs | `table` | unknown: not reached; gx n/a: definition; no lowered effect names a colour pair |

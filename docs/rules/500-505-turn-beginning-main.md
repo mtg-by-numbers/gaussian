@@ -72,16 +72,16 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 504.1 | The active player draws; no stack | `gx-core::control::step` draw TurnBased: `DRAW` op | `frame` | follows; gx follows |
 | 504.2 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows; gx follows |
 | 505 | Group title | none | `definition` | none |
-| 505.1 | Two main phases, precombat and postcombat | `gx-prog::table` base turn plan | `table` | follows; gx partial (505.1 partial) |
+| 505.1 | Two main phases, precombat and postcombat | `gx-prog::table` base turn plan | `table` | follows; gx follows (3 scn): `scenarios/500/a-turn-runs-its-five-phases-in-order.scn` |
 | 505.1a | Only the first main phase is precombat | `gx-core::control::turn` an added main phase runs as the postcombat step | `frame` | follows; gx follows |
 | 505.1b | "First main phase" and similar count this turn's main phases | `gx-core::control::turn` main-phase count in `TURN` | `frame` | unknown: not reached; gx follows (scenario `the-second-main-phase-is-postcombat`); extra mains not counted |
 | 505.2 | A main phase ends when all pass with an empty stack | `gx-core::control::priority` | `frame` | follows; gx follows |
 | 505.3 | Archenemy scheme set in motion | `gx-core::control::step` precombat main: scheme set in motion; plan: [15](../hld/15-everything-in.md) | `deferred` | n/a |
-| 505.4 | Saga lore counter in the precombat main phase | `gx-core::control::step::lore` precombat-main lore action (real Sagas: `gx-compile` `layout/chapter.rs`, LAY-S4 #2190); scenarios `its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers`, `an-opponents-precombat-main-phase-adds-no-lore-counter-to-it`; mutants `LoreStepAddsNothing`, `LoreStepAnyController` | `frame` | follows; gx unbuilt |
+| 505.4 | Saga lore counter in the precombat main phase | `gx-core::control::step::lore` precombat-main lore action (real Sagas: `gx-compile` `layout/chapter.rs`, LAY-S4 #2190); scenarios `its-controllers-precombat-main-phase-adds-a-lore-counter-and-chapter-ii-triggers`, `an-opponents-precombat-main-phase-adds-no-lore-counter-to-it`; mutants `LoreStepAddsNothing`, `LoreStepAnyController` | `frame` | follows; gx follows (3 scn): `scenarios/505/a-saga-gets-one-lore-counter-a-turn-from-the-precombat-main-only.scn` |
 | 505.5 | Attractions roll to visit | `gx-core::control::step` precombat main: attraction roll, `ROLL` op; plan: [15](../hld/15-everything-in.md) | `deferred` | not-impl |
-| 505.6 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows; gx partial (505.6 partial) |
+| 505.6 | Then the active player gets priority | `gx-core::control::step` | `frame` | follows; gx follows (2 scn): `scenarios/500/a-turn-runs-its-five-phases-in-order.scn` |
 | 505.6a | Main phase is when sorcery-speed spells are cast | `gx-view::cast_cand` timing column | `view` | follows; gx follows |
-| 505.6b | Land play in either main phase | `gx-core::legal` land row (116.2a) | `decision` | follows; gx partial (505.6b partial) |
+| 505.6b | Land play in either main phase | `gx-core::legal` land row (116.2a) | `decision` | follows; gx follows (3 scn): `scenarios/305/no-land-in-another-players-turn.scn` |
 
 ## How the reference engines do it
 
