@@ -18,6 +18,7 @@ pub struct BeliefStageStats {
     pub known_hand_cards: u32,
     pub known_top_cards: u32,
     pub known_bottom_cards: u32,
+    pub deck_inferred: bool,
 }
 
 #[derive(Default)]
@@ -99,12 +100,17 @@ pub fn plan_seat_redeal<'a>(
     stats: &mut BeliefStageStats,
 ) -> SeatRedealPlan<'a> {
     stats.active = true;
-    let deck = if s == usize::from(sess.own_seat) {
-        &sess.own_deck_counts
+    let base_deck: Vec<(u16, u32)> = if s == usize::from(sess.own_seat) {
+        sess.own_deck_counts.clone()
+    } else if !sess.opp_deck_counts.is_empty() {
+        sess.opp_deck_counts.clone()
+    } else if let Some(inferred) = sess.belief.infer_opp_deck(seed) {
+        stats.deck_inferred = true;
+        inferred
     } else {
-        &sess.opp_deck_counts
+        Vec::new()
     };
-    let mut rem: BTreeMap<u16, u32> = deck.iter().copied().collect();
+    let mut rem: BTreeMap<u16, u32> = base_deck.into_iter().collect();
     for (&c, &u) in vis {
         if let Some(v) = rem.get_mut(&c) {
             *v = v.saturating_sub(u);

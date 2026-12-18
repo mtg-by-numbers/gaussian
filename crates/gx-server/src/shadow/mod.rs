@@ -13,7 +13,7 @@ pub mod redeal;
 pub mod search;
 pub mod stage;
 
-pub use belief::BeliefState;
+pub use belief::{BeliefState, parse_deck_catalog_json};
 pub use prog::{
     CombatPlan, DynProg, ShadowCatalog, ShadowConfig, ShadowProgram, ShadowSession, ShadowStats,
     build_facts, splitmix64,
@@ -410,6 +410,7 @@ pub(crate) fn record_stage(stats: &mut ShadowStats, staged: &StagedState) {
         stats.belief_known_hand_cards += u64::from(b.known_hand_cards);
         stats.belief_known_top_cards += u64::from(b.known_top_cards);
         stats.belief_known_bottom_cards += u64::from(b.known_bottom_cards);
+        stats.belief_deck_inferred += u64::from(b.deck_inferred);
     }
     if staged.lossy_reasons.is_empty() {
         stats.staged_ok += 1;
