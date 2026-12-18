@@ -34,7 +34,8 @@ use crate::sbagent::msg::{
     Candidate, Choose, ChosenRec, ObjRec, Observation, PermanentRec, Player,
 };
 use crate::shadow::prog::{stack_ability_routine, subtypes_for};
-use crate::shadow::{ShadowProgram, ShadowSession, build_facts, splitmix64};
+use crate::shadow::redeal::{BeliefStageStats, plan_legacy_redeal, plan_seat_redeal};
+use crate::shadow::{ShadowProgram, ShadowSession, build_facts};
 
 const TYPES: &str = "artifact battle conspiracy creature dungeon enchantment instant kindred land phenomenon plane planeswalker scheme sorcery vanguard";
 const KWS: &str = "flying reach first_strike double_strike deathtouch lifelink trample vigilance haste menace defender indestructible hexproof shroud flash infect wither ward protection landwalk fear intimidate shadow horsemanship skulk flanking banding hexproof_from toxic split_second phasing decayed changeling devoid prowess exalted morph disguise kicker convoke affinity suspend cumulative_upkeep unearth madness foretell cascade flashback";
@@ -48,6 +49,7 @@ pub struct StagedState {
     pub v2_to_obj: BTreeMap<String, ObjRef>,
     pub obj_to_v2: BTreeMap<u16, String>,
     pub lossy_reasons: Vec<String>,
+    pub belief_stats: BeliefStageStats,
     pub seat: u8,
     pub ordinal: u32,
     pub seed: u64,
@@ -84,6 +86,7 @@ struct Stager<'a> {
     v2_to_obj: BTreeMap<String, ObjRef>,
     obj_to_v2: BTreeMap<u16, String>,
     lossy: Vec<String>,
+    belief_stats: BeliefStageStats,
     vis: [BTreeMap<u16, u32>; 2],
     attaches: Vec<(ObjRef, String)>,
     attackers: Vec<(ObjRef, u8)>,
@@ -109,6 +112,7 @@ impl<'a> Stager<'a> {
             v2_to_obj: BTreeMap::new(),
             obj_to_v2: BTreeMap::new(),
             lossy: Vec::new(),
+            belief_stats: BeliefStageStats::default(),
             vis: [BTreeMap::new(), BTreeMap::new()],
             attaches: Vec::new(),
             attackers: Vec::new(),
@@ -193,7 +197,9 @@ impl<'a> Stager<'a> {
                 };
                 if let Ok(obj) = self.create(ow as u8, zn, card) {
                     self.bind(&rec.object_id, obj);
-                    *self.vis[ow].entry(card).or_default() += 1;
+                    if !rec.is_token {
+                        *self.vis[ow].entry(card).or_default() += 1;
+                    }
                 }
             }
         }
@@ -211,7 +217,9 @@ impl<'a> Stager<'a> {
             return self.lossy.push("slot_full".into());
         };
         self.bind(&perm.obj.object_id, obj);
-        *self.vis[ow].entry(card).or_default() += 1;
+        if !perm.obj.is_token {
+            *self.vis[ow].entry(card).or_default() += 1;
+        }
         {
             let sl = &mut self.buf.0.regions().slots[usize::from(obj.slot)];
             if ctl != ow as u8 {
@@ -379,7 +387,7 @@ impl<'a> Stager<'a> {
             if rt != 0 {
                 sl.stack_ability = rt;
             }
-            if st.stack_kind == "spell" {
+            if st.stack_kind == "spell" && !st.copy {
                 *self.vis[usize::from(ow)].entry(card).or_default() += 1;
             }
         }
@@ -388,74 +396,29 @@ impl<'a> Stager<'a> {
         let viewer = seat_idx(&obs.viewer);
         for p in &obs.players {
             let s = seat_idx(&p.seat);
-            let deck = if s == usize::from(self.sess.own_seat) {
-                &self.sess.own_deck_counts
+            let plan = if self.sess.belief_redeal {
+                plan_seat_redeal(
+                    self.sess,
+                    obs,
+                    p,
+                    &self.vis[s],
+                    (s, viewer, seed),
+                    &mut self.belief_stats,
+                )
             } else {
-                &self.sess.opp_deck_counts
+                plan_legacy_redeal(self.sess, obs, p, &self.vis[s], (s, viewer, seed))
             };
-            let mut rem: BTreeMap<u16, u32> = deck.iter().copied().collect();
-            for (&c, &u) in &self.vis[s] {
-                if let Some(v) = rem.get_mut(&c) {
-                    *v = v.saturating_sub(u);
-                }
-            }
-            let (mut kh, mut kl) = (Vec::new(), Vec::new());
-            for k in obs.known.iter().filter(|k| seat_idx(&k.owner_seat) == s) {
-                let cid = self
-                    .sess
-                    .lookup_card(&k.card_name, false)
-                    .unwrap_or(self.sess.unknown_card);
-                if let Some(v) = rem.get_mut(&cid) {
-                    *v = v.saturating_sub(1);
-                }
-                if k.zone == "hand" {
-                    kh.push((cid, k.object_id.as_deref()));
-                } else if k.zone == "library" {
-                    kl.push((cid, k.object_id.as_deref()));
-                }
-            }
-            let mut pool: Vec<u16> = rem
-                .into_iter()
-                .flat_map(|(c, n)| core::iter::repeat_n(c, n as usize))
-                .collect();
-            let mut rng = seed ^ (s as u64).wrapping_mul(0x517c_c1b7_2722_0a95);
-            for i in (1..pool.len()).rev() {
-                rng = splitmix64(rng);
-                pool.swap(i, (rng as usize) % (i + 1));
-            }
-            let mut it = pool.into_iter();
-            if s != viewer && p.hand.is_empty() {
-                self.deal_zone(s as u8, zone::hand(s), p.hand_count as usize, kh, &mut it);
-            }
-            self.deal_zone(
-                s as u8,
-                zone::library(s),
-                p.library_count as usize,
-                kl,
-                &mut it,
-            );
+            self.materialize_zone(s as u8, zone::hand(s), plan.hand);
+            self.materialize_zone(s as u8, zone::library(s), plan.library);
         }
     }
-    fn deal_zone(
-        &mut self,
-        s: u8,
-        z: u8,
-        need: usize,
-        known: Vec<(u16, Option<&str>)>,
-        it: &mut impl Iterator<Item = u16>,
-    ) {
-        let fb = self.sess.unknown_card;
-        let mut dealt = 0;
-        for (cid, oid) in known.into_iter().take(need) {
+    fn materialize_zone(&mut self, s: u8, z: u8, cards: Vec<(u16, Option<&str>)>) {
+        for (cid, oid) in cards {
             if let Ok(obj) = self.create(s, z, cid)
                 && let Some(id) = oid
             {
                 self.bind(id, obj);
             }
-            dealt += 1;
-        }
-        for _ in dealt..need {
-            let _ = self.create(s, z, it.next().unwrap_or(fb));
         }
     }
 }
@@ -550,6 +513,7 @@ fn stage_inner(
         v2_to_obj: st.v2_to_obj,
         obj_to_v2: st.obj_to_v2,
         lossy_reasons: st.lossy,
+        belief_stats: st.belief_stats,
         seat: sess.own_seat,
         ordinal: req.decision.seat_step as u32,
         seed,

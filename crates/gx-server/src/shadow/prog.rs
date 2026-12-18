@@ -39,6 +39,7 @@ pub struct ShadowConfig {
     pub seed: u64,
     pub verbose_stats: bool,
     pub manual_mana_bridge: bool,
+    pub belief_redeal: bool,
 }
 impl Default for ShadowConfig {
     fn default() -> Self {
@@ -46,6 +47,7 @@ impl Default for ShadowConfig {
             seed: 0,
             verbose_stats: false,
             manual_mana_bridge: true,
+            belief_redeal: true,
         }
     }
 }
@@ -61,6 +63,10 @@ pub struct ShadowStats {
     pub fallback_reasons: BTreeMap<String, u64>,
     pub lossy_reasons: BTreeMap<String, u64>,
     pub stubbed_cards: u32,
+    pub belief_decisions: u64,
+    pub belief_known_hand_cards: u64,
+    pub belief_known_top_cards: u64,
+    pub belief_known_bottom_cards: u64,
 }
 
 impl ShadowStats {
@@ -70,6 +76,10 @@ impl ShadowStats {
     pub fn to_json_with(&self, extra: Option<(&str, &str)>) -> String {
         let mut o = Out::new();
         o.obj()
+            .uint("belief_decisions", self.belief_decisions)
+            .uint("belief_known_bottom_cards", self.belief_known_bottom_cards)
+            .uint("belief_known_hand_cards", self.belief_known_hand_cards)
+            .uint("belief_known_top_cards", self.belief_known_top_cards)
             .uint("choice_eval_ok", self.choice_eval_ok)
             .uint("decisions", self.decisions);
         o.uint("fallbacks", self.fallbacks);
@@ -219,6 +229,17 @@ impl ShadowCatalog {
         Self::Custom { prog, names }
     }
     pub fn build_session(&self, start: &GameStart, seed: u64) -> ShadowSession {
+        let cfg = ShadowConfig {
+            seed,
+            ..ShadowConfig::default()
+        };
+        self.build_session_with_config(start, &cfg)
+    }
+    pub fn build_session_with_config(
+        &self,
+        start: &GameStart,
+        cfg: &ShadowConfig,
+    ) -> ShadowSession {
         let mut names: BTreeSet<String> = start
             .own_deck
             .decklist
@@ -255,10 +276,11 @@ impl ShadowCatalog {
             own_deck_counts: own,
             opp_deck_counts: opp,
             own_seat: u8::from(start.seat == "p1"),
-            base_seed: start.agent_seed ^ seed,
+            base_seed: start.agent_seed ^ cfg.seed,
             decision_idx: 0,
             stubbed_cards,
             combat_plan: None,
+            belief_redeal: cfg.belief_redeal,
         }
     }
     fn compile_names(
@@ -513,6 +535,7 @@ pub struct ShadowSession {
     pub decision_idx: u64,
     pub stubbed_cards: u32,
     pub combat_plan: Option<CombatPlan>,
+    pub belief_redeal: bool,
 }
 
 impl ShadowSession {
