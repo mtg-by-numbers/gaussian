@@ -158,13 +158,25 @@ impl ObsArena {
         decode_i32s(&self.buf[mid..end], options)?;
 
         cells.resize(ROWS_2.cells(), 0);
-        cells.fill(0);
         let mut at = 0usize;
         for (bi, (b, &r)) in ROWS_2.blocks.iter().zip(&p.rows).enumerate() {
             let n = b.width() * usize::from(r);
             let src = packed_cells.get(at..at + n).unwrap_or(&[]);
-            if let Some(dst) = cells.get_mut(ROWS_2.offset(bi)..ROWS_2.offset(bi) + src.len()) {
+            let off = ROWS_2.offset(bi);
+            if let Some(dst) = cells.get_mut(off..off + src.len()) {
                 dst.copy_from_slice(src);
+            }
+            if src.len() < n
+                && let Some(tail) = cells.get_mut(off + src.len()..off + n)
+            {
+                tail.fill(0);
+            }
+            // Block 0 (game) is read even when `rows[0] == 0`.
+            if bi == 0
+                && src.is_empty()
+                && let Some(dst) = cells.get_mut(0..b.width())
+            {
+                dst.fill(0);
             }
             at += n;
         }

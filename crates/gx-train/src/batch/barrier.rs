@@ -254,10 +254,23 @@ pub struct ActiveRows {
 impl ActiveRows {
     /// Initializes active row tracking by scanning `p`'s tables for non-zero rows.
     pub fn new(p: &Params) -> ActiveRows {
-        let keyed = p.dims.keyed();
-        let dense_len = p.dense_len();
-        let table_at = [p.table_at(0), p.table_at(1)];
-        let dims_t = p.dims.tables();
+        ActiveRows::from_parts(
+            p.dense_len(),
+            [p.table_at(0), p.table_at(1)],
+            p.dims.tables(),
+            &p.data,
+        )
+    }
+
+    /// Initializes active row tracking from raw layout offsets, `(rows, width)`
+    /// table dimensions, and flat parameter data.
+    pub fn from_parts(
+        dense_len: usize,
+        table_at: [usize; 2],
+        dims_t: [(usize, usize); 2],
+        data: &[f32],
+    ) -> ActiveRows {
+        let keyed = dims_t[0].0 > 0 || dims_t[1].0 > 0;
         let table_w = [dims_t[0].1, dims_t[1].1];
         let mut seen = [vec![false; dims_t[0].0], vec![false; dims_t[1].0]];
         let mut rows_idx = [Vec::new(), Vec::new()];
@@ -277,7 +290,7 @@ impl ActiveRows {
             if rows == 0 {
                 continue;
             }
-            let tbl = p.table(t);
+            let tbl = &data[table_at[t]..table_at[t] + rows * w];
             for r in 0..rows {
                 if tbl[r * w..(r + 1) * w].iter().any(|&v| v != 0.0) {
                     seen[t][r] = true;

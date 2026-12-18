@@ -127,8 +127,21 @@ fn rows4_keyed_tables_and_edge_disabled_fit_and_pass_kit() {
     };
     let d = AttnData::from_corpus(&corpus, &s.to_attn_settings(), None).expect("data");
     let p = fit(Level::SCALAR, &s, &d, |_| {}).expect("fit rows4");
+    let p1 = fit(Level::SCALAR, &Mlp3Settings { threads: 1, ..s }, &d, |_| {}).expect("fit rows4 t1");
+    assert_eq!(p.digest(), p1.digest(), "keyed rows/4 fit must match across thread counts");
     let l = p.layout;
     assert!(p.slice(l.card_table).iter().any(|&v| v != 0.0) && p.slice(l.opt_table).iter().any(|&v| v != 0.0));
+    let mut q_ref = gx_train::mlp3::Mlp3Quant::new(&Mlp3Params::init(l.cfg, 1).expect("init")).expect("q0");
+    let active_c: Vec<usize> = (0..l.cfg.cards as usize)
+        .filter(|&r| p.slice(l.card_table)[r * l.cfg.d_obj..(r + 1) * l.cfg.d_obj].iter().any(|&v| v != 0.0))
+        .collect();
+    let active_o: Vec<usize> = (0..l.cfg.opts as usize)
+        .filter(|&r| p.slice(l.opt_table)[r * l.cfg.d_opt..(r + 1) * l.cfg.d_opt].iter().any(|&v| v != 0.0))
+        .collect();
+    q_ref.refresh_at(Level::detect(), &p, true, Some([&active_c, &active_o])).expect("refresh_at");
+    let q_new = gx_train::mlp3::Mlp3Quant::new(&p).expect("q_new");
+    assert_eq!(q_ref.deq.digest(), q_new.deq.digest());
+    assert_eq!(q_ref.payloads(), q_new.payloads());
     let r = report(Level::SCALAR, &d, &p, false, "mlp3-rows4-test", 2).expect("report");
     let m = load(&r.file, Level::detect()).expect("load");
     assert_eq!(m.info().front, FRONT_KEYED);
