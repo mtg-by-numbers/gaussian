@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use crate::sbagent::msg::{Observation, Player};
+use crate::shadow::belief::seat_of;
 use crate::shadow::prog::{ShadowSession, splitmix64};
 
 type CardEntry<'a> = (u16, Option<&'a str>);
@@ -125,6 +126,9 @@ pub fn plan_seat_redeal<'a>(
         &mut rem,
         &mut acc,
     );
+    if !sess.engine_known_cards {
+        merge_history_known(sess, (s, viewer, hand_need, lib_need), &mut rem, &mut acc);
+    }
 
     if s != viewer {
         stats.known_hand_cards = stats.known_hand_cards.saturating_add(acc.hand.len() as u32);
@@ -183,6 +187,70 @@ fn collect_obs_known<'a>(
                 dec_rem(rem, cid);
                 acc.unpinned_lib.push((cid, k.object_id.as_deref()));
             }
+        }
+    }
+}
+
+fn merge_history_known(
+    sess: &ShadowSession,
+    (s, viewer, hand_need, lib_need): (usize, usize, usize, usize),
+    rem: &mut BTreeMap<u16, u32>,
+    acc: &mut KnownAcc<'_>,
+) {
+    let has_deck = !rem.is_empty();
+    if s != viewer {
+        merge_history_hand(sess, (s, hand_need, has_deck), rem, &mut acc.hand);
+    }
+    for (&pos, nm) in sess.belief.hist_lib_top(s) {
+        if pos < lib_need
+            && !acc.pinned_lib.contains_key(&pos)
+            && let Some(cid) = sess.lookup_card(nm, false)
+            && (!has_deck || rem.get(&cid).copied().unwrap_or(0) > 0)
+        {
+            dec_rem(rem, cid);
+            acc.pinned_lib.insert(pos, (cid, None));
+        }
+    }
+    for (&b, nm) in sess.belief.hist_lib_bottom(s) {
+        if let Some(pos) = lib_need.checked_sub(1 + b)
+            && !acc.pinned_lib.contains_key(&pos)
+            && let Some(cid) = sess.lookup_card(nm, false)
+            && (!has_deck || rem.get(&cid).copied().unwrap_or(0) > 0)
+        {
+            dec_rem(rem, cid);
+            acc.pinned_lib.insert(pos, (cid, None));
+        }
+    }
+}
+
+fn merge_history_hand(
+    sess: &ShadowSession,
+    (s, hand_need, has_deck): (usize, usize, bool),
+    rem: &mut BTreeMap<u16, u32>,
+    kh: &mut Vec<CardEntry<'_>>,
+) {
+    let mut cur_hand: BTreeMap<u16, u32> = BTreeMap::new();
+    for &(cid, _) in kh.iter() {
+        *cur_hand.entry(cid).or_default() += 1;
+    }
+    let mut hist_counts: BTreeMap<u16, u32> = BTreeMap::new();
+    for nm in sess.belief.hist_hand(s) {
+        if let Some(cid) = sess.lookup_card(nm, false) {
+            *hist_counts.entry(cid).or_default() += 1;
+        }
+    }
+    for (cid, hcnt) in hist_counts {
+        let already = cur_hand.get(&cid).copied().unwrap_or(0);
+        let mut want = hcnt.saturating_sub(already);
+        if has_deck {
+            want = want.min(rem.get(&cid).copied().unwrap_or(0));
+        }
+        for _ in 0..want {
+            if kh.len() >= hand_need {
+                break;
+            }
+            dec_rem(rem, cid);
+            kh.push((cid, None));
         }
     }
 }
@@ -259,14 +327,6 @@ fn resolve_lib_pos(top: Option<u32>, bot: Option<u32>, len: usize) -> Option<usi
 fn dec_rem(rem: &mut BTreeMap<u16, u32>, cid: u16) {
     if let Some(v) = rem.get_mut(&cid) {
         *v = v.saturating_sub(1);
-    }
-}
-
-fn seat_of(s: &str, fb: usize) -> usize {
-    match s {
-        "p0" => 0,
-        "p1" => 1,
-        _ => fb,
     }
 }
 
