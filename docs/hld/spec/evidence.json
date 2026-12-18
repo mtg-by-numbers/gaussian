@@ -993,8 +993,8 @@
     "cards": 32722,
     "compiled": 22367
    },
-   "commit": "085cd3147b8a9540a10481f2366fddb672610993",
-   "date": "2026-12-17T15:54:01-07:00",
+   "commit": "1e47eb94323c51138199a58a805ee40f26216018",
+   "date": "2026-12-17T21:56:01-07:00",
    "four_seat": {
     "deccap": 0,
     "games": 1600,
@@ -1074,10 +1074,7 @@
     },
     "shared": 26
    },
-   "mutants": {
-    "killed": 4,
-    "tried": 4
-   },
+   "mutants": null,
    "parity": null
   }
  ],
