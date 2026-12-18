@@ -38,6 +38,8 @@ mod game_end;
 mod grant_rule;
 #[path = "hideaway.rs"]
 mod hideaway;
+#[path = "run_word.rs"]
+mod run_word;
 pub(in crate::exec) use hideaway::hidden_pick_slot;
 #[path = "linked.rs"]
 mod linked;
@@ -195,6 +197,8 @@ impl Exec<'_> {
             Opcode::Resolved => self.resolved_step(g, at)?,
             // CR 508.1d, 611.2a: the seat's creatures attack the object during its next turn.
             Opcode::AttackNextTurn => self.attack_next_turn_step(g, at)?,
+            // CR 601.2c, 107.3, 608.2b: the X-bounded target word's picks.
+            Opcode::RunWord => self.run_word_step::<J, L, G>(g, d, log, at)?,
             // CR 701.65a: exile the permanent for its owner to cast for {2}.
             Opcode::Airbend => self.airbend_step(g, at)?,
             Opcode::HasSubtype

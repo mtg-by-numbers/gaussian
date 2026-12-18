@@ -1495,10 +1495,14 @@ stored as a counted run in the targets pool and read at resolution by a set op:
    dropped from the set; the spell or ability does nothing only when every target,
    run picks included, is illegal. The set op skips the dropped picks.
 
-Slices: PR 1 this note; PR 2 the IR variant, op, accessor and storage with a
-scenario for nine mana sources and nine lands (X up to 9) and a mutant with the old
-cap; PR 3 the cast loop, the X listing and a soak check of "X target creatures" above
-eight. Protected: the appended `gx-ir` variant needs the owner's sign-off.
+Slices: PR 1 this note; PR 2 the `ObjSet::RunWord` variant, the `RUN_WORD s, index`
+op (reads the X entries of the run from `index`, drops a pick that is gone; `gx-core`
+test with nine picks) and the `Program::run_word` accessor (the storage needs no
+change: a run of up to 32 is already one `StackWord` allocation); PR 3 the front and
+compile lowering of the word to a run word, the cast loop, the X listing and a soak check of "X target creatures" above
+eight, the scenario for nine mana sources and nine lands (X up to 9) and the mutant
+with the old cap (an engine point needs a scenario to kill it). Protected: the
+appended `gx-ir` variant needs the owner's sign-off.
 
 ### Read-sets and write-sets
 

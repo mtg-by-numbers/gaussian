@@ -395,7 +395,9 @@ pub(crate) fn scope(s: &IrScope, st: &Subtypes, rules_only: bool) -> Result<Scop
         IrScope::Objects(ObjSet::ChosenUpTo(_)) => return Err(atom("chosen objects")),
         // CHUNK-m1thisway (seam M1-IR2): objects an effect moved are no scope.
         IrScope::Objects(ObjSet::Moved(_) | ObjSet::MovedWhere(..) | ObjSet::MovedBefore(..))
-        | IrScope::Objects(ObjSet::Found(_)) => return Err(atom("moved objects")),
+        | IrScope::Objects(ObjSet::Found(_) | ObjSet::RunWord) => {
+            return Err(atom("moved objects"));
+        }
         IrScope::Objects(ObjSet::Held) => return Err("engine:held set".into()),
         // A seat subject is not a layer scope: it compiles to a player rule
         // (`crate::player_rule`) or, under this path, refuses.
