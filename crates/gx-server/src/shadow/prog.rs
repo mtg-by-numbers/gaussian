@@ -12,7 +12,8 @@ use gx_encode::facts::{CardFacts, card_key};
 use gx_view::ce::part::{Face, NoProgram, Program, Static, layout};
 
 use crate::json::Out;
-use crate::sbagent::msg::{DeckEntry, GameStart, push_canonical_str};
+use crate::sbagent::msg::{Choose, DeckEntry, GameStart, push_canonical_str};
+use crate::shadow::belief::BeliefState;
 
 /// Clean single-face sorcery/instant cards from `oracle-grammar` whose
 /// compiled routines create CR 111.10 predefined tokens (with activated or
@@ -67,6 +68,7 @@ pub struct ShadowStats {
     pub belief_known_hand_cards: u64,
     pub belief_known_top_cards: u64,
     pub belief_known_bottom_cards: u64,
+    pub belief_history_events: u64,
 }
 
 impl ShadowStats {
@@ -77,6 +79,7 @@ impl ShadowStats {
         let mut o = Out::new();
         o.obj()
             .uint("belief_decisions", self.belief_decisions)
+            .uint("belief_history_events", self.belief_history_events)
             .uint("belief_known_bottom_cards", self.belief_known_bottom_cards)
             .uint("belief_known_hand_cards", self.belief_known_hand_cards)
             .uint("belief_known_top_cards", self.belief_known_top_cards)
@@ -267,6 +270,7 @@ impl ShadowCatalog {
         let opp = start.opponent_deck.as_ref().map_or_else(Vec::new, |d| {
             deck_counts(&d.decklist, &name_to_card, unknown_card)
         });
+        let own_seat = u8::from(start.seat == "p1");
         ShadowSession {
             prog: Arc::new(prog),
             facts,
@@ -275,12 +279,14 @@ impl ShadowCatalog {
             unknown_card,
             own_deck_counts: own,
             opp_deck_counts: opp,
-            own_seat: u8::from(start.seat == "p1"),
+            own_seat,
             base_seed: start.agent_seed ^ cfg.seed,
             decision_idx: 0,
             stubbed_cards,
             combat_plan: None,
             belief_redeal: cfg.belief_redeal,
+            engine_known_cards: start.engine_profile.known_cards,
+            belief: BeliefState::new(own_seat),
         }
     }
     fn compile_names(
@@ -536,9 +542,18 @@ pub struct ShadowSession {
     pub stubbed_cards: u32,
     pub combat_plan: Option<CombatPlan>,
     pub belief_redeal: bool,
+    pub engine_known_cards: bool,
+    pub belief: BeliefState,
 }
 
 impl ShadowSession {
+    /// Updates per-game public-information belief state from a `choose` request.
+    pub fn observe(&mut self, req: &Choose) {
+        if !self.belief_redeal {
+            return;
+        }
+        self.belief.observe(req);
+    }
     /// Resolves a SpellBench card or token name to its compiled `CardId`,
     /// falling back to ASCII diacritic folding, DFC front-face lookup
     /// (`"A // B"` -> `"A"`), and `"<Name> Token"` for token records.

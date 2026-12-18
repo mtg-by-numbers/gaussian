@@ -2,6 +2,7 @@
 //! hidden-zone redeal, bidirectional candidate mapper and shadow policy.
 //! Design: [28-rl-interface-spec.md](../../../../docs/hld/28-rl-interface-spec.md).
 
+pub mod belief;
 pub mod choice_eval;
 mod choice_other;
 mod mana_bridge;
@@ -12,6 +13,7 @@ pub mod redeal;
 pub mod search;
 pub mod stage;
 
+pub use belief::BeliefState;
 pub use prog::{
     CombatPlan, DynProg, ShadowCatalog, ShadowConfig, ShadowProgram, ShadowSession, ShadowStats,
     build_facts, splitmix64,
@@ -202,8 +204,13 @@ impl<D: Decider> ShadowPolicy<D> {
             assignments,
         }
     }
-    fn choose_mulligan(&mut self, req: &Choose, cs: &[Candidate]) -> u64 {
-        self.stats.mapped_ok += 1;
+    fn observe_existing(&mut self, req: &Choose) {
+        if let Some(sess) = self.session.as_mut() {
+            sess.observe(req);
+            self.stats.belief_history_events += sess.belief.take_new_history_events();
+        }
+    }
+    fn observe_and_seed(&mut self, req: &Choose) -> u64 {
         let sess = self.session.get_or_insert_with(|| {
             let gs = GameStart {
                 seat: req.decision.acting_seat.clone(),
@@ -211,10 +218,19 @@ impl<D: Decider> ShadowPolicy<D> {
             };
             self.catalog.build_session_with_config(&gs, &self.cfg)
         });
+        sess.observe(req);
+        self.stats.belief_history_events += sess.belief.take_new_history_events();
         let dec_seed =
             splitmix64(sess.base_seed ^ sess.decision_idx.wrapping_mul(0x9e37_79b9_7f4a_7c15));
         sess.decision_idx += 1;
-        if let Some(cid) = self.decider.decide_mulligan(sess, req, dec_seed) {
+        dec_seed
+    }
+    fn choose_mulligan(&mut self, req: &Choose, cs: &[Candidate]) -> u64 {
+        self.stats.mapped_ok += 1;
+        let dec_seed = self.observe_and_seed(req);
+        if let Some(sess) = self.session.as_ref()
+            && let Some(cid) = self.decider.decide_mulligan(sess, req, dec_seed)
+        {
             return cid;
         }
         mulligan_pick(req, cs)
@@ -286,6 +302,7 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
         let cs = &req.decision.candidates;
         let Some(first) = cs.first() else { return 0 };
         if cs.len() == 1 {
+            self.observe_existing(req);
             self.stats.mapped_ok += 1;
             return first.candidate_id;
         }
@@ -298,32 +315,24 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             return self.choose_mulligan(req, cs);
         }
         if kind == "choose_starting_player" || kind == "order_pick" {
+            self.observe_existing(req);
             self.stats.mapped_ok += 1;
             return self.fallback.choose(req);
         }
-        let sess = self.session.get_or_insert_with(|| {
-            let gs = GameStart {
-                seat: req.decision.acting_seat.clone(),
-                ..Default::default()
-            };
-            self.catalog.build_session_with_config(&gs, &self.cfg)
-        });
-        let dec_seed =
-            splitmix64(sess.base_seed ^ sess.decision_idx.wrapping_mul(0x9e37_79b9_7f4a_7c15));
-        sess.decision_idx += 1;
-        if req.decision.context.kind == "choice"
-            && kind != "declare_attack"
-            && kind != "declare_block"
-        {
+        let dec_seed = self.observe_and_seed(req);
+        if kind == "declare_attack" || kind == "declare_block" {
+            return self.choose_combat(req, kind, dec_seed);
+        }
+        let Some(sess) = self.session.as_ref() else {
+            return self.fallback(req, "no_session");
+        };
+        if req.decision.context.kind == "choice" {
             if let Some(cid) = self.decider.decide_choice(sess, req, dec_seed) {
                 self.stats.mapped_ok += 1;
                 self.stats.choice_eval_ok += 1;
                 return cid;
             }
             return self.fallback(req, &format!("choice:{kind}"));
-        }
-        if kind == "declare_attack" || kind == "declare_block" {
-            return self.choose_combat(req, kind, dec_seed);
         }
         if self.decider.determinizations() > 1 {
             let cid = match self
