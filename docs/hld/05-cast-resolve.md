@@ -1466,6 +1466,40 @@ asks for targets belonging to spliced text.
   `11-patch.toml` (design C) makes spliced text copiable and breaks CR 707.2
   without special-casing every copy path.
 
+#### X-bounded target word past eight places (design, owner decision 2026-12-18, #6080)
+
+Today "X target ..." is spread over the places the other targets leave of eight
+(`cast::count`), so the announced X is capped at eight (CR 601.2c, 107.3: the rules
+cap X only by the legal targets and what can be paid, CR 601.2f-h). Seen at
+`8385270fe`: an activation "untap X target lands" announces 0 to 8 whatever mana is
+available. The engine holds at most eight target places throughout (`targets_of`,
+the up-to masks, the frame registers), and the stored layouts are not widened.
+
+Design (option b). An X-bounded word is one place, a *run word*, whose picks are
+stored as a counted run in the targets pool and read at resolution by a set op:
+
+1. **Storage.** A stack object's `targets_at` run holds up to `stack_word::MAX_RUN`
+   (32) entries and is allocated with the count of its first write, so X, announced
+   first (CR 601.2b), sizes it: entries `0..n` are the spec places, entries `n..n+X`
+   the run word's picks. No layout changes; `targets_of` still reads at most eight.
+   A run past 32 is a counted capacity stall, never a cut (D6).
+2. **IR and program.** One appended `ObjSet` variant names the run word's picks (last
+   in its enum, D-LABEL) and one new op in `gx-prog` loads them into a set register
+   in the frame's set tail. `Program` gets a default-bodied `run_word(routine)`
+   accessor (0: none) so no implementor is forced to change.
+3. **Cast.** After X, the word's place repeats its pick X times (one `DONE`-less
+   decision per entry, an earlier pick never offered again, CR 601.2c). The X window
+   (`count::window_for`) counts the word's legal candidates, not its places, so X is
+   offered up to the candidates and the mana (CR 601.2b, 601.2f).
+4. **Resolution.** The recheck (CR 608.2b) walks the run: a pick that is illegal is
+   dropped from the set; the spell or ability does nothing only when every target,
+   run picks included, is illegal. The set op skips the dropped picks.
+
+Slices: PR 1 this note; PR 2 the IR variant, op, accessor and storage with a
+scenario for nine mana sources and nine lands (X up to 9) and a mutant with the old
+cap; PR 3 the cast loop, the X listing and a soak check of "X target creatures" above
+eight. Protected: the appended `gx-ir` variant needs the owner's sign-off.
+
 ### Read-sets and write-sets
 
 <details>
