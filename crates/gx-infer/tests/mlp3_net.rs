@@ -376,3 +376,47 @@ fn tool_inspect_and_kit_on_mlp3_gxnet() {
         assert!(out.contains("gold matched"), "{out}");
     }
 }
+
+#[test]
+fn eval_view_wanted_and_obj_cache_bit_exact_zero_alloc() {
+    let facts = CardFacts::build(&NoProgram, 6)
+        .with_keys(&[7_919, 15_838, 23_757, 31_676, 39_595, 47_514])
+        .expect("keys");
+    let (mut g, mut d) = (Box::new(n2::Store::EMPTY), Box::new(n2::Derived::ZERO));
+    for slot in 0..5u32 {
+        let z = if slot % 4 == 0 { zone::battlefield(2) } else { zone::hand(0) };
+        let ev = Event::zone_move(0, slot, pack_dest(z, Pos::Bottom), Cause::Create).with_b(slot + 1);
+        assert!(emit::<NoJournal, (), n2::Store>(&mut g, &mut d, &mut (), &ev, &[]).is_ok());
+    }
+    let dec = Decision { seat: 0, answerer: 0, kind: DecisionKind::Priority, topic: Topic::Plain, frame: 0, count: 5, tag: 0 };
+    let codes = [code(class::PASS, 0), code(class::SPECIAL, 1), code(class::CAST, 2), code(class::CAST, 3), code(class::ACTIVATE, 4)];
+    let p_full = Pending::of(&dec, &codes).with_facts(&facts);
+    let v = SeatView::new(Board::new(&mut *g, None), 0).with_facts(&facts);
+    let lv = Level::detect();
+
+    for cfg in [Cfg::DEFAULT, KEYED_CFG] {
+        let (m_a, m_b) = (load_concrete(&test_net(53, cfg, 2, None), lv), load_concrete(&test_net(59, cfg, 2, None), lv));
+        let (want, pol_off, nc) = (m_a.info().all(), m_a.info().offset(1), m_a.info().out_cells());
+        let (mut s, mut full, mut warm) = (Scratch::new(m_a.info()), vec![0; nc], vec![0; nc]);
+        assert_eq!(m_a.eval_view(&v, Some(&p_full), want, &mut s, &mut Out { cells: &mut full }), Some(Ok(5)));
+        assert_eq!(s.cache_stats(), (0, 5));
+
+        let armed = gx_alloc::check::arm();
+        let got = m_a.eval_view(&v, Some(&p_full), want, &mut s, &mut Out { cells: &mut warm });
+        assert_eq!((armed.disarm(), got, s.cache_stats(), warm == full), (0, Some(Ok(5)), (5, 5), true));
+
+        for sub in [&[4u16, 1][..], &[2, 2, 0][..], &[][..], &[0, 99][..]] {
+            let mut out = vec![-1; nc];
+            let armed = gx_alloc::check::arm();
+            let got = m_a.eval_view(&v, Some(&p_full.with_wanted(sub)), want, &mut s, &mut Out { cells: &mut out });
+            assert_eq!((armed.disarm(), got, &out[..2]), (0, Some(Ok(5)), &full[..2]));
+            for &i in sub.iter().filter(|&&i| usize::from(i) < codes.len()) {
+                assert_eq!(out[pol_off + usize::from(i)], full[pol_off + usize::from(i)]);
+            }
+        }
+        let (mut b_c, mut b_f, mut sf) = (vec![0; nc], vec![0; nc], Scratch::new(m_b.info()));
+        assert_eq!(m_b.eval_view(&v, None, Heads::one(0), &mut s, &mut Out { cells: &mut b_c }), Some(Ok(0)));
+        assert_eq!(m_b.eval_view(&v, None, Heads::one(0), &mut sf, &mut Out { cells: &mut b_f }), Some(Ok(0)));
+        assert_eq!(b_c, b_f);
+    }
+}

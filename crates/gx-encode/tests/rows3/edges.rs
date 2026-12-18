@@ -5,10 +5,12 @@ use core::mem::offset_of;
 
 use gx_core::control::{Decision, DecisionKind, FrameKind, Topic};
 use gx_core::legal::class;
+use gx_encode::facts::CardFacts;
 use gx_encode::rows::{
-    EdgesV3, GAME3_DIM, MAX_TARGETS, NO_OBJ, NO_SEAT, OBJ3_DIM, OBJECT, OBJECT2_W, OPT3_DIM,
-    OPTION2_W, OutV3, ROWS_2, Rows2, SEAT, SEAT2_W, SEAT3_DIM, TARGET_W, encode_obs_v3_edges,
-    encode_view_v3_edges,
+    EdgesV3, GAME3_DIM, KeysV3, MAX_TARGETS, NO_OBJ, NO_SEAT, OBJ3_DIM, OBJECT, OBJECT2_W,
+    OPT3_DIM, OPTION2_W, OutV3, ROWS_2, Rows2, SEAT, SEAT2_W, SEAT3_DIM, TARGET_W,
+    encode_obs_v3_edges, encode_view_v3_edges, encode_view_v3_with_edges_keys,
+    write_view_card_keys,
 };
 use gx_encode::view::{Board, Pending, SeatView};
 use gx_encode::{Out, SeatEncoder};
@@ -257,9 +259,66 @@ fn encode_view_v3_edges_matches_obs_edges_and_captures_posing_obj_zero_alloc() {
     assert_eq!(enc_a.n_targets, enc_b.n_targets);
     assert_eq!(enc_a.n_target_seats, enc_b.n_target_seats);
     assert_eq!(enc_a.seat_ids, enc_b.seat_ids);
+    assert!(enc_a.has_obj_edges && enc_b.has_obj_edges);
+    assert!(!enc_a.has_attack_edges && !enc_b.has_attack_edges);
     assert_eq!(enc_a.posing_obj, NO_OBJ);
     assert_eq!(
         enc_b.posing_obj, 2,
         "CastFrame source_object is listed pos 2"
     );
+
+    store.slots[1].attached = 0;
+    let keys: Vec<i32> = (1..=12).map(|c| c * 3_571).collect();
+    let facts = CardFacts::build(&gx_view::ce::part::NoProgram, 12)
+        .with_keys(&keys)
+        .expect("keys");
+    let view = SeatView::new(Board::new(&mut *store, None), 0).with_facts(&facts);
+    let (mut ref_keys, mut obj_keys, mut opt_keys) = ([0i32; 3], [0i32; 3], [(0i32, [0u8; 4]); 1]);
+    write_view_card_keys(&view, 3, &mut ref_keys);
+    let mut out = OutV3 {
+        game: &mut game_b,
+        seats: &mut seats_b,
+        objects: &mut objs_b,
+        groups: &mut groups_b,
+        options: &mut opts_b,
+        opt_refs: &mut refs_b,
+        opt_seats: &mut oseats_b,
+    };
+    let mut edges = EdgesV3 {
+        obj_attached: &mut att_b,
+        obj_blocking: &mut blk_b,
+        obj_attack_seat: &mut atk_b,
+        targets: &mut tgt_b,
+        target_seats: &mut tgts_b,
+    };
+    for (p, want_opts) in [(Some(&pending), true), (None, false)] {
+        obj_keys.fill(0);
+        let armed = gx_alloc::check::arm();
+        let mut kv = KeysV3 {
+            obj_keys: &mut obj_keys,
+            opt_keys: if want_opts {
+                &mut opt_keys[..]
+            } else {
+                &mut []
+            },
+        };
+        let enc = encode_view_v3_with_edges_keys(
+            &view,
+            p,
+            None,
+            &mut out,
+            Some(&mut edges),
+            Some(&mut kv),
+        )
+        .expect("fused");
+        assert_eq!(
+            (armed.disarm(), obj_keys, enc.has_obj_edges, enc.has_attack_edges),
+            (0, ref_keys, false, false)
+        );
+        if want_opts {
+            assert_eq!(opt_keys[0], (0, [class::PASS, 0, 0, 0]));
+        } else {
+            assert_eq!(enc.options, 0);
+        }
+    }
 }
