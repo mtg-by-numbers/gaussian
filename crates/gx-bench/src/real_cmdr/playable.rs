@@ -91,6 +91,14 @@ impl DeckReport {
             && matches!(self.check, Some(Ok(())))
     }
 
+    /// The deck check's refusal as `refused: <kind>`, if it refused.
+    pub fn refused(&self) -> Option<String> {
+        match &self.check {
+            Some(Err((k, _))) => Some(format!("refused: {k}")),
+            _ => None,
+        }
+    }
+
     /// Why the deck is not playable, in order: names, statuses, blocked
     /// cards by reason, the link, the deck check.
     pub fn why(&self) -> Vec<String> {
@@ -344,7 +352,11 @@ impl Summary {
         });
         Summary {
             greedy: greedy(&cards, &sets, &rows),
-            clear: sets.iter().filter(|s| s.is_empty()).count(),
+            clear: sets
+                .iter()
+                .zip(decks)
+                .filter(|(s, d)| s.is_empty() && !matches!(d.check, Some(Err(_))))
+                .count(),
             blocked: cards.len(),
             rows,
         }

@@ -371,7 +371,11 @@ observe(batch, phase):                        # phase = LOOK_BACK (2), then OTHE
 Phase 2 also copies the pre-batch `chars` of each departing member to
 `Scratch` for its LKI record. Phase 3 emits the members, then one
 `TriggerPend` per phase-2 match naming that LKI (603.3a). Nothing of phase 2
-waits across a decision: phases 2 to 4 pose none.
+waits across a decision: phases 2 to 4 pose none. An ordinary batch's match list sits in
+place, as many rows as the eight-seat pending area (`MATCHES_INLINE`,
+`gx-core::trigger::matches`); a longer batch runs over a 2,048-row `Spill`
+(`MAX_MATCHES`, `with_matches`), and a full list stalls naming its capacity
+(`TrigError::Matches(cap)`).
 
 **Damage rows** (CR 603.2, 510.2, 120.3; `gx-core::trigger::dmgtrig`): "whenever
 this deals combat damage to a player" is a program row `On::Damage` in the

@@ -11,7 +11,8 @@ use gx_infer::mlp3::{Cfg, EDGE_DISABLED};
 use gx_simd::Level;
 use gx_simd::f32::{AdamCfg, adam_step};
 use gx_train::mlp3::{
-    Mlp3Input, Mlp3Params, Mlp3Quant, Mlp3Target, Mlp3TrainCfg, Mlp3Work, forward, loss_grad,
+    BatchWork, Mlp3Input, Mlp3Loss, Mlp3Params, Mlp3Quant, Mlp3Target, Mlp3TrainCfg, Mlp3Work,
+    forward, loss_grad, loss_grad_batch,
 };
 
 fn small_cfg(edge_shift: u8, opt_shift: u8, cards: u32, opts: u32) -> Cfg {
@@ -214,5 +215,52 @@ fn adam_overfit_decreases_loss_for_float_and_qat() {
             adam_step(lv, &mut p.data, &g.data, &mut m, &mut v, ac).expect("adam");
         }
         assert!(last < first * 0.75, "quant={quant}: loss failed to drop ({first:.4} -> {last:.4})");
+    }
+}
+
+#[test]
+fn batched_loss_grad_matches_single_sample_bit_exact() {
+    let (mut w, mut bw) = (Mlp3Work::default(), BatchWork::default());
+    let cases = [
+        (0, 0, (0, 0), 0.35, 1.0, false),
+        (1, 2, (16, 16), 0.5, 1.0, false),
+        (EDGE_DISABLED, 0, (16, 16), 0.25, 1.0, true),
+        (0, 0, (0, 0), 0.5, 0.0, false),
+        (0, 0, (0, 0), 0.0, 1.0, true),
+    ];
+    for lv in [Level::SCALAR, Level::detect()] {
+        for (es, os, (cards, opts), val_w, pol_w, single_head) in cases {
+            let cfg = small_cfg(es, os, cards, opts);
+            let p = Mlp3Params::init(cfg, 123).expect("init");
+            let q = Mlp3Quant::new(&p).expect("quant");
+            let mut samples = if single_head {
+                vec![make_rich_sample(0, 0, cfg.keyed(), false), make_rich_sample(0, 0, cfg.keyed(), true)]
+            } else {
+                let mut empty = make_rich_sample(80, 0, cfg.keyed(), false);
+                empty.x.objs = 0;
+                empty.pol.clear();
+                let mut no_val = make_rich_sample(16, 70, cfg.keyed(), true);
+                no_val.val.clear();
+                vec![make_rich_sample(0, 0, cfg.keyed(), false), no_val, empty]
+            };
+            let xs: Vec<Mlp3Input> = samples.iter().map(|s| s.x.clone()).collect();
+            let ts: Vec<Mlp3Target<'_>> = samples.iter().map(Sample::target).collect();
+            let tc = Mlp3TrainCfg { model: cfg, val_w, pol_w, val_smooth: 0.1, ..Mlp3TrainCfg::default() };
+            let (mut g_ref, mut g_b) = (Mlp3Params::zeros(cfg).unwrap(), Mlp3Params::zeros(cfg).unwrap());
+            for qopt in [None, Some(&q)] {
+                g_ref.data.fill(0.0);
+                g_b.data.fill(0.0);
+                let mut l_ref = Mlp3Loss::default();
+                for (x, t) in xs.iter().zip(&ts) {
+                    l_ref.add_assign(loss_grad(lv, &tc, (&p, qopt), (x, t), &mut w, &mut g_ref).unwrap());
+                }
+                let l_b = loss_grad_batch(lv, &tc, (&p, qopt), (&xs, &ts), &mut bw, &mut g_b).unwrap();
+                assert_eq!((l_b.value.to_bits(), l_b.policy.to_bits()), (l_ref.value.to_bits(), l_ref.policy.to_bits()));
+                for (idx, (&a, &b)) in g_b.data.iter().zip(&g_ref.data).enumerate() {
+                    assert_eq!(a.to_bits(), b.to_bits(), "grad[{idx}] mismatch: {a} vs {b}");
+                }
+            }
+            samples.clear();
+        }
     }
 }

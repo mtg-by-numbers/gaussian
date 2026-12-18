@@ -7,6 +7,8 @@
 //! Design: [the net contract](../../../docs/search-bot.md#nets-the-model-contract);
 //! module map row `gx-train` in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+pub mod batched;
+pub mod batched_bwd;
 pub mod bwd;
 pub mod cli;
 pub mod export;
@@ -17,6 +19,8 @@ pub mod param;
 pub mod quant;
 mod step;
 
+pub use batched::{BatchWork, forward_batch};
+pub use batched_bwd::loss_grad_batch;
 pub use bwd::loss_grad;
 pub use export::{export_gxnet2, front_for, load};
 pub use fit::{Mlp3Epoch, Mlp3Report, Mlp3Settings, evaluate_parallel, fit, fit_from, report};

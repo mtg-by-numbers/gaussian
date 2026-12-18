@@ -508,3 +508,32 @@ fn run_report_and_json_include_mana_approx() {
         "{doc}"
     );
 }
+
+/// A list the deck check refuses (CR 903.5b: a nonbasic card twice, `Copies`)
+/// is not counted clear, though every card compiles; one it passes is.
+#[test]
+fn refused_list_is_not_counted_clear() {
+    let ok = DeckReport {
+        name: "ok".into(),
+        check: Some(Ok(())),
+        ..DeckReport::default()
+    };
+    let twice = DeckReport {
+        name: "twice".into(),
+        check: Some(Err(("Copies".into(), Some("nonbasic".into())))),
+        ..DeckReport::default()
+    };
+    let rows: [(&[&DeckReport], usize, Option<&str>); 3] = [
+        (&[&ok], 1, None),
+        (&[&ok, &twice], 1, Some("refused: Copies")),
+        (&[&twice], 0, Some("refused: Copies")),
+    ];
+    for (decks, clear, line) in rows {
+        let owned: Vec<DeckReport> = decks.iter().map(|d| (*d).clone()).collect();
+        assert_eq!(Summary::of(&owned).clear, clear);
+        assert_eq!(
+            owned.last().and_then(DeckReport::refused).as_deref(),
+            line
+        );
+    }
+}

@@ -401,7 +401,7 @@ Per-seat visibility follows one rule (`gx_view::seat_view::sees`, [`crates/gx-vi
 | `objects` | Max `512` (`MAX_OBJECTS`) | `21` (`OBJECT_W`) | `10,752` | `43,008` | Listed `Slot`s, `seat_view::sees`, pulled `chars` (when supplied) |
 | `options` | Max `1,024` (`legal::LIST`) | `11` (`OPTION_W`) | `11,264` | `45,056` | `Pending` (`Decision`, `codes`) decoded via `SeatView::options` |
 
-Schema versioning is stamped by `Schema::hash()` ([`schema.rs`](../../crates/gx-encode/src/schema.rs)): FNV-1a 64 over `HASH_FORMAT = b"gxenc/2\0"`, `name`, `version` (`ROWS_1.version = 3`), `hidden`, and every block's name, column names, `Elem` kinds (`Num=0`, `Bits=1`, `Id=2`, `Row=3`), and row bounds. For `rows/1` version `3`, the pinned digest is `0x36c6c0e08873293c` ([`tests/schema.rs`](../../crates/gx-encode/tests/schema.rs)). Every net file carries `NetHeader { format, encoder, encoder_hash }` ([`crates/gx-infer/src/net.rs`](../../crates/gx-infer/src/net.rs)), checked by `Registry::resolve` ([`registry.rs`](../../crates/gx-encode/src/registry.rs)) against the registered schema before evaluation; any mismatch returns `Unknown`, `HashMismatch`, or `HiddenForSeat`.
+Schema versioning is stamped by `Schema::hash()` ([`schema.rs`](../../crates/gx-encode/src/schema.rs)): FNV-1a 64 over `HASH_FORMAT = b"gxenc/3\0"`, `name`, `version` (`ROWS_1.version = 4`), `hidden`, and every block's name, column names, `Elem` kinds (`Num=0`, `Bits=1`, `Id=2`, `Row=3`), row references, and row bounds. For `rows/1` version `4`, the pinned digest is `0x8f2595e0fb2ef216` ([`tests/schema.rs`](../../crates/gx-encode/tests/schema.rs)). Every net file carries `NetHeader { format, encoder, encoder_hash }` ([`crates/gx-infer/src/net.rs`](../../crates/gx-infer/src/net.rs)), checked by `Registry::resolve` ([`registry.rs`](../../crates/gx-encode/src/registry.rs)) against the registered schema before evaluation; any mismatch returns `Unknown`, `HashMismatch`, or `HiddenForSeat`.
 
 <details>
 <summary>Full numbers: SeatView, Pending and rows/1 fields, 63 rows</summary>
@@ -410,12 +410,12 @@ Schema versioning is stamped by `Schema::hash()` ([`schema.rs`](../../crates/gx-
 |---|---|---|---|---|
 | `game` | `turn` | `u32` | `Num` | `TurnPlan.turn_no` |
 | `game` | `step` | `u8` | `Id` | `TurnPlan.cursor` (`gx_core::control::step::id`, `0..=11`) |
-| `game` | `active` | `u8` | `Id` | `seat_fields[2]`, relative to viewer |
-| `game` | `priority` | `u8` | `Id` | `seat_fields[3]`, relative to viewer |
+| `game` | `active` | `u8` | `Row` | `seat_fields[2]`, relative to viewer (`To(seats)`) |
+| `game` | `priority` | `u8` | `Row` | `seat_fields[3]`, relative to viewer (`To(seats)`) |
 | `game` | `seats` | `usize` | `Num` | `seat_fields[0]` (layout `N` while `0`), capped at `MAX_SEATS` |
 | `game` | `stack` | `usize` | `Num` | `zone::stack(n)` length |
 | `game` | `objects` | `usize` | `Num` | `SeatView::object_count()` (`offs[nz]`) |
-| `seats` | `seat` | `u8` | `Id` | `SeatFacts.rel` (`0` = viewer, then turn order) |
+| `seats` | `seat` | `u8` | `Row` | `SeatFacts.rel` (`0` = viewer, then turn order; `To(seats)`) |
 | `seats` | `left` | `bool` | `Bits` | bit `abs & 7` of `seat_fields[4]` (left mask) |
 | `seats` | `life` | `i32` | `Num` | `Seat.life` |
 | `seats` | `poison` | `u16` | `Num` | `Seat.poison` |
@@ -435,11 +435,11 @@ Schema versioning is stamped by `Schema::hash()` ([`schema.rs`](../../crates/gx-
 | `seats` | `mana_other` | `u16` | `Num` | mana cells outside the six types |
 | `seats` | `commander_damage` | `u8` | `Num` | max entry in `cmd_damage[abs*2*n..(abs+1)*2*n]` (CR 903.10a) |
 | `objects` | `place` | `Place` (`u8`) | `Id` | `Battlefield=1`, `Stack=2`, `Exile=3`, `Command=4`, `Graveyard=5`, `Hand=6` (`Library=7` in `FullView` only) |
-| `objects` | `zone_seat` | `Option<u8>` | `Id` | relative seat for graveyard/hand/library; `-1` for shared zones |
+| `objects` | `zone_seat` | `Option<u8>` | `Row` | relative seat for graveyard/hand/library (`To(seats)`); `-1` for shared zones |
 | `objects` | `card` | `u16` | `Id` | `Slot.card` if `known`, else `UNKNOWN_CARD` (`0`) |
 | `objects` | `known` | `bool` | `Bits` | `seat_view::sees(&slot, viewer, n)` (`1` or `0`) |
-| `objects` | `owner` | `u8` | `Id` | `Slot.owner()`, relative to viewer |
-| `objects` | `controller` | `u8` | `Id` | `Slot.controller()`, relative to viewer |
+| `objects` | `owner` | `u8` | `Row` | `Slot.owner()`, relative to viewer (`To(seats)`) |
+| `objects` | `controller` | `u8` | `Row` | `Slot.controller()`, relative to viewer (`To(seats)`) |
 | `objects` | `status` | `u16` | `Bits` | `Slot.status & seat_view::PUBLIC_STATUS`, plus `seat_view::PICKED_ROUND` (bit 15) on an object the open APNAP round has picked so far (CR 101.4b): read from the top `Choose` frame's pick set, only for an object the seat lists, so a pick from a hidden zone names nothing (CR 101.4a) |
 | `objects` | `damage` | `u16` | `Num` | `Slot.damage` |
 | `objects` | `types` | `u16` | `Bits` | `chars::types` when `known` or `public_chars`, and `chars` pulled, else `0` |
