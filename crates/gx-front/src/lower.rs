@@ -600,6 +600,7 @@ pub(crate) fn judge_as(
                 && !lossactive::exempt(a, k)
                 && !token_may::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)
+                && !filter::paid_performed_exempt(a, k)
             {
                 missing_set.insert(k.clone());
             }

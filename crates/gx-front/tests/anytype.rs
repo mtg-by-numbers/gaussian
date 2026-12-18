@@ -60,7 +60,7 @@ fn the_named_card_is_any_type_and_others_are_not() {
     assert!(anytype::fix(&card(NAMED, "AnyType")).unwrap().is_none(), "a right reading stays");
 }
 
-/// The pool's `spend_as` readings by kind; the named card still reads any colour.
+/// The pool's `spend_as` readings by kind; the named card reads any type.
 #[test]
 fn pool_counts_spend_as_by_kind() {
     let Some(dir) = gx_front::ogram::default_dir() else {
@@ -77,10 +77,11 @@ fn pool_counts_spend_as_by_kind() {
         named += usize::from(c > 0 && anytype::MISREAD.contains(&f.oracle_id.as_str()));
     })
     .expect("faces");
-    assert_eq!(named, anytype::MISREAD.len(), "the data reads the named card right: remove it");
+    // From g0.22.4 the data reads the named card as any type: the correction is inert.
+    assert_eq!(named, 0, "the data misreads the named card again");
     assert_eq!((colour, kind), (COLOUR, TYPE), "the pinned release's spend_as readings moved");
 }
 
 /// `spend_as` nodes of each kind in the pinned release's faces.
-const COLOUR: usize = 49;
-const TYPE: usize = 42;
+const COLOUR: usize = 48;
+const TYPE: usize = 43;

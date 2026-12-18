@@ -106,13 +106,13 @@ group! {
     /// with no controller, so it offers every seat's creatures (wrong,
     /// CR 608.2d, 109.5).
     TapChoiceDropsController,
-    /// "Becomes a <creature type>" of the three cards whose pinned data reads
-    /// it as an add is lowered as read, so the target keeps its creature
-    /// types (wrong, CR 205.1a, 613.1d).
+    /// "Becomes a <creature type>" is lowered as an add, as the card data read
+    /// it to g0.22.0, so the target keeps its creature types (wrong, CR 205.1a,
+    /// 613.1d).
     BecomesTypeKeepsOthers,
-    /// The two cards of `gx-front::lower::misread` are lowered as the release
-    /// reads them: "permanent card" is any card, "that card" is the source
-    /// (wrong, CR 603.2c, 110.4a, 608.2k).
+    /// Two readings the card data had to g0.22.0 are lowered: "permanent card"
+    /// is any card, "that card" a cost moved is the source (wrong, CR 603.2c,
+    /// 110.4a, 608.2k).
     CardMisreadKept,
     /// "Get N energy" puts one counter whatever the amount (wrong, CR 107.14).
     EnergyGainIsOne,
@@ -394,7 +394,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AlternativeCostNonManaDropped, "gx-front::lower::casting"),
     (M::ModalShiftSkipsExternalTarget, "gx-front::lower::modal"),
     (M::TapChoiceDropsController, "gx-front::lower::lanes::m1p_choose"),
-    (M::BecomesTypeKeepsOthers, "gx-front::lower::becomes"),
+    (M::BecomesTypeKeepsOthers, "gx-front::lower::cda"),
     (M::CardMisreadKept, "gx-front::lower::misread"),
     (M::EnergyGainIsOne, "gx-front::lower::keyword_act"),
     (M::EnergyCostPaysNothing, "gx-compile::layout::parts::legs"),

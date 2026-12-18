@@ -10,6 +10,9 @@
 //! for the whole count is its `Mana::Any`; a pick for each unit of a count is `AddManaCountedEach`,
 //! one loop in a routine that keeps its registers, so the compile refuses it in a mana ability); any other count that is not a constant (X) is refused `shape:mana repeat amount`.
 //!
+//! "Two mana of different colours" (`DifferentColors`) is a choice among the
+//! sets of that many of the five colours (`Effect::ChooseAmong`, CR 106.1).
+//!
 //! [`restriction`] lowers a fixed production of mana that may be spent only
 //! to cast spells of a card type, to cast spells of one creature subtype, or
 //! to activate abilities of sources of one (CR 106.6, 106.6a) to
@@ -45,6 +48,7 @@ use gx_ir::value::Value as Num;
 mod chosen;
 mod commander;
 mod could;
+mod different;
 mod persist;
 mod prohibit;
 mod prop;
@@ -68,10 +72,11 @@ pub const KINDS: &[&str] = &[
     "Operand::Program",
     "ManaProduction::CouldProduce",
     "ManaUse::Persists",
+    "ManaProduction::DifferentColors",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/21";
+pub const VERSION: &str = "mana/22";
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -688,6 +693,7 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
         };
     } else {
         if let Some(r) = production(m)
+            .or_else(|| different::colours(m))
             .or_else(|| could::could_produce(m))
             .or_else(|| super::cmdr::mana(m))
         {

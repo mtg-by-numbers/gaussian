@@ -48,7 +48,7 @@ const WANT: &[Want] = &[
     ("Lander Token", "Artifact", "[]", &[("2 T S", false, &["Search", "Basic", "tapped: true", "Shuffle"])]), // u
     ("Mutagen Token", "Artifact", "[]", &[("1 T S", true, &["AddCounters", "PlusOne", "Fixed(1)"])]), // v
     ("Vibranium Token", "Artifact", "[]", &[("-", false, &["Indestructible"]), ("T", false, &["mana: [(C, 1)]", "spell: Artifact", "prohibition: true"])]), // w
-    ("Heartwood", "Artifact", "[R, G]", &[("T", false, &["AddManaChoice { colours: [R, G], amount: 1"])]), // x
+    ("Heartwood Token", "Artifact", "[R, G]", &[("T", false, &["AddManaChoice { colours: [R, G], amount: 1"])]), // x
 ];
 
 fn made(e: &Effect) -> Option<&CreateTokens> {

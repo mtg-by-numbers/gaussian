@@ -79,9 +79,8 @@ fn a_right_reading_is_untouched_and_a_wrong_shape_is_refused() {
     assert!(err.starts_with("shape:"), "{err}");
 }
 
-/// The real card still has the shape in the pinned data (else its entry can
-/// go), is corrected, and every pool card with the shape either says
-/// "itself" or is named.
+/// The real card no longer has the shape in the pinned data (g0.22.4), and
+/// every pool card with the shape says "itself".
 #[test]
 fn pool_has_no_unlisted_self_damage() {
     let Some(dir) = gx_front::ogram::default_dir() else {
@@ -102,8 +101,9 @@ fn pool_has_no_unlisted_self_damage() {
         }
     })
     .expect("faces");
+    // From g0.22.4 the data reads the named card right: the correction is inert.
     for id in selfhit::MISREAD {
-        assert!(seen.iter().any(|i| i == id), "the data reads {id} right: remove it from MISREAD");
+        assert!(!seen.iter().any(|i| i == id), "the data misreads {id} again");
     }
     let unlisted: Vec<_> = seen
         .iter()
@@ -111,5 +111,5 @@ fn pool_has_no_unlisted_self_damage() {
         .filter(|i| text.get(*i).is_some_and(|t| !t.to_lowercase().contains("itself")))
         .collect();
     assert!(unlisted.is_empty(), "name these in MISREAD: {unlisted:?}");
-    assert!(corrected, "the real card is corrected and lowers");
+    assert!(!corrected, "no card is corrected");
 }
