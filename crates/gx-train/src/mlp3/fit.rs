@@ -18,6 +18,7 @@ use crate::export::Agreement;
 use crate::finite;
 use crate::fit::{LrDecay, Policy, Value, shuffle};
 use crate::mlp3::Mlp3TrainCfg;
+use crate::mlp3::batched::{BatchWork, forward_batch};
 use crate::mlp3::bwd::loss_grad;
 use crate::mlp3::export::{export_gxnet2, load};
 use crate::mlp3::fwd::{Mlp3Loss, Mlp3Work, forward};
@@ -175,10 +176,13 @@ impl EvalAccum {
     }
 }
 
+const EVAL_CHUNK: usize = 16;
+
 #[derive(Clone, Default)]
 pub(crate) struct Worker {
-    w: Mlp3Work,
+    bw: BatchWork,
     sc: Mlp3InputScratch,
+    inputs: Vec<Mlp3Input>,
 }
 
 fn shard_slice(batch: &[usize], s: usize) -> &[usize] {
@@ -220,36 +224,50 @@ fn run_shards_par<S: Send>(
     errs.into_iter().flatten().next().map_or(Ok(()), Err)
 }
 
-fn eval_slice(
+fn eval_chunk(
     lv: Level,
     c: &Mlp3TrainCfg,
     (p, q): (&Mlp3Params, Option<&Mlp3Quant>),
-    (d, indices): (&AttnData, &[usize]),
+    (d, chunk): (&AttnData, &[usize]),
     wk: &mut Worker,
-) -> Result<EvalAccum, Error> {
-    let (mut a, keyed) = (EvalAccum::default(), p.layout.cfg.keyed());
-    for &idx in indices {
-        encode_data_sample(d, idx, keyed, &mut wk.sc)?;
-        let (x, st) = (&wk.sc.input, &d.targets[idx]);
-        let (policy, mask) = (d.policy_slice(st), d.policy_mask_slice(st));
+    a: &mut EvalAccum,
+) -> Result<(), Error> {
+    let keyed = p.layout.cfg.keyed();
+    wk.inputs
+        .resize_with(wk.inputs.len().max(chunk.len()), Mlp3Input::default);
+    let mut targets = Vec::with_capacity(chunk.len());
+    for (dst, &idx) in wk.inputs[..chunk.len()].iter_mut().zip(chunk) {
+        core::mem::swap(&mut wk.sc.input, dst);
+        let r = encode_data_sample(d, idx, keyed, &mut wk.sc);
+        core::mem::swap(&mut wk.sc.input, dst);
+        r?;
+        let st = &d.targets[idx];
+        let (policy, policy_mask) = (d.policy_slice(st), d.policy_mask_slice(st));
         let t = Mlp3Target {
             value: st.value(),
             policy,
-            policy_mask: mask,
+            policy_mask,
         };
-        let loss = forward(lv, c, (p, q), (x, &t), &mut wk.w)?;
+        targets.push(t);
+    }
+    let xs = &wk.inputs[..chunk.len()];
+    forward_batch(lv, c, (p, q), (xs, &targets), &mut wk.bw)?;
+    for (i, &idx) in chunk.iter().enumerate() {
+        let (x, st) = (&xs[i], &d.targets[idx]);
+        let (loss, vp, pl) = wk.bw.sample_out(i);
         let out = st.outcome();
         if out.len() == x.seats && x.seats > 0 {
             let sq = |(&pr, &ob): (&f32, &f32)| (f64::from(pr) - f64::from(ob)).powi(2);
-            let b: f64 = wk.w.val_probs.iter().zip(out).map(sq).sum();
+            let b: f64 = vp.iter().zip(out).map(sq).sum();
             (a.brier_sum, a.val_n) = (a.brier_sum + b, a.val_n + 1);
             if (1..=12).contains(&st.turn) {
                 (a.brier_early, a.early_n) = (a.brier_early + b, a.early_n + 1);
             }
         }
+        let (policy, mask) = (targets[i].policy, targets[i].policy_mask);
         if x.opts >= 2 && policy.len() == x.opts {
             (a.pol_xe, a.pol_n) = (a.pol_xe + f64::from(loss.policy), a.pol_n + 1);
-            let pa = first_max(&wk.w.pol_logits[..x.opts], mask);
+            let pa = first_max(&pl[..x.opts], mask);
             a.pol_top1 += u64::from(pa == first_max(&policy[..x.opts], mask));
             let (oq, om) = d.opt_q_slice(st);
             if oq.len() == x.opts && om.len() == x.opts && om[pa] {
@@ -260,6 +278,20 @@ fn eval_slice(
                 }
             }
         }
+    }
+    Ok(())
+}
+
+fn eval_slice(
+    lv: Level,
+    c: &Mlp3TrainCfg,
+    (p, q): (&Mlp3Params, Option<&Mlp3Quant>),
+    (d, indices): (&AttnData, &[usize]),
+    wk: &mut Worker,
+) -> Result<EvalAccum, Error> {
+    let mut a = EvalAccum::default();
+    for chunk in indices.chunks(EVAL_CHUNK) {
+        eval_chunk(lv, c, (p, q), (d, chunk), wk, &mut a)?;
     }
     Ok(a)
 }
@@ -348,7 +380,7 @@ pub(crate) fn run_shard(
             &x.c,
             (x.p, x.q),
             (&wk.sc.input, &t),
-            &mut wk.w,
+            &mut wk.bw.w,
             g,
         )?);
     }
