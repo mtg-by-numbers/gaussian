@@ -4,9 +4,15 @@
 //! Protection from a quality is a prevention effect that is always on: a
 //! staged `DamageDealt` to a permanent whose `chars` entry has protection
 //! from one of the source's colours is prevented before any index entry
-//! is probed. It prevents all of it, so its order among the other
-//! prevention and replacement effects (616.1) cannot change the result,
-//! except against "can't be prevented" (CR 615.12), which it leaves whole.
+//! is probed. It prevents all of it, so its order against a plain
+//! replacement effect cannot change the result, and those entries are not
+//! probed. A prevention shield on the same permanent is different (CR 615.7:
+//! a shield is used up only when applied): protection and the shield are
+//! both prevention effects, so the affected object's controller chooses the
+//! order (CR 615.1, 616.1). [`shield_cands`] keeps the shields that still
+//! serve the row as the choice's candidates: applying one uses it (then
+//! protection prevents the rest); declining one is protection first, and the
+//! shield stays whole. "Can't be prevented" (CR 615.12) is left whole.
 //!
 //! Cost: one `chars` read of the damaged permanent per `DamageDealt` row
 //! probe (a byte compare: zero protection costs nothing more); the
@@ -19,6 +25,7 @@ use gx_state::store::{self, ObjRef};
 use gx_view::ce::part::Program;
 use gx_view::chars;
 use gx_view::derive::View;
+use gx_view::repl_index::{self, Bits, ReplIndex};
 
 /// Whether protection prevents all of `ev` (CR 702.16e): a `DamageDealt`
 /// to a live permanent protected from its source (a colour, a quality a
@@ -84,4 +91,30 @@ pub(super) fn prevents<G: EmitStore + ?Sized>(
         // No source image: only protection from everything (CR 702.16j) holds.
         None => chars::protection(&prot) & chars::PROTECTION_EVERYTHING != 0,
     }
+}
+
+/// The shield entries of `cand` (a probe of a row protection prevents): the
+/// only candidates that order against protection (CR 616.1, 615.7).
+pub(super) fn shield_cands(idx: &ReplIndex<'_>, cand: &Bits) -> Bits {
+    let mut out = repl_index::EMPTY;
+    let mut m = *cand;
+    while let Some(i) = repl_index::first(&m) {
+        repl_index::remove(&mut m, i);
+        if idx.entry(i).shield != repl_index::NIL {
+            repl_index::insert(&mut out, i);
+        }
+    }
+    out
+}
+
+/// Whether protection prevents row `at` of `rows`, so a shield candidate of it
+/// is a choice (apply it, or decline it for protection first; CR 616.1).
+pub(crate) fn contests<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ch: &View<'_>,
+    rows: &[Event],
+    at: usize,
+) -> bool {
+    rows.get(at).is_some_and(|ev| prevents(g, prog, ch, ev))
 }

@@ -297,6 +297,11 @@ pub(crate) fn shield_answer_ok<G: EmitStore + Source + ?Sized>(
     i: usize,
     c: Chosen,
 ) -> bool {
+    // CR 616.1, 702.16e: a shield against protection is apply (greedy) or
+    // decline (protection first); no split.
+    if super::protection::contests(reads.g, reads.prog, ch, rows.rows(), at) {
+        return c.amount == 0 && idx.entry(i).shield != NIL;
+    }
     if c.entry & DECLINE != 0 {
         return c.amount == 0
             && (idx.entry(i).flags() & flags::OPTIONAL != 0
