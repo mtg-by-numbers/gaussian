@@ -15,6 +15,7 @@ pub mod fwd;
 pub mod input;
 pub mod param;
 pub mod quant;
+mod step;
 
 pub use bwd::loss_grad;
 pub use export::{export_gxnet2, front_for, load};

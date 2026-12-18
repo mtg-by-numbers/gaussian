@@ -309,7 +309,7 @@ fn ln_fwd(ctx: Ctx<'_>, x: &[f32], (rows, dim): (usize, usize), w: &mut Mlp3Work
     if let Some(qm) = ctx.q {
         let qsc = &mut w.qsc;
         qsc.xu.resize(n, 0);
-        let _ = k::to_u7(Level::SCALAR, x, &mut qsc.xu);
+        let _ = k::to_u7(ctx.lv, x, &mut qsc.xu);
         qsc.acc.resize(dim, 0);
         qsc.out.resize(n, 0);
         for (xr, yr) in qsc.xu.chunks_exact(dim).zip(qsc.out.chunks_exact_mut(dim)) {
@@ -622,7 +622,7 @@ pub fn forward(
     w: &mut Mlp3Work,
 ) -> Result<Mlp3Loss, Error> {
     w.objs_f.resize(x.objs * OBJ3_DIM, 0.0);
-    expand_u7(&x.feats, &mut w.objs_f);
+    k::expand_u7(lv, &x.feats[..x.objs * OBJ3_DIM], &mut w.objs_f)?;
     let ctx = Ctx { lv, p, q };
     fwd_board(ctx, x, w)?;
     let value = fwd_trunk(ctx, c, (x, t), w)?;

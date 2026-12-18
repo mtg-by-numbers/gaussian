@@ -1,6 +1,9 @@
 //! Deterministic 64-shard training loop (float + QAT), parallel OOS evaluation,
 //! best-epoch selection, and export report for `mlp/3`.
 
+use std::ops::Range;
+use std::sync::RwLock;
+
 use gx_infer::kit::Owned;
 use gx_infer::model::{Model, Obs, Out, POT, Scratch};
 use gx_simd::Level;
@@ -10,6 +13,7 @@ use crate::Error;
 use crate::attn::data::AttnData;
 use crate::attn::fit::{AttnSettings, EvalMetrics};
 use crate::batch::SHARDS;
+use crate::batch::barrier::ActiveRows;
 use crate::export::Agreement;
 use crate::finite;
 use crate::fit::{LrDecay, Policy, Value, shuffle};
@@ -20,6 +24,9 @@ use crate::mlp3::fwd::{Mlp3Loss, Mlp3Work, forward};
 use crate::mlp3::input::{Mlp3Input, Mlp3InputScratch, Mlp3Target, encode_data_sample};
 use crate::mlp3::param::Mlp3Params;
 use crate::mlp3::quant::Mlp3Quant;
+use crate::mlp3::step::{
+    Mlp3Touched, ShardSlot, check_ranges_finite, refresh_quant_slot, run_par_step, run_serial_step,
+};
 
 /// All hyperparameters for an `mlp/3` training run.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -169,7 +176,7 @@ impl EvalAccum {
 }
 
 #[derive(Clone, Default)]
-struct Worker {
+pub(crate) struct Worker {
     w: Mlp3Work,
     sc: Mlp3InputScratch,
 }
@@ -306,32 +313,47 @@ pub fn evaluate_parallel(
 }
 
 #[derive(Clone, Copy)]
-struct StepCtx<'a> {
-    lv: Level,
-    c: Mlp3TrainCfg,
-    p: &'a Mlp3Params,
-    q: Option<&'a Mlp3Quant>,
-    d: &'a AttnData,
+pub(crate) struct StepCtx<'a> {
+    pub(crate) lv: Level,
+    pub(crate) c: Mlp3TrainCfg,
+    pub(crate) p: &'a Mlp3Params,
+    pub(crate) q: Option<&'a Mlp3Quant>,
+    pub(crate) d: &'a AttnData,
 }
 
-fn run_shard(
+pub(crate) fn run_shard(
     x: StepCtx<'_>,
     slice: &[usize],
     g: &mut Mlp3Params,
+    touched: &mut Mlp3Touched,
     wk: &mut Worker,
 ) -> Result<Mlp3Loss, Error> {
-    let (mut acc, keyed) = (Mlp3Loss::default(), x.p.layout.cfg.keyed());
-    g.data.fill(0.0);
+    let (mut acc, l) = (Mlp3Loss::default(), x.p.layout);
+    let keyed = l.cfg.keyed();
+    g.data[..l.dense_len].fill(0.0);
+    touched.clear_tables(g);
     for &idx in slice {
         encode_data_sample(x.d, idx, keyed, &mut wk.sc)?;
+        if keyed {
+            touched.note(l, &wk.sc.input);
+        }
         let st = &x.d.targets[idx];
         let t = Mlp3Target {
             value: st.value(),
             policy: x.d.policy_slice(st),
             policy_mask: x.d.policy_mask_slice(st),
         };
-        let l = loss_grad(x.lv, &x.c, (x.p, x.q), (&wk.sc.input, &t), &mut wk.w, g)?;
-        acc.add_assign(l);
+        acc.add_assign(loss_grad(
+            x.lv,
+            &x.c,
+            (x.p, x.q),
+            (&wk.sc.input, &t),
+            &mut wk.w,
+            g,
+        )?);
+    }
+    if keyed {
+        touched.finish();
     }
     Ok(acc)
 }
@@ -339,11 +361,10 @@ fn run_shard(
 fn step_batch(
     mut x: StepCtx<'_>,
     batch: &[usize],
-    threads: usize,
-    (shards, workers): (&mut [(Mlp3Params, Mlp3Loss)], &mut [Worker]),
-    grad: &mut Mlp3Params,
+    th: usize,
+    st: &mut FitState,
 ) -> Result<(Mlp3Loss, usize, usize), Error> {
-    let (th, n) = (threads.clamp(1, SHARDS), batch.len());
+    let n = batch.len();
     if n == 0 {
         return Err(Error::Input("an empty batch"));
     }
@@ -360,51 +381,66 @@ fn step_batch(
         let div = |w: f32, c: usize| if c > 0 { w / c as f32 } else { 0.0 };
         (x.c.val_w, x.c.pol_w) = (div(x.c.val_w, n_val), div(x.c.pol_w, n_pol));
     }
-    grad.data.fill(0.0);
-    let mut total = Mlp3Loss::default();
-    if th <= 1 {
-        let (g0, _) = &mut shards[0];
-        for s in 0..SHARDS {
-            let sl = shard_slice(batch, s);
-            if !sl.is_empty() {
-                total.add_assign(run_shard(x, sl, g0, &mut workers[0])?);
-                k::axpy(x.lv, 1.0, &g0.data, &mut grad.data)?;
-            }
-        }
+    let (inv, dst) = (
+        1.0 / n as f32,
+        (&mut st.grad, &mut st.grad_touched, &mut st.active),
+    );
+    for r in dst.1.drain(..) {
+        dst.0.data[r].fill(0.0);
+    }
+    let total = if th <= 1 {
+        run_serial_step(
+            x,
+            batch,
+            (uniform, inv),
+            (&st.shards[0], &mut st.workers[0]),
+            dst,
+        )?
     } else {
-        run_shards_par(batch, th, shards, workers, |sl, (g, lo), wk| {
-            *lo = run_shard(x, sl, g, wk)?;
-            Ok(())
-        })?;
-        for (s, (g, lo)) in shards.iter().enumerate().take(SHARDS) {
-            if !shard_slice(batch, s).is_empty() {
-                total.add_assign(*lo);
-                k::axpy(x.lv, 1.0, &g.data, &mut grad.data)?;
-            }
-        }
-    }
-    if uniform {
-        k::scale(x.lv, 1.0 / n as f32, &mut grad.data);
-    }
+        run_par_step(
+            x,
+            batch,
+            (th, uniform, inv),
+            (&st.shards, &mut st.workers),
+            dst,
+        )?
+    };
     Ok((total, n_val, n_pol))
 }
 
-fn clip_grad(lv: Level, g: &mut [f32], max_norm: f32) -> Result<(), Error> {
-    finite("gradient", g)?;
+fn clip_grad(
+    lv: Level,
+    g: &mut [f32],
+    dense_len: usize,
+    touched: &[Range<usize>],
+    max_norm: f32,
+) -> Result<(), Error> {
+    finite("gradient", &g[..dense_len])?;
+    check_ranges_finite("gradient", g, touched)?;
     if max_norm <= 0.0 {
         return Ok(());
     }
-    let norm = g.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>().sqrt();
+    let sq_slice = |xs: &[f32]| xs.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>();
+    let sq =
+        sq_slice(&g[..dense_len]) + touched.iter().map(|r| sq_slice(&g[r.clone()])).sum::<f64>();
+    let norm = sq.sqrt();
     if norm > f64::from(max_norm) {
-        k::scale(lv, (f64::from(max_norm) / norm) as f32, g);
+        let cs = (f64::from(max_norm) / norm) as f32;
+        k::scale(lv, cs, &mut g[..dense_len]);
+        for r in touched {
+            k::scale(lv, cs, &mut g[r.clone()]);
+        }
     }
     Ok(())
 }
 
 struct FitState {
-    shards: Vec<(Mlp3Params, Mlp3Loss)>,
+    shards: Vec<RwLock<ShardSlot>>,
     workers: Vec<Worker>,
     grad: Mlp3Params,
+    grad_touched: Vec<Range<usize>>,
+    active: ActiveRows,
+    quant: Option<Mlp3Quant>,
     m: Vec<f32>,
     v: Vec<f32>,
     pow1: f32,
@@ -419,22 +455,31 @@ fn run_epoch(
     p: &mut Mlp3Params,
     st: &mut FitState,
 ) -> Result<(f64, f64), Error> {
-    let (mut tv, mut tp, mut nv, mut np) = (0.0f64, 0.0f64, 0usize, 0usize);
+    let (mut tv, mut tp, mut nv, mut np, dense_len) =
+        (0.0f64, 0.0f64, 0usize, 0usize, p.layout.dense_len);
     let cfg = Mlp3TrainCfg { quant, ..s.cfg };
     for chunk in order.chunks(s.batch) {
-        let (q, bufs) = (
-            quant.then(|| Mlp3Quant::new(p)).transpose()?,
-            (&mut st.shards[..], &mut st.workers[..]),
-        );
+        let mut q_slot = st.quant.take();
+        if quant {
+            refresh_quant_slot(lv, &mut q_slot, p, &st.active)?;
+        }
         let ctx = StepCtx {
             lv,
             c: cfg,
             p,
-            q: q.as_ref(),
+            q: if quant { q_slot.as_ref() } else { None },
             d,
         };
-        let (bl, bv, bp) = step_batch(ctx, chunk, th, bufs, &mut st.grad)?;
-        clip_grad(lv, &mut st.grad.data, s.grad_clip)?;
+        let res = step_batch(ctx, chunk, th, st);
+        st.quant = q_slot;
+        let (bl, bv, bp) = res?;
+        clip_grad(
+            lv,
+            &mut st.grad.data,
+            dense_len,
+            &st.grad_touched,
+            s.grad_clip,
+        )?;
         (st.pow1, st.pow2) = (st.pow1 * 0.9, st.pow2 * 0.999);
         let ac = AdamCfg {
             lr,
@@ -445,8 +490,26 @@ fn run_epoch(
             eps: 1e-8,
             wd: s.weight_decay,
         };
-        adam_step(lv, &mut p.data, &st.grad.data, &mut st.m, &mut st.v, ac)?;
-        finite("weights", &p.data)?;
+        adam_step(
+            lv,
+            &mut p.data[..dense_len],
+            &st.grad.data[..dense_len],
+            &mut st.m[..dense_len],
+            &mut st.v[..dense_len],
+            ac,
+        )?;
+        finite("weights", &p.data[..dense_len])?;
+        for r in &st.active.active {
+            adam_step(
+                lv,
+                &mut p.data[r.clone()],
+                &st.grad.data[r.clone()],
+                &mut st.m[r.clone()],
+                &mut st.v[r.clone()],
+                ac,
+            )?;
+        }
+        check_ranges_finite("weights", &p.data, &st.active.active)?;
         p.zero_rows2_untrained(s.cfg.without_facts);
         (tv, tp) = (tv + f64::from(bl.value), tp + f64::from(bl.policy));
         (nv, np) = (nv + bv, np + bp);
@@ -468,15 +531,34 @@ pub fn fit_from(
         ));
     }
     p.zero_rows2_untrained(s.cfg.without_facts);
-    let th = s.threads.clamp(1, SHARDS);
+    let (th, l) = (s.threads.clamp(1, SHARDS), p.layout);
     let n_sh = if th <= 1 { 1 } else { SHARDS };
     let shards = (0..n_sh)
-        .map(|_| Ok((Mlp3Params::zeros(p.layout.cfg)?, Mlp3Loss::default())))
+        .map(|_| {
+            Ok(RwLock::new(ShardSlot {
+                g: Mlp3Params::zeros(l.cfg)?,
+                touched: Mlp3Touched::default(),
+                loss: Mlp3Loss::default(),
+                err: None,
+            }))
+        })
         .collect::<Result<Vec<_>, Error>>()?;
+    let active = ActiveRows::from_parts(
+        l.dense_len,
+        [l.card_table.off, l.opt_table.off],
+        [
+            (l.cfg.cards as usize, l.cfg.d_obj),
+            (l.cfg.opts as usize, l.cfg.d_opt),
+        ],
+        &p.data,
+    );
     let mut st = FitState {
         shards,
         workers: vec![Worker::default(); th],
-        grad: Mlp3Params::zeros(p.layout.cfg)?,
+        grad: Mlp3Params::zeros(l.cfg)?,
+        grad_touched: Vec::new(),
+        active,
+        quant: None,
         m: vec![0.0; p.data.len()],
         v: vec![0.0; p.data.len()],
         pow1: 1.0,
@@ -494,8 +576,11 @@ pub fn fit_from(
         );
         let (train_val, train_pol) =
             run_epoch(lv, s, (d, &order), (quant, lr, th), &mut p, &mut st)?;
-        let q_ev = quant.then(|| Mlp3Quant::new(&p)).transpose()?;
-        let eval = evaluate_with_work(lv, (&p, q_ev.as_ref()), (d, &d.held), th, &mut st.workers)?;
+        if quant {
+            refresh_quant_slot(lv, &mut st.quant, &p, &st.active)?;
+        }
+        let q_ev = if quant { st.quant.as_ref() } else { None };
+        let eval = evaluate_with_work(lv, (&p, q_ev), (d, &d.held), th, &mut st.workers)?;
         let mut best = false;
         if track_best {
             let score = oos_score(&eval, pol_active);
