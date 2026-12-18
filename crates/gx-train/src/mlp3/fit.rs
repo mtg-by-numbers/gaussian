@@ -24,9 +24,11 @@ use crate::mlp3::export::{export_gxnet2, load};
 use crate::mlp3::fwd::{Mlp3Loss, Mlp3Work, forward};
 use crate::mlp3::input::{Mlp3Input, Mlp3InputScratch, Mlp3Target, encode_data_sample};
 use crate::mlp3::param::Mlp3Params;
+use crate::mlp3::pool::fit_with_pool;
 use crate::mlp3::quant::Mlp3Quant;
 use crate::mlp3::step::{
-    Mlp3Touched, ShardSlot, check_ranges_finite, refresh_quant_slot, run_par_step, run_serial_step,
+    Mlp3Touched, ShardSlot, check_ranges_finite, norm_sq_blocked, norm_sq_slice,
+    refresh_quant_slot, run_serial_step,
 };
 
 /// All hyperparameters for an `mlp/3` training run.
@@ -129,7 +131,7 @@ fn first_max<T: PartialOrd + Copy>(x: &[T], mask: &[bool]) -> usize {
     best.min(x.len().saturating_sub(1))
 }
 
-fn oos_score(m: &EvalMetrics, pol_active: bool) -> f64 {
+pub(crate) fn oos_score(m: &EvalMetrics, pol_active: bool) -> f64 {
     match (m.val_samples > 0, pol_active && m.pol_samples > 0) {
         (true, true) => m.brier_all + 0.5 * m.pol_xe,
         (true, false) => m.brier_all,
@@ -389,10 +391,9 @@ pub(crate) fn run_shard(
     Ok(acc)
 }
 
-fn step_batch(
+fn step_batch_serial(
     mut x: StepCtx<'_>,
     batch: &[usize],
-    th: usize,
     st: &mut FitState,
 ) -> Result<(Mlp3Loss, usize, usize), Error> {
     let n = batch.len();
@@ -419,23 +420,13 @@ fn step_batch(
     for r in dst.1.drain(..) {
         dst.0.data[r].fill(0.0);
     }
-    let total = if th <= 1 {
-        run_serial_step(
-            x,
-            batch,
-            (uniform, inv),
-            (&st.shards[0], &mut st.workers[0]),
-            dst,
-        )?
-    } else {
-        run_par_step(
-            x,
-            batch,
-            (th, uniform, inv),
-            (&st.shards, &mut st.workers),
-            dst,
-        )?
-    };
+    let total = run_serial_step(
+        x,
+        batch,
+        (uniform, inv),
+        (&st.shards[0], &mut st.workers[0]),
+        dst,
+    )?;
     Ok((total, n_val, n_pol))
 }
 
@@ -451,9 +442,11 @@ fn clip_grad(
     if max_norm <= 0.0 {
         return Ok(());
     }
-    let sq_slice = |xs: &[f32]| xs.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>();
-    let sq =
-        sq_slice(&g[..dense_len]) + touched.iter().map(|r| sq_slice(&g[r.clone()])).sum::<f64>();
+    let sq = norm_sq_blocked(&g[..dense_len])
+        + touched
+            .iter()
+            .map(|r| norm_sq_slice(&g[r.clone()]))
+            .sum::<f64>();
     let norm = sq.sqrt();
     if norm > f64::from(max_norm) {
         let cs = (f64::from(max_norm) / norm) as f32;
@@ -482,7 +475,7 @@ fn run_epoch(
     lv: Level,
     s: &Mlp3Settings,
     (d, order): (&AttnData, &[usize]),
-    (quant, lr, th): (bool, f32, usize),
+    (quant, lr): (bool, f32),
     p: &mut Mlp3Params,
     st: &mut FitState,
 ) -> Result<(f64, f64), Error> {
@@ -501,7 +494,7 @@ fn run_epoch(
             q: if quant { q_slot.as_ref() } else { None },
             d,
         };
-        let res = step_batch(ctx, chunk, th, st);
+        let res = step_batch_serial(ctx, chunk, st);
         st.quant = q_slot;
         let (bl, bv, bp) = res?;
         clip_grad(
@@ -563,17 +556,15 @@ pub fn fit_from(
     }
     p.zero_rows2_untrained(s.cfg.without_facts);
     let (th, l) = (s.threads.clamp(1, SHARDS), p.layout);
-    let n_sh = if th <= 1 { 1 } else { SHARDS };
-    let shards = (0..n_sh)
-        .map(|_| {
-            Ok(RwLock::new(ShardSlot {
-                g: Mlp3Params::zeros(l.cfg)?,
-                touched: Mlp3Touched::default(),
-                loss: Mlp3Loss::default(),
-                err: None,
-            }))
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
+    if th > 1 {
+        return fit_with_pool(lv, s, d, p, th, on_epoch);
+    }
+    let shards = vec![RwLock::new(ShardSlot {
+        g: Mlp3Params::zeros(l.cfg)?,
+        touched: Mlp3Touched::default(),
+        loss: Mlp3Loss::default(),
+        err: None,
+    })];
     let active = ActiveRows::from_parts(
         l.dense_len,
         [l.card_table.off, l.opt_table.off],
@@ -585,7 +576,7 @@ pub fn fit_from(
     );
     let mut st = FitState {
         shards,
-        workers: vec![Worker::default(); th],
+        workers: vec![Worker::default()],
         grad: Mlp3Params::zeros(l.cfg)?,
         grad_touched: Vec::new(),
         active,
@@ -605,13 +596,12 @@ pub fn fit_from(
             epoch >= s.float_epochs,
             s.lr_decay.lr(s.lr, epoch, s.epochs),
         );
-        let (train_val, train_pol) =
-            run_epoch(lv, s, (d, &order), (quant, lr, th), &mut p, &mut st)?;
+        let (train_val, train_pol) = run_epoch(lv, s, (d, &order), (quant, lr), &mut p, &mut st)?;
         if quant {
             refresh_quant_slot(lv, &mut st.quant, &p, &st.active)?;
         }
         let q_ev = if quant { st.quant.as_ref() } else { None };
-        let eval = evaluate_with_work(lv, (&p, q_ev), (d, &d.held), th, &mut st.workers)?;
+        let eval = evaluate_with_work(lv, (&p, q_ev), (d, &d.held), 1, &mut st.workers)?;
         let mut best = false;
         if track_best {
             let score = oos_score(&eval, pol_active);
