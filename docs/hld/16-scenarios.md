@@ -908,7 +908,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
   under it at an `[expect]` fact, on cases that play real cards.
 
 <details>
-<summary>Templates, 10 rows</summary>
+<summary>Templates, 11 rows</summary>
 
 | Template | CR | Cards | Facts | Wrong engine |
 |---|---|---|---|---|
@@ -922,8 +922,21 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 | `untap-lock` | 502.3, 611.2a | spells that lock a permanent's next untap step, paired with a control Aura | `tapped` after both the former and new controller's untap steps | `SkipUntapPinsController` |
 | `borrowed-permanent` | 701.21a, 109.5, 603.3a | creatures with Blitz, a self-sacrifice activation or a dies trigger, owned by one seat and controlled by another | owner's graveyard on sacrifice, controller's life or hand change, stolen Blitz creature stays | `SacrificeCostToController`, `BlitzSacksStolen`, `StolenTriggerForOwner` |
 | `that-player` | 603.2 | permanents with a step, cast or zone-change trigger acting on `"that player"` | triggering seat's life or hand changes, the other three seats untouched | `EventSubjectPlayerUnfilled` |
+| `repl-order` | 616.1, 616.1e, 616.1f, 614.5 | none: damage by a spell, life gain or life loss, with 2 or 3 of multiply 2 and 3, add 1 and 2, prevent 1 and 2 | `decision` for the affected seat before each pick, then `life` of every seat | `ReplaceChoiceIgnored`, `DeciderIsActive`, `PreventAmountWhole` |
 
 </details>
+
+#### Interaction templates
+
+An interaction template reads no card: it crosses its own parameters (the event kind, which effects, who
+controls them, how many seats, which seat is affected, the order picked) and its expander ignores the
+corpus. An expected fact comes from a formula written from the rule over those parameters, never from
+the engine; `repl-order` folds the picked effects over the event's amount (each applies once, in the
+picked order, CR 616.1f and 614.5; an amount that reaches 0 ends the event, CR 614.7, and 120.8 for damage), and a test checks
+the fold against values worked by hand. A family has no card classes to bound it, so the 500-case cap
+binds by sampling: `repl-order` takes every pick order of every two-effect group and the three-effect
+groups whose FNV-1a key hash is 2 mod 3, 480 cases. A wrong engine may make a case ask a pick the case
+does not expect; that case is a misfit, and the test needs one case that fails at an `[expect]` fact.
 
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
