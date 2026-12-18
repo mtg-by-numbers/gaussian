@@ -282,8 +282,14 @@ set that has emptied ends and its set is used again. With none empty, the record
 that only add to P/T (one 7c part), have one controller and end together are
 written as their sum: a member of `n` of them gets `n` times the amount, one set
 for each binary digit of `n`, each with its own amounts in `regs`. Additions in 7c
-commute (613.4c), so no P/T moves, and 16 sets become at most 5. Other effects
-that fill the pool, and a full record table, are a counted staging stall.
+commute (613.4c), so no P/T moves, and 16 sets become at most 5. For any other
+effect, a locked set of one member is written again scoped to that object, its
+timestamp kept.
+
+When the record table itself is full (`gx-core::exec::effect::full_records`),
+the fixed +P/+T records on one object that share a source, a duration and a
+controller become one record holding the total (613.4c). Anything else that
+fills either pool is a counted staging stall.
 
 A repeated indefinite effect (same source, routine, part, scope, controller and
 values) ends its older record when the part list only sets states and has a
