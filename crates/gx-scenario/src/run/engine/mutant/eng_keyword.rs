@@ -353,7 +353,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::SacrificeBatchDropsRedirected,
-        &["614.1a", "614.6", "701.21a"],
+        &["614.1a", "614.6"],
         &[
             "a-real-upkeep-sacrifice-of-an-artifact-shuffled-away-still-counts",
             "a-real-attack-sacrifice-exiled-by-a-replacement-still-gives-the-bonus",
