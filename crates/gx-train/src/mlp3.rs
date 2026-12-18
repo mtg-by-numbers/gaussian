@@ -16,6 +16,7 @@ pub mod fit;
 pub mod fwd;
 pub mod input;
 pub mod param;
+mod pool;
 pub mod quant;
 mod step;
 

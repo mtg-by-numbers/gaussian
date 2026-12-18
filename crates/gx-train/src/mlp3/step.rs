@@ -2,7 +2,6 @@
 //! parallel `sum_slices` dense reduction, and in-place `Mlp3Quant` refresh.
 
 use std::ops::Range;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{RwLock, RwLockReadGuard};
 
 use gx_infer::mlp::dims::{card_row, option_row};
@@ -10,7 +9,7 @@ use gx_simd::Level;
 use gx_simd::f32 as k;
 
 use crate::batch::SHARDS;
-use crate::batch::barrier::{ActiveRows, SyncBarrier, partition_aligned, shard_bounds};
+use crate::batch::barrier::{ActiveRows, shard_bounds};
 use crate::mlp3::fit::{StepCtx, Worker, run_shard};
 use crate::mlp3::fwd::Mlp3Loss;
 use crate::mlp3::input::Mlp3Input;
@@ -19,6 +18,28 @@ use crate::mlp3::quant::Mlp3Quant;
 use crate::{Error, finite};
 
 const REDUCE_STRIP: usize = 1024;
+/// Fixed block size for thread-count-invariant `f64` L2 norm accumulation.
+pub(crate) const NORM_BLOCK: usize = 256;
+
+pub(crate) fn norm_sq_slice(xs: &[f32]) -> f64 {
+    xs.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>()
+}
+
+pub(crate) fn norm_sq_blocked(xs: &[f32]) -> f64 {
+    xs.chunks(NORM_BLOCK).map(norm_sq_slice).sum::<f64>()
+}
+
+/// Partitions `0..total` into `threads` disjoint ranges aligned to `NORM_BLOCK`.
+pub(crate) fn partition_blocks(total: usize, threads: usize) -> Vec<Range<usize>> {
+    let n_blocks = total.div_ceil(NORM_BLOCK);
+    let mut out = Vec::with_capacity(threads);
+    for t in 0..threads {
+        let b0 = (t * n_blocks) / threads;
+        let b1 = ((t + 1) * n_blocks) / threads;
+        out.push((b0 * NORM_BLOCK).min(total)..(b1 * NORM_BLOCK).min(total));
+    }
+    out
+}
 
 #[derive(Clone, Default)]
 pub(crate) struct Mlp3Touched(pub(crate) Vec<Range<usize>>);
@@ -91,12 +112,13 @@ pub(crate) fn refresh_quant_slot(
     Ok(())
 }
 
-fn reduce_dense_chunk(
+pub(crate) fn reduce_dense_chunk(
     lv: Level,
-    (n, lo_base, uniform, inv): (usize, usize, bool, f32),
+    (n, lo_base, uniform, inv, need_norm): (usize, usize, bool, f32, bool),
     guards: &[RwLockReadGuard<'_, ShardSlot>],
     out: &mut [f32],
-) {
+    block_sq: &mut Vec<f64>,
+) -> bool {
     let (mut act, mut n_act) = ([0usize; SHARDS], 0usize);
     for s in 0..SHARDS {
         if !shard_bounds(n, s).is_empty() {
@@ -104,22 +126,31 @@ fn reduce_dense_chunk(
         }
     }
     let mut srcs: [&[f32]; SHARDS] = [&[]; SHARDS];
-    let mut off = 0usize;
+    block_sq.clear();
+    let (mut bad_g, mut off) = (false, 0usize);
     while off < out.len() {
         let len = (out.len() - off).min(REDUCE_STRIP);
         let (lo, hi) = (lo_base + off, lo_base + off + len);
         for (dst, &s) in srcs[..n_act].iter_mut().zip(&act[..n_act]) {
             *dst = &guards[s].g.data[lo..hi];
         }
-        let _ = k::sum_slices(lv, &mut out[off..off + len], &srcs[..n_act], false);
+        let dst = &mut out[off..off + len];
+        let _ = k::sum_slices(lv, dst, &srcs[..n_act], false);
         if uniform {
-            k::scale(lv, inv, &mut out[off..off + len]);
+            k::scale(lv, inv, dst);
+        }
+        for blk in dst.chunks(NORM_BLOCK) {
+            bad_g |= blk.iter().any(|v| !v.is_finite());
+            if need_norm {
+                block_sq.push(norm_sq_slice(blk));
+            }
         }
         off += len;
     }
+    bad_g
 }
 
-fn add_touched(
+pub(crate) fn add_touched(
     lv: Level,
     src: &Mlp3Params,
     ranges: &[Range<usize>],
@@ -133,7 +164,7 @@ fn add_touched(
     Ok(())
 }
 
-fn finish_touched(
+pub(crate) fn finish_touched(
     lv: Level,
     (uniform, inv): (bool, f32),
     (grad, grad_touched, active): (&mut Mlp3Params, &mut Vec<Range<usize>>, &ActiveRows),
@@ -180,72 +211,4 @@ pub(crate) fn run_serial_step(
     }
     finish_touched(x.lv, (uniform, inv), (dst.0, dst.1, dst.2));
     Ok(tot)
-}
-
-fn finish_tables(
-    lv: Level,
-    (n, uniform, inv): (usize, bool, f32),
-    shards: &[RwLock<ShardSlot>],
-    dst: (&mut Mlp3Params, &mut Vec<Range<usize>>, &mut ActiveRows),
-) -> Result<Mlp3Loss, Error> {
-    let (mut total, mut first_err) = (Mlp3Loss::default(), None);
-    for (s, lock) in shards.iter().enumerate() {
-        let slot = lock.read().expect("shard read");
-        first_err = first_err.or(slot.err);
-        if first_err.is_none() && !shard_bounds(n, s).is_empty() {
-            total.add_assign(slot.loss);
-            add_touched(lv, &slot.g, &slot.touched.0, (dst.0, dst.1, dst.2))?;
-        }
-    }
-    if let Some(e) = first_err {
-        return Err(e);
-    }
-    finish_touched(lv, (uniform, inv), (dst.0, dst.1, dst.2));
-    Ok(total)
-}
-
-pub(crate) fn run_par_step(
-    x: StepCtx<'_>,
-    batch: &[usize],
-    (th, uniform, inv): (usize, bool, f32),
-    (shards, workers): (&[RwLock<ShardSlot>], &mut [Worker]),
-    dst: (&mut Mlp3Params, &mut Vec<Range<usize>>, &mut ActiveRows),
-) -> Result<Mlp3Loss, Error> {
-    let (n, dense_len) = (batch.len(), x.p.layout.dense_len);
-    let (next_s, bar, parts) = (
-        AtomicUsize::new(0),
-        SyncBarrier::new(th),
-        partition_aligned(dense_len, th),
-    );
-    let mut rest = &mut dst.0.data[..dense_len];
-    std::thread::scope(|sc| {
-        for (wk, r) in workers[..th].iter_mut().zip(&parts) {
-            let (g_ch, tail) = core::mem::take(&mut rest).split_at_mut(r.len());
-            rest = tail;
-            let (next_s, bar, lo_base) = (&next_s, &bar, r.start);
-            sc.spawn(move || {
-                while let s @ 0..SHARDS = next_s.fetch_add(1, Ordering::Relaxed) {
-                    let mut slot = shards[s].write().expect("shard write");
-                    (slot.err, slot.loss) = (None, Mlp3Loss::default());
-                    let sl = &batch[shard_bounds(n, s)];
-                    if !sl.is_empty() {
-                        let ShardSlot { g, touched, .. } = &mut *slot;
-                        match run_shard(x, sl, g, touched, wk) {
-                            Ok(l) => slot.loss = l,
-                            Err(e) => slot.err = Some(e),
-                        }
-                    }
-                }
-                bar.wait();
-                let guards: Vec<_> = shards
-                    .iter()
-                    .map(|s| s.read().expect("shard read"))
-                    .collect();
-                if guards.iter().all(|g| g.err.is_none()) {
-                    reduce_dense_chunk(x.lv, (n, lo_base, uniform, inv), &guards, g_ch);
-                }
-            });
-        }
-    });
-    finish_tables(x.lv, (n, uniform, inv), shards, dst)
 }

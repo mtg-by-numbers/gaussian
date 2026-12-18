@@ -147,3 +147,32 @@ fn rows4_keyed_tables_and_edge_disabled_fit_and_pass_kit() {
     assert_eq!(m.info().front, FRONT_KEYED);
     assert!(check(m.as_ref(), &ROWS_4, &[]).expect("kit").gold);
 }
+
+#[test]
+fn grad_clip_is_thread_count_invariant_across_rows2_and_rows4() {
+    for (keyed, cards, opts) in [(false, 0u32, 0u32), (true, 32, 32)] {
+        let corpus = synthetic_corpus(10, keyed);
+        let base = Mlp3Settings {
+            seed: 19,
+            epochs: 2,
+            float_epochs: 1,
+            batch: 6,
+            lr: 5e-3,
+            grad_clip: 0.05,
+            holdout: 0.2,
+            agree: 4,
+            cfg: Mlp3TrainCfg {
+                model: small_cfg(EDGE_DISABLED, cards, opts),
+                without_facts: !keyed,
+                ..Mlp3TrainCfg::default()
+            },
+            ..Mlp3Settings::default()
+        };
+        let d = AttnData::from_corpus(&corpus, &base.to_attn_settings(), None).expect("data");
+        let d1 = fit(Level::SCALAR, &Mlp3Settings { threads: 1, ..base }, &d, |_| {}).expect("t1").digest();
+        for th in [3, 8] {
+            let dt = fit(Level::SCALAR, &Mlp3Settings { threads: th, ..base }, &d, |_| {}).expect("th").digest();
+            assert_eq!(d1, dt, "grad_clip digest mismatch (keyed={keyed}, threads={th})");
+        }
+    }
+}
