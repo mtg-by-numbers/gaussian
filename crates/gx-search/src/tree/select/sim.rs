@@ -464,8 +464,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
     /// whatever the base answers ([`sole`]), and the probe is thrown away
     /// after the ask, so that point asks nothing: it makes only the `chars`
     /// pull the ask would have made, and stands its one code in for the
-    /// base. Payment plans and `skip_pass` read the base, so with either on
-    /// every point asks.
+    /// base. Payment plans read the base, so with them on every point asks;
+    /// `skip_pass` only fires when `cands.n >= 2`, so a sole candidate never
+    /// reads `base`.
     ///
     /// With `drop_in_force` the candidates after the base answer that repeat
     /// an effect already in force are dropped ([`super::super::in_force`]):
@@ -485,7 +486,6 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         let s = usize::from(dec.answerer);
         if !declaration(dec)
             && sim.cfg.payment_plans <= 1
-            && !sim.cfg.skip_pass
             && let Some(one) = sole(codes)
         {
             let World { g, d, x, .. } = &mut self.world;
@@ -505,7 +505,7 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
             let r = ranked.then(|| Ranker::new(order, dec, d)).flatten();
             return (candidates_in(g, &ask, r.as_ref()), Plans::default(), one);
         }
-        self.probe.clone_from(&self.pols[s]);
+        self.probe.fork_from(&self.pols[s]);
         let pcx = self.pcx(dec.answerer, sim.seed, sim.ord);
         let base = walk::ask(
             &mut self.world,

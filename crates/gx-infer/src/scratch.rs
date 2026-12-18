@@ -3,11 +3,12 @@
 //! Design: [14-speed-alloc.md](../../../docs/hld/14-speed-alloc.md) ("Scratch");
 //! the module map row of `gx-infer` in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
+use crate::mlp3::cache::Mlp3ObjCache;
 use crate::model::{ModelInfo, ObjCache};
 use gx_encode::rows::v3::{NO_OBJ, NO_SEAT};
 use gx_encode::rows::{MAX_TARGETS, ROWS_2};
 
-/// Relation edge scratch buffers for `mlp/3` (`EdgesV3` + neighbor degrees).
+/// Relation edge, `rows/4` option-key, and object-cache scratch buffers for `mlp/3`.
 #[derive(Clone, Debug)]
 pub(crate) struct EdgeScratch {
     pub obj_attached: Box<[u16]>,
@@ -16,11 +17,17 @@ pub(crate) struct EdgeScratch {
     pub targets: Box<[(u16, u16)]>,
     pub target_seats: Box<[(u16, u8)]>,
     pub edge_deg: Box<[u16]>,
+    pub opt_keys: Box<[(i32, [u8; 4])]>,
+    pub cache: Mlp3ObjCache,
 }
 
 impl EdgeScratch {
     fn new() -> Self {
-        let (no, nt) = (ROWS_2.blocks[2].rows.max(), usize::from(MAX_TARGETS));
+        let (no, nt, nop) = (
+            ROWS_2.blocks[2].rows.max(),
+            usize::from(MAX_TARGETS),
+            ROWS_2.options.rows.max(),
+        );
         Self {
             obj_attached: vec![NO_OBJ; no].into(),
             obj_blocking: vec![NO_OBJ; no].into(),
@@ -28,6 +35,8 @@ impl EdgeScratch {
             targets: vec![(NO_OBJ, NO_OBJ); nt].into(),
             target_seats: vec![(NO_OBJ, NO_SEAT); nt].into(),
             edge_deg: vec![0; no].into(),
+            opt_keys: vec![(0, [0; 4]); nop].into(),
+            cache: Mlp3ObjCache::new(),
         }
     }
     pub(crate) fn as_v3(&mut self) -> gx_encode::rows::v3::EdgesV3<'_> {
@@ -38,6 +47,18 @@ impl EdgeScratch {
             targets: &mut self.targets,
             target_seats: &mut self.target_seats,
         }
+    }
+    pub(crate) fn as_v3_with_opt_keys(
+        &mut self,
+    ) -> (gx_encode::rows::v3::EdgesV3<'_>, &mut [(i32, [u8; 4])]) {
+        let e = gx_encode::rows::v3::EdgesV3 {
+            obj_attached: &mut self.obj_attached,
+            obj_blocking: &mut self.obj_blocking,
+            obj_attack_seat: &mut self.obj_attack_seat,
+            targets: &mut self.targets,
+            target_seats: &mut self.target_seats,
+        };
+        (e, &mut self.opt_keys)
     }
 }
 
@@ -167,9 +188,15 @@ impl Scratch {
 
     /// Cumulative `(hits, misses)` of the Stage 1 entity cache (`(0, 0)` if unused).
     pub fn cache_stats(&self) -> (u64, u64) {
-        self.obj_cache
+        let (h0, m0) = self
+            .obj_cache
             .as_deref()
-            .map_or((0, 0), |c| (c.hits, c.misses))
+            .map_or((0, 0), |c| (c.hits, c.misses));
+        let (h1, m1) = self
+            .edges
+            .as_deref()
+            .map_or((0, 0), |e| (e.cache.hits, e.cache.misses));
+        (h0 + h1, m0 + m1)
     }
 
     /// Resets the Stage 1 entity cache hit/miss counters without clearing cached entries.
@@ -177,6 +204,10 @@ impl Scratch {
         if let Some(c) = self.obj_cache.as_deref_mut() {
             c.hits = 0;
             c.misses = 0;
+        }
+        if let Some(e) = self.edges.as_deref_mut() {
+            e.cache.hits = 0;
+            e.cache.misses = 0;
         }
     }
 
@@ -186,6 +217,11 @@ impl Scratch {
             c.clear(None);
             c.hits = 0;
             c.misses = 0;
+        }
+        if let Some(e) = self.edges.as_deref_mut() {
+            e.cache.clear(None);
+            e.cache.hits = 0;
+            e.cache.misses = 0;
         }
     }
 }

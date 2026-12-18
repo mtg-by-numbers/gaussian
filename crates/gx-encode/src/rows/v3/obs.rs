@@ -77,7 +77,8 @@ pub fn encode_obs_v3_edges(
 
     let mut summary = SeatSummary::default();
     let seat_ids = seed_obs_seats(cells, seats, &mut summary);
-    write_obs_objects(cells, objs, facts, &mut summary, out, edges.as_deref_mut());
+    let (obj_edge, atk_edge) =
+        write_obs_objects(cells, objs, facts, &mut summary, out, edges.as_deref_mut());
     let (n_targets, n_target_seats) = match edges {
         Some(e) => write_obs_target_edges(cells, rows, objs, e),
         None => (0, 0),
@@ -101,6 +102,8 @@ pub fn encode_obs_v3_edges(
         seat_ids,
         n_targets,
         n_target_seats,
+        has_obj_edges: obj_edge || n_targets > 0,
+        has_attack_edges: atk_edge,
     })
 }
 
@@ -218,16 +221,16 @@ fn write_obs_object_head(r: &[i32], power: i16, tough: i16, o: &mut [u8]) {
     o[ATTACHMENTS3] = 0;
 }
 
-fn write_obs_obj_edges(r: &[i32], i: usize, objs: usize, e: &mut EdgesV3<'_>) {
-    e.obj_attached[i] = usize::try_from(r[20])
+fn write_obs_obj_edges(r: &[i32], i: usize, objs: usize, e: &mut EdgesV3<'_>) -> (bool, bool) {
+    let att = usize::try_from(r[20])
         .ok()
         .filter(|&h| h < objs)
         .map_or(NO_OBJ, |h| h as u16);
-    e.obj_blocking[i] = usize::try_from(r[26])
+    let blk = usize::try_from(r[26])
         .ok()
         .filter(|&a| a < objs)
         .map_or(NO_OBJ, |a| a as u16);
-    e.obj_attack_seat[i] = if r[24] == SEAT {
+    let atk = if r[24] == SEAT {
         usize::try_from(r[25])
             .ok()
             .filter(|&s| s < SEATS3)
@@ -235,6 +238,10 @@ fn write_obs_obj_edges(r: &[i32], i: usize, objs: usize, e: &mut EdgesV3<'_>) {
     } else {
         NO_SEAT
     };
+    e.obj_attached[i] = att;
+    e.obj_blocking[i] = blk;
+    e.obj_attack_seat[i] = atk;
+    (att != NO_OBJ || blk != NO_OBJ, atk != NO_SEAT)
 }
 
 fn write_obs_objects(
@@ -244,9 +251,10 @@ fn write_obs_objects(
     summary: &mut SeatSummary,
     out: &mut OutV3<'_>,
     mut edges: Option<&mut EdgesV3<'_>>,
-) {
+) -> (bool, bool) {
     let objs_off = ROWS_2.offset(2);
     let ow = usize::from(OBJECT2_W);
+    let (mut obj_edge, mut atk_edge) = (false, false);
     for i in 0..objs {
         let r = &cells[objs_off + i * ow..objs_off + (i + 1) * ow];
         let o = &mut out.objects[i * OBJ3_DIM..(i + 1) * OBJ3_DIM];
@@ -281,7 +289,9 @@ fn write_obs_objects(
         write_object_ext(o, ff, counters, keywords);
         out.groups[i] = pool_group_3(ctrl, place);
         if let Some(e) = edges.as_deref_mut() {
-            write_obs_obj_edges(r, i, objs, e);
+            let (oe, ae) = write_obs_obj_edges(r, i, objs, e);
+            obj_edge |= oe;
+            atk_edge |= ae;
         }
     }
     for i in 0..objs {
@@ -293,6 +303,7 @@ fn write_obs_objects(
             *a = a.saturating_add(32).min(127);
         }
     }
+    (obj_edge, atk_edge)
 }
 
 fn write_obs_target_edges(

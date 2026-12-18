@@ -156,12 +156,13 @@ impl Policy for Counting {
 /// The asks at one-code priority lists over every root whose own list is
 /// not one, at `cfg` with every seat's points searched and no leaf settle,
 /// so only a tree point asks at such a list.
-fn one_code_asks(fx: &roots::Fixture, skip_pass: bool) -> u32 {
+fn one_code_asks(fx: &roots::Fixture, skip_pass: bool, payment_plans: u8) -> u32 {
     let cfg = Config {
         sims: 16,
         leaf_settle: Settle::None,
         opponent_nodes: true,
         skip_pass,
+        payment_plans,
         ..Config::DEFAULT
     };
     let mut s = Searcher::with_policy(fx.program(), Counting(Heuristic::new()));
@@ -175,17 +176,19 @@ fn one_code_asks(fx: &roots::Fixture, skip_pass: bool) -> u32 {
 }
 
 /// A tree point whose list has one code that is not a priority mana ability
-/// asks the base nothing; with `skip_pass` on, which reads the base, the same
-/// roots do reach such points and ask there.
+/// asks the base nothing (with `skip_pass` off or on, since `skip_pass` only
+/// fires at two or more candidates); with `payment_plans > 1`, which reads
+/// the base, the same roots do reach such points and ask there.
 #[test]
 fn a_one_code_point_asks_nothing() {
     let _g = GATE.read().unwrap_or_else(|e| e.into_inner());
     let Some(fx) = roots::build() else {
         return;
     };
-    assert_eq!(one_code_asks(&fx, false), 0);
+    assert_eq!(one_code_asks(&fx, false, 1), 0);
+    assert_eq!(one_code_asks(&fx, true, 1), 0);
     assert!(
-        one_code_asks(&fx, true) > 0,
+        one_code_asks(&fx, false, 2) > 0,
         "no simulation reached a one-code point"
     );
 }
