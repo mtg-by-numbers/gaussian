@@ -1513,6 +1513,16 @@ register is the word's own place, and `Row::run_word` / `AbilityRow::run_word` =
 window over candidates, the nine-source scenario and the old-cap mutant) flips both
 together, because a body lowered to a run word needs the repeated pick to fill it.
 
+Slice 3b (the front and the cast loop, flipped together): `lower::xrun` lowers the one "X target"
+object word of a spell or activated ability with no modes, whose effects are all `Destroy`,
+`DestroyNoRegen`, `Tap`, `Untap`, `SkipNextUntap` or `AddCounters` on it, to one `UpTo` place, a
+`TargetCount` and `ObjSet::RunWord`; any other shape keeps the eight-place spread. `cast::run`
+skips the word's own place, decides entries `n..n + X` of the targets run with the word's spec
+(no pick twice, every write naming the whole count, at most 32), and the X window counts the
+word's candidates up to the run's room. No `done` follows the last pick. Left: a word beside
+other targets, "up to X", player and damage words, a modal word, other effects; becomes-target
+and ward triggers read the first eight entries only.
+
 ### Read-sets and write-sets
 
 <details>

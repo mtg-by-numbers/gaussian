@@ -489,7 +489,7 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (n, mut live, chosen) = (n + pn, live + plive, chosen + pchosen);
     // CR 601.2c, 608.2b: a word X bounds keeps the targets still legal.
     let counted = cx.env.derive.prog.target_counts(spell.routine) != 0;
-    if counted && dead != 0 && gx_state::mutant::on("target-count-any-gone-fizzles") {
+    if counted && dead != 0 && cast::count::any_gone_fizzles() {
         live = 0;
     }
     // CR 702.33g, 702.96a, 702.148a: unchosen conditional target registers hold no target.

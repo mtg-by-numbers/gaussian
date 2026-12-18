@@ -34,6 +34,7 @@ fn picks<G: EmitStore + ?Sized>(g: &mut G, me: u32, start: usize, x: usize) -> [
     for (dst, e) in found.iter_mut().zip(start..end) {
         *dst = r.targets.get(first + e).map_or(0, |o| o.to_u32());
     }
+    let mut gone = false;
     for o in found {
         if o < SEAT_LIMIT || o == stack_word::UNCHOSEN {
             continue;
@@ -42,7 +43,13 @@ fn picks<G: EmitStore + ?Sized>(g: &mut G, me: u32, start: usize, x: usize) -> [
             && let Some(w) = members.get_mut(s / 64)
         {
             *w |= 1 << (s % 64);
+        } else {
+            gone = true;
         }
+    }
+    // Engine point (CR 608.2b): one pick gone, and the word acts on none.
+    if gone && crate::control::cast::count::any_gone_fizzles() {
+        return [0; 4096 / 64];
     }
     members
 }

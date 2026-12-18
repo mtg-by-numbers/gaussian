@@ -33,7 +33,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         FrameKind::Replace => replace::resume(cx, posing, d, code).map(|()| Resumed::Gone),
         FrameKind::Sba => sba::resume(cx, posing, d, code).map(|()| Resumed::Kept),
         FrameKind::TriggerOrder => trigger::resume(cx, posing, d, code).map(|()| Resumed::Kept),
-        FrameKind::Cast => cast::resume(cx, posing, d, code).map(|()| Resumed::Kept),
+        FrameKind::Cast => cast::run::resume(cx, posing, d, code).map(|()| Resumed::Kept),
         FrameKind::Activate => activate::resume(cx, posing, code).map(|()| Resumed::Kept),
         FrameKind::DeclareAttackers => {
             combat::attack::resume(cx, posing, d, code).map(|()| Resumed::Kept)

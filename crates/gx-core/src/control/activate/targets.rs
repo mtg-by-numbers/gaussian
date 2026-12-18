@@ -156,13 +156,24 @@ pub(super) fn stack_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     ObjRef::from_u32(cx.read(f.at as usize + STACK_OBJ, 4) as u32)
 }
 
-/// Whether target `cursor` is still to be chosen.
+/// Whether target `cursor` is still to be chosen. An X-bounded word's own place is
+/// never decided (CR 601.2c, 107.3a): the cursor moves past it, and its X picks
+/// follow the other places.
 pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> bool {
+) -> Result<bool, StepError> {
     let at = f.at as usize;
-    cx.read(at + CURSOR, 1) < cx.read(at + N_TGT, 1)
+    let (mut i, n) = (cx.read(at + CURSOR, 1), cx.read(at + N_TGT, 1));
+    let routine = super::frame_ability(cx, f).map(|ab| ab.effect.routine);
+    let Some(run) = routine.and_then(|r| super::super::cast::run::of(cx, r, at)) else {
+        return Ok(i < n);
+    };
+    if i as usize == run.place {
+        i += 1;
+        cx.set(at + CURSOR, 1, i)?;
+    }
+    Ok((i as usize) < run.total)
 }
 
 /// The target decision's list: every legal candidate for the target at

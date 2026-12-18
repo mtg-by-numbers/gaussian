@@ -35,7 +35,6 @@ castable @spell
 
 [actions]
 p1 cast @spell x 2 target @r1 target @r3
-p1 choose done
 p1 choose @a
 p1 choose @c
 

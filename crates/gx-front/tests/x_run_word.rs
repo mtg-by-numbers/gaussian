@@ -1,0 +1,59 @@
+//! An "X target" object word alone in a spell is one place and a run word (CR 601.2c,
+//! 107.3a; design 05 "X-bounded target word past eight places"): the engine reads the
+//! X picks after the place, so X is not held to eight places. Any other body keeps the
+//! spread of the eight places.
+//!
+//! The samples are written by hand in the parser's shape: no card text.
+
+gx_alloc::install!();
+
+use gx_front::ir::ability::Ability;
+use gx_front::ir::effect::{Body, Effect, TargetKind};
+use gx_front::ir::filter::ObjSet;
+use gx_front::json::parse;
+use gx_front::lower::ability;
+
+const WORD: &str = r#"{"chooser":null,"constraints":[],"count":{"Exactly":{"kind":"AnnouncedX"}},
+    "distribute":null,"filter":{"kind":"Any"},"kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},
+    "players":null,"slot":0}"#;
+const TAP_WORD: &str = r#"{"args":{"operation":{"args":{"objects":{"args":0,"kind":"Targets"},
+    "tapped":true},"kind":"SetTapped"},"result":4294967295},"kind":"Effect"}"#;
+const GAIN: &str = r#"{"args":{"operation":{"args":{"amount":{"args":3,"kind":"Constant"},
+    "players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},
+    "result":4294967294},"kind":"Effect"}"#;
+
+fn lowered(instructions: &[&str]) -> Body {
+    let a = parse(
+        format!(
+            r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[{WORD}]}},
+            "body":{{"instructions":[{}]}}}}}}"#,
+            instructions.join(",")
+        )
+        .as_bytes(),
+    )
+    .expect("sample JSON parses");
+    match ability::ability(&a) {
+        Ok(Ability::Spell(b)) => b,
+        other => panic!("not a spell ability: {other:?}"),
+    }
+}
+
+/// CR 601.2c, 107.3a: one place, a count entry, and the picks as `ObjSet::RunWord`.
+#[test]
+fn an_x_target_word_alone_is_one_place_and_a_run_word() {
+    let b = lowered(&[TAP_WORD]);
+    assert_eq!(b.targets.len(), 1, "{:?}", b.targets);
+    assert!(matches!(b.targets[0].kind, TargetKind::UpTo(_, 0)));
+    assert_eq!(b.effects, vec![Effect::Tap(ObjSet::RunWord)]);
+    let c = b.counts[0];
+    assert_eq!((c.start, c.places, c.min_x, c.max_x), (0, 1, true, true));
+}
+
+/// Another effect beside the word is one the compile step does not gather over a run
+/// word yet: the word keeps its places up to the room the spread leaves (eight).
+#[test]
+fn a_body_with_another_effect_keeps_the_spread() {
+    let b = lowered(&[TAP_WORD, GAIN]);
+    assert_eq!(b.targets.len(), 8, "{:?}", b.targets);
+    assert!(!format!("{:?}", b.effects).contains("RunWord"));
+}

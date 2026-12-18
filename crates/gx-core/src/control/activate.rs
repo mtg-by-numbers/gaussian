@@ -75,6 +75,7 @@ mod mana_trigger;
 mod modes;
 mod others;
 mod pay;
+mod picks;
 mod plain;
 mod potential;
 mod sacrifice;
@@ -412,7 +413,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             return divide::enumerate(cx, f, kind, &ab, sink);
         }
     } else if f.pc != stage::COSTS && f.pc != stage::MANA {
-        targets::enumerate(cx, f, kind, sink)?;
+        picks::enumerate(cx, f, kind, sink)?;
     } else if f.pc == stage::COSTS
         && kind == super::DecisionKind::Choose
         && let Some(ab) = frame_ability(cx, f)
@@ -441,7 +442,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return divide::resume(cx, f, &ab, action);
     }
     if f.pc != stage::COSTS && f.pc != stage::ANNOUNCE {
-        return targets::resume(cx, f, action);
+        return picks::resume(cx, f, action);
     }
     let ab = frame_ability(cx, f).ok_or(StepError::OutOfRange)?;
     if f.pc == stage::ANNOUNCE {
@@ -688,7 +689,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             kind: super::DecisionKind::Choose,
         })),
         stage::ANNOUNCE => cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue),
-        stage::TARGETS if targets::pending(cx, f) => Ok(Flow::Decide(super::Ask {
+        stage::TARGETS if targets::pending(cx, f)? => Ok(Flow::Decide(super::Ask {
             seat,
             answerer: seat,
             kind: super::DecisionKind::Choose,

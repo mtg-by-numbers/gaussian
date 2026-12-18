@@ -43,8 +43,8 @@ const MAX_OPPONENTS: i64 = 7;
 
 /// This lane's hooks.
 pub const HOOKS: Hooks = Hooks {
-    ability: Some(ability),
-    set: Some(set),
+    ability: Some(crate::lower::xrun::hook),
+    set: Some(crate::lower::xrun::set),
     exempt: Some(exempt),
     ..Hooks::NONE
 };
@@ -56,7 +56,7 @@ const MAX_WORD: i64 = 4;
 /// The most targets of one ability (`gx-compile` refuses more).
 pub(in crate::lower) const MAX_TARGETS: usize = 8;
 /// The key that marks a union this lane wrote, so [`set`] lowers only it.
-const MARK: &str = "up_to_word";
+pub(in crate::lower) const MARK: &str = "up_to_word";
 const WHOLE: &str = "up_to_set";
 
 /// The count `n` of an "up to `n` target" spec this lane lowers.
@@ -730,7 +730,7 @@ pub fn big_word(v: &Value) -> bool {
 }
 
 /// The union this lane wrote for an "up to" word of `n > 1` targets.
-fn set(v: &Value) -> Answer<ObjSet> {
+pub(in crate::lower) fn set(v: &Value) -> Answer<ObjSet> {
     v.get(MARK)?;
     let arms = v.get("args")?.arr()?;
     let refs = arms.iter().map(|a| {

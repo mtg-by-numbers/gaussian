@@ -82,15 +82,16 @@ fn compile(face: &str) -> Result<layout::Row, String> {
     layout::compile(&card, &Subtypes::default())
 }
 
-/// "Up to X" and "X target" of an activated ability are eight optional places
-/// continuing one word; each is capped at X, and for "X target" floored at X.
+/// "Up to X" of an activated ability is eight optional places continuing one word,
+/// capped at X; "X target" alone is one place and a run word (CR 601.2c, 107.3a).
 #[test]
 fn an_activated_word_is_eight_places_and_a_count_mask() {
-    for (count, mask) in [(UP_TO_X, 0x00FF), (EXACT_X, 0xFFFF)] {
-        let row = compile(&activated(r#""X", {"Generic": 1}"#, count)).expect("compiles");
-        let a = &row.abilities[0];
-        assert_eq!((a.targets.len(), a.up_to, a.counts), (8, 0xFEFF, mask));
-    }
+    let row = compile(&activated(r#""X", {"Generic": 1}"#, UP_TO_X)).expect("compiles");
+    let a = &row.abilities[0];
+    assert_eq!((a.targets.len(), a.up_to, a.counts), (8, 0xFEFF, 0x00FF));
+    let row = compile(&activated(r#""X", {"Generic": 1}"#, EXACT_X)).expect("compiles");
+    let a = &row.abilities[0];
+    assert_eq!((a.targets.len(), a.up_to, a.counts, a.run_word), (1, 0x0001, 0x0101, 2));
 }
 
 /// "Any number of" needs no X: eight optional places, no mask, on an activated

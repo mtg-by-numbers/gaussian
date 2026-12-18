@@ -23,10 +23,9 @@
 //! (the compile-time bit, 605.1a) it may activate, a `Choose`-class decision
 //! lists those abilities (class `MANA`) and, once the pool pays the locked
 //! total, `DONE`; each activation runs in an `Activate` frame above this one
-//! (605.3b). Stage 3 (divide) is not built. [`list`] is the priority listing's direct scan,
-//! standing in for `cast_cand`; it and the frame call the same tests
-//! ([`castable`], `mana::plan`, `target::legal`), so a listed cast reaches
-//! stage 8 whenever its targets exist.
+//! (605.3b). [`list`] is the priority listing's direct scan, standing in for
+//! `cast_cand`; it and the frame call the same tests ([`castable`], `mana::plan`,
+//! `target::legal`), so a listed cast reaches stage 8 whenever its targets exist.
 
 use core::mem::offset_of;
 
@@ -80,6 +79,7 @@ mod paid_cost;
 mod per_target;
 mod required_cost;
 pub(crate) mod reserve;
+pub(crate) mod run;
 pub(crate) mod splice;
 mod splice_legs;
 pub(crate) mod suspend;
