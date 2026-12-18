@@ -43,11 +43,11 @@ impl Mlp3Loss {
 }
 
 #[derive(Clone, Debug, Default)]
-struct QScratch {
-    xu: Vec<u8>,
-    acc: Vec<i32>,
-    out: Vec<u8>,
-    ints: Vec<f32>,
+pub(crate) struct QScratch {
+    pub(crate) xu: Vec<u8>,
+    pub(crate) acc: Vec<i32>,
+    pub(crate) out: Vec<u8>,
+    pub(crate) ints: Vec<f32>,
 }
 
 /// Reusable forward activations, clamp masks, and loss gradients for `mlp/3`.
@@ -93,35 +93,35 @@ pub struct Mlp3Work {
     pub pol_logits: Vec<f32>,
     pub pol_probs: Vec<f32>,
     pub(crate) d_pol_logits: Vec<f32>,
-    tmp: Vec<f32>,
-    qsc: QScratch,
+    pub(crate) tmp: Vec<f32>,
+    pub(crate) qsc: QScratch,
     pub(crate) bwd: crate::mlp3::bwd::BwdScratch,
 }
 
 #[derive(Clone, Copy)]
-enum Tbl<'a> {
+pub(crate) enum Tbl<'a> {
     None,
-    Cards(&'a Mlp3Input),
-    Opts(&'a Mlp3Input),
+    Cards(&'a [Mlp3Input], &'a [usize]),
+    Opts(&'a [Mlp3Input], &'a [usize]),
 }
 
 #[derive(Clone, Copy)]
-struct Ctx<'a> {
-    lv: Level,
-    p: &'a Mlp3Params,
-    q: Option<&'a Mlp3Quant>,
+pub(crate) struct Ctx<'a> {
+    pub(crate) lv: Level,
+    pub(crate) p: &'a Mlp3Params,
+    pub(crate) q: Option<&'a Mlp3Quant>,
 }
 
-fn two(shift: u8) -> f64 {
+pub(crate) fn two(shift: u8) -> f64 {
     f64::from_bits((1023 + u64::from(shift)) << 52)
 }
 
-fn zero<T: Copy + Default>(v: &mut Vec<T>, n: usize) {
+pub(crate) fn zero<T: Copy + Default>(v: &mut Vec<T>, n: usize) {
     v.clear();
     v.resize(n, T::default());
 }
 
-fn copy_or_zero(dst: &mut [f32], src: &[f32], idx: Option<usize>, w: usize) {
+pub(crate) fn copy_or_zero(dst: &mut [f32], src: &[f32], idx: Option<usize>, w: usize) {
     match idx {
         Some(i) => dst.copy_from_slice(&src[i * w..(i + 1) * w]),
         None => dst.fill(0.0),
@@ -134,14 +134,20 @@ fn for_tbl(
     mut f: impl FnMut(usize, Option<usize>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     match tbl {
-        Tbl::Cards(x) if c.cards > 0 => {
-            for (i, &k) in x.keys.iter().enumerate() {
-                f(i, card_row(k, c.cards as usize))?;
+        Tbl::Cards(xs, offs) if c.cards > 0 => {
+            for (i, x) in xs.iter().enumerate() {
+                let (a, b) = (offs[i], offs[i + 1]);
+                for (j, &k) in x.keys.iter().enumerate().take(b - a) {
+                    f(a + j, card_row(k, c.cards as usize))?;
+                }
             }
         }
-        Tbl::Opts(x) if c.opts > 0 => {
-            for (j, &(k, v)) in x.opt_keys.iter().enumerate() {
-                f(j, option_row(k, v, c.opts as usize))?;
+        Tbl::Opts(xs, offs) if c.opts > 0 => {
+            for (i, x) in xs.iter().enumerate() {
+                let (a, b) = (offs[i], offs[i + 1]);
+                for (j, &(k, v)) in x.opt_keys.iter().enumerate().take(b - a) {
+                    f(a + j, option_row(k, v, c.opts as usize))?;
+                }
             }
         }
         _ => {}
@@ -178,13 +184,19 @@ pub(crate) fn policy_head_span(l: Mlp3Layout, opt0: &[u8]) -> DenseSpan {
 }
 
 impl<'a> Ctx<'a> {
-    fn qat(&self) -> bool {
+    pub(crate) fn qat(&self) -> bool {
         self.q.is_some()
     }
-    fn add(&self, src: &[f32], dst: &mut [f32]) -> Result<(), Error> {
+    pub(crate) fn add(&self, src: &[f32], dst: &mut [f32]) -> Result<(), Error> {
         Ok(k::axpy(self.lv, 1.0, src, dst)?)
     }
-    fn narrow(&self, src: &[f32], sh: u8, y: &mut [f32], mk: &mut [bool]) -> Result<(), Error> {
+    pub(crate) fn narrow(
+        &self,
+        src: &[f32],
+        sh: u8,
+        y: &mut [f32],
+        mk: &mut [bool],
+    ) -> Result<(), Error> {
         if self.qat() {
             q_narrow(src, sh, y, mk);
         } else {
@@ -192,7 +204,7 @@ impl<'a> Ctx<'a> {
         }
         Ok(())
     }
-    fn summed<'b>(&self, x: &'b [f32], buf: &'b mut Vec<f32>) -> &'b [f32] {
+    pub(crate) fn summed<'b>(&self, x: &'b [f32], buf: &'b mut Vec<f32>) -> &'b [f32] {
         if self.qat() {
             ints_at(self.lv, x, buf);
             buf
@@ -208,45 +220,48 @@ impl<'a> Ctx<'a> {
         o.resize(d, 0.0);
         Ok(context(self.lv, self.summed(x, b), d, o)?)
     }
-    fn q_acc(
-        &self,
-        qd: &QDense,
-        (x, m, n): (&[f32], usize, usize),
-        qsc: &mut QScratch,
-    ) -> Result<(), Error> {
-        qsc.xu.resize(x.len(), 0);
-        k::to_u7(self.lv, x, &mut qsc.xu)?;
-        qsc.acc.resize(m * n, 0);
-        Ok(qd.dense.acc(self.lv, &qsc.xu, m, &mut qsc.acc)?)
-    }
-
-    fn act(
+    pub(crate) fn act_into(
         &self,
         (sp, qd): (DenseSpan, Option<&QDense>),
-        (x, m, tbl): (&[f32], usize, Tbl<'_>),
-        (y, mask, qsc): (&mut Vec<f32>, &mut Vec<bool>, &mut QScratch),
+        (x, m, from_xu, tbl): (&[f32], usize, bool, Tbl<'_>),
+        (y, mask, ints, qsc): (
+            &mut Vec<f32>,
+            &mut Vec<bool>,
+            Option<&mut Vec<f32>>,
+            &mut QScratch,
+        ),
     ) -> Result<(), Error> {
-        let (l, c, k, n, is_c) = (
-            self.p.layout,
-            self.p.layout.cfg,
-            sp.k,
-            sp.n,
-            matches!(tbl, Tbl::Cards(_)),
-        );
+        let (l, c, k, n) = (self.p.layout, self.p.layout.cfg, sp.k, sp.n);
+        let is_c = matches!(tbl, Tbl::Cards(..));
         y.resize(m * n, 0.0);
         mask.resize(m * n, false);
+        if m == 0 {
+            if let Some(iv) = ints {
+                iv.clear();
+            }
+            return Ok(());
+        }
         if let (Some(qm), Some(qd)) = (self.q, qd) {
-            self.q_acc(qd, (x, m, n), qsc)?;
+            if !from_xu {
+                qsc.xu.resize(x.len(), 0);
+                k::to_u7(self.lv, x, &mut qsc.xu)?;
+            }
+            qsc.acc.resize(m * n, 0);
+            qd.dense.acc(self.lv, &qsc.xu, m, &mut qsc.acc)?;
             let qt = if is_c { &qm.card_table } else { &qm.opt_table };
             for_tbl(&c, tbl, |i, r| {
                 Ok(qt.table.add(self.lv, r, &mut qsc.acc[i * n..(i + 1) * n])?)
             })?;
             qsc.out.resize(m * n, 0);
+            let ints = ints.map(|v| {
+                v.resize(m * n, 0.0);
+                v.as_mut_slice()
+            });
             let req = RequantOut {
                 out_u8: &mut qsc.out,
                 y,
                 mask,
-                ints: None,
+                ints,
             };
             k::requant_act(self.lv, &qsc.acc, qd.mult, qd.shift, req)?;
         } else {
@@ -264,6 +279,15 @@ impl<'a> Ctx<'a> {
         Ok(())
     }
 
+    fn act(
+        &self,
+        layer: (DenseSpan, Option<&QDense>),
+        (x, m, tbl): (&[f32], usize, Tbl<'_>),
+        (y, mask, qsc): (&mut Vec<f32>, &mut Vec<bool>, &mut QScratch),
+    ) -> Result<(), Error> {
+        self.act_into(layer, (x, m, false, tbl), (y, mask, None, qsc))
+    }
+
     fn logits(
         &self,
         (sp, qd): (DenseSpan, Option<&QDense>),
@@ -272,7 +296,10 @@ impl<'a> Ctx<'a> {
     ) -> Result<(), Error> {
         out.resize(m, 0.0);
         if let Some(qd) = qd {
-            self.q_acc(qd, (x, m, 1), qsc)?;
+            qsc.xu.resize(x.len(), 0);
+            k::to_u7(self.lv, x, &mut qsc.xu)?;
+            qsc.acc.resize(m, 0);
+            qd.dense.acc(self.lv, &qsc.xu, m, &mut qsc.acc)?;
             let f = (LN_2 / two(qd.shift)) as f32;
             for (d, &a) in out.iter_mut().zip(&qsc.acc) {
                 *d = a as f32 * f;
@@ -285,7 +312,7 @@ impl<'a> Ctx<'a> {
     }
 }
 
-fn ln_fwd(ctx: Ctx<'_>, x: &[f32], (rows, dim): (usize, usize), w: &mut Mlp3Work) {
+pub(crate) fn ln_fwd(ctx: Ctx<'_>, x: &[f32], (rows, dim): (usize, usize), w: &mut Mlp3Work) {
     let n = rows * dim;
     w.ln_norm.resize(n, 0.0);
     w.ln_inv_std.resize(rows, 0.0);
@@ -381,7 +408,8 @@ fn fwd_board(ctx: Ctx<'_>, x: &Mlp3Input, w: &mut Mlp3Work) -> Result<(), Error>
     }
     let layer = (l.obj_in, ctx.q.map(|m| &m.obj_in));
     let out = (&mut w.obj_raw, &mut w.obj_raw_m, &mut w.qsc);
-    ctx.act(layer, (&w.objs_f, n, Tbl::Cards(x)), out)?;
+    let tbl = Tbl::Cards(core::slice::from_ref(x), &[0, n]);
+    ctx.act(layer, (&w.objs_f, n, tbl), out)?;
     if c.edges_enabled() {
         pool_edges(ctx, (c.edge_shift, d), x, w)?;
         let emb_s = ctx.summed(&w.obj_emb, &mut w.qsc.ints);
@@ -405,21 +433,23 @@ fn fwd_board(ctx: Ctx<'_>, x: &Mlp3Input, w: &mut Mlp3Work) -> Result<(), Error>
     Ok(())
 }
 
-fn fill_seats_in(ctx: Ctx<'_>, x: &Mlp3Input, w: &mut Mlp3Work) -> Result<(), Error> {
+pub(crate) fn fill_seats_at(
+    ctx: Ctx<'_>,
+    (x, sa): (&Mlp3Input, usize),
+    w: &mut Mlp3Work,
+) -> Result<(), Error> {
     let (c, m) = (ctx.p.layout.cfg, x.seats);
     let (d, pw, sin, sh) = (c.d_obj, PLACES3 * c.d_obj, c.seat_in(), c.pool_shift);
     let o0 = GAME3_DIM + SEAT3_DIM;
     let (o1, o2) = (o0 + pw, o0 + 2 * pw);
-    w.seat_in.resize(m * sin, 0.0);
-    w.own_m.resize(m * pw, false);
-    w.other_m.resize(m * pw, false);
     w.tmp.resize(pw, 0.0);
     for r in 0..m {
-        let rf = &mut w.seat_in[r * sin..(r + 1) * sin];
+        let sr = sa + r;
+        let rf = &mut w.seat_in[sr * sin..(sr + 1) * sin];
         expand_u7(&x.game, &mut rf[..GAME3_DIM]);
         let s_row = &x.seat[r * SEAT3_DIM..(r + 1) * SEAT3_DIM];
         expand_u7(s_row, &mut rf[GAME3_DIM..o0]);
-        let (p0, p1) = (r * pw, (r + 1) * pw);
+        let (p0, p1) = (sr * pw, (sr + 1) * pw);
         let (om, thm) = (&mut w.own_m[p0..p1], &mut w.other_m[p0..p1]);
         let s = usize::from(x.seat_ids[r]);
         let other = if s < SEATS3 {
@@ -474,13 +504,16 @@ fn fwd_trunk(
     w: &mut Mlp3Work,
 ) -> Result<f32, Error> {
     let (l, cfg, m) = (ctx.p.layout, ctx.p.layout.cfg, x.seats);
-    let (dh, tin) = (cfg.d_hid, cfg.trunk_in());
+    let (dh, tin, pw) = (cfg.d_hid, cfg.trunk_in(), PLACES3 * cfg.d_obj);
     if m == 0 {
         w.val_logits.clear();
         w.val_probs.clear();
         return Ok(0.0);
     }
-    fill_seats_in(ctx, x, w)?;
+    w.seat_in.resize(m * cfg.seat_in(), 0.0);
+    w.own_m.resize(m * pw, false);
+    w.other_m.resize(m * pw, false);
+    fill_seats_at(ctx, (x, 0), w)?;
     let (qs, qt) = (ctx.q.map(|q| &q.seat_enc), ctx.q.map(|q| &q.trunk));
     let o1 = (&mut w.seat_h, &mut w.seat_h_m, &mut w.qsc);
     ctx.act((l.seat_enc, qs), (&w.seat_in, m, Tbl::None), o1)?;
@@ -587,7 +620,8 @@ fn fwd_policy(
     fill_opt_in(ctx.p, x, w);
     let (qo, qp) = (ctx.q.map(|q| &q.opt_enc), ctx.q.map(|q| &q.pol1));
     let o1 = (&mut w.opt_h, &mut w.opt_h_m, &mut w.qsc);
-    ctx.act((l.opt_enc, qo), (&w.opt_in, n, Tbl::Opts(x)), o1)?;
+    let tbl = Tbl::Opts(core::slice::from_ref(x), &[0, n]);
+    ctx.act((l.opt_enc, qo), (&w.opt_in, n, tbl), o1)?;
     opt_pool(ctx, (c.opt_shift, n, c.d_opt), w)?;
     fill_pol1_in(ctx.p, x, w);
     let o2 = (&mut w.pol1_h, &mut w.pol1_m, &mut w.qsc);

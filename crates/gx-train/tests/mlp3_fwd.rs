@@ -10,8 +10,8 @@ use gx_infer::mlp3::{Cfg, EDGE_DISABLED};
 use gx_infer::model::{Out, POT, Scratch};
 use gx_simd::Level;
 use gx_train::mlp3::{
-    Mlp3Input, Mlp3Loss, Mlp3Params, Mlp3Quant, Mlp3Target, Mlp3TrainCfg, Mlp3Work, export_gxnet2,
-    forward, load,
+    BatchWork, Mlp3Input, Mlp3Loss, Mlp3Params, Mlp3Quant, Mlp3Target, Mlp3TrainCfg, Mlp3Work,
+    export_gxnet2, forward, forward_batch, load,
 };
 
 fn init_cfg(edge_shift: u8, opt_shift: u8, (cards, opts): (u32, u32), seed: u64) -> Mlp3Params {
@@ -87,4 +87,34 @@ fn float_forward_losses_masking_and_empty_board() {
     let t0 = Mlp3Target { value: &z, policy: &[], policy_mask: &[] };
     let l0 = forward(Level::SCALAR, &tc, (&p, None), (&x, &t0), &mut w).expect("empty board");
     assert!(l0.value.is_finite() && l0.value > 0.0 && l0.policy == 0.0);
+}
+
+#[test]
+fn forward_batch_matches_forward_bit_exact_across_modes_and_heads() {
+    let (mut w, mut bw, vt) = (Mlp3Work::default(), BatchWork::default(), [0.5f32, 0.25, 0.15, 0.10]);
+    for (es, os, tbl, seed) in [(0, 0, (0, 0), 21), (2, 2, (64, 64), 22), (EDGE_DISABLED, 0, (64, 64), 23)] {
+        let p = init_cfg(es, os, tbl, seed);
+        let (cfg, q) = (p.layout.cfg, Mlp3Quant::new(&p).expect("quant"));
+        let tc = Mlp3TrainCfg { model: cfg, val_smooth: 0.1, ..Mlp3TrainCfg::default() };
+        let mut xs: Vec<_> = (0..4)
+            .map(|s| Mlp3Input::new(&fixed(cfg.schema(), s).obs(), 4, None, cfg.keyed()).unwrap())
+            .collect();
+        xs[3].objs = 0;
+        let pts: Vec<_> = xs.iter().map(|x| vec![1.0 / x.opts.max(1) as f32; x.opts]).collect();
+        let mut mks: Vec<_> = xs.iter().map(|x| vec![true; x.opts]).collect();
+        if xs[1].opts > 1 { mks[1][xs[1].opts - 1] = false; }
+        let ts: Vec<_> = (0..4)
+            .map(|i| if i == 2 { Mlp3Target::default() } else { Mlp3Target { value: &vt[..xs[i].seats], policy: &pts[i], policy_mask: &mks[i] } })
+            .collect();
+        for qopt in [None, Some(&q)] {
+            forward_batch(Level::SCALAR, &tc, (&p, qopt), (&xs, &ts), &mut bw).expect("batch");
+            for (i, (x, t)) in xs.iter().zip(&ts).enumerate() {
+                let l_ref = forward(Level::SCALAR, &tc, (&p, qopt), (x, t), &mut w).expect("ref");
+                let (l_b, vp_b, pl_b) = bw.sample_out(i);
+                assert_eq!((l_b.value.to_bits(), l_b.policy.to_bits()), (l_ref.value.to_bits(), l_ref.policy.to_bits()));
+                assert!(vp_b.len() == w.val_probs.len() && vp_b.iter().zip(&w.val_probs).all(|(a, b)| a.to_bits() == b.to_bits()));
+                assert!(pl_b.len() == w.pol_logits.len() && pl_b.iter().zip(&w.pol_logits).all(|(a, b)| a.to_bits() == b.to_bits()));
+            }
+        }
+    }
 }
