@@ -9,9 +9,9 @@ use gx_front::json::Value;
 use gx_prog::op::{Instr, Opcode, d02_ir_program_filters::Op};
 use gx_prog::{spell::MAX_TRIGGERS, subtype_kinds::ty};
 use gx_search::eval::Evaluator;
-use gx_state::event::{Event, EventKind, mana};
-use gx_state::{store::n4, zone, zone::Cause};
-use gx_view::ce::part::Program;
+use gx_state::event::{EmitDerived, EmitStore, Event, EventKind, facet, mana, verify::Damaged};
+use gx_state::{store::ObjRef, store::n4, zone, zone::Cause};
+use gx_view::{ce::part::Program, chars, derive::Buffer};
 const KINDS: &str = "arrange_card|choose_color|choose_option|choose_spell_mode|optional_cost|choose_boolean|optional_cast|choose_cost_option|choose_cast_method|choose_number";
 pub(super) struct In<'a>(
     pub &'a ShadowSession,
@@ -138,17 +138,20 @@ impl In<'_> {
             return Ok(0);
         };
         let (vw, opp, s) = (self.2.seat, 1 - self.2.seat, usize::from(self.2.seat));
-        let pay_l = any_kw(t, "pay|lose") && t.contains("life");
+        let ot = t.contains("opponent");
+        let pay_l = !ot && any_kw(t, "pay|lose") && t.contains("life");
+        let opp_dmg = (t.contains("damage") && !is_prevent(t) && !is_cr_only(t))
+            || (ot && t.contains("lose") && t.contains("life"));
         let lib = self.3.map_or(20, |p| p.library_count) as i32;
         match () {
             _ if pay_l && !lose_life(w, vw, n) => Err(i64::MIN + 1),
-            _ if t.contains("draw") && n >= lib => Err(i64::MIN + 2),
+            _ if t.contains("draw") && n > lib => Err(i64::MIN + 2),
             _ if t.contains("draw") => {
                 let m = (zone::library(s), zone::hand(s), n.max(0) as usize);
                 Ok([0; 2][(mv_top(w, m, Cause::Effect, None) > 0) as usize])
             }
-            _ if any_kw(t, "discard|sacrifice") => Ok(-i64::from(n) * 200),
-            _ if (t.contains("damage") || !pay_l) && !lose_life(w, opp, n) => {
+            _ if any_kw(t, "discard|sacrifice") => Ok([-1, 1][ot as usize] * i64::from(n) * 200),
+            _ if opp_dmg && !lose_life(w, opp, n) => {
                 Err((i64::MAX / 2).saturating_add(i64::from(n)))
             }
             _ => Ok(i64::from(n) * 40),
@@ -206,8 +209,12 @@ impl In<'_> {
         Some(self.2.buf.0.slots[usize::from(obj.slot)].card)
     }
     fn apply(&self, t: &str, w: &mut Work, opt: bool) -> Option<i64> {
-        let (vw, opp, s) = (self.2.seat, 1 - self.2.seat, usize::from(self.2.seat));
-        let (gy, hd, ot) = (zone::graveyard(s), zone::hand(s), t.contains("opponent"));
+        let (vw, s, ot) = (
+            self.2.seat,
+            usize::from(self.2.seat),
+            t.contains("opponent"),
+        );
+        let (gy, hd) = (zone::graveyard(s), zone::hand(s));
         let mut adj = 0i64;
         if !ot && any_kw(t, "pay|lose") && t.contains("life") {
             lose_life(w, vw, parse_num(t, "life", 2)).then_some(())?;
@@ -219,32 +226,113 @@ impl In<'_> {
         if !ot && t.contains("discard") {
             adj += [-350, 0][(mv_top(w, (hd, gy, 1), Cause::Discard, None) > 0) as usize];
         }
+        let v = adj + self.apply_benefit(t, ot, opt, w);
+        Some(v + i64::from(!opt && v == 0 && !any_kw(t, "pay|lose|sacrifice|discard")) * 90)
+    }
+    fn apply_benefit(&self, t: &str, ot: bool, opt: bool, w: &mut Work) -> i64 {
+        let (vw, opp, s) = (self.2.seat, 1 - self.2.seat, usize::from(self.2.seat));
         let eff = cls_text(t, true);
-        let ben = match eff {
-            _ if any_kw(t, "create|token") || matches!(eff, Some(E::Return(true))) => {
+        let mk_tok = t.contains("create")
+            && t.contains("token")
+            && !any_kw(t, "opponent creates|controller creates|that player creates");
+        match eff {
+            _ if mk_tok || matches!(eff, Some(E::Return(true))) => {
                 create_in(w, vw, zone::battlefield(n4::N), self.0.unknown_card).map_or(0, |_| 160)
             }
-            Some(E::Draw(n)) if self.3.map_or(20, |p| p.library_count) <= n => -3000,
+            Some(E::Draw(n)) if self.3.map_or(20, |p| p.library_count) < n => -3000,
             Some(E::Draw(n)) => {
-                let m = (zone::library(s), hd, n as usize);
+                let m = (zone::library(s), zone::hand(s), n as usize);
                 [120; 2][(mv_top(w, m, Cause::Effect, None) > 0) as usize]
             }
+            Some(E::Dmg(n)) if is_cr_only(t) => self.dmg_opp_creature(t, n, w),
             Some(E::Dmg(n)) if !t.contains("pay") || ot => [100; 2][lose_life(w, opp, n) as usize],
             Some(E::Gain(_) | E::Pump(_)) => 100,
             Some(E::Kill(true) | E::Discard) => [120, -120][(opt && !ot) as usize],
             Some(E::Dmg(_)) | Some(E::Return(false)) if !opt || t.contains("pay") => 0,
+            Some(E::Exile) if t.contains("graveyard") => {
+                let gy_o = zone::graveyard(usize::from(opp));
+                let m = mv_top(w, (gy_o, zone::exile(n4::N), 16), Cause::Exile, None);
+                if m == 0 { 0 } else { 40 + m * 35 }
+            }
             Some(_) => {
                 let m = [0, ty::ARTIFACT][t.contains("artifact") as usize]
-                    | [0, ty::CREATURE][t.contains("creature") as usize];
+                    | [0, ty::CREATURE][t.contains("creature") as usize]
+                    | [0, ty::ENCHANTMENT][t.contains("enchantment") as usize];
                 let z = [zone::graveyard(usize::from(opp)), zone::exile(n4::N)];
                 let p = find_perm(self.2, w, (opp, false, m));
                 let dst = z[t.contains("exile") as usize];
                 p.map_or(0, |o| mv(w, o, dst, Cause::Effect) + 140)
             }
             None => [0, 80][any_kw(t, "scry|surveil|search|mana|add {") as usize],
+        }
+    }
+    fn own_creature_dmg(&self, t: &str, n: i32, w: &mut Work) -> i32 {
+        let by_cnt = t.contains("number of creatures");
+        let by_pow = t.contains("power") || t.contains("fight");
+        if !by_cnt && !by_pow {
+            return n;
+        }
+        let (vw, v, r) = (self.2.seat, self.2.buf.1.view(), w.0.regions());
+        let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(n4::N));
+        let (mut cnt, mut max_p) = (0i32, 0i32);
+        for &si in bf {
+            let (sl, idx) = (r.slots[usize::from(si)], usize::from(si));
+            let (e, f) = (chars::get(&v, idx), self.2.prog.face(sl.card, 0));
+            let is_cr = e.map_or(f.types & ty::CREATURE != 0, |x| {
+                chars::types(&x) & ty::CREATURE != 0
+            });
+            let ctl = chars::controller_at(&v, idx).unwrap_or_else(|| sl.controller());
+            if is_cr && ctl == vw {
+                cnt += 1;
+                max_p = max_p.max(e.map_or(i32::from(f.power), |x| i32::from(x.power)));
+            }
+        }
+        let base = if by_cnt { cnt } else { max_p };
+        base * if t.contains("twice") { 2 } else { 1 }
+    }
+    fn dmg_opp_creature(&self, t: &str, n: i32, w: &mut Work) -> i64 {
+        let dmg = self.own_creature_dmg(t, n, w);
+        if dmg <= 0 {
+            return 0;
+        }
+        let (opp, v) = (1 - self.2.seat, self.2.buf.1.view());
+        let kill = {
+            let r = w.0.regions();
+            let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(n4::N));
+            bf.iter()
+                .filter_map(|&si| {
+                    let (sl, idx) = (r.slots[usize::from(si)], usize::from(si));
+                    let (e, f) = (chars::get(&v, idx), self.2.prog.face(sl.card, 0));
+                    let is_cr = e.map_or(f.types & ty::CREATURE != 0, |x| {
+                        chars::types(&x) & ty::CREATURE != 0
+                    });
+                    let ctl = chars::controller_at(&v, idx).unwrap_or_else(|| sl.controller());
+                    let ind = e.is_some_and(|x| chars::has(&x, chars::kw::INDESTRUCTIBLE));
+                    let tgh = e.map_or(i32::from(f.toughness), |x| i32::from(x.toughness));
+                    let ok = is_cr
+                        && ctl == opp
+                        && !ind
+                        && i32::from(sl.damage).saturating_add(dmg) >= tgh;
+                    let val = i64::from(f.mana_value) * 15 + i64::from(f.power.max(0)) * 20;
+                    let o = ObjRef::from_u32(u32::from(si) | (u32::from(sl.incarnation) << 16));
+                    ok.then_some((val, o))
+                })
+                .max_by_key(|&(val, _)| val)
+                .map(|(_, o)| o)
         };
-        let v = adj + ben;
-        Some(v + i64::from(!opt && v == 0 && !any_kw(t, "pay|lose|sacrifice|discard")) * 90)
+        if let Some(o) = kill {
+            let ow = usize::from(w.0.regions().slots[usize::from(o.slot)].owner());
+            return mv(w, o, zone::graveyard(ow), Cause::Sba) + 140;
+        }
+        let Some(o) = find_perm(self.2, w, (opp, false, ty::CREATURE)) else {
+            return 0;
+        };
+        let si = usize::from(o.slot);
+        let tot = i32::from(w.0.regions().slots[si].damage).saturating_add(dmg);
+        w.0.regions().slots[si].damage = tot.min(i32::from(u16::MAX)) as u16;
+        w.0.recount_damaged();
+        w.1.regions().bump(facet::DAMAGE);
+        40
     }
 }
 fn opt_text(c: &Candidate) -> String {
@@ -266,4 +354,87 @@ fn ops_may_draw(ops: &[Op]) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sbagent::msg::{parse_choose, parse_game_start};
+    use crate::shadow::{ShadowCatalog, stage};
+    use gx_front::json::parse;
+    use gx_state::scratch::n4::Scratch;
+    use gx_view::ce::part::NoProgram;
+    use std::sync::Arc;
+
+    #[test]
+    fn apply_and_number_do_not_corrupt_opp_life_or_create_fake_tokens() {
+        let cat = ShadowCatalog::custom(Arc::new(NoProgram), Vec::new());
+        let gs = parse_game_start(
+            &parse(br#"{"game_id":"co","seat":"p0","agent_seed":1,"own_deck":{"deck_id":"d0","name":"D0","decklist":[]},"opponent_deck":{"deck_id":"d1","name":"D1","decklist":[]}}"#).unwrap(),
+        );
+        let sess = cat.build_session(&gs, 1);
+        let req = parse_choose(
+            &parse(br#"{"game_id":"co","decision":{"acting_seat":"p0","seat_step":1,"context":{"kind":"choice","text":""},"observation":{"viewer":"p0","turn":4,"phase_step":"precombat_main","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{"seat":"p0","life":20,"lands_played_this_turn":0,"mana_pool":{},"hand_count":0,"library_count":5,"hand":[],"battlefield":[],"graveyard":[],"exile":[]},{"seat":"p1","life":20,"lands_played_this_turn":0,"mana_pool":{},"hand_count":0,"library_count":5,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}],"stack":[],"known":[]},"candidates":[{"candidate_id":1,"semantic":{"kind":"choose_number","value":4}}]}}"#).unwrap(),
+        );
+        let base = stage::stage_board(&sess, &req, 7);
+        let inp = In(
+            &sess,
+            &req,
+            &base,
+            req.decision.observation.players.first(),
+            0,
+        );
+        let mut w = Box::new((n4::Store::EMPTY, n4::Derived::ZERO, Scratch::ZERO));
+        let opp_life = |w: &mut Work| w.0.regions().seats[1].life;
+        let bf_len = |w: &mut Work| {
+            let r = w.0.regions();
+            zone::segment(r.order, r.zones, r.index, zone::battlefield(n4::N)).len()
+        };
+
+        // Thraben Charm mode 1 must not subtract opponent life.
+        reset_work(&base, &mut w);
+        let tc = "target creature you control deals damage equal to twice its power to target creature you don't control.";
+        assert_eq!(inp.apply(tc, &mut w, true), Some(0));
+        assert_eq!(opp_life(&mut w), 20);
+
+        // Prevent damage must not subtract opponent life.
+        reset_work(&base, &mut w);
+        assert_eq!(
+            inp.apply("prevent the next 3 damage.", &mut w, true),
+            Some(100)
+        );
+        assert_eq!(opp_life(&mut w), 20);
+
+        // Destroy/Exile target token must not create a token for self.
+        for txt in ["destroy target token.", "exile target token."] {
+            reset_work(&base, &mut w);
+            assert_eq!(inp.apply(txt, &mut w, true), Some(0));
+            assert_eq!(bf_len(&mut w), 0);
+        }
+
+        // Create a token DOES create a permanent on our battlefield.
+        reset_work(&base, &mut w);
+        assert_eq!(
+            inp.apply("create a 1/1 white soldier creature token.", &mut w, true),
+            Some(160)
+        );
+        assert_eq!(bf_len(&mut w), 1);
+
+        // Non-damage / creature-only / prevent choose_number must not subtract opponent life.
+        let cand = &req.decision.candidates[0];
+        for txt in [
+            "choose a number.",
+            "deal x damage to target creature.",
+            "prevent the next x damage.",
+        ] {
+            reset_work(&base, &mut w);
+            assert_eq!(inp.number(txt, cand, &mut w), Ok(160));
+            assert_eq!(opp_life(&mut w), 20);
+        }
+
+        // Face damage choose_number still subtracts opponent life.
+        reset_work(&base, &mut w);
+        assert_eq!(inp.number("deal x damage.", cand, &mut w), Ok(160));
+        assert_eq!(opp_life(&mut w), 16);
+    }
 }

@@ -541,10 +541,11 @@ fn bug_j_blank_choose_option_and_nyxborn_hydra_x_value() {
         gx_server::shadow::choice_eval::evaluate_choice(&sess, &req, 42, (&spec, false))
     };
 
-    // May-draw triggers pick option_index=1 (draw) with library > 1, and decline at library == 1.
+    // May-draw triggers pick option_index=1 (draw) with library >= 1 (CR 104.3c), and decline at library == 0.
     assert_eq!(eval_opt("Moon-Circuit Hacker", 20), Some(1));
     assert_eq!(eval_opt("Ninja of the Deep Hours", 20), Some(1));
-    assert_eq!(eval_opt("Moon-Circuit Hacker", 1), Some(0));
+    assert_eq!(eval_opt("Moon-Circuit Hacker", 1), Some(1));
+    assert_eq!(eval_opt("Moon-Circuit Hacker", 0), Some(0));
     // Non-may-draw 2-option cards keep option_index=0 (Winding Way -> creature).
     assert_eq!(eval_opt("Winding Way", 20), Some(0));
 
