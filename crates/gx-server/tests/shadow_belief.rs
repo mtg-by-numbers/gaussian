@@ -1,7 +1,7 @@
 //! Integration tests for `gx-server::shadow::redeal` and `shadow::belief`:
 //! exact positional library placement, unpinned searching scatter,
-//! `x_public_history_v1` Spec 6.7 tracking, token/spell-copy exclusion,
-//! determinism and stats accounting.
+//! `x_public_history_v1` Spec 6.7 tracking, hidden-decklist Bayesian posterior
+//! inference, token/spell-copy exclusion, determinism and stats accounting.
 
 gx_alloc::install!();
 
@@ -9,9 +9,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use gx_front::json::parse;
-use gx_server::sbagent::msg::{Choose, GameStart, parse_choose, parse_game_start};
+use gx_server::sbagent::msg::{Choose, Deck, GameStart, parse_choose, parse_game_start};
 use gx_server::sbagent::policy::Policy;
-use gx_server::shadow::{ShadowCatalog, ShadowConfig, ShadowPolicy, stage};
+use gx_server::shadow::{
+    ShadowCatalog, ShadowConfig, ShadowPolicy, parse_deck_catalog_json, stage,
+};
 use gx_state::event::EmitStore;
 use gx_state::zone;
 use gx_view::ce::part::NoProgram;
@@ -271,6 +273,95 @@ fn no_double_counting_and_token_copy_exclusion() {
     assert_eq!(cnt[&cl], 1);
     assert_eq!(cnt[&gob], 1);
     assert_eq!(st.belief_stats.known_hand_cards, 1);
+}
+
+#[test]
+fn hidden_opponent_decklist_catalog_posterior_and_empirical_fallback() {
+    let catalog_json = br#"{
+        "catalog": [
+            {"catalog_id": "Elves", "decklist": [{"name": "Snow-Covered Forest", "count": 12}, {"name": "Elvish Mystic", "count": 4}, {"name": "Quirion Ranger", "count": 4}]},
+            {"catalog_id": "Burn",  "decklist": [{"name": "Mountain", "count": 12}, {"name": "Voldaren Epicure", "count": 4}, {"name": "Guttersnipe", "count": 4}]},
+            {"catalog_id": "Rally", "decklist": [{"name": "Mountain", "count": 10}, {"name": "Voldaren Epicure", "count": 4}, {"name": "Great Furnace", "count": 6}]}
+        ]
+    }"#;
+    let decks: Vec<Deck> = parse_deck_catalog_json(catalog_json).unwrap();
+    assert_eq!(decks.len(), 3);
+
+    let own = r#"{"name":"Island","count":20}"#;
+    let gs = gs_json(own, "null", true);
+    let cat = custom_cat();
+
+    // Part A1: observing Snow-Covered Forest + Elvish Mystic collapses posterior 100% to Elves.
+    let cfg = ShadowConfig {
+        deck_catalog: decks,
+        ..ShadowConfig::default()
+    };
+    let mut sess = cat.build_session_with_config(&gs, &cfg);
+    let bf_elves = r#"
+        {"object_id":"e1","card_name":"Snow-Covered Forest","owner_seat":"p1","controller_seat":"p1","zone":"battlefield","characteristics":{"types":["land"]},"permanent":{"tapped":false}},
+        {"object_id":"e2","card_name":"Elvish Mystic","owner_seat":"p1","controller_seat":"p1","zone":"battlefield","characteristics":{"types":["creature"],"power":1,"toughness":1},"permanent":{"tapped":false}}
+    "#;
+    let req_e = choose_json(1, (20, 5, 13), bf_elves, "", "", "");
+    sess.observe(&req_e);
+    let mut st_e = stage::stage_board(&sess, &req_e, 55);
+    assert!(st_e.belief_stats.deck_inferred);
+    let opp_all: Vec<u16> = zone_cards(&mut st_e, zone::hand(1))
+        .into_iter()
+        .chain(zone_cards(&mut st_e, zone::library(1)))
+        .collect();
+    assert!(!opp_all.contains(&sess.unknown_card));
+    let ranger = sess.name_to_card["Quirion Ranger"];
+    let gutter = sess.name_to_card["Guttersnipe"];
+    assert!(opp_all.contains(&ranger));
+    assert!(!opp_all.contains(&gutter));
+
+    // Part A2: observing Mountain + Voldaren Epicure samples BOTH Burn and Rally across seeds, never Elves.
+    let mut sess2 = cat.build_session_with_config(&gs, &cfg);
+    let bf_red = r#"
+        {"object_id":"r1","card_name":"Mountain","owner_seat":"p1","controller_seat":"p1","zone":"battlefield","characteristics":{"types":["land"]},"permanent":{"tapped":false}},
+        {"object_id":"r2","card_name":"Voldaren Epicure","owner_seat":"p1","controller_seat":"p1","zone":"battlefield","characteristics":{"types":["creature"],"power":1,"toughness":1},"permanent":{"tapped":false}}
+    "#;
+    let req_r = choose_json(1, (20, 5, 13), bf_red, "", "", "");
+    sess2.observe(&req_r);
+    let (mut saw_burn, mut saw_rally, mut saw_elves) = (false, false, false);
+    let furnace = sess2.name_to_card["Great Furnace"];
+    let gutter2 = sess2.name_to_card["Guttersnipe"];
+    let ranger2 = sess2.name_to_card["Quirion Ranger"];
+    for seed in 1..=60u64 {
+        let mut st = stage::stage_board(&sess2, &req_r, seed);
+        let cards = zone_cards(&mut st, zone::library(1));
+        saw_burn |= cards.contains(&gutter2);
+        saw_rally |= cards.contains(&furnace);
+        saw_elves |= cards.contains(&ranger2);
+    }
+    assert!(saw_burn && saw_rally && !saw_elves);
+
+    // Part B: empty deck_catalog falls back to empirical observed opponent cards instead of all unknown stubs.
+    let cfg_emp = ShadowConfig::default();
+    let gs_emp = gs_json(
+        r#"{"name":"Forest","count":10},{"name":"Bear","count":10}"#,
+        "null",
+        true,
+    );
+    let mut sess_emp = cat.build_session_with_config(&gs_emp, &cfg_emp);
+    let bf_emp = r#"
+        {"object_id":"o1","card_name":"Forest","owner_seat":"p1","controller_seat":"p1","zone":"battlefield","characteristics":{"types":["land"]},"permanent":{"tapped":false}},
+        {"object_id":"o2","card_name":"Bear","owner_seat":"p1","controller_seat":"p1","zone":"battlefield","characteristics":{"types":["creature"],"power":2,"toughness":2},"permanent":{"tapped":false}}
+    "#;
+    let req_emp = choose_json(1, (20, 4, 14), bf_emp, "", "", "");
+    sess_emp.observe(&req_emp);
+    let mut st_emp = stage::stage_board(&sess_emp, &req_emp, 11);
+    assert!(st_emp.belief_stats.deck_inferred);
+    let hand_emp = zone_cards(&mut st_emp, zone::hand(1));
+    assert!(hand_emp.iter().all(|&c| c != sess_emp.unknown_card));
+
+    // ShadowPolicy stats_json reports `belief_deck_inferred`.
+    let mut pol = ShadowPolicy::new_hbot(cfg, cat);
+    pol.game_start(&gs);
+    let _ = pol.choose(&req_e);
+    let js = pol.stats_json().expect("stats json");
+    let v = parse(js.as_bytes()).expect("valid json");
+    assert_eq!(v.get("belief_deck_inferred").and_then(|x| x.uint()), Some(1));
 }
 
 #[test]

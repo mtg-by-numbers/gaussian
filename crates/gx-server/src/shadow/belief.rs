@@ -1,10 +1,26 @@
 //! `gx-server::shadow::belief`: per-game `x_public_history_v1` Spec 6.7
-//! public-history tracker for hidden-zone redeal conditioning.
+//! public-history tracker and hidden-decklist Bayesian posterior inference.
 //! Design: [28-rl-interface-spec.md](../../../../docs/hld/28-rl-interface-spec.md).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::sbagent::msg::{Choose, HistEvent};
+use gx_front::json::{Value, parse};
+use gx_prog::subtype_kinds::ty;
+use gx_view::ce::part::Program;
+
+use crate::sbagent::msg::{Choose, Deck, DeckEntry, HistEvent, Observation};
+use crate::shadow::prog::{ShadowProgram, splitmix64};
+
+/// `round(1000 * log2(n))` for `n = 0..=64` (pure integer hypergeometric math).
+const LOG2_MILLI: [i64; 65] = [
+    0, 0, 1000, 1585, 2000, 2322, 2585, 2807, 3000, 3170, 3322, 3459, 3585, 3700, 3807, 3907, 4000,
+    4087, 4170, 4248, 4322, 4392, 4459, 4524, 4585, 4644, 4700, 4755, 4807, 4858, 4907, 4954, 5000,
+    5044, 5087, 5129, 5170, 5209, 5248, 5285, 5322, 5358, 5392, 5426, 5459, 5492, 5524, 5555, 5585,
+    5615, 5644, 5672, 5700, 5728, 5755, 5781, 5807, 5833, 5858, 5883, 5907, 5931, 5954, 5977, 6000,
+];
+
+/// `round(1024 * 2^(k / 8))` for `k = 0..=8` (piecewise `2^x` for integer weights).
+const POW2_EIGHTH: [u64; 9] = [1024, 1117, 1218, 1328, 1448, 1579, 1722, 1878, 2048];
 
 /// Per-game public-information belief tracker stored inside [`crate::shadow::ShadowSession`].
 #[derive(Clone, Debug, Default)]
@@ -15,18 +31,26 @@ pub struct BeliefState {
     hist_hand: [Vec<String>; 2],
     hist_lib_top: [BTreeMap<usize, String>; 2],
     hist_lib_bottom: [BTreeMap<usize, String>; 2],
+    opp_ever_seen_max: BTreeMap<u16, u32>,
+    opp_seen_lands: BTreeSet<u16>,
+    catalog_decks: Vec<Vec<(u16, u32)>>,
 }
 
 impl BeliefState {
-    pub fn new(own_seat: u8) -> Self {
+    pub fn new(own_seat: u8, catalog_decks: Vec<Vec<(u16, u32)>>) -> Self {
         Self {
             own_seat: usize::from(own_seat),
+            catalog_decks,
             ..Self::default()
         }
     }
 
     pub fn take_new_history_events(&mut self) -> u64 {
         core::mem::take(&mut self.pending_history_events)
+    }
+
+    pub fn opp_ever_seen(&self) -> &BTreeMap<u16, u32> {
+        &self.opp_ever_seen_max
     }
 
     pub(crate) fn hist_hand(&self, seat: usize) -> &[String] {
@@ -41,14 +65,20 @@ impl BeliefState {
         &self.hist_lib_bottom[seat]
     }
 
-    /// Absorbs `req.decision.public_history` once per `seat_step`.
-    pub fn observe(&mut self, req: &Choose) {
+    /// Absorbs `req.decision.public_history` and visible opponent cards once per `seat_step`.
+    pub fn observe(
+        &mut self,
+        req: &Choose,
+        lookup: impl Fn(&str) -> Option<u16>,
+        prog: &ShadowProgram,
+    ) {
         let step = req.decision.seat_step;
         if self.last_seat_step == Some(step) {
             return;
         }
         self.last_seat_step = Some(step);
 
+        let obs = &req.decision.observation;
         let opp = 1 - self.own_seat;
         let events = &req.decision.public_history;
         self.pending_history_events += events.len() as u64;
@@ -56,23 +86,36 @@ impl BeliefState {
         let mut batch_reveals: BTreeMap<String, u32> = BTreeMap::new();
         let mut batch_unnamed_lib_to_hand = 0u32;
         for ev in events {
-            self.apply_event(ev, (&mut batch_reveals, &mut batch_unnamed_lib_to_hand));
+            self.apply_event(
+                ev,
+                &lookup,
+                prog,
+                (&mut batch_reveals, &mut batch_unnamed_lib_to_hand),
+            );
         }
         self.reconcile_batch_reveals(opp, &batch_reveals, batch_unnamed_lib_to_hand);
+        self.record_visible_opponent(obs, opp, &lookup, prog);
     }
 
-    fn apply_event(&mut self, ev: &HistEvent, batch: (&mut BTreeMap<String, u32>, &mut u32)) {
+    fn apply_event(
+        &mut self,
+        ev: &HistEvent,
+        lookup: &impl Fn(&str) -> Option<u16>,
+        prog: &ShadowProgram,
+        batch: (&mut BTreeMap<String, u32>, &mut u32),
+    ) {
         let (batch_reveals, batch_unnamed_lib) = batch;
         let opp = 1 - self.own_seat;
         match ev.kind.as_str() {
-            "draw" => self.apply_draw(ev),
-            "zone_move" => self.apply_zone_move(ev, batch_unnamed_lib),
+            "draw" => self.apply_draw(ev, opp, lookup, prog),
+            "zone_move" => self.apply_zone_move(ev, lookup, prog, batch_unnamed_lib),
             "card_revealed" => {
                 let ow = seat_opt(ev.owner_seat.as_deref(), opp);
                 if ow == opp
                     && ev.zone.as_deref() == Some("hand")
                     && let Some(c) = &ev.card
                 {
+                    self.note_opp_card(&c.card_name, lookup, prog);
                     *batch_reveals.entry(c.card_name.clone()).or_default() += 1;
                 }
             }
@@ -92,24 +135,44 @@ impl BeliefState {
                     bot,
                 );
             }
-            "looked_at" => self.apply_looked_at(ev),
+            "looked_at" => self.apply_looked_at(ev, opp, lookup, prog),
             _ => {}
         }
     }
 
-    fn apply_draw(&mut self, ev: &HistEvent) {
+    fn apply_draw(
+        &mut self,
+        ev: &HistEvent,
+        opp: usize,
+        lookup: &impl Fn(&str) -> Option<u16>,
+        prog: &ShadowProgram,
+    ) {
         let s = seat_opt(ev.seat.as_deref(), self.own_seat);
         if let Some(nm) = pop_lib_pos(&mut self.hist_lib_top[s], 0)
             && s != self.own_seat
         {
             self.hist_hand[s].push(nm);
         }
+        if let Some(c) = &ev.card
+            && s == opp
+        {
+            self.note_opp_card(&c.card_name, lookup, prog);
+        }
     }
 
-    fn apply_looked_at(&mut self, ev: &HistEvent) {
+    fn apply_looked_at(
+        &mut self,
+        ev: &HistEvent,
+        opp: usize,
+        lookup: &impl Fn(&str) -> Option<u16>,
+        prog: &ShadowProgram,
+    ) {
         let ow = seat_opt(ev.owner_seat.as_deref(), self.own_seat);
         for entry in &ev.cards {
             let Some(c) = &entry.card else { continue };
+            if ow == opp {
+                self.note_opp_card(&c.card_name, lookup, prog);
+            }
             if let Some(p) = entry.position_from_top {
                 self.hist_lib_top[ow].insert(p as usize, c.card_name.clone());
             } else if let Some(b) = entry.position_from_bottom {
@@ -118,11 +181,22 @@ impl BeliefState {
         }
     }
 
-    fn apply_zone_move(&mut self, ev: &HistEvent, batch_unnamed_lib: &mut u32) {
+    fn apply_zone_move(
+        &mut self,
+        ev: &HistEvent,
+        lookup: &impl Fn(&str) -> Option<u16>,
+        prog: &ShadowProgram,
+        batch_unnamed_lib: &mut u32,
+    ) {
         let opp = 1 - self.own_seat;
         let ow = seat_opt(ev.owner_seat.as_deref(), opp);
         let from_z = ev.from.as_ref().map_or("", |z| z.zone.as_str());
         let to_z = ev.to.as_ref().map_or("", |z| z.zone.as_str());
+        if ow == opp
+            && let Some(c) = &ev.card
+        {
+            self.note_opp_card(&c.card_name, lookup, prog);
+        }
         if from_z == "library" {
             self.apply_lib_exit(ev, ow, to_z, opp, batch_unnamed_lib);
         }
@@ -223,6 +297,283 @@ impl BeliefState {
         }
         self.hist_hand[opp].extend(to_add);
     }
+
+    fn note_opp_card(
+        &mut self,
+        name: &str,
+        lookup: &impl Fn(&str) -> Option<u16>,
+        prog: &ShadowProgram,
+    ) -> Option<u16> {
+        let cid = lookup(name)?;
+        let e = self.opp_ever_seen_max.entry(cid).or_default();
+        *e = (*e).max(1);
+        if is_land_card(prog, cid) {
+            self.opp_seen_lands.insert(cid);
+        }
+        Some(cid)
+    }
+
+    fn record_visible_opponent(
+        &mut self,
+        obs: &Observation,
+        opp: usize,
+        lookup: &impl Fn(&str) -> Option<u16>,
+        prog: &ShadowProgram,
+    ) {
+        let mut cur: BTreeMap<u16, u32> = BTreeMap::new();
+        for p in &obs.players {
+            let pseat = seat_of(&p.seat, 0);
+            let objs = p
+                .battlefield
+                .iter()
+                .map(|b| &b.obj)
+                .chain(&p.graveyard)
+                .chain(&p.exile);
+            for rec in objs {
+                if !rec.is_token
+                    && seat_of(&rec.owner_seat, pseat) == opp
+                    && let Some(nm) = rec.card_name.as_deref()
+                {
+                    bump_seen(
+                        nm,
+                        has_type(&rec.types, "land"),
+                        lookup,
+                        prog,
+                        (&mut cur, &mut self.opp_seen_lands),
+                    );
+                }
+            }
+        }
+        for st in &obs.stack {
+            if st.stack_kind == "spell"
+                && !st.copy
+                && seat_of(&st.owner_seat, seat_of(&st.controller_seat, 0)) == opp
+                && let Some(nm) = st.card_name.as_deref()
+            {
+                bump_seen(
+                    nm,
+                    false,
+                    lookup,
+                    prog,
+                    (&mut cur, &mut self.opp_seen_lands),
+                );
+            }
+        }
+        for k in &obs.known {
+            if seat_of(&k.owner_seat, 0) == opp {
+                bump_seen(
+                    &k.card_name,
+                    false,
+                    lookup,
+                    prog,
+                    (&mut cur, &mut self.opp_seen_lands),
+                );
+            }
+        }
+        for (cid, n) in cur {
+            let e = self.opp_ever_seen_max.entry(cid).or_default();
+            *e = (*e).max(n);
+        }
+    }
+
+    /// Infers a deterministic opponent decklist when `start.opponent_deck` is absent.
+    pub fn infer_opp_deck(&self, seed: u64) -> Option<Vec<(u16, u32)>> {
+        if !self.catalog_decks.is_empty() {
+            return Some(sample_catalog_posterior(
+                &self.catalog_decks,
+                &self.opp_ever_seen_max,
+                seed,
+            ));
+        }
+        if self.opp_ever_seen_max.is_empty() {
+            return None;
+        }
+        Some(empirical_opp_deck(
+            &self.opp_ever_seen_max,
+            &self.opp_seen_lands,
+        ))
+    }
+}
+
+fn bump_seen(
+    nm: &str,
+    is_land_rec: bool,
+    lookup: &impl Fn(&str) -> Option<u16>,
+    prog: &ShadowProgram,
+    (cur, lands): (&mut BTreeMap<u16, u32>, &mut BTreeSet<u16>),
+) {
+    if let Some(cid) = lookup(nm) {
+        *cur.entry(cid).or_default() += 1;
+        if is_land_rec || is_land_card(prog, cid) {
+            lands.insert(cid);
+        }
+    }
+}
+
+fn score_catalog_deck(
+    deck: &[(u16, u32)],
+    seen: &BTreeMap<u16, u32>,
+    total_seen: u32,
+) -> (u32, i64) {
+    let map: BTreeMap<u16, u32> = deck.iter().copied().collect();
+    let n_tot: u32 = deck.iter().map(|&(_, c)| c).sum();
+    let (mut missing, mut score) = (0u32, 0i64);
+    for (&cid, &k) in seen {
+        let have = map.get(&cid).copied().unwrap_or(0);
+        if have < k {
+            missing += k - have;
+            score += log2_comb_milli(have, have);
+        } else {
+            score += log2_comb_milli(have, k);
+        }
+    }
+    if missing == 0 {
+        score -= log2_comb_milli(n_tot, total_seen.min(n_tot));
+    } else {
+        score -= 8000 * i64::from(missing);
+    }
+    (missing, score)
+}
+
+fn sample_catalog_posterior(
+    catalog: &[Vec<(u16, u32)>],
+    seen: &BTreeMap<u16, u32>,
+    seed: u64,
+) -> Vec<(u16, u32)> {
+    let total_seen: u32 = seen.values().copied().sum();
+    let scored: Vec<(usize, u32, i64)> = catalog
+        .iter()
+        .enumerate()
+        .map(|(idx, deck)| {
+            let (m, s) = score_catalog_deck(deck, seen, total_seen);
+            (idx, m, s)
+        })
+        .collect();
+    let any_exact = scored.iter().any(|&(_, m, _)| m == 0);
+    let best = scored
+        .iter()
+        .filter(|&&(_, m, _)| !any_exact || m == 0)
+        .map(|&(_, _, s)| s)
+        .max()
+        .unwrap_or(0);
+    let (mut weights, mut sum_w) = (Vec::new(), 0u64);
+    for &(idx, m, sc) in &scored {
+        if any_exact && m > 0 {
+            continue;
+        }
+        let delta = sc - best;
+        if delta > -12_000 {
+            let w = pow2_milli(12_000 + delta).max(1);
+            sum_w = sum_w.saturating_add(w);
+            weights.push((idx, w));
+        }
+    }
+    if sum_w == 0 {
+        return catalog[0].clone();
+    }
+    let mut r = splitmix64(seed ^ 0x243f_6a88_85a3_08d3) % sum_w;
+    for (idx, w) in weights {
+        if r < w {
+            return catalog[idx].clone();
+        }
+        r -= w;
+    }
+    catalog[0].clone()
+}
+
+fn empirical_opp_deck(seen: &BTreeMap<u16, u32>, lands: &BTreeSet<u16>) -> Vec<(u16, u32)> {
+    let mut out: BTreeMap<u16, u32> = BTreeMap::new();
+    let mut seen_lands_total = 0u32;
+    for (&cid, &cnt) in seen {
+        if lands.contains(&cid) {
+            seen_lands_total += cnt;
+            out.insert(cid, cnt);
+        } else {
+            out.insert(cid, cnt.max(4));
+        }
+    }
+    if !lands.is_empty() && seen_lands_total < 20 {
+        let extra = 20 - seen_lands_total;
+        let k = lands.len() as u32;
+        for (i, &lid) in lands.iter().enumerate() {
+            let add = extra / k + u32::from((i as u32) < (extra % k));
+            *out.entry(lid).or_default() += add;
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// Parses a SpellBench v2 deck catalog JSON file (`{"catalog":[...]}` or `[...]`).
+pub fn parse_deck_catalog_json(bytes: &[u8]) -> Result<Vec<Deck>, String> {
+    let v = parse(bytes).map_err(|e| format!("bad deck catalog JSON: {e:?}"))?;
+    let arr = v
+        .get("catalog")
+        .and_then(Value::arr)
+        .or_else(|| v.arr())
+        .ok_or("deck catalog JSON missing array")?;
+    let mut decks = Vec::with_capacity(arr.len());
+    for item in arr {
+        let name = item
+            .get("name")
+            .or_else(|| item.get("catalog_id"))
+            .and_then(Value::str)
+            .unwrap_or("")
+            .to_owned();
+        let deck_id = item
+            .get("deck_id")
+            .or_else(|| item.get("catalog_id"))
+            .and_then(Value::str)
+            .unwrap_or(&name)
+            .to_owned();
+        let Some(entries) = item.get("decklist").and_then(Value::arr) else {
+            continue;
+        };
+        let decklist: Vec<DeckEntry> = entries
+            .iter()
+            .filter_map(|e| {
+                let nm = e.get("name").and_then(Value::str)?.to_owned();
+                let cnt = u32::try_from(e.get("count").and_then(Value::uint)?).ok()?;
+                Some(DeckEntry {
+                    name: nm,
+                    count: cnt,
+                })
+            })
+            .collect();
+        if !decklist.is_empty() {
+            decks.push(Deck {
+                deck_id,
+                name,
+                decklist,
+            });
+        }
+    }
+    Ok(decks)
+}
+
+fn log2_fact_milli(n: u32) -> i64 {
+    let lim = (n as usize).min(LOG2_MILLI.len() - 1);
+    LOG2_MILLI[1..=lim].iter().copied().sum()
+}
+
+fn log2_comb_milli(n: u32, k: u32) -> i64 {
+    if k == 0 || k >= n {
+        return 0;
+    }
+    log2_fact_milli(n) - log2_fact_milli(k) - log2_fact_milli(n - k)
+}
+
+fn pow2_milli(milli: i64) -> u64 {
+    if milli <= 0 {
+        return 1;
+    }
+    let whole = (milli / 1000).min(20) as u32;
+    let frac = (milli % 1000) as u64;
+    let seg = ((frac * 8) / 1000).min(7) as usize;
+    let rem = (frac * 8) % 1000;
+    let lo = POW2_EIGHTH[seg];
+    let hi = POW2_EIGHTH[seg + 1];
+    let interp = lo + ((hi - lo) * rem) / 1000;
+    (interp << whole) >> 10
 }
 
 fn pop_lib_pos(map: &mut BTreeMap<usize, String>, pos: usize) -> Option<String> {
@@ -292,6 +643,14 @@ fn is_public_zone(z: &str) -> bool {
         z,
         "battlefield" | "graveyard" | "stack" | "exile" | "command"
     )
+}
+
+fn is_land_card(prog: &ShadowProgram, cid: u16) -> bool {
+    prog.face(cid, 0).types & ty::LAND != 0
+}
+
+fn has_type(types: &[String], want: &str) -> bool {
+    types.iter().any(|t| t.eq_ignore_ascii_case(want))
 }
 
 pub(crate) fn seat_of(s: &str, fb: usize) -> usize {

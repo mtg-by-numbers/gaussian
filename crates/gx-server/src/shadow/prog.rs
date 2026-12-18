@@ -12,7 +12,7 @@ use gx_encode::facts::{CardFacts, card_key};
 use gx_view::ce::part::{Face, NoProgram, Program, Static, layout};
 
 use crate::json::Out;
-use crate::sbagent::msg::{Choose, DeckEntry, GameStart, push_canonical_str};
+use crate::sbagent::msg::{Choose, Deck, DeckEntry, GameStart, push_canonical_str};
 use crate::shadow::belief::BeliefState;
 
 /// Clean single-face sorcery/instant cards from `oracle-grammar` whose
@@ -41,6 +41,7 @@ pub struct ShadowConfig {
     pub verbose_stats: bool,
     pub manual_mana_bridge: bool,
     pub belief_redeal: bool,
+    pub deck_catalog: Vec<Deck>,
 }
 impl Default for ShadowConfig {
     fn default() -> Self {
@@ -49,6 +50,7 @@ impl Default for ShadowConfig {
             verbose_stats: false,
             manual_mana_bridge: true,
             belief_redeal: true,
+            deck_catalog: Vec::new(),
         }
     }
 }
@@ -69,6 +71,7 @@ pub struct ShadowStats {
     pub belief_known_top_cards: u64,
     pub belief_known_bottom_cards: u64,
     pub belief_history_events: u64,
+    pub belief_deck_inferred: u64,
 }
 
 impl ShadowStats {
@@ -79,6 +82,7 @@ impl ShadowStats {
         let mut o = Out::new();
         o.obj()
             .uint("belief_decisions", self.belief_decisions)
+            .uint("belief_deck_inferred", self.belief_deck_inferred)
             .uint("belief_history_events", self.belief_history_events)
             .uint("belief_known_bottom_cards", self.belief_known_bottom_cards)
             .uint("belief_known_hand_cards", self.belief_known_hand_cards)
@@ -251,6 +255,10 @@ impl ShadowCatalog {
             .collect();
         if let Some(d) = &start.opponent_deck {
             names.extend(d.decklist.iter().map(|e| e.name.clone()));
+        } else if cfg.belief_redeal {
+            for d in &cfg.deck_catalog {
+                names.extend(d.decklist.iter().map(|e| e.name.clone()));
+            }
         }
         let (base, end, mut name_to_card, oracle_keys) = self.compile_names(&names);
         let (stub_base, mut stubs, mut stubbed_cards) =
@@ -270,6 +278,15 @@ impl ShadowCatalog {
         let opp = start.opponent_deck.as_ref().map_or_else(Vec::new, |d| {
             deck_counts(&d.decklist, &name_to_card, unknown_card)
         });
+        let catalog_decks = if start.opponent_deck.is_none() && cfg.belief_redeal {
+            cfg.deck_catalog
+                .iter()
+                .map(|d| deck_counts(&d.decklist, &name_to_card, unknown_card))
+                .filter(|v| !v.is_empty())
+                .collect()
+        } else {
+            Vec::new()
+        };
         let own_seat = u8::from(start.seat == "p1");
         ShadowSession {
             prog: Arc::new(prog),
@@ -286,7 +303,7 @@ impl ShadowCatalog {
             combat_plan: None,
             belief_redeal: cfg.belief_redeal,
             engine_known_cards: start.engine_profile.known_cards,
-            belief: BeliefState::new(own_seat),
+            belief: BeliefState::new(own_seat, catalog_decks),
         }
     }
     fn compile_names(
@@ -552,39 +569,45 @@ impl ShadowSession {
         if !self.belief_redeal {
             return;
         }
-        self.belief.observe(req);
+        let map = &self.name_to_card;
+        self.belief
+            .observe(req, |nm| lookup_in_map(map, nm, false), &self.prog);
     }
     /// Resolves a SpellBench card or token name to its compiled `CardId`,
     /// falling back to ASCII diacritic folding, DFC front-face lookup
     /// (`"A // B"` -> `"A"`), and `"<Name> Token"` for token records.
     pub fn lookup_card(&self, name: &str, is_token: bool) -> Option<u16> {
-        let get = |s: &str| self.name_to_card.get(s).copied();
-        if let Some(id) = get(name) {
+        lookup_in_map(&self.name_to_card, name, is_token)
+    }
+}
+
+fn lookup_in_map(map: &BTreeMap<String, u16>, name: &str, is_token: bool) -> Option<u16> {
+    let get = |s: &str| map.get(s).copied();
+    if let Some(id) = get(name) {
+        return Some(id);
+    }
+    if let Cow::Owned(folded) = fold_ascii(name)
+        && let Some(id) = get(&folded)
+    {
+        return Some(id);
+    }
+    if let Some((front, _)) = name.split_once(" // ") {
+        if let Some(id) = get(front) {
             return Some(id);
         }
-        if let Cow::Owned(folded) = fold_ascii(name)
+        if let Cow::Owned(folded) = fold_ascii(front)
             && let Some(id) = get(&folded)
         {
             return Some(id);
         }
-        if let Some((front, _)) = name.split_once(" // ") {
-            if let Some(id) = get(front) {
-                return Some(id);
-            }
-            if let Cow::Owned(folded) = fold_ascii(front)
-                && let Some(id) = get(&folded)
-            {
-                return Some(id);
-            }
-        }
-        if is_token && !name.ends_with(" Token") {
-            let with_tok = format!("{name} Token");
-            if let Some(id) = get(&with_tok) {
-                return Some(id);
-            }
-        }
-        None
     }
+    if is_token && !name.ends_with(" Token") {
+        let with_tok = format!("{name} Token");
+        if let Some(id) = get(&with_tok) {
+            return Some(id);
+        }
+    }
+    None
 }
 
 pub(super) fn subtypes_for(prog: &ShadowProgram, names: &[String]) -> gx_prog::filter::Subtypes {
