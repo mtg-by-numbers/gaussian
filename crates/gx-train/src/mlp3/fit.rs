@@ -19,7 +19,7 @@ use crate::finite;
 use crate::fit::{LrDecay, Policy, Value, shuffle};
 use crate::mlp3::Mlp3TrainCfg;
 use crate::mlp3::batched::{BatchWork, forward_batch};
-use crate::mlp3::bwd::loss_grad;
+use crate::mlp3::batched_bwd::loss_grad_batch;
 use crate::mlp3::export::{export_gxnet2, load};
 use crate::mlp3::fwd::{Mlp3Loss, Mlp3Work, forward};
 use crate::mlp3::input::{Mlp3Input, Mlp3InputScratch, Mlp3Target, encode_data_sample};
@@ -224,15 +224,12 @@ fn run_shards_par<S: Send>(
     errs.into_iter().flatten().next().map_or(Ok(()), Err)
 }
 
-fn eval_chunk(
-    lv: Level,
-    c: &Mlp3TrainCfg,
-    (p, q): (&Mlp3Params, Option<&Mlp3Quant>),
-    (d, chunk): (&AttnData, &[usize]),
+fn decode_chunk<'a>(
+    d: &'a AttnData,
+    chunk: &[usize],
+    keyed: bool,
     wk: &mut Worker,
-    a: &mut EvalAccum,
-) -> Result<(), Error> {
-    let keyed = p.layout.cfg.keyed();
+) -> Result<Vec<Mlp3Target<'a>>, Error> {
     wk.inputs
         .resize_with(wk.inputs.len().max(chunk.len()), Mlp3Input::default);
     let mut targets = Vec::with_capacity(chunk.len());
@@ -243,13 +240,24 @@ fn eval_chunk(
         r?;
         let st = &d.targets[idx];
         let (policy, policy_mask) = (d.policy_slice(st), d.policy_mask_slice(st));
-        let t = Mlp3Target {
+        targets.push(Mlp3Target {
             value: st.value(),
             policy,
             policy_mask,
-        };
-        targets.push(t);
+        });
     }
+    Ok(targets)
+}
+
+fn eval_chunk(
+    lv: Level,
+    c: &Mlp3TrainCfg,
+    (p, q): (&Mlp3Params, Option<&Mlp3Quant>),
+    (d, chunk): (&AttnData, &[usize]),
+    wk: &mut Worker,
+    a: &mut EvalAccum,
+) -> Result<(), Error> {
+    let targets = decode_chunk(d, chunk, p.layout.cfg.keyed(), wk)?;
     let xs = &wk.inputs[..chunk.len()];
     forward_batch(lv, c, (p, q), (xs, &targets), &mut wk.bw)?;
     for (i, &idx) in chunk.iter().enumerate() {
@@ -360,30 +368,21 @@ pub(crate) fn run_shard(
     touched: &mut Mlp3Touched,
     wk: &mut Worker,
 ) -> Result<Mlp3Loss, Error> {
-    let (mut acc, l) = (Mlp3Loss::default(), x.p.layout);
+    let l = x.p.layout;
     let keyed = l.cfg.keyed();
     g.data[..l.dense_len].fill(0.0);
     touched.clear_tables(g);
-    for &idx in slice {
-        encode_data_sample(x.d, idx, keyed, &mut wk.sc)?;
-        if keyed {
-            touched.note(l, &wk.sc.input);
-        }
-        let st = &x.d.targets[idx];
-        let t = Mlp3Target {
-            value: st.value(),
-            policy: x.d.policy_slice(st),
-            policy_mask: x.d.policy_mask_slice(st),
-        };
-        acc.add_assign(loss_grad(
-            x.lv,
-            &x.c,
-            (x.p, x.q),
-            (&wk.sc.input, &t),
-            &mut wk.bw.w,
-            g,
-        )?);
+    if slice.is_empty() {
+        return Ok(Mlp3Loss::default());
     }
+    let targets = decode_chunk(x.d, slice, keyed, wk)?;
+    let xs = &wk.inputs[..slice.len()];
+    if keyed {
+        for inp in xs {
+            touched.note(l, inp);
+        }
+    }
+    let acc = loss_grad_batch(x.lv, &x.c, (x.p, x.q), (xs, &targets), &mut wk.bw, g)?;
     if keyed {
         touched.finish();
     }
