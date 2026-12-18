@@ -109,6 +109,17 @@ pub(crate) struct Scratch<'a> {
     pub(crate) partner: bool,
 }
 
+/// The literal of a card name outside a meld set (CR 201.4): the `NAME_IS` atom of the id
+/// the program's name table gives, or a refusal when it lacks the name.
+fn named_lit(table: &Subtypes, name: &str, neg: bool) -> Result<Lit, Refusal> {
+    let id = table.card_name(name).ok_or("engine:name filter")?;
+    Ok(Lit::Atom(
+        atom::NAME_IS,
+        if neg { cmp::NE } else { cmp::EQ },
+        id as i16,
+    ))
+}
+
 /// The `needs` bits ([`needs::X`], [`needs::OPERANDS`], [`needs::TARGETS`])
 /// the engine fills at each kind of site, so a filter compiled there may read
 /// them. A filter that reads one its site does not fill refuses: `compile`
@@ -445,7 +456,9 @@ pub(super) fn literal(
         // source's meld partner, so the compiler names no card id: the engine reads
         // the partner through `Program::meld_pair` (`FilterCx::meld_name`). At any
         // other site the name has no atom (#3940).
-        Filter::Named(_) if !sx.partner => return Err("engine:name filter".into()),
+        // CR 201.4: a name in a granted ability is the card named; the program's
+        // name table (`Subtypes::card_name`) gives its id, and a name it lacks refuses.
+        Filter::Named(n) if !sx.partner => named_lit(table, n, neg)?,
         Filter::Named(_) => Lit::Atom(atom::MELD_PARTNER, if neg { cmp::NE } else { cmp::EQ }, 1),
         // CR 903.3, 903.3d: the slot's commander marker, never a characteristic.
         Filter::Commander => Lit::Atom(atom::COMMANDER, if neg { cmp::NE } else { cmp::EQ }, 1),

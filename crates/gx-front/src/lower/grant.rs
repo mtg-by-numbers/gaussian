@@ -62,6 +62,7 @@ pub(super) fn expand(
     c: &Value,
     one: fn(&Value) -> Result<Change, Refusal>,
 ) -> Result<Vec<Change>, Refusal> {
+    let _no_self_name = (kind(c) == Some("GrantAbility")).then(super::meld::hold_no_name);
     if kind(c) == Some("GrantAbility")
         && let Some(abs) = super::anyof::abilities(args(c))
     {
@@ -153,6 +154,9 @@ fn inner_rules(
 
 /// The change a `GrantAbility` node's payload `a` lowers to.
 pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
+    // CR 201.4, 201.5: a name inside a granted ability is the card named, not the
+    // grantee referring to itself, so it stays a literal `Filter::Named`.
+    let _no_self_name = super::meld::hold_no_name();
     let (inner, wrapped) = unwrap_presentation(a);
     match kind(inner) {
         Some("Activated" | "Triggered") => {

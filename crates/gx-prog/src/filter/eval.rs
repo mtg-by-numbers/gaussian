@@ -28,6 +28,11 @@ fn compare(code: u8, v: i16, k: i16) -> bool {
     }
 }
 
+/// Whether the candidate bears the name id the atom's value holds (CR 201.4).
+fn name_is(a: &Atom, c: &Candidate) -> bool {
+    c.name != 0 && c.name == u32::from(a.value as u16)
+}
+
 /// Whether the candidate has a colour or a card type in common with the earlier
 /// target `a.value`, whose low signature word is in `cx.sigs` (CR 105.2, 205.2a).
 fn shares_sig(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
@@ -97,6 +102,8 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         // CR 701.42b, 201.2a: the candidate bears the name of the source's meld partner.
         atom::MELD_PARTNER => Some((i16::from(c.name != 0 && c.name == cx.meld_name), 1)),
         // CR 201.2a, 201.5: the candidate bears the source's own name.
+        // CR 201.4: the candidate bears the card name `value` names.
+        atom::NAME_IS => Some((i16::from(name_is(a, c)), 1)),
         atom::SOURCE_NAME => Some((i16::from(c.name != 0 && c.name == cx.source_name), 1)),
         // CR 301.5, 303.4, 702.151a: candidate is attached to some object.
         atom::ATTACHED_ANY => Some((i16::from(c.attached_to != 0), 1)),

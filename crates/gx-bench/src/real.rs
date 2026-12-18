@@ -579,6 +579,7 @@ impl RealBook {
     pub fn of(cards: &[&lower::Lowered]) -> Result<Self, String> {
         // One subtype table for the program: faces and filters agree.
         let st = Subtypes::default();
+        faces::name_cards(cards, &st);
         let (mut rows, cases) = case::compile_all(cards, &st)?;
         // The back faces of two-faced cards (CR 712.1) are rows after the tokens.
         let mut backs = faces::compile(cards, &mut rows, &st)?;
