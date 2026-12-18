@@ -1,0 +1,57 @@
+# CR 701.21a, 614.1a, 614.6: an attack trigger's "you may sacrifice another creature or artifact; if you
+# do" reads true when a replacement exiles the sacrificed creature instead of putting it in the
+# graveyard: the modified move is still a sacrifice, so the attacker (Oracle id
+# 0c1b6305-8863-43e0-b50d-ae1c5e31be55) gets +2/+0. The replacement is Oracle id
+# 087f9ad7-e74f-40e2-8102-1ed2925d0418; the fodder is Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0.
+# Four seats.
+scenario a-real-attack-sacrifice-exiled-by-a-replacement-still-gives-the-bonus
+cites 614.1a 614.6 701.21a
+source cr-rule 701.21a
+seats 4
+format commander
+tag replace combat oracle multiplayer
+def "Attack Crawler" oracle 0c1b6305-8863-43e0-b50d-ae1c5e31be55
+def "Fodder Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Exile Aura" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p1 battlefield "Attack Crawler" as @crawler
+card p1 battlefield "Fodder Bear" as @fodder
+card p1 battlefield "Exile Aura" as @rip
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @crawler p2
+p1 attack @fodder p2
+
+[expect]
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+offered choose @fodder
+
+[actions]
+p1 choose @fodder
+
+[expect]
+zone @fodder exile
+count p1 stack 0
+power @crawler 4
+toughness @crawler 3
