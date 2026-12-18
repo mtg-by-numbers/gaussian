@@ -100,7 +100,7 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
-| 2026-12-17 | `085cd31` | 1,874 of 3,330 (56.3%) | 4 of 4 (100.0%) | not yet measured | 22,367 compiled | -0.48% worst, 0 of 15 over 2%, measured at `41f289a` | 1,600 of 1,600 no stall (100.0%); 0 capped |
+| 2026-12-17 | `1e47eb9` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,367 compiled | -0.48% worst, 0 of 15 over 2%, measured at `41f289a` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-16 | `8df0685` | 1,874 of 3,330 (56.3%) | 7 of 7 (100.0%) | not yet measured | 22,361 compiled | -2.90% worst, 0 of 15 over 2%, measured at `b81472a` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-15 | `6922f88` | 1,783 of 3,330 (53.5%) | 10 of 10 (100.0%) | not yet measured | 21,095 compiled | -3.83% worst, 0 of 15 over 2%, measured at `7c79c91` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-14 | `855cb3f` | 1,724 of 3,330 (51.8%) | 10 of 11 (90.9%) | not yet measured | 20,385 compiled | +0.85% worst, 0 of 15 over 2%, measured at `cafe925` | 1,600 of 1,600 no stall (100.0%); 0 capped |
@@ -111,7 +111,7 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
-| 2026-12-17 | `085cd31` | 1,874 of 3,330 (56.3%) | 4 of 4 (100.0%) | not yet measured | 22,367 compiled | -0.48% worst, 0 of 15 over 2%, measured at `41f289a` | 1,600 of 1,600 no stall (100.0%); 0 capped |
+| 2026-12-17 | `1e47eb9` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,367 compiled | -0.48% worst, 0 of 15 over 2%, measured at `41f289a` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-16 | `8df0685` | 1,874 of 3,330 (56.3%) | 7 of 7 (100.0%) | not yet measured | 22,361 compiled | -2.90% worst, 0 of 15 over 2%, measured at `b81472a` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-15 | `6922f88` | 1,783 of 3,330 (53.5%) | 10 of 10 (100.0%) | not yet measured | 21,095 compiled | -3.83% worst, 0 of 15 over 2%, measured at `7c79c91` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-14 | `855cb3f` | 1,724 of 3,330 (51.8%) | 10 of 11 (90.9%) | not yet measured | 20,385 compiled | +0.85% worst, 0 of 15 over 2%, measured at `cafe925` | 1,600 of 1,600 no stall (100.0%); 0 capped |
