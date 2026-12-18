@@ -952,7 +952,7 @@
   {
    "bench": {
     "against": "b81472aeb34d",
-    "baseline": "41f289aaa098",
+    "baseline": "1e47eb94323c",
     "drift_pct": {
      "blob@4": 0.0,
      "cast_resolve@4": -0.022,
@@ -961,7 +961,7 @@
      "fork@4": 0.0,
      "legal@4": 0.051,
      "legal@8": 0.051,
-     "real_cmdr_game@4": -0.109,
+     "real_cmdr_game@4": -0.119,
      "replace_choice@4": -0.48,
      "search_mark@4": 0.117,
      "search_mark@8": 0.206,
@@ -972,13 +972,13 @@
     },
     "rows": {
      "blob@4": 2282630.0,
-     "cast_resolve@4": 201862.2,
+     "cast_resolve@4": 201862.3,
      "derive_dirty1@4": 1026.5,
      "derive_dirty1@8": 1044.5,
      "fork@4": 50860.0,
      "legal@4": 1948.0,
      "legal@8": 1979.0,
-     "real_cmdr_game@4": 17150.4,
+     "real_cmdr_game@4": 17148.7,
      "replace_choice@4": 8704.0,
      "search_mark@4": 16066.2,
      "search_mark@8": 17700.9,
@@ -993,8 +993,8 @@
     "cards": 32722,
     "compiled": 22367
    },
-   "commit": "1e47eb94323c51138199a58a805ee40f26216018",
-   "date": "2026-12-17T21:56:01-07:00",
+   "commit": "8e06f8a7661ec9f736dce7401b6bae079bccf6d3",
+   "date": "2026-12-17T23:02:01-07:00",
    "four_seat": {
     "deccap": 0,
     "games": 1600,
