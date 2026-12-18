@@ -1,6 +1,6 @@
 # How fast is gaussian
 
-The same work counted in machine instructions on gaussian and on the two reference engines, dirac and gorge. Fewer is faster; every bar carries its count and its ratio to the best. Numbers from: gaussian commit `1e47eb9432`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`. How they are taken: [methods and data](methods.md).
+The same work counted in machine instructions on gaussian and on the two reference engines, dirac and gorge. Fewer is faster; every bar carries its count and its ratio to the best. Numbers from: gaussian commit `a3fb2184bf`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`. How they are taken: [methods and data](methods.md).
 
 <div class="stats"><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One Commander decision</span><span class="stat-v">17,149</span><span class="stat-u">instructions, four seats</span><span class="stat-c">34x fewer than dirac</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">Commander search sim, depth 8</span><span class="stat-v">291k</span><span class="stat-u">instructions, four-seat roots</span><span class="stat-c"></span></a><a class="stat" href="#what-does-a-whole-game-cost"><span class="stat-q">One whole game</span><span class="stat-v">12.9M</span><span class="stat-u">instructions, same real decks</span><span class="stat-c">1.0x more than dirac, 11x fewer than gorge</span></a><a class="stat" href="#what-does-trying-a-move-cost"><span class="stat-q">Try a move, take it back</span><span class="stat-v">16,066</span><span class="stat-u">instructions, by undo</span><span class="stat-c">50x fewer than dirac, 115x fewer than gorge</span></a><a class="stat" href="#what-does-a-four-seat-commander-game-cost"><span class="stat-q">One whole Commander game</span><span class="stat-v">114.2M</span><span class="stat-u">instructions, four seats</span><span class="stat-c"></span></a></div>
 
@@ -29,7 +29,7 @@ A search explores moves without playing them. One search sim makes a child of th
 
 ![One search sim: from the root decision make a child (mark, or fork), apply the action, roll out D decisions, read the leaf, roll back or discard, then the next sim](img/flow-search-sim.svg)
 
-![One search sim by rollout depth: gaussian mark at D = 32 497,466; gaussian fork at D = 32 419,351; gaussian mark, Commander at D = 32 977,188; gaussian fork, Commander at D = 32 836,165; dirac fork at D = 32 403,154](img/one-search-sim-by-rollout-depth.svg)
+![One search sim by rollout depth: gaussian mark at D = 32 497,466; gaussian fork at D = 32 419,351; gaussian mark, Commander at D = 32 977,188; gaussian fork, Commander at D = 32 836,201; dirac fork at D = 32 403,154](img/one-search-sim-by-rollout-depth.svg)
 
 ![One searched decision at a budget, depth 8: 100 sims gaussian 14,471,400, gaussian, Commander 29,137,160, dirac 10,826,700; 1,000 sims gaussian 144,714,000, gaussian, Commander 291,371,600, dirac 108,267,000](img/one-searched-decision-at-a-budget-depth-8.svg)
 
@@ -95,9 +95,9 @@ The bot re-measures against the committed baseline and publishes the result as t
 
 ![Gated rows over the bot's baselines, first release baseline = 100: search_mark@4 100 to 46.6; trigger_wipe@4 100 to 79.9; replace_choice@4 100 to 17.4; fork@4 100 to 68.7; blob@4 100 to 77.1; transition@8 100 to 63.5; legal@8 100 to 63.7; search_mark@8 100 to 40.5; derive_dirty1@8 100 to 23.4](img/gated-rows-over-the-bot-s-baselines-first-release-baseline-1.svg)
 
-Change against the previous baseline, `41f289a`, on each gated row more than 2% away from it: Callgrind `Ir`, so a positive change is more instructions, which is worse.
+Change against the previous baseline, `1e47eb9`, on each gated row more than 2% away from it: Callgrind `Ir`, so a positive change is more instructions, which is worse.
 
-No row moved more than 2% since `41f289a`.
+No row moved more than 2% since `1e47eb9`.
 
 <details>
 <summary>Full numbers: every baseline</summary>
@@ -160,6 +160,7 @@ No row moved more than 2% since `41f289a`.
 | `c6a9ee39d7` | 2026-12-17 15:36 UTC | 16,054.4 | 662,273.2 | 8,703.0 | 50,860.0 | 2,282,630.0 | 5,536.9 | 1,978.0 | 17,689.0 | 1,044.5 | 17,170.0 |
 | `41f289aaa0` | 2026-12-17 19:58 UTC | 16,066.2 | 662,239.2 | 8,704.0 | 50,860.0 | 2,282,630.0 | 5,540.6 | 1,979.0 | 17,700.9 | 1,044.5 | 17,150.4 |
 | `1e47eb9432` | 2026-12-18 05:51 UTC | 16,066.2 | 662,239.2 | 8,704.0 | 50,860.0 | 2,282,630.0 | 5,540.6 | 1,979.0 | 17,700.9 | 1,044.5 | 17,148.7 |
+| `a3fb2184bf` | 2026-12-18 16:57 UTC | 16,066.2 | 662,239.2 | 8,704.0 | 50,860.0 | 2,282,630.0 | 5,540.6 | 1,979.0 | 17,700.9 | 1,044.5 | 17,148.7 |
 
 </details>
 
@@ -278,4 +279,4 @@ python3 tools/site/build.py .spike/site
 
 ---
 
-*Provenance.* Measured at `1e47eb9432` on 2026-12-18 05:51 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `a216a704958c554e`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
+*Provenance.* Measured at `a3fb2184bf` on 2026-12-18 16:57 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `7aa425f4274c0f9e`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
