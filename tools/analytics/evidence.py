@@ -92,7 +92,7 @@ SOURCES = {
     "parity": "`docs/hld/spec/parity-latest.json`, the standing lockstep run's summary (`tools/xengine/parity/summary.py`)",
     "census": "the census floors (`crates/gx-compile/tests/census.counts`)",
     "bench": "`docs/hld/spec/bench-baseline.json`, gated rows",
-    "four_seat": "`runs/evidence-nostall.toml` over the play runner (its summary line)",
+    "four_seat": "`runs/evidence-nostall.toml` over the play runner (its summary line); the games run substituted id lists with stand-ins for cards that do not compile",
 }
 TITLES = {
     "ledger": "Ledger coverage",
@@ -143,8 +143,13 @@ def ledger(text):
         out[k] += 1
         sec = out["sections"].setdefault(c[0][:1], dict.fromkeys(FIVE, 0))
         sec[k] += 1
-        if k == "partial" and credit is not None and len(c) > credit and c[credit] == "shared mutant":
+        word = c[credit] if credit is not None and len(c) > credit else "-"
+        if k == "partial" and word == "shared mutant":
             out["shared"] += 1
+        if k == "proven" and credit is not None:
+            # follows by strength (16 "Follows by strength"): fixture only, switch-off or shared kill, else edge
+            g = "fixture" if word == "fixture only" else "weak" if word in ("switch-off only", "shared kill") else "edge"
+            out[g] = out.get(g, 0) + 1
     return out if out["ids"] else None
 
 
@@ -360,7 +365,7 @@ def cell(name, r):
     if name == "census":
         return f"{v['compiled']:,} compiled"
     if name == "four_seat":
-        return f"{v['games'] - v['stalled']:,} of {v['games']:,} no stall ({pct(v['games'] - v['stalled'], v['games'])}); {v['deccap']:,} capped"
+        return f"{v['games'] - v['stalled']:,} of {v['games']:,} no stall ({pct(v['games'] - v['stalled'], v['games'])}); {v['deccap']:,} capped; stand-in lists"
     if name == "bench":
         d = v.get("drift_pct") or {}
         if not d:
@@ -397,6 +402,10 @@ def where_it_stands(ser):
     day, led = now
     shared = f" ({led['shared']:,} on a shared wrong engine)" if led.get("shared") else ""
     proven = f"{led['proven']:,} proven, " if led.get("proven") is not None else ""
+    if proven and led.get("edge") is not None:
+        proven = (f"{led['proven']:,} proven ({led['edge']:,} on an edge kill at a production site, "
+                  f"{led.get('fixture', 0):,} on fixture-only wrong engines, "
+                  f"{led.get('weak', 0):,} on a switch-off or shared kill), ")
     rest = "".join(f", {led[k]:,} {w}" for k, w in (("na", "n/a"), ("deferred", "deferred")) if led.get(k) is not None)
     out += [f"On {day}: {proven}{led['partial']:,} partial{shared}, {led['not_impl']:,} not-impl{rest}. "
             "A row from before the split keeps only its proven count; its partial and not-impl read "

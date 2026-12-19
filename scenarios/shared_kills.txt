@@ -1,0 +1,57 @@
+# Wrong-engine and scenario pairs that two or more claim-scoped mutant rows name, so one kill credits
+# the ids of every row (docs/hld/16-scenarios.md, One id per kill). One pair per line: the wrong engine, then
+# the scenario file stem. A ratchet: a NEW pair fails the ledger test (give the other id a wrong engine of its
+# own), and a pair no two rows name any more is `stale, remove me`. This list only shrinks.
+
+BandTakesAnyPlain a-band-takes-creatures-with-banding-and-one-without
+BoastAttackGateDropped a-real-boast-creature-activates-only-after-attacking-once-per-turn
+ColourSetKeepsOld a-real-spell-sets-the-colour-of-a-spell-or-permanent
+CountedEntryZero enters-with-a-counter-per-graveyard-card
+CounterLimitRemovesAll a-permanent-over-its-counter-limit-loses-the-excess
+CounterToControllersYard a-countered-spell-goes-to-its-owners-graveyard
+DayboundStaysFrontAtNight a-real-daybound-permanent-transforms-as-night-falls
+DetainKeepsAbilities a-real-detain-holds-a-creature-until-the-detainers-next-turn
+DoubleAddsTwo a-double-reads-what-earlier-effects-made
+DrawsToo dredge-on-draw-step-mills-and-returns-without-drawing
+DredgeCountOneOver a-real-dredge-one-card-is-offered-with-exactly-one-card-in-the-library
+DungeonRemovedBeforeAbility a-dungeon-on-its-bottom-room-completes-once-its-ability-is-gone
+EmptyDrawNotProposed a-draw-replacement-applies-with-no-cards-in-the-library
+EntrySizeAfterEntry an-entry-size-choice-sets-the-base-size
+ForageSacrificeOnly a-real-forage-cost-exiles-exactly-three-cards-when-there-is-no-food
+ForetoldFaceUp a-real-foretell-card-is-exiled-face-down-for-two
+FreeSplice a-real-arcane-splice-adds-a-targeted-damage-text-to-an-untargeted-host
+FreeSplice a-real-instant-or-sorcery-splice-is-offered-onto-an-instant-that-is-not-arcane
+FreeSplice two-real-spliced-cards-resolve-in-the-order-their-caster-chose
+GraveyardAbilityAnywhere a-real-graveyard-ability-works-only-from-its-owners-graveyard
+IgnoresLibrarySize a-real-dredge-six-is-not-offered-with-five-cards-in-the-library
+IgnoresLibrarySize dredge-with-too-few-cards-in-library-is-not-offered
+InsteadBranchDropped a-self-replacement-applies-before-another-replacement
+LearnNoDraw a-real-learn-creature-may-discard-a-card-and-draws-one
+LevelBandUpperDropped a-real-leveler-swaps-its-keyword-band-for-the-next
+LivingWeaponAttachDropped a-living-weapon-equipment-attaches-to-its-germ
+MarkedFromHand a-real-escaped-creature-enters-with-counters-and-one-cast-from-hand-does-not
+MaxSpeedStaticGateDropped a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger
+NeitherTurnsNight neither-day-nor-night-is-left-alone-by-the-untap-step
+NightIgnoresPreviousTurn night-becomes-day-when-the-previous-active-seat-cast-two-spells
+NotMarked a-real-escaped-creature-enters-with-counters-and-one-cast-from-hand-does-not
+PartnerDropped two-real-partner-commanders-make-a-legal-hundred-card-deck
+PartnerTextAsPartner only-the-same-partner-text-pairs-two-real-commanders
+PartnerWithAsPartner a-partner-with-commander-pairs-only-with-the-card-it-names
+PlotAnyTime a-real-plot-card-waits-for-its-owners-main-phase-and-an-empty-stack
+PlotNotExiled a-real-plot-card-is-exiled-face-up-for-its-plot-cost
+PrepareSpellOnAnyCard only-a-card-with-a-prepare-spell-becomes-prepared
+PtDependencyIgnored an-older-power-threshold-effect-waits-for-the-newer-pump
+RecruitAnyDiscard a-real-recruit-after-a-counter-spell-discards-a-land-and-makes-no-soldier
+ReplacedDrawEndsSequence a-replaced-draw-finishes-its-draws-before-the-sequence-resumes
+ReplacedDrawKeepsItsCard a-replaced-draw-skips-the-action-on-the-cards-drawn-instead
+ShieldMadeTooLate a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage
+SorceryAbilityIgnoresTheStack level-up-puts-a-level-counter-at-sorcery-speed
+SpliceRecordUnwritten a-real-arcane-splice-adds-a-targeted-damage-text-to-an-untargeted-host
+SpliceRecordUnwritten a-real-instant-or-sorcery-splice-is-offered-onto-an-instant-that-is-not-arcane
+SpliceRecordUnwritten a-spell-whose-only-target-is-in-spliced-text-does-not-resolve-when-it-is-illegal
+SpliceRecordUnwritten two-real-spliced-cards-resolve-in-the-order-their-caster-chose
+StartEnginesNotCompiled a-real-start-your-engines-permanent-reaches-max-speed-for-static-and-trigger
+SuspendAnyTime a-real-suspend-card-waits-for-its-owners-main-phase
+TriggeredNeedsItsSource a-chapter-ability-is-a-triggered-ability-that-outlives-its-saga
+UnkickedAnnouncesKickedTarget an-unkicked-spell-announces-no-kicked-only-target
+WarpedCastSameTurn a-real-warped-creature-is-exiled-at-the-end-step-and-castable-next-turn

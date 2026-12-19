@@ -2,6 +2,7 @@
 //! check over their results ([`prove`]).
 
 use super::*;
+use std::collections::BTreeSet;
 
 /// One scenario file's result, as the ledger reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,12 +21,22 @@ pub struct RunResult {
 /// How the mutation check credited a result's ids (16 "One id per kill").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Credit {
-    /// The ids' own kills, at least one of them not a switch-off.
+    /// The ids' own kills, at least one of them a wrong branch at a
+    /// production site that is not a switch-off and that no other id shares
+    /// (the edge grade).
     #[default]
     Own,
     /// A `Pass` whose every crediting kill is a [`switch_off`] mutant:
     /// it proves the rule is there, not that its edges are right.
     SwitchOff,
+    /// A `Pass` whose every crediting kill is a wrong engine with no
+    /// production site (no engine point, no compile toggle): the fixture
+    /// rewrites the store or the card around the call, and no production
+    /// line is altered (16 "Fixture only").
+    Fixture,
+    /// A `Pass` credited by a kill that the same wrong engine also credits
+    /// to another id of the same scenario (16 "One id per kill").
+    SharedKill,
     /// A `NotImpl`: a row naming several cited ids killed the scenario,
     /// and its credit went to another id. The ledger reads `partial`.
     Shared,
@@ -43,6 +54,13 @@ pub fn switch_off(name: &str) -> bool {
         || ["Ignored", "Skipped", "Off"]
             .iter()
             .any(|s| name.ends_with(s))
+}
+
+/// Whether a wrong engine alters a production line: it turns on a gx-core
+/// engine point or a front-end or compile toggle. One that does neither is
+/// fixture only (16 "Fixture only").
+pub fn has_site(m: engine::Mutation) -> bool {
+    m.engine_point().is_some() || m.compile_toggle().is_some()
 }
 
 /// The scenario file stem for a [`RunResult`], falling back to `r.name`.
@@ -83,7 +101,7 @@ pub fn prove_recording(
 ) -> Vec<RunResult> {
     let mutants: Vec<(engine::Mutation, &[&str])> = engine::Mutation::all().collect();
     let scoped: Vec<(engine::Mutation, &[&str], &[&str])> = engine::Mutation::scoped().collect();
-    prove_by(good, &mutants, &scoped, |m, r| {
+    prove_graded(good, &mutants, &scoped, has_site, |m, r| {
         let (cause, fact) = run_mutant(root, pin, &r.path, m);
         sink(m, &r.path, fact);
         cause
@@ -136,13 +154,13 @@ pub fn prove_recording_par(
     let mutants: Vec<(engine::Mutation, &[&str])> = engine::Mutation::all().collect();
     let scoped: Vec<(engine::Mutation, &[&str], &[&str])> = engine::Mutation::scoped().collect();
     let mut jobs: Vec<(engine::Mutation, String)> = Vec::new();
-    prove_by(good.clone(), &mutants, &scoped, |m, r| {
+    prove_graded(good.clone(), &mutants, &scoped, has_site, |m, r| {
         jobs.push((m, r.path.clone()));
         None
     });
     let done = par_map(&jobs, threads(), |(m, p)| run_mutant(root, pin, p, *m));
     let mut at = 0;
-    prove_by(good, &mutants, &scoped, |m, r| {
+    prove_graded(good, &mutants, &scoped, has_site, |m, r| {
         let (cause, fact) = done[at].clone();
         debug_assert!(jobs[at].1 == r.path && format!("{m}") == format!("{}", jobs[at].0));
         at += 1;
@@ -192,6 +210,53 @@ pub fn prove_by<M: Copy + std::fmt::Debug>(
     good: Vec<RunResult>,
     mutants: &[(M, &[&str])],
     scoped: &[(M, &[&str], &[&str])],
+    kill: impl FnMut(M, &RunResult) -> Option<Failure>,
+) -> Vec<RunResult> {
+    prove_graded(good, mutants, scoped, |_| true, kill)
+}
+
+/// One own kill: the id it credits, the wrong engine's name, whether the
+/// wrong engine has a production site and whether it is a switch-off.
+type Kill<'a> = (&'a str, String, bool, bool);
+
+/// The [`Credit`] of every id the kills credit, in one scenario. A wrong engine
+/// that credits more than one id of the scenario (through several rows) shares
+/// its kill: it proves none of them alone.
+fn grade_kills<'a>(kills: &[Kill<'a>]) -> BTreeMap<&'a str, Credit> {
+    let mut credits: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (id, name, _, _) in kills {
+        credits.entry(name).or_default().insert(id);
+    }
+    let mut own = BTreeMap::new();
+    for id in kills.iter().map(|k| k.0).collect::<BTreeSet<_>>() {
+        let mine: Vec<&Kill> = kills.iter().filter(|k| k.0 == id).collect();
+        let shared = |k: &&Kill| credits[k.1.as_str()].len() > 1;
+        let grade = if mine.iter().any(|k| k.2 && !k.3 && !shared(k)) {
+            Credit::Own
+        } else if mine.iter().all(|k| !k.2) {
+            Credit::Fixture
+        } else if mine.iter().any(shared) {
+            Credit::SharedKill
+        } else {
+            Credit::SwitchOff
+        };
+        own.insert(id, grade);
+    }
+    own
+}
+
+/// [`prove_by`] with the grade of each proof: `site` says whether a wrong
+/// engine alters a production line (an engine point or a compile toggle).
+/// An id's kills in one scenario give it one [`Credit`]: [`Credit::Own`]
+/// when one kill is at a production site, is not a switch-off and credits no
+/// other id; else [`Credit::Fixture`] when no kill is at a production site;
+/// else [`Credit::SharedKill`] when a kill also credits another id, else
+/// [`Credit::SwitchOff`].
+pub fn prove_graded<M: Copy + std::fmt::Debug>(
+    good: Vec<RunResult>,
+    mutants: &[(M, &[&str])],
+    scoped: &[(M, &[&str], &[&str])],
+    site: impl Fn(M) -> bool,
     mut kill: impl FnMut(M, &RunResult) -> Option<Failure>,
 ) -> Vec<RunResult> {
     let mut out = Vec::with_capacity(good.len());
@@ -200,8 +265,7 @@ pub fn prove_by<M: Copy + std::fmt::Debug>(
             out.push(r);
             continue;
         }
-        // Per cited id: whether an own kill credits it, and whether every such kill is a switch-off.
-        let mut own: BTreeMap<&str, bool> = BTreeMap::new();
+        let mut kills: Vec<Kill> = Vec::new();
         let mut lent: Vec<&str> = Vec::new();
         let mut other: Vec<String> = Vec::new();
         let s = stem(&r);
@@ -223,65 +287,82 @@ pub fn prove_by<M: Copy + std::fmt::Debug>(
             };
             match kill(m, &r) {
                 Some(Failure::Expectation) => {
-                    let off = switch_off(format!("{m:?}").trim_matches('"'));
-                    own.entry(first).and_modify(|o| *o &= off).or_insert(off);
+                    let name = format!("{m:?}").trim_matches('"').to_string();
+                    let off = switch_off(&name);
+                    kills.push((first, name, site(m), off));
                     lent.extend(rest);
                 }
                 Some(f) => other.push(format!("{m:?}: {}", f.word())),
                 None => {}
             }
         }
-        let pick = |want: &dyn Fn(&str) -> bool| -> Vec<String> {
-            r.cites.iter().filter(|c| want(c)).cloned().collect()
-        };
-        let proven = pick(&|c| own.get(c) == Some(&false));
-        let off = pick(&|c| own.get(c) == Some(&true));
-        let shared = pick(&|c| !own.contains_key(c) && lent.contains(&c));
-        let unproven = pick(&|c| !own.contains_key(c) && !lent.contains(&c));
-        if !unproven.is_empty() {
-            let why = if other.is_empty() {
-                String::new()
-            } else {
-                format!(" (kills that are not an expectation: {})", other.join(", "))
-            };
-            out.push(RunResult {
-                cites: unproven.clone(),
-                outcome: Outcome::NotImpl(vec![Problem {
-                    line: 0,
-                    msg: format!(
-                        "passes, but no mutation fails it on an expectation for CR {}{why}",
-                        unproven.join(" ")
-                    ),
-                }]),
-                ..r.clone()
-            });
-        }
-        if !shared.is_empty() {
-            out.push(RunResult {
-                outcome: Outcome::NotImpl(vec![Problem {
-                    line: 0,
-                    msg: format!(
-                        "passes, but only a mutant row shared with another cited id fails it for CR {}: the kill credits the other id",
-                        shared.join(" ")
-                    ),
-                }]),
-                cites: shared,
-                credit: Credit::Shared,
-                ..r.clone()
-            });
-        }
-        if !off.is_empty() {
-            out.push(RunResult {
-                cites: off,
-                credit: Credit::SwitchOff,
-                ..r.clone()
-            });
-        }
-        if !proven.is_empty() {
-            out.push(RunResult { cites: proven, ..r });
-        }
+        let own = grade_kills(&kills);
+        split_result(&r, &own, &lent, &other, &mut out);
     }
     out
+}
+
+/// One passing result split by how the mutation check credited its cites: the
+/// unproven (a `NotImpl`), the shared ([`Credit::Shared`]) and each grade.
+fn split_result(
+    r: &RunResult,
+    own: &BTreeMap<&str, Credit>,
+    lent: &[&str],
+    other: &[String],
+    out: &mut Vec<RunResult>,
+) {
+    let pick = |want: &dyn Fn(&str) -> bool| -> Vec<String> {
+        r.cites.iter().filter(|c| want(c)).cloned().collect()
+    };
+    let unproven = pick(&|c| !own.contains_key(c) && !lent.contains(&c));
+    let shared = pick(&|c| !own.contains_key(c) && lent.contains(&c));
+    if !unproven.is_empty() {
+        let why = if other.is_empty() {
+            String::new()
+        } else {
+            format!(" (kills that are not an expectation: {})", other.join(", "))
+        };
+        out.push(RunResult {
+            cites: unproven.clone(),
+            outcome: Outcome::NotImpl(vec![Problem {
+                line: 0,
+                msg: format!(
+                    "passes, but no mutation fails it on an expectation for CR {}{why}",
+                    unproven.join(" ")
+                ),
+            }]),
+            ..r.clone()
+        });
+    }
+    if !shared.is_empty() {
+        out.push(RunResult {
+            outcome: Outcome::NotImpl(vec![Problem {
+                line: 0,
+                msg: format!(
+                    "passes, but only a mutant row shared with another cited id fails it for CR {}: the kill credits the other id",
+                    shared.join(" ")
+                ),
+            }]),
+            cites: shared,
+            credit: Credit::Shared,
+            ..r.clone()
+        });
+    }
+    for grade in [
+        Credit::SwitchOff,
+        Credit::Fixture,
+        Credit::SharedKill,
+        Credit::Own,
+    ] {
+        let ids = pick(&|c| own.get(c) == Some(&grade));
+        if !ids.is_empty() {
+            out.push(RunResult {
+                cites: ids,
+                credit: grade,
+                ..r.clone()
+            });
+        }
+    }
 }
 
 /// Every `scenarios/**/*.scn` under `root`, sorted by path.

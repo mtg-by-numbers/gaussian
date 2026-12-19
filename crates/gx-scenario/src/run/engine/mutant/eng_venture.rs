@@ -103,7 +103,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::VentureCompletedNotCounted,
         &["701.49c", "309.7"],
-        &["a-venture-from-the-bottom-room-starts-a-new-dungeon"],
+        &[
+            "a-venture-from-the-bottom-room-starts-a-new-dungeon",
+            "a-completed-dungeon-is-read-by-the-seats-completed-count",
+        ],
     ),
     (
         M::VentureIgnoresName,

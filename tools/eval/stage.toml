@@ -2,9 +2,10 @@
 # a report job has ten minutes, so these runs give wide intervals; a stage is decided by the larger runs in
 # docs/reports/. Moving to the next stage is an edit here; a default never moves because of this file.
 stage = "d-settled"
-# the pair arm of the stage, and the champion before it
+# the pair arm of the stage, and the champion before it. Settled leaves are the default since D26, so the
+# champion before them is spelled `-nosettle`; tools/eval/run.py refuses a stage whose two arms are one arm.
 arm = "search-tree-100-settle"
-champion = "search-tree-100"
+champion = "search-tree-100-nosettle"
 # the same leaf as a leaf_screen arm
 screen_arm = "played+settle"
 # the directory holds more than four lists: `decks` names the four played (`--decks`), seat 0 first

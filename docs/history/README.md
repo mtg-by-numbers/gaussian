@@ -6,10 +6,11 @@ was fixed forward, or ticketed, long ago. Current measurements stay in [reports]
 
 `phase0/` holds the first spike's own working files (its brief, its fix brief and its issue-filing script), moved out of `tools/spike/` as records; none of them is run or read by the gate.
 
-What the review agents found. Every change to gaussian is read twice after its gate
-passes: an **independent review** of each pull request at its head, and a **wave
-audit** of main after each wave of pull requests. Reviews do not block a merge; their findings are
-fixed forward, each reproduced by a failing test first.
+What the review agents found. Two kinds of review were run: an **independent review** of a
+pull request at its head, and a **wave audit** of main after a wave of pull requests. They were
+run until 2026-12-06 (the newest report below); no review since is recorded here, and today most
+changes land on the gate alone. Reviews do not block a merge; their findings are fixed forward,
+each reproduced by a failing test first.
 
 | Kind | Reads | When | Output |
 |---|---|---|---|

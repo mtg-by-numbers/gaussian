@@ -111,7 +111,9 @@ pub fn intrinsic(card: &mut Card, face: &Value) -> Result<(), Refusal> {
 /// whose defense is missing or outside 0 to 255 refuses `shape:printed
 /// defense`. Not a battle: no change.
 pub fn intrinsic_defense(card: &mut Card, face: &Value) -> Result<(), Refusal> {
-    if !card.is(CardType::Battle) {
+    // Wrong lowering (scenario mutant): the printed defense is never read, the
+    // drop #4242 fixed; the census's field tally names it (#3536).
+    if !card.is(CardType::Battle) || crate::toggle::on("printed-defense-dropped") {
         return Ok(());
     }
     let n = face
@@ -120,13 +122,10 @@ pub fn intrinsic_defense(card: &mut Card, face: &Value) -> Result<(), Refusal> {
         .and_then(Value::int)
         .filter(|n| (0..=255).contains(n))
         .ok_or_else(|| shape("printed defense"))?;
-    // Wrong lowering (scenario mutant): no defense entry.
-    if !crate::toggle::on("printed-defense-dropped") {
-        card.abilities.push(Ability::Enter(Box::new(Entry {
-            counters: vec![(Counter::Defense, Num::Fixed(n as i32))],
-            ..Entry::default()
-        })));
-    }
+    card.abilities.push(Ability::Enter(Box::new(Entry {
+        counters: vec![(Counter::Defense, Num::Fixed(n as i32))],
+        ..Entry::default()
+    })));
     Ok(())
 }
 

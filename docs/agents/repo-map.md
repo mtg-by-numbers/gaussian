@@ -19,7 +19,7 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `tools/bench` | Bench runner, regression gate, bench pages and charts | `tools/bench/regress.py` | live | area/bench |
 | `tools/build` | Bazel macros, the card-data repository rule and the data-listing test | `tools/build/oracle.bzl` | live | area/pipeline |
 | `tools/cards` | Links the pinned card-data release into a worktree; the card schema check | `tools/cards/fetch.sh` | live | area/front |
-| `tools/ci` | Pull request and merge group helpers: verdict, lanes, owner-ok, benched, sharding, retry, culprit report, queue verbs | `tools/ci/verdict.py` | live | area/pipeline |
+| `tools/ci` | Pull request and merge group helpers: verdict, lanes, owner-ok, benched, sharding, retry, queue verbs | `tools/ci/verdict.py` | live | area/pipeline |
 | `tools/cover` | Coverage table of every refusal per card, and queries by list or reason, at a stated commit | `tools/cover/cover.py` | live | area/front |
 | `tools/coverage` | Coverage measurement and page, mutant reports | `tools/coverage/coverage.py` | live | area/pipeline |
 | `tools/decks` | Deck substitution for decks that name uncompiled cards | `tools/decks/subs.py` | live | area/bench |

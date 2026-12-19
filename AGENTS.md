@@ -3,7 +3,7 @@
 A rules-first Magic engine suite in Rust. The design docs in [`docs/`](docs/README.md)
 are the spec: [`docs/hld/00-overview.md`](docs/hld/00-overview.md) (suite, crate
 graph, module map), [`docs/hld/00-decisions.md`](docs/hld/00-decisions.md) (D1 to
-D24; a decision beats any topic doc), [`docs/glossary.md`](docs/glossary.md) (the
+D31; a decision beats any topic doc), [`docs/glossary.md`](docs/glossary.md) (the
 only words to use). Code that disagrees with the docs is wrong, or the docs change
 first.
 
@@ -83,7 +83,7 @@ There is no merge queue (off by owner decision, D29; do not propose it). A chang
    runs all four groups, every crate's tests and every gated bench row, with no commit status; a red
    run (`gh run list --workflow gate --event schedule --branch main --limit 1`) is the orchestrator's
    first priority. A push to main runs no gate and posts no status; it starts only `pins.yml` (when the
-   diff touches the bench's inputs), `pages.yml` (the docs site), `autorebase.yml` and `image.yml` (when
+   diff touches the bench's inputs), `pages.yml` (the docs site) and `image.yml` (when
    `deploy/docker/**` changes).
 
 Every job has `timeout-minutes: 10` and ends with a `gate:` verdict line. A timeout is not a red test:
