@@ -357,7 +357,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   mana. When the source's `{T}` also makes a counted cost-free unit, the pair
   is one coupled entry of no mana cost that forfeits that unit and the
   helper's (`Coupled::push_pair`, CR 605.3a): both units, or the ability's
-  one. `potential_cells_only` hands off to the full walk when one is met
+  one. A helper counted with two or more units of one type (with or without
+  sacrificing itself) is paired by the same entry, which forfeits all of its
+  units: those units, or the ability's one. `potential_cells_only` hands off to the full walk when one is met
   and `SlotPot` marks overflowed so `without_slot` recomputes accurately.
 - **A fixed life payment counts while the seat has life to pay.** A mana
   ability whose only extra cost past `{T}` (and optional self-sacrifice or

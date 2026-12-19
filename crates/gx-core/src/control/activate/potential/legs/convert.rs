@@ -15,6 +15,10 @@
 //! that word too (CR 605.3a: one `{T}` pays one ability): the pair is then one
 //! coupled entry ([`Coupled::push_pair`](crate::mana::Coupled::push_pair)) that
 //! trades the source's word and the helper's unit for the ability's unit.
+//!
+//! A helper counted with two or more units of one key (`{T}: add {B}{B}`, or
+//! the same with a sacrifice of itself) is paired the same way, by a coupled
+//! entry that forfeits all of them: its units, or the ability's one.
 
 use gx_prog::spell::leg;
 use gx_state::event::mana as unit;
@@ -25,7 +29,7 @@ use gx_view::derive::View;
 
 use super::super::alts::REST;
 use super::super::coupled::tap_free_word;
-use super::super::slot::{self, SlotMana};
+use super::super::slot::{self, MultiShape, SlotMana};
 use super::super::{Ctx, GameStore, StepError, mana_mask};
 use super::{Budget, Pools, STARVED, has_tap_leg, set_bit};
 use crate::control::activate::bar::Lost;
@@ -92,10 +96,11 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(())
 }
 
-/// Taps one helper of `cands` for the ability `mask` of `slot`. The helper
-/// whose unit `s` holds most copies of goes first: the other copies still make
-/// that type, where a lone unit's type is gone (CR 601.2g, 605.1a). Slot order
-/// breaks ties and is the fallback.
+/// Taps one helper of `cands` for the ability `mask` of `slot`. The one-unit
+/// helper whose unit `s` holds most copies of goes first: the other copies
+/// still make that type, where a lone unit's type is gone (CR 601.2g, 605.1a).
+/// Slot order breaks ties and is the fallback; a helper of several units,
+/// which takes them all, comes last.
 fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -112,16 +117,16 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     let mut most = 0;
     for c in bits(cands) {
-        if let Some(own) = single(cx, seat, c)? {
+        if let Some((own, 1)) = single(cx, seat, c)? {
             most = most.max(copies(s, own));
         }
     }
-    for first in [true, false] {
+    for pass in 0..3 {
         for c in bits(cands) {
-            let Some(own) = single(cx, seat, c)? else {
+            let Some((own, units)) = single(cx, seat, c)? else {
                 continue;
             };
-            if first && copies(s, own) != most {
+            if (pass == 2) != (units > 1) || pass == 0 && copies(s, own) != most {
                 continue;
             }
             let mut made = Supply::of([0; unit::CELLS]);
@@ -132,7 +137,7 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(other) = only_unit(&made) else {
                 return Ok(());
             };
-            match put(s, (own, other), plain, &mut cx.env.mana_approx) {
+            match put(s, ((own, units), other), plain, &mut cx.env.mana_approx) {
                 None => continue,
                 Some(true) => set_bit(&mut budget.pools.get_or_insert(Pools::EMPTY).tapped, c),
                 Some(false) => {}
@@ -143,13 +148,13 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Trades the helper's unit `own` for the ability's unit `other` in `s`, the
-/// source's counted cost-free word `plain` forfeited with it (CR 605.3a):
-/// `Some(true)` when the helper is spent, `Some(false)` when `s` keeps both
-/// units and the pairing stops, `None` when `s` lacks `own`.
+/// Trades the helper's `units` units of `own` for the ability's unit `other`
+/// in `s`, the source's counted cost-free word `plain` forfeited with them
+/// (CR 605.3a): `Some(true)` when the helper is spent, `Some(false)` when `s`
+/// keeps both sides and the pairing stops, `None` when `s` lacks `own`.
 fn put(
     s: &mut Supply,
-    (own, other): (Unit, Unit),
+    ((own, units), other): ((Unit, u8), Unit),
     plain: Option<u32>,
     approx: &mut u32,
 ) -> Option<bool> {
@@ -157,8 +162,10 @@ fn put(
         either(s, other, other);
         return Some(true);
     }
+    // Several units: only an entry that forfeits them all is exact (CR 118.10).
+    let plain = plain.or((units > 1).then_some(0));
     if let Some(fw) = plain {
-        let ok = s.coupled.push_pair(word(other), fw, word(own));
+        let ok = s.coupled.push_pair(word(other), fw, words(own, units));
         // No room: both units stay, the ability's left out.
         *approx = approx.saturating_add(u32::from(!ok));
         return Some(ok);
@@ -191,24 +198,35 @@ fn copies(s: &Supply, (key, mask): Unit) -> u32 {
 type Unit = (u16, u8);
 
 /// `u` as one mana word: a cell word, or a [`flex_word`] of one unit.
-fn word((key, mask): Unit) -> u32 {
+fn word(u: Unit) -> u32 {
+    words(u, 1)
+}
+
+/// `n` units of `u` as one mana word; a flexible unit is only ever one.
+fn words((key, mask): Unit, n: u8) -> u32 {
     if mask == 0 {
-        unit::word(key, 1)
+        unit::word(key, n)
     } else {
         flex_word(key, mask, 1)
     }
 }
 
-/// The one unit source `c` was counted with; `None` for none, or for a shape
-/// this does not take out.
+/// The units source `c` was counted with: one unit, or two or more of one
+/// key in the cells, with their number; `None` for none, or for a shape this
+/// does not take out.
 fn single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     c: u16,
-) -> Result<Option<Unit>, StepError> {
+) -> Result<Option<(Unit, u8)>, StepError> {
     Ok(match slot::slot_mana(cx, seat, c, u128::MAX)? {
-        SlotMana::SingleFixed { key } => Some((key, 0)),
-        SlotMana::SingleFlex { key, mask } => Some((key, mask)),
+        SlotMana::SingleFixed { key } => Some(((key, 0), 1)),
+        SlotMana::SingleFlex { key, mask } => Some(((key, mask), 1)),
+        SlotMana::Multi(MultiShape::Cells { key, amount })
+            if !gx_state::mutant::on("multi-unit-helper-unpaired") =>
+        {
+            Some(((key, 0), amount))
+        }
         SlotMana::None | SlotMana::Multi(_) => None,
     })
 }
