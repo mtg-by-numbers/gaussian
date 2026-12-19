@@ -73,6 +73,30 @@ fn up_to(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     }
 }
 
+/// `word`: the spell's last target continues the word of the one before it, so
+/// it differs from that word's earlier targets (CR 601.2c, 115.3).
+fn word(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    match d.targets.len().checked_sub(1) {
+        Some(i) if d.last == Owner::Spell && (1..8).contains(&i) => {
+            d.up_to |= 1 << (8 + i);
+            Ok(())
+        }
+        _ => err(c.line, "word follows a spell's second or later target"),
+    }
+}
+
+/// `x-count`: the spell's last target is a place of a word of exactly X
+/// targets, X announced at 601.2b (CR 601.2c, 107.3a).
+fn x_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    match d.targets.len().checked_sub(1) {
+        Some(i) if d.last == Owner::Spell && i < 8 => {
+            d.counts |= 1 << i | 1 << (8 + i);
+            Ok(())
+        }
+        _ => err(c.line, "x-count follows a spell's target"),
+    }
+}
+
 fn where_(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
     if d.last != Owner::Spell {
         return ability::where_(c, d);
@@ -169,6 +193,16 @@ pub const WORDS: &[Word] = &[
         name: "up-to",
         parse: up_to,
         help: "up-to: the spell's last target may be left unchosen (CR 601.2c)",
+    },
+    Word {
+        name: "word",
+        parse: word,
+        help: "word: the spell's last target continues the word before it (CR 601.2c)",
+    },
+    Word {
+        name: "x-count",
+        parse: x_count,
+        help: "x-count: the spell's last target is a place of a word of X (CR 107.3a)",
     },
     Word {
         name: "where",

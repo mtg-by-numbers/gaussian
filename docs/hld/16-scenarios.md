@@ -324,7 +324,10 @@ at 601.2b and read by `ctx.x` at resolution), `modes N` (one of N modes
 announced first; with `modes-pick MIN MAX` from MIN to MAX of them, each once,
 and with `surcharge MANA` that cost more for each mode past the first, CR 700.2,
 702.120a; `modes-chosen-by another`: another player chooses them, the caster picking which when there are several, CR 700.2e), `divide N` (N divided among its targets, at least one each) and
-`up-to` after a `target` (that target may be left unchosen, CR 601.2c).
+`up-to` after a `target` (that target may be left unchosen, CR 601.2c); `word` after a
+later `target` makes it a further place of the word before it (a place differs from the word's earlier
+ones, and an unchosen place leaves the rest unchosen), and `x-count` after a `target` makes it a
+place of a word of exactly the announced X (CR 107.3a).
 
 `activated ACOST "ASM"` gives any def an activated ability, in printed order:
 its mana cost, `{T}`, its effect, and one constant `kI` per `adds MANA` (a mana
@@ -932,7 +935,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
   under it at an `[expect]` fact, on cases that play real cards.
 
 <details>
-<summary>Templates, 12 rows</summary>
+<summary>Templates, 13 rows</summary>
 
 | Template | CR | Cards | Facts | Wrong engine |
 |---|---|---|---|---|
@@ -948,6 +951,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 | `that-player` | 603.2 | permanents with a step, cast or zone-change trigger acting on `"that player"` | triggering seat's life or hand changes, the other three seats untouched | `EventSubjectPlayerUnfilled` |
 | `repl-order` | 616.1, 616.1e, 616.1f, 614.5 | none: damage by a spell with 2 or 3 of multiply 2, add 1 and 2, prevent 1 and 2; life gain or life loss with 2 or 3 of multiply 2 and 3, add 1 and 2 (no prevent) | `decision` for the affected seat before each pick, then `life` of every seat | `ReplaceChoiceIgnored`, `DeciderIsActive`, `PreventAmountWhole` |
 | `layer-order` | 613.1, 613.4b, 613.4c, 613.4d, 613.7 | none: a green 2/2 artifact creature with vigilance under 2 to 4 of a static set 1/3, a spell's set 5/1, a static +2/+1, two +1/+1 counters, a static switch, a static add-enchantment, a spell's set-creature, a spell's flying, a static lose-all, a static set-red and a spell's add-blue, in an arrival order | `power`, `toughness`, three `has-type` / `not-type`, two `has-keyword` / `not-keyword`, `colour` | `SetPtLate`, `SwitchEarly`, `StaticSizeIgnored`, `PumpToughnessDropped`, `PlusCountersUnread`, `EffectsFirst`, `EffectsLast`, `SetStaticFirst`, `TypeAddDropped`, `TypeSetAdds`, `ColourAddReplaces`, `LoseAllDropped` |
+| `pick-bounds` | 101.3, 608.2d, 609.3, 601.2c, 107.3a | none: 1/1 creatures picked by a resolving spell's pick list of 0 to 1, 1, 0 to 2, 1 to 2, 2 or any number, chosen by its controller or its target opponent, or by a cast's target word of up to one, up to two or exactly X = 2; 0, 1, the minimum less one, the minimum, the maximum and one more candidates; two or four seats; every number of picks the bounds allow | `decision` before each pick, `offered` / `not-offered` for each candidate, a decoy and `done`, then `decision priority`, `tapped` / `untapped` | `UpToDoneNotOffered`, `TargetCountDoneEarly`, `PickOfferedAgain`, `PickDoneEarly` |
 
 </details>
 
@@ -969,6 +973,13 @@ when its source enters, a spell's effect when it resolves, CR 613.7a and 613.7b)
 depends on another (613.8 is not modelled), and no order leaves the creature with toughness below 1. It
 takes every case of two effects, every case of the power and toughness effects alone, and of the rest
 the cases whose name's FNV-1a hash is 0 mod 64: 429 cases.
+
+`pick-bounds` gets its facts from the bounds clamped to the candidates (CR 609.3, 101.3: as many as
+possible, never more than the maximum): a pick is asked while fewer than the clamped maximum are made,
+`done` is offered once the clamped minimum is, and a picked permanent is not offered again. It takes
+every case, 168. Six fail on the engine, a finding listed in its test: a cast's "up to" target word
+with no candidate left for its next place still asks, with `done` the only answer, where a trigger's
+word skips it.
 
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an

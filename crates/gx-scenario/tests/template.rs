@@ -238,6 +238,7 @@ use gx_scenario::template::expand::{self, Bindings};
 use gx_scenario::template::face::{Corpus, Face};
 use gx_scenario::template::interact;
 use gx_scenario::template::layers;
+use gx_scenario::template::picks;
 use gx_scenario::template::pool;
 use std::sync::OnceLock;
 
@@ -288,7 +289,7 @@ fn pick_respects_the_caps_and_is_the_same_twice() {
 #[test]
 fn two_expansions_of_every_template_give_the_same_bytes() {
     let names: Vec<&str> = SPECS.iter().map(|s| s.name).collect();
-    for want in "block-matrix short-pool sacrifice-cost x-symbols lifelink-once crewed-size flashback-exile untap-lock borrowed-permanent that-player repl-order layer-order".split(' ') {
+    for want in "block-matrix short-pool sacrifice-cost x-symbols lifelink-once crewed-size flashback-exile untap-lock borrowed-permanent that-player repl-order layer-order pick-bounds".split(' ') {
         assert!(names.contains(&want), "missing template {want:?} in {names:?}");
     }
     let Some(corpus) = corpus() else { return };
@@ -307,7 +308,7 @@ fn each_template_passes_clean_and_fails_under_its_wrong_engine() {
     let hybrid: Vec<&str> =
         corpus.faces.iter().filter(|f| pool::hybrid(f)).map(|f| f.oracle_id.as_str()).collect();
     // The interaction templates read no card and have their own tests below.
-    for spec in SPECS.iter().filter(|s| !matches!(s.name, "repl-order" | "layer-order")) {
+    for spec in SPECS.iter().filter(|s| !matches!(s.name, "repl-order" | "layer-order" | "pick-bounds")) {
         let cases = (spec.expand)(corpus).cases;
         let clean = gx_scenario::template::run_cases(&cases[..3], &pin, Mutation::None);
         assert!(clean.iter().all(|v| *v == Verdict::Pass), "{}: {clean:?}", spec.name);
@@ -436,5 +437,70 @@ fn each_layer_order_wrong_engine_fails_an_expected_fact_and_misfits_nothing() {
         assert!(found > 0, "{wrong:?}: every case still passes");
         let misfits = verdicts.iter().filter(|v| matches!(v, Verdict::Misfit(_))).count();
         assert_eq!(misfits, 0, "{wrong:?}: misfits");
+    }
+}
+
+// The `pick-bounds` family reads no card either.
+
+#[test]
+fn the_pick_formula_agrees_with_hand_worked_values() {
+    use picks::{ANY, clamp, step};
+    // Worked from CR 609.3 and 101.3 by hand: as many as possible, up to the maximum.
+    assert_eq!(clamp(2, 2, 1), (1, 1), "exactly two of one: the one");
+    assert_eq!(clamp(1, 2, 0), (0, 0), "nothing to pick: nothing asked");
+    assert_eq!(clamp(0, ANY, 3), (0, 3), "any number of three: up to three");
+    assert_eq!(step(1, 2, 3, 0), Some(false), "one to two of three: no done before a pick");
+    assert_eq!(step(1, 2, 3, 1), Some(true), "after one pick: done, or a second");
+    assert_eq!(step(1, 2, 3, 2), None, "two picked: the maximum, nothing more asked");
+    assert_eq!(step(2, 2, 1, 1), None, "the only candidate picked: nothing left");
+    assert_eq!(step(0, 1, 0, 0), None, "no candidate: no pick asked");
+}
+
+#[test]
+fn the_pick_bounds_family_is_the_same_twice_and_within_the_cap() {
+    let a = picks::cases();
+    assert_eq!(a, picks::cases());
+    assert!(a.len() > 150 && a.len() <= expand::CAP, "{} cases", a.len());
+    let mut names: Vec<&str> = a.iter().map(|c| c.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), a.len(), "a name is used twice");
+}
+
+/// The cases the engine fails on a rule fact: a cast's "up to" target word with no candidate
+/// left for its next place still asks, with `done` its only answer (the trigger path skips it).
+const PICK_FINDINGS: [&str; 6] = [
+    "tpl-pick-bounds-target-up1-n0-k0-s2",
+    "tpl-pick-bounds-target-up1-n0-k0-s4",
+    "tpl-pick-bounds-target-up2-n0-k0-s2",
+    "tpl-pick-bounds-target-up2-n0-k0-s4",
+    "tpl-pick-bounds-target-up2-n1-k1-s2",
+    "tpl-pick-bounds-target-up2-n1-k1-s4",
+];
+
+#[test]
+fn every_pick_bounds_case_passes_but_the_known_findings() {
+    let cases = picks::cases();
+    let verdicts = gx_scenario::template::run_cases(&cases, &pin(), Mutation::None);
+    for (c, v) in cases.iter().zip(&verdicts) {
+        if PICK_FINDINGS.contains(&c.name.as_str()) {
+            assert!(matches!(v, Verdict::Finding(_)), "{} now passes: drop it from the list", c.name);
+        } else {
+            assert_eq!(*v, Verdict::Pass, "{}", c.name);
+        }
+    }
+}
+
+#[test]
+fn each_pick_bounds_wrong_engine_fails_an_expected_fact() {
+    let spec = SPECS.iter().find(|s| s.name == "pick-bounds").expect("spec");
+    assert_eq!(spec.wrong.len(), 4);
+    let cases: Vec<Case> =
+        picks::cases().into_iter().filter(|c| !PICK_FINDINGS.contains(&c.name.as_str())).collect();
+    for &wrong in spec.wrong {
+        let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
+        let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
+        eprintln!("pick-bounds under {wrong:?}: {found} of {} cases fail a fact", cases.len());
+        assert!(found > 0, "{wrong:?}: every case still passes");
     }
 }

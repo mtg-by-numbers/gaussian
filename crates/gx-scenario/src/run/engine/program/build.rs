@@ -82,6 +82,7 @@ impl ScenarioProgram {
             modes: d.modes,
             divide: d.divide,
             up_to: d.up_to,
+            counts: d.counts,
             abilities,
             regs: regs_of(d.does.as_deref()),
             layout: faces::layout(&d.faces, mutation),

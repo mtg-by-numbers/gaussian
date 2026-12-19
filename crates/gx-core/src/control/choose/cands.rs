@@ -81,14 +81,26 @@ pub(super) fn open_marked<G: EmitStore>(
     seat: u8,
     i: usize,
 ) -> bool {
-    let member = if k == kind::LIBRARY {
+    marked(g, v, at, k, seat, i) && !picked_slot(g, at, i)
+}
+
+/// Whether slot `i` is in the candidate set of the frame at `at`, picked or not.
+#[inline(always)]
+pub(super) fn marked<G: EmitStore>(
+    g: &mut G,
+    v: &View<'_>,
+    at: usize,
+    k: u8,
+    seat: u8,
+    i: usize,
+) -> bool {
+    if k == kind::LIBRARY {
         library::member(g, at, seat, i)
     } else if k == kind::SET {
         set::member(g, at, i)
     } else {
         object::member(g, v, at, seat, i)
-    };
-    member && !picked_slot(g, at, i)
+    }
 }
 
 /// [`open`] or [`open_marked`] by the kind, for a single slot.
