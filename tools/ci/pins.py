@@ -83,6 +83,8 @@ GENERATED = (
     "README.md",
     "docs/hld/16-scenarios.md",
     "docs/hld/19-analytics.md",
+    "docs/quickstart.md",
+    "docs/hld/02-ir-program-filters.md",
 )
 
 

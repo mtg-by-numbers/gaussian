@@ -1,9 +1,10 @@
 # Analytics: the build's measures over time
 
-What gaussian measures on every merge to main, and how each measure moved. The target is
-rule coverage: the [CR ledger](hld/16-scenarios.md) leads, and card counts measure reach. The
-data is [`analytics.json`](hld/spec/analytics.json), one row per commit; the design is
-[analytics](hld/19-analytics.md).
+A frozen history of what gaussian measured per commit until the snapshots stopped (the latest row is
+below); nothing re-measures it on a merge. The current daily counts are the evidence section of
+[compliance](compliance.md). The target is rule coverage: the [CR ledger](hld/16-scenarios.md)
+leads, and card counts measure reach. The data is [`analytics.json`](hld/spec/analytics.json), one
+row per commit; the design is [analytics](hld/19-analytics.md).
 
 Latest row: commit `56138f5`, 2026-12-01 11:03; 156 rows of history since `23ab2a7`.
 

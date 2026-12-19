@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 import sys
@@ -42,10 +43,26 @@ class Bound(unittest.TestCase):
     def test_the_committed_pages_match_the_newest_row(self):
         self.assertEqual(bn.problems(), [])
 
-    def test_the_values_hold_the_newest_row(self):
+    def test_the_values_hold_the_newest_evidence_row(self):
         vals = bn.values()
-        self.assertEqual(vals["row.commit"], json.load(open(bn.ANALYTICS))["rows"][-1]["commit"][:12])
+        ev = json.load(open(bn.EVIDENCE))["rows"][-1]
+        self.assertEqual(vals["row.commit"], ev["commit"][:12])
+        self.assertEqual(vals["ledger.ids"], ev["ledger"]["ids"])
+        self.assertEqual(vals["ledger.follows"], ev["ledger"]["proven"])
+        self.assertEqual(vals["census.cards"], ev["census"]["cards"])
         self.assertIn("ledger.follows", vals)
+
+    def test_a_row_over_three_days_old_fails_and_a_fresh_one_passes(self):
+        today = datetime.date(2026, 12, 19)
+        msgs = bn.age_problems({"date": "2026-12-01T10:00:00-07:00"}, today)
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("18 days old", msgs[0])
+        self.assertEqual(bn.age_problems({"date": "2026-12-16T10:00:00-07:00"}, today), [])
+        self.assertEqual(len(bn.age_problems({"date": "2026-12-15"}, today)), 1)
+        self.assertEqual(len(bn.age_problems({}, today)), 1)
+
+    def test_the_committed_evidence_row_is_fresh_at_head(self):
+        self.assertEqual(bn.age_problems(), [])
 
 
 if __name__ == "__main__":

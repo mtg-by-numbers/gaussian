@@ -2266,7 +2266,7 @@ plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-14. Status at 
 </details>
 
 Cards whose first refusal is a filter reason, `cargo test --release -p gx-compile --test tests -- --exact census::census_ratchet`
-over <!--num census.cards-->31,593<!--/num--> pool cards, measured at 826b0570e with release
+over <!--num census.cards-->32,722<!--/num--> pool cards, measured at 826b0570e with release
 `faces-oracle-20261126100203-s240-g0.22.0-r4` (32,722 cards, 22,155 lowered, 21,453 compiled):
 `engine:filter number` 39, `engine:counter filter site` 13, `engine:static controls where reads` 9,
 `engine:filter same object` 9 (atom 3, site 6), `engine:static filter zone` 7 and `engine:static yard filter` 7.
