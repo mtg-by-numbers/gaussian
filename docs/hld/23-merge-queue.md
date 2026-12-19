@@ -15,16 +15,69 @@ owner.
    crate's tests, every gated bench row) runs on main's head. A red run is the
    orchestrator's first priority.
 
-Open pull requests are capped at 15. Terms: [glossary](../glossary.md#landing). The
+Open pull requests are capped at 15. Landing does not live in this repository alone: the next
+section says what this repository does and what operator tooling does. Terms: [glossary](../glossary.md#landing). The
 10-minute cap on every job and the gate's groups are unchanged
 ([The gate in groups](#the-gate-in-groups)).
+
+## Who lands a change: this repository and the operator tooling
+
+This repository checks a change; it does not land one. A clean clone with the self-hosted
+runners attached produces a `pr` status and nothing more: no workflow, script or setting in
+the tree merges a pull request. The acts below are done by the operator's tooling (a private
+repository), under the operator's authority, and a reader of the tree cannot see their code.
+
+<details>
+<summary>Full numbers: who does each act, 8 rows</summary>
+
+| Act | Done by | In this repository |
+|---|---|---|
+| Run `static`, `lint` and the crates' tests, one status `pr` | `gate.yml` on a self-hosted runner (never a fork) | yes: `tools/gate.sh`, `tools/ci/verdict.py` |
+| Judge protected paths, lanes, ratchets, bench tolerance and drift | the gate's steps, run from the base commit's copy | yes (`tools/ci/`, `tools/static/`, `tools/bench/regress.py`) |
+| **Merge** a green pull request (every 60 s) | the sweeper | no |
+| Measure a benched pull request and add `benched=true` | the sweeper's bench step | only the report step `benched.py` |
+| Dispatch the backstop gate on main every 2 hours | the operator's daemon (`gh workflow run gate --ref main`) | the cron in `gate.yml` is best effort: it fired 23 times in about 130 slots in the week of the 12-19 audit |
+| Freeze merging and revert on a red main | the sweeper and the orchestrator | no |
+| Refuse a push over the size cap (750 lines, 750 per file) | a pre-push hook outside the tree (#2687); `tools/orch/preflight.sh` checks the file cap | partly |
+| Hold the owner's `owner-ok` | the repository owner; the label is read, its setter is not (the code-owner team does not exist yet) | the check only |
+
+</details>
+
+So "every 2 hours" and "the sweeper merges" are properties of the operator's setup, not of
+the repository. What a contributor sees on a pull request: one `pr` status; open to merge took a median of 15
+minutes in the week of the audit; green merges it within about a minute, or after the sweeper measured the
+bench when the diff touches a benched path; red because main moved gets `gh pr update-branch`,
+not a re-run; no human review is requested or enforced; a fork gets no check. Anyone who runs
+the gate elsewhere needs the runner image, the card-data release (`tools/cards/fetch.sh`) and
+their own merger.
+
+### Crossed pull requests: the contract the sweeper owes
+
+Two pull requests that are green alone and red together recurred four times (#3806, #4721,
+#5155, #5635); on 12-12 main failed lint for 1 h 40 min before a full run saw it. The `pr`
+check tests the pull request's own head, so it cannot see this. The two fixes are:
+
+1. **Update a branch that is far behind before merging it** (operator tooling). Before the
+   sweeper merges a pull request, it counts the merges on main since the head's `pr` check began;
+   when the count is more than N (proposal: 10, the median number of merges between gated
+   commits), it runs `gh pr update-branch`, waits for the new `pr` check and then merges. This
+   closes the window, costs one extra check on the stale few, and needs the merge count at
+   merge time, which only the merger has.
+2. **Run `lint` and the tests on main's head after merges** (this repository). A push-triggered
+   gate would run up to 420 times a day against jobs of up to 10 minutes; it would have to cancel
+   itself and so would rarely finish, which is the backstop's job already.
+
+The first is smaller and is the choice. It is **not implemented**: the sweeper is outside this
+repository, so this page is its specification (tracked in #6217).
+Until it is, the 2-hourly gate on main is the only net, and a `fixes-main` pull request that names
+two crossed changes is the signal that the net was needed.
 
 ## What runs where
 
 | When | Status | Runs |
 |---|---|---|
 | Pull request (non-draft, to main, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
-| Every 2 hours on main (cron `41 */2 * * *`), and by hand from main | none; the run's conclusion is the result | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts), every crate, empty base |
+| Every 2 hours on main (dispatched by the operator's daemon; the cron `41 */2 * * *` is best effort), and by hand from main | none; the run's conclusion is the result | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts), every crate, empty base |
 | Push to main | none; no gate runs | `pins.yml` (only when the push touches `crates/**`, `Cargo.lock`, `tools/cards/**`, `tools/gen/**`, `tools/bench/**`, `tools/coverage/**`, `scenarios/**`, `alloc/**` or the toolchain files), `pages.yml` (publishes the docs site), `autorebase.yml` (acts on labelled pull requests only), `image.yml` (only when `deploy/docker/**` changes) |
 
 A draft, a stacked pull request (its base is not main) and a fork run nothing. A new push
@@ -127,7 +180,10 @@ crate's `gx_tests(census_data = [...])`),
 `static-fixtures` (each hard and ratchet check fails its fixture), `bench-regress` (the `bench`
 group, in full-mode runs only: `tools/bench/regress.py` counts the gated bench rows under
 Callgrind and fails a row over its tolerance against `docs/hld/spec/bench-baseline.json`;
-one-sided; the baseline is owner-review only, `--refresh` writes a new one; `gate.mode = "report"`
+one-sided; the baseline is owner-review only, `--refresh` writes a new one; a row also fails as
+`DRIFTED` when it is more than `drift_pct` (3.0) over its count in the fixed
+`docs/hld/spec/bench-drift-reference.json`, which only the owner moves (`--set-reference`), so
+small re-pins cannot add up past the limit; `gate.mode = "report"`
 passes while the baseline is stale; without valgrind it skips locally, never in CI).
 
 **Scheduled report (`report.yml`).** Every 3 hours on main, `tools/static/report.sh` runs four
