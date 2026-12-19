@@ -207,7 +207,7 @@ The gated rows move in both directions: the profile is chosen for whole games, s
 **Question it answers.** End-to-end instruction counts, regression gating, board-scaling slopes, hardware counter sweeps, layout sizes, start-up breakdown, and whole-game real-card profiling tailored to gaussian's binaries and schemas.
 
 <details>
-<summary>Full table: gaussian profiling and bench tools, 10 rows</summary>
+<summary>Full table: gaussian profiling and bench tools, 9 rows</summary>
 
 | Tool | Status | Question it answers | Command | Quiet machine? |
 |---|---|---|---|---|

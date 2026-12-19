@@ -429,9 +429,10 @@ def at_a_glance(doc, ref):
          "attackers at once, dirac pays itself); gaussian's is `real_game` per posed decision times "
          f"{num(dpg)} posed decisions; every decision posed on the references"),
         ("One search sim, depth 8", "One search sim at depth 8", "instructions per simulation",
-         {"gaussian": ssv.get("gaussian"), "dirac": ssv.get("dirac"), "gorge": None}, 0,
+         {"gaussian": val("search_sim_d8_mark"), "dirac": ssv.get("dirac"), "gorge": None}, 0,
          "yes", "the same roots, actions and rollouts on the real game ([search sim](search-sim.md)); gaussian by "
-         "mark and rollback with explicit payment, dirac by fork, every decision posed; gorge not run"),
+         "mark and rollback with explicit payment (`search_sim_d8_mark`, this baseline), dirac by fork, every "
+         "decision posed; gorge not run"),
     ]
     out = ["| Question | gaussian | dirac | gorge | Comparable? |", "|---|---:|---:|---:|---|"]
     for i, (q, _, _, v, nd, cmp, _) in enumerate(table):
@@ -958,6 +959,10 @@ def fold_tables(lines, keep_open=5, head=""):
     return out
 
 
+# Under this ratio a "1.0x" hides the difference, so ratio_words prints it as a percentage.
+NEAR = 1.1
+
+
 def ratio_words(g, others, better="fewer"):
     """'1.2x fewer than dirac, 10x fewer than gorge' style phrases for gaussian against each engine."""
     parts = []
@@ -967,9 +972,11 @@ def ratio_words(g, others, better="fewer"):
         if g == v:
             parts.append(f"level with {e}")
         elif g < v:
-            parts.append(f"{fmt_ratio(v / g)} {better} than {e}")
+            parts.append(f"{100 * (v - g) / v:.0f}% {better} than {e}" if v / g < NEAR else
+                         f"{fmt_ratio(v / g)} {better} than {e}")
         else:
-            parts.append(f"{fmt_ratio(g / v)} more than {e}")
+            parts.append(f"{100 * (g - v) / v:.0f}% more than {e}" if g / v < NEAR else
+                         f"{fmt_ratio(g / v)} more than {e}")
     return ", ".join(parts)
 
 
@@ -1002,10 +1009,12 @@ def render_speed(doc, ref, sim, scaling):
     rows = by_key(doc)
     glance = at_a_glance(doc, ref)
     out = ["# How fast is gaussian", "",
-           "The same work counted in machine instructions on gaussian and on the two reference engines, dirac and "
-           "gorge. Fewer is faster; every bar carries its count and its ratio to the best. "
-           f"Numbers from: gaussian commit `{doc['commit'][:10]}`, {doc.get('build', 'release profile')}; gorge and "
-           f"dirac at gorge commit `{ref['commit'][:10]}`. How they are taken: [methods and data](methods.md).", ""]
+           "What gaussian costs to run, counted so anyone can re-make it: machine instructions per unit of work, heap "
+           "allocations, search, and whole games, where fewer is faster. gaussian's counts are the bench baseline the "
+           f"pins bot measured at `{doc['commit'][:10]}` on {doc.get('date') or 'an unrecorded date'}, "
+           f"{doc.get('build', 'release profile')}, and re-measures as main moves; wall time and the other engines "
+           "are older hand-run measurements, each marked with its commit, its date and stale. How a number is taken: "
+           "[methods and data](methods.md).", ""]
     if glance is None:
         return "\n".join(out) + "\n"
     IMAGES.pop("one-search-sim-at-depth-8", None)  # the search section's charts replace it
@@ -1017,8 +1026,10 @@ def render_speed(doc, ref, sim, scaling):
     def vs(vals):
         return ratio_words(vals["gaussian"], [(e, vals[e]) for e in ("dirac", "gorge")])
     out += tiles(speed_sections.tiles_items(rows, v, vs, dpg, ref, ratio_words, short_num, num))
-    out += ["", glance["verdict"] + " Every dirac and gorge figure is not reproducible from this repository "
+    out += ["", glance["verdict"] + f" Every dirac and gorge figure was taken at gorge `{ref['commit'][:10]}` on "
+            f"{notes.REFERENCE_TAKEN}, is stale against today's gaussian and is not reproducible from this repository "
             "([why](methods.md#method-and-sources)).", ""]
+    out += speed_sections.measure_table(doc, rows, ref, num, short_num)
 
     def method(summary, lines):
         return ["<details>", f"<summary>{summary}</summary>", ""] + lines + ["", "</details>", ""]
@@ -1061,7 +1072,7 @@ def render_speed(doc, ref, sim, scaling):
     out += method("How it is measured: the same game on three engines", [
         glance["why"]["One real game, same decks"][:1].upper() + glance["why"]["One real game, same decks"][1:] + "."])
     # 4. how the number has moved from baseline to baseline
-    out += speed_sections.history_section(speed_sections.history(doc, ref, HISTORY, load), image)
+    out += speed_sections.history_section(speed_sections.history(doc, ref, HISTORY, load), image, doc)
     # 5. where the instructions go
     out += speed_sections.symbols_section(doc, image)
     # 6. scaling
@@ -1070,8 +1081,10 @@ def render_speed(doc, ref, sim, scaling):
         dpf = scaling_page.fit_of(scaling, "dirac", "perms", "pass")
         out += ["## How does cost grow with the board?", "",
                 f"**A pass on gaussian grows by {num(pf['slope'], 1)} instructions per added permanent, dirac's by "
-                f"{num(dpf['slope'], 1)}: on today's code the gap widens with the board.** The growth is bookkeeping "
-                "that runs though nothing changed; the [scaling sweep](methods.md#scaling-with-the-board) names it.", ""]
+                f"{num(dpf['slope'], 1)}, measured at `{str(scaling['commits']['gaussian'])[:10]}`: the gap widened "
+                "with the board.** Stale: the sweep was last run on " + notes.REFERENCE_TAKEN + ", before most of the "
+                "gated rows' fall above. The growth is bookkeeping that runs though nothing changed; the "
+                "[scaling sweep](methods.md#scaling-with-the-board) names it and re-runs it (`tools/bench/scale.py`).", ""]
         out += scaling_page.axis_chart(scaling, image, "perms", "pass") + [""]
         out += method("How it is measured: one axis swept from a fixed base", [
             f"Each axis is swept on its own from a base of {scaling['base']['seats']} seats and "
@@ -1080,10 +1093,12 @@ def render_speed(doc, ref, sim, scaling):
             "[methods and data](methods.md#scaling-with-the-board)."])
     # the full table
     out += ["## Every engine-to-engine number", "",
-            "Eight questions, each number with its ratio to the best of the three.", "",
+            "Eight questions, each number with its ratio to the best of the three. gaussian's column is this "
+            f"baseline; dirac's and gorge's were taken at gorge `{ref['commit'][:10]}` on {notes.REFERENCE_TAKEN} and "
+            "are stale.", "",
             "<details>", "<summary>Full numbers: eight questions on three engines, and why each is or is not like for like</summary>", ""]
     out += glance["table"]
-    out += ["", "</details>", "", "## Not like for like", "",
+    out += ["", "</details>", ""] + notes.PARTNER_B.splitlines() + ["", "## Not like for like", "",
             "The rows above compare the same work, with these differences:", ""] + NOT_LIKE
     out += [""] + speed_sections.remake_section()
     out += ["## More", "",
@@ -1093,6 +1108,9 @@ def render_speed(doc, ref, sim, scaling):
             "the measurement rules.",
             "- [Commander games](commander-games.md): one four-seat table of the committed M1 lists, phase by phase and "
             "symbol by symbol, generated by `tools/bench/cmdr_profile.py`.",
+            f"- [Games on real hardware]({notes.WALL['report']}): the {notes.WALL['date']} wall-clock run of four "
+            "engines, every row and how it was taken.",
+            "- [Policy cost](../policy-cost.md): what each bot policy costs per decision.",
             "- [14 speed and allocation](../hld/14-speed-alloc.md): why speed is counted in instructions."]
     return relink("\n".join(fold_tables(out))) + "\n"
 

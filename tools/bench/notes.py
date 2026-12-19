@@ -136,14 +136,20 @@ cycle, and the last rows of `events.log`.
 
 ## Cadence and budgets
 
-The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) in the merge queue, not in the
-pull request set, and skips when the diff touches nothing the bench builds: it measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
+The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) on main's two-hourly
+full gate, not in the pull request set; a pull request that touches a path the bench reads carries the label
+`benched=true` after its author has run `tools/gate.sh --group bench` on the head.
+
+`bench-regress` measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
 row is more than its tolerance over the committed baseline (mode `{mode}`, tolerance {tolerance}% on
 every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: {rows}).
-It is one-sided: a row that got cheaper passes with no baseline edit, so pages and baseline move only
-on a refresh (`python3 tools/bench/refresh.py`, owner-approved), which re-measures the whole suite and
-re-makes every page. The main-only `report` workflow runs the full suite and prints its comparison
-against the baseline ([14](../hld/14-speed-alloc.md#regression-gate)).
+It is one-sided: a row that got cheaper passes with no baseline edit.
+
+The `pins` workflow re-measures the
+whole suite once main has changed a path the bench builds and the baseline is at least four hours old, and
+rewrites the baseline, the pages and history.json in its own pull request (a row over tolerance keeps its
+old pin and waits for the owner). `python3 tools/bench/refresh.py` re-makes everything at one commit by
+hand ([14](../hld/14-speed-alloc.md#regression-gate)).
 '''
 
 # The number audit of the bench pages and articles: how each number is kept. Figures that moved are
@@ -174,3 +180,36 @@ How each number is kept:
 | the fixed game's decision counts (posed decisions by kind) | carried in `bench-search-sim.json`; the refresh re-counts its common decisions and fails if they moved |
 | the history rows of earlier baselines | dated records of their own commits; rows before #283 ran cargo's default release settings and are marked |
 '''
+
+# The measurements no bot re-takes, each with its commit and date. The reference engines' rows, dirac's halves
+# of the search sim and of the scaling sweep, and gaussian's halves of those two were last assembled on this
+# date (bench-reference.json, bench-search-sim.json and bench-scaling.json, all in af508f8c9a).
+REFERENCE_TAKEN = "2026-11-30"
+# The wall-clock head-to-head (docs/reports/wall-clock-2026-12-02.md): hand-run once on a quiet 32-core box.
+WALL = {"date": "2026-12-02", "gaussian": "bc2e185226", "partner_b": "bf480c7c26",
+        "report": "../reports/wall-clock-2026-12-02.md"}
+WALL_NOW = ("140.5 four-seat Commander games a second on one worker, measured at `51f894bb35` (2026-12-04, "
+            "[scaling to 32 cores](../reports/scaling-32.md)); a two-seat game in 698 us on one core, measured at "
+            "`bc2e185226`, against partner B's 9,432 us, measured at `bf480c7c26`")
+WALL_REMAKE = ("to measure on a quiet box: `cargo run --release -p gx-bench --bin play -- runs/m1-soak.toml` at two "
+               "seed ranges, timed; the two-seat run is `perf-compare.sh run` as the "
+               "[runbook](../../tools/xengine/runbook.md) sets it up")
+
+# "How does gaussian compare with partner B?": partner B is the third-party Rust engine of tools/xengine/third-party.
+# Every number is copied from the dated report above; none is re-measured.
+PARTNER_B = r"""## How does gaussian compare with partner B?
+
+**On pair 1 gaussian played a two-seat game in 698 us on one core against partner B's 9,432 us: 13.5x faster, measured at `bc2e185226` and `bf480c7c26` on 2026-12-02.** Stale: both engines have changed since, and no run has re-taken it.
+
+Partner B is a third-party rules engine written in Rust, built unmodified from its public source with a small adapter ([`tools/xengine/third-party`](../../tools/xengine/third-party/README.md)). The one timed head-to-head played 40-card mono-colour decks of cards every compared engine supports, two seats, on a quiet 32-core box ([the report](../reports/wall-clock-2026-12-02.md)). Pair 2 orders them the same: 652 us against 11,110 us, measured at the same commits.
+
+| Pair 1, one core unless stated | gaussian, fat LTO, measured at `bc2e185226` | partner B, fat LTO (bracketed: its own release profile), measured at `bf480c7c26` |
+|---|---:|---:|
+| Wall time per game | 698 us | 9,432 us (9,950 us) |
+| Instructions per game, hardware counter | 7.2M | 83.8M (88.1M) |
+| Instructions per cycle | 2.83 | 2.44 (2.43) |
+| Games per second, 32 cores at once | 15,604 | 2,989 (2,867) |
+| Peak memory | 371 MB | 77 MB (79 MB) |
+
+Not like for like: each engine shuffles its own way, so the same seed deals different games (turns per game agree, at about 13); a decision means different things on each engine, so the table is per game; gaussian's peak memory is its whole card release, read at start-up. Re-take it on the quarantine box with `tools/xengine/third-party/headtohead.sh` ([quarantine-box flow](../../tools/xengine/README.md)), which also counts Callgrind instructions and the copy, fork and undo costs.
+"""
