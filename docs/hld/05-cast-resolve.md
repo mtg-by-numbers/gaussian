@@ -336,6 +336,13 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   acyclic), `bar.lost` half 0 is excluded, and `SlotPot` marks overflowed.
   The flexible-mana flag counts cost-free abilities only, so a sacrificing
   source with one ability per colour is still read as flexible alternatives.
+  A "sacrifice this" ability without `{T}` is read after the source's other
+  abilities (`potential::slot::scan`): when one of those taps the source and
+  none sacrifices it (and the source has no ability with a mana cost), it
+  counts on top of them as a source of its own, tapped first and then
+  sacrificed (CR 605.3a, 602.2, 701.21a); `slot_mana` reports both shares
+  together, so a convoke tap gives up the tap and the sacrifice. Otherwise it
+  is one more alternative.
 - **Tap-untapped and graveyard-exile mana abilities count.** A mana ability
   whose cost past `{T}` taps untapped permanents you control
   (`leg::TAP_UNTAPPED`, CR 605.1a, 601.2g, 602.2b, 118.3, 118.10) or exiles
