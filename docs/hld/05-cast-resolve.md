@@ -426,6 +426,19 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   (`shares`), or one whose unit is not found in the cells, still walks. One
   priority list so reads the book in sources plus abilities, not their product
   (`crates/gx-core/tests/mana_walks_scaling.rs`).
+- **An activation's cost leg keeps its permanents out of the mana.** A
+  sacrifice, return, exile or counters leg is paid after the mana (CR 602.2b,
+  601.2h, 118.3), so once the potential less its barred sources pays, the
+  listing keeps a set of the leg's candidates in the first half of a `Lost` set
+  and walks again (`afford::kept`). Their mana abilities that take them away,
+  and other sources' sacrifice legs, cannot have them, but their `{T}` mana
+  still counts. A candidate with no such mana ability that no leg of the full
+  walk looked at is kept with no walk. Keeping every other candidate is one
+  walk. When that walk does not pay, the sets of the size the leg still needs
+  are searched. This is the twin of the cast's required-sacrifice check
+  (#6241). Two candidates that each make the other's mana, or an outlet's only
+  creature, no longer list an activation no payment completes
+  (`crates/gx-core/tests/activation_kept_mana.rs`).
 - **A choice is several abilities.** "Add one mana of any one of these
   types" compiles to one mana ability per type, W U B R G then C order,
   each with the source ability's cost and the 605.1a bit (CR 106.1,

@@ -26,6 +26,7 @@ use gx_state::zone::{self, status};
 use gx_view::act_sets;
 use gx_view::derive::{Buffer, ViewId};
 
+mod kept;
 mod less;
 
 /// One listing's cached potential: stack only, filled in place on first use so
@@ -301,40 +302,66 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // The energy the ability's own cost takes is not there for a mana
     // ability to pay (CR 118.10, 107.14): its supply is walked without it.
     let energy = super::potential::spend(ab).1;
+    let barred = (reserved, lost.as_ref(), outer, energy);
+    let pays = |s: &Supply| mana::pays(s, &t, admit);
+    let ok = pays_less(
+        cx,
+        (seat, &t, admit),
+        (pot, met, af.exact),
+        barred,
+        af.plain.as_mut(),
+    )?;
+    // A permanent the cost leg takes is no mana for it too (CR 601.2h, 118.3).
+    match costs::kept_leg(ab).filter(|_| ok) {
+        Some(l) => kept::pays(
+            cx,
+            (seat, slot, ab),
+            (l, t.iter().map(|&p| usize::from(p)).sum()),
+            barred,
+            (met, af.barrable.as_ref()),
+            &pays,
+        ),
+        None => Ok(ok),
+    }
+}
+
+/// [`pays_with_admit`]'s answer from the potential less what `barred` keeps out:
+/// read off the full `pot` where that is exact, else walked.
+fn pays_less<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, t, admit): (u8, &gx_prog::spell::Pips, u128),
+    (pot, met, exact): (&Supply, &Met, bool),
+    (reserved, lost, outer, energy): kept::Barred<'_>,
+    plain: Option<&mut super::plain::Memo>,
+) -> Result<bool, StepError> {
     // Engine point (CR 118.10): wrong, the walk sees the whole count.
     if energy > 0 && !gx_state::mutant::on("energy-ability-not-reserved") {
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
         try_potential_into_without_life(
             cx,
             seat,
-            ([reserved, None], lost.as_ref(), outer),
+            ([reserved, None], lost, outer),
             (0, energy),
-            (&mut s, None, af.plain.as_mut()),
+            (&mut s, None, plain),
         )?;
-        return Ok(mana::pays(&s, &t, admit));
+        return Ok(mana::pays(&s, t, admit));
     }
     if reserved.is_some() || lost.is_some() {
         // Is there another supply without these sources? `known` tells from `pot`
         // where the walk less them is the same one, a built-short `pot` too.
-        if let Some(ok) = less::known(
-            cx,
-            seat,
-            (reserved, lost.as_ref()),
-            (pot, met, af.exact),
-            |s| mana::pays(s, &t, admit),
-        )? {
+        if let Some(ok) = less::known(cx, seat, (reserved, lost), (pot, met, exact), |s| {
+            mana::pays(s, t, admit)
+        })? {
             return Ok(ok);
         }
         let mut s = Supply::of([0; gx_state::event::mana::CELLS]);
-        less::walk_less(cx, seat, ([reserved, None], lost.as_ref(), outer), &mut s)?;
-        return Ok(mana::pays(&s, &t, admit));
+        less::walk_less(cx, seat, ([reserved, None], lost, outer), &mut s)?;
+        return Ok(mana::pays(&s, t, admit));
     }
     // Nothing barred: an exact `pot` already answered above, a built-short one
     // answers now, or a walk for this payment when its life went to other mana.
     let short = met.life_short;
-    Ok(af.exact
-        || mana::pays(pot, &t, admit)
-        || (short && super::pays_for_life(cx, seat, &t, admit)?))
+    Ok(exact || mana::pays(pot, t, admit) || (short && super::pays_for_life(cx, seat, t, admit)?))
 }
 
 /// Whether `ab`'s mana total is lowered by the permanents its activator

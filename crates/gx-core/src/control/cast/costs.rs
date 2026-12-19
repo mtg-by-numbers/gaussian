@@ -364,7 +364,7 @@ fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Candidates a tap pick lists past which the mana guard is not applied.
-pub(super) const GUARD_MAX: usize = 32;
+pub(in crate::control) const GUARD_MAX: usize = 32;
 
 /// Whether the mana that remains without the permanents in `skip` pays the
 /// locked total (CR 601.2g, 601.2h): a permanent tapped as a cost cannot also
@@ -384,14 +384,14 @@ fn keeps_mana<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Most permanents an alternative cost taps that the mana test follows; a leg
 /// that taps more is tested one pick at a time.
-pub(super) const TAP_SET_MAX: usize = 4;
+pub(in crate::control) const TAP_SET_MAX: usize = 4;
 
 /// Whether some set of `k` of `slots`, besides `fixed` when given (itself left
 /// out of the choice), makes `pays` hold for the whole set (CR 601.2g, 601.2h):
 /// the permanents a cost taps are tapped together, so each test is of the set,
 /// not of one tap. The first set that pays ends the search. `k` plus the
 /// `fixed` slot is at most [`TAP_SET_MAX`].
-pub(super) fn some_set<E>(
+pub(in crate::control) fn some_set<E>(
     slots: &[u16],
     fixed: Option<u16>,
     k: usize,
