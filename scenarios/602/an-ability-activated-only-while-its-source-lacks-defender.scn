@@ -1,0 +1,54 @@
+# Two activation conditions on one real card's own state (CR 602.5b, 702.3a,
+# 105.2): its second ability needs the card to lack defender, so it is offered
+# only after the first ability removes defender; its third needs the card to
+# be blue and is usable once, so it is offered only after the second turns
+# the card blue, and not again after one use.
+scenario an-ability-activated-only-while-its-source-lacks-defender
+cites 602.1b 602.5
+source cr-rule 602.5b
+seats 2
+format duel
+tag activate restriction oracle keyword
+def "Surge Wall" oracle 864d9db7-34ca-4440-8d6d-096f9eddedd4
+
+[setup]
+card p1 battlefield "Surge Wall" as @wall
+mana p1 {U}{U}{U}{U}{U}{U}{12}
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @wall 0
+not-offered activate @wall 1
+not-offered activate @wall 2
+
+[actions]
+p1 activate @wall ability 0
+p1 pass
+p2 pass
+
+# Defender is gone: the second is offered; the card is still colourless.
+[expect]
+offered activate @wall 1
+not-offered activate @wall 2
+
+[actions]
+p1 activate @wall ability 1
+p1 pass
+p2 pass
+
+# Blue now: the third is offered, once.
+[expect]
+power @wall 5
+offered activate @wall 2
+
+[actions]
+p1 activate @wall ability 2
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 3
+not-offered activate @wall 2

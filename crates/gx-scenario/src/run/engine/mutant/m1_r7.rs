@@ -48,7 +48,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SourceMatchesIgnored,
         &["602.5"],
-        &["an-ability-activated-only-if-its-source-has-power-four"],
+        &[
+            "an-ability-activated-only-if-its-source-has-power-four",
+            "an-ability-activated-only-with-counters-on-its-source",
+            "a-real-mana-ability-needs-oil-counters-on-its-source",
+            "an-ability-activated-only-while-its-source-is-in-combat",
+            "an-ability-activated-only-while-its-source-lacks-defender",
+        ],
     ),
     (
         M::ActHistoryIgnored,

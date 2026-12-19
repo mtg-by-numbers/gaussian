@@ -17,7 +17,8 @@
 //! every card in the activator's own graveyard or hand, at least or exactly a
 //! constant, is [`ActCond::CardsIn`]. Anything else refuses `shape:activation
 //! limits`. "Activate only if this is a creature" (`ObjectMatches` of the
-//! source) is [`ActCond::SourceMatches`] over the same testable leaves. A
+//! source) is [`ActCond::SourceMatches`] over the same testable leaves, and
+//! also its own counters, its attacking or blocking and a keyword it lacks. A
 //! this-turn tally against a constant ("only if a creature died this turn",
 //! "only if you gained life this turn") is [`ActCond::TurnHistory`], for the
 //! tallies the engine keeps; an event it keeps none for (a spell cast) refuses.
@@ -253,9 +254,26 @@ fn source_matches(a: &Value) -> Result<ActCond, Refusal> {
     if kind(me) != Some("Source") || me.get("args").is_some_and(|x| !x.is_null()) {
         return Err(shape("activation limits"));
     }
-    Ok(ActCond::SourceMatches(counted(filter(field(
-        a, "filter",
-    ))?)?))
+    Ok(ActCond::SourceMatches(counted_with(
+        filter(field(a, "filter"))?,
+        source_leaf,
+    )?))
+}
+
+/// The leaves the source's own test reads beyond a count's (CR 602.5b): a
+/// constant number of its counters of one kind (CR 122.1), whether it is
+/// attacking or blocking (CR 506.4), or a keyword it lacks (CR 702.1).
+fn source_leaf(x: &Filter) -> bool {
+    match x {
+        Filter::Counters {
+            value: Num::Fixed(_),
+            ..
+        }
+        | Filter::Attacking
+        | Filter::Blocking => true,
+        Filter::Not(inner) => matches!(**inner, Filter::Keyword(_)),
+        _ => false,
+    }
 }
 
 /// The `Compare` shape: `CountObjects(Zone{.., Permanent, Shared Battlefield})
@@ -417,6 +435,11 @@ fn cards_in(left: &Value, cmp: Cmp, v: i32) -> Option<Result<ActCond, Refusal>> 
 /// negation, "nonbasic") or a fixed power test, joined
 /// by `AllOf` or `AnyOf` (anything else the leg could not test).
 pub(super) fn counted(f: Filter) -> Result<Filter, Refusal> {
+    counted_with(f, |_| false)
+}
+
+/// [`counted`], also taking the leaves `extra` accepts.
+fn counted_with(f: Filter, extra: fn(&Filter) -> bool) -> Result<Filter, Refusal> {
     let f = match f {
         Filter::AllOf(v) => {
             let mut kept: Vec<Filter> = v
@@ -430,12 +453,13 @@ pub(super) fn counted(f: Filter) -> Result<Filter, Refusal> {
         }
         other => other,
     };
-    only_testable(&f)?;
+    only_testable(&f, extra)?;
     Ok(f)
 }
 
-/// Whether `f` holds only the leaves the `REQUIRES_CONTROL` and `REDUCE_IF` legs test.
-fn only_testable(f: &Filter) -> Result<(), Refusal> {
+/// Whether `f` holds only the leaves the `REQUIRES_CONTROL` and `REDUCE_IF`
+/// legs test, or those `extra` accepts.
+fn only_testable(f: &Filter, extra: fn(&Filter) -> bool) -> Result<(), Refusal> {
     /// The leaves the leg tests; "another" is the source-exclusion atom
     /// (CR 109.2), which the leg's filter carries.
     fn leaf(x: &Filter) -> bool {
@@ -468,13 +492,13 @@ fn only_testable(f: &Filter) -> Result<(), Refusal> {
     match f {
         Filter::AllOf(v) | Filter::AnyOf(v) if !v.is_empty() => {
             for x in v {
-                if !leaf(x) {
-                    only_testable(x)?;
+                if !leaf(x) && !extra(x) {
+                    only_testable(x, extra)?;
                 }
             }
             Ok(())
         }
-        x if leaf(x) => Ok(()),
+        x if leaf(x) || extra(x) => Ok(()),
         _ => Err(shape("activation limits")),
     }
 }

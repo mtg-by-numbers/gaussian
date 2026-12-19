@@ -286,7 +286,7 @@ fn a_source_condition_lowers_to_its_filter() {
     );
 }
 
-/// Another object, or a leaf the leg does not test (a state, a counter),
+/// Another object, or a leaf the leg does not test (tapped, not attacking),
 /// keeps the refusal by name.
 #[test]
 fn a_source_condition_over_another_object_or_an_untested_leaf_refuses() {
@@ -296,7 +296,10 @@ fn a_source_condition_over_another_object_or_an_untested_leaf_refuses() {
     for c in [
         matches_cond(attached, creature),
         matches_cond(r#"{"kind":"Source"}"#, tapped),
-        matches_cond(r#"{"kind":"Source"}"#, r#"{"kind":"Attacking"}"#),
+        matches_cond(
+            r#"{"kind":"Source"}"#,
+            r#"{"kind":"Not","args":{"kind":"Attacking"}}"#,
+        ),
     ] {
         assert_eq!(
             lower(&c).err().as_deref(),
@@ -304,6 +307,49 @@ fn a_source_condition_over_another_object_or_an_untested_leaf_refuses() {
             "{c}"
         );
     }
+}
+
+/// CR 602.5b, 122.1, 506.4, 702.1: the source's own counters of a kind
+/// against a constant, its being attacking or blocking, and a keyword it
+/// lacks are leaves the source test reads.
+#[test]
+fn a_source_condition_on_counters_combat_or_a_missing_keyword_lowers() {
+    use gx_front::ir::keyword::Keyword;
+    let src = r#"{"kind":"Source"}"#;
+    let bricks = r#"{"kind":"Counters","args":{"comparison":"GreaterOrEqual","kind":{"Named":"BrickCounter"},"value":{"kind":"Constant","args":3}}}"#;
+    assert!(matches!(
+        limits(&matches_cond(src, bricks)).cond,
+        Some(ActCond::SourceMatches(Filter::Counters {
+            cmp: Cmp::Ge,
+            value: Value::Fixed(3),
+            ..
+        }))
+    ));
+    let combat = r#"{"kind":"AnyOf","args":[{"kind":"Attacking"},{"kind":"Blocking"}]}"#;
+    assert_eq!(
+        limits(&matches_cond(src, combat)).cond,
+        Some(ActCond::SourceMatches(Filter::AnyOf(vec![
+            Filter::Attacking,
+            Filter::Blocking
+        ])))
+    );
+    let no_defender = r#"{"kind":"Not","args":{"kind":"HasKeyword","args":{"kind":"Defender"}}}"#;
+    assert_eq!(
+        limits(&matches_cond(src, no_defender)).cond,
+        Some(ActCond::SourceMatches(Filter::Not(Box::new(
+            Filter::Keyword(Keyword::Defender)
+        ))))
+    );
+}
+
+/// The source's own leaves stay its own: a count of attacking permanents
+/// the activator controls still refuses by name.
+#[test]
+fn a_count_of_attacking_permanents_still_refuses() {
+    assert_eq!(
+        lower(&controls_where(r#"{"kind":"Attacking"}"#)).err().as_deref(),
+        Some("shape:activation limits")
+    );
 }
 
 /// A `Compare` of an `EventHistory` `event` (measure `Occurrences`, this
