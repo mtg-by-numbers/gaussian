@@ -46,7 +46,7 @@ fn load_runs_before(
         if first < next || len == 0 || first + len > k {
             return Err(StepError::BadFrame(frame.at()));
         }
-        let set = frame.set(at + RUN_SET, o.sets)?;
+        let set = frame.run_set(at + RUN_SET, o.sets)?;
         for (u, s) in union.iter_mut().zip(set.iter()) {
             *u |= *s;
         }

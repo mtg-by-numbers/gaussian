@@ -50,7 +50,9 @@ impl Exec<'_> {
                     src = self.ctx_of(Ctx::Source);
                 }
                 let n = amount(get!(c)).min(0xFF_FFFF);
-                if n == 0 {
+                // Engine point (CR 614.7a): 0 damage is proposed, so a
+                // replacement that adds to it has an event to replace.
+                if n == 0 && !gx_state::mutant::on("zero-damage-proposed") {
                     return Ok(None); // CR 120.8: 0 damage is not dealt
                 }
                 self.deal_damage(g, [src, to, n], op == Opcode::DealDamageUnpreventable, pc)?;

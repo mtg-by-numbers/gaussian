@@ -75,6 +75,16 @@ impl<'a> Frame<'a> {
         Ok(repl_index::from_bytes(self.slice(off, nbytes)?))
     }
 
+    /// A waiting run's applied set at `off` (CR 614.5, 616.1f). Engine point
+    /// (CR 614.5): it loads empty, so a replacement applies again to an event
+    /// it already modified.
+    pub(super) fn run_set(&self, off: usize, nbytes: usize) -> Result<Bits, StepError> {
+        if gx_state::mutant::on("loaded-runs-lose-applied-sets") {
+            return Ok(repl_index::EMPTY);
+        }
+        self.set(off, nbytes)
+    }
+
     /// `n` consecutive 2-byte little-endian payload words starting at `off`.
     pub(super) fn words(&self, off: usize, n: usize) -> Result<&'a [[u8; 2]], StepError> {
         let len = n.checked_mul(2).ok_or(StepError::BadFrame(self.at))?;
@@ -130,7 +140,7 @@ fn load_runs(
         if first < next || len == 0 || first + len > k {
             return Err(StepError::BadFrame(frame.at()));
         }
-        let set = frame.set(at + RUN_SET, o.sets)?;
+        let set = frame.run_set(at + RUN_SET, o.sets)?;
         for i in first..first + len {
             rows.set_applied(i, set)
                 .map_err(|_| StepError::BadFrame(frame.at()))?;

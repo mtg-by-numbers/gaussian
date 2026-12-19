@@ -276,6 +276,10 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
     if kind == K::SetFace && ev.cause == gx_state::event::emit::face_change::MELD {
         return EMPTY;
     }
+    // Engine point (CR 614.11): a draw that finds no card meets no replacement.
+    if gx_state::mutant::on("cardless-draw-unreplaced") && kind == K::Draw && ev.a == 0 {
+        return EMPTY;
+    }
     let q = if matches!(kind, K::ZoneMove) {
         let q = zone_class_of(g, ev);
         if idx.zq() & (1 << q as u16) == 0 {

@@ -334,7 +334,7 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
             "Life",
         ),
         (
-            M::AppliedSetsDropped,
+            M::by_name("LoadedRunsLoseAppliedSets").expect("engine point"),
             "616/three-draw-replacements-apply-once-each.scn",
             "Life",
         ),

@@ -7,7 +7,6 @@
 ActivationTimeTriggersAreLost CastTimeTriggersAreLost ActivationTimeTriggersAreLost: triggers put on stack by an activation are popped; CastTimeTriggersAreLost: triggers put on stack by a cast are popped
 AdventureInsetTakesMainTypes InsetSpellKeepsCardFace AdventureInsetTakesMainTypes: compile gives the inset the main face types; InsetSpellKeepsCardFace: inset spell on the stack reads face 0
 AirbendOnlyExiles AirbentPaysManaCost AirbendOnlyExiles: the compile only exiles the permanent and gives no permission; AirbentPaysManaCost: the engine lists the cast at the card's own mana cost
-AppliedSetsDropped ChildrenStartUnapplied AppliedSetsDropped: applied sets of waiting runs cleared after a decision; ChildrenStartUnapplied: new child rows start with an empty applied set
 AscendAtNine BlessingToEverySeat AscendAtNine: blessing at nine permanents; BlessingToEverySeat: blessing designated to every seat
 AttackWatchCountsAny ConditionIgnored AttackWatchCountsAny: attack tally counts every attacker, filter ignored; ConditionIgnored: held permission never asks its condition
 BattleCryInstancesRedundant OnlyFirstInstanceTriggers BattleCryInstancesRedundant: program build keeps only the first trigger row; OnlyFirstInstanceTriggers: trigger index skips every trigger after the first
@@ -15,10 +14,12 @@ BeforeAtkOpenInDeclareStep BeforeAtkZero BeforeAtkOpenInDeclareStep: the before-
 BeforeBlkZero CombatWindowOpensInMain1 BeforeBlkZero: the before-blockers window stays open when zero blockers are declared; CombatWindowOpensInMain1: the during-combat window also opens in the first main phase
 BoastAttackGateDropped BoastOnceEachTurnDropped BoastAttackGateDropped: attacked-this-turn condition dropped; BoastOnceEachTurnDropped: once-each-turn limit dropped
 BrawlNoCommanderRule BrawlNoPlaneswalker BrawlNoCommanderRule: Brawl has no commander rule; BrawlNoPlaneswalker: Brawl commander cannot be a planeswalker
+CardlessDrawUnreplaced EmptyDrawNotProposed CardlessDrawUnreplaced: a draw that finds no card is proposed but no replacement hears it; EmptyDrawNotProposed: a draw from an empty library is never proposed
 CaseSolveSkipped SolvedDesignationDropped CaseSolveSkipped: solve trigger resolves to nothing; SolvedDesignationDropped: solve event emitted, solved bit cleared
 CastPassesPriority ResolvePassesPriority CastPassesPriority: seat passes priority at once after a cast; ResolvePassesPriority: seat passes priority again after a resolution
 CastSpellNotANewSource OwnCastStackRowUnlisted CastSpellNotANewSource: new spell is not a trigger source; OwnCastStackRowUnlisted: spell lists no own cast row
 CastTargetsDropped CastTargetsNegated CastTargetsDropped: cast trigger drops its target test; CastTargetsNegated: cast trigger target test inverted
+ChildrenStartUnapplied LoadedRunsLoseAppliedSets ChildrenStartUnapplied: new child rows start with an empty applied set; LoadedRunsLoseAppliedSets: the runs a choice suspended load with empty applied sets
 ClashCasterDecides ClashControllerFirst ClashCasterDecides: caster chooses for every seat; ClashControllerFirst: each seat chooses, caster first
 ClashEveryone ClashOpponentNotChosen ClashEveryone: every player clashes, none chosen; ClashOpponentNotChosen: the clash is with the first other seat, not the caster's pick
 CloakHasNoWard CloakNoWard CloakHasNoWard: core cloaks with the manifest profile; CloakNoWard: test program maps cloak profile to a plain face
@@ -37,6 +38,7 @@ CumulativeUpkeepPaysOnce PayScaleIgnored CumulativeUpkeepPaysOnce: front lowerin
 DamageEventPlayerIsSource DamageTriggersNeverListed DamageEventPlayerIsSource: damage event player read as the source; DamageTriggersNeverListed: damage triggers never listed in the index
 DamageSourceReadsRecipient OpponentPreventionIgnored DamageSourceReadsRecipient: the source filter judges what the damage hits; OpponentPreventionIgnored: the prevention is not there at all
 DeathReadsGraveyardCard DeathReadsOwner DeathReadsGraveyardCard: death read as the graveyard card; DeathReadsOwner: death counted for the owner
+DroppedStepStillRuns SkipIgnored DroppedStepStillRuns: the skip drops the step's beginning, but the step frame runs the step anyway; SkipIgnored: skip effects are no replacement sources
 EchoAskedNotRecorded EchoDueIgnored EchoAskedNotRecorded: asked fact cleared; EchoDueIgnored: due test dropped
 EmblemNoneMade EmblemToNextSeat EmblemNoneMade: routine makes no emblem; EmblemToNextSeat: emblem goes to the next seat
 EmptiesPersisted PersistingWordsPlain EmptiesPersisted: the pool empties a persisting unit at a step end; PersistingWordsPlain: the compile gives the production plain words

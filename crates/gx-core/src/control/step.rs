@@ -263,7 +263,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let fl = cx.read(at + FLAGS, 1) as u8;
     if fl & flag::PROPOSED != 0 {
         cx.set(at + FLAGS, 1, (fl & !flag::PROPOSED) as u64)?;
-        return began(cx, f, step);
+        return began(cx, f, (step, false));
     }
     match f.pc {
         pc::BEGIN => return begin(cx, f, step),
@@ -308,7 +308,7 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let a = active(cx.g);
     let ev = Event::new(K::StepBegin, 0).with_seat(a).with_c(step as u32);
     match propose_one(cx, f.at, ev)? {
-        Proposed::Done(_) => return began(cx, f, step),
+        Proposed::Done(n) => return began(cx, f, (step, n > 0)),
         Proposed::Suspended => {
             let at = f.at as usize + FLAGS;
             let fl = cx.read(at, 1) as u8;
@@ -324,10 +324,14 @@ fn begin<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn began<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-    step: u8,
+    (step, emitted): (u8, bool),
 ) -> Result<Flow, StepError> {
     let was = cx.read(f.at as usize + STEP_NO, 1) as u8;
-    if cx.g.regions().turn_plan.step_no == was {
+    // Engine points (CR 614.10, 614.10b): a step whose beginning a skip dropped
+    // still runs; the action a skip put in its place begins the step.
+    let runs = gx_state::mutant::on("dropped-step-still-runs")
+        || (emitted && gx_state::mutant::on("instead-action-begins-skipped-step"));
+    if cx.g.regions().turn_plan.step_no == was && !runs {
         return skipped(cx, f);
     }
     // F27 (b): the rest end on the next entry, through [`flag::PROPOSED`].

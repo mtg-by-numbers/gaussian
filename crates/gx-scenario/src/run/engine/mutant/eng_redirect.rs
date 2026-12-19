@@ -14,8 +14,8 @@ group! {
     DepartedSourceStillHit,
     /// The redirect leaves the applied set, so it applies again to the same
     /// row (CR 614.5). Its scenario cites 614.9 only: it asks no choice, so the
-    /// rule-wide `AppliedSetsDropped`, which clears the sets at a choice, cannot
-    /// break it.
+    /// `LoadedRunsLoseAppliedSets` point, which empties the sets of the runs a
+    /// choice suspended, cannot break it.
     RedirectAppliesTwice,
     /// A shield that redirects "to you" reads "you" as the controller of the
     /// object the shield protects, not of the effect that made it (CR 614.9).
