@@ -75,7 +75,7 @@ fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
                     Effect::AddManaCounted { mana, .. } => vec![*mana],
                     Effect::AddManaCountedEach { colours, .. } => colours.clone(),
                     // Prints no symbol (CR 903.4): any colour, as a choice of every colour.
-                    Effect::AddManaDifferent(_) if choices => {
+                    Effect::AddManaDifferent(_) | Effect::AddManaDifferentMore(_) if choices => {
                         vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G]
                     }
                     Effect::CreateTokens(t)

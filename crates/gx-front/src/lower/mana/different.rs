@@ -5,6 +5,7 @@ use super::super::{Refusal, shape};
 use super::FIVE;
 use crate::json::Value;
 use gx_ir::effect::Effect;
+use gx_ir::mana::ManaMore;
 
 /// CR 106.1: "`n` mana of different colours", one of each of `n` colours, no
 /// two the same. Two or three is `Effect::AddManaDifferent` (ten sets of the
@@ -34,4 +35,27 @@ pub(super) fn colours(m: &Value) -> Option<Result<Effect, Refusal>> {
         1 => arms.pop()?.pop()?,
         _ => Effect::ChooseAmong(arms),
     }))
+}
+
+/// The count of "`n` mana of different colours" `m` under a spending
+/// restriction (CR 106.1, 106.6): `Some(Ok(n))` for 2 or 3, the units of
+/// `Effect::AddManaDifferentMore`; any other count is refused
+/// `shape:mana different colours`. `None` for any other production.
+pub(super) fn count(m: &Value) -> Option<Result<u8, Refusal>> {
+    let n = m.get("DifferentColors")?;
+    Some(match n.int().and_then(|n| u8::try_from(n).ok()) {
+        Some(n @ 2..=3) => Ok(n),
+        _ => Err(shape("mana different colours")),
+    })
+}
+
+/// The restricted production `x` of the `AddMana` arguments `a`: units of
+/// different colours keep their one pick (`Effect::AddManaDifferentMore`, CR
+/// 106.1, 106.6); any other production is `Effect::AddManaMore`.
+pub(super) fn wrap(a: &Value, x: ManaMore) -> Effect {
+    if count(super::field(a, "mana")).is_some() {
+        Effect::AddManaDifferentMore(Box::new(x))
+    } else {
+        Effect::AddManaMore(Box::new(x))
+    }
 }

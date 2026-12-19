@@ -746,4 +746,7 @@ pub enum Effect {
     // #6167 (appended)
     /// `.0` mana (2 or 3), each of a colour its controller picks as the effect resolves, no two the same: "two mana of different colors" (CR 106.1, 605.3b). The picks come one after another, each among the colours not yet taken.
     AddManaDifferent(u8),
+    // SIGN: #6318 (D-LABEL append)
+    /// [`Effect::AddManaDifferent`] whose units carry a spending restriction (CR 106.1, 106.6): `mana` is 2 or 3 units of `Mana::Any`, one each, and the uses are as in an `AddManaMore`.
+    AddManaDifferentMore(Box<crate::mana::ManaMore>),
 }
