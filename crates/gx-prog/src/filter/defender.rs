@@ -205,6 +205,7 @@ impl super::Filter {
                     | super::atom::ATTACKED_THIS_TURN
                     | super::atom::DEALT_DAMAGE_THIS_TURN
                     | super::atom::ACTIVATED_THIS_TURN
+                    | super::atom::SADDLED
             )
         })
     }

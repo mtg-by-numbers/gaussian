@@ -93,3 +93,22 @@ fn atoms_share_needs_defender_report_designation_and_roundtrip_codec() {
     }
     assert!(!Filter::ANY.reads_turn_history());
 }
+
+/// CR 702.171b: `SADDLED` reads `turn_history` bit 7 (facts bit 45), not the
+/// this-turn history bits beside it, and shares their needs and codec.
+#[test]
+fn the_saddled_atom_reads_bit_7_alone() {
+    let cx = FilterCx::default();
+    let (pos, neg) = (with(atom::SADDLED, cmp::EQ), with(atom::SADDLED, cmp::NE));
+    assert_eq!(turn_history::SADDLED, 1 << 7);
+    assert!(filter::test(&pos, &cand(turn_history::SADDLED), &cx));
+    assert!(!filter::test(&pos, &cand(0x7f), &cx));
+    assert!(filter::test(&neg, &cand(0x7f), &cx));
+    assert!(!filter::test(&neg, &cand(0xff), &cx));
+    assert!(pos.reads_turn_history() && pos.reads_defender());
+    assert_eq!(pos.self_reads, facet::DESIGNATION);
+    let mut buf = [0u32; MAX_WORDS];
+    let n = pos.encode(&mut buf);
+    let dec = Filter::decode(&buf[..n]).expect("decodes");
+    assert_eq!((dec.needs, dec.atoms[0]), (pos.needs, pos.atoms[0]));
+}
