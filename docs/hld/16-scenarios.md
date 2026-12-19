@@ -989,6 +989,49 @@ word skips it.
 
 `damage-assign` gets its facts from the division rule written over its own parameters: a blocked attacker divides its damage among its blockers as its controller chooses, the last blocker taking the rest (CR 510.1c, pinned text with no damage assignment order); a trampler puts damage past its blockers only while each has lethal, counting damage already marked (702.19b), and with deathtouch lethal is 1 (702.2c). Each ask is answered with its fewest and its most legal amount. It takes every case, 206. Each ask states the range the engine lists with `offered amount LO..HI` (an ask with one legal amount is not posed), so the range is checked whole and not only through the two amounts a case answers with.
 
+##### Real-card instances of `repl-order` and `layer-order` (design, not built)
+
+The two templates above invent their effects. A real-card instance puts one printed card among the
+invented ones, so the engine is checked on a lowered card and not only on a hand-written `def`. It is
+a separate family (`repl-order-card`, `layer-order-card`) beside the corpus-free ones, which stay.
+
+- **Picking by IR.** The one place these families read the lowered card is the choice of card: the
+  matcher walks `Corpus::faces` (`template/face.rs:225`, Oracle-id order), lowers each with
+  `Index::lower_one` (`gx-front/src/lower/index.rs:232`) and keeps a card whose `card.abilities`
+  (`gx-ir/src/card.rs:66`) hold exactly one `Ability::Replacement` (`gx-ir/src/ability.rs:533`) and
+  no other replacement, whose member is one of `GainLifePlus` (`:200`), `GainLifeTimes` (`:290`),
+  `DamageMultiply` (`:215`), `DamagePlus` (`:300`) or `PreventDamageAmount` (`:266`), with the plain
+  filters (any source, each recipient). A gated member (`OnYourTurn`, `:451`; `When`, `:460`) does not
+  qualify in the first cut. For `layer-order` the matcher asks for one static member of the family's
+  kinds (set or add power and toughness, add a type, add or lose a keyword, set a colour) the same way.
+  The card then takes the place of one invented effect; the other effects, the event, and the pick
+  orders are the template's own.
+- **Deterministic.** The shape class is the member's variant and its number. Cards go through
+  `expand::pick` (`template/expand.rs:60`): classes in key order, each walked by `fnv1a` of the Oracle
+  id (`:44`), 3 supported per class, at most 500 cases. The bytes depend on the release only through
+  which ids it holds and what they lower to, so the same pin (`gx-front/src/ogram.rs:37`) gives the
+  same bytes twice. A pin bump may change the picks; its pull request re-runs `gx-template` and states
+  the new `X of Y supported passed` line.
+- **Numbers.** The lowered member only chooses the card; it gives no number. The multiplier, the
+  addend, the prevented amount and the set values are read from the card's printed record
+  (`template/face.rs`, the release's own face record), the same source every other template uses, and
+  never typed in the template. A card whose printed record the matcher cannot read a number from is
+  refused and counted, not guessed. The expected fact is the fold (`interact.rs:29`) or `eval`
+  (`layers.rs:105`) over those printed numbers, written from the rule; neither the lowering nor the
+  engine's result is consulted, so a wrong number in the lowering fails a fact and is not tested
+  against itself. The rule of "Templates" that a matcher never reads the lowered card for its
+  expected values stands.
+- **Names.** A scenario names a card only by Oracle id (`def "N" oracle ID`, "Oracle faces" above) and
+  its case name uses the first eight characters of the id (`template.rs:110`); no printed name,
+  no Oracle text.
+- **A release drops a picked card.** There is no pinned list of picked cards: the walk is redone on
+  every run, so a dropped id is simply not met, and the next card of its class in hash order takes
+  the place (`expand.rs:78`). A card that stays but no longer lowers, or compiles, is counted
+  `unsupported` (`face.rs:249`), not run. Neither changes any file by hand; the line's `Y` and
+  `Z` move and the bump's pull request shows it. A scenario that names an id and was tracked (a
+  generated case becomes tracked only when it finds a bug, "Templates") fails `invalid` with
+  `setup:unknown-oracle-id` (`vizier.rs:666`); the bump moves it to the class's next card in the same change.
+
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
