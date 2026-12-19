@@ -1,9 +1,9 @@
 //! `gx-compile::routine::seam::explore`: the compiled explore routine (CR
-//! 701.44a, 701.44c).
+//! 701.44a, 701.44b, 701.44c).
 //!
 //! | IR | Ops | CR |
 //! |---|---|---|
-//! | `Effect::Explore(o)`, `o` the source or a target | `GET rW, o, #CONTROLLER`; `TAKE_TOP s0, rW, #1`; `FOR_EACH_IN rC, s0, #none`; `REVEAL rC, #ALL`; `TEST rY, #land, rC`; `JUMP_IF_NOT rY, #nonland`; `MOVE rC, #HAND, #0`; `JUMP #end`; nonland: `ADD_COUNTERS o, #PLUS_ONE, #1`; `CHOOSE_MAY rY, rW`; `JUMP_IF_NOT rY, #end`; `MOVE rC, #GRAVEYARD, #0`; `JUMP #end`; none: `ADD_COUNTERS o, #PLUS_ONE, #1`; end | 701.44a, 701.44c |
+//! | `Effect::Explore(o)`, `o` the source or a target | `GET rW, o, #CONTROLLER`; `TAKE_TOP s0, rW, #1`; `FOR_EACH_IN rC, s0, #none`; `REVEAL rC, #ALL`; `TEST rY, #land, rC`; `JUMP_IF_NOT rY, #nonland`; `MOVE rC, #HAND, #0`; `JUMP #end`; nonland: `ADD_COUNTERS o, #PLUS_ONE, #1`; `CHOOSE_MAY rY, rW`; `JUMP_IF_NOT rY, #end`; `MOVE rC, #GRAVEYARD, #0`; `JUMP #end`; none: `ADD_COUNTERS o, #PLUS_ONE, #1`; end: `DESIGNATE o, #DESIGNATE_EXPLORED, rW` | 701.44a, 701.44b, 701.44c |
 //! | `Effect::Explore(EventSubject)`, in a trigger body | the same, inside `routine::evmember`'s loop, the member as `o` | 603.2, 608.2h |
 //! | any other object | refused by [`super::super::guards::resolve_obj`]'s name | |
 //!
@@ -13,7 +13,8 @@
 //! permanent's last controller still reveals and decides (CR 701.44c); the
 //! counter on a gone object does nothing (CR 608.2b). An empty library
 //! reveals nothing, which is not a land: the permanent gets its counter.
-//! The loop's body leaves by a jump, so the routine goes on after it.
+//! The loop's body leaves by a jump, so the routine goes on after it. Every
+//! path ends on the `DESIGNATE` that says the permanent explored (CR 701.44b).
 //!
 //! Refusals: `look::guard`'s (a mana ability, a second library set in the
 //! body), `compile:registers`.
@@ -80,6 +81,12 @@ fn explore(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let none = t.lines.len();
     t.lines.push(format!("ADD_COUNTERS {o}, #{PLUS_ONE}, #1"));
     let end = t.lines.len();
+    // CR 701.44b: every path ends here, so the permanent has explored whatever
+    // the reveal found. Scoped wrong compile: no explore event.
+    if !crate::toggle::on("explore-not-heard") {
+        let id = gx_prog::enter::DESIGNATE_EXPLORED;
+        t.lines.push(format!("DESIGNATE {o}, #{id}, r{w}"));
+    }
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{card}, s0, #{none}");
     }

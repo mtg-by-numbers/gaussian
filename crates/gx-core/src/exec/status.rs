@@ -60,6 +60,7 @@ fn obj_act_cause(id: u8) -> Option<u8> {
     match id {
         OBJ_CONNIVED => Some(act_kind::CONNIVED),
         OBJ_CREWED => Some(act_kind::CREWED),
+        gx_prog::enter::DESIGNATE_EXPLORED => Some(act_kind::EXPLORED),
         _ => None,
     }
 }
@@ -167,7 +168,8 @@ impl Exec<'_> {
         }
     }
 
-    /// `DESIGNATE obj, OBJ_CONNIVED | OBJ_CREWED, seat` (CR 701.50f, 702.122e): stages the
+    /// `DESIGNATE obj, OBJ_CONNIVED | OBJ_CREWED | DESIGNATE_EXPLORED, seat` (CR
+    /// 701.50f, 702.122e, 701.44b): stages the
     /// `Act` of `cause`, `a` the object and `seat` its controller.
     fn stage_obj_act<G: EmitStore + ?Sized>(
         &mut self,
@@ -191,7 +193,8 @@ impl Exec<'_> {
     }
 
     /// The `DESIGNATE` ids of a seat that name an act, not a designation:
-    /// `RING_TEMPT_ACT` (CR 701.54d) and `DESIGNATE_DAY_NIGHT` (CR 732.1);
+    /// `RING_TEMPT_ACT` (CR 701.54d), `DESIGNATE_DAY_NIGHT` (CR 732.1) and
+    /// `DESIGNATE_AMASSED` (CR 701.47b);
     /// `None` for any other id.
     fn seat_act<G: EmitStore + ?Sized>(
         &mut self,
@@ -207,6 +210,13 @@ impl Exec<'_> {
                 Some(self.stage(ev, pc))
             }
             gx_prog::enter::DESIGNATE_DAY_NIGHT => Some(self.set_day_night(g, v as u8, pc)),
+            // CR 701.47b: the seat amassed, whatever the amass could do.
+            gx_prog::enter::DESIGNATE_AMASSED => {
+                let ev = Event::new(K::Act, 0)
+                    .with_seat(seat)
+                    .with_cause(act_kind::AMASSED);
+                Some(self.stage(ev, pc))
+            }
             _ => None,
         }
     }

@@ -108,6 +108,7 @@ pub fn names_one_object(event: &TriggerEvent) -> bool {
         | TriggerEvent::BecomesBlockedBy(_)
         | TriggerEvent::BecomesMonstrous(_)
         | TriggerEvent::Connives(_)
+        | TriggerEvent::Explores(_)
         | TriggerEvent::Fights(_)
         | TriggerEvent::Cast { .. }
         | TriggerEvent::CastGiven { .. } => true,
@@ -143,6 +144,7 @@ pub fn body<T>(event: &TriggerEvent, f: impl FnOnce() -> T) -> T {
             | TriggerEvent::BecomesBlockedBy(_)
             | TriggerEvent::BecomesMonstrous(_)
             | TriggerEvent::Connives(_)
+            | TriggerEvent::Explores(_)
             | TriggerEvent::Fights(_)
     ) || matches!(
         ev,

@@ -1,9 +1,9 @@
 //! `gx-compile::routine::seam::amass`: the choose-and-grow half of amass (CR
-//! 701.47a).
+//! 701.47a, 701.47b).
 //!
 //! | IR | Ops | CR |
 //! |---|---|---|
-//! | `Effect::Amass { subtype, n }` | `COUNT rN, #army`; `LE rN, rN, #1`; `JUMP_IF rN, #one`; `CHOOSE_OBJ r0, #army, ctx.controller`; `JUMP #grow`; one: `SET_OP s0, s0, #0`; `FOR_EACH_OBJ rO, #army, #grow`; `SET_ADD s0, rO, #0`; `NEXT #..`; grow: `FOR_EACH_IN rO, s0, #end`; `ADD_COUNTERS rO, #PLUS_ONE, n`; `ADD_EFFECT #part, rO, #INDEFINITE`; `NEXT #grow` | 701.47a, 608.2d |
+//! | `Effect::Amass { subtype, n }` | `COUNT rN, #army`; `LE rN, rN, #1`; `JUMP_IF rN, #one`; `CHOOSE_OBJ r0, #army, ctx.controller`; `JUMP #grow`; one: `SET_OP s0, s0, #0`; `FOR_EACH_OBJ rO, #army, #grow`; `SET_ADD s0, rO, #0`; `NEXT #..`; grow: `FOR_EACH_IN rO, s0, #end`; `ADD_COUNTERS rO, #PLUS_ONE, n`; `ADD_EFFECT #part, rO, #INDEFINITE`; `NEXT #grow`; end: `DESIGNATE ctx.controller, #DESIGNATE_AMASSED, #0` | 701.47a, 701.47b, 608.2d |
 //!
 //! `#army` is an Army creature the controller controls on the battlefield.
 //! With two or more, the controller chooses one (CR 608.2d). With one, it
@@ -13,7 +13,8 @@
 //! effect's part is `crate::effects::table_with`'s entry for this
 //! instruction, the same slot a continuous effect would take. Adding a
 //! subtype it already has changes nothing. The 0/0 token is made by the
-//! `Effect::If` the lowering puts before this instruction.
+//! `Effect::If` the lowering puts before this instruction. Every path ends on
+//! the `DESIGNATE` that says the controller amassed (CR 701.47b).
 //!
 //! A body that reads the Army it amassed (`ObjRef::Picked`) pins one more
 //! register: `LOAD rP, #0` before the count, `LOAD rP, rO` in the grow loop.
@@ -105,6 +106,12 @@ pub(in crate::routine) fn line(
     }
     t.lines.push(format!("NEXT #{grow}"));
     let end = t.lines.len();
+    // CR 701.47b: the controller amassed, Army or none. Scoped wrong compile:
+    // no amass event.
+    if !crate::toggle::on("amass-not-heard") {
+        let id = gx_prog::enter::DESIGNATE_AMASSED;
+        t.lines.push(format!("DESIGNATE ctx.controller, #{id}, #0"));
+    }
     for (at, l) in [
         (to_one, format!("JUMP_IF r{k}, #{one}")),
         (to_grow, format!("JUMP #{grow}")),

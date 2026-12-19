@@ -53,6 +53,25 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "room",
         on: |_| (On::Chapter, seat::ANY),
     },
+    // "Whenever you scry", "whenever you surveil", "whenever a creature you
+    // control explores", "whenever you amass" (CR 701.22d, 701.25d, 701.44b,
+    // 701.47b).
+    TriggerWord {
+        name: "scries",
+        on: |_| (On::Scries, seat::YOU),
+    },
+    TriggerWord {
+        name: "surveils",
+        on: |_| (On::Surveils, seat::YOU),
+    },
+    TriggerWord {
+        name: "explores",
+        on: |_| (On::Explores, seat::YOU),
+    },
+    TriggerWord {
+        name: "amasses",
+        on: |_| (On::Amasses, seat::YOU),
+    },
     // "Whenever this permanent becomes tapped" (CR 701.26a, 603.2).
     TriggerWord {
         name: "taps",

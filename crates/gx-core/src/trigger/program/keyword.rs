@@ -1,5 +1,6 @@
 //! `gx-core::trigger::program::keyword`: subject matching for keyword-action
-//! trigger events (`BecomesMonstrous`, `Connives`; CR 701.37a, 701.50b, 701.50f).
+//! trigger events (`BecomesMonstrous`, `Connives`, `Explores`; CR 701.37a, 701.50b,
+//! 701.50f, 701.44b, 701.44c).
 
 use gx_prog::spell::On;
 use gx_state::event::{EmitStore, Event, SEAT_NONE, designation};
@@ -33,6 +34,9 @@ fn seat_act_cause(on: On) -> Option<u8> {
         On::CommitsCrime => Some(act_kind::CRIME),
         On::Expend(_) => Some(act_kind::EXPEND),
         On::Dilemma => Some(act_kind::DILEMMA),
+        On::Scries => Some(act_kind::SCRIED),
+        On::Surveils => Some(act_kind::SURVEILED),
+        On::Amasses => Some(act_kind::AMASSED),
         _ => None,
     }
 }
@@ -64,7 +68,10 @@ pub(super) fn subject_chars<G: EmitStore + ?Sized>(
     if let Some(ch) = si.and_then(|si| chars::get(v, si)) {
         return Some(ch);
     }
-    if on == On::Connives && !gx_state::mutant::on("connive-trigger-needs-live-permanent") {
+    // CR 701.44c: likewise a permanent that left before it explored.
+    if matches!(on, On::Connives | On::Explores)
+        && !gx_state::mutant::on("connive-trigger-needs-live-permanent")
+    {
         return crate::act::lki::held_lki(g, None, obj);
     }
     None
