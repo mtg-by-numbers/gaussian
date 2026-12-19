@@ -42,8 +42,8 @@ pub mod upto;
 pub mod watches;
 mod windows;
 
-pub use rows::compile_row;
 pub(crate) use rows::{colour_of, deck_facts};
+pub use rows::{compile_lowered, compile_row};
 use windows::ABILITIES;
 pub use windows::{FAR, NEAR, TRIGGERS, trigger_routine, trigger_split};
 
