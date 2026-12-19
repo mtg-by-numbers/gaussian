@@ -38,7 +38,7 @@ const LEFT_AT: usize = 4;
 /// `DeclareBlocker` `flags` bit 1: entered blocking, not declared (CR 509.4).
 const ENTERED_BLOCKER: u8 = 2;
 /// `DeclareBlocker` `flags` bit 2: the attacker becomes blocked, no blocker.
-const BECOME_BLOCKED: u8 = 4;
+pub(super) const BECOME_BLOCKED: u8 = 4;
 pub(super) use combat::count::{blockers_changed, live_blocker_count};
 
 impl Exec<'_> {
@@ -63,8 +63,17 @@ impl Exec<'_> {
         let (Some(si), Some(ai)) = (live(g, o), live(g, atk)) else {
             return Ok(());
         };
-        let Some((arow, target)) = attacker_row(g, atk) else {
+        // Engine point (CR 509.4a): a creature that is not attacking is blocked too,
+        // as the first attacker.
+        let wrong = gx_state::mutant::on("non-attacker-blocked");
+        let found = attacker_row(g, atk).or_else(|| wrong.then(|| first_attacker(g)).flatten());
+        let Some((arow, target)) = found else {
             return Ok(());
+        };
+        let atk = if wrong {
+            g.regions().combatants.get(arow).map_or(atk, |c| c.obj)
+        } else {
+            atk
         };
         if already_paired(g, o, arow) {
             return Ok(());
@@ -92,7 +101,15 @@ impl Exec<'_> {
         }
         // CR 506.3e, 310.9c: attacker must be attacking blocker's controller,
         // a planeswalker that player controls, or a battle that player protects.
-        if attacked_seat(g, d, target, bf) != Some(ctl) {
+        // Engine point (CR 506.3e): a creature blocks an attacker that is not
+        // attacking its controller.
+        if attacked_seat(g, d, target, bf) != Some(ctl)
+            && !crate::control::combat::foreign_blocker_blocks()
+        {
+            return Ok(());
+        }
+        // Engine point (CR 509.4b): a creature put onto the block never blocks.
+        if gx_state::mutant::on("entered-blocker-dropped") {
             return Ok(());
         }
         let before = live_blocker_count(g, arow);
@@ -183,6 +200,18 @@ fn attacker_row<G: EmitStore>(g: &mut G, atk: u32) -> Option<(usize, u32)> {
         .iter()
         .enumerate()
         .find(|(_, c)| c.obj == atk && c.flags & combat_role::MASK == combat_role::ATTACKER)
+        .map(|(i, c)| (i, c.target))
+}
+
+/// The first attacker's combatant row and attack target (an engine point only).
+fn first_attacker<G: EmitStore>(g: &mut G) -> Option<(usize, u32)> {
+    let n = combat::n_rows(g);
+    g.regions()
+        .combatants
+        .get(..n)?
+        .iter()
+        .enumerate()
+        .find(|(_, c)| c.obj != 0 && c.flags & combat_role::MASK == combat_role::ATTACKER)
         .map(|(i, c)| (i, c.target))
 }
 

@@ -420,14 +420,41 @@ fn leaves(u: &Unit, flags: u8, active: u8, def: u8) -> bool {
     leaves_as(u.types, u.controller, flags, active, def, u.status)
 }
 
+/// Engine point (CR 506.3a): wrong, a noncreature put onto the attack attacks.
+#[inline(always)]
+pub(crate) fn noncreature_attacks() -> bool {
+    gx_state::mutant::on("noncreature-enters-attacking")
+}
+
+/// Engine point (CR 506.3b): wrong, a creature under another seat's control put
+/// onto the attack attacks.
+#[inline(always)]
+pub(crate) fn foreign_creature_attacks() -> bool {
+    gx_state::mutant::on("foreign-creature-enters-attacking")
+}
+
+/// Engine point (CR 506.3e): wrong, a creature put onto the block for another
+/// seat blocks.
+#[inline(always)]
+pub(crate) fn foreign_blocker_blocks() -> bool {
+    gx_state::mutant::on("foreign-blocker-blocks")
+}
+
 /// [`leaves`] from a combatant's types, controller and slot `status`. An
 /// attacked row of an object that is also a blocking creature (`BLOCKING`)
 /// leaves only when it is neither (CR 506.4d).
 fn leaves_as(types: u16, controller: u8, flags: u8, active: u8, def: u8, status: u16) -> bool {
     let creature = types & ty::CREATURE != 0;
     match flags & combat_role::MASK {
-        combat_role::ATTACKER => !creature || controller != active,
-        combat_role::BLOCKER => !creature || def & (1u8 << (controller & 7)) == 0,
+        // Engine points (CR 506.3a, 506.3b, 506.3e): the check keeps a noncreature
+        // attacker, a foreign attacker and a blocker of another seat.
+        combat_role::ATTACKER => {
+            (!creature && !noncreature_attacks())
+                || (controller != active && !foreign_creature_attacks())
+        }
+        combat_role::BLOCKER => {
+            !creature || (def & (1u8 << (controller & 7)) == 0 && !foreign_blocker_blocks())
+        }
         combat_role::ATTACKED => {
             let blocks =
                 creature && status & status::BLOCKING != 0 && def & (1u8 << (controller & 7)) != 0;
@@ -510,6 +537,7 @@ pub fn removals<G: EmitStore>(
                 let ctl = e.controller();
                 leaves_as(chars::types(&e), ctl, c.flags, active, def, s.status)
                     || (c.flags & combat_role::MASK == combat_role::BLOCKER
+                        && !foreign_blocker_blocks()
                         && defended(g, v, i, &mut first).is_some_and(|d| d != ctl))
             });
         if gone && let Some(slot) = out.get_mut(k) {
