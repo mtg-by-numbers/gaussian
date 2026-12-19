@@ -196,6 +196,48 @@ impl Pick {
         out.join("\n")
     }
 
+    /// The setup lines: the candidates, the decoys, the mana of an X word and the libraries.
+    fn setup(&self) -> Vec<String> {
+        let min = self.bounds.0;
+        let (own, other, card) = self.places();
+        let zone = if self.hand { "hand" } else { "battlefield" };
+        let mut setup: Vec<String> = (1..=self.n)
+            .map(|i| format!("card p{own} {zone} \"Gen Cub\" as @c{i}"))
+            .collect();
+        setup.push(format!("card p{other} {zone} \"{card}\" as @other"));
+        if self.hand {
+            // A matching card in another seat's hand is never a candidate.
+            let away = if own == 1 { 2 } else { 1 };
+            setup.push(format!("card p{away} hand \"Gen Cub\" as @elsewhere"));
+        }
+        if self.route == Route::Target && min > 0 {
+            setup.push(format!("mana p1 {}", "{C}".repeat(usize::from(min))));
+        }
+        setup.extend((1..=self.seats).map(|s| format!("card p{s} library \"Filler Card\" x 5")));
+        setup
+    }
+
+    /// The final facts: the first `k` candidates tapped or discarded, the rest and the decoy not.
+    fn facts(&self) -> Vec<String> {
+        let mut facts = vec!["decision p1 priority main1".to_string()];
+        facts.extend((1..=self.n).map(|i| {
+            let picked = i <= self.k;
+            match (self.hand, picked) {
+                (true, true) => format!("zone @c{i} graveyard"),
+                (true, false) => format!("zone @c{i} hand"),
+                (false, true) => format!("tapped @c{i}"),
+                (false, false) => format!("untapped @c{i}"),
+            }
+        }));
+        let decoy = if self.hand {
+            "zone @other hand"
+        } else {
+            "untapped @other"
+        };
+        facts.push(decoy.into());
+        facts
+    }
+
     fn case(&self) -> Case {
         let (min, max) = self.bounds;
         let (c, passes) = (self.chooser(), self.passes());
@@ -229,39 +271,8 @@ impl Pick {
         } else {
             cast = format!("{cast}\n{passes}");
         }
-        let (own, other, card) = self.places();
-        let zone = if self.hand { "hand" } else { "battlefield" };
-        let mut setup: Vec<String> = (1..=self.n)
-            .map(|i| format!("card p{own} {zone} \"Gen Cub\" as @c{i}"))
-            .collect();
-        setup.push(format!("card p{other} {zone} \"{card}\" as @other"));
-        if self.hand {
-            // A matching card in another seat's hand is never a candidate.
-            let away = if own == 1 { 2 } else { 1 };
-            setup.push(format!("card p{away} hand \"Gen Cub\" as @elsewhere"));
-        }
-        if self.route == Route::Target && min > 0 {
-            setup.push(format!("mana p1 {}", "{C}".repeat(usize::from(min))));
-        }
-        setup.extend((1..=self.seats).map(|s| format!("card p{s} library \"Filler Card\" x 5")));
-        let mut facts = vec!["decision p1 priority main1".to_string()];
-        facts.extend((1..=self.n).map(|i| {
-            let picked = i <= self.k;
-            match (self.hand, picked) {
-                (true, true) => format!("zone @c{i} graveyard"),
-                (true, false) => format!("zone @c{i} hand"),
-                (false, true) => format!("tapped @c{i}"),
-                (false, false) => format!("untapped @c{i}"),
-            }
-        }));
-        facts.push(
-            if self.hand {
-                "zone @other hand"
-            } else {
-                "untapped @other"
-            }
-            .into(),
-        );
+        let setup = self.setup();
+        let facts = self.facts();
         let (cites, source) = match (self.route, min) {
             (Route::Target, 1..) => ("601.2c 107.3a", "601.2c"),
             (Route::Target, _) => ("601.2c", "601.2c"),
