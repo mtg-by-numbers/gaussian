@@ -48,7 +48,6 @@ castable @rite
 
 [actions]
 p1 cast @rite
-p1 choose done
 
 [expect]
 zone @rite stack

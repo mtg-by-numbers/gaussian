@@ -1,8 +1,8 @@
 # Two seats. The same real sorcery (Oracle id
 # 52be3da7-1e55-44c4-88bc-fb578a635ec0): its amount is the greatest power
 # among the creatures its caster controls as it is cast, here 3 (CR 601.2d,
-# 208.1). Each target takes at least 1, so after the third target only "done"
-# is offered: no fourth creature may be chosen (CR 601.2d, 601.2c).
+# 208.1). Each target takes at least 1, so after the third target no fourth
+# is asked: the cast goes on to dividing the damage (CR 601.2d, 601.2c).
 scenario a-real-divided-damage-among-any-number-of-targets-stops-at-the-amount
 cites 601.2c
 source cr-rule 601.2c
@@ -41,6 +41,6 @@ p1 choose target @c
 
 [expect]
 decision p1 choose
-offered choose done
+not-offered choose done
 not-offered target @d
 not-offered target @brute

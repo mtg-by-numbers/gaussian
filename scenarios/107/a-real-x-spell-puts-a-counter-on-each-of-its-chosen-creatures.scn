@@ -27,7 +27,7 @@ turn p1 main1
 priority p1
 
 [actions]
-p1 cast @guard x 2 target @bear target @sentinel target done
+p1 cast @guard x 2 target @bear target @sentinel
 p1 pass
 p2 pass
 p3 pass

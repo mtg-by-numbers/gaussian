@@ -1,7 +1,7 @@
 # Four seats. A real sorcery (Oracle id df032801-fccf-4bff-aa88-d01650b6c81e,
 # {2}{B}{R}) costs 3 life for each target (CR 601.2c, 119.4). A caster at 5
-# life can pay for one target only: after the first is chosen the second is
-# not offered, only done, and the cast completes leaving 2 life.
+# life can pay for one target only: after the first is chosen no second is
+# asked, and the cast completes leaving 2 life.
 scenario a-real-per-target-life-caps-targets-at-payable-life
 cites 601.2c
 source cr-rule 601.2c
@@ -30,14 +30,7 @@ p1 cast @sweep
 p1 choose target @a
 
 [expect]
-decision p1 choose
-offered choose done
-not-offered target @b
-
-[actions]
-p1 choose done
-
-[expect]
+decision p1 priority
 zone @sweep stack
 life p1 2
 pool p1 0
