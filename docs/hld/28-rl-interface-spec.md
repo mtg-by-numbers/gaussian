@@ -111,6 +111,15 @@ bazelisk run //crates/gx-server:gx-spellbench
 {"cmd":"step","action":0}
 ```
 
+The agent role (`gx-sbagent`, `gx-server::shadow`) answers each `choose` by staging the observation into an `n4::Store` and mapping the candidates both ways. Each time it stages a board, under that stage's seed, it redeals the cards it cannot see (`shadow::stage`, `shadow::redeal::plan_seat_redeal`; on by default, `--no-belief-redeal` keeps the older uniform redeal):
+
+- **Library positions:** a known library card is pinned at its index from the top or the bottom; a known card with no position (one a search found) is scattered over the free unpinned slots; tokens and copies of spells are never taken out of the deck that is left (`#6146`).
+- **Public history:** when the environment does not mark known cards (`engine_profile.observation.known_cards`), `shadow::belief::BeliefState` follows the opponent's hand and library positions through `x_public_history_v1` events, once per seat step, and the redeal reads them (`#6172`).
+- **Hidden decklist:** with no `start.opponent_deck`, the opponent's list is drawn from a posterior over the decks of a `--deck-catalog` file (integer hypergeometric scores of the cards seen), else built from the cards seen (`BeliefState::infer_opp_deck`, `#6178`).
+- **Mana bridge:** `ShadowConfig::manual_mana_bridge` (on by default) activates the mana abilities the environment's autopay leaves out: before an `{X}` spell, so the whole budget is offered, and on a pass when doing so makes a spell in hand castable (`#6142`).
+
+The choice evaluators (`shadow::choice_eval`) read library and stack lists top first, as `gx-state::zone::segment` holds them (`#6142`, `#6173`).
+
 ### `§5` Search support
 
 Search support is native to gaussian's `Copy` store architecture ([00 overview](00-overview.md#the-store)) and completed across `#5367`, `#5368`, `#5372`, `#5375`, `#5389`, and `#5400`:

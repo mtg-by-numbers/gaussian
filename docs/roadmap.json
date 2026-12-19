@@ -204,7 +204,7 @@
           "start": "2026-12-04",
           "end": "2026-12-20",
           "state": "active",
-          "measure": "26 to 48 of 200 games excluded earlier; in the 1000-seed run at 605f78fbd no game is excluded, and gaussian reports 0, 5 and 3 unencodable decisions (fixed, heuristic, random), all after the game's first difference; the canonical mana plan reads a proved two-unit arm (#2210), unless-you-pay is posed as UNLESS (#2213), combat damage as DIVISION (#2218), trample over planeswalkers asks the excess split (#2229, CR 702.19c); the blocker walk offers BLOCK on a menace attacker only while a second blocker is possible (#2246, CR 702.111b); a divided spell's later target lists leave out earlier picks (#2233, CR 115.3)",
+          "measure": "26 to 48 of 200 games excluded earlier; in the 1000-seed run at 605f78fbd no game is excluded, and gaussian reports 0, 5 and 3 unencodable decisions (fixed, heuristic, random), all after the game's first difference; the canonical mana plan reads a proved two-unit arm (#2210), unless-you-pay is posed as UNLESS (#2213), combat damage as DIVISION (#2218), trample over planeswalkers asks the excess split (#2229, CR 702.19c); the blocker walk offers BLOCK on a menace attacker only while a second blocker is possible (#2246, CR 702.111b); a divided spell's later target lists leave out earlier picks (#2233, CR 115.3); a divided trigger or activation is posed as DIVISION (#6059, CR 603.3d), a damage step's divisions by announcing player, the active player first (#6064, CR 510.1), a free cast permission from hand as CAST (#6066), a cost that removes counters from among permanents as the pick list (#6100), optional payments on the written contract (#6098); the glue follows partner B at a pinned commit and leaves out unpayable priority options (#6109)",
           "measure_source": "the cross-engine run on main at 605f78fbd; parity.py output is not published",
           "after": [],
           "gate": "none",
@@ -231,7 +231,7 @@
           "start": "2026-12-04",
           "end": "2026-12-19",
           "state": "active",
-          "measure": "11 difference classes named on Dec 04; the class census is a tool",
+          "measure": "11 difference classes named on Dec 04; the class census is a tool; the Dec 17 lockstep wave fixed the engine where it was the wrong one: a source-of-damage pick (#6063, #6071, CR 609.7a), a trampler blocked by a banding creature (#6068, CR 702.22j), a copy's new targets (#6086, CR 707.10c), turning a disguised or morph permanent face up (#6081, CR 702.168d), a creature put onto the battlefield with no abilities (#6104, #6133, CR 614.12), becomes-the-target rows (#6107), rebound and hideaway casts as a pick (#6111), an own enters-tapped replacement as a CR 616.1e candidate (#6094); the state projection leaves out phased-out permanents (#6124, CR 702.26b)",
           "after": [
             "X-ADAPT"
           ],
@@ -408,7 +408,7 @@
           "end": "2026-12-20",
           "state": "active",
           "open": true,
-          "measure": "free opcodes, event kinds and count bits as the headroom report names them (#2816)",
+          "measure": "free opcodes, event kinds and count bits as the headroom report names them (#2816); an X-bounded target word reads its picks from a run past the eight target places: the RUN_WORD op and Program::run_word (#6165), their compile (#6169), design in #6157; next: the front spreads \"X target\" to a run word, with its cast loop, scenario and mutant (#6080)",
           "after": [],
           "gate": "none",
           "done_when": "the headroom report shows room in the opcode word, the count flags and the event kinds, and every issue on the milestone is closed"
@@ -509,7 +509,7 @@
           "end": "2026-12-12",
           "state": "done",
           "from": "{m1.blocked} cards blocked",
-          "measure": "runs in CI on the four embedded M1 lists (pull requests touching gx-bench or its dependencies and main's full gate); m1_progress also prints the four embedded M3 lists",
+          "measure": "runs in CI on the four embedded M1 lists (pull requests touching gx-bench or its dependencies and main's full gate); m1_progress also prints the four embedded M3 lists; with stand-ins the deck check runs on the stood-in list, and a list it refuses is not counted clear (#6154, CR 903.5b)",
           "after": [
             "M1-TAIL"
           ],
@@ -728,6 +728,39 @@
       ]
     },
     {
+      "name": "Card grammar and generated scenarios",
+      "rows": [
+        {
+          "id": "GRAMMAR",
+          "milestone": 11,
+          "links": {"issues": [6181, 6183]},
+          "name": "Card grammar: origin report and release diff",
+          "start": "2026-12-18",
+          "end": "2026-12-31",
+          "state": "planned",
+          "open": true,
+          "measure": "the pin is at g0.22.4 and its new spellings lower (#6166); tools/cards/origin.py prints which stage refuses each card (the grammar, a generic form, a layout, a node kind, a shape, a mechanic, the compiler) and, given an older release, the cards lost, gained and whose reading changed while they still lower (#6188); next: its test in the gate (#6181), the census run on a release that is not the pin (#6183), then the quality files fetched and a new-set rehearsal",
+          "after": [],
+          "gate": "owner approved the plan on Dec 18: grammar fixes go upstream as reports, test cases and small grammar-only pull requests; the pin reads upstream releases only",
+          "done_when": "every release is diffed before the pin moves, so a changed reading that still lowers is reviewed; the origin report's totals equal the census floors"
+        },
+        {
+          "id": "SCN-TPL",
+          "milestone": 9,
+          "links": {"issues": [6182, 6184]},
+          "name": "Interaction templates: scenarios that cross two effects",
+          "start": "2026-12-18",
+          "end": "2026-12-31",
+          "state": "planned",
+          "open": true,
+          "measure": "every template on main covers one mechanic (the scenarios design page, Templates); next: the replacement-order template, expected facts from a formula written from CR 616.1 (#6182), and the wrong engine it kills that no tracked scenario does (#6184); then layer order, real-card instances, a gap ranking and a report of machine-made wrong engines",
+          "after": [],
+          "gate": "owner approved the plan on Dec 18: the templates join the template pilot's rules and its held-out review",
+          "done_when": "each interaction family runs in the ledger, names the wrong engines it kills, and kills one that the tracked corpus does not"
+        }
+      ]
+    },
+    {
       "name": "Bots, search and nets",
       "rows": [
         {
@@ -865,8 +898,8 @@
           "name": "Int8 net, SIMD kernels, batch driver",
           "start": "2026-12-12",
           "end": "2026-12-22",
-          "state": "planned",
-          "measure": "eight briefs held",
+          "state": "active",
+          "measure": "gx-infer evaluates each built-in architecture in exact integers, each gx-simd kernel equal to its scalar twin (gxnet kit, eval-corpus --check-scalar); gx_infer::batch frames batches for an outside evaluator; mlp3 keeps its per-object embeddings in a bit-exact cache and runs the policy head only for the candidates a search asks for (#6153); next: the portability gate step and bench rows",
           "after": [
             "M1",
             "NET-IF"
@@ -881,8 +914,8 @@
           "name": "First net from heuristic and search games",
           "start": "2026-12-17",
           "end": "2026-12-26",
-          "state": "planned",
-          "measure": "no training data yet",
+          "state": "active",
+          "measure": "training runs: pair --train-record records games and gx-train fit fits each built-in architecture into a net file the model kit checks (net-howto); the mlp3 fit got sparse card-table updates and an in-place quantized refresh (#6151), batched forward and backward passes that equal the per-sample ones bit for bit (#6155, #6156) and one worker pool kept across batches (#6177); next: a net promoted by a play gate",
           "after": [
             "BOT-H",
             "NETS",
@@ -915,7 +948,7 @@
           "start": "2026-12-04",
           "end": "2026-12-29",
           "state": "active",
-          "measure": "a search seat in the server with caps, answering through a base policy outside its searched points (#2045); strength gates wait on S3",
+          "measure": "a search seat in the server with caps, answering through a base policy outside its searched points (#2045); the outside benchmark's agent seats the search with a hidden-zone redeal that pins known library positions (#6146), follows public history (#6172) and infers a hidden decklist from a catalog (#6178), and pays the mana abilities the environment leaves out (#6142); strength gates wait on S3",
           "after": [
             "S3",
             "S4",
@@ -1116,13 +1149,12 @@
         {
           "id": "DOCS",
           "milestone": 18,
-          "links": {"issues": [2403, 4976]},
           "name": "Site and this roadmap in step with main",
           "start": "2026-11-29T03:04",
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "measure": "roadmap and site in step every 6 hours; articles 15 and 16 in, then six more (search knobs, card layouts, engine interfaces, layers, filter lowering, turn history), tall and repeated figures cut and flowcharts dropped (#2097, #2141, #2151); the waves part has one Dependencies between waves graph (#2232); the cheaper-decisions article is in (#2239); the pipeline lane list takes seat branch prefixes chunk/, xe/ and bug/ into the cr lane (#2241)",
+          "measure": "design and rules pages in step with main: a rules row moves to follows only when a full ledger run reads it so (#6158); the design pages carry the card-data repin (#6166), the run word (#6157, #6165, #6169) and the shadow agent's belief redeal (#6146, #6172, #6178); this roadmap carries the card-grammar and interaction-template tracks of the plan approved on Dec 18",
           "after": [
             "F4"
           ],
