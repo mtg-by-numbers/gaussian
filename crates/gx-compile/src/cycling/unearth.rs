@@ -57,6 +57,10 @@ pub(crate) fn keyword(
     if let Keyword::Encore(m) = k {
         return crate::mech::encore::keyword(m, row, st, (ta, ea));
     }
+    // CR 702.141a: encore at a cost that is not plain mana has no printed row (#6278).
+    if let Keyword::EncoreCost(_) = k {
+        return Err("engine:encore cost".into());
+    }
     let Keyword::Unearth(m) = k else {
         return crate::mech::keyword(k.clone(), c, row, st);
     };

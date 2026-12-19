@@ -532,6 +532,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::TapPower { .. } => "engine:cost part tap power",
         CostPart::OneOf(_) => "engine:cost part one of",
         CostPart::ManaAnyNumberOfTimes(_) => "engine:cost part any amount",
+        CostPart::ManaCostOf(_) => "engine:cost part mana cost of",
         _ => "engine:cost part other",
     }
 }

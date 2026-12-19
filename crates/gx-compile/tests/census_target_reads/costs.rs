@@ -27,6 +27,7 @@ pub(super) fn cost(c: &Cost, seen: &mut Seen) {
             | CostPart::RemoveCountersFrom { filter: f, .. } => filter(f, seen),
             CostPart::PayLife(v) => value(v, seen),
             CostPart::RemoveCounters { from, .. } => obj_ref(*from, seen),
+            CostPart::ManaCostOf(r) => obj_ref(*r, seen),
             CostPart::TapUntapped { set, .. }
             | CostPart::TapPower { set, .. }
             | CostPart::TapX { set }
