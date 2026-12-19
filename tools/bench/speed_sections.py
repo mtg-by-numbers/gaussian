@@ -139,12 +139,12 @@ def measure_table(doc, rows, ref, num, short_num):
     search = WAITING if s100 is None or sim is None else (
         f"{short_num(s100)} per searched Commander decision at 100 simulations (`search_tree_cmdr_s100@4`); "
         f"{short_num(sim)} per simulation at depth 8 from a Commander root")
-    engines = (f"dirac and gorge at gorge `{str(ref['commit'])[:10]}`, {notes.REFERENCE_TAKEN}; partner B at "
-               f"`{notes.WALL['partner_b']}`, {notes.WALL['date']}; [every engine-to-engine number]"
-               "(#every-engine-to-engine-number)")
+    engines = (f"dirac and gorge at gorge `{str(ref['commit'])[:10]}`, {notes.REFERENCE_TAKEN}, {STALE}; cantrip at "
+               f"`{notes.ENGINES_AT['cantrip']}` and mtg-kernel at `{notes.ENGINES_AT['mtg-kernel']}`, {notes.ENGINES_AT['date']}, "
+               "instructions only; [every engine-to-engine number](#every-engine-to-engine-number)")
     return ["## What we measure", "",
             "Five kinds of number, each with the commit it was taken at. The pins bot re-takes the first three as "
-            "main moves; the last two were run by hand and are marked stale.", "",
+            "main moves; the last two were run by hand, and each stale one is marked.", "",
             "| Measure | Now | Taken | Re-make |", "|---|---|---|---|",
             f"| Instructions per unit of work, Callgrind | {instr} | {taken} | `python3 tools/bench/regress.py` |",
             f"| Heap allocations per unit | {allocs} | {taken} | `python3 tools/bench/run.py` (each row's `allocs`) |",
@@ -152,8 +152,8 @@ def measure_table(doc, rows, ref, num, short_num):
             f"`python3 tools/bench/run.py --only {SEARCH[0]}@{SEARCH[1]},{SIM[0]}@{SIM[1]}` |",
             f"| Wall time per game | {notes.WALL_NOW} | by hand on a quiet box; {STALE} | "
             f"{notes.WALL_REMAKE} |",
-            f"| Other engines | {engines} | by hand; {STALE} | dirac and gorge: not reproducible from this repository; "
-            "partner B: `tools/xengine/third-party/headtohead.sh` |", ""]
+            f"| Other engines | {engines} | by hand | dirac and gorge: not reproducible from this repository; cantrip: "
+            "`tools/xengine/third-party/headtohead.sh`; mtg-kernel: [how it was run](#how-does-gaussian-compare-with-cantrip-and-mtg-kernel) |", ""]
 
 
 def _sim_row(rows, depth, child, cmdr=False, auto=False):

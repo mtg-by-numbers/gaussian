@@ -1098,7 +1098,7 @@ def render_speed(doc, ref, sim, scaling):
             "are stale.", "",
             "<details>", "<summary>Full numbers: eight questions on three engines, and why each is or is not like for like</summary>", ""]
     out += glance["table"]
-    out += ["", "</details>", ""] + notes.PARTNER_B.splitlines() + ["", "## Not like for like", "",
+    out += ["", "</details>", ""] + notes.ENGINES.splitlines() + ["", "## Not like for like", "",
             "The rows above compare the same work, with these differences:", ""] + NOT_LIKE
     out += [""] + speed_sections.remake_section()
     out += ["## More", "",
