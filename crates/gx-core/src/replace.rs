@@ -345,6 +345,26 @@ pub fn narrow(idx: &ReplIndex<'_>, cand: &Bits) -> (Bits, bool) {
     (out, best == class::CANT)
 }
 
+/// What a prevention of the fixed amount `arg` leaves of `amount` (CR 615.1).
+/// Engine point: the last point is never prevented.
+fn fixed_left(amount: u32, arg: u32) -> u32 {
+    let left = amount.saturating_sub(arg);
+    if gx_state::mutant::on("prevent-keeps-one") {
+        left.max(1)
+    } else {
+        left
+    }
+}
+
+/// `amount` plus `arg` (CR 614.1). Engine point: "plus N" adds one.
+fn added(amount: u32, arg: u32) -> u32 {
+    amount.saturating_add(if gx_state::mutant::on("plus-adds-one") {
+        1
+    } else {
+        arg
+    })
+}
+
 /// Runs routine `id` on row `at`; returns the result bit. A row that ends
 /// dropped is removed.
 pub fn rewrite<G: EmitStore + ?Sized>(
@@ -381,7 +401,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
                 // "Prevent half that damage, rounded up": the rest is rounded down.
                 half_left(amount(&ev))
             } else {
-                amount(&ev).saturating_sub(arg as u32)
+                fixed_left(amount(&ev), arg as u32)
             };
             if left == 0 {
                 rows.remove(at);
@@ -398,10 +418,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             result::MODIFIED
         }
         routine::ADD => {
-            set(
-                rows,
-                with_amount(&ev, amount(&ev).saturating_add(arg as u32)),
-            );
+            set(rows, with_amount(&ev, added(amount(&ev), arg as u32)));
             result::MODIFIED
         }
         routine::REDIRECT => {
