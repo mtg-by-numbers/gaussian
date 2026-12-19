@@ -143,8 +143,13 @@ def ledger(text):
         out[k] += 1
         sec = out["sections"].setdefault(c[0][:1], dict.fromkeys(FIVE, 0))
         sec[k] += 1
-        if k == "partial" and credit is not None and len(c) > credit and c[credit] == "shared mutant":
+        word = c[credit] if credit is not None and len(c) > credit else "-"
+        if k == "partial" and word == "shared mutant":
             out["shared"] += 1
+        if k == "proven" and credit is not None:
+            # follows by strength (16 "Follows by strength"): fixture only, switch-off or shared kill, else edge
+            g = "fixture" if word == "fixture only" else "weak" if word in ("switch-off only", "shared kill") else "edge"
+            out[g] = out.get(g, 0) + 1
     return out if out["ids"] else None
 
 
@@ -397,6 +402,10 @@ def where_it_stands(ser):
     day, led = now
     shared = f" ({led['shared']:,} on a shared wrong engine)" if led.get("shared") else ""
     proven = f"{led['proven']:,} proven, " if led.get("proven") is not None else ""
+    if proven and led.get("edge") is not None:
+        proven = (f"{led['proven']:,} proven ({led['edge']:,} on an edge kill at a production site, "
+                  f"{led.get('fixture', 0):,} on fixture-only wrong engines, "
+                  f"{led.get('weak', 0):,} on a switch-off or shared kill), ")
     rest = "".join(f", {led[k]:,} {w}" for k, w in (("na", "n/a"), ("deferred", "deferred")) if led.get(k) is not None)
     out += [f"On {day}: {proven}{led['partial']:,} partial{shared}, {led['not_impl']:,} not-impl{rest}. "
             "A row from before the split keeps only its proven count; its partial and not-impl read "

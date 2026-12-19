@@ -125,6 +125,17 @@ pub(crate) fn on_read(v: &Value) {
     });
 }
 
+/// Hook called by [`Value::obj`]: a one-member object is an externally tagged
+/// enum (`{"Turn": {..}}`), and taking its members reads its tag, so the
+/// member is credited; its own members still need their reads. A wider
+/// object's members are credited only by their own reads.
+#[inline]
+pub(crate) fn on_obj(members: &[(String, Value)]) {
+    if let [(_, v)] = members {
+        on_read(v);
+    }
+}
+
 #[inline]
 pub(crate) fn on_consume(v: &Value, why: &'static str, loc: &'static Location<'static>) {
     LEDGER.with(|slot| {
@@ -435,6 +446,17 @@ mod tests {
             assert_eq!(st.copy_reads.capacity(), 0);
             assert_eq!(st.consumes.capacity(), 0);
         });
+    }
+
+    #[test]
+    fn taking_a_tagged_enums_members_reads_its_tag_only() {
+        let v = parse(br#"{"e":{"Turn":{"point":1,"who":2}},"s":{"a":1,"b":2}}"#).expect("parse");
+        let ((), l) = armed(&v, || {
+            let e = v.get("e").and_then(Value::obj).expect("e");
+            let _ = e[0].1.get("point");
+            let _ = v.get("s").and_then(Value::obj);
+        });
+        assert_eq!(l.unread(&v), ["e.Turn.who", "s.a", "s.b"]);
     }
 
     #[test]

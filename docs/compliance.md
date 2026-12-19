@@ -23,7 +23,10 @@ measures row on every site build.
    the others read `partial` (shared mutant) until a mutant of their own fails a scenario. A
    mutant that switches the whole rule off proves the rule is there, not that its edges are
    right: an id proven only by such mutants still follows, and the ledger marks it
-   `switch-off only`. How strong that proof is, and how new proofs are
+   `switch-off only`. A wrong engine that only rewrites the test fixture, and no production
+   line, proves less still: the ledger reports `follows` three ways (an edge kill at a production
+   site, `fixture only`, `switch-off only` or `shared kill`), and a new fixture-only `follows`
+   row is refused. How strong that proof is, and how new proofs are
    checked, is on [How a rule is proven](proving.md).
 4. **The CR ledger.** One status per id, computed from the results and never written by
    hand. The gate's scenario corpus test fails when a claimed rule does not fail on its
@@ -33,7 +36,7 @@ measures row on every site build.
 
 | Status | Means |
 |---|---|
-| follows | a passing scenario cites the id, none fails, a mutant's kill is credited to the id, and a multiplayer id has a four-seat pass; marked `switch-off only` when every such mutant switches the whole rule off |
+| follows | a passing scenario cites the id, none fails, a mutant's kill is credited to the id, and a multiplayer id has a four-seat pass; marked `switch-off only` when every such mutant switches the whole rule off, `fixture only` when no such mutant alters a production line, `shared kill` when one also credits another id |
 | partial | passing and failing scenarios cite it, a multiplayer id still lacks its four-seat pass, a lettered subrule does not follow yet, or (shared mutant) its only kill was credited to another id the same mutant names |
 | not-impl | no proving scenario yet |
 | n/a | a definition: nothing to run |

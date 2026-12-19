@@ -604,7 +604,7 @@ scenarios/
 | `four_seat` | `yes` (a four-seat pass), `needed` (multiplayer, none yet) or `-` |
 | `cert` | `A`, `B` or `C` from 12's differ; `-` until it lands |
 | `scenarios` | citing scenario paths, comma-separated, or `-` |
-| `credit` | `switch-off only` (a `follows` row every proof of which is a switch-off mutant), `shared mutant` (a `partial` row only a shared row's kill reached) or `-` |
+| `credit` | on a `follows` row `fixture only` (no proving wrong engine alters a production line), `shared kill` (a proving kill also credits another id) or `switch-off only` (every proving kill switches its rule off); `shared mutant` on a `partial` row only a shared row's kill reached; else `-` (an edge proof) |
 
 </details>
 
@@ -625,8 +625,9 @@ Done when:
 - the ledger row reads follows
 ```
 
-The summary line gives the count per status, then how many `follows` rows are
-switch-off only and how many `partial` rows are a shared mutant.
+The summary line gives the count per status, then the `follows` rows three ways
+(`follows edge E, fixture only F, switch-off or shared kill W`) and how many
+`partial` rows are a shared mutant.
 
 ### Algorithms
 
@@ -708,6 +709,29 @@ kill, in every passing scenario that proves it, is a switch-off still reads
 `follows` and counts; the report marks it `switch-off only` and the summary
 counts it, so the number of rules with only presence proofs stays visible. A
 second scenario with an edge mutant clears the mark.
+
+**Follows by strength** (T2 of the health recheck). One `follows` count hid three
+kinds of proof, so the ledger reports it three ways. A proof is graded per wrong
+engine that kills the scenario on an `[expect]` fact: its **site** is production
+when it turns on a gx-core engine point or a front-end or compile toggle
+(`run::has_site`), and fixture when it only rewrites the store or edits the
+scenario's card around the call.
+
+| Grade | An id's proof | Report `credit` |
+|---|---|---|
+| edge | a kill at a production site that is not a switch-off and credits no other id | `-` |
+| fixture only | every kill is fixture: no production line is altered | `fixture only` |
+| switch-off or shared kill | the kills are at production sites but all switch the rule off, or one also credits another id | `switch-off only`, `shared kill` |
+
+One edge kill in any passing scenario makes the id an edge id. Two ratchets keep
+the grades honest, each a list in `scenarios/` that only shrinks: a new `follows`
+row of the fixture-only grade fails `gx-ledger` and the corpus test
+(`fixture_follows.txt`: the existing ids, counted, stay; the fix for a new one is
+a wrong branch at a production site), and a (wrong engine, scenario) pair that two
+claim-scoped rows name, so that one kill credits two ids, fails the
+`one_wrong_engine_and_scenario_credit_one_id` test (`shared_kills.txt`). A
+rule-wide wrong engine that credits two ids a scenario cites is graded
+`shared kill` by the run itself. No status is changed by hand: the three counts come from the run.
 
 **Affected scenarios.** A changed path `crates/<crate>/src/<module>...` becomes
 `<crate>::<module>` (a `lib.rs` change becomes the whole crate); an id is hit
@@ -848,7 +872,7 @@ nothing in core crates.
   column of a rule map is informational evidence about the reference engine only,
   never an input to gaussian's ledger status.
 - **Dry proves nothing.** `dry`, `not-impl` included, never contributes to `follows` or `partial`.
-- **One id per kill.** A mutant's kill of a scenario credits at most one id.
+- **One id per kill.** A mutant's kill of a scenario credits at most one id per row; a wrong engine named by two rows of one scenario is a *shared kill* (graded weak), and a new such claim-scoped pair is refused.
 - **Every id has a row.** The ledger has exactly one row per id at the pin; an id
   with no rule-map home is `not-impl` with home `unhomed`, and `check.py` fails it.
 - **Every citation exists.** A scenario citing an id not at the pin is `invalid`,

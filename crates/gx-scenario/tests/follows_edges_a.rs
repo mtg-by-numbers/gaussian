@@ -49,7 +49,7 @@ fn cr_302_6_has_a_real_oracle_scenario_and_clears_switch_off_only() {
         .expect("302.6 ledger row");
     assert_eq!(row.status, ledger::Status::Follows, "302.6 follows");
     assert!(
-        !row.switch_off,
+        row.weak != Some(run::Credit::SwitchOff),
         "CR 302.6 is still switch-off only in the ledger (credit = {:?})",
         row.credit()
     );
