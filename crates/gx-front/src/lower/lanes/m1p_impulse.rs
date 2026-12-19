@@ -65,7 +65,6 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use super::m1_thisway::body_map_with;
-use crate::lower::ability::ability as lower_ability;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
@@ -134,7 +133,7 @@ fn ability(a: &Value) -> Answer<Ability> {
         Err(e) => return Some(Err(e)),
     };
     match rewrite(held.as_ref().unwrap_or(a)) {
-        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(Some(copy)) => Some(super::m1_thisway::lowered_copy(a, &copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }
@@ -592,7 +591,9 @@ fn terms_of(p: &Value) -> Option<Terms<'_>> {
     };
     let mut any = (false, false);
     let mut condition = None;
-    for (k, v) in terms.obj()? {
+    for (k, _) in terms.obj()? {
+        // #3536: each term is checked, so read by `get` (by copy on a rewrite).
+        let v = terms.get(k)?;
         let inert = v.is_null()
             || matches!(v, Value::Bool(false))
             || v.arr().is_some_and(<[_]>::is_empty);

@@ -416,10 +416,12 @@ fn one_mode_in(
     let shifted_ann = (first > 0).then(|| ann.map(|a| shift_ann(a, i64::from(first))));
     let orig_ann = ann;
     let ann = shifted_ann.as_ref().map_or(ann, Option::as_ref);
+    let since = crate::fields::mark();
     let mut own = super::dmgtrig::outside(|| announcement(ann))?;
-    // #3536: each shifted copy lowered in its original's place, so the slots it moved were read.
+    // #3536: each shifted copy lowered in its original's place: the slots it moved
+    // and the lowering read are the original's, read.
     if let (Some(o), Some(c)) = (orig_ann, ann) {
-        crate::fields::read_rewritten(o, c);
+        crate::fields::read_rewritten(since, o, c);
     }
     if let Some(p) = places {
         lanes::m1_t4::mark(&mut own, p)?;
@@ -431,9 +433,10 @@ fn one_mode_in(
         lanes::m1_t4::apply_distinct(&mut own, d, first);
     }
     let shifted = mode_body.map(|b| shift(b, i64::from(first)));
+    let since = crate::fields::mark();
     let effects = body(shifted.as_ref(), Vec::new())?.effects;
     if let (Some(o), Some(c)) = (mode_body, &shifted) {
-        crate::fields::read_rewritten(o, c);
+        crate::fields::read_rewritten(since, o, c);
     }
     if let Some((_, _, _, _, Some(c))) = &spread
         && let Some((_, _, counts)) = word

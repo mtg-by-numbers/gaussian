@@ -66,11 +66,12 @@ pub(super) fn fold_optional(ins: &[Value]) -> Option<Vec<Value>> {
 }
 
 /// #3536: credits each instruction of `orig` against its rewrite in `new`, the
-/// body [`fold_optional`] folded and `m1_l19` then marked, once that lowered:
+/// body [`fold_optional`] folded and `m1_l19` then marked, once that lowered
+/// (since `since`; a node is credited only where the lowering read its rewrite):
 /// an `Optional`'s own instructions against the first of its new body's, and
 /// each `If` folded into it against the rest, in order. Any other shape
 /// credits nothing.
-pub(super) fn credit(orig: &[Value], new: &[Value]) {
+pub(super) fn credit(since: crate::fields::Mark, orig: &[Value], new: &[Value]) {
     if !crate::fields::is_armed() {
         return;
     }
@@ -95,7 +96,7 @@ pub(super) fn credit(orig: &[Value], new: &[Value]) {
         i += 1 + folded;
     }
     if i == orig.len() {
-        pairs.into_iter().for_each(|(o, n)| crate::fields::read_rewritten(o, n));
+        pairs.into_iter().for_each(|(o, n)| crate::fields::read_rewritten(since, o, n));
     }
 }
 

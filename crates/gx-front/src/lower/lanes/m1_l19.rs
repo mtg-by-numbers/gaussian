@@ -112,11 +112,12 @@ fn ability(a: &Value) -> Answer<Ability> {
     }
     match body_map_with(&targets_marked(a), &|i, _| rewrite_for(to)(i)) {
         Ok(Some(copy)) => {
+            let since = crate::fields::mark();
             let lowered = lower_ability(&copy);
             if lowered.is_ok() {
-                // The copy's marked `Result` nodes are the original's, read (#3536).
-                crate::fields::read_rewritten(a, &copy);
-                super::m1_l19_fold::credit(own_ins(a), own_ins(&copy));
+                // The copy's marked `Result` nodes the lowering read are the original's (#3536).
+                crate::fields::read_rewritten(since, a, &copy);
+                super::m1_l19_fold::credit(since, own_ins(a), own_ins(&copy));
             }
             Some(lowered)
         }
@@ -139,11 +140,12 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     }
     match body_map_with(&targets_marked(&a), &|i, _| rewrite_for(Some(to))(i)) {
         Ok(Some(copy)) => {
+            let since = crate::fields::mark();
             let lowered = lower_ability(&copy);
             if lowered.is_ok() {
                 // #3536: as [`ability`]'s, on the half `a` of the split trigger.
-                crate::fields::read_rewritten(&a, &copy);
-                super::m1_l19_fold::credit(own_ins(&a), own_ins(&copy));
+                crate::fields::read_rewritten(since, &a, &copy);
+                super::m1_l19_fold::credit(since, own_ins(&a), own_ins(&copy));
             }
             Some(lowered)
         }

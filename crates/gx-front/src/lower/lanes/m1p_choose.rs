@@ -448,9 +448,10 @@ fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
 fn ability(a: &Value) -> Answer<Ability> {
     match body_map(a, rewrite) {
         Ok(Some(copy)) => {
+            let since = crate::fields::mark();
             let lowered = lowered_copy(a, &copy);
             if lowered.is_ok() {
-                credit_tail(own_ins(a), own_ins(&copy));
+                credit_tail(since, own_ins(a), own_ins(&copy));
             }
             Some(lowered)
         }
@@ -461,9 +462,10 @@ fn ability(a: &Value) -> Answer<Ability> {
 
 /// #3536: [`rewrite`] merges one pair into one instruction and rewrites the
 /// instructions after it (their reads of the pair's count or moved set), so
-/// each of those is credited against its rewrite, which lowered in its place.
+/// each of those is credited against its rewrite, which lowered in its place
+/// (where the lowering read it, [`crate::fields::read_rewritten`]).
 /// The instructions before the pair are equal clones.
-fn credit_tail(orig: &[Value], copy: &[Value]) {
+fn credit_tail(since: crate::fields::Mark, orig: &[Value], copy: &[Value]) {
     if !crate::fields::is_armed() || orig.len() != copy.len() + 1 {
         return;
     }
@@ -471,7 +473,7 @@ fn credit_tail(orig: &[Value], copy: &[Value]) {
         return;
     };
     for (o, c) in orig[i + 2..].iter().zip(&copy[i + 1..]) {
-        crate::fields::read_rewritten(o, c);
+        crate::fields::read_rewritten(since, o, c);
     }
 }
 
@@ -488,10 +490,11 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     match rewrite(ins) {
         Ok(Some(new)) => {
             let copy = with(x, "body", with(body, "instructions", Value::Arr(new)));
+            let since = crate::fields::mark();
             let lowered = lowered_trigger_copy(x, &copy, ev);
             if lowered.is_ok() {
                 let new = field(field(&copy, "body"), "instructions");
-                credit_tail(ins, new.arr().unwrap_or(&[]));
+                credit_tail(since, ins, new.arr().unwrap_or(&[]));
             }
             Some(lowered)
         }

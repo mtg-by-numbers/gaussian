@@ -172,3 +172,82 @@ fn an_equips_result_is_read_and_a_named_one_refuses() {
     let (res, _) = fields::armed(&named, || lower(&named));
     assert_eq!(res, Err("engine:equip variant".to_owned()));
 }
+
+/// The top card of your library exiled face up (result 0), then the
+/// permission to play it this turn with the permission's `terms`.
+fn impulse(terms: &str) -> [String; 2] {
+    let lib = format!(r#"{{"Players":{{"players":{YOU},"zone":"Library"}}}}"#);
+    let take = format!(
+        r#"{{"args":{{"count":{{"args":1,"kind":"Constant"}},"from":"Top","objects":{{"args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{lib}}},"kind":"Zone"}}}},"kind":"Take"}}"#
+    );
+    let exile = r#"{"Exile":{"arrival":{"counters":[],"states":[]},"visibility":"FaceUp"}}"#;
+    let cards = r#"{"args":{"args":{"index":0,"phase":"After","result":0},"kind":"Result"},"kind":"One"}"#;
+    let permit = format!(
+        r#"{{"args":{{"affected":{{"Players":{YOU}}},"changes":[{{"args":{{"PlayPermission":{{"action":"Either","cards":{cards},"filter":{{"kind":"Any"}},"origins":["Exile"],"terms":{terms}}}}},"kind":"PlayerRule"}}],"duration":"EndOfTurn","evaluation":"LiveObjects","source":{{"kind":"Source"}}}},"kind":"CreateContinuousEffect"}}"#
+    );
+    [
+        effect(&format!(r#"{{"args":{{"destination":{exile},"objects":{take},"qualifiers":[]}},"kind":"Move"}}"#), 0),
+        effect(&permit, 4_294_967_295),
+    ]
+}
+
+/// CR 601.2, 611.2a: an exile-and-play pair lowers from its rewritten copy;
+/// each term of the permission is checked, so each is read, inert or not.
+#[test]
+fn an_impulse_permissions_terms_are_read() {
+    let terms = r#"{"cast_filter":null,"condition":null,"cost":"Normal","during":null,"effects":[],"face_down":null,"flash":false,"into_exile":false,"limit":null,"may_look":false,"spend_as":null,"then":null}"#;
+    reads_all(&on_enter(&impulse(terms)));
+}
+
+/// CR 603.7c, 400.7, 608.2d: a delayed trigger whose body may return the card a
+/// dying creature became, if the source is still on the battlefield. Its
+/// "may" is lowered from one lane's copy and the held card from another's copy
+/// of that copy; each copy credits only the members its lowering read, so the
+/// original's are read through both.
+#[test]
+fn a_held_delayed_triggers_rewritten_body_is_read() {
+    let dies = r#"{"ZoneChange":{"from":"Battlefield","objects":{"args":"Creature","kind":"CardType"},"to":"Graveyard"}}"#;
+    let plain = r#"{"controller":null,"counters":[],"states":[],"tapped":false}"#;
+    let card = r#"{"args":{"args":{"index":0,"objects":{"args":{"objects":{"args":{"kind":"EventDestination"},"kind":"One"},"zone":"Graveyard"},"kind":"InZone"}},"kind":"Query"},"kind":"One"}"#;
+    let put = format!(
+        r#"{{"args":{{"destination":{{"Battlefield":{{"arrival":{plain},"controller":{{"Player":{{"kind":"AbilityController"}}}}}}}},"objects":{card},"qualifiers":[]}},"kind":"Move"}}"#
+    );
+    let may = format!(
+        r#"{{"args":{{"body":{{"instructions":[{}]}},"decider":{{"kind":"AbilityController"}}}},"kind":"Optional"}}"#,
+        effect(&put, 4_294_967_295)
+    );
+    let here = r#"{"args":{"filter":{"args":{"Shared":"Battlefield"},"kind":"InZone"},"object":{"kind":"Source"}},"kind":"ObjectMatches"}"#;
+    let when = format!(
+        r#"{{"args":{{"condition":{here},"otherwise":{{"instructions":[]}},"then":{{"instructions":[{may}]}}}},"kind":"If"}}"#
+    );
+    let delayed = format!(
+        r#"{{"args":{{"body":{{"instructions":[{when}]}},"event":{{"Turn":{{"players":{{"kind":"All"}},"point":"EndStepBegins"}}}},"expires":null,"intervening_if":null,"start":"Immediately"}},"kind":"CreateDelayedTrigger"}}"#
+    );
+    let a = json(&format!(
+        r#"{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{}]}},"event":{dies},{LIMITS}}},"kind":"Triggered"}}"#,
+        effect(&delayed, 4_294_967_294)
+    ));
+    reads_all(&a);
+}
+
+/// CR 111.1, 601.2, 611.2a: a token whose own ability exiles the top card and
+/// lets you play it. The token's ability is rewritten by one lane (its result
+/// reference marked) and its exile-and-play pair by another (merged); each copy
+/// credits only what its lowering read, so the token's members are read
+/// through both.
+#[test]
+fn a_tokens_impulse_ability_is_read_through_both_copies() {
+    let [exile, permit] = impulse("null");
+    let sac = r#"{"Sacrifice":{"choose":null,"objects":{"args":{"kind":"Source"},"kind":"One"}}}"#;
+    let limits = r#"{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":true}"#;
+    let ab = format!(
+        r#"{{"args":{{"announcement":{{"modes":null,"targets":[]}},"body":{{"instructions":[{exile},{permit}]}},"cost":{{"parts":["TapSymbol",{sac}]}},"limits":{limits},"origin":"Ordinary"}},"kind":"Activated"}}"#
+    );
+    let recipe = format!(
+        r#"{{"Defined":{{"abilities":[{ab}],"abilities_of":null,"card_types":["Artifact"],"chosen_color":false,"chosen_creature_type":false,"colors":[],"name":"FromSubtypes","power_toughness":null,"subtypes":["Junk"],"supertypes":[]}}}}"#
+    );
+    let make = format!(
+        r#"{{"args":{{"entry":{{"controller":null,"counters":[],"states":[],"tapped":false}},"players":{YOU},"tokens":[{{"amount":{{"args":1,"kind":"Constant"}},"recipe":{recipe},"words":"Rules"}}]}},"kind":"CreateTokens"}}"#
+    );
+    reads_all(&on_enter(&[effect(&make, 4_294_967_295)]));
+}

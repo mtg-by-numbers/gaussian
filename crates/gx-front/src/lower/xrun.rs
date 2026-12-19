@@ -97,6 +97,7 @@ pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
             rewrite(v);
         }
     }
+    let since = crate::fields::mark();
     let mut lowered = crate::lower::ability::ability(&out).ok()?;
     let body = body_mut(&mut lowered)?;
     mark(&mut body.targets, &[Some(0)]).ok()?;
@@ -112,7 +113,7 @@ pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
     }
     // #3536: the rewritten copy lowered in `a`'s place, so the members the rewrite
     // changed (the word's count, each reference to it in the body) were read.
-    crate::fields::read_rewritten(a, &out);
+    crate::fields::read_rewritten(since, a, &out);
     Some(lowered)
 }
 

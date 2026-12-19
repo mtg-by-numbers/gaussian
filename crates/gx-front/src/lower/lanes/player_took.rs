@@ -223,13 +223,14 @@ fn rewrite(a: &Value) -> Option<Value> {
 
 fn ability(a: &Value) -> Answer<Ability> {
     let copy = rewrite(a)?;
+    let since = crate::fields::mark();
     let lowered = lower_ability(&copy);
     // #3536: the reader's count of opponents who did not pay is the copy's
-    // bound counter, so the members the rewrite replaced were read.
+    // bound counter: the members the rewrite replaced and the lowering read are read.
     if lowered.is_ok()
         && let (Some(old), Some(new)) = (reader(a), reader(&copy))
     {
-        crate::fields::read_rewritten(old, new);
+        crate::fields::read_rewritten(since, old, new);
     }
     Some(lowered)
 }

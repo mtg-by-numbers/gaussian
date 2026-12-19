@@ -91,12 +91,14 @@ fn ability(a: &Value) -> Answer<Ability> {
 }
 
 /// The shared lowering of `copy`, the rewrite of `a` whose references carry
-/// their effect index; once it lowers, the members of `a` the rewrite marked
-/// (each reference and the nodes holding it) were read (#3536).
+/// their effect index; once it lowers, each member of `a` the rewrite marked
+/// (a reference and the nodes holding it) whose mark the lowering read is read
+/// (#3536).
 pub(in crate::lower) fn lowered_copy(a: &Value, copy: &Value) -> Result<Ability, Refusal> {
+    let since = crate::fields::mark();
     let lowered = lower_ability(copy);
     if lowered.is_ok() {
-        crate::fields::read_rewritten(a, copy);
+        crate::fields::read_rewritten(since, a, copy);
     }
     lowered
 }
@@ -116,9 +118,10 @@ pub(in crate::lower) fn lowered_trigger_copy(
     copy: &Value,
     ev: &Value,
 ) -> Result<Ability, Refusal> {
+    let since = crate::fields::mark();
     let lowered = crate::lower::ability::triggered(copy, ev);
     if lowered.is_ok() {
-        crate::fields::read_rewritten(x, copy);
+        crate::fields::read_rewritten(since, x, copy);
     }
     lowered
 }
