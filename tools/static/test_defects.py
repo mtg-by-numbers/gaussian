@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import defects  # noqa: E402
@@ -111,6 +113,19 @@ class Report(unittest.TestCase):
         res = defects.report(self.root, "main", 3, texts={2: "small\n\nRed since #1: the gate fails."})
         self.assertEqual(res["bad"], [{"pr": 1, "prod": 800, "fix72": 2, "red": 2}])  # the first fix is #2 now
         self.assertNotIn("a lower bound", defects.render(res))
+
+    def test_fetched_texts_and_a_failed_fetch(self):
+        asked = []
+        res = defects.report(self.root, "main", 3, texts=lambda n: asked.append(n) or {2: "small\n\n#1 broke main"})
+        self.assertEqual(asked, [506])  # the six commits since the window opened, and the margin
+        self.assertEqual(res["bad"][0]["red"], 2)
+
+        def fail(n):
+            raise RuntimeError("no network")
+        with redirect_stdout(StringIO()) as out:
+            res = defects.report(self.root, "main", 3, texts=fail)
+        self.assertIn("no PR texts (no network)", out.getvalue())
+        self.assertIn("a lower bound", defects.render(res))
 
     def test_since_floor(self):
         res = defects.report(self.root, "main", 3, since=1_700_000_000 + 2 * 86400)

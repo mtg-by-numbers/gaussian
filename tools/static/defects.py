@@ -35,6 +35,7 @@ import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools", "orch"))
@@ -142,21 +143,28 @@ def judge(over, base, ratio=RATIO, min_over=MIN_OVER):
     return ("BACK-TO-750" if r >= ratio else "HOLD"), round(r, 2)
 
 
-def report(root, ref, days, since=0, texts=None, measure=prsize.measure):
+def report(root, ref, days, since=0, texts=None, measure=prsize.measure, jobs=4):
+    """TEXTS: {pr: title and body}, or a function of how many to fetch that returns them."""
     end = int(git(root, "show", "-s", "--format=%ct", ref).strip()) - H72
     start = max(end - days * 86400, since)
     rows = commits(root, ref, start)
+    if callable(texts):
+        try:
+            texts = texts(len(rows) + 500)  # merged later but opened before the window: the margin
+        except (OSError, ValueError, KeyError, RuntimeError) as e:
+            print(f"defects: no PR texts ({str(e).strip()[:160]}); reading commit messages only")
+            texts = None
     for r in rows:
         r["text"] += "\n" + (texts or {}).get(r["pr"], "")
     bad = outcomes(rows)
-    prs = []
-    for r in rows:
-        if r["pr"] and r["time"] <= end:
-            prod, total = measure(f"{r['sha']}^", r["sha"], cwd=root)
-            prs.append({"pr": r["pr"], "prod": prod, "total": total, "bad": bad.get(r["pr"], {})})
+    mine = [r for r in rows if r["pr"] and r["time"] <= end]
+    with ThreadPoolExecutor(max(1, jobs)) as ex:  # git processes: the threads only wait
+        sizes = list(ex.map(lambda r: measure(f"{r['sha']}^", r["sha"], cwd=root), mine))
+    prs = [{"pr": r["pr"], "prod": prod, "total": total, "bad": bad.get(r["pr"], {})}
+           for r, (prod, total) in zip(mine, sizes)]
     base, over = group(prs, 1, SPLIT), group(prs, SPLIT + 1, None)
     verdict, ratio = judge(over, base)
-    return {"ref": ref, "days": days, "from": start, "to": end, "texts": "pull requests" if texts else "commits",
+    return {"ref": ref, "days": days, "from": start, "to": end, "texts": "commits" if texts is None else "pull requests",
             "prs": len(prs), "no_production": group(prs, 0, 0),
             "buckets": [group(prs, lo, hi) for lo, hi in BUCKETS], "base": base, "over": over,
             "ratio": ratio, "verdict": verdict,
@@ -204,17 +212,15 @@ def main(argv=None):
     ap.add_argument("--root", default=ROOT)
     a = ap.parse_args(argv)
     since = calendar.timegm(time.strptime(a.since, "%Y-%m-%d"))
-    texts = None
-    try:
-        if a.texts:
+    texts = (lambda n: gh_texts(a.root, n)) if a.gh else None
+    if a.texts:
+        try:
             with open(a.texts) as f:
                 texts = {p["number"]: f"{p['title']}\n\n{p['body'] or ''}" for p in json.load(f)}
-        elif a.gh:
-            texts = gh_texts(a.root, 300 * (a.days + 3) + 1000)
-    except (OSError, ValueError, KeyError, RuntimeError) as e:
-        print(f"defects: no PR texts ({str(e).strip()[:160]}); reading commit messages only")
+        except (OSError, ValueError, KeyError) as e:
+            print(f"defects: no PR texts ({str(e).strip()[:160]}); reading commit messages only")
     try:
-        res = report(a.root, a.ref, a.days, since, texts)
+        res = report(a.root, a.ref, a.days, since, texts, jobs=int(os.environ.get("GX_JOBS") or 4))
     except (RuntimeError, subprocess.CalledProcessError) as e:
         print(f"defects: skipped ({str(e).strip()[:160]})")
         return 0
