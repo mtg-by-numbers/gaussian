@@ -18,7 +18,7 @@ use gx_view::ce::part::{Face, Part, Program, Static};
 
 use super::super::cells::potential_cells_only;
 use super::super::legs::Budget;
-use super::super::slot::{LifeBudget, scan_source};
+use super::super::slot::scan_source;
 use super::super::{SlotPot, try_potential_into_without};
 use super::{begin, end, fill};
 use crate::control::activate::Bar;
@@ -307,7 +307,7 @@ fn filter_land_shaped_source_notes_coupled_and_forfeits_its_free_word() {
                 0,
                 ([None, None], None),
                 ALL,
-                (&mut LifeBudget::new(0), None),
+                &mut Budget::new(0),
                 &mut s,
             )
             .unwrap();
@@ -430,7 +430,7 @@ fn coupled_only_and_unready_free_sources_note_coupled_and_fill() {
                 0,
                 ([None, None], None),
                 ALL,
-                (&mut LifeBudget::new(0), None),
+                &mut Budget::new(0),
                 &mut s,
             )
             .unwrap();
@@ -521,7 +521,7 @@ fn fill_finds_a_coupled_source_at_either_end() {
                     0,
                     ([None, None], None),
                     range,
-                    (&mut LifeBudget::new(0), None),
+                    &mut Budget::new(0),
                     &mut one,
                 )
                 .unwrap();
@@ -537,7 +537,7 @@ fn fill_finds_a_coupled_source_at_either_end() {
                     0,
                     ([None, None], None),
                     ALL,
-                    (&mut LifeBudget::new(0), None),
+                    &mut Budget::new(0),
                     &mut again,
                 )
                 .unwrap();

@@ -718,7 +718,7 @@ pub(super) fn has_legged_free<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         {
             return true;
         }
-        if super::coupled::shaped(&ab) {
+        if super::coupled::shaped(&ab) || super::coupled::pooled(&ab) {
             super::coupled::note(cx, slot, 1 << u8::from(!ab.tap));
         }
     }

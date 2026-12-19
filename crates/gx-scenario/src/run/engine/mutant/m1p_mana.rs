@@ -170,6 +170,23 @@ group! {
     /// `many-plain-taps-unpaired` in
     /// `gx-core::control::activate::potential::legs`.
     ManyPlainTapsUnpaired,
+    /// A mana ability whose cost has mana and also discards a card or
+    /// sacrifices another permanent is never counted, so a cast only its mana
+    /// pays is not listed (wrong, CR 605.3a, 601.2g, 118.3). Engine point
+    /// `coupled-pool-legs-ignored` in
+    /// `gx-core::control::activate::potential::coupled`.
+    CoupledPoolLegsIgnored,
+    /// The tap-pay unit a creature's mana ability with a mana cost gives up is
+    /// counted with its word's mask as its number of units, so a convoke cast
+    /// that ability's mana pays is not listed (wrong, CR 702.51a, 605.3a).
+    /// Engine point `coupled-forfeit-mask-counted` in `gx-core::mana::coupled`.
+    CoupledForfeitMaskCounted,
+    /// A mana ability with a mana cost that sacrifices a creature still counts
+    /// beside convoke, so the creature it sacrifices also convokes and a cast
+    /// the seat cannot pay is listed (wrong, CR 601.2g, 601.2h, 702.51a).
+    /// Engine point `coupled-takers-beside-tap-pay` in
+    /// `gx-core::control::activate::potential::coupled`.
+    CoupledTakersBesideTapPay,
     /// Mana restricted to abilities of sources in any zone is read as the
     /// battlefield's, so it pays no cycling ability from a hand (wrong, CR
     /// 106.6, 109.2c, 602.2b, 702.29a). Engine point `mana-any-zone-ignored`
@@ -277,6 +294,9 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TapPairKeepsPlainUnit, "tap-pair-keeps-plain-unit"),
     (M::MultiUnitHelperUnpaired, "multi-unit-helper-unpaired"),
     (M::ManyPlainTapsUnpaired, "many-plain-taps-unpaired"),
+    (M::CoupledPoolLegsIgnored, "coupled-pool-legs-ignored"),
+    (M::CoupledForfeitMaskCounted, "coupled-forfeit-mask-counted"),
+    (M::CoupledTakersBesideTapPay, "coupled-takers-beside-tap-pay"),
     (M::AnyZoneFlagIgnored, "mana-any-zone-ignored"),
     (
         M::MoveSelfManaPotentialIgnored,
@@ -545,6 +565,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3a", "601.2h", "118.10"],
         &["a-land-of-two-plain-mana-abilities-that-taps-a-creature-gives-up-its-plain-mana"],
     ),
+    (
+        M::CoupledPoolLegsIgnored,
+        &["605.3a", "601.2g", "118.3"],
+        &["a-paid-filter-that-discards-or-sacrifices-pays-a-cast"],
+    ),
+    (
+        M::CoupledForfeitMaskCounted,
+        &["702.51a", "605.3a"],
+        &["a-creature-that-convokes-or-pays-for-its-filter-pays-a-convoke-cast"],
+    ),
+    (
+        M::CoupledTakersBesideTapPay,
+        &["702.51a", "601.2h"],
+        &["a-creature-a-paid-filter-sacrifices-does-not-also-convoke"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -687,6 +722,15 @@ pub const HOMES: &[(M, &str)] = &[
         M::ManyPlainTapsUnpaired,
         "gx-core::control::activate::potential::legs",
     ),
+    (
+        M::CoupledPoolLegsIgnored,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (M::CoupledForfeitMaskCounted, "gx-core::mana::coupled"),
+    (
+        M::CoupledTakersBesideTapPay,
+        "gx-core::control::activate::potential::coupled",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -734,6 +778,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::TapPairKeepsPlainUnit
         | M::MultiUnitHelperUnpaired
         | M::ManyPlainTapsUnpaired
+        | M::CoupledPoolLegsIgnored
+        | M::CoupledForfeitMaskCounted
+        | M::CoupledTakersBesideTapPay
         | M::AnyZoneFlagIgnored
         | M::MoveSelfManaPotentialIgnored
         | M::LifeManaCountsOnce => None,

@@ -1,0 +1,74 @@
+# Mana abilities are activated before the total cost is paid, and convoke taps
+# creatures as that cost is paid (CR 601.2g, 601.2h, 702.51a): a creature an
+# ability's cost sacrificed is gone before it could convoke. A land adds {B};
+# an artifact pays {B}, taps and sacrifices a creature for {C}{C}{C}; two
+# vanilla creatures. The artifact's three units and the other creature's
+# convoke pay {4}, never {5}: the sacrificed creature does not also convoke.
+scenario a-creature-a-paid-filter-sacrifices-does-not-also-convoke
+cites 702.51a 601.2h
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast convoke mana
+def "Bog Pool" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Bone Kiln" artifact activated {B}{T} "ADD_MANA ctx.controller, k0; RET" adds {C}{C}{C} cost sacrifice 1 "creature"
+def "Field Vole" creature 1/1
+def "Vole Hymn" sorcery cost {4} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+def "Vole Psalm" sorcery cost {5} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Bog Pool" as @pool
+card p1 battlefield "Bone Kiln" as @kiln
+card p1 battlefield "Field Vole" as @vole
+card p1 battlefield "Field Vole" as @mole
+card p1 hand "Vole Hymn" as @hymn
+card p1 hand "Vole Psalm" as @psalm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @psalm
+
+[actions]
+p1 activate @pool ability 0
+p1 activate @kiln ability 0
+
+[expect]
+decision p1 choose
+offered choose @vole
+
+[actions]
+p1 choose @vole
+
+[expect]
+zone @vole graveyard
+pool p1 3
+castable @hymn
+not-castable @psalm
+
+[actions]
+p1 cast @hymn
+
+[expect]
+decision p1 choose
+offered convoke
+
+[actions]
+p1 convoke
+
+[expect]
+decision p1 choose
+offered choose @mole
+
+[actions]
+p1 choose @mole
+p1 pass
+p2 pass
+
+[expect]
+tapped @mole
+pool p1 0
+life p1 23
+zone @hymn graveyard
