@@ -43,8 +43,9 @@ import struct_literals  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "tools" / "static" / "baseline" / "ratchet.txt"
 CORE = ("gx-state", "gx-prog", "gx-view", "gx-core")
-# Warning-only file-size threshold (#3876); function-level limits in fn_limits.py
-# replace the old hard file cap.
+# Warning-only file-size threshold (#3876; owner decision 2026-12-19, D-SIZE-1219: length
+# alone refuses nothing, hotspots.py names the files to split); function-level limits in
+# fn_limits.py replace the old hard file cap.
 FILE_CAP = 750
 COMPLEXITY = ("cognitive_complexity", "too_many_lines", "too_many_arguments")
 PANIC = ("indexing_slicing", "unwrap_used", "expect_used", "panic", "unreachable", "todo", "unimplemented")

@@ -9,6 +9,7 @@ pub mod expand;
 pub mod face;
 pub mod five;
 pub mod interact;
+pub mod layers;
 pub mod pool;
 pub mod relate;
 pub mod sacrifice;
@@ -202,6 +203,24 @@ pub const SPECS: &[Spec] = &[
             Mutation::ReplaceChoiceIgnored,
             Mutation::DeciderIsActive,
             Mutation::PreventAmountWhole,
+        ],
+    },
+    Spec {
+        name: "layer-order",
+        expand: layers::expand_layer_order,
+        wrong: &[
+            Mutation::SetPtLate,
+            Mutation::SwitchEarly,
+            Mutation::StaticSizeIgnored,
+            Mutation::PumpToughnessDropped,
+            Mutation::PlusCountersUnread,
+            Mutation::EffectsFirst,
+            Mutation::EffectsLast,
+            Mutation::SetStaticFirst,
+            Mutation::TypeAddDropped,
+            Mutation::TypeSetAdds,
+            Mutation::ColourAddReplaces,
+            Mutation::LoseAllDropped,
         ],
     },
 ];

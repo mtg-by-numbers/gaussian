@@ -59,7 +59,6 @@ const KEPT: &[(&str, &str)] = &[
     ("trigger_cant_be_countered", "no real card has a triggered ability that says it can't be countered yet (the front lowers no such text from the release), so false is the answer for every real trigger until one compiles (CR 603.1a)"),
     ("has_turn_entries", "no real card with an \"as this transforms\" ability compiles yet (all 4 have other front gaps), so false is right until PR 3 wires RealBook (CR 701.27i)"),
     ("turn_entry", "as `has_turn_entries` (CR 701.27i)"),
-    ("reads_arrivals", "no filter the compiler emits reads the graveyard arrival fact yet (`gx_state::facts::ARRIVED` has a writer and a turn-start clear in gx-core and no reader in gx-prog, gx-compile or gx-front), so false, which skips the writer, is right until a reader lands (#5152; CR 400.7, 514.2)"),
     ("granted_static", "no real card compiles a granted static routine yet, so None is right until PR 3 wires RealBook (CR 113.10, 613.1f)"),
 ];
 
