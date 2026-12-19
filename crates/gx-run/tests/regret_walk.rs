@@ -67,19 +67,21 @@ fn walked(t: &Tables, h: &Header, g: &Game) -> Vec<Row> {
 /// `leaf_screen`'s sibling points of the self-play game: hbot answers every
 /// seat and the judge values its candidates, as the screen does.
 fn screened(t: &Tables, p: &Playouts<'_>) -> Vec<(u64, Vec<u16>, Vec<Option<f64>>)> {
-    let mut pols = judge::seats("hbot", t, SEED).expect("hbot");
     let mut live = Live::begin(t, SEED).expect("begins");
+    // The game seed, as the screen asks with it: game SEED's hashed number.
+    let seed = live.seed;
+    let mut pols = judge::seats("hbot", t, seed).expect("hbot");
     let (mut prev, mut points, mut out) = (None, 0u64, Vec::new());
     while live.decisions < CAP {
         let codes = live.codes(t);
         let seat = usize::from(live.dec.answerer);
-        let base = live.ask(t, SEED, &mut *pols[seat], &codes);
+        let base = live.ask(t, seed, &mut *pols[seat], &codes);
         let last: Option<gx_core::control::Decision> = prev.replace(live.dec);
         if searched(&live.dec, last.map(|p| (p.kind, p.answerer, p.frame))) {
             points += 1;
             let cands = candidates(&codes, base);
             if points.is_multiple_of(SEL.every) && out.len() < 2 && cands.len() >= 2 {
-                let truth = judge::playouts(p, t, SEED, &mut live, &cands).truth();
+                let truth = judge::playouts(p, t, seed, &mut live, &cands).truth();
                 out.push((live.decisions, cands, truth));
             }
         }

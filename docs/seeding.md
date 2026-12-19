@@ -33,7 +33,7 @@ Carried-state generators save 12 to 15 instructions per draw over SplitMix64 dec
 
 ## Domain-separation tags
 
-Every stream derived from a decision seed passes through `child(parent, tag) = mix(parent, tag)` (and `stream(parent, tag, j) = child(child(parent, tag), j)` for indexed families like search sims and redeals). The single source of truth for the tag table lives in [`crates/gx-policy/src/seed.rs`](../crates/gx-policy/src/seed.rs#L65-L85); each tag is its eight-byte big-endian ASCII name, zero-padded, and a test verifies uniqueness against the golden file.
+Every stream derived from a decision seed passes through `child(parent, tag) = mix(parent, tag)` (and `stream(parent, tag, j) = child(child(parent, tag), j)` for indexed families like search sims and redeals). The single source of truth for the tag table lives in [`crates/gx-policy/src/seed.rs`](../crates/gx-policy/src/seed.rs#L79-L99); each tag is its eight-byte big-endian ASCII name, zero-padded, and a test verifies uniqueness against the golden file.
 
 | Tag | Constant | Use |
 |---|---|---|
@@ -56,7 +56,7 @@ change that first draws from it, see the search seat's keys in [`runs/README.md`
 
 ## Seeding a series of games
 
-The seat seed is `seat_seed(game_seed, seat) = game_seed ^ (seat + 1)` ([`seed.rs`](../crates/gx-policy/src/seed.rs#L40-L42)), an XOR of the game seed with a small constant, so the streams of consecutive game seeds overlap:
+The seat seed is `seat_seed(game_seed, seat) = game_seed ^ (seat + 1)` ([`seed.rs`](../crates/gx-policy/src/seed.rs#L54-L56)), an XOR of the game seed with a small constant, so the streams of consecutive game seeds overlap:
 
 | Game seed | seat 0 | seat 1 | seat 2 | seat 3 |
 |---|---|---|---|---|
@@ -74,9 +74,13 @@ So a harness never uses the game index as a game seed. It hashes it, with the pr
 let game_seed = splitmix64(base ^ i as u64);
 ```
 
-`splitmix64` ([`seed.rs`](../crates/gx-policy/src/seed.rs#L27-L32)) is a bijection that spreads the index over all 64 bits, so the low bits of the series' game seeds are unrelated: two games collide only by coincidence of the hash (about six in 2^64 for a pair), and a series replays exactly. The seat-seed formula itself does not change: [`golden/seed.tsv`](../crates/gx-policy/golden/seed.tsv) pins it for this crate and for the Go side, and the overlap is a property of any XOR with a small constant rather than of the primitive, so the rule stays at the harness.
+`splitmix64` ([`seed.rs`](../crates/gx-policy/src/seed.rs#L29-L34)) is a bijection that spreads the index over all 64 bits, so the low bits of the series' game seeds are unrelated: two games collide only by coincidence of the hash (about six in 2^64 for a pair), and a series replays exactly. The seat-seed formula itself does not change: [`golden/seed.tsv`](../crates/gx-policy/golden/seed.tsv) pins it for this crate and for the Go side, and the overlap is a property of any XOR with a small constant rather than of the primitive, so the rule stays at the harness.
 
 [`crates/gx-policy/tests/random_uniform.rs`](../crates/gx-policy/tests/random_uniform.rs) (`consecutive_game_seeds_would_collide_on_a_seat_stream`) holds the collision and the removal.
+
+The contract states it once: `game_seed(base, game) = splitmix64(base ^ game)` and the base `NUMBERED = 0` ([`seed.rs`](../crates/gx-policy/src/seed.rs#L40-L51)). Every `gx-run` tool names a game by its number and seeds it `game_seed(NUMBERED, n)` in one place, `pair::game::seed_of`: `Live::begin` deals from it, `play` resets every seat with it, `Live::seed` carries it, and each decision seed derives from it. So `pair`, `inspect`, `replay`, `census`, `regret`, `mistakes`, `decisions`, `leaf_screen` and the judge play the same game for the same number, and a `gxgame/1` record still stores the number. [`crates/gx-run/tests/game_seed.rs`](../crates/gx-run/tests/game_seed.rs) checks that no two seats of games 0 to 7 share a stream, which fails with the raw number (8 distinct streams of 32), and that `pair`, `inspect` and the leaf screen's replay agree on one game.
+
+**Re-baseline (#6238).** Until this change `gx-run` seeded game `n` with `n` itself. From the commit that closes #6238 on, a seed number names another game: a `pair` result, a record or a `leaf_screen` row quoted by seed from before that commit does not replay on a later build, and an older run and a later run over the same seed range play different games, so they are not paired. Older results stand as measured at their own commits. Harnesses outside `gx-run` are not changed by it: the `gx-bench` drivers (whose suite rows, such as the commander set, are pinned on their seeds) and `botkit` still seed games with consecutive integers, and the server's sessions take a seed from their client.
 
 ## Golden vectors
 

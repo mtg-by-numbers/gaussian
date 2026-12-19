@@ -363,11 +363,13 @@ fn a_rule_table_writes_its_flags_document() {
 
 /// R1b: `X@twin` is `X` deciding on salted seeds, for A/A runs: `X` against
 /// `X@twin` gives blocks that are not all 0.25, `X` against `X` still does.
-/// Under drop-seed the document lists the dropped seeds (none here).
+/// Under drop-seed the document lists the dropped seeds (none here). Games 5
+/// and 6, not 1 and 2: since #6238 hashed game numbers, all 8 games of 1 and 2
+/// reach the 4000-decision cap, and a capped game is 0.25 to every seat.
 #[test]
 fn a_twin_is_its_arm_on_other_seeds() {
     let run = |field: &str, out: &str| {
-        let args = "--candidate random --seeds 1..2 --cap 4000 --stall-policy drop-seed --field";
+        let args = "--candidate random --seeds 5..6 --cap 4000 --stall-policy drop-seed --field";
         run_to(&args.split(' ').chain([field]).collect::<Vec<_>>(), out)
     };
     let blocks = |doc: &str| {
