@@ -229,7 +229,11 @@ pub(super) fn made_ref_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, si: usiz
 /// until SBA 704.5d ceases it (`Cause::Cease`).
 #[inline]
 fn is_stranded_slot(ev: &Event, s: &Slot, bf: u8) -> bool {
-    ev.cause != Cause::Cease as u8 && s.status & zone::status::TOKEN != 0 && s.zone != bf
+    ev.cause != Cause::Cease as u8
+        && s.status & zone::status::TOKEN != 0
+        && s.zone != bf
+        // Engine point (CR 111.8): wrong, a token that left the battlefield moves on.
+        && !gx_state::mutant::on("stranded-token-moves")
 }
 
 /// Whether non-`Create`, non-`Cease` `ZoneMove` `ev` of slot `s` onto the

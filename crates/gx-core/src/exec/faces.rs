@@ -29,6 +29,18 @@ use size::token_size;
 /// phenomenon's bit 9 by mistake).
 pub(crate) const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
 
+/// The card a `CREATE_TOKEN` makes its token of (CR 111.3).
+#[inline(always)]
+fn face_of(card: u16) -> u16 {
+    // Engine point (CR 111.3): wrong, the token is made with no face, so it
+    // has none of the characteristics its effect defines.
+    if gx_state::mutant::on("token-face-unset") {
+        0
+    } else {
+        card
+    }
+}
+
 /// Bit 31 of [`Exec::aux`] while `COPY_STACK_OBJECT` waits in a `Replace`
 /// frame: set when the copied spell had targets so [`Exec::restart_copy`]
 /// asks for new targets (CR 707.10c). Low bits hold `slot + 1` (0 is none;
@@ -76,7 +88,7 @@ impl Exec<'_> {
                     return Ok(());
                 };
                 let seat = Self::seat(g, who, pc, op)?;
-                let card = u16::try_from(card).map_err(|_| bad)?;
+                let card = face_of(u16::try_from(card).map_err(|_| bad)?);
                 // CR 111.3, 608.2h: the size is read once, here, before the
                 // token exists; a count that moves later does not move it.
                 let size = match size {
@@ -189,6 +201,12 @@ impl Exec<'_> {
                 .ok_or(ExecError::Operand { pc, op })?
         } else if let Some(e) = crate::act::held_lki(g, self.group, src) {
             e.copy
+        } else if gx_state::mutant::on("gone-token-copy-made") {
+            // Engine point (CR 111.12): wrong, a copy of an object that no
+            // longer exists is made from the card its slot last held.
+            let r = g.regions();
+            let slot = usize::from(ObjRef::from_u32(src).slot);
+            copy_val::pack(r.slots.get(slot).map_or(0, |s| s.card), 0, 0)
         } else {
             self.kill(a);
             return Ok(());
@@ -204,7 +222,7 @@ impl Exec<'_> {
             return Ok(());
         }
         let (card, face) = (copy_val::card(v), copy_val::face(v));
-        if self.prog_face(card, face).types & SPELL_TYPES != 0 {
+        if self.spell_face(card, face) {
             self.kill(a);
             return Ok(());
         }
@@ -621,6 +639,14 @@ impl Exec<'_> {
         self.work.derive.prog.face(card, face)
     }
 
+    /// Whether `card`'s `face` is an instant or sorcery, which no token is
+    /// made of (CR 111.5, 304.4, 307.4).
+    fn spell_face(&self, card: u16, face: u8) -> bool {
+        // Engine point (CR 111.5): wrong, a token of an instant or sorcery is made.
+        self.prog_face(card, face).types & SPELL_TYPES != 0
+            && !gx_state::mutant::on("spell-token-created")
+    }
+
     /// A token with copiable values `v` (its card, face and patch; 11; CR 111.1,
     /// 111.4, 707.2), owned and controlled by `seat` (111.2), onto the
     /// battlefield (tapped with no `Tap` event when `tapped` is set, CR 614.1d);
@@ -642,7 +668,7 @@ impl Exec<'_> {
         let face = copy_val::face(v);
         // CR 111.5, 304.4, 307.4: an instant or sorcery can't enter the
         // battlefield, so a token copy of one is not created.
-        if self.prog_face(card, face).types & SPELL_TYPES != 0 {
+        if self.spell_face(card, face) {
             self.kill(a);
             return Ok(());
         }

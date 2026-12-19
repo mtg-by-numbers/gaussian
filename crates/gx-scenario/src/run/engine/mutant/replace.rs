@@ -425,7 +425,6 @@ impl<G: Layout> Game<G> {
             ],
             Mutation::SkipIgnored => &["Stub Skip Step", "Stub Skip Step Gain"],
             Mutation::CantIgnored => &["Stub Opponents Cant Gain"],
-            Mutation::CantEnterStillCreatesToken => &["Stub Cant Enter"],
             Mutation::PreventionIgnored => &[
                 "Stub Prevent Self",
                 "Stub Prevent From Opponents",

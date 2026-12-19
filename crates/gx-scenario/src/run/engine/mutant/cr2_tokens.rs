@@ -8,14 +8,12 @@ use super::super::{Game, Layout};
 use super::Before;
 use crate::dsl::{Action, Arg, Verb};
 use crate::run::Refusal;
-use gx_prog::op::Opcode;
 use gx_prog::spell::Timing;
 use gx_prog::subtype_kinds::ty::{INSTANT, SORCERY};
-use gx_state::event::{Event, EventKind, emit::CREATE_TOKEN};
-use gx_state::store::{self, ObjRef};
+use gx_state::event::{Event, EventKind};
+use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, Program, face_down};
-use gx_view::sba_cand::ty::PERMANENT;
+use gx_view::ce::part::{Face, face_down};
 use std::any::Any;
 
 group! {
@@ -44,9 +42,6 @@ group! {
     /// Populate never checks for a creature token to copy: it makes a
     /// blank token even when the seat controls none (CR 701.36b).
     PopulateWithoutToken,
-    /// A legendary token is not legendary, so the legend rule never sees
-    /// it (CR 111.9).
-    LegendaryTokenNameLost,
     /// Turning a face-down permanent face up leaves it face down
     /// (CR 708.8).
     TurnedUpStaysDown,
@@ -61,27 +56,9 @@ group! {
     /// a main phase with nothing on the stack, instead of any time its
     /// controller has priority (CR 708.7, 116.2b).
     TurnUpOnlyMainPhase,
-    /// A token is no legal target of a spell that targets creatures: the
-    /// cast naming one is not made (CR 111.6).
-    TokenNotAffected,
-    /// A copy of a permanent spell enters the battlefield as a card, not a
-    /// token (CR 111.13).
-    CopyStaysCard,
-    /// A "can't enter" prohibition is ignored, so the token is still created
-    /// (CR 111.5).
-    CantEnterStillCreatesToken,
-    /// `CREATE_TOKEN_COPY` of an instant or sorcery card wrongly creates a
-    /// token on the battlefield (CR 111.5, 304.4, 307.4).
-    SpellCopyTokenCreates,
     /// Instant and sorcery faces lose those card types, so nothing knows they
     /// cannot enter (CR 400.4a, 304.4, 307.4).
     SpellTypesUnread,
-    /// A token that left the battlefield returns to the battlefield instead
-    /// of staying in its zone and ceasing to exist (CR 111.8).
-    TokenReturnsAfterLeaving,
-    /// `CREATE_TOKEN_COPY` of a nonexistent (stale) object wrongly creates a
-    /// token (CR 111.12).
-    StaleTokenCopyCreates,
     /// Manifest ignores a prohibition on entering the battlefield and still
     /// puts the top card onto the battlefield face down (CR 701.40f).
     ManifestIgnoresCantEnter,
@@ -190,17 +167,11 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EmblemInert, &["114.4", "113.6p"]),
     (M::PopulateNone, &["701.36", "701.36a"]),
     (M::PopulateWithoutToken, &["701.36b"]),
-    (M::LegendaryTokenNameLost, &["111.9"]),
     (M::TurnedUpStaysDown, &["708.8"]),
     (M::LeavingStaysHidden, &["708.9"]),
     (M::RevealedStaysFaceDown, &["708.12"]),
     (M::TurnUpOnlyMainPhase, &["708.7"]),
-    (M::TokenNotAffected, &["111.6"]),
-    (M::CopyStaysCard, &["111.13"]),
-    (M::CantEnterStillCreatesToken, &["111.5"]),
-    (M::SpellCopyTokenCreates, &["111.5", "304.4", "307.4"]),
     (M::SpellTypesUnread, &["400.4", "400.4a", "304.4", "307.4"]),
-    (M::TokenReturnsAfterLeaving, &["111.8"]),
     (M::ManifestIgnoresCantEnter, &["701.40f"]),
     (M::SpellTurnsFaceUp, &["701.40g"]),
     (M::CloakNoWard, &["701.58", "701.58a"]),
@@ -246,11 +217,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::IncubatorAtSorcerySpeed,
         &["111.10i", "701.53b"],
         &[HAND],
-    ),
-    (
-        M::StaleTokenCopyCreates,
-        &["111.12"],
-        &["a-token-copy-of-a-gone-object-creates-nothing"],
     ),
     // Role tokens only: CR 303.4f for an Aura card put onto the battlefield
     // is chosen for elsewhere (`AuraHostNotChosen`).
@@ -307,27 +273,6 @@ pub const HOMES: &[(M, &str)] = &[
 const MAIN1: u8 = 3;
 const MAIN2: u8 = 9;
 
-/// Emits a token onto the battlefield for a wrong-engine mutant.
-fn spawn_token<G: Layout>(g: &mut Game<G>, card: u16, face: u8, owner: u8) -> Result<(), Refusal> {
-    let (slot, bf) = {
-        let r = g.g.regions();
-        let Some(slot) = (0..r.slots.len()).find(|&i| zone::bit(r.free, i)) else {
-            return Ok(());
-        };
-        (slot, zone::battlefield(r.n))
-    };
-    let ev = Event::zone_move(
-        0,
-        slot as u32 | u32::from(card) << 16,
-        pack_dest(bf, Pos::Top),
-        Cause::Create,
-    )
-    .with_b(u32::from(card) | u32::from(face) << 16 | u32::from(owner) << 24)
-    .with_flags(CREATE_TOKEN);
-    g.emit(ev)?;
-    Ok(())
-}
-
 impl super::hooks::Hooks for M {
     fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
         if self == M::SpellTypesUnread {
@@ -335,43 +280,6 @@ impl super::hooks::Hooks for M {
         }
     }
 
-    fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
-        if code != Opcode::CreateTokenCopy {
-            return None;
-        }
-        let src = ObjRef::from_u32(regs[1]);
-        let owner = regs[2] as u8;
-        match self {
-            M::StaleTokenCopyCreates => {
-                let card = {
-                    let r = g.g.regions();
-                    if store::resolve(r.slots, src).is_some() {
-                        return None;
-                    }
-                    r.slots
-                        .get(usize::from(src.slot))
-                        .map_or(0, |s| s.card)
-                };
-                let _ = spawn_token(g, card, 0, owner);
-                Some(1)
-            }
-            M::SpellCopyTokenCreates => {
-                let (card, face) = {
-                    let r = g.g.regions();
-                    let si = store::resolve(r.slots, src)?;
-                    let s = r.slots.get(usize::from(si))?;
-                    (s.card, s.face)
-                };
-                let types = g.prog.face(card, face).types;
-                if types == 0 || types & PERMANENT != 0 {
-                    return None;
-                }
-                let _ = spawn_token(g, card, face, owner);
-                Some(1)
-            }
-            _ => None,
-        }
-    }
     fn decide<G: Layout>(self, g: &mut Game<G>, a: &Action) -> Option<u32> {
         if self == M::TurnUpOnlyMainPhase {
             // CR 708.7 broken: the special action is answered only in a main
@@ -400,18 +308,8 @@ impl super::hooks::Hooks for M {
                     g.write_slot(si, |s| s.card = gx_view::trig_index::stub::VANILLA);
                 }
             }
-            return None;
         }
-        if self != M::TokenNotAffected || a.verb != Verb::Cast {
-            return None;
-        }
-        let token = a.args.iter().skip(1).any(|x| match x {
-            Arg::Handle(h) => g
-                .follow(h)
-                .is_some_and(|si| g.g.regions().slots[si].status & status::TOKEN != 0),
-            _ => false,
-        });
-        token.then_some(0)
+        None
     }
 
     fn after<G: Layout>(
@@ -473,32 +371,11 @@ impl super::hooks::Hooks for M {
                 }
             }
             M::RevealedStaysFaceDown => keep_left_face_down(g, b),
-            M::CopyStaysCard => {
-                let n = g.n();
-                let entered: Vec<usize> = {
-                    let now = g.g.regions().slots;
-                    b.slots
-                        .iter()
-                        .zip(now.iter())
-                        .enumerate()
-                        .filter(|(_, (was, is))| {
-                            was.zone == zone::stack(n)
-                                && is.zone == zone::battlefield(n)
-                                && is.status & status::TOKEN != 0
-                        })
-                        .map(|(i, _)| i)
-                        .collect()
-                };
-                for si in entered {
-                    g.write_slot(si, |s| s.status &= !status::TOKEN);
-                }
-            }
             M::FaceDownKnownToAll => {
                 for si in fresh {
                     g.write_slot(si, |s| s.known = u8::MAX);
                 }
             }
-            M::TokenReturnsAfterLeaving => respawn_ceased_tokens(g, b)?,
             M::ProhibitedCloakStillEnters => cloak_despite_prohibition(g, b)?,
             M::TurnUpAllowsSpell => turn_up_revealed_spells(g, b)?,
             M::DreadNoGraveyard => return_dread_graveyard(g, b, &fresh)?,
@@ -524,28 +401,6 @@ fn keep_left_face_down<G: Layout>(g: &mut Game<G>, b: &Before) {
     for si in left {
         g.write_slot(si, |s| s.status |= status::FACE_DOWN);
     }
-}
-
-/// The `TokenReturnsAfterLeaving` fixture (CR 111.8): a token that left the
-/// battlefield and ceased to exist is put back on the battlefield.
-fn respawn_ceased_tokens<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
-    let n = g.n();
-    let bf = zone::battlefield(n);
-    let ceased: Vec<(u16, u8, u8)> = {
-        let now = g.g.regions().slots;
-        b.slots
-            .iter()
-            .zip(now.iter())
-            .filter(|(was, is)| {
-                was.status & status::TOKEN != 0 && was.zone == bf && is.zone == zone::NONE
-            })
-            .map(|(was, _)| (was.card, was.face, was.owner()))
-            .collect()
-    };
-    for (card, face, owner) in ceased {
-        spawn_token(g, card, face, owner)?;
-    }
-    Ok(())
 }
 
 /// The `ProhibitedCloakStillEnters` fixture (CR 701.58f): when a spell

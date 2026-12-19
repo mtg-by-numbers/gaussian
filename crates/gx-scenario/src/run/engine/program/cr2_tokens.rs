@@ -398,14 +398,6 @@ pub(super) fn link(
     ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
-    for d in defs {
-        // CR 111.9: a legendary token is a legendary permanent of its name.
-        if let (Some(t), Mutation::Cr2Tokens(M::LegendaryTokenNameLost)) = (&d.token, mutation)
-            && let Some(r) = p.def_of(&t.name).and_then(|r| p.rows.get_mut(r))
-        {
-            r.face.supertypes &= !super::LEGENDARY;
-        }
-    }
     // CR 114.4: the emblem's abilities do nothing in the command zone.
     if mutation == Mutation::Cr2Tokens(M::EmblemInert) {
         for (i, d) in defs.iter().enumerate() {

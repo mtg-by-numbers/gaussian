@@ -308,13 +308,8 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
         repl_index::remove(&mut m, i);
         let e = idx.entry(i);
         let shield_ok = shield_serves(g, &e, staged, ev);
-        // Engine point (CR 400.6): a move meets only the replacement effects
-        // of the moving object, not those that come from elsewhere.
-        let own_only = kind == K::ZoneMove
-            && gx_state::mutant::on("zone-move-own-replacements-only")
-            && !matches!(affected(ev), Affected::Obj(v) if v == e.source);
         if shield_ok
-            && !own_only
+            && !point_drops(kind, ev, &e)
             && qual_ok(g, &e, ev)
             && zone_redirect::affected_ok(g, prog, ch, &e, (ev, staged))
                 .unwrap_or_else(|| affected_ok_hot(g, prog, ch, &e, (ev, staged)))
@@ -327,6 +322,23 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
         }
     }
     out
+}
+
+/// Whether an engine point drops candidate `e` for `ev` (never in release).
+#[inline(always)]
+fn point_drops(kind: K, ev: &Event, e: &ReplEntry) -> bool {
+    // Engine point (CR 400.6): a move meets only the replacement effects
+    // of the moving object, not those that come from elsewhere.
+    let own_only = kind == K::ZoneMove
+        && gx_state::mutant::on("zone-move-own-replacements-only")
+        && !matches!(affected(ev), Affected::Obj(v) if v == e.source);
+    // Engine point (CR 111.5): wrong, a prohibition on entering the
+    // battlefield (class "can't") does not stop a token being created.
+    let made = kind == K::ZoneMove
+        && gx_state::mutant::on("token-made-past-cant-enter")
+        && ev.cause == Cause::Create as u8
+        && e.class() == class::CANT;
+    own_only || made
 }
 
 /// The candidates of the earliest CR 616.1 class present, and whether that

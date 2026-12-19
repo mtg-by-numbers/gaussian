@@ -12,7 +12,10 @@ pub fn legend_key(f: &Facts<'_>, v: &View<'_>, si: usize) -> Option<(u32, u8)> {
         return None;
     }
     let e = chars::get(v, si)?;
-    let legend = supertypes(&e) & ty::LEGENDARY != 0 && e.name != 0 && !legend_unread();
+    let legend = supertypes(&e) & ty::LEGENDARY != 0
+        && e.name != 0
+        && !legend_unread()
+        && !token_unread(f, si);
     legend.then_some((e.name, e.controller()))
 }
 
@@ -20,6 +23,16 @@ pub fn legend_key(f: &Facts<'_>, v: &View<'_>, si: usize) -> Option<(u32, u8)> {
 #[inline(always)]
 fn legend_unread() -> bool {
     gx_state::mutant::on("legend-rule-unread")
+}
+
+/// Engine point (CR 111.9): wrong, a legendary token is not legendary to the
+/// legend rule.
+#[inline(always)]
+fn token_unread(f: &Facts<'_>, si: usize) -> bool {
+    gx_state::mutant::on("legendary-token-unread")
+        && f.slots
+            .get(si)
+            .is_some_and(|s| s.status & status::TOKEN != 0)
 }
 
 #[cfg(debug_assertions)]
@@ -42,7 +55,7 @@ pub(super) fn group_probe(f: &Facts<'_>, v: &View<'_>, si: usize) -> (Option<(u3
         return (None, false);
     };
     let st = supertypes(&e);
-    let key = (st & ty::LEGENDARY != 0 && e.name != 0 && !legend_unread())
+    let key = (st & ty::LEGENDARY != 0 && e.name != 0 && !legend_unread() && !token_unread(f, si))
         .then_some((e.name, e.controller()));
     (key, st & ty::WORLD != 0 && !world::ignored())
 }

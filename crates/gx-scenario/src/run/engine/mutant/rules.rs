@@ -31,8 +31,6 @@ group! {
     ToughnessFloor,
     /// No card is a planeswalker: 0 loyalty is ignored (CR 704.5i).
     NoLoyaltyCheck,
-    /// A token outside the battlefield stays (CR 704.5d).
-    TokensStay,
     /// A cast pays nothing: the pool is given back (CR 601.2h).
     FreeCast,
     /// The untap step gives priority (CR 502.4, 500.3).
@@ -91,7 +89,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DeathtouchSticks, &["702.12a"]),
     (M::ToughnessFloor, &["704.5f"]),
     (M::NoLoyaltyCheck, &["704.5i"]),
-    (M::TokensStay, &["704.5d", "111.7"]),
     (M::FreeCast, &["601.2h"]),
     (M::PriorityInUntap, &["502.4", "500.3"]),
     (M::PriorityInCleanup, &["514.3"]),
@@ -211,8 +208,6 @@ const CLEANUP: u8 = 11;
 /// Facts one decision verb did not see.
 #[derive(Default)]
 pub(in crate::run::engine) struct Hidden {
-    /// (slot, damage, status bits) hidden.
-    slots: Vec<(usize, u16, u16)>,
     /// Slots holding a deathtouch mark before the verb (DeathtouchSticks).
     sticky: Vec<usize>,
     /// (pending row, its `reserve` word) before the subject was zeroed
@@ -259,14 +254,12 @@ impl<G: Layout> Game<G> {
     /// Hides from a decision verb what the mutation ignores.
     pub(in crate::run::engine) fn hide(&mut self) -> Hidden {
         let mut h = Hidden::default();
-        let (dmg, bits) = match self.mutation {
+        match self.mutation {
             Mutation::LeftSeatTakesTurn => {
                 h.left = self.set_left(0);
-                return h;
             }
             Mutation::SbaSkipped | Mutation::SbaOneAtATime => {
                 self.hide_lives(&mut h);
-                return h;
             }
             Mutation::SbaActiveSeatOnly => {
                 // The verb's seat is the priority holder: a pass by the
@@ -275,7 +268,6 @@ impl<G: Layout> Game<G> {
                 if r.header.seat_fields[3] == r.turn_plan.active {
                     self.hide_lives(&mut h);
                 }
-                return h;
             }
             Mutation::DeathtouchSticks => {
                 // The check's clear is not staged: marks seen before the verb
@@ -292,41 +284,11 @@ impl<G: Layout> Game<G> {
                         .collect()
                 };
                 h.sticky = marked;
-                return h;
             }
             Mutation::EventSubjectSeatZeroed => {
                 self.hide_subject_seats(&mut h);
-                return h;
             }
-            Mutation::TokensStay => (false, status::TOKEN),
-            _ => return h,
-        };
-        let n = self.n();
-        let live: Vec<usize> = {
-            let r = self.g.regions();
-            (0..r.slots.len())
-                .filter(|&i| !zone::bit(r.free, i))
-                .filter(|&i| {
-                    !dmg || r
-                        .slots
-                        .get(i)
-                        .is_some_and(|s| s.zone == zone::battlefield(n))
-                })
-                .collect()
-        };
-        for si in live {
-            let Some(s) = self.g.regions().slots.get(si).copied() else {
-                continue;
-            };
-            let d = if dmg { s.damage } else { 0 };
-            let b = s.status & bits;
-            if d != 0 || b != 0 {
-                h.slots.push((si, d, b));
-                self.write_slot(si, |x| {
-                    x.damage -= d;
-                    x.status &= !b;
-                });
-            }
+            _ => {}
         }
         h
     }
@@ -406,12 +368,6 @@ impl<G: Layout> Game<G> {
         if h.left != 0 {
             let now = self.g.regions().header.seat_fields[4];
             self.set_left(now | h.left);
-        }
-        for &(si, d, b) in &h.slots {
-            self.write_slot(si, |x| {
-                x.damage = x.damage.saturating_add(d);
-                x.status |= b;
-            });
         }
         for &si in &h.sticky {
             let marked = self.g.regions().slots.get(si).is_some_and(|x| x.damage != 0);

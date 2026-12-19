@@ -84,7 +84,11 @@ pub fn reset_transient(old: &Slot, from: ZoneKind, to: ZoneKind) -> Slot {
     // The attach chain is the slot's, not the object's: an object attached
     // to the old one is still in it, its link stale (CR 704.5m; emit's attach.rs).
     s.attach_head = old.attach_head;
-    s.status = old.status & status::CARRIED;
+    // Engine point (CR 111.7): wrong, a token that leaves the battlefield is
+    // an ordinary object in its new zone, so it never ceases to exist.
+    let left =
+        crate::mutant::on("token-left-stays-as-card") && matches!(from, ZoneKind::Battlefield);
+    s.status = old.status & if left { status::COPY } else { status::CARRIED };
     if s.status != 0 {
         s.base = old.base;
     }

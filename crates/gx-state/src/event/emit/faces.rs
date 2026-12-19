@@ -401,7 +401,10 @@ impl<B: MarkOps> Regions<'_, B> {
             count: (adventure || leaves)
                 .then_some(seat)
                 .filter(|&o| o < self.n),
-            token: resolves && s.status & status::COPY != 0,
+            // Engine point (CR 111.13): wrong, the copy enters as no token.
+            token: resolves
+                && s.status & status::COPY != 0
+                && !crate::mutant::on("spell-copy-stays-card"),
             down: (resolves && down).then_some(s.down),
             reveal: down && !resolves && (from == stack || from == bf),
             adventure,
