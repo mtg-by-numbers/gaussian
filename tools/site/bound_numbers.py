@@ -10,7 +10,8 @@ The key is one of tools/site/roadmap_sources.py's analytics names (ledger.<state
 bench.<bench>_<seats>) or `row.commit` (the newest row's commit, 12 characters) and `row.date`
 (its day, YYYY-MM-DD). The values are the newest row of docs/hld/spec/evidence.json (the daily row) for the keys it holds
 (ledger.ids, ledger.follows, ledger.not-impl, census.cards, census.compiled, row.*), else the newest row of
-docs/hld/spec/analytics.json. `--check` also fails when the evidence row is over 3 days older than HEAD. The committed text is what the marker last held:
+docs/hld/spec/analytics.json. `--check` also fails when the evidence row is over 3 days older than HEAD in the full gate
+(GATE_MODE=full, main's scheduled run); on a pull request or a local run it prints a warning on stderr. The committed text is what the marker last held:
 
   python3 tools/site/bound_numbers.py            # list the markers and what each holds now
   python3 tools/site/bound_numbers.py --check    # fail on an unknown key, an unclosed marker or text that differs
@@ -189,7 +190,13 @@ def write(root=ROOT, vals=None):
 
 def main(argv):
     if argv == ["--check"]:
-        bad = problems() + age_problems()
+        bad = problems()
+        stale = age_problems()
+        if os.environ.get("GATE_MODE") == "full":
+            bad += stale  # main's scheduled gate: a stalled evidence job turns it red
+        else:
+            for w in stale:  # a pull request (or a local run) only hears of it: the cause is not the PR's
+                print(w.replace("bound_numbers: ", "bound_numbers: warning: ", 1), file=sys.stderr)
         for b in bad:
             print(b)
         print(f"bound_numbers: {'FAIL' if bad else 'ok'} ({len(pages())} pages)")

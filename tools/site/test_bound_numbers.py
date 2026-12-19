@@ -61,6 +61,33 @@ class Bound(unittest.TestCase):
         self.assertEqual(len(bn.age_problems({"date": "2026-12-15"}, today)), 1)
         self.assertEqual(len(bn.age_problems({}, today)), 1)
 
+    def _check_with_stale_row(self, mode):
+        import subprocess
+        import unittest.mock as mock
+        env = dict(os.environ)
+        env.pop("GATE_MODE", None)
+        if mode:
+            env["GATE_MODE"] = mode
+        stale = ["bound_numbers: the newest evidence row is 9 days old at this commit (row x, limit 3); stale"]
+        with mock.patch.object(bn, "age_problems", return_value=stale), mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(bn, "problems", return_value=[]):
+            import io
+            import contextlib
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = bn.main(["--check"])
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_a_stale_row_fails_only_the_full_gate_and_warns_on_a_pull_request(self):
+        rc, out, err = self._check_with_stale_row("full")
+        self.assertEqual(rc, 1)
+        self.assertIn("9 days old", out)
+        for mode in ("pr", None):
+            rc, out, err = self._check_with_stale_row(mode)
+            self.assertEqual(rc, 0)
+            self.assertNotIn("9 days old", out)
+            self.assertIn("bound_numbers: warning:", err)
+
     def test_the_committed_evidence_row_is_fresh_at_head(self):
         self.assertEqual(bn.age_problems(), [])
 
