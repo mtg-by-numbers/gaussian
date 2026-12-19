@@ -11,8 +11,11 @@ use crate::attn::AttnTrainCfg;
 use crate::attn::data::AttnData;
 use crate::fit::Settings;
 use crate::mlp3::Mlp3TrainCfg;
+pub use crate::mlp3::cards::{
+    load_cardlib, load_facts_and_cardlib, load_facts_from_dir, load_model_with_facts,
+};
 use crate::mlp3::fit::{Mlp3Epoch, Mlp3Settings, fit_from, report};
-use crate::mlp3::param::Mlp3Params;
+use crate::mlp3::param::{Mlp3CkptMeta, Mlp3Params};
 
 /// Inputs for one `gx-train fit --arch mlp3` invocation.
 pub struct Mlp3Cli<'a> {
@@ -42,6 +45,8 @@ pub struct Mlp3FlagSet {
     pub opt_shift: Option<u8>,
     pub stride: usize,
     pub best_epoch: bool,
+    pub cardlib: bool,
+    pub cardlib_drop: Option<f32>,
 }
 
 /// Builds [`Mlp3Settings`] from shared `gx-train fit` flags and `mlp/3` overrides.
@@ -91,6 +96,13 @@ pub fn build_settings(
     if let Some(sh) = f.opt_shift {
         cfg.model.opt_shift = sh;
     }
+    cfg.cardlib = f.cardlib;
+    if let Some(drop) = f.cardlib_drop {
+        if !drop.is_finite() || !(0.0..=1.0).contains(&drop) {
+            return Err(format!("--cardlib-drop: expected 0.0..=1.0, got {drop}"));
+        }
+        cfg.cardlib_drop = drop;
+    }
     fn pick<T>(set: bool, a: T, b: T) -> T {
         if set { a } else { b }
     }
@@ -136,21 +148,41 @@ pub fn parse_edge_shift(v: &str) -> Result<u8, String> {
 pub fn load_init(
     init: Option<&Path>,
     cfg: Cfg,
+    expected: Mlp3CkptMeta,
     seed: u64,
 ) -> Result<(Mlp3Params, Option<String>), String> {
+    let obj_dim = expected.obj_dim as usize;
     let Some(path) = init else {
-        let p = Mlp3Params::init(cfg, seed).map_err(|e| e.to_string())?;
+        let p = Mlp3Params::init_with_obj_dim(cfg, obj_dim, seed).map_err(|e| e.to_string())?;
         return Ok((p, None));
     };
     let bytes = std::fs::read(path).map_err(|e| format!("--init {}: {e}", path.display()))?;
-    let p = Mlp3Params::load_checkpoint(&bytes)
+    let (p, meta) = Mlp3Params::load_checkpoint_with_meta(&bytes)
         .map_err(|e| format!("--init {}: {e}", path.display()))?;
-    if p.layout.cfg != cfg {
+    if p.layout.cfg != cfg || p.obj_dim() != obj_dim {
         return Err(format!(
-            "--init {}: checkpoint cfg {:?} does not match requested {:?}",
+            "--init {}: checkpoint cfg {:?} (obj_dim {}) does not match requested {:?} (obj_dim {})",
             path.display(),
             p.layout.cfg,
-            cfg
+            p.obj_dim(),
+            cfg,
+            obj_dim,
+        ));
+    }
+    if let Some(m) = meta
+        && (m.front != expected.front
+            || m.without_facts != expected.without_facts
+            || m.cardlib_hash != expected.cardlib_hash)
+    {
+        return Err(format!(
+            "--init {}: checkpoint meta (front={}, without_facts={}, cardlib={:#018x}) mismatches requested (front={}, without_facts={}, cardlib={:#018x})",
+            path.display(),
+            m.front,
+            m.without_facts,
+            m.cardlib_hash,
+            expected.front,
+            expected.without_facts,
+            expected.cardlib_hash,
         ));
     }
     let msg = format!(
@@ -189,9 +221,17 @@ fn print_header(
     s: &Mlp3Settings,
     d: &AttnData,
     p0: &Mlp3Params,
-    (lv, has_facts, warm): (Level, bool, Option<&str>),
+    (lv, warm): (Level, Option<&str>),
 ) {
     let mem_mb = d.mem_bytes() as f64 / (1024.0 * 1024.0);
+    let facts_desc = match d.facts.as_ref() {
+        Some(f) if !f.is_empty() && f.cardlib_hash() != 0 => {
+            format!("{} cards + cardlib({:#018x})", f.cards(), f.cardlib_hash())
+        }
+        Some(f) if !f.is_empty() => format!("{} cards", f.cards()),
+        Some(f) if f.cardlib_hash() != 0 => format!("cardlib({:#018x})", f.cardlib_hash()),
+        _ => "none".to_owned(),
+    };
     println!(
         "gx-train fit --arch mlp3: {n_train} train files, {n_eval} eval files, train {}, held out {}, no-winner {} ({:.1}%); seats {}; facts {}; mem {:.1} MiB",
         d.train.len(),
@@ -199,12 +239,14 @@ fn print_header(
         d.no_winner,
         100.0 * d.no_winner_share(),
         d.seats,
-        if has_facts { "fixed" } else { "none" },
+        facts_desc,
         mem_mb,
     );
     let m = s.cfg.model;
     println!(
-        "  mlp/3 {}/{}/{}/{} shifts({},{},{},{}) tables({},{}) ({} params); seed {}, epochs {} ({} float), batch {}, stride {}, best-epoch {}, lr {} ({}), wd {}, grad-clip {}, val_w {}, pol_w {}, val_smooth {}, value {}, policy {}; level {}, threads {}; init {:#018x}",
+        "  mlp/3 front={} obj_dim={} {}/{}/{}/{} shifts({},{},{},{}) tables({},{}) cardlib_drop={} ({} params); seed {}, epochs {} ({} float), batch {}, stride {}, best-epoch {}, lr {} ({}), wd {}, grad-clip {}, val_w {}, pol_w {}, val_smooth {}, value {}, policy {}; level {}, threads {}; init {:#018x}",
+        s.cfg.front(),
+        p0.obj_dim(),
         m.d_obj,
         m.d_hid,
         m.d_opt,
@@ -215,6 +257,7 @@ fn print_header(
         m.opt_shift,
         m.cards,
         m.opts,
+        s.cfg.cardlib_drop,
         p0.data.len(),
         s.seed,
         s.epochs,
@@ -245,21 +288,31 @@ pub fn run_cli(c: Mlp3Cli<'_>) -> Result<(), String> {
     let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
     let mut s = c.settings;
     s.cfg.model.validate().map_err(str::to_owned)?;
-    let has_facts = c.facts.is_some();
-    s.cfg.without_facts = s.cfg.model.keyed() || !has_facts;
+    let has_face_facts = c.facts.as_ref().is_some_and(|f| !f.is_empty());
+    s.cfg.without_facts = if s.cfg.cardlib {
+        !has_face_facts
+    } else {
+        s.cfg.model.keyed() || !has_face_facts
+    };
     let attn_s = s.to_attn_settings();
     let d = if !c.eval_files.is_empty() {
         AttnData::load_split_stream(c.files, c.eval_files, &attn_s, c.facts)?.2
     } else {
         AttnData::load_stream(c.files, &attn_s, c.facts)?.1
     };
-    let (p0, warm) = load_init(c.init, s.cfg.model, s.seed)?;
+    let ckpt_meta = Mlp3CkptMeta {
+        front: s.cfg.front(),
+        obj_dim: s.cfg.obj_dim() as u32,
+        without_facts: s.cfg.without_facts,
+        cardlib_hash: d.facts.as_ref().map_or(0, CardFacts::cardlib_hash),
+    };
+    let (p0, warm) = load_init(c.init, s.cfg.model, ckpt_meta, s.seed)?;
     print_header(
         (c.files.len(), c.eval_files.len()),
         &s,
         &d,
         &p0,
-        (lv, has_facts, warm.as_deref()),
+        (lv, warm.as_deref()),
     );
     let p = fit_from(lv, &s, &d, p0, print_epoch).map_err(|e| e.to_string())?;
     let name = c.name.map(str::to_owned).unwrap_or_else(|| {
@@ -270,7 +323,7 @@ pub fn run_cli(c: Mlp3Cli<'_>) -> Result<(), String> {
     let r = report(lv, &d, &p, s.cfg.without_facts, &name, s.threads).map_err(|e| e.to_string())?;
     std::fs::write(c.out, &r.file).map_err(|e| format!("{}: {e}", c.out.display()))?;
     let ck = c.out.with_extension("gxm3");
-    let ck_bytes = p.save_checkpoint();
+    let ck_bytes = p.save_checkpoint_v2(ckpt_meta);
     std::fs::write(&ck, &ck_bytes).map_err(|e| format!("{}: {e}", ck.display()))?;
     println!(
         "weights {:#018x}, file {} {:#018x} ({} bytes), checkpoint {} {:#018x}",

@@ -185,6 +185,49 @@ impl super::CardFacts {
         self.attach_keys(keys, true)
     }
 
+    /// Merges multiple keyed [`super::CardFacts`] tables (for example, chunks
+    /// compiled separately under `Program`'s `ID_SPACE` cap) into one table,
+    /// deduplicating by positive [`super::card_key`] and skipping key `0`.
+    pub fn merge(parts: &[super::CardFacts]) -> Result<super::CardFacts, &'static str> {
+        let mut rows = Vec::new();
+        let mut index = vec![0u32, 0u32];
+        let mut keys = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for part in parts {
+            for card in 1..=part.cards() {
+                let k = part.key(card);
+                if k <= 0 || !seen.insert(k) {
+                    continue;
+                }
+                if keys.len() >= usize::from(u16::MAX) {
+                    return Err("card facts: merged table exceeds u16::MAX cards");
+                }
+                let mut face = 0u8;
+                while face < u8::MAX
+                    && let Some(f) = part.get(card, face)
+                {
+                    rows.push(*f);
+                    face += 1;
+                }
+                index.push(rows.len() as u32);
+                keys.push(k);
+            }
+        }
+        let base = super::CardFacts {
+            rows,
+            index,
+            keys: Vec::new(),
+            key_index: Vec::new(),
+            cardlib: Vec::new(),
+            cardlib_table: None,
+            cardlib_hash: 0,
+        };
+        if keys.is_empty() {
+            return Ok(base);
+        }
+        base.with_keys_sparse(&keys)
+    }
+
     /// Resolves a `rows/4` [`super::card_key`] to its program card id in
     /// `O(log N)` time, or `None` when `key <= 0`, unkeyed, or absent.
     #[inline]
