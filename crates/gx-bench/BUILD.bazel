@@ -285,6 +285,8 @@ gx_tests(
     ] + glob(["tests/m1/*.ids.tsv"]) + ["tests/m1/m1.floors"] + glob(["tests/stall_repro/*.blob"]) + [
         "//runs:suites",
     ],
+    # m1_precons asks at run time whether a floored list's deck file is still in the tree.
+    data = {"m1_precons": glob(["tests/m1/*.ids.tsv"])},
     extra_srcs = {
         "audit_controls": glob(["examples/audit/*.rs"]),
         "offers_complete": glob(["examples/offers/*.rs"]),
