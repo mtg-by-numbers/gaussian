@@ -12,6 +12,8 @@
 //! lists of DIR, four at a time (`lists.rs`), instead of the fixed decks. `--under`: the other
 //! direction, an action the seat can pay for that is not listed (`under.rs`, issue #5170).
 
+pub mod boards;
+pub mod corpus;
 mod hand;
 mod lists;
 pub mod under;
@@ -115,11 +117,29 @@ pub fn search<A: Arena>(
     path: &mut Vec<u16>,
     left: &mut u32,
 ) -> Verdict {
+    search_from(live, live, work, d0, path, left)
+}
+
+/// Whether `--trace` prints each node `search_from` visits.
+pub static TRACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// [`search`] from the position `start` at decision `d0`: each node replays its path from
+/// `start`, and a path completes when it reaches a priority decision over a store other than
+/// `base`'s (`base` is `start` for a listed action, the position before the begin for one
+/// begun without the listing, `boards::check`).
+pub fn search_from<A: Arena>(
+    base: &A,
+    start: &A,
+    work: &mut A,
+    d0: &Decision,
+    path: &mut Vec<u16>,
+    left: &mut u32,
+) -> Verdict {
     if *left == 0 {
         return Verdict::OverLimit;
     }
     *left -= 1;
-    work.restore(live);
+    work.restore(start);
     let mut d = *d0;
     for &i in path.iter() {
         match work.answer(&d, i) {
@@ -128,14 +148,27 @@ pub fn search<A: Arena>(
             Err(e) => return Verdict::Error(e),
         }
     }
+    let trace = TRACE.load(std::sync::atomic::Ordering::Relaxed);
     if d.kind == DecisionKind::Priority {
-        return if work.same(live) {
+        let same = work.same(base);
+        if trace {
+            eprintln!("  {path:?} priority, unchanged {same}: {}", work.board());
+        }
+        return if same {
             Verdict::Failed
         } else {
             Verdict::Completed
         };
     }
     let codes = work.list(&d);
+    if trace {
+        eprintln!(
+            "  {path:?} {:?} {:?} {codes:x?}: {}",
+            d.kind,
+            d.topic,
+            work.board()
+        );
+    }
     // Paying now (`DONE`) first, then the listed order.
     let mut order: Vec<u16> = (0..codes.len() as u16)
         .filter(|&i| !abandon(codes[usize::from(i)]))
@@ -144,7 +177,7 @@ pub fn search<A: Arena>(
     let (mut over, mut err) = (false, None);
     for i in order {
         path.push(i);
-        let v = search(live, work, d0, path, left);
+        let v = search_from(base, start, work, d0, path, left);
         path.pop();
         match v {
             Verdict::Completed => return v,
@@ -472,6 +505,12 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
     let mut r = Report::default();
     let only = has("--decision").then(|| get("--decision", 0));
     r.under_cap = has("--under").then(|| get("--decisions", 5));
+    if has("--trace") {
+        TRACE.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    if has("--boards") || has("--board") || has("--boards-corpus") {
+        return boards_cli(args, &get, knobs.2);
+    }
     if has("--hand") && has("--under") {
         let which = ["filter", "sac", "bard", "wood", "parents", "tender", "gate"]
             .into_iter()
@@ -515,6 +554,59 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
     std::process::ExitCode::from(u8::from(
         has("--strict") && !(r.faults.is_empty() && r.errors.is_empty()),
     ))
+}
+
+/// `--boards`, `--board` and `--boards-corpus` (`boards.rs`).
+fn boards_cli(
+    args: &[String],
+    get: &dyn Fn(&str, u64) -> u64,
+    budget: u32,
+) -> std::process::ExitCode {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => return skip(),
+        Err(e) => return fail(&format!("{e:?}")),
+    };
+    let has = |k: &str| args.iter().any(|a| a == k);
+    if has("--boards-corpus") {
+        boards::corpus(&pool, get("--per", 3) as usize);
+        return std::process::ExitCode::SUCCESS;
+    }
+    let mut b = boards::Boards::default();
+    if let Some(text) = args
+        .iter()
+        .position(|a| a == "--board")
+        .and_then(|i| args.get(i + 1))
+    {
+        let parts: Vec<&str> = text.split(';').collect();
+        let ids = |k: usize| -> Vec<&'static str> {
+            let p = parts.get(k).copied().unwrap_or("");
+            p.split_whitespace()
+                .map(|s| &*Box::leak(s.to_owned().into_boxed_str()))
+                .collect()
+        };
+        let life = parts
+            .get(3)
+            .and_then(|l| l.trim().parse().ok())
+            .unwrap_or(20);
+        match boards::check(&pool, &[ids(0), ids(1), ids(2)], life, budget, &mut b) {
+            Some(found) => found
+                .iter()
+                .for_each(|f| println!("{} card={} what={:?} {}", f.kind, f.card, f.what, f.error)),
+            None => println!("board: does not link or reach a main phase"),
+        }
+        return std::process::ExitCode::SUCCESS;
+    }
+    let first = get("--first", 1);
+    boards::run(
+        &pool,
+        &corpus::CORPUS,
+        first..first + get("--seeds", 64),
+        budget,
+        &mut b,
+    );
+    boards::print(&pool, &corpus::CORPUS, &b, has("--min").then_some(budget));
+    std::process::ExitCode::from(u8::from(has("--strict") && !b.found.is_empty()))
 }
 
 fn skip() -> std::process::ExitCode {

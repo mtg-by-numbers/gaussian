@@ -100,3 +100,20 @@ fn the_primitives_are_the_stated_functions() {
     assert_ne!(stream(p, tag::SIMULATION, 0), stream(p, tag::REDEAL, 0));
     assert_ne!(child(p, tag::CHANCE), child(p, tag::TIEBREAK));
 }
+
+#[test]
+fn a_numbered_game_is_seeded_by_the_hash_of_its_number() {
+    use gx_policy::seed::{NUMBERED, game_seed};
+    assert_eq!(NUMBERED, 0);
+    assert_eq!(game_seed(NUMBERED, 0), 0xe220_a839_7b1d_cdaf);
+    assert_eq!(game_seed(NUMBERED, 1), 0x910a_2dec_8902_5cc1);
+    assert_eq!(game_seed(NUMBERED, 7), 0x63cb_e1e4_5932_0dd7);
+    assert_eq!(game_seed(5, 2), splitmix64(5 ^ 2), "base XOR number, hashed");
+    // Games 0..256 of the series, four seats each: no two share a stream.
+    let mut streams: Vec<u64> = (0..256u64)
+        .flat_map(|n| (0..4u8).map(move |s| seat_seed(game_seed(NUMBERED, n), s)))
+        .collect();
+    streams.sort_unstable();
+    streams.dedup();
+    assert_eq!(streams.len(), 256 * 4);
+}

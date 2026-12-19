@@ -9,12 +9,15 @@
 gx_alloc::install!();
 
 const PART: &str = include_str!("../../gx-view/src/ce/part.rs");
-const GROUPS: &[&str] = &[
-    include_str!("../../gx-view/src/ce/part/program/dungeon.rs"),
-    include_str!("../../gx-view/src/ce/part/program/levels.rs"),
-    include_str!("../../gx-view/src/ce/part/program/protection.rs"),
-    include_str!("../../gx-view/src/ce/part/program/repl.rs"),
-    include_str!("../../gx-view/src/ce/part/program/counters.rs"),
+/// The method-group files `pub trait Program` invokes (`program::<name>::items!()`), by name.
+/// `every_method_group_is_read` fails when `part.rs` invokes a group not listed here.
+const GROUPS: &[(&str, &str)] = &[
+    ("dungeon", include_str!("../../gx-view/src/ce/part/program/dungeon.rs")),
+    ("levels", include_str!("../../gx-view/src/ce/part/program/levels.rs")),
+    ("protection", include_str!("../../gx-view/src/ce/part/program/protection.rs")),
+    ("repl", include_str!("../../gx-view/src/ce/part/program/repl.rs")),
+    ("counters", include_str!("../../gx-view/src/ce/part/program/counters.rs")),
+    ("once", include_str!("../../gx-view/src/ce/part/program/once.rs")),
 ];
 const REAL: &str = include_str!("../src/real.rs");
 /// The scenario runner's wrapper program, the third implementation of the trait.
@@ -122,7 +125,7 @@ fn methods(body: &str) -> Vec<(String, bool)> {
 /// The methods of the trait with a default body.
 fn defaulted() -> Vec<String> {
     let mut all = methods(block(&code(PART), "pub trait Program"));
-    for g in GROUPS {
+    for (_, g) in GROUPS {
         let g = code(g);
         all.extend(methods(block(&g, "() =>")));
     }
@@ -162,6 +165,23 @@ fn every_default_is_overridden_or_listed() {
         missing.is_empty(),
         "Program methods with a default that RealBook neither overrides nor lists in KEPT: {missing:?}"
     );
+}
+
+#[test]
+fn every_method_group_is_read() {
+    let part = code(PART);
+    let trait_body = block(&part, "pub trait Program");
+    let invoked: Vec<&str> = trait_body
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("program::")?.strip_suffix("::items!();"))
+        .collect();
+    assert!(!invoked.is_empty(), "no `program::<name>::items!();` line in `pub trait Program`");
+    for name in &invoked {
+        assert!(GROUPS.iter().any(|g| g.0 == *name), "method group `{name}` is invoked by `pub trait Program` but not in GROUPS");
+    }
+    for (name, _) in GROUPS {
+        assert!(invoked.contains(name), "GROUPS lists `{name}`, which `pub trait Program` does not invoke");
+    }
 }
 
 #[test]

@@ -232,7 +232,8 @@ fn point(
     spec: &Spec<'_>,
     searchers: &mut [Searcher<'_>],
 ) -> Result<Row, String> {
-    let seed = at.game.seed;
+    // The game seed, not the recorded number (`pair::game::seed_of`).
+    let seed = live.seed;
     let mut choices = Vec::new();
     if let Some(name) = spec.reference {
         choices.push(reference(name, t, seed, live, at.codes)?);
@@ -267,7 +268,7 @@ fn point(
         })
         .collect();
     Ok(Row {
-        seed,
+        seed: at.game.seed,
         rotation: at.game.rotation,
         arm: at.arm,
         seat: live.dec.answerer,

@@ -27,6 +27,7 @@ use gx_prog::filter::{
 
 use crate::layout::keyword_bit;
 
+mod arrived;
 mod clause;
 mod counters;
 mod dnf;
@@ -512,6 +513,7 @@ pub(super) fn literal(
         Filter::CastFrom(_) => return Err("engine:cast from filter site".into()),
         // CR 601.2f: read only as a cost modifier's whole spell filter (`costred`).
         Filter::HasTargetMatching(_) => return Err("engine:filter spell targets site".into()),
+        Filter::ArrivedThisTurn(from) => arrived::lit(*from, neg)?,
         Filter::Any | Filter::AllOf(_) | Filter::AnyOf(_) | Filter::Not(_) => {
             return Err("compile:filter literal".into());
         }

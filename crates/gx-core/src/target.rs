@@ -399,6 +399,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
             c.blocked_by = crate::control::combat::blocked_by_bits(&regions, fl, v, fx, q);
         }
         c.turn_history = crate::facts::turn_history_of(&regions, si);
+        c.blocked_by |= crate::facts::arrived_of(&regions, si);
     }
     crate::facts::fill_damage_pair(&mut c, fl, &regions, fx, v);
     Ok(if MASK {

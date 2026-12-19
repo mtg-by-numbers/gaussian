@@ -148,6 +148,15 @@ class Readers(unittest.TestCase):
         self.assertEqual(e.census("cards\t300\ncompiled\t150\ntop\tX\t3\n"), {"cards": 300, "compiled": 150})
         self.assertIsNone(e.census(""))
 
+    def test_census_counts_the_checked_cards_that_compile(self):
+        floors = "cards\t300\ncompiled\t150\nunread\t9\n"
+        got = e.census(floors, "a\nb\nz\n", "a\nb\nc\n")
+        self.assertEqual(got, {"cards": 300, "compiled": 150, "checked": 2})
+        self.assertEqual(e.census(floors, "", "a\n")["checked"], 0)
+        self.assertNotIn("checked", e.census(floors, None, "a\n"))
+        self.assertEqual(e.cell("census", {"census": got}), "150 compiled, 2 checked")
+        self.assertEqual(e.cell("census", {"census": {"compiled": 22372}}), "22,372 compiled")
+
     def test_bench_keeps_only_gated_rows_with_extra_rows_merged(self):
         b = e.bench(BASELINE, ["x@4"])
         self.assertEqual(b["rows"], {"t@4": 100.0, "l@4": 50.0, "x@4": 9.0})

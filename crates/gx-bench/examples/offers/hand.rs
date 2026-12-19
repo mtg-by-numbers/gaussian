@@ -221,8 +221,19 @@ impl Hand {
             .flat_map(|k| zones[k].iter().map(move |&c| (c, k)))
             .map(|(c, k)| (id(c), at[k]))
             .collect();
-        let (mut h, mut d) = Self::build(Box::new(l.book), id(SWAMP), &put);
-        // Sorcery-speed casts are listed in a main phase: pass to the first one.
+        Self::main(Box::new(l.book), id(SWAMP), &put, 20)
+    }
+
+    /// The game of `book` (every deck `deck`, `life` each) with `put` created, at seat 1's first
+    /// main-phase priority decision, where sorcery-speed casts are listed; `None` if no pass gets
+    /// there.
+    pub fn main(
+        book: Box<dyn Program>,
+        deck: u16,
+        put: &[(u16, u8)],
+        life: u32,
+    ) -> Option<(Self, Decision)> {
+        let (mut h, mut d) = Self::build(book, deck, put, life);
         while h.g.regions().turn_plan.cursor != MAIN1 {
             let pass = (h.list(&d).iter()).position(|&c| class_of(c) == class::PASS)?;
             let Outcome::Decision(n) = h.answer(&d, pass as u16).ok()? else {
@@ -231,6 +242,35 @@ impl Hand {
             d = n;
         }
         Some((h, d))
+    }
+
+    /// Begins the cast or activation `code` at priority decision `d` as the answer does once the
+    /// listing has accepted it (`priority::resume`: the decision's answer, then the frame's
+    /// begin; the loop counters left out), without the listing, and runs to the next decision;
+    /// the error text on a refusal.
+    pub fn force(&mut self, d: &Decision, code: u32) -> Result<Outcome, String> {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &*self.book, &mut *self.x);
+        let mut log = ();
+        {
+            let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(
+                &mut self.g,
+                &mut self.d,
+                &mut log,
+                &mut env,
+            );
+            let arg = legal::arg_of(code);
+            cx.answer(d.frame, code).map_err(|e| format!("{e:?}"))?;
+            let r = if class_of(code) == class::CAST {
+                gx_core::control::cast::begin(&mut cx, d.seat, arg)
+            } else {
+                let (slot, i) = gx_core::control::activate::split(arg);
+                gx_core::control::activate::begin(&mut cx, d.seat, slot, i)
+            };
+            r.map_err(|e| format!("{e:?}"))?;
+        }
+        step::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env)
+            .map_err(|e| format!("{e:?}"))
     }
 
     /// The game at its first priority decision with `board` on seat 1's battlefield, neither
@@ -249,11 +289,11 @@ impl Hand {
         let put: Vec<(u16, u8)> = (board.iter().map(|&c| (c, zone::battlefield(4))))
             .chain(hand.iter().map(|&c| (c, zone::hand(1))))
             .collect();
-        Self::build(Box::new(book), FILLER, &put)
+        Self::build(Box::new(book), FILLER, &put, 20)
     }
 
     /// The game of `program`, every deck of `deck`, with each card of `put` created in its zone.
-    fn build(book: Box<dyn Program>, deck: u16, put: &[(u16, u8)]) -> (Self, Decision) {
+    fn build(book: Box<dyn Program>, deck: u16, put: &[(u16, u8)], life: u32) -> (Self, Decision) {
         let mut h = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
@@ -272,7 +312,7 @@ impl Hand {
             &mut cx,
             &Setup {
                 decks: &decks,
-                life: 20,
+                life,
                 format: 0,
             },
         )

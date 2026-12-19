@@ -15,6 +15,9 @@
 //! cargo run -p gx-scenario --bin gx-ledger -- --files scenarios/119/a-duel-starts-at-twenty.scn
 //! ```
 //!
+//! `--checked FILE` (with the full ledger only) also writes the Oracle ids that real-card
+//! scenarios name when a wrong engine kills the scenario, one per line ([`ledger::checked`]).
+//!
 //! `--run-only` runs each scenario once on the real engine without mutation checks or
 //! ledger output; it is the corpus coverage input.
 //!
@@ -75,6 +78,7 @@ fn runs_mutants(a: &Args) -> bool {
 struct Args {
     out: Option<PathBuf>,
     tickets: Option<PathBuf>,
+    checked: Option<PathBuf>,
     affected: Vec<String>,
     files: Vec<String>,
     mutant: Option<String>,
@@ -95,7 +99,17 @@ fn reject_mode_flags(mode: &str, a: &Args, affected_seen: bool) -> Result<(), St
     if a.tickets.is_some() {
         return Err(format!("{mode} cannot be combined with --tickets"));
     }
+    if a.checked.is_some() {
+        return Err(format!("{mode} cannot be combined with --checked"));
+    }
     Ok(())
+}
+
+/// The path after `flag`.
+fn path_of(it: &mut std::slice::Iter<'_, String>, flag: &str) -> Result<PathBuf, String> {
+    it.next()
+        .map(PathBuf::from)
+        .ok_or_else(|| format!("{flag} needs a path"))
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -109,6 +123,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--tickets" => {
                 a.tickets = Some(PathBuf::from(it.next().ok_or("--tickets needs a path")?));
             }
+            "--checked" => a.checked = Some(path_of(&mut it, "--checked")?),
             "--affected" => {
                 affected_seen = true;
                 a.affected.extend(it.by_ref().cloned());
@@ -201,6 +216,20 @@ fn report(results: &[run::RunResult]) -> usize {
         }
     }
     bad
+}
+
+/// With `--checked`, writes the real cards a wrong engine's kill checked ([`ledger::checked`]).
+fn write_checked(
+    path: Option<&Path>,
+    root: &Path,
+    proved: &[run::RunResult],
+) -> Result<(), String> {
+    let Some(path) = path else { return Ok(()) };
+    let ids = ledger::checked::ids(root, proved);
+    std::fs::write(path, ledger::checked::text(&ids))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    println!("checked: {} real cards", ids.len());
+    Ok(())
 }
 
 /// Writes the TSV report and, when asked, one ticket per row that needs one.
@@ -474,7 +503,9 @@ fn main() -> ExitCode {
         return status(bad);
     }
     let out = args.out.unwrap_or_else(|| root.join(".spike/ledger.tsv"));
-    if let Err(e) = write(&out, args.tickets.as_deref(), &rows) {
+    if let Err(e) = write(&out, args.tickets.as_deref(), &rows)
+        .and_then(|()| write_checked(args.checked.as_deref(), &root, &proved))
+    {
         eprintln!("gx-ledger: {e}");
         return ExitCode::from(2);
     }
@@ -599,6 +630,10 @@ mod tests {
             assert!(parse_args(&s(&[other, "--alike"])).is_err(), "{other}");
         }
         assert!(parse_args(&s(&["--alike", "--out", "o"])).is_err());
+        assert!(parse_args(&s(&["--run-only", "--checked", "c"])).is_err());
+        assert!(parse_args(&s(&["--checked"])).is_err());
+        let a = parse_args(&s(&["--out", "o.tsv", "--checked", "c.txt"])).expect("full ledger");
+        assert_eq!(a.checked.as_deref(), Some(Path::new("c.txt")));
         assert!(parse_args(&s(&["--alike", "--files", "a.scn"])).is_err());
     }
 
