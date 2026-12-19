@@ -12,8 +12,14 @@ pub fn legend_key(f: &Facts<'_>, v: &View<'_>, si: usize) -> Option<(u32, u8)> {
         return None;
     }
     let e = chars::get(v, si)?;
-    let legend = supertypes(&e) & ty::LEGENDARY != 0 && e.name != 0;
+    let legend = supertypes(&e) & ty::LEGENDARY != 0 && e.name != 0 && !legend_unread();
     legend.then_some((e.name, e.controller()))
+}
+
+/// Engine point (CR 704.5j): wrong, no permanent is legendary to the legend rule.
+#[inline(always)]
+fn legend_unread() -> bool {
+    gx_state::mutant::on("legend-rule-unread")
 }
 
 #[cfg(debug_assertions)]
@@ -36,7 +42,8 @@ pub(super) fn group_probe(f: &Facts<'_>, v: &View<'_>, si: usize) -> (Option<(u3
         return (None, false);
     };
     let st = supertypes(&e);
-    let key = (st & ty::LEGENDARY != 0 && e.name != 0).then_some((e.name, e.controller()));
+    let key = (st & ty::LEGENDARY != 0 && e.name != 0 && !legend_unread())
+        .then_some((e.name, e.controller()));
     (key, st & ty::WORLD != 0 && !world::ignored())
 }
 

@@ -204,7 +204,10 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
         return 0;
     }
     if !on_battlefield(f, s) {
-        let gone = s.status & status::TOKEN != 0 && s.zone != zone::battlefield(f.n);
+        // Engine point (CR 704.5d): a token outside the battlefield stays.
+        let gone = s.status & status::TOKEN != 0
+            && s.zone != zone::battlefield(f.n)
+            && !gx_state::mutant::on("token-outside-battlefield-stays");
         // CR 704.5e, 707.10a: a copy (not a token) off the stack and the
         // battlefield; one status test already loaded.
         let copy = !gone
@@ -235,14 +238,22 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     if types & ty::CREATURE != 0 {
         let t = e.toughness;
         if t <= 0 {
-            b |= 1 << obj::TOUGHNESS;
-        } else if !indestructible && i32::from(s.damage) >= lethal_line(e.power, t) {
+            // Engine point (CR 704.5f): a creature of toughness 0 stays.
+            if !gx_state::mutant::on("zero-toughness-stays") {
+                b |= 1 << obj::TOUGHNESS;
+            }
+        } else if !indestructible
+            && i32::from(s.damage) >= lethal_line(e.power, t)
+            // Engine point (CR 704.5g): lethal damage destroys nothing.
+            && !gx_state::mutant::on("lethal-damage-unread")
+        {
             b |= 1 << obj::LETHAL;
         }
         // CR 704.5h: the mark is read by this check, destroyed or not.
         if s.status & status::DEATHTOUCHED != 0 {
             b |= 1 << obj::DEATHTOUCH_SEEN;
-            if t > 0 && !indestructible {
+            // Engine point (CR 704.5h): a deathtouch mark destroys nothing.
+            if t > 0 && !indestructible && !gx_state::mutant::on("deathtouch-mark-unread") {
                 b |= 1 << obj::DEATHTOUCH;
             }
         }
@@ -253,7 +264,11 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     if types & ty::BATTLE != 0 {
         b |= battle::defense_bit(f, prog, s, &e) | battle::protector_bits(f, prog, s, &e);
     }
-    if counters_of(f, s, counter::PLUS_ONE) > 0 && counters_of(f, s, counter::MINUS_ONE) > 0 {
+    // Engine point (CR 704.5q): +1/+1 and -1/-1 counters stay side by side.
+    if counters_of(f, s, counter::PLUS_ONE) > 0
+        && counters_of(f, s, counter::MINUS_ONE) > 0
+        && !gx_state::mutant::on("opposed-counters-stay")
+    {
         b |= 1 << obj::COUNTERS;
     }
     // CR 704.5r: more counters of a kind than the card states it may carry.
