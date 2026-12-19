@@ -521,6 +521,24 @@ fn order_occurrence_renumbers_over_the_unplaced() {
     assert_eq!(order_occurrences(&refs, &[2, 3]), [0, 0]);
 }
 
+/// CR 603.3b, 603.2: three instances of one printed ability of one source (one per creature that died in one event),
+/// listed by the engine in event order with refs 0x30, 0x10, 0x20: the lowest ref is index 0 whatever the list order,
+/// and equal refs keep event order. A source's other ability (place 2) follows both.
+#[test]
+fn order_instances_by_event_object_ref() {
+    let refs = [7u16, 7, 7, 7];
+    let left = order_by_event_ref(&[1, 1, 1, 2], &[0x30, 0x10, 0x20, 0x05]);
+    assert_eq!(left, [1, 2, 0, 3]);
+    let occ = order_occurrences(&refs, &left);
+    // index by trigger: trigger 1 (ref 0x10) is 0, trigger 2 is 1, trigger 0 is 2, the other ability 3
+    let mut by_trigger = [0u16; 4];
+    for (k, &i) in left.iter().enumerate() {
+        by_trigger[i as usize] = occ[k];
+    }
+    assert_eq!(by_trigger, [2, 0, 1, 3]);
+    assert_eq!(order_by_event_ref(&[1, 1], &[0x20, 0x20]), [0, 1]);
+}
+
 /// CR 509.1c: attacker 10 must be blocked if able, 11 may be: blocking 11 with the only blocker leaves the requirement
 /// unmet, with one more blocker it does not. An attacker with menace (702.111b) takes two.
 #[test]

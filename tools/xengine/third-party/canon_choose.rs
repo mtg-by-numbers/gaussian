@@ -212,6 +212,38 @@ impl Canon {
         Some(Answer::Placements { placements, shuffle: false })
     }
 
+    /// The ref of the object each of `me`'s waiting triggers' event names (0 for a player, an ability or none), in the
+    /// order of `sources` and `abilities`. The engine takes the waiting triggers off its list before it asks for their
+    /// order and keeps them in its journal as removed entries: the latest of `me`'s, read back to the first, are the
+    /// triggers in event order. Entries that do not match the request (the journal forgot them) give no subjects, the
+    /// event order alone, and a trace exception.
+    fn event_subjects(&mut self, game: &Game, me: PlayerId, sources: &[ObjectId], abilities: &[AbilityRef]) -> Vec<u16> {
+        let waiting: Vec<_> = game
+            .state
+            .journal
+            .entries
+            .iter()
+            .rev()
+            .filter_map(|u| match u {
+                Undo::TriggerRemoved(_, t) if t.controller == me => Some(**t),
+                _ => None,
+            })
+            .take(sources.len())
+            .collect();
+        let same = waiting.len() == sources.len() && waiting.iter().zip(sources.iter().zip(abilities)).all(|(t, (&s, &a))| t.source == s && t.ability == a);
+        if !same {
+            self.sess.exception(ExceptionClass::Unencodable, "trigger order: event objects not in the journal");
+            return vec![0; sources.len()];
+        }
+        waiting
+            .iter()
+            .map(|t| match t.subject {
+                Target::Object(o) => self.r(Some(o)),
+                _ => 0,
+            })
+            .collect()
+    }
+
     /// The order one seat's triggers go on the stack (CR 603.3b) as gaussian's: one `ORDER` decision per trigger still
     /// to place, its source in `a` (`REF_NONE` for none) and its occurrence in `x`, the index from 0 among the same
     /// source's triggers still unplaced at that decision. Each trigger's modes and targets come before the next
@@ -230,8 +262,13 @@ impl Canon {
         let refs: Vec<u16> = rows.iter().map(|row| row.0).collect();
         let mut left: Vec<u32> = (0..rows.len() as u32).collect();
         // Of one source's triggers, those another object grants it are numbered before its own, and those as they are
-        // printed (`canon.rs` grain rule 6): partner B lists a keyword's where its definition does.
-        left.sort_by_key(|&i| abilities.get(i as usize).filter(|a| a.index < GRANTED).map_or(0, |&a| 1 + printed_line(game.cards.get(a.card).text, game.cards.ability(a).text())));
+        // printed (`canon.rs` grain rule 6): partner B lists a keyword's where its definition does. Instances of one
+        // ability are numbered by the ref of the object their event names, ascending, event order breaking ties.
+        let places: Vec<usize> = (0..rows.len())
+            .map(|i| abilities.get(i).filter(|a| a.index < GRANTED).map_or(0, |&a| 1 + printed_line(game.cards.get(a.card).text, game.cards.ability(a).text())))
+            .collect();
+        let subjects = self.event_subjects(game, me, sources, abilities);
+        left = order_by_event_ref(&places, &subjects);
         let mut placed = Vec::with_capacity(rows.len());
         let mut early: Vec<Answer> = Vec::new();
         while left.len() > 1 {
