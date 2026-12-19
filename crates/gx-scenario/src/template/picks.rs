@@ -93,6 +93,8 @@ fn counts(route: Route, (min, max): (u8, u8)) -> Vec<u8> {
 
 /// One case: the route, its bounds, the table, the candidates and how many are picked.
 struct Pick {
+    /// Cards of the chooser's hand (a discard, CR 701.9a) rather than permanents.
+    hand: bool,
     route: Route,
     bounds: (u8, u8),
     seats: u8,
@@ -102,9 +104,9 @@ struct Pick {
 
 impl Pick {
     fn name(&self) -> String {
-        let r = self.route.word();
+        let (r, h) = (self.route.word(), if self.hand { "hand-" } else { "" });
         let (t, n, k, s) = (tag(self.route, self.bounds), self.n, self.k, self.seats);
-        format!("tpl-pick-bounds-{r}-{t}-n{n}-k{k}-s{s}")
+        format!("tpl-pick-bounds-{h}{r}-{t}-n{n}-k{k}-s{s}")
     }
 
     /// The seat that picks: the caster, or its target opponent (the seat across the table).
@@ -119,6 +121,8 @@ impl Pick {
     /// filter's controller does not have, or a target word's noncreature.
     fn places(&self) -> (u8, u8, &'static str) {
         match self.route {
+            // A hand's candidates and its artifact decoy are the chooser's own cards.
+            _ if self.hand => (self.chooser(), self.chooser(), "Gen Relic"),
             Route::Controller => (1, 2, "Gen Cub"),
             Route::Opponent => (self.chooser(), 1, "Gen Cub"),
             Route::Target => (2, 2, "Gen Relic"),
@@ -127,22 +131,38 @@ impl Pick {
 
     fn def(&self) -> String {
         let (min, max) = self.bounds;
+        let (op, then, filter) = if self.hand {
+            ("CHOOSE_HAND r2", "MOVE_SET s2, #3, #4", "creature in-hand")
+        } else {
+            (
+                "CHOOSE_OBJS r6",
+                "BATCH_OPEN; FOR_EACH_IN r1, s0, #10; TAP r1; NEXT #7; BATCH_CLOSE",
+                "",
+            )
+        };
         let pick = |seat: &str| {
             format!(
                 "LOAD r5, #{max}; MUL r5, r5, #256; ADD r5, r5, #{min}; MUL r5, r5, #256; \
-                 ADD r5, r5, {seat}; CHOOSE_OBJS r6, #0, r5; BATCH_OPEN; FOR_EACH_IN r1, s0, #10; \
-                 TAP r1; NEXT #7; BATCH_CLOSE; RET"
+                 ADD r5, r5, {seat}; {op}, #0, r5; {then}; RET"
             )
         };
         let words = match self.route {
-            Route::Controller => format!(
-                "does \"{}\" filter \"creature you-control\"",
-                pick("ctx.controller")
-            ),
-            Route::Opponent => format!(
-                "target opponent does \"{}\" filter \"creature opponent-controls\"",
-                pick("r0")
-            ),
+            Route::Controller => {
+                let f = if self.hand {
+                    filter
+                } else {
+                    "creature you-control"
+                };
+                format!("does \"{}\" filter \"{f}\"", pick("ctx.controller"))
+            }
+            Route::Opponent => {
+                let f = if self.hand {
+                    filter
+                } else {
+                    "creature opponent-controls"
+                };
+                format!("target opponent does \"{}\" filter \"{f}\"", pick("r0"))
+            }
             Route::Target => {
                 let x = if min > 0 { " x-count" } else { "" };
                 let mut w = format!("target creature up-to{x}");
@@ -169,8 +189,53 @@ impl Pick {
         let mut out = vec![format!("decision p{} choose", self.chooser())];
         out.extend((0..self.n).map(|i| format!("{} {w} @c{}", off(i >= picked), i + 1)));
         out.push(format!("not-offered {w} @other"));
+        if self.hand {
+            out.push(format!("not-offered {w} @elsewhere"));
+        }
         out.push(format!("{} choose done", off(done)));
         out.join("\n")
+    }
+
+    /// The setup lines: the candidates, the decoys, the mana of an X word and the libraries.
+    fn setup(&self) -> Vec<String> {
+        let min = self.bounds.0;
+        let (own, other, card) = self.places();
+        let zone = if self.hand { "hand" } else { "battlefield" };
+        let mut setup: Vec<String> = (1..=self.n)
+            .map(|i| format!("card p{own} {zone} \"Gen Cub\" as @c{i}"))
+            .collect();
+        setup.push(format!("card p{other} {zone} \"{card}\" as @other"));
+        if self.hand {
+            // A matching card in another seat's hand is never a candidate.
+            let away = if own == 1 { 2 } else { 1 };
+            setup.push(format!("card p{away} hand \"Gen Cub\" as @elsewhere"));
+        }
+        if self.route == Route::Target && min > 0 {
+            setup.push(format!("mana p1 {}", "{C}".repeat(usize::from(min))));
+        }
+        setup.extend((1..=self.seats).map(|s| format!("card p{s} library \"Filler Card\" x 5")));
+        setup
+    }
+
+    /// The final facts: the first `k` candidates tapped or discarded, the rest and the decoy not.
+    fn facts(&self) -> Vec<String> {
+        let mut facts = vec!["decision p1 priority main1".to_string()];
+        facts.extend((1..=self.n).map(|i| {
+            let picked = i <= self.k;
+            match (self.hand, picked) {
+                (true, true) => format!("zone @c{i} graveyard"),
+                (true, false) => format!("zone @c{i} hand"),
+                (false, true) => format!("tapped @c{i}"),
+                (false, false) => format!("untapped @c{i}"),
+            }
+        }));
+        let decoy = if self.hand {
+            "zone @other hand"
+        } else {
+            "untapped @other"
+        };
+        facts.push(decoy.into());
+        facts
     }
 
     fn case(&self) -> Case {
@@ -206,30 +271,19 @@ impl Pick {
         } else {
             cast = format!("{cast}\n{passes}");
         }
-        let (own, other, card) = self.places();
-        let mut setup: Vec<String> = (1..=self.n)
-            .map(|i| format!("card p{own} battlefield \"Gen Cub\" as @c{i}"))
-            .collect();
-        setup.push(format!("card p{other} battlefield \"{card}\" as @other"));
-        if self.route == Route::Target && min > 0 {
-            setup.push(format!("mana p1 {}", "{C}".repeat(usize::from(min))));
-        }
-        setup.extend((1..=self.seats).map(|s| format!("card p{s} library \"Filler Card\" x 5")));
-        let mut facts = vec!["decision p1 priority main1".to_string()];
-        facts.extend((1..=self.n).map(|i| {
-            let t = if i <= self.k { "tapped" } else { "untapped" };
-            format!("{t} @c{i}")
-        }));
-        facts.push("untapped @other".into());
+        let setup = self.setup();
+        let facts = self.facts();
         let (cites, source) = match (self.route, min) {
             (Route::Target, 1..) => ("601.2c 107.3a", "601.2c"),
             (Route::Target, _) => ("601.2c", "601.2c"),
+            _ if self.hand => ("608.2d 609.3 101.3 701.9a", "608.2d"),
             _ => ("608.2d 609.3 101.3", "608.2d"),
         };
         let b = Bindings::from([
             ("name", self.name()),
             ("cites", cites.into()),
             ("source", source.into()),
+            ("active", "p1".into()),
             ("seats", self.seats.to_string()),
             ("def", self.def()),
             ("setup", setup.join("\n")),
@@ -251,16 +305,19 @@ impl Pick {
 /// each candidate count, and each number of picks the clamped bounds allow (CR 609.3); fewer
 /// than the clamped maximum end with `done`. No sample: the family is under `expand::CAP`.
 pub fn cases() -> Vec<Case> {
-    let groups = Route::ALL
-        .iter()
-        .flat_map(|&r| r.bounds().iter().map(move |&b| (r, b)))
+    let groups = [false, true]
+        .into_iter()
+        .flat_map(|h| Route::ALL.iter().map(move |&r| (h, r)))
+        .filter(|&(h, r)| !(h && r == Route::Target))
+        .flat_map(|(h, r)| r.bounds().iter().map(move |&b| (h, r, b)))
         .flat_map(|g| [2, 4].map(|s| (g, s)));
     let mut out = Vec::new();
-    for ((route, bounds), seats) in groups {
+    for ((hand, route, bounds), seats) in groups {
         for n in counts(route, bounds) {
             let (lo, hi) = clamp(bounds.0, bounds.1, n);
             out.extend((lo..=hi).map(|k| {
                 let p = Pick {
+                    hand,
                     route,
                     bounds,
                     seats,
@@ -274,10 +331,15 @@ pub fn cases() -> Vec<Case> {
     out
 }
 
+/// Every case of the template: permanent picks and hand discards, then each-player picks.
+pub fn all() -> Vec<Case> {
+    cases().into_iter().chain(super::each::cases()).collect()
+}
+
 /// The `pick-bounds` expander: it reads no card, so it ignores the corpus.
 pub fn expand_pick_bounds(_: &Corpus) -> Expansion {
     Expansion {
-        cases: cases(),
+        cases: all(),
         unsupported: 0,
     }
 }

@@ -6,6 +6,7 @@
 
 pub mod assign;
 pub mod block;
+mod each;
 pub mod expand;
 pub mod face;
 pub mod five;
