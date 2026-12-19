@@ -232,8 +232,10 @@ a row `gx_compile::cycling::GRANTED` (bit 4 of the row's `zone`): the row sits i
 the granting card's own ability list, so `cycling::hand_mask` skips it and the
 granting card gets no graveyard ability from it, while `cycling::graveyard_any`
 counts it; `hand::zone_ok` strips the bit. The listing's gates read
-`has_hand_abilities || has_graveyard_abilities`, so a program whose only
-graveyard abilities are granted ones still walks the graveyard.
+`has_hand_abilities` alone, one program read on every priority listing: it is
+true when some face has a hand or graveyard ability, granted ones included, so
+a program whose only graveyard abilities are granted ones reports it too and
+still walks the graveyard.
 
 `mana_potential` keeps, past the activation sets, one 368-byte entry per seat:
 the key it was built under and the seat's `Supply`. `cast_cand` keeps one

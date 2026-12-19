@@ -107,9 +107,10 @@ pub(super) fn zone_ok(ab_zone: u8, zone: u8, bf: u8) -> bool {
         || (want == GRAVEYARD && gx_state::mutant::on("graveyard-ability-anywhere"))
 }
 /// Whether the program has abilities a hand or a graveyard works, printed or
-/// granted (`Program::has_hand_abilities`, `has_graveyard_abilities`).
+/// granted: `Program::has_hand_abilities` ("some face has a hand or graveyard
+/// ability"), so every listing gate is one program read, as before granted rows.
 pub(crate) fn any(prog: &dyn gx_view::derive::Program) -> bool {
-    prog.has_hand_abilities() || prog.has_graveyard_abilities()
+    prog.has_hand_abilities()
 }
 
 use crate::control::cast::SlotWalk;
@@ -249,8 +250,10 @@ fn granted_in_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Option<(Option<(u16, u8)>, u8)> {
     let prog = cx.env.derive.prog;
     let s = cx.g.regions().slots.get(usize::from(slot)).copied()?;
-    let granted = gx_view::chars::grants_at(cx.d.view().chars, usize::from(slot)).1 != 0;
-    if s.zone != zone::graveyard(usize::from(seat)) || !granted {
+    // The zone first: a hand card costs one compare.
+    if s.zone != zone::graveyard(usize::from(seat))
+        || gx_view::chars::grants_at(cx.d.view().chars, usize::from(slot)).1 == 0
+    {
         return None;
     }
     let face = super::plain::face_of(cx.g, &*cx.d, prog, slot);

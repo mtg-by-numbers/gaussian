@@ -109,6 +109,8 @@ impl Program for Book {
             effect: Spell { ops: &self.ret, routine: R_GRANT, ..Spell::EMPTY }, costs: &LEGS, zone: YARD_GRANTED, ..Ability::default()
         })
     }
+    // `has_hand_abilities` holds whenever `has_graveyard_abilities` does, granted rows too: the listing reads it alone.
+    fn has_hand_abilities(&self) -> bool { true }
     fn has_graveyard_abilities(&self) -> bool { true }
     fn has_flex_pips(&self) -> bool { true }
     fn flex_pips(&self, c: u16, _: u8) -> &[FlexPip] {
