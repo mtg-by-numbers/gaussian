@@ -371,6 +371,16 @@ fn run_affected(root: &Path, inputs: &ledger::Inputs, affected: &[String]) -> Ex
     status(bad)
 }
 
+/// The ratchet on fixture-only `follows` rows: prints each problem, returns how many.
+fn fixture_ratchet(root: &Path, rows: &[ledger::Row]) -> usize {
+    let (listed, mut problems) = ledger::strength::read_fixture(root);
+    problems.extend(ledger::strength::fixture_problems(rows, &listed));
+    for p in &problems {
+        eprintln!("{p}");
+    }
+    problems.len()
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args = match parse_args(&args) {
@@ -470,7 +480,8 @@ fn main() -> ExitCode {
     }
     println!("{} scenarios; {}", results.len(), ledger::summary(&rows));
     println!("wrote {}", out.display());
-    status(bad)
+    // The ratchet on fixture-only `follows` rows (16 "Follows by strength").
+    status(bad + fixture_ratchet(&root, &rows))
 }
 
 #[cfg(test)]
