@@ -459,15 +459,23 @@ fn untap_step(v: &Value) -> Result<Rule, Refusal> {
 }
 
 /// The keys a `CombatGroup` reads; any other non-inert key refuses.
-const GROUP_KEYS: [&str; 4] = ["amount", "comparison", "participants", "role"];
+const GROUP_KEYS: [&str; 5] = [
+    "amount",
+    "comparison",
+    "others_only",
+    "participants",
+    "role",
+];
 
 /// The change a `CombatGroup` body `v` lowers to (CR 509.1b, 702.111a): a
 /// blocked attacker with unrestricted creature participants (`Any` or
 /// `CardType(Creature)`) and a constant amount `n` lowers `LessOrEqual` (`n >= 1`)
 /// to [`Change::MaxBlockers`] ("at most 0" is "can't be blocked", a different
 /// rule) and `GreaterOrEqual` (`n >= 2`) to [`Change::MinBlockers`] ("at least
-/// 1" is no restriction). Every other role, comparison, amount or participant
-/// set refuses by shape (`shape:combat group`), as does an unread key.
+/// 1" is no restriction). The blockers counted are every blocker: a count of
+/// only the others (`others_only`) is another group and refuses. Every other
+/// role, comparison, amount or participant set refuses by shape
+/// (`shape:combat group`), as does an unread key.
 fn combat_group(v: &Value) -> Result<Change, Refusal> {
     let Some(pairs) = v.obj() else {
         return Err(shape("combat group"));
@@ -480,6 +488,7 @@ fn combat_group(v: &Value) -> Result<Change, Refusal> {
     let field = |k| v.get(k).unwrap_or(&Value::Null);
     let amount = field("amount");
     let common = field("role").str() == Some("BlockedAttacker")
+        && matches!(field("others_only"), Value::Null | Value::Bool(false))
         && unrestricted_creatures(field("participants"))
         && kind(amount) == Some("Constant");
     let Some(n) = common.then(|| args(amount).int()).flatten() else {
