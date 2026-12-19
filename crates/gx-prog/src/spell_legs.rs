@@ -210,6 +210,15 @@ pub const PUT_FROM_HAND_TOP: u8 = 61;
 /// 406.2, 702.167a): craft's materials. One `Choose` decision per object.
 pub const CRAFT_EXILE: u8 = 62;
 
+/// The mana cost of the ability's own source is part of the ability's mana
+/// cost (CR 118.6, 202.1, 602.2b): the granted-ability decode adds that face's
+/// printed mana cost to `Ability::cost` before the total is locked, so
+/// reductions and increases apply after it (CR 601.2f); `{X}` in it is 0 (CR
+/// 107.3g), its hybrid and Phyrexian symbols are announced as the ability's
+/// own (CR 107.4e, 107.4f), and a source with no mana cost cannot pay it (CR
+/// 118.6). Not paid at the cost stage; `n` unused.
+pub const MANA_COST_OF_SOURCE: u8 = 63;
+
 /// Whether `k` is an additional-cost leg that pays the X announced with the
 /// spell, though no `{X}` of its mana cost shows it (CR 107.3a): life, cards,
 /// or permanents sacrificed ([`SACRIFICE_X`] in an additional-cost record).

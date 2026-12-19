@@ -20,10 +20,15 @@
 //! never one the player may make). The `Cast` frame's announcement shares
 //! the rule but not this code ([`crate::control::cast::flex`]).
 //!
+//! A [`spell_legs::MANA_COST_OF_SOURCE`] leg stands for its source's own
+//! symbols, in the side-list's order, at its place among the legs
+//! ([`super::source_cost::flex`], CR 107.4e, 602.2b): they are announced, added
+//! and paid with life as the ability's own, the life at that leg.
+//!
 //! Cost: an ability with no such leg never enters this module past one scan
 //! of its legs.
 
-use gx_prog::spell::{Ability, FlexPip, Pips, leg};
+use gx_prog::spell::{Ability, FlexPip, Leg, Pips, leg};
 use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -40,18 +45,32 @@ const IDX_AT: usize = PLAN + 24;
 /// The most symbols the choices hold (8 x 2 bits); the compiler refuses more.
 const MAX_FLEX: usize = 8;
 
-/// The ability's symbols, in printed order.
-fn pips<'a>(ab: &'a Ability<'_>) -> impl Iterator<Item = FlexPip> + 'a {
+/// The symbols of leg `l`: its own, or `src`, its source's, for the source's
+/// mana cost; none for any other leg.
+fn leg_pips<'a>(l: &Leg, src: &'a [FlexPip]) -> impl Iterator<Item = FlexPip> + 'a {
+    let (one, many) = match l.kind {
+        leg::FLEX_PIP => (Some(FlexPip::unpack(l.n)), &[][..]),
+        spell_legs::MANA_COST_OF_SOURCE => (None, src),
+        _ => (None, &[][..]),
+    };
+    one.into_iter().chain(many.iter().copied())
+}
+
+/// The ability's symbols, in printed order; `src` its source's
+/// ([`super::source_cost::flex`]).
+fn pips<'a>(ab: &'a Ability<'_>, src: &'a [FlexPip]) -> impl Iterator<Item = FlexPip> + 'a {
     ab.costs
         .iter()
-        .filter(|l| l.kind == leg::FLEX_PIP)
-        .map(|l| FlexPip::unpack(l.n))
+        .flat_map(move |l| leg_pips(l, src))
         .take(MAX_FLEX)
 }
 
-/// Whether `ab` has a symbol to announce.
+/// Whether `ab` may have a symbol to announce: a symbol leg, or its source's
+/// mana cost, whose symbols the frame reads.
 pub(super) fn any(ab: &Ability<'_>) -> bool {
-    ab.costs.iter().any(|l| l.kind == leg::FLEX_PIP)
+    ab.costs
+        .iter()
+        .any(|l| l.kind == leg::FLEX_PIP || l.kind == spell_legs::MANA_COST_OF_SOURCE)
 }
 
 fn life<G: gx_state::event::EmitStore>(g: &mut G, seat: u8) -> i32 {
@@ -63,10 +82,10 @@ fn life<G: gx_state::event::EmitStore>(g: &mut G, seat: u8) -> i32 {
 
 /// The symbols of `ab` in printed order, in a fixed buffer and counted (at
 /// most [`MAX_FLEX`]; the compiler refuses a cost with more).
-fn symbols(ab: &Ability<'_>) -> ([FlexPip; MAX_FLEX], usize) {
+fn symbols(ab: &Ability<'_>, src: &[FlexPip]) -> ([FlexPip; MAX_FLEX], usize) {
     let mut buf = [FlexPip::hybrid(0, 0); MAX_FLEX];
     let mut n = 0;
-    for (d, p) in buf.iter_mut().zip(pips(ab)) {
+    for (d, p) in buf.iter_mut().zip(pips(ab, src)) {
         *d = p;
         n += 1;
     }
@@ -120,7 +139,8 @@ fn prefix<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         ab.cost
     };
     let mut spare = spare(cx, seat, ab);
-    for (i, p) in pips(ab).take(upto).enumerate() {
+    let src = super::source_cost::flex_in_frame(cx, f, ab);
+    for (i, p) in pips(ab, src).take(upto).enumerate() {
         let mut paid = 0u16;
         p.apply(opt(choices, i), &mut cost, &mut paid);
         spare -= i32::from(paid);
@@ -150,7 +170,8 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     ab: &Ability<'_>,
 ) -> Option<FlexPip> {
     let (_, idx) = state(cx, f);
-    pips(ab).nth(idx)
+    let src = super::source_cost::flex_in_frame(cx, f, ab);
+    pips(ab, src).nth(idx)
 }
 
 /// The pending symbol's options that leave a full payment possible
@@ -192,7 +213,8 @@ fn offers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     af: &mut Afford,
     o: u8,
 ) -> Result<bool, StepError> {
-    let (buf, n) = symbols(ab);
+    let src = super::source_cost::flex_in_frame(cx, f, ab);
+    let (buf, n) = symbols(ab, src);
     let (choices, idx) = state(cx, f);
     let Some(&pip) = buf.get(idx) else {
         return Ok(false);
@@ -246,32 +268,33 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) {
     let (choices, _) = state(cx, f);
     let mut paid = 0u16;
-    for (i, p) in pips(ab).enumerate() {
+    let src = super::source_cost::flex_in_frame(cx, f, ab);
+    for (i, p) in pips(ab, src).enumerate() {
         p.apply(opt(choices, i), cost, &mut paid);
     }
 }
 
-/// The life leg `i` of `ab` pays: 2 when it is a symbol announced as life
-/// (CR 107.4f, 119.4), else 0.
+/// The life leg `i` of `ab` pays: 2 for each of its symbols announced as
+/// life (CR 107.4f, 119.4), else 0.
 pub(super) fn life_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
     ab: &Ability<'_>,
     i: usize,
 ) -> u16 {
-    let k = ab
-        .costs
-        .iter()
-        .take(i)
-        .filter(|l| l.kind == leg::FLEX_PIP)
-        .count();
+    let src = super::source_cost::flex_in_frame(cx, f, ab);
+    let k: usize = (ab.costs.iter().take(i))
+        .map(|l| leg_pips(l, src).count())
+        .sum();
+    let Some(l) = ab.costs.get(i) else {
+        return 0;
+    };
     let (choices, _) = state(cx, f);
-    match pips(ab).nth(k) {
-        Some(p) if p.is_life(opt(choices, k)) => {
-            2 - u16::from(gx_state::mutant::on("phyrexian-life-costs-one"))
-        }
-        _ => 0,
-    }
+    let each = 2 - u16::from(gx_state::mutant::on("phyrexian-life-costs-one"));
+    (leg_pips(l, src).enumerate())
+        .filter(|&(j, p)| k + j < MAX_FLEX && p.is_life(opt(choices, k + j)))
+        .map(|_| each)
+        .sum()
 }
 
 /// Whether some assignment of `ab`'s symbols pays (CR 602.2b, 118.3): its
@@ -286,7 +309,8 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     ab: &Ability<'_>,
     af: &mut Afford,
 ) -> Result<bool, StepError> {
-    let (buf, n) = symbols(ab);
+    let src = super::source_cost::flex(cx, slot, ab);
+    let (buf, n) = symbols(ab, src);
     let spare = spare(cx, seat, ab);
     search(
         cx,

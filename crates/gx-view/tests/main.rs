@@ -19,6 +19,7 @@ macro_rules! files {
 files! {
     act_sets_oracle = "act_sets_oracle.rs",
     act_sets_reader = "act_sets_reader.rs",
+    act_sets_source_cost = "act_sets_source_cost.rs",
     adopt_rows = "adopt_rows.rs",
     animate_subtype_order = "animate_subtype_order.rs",
     attach_views = "attach_views.rs",

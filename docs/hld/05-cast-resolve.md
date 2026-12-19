@@ -223,6 +223,20 @@ row's zone match where the card is (`hand::zone_ok`), and the ability keeps its
 own timing (unearth's sorcery speed, 602.5d). A program with none pays the one
 bool.
 
+A card in a graveyard also has the activated abilities a static grants it
+(CR 113.6, 613.1f; the static's scope names the graveyard, CR 611.3a). Past its
+printed ones, in the one index space of `act_sets::ability_at` (index `own + j`),
+the walk lists each granted ability whose row `zone` is a graveyard's, for the
+card's owner only (`hand::walk_granted`, CR 602.2, 404.1). The compile marks such
+a row `gx_compile::cycling::GRANTED` (bit 4 of the row's `zone`): the row sits in
+the granting card's own ability list, so `cycling::hand_mask` skips it and the
+granting card gets no graveyard ability from it, while `cycling::graveyard_any`
+counts it; `hand::zone_ok` strips the bit. The listing's gates read
+`has_hand_abilities` alone, one program read on every priority listing: it is
+true when some face has a hand or graveyard ability, granted ones included, so
+a program whose only graveyard abilities are granted ones reports it too and
+still walks the graveyard.
+
 `mana_potential` keeps, past the activation sets, one 368-byte entry per seat:
 the key it was built under and the seat's `Supply`. `cast_cand` keeps one
 2,560-byte memo per seat: the key, three segment counts and up to 636 action
@@ -724,6 +738,24 @@ the caster has fewer than 2 remaining life, CR 118.3), stage 5 expands the
 chosen halves into the base `Pips` and `CostPlan.life` before increases and
 reductions apply (CR 118.7e, 118.7f), and stage 7 pays any locked life via
 `LoseLife`.
+
+An activated ability whose cost is its source's mana cost (CR 118.6, 202.1,
+602.2b; a granted encore paid with the card's own cost) carries the leg
+`spell_legs::MANA_COST_OF_SOURCE`. The decode of a granted ability
+(`act_sets::with_source_cost`, from `ability_at` and `Reader`) adds the printed
+mana cost of the face it names to the ability's own `Pips`, and the `Activate`
+frame, which reads its ability by routine, adds the same (`activate::source_cost`),
+so the listing's afford test and the locked total see one base, and increases and
+reductions apply after it (CR 601.2f by 602.2b, 118.7). `{X}` in that cost is 0 (CR
+107.3g: `Pips` has no X lane and `Spell.x` is not read). The source's hybrid and
+Phyrexian symbols (`Program::flex_pips` of its face) are announced as the
+ability's own at the leg's place among its symbols, and their life is paid at
+that leg in the cost stage (CR 107.4e, 107.4f, 118.13). A source with no mana
+cost is never offered the ability (CR 118.6; the readiness test in
+`activate::try_ready_in`), as a flashback cost equal to a no-cost card's is
+unpayable. The face is the object's printed one: a graveyard card has no copy
+value, a double-faced card shows its front face (CR 712.6a), a prototype card
+its full cost (CR 719.2), and a split card face 0, the combined card (CR 709.4b).
 
 A spell cast with flashback (CR 702.34a) has the flashback cost as its base in
 place of the mana cost (CR 118.9); additional costs, increases and reductions
