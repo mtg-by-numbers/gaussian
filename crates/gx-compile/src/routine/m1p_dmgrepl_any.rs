@@ -183,6 +183,7 @@ pub(crate) fn left_source(f: &Filter) -> Result<(), Refusal> {
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
         | Filter::ActivatedThisTurn
+        | Filter::ArrivedThisTurn(_)
         | Filter::WasDealtDamageBy(_)
         | Filter::DealtDamageTo(_)
         | Filter::AttachedTo(_)

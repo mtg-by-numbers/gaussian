@@ -266,6 +266,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::Token",
     "ObjectFilter::Tapped",
     "ObjectFilter::DamagedBy",
+    // CR 400.7, 404.1: put into a graveyard this turn, `lower::filter`.
+    "ObjectFilter::ArrivedThisTurn",
     // CR 700.9, `Filter::Modified`.
     "ObjectFilter::Modified",
     "ObjectFilter::Attacking",

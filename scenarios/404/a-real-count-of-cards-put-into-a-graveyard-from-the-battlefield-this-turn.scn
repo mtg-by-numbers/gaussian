@@ -1,0 +1,114 @@
+# A real creature with flash (Oracle id 08dcda8e-704d-444e-a7ca-34586a7f42a7):
+# when it enters, its controller creates a tapped artifact token for each nonland
+# card in a target player's graveyard that was put there from the battlefield this
+# turn. Four seats. On p4's turn a creature of p2's dies and another is dealt 1
+# damage; both facts end with that turn (CR 514.2). On p1's turn cards reach p2's
+# graveyard each way CR 404.1 names and more: a creature and a land destroyed, a
+# real instant of p2's that resolved (from the stack), p2's top card milled, a
+# card from p2's hand; that instant also puts p3's creature into p3's graveyard.
+# Only the creature that died into p2's graveyard this turn counts: one token.
+scenario a-real-count-of-cards-put-into-a-graveyard-from-the-battlefield-this-turn
+cites 404.1 514.2
+source cr-rule 404.1
+seats 4
+format commander
+tag oracle graveyard token multiplayer
+def "Wreck Seeker" oracle 08dcda8e-704d-444e-a7ca-34586a7f42a7
+def "Black Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Night Verdict" oracle 59e7f2ae-4535-4191-98be-3e65b6b2befa
+
+[setup]
+card p1 hand "Wreck Seeker" as @seeker
+card p1 battlefield "Black Marsh" as @m1
+card p1 battlefield "Black Marsh" as @m2
+card p1 library "Filler Card" x 8
+card p2 battlefield "Field Hound" as @old
+card p2 battlefield "Field Hound" as @scar
+card p2 battlefield "Field Hound" as @now
+card p2 battlefield "Green Wood" as @wood
+card p2 battlefield "Black Marsh" as @n1
+card p2 battlefield "Black Marsh" as @n2
+card p2 hand "Field Hound" as @tossed
+card p2 hand "Night Verdict" as @verdict
+card p2 library "Field Hound" as @milled
+card p2 library "Filler Card" x 8
+card p3 battlefield "Field Hound" as @elsewhere
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p4 main1
+priority p4
+
+# p4's turn: one creature of p2's dies, another is dealt 1 damage.
+[actions]
+p4 op DESTROY @old
+p4 op DEAL_DAMAGE @m1 @scar 1
+
+[expect]
+zone @old graveyard
+zone @scar battlefield
+
+# On to p1's turn: the death and the damage ended with p4's turn.
+[actions]
+p4 pass-to p1 main1
+
+# This turn: the creature damaged last turn is dealt 1 more, a creature and a
+# land of p2's are destroyed, p2's top card is milled, and a card goes from p2's
+# hand to the graveyard.
+[actions]
+p1 op DEAL_DAMAGE @m1 @scar 1
+p1 op DESTROY @now
+p1 op DESTROY @wood
+p1 op MILL p2 1
+p1 op MOVE @tossed graveyard
+
+[expect]
+zone @scar battlefield
+zone @now graveyard
+zone @wood graveyard
+zone @milled graveyard
+zone @tossed graveyard
+
+# p2 destroys p3's creature with an instant, which goes to p2's graveyard.
+[actions]
+p1 pass
+p2 activate @n1
+p2 activate @n2
+p2 cast @verdict target @elsewhere
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @elsewhere graveyard
+zone @verdict graveyard
+decision p1 priority main1
+
+[actions]
+p1 activate @m1
+p1 activate @m2
+p1 cast @seeker
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @seeker battlefield
+decision p1 choose
+offered choose p2
+offered choose p3
+
+[actions]
+p1 choose target p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+# One nonland card was put into p2's graveyard from the battlefield this turn.
+[expect]
+tokens p1 1 artifact
+tokens p1 0 creature
