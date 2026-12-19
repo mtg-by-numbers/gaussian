@@ -556,6 +556,7 @@ static_pages() {
 	step bench-more-tests python3 -m unittest tools/bench/test_gameprof.py tools/bench/test_heap.py tools/bench/test_policy_cost.py tools/bench/test_slope.py tools/bench/test_startup.py
 	step gen-tests python3 -m unittest tools/gen/test_gen.py
 	step cards-schema-tests python3 -m unittest tools/cards/test_schema.py
+	step cards-origin-tests python3 -m unittest tools/cards/test_origin.py
 	step decks-tests python3 -m unittest tools/decks/test_subs.py
 	step spike-freeze-tests python3 -m unittest tools/spike/test_freeze_check.py
 }
