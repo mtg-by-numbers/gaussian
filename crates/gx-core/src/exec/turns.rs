@@ -324,6 +324,20 @@ impl Exec<'_> {
             // CR 509.3e: a removed blocker changes each count it was part of.
             let blocked = super::enter_blocking::blocked_by(g, o);
             self.stage(Event::new(K::RemoveFromCombat, 0).with_a(o), pc)?;
+            // Engine point (CR 506.4c): an attacker of the removed permanent leaves too.
+            if gx_state::mutant::on("attacked-removal-drops-attackers") {
+                let mut i = 0;
+                while let Some(c) = g.regions().combatants.get(i).copied() {
+                    i += 1;
+                    if c.obj != 0
+                        && c.target == o
+                        && c.flags & gx_state::event::emit::combat_role::MASK
+                            == gx_state::event::emit::combat_role::ATTACKER
+                    {
+                        self.stage(Event::new(K::RemoveFromCombat, 0).with_a(c.obj), pc)?;
+                    }
+                }
+            }
             let seat = crate::control::step::active(g);
             // Engine point (CR 509.3e): the removed blocker stages no count row.
             let blocked = if gx_state::mutant::on("removed-blocker-count-unstaged") {
@@ -385,6 +399,12 @@ impl Exec<'_> {
             .get(LEFT_AT)
             .copied()
             .unwrap_or(0);
+        // Engine point (CR 508.4b): a seat that left the game is still attackable.
+        let left = if gx_state::mutant::on("left-seat-still-attacked") {
+            0
+        } else {
+            left
+        };
         let defending =
             |seat: u32| seat != u32::from(active) && (seat as usize) < n && left & (1 << seat) == 0;
         if t < SEAT_LIMIT {
@@ -397,7 +417,9 @@ impl Exec<'_> {
         } else {
             Some(l.controller)
         };
-        (l.on_battlefield && l.types & (ty::PLANESWALKER | ty::BATTLE) != 0)
+        // Engine point (CR 506.3c): any permanent may be attacked.
+        let any = gx_state::mutant::on("unattackable-target-enters");
+        (l.on_battlefield && (any || l.types & (ty::PLANESWALKER | ty::BATTLE) != 0))
             .then_some(def?)
             .filter(|&s| defending(u32::from(s)))
     }
@@ -429,12 +451,21 @@ impl Exec<'_> {
         let l = self.look(g, d, si);
         // CR 506.3, 506.3a, 506.3b, 506.3f: a creature (and no battle) under the attacking
         // seat's control; anything else enters but never attacks.
+        // Engine points (CR 506.3a, 506.3b): a noncreature enters attacking; a creature
+        // under another seat's control enters attacking.
+        let any_type = crate::control::combat::noncreature_attacks();
+        let any_seat = crate::control::combat::foreign_creature_attacks();
         let fit = l.on_battlefield
             && l.status & (status::ATTACKING | status::BLOCKING) == 0
-            && l.types & ty::CREATURE != 0
+            && (any_type || l.types & ty::CREATURE != 0)
             && l.types & ty::BATTLE == 0
-            && l.controller == active;
-        if fit && let Some(def) = self.attackable(g, d, t, active) {
+            && (any_seat || l.controller == active);
+        // Engine point (CR 508.4c): a creature put onto the attack never attacks.
+        let dropped = gx_state::mutant::on("entered-attacker-dropped");
+        if fit
+            && !dropped
+            && let Some(def) = self.attackable(g, d, t, active)
+        {
             self.stage(
                 Event::new(K::DeclareAttacker, 0)
                     .with_a(o)
@@ -449,6 +480,15 @@ impl Exec<'_> {
                     }),
                 pc,
             )?;
+            // Engine point (CR 508.4d, 506.3d): it enters as a blocked attacker.
+            if gx_state::mutant::on("entered-attacker-blocked") {
+                self.stage(
+                    Event::new(K::DeclareBlocker, 0)
+                        .with_a(o)
+                        .with_flags(super::enter_blocking::BECOME_BLOCKED),
+                    pc,
+                )?;
+            }
         }
         Ok(())
     }

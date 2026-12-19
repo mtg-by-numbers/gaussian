@@ -27,31 +27,12 @@ group! {
     EndCombatTriggerLate,
     /// "At the beginning of the end step" abilities trigger in cleanup (CR 513.1).
     EndStepTriggerLate,
-    /// A creature put onto the attack leaves combat at once (CR 508.4).
-    EnteredAttackerDropped,
-    /// A creature put onto the attack after blockers are declared is blocked
-    /// (CR 508.4d, 506.3d).
-    EnteredAttackerBlocked,
-    /// Removing an attacked planeswalker from combat removes its attackers
-    /// too (CR 506.4c).
-    AttackedRemovalDropsAttackers,
     /// An extra main phase added before combat counts as a precombat main
     /// phase: its "at the beginning of your precombat main phase" abilities
     /// trigger (CR 505.1a).
     ExtraMainIsPrecombat,
     /// Ending the combat phase in a main phase ends that phase (CR 725.2g).
     EndCombatInMainEndsIt,
-    /// A creature put onto the attack at a seat that left the game becomes an
-    /// attacker anyway (CR 508.4b).
-    LeftSeatStillAttacked,
-    /// A noncreature put onto the attack becomes an attacker (CR 506.3a).
-    NoncreatureEntersAttacking,
-    /// A creature put onto the attack under another seat's control becomes
-    /// an attacker (CR 506.3b).
-    ForeignCreatureEntersAttacking,
-    /// A creature put onto the attack at a permanent that cannot be attacked
-    /// becomes an attacker (CR 506.3c, 508.4a).
-    UnattackableTargetEnters,
     /// A step granted on another seat's turn is added anyway (CR 500.10a).
     GrantOnOthersTurn,
     /// `END_TURN` does nothing (CR 725.1).
@@ -90,14 +71,8 @@ group! {
     /// Triggers created during `END_COMBAT` are dropped before the next phase
     /// (CR 725.2f).
     EndCombatDropsNewTriggers,
-    /// A creature put onto the block leaves combat at once (CR 509.4, 509.4b).
-    EnteredBlockerDropped,
     /// A creature put onto the block fires "whenever it blocks" triggers (CR 509.4).
     EnteredBlockerTriggers,
-    /// A creature put onto the block against a non-attacker still blocks (CR 509.4a).
-    NonAttackerBlocked,
-    /// A creature put onto the block for another seat still blocks (CR 506.3e).
-    WrongSeatBlocked,
     /// The first main phase reads as the second and the second as the first:
     /// "precombat" and "postcombat" main phase triggers swap (CR 505.1b).
     MainPhasesSwapped,
@@ -114,15 +89,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AddedStepLost, &["500.8", "500.9", "500.10"]),
     (M::SkipForgotten, &["500.11", "614.10a"]),
     (M::SkipForgotten, &["702.26m"]),
-    (M::EnteredAttackerDropped, &["508.4", "508.4c"]),
-    (M::EnteredAttackerBlocked, &["508.4d", "506.3d"]),
-    (M::AttackedRemovalDropsAttackers, &["506.4c"]),
     (M::ExtraMainIsPrecombat, &["505.1a"]),
     (M::EndCombatInMainEndsIt, &["725.2g"]),
-    (M::LeftSeatStillAttacked, &["508.4b"]),
-    (M::NoncreatureEntersAttacking, &["506.3a"]),
-    (M::ForeignCreatureEntersAttacking, &["506.3b"]),
-    (M::UnattackableTargetEnters, &["506.3c", "508.4a"]),
     (M::GrantOnOthersTurn, &["500.10a"]),
     (M::EndCombatTriggerLate, &["511.2"]),
     (M::EndStepTriggerLate, &["513.1a", "513.2"]),
@@ -140,10 +108,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EndCombatKeepsCombat, &["725.2d"]),
     (M::EndCombatTriggersEndOfCombat, &["725.2e"]),
     (M::EndCombatDropsNewTriggers, &["725.2f"]),
-    (M::EnteredBlockerDropped, &["509.4", "509.4b"]),
     (M::EnteredBlockerTriggers, &["509.4"]),
-    (M::NonAttackerBlocked, &["509.4a"]),
-    (M::WrongSeatBlocked, &["506.3e"]),
     (M::MainPhasesSwapped, &["505.1b"]),
 ];
 
@@ -230,19 +195,6 @@ impl super::hooks::Hooks for M {
                     plan.set_n_ins(1);
                 }
             }
-            M::EnteredAttackerDropped => remove_attackers(g, true)?,
-            M::EnteredAttackerBlocked => {
-                for c in p.combatants.iter_mut() {
-                    if c.obj != 0 && c.flags & combat_flag::ENTERED != 0 {
-                        c.flags |= combat_flag::BLOCKED;
-                    }
-                }
-            }
-            M::AttackedRemovalDropsAttackers => {
-                if was > now {
-                    remove_attackers(g, false)?;
-                }
-            }
             M::ExtraMainIsPrecombat => {
                 // A postcombat main step reached before any combat phase this
                 // turn is an added main phase.
@@ -258,49 +210,15 @@ impl super::hooks::Hooks for M {
                     p.turn_plan.cursor = 4;
                 }
             }
-            M::NoncreatureEntersAttacking
-            | M::ForeignCreatureEntersAttacking
-            | M::UnattackableTargetEnters
-            | M::LeftSeatStillAttacked => {
-                if was > now {
-                    enter_wrongly(g, self)?;
-                }
-            }
-            M::EnteredBlockerDropped => remove_entered_blockers(g)?,
             M::EnteredBlockerTriggers => {
                 if was > now {
                     trigger_entered_blockers(g)?;
-                }
-            }
-            M::NonAttackerBlocked | M::WrongSeatBlocked => {
-                if was > now {
-                    block_wrongly(g)?;
                 }
             }
             other => after_turn_end(other, g, b, was, now, active_was)?,
         }
         Ok(())
     }
-}
-
-/// Removes attacking combatants (optionally restricted to entered attackers).
-fn remove_attackers<G: Layout>(g: &mut Game<G>, entered_only: bool) -> Result<(), Refusal> {
-    let rows: Vec<u32> = g
-        .g
-        .regions()
-        .combatants
-        .iter()
-        .filter(|c| {
-            c.obj != 0
-                && c.flags & combat_role::MASK == combat_role::ATTACKER
-                && (!entered_only || c.flags & combat_flag::ENTERED != 0)
-        })
-        .map(|c| c.obj)
-        .collect();
-    for o in rows {
-        g.emit(Event::new(EventKind::RemoveFromCombat, 0).with_a(o))?;
-    }
-    Ok(())
 }
 
 /// Post-action mutations for CR 725.1 and 725.2 (`END_TURN`, `END_COMBAT`).
@@ -396,89 +314,6 @@ fn pop_top_ability<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Card-type bit of a creature in `chars::types`.
-const CREATURE: u16 = 1 << 3;
-
-/// Puts onto the attack, entered, the untapped or tapped permanent the wrong
-/// engine would not have refused: the first battlefield permanent that is in
-/// no combat and fits the mutation's mistake.
-fn enter_wrongly<G: Layout>(g: &mut Game<G>, m: M) -> Result<(), Refusal> {
-    use gx_state::zone::{self, status};
-    use gx_view::derive::Buffer;
-    let n = g.n();
-    let active = g.g.regions().turn_plan.active;
-    gx_view::chars::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk).map_err(|e| {
-        crate::run::Refusal::Refused(format!("chars pull failed: {e:?}"))
-    })?;
-    let mut pick = None;
-    {
-        let v = g.d.view();
-        let slots = g.g.regions().slots;
-        for (si, s) in slots.iter().enumerate() {
-            if s.incarnation == 0 || s.zone != zone::battlefield(n) {
-                continue;
-            }
-            if s.status & (status::ATTACKING | status::BLOCKING) != 0 {
-                continue;
-            }
-            let Some(e) = gx_view::chars::get(&v, si) else {
-                continue;
-            };
-            let creature = gx_view::chars::types(&e) & CREATURE != 0;
-            let tapped = s.status & status::TAPPED != 0;
-            let ctl = e.controller();
-            let hit = match m {
-                M::NoncreatureEntersAttacking => !creature && !tapped && ctl == active,
-                M::ForeignCreatureEntersAttacking => creature && tapped && ctl != active,
-                _ => creature && tapped && ctl == active,
-            };
-            if hit {
-                let obj = gx_state::store::ObjRef {
-                    slot: si as u16,
-                    incarnation: s.incarnation,
-                };
-                pick = Some((obj.to_u32(), ctl));
-                break;
-            }
-        }
-    }
-    if let Some((obj, ctl)) = pick {
-        let def = if usize::from(ctl) + 1 >= n { 0 } else { ctl + 1 };
-        let def = if def == ctl { 1 } else { def };
-        // The seat that left is the one aimed at.
-        let left = g.g.regions().header.seat_fields[4];
-        let def = (0..n as u8).find(|s| left & (1 << s) != 0).filter(|_| m == M::LeftSeatStillAttacked).unwrap_or(def);
-        g.emit(
-            Event::new(EventKind::DeclareAttacker, 0)
-                .with_a(obj)
-                .with_b(u32::from(def))
-                .with_seat(ctl)
-                .with_flags(1),
-        )?;
-    }
-    Ok(())
-}
-
-/// Removes entered blocking combatants (breaks CR 509.4, 509.4b).
-fn remove_entered_blockers<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    let rows: Vec<u32> = g
-        .g
-        .regions()
-        .combatants
-        .iter()
-        .filter(|c| {
-            c.obj != 0
-                && c.flags & combat_role::MASK == combat_role::BLOCKER
-                && c.flags & combat_flag::ENTERED != 0
-        })
-        .map(|c| c.obj)
-        .collect();
-    for o in rows {
-        g.emit(Event::new(EventKind::RemoveFromCombat, 0).with_a(o))?;
-    }
-    Ok(())
-}
-
 /// Emits life gain for each entered blocker's controller, simulating a block
 /// trigger firing on an entered blocker (breaks CR 509.4).
 fn trigger_entered_blockers<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
@@ -504,55 +339,3 @@ fn trigger_entered_blockers<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Puts the first non-active battlefield creature not in combat onto the block
-/// against the first attacking creature (breaks CR 509.4a, 506.3e).
-fn block_wrongly<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    use gx_state::store::ObjRef;
-    use gx_state::zone::{self, status};
-    use gx_view::derive::Buffer;
-    let n = g.n();
-    let active = g.g.regions().turn_plan.active;
-    let atk = g
-        .g
-        .regions()
-        .combatants
-        .iter()
-        .find(|c| c.obj != 0 && c.flags & combat_role::MASK == combat_role::ATTACKER)
-        .map(|c| c.obj);
-    let Some(atk) = atk else { return Ok(()) };
-    gx_view::chars::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk)
-        .map_err(|e| crate::run::Refusal::Refused(format!("chars pull failed: {e:?}")))?;
-    let pick = {
-        let v = g.d.view();
-        g.g.regions()
-            .slots
-            .iter()
-            .enumerate()
-            .find_map(|(si, s)| {
-                if s.incarnation == 0
-                    || s.zone != zone::battlefield(n)
-                    || s.status & (status::ATTACKING | status::BLOCKING) != 0
-                {
-                    return None;
-                }
-                let e = gx_view::chars::get(&v, si)?;
-                let ok = gx_view::chars::types(&e) & CREATURE != 0 && e.controller() != active;
-                ok.then(|| {
-                    ObjRef {
-                        slot: si as u16,
-                        incarnation: s.incarnation,
-                    }
-                    .to_u32()
-                })
-            })
-    };
-    if let Some(obj) = pick {
-        g.emit(
-            Event::new(EventKind::DeclareBlocker, 0)
-                .with_a(obj)
-                .with_b(atk)
-                .with_flags(2),
-        )?;
-    }
-    Ok(())
-}
