@@ -234,6 +234,7 @@ fn the_relation_can_fail() {
 // their printed record, expected facts worked out from it.
 
 use gx_scenario::template::SPECS;
+use gx_scenario::template::assign;
 use gx_scenario::template::expand::{self, Bindings};
 use gx_scenario::template::face::{Corpus, Face};
 use gx_scenario::template::interact;
@@ -289,7 +290,7 @@ fn pick_respects_the_caps_and_is_the_same_twice() {
 #[test]
 fn two_expansions_of_every_template_give_the_same_bytes() {
     let names: Vec<&str> = SPECS.iter().map(|s| s.name).collect();
-    for want in "block-matrix short-pool sacrifice-cost x-symbols lifelink-once crewed-size flashback-exile untap-lock borrowed-permanent that-player repl-order layer-order pick-bounds".split(' ') {
+    for want in "block-matrix short-pool sacrifice-cost x-symbols lifelink-once crewed-size flashback-exile untap-lock borrowed-permanent that-player repl-order layer-order pick-bounds damage-assign".split(' ') {
         assert!(names.contains(&want), "missing template {want:?} in {names:?}");
     }
     let Some(corpus) = corpus() else { return };
@@ -308,7 +309,7 @@ fn each_template_passes_clean_and_fails_under_its_wrong_engine() {
     let hybrid: Vec<&str> =
         corpus.faces.iter().filter(|f| pool::hybrid(f)).map(|f| f.oracle_id.as_str()).collect();
     // The interaction templates read no card and have their own tests below.
-    for spec in SPECS.iter().filter(|s| !matches!(s.name, "repl-order" | "layer-order" | "pick-bounds")) {
+    for spec in SPECS.iter().filter(|s| !matches!(s.name, "repl-order" | "layer-order" | "pick-bounds" | "damage-assign")) {
         let cases = (spec.expand)(corpus).cases;
         let clean = gx_scenario::template::run_cases(&cases[..3], &pin, Mutation::None);
         assert!(clean.iter().all(|v| *v == Verdict::Pass), "{}: {clean:?}", spec.name);
@@ -494,6 +495,61 @@ fn each_pick_bounds_wrong_engine_fails_an_expected_fact() {
         let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
         let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
         eprintln!("pick-bounds under {wrong:?}: {found} of {} cases fail a fact", cases.len());
+        assert!(found > 0, "{wrong:?}: every case still passes");
+    }
+}
+
+// The `damage-assign` family reads no card either.
+
+#[test]
+fn the_damage_ranges_agree_with_hand_worked_values() {
+    use assign::{lethal, range};
+    // Worked from CR 510.1c, 702.19b and 702.2c by hand.
+    assert_eq!(lethal((3, 2), false), 1, "marked damage counts");
+    assert_eq!(lethal((4, 0), true), 1, "deathtouch: 1 is lethal");
+    assert_eq!(range(5, 3, false, true), (0, 5), "not last: any amount");
+    assert_eq!(range(5, 3, true, false), (5, 5), "last, no trample: the rest");
+    assert_eq!(range(5, 3, true, true), (3, 5), "last, trample, others lethal: lethal up");
+    assert_eq!(range(2, 3, true, true), (2, 2), "less than lethal left: all of it");
+}
+
+#[test]
+fn the_damage_assign_family_is_the_same_twice_and_within_the_cap() {
+    let a = assign::cases();
+    assert_eq!(a, assign::cases());
+    assert!(a.len() > 150 && a.len() <= expand::CAP, "{} cases", a.len());
+    let mut names: Vec<&str> = a.iter().map(|c| c.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), a.len(), "a name is used twice");
+}
+
+/// The cases the engine fails on a rule fact. A new finding is listed here with its issue.
+const ASSIGN_FINDINGS: &[&str] = &[];
+
+#[test]
+fn every_damage_assign_case_passes_but_the_known_findings() {
+    let cases = assign::cases();
+    let verdicts = gx_scenario::template::run_cases(&cases, &pin(), Mutation::None);
+    for (c, v) in cases.iter().zip(&verdicts) {
+        if ASSIGN_FINDINGS.contains(&c.name.as_str()) {
+            assert!(matches!(v, Verdict::Finding(_)), "{} now passes: drop it from the list", c.name);
+        } else {
+            assert_eq!(*v, Verdict::Pass, "{}", c.name);
+        }
+    }
+}
+
+#[test]
+fn each_damage_assign_wrong_engine_fails_an_expected_fact() {
+    let spec = SPECS.iter().find(|s| s.name == "damage-assign").expect("spec");
+    assert_eq!(spec.wrong.len(), 2);
+    let cases: Vec<Case> =
+        assign::cases().into_iter().filter(|c| !ASSIGN_FINDINGS.contains(&c.name.as_str())).collect();
+    for &wrong in spec.wrong {
+        let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
+        let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
+        eprintln!("damage-assign under {wrong:?}: {found} of {} cases fail a fact", cases.len());
         assert!(found > 0, "{wrong:?}: every case still passes");
     }
 }
