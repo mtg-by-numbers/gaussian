@@ -4,7 +4,8 @@
 //! - `HIDEAWAY set, #link`: for each picked card of the set, one batch: the
 //!   `ZoneMove` to exile, `TurnFaceDown` on the new object (only its
 //!   controller knows it, CR 406.3a), and a `LinkSet` on the source under
-//!   `link` holding the card's tag (CR 607.2a). The link lives as long as
+//!   `link` holding the card's tag (CR 607.2a), one row per card
+//!   (`LINK_BY_VALUE`), so a second exile keeps the first. The link lives as long as
 //!   that source object: a source that has left and returned is a new
 //!   object, so its new incarnation finds no record (CR 400.7).
 //! - `HIDDEN #link`: the card linked to the resolving ability's source under
@@ -151,10 +152,19 @@ impl Exec<'_> {
             }
             if source_live {
                 let tag = crate::trigger::link::tag(after.to_u32());
+                // CR 607.2a: every card the ability exiles stays linked, one
+                // row per card. Engine point: a second exile replaces the
+                // first card's row, so the first is no longer "exiled with" it.
+                let cause = if gx_state::mutant::on("hideaway-link-replaced") {
+                    0
+                } else {
+                    gx_state::event::emit::LINK_BY_VALUE
+                };
                 self.stage(
                     Event::new(K::LinkSet, 0)
                         .with_a(source)
-                        .with_b(u32::from(link) | u32::from(tag) << 16),
+                        .with_b(u32::from(link) | u32::from(tag) << 16)
+                        .with_cause(cause),
                     pc,
                 )?;
             }

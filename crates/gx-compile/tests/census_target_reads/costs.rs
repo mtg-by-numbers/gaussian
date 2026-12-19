@@ -173,5 +173,6 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
             s.chooser.iter().for_each(|p| player_ref(*p, seen));
         }
         Library::MayPlayUntil { card, .. } => super::obj_ref(*card, seen),
+        Library::MayPlayLinked { .. } => {}
     }
 }

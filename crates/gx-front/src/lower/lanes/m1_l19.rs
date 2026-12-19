@@ -111,7 +111,14 @@ fn ability(a: &Value) -> Answer<Ability> {
         return None;
     }
     match body_map_with(&targets_marked(a), &|i, _| rewrite_for(to)(i)) {
-        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(Some(copy)) => {
+            let lowered = lower_ability(&copy);
+            if lowered.is_ok() {
+                // The copy's marked `Result` nodes are the original's, read (#3536).
+                crate::fields::read_rewritten(a, &copy);
+            }
+            Some(lowered)
+        }
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }

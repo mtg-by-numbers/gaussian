@@ -5,12 +5,13 @@ use core::mem::offset_of;
 
 use gx_core::control::{Decision, DecisionKind, FrameKind, Topic};
 use gx_core::legal::class;
-use gx_encode::facts::CardFacts;
+use gx_encode::facts::{CARDLIB_DIM, CardFacts, CardLib};
 use gx_encode::rows::{
-    EdgesV3, GAME3_DIM, KeysV3, MAX_TARGETS, NO_OBJ, NO_SEAT, OBJ3_DIM, OBJECT, OBJECT2_W,
-    OPT3_DIM, OPTION2_W, OutV3, ROWS_2, Rows2, SEAT, SEAT2_W, SEAT3_DIM, TARGET_W,
-    encode_obs_v3_edges, encode_view_v3_edges, encode_view_v3_with_edges_keys,
-    write_view_card_keys,
+    EdgesV3, GAME3_DIM, KeysV3, MAX_TARGETS, NO_OBJ, NO_SEAT, OBJ3_CARDLIB_DIM, OBJ3_DIM, OBJECT,
+    OBJECT2_W, OPT3_DIM, OPTION2_W, OutV3, ROWS_2, ROWS_4, Rows2, Rows4, SEAT, SEAT2_W, SEAT3_DIM,
+    TARGET_W, encode_obs_v3_edges, encode_obs_v3_edges_keyed, encode_view_v3_edges,
+    encode_view_v3_with_edges_keys, expand_objs_cardlib_obs_keyed, expand_objs_cardlib_view,
+    expand_objs_cardlib_view_fallback, write_view_card_keys,
 };
 use gx_encode::view::{Board, Pending, SeatView};
 use gx_encode::{Out, SeatEncoder};
@@ -321,4 +322,199 @@ fn encode_view_v3_edges_matches_obs_edges_and_captures_posing_obj_zero_alloc() {
             assert_eq!(enc.options, 0);
         }
     }
+}
+
+#[test]
+fn encode_view_v3_cardlib_matches_rows4_keyed_obs_bit_for_bit_zero_alloc() {
+    use gx_encode::rows::EncodedV3;
+    use gx_prog::op::{Arg, Ctx, Instr, Opcode};
+    use gx_prog::spell::{Spell, Target};
+    use gx_prog::subtype_kinds::ty;
+    use gx_view::ce::part::{Face, Program};
+    use gx_view::chars::kw;
+    use gx_view::derive::Buffer as _;
+
+    struct TestProg<'a>([Face; 5], [Option<Spell<'a>>; 5]);
+    impl Program for TestProg<'_> {
+        fn face(&self, c: u16, _: u8) -> Face {
+            self.0.get(usize::from(c)).copied().unwrap_or_default()
+        }
+        fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
+            self.1.get(usize::from(c)).copied().flatten()
+        }
+    }
+
+    type Snapshot = (
+        EncodedV3,
+        [u8; GAME3_DIM],
+        Vec<u8>,
+        Vec<u8>,
+        [u8; 4],
+        Vec<u8>,
+        [[u16; 3]; 2],
+        [[u8; 2]; 2],
+        [u16; 4],
+        [u16; 4],
+        [u8; 4],
+    );
+    fn run_zero_alloc(
+        enc_fn: impl FnOnce(&mut OutV3<'_>, &mut EdgesV3<'_>) -> EncodedV3,
+        expand_fn: impl FnOnce(usize, &mut [u8]),
+    ) -> Snapshot {
+        let (mut game, mut seats) = ([0u8; GAME3_DIM], vec![0u8; 4 * SEAT3_DIM]);
+        let (mut objs, mut groups) = (vec![0u8; 4 * OBJ3_CARDLIB_DIM], [0u8; 4]);
+        let (mut opts, mut refs, mut oseats) = (
+            vec![0u8; 2 * OPT3_DIM],
+            [[NO_OBJ; 3]; 2],
+            [[NO_SEAT; 2]; 2],
+        );
+        let (mut att, mut blk, mut atk) = ([0u16; 4], [0u16; 4], [0u8; 4]);
+        let mut tgt = vec![(0u16, 0u16); MAX_TARGETS as usize];
+        let mut tgts = vec![(0u16, 0u8); MAX_TARGETS as usize];
+        let armed = gx_alloc::check::arm();
+        let enc = {
+            let mut out = OutV3 {
+                game: &mut game,
+                seats: &mut seats,
+                objects: &mut objs,
+                groups: &mut groups,
+                options: &mut opts,
+                opt_refs: &mut refs,
+                opt_seats: &mut oseats,
+            };
+            let mut edges = EdgesV3 {
+                obj_attached: &mut att,
+                obj_blocking: &mut blk,
+                obj_attack_seat: &mut atk,
+                targets: &mut tgt,
+                target_seats: &mut tgts,
+            };
+            enc_fn(&mut out, &mut edges)
+        };
+        expand_fn(enc.objects, &mut objs);
+        assert_eq!(armed.disarm(), 0, "cardlib encode path must not alloc");
+        (enc, game, seats, objs, groups, opts, refs, oseats, att, blk, atk)
+    }
+
+    let dmg_op = Instr {
+        op: Opcode::DealDamage,
+        args: [Arg::Ctx(Ctx::Source), Arg::Ctx(Ctx::EventA), Arg::Imm(3)],
+    };
+    let draw_op = Instr {
+        op: Opcode::Draw,
+        args: [Arg::Ctx(Ctx::Controller), Arg::Imm(2), Arg::None],
+    };
+    let (dmg, draw) = ([dmg_op.encode().unwrap()], [draw_op.encode().unwrap()]);
+    let tgt = [Target::plain(0, ty::CREATURE, true)];
+    let mut faces = [Face::default(); 5];
+    faces[1] = Face {
+        types: ty::CREATURE,
+        mana_value: 3,
+        power: 4,
+        toughness: 3,
+        keywords: kw::FLYING,
+        ..Face::default()
+    };
+    faces[2] = Face { types: ty::INSTANT, mana_value: 1, ..Face::default() };
+    faces[3] = Face { types: ty::SORCERY, mana_value: 2, ..Face::default() };
+    faces[4] = Face { types: ty::LAND, ..Face::default() };
+    let spells = [
+        None,
+        None,
+        Some(Spell { targets: &tgt, ops: &dmg, ..Spell::EMPTY }),
+        Some(Spell { ops: &draw, ..Spell::EMPTY }),
+        None,
+    ];
+    let prog = TestProg(faces, spells);
+
+    let keys = [70_001i32, 30_002, 90_003, 50_004];
+    let mut entries: Vec<_> = keys
+        .iter()
+        .enumerate()
+        .map(|(i, &k)| (k, core::array::from_fn::<u8, CARDLIB_DIM, _>(|j| ((i * 19 + j * 3 + 5) % 128) as u8)))
+        .collect();
+    entries.sort_by_key(|&(k, _)| k);
+    let mut gxcl = b"GXCL".to_vec();
+    for w in [1u32, CARDLIB_DIM as u32, entries.len() as u32] {
+        gxcl.extend_from_slice(&w.to_le_bytes());
+    }
+    gxcl.extend_from_slice(&0x1357_9bdf_u64.to_le_bytes());
+    for &(ck, ref v) in &entries {
+        gxcl.extend_from_slice(&ck.to_le_bytes());
+        gxcl.extend_from_slice(v);
+    }
+    let lib = CardLib::parse(&gxcl).expect("parse GXCL");
+    let facts_no_lib = CardFacts::build(&prog, 4).with_keys(&keys).expect("keys");
+    let facts = facts_no_lib.clone().with_cardlib(&lib);
+
+    let (mut store, mut derived) = (Box::new(n4::Store::EMPTY), Box::new(n4::Derived::ZERO));
+    let (bf, h0, h1) = (zone::battlefield(4), zone::hand(0), zone::hand(1));
+    for (slot, z, card) in [(0u32, bf, 1u32), (1, bf, 4), (2, h0, 2), (3, h1, 3)] {
+        let ev = Event::zone_move(0, slot, pack_dest(z, Pos::Bottom), Cause::Create).with_b(card);
+        assert!(emit::<NoJournal, (), n4::Store>(&mut store, &mut derived, &mut (), &ev, &[]).is_ok());
+    }
+    store.slots[1].attached = store.obj(0).expect("slot 0").to_u32();
+    let mut scratch = Box::new(gx_state::scratch::n4::Scratch::ZERO);
+    gx_view::chars::pull(&*store, &mut *derived, &prog, &mut *scratch).expect("pull");
+
+    let view = SeatView::new(Board::new(&mut *store, Some(derived.view())), 0).with_facts(&facts);
+    let codes = [
+        gx_core::legal::code(class::PASS, 0),
+        gx_core::legal::code(class::CAST, 2),
+    ];
+    let dec = Decision {
+        seat: 0,
+        answerer: 0,
+        kind: DecisionKind::Priority,
+        topic: Topic::Plain,
+        frame: 0,
+        count: 2,
+        tag: 0,
+    };
+    let pending = Pending::of(&dec, &codes).with_facts(&facts);
+
+    let (mut r4_cells, mut r4_rows, mut r4_opts) = (
+        vec![0i32; ROWS_4.cells()],
+        vec![0u16; ROWS_4.blocks.len()],
+        vec![0i32; 2 * usize::from(OPTION2_W)],
+    );
+    let mut r4_out = Out { cells: &mut r4_cells, rows: &mut r4_rows };
+    Rows4.encode(&view, &mut r4_out).expect("rows4 state");
+    let n_opts = Rows4.encode_options(&view, &pending, &mut r4_opts).expect("rows4 opts");
+
+    // Path A: ROWS_4 Obs -> encode_obs_v3_edges_keyed + expand_objs_cardlib_obs_keyed (136B).
+    let a = run_zero_alloc(
+        |out, edges| {
+            encode_obs_v3_edges_keyed(
+                &r4_cells, &r4_rows, &r4_opts, n_opts as u16, Some(&facts), out, Some(edges),
+            )
+            .expect("obs keyed")
+        },
+        |n, buf| expand_objs_cardlib_obs_keyed(&r4_cells, n, Some(&facts), buf),
+    );
+    // Path B: live SeatView -> encode_view_v3_edges + expand_objs_cardlib_view (136B).
+    let b = run_zero_alloc(
+        |out, edges| {
+            encode_view_v3_edges(&view, Some(&pending), Some(&facts), out, Some(edges))
+                .expect("view")
+        },
+        |n, buf| expand_objs_cardlib_view(&view, n, Some(&facts), buf),
+    );
+    // Path C: view facts carry keys only; fallback_facts supplies CardLib via key lookup.
+    let c = run_zero_alloc(
+        |out, edges| {
+            encode_view_v3_edges(&view, Some(&pending), Some(&facts_no_lib), out, Some(edges))
+                .expect("view fallback")
+        },
+        |n, buf| {
+            expand_objs_cardlib_view_fallback(&view, n, Some(&facts_no_lib), Some(&facts), buf);
+        },
+    );
+
+    assert_eq!(a, b);
+    assert_eq!(a.3, c.3);
+    let n = b.0.objects;
+    assert_eq!(n, 3, "opponent's hidden hand card is not listed by SeatView");
+    assert!((0..n).any(|i| b.3[i * OBJ3_CARDLIB_DIM + 48..i * OBJ3_CARDLIB_DIM + 66].iter().any(|&x| x != 0)));
+    assert!((0..n).all(|i| b.3[i * OBJ3_CARDLIB_DIM + OBJ3_DIM..(i + 1) * OBJ3_CARDLIB_DIM].iter().any(|&x| x != 0)));
 }
