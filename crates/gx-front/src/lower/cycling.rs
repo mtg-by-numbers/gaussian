@@ -24,6 +24,7 @@
 //! | `shape:scoped static` | a static of the command zone or the battlefield that is not a cost change |
 //! | `shape:scoped mana` | a mana ability (CR 605.1a) |
 //! | `shape:scoped tap` | a `{T}` cost (a card in a hand has no tapped state) |
+//! | `shape:scoped cycling search` | a typecycling origin whose search filter no choice of the ability's search body carries |
 //! | `shape:scoped without discarding itself` | a hand ability whose cost does not discard the source |
 //! | `ActivationOrigin::<kind>` | an origin other than ordinary or cycling |
 //!
@@ -51,7 +52,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cycling/5";
+pub const VERSION: &str = "cycling/6";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -349,6 +350,7 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
         }
     };
     let lowered = if cycling {
+        cycling_search_matches_body(origin, inner)?;
         super::ability::ability(&ordinary(inner))?
     } else {
         super::ability::ability(inner)?
@@ -374,6 +376,34 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
         reinforce: false,
         ability: lowered,
     })))
+}
+
+/// The search filter a typecycling origin names (CR 702.29e) must be one the
+/// ability's own search body takes as a choice: the body is what lowers, so an
+/// origin filter it does not carry would be dropped (#6229). Reads the origin's
+/// filter when it matches; refuses the card when it does not.
+fn cycling_search_matches_body(origin: &Value, inner: &Value) -> Result<(), Refusal> {
+    let Some(want) = origin.get("Cycling").and_then(|c| c.get("search")) else {
+        return Ok(());
+    };
+    if !crate::fields::is_present(want) {
+        return Ok(());
+    }
+    let instructions = field(field(args(inner), "body"), "instructions");
+    let found = instructions.arr().unwrap_or(&[]).iter().any(|i| {
+        let op = field(args(i), "operation");
+        kind(op) == Some("Search")
+            && field(args(op), "choices")
+                .arr()
+                .unwrap_or(&[])
+                .iter()
+                .any(|c| field(c, "filter") == want)
+    });
+    if !found {
+        return Err(shape("scoped cycling search"));
+    }
+    crate::fields::read(want);
+    Ok(())
 }
 
 /// Whether a hand ability's cost discards its source or, as forecast does,
