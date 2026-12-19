@@ -1,0 +1,184 @@
+//! Protection's prevention and a prevention shield on one creature (CR 702.16e,
+//! 615.1, 615.7, 616.1): both prevent the same damage, so the affected
+//! object's controller orders them, and the shield is used up only when it is
+//! applied. Invented cards only.
+
+gx_alloc::install!();
+
+use gx_compile::layout::types::CREATURE;
+use gx_core::replace::{self, Chosen, DECLINE, Phase1, Rows, result};
+use gx_state::event::{EmitDerived, Event, EventKind as K, emit, facet};
+use gx_state::journal::NoJournal;
+use gx_state::scratch::n4::Scratch;
+use gx_state::store::d07_replacement::Shield;
+use gx_state::store::{ObjRef, n4};
+use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_view::ce::part::{Face, Part, Program, Static};
+use gx_view::chars::{PROTECTION_EVERYTHING, kw};
+use gx_view::derive::PullCx;
+use gx_view::repl_index;
+
+type St = n4::Store;
+type Dv = n4::Derived;
+
+/// Protected from everything (CR 702.16j).
+const WARDED: u16 = 1;
+const SOURCE: u16 = 2;
+
+struct Book;
+
+impl Program for Book {
+    fn face(&self, card: u16, _: u8) -> Face {
+        let warded = card == WARDED;
+        Face {
+            types: CREATURE,
+            keywords: if warded { kw::PROTECTION } else { 0 },
+            protection: if warded { PROTECTION_EVERYTHING } else { 0 },
+            power: 2,
+            toughness: 2,
+            ..Face::default()
+        }
+    }
+    fn statics(&self, _: u16, _: u8) -> &[Static] {
+        &[]
+    }
+    fn part(&self, _: u16, _: u8) -> Option<Part> {
+        None
+    }
+}
+
+struct World {
+    g: Box<St>,
+    d: Box<Dv>,
+    x: Box<Scratch>,
+    next: u32,
+}
+
+impl World {
+    fn new() -> Self {
+        let mut g = Box::new(St::EMPTY);
+        g.header.seat_fields[0] = 4;
+        Self {
+            g,
+            d: Box::new(Dv::ZERO),
+            x: Box::new(Scratch::ZERO),
+            next: 0,
+        }
+    }
+
+    fn put(&mut self, card: u16, seat: u8) -> ObjRef {
+        let slot = self.next;
+        self.next += 1;
+        let to = pack_dest(zone::battlefield(4), Pos::Bottom);
+        let ev = Event::zone_move(0, slot, to, Cause::Create).with_b(u32::from(card));
+        let r = emit::<NoJournal, (), St>(&mut self.g, &mut self.d, &mut (), &ev, &[]).unwrap();
+        self.g.slots[usize::from(r.slot)].set_controller(seat);
+        r
+    }
+
+    /// "Prevent the next `n` damage that would be dealt to `to`."
+    fn shield(&mut self, row: usize, to: ObjRef, n: u16) {
+        self.g.shields[row] = Shield {
+            recipient: to.to_u32(),
+            remaining: n,
+            ..Shield::ZERO
+        };
+        self.g.shields_free[row / 32] &= !(1 << (row % 32));
+        EmitDerived::regions(&mut *self.d).bump(facet::SHIELDS);
+    }
+
+    /// Phase 1 over one `DamageDealt`; `answer` gets the entry offered and
+    /// returns the pick. Returns the amount left (`None`: gone), the deciders
+    /// asked and the staged `ShieldUse` amounts.
+    fn deal(
+        &mut self,
+        src: ObjRef,
+        to: ObjRef,
+        n: u32,
+        answer: impl Fn(u16) -> u16,
+    ) -> (Option<u32>, Vec<u8>, Vec<u32>) {
+        let mut ev_buf = [Event::ZERO; replace::MAX_ROWS];
+        let mut app = [repl_index::EMPTY; replace::MAX_ROWS];
+        let mut rows = Rows {
+            ev: &mut ev_buf,
+            applied: &mut app,
+            n: 0,
+            result: 0,
+        };
+        let ev = Event::new(K::DamageDealt, 0)
+            .with_a(src.to_u32())
+            .with_b(to.to_u32())
+            .with_c(n);
+        rows.push(ev).expect("push");
+        let (mut asked, mut chosen) = (Vec::new(), None);
+        for _ in 0..8 {
+            let mut pcx = PullCx::new(&Book, &mut *self.x);
+            match replace::phase1(&mut *self.g, &mut *self.d, &mut pcx, &mut rows, 0, chosen)
+                .expect("phase1")
+            {
+                Phase1::Done => break,
+                Phase1::Choose { cand, decider, .. } => {
+                    asked.push(decider);
+                    let i = repl_index::first(&cand).expect("a candidate");
+                    chosen = Some(Chosen {
+                        entry: answer(u16::try_from(i).unwrap()),
+                        amount: 0,
+                    });
+                }
+            }
+        }
+        let left = rows
+            .rows()
+            .iter()
+            .find(|e| e.event_kind() == Some(K::DamageDealt))
+            .map(|e| e.c());
+        let used = rows
+            .rows()
+            .iter()
+            .filter(|e| e.event_kind() == Some(K::ShieldUse))
+            .map(|e| e.b)
+            .collect();
+        assert!(rows.result & result::PREVENTED != 0 || left.is_some());
+        (left, asked, used)
+    }
+}
+
+/// CR 702.16e, 615.1, 616.1: protection and a "prevent the next 1" shield both
+/// prevent the damage from a source, so the creature's controller (seat 2) is
+/// asked; applying the shield uses it up.
+#[test]
+fn the_controller_orders_protection_and_a_shield() {
+    let mut w = World::new();
+    let src = w.put(SOURCE, 0);
+    let warded = w.put(WARDED, 2);
+    w.shield(0, warded, 1);
+    let (left, asked, used) = w.deal(src, warded, 3, |i| i);
+    assert_eq!(asked, vec![2], "the order is asked of the controller");
+    assert_eq!(left, None, "protection takes the rest");
+    assert_eq!(used, vec![1], "the shield applied, so it is used up");
+}
+
+/// CR 615.7: a shield applied after protection prevented all of it is not used;
+/// declining it leaves it whole.
+#[test]
+fn protection_first_leaves_the_shield_unused() {
+    let mut w = World::new();
+    let src = w.put(SOURCE, 0);
+    let warded = w.put(WARDED, 2);
+    w.shield(0, warded, 1);
+    let (left, asked, used) = w.deal(src, warded, 3, |i| i | DECLINE);
+    assert_eq!(asked, vec![2]);
+    assert_eq!(left, None);
+    assert!(used.is_empty(), "protection applied first: no shield use");
+    assert_eq!(w.g.shields[0].remaining, 1);
+}
+
+/// With no shield nothing is asked: protection prevents on its own.
+#[test]
+fn protection_alone_asks_nothing() {
+    let mut w = World::new();
+    let src = w.put(SOURCE, 0);
+    let warded = w.put(WARDED, 2);
+    let (left, asked, used) = w.deal(src, warded, 3, |i| i);
+    assert_eq!((left, asked.len(), used.len()), (None, 0, 0));
+}

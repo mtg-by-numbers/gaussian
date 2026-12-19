@@ -222,6 +222,11 @@ fn classify_candidate<G: EmitStore + gx_view::derive::Source + ?Sized>(
 ) -> (Option<(u8, u8)>, bool) {
     let e = idx.entry(i);
     let is_shield = e.shield != repl_index::NIL && at < rows.n;
+    // CR 616.1, 702.16e: protection prevents the row, so a shield on it is
+    // applied or declined (protection first), never split.
+    if is_shield && repl::protection::contests(g, prog, ch, rows.rows(), at) {
+        return (None, true);
+    }
     let sc = is_shield
         .then(|| repl::shield_choice(&mut Reads { g, prog }, idx, ch, rows, at, i))
         .flatten();

@@ -90,12 +90,13 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
 ) -> Result<Pass, ReplError> {
     while cursor < rows.n {
         let ev = *rows.ev.get(cursor).ok_or(ReplError::Staging)?;
-        // CR 702.16e: protection prevents the damage before any entry.
-        if protection::prevents(g, pcx.prog, &ch, &ev) {
-            rows.remove(cursor);
-            rows.result |= result::PREVENTED;
-            chosen = None;
-            continue;
+        // Only a damage row can meet protection: every other row skips it.
+        if ev.kind == K::DamageDealt as u8 {
+            match protected(g, pcx, (&idx, &ch), rows, (cursor, &ev, &mut chosen, shuf))? {
+                Prot::No => {}
+                Prot::Done => continue,
+                Prot::Ask(p) => return Ok(Pass::Choose(p)),
+            }
         }
         let (ap, rs) = (rows.applied_of(cursor), rows.rows());
         let cand = probe(g, pcx.prog, &idx, &ch, &ev, &ap, rs);
@@ -161,6 +162,63 @@ fn phase1_pass<G: EmitStore + Source + ?Sized>(
         }));
     }
     Ok(Pass::Done)
+}
+
+/// What protection did to the row at the cursor.
+enum Prot {
+    /// The row is not prevented by protection.
+    No,
+    /// The row is handled (prevented, or a shield answered): go on.
+    Done,
+    /// A shield competes with protection: the 616.1 choice.
+    Ask(Phase1),
+}
+
+#[inline(never)]
+/// CR 702.16e: protection prevents the damage. A prevention shield that still
+/// serves the row orders against it (CR 615.1, 616.1, 615.7): its entries are
+/// the candidates, the damaged object's controller decides, applying one uses
+/// it (protection prevents the rest) and declining one is protection first.
+fn protected<G: EmitStore + Source + ?Sized>(
+    g: &mut G,
+    pcx: &PullCx<'_>,
+    (idx, ch): (&ReplIndex<'_>, &View<'_>),
+    rows: &mut Rows<'_>,
+    (cursor, ev, chosen, shuf): (
+        usize,
+        &gx_state::event::Event,
+        &mut Option<Chosen>,
+        Option<&dyn ShuffleSource>,
+    ),
+) -> Result<Prot, ReplError> {
+    if !protection::prevents(g, pcx.prog, ch, ev) {
+        return Ok(Prot::No);
+    }
+    let (ap, rs) = (rows.applied_of(cursor), rows.rows());
+    let cand = protection::shield_cands(idx, &probe(g, pcx.prog, idx, ch, ev, &ap, rs));
+    if repl_index::is_empty(&cand) {
+        rows.remove(cursor);
+        rows.result |= result::PREVENTED;
+        *chosen = None;
+        return Ok(Prot::Done);
+    }
+    let Some(c) = chosen.take() else {
+        let decider = super::decider_in(g, ch, ev, rows.rows());
+        return Ok(Prot::Ask(Phase1::Choose {
+            cursor,
+            cand,
+            own_cand: false,
+            decider,
+        }));
+    };
+    let r = &mut Reads {
+        g: &mut *g,
+        prog: pcx.prog,
+    };
+    if let Some(i) = answer_row(r, idx, ch, rows, (cursor, &cand, c), shuf)? {
+        rider::after(g, pcx.prog, ch, (idx, rows), cursor, &idx.entry(i))?;
+    }
+    Ok(Prot::Done)
 }
 
 /// [`phase1_via`] when a non-`Create` entering permanent deferred its own

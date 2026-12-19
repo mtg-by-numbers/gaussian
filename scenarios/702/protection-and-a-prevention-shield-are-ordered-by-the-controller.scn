@@ -1,0 +1,55 @@
+# Protection's prevention and a prevention shield on one creature (CR 702.16e,
+# 615.1, 615.7, 616.1): a green source deals damage to a creature that is
+# protected from green and has a "prevent the next 1 damage" shield. Both
+# prevent the damage, so the creature's controller (p3) is asked. p3 applies
+# the shield first: it is used up (one ShieldUse) and protection prevents the
+# rest, so the creature is dealt nothing. A later red dart then meets no
+# shield and is dealt in full.
+scenario protection-and-a-prevention-shield-are-ordered-by-the-controller
+cites 702.16e 615.1 615.7 616.1
+source cr-rule 616.1
+seats 4
+format commander
+tag replace damage keyword
+def "Mist Ward" instant cost {0} target creature does "SHIELD r0, #1, #0; RET" replacement-routine damage prevent all affected=source
+def "Leaf Bear" creature 3/3 colour G
+def "Ash Bear" creature 3/3 colour R
+def "Pale Knight" creature 2/9 protection G
+
+[setup]
+card p3 battlefield "Pale Knight" as @knight
+card p1 hand "Mist Ward" as @ward
+card p1 battlefield "Leaf Bear" as @leaf
+card p1 battlefield "Ash Bear" as @ash
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @ward target @knight
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 op DEAL_DAMAGE @leaf @knight 3
+
+[expect]
+decision p3 choose
+
+[actions]
+# The shield first: it is used, protection prevents the rest.
+p3 choose 0
+
+[expect]
+damage @knight 0
+events ShieldUse 1
+
+[actions]
+p1 op DEAL_DAMAGE @ash @knight 3
+
+[expect]
+damage @knight 3
+events ShieldUse 1
