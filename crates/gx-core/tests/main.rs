@@ -207,6 +207,7 @@ files! {
     granted_leaves_trigger = "granted_leaves_trigger.rs",
     granted_mana_scaling = "granted_mana_scaling.rs",
     granted_trigger_attack = "granted_trigger_attack.rs",
+    granted_yard_mana_cost = "granted_yard_mana_cost.rs",
     held_set = "held_set.rs",
     hidden_cast_refused = "hidden_cast_refused.rs",
     history_filter = "history_filter.rs",

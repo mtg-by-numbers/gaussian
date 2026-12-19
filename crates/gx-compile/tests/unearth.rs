@@ -80,6 +80,22 @@ fn a_hand_ability_is_not_a_graveyard_one() {
 }
 
 #[test]
+fn a_granted_graveyard_row_is_not_the_cards_own() {
+    // CR 113.6b, 613.1f: a row a static grants sits in the granting card's
+    // list; its zone holds for the object it was granted to.
+    let row = layout::compile(&card(one_black()), &Subtypes::default()).expect("compiles");
+    let mut granted = row.abilities.clone();
+    for a in &mut granted {
+        a.zone = GRAVEYARD | cycling::GRANTED;
+    }
+    assert_eq!(cycling::hand_mask(&granted), 0, "the granting card gets no ability");
+    assert!(cycling::graveyard_any(&granted), "the program still walks graveyards");
+    assert_eq!(cycling::printed_mask(&granted), 0);
+    assert_eq!(cycling::GRANTED & (HAND | GRAVEYARD | cycling::COMMAND), 0);
+    assert_eq!(cycling::GRANTED & (cycling::REINFORCE | cycling::CYCLING), 0);
+}
+
+#[test]
 fn unearth_with_x_refuses() {
     let m = ManaCost {
         x: 1,

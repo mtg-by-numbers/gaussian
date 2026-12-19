@@ -56,6 +56,12 @@ pub const COMMAND_ALONE: u8 = 5;
 /// the command zone, for a commander its owner has there.
 pub const COMMAND: u8 = 1 << 3;
 
+/// The bit of `AbilityRow.zone` that marks a granted row (CR 113.6b, 613.1f): a
+/// static gives the ability to other objects, so the card the row is compiled
+/// with does not work it ([`hand_mask`] skips the row); the engine strips the bit
+/// before its zone test.
+pub const GRANTED: u8 = 1 << 4;
+
 /// The bit of `AbilityRow.zone` that marks a reinforce ability (CR 702.77a,
 /// 702.77b): the ability exists in every zone, so a filter asking for a card
 /// with reinforce finds it anywhere.
@@ -246,13 +252,14 @@ fn owner_puts(effects: &mut [Effect]) {
 }
 
 /// The hand abilities of a card's rows: bit `i` is set when ability `i` works from a hand
-/// or a graveyard, the row's `zone` saying which (`Program::hand_abilities`).
+/// or a graveyard, the row's `zone` saying which (`Program::hand_abilities`). A
+/// [`GRANTED`] row is the granted object's, never the card's own.
 pub fn hand_mask(abilities: &[AbilityRow]) -> u8 {
     abilities
         .iter()
         .take(MAX_ABILITIES)
         .enumerate()
-        .filter(|(_, a)| a.zone != 0)
+        .filter(|(_, a)| a.zone != 0 && a.zone & GRANTED == 0)
         .fold(0, |m, (i, _)| m | 1 << i)
 }
 
@@ -270,10 +277,10 @@ pub fn printed_mask(abilities: &[AbilityRow]) -> u8 {
     mask
 }
 
-/// Whether some row of `abilities` works from a graveyard
-/// (`Program::has_graveyard_abilities`).
+/// Whether some row of `abilities` works from a graveyard, a [`GRANTED`] one
+/// too (`Program::has_graveyard_abilities`).
 pub fn graveyard_any(abilities: &[AbilityRow]) -> bool {
     abilities
         .iter()
-        .any(|a| a.zone & !(CYCLING | REINFORCE) == GRAVEYARD)
+        .any(|a| a.zone & !(CYCLING | REINFORCE | GRANTED) == GRAVEYARD)
 }

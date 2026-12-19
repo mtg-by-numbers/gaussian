@@ -266,8 +266,8 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             | spell_legs::SACRIFICE_X
             | spell_legs::PAY_ENERGY
             | spell_legs::LIFE_VALUE => {}
-            // CR 118.13: its options are tested together by `flex::pays`.
-            leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
+            // CR 118.13, 118.6: options tested by `flex::pays`; no cost: `source_cost`.
+            leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA | spell_legs::MANA_COST_OF_SOURCE => {}
             // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
             // it is applied where the total is locked ([`reduce`]).
             leg::REDUCE_EACH | leg::REDUCE_IF | spell_legs::RECORD_PAID => {}
@@ -387,8 +387,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                 moved::pay(cx, f, src, l.kind == spell_legs::MOVE_SELF_EXILE)?;
             }
         }
-        // CR 107.4f, 119.4: a symbol announced as 2 life is paid here.
-        leg::FLEX_PIP => {
+        // CR 107.4f, 119.4: a symbol announced as 2 life is paid here (the source's at its leg).
+        leg::FLEX_PIP | spell_legs::MANA_COST_OF_SOURCE => {
             let n = super::flex::life_at(cx, f, ab, usize::from(i));
             return pay_life(cx, f, src, seat, n, nx);
         }
