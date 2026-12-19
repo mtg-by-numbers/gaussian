@@ -137,8 +137,8 @@ baselines and tool scripts do not count.
 A local pre-push hook outside this repository enforces the limit (moving it in is #2687);
 `tools/orch/preflight.sh` reports the same numbers (`size`, `cap`) without it. Never bypass the hook.
 Once a month the defect rate by size (reverts, pull requests named as breaking `main`, fix-ups within
-72 hours) is checked: if pull requests over 750 production lines come out at twice the base rate, the
-limit goes back to 750.
+72 hours) is checked (`tools/static/defects.py`, the `defects` workflow): if pull requests over 750
+production lines come out at twice the base rate, the limit goes back to 750.
 
 **Before you open it:**
 
