@@ -730,7 +730,7 @@ pub(super) fn pays_with<
     let total = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
     let admit = super::super::admit::listing_spell(cx, (card, face), opt.face_down);
     let printed = opt.face_down.is_none() && has_casting;
-    let ok = memo.pays(&total, admit)
+    let ok = memo.pays_at(cx, seat, &total, admit)?
         || ((printed || grants != 0)
             && super::convoke::pays_slow_granted(
                 cx,

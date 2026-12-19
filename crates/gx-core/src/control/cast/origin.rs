@@ -576,7 +576,7 @@ pub(super) fn printed_testable_for<
     }
     let admit = super::super::admit::listing_spell(cx, (card, face), None);
     let t = locked_total(spell, &red);
-    Ok(memo.pays(&t, admit)
+    Ok(memo.pays_at(cx, seat, &t, admit)?
         || (cx.env.has_casting
             && super::convoke::pays_slow_skip(
                 cx,

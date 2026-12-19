@@ -1,0 +1,40 @@
+# Two mana abilities that each cost 2 life, at 3 life: a land's {T} ability
+# adding {C} and an artifact's ability adding {R}. Only one can be paid (CR
+# 119.4), and a cast of {R} takes the red mana alone: it is castable and paid
+# by the artifact, the land left untapped (CR 601.2g, 605.3a). The life is
+# not counted as spent on the colourless mana first.
+scenario life-is-not-spent-on-mana-the-cast-cannot-take
+cites 119.4 601.2g
+source cr-rule 119.4
+seats 2
+format duel
+tag cast mana life
+def "Ash Vent" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C} cost pay life 2
+def "Blood Well" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost pay life 2
+def "Ember Pup" creature 1/1 cost {R}
+def "Twin Pup" creature 2/2 cost {R}{R}
+
+[setup]
+life p1 3
+card p1 battlefield "Ash Vent" as @vent
+card p1 battlefield "Blood Well" as @well
+card p1 hand "Ember Pup" as @pup
+card p1 hand "Twin Pup" as @twin
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @pup
+not-castable @twin
+
+[actions]
+p1 cast @pup
+p1 activate @well ability 0
+
+[expect]
+zone @pup stack
+life p1 1
+pool p1 0
+untapped @vent

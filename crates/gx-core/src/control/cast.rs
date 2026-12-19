@@ -336,6 +336,22 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         Ok(())
     }
 
+    /// [`pays`](Self::pays), or, when the listing's walk gave a life-cost mana
+    /// ability less life than it could use, by a walk for this payment alone
+    /// (`activate::pays_for_life`, CR 119.4, 601.2g).
+    #[inline(always)]
+    pub(super) fn pays_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        pips: &Pips,
+        admit: u128,
+    ) -> Result<bool, StepError> {
+        Ok(self.pays(pips, admit)
+            || (self.met.as_ref().is_some_and(|m| m.life_short)
+                && super::activate::pays_for_life(cx, seat, pips, admit)?))
+    }
+
     #[inline(always)]
     pub(super) fn pays(&self, pips: &Pips, admit: u128) -> bool {
         if let Some(c) = &self.cells {
