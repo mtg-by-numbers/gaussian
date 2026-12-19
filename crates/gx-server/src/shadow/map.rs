@@ -4,11 +4,17 @@
 
 use std::collections::BTreeMap;
 
+use gx_core::chosen::CHOSEN_COLOUR_LINK;
 use gx_core::legal::operand::{Action, Ref, decode, target};
+use gx_core::marks::used_rows;
 use gx_front::json::Value;
 use gx_prog::op::{Arg, Instr, Opcode};
-use gx_state::{event::mana, store::n4, zone};
-use gx_view::{ce::part::Program, chars, derive::Buffer};
+use gx_state::{
+    event::mana,
+    store::{ObjRef, n4},
+    zone,
+};
+use gx_view::{act_sets, chars, derive::Buffer};
 
 use crate::sbagent::msg::{Candidate, Choose};
 use crate::shadow::{CombatPlan, StagedState};
@@ -27,13 +33,14 @@ impl CandidateMap {
             staged.codes.iter().map(|&c| decode(c)).collect::<Vec<_>>(),
         );
         for c in &req.decision.candidates {
-            if let Some(idx) = match_candidate(staged, &decoded, c) {
+            if let Some(idx) = match_candidate(staged, &decoded, c, &out.code_to_wire) {
                 out.wire_to_code.insert(c.candidate_id, idx);
                 out.code_to_wire.entry(idx).or_insert(c.candidate_id);
             } else {
                 out.unmapped_kinds.push(c.semantic.kind.clone());
             }
         }
+        fill_extra_mana_codes(staged, &decoded, &req.decision.candidates, &mut out);
         out
     }
     pub fn to_wire(&self, code_idx: usize) -> Option<u64> {
@@ -44,7 +51,40 @@ impl CandidateMap {
     }
 }
 
-fn match_candidate(staged: &StagedState, actions: &[Action], c: &Candidate) -> Option<usize> {
+fn fill_extra_mana_codes(
+    staged: &StagedState,
+    actions: &[Action],
+    cands: &[Candidate],
+    out: &mut CandidateMap,
+) {
+    for (idx, act) in actions.iter().enumerate() {
+        let Action::Mana { slot, ability } = *act else {
+            continue;
+        };
+        if out.code_to_wire.contains_key(&idx) {
+            continue;
+        }
+        let ty = ability_mana_type(staged, slot, ability);
+        if let Some(c) = cands.iter().find(|c| {
+            c.semantic.kind == "activate_mana_ability"
+                && c.semantic
+                    .source_id
+                    .as_deref()
+                    .and_then(|id| staged.v2_to_obj.get(id))
+                    .is_some_and(|o| o.slot == slot)
+                && ty == mana_choice_type(&c.semantic.raw_semantic)
+        }) {
+            out.code_to_wire.insert(idx, c.candidate_id);
+        }
+    }
+}
+
+fn match_candidate(
+    staged: &StagedState,
+    actions: &[Action],
+    c: &Candidate,
+    claimed: &BTreeMap<usize, u64>,
+) -> Option<usize> {
     let sem = &c.semantic;
     let src_slot = sem
         .source_id
@@ -77,6 +117,7 @@ fn match_candidate(staged: &StagedState, actions: &[Action], c: &Candidate) -> O
             actions,
             src_slot?,
             (ab, mana_choice_type(&sem.raw_semantic)),
+            claimed,
         ),
         "choose_target" | "select_object" | "choose_cost_target" => {
             let want = if let Some(p) = sem.target_player.as_deref() {
@@ -121,23 +162,57 @@ fn slot_face(staged: &StagedState, slot: u16) -> Option<(u16, u8)> {
     chars::ability_face(&staged.prog, copies, sl, v.chars, usize::from(slot))
 }
 
+fn slot_ability<'p>(
+    staged: &'p StagedState,
+    slot: u16,
+    raw: u8,
+) -> Option<gx_prog::spell::Ability<'p>> {
+    let face = slot_face(staged, slot);
+    let v = staged.buf.1.view();
+    act_sets::ability_at(&staged.prog, &v, face, usize::from(slot), raw)
+}
+
 fn ability_ordinal(staged: &StagedState, slot: u16, raw: u8, want_mana: bool) -> u8 {
-    let Some((card, face)) = slot_face(staged, slot) else {
-        return raw;
-    };
     (0..raw)
-        .filter(|&j| {
-            staged
-                .prog
-                .ability(card, face, j)
-                .is_none_or(|a| a.mana == want_mana)
-        })
+        .filter(|&j| slot_ability(staged, slot, j).is_some_and(|a| a.mana == want_mana))
         .count() as u8
 }
 
+fn slot_chosen_colour(staged: &StagedState, slot: u16) -> Option<u8> {
+    let sl = staged.buf.0.slots.get(usize::from(slot))?;
+    let host = ObjRef {
+        slot,
+        incarnation: sl.incarnation,
+    }
+    .to_u32();
+    let find = |owner: u32| {
+        used_rows(&staged.buf.0.links_free, staged.buf.0.links.len())
+            .filter_map(|i| staged.buf.0.links.get(i))
+            .find(|r| r.owner == owner && r.link == CHOSEN_COLOUR_LINK && r.value < 5)
+            .map(|r| r.value as u8)
+    };
+    find(host).or_else(|| {
+        staged
+            .buf
+            .0
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.zone == zone::battlefield(n4::N) && s.attached == host)
+            .find_map(|(i, s)| {
+                find(
+                    ObjRef {
+                        slot: i as u16,
+                        incarnation: s.incarnation,
+                    }
+                    .to_u32(),
+                )
+            })
+    })
+}
+
 fn ability_mana_type(staged: &StagedState, slot: u16, raw: u8) -> Option<u8> {
-    let (card, face) = slot_face(staged, slot)?;
-    let ab = staged.prog.ability(card, face, raw)?;
+    let ab = slot_ability(staged, slot, raw)?;
     let mut found = None;
     for &op in ab.effect.ops {
         if !op.is(Opcode::AddMana) {
@@ -149,7 +224,12 @@ fn ability_mana_type(staged: &StagedState, slot: u16, raw: u8) -> Option<u8> {
             Arg::Imm(v) => u32::from(*v),
             _ => continue,
         };
-        let ty = mana::ty(mana::key_of(w));
+        let raw_ty = mana::ty(mana::key_of(w));
+        let ty = if raw_ty == mana::CHOSEN {
+            slot_chosen_colour(staged, slot)?
+        } else {
+            raw_ty
+        };
         if usize::from(ty) < mana::TYPES {
             if found.is_some_and(|prev| prev != ty) {
                 return None;
@@ -218,35 +298,50 @@ fn match_mana(
     actions: &[Action],
     s: u16,
     (ab, want_ty): (Option<u8>, Option<u8>),
+    claimed: &BTreeMap<usize, u64>,
 ) -> Option<usize> {
-    let is_mana = |a: &Action| matches!(*a, Action::Mana { slot, .. } if slot == s);
-    let exact = actions.iter().position(|a| {
-        is_mana(a)
-            && matches!(*a, Action::Mana { slot, ability }
-                if ab.is_none_or(|w| ability_ordinal(staged, slot, ability, true) == w)
-                && want_ty.is_none_or(|t| ability_mana_type(staged, slot, ability).is_none_or(|at| at == t)))
+    let find_pref = |pred: &dyn Fn(u8) -> bool| -> Option<usize> {
+        let mut first = None;
+        for (i, a) in actions.iter().enumerate() {
+            if let Action::Mana { slot, ability } = *a
+                && slot == s
+                && pred(ability)
+            {
+                if !claimed.contains_key(&i) {
+                    return Some(i);
+                }
+                first.get_or_insert(i);
+            }
+        }
+        first
+    };
+    let exact = find_pref(&|ability| {
+        ab.is_none_or(|w| ability_ordinal(staged, s, ability, true) == w)
+            && want_ty
+                .is_none_or(|t| ability_mana_type(staged, s, ability).is_none_or(|at| at == t))
     });
-    if exact.is_some() {
+    if exact.is_some_and(|i| !claimed.contains_key(&i)) {
         return exact;
     }
     if let Some(t) = want_ty {
-        let by_color = |min_ord: bool| {
-            actions.iter().position(|a| {
-                matches!(*a, Action::Mana { slot, ability }
-                    if slot == s
-                    && ability_mana_type(staged, slot, ability) == Some(t)
-                    && (!min_ord || ab.is_none_or(|w| ability_ordinal(staged, slot, ability, true) >= w)))
-            })
-        };
-        if let Some(idx) = by_color(true).or_else(|| by_color(false)) {
-            return Some(idx);
+        let by_min = find_pref(&|ability| {
+            ability_mana_type(staged, s, ability) == Some(t)
+                && ab.is_none_or(|w| ability_ordinal(staged, s, ability, true) >= w)
+        });
+        if by_min.is_some_and(|i| !claimed.contains_key(&i)) {
+            return by_min;
+        }
+        let by_any = find_pref(&|ability| ability_mana_type(staged, s, ability) == Some(t));
+        if by_any.is_some_and(|i| !claimed.contains_key(&i)) {
+            return by_any;
+        }
+        if let Some(i) = exact.or(by_min).or(by_any) {
+            return Some(i);
         }
     }
-    actions
-        .iter()
-        .position(|a| {
-            matches!(*a, Action::Mana { slot, ability }
-                if slot == s && ab.is_none_or(|w| ability_ordinal(staged, slot, ability, true) == w))
+    exact
+        .or_else(|| {
+            find_pref(&|ability| ab.is_none_or(|w| ability_ordinal(staged, s, ability, true) == w))
         })
         .or_else(|| match_activate(staged, actions, s, ab))
 }
