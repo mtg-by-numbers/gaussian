@@ -351,6 +351,20 @@ class HistorySection(unittest.TestCase):
         self.assertIn(f"| `{'d' * 10}` | 2026-11-29 | 100.0 |", out)
         self.assertIn("| \u2013 |", out)  # a gated row these baselines do not carry
 
+    def test_the_baselines_own_gate_rows_come_first(self):
+        doc = {"gate": {"rows": ["transition@4", "fork@4"]}}
+        rows = ss.gated_rows(doc)
+        self.assertEqual(rows[:2], ["transition@4", "fork@4"])
+        self.assertEqual(rows.count("fork@4"), 1)  # a row in both lists once
+        out = "\n".join(ss.history_section([hist_entry("d" * 40, 100.0, 200.0, 1000.0),
+                                             hist_entry("e" * 40, 50.0, 202.0, 1000.0)], img, doc))
+        self.assertIn("| Commit | Date | `transition@4` | `fork@4` | `search_mark@4` |", out)
+
+    def test_the_verdict_counts_rows_that_fell_and_names_the_largest_fall(self):
+        out = self.section([hist_entry("d" * 40, 100.0, 200.0, 1000.0), hist_entry("e" * 40, 50.0, 202.0, 1000.0)])
+        self.assertIn("1 of the 3 gated rows cost fewer instructions and 1 cost more; `search_mark@4` fell most, "
+                      "to 50.0% of its first count.**", out[2])
+
 
 if __name__ == "__main__":
     unittest.main()
