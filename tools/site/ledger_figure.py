@@ -7,7 +7,7 @@ tools/site/bound_numbers.py binds the pages to), so the figure says what the pro
 file's own head (its <style> block, the dark block and the marker) is kept as committed; only the body is drawn.
 
   python3 tools/site/ledger_figure.py            # print the counts the figure shows
-  python3 tools/site/ledger_figure.py --check    # fail when the committed figure differs from the row
+  python3 tools/site/ledger_figure.py --check    # fail when the figure is missing or cannot be drawn from the row
   python3 tools/site/ledger_figure.py --write    # redraw it (tools/analytics/evidence.py append does)
 """
 import html
@@ -88,10 +88,18 @@ def render(row=None, current=None):
 
 
 def check():
-    with open(FIGURE, encoding="utf-8") as f:
-        have = f.read()
-    if render(current=have) != have:
-        print("ledger_figure: docs/hld/img/16-ledger.svg differs from the newest evidence row; run tools/site/ledger_figure.py --write")
+    """Structural only: the figure exists, has the head the generator keeps, and the newest row can be drawn.
+
+    It does not compare the figure's text with the newest row: the pins bot is the only writer of both (evidence.py
+    append redraws it and the evidence patch carries it), so a pull request can neither cause nor fix a difference,
+    and a row landing between its check and its merge would turn main red. The bot rewrites the figure on its next run."""
+    try:
+        with open(FIGURE, encoding="utf-8") as f:
+            have = f.read()
+        head(have)
+        render(current=have)
+    except (OSError, ValueError, KeyError, IndexError, json.JSONDecodeError) as e:
+        print(f"ledger_figure: docs/hld/img/16-ledger.svg or the newest evidence row is unusable: {e!r}")
         return 1
     return 0
 

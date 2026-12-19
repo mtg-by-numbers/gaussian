@@ -26,8 +26,25 @@ class LedgerFigure(unittest.TestCase):
         with self.assertRaises(SystemExit):
             lf.render(bad, current=HEAD)
 
-    def test_the_committed_figure_is_the_newest_row(self):
+    def test_the_committed_figure_can_be_checked(self):
         self.assertEqual(lf.check(), 0)
+
+    def test_a_figure_that_lags_the_newest_row_passes_the_check(self):
+        import tempfile
+        old = lf.render(ROW, current=HEAD + "\nold\n</svg>\n")
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "fig.svg")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(old)
+            keep = lf.FIGURE
+            lf.FIGURE = path
+            try:
+                self.assertNotEqual(lf.render(), old)  # the newest row is not the one the figure was drawn from
+                self.assertEqual(lf.check(), 0)
+                os.remove(path)
+                self.assertEqual(lf.check(), 1)  # a missing file still fails
+            finally:
+                lf.FIGURE = keep
 
 
 if __name__ == "__main__":
