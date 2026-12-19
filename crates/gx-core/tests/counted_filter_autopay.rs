@@ -1,6 +1,8 @@
 //! Automatic payment and listing for a mana ability that costs mana and adds a
 //! counted amount read from the board (CR 601.2g, 605.1a, 605.3a, 605.3b,
-//! 608.2h; Part of #4710). Invented cards only; zero allocations armed.
+//! 608.2h; Part of #4710), and a free one that puts a counter on itself
+//! before it counts them (CR 106.4, 122.1, 608.2c; #6247). Invented cards
+//! only; zero allocations armed.
 
 gx_alloc::install!();
 
@@ -28,6 +30,8 @@ const DEEP_BASIN: u16 = 4; // Land: `{2}, {T}: Add {B}` per land you control
 const SIDE_PRISM: u16 = 5; // Artifact: `{1}, {T}: Add {G}` per land + gain 1 life
 const UNTAPPED_PRISM: u16 = 6; // Artifact: `{1}, {T}: Add {G}` per untapped land
 const COUNTER_PRISM: u16 = 7; // Artifact: `{1}, {T}`, remove counter: Add `{G}` per counter
+const GROW_PRISM: u16 = 8; // Artifact: `{T}`: put a counter on it, then add `{G}` per counter
+const ODD_PRISM: u16 = 9; // Artifact: `{T}`: put a counter of another kind, then as GROW_PRISM
 
 const KC: [u32; 1] = [mana::word(mana::key(0, 5, mana::GENERIC), 1)];
 const ONE: Pips = [0, 0, 0, 0, 0, 0, 0, 1];
@@ -58,6 +62,8 @@ struct Book {
     counted_b: [Op; 7],
     side_g: [Op; 8],
     ctr_g: [Op; 7],
+    grow_g: [Op; 8],
+    odd_g: [Op; 8],
     land_consts: [u32; 16],
     untapped_consts: [u32; 16],
     cost: Pips,
@@ -77,6 +83,11 @@ impl Book {
         assemble(&format!("COUNT r0, #0\n{g}\nGAIN_LIFE ctx.controller, #1\nRET"), &mut side_g)
             .unwrap();
         assemble(&format!("COUNT_COUNTERS r0, ctx.self, #0\n{g}\nRET"), &mut ctr_g).unwrap();
+        let (mut grow_g, mut odd_g) = ([Op::ZERO; 8], [Op::ZERO; 8]);
+        let grow = "ADD_COUNTERS ctx.self, #9, #1\nCOUNT_COUNTERS r0, ctx.self, #9";
+        assemble(&format!("{grow}\n{g}\nRET"), &mut grow_g).unwrap();
+        let odd = "ADD_COUNTERS ctx.self, #10, #1\nCOUNT_COUNTERS r0, ctx.self, #9";
+        assemble(&format!("{odd}\n{g}\nRET"), &mut odd_g).unwrap();
         Self {
             spell,
             add_one,
@@ -84,6 +95,8 @@ impl Book {
             counted_b,
             side_g,
             ctr_g,
+            grow_g,
+            odd_g,
             land_consts: encode_filter(false),
             untapped_consts: encode_filter(true),
             cost,
@@ -101,6 +114,8 @@ impl Book {
             SIDE_PRISM => (ONE, &self.side_g, &self.land_consts, &[]),
             UNTAPPED_PRISM => (ONE, &self.counted_g, &self.untapped_consts, &[]),
             COUNTER_PRISM => (ONE, &self.ctr_g, &[], &REMOVE_CTR),
+            GROW_PRISM => ([0; 8], &self.grow_g, &[], &[]),
+            ODD_PRISM => ([0; 8], &self.odd_g, &[], &[]),
             _ => return None,
         };
         Some(Ability {
@@ -118,7 +133,7 @@ impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let types = match card {
             PALE_FLAT | DEEP_BASIN => gx_compile::layout::types::LAND,
-            COUNT_PRISM | SIDE_PRISM | UNTAPPED_PRISM | COUNTER_PRISM => {
+            COUNT_PRISM | SIDE_PRISM | UNTAPPED_PRISM | COUNTER_PRISM | GROW_PRISM | ODD_PRISM => {
                 gx_compile::layout::types::ARTIFACT
             }
             SPELL => gx_compile::layout::types::INSTANT,
@@ -308,4 +323,31 @@ fn unsteady_counted_filter_reading_tapped_or_removed_counters_is_not_counted() {
     let armed = gx_alloc::check::arm();
     assert!(w2.offered().is_none(), "counter count changes when removing a counter");
     assert_eq!(armed.disarm(), 0);
+}
+
+/// `pips(b, g)` with `n` generic.
+const fn and_generic(mut p: Pips, n: u8) -> Pips {
+    p[GENERIC] = n;
+    p
+}
+
+/// CR 106.4, 122.1, 605.3b, 608.2c (#6247): a free mana ability that puts a
+/// counter on its source and then adds one green for each such counter is
+/// counted after its own counter, so it adds one more than the source holds:
+/// with none it pays the green of a `{1}{G}` cast beside a colourless land,
+/// with two it pays `{G}{G}{G}`; one more is not listed. A counter of another
+/// kind adds nothing to the count.
+#[test]
+fn a_counter_the_ability_puts_first_is_counted_before_it_adds() {
+    let board = [PALE_FLAT, GROW_PRISM];
+    let mut w = World::new(and_generic(pips(0, 1), 1), &board, 0);
+    let armed = gx_alloc::check::arm();
+    assert!(w.offered().is_some(), "{{1}}{{G}} listed through the counter it puts");
+    assert_eq!(armed.disarm(), 0);
+    assert!(World::new(pips(0, 2), &board, 0).offered().is_none(), "one green from none");
+    assert!(World::new(pips(0, 3), &board, 2).offered().is_some(), "three green from two");
+    assert!(World::new(pips(0, 4), &board, 2).offered().is_none(), "not four from two");
+    let odd = [PALE_FLAT, ODD_PRISM];
+    assert!(World::new(pips(0, 1), &odd, 1).offered().is_some(), "the one held, read");
+    assert!(World::new(pips(0, 1), &odd, 0).offered().is_none(), "another kind counts none");
 }
