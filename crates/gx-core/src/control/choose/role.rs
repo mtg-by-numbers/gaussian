@@ -1,0 +1,162 @@
+//! `gx-core::control::choose::role`: what a pick of an open decision does to
+//! the object it names ([`PickRole`]), read from the posing frame, its stage
+//! and the frame a `Choose` frame delivers to, never from card text (the
+//! policy view's pick role, 22 "The seat view an encoder reads").
+//!
+//! Design: [04-control-stack.md](../../../../../docs/hld/04-control-stack.md)
+//! ("Decisions"), [22-encoders.md](../../../../../docs/hld/22-encoders.md).
+//!
+//! The frames say it as follows:
+//!
+//! - a `Choose` frame by its kind and destination: a pile ([`kind::PILE`],
+//!   CR 700.3), a payment ([`kind::PAY`], an X to pay, CR 118.12, 107.3), a
+//!   sacrifice ([`kind::PERMANENT`], 701.21), a discard (a [`kind::HAND`] pick
+//!   for a `Resolve` or `Step` frame, 701.9, 514.1) or a mulligan's bottom (one
+//!   for the `Game` frame, 103.5), whose order is then [`kind::LIBRARY`] picks;
+//! - a [`kind::LIBRARY`] pick for a `Resolve` frame by the suspended
+//!   instruction: `SCRY` and `SURVEIL` (restarted at their own op, their state
+//!   word in the frame's `aux`) split first, to the bottom (701.22a) or the
+//!   graveyard (701.25a), then order an end; manifest dread keeps the pick
+//!   (701.62a); a `SEARCH` just before the resume pc takes it (701.23a, and a
+//!   look's take, 701.20e). Only this read needs the program; without one it is
+//!   [`PickRole::None`];
+//! - the legend rule's choice of an `Sba` frame keeps the pick (704.5j);
+//! - a cast's or activation's mana window and cost picks pay (601.2g, 601.2h);
+//! - a `TriggerOrder` frame's ordering places a trigger next (603.3b).
+//!
+//! Every other decision, and a `CHOOSE_OBJ` pick whose use the following
+//! instructions decide, is [`PickRole::None`].
+//!
+//! Cost: a few frame-byte reads; one instruction decode for a library choice
+//! inside a resolution. Nothing here runs unless an encoder asks.
+
+use core::mem::offset_of;
+
+use gx_prog::op::Opcode;
+use gx_state::store::d01_store_identity_zones::Slot;
+use gx_state::store::d04_control_stack::FrameResolve;
+use gx_state::store::d09_sba::SbaFrame;
+use gx_view::derive::Program;
+use gx_view::sba_cand::obj;
+
+use super::{CKIND, DEST, KINDX, kind, option};
+use crate::control::{FrameKind, FrameRef, activate, cast, frame_at, trigger};
+
+/// What a pick does to the object (or the answer) it names. The values are
+/// stable: an encoder writes them as a feature.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum PickRole {
+    /// No pick, or a pick whose use the frames do not say.
+    #[default]
+    None = 0,
+    /// The pick is taken for the effect: a search's or a look's find
+    /// (CR 701.23a, 701.20e).
+    Take = 1,
+    /// The pick stays; the others go (CR 704.5j, 701.62a).
+    Keep = 2,
+    /// The pick leaves its controller's use: a discard or a sacrifice
+    /// (CR 701.9, 514.1, 701.21).
+    Lose = 3,
+    /// The pick goes to the bottom of its library (CR 701.22a, 103.5).
+    Bottom = 4,
+    /// The pick goes to its owner's graveyard (CR 701.25a).
+    Graveyard = 5,
+    /// The pick takes the next position of an order (CR 701.22a, 103.5,
+    /// 603.3b).
+    Order = 6,
+    /// The picks are one pile (CR 700.3).
+    Pile = 7,
+    /// The pick pays a cost (CR 601.2g, 601.2h, 118.12, 107.3).
+    Pay = 8,
+}
+
+/// The [`PickRole`] of the decision the frame at byte `at` poses; `prog`
+/// decodes the suspended instruction of a library choice in a resolution.
+pub fn role(
+    prog: Option<&dyn Program>,
+    frames: &[u8],
+    used: u16,
+    slots: &[Slot],
+    at: u16,
+) -> PickRole {
+    let Some(f) = frame_at(frames, used, at) else {
+        return PickRole::None;
+    };
+    let byte = |off: usize| frames.get(usize::from(f.at) + off).copied();
+    match f.kind {
+        FrameKind::Choose => choose_role(prog, frames, used, slots, f),
+        FrameKind::Sba if byte(offset_of!(SbaFrame, choice)) == Some(obj::LEGEND as u8) => {
+            PickRole::Keep
+        }
+        FrameKind::Cast if matches!(f.pc, cast::stage::MANA | cast::stage::COSTS) => PickRole::Pay,
+        FrameKind::Activate if matches!(f.pc, activate::stage::MANA | activate::stage::COSTS) => {
+            PickRole::Pay
+        }
+        FrameKind::TriggerOrder if f.pc < trigger::targets::MODE_PC => PickRole::Order,
+        _ => PickRole::None,
+    }
+}
+
+/// [`role`] of a `Choose` frame `f`.
+fn choose_role(
+    prog: Option<&dyn Program>,
+    frames: &[u8],
+    used: u16,
+    slots: &[Slot],
+    f: FrameRef,
+) -> PickRole {
+    let base = usize::from(f.at);
+    let (Some(&ck), Some(&kx)) = (frames.get(base + CKIND), frames.get(base + KINDX)) else {
+        return PickRole::None;
+    };
+    if kx == kind::PILE {
+        return PickRole::Pile;
+    }
+    let dest = le(frames, base + DEST, 2).and_then(|d| frame_at(frames, used, d as u16));
+    match (ck & 0x0f, dest.map(|d| d.kind)) {
+        (kind::PAY, _) => PickRole::Pay,
+        (kind::OPTION, _) if option::is_pay_x(frames, used, f.at) => PickRole::Pay,
+        (kind::PERMANENT, _) => PickRole::Lose,
+        (kind::HAND, Some(FrameKind::Game)) => PickRole::Bottom,
+        (kind::HAND, Some(FrameKind::Resolve | FrameKind::Step)) => PickRole::Lose,
+        (kind::LIBRARY, Some(FrameKind::Game)) => PickRole::Order,
+        (kind::LIBRARY, Some(FrameKind::Resolve)) => prog
+            .zip(dest)
+            .and_then(|(p, d)| library_role(p, frames, slots, d))
+            .unwrap_or_default(),
+        _ => PickRole::None,
+    }
+}
+
+/// [`role`] of a library choice for the suspended `Resolve` frame `d`.
+fn library_role(
+    prog: &dyn Program,
+    frames: &[u8],
+    slots: &[Slot],
+    d: FrameRef,
+) -> Option<PickRole> {
+    let at = usize::from(d.at);
+    let op_at = |pc: u16| crate::control::resolve::fused::instr_in(prog, slots, frames, at, pc);
+    let aux = le(frames, at + offset_of!(FrameResolve, aux), 4).unwrap_or(0);
+    // A restarting op keeps a non-zero state word; a finished one's is 0.
+    match op_at(d.pc).map(|i| i.op) {
+        Some(op @ (Opcode::Scry | Opcode::Surveil)) if aux != 0 => {
+            Some(if crate::exec::ScryState::decode(aux).ordering {
+                PickRole::Order
+            } else if op == Opcode::Scry {
+                PickRole::Bottom
+            } else {
+                PickRole::Graveyard
+            })
+        }
+        Some(Opcode::Manifest) if aux != 0 => Some(PickRole::Keep),
+        _ => (op_at(d.pc.checked_sub(1)?)?.op == Opcode::Search).then_some(PickRole::Take),
+    }
+}
+
+/// The little-endian word of `w` bytes at `at` of `frames`.
+fn le(frames: &[u8], at: usize, w: usize) -> Option<u32> {
+    let b = frames.get(at..at + w)?;
+    Some(b.iter().rev().fold(0, |v, &x| v << 8 | u32::from(x)))
+}

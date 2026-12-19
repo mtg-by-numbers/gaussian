@@ -38,6 +38,7 @@ use gx_core::legal::operand::Ref;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d09_sba::SbaFrame;
 use gx_state::zone;
+use gx_view::derive::Program;
 
 use crate::encoder::EncodeError;
 use crate::facts::CardFacts;
@@ -61,6 +62,7 @@ pub use board::Board;
 pub use extra::{ObjectExtra, PosingContext, StackKind, TurnHistory};
 pub use full::FullView;
 pub use grants_links::{ActiveCe, CeScope, ChosenMarks, GrantedAbility, LinkedObject, ObjectMark};
+pub use gx_core::control::choose::PickRole;
 pub use handles::ViewerHandles;
 pub use options::Options;
 pub use relations::{Attack, Blocking, StackTarget};
@@ -418,6 +420,9 @@ pub struct SeatView<'a> {
     picks: core::cell::OnceCell<Option<(usize, usize)>>,
     /// Optional printed card facts attached for leaf/view encoders (`rows/3`).
     facts: Option<&'a CardFacts>,
+    /// The program, attached for the pick role of a library choice in a
+    /// resolution ([`PosingContext::role`]).
+    prog: Option<&'a dyn Program>,
 }
 
 /// Seat `s` relative to `seat` among `k` seats: 0 the viewer, then turn order.
@@ -495,6 +500,7 @@ impl<'a> SeatView<'a> {
             last_pos: core::cell::Cell::new((u16::MAX, 0)),
             picks: core::cell::OnceCell::new(),
             facts: None,
+            prog: None,
         }
     }
 
@@ -502,6 +508,14 @@ impl<'a> SeatView<'a> {
     /// that read them even when no decision is pending (e.g. leaf evaluation).
     pub fn with_facts(mut self, facts: &'a CardFacts) -> Self {
         self.facts = Some(facts);
+        self
+    }
+
+    /// Attaches the program the store runs, so [`SeatView::posing_context`]
+    /// can say what a library pick in a resolution does (scry, surveil,
+    /// search; [`PosingContext::role`]). A read of card data, not of the store.
+    pub fn with_program(mut self, prog: &'a dyn Program) -> Self {
+        self.prog = Some(prog);
         self
     }
 

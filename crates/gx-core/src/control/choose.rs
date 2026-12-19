@@ -72,9 +72,11 @@ pub(crate) mod object;
 pub mod option;
 pub(crate) mod pay;
 pub mod player;
+pub mod role;
 mod round;
 pub(crate) mod set;
 
+pub use role::{PickRole, role};
 pub use round::apnap_done;
 
 /// The kind table: runs `$e` with `$m` naming the module of family kind
