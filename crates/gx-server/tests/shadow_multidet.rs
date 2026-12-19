@@ -3,6 +3,7 @@
 
 gx_alloc::install!();
 
+use core::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -13,7 +14,10 @@ use gx_front::{json::parse, lower::Lowered};
 use gx_server::sbagent::msg::{Choose, GameStart, parse_choose, parse_game_start};
 use gx_server::sbagent::policy::Policy;
 use gx_server::shadow::{
-    SearchConfig, SearchDecider, ShadowCatalog, ShadowConfig, ShadowPolicy, multidet::vote_combat,
+    CandOrder, SearchConfig, SearchDecider, ShadowCatalog, ShadowConfig, ShadowPolicy, ShadowStats,
+    multidet::{
+        choose_priority_distribution_with_prior, choose_priority_with_prior, vote_combat,
+    },
     stage,
 };
 use gx_state::{event::EmitStore, store::n4::Store, zone};
@@ -128,4 +132,110 @@ fn multidet_no_leak_on_hidden_opponent_zones() {
     let mut pb = policy((99, 4, 32, 0, 4), true);
     assert_eq!(pa.choose(&base), pb.choose(&req_b));
     assert_eq!(stat(&pa, "determinizations_total"), 4);
+}
+
+#[test]
+fn multidet_distribution_matches_priority_winner_and_q_scale() {
+    let sess = synth_catalog().build_session(&game_start(), 31);
+    let req = priority_req(5, 3, 35);
+    let mut cfg = SearchConfig::default();
+    (cfg.determinizations, cfg.sims, cfg.decision_ms, cfg.min_sims) = (4, 64, 0, 8);
+    cfg.hold_world = true;
+    cfg.tt = true;
+    cfg.fpu = Some(16384);
+    cfg.cand_order = Some(CandOrder::Net);
+    cfg.urgency = Some(4096);
+
+    let mut dec_dist = SearchDecider::new(cfg.clone()).unwrap();
+    let mut dec_pick = SearchDecider::new(cfg).unwrap();
+    let (mut st_dist, mut st_pick) = (ShadowStats::default(), ShadowStats::default());
+
+    let prior = |s: &mut gx_server::shadow::StagedState, _: &gx_server::shadow::map::CandidateMap| {
+        Some(vec![0i32; s.codes.len()])
+    };
+    let dist =
+        choose_priority_distribution_with_prior(&mut dec_dist, (&sess, &req, 777), &mut st_dist, prior)
+            .unwrap();
+    let pick =
+        choose_priority_with_prior(&mut dec_pick, (&sess, &req, 777), &mut st_pick, prior).unwrap();
+
+    assert!(!dist.is_empty());
+    let mut total_det_wins = 0u32;
+    for (&wid, &(visits, q_sum_q16, det_wins)) in &dist {
+        assert!([10, 11, 12].contains(&wid));
+        assert!(visits > 0);
+        let mean_q = q_sum_q16 / (visits as i64);
+        assert!(
+            (0..=80_000).contains(&mean_q),
+            "unexpected Q16 mean {mean_q} for wire {wid}"
+        );
+        total_det_wins += det_wins;
+    }
+    assert_eq!(total_det_wins, 4);
+
+    let key = |&(&w, &(v, q, m)): &(&u64, &(u64, i64, u32))| (v, q, m, Reverse(w));
+    let expected = dist.iter().max_by_key(key).map(|(&w, _)| w);
+    assert_eq!(expected, pick);
+}
+
+#[test]
+fn multidet_nonuniform_root_prior_and_consecutive_hold_world_reuse_pool() {
+    let sess = synth_catalog().build_session(&game_start(), 53);
+    let req_a = priority_req(6, 3, 35);
+    let req_b = priority_req(7, 3, 35);
+    let mut cfg = SearchConfig::default();
+    (cfg.determinizations, cfg.sims, cfg.decision_ms, cfg.min_sims) = (3, 48, 0, 8);
+    cfg.hold_world = true;
+    cfg.tt = true;
+    cfg.fpu = Some(16384);
+    cfg.cand_order = Some(CandOrder::Net);
+    cfg.urgency = Some(4096);
+    cfg.cpuct = Some(49152);
+
+    let mut dec = SearchDecider::new(cfg.clone()).unwrap();
+    let mut fresh = SearchDecider::new(cfg).unwrap();
+    let (mut st, mut st_fresh) = (ShadowStats::default(), ShadowStats::default());
+
+    let favor_wire = |target_wire: u64| {
+        move |s: &mut gx_server::shadow::StagedState,
+              cmap: &gx_server::shadow::map::CandidateMap| {
+            let mut logits = vec![-524_288i32; s.codes.len()];
+            if let Some(&idx) = cmap.wire_to_code.get(&target_wire) {
+                logits[idx] = 524_288;
+            }
+            Some(logits)
+        }
+    };
+
+    // Decision 1: strongly favor wire 12 (cast Sprite) with non-uniform logits + CandOrder::Net.
+    let dist_a = choose_priority_distribution_with_prior(
+        &mut dec,
+        (&sess, &req_a, 901),
+        &mut st,
+        favor_wire(12),
+    )
+    .unwrap();
+    assert!(!dist_a.is_empty());
+    let key = |&(&w, &(v, q, m)): &(&u64, &(u64, i64, u32))| (v, q, m, Reverse(w));
+    assert_eq!(dist_a.iter().max_by_key(key).map(|(&w, _)| w), Some(12));
+
+    // Decision 2 on the same SearchDecider: reuses ReusePool (World, SeatRoot, SnapBufs, Held)
+    // and must match a fresh SearchDecider bit-for-bit on the exact same decision & seed.
+    let dist_b_reused = choose_priority_distribution_with_prior(
+        &mut dec,
+        (&sess, &req_b, 902),
+        &mut st,
+        favor_wire(11),
+    )
+    .unwrap();
+    let dist_b_fresh = choose_priority_distribution_with_prior(
+        &mut fresh,
+        (&sess, &req_b, 902),
+        &mut st_fresh,
+        favor_wire(11),
+    )
+    .unwrap();
+    assert!(!dist_b_reused.is_empty());
+    assert_eq!(dist_b_reused, dist_b_fresh);
+    assert_eq!(dec.stats().determinizations_total, 6);
 }
