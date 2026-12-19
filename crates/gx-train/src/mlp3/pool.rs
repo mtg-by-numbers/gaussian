@@ -16,7 +16,7 @@ use crate::batch::barrier::{ActiveRows, SyncBarrier, shard_bounds};
 use crate::fit::{Policy, shuffle};
 use crate::mlp3::Mlp3TrainCfg;
 use crate::mlp3::fit::{
-    Mlp3Epoch, Mlp3Settings, StepCtx, Worker, evaluate_parallel, oos_score, run_shard,
+    Mlp3Epoch, Mlp3Settings, StepCtx, Worker, evaluate_parallel_with, oos_score, run_shard,
 };
 use crate::mlp3::fwd::Mlp3Loss;
 use crate::mlp3::param::Mlp3Params;
@@ -40,6 +40,7 @@ struct AdamChunk {
 struct Task {
     shutdown: bool,
     c: Mlp3TrainCfg,
+    epoch: u32,
     uniform: bool,
     grad_clip: f32,
     adam_cfg: Option<AdamCfg>,
@@ -55,6 +56,7 @@ struct StepMeta {
 
 struct Shared<'a> {
     lv: Level,
+    seed: u64,
     d: &'a AttnData,
     dense_ranges: Vec<Range<usize>>,
     task: RwLock<Task>,
@@ -103,7 +105,7 @@ fn build_chunks(
         .collect()
 }
 
-fn exec_shards(tid: usize, sh: &Shared<'_>, c: Mlp3TrainCfg, indices: &[usize]) {
+fn exec_shards(tid: usize, sh: &Shared<'_>, c: Mlp3TrainCfg, epoch: u32, indices: &[usize]) {
     let p = sh.params.read().expect("p");
     let qg = sh.quant.read().expect("q");
     let q = c.quant.then(|| qg.as_ref()).flatten();
@@ -113,6 +115,8 @@ fn exec_shards(tid: usize, sh: &Shared<'_>, c: Mlp3TrainCfg, indices: &[usize]) 
         p: &p,
         q,
         d: sh.d,
+        seed: sh.seed,
+        epoch,
     };
     let mut wk = sh.workers[tid].write().expect("wk");
     while let s @ 0..SHARDS = sh.next_task.fetch_add(1, Ordering::Relaxed) {
@@ -200,7 +204,7 @@ fn apply_adam_chunk(tid: usize, sh: &Shared<'_>, adam_cfg: AdamCfg) {
 fn exec_batch_grad(tid: usize, sh: &Shared<'_>, active: Option<&mut ActiveRows>) {
     let (uniform, grad_clip, adam_cfg, n) = {
         let t = sh.task.read().expect("task");
-        exec_shards(tid, sh, t.c, &t.indices);
+        exec_shards(tid, sh, t.c, t.epoch, &t.indices);
         (
             t.uniform,
             t.grad_clip,
@@ -317,6 +321,7 @@ impl<'a> PoolDriver<'a> {
     fn step_batch(
         &mut self,
         mut c: Mlp3TrainCfg,
+        epoch: u32,
         batch: &[usize],
         (lr, grad_clip, wd): (f32, f32, f32),
     ) -> Result<(Mlp3Loss, usize, usize), Error> {
@@ -351,7 +356,7 @@ impl<'a> PoolDriver<'a> {
         }
         {
             let mut task = self.sh.task.write().expect("task");
-            (task.shutdown, task.c, task.uniform) = (false, c, uniform);
+            (task.shutdown, task.c, task.epoch, task.uniform) = (false, c, epoch, uniform);
             (task.grad_clip, task.adam_cfg) = (grad_clip, Some(adam_cfg));
             task.indices.clear();
             task.indices.extend_from_slice(batch);
@@ -392,7 +397,7 @@ fn build_shared<'a>(
     let shards = (0..SHARDS)
         .map(|_| {
             Ok(RwLock::new(ShardSlot {
-                g: Mlp3Params::zeros(l.cfg)?,
+                g: Mlp3Params::zeros_with_obj_dim(l.cfg, l.obj_dim())?,
                 touched: Mlp3Touched::default(),
                 loss: Mlp3Loss::default(),
                 err: None,
@@ -408,11 +413,12 @@ fn build_shared<'a>(
     let meta = StepMeta {
         loss: Mlp3Loss::default(),
         err: None,
-        grad_tables: Mlp3Params::zeros(l.cfg)?,
+        grad_tables: Mlp3Params::zeros_with_obj_dim(l.cfg, l.obj_dim())?,
         grad_touched: Vec::new(),
     };
     let sh = Shared {
         lv,
+        seed: s.seed,
         d,
         dense_ranges,
         task: RwLock::new(Task::default()),
@@ -451,7 +457,8 @@ fn run_epochs(
         let cfg = Mlp3TrainCfg { quant, ..s.cfg };
         let (mut tv, mut tp, mut nv, mut np) = (0.0f64, 0.0f64, 0usize, 0usize);
         for chunk in order.chunks(s.batch) {
-            let (bl, bv, bp) = driver.step_batch(cfg, chunk, (lr, s.grad_clip, s.weight_decay))?;
+            let (bl, bv, bp) =
+                driver.step_batch(cfg, epoch, chunk, (lr, s.grad_clip, s.weight_decay))?;
             (tv, tp) = (tv + f64::from(bl.value), tp + f64::from(bl.policy));
             (nv, np) = (nv + bv, np + bp);
         }
@@ -462,7 +469,7 @@ fn run_epochs(
                 refresh_quant_slot(lv, &mut qg, &p, &driver.active)?;
             }
             let q_ev = quant.then(|| qg.as_ref()).flatten();
-            evaluate_parallel(lv, (&p, q_ev), (d, &d.held), th)?
+            evaluate_parallel_with(lv, (&p, q_ev), (d, &d.held), s.cfg.without_facts, th)?
         };
         let score = if track_best {
             oos_score(&eval, pol_active)

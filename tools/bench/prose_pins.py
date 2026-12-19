@@ -2,7 +2,7 @@
 """Bench-row pins: a number in prose that is a baseline row, kept to the history file.
 
   python3 tools/bench/prose_pins.py           # rewrite every `now` pin to the current baseline's value
-  python3 tools/bench/prose_pins.py --check   # exit 1 if a pin disagrees with docs/bench/history.json
+  python3 tools/bench/prose_pins.py --check   # exit 1 if a pin names no row or commit, or a commit pin's text is wrong
 
 A page (any markdown under docs/ but the dated records in docs/reports/ and docs/history/) writes a
 number that is one row of one baseline as
@@ -15,9 +15,12 @@ digits) of one baseline in that file, or `now` for the newest. The text between 
 value printed with thousands separators, and one decimal when the text has a point. An optional
 fourth word scales it: `G3` is the value over a billion to 3 decimals, `M2` over a million to 2,
 `M2/100` over a million after dividing by 100 (a per-simulation figure of a 100-simulation row). `--check` fails
-when the row or commit is not in the history or the text is not the row's value there, so a typo or a
-row that moved cannot stay in an article. Only `now` pins are rewritten by a run: a pin at a commit
-records what the baseline was, so a mismatch there is a wrong number, never a stale one.
+when the row or commit is not in the history, or a pin at a commit prints other than the row's value there, so a
+typo cannot stay in an article. Only `now` pins are rewritten by a run: a pin at a commit records what the
+baseline was, so a mismatch there is a wrong number, never a stale one. `--check` does not compare a `now` pin's
+text with the newest baseline: only the pins bot appends a baseline (and rewrites every `now` pin as it does), so
+a pull request can neither cause nor fix that difference, and one landing between a PR's check and its merge
+turned main red (the bound_numbers case of 12-19, #6292). A `now` pin fails only when no baseline has its row.
 Numbers that are not baseline rows (a per-pull-request run, a perf-stat figure) are not pins.
 `page.py --check` runs `check()`.
 """
@@ -91,8 +94,12 @@ def scan(write=False):
             nonlocal count
             count += 1
             row, commit, scale, shown = mt.group(2), mt.group(3), mt.group(4), mt.group(5)
-            right, err = want(row, commit, shown, bl, scale)
             line = text.count("\n", 0, mt.start()) + 1
+            if commit == "now" and not write:  # the bot's text: only a row no baseline has is a problem
+                if not any(row in b["rows"] for b in bl):
+                    problems.append(f"{rel}:{line}: pin {row} now: no baseline in docs/bench/history.json has row {row}")
+                return mt.group(0)
+            right, err = want(row, commit, shown, bl, scale)
             if err:
                 problems.append(f"{rel}:{line}: pin {row} {commit}: {err}")
             elif right != shown:
