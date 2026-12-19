@@ -296,7 +296,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ColouredManaPaysAnySpell,
         &["106.6"],
-        &["a-real-red-mana-pays-only-a-creature-spell"],
+        &[
+            "a-real-red-mana-pays-only-a-creature-spell",
+            "a-real-land-adds-two-different-colours-only-for-a-planeswalker-spell",
+        ],
     ),
     (
         M::RiderIgnored,

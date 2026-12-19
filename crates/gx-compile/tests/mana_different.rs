@@ -162,3 +162,56 @@ fn the_wrong_compile_repeats_a_colour() {
     let consts = |k: u16| ab.words[usize::from(k) - ab.adds.len()];
     assert_eq!(run(&ops, &consts, &[0, 0]), Some(vec![0, 0]));
 }
+
+/// "{1}, {T}: add two mana of different colours; spend it only on planeswalker
+/// spells" (CR 106.1, 106.6, 605.1a).
+fn walker_land() -> Card {
+    use gx_ir::cost::ManaCost;
+    use gx_ir::effect::Mana;
+    use gx_ir::mana::{ManaMore, Use};
+    Card {
+        types: vec![CardType::Land],
+        abilities: vec![Ability::Activated {
+            cost: Cost {
+                parts: vec![
+                    CostPart::Mana(ManaCost {
+                        generic: 1,
+                        ..ManaCost::default()
+                    }),
+                    CostPart::Tap,
+                ],
+            },
+            limits: Limits::default(),
+            body: Body {
+                effects: vec![Effect::AddManaDifferentMore(Box::new(ManaMore {
+                    mana: vec![(Mana::Any, 1); 2],
+                    spell: Use::Planeswalker,
+                    ability: Use::None,
+                    spell_subtype: None,
+                    ability_subtype: None,
+                    ability_any_zone: false,
+                    prohibition: false,
+                    of_chosen: None,
+                    spell_prop: None,
+                }))],
+                ..Default::default()
+            },
+        }],
+        ..Card::default()
+    }
+}
+
+/// CR 106.6, 605.1a: the restricted form is a mana ability too, each of its
+/// words carries the planeswalker-spell class, and it never repeats a colour.
+#[test]
+fn restricted_different_colours_carry_their_class() {
+    use gx_ir::mana::Use;
+    let c = walker_land();
+    let row = layout::compile(&c, &Subtypes::default()).expect("compiles");
+    let ab = &row.abilities[0];
+    assert!(ab.mana, "a mana ability");
+    let class = u32::from(Use::Planeswalker.code() << 3 | Use::None.code());
+    assert_eq!(ab.words.len(), 5);
+    assert!(ab.words.iter().all(|w| w & 0xff == class), "{:x?}", ab.words);
+    walk(&c, 2);
+}

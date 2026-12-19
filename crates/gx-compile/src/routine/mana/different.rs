@@ -28,16 +28,17 @@ use crate::routine::{Compiled, Text};
 /// The unit key's attribute nibble: the unit may pay generic pips.
 const GENERIC: u16 = 2;
 
-/// Compiles `n` (2 or 3) units, no colour taken twice.
-pub(super) fn line(n: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+/// Compiles `n` (2 or 3) units of restriction `class` (0 for none, CR 106.6),
+/// no colour taken twice.
+pub(super) fn line(n: u8, class: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     if !(2..=3).contains(&n) {
         return Err("engine:mana choice outside an ability".into());
     }
-    // One word of one unit per colour, unrestricted (class 0).
+    // One word of one unit per colour, of the production's class.
     let base = c.words.len();
     for ty in 0..5u8 {
         c.words
-            .push(u32::from(u16::from(ty) << 8 | GENERIC << 12) | 1 << 16);
+            .push(u32::from(u16::from(class) | u16::from(ty) << 8 | GENERIC << 12) | 1 << 16);
         c.adds.push((ty, 0));
     }
     let (d, e) = (t.reg()?, t.reg()?);

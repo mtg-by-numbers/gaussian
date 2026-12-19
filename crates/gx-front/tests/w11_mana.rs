@@ -788,3 +788,23 @@ fn mana_of_different_colours_never_lowers_free_picks() {
         Err("shape:mana different colours".to_owned())
     );
 }
+
+/// CR 106.1, 106.6: two or three mana of different colours that may pay only
+/// one kind of spell keeps its one pick and carries the restriction; a count
+/// outside 2 or 3 refuses by name.
+#[test]
+fn restricted_mana_of_different_colours_keeps_its_pick() {
+    let walker = cast(r#"{"kind":"CardType","args":"Planeswalker"}"#);
+    let m = |n: u8| format!(r#"{{"DifferentColors":{n}}}"#);
+    for n in [2u8, 3] {
+        let Ok(Effect::AddManaDifferentMore(x)) = lower(&m(n), &walker) else {
+            panic!("{n} different colours, restricted");
+        };
+        assert_eq!(x.mana, vec![(Mana::Any, 1); usize::from(n)]);
+        assert_eq!((x.spell, x.ability), (Use::Planeswalker, Use::None));
+    }
+    assert_eq!(
+        lower(&m(4), &walker),
+        Err("shape:mana different colours".to_owned())
+    );
+}
