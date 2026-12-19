@@ -14,7 +14,9 @@ no cheap source stays "not yet measured", never a zero. Each number names the mi
                       date the cell states): games fully compared, games with a first
                       difference, games excluded (A22)
   census              the census floors, crates/gx-compile/tests/census.counts           Lowering: next families
-                      (the pins workflow raises them to the live counts)
+                      (the pins workflow raises them to the live counts); with `--checked`
+                      (gx-ledger's list of the real cards a wrong engine's kill checked),
+                      how many of those are in census.ids: "N compiled, M checked"
   bench drift         each gated row of docs/hld/spec/bench-baseline.json against the    Speed passes
                       previous day's row (the first row: the baseline's previous git
                       version), or a regress.py `--json` run against it (`--bench`)
@@ -42,7 +44,7 @@ the table by section and the burndown figure (docs/img/analytics-burndown.svg, t
 
 The section sits between BEGIN and END in docs/compliance.md; nothing else on that page is touched.
 
-  INPUTS: [--ledger TSV] [--mutants FILE] [--parity JSON] [--bench JSON] [--nostall JSON]
+  INPUTS: [--ledger TSV] [--mutants FILE] [--parity JSON] [--bench JSON] [--nostall JSON] [--checked FILE]
 
 The history is a derived pin (tools/ci/pins.py): only the pins workflow appends to it.
 """
@@ -68,6 +70,7 @@ END = "<!-- evidence:end -->"
 LEDGER_REL = os.path.join(".spike", "ledger.tsv")
 MUTANTS_REL = os.path.join("target", "static-report", "mutants-summary.txt")
 CENSUS_REL = os.path.join("crates", "gx-compile", "tests", "census.counts")
+CENSUS_IDS_REL = os.path.join("crates", "gx-compile", "tests", "census.ids")
 BASELINE_REL = os.path.join("docs", "hld", "spec", "bench-baseline.json")
 PARITY_REL = os.path.join("docs", "hld", "spec", "parity-latest.json")
 GATE_ROWS_REL =os.path.join("tools", "bench", "gate-rows.json")
@@ -206,14 +209,20 @@ def nostall(doc):
     return got
 
 
-def census(text):
-    """{"compiled", "cards"} from the census floors file, or None."""
+def census(text, checked=None, ids=None):
+    """{"compiled", "cards"} from the census floors file, or None. With `checked` (gx-ledger's `--checked`
+    list) and `ids` (census.ids), "checked": how many of the checked cards compile (#6229)."""
     got = {}
     for line in (text or "").splitlines():
         w = line.split("\t")
         if len(w) >= 2 and w[0] in ("compiled", "cards") and w[1].isdigit():
             got[w[0]] = int(w[1])
-    return got if "compiled" in got else None
+    if "compiled" not in got:
+        return None
+    if checked is not None and ids:
+        lines = lambda t: {x.strip() for x in t.splitlines() if x.strip()}  # noqa: E731
+        got["checked"] = len(lines(checked) & lines(ids))
+    return got
 
 
 def bench(baseline, gate_rows, verdicts=None):
@@ -244,7 +253,7 @@ def git(*args, root=ROOT):
 
 
 def row(root=ROOT, commit=None, date=None, ledger_tsv=None, mutants_txt=None, parity_json=None, bench_json=None,
-        nostall_json=None):
+        nostall_json=None, checked_txt=None):
     """This run's row. Inputs that are absent leave their number None ("not yet measured")."""
     j = lambda rel: os.path.join(root, rel)  # noqa: E731
     gate_rows = regress.load_gate_rows(j(GATE_ROWS_REL))
@@ -254,7 +263,8 @@ def row(root=ROOT, commit=None, date=None, ledger_tsv=None, mutants_txt=None, pa
         "ledger": ledger(read(ledger_tsv or j(LEDGER_REL))),
         "mutants": mutants(read(mutants_txt or j(MUTANTS_REL))),
         "parity": parity(read_json(parity_json or j(PARITY_REL))),
-        "census": census(read(j(CENSUS_REL))),
+        "census": census(read(j(CENSUS_REL)), read(checked_txt) if checked_txt else None,
+                         read(j(CENSUS_IDS_REL))),
         "bench": bench(read_json(j(BASELINE_REL)), gate_rows, read_json(bench_json)),
         "four_seat": nostall(read_json(nostall_json)),
     }
@@ -363,7 +373,8 @@ def cell(name, r):
         when = f" (run of {v['as_of']})" if v.get("as_of") else ""
         return f"{v['compared']:,} compared, {v['first_difference']:,} differ; {v['excluded']:,} excluded{when}"
     if name == "census":
-        return f"{v['compiled']:,} compiled"
+        checked = f", {v['checked']:,} checked" if v.get("checked") is not None else ""
+        return f"{v['compiled']:,} compiled{checked}"
     if name == "four_seat":
         return f"{v['games'] - v['stalled']:,} of {v['games']:,} no stall ({pct(v['games'] - v['stalled'], v['games'])}); {v['deccap']:,} capped; stand-in lists"
     if name == "bench":
@@ -529,6 +540,7 @@ def main(argv=None, root=ROOT):
     ap.add_argument("--parity", help="parity.py's JSON over a farm run (default docs/hld/spec/parity-latest.json)")
     ap.add_argument("--bench", help="regress.py --json over a fresh run")
     ap.add_argument("--nostall", help="the play runner's summary line over runs/evidence-nostall.toml")
+    ap.add_argument("--checked", help="gx-ledger --checked: the real cards a wrong engine's kill checked")
     ap.add_argument("--commit")
     ap.add_argument("--date")
     a = ap.parse_args(argv)
@@ -543,7 +555,7 @@ def main(argv=None, root=ROOT):
         return 0
     if a.verb == "live":
         return live(root, a.ledger, a.date)
-    new = row(root, a.commit, a.date, a.ledger, a.mutants, a.parity, a.bench, a.nostall)
+    new = row(root, a.commit, a.date, a.ledger, a.mutants, a.parity, a.bench, a.nostall, a.checked)
     if a.verb == "row":
         print(json.dumps(new, sort_keys=True))
         return 0

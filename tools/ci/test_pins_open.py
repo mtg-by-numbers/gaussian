@@ -223,6 +223,16 @@ class PinsOpen(unittest.TestCase):
         self.assertEqual(git("rev-parse", self.bot_pins() + "^", cwd=self.remote), self.measured)
         self.assertEqual(self.gh_verbs(), ["pr list", "api graphql", "run list", "pr edit", "pr list"])
 
+    def test_the_m1_floors_patch_is_applied(self):
+        # Health recheck 12-19 (#6222): the m1-floors job uploads m1-floors.patch, which the apply loop
+        # never named, so the floors file was measured on every run and never committed.
+        self.measure("row3 3\n", "row3 4\n", name="m1-floors.patch")
+        out = self.run_open(state={"open": "12"})
+        self.assertIsNotNone(self.bot_pins(), out)
+        floors = git("show", self.bot_pins() + ":docs/floors.txt", cwd=self.remote)
+        self.assertIn("row3 4", floors)
+        self.assertIn("the M1 floors", git("log", "-1", "--format=%B", self.bot_pins(), cwd=self.remote))
+
     def test_held_rows_are_listed_in_the_commit_and_the_pull_request_body(self):
         self.measure("row3 3\n", "row3 4\n")
         write(os.path.join(self.run_dir, "held.md"), "Held at the old pin, over tolerance and needing the owner:\n\n- row x@4 is +9.00% over baseline\n")
@@ -277,6 +287,22 @@ class PinsOpen(unittest.TestCase):
                              text=True, check=True).stdout.strip()
         self.run_open(state={"merged_at": old})
         self.assertEqual(self.gh_verbs(), ["pr list", "pr create", "pr list"])
+
+
+class EveryUploadedPatchIsApplied(unittest.TestCase):
+    """12-19 (#6222): pins.yml's m1-floors job wrote m1-floors.patch and pins_open.sh's loop did not name it, so
+    the M1 floors never landed. Every patch file a pins.yml job writes must be one the apply loop reads."""
+
+    def test_every_patch_the_workflow_writes_is_applied(self):
+        import re
+        with open(os.path.join(ROOT, ".github", "workflows", "pins.yml")) as f:
+            written = set(re.findall(r">\s*([a-z0-9-]+\.patch)\b", f.read()))
+        with open(OPEN) as f:
+            loop = re.search(r"^\s*for f in ([^;]+); do", f.read(), re.M)
+        self.assertIsNotNone(loop, "the apply loop `for f in ...; do` is gone")
+        applied = set(loop.group(1).split())
+        self.assertTrue(written, "no `> name.patch` in pins.yml")
+        self.assertEqual(sorted(written - applied), [], "pins.yml writes these patches; add them to the apply loop")
 
 
 class CarryCoversEveryPin(unittest.TestCase):
