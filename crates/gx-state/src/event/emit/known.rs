@@ -27,6 +27,10 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(s) = self.slots.get_mut(si) {
             if matches!(kind, K::Conceal) {
                 s.known &= !(ev.b as u8);
+            } else if matches!(kind, K::Reveal) && crate::mutant::on("reveal-twice-hides") {
+                // Engine point (CR 701.20c): wrong, revealing a revealed card
+                // hides it again.
+                s.known ^= ev.b as u8;
             } else {
                 s.known |= crate::zone::widen_known(ev.b as u8, self.seat_facts);
             }

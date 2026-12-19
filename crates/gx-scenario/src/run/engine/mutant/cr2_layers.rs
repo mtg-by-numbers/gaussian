@@ -156,7 +156,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 ];
 
 impl super::hooks::Hooks for M {
-    fn row(self, ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, ctx: &super::hooks::FaceCtx, face: &mut Face, _timing: &mut Timing) {
         match self {
             M::FaceSizeDropped => (face.power, face.toughness) = (0, 0),
             M::NoSizeIsOne if !ctx.has_pt => (face.power, face.toughness) = (1, 1),

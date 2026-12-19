@@ -30,14 +30,8 @@ macro_rules! fwd {
 }
 
 impl OracleBook {
-    fn face_ctx(&self, card: u16, face: u8, f: &Face, cost: Option<&Pips>) -> FaceCtx<'_> {
+    fn face_ctx(&self, card: u16, face: u8, f: &Face, cost: Option<&Pips>) -> FaceCtx {
         let idx = usize::from(card).checked_sub(1);
-        let name = if face == 0 {
-            idx.and_then(|i| self.def_names.get(i))
-                .map_or("", String::as_str)
-        } else {
-            ""
-        };
         let has_pt = idx
             .and_then(|i| self.face_has_pt.get(i))
             .and_then(|fs| fs.get(usize::from(face)))
@@ -52,7 +46,6 @@ impl OracleBook {
             .is_some_and(|v| self.book.subtypes(card, face).contains(&v));
         let cost_colours = cost.map_or(0, program::face::pips_colours);
         FaceCtx {
-            name,
             has_pt,
             is_vehicle,
             cost_colours,
@@ -106,12 +99,6 @@ impl OracleBook {
         if self.mutation == Mutation::ForManaTriggerUsesStack && t.on == gx_prog::spell::On::Tapped
         {
             t.this &= !(gx_prog::spell::this::FOR_MANA | gx_prog::spell::this::FOR_MANA_TAPPER);
-        }
-        // CR 701.27f: a real "transforms into" row hears a tap, not a transform.
-        if self.mutation == Mutation::TransformsReadAsTapped
-            && t.on == gx_prog::spell::On::Transforms
-        {
-            t.on = gx_prog::spell::On::Tapped;
         }
         if self.mutation == Mutation::BatchTriggerPerObject && t.on == gx_prog::spell::On::Damage {
             t.this &= !gx_prog::spell::this::PER_SOURCE;

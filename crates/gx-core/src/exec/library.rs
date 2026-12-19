@@ -50,8 +50,10 @@ use gx_view::ce::part::{Face, layout};
 
 use super::faces::SPELL_TYPES;
 
+mod mill;
 mod put_attached;
 mod scry;
+pub(crate) use mill::asked as mill_asked;
 pub(crate) use scry::State as ScryState;
 
 /// `SEARCH`'s counts flag: a choice among the looked-at cards of `s1`
@@ -293,7 +295,10 @@ impl Exec<'_> {
             if row == Face::default() {
                 return Ok(());
             }
-            if row.types & SPELL_TYPES != 0 {
+            // Engine point (CR 701.27j, 701.28h): wrong, a card whose back face
+            // is an instant or sorcery is not sent to the graveyard: the move is
+            // tried with that face up.
+            if row.types & SPELL_TYPES != 0 && !gx_state::mutant::on("spell-back-face-enters") {
                 if sl.zone != zone::stack(n) {
                     return Ok(());
                 }

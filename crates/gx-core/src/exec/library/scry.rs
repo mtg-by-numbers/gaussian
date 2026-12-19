@@ -171,6 +171,19 @@ impl State {
     }
 }
 
+/// How many cards a scry or surveil of `count` looks at: `count`; one of 0
+/// does nothing (CR 701.22b, 701.25c).
+fn looked(count: u32, surveil: bool) -> u32 {
+    // Engine points (CR 701.22b, 701.25c): wrong, a scry or surveil of 0
+    // looks at one card.
+    let zero_looks = if surveil {
+        gx_state::mutant::on("surveil-zero-looks")
+    } else {
+        gx_state::mutant::on("scry-zero-looks")
+    };
+    if count == 0 && zero_looks { 1 } else { count }
+}
+
 impl Exec<'_> {
     /// Runs `SCRY` or `SURVEIL`.
     pub(super) fn scry_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -205,6 +218,7 @@ impl Exec<'_> {
             return Ok(());
         };
         let count = super::super::amount(count); // CR 107.1b: a negative count is 0
+        let count = looked(count, surveil);
         let tail = usize::from(self.sets.ok_or(bad)?);
         if g.regions()
             .frames

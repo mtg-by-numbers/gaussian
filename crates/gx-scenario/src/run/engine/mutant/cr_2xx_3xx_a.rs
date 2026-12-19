@@ -148,7 +148,7 @@ fn rotated(c: u8) -> u8 {
 }
 
 /// A layer-0 face as the wrong engine reads it (CR 202.2, 205.4b, 300.1).
-pub(in crate::run::engine) fn face(ctx: &FaceCtx<'_>, f: &mut Face, m: Mutation) {
+pub(in crate::run::engine) fn face(ctx: &FaceCtx, f: &mut Face, m: Mutation) {
     const LEGENDARY_SNOW: u8 = 1 << 1 | 1 << 3;
     let indicator = ctx.unmasked_colours & !ctx.cost_colours;
     if f.keywords & kw::DEVOID == 0 {

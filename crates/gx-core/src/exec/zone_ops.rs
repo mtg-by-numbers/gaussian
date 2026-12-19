@@ -18,10 +18,27 @@
 use gx_state::event::{EmitStore, Event, EventKind as K, push_ability};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
+use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 use gx_view::derive::{Buffer, Source};
 
 use super::{Exec, ExecError, live};
+
+/// The zone a countered spell in slot `s` goes to: its owner's graveyard
+/// (CR 701.6a, 701.6b).
+fn countered_to(s: &Slot, n: usize) -> u8 {
+    // Engine point (CR 701.6a): wrong, a countered spell is exiled.
+    if gx_state::mutant::on("countered-to-exile") {
+        return zone::exile(n);
+    }
+    // Engine point (CR 701.6b): wrong, it goes to its controller's graveyard.
+    let seat = if gx_state::mutant::on("counter-to-controllers-yard") {
+        s.controller()
+    } else {
+        s.owner()
+    };
+    zone::graveyard(usize::from(seat))
+}
 
 impl Exec<'_> {
     /// Runs `COUNTER` of the object `v` names (CR 701.6a, 113.7, 702.34a): a
@@ -51,7 +68,7 @@ impl Exec<'_> {
         let Some((inc, zn, dest, ability, card, face, routine)) =
             g.regions().slots.get(si).map(|s| {
                 let to = crate::control::cast::origin::leave_to_slot(s, n)
-                    .unwrap_or_else(|| zone::graveyard(s.owner() as usize));
+                    .unwrap_or_else(|| countered_to(s, n));
                 (
                     s.incarnation,
                     s.zone,

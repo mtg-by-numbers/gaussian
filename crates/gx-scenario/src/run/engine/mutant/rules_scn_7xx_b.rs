@@ -76,6 +76,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SpellEntersBackFace, &["712.10"], &["a-double-faced-card-shows-its-front-face"]),
     (M::PutDfcEntersBackFace, &["712.11"], &["a-double-faced-card-shows-its-front-face"]),
     (M::TransformClearsDamage, &["712.15"], &["transform-turns-the-same-object-over"]),
+    (M::TransformClearsDamage, &["701.28c"], &["convert-turns-the-same-object-over"]),
     (M::CreatureSagaNoLoreCounter, &["715.1a"], &["a-creature-saga-attacks-then-is-sacrificed-after-its-final-chapter"]),
     (M::SagaFinalIsFirstChapter, &["715.2e"], &["the-final-chapter-is-the-greatest-number-not-the-count-of-chapters"]),
     (M::SagaEntersWithTwoLore, &["715.3a"], &["a-saga-enters-with-a-lore-counter-and-chapter-i-triggers"]),

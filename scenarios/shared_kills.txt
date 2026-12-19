@@ -8,7 +8,6 @@ BoastAttackGateDropped a-real-boast-creature-activates-only-after-attacking-once
 ColourSetKeepsOld a-real-spell-sets-the-colour-of-a-spell-or-permanent
 CountedEntryZero enters-with-a-counter-per-graveyard-card
 CounterLimitRemovesAll a-permanent-over-its-counter-limit-loses-the-excess
-CounterToControllersYard a-countered-spell-goes-to-its-owners-graveyard
 DayboundStaysFrontAtNight a-real-daybound-permanent-transforms-as-night-falls
 DetainKeepsAbilities a-real-detain-holds-a-creature-until-the-detainers-next-turn
 DoubleAddsTwo a-double-reads-what-earlier-effects-made

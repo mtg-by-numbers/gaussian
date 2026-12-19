@@ -341,6 +341,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::GainLife => (EventKind::GainLife, 0),
             On::LoseLife => (EventKind::LoseLife, 0),
             On::Damage => (EventKind::DamageDealt, 0),
+            // Engine point (CR 701.27f): wrong, "transforms" hears a tap.
+            On::Transforms if mutant::on("transforms-read-as-tapped") => (EventKind::Tap, 0),
             On::Transforms | On::ClassLevel | On::DayNightChanges => (EventKind::SetFace, 0),
             // CR 715.2b: chapter waits for lore counters on its Saga.
             On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),

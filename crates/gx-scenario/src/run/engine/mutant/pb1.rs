@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::pb1`: the wrong engines of the partial
-//! burndown lane 1 (CR 117.1c, 500.5a, 301.5d, 301.5e, 701.28b). A fixture,
+//! burndown lane 1 (CR 117.1c, 500.5a, 301.5d, 301.5e). A fixture,
 //! never a game.
 //!
 //! - `EocIsEndOfTurn` gives an `eoc` effect the until-end-of-turn duration
@@ -14,8 +14,6 @@
 //!   refuses the host, so the state-based action (704.5n) takes it off and a
 //!   "whenever this becomes unattached" trigger fires that the real engine
 //!   never fires.
-//! - `FaceUpHearsConvert` compiles the `turned-face-up` trigger word as
-//!   `On::Transforms`, so it hears a convert (701.28b broken).
 
 use super::super::{Game, Layout};
 use super::Before;
@@ -38,8 +36,6 @@ group! {
     /// An Equipment that entered the battlefield enters attached where its
     /// host does not fit, the attach never testing the host (CR 301.5e broken).
     EquipmentAttachesAnywhere,
-    /// The `turned-face-up` trigger word hears a convert (CR 701.28b broken).
-    FaceUpHearsConvert,
 }
 
 /// This group's wrong engines: each is one guard proved by the scenario
@@ -64,11 +60,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["301.5e"],
         &["an-equipment-put-onto-a-land-enters-unattached"],
     ),
-    (
-        M::FaceUpHearsConvert,
-        &["701.28b"],
-        &["a-turned-face-up-watcher-ignores-a-convert"],
-    ),
 ];
 
 /// The module each wrong engine breaks (`Mutation::homes`).
@@ -80,7 +71,7 @@ pub const HOMES: &[(M, &str)] = &[
 ];
 
 /// The snapshot and hook plan: the two store faults need the slots as they
-/// were before the action; the two program faults read no snapshot.
+/// were before the action; the program fault reads no snapshot.
 pub(super) const fn plan(_m: M) -> super::HookPlan {
     super::HookPlan::ext(true, false, false)
 }

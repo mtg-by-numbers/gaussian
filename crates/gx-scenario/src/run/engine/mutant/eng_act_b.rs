@@ -54,6 +54,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-turned-face-up-watcher-ignores-a-transform"],
     ),
     (
+        M::FaceUpHearsSetFace,
+        &["701.28b"],
+        &["a-turned-face-up-watcher-ignores-a-convert"],
+    ),
+    (
         M::GraveyardAbilityAnywhere,
         &["113.6b"],
         &[

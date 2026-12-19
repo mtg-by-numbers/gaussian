@@ -274,7 +274,7 @@ const MAIN1: u8 = 3;
 const MAIN2: u8 = 9;
 
 impl super::hooks::Hooks for M {
-    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx, face: &mut Face, _timing: &mut Timing) {
         if self == M::SpellTypesUnread {
             face.types &= !(INSTANT | SORCERY);
         }

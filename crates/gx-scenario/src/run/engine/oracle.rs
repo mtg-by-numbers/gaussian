@@ -48,8 +48,6 @@ pub struct OracleBook {
     book: RealBook,
     /// The def name of each row (card id = row + 1).
     names: BTreeMap<String, usize>,
-    /// Def names in row order (card id = index + 1), for `FaceCtx::name`.
-    def_names: Vec<String>,
     /// Printed P/T presence per `(def row, face index)`, for `FaceCtx::has_pt`.
     face_has_pt: Vec<Vec<bool>>,
     /// Subtype id of `"Vehicle"` in this book, for `FaceCtx::is_vehicle`.
@@ -554,7 +552,6 @@ pub(super) fn build(
             .enumerate()
             .map(|(i, d)| (d.item.name.clone(), i))
             .collect();
-        let def_names = facts::def_names(defs.iter().map(|d| d.item.name.as_str()), &cards);
         let face_has_pt: Vec<Vec<bool>> = cards
             .iter()
             .map(|l| {
@@ -574,7 +571,6 @@ pub(super) fn build(
             printed,
             book,
             names,
-            def_names,
             face_has_pt,
             vehicle_subtype,
             mutation,
