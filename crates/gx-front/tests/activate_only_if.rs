@@ -550,6 +550,55 @@ fn a_total_of_another_set_or_comparison_refuses() {
     }
 }
 
+/// The different card types among the cards of `players`' `zone` passing
+/// `filter`.
+fn card_types(players: &str, zone: &str, filter: &str) -> String {
+    format!(
+        r#"{{"args":{{"objects":{{"args":{{"filter":{filter},"kind":"Card","scope":{{"Players":{{"players":{players},"zone":"{zone}"}}}}}},"kind":"Zone"}},"property":"CardTypes"}},"kind":"CountDistinct"}}"#
+    )
+}
+
+const YOU: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+const ANY: &str = r#"{"kind":"Any"}"#;
+
+/// Delirium, "four or more card types among cards in your graveyard" (CR
+/// 602.5b, 205.2a, 404.1), lowers to the graveyard's type count; another
+/// player's graveyard, a narrowed set, another zone, another comparison or
+/// any player activating it refuses.
+#[test]
+fn delirium_lowers_to_the_yard_type_count() {
+    let yard = card_types(YOU, "Graveyard", ANY);
+    assert_eq!(
+        limits(&compare(&yard, "GreaterOrEqual", 4)).cond,
+        Some(ActCond::YardTypes(4))
+    );
+    let theirs = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let creature = r#"{"args":"Creature","kind":"CardType"}"#;
+    for c in [
+        compare(&card_types(theirs, "Graveyard", ANY), "GreaterOrEqual", 4),
+        compare(&card_types(YOU, "Graveyard", creature), "GreaterOrEqual", 4),
+        compare(&card_types(YOU, "Hand", ANY), "GreaterOrEqual", 4),
+        compare(&yard, "Equal", 4),
+        compare(&yard, "GreaterOrEqual", 0),
+    ] {
+        assert_eq!(
+            lower(&c).err().as_deref(),
+            Some("shape:activation limits"),
+            "{c}"
+        );
+    }
+    let all = json(&format!(
+        r#"{{"kind":"Activated","args":{{"origin":"Ordinary","cost":{{"parts":["TapSymbol"]}},
+            "limits":{{"activators":{{"kind":"All"}},"condition":{},"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},
+            "body":{BODY}}}}}"#,
+        compare(&yard, "GreaterOrEqual", 4)
+    ));
+    assert_eq!(
+        ability::ability(&all).err().as_deref(),
+        Some("shape:activation limits")
+    );
+}
+
 /// One `{T}` activated ability whose limits hold the one modifier `rule`
 /// (an `ActivationRule` args object), no condition.
 fn with_rule(rule: &str, condition: &str) -> J {

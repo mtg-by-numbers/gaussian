@@ -121,6 +121,10 @@ pub const REQUIRES_POWERS: u8 = 45;
 /// Never paid: activate only if the activator's graveyard holds at least `n`
 /// cards passing the filter (CR 602.5b, 404.1).
 pub const REQUIRES_YARD: u8 = 46;
+/// The bit of a [`REQUIRES_YARD`] leg's `n` that counts the different card
+/// types among the activator's graveyard cards passing the filter, at least
+/// `n & 0xFF` of them, not the cards (delirium; CR 602.5b, 205.2a).
+pub const YARD_TYPES: u16 = 0x8000;
 /// Pays `n` energy as a cost: removes that many energy counters from the
 /// activator, a payment that cannot be made in full is never offered (CR 107.14,
 /// 118.3, 602.2b).

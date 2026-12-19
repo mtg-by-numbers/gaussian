@@ -342,7 +342,9 @@ fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// - `REQUIRES_POWER_SUM`: their powers, each as it is (a negative power
 ///   lowers the total, CR 107.1b), add up to `l.n` or more (CR 208.1).
 /// - `REQUIRES_POWERS`: they show `l.n` or more different powers.
-/// - `REQUIRES_YARD`: there are `l.n` or more of them.
+/// - `REQUIRES_YARD`: there are `l.n` or more of them; with
+///   [`spell_legs::YARD_TYPES`], they show `l.n & 0xFF` or more different card
+///   types (delirium, CR 205.2a).
 ///
 /// The passing slots are collected into a fixed set first; nothing allocates.
 #[cold]
@@ -374,6 +376,24 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     .any(|b| power(b) == power(a))
             };
             super::members(&set, 0).filter(|&a| first(a)).count() >= usize::from(l.n)
+        }
+        _ if l.n & spell_legs::YARD_TYPES != 0 => {
+            // CR 205.2a: each card's types, folded as a static's delirium
+            // folds them; one type counts once however many cards have it.
+            // Engine point: counts the cards, not the types among them.
+            let have = if gx_state::mutant::on("act-yard-types-counts-cards") {
+                super::members(&set, 0).count()
+            } else {
+                let types = |si: usize| {
+                    gx_view::chars::get(&v, si).map_or(0, |e| {
+                        gx_view::chars::sig::type_bits(u128::from_le_bytes(e.signature))
+                    })
+                };
+                super::members(&set, 0)
+                    .fold(0u32, |m, si| m | types(si))
+                    .count_ones() as usize
+            };
+            have >= usize::from(l.n & 0xFF)
         }
         _ => {
             // Engine point: every card of the graveyard counts, whatever it is.
