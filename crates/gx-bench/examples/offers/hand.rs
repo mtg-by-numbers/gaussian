@@ -12,7 +12,9 @@
 
 use gx_core::control::game::{self, Setup};
 use gx_core::control::step::id::MAIN1;
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, activate, apply, step,
+};
 use gx_core::legal::{self, class, class_of};
 use gx_prog::filter::{self as pf, Filter};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
@@ -42,6 +44,7 @@ const SPELL: u16 = 6;
 const FILTER: u16 = 7;
 const BASIC: u16 = 8;
 const SAC: u16 = 9;
+const GAIN: u16 = 10;
 const UB: [u32; 2] = [
     mana::word(mana::key(0, 1, mana::GENERIC), 1),
     mana::word(mana::key(0, 2, mana::GENERIC), 1),
@@ -75,7 +78,7 @@ struct Book([Op; 2], [Op; 3], bool, [Op; 3]);
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let mut f = Face::default();
-        if matches!(card, ACT | SPAWN | SRC | HELP | FILTER | BASIC | SAC) {
+        if matches!(card, ACT | SPAWN | SRC | HELP | FILTER | BASIC | SAC | GAIN) {
             (f.types, f.power, f.toughness) = (gx_compile::layout::types::CREATURE, 1, 1);
         }
         f
@@ -121,6 +124,10 @@ impl Program for Book {
                 a.mana = mana_bit(false, true, false, false);
                 (a.effect.ops, a.effect.consts) = (&self.3, &UB);
             }
+            (GAIN, 0) => {
+                (a.tap, a.cost[GENERIC]) = (true, 1);
+                (a.effect.ops, a.effect.regs, a.effect.timing) = (&self.1, 1, Timing::Instant);
+            }
             (SAC, 0) => {
                 (a.mana, a.costs) = (mana_bit(false, true, false, false), &SAC_OTHER);
                 (a.effect.ops, a.effect.consts) = (&self.0, &GREEN);
@@ -138,6 +145,9 @@ impl Program for Book {
         self.ability(r.checked_sub(100)?, 0, 0)
     }
 }
+
+/// The most abilities of one card `Arena::activations` reads.
+const ABILITIES: u8 = 32;
 
 /// The two-seat game with the board put in by hand.
 pub struct Hand {
@@ -198,6 +208,12 @@ impl Hand {
         Self::with(&[FILTER, BASIC], &[SPELL], true)
     }
 
+    /// The position of the activation check (#6350): `GAIN` has "{1}, {T}: gain 1 life" beside
+    /// `BASIC`, so the activation is payable.
+    pub fn act() -> (Self, Decision) {
+        Self::with(&[GAIN, BASIC], &[], false)
+    }
+
     /// The real-card position `which` of [`BOARDS`]; `None` without the card-data release, or
     /// for a name that is not one. Both decks are one land, so no draw adds an action.
     pub fn real(which: &str) -> Option<(Self, Decision)> {
@@ -242,35 +258,6 @@ impl Hand {
             d = n;
         }
         Some((h, d))
-    }
-
-    /// Begins the cast or activation `code` at priority decision `d` as the answer does once the
-    /// listing has accepted it (`priority::resume`: the decision's answer, then the frame's
-    /// begin; the loop counters left out), without the listing, and runs to the next decision;
-    /// the error text on a refusal.
-    pub fn force(&mut self, d: &Decision, code: u32) -> Result<Outcome, String> {
-        let mut src = StoreRng;
-        let mut env = Env::new(&mut src, &*self.book, &mut *self.x);
-        let mut log = ();
-        {
-            let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(
-                &mut self.g,
-                &mut self.d,
-                &mut log,
-                &mut env,
-            );
-            let arg = legal::arg_of(code);
-            cx.answer(d.frame, code).map_err(|e| format!("{e:?}"))?;
-            let r = if class_of(code) == class::CAST {
-                gx_core::control::cast::begin(&mut cx, d.seat, arg)
-            } else {
-                let (slot, i) = gx_core::control::activate::split(arg);
-                gx_core::control::activate::begin(&mut cx, d.seat, slot, i)
-            };
-            r.map_err(|e| format!("{e:?}"))?;
-        }
-        step::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env)
-            .map_err(|e| format!("{e:?}"))
     }
 
     /// The game at its first priority decision with `board` on seat 1's battlefield, neither
@@ -349,6 +336,34 @@ impl Hand {
             .unwrap();
         }
     }
+
+    /// Runs `f` over this game's context.
+    fn cx<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, NoJournal, (), St, StoreRng>) -> R) -> R {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &*self.book, &mut *self.x);
+        let mut log = ();
+        f(&mut Ctx::new(&mut self.g, &mut self.d, &mut log, &mut env))
+    }
+
+    /// Begins ability `i` of the object in `slot` for `seat` with the listing's mana test left
+    /// out (#6350): the begin's checks (control, zone, timing, restrictions, `{T}`, the cost
+    /// parts that are not mana) run over a copy of the position with a pool flooded as
+    /// `under::flood`'s, and the frame opens over the position as it was, so the payment window
+    /// alone must make the mana (CR 601.2g, 602.2b, 605.3a), and a payment that fails rolls back
+    /// to it.
+    fn unpriced(&mut self, seat: u8, slot: u16, i: u8) -> Result<(), StepError> {
+        let (g, d) = (Box::new(*self.g), Box::new(*self.d));
+        let r = self.cx(|cx| {
+            for ty in 0..mana::TYPES as u8 {
+                let key = mana::key(0, ty, mana::GENERIC);
+                gx_core::mana::add(cx, seat, key, super::under::POOL)?;
+            }
+            activate::prepare(cx, seat, slot, i)
+        });
+        (*self.g, *self.d) = (*g, *d);
+        let r = r?;
+        self.cx(|cx| activate::open(cx, r))
+    }
 }
 
 impl Arena for Hand {
@@ -377,6 +392,59 @@ impl Arena for Hand {
         let mut env = Env::new(&mut src, &*self.book, &mut *self.x);
         apply::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
             .map_err(|e| format!("{e:?}"))
+    }
+    /// Begins `code` as the answer does once the listing has accepted it (`priority::resume`: the
+    /// decision's answer, then the frame's begin; the loop counters left out), without the
+    /// listing, and runs to the next decision; the error text on a refusal. An activation begins
+    /// with the listing's mana test left out ([`Hand::unpriced`]).
+    fn force(&mut self, d: &Decision, code: u32) -> Result<Outcome, String> {
+        let e = |e: StepError| format!("{e:?}");
+        let arg = legal::arg_of(code);
+        let cast = class_of(code) == class::CAST;
+        self.cx(|cx| {
+            cx.answer(d.frame, code)?;
+            if cast {
+                gx_core::control::cast::begin(cx, d.seat, arg)?;
+            }
+            Ok(())
+        })
+        .map_err(e)?;
+        if !cast {
+            let (slot, i) = activate::split(arg);
+            self.unpriced(d.seat, slot, i).map_err(e)?;
+        }
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &*self.book, &mut *self.x);
+        step::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env).map_err(e)
+    }
+    fn activations(&mut self, d: &Decision) -> Vec<u32> {
+        let seat = usize::from(d.seat);
+        let mut out = vec![];
+        for z in [
+            zone::battlefield(4),
+            zone::hand(seat),
+            zone::graveyard(seat),
+        ] {
+            for &s in self.g.zone_slots(z) {
+                let sl = &self.g.slots[usize::from(s)];
+                if z == zone::battlefield(4) && usize::from(sl.controller()) != seat {
+                    continue;
+                }
+                // The front face's own abilities (numbered first); granted ones are left out.
+                for i in 0..ABILITIES {
+                    let Some(a) = self.book.ability(sl.card, 0, i) else {
+                        break;
+                    };
+                    if !a.mana {
+                        out.push(legal::code(
+                            class::ACTIVATE,
+                            u32::from(s) << 8 | u32::from(i),
+                        ));
+                    }
+                }
+            }
+        }
+        out
     }
     fn same(&self, other: &Self) -> bool {
         *self.g == *other.g

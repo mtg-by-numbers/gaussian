@@ -212,6 +212,77 @@ fn under_finds_the_sets_in_the_order_the_abilities_need() {
     assert_eq!(got, offers::under::Reach::Found(vec![M2, M1]));
 }
 
+/// The invented positions of `hand.rs` with one activation `.1` left out of every priority listing,
+/// as a listing that drops it would.
+struct Hide(offers::hand::Hand, u32);
+
+impl Arena for Hide {
+    fn restore(&mut self, from: &Self) {
+        self.0.restore(&from.0);
+    }
+    fn list(&mut self, d: &Decision) -> Vec<u32> {
+        let mut v = self.0.list(d);
+        if d.kind == DecisionKind::Priority {
+            v.retain(|&c| c != self.1);
+        }
+        v
+    }
+    fn flooded(&mut self, d: &Decision) -> Vec<u32> {
+        let mut v = self.0.flooded(d);
+        v.retain(|&c| c != self.1);
+        v
+    }
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+        self.0.answer(d, i)
+    }
+    fn force(&mut self, d: &Decision, code: u32) -> Result<Outcome, String> {
+        self.0.force(d, code)
+    }
+    fn activations(&mut self, d: &Decision) -> Vec<u32> {
+        self.0.activations(d)
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.0.same(&other.0)
+    }
+    fn card(&self, slot: u16) -> u16 {
+        self.0.card(slot)
+    }
+    fn board(&self) -> String {
+        self.0.board()
+    }
+}
+
+/// `boards::unlisted` on the position `start` with the seat's first activation hidden (or none):
+/// (the activation's code, the codes reported).
+fn hidden(start: fn() -> (offers::hand::Hand, Decision), hide: bool) -> (u32, Vec<u32>) {
+    let (h, d) = start();
+    let mut live = Hide(h, 0);
+    let act = live.activations(&d)[0];
+    live.1 = if hide { act } else { 0 };
+    let (mut work, mut aux) = (Hide(start().0, live.1), Hide(start().0, live.1));
+    let plain = live.list(&d);
+    let mut b = Boards::default();
+    let got = boards::unlisted((&mut live, &mut work, &mut aux), &d, &plain, 300, &mut b);
+    (act, got)
+}
+
+/// A payable activation the listing does not offer is reported (#6350; CR 602.2b, 605.3a): on
+/// the invented position `act` ("{1}, {T}: gain 1 life" beside a source of {G}) with the
+/// activation hidden, it is begun without the listing, paid in the window and reported, even
+/// though the list over a flooded pool lacks it too. Not hidden, it is listed, and nothing is
+/// reported. The first position's activation ("{1}, {T}, tap an untapped creature you control",
+/// beside a source that sacrifices itself) cannot be paid: hidden or not (it is not listed,
+/// #4456), it is never reported.
+#[test]
+fn an_unlisted_payable_activation_is_reported() {
+    let (act, got) = hidden(offers::hand::Hand::act, true);
+    assert_eq!(got, [act]);
+    assert_eq!(hidden(offers::hand::Hand::act, false).1, [0u32; 0]);
+    for hide in [true, false] {
+        assert_eq!(hidden(offers::hand::Hand::start, hide).1, [0u32; 0], "hidden {hide}");
+    }
+}
+
 /// The boards of seeds `1..=BOARDS` (`offers --boards --seeds 48`).
 const BOARDS: u64 = 48;
 
@@ -246,8 +317,8 @@ fn the_seeded_boards_list_what_they_can_pay() {
     let new: Vec<_> = got.iter().filter(|f| !known.contains(f)).collect();
     let gone: Vec<_> = KNOWN.iter().filter(|k| !got.contains(&(k.0, k.1, k.2))).collect();
     eprintln!(
-        "offers_complete boards: played={} skipped={} listed={} unlisted={} findings={}",
-        b.played, b.skipped, b.listed, b.unlisted, got.len()
+        "offers_complete boards: played={} skipped={} listed={} unlisted={} activations={} findings={}",
+        b.played, b.skipped, b.listed, b.unlisted, b.activations, got.len()
     );
     assert!(b.played >= BOARDS * 9 / 10, "{} of {BOARDS} boards played", b.played);
     assert!(
