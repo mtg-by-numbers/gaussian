@@ -657,6 +657,9 @@ static_checks() {
 	step diffbudget-tests python3 -m unittest tools/static/test_diffbudget.py
 	[ "$PR" != 1 ] || TIER=report step clones python3 tools/static/clones.py --report --base "$BASE"
 	step clones-tests python3 -m unittest tools/static/test_clones.py
+	# A pull request that removes or replaces an [expect] fact of an existing scenario names the rule and why (HEALTH T1, #5219).
+	step expect-guard-tests python3 -m unittest tools/static/test_expect_guard.py
+	[ "$PR" != 1 ] || step expect-guard python3 tools/static/expect_guard.py --base "$BASE"
 }
 
 # lint runs as lanes (`lanes`), one per Cargo target directory: target/ (clippy, install-check,

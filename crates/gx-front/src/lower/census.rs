@@ -118,16 +118,19 @@ impl Group {
 /// callers that arrive together queue instead of each holding that.
 static ONE_PASS: Mutex<()> = Mutex::new(());
 
-fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<CensusRun, Error> {
-    let _one = ONE_PASS.lock().unwrap_or_else(|e| e.into_inner());
-    let schema = Schema::new(&rel.schema).ok_or(Error::Pin("schema types"))?;
+/// Each card's verdict and raw face lines, and the faces' token-making profiles.
+type Walked = (BTreeMap<String, Entry>, Vec<(String, Vec<String>)>);
+
+/// Every pool face of `rel`, judged by card: each card's verdict and raw face
+/// lines, and (with `collect_tokens`) the faces' token-making profiles.
+fn walk(rel: &Release, schema: &Schema, collect_tokens: bool) -> Result<Walked, Error> {
     let mut by_card: BTreeMap<String, Entry> = BTreeMap::new();
     let mut token_faces = Vec::new();
     // The release lists a card's faces consecutively, in face order; a group
     // closes when the Oracle id changes.
     let mut group: Option<Group> = None;
     let close = |g: Group, by_card: &mut BTreeMap<String, Entry>| {
-        let (id, entry) = g.judge(&schema);
+        let (id, entry) = g.judge(schema);
         by_card.insert(id, entry);
     };
     rel.faces(|f, line| {
@@ -149,7 +152,7 @@ fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<Cens
                 group = Some(Group {
                     oracle_id: f.oracle_id.clone(),
                     lines: vec![line.to_vec()],
-                    first: judge_card(&schema, &[f]),
+                    first: judge_card(schema, &[f]),
                 });
             }
         }
@@ -157,14 +160,32 @@ fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<Cens
     if let Some(done) = group.take() {
         close(done, &mut by_card);
     }
+    Ok((by_card, token_faces))
+}
+
+fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<CensusRun, Error> {
+    let _one = ONE_PASS.lock().unwrap_or_else(|e| e.into_inner());
+    let schema = Schema::new(&rel.schema).ok_or(Error::Pin("schema types"))?;
+    // #3536: the full pass (the census test's) keeps every lowered face's
+    // unread members; the cache passes skip the ledger's cost.
+    let (walked, tally) = if collect_tokens {
+        crate::fields::tallied(|| walk(rel, &schema, true))
+    } else {
+        (walk(rel, &schema, false), crate::fields::Tally::new())
+    };
+    let (by_card, token_faces) = walked?;
     let mut c = Census::default();
     let mut cards = Vec::new();
     let mut verdicts = BTreeMap::new();
+    let mut unread = BTreeMap::new();
     let mut raw = Vec::new();
     for (id, (r, line)) in by_card {
         match r {
             Ok(l) => {
                 c.count(Ok(()));
+                if collect_tokens {
+                    unread.insert(id.clone(), unread_of(&tally, &id));
+                }
                 cards.push(l);
                 verdicts.insert(id, Vec::new());
                 // `line` holds the card's face lines, each ending in a newline.
@@ -196,7 +217,24 @@ fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<Cens
         cards,
         verdicts,
         token_faces,
+        unread,
     })
+}
+
+/// The unread member paths of card `id`'s faces in `tally`, face 0's as they
+/// are and each later face's under `faces[i].` (#3536).
+fn unread_of(tally: &crate::fields::Tally, id: &str) -> Vec<String> {
+    let lo = (id.to_owned(), i64::MIN);
+    tally
+        .range(lo..)
+        .take_while(|((i, _), _)| i == id)
+        .flat_map(|((_, face), paths)| {
+            paths.iter().map(move |p| match face {
+                0 => p.clone(),
+                n => format!("faces[{n}].{p}"),
+            })
+        })
+        .collect()
 }
 
 /// One pass writing the beside-the-release caches of `rel`. The writes are

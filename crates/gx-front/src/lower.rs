@@ -420,6 +420,11 @@ pub struct CensusRun {
     pub verdicts: Verdicts,
     /// Non-empty token-making profiles per pool face: `(oracle_id, profiles)`.
     pub token_faces: Vec<(String, Vec<String>)>,
+    /// Every lowered card's members present and not read by its lowering,
+    /// by Oracle id: JSON paths into the card IR, a later face's under
+    /// `faces[i].` (#3536, [`crate::fields::tallied`]); filled by
+    /// [`census_with_tokens`] only, empty from [`census`].
+    pub unread: BTreeMap<String, Vec<String>>,
 }
 
 /// Walks every pool face, lowers what it can and counts the rest by kind.
@@ -446,6 +451,11 @@ pub struct SharedRun {
     pub verdicts: Arc<Verdicts>,
     /// Non-empty token-making profiles per pool face: `(oracle_id, profiles)`.
     pub token_faces: Vec<(String, Vec<String>)>,
+    /// Every lowered card's members present and not read by its lowering,
+    /// by Oracle id: JSON paths into the card IR, a later face's under
+    /// `faces[i].` (#3536, [`crate::fields::tallied`]); filled by
+    /// [`census_with_tokens`] only, empty from [`census`].
+    pub unread: BTreeMap<String, Vec<String>>,
 }
 
 /// [`census_with_tokens`] once per process and release directory: the first
@@ -470,6 +480,7 @@ pub fn census_with_tokens_shared(rel: &Release) -> Result<Arc<SharedRun>, crate:
         cards,
         verdicts,
         token_faces: run.token_faces,
+        unread: run.unread,
     });
     memo_put(&RUNS, rel.dir(), Arc::clone(&shared));
     Ok(shared)
@@ -623,7 +634,8 @@ pub(crate) fn judge_as(
     if !missing.is_empty() {
         return Err(missing);
     }
-    lower_face(f)
+    // #3536: the census's full pass keeps the face's unread members (`fields::face`).
+    crate::fields::face(&f.oracle_id, f.face_index, &f.card, || lower_face(f))
         .map(|(card, layout, levels, case)| Lowered {
             oracle_id: f.oracle_id.clone(),
             name: f.name.clone(),

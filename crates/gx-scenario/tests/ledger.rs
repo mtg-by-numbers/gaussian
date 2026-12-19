@@ -12,6 +12,8 @@ mod alike;
 mod cert;
 #[path = "ledger/credit.rs"]
 mod credit;
+#[path = "ledger/strength.rs"]
+mod strength;
 #[path = "ledger/suggest.rs"]
 mod suggest;
 #[path = "ledger/synthetic.rs"]
@@ -124,7 +126,7 @@ fn statuses_follow_the_derivation() {
     );
     assert_eq!(
         ledger::summary(&rows),
-        "ledger: 12 ids; follows 2, partial 2, not-impl 5, n/a 2, deferred 1; follows switch-off only 0, partial shared mutant 0"
+        "ledger: 12 ids; follows 2, partial 2, not-impl 5, n/a 2, deferred 1; follows edge 2, fixture only 0, switch-off or shared kill 0; partial shared mutant 0"
     );
 }
 

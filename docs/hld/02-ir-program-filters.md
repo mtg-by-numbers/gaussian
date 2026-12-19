@@ -442,6 +442,14 @@ through and not kept. What the engine cannot run yet refuses the card with an
 `crates/gx-compile/tests/census.rs` counts them and holds the `cards`,
 `lowered` and `compiled` counts as floors in `census.counts`: a count may rise
 with no edit to the file, a fall fails, and the top refusing kinds are printed, never pinned.
+Beside them it holds one ceiling, `unread` (#3536): the census lowers every face
+under the field ledger (`gx-front::fields::tallied`) and counts the members of
+compiled cards' IR that no lowering read or consumed with a reason. A run above
+the ceiling fails and lists every such member by Oracle id, so a change that lets
+a compiled card drop a field is red on its own pull request; the `pins` workflow
+writes the line and only ever lowers it. A one-member object read through
+`Value::obj` (an externally tagged enum) counts its member read, and a
+presentation `reminder` flag (CR 207.2a) is consumed.
 
 **Filters in routines.** An op's
 `filter` operand is an immediate: the index in the routine's constant pool

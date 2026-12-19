@@ -167,6 +167,12 @@ const ALLOWED: &[(&str, &str, &str)] = &[
          (gx-scenario tests/until_return_id.rs holds them equal)",
     ),
     (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E0D",
+        "mirror of marks::link::ENLISTED_BY: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
+    ),
+    (
         "gx-view/src/chars/chosen.rs",
         "0x7F46",
         "mirror of marks::link::CHOSEN_TYPE: gx-view is below gx-core",

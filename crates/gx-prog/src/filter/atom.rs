@@ -259,6 +259,10 @@ pub const ENCHANTED_PLAYER: u8 = 56;
 /// does, `NE` it does not. Reads [`Candidate::name`](super::Candidate::name); the
 /// id is read as a `u16`, the name id of a card of the program.
 pub const NAME_IS: u8 = 57;
+/// The candidate is saddled (CR 702.171b): `EQ` it is, `NE` it is not. Read
+/// against [`Candidate::turn_history`](super::Candidate::turn_history) bit
+/// [`turn_history::SADDLED`].
+pub const SADDLED: u8 = 58;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -337,6 +341,7 @@ pub const ALL: &[(u8, &str)] = &[
     (COMMON_COLOUR, "COMMON_COLOUR"),
     (ENCHANTED_PLAYER, "ENCHANTED_PLAYER"),
     (NAME_IS, "NAME_IS"),
+    (SADDLED, "SADDLED"),
 ];
 
 /// The sets of [`COMMON_COLOUR`] (`value`).
@@ -364,6 +369,8 @@ pub mod turn_history {
     pub const DAMAGED_BY_SOURCE: u8 = 1 << 5;
     /// Dealt damage to the triggering event's object this turn (CR 120.3, 603.2).
     pub const DEALT_TO_EVENT: u8 = 1 << 6;
+    /// Saddled (CR 702.171b; facts bit 45).
+    pub const SADDLED: u8 = 1 << 7;
 }
 
 /// The `value` of a [`DEALT_DAMAGE_TO_PLAYER`] atom (CR 120.3a, 102.2).

@@ -4,7 +4,9 @@ filegroup(
     srcs = glob(["**/*.scn"]) + [
         "alike.txt",
         "engine-only.txt",
+        "fixture_follows.txt",
         "multiplayer.txt",
+        "shared_kills.txt",
         "unobservable.txt",
         "variant-only.txt",
     ],

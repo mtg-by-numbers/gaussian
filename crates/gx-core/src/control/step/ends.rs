@@ -285,6 +285,8 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
 ) -> Result<bool, StepError> {
+    // CR 702.171b: saddled ends with the "until end of turn" effects.
+    crate::facts::clear_saddled(cx)?;
     let mut n = 0;
     // The header's damaged count (D-P3): with no slot damaged or marked,
     // the battlefield walk is skipped; otherwise it is as before.

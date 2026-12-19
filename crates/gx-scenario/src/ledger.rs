@@ -10,6 +10,7 @@
 //! TSV report and one ticket per id that does not `follow`.
 
 pub mod alike;
+pub mod strength;
 pub mod suggest;
 pub mod synthetic;
 mod unobservable;
@@ -309,9 +310,14 @@ pub struct Row {
     /// Passing scenarios whose only kill for this id went to another id the
     /// same mutant row names (16 "One id per kill"); not counted in `dry`.
     pub shared: u32,
-    /// Every passing scenario that proves it was proven only by switch-off
-    /// mutants (16 "Switch-off only"). The id still counts as `follows`.
-    pub switch_off: bool,
+    /// How weak the proof of the id is (16 "Follows by strength"): `None`
+    /// when a passing scenario's kill is an edge kill (a wrong branch at a
+    /// production site that is not a switch-off and credits no other id),
+    /// else the weakest credit every proving kill shares: [`Credit::Fixture`]
+    /// when no proving kill alters a production line, [`Credit::SharedKill`]
+    /// when one is shared with another id, else [`Credit::SwitchOff`]. The id
+    /// still counts as `follows`.
+    pub weak: Option<Credit>,
     /// Needs a four-seat scenario (the multiplayer list).
     pub multi: bool,
     /// A passing scenario at four or more seats cites it.
@@ -412,11 +418,11 @@ fn derive_base(
             };
             let (pass, fail, dry) = (count("pass"), count("fail"), count("dry"));
             let shared = rs.iter().filter(|r| r.credit == Credit::Shared).count() as u32;
-            let switch_off = pass > 0
-                && rs
-                    .iter()
+            let weak = strength::weak(
+                rs.iter()
                     .filter(|r| r.outcome == Outcome::Pass)
-                    .all(|r| r.credit == Credit::SwitchOff);
+                    .map(|r| r.credit),
+            );
             let four_seat = rs
                 .iter()
                 .any(|r| r.seats >= 4 && r.outcome == Outcome::Pass);
@@ -444,7 +450,7 @@ fn derive_base(
                 fail,
                 dry,
                 shared,
-                switch_off,
+                weak,
                 multi: is_multi,
                 four_seat,
                 cert: None,
@@ -459,14 +465,18 @@ pub const TSV_HEADER: &str =
     "cr\tstatus\thome\tmechanism\tpass\tfail\tdry\tfour_seat\tcert\tscenarios\tcredit";
 
 impl Row {
-    /// The qualifier the report shows beside the status (16 "One id per
-    /// kill", "Switch-off only"): `switch-off only` on a `follows` row whose
-    /// every proof is a switch-off mutant, `shared mutant` on a `partial` row
-    /// that only a shared row's kill reached, else `None`.
+    /// The qualifier the report shows beside the status (16 "Follows by
+    /// strength"): on a `follows` row whose proof is weak, `fixture only`
+    /// (no proving kill alters a production line), `shared kill` (a proving
+    /// kill also credits another id) or `switch-off only` (every proving
+    /// kill switches its rule off); `shared mutant` on a `partial` row that
+    /// only a shared row's kill reached; else `None` (an edge proof).
     pub fn credit(&self) -> Option<&'static str> {
-        match self.status {
-            Status::Follows if self.switch_off => Some("switch-off only"),
-            Status::Partial if self.pass == 0 && self.shared > 0 => Some("shared mutant"),
+        match (self.status, self.weak) {
+            (Status::Follows, Some(Credit::Fixture)) => Some("fixture only"),
+            (Status::Follows, Some(Credit::SharedKill)) => Some("shared kill"),
+            (Status::Follows, Some(_)) => Some("switch-off only"),
+            (Status::Partial, _) if self.pass == 0 && self.shared > 0 => Some("shared mutant"),
             _ => None,
         }
     }
@@ -522,8 +532,9 @@ pub fn tsv(rows: &[Row]) -> String {
     out
 }
 
-/// One line: the count of ids per status, in status order, then how many
-/// `follows` are switch-off only and how many `partial` are a shared mutant.
+/// One line: the count of ids per status, in status order, the `follows`
+/// rows by strength ([`grades`]), then how many `partial` rows are a shared
+/// mutant.
 pub fn summary(rows: &[Row]) -> String {
     let mut n: BTreeMap<Status, usize> = BTreeMap::new();
     for r in rows {
@@ -539,13 +550,15 @@ pub fn summary(rows: &[Row]) -> String {
     .iter()
     .map(|s| format!("{} {}", s.word(), n.get(s).copied().unwrap_or(0)))
     .collect();
-    let q = |w: &str| rows.iter().filter(|r| r.credit() == Some(w)).count();
+    let (edge, fixture, weak) = strength::grades(rows);
+    let shared = rows
+        .iter()
+        .filter(|r| r.credit() == Some("shared mutant"))
+        .count();
     format!(
-        "ledger: {} ids; {}; follows switch-off only {}, partial shared mutant {}",
+        "ledger: {} ids; {}; follows edge {edge}, fixture only {fixture}, switch-off or shared kill {weak}; partial shared mutant {shared}",
         rows.len(),
         parts.join(", "),
-        q("switch-off only"),
-        q("shared mutant")
     )
 }
 

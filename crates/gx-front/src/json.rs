@@ -81,7 +81,10 @@ impl Value {
     /// The members, if this is an object.
     pub fn obj(&self) -> Option<&[(String, Value)]> {
         match self {
-            Value::Obj(m) => Some(m),
+            Value::Obj(m) => {
+                crate::fields::on_obj(m);
+                Some(m)
+            }
             _ => None,
         }
     }
