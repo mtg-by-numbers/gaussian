@@ -549,6 +549,13 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   (`BUNDLE_PAIR`): the search tries each as the entry's yield. Any other set
   of bundles keeps the first bundle's answer and counts in `mana_approx`: a
   cast that needs a later bundle is not listed until the mana is made by hand.
+  One ability whose constant words are more types than an entry has words
+  ("{5}, {T}, sacrifice it: add one of each colour") is one `BUNDLE_PAIR`
+  entry of that bundle twice, so every unit of it is added (CR 106.1, 605.1a);
+  such a source that a leg of the walk already sacrificed is not pushed (CR
+  118.3: it cannot also sacrifice itself). In the window, a generic cost of
+  more than two units paid from the pool leaves the one or two units the total
+  still needs (`activate::filter`, CR 601.2g).
 - **One matching.** Supply is the pool's cells plus the flexible buckets
   (each bucket node has capacity equal to its unit count); a unit pays
   one pip of any group its mask admits, or one generic pip, matched by

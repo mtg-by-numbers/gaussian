@@ -150,6 +150,11 @@ impl<'a> Budget<'a> {
     pub(super) fn seen(&self) -> Option<[u32; SLOT_WORDS]> {
         self.pools.as_ref().map(|p| p.seen)
     }
+    /// The objects the walk's legs sacrificed, when some leg asked (CR 118.3).
+    #[inline]
+    pub(super) fn sacked(&self) -> Option<[u32; SLOT_WORDS]> {
+        self.pools.as_ref().map(|p| p.sac)
+    }
     /// Whether a ready tap-leg ability found no free helper.
     #[inline]
     pub(super) const fn starved(&self) -> bool {

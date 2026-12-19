@@ -7,7 +7,8 @@
 //! activate one while paying (601.2g, 605.3a), paying its mana cost from mana the other sources
 //! make. Such a source is not a unit of the supply but a conversion: some of the other units go
 //! into its cost and its yield comes out. [`Coupled`] holds those sources (a `{T}` ability with up
-//! to [`COUPLED_WORDS`] constant `ADD_MANA` words and no cost part past mana and `{T}`), with the
+//! to [`COUPLED_WORDS`] constant `ADD_MANA` words, or one bundle of more types as a [`BUNDLE_PAIR`]
+//! of it twice, and no cost part past mana and `{T}`), with the
 //! one word its source adds through a cost-free `{T}` mana ability instead (CR 605.3a: one `{T}`
 //! pays one of them), and [`pays`] decides a cost the plain supply cannot pay by trying each
 //! number of activations of each, and each way to pay their costs from the supply's cells and
@@ -169,16 +170,6 @@ fn bundles_of(ws: [u32; COUPLED_WORDS]) -> (u8, [[u8; mana::TYPES]; 2]) {
         (ws[1] >> 24) as u8 & 0xf,
         [unpack(ws[0] & 0x00ff_ffff), unpack(ws[1] & 0x00ff_ffff)],
     )
-}
-
-/// One bundle's counts as plain words, one per type held.
-fn bundle_words(attr: u8, v: [u8; mana::TYPES]) -> [u32; COUPLED_WORDS] {
-    let mut out = [0u32; COUPLED_WORDS];
-    let held = v.iter().enumerate().filter(|(_, n)| **n > 0);
-    for (o, (t, &n)) in out.iter_mut().zip(held) {
-        *o = mana::word(mana::key(0, t as u8, attr), n);
-    }
-    out
 }
 
 impl Coupled {
@@ -360,7 +351,13 @@ impl Yields {
     }
     fn add(&mut self, ws: [u32; COUPLED_WORDS]) {
         let m = (ws[0] >> 24) as u8 & TYPE_BITS;
-        if m != 0 {
+        if ws[0] & BUNDLE_PAIR != 0 {
+            // A bundle (as both halves of a pair): one plain word per type it holds.
+            let (attr, [v, _]) = bundles_of(ws);
+            for (t, &n) in (0u8..).zip(&v).filter(|(_, n)| **n > 0) {
+                super::merge(&mut self.0, mana::word(mana::key(0, t, attr), n));
+            }
+        } else if m != 0 {
             let n = if ws[0] & INDEPENDENT != 0 {
                 ((ws[0] >> 16) & 0xff) as u8
             } else {
@@ -579,9 +576,9 @@ impl<'a> Search<'a> {
         let mut out = [[0; COUPLED_WORDS]; mana::TYPES];
         if ws[0] & BUNDLE_PAIR != 0 {
             let (attr, [x, y]) = bundles_of(ws);
-            out[0] = bundle_words(attr, x);
-            out[1] = bundle_words(attr, y);
-            return (out, 2);
+            let rest = u16::from(attr) << 12;
+            (out[0], out[1]) = (bundle_pair(rest, x, x), bundle_pair(rest, y, y));
+            return (out, 1 + usize::from(x != y));
         }
         let (m, n) = (
             (ws[0] >> 24) as u8 & TYPE_BITS,
