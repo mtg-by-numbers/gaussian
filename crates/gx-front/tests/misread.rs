@@ -1,4 +1,4 @@
-//! The two cards `lower::misread` corrected (#5109): from g0.22.4 the pinned
+//! The two cards `lower::misread` once corrected (#5109): from g0.22.4 the pinned
 //! data reads both right, so nothing is corrected, and the abilities lower
 //! (CR 110.4a, 603.2c, 608.2k).
 
@@ -38,8 +38,8 @@ fn the_two_cards_read_right_and_lower() {
         if ![misread::PERMANENT_CARDS, misread::THAT_CARD].contains(&f.oracle_id.as_str()) {
             return;
         }
-        // From g0.22.4 the data reads both right: the correction is inert.
-        assert!(misread::fix(f).is_none(), "the data misreads {} again", f.oracle_id);
+        // From g0.22.4 the data reads both right; nothing is put back with the mutant off.
+        assert!(misread::fix(f).is_none(), "the wrong engine is on for {}", f.oracle_id);
         let card = lower::lower(f).expect("lowers");
         for a in &card.abilities {
             match a {

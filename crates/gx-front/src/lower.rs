@@ -14,9 +14,7 @@
 
 pub mod ability;
 pub(crate) mod activators;
-pub mod anytype;
 mod backup;
-pub mod becomes;
 pub mod cache;
 pub mod case;
 mod census;
@@ -42,7 +40,6 @@ pub mod play;
 pub mod predefined;
 pub mod proto;
 pub mod saga;
-pub mod selfhit;
 mod shares;
 pub mod split;
 mod spree;
@@ -267,21 +264,9 @@ fn intrinsic(card: &mut Card) {
 type Face = (Card, Layout, Vec<ClassLevel>, Option<CaseMarks>);
 
 fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
-    // #4509: "any type" read as "any colour" is any type again.
-    if let Some(fixed) = anytype::fix(f)? {
-        return lower_face(&fixed);
-    }
-    // #4009: a creature type "becomes" set, read as added, is a set again.
-    if let Some(fixed) = becomes::fix(f)? {
-        return lower_face(&fixed);
-    }
-    // #5109: a word the reading lost is put back.
-    if let Some(fixed) = misread::fix(f) {
-        return lower_face(&fixed);
-    }
-    // #4417: a misread recipient is corrected on the decoded abilities first.
-    if let Some(fixed) = selfhit::fix(f)? {
-        return lower_face(&fixed);
+    // The `CardMisreadKept` wrong engine: the data's old readings are put back.
+    if let Some(old) = misread::fix(f) {
+        return lower_face(&old);
     }
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     mech::kw2::kickcopy::check_face(abs)?;
