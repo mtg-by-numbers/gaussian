@@ -438,7 +438,11 @@ fn pool_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let lc = life_cost(ab);
     let cap = match lc {
         0 => lim,
-        c if life.fits(cx, seat, c) => u16::try_from(life.rem() / c).unwrap_or(lim).min(lim),
+        // As many payments as the life left covers (CR 119.4), at most as
+        // many as a coupled source repeats: no total asks for more.
+        c if life.fits(cx, seat, c) => u16::try_from(life.rem() / c)
+            .unwrap_or(lim)
+            .min(lim.min(u16::from(crate::mana::coupled::REPEAT - 1))),
         _ => 0,
     };
     (cap, lc)

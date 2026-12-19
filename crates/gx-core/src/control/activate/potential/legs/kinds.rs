@@ -65,11 +65,25 @@ pub(in crate::control::activate::potential) fn has_pool_leg(ab: &Ability<'_>) ->
 pub(super) fn has_tap_leg(ab: &Ability<'_>) -> bool {
     ab.costs.iter().any(|l| l.kind == leg::TAP_UNTAPPED)
 }
+/// Whether a `!tap` mana ability `ab` is counted once per activation its
+/// shared budget allows (`legs::emit_pools`): an object leg, a counter
+/// removal, or a cost of life alone ([`life_only`]).
 #[inline]
 pub(in crate::control::activate::potential) fn has_pool_or_ctr(ab: &Ability<'_>) -> bool {
     ab.costs
         .iter()
         .any(|l| is_pool_leg(l.kind) || l.kind == leg::REMOVE_COUNTERS_SELF)
+        || life_only(ab)
+}
+/// Whether `ab` costs life and nothing else (no per-turn limit, no other leg):
+/// with no `{T}` it may be activated again while the life lasts (CR 119.4,
+/// 602.2b, 605.3a), so the potential counts it once per payment its life
+/// covers, not once.
+#[inline]
+pub(in crate::control::activate::potential) fn life_only(ab: &Ability<'_>) -> bool {
+    !ab.costs.is_empty()
+        && ab.costs.iter().all(|l| l.kind == leg::LIFE)
+        && !gx_state::mutant::on("life-mana-counts-once")
 }
 #[inline]
 pub(in crate::control::activate::potential) fn is_per_ab_leg(kind: u8) -> bool {
