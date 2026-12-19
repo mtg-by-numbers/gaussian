@@ -62,7 +62,6 @@ class Bound(unittest.TestCase):
         self.assertEqual(len(bn.age_problems({}, today)), 1)
 
     def _check_with_stale_row(self, mode):
-        import subprocess
         import unittest.mock as mock
         env = dict(os.environ)
         env.pop("GATE_MODE", None)
