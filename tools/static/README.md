@@ -26,7 +26,8 @@ Lanes also run the cheap ones from [`../orch/preflight.sh`](../orch/preflight.sh
 | `test_times.py` | hard on the pull request, report in the merge group | a test that timed out, or took over 60% of its Bazel timeout |
 | `mutants_report.py` | report | summarises a `cargo-mutants` run for `report.sh` |
 | `report.sh` | report | coverage, mutants, advisories and the three checkers (`gx-template --relations`, the `offers` dead-end check, `gx-bench --cmdr-table check`; one summary line each, a `NEW` line for a finding the last run's artifact lacked, a counted `SKIP` without card data; #4377, #4458): prints, never fails (the `report` workflow) |
-| `headroom.py` | report | lists the `.rs` files within 50 lines of the 750-line cap, and those over it (`--cap`, `--margin`, `--json`); also `report.sh headroom` |
+| `headroom.py` | report | lists the `.rs` files within 50 lines of the 750-line warning, and those over it (`--cap`, `--margin`, `--json`); also `report.sh headroom` |
+| `hotspots.py` | report | the `.rs` files that 40+ merged pull requests touched or that had 3+ conflicting main merges in 14 days (split or restructure; registry-like files need a structural fix), and a watch list at 20 or 2 (`--fetch`, `--json`; owner decision 2026-12-19, D-SIZE-1219); also `report.sh hotspots` |
 | `diffbudget.py` | report | counts net-new logic lines against `--base` after git moved-code detection (`--color-moved=zebra`, `-M -C`), excluding deletions, tests, `#[cfg(test)]`, `scenarios/`, `docs/` and generated pins (#3876) |
 | `expect_guard.py` | hard (pull request) | a pull request that removes or replaces an `[expect]` fact of an existing scenario fails unless its body has `Expectation changed: <rule id> <why>` (#6213) |
 | `clones.py` | hard | token-level clone detector over added non-test Rust code against `--base`; fails on a new clone of 50+ normalized tokens, naming the original to extend (#3876) |
