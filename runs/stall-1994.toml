@@ -1,12 +1,14 @@
 # #1994: one commander game that stalled `Staging, need 1, free 0` at turn 40 on main,
 # because empty "until end of turn" locked sets (CR 611.2c) held every locked set.
+# The game's store seed was 887; game numbers are hashed now (#6238), and
+# 3844025680099113808 is the number whose `game_seed(NUMBERED, n)` is 887.
 [run]
 name = "stall-1994"
 decks = ["001", "002", "004", "005"]
 lists = "ids"
 standins = true
 orders = ["0123"]
-seeds = [887, 887]
+seeds = [3844025680099113808, 3844025680099113808]
 cap = 20000
 out = "out/stall-1994.jsonl"
 
