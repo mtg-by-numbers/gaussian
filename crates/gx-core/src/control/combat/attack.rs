@@ -428,12 +428,20 @@ pub(super) fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         || u.types & ty::CREATURE == 0
         || sick
         || (u.any(kw::DEFENDER) && !super::rule::ignore_defender(cx, u))
-        || u.status & (status::TAPPED | status::ATTACKING | status::BLOCKING) != 0
+        || u.status & (status::ATTACKING | status::BLOCKING) != 0
+        || (u.status & status::TAPPED != 0 && !tapped_haste_point(u))
     {
         return false;
     }
     // CR 508.1, 613.11: a rule that keeps it from attacking (the rule family's).
     super::rule::may_attack(cx, u, seat, unless) && super::attack_ext::extra(cx, u, seat)
+}
+
+/// Engine point (CR 702.10b): wrong, a tapped creature with haste may
+/// attack, as if haste lifted more than summoning sickness. Debug builds only.
+#[cold]
+fn tapped_haste_point(u: &Unit) -> bool {
+    gx_state::mutant::on("haste-attacker-may-be-tapped") && u.any(kw::HASTE)
 }
 
 /// Pushes `slot`'s `ATTACK` codes: each live opponent, then each planeswalker

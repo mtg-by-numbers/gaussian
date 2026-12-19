@@ -340,9 +340,13 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         const TARGET_KW: u64 = chars::kw::SHROUD | chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM;
         if k & TARGET_KW != 0 {
             // Engine point (CR 115.7a): a changed target may be a shroud object.
-            let shroud =
-                k & chars::kw::SHROUD != 0 && !gx_state::mutant::on("retarget-offers-shroud");
-            if shroud || (k & chars::kw::HEXPROOF != 0 && by != lc) {
+            let shroud = k & chars::kw::SHROUD != 0
+                && !gx_state::mutant::on("retarget-offers-shroud")
+                // Engine point (CR 702.18a): wrong, shroud read as hexproof.
+                && !(by == lc && gx_state::mutant::on("shroud-read-as-hexproof"));
+            // Engine point (CR 702.11b): wrong, hexproof also bars its controller.
+            let foe = by != lc || gx_state::mutant::on("hexproof-bars-its-controller");
+            if shroud || (k & chars::kw::HEXPROOF != 0 && foe) {
                 return Ok(0);
             }
             // CR 702.11d: only objects an opponent controls (engine point
@@ -684,11 +688,12 @@ fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if face & copy_val::PROFILE != 0 {
         return Ok(false);
     }
-    let (hf_colours, hf_types) = cx
-        .env
-        .derive
-        .prog
-        .hexproof_from(copy_val::card(entry.copy), face);
+    let (hf_colours, hf_types) = hexproof_quality_points(
+        cx.env
+            .derive
+            .prog
+            .hexproof_from(copy_val::card(entry.copy), face),
+    );
     let w = colours & 0x1f;
     if hf_colours & w != 0 {
         return Ok(true);
@@ -711,6 +716,24 @@ fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(true);
     }
     Ok(false)
+}
+
+/// Engine points (CR 702.11f, 702.11g): wrong, "hexproof from" keeps only
+/// its first quality (colours before types), or "hexproof from each colour"
+/// keeps only its last colour. Debug builds only.
+#[inline(always)]
+fn hexproof_quality_points((colours, types): (u8, u16)) -> (u8, u16) {
+    if gx_state::mutant::on("hexproof-from-first-quality-only") {
+        if colours != 0 {
+            (colours.isolate_lowest_one(), 0)
+        } else {
+            (0, types.isolate_lowest_one())
+        }
+    } else if colours != 0 && gx_state::mutant::on("hexproof-from-last-colour-only") {
+        (1 << (7 - colours.leading_zeros()), types)
+    } else {
+        (colours, types)
+    }
 }
 
 /// Card types of targeting object `o` (CR 702.11d): its own `chars` types

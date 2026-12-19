@@ -80,6 +80,7 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // A program fact, read once for the declaration (not for a tap-only part).
     let memory = part != Part::Taps && cx.env.derive.prog.has_when_attacked();
     let mut seen = 0u8;
+    let mut spared = false;
     for i in from..n {
         let Some(c) = super::row(cx.g, i) else {
             continue;
@@ -96,7 +97,8 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         let Some(u) = super::unit(cx, slot) else {
             continue;
         };
-        if part != Part::Book && u.status & status::TAPPED == 0 && !u.any(kw::VIGILANCE) {
+        let vigilant = u.any(kw::VIGILANCE) && !vigilance_point(&mut spared);
+        if part != Part::Book && u.status & status::TAPPED == 0 && !vigilant {
             stage(cx, k, Event::tap(0, c.obj))?;
             k += 1;
         }
@@ -146,4 +148,14 @@ fn stage_memory<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         None => Ok(k),
     }
+}
+
+/// Engine point (CR 702.20b): wrong, only the first attacker with vigilance
+/// stays untapped; `spared` says one already did. Debug builds only.
+#[cold]
+fn vigilance_point(spared: &mut bool) -> bool {
+    if !gx_state::mutant::on("vigilance-spares-only-the-first") {
+        return false;
+    }
+    core::mem::replace(spared, true)
 }

@@ -1,7 +1,8 @@
 // group: FollowsEdgesG + HOMES + SCOPED + PLAN
 //! `gx-scenario::run::engine::mutant::follows_edges_g`: edge mutants for
 //! switch-off-only `follows` ids of the CR 702 evasion keywords (issue #3481, PR 7). Each keeps the keyword on and breaks one
-//! boundary of it, scoped to its real-Oracle scenario.
+//! boundary of it, scoped to its real-Oracle scenario. The flying, reach and
+//! intimidate edges are engine points in `cr_702_keyword_points`.
 
 use super::hooks::Hooks;
 use crate::run::engine::{Game, Layout};
@@ -18,16 +19,6 @@ const BLACK: u8 = 1 << 2;
 
 group! {
     FollowsEdgesG;
-    /// A creature with flying may not block a creature without it (CR 702.9b
-    /// broken on the "with or without flying" edge).
-    FlierBlocksOnlyFliers,
-    /// A creature with reach and no flying may not block a flier (CR 702.17b
-    /// broken on the "and/or reach" edge).
-    ReachNeedsFlyingToBlockFlier,
-    /// A creature with intimidate is blocked only by creatures that share a
-    /// colour with it, artifacts included (CR 702.13b broken on the "artifact
-    /// creatures" edge).
-    IntimidateBlockedByColourOnly,
     /// A creature with fear is blocked only by artifact creatures, black
     /// ones included (CR 702.36b broken on the "and/or black" edge).
     FearBlockedByArtifactsOnly,
@@ -43,21 +34,6 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
-        M::FlierBlocksOnlyFliers,
-        &["702.9b"],
-        &["a-real-flier-may-block-a-creature-without-flying"],
-    ),
-    (
-        M::ReachNeedsFlyingToBlockFlier,
-        &["702.17b"],
-        &["a-real-reach-creature-blocks-a-flier"],
-    ),
-    (
-        M::IntimidateBlockedByColourOnly,
-        &["702.13b"],
-        &["a-real-intimidate-creature-is-blocked-by-an-artifact-creature"],
-    ),
-    (
         M::FearBlockedByArtifactsOnly,
         &["702.36b"],
         &["a-real-fear-creature-is-blocked-by-a-black-creature"],
@@ -71,9 +47,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each edge mutant breaks (`Mutation::homes`).
 pub const HOMES: &[(M, &str)] = &[
-    (M::FlierBlocksOnlyFliers, "gx-core::control::combat"),
-    (M::ReachNeedsFlyingToBlockFlier, "gx-core::control::combat"),
-    (M::IntimidateBlockedByColourOnly, "gx-core::control::combat"),
     (M::FearBlockedByArtifactsOnly, "gx-core::control::combat"),
     (M::RiderBlocksOnlyRiders, "gx-core::control::combat"),
 ];
@@ -118,13 +91,6 @@ impl<G: Layout> Game<G> {
         };
         let has = |f: &Face, k: u64| f.keywords & k != 0;
         match m {
-            M::FlierBlocksOnlyFliers => has(&b, kw::FLYING) && !has(&a, kw::FLYING),
-            M::ReachNeedsFlyingToBlockFlier => {
-                has(&a, kw::FLYING) && has(&b, kw::REACH) && !has(&b, kw::FLYING)
-            }
-            M::IntimidateBlockedByColourOnly => {
-                has(&a, kw::INTIMIDATE) && b.types & ARTIFACT != 0 && b.colours & a.colours == 0
-            }
             M::FearBlockedByArtifactsOnly => {
                 has(&a, kw::FEAR) && b.colours & BLACK != 0 && b.types & ARTIFACT == 0
             }

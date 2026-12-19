@@ -231,12 +231,6 @@ impl ScenarioProgram {
             row.statics.extend(st);
             p.parts.extend(parts);
             p.part_filters.extend(filters);
-            if let Some((st, part)) = face::landwalk_always(&d.face, i, row.statics.len(), mutation)
-                .map_err(|e| (i, e))?
-            {
-                p.parts.insert(st.routine, part);
-                row.statics.push(st);
-            }
             p.effects.extend(effects::parts(d, i, mutation));
             if p.names.insert(d.name.clone(), i).is_some() {
                 return Err((i, format!("a second def of {:?}", d.name)));

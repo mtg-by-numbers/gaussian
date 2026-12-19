@@ -141,6 +141,15 @@ fn trample_over_pw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> bool {
     use gx_view::chars::{self, ch_flag};
     use gx_view::derive::Buffer;
+    // Engine points (CR 702.19e, 702.19f): wrong, trample over planeswalkers
+    // read as plain trample, or plain trample read as trample over
+    // planeswalkers.
+    if gx_state::mutant::on("trample-over-pw-is-plain") {
+        return false;
+    }
+    if gx_state::mutant::on("plain-trample-overflows") {
+        return true;
+    }
     let prog = cx.env.derive.prog;
     let si = usize::from(u.obj.slot);
     let Some(s) = cx.g.regions().slots.get(si).copied() else {

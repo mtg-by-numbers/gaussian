@@ -307,7 +307,9 @@ fn printed<
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
     if ((spell.timing == Timing::Sorcery && !battle_at_instant(printed.types))
         || kindred_is_sorcery(printed.types))
-        && (printed.keywords & gx_view::chars::kw::FLASH == 0 || flash_needs_empty_stack(cx))
+        && (printed.keywords & gx_view::chars::kw::FLASH == 0
+            || flash_needs_empty_stack(cx)
+            || flash_main_only(cx))
         && !memo.sorcery_ok(cx, seat, (card, face))?
         && !(CASTING && flash_for::listed(cx, (card, face), spell, &mut ff))
     {
@@ -400,6 +402,17 @@ fn kindred_is_sorcery(types: u16) -> bool {
 #[inline(always)]
 fn battle_at_instant(types: u16) -> bool {
     gx_state::mutant::on("battle-cast-at-instant-speed") && types & (1 << 1) != 0
+}
+
+/// Engine point `flash-main-phases-only` (CR 702.8a): wrong, a card with
+/// flash keeps its quick timing only in a main phase.
+#[inline(always)]
+fn flash_main_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    use crate::control::step::id;
+    gx_state::mutant::on("flash-main-phases-only")
+        && !matches!(cx.g.regions().turn_plan.step_no, id::MAIN1 | id::MAIN2)
 }
 
 /// Engine point `flash-needs-empty-stack` (CR 702.8a): wrong, a card with flash

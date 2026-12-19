@@ -358,6 +358,21 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
     Ok(())
 }
 
+/// Engine point (CR 702.1d): wrong, a filter's keyword test reads only the
+/// printed face's keywords, so a granted keyword does not match. Debug
+/// builds only.
+#[cold]
+fn printed_keywords_only(prog: &dyn Program, e: &ChEntry, sig: u128) -> u128 {
+    let face = copy_val::face(e.copy);
+    let printed = if face & copy_val::PROFILE != 0 {
+        0
+    } else {
+        prog.face(copy_val::card(e.copy), face).keywords
+    };
+    let mask = ((1u128 << 48) - 1) << pf::sig::KEYWORDS;
+    sig & !mask | (u128::from(printed) << pf::sig::KEYWORDS) & mask
+}
+
 /// The filter candidate of entry `e`, the object `obj` (an `ObjRef` as
 /// u32): its subtype cells are filled only when `f` tests a subtype, and its
 /// commander flag only when `f` tests it (CR 903.3). A live object passes
@@ -385,6 +400,9 @@ pub fn candidate(
         }
     }
     land_types_hide_others(&mut sig);
+    if gx_state::mutant::on("keyword-filter-printed-only") {
+        sig = printed_keywords_only(prog, e, sig);
+    }
     Candidate {
         sig,
         power: e.power,

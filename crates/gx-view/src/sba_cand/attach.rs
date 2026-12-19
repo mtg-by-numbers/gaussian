@@ -158,9 +158,12 @@ fn host_fits_face(
     if chars::protection(he) & chars::PROTECTION_CHOSEN != 0 {
         chars::chosen::set_cx(&mut cx, chosen);
     }
-    // Engine point (CR 702.16c): wrong, an Aura ignores the host's protection.
+    // Engine points (CR 702.16c, 702.16d): wrong, an Aura or an Equipment
+    // ignores the host's protection.
     let protected = chars::protected_from(prog, spill, he, e, 0, &cx)
-        && !(f.attach == attach::AURA && gx_state::mutant::on("protection-lets-auras-stay"));
+        && !(f.attach == attach::AURA && gx_state::mutant::on("protection-lets-auras-stay"))
+        && !(f.attach == attach::EQUIPMENT
+            && gx_state::mutant::on("protection-lets-equipment-stay"));
     let fits = match f.attach {
         attach::AURA => {
             f.enchant & attach::ENCHANT_PLAYER == 0

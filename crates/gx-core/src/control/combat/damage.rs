@@ -156,10 +156,42 @@ fn snapshot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub(super) fn deals(c: &Combatant, u: &Unit, step: u8) -> bool {
     let snap = c.flags & combat_flag::FS_SNAP != 0;
     if step == FIRST {
-        snap
+        snap || victim_point()
+    } else if snap {
+        (u.any(kw::DOUBLE_STRIKE) && !shadow_point(u))
+            || gx_state::mutant::on("first-strike-deals-again")
+            || lost_double_point(u)
     } else {
-        !snap || u.any(kw::DOUBLE_STRIKE) || gx_state::mutant::on("first-strike-deals-again")
+        !late_first_point(u)
     }
+}
+
+/// Engine point (CR 702.7b, 702.4b): wrong, every creature deals damage in
+/// the first-strike step. Debug builds only.
+#[cold]
+fn victim_point() -> bool {
+    gx_state::mutant::on("first-strike-victim-strikes-back")
+}
+
+/// Engine point (CR 702.4d): wrong, a first striker that gains double strike
+/// deals no damage a second time. Debug builds only.
+#[cold]
+fn shadow_point(u: &Unit) -> bool {
+    gx_state::mutant::on("first-strike-shadows-double-strike") && u.any(kw::FIRST_STRIKE)
+}
+
+/// Engine point (CR 702.4c): wrong, a creature that lost double strike after
+/// the first step deals damage again. Debug builds only.
+#[cold]
+fn lost_double_point(u: &Unit) -> bool {
+    gx_state::mutant::on("lost-double-strike-still-deals") && !u.any(kw::FIRST_STRIKE)
+}
+
+/// Engine point (CR 702.7c): wrong, a creature that gains first strike after
+/// the first step deals no damage in the regular step. Debug builds only.
+#[cold]
+fn late_first_point(u: &Unit) -> bool {
+    gx_state::mutant::on("late-first-strike-deals-nothing") && u.any(kw::FIRST_STRIKE)
 }
 
 /// The step (`FIRST` or `REGULAR`) of the damage frame at `at`.
