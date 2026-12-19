@@ -237,7 +237,9 @@ count (slice 2).
 
 A per-object yes or no that names no object cannot be lifted to a set, so a lowering that would make one
 is refused at compile (slice 3): a `CHOOSE_MAY` inside a `FOR_EACH_OBJ` loop over the candidates, the shape
-#3153 removed from three routines.
+#3153 removed from three routines. The same refusal covers a `FOR_EACH_IN` loop over a set register (#6266),
+except a loop over one object each (a one-card `TAKE_TOP` into the set on every way in, or a body with no
+`NEXT` back to the head) and the single pile pick between two sets (700.3).
 
 ### The single-question view
 

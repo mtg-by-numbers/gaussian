@@ -1,5 +1,7 @@
 //! Compile-time refusal of `CHOOSE_MAY` inside a non-`EVENT_GROUP`
-//! `FOR_EACH_OBJ` loop (Doc 27 Slice 3, #3117, #3153).
+//! `FOR_EACH_OBJ` loop (Doc 27 Slice 3, #3117, #3153), and inside a
+//! `FOR_EACH_IN` loop over more than one object unless it is the single pile
+//! pick (#6266).
 //!
 //! A per-object anonymous yes/no loop over candidate objects cannot be lifted
 //! to a pick list and is refused at compile time. A `FOR_EACH_OBJ` over
@@ -250,6 +252,166 @@ fn for_each_player_with_may_compiles() {
 }
 
 #[test]
+fn choose_may_inside_set_loop_is_refused() {
+    let ops = assemble_text(
+        "FOR_EACH_IN r0, s0, #5\n\
+         CHOOSE_MAY r1, ctx.controller\n\
+         JUMP_IF_NOT r1, #4\n\
+         DESTROY r0\n\
+         NEXT #0\n\
+         RET",
+    )
+    .expect("assembles");
+    assert_eq!(
+        check_routine(&ops, 0, &[]).err().as_deref(),
+        Some(CHOOSE_MAY_IN_OBJ_LOOP)
+    );
+}
+
+#[test]
+fn choose_may_in_set_loop_after_a_many_card_take_is_refused() {
+    let ops = assemble_text(
+        "TAKE_TOP s0, ctx.controller, #3\n\
+         FOR_EACH_IN r0, s0, #6\n\
+         CHOOSE_MAY r1, ctx.controller\n\
+         JUMP_IF_NOT r1, #5\n\
+         DESTROY r0\n\
+         NEXT #1\n\
+         RET",
+    )
+    .expect("assembles");
+    assert_eq!(
+        check_routine(&ops, 0, &[]).err().as_deref(),
+        Some(CHOOSE_MAY_IN_OBJ_LOOP)
+    );
+}
+
+#[test]
+fn choose_may_in_set_loop_after_a_one_card_take_of_another_set_is_refused() {
+    let ops = assemble_text(
+        "TAKE_TOP s1, ctx.controller, #1\n\
+         FOR_EACH_IN r0, s0, #6\n\
+         CHOOSE_MAY r1, ctx.controller\n\
+         JUMP_IF_NOT r1, #5\n\
+         DESTROY r0\n\
+         NEXT #1\n\
+         RET",
+    )
+    .expect("assembles");
+    assert_eq!(
+        check_routine(&ops, 0, &[]).err().as_deref(),
+        Some(CHOOSE_MAY_IN_OBJ_LOOP)
+    );
+}
+
+#[test]
+fn choose_may_in_set_loop_entered_past_its_one_card_take_is_refused() {
+    let ops = assemble_text(
+        "JUMP #2\n\
+         TAKE_TOP s0, ctx.controller, #1\n\
+         FOR_EACH_IN r0, s0, #7\n\
+         CHOOSE_MAY r1, ctx.controller\n\
+         JUMP_IF_NOT r1, #6\n\
+         DESTROY r0\n\
+         NEXT #2\n\
+         RET",
+    )
+    .expect("assembles");
+    assert_eq!(
+        check_routine(&ops, 0, &[]).err().as_deref(),
+        Some(CHOOSE_MAY_IN_OBJ_LOOP)
+    );
+}
+
+#[test]
+fn choose_may_in_per_seat_one_card_set_loop_is_allowed() {
+    // Clash's shape (CR 701.30c): per seat, that seat's one revealed card.
+    let ops = assemble_text(
+        "FOR_EACH_SEAT r0, #0, #8\n\
+         TAKE_TOP s0, r0, #1\n\
+         FOR_EACH_IN r1, s0, #7\n\
+         CHOOSE_MAY r2, r0\n\
+         JUMP_IF_NOT r2, #6\n\
+         SET_ADD s1, r1, #0\n\
+         NEXT #2\n\
+         NEXT #0\n\
+         RET",
+    )
+    .expect("assembles");
+    assert_eq!(check_routine(&ops, 0, &[]), Ok(()));
+}
+
+#[test]
+fn choose_may_in_set_loop_without_a_back_edge_is_allowed() {
+    // Explore's shape (CR 701.44a): the body sees the first object and leaves.
+    let ops = assemble_text(
+        "FOR_EACH_IN r0, s0, #5\n\
+         CHOOSE_MAY r1, ctx.controller\n\
+         JUMP_IF_NOT r1, #5\n\
+         DESTROY r0\n\
+         JUMP #5\n\
+         RET",
+    )
+    .expect("assembles");
+    assert_eq!(check_routine(&ops, 0, &[]), Ok(()));
+}
+
+#[test]
+fn pile_pick_inside_a_set_loop_is_allowed() {
+    // One choice between two piles (CR 700.3): yes keeps them, no swaps them.
+    let ops = assemble_text(
+        "FOR_EACH_IN r0, s0, #9\n\
+         CHOOSE_MAY r1, ctx.controller\n\
+         JUMP_IF r1, #6\n\
+         SET_OP s3, s1, #1\n\
+         SET_OP s1, s2, #1\n\
+         SET_OP s2, s3, #1\n\
+         MOVE_SET s1, #3, #0\n\
+         MOVE_SET s2, #5, #0\n\
+         NEXT #0\n\
+         RET",
+    )
+    .expect("assembles");
+    assert_eq!(check_routine(&ops, 0, &[]), Ok(()));
+}
+
+#[test]
+fn per_object_yes_no_beside_a_pile_pick_in_a_set_loop_is_refused() {
+    let ops = assemble_text(
+        "FOR_EACH_IN r0, s0, #11\n\
+         CHOOSE_MAY r1, ctx.controller\n\
+         JUMP_IF r1, #6\n\
+         SET_OP s3, s1, #1\n\
+         SET_OP s1, s2, #1\n\
+         SET_OP s2, s3, #1\n\
+         MOVE_SET s1, #3, #0\n\
+         CHOOSE_MAY r1, ctx.controller\n\
+         JUMP_IF_NOT r1, #10\n\
+         DESTROY r0\n\
+         NEXT #0\n\
+         RET",
+    )
+    .expect("assembles");
+    assert_eq!(
+        check_routine(&ops, 0, &[]).err().as_deref(),
+        Some(CHOOSE_MAY_IN_OBJ_LOOP)
+    );
+}
+
+#[test]
+fn choose_may_after_a_set_loop_is_allowed() {
+    let ops = assemble_text(
+        "FOR_EACH_IN r0, s0, #3\n\
+         DESTROY r0\n\
+         NEXT #0\n\
+         CHOOSE_MAY r1, ctx.controller\n\
+         RET",
+    )
+    .expect("assembles");
+    assert_eq!(check_routine(&ops, 0, &[]), Ok(()));
+}
+
+#[test]
 fn census_no_choose_may_in_candidate_obj_loop() {
     let Some(dir) = ogram::default_dir() else {
         println!("census: SKIP: {}", ogram::ABSENT);
@@ -258,7 +420,8 @@ fn census_no_choose_may_in_candidate_obj_loop() {
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let run = lower::census_with_tokens_shared(&rel).expect("the faces decode");
     let st = Subtypes::default();
-    let (mut compiled, mut with_both, mut bad) = (0usize, 0usize, Vec::new());
+    let (mut compiled, mut with_both, mut with_set_loop, mut bad) =
+        (0usize, 0usize, 0usize, Vec::new());
     for l in run.cards.iter() {
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
@@ -298,19 +461,26 @@ fn census_no_choose_may_in_candidate_obj_loop() {
                 if let Err(e) = check_routine(ops, adds, words) {
                     bad.push(format!("{}: {e}", l.oracle_id));
                 }
-                if ops.iter().any(|o| o.opcode == Opcode::ChooseMay as u8)
-                    && ops.iter().any(|o| o.opcode == Opcode::ForEachObj as u8)
-                {
-                    with_both += 1;
+                if ops.iter().any(|o| o.opcode == Opcode::ChooseMay as u8) {
+                    if ops.iter().any(|o| o.opcode == Opcode::ForEachObj as u8) {
+                        with_both += 1;
+                    }
+                    if ops.iter().any(|o| o.opcode == Opcode::ForEachIn as u8) {
+                        with_set_loop += 1;
+                    }
                 }
             }
         }
     }
     println!(
-        "census: choose-may-obj-loop compiled {compiled}, routines-with-both {with_both}, violations {}",
+        "census: choose-may-obj-loop compiled {compiled}, routines-with-both {with_both}, \
+         with-set-loop {with_set_loop}, violations {}",
         bad.len()
     );
-    assert!(bad.is_empty(), "CHOOSE_MAY inside candidate FOR_EACH_OBJ: {bad:?}");
+    assert!(
+        bad.is_empty(),
+        "CHOOSE_MAY inside a candidate FOR_EACH_OBJ or a set FOR_EACH_IN: {bad:?}"
+    );
     assert!(compiled > 0, "expected compiled pool cards");
     assert!(
         with_both > 0,
