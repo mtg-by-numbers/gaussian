@@ -9,10 +9,10 @@ group! {
     /// indestructible one stays and is not counted (wrong, CR 701.21a).
     SacrificeAllAsDestroy,
     /// A total read of what a destroy destroyed is captured before the move, so
-    /// a member the destroy spared is added (wrong, CR 608.2c, 701.8a).
+    /// a member the destroy spared is added (wrong, CR 608.2h, 701.8a).
     DestroyedSumBeforeMove,
     /// A count of what a move moved reads an empty set, as when the move kept
-    /// no set (wrong, CR 608.2c).
+    /// no set (wrong, CR 608.2h).
     MovedCountReadsEmpty,
     /// A count of moved objects tests only who controlled them, not their card
     /// types or whether they were tokens (wrong, CR 608.2h).
@@ -30,8 +30,8 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped: CR ids and the scenario stems each must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SacrificeAllAsDestroy, &["701.21a"], &[SACRIFICE_ALL]),
-    (M::DestroyedSumBeforeMove, &["608.2c"], &[DESTROYED_SUM]),
-    (M::MovedCountReadsEmpty, &["608.2c"], &[EXILE_COUNT]),
+    (M::DestroyedSumBeforeMove, &["608.2h"], &[DESTROYED_SUM]),
+    (M::MovedCountReadsEmpty, &["608.2h"], &[EXILE_COUNT]),
     (M::MovedBeforeFilterIgnored, &["608.2h"], &[NONTOKEN, NONARTIFACT]),
 ];
 

@@ -6,8 +6,8 @@
 # indestructible and stays; the creature (mana value 4) and the enchantment
 # (mana value 3) are destroyed, so the token is 7/7, not 10/10.
 scenario a-real-destroy-totals-the-mana-value-of-only-what-it-destroyed
-cites 608.2c 608.2h
-source cr-rule 608.2c
+cites 608.2h
+source cr-rule 608.2h
 seats 4
 format commander
 tag multiplayer destroy token oracle indestructible
@@ -18,7 +18,7 @@ def "Bright Hymn" oracle e3886fe8-9b76-4613-8891-4ec74657c087
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
 def "Quick Jolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
-def "Second Sight" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+def "Vantorre Glimpse" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
 
 [setup]
 life p1 40
@@ -35,7 +35,7 @@ card p3 battlefield "Bright Hymn" as @hymn
 card p1 graveyard "Moss Bear" as @g1
 card p1 graveyard "Pale Field" as @g2
 card p1 graveyard "Quick Jolt" as @g3
-card p1 graveyard "Second Sight" as @g4
+card p1 graveyard "Vantorre Glimpse" as @g4
 card p1 library "Chalk Flat" x 10
 card p2 library "Chalk Flat" x 10
 card p3 library "Ember Crag" x 10

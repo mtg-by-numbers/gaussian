@@ -4,8 +4,8 @@
 # puts X +1/+1 counters on it. Four creatures of three seats are exiled, so the
 # new token gets four counters (the token it just made is not what it counts).
 scenario a-real-exile-sweep-puts-a-counter-per-exiled-creature-on-the-new-token
-cites 608.2c 400.7j
-source cr-rule 608.2c
+cites 608.2h 400.7j
+source cr-rule 608.2h
 seats 4
 format commander
 tag multiplayer exile token counters oracle

@@ -5,12 +5,12 @@
 # creature stays. Its controller gets two tokens, not three: the token creature
 # was a token as it last existed.
 scenario a-real-destroy-sweep-counts-only-the-nontoken-creatures
-cites 608.2h 608.2c
+cites 608.2h
 source cr-rule 608.2h
 seats 4
 format commander
 tag multiplayer destroy token oracle lki
-def "Blood Tithe" oracle 75f5d372-4ff9-430c-8302-72472439e0d2
+def "Quillmarrow Levy" oracle 75f5d372-4ff9-430c-8302-72472439e0d2
 def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
 def "Spark Runner" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
@@ -33,7 +33,7 @@ card p1 library "Chalk Flat" x 10
 card p2 library "Chalk Flat" x 10
 card p3 library "Ember Crag" x 10
 card p4 library "Tide Shoal" x 10
-card p1 hand "Blood Tithe" as @tithe
+card p1 hand "Quillmarrow Levy" as @tithe
 await @t1 "Treasure"
 mana p1 {5}{B}{B}
 turn p1 main1 number 3

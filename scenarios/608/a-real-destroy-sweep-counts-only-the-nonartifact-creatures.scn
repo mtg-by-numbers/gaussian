@@ -5,7 +5,7 @@
 # an indestructible artifact creature stays. Its controller gets two tokens,
 # not three.
 scenario a-real-destroy-sweep-counts-only-the-nonartifact-creatures
-cites 608.2h 608.2c
+cites 608.2h
 source cr-rule 608.2h
 seats 4
 format commander

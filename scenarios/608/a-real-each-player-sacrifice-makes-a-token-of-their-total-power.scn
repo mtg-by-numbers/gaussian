@@ -6,7 +6,7 @@
 # and p3's a 2/2; p4 has no creature. The token is 8/8, not 7/7 (the counter
 # read after the move) and not one creature's power alone.
 scenario a-real-each-player-sacrifice-makes-a-token-of-their-total-power
-cites 608.2h 608.2c
+cites 608.2h
 source cr-rule 608.2h
 seats 4
 format commander

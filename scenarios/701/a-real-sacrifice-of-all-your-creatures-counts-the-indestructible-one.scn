@@ -6,7 +6,7 @@
 # graveyard: three creatures are sacrificed and p1 gets three tokens. p2's own
 # creature stays.
 scenario a-real-sacrifice-of-all-your-creatures-counts-the-indestructible-one
-cites 701.21a 608.2c
+cites 701.21a
 source cr-rule 701.21a
 seats 4
 format commander
