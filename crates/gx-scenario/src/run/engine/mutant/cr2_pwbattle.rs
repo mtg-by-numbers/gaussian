@@ -11,7 +11,7 @@ use gx_state::event::emit::{protector_of, with_protector};
 use gx_state::event::{Event, EventKind};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::{Face, Program, attach};
+use gx_view::ce::part::{Face, Program};
 use gx_view::derive::Buffer;
 use gx_view::sba_cand::counter;
 use std::any::Any;
@@ -42,10 +42,6 @@ group! {
     /// A new protector is written beside the old one instead of replacing it:
     /// the first protector stays (CR 310.9f).
     ProtectorKeptOldest,
-    /// A battle is cast at instant speed (CR 310.1).
-    BattlesAtInstantSpeed,
-    /// A battle reads as an Equipment: it stays attached to its host (CR 310.10).
-    BattleStaysAttached,
     /// Defense counters vanish from a battle the moment they are put there:
     /// its defense is not its counters (CR 310.4c, 122.1g).
     DefenseNotCounters,
@@ -58,15 +54,11 @@ group! {
     NoDefenseEntry,
     /// A planeswalker spell resolves as an instant does: to the graveyard (CR 306.2).
     PlaneswalkerSpellFizzles,
-    /// A battle spell resolves as an instant does: to the graveyard (CR 310.2).
-    BattleSpellFizzles,
     /// Every battle's protector is cleared to none after each action
     /// (CR 310.9, 310.9a, 310.11, 704.5x, 704.5y).
     ProtectorCleared,
     /// Every battle's protector is forced to its controller (proves CR 310.12a only).
     ProtectorIsController,
-    /// The Siege subtype is ignored (CR 310.7, 310.12, 310.12a, 310.12b, 704.5v).
-    SiegeNotSiege,
     /// A def's `enters-with` counters are left off its entry (CR 614.1c, 122.6).
     EnterCountersIgnored,
     /// An `enters-with ... x` amount reads 0, not the spell's X (CR 107.3m).
@@ -106,23 +98,16 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ProtectorMoved, &["310.9b", "310.9c"]),
     (M::ProtectorCannotBlock, &["310.9d"]),
     (M::ProtectorKeptOldest, &["310.9f"]),
-    (M::BattlesAtInstantSpeed, &["310.1"]),
-    (M::BattleStaysAttached, &["310.10"]),
     (M::DefenseNotCounters, &["310.4c", "122.1g"]),
     (M::LoyaltyNotCounters, &["306.5c", "122.1e"]),
     (M::NoLoyaltyEntry, &["209.1", "306.5", "306.5b"]),
     (M::NoDefenseEntry, &["210.1", "310.4", "310.4b"]),
     (M::PlaneswalkerSpellFizzles, &["306.2"]),
-    (M::BattleSpellFizzles, &["310.2"]),
     (
         M::ProtectorCleared,
         &["310.9", "310.9a", "310.11", "704.5x", "704.5y"],
     ),
     (M::ProtectorIsController, &["310.12a"]),
-    (
-        M::SiegeNotSiege,
-        &["310.7", "310.12", "310.12a", "310.12b", "704.5v"],
-    ),
     (M::SiegeBackFaceUncastable, &["310.12b"]),
     (M::EnterXIgnored, &["107.3m"]),
     (M::EnterTappedIgnored, &["614.1d"]),
@@ -174,18 +159,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 ];
 
 impl Hooks for M {
-    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
         match self {
             M::NoBattleType => face.types &= !BATTLE,
-            M::BattlesAtInstantSpeed if face.types & BATTLE != 0 => *timing = Timing::Instant,
-            M::BattleStaysAttached if face.types & BATTLE != 0 => {
-                face.types &= !BATTLE;
-                face.attach = attach::EQUIPMENT;
-            }
             M::PlaneswalkerSpellFizzles if face.types & PLANESWALKER != 0 => {
-                face.types = INSTANT;
-            }
-            M::BattleSpellFizzles if face.types & BATTLE != 0 => {
                 face.types = INSTANT;
             }
             _ => {}

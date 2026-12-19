@@ -172,8 +172,6 @@ pub struct ScenarioProgram {
     has: Has,
     /// Under `CloakNoWard`, face-down profile 1 reads as the plain 2/2 without ward.
     no_cloak_ward: bool,
-    /// Under `SiegeNotSiege`, the Siege subtype id reads as 0 (CR 310.12a).
-    no_siege: bool,
     no_subtype_kinds: bool,  // `SubtypeKindsUnread` (CR 205.3d)
     no_hand_abilities: bool, // `CyclingHandIgnored` (CR 702.29a)
     no_ward_life: bool,      // `WardLifeFree` (CR 702.21a, 119.4)
@@ -197,7 +195,6 @@ impl ScenarioProgram {
     pub fn new(defs: &[&Def], mutation: Mutation) -> Result<Self, (usize, String)> {
         let mut p = Self {
             no_cloak_ward: mutation == Mutation::Cr2Tokens(mutant::cr2_tokens::M::CloakNoWard),
-            no_siege: mutation == Mutation::Cr2Pwbattle(mutant::cr2_pwbattle::M::SiegeNotSiege),
             no_subtype_kinds: mutation == Mutation::SubtypeKindsUnread,
             no_hand_abilities: mutation
                 == Mutation::Cr2Keywords(mutant::cr2_keywords::M::CyclingHandIgnored),
@@ -437,11 +434,7 @@ impl Program for ScenarioProgram {
         self.basic_lands
     }
     fn siege_subtype(&self) -> u16 {
-        if self.no_siege {
-            0
-        } else {
-            self.ids.get("Siege").unwrap_or(0)
-        }
+        self.ids.get("Siege").unwrap_or(0)
     }
     fn role_subtype(&self) -> u16 {
         self.ids.get("Role").unwrap_or(0)

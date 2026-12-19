@@ -266,6 +266,7 @@ fn printed<
     let printed = prog.face(card, face);
     if !CASTING
         && printed.sorcery_timed
+        && !battle_at_instant(printed.types)
         && !legend::is_legendary_spell(printed.types, printed.supertypes)
         && memo.sorcery_shut(cx, seat)
     {
@@ -304,7 +305,8 @@ fn printed<
     // CR 601.3c: a card's own flash-for permission prices its surcharge in.
     let mut ff = None;
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
-    if (spell.timing == Timing::Sorcery || kindred_is_sorcery(printed.types))
+    if ((spell.timing == Timing::Sorcery && !battle_at_instant(printed.types))
+        || kindred_is_sorcery(printed.types))
         && (printed.keywords & gx_view::chars::kw::FLASH == 0 || flash_needs_empty_stack(cx))
         && !memo.sorcery_ok(cx, seat, (card, face))?
         && !(CASTING && flash_for::listed(cx, (card, face), spell, &mut ff))
@@ -391,6 +393,13 @@ fn land_and_more(types: u16) -> bool {
 #[inline(always)]
 fn kindred_is_sorcery(types: u16) -> bool {
     gx_state::mutant::on("kindred-cast-as-sorcery") && types & (1 << 7) != 0
+}
+
+/// Engine point `battle-cast-at-instant-speed` (CR 310.1): wrong, a battle card
+/// is cast at instant speed.
+#[inline(always)]
+fn battle_at_instant(types: u16) -> bool {
+    gx_state::mutant::on("battle-cast-at-instant-speed") && types & (1 << 1) != 0
 }
 
 /// Engine point `flash-needs-empty-stack` (CR 702.8a): wrong, a card with flash

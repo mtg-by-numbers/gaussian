@@ -55,7 +55,7 @@ pub(super) fn bits(
     }
     // The face its copiable values name (CR 707.2, 613.2a; a face-down
     // profile has no attachment kind, 708.2a): the entry in hand.
-    let face = chars::face_of(prog, e.copy);
+    let mut face = chars::face_of(prog, e.copy);
     let kind = face.attach;
     if unattached {
         return if kind == attach::AURA {
@@ -65,7 +65,13 @@ pub(super) fn bits(
         };
     }
     // CR 704.5p: a battle or creature attached to anything, or an object
-    // that is no attachment, becomes unattached.
+    // that is no attachment, becomes unattached. Engine point
+    // `battle-stays-attached` (CR 310.10): wrong, a battle is an Equipment.
+    let battle_stays = types & BATTLE != 0 && gx_state::mutant::on("battle-stays-attached");
+    if battle_stays {
+        face.attach = attach::EQUIPMENT;
+    }
+    let kind = face.attach;
     let creature_aura = kind == attach::AURA && gx_state::mutant::on("aura-creature-enchants");
     if kind == attach::EQUIPMENT
         && types & ty::CREATURE != 0
@@ -73,7 +79,9 @@ pub(super) fn bits(
     {
         return 0;
     }
-    if (types & (ty::CREATURE | BATTLE) != 0 && !creature_aura) || kind == attach::NONE {
+    if (types & (ty::CREATURE | BATTLE) != 0 && !creature_aura && !battle_stays)
+        || kind == attach::NONE
+    {
         return 1 << obj::UNATTACHABLE;
     }
     if let Some(seat) = host_seat(s.attached) {
