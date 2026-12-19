@@ -22,10 +22,14 @@
 //! [`Pending`](crate::view::Pending)) allocate nothing and produce
 //! bit-identical features for every field carried by `rows/2`.
 
+mod cardlib;
 mod obs;
 mod view;
 
-pub use obs::{encode_obs_v3, encode_obs_v3_edges, expand_objs_cardlib_obs};
+pub use cardlib::{expand_objs_cardlib_obs_keyed, expand_objs_cardlib_view_fallback};
+pub use obs::{
+    encode_obs_v3, encode_obs_v3_edges, encode_obs_v3_edges_keyed, expand_objs_cardlib_obs,
+};
 pub use view::{
     encode_view_v3, encode_view_v3_edges, encode_view_v3_with, encode_view_v3_with_edges,
     encode_view_v3_with_edges_keys, expand_objs_cardlib_view, write_view_card_keys,

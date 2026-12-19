@@ -210,28 +210,7 @@ pub fn expand_objs_cardlib_view(
     facts: Option<&CardFacts>,
     objs_buf: &mut [u8],
 ) {
-    let dim_in = OBJ3_DIM;
-    let dim_out = super::OBJ3_CARDLIB_DIM;
-    let mut cards = [0u16; MAX_OBJECTS as usize];
-    v.for_each_v3_slot(objs, |i, _place, s, known, _ch, _attached| {
-        if known && i < cards.len() {
-            cards[i] = s.card;
-        }
-    });
-    for i in (0..objs).rev() {
-        let src0 = i * dim_in;
-        let dst0 = i * dim_out;
-        objs_buf.copy_within(src0..src0 + dim_in, dst0);
-        let tail = &mut objs_buf[dst0 + dim_in..dst0 + dim_out];
-        let card = cards[i];
-        if card != 0
-            && let Some(vec) = facts.and_then(|f| f.card_vec(card))
-        {
-            tail.copy_from_slice(vec);
-        } else {
-            tail.fill(0);
-        }
-    }
+    super::cardlib::expand_objs_cardlib_view_fallback(v, objs, facts, None, objs_buf);
 }
 
 /// Writes each listed object's `rows/4` stable card key (`v.facts().key(card)`,
@@ -303,12 +282,21 @@ pub fn encode_view_v3_with_edges_keys(
     let has_edges = edges.is_some();
     let counts = LiveCounts::collect(v, seats, objs, edges.as_deref_mut());
     let mut cache = (n_opts > 0).then(LiveObjCache::new);
+    let key_facts = v.facts().or_else(|| p.and_then(|p| p.facts)).or(facts);
     let sink = ObjSink {
         cache: cache.as_mut(),
         obj_attached: edges.map(|e| &mut e.obj_attached[..objs]),
         obj_keys: keys.as_deref_mut().map(|k| &mut k.obj_keys[..objs]),
     };
-    let any_attached = write_live_objects(v, objs, facts, &counts, &mut summary, sink, out);
+    let any_attached = write_live_objects(
+        v,
+        objs,
+        (facts, key_facts),
+        &counts,
+        &mut summary,
+        sink,
+        out,
+    );
     summary.compute_ranks(seats);
 
     for (r, f) in seat_f.iter().enumerate().take(seats) {
@@ -319,13 +307,8 @@ pub fn encode_view_v3_with_edges_keys(
 
     if let (Some(p), Some(opts), Some(cache)) = (p, opts_iter, cache.as_ref()) {
         let ok = keys.and_then(|k| {
-            (!k.opt_keys.is_empty()).then(|| {
-                (
-                    &mut k.opt_keys[..n_opts],
-                    &k.obj_keys[..objs],
-                    v.facts().or(p.facts),
-                )
-            })
+            (!k.opt_keys.is_empty())
+                .then(|| (&mut k.opt_keys[..n_opts], &k.obj_keys[..objs], key_facts))
         });
         write_live_options(p, &opts, (seats, objs), (cache, &summary), facts, ok, out);
     }
@@ -405,13 +388,13 @@ fn bump_attachments(v: &SeatView<'_>, objs: usize, att: Option<&[u16]>, objects:
 fn write_live_objects(
     v: &SeatView<'_>,
     objs: usize,
-    facts: Option<&CardFacts>,
+    (facts, key_facts): (Option<&CardFacts>, Option<&CardFacts>),
     counts: &LiveCounts,
     summary: &mut SeatSummary,
     mut sink: ObjSink<'_>,
     out: &mut OutV3<'_>,
 ) -> bool {
-    let kf = sink.obj_keys.as_ref().and_then(|_| v.facts());
+    let kf = sink.obj_keys.as_ref().and(key_facts);
     let mut any_attached = false;
     v.for_each_v3_slot(objs, |i, place, s, known, ch, attached| {
         let card = if known {

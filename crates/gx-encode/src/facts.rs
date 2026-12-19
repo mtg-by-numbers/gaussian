@@ -265,8 +265,8 @@ impl FaceFacts {
 
 mod cardlib;
 
-use cardlib::global_cardlib;
-pub use cardlib::{CARDLIB_DIM, CardLib};
+use cardlib::CardLibRef;
+pub use cardlib::{CARDLIB_DIM, CardLib, global_cardlib_checked};
 
 /// Every card face's facts, built once (`CardFacts::build`) and read-only
 /// afterwards; a policy may share one table among its bots.
@@ -281,9 +281,13 @@ pub struct CardFacts {
     /// Each card's [`card_key`] by card id (index 0 unused); empty when the
     /// program's owner gave none ([`CardFacts::with_keys`]).
     keys: Vec<i32>,
+    /// Sorted `(card_key, card_id)` index for `O(log N)` lookup ([`CardFacts::get_by_key`]).
+    key_index: Vec<(i32, u16)>,
     /// Per-card frozen library vector indexed by card id (index 0 zeros),
     /// populated by [`CardFacts::with_cardlib`] or `GX_CARDLIB` in [`CardFacts::with_keys`].
     cardlib: Vec<[u8; CARDLIB_DIM]>,
+    /// Optional shared/static full [`CardLib`] for `rows/4` key lookups (zero copy).
+    cardlib_table: Option<CardLibRef>,
     /// Frozen card library basis hash (`0` when absent).
     cardlib_hash: u64,
 }
@@ -303,19 +307,9 @@ pub fn card_key(oracle_id: &str) -> i32 {
 
 impl CardFacts {
     /// Gives each card its key: `keys[i]` is card `i + 1`'s ([`card_key`]).
-    /// Refused unless there is one for each card and none is below 1.
-    pub fn with_keys(mut self, keys: &[i32]) -> Result<CardFacts, &'static str> {
-        if keys.len() != usize::from(self.cards()) {
-            return Err("card keys: not one for each card of the program");
-        }
-        if keys.iter().any(|&k| k < 1) {
-            return Err("card keys: a key below 1");
-        }
-        self.keys = core::iter::once(0).chain(keys.iter().copied()).collect();
-        if let Some(lib) = global_cardlib() {
-            self = self.with_cardlib(lib);
-        }
-        Ok(self)
+    /// Refused unless there is one for each card, none is below 1, and all are unique.
+    pub fn with_keys(self, keys: &[i32]) -> Result<CardFacts, &'static str> {
+        self.attach_keys(keys, false)
     }
 
     /// Whether the cards have keys.
@@ -347,7 +341,9 @@ impl CardFacts {
             rows,
             index,
             keys: Vec::new(),
+            key_index: Vec::new(),
             cardlib: Vec::new(),
+            cardlib_table: None,
             cardlib_hash: 0,
         }
     }
