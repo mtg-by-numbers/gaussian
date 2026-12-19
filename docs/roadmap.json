@@ -104,7 +104,7 @@
           "start": "2026-12-19",
           "end": "2026-12-19",
           "state": "planned",
-          "measure": "0 of 174 compared games identical",
+          "measure": "0 of 174 compared games identical (a run from before 2026-12-04; not re-measured since)",
           "measure_source": "the cross-engine run on main at 605f78fbd; parity.py output is not published",
           "after": [
             "M1",
@@ -191,7 +191,7 @@
           "start": "2026-11-29T22:16",
           "end": "2026-12-19",
           "state": "active",
-          "measure": "0 of 174 compared games identical (earlier run); on main at 605f78fbd, four substituted decks, forced canonical minimum payment, 1000 seeds: 191 of 1000 identical under the canon-fixed policy (171 of 1000 before the XE-M2, XE-A3 and XE-A4 work), 15 of 1000 under canon-heuristic, 3 of 1000 under canon-random; 0 excluded, 0 stalls (a hand run, not standing)",
+          "measure": "0 of 174 compared games identical (earlier run); on main at 605f78fbd, four substituted decks, forced canonical minimum payment, 1000 seeds: 191 of 1000 identical under the canon-fixed policy (171 of 1000 before the XE-M2, XE-A3 and XE-A4 work), 15 of 1000 under canon-heuristic, 3 of 1000 under canon-random; 0 excluded, 0 stalls (a hand run, not standing; not re-measured since 2026-12-08)",
           "measure_source": "the cross-engine run on main at 605f78fbd; parity.py output is not published",
           "after": [],
           "gate": "none",

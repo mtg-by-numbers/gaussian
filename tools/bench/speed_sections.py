@@ -64,6 +64,10 @@ def _dirac_value(row):
     return row["callgrind"] if row.get("callgrind") is not None else row.get("perf")
 
 
+# the Commander decision row sets gaussian's decks, counter and unit against dirac's (see the fold below the chart)
+UNLIKE = " (not like for like: other decks, counter and unit)"
+
+
 def commander_section(rows, ref, image, chart, ratio_words, desc, num):
     """Markdown lines of the Commander section; [] when the decision row is not measured."""
     g = _inst(rows, DECISION)
@@ -71,7 +75,7 @@ def commander_section(rows, ref, image, chart, ratio_words, desc, num):
         return []
     d = _dirac_value(dirac_pod(ref))
     out = ["## What does a four-seat Commander game cost?", ""]
-    vs = ratio_words(g, [("dirac", d)]) if d is not None else ""
+    vs = ratio_words(g, [("dirac", d)]) + UNLIKE if d is not None else ""
     verdict = f"**gaussian plays one Commander decision, four seats, in {num(g)} instructions"
     out += [verdict + (f": {vs}." if vs else ".") + "**", ""]
     out += chart("One Commander decision, four seats", ["gaussian", OWN_POD], [g, d]) + [""]
@@ -95,7 +99,7 @@ def tiles_items(rows, v, vs, dpg, ref, ratio_words, short_num, num):
     g = _inst(rows, DECISION)
     d = _dirac_value(dirac_pod(ref))
     cmdr = (f"{g:,.0f}" if g is not None else WAITING,
-            ratio_words(g, [("dirac", d)]) if g is not None and d is not None else "")
+            ratio_words(g, [("dirac", d)]) + UNLIKE if g is not None and d is not None else "")
     sim = _inst(rows, SIM)
     whole = _inst(rows, WHOLE)
     return [

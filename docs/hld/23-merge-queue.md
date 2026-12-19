@@ -115,8 +115,7 @@ Nothing below is how a change lands now.
 | Where | What it holds | State |
 |---|---|---|
 | `.github/workflows/gate.yml` | a `merge_group` trigger, and the plan, solo and base steps for a merge group | the ruleset `main: merge queue` is `disabled`, so no merge group is created |
-| `.github/workflows/culprit.yml` | the report on a failed merge-group run | has no merge group to read |
-| `.github/workflows/autorebase.yml`, `autorebase-event.yml` | re-arming auto-merge and labelling a pull request the queue removed | acts on queue events that no longer happen |
+| `.github/workflows/culprit.yml`, `autorebase.yml`, `autorebase-event.yml` | the report on a failed merge-group run; re-arming auto-merge | removed; no longer in `.github/workflows/` |
 | `.mergify.yml` | the batched queue's rules, scoped to the lab branch `queue-lab` | never widened to main |
 | `ops/queue/`, `tools/ci/queue.sh`, `queue_stats.py`, `solo.py`, `group_base.py` | the rulesets, runbook tools and measures | kept for the record |
 | ruleset `queue-lab` | active on the lab branch only | |
@@ -251,7 +250,7 @@ Unused since the queue is off: `QUEUE_ENGINE` (`batch` makes `verdict.py` post `
 batch commit; unset means a pull request run also posts `gate`) and `GX_SOLO_WAIT` (seconds a
 mixed merge group waited per attempt, 0 to 210; default 180). `tools/ci/solo.py` made a pipeline
 change that touches `.github/**`, `tools/ci/**` or `tools/gate.sh` wait to land alone, and
-`culprit.yml` (`tools/ci/culprit.py`) reported a failed merge-group run.
+`culprit.yml` (`tools/ci/culprit.py`, both since removed) reported a failed merge-group run.
 
 ## Earlier design (not in use)
 

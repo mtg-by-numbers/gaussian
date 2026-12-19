@@ -92,7 +92,7 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 | Parity | Cross-engine proof and ledger | `docs/hld/spec/parity-latest.json`, the standing lockstep run's summary (`tools/xengine/parity/summary.py`) |
 | Census | Lowering: next families | the census floors (`crates/gx-compile/tests/census.counts`) |
 | Bench drift | Speed passes | `docs/hld/spec/bench-baseline.json`, gated rows |
-| Four-seat no-stall | M1: four-seat Commander games | `runs/evidence-nostall.toml` over the play runner (its summary line) |
+| Four-seat no-stall | M1: four-seat Commander games | `runs/evidence-nostall.toml` over the play runner (its summary line); the games run substituted id lists with stand-ins for cards that do not compile |
 
 </details>
 
@@ -100,30 +100,30 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
-| 2026-12-18 | `9d3102d` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,372 compiled | +0.00% worst, 0 of 15 over 2%, measured at `def5b64` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-17 | `8e06f8a` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,367 compiled | -0.48% worst, 0 of 15 over 2%, measured at `1e47eb9` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-16 | `8df0685` | 1,874 of 3,330 (56.3%) | 7 of 7 (100.0%) | not yet measured | 22,361 compiled | -2.90% worst, 0 of 15 over 2%, measured at `b81472a` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-15 | `6922f88` | 1,783 of 3,330 (53.5%) | 10 of 10 (100.0%) | not yet measured | 21,095 compiled | -3.83% worst, 0 of 15 over 2%, measured at `7c79c91` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-14 | `855cb3f` | 1,724 of 3,330 (51.8%) | 10 of 11 (90.9%) | not yet measured | 20,385 compiled | +0.85% worst, 0 of 15 over 2%, measured at `cafe925` | 1,600 of 1,600 no stall (100.0%); 0 capped |
+| 2026-12-18 | `9d3102d` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,372 compiled | +0.00% worst, 0 of 15 over 2%, measured at `def5b64` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-17 | `8e06f8a` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,367 compiled | -0.48% worst, 0 of 15 over 2%, measured at `1e47eb9` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-16 | `8df0685` | 1,874 of 3,330 (56.3%) | 7 of 7 (100.0%) | not yet measured | 22,361 compiled | -2.90% worst, 0 of 15 over 2%, measured at `b81472a` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-15 | `6922f88` | 1,783 of 3,330 (53.5%) | 10 of 10 (100.0%) | not yet measured | 21,095 compiled | -3.83% worst, 0 of 15 over 2%, measured at `7c79c91` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-14 | `855cb3f` | 1,724 of 3,330 (51.8%) | 10 of 11 (90.9%) | not yet measured | 20,385 compiled | +0.85% worst, 0 of 15 over 2%, measured at `cafe925` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
 
 <details>
 <summary>Every day: 13 rows</summary>
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
-| 2026-12-18 | `9d3102d` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,372 compiled | +0.00% worst, 0 of 15 over 2%, measured at `def5b64` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-17 | `8e06f8a` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,367 compiled | -0.48% worst, 0 of 15 over 2%, measured at `1e47eb9` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-16 | `8df0685` | 1,874 of 3,330 (56.3%) | 7 of 7 (100.0%) | not yet measured | 22,361 compiled | -2.90% worst, 0 of 15 over 2%, measured at `b81472a` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-15 | `6922f88` | 1,783 of 3,330 (53.5%) | 10 of 10 (100.0%) | not yet measured | 21,095 compiled | -3.83% worst, 0 of 15 over 2%, measured at `7c79c91` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-14 | `855cb3f` | 1,724 of 3,330 (51.8%) | 10 of 11 (90.9%) | not yet measured | 20,385 compiled | +0.85% worst, 0 of 15 over 2%, measured at `cafe925` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-13 | `37fec23` | 1,685 of 3,330 (50.6%) | 5 of 6 (83.3%) | not yet measured | 19,643 compiled | -5.96% worst, 0 of 15 over 2%, measured at `fe19b97` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-12 | `b717f8b` | 1,299 of 3,329 (39.0%) | 10 of 16 (62.5%) | not yet measured | 17,733 compiled | -0.10% worst, 0 of 15 over 2%, measured at `f66c99f` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-11 | `db8d220` | 1,224 of 3,329 (36.8%) | 10 of 19 (52.6%) | not yet measured | 17,713 compiled | +0.81% worst, 0 of 15 over 2%, measured at `6fcca7e` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-10 | `f90a825` | 1,211 of 3,329 (36.4%) | not yet measured | not yet measured | 16,636 compiled | -0.01% worst, 0 of 15 over 2%, measured at `ab770c4` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-09 | `d5f5fea` | 1,208 of 3,329 (36.3%) | 9 of 16 (56.2%) | not yet measured | 16,617 compiled | -1.82% worst, 0 of 15 over 2%, measured at `fa63720` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-08 | `a734e70` | 1,206 of 3,329 (36.2%) | 22 of 30 (73.3%) | not yet measured | 16,501 compiled | -2.31% worst, 0 of 15 over 2%, measured at `4d46a6f` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-07 | `2ea9d84` | 1,548 of 3,329 (46.5%) | 16 of 18 (88.9%) | not yet measured | 15,701 compiled | +1.36% worst, 0 of 15 over 2%, measured at `6eae72b` | 1,600 of 1,600 no stall (100.0%); 0 capped |
-| 2026-12-06 | `cd433f0` | 1,529 of 3,329 (45.9%) | 18 of 21 (85.7%) | not yet measured | 15,176 compiled | -6.89% worst, 2 of 15 over 2%, measured at `8a6fad5` | 1,600 of 1,600 no stall (100.0%); 0 capped |
+| 2026-12-18 | `9d3102d` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,372 compiled | +0.00% worst, 0 of 15 over 2%, measured at `def5b64` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-17 | `8e06f8a` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,367 compiled | -0.48% worst, 0 of 15 over 2%, measured at `1e47eb9` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-16 | `8df0685` | 1,874 of 3,330 (56.3%) | 7 of 7 (100.0%) | not yet measured | 22,361 compiled | -2.90% worst, 0 of 15 over 2%, measured at `b81472a` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-15 | `6922f88` | 1,783 of 3,330 (53.5%) | 10 of 10 (100.0%) | not yet measured | 21,095 compiled | -3.83% worst, 0 of 15 over 2%, measured at `7c79c91` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-14 | `855cb3f` | 1,724 of 3,330 (51.8%) | 10 of 11 (90.9%) | not yet measured | 20,385 compiled | +0.85% worst, 0 of 15 over 2%, measured at `cafe925` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-13 | `37fec23` | 1,685 of 3,330 (50.6%) | 5 of 6 (83.3%) | not yet measured | 19,643 compiled | -5.96% worst, 0 of 15 over 2%, measured at `fe19b97` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-12 | `b717f8b` | 1,299 of 3,329 (39.0%) | 10 of 16 (62.5%) | not yet measured | 17,733 compiled | -0.10% worst, 0 of 15 over 2%, measured at `f66c99f` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-11 | `db8d220` | 1,224 of 3,329 (36.8%) | 10 of 19 (52.6%) | not yet measured | 17,713 compiled | +0.81% worst, 0 of 15 over 2%, measured at `6fcca7e` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-10 | `f90a825` | 1,211 of 3,329 (36.4%) | not yet measured | not yet measured | 16,636 compiled | -0.01% worst, 0 of 15 over 2%, measured at `ab770c4` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-09 | `d5f5fea` | 1,208 of 3,329 (36.3%) | 9 of 16 (56.2%) | not yet measured | 16,617 compiled | -1.82% worst, 0 of 15 over 2%, measured at `fa63720` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-08 | `a734e70` | 1,206 of 3,329 (36.2%) | 22 of 30 (73.3%) | not yet measured | 16,501 compiled | -2.31% worst, 0 of 15 over 2%, measured at `4d46a6f` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-07 | `2ea9d84` | 1,548 of 3,329 (46.5%) | 16 of 18 (88.9%) | not yet measured | 15,701 compiled | +1.36% worst, 0 of 15 over 2%, measured at `6eae72b` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-06 | `cd433f0` | 1,529 of 3,329 (45.9%) | 18 of 21 (85.7%) | not yet measured | 15,176 compiled | -6.89% worst, 2 of 15 over 2%, measured at `8a6fad5` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
 
 </details>
 
@@ -173,7 +173,7 @@ blob** is what a confirmed divergence is reduced to ([State blob](hld/12-state-b
 | state blob: canonical order, codec, diff by facet, redaction to a seat (`gx-blob`) | built |
 | replay of a game from its start and its log, with a chain hash (`gx-log`) | built |
 | canonical decisions and the parity trace (`gx-oracle`: `canon`, `trace`), the comparator and its classes (`tools/xengine/parity`) | built |
-| one-command lockstep run against the sister engine on a fixed corpus (`lockstep.py`, #3443) | in review; measured below |
+| one-command lockstep run against the sister engine on a fixed corpus (`lockstep.py`, #3443) | built; its number is the 2026-12-08 table below, and the standing run has not published a row since |
 | the standing run that publishes the corpus number every day | planned |
 | a driver for the two Java reference engines (window lowering to their followers) | planned |
 | the third-party Rust engine's adapter | not compiling at that engine's current API; fixes planned |
@@ -184,7 +184,7 @@ blob** is what a confirmed divergence is reduced to ([State blob](hld/12-state-b
 
 ### Agreement today
 
-Identical games over the corpus's games, gaussian leading (2026-12-08, corpus `pairs15-120`: fifteen
+Identical games over the corpus's games, gaussian leading (one run dated 2026-12-08, the newest committed; not re-measured since, so the evidence report above reads "not yet measured"; corpus `pairs15-120`: fifteen
 two-seat deck pairs, 8 seeds each). Excluded games count against the number.
 
 | Partner | `canon-fixed` | `canon-heuristic` | `canon-random` |

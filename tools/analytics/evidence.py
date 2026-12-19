@@ -92,7 +92,7 @@ SOURCES = {
     "parity": "`docs/hld/spec/parity-latest.json`, the standing lockstep run's summary (`tools/xengine/parity/summary.py`)",
     "census": "the census floors (`crates/gx-compile/tests/census.counts`)",
     "bench": "`docs/hld/spec/bench-baseline.json`, gated rows",
-    "four_seat": "`runs/evidence-nostall.toml` over the play runner (its summary line)",
+    "four_seat": "`runs/evidence-nostall.toml` over the play runner (its summary line); the games run substituted id lists with stand-ins for cards that do not compile",
 }
 TITLES = {
     "ledger": "Ledger coverage",
@@ -360,7 +360,7 @@ def cell(name, r):
     if name == "census":
         return f"{v['compiled']:,} compiled"
     if name == "four_seat":
-        return f"{v['games'] - v['stalled']:,} of {v['games']:,} no stall ({pct(v['games'] - v['stalled'], v['games'])}); {v['deccap']:,} capped"
+        return f"{v['games'] - v['stalled']:,} of {v['games']:,} no stall ({pct(v['games'] - v['stalled'], v['games'])}); {v['deccap']:,} capped; stand-in lists"
     if name == "bench":
         d = v.get("drift_pct") or {}
         if not d:
