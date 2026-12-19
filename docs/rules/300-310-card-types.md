@@ -148,7 +148,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 309.5a | Venture: move to the next room | `gx-core::exec` venture op, choice when the room branches | `op` | follows; gx partial: along one arrow with no choice, and a choice among two or more (`scenarios/701/a-venture-along-a-single-arrow-asks-nothing.scn`) |
 | 309.5b | Venture at the bottom: start a new dungeon | `gx-core::exec` venture op | `op` | follows; gx partial: from the bottom room a new dungeon starts (`scenarios/701/a-venture-from-the-bottom-room-starts-a-new-dungeon.scn`) |
 | 309.6 | A completed dungeon is removed (a state-based action) | `gx-core::control::sba` (704.5t) | `check` | follows; gx follows |
-| 309.7 | Completing a dungeon | `gx-state::event` `ZoneMove` of the dungeon out of the game, and the seat fact `DUNGEONS_DONE` | `event` | follows; gx follows |
+| 309.7 | Completing a dungeon | `gx-state::event` `ZoneMove` of the dungeon out of the game, and the seat fact `DUNGEONS_DONE`; read by `gx-ir` `Expr::DungeonsCompleted` (`GET #DUNGEONS_DONE`; engine point `DungeonsDoneReadsZero`), the test that the controller has completed a dungeon being `Compare(DungeonsCompleted(you), Ge, 1)` | `event` | follows; gx follows (`scenarios/309/a-completed-dungeon-is-read-by-the-seats-completed-count.scn`); the static-condition reading and the trigger on completing a dungeon are open (#3495 part 5) |
 | 310 | Group title | none | `definition` | none |
 | 310.1 | Battles: sorcery-speed cast | `gx-view::cast_cand` timing | `check` | follows; gx follows |
 | 310.2 | Battle spells resolve onto the battlefield | `gx-core::control::resolve` | `frame` | follows; gx follows |

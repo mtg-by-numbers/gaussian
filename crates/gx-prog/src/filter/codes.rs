@@ -115,13 +115,16 @@ pub mod prop {
     /// 303.4, 701.3a): "each opponent attacking that player". A seat with none,
     /// or an ability whose source is attached to no player, reads 0.
     pub const ATTACKS_ENCHANTED: u8 = 35;
+    /// How many dungeons the seat has completed this game (CR 309.7, 701.49c),
+    /// the seat fact `DUNGEONS_DONE`; the operand is a seat.
+    pub const DUNGEONS_DONE: u8 = 36;
     /// Flag bit in `GET`'s operand high byte (`c >> 8`): read the member's
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).
     pub const MOVED_LKI: u8 = 0x80;
     /// The properties whose operand is a seat, read by `GET` from the seat's
     /// own fields or the game's header (`gx-core::exec::each`).
-    pub const SEAT_PROPS: [u8; 9] = [
+    pub const SEAT_PROPS: [u8; 10] = [
         LIFE,
         MONARCH,
         ATTACKED_THIS_TURN,
@@ -131,6 +134,7 @@ pub mod prop {
         CMDR_CASTS,
         DAY_NIGHT,
         SPELLS_PREV_MAX,
+        DUNGEONS_DONE,
     ];
 }
 

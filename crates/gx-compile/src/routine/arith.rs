@@ -17,6 +17,7 @@
 //! | `SpellsLastTurnMax` | `GET v, ctx.controller, #SPELLS_PREV_MAX`: the most spells one player cast in the turn before | 603.4, 601.2i |
 //! | `PartySize(p)` | `GET v, seat, #PARTY`: the most creatures filling distinct roles among Cleric, Rogue, Warrior and Wizard, 0 to 4 | 700.8a, 700.8b, 700.8c |
 //! | `LowestLife` | `GET acc, ctx.controller, #LIFE`, `FOR_EACH_SEAT s, #all, #end`, `GET v, s, #LIFE`, `MIN acc, acc, v`, `NEXT` (a seat that left is not visited) | 119.1, 800.4a |
+//! | `DungeonsCompleted(p)` | `GET v, seat, #DUNGEONS_DONE`: the dungeons the seat has completed | 309.7, 701.49c |
 //! | `OpponentsWithMore(m)` | the opponents' loop of `routine::players::opponent_more`, adding 1 for each with more of `m` than the controller | 603.4 |
 //! | `OpponentsWithFewer(m)` | the same loop with the comparison turned round: adding 1 for each with fewer | 603.4 |
 //! | `Sum(p, Moved(k))` | the register effect `k`'s sacrifice read `p` into before its move (`routine::sacrifice`) | 608.2c, 608.2h |
@@ -139,6 +140,7 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         Expr::PlayerCounters(k, p) => super::counter::read_player_counters(*k, p, t),
         Expr::Distinct(s, p) => distinct(*p, s, c, t),
         Expr::PartySize(p) => seat_read(p, prop::PARTY, t),
+        Expr::DungeonsCompleted(p) => seat_read(p, prop::DUNGEONS_DONE, t),
         // CR 508.6, 500.4: the opponents the player attacked this turn.
         Expr::OpponentsAttacked(p) => super::m1p::history::opponents_attacked(p, c, t),
         Expr::LowestLife => lowest_life(t),
