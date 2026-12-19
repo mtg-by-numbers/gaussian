@@ -13,10 +13,10 @@ def "Gen Relic" artifact
 {{def}}
 
 [setup]
-card p1 hand "Gen Pick" as @pick
+card {{active}} hand "Gen Pick" as @pick
 {{setup}}
-turn p1 main1
-priority p1
+turn {{active}} main1
+priority {{active}}
 
 [actions]
 {{cast}}{{steps}}

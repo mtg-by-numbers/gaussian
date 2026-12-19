@@ -459,13 +459,18 @@ fn the_pick_formula_agrees_with_hand_worked_values() {
 
 #[test]
 fn the_pick_bounds_family_is_the_same_twice_and_within_the_cap() {
-    let a = picks::cases();
-    assert_eq!(a, picks::cases());
-    assert!(a.len() > 150 && a.len() <= expand::CAP, "{} cases", a.len());
+    let a = all_pick_cases();
+    assert_eq!(a, all_pick_cases());
+    assert!(a.len() > 300 && a.len() <= expand::CAP, "{} cases", a.len());
     let mut names: Vec<&str> = a.iter().map(|c| c.name.as_str()).collect();
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), a.len(), "a name is used twice");
+}
+
+/// Every `pick-bounds` case: permanent picks, hand discards and each-player picks.
+fn all_pick_cases() -> Vec<Case> {
+    picks::all()
 }
 
 /// The cases the engine fails on a rule fact: none since a cast skips a target place whose only
@@ -474,7 +479,7 @@ const PICK_FINDINGS: &[&str] = &[];
 
 #[test]
 fn every_pick_bounds_case_passes_but_the_known_findings() {
-    let cases = picks::cases();
+    let cases = all_pick_cases();
     let verdicts = gx_scenario::template::run_cases(&cases, &pin(), Mutation::None);
     for (c, v) in cases.iter().zip(&verdicts) {
         if PICK_FINDINGS.contains(&c.name.as_str()) {
@@ -490,12 +495,29 @@ fn each_pick_bounds_wrong_engine_fails_an_expected_fact() {
     let spec = SPECS.iter().find(|s| s.name == "pick-bounds").expect("spec");
     assert_eq!(spec.wrong.len(), 4);
     let cases: Vec<Case> =
-        picks::cases().into_iter().filter(|c| !PICK_FINDINGS.contains(&c.name.as_str())).collect();
+        all_pick_cases().into_iter().filter(|c| !PICK_FINDINGS.contains(&c.name.as_str())).collect();
     for &wrong in spec.wrong {
         let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
         let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
         eprintln!("pick-bounds under {wrong:?}: {found} of {} cases fail a fact", cases.len());
         assert!(found > 0, "{wrong:?}: every case still passes");
+    }
+}
+
+#[test]
+fn the_hand_and_each_player_families_are_hit_by_the_wrong_engines() {
+    let cases = all_pick_cases();
+    let kills = |wrong, tag: &str| {
+        let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
+        let hit = |c: &Case, v: &Verdict| c.name.contains(tag) && matches!(v, Verdict::Finding(_));
+        cases.iter().zip(&verdicts).filter(|(c, v)| hit(c, v)).count()
+    };
+    // A discard picks as a permanent does: both list-shape wrong engines show on a hand.
+    for wrong in [Mutation::PickOfferedAgain, Mutation::PickDoneEarly] {
+        assert!(kills(wrong, "-hand-") > 0, "{wrong:?}: no hand case fails");
+    }
+    for wrong in [Mutation::PickOfferedAgain, Mutation::PickDoneEarly, Mutation::UpToDoneNotOffered] {
+        eprintln!("each-player under {wrong:?}: {} cases fail a fact", kills(wrong, "-each-"));
     }
 }
 
