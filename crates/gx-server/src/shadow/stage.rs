@@ -34,7 +34,7 @@ use crate::sbagent::msg::{
     Candidate, Choose, ChosenRec, ObjRec, Observation, PermanentRec, Player,
 };
 use crate::shadow::prog::{stack_ability_routine, subtypes_for};
-use crate::shadow::redeal::{BeliefStageStats, plan_legacy_redeal, plan_seat_redeal};
+use crate::shadow::redeal::{BeliefStageStats, PlannedCard, plan_legacy_redeal, plan_seat_redeal};
 use crate::shadow::{ShadowProgram, ShadowSession, build_facts_with_cardlib};
 
 const TYPES: &str = "artifact battle conspiracy creature dungeon enchantment instant kindred land phenomenon plane planeswalker scheme sorcery vanguard";
@@ -80,6 +80,7 @@ impl StagedState {
 
 struct Stager<'a> {
     sess: &'a ShadowSession,
+    viewer: u8,
     buf: Box<(n4::Store, n4::Derived, Scratch)>,
     prog: ShadowProgram,
     dyn_stubs: bool,
@@ -94,7 +95,7 @@ struct Stager<'a> {
 }
 
 impl<'a> Stager<'a> {
-    fn new(sess: &'a ShadowSession, seed: u64) -> Self {
+    fn new(sess: &'a ShadowSession, viewer: u8, seed: u64) -> Self {
         let mut buf = Box::new((n4::Store::EMPTY, n4::Derived::ZERO, Scratch::ZERO));
         buf.0.set_rng(&Xoshiro256::from_seed(seed));
         let r = buf.0.regions();
@@ -106,6 +107,7 @@ impl<'a> Stager<'a> {
         }
         Self {
             sess,
+            viewer,
             buf,
             prog: (*sess.prog).clone(),
             dyn_stubs: false,
@@ -131,6 +133,9 @@ impl<'a> Stager<'a> {
         .ok_or("no_free_slot")?;
         let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create);
         self.emit(ev.with_b(u32::from(card) | (u32::from(ow) << 24)))
+    }
+    fn mark_known_to_viewer(&mut self, obj: ObjRef) {
+        self.buf.0.regions().slots[usize::from(obj.slot)].known |= 1u8 << self.viewer;
     }
     fn bind(&mut self, id: &str, obj: ObjRef) {
         if !id.is_empty() {
@@ -196,6 +201,10 @@ impl<'a> Stager<'a> {
                     z
                 };
                 if let Ok(obj) = self.create(ow as u8, zn, card) {
+                    if z == zone::hand(s) && rec.card_name.as_deref().is_some_and(|n| !n.is_empty())
+                    {
+                        self.mark_known_to_viewer(obj);
+                    }
                     self.bind(&rec.object_id, obj);
                     if !rec.is_token {
                         *self.vis[ow].entry(card).or_default() += 1;
@@ -393,7 +402,7 @@ impl<'a> Stager<'a> {
         }
     }
     fn redeal_hidden(&mut self, obs: &Observation, seed: u64) {
-        let viewer = seat_idx(&obs.viewer);
+        let viewer = usize::from(self.viewer);
         for p in &obs.players {
             let s = seat_idx(&p.seat);
             let plan = if self.sess.belief_redeal {
@@ -412,12 +421,15 @@ impl<'a> Stager<'a> {
             self.materialize_zone(s as u8, zone::library(s), plan.library);
         }
     }
-    fn materialize_zone(&mut self, s: u8, z: u8, cards: Vec<(u16, Option<&str>)>) {
-        for (cid, oid) in cards {
-            if let Ok(obj) = self.create(s, z, cid)
-                && let Some(id) = oid
-            {
-                self.bind(id, obj);
+    fn materialize_zone(&mut self, s: u8, z: u8, cards: Vec<PlannedCard<'_>>) {
+        for pc in cards {
+            if let Ok(obj) = self.create(s, z, pc.card) {
+                if pc.known_to_viewer {
+                    self.mark_known_to_viewer(obj);
+                }
+                if let Some(id) = pc.object_id {
+                    self.bind(id, obj);
+                }
             }
         }
     }
@@ -442,7 +454,8 @@ fn stage_inner(
     step: bool,
 ) -> Result<StagedState, String> {
     let obs = &req.decision.observation;
-    let mut st = Stager::new(sess, seed);
+    let viewer = seat_idx(&obs.viewer) as u8;
+    let mut st = Stager::new(sess, viewer, seed);
     for p in &obs.players {
         st.stage_player(p);
     }

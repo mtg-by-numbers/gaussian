@@ -28,11 +28,29 @@ struct KnownAcc<'a> {
     unpinned_lib: Vec<CardEntry<'a>>,
 }
 
+/// One planned hidden-zone card ready for [`crate::shadow::stage`] materialization.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlannedCard<'a> {
+    pub card: u16,
+    pub object_id: Option<&'a str>,
+    pub known_to_viewer: bool,
+}
+
+impl PlannedCard<'_> {
+    const fn hidden(card: u16) -> Self {
+        Self {
+            card,
+            object_id: None,
+            known_to_viewer: false,
+        }
+    }
+}
+
 /// Planned hidden-zone contents for one seat after redeal conditioning.
 #[derive(Clone, Debug, Default)]
 pub struct SeatRedealPlan<'a> {
-    pub hand: Vec<CardEntry<'a>>,
-    pub library: Vec<CardEntry<'a>>,
+    pub hand: Vec<PlannedCard<'a>>,
+    pub library: Vec<PlannedCard<'a>>,
 }
 
 /// Legacy uniform hidden-zone redeal (bit-identical baseline when `belief_redeal == false`).
@@ -54,6 +72,7 @@ pub fn plan_legacy_redeal<'a>(
             *v = v.saturating_sub(u);
         }
     }
+    let lib_need = p.library_count as usize;
     let (mut kh, mut kl) = (Vec::new(), Vec::new());
     for k in obs.known.iter().filter(|k| seat_of(&k.owner_seat, 0) == s) {
         let cid = sess
@@ -61,9 +80,22 @@ pub fn plan_legacy_redeal<'a>(
             .unwrap_or(sess.unknown_card);
         dec_rem(&mut rem, cid);
         if k.zone == "hand" {
-            kh.push((cid, k.object_id.as_deref()));
+            kh.push(PlannedCard {
+                card: cid,
+                object_id: k.object_id.as_deref(),
+                known_to_viewer: true,
+            });
         } else if k.zone == "library" {
-            kl.push((cid, k.object_id.as_deref()));
+            let at = kl.len();
+            kl.push(PlannedCard {
+                card: cid,
+                object_id: k.object_id.as_deref(),
+                known_to_viewer: resolve_lib_pos(
+                    k.position_from_top,
+                    k.position_from_bottom,
+                    lib_need,
+                ) == Some(at),
+            });
         }
     }
     let mut pool: Vec<u16> = rem
@@ -79,13 +111,12 @@ pub fn plan_legacy_redeal<'a>(
         let need = p.hand_count as usize;
         hand.extend(kh.into_iter().take(need));
         while hand.len() < need {
-            hand.push((it.next().unwrap_or(fb), None));
+            hand.push(PlannedCard::hidden(it.next().unwrap_or(fb)));
         }
     }
-    let lib_need = p.library_count as usize;
-    let mut library: Vec<CardEntry<'a>> = kl.into_iter().take(lib_need).collect();
+    let mut library: Vec<PlannedCard<'a>> = kl.into_iter().take(lib_need).collect();
     while library.len() < lib_need {
-        library.push((it.next().unwrap_or(fb), None));
+        library.push(PlannedCard::hidden(it.next().unwrap_or(fb)));
     }
     SeatRedealPlan { hand, library }
 }
@@ -267,24 +298,32 @@ fn build_hand_plan<'a>(
     mut kh: Vec<CardEntry<'a>>,
     pool: &mut Vec<u16>,
     rng: &mut u64,
-) -> Vec<CardEntry<'a>> {
+) -> Vec<PlannedCard<'a>> {
     if hand_need == 0 {
         return Vec::new();
     }
     kh.truncate(hand_need);
-    let unk = hand_need.saturating_sub(kh.len());
+    let mut out: Vec<PlannedCard<'a>> = kh
+        .into_iter()
+        .map(|(card, object_id)| PlannedCard {
+            card,
+            object_id,
+            known_to_viewer: true,
+        })
+        .collect();
+    let unk = hand_need.saturating_sub(out.len());
     if unk == 0 {
-        return kh;
+        return out;
     }
     shuffle(pool, rng);
     let take = unk.min(pool.len());
-    for cid in pool.drain(..take) {
-        kh.push((cid, None));
+    for card in pool.drain(..take) {
+        out.push(PlannedCard::hidden(card));
     }
-    while kh.len() < hand_need {
-        kh.push((fb, None));
+    while out.len() < hand_need {
+        out.push(PlannedCard::hidden(fb));
     }
-    kh
+    out
 }
 
 fn build_library_plan<'a>(
@@ -294,11 +333,15 @@ fn build_library_plan<'a>(
     unpinned_lib: Vec<CardEntry<'a>>,
     pool: Vec<u16>,
     rng: &mut u64,
-) -> Vec<CardEntry<'a>> {
-    let mut slots: Vec<Option<CardEntry<'a>>> = vec![None; lib_need];
-    for (idx, entry) in pinned_lib {
+) -> Vec<PlannedCard<'a>> {
+    let mut slots: Vec<Option<PlannedCard<'a>>> = vec![None; lib_need];
+    for (idx, (card, object_id)) in pinned_lib {
         if idx < lib_need {
-            slots[idx] = Some(entry);
+            slots[idx] = Some(PlannedCard {
+                card,
+                object_id,
+                known_to_viewer: true,
+            });
         }
     }
     if !unpinned_lib.is_empty() {
@@ -308,14 +351,18 @@ fn build_library_plan<'a>(
             .filter_map(|(i, v)| v.is_none().then_some(i))
             .collect();
         shuffle_usize(&mut free, rng);
-        for (entry, idx) in unpinned_lib.into_iter().zip(free) {
-            slots[idx] = Some(entry);
+        for ((card, object_id), idx) in unpinned_lib.into_iter().zip(free) {
+            slots[idx] = Some(PlannedCard {
+                card,
+                object_id,
+                known_to_viewer: false,
+            });
         }
     }
     let mut it = pool.into_iter();
     slots
         .into_iter()
-        .map(|s| s.unwrap_or_else(|| (it.next().unwrap_or(fb), None)))
+        .map(|s| s.unwrap_or_else(|| PlannedCard::hidden(it.next().unwrap_or(fb))))
         .collect()
 }
 
