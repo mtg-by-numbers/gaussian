@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Headroom report: the tracked .rs files near the line cap (#2739). Report only.
+"""Headroom report: the tracked .rs files near the 750-line warning (#2739). Report only.
 
     python3 tools/static/headroom.py [--cap N] [--margin N] [--json]
 
 Lists every tracked .rs file within MARGIN lines of CAP, and every file over it, longest
 first, one line each `<lines> <path> (<room> left)` (`<over> over` past the cap), then one
-summary line. It always exits 0: ratchet.py warns on files over 750 lines and enforces
-function-level limits instead. The default cap is the one
+summary line. It always exits 0: file length is a warning, never a block (owner decision
+2026-12-19, D-SIZE-1219); ratchet.py warns on files over 750 lines and enforces function-level
+limits, and hotspots.py names the files to split. The default cap is the one
 tools/orch/preflight.sh reads (GX_SOFT_CAP's default), the 750 CONTRIBUTING.md states.
 """
 import argparse

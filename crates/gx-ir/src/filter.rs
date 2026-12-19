@@ -484,6 +484,11 @@ pub enum Filter {
     /// 115.9b): read where a cost is set, after targets are chosen (CR 601.2f).
     /// Only a cost modifier's spell filter lowers it, as the whole filter.
     HasTargetMatching(Box<Filter>),
+    // SIGN: #5159 list 098, appended
+    /// The card was put into the graveyard it is in this turn (CR 400.7, 404.1,
+    /// 500.4): from the battlefield or from a library (`Some`), or from any other
+    /// zone (`None`). A token or a copy is not a card (CR 111.7, 707.10).
+    ArrivedThisTurn(Option<Zone>),
 }
 
 /// The permanents whose colours a [`Filter::SharesColourAmong`] reads.

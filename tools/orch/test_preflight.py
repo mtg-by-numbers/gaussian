@@ -89,7 +89,7 @@ class PreflightTests(unittest.TestCase):
         os.makedirs(os.path.join(repo, "tools", "lib"), exist_ok=True)
         shutil.copy2(os.path.join(ROOT, "tools", "lib", "jobs.sh"), os.path.join(repo, "tools", "lib", "jobs.sh"))
         os.makedirs(os.path.join(repo, "tools", "orch"), exist_ok=True)
-        for name in ("lib.sh", "preflight.sh"):
+        for name in ("lib.sh", "preflight.sh", "prsize.py"):
             shutil.copy2(os.path.join(ORCH, name), os.path.join(repo, "tools", "orch", name))
         write_file(os.path.join(repo, "crates", "a", "src", "lib.rs"), "pub fn base() -> u32 { 1 }\n")
         write_file(os.path.join(repo, "crates", "a", "src", "big.rs"), lines_text(751, "big"))
@@ -145,14 +145,24 @@ class PreflightTests(unittest.TestCase):
         # Real index and working tree remain untouched (no staged diff).
         self.assertEqual(self.git(self.wt, "diff", "--cached", "--name-only").strip(), "")
 
-    def test_cap_grow_fails_over_750(self):
-        # Grow an already-over-750 file uncommitted.
+    def test_cap_grow_over_750_only_warns(self):
+        # Grow an already-over-750 file uncommitted: a warning, never a failure (D-SIZE-1219).
         write_file(os.path.join(self.wt, "crates", "a", "src", "big.rs"), lines_text(755, "big"))
         r = self.run_preflight()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("preflight: cap        WARN", r.stdout)
+        self.assertIn("crates/a/src/big.rs (755 lines, was 751", r.stdout)
+
+    def test_size_fails_over_1000_production_lines_only(self):
+        # 1,001 lines in a tests/ file count nothing; 1,001 in src/ fail the size step.
+        write_file(os.path.join(self.wt, "crates", "a", "tests", "t.rs"), lines_text(1001, "t"))
+        r = self.run_preflight()
+        self.assertIn("preflight: size       PASS", r.stdout)
+        write_file(os.path.join(self.wt, "crates", "a", "src", "new.rs"), lines_text(1001, "new"))
+        r = self.run_preflight()
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("preflight: cap        FAIL", r.stdout)
-        self.assertIn("crates/a/src/big.rs", r.stdout)
-        self.assertIn("755 lines", r.stdout)
+        self.assertIn("preflight: size       FAIL", r.stdout)
+        self.assertIn("1001 production .rs lines", r.stdout)
 
     def test_cap_warn_within_40_and_capped_list(self):
         cap_list = self.run_preflight("--capped")
@@ -164,7 +174,7 @@ class PreflightTests(unittest.TestCase):
         write_file(os.path.join(self.wt, "crates", "a", "src", "near.rs"), lines_text(720, "near"))
         # Also edit big.rs without growing it (751 -> 751): WARN, not FAIL.
         write_file(os.path.join(self.wt, "crates", "a", "src", "big.rs"), lines_text(751, "same"))
-        r = self.run_preflight()
+        r = self.run_preflight(GX_PR_CAP="5000")  # both files rewritten whole: 1,507 production lines
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("preflight: cap        WARN", r.stdout)
         self.assertIn("720 lines", r.stdout)
