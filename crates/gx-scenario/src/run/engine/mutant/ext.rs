@@ -160,7 +160,6 @@ ext_groups! {
     cr_701_ledger::Cr701Ledger,
     cr_7xx_ledger_a::Cr7xxLedgerA,
     cr_4_5_ledger::Cr45Ledger,
-    cr_5xx_ledger_d::Cr5xxLedgerD,
     cr_left_d::CrLeftD,
     cr_4806_own::Cr4806Own,
     cr_701_surveil::Cr701Surveil,
