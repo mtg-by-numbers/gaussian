@@ -177,3 +177,65 @@ fn multidet_distribution_matches_priority_winner_and_q_scale() {
     let expected = dist.iter().max_by_key(key).map(|(&w, _)| w);
     assert_eq!(expected, pick);
 }
+
+#[test]
+fn multidet_nonuniform_root_prior_and_consecutive_hold_world_reuse_pool() {
+    let sess = synth_catalog().build_session(&game_start(), 53);
+    let req_a = priority_req(6, 3, 35);
+    let req_b = priority_req(7, 3, 35);
+    let mut cfg = SearchConfig::default();
+    (cfg.determinizations, cfg.sims, cfg.decision_ms, cfg.min_sims) = (3, 48, 0, 8);
+    cfg.hold_world = true;
+    cfg.tt = true;
+    cfg.fpu = Some(16384);
+    cfg.cand_order = Some(CandOrder::Net);
+    cfg.urgency = Some(4096);
+    cfg.cpuct = Some(49152);
+
+    let mut dec = SearchDecider::new(cfg.clone()).unwrap();
+    let mut fresh = SearchDecider::new(cfg).unwrap();
+    let (mut st, mut st_fresh) = (ShadowStats::default(), ShadowStats::default());
+
+    let favor_wire = |target_wire: u64| {
+        move |s: &mut gx_server::shadow::StagedState,
+              cmap: &gx_server::shadow::map::CandidateMap| {
+            let mut logits = vec![-524_288i32; s.codes.len()];
+            if let Some(&idx) = cmap.wire_to_code.get(&target_wire) {
+                logits[idx] = 524_288;
+            }
+            Some(logits)
+        }
+    };
+
+    // Decision 1: strongly favor wire 12 (cast Sprite) with non-uniform logits + CandOrder::Net.
+    let dist_a = choose_priority_distribution_with_prior(
+        &mut dec,
+        (&sess, &req_a, 901),
+        &mut st,
+        favor_wire(12),
+    )
+    .unwrap();
+    assert!(!dist_a.is_empty());
+    let key = |&(&w, &(v, q, m)): &(&u64, &(u64, i64, u32))| (v, q, m, Reverse(w));
+    assert_eq!(dist_a.iter().max_by_key(key).map(|(&w, _)| w), Some(12));
+
+    // Decision 2 on the same SearchDecider: reuses ReusePool (World, SeatRoot, SnapBufs, Held)
+    // and must match a fresh SearchDecider bit-for-bit on the exact same decision & seed.
+    let dist_b_reused = choose_priority_distribution_with_prior(
+        &mut dec,
+        (&sess, &req_b, 902),
+        &mut st,
+        favor_wire(11),
+    )
+    .unwrap();
+    let dist_b_fresh = choose_priority_distribution_with_prior(
+        &mut fresh,
+        (&sess, &req_b, 902),
+        &mut st_fresh,
+        favor_wire(11),
+    )
+    .unwrap();
+    assert!(!dist_b_reused.is_empty());
+    assert_eq!(dist_b_reused, dist_b_fresh);
+    assert_eq!(dec.stats().determinizations_total, 6);
+}

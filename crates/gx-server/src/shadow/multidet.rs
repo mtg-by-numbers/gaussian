@@ -113,11 +113,11 @@ pub(crate) fn choose_priority(
 ///
 /// Scale of `q_sum_q16`: `gx_search::tree::Outcome::root_q[i]` is the searching seat's
 /// visit-weighted mean edge value in Q16 of `gx_search::sim::leaf::POT` (`65_536` = 1.0 pot
-/// share; `0..=65_536` for standard leaves, and potentially slightly above `65_536` when
-/// `Config::urgency > 0` adds a terminal-win or elimination bonus; FPU reduction is never
-/// included). Each determinization contributes `root_q[i] * root_visits[i]` to `q_sum_q16`
-/// (or `(1, 0)` on a short/unvisited single-wire fallback), so the visit-weighted mean Q16
-/// value across determinizations is `q_sum_q16 / (visits as i64)`.
+/// share; in `[0, 65_536]` for standard leaves, and up to `65_536 + urgency` at `dt = 0`
+/// when `Config::urgency > 0` adds a terminal-win or elimination bonus; FPU reduction is
+/// never included). Each determinization contributes `root_q[i] * root_visits[i]` to
+/// `q_sum_q16` (or `(1, 0)` on a short/unvisited single-wire fallback), so the
+/// visit-weighted mean Q16 value across determinizations is `q_sum_q16 / (visits as i64)`.
 pub fn choose_priority_distribution_with_prior(
     dec: &mut SearchDecider,
     (sess, req, seed): (&ShadowSession, &Choose, u64),

@@ -154,6 +154,7 @@ pub struct SearchDecider {
     spec: Spec,
     leaf_mode: LeafMode,
     reads_keys: bool,
+    pool: tree::ReusePool,
     pub(crate) stats: SearchStats,
     pub(crate) hbot_fallback: HbotDecider,
 }
@@ -166,6 +167,7 @@ impl SearchDecider {
             spec,
             leaf_mode,
             reads_keys,
+            pool: tree::ReusePool::default(),
             stats,
             hbot_fallback,
         })
@@ -201,7 +203,10 @@ impl SearchDecider {
         let facts = facts_for_eval(s, self.reads_keys);
         let eval = self.spec.resolve().with_facts(Arc::clone(&facts));
         let pol = WithFacts::new(Hbot::new(), &facts);
-        let mut t = Box::new(tree::Searcher::with_policy(&s.prog, pol).with_eval(eval));
+        let mut t = Box::new(
+            tree::Searcher::with_policy_pooled(&s.prog, pol, &mut self.pool).with_eval(eval),
+        );
+        t.swap_pool(&mut self.pool);
         if self.cfg.tt {
             t.tt_reserve(sims.saturating_mul(4).clamp(256, 16384));
         }
@@ -221,7 +226,7 @@ impl SearchDecider {
             cfg.cand_order = o;
         }
         if self.cfg.hold_world {
-            (cfg.worlds, cfg.world_seeds, cfg.node_cache) = (1, true, 256);
+            (cfg.worlds, cfg.world_seeds, cfg.node_cache) = (1, true, 255);
         }
         if self.cfg.tt {
             cfg.tt = true;
@@ -235,6 +240,7 @@ impl SearchDecider {
             min_sims: self.cfg.min_sims.min(sims),
         };
         let out = t.run(&root, &SearchCtx { seed }, &cfg, &mut stop);
+        (*t).reclaim_into(&mut self.pool);
         self.stats.sims_total += u64::from(out.sims);
         self.stats.early_stops += u64::from(out.stopped_early);
         self.stats.determinizations_total += 1;
