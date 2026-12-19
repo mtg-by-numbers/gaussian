@@ -78,8 +78,23 @@ pub(crate) fn turn_history_of<B: ?Sized>(
         .map_or(0, |&w| gx_state::facts::turn_history_byte(w))
 }
 
+/// The graveyard arrival code of live slot `si` (`gx_state::facts::ARRIVED`,
+/// CR 400.7, 404.1) in the bits of `Candidate::blocked_by` the
+/// `ARRIVED_THIS_TURN` atom reads; a site that fills `turn_history` ORs it in.
+#[inline]
+pub(crate) fn arrived_of<B: ?Sized>(r: &gx_state::event::emit::Regions<'_, B>, si: usize) -> u8 {
+    r.facts.get(si).map_or(0, |&w| arrived_bits(w))
+}
+
+/// [`arrived_of`] of facts word `w`.
+#[inline]
+const fn arrived_bits(w: u64) -> u8 {
+    (get(w, gx_state::facts::ARRIVED) as u8) << gx_prog::filter::blocked_by::ARRIVED_SHIFT
+}
+
 /// Fills [`Candidate::turn_history`](gx_prog::filter::Candidate::turn_history)
-/// for live slot `si` when `f` reads `needs::DEFENDER`.
+/// and the arrival code ([`arrived_of`]) for live slot `si` when `f` reads
+/// `needs::DEFENDER`.
 #[inline]
 pub(crate) fn fill_turn_history<B: ?Sized>(
     c: &mut gx_prog::filter::Candidate,
@@ -89,6 +104,7 @@ pub(crate) fn fill_turn_history<B: ?Sized>(
 ) {
     if f.reads_defender() {
         c.turn_history = turn_history_of(r, si);
+        c.blocked_by |= arrived_of(r, si);
     }
 }
 
@@ -245,7 +261,9 @@ pub(crate) fn fill_turn_history_obj<G: EmitStore + ?Sized>(
     obj: u32,
 ) {
     if f.reads_defender() {
-        c.turn_history = gx_state::facts::turn_history_byte(of(g, group, obj));
+        let w = of(g, group, obj);
+        c.turn_history = gx_state::facts::turn_history_byte(w);
+        c.blocked_by |= arrived_bits(w);
     }
     if f.reads_attached()
         && c.attached_to == 0
@@ -310,7 +328,7 @@ pub fn clear_turn_history<
     if let Some(start) = first {
         clear_turn_history_slow(cx, start)?;
     }
-    if cx.env.derive.prog.reads_arrivals() {
+    if cx.env.derive.prog.reads_arrivals() && !gx_state::mutant::on("arrivals-never-cleared") {
         clear_arrivals(cx)?;
     }
     Ok(())

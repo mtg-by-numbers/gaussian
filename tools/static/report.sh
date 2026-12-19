@@ -2,7 +2,7 @@
 # Report-only static checks: they print and never fail. Not part of tools/gate.sh;
 # CI runs them in the `report` job (.github/workflows/report.yml), not a required check.
 #
-#   tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|all]   # default: all
+#   tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|hotspots|all]   # default: all
 #
 #   coverage       cargo-llvm-cov over the workspace's tests, lines covered per crate
 #   mutants        cargo-mutants over core crate changes since the merge base with
@@ -12,7 +12,9 @@
 #                  crates/gx-view/src, shard K/N derived from HEAD's committer date
 #                  (N=${MUTANTS_SWEEP_SHARDS:-48}), judged by `gx-scenario --test tests real::`
 #   advisories     cargo-deny's advisory database (needs the network)
-#   headroom       tracked .rs files within 50 lines of the 750-line cap, and those over it
+#   headroom       tracked .rs files within 50 lines of the 750-line warning, and those over it
+#   hotspots       .rs files 40+ merged PRs touched or with 3+ conflicting main merges in 14 days (HOT: split or
+#                  restructure), 20+ or 2+ (WATCH); fetches the window's refs/pull/N/head (D-SIZE-1219)
 #   checkers-build release builds of gx-template, gx-bench and offers (REPORT_NO_BUILD=1 skips it)
 #   relations      `gx-template --relations --out DIR`: every passing scenario with its seats moved round
 #                  and with one irrelevant card added (#4377)
@@ -443,6 +445,11 @@ headroom() {
 	python3 -I tools/static/headroom.py || true
 }
 
+hotspots() {
+	echo "== hotspots [tier: report]"
+	python3 -I tools/static/hotspots.py --ref "$BASE" --fetch || true
+}
+
 [ -n "${REPORT_NO_TOOLS:-}" ] || tools/static/tools.sh report || echo "report: a report tool is missing; its section may fail"
 case "${1:-all}" in
 coverage) coverage ;;
@@ -450,6 +457,7 @@ mutants) mutants ;;
 mutants-sweep) mutants_sweep ;;
 advisories) advisories ;;
 headroom) headroom ;;
+hotspots) hotspots ;;
 checkers-build) checkers_build ;;
 relations) relations ;;
 offers) offers ;;
@@ -467,8 +475,9 @@ all)
 	mutants
 	advisories
 	headroom
+	hotspots
 	;;
-*) echo "usage: tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|checkers|relations|offers|cmdr-check|all]" ;;
+*) echo "usage: tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|hotspots|checkers|relations|offers|cmdr-check|all]" ;;
 esac
 echo "report: done (report-only; never fails)"
 exit 0
