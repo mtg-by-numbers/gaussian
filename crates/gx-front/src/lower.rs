@@ -459,13 +459,13 @@ pub struct SharedRun {
     pub unread: BTreeMap<String, Vec<String>>,
 }
 
-/// [`census_with_tokens`] once per process and release directory: the first
+/// [`census_with_tokens`] once per process, release directory and pool: the first
 /// call walks the pool faces, later calls (concurrent ones wait for it) return
 /// the same run, so a test program holds one census, not one per test.
 pub fn census_with_tokens_shared(rel: &Release) -> Result<Arc<SharedRun>, crate::ogram::Error> {
-    type Memo = Vec<(std::path::PathBuf, Arc<SharedRun>)>;
+    type Memo = Vec<(census::MemoKey, Arc<SharedRun>)>;
     static RUNS: Mutex<Memo> = Mutex::new(Vec::new());
-    let find = || memo_get(&RUNS, rel.dir());
+    let find = || memo_get(&RUNS, rel);
     if let Some(r) = find() {
         return Ok(r);
     }
@@ -474,8 +474,8 @@ pub fn census_with_tokens_shared(rel: &Release) -> Result<Arc<SharedRun>, crate:
         return Ok(r);
     }
     let run = census_with_tokens(rel)?;
-    let cards = memo_get(&MEMO_LOWERED, rel.dir()).unwrap_or_else(|| Arc::new(run.cards));
-    let verdicts = memo_get(&MEMO_VERDICTS, rel.dir()).unwrap_or_else(|| Arc::new(run.verdicts));
+    let cards = memo_get(&MEMO_LOWERED, rel).unwrap_or_else(|| Arc::new(run.cards));
+    let verdicts = memo_get(&MEMO_VERDICTS, rel).unwrap_or_else(|| Arc::new(run.verdicts));
     let shared = Arc::new(SharedRun {
         census: run.census,
         cards,
@@ -483,7 +483,7 @@ pub fn census_with_tokens_shared(rel: &Release) -> Result<Arc<SharedRun>, crate:
         token_faces: run.token_faces,
         unread: run.unread,
     });
-    memo_put(&RUNS, rel.dir(), Arc::clone(&shared));
+    memo_put(&RUNS, rel, Arc::clone(&shared));
     Ok(shared)
 }
 static RUNS_INIT: Mutex<()> = Mutex::new(());
@@ -502,22 +502,22 @@ pub fn verdicts(rel: &Release) -> Result<Verdicts, crate::ogram::Error> {
 /// directory returns the same allocation (a caller that changes its copy clones
 /// it, `Arc::make_mut`).
 pub fn verdicts_shared(rel: &Release) -> Result<Arc<Verdicts>, crate::ogram::Error> {
-    if let Some(v) = memo_get(&MEMO_VERDICTS, rel.dir()) {
+    if let Some(v) = memo_get(&MEMO_VERDICTS, rel) {
         return Ok(v);
     }
     let _guard = MEMO_INIT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(v) = memo_get(&MEMO_VERDICTS, rel.dir()) {
+    if let Some(v) = memo_get(&MEMO_VERDICTS, rel) {
         return Ok(v);
     }
-    if let Ok(bytes) = std::fs::read(verdicts_cache_path(rel.dir()))
+    if let Some(Ok(bytes)) = verdicts_cache_path(rel).map(std::fs::read)
         && let Some(out) = cache::parse_verdicts(&bytes)
     {
         let arc = Arc::new(out);
-        memo_put(&MEMO_VERDICTS, rel.dir(), Arc::clone(&arc));
+        memo_put(&MEMO_VERDICTS, rel, Arc::clone(&arc));
         return Ok(arc);
     }
     let run = census_beside(rel, false)?;
-    Ok(memo_get(&MEMO_VERDICTS, rel.dir()).unwrap_or_else(|| Arc::new(run.verdicts)))
+    Ok(memo_get(&MEMO_VERDICTS, rel).unwrap_or_else(|| Arc::new(run.verdicts)))
 }
 
 /// The lowerable pool cards, from the cache [`census`] writes, else by

@@ -13,30 +13,40 @@ use super::{CensusRun, Lowered, Refusal, Verdicts, cache, faces::judge_card, ind
 use crate::census::{Census, Schema};
 use crate::ogram::{Error, FaceRec, Release};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-type LoweredMemo = Vec<(PathBuf, Arc<Vec<Lowered>>)>;
-type VerdictsMemo = Vec<(PathBuf, Arc<Verdicts>)>;
+/// What a per-directory memo holds a table under: the release directory and
+/// the named pool's digest ([`Release::pool_key`]), so a named pool's
+/// restricted table is never what a run of the rule's pool reads (#6199).
+pub(super) type MemoKey = (PathBuf, Option<String>);
+
+type LoweredMemo = Vec<(MemoKey, Arc<Vec<Lowered>>)>;
+type VerdictsMemo = Vec<(MemoKey, Arc<Verdicts>)>;
 
 pub(super) static MEMO_LOWERED: Mutex<LoweredMemo> = Mutex::new(Vec::new());
 pub(super) static MEMO_VERDICTS: Mutex<VerdictsMemo> = Mutex::new(Vec::new());
 pub(super) static MEMO_INIT: Mutex<()> = Mutex::new(());
 
-pub(super) fn memo_get<T>(memo: &Mutex<Vec<(PathBuf, Arc<T>)>>, dir: &Path) -> Option<Arc<T>> {
+fn is_key(k: &MemoKey, rel: &Release) -> bool {
+    k.0 == rel.dir() && k.1.as_deref() == rel.pool_key()
+}
+
+pub(super) fn memo_get<T>(memo: &Mutex<Vec<(MemoKey, Arc<T>)>>, rel: &Release) -> Option<Arc<T>> {
     memo.lock()
         .unwrap_or_else(|e| e.into_inner())
         .iter()
-        .find(|(d, _)| d == dir)
+        .find(|(k, _)| is_key(k, rel))
         .map(|(_, v)| Arc::clone(v))
 }
 
-pub(super) fn memo_put<T>(memo: &Mutex<Vec<(PathBuf, Arc<T>)>>, dir: &Path, val: Arc<T>) {
+pub(super) fn memo_put<T>(memo: &Mutex<Vec<(MemoKey, Arc<T>)>>, rel: &Release, val: Arc<T>) {
     let mut m = memo.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((_, slot)) = m.iter_mut().find(|(d, _)| d == dir) {
+    if let Some((_, slot)) = m.iter_mut().find(|(k, _)| is_key(k, rel)) {
         *slot = val;
     } else {
-        m.push((dir.to_path_buf(), val));
+        let key = (rel.dir().to_path_buf(), rel.pool_key().map(str::to_owned));
+        m.push((key, val));
     }
 }
 
@@ -55,14 +65,18 @@ pub(super) struct Sink {
 impl Sink {
     /// The names the caches have always had beside the release (routed to
     /// `TEST_TMPDIR` for a read-only runfiles release), never the shared
-    /// census's directory: that one is read only, by design.
-    fn beside(dir: &Path) -> Self {
-        let lowered = cache::beside_lowered_path(dir);
-        Self {
+    /// census's directory: that one is read only, by design. None for a named
+    /// pool: those caches hold the rule's pool only (#6199).
+    fn beside(rel: &Release) -> Option<Self> {
+        if rel.pool_key().is_some() {
+            return None;
+        }
+        let lowered = cache::beside_lowered_path(rel.dir());
+        Some(Self {
             idx: lowered.with_extension("idx"),
             lowered,
-            verdicts: cache::beside_verdicts_path(dir),
-        }
+            verdicts: cache::beside_verdicts_path(rel.dir()),
+        })
     }
 }
 
@@ -163,7 +177,11 @@ fn walk(rel: &Release, schema: &Schema, collect_tokens: bool) -> Result<Walked, 
     Ok((by_card, token_faces))
 }
 
-fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<CensusRun, Error> {
+fn census_inner(
+    rel: &Release,
+    collect_tokens: bool,
+    sink: Option<&Sink>,
+) -> Result<CensusRun, Error> {
     let _one = ONE_PASS.lock().unwrap_or_else(|e| e.into_inner());
     let schema = Schema::new(&rel.schema).ok_or(Error::Pin("schema types"))?;
     // #3536: the full pass (the census test's) keeps every lowered face's
@@ -197,20 +215,23 @@ fn census_inner(rel: &Release, collect_tokens: bool, sink: &Sink) -> Result<Cens
             }
         }
     }
-    let sealed = cache::seal_owned(raw);
-    cache::write_atomic(&sink.lowered, &sealed);
-    index::write_sidecar(&sink.idx, &sealed, &cards);
-    drop(sealed);
-    if let Some(vraw) = cache::format_verdicts(&verdicts) {
-        cache::write_atomic(&sink.verdicts, &cache::seal(&vraw));
+    if let Some(sink) = sink {
+        let sealed = cache::seal_owned(raw);
+        cache::write_atomic(&sink.lowered, &sealed);
+        index::write_sidecar(&sink.idx, &sealed, &cards);
+        drop(sealed);
+        if let Some(vraw) = cache::format_verdicts(&verdicts) {
+            cache::write_atomic(&sink.verdicts, &cache::seal(&vraw));
+        }
     }
-    // A table already held for this directory is the same data (the pass is
-    // deterministic), and holders of it keep it: do not copy a second one in.
-    if memo_get(&MEMO_LOWERED, rel.dir()).is_none() {
-        memo_put(&MEMO_LOWERED, rel.dir(), Arc::new(cards.clone()));
+    // A table already held for this directory and pool is the same data (the
+    // pass is deterministic), and holders of it keep it: do not copy a second
+    // one in.
+    if memo_get(&MEMO_LOWERED, rel).is_none() {
+        memo_put(&MEMO_LOWERED, rel, Arc::new(cards.clone()));
     }
-    if memo_get(&MEMO_VERDICTS, rel.dir()).is_none() {
-        memo_put(&MEMO_VERDICTS, rel.dir(), Arc::new(verdicts.clone()));
+    if memo_get(&MEMO_VERDICTS, rel).is_none() {
+        memo_put(&MEMO_VERDICTS, rel, Arc::new(verdicts.clone()));
     }
     Ok(CensusRun {
         census: c,
@@ -237,15 +258,16 @@ fn unread_of(tally: &crate::fields::Tally, id: &str) -> Vec<String> {
         .collect()
 }
 
-/// One pass writing the beside-the-release caches of `rel`. The writes are
-/// best effort: a release read from a read-only tree (Bazel runfiles) yields
-/// the same cards, just without a cache for the next process.
+/// One pass writing the beside-the-release caches of `rel` (none for a named
+/// pool). The writes are best effort: a release read from a read-only tree
+/// (Bazel runfiles) yields the same cards, just without a cache for the next
+/// process.
 pub(super) fn census_beside(rel: &Release, collect_tokens: bool) -> Result<CensusRun, Error> {
-    census_inner(rel, collect_tokens, &Sink::beside(rel.dir()))
+    census_inner(rel, collect_tokens, Sink::beside(rel).as_ref())
 }
 
 /// One pass writing the three files of `sink` (the shared census, whose
 /// caller checks they landed: [`super::census_out::census_into`]).
 pub(super) fn census_into_sink(rel: &Release, sink: &Sink) -> Result<CensusRun, Error> {
-    census_inner(rel, false, sink)
+    census_inner(rel, false, Some(sink))
 }

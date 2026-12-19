@@ -144,3 +144,105 @@ fn a_named_pool_replaces_the_legality_rule() {
     .expect("faces");
     assert_eq!(seen, one);
 }
+
+/// [`release`] with its manifest rewritten by `edit` and the manifest's sums
+/// line made to match, so only what the manifest names disagrees.
+fn release_with_manifest(name: &str, edit: impl Fn(&str) -> String) -> PathBuf {
+    let d = release(name, ogram::SCHEMA_VERSION);
+    let old = std::fs::read_to_string(d.join("manifest.json")).expect("manifest");
+    let new = edit(&old);
+    assert_ne!(old, new, "the edit changes the manifest");
+    std::fs::write(d.join("manifest.json"), &new).expect("rewrite the manifest");
+    let sums = std::fs::read_to_string(d.join("SHA256SUMS")).expect("sums");
+    let sums = sums.replace(&sha256::hex(old.as_bytes()), &sha256::hex(new.as_bytes()));
+    std::fs::write(d.join("SHA256SUMS"), sums).expect("rewrite the sums");
+    d
+}
+
+#[test]
+fn a_manifest_naming_other_faces_than_the_sums_is_refused() {
+    let faces = sha256::hex(b"invented faces");
+    let d = release_with_manifest("unpinned-named-faces", |m| {
+        m.replace(&faces, &sha256::hex(b"other faces"))
+    });
+    assert!(matches!(refused(&d), Error::Pin("manifest faces sha256")));
+}
+
+#[test]
+fn a_manifest_naming_another_source_than_the_sums_is_refused() {
+    let source = sha256::hex(b"invented source");
+    let d = release_with_manifest("unpinned-named-source", |m| {
+        m.replace(&source, &sha256::hex(b"other source"))
+    });
+    assert!(matches!(refused(&d), Error::Pin("manifest source sha256")));
+}
+
+#[test]
+fn a_source_archive_that_hashes_differently_from_the_sums_is_refused() {
+    let d = release("unpinned-source", ogram::SCHEMA_VERSION);
+    std::fs::write(d.join("oracle-source.jsonl.gz"), b"another source").expect("alter it");
+    assert!(matches!(refused(&d), Error::Hash("oracle-source.jsonl.gz")));
+}
+
+/// The pinned release's files linked into a fresh scratch directory, so its
+/// caches beside the release are this test's own.
+fn linked_release(name: &str, from: &Path) -> PathBuf {
+    let d = scratch(name);
+    for f in [
+        "faces.jsonl.gz",
+        "oracle-source.jsonl.gz",
+        "manifest.json",
+        "SHA256SUMS",
+        ogram::SCHEMA_FILE,
+    ] {
+        std::os::unix::fs::symlink(from.join(f), d.join(f)).expect("link a release file");
+    }
+    d
+}
+
+/// #6199: a named pool's tables are held per selection, and the caches beside
+/// the release (the rule's pool only) are neither read nor written for it.
+#[test]
+fn a_named_pool_neither_reads_nor_leaves_the_rule_pools_tables() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("unpinned: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let d = linked_release("unpinned-named-memo", &dir);
+    // Seed the rule's-pool caches with a table no named pool can be: a named
+    // run that read them would return it.
+    let key = lower::cache::key();
+    let seeded = lower::cache::seal(b"seeded-only\n");
+    let (vpath, lpath) = (
+        d.join(format!("verdicts-{key}.tsv")),
+        d.join(format!("lowered-{key}.jsonl")),
+    );
+    std::fs::write(&vpath, &seeded).expect("seed the verdicts cache");
+    std::fs::write(&lpath, lower::cache::seal(b"")).expect("seed the lowered cache");
+    let open = || Release::open(&d).expect("the pinned release checks");
+    let pool: Vec<String> = open().pool().expect("pool").into_iter().collect();
+    let (a, b): (std::collections::BTreeSet<String>, std::collections::BTreeSet<String>) = (
+        pool.iter().take(20).cloned().collect(),
+        pool.iter().skip(20).take(20).cloned().collect(),
+    );
+    for ids in [&a, &b, &a] {
+        let named = open().with_pool_ids(ids.clone());
+        let verdicts = lower::verdicts_shared(&named).expect("named verdicts");
+        assert!(verdicts.keys().eq(ids.iter()), "a named pool's verdicts are its own");
+        let lowered: Vec<_> = verdicts.iter().filter(|(_, ks)| ks.is_empty()).map(|(id, _)| id).collect();
+        let cards = lower::cached_shared(&named).expect("named cards");
+        assert!(cards.iter().map(|c| &c.oracle_id).eq(lowered), "a named pool's cards are its own");
+        lower::census(&named).expect("named census");
+    }
+    // The rule's pool still reads its own table (the seed, or the shared
+    // census under Bazel), never a named pool's.
+    let full = lower::verdicts_shared(&open()).expect("the rule's verdicts");
+    assert!(!full.keys().eq(a.iter()) && !full.keys().eq(b.iter()), "a named table leaked");
+    assert_eq!(std::fs::read(&vpath).expect("seed"), seeded, "the seed was overwritten");
+    let left: Vec<String> = std::fs::read_dir(&d)
+        .expect("scratch")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("lowered-") || n.starts_with("verdicts-"))
+        .collect();
+    assert_eq!(left.len(), 2, "a named pool wrote a cache beside the release: {left:?}");
+}

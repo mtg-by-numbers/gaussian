@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex};
 
 pub mod source_cache;
 mod unpinned;
-use unpinned::Sums;
+use unpinned::{NamedPool, Sums};
 
 /// The pinned release tag.
 pub const TAG: &str = "faces-oracle-20261126100203-s240-g0.22.4-r4";
@@ -257,7 +257,7 @@ pub struct Release {
     /// The tag and the hashes its files must have: the pins, or its own sums.
     sums: Sums,
     /// The census pool, when a caller names it (`unpinned.rs`); else the rule's.
-    pool_ids: Option<Arc<BTreeSet<String>>>,
+    pool_ids: Option<NamedPool>,
 }
 
 fn read(p: &Path) -> Result<Vec<u8>, Error> {
@@ -515,8 +515,8 @@ impl Release {
     /// [`Release::pool`] as the process's one shared copy: every call returns the
     /// same allocation, nothing is cloned.
     pub fn pool_shared(&self) -> Result<Arc<BTreeSet<String>>, Error> {
-        if let Some(ids) = &self.pool_ids {
-            return Ok(Arc::clone(ids));
+        if let Some(named) = &self.pool_ids {
+            return Ok(Arc::clone(&named.ids));
         }
         Ok(Arc::clone(&self.source_index()?.pool))
     }

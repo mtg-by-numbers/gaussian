@@ -2063,7 +2063,11 @@ first. The binary prints `gx-census: UNPINNED release <tag>` on stderr and
 writes `key.txt` as `UNPINNED <tag> <key>`, which is never a lowering's key, so
 no reader takes the output for the shared census. `--pool-ids FILE` (one
 Oracle id per line; only with `--unpinned`) names the pool, since a card before
-its release is legal in no format and the legality rule would drop it. Every crate whose
+its release is legal in no format and the legality rule would drop it. A named
+pool's tables are held in the process memo under the directory and a digest of
+its ids, and never read from or written to the caches beside the release or the
+shared census, which hold the rule's pool only, so a later run of that pool never
+reads a restricted table (#6199). Every crate whose
 lowering tests read the table names them in `census_data` — `gx-front`,
 `gx-bench`, `gx-compile`, `gx-server`, `gx-web`, `gx-policy` and `gx-encode` —
 and `tools/build/tests/census_data_test.py` keeps those BUILD lists honest: a
