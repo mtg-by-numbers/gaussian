@@ -718,7 +718,7 @@ pub fn keyword(k: Keyword, c: &Card, row: &mut Row, st: &Subtypes) -> Result<(),
         Keyword::Plot(m) => return plot::keyword(m, row),
         Keyword::Mutate(_) => return Err("engine:mutate".into()),
         Keyword::Unearth(_) => return Err("engine:unearth".into()),
-        Keyword::Encore(_) => return Err("engine:encore".into()),
+        Keyword::Encore(_) | Keyword::EncoreCost(_) => return Err("engine:encore".into()),
         // CR 702.52a: a graveyard-listed optional draw replacement.
         Keyword::Dredge(n) => return dredge::keyword(*n, row),
         // CR 702.47a: one splice casting record the cast path reads.

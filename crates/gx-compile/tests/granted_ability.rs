@@ -3,7 +3,8 @@
 //! card's own abilities, named by a layer-6 `GrantActivated` part; the row is
 //! served by routine only (`Row::granted_abilities`). A granted mana ability
 //! compiles the same way, a mana row (CR 605.1a). A static with no card list
-//! to hold the row and a ninth ability refuse by name.
+//! to hold the row and a ninth ability refuse by name, as encore at the card's
+//! own mana cost does, granted or printed.
 //!
 //! The cards are invented IR: no card text.
 
@@ -234,4 +235,32 @@ fn a_granted_once_a_turn_row_is_never_shared() {
     assert_eq!(r.abilities.len(), 2);
     assert_eq!(r.granted_abilities, 1);
     assert_eq!(r.statics[0].parts[0].op, Op::GrantActivated(1));
+}
+
+/// Encore at the mana cost of the card that has it (CR 702.141a, 118.6, #6278):
+/// no graveyard row is built for a granted one yet, and a printed one has no
+/// row at all, so each refuses by name and neither compiles to nothing.
+#[test]
+fn encore_at_its_own_mana_cost_refuses_granted_or_printed() {
+    use gx_ir::filter::ObjRef;
+    use gx_ir::keyword::Keyword;
+    let encore = || {
+        Ability::Keyword(Keyword::EncoreCost(Box::new(Cost {
+            parts: vec![CostPart::ManaCostOf(ObjRef::Source)],
+        })))
+    };
+    let yard = StaticAbility {
+        scope: Scope::Objects(ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            filter: Filter::Type(CardType::Creature),
+        }),
+        changes: vec![grant(encore())],
+        cond: None,
+    };
+    let st = Subtypes::default();
+    let granted = compile(&creature(vec![Ability::Static(yard)]), &st);
+    assert_eq!(granted.err().as_deref(), Some("engine:granted ability kind"));
+    let printed = compile(&creature(vec![encore()]), &st);
+    assert_eq!(printed.err().as_deref(), Some("engine:encore cost"));
 }

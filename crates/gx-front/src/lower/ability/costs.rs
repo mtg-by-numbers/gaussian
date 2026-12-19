@@ -295,6 +295,11 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
             count: 1,
             to: gx_ir::effect::Destination::LibraryTop,
         },
+        // CR 118.6, 202.1, 602.1a: "pay this object's mana cost"; another
+        // object's mana cost keeps the by-kind refusal.
+        "ManaCostOf" if kind(a) == Some("Source") => {
+            CostPart::ManaCostOf(gx_ir::filter::ObjRef::Source)
+        }
         "RemoveCounters" => return Err("CostPart::RemoveCounters".into()),
         other => return Err(format!("CostPart::{other}")),
     })

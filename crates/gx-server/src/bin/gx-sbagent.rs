@@ -4,7 +4,9 @@
 
 gx_alloc::install!(root);
 
-use std::{fs, io, path::PathBuf, process::ExitCode};
+use std::{fs, io, path::PathBuf, process::ExitCode, sync::Arc};
+
+use gx_encode::facts::CardLib;
 
 use gx_server::sbagent::policy::{First, Heuristic, Random};
 use gx_server::sbagent::{Agent, AgentConfig};
@@ -13,7 +15,7 @@ use gx_server::shadow::{
     parse_deck_catalog_json,
 };
 
-const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic|hbot|search] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [--net PATH] [--sims N] [--decision-ms MS] [--min-sims N] [--determinizations N] [--leaf-mode pure|mix|played] [--net-weight W] [--prior net|uniform] [--no-stop-early] [--no-choice-search] [--no-belief-redeal] [--deck-catalog PATH] [-h|--help] [-V|--version]";
+const USAGE: &str = "Usage: gx-sbagent [--policy first|random|heuristic|hbot|search] [--seed N] [--name STR] [--version STR] [--no-echo] [--stats] [--net PATH] [--cardlib PATH] [--sims N] [--decision-ms MS] [--min-sims N] [--determinizations N] [--leaf-mode pure|mix|played] [--net-weight W] [--prior net|uniform] [--no-stop-early] [--no-choice-search] [--no-belief-redeal] [--deck-catalog PATH] [-h|--help] [-V|--version]  (also reads GX_CARDLIB)";
 const VER: &str = env!("CARGO_PKG_VERSION");
 
 fn print_ok(s: &str) -> Result<(), String> {
@@ -37,11 +39,40 @@ fn parse_pos_u32(it: &mut impl Iterator<Item = String>, f: &str) -> Result<u32, 
     (v >= 1).then_some(v).ok_or_else(|| format!("bad {f}"))
 }
 
+fn build_shadow_cfg(
+    seed: u64,
+    verbose_stats: bool,
+    belief_redeal: bool,
+    deck_catalog_path: Option<PathBuf>,
+    cardlib_path: Option<PathBuf>,
+) -> Result<ShadowConfig, String> {
+    let deck_catalog = match deck_catalog_path {
+        Some(p) => {
+            let bytes = fs::read(&p).map_err(|e| format!("read --deck-catalog: {e}"))?;
+            parse_deck_catalog_json(&bytes)?
+        }
+        None => Vec::new(),
+    };
+    let cardlib = cardlib_path
+        .map(|p| CardLib::load_file(&p).map_err(|e| format!("--cardlib {e}")))
+        .transpose()?
+        .map(Arc::new);
+    Ok(ShadowConfig {
+        seed,
+        verbose_stats,
+        belief_redeal,
+        deck_catalog,
+        cardlib,
+        ..ShadowConfig::default()
+    })
+}
+
 fn run() -> Result<(), String> {
     let (mut cfg, mut mode, mut seed) = (AgentConfig::default(), "heuristic".to_owned(), 0u64);
     let mut sc = SearchConfig::default();
     let mut belief_redeal = true;
     let mut deck_catalog_path: Option<PathBuf> = None;
+    let mut cardlib_path: Option<PathBuf> = None;
     let mut it = std::env::args().skip(1).peekable();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -56,6 +87,7 @@ fn run() -> Result<(), String> {
             "--no-echo" => cfg.echo = false,
             "--stats" => cfg.stats = true,
             "--net" => sc.net_path = Some(PathBuf::from(next_arg(&mut it, "--net")?)),
+            "--cardlib" => cardlib_path = Some(PathBuf::from(next_arg(&mut it, "--cardlib")?)),
             "--sims" => sc.sims = parse_arg(&mut it, "--sims")?,
             "--decision-ms" => sc.decision_ms = parse_arg(&mut it, "--decision-ms")?,
             "--min-sims" => sc.min_sims = parse_arg(&mut it, "--min-sims")?,
@@ -79,20 +111,14 @@ fn run() -> Result<(), String> {
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    let deck_catalog = match deck_catalog_path {
-        Some(p) => {
-            let bytes = fs::read(&p).map_err(|e| format!("read --deck-catalog: {e}"))?;
-            parse_deck_catalog_json(&bytes)?
-        }
-        None => Vec::new(),
-    };
-    let scfg = ShadowConfig {
+    let scfg = build_shadow_cfg(
         seed,
-        verbose_stats: cfg.stats,
+        cfg.stats,
         belief_redeal,
-        deck_catalog,
-        ..ShadowConfig::default()
-    };
+        deck_catalog_path,
+        cardlib_path,
+    )?;
+    sc.cardlib = scfg.cardlib.clone();
     let (i, o) = (io::stdin().lock(), io::stdout().lock());
     let res = match mode.as_str() {
         "first" => Agent::new(cfg, First).serve_lines(i, o),

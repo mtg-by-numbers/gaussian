@@ -3,7 +3,7 @@
 use core::f64::consts::LN_2;
 
 use gx_encode::rows::v3::{
-    GAME3_DIM, GROUPS3, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM, PLACES3, SEAT3_DIM, SEATS3,
+    GAME3_DIM, GROUPS3, NO_OBJ, NO_SEAT, OPT3_DIM, PLACES3, SEAT3_DIM, SEATS3,
 };
 use gx_infer::mlp::dims::{card_row, option_row};
 use gx_infer::mlp3::{Cfg, PolicyHead, route_policy_head};
@@ -655,8 +655,9 @@ pub fn forward(
     (x, t): (&Mlp3Input, &Mlp3Target<'_>),
     w: &mut Mlp3Work,
 ) -> Result<Mlp3Loss, Error> {
-    w.objs_f.resize(x.objs * OBJ3_DIM, 0.0);
-    k::expand_u7(lv, &x.feats[..x.objs * OBJ3_DIM], &mut w.objs_f)?;
+    let obj_w = p.obj_dim();
+    w.objs_f.resize(x.objs * obj_w, 0.0);
+    k::expand_u7(lv, &x.feats[..x.objs * obj_w], &mut w.objs_f)?;
     let ctx = Ctx { lv, p, q };
     fwd_board(ctx, x, w)?;
     let value = fwd_trunk(ctx, c, (x, t), w)?;

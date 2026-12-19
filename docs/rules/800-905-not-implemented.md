@@ -119,7 +119,7 @@ The rest was not read.
 | Three attackers at two players and one planeswalker: each defender blocks only its own attackers, in APNAP order | 802.3, 802.4, 802.4a |
 | "Must attack if able" with one opponent's planeswalker attacked: requirement met | 802.3a |
 | A defender's blocker cannot block an attacker of another player | 802.4b |
-| Two defenders' damage assignment orders: the active player's then the next seat's | 802.5 |
+| Combat damage of several defenders in APNAP order: not observable while only the attacking seat divides damage (`scenarios/unobservable.txt`; #2391) | 802.5 |
 | Free-for-All game built from a table with seating given as a random result: replay gives the same seats | 806.3 |
 | Any format row's Free-for-All column: attack multiple players, no range of influence, no deploy | 806.2a, 806.2b, 806.2c |
 | Two-Headed Giant: a team at 0 shared life loses together | 810.8, 704.6a |

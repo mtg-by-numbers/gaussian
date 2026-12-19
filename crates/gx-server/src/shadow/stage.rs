@@ -35,7 +35,7 @@ use crate::sbagent::msg::{
 };
 use crate::shadow::prog::{stack_ability_routine, subtypes_for};
 use crate::shadow::redeal::{BeliefStageStats, plan_legacy_redeal, plan_seat_redeal};
-use crate::shadow::{ShadowProgram, ShadowSession, build_facts};
+use crate::shadow::{ShadowProgram, ShadowSession, build_facts_with_cardlib};
 
 const TYPES: &str = "artifact battle conspiracy creature dungeon enchantment instant kindred land phenomenon plane planeswalker scheme sorcery vanguard";
 const KWS: &str = "flying reach first_strike double_strike deathtouch lifelink trample vigilance haste menace defender indestructible hexproof shroud flash infect wither ward protection landwalk fear intimidate shadow horsemanship skulk flanking banding hexproof_from toxic split_second phasing decayed changeling devoid prowess exalted morph disguise kicker convoke affinity suspend cumulative_upkeep unearth madness foretell cascade flashback";
@@ -500,7 +500,11 @@ fn stage_inner(
     };
     let _ = gx_view::chars::pull(&st.buf.0, &mut st.buf.1, &st.prog, &mut st.buf.2);
     let facts = if st.dyn_stubs {
-        Arc::new(build_facts(&st.prog, &sess.oracle_keys))
+        Arc::new(build_facts_with_cardlib(
+            &st.prog,
+            &sess.oracle_keys,
+            sess.cardlib.as_ref(),
+        ))
     } else {
         Arc::clone(&sess.facts)
     };

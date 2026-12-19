@@ -16,7 +16,7 @@ pub mod stage;
 pub use belief::{BeliefState, parse_deck_catalog_json};
 pub use prog::{
     CombatPlan, DynProg, ShadowCatalog, ShadowConfig, ShadowProgram, ShadowSession, ShadowStats,
-    build_facts, splitmix64,
+    build_facts, build_facts_with_cardlib, splitmix64,
 };
 pub use redeal::BeliefStageStats;
 pub use search::{BudgetStop, LeafMode, Prior, SearchConfig, SearchDecider, SearchStats};
@@ -139,11 +139,22 @@ impl ShadowPolicy<HbotDecider> {
 }
 impl ShadowPolicy<SearchDecider> {
     pub fn new_search(
-        cfg: ShadowConfig,
+        mut cfg: ShadowConfig,
         cat: ShadowCatalog,
-        sc: SearchConfig,
+        mut sc: SearchConfig,
     ) -> Result<Self, String> {
-        Ok(Self::new(cfg, cat, SearchDecider::new(sc)?))
+        if cfg.cardlib.is_none() {
+            cfg.cardlib = sc.cardlib.clone();
+        } else if sc.cardlib.is_none() {
+            sc.cardlib = cfg.cardlib.clone();
+        }
+        let dec = SearchDecider::new(sc)?;
+        if dec.reads_keys() && matches!(cat, ShadowCatalog::Custom { .. }) {
+            return Err(
+                "keyed (rows/4) net requires a real Oracle catalog for stable card keys".to_owned(),
+            );
+        }
+        Ok(Self::new(cfg, cat, dec))
     }
 }
 impl<D: Decider> ShadowPolicy<D> {

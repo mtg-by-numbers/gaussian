@@ -410,6 +410,7 @@ pb3a	UnblockedAtAttack,UnblockedIgnoresRemoval,BlockerCountLive
 pb4b	PassOnToController		
 pb8	EarlierPicksHidden,NoApnapRestart		
 pb9	RestrictionRemovesAttacker,TypeLossRemovesAtOnce,LastEnterAttackingWins,BattleAttacks		
+pick_bounds	PickOfferedAgain,PickDoneEarly		
 pick_list	PickCountersFlat,DevourSacrificeSkipped,AmplifyOffersAnyCard		
 prevention_counters	CountersDropped,RemovalOneForEachDamage,PutOnePerEvent,UnpreventableSkipped,OneChangePerSource,ShieldPerSource		
 put_effect	EffectSkipped,ColourAddDropped		

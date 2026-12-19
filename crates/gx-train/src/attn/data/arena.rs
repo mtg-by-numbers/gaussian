@@ -11,6 +11,68 @@ use crate::Error;
 use crate::attn::input::InputScratch;
 use crate::corpus::Record;
 
+/// Maximum seats stored inline in [`SampleTargets`].
+pub const MAX_SEATS: usize = 8;
+
+/// Prepared per-sample targets and metadata for `attn/1` (zero heap allocs per sample).
+#[derive(Clone, Copy, Debug)]
+pub struct SampleTargets {
+    /// Value training target (blended outcome + root when `val_mix > 0`).
+    pub value: [f32; MAX_SEATS],
+    pub value_len: u8,
+    /// Pure game-outcome shares per seat row (for OOS Brier).
+    pub outcome: [f32; MAX_SEATS],
+    pub outcome_len: u8,
+    /// `aux_place2` soft distribution per seat row.
+    pub place2: [f32; MAX_SEATS],
+    pub place2_len: u8,
+    /// `aux_surv` survival fraction per seat row.
+    pub surv: [f32; MAX_SEATS],
+    pub surv_len: u8,
+    /// `aux_lead4` `+4T` life+board lead delta per seat row.
+    pub lead4: [f32; MAX_SEATS],
+    pub lead4_len: u8,
+    /// Offset into [`super::AttnData::policy_arena`].
+    pub policy_off: u32,
+    /// Length of policy slice in [`super::AttnData::policy_arena`].
+    pub policy_len: u16,
+    /// Offset into [`super::AttnData::opt_q_arena`] and [`super::AttnData::opt_q_mask_arena`].
+    pub opt_q_off: u32,
+    /// Length of `opt_q` / `opt_q_mask` slices.
+    pub opt_q_len: u16,
+    /// Turn number of this sample.
+    pub turn: u32,
+    /// Whether this record came from a `rows/4` keyed corpus.
+    pub keyed: bool,
+}
+
+impl SampleTargets {
+    #[inline]
+    pub fn value(&self) -> &[f32] {
+        &self.value[..usize::from(self.value_len)]
+    }
+
+    #[inline]
+    pub fn outcome(&self) -> &[f32] {
+        &self.outcome[..usize::from(self.outcome_len)]
+    }
+
+    #[inline]
+    pub fn place2(&self) -> &[f32] {
+        &self.place2[..usize::from(self.place2_len)]
+    }
+
+    #[inline]
+    pub fn surv(&self) -> &[f32] {
+        &self.surv[..usize::from(self.surv_len)]
+    }
+
+    #[inline]
+    pub fn lead4(&self) -> &[f32] {
+        &self.lead4[..usize::from(self.lead4_len)]
+    }
+}
+
 /// Lossless zero-run + small-int varint encoder for `rows/2` `i32` slices.
 ///
 /// Tag byte layout:

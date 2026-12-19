@@ -325,6 +325,10 @@ pub enum CostPart {
     /// Reveal every card in the payer's hand at once (CR 118.3, 118.9,
     /// 601.2b, 701.16a); an empty hand pays it.
     RevealHand,
+    // SIGN: gx-d99c #6278 (the mana cost of an object as a cost), appended
+    /// Pay the mana cost of the object (CR 118.6, 202.1, 602.1a); an object
+    /// with no mana cost makes the cost unpayable (CR 118.6).
+    ManaCostOf(ObjRef),
 }
 
 /// A cost: its parts in printed order.

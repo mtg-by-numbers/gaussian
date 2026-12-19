@@ -489,6 +489,15 @@ the new `Ability::costs` slice (kinds: sacrifice this, sacrifice chosen,
 sacrifice another, discard chosen, pay life); 05 "Activation cost parts"
 says how they are paid. Discard at random, `{Q}`, counter removal and a
 life amount that is not a constant still refuse.
+`CostPart::ManaCostOf(ObjRef)` is "pay this object's mana cost" (CR 118.6,
+202.1, 602.1a); the front lowers it for the source only, and any other
+object's mana cost refuses `CostPart::ManaCostOf`. Encore whose cost is not
+plain mana is `Keyword::EncoreCost(Box<Cost>)` (CR 702.141a), beside
+`Keyword::Encore(ManaCost)` for printed encore; a static that grants it lowers
+to `Change::GrantAbility`. Until the engine pays a source's mana cost and lists
+granted graveyard abilities (#6278), the compile refuses the cost part by name
+(`engine:cost part mana cost of`), a printed `EncoreCost` as
+`engine:encore cost` and a granted one as `engine:granted ability kind`.
 
 **Triggered abilities.** The IR's
 `Ability::Triggered` holds a `TriggerEvent` (a zone change with optional

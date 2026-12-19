@@ -14,12 +14,14 @@ docs/hld/spec/analytics.json. `--check` also fails when the evidence row is over
 (GATE_MODE=full, main's scheduled run); on a pull request or a local run it prints a warning on stderr. The committed text is what the marker last held:
 
   python3 tools/site/bound_numbers.py            # list the markers and what each holds now
-  python3 tools/site/bound_numbers.py --check    # fail on an unknown key, an unclosed marker or text that differs
+  python3 tools/site/bound_numbers.py --check    # fail on an unknown key or an unclosed marker
   python3 tools/site/bound_numbers.py --write    # rewrite every marker's text from the newest row
 
 `tools/analytics/analytics.py snapshot` runs --write after it writes the row (the pins workflow's pull
-request carries the pages, listed in tools/ci/pins.py), and `analytics.py --check` runs --check, so a page
-cannot drift from the row it names. A count of the M1 lists or of GitHub issues is not bound here: those
+request carries the pages, listed in tools/ci/pins.py), so the pins bot is the only writer of a marker's text.
+`--check` does not compare that text with the newest row: a pull request neither writes the row nor can keep up
+with it (a row landing between its check and its merge would turn main red), and the bot rewrites the text on
+its next run. It fails only on what a pull request can break, an unknown key or an unclosed marker. A count of the M1 lists or of GitHub issues is not bound here: those
 exist only when the site builds (roadmap_sources.py), and a page that needs one says "measured when the
 site builds".
 """
@@ -156,18 +158,13 @@ def read(path):
 
 
 def problems(root=ROOT, vals=None):
-    """Failure lines: one per marker whose text differs from its source, or is malformed."""
+    """Failure lines: one per malformed marker (an unknown key or an unclosed marker). Text that lags the newest
+    row is not a failure: the pins bot rewrites it (see the module doc)."""
     vals = values() if vals is None else vals
     out = []
     for rel in pages(root):
-        text = read(os.path.join(root, rel))
-        new, bad = fill(text, vals)
+        _, bad = fill(read(os.path.join(root, rel)), vals)
         out += [f"bound_numbers: {rel}: {b}" for b in bad]
-        if not bad and new != text:
-            old = [m.group(3) for m in MARK.finditer(text)]
-            now = [m.group(3) for m in MARK.finditer(new)]
-            diff = [f"{a} -> {b}" for a, b in zip(old, now) if a != b]
-            out.append(f"bound_numbers: {rel} drifts from analytics.json ({'; '.join(diff)}); run tools/site/bound_numbers.py --write")
     return out
 
 
