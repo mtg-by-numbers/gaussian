@@ -638,11 +638,11 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         };
         run
     };
-    let mut tgts = [0u32; 8];
+    let mut tgts = [0u32; stack_word::MAX_RUN];
     let mut nt = 0usize;
     {
         let r = cx.g.regions();
-        for i in 0..count.min(8) {
+        for i in 0..count.min(stack_word::MAX_RUN) {
             if let Some(&obj) = r.targets.get(first + i) {
                 let v = obj.to_u32();
                 if v >= crate::exec::SEAT_LIMIT
@@ -663,7 +663,7 @@ pub fn ward_on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let mut nf = 0usize;
     // The targets whose final entry has ward and is an opponent's: the trace
     // runs for those alone (one full walk each, #1577).
-    let mut slots = [(0usize, 0u32); 8];
+    let mut slots = [(0usize, 0u32); stack_word::MAX_RUN];
     let mut ns = 0usize;
     {
         let r = cx.g.regions();

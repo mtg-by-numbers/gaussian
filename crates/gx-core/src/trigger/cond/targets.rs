@@ -3,7 +3,7 @@
 //! names the cast spell occurs (`CastCommitted`, CR 601.2i), after its
 //! targets were chosen (CR 601.2c).
 //!
-//! Cost: one read of the stack object's targets run (at most 8 entries) and
+//! Cost: one read of the stack object's targets run (at most 32 entries) and
 //! one filter test per target object; nothing for a player target.
 
 use gx_prog::filter::{self as pf, FilterCx};
@@ -34,15 +34,16 @@ pub(super) fn any<G: EmitStore + ?Sized>(
     else {
         return false;
     };
-    let n = n.min(8);
-    let first_target = r.targets.get(first).map(|t| t.to_u32());
-    if only && (0..n).any(|i| r.targets.get(first + i).map(|t| t.to_u32()) != first_target) {
+    // An entry no target was written to (an "X target" run word's own place, an "up
+    // to" target left unchosen) is no target (CR 601.2c); the run word's picks follow.
+    let ts = (first..first + n)
+        .filter_map(|e| r.targets.get(e).map(|t| t.to_u32()))
+        .filter(|&t| t != stack_word::UNCHOSEN);
+    let first_target = ts.clone().next();
+    if only && ts.clone().any(|t| Some(t) != first_target) {
         return false;
     }
-    (0..if only { n.min(1) } else { n }).any(|i| {
-        let Some(t) = r.targets.get(first + i).map(|t| t.to_u32()) else {
-            return false;
-        };
+    ts.take(if only { 1 } else { n }).any(|t| {
         if t < crate::exec::SEAT_LIMIT {
             return false;
         }

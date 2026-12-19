@@ -84,6 +84,13 @@ pub fn any_totals(rows: &[Row]) -> bool {
     })
 }
 
+/// Whether some spell or activated ability among `rows` has a run word
+/// (`Program::has_run_words`; CR 601.2c, 107.3a).
+pub fn any_run_word(rows: &[Row]) -> bool {
+    rows.iter()
+        .any(|r| r.run_word != 0 || r.abilities.iter().any(|a| a.run_word != 0))
+}
+
 /// The target count the spell, activated ability or trigger whose routine is
 /// `routine` among `rows` reads from the game (`Program::trigger_count`); `None`
 /// for any other routine.
@@ -112,6 +119,9 @@ macro_rules! count_methods {
         }
         fn run_word(&$s, r: u16) -> u8 {
             $crate::real::upto::run_word_of(&$s.rows, r)
+        }
+        fn has_run_words(&$s) -> bool {
+            $s.runs
         }
         fn target_totals(&$s, r: u16) -> &[gx_prog::spell::TargetTotal] {
             $crate::real::upto::totals_of(&$s.rows, r)

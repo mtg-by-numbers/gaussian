@@ -646,6 +646,11 @@ pub(super) fn is_zone_player_union(v: &Value) -> bool {
 /// Flattens an `ObjectSet` (including nested `Union` and a `Zone` whose
 /// `scope.Players.players` is a `Union`) into `out`.
 pub fn set_list(v: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
+    // CR 601.2c, 107.3a: the picks of an "X target" word are one set, never flattened.
+    if v.get(super::xrun::RUN).is_some() {
+        out.push(ObjSet::RunWord);
+        return Ok(());
+    }
     if kind(v) == Some("Union") {
         let xs = args(v).arr().unwrap_or(&[]);
         if xs.is_empty() {

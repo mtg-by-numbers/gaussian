@@ -123,6 +123,8 @@ pub struct RealBook {
     rare: rows::Rare,
     /// Some row has a target-total cap (`Program::has_target_totals`), found once.
     totals: bool,
+    /// Some spell or ability has a run word (`Program::has_run_words`), found once.
+    runs: bool,
     /// The dungeon faces' room graphs, by row (`Program::dungeons`; CR 309.2).
     dungeons: Vec<gx_prog::dungeon::Dungeon>,
 }
@@ -633,6 +635,7 @@ impl RealBook {
             mana: mana.typed(&rows, &mech)?,
             rare: rows::Rare::of(&rows),
             totals: upto::any_totals(&rows),
+            runs: upto::any_run_word(&rows),
             mana_trigger: rows_of::mana_trigger(&rows),
             any_player: rows_of::any_player(&rows),
             triggers: rows.iter().any(|r| !r.triggers.is_empty()),

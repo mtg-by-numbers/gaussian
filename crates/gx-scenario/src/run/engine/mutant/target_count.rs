@@ -18,6 +18,9 @@ group! {
     /// The "X target" word of a mode not chosen still holds X to its legal
     /// targets: X is offered only up to them (CR 700.2c, 601.2c).
     TargetCountWindowIgnoresMode,
+    /// A pick of an "X target" run word that became an illegal target is acted on
+    /// at resolution (CR 608.2b).
+    XRunPicksNotRechecked,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +30,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::XWordAnyGoneFizzles, "target-count-any-gone-fizzles"),
     (M::UpToXNoneFizzles, "target-count-none-fizzles"),
     (M::TargetCountWindowIgnoresMode, "target-count-window-ignores-mode"),
+    (M::XRunPicksNotRechecked, "x-run-picks-not-rechecked"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -70,6 +74,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2c", "700.2c"],
         &["an-x-word-of-an-unchosen-mode-leaves-x-free"],
     ),
+    (
+        M::XRunPicksNotRechecked,
+        &["601.2c"],
+        &["an-x-target-spell-leaves-a-pick-that-gained-hexproof"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -79,4 +88,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::XWordAnyGoneFizzles, "gx-core::control::resolve"),
     (M::UpToXNoneFizzles, "gx-core::control::resolve"),
     (M::TargetCountWindowIgnoresMode, "gx-core::control::cast::count"),
+    (M::XRunPicksNotRechecked, "gx-core::control::cast::run"),
 ];

@@ -219,6 +219,9 @@ macro_rules! forward_program {
         fn run_word(&$s, routine: u16) -> u8 {
             $inner.run_word(routine)
         }
+        fn has_run_words(&$s) -> bool {
+            $inner.has_run_words()
+        }
         fn trigger_count(&$s, routine: u16) -> Option<gx_prog::spell::CountRead> {
             $inner.trigger_count(routine)
         }

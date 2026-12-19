@@ -86,6 +86,10 @@ pub struct Env<'a, C> {
     /// cost's `{X}` and designates its alternative cost (CR 702.35b) only when
     /// this is true, so a program with no madness card pays nothing per cast.
     pub has_madness: bool,
+    /// `Program::has_run_words`, read once with it: the cast frame and resolution
+    /// look for an "X target" run word (CR 601.2c, 608.2b) only when this is true,
+    /// so a program with none pays no `run_word` read per cast or target decision.
+    pub run_words: bool,
 }
 
 impl<'a, C: ChanceSource> Env<'a, C> {
@@ -172,6 +176,7 @@ macro_rules! core_scratch {
                     has_unless_rules: prog.has_unless_rules(),
                     any_player: prog.has_any_player_abilities(),
                     has_madness: prog.has_madness(),
+                    run_words: prog.has_run_words(),
                 }
             }
             fn legal_list(&self) -> (&[u32], &[u8; 16]) {

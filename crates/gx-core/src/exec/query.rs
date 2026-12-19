@@ -99,8 +99,12 @@ impl Exec<'_> {
 
     /// The targets of stack object `o`, chosen when it was put on the stack
     /// (CR 115.9a, 115.9c, 700.2c): the chosen modes' entries of the run, each
-    /// an ObjRef or a seat.
-    fn query_targets<G: EmitStore + ?Sized>(&self, g: &mut G, o: u32) -> Option<([u32; 8], usize)> {
+    /// an ObjRef or a seat, and an "X target" run word's picks (CR 601.2c).
+    fn query_targets<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        o: u32,
+    ) -> Option<([u32; RUN], usize)> {
         let si = live(g, o)?;
         let prog = self.work.derive.prog;
         let (first, n, spell) = {
@@ -110,19 +114,31 @@ impl Exec<'_> {
                 return None;
             }
             let Some((first, n)) = stack_word::run(s.targets_at) else {
-                return Some(([0; 8], 0));
+                return Some(([0; RUN], 0));
             };
-            (first, n.min(8), crate::control::resolve::effect_of(prog, s))
+            (first, n, crate::control::resolve::effect_of(prog, s))
         };
+        // The picks of a run word lie past the places: no mode range holds them. Read
+        // only for an entry the mode range leaves out.
+        let mut picks = None;
         let rg =
             spell.map(|sp| crate::control::cast::modes::range(g, prog, &sp, ObjRef::from_u32(o)));
         let r = g.regions();
-        let mut out = [0u32; 8];
+        let mut out = [0u32; RUN];
         let mut count = 0usize;
         for i in 0..n {
             // CR 115.9a: an "up to" target left unchosen was not chosen.
             let t = r.targets.get(first + i).map_or(0, |t| t.to_u32());
-            if rg.is_some_and(|m| !m.has(i)) || t == crate::exec::UNCHOSEN {
+            if t == crate::exec::UNCHOSEN {
+                continue;
+            }
+            if rg.is_some_and(|m| !m.has(i))
+                && i < *picks.get_or_insert_with(|| {
+                    spell.map_or(RUN, |sp| {
+                        usize::from(prog.run_word(sp.routine)).wrapping_sub(1)
+                    })
+                })
+            {
                 continue;
             }
             if let Some(dst) = out.get_mut(count) {
@@ -561,6 +577,9 @@ impl Exec<'_> {
         Ok(())
     }
 }
+
+/// The most entries a targets run holds (an "X target" run word's picks included).
+const RUN: usize = stack_word::MAX_RUN;
 
 /// Bit of `COUNT_DISTINCT`'s index operand: leave the routine's source out.
 const OTHER: u8 = 0x80;
