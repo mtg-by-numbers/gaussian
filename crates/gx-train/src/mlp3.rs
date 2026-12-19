@@ -10,6 +10,7 @@
 pub mod batched;
 pub mod batched_bwd;
 pub mod bwd;
+mod cards;
 pub mod cli;
 pub mod export;
 pub mod fit;

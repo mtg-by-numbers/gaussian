@@ -15,9 +15,7 @@
 
 gx_alloc::install!(root);
 
-use gx_bench::real_cmdr;
 use gx_encode::Registry;
-use gx_encode::facts::CardFacts;
 use gx_infer::file::Archs;
 use gx_infer::mlp::Dims;
 use gx_simd::Level;
@@ -42,6 +40,9 @@ usage: gx-train fit --out NET [settings] [--corpus DIR]... [FILE.gxtrain...]
   --eval-corpus DIR  explicit OOS eval *.gxtrain[.zst] dir (attn/mlp3: bypasses --holdout; mlp: with it)
   --eval FILE        explicit OOS eval .gxtrain[.zst] file (as --eval-corpus)
   --cards fixed      populate rows/3 CardFacts from fixed Commander decks (uses GX_ORACLE_DIR)
+  --cards-dir DIR    compile every deck (.json/.txt/.dek) in DIR into keyed CardFacts (uses GX_ORACLE_DIR)
+  --cardlib PATH     attach a frozen 64D GXCL v1 CardLib table (mlp3 front=6/7, obj_dim=136)
+  --cardlib-drop F   modality dropout probability on the 64D CardLib lanes during training (0.0)
   --init FILE        warm start: gxtw/1 or gxnet/2 (mlp), or .gxm3 checkpoint (mlp3)
   --width EMB,HID    object and hidden widths (32,64 for mlp; 64,128 for mlp3)
   --card-rows N[,M]  card tables: N object rows, M option rows (N/4); needs rows/4 (0, mlp/mlp3)
@@ -100,6 +101,8 @@ struct Args {
     files: Vec<PathBuf>,
     eval_files: Vec<PathBuf>,
     cards_fixed: bool,
+    cards_dir: Option<PathBuf>,
+    cardlib: Option<PathBuf>,
     init: Option<PathBuf>,
 }
 
@@ -188,6 +191,9 @@ fn set_path_flag(a: &mut Args, f: &str, v: &str) -> Result<bool, String> {
                 return Err(format!("--cards: expected fixed, got {v}"));
             }
         }
+        "--cards-dir" => a.cards_dir = Some(PathBuf::from(v)),
+        "--cardlib" => (a.cardlib, a.flags.cardlib) = (Some(PathBuf::from(v)), true),
+        "--cardlib-drop" => a.flags.cardlib_drop = Some(num(f, v)?),
         "--init" => a.init = Some(PathBuf::from(v)),
         _ => return Ok(false),
     }
@@ -336,15 +342,6 @@ fn print_attn_epoch(e: &AttnEpoch) {
     );
 }
 
-fn load_facts(fixed: bool) -> Result<Option<CardFacts>, String> {
-    if !fixed {
-        return Ok(None);
-    }
-    let c = real_cmdr::load_fixed().map_err(|e| format!("--cards fixed: {e:?}"))?;
-    let cards = u16::try_from(c.book.len()).unwrap_or(u16::MAX);
-    Ok(Some(CardFacts::build(&c.book, cards)))
-}
-
 fn attn_settings(a: &Args) -> Result<AttnSettings, String> {
     let f = &a.flags;
     if f.value && f.val_mix {
@@ -355,26 +352,17 @@ fn attn_settings(a: &Args) -> Result<AttnSettings, String> {
         cfg.val_w = AttnTrainCfg::default().val_w;
     }
     let def = AttnSettings::default();
+    fn pick<T>(set: bool, a: T, b: T) -> T {
+        if set { a } else { b }
+    }
     Ok(AttnSettings {
         seed: a.s.seed,
-        epochs: if f.epochs { a.s.epochs } else { def.epochs },
+        epochs: pick(f.epochs, a.s.epochs, def.epochs),
         batch: a.s.batch,
         lr: a.s.lr,
-        lr_decay: if f.lr_decay {
-            a.s.lr_decay
-        } else {
-            def.lr_decay
-        },
-        grad_clip: if f.grad_clip {
-            a.s.grad_clip
-        } else {
-            def.grad_clip
-        },
-        weight_decay: if f.wd {
-            a.s.weight_decay
-        } else {
-            def.weight_decay
-        },
+        lr_decay: pick(f.lr_decay, a.s.lr_decay, def.lr_decay),
+        grad_clip: pick(f.grad_clip, a.s.grad_clip, def.grad_clip),
+        weight_decay: pick(f.wd, a.s.weight_decay, def.weight_decay),
         holdout: a.s.holdout,
         stride: f.stride,
         best_epoch: f.best_epoch,
@@ -390,7 +378,7 @@ fn attn_settings(a: &Args) -> Result<AttnSettings, String> {
 fn run_attn(a: &Args) -> Result<(), String> {
     let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
     let s = attn_settings(a)?;
-    let facts = load_facts(a.cards_fixed)?;
+    let facts = mlp3::cli::load_facts_and_cardlib(a.cards_fixed, None, None)?;
     let has_facts = facts.is_some();
     let d = if !a.eval_files.is_empty() {
         let (_, _, d) = AttnData::load_split_stream(&a.files, &a.eval_files, &s, facts)?;
@@ -453,13 +441,18 @@ fn run_attn(a: &Args) -> Result<(), String> {
 
 fn run_mlp3(a: &Args) -> Result<(), String> {
     let settings = mlp3::cli::build_settings(&a.s, &a.attn_cfg, &a.flags)?;
+    let facts = mlp3::cli::load_facts_and_cardlib(
+        a.cards_fixed,
+        a.cards_dir.as_deref(),
+        a.cardlib.as_deref(),
+    )?;
     mlp3::cli::run_cli(mlp3::cli::Mlp3Cli {
         files: &a.files,
         eval_files: &a.eval_files,
         out: &a.out,
         name: a.name.as_deref(),
         init: a.init.as_deref(),
-        facts: load_facts(a.cards_fixed)?,
+        facts,
         settings,
     })
 }
@@ -739,6 +732,14 @@ mod tests {
         let mut warm = m3_args;
         warm.extend(["--init".to_owned(), ck.to_str().expect("utf-8").to_owned()]);
         run(&parse(&warm).expect("parse mlp3 warm")).expect("warm fit mlp3");
+        let cf = parse(&argv(
+            "--arch mlp3 --cards-dir d --cardlib l.bin --cardlib-drop 0.25",
+            &m3,
+            &corpus,
+        ))
+        .expect("parse cardlib flags");
+        assert!(cf.cards_dir.is_some() && cf.cardlib.is_some() && cf.flags.cardlib);
+        assert_eq!(cf.flags.cardlib_drop, Some(0.25));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
