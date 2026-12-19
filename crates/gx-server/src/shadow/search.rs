@@ -9,7 +9,7 @@ use std::{
 };
 
 use gx_core::control::DecisionKind;
-use gx_encode::facts::CardFacts;
+use gx_encode::facts::{CardFacts, CardLib, global_cardlib_checked};
 use gx_policy::{Hbot, WithFacts};
 pub use gx_search::eval::Prior;
 use gx_search::{
@@ -60,6 +60,7 @@ pub struct SearchConfig {
     pub net_weight: Option<i16>,
     pub prior: Option<Prior>,
     pub net_path: Option<PathBuf>,
+    pub cardlib: Option<Arc<CardLib>>,
     pub choice_search: bool,
 }
 impl Default for SearchConfig {
@@ -75,6 +76,7 @@ impl Default for SearchConfig {
             net_weight: None,
             prior: None,
             net_path: None,
+            cardlib: None,
             choice_search: true,
         }
     }
@@ -144,6 +146,9 @@ impl SearchDecider {
             stats,
             hbot_fallback,
         })
+    }
+    pub(crate) fn reads_keys(&self) -> bool {
+        self.reads_keys
     }
     pub fn stats(&self) -> &SearchStats {
         &self.stats
@@ -410,6 +415,21 @@ fn build_spec(cfg: &SearchConfig) -> Result<(Spec, LeafMode, bool), String> {
             spec.set_weights(&[1, 2, 3, 1, 3, w])?;
         }
     }
+    let env_cardlib = if cfg.cardlib.is_none() {
+        global_cardlib_checked()?
+    } else {
+        None
+    };
+    let has_cardlib = cfg.cardlib.is_some() || env_cardlib.is_some();
+    if let Some(n) = net {
+        let info = n.model().info();
+        if info.needs_cardlib() && !has_cardlib {
+            return Err(format!(
+                "net {} ({}/{} front {}) requires a frozen 64D CardLib (pass --cardlib PATH or set GX_CARDLIB)",
+                info.name, info.arch, info.major, info.front
+            ));
+        }
+    }
     spec.check()?;
     spec.check_net()?;
     spec.check_prior()?;
@@ -450,7 +470,10 @@ pub(crate) fn facts_for_eval(s: &StagedState, reads_keys: bool) -> Arc<CardFacts
     if !reads_keys || s.facts.has_keys() {
         return Arc::clone(&s.facts);
     }
-    let ks = vec![1i32; usize::from(s.facts.cards())];
+    let ks = vec![0i32; usize::from(s.facts.cards())];
     let f = (*s.facts).clone();
-    Arc::new(f.with_keys(&ks).unwrap_or_else(|_| (*s.facts).clone()))
+    Arc::new(
+        f.with_keys_sparse(&ks)
+            .unwrap_or_else(|_| (*s.facts).clone()),
+    )
 }
