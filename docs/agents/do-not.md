@@ -13,7 +13,7 @@ The mistakes that keep coming back, each with the evidence that it happened and 
 ## Landing
 
 6. **Do not squash onto a moving ref.** Fetch once, name the SHA (`S=$(git rev-parse origin/main)`), rebase onto `$S`, and squash against that SHA. A squash against a ref that main advanced under you carries other pull requests' commits or drops yours (seat rule recorded 2026-12-06).
-7. **Do not grow a file past 750 lines or a pull request past the size cap.** The ratchet warns on a file over 750 lines (`tools/static/ratchet.py`; a warning, not a failure). #2056 was a 1,811-line pull request that passed every per-file check and was too large to review. Split by file ownership before opening it.
+7. **Do not put two concerns in one pull request, or more than 1,000 production lines.** #2056 was a 1,811-line pull request that passed every per-file check and was too large to review. Production lines leave out tests, scenarios, docs and pins; the hook warns over 600 and refuses over 1,000, and `tools/orch/preflight.sh` shows the count (owner decision 2026-12-19, D-SIZE-1219). Do not pad a slice with tests to reach a line count, and do not split a file only because it passes 750 lines: split it when `tools/static/report.sh hotspots` names it.
 
 ## Measuring
 

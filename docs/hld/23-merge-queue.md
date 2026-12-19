@@ -38,7 +38,7 @@ repository), under the operator's authority, and a reader of the tree cannot see
 | Measure a benched pull request and add `benched=true` | the sweeper's bench step | only the report step `benched.py` |
 | Dispatch the backstop gate on main every 2 hours | the operator's daemon (`gh workflow run gate --ref main`) | the cron in `gate.yml` is best effort: it fired 23 times in about 130 slots in the week of the 12-19 audit |
 | Freeze merging and revert on a red main | the sweeper and the orchestrator | no |
-| Refuse a push over the size cap (750 lines, 750 per file) | a pre-push hook outside the tree (#2687); `tools/orch/preflight.sh` checks the file cap | partly |
+| Refuse a push over 1,000 production lines; warn over 600, over 2,500 lines in all and on a file over 750 (D-SIZE-1219) | a pre-push hook outside the tree (#2687); `tools/orch/preflight.sh` reports the same (`size`, `cap`) | partly |
 | Hold the owner's `owner-ok` | the repository owner; the label is read, its setter is not (the code-owner team does not exist yet) | the check only |
 
 </details>
@@ -203,7 +203,9 @@ step; a run with no base (the backstop on main) runs its own commit's. `tools/ga
 whether that check runs at all.
 
 **Ratchet.** `tools/static/ratchet.py`: clippy complexity at `clippy.toml`'s thresholds, panic
-lints in core lib code, files over 800 lines, cargo-machete's unused dependencies.
+lints in core lib code, function-level limits (`fn_limits.py`), cargo-machete's unused dependencies.
+A file over 750 lines is a warning only (owner decision 2026-12-19, D-SIZE-1219); the hot-spot
+report (`tools/static/hotspots.py`, report tier) names the files to split.
 
 **`owner-ok`** (`tools/ci/owner_ok.py`): a pull request that changes a protected path passes
 with the label `owner-ok`, as the pins bot's `bot/pins` changing only the derived pins, or (owner

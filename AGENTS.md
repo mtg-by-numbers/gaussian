@@ -18,7 +18,7 @@ The mistakes that recur, each with its evidence and rule, are in [`docs/agents/d
 ## Before a PR
 
 Run `tools/orch/preflight.sh` while working and `tools/gate.sh` before opening a PR: see
-[`CONTRIBUTING.md` section 5](CONTRIBUTING.md#5-pull-request) for the verdict lines, the size caps and what runs where.
+[`CONTRIBUTING.md` section 5](CONTRIBUTING.md#5-pull-request) for the verdict lines, the size rules and what runs where.
 The gate is four groups, each one CI job (`.github/workflows/gate.yml`, self-hosted runners, never
 on fork PRs): `tools/gate.sh --group static|lint|test|bench [--shard I/K] [--base SHA] [--pr]`.
 
