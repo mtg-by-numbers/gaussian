@@ -922,7 +922,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 | `untap-lock` | 502.3, 611.2a | spells that lock a permanent's next untap step, paired with a control Aura | `tapped` after both the former and new controller's untap steps | `SkipUntapPinsController` |
 | `borrowed-permanent` | 701.21a, 109.5, 603.3a | creatures with Blitz, a self-sacrifice activation or a dies trigger, owned by one seat and controlled by another | owner's graveyard on sacrifice, controller's life or hand change, stolen Blitz creature stays | `SacrificeCostToController`, `BlitzSacksStolen`, `StolenTriggerForOwner` |
 | `that-player` | 603.2 | permanents with a step, cast or zone-change trigger acting on `"that player"` | triggering seat's life or hand changes, the other three seats untouched | `EventSubjectPlayerUnfilled` |
-| `repl-order` | 616.1, 616.1e, 616.1f, 614.5 | none: damage by a spell, life gain or life loss, with 2 or 3 of multiply 2 and 3, add 1 and 2, prevent 1 and 2 | `decision` for the affected seat before each pick, then `life` of every seat | `ReplaceChoiceIgnored`, `DeciderIsActive`, `PreventAmountWhole` |
+| `repl-order` | 616.1, 616.1e, 616.1f, 614.5 | none: damage by a spell with 2 or 3 of multiply 2, add 1 and 2, prevent 1 and 2; life gain or life loss with 2 or 3 of multiply 2 and 3, add 1 and 2 (no prevent) | `decision` for the affected seat before each pick, then `life` of every seat | `ReplaceChoiceIgnored`, `DeciderIsActive`, `PreventAmountWhole` |
 
 </details>
 
