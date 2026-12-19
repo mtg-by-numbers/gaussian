@@ -54,6 +54,8 @@ const TOLL: u16 = 7;
 const CANOPY: u16 = 8; // `{T}, Pay 1 life: Add {W} or {G}`
 const FILTER: u16 = 9; // `{1}, {T}: Add {U}{B}`
 const PRISM_COST: u16 = 10; // `{1}: Add one mana of any colour`
+const BLOOD: u16 = 11; // `Pay 2 life: Add {R}` (no `{T}`)
+const BLOOD_ONCE: u16 = 12; // the same, activated only once each turn
 
 const SPELL_ROUTINE: u16 = 50;
 const ROUTINES: u16 = 100;
@@ -79,6 +81,20 @@ const PAY_1_LIFE: [Leg; 1] = [Leg {
     n: 1,
     filter: Filter::ANY,
 }];
+
+const PAY_2_LIFE: [Leg; 1] = [Leg {
+    kind: leg::LIFE,
+    n: 2,
+    filter: Filter::ANY,
+}];
+const PAY_2_LIFE_ONCE: [Leg; 2] = [
+    PAY_2_LIFE[0],
+    Leg {
+        kind: leg::ONCE_PER_TURN,
+        n: 1,
+        filter: Filter::ANY,
+    },
+];
 
 /// "Activate only if you control a permanent": always true of its own source.
 const HOLDS: [Leg; 1] = [Leg {
@@ -191,6 +207,14 @@ impl Book {
                 },
                 ..self.mana(r, &U_AND_B, &[])
             }),
+            (BLOOD | BLOOD_ONCE, 0) => Some(Ability {
+                tap: false,
+                ..self.mana(
+                    r,
+                    &COLOURS[3],
+                    if card == BLOOD { &PAY_2_LIFE } else { &PAY_2_LIFE_ONCE },
+                )
+            }),
             (PRISM_COST, 0..=4) => Some(Ability {
                 cost: pips(1, 0, 0),
                 tap: false,
@@ -205,7 +229,7 @@ impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let types = match card {
             GROVE | CANOPY | FILTER => ty::LAND,
-            TWIN | LONE | PRISM | PRISM_COST => ty::ARTIFACT,
+            TWIN | LONE | PRISM | PRISM_COST | BLOOD | BLOOD_ONCE => ty::ARTIFACT,
             RAIDER => ty::CREATURE,
             TOLL => ty::ENCHANTMENT,
             _ => return Face::default(),
@@ -727,4 +751,40 @@ fn the_window_agrees_with_the_new_listing() {
         win = w.pick(&win, pick);
     }
     assert_eq!((win.kind, w.stack_len()), (DecisionKind::Priority, 1));
+}
+
+/// CR 119.4, 602.2b, 605.3a: a mana ability whose only cost is 2 life and no
+/// `{T}` may be activated again while the life lasts. At 6 life it pays
+/// `{R}{R}{R}` (three payments), at 5 it does not; limited to once each turn it
+/// pays `{R}` and never `{R}{R}`. Off by the engine point
+/// `life-mana-counts-once`, it would count one payment whatever the life.
+#[test]
+fn a_life_only_mana_ability_counts_each_payment_the_life_covers() {
+    for flex in [false, true] {
+        let f = format!("flex={flex}");
+        assert!(cast_listed(pips(0, 3, 0), flex, Some(6), &[BLOOD]), "6 life {f}");
+        assert!(!cast_listed(pips(0, 3, 0), flex, Some(5), &[BLOOD]), "5 life {f}");
+        assert!(cast_listed(pips(0, 1, 0), flex, Some(2), &[BLOOD_ONCE]), "once {f}");
+        assert!(!cast_listed(pips(0, 2, 0), flex, Some(20), &[BLOOD_ONCE]), "twice {f}");
+    }
+}
+
+/// The window pays what the listing counts: `{R}{R}{R}` at 7 life is three
+/// activations of the life-only ability, and 1 life is left.
+#[test]
+fn the_window_pays_a_life_only_ability_again_and_again() {
+    let mut w = W::new(pips(0, 3, 0), true);
+    let a = w.active();
+    let blood = w.create(BLOOD, a);
+    w.g.seats[usize::from(a)].life = 7;
+    let mut win = w.cast_window();
+    for _ in 0..3 {
+        assert_eq!(win.kind, DecisionKind::Choose, "the mana window");
+        assert_eq!(w.codes(&win), [mana(blood, 0)]);
+        win = w.pick(&win, mana(blood, 0));
+    }
+    assert_eq!(
+        (win.kind, w.stack_len(), w.g.seats[usize::from(a)].life),
+        (DecisionKind::Priority, 1, 1)
+    );
 }

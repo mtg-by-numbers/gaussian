@@ -144,6 +144,10 @@ group! {
     /// source (wrong, CR 605.1a, 601.2g, 118.3). Engine point
     /// `move-self-mana-potential-ignored` in `gx-core::control::activate::potential::legs`.
     MoveSelfManaPotentialIgnored,
+    /// Potential counts a mana ability that costs only life, with no `{T}`,
+    /// once whatever the life left (wrong, CR 119.4, 602.2b, 605.3a). Engine
+    /// point `life-mana-counts-once` in `gx-core::control::activate::potential::legs`.
+    LifeManaCountsOnce,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -232,6 +236,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::MoveSelfManaPotentialIgnored,
         "move-self-mana-potential-ignored",
     ),
+    (M::LifeManaCountsOnce, "life-mana-counts-once"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -431,6 +436,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-artifact-exiling-itself-for-mana-pays-a-cast"],
     ),
     (
+        M::LifeManaCountsOnce,
+        &["605.3a", "119.4"],
+        &["a-life-only-mana-ability-pays-once-for-each-payment-the-life-covers"],
+    ),
+    (
         M::TapCostSourceKeepsMana,
         &["118.10"],
         &["a-source-that-taps-another-permanent-needs-one"],
@@ -549,6 +559,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::TapSacSourceAlsoHelps,
         "gx-core::control::activate::potential::legs",
     ),
+    (
+        M::LifeManaCountsOnce,
+        "gx-core::control::activate::potential::legs",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -589,7 +603,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::TapCostSourceKeepsMana
         | M::TapSacSourceAlsoHelps
         | M::AnyZoneFlagIgnored
-        | M::MoveSelfManaPotentialIgnored => None,
+        | M::MoveSelfManaPotentialIgnored
+        | M::LifeManaCountsOnce => None,
     }
 }
 
