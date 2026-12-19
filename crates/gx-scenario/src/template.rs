@@ -10,6 +10,7 @@ pub mod face;
 pub mod five;
 pub mod interact;
 pub mod layers;
+pub mod picks;
 pub mod pool;
 pub mod relate;
 pub mod sacrifice;
@@ -221,6 +222,16 @@ pub const SPECS: &[Spec] = &[
             Mutation::TypeSetAdds,
             Mutation::ColourAddReplaces,
             Mutation::LoseAllDropped,
+        ],
+    },
+    Spec {
+        name: "pick-bounds",
+        expand: picks::expand_pick_bounds,
+        wrong: &[
+            Mutation::UpToDoneNotOffered,
+            Mutation::TargetCountDoneEarly,
+            Mutation::PickOfferedAgain,
+            Mutation::PickDoneEarly,
         ],
     },
 ];
