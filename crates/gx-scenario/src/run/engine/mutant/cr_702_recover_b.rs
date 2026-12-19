@@ -139,6 +139,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["fear-twice-blocked-by-black-or-artifact"],
     ),
     (
+        M::FearArtifactOnly,
+        &["702.36b"],
+        &["a-real-fear-creature-is-blocked-by-a-black-creature"],
+    ),
+    (
         M::FlashNeedsEmptyStack,
         &["702.8"],
         &["a-flash-creature-is-cast-in-response-to-a-spell"],

@@ -99,7 +99,14 @@ pub(super) fn sum<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16, addl: 
         } else if c.multikicker() {
             let n = casting::kick::multi_count(addl);
             if n > 0 {
-                add_pips(&mut out, &c.pips, n);
+                // Engine point (CR 702.33c): wrong, multikicker is charged once
+                // however many times it is paid.
+                let times = if gx_state::mutant::on("multikicker-charged-once") {
+                    1
+                } else {
+                    n
+                };
+                add_pips(&mut out, &c.pips, times);
             }
         }
     }
@@ -251,7 +258,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             && gx_state::mutant::on("kicker-paid-unasked")
             && can_pay_single(cx, seat, o, spell, &rec, &pay)?;
         if v == 1 || forced {
-            prev | casting::kick::bit(idx)
+            kept(prev) | casting::kick::bit(idx)
         } else {
             prev
         }
@@ -507,4 +514,15 @@ fn lane_cap(base: &Pips, add: &Pips, prior: &Pips, step: &Pips) -> u8 {
         }
     }
     cap
+}
+
+/// The kick bits an answer keeps. Engine point (CR 702.33b): wrong, the
+/// costs are "and/or" read as "or": paying a later kicker drops an earlier one.
+#[inline]
+fn kept(prev: u16) -> u16 {
+    if gx_state::mutant::on("kickers-one-or-the-other") {
+        0
+    } else {
+        prev
+    }
 }

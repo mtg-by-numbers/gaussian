@@ -451,12 +451,9 @@ fn level_bands(d: &Def, off: usize, row: &mut Row) {
 }
 
 /// Appends the 0-part `TEN_PERMANENTS` static row for every `ascend` def
-/// unless `mutation` suppresses it (CR 702.131b, 702.131d).
+/// unless `mutation` suppresses it (CR 702.131b).
 fn link_ascend(p: &mut ScenarioProgram, defs: &[&Def], mutation: Mutation) {
-    if matches!(
-        mutation,
-        Mutation::Cr2Status(M::AscendCheckMissing | M::AscendAfterTriggers)
-    ) {
+    if mutation == Mutation::Cr2Status(M::AscendCheckMissing) {
         return;
     }
     for (i, d) in defs.iter().enumerate() {

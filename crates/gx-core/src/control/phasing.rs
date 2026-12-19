@@ -174,6 +174,72 @@ fn attachments<G: EmitStore>(g: &mut G, host: u16, indirect: bool, into: &mut [u
     k
 }
 
+/// Engine point (CR 702.26g): wrong, the Auras, Equipment and Fortifications
+/// attached to a permanent that phases out stay phased in. Debug builds only.
+#[cold]
+pub(crate) fn attachments_stay_point() -> bool {
+    gx_state::mutant::on("attachments-stay-phased-in")
+}
+
+/// Whether an indirectly phased-out permanent waits for its host (CR
+/// 702.26h). Engine point: wrong, it phases in at its own controller's untap
+/// step. Debug builds only.
+#[inline]
+fn waits(indirect: bool) -> bool {
+    indirect && !gx_state::mutant::on("indirect-phases-in-alone")
+}
+
+/// [`attachments`] of a host phasing out, none under [`attachments_stay_point`].
+#[inline]
+fn attachments_out<G: EmitStore>(g: &mut G, host: u16, into: &mut [u16; 8]) -> usize {
+    if attachments_stay_point() {
+        0
+    } else {
+        attachments(g, host, false, into)
+    }
+}
+
+/// Engine points (CR 702.26i, 702.26j): wrong, an attached permanent that
+/// phases in comes back unattached, or one that phases out is unattached as
+/// it goes. The `Unattach` row for the object in `si`, if a point is on and
+/// it is attached. Debug builds only.
+#[cold]
+pub(crate) fn unattach_point<G: EmitStore + ?Sized>(
+    g: &mut G,
+    si: usize,
+    out: bool,
+) -> Option<Event> {
+    let on = if out {
+        gx_state::mutant::on("phasing-emits-unattach")
+    } else {
+        gx_state::mutant::on("phased-in-unattached")
+    };
+    if !on {
+        return None;
+    }
+    let s = g.regions().slots.get(si)?;
+    let obj = ObjRef {
+        slot: si as u16,
+        incarnation: s.incarnation,
+    };
+    (s.attached != ObjRef::NONE.to_u32()).then(|| Event::new(K::Unattach, 0).with_a(obj.to_u32()))
+}
+
+/// Stages [`unattach_point`]'s row for `slot`, if any.
+#[inline(always)]
+fn put_unattach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    n: &mut usize,
+    slot: u16,
+    out: bool,
+) -> Result<(), StepError> {
+    if let Some(ev) = unattach_point(cx.g, usize::from(slot), out) {
+        stage(cx, *n, ev)?;
+        *n += 1;
+    }
+    Ok(())
+}
+
 /// CR 502.1: the active seat's permanents phase out and in, as one batch.
 pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -194,10 +260,14 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             // controller is unchanged while it is out, 702.26d); 702.26g: an
             // indirectly phased-out permanent waits for its host; 610.4a: one
             // phased out "until" an event waits for that event, not untap.
-            if usize::from(s.base) != usize::from(a) || s.indirect || phased_until(cx.g, s.slot) {
+            if usize::from(s.base) != usize::from(a)
+                || waits(s.indirect)
+                || phased_until(cx.g, s.slot)
+            {
                 continue;
             }
             put(cx, &mut n, K::PhaseIn, s.slot)?;
+            put_unattach(cx, &mut n, s.slot, false)?;
             put_indirect(cx, &mut n, s.slot, false)?;
             // CR 723.3c: a prepared permanent has its copy again as it phases in.
             remake_copy(cx, &mut n, s.slot, &mut floor)?;
@@ -216,11 +286,13 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
                 continue;
             }
             put(cx, &mut n, K::PhaseOut, s.slot)?;
+            put_unattach(cx, &mut n, s.slot, true)?;
             let mut at = [0u16; 8];
-            let k = attachments(cx.g, s.slot, false, &mut at);
+            let k = attachments_out(cx.g, s.slot, &mut at);
             for x in at.iter().take(k) {
                 put(cx, &mut n, K::PhaseOut, *x)?;
                 put_indirect(cx, &mut n, *x, true)?;
+                put_unattach(cx, &mut n, *x, true)?;
             }
         }
     }

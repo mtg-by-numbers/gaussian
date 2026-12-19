@@ -32,8 +32,10 @@ const EDGES: &[Edge] = &[
     },
     Edge {
         scenario: "scenarios/702/a-real-skulk-creature-is-blocked-by-an-equal-power-creature.scn",
-        mutant: "SkulkBarsEqualPower",
-        dies_on: "offered block @equal @a",
+        // An engine point: with the equal-power block gone, the defender is
+        // asked no blockers decision at all.
+        mutant: "SkulkBlockedByLessOnly",
+        dies_on: "decision p2 blockers blockers",
         nth: 0,
         whole: &[],
     },

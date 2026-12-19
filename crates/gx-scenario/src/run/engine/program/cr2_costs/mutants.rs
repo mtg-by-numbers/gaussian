@@ -59,29 +59,6 @@ fn on_reductions(row: &mut Row, mut f: impl FnMut(&mut CostMod)) {
 /// and per-power reductions, convoke and improvise, gift-only targets).
 fn reduction_mutants(m: M, row: &mut Row) {
     match m {
-        // CR 702.41a broken: affinity reduces the cost by nothing.
-        M::AffinityCountsNothing => {
-            row.casting.retain(|c| !c.per_type());
-        }
-        // CR 702.41b broken: instances of affinity are not cumulative, only
-        // the first one reduces the cost.
-        M::AffinityFirstOnly => {
-            let mut seen = false;
-            row.casting
-                .retain(|c| !c.per_type() || !std::mem::replace(&mut seen, true));
-        }
-        // CR 702.41a, 205.3 broken: affinity for a subtype counts every
-        // permanent its caster controls regardless of subtype.
-        M::AffinitySubtypeCountsAll => {
-            for c in row
-                .casting
-                .iter_mut()
-                .filter(|c| c.per_type() && c.subtype != 0)
-            {
-                c.per_types = u16::MAX;
-                c.subtype = 0;
-            }
-        }
         // CR 601.2f broken: a per-counter cost reduction applies once instead
         // of once for each matching counter on its source permanent.
         M::PerCounterOnce => {
@@ -183,9 +160,6 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         }
         M::CountReductionOwnOnly
         | M::YardCountIgnoresType
-        | M::AffinityCountsNothing
-        | M::AffinityFirstOnly
-        | M::AffinitySubtypeCountsAll
         | M::PerCounterOnce
         | M::ChosenCostModUnfilled
         | M::PowerReductionCountsNothing
@@ -211,8 +185,6 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         M::ColourlessSurplusLost => on_reductions(row, |c| c.pips[5] = c.pips[5].min(1)),
         // CR 118.7g broken: a snow reduction is dropped.
         M::SnowReductionLost => on_reductions(row, |c| c.pips[gx_prog::spell::SNOW] = 0),
-        // CR 702.120a broken: a mode past the first costs nothing more.
-        M::SurchargeFree => row.mode_pick.surcharge = [0; 8],
         // CR 107.18, 700.2i broken: no weight sum is too much.
         M::ModeBudgetIgnored => row.mode_extra.0.clear(),
         // CR 700.2d broken: a mode that repeats is chosen once at most.
@@ -244,7 +216,6 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::NoCostValueOne
         | M::KickerFlagLost
         | M::KickedCondIgnored
-        | M::KickedWithAnyKick
         | M::PendingLkiDropped
         | M::StackXForgotten
         | M::ModesRunFirstOnly

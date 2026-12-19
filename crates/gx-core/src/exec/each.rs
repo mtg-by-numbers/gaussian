@@ -491,7 +491,7 @@ impl Exec<'_> {
     #[inline]
     fn decode_kick(f: u16, p: u8) -> u32 {
         match p {
-            prop::KICKS => u32::from(gx_prog::casting::kick::total(f)),
+            prop::KICKS => mutants::kicks(gx_prog::casting::kick::total(f)),
             prop::KICK_0 => u32::from(f & 1),
             prop::KICK_1 => u32::from((f >> 1) & 1),
             _ => 0,

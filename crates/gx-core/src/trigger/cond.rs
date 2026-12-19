@@ -307,7 +307,7 @@ fn kicked_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
 }
 
 /// Whether the source's spell was kicked, or kicked with a named kicker cost
-/// (CR 702.33d-f): `value` is a kick mask, 0 for any kick.
+/// (CR 702.33d-f): `value` is a kick mask, 0 for any kick (point: any, 702.33f).
 fn kicked<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
     let r = g.regions();
     gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
@@ -315,8 +315,8 @@ fn kicked<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
         .is_some_and(|s| {
             let k = crate::act::lki::slot_kicks(s);
             match value {
-                0 => gx_prog::casting::kick::total(k) > 0,
-                m => k & (m as u16) != 0,
+                m if m != 0 && !gx_state::mutant::on("kicked-with-any-kick") => k & (m as u16) != 0,
+                _ => gx_prog::casting::kick::total(k) > 0,
             }
         })
 }

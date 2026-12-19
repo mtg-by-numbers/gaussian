@@ -551,6 +551,15 @@ fn everything_point() -> bool {
     gx_state::mutant::on("everything-protection-lets-blocks")
 }
 
+/// Engine points (CR 702.28a, 702.28b): wrong, shadow is no evasion (a
+/// creature without it blocks a shadow creature), or a shadow creature may
+/// block a creature without shadow. Debug builds only.
+#[cold]
+fn shadow_point(a: &Unit, b: &Unit) -> bool {
+    (gx_state::mutant::on("shadow-blocked-by-any") && a.any(kw::SHADOW))
+        || (gx_state::mutant::on("shadow-blocker-blocks-any") && b.any(kw::SHADOW))
+}
+
 /// CR 509.1b and the evasion keywords: whether `b` may block `a`.
 pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
     const ARTIFACT: u16 = 1;
@@ -564,7 +573,7 @@ pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
         !a.any(kw::HORSEMANSHIP) || b.any(kw::HORSEMANSHIP)
     };
     // 702.28b: shadow blocks and is blocked only by shadow.
-    let shadow = a.any(kw::SHADOW) == b.any(kw::SHADOW);
+    let shadow = a.any(kw::SHADOW) == b.any(kw::SHADOW) || shadow_point(a, b);
     // 702.36b fear: artifact creatures and black creatures only.
     let fear = !a.any(kw::FEAR)
         || (b.types & ARTIFACT != 0 && !fear_point())

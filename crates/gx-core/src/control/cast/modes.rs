@@ -614,6 +614,12 @@ pub(super) fn extra_of(
     // mode as well, not only for each mode beyond it.
     let first = u32::from(gx_state::mutant::on("escalate-first-mode-pays"));
     let n = u8::try_from(word.count_ones().saturating_sub(1) + first).unwrap_or(u8::MAX);
+    // Engine point (CR 702.120a): wrong, the surcharge is never charged.
+    let n = if gx_state::mutant::on("escalate-surcharge-free") {
+        0
+    } else {
+        n
+    };
     let mut sum = pick.surcharge.map(|p| p.saturating_mul(n));
     for (m, cost) in prog.mode_costs(routine).iter().enumerate() {
         // Engine point (CR 702.172a): a chosen spree mode's cost is not added.

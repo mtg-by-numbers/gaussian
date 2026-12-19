@@ -51,11 +51,26 @@ pub(super) fn group_recheck() -> bool {
 
 /// Whether the `each` loop skips slot `s`: an empty slot or a phased-out
 /// object, and, as a wrong engine (`library-count-own-only`, CR 401.3), a
-/// card in a library other than the counting controller's.
+/// card in a library other than the counting controller's. Engine point
+/// `effect-reaches-phased-out` (CR 702.26e): wrong, a phased-out object is
+/// seen.
 pub(super) fn unseen(s: &gx_state::store::d01_store_identity_zones::Slot, controller: u8) -> bool {
     s.zone == gx_state::zone::NONE
-        || s.status & gx_state::zone::status::PHASED_OUT != 0
+        || (s.status & gx_state::zone::status::PHASED_OUT != 0
+            && !gx_state::mutant::on("effect-reaches-phased-out"))
         || (s.zone == gx_state::zone::library(usize::from(s.owner()))
             && s.owner() != controller
             && gx_state::mutant::on("library-count-own-only"))
+}
+
+/// The kick count a `KICKS` read gives for `total` kicks (CR 702.33e). Wrong
+/// engine (`kick-count-read-as-kicked`): it reads only whether the spell was
+/// kicked.
+#[inline]
+pub(super) fn kicks(total: u16) -> u32 {
+    if gx_state::mutant::on("kick-count-read-as-kicked") {
+        u32::from(total != 0)
+    } else {
+        u32::from(total)
+    }
 }

@@ -58,10 +58,6 @@ group! {
     /// A graveyard cast permission ignores the subtype its condition names:
     /// a permanent of any subtype its controller controls satisfies it (CR 601.3).
     YardCastIgnoresCondition,
-    /// Affinity for a card type reduces the spell's cost by nothing (CR 702.41a).
-    AffinityCountsNothing,
-    /// Only the first instance of affinity reduces the cost (CR 702.41b).
-    AffinityFirstOnly,
     /// A spell's own total-power cost reduction reduces the cost by nothing (CR 601.2f).
     PowerReductionCountsNothing,
     /// A spell's own count reduction for each permanent on the battlefield
@@ -75,15 +71,9 @@ group! {
     /// "Activate only if you control ..." is dropped from an activated
     /// ability: it is offered whatever its controller controls (CR 602.1b, 602.5).
     RequiresControlIgnored,
-    /// An "if it was kicked with its Nth kicker" intervening trigger condition
-    /// holds for any kick (CR 702.33f, 603.4).
-    KickedWithAnyKick,
     /// A modal spell's routine stops after the first chosen mode: the later
     /// chosen modes do nothing (CR 700.2a).
     ModesRunFirstOnly,
-    /// A mode chosen past the first costs nothing more: escalate's
-    /// surcharge is dropped from the total (CR 702.120a).
-    SurchargeFree,
     /// A spell's mode budget is never checked: modes past it are offered
     /// (CR 107.18, 700.2i).
     ModeBudgetIgnored,
@@ -113,9 +103,6 @@ group! {
     /// A crew leg stops after one creature whatever the total power (CR
     /// 702.122a broken): it needs 1 power, so `DONE` comes at once.
     CrewCountsOne,
-    /// Affinity for a subtype counts every permanent its caster controls
-    /// regardless of subtype (CR 702.41a, 205.3 broken).
-    AffinitySubtypeCountsAll,
     /// A per-counter spell cost reduction applies once instead of once per
     /// counter on its source permanent (CR 601.2f broken).
     PerCounterOnce,
@@ -174,9 +161,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::KickerFlagLost, &["702.33d", "702.33e", "702.33f"]),
     (M::StackXForgotten, &["202.3e"]),
     (M::FlashbackStaysInGraveyard, &["702.34", "702.34a"]),
-    (M::AffinityCountsNothing, &["702.41", "702.41a"]),
-    (M::AffinityFirstOnly, &["702.41b"]),
-    (M::SurchargeFree, &["702.120", "702.120a"]),
     (M::ModeBudgetIgnored, &["700.2i"]),
     (M::RepeatedModeRunsOnce, &["107.18"]),
     (M::SpreeFirstModeFree, &["700.2h", "702.172a"]),
@@ -266,11 +250,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::KickedWithAnyKick,
-        &["702.33f", "603.4"],
-        &["kicked-with-the-second-kicker-only-reads-the-second"],
-    ),
-    (
         M::YardCastIgnoresCondition,
         &["601.3"],
         &["a-creature-cast-from-the-graveyard-while-you-control-a-subtype"],
@@ -289,11 +268,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::TapLegSkipsTap,
         &["602.2b"],
         &["tap-three-untapped-permanents-as-a-cost"],
-    ),
-    (
-        M::AffinitySubtypeCountsAll,
-        &["702.41a"],
-        &["affinity-for-a-land-type"],
     ),
     (
         M::PerCounterOnce,

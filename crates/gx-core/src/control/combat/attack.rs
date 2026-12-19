@@ -685,7 +685,7 @@ fn live_ref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// CR 508.1k, 508.1m, 508.2a: observes all declared attackers together in one
 /// closing batch after every attacker is in the attacking state and
 /// characteristics are derived. When a single creature attacks alone
-/// (CR 506.5), pends exalted triggers (CR 702.83a).
+/// (CR 506.5), pends exalted triggers (CR 702.83a; point: any count, 702.83b).
 fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
@@ -736,7 +736,7 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         crate::trigger::keyword::decayed_attacks::<J, L, G>(cx.g, cx.d, cx.log, seat, obj)
             .map_err(crate::trigger::step_error)?;
     }
-    if attackers == 1 {
+    if attackers == 1 || gx_state::mutant::on("exalted-on-two-attackers") {
         crate::trigger::keyword::exalted_attacks_alone::<J, L, G>(
             cx.g,
             cx.d,

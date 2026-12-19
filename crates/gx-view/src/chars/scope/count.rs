@@ -171,11 +171,12 @@ impl Walk<'_, '_> {
         );
         for &si in bf {
             let si = usize::from(si);
+            // Engine point (CR 702.26b): wrong, a phased-out permanent counts.
             if self
                 .f
                 .slots
                 .get(si)
-                .is_none_or(|s| s.status & status::PHASED_OUT != 0)
+                .is_none_or(|s| s.status & status::PHASED_OUT != 0 && !counts_phased_point())
             {
                 continue;
             }
@@ -717,4 +718,11 @@ fn distinct_on_field(p: &Part) -> Option<u64> {
         k @ (DISTINCT_LAND_TYPES | DISTINCT_COLOURS) => Some(k),
         _ => None,
     }
+}
+
+/// Engine point (CR 702.26b): wrong, a static's count of the permanents a
+/// seat controls counts a phased-out one. Debug builds only.
+#[cold]
+fn counts_phased_point() -> bool {
+    gx_state::mutant::on("static-count-sees-phased-out")
 }

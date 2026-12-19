@@ -45,13 +45,15 @@ const EDGES: &[Edge] = &[
     },
     Edge {
         scenario: "scenarios/702/a-real-fear-creature-is-blocked-by-a-black-creature.scn",
-        mutant: "FearBlockedByArtifactsOnly",
-        dies_on: "offered block @imp @a",
+        // An engine point: with the black blocker's one legal block gone,
+        // the defender is asked no blockers decision at all.
+        mutant: "FearArtifactOnly",
+        dies_on: "decision p2 blockers blockers",
         whole: &[],
     },
     Edge {
         scenario: "scenarios/702/a-real-horsemanship-creature-may-block-a-creature-without-it.scn",
-        mutant: "RiderBlocksOnlyRiders",
+        mutant: "HorsemanshipBlocksOnlyRiders",
         dies_on: "offered block @guard @runner",
         whole: &[],
     },
