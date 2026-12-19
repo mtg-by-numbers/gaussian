@@ -567,6 +567,7 @@ def main(argv=None, root=ROOT):
     if os.path.abspath(root) == ROOT:
         # prose that quotes the newest row through <!--num ...--> markers moves with it (tools/site/bound_numbers.py)
         subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "bound_numbers.py"), "--write"], check=True)
+        subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "site", "ledger_figure.py"), "--write"], check=True)
     print(f"evidence: {(new['commit'] or '')[:12]} {(new['date'] or '')[:10]}: {len(doc['rows'])} rows")
     return 0
 

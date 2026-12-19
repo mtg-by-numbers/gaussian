@@ -445,7 +445,7 @@ jobs:
           git add -N -- docs/hld/spec/evidence.json docs/compliance.md docs/img/analytics-burndown.svg README.md docs/quickstart.md docs/hld/02-ir-program-filters.md docs/hld/16-scenarios.md docs/hld/19-analytics.md
           git diff --name-only | python3 -I tools/ci/pins.py --only-ours
           git diff --stat -- docs/hld/spec/evidence.json docs/compliance.md docs/img/analytics-burndown.svg README.md docs/quickstart.md docs/hld/02-ir-program-filters.md docs/hld/16-scenarios.md docs/hld/19-analytics.md
-          git diff --binary -- docs/hld/spec/evidence.json docs/compliance.md docs/img/analytics-burndown.svg README.md docs/quickstart.md docs/hld/02-ir-program-filters.md docs/hld/16-scenarios.md docs/hld/19-analytics.md > evidence.patch
+          git diff --binary -- docs/hld/spec/evidence.json docs/compliance.md docs/img/analytics-burndown.svg README.md docs/quickstart.md docs/hld/02-ir-program-filters.md docs/hld/16-scenarios.md docs/hld/19-analytics.md docs/hld/img/16-ledger.svg > evidence.patch
           if [ -s evidence.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "evidence: nothing changed"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
       - name: upload patch
         if: steps.d.outputs.changed == '1'

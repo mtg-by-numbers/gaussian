@@ -67,7 +67,7 @@ GENERATED = (
     "docs/analytics.md",
     "docs/analytics/*.md",
     "docs/img/analytics-*.svg",
-    # the scenarios page's ledger figure draws the newest analytics row (tools/site/ledger_figure.py)
+    # the scenarios page's ledger figure draws the newest evidence row (tools/site/ledger_figure.py)
     "docs/hld/img/16-ledger.svg",
     "docs/roadmap.md",
     "docs/img/roadmap.svg",
