@@ -39,11 +39,12 @@ mod blocker;
 mod same_step;
 mod step_divisions;
 pub(super) use blocker::blocker;
+use same_step::in_ask_order;
 
 use core::mem::offset_of;
 pub use step_divisions::{open_divisions, open_step_divisions};
 
-use gx_state::event::emit::{combat_flag, combat_role, protector_of};
+use gx_state::event::emit::{combat_flag, protector_of};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -436,24 +437,22 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(Walk::Done(k))
 }
 
-/// The first open amount of the damage frame at `at`, attackers in row
-/// order (CR 510.1).
+/// The first open amount of the damage frame at `at`, attackers in
+/// [`in_ask_order`] (CR 510.1).
 fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
 ) -> Result<Option<Ask>, StepError> {
     let step = damage::step_of(cx, at);
     super::pull(cx)?;
-    for i in 0..super::n_rows(cx.g) {
-        let Some(c) = super::row(cx.g, i) else {
-            continue;
-        };
-        if !super::is(cx.g, &c, combat_role::ATTACKER) {
-            continue;
-        }
-        if let Walk::Ask(a) = attacker(cx, at, (i, &c), 0, step, false)? {
-            return Ok(Some(a));
-        }
+    let first = in_ask_order(cx, |cx, i, c| {
+        Ok(match attacker(cx, at, (i, c), 0, step, false)? {
+            Walk::Ask(a) => Some(a),
+            Walk::Done(_) => None,
+        })
+    })?;
+    if first.is_some() {
+        return Ok(first);
     }
     blocker::pending(cx, at, step)
 }

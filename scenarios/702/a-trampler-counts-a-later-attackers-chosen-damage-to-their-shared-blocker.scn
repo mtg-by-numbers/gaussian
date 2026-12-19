@@ -1,0 +1,59 @@
+# Lethal damage counts damage other creatures assign to the same creature in
+# the same combat damage step (CR 702.19b, 510.1c), also when that damage is
+# a choice of an attacker whose row comes after the trampler's: the attacking
+# player announces every attacker's division together (510.1). A 0/4 that can
+# block an additional creature blocks a 4/4 trampler declared first and a 2/2
+# that a 0/3 blocks too, so the 2/2's division is a choice. Its controller
+# puts 1 on the 0/4 and 1 on the 0/3 (not the default 2 and 0), so 3 is
+# lethal for the trampler, which puts 3 on the 0/4 and 1 on the player: the
+# 0/4 dies, the 0/3 lives, p2 is at 19.
+scenario a-trampler-counts-a-later-attackers-chosen-damage-to-their-shared-blocker
+cites 702.19b
+source cr-rule 702.19b
+seats 2
+format duel
+tag combat keyword block
+def "Field Hound" creature 2/2
+def "Ridge Trampler" creature 4/4 keywords trample
+def "Twin Wall" creature 0/4 block-extra 1
+def "Hedge Post" creature 0/3
+
+[setup]
+card p1 battlefield "Ridge Trampler" as @trampler
+card p1 battlefield "Field Hound" as @hound
+card p2 battlefield "Twin Wall" as @wall
+card p2 battlefield "Hedge Post" as @post
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @trampler p2
+p1 attack @hound p2
+p1 pass
+p2 pass
+p2 block @wall @trampler
+p2 block @wall @hound
+p2 block @post @hound
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 1
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 3
+p1 pass-to p1 main2
+
+[expect]
+life p2 19
+zone @wall graveyard
+zone @post battlefield
