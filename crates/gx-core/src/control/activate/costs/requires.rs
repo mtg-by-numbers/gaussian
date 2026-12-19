@@ -261,15 +261,17 @@ pub(super) const fn never_paid(k: u8) -> bool {
     matches!(
         k,
         leg::REQUIRES_CONTROL | leg::REQUIRES_SAME_NAME | gx_prog::spell_legs::COULD_PRODUCE
-    ) || is_total(k)
+    ) || is_other(k)
 }
 
 /// Whether leg kind `k` is a never-paid test [`other`] answers: the same name,
-/// what a permanent could produce, or a total.
+/// what a permanent could produce, a total, or an opponent's test.
 pub(super) const fn is_other(k: u8) -> bool {
     matches!(
         k,
-        leg::REQUIRES_SAME_NAME | gx_prog::spell_legs::COULD_PRODUCE
+        leg::REQUIRES_SAME_NAME
+            | gx_prog::spell_legs::COULD_PRODUCE
+            | spell_legs::REQUIRES_OPPONENT
     ) || is_total(k)
 }
 
@@ -292,11 +294,44 @@ pub(super) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> bool {
     if l.kind == gx_prog::spell_legs::COULD_PRODUCE {
         super::could::holds(cx, seat, slot, l)
+    } else if l.kind == spell_legs::REQUIRES_OPPONENT {
+        opponent(cx, seat, slot, l)
     } else if is_total(l.kind) {
         total(cx, seat, slot, l)
     } else {
         same_name(cx, seat, slot, l)
     }
+}
+
+/// Whether some opponent of `seat` still in the game passes the leg read for
+/// them (`spell_legs::REQUIRES_OPPONENT`, CR 602.5b, 102.2, 800.4a): at least
+/// `n & 0xFF` poison counters with [`spell_legs::OPP_POISON`] (CR 122.1f), else
+/// [`holds`] with that opponent in the activator's place. The leg's kind
+/// keeps the walk on the battlefield's permanents its seat controls, so a
+/// count is of the opponent's permanents.
+#[cold]
+#[inline(never)]
+fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    l: &Leg,
+) -> bool {
+    let one = |cx: &mut Ctx<'_, '_, J, L, G, C>, o: u8| {
+        if l.n & spell_legs::OPP_POISON == 0 {
+            return holds(cx, o, slot, l);
+        }
+        let r = cx.g.regions();
+        r.seats
+            .get(usize::from(o))
+            .is_some_and(|s| s.poison >= l.n & 0xFF)
+    };
+    // Engine point: the activator is read in place of the opponents.
+    if gx_state::mutant::on("act-opponent-reads-activator") {
+        return one(cx, seat);
+    }
+    let n = crate::exec::seats(cx.g).min(8) as u8;
+    (0..n).any(|o| o != seat && !crate::exec::each::left(cx.g, o) && one(cx, o))
 }
 
 /// Whether the activator `seat`, activating the ability of the permanent in

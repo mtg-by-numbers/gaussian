@@ -89,6 +89,7 @@ pub(in crate::control::activate::potential) fn life_only(ab: &Ability<'_>) -> bo
 pub(in crate::control::activate::potential) fn is_per_ab_leg(kind: u8) -> bool {
     [leg::REQUIRES_CONTROL, leg::REQUIRES_SAME_NAME].contains(&kind)
         || kind == spell_legs::COULD_PRODUCE
+        || kind == spell_legs::REQUIRES_OPPONENT
         || [
             spell_legs::REQUIRES_POWER_SUM,
             spell_legs::REQUIRES_POWERS,

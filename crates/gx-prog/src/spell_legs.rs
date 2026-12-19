@@ -219,6 +219,18 @@ pub const CRAFT_EXILE: u8 = 62;
 /// 118.6). Not paid at the cost stage; `n` unused.
 pub const MANA_COST_OF_SOURCE: u8 = 63;
 
+/// Never paid: activate only if some opponent of the activator still in the
+/// game passes the [`crate::spell::leg::REQUIRES_CONTROL`] test of the same `n`
+/// and filter, read with that opponent in the activator's place (CR 602.5b,
+/// 102.2, 800.4a): permanents they control, cards in their graveyard, a tally
+/// of theirs this turn, their turn. With [`OPP_POISON`] in `n` it tests their
+/// poison counters instead.
+pub const REQUIRES_OPPONENT: u8 = 64;
+/// With [`REQUIRES_OPPONENT`]: the opponent has at least `n & 0xFF` poison
+/// counters (CR 122.1f). The bit is `REQUIRES_CONTROL`'s max-speed mode, which
+/// no opponent leg carries; the filter is unused.
+pub const OPP_POISON: u16 = 0x0100;
+
 /// Whether `k` is an additional-cost leg that pays the X announced with the
 /// spell, though no `{X}` of its mana cost shows it (CR 107.3a): life, cards,
 /// or permanents sacrificed ([`SACRIFICE_X`] in an additional-cost record).

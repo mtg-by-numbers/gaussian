@@ -307,12 +307,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::OpponentHistoryStrict,
         &["120.3a"],
-        &["an-opponent-dealt-seven-damage-in-two-events-enables-the-play"],
+        &[
+            "an-opponent-dealt-seven-damage-in-two-events-enables-the-play",
+            "a-real-creature-stays-only-if-an-opponent-was-dealt-damage-this-turn",
+        ],
     ),
     (
         M::OpponentHistoryEvery,
         &["120.3a"],
-        &["an-opponent-dealt-seven-damage-in-two-events-enables-the-play"],
+        &[
+            "an-opponent-dealt-seven-damage-in-two-events-enables-the-play",
+            "a-real-creature-stays-only-if-an-opponent-was-dealt-damage-this-turn",
+        ],
     ),
     (
         M::TokenBasicLandManaDropped,

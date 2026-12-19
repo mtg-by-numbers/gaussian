@@ -5,11 +5,20 @@
 //! of every card in the activator's graveyard or hand (`leg::CARDS_IN`, with
 //! `leg::IN_HAND` and `leg::EXACT`; CR 404.1, 402.1). The engine tests them
 //! as the ability is offered (`gx-core::control::activate::costs::requires`).
+//!
+//! "Activate only if an opponent ..." ([`opponent`], CR 102.2) is one of those
+//! tests, or a count of permanents, or a poison count (`spell_legs::OPP_POISON`),
+//! under the kind `spell_legs::REQUIRES_OPPONENT`: the engine asks it of each
+//! opponent in the activator's place.
 
 use super::Refusal;
 use gx_ir::ability::ActCond;
-use gx_ir::filter::Zone;
+use gx_ir::effect::Counter;
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::{self, leg, tally};
+use gx_prog::spell_legs;
 
 /// The leg of a turn or card-count condition `c`; any other condition is
 /// `act_cond`'s own arm, refused here as a program error.
@@ -51,5 +60,60 @@ pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
         kind: leg::REQUIRES_CONTROL,
         n,
         filter: gx_prog::filter::Filter::ANY,
+    })
+}
+
+/// The leg of "activate only if an opponent ..." (CR 602.5b, 102.2, 800.4a):
+/// the activator's own test of the same condition, of kind
+/// `spell_legs::REQUIRES_OPPONENT`, which the engine asks of each opponent
+/// still in the game. The forms are the front end's (`m1_t2::opponent`): N or
+/// more poison counters (CR 122.1f), a this-turn tally (CR 500.4), their turn
+/// (CR 102.1), N or more cards in their graveyard (CR 404.1) or permanents
+/// they control passing a filter (CR 109.5); any other refuses by name.
+pub(super) fn opponent(c: &Cond, st: &crate::filter::Subtypes) -> Result<spell::Leg, Refusal> {
+    let refuse = || Refusal::from("engine:activation opponent condition");
+    let count = |v: &Value| match *v {
+        Value::Fixed(n) => u8::try_from(n).ok().filter(|n| *n >= 1).ok_or_else(refuse),
+        _ => Err(refuse()),
+    };
+    let own = match c {
+        Cond::OpponentCounters(Counter::Poison, Cmp::Ge, v) => spell::Leg {
+            kind: leg::REQUIRES_CONTROL,
+            n: spell_legs::OPP_POISON | u16::from(count(v)?),
+            filter: gx_prog::filter::Filter::ANY,
+        },
+        Cond::OpponentHistory(history, cmp, Value::Fixed(n)) => leg(&ActCond::TurnHistory {
+            who: PlayerSet::One(PlayerRef::You),
+            history: *history,
+            cmp: *cmp,
+            n: u8::try_from(*n).map_err(|_| refuse())?,
+        })?,
+        Cond::Not(x) if **x == Cond::ActivePlayerIs(PlayerRef::You) => leg(&ActCond::YourTurn)?,
+        Cond::OpponentCount(Filter::AllOf(v), Cmp::Ge, n) => match v.as_slice() {
+            [Filter::Zone(Zone::Graveyard), Filter::Owner(Relation::You)] => {
+                leg(&ActCond::CardsIn {
+                    zone: Zone::Graveyard,
+                    n: count(n)?,
+                    exact: false,
+                })?
+            }
+            [
+                Filter::Zone(Zone::Battlefield),
+                Filter::Controller(Relation::You),
+                f,
+            ] => super::act_cond(
+                &ActCond::Controls {
+                    n: count(n)?,
+                    filter: f.clone(),
+                },
+                st,
+            )?,
+            _ => return Err(refuse()),
+        },
+        _ => return Err(refuse()),
+    };
+    Ok(spell::Leg {
+        kind: spell_legs::REQUIRES_OPPONENT,
+        ..own
     })
 }
