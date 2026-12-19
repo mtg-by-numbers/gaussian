@@ -22,6 +22,10 @@ const PREPARED_COPY_LINK: u16 = 0x7F70;
 /// convoked the owner spell (CR 702.51c).
 const CONVOKED_LINK: u16 = 0x7F77;
 
+/// `gx_core::marks::link::TAP_PAID`: each row holds the tag of a noncreature
+/// permanent tapped to pay the owner spell's cost (CR 702.126a).
+const TAP_PAID_LINK: u16 = 0x7F7F;
+
 /// `gx_core::marks::link::ONCE_TAKEN` and the last id of its 64-id
 /// `(ability index, controller seat)` block: the once-each-turn action marks
 /// hold their source's tag (CR 603.2h, 109.5).
@@ -49,6 +53,7 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
         || link == DAMAGE_PAIR_LINK
         || link == ENLISTED_BY_LINK
         || link == CONVOKED_LINK
+        || link == TAP_PAID_LINK
         || (link >= ONCE_TAKEN_LINKS.0 && link <= ONCE_TAKEN_LINKS.1)
         || (link >= RESOLVED_LINKS.0 && link <= RESOLVED_LINKS.1)
 }

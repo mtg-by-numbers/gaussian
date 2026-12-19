@@ -85,6 +85,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
+        "0x7F7F",
+        "mirror of link::TAP_PAID (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
         "0x7E40",
         "mirror of link::ONCE_TAKEN (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),

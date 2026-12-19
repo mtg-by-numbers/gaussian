@@ -336,6 +336,13 @@ pub mod link {
     /// (`trigger::repl_reflex`); the pool row it also writes is an
     /// object-lifetime mark (CR 400.7) nothing reads.
     pub const REPL_REFLEX: u16 = 0x7F7E;
+    /// Id on a spell holding the 16-bit tag (`tag`) of each noncreature
+    /// permanent tapped to pay its cost by improvise or convoke, one
+    /// `LINK_BY_VALUE` row per permanent, written beside [`CONVOKED`] (which
+    /// holds the creatures). The payment window reads both: a permanent tapped
+    /// to pay the total cost is never given up for mana afterwards (CR 601.2g,
+    /// 601.2h, 702.51a, 702.126a). An object-lifetime mark (CR 400.7).
+    pub const TAP_PAID: u16 = 0x7F7F;
 
     /// Every link id, with the name the registry test prints.
     pub const ALL: &[(u16, &str)] = &[
@@ -462,6 +469,7 @@ pub mod link {
         (UNLEASH, "UNLEASH"),
         (MADNESS, "MADNESS"),
         (REPL_REFLEX, "REPL_REFLEX"),
+        (TAP_PAID, "TAP_PAID"),
         (SUSPEND_HASTE, "SUSPEND_HASTE"),
         (FORETOLD, "FORETOLD"),
         (PLOTTED, "PLOTTED"),
@@ -489,6 +497,7 @@ pub mod link {
         (DAMAGE_PAIR, DAMAGE_PAIR),
         (ENLISTED_BY, ENLISTED_BY),
         (CONVOKED, CONVOKED),
+        (TAP_PAID, TAP_PAID),
         (ONCE_TAKEN, ONCE_TAKEN_LAST),
         (RESOLVED, RESOLVED + ONCE_TAKEN_N as u16 - 1),
     ];
