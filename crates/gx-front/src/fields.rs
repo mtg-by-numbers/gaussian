@@ -8,11 +8,13 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 mod ledger;
+mod tally;
 
 use crate::json::Value;
 
-pub(crate) use ledger::on_get;
 pub use ledger::{ConsumeSite, Credit, Ledger, armed, attempt, is_armed};
+pub(crate) use ledger::{on_get, on_obj};
+pub use tally::{Tally, face, is_tallying, tallied};
 
 /// Whether `v` counts as a present member value: anything other than `null`,
 /// `[]` or `{}`. `false`, `0` and `""` are present.
