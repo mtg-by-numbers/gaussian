@@ -25,6 +25,7 @@ ClashEveryone ClashOpponentNotChosen ClashEveryone: every player clashes, none c
 CloakHasNoWard CloakNoWard CloakHasNoWard: core cloaks with the manifest profile; CloakNoWard: test program maps cloak profile to a plain face
 ColourlessNotMana GreenNotMana ColourlessNotMana: colourless units vanish from the pool; GreenNotMana: green units vanish from the pool
 CommandCardListsNothing TriggerListedFromYards CommandCardListsNothing: command-zone triggers never listed; TriggerListedFromYards: triggers also listed from graveyards
+CommanderEntryLibraryOnly CommanderReplacementIgnored CommanderEntryLibraryOnly: the commander's rules entry hears a move to a library, not to a hand; CommanderReplacementIgnored: the commander marker is hidden, so no rules entry is listed for any move
 CommanderKindIgnored CommanderNeedsNoLegendary CommanderKindIgnored: every card reads as a legendary creature; CommanderNeedsNoLegendary: a creature that is not legendary reads as legendary
 CommanderRangeOfInfluenceOne FfaAttacksLeftOnly CommanderRangeOfInfluenceOne: both neighbours attackable, none further; FfaAttacksLeftOnly: only the left neighbour attackable
 CommanderReturnLost CommanderReturnNotRecorded CommanderReturnLost: return bit cleared after each action; CommanderReturnNotRecorded: return bit never set at the move

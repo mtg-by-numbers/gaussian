@@ -100,9 +100,6 @@ group! {
     /// Delve is read as a cost reduction applied while the total cost is
     /// determined, not a payment after it (CR 702.66b).
     DelveAsReduction,
-    /// A life payment for the commanders' colour identity pays 1 whatever
-    /// the identity (CR 903.4f broken).
-    IdentityLifeIsFixed,
     /// The power of a permanent a cost sacrifices is never recorded, so the
     /// ability's X stays 0 (CR 400.7j broken).
     PaidPowerIgnored,
@@ -187,7 +184,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ConvokeAsReduction, &["702.51b", "702.126b"]),
     (M::DelveAsReduction, &["702.66b"]),
     (M::GiftOnlyAlwaysChosen, &["702.174m"]),
-    (M::IdentityLifeIsFixed, &["903.4f"]),
     (M::CrewCountsOne, &["702.122a"]),
     (
         M::GiftNeverPromised,

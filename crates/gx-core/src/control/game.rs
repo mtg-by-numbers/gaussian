@@ -429,7 +429,9 @@ fn to_bottom<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .get(HEADER_FORMAT)
             .copied()
             .unwrap_or(0);
-    let free = gx_prog::format::format(format).is_some_and(|f| f.first_mulligan_free(n));
+    let free = gx_prog::format::format(format).is_some_and(|f| f.first_mulligan_free(n))
+        // Engine point (CR 800.6, 903.12g): the first mulligan counts.
+        && !gx_state::mutant::on("first-mulligan-counted");
     round.saturating_sub(u8::from(free))
 }
 

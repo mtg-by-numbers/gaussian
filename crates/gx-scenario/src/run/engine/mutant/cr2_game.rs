@@ -45,9 +45,6 @@ group! {
     BasicSupertypeInverted,
     /// Commanders stay in the library at the deal (CR 103.2c broken).
     CommanderStaysInDeck,
-    /// A multiplayer game's first mulligan counts toward the bottoming
-    /// (CR 800.6, 903.12g broken).
-    FirstMulliganCounted,
     /// A multiplayer game's starting seat skips its first draw (CR 800.7).
     StartingSeatSkipsDraw,
     /// The first turn goes to the seat after the starting seat (CR 103.8).
@@ -88,7 +85,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::IdentityNotRead, &["903.4"]),
     (M::BasicSupertypeInverted, &["205.4c", "305.8"]),
     (M::CommanderStaysInDeck, &["103.2", "103.2c"]),
-    (M::FirstMulliganCounted, &["800.6", "903.12g"]),
     (M::StartingSeatSkipsDraw, &["800.7"]),
     (M::FirstTurnPassedOn, &["103.8"]),
     (M::CommanderSideboardAllowed, &["903.5f"]),
@@ -272,12 +268,9 @@ impl Hooks for M {
         }
         if b.decided && g.log.of(TURN_BEGIN) == 1 {
             match self {
-                M::FirstMulliganCounted if b.turns == 0 && g.seats > 2 => {
-                    return move_one(g, 0, true);
-                }
                 M::StartingSeatSkipsDraw if g.g.regions().turn_plan.cursor >= MAIN1 => {
                     let a = usize::from(g.g.regions().turn_plan.active);
-                    return move_one(g, a, false);
+                    return move_one(g, a);
                 }
                 M::FirstTurnPassedOn if g.g.regions().turn_plan.cursor >= 1 => {
                     let n = g.seats;
@@ -327,15 +320,14 @@ impl Hooks for M {
 /// The main phase's index in `dsl::STEPS`.
 const MAIN1: u8 = 3;
 
-/// A card of seat `s` moves: its last hand card to the bottom of its
-/// library (`down`), or its top library card into its hand's place when
-/// the hand already holds eight (the draw undone).
-fn move_one<G: Layout>(g: &mut Game<G>, s: usize, down: bool) -> Result<(), Refusal> {
+/// A card of seat `s` moves: its last hand card to the bottom of its library
+/// when the hand already holds eight (the draw undone).
+fn move_one<G: Layout>(g: &mut Game<G>, s: usize) -> Result<(), Refusal> {
     let (hand, lib) = (zone::hand(s), zone::library(s));
     let slot = {
         let r = g.g.regions();
         let seg = zone::segment(r.order, r.zones, r.index, hand);
-        if down || seg.len() == 8 {
+        if seg.len() == 8 {
             seg.last().copied()
         } else {
             None

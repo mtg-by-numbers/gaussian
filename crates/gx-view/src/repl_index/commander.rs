@@ -58,7 +58,12 @@ pub(super) fn add(
     }
     .to_u32();
     let def = commander_def();
-    b.add(&entry_of(&def, src, NIL), def.zq, Some(si))
+    let mut zq = def.zq;
+    // Engine point (CR 903.9b): the entry hears a move to a library, not to a hand.
+    if gx_state::mutant::on("commander-entry-library-only") {
+        zq &= !(1 << ZoneClass::LeaveHand as u16 | 1 << ZoneClass::ToHand as u16);
+    }
+    b.add(&entry_of(&def, src, NIL), zq, Some(si))
 }
 
 /// Whether the game can hold a commander (CR 903.3): its format row names

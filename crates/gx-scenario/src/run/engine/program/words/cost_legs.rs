@@ -163,9 +163,6 @@ pub(in super::super) fn legs(
             }
             LegWord::Life(n) => Ok(plain_leg(leg::LIFE, *n)),
             LegWord::Energy(n) => Ok(plain_leg(spell_legs::PAY_ENERGY, u16::from(*n))),
-            LegWord::LifeIdentity if m == Mutation::IdentityLifeIsFixed => {
-                Ok(plain_leg(leg::LIFE, 1))
-            }
             LegWord::LifeIdentity => Ok(plain_leg(leg::LIFE_IDENTITY, 0)),
             LegWord::LifeHalf => Ok(plain_leg(gx_prog::spell_legs::LIFE_HALF, 0)),
             LegWord::LoyaltyAdd(n) => Ok(plain_leg(leg::LOYALTY_ADD, *n)),
