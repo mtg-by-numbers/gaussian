@@ -51,8 +51,19 @@ class Pins(unittest.TestCase):
         (problems, _), _ = run("<!-- pin tree@4 now G3 -->0.045<!-- /pin --> <!-- pin tree@4 aaaaaaa M2/100 -->0.45<!-- /pin --> "
                                "<!-- pin tree@4 now M1 -->45.1<!-- /pin -->")
         self.assertEqual(problems, [])
-        (problems, _), _ = run("<!-- pin tree@4 now G3 -->0.1<!-- /pin -->")
+        (problems, _), _ = run("<!-- pin tree@4 aaaaaaa G3 -->0.1<!-- /pin -->")
         self.assertIn("baseline row is 0.045", problems[0])
+
+    def test_a_now_pin_that_lags_the_newest_baseline_passes_the_check(self):
+        # 12-19: a row landing between a PR's check and its merge must not turn main red; the bot rewrites it
+        (problems, count), text = run("<!-- pin legal@8 now -->2,300<!-- /pin -->")
+        self.assertEqual((problems, count), ([], 1))
+        self.assertIn("-->2,300<!--", text)
+
+    def test_a_now_pin_on_a_row_no_baseline_has_fails(self):
+        (problems, _), _ = run("<!-- pin nope@4 now -->1<!-- /pin -->")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("no baseline", problems[0])
 
     def test_unknown_row_or_commit_is_a_problem(self):
         (problems, _), _ = run("<!-- pin nope@4 now -->1<!-- /pin --> <!-- pin legal@8 cccccccc -->1<!-- /pin -->")
