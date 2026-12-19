@@ -75,7 +75,7 @@ pub(crate) fn turn_history_of<B: ?Sized>(
 ) -> u8 {
     r.facts
         .get(si)
-        .map_or(0, |&w| get(w, gx_state::facts::TURN_HISTORY) as u8)
+        .map_or(0, |&w| gx_state::facts::turn_history_byte(w))
 }
 
 /// Fills [`Candidate::turn_history`](gx_prog::filter::Candidate::turn_history)
@@ -245,7 +245,7 @@ pub(crate) fn fill_turn_history_obj<G: EmitStore + ?Sized>(
     obj: u32,
 ) {
     if f.reads_defender() {
-        c.turn_history = get(of(g, group, obj), gx_state::facts::TURN_HISTORY) as u8;
+        c.turn_history = gx_state::facts::turn_history_byte(of(g, group, obj));
     }
     if f.reads_attached()
         && c.attached_to == 0
@@ -377,6 +377,85 @@ fn clear_turn_history_slow<
                 cx.emit_with(&ev, &[])?;
             }
         }
+    }
+    Ok(())
+}
+
+/// Clears the saddled designation (CR 702.171b) on every battlefield permanent
+/// that has it, as the cleanup step ends "until end of turn" effects (CR 514.2).
+/// Emits nothing when no permanent is saddled.
+#[inline]
+pub fn clear_saddled<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: crate::control::GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut crate::control::Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), crate::control::StepError> {
+    let mask = gx_state::facts::SADDLED.mask();
+    let any = {
+        let r = cx.g.regions();
+        let bf = gx_state::zone::battlefield(r.n);
+        gx_state::zone::segment(r.order, r.zones, r.index, bf)
+            .iter()
+            .any(|&si| r.facts.get(usize::from(si)).is_some_and(|&x| x & mask != 0))
+    };
+    if any {
+        clear_saddled_slow(cx, mask)?;
+    }
+    Ok(())
+}
+
+#[cold]
+#[inline(never)]
+fn clear_saddled_slow<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: crate::control::GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut crate::control::Ctx<'_, '_, J, L, G, C>,
+    mask: u64,
+) -> Result<(), crate::control::StepError> {
+    let len = {
+        let r = cx.g.regions();
+        let bf = gx_state::zone::battlefield(r.n);
+        gx_state::zone::segment(r.order, r.zones, r.index, bf).len()
+    };
+    let mut batch: Option<u16> = None;
+    for k in 0..len {
+        let found = {
+            let r = cx.g.regions();
+            let bf = gx_state::zone::battlefield(r.n);
+            gx_state::zone::segment(r.order, r.zones, r.index, bf)
+                .get(k)
+                .and_then(|&si| {
+                    let j = usize::from(si);
+                    if r.facts.get(j).copied().unwrap_or(0) & mask == 0 {
+                        return None;
+                    }
+                    r.slots.get(j).map(|s| gx_state::store::ObjRef {
+                        slot: si,
+                        incarnation: s.incarnation,
+                    })
+                })
+        };
+        let Some(obj) = found else {
+            continue;
+        };
+        let b = match batch {
+            Some(id) => id,
+            None => {
+                let id = cx.batch()?;
+                batch = Some(id);
+                id
+            }
+        };
+        let ev = gx_state::event::Event::new(gx_state::event::EventKind::Undesignate, b)
+            .with_a(obj.to_u32())
+            .with_c(u32::from(gx_state::facts::id::SADDLED));
+        cx.emit_with(&ev, &[])?;
     }
     Ok(())
 }
