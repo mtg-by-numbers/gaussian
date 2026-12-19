@@ -6,7 +6,8 @@ use gx_ir::ability::ActCond;
 
 /// What keeps `effects` from being a mana ability's, if anything: a choice
 /// made on resolution, or a pick for each of a count, which is a loop and a
-/// mana ability keeps no register across a pick (CR 605.3b).
+/// mana ability keeps no register across a pick (CR 605.3b). Mana of different
+/// colours is one pick, so it is one (`routine::mana::different`).
 fn mana_blocker(effects: &[gx_ir::effect::Effect]) -> Option<&'static str> {
     if has_mana_choice(effects) {
         return Some("engine:may in a mana ability");
@@ -14,7 +15,6 @@ fn mana_blocker(effects: &[gx_ir::effect::Effect]) -> Option<&'static str> {
     use gx_ir::effect::Effect;
     crate::walk::all(effects).iter().find_map(|e| match e {
         Effect::AddManaCountedEach { .. } => Some("engine:counted pick in a mana ability"),
-        Effect::AddManaDifferent(_) => Some("engine:distinct pick in a mana ability"),
         Effect::AddManaPersists(..) => Some("compile:mana persists in a mana ability"),
         _ => None,
     })

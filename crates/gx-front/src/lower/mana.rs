@@ -10,8 +10,9 @@
 //! for the whole count is its `Mana::Any`; a pick for each unit of a count is `AddManaCountedEach`,
 //! one loop in a routine that keeps its registers, so the compile refuses it in a mana ability); any other count that is not a constant (X) is refused `shape:mana repeat amount`.
 //!
-//! "Two mana of different colours" (`DifferentColors`) is a choice among the
-//! sets of that many of the five colours (`Effect::ChooseAmong`, CR 106.1).
+//! "Two mana of different colours" (`DifferentColors`) is `Effect::AddManaDifferent`
+//! for two or three, one pick among the sets of that many colours; four or five
+//! is a choice among the sets (`Effect::ChooseAmong`, CR 106.1).
 //!
 //! [`restriction`] lowers a fixed production of mana that may be spent only
 //! to cast spells of a card type, to cast spells of one creature subtype, or
@@ -76,7 +77,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/22";
+pub const VERSION: &str = "mana/23";
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)

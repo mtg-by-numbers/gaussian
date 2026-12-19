@@ -770,3 +770,21 @@ fn an_amount_that_is_not_a_board_read_still_refuses() {
         Ok(Effect::AddManaCountedEach { colours, .. }) if colours.len() == 5
     ));
 }
+
+/// CR 106.1: two or three mana of different colours is one effect that picks
+/// no colour twice (not free picks of any colour); four is a choice among the
+/// five sets of four; a count outside 2 to 5 refuses by name.
+#[test]
+fn mana_of_different_colours_never_lowers_free_picks() {
+    let m = |n: u8| format!(r#"{{"DifferentColors":{n}}}"#);
+    assert_eq!(lower(&m(2), "null"), Ok(Effect::AddManaDifferent(2)));
+    assert_eq!(lower(&m(3), "null"), Ok(Effect::AddManaDifferent(3)));
+    let Ok(Effect::ChooseAmong(arms)) = lower(&m(4), "null") else {
+        panic!("four of five is a choice among the sets");
+    };
+    assert_eq!(arms.len(), 5);
+    assert_eq!(
+        lower(&m(6), "null"),
+        Err("shape:mana different colours".to_owned())
+    );
+}
