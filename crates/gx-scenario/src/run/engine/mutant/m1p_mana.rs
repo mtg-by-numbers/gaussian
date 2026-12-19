@@ -150,6 +150,12 @@ group! {
     /// 605.3a, 601.2h, 118.10). Engine point `tap-pair-keeps-plain-unit` in
     /// `gx-core::control::activate::potential::legs`.
     TapPairKeepsPlainUnit,
+    /// A source counted with two or more units of one type is never the
+    /// creature another source's cost taps, so a cast only that pairing pays
+    /// is not listed (wrong, CR 601.2g, 601.2h, 118.10). Engine point
+    /// `multi-unit-helper-unpaired` in
+    /// `gx-core::control::activate::potential::legs`.
+    MultiUnitHelperUnpaired,
     /// Mana restricted to abilities of sources in any zone is read as the
     /// battlefield's, so it pays no cycling ability from a hand (wrong, CR
     /// 106.6, 109.2c, 602.2b, 702.29a). Engine point `mana-any-zone-ignored`
@@ -253,6 +259,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TapCostSourceKeepsMana, "tap-cost-source-keeps-mana"),
     (M::TapSacSourceAlsoHelps, "tap-sac-source-also-helps"),
     (M::TapPairKeepsPlainUnit, "tap-pair-keeps-plain-unit"),
+    (M::MultiUnitHelperUnpaired, "multi-unit-helper-unpaired"),
     (M::AnyZoneFlagIgnored, "mana-any-zone-ignored"),
     (
         M::MoveSelfManaPotentialIgnored,
@@ -495,6 +502,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3a", "601.2h", "118.10"],
         &["a-land-that-taps-a-creature-for-mana-gives-up-its-plain-mana"],
     ),
+    (
+        M::MultiUnitHelperUnpaired,
+        &["601.2h", "118.10"],
+        &["a-two-mana-tap-and-sacrifice-creature-can-be-the-creature-another-source-taps"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -621,6 +633,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::TapPairKeepsPlainUnit,
         "gx-core::control::activate::potential::legs",
     ),
+    (
+        M::MultiUnitHelperUnpaired,
+        "gx-core::control::activate::potential::legs",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -664,6 +680,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::TapCostSourceKeepsMana
         | M::TapSacSourceAlsoHelps
         | M::TapPairKeepsPlainUnit
+        | M::MultiUnitHelperUnpaired
         | M::AnyZoneFlagIgnored
         | M::MoveSelfManaPotentialIgnored
         | M::LifeManaCountsOnce => None,

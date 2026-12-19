@@ -65,10 +65,10 @@ pub struct Coupled {
     /// ability merged into the cells, taken out when the entry is activated
     /// (CR 605.3a); 0 for a source with no such ability.
     pub free: [u32; COUPLED],
-    /// Each entry's second forfeited word: the unit of the permanent its
+    /// Each entry's second forfeited word: the units of the permanent its
     /// ability's cost taps, counted as that permanent's own mana and taken
     /// out with it (CR 601.2h, 118.10; [`Coupled::push_pair`]); 0 for none.
-    /// A flexible unit is a [`flex_word`] of one unit.
+    /// A cell word of one or more units, or a [`flex_word`] of one unit.
     pub helper: [u32; COUPLED],
     /// Identical sources in each entry.
     pub count: [u8; COUPLED],
@@ -232,9 +232,9 @@ impl Coupled {
         self.push_at(ch, words, ([free, 0], count), pays)
     }
 
-    /// Adds one source whose `{T}` adds its cost-free word `free` or, tapping
-    /// another permanent whose own unit is `helper` (a cell word, or a
-    /// [`flex_word`] of one unit), adds `word` instead (CR 601.2h, 118.10,
+    /// Adds one source whose `{T}` adds its cost-free word `free` (0: none) or,
+    /// tapping another permanent whose own units are `helper` (a cell word, or
+    /// a [`flex_word`] of one unit), adds `word` instead (CR 601.2h, 118.10,
     /// 605.3a): an entry of no mana cost that forfeits both. `false` when full.
     pub(crate) fn push_pair(&mut self, word: u32, free: u32, helper: u32) -> bool {
         self.push_at(([0; 8], 0), [word, 0], ([free, helper], 1), 0)
