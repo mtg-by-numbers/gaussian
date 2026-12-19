@@ -55,6 +55,7 @@ rust_binary(
     deps = [
         ":gx_server",
         "//crates/gx-alloc:gx_alloc",
+        "//crates/gx-encode:gx_encode",
     ],
     visibility = ["//visibility:public"],
 )
