@@ -96,7 +96,7 @@ fn qualifying_seats<G: Source + ?Sized, D: Buffer + ?Sized>(
     let mut out = 0u8;
     for (s, &n) in count.iter().enumerate() {
         let bit = 1u8 << s;
-        if has_ascend & bit != 0 && n >= 10 {
+        if has_ascend & bit != 0 && ascended(n) {
             out |= bit;
         }
     }
@@ -144,6 +144,12 @@ fn hook_cold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             n += 1;
         }
     }
+    one_seat_point(&*cx.g, mask, 0, |ev| {
+        if let Some(dst) = rows.get_mut(n) {
+            *dst = ev;
+            n += 1;
+        }
+    });
     if let Some(batch) = rows.get(..n) {
         act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut cx.env.derive, batch, &[], &[])
             .map_err(|e| super::act_error(e, StepError::Derive))?;
@@ -174,6 +180,11 @@ pub(crate) fn grant_before_triggers<
 where
     G::Derived: Buffer,
 {
+    // Engine point (CR 702.131d): wrong, the blessing waits for the seat
+    // check after the triggers have looked.
+    if gx_state::mutant::on("ascend-after-triggers") {
+        return Ok(());
+    }
     pcx.pull(&*g, &mut *d, ViewId::Chars)
         .map_err(TrigError::Derive)?;
     let mask = qualifying_seats(&*g, &*d, pcx.prog);
@@ -188,5 +199,55 @@ where
             emit::<J, L, G>(g, d, log, &ev, &[])?;
         }
     }
+    let mut lost = [Event::ZERO; 8];
+    let mut k = 0usize;
+    one_seat_point(&*g, mask, batch, |ev| {
+        if let Some(dst) = lost.get_mut(k) {
+            *dst = ev;
+            k += 1;
+        }
+    });
+    for ev in lost.iter().take(k) {
+        emit::<J, L, G>(g, d, log, ev, &[])?;
+    }
     Ok(())
+}
+
+/// Whether a seat with `n` permanents gets the city's blessing (CR 702.131b).
+#[inline]
+fn ascended(n: u16) -> bool {
+    n >= 10 || nine_point(n)
+}
+
+/// Engine point (CR 702.131b): wrong, nine permanents give the blessing.
+/// Debug builds only.
+#[cold]
+fn nine_point(n: u16) -> bool {
+    n == 9 && gx_state::mutant::on("ascend-at-nine")
+}
+
+/// Engine point (CR 702.131c): wrong, the city's blessing has one holder,
+/// as the monarch has (`exec::status` reads it too). Debug builds only.
+#[cold]
+pub(crate) fn one_holder_point() -> bool {
+    gx_state::mutant::on("blessing-one-holder")
+}
+
+/// With [`one_holder_point`] on, an `Undesignate` row in `batch` for each
+/// seat that holds the blessing as the seats in `mask` get it.
+#[cold]
+fn one_seat_point<G: Source + ?Sized>(g: &G, mask: u8, batch: u16, mut push: impl FnMut(Event)) {
+    if !one_holder_point() {
+        return;
+    }
+    let f = g.facts();
+    for (i, s) in f.seats.iter().take(f.n_seats.min(8)).enumerate() {
+        if mask & (1u8 << i) == 0 && s.designations & BLESSING_BIT != 0 {
+            push(
+                Event::new(K::Undesignate, batch)
+                    .with_seat(i as u8)
+                    .with_c(u32::from(designation::CITYS_BLESSING)),
+            );
+        }
+    }
 }

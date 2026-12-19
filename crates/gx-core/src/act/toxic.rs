@@ -157,8 +157,9 @@ where
     if kw & chars::kw::INFECT != 0 && gx_state::mutant::on("infect-player-also-loses-life") {
         put(Event::lose_life(ev.batch, to as u8, n, src));
     }
+    // Engine point (CR 702.164c): wrong, noncombat damage gives poison too.
     if kw & chars::kw::TOXIC != 0
-        && ev.flags() & 1 != 0
+        && (ev.flags() & 1 != 0 || gx_state::mutant::on("toxic-ignores-combat-flag"))
         && let Some(e) = event(g, d, pcx, src_ch, ev, to as u8)?
     {
         put(e);

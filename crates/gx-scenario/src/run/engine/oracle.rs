@@ -269,13 +269,6 @@ impl Prog {
         }
     }
 
-    pub(crate) fn is_ascend_card(&self, card: u16) -> bool {
-        match self {
-            Prog::Scen(p) => p.is_ascend_card(card),
-            Prog::Real(_) => false,
-        }
-    }
-
     pub(super) fn collect_choosable_names(&mut self, setup: &[Lined<Setup>]) {
         if let Prog::Scen(p) = self {
             p.collect_choosable_names(setup);

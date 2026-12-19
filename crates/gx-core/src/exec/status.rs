@@ -281,6 +281,9 @@ impl Exec<'_> {
         let kind = if out { K::PhaseOut } else { K::PhaseIn };
         if !self.staged_for(kind, obj) {
             self.stage(Event::new(kind, 0).with_a(obj), pc)?;
+            if let Some(ev) = crate::control::phasing::unattach_point(g, si, out) {
+                self.stage(ev, pc)?;
+            }
             if !out {
                 let mut rows = [0u16; 8];
                 let count = crate::control::phasing::phase_until_rows(g, obj, &mut rows);
@@ -348,7 +351,9 @@ impl Exec<'_> {
         if !out && crate::control::phasing::phased_indirect(g, si) {
             return Ok(());
         }
-        if !self.phase_one(g, d, si, out, pc)? {
+        if !self.phase_one(g, d, si, out, pc)?
+            || (out && crate::control::phasing::attachments_stay_point())
+        {
             return Ok(());
         }
         let mut at = [0usize; 16];
@@ -460,7 +465,10 @@ impl Exec<'_> {
             }
         }
         // One holder at a time: the others lose it as this seat takes it.
-        if on && matches!(id, designation::MONARCH | designation::INITIATIVE) {
+        // Engine point (CR 702.131c): wrong, the city's blessing has one holder too.
+        let one_holder = matches!(id, designation::MONARCH | designation::INITIATIVE)
+            || (id == designation::CITYS_BLESSING && crate::control::ascend::one_holder_point());
+        if on && one_holder {
             for s in 0..n {
                 if s != usize::from(seat) && has(g, s) {
                     let ev = Event::new(K::Undesignate, 0)

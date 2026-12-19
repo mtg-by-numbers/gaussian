@@ -67,6 +67,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["skulk-is-an-evasion-ability", "skulk-twice-not-blocked-by-greater-power"],
     ),
     (
+        M::SkulkBlockedByLessOnly,
+        &["702.118b"],
+        &["a-real-skulk-creature-is-blocked-by-an-equal-power-creature"],
+    ),
+    (
         M::BoastOnceEachTurnDropped,
         &["702.142a"],
         &["a-real-boast-creature-activates-only-after-attacking-once-per-turn"],

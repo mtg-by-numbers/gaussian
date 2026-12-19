@@ -53,10 +53,31 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let buf = out.get_mut(..room).unwrap_or(&mut []);
         ce::watch(&*cx.g, &v, at, buf)
     };
-    for (i, &k) in out.iter().take(w.written).enumerate() {
-        stage(cx, from + i, Event::new(K::CeEnd, 0).with_c(k as u32))?;
+    let mut n = 0;
+    for &k in out.iter().take(w.written) {
+        if waits_point(cx.g, k) {
+            continue;
+        }
+        stage(cx, from + n, Event::new(K::CeEnd, 0).with_c(k as u32))?;
+        n += 1;
     }
-    Ok((w.written, w.total == w.written))
+    Ok((n, w.total == w.written))
+}
+
+/// Engine point (CR 702.26f): wrong, an effect on a phased-out permanent
+/// waits for it to phase in rather than end. Debug builds only.
+#[cold]
+fn waits_point<G: GameStore>(g: &mut G, k: u16) -> bool {
+    if !gx_state::mutant::on("phased-out-effects-wait") {
+        return false;
+    }
+    let r = g.regions();
+    r.ce.get(usize::from(k))
+        .and_then(|rec| {
+            gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(rec.scope))
+        })
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| s.status & status::PHASED_OUT != 0)
 }
 
 /// Whether some live record can end at `at`, from the store header's two

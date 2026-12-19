@@ -317,14 +317,10 @@ pub(super) fn link(
                 Mutation::Cr2Costs(M::KickedCondIgnored) | Mutation::InterveningOnResolveOnly
             )
         {
-            // CR 702.33f: a kicker index masks the test to its kick bit; the
-            // mutant tests any kick instead.
-            let value = match w.if_kicked_with {
-                Some(n) if mutation != Mutation::Cr2Costs(M::KickedWithAnyKick) => {
-                    gx_prog::casting::kick::bit(usize::from(n)) as i16
-                }
-                _ => 0,
-            };
+            // CR 702.33f: a kicker index masks the test to its kick bit.
+            let value = w
+                .if_kicked_with
+                .map_or(0, |n| gx_prog::casting::kick::bit(usize::from(n)) as i16);
             for k in 0..d.triggered.len() {
                 let trig_rid = TRIGGER_ROUTINES + (i * ABILITIES + k) as u16;
                 p.conds.insert(

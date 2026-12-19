@@ -4,10 +4,7 @@
 //! def's keyword bit is dropped from its layer-0 face, so a creature that
 //! prints the keyword twice behaves as one without it. A fixture, never a game.
 
-use super::super::{Game, Layout};
-use super::{Before, Mutation};
-use crate::run::Refusal;
-use gx_view::ce::part::Program;
+use super::Mutation;
 use gx_view::chars::kw;
 
 group! {
@@ -50,9 +47,6 @@ group! {
     SkulkInstancesDropped,
     /// The card table drops toxic (CR 702.164, 702.164a, 702.164b, 702.164c, 120.3g).
     ToxicInstancesDropped,
-    /// Noncombat damage from a toxic source also gives poison equal to its
-    /// total toxic value (CR 702.164c, 120.3g).
-    ToxicIgnoresCombatFlag,
     /// A granted toxic's value byte is dropped from the layer-6 part, so the
     /// grant adds nothing (CR 702.164a, 702.164b, 613.1f).
     GrantedToxicIgnored,
@@ -122,11 +116,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::ToxicIgnoresCombatFlag,
-        &["702.164", "702.164c", "120.3g"],
-        &["toxic-gives-no-poison-with-noncombat-damage"],
-    ),
-    (
         M::GrantedToxicIgnored,
         &["702.164a", "702.164b", "613.1f"],
         &[
@@ -167,39 +156,5 @@ impl Mutation {
             Mutation::ToxicInstancesDropped => kw::TOXIC,
             _ => 0,
         }
-    }
-}
-
-impl<G: Layout> Game<G> {
-    /// Under `ToxicIgnoresCombatFlag`, noncombat `DEAL_DAMAGE` to a seat from a
-    /// source with toxic also gives poison counters equal to its printed total
-    /// toxic value (CR 702.164c, 120.3g broken).
-    pub(in crate::run::engine) fn cr_702a_after(&mut self, b: &Before) -> Result<(), Refusal> {
-        let Some((src, to, n)) = b.toxic_dmg else {
-            return Ok(());
-        };
-        if n == 0 || to >= gx_core::exec::SEAT_LIMIT || to as u8 >= self.seats {
-            return Ok(());
-        }
-        let toxic = {
-            let r = self.g.regions();
-            gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(src))
-                .and_then(|si| r.slots.get(usize::from(si)))
-                .map_or(0, |s| {
-                    let f = self.prog.face(s.card, s.face);
-                    if f.keywords & kw::TOXIC != 0 {
-                        f.toxic
-                    } else {
-                        0
-                    }
-                })
-        };
-        if toxic > 0 {
-            let ev = gx_state::event::Event::new(gx_state::event::EventKind::AddCounters, 0)
-                .with_seat(to as u8)
-                .with_c(u32::from(gx_state::event::counter::POISON) | u32::from(toxic) << 8);
-            self.emit(ev)?;
-        }
-        Ok(())
     }
 }

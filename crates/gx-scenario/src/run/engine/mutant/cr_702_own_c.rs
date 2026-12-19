@@ -83,6 +83,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["horsemanship-twice-blocked-only-by-riders"],
     ),
     (
+        M::HorsemanshipBlocksOnlyRiders,
+        &["702.31b"],
+        &["a-real-horsemanship-creature-may-block-a-creature-without-it"],
+    ),
+    (
         M::FearBlackOnly,
         &["702.36a"],
         &["a-real-fear-creature-is-blocked-by-an-artifact-creature-of-any-colour"],

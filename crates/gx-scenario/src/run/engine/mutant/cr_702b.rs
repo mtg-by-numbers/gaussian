@@ -3,16 +3,8 @@
 //! card table wrongly: the def's keyword bit is dropped from its layer-0
 //! face (read by `keyword::dropped_keywords`). A fixture, never a game.
 
-use super::super::{Counts, Game, Layout, ScenarioTape};
-use super::{Before, Mutation};
-use crate::run::Refusal;
-use gx_core::control::combat as cb;
-use gx_core::control::{Ctx, DecisionKind};
-use gx_state::event::emit::{combat_flag, combat_role};
-use gx_state::journal::Full;
-use gx_state::zone;
+use super::Mutation;
 use gx_view::chars::kw;
-use gx_view::derive::ViewId;
 
 group! {
     Cr702b;
@@ -24,8 +16,6 @@ group! {
     ChangelingIgnored,
     /// The card table drops exalted (CR 702.83, 702.83a, 702.83b, 506.5).
     ExaltedIgnored,
-    /// Exalted triggers even when two creatures attack together (CR 702.83b).
-    ExaltedOnTwoAttackers,
     /// The card table drops flanking (CR 702.25, 702.25a, 702.25b).
     FlankingIgnored,
     /// The card table drops ward (CR 702.21, 702.21a).
@@ -94,19 +84,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::ExaltedOnTwoAttackers,
-        &["702.83b", "506.5"],
-        &[
-            "exalted-pumps-a-lone-attacker",
-            "two-declared-attackers-do-not-attack-alone",
-        ],
-    ),
-    (
-        M::ExaltedOnTwoAttackers,
-        &["702.83"],
-        &["a-real-exalted-creature-is-silent-when-two-creatures-attack"],
-    ),
-    (
         M::FortifySharedCost,
         &["702.67c"],
         &["a-fortification-with-two-fortify-abilities-activates-each-on-its-own"],
@@ -156,65 +133,5 @@ impl Mutation {
             Mutation::HexproofFromIgnored => kw::HEXPROOF_FROM,
             _ => 0,
         }
-    }
-}
-
-impl<G: Layout> Game<G> {
-    /// Breaks CR 702.83b after `DeclareAttackers` completes: when two or more
-    /// creatures were declared as attackers (not put onto the battlefield
-    /// attacking), pends exalted triggers for the first declared attacker as if
-    /// it had attacked alone.
-    pub(in crate::run::engine) fn cr_702b_after(&mut self, b: &Before) -> Result<(), Refusal> {
-        if self.mutation != Mutation::ExaltedOnTwoAttackers || !b.declaring_attackers {
-            return Ok(());
-        }
-        if self
-            .pending()?
-            .is_some_and(|d| d.kind == DecisionKind::DeclareAttackers)
-        {
-            return Ok(());
-        }
-        let active = self.g.regions().turn_plan.active;
-        let mut declared_count = 0usize;
-        let mut first_obj = 0u32;
-        for i in 0..cb::n_rows(&mut *self.g) {
-            let Some(c) = cb::row(&mut *self.g, i) else {
-                continue;
-            };
-            let declared = c.flags & combat_flag::ENTERED == 0;
-            if !declared || c.flags & combat_role::MASK != combat_role::ATTACKER {
-                continue;
-            }
-            if declared_count == 0 {
-                first_obj = c.obj;
-            }
-            declared_count += 1;
-        }
-        if declared_count < 2 {
-            return Ok(());
-        }
-        let already_pended = {
-            let r = self.g.regions();
-            r.pending.iter().enumerate().any(|(i, p)| {
-                !zone::bit(r.pending_free, i)
-                    && p.ability == gx_core::trigger::keyword::EXALTED_PUMP
-            })
-        };
-        if already_pended {
-            return Ok(());
-        }
-        self.control(|g, d, log, env| {
-            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
-            let _ = cx.pull(ViewId::Chars);
-            gx_core::trigger::keyword::exalted_attacks_alone::<Full, Counts, G>(
-                cx.g,
-                cx.d,
-                cx.log,
-                active,
-                first_obj,
-                cx.env.derive.prog,
-            )
-            .map_err(gx_core::trigger::step_error)
-        })
     }
 }

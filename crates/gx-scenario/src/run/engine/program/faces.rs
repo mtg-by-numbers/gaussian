@@ -169,11 +169,6 @@ impl ScenarioProgram {
             f => self.rows.get(row)?.faces.get(usize::from(f) - 1).copied(),
         }
     }
-
-    /// Whether `card` was defined with `ascend` (CR 702.131b).
-    pub(crate) fn is_ascend_card(&self, card: u16) -> bool {
-        self.at(card).is_some_and(|r| r.ascend)
-    }
 }
 
 /// `Program::has_rooms`: some def has the Room layout (CR 709.5).
