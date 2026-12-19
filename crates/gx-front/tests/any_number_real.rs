@@ -70,6 +70,37 @@ fn real_totaled_cards_lower_with_their_caps() {
     assert_eq!((seen, modal), (4, 1), "all five cards are in the release");
 }
 
+/// An Aura whose static makes the enchanted permanent a Vehicle with crew 5,
+/// and a Vehicle that enters as a copy with crew 3 among its exceptions: the
+/// crew's count no longer refuses; their type changes still do.
+const CREW_GIVEN: [&str; 2] = [
+    "5d47e820-913f-441a-a6cc-37ab3181d79a",
+    "f434e266-d9d6-4058-96ff-a1bd4029d8dc",
+];
+
+#[test]
+fn real_crew_given_beside_other_changes_drops_the_count() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("any_number_real: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema types");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if !f.pool || f.status != "unique" || !CREW_GIVEN.contains(&f.oracle_id.as_str()) {
+            return;
+        }
+        seen += 1;
+        let id = f.oracle_id.as_str();
+        let rs = lower::judge(&schema, f).expect_err("the type change refuses");
+        assert!(!rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
+        assert!(rs.iter().any(|r| r == "SubtypeReplacement::Artifact"), "{id}: {rs:?}");
+    })
+    .expect("faces decode");
+    assert_eq!(seen, 2, "both cards are in the release");
+}
+
 #[test]
 fn real_any_number_cards_lower() {
     let Some(dir) = ogram::default_dir() else {
