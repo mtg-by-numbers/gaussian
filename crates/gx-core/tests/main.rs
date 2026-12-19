@@ -391,6 +391,7 @@ files! {
     tap_helper_two_plain_taps = "tap_helper_two_plain_taps.rs",
     tap_legs = "tap_legs.rs",
     tap_other_mana_cast = "tap_other_mana_cast.rs",
+    tap_then_sac = "tap_then_sac.rs",
     tap_x_legs = "tap_x_legs.rs",
     tapped_skip = "tapped_skip.rs",
     target_cost_view_stall = "target_cost_view_stall.rs",

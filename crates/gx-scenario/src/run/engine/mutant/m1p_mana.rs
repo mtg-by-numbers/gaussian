@@ -200,6 +200,12 @@ group! {
     /// once whatever the life left (wrong, CR 119.4, 602.2b, 605.3a). Engine
     /// point `life-mana-counts-once` in `gx-core::control::activate::potential::legs`.
     LifeManaCountsOnce,
+    /// A source with a `{T}` mana ability and a "sacrifice this" one without
+    /// `{T}` counts one of them, so a cast it pays by tapping and then
+    /// sacrificing it is not listed (wrong, CR 605.3a, 602.2, 701.21a).
+    /// Engine point `tap-then-sac-counted-once` in
+    /// `gx-core::control::activate::potential::slot`.
+    TapThenSacCountedOnce,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -303,6 +309,7 @@ pub const POINTS: &[(M, &str)] = &[
         "move-self-mana-potential-ignored",
     ),
     (M::LifeManaCountsOnce, "life-mana-counts-once"),
+    (M::TapThenSacCountedOnce, "tap-then-sac-counted-once"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -580,6 +587,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.51a", "601.2h"],
         &["a-creature-a-paid-filter-sacrifices-does-not-also-convoke"],
     ),
+    (
+        M::TapThenSacCountedOnce,
+        &["605.3a", "701.21a"],
+        &["a-source-tapped-for-mana-can-then-be-sacrificed-for-more"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -731,6 +743,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::CoupledTakersBesideTapPay,
         "gx-core::control::activate::potential::coupled",
     ),
+    (
+        M::TapThenSacCountedOnce,
+        "gx-core::control::activate::potential::slot",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -783,7 +799,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledTakersBesideTapPay
         | M::AnyZoneFlagIgnored
         | M::MoveSelfManaPotentialIgnored
-        | M::LifeManaCountsOnce => None,
+        | M::LifeManaCountsOnce
+        | M::TapThenSacCountedOnce => None,
     }
 }
 
