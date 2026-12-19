@@ -27,8 +27,16 @@ rows; tools/ci/shard.py bench). The gate compares `Ir` only, so Callgrind runs w
 
   python3 tools/bench/regress.py [--baseline FILE] [--gate-rows FILE] [--from RUN.json] [--no-build]
                                  [--rows a@4,b@4] [--changed-since REF] [--report] [--json OUT]
+  python3 tools/bench/regress.py --set-reference [--baseline FILE]   # owner-approved: move the fixed reference
   python3 tools/bench/regress.py --refresh [--fallback PERF.json] [--from RUN.json] [--force]   # owner-approved
   python3 tools/bench/regress.py --refresh --within-tolerance [--held-out held.md] [--from RUN.json]   # the pins bot
+
+Cumulative drift. The tolerance is a step guard against the pin, and the pins bot moves the pin, so rows can
+climb by small steps no check sees (three gated rows sat 2.4 to 2.5% above their own low, health audit 12-19).
+docs/hld/spec/bench-drift-reference.json holds a fixed count per gated row and `drift_pct` (3.0): a row more than that
+over its reference fails (`DRIFTED`) in the gate, and a refresh holds it at the old pin like a row over tolerance.
+Only the owner moves the reference (`--set-reference`, which copies the gated rows of the current baseline); the
+pins bot never writes it. A row with no reference count is not drift-checked.
 
 A refresh refuses (exit 3, nothing written) when a gated row of the fresh run is over its tolerance against the
 old baseline, missing or failed. A refusal is also written to the job summary.
@@ -61,6 +69,8 @@ import run  # noqa: E402
 ROOT = run.ROOT
 BASELINE = os.path.join(ROOT, "docs", "hld", "spec", "bench-baseline.json")
 GATE_ROWS = os.path.join(ROOT, "tools", "bench", "gate-rows.json")
+REFERENCE = os.path.join(ROOT, "docs", "hld", "spec", "bench-drift-reference.json")
+DEFAULT_DRIFT_PCT = 3.0
 DEFAULT_TOLERANCE_PCT = 2.0
 MODES = ("report", "enforce")
 # Keys a refresh carries from the old baseline: not counts, so a run does not write them.
@@ -102,7 +112,46 @@ def gate_config(doc, extra=()):
     return mode, float(g.get("tolerance_pct", DEFAULT_TOLERANCE_PCT)), rows
 
 
-def compare(base_doc, now, rows=None, ci=False, extra=()):
+def load_reference(path):
+    """The fixed reference ({"drift_pct": N, "rows": {key: Ir}}), or None when the file is absent."""
+    if not path or not os.path.exists(path):
+        return None
+    doc = json.load(open(path))
+    rows = doc.get("rows")
+    if not isinstance(rows, dict) or not all(isinstance(k, str) and "@" in k and isinstance(v, (int, float))
+                                             for k, v in rows.items()):
+        raise ValueError(f"{path}: rows must map 'bench@seats' to an instruction count")
+    return doc
+
+
+def make_reference(doc, extra=()):
+    """A reference document from a baseline: each gated row's pinned count, and the drift allowed over it."""
+    _, _, gated = gate_config(doc, extra)
+    base = {key(r): r for r in doc.get("results", [])}
+    rows = {k: base[k]["instructions"] for k in gated if base.get(k, {}).get("instructions") is not None}
+    return {"schema": 1, "commit": doc.get("commit"), "drift_pct": DEFAULT_DRIFT_PCT, "rows": rows}
+
+
+def drift_check(v, ref):
+    """Mark `v` DRIFTED when its measured count is over the fixed reference by more than the reference's
+    drift_pct. A step guard (tolerance against the pin) cannot see a row that climbs in small steps, because
+    each re-pin moves the pin; the reference is moved only by the owner (`--set-reference`)."""
+    if ref is None or v["fails"] or v["now"] is None:
+        return
+    r0 = ref["rows"].get(v["row"])
+    if not r0:
+        return
+    drift = float(ref.get("drift_pct", DEFAULT_DRIFT_PCT))
+    pct = 100.0 * (v["now"] - r0) / r0
+    v["ref_pct"] = pct
+    if pct > drift:
+        v.update(verdict="DRIFTED", fails=True,
+                 message=f"row {v['row']} is {pct:+.2f}% over the fixed reference (drift limit {drift:.1f}%) "
+                         f"though within {v['tol']:.1f}% of its pin; recover it or ask the owner to move the "
+                         f"reference (tools/bench/regress.py --set-reference)")
+
+
+def compare(base_doc, now, rows=None, ci=False, extra=(), ref=None):
     """Verdicts for the gated rows.
 
     `now` maps a row key to a measured row ({"instructions": float, ...}), to
@@ -148,6 +197,7 @@ def compare(base_doc, now, rows=None, ci=False, extra=()):
                 v["verdict"] = "equal"
             else:
                 v["verdict"] = "ok"
+            drift_check(v, ref)
         out.append(v)
     return out
 
@@ -311,7 +361,8 @@ def refresh(a):
     extra = load_gate_rows(a.gate_rows)
     _, _, gated = gate_config(doc, extra)
     now = {key(r): r for r in fresh["results"]}
-    verdicts = compare(old, now, gated, ci=os.environ.get("CI") == "true", extra=extra)
+    verdicts = compare(old, now, gated, ci=os.environ.get("CI") == "true", extra=extra,
+                       ref=load_reference(a.reference))
     print(table(verdicts, "Before/after (paste into the pull request body):"))
     bad = refusals(verdicts)
     if bad and a.within_tolerance:
@@ -342,6 +393,10 @@ def main(argv=None):
     ap.add_argument("--from", dest="from_file", help="compare a run.py output instead of measuring")
     ap.add_argument("--gate-rows", default=GATE_ROWS, help="rows merged over the baseline's gate.rows "
                     "(default tools/bench/gate-rows.json; absent is fine)")
+    ap.add_argument("--reference", default=REFERENCE, help="the fixed drift reference "
+                    "(default docs/hld/spec/bench-drift-reference.json; absent is fine)")
+    ap.add_argument("--set-reference", action="store_true", help="owner-approved: write the reference from the "
+                    "gated rows of the baseline")
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--rows", help="gate only these rows (comma-separated bench@seats, all gated)")
     ap.add_argument("--changed-since", metavar="REF", help="pass without measuring when REF..HEAD changes "
@@ -358,6 +413,12 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.refresh:
         return refresh(a)
+    if a.set_reference:
+        doc = make_reference(load(a.baseline), load_gate_rows(a.gate_rows))
+        with open(a.reference, "w") as f:
+            f.write(json.dumps(doc, indent=1) + "\n")
+        print(f"bench-regress: wrote {a.reference}: {len(doc['rows'])} rows at commit {str(doc['commit'])[:10]}")
+        return 0
     ci = os.environ.get("CI") == "true"
     base = load(a.baseline)
     extra = load_gate_rows(a.gate_rows)
@@ -387,7 +448,12 @@ def main(argv=None):
             print("bench-regress: FAIL: cargo build --release -p gx-bench --bin gx-bench failed")
             return 1
         now = measure_rows(gated)
-    verdicts = compare(base, now, gated, ci=ci, extra=extra)
+    try:
+        ref = load_reference(a.reference)
+    except ValueError as e:
+        print(f"bench-regress: FAIL: {e}")
+        return 1
+    verdicts = compare(base, now, gated, ci=ci, extra=extra, ref=ref)
     print(table(verdicts, f"bench-regress: Callgrind Ir per unit vs baseline {str(base.get('commit'))[:10]} "
                           f"(mode {mode})"))
     lines, rc = verdict_lines(verdicts, "report" if a.report else mode)

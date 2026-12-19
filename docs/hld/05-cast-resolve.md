@@ -1135,7 +1135,7 @@ test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 | free | the alternative cost "without paying its mana cost": the cost plan's base is zero; additional costs still apply | 118.9, 118.6a, 601.2f |
 | may | the caster may decline: `Choose` offers `DONE` | 608.2g |
 | copy | cast a copy of the card, not the card | 707.12 |
-| any number | after each cast the op offers the remaining candidates again, in the caster's order | 608.2g |
+| any number | one pick list with `DONE` (any number may be none), posed again after each cast over the candidates left, so the caster picks the order: set register `a` keeps the candidates not yet cast and `a + 1` is the list the pick replaces (`cast_flag::ANY`) | 608.2g, 608.2d, 107.1c |
 | mana value cap (operand c) | the resulting spell's mana value is checked at stage 4; above it, rollback | 702.85a, 701.57a |
 
 The `Resolve` frame guards that contract: it counts the cast requests it meets in

@@ -3,6 +3,8 @@
 //! and answered to the end. See `offers/mod.rs`.
 //! `offers --under [--decisions N] [--hand [--filter|--sac]]` and the same knobs: the other
 //! direction, a payable action that is not listed (#5170). See `offers/under.rs`.
+//! `offers --boards [--first S] [--seeds N] [--min] [--strict]`, `offers --board "BF;HAND;GY;LIFE"`
+//! and `offers --boards-corpus [--per K]`: both directions on seeded boards. See `offers/boards.rs`.
 
 #[path = "offers/mod.rs"]
 mod offers;

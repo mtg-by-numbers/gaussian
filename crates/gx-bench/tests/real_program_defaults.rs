@@ -9,12 +9,15 @@
 gx_alloc::install!();
 
 const PART: &str = include_str!("../../gx-view/src/ce/part.rs");
-const GROUPS: &[&str] = &[
-    include_str!("../../gx-view/src/ce/part/program/dungeon.rs"),
-    include_str!("../../gx-view/src/ce/part/program/levels.rs"),
-    include_str!("../../gx-view/src/ce/part/program/protection.rs"),
-    include_str!("../../gx-view/src/ce/part/program/repl.rs"),
-    include_str!("../../gx-view/src/ce/part/program/counters.rs"),
+/// The method-group files `pub trait Program` invokes (`program::<name>::items!()`), by name.
+/// `every_method_group_is_read` fails when `part.rs` invokes a group not listed here.
+const GROUPS: &[(&str, &str)] = &[
+    ("dungeon", include_str!("../../gx-view/src/ce/part/program/dungeon.rs")),
+    ("levels", include_str!("../../gx-view/src/ce/part/program/levels.rs")),
+    ("protection", include_str!("../../gx-view/src/ce/part/program/protection.rs")),
+    ("repl", include_str!("../../gx-view/src/ce/part/program/repl.rs")),
+    ("counters", include_str!("../../gx-view/src/ce/part/program/counters.rs")),
+    ("once", include_str!("../../gx-view/src/ce/part/program/once.rs")),
 ];
 const REAL: &str = include_str!("../src/real.rs");
 /// The scenario runner's wrapper program, the third implementation of the trait.
@@ -56,6 +59,7 @@ const KEPT: &[(&str, &str)] = &[
     ("trigger_cant_be_countered", "no real card has a triggered ability that says it can't be countered yet (the front lowers no such text from the release), so false is the answer for every real trigger until one compiles (CR 603.1a)"),
     ("has_turn_entries", "no real card with an \"as this transforms\" ability compiles yet (all 4 have other front gaps), so false is right until PR 3 wires RealBook (CR 701.27i)"),
     ("turn_entry", "as `has_turn_entries` (CR 701.27i)"),
+    ("reads_arrivals", "no filter the compiler emits reads the graveyard arrival fact yet (`gx_state::facts::ARRIVED` has a writer and a turn-start clear in gx-core and no reader in gx-prog, gx-compile or gx-front), so false, which skips the writer, is right until a reader lands (#5152; CR 400.7, 514.2)"),
     ("granted_static", "no real card compiles a granted static routine yet, so None is right until PR 3 wires RealBook (CR 113.10, 613.1f)"),
 ];
 
@@ -122,7 +126,7 @@ fn methods(body: &str) -> Vec<(String, bool)> {
 /// The methods of the trait with a default body.
 fn defaulted() -> Vec<String> {
     let mut all = methods(block(&code(PART), "pub trait Program"));
-    for g in GROUPS {
+    for (_, g) in GROUPS {
         let g = code(g);
         all.extend(methods(block(&g, "() =>")));
     }
@@ -162,6 +166,23 @@ fn every_default_is_overridden_or_listed() {
         missing.is_empty(),
         "Program methods with a default that RealBook neither overrides nor lists in KEPT: {missing:?}"
     );
+}
+
+#[test]
+fn every_method_group_is_read() {
+    let part = code(PART);
+    let trait_body = block(&part, "pub trait Program");
+    let invoked: Vec<&str> = trait_body
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("program::")?.strip_suffix("::items!();"))
+        .collect();
+    assert!(!invoked.is_empty(), "no `program::<name>::items!();` line in `pub trait Program`");
+    for name in &invoked {
+        assert!(GROUPS.iter().any(|g| g.0 == *name), "method group `{name}` is invoked by `pub trait Program` but not in GROUPS");
+    }
+    for (name, _) in GROUPS {
+        assert!(invoked.contains(name), "GROUPS lists `{name}`, which `pub trait Program` does not invoke");
+    }
 }
 
 #[test]

@@ -293,7 +293,7 @@ per block for a paired difference between two arms (the `opponent_limit = 1` con
 ±0.0245 at 400 seeds).
 
 <details>
-<summary>Full numbers: which kinds of number to trust, 7 rows</summary>
+<summary>Full numbers: which kinds of number to trust, 8 rows</summary>
 
 | Kind of number | Trust | Why |
 |---|---|---|
@@ -304,6 +304,7 @@ per block for a paired difference between two arms (the `opponent_limit = 1` con
 | The best of many arms on the same seeds | no | a maximum over noise; confirm on fresh seeds |
 | A net against another net trained on other data or code | no | one training run is one draw; nothing separates the two causes |
 | Offline loss, Brier or top-1 agreement on one training run | screen only | no interval, and offline order has not predicted play |
+| A seed number quoted from before the #6251 re-baseline | at its own commit only | game `n` is now seeded `splitmix64(n)`, so the number names another game ([seeding](seeding.md#seeding-a-series-of-games)) |
 
 </details>
 

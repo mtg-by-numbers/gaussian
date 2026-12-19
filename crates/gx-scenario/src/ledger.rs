@@ -10,6 +10,7 @@
 //! TSV report and one ticket per id that does not `follow`.
 
 pub mod alike;
+pub mod checked;
 pub mod strength;
 pub mod suggest;
 pub mod synthetic;
