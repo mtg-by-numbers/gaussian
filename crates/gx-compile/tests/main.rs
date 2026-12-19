@@ -115,6 +115,7 @@ files! {
     counters_put_trigger = "counters_put_trigger.rs",
     counters_source = "counters_source.rs",
     counters_whole = "counters_whole.rs",
+    craft = "craft.rs",
     created_filtered_shields = "created_filtered_shields.rs",
     created_set = "created_set.rs",
     created_shield = "created_shield.rs",

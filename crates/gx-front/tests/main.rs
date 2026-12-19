@@ -100,6 +100,7 @@ files! {
     countered_trigger = "countered_trigger.rs",
     counters_each = "counters_each.rs",
     counters_put_trigger = "counters_put_trigger.rs",
+    craft = "craft.rs",
     created_replacements = "created_replacements.rs",
     created_shield = "created_shield.rs",
     damage_excess = "damage_excess.rs",
