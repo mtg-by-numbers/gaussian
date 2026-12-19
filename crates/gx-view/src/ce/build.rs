@@ -12,7 +12,23 @@ use gx_state::store::d06_layers::CeEntry;
 pub(crate) fn key(e: &CeEntry) -> (u8, u8, u32, u16, u16, u8) {
     let cda = e.flags & flag::CDA != 0;
     let slot = if cda { e.src as u16 } else { 0 };
-    (e.layer, (!cda) as u8, e.ts, slot, e.effect, e.part)
+    let (layer, class, ts) = rank(e.layer, cda, e.ts);
+    (layer, class, ts, slot, e.effect, e.part)
+}
+
+/// The first keys of walk order: the layer, characteristic-defining entries
+/// first (613.3), then the timestamp (613.7). Engine points (CR 613.3, 613.7):
+/// a characteristic-defining entry waits for its timestamp; the newest entry
+/// of a layer applies first.
+#[inline(always)]
+pub(crate) fn rank(layer: u8, cda: bool, ts: u32) -> (u8, u8, u32) {
+    let cda = cda && !gx_state::mutant::on("cda-not-first");
+    let ts = if gx_state::mutant::on("newest-effect-first") {
+        u32::MAX - ts
+    } else {
+        ts
+    };
+    (layer, (!cda) as u8, ts)
 }
 
 pub(super) struct Builder<'b> {

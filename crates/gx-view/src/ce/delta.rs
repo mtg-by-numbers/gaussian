@@ -24,9 +24,9 @@ fn same_entry(a: &[u8], b: &[u8]) -> bool {
 /// The walk-order key of an encoded entry: layer, non-CDA, timestamp.
 fn order_key(b: &[u8]) -> (u8, u8, u32) {
     let flags = b.get(24).copied().unwrap_or(0);
-    (
+    super::build::rank(
         b.get(15).copied().unwrap_or(0),
-        (flags & flag::CDA == 0) as u8,
+        flags & flag::CDA != 0,
         u32_at(b, 4),
     )
 }

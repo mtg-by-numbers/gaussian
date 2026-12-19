@@ -75,7 +75,10 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
         Op::SetToughness => x.toughness = tt,
         Op::ModPt => {
             x.power = x.power.saturating_add(pp);
-            x.toughness = x.toughness.saturating_add(tt);
+            // Engine point (CR 613.1g): a layer-7 change loses its toughness half.
+            if !gx_state::mutant::on("pump-toughness-dropped") {
+                x.toughness = x.toughness.saturating_add(tt);
+            }
         }
         // CR 613.4c, 613.8b: each side doubles the value the walk holds for
         // this object, including what the earlier 7c effects made it.

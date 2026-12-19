@@ -11,8 +11,6 @@ group! {
     /// A set-subtype static counts as a characteristic-defining one, so it
     /// applies before every timestamped effect of its layer (CR 613.3, 613.7, 613.7d).
     SetStaticFirst,
-    /// A static's power and toughness change drops its toughness half (CR 613.1g).
-    PumpToughnessDropped,
     /// A prevention restricted to opponents' sources is no source (CR 615.2, 614.2).
     OpponentPreventionIgnored,
     /// A "prevent" effect is no prevention effect (CR 615.1a).
@@ -28,7 +26,6 @@ group! {
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::SetStaticFirst, &["613.7", "613.7d"]),
-    (M::PumpToughnessDropped, &["613.1g"]),
     (M::OpponentPreventionIgnored, &["615.2", "614.2"]),
     (M::PreventIsNoPrevention, &["615.1a"]),
     (M::CounterReplacementDropped, &["614.16"]),

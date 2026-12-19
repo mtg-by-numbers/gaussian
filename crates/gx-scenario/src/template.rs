@@ -219,7 +219,7 @@ pub const SPECS: &[Spec] = &[
             Mutation::PumpToughnessDropped,
             Mutation::PlusCountersUnread,
             Mutation::EffectsFirst,
-            Mutation::EffectsLast,
+            Mutation::StaticStampedOldest,
             Mutation::SetStaticFirst,
             Mutation::TypeAddDropped,
             Mutation::TypeSetAdds,

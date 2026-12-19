@@ -2,11 +2,11 @@
 //! CORE-4 lane, layer 1a copy effects (CR 707.2, 613.1a, 613.2, 613.2a, 707.9b).
 //!
 //! Each one breaks one mechanism the lane built: the layer-1a part the
-//! compile side serves (`CopyPartIgnored`), the timestamp order the view's 1a
-//! walk applies the entries in (`CopyLatestFirst`), the `CopyVal` the engine
-//! reads as the effect begins (`CopyValueReadsPrinted`), and keeping a copy
-//! exception's patch when copying a copy (`CopyExceptionPatchDropped`). A
-//! fixture, never a game.
+//! compile side serves (`CopyPartIgnored`), the `CopyVal` the engine reads as
+//! the effect begins (`CopyValueReadsPrinted`), and keeping a copy exception's
+//! patch when copying a copy (`CopyExceptionPatchDropped`). The timestamp
+//! order of the view's 1a walk is the engine point `CopyLatestFirst`
+//! (`cr_613_layer_points`). A fixture, never a game.
 
 // Every wrong engine of this lane breaks a copy rule, so the names share it.
 #![allow(clippy::enum_variant_names)]
@@ -28,9 +28,6 @@ group! {
     /// +0/+0 part in its place, so the affected object keeps its own values
     /// (CR 707.2, 613.1a).
     CopyPartIgnored,
-    /// Layer-1a copy entries apply in reverse timestamp order, so the oldest
-    /// copy wins among several (CR 613.2, 613.2a).
-    CopyLatestFirst,
     /// `COPY_VALUE` packs the printed card and face of the object it reads,
     /// ignoring the 1a change that object already had: a copy of a copy is
     /// the printed card (CR 613.2a, 707.3).
@@ -47,8 +44,8 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: each breaks one copy scenario's own mechanism,
 /// so it is claimed by that scenario's stem and never tries the other
-/// scenarios that cite the same rule (a token copy loses its values, a copy of
-/// a copy reads printed ones, and the oldest of two copies wins).
+/// scenarios that cite the same rule (a token copy loses its values, and a
+/// copy of a copy reads printed ones).
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CopyPartIgnored,
@@ -58,11 +55,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "copy-effects-apply-in-timestamp-order-before-face-down",
             "a-copy-of-a-copied-creature-takes-the-copied-values",
         ],
-    ),
-    (
-        M::CopyLatestFirst,
-        &["613.2", "613.2a"],
-        &["copy-effects-apply-in-timestamp-order-before-face-down"],
     ),
     (
         M::CopyValueReadsPrinted,
@@ -79,7 +71,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::CopyPartIgnored, "gx-compile::layout::copy"),
-    (M::CopyLatestFirst, "gx-view::chars"),
     (M::CopyValueReadsPrinted, "gx-core::exec::copy_value"),
     (M::CopyExceptionPatchDropped, "gx-state::emit::patch"),
 ];
@@ -171,7 +162,6 @@ impl Hooks for M {
         saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
         match self {
-            M::CopyLatestFirst => latest_first(g),
             M::CopyValueReadsPrinted => match saved.and_then(|s| s.downcast_ref::<Vec<SlotBefore>>())
             {
                 Some(slots) => reads_printed(g, slots),
@@ -197,30 +187,6 @@ fn mark_records<G: Layout>(g: &mut Game<G>) {
         dr.bump_ce_records();
     }
     g.touched(None, None, facet::CE);
-}
-
-/// [`M::CopyLatestFirst`] (CR 613.2, 613.2a): the live copy records'
-/// timestamps are reversed, so `ce`'s sort puts the newest copy entry first
-/// and the oldest one applies last.
-fn latest_first<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    let cs = copies(g);
-    if cs.len() < 2 {
-        return Ok(());
-    }
-    let mut ts: Vec<u32> = cs.iter().map(|&(k, _)| g.g.regions().ce[k].ts).collect();
-    ts.reverse();
-    {
-        let r = g.g.regions();
-        for (&(k, _), &t) in cs.iter().zip(ts.iter()) {
-            if let Some(rec) = r.ce.get_mut(k) {
-                rec.ts = t;
-            }
-        }
-    }
-    // A record written outside `emit`: the next `ce` rebuild must see it,
-    // and the swap is a new order, not a new entry (CR 613.2a).
-    mark_records(g);
-    Ok(())
 }
 
 /// [`M::CopyValueReadsPrinted`] (CR 613.2a, 707.3): every live copy record

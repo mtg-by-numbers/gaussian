@@ -504,13 +504,7 @@ fn link_cant(
                 r,
                 Part {
                     ext: 0,
-                    // `RulesAppliedEarly` sweeps the part with the object-
-                    // changing layers, before layer 4 has made its types.
-                    layer: if mutation == Mutation::Cr2Combat(M::RulesAppliedEarly) {
-                        layer::L2
-                    } else {
-                        layer::RULES
-                    },
+                    layer: layer::RULES,
                     op: Op::Rule,
                     arg: u64::from(bit >> ch_flag::RULE_SHIFT),
                     p: 0,

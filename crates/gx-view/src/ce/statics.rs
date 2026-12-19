@@ -298,6 +298,17 @@ fn add_hone_attached(
     Ok(1)
 }
 
+/// The timestamp of a static's effect: its object's (CR 613.7a). Engine
+/// point: it is older than every other effect.
+#[inline(always)]
+fn stamp(slot: &Slot) -> u32 {
+    if gx_state::mutant::on("static-stamped-oldest") {
+        0
+    } else {
+        slot.timestamp
+    }
+}
+
 #[inline(never)]
 pub(super) fn add(
     f: &Facts<'_>,
@@ -381,7 +392,7 @@ pub(super) fn add(
                     prog,
                     b,
                     st,
-                    (src.to_u32(), slot.timestamp, zones),
+                    (src.to_u32(), stamp(slot), zones),
                     (effect as u16, reserve, codes),
                     walks,
                 )?;

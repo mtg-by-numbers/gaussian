@@ -644,6 +644,27 @@ fn names_a_zone(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
     })
 }
 
+/// Sublayer 1a: applies the leading copy entries (CR 613.2a) and returns how
+/// many there are. Engine point (CR 613.2a): they apply newest first.
+fn copy_pass(
+    w: &mut Walk<'_, '_>,
+    ce_entries: &[u8],
+    n_entries: usize,
+    mem: &mut [u32],
+) -> Result<usize, DeriveError> {
+    let mut n = 0;
+    while n < n_entries && ce::layer_at(ce_entries, n) == layer::L1A {
+        n += 1;
+    }
+    let newest = gx_state::mutant::on("copy-latest-first");
+    for k in 0..n {
+        let at = CeEntry::SIZE * if newest { n - 1 - k } else { k };
+        let e = ce::entry_from_bytes(ce_entries.get(at..).unwrap_or(&[]));
+        w.apply_entry(&e, mem)?;
+    }
+    Ok(n)
+}
+
 fn walk_entries(
     w: &mut Walk<'_, '_>,
     ce_orders: &[u8],
@@ -655,13 +676,7 @@ fn walk_entries(
     // layer's entries are one run and one sweep decodes each entry once.
     // Sublayer 1a (CR 613.2a): copy entries sort first, in timestamp order
     // (613.7); that pass stops at the first entry of a later layer.
-    let mut next = 0;
-    while next < n_entries && ce::layer_at(ce_entries, next) == layer::L1A {
-        let at = CeEntry::SIZE * next;
-        let e = ce::entry_from_bytes(ce_entries.get(at..).unwrap_or(&[]));
-        next += 1;
-        w.apply_entry(&e, mem)?;
-    }
+    let mut next = copy_pass(w, ce_entries, n_entries, mem)?;
     let special = ce::special(ce_orders);
     let has_grants = walk_made::prep(w, ce_orders, ce_entries, n_entries);
     let dep_mask = special & dep::MASK;

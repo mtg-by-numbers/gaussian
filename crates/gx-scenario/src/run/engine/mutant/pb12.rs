@@ -1,6 +1,6 @@
 //! `gx-scenario::run::engine::mutant::pb12`: the wrong engines of the partial
-//! burndown lane 12 (CR 101.2a, 301.7b, 306.5a, 310.4a, 310.9e, 310.9g,
-//! 613.2b, 613.2c). A fixture, never a game.
+//! burndown lane 12 (CR 101.2a, 301.7b, 306.5a, 310.4a, 310.9e, 310.9g).
+//! A fixture, never a game.
 
 use super::hooks::Hooks;
 use crate::run::Refusal;
@@ -8,9 +8,8 @@ use crate::run::engine::{Game, Layout};
 use gx_prog::spell::Timing;
 use gx_state::event::{EmitDerived, Event, EventKind, designation, facet};
 use gx_state::store::ObjRef;
-use gx_state::store::d06_layers::ChEntry;
-use gx_state::zone::{self, status};
-use gx_view::ce::part::{Face, Op, Program, copy_val, layer};
+use gx_state::zone;
+use gx_view::ce::part::{Face, Op, Program, layer};
 use gx_view::chars;
 use gx_view::derive::Buffer;
 
@@ -34,12 +33,6 @@ group! {
     /// A Vehicle that becomes a creature serves a 0/0 printed size
     /// (CR 301.7b broken).
     VehicleSizeZero,
-    /// Layer 1b leaves a face-down permanent its printed name (CR 613.2b
-    /// broken).
-    FaceDownKeepsName,
-    /// A copy effect takes the printed card of a face-down permanent instead
-    /// of its layer-1 profile (CR 613.2c broken).
-    CopyReadsLayer0,
 }
 
 /// This group's wrong engines: each one is a claim-scoped guard, so none is
@@ -83,16 +76,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-crewed-vehicle-with-a-counted-power-keeps-its-printed-toughness",
         ],
     ),
-    (
-        M::FaceDownKeepsName,
-        &["613.2b"],
-        &["a-face-down-permanent-has-no-name"],
-    ),
-    (
-        M::CopyReadsLayer0,
-        &["613.2c"],
-        &["a-copy-takes-the-face-down-profile"],
-    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -103,8 +86,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ProtectorAtomReadsController, "gx-prog::filter"),
     (M::ProtectorFollowsCopy, "gx-state::store"),
     (M::VehicleSizeZero, "gx-view::chars"),
-    (M::FaceDownKeepsName, "gx-view::chars"),
-    (M::CopyReadsLayer0, "gx-view::chars"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
@@ -135,8 +116,6 @@ impl Hooks for M {
         match self {
             M::RemovalBeatsGrant => removal_beats_grant(g),
             M::ProtectorFollowsCopy => protector_follows_copy(g),
-            M::FaceDownKeepsName => face_down_keeps_name(g),
-            M::CopyReadsLayer0 => copy_reads_layer0(g),
             _ => Ok(()),
         }
     }
@@ -150,17 +129,6 @@ fn mark_records<G: Layout>(g: &mut Game<G>) {
         dr.bump_ce_records();
     }
     g.touched(None, None, facet::CE);
-}
-
-/// Whether `rec` is a live part `op` of `layer` of `prog`.
-fn entry_is(
-    prog: &dyn Program,
-    rec: &gx_state::store::d06_layers::CeRecord,
-    lay: u8,
-    op: Op,
-) -> bool {
-    prog.part(rec.routine, rec.part)
-        .is_some_and(|p| p.layer == lay && p.op == op)
 }
 
 /// [`M::RemovalBeatsGrant`] (CR 101.2a broken): every layer-6 "lose all
@@ -260,69 +228,3 @@ fn protector_follows_copy<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// [`M::FaceDownKeepsName`] (CR 613.2b broken): layer 1b applies the face-down
-/// profile but leaves the entry its printed name, so the name is not part of
-/// what a face-down permanent shows (CR 708.2a).
-fn face_down_keeps_name<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    gx_view::chars::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk)
-        .map_err(|e| Refusal::Refused(format!("chars pull failed: {e:?}")))?;
-    let bf = zone::battlefield(g.n());
-    let names: Vec<(usize, u32)> = {
-        let r = g.g.regions();
-        r.slots
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.zone == bf && s.status & status::FACE_DOWN != 0)
-            .map(|(i, s)| (i, g.prog.face(s.card, s.face).name))
-            .collect()
-    };
-    if names.is_empty() {
-        return Ok(());
-    }
-    let parts = g.d.parts();
-    for (i, name) in names {
-        let at = ChEntry::SIZE * i + core::mem::offset_of!(ChEntry, name);
-        if let Some(b) = parts.chars.get_mut(at..at + 4) {
-            b.copy_from_slice(&name.to_le_bytes());
-        }
-    }
-    Ok(())
-}
-
-/// [`M::CopyReadsLayer0`] (CR 613.2c broken): every live layer-1a copy record
-/// whose `CopyVal` names a face-down profile takes the permanent's printed card
-/// and face instead, as though the copiable values were its layer-0 ones.
-fn copy_reads_layer0<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    let changes: Vec<(usize, u32)> = {
-        let prog: &dyn Program = &g.prog;
-        let r = g.g.regions();
-        let mut changes = Vec::new();
-        for k in 0..r.ce.len() {
-            if r.ce_free
-                .get(k / 32)
-                .is_some_and(|w| w & (1 << (k % 32)) != 0)
-                || !entry_is(prog, &r.ce[k], layer::L1A, Op::Copy)
-            {
-                continue;
-            }
-            let v = copy_val::from_regs(r.ce[k].regs);
-            if copy_val::face(v) & copy_val::PROFILE != 0 {
-                changes.push((k, copy_val::pack(copy_val::card(v), 0, 0)));
-            }
-        }
-        changes
-    };
-    if changes.is_empty() {
-        return Ok(());
-    }
-    {
-        let r = g.g.regions();
-        for (k, v) in changes {
-            if let Some(rec) = r.ce.get_mut(k) {
-                rec.regs = copy_val::to_regs(v);
-            }
-        }
-    }
-    mark_records(g);
-    Ok(())
-}

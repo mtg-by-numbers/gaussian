@@ -10,15 +10,6 @@ use gx_view::ce::part::Face;
 
 group! {
     Cr2Layers;
-    /// An effect that sets power and toughness applies after the switching
-    /// layer, so a pump has already changed what it sets (CR 613.4b, 613.4c).
-    SetPtLate,
-    /// An effect that switches power and toughness applies before the sublayers
-    /// that set and modify them (CR 613.4d).
-    SwitchEarly,
-    /// A characteristic-defining ability is an ordinary effect: it waits its
-    /// turn by timestamp (CR 613.3, 604.3).
-    CdaNotFirst,
     /// A counted characteristic-defining size ability does nothing, leaving
     /// the creature at its printed power and toughness (CR 604.3, 613.4a).
     CdaCountDropped,
@@ -39,9 +30,6 @@ group! {
     /// A spell's effect that sets power and toughness always applies before
     /// the statics' (it is the oldest, CR 613.7b).
     EffectsFirst,
-    /// A spell's effect that sets power and toughness always applies after
-    /// the statics' (it is the newest, CR 613.7a, 613.7b).
-    EffectsLast,
     /// A creature card's printed power and toughness are not read (CR 208.1).
     FaceSizeDropped,
     /// A creature with no power or toughness value has 1, not 0 (CR 208.5).
@@ -60,10 +48,6 @@ group! {
     /// Layer-6 static keyword grants are marked as CDAs so they apply before
     /// non-CDA ability-removal effects, bypassing CR 613.8a dependency order.
     AbilityDependencyIgnored,
-    /// Layer-7 static power/toughness scope filters drop `CHARS_PT` from their
-    /// read mask so `PT_REACHED` stays clear and layer 7 falls back to
-    /// timestamp order, bypassing CR 613.8a dependency order.
-    PtDependencyIgnored,
     /// Layer-6 static scope filters drop `CHARS_ABILITIES` from their read mask
     /// so a keyword-filtered grant never waits for the effect that gives or
     /// takes the keyword it reads, bypassing CR 613.8a dependency order.
@@ -94,16 +78,12 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::SetPtLate, &["613.4", "613.4a", "613.4b", "208.2", "208.2a", "208.4", "208.4a", "604.3"]),
-    (M::SwitchEarly, &["613.4d"]),
-    (M::CdaNotFirst, &["613.3"]),
     (M::ColoursDropped, &["613.1e", "105.3", "613.6"]),
     (M::ColourAddReplaces, &["105.3"]),
     (M::TypeAddDropped, &["205.1b", "613.1", "208.3a"]),
     (M::TypeAddReplaces, &["205.1b"]),
     (M::TypeSetAdds, &["205.1a"]),
     (M::EffectsFirst, &["613.7a", "613.7b"]),
-    (M::EffectsLast, &["613.7a", "613.7b"]),
     (M::NoncreatureKeepsSize, &["208.3"]),
     (M::FaceSizeDropped, &["208.1"]),
     (M::NoSizeIsOne, &["208.5"]),
@@ -167,16 +147,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-lord-that-loses-its-ability-grants-nothing-whatever-the-timestamps",
             "ward-respects-layer-six-timestamps-and-removal",
         ],
-    ),
-    (
-        M::PtDependencyIgnored,
-        &["613.8a", "613.8"],
-        &["an-older-power-threshold-effect-waits-for-the-newer-pump"],
-    ),
-    (
-        M::PtDependencyIgnored,
-        &["613.8"],
-        &["an-older-power-threshold-effect-waits-for-the-newer-pump"],
     ),
     (
         M::KeywordFilterDependencyIgnored,
