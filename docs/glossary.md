@@ -37,7 +37,7 @@ flowchart LR
 | **selection** | A reviewed entry that picks one reading when several remain (`gx-front::readings`). | | [02](hld/02-ir-program-filters.md) |
 | **refusal** | The answer that a card has no acceptable reading; the card is not in the pool. | | [02](hld/02-ir-program-filters.md) |
 | **face release** | A pinned, immutable oracle-grammar data release (faces, outcomes, manifest). | | [02](hld/02-ir-program-filters.md) |
-| **release diff** | The cards whose reading changes between two face releases, each with whether it lowered and compiled before and after; a reading that changes and still lowers is the case no census count shows (planned, #6181). | the census | [02](hld/02-ir-program-filters.md) |
+| **release diff** | What changes between two face releases, by card: lowered before and refused now (lost), lowers now and did not (gained), or a changed reading that lowers both times (changed), the case no census count shows (`tools/cards/origin.py` with `--prev-release`, #6188). | the census | [measurements](agents/skills/measurements/SKILL.md) |
 | **IR** | The source-neutral, typed, closed description of what a card's rules text means. Published in the repo. | the program | [02](hld/02-ir-program-filters.md) |
 | **compile** | Lowering IR to the program: filters to clauses, effects to routines, keywords expanded to abilities. | parse | [02](hld/02-ir-program-filters.md) |
 | **link** | The build step that selects one game's card definitions, templates and tables into one program (`gx-compile::link`). The only meaning of "link". | a CR 607 linked ability; a zone segment | [02](hld/02-ir-program-filters.md) |
