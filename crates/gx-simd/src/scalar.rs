@@ -88,6 +88,7 @@ pub(crate) fn pool_sum(x: &[u8], width: usize, group: &[u8], out: &mut [i32]) {
     }
 }
 
+#[inline(always)]
 pub(crate) fn pool_max(x: &[u8], width: usize, group: &[u8], out: &mut [u8]) {
     out.fill(0);
     if width == 0 {
@@ -99,6 +100,66 @@ pub(crate) fn pool_max(x: &[u8], width: usize, group: &[u8], out: &mut [u8]) {
             *s = (*s).max(*v);
         }
     }
+}
+
+#[inline(always)]
+pub(crate) fn layernorm_u7_norm1(x: &mut [u8], gamma: &[i32], beta: &[i32], mean_q8: i64) {
+    for (dst, (&g, &b)) in x.iter_mut().zip(gamma.iter().zip(beta)) {
+        let norm_q8 = ((i64::from(*dst) << 8) - mean_q8) << 8;
+        let y_q16 = norm_q8 * i64::from(g) + (i64::from(b) << 8);
+        *dst = ((y_q16 + 32_768) >> 16).clamp(0, 127) as u8;
+    }
+}
+
+#[inline(always)]
+pub(crate) fn layernorm_u7_tail(
+    x: &mut [u8],
+    gamma: &[i32],
+    beta: &[i32],
+    mean_q8: i64,
+    std_q8: u64,
+    inv: u32,
+) {
+    let inv64 = u64::from(inv);
+    for (dst, (&g, &b)) in x.iter_mut().zip(gamma.iter().zip(beta)) {
+        let num = ((i64::from(*dst) << 8) - mean_q8) << 8;
+        let mag = num.unsigned_abs();
+        let mut q = (mag * inv64) >> 32;
+        q += u64::from(mag - q * std_q8 >= std_q8);
+        let norm_q8 = if num < 0 { -(q as i64) } else { q as i64 };
+        let y_q16 = norm_q8 * i64::from(g) + (i64::from(b) << 8);
+        *dst = ((y_q16 + 32_768) >> 16).clamp(0, 127) as u8;
+    }
+}
+
+#[inline(always)]
+pub(crate) fn layernorm_u7(x: &mut [u8], gamma: &[i32], beta: &[i32], eps_q16: u64) {
+    let d = x.len();
+    let sum: i64 = x.iter().map(|&v| i64::from(v)).sum();
+    let mean_q8 = if d.is_power_of_two() && d <= 256 {
+        sum << (8 - d.trailing_zeros())
+    } else {
+        (sum << 8) / (d as i64)
+    };
+    let mut sq_sum: i64 = 0;
+    for &v in x.iter() {
+        let diff = (i64::from(v) << 8) - mean_q8;
+        sq_sum += diff * diff;
+    }
+    let var_q16 = if d.is_power_of_two() {
+        (sq_sum as u64) >> d.trailing_zeros()
+    } else {
+        (sq_sum as u64) / (d as u64)
+    };
+    let std_q8 = var_q16.saturating_add(eps_q16).isqrt().max(1);
+    if std_q8 == 1 {
+        layernorm_u7_norm1(x, gamma, beta, mean_q8);
+        return;
+    }
+    // `|num| <= 65280 * 256 < 2^24` and `2 <= std_q8 <= u32::MAX`: a 32-bit
+    // reciprocal `(mag * (u32::MAX / std_q8)) >> 32` is within 1 of `mag / std_q8`.
+    let inv = u32::MAX / (std_q8 as u32);
+    layernorm_u7_tail(x, gamma, beta, mean_q8, std_q8, inv);
 }
 
 pub(crate) fn argmax(x: &[i32]) -> u16 {
@@ -138,6 +199,14 @@ pub(crate) mod portable {
 
     pub(crate) fn pool_sum(_: Level, x: &[u8], width: usize, group: &[u8], out: &mut [i32]) {
         super::pool_sum(x, width, group, out);
+    }
+
+    pub(crate) fn pool_max(_: Level, x: &[u8], width: usize, group: &[u8], out: &mut [u8]) {
+        super::pool_max(x, width, group, out);
+    }
+
+    pub(crate) fn layernorm_u7(_: Level, x: &mut [u8], gamma: &[i32], beta: &[i32], eps_q16: u64) {
+        super::layernorm_u7(x, gamma, beta, eps_q16);
     }
 
     pub(crate) fn add_row(_: Level, w: &[i8], mult: i32, out: &mut [i32]) {

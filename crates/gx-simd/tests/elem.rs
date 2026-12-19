@@ -5,7 +5,9 @@
 
 gx_alloc::install!();
 
-use gx_simd::{Level, ShapeError, add_row, argmax, narrow, pool_max, pool_sum, requant};
+use gx_simd::{
+    Level, ShapeError, add_row, argmax, layernorm_u7, narrow, pool_max, pool_sum, requant,
+};
 
 const CASES: usize = 2_000;
 
@@ -122,6 +124,101 @@ fn pools_equal_reference_and_ignore_row_order() {
             }
         }
     }
+    // Wide widths (single-group & multi-group, 0/1/many rows) to exercise AVX2/AVX-512 strips and tails.
+    for &(rows, width, groups) in &[
+        (0usize, 64usize, 1usize),
+        (1, 64, 1),
+        (17, 64, 1),
+        (19, 128, 1),
+        (13, 131, 1),
+        (11, 255, 1),
+        (0, 128, 4),
+        (25, 64, 5),
+        (23, 131, 3),
+        (7, 19, 2),
+    ] {
+        let x: Vec<u8> = (0..rows * width).map(|_| r.next() as u8).collect();
+        let group: Vec<u8> = (0..rows).map(|_| r.below(groups) as u8).collect();
+        let mut want = vec![0u8; groups * width];
+        for (row, g) in group.iter().enumerate() {
+            for c in 0..width {
+                let slot = &mut want[usize::from(*g) * width + c];
+                *slot = (*slot).max(x[row * width + c]);
+            }
+        }
+        for l in &lv {
+            let mut got = vec![0xaa; groups * width];
+            pool_max(*l, &x, width, &group, &mut got).expect("pool_max wide");
+            assert_eq!(
+                got,
+                want,
+                "pool_max {rows}x{width}x{groups} at {}",
+                l.name()
+            );
+        }
+    }
+}
+
+fn ref_layernorm_u7(x: &[u8], gamma: &[i32], beta: &[i32], eps_q16: u64) -> Vec<u8> {
+    let d = x.len() as i128;
+    let sum: i128 = x.iter().map(|&v| i128::from(v)).sum();
+    let mean_q8 = (sum * 256) / d;
+    let sq_sum: i128 = x
+        .iter()
+        .map(|&v| {
+            let diff = i128::from(v) * 256 - mean_q8;
+            diff * diff
+        })
+        .sum();
+    let var_q16 = (sq_sum / d) as u64;
+    let std_q8 = i128::from(var_q16.saturating_add(eps_q16).isqrt().max(1));
+    x.iter()
+        .zip(gamma.iter().zip(beta))
+        .map(|(&v, (&g, &b))| {
+            let norm_q8 = ((i128::from(v) * 256 - mean_q8) * 256) / std_q8;
+            let y_q16 = norm_q8 * i128::from(g) + i128::from(b) * 256;
+            ((y_q16 + 32_768) >> 16).clamp(0, 127) as u8
+        })
+        .collect()
+}
+
+#[test]
+fn layernorm_u7_equals_reference_at_every_level() {
+    let lv = levels();
+    let mut r = Rng(0x5eed_0006);
+    for &d in &[1usize, 2, 3, 7, 8, 15, 16, 31, 32, 63, 64, 65, 128, 129, 256, 300] {
+        let gamma: Vec<i32> = (0..d).map(|_| (r.next() as i32) >> 18).collect();
+        let beta: Vec<i32> = (0..d).map(|_| (r.next() as i32) >> 16).collect();
+        let cases = [
+            vec![0u8; d],
+            vec![127u8; d],
+            vec![255u8; d],
+            (0..d).map(|_| (r.next() % 128) as u8).collect(),
+            (0..d).map(|_| r.next() as u8).collect(),
+        ];
+        for &eps in &[0u64, 1, 16, 1_000_000, u64::MAX] {
+            for x in &cases {
+                let want = ref_layernorm_u7(x, &gamma, &beta, eps);
+                for l in &lv {
+                    let mut got = x.clone();
+                    layernorm_u7(*l, &mut got, &gamma, &beta, eps).expect("layernorm_u7");
+                    assert_eq!(got, want, "layernorm_u7 d={d} eps={eps} at {}", l.name());
+                }
+            }
+        }
+    }
+    // Exercise `std_q8 == 1` with `eps_q16 == 0` and non-zero diffs.
+    let d = 32_770;
+    let mut x = vec![0u8; d];
+    x[d - 1] = 1;
+    let gamma = vec![512i32; d];
+    let beta = vec![16_384i32; d];
+    let want = ref_layernorm_u7(&x, &gamma, &beta, 0);
+    for l in &lv {
+        let mut got = x.clone();
+        layernorm_u7(*l, &mut got, &gamma, &beta, 0).expect("layernorm_u7 std=1");
+        assert_eq!(got, want, "layernorm_u7 std=1 at {}", l.name());
+    }
 }
 
 #[test]
@@ -172,6 +269,30 @@ fn elementwise_refusals_by_name() {
             what: "x",
             want: 4,
             got: 5
+        })
+    );
+    assert_eq!(
+        layernorm_u7(l, &mut [], &[], &[], 16),
+        Err(ShapeError::Count(0))
+    );
+    assert_eq!(
+        layernorm_u7(l, &mut vec![0; 65_536], &[], &[], 16),
+        Err(ShapeError::Count(65_536))
+    );
+    assert_eq!(
+        layernorm_u7(l, &mut b, &[0; 3], &[0; 4], 16),
+        Err(ShapeError::Len {
+            what: "gamma",
+            want: 4,
+            got: 3
+        })
+    );
+    assert_eq!(
+        layernorm_u7(l, &mut b, &[0; 4], &[0; 3], 16),
+        Err(ShapeError::Len {
+            what: "beta",
+            want: 4,
+            got: 3
         })
     );
 }

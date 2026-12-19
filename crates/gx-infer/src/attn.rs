@@ -365,6 +365,17 @@ impl LayerNorm {
             *dst = ((y_q16 + 32_768) >> 16).clamp(0, 127) as u8;
         }
     }
+
+    /// Normalises `x` (`dim` `u8` values) in place into `u7` (`0..=127`) values
+    /// via [`gx_simd::layernorm_u7`], bit-exact with [`Self::apply`].
+    #[inline]
+    pub fn apply_u7_in_place(
+        &self,
+        level: gx_simd::Level,
+        x: &mut [u8],
+    ) -> Result<(), gx_simd::ShapeError> {
+        gx_simd::layernorm_u7(level, x, &self.gamma, &self.beta, LN_EPS_Q16)
+    }
 }
 
 /// Signed requantisation: `out[i] = clamp((acc[i] * mult + 2^(shift - 1)) >> shift, -127, 127)`
@@ -436,6 +447,16 @@ mod tests {
                 ln.apply(x, &mut got);
                 apply_reference(&ln, x, &mut want);
                 assert_eq!(got, want, "mismatch for d={d}");
+            }
+            let u7: Vec<u8> = (0..d)
+                .map(|_| (next().unsigned_abs() % 128) as u8)
+                .collect();
+            let u7_i32: Vec<i32> = u7.iter().map(|&v| i32::from(v)).collect();
+            ln.apply(&u7_i32, &mut want);
+            for lv in gx_simd::Level::detect().available() {
+                let mut got_u7 = u7.clone();
+                ln.apply_u7_in_place(lv, &mut got_u7).expect("apply_u7");
+                assert_eq!(got_u7, want, "apply_u7 mismatch for d={d} at {}", lv.name());
             }
         }
     }
