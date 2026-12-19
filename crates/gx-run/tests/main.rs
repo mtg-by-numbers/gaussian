@@ -21,6 +21,7 @@ files! {
     census_replay = "census_replay.rs",
     faults = "faults.rs",
     game_record = "game_record.rs",
+    game_seed = "game_seed.rs",
     inspect = "inspect.rs",
     live_http = "live_http.rs",
     live_query = "live_query.rs",

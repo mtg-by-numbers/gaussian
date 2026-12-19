@@ -235,7 +235,9 @@ cargo run --release -p gx-run --bin pair -- \
 ```
 
 The first command seats the bot against itself and checks the pairing: every seat must
-score exactly the null. The second is the comparison. Their last lines:
+score exactly the null. The second is the comparison. Their last lines (from before the
+#6251 re-baseline of game seeds; a later build plays other games for seeds 1..10, see
+[seeding](seeding.md#seeding-a-series-of-games)):
 
 ```text
 pair: self-check berserk: OK, 3 seeds, win share 0.2500 [0.2500, 0.2500], place 2.5000 [2.5000, 2.5000]
