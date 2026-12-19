@@ -70,6 +70,7 @@ files! {
     census_amounts = "census_amounts.rs",
     census_fields = "census_fields.rs",
     census_out = "census_out.rs",
+    census_rewrites = "census_rewrites.rs",
     charge_counters = "charge_counters.rs",
     choose_act = "choose_act.rs",
     choose_cards = "choose_cards.rs",

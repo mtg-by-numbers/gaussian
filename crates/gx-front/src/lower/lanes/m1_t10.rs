@@ -102,6 +102,7 @@ fn play_hidden(k: &str, a: &Value) -> Answer<Effect> {
         return None;
     }
     if hidden_card(a) {
+        crate::lower::play::read_terms(a);
         Some(Ok(Effect::PlayHidden { link: 0 }))
     } else {
         Some(Err(shape("play cards action")))

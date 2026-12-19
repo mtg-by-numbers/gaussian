@@ -192,6 +192,27 @@ fn take_dest(d: &Value) -> Option<(Take0, Option<(&Value, &Value)>)> {
     }
 }
 
+/// Whether a pick's `constraints` let it go to the take's place `dest`: none,
+/// or the one that it can move to that place (CR 608.2d). That constraint names
+/// the take's own place, so what the take read of `dest` since `since` is the
+/// constraint's, read (#3536).
+fn allows(constraints: &Value, dest: &Value, since: crate::fields::Mark) -> bool {
+    match constraints.arr().unwrap_or(&[]) {
+        [] => true,
+        [c] => c
+            .get("CanMoveTo")
+            .and_then(|c| c.get("destination"))
+            .is_some_and(|cd| {
+                let same = cd == dest;
+                if same {
+                    crate::fields::read_rewritten(since, cd, dest);
+                }
+                same
+            }),
+        _ => false,
+    }
+}
+
 /// A take read from `body`; `None` when it does not read the looked-at cards.
 fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static str>> {
     if let (Some(moved), "Move", m) = effect_op(body.first()?)?
@@ -249,15 +270,11 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
         return Some(Err("take"));
     }
     let dest = field(m, "destination");
+    let since = crate::fields::mark();
     let Some((to, counters)) = take_dest(dest) else {
         return Some(Err("to"));
     };
-    let allowed = match field(a, "constraints").arr().unwrap_or(&[]) {
-        [] => true,
-        [c] => c.get("CanMoveTo").and_then(|c| c.get("destination")) == Some(dest),
-        _ => false,
-    };
-    if !allowed {
+    if !allows(field(a, "constraints"), dest, since) {
         return Some(Err("constraint"));
     }
     Some(Ok(Take {

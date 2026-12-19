@@ -408,6 +408,7 @@ fn one_mode_in(
             word.as_ref().is_some_and(|w| w.1),
         )
     });
+    let (release_body, spread_since) = (mode_body, crate::fields::mark());
     let (ann, mode_body, places, distinct) = match &spread {
         Some((a, b, p, d, _)) => (Some(a), Some(b), Some(p), Some(d)),
         None => (ann, mode_body, None, None),
@@ -437,6 +438,11 @@ fn one_mode_in(
     let effects = body(shifted.as_ref(), Vec::new())?.effects;
     if let (Some(o), Some(c)) = (mode_body, &shifted) {
         crate::fields::read_rewritten(since, o, c);
+    }
+    // #3536: a spread word's `Targets` became the union of its places (CR 601.2c,
+    // 608.2c); what the mode read in that copy is the release body's, read.
+    if let (Some(o), Some((_, c, ..))) = (release_body, &spread) {
+        crate::fields::read_rewritten(spread_since, o, c);
     }
     if let Some((_, _, _, _, Some(c))) = &spread
         && let Some((_, _, counts)) = word
