@@ -468,7 +468,7 @@ fn the_pick_bounds_family_is_the_same_twice_and_within_the_cap() {
 }
 
 /// The cases the engine fails on a rule fact: a cast's "up to" target word with no candidate
-/// left for its next place still asks, with `done` its only answer (the trigger path skips it).
+/// left for its next place still asks, with `done` its only answer (the trigger path skips it; #6281).
 const PICK_FINDINGS: [&str; 6] = [
     "tpl-pick-bounds-target-up1-n0-k0-s2",
     "tpl-pick-bounds-target-up1-n0-k0-s4",
