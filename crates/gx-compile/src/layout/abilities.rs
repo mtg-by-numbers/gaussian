@@ -14,6 +14,7 @@ fn mana_blocker(effects: &[gx_ir::effect::Effect]) -> Option<&'static str> {
     use gx_ir::effect::Effect;
     crate::walk::all(effects).iter().find_map(|e| match e {
         Effect::AddManaCountedEach { .. } => Some("engine:counted pick in a mana ability"),
+        Effect::AddManaDifferent(_) => Some("engine:distinct pick in a mana ability"),
         Effect::AddManaPersists(..) => Some("compile:mana persists in a mana ability"),
         _ => None,
     })

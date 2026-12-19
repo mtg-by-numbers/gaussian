@@ -1,6 +1,6 @@
-//! `gx-ir::effect::recipient`: [`Recipient`], moved out of [`super`] (the file-length cap).
+//! `gx-ir::effect::target::recipient`: [`Recipient`], moved out of [`super`] (the file-length cap).
 
-use super::{ObjRef, ObjSet, PlayerSet};
+use super::super::{ObjRef, ObjSet, PlayerSet};
 
 /// What damage is dealt to (CR 120.1).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

@@ -74,6 +74,9 @@ fn abilities_produced(abilities: &[Ability], lands: u8, choices: bool) -> u8 {
                     Effect::AddManaWhenSpent(x) => spent_types(x, choices),
                     Effect::AddManaCounted { mana, .. } => vec![*mana],
                     Effect::AddManaCountedEach { colours, .. } => colours.clone(),
+                    Effect::AddManaDifferent(_) => {
+                        vec![Mana::W, Mana::U, Mana::B, Mana::R, Mana::G]
+                    }
                     Effect::CreateTokens(t)
                     | Effect::CreateTokensTapped(t)
                     | Effect::CreateTokensSized(t, ..) => {

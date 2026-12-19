@@ -7,7 +7,7 @@
 use crate::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Zone};
 use crate::value::Value;
 mod counter;
-pub use counter::Counter;
+pub use counter::*;
 mod destination;
 pub use destination::Destination;
 mod mana;
@@ -16,14 +16,10 @@ mod choose;
 pub use choose::*;
 mod acts;
 pub use acts::*;
-mod recipient;
-pub use recipient::Recipient;
 mod target;
-pub use target::{Target, TargetBase, TargetForm, TargetKind};
+pub use target::{Recipient, Target, TargetBase, TargetForm, TargetKind};
 mod body;
 pub use body::{Body, TargetCount, TargetRead, TargetTotal, TotalCap, TotalProp};
-mod counter_names;
-pub use counter_names::{KEYWORD_COUNTERS, PLAIN_COUNTER_BASE, PLAIN_COUNTERS, plain_counter_id};
 /// One effect instruction (CR 608.2c).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Effect {
@@ -747,4 +743,7 @@ pub enum Effect {
     GainControlThen(PlayerRef, ObjRef, Vec<Effect>),
     /// One or more of `n` options (`n` in `2..=8`) as one pick list (CR 608.2d, 700.2): `lists[m - 1]` runs for the set with bit `i` of `m` set for option `i`, so `2^n - 1` lists. SIGN gx-d99c
     ChooseSubset(Vec<Vec<Effect>>),
+    // #6167 (appended)
+    /// `.0` mana (2 or 3), each of a colour its controller picks as the effect resolves, no two the same: "two mana of different colors" (CR 106.1, 605.3b). The picks come one after another, each among the colours not yet taken.
+    AddManaDifferent(u8),
 }
