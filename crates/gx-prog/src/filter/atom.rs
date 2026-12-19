@@ -255,6 +255,10 @@ pub const COMMON_COLOUR: u8 = 55;
 /// [`FilterCx::attached`](super::FilterCx::attached) when it names a player (an
 /// object host, or none, matches nothing: `EQ` false, `NE` true).
 pub const ENCHANTED_PLAYER: u8 = 56;
+/// The candidate bears the name whose id is `value` (CR 201.4, 201.2a): `EQ` it
+/// does, `NE` it does not. Reads [`Candidate::name`](super::Candidate::name); the
+/// id is read as a `u16`, the name id of a card of the program.
+pub const NAME_IS: u8 = 57;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -332,6 +336,7 @@ pub const ALL: &[(u8, &str)] = &[
     (TARGET_HOST, "TARGET_HOST"),
     (COMMON_COLOUR, "COMMON_COLOUR"),
     (ENCHANTED_PLAYER, "ENCHANTED_PLAYER"),
+    (NAME_IS, "NAME_IS"),
 ];
 
 /// The sets of [`COMMON_COLOUR`] (`value`).

@@ -26,6 +26,7 @@ files! {
     emblem_link = "emblem_link.rs",
     fork_extent = "fork_extent.rs",
     fork_live = "fork_live.rs",
+    granted_named = "granted_named.rs",
     granted_trigger = "granted_trigger.rs",
     granted_trigger_effect = "granted_trigger_effect.rs",
     keyword_routine_window = "keyword_routine_window.rs",

@@ -275,6 +275,7 @@ files! {
     must_attack = "must_attack.rs",
     myriad = "myriad.rs",
     named_counters = "named_counters.rs",
+    named_filter = "named_filter.rs",
     named_graveyard_members = "named_graveyard_members.rs",
     named_members = "named_members.rs",
     ninjutsu = "ninjutsu.rs",

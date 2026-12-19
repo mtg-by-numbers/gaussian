@@ -190,7 +190,9 @@ pub(super) const fn extra_reads(
         atom::SHARES_COLOUR | atom::COMMON_COLOUR => (cf::CHARS_COLORS, 0, 0),
         atom::SHARES_TYPE => (cf::CHARS_TYPES, 0, 0),
         // CR 201.2a: the candidate's name.
-        atom::SHARES_NAME | atom::MELD_PARTNER | atom::SOURCE_NAME => (cf::CHARS_NAME, 0, 0),
+        atom::SHARES_NAME | atom::MELD_PARTNER | atom::SOURCE_NAME | atom::NAME_IS => {
+            (cf::CHARS_NAME, 0, 0)
+        }
         _ => (cf::CHARS_PT, 0, 0),
     }
 }

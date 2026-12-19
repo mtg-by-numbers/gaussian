@@ -37,6 +37,11 @@ pub fn hold_name(name: &str) -> FaceNameGuard {
     FaceNameGuard(FACE_NAME.replace(next))
 }
 
+/// Clears the active face name while the guard lives (a granted ability's payload).
+pub fn hold_no_name() -> FaceNameGuard {
+    FaceNameGuard(FACE_NAME.replace(None))
+}
+
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
 }

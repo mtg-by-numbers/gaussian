@@ -23,6 +23,9 @@ pub struct Subtypes {
     /// The face being compiled: its riders with the index each trigger rider's
     /// trigger has among the face's granted triggers (`layout::compile`).
     face_riders: std::cell::RefCell<Vec<(RiderKey, Option<u8>)>>,
+    /// The program's card names with their name ids (CR 201.4): what a
+    /// `Filter::Named` outside a meld set compiles against. Empty: no name resolves.
+    card_names: std::cell::RefCell<std::collections::BTreeMap<String, u16>>,
 }
 
 /// One place of the program's restricted-mana list (`Program::mana_subtypes`,
@@ -267,6 +270,20 @@ impl Subtypes {
             .ok_or_else(|| "compile:subtype ids".to_owned())?;
         ids.insert(name.to_owned(), i);
         Ok(i)
+    }
+
+    /// Gives the table the program's card names: `(name, name id)` pairs; a name
+    /// listed twice keeps its first id (CR 201.4).
+    pub fn set_card_names<'a>(&self, names: impl IntoIterator<Item = (&'a str, u16)>) {
+        let mut m = self.card_names.borrow_mut();
+        for (n, id) in names {
+            m.entry(n.to_owned()).or_insert(id);
+        }
+    }
+
+    /// The name id of the card named `name` (CR 201.4), if the program has it.
+    pub fn card_name(&self, name: &str) -> Option<u16> {
+        self.card_names.borrow().get(name).copied()
     }
 
     /// The id of subtype `name`, or `0` if no card has named it.

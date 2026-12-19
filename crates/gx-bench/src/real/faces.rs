@@ -122,6 +122,17 @@ pub fn siege(rows: &[Row], st: &Subtypes) -> Result<u16, Refusal> {
     }
 }
 
+/// Gives `st` the program's card names (CR 201.4): a card's name id is its card id, so a
+/// granted "named X" resolves to the first card of that name.
+pub fn name_cards(cards: &[&Lowered], st: &gx_compile::filter::Subtypes) {
+    st.set_card_names(
+        cards
+            .iter()
+            .enumerate()
+            .map(|(i, l)| (l.name.as_str(), i as u16 + 1)),
+    );
+}
+
 /// The meld pair of each card, by card id - 1 (`(0, 0)` for none), and the layout code of the
 /// meld cards in `layouts` (CR 701.42, 712.1). A pair needs its partner and the card it makes in
 /// the program, found by name; a card whose record names one that is absent has no pair, so it
