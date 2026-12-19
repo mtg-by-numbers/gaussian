@@ -100,7 +100,7 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
-| 2026-12-18 | `abdbc7c` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,367 compiled | +0.00% worst, 0 of 15 over 2%, measured at `a3fb218` | 1,600 of 1,600 no stall (100.0%); 0 capped |
+| 2026-12-18 | `9d3102d` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,372 compiled | +0.00% worst, 0 of 15 over 2%, measured at `def5b64` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-17 | `8e06f8a` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,367 compiled | -0.48% worst, 0 of 15 over 2%, measured at `1e47eb9` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-16 | `8df0685` | 1,874 of 3,330 (56.3%) | 7 of 7 (100.0%) | not yet measured | 22,361 compiled | -2.90% worst, 0 of 15 over 2%, measured at `b81472a` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-15 | `6922f88` | 1,783 of 3,330 (53.5%) | 10 of 10 (100.0%) | not yet measured | 21,095 compiled | -3.83% worst, 0 of 15 over 2%, measured at `7c79c91` | 1,600 of 1,600 no stall (100.0%); 0 capped |
@@ -111,7 +111,7 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
-| 2026-12-18 | `abdbc7c` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,367 compiled | +0.00% worst, 0 of 15 over 2%, measured at `a3fb218` | 1,600 of 1,600 no stall (100.0%); 0 capped |
+| 2026-12-18 | `9d3102d` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,372 compiled | +0.00% worst, 0 of 15 over 2%, measured at `def5b64` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-17 | `8e06f8a` | 1,874 of 3,330 (56.3%) | not yet measured | not yet measured | 22,367 compiled | -0.48% worst, 0 of 15 over 2%, measured at `1e47eb9` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-16 | `8df0685` | 1,874 of 3,330 (56.3%) | 7 of 7 (100.0%) | not yet measured | 22,361 compiled | -2.90% worst, 0 of 15 over 2%, measured at `b81472a` | 1,600 of 1,600 no stall (100.0%); 0 capped |
 | 2026-12-15 | `6922f88` | 1,783 of 3,330 (53.5%) | 10 of 10 (100.0%) | not yet measured | 21,095 compiled | -3.83% worst, 0 of 15 over 2%, measured at `7c79c91` | 1,600 of 1,600 no stall (100.0%); 0 capped |
@@ -129,28 +129,28 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 ### Bench drift by gated row
 
-The newest row's gated rows, baseline `a3fb218` against the baseline at `1e47eb9`.
+The newest row's gated rows, baseline `def5b64` against the baseline at `1e47eb9`.
 
 <details>
 <summary>Drift per gated row: 15 rows</summary>
 
 | Gated row | Drift |
 |---|---|
-| `blob@4` | +0.00%, measured at `a3fb218` |
-| `cast_resolve@4` | -0.00%, measured at `a3fb218` |
-| `derive_dirty1@4` | +0.00%, measured at `a3fb218` |
-| `derive_dirty1@8` | +0.00%, measured at `a3fb218` |
-| `fork@4` | +0.00%, measured at `a3fb218` |
-| `legal@4` | +0.00%, measured at `a3fb218` |
-| `legal@8` | +0.00%, measured at `a3fb218` |
-| `real_cmdr_game@4` | +0.00%, measured at `a3fb218` |
-| `replace_choice@4` | +0.00%, measured at `a3fb218` |
-| `search_mark@4` | +0.00%, measured at `a3fb218` |
-| `search_mark@8` | +0.00%, measured at `a3fb218` |
-| `transition@4` | +0.00%, measured at `a3fb218` |
-| `transition@8` | +0.00%, measured at `a3fb218` |
-| `trigger_wipe@4` | +0.00%, measured at `a3fb218` |
-| `undo_1@4` | +0.00%, measured at `a3fb218` |
+| `blob@4` | +0.00%, measured at `def5b64` |
+| `cast_resolve@4` | +0.00%, measured at `def5b64` |
+| `derive_dirty1@4` | +0.00%, measured at `def5b64` |
+| `derive_dirty1@8` | +0.00%, measured at `def5b64` |
+| `fork@4` | +0.00%, measured at `def5b64` |
+| `legal@4` | +0.00%, measured at `def5b64` |
+| `legal@8` | +0.00%, measured at `def5b64` |
+| `real_cmdr_game@4` | +0.00%, measured at `def5b64` |
+| `replace_choice@4` | +0.00%, measured at `def5b64` |
+| `search_mark@4` | +0.00%, measured at `def5b64` |
+| `search_mark@8` | +0.00%, measured at `def5b64` |
+| `transition@4` | +0.00%, measured at `def5b64` |
+| `transition@8` | +0.00%, measured at `def5b64` |
+| `trigger_wipe@4` | +0.00%, measured at `def5b64` |
+| `undo_1@4` | +0.00%, measured at `def5b64` |
 
 </details>
 
