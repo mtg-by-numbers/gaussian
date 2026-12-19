@@ -15,6 +15,8 @@
 //! that word too (CR 605.3a: one `{T}` pays one ability): the pair is then one
 //! coupled entry ([`Coupled::push_pair`](crate::mana::Coupled::push_pair)) that
 //! trades the source's word and the helper's unit for the ability's unit.
+//! A source of several such abilities gives up the one unit the walk counted
+//! for them: with `flex_mana`, one flexible unit of their types.
 //!
 //! A helper counted with two or more units of one key (`{T}: add {B}{B}`, or
 //! the same with a sacrifice of itself) is paired the same way, by a coupled
@@ -109,11 +111,10 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    // The word `slot`'s cost-free `{T}` put in the cells: the pairing forfeits it.
-    let plain = match tap_free_word(cx, seat, (slot, mask), lost)? {
+    // The word `slot`'s cost-free `{T}` put in the supply: the pairing forfeits it.
+    let plain = match free_side(cx, seat, (slot, mask), lost)? {
         _ if gx_state::mutant::on("tap-pair-keeps-plain-unit") => None,
-        Some(w) if w != 0 => Some(w),
-        _ => None,
+        w => w,
     };
     let mut most = 0;
     for c in bits(cands) {
@@ -146,6 +147,49 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(())
+}
+
+/// The word `slot`'s ready cost-free `{T}` mana abilities (all but those of
+/// `mask`) put in the supply; `None` for none or a shape not read here. One
+/// ability: its constant word ([`tap_free_word`]). Several of one unit each,
+/// of one restriction key: the one unit of their types the scan counted for
+/// the one `{T}` (CR 605.3a, 106.1), a [`flex_word`], or the cell word when
+/// the types are one. A starved tap-leg ability is a legged one, so its
+/// source was scanned whole, with `flex_mana` or without.
+fn free_side<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, mask): (u16, u64),
+    lost: Option<&Lost>,
+) -> Result<Option<u32>, StepError> {
+    match tap_free_word(cx, seat, (slot, mask), lost)? {
+        Some(w) => return Ok((w != 0).then_some(w)),
+        None if gx_state::mutant::on("many-plain-taps-unpaired") => return Ok(None),
+        None => {}
+    }
+    let (mut want, mut first, mut types) = (mana_mask(cx, slot)? & !mask, 0u32, 0u8);
+    while want != 0 {
+        let i = want.trailing_zeros();
+        want &= want - 1;
+        // This ability alone: 0 when it is no ready cost-free `{T}` one.
+        let Some(w) = tap_free_word(cx, seat, (slot, !(1u64 << i)), lost)? else {
+            return Ok(None);
+        };
+        if w == 0 {
+            continue;
+        }
+        first = if first == 0 { w } else { first };
+        let k = unit::key_of(w);
+        if unit::count(w) != 1 || type_mask(k) == 0 || k & REST != unit::key_of(first) & REST {
+            return Ok(None);
+        }
+        types |= type_mask(k);
+    }
+    Ok(match types.count_ones() {
+        0 => None,
+        1 => Some(first),
+        _ => Some(flex_word(unit::key_of(first) & REST, types, 1)),
+    })
 }
 
 /// Trades the helper's `units` units of `own` for the ability's unit `other`
