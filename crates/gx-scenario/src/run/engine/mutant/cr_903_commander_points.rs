@@ -5,7 +5,8 @@
 //! `gx_state::mutant` point, a one-line wrong branch where the rule is carried
 //! out: the identity life cost (`gx-core`), the Commander game start and its
 //! starting life, the mulligan's bottoming, the commander damage tally
-//! (`gx-state`), the 704.6c threshold and the 903.9b rules entry (`gx-view`).
+//! (`gx-state`), the 704.6c threshold, the 903.9b rules entry and the filter's
+//! commander atom (`gx-view`).
 //! Compiled in a debug build only.
 
 group! {
@@ -31,6 +32,9 @@ group! {
     /// A Brawl game keeps the Commander damage rule: the threshold is read
     /// from the Commander row (CR 903.12h).
     BrawlDamageLoses,
+    /// The commander atom passes every object, so a target filter naming a
+    /// commander matches every creature (CR 903.3d).
+    CommanderAtomMatchesAnyCreature,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,6 +47,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CommanderDamageSummed, "commander-damage-summed"),
     (M::FirstMulliganCounted, "first-mulligan-counted"),
     (M::BrawlDamageLoses, "brawl-damage-loses"),
+    (
+        M::CommanderAtomMatchesAnyCreature,
+        "commander-atom-matches-any-creature",
+    ),
 ];
 
 /// Rule-wide rows, each as the store-rewriting wrong engine it replaces held
@@ -53,6 +61,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CommanderDamageSummed, &["903.10a"]),
     (M::FirstMulliganCounted, &["800.6", "903.12g"]),
     (M::BrawlDamageLoses, &["903.12h"]),
+    (M::CommanderAtomMatchesAnyCreature, &["903.3d"]),
 ];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must

@@ -621,8 +621,9 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.set(pa + offset_of!(FramePriority, passes), 1, 0)?;
         cx.set(pa + offset_of!(FramePriority, flags), 1, 0)?;
     }
+    let to = super::priority::after_cast(cx, seat);
     let b = cx.batch()?;
-    cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(seat), &[])?;
+    cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;
     Ok(Flow::Continue)
 }
 

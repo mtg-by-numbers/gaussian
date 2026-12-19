@@ -1,8 +1,9 @@
 //! `gx-scenario::run::engine::mutant::cast`: the casting and priority
-//! mutations (601.2f, 117.3a, 117.3b, 117.3c, 608.2b). Each emulates a wrong engine
-//! around one decision verb (117.3c covers activations too): mana given back, a pass forced on the seat that
-//! should hold priority, or a fizzled spell's effect run anyway. A fixture,
-//! never a game.
+//! mutations (601.2f, 117.4, 500.2, 608.2b). Each emulates a wrong engine
+//! around one decision verb: mana given back, a pass ignored or forced on the
+//! seats that should hold priority, or a fizzled spell's effect run anyway. A
+//! fixture, never a game. The priority hand-offs of CR 117.3 and the mana
+//! ability of 117.1d are engine points in `cr_117_priority_points`.
 
 use super::super::verbs::{Answer, Kind};
 use super::super::{Game, Layout};
@@ -29,26 +30,13 @@ group! {
     ShareShifted,
     /// X is left out of the total cost: X units come back after the cast (CR 601.2f).
     XLeftOut,
-    /// After a cast the caster passes at once: priority goes to the next seat (CR 117.3c).
-    CastPassesPriority,
-    /// After a resolution the active seat passes at once (CR 117.3b).
-    ResolvePassesPriority,
     /// A spell whose targets are all illegal resolves anyway: its effect
     /// runs on what it can (CR 608.2b).
     NoTargetRecheck,
-    /// A step that gives priority gives it first to the seat after the
-    /// active one: the active seat passes at once (CR 117.3a, 117.3).
-    StepPassesPriority,
-    /// A pass gives priority to the seat after the next: the next seat passes at once (CR 117.3d, 117.3).
-    PassSkipsSeat,
     /// The active seat's pass with an empty stack ends the step: the others pass at once (CR 500.2).
     OnePassEndsStep,
     /// Every spell has instant timing: a sorcery is cast at any priority (CR 307.1).
     SorceryAnyTime,
-    /// A mana ability's mana leaves the pool again after the action that
-    /// activated it, so a mana ability pays a cost only when it is activated
-    /// inside the payment itself (CR 117.1d).
-    ManaAbilityAtPriorityProducesNothing,
     /// An additional cost is left out of the total: the generic mana it takes
     /// comes back to the pool after the cast (CR 118.8a, 601.2f).
     AdditionalCostSkipped,
@@ -67,15 +55,10 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TargetIgnored, &["601.2c"]),
     (M::ShareShifted, &["601.2d"]),
     (M::AnnounceIgnored, &["601.2b"]),
-    (M::CastPassesPriority, &["117.3c"]),
-    (M::ResolvePassesPriority, &["117.3b"]),
     (M::NoTargetRecheck, &["608.2b"]),
-    (M::StepPassesPriority, &["117.3a", "117.3"]),
-    (M::PassSkipsSeat, &["117.3d", "117.3", "117.1"]),
     (M::OnePassEndsStep, &["500.2"]),
     (M::SorceryAnyTime, &["307.1", "505.6a"]),
     (M::AnnounceIgnored, &["107.3a", "118.4"]),
-    (M::ManaAbilityAtPriorityProducesNothing, &["117.1d"]),
     (M::AdditionalCostSkipped, &["118.8a"]),
     (M::ManaWindowIgnoresSources, &["118.2"]),
     (M::RollbackNotUndone, &["601.6"]),
@@ -172,31 +155,6 @@ impl<G: Layout> Game<G> {
         Ok(())
     }
 
-    /// [`Mutation::ManaAbilityAtPriorityProducesNothing`]: the mana a seat's
-    /// mana ability just added is taken out of the pool again, so an engine
-    /// that credits a mana ability only inside a cost payment (CR 117.1d)
-    /// pays nothing for an ability activated with priority.
-    pub(in crate::run::engine) fn priority_produced_nothing(&mut self) -> Result<(), Refusal> {
-        if self.mutation != Mutation::ManaAbilityAtPriorityProducesNothing {
-            return Ok(());
-        }
-        let Some(d) = self.pending()? else {
-            return Ok(());
-        };
-        let seat = d.answerer;
-        for c in self.pool_cells(seat as usize) {
-            let n = mana::count(c);
-            if n == 0 {
-                continue;
-            }
-            let ev = Event::new(EventKind::SpendMana, 0)
-                .with_seat(seat)
-                .with_c(mana::word(mana::key_of(c), n.min(255) as u8));
-            self.emit(ev)?;
-        }
-        Ok(())
-    }
-
     /// [`Mutation::RollbackNotUndone`]: the mana an activation added is left
     /// in the pool even when the cast that asked for it was reversed, so the
     /// pool is no longer what it was before the cast (CR 601.6).
@@ -212,59 +170,22 @@ impl<G: Layout> Game<G> {
         Ok(())
     }
 
-    /// [`Mutation::CastPassesPriority`] after a cast, and
-    /// [`Mutation::ResolvePassesPriority`] after a pass that resolved: the
-    /// seat given priority passes it at once.
+    /// The priority mutations after a decision verb:
+    /// [`Mutation::RollbackNotUndone`] after an activation and
+    /// [`Mutation::OnePassEndsStep`] after a pass.
     pub(in crate::run::engine) fn priority_mutation(
         &mut self,
         verb: Verb,
-        [stack, steps]: [usize; 2],
+        [_, steps]: [usize; 2],
     ) -> Result<(), Refusal> {
-        let now = self.stack_len();
-        let began = self.log.of(EventKind::StepBegin as u8) as usize > steps;
-        let active = self.g.regions().turn_plan.active;
-        if self.mutation == Mutation::ManaAbilityAtPriorityProducesNothing && verb == Verb::Activate {
-            self.priority_produced_nothing()?;
-            return Ok(());
-        }
         if self.mutation == Mutation::RollbackNotUndone && verb == Verb::Activate {
-            self.rollback_not_undone()?;
-            return Ok(());
+            return self.rollback_not_undone();
         }
-        let hit = match self.mutation {
-            Mutation::StepPassesPriority => began,
-            Mutation::CastPassesPriority => {
-                matches!(verb, Verb::Cast | Verb::Activate) && now > stack
-            }
-            Mutation::ResolvePassesPriority => verb == Verb::Pass && now < stack,
-            Mutation::PassSkipsSeat => verb == Verb::Pass && now == stack && !began,
-            Mutation::OnePassEndsStep => {
-                return self.one_pass_ends(verb, now, steps);
-            }
-            _ => false,
-        };
-        if !hit {
-            return Ok(());
+        if self.mutation == Mutation::OnePassEndsStep {
+            let now = self.stack_len();
+            return self.one_pass_ends(verb, now, steps);
         }
-        let Some(d) = self.pending()? else {
-            return Ok(());
-        };
-        if d.kind != DecisionKind::Priority
-            || (self.mutation == Mutation::StepPassesPriority && d.answerer != active)
-        {
-            return Ok(());
-        }
-        let pass = Action {
-            seat: Seat(d.answerer),
-            verb: Verb::Pass,
-            args: Vec::new(),
-        };
-        let ans = Answer {
-            want: code(class::PASS, 0),
-            alt: None,
-            kind: Kind::Verb,
-        };
-        self.answer(&pass, ans).map(|_| ())
+        Ok(())
     }
 
     /// [`Mutation::OnePassEndsStep`]: after the active seat's pass with an

@@ -401,9 +401,14 @@ pub fn candidate(
             NONE
         },
         obj,
+        // Engine point (CR 903.3d): the commander atom passes every object, so
+        // a filter naming a commander matches any creature.
         commander: f.reads_commander()
             && match slot {
-                Some(s) => super::is_commander(s),
+                Some(s) => {
+                    super::is_commander(s)
+                        || gx_state::mutant::on("commander-atom-matches-any-creature")
+                }
                 None => (sig & (1u128 << (pf::sig::STATUS + crate::emblem::STATUS_COMMANDER))) != 0,
             },
         defender: 0,

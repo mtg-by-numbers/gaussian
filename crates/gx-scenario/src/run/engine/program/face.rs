@@ -78,9 +78,9 @@ pub(in crate::run::engine) fn mutate(
         Mutation::EquipmentAsAura if face.attach == attach::EQUIPMENT => {
             face.attach = attach::AURA;
         }
-        Mutation::SorceryAnyTime
-        | Mutation::NonInstantAnyTime
-        | Mutation::CastRestrictionDropped => *timing = Timing::Instant,
+        Mutation::SorceryAnyTime | Mutation::CastRestrictionDropped => {
+            *timing = Timing::Instant;
+        }
         _ => {}
     }
     mutant::cr_702b::face(face, mutation);

@@ -186,8 +186,7 @@ fn where_dropped(w: &Where, m: Mutation) -> bool {
             Mutation::Cr2Status(Cr2StatusM::TappedScopeIgnored)
         ) | (
             Where::Commander,
-            Mutation::CommanderAtomMatchesAnyCreature
-                | Mutation::Cr2Status(Cr2StatusM::CommanderScopeIgnored)
+            Mutation::Cr2Status(Cr2StatusM::CommanderScopeIgnored)
         )
     )
 }

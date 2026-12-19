@@ -729,7 +729,12 @@ fn to_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .get(offset_of!(SeatHeader, active))
             .copied()
             .unwrap_or(0);
-    let to = priority::first_live(active, cx.live_mask(), cx.seats());
+    let mut to = priority::first_live(active, cx.live_mask(), cx.seats());
+    // Engine point (CR 117.3b): after a resolution priority goes to the seat
+    // after the active one.
+    if gx_state::mutant::on("resolve-passes-priority") {
+        to = priority::next_live(to, cx.live_mask(), cx.seats());
+    }
     if priority::holder(cx.g) != to {
         let b = cx.batch()?;
         cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;

@@ -431,8 +431,11 @@ fn give_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let mut holder = priority::first_live(a, live, n);
     // Engine point (CR 507.2): the beginning of combat step starts priority
     // with the next seat, not the active one.
-    if gx_state::mutant::on("begin-combat-priority-to-next")
-        && cx.g.regions().turn_plan.cursor == id::BEGIN_COMBAT
+    // Engine point (CR 117.3a, 117.3): every step starts priority with the
+    // seat after the active one.
+    if (gx_state::mutant::on("begin-combat-priority-to-next")
+        && cx.g.regions().turn_plan.cursor == id::BEGIN_COMBAT)
+        || gx_state::mutant::on("step-passes-priority")
     {
         holder = priority::next_live(holder, live, n);
     }
@@ -483,7 +486,7 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         id::BEGIN_COMBAT if here && gx_state::mutant::on("status-lost-at-step-change") => {
             untap::untap(cx, f.at, a)?;
         }
-        id::DRAW if here => draw(cx, f.at, a)?,
+        id::DRAW if here && !draw_after_priority() => draw(cx, f.at, a)?,
         // CR 503.1, 702.62a: suspend's upkeep trigger, for each suspended card.
         id::UPKEEP if here => super::special::suspend::upkeep(cx, a as u8)?,
         // CR 122.1i, 505.1a: the rad counters' inherent trigger, at the
@@ -595,6 +598,15 @@ fn entry<G: EmitStore>(g: &mut G, z: u8, i: usize) -> Option<(ObjRef, u16, u8, u
     ))
 }
 
+/// Engine point (CR 117.2c): wrong, the draw step's draw is made as the step
+/// ends, after its priority, not as it begins (the draw step's
+/// [`flag::DISCARDING`] bit, unused there, marks it made). In release the
+/// point folds to `false`.
+#[inline(always)]
+fn draw_after_priority() -> bool {
+    gx_state::mutant::on("draw-after-priority")
+}
+
 /// CR 504.1: the active seat draws a card, through `act` (a draw
 /// replacement applies, 614.11; an empty library sets the drew-from-empty
 /// flag, 704.5b). `act` names the card (W4-13).
@@ -683,6 +695,14 @@ fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let at = f.at as usize;
     let fl = cx.read(at + FLAGS, 1) as u8;
+    if draw_after_priority() && step == id::DRAW && fl & flag::DISCARDING == 0 {
+        cx.set(at + FLAGS, 1, (fl | flag::DISCARDING) as u64)?;
+        let a = active(cx.g);
+        if super::choose::has(cx.live_mask(), a) {
+            draw(cx, f.at, a as usize)?;
+        }
+        return Ok(());
+    }
     if super::turn_end::combat_ends(cx, step) && fl & flag::COMBAT_ENDED == 0 {
         cx.set(at + FLAGS, 1, (fl | flag::COMBAT_ENDED) as u64)?;
         if ends::end_combat(cx, f.at)? {
