@@ -92,8 +92,12 @@ pub fn face(d: &Value) -> Result<TokenFace, Refusal> {
     let name = match d.get("name") {
         Some(Value::Str(s)) if s == "FromSubtypes" => None,
         Some(Value::Obj(m)) => match m.first() {
-            Some((k, Value::Str(n))) if k == "Explicit" && !n.is_empty() => {
-                (!crate::toggle::on("token-name-from-subtypes")).then(|| n.clone())
+            Some((k, v @ Value::Str(n))) if k == "Explicit" && !n.is_empty() => {
+                // Read where the face keeps it: the wrong lowering that drops it leaves it unread.
+                (!crate::toggle::on("token-name-from-subtypes")).then(|| {
+                    crate::fields::read(v);
+                    n.clone()
+                })
             }
             x => return Err(format!("TokenName::{}", x.map_or("?", |(k, _)| k.as_str()))),
         },
@@ -345,12 +349,17 @@ fn incubate(a: &Value, x: &Value) -> Result<Vec<Effect>, Refusal> {
 }
 
 /// Lowers `KeywordAction::Explore` (CR 701.44a): the one permanent named
-/// explores once. A count of explores (`times`) refuses by its shape.
-fn explore(x: &Value) -> Result<Effect, Refusal> {
+/// explores once when the ability's controller performs the instruction (the
+/// permanent's controller makes the explore's choice, in the effect). A count
+/// of explores (`times`) or another actor refuses by its shape.
+fn explore(a: &Value, x: &Value) -> Result<Effect, Refusal> {
     if super::statics::check_keys(x, &["object", "times"]).is_err()
         || !matches!(x.get("times"), None | Some(Value::Null))
     {
         return Err(super::shape("explore times"));
+    }
+    if player_set(field(a, "actor"))? != PlayerSet::One(PlayerRef::You) {
+        return Err(super::shape("explore actor"));
     }
     Ok(Effect::Explore(super::filter::obj_ref(field(x, "object"))?))
 }
@@ -466,7 +475,7 @@ pub fn keyword_actions(a: &Value) -> Result<Vec<Effect>, Refusal> {
         return r.map(|e| vec![e]);
     }
     if let Some(x) = act.get("Explore") {
-        return explore(x).map(|e| vec![e]);
+        return explore(a, x).map(|e| vec![e]);
     }
     if let Some(x) = act.get("Connive") {
         return super::keyword_act::connive(a, x).map(|e| vec![e]);
