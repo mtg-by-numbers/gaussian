@@ -118,7 +118,7 @@ The agent role (`gx-sbagent`, `gx-server::shadow`) answers each `choose` by stag
 - **Hidden decklist:** with no `start.opponent_deck`, the opponent's list is drawn from a posterior over the decks of a `--deck-catalog` file (integer hypergeometric scores of the cards seen), else built from the cards seen (`BeliefState::infer_opp_deck`, `#6178`).
 - **Mana bridge:** `ShadowConfig::manual_mana_bridge` (on by default) activates the mana abilities the environment's autopay leaves out: before an `{X}` spell, so the whole budget is offered, and on a pass when doing so makes a spell in hand castable (`#6142`).
 
-Library and stack lists are read top first, as `gx-state::zone::segment` holds them (`#6142`, `#6173`).
+The choice evaluators (`shadow::choice_eval`) read library and stack lists top first, as `gx-state::zone::segment` holds them (`#6142`, `#6173`).
 
 ### `§5` Search support
 

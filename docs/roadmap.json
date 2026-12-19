@@ -899,7 +899,7 @@
           "start": "2026-12-12",
           "end": "2026-12-22",
           "state": "active",
-          "measure": "gx-infer evaluates each built-in architecture in exact integers, each gx-simd kernel equal to its scalar twin (gxnet kit, eval-corpus --check-scalar); gx_infer::batch frames batches for an outside evaluator; mlp3 keeps its board encoding in a bit-exact object cache and runs the policy head only for the candidates a search asks for (#6153); next: the portability gate step and bench rows",
+          "measure": "gx-infer evaluates each built-in architecture in exact integers, each gx-simd kernel equal to its scalar twin (gxnet kit, eval-corpus --check-scalar); gx_infer::batch frames batches for an outside evaluator; mlp3 keeps its per-object embeddings in a bit-exact cache and runs the policy head only for the candidates a search asks for (#6153); next: the portability gate step and bench rows",
           "after": [
             "M1",
             "NET-IF"
