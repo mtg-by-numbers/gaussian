@@ -118,11 +118,27 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
 
 ## 5. Pull request
 
-**Size.** A push changes at most 750 lines against its merge base with `main`, and a `.rs` file stays
-under 750 lines (a file already over may not grow). Both are enforced today by a local pre-push hook
-that lives outside this repository (moving it in is #2687), and `tools/orch/preflight.sh` runs the file
-check (`cap`) without it. A bigger change lands as sequential pull requests: code plus the tests that
-fit first, the rest after it merges. Never bypass the hook.
+**Size** (owner decision 2026-12-19, D-SIZE-1219). One concern per pull request. The limit counts
+only production lines: lines added or deleted against the merge base with `main` in
+`crates/*/src/**.rs` and `crates/*/build.rs`, outside an inline `#[cfg(test)]` module. Tests
+(`tests/`, `benches/`, `examples/`, `mutant/`, `*_test*.rs`), scenarios, docs, generated files, pins,
+baselines and tool scripts do not count.
+
+- Over 600 production lines warns; over 1,000 is refused. A bigger change lands as sequential pull
+  requests, split by concern.
+- Over 2,500 lines in all, not counting docs and pins, warns: a heavy review, so say why in the body.
+  Nothing is refused on the total.
+- A `.rs` file over 750 lines warns and is never refused. A hot spot is split or restructured: a file
+  that 40 or more merged pull requests touched in 14 days, or that had 3 or more conflicting main
+  merges (a watch list at 20 or 2; `tools/static/report.sh hotspots`). A registry file (a `mod` list,
+  an enum, a table) gets a structural fix, one entry per file or distributed registration, not a split
+  by length.
+
+A local pre-push hook outside this repository enforces the limit (moving it in is #2687);
+`tools/orch/preflight.sh` reports the same numbers (`size`, `cap`) without it. Never bypass the hook.
+Once a month the defect rate by size (reverts, pull requests named as breaking `main`, fix-ups within
+72 hours) is checked: if pull requests over 750 production lines come out at twice the base rate, the
+limit goes back to 750.
 
 **Before you open it:**
 

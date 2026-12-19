@@ -46,7 +46,7 @@ All live in [`tools/orch/`](../../tools/orch/); each has a usage header and `--h
 
 | Script | Does |
 |---|---|
-| `preflight.sh [--compile] [--bench] [--base REF]` | fast working-tree check while working: conflict, file cap, lane, pins, bazel data, fmt, ratchet, docs and protected paths (`--help` lists them) |
+| `preflight.sh [--compile] [--bench] [--base REF]` | fast working-tree check while working: conflict, file length, size, lane, pins, bazel data, fmt, ratchet, docs and protected paths (`--help` lists them) |
 | `prep.sh NAME [BASE] [MSG]` | commit, rebase, set up, test, gate one worktree; exit code names the failure |
 | `train.sh NAME:MSG ...` | land worktrees one after another; a failed item is skipped and reported |
 | `trainp.sh NAME:MSG ...` | the same train, pipelined: the next item is prepared while the last is in CI |
