@@ -553,3 +553,28 @@ fn each_damage_assign_wrong_engine_fails_an_expected_fact() {
         assert!(found > 0, "{wrong:?}: every case still passes");
     }
 }
+
+#[test]
+fn the_damage_assign_range_line_holds_on_the_real_engine_and_is_read() {
+    let with: Vec<Case> = assign::cases().into_iter().filter(|c| c.text.contains("offered amount ")).collect();
+    assert!(with.len() > 50, "{} cases state a range", with.len());
+    let clean = gx_scenario::template::run_cases(&with, &pin(), Mutation::None);
+    assert!(clean.iter().all(|v| *v == Verdict::Pass), "a range line fails on the real engine");
+    // The line is read: a range one too wide fails on it (the single-attacker family cannot
+    // tell the lethal-marked-only wrong engine apart, which needs a second attacker).
+    let wide: Vec<Case> = with
+        .iter()
+        .take(8)
+        .map(|c| {
+            let at = c.text.find("offered amount ").expect("a range line") + "offered amount ".len();
+            let end = at + c.text[at..].find("..").expect("a range") + 2;
+            let hi: String = c.text[end..].chars().take_while(char::is_ascii_digit).collect();
+            let bumped = format!("{}", hi.parse::<u32>().expect("number") + 1);
+            let mut c = c.clone();
+            c.text = format!("{}{}{}", &c.text[..end], bumped, &c.text[end + hi.len()..]);
+            c
+        })
+        .collect();
+    let v = gx_scenario::template::run_cases(&wide, &pin(), Mutation::None);
+    assert!(v.iter().all(|v| matches!(v, Verdict::Finding(m) if m.contains("amounts"))), "{v:?}");
+}
