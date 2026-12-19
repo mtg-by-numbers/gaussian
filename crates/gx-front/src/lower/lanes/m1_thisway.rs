@@ -80,14 +80,47 @@ fn ability(a: &Value) -> Answer<Ability> {
         return None;
     }
     crate::lower::thisway_lki::with_targets(a, || match body_map_with(a, &|ins, lead| shifted(ins, lead)) {
-        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
         Ok(None) => match modal_map(a, rewrite) {
-            Ok(Some(copy)) => Some(lower_ability(&copy)),
+            Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
             Ok(None) => None,
             Err(e) => Some(Err(e)),
         },
         Err(e) => Some(Err(e)),
     })
+}
+
+/// The shared lowering of `copy`, the rewrite of `a` whose references carry
+/// their effect index; once it lowers, the members of `a` the rewrite marked
+/// (each reference and the nodes holding it) were read (#3536).
+pub(in crate::lower) fn lowered_copy(a: &Value, copy: &Value) -> Result<Ability, Refusal> {
+    let lowered = lower_ability(copy);
+    if lowered.is_ok() {
+        crate::fields::read_rewritten(a, copy);
+    }
+    lowered
+}
+
+/// The instructions of ability `a`'s own body (through a presentation wrapper).
+pub(in crate::lower) fn own_ins(a: &Value) -> &[Value] {
+    if kind(a) == Some("WithPresentation") {
+        return own_ins(args(a).get("ability").unwrap_or(&Value::Null));
+    }
+    let body = args(a).get("body").and_then(|b| b.get("instructions"));
+    body.and_then(Value::arr).unwrap_or(&[])
+}
+
+/// [`lowered_copy`] of a triggered ability's arguments `x` on event `ev`.
+pub(in crate::lower) fn lowered_trigger_copy(
+    x: &Value,
+    copy: &Value,
+    ev: &Value,
+) -> Result<Ability, Refusal> {
+    let lowered = crate::lower::ability::triggered(copy, ev);
+    if lowered.is_ok() {
+        crate::fields::read_rewritten(x, copy);
+    }
+    lowered
 }
 
 /// A triggered ability (including each half an `AnyOf` trigger splits into,
@@ -105,8 +138,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     match rewrite(ins) {
         Ok(Some(new)) => {
             let body = with(body, "instructions", Value::Arr(new));
-            let copy = with(x, "body", body);
-            Some(crate::lower::ability::triggered(&copy, ev))
+            Some(lowered_trigger_copy(x, &with(x, "body", body), ev))
         }
         Ok(None) => None,
         Err(e) => Some(Err(e)),

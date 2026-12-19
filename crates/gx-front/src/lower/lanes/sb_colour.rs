@@ -251,10 +251,20 @@ fn subsets(rest: &[Value]) -> Result<Effect, Refusal> {
         let arm: Vec<Value> = rest.iter().map(|x| named(x, &cs)).collect();
         crate::lower::ability::instructions(&arm)
     };
-    (1..1usize << COLOURS.len())
-        .map(leaf)
-        .collect::<Result<Vec<_>, _>>()
-        .map(Effect::ChooseSubset)
+    let lists = (1..1usize << COLOURS.len()).map(leaf).collect::<Result<Vec<_>, _>>()?;
+    credit(rest, &COLOURS);
+    Ok(Effect::ChooseSubset(lists))
+}
+
+/// #3536: every list lowered `rest` with its reads of the choice named, so each
+/// node a naming changed was read (one naming changes the same nodes as any).
+fn credit(rest: &[Value], cs: &[&str]) {
+    if !crate::fields::is_armed() {
+        return;
+    }
+    for x in rest {
+        crate::fields::read_rewritten(x, &named(x, cs));
+    }
 }
 
 /// Lowers the colour choice at `ins[at]` ([`matched`]) to
@@ -272,6 +282,9 @@ pub(crate) fn split(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, R
             crate::lower::ability::instructions(&arm)
         })
         .collect::<Result<Vec<_>, _>>();
+    if lists.is_ok() {
+        credit(rest, &COLOURS[..1]);
+    }
     Some((used, lists.map(Effect::ChooseAmong)))
 }
 

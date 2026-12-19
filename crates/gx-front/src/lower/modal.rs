@@ -414,8 +414,13 @@ fn one_mode_in(
     };
     let first = u8::try_from(targets.len()).map_err(|_| "engine:mode targets".to_owned())?;
     let shifted_ann = (first > 0).then(|| ann.map(|a| shift_ann(a, i64::from(first))));
+    let orig_ann = ann;
     let ann = shifted_ann.as_ref().map_or(ann, Option::as_ref);
     let mut own = super::dmgtrig::outside(|| announcement(ann))?;
+    // #3536: each shifted copy lowered in its original's place, so the slots it moved were read.
+    if let (Some(o), Some(c)) = (orig_ann, ann) {
+        crate::fields::read_rewritten(o, c);
+    }
     if let Some(p) = places {
         lanes::m1_t4::mark(&mut own, p)?;
     }
@@ -427,6 +432,9 @@ fn one_mode_in(
     }
     let shifted = mode_body.map(|b| shift(b, i64::from(first)));
     let effects = body(shifted.as_ref(), Vec::new())?.effects;
+    if let (Some(o), Some(c)) = (mode_body, &shifted) {
+        crate::fields::read_rewritten(o, c);
+    }
     if let Some((_, _, _, _, Some(c))) = &spread
         && let Some((_, _, counts)) = word
     {

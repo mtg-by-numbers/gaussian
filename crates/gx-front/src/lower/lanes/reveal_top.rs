@@ -23,10 +23,10 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::m1_thisway::{Swap, body_map_with, with};
+use super::m1_thisway::{Swap, body_map_with, lowered_copy, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::{ability as lower_ability, instructions};
+use crate::lower::ability::instructions;
 use crate::lower::filter::{filter, player_set};
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
@@ -58,7 +58,7 @@ const OP: &str = "RevealTop";
 /// An ability with a reveal this lane takes: lowered from a marked copy.
 fn ability(a: &Value) -> Answer<Ability> {
     match copy(a) {
-        Ok(Some(c)) => Some(lower_ability(&c)),
+        Ok(Some(c)) => Some(lowered_copy(a, &c)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }

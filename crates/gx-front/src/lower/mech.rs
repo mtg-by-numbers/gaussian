@@ -377,6 +377,17 @@ fn mana_only(c: &Cost) -> Option<ManaCost> {
     }
 }
 
+/// Whether an instruction's `result` id is one the release marks as read by no
+/// later instruction (`0x8000_0000` and above, as the lanes test it): an attach
+/// whose outcome something reads is not the plain equip (CR 702.6a, 608.2c).
+fn unread_result(r: Option<&Value>) -> bool {
+    let r = r.and_then(|r| {
+        r.uint()
+            .or_else(|| r.int().and_then(|i| u64::try_from(i).ok()))
+    });
+    r.is_some_and(|r| r >= 0x8000_0000)
+}
+
 /// Equip's `Attach` operation attaches the source to its one target (CR 702.6a).
 fn attaches_source_to_target0(op: &Value) -> bool {
     if kind(op) != Some("Attach") {
@@ -421,6 +432,7 @@ fn equip(x: &Value) -> Result<Keyword, Refusal> {
         .and_then(Value::arr)
         .is_some_and(|i| {
             matches!(i, [e] if kind(e) == Some("Effect")
+                && unread_result(args(e).get("result"))
                 && attaches_source_to_target0(args(e).get("operation").unwrap_or(&Value::Null)))
         });
     if !(sorcery && attach) {

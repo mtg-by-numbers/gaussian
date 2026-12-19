@@ -59,7 +59,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use super::m1_thisway::{Swap, body_map_with, with};
+use super::m1_thisway::{Swap, body_map_with, own_ins, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::ability::ability as lower_ability;
@@ -116,6 +116,7 @@ fn ability(a: &Value) -> Answer<Ability> {
             if lowered.is_ok() {
                 // The copy's marked `Result` nodes are the original's, read (#3536).
                 crate::fields::read_rewritten(a, &copy);
+                super::m1_l19_fold::credit(own_ins(a), own_ins(&copy));
             }
             Some(lowered)
         }
@@ -137,7 +138,15 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
         return None;
     }
     match body_map_with(&targets_marked(&a), &|i, _| rewrite_for(Some(to))(i)) {
-        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(Some(copy)) => {
+            let lowered = lower_ability(&copy);
+            if lowered.is_ok() {
+                // #3536: as [`ability`]'s, on the half `a` of the split trigger.
+                crate::fields::read_rewritten(&a, &copy);
+                super::m1_l19_fold::credit(own_ins(&a), own_ins(&copy));
+            }
+            Some(lowered)
+        }
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }

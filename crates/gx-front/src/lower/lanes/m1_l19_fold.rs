@@ -65,6 +65,40 @@ pub(super) fn fold_optional(ins: &[Value]) -> Option<Vec<Value>> {
     changed.then_some(out)
 }
 
+/// #3536: credits each instruction of `orig` against its rewrite in `new`, the
+/// body [`fold_optional`] folded and `m1_l19` then marked, once that lowered:
+/// an `Optional`'s own instructions against the first of its new body's, and
+/// each `If` folded into it against the rest, in order. Any other shape
+/// credits nothing.
+pub(super) fn credit(orig: &[Value], new: &[Value]) {
+    if !crate::fields::is_armed() {
+        return;
+    }
+    fn body(v: &Value) -> &[Value] {
+        let b = args(v).get("body").and_then(|b| b.get("instructions"));
+        b.and_then(Value::arr).unwrap_or(&[])
+    }
+    let (mut i, mut pairs) = (0, Vec::new());
+    for n in new {
+        let Some(o) = orig.get(i) else { return };
+        let (ob, nb) = (body(o), body(n));
+        let folded = nb.len().saturating_sub(ob.len());
+        let fits = kind(o) == Some("Optional") && kind(n) == Some("Optional") && folded > 0;
+        if !fits {
+            pairs.push((o, n));
+            i += 1;
+            continue;
+        }
+        let Some(ifs) = orig.get(i + 1..=i + folded) else { return };
+        pairs.push((o, n));
+        pairs.extend(ob.iter().chain(ifs).zip(nb));
+        i += 1 + folded;
+    }
+    if i == orig.len() {
+        pairs.into_iter().for_each(|(o, n)| crate::fields::read_rewritten(o, n));
+    }
+}
+
 /// Wrong lowering (scenario mutant): the `If`s stay after a declined body, and
 /// read the move the body would have made.
 pub(super) fn left_outside() -> bool {

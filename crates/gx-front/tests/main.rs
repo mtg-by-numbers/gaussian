@@ -66,6 +66,7 @@ files! {
     cda_count = "cda_count.rs",
     cda_power_count = "cda_power_count.rs",
     census = "census.rs",
+    census_amounts = "census_amounts.rs",
     census_fields = "census_fields.rs",
     census_out = "census_out.rs",
     charge_counters = "charge_counters.rs",

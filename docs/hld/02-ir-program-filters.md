@@ -449,7 +449,13 @@ the ceiling fails and lists every such member by Oracle id, so a change that let
 a compiled card drop a field is red on its own pull request; the `pins` workflow
 writes the line and only ever lowers it. A one-member object read through
 `Value::obj` (an externally tagged enum) counts its member read, and a
-presentation `reminder` flag (CR 207.2a) is consumed.
+presentation `reminder` flag (CR 207.2a) is consumed. A lane that lowers a
+rewritten copy in the original's place (a reference marked with its effect
+index, a choice and its act merged, a mode's target slots shifted, a colour
+named per list) credits the members its rewrite changed once the copy lowers
+(`fields::read_rewritten`), by key and digest when the original is itself a
+copy, as a read of a copy is; a member the rewrite left equal is credited only
+by the lowering's own reads.
 
 **Filters in routines.** An op's
 `filter` operand is an immediate: the index in the routine's constant pool

@@ -580,7 +580,19 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
         }
         Ok(e)
     });
+    credit(res.is_ok(), &p, dropped, (&inner, &then));
     Some((2, res))
+}
+
+/// #3536: once the pair lowered (`ok`), its action and the steps after it lowered
+/// as their marked copies (`inner` starts with the actions done, `then` is the
+/// steps marked).
+fn credit(ok: bool, p: &Plan<'_>, dropped: bool, (inner, then): (&[Value], &[Value])) {
+    if !ok || !crate::fields::is_armed() {
+        return;
+    }
+    let acts = p.action.iter().filter(|i| !(dropped && holds(i, "Attach")));
+    acts.zip(inner).chain(p.then.iter().zip(then)).for_each(|(o, n)| crate::fields::read_rewritten(o, n));
 }
 
 /// The number of pairs this lane takes in `v`.

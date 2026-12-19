@@ -42,21 +42,37 @@ pub fn read(v: &Value) {
 /// by the lowering's own reads of the copy (by copy, the `(key, digest)`
 /// match), and a member the rewrite dropped is not credited, so a member
 /// nobody read stays unread. Call it only once the copy has lowered.
+///
+/// `orig` may itself be a copy (a lane that lowers another lane's rewrite):
+/// each changed member is credited as [`Value::get`] credits it, by address
+/// and, off the original tree, by `(key, digest)`, so the original's member
+/// that the outer copy kept equal is credited too.
 pub fn read_rewritten(orig: &Value, copy: &Value) {
-    if !is_armed() || orig == copy {
+    if is_armed() {
+        rewritten(None, orig, copy);
+    }
+}
+
+/// [`read_rewritten`] of `orig`, the member `key` of its parent (`None` for
+/// the root or an array item).
+fn rewritten(key: Option<&str>, orig: &Value, copy: &Value) {
+    if orig == copy {
         return;
     }
-    read(orig);
+    match key {
+        Some(k) => ledger::on_get(k, orig),
+        None => read(orig),
+    }
     match (orig, copy) {
         (Value::Obj(o), Value::Obj(c)) => {
             for (k, v) in o {
                 if let Some((_, w)) = c.iter().find(|(n, _)| n == k) {
-                    read_rewritten(v, w);
+                    rewritten(Some(k), v, w);
                 }
             }
         }
         (Value::Arr(o), Value::Arr(c)) if o.len() == c.len() => {
-            o.iter().zip(c).for_each(|(v, w)| read_rewritten(v, w));
+            o.iter().zip(c).for_each(|(v, w)| rewritten(None, v, w));
         }
         _ => {}
     }

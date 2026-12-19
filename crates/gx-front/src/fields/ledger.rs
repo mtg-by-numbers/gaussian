@@ -484,6 +484,41 @@ mod tests {
         assert_eq!(l.unread(&v), ["body.skip", "body.gone"]);
     }
 
+    /// A lane may lower another lane's rewrite: the outer copy (`mid`, the event
+    /// replaced) keeps `body` equal to the original's, and the inner rewrite
+    /// (`inner`) marks it. Credited by address alone, the marked members would
+    /// name `mid`'s nodes and the original's `body.amount` would stay unread;
+    /// credited by key and digest, as a read of `mid` is, it is read. A member
+    /// the inner rewrite left equal and nobody read (`body.skip`) stays unread.
+    #[test]
+    fn a_rewrite_of_a_copy_credits_the_original_by_copy() {
+        let v = parse(br#"{"ev":1,"body":{"amount":{"t":0},"skip":2}}"#).expect("parse");
+        let mid = parse(br#"{"ev":2,"body":{"amount":{"t":0},"skip":2}}"#).expect("parse");
+        let inner =
+            parse(br#"{"ev":2,"body":{"amount":{"t":0,"effect":1},"skip":2}}"#).expect("parse");
+        let ((), l) = armed(&v, || {
+            let _ = v.get("ev");
+            let _ = inner
+                .get("body")
+                .and_then(|b| b.get("amount"))
+                .and_then(|a| a.get("t"));
+            super::super::read_rewritten(&mid, &inner);
+        });
+        assert_eq!(l.unread(&v), ["body.skip"]);
+        let ((), l) = armed(&v, || {
+            let _ = v.get("ev");
+            let _ = inner
+                .get("body")
+                .and_then(|b| b.get("amount"))
+                .and_then(|a| a.get("t"));
+        });
+        assert_eq!(
+            l.unread(&v),
+            ["body"],
+            "without the credit the marked body is unread"
+        );
+    }
+
     #[test]
     fn digest_distinguishes_types_and_boundaries_and_ignores_key_order() {
         let d = |s: &str| digest(&parse(s.as_bytes()).expect("parse"));
