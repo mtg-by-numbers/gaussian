@@ -16,12 +16,23 @@ use gx_view::derive::{Program, ViewId};
 use super::super::{Ctx, FrameRef, GameStore, StepError};
 use super::{FLAGS, SEAT, flag};
 
-/// Number of targets currently written for stack object `o`.
+/// Number of targets currently written for stack object `o`: every entry of its
+/// targets run, an "X target" run word's picks included (CR 601.2c), counted in
+/// place.
 fn chosen_targets<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> usize {
-    let (ts, n) = super::targets_run(g, o);
-    ts.iter()
-        .take(n)
-        .filter(|&&t| t != stack_word::UNCHOSEN)
+    let r = g.regions();
+    let Some((first, n)) = r
+        .slots
+        .get(usize::from(o.slot))
+        .and_then(|s| stack_word::run(s.targets_at))
+    else {
+        return 0;
+    };
+    r.targets
+        .iter()
+        .skip(first)
+        .take(n.min(stack_word::MAX_RUN))
+        .filter(|t| t.to_u32() != stack_word::UNCHOSEN)
         .count()
 }
 

@@ -8,9 +8,11 @@
 //! run, each decided with the word's spec, an earlier pick never offered again.
 //! Every write names the run's whole count `start + X` (at most [`MAX_RUN`]).
 //! [`enumerate`] and [`resume`] stand before `cast::enumerate` and `cast::resume`
-//! (the front lowers a spell's word alone; an activated ability keeps the spread). A
-//! routine with no run word pays one `Program::run_word` read per target decision.
-//! [`recheck`] walks the picks on resolution (CR 608.2b).
+//! (the front lowers a spell's word alone; an activated ability keeps the spread).
+//! Cost: a program with no run word (`Env::run_words` false) pays one bool test per
+//! cast frame decision, targets stage and resolution; else a routine with no run word
+//! pays one `Program::run_word` read there. [`recheck`] walks the picks on resolution
+//! (CR 608.2b).
 
 use gx_prog::spell::{Spell, Target};
 use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
@@ -49,6 +51,9 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     routine: u16,
     at: usize,
 ) -> Option<Run> {
+    if !cx.env.run_words {
+        return None;
+    }
     let prog = cx.env.derive.prog;
     let start = usize::from(prog.run_word(routine)).checked_sub(1)?;
     let place = (prog.target_counts(routine) & 0xff).trailing_zeros() as usize;
@@ -176,7 +181,7 @@ fn at_pick<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, 'p, J, L, G, C>,
     f: FrameRef,
 ) -> Option<(ObjRef, Spell<'p>, Run, usize)> {
-    if f.pc != super::stage::TARGETS {
+    if f.pc != super::stage::TARGETS || !cx.env.run_words {
         return None;
     }
     let o = super::obj(cx, f);
@@ -238,6 +243,9 @@ pub(crate) fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     by: (u8, u32),
     colours: u8,
 ) -> Result<(usize, usize), StepError> {
+    if !cx.env.run_words {
+        return Ok((0, 0));
+    }
     let prog = cx.env.derive.prog;
     let Some(start) = usize::from(prog.run_word(spell.routine)).checked_sub(1) else {
         return Ok((0, 0));

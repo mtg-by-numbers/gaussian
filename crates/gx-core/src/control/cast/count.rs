@@ -149,8 +149,12 @@ pub(super) fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                 || gx_state::mutant::on("target-count-window-ignores-mode"))
         {
             // CR 601.2c, 107.3: an X-bounded word of one place holds picks to the run.
-            let places = prog
-                .run_word(spell.routine)
+            let run = if cx.env.run_words {
+                prog.run_word(spell.routine)
+            } else {
+                0
+            };
+            let places = run
                 .checked_sub(1)
                 .map_or(end - i, |start| super::run::room(usize::from(start)));
             let mut have = 0usize;

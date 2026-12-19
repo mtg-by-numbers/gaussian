@@ -107,7 +107,13 @@ pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
         min_x: true,
         max_x: true,
     });
-    supported(body).then_some(lowered)
+    if !supported(body) {
+        return None;
+    }
+    // #3536: the rewritten copy lowered in `a`'s place, so the members the rewrite
+    // changed (the word's count, each reference to it in the body) were read.
+    crate::fields::read_rewritten(a, &out);
+    Some(lowered)
 }
 
 /// The lane's `ability` hook: the run word's shape, else the spread of `m1_t4`.

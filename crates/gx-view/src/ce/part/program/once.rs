@@ -38,6 +38,13 @@ macro_rules! items {
             let _ = routine;
             0
         }
+        /// Whether any routine has a [`Program::run_word`], read once with the
+        /// environment so a program with none pays no read per cast or target
+        /// decision (CR 601.2c). False by default; a program whose `run_word` is
+        /// ever non-zero says true.
+        fn has_run_words(&self) -> bool {
+            false
+        }
         /// The target-total constraints of spell or ability `routine` (CR
         /// 601.2c): each row caps the sum of one characteristic across the
         /// chosen targets in its `mask`. Empty by default.

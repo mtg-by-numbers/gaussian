@@ -118,10 +118,9 @@ impl Exec<'_> {
             };
             (first, n, crate::control::resolve::effect_of(prog, s))
         };
-        // The picks of a run word lie past the places: no mode range holds them.
-        let picks = spell.map_or(RUN, |sp| {
-            usize::from(prog.run_word(sp.routine)).wrapping_sub(1)
-        });
+        // The picks of a run word lie past the places: no mode range holds them. Read
+        // only for an entry the mode range leaves out.
+        let mut picks = None;
         let rg =
             spell.map(|sp| crate::control::cast::modes::range(g, prog, &sp, ObjRef::from_u32(o)));
         let r = g.regions();
@@ -130,7 +129,16 @@ impl Exec<'_> {
         for i in 0..n {
             // CR 115.9a: an "up to" target left unchosen was not chosen.
             let t = r.targets.get(first + i).map_or(0, |t| t.to_u32());
-            if (i < picks && rg.is_some_and(|m| !m.has(i))) || t == crate::exec::UNCHOSEN {
+            if t == crate::exec::UNCHOSEN {
+                continue;
+            }
+            if rg.is_some_and(|m| !m.has(i))
+                && i < *picks.get_or_insert_with(|| {
+                    spell.map_or(RUN, |sp| {
+                        usize::from(prog.run_word(sp.routine)).wrapping_sub(1)
+                    })
+                })
+            {
                 continue;
             }
             if let Some(dst) = out.get_mut(count) {
