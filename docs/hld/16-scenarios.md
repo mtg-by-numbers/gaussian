@@ -940,7 +940,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
   under it at an `[expect]` fact, on cases that play real cards.
 
 <details>
-<summary>Templates, 15 rows</summary>
+<summary>Templates, 16 rows</summary>
 
 | Template | CR | Cards | Facts | Wrong engine |
 |---|---|---|---|---|
@@ -959,6 +959,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 | `pick-bounds` | 101.3, 101.4, 608.2d, 609.3, 601.2c, 107.3a, 701.9a, 701.20e, 701.23b, 701.23c, 701.23d | none: 1/1 creatures picked by a resolving spell's pick list of 0 to 1, 1, 0 to 2, 1 to 2, 2 or any number, chosen by its controller or its target opponent, or by a cast's target word of up to one, up to two or exactly X = 2; the same pick list over the chooser's hand (a discard); an each-player pick of one creature (every seat with 0, 1 or 2, one seat empty or alone, the active seat first or last); a search of the searcher's own library, by the caster or its target opponent, for one, two or any number of creature cards, or for one or two cards of no stated quality; a pick of 0 to 1, 1, 0 to 2, 1 to 2, 2 or any number of creature cards from among the looked-at top cards of the library; 0, 1, the minimum less one, the minimum, the maximum and one more candidates; two or four seats; every number of picks the bounds allow | `decision` before each pick, `offered` / `not-offered` for each candidate, a decoy (and a matching card in another hand, the searcher's graveyard, another library or below the looked-at cards) and `done`, then `decision priority`, `tapped` / `untapped` or `zone` | `UpToDoneNotOffered`, `TargetCountDoneEarly`, `PickOfferedAgain`, `PickDoneEarly`, `SearchMustFind`, `SearchQuantityMayFail`, `SearchAnyFindsOne`, `SearchAnyMustFind` |
 | `damage-assign` | 510.1c, 702.19b, 702.2c | none: a power 1, 3 or 5 attacker with no keyword, trample, deathtouch or both, blocked by one 0-power creature (toughness 3, with 0 or 2 marked) or by two (2 and 3; 3 with 2 marked and 1; 1 and 4 with 3 marked); every division from the fewest to the most the rule allows at each ask; two or four seats | `decision choose damage` at each ask, `life` of the attacked seat, `zone` or `zone` and `damage` of each blocker | `DamageAutoDivided`, `DamageDestroysAtOnce` |
 | `repl-order-card` | 616.1, 616.1e, 616.1f, 614.5 | pairs of permanents with one replacement member `GainLifePlus`, `GainLifeTimes`, `DamageMultiply`, `DamagePlus` or `PreventDamageAmount` with plain filters, 3 per member and number; a life gain of 2, or the damage of a real instant with a fixed amount | `decision` for the affected seat, then `life` of every seat, from the printed numbers | `ReplaceChoiceIgnored`, `DeciderIsActive`, `PreventAmountWhole` |
+| `layer-order-card` | 613.1, 613.4b, 613.4c, 613.7 | pairs of permanents with one unconditional static over creatures (all, yours or your opponents', maybe "other") whose changes are a fixed pump, a set base size, a bare keyword granted or lost, losing all abilities or a colour set or added, 3 per change and number; a flying creature card with a fixed size of at least 3/3 as the subject | `power`, `toughness`, `has-keyword` / `not-keyword` for each keyword in play, `colour`, from the printed changes through the CR 613 evaluator | `SetPtLate`, `PumpToughnessDropped`, `NewestEffectFirst`, `ColoursDropped` |
 
 </details>
 
@@ -992,8 +993,9 @@ every case, 486: 168 of permanents, 136 of a hand (a discard, CR 701.9a: the can
 
 The two templates above invent their effects. A real-card instance plays printed cards for them, so
 the engine is checked on lowered cards and not only on hand-written `def`s. It is a separate family
-beside the corpus-free ones, which stay. `repl-order-card` is built (`template::repl_card`);
-`layer-order-card` is not yet.
+beside the corpus-free ones, which stay. `repl-order-card` (`template::repl_card`) and
+`layer-order-card` (`template::layer_card`) are built; the bullets below are written for the first,
+and the second's differences follow them.
 
 - **Picking by IR.** The one place the family reads the lowered card is the choice of card: the
   matcher walks `Corpus::faces` (`template/face.rs:229`, Oracle-id order) for printed records with a
@@ -1003,8 +1005,7 @@ beside the corpus-free ones, which stay. `repl-order-card` is built (`template::
   (`:295`), `DamageMultiply` (`:220`), `DamagePlus` (`:305`) or `PreventDamageAmount` (`:271`), with
   plain filters: any source or one its controller controls, the players all, "you" or "your
   opponents", and not combat damage only. A gated member (`OnYourTurn`, `:456`; `When`, `:461`) does
-  not qualify. For `layer-order` the matcher would ask for one static member of the family's kinds
-  (set or add power and toughness, add a type, add or lose a keyword, set a colour) the same way.
+  not qualify.
 - **Only real cards.** A scenario with an `oracle` def has only `oracle` defs ("Oracle faces"), so a
   real card cannot take the place of one invented effect. A case is two kept cards of one event kind
   instead, every pair, in both pick orders, at two seats (the affected seat 2) and four (seat 3, not
@@ -1050,6 +1051,33 @@ beside the corpus-free ones, which stay. `repl-order-card` is built (`template::
   scenario reproduces it.
   `ReplaceChoiceIgnored`, `DeciderIsActive` and `PreventAmountWhole` each fail an `[expect]` fact on
   the other cases.
+
+`layer-order-card` differs where the family does:
+
+- **Picking by IR.** The matcher keeps a printed record with a static ability whose lowered card
+  holds exactly one `Ability::Static` with no condition over `Scope::Objects`, each change of it a
+  fixed `Pump`, a `GrantKeyword` or `LoseKeyword`, or a non-defining `Cda` of `SetBasePt`,
+  `LoseAllAbilities` or `Colors`. The shape class is the changes in order (`lose-all+set-1-1`).
+- **Numbers.** Each change, its numbers, its keyword and whom it reaches are read from the printed
+  record (`layer_card::printed`): one static over creatures on the battlefield (all, its
+  controller's or its controller's opponents', maybe "other"), and besides it only keywords that do
+  nothing as the card moves and activated abilities; a mechanic, a trigger, any other filter or a
+  number that is not a constant refuses the card. The subject is the first supported creature card
+  in Oracle-id order whose one printed ability is flying, with a fixed size of at least 3/3, read
+  from its printed record too. The expected characteristics are `layers::eval` (`layers.rs`) over
+  the printed changes in arrival order; a creature card loses its own static under another card's
+  "loses all abilities" (CR 613.1f, the effect never reaches its layer), and a case in which a
+  creature would reach toughness 0 after an arrival is not made.
+- **Cases.** Every pair of kept cards arrives by `op MOVE` from hand (no spell, no trigger), each
+  card at the subject's seat unless it reaches only opponents' creatures. A pair arrives in both
+  orders when the evaluator ends them differently (a timestamp decides, CR 613.7), else once.
+  Ranked: those pairs, then pairs with a change beyond a pump or a grant, then the rest, each rank
+  in FNV-1a order of the case name; the first 500 are kept.
+- **Measured** at the commit this was written against: `layer-order-card: 500 of 500 supported
+  passed, 351 unsupported, 0 misfits, 0 findings`, the same bytes twice; 42 cards kept, 17 pairs a
+  timestamp decides. The wrong engines of `layer-order` that change the program a `def` compiles to
+  (`LoseAllDropped`, `StaticSizeIgnored`) do not reach a real card's program, so the row names the
+  engine-point ones that fail an `[expect]` fact here.
 
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an

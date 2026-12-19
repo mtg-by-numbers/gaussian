@@ -11,6 +11,7 @@ pub mod expand;
 pub mod face;
 pub mod five;
 pub mod interact;
+pub mod layer_card;
 pub mod layers;
 pub mod picks;
 pub mod pool;
@@ -235,6 +236,16 @@ pub const SPECS: &[Spec] = &[
             Mutation::TypeSetAdds,
             Mutation::ColourAddReplaces,
             Mutation::LoseAllDropped,
+        ],
+    },
+    Spec {
+        name: "layer-order-card",
+        expand: layer_card::expand_layer_order_card,
+        wrong: &[
+            Mutation::SetPtLate,
+            Mutation::PumpToughnessDropped,
+            Mutation::NewestEffectFirst,
+            Mutation::ColoursDropped,
         ],
     },
     Spec {

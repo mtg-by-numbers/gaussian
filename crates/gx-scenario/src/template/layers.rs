@@ -61,6 +61,8 @@ pub enum Part {
     Grant(u8),
     /// Layer 6: lose every ability (CR 613.1f, 113.10).
     LoseAll,
+    /// Layer 6: lose these keywords (CR 613.1f).
+    Lose(u8),
     /// Sublayer 7b: power and toughness become these (CR 613.4b).
     SetPt(i16, i16),
     /// Sublayer 7c: add to power and toughness (CR 613.4c).
@@ -77,7 +79,7 @@ impl Part {
         match self {
             Part::AddType(_) | Part::SetType(_) => 4,
             Part::SetColour(_) | Part::AddColour(_) => 5,
-            Part::Grant(_) | Part::LoseAll => 6,
+            Part::Grant(_) | Part::LoseAll | Part::Lose(_) => 6,
             Part::SetPt(..) => 7,
             Part::Pump(..) | Part::Counters(_) => 8,
             Part::Switch => 9,
@@ -92,6 +94,7 @@ impl Part {
             Part::AddColour(k) => c.colours |= k,
             Part::Grant(k) => c.keywords |= k,
             Part::LoseAll => c.keywords = 0,
+            Part::Lose(k) => c.keywords &= !k,
             Part::SetPt(p, t) => (c.power, c.toughness) = (p, t),
             Part::Pump(p, t) => (c.power, c.toughness) = (c.power + p, c.toughness + t),
             Part::Counters(n) => (c.power, c.toughness) = (c.power + n, c.toughness + n),
