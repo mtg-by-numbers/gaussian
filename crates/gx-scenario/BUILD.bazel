@@ -305,6 +305,7 @@ gx_tests(
         "emblem_mutants": LEDGER_DATA,
         "copy_relation": LEDGER_DATA,
         "core_copy_mutants": LEDGER_DATA,
+        "offered_amount": LEDGER_DATA,
         "optional_discard_pick": LEDGER_DATA,
         "core_link_mutants": LEDGER_DATA,
         "core_word_mutants": LEDGER_DATA,

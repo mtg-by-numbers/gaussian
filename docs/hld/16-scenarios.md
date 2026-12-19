@@ -185,6 +185,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
 VERDICT   := legal | size | copies | identity | chosen | commander
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
            | "target" @h | "choose" (SEAT | @h | "done" | NAME)
+           | "amount" (N | N ".." N)
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
 ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
@@ -245,6 +246,10 @@ pending choice (`choose SEAT|@h`) or finishing that choice with the picks made
 so far (`choose done`, as a search that finds nothing, 701.23b), so a scenario proves what
 a keyword or summoning sickness allows (302.6, 702) and which objects a spell
 may target (115.1, 115.5: `not-offered target @h` of the spell itself).
+`offered amount LO..HI` holds when the amounts the pending choice lists (its
+`CHOOSE | n` entries) are exactly `LO` to `HI`, as a combat damage division's
+ask (510.1c, 702.19b); `offered amount N` and `not-offered amount N` check one
+amount, and a range takes `offered` only (`run::engine::observe::amounts`).
 
 `deck SEAT VERDICT` judges the seat's deck, its `commander` lines and every
 `card` line it owns, with `gx-prog::format::check` against the scenario's
