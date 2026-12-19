@@ -30,7 +30,7 @@ use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, counted_yield, free, has_branch,
     is_flow_op, life_cost, lost_ab, steady_count, try_ready, walk, yield_chosen,
 };
-use crate::mana::coupled::{INDEPENDENT, REPEAT, bundle_pair, flex_word, half_word};
+use crate::mana::coupled::{BUNDLE_PAIR, INDEPENDENT, REPEAT, bundle_pair, flex_word, half_word};
 use crate::mana::{COUPLED_WORDS, Supply};
 
 /// Whether `ab` has the coupled shape: a mana ability with a mana cost,
@@ -119,7 +119,7 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     (skip, lost): (S, Option<&super::super::bar::Lost>),
     seen: [u16; 2],
-    life: &mut LifeBudget,
+    (life, sacked): (&mut LifeBudget, Option<[u32; super::super::SLOT_WORDS]>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
     let (lo, hi) = (!seen[0], seen[1]);
@@ -128,7 +128,9 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         if slot < lo || slot >= hi || skip.skipped(slot) {
             return Ok(true);
         }
-        read_slot(cx, seat, (slot, want), (lost, None), (life, &mut *s))?;
+        // A permanent a leg of the walk sacrificed cannot sacrifice itself too (CR 118.3).
+        let gone = sacked.is_some_and(|m| m.skipped(slot));
+        read_slot(cx, seat, (slot, want, gone), (lost, None), (life, &mut *s))?;
         Ok(true)
     })
 }
@@ -137,7 +139,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    (frees, mut cmask): (u64, u64),
+    (frees, mut cmask, gone): (u64, u64, bool),
     (tap, life, s): (Option<u32>, &mut LifeBudget, &mut Supply),
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
@@ -150,7 +152,8 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ab0) = ability_of(cx.g, &*cx.d, prog, slot, i0) else {
             continue;
         };
-        let Some(words) = group_yield(cx, (seat, slot), (chosen, snow), &ab0, &mut cmask) else {
+        let src = (chosen, snow);
+        let Some(words) = live_yield(cx, (seat, slot), src, &ab0, (&mut cmask, gone)) else {
             continue;
         };
         let self_sac = costs::removes_self(&ab0);
@@ -207,7 +210,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn read_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (slot, mut want): (u16, u64),
+    (slot, mut want, gone): (u16, u64, bool),
     (lost, tap): (Option<&super::super::bar::Lost>, Option<u32>),
     (life, s): (&mut LifeBudget, &mut Supply),
 ) -> Result<(), StepError> {
@@ -231,7 +234,7 @@ fn read_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     if cmask != 0 {
-        push_groups(cx, seat, slot, (frees, cmask), (tap, life, s))?;
+        push_groups(cx, seat, slot, (frees, cmask, gone), (tap, life, s))?;
     }
     Ok(())
 }
@@ -265,7 +268,7 @@ pub(crate) fn tap_exclusive<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     read_slot(
         cx,
         seat,
-        (slot, want),
+        (slot, want, false),
         (None, Some(tap)),
         (&mut LifeBudget::new(0), &mut mine),
     )?;
@@ -525,6 +528,8 @@ fn first_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Option<[u32; COUPLED_WORDS]> {
     match const_words(ab0, src) {
         Some(w) => Some(w),
+        // More types than words: one bundle, every unit of it added (CR 106.1, 605.1a).
+        None if !peers && let Some(w) = one_bundle(ab0, src) => Some(w),
         // "Add five mana in any combination of colors": units chosen one by one (CR 106.1b).
         None if !peers => match super::each::shape(ab0, src.1) {
             Some(e) => Some([flex_word(e.key, e.mask, e.n) | INDEPENDENT, 0]),
@@ -645,6 +650,50 @@ fn free_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
     }
     Ok(out)
+}
+
+/// The unbranched constant `ADD_MANA` words of `ab` as one whole bundle (a
+/// [`bundle_pair`] of it twice): every word of one key but the type, with no
+/// restriction class, up to 15 units a type; `None` for any other yield.
+fn one_bundle(ab: &Ability<'_>, src: (u16, bool)) -> Option<[u32; COUPLED_WORDS]> {
+    if gx_state::mutant::on("coupled-bundle-of-many-skipped") {
+        return None;
+    }
+    let (mut v, mut rest) = ([0u8; unit::TYPES], None);
+    for &op in ab.effect.ops {
+        if let Some(w) = yield_chosen(op, ab.effect.consts, src) {
+            let (k, n) = (unit::key_of(w), ((w >> 16) & 0xff) as u8);
+            if n == 0 || k & 0x00ff != 0 || *rest.get_or_insert(k & 0xf000) != k & 0xf000 {
+                return None;
+            }
+            let t = v.get_mut(usize::from(unit::ty(k)))?;
+            *t = t.checked_add(n).filter(|&n| n <= 15)?;
+        } else if is_flow_op(&op) || op.is(gx_prog::op::Opcode::AddMana) {
+            return None;
+        }
+    }
+    Some(bundle_pair(rest?, v, v))
+}
+
+/// [`group_yield`], or `None` for a source a leg of the walk sacrificed
+/// (`gone`) whose yield needs it to sacrifice itself (CR 118.3). Only a bundle
+/// of many ([`one_bundle`]) for now: the walk picks its sacrifices first, and
+/// the older entries keep their count.
+fn live_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    src: (u16, bool),
+    ab0: &Ability<'_>,
+    (cmask, gone): (&mut u64, bool),
+) -> Option<[u32; COUPLED_WORDS]> {
+    let ws = group_yield(cx, at, src, ab0, cmask)?;
+    let away = gone && costs::removes_self(ab0) && is_one_bundle(ws);
+    (!away || gx_state::mutant::on("coupled-sacked-source-adds")).then_some(ws)
+}
+
+/// Whether `ws` is a [`one_bundle`] yield: a bundle pair of one bundle twice.
+fn is_one_bundle(ws: [u32; COUPLED_WORDS]) -> bool {
+    ws[0] & BUNDLE_PAIR != 0 && (ws[0] ^ ws[1]) & 0x00ff_ffff == 0
 }
 
 /// Up to [`COUPLED_WORDS`] unbranched constant `ADD_MANA` words of `ab`

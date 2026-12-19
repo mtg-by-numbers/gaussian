@@ -490,7 +490,9 @@ impl After {
 /// no way does (CR 601.2g, 605.3a): what [`mana::plan`] takes when that
 /// works, else, for a cost of one or two generic units over unrestricted
 /// mana, the first way (cells in order, the coloured part as planned) that
-/// does, so the units spent are the ones the total needs least.
+/// does, so the units spent are the ones the total needs least; for a larger
+/// generic cost that leaves one or two units, the first way to choose the
+/// units it leaves ([`keep_way`]).
 fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     p: &Probe<'_>,
@@ -507,7 +509,7 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Some(base));
     }
     let g = usize::from(ab.cost.get(GENERIC).copied().unwrap_or(0));
-    if !(1..=DEPTH).contains(&g)
+    if g == 0
         || ab.cost.get(SNOW).copied().unwrap_or(0) != 0
         || pool
             .iter()
@@ -524,6 +526,9 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let have = pool.get(i).map_or(0, |&c| unit::count(c));
         have.saturating_sub(t.get(i).copied().unwrap_or(0))
     };
+    if g > DEPTH {
+        return Ok(keep_way(&|t| after.pays(p, pool, t), fixed, &left, g));
+    }
     for i in 0..unit::CELLS {
         let mut one = fixed;
         let Some(x) = one.get_mut(i).filter(|_| left(i, &fixed) > 0) else {
@@ -548,6 +553,46 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(None)
+}
+
+/// [`way`] for a generic cost of `g` units past [`DEPTH`]: every unit the
+/// coloured part `fixed` leaves goes to it but one or two, tried in cell
+/// order (CR 601.2g, 605.3a: the units kept are the ones the total needs);
+/// `None` when more are left over or no choice `pays`.
+fn keep_way(
+    pays: &dyn Fn(&[u16; unit::CELLS]) -> bool,
+    fixed: [u16; unit::CELLS],
+    left: &dyn Fn(usize, &[u16; unit::CELLS]) -> u16,
+    g: usize,
+) -> Option<[u16; unit::CELLS]> {
+    if gx_state::mutant::on("filter-pool-spends-planned") {
+        return None;
+    }
+    let mut all = fixed;
+    for (i, t) in all.iter_mut().enumerate() {
+        *t += left(i, &fixed);
+    }
+    let spare = |i: usize, t: &[u16; unit::CELLS]| t.get(i) > fixed.get(i);
+    let free = (0..unit::CELLS)
+        .map(|i| usize::from(left(i, &fixed)))
+        .sum::<usize>();
+    match free.checked_sub(g)? {
+        1 => (0..unit::CELLS).filter(|&i| spare(i, &all)).find_map(|i| {
+            let mut one = all;
+            *one.get_mut(i)? -= 1;
+            pays(&one).then_some(one)
+        }),
+        2 => (0..unit::CELLS).filter(|&i| spare(i, &all)).find_map(|i| {
+            let mut one = all;
+            *one.get_mut(i)? -= 1;
+            (i..unit::CELLS).filter(|&j| spare(j, &one)).find_map(|j| {
+                let mut two = one;
+                *two.get_mut(j)? -= 1;
+                pays(&two).then_some(two)
+            })
+        }),
+        _ => None,
+    }
 }
 
 /// The units mana ability `ab`'s cost takes from the pool when it is paid

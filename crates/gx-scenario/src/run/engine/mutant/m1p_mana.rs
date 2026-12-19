@@ -83,6 +83,16 @@ group! {
     /// Coupled potential counts only the first of two whole bundles that are
     /// not every way to choose (wrong, CR 106.1, 605.1a, 601.2g).
     CoupledBundlePairFirstOnly,
+    /// Coupled potential skips a source whose one ability adds more types at
+    /// once than an entry has words (wrong, CR 106.1, 605.1a, 601.2g).
+    CoupledBundleOfManySkipped,
+    /// A source a leg sacrificed still adds its own bundle by sacrificing
+    /// itself (wrong, CR 118.3, 605.3a, 601.2g).
+    CoupledSackedSourceAdds,
+    /// A mana ability's generic cost of more than two units paid from the pool
+    /// inside a payment spends what the plan takes, not what the total spares
+    /// (wrong, CR 601.2g, 605.3a).
+    FilterPoolSpendsPlanned,
     /// Coupled potential counts only the first half of a source whose cost is
     /// a hybrid symbol (wrong, CR 107.4e, 601.2g, 605.1a).
     CoupledHybridFirstHalfOnly,
@@ -194,6 +204,12 @@ pub const POINTS: &[(M, &str)] = &[
         M::CoupledBundlePairFirstOnly,
         "coupled-bundle-pair-first-only",
     ),
+    (
+        M::CoupledBundleOfManySkipped,
+        "coupled-bundle-of-many-skipped",
+    ),
+    (M::CoupledSackedSourceAdds, "coupled-sacked-source-adds"),
+    (M::FilterPoolSpendsPlanned, "filter-pool-spends-planned"),
     (
         M::CoupledHybridFirstHalfOnly,
         "coupled-hybrid-first-half-only",
@@ -369,6 +385,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-paid-source-of-two-irregular-bundles-pays-a-cast-with-either"],
     ),
     (
+        M::CoupledBundleOfManySkipped,
+        &["605.3a", "601.2g"],
+        &["a-paid-source-of-three-colours-pays-a-cast-with-any-of-them"],
+    ),
+    (
+        M::CoupledSackedSourceAdds,
+        &["605.3a", "118.3"],
+        &["a-source-sacrificed-for-mana-cannot-also-sacrifice-itself"],
+    ),
+    (
+        M::FilterPoolSpendsPlanned,
+        &["605.3a", "601.2g"],
+        &["a-paid-source-spares-the-units-the-cast-still-needs"],
+    ),
+    (
         M::CoupledHybridFirstHalfOnly,
         &["107.4e"],
         &["a-filter-lands-hybrid-cost-is-paid-by-either-colour"],
@@ -520,6 +551,15 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::coupled",
     ),
     (
+        M::CoupledBundleOfManySkipped,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (
+        M::CoupledSackedSourceAdds,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (M::FilterPoolSpendsPlanned, "gx-core::control::activate::filter"),
+    (
         M::CoupledHybridFirstHalfOnly,
         "gx-core::control::activate::potential::coupled",
     ),
@@ -608,6 +648,9 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledCostSkipsAbilityMana
         | M::CoupledBundlesFirstOnly
         | M::CoupledBundlePairFirstOnly
+        | M::CoupledBundleOfManySkipped
+        | M::CoupledSackedSourceAdds
+        | M::FilterPoolSpendsPlanned
         | M::CoupledHybridFirstHalfOnly
         | M::FirstAbilityNamesTheRestriction
         | M::CoupledCostSourceMaskIgnored

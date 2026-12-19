@@ -318,12 +318,13 @@ impl SlotPot {
         self.overflowed |= budget.touched();
         let seen = coupled::end(cx, note);
         if seen != [0; 2] {
+            let sacked = budget.sacked();
             coupled::fill(
                 cx,
                 seat,
                 ([skip, None], lost),
                 seen,
-                &mut budget.life,
+                (&mut budget.life, sacked),
                 &mut self.full,
             )?;
             self.overflowed |= self.full.coupled.len != 0;
@@ -726,7 +727,8 @@ pub(crate) fn try_potential_into_without_life<
     budget.settle(cx, seat, lost, s)?;
     let seen = coupled::end(cx, note);
     if seen != [0; 2] {
-        coupled::fill(cx, seat, (skip, lost), seen, &mut budget.life, s)?;
+        let sacked = budget.sacked();
+        coupled::fill(cx, seat, (skip, lost), seen, (&mut budget.life, sacked), s)?;
     }
     // CR 106.12a: each untapped source of a type a "tapped for mana" trigger of
     // `seat` hears adds that row's mana again; one test without such a card.
