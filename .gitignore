@@ -1,5 +1,8 @@
 .cr/
 /target/
+# A crate's own target/ (a test run from the crate directory writes there); not `target/`, which
+# would also hide the source modules named target.
+/crates/*/target/
 /.spike/
 /.worktrees/
 /tools/spike/pins.local.toml
