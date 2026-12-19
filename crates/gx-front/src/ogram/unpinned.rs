@@ -43,6 +43,14 @@ impl Sums {
     }
 }
 
+/// A census pool the caller names, with the digest of its sorted ids: the
+/// per-directory memos key on it, so two selections of one directory never
+/// share a table (#6199).
+pub(super) struct NamedPool {
+    pub(super) ids: Arc<BTreeSet<String>>,
+    key: String,
+}
+
 impl Release {
     /// Opens the release in `dir` against its own `SHA256SUMS`, not the pins.
     ///
@@ -115,9 +123,28 @@ impl Release {
     /// card not in `ids` is no pool card, and every card in it is, whatever its
     /// legality (a card before its release is legal in no format).
     #[must_use]
+    ///
+    /// A named pool's tables are held per selection in the process memo and
+    /// never written to or read from the caches beside the release or the
+    /// shared census, which hold the rule's pool only (#6199).
     pub fn with_pool_ids(mut self, ids: BTreeSet<String>) -> Self {
-        self.pool_ids = Some(Arc::new(ids));
+        let mut joined = String::new();
+        for id in &ids {
+            joined.push_str(id);
+            joined.push('\n');
+        }
+        let key = sha256::hex(joined.as_bytes());
+        self.pool_ids = Some(NamedPool {
+            ids: Arc::new(ids),
+            key,
+        });
         self
+    }
+
+    /// The digest of the named pool's ids, or `None` for the rule's pool: the
+    /// lowering memos key on it beside [`Release::dir`].
+    pub(crate) fn pool_key(&self) -> Option<&str> {
+        self.pool_ids.as_ref().map(|p| p.key.as_str())
     }
 
     /// The release's tag: the pin's, or the manifest's of an unpinned one.

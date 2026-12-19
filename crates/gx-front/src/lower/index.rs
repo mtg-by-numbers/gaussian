@@ -75,12 +75,13 @@ impl Index {
     /// read-only) if the cache is absent or fails seal validation.
     pub fn open(rel: &Release) -> Result<Self, Error> {
         let _ = Schema::new(&rel.schema).ok_or(Error::Pin("schema types"))?;
-        let path = cache::cache_path(rel.dir());
-        if let Some(idx) = try_load(&path, &rel.schema) {
+        let path = cache::cache_path(rel);
+        let load = || path.as_ref().and_then(|p| try_load(p, &rel.schema));
+        if let Some(idx) = load() {
             return Ok(idx);
         }
         let cards = cached_shared(rel)?;
-        if let Some(idx) = try_load(&path, &rel.schema) {
+        if let Some(idx) = load() {
             return Ok(idx);
         }
         Ok(Self::from_cards(cards))
@@ -292,20 +293,20 @@ impl Index {
 /// directly without cloning the vector. Reads the memo, else the lowered cache,
 /// else runs the census. Cards are in Oracle-id order.
 pub fn cached_shared(rel: &Release) -> Result<Arc<Vec<Lowered>>, Error> {
-    if let Some(v) = memo_get(&MEMO_LOWERED, rel.dir()) {
+    if let Some(v) = memo_get(&MEMO_LOWERED, rel) {
         return Ok(v);
     }
     let _guard = MEMO_INIT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(v) = memo_get(&MEMO_LOWERED, rel.dir()) {
+    if let Some(v) = memo_get(&MEMO_LOWERED, rel) {
         return Ok(v);
     }
     if let Some(out) = cache::read_lowered_cache(rel)? {
         let arc = Arc::new(out);
-        memo_put(&MEMO_LOWERED, rel.dir(), Arc::clone(&arc));
+        memo_put(&MEMO_LOWERED, rel, Arc::clone(&arc));
         return Ok(arc);
     }
     let run = census::census_beside(rel, false)?;
-    Ok(memo_get(&MEMO_LOWERED, rel.dir()).unwrap_or_else(|| Arc::new(run.cards)))
+    Ok(memo_get(&MEMO_LOWERED, rel).unwrap_or_else(|| Arc::new(run.cards)))
 }
 
 fn split_header(sealed: &[u8]) -> Option<(&str, usize, &[u8])> {
