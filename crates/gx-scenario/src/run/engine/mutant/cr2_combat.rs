@@ -33,10 +33,6 @@ group! {
     /// A creature declared against a seat attacks the first opponent
     /// instead, so only one seat is ever defending (CR 506.2, 506.2a).
     OnlyFirstOpponentDefends,
-    /// A rules effect is applied with the layer-2 effects, before layer 4
-    /// has changed what its objects are and before layer 7 has set their
-    /// final power and toughness, not after every other effect (CR 613.11).
-    RulesAppliedEarly,
     /// "Attacks each combat if able" is never made a requirement (CR 508.1d).
     MustAttackDropped,
     /// "Attacks each combat if able" reads as "can't attack" (CR 508.1d, 508.1c).
@@ -113,7 +109,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BlocksReadAsAttacks, &["509.1i", "509.2a", "509.3a", "509.3"]),
     (M::OnlyFirstOpponentDefends, &["506.2", "506.2a", "802.4", "806.1"]),
     (M::DamageReadAsBlocks, &["510.3a", "603.2a"]),
-    (M::RulesAppliedEarly, &["613.11", "613.9"]),
     (M::MustAttackDropped, &["508.1d"]),
     (M::MustAttackAsCant, &["508.1d"]),
     // Each claims only the ids all of whose scenarios it fails: with its

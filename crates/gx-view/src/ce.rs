@@ -500,6 +500,13 @@ fn add_records(
             b.special |= 1 << (head::special::NEXT_TURN_SHIFT + u32::from(rec.controller()));
         }
         let parts = record_parts(rec, prog);
+        // CR 613.6: each part of the effect applies in its own layer. Engine
+        // point: the effect applies its first part alone.
+        let parts = if gx_state::mutant::on("first-part-only") {
+            parts.min(1)
+        } else {
+            parts
+        };
         let at = (k, sum::record_hash(rec), sum::off_field(f, rec));
         for i in 0..parts {
             if let Some(e) = record_entry(at, effect, rec, i, parts > 1, prog) {

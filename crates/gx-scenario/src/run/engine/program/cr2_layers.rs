@@ -139,31 +139,15 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
         LayerOp::SetPt(p, t) => {
             let effect = matches!(l.scope, LayerScope::Effect(_));
             let lay = match (l.cda, w) {
-                (_, Some(M::SetPtLate)) => layer::L7D,
                 _ if effect && w == Some(M::EffectsFirst) => layer::L7A,
-                _ if effect && w == Some(M::EffectsLast) => layer::L7C,
                 (true, _) => layer::L7A,
                 _ => layer::L7B,
             };
             (lay, Op::SetPt, 0, p, t)
         }
         LayerOp::SetPtCount(_) if w == Some(M::CdaCountDropped) => return None,
-        LayerOp::SetPtCount(arg) => {
-            let lay = if w == Some(M::SetPtLate) {
-                layer::L7D
-            } else {
-                layer::L7A
-            };
-            (lay, Op::SetPtCount, counted(arg, m), 1, 1)
-        }
-        LayerOp::Switch => {
-            let lay = if w == Some(M::SwitchEarly) {
-                layer::L7A
-            } else {
-                layer::L7D
-            };
-            (lay, Op::Switch, 0, 0, 0)
-        }
+        LayerOp::SetPtCount(arg) => (layer::L7A, Op::SetPtCount, counted(arg, m), 1, 1),
+        LayerOp::Switch => (layer::L7D, Op::Switch, 0, 0, 0),
         LayerOp::SetColours(_) | LayerOp::AddColours(_) if w == Some(M::ColoursDropped) => {
             return None;
         }
@@ -219,8 +203,7 @@ fn part(l: &LayerPart, m: Mutation) -> Option<Part> {
         p,
         t,
         from_regs: false,
-        cda: (l.cda && w != Some(M::CdaNotFirst))
-            || (m == Mutation::SetStaticFirst && l.op == LayerOp::LoseAll),
+        cda: l.cda || (m == Mutation::SetStaticFirst && l.op == LayerOp::LoseAll),
         filter: layer_filter(l.scope),
     })
 }

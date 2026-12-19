@@ -237,11 +237,22 @@ fn wrong_layer0(n: usize, prog: &dyn Program, slot: &Slot, (mut f, v): (Face, u3
 /// shows its profile (708.2), and copying it copies the profile (707.2).
 pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     if slot.status & status::FACE_DOWN != 0 {
-        let v = copy_val::pack(slot.card, copy_val::PROFILE | slot.down, 0);
+        // Engine point (CR 613.2c): the copiable values are the card under
+        // the profile, not what layer 1 made the permanent.
+        let shown = if gx_state::mutant::on("copy-reads-layer0") {
+            slot.face
+        } else {
+            copy_val::PROFILE | slot.down
+        };
+        let v = copy_val::pack(slot.card, shown, 0);
         let mut f = prog.face_down(slot.down);
         // Engine point (CR 702.37c): a face-down permanent keeps its mana value.
         if gx_state::mutant::on("face-down-keeps-mana-value") {
             f.mana_value = prog.face(slot.card, slot.face).mana_value;
+        }
+        // Engine point (CR 613.2b): layer 1b leaves the card's name.
+        if gx_state::mutant::on("face-down-keeps-name") {
+            f.name = prog.face(slot.card, slot.face).name;
         }
         return (f, v);
     }
