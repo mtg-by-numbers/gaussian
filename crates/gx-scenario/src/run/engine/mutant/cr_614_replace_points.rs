@@ -30,6 +30,9 @@ group! {
     InsteadActionBeginsSkippedStep,
     /// A draw that finds no card meets no replacement (CR 614.11).
     CardlessDrawUnreplaced,
+    /// A replacement of noncombat damage also changes combat damage, the
+    /// qualifier is not read (CR 120.2b, 614.1a).
+    NoncombatQualifierIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -43,6 +46,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::QueueAfterSkippedStepRuns, "queue-after-skipped-step-runs"),
     (M::InsteadActionBeginsSkippedStep, "instead-action-begins-skipped-step"),
     (M::CardlessDrawUnreplaced, "cardless-draw-unreplaced"),
+    (M::NoncombatQualifierIgnored, "noncombat-qualifier-ignored"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -94,5 +98,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CardlessDrawUnreplaced,
         &["614.11"],
         &["a-draw-replacement-applies-with-no-cards-in-the-library"],
+    ),
+    (
+        M::NoncombatQualifierIgnored,
+        &["614.1a"],
+        &["a-real-plus-one-for-noncombat-damage-leaves-combat-damage"],
     ),
 ];
