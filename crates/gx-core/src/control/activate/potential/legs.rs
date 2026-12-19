@@ -248,7 +248,9 @@ impl<'a> Budget<'a> {
     }
     fn mark_self(&mut self, slot: u16, self_sac: bool, tapped: bool) {
         if self_sac {
-            set_bit(&mut self.pools.get_or_insert(Pools::EMPTY).sac, slot);
+            let p = self.pools.get_or_insert(Pools::EMPTY);
+            set_bit(&mut p.sac, slot);
+            set_bit(&mut p.own_sac, slot);
         }
         if tapped {
             set_bit(&mut self.pools.get_or_insert(Pools::EMPTY).tapped, slot);
@@ -349,6 +351,9 @@ fn claim_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 struct Pools {
     sac: [u32; SLOT_WORDS],
     sac_sources: [u32; SLOT_WORDS],
+    /// Sources counted for their own mana ability that sacrifices them: a
+    /// `{T}` one still taps the source, so no other leg taps it (CR 118.3).
+    own_sac: [u32; SLOT_WORDS],
     tapped: [u32; SLOT_WORDS],
     yard: [u32; SLOT_WORDS],
     /// Hand cards discarded or exiled by a hand leg (CR 118.3).
@@ -361,6 +366,7 @@ impl Pools {
     const EMPTY: Self = Self {
         sac: [0; SLOT_WORDS],
         sac_sources: [0; SLOT_WORDS],
+        own_sac: [0; SLOT_WORDS],
         tapped: [0; SLOT_WORDS],
         yard: [0; SLOT_WORDS],
         hand: [0; SLOT_WORDS],
@@ -497,6 +503,8 @@ pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 }
 
 /// Whether `cand` already contributes a `{T}` mana ability to `Supply` (CR 118.10).
+/// One that also sacrifices `cand` contributes unless another leg sacrificed
+/// `cand` first (CR 118.3, 601.2h).
 fn is_counted_tap_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -525,7 +533,10 @@ fn is_counted_tap_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             || !ab.tap
             || lost_ab(lost, cand, &ab)
             || has_tap_leg(&ab)
-            || (costs::removes_self(&ab) && bit(&pools.sac, cand))
+            || (costs::removes_self(&ab)
+                && bit(&pools.sac, cand)
+                && (!bit(&pools.own_sac, cand)
+                    || gx_state::mutant::on("tap-sac-source-also-helps")))
         {
             continue;
         }

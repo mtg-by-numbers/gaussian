@@ -130,6 +130,11 @@ group! {
     /// A permanent tapped for another source's cost still pays its own mana
     /// (wrong, CR 118.10, 605.1a, 601.2g).
     TapCostSourceKeepsMana,
+    /// A creature counted for its own "{T}, sacrifice this" mana is also the
+    /// creature another source taps for its cost (wrong, CR 601.2h, 118.10).
+    /// Engine point `tap-sac-source-also-helps` in
+    /// `gx-core::control::activate::potential::legs`.
+    TapSacSourceAlsoHelps,
     /// Mana restricted to abilities of sources in any zone is read as the
     /// battlefield's, so it pays no cycling ability from a hand (wrong, CR
     /// 106.6, 109.2c, 602.2b, 702.29a). Engine point `mana-any-zone-ignored`
@@ -221,6 +226,7 @@ pub const POINTS: &[(M, &str)] = &[
         "counter-mana-potential-ignored",
     ),
     (M::TapCostSourceKeepsMana, "tap-cost-source-keeps-mana"),
+    (M::TapSacSourceAlsoHelps, "tap-sac-source-also-helps"),
     (M::AnyZoneFlagIgnored, "mana-any-zone-ignored"),
     (
         M::MoveSelfManaPotentialIgnored,
@@ -429,6 +435,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["118.10"],
         &["a-source-that-taps-another-permanent-needs-one"],
     ),
+    (
+        M::TapSacSourceAlsoHelps,
+        &["601.2h", "118.10"],
+        &["a-tap-and-sacrifice-source-is-not-also-a-tap-helper"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -534,6 +545,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::TapCostSourceKeepsMana,
         "gx-core::control::activate::potential::legs",
     ),
+    (
+        M::TapSacSourceAlsoHelps,
+        "gx-core::control::activate::potential::legs",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -572,6 +587,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::PotentialEachAltsUnread
         | M::CounterManaPotentialIgnored
         | M::TapCostSourceKeepsMana
+        | M::TapSacSourceAlsoHelps
         | M::AnyZoneFlagIgnored
         | M::MoveSelfManaPotentialIgnored => None,
     }
