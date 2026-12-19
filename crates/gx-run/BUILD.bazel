@@ -62,3 +62,9 @@ gx_tests(
     # A seeded `mlp/1` test net for the search arm's `net` key (nets N1b).
     deps = DEPS + ["//crates/gx-infer:gx_infer"],
 )
+
+# Read by //tools/eval:run_test, which checks run.py's default-arm words against the arm parser.
+exports_files(
+    ["src/pair/search_arm.rs"],
+    visibility = ["//tools/eval:__pkg__"],
+)
