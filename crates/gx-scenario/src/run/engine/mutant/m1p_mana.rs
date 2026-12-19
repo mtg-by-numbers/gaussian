@@ -156,6 +156,13 @@ group! {
     /// `multi-unit-helper-unpaired` in
     /// `gx-core::control::activate::potential::legs`.
     MultiUnitHelperUnpaired,
+    /// A source with two or more cost-free `{T}` mana abilities beside one
+    /// whose cost taps another creature keeps its counted unit when that
+    /// creature is paired, so its one `{T}` pays twice and a cast it cannot
+    /// pay is listed (wrong, CR 605.3a, 601.2h, 118.10). Engine point
+    /// `many-plain-taps-unpaired` in
+    /// `gx-core::control::activate::potential::legs`.
+    ManyPlainTapsUnpaired,
     /// Mana restricted to abilities of sources in any zone is read as the
     /// battlefield's, so it pays no cycling ability from a hand (wrong, CR
     /// 106.6, 109.2c, 602.2b, 702.29a). Engine point `mana-any-zone-ignored`
@@ -260,6 +267,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TapSacSourceAlsoHelps, "tap-sac-source-also-helps"),
     (M::TapPairKeepsPlainUnit, "tap-pair-keeps-plain-unit"),
     (M::MultiUnitHelperUnpaired, "multi-unit-helper-unpaired"),
+    (M::ManyPlainTapsUnpaired, "many-plain-taps-unpaired"),
     (M::AnyZoneFlagIgnored, "mana-any-zone-ignored"),
     (
         M::MoveSelfManaPotentialIgnored,
@@ -510,6 +518,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2h", "118.10"],
         &["a-two-mana-tap-and-sacrifice-creature-can-be-the-creature-another-source-taps"],
     ),
+    (
+        M::ManyPlainTapsUnpaired,
+        &["605.3a", "601.2h", "118.10"],
+        &["a-land-of-two-plain-mana-abilities-that-taps-a-creature-gives-up-its-plain-mana"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -640,6 +653,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::MultiUnitHelperUnpaired,
         "gx-core::control::activate::potential::legs",
     ),
+    (
+        M::ManyPlainTapsUnpaired,
+        "gx-core::control::activate::potential::legs",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -684,6 +701,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::TapSacSourceAlsoHelps
         | M::TapPairKeepsPlainUnit
         | M::MultiUnitHelperUnpaired
+        | M::ManyPlainTapsUnpaired
         | M::AnyZoneFlagIgnored
         | M::MoveSelfManaPotentialIgnored
         | M::LifeManaCountsOnce => None,

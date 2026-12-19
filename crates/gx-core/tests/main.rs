@@ -387,6 +387,7 @@ files! {
     tap_helper_multi_unit = "tap_helper_multi_unit.rs",
     tap_helper_plain_land = "tap_helper_plain_land.rs",
     tap_helper_sacrifice_source = "tap_helper_sacrifice_source.rs",
+    tap_helper_two_plain_taps = "tap_helper_two_plain_taps.rs",
     tap_legs = "tap_legs.rs",
     tap_other_mana_cast = "tap_other_mana_cast.rs",
     tap_x_legs = "tap_x_legs.rs",
