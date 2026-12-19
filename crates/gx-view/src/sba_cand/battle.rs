@@ -13,18 +13,28 @@ use gx_state::store::d06_layers::ChEntry;
 #[inline]
 pub fn is_siege(prog: &dyn Program, e: &ChEntry) -> bool {
     let siege = prog.siege_subtype();
-    siege != 0 && chars::subtypes(prog, e).contains(&siege)
+    siege != 0
+        && chars::subtypes(prog, e).contains(&siege)
+        // Engine point `siege-subtype-ignored` (CR 310.12): wrong, no battle is a Siege.
+        && !gx_state::mutant::on("siege-subtype-ignored")
 }
 
 /// Zero-defense SBA bit for a battlefield battle (CR 310.7, 310.8, 704.5v,
 /// 704.5w): `SIEGE_DEFENSE` for a Siege, `DEFENSE` for any other battle.
 #[inline]
 pub(super) fn defense_bit(f: &Facts<'_>, prog: &dyn Program, s: &Slot, e: &ChEntry) -> u32 {
-    if super::counters_of(f, s, super::counter::DEFENSE) != 0 {
+    // Engine point `battle-defense-not-counters` (CR 310.4c): wrong, the defense
+    // counters on a battle are no defense, so it always reads as 0.
+    if super::counters_of(f, s, super::counter::DEFENSE) != 0
+        && !gx_state::mutant::on("battle-defense-not-counters")
+    {
         return 0;
     }
     if is_siege(prog, e) {
         1 << obj::SIEGE_DEFENSE
+    } else if gx_state::mutant::on("battle-zero-defense-ignored") {
+        // Engine point (CR 310.8): wrong, a non-Siege battle at 0 defense stays.
+        0
     } else {
         1 << obj::DEFENSE
     }
