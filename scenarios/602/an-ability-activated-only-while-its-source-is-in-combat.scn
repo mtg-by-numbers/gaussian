@@ -1,0 +1,79 @@
+# An activation condition that the source itself be attacking, or be
+# attacking or blocking (CR 602.5b, 506.4): three real cards' abilities are
+# not offered before combat, are offered once their source attacks, and a
+# copy that stays home is still not offered. The defending seat's copy of the
+# attacking-or-blocking card is offered only after it blocks.
+scenario an-ability-activated-only-while-its-source-is-in-combat
+cites 602.1b 602.5
+source cr-rule 602.5b
+seats 2
+format duel
+tag activate restriction oracle combat
+def "Tap Captain" oracle 27521e70-3a1f-4819-a111-c38216ffe7c3
+def "Old Drake" oracle de672a4b-07eb-4be8-a03f-23dfbb7ac0fa
+def "Spine Beast" oracle 9360d30c-4556-4b41-bd50-08b4367e5efb
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 battlefield "Tap Captain" as @captain
+card p1 battlefield "Old Drake" as @drake
+card p1 battlefield "Old Drake" as @home
+card p1 battlefield "Spine Beast" as @beast
+card p1 battlefield "White Meadow" x 4
+card p1 battlefield "Red Peak" x 2
+card p2 battlefield "Spine Beast" as @guard
+card p2 battlefield "Ash Bear" as @bear
+card p2 battlefield "Red Peak" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+priority p1
+
+# Before attackers are declared, no source is in combat.
+[expect]
+not-offered activate @captain
+not-offered activate @drake
+not-offered activate @beast 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 attackers
+
+[actions]
+p1 attack @captain p2
+p1 attack @drake p2
+p1 attack @beast p2
+
+# The attackers' abilities are offered; the copy at home is not.
+[expect]
+attacking @beast
+offered activate @captain
+offered activate @drake
+offered activate @beast 1
+not-offered activate @home
+out-of-combat @home
+
+[actions]
+p1 pass
+
+# The defending seat's copy is neither attacking nor blocking yet.
+[expect]
+decision p2 priority attackers
+not-offered activate @guard 1
+
+[actions]
+p2 pass
+p2 block @guard @beast
+p2 block done
+p1 pass
+
+# Once it blocks, it is offered.
+[expect]
+blocking @guard
+decision p2 priority blockers
+offered activate @guard 1

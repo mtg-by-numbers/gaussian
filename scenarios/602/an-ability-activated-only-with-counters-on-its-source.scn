@@ -1,0 +1,59 @@
+# An activation condition on the number of counters of one kind its own
+# source holds, or on its source having any +1/+1 counter (CR 602.5b, 122.1):
+# five real cards' abilities are offered only while their source holds enough
+# counters of the kind their text names. Each card is here twice, one copy a
+# counter short, so a test that skips the source's counters offers both
+# copies and a test that never holds offers neither.
+scenario an-ability-activated-only-with-counters-on-its-source
+cites 602.1b 602.5
+source cr-rule 602.5b
+seats 2
+format duel
+tag activate restriction oracle counter
+def "Brick Shrine" oracle 1eb64899-8865-48cc-bd58-529b1294ec99
+def "Brick Edifice" oracle 7c16707e-24da-4a7e-9d24-d3731987f675
+def "Hatch Egg" oracle 4f27abe8-3e98-4bb8-afdb-e4b718d83032
+def "Oil Tablet" oracle 6eca2ac9-16ba-4a11-b6ee-3caf2d7d8254
+def "Riot Drake" oracle bfbe28a2-b656-4575-8b7e-9dbc22f8d4bc
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Brick Shrine" as @shrine2 counter brick 2
+card p1 battlefield "Brick Shrine" as @shrine3 counter brick 3
+card p1 battlefield "Brick Edifice" as @edifice2 counter brick 2
+card p1 battlefield "Brick Edifice" as @edifice3 counter brick 3
+card p1 battlefield "Hatch Egg" as @egg1 counter hatchling 1
+card p1 battlefield "Hatch Egg" as @egg2 counter hatchling 2
+card p1 battlefield "Oil Tablet" as @tab4 counter oil 4
+card p1 battlefield "Oil Tablet" as @tab5 counter oil 5
+card p1 battlefield "Riot Drake" as @bare
+card p1 battlefield "Riot Drake" as @grown counter +1/+1 1
+card p2 battlefield "Ash Bear" as @bear
+mana p1 {4}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# One copy of each is a counter short: only the other is offered.
+[expect]
+not-offered activate @shrine2 1
+offered activate @shrine3 1
+not-offered activate @edifice2 1
+offered activate @edifice3 1
+not-offered activate @egg1 1
+offered activate @egg2 1
+not-offered activate @tab4 2
+offered activate @tab5 2
+not-offered activate @bare
+offered activate @grown
+
+# The offered one resolves: its controller gains 2 life.
+[actions]
+p1 activate @shrine3 ability 1
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+tapped @shrine3

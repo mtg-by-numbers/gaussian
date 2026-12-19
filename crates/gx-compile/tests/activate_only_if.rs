@@ -264,3 +264,42 @@ fn a_host_condition_and_a_host_tap_compile_to_their_legs() {
             .any(|l| l.kind == gx_prog::spell_legs::TAP_HOST)
     );
 }
+
+/// "Activate only if there are three or more brick counters on this", "only
+/// if this is attacking or blocking" and "only if this doesn't have defender"
+/// (CR 602.5b, 122.1, 506.4) compile to one source-test leg whose filter
+/// holds the test: a counters atom, or a status or keyword test (no `ANY`).
+#[test]
+fn a_source_test_of_counters_combat_or_a_missing_keyword_compiles() {
+    let counters = Filter::Counters {
+        kind: 20,
+        cmp: Cmp::Ge,
+        value: Value::Fixed(3),
+    };
+    let row = compile(
+        &card(Some(ActCond::SourceMatches(counters))),
+        &Subtypes::default(),
+    )
+    .expect("compiles");
+    let l = &row.abilities[0].legs[0];
+    assert_eq!((l.kind, l.n), (leg::REQUIRES_CONTROL, leg::SOURCE_MATCHES));
+    assert!(
+        (0..usize::from(l.filter.atoms_n)).any(|i| l.filter.atoms[i].kind == atom::COUNTERS),
+        "the counters atom compiled"
+    );
+    for f in [
+        Filter::AnyOf(vec![Filter::Attacking, Filter::Blocking]),
+        Filter::Not(Box::new(Filter::Keyword(
+            gx_ir::keyword::Keyword::Defender,
+        ))),
+    ] {
+        let row = compile(
+            &card(Some(ActCond::SourceMatches(f.clone()))),
+            &Subtypes::default(),
+        )
+        .expect("compiles");
+        let l = &row.abilities[0].legs[0];
+        assert_eq!((l.kind, l.n), (leg::REQUIRES_CONTROL, leg::SOURCE_MATCHES), "{f:?}");
+        assert_ne!(l.filter, ProgFilter::ANY, "{f:?}");
+    }
+}
