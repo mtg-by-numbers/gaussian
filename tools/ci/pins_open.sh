@@ -95,7 +95,8 @@ main() {
 		carry analytics.patch "the analytics snapshot" docs/hld/spec/analytics.json docs/analytics.md 'docs/img/analytics-*.svg' \
 			'docs/analytics/*.md' docs/hld/img/16-ledger.svg docs/roadmap.md docs/img/roadmap.svg \
 			README.md docs/hld/16-scenarios.md docs/hld/19-analytics.md
-		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/compliance.md
+		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/compliance.md docs/img/analytics-burndown.svg \
+			README.md docs/quickstart.md docs/hld/02-ir-program-filters.md docs/hld/16-scenarios.md docs/hld/19-analytics.md
 		carry parity.patch "the parity summary" docs/hld/spec/parity-latest.json
 	fi
 	for f in pins.patch m1-floors.patch stream.patch bench.patch coverage.patch analytics.patch evidence.patch parity.patch; do
