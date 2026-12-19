@@ -129,6 +129,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the once-each-turn key's value for the reserved 0x7FFF routine, not an id",
     ),
     (
+        "gx-compile/src/routine/validate.rs",
+        "0x7fff",
+        "mask of TAKE_TOP's packed card count (as gx-core exec/sets.rs reads it), not a link id",
+    ),
+    (
         "gx-core/src/exec/library/scry.rs",
         "0x7fff",
         "mask of a packed 15-bit count, not a link id",
