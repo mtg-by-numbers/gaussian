@@ -16,13 +16,26 @@
 //! A floor is lowered only by a hand edit in a reviewed diff. Skips, saying
 //! so, when the release is absent.
 //!
-//! One ceiling holds beside the floors (#3536): `unread` in `census.counts`,
-//! the number of members present in a compiled card's IR that its lowering
-//! neither read nor consumed with a reason (`gx_front::fields::tallied`). A
-//! run above it fails, so a change that lets a compiled card drop a field is
-//! red on its own pull request; the `pins` workflow lowers it to this run's
-//! count (the smaller of the two) and refuses a run above it. Before the
-//! workflow first writes the line the run prints the count and holds none.
+//! One ceiling holds beside the floors (#3536): the members present in a
+//! compiled card's IR that its lowering neither read nor consumed with a
+//! reason (`gx_front::fields::tallied`), pinned per card in `census.counts`
+//! (`unread-card<TAB>oracle id<TAB>count`, one line per card that has any;
+//! `unread<TAB>total` is their sum, for the pages). A card over its own line,
+//! or a compiled card with no line that has any, fails, so a change that lets
+//! a compiled card drop a field is red on its own pull request. Per card, not
+//! one total: two changes that each passed under a total ceiling with room left
+//! (the room the cards read since the last re-pin left) crossed it together
+//! on main (12-19, three merges, 4846 over 4837); a per-card line has no room
+//! another change can use up. The `pins` workflow writes each card's count
+//! (never above its line: it refuses a rise). Before it first writes the card
+//! lines the total `unread` line is the ceiling, as before.
+//!
+//! The `lowered` floor is held per card the same way: `lowered-id<TAB>oracle
+//! id` lines name the cards that lowered without compiling at a re-pin (the
+//! union over re-pins, like `census.ids`), and one that stops lowering fails.
+//! With `census.ids` they hold every card the floors count, so the count
+//! floors only restate them: a change that loses a card the last re-pin saw
+//! fails on its own pull request, and no change can spend room another left.
 
 gx_alloc::install!();
 
@@ -39,6 +52,21 @@ const KEYS: [&str; 3] = ["cards", "lowered", "compiled"];
 
 /// The ceiling key, after the floors: members present and not read (#3536).
 const UNREAD: &str = "unread";
+
+/// The per-card ceiling key: `unread-card<TAB>oracle id<TAB>count`.
+const UNREAD_CARD: &str = "unread-card";
+
+/// The key of a card that lowered without compiling at a re-pin: `lowered-id<TAB>oracle id`.
+const LOWERED_ID: &str = "lowered-id";
+
+/// The `lowered-id` cards of a `census.counts` text.
+fn lowered_ids(text: &str) -> BTreeSet<&str> {
+    text.lines()
+        .filter_map(|l| l.strip_prefix(LOWERED_ID)?.strip_prefix('\t'))
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .collect()
+}
 
 const PINNED: &str = include_str!("census.counts");
 const PINNED_IDS: &str = include_str!("census.ids");
@@ -74,19 +102,85 @@ fn ceiling(text: &str) -> Result<Option<usize>, String> {
         .ok_or_else(|| format!("census.counts: the `{UNREAD}` line is not `{UNREAD}<TAB>number`"))
 }
 
-/// The floors file's text for these counts and this ceiling.
-fn render(c: [usize; 3], unread: usize) -> String {
+/// Unread counts by Oracle id.
+type PerCard<'a> = std::collections::BTreeMap<&'a str, usize>;
+
+/// The per-card unread lines of a `census.counts` text; `None` before the pins workflow first
+/// writes them, and a malformed line is an error naming it.
+fn card_ceilings(text: &str) -> Result<Option<PerCard<'_>>, String> {
+    let mut out = PerCard::new();
+    for line in text
+        .lines()
+        .filter(|l| l.split('\t').next() == Some(UNREAD_CARD))
+    {
+        let mut w = line.split('\t').skip(1);
+        let (Some(id), Some(Ok(n)), None) = (w.next(), w.next().map(str::parse), w.next()) else {
+            return Err(format!(
+                "census.counts: `{line}` is not `{UNREAD_CARD}<TAB>oracle id<TAB>number`"
+            ));
+        };
+        out.insert(id, n);
+    }
+    Ok((!out.is_empty()).then_some(out))
+}
+
+/// The cards over their pinned unread count (a card with no line has none), as
+/// `id count (ceiling n)`; empty when none is.
+fn over(pinned: &PerCard, now: &PerCard) -> Vec<String> {
+    now.iter()
+        .filter_map(|(id, n)| {
+            let cap = pinned.get(id).copied().unwrap_or(0);
+            (*n > cap).then(|| format!("{id} {n} (ceiling {cap})"))
+        })
+        .collect()
+}
+
+/// Why this run's unread members fail against a `census.counts` text, or `None`: the per-card
+/// lines when there are any, else the total `unread` line (none yet: nothing to fail).
+fn unread_problem(text: &str, unread: usize, now: &PerCard) -> Result<Option<String>, String> {
+    if let Some(pinned) = card_ceilings(text)? {
+        let bad = over(&pinned, now);
+        return Ok((!bad.is_empty()).then(|| format!("{UNREAD_CARD} {}", bad.join(", "))));
+    }
+    Ok(ceiling(text)?
+        .filter(|c| unread > *c)
+        .map(|c| format!("{UNREAD} {unread} (ceiling {c})")))
+}
+
+/// The counts and the total unread, as the run prints them and the file starts.
+fn render_counts(c: [usize; 3], unread: usize) -> String {
     format!(
         "cards\t{}\nlowered\t{}\ncompiled\t{}\n{UNREAD}\t{unread}\n",
         c[0], c[1], c[2]
     )
 }
 
-/// The text a re-pin writes: the larger of each floor and `now`, the smaller of the ceiling and
-/// `unread`; an error, writing nothing, when any count is below its floor or `unread` is above
-/// its ceiling.
-fn repin(old: &str, now: [usize; 3], unread: usize) -> Result<String, String> {
-    let cap = ceiling(old)?;
+/// The floors file's text for these counts, these per-card unread counts and these cards that
+/// lowered without compiling.
+fn render(c: [usize; 3], cards: &PerCard, lowered: &BTreeSet<&str>) -> String {
+    let mut out = render_counts(c, cards.values().sum());
+    for (id, n) in cards.iter().filter(|(_, n)| **n > 0) {
+        out.push_str(&format!("{UNREAD_CARD}\t{id}\t{n}\n"));
+    }
+    for id in lowered {
+        out.push_str(&format!("{LOWERED_ID}\t{id}\n"));
+    }
+    out
+}
+
+/// The text a re-pin writes: the larger of each floor and `now`, this run's per-card unread
+/// counts and the union of the `lowered-id` cards and `lowered` (this run's cards that lowered
+/// without compiling); an error, writing nothing, when any count is below its floor or a card is
+/// over its unread line (the total `unread` line before there are card lines).
+fn repin(
+    old: &str,
+    now: [usize; 3],
+    cards: &PerCard,
+    lowered: &BTreeSet<&str>,
+) -> Result<String, String> {
+    let unread: usize = cards.values().sum();
+    let up = unread_problem(old, unread, cards)?;
+    let all: BTreeSet<&str> = lowered_ids(old).union(lowered).copied().collect();
     let old = floors(old)?;
     let mut bad: Vec<String> = KEYS
         .iter()
@@ -94,9 +188,7 @@ fn repin(old: &str, now: [usize; 3], unread: usize) -> Result<String, String> {
         .filter(|(_, (f, n))| n < *f)
         .map(|(k, (f, n))| format!("{k} {n} (floor {f})"))
         .collect();
-    if let Some(c) = cap.filter(|c| unread > *c) {
-        bad.push(format!("{UNREAD} {unread} (ceiling {c})"));
-    }
+    bad.extend(up);
     if !bad.is_empty() {
         return Err(format!(
             "refusing to re-pin past the floors: {}; move one by hand in a reviewed diff",
@@ -105,7 +197,8 @@ fn repin(old: &str, now: [usize; 3], unread: usize) -> Result<String, String> {
     }
     Ok(render(
         [old[0].max(now[0]), old[1].max(now[1]), old[2].max(now[2])],
-        unread,
+        cards,
+        &all,
     ))
 }
 
@@ -174,7 +267,12 @@ fn census_ratchet() {
     let mut layouts = std::collections::BTreeMap::<gx_ir::card::Layout, usize>::new();
     let st = gx_compile::filter::Subtypes::default();
     // CR 201.4: a name a granted ability names resolves against the program's cards.
-    st.set_card_names(cards.iter().enumerate().map(|(i, l)| (l.name.as_str(), i as u16 + 1)));
+    st.set_card_names(
+        cards
+            .iter()
+            .enumerate()
+            .map(|(i, l)| (l.name.as_str(), i as u16 + 1)),
+    );
     for l in cards.iter() {
         let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
         let levels: Vec<gx_compile::class::ClassBar> = l
@@ -219,8 +317,11 @@ fn census_ratchet() {
     for (layout, n) in &layouts {
         println!("census: layout {layout:?}\t{n}");
     }
-    let now = render([front.cards, front.lowerable, compiled], unread);
-    print!("census:\n{now}");
+    let per_card: PerCard = unread_cards.iter().map(|(id, p)| (*id, p.len())).collect();
+    print!(
+        "census:\n{}",
+        render_counts([front.cards, front.lowerable, compiled], unread)
+    );
     for (name, n) in c.top(TOP) {
         println!("census: top {name}\t{n}");
     }
@@ -254,7 +355,8 @@ fn census_ratchet() {
     let counts = [front.cards, front.lowerable, compiled];
     if std::env::var_os("GX_CENSUS_PIN").is_some() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
-        let text = repin(PINNED, counts, unread).unwrap_or_else(|e| panic!("{e}"));
+        let text =
+            repin(PINNED, counts, &per_card, &compile_refused).unwrap_or_else(|e| panic!("{e}"));
         std::fs::write(dir.join("census.counts"), text).expect("write the pin");
         std::fs::write(dir.join("census.ids"), repin_ids(PINNED_IDS, &ids)).expect("write the ids");
         return;
@@ -270,20 +372,34 @@ fn census_ratchet() {
         fl[1],
         fl[2]
     );
-    match ceiling(PINNED).unwrap_or_else(|e| panic!("{e}")) {
-        Some(cap) if unread > cap => {
+    let pinned_cards = card_ceilings(PINNED).unwrap_or_else(|e| panic!("{e}"));
+    match unread_problem(PINNED, unread, &per_card).unwrap_or_else(|e| panic!("{e}")) {
+        Some(why) => {
             for (id, paths) in &unread_cards {
-                println!("census: unread card {id}\t{}", paths.join(" "));
+                let cap = pinned_cards.as_ref().and_then(|p| p.get(id).copied());
+                if pinned_cards.is_none() || cap.unwrap_or(0) < paths.len() {
+                    println!("census: unread card {id}\t{}", paths.join(" "));
+                }
             }
             panic!(
-                "compiled cards hold {unread} members their lowering never read (ceiling {cap}): \
-                 read the new one, or consume it with a reason (`gx_front::fields::consume`); the \
-                 `census: unread card` lines above list every one by Oracle id"
+                "compiled cards hold members their lowering never read, over the pinned ceiling: \
+                 {why}; read the new one, or consume it with a reason (`gx_front::fields::consume`); \
+                 the `census: unread card` lines above list each card by Oracle id"
             );
         }
-        Some(_) => {}
-        None => println!("census: {UNREAD} has no ceiling yet: the pins workflow writes it"),
+        None if ceiling(PINNED).ok().flatten().is_none() && pinned_cards.is_none() => {
+            println!("census: {UNREAD} has no ceiling yet: the pins workflow writes it")
+        }
+        None => {}
     }
+    let lowered_now: BTreeSet<&str> = ids.union(&compile_refused).copied().collect();
+    let unlowered = lost(&lowered_ids(PINNED), &lowered_now);
+    assert!(
+        unlowered.is_empty(),
+        "cards in census.counts' lowered-id lines no longer lower (first {}): {}",
+        unlowered.len(),
+        unlowered.join(" ")
+    );
     let gone = lost(&id_set(PINNED_IDS), &ids);
     assert!(
         gone.is_empty(),
@@ -345,33 +461,106 @@ mod floor_rules {
         assert!(floors("").is_err());
     }
 
-    #[test]
-    fn a_repin_never_lowers_a_floor() {
-        let e = repin(OK, [10, 3, 2], 0).unwrap_err();
-        assert!(e.contains("lowered 3 (floor 4)"), "{e}");
-        assert_eq!(repin(OK, [12, 4, 5], 7), Ok(render([12, 4, 5], 7)));
-        assert!(repin("cards\t1\n", [9, 9, 9], 0).is_err());
+    const NONE: BTreeSet<&str> = BTreeSet::new();
+
+    fn cards<'a>(rows: &[(&'a str, usize)]) -> PerCard<'a> {
+        rows.iter().copied().collect()
     }
 
-    /// #3536: the first re-pin writes the ceiling; later ones only lower it, and refuse a rise.
+    /// The `lowered-id` lines are a union over re-pins, and a card that compiles later stays
+    /// listed (it lowers still); `lost` names a listed card that stopped lowering.
     #[test]
-    fn the_unread_ceiling_only_falls() {
+    fn the_lowered_ids_are_a_union_and_a_lost_one_is_named() {
+        let first = repin(OK, [10, 4, 2], &PerCard::new(), &["b", "a"].into()).unwrap();
+        assert_eq!(
+            first,
+            format!("{OK}unread\t0\nlowered-id\ta\nlowered-id\tb\n")
+        );
+        let second = repin(&first, [10, 4, 2], &PerCard::new(), &["c"].into()).unwrap();
+        assert_eq!(lowered_ids(&second), ["a", "b", "c"].into());
+        let now: BTreeSet<&str> = ["a", "c", "d"].into();
+        assert_eq!(lost(&lowered_ids(&second), &now), ["b"]);
+    }
+
+    #[test]
+    fn a_repin_never_lowers_a_floor() {
+        let none = PerCard::new();
+        let e = repin(OK, [10, 3, 2], &none, &BTreeSet::new()).unwrap_err();
+        assert!(e.contains("lowered 3 (floor 4)"), "{e}");
+        let seven = cards(&[("x", 7)]);
+        let lo = BTreeSet::new();
+        assert_eq!(
+            repin(OK, [12, 4, 5], &seven, &lo),
+            Ok(render([12, 4, 5], &seven, &lo))
+        );
+        assert!(repin("cards\t1\n", [9, 9, 9], &none, &lo).is_err());
+    }
+
+    /// #3536: the first re-pin writes a line per card; later ones only lower a card's line, and
+    /// refuse a rise. A file with only the total line (before the first per-card pin) holds the
+    /// total as the ceiling.
+    #[test]
+    fn the_unread_ceiling_only_falls_per_card() {
         assert_eq!(ceiling(OK), Ok(None));
-        let pinned = repin(OK, [10, 4, 2], 9).expect("the first pin");
-        assert_eq!(pinned, format!("{OK}unread\t9\n"));
-        assert_eq!(ceiling(&pinned), Ok(Some(9)));
-        assert_eq!(repin(&pinned, [10, 4, 2], 9).as_deref(), Ok(pinned.as_str()));
-        assert_eq!(repin(&pinned, [10, 4, 2], 3), Ok(render([10, 4, 2], 3)));
-        let e = repin(&pinned, [10, 4, 2], 10).unwrap_err();
+        assert_eq!(card_ceilings(OK), Ok(None));
+        let total = format!("{OK}unread\t9\n");
+        let e = repin(&total, [10, 4, 2], &cards(&[("a", 6), ("b", 4)]), &NONE).unwrap_err();
         assert!(e.contains("unread 10 (ceiling 9)"), "{e}");
+        let pinned =
+            repin(&total, [10, 4, 2], &cards(&[("a", 6), ("b", 3)]), &NONE).expect("the first pin");
+        assert_eq!(
+            pinned,
+            format!("{OK}unread\t9\nunread-card\ta\t6\nunread-card\tb\t3\n")
+        );
+        assert_eq!(
+            card_ceilings(&pinned),
+            Ok(Some(cards(&[("a", 6), ("b", 3)])))
+        );
+        let lower = repin(&pinned, [10, 4, 2], &cards(&[("a", 5)]), &NONE).expect("a read member");
+        assert_eq!(lower, format!("{OK}unread\t5\nunread-card\ta\t5\n"));
+        let e = repin(&pinned, [10, 4, 2], &cards(&[("a", 6), ("b", 4)]), &NONE).unwrap_err();
+        assert!(e.contains("b 4 (ceiling 3)"), "{e}");
+        let e = card_ceilings(&format!("{OK}unread-card\ta\tx\n")).unwrap_err();
+        assert!(e.contains("unread-card"), "{e}");
         let e = ceiling(&format!("{OK}unread\tx\n")).unwrap_err();
         assert!(e.contains("unread"), "{e}");
     }
 
+    /// 12-19: three changes each passed a total ceiling with room left and crossed it together.
+    /// Per card there is no shared room: each change that adds an unread member to a card fails
+    /// on its own base, whatever the others read, and changes that add none pass in any order.
+    #[test]
+    fn crossed_changes_fail_on_their_own_base_not_on_main() {
+        let base = render([10, 4, 2], &cards(&[("a", 3), ("b", 2)]), &NONE);
+        // one change read a member of `a` after the pin: main holds 4, the pin still 5
+        let read_a = cards(&[("a", 2), ("b", 2)]);
+        assert_eq!(unread_problem(&base, 4, &read_a), Ok(None));
+        // a change on that main compiles a new card `c` with one unread member: 5, at a total
+        // ceiling of 5, passes (the room `read_a` left); per card it fails on its own base
+        let new_c = cards(&[("a", 2), ("b", 2), ("c", 1)]);
+        assert_eq!(
+            unread_problem(&render_counts([10, 4, 2], 5), 5, &new_c),
+            Ok(None)
+        );
+        let why = unread_problem(&base, 5, &new_c)
+            .unwrap()
+            .expect("c has no line");
+        assert!(why.contains("c 1 (ceiling 0)"), "{why}");
+        // the pins bot re-pins after `read_a` merged; a change that adds nothing still passes
+        let after = repin(&base, [10, 4, 2], &read_a, &NONE).unwrap();
+        assert_eq!(unread_problem(&after, 4, &read_a), Ok(None));
+    }
+
     #[test]
     fn a_shape_drops_array_indexes() {
-        assert_eq!(shape("abilities[12].args.cost[0]"), "abilities[].args.cost[]");
-        assert_eq!(shape("faces[1].characteristics.defense"), "faces[].characteristics.defense");
+        assert_eq!(
+            shape("abilities[12].args.cost[0]"),
+            "abilities[].args.cost[]"
+        );
+        assert_eq!(
+            shape("faces[1].characteristics.defense"),
+            "faces[].characteristics.defense"
+        );
     }
 
     #[test]
