@@ -9,6 +9,8 @@
 //! | `Count(MovedWhere(i, f))` after a `Move` ("for each creature card exiled this way") | the same loop with `f` alone: the set `MOVE_SET` left holds only the cards that arrived | 608.2c, 400.7j, 614.1a |
 //! | `ChooseCards { set: MovedWhere(i, f), to }` after it | `CHOOSE_HAND sN, #f, rK` with the set bit of the count word (candidates: the milled cards in the chooser's graveyard that pass `f`; the picks replace `sN`); `MOVE_SET sN, #zone, #cause` (`put_from_hand::cards`) | 608.2c, 608.2d, 701.17a |
 //!
+//! | `Count`, `Sum` or `Most` of `MovedBefore(i, f)` | `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; per test of `f`, `GET rV, rO, #(code \| MOVED_LKI)`; `EQ rV, rV, want` (the controller, or a card type bit `LKI_TYPE + t` equal to 1 or 0), or `TEST rV, #nontoken, rO` on the member now; `JUMP_IF_NOT` past it for each but a count's last; then the fold | 608.2h, 111.7 |
+//!
 //! A move over a discard's set skips a card a replacement put into a library: a later part finds a card only in a public zone (CR 400.7j), while a count or a test still reads it (CR 701.9c).
 //!
 //! `MovedWhere` anywhere but a count or a choice by the controller of cards they milled, a mill of several players, one in a
@@ -472,6 +474,9 @@ pub(super) fn destroy_this_way(
     c.regs = c.regs.max(t.next);
     t.next = mark;
     let cause = 1u16 | t.this_way.lki_flag() | if no_regen { 0x200 } else { 0 };
+    if crate::toggle::on("destroyed-sum-before-move") {
+        sacrifice::capture(reg, true, t)?;
+    }
     t.lines.push(format!("MOVE_SET s{reg}, #3, #{cause}"));
     sacrifice::record_this_way(t);
     t.this_way.note_yours();
@@ -493,8 +498,12 @@ pub(super) fn no_regen(
 }
 
 /// `Count(MovedBefore(k, f))` (`fold = None`), `Sum` (`Some(("ADD", p))`) or
-/// `Most` (`Some(("MAX", p))`): reads each moved member's last-known controller
-/// (and property `p`) from the frame's captured set LKI (CR 608.2h, 400.7j).
+/// `Most` (`Some(("MAX", p))`): reads each moved member as it last existed from
+/// the frame's captured set LKI (CR 608.2h, 400.7j), and folds property `p` of
+/// the members that pass `f`. `f` is `Filter::Any` (a fold over every member)
+/// or a conjunction of a controller test, card type tests (`GET` of the image's
+/// type bit) and "nontoken", read of the member now: a token stays one when it
+/// leaves the battlefield (CR 111.7, 704.5d).
 pub(super) fn read_before(
     fold: Option<(&str, Prop)>,
     k: u8,
@@ -502,45 +511,99 @@ pub(super) fn read_before(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<String, Refusal> {
-    let who = match f {
-        Filter::Controller(Relation::You) => "ctx.controller".into(),
-        Filter::Controller(Relation::TargetPlayer(r)) => format!("r{r}"),
-        _ => return Err(sacrifice::THIS_WAY.into()),
+    let atoms: &[Filter] = match f {
+        Filter::AllOf(v) => v,
+        Filter::Any if fold.is_some() => &[],
+        one => core::slice::from_ref(one),
     };
     let reg = sacrifice::moved_reg_in(k, true, t)?;
     let lki = |p: u8| u16::from(p) | (u16::from(prop::MOVED_LKI | reg) << 8);
-    let ctl = lki(prop::CONTROLLER);
+    // Each test leaves 1 or 0 in `v`: (`GET` code, the value it equals) or a
+    // live filter.
+    let mut tests: Vec<Result<(u16, String), Filter>> = Vec::new();
+    for a in atoms {
+        tests.push(match a {
+            // Scenario mutant: only the controller is tested (CR 608.2h broken).
+            Filter::Type(_) | Filter::Not(_)
+                if crate::toggle::on("moved-before-filter-ignored") =>
+            {
+                Err(Filter::Any)
+            }
+            Filter::Controller(Relation::You) => {
+                Ok((lki(prop::CONTROLLER), "ctx.controller".into()))
+            }
+            Filter::Controller(Relation::TargetPlayer(r)) => {
+                Ok((lki(prop::CONTROLLER), format!("r{r}")))
+            }
+            Filter::Type(ty) => Ok((lki(type_code(*ty)?), "#1".into())),
+            Filter::Not(x) => match &**x {
+                Filter::Type(ty) => Ok((lki(type_code(*ty)?), "#0".into())),
+                Filter::Token => Err(a.clone()),
+                _ => return Err(sacrifice::THIS_WAY.into()),
+            },
+            _ => return Err(sacrifice::THIS_WAY.into()),
+        });
+    }
+    if tests.is_empty() && fold.is_none() {
+        return Err(sacrifice::THIS_WAY.into());
+    }
     let acc = t.reg()?;
     let mark = t.next;
     let (o, v) = (t.reg()?, t.reg()?);
     t.lines.push(format!("LOAD r{acc}, #0"));
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines.push(format!("GET r{v}, r{o}, #{ctl}"));
-    t.lines.push(format!("EQ r{v}, r{v}, {who}"));
-    let skip = if let Some((op, p)) = fold {
+    // A count adds the last test's 1 or 0; every other test skips the member.
+    let last = if fold.is_none() {
+        tests.len() - 1
+    } else {
+        tests.len()
+    };
+    let mut skips = Vec::new();
+    for (i, test) in tests.iter().enumerate() {
+        match test {
+            Ok((code, want)) => {
+                t.lines.push(format!("GET r{v}, r{o}, #{code}"));
+                t.lines.push(format!("EQ r{v}, r{v}, {want}"));
+            }
+            Err(live) => {
+                let fr = filter_ref(c, live, t.st)?;
+                t.lines.push(format!("TEST r{v}, {fr}, r{o}"));
+            }
+        }
+        if i < last {
+            skips.push(t.pc());
+            t.lines.push(String::new());
+        }
+    }
+    if let Some((op, p)) = fold {
         let code = super::arith::prop_code(p) as u8;
-        let at = t.pc();
-        t.lines.push(String::new());
         t.lines.push(format!("GET r{v}, r{o}, #{}", lki(code)));
         t.lines.push(format!("{op} r{acc}, r{acc}, r{v}"));
-        Some(at)
     } else {
         t.lines.push(format!("ADD r{acc}, r{acc}, r{v}"));
-        None
-    };
+    }
     let next = t.pc();
     t.lines.push(format!("NEXT #{head}"));
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(head) {
         *l = format!("FOR_EACH_IN r{o}, s{reg}, #{end}");
     }
-    if let Some(at) = skip
-        && let Some(l) = t.lines.get_mut(at)
-    {
-        *l = format!("JUMP_IF_NOT r{v}, #{next}");
+    for at in skips {
+        if let Some(l) = t.lines.get_mut(at) {
+            *l = format!("JUMP_IF_NOT r{v}, #{next}");
+        }
     }
     c.regs = c.regs.max(t.next);
     t.next = mark;
     Ok(format!("r{acc}"))
+}
+
+/// The `GET` code of a last-known image's card type `ty` (`prop::LKI_TYPE`).
+fn type_code(ty: gx_ir::filter::CardType) -> Result<u8, Refusal> {
+    u8::try_from(crate::filter::type_bit(ty))
+        .ok()
+        .filter(|b| *b < 16)
+        .map(|b| prop::LKI_TYPE + b)
+        .ok_or_else(|| sacrifice::THIS_WAY.into())
 }

@@ -122,6 +122,10 @@ pub mod prop {
     /// last-known image captured by `MOVE_SET` (cause bit 8) for set register
     /// `(c >> 8) & 0x7F` (CR 608.2h, 400.7j).
     pub const MOVED_LKI: u8 = 0x80;
+    /// With [`MOVED_LKI`] only: 1 if the member's last-known image has card
+    /// type bit `code - LKI_TYPE` (02-signature order, 16 codes from here),
+    /// else 0 (CR 608.2h).
+    pub const LKI_TYPE: u8 = 0x40;
     /// The properties whose operand is a seat, read by `GET` from the seat's
     /// own fields or the game's header (`gx-core::exec::each`).
     pub const SEAT_PROPS: [u8; 10] = [

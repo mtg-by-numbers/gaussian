@@ -407,6 +407,7 @@ files! {
     target_lki = "target_lki.rs",
     target_word_set = "target_word_set.rs",
     this_way = "this_way.rs",
+    this_way_set = "this_way_set.rs",
     times_kicked = "times_kicked.rs",
     token_attacking = "token_attacking.rs",
     token_back = "token_back.rs",

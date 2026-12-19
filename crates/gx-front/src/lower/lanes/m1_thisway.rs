@@ -10,6 +10,7 @@
 //! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` (also inside the one `Optional` body the exile is first in, and inside a `ReflexiveTrigger`'s own body, whose effects count from 0; `exile_read`) | `ObjSet::Moved(i)` | 610.3a, 608.2d |
 //! | `InZone { zone: Exile, objects: Transition { phase: After, result: r } }` over an exile | `ObjSet::MovedWhere(i, Filter::Zone(Zone::Exile))` | 400.7, 406.1, 608.2c |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
+//! | `Matching { filter, Transition { phase: Before, .. } }` over a move of battlefield permanents, the tests the mover does not imply being up to three of a controller, a card type, its absence and "nontoken" (`thisway_lki`) | `ObjSet::MovedBefore(i, rest)` | 608.2h, 111.7 |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
 //! | `Transition { phase: Before or After, result: r }` over a `Discard`, bare or in a `Matching { filter, .. }` | `ObjSet::Moved(i)`, or `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.9a |
 //! | the same reads inside a spree mode's own `Spell`, whose effects count from 0 (`lower::spree`) | the same | 702.172a, 608.2c |

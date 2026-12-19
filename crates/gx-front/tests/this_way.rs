@@ -154,6 +154,34 @@ fn a_matching_the_move_does_not_imply_refuses() {
     );
 }
 
+/// CR 608.2h, 111.7: "for each nontoken creature you controlled that was
+/// destroyed this way" tests the moved creatures as they last existed: the
+/// tests the destroy does not imply lower to `MovedBefore`.
+#[test]
+fn a_nontoken_count_of_your_destroyed_creatures_lowers_to_moved_before() {
+    let f = r#"{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":{"kind":"AbilityController"},"kind":"One"},"kind":"ControlledBy"},{"args":{"kind":"Token"},"kind":"Not"}],"kind":"AllOf"}"#;
+    let Some(r) = judge(&[DESTROY, &tokens(&matching(f))]) else {
+        return;
+    };
+    let l = r.expect("the destroy and its filtered count lower");
+    let s = shown(&l);
+    assert!(s.contains("MovedBefore(0, AllOf(["), "{s}");
+    assert!(s.contains("Not(Token)"), "{s}");
+}
+
+/// CR 608.2h: "the number of nonartifact creatures destroyed this way" tests the
+/// card type of each as it last existed.
+#[test]
+fn a_nonartifact_count_lowers_to_moved_before() {
+    let f = r#"{"args":[{"args":"Creature","kind":"CardType"},{"args":{"args":"Artifact","kind":"CardType"},"kind":"Not"}],"kind":"AllOf"}"#;
+    let Some(r) = judge(&[DESTROY, &tokens(&matching(f))]) else {
+        return;
+    };
+    let l = r.expect("the destroy and its filtered count lower");
+    let s = shown(&l);
+    assert!(s.contains("MovedBefore(0, Not(Type(Artifact)))"), "{s}");
+}
+
 /// A reference to a result no earlier instruction made refuses.
 #[test]
 fn a_reference_to_no_mover_refuses() {

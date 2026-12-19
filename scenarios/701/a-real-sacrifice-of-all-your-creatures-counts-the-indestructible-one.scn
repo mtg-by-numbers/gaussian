@@ -1,0 +1,58 @@
+# Four-seat Commander (CR 701.21a, 608.2c, 400.7j): a real sorcery (Oracle id
+# e1894a57-0faa-4e0d-8ab9-e4785f0457a4) has its controller sacrifice every
+# creature they control, then make that many 4/4 tokens. p1 controls a 2/2, an
+# indestructible creature and a creature p2 owns. A sacrifice is not a destroy,
+# so the indestructible one goes too, and the borrowed one goes to its owner's
+# graveyard: three creatures are sacrificed and p1 gets three tokens. p2's own
+# creature stays.
+scenario a-real-sacrifice-of-all-your-creatures-counts-the-indestructible-one
+cites 701.21a 608.2c
+source cr-rule 701.21a
+seats 4
+format commander
+tag multiplayer sacrifice token oracle indestructible
+def "Erupting Call" oracle e1894a57-0faa-4e0d-8ab9-e4785f0457a4
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Iron Mite" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Spark Runner" oracle 30997b43-fc13-41d3-8064-1ccc2cb6fd2b
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p1 battlefield "Moss Bear" as @bear
+card p1 battlefield "Iron Mite" as @mite
+card p2 battlefield "Hill Brute" as @borrowed controller p1
+card p2 battlefield "Spark Runner" as @theirs
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+card p1 hand "Erupting Call" as @call
+await @h1 "Hellion"
+mana p1 {5}{R}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @call
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @bear graveyard
+zone @mite graveyard
+zone @borrowed graveyard
+zone @theirs battlefield
+count p2 graveyard 1
+tokens p1 3 creature
+tokens p2 0
+stats @h1 4 4

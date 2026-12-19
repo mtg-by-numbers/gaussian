@@ -14,12 +14,15 @@
 //!
 //! | `Count(Moved(i))` after effect `i`'s choice sacrifice | `COUNT_SET rD, sN, #0` over the register the sacrifice's `MOVE_SET` filled | 608.2c, 400.7j |
 //! | `Sum(p, Moved(i))` after effect `i`, one player's sacrifice of one ("that creature's toughness") | between its `CHOOSE_OBJ` and `MOVE_SET`: `LOAD rA, #0`; `FOR_EACH_IN rO, sN, #end`; `GET rA, rO, #p`; `NEXT` (at most one member); the read is `rA`, the creature as it last existed on the battlefield | 608.2c, 608.2h |
+//! | the same after a sacrifice of several picks (each player's, or `n` of one) | the same loop adding each member's read: `GET rV, rO, #p`; `ADD rA, rA, rV` | 608.2c, 608.2h |
+//! | `Sacrifice { players: All or One(You), set, one: false }` effect `i` that a later `Moved(i)` read names | the destroy's set form below with cause sacrifice (`MOVE_SET sN, #3, #2`), the properties read captured before it; one nobody reads keeps its per-object `MOVE`s | 701.21a, 608.2c, 608.2h |
 //! | `Destroy(set)` effect `i` that a later `Count(Moved(i))` reads | `SET_OP sN, sN, #0`; `FOR_EACH_OBJ r, #f, #end`; `SET_ADD sN, r, #0`; `NEXT`; `MOVE_SET sN, #3, #1` (indestructible members are spared, a member a replacement sent elsewhere is dropped); every other `Destroy` keeps its batch loop | 701.8a, 614.1a |
 //! | `Move(set, d)` effect `i` that a later `Moved(i)` read names, `d` any zone but the battlefield and a shuffle | the destroy's set form, the properties read captured as for a sacrifice (a move of a group adds each member's read: `GET rV, rO, #p`; `ADD rA, rA, rV`), then `MOVE_SET sN, #<zone>, #<cause>` (`dest::set_zone`); every other `Move` keeps its per-object ops | 608.2c, 608.2h, 614.1a |
+//! | `Sum(p, Moved(i))` after a `Destroy` | the destroy's set form with cause bit 8 (each member's image kept), then a fold after the move over the members it destroyed: `FOR_EACH_IN rO, sN`; `GET rV, rO, #(p \| MOVED_LKI)`; `ADD` (a member it spared adds nothing) | 608.2c, 608.2h, 701.8a |
 //! | `DestroyNoRegen(set)` that a later `Moved*` read names | the destroy's set form with cause bit 9 (`MOVE_SET sN, #3, #(1 \| 0x200 \| lki)`): no regeneration shield saves a member | 701.19c |
 //!
 //! `Moved` anywhere but a count or that property read, a count of a move that left no set register (a
-//! sacrifice of every permanent, a move in a nested body, an unrecorded index), one
+//! move in a nested body, an unrecorded index), one
 //! whose register a later line names, and a destroy of anything but a zone set refuse
 //! `compile:this way set`: limitations of this compile, not rules.
 //!
@@ -167,16 +170,19 @@ fn line_with(e: &Effect, upto: bool, c: &mut Compiled, t: &mut Text<'_>) -> Resu
     let seat = seat_operand(players, count, upto, t)?;
     t.lines.push(format!("CHOOSE_OBJ r{set_reg}, {f}, {seat}"));
     t.next = mark;
-    let one = count == 1 && matches!(players, PlayerSet::One(_));
+    // One pick of one player is one member; several choosers' picks (or
+    // several picks) add each member's read (CR 608.2h: "the total power of
+    // the creatures sacrificed this way").
+    let many = !(count == 1 && matches!(players, PlayerSet::One(_)));
     // Scenario mutant: the read after the move, of a creature no longer there.
     let late = crate::toggle::on("sacrificed-read-after-move");
-    if one && !late {
-        capture(set_reg, false, t)?;
+    if !late {
+        capture(set_reg, many, t)?;
     }
     t.lines.push(format!("MOVE_SET s{set_reg}, #3, #2"));
     record_this_way(t);
-    if one && late {
-        capture(set_reg, false, t)?;
+    if late {
+        capture(set_reg, many, t)?;
     }
     Ok(())
 }
@@ -222,10 +228,42 @@ fn line_fixed(
             else {
                 return Err("engine:sacrifice set".into());
             };
+            if t.this_way.read() && !t.batched {
+                return sacrifice_all_this_way(set, c, t);
+            }
             each_obj(set, t.batched, true, t, c, |o| format!("MOVE {o}, #3, #2"))
         }
         _ => Err("engine:sacrifice players".into()),
     }
+}
+
+/// A sacrifice of every matching permanent that a later instruction reads
+/// ("sacrifice all creatures you control, then create that many tokens"):
+/// the permanents go to a set register, the properties read of them are
+/// captured as they last existed (CR 608.2h), and one `MOVE_SET` of cause
+/// sacrifice moves them at once, so `Moved(i)` reads the set (CR 701.21a,
+/// 608.2c, 400.7j). A sacrifice nobody reads keeps its per-object moves.
+fn sacrifice_all_this_way(set: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let reg = free_set(t, "sacrifice")?;
+    t.lines.push(format!("SET_OP s{reg}, s{reg}, #0"));
+    let mark = t.next;
+    super::mill_this_way::collect_into(set, reg, c, t)?;
+    c.regs = c.regs.max(t.next);
+    t.next = mark;
+    capture(reg, true, t)?;
+    // Scenario mutant: the sacrifice moves as a destroy, which spares an
+    // indestructible permanent (CR 701.21a broken).
+    let cause = if crate::toggle::on("sacrifice-all-as-destroy") {
+        1
+    } else {
+        2
+    };
+    t.lines.push(format!(
+        "MOVE_SET s{reg}, #3, #{}",
+        cause | t.this_way.lki_flag()
+    ));
+    record_this_way(t);
+    Ok(())
 }
 
 /// The seat operand of a sacrifice choice: every seat's bare `255` (the count
@@ -451,12 +489,13 @@ impl ThisWay {
     pub(super) fn new(b: &Body) -> ThisWay {
         let ends = super::m1p::delayed::mask(b);
         let (reads, lki_reads) = targets::this_way_mask(b);
+        let props = prop_reads(b);
         ThisWay {
             reads,
-            lki_reads,
+            lki_reads: lki_reads | destroyed_props(b, &props),
             returns: super::until::mask(b) | ends,
             ends,
-            props: prop_reads(b),
+            props,
             ..ThisWay::default()
         }
     }
@@ -498,6 +537,20 @@ impl ThisWay {
     /// Whether effect `k` milled cards into a set register.
     pub(super) fn is_milled(&self, k: u8) -> bool {
         k < 8 && self.milled & (1 << k) != 0
+    }
+
+    /// Whether some line reads the move of an effect before index `j`.
+    pub(super) fn reads_before(&self, j: usize) -> bool {
+        let below = 1u16
+            .checked_shl(u32::try_from(j).unwrap_or(u32::MAX))
+            .map_or(u16::MAX, |b| b - 1);
+        u16::from(self.reads) & below != 0
+    }
+
+    /// Whether effect `k`'s move captures its members' last-known images
+    /// (`MOVE_SET` cause bit 8), so a read folds them after the move.
+    pub(super) fn lki_of(&self, k: u8) -> bool {
+        k < 8 && self.lki_reads & (1 << k) != 0
     }
 
     /// Whether a later instruction reads the move of the effect being compiled.
@@ -634,6 +687,10 @@ pub(super) fn moved_reg_in(k: u8, allow_batched: bool, t: &Text<'_>) -> Result<u
 /// `Count(Moved(k))`: the size of the set effect `k`'s move left.
 pub(super) fn count_this_way(k: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
     let reg = moved_reg(k, t)?;
+    // Scenario mutant: the moved set is read as empty, as when the move kept no set.
+    if crate::toggle::on("moved-count-reads-empty") {
+        return Ok("#0".into());
+    }
     let d = t.reg()?;
     t.lines.push(format!("COUNT_SET r{d}, s{reg}, #0"));
     Ok(format!("r{d}"))
@@ -659,6 +716,29 @@ fn prop_reads(b: &Body) -> Vec<(usize, Prop)> {
         }
     }
     out
+}
+
+/// Bit `k` set: effect `k` is a destroy whose members' property a later
+/// `Sum(p, Moved(k))` reads. A destroy may spare a member (indestructible, a
+/// regeneration shield), so the read is not captured before the move but
+/// folded after it over the members that moved, each as it last existed
+/// (`MOVE_SET` cause bit 8; CR 608.2h, 701.8a, 701.19a).
+fn destroyed_props(b: &Body, props: &[(usize, Prop)]) -> u8 {
+    // Scenario mutant: the read is captured before the destroy, a spared
+    // member included (`mill_this_way::destroy_this_way`).
+    if crate::toggle::on("destroyed-sum-before-move") {
+        return 0;
+    }
+    props
+        .iter()
+        .filter(|(k, _)| {
+            *k < 8
+                && matches!(
+                    b.effects.get(*k),
+                    Some(Effect::Destroy(_) | Effect::DestroyNoRegen(_))
+                )
+        })
+        .fold(0, |m, (k, _)| m | 1 << k)
 }
 
 /// The prop code of `p` (`GET`'s operand).
