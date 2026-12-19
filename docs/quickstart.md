@@ -1,6 +1,6 @@
 # Quickstart
 
-`gaussian` is a rules-first Magic: The Gathering engine suite in Rust where every rule of the Comprehensive Rules (pin `2026-11-06`, <!--num ledger.ids-->3,329<!--/num--> ids) maps to exactly one module and counts as followed only when a passing scenario fails on a deliberately wrong engine. The runtime splits into a `no_std`, zero-allocation core operating on pointer-free `Copy` state and checked edge crates for replication, search, serving, and verification.
+`gaussian` is a rules-first Magic: The Gathering engine suite in Rust where every rule of the Comprehensive Rules (pin `2026-11-06`, <!--num ledger.ids-->3,330<!--/num--> ids) maps to exactly one module and counts as followed only when a passing scenario fails on a deliberately wrong engine. The runtime splits into a `no_std`, zero-allocation core operating on pointer-free `Copy` state and checked edge crates for replication, search, serving, and verification.
 
 ![gaussian suite architecture: build-time crates consume oracle-grammar into gx-prog; no_std zero-alloc core crates step games; signed-off edge crates handle replication, search, serving and proof, aligned beside specs, step loop, and gx-alloc.](img/quickstart-architecture.svg)
 
@@ -61,7 +61,7 @@ flowchart TD
   ST -->|"Canonical snapshot"| BLOB["gx-blob / gx-encode"]:::data
 ```
 
-1. **Card compilation ([`oracle-grammar`](https://github.com/vishvananda/oracle-grammar) -> `gx-front` -> `gx-ir` -> `gx-compile` -> `gx-prog`)**: Upstream [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) parses Oracle text into pinned **face releases** (covering <!--num census.cards-->31,593<!--/num--> unique cards in the census); `gx-front` lowers accepted readings into typed `gx-ir`, and `gx-compile` emits fixed 8-byte `op` words, filters, and immutable card definitions (`gx-prog`).
+1. **Card compilation ([`oracle-grammar`](https://github.com/vishvananda/oracle-grammar) -> `gx-front` -> `gx-ir` -> `gx-compile` -> `gx-prog`)**: Upstream [**`oracle-grammar`**](https://github.com/vishvananda/oracle-grammar) parses Oracle text into pinned **face releases** (covering <!--num census.cards-->32,722<!--/num--> unique cards in the census); `gx-front` lowers accepted readings into typed `gx-ir`, and `gx-compile` emits fixed 8-byte `op` words, filters, and immutable card definitions (`gx-prog`).
 2. **One transition (`step()` / `act()`)**: `gx-core` executes ability `op` sequences against frames on the `control stack`, runs `CR 614` replacement effects, and mutates state exclusively through `emit` in `gx-state`.
 3. **Incremental refresh (`derive()`)**: Each `emit` call updates compact store facets and sets dirty bits instead of eagerly recomputing continuous effects (`CR 613`); `gx-view` recomputes only invalidated slices of `chars`, trigger indexes, and replacement indexes when read.
 4. **Crossing the edge**: Forks clone `store` and `derived` directly without touching `Scratch`; `gx-blob` serializes redacted, order-canonical state snapshots for clients, replays (`gx-log`), search evaluators (`gx-encode` / `gx-infer`), and lockstep reference-engine comparisons (`gx-oracle`).
