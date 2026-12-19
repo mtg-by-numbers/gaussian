@@ -18,6 +18,7 @@ pub mod input;
 pub mod param;
 mod pool;
 pub mod quant;
+mod report;
 mod step;
 
 pub use batched::{BatchWork, forward_batch};
@@ -25,7 +26,8 @@ pub use batched_bwd::loss_grad_batch;
 pub use bwd::loss_grad;
 pub use export::{export_gxnet2, front_for, front_for_obj_dim, load};
 pub use fit::{
-    Mlp3Epoch, Mlp3Report, Mlp3Settings, agreement, evaluate_parallel, fit, fit_from, report,
+    Mlp3Epoch, Mlp3Report, Mlp3Settings, agreement, agreement_with, evaluate_parallel, fit,
+    fit_from, report,
 };
 pub use fwd::{Mlp3Loss, Mlp3Work, forward};
 pub use input::{
