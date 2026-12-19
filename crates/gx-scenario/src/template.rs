@@ -15,6 +15,7 @@ pub mod layers;
 pub mod picks;
 pub mod pool;
 pub mod relate;
+pub mod repl_card;
 pub mod sacrifice;
 pub mod search;
 pub mod two;
@@ -203,6 +204,15 @@ pub const SPECS: &[Spec] = &[
     Spec {
         name: "repl-order",
         expand: interact::expand_repl_order,
+        wrong: &[
+            Mutation::ReplaceChoiceIgnored,
+            Mutation::DeciderIsActive,
+            Mutation::PreventAmountWhole,
+        ],
+    },
+    Spec {
+        name: "repl-order-card",
+        expand: repl_card::expand_repl_order_card,
         wrong: &[
             Mutation::ReplaceChoiceIgnored,
             Mutation::DeciderIsActive,

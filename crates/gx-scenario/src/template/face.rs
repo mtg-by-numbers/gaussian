@@ -7,6 +7,7 @@
 
 use gx_bench::real::RealBook;
 use gx_front::json::Value;
+use gx_front::lower::Lowered;
 use gx_front::lower::index::Index;
 use gx_front::ogram::{self, FaceRec, Release};
 
@@ -30,7 +31,7 @@ pub enum Sym {
 pub struct Ab {
     /// `Keyword`, `Casting`, `Spell`, `Triggered`, ... (the release's ability kinds).
     pub kind: String,
-    /// The ability's `args`, kept only for `Keyword`, `Casting` and `Spell` (else `Null`).
+    /// The ability's `args`, kept for the kinds a template reads (else `Null`).
     pub value: Value,
 }
 
@@ -151,7 +152,8 @@ fn ability(a: &Value) -> Option<Ab> {
                 value: kw.clone(),
             })
         }
-        "Keyword" | "Casting" | "Spell" | "Activated" | "Triggered" | "Mechanic" => Some(Ab {
+        "Keyword" | "Casting" | "Spell" | "Activated" | "Triggered" | "Mechanic"
+        | "Replacement" | "Static" => Some(Ab {
             kind: kind.into(),
             value: args.clone(),
         }),
@@ -251,6 +253,11 @@ impl Corpus {
             Ok(Some(l)) => RealBook::of(&[&l]).is_ok(),
             _ => false,
         }
+    }
+
+    /// The card lowered alone, for a matcher that picks by IR (`real`); `None` when it does not lower.
+    pub fn lowered(&self, oracle_id: &str) -> Option<Lowered> {
+        self.index.lower_one(oracle_id).ok().flatten()
     }
 
     /// The first face in Oracle-id order that `want` accepts and that is supported.
