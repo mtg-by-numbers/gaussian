@@ -91,6 +91,7 @@ files! {
     class_sources = "class_sources.rs",
     combat_band = "combat_band.rs",
     combat_checks = "combat_checks.rs",
+    combat_enlist = "combat_enlist.rs",
     combat_exclude = "combat_exclude.rs",
     combat_frames = "combat_frames.rs",
     combat_list_once = "combat_list_once.rs",

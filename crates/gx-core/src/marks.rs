@@ -168,6 +168,11 @@ pub mod link {
     /// when paid at declaration close, and rolled back on an unpayable attack
     /// tax (CR 508.1j). Per-turn.
     pub const EXERT_ATTACK: u16 = 0x7E0A;
+    /// Id on a creature tapped to enlist (CR 702.154a): the value is the
+    /// enlisting attacker's tag (`trigger::link::tag`). Written at the pick,
+    /// cleared when the declaration closes and pends the keyword trigger, and
+    /// rolled back on an unpayable attack tax (CR 508.1j). Per-turn.
+    pub const ENLISTED_BY: u16 = 0x7E0D;
     /// Per-turn (source, recipient) damage pair (CR 120.3, 603.10a): owner is
     /// the permanent source's `ObjRef`, value is the recipient's 16-bit tag
     /// (`trigger::link::tag`), written with `LINK_BY_VALUE` in `damage_results`
@@ -446,6 +451,7 @@ pub mod link {
         (ACT_COUNT + 7, "ACT_COUNT_7"),
         (ATTACKED_SEATS, "ATTACKED_SEATS"),
         (EXERT_ATTACK, "EXERT_ATTACK"),
+        (ENLISTED_BY, "ENLISTED_BY"),
         (DAMAGE_PAIR, "DAMAGE_PAIR"),
         (DAMAGE_SEAT_ANY, "DAMAGE_SEAT_ANY"),
         (MODES_GAME, "MODES_GAME"),
@@ -481,6 +487,7 @@ pub mod link {
         CARD,
         (PREPARED_COPY, PREPARED_COPY),
         (DAMAGE_PAIR, DAMAGE_PAIR),
+        (ENLISTED_BY, ENLISTED_BY),
         (CONVOKED, CONVOKED),
         (ONCE_TAKEN, ONCE_TAKEN_LAST),
         (RESOLVED, RESOLVED + ONCE_TAKEN_N as u16 - 1),
@@ -615,6 +622,9 @@ pub mod routine {
     pub const EXALTED_PUMP: u16 = 0x7F34;
     /// Flanking debuff (CR 702.25a).
     pub const FLANKING_DEBUFF: u16 = 0x7F35;
+    /// Enlist pump (CR 702.154a): `stack_source` is the attacker, the event
+    /// group's one member the tapped creature whose power is X.
+    pub const ENLIST_PUMP: u16 = 0x7F4C;
     /// Decayed's attack trigger (CR 702.147a): `stack_source` is the attacker;
     /// resolving it makes the delayed end-of-combat sacrifice.
     pub const DECAYED_ATTACK: u16 = 0x7F43;
@@ -700,6 +710,7 @@ pub mod routine {
         (RING_EOC_SAC, RING_EOC_SAC, "RING_EOC_SAC"),
         (EXALTED_PUMP, EXALTED_PUMP, "EXALTED_PUMP"),
         (FLANKING_DEBUFF, FLANKING_DEBUFF, "FLANKING_DEBUFF"),
+        (ENLIST_PUMP, ENLIST_PUMP, "ENLIST_PUMP"),
         (DECAYED_ATTACK, DECAYED_ATTACK, "DECAYED_ATTACK"),
         (UNEARTH_EXILE, UNEARTH_EXILE, "UNEARTH_EXILE"),
         (RAD_MILL, RAD_MILL, "RAD_MILL"),

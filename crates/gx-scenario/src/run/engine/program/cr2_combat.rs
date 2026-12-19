@@ -292,7 +292,8 @@ pub(super) fn row(
             | CheckKind::GoadedBySource
             | CheckKind::BlockExtra
             | CheckKind::MinBlockers
-            | CheckKind::MayExert => false,
+            | CheckKind::MayExert
+            | CheckKind::MayEnlist => false,
             CheckKind::None => true,
         };
         if drop {

@@ -62,6 +62,7 @@ pub mod count;
 pub mod damage;
 pub mod declared;
 pub(crate) mod defended;
+mod enlist;
 mod exclude;
 mod exert;
 mod pay;

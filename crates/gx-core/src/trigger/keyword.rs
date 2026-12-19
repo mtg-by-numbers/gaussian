@@ -43,8 +43,8 @@ mod combat;
 mod instances;
 pub(crate) use instances::flanking as flanking_instances;
 mod pt_mod;
-pub use combat::{decayed_attacks, exalted_attacks_alone, pend_flanking};
-pub(crate) use pt_mod::resolve as resolve_pt_mod;
+pub use combat::{decayed_attacks, exalted_attacks_alone, pend_enlist, pend_flanking};
+pub(crate) use pt_mod::{resolve as resolve_pt_mod, resolve_enlist};
 mod l6_kw;
 mod part_filter;
 mod ward_life;
@@ -58,6 +58,10 @@ pub use crate::marks::routine::EXALTED_PUMP;
 /// `stack_source` holds the blocking creature's `ObjRef`. From the engine mark
 /// registry.
 pub use crate::marks::routine::FLANKING_DEBUFF;
+
+/// Enlist trigger ability code (CR 702.154a): `stack_source` holds the
+/// enlisting attacker's `ObjRef`, the event group's member the tapped creature.
+pub use crate::marks::routine::ENLIST_PUMP;
 
 /// Decayed trigger ability code (CR 702.147a): `stack_source` holds the
 /// attacking creature's `ObjRef`. From the engine mark registry.
@@ -105,7 +109,10 @@ pub const fn ward_life_n(ability: u16) -> u8 {
 /// Whether `ability` is one of this module's keyword triggered ability codes.
 #[inline]
 pub const fn is_keyword_trigger(ability: u16) -> bool {
-    matches!(ability, EXALTED_PUMP | FLANKING_DEBUFF | DECAYED_ATTACK) || is_ward(ability)
+    matches!(
+        ability,
+        EXALTED_PUMP | FLANKING_DEBUFF | DECAYED_ATTACK | ENLIST_PUMP
+    ) || is_ward(ability)
 }
 
 /// Bit 7 of a ward code's low byte: the cost is an index into

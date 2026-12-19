@@ -172,9 +172,20 @@ pub const fn topic_of(kind: FrameKind, pc: u16, ckind: u8) -> Topic {
         }
         FrameKind::Activate if pc == super::activate::stage::MANA => Topic::Mana,
         FrameKind::Activate if pc == super::activate::stage::COSTS => Topic::Permanent,
-        FrameKind::DeclareAttackers if pc == super::combat::attack::pc::MANA => Topic::Mana,
-        FrameKind::DeclareAttackers if pc == super::combat::attack::pc::EXERT => Topic::YesNo,
+        FrameKind::DeclareAttackers => attack_topic(pc),
         FrameKind::DeclareBlockers if pc == super::combat::block::pc::MANA => Topic::Mana,
+        _ => Topic::Plain,
+    }
+}
+
+/// The topic of a `DeclareAttackers` frame at stage `pc`: the cost mana window
+/// (CR 508.1i), the exert yes or no (CR 508.1g), the enlist pick (CR 702.154a).
+const fn attack_topic(pc: u16) -> Topic {
+    use super::combat::attack::pc as at;
+    match pc {
+        at::MANA => Topic::Mana,
+        at::EXERT => Topic::YesNo,
+        at::ENLIST => Topic::Permanent,
         _ => Topic::Plain,
     }
 }
