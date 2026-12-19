@@ -137,7 +137,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PhyrexianLifeCostsOne,
         &["107.4f"],
-        &["a-hybrid-option-the-rest-cannot-pay-is-not-offered"],
+        &[
+            "a-hybrid-option-the-rest-cannot-pay-is-not-offered",
+            "a-real-granted-encore-pays-the-cards-phyrexian-symbol-with-life",
+        ],
     ),
     (
         M::TokenIsACard,

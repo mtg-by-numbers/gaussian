@@ -34,9 +34,17 @@ pub fn with_source_cost<'p>(
     if !has_source_cost(&ab) {
         return ab;
     }
+    // Engine points (CR 712.6a, 719.2): the cost is read from the other face.
+    let other = gx_state::mutant::on("source-cost-reads-back-face")
+        || gx_state::mutant::on("source-cost-reads-prototype");
+    let face = face.map(|(c, f)| (c, f | u8::from(other)));
     if let Some(s) = face.and_then(|(card, f)| prog.spell(card, f)) {
         for (p, add) in ab.cost.iter_mut().zip(s.cost) {
             *p = p.saturating_add(add);
+        }
+        // Engine point (CR 107.3g): each {X} of the source's cost counts as 2.
+        if gx_state::mutant::on("source-cost-x-counts-two") {
+            ab.cost[7] = ab.cost[7].saturating_add(s.x.saturating_mul(2));
         }
     }
     ab

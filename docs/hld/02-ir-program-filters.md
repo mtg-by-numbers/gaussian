@@ -494,10 +494,13 @@ life amount that is not a constant still refuse.
 object's mana cost refuses `CostPart::ManaCostOf`. Encore whose cost is not
 plain mana is `Keyword::EncoreCost(Box<Cost>)` (CR 702.141a), beside
 `Keyword::Encore(ManaCost)` for printed encore; a static that grants it lowers
-to `Change::GrantAbility`. Until the engine pays a source's mana cost and lists
-granted graveyard abilities (#6278), the compile refuses the cost part by name
-(`engine:cost part mana cost of`), a printed `EncoreCost` as
-`engine:encore cost` and a granted one as `engine:granted ability kind`.
+to `Change::GrantAbility`. A granted one compiles (`mech::encore::granted`) to
+encore's row with zone `GRAVEYARD | GRANTED` (`gx_compile::cycling`), so the
+granting card works no graveyard ability itself, and the cost legs
+`MANA_COST_OF_SOURCE` then the self-exile, so the source's mana cost is read
+while the card is still in the graveyard (05 "Total cost"). The cost part
+elsewhere still refuses by name (`engine:cost part mana cost of`), and a printed
+`EncoreCost` as `engine:encore cost`.
 
 **Triggered abilities.** The IR's
 `Ability::Triggered` holds a `TriggerEvent` (a zone change with optional
