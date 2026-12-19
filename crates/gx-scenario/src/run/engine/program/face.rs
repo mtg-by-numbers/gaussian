@@ -11,7 +11,6 @@ use gx_view::chars::ch_flag;
 
 const CREATURE: u16 = gx_compile::layout::types::CREATURE;
 const PLANESWALKER: u16 = gx_compile::layout::types::PLANESWALKER;
-const LEGENDARY: u8 = 1 << 1;
 
 /// Colour mask from coloured mana symbols in `cost` (CR 202.2).
 pub(in crate::run::engine) fn pips_colours(cost: &Pips) -> u8 {
@@ -71,7 +70,6 @@ pub(in crate::run::engine) fn mutate(
         Mutation::LandwalkIgnored => {
             face.landwalk = 0;
         }
-        Mutation::NoLegendRule => face.supertypes &= !LEGENDARY,
         Mutation::NoLoyaltyCheck => face.types &= !PLANESWALKER,
         Mutation::ToughnessFloor => face.toughness = face.toughness.max(1),
         Mutation::NoncreaturesAttack => face.types |= CREATURE,

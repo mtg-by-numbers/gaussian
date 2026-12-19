@@ -104,10 +104,12 @@ pub fn seat_bits(f: &Facts<'_>, seat: usize) -> u8 {
     if s.life <= 0 {
         b |= 1 << SeatCheck::Life as u8;
     }
-    if s.flags & DREW_EMPTY != 0 {
+    // Engine point (CR 704.5b): a seat that drew from an empty library does not lose.
+    if s.flags & DREW_EMPTY != 0 && !gx_state::mutant::on("drew-empty-seat-survives") {
         b |= 1 << SeatCheck::DrewEmpty as u8;
     }
-    if s.poison >= POISON_LOSS {
+    // Engine point (CR 704.5c): wrong, a player loses at eleven poison counters.
+    if s.poison >= POISON_LOSS + u16::from(gx_state::mutant::on("poison-loses-at-eleven")) {
         b |= 1 << SeatCheck::Poison as u8;
     }
     let row = 2 * f.n;

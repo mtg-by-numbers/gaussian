@@ -24,23 +24,15 @@ group! {
     SbaSkipped,
     /// One state-based action per check, not all of them at once (CR 704.3).
     SbaOneAtATime,
-    /// Lethal damage is ignored (CR 704.5g).
-    LethalIgnored,
-    /// Deathtouch damage is ignored (CR 704.5h).
-    DeathtouchIgnored,
     /// The deathtouch mark is not consumed by the check that reads it: it
     /// stays while damage stays (CR 704.5h, 702.2b).
     DeathtouchSticks,
     /// A creature's toughness reads at least 1 (CR 704.5f).
     ToughnessFloor,
-    /// No card is legendary: the legend rule is skipped (CR 704.5j).
-    NoLegendRule,
     /// No card is a planeswalker: 0 loyalty is ignored (CR 704.5i).
     NoLoyaltyCheck,
     /// A token outside the battlefield stays (CR 704.5d).
     TokensStay,
-    /// -1/-1 counters are a kind the checks do not read (CR 704.5q).
-    CountersKept,
     /// A cast pays nothing: the pool is given back (CR 601.2h).
     FreeCast,
     /// The untap step gives priority (CR 502.4, 500.3).
@@ -96,14 +88,10 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BatchSplit, &["603.10a"]),
     (M::SbaSkipped, &["704.5a", "119.6"]),
     (M::SbaOneAtATime, &["704.3"]),
-    (M::LethalIgnored, &["704.5g"]),
-    (M::DeathtouchIgnored, &["704.5h"]),
     (M::DeathtouchSticks, &["702.12a"]),
     (M::ToughnessFloor, &["704.5f"]),
-    (M::NoLegendRule, &["704.5j"]),
     (M::NoLoyaltyCheck, &["704.5i"]),
     (M::TokensStay, &["704.5d", "111.7"]),
-    (M::CountersKept, &["704.5q"]),
     (M::FreeCast, &["601.2h"]),
     (M::PriorityInUntap, &["502.4", "500.3"]),
     (M::PriorityInCleanup, &["514.3"]),
@@ -289,8 +277,6 @@ impl<G: Layout> Game<G> {
                 }
                 return h;
             }
-            Mutation::LethalIgnored => (true, 0),
-            Mutation::DeathtouchIgnored => (false, status::DEATHTOUCHED),
             Mutation::DeathtouchSticks => {
                 // The check's clear is not staged: marks seen before the verb
                 // are put back after it, where damage is still marked.

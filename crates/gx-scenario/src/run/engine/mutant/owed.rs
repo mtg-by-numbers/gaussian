@@ -1,8 +1,7 @@
 //! `gx-scenario::run::engine::mutant::owed`: mutations for rules that were
 //! built before they had scenarios (scen-owed, gx-5ce0): casting and
-//! resolving (601.2a, 608.3), the combat steps (508.8, 510.3), seat checks
-//! (704.5b, 704.5c), damage results (120.3, 608.2h), attachments (701.3d)
-//! and the keywords the card table drops. The deck-check ones (903.5a to
+//! resolving (601.2a, 608.3), the combat steps (508.8, 510.3), damage
+//! results (120.3, 608.2h), attachments (701.3d) and the keywords the card table drops. The deck-check ones (903.5a to
 //! 903.5c) live in `deck`, the equip one (701.3c) in `program`. Each breaks
 //! the store around one action, outside `emit`: a fixture, never a game.
 
@@ -12,7 +11,7 @@ use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::event::facet;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, DREW_EMPTY, Pos, status};
+use gx_state::zone::{self, Pos, status};
 use gx_view::ce::part::{Program, attach};
 use gx_view::chars::kw;
 
@@ -26,10 +25,6 @@ group! {
     DamageStepWithoutPriority,
     /// No attackers declared skips nothing: the turn goes on to the damage step (CR 508.8).
     NoAttackersNoSkip,
-    /// State-based actions never see a seat that drew from an empty library (CR 704.5b).
-    DrewEmptyIgnored,
-    /// State-based actions never see ten or more poison counters (CR 704.5c).
-    PoisonIgnored,
     /// Damage dealt by an op changes no life total, damage or counter (CR 120.3, 120.3a, 120.3c, 120.3e).
     DamageResultsDropped,
     /// Damage from a source that left its zone is not dealt (CR 608.2h).
@@ -73,8 +68,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PermanentSpellLost, &["608.3", "110.4b", "110.4"]),
     (M::DamageStepWithoutPriority, &["510.3"]),
     (M::NoAttackersNoSkip, &["508.8"]),
-    (M::DrewEmptyIgnored, &["704.5b"]),
-    (M::PoisonIgnored, &["704.5c"]),
     (M::DamageResultsDropped, &["120.3", "120.3a", "120.3c", "120.3e"]),
     (M::UnattachedLeaves, &["701.3d"]),
     (M::NoFlash, &["702.8a"]),
@@ -134,8 +127,6 @@ const END_COMBAT: u8 = 8;
 pub(super) struct Owed {
     /// The action's op and its first register, when it was an `op`.
     op: Option<(Opcode, u32)>,
-    /// (seat, poison) hidden from a decision verb.
-    seats: Vec<(usize, u32)>,
 }
 
 impl Mutation {
@@ -165,43 +156,15 @@ impl Mutation {
 }
 
 impl<G: Layout> Game<G> {
-    /// Hides from a decision verb the poison counters the mutation ignores
-    /// (704.5c), and notes an `op`'s code.
+    /// Notes an `op`'s code.
     pub(super) fn owed_before(&mut self, code: Option<Opcode>, regs: &[u32; 8]) -> Owed {
-        let mut o = Owed {
+        Owed {
             op: code.map(|c| (c, regs[0])),
-            seats: Vec::new(),
-        };
-        if code.is_some() || self.mutation != Mutation::PoisonIgnored {
-            return o;
         }
-        for si in 0..self.seats as usize {
-            let Some(s) = self.g.regions().seats.get_mut(si) else {
-                continue;
-            };
-            let p = u32::from(s.poison);
-            if p < 10 {
-                continue;
-            }
-            s.poison = 0;
-            o.seats.push((si, p));
-            self.touched(None, Some(si), facet::SEAT_COUNTERS);
-        }
-        o
     }
 
-    /// Restores what [`Game::owed_before`] hid, then breaks the store after
-    /// the action as the owed mutation says.
+    /// Breaks the store after the action as the owed mutation says.
     pub(super) fn owed_after(&mut self, b: &Before) -> Result<(), Refusal> {
-        for &(si, p) in &b.owed.seats {
-            if let Some(s) = self.g.regions().seats.get_mut(si) {
-                s.poison = s.poison.saturating_add(p as _);
-            }
-            self.touched(None, Some(si), facet::SEAT_COUNTERS);
-        }
-        if self.mutation == Mutation::DrewEmptyIgnored {
-            self.forget_empty_draws();
-        }
         let cursor = self.g.regions().turn_plan.cursor;
         let to = match self.mutation {
             Mutation::DamageStepWithoutPriority if b.decided && cursor == DAMAGE => END_COMBAT,
@@ -241,20 +204,6 @@ impl<G: Layout> Game<G> {
             _ => {}
         }
         Ok(())
-    }
-
-    /// No seat keeps the drew-from-empty mark past an action (704.5b broken).
-    fn forget_empty_draws(&mut self) {
-        for si in 0..self.seats as usize {
-            let marked = self.g.regions().seats.get_mut(si).is_some_and(|s| {
-                let m = s.flags & DREW_EMPTY != 0;
-                s.flags &= !DREW_EMPTY;
-                m
-            });
-            if marked {
-                self.touched(None, Some(si), facet::SEAT_STATUS);
-            }
-        }
     }
 
     /// Puts back the life totals and, with `objects`, the damage, counters
