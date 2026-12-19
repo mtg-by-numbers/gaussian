@@ -52,7 +52,7 @@ use super::super::{Exec, ExecError, SEAT_LIMIT, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
     EXERT_LINK, OBJ_CONNIVED, OBJ_CREWED, OBJ_EXERT, OBJ_MONSTROUS, OBJ_PREPARED, OBJ_RENOWNED,
-    OBJ_SKIP_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP, SKIP_UNTAP_BIT,
+    OBJ_SADDLED, OBJ_SKIP_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP, SKIP_UNTAP_BIT,
 };
 
 /// The `Act` cause a `DESIGNATE obj, id, seat` stages, for the ids that name one.
@@ -138,11 +138,11 @@ impl Exec<'_> {
                     if let Some(c) = obj_act_cause(id as u8).filter(|_| op == Opcode::Designate) {
                         return self.stage_obj_act(g, x, v, c, pc);
                     }
-                    if id as u8 == OBJ_MONSTROUS || id as u8 == OBJ_RENOWNED {
-                        let des = if id as u8 == OBJ_MONSTROUS {
-                            designation::MONSTROUS
-                        } else {
-                            designation::RENOWNED
+                    if matches!(id as u8, OBJ_MONSTROUS | OBJ_RENOWNED | OBJ_SADDLED) {
+                        let des = match id as u8 {
+                            OBJ_MONSTROUS => designation::MONSTROUS,
+                            OBJ_RENOWNED => designation::RENOWNED,
+                            _ => designation::SADDLED,
                         };
                         return self.flag_designation(g, x, des, op == Opcode::Designate, pc);
                     }

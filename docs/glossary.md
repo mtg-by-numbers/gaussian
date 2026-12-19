@@ -312,7 +312,7 @@ flowchart LR
 | **`cast_cand`** | The view that holds each seat's listing memo: castable and activatable candidates, zone permissions included. | | [05](hld/05-cast-resolve.md) |
 | **seat view** | The `seat_view` view: what one seat may know, with hidden information removed or abstracted. | the state blob; a UI | [12](hld/12-state-blob.md) |
 | **encoder** | Turns a seat view into fixed-layout rows of numbers. | a serializer | [12](hld/12-state-blob.md) |
-| **verify** | A build feature that recomputes `derived` from scratch after each transition and fails on any difference. | a test | [14](hld/14-speed-alloc.md) |
+| **verify** | A planned build feature (not built: `gx-core`'s `verify.rs` is a stub and no Cargo feature exists) that would recompute `derived` from scratch after each transition and fail on any difference. | a test | [14](hld/14-speed-alloc.md) |
 
 | **plane** | One 64-cell histogram of a seat's `mana_potential`, holding the units of one key (restriction class and attributes). | | [05](hld/05-cast-resolve.md) |
 | **can't-have mask** | A 16-byte `Scratch` set per object in the re-derive set of the abilities it can't have or gain (CR 113.11), built and tested in layer 6 of one walk and never committed. | | [06](hld/06-layers.md) |

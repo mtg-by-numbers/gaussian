@@ -87,6 +87,34 @@ class Run(unittest.TestCase):
         self.assertEqual(len(argvs), 3)
         self.assertTrue(run.empty(doc))
 
+    def test_the_stage_pairs_two_different_arms(self):
+        # Health recheck 12-19 (#6222): `search-tree-100-settle` against `search-tree-100` was the default
+        # against itself from D26 (12-05) on, and the job still reported success.
+        st = stage()
+        self.assertFalse(run.same_arm(st["arm"], st["champion"]), (st["arm"], st["champion"]))
+
+    def test_one_arm_under_two_names_is_refused(self):
+        self.assertTrue(run.same_arm("search-tree-100-settle", "search-tree-100"))
+        self.assertTrue(run.same_arm("search-tree-100-hbot-settle", "search-tree-100"))
+        self.assertFalse(run.same_arm("search-tree-100-nosettle", "search-tree-100"))
+        self.assertFalse(run.same_arm("search-tree-100-heuristic", "search-tree-100"))
+        self.assertFalse(run.same_arm("hbot", "search-tree-100"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "stage.toml")
+            with open(path, "w") as f:
+                f.write('stage = "x"\narm = "search-tree-100-settle"\nchampion = "search-tree-100"\n')
+            with redirect_stdout(io.StringIO()) as out:
+                code = run.main(["--bin", tmp, "--commit", "x", "--out", os.path.join(tmp, "o.json"), "--stage", path])
+        self.assertEqual(code, 2)
+        self.assertIn("refused", out.getvalue())
+
+    def test_the_default_words_are_the_arm_parser_s(self):
+        src = os.path.join(HERE, "..", "..", "crates", "gx-run", "src", "pair", "search_arm.rs")
+        with open(src, encoding="utf-8") as f:
+            text = " ".join(f.read().split())
+        self.assertIn("`-settle` and `-hbot` stay accepted as the defaults", text)
+        self.assertEqual(run.DEFAULT_WORDS, ("settle", "hbot"))
+
     def test_empty_reads_the_three_parts(self):
         blank = {"pair_hbot": None, "pair_champion": None, "screen": {"positions": 0}}
         self.assertTrue(run.empty(blank))

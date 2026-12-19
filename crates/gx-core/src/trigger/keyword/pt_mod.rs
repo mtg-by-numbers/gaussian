@@ -14,7 +14,8 @@ use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, status};
 use gx_view::ce::part::layer;
-use gx_view::derive::Source;
+use gx_view::chars;
+use gx_view::derive::{Buffer, Source};
 
 use super::super::TrigError;
 use crate::exec::Exec;
@@ -48,6 +49,63 @@ pub(crate) fn resolve<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     else {
         return Ok(());
     };
+    add_pt::<J, L, G>(g, d, log, (source, ctl, target), (dp, dt))
+}
+
+/// Resolves an enlist trigger (CR 702.154a): one `CeAdd` of `+X/+0` until end
+/// of turn (layer 7c) scoped to `stack_source`, the attacker, if it is still
+/// on the battlefield. X is the power the group's member, the creature tapped
+/// for enlist, has now (CR 608.2h). A member that has left the battlefield
+/// gives no X yet: its last-known power is not read (CR 608.2h deviation).
+pub(crate) fn resolve_enlist<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    si: usize,
+) -> Result<(), TrigError>
+where
+    G::Derived: Buffer,
+{
+    let (source, ctl) = match g.regions().slots.get(si) {
+        Some(s) => (s.stack_source, s.controller()),
+        None => return Ok(()),
+    };
+    let at = {
+        let r = g.regions();
+        ability_group(r.slots, r.choices, si).map(|(at, _)| at)
+    };
+    let Some(member) = at
+        .and_then(stack_word::run)
+        .and_then(|(first, _)| Exec::group_member_at(g, first))
+    else {
+        return Ok(());
+    };
+    let x = {
+        let r = g.regions();
+        let bf = zone::battlefield(r.n);
+        store::resolve(r.slots, member)
+            .filter(|&ti| {
+                r.slots
+                    .get(usize::from(ti))
+                    .is_some_and(|s| s.zone == bf && s.status & status::PHASED_OUT == 0)
+            })
+            .and_then(|ti| chars::power(&d.view(), usize::from(ti)))
+    };
+    match x {
+        Some(x) => add_pt::<J, L, G>(g, d, log, (source, ctl, source), (x, 0)),
+        None => Ok(()),
+    }
+}
+
+/// Emits the `CeAdd` of `(dp, dt)` on `target` for `(source, ctl, target)`
+/// when `target` is on the battlefield.
+fn add_pt<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    (source, ctl, target): (u32, u8, u32),
+    (dp, dt): (i16, i16),
+) -> Result<(), TrigError> {
     let on_bf = {
         let r = g.regions();
         let bf = zone::battlefield(r.n);

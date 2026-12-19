@@ -131,7 +131,7 @@ not listed here does not exist.
 | | `cost` | cost totals and payment order (CR 601.2f to h, 118) | `op`, `check` |
 | | `target` | target legality and rechecks (CR 115, 608.2b) | `check` |
 | | `legal` | the legal list at a decision | `decision` |
-| | `verify` | full recompute and compare (feature) | `check` |
+| | `verify` | full recompute and compare (planned feature; not built) | `check` |
 | `gx-view` | `chars` | CR 613 characteristics and signatures | `view` |
 | | `ce` | the continuous effect set, dependencies (CR 611, 613.8) | `view` |
 | | `trig_index`, `repl_index` | kind-mask buckets for triggers and replacements | `index` |

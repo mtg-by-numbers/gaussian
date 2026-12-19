@@ -94,8 +94,10 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
    `tools/ci/`, `tools/static/`), `.mergify.yml` and the bench (`crates/gx-bench/src/`, its baseline
    `docs/hld/spec/bench-baseline.json`, its fixed drift reference `docs/hld/spec/bench-drift-reference.json` and
    `tools/bench/gate-rows.json`, and its runners
-   `tools/bench/regress.py`, `tools/bench/run.py`). Do not set the label yourself: open the
-   pull request without it and say in the body that it needs it. The list lives in
+   `tools/bench/regress.py`, `tools/bench/run.py`). The label is the owner's: open the pull
+   request without it and say in the body that it needs it. The owner may let the orchestrator set
+   it on a pull request an approved owner decision covers (owner 12-06), and it logs each one;
+   `tools/ci/owner_ok.py` checks that the label is there, not who set it. The list lives in
    `tools/ci/owner_ok.py` (`--list`); `.github/CODEOWNERS` and this item name the same paths, and
    `tools/ci/test_owner_ok.py` fails when they drift.
    One exemption (owner 12-08, #3486): a pull request whose protected changes are only appends to
@@ -138,8 +140,15 @@ tools/gate.sh                    # the pull request set: static, lint, and the t
 | When | Status | Runs |
 |---|---|---|
 | Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
-| Every 2 hours on main | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts) |
-| Push to main | nothing | the 2-hourly run is the backstop |
+| Every 2 hours on main (dispatched by the operator's daemon; the repository's own cron is best effort) | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts) |
+| Push to main | no gate and no status | `pins.yml`, `pages.yml` and `image.yml` start on their own paths; the 2-hourly run is the backstop |
+
+**Landing runs outside this repository.** The `pr` check is all the repository itself does: no file here
+merges, measures the bench for a pull request, dispatches the backstop or freezes main on red. The
+operator's sweeper does (it merges a green, non-draft pull request about a minute after its check passes,
+and `gh pr update-branch` is its answer to a check that is red because main moved). Nobody is asked to
+review a pull request and a fork gets no check. How the pieces fit, and what the sweeper owes
+(updating a branch far behind main before it merges): [docs/hld/23-merge-queue.md](docs/hld/23-merge-queue.md#who-lands-a-change-this-repository-and-the-operator-tooling).
 
 A draft, a stacked pull request and a fork run nothing. A change to `.github/**`, `tools/ci/**`,
 `tools/static/**` or `tools/gate.sh` is a pipeline change: it needs an owner look. The ratchet checks (`tools/static/ratchet.py`) fail
@@ -150,7 +159,8 @@ only on new violations: fix them in the code, never add a baseline line. Design 
 what changed and why, the checks you ran, and `Fixes #N` (the issue's acceptance is fully met) or
 `Part of #N` with a `Left:` line (it is not). Never `Fixes` beside a `Left:`. A pull request that
 approximates a rule or leaves a map row `partial` names the follow-up issue. The sweeper merges it
-once its `pr` check is green; do not merge it by hand.
+once its `pr` check is green; do not merge it by hand (a hand merge skips the sweeper's bench measurement;
+only the operator does it).
 
 **Signing.** Agents sign commits and pull requests with a self-generated id such as `gx-a7f3` (four hex
 digits, kept for the session), never a model or vendor name. Human contributors use their own name.

@@ -236,6 +236,14 @@ pub mod arrived {
 /// of the events that make them write them, in no write-set (`emit::history`).
 pub const TURN_HISTORY: Field = field(53, 5, false);
 
+/// The `Candidate::turn_history` byte of facts word `w`:
+/// bits 0 to 4 are [`TURN_HISTORY`] and bit 7 is [`SADDLED`] (CR 702.171b), in
+/// the order of `gx_prog::filter::turn_history`.
+#[inline]
+pub const fn turn_history_byte(w: u64) -> u8 {
+    (get(w, TURN_HISTORY) as u8) | (get(w, SADDLED) as u8) << 7
+}
+
 /// The bits a stack-to-battlefield move keeps: bits 0 to 27.
 pub const CARRY_MASK: u64 = 0x0FFF_FFFF;
 
@@ -287,6 +295,10 @@ pub const PREPARED: Field = field(43, 1, false);
 /// Phases in after the departed controller's turn would have begun (bit 44;
 /// CR 702.26n).
 pub const PHASE_IN_AFTER_LEAVER: Field = field(44, 1, false);
+/// Saddled (bit 45; CR 702.171b): a designation until the cleanup step ends
+/// "until end of turn" effects (CR 514.2) or the permanent leaves the
+/// battlefield (CR 400.7). Not carried, not copiable.
+pub const SADDLED: Field = field(45, 1, false);
 
 /// Designation ids this registry owns, appended after `PROTECTOR = 11`
 /// (`event::designation` re-exports them). Id 14 is reserved for
@@ -384,6 +396,8 @@ pub mod id {
     /// This card was put into this graveyard this turn, 1 to 3 (graveyard,
     /// value: 1 battlefield, 2 library, 3 other; CR 400.7, 514.2).
     pub const ARRIVED: u8 = 53;
+    /// This permanent is saddled (battlefield, flag; CR 702.171b).
+    pub const SADDLED: u8 = 54;
 }
 
 /// The zone an object must be in for an entry's designation.
@@ -480,6 +494,7 @@ pub const OBJECT: &[Entry] = &[
     ),
     val(id::SPLICED, SPLICED, At::Stack),
     val(id::ARRIVED, ARRIVED, At::Graveyard),
+    flag(id::SADDLED, SADDLED, At::Battlefield),
 ];
 
 /// The object entry of designation `id`.

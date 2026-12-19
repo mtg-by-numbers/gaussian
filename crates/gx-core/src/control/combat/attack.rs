@@ -62,6 +62,8 @@ pub mod pc {
     pub const EXERT: u16 = 7;
     /// Announce the bands (CR 508.1e).
     pub const BAND: u16 = 8;
+    /// Choose the creature each enlist attacker taps (CR 702.154a).
+    pub const ENLIST: u16 = 9;
 }
 
 /// Bits of `FrameAttackers.flags`.
@@ -162,6 +164,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             super::attack_tap::tap(cx, f.at)?;
         }
         pc::EXERT => return super::exert::run(cx, f),
+        pc::ENLIST => return super::enlist::run(cx, f),
         pc::BAND => return super::band::run(cx, f),
         pc::TOTAL => total_cost(cx, f)?,
         pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
@@ -213,6 +216,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if f.pc == pc::EXERT {
         super::exert::enumerate(sink);
         return Ok(());
+    }
+    if f.pc == pc::ENLIST {
+        return super::enlist::enumerate(cx, f, sink);
     }
     if f.pc == pc::BAND {
         return super::band::enumerate(cx, f, sink);
@@ -430,18 +436,6 @@ pub(super) fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     super::rule::may_attack(cx, u, seat, unless) && super::attack_ext::extra(cx, u, seat)
 }
 
-/// Engine points (CR 806.2b, 903.2): attack left (only the next seat is
-/// attacked); a range of influence of one (only the seats beside the attacker).
-#[inline(always)]
-fn wrong_range(from: u8, s: u8, n: usize) -> bool {
-    let (from, s, n) = (usize::from(from), usize::from(s), n.max(1));
-    let left = (from + 1) % n == s;
-    (gx_state::mutant::on("ffa-attacks-left-only") && !left)
-        || (gx_state::mutant::on("commander-range-of-influence-one")
-            && !left
-            && (s + 1) % n != from)
-}
-
 /// Pushes `slot`'s `ATTACK` codes: each live opponent, then each planeswalker
 /// an opponent controls, in slot order (CR 508.1b).
 pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -459,7 +453,7 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let ok = |t: u32| pref.as_ref().is_none_or(|p| p.allows(t));
     for s in 0..n as u8 {
         if s == scan.seat
-            || wrong_range(scan.seat, s, n)
+            || super::attack_ext::wrong_range(scan.seat, s, n)
             || live & (1 << s) == 0
             || !ok(s as u32)
             || !scan.active.may_attack(cx, u, checks::Defending::Player(s))
@@ -583,6 +577,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if f.pc == pc::EXERT {
         return super::exert::resume(cx, f, action);
+    }
+    if f.pc == pc::ENLIST {
+        return super::enlist::resume(cx, f, action);
     }
     if f.pc == pc::BAND {
         return super::band::resume(cx, f, action);
@@ -716,6 +713,7 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let attackers = k;
     if cx.env.derive.prog.has_combat_checks() {
         super::exert::apply_and_pend(cx, seat, &mut k)?;
+        super::enlist::pend_all(cx, seat)?;
     }
     if !per_attacker_mutant() {
         let env = &mut *cx.env;

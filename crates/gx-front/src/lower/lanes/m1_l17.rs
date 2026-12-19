@@ -442,6 +442,7 @@ fn has_full_party_test(v: &Value) -> bool {
 /// test inside an ability that holds it for the controller (CR 726.2, 702.179e,
 /// 700.8c, 700.11).
 fn exempt(a: &Value, k: &str) -> bool {
+    super::dungeon::exempt_completed(a, k) ||
     (matches!(k, "Condition::PlayerState" | "PlayerState::FullParty") && has_full_party_test(a))
         ||
     (matches!(k, "Condition::PlayerState" | "PlayerState::Monarch") && has_monarch_test(a))
@@ -483,6 +484,9 @@ pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
                 Cmp::Ge,
                 Num::Fixed(1),
             ))
+        } else if super::dungeon::is_completed_you(a) {
+            // CR 309.7: at least one dungeon completed.
+            Ok(super::dungeon::completed_cond())
         } else if is_full_party_you(a) {
             // CR 700.8c: a full party is four.
             Ok(Cond::Compare(
