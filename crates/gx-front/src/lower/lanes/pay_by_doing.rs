@@ -557,6 +557,7 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
         },
         None => None,
     };
+    let since = crate::fields::mark();
     let res = if forced {
         instructions(&inner)
     } else if let Some(who) = decider {
@@ -580,7 +581,27 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
         }
         Ok(e)
     });
+    credit((res.is_ok(), since, beside), &p, dropped, (&inner, &then));
     Some((2, res))
+}
+
+/// #3536: once the pair lowered (`ok`, since `since`), its action and the steps
+/// after it lowered as their marked copies: `inner` starts with the actions
+/// done, and the steps lowered are the rest of `inner`, or `then` when they run
+/// beside the "may" (`beside`). Each is credited where the lowering read it.
+fn credit(
+    (ok, since, beside): (bool, crate::fields::Mark, bool),
+    p: &Plan<'_>,
+    dropped: bool,
+    (inner, then): (&[Value], &[Value]),
+) {
+    if !ok || !crate::fields::is_armed() {
+        return;
+    }
+    let acts: Vec<&Value> = p.action.iter().filter(|i| !(dropped && holds(i, "Attach"))).collect();
+    let steps = if beside { then } else { inner.get(acts.len()..).unwrap_or(&[]) };
+    let pairs = acts.into_iter().zip(inner).chain(p.then.iter().zip(steps));
+    pairs.for_each(|(o, n)| crate::fields::read_rewritten(since, o, n));
 }
 
 /// The number of pairs this lane takes in `v`.

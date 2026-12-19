@@ -117,13 +117,17 @@ fn measure_by(binding: &Value, cond: &Value, want: Cmp) -> Result<Measure, Refus
         return Err(shape("exists player comparison"));
     }
     let (left, right) = (field(a, "left"), field(ta, "value"));
-    if unbound(left, b) == *left {
+    let theirs = unbound(left, b);
+    if theirs == *left {
         return Err(shape("exists player binding unused"));
     }
-    let (yours, theirs) = (number(right)?, number(&unbound(left, b))?);
-    if yours != theirs {
+    let yours = number(right)?;
+    let since = crate::fields::mark();
+    if yours != number(&theirs)? {
         return Err(shape("exists player sides differ"));
     }
+    // #3536: the bound side lowered as its copy with the controller in place.
+    crate::fields::read_rewritten(since, left, &theirs);
     match yours {
         Num::Expr(e) if *e == Expr::Life(PlayerRef::You) => Ok(Measure::Life),
         Num::Count(s) => counted(&s).map(Measure::Count),

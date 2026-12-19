@@ -35,28 +35,65 @@ pub fn read(v: &Value) {
     ledger::on_read(v);
 }
 
-/// For a lane that lowered `copy`, a rewritten clone of `orig`, in its place:
-/// credits by address each node of `orig` the rewrite changed (its
-/// counterpart in `copy` differs), walking the two together where their
-/// members and items line up. A node the rewrite left equal is credited only
-/// by the lowering's own reads of the copy (by copy, the `(key, digest)`
-/// match), and a member the rewrite dropped is not credited, so a member
-/// nobody read stays unread. Call it only once the copy has lowered.
-pub fn read_rewritten(orig: &Value, copy: &Value) {
-    if !is_armed() || orig == copy {
-        return;
+/// Where a lowering starts in the ledger's read log: take it before a lane
+/// lowers a rewritten copy, and give it to [`read_rewritten`] after.
+#[derive(Clone, Copy, Debug)]
+pub struct Mark((usize, usize));
+
+/// The read log's [`Mark`] now (`0` unarmed).
+#[inline]
+pub fn mark() -> Mark {
+    Mark(ledger::reads_len())
+}
+
+/// For a lane that lowered `copy`, a rewritten clone of `orig`, in its place
+/// since `since` (a [`mark`] taken after `copy` was built): credits a member of
+/// `orig` only when that lowering read its counterpart in `copy`, by address
+/// (`copy` is alive and unchanged meanwhile, so no other node shares it) or,
+/// as the ledger credits any copy, by a read of a clone with the same key and
+/// digest (a lowering that clones the copy's member and reads the clone),
+/// walking the two together where their members and items line up. A node the
+/// rewrite changed that nothing read stays unread, and so does a member the
+/// rewrite dropped. Call it only once the copy has lowered.
+///
+/// `orig` may itself be a copy (a lane that lowers another lane's rewrite):
+/// each member is credited as [`Value::get`] credits it, by address and, off
+/// the original tree, by `(key, digest)`, so the outer lane's
+/// [`read_rewritten`] finds the read by address, and the original's member
+/// that the outer copy kept equal is credited too.
+pub fn read_rewritten(since: Mark, orig: &Value, copy: &Value) {
+    if is_armed() {
+        let (addrs, keyed) = ledger::reads_since(since.0);
+        rewritten((&addrs, &keyed), None, orig, copy);
     }
-    read(orig);
+}
+
+/// [`read_rewritten`] of `orig`, the member `key` of its parent (`None` for
+/// the root or an array item, which are not members and need no credit).
+fn rewritten(read: (&[usize], &[(String, u64)]), key: Option<&str>, orig: &Value, copy: &Value) {
+    let by_copy = |k: &str| {
+        let d = ledger::digest(copy);
+        read.1
+            .binary_search_by(|(n, e)| (n.as_str(), *e).cmp(&(k, d)))
+            .is_ok()
+    };
+    if let Some(k) = key
+        && (read.0.binary_search(&ledger::addr(copy)).is_ok() || by_copy(k))
+    {
+        ledger::on_get(k, orig);
+    }
     match (orig, copy) {
         (Value::Obj(o), Value::Obj(c)) => {
             for (k, v) in o {
                 if let Some((_, w)) = c.iter().find(|(n, _)| n == k) {
-                    read_rewritten(v, w);
+                    rewritten(read, Some(k), v, w);
                 }
             }
         }
         (Value::Arr(o), Value::Arr(c)) if o.len() == c.len() => {
-            o.iter().zip(c).for_each(|(v, w)| read_rewritten(v, w));
+            o.iter()
+                .zip(c)
+                .for_each(|(v, w)| rewritten(read, None, v, w));
         }
         _ => {}
     }
