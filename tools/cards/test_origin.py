@@ -18,7 +18,8 @@ FRONT = HERE.parents[1] / "crates" / "gx-front" / "src"
 
 
 def write_release(root, tag, faces, source, excluded=()):
-    """faces: {id: tree}; source: {id: (layout, set_type, set, legal)}."""
+    """faces: {id: tree}; source: {id: (layout, set_type, set, status)}: status is the Commander
+    legality word."""
     root.mkdir(parents=True)
     man = {"tag": tag, "grammar": {"version": "0.0.1"}, "model": {"schema_version": 1},
            "population": {"excluded_oracle_ids": list(excluded)}}
@@ -29,9 +30,9 @@ def write_release(root, tag, faces, source, excluded=()):
             f.write(json.dumps({"identity": ident, "readings": [{"card": tree}]}) + "\n")
     with gzip.open(root / "oracle-source.jsonl.gz", "wt") as f:
         f.write("[\n")
-        for oid, (layout, st, code, legal) in source.items():
+        for oid, (layout, st, code, status) in source.items():
             rec = {"oracle_id": oid, "layout": layout, "set_type": st, "set": code,
-                   "legalities": {"commander": "legal" if legal else "not_legal"}}
+                   "legalities": {"commander": status}}
             f.write(json.dumps(rec) + ",\n")
         f.write("]\n")
 
@@ -47,7 +48,15 @@ def run(*args):
     return buf.getvalue()
 
 
-# ids: p* pool cards, o* outside the pool, x* outside the population
+# ids: p* pool cards, r* pool cards refused the same way in both releases, o* outside the pool,
+# x* outside the population, g* in the older release only
+REFUSED_BOTH = {
+    "r-a": ["Operand::Term[a/b]", "engine:b"],
+    "r-b": ["Ability::Primitive[a]", "shape:a", "engine:c"],
+    "r-c": ["Layout::flip", "Thing::Other", "shape:b", "engine:b"],
+    "r-d": ["Layout::split", "Thing::Variant", "shape:c", "engine:d"],
+    "r-e": ["Thing::Variant", "shape:a", "engine:b"],
+}
 NEW_VERDICTS = {
     "p-gram": ["Status::ambiguous"],
     "p-kind": ["Thing::Variant"],
@@ -55,8 +64,33 @@ NEW_VERDICTS = {
     "p-keep": [],     # lowered, tree changed, lowered before
     "p-lost": ["Layout::split"],  # lowered before, refused now
     "p-new": [],      # not in the older release
+    **REFUSED_BOTH,
 }
-OLD_VERDICTS = {"p-gram": ["Status::ambiguous"], "p-keep": [], "p-lost": [], "p-kind": ["Thing::Variant"], "p-mix": ["engine:b"]}
+OLD_VERDICTS = {"p-gram": ["Status::ambiguous"], "p-keep": [], "p-lost": [], "p-kind": ["Thing::Variant"], "p-mix": ["engine:b"],
+                **REFUSED_BOTH}
+# Cards with a word of each origin: no two origins have the same count, so a swapped label fails
+# the origin table, not only the word mapping.
+ORIGIN_TABLE = {
+    "grammar": {"any": 1, "only": 1, "single": 1},  # p-gram
+    "generic": {"any": 2, "only": 0, "single": 0},  # r-a r-b
+    "layout": {"any": 3, "only": 1, "single": 1},   # p-lost r-c r-d
+    "kind": {"any": 4, "only": 1, "single": 1},     # p-kind r-c r-d r-e
+    "shape": {"any": 5, "only": 0, "single": 0},    # p-mix r-b r-c r-d r-e
+    "engine": {"any": 6, "only": 0, "single": 0},   # p-mix r-a r-b r-c r-d r-e
+}
+# Every refusal word the front end makes, by class, and the origin it must get.
+WORD_ORIGIN = {
+    "Status::ambiguous": "grammar",
+    "Operand::Term[a/b]": "generic",
+    "Operand::Vocabulary[a]": "generic",
+    "Ability::Primitive[a]": "generic",
+    "Change::Primitive[a]": "generic",
+    "Layout::split": "layout",
+    "Thing::Variant": "kind",
+    "Operand::List": "kind",        # an Operand node kind, not a generic form
+    "shape:a": "shape",
+    "engine:b": "engine",
+}
 
 
 class OriginTest(unittest.TestCase):
@@ -65,13 +99,16 @@ class OriginTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         tmp = Path(self._tmp.name)
         names = list(NEW_VERDICTS) + ["o-pool"]
-        src = {o: ("normal", "core", "aaa" if o != "p-new" else "bbb", True) for o in names}
-        src["x-pop"] = ("token", "token", "aaa", False)
+        src = {o: ("normal", "core", "aaa" if o != "p-new" else "bbb", "legal") for o in names}
+        src["x-pop"] = ("token", "token", "aaa", "not_legal")
+        src["x-ban"] = ("normal", "core", "aaa", "banned")  # no face, but our pool rule would take it
         new_trees = {o: {"t": o} for o in names}
         new_trees["p-keep"] = {"t": "changed"}
         write_release(tmp / "new", "rel-new", new_trees, src, excluded=["x-pop"])
         old_names = [o for o in names if o != "p-new"]
-        write_release(tmp / "old", "rel-old", {o: {"t": o} for o in old_names}, {o: src[o] for o in old_names})
+        old_src = {o: src[o] for o in old_names}
+        old_src["g-gone"] = ("normal", "core", "bbb", "legal")  # the new release dropped it
+        write_release(tmp / "old", "rel-old", {o: {"t": o} for o in old_names + ["g-gone"]}, old_src)
         self.new, self.old = str(tmp / "new"), str(tmp / "old")
         write_verdicts(tmp / "new.tsv", NEW_VERDICTS)
         write_verdicts(tmp / "old.tsv", OLD_VERDICTS)
@@ -83,30 +120,39 @@ class OriginTest(unittest.TestCase):
                               "--prev-release", self.old, "--prev-verdicts", self.ov, "--json", *extra))
 
     def test_prefix_classes(self):
-        got = {w: og.origin(w) for w in ["Status::x", "Layout::x", "shape:x", "engine:x", "Operand::Term[a/b]",
-                                        "Operand::Vocabulary[a]", "Ability::Primitive[a]", "Change::Primitive[a]", "Thing::Variant"]}
-        self.assertEqual(sorted(set(got.values())), sorted(og.ORDER))
-        self.assertEqual(got["Thing::Variant"], "kind")
+        self.assertEqual({w: og.origin(w) for w in WORD_ORIGIN}, WORD_ORIGIN)
+        self.assertEqual(sorted(set(WORD_ORIGIN.values())), sorted(og.ORDER))
 
     def test_funnel_stages(self):
         f = self.report()["funnel"]
         rows = dict(f["rows"])
-        self.assertEqual(rows["snapshot records"], 8)
-        self.assertEqual(rows["outside the grammar's population (no face published)"], 1)  # x-pop
+        self.assertEqual(rows["snapshot records"], 14)
+        self.assertEqual(rows["outside the grammar's population (no face published)"], 2)  # x-pop x-ban
         self.assertEqual(rows["outside our pool"], 1)  # o-pool
-        self.assertEqual(rows["refused by the front end"], 4)
-        self.assertEqual(f["counts"], [["cards", 6], ["lowered", 2], ["compiled", 1]])
+        self.assertEqual(rows["refused by the front end"], 9)
+        self.assertEqual(f["counts"], [["cards", 11], ["lowered", 2], ["compiled", 1]])
+
+    def test_outside_population_legal_counts_banned(self):
+        op = self.report()["outside_population"]
+        self.assertEqual(op["legal_in_a_tracked_format"], 1)  # x-ban; x-pop is not_legal
+        self.assertEqual(op["legal_by_kind"], [["normal/core", 1]])
 
     def test_origin_counts_any_vs_only(self):
         r = self.report()
-        o = r["origins"]
-        self.assertEqual(o["grammar"], {"any": 1, "only": 1, "single": 1})
-        self.assertEqual(o["kind"], {"any": 1, "only": 1, "single": 1})
-        # the card with a shape word and an engine word is in "any" of both, in "only" of neither
-        self.assertEqual(o["shape"], {"any": 1, "only": 0, "single": 0})
-        self.assertEqual(o["engine"], {"any": 1, "only": 0, "single": 0})
-        self.assertEqual(o["layout"]["any"], 1)
+        # a card with words of several origins is in "any" of each, in "only" of none
+        self.assertEqual(r["origins"], ORIGIN_TABLE)
         self.assertEqual(r["one_word_cards"], 3)
+
+    def test_top_words_by_origin(self):
+        tops = {o: sorted(w["word"] for w in ws) for o, ws in self.report()["top_words"].items()}
+        self.assertEqual(tops, {
+            "grammar": ["Status::ambiguous"],
+            "generic": ["Ability::Primitive[a]", "Operand::Term[a/b]"],
+            "layout": ["Layout::flip", "Layout::split"],
+            "kind": ["Thing::Other", "Thing::Variant"],
+            "shape": ["shape:a", "shape:b", "shape:c"],
+            "engine": ["engine:b", "engine:c", "engine:d"],
+        })
 
     def test_diff_lists(self):
         out = self.tmp / "ids"
@@ -118,16 +164,21 @@ class OriginTest(unittest.TestCase):
         self.assertEqual((out / "changed.ids").read_text(), "p-keep\n")
         self.assertEqual((out / "gained.ids").read_text(), "p-new\n")
         self.assertEqual(d["transitions"], {"lowered -> lowered": 1})
+        self.assertEqual(d["counts"]["gone"], 1)  # g-gone
+        self.assertEqual(d["counts"]["new"], 1)  # p-new
 
     def test_set_filter(self):
         r = self.report("--set", "BBB")
         self.assertEqual(r["funnel"]["counts"], [["cards", 1], ["lowered", 1], ["compiled", 0]])
         self.assertEqual(r["diff"]["counts"]["gained"], 1)
         self.assertEqual(r["diff"]["counts"]["lost"], 0)
+        # a dropped card is placed by the older release's record: g-gone was in set bbb
+        self.assertEqual(r["diff"]["counts"]["gone"], 1)
+        self.assertEqual(self.report("--set", "aaa")["diff"]["counts"]["gone"], 0)
 
     def test_text_ends_funnel_in_census_counts_form(self):
         txt = run("--release", self.new, "--verdicts", self.nv, "--compiled", self.compiled)
-        self.assertIn("cards\t6\nlowered\t2\ncompiled\t1\n", txt)
+        self.assertIn("cards\t11\nlowered\t2\ncompiled\t1\n", txt)
 
 
 class PrefixesMatchFrontEnd(unittest.TestCase):
@@ -141,6 +192,13 @@ class PrefixesMatchFrontEnd(unittest.TestCase):
         self.assertIn('format!("shape:{why}")', lower)
         self.assertIn('"engine:', mech)
         self.assertEqual(set(og.PREFIX), {"Status::", "Layout::", "shape:", "engine:"})
+
+    def test_formats_and_pool_statuses_match_the_pool_rule(self):
+        src = (FRONT / "ogram.rs").read_text()
+        body = re.search(r"const LEGALITY_FORMATS[^=]*=\s*\[(.*?)\];", src, re.S).group(1)
+        self.assertEqual(tuple(re.findall(r'"(\w+)"', body)), og.FORMATS)
+        for status in og.POOL_STATUSES:
+            self.assertIn(f'Some("{status}") =>', src)
 
     def test_generic_forms_match_the_census_table(self):
         src = (FRONT / "census.rs").read_text()
