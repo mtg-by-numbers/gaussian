@@ -125,3 +125,71 @@ fn an_untap_cost_in_words_refuses() {
         .expect_err("the untap in words refuses");
     assert!(err.iter().any(|r| r == "shape:untap cost"), "{err:?}");
 }
+
+/// An invented creature face whose one ability is a characteristic-defining
+/// static of the source with `changes`, its `keyword` member `keyword`, printed
+/// with `pt` (`printed` its kind).
+fn cda_face(keyword: &str, changes: &str, (pt, printed): (&str, &str)) -> FaceRec {
+    let card = json(&format!(
+        r#"{{"abilities":[{{"kind":"Static","args":{{
+          "affected":{{"Objects":{{"kind":"One","args":{{"kind":"Source"}}}}}},
+          "changes":[{changes}],
+          "kind":{{"CharacteristicDefining":{{"contributes_to_color_identity":true,"keyword":{keyword}}}}}}}}}],
+        "characteristics":{{"card_types":["Creature"],"color_indicator":[],"defense":null,"loyalty":null,
+        "mana_cost":[{{"Generic":1}},{{"Color":"Blue"}}],"power_toughness":{pt},"subtypes":[],"supertypes":[]}},
+        "name":"Standin Definer","schema_version":240}}"#
+    ));
+    FaceRec {
+        oracle_id: "test-definer".into(),
+        face_index: 0,
+        name: "Standin Definer".into(),
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        printed_pt: printed.into(),
+        meld: None,
+        pool: true,
+        card,
+    }
+}
+
+/// A printed 1/1.
+const ONE: (&str, &str) = ("[1,1]", "Known");
+
+/// A keyword member as the release writes one under its reminder text.
+fn reminded(word: &str) -> String {
+    format!(r#"{{"kind":"WithReminder","args":{{"keyword":{{"kind":"{word}"}},"reminder":true}}}}"#)
+}
+
+/// CR 903.4, 604.3 (#6229): a characteristic-defining static that sets no
+/// colour adds nothing to its card's colour identity, so each one the front end
+/// lowers reads its `contributes_to_color_identity` flag and the census names
+/// no member of it unread: changeling's every creature type (CR 702.73a),
+/// devoid's empty colour list (CR 702.114a) and a size counted from the lands
+/// its controller controls (CR 604.3a).
+#[test]
+fn a_cda_reads_its_colour_identity_flag() {
+    let lands = r#"{"kind":"CountObjects","args":{"kind":"Zone","args":{"kind":"Permanent",
+        "scope":{"Shared":"Battlefield"},"filter":{"kind":"AllOf","args":[
+        {"kind":"CardType","args":"Land"},
+        {"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]}}}}"#;
+    let star = r#"{"Star":{"offset":0,"subtract":false}}"#;
+    let faces = [
+        cda_face(&reminded("Changeling"), r#"{"kind":"AllCreatureTypes"}"#, ONE),
+        cda_face(
+            &reminded("Devoid"),
+            r#"{"kind":"Colors","args":{"colors":[],"mode":"Set"}}"#,
+            ONE,
+        ),
+        cda_face(
+            "null",
+            &format!(
+                r#"{{"kind":"SetBasePowerToughness","args":{{"power":{lands},"toughness":{lands}}}}}"#
+            ),
+            (&format!("[{star},{star}]"), "Variable"),
+        ),
+    ];
+    for f in &faces {
+        assert_eq!(census_unread(f, None), Vec::<String>::new());
+    }
+}
