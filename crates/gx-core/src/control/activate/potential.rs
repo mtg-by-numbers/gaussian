@@ -7,7 +7,7 @@ mod alts;
 mod branch;
 mod cells;
 pub(in crate::control::activate) mod coupled;
-mod each;
+pub(in crate::control::activate) mod each;
 mod energy;
 mod legs;
 pub(in crate::control::activate) mod manatrig;

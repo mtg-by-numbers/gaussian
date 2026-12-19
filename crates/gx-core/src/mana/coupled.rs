@@ -454,12 +454,39 @@ pub(crate) fn try_after(
     p: &impl PipCost,
     (admit, own): (u128, u128),
 ) -> Option<bool> {
+    try_after_yields(
+        s,
+        (a.0, Yields(*a.1, [(0, 0, 0); COUPLED], 0)),
+        p,
+        (admit, own),
+    )
+}
+
+/// [`pays_after`] for an ability whose yield is, besides its cells, coupled
+/// entry words (a [`flex_word`], with [`INDEPENDENT`] for units each picked on
+/// their own, CR 106.1).
+pub(crate) fn pays_after_words(
+    s: &Supply,
+    (cost, cells, words): (&Pips, &[u32; mana::CELLS], [u32; COUPLED_WORDS]),
+    p: &impl PipCost,
+    (admit, own): (u128, u128),
+) -> bool {
+    let mut cur = Yields(*cells, [(0, 0, 0); COUPLED], 0);
+    cur.add(words);
+    try_after_yields(s, (cost, cur), p, (admit, own)) == Some(true)
+}
+
+fn try_after_yields(
+    s: &Supply,
+    (cost, cur): (&Pips, Yields),
+    p: &impl PipCost,
+    (admit, own): (u128, u128),
+) -> Option<bool> {
     let pips = p.wide();
     let (base, mut search) = Search::new(s, &pips, admit);
     search.after = own;
-    let cur = Yields(*a.1, [(0, 0, 0); COUPLED], 0);
     let st = (&base, &Yields::EMPTY, &cur, s.coupled.count);
-    let ok = search.cost((usize::MAX, 0), st, *a.0, 0, None);
+    let ok = search.cost((usize::MAX, 0), st, *cost, 0, None);
     (ok || search.budget > 0).then_some(ok)
 }
 

@@ -153,9 +153,14 @@ accepts an answer only if it lists it. A caster can spend mana the
 total needed (a filter that turns `{R}` into `{G}`): when neither the pool nor
 the abilities it could still activate (the listing's potential) can pay, the
 window lists `DONE` with operand 1, *abandon*, instead; payment fails and the
-cast rolls back to its mark (601.2h, 734.1). The
+cast rolls back to its mark (601.2h, 734.1). A window the pool cannot pay that
+lists no source offers abandon too, so a payment decision always has an
+option. The
 potential is computed only when the pool alone cannot pay, so a window that
-pays costs nothing more.
+pays costs nothing more. The test of a source that gives itself up reads
+what it adds as the potential does: units each of a colour picked as the
+ability resolves are that many flexible units, also behind a mana cost of the
+ability's own (#6240).
 
 #### Activation sets
 
