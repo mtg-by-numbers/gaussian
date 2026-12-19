@@ -47,8 +47,6 @@ group! {
     UnblockedHitsNextSeat,
     /// Tapping a creature removes it from combat (CR 506.4b).
     TapRemovesFromCombat,
-    /// The stack resolves bottom first (CR 405.2, 405.5, 117.7).
-    StackResolvesBottomFirst,
     /// The card table gives every permanent the creature type, so a
     /// noncreature permanent attacks (CR 506.3).
     NoncreaturesAttack,
@@ -83,7 +81,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TapRemovesFromCombat, &["506.4b"]),
     (M::NoncreaturesAttack, &["506.3"]),
     (M::UpkeepTriggerLate, &["500.6", "503.1a"]),
-    (M::StackResolvesBottomFirst, &["405.2", "405.5", "117.7"]),
     (M::FirstPassEndsStep, &["505.2"]),
     (M::PoolSurvivesStep, &["500.5"]),
     (M::SpecialActionUsesStack, &["116.1", "405.6d"]),
@@ -106,8 +103,6 @@ const CLEANUP: u8 = 11;
 #[derive(Default)]
 pub(super) struct Saved {
     pools: Vec<[u32; mana::CELLS]>,
-    /// The stack was turned over before the action.
-    flipped: bool,
     /// Each seat's lands played this turn before the action
     /// ([`Mutation::SpecialActionUsesStack`]).
     lands: Vec<u8>,
@@ -118,48 +113,23 @@ const IN_COMBAT: u16 = status::ATTACKING | status::BLOCKING;
 
 impl<G: Layout> Game<G> {
     /// Notes the pools, when the mutation gives mana back.
-    pub(super) fn cr45_before(&mut self, decided: bool) -> Saved {
+    pub(super) fn cr45_before(&mut self, _decided: bool) -> Saved {
         match self.mutation {
             Mutation::PoolSurvivesStep => Saved {
                 pools: (0..self.seats as usize).map(|s| self.pool_cells(s)).collect(),
-                flipped: false,
                 lands: Vec::new(),
             },
             Mutation::SpecialActionUsesStack => Saved {
                 pools: Vec::new(),
-                flipped: false,
                 lands: self.g.regions().seats.iter().map(|s| s.lands_played).collect(),
-            },
-            Mutation::StackResolvesBottomFirst if decided => Saved {
-                pools: Vec::new(),
-                flipped: self.flip_stack(),
-                lands: Vec::new(),
             },
             _ => Saved::default(),
         }
     }
 
-    /// Turns the stack over when it holds two or more objects.
-    fn flip_stack(&mut self) -> bool {
-        let z = zone::stack(self.n());
-        let r = self.g.regions();
-        let Some(h) = zone::header_of(r.index, z) else {
-            return false;
-        };
-        let (s, len) = (r.zones[h].start as usize, r.zones[h].len as usize);
-        if len < 2 {
-            return false;
-        }
-        r.order[s..s + len].reverse();
-        true
-    }
-
     /// Breaks the turn after a decision verb: it stopped in a step the
     /// mutation moves, or a step that should still wait went on.
     pub(super) fn cr45_after(&mut self, b: &Before) {
-        if b.cr45.flipped {
-            self.flip_stack();
-        }
         match self.mutation {
             Mutation::TapRemovesFromCombat if !b.decided => self.tap_leaves_combat(b),
             Mutation::UnblockedHitsNextSeat if b.decided => self.damage_to_next(b),

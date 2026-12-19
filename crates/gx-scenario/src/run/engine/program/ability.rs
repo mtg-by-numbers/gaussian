@@ -505,7 +505,6 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
                 mutation,
                 Mutation::ActivateAnyTime | Mutation::RestrictionDropped | Mutation::OutlastAnyTime
             ))
-            || mutation == Mutation::ActivatedAsSorceryOnly
             || (a.instant && mutation == Mutation::InstantAbilityAsSorcery)
         {
             Timing::Sorcery

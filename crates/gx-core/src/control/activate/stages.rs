@@ -291,7 +291,17 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if let Some(p) = cx.frame(f.below).filter(|p| p.kind == FrameKind::Priority) {
         let pa = p.at as usize;
         cx.set(pa + offset_of!(FramePriority, passes), 1, 0)?;
-        cx.set(pa + offset_of!(FramePriority, flags), 1, 0)?;
+        // Engine point (CR 117.5): after a mana ability activated with
+        // priority, the state checks wait for the next pass.
+        if !gx_state::mutant::on("mana-ability-check-deferred") {
+            cx.set(pa + offset_of!(FramePriority, flags), 1, 0)?;
+        }
+        // Engine point (CR 117.1d): the mana a mana ability activated with
+        // priority adds leaves the pool at once, so it pays nothing.
+        if gx_state::mutant::on("mana-ability-at-priority-produces-nothing") {
+            let b = cx.batch()?;
+            cx.emit_with(&Event::new(K::EmptyPool, b).with_seat(seat), &[])?;
+        }
     }
     // Engine point (CR 605.3, 602.2): priority goes to the active player, not
     // back to the one who activated the mana ability.
@@ -378,7 +388,8 @@ pub(super) fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         cx.set(pa + offset_of!(FramePriority, passes), 1, 0)?;
         cx.set(pa + offset_of!(FramePriority, flags), 1, 0)?;
     }
+    let to = crate::control::priority::after_cast(cx, seat);
     let b = cx.batch()?;
-    cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(seat), &[])?;
+    cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;
     Ok(Flow::Continue)
 }

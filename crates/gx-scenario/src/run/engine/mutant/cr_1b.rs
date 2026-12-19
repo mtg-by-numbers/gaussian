@@ -43,11 +43,6 @@ group! {
     TappedStatusLost,
     /// A spell or Aura spell is cast with no target chosen (CR 115.1a, 115.1b).
     SpellTargetsDropped,
-    /// A spell that is not an instant is cast at instant timing
-    /// (CR 117.1a, 301.1, 302.1, 303.1).
-    NonInstantAnyTime,
-    /// An activated ability is activated only as a sorcery (CR 117.1b).
-    ActivatedAsSorceryOnly,
     /// A cost's life payment is not made (CR 118.3b).
     LifePaymentSkipped,
     /// A cast card never leaves the hand for the stack (CR 112.1).
@@ -84,8 +79,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PlayerCountersDropped, &["122.1"]),
     (M::TappedStatusLost, &["110.5", "110.5c"]),
     (M::SpellTargetsDropped, &["115.1a", "115.1b"]),
-    (M::NonInstantAnyTime, &["117.1a", "301.1", "302.1", "303.1"]),
-    (M::ActivatedAsSorceryOnly, &["117.1b"]),
     (M::LifePaymentSkipped, &["118.3b"]),
     (M::SpellStaysInHand, &["112.1"]),
     (M::LossDeferred, &["117.5", "117.2d"]),
@@ -97,11 +90,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SpellCopyNotASpell, &["112.1a"]),
 ];
 
-/// The module each declared wrong engine breaks (`Mutation::homes`).
-pub const HOMES: &[(M, &str)] = &[
-    // Non-instant spells are given instant timing: the sorcery-speed gate is bypassed.
-    (M::NonInstantAnyTime, "gx-core::control::cast"),
-];
+/// The module each declared wrong engine breaks (`Mutation::homes`): none
+/// since the timing mistakes moved to `cr_117_priority_points`.
+pub const HOMES: &[(M, &str)] = &[];
 
 /// What these mutations saw before an action.
 #[derive(Default)]

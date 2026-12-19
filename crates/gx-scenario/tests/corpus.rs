@@ -319,12 +319,12 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
             "refused",
         ),
         (
-            M::CastPassesPriority,
+            M::by_name("CastPassesPriority").expect("engine point"),
             "601/cast-one-target-and-resolve.scn",
             "Decision",
         ),
         (
-            M::ResolvePassesPriority,
+            M::by_name("ResolvePassesPriority").expect("engine point"),
             "601/cast-one-target-and-resolve.scn",
             "Decision",
         ),
@@ -369,17 +369,17 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
             "decides",
         ),
         (
-            M::StepPassesPriority,
+            M::by_name("StepPassesPriority").expect("engine point"),
             "800/a-departed-seat-is-skipped.scn",
             "Decision",
         ),
         (
-            M::StepPassesPriority,
+            M::by_name("StepPassesPriority").expect("engine point"),
             "117/priority-walks-the-table-in-turn-order.scn",
             "Decision",
         ),
         (
-            M::PassSkipsSeat,
+            M::by_name("PassSkipsSeat").expect("engine point"),
             "117/priority-walks-the-table-in-turn-order.scn",
             "Decision",
         ),

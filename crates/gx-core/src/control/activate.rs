@@ -350,6 +350,14 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Ok(false);
     }
+    // Engine point (CR 117.1b): an activated ability that is not a mana
+    // ability is activated only at sorcery speed.
+    if gx_state::mutant::on("activated-as-sorcery-only")
+        && !ab.mana
+        && !targets::sorcery_now(cx.g, seat)
+    {
+        return Ok(false);
+    }
     // CR 602.2b, 118.3: every other cost part can be paid.
     let paid = match ab.costs {
         [] => true,

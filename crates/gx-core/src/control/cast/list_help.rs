@@ -350,10 +350,13 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     ) -> (bool, bool) {
         match self.window {
             Some(w) => w,
+            // Engine point (CR 117.1a, 301.1, 302.1, 303.1): a spell that is
+            // not an instant may be cast whenever its caster has priority.
             None => *self.window.insert((
-                header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
+                (header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
                     && stack_empty(cx.g)
-                    && main_phase(cx.g),
+                    && main_phase(cx.g))
+                    || gx_state::mutant::on("non-instant-any-time"),
                 cx.env.derive.prog.has_flash_for(),
             )),
         }

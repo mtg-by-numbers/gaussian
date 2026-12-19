@@ -60,6 +60,7 @@ KindTypesLost TokenCreatedExiled KindTypesLost: token card types wiped; TokenCre
 LandPlayUsesStack SpecialActionUsesStack LandPlayUsesStack: engine puts a played land on the stack; SpecialActionUsesStack: harness moves the entered land to the stack
 LoreStepAddsNothing LoreStepPutsPlusOne LoreStepAddsNothing: lore step adds no counter; LoreStepPutsPlusOne: lore step adds a plus counter
 LoseGameIgnored LossKeepsSeat LoseGameIgnored: lose-game effect does nothing; LossKeepsSeat: departed-seat mask cleared after the loss
+LossDeferred SbaCheckNeedsStack LossDeferred: harness puts the departed-seat mask back after each action; SbaCheckNeedsStack: engine checks state-based actions before priority only with an object on the stack
 ManaAddedColourless ManaAddedTwice ManaAddedColourless: doubled mana all added as colourless; ManaAddedTwice: doubled mana factor one too many
 MaxSpeedAtThree MaxSpeedStaticGateDropped MaxSpeedAtThree: max speed threshold three; MaxSpeedStaticGateDropped: static max-speed condition dropped
 MonarchNotHandedOver MonarchToNextSeat MonarchNotHandedOver: crown dropped, nobody gets it; MonarchToNextSeat: crown given to the seat after the leaver
