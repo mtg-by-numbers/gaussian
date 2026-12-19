@@ -276,8 +276,8 @@ pub fn check_decision<A: Arena>(
     }
 }
 
-/// One seeded Commander game of the fixed decks: see [`play_from`]. `Ok(false)` when the
-/// release is absent.
+/// Game number `seed` of the fixed decks, dealt from `game_seed(NUMBERED, seed)`: see
+/// [`play_from`]. `Ok(false)` when the release is absent.
 fn play_seed(
     seed: u64,
     knobs: (u64, u32, u32),
@@ -285,6 +285,8 @@ fn play_seed(
     r: &mut Report,
 ) -> Result<bool, String> {
     let e = dbg;
+    let n = seed;
+    let seed = gx_policy::seed::game_seed(gx_policy::seed::NUMBERED, n);
     let Some((mut w, d, _)) = RealWorld::commander_game(seed, Options::DEFAULT).map_err(e)? else {
         return Ok(false);
     };
@@ -296,7 +298,7 @@ fn play_seed(
     else {
         return Ok(false);
     };
-    play_from(seed, knobs, only, r, (&mut w, [&mut work, &mut aux], d))?;
+    play_from(n, knobs, only, r, (&mut w, [&mut work, &mut aux], d))?;
     Ok(true)
 }
 
@@ -470,7 +472,7 @@ fn run_tables(
             first..first + seeds
         };
         for seed in range {
-            let d = t.start(seed)?;
+            let d = t.start(gx_policy::seed::game_seed(gx_policy::seed::NUMBERED, seed))?;
             play_from(
                 seed,
                 knobs,
