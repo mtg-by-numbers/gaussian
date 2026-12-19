@@ -152,19 +152,11 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(ab0) = ability_of(cx.g, &*cx.d, prog, slot, i0) else {
             continue;
         };
-        let Some(words) = group_yield(cx, (seat, slot), (chosen, snow), &ab0, &mut cmask) else {
+        let src = (chosen, snow);
+        let Some(words) = live_yield(cx, (seat, slot), src, &ab0, (&mut cmask, gone)) else {
             continue;
         };
         let self_sac = costs::removes_self(&ab0);
-        // Only a bundle of many ([`one_bundle`]) for now: the walk picks its
-        // sacrifices first, and the older entries keep their count.
-        if self_sac
-            && gone
-            && is_one_bundle(words)
-            && !gx_state::mutant::on("coupled-sacked-source-adds")
-        {
-            continue;
-        }
         let half = other_half(cx, (seat, slot), (chosen, snow), (&ab0, words), &mut cmask);
         if (ab0.tap && used_tap) || (self_sac && used_sac) {
             continue;
@@ -681,6 +673,22 @@ fn one_bundle(ab: &Ability<'_>, src: (u16, bool)) -> Option<[u32; COUPLED_WORDS]
         }
     }
     Some(bundle_pair(rest?, v, v))
+}
+
+/// [`group_yield`], or `None` for a source a leg of the walk sacrificed
+/// (`gone`) whose yield needs it to sacrifice itself (CR 118.3). Only a bundle
+/// of many ([`one_bundle`]) for now: the walk picks its sacrifices first, and
+/// the older entries keep their count.
+fn live_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (u8, u16),
+    src: (u16, bool),
+    ab0: &Ability<'_>,
+    (cmask, gone): (&mut u64, bool),
+) -> Option<[u32; COUPLED_WORDS]> {
+    let ws = group_yield(cx, at, src, ab0, cmask)?;
+    let away = gone && costs::removes_self(ab0) && is_one_bundle(ws);
+    (!away || gx_state::mutant::on("coupled-sacked-source-adds")).then_some(ws)
 }
 
 /// Whether `ws` is a [`one_bundle`] yield: a bundle pair of one bundle twice.
