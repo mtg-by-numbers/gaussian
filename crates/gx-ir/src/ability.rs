@@ -168,6 +168,11 @@ pub enum ActCond {
     /// permanent the source is attached to resolves and is untapped as the
     /// ability is begun (CR 602.5, 303.4b, 701.26a).
     HostUntapped,
+    // SIGN: #2729 (D-LABEL append)
+    /// "Activate only if an opponent ...": some opponent of the activator
+    /// still in the game passes the condition, written as a trigger's or a
+    /// spell's opponent condition is (CR 602.5b, 102.2, 800.4a).
+    Opponent(crate::flow::Cond),
 }
 
 /// Timing limits of an activated ability (CR 602.5).

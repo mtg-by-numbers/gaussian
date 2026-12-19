@@ -260,6 +260,8 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             })
         }
         ActCond::MaxPerTurn(_) => Err("engine:max-per-turn count".into()),
+        // CR 602.5b, 102.2: the test read for each opponent.
+        ActCond::Opponent(c) => act_mode::opponent(c, st),
         // CR 106.7: the leg needs the body's type; `could_produce` makes it.
         ActCond::CouldProduce(_) => Err("engine:could-produce body".into()),
         c @ (ActCond::YourTurn

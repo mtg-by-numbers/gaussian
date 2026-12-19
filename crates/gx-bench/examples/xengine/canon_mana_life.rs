@@ -28,6 +28,7 @@ pub(in crate::canon_adapter) fn never_paid(kind: u8) -> bool {
             spell_legs::REQUIRES_POWER_SUM,
             spell_legs::REQUIRES_POWERS,
             spell_legs::REQUIRES_YARD,
+            spell_legs::REQUIRES_OPPONENT,
         ]
         .contains(&kind)
 }

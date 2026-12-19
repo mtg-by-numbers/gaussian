@@ -256,9 +256,13 @@ pub(crate) fn bound_player_count(
         return Err(shape("exists player binding unused"));
     }
     let op = comparison(field(args(t), "comparison"))?;
-    let Num::Count(set) = number(&unbound(left, b))? else {
+    let copy = unbound(left, b);
+    let since = crate::fields::mark();
+    let Num::Count(set) = number(&copy)? else {
         return Err(shape("exists player measure"));
     };
+    // The bound player read as "you": a member the count read in the copy is read.
+    crate::fields::read_rewritten(since, left, &copy);
     let ObjSet::Zone {
         zone,
         players,

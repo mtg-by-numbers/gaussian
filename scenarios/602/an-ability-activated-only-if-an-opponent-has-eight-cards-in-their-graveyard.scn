@@ -1,0 +1,48 @@
+# "Activate only if an opponent has eight or more cards in their graveyard"
+# (CR 602.5b, 102.2, 404.1): two real cards' abilities. With eight cards in the
+# activator's own graveyard and seven in an opponent's, neither is offered;
+# with an eighth in that opponent's, both are, and one resolves.
+scenario an-ability-activated-only-if-an-opponent-has-eight-cards-in-their-graveyard
+cites 602.1b 602.5
+source cr-rule 602.5b
+seats 4
+format commander
+tag activate restriction oracle multiplayer graveyard
+def "Grave Praetor" oracle 97652492-7906-4d79-983c-fa1dc1239eba
+def "Tide Robber" oracle be8b9bef-a98d-40a8-bedd-d78f1f08f93b
+
+[setup]
+card p1 battlefield "Grave Praetor" as @praetor
+card p1 battlefield "Tide Robber" as @robber
+card p1 graveyard "Filler Card" x 8
+card p2 graveyard "Filler Card" x 7
+card p2 hand "Filler Card" as @eighth
+mana p1 {4}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @praetor
+not-offered activate @robber
+
+[actions]
+p1 op MOVE @eighth graveyard
+
+[expect]
+zone @eighth graveyard
+offered activate @praetor
+offered activate @robber
+
+[actions]
+p1 activate @robber
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @robber graveyard

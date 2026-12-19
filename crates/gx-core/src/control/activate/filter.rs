@@ -270,11 +270,12 @@ fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Cost parts that concern the source alone: its sacrifice, its own limit of
 /// uses, and a condition on the board that no float changes.
-const OWN: [u8; 4] = [
+const OWN: [u8; 5] = [
     leg::SACRIFICE_SELF,
     leg::ONCE_PER_TURN,
     spell_legs::ONCE_EVER,
     leg::REQUIRES_CONTROL,
+    spell_legs::REQUIRES_OPPONENT,
 ];
 
 /// Whether what `ab` adds leaves what every other source adds as it is: it has

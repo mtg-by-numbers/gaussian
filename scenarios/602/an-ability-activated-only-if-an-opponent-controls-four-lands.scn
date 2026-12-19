@@ -1,0 +1,48 @@
+# "Activate only if an opponent controls four or more lands" (CR 602.5b,
+# 102.2, 109.5): a real land's ability. With five lands of the activator's own
+# and three of an opponent's it is not offered; once that opponent controls a
+# fourth it is, and it destroys the opponent's nonbasic land.
+scenario an-ability-activated-only-if-an-opponent-controls-four-lands
+cites 602.1b 602.5
+source cr-rule 602.5b
+seats 4
+format commander
+tag activate restriction oracle multiplayer land
+def "Fault Edge" oracle 4927150d-7ff6-4232-b20e-d2ea245ac710
+def "Nonbasic Site" oracle 0895c9b7-ae7d-4bb3-af17-3b75deb50a25
+def "Wide Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Fault Edge" as @edge
+card p1 battlefield "Wide Field" x 4
+card p2 battlefield "Nonbasic Site" as @site
+card p2 battlefield "Wide Field" x 2
+card p2 hand "Wide Field" as @fourth
+mana p1 {1}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @edge 1
+
+[actions]
+p1 op MOVE @fourth battlefield
+
+[expect]
+zone @fourth battlefield
+offered activate @edge 1
+
+[actions]
+p1 activate @edge ability 1 target @site
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @edge graveyard
+zone @site graveyard

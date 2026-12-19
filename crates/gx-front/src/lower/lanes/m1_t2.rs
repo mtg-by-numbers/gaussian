@@ -22,6 +22,9 @@
 //! this-turn tally against a constant ("only if a creature died this turn",
 //! "only if you gained life this turn") is [`ActCond::TurnHistory`], for the
 //! tallies the engine keeps; an event it keeps none for (a spell cast) refuses.
+//! "Activate only if an opponent ..." (`ExistsPlayer` over the opponents) is
+//! [`ActCond::Opponent`] of the condition a trigger would read, for the forms
+//! the opponent leg asks of each opponent ([`opponent`]).
 //!
 //! The release writes the reduction in `limits.modifiers`: one
 //! `ActivationRule` with a `Cost` whose `condition` is null and whose `Reduce`
@@ -45,7 +48,9 @@ use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::{ActCond, Limits};
 use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::cost::CostPart;
-use gx_ir::filter::{Filter, ObjRef, ObjSet, Prop, Relation, Zone};
+use gx_ir::effect::Counter;
+use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop, Relation, Zone};
+use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): the
@@ -179,6 +184,7 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
                     | ActCond::TotalPower { .. }
                     | ActCond::DifferentPowers { .. }
                     | ActCond::YardWhere { .. }
+                    | ActCond::Opponent(_)
             )
         )
     {
@@ -226,10 +232,66 @@ fn cond(c: &Value) -> Result<ActCond, Refusal> {
         Some("PlayerState") if is_your_upkeep(a) => Ok(ActCond::YourUpkeep),
         // "Activate only if this is a creature" (CR 602.5b).
         Some("ObjectMatches") => source_matches(a),
+        // "Activate only if an opponent ..." (CR 602.5b, 102.2).
+        Some("ExistsPlayer") => opponent(c),
         _ => super::m1_s10::combat_window(c)
             .map(ActCond::CombatWindow)
             .ok_or_else(|| shape("activation limits")),
     }
+}
+
+/// "Activate only if an opponent ..." (CR 602.5b, 102.2): an `ExistsPlayer`
+/// over the activator's opponents (or every other player, all opponents in
+/// free-for-all, CR 102.3), lowered as a trigger's condition is
+/// ([`super::m1_l17::condition`]), in the forms the opponent leg reads for
+/// each opponent: N or more poison counters (CR 122.1f), a this-turn tally
+/// against a constant (CR 500.4), their turn (CR 102.1), and N or more cards
+/// in their graveyard (CR 404.1) or permanents they control passing a filter
+/// the count leg tests (CR 109.5). Any other form refuses.
+fn opponent(c: &Value) -> Result<ActCond, Refusal> {
+    let refuse = || shape("activation limits");
+    let n = |v: &Num| matches!(v, Num::Fixed(1..=255));
+    match super::m1_l17::condition(c).ok_or_else(refuse)?? {
+        c @ Cond::OpponentCounters(Counter::Poison, Cmp::Ge, _) if counter_n(&c) => {
+            Ok(ActCond::Opponent(c))
+        }
+        c @ Cond::OpponentHistory(_, _, Num::Fixed(0..=255)) => Ok(ActCond::Opponent(c)),
+        Cond::Not(x) if *x == Cond::ActivePlayerIs(PlayerRef::You) => {
+            Ok(ActCond::Opponent(Cond::Not(x)))
+        }
+        Cond::OpponentCount(f, Cmp::Ge, v) if n(&v) => opponent_set(f)
+            .map(|f| ActCond::Opponent(Cond::OpponentCount(f, Cmp::Ge, v)))
+            .ok_or_else(refuse),
+        _ => Err(refuse()),
+    }
+}
+
+/// The count of an opponent's poison counters is 1 to 255.
+fn counter_n(c: &Cond) -> bool {
+    matches!(c, Cond::OpponentCounters(_, _, Num::Fixed(1..=255)))
+}
+
+/// An opponent count's filter (`Cond::OpponentCount`, read for the opponent
+/// as "you") in the one form the opponent leg compiles: every card of their
+/// graveyard, `AllOf[Zone(Graveyard), Owner(You)]`, or their permanents
+/// passing a filter [`counted`] accepts, `AllOf[Zone(Battlefield),
+/// Controller(You), f]`. `None` for any other set.
+fn opponent_set(f: Filter) -> Option<Filter> {
+    let mut leaves = Vec::new();
+    flatten(f, &mut leaves);
+    let has = |want: &Filter, l: &[Filter]| l.iter().any(|x| x == want);
+    let (owner, ctl) = (Filter::Owner(Relation::You), Filter::Controller(Relation::You));
+    let (yard, field) = (Filter::Zone(Zone::Graveyard), Filter::Zone(Zone::Battlefield));
+    if has(&yard, &leaves) && has(&owner, &leaves) && !has(&ctl, &leaves) {
+        leaves.retain(|x| ![&yard, &owner, &Filter::Any, &Filter::Card].contains(&x));
+        return leaves.is_empty().then(|| Filter::AllOf(vec![yard, owner]));
+    }
+    if !has(&field, &leaves) || !has(&ctl, &leaves) || has(&owner, &leaves) {
+        return None;
+    }
+    leaves.retain(|x| ![&field, &ctl, &Filter::Any].contains(&x));
+    let rest = counted(Filter::AllOf(leaves)).ok()?;
+    Some(Filter::AllOf(vec![field, ctl, rest]))
 }
 
 /// `a` names the controller and their upkeep.

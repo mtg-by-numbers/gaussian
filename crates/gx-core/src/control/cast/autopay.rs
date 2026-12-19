@@ -131,7 +131,12 @@ fn rule_one_shape(ab: &Ability<'_>) -> bool {
     ab.mana
         && ab.tap
         && ab.cost == [0; 8]
-        && ab.costs.iter().all(|l| l.kind == leg::REQUIRES_CONTROL)
+        && ab.costs.iter().all(|l| {
+            matches!(
+                l.kind,
+                leg::REQUIRES_CONTROL | gx_prog::spell_legs::REQUIRES_OPPONENT
+            )
+        })
 }
 
 /// Whether another permanent's tap leaves [`mechanical_now`]'s answer for `ab`

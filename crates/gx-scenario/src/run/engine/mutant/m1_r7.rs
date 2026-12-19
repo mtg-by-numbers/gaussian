@@ -23,6 +23,10 @@ group! {
     /// "activate only during your upkeep" offered in every step of the
     /// activator's turn (CR 602.5b, 503.1).
     UpkeepStepIgnored,
+    /// `requires::opponent` reads the activator in place of the opponents:
+    /// "activate only if an opponent has three or more poison counters"
+    /// asks the activator's own (CR 602.5b, 102.2).
+    OpponentReadsActivator,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,6 +35,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::SourceMatchesIgnored, "source-matches-ignored"),
     (M::ActHistoryIgnored, "act-history-ignored"),
     (M::UpkeepStepIgnored, "upkeep-step-ignored"),
+    (M::OpponentReadsActivator, "act-opponent-reads-activator"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -66,6 +71,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.5"],
         &["a-real-ability-activated-only-during-your-upkeep"],
     ),
+    (
+        M::OpponentReadsActivator,
+        &["602.5"],
+        &[
+            "an-ability-activated-only-if-an-opponent-has-three-poison-counters",
+            "an-ability-activated-only-if-an-opponent-lost-life-this-turn",
+            "an-ability-activated-only-during-an-opponents-turn",
+            "an-ability-activated-only-if-an-opponent-has-eight-cards-in-their-graveyard",
+            "an-ability-activated-only-if-an-opponent-controls-four-lands",
+        ],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -84,6 +100,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::UpkeepStepIgnored,
+        "gx-core::control::activate::costs::requires",
+    ),
+    (
+        M::OpponentReadsActivator,
         "gx-core::control::activate::costs::requires",
     ),
 ];
