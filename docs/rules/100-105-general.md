@@ -66,7 +66,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | 103.3-103.3a | Shuffle decks and supplementary decks | `gx-state::zone` `Shuffle` in the `Game` frame | `event` | follows; gx follows |
 | 103.4 | Starting life 20 | `gx-core::control::game` | `frame` | follows; gx follows |
 | 103.4a-103.4e | Starting life by variant | `gx-core::control::game` life table by variant | `frame` | n/a except 103.4c and 103.4d (follow) |
-| 103.5 | Opening hand and mulligans | `gx-core::control::game` mulligan decisions | `frame` | deviates: allowance cap; the bottoms wait until every live seat has kept, then go one `Choose` per seat in APNAP order from the starting seat |
+| 103.5 | Opening hand and mulligans | `gx-core::control::game` mulligan decisions | `frame` | deviates: allowance cap; the bottoms wait until every live seat has kept, then go one `Choose` per seat in APNAP order from the starting seat; a seat that bottoms two or more cards then orders them, one pick per position from the top of those cards, the last implied (`control::game::order`) |
 | 103.5a | Vanguard hand size | `gx-core::control::game` | `frame` | n/a |
 | 103.5b | Actions "any time you could mulligan" | `gx-core::control::game` mulligan decision lists them | `decision` | not-impl; gx not-impl: no scenario cites it |
 | 103.5c | Free first mulligan in multiplayer and Brawl | `gx-core::control::game` | `frame` | follows; gx follows |

@@ -1,0 +1,83 @@
+# CR 103.5, 103.5c: in a multiplayer game the first mulligan is free, so p1
+# keeps after four mulligans and puts three cards on the bottom of its
+# library, in any order. The order is two picks from the top of the bottomed
+# cards; the third card is the last one and is not asked.
+scenario spot-mulligan-free-first-then-three-bottoms-are-ordered
+cites 103.5 103.5c
+source cr-rule 103.5
+seats 4
+format commander
+start game
+tag game mulligan spot multiplayer
+
+def "Fen Oracle" legendary creature 1/1
+def "Reed Oracle" legendary creature 1/1
+def "Silt Oracle" legendary creature 1/1
+def "Dune Oracle" legendary creature 1/1
+def "Moss Plot" creature 3/2
+
+[setup]
+commander p1 "Fen Oracle"
+commander p2 "Reed Oracle"
+commander p3 "Silt Oracle"
+commander p4 "Dune Oracle"
+card p1 library "Moss Plot" as @c1
+card p1 library "Moss Plot" as @c2
+card p1 library "Moss Plot" as @c3
+card p1 library "Moss Plot" as @c4
+card p1 library "Moss Plot" as @c5
+card p1 library "Moss Plot" as @c6
+card p1 library "Moss Plot" as @c7
+card p2 library "Filler Card" x 10
+card p3 library "Filler Card" x 10
+card p4 library "Filler Card" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p3 1 2 3 4 5 6 7 8 9 10
+tape shuffle p4 1 2 3 4 5 6 7 8 9 10
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p1 1 2 3 4 5 6 7
+
+[expect]
+decision p1 mulligan
+count p1 hand 7
+
+[actions]
+p1 mulligan
+p2 keep
+p3 keep
+p4 keep
+p1 mulligan
+p1 mulligan
+p1 mulligan
+p1 keep
+
+[expect]
+decision p1 choose
+count p1 hand 7
+
+[actions]
+p1 choose @c1
+p1 choose @c4
+p1 choose @c6
+
+[expect]
+count p1 hand 4
+decision p1 choose
+
+[actions]
+p1 choose @c6
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c1
+
+[expect]
+library p1 @c6 @c1 @c4
+count p1 hand 4
+decision p1 priority
