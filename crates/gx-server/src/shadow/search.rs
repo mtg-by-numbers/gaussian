@@ -12,6 +12,7 @@ use gx_core::control::DecisionKind;
 use gx_encode::facts::{CardFacts, CardLib, global_cardlib_checked};
 use gx_policy::{Hbot, WithFacts};
 pub use gx_search::eval::Prior;
+pub use gx_search::sim::CandOrder;
 use gx_search::{
     eval::{Net, Spec},
     sim::{Config as SimConfig, Leaf, Root, SearchCtx, Stop},
@@ -48,6 +49,18 @@ impl LeafMode {
     }
 }
 
+pub fn parse_cand_order(s: &str) -> Result<CandOrder, String> {
+    match s {
+        "key" => Ok(CandOrder::Key),
+        "rank" => Ok(CandOrder::Rank),
+        "side" => Ok(CandOrder::Side),
+        "net" => Ok(CandOrder::Net),
+        other => Err(format!(
+            "bad --cand-order: {other} (want key|rank|side|net)"
+        )),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SearchConfig {
     pub sims: u32,
@@ -56,6 +69,11 @@ pub struct SearchConfig {
     pub determinizations: u32,
     pub stop_early: bool,
     pub cpuct: Option<u32>,
+    pub fpu: Option<u32>,
+    pub cand_order: Option<CandOrder>,
+    pub hold_world: bool,
+    pub tt: bool,
+    pub urgency: Option<u32>,
     pub leaf_mode: Option<LeafMode>,
     pub net_weight: Option<i16>,
     pub prior: Option<Prior>,
@@ -72,6 +90,11 @@ impl Default for SearchConfig {
             determinizations: 1,
             stop_early: true,
             cpuct: None,
+            fpu: None,
+            cand_order: None,
+            hold_world: false,
+            tt: false,
+            urgency: None,
             leaf_mode: None,
             net_weight: None,
             prior: None,
@@ -179,6 +202,9 @@ impl SearchDecider {
         let eval = self.spec.resolve().with_facts(Arc::clone(&facts));
         let pol = WithFacts::new(Hbot::new(), &facts);
         let mut t = Box::new(tree::Searcher::with_policy(&s.prog, pol).with_eval(eval));
+        if self.cfg.tt {
+            t.tt_reserve(sims.saturating_mul(4).clamp(256, 16384));
+        }
         if let Some(logits) = root_logits {
             t.set_root_prior(logits);
         }
@@ -188,6 +214,21 @@ impl SearchDecider {
         (cfg.sims, cfg.stop_early, cfg.node_cache) = (sims, self.cfg.stop_early, 0);
         (cfg.opponent_nodes, cfg.max_n, cfg.payment_plans) = (true, true, 1);
         cfg.cpuct = self.cfg.cpuct.unwrap_or(SimConfig::DEFAULT.cpuct);
+        if let Some(v) = self.cfg.fpu {
+            cfg.fpu = v;
+        }
+        if let Some(o) = self.cfg.cand_order {
+            cfg.cand_order = o;
+        }
+        if self.cfg.hold_world {
+            (cfg.worlds, cfg.world_seeds, cfg.node_cache) = (1, true, 256);
+        }
+        if self.cfg.tt {
+            cfg.tt = true;
+        }
+        if let Some(v) = self.cfg.urgency {
+            cfg.urgency = v;
+        }
         cfg.leaf = [Leaf::Mix, Leaf::Played][usize::from(self.leaf_mode == LeafMode::Played)];
         let mut stop = BudgetStop {
             deadline: dl,
@@ -299,6 +340,16 @@ impl SearchDecider {
         root_prior: impl FnMut(&mut StagedState, &CandidateMap) -> Option<Vec<i32>>,
     ) -> Result<Option<u64>, String> {
         multidet::choose_priority_with_prior(self, a, st, root_prior)
+    }
+    /// Multi-determinization priority search returning per-wire `(visits, q_sum_q16, det_wins)`
+    /// aggregated across determinizations, with an optional per-world Q16 root prior.
+    pub fn decide_multi_distribution_with_root_prior(
+        &mut self,
+        a: (&ShadowSession, &Choose, u64),
+        st: &mut ShadowStats,
+        root_prior: impl FnMut(&mut StagedState, &CandidateMap) -> Option<Vec<i32>>,
+    ) -> Result<BTreeMap<u64, (u64, i64, u32)>, String> {
+        multidet::choose_priority_distribution_with_prior(self, a, st, root_prior)
     }
 }
 
