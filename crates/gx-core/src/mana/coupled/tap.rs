@@ -30,6 +30,10 @@ macro_rules! for_each_field {
             $body
         }
         {
+            let $a = &mut c.helper;
+            $body
+        }
+        {
             let $a = &mut c.count;
             $body
         }
@@ -65,6 +69,7 @@ impl Coupled {
             self.cost.get(i) == o.cost.get(j)
                 && self.words.get(i) == o.words.get(j)
                 && self.free.get(i) == Some(&0)
+                && self.helper.get(i) == Some(&0)
                 && self.half.get(i) == o.half.get(j)
                 && self.pays.get(i) == o.pays.get(j)
                 && self.uses.get(i) == o.uses.get(j)

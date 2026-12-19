@@ -590,6 +590,30 @@ fn counted_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Some(out)
 }
 
+/// [`free_word`] over the cost-free mana abilities of `slot` but those of
+/// `besides` (ability bits) and those `lost` bars: the one word its `{T}`
+/// merged into the cells, 0 for none, `None` for any other shape.
+pub(super) fn tap_free_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, besides): (u16, u64),
+    lost: Option<&super::super::bar::Lost>,
+) -> Result<Option<u32>, StepError> {
+    let prog = cx.env.derive.prog;
+    let (mut want, mut frees) = (super::mana_mask(cx, slot)? & !besides, 0u64);
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        if ability_of(cx.g, &*cx.d, prog, slot, i)
+            .is_some_and(|ab| ab.mana && free(&ab) && !lost_ab(lost, slot, &ab))
+        {
+            frees |= 1u64 << i;
+        }
+    }
+    let snow = crate::mana::slot_is_snow(&*cx.d, slot);
+    free_word(cx, seat, slot, frees, snow)
+}
+
 /// What the walks merged into the cells for `slot`'s ready cost-free mana
 /// abilities among `frees` (ability bits): `Some(0)` for none, `Some(w)` for
 /// one ready ability with no cost leg adding the one constant word `w`, and

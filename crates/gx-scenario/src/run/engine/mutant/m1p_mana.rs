@@ -135,6 +135,11 @@ group! {
     /// Engine point `tap-sac-source-also-helps` in
     /// `gx-core::control::activate::potential::legs`.
     TapSacSourceAlsoHelps,
+    /// A land's cost-free `{T}` mana still counts beside its other `{T}`
+    /// ability that taps a creature counted for its own mana (wrong, CR
+    /// 605.3a, 601.2h, 118.10). Engine point `tap-pair-keeps-plain-unit` in
+    /// `gx-core::control::activate::potential::legs`.
+    TapPairKeepsPlainUnit,
     /// Mana restricted to abilities of sources in any zone is read as the
     /// battlefield's, so it pays no cycling ability from a hand (wrong, CR
     /// 106.6, 109.2c, 602.2b, 702.29a). Engine point `mana-any-zone-ignored`
@@ -227,6 +232,7 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::TapCostSourceKeepsMana, "tap-cost-source-keeps-mana"),
     (M::TapSacSourceAlsoHelps, "tap-sac-source-also-helps"),
+    (M::TapPairKeepsPlainUnit, "tap-pair-keeps-plain-unit"),
     (M::AnyZoneFlagIgnored, "mana-any-zone-ignored"),
     (
         M::MoveSelfManaPotentialIgnored,
@@ -440,6 +446,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["601.2h", "118.10"],
         &["a-tap-and-sacrifice-source-is-not-also-a-tap-helper"],
     ),
+    (
+        M::TapPairKeepsPlainUnit,
+        &["605.3a", "601.2h", "118.10"],
+        &["a-land-that-taps-a-creature-for-mana-gives-up-its-plain-mana"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -549,6 +560,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::TapSacSourceAlsoHelps,
         "gx-core::control::activate::potential::legs",
     ),
+    (
+        M::TapPairKeepsPlainUnit,
+        "gx-core::control::activate::potential::legs",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -588,6 +603,7 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CounterManaPotentialIgnored
         | M::TapCostSourceKeepsMana
         | M::TapSacSourceAlsoHelps
+        | M::TapPairKeepsPlainUnit
         | M::AnyZoneFlagIgnored
         | M::MoveSelfManaPotentialIgnored => None,
     }
