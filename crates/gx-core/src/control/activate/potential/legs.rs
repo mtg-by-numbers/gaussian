@@ -2,6 +2,13 @@
 //! for object-consuming mana ability cost legs (CR 605.1a, 601.2g, 118.10,
 //! 302.6, 406.2, 702.51a, 702.66a).
 //!
+//! A leg that discards or exiles cards from the hand ([`is_hand_leg`]) counts
+//! every candidate card but one: a spell cast from the hand has left it before
+//! its costs are paid (CR 601.2a, 601.2g-h), and one potential serves every
+//! cast and activation of a listing, so the card it keeps back stands for that
+//! spell. An activation, or a cast from another zone, is undercounted by that
+//! card; never overcounted.
+//!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
 use gx_prog::spell::{Ability, Leg, leg};
@@ -13,6 +20,13 @@ use gx_view::act_sets;
 use gx_view::derive::{Buffer, Program, ViewId};
 
 mod convert;
+mod kinds;
+
+pub(super) use kinds::{
+    has_pool_leg, has_pool_or_ctr, is_free_leg, is_per_ab_leg, is_pool_leg, uncacheable_leg,
+};
+use kinds::{has_tap_leg, is_hand_leg};
+pub(crate) use kinds::{shares, takes_hand};
 
 use super::alts::Alts;
 use super::energy::EnergyBudget;
@@ -73,80 +87,6 @@ impl<T: SkipSlots> SkipCheck for T {
     }
 }
 type Skip<'a> = Option<&'a dyn SkipCheck>;
-
-/// Whether leg kind `k` is a pool-budgeted object-consuming leg.
-#[inline]
-pub(super) const fn is_pool_leg(kind: u8) -> bool {
-    matches!(
-        kind,
-        leg::SACRIFICE
-            | leg::SACRIFICE_OTHER
-            | leg::TAP_UNTAPPED
-            | spell_legs::EXILE_FROM_GRAVEYARD
-    )
-}
-#[inline]
-pub(super) fn is_free_leg(kind: u8) -> bool {
-    is_pool_leg(kind)
-        || (kind == leg::REMOVE_COUNTERS_SELF
-            && !gx_state::mutant::on("counter-mana-potential-ignored"))
-        // CR 605.1a, 601.2g, 118.3: a source that returns or exiles itself as
-        // the cost is paid (`removes_self`) spends itself once, as a sacrifice does.
-        || (matches!(kind, spell_legs::MOVE_SELF | spell_legs::MOVE_SELF_EXILE)
-            && !gx_state::mutant::on("move-self-mana-potential-ignored"))
-        || [
-            leg::SACRIFICE_SELF,
-            leg::ADD_COUNTERS_SELF,
-            leg::LIFE,
-            spell_legs::PAY_ENERGY,
-        ]
-        .contains(&kind)
-        || (kind != leg::REQUIRES_SAME_NAME && is_per_ab_leg(kind))
-}
-/// Whether `ab` takes something from what the seat's sources share: an object
-/// another leg may take (CR 118.10), life (CR 119.4), or energy (CR 107.14).
-pub(crate) fn shares(ab: &Ability<'_>) -> bool {
-    ab.costs
-        .iter()
-        .any(|l| is_pool_leg(l.kind) || l.kind == leg::LIFE || l.kind == spell_legs::PAY_ENERGY)
-}
-/// Whether `ab` carries any pool-budgeted cost leg.
-#[inline]
-pub(super) fn has_pool_leg(ab: &Ability<'_>) -> bool {
-    ab.costs.iter().any(|l| is_pool_leg(l.kind))
-}
-#[inline]
-fn has_tap_leg(ab: &Ability<'_>) -> bool {
-    ab.costs.iter().any(|l| l.kind == leg::TAP_UNTAPPED)
-}
-#[inline]
-pub(super) fn has_pool_or_ctr(ab: &Ability<'_>) -> bool {
-    ab.costs
-        .iter()
-        .any(|l| is_pool_leg(l.kind) || l.kind == leg::REMOVE_COUNTERS_SELF)
-}
-#[inline]
-pub(super) fn is_per_ab_leg(kind: u8) -> bool {
-    [leg::REQUIRES_CONTROL, leg::REQUIRES_SAME_NAME].contains(&kind)
-        || kind == spell_legs::COULD_PRODUCE
-        || [
-            spell_legs::REQUIRES_POWER_SUM,
-            spell_legs::REQUIRES_POWERS,
-            spell_legs::REQUIRES_YARD,
-        ]
-        .contains(&kind)
-        || kind == leg::ONCE_PER_TURN
-        || kind == spell_legs::ONCE_EVER
-        || kind == spell_legs::MAX_PER_TURN
-}
-#[inline]
-pub(super) fn uncacheable_leg(ab: &Ability<'_>) -> bool {
-    ab.costs.iter().any(|l| {
-        is_per_ab_leg(l.kind)
-            || l.kind == leg::REMOVE_COUNTERS_SELF
-            || l.kind == leg::ADD_COUNTERS_SELF
-    })
-}
 
 /// Per-walk budget combining life and lazily initialized consumption pools
 /// (plain-land walks stay `None` and never zero the slot bitsets).
@@ -411,6 +351,8 @@ struct Pools {
     sac_sources: [u32; SLOT_WORDS],
     tapped: [u32; SLOT_WORDS],
     yard: [u32; SLOT_WORDS],
+    /// Hand cards discarded or exiled by a hand leg (CR 118.3).
+    hand: [u32; SLOT_WORDS],
     /// Every candidate a leg looked at, also one it could not take, and also in
     /// a dry run ([`Met::saw`]).
     seen: [u32; SLOT_WORDS],
@@ -421,6 +363,7 @@ impl Pools {
         sac_sources: [0; SLOT_WORDS],
         tapped: [0; SLOT_WORDS],
         yard: [0; SLOT_WORDS],
+        hand: [0; SLOT_WORDS],
         seen: [0; SLOT_WORDS],
     };
     fn excluded(&self, lost: Option<&Lost>, skip: Skip<'_>, kind: u8, slot: u16, c: u16) -> bool {
@@ -438,6 +381,7 @@ impl Pools {
             spell_legs::EXILE_FROM_GRAVEYARD => {
                 bit(&self.yard, c) || skipped || lost.is_some_and(|l| bar::lost_bit(l, 0, c))
             }
+            k if is_hand_leg(k) => bit(&self.hand, c) || skipped,
             _ => false,
         }
     }
@@ -449,6 +393,7 @@ impl Pools {
             }
             leg::TAP_UNTAPPED => set_bit(&mut self.tapped, cand),
             spell_legs::EXILE_FROM_GRAVEYARD => set_bit(&mut self.yard, cand),
+            k if is_hand_leg(k) => set_bit(&mut self.hand, cand),
             _ => {}
         }
     }
@@ -695,7 +640,10 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // A dry run asks only how often the leg can be paid, so `cap * l.n` is
     // enough. For `TAP_UNTAPPED`, non-mana candidates are never struck off
     // below, so `need` of them ends a dry run early too.
-    let need = cap.saturating_mul(l.n);
+    // A hand leg keeps one card back (below), so it needs one more.
+    let need = cap
+        .saturating_mul(l.n)
+        .saturating_add(u16::from(is_hand_leg(l.kind)));
     let dry_tap = !keep && l.kind == leg::TAP_UNTAPPED;
     let enough = if keep || dry_tap { u16::MAX } else { need };
     let mana_bits = if dry_tap {
@@ -731,6 +679,11 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 total -= 1;
             }
         }
+    }
+    // CR 601.2a, 601.2g: one candidate card stays in the hand for the spell
+    // being cast (module doc).
+    if is_hand_leg(l.kind) {
+        total = total.saturating_sub(1);
     }
     let reps = total.checked_div(l.n).unwrap_or(0).min(cap);
     if keep {
