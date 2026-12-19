@@ -77,9 +77,17 @@ fn tag(route: Route, (min, max): (u8, u8)) -> String {
 /// one over it (three for "any number"). A word of exactly X with fewer than X candidates cannot
 /// be cast at all (CR 601.2c), so it has X and X + 1.
 fn counts(route: Route, (min, max): (u8, u8)) -> Vec<u8> {
-    let mut v = if route == Route::Target && min > 0 {
+    if route == Route::Target && min > 0 {
         vec![min, min + 1]
-    } else if max == ANY {
+    } else {
+        spread((min, max))
+    }
+}
+
+/// The candidate counts of a pick list of bounds `(min, max)`: none, one, one under the minimum,
+/// the minimum, the maximum and one over it, or none, one and three for "any number".
+pub(super) fn spread((min, max): (u8, u8)) -> Vec<u8> {
+    let mut v = if max == ANY {
         vec![0, 1, 3]
     } else {
         let mut v = vec![0, 1, min, max, max + 1];
@@ -331,9 +339,14 @@ pub fn cases() -> Vec<Case> {
     out
 }
 
-/// Every case of the template: permanent picks and hand discards, then each-player picks.
+/// Every case of the template: permanent picks and hand discards, each-player picks, then
+/// library searches and looks.
 pub fn all() -> Vec<Case> {
-    cases().into_iter().chain(super::each::cases()).collect()
+    cases()
+        .into_iter()
+        .chain(super::each::cases())
+        .chain(super::search::cases())
+        .collect()
 }
 
 /// The `pick-bounds` expander: it reads no card, so it ignores the corpus.
