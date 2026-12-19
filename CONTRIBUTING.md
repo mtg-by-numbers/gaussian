@@ -93,8 +93,10 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
    `alloc/signoffs.toml`, the gate (`.github/`, `tools/gate.sh`, and its checks and baselines
    `tools/ci/`, `tools/static/`), `.mergify.yml` and the bench (`crates/gx-bench/src/`, its baseline
    `docs/hld/spec/bench-baseline.json` and `tools/bench/gate-rows.json`, and its runners
-   `tools/bench/regress.py`, `tools/bench/run.py`). Do not set the label yourself: open the
-   pull request without it and say in the body that it needs it. The list lives in
+   `tools/bench/regress.py`, `tools/bench/run.py`). The label is the owner's: open the pull
+   request without it and say in the body that it needs it. The owner may let the orchestrator set
+   it on a pull request an approved owner decision covers (owner 12-06), and it logs each one;
+   `tools/ci/owner_ok.py` checks that the label is there, not who set it. The list lives in
    `tools/ci/owner_ok.py` (`--list`); `.github/CODEOWNERS` and this item name the same paths, and
    `tools/ci/test_owner_ok.py` fails when they drift.
    One exemption (owner 12-08, #3486): a pull request whose protected changes are only appends to
@@ -138,7 +140,7 @@ tools/gate.sh                    # the pull request set: static, lint, and the t
 |---|---|---|
 | Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
 | Every 2 hours on main (dispatched by the operator's daemon; the repository's own cron is best effort) | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts) |
-| Push to main | no gate and no status | `pins.yml`, `pages.yml`, `autorebase.yml` and `image.yml` start on their own paths; the 2-hourly run is the backstop |
+| Push to main | no gate and no status | `pins.yml`, `pages.yml` and `image.yml` start on their own paths; the 2-hourly run is the backstop |
 
 **Landing runs outside this repository.** The `pr` check is all the repository itself does: no file here
 merges, measures the bench for a pull request, dispatches the backstop or freezes main on red. The
