@@ -137,6 +137,7 @@ files! {
     departed_seat_control = "departed_seat_control.rs",
     departure_walks = "departure_walks.rs",
     designation_triggers = "designation_triggers.rs",
+    discard_instead = "discard_instead.rs",
     divided_distinct_answer = "divided_distinct_answer.rs",
     dmgtrig_per_source = "dmgtrig_per_source.rs",
     echo = "echo.rs",
