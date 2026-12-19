@@ -505,6 +505,25 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let prog = cx.env.derive.prog;
     let rg = range_with(cx.g, prog, spell, o, cx.env.has_casting);
     let main = spell.targets.len().min(8);
+    // CR 601.2c, 107.3a: an X-bounded word's own place is never decided; its picks
+    // follow the other places, X of them.
+    let run = super::run::of(cx, spell.routine, at);
+    let i = match &run {
+        Some(r) if i == r.place => {
+            cx.set(at + CURSOR, 1, i as u64 + 1)?;
+            i + 1
+        }
+        _ => i,
+    };
+    if let Some(r) = &run
+        && i >= r.start
+    {
+        if i < r.total {
+            return Ok(ask(seat));
+        }
+        cx.set_pc(f.at, stage::CHECK)?;
+        return Ok(Flow::Continue);
+    }
     let Some(next) = rg
         .next_from(i)
         .or_else(|| super::splice::next_target(cx.g, prog, o, main, i))

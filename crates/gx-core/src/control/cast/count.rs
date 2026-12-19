@@ -29,6 +29,21 @@ pub(crate) enum Bound {
     Capped,
 }
 
+/// Engine point (CR 601.2c): a word X bounds is not capped at X.
+pub(crate) fn ignores_max() -> bool {
+    gx_state::mutant::on("target-count-ignores-max")
+}
+
+/// Engine point (CR 601.2c): `DONE` is offered below X.
+pub(crate) fn done_early() -> bool {
+    gx_state::mutant::on("target-count-done-early")
+}
+
+/// Engine point (CR 608.2b): a word X bounds with one target gone acts on none.
+pub(crate) fn any_gone_fizzles() -> bool {
+    gx_state::mutant::on("target-count-any-gone-fizzles")
+}
+
 /// The first target of the word of target `i` under up-to mask `up_to`.
 fn first(up_to: u16, mut i: usize) -> usize {
     while i > 0 && upto::continues(up_to, i) {
@@ -52,12 +67,9 @@ pub(crate) fn bound<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let place = i - first(prog.up_to_targets(routine), i);
     let x = cx.read(at + X_AT, 2) as usize;
-    if counts >> i & 1 != 0 && place >= x && !gx_state::mutant::on("target-count-ignores-max") {
+    if counts >> i & 1 != 0 && place >= x && !ignores_max() {
         Bound::Capped
-    } else if counts >> (8 + i) & 1 != 0
-        && place < x
-        && !gx_state::mutant::on("target-count-done-early")
-    {
+    } else if counts >> (8 + i) & 1 != 0 && place < x && !done_early() {
         Bound::Below
     } else {
         Bound::Free
@@ -136,7 +148,11 @@ pub(super) fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             && (picked.is_none_or(|p| p.has(i))
                 || gx_state::mutant::on("target-count-window-ignores-mode"))
         {
-            let places = end - i;
+            // CR 601.2c, 107.3: an X-bounded word of one place holds picks to the run.
+            let places = prog
+                .run_word(spell.routine)
+                .checked_sub(1)
+                .map_or(end - i, |start| super::run::room(usize::from(start)));
             let mut have = 0usize;
             if let Some(t) = spell.targets.get(i) {
                 candidates::candidates(cx, t, at.0, (at.1, at.2), |_| {

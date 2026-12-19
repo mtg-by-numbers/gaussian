@@ -18,8 +18,9 @@ use super::{FLAGS, SEAT, flag};
 
 /// Number of targets currently written for stack object `o`.
 fn chosen_targets<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> usize {
-    super::targets_of(g, o, 8)
-        .iter()
+    let (ts, n) = super::targets_run(g, o);
+    ts.iter()
+        .take(n)
         .filter(|&&t| t != stack_word::UNCHOSEN)
         .count()
 }

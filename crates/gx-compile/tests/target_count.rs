@@ -68,14 +68,16 @@ fn spell(specs: &[String], body: &[String]) -> Result<layout::Row, String> {
     compile(&card("Spell", r#""X", {"Generic": 1}"#, specs, body))
 }
 
-/// "Up to X" and "X target" spread over eight places continuing one word: each
-/// capped at X, and for "X target" floored at X too. "Any number" has no mask.
+/// "Up to X" spreads over eight places continuing one word, capped at X; "X target"
+/// alone is one place and a run word (CR 601.2c, 107.3a): its count mask holds the
+/// place's two bits and the row names where the picks start. "Any number" has no mask.
 #[test]
 fn a_variable_word_is_eight_places_and_a_count_mask() {
-    for (count, mask) in [(UP_TO_X, 0x00FF), (EXACT_X, 0xFFFF)] {
-        let row = spell(&[spec(0, count)], &[destroy(0)]).expect("compiles");
-        assert_eq!((row.targets.len(), row.up_to, row.counts), (8, 0xFEFF, mask));
-    }
+    let row = spell(&[spec(0, UP_TO_X)], &[destroy(0)]).expect("compiles");
+    assert_eq!((row.targets.len(), row.up_to, row.counts), (8, 0xFEFF, 0x00FF));
+    let row = spell(&[spec(0, EXACT_X)], &[destroy(0)]).expect("compiles");
+    assert_eq!((row.targets.len(), row.up_to, row.counts), (1, 0x0001, 0x0101));
+    assert_eq!(row.run_word, 2);
     let any = compile(&card("Spell", r#"{"Generic": 1}"#, &[spec(0, ANY)], &[destroy(0)]));
     let any = any.expect("compiles");
     assert_eq!((any.targets.len(), any.counts), (8, 0));

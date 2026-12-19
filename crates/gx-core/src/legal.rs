@@ -643,7 +643,7 @@ pub(crate) fn try_enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         FrameKind::Replace => replace::enumerate(cx, posing, kind, sink)?,
         FrameKind::Sba => crate::control::sba::enumerate(cx, posing, kind, sink)?,
         FrameKind::TriggerOrder => crate::control::trigger::enumerate(cx, posing, kind, sink)?,
-        FrameKind::Cast => crate::control::cast::enumerate(cx, posing, kind, sink)?,
+        FrameKind::Cast => crate::control::cast::run::enumerate(cx, posing, kind, sink)?,
         FrameKind::Activate => crate::control::activate::enumerate(cx, posing, kind, sink)?,
         FrameKind::DeclareAttackers => {
             crate::control::combat::attack::enumerate(cx, posing, kind, sink)?;

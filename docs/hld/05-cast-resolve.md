@@ -1513,6 +1513,12 @@ register is the word's own place, and `Row::run_word` / `AbilityRow::run_word` =
 window over candidates, the nine-source scenario and the old-cap mutant) flips both
 together, because a body lowered to a run word needs the repeated pick to fill it.
 
+Slice 3b, spells: `lower::xrun` lowers a modeless spell's one "X target" object word (effects
+`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `SkipNextUntap`, `AddCounters` on it) to one place and
+`ObjSet::RunWord`; `cast::run` decides entries `n..n + X` (no pick twice, no `done`) and rechecks them
+on resolution (item 4). Ward, becomes-target, "targets" conditions, cost modifiers and target queries
+read the whole run. An activated ability keeps the spread until its slice.
+
 ### Read-sets and write-sets
 
 <details>

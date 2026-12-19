@@ -39,7 +39,7 @@ pub fn on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     stack_obj: ObjRef,
     caster: u8,
 ) -> Result<(), StepError> {
-    let mut rows = [Event::ZERO; 8];
+    let mut rows = [Event::ZERO; gx_state::event::emit::stack_word::MAX_RUN];
     let mut n = 0usize;
     {
         let r = cx.g.regions();
@@ -53,7 +53,7 @@ pub fn on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         else {
             return Ok(());
         };
-        for i in 0..count.min(8) {
+        for i in 0..count {
             let Some(v) = r.targets.get(first + i).map(|o| o.to_u32()) else {
                 continue;
             };
