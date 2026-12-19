@@ -9,9 +9,12 @@
 //!
 //! Wire spec (`gxnet/2`, `ARCH = "mlp"`, `major = 3`):
 //! - Unkeyed (`cards == 0 && opts == 0`): `ROWS_2`, `front = 3` ([`FRONT`], with
-//!   `CardFacts`) or `5` ([`FRONT_NO_FACTS`]).
+//!   `CardFacts`), `5` ([`FRONT_NO_FACTS`]), or `6` ([`FRONT_CARDLIB`], `CardFacts`
+//!   + 64D frozen `GXCL` v1 `CardLib`, `obj_in` width `136`).
 //! - Keyed (`cards > 0 || opts > 0`): `ROWS_4`, `front = 4` ([`FRONT_KEYED`],
-//!   `rows/3` features without `FaceFacts` + `rows/4` card/option keys).
+//!   `rows/3` features without `FaceFacts` + `rows/4` card/option keys) or `7`
+//!   ([`FRONT_KEYED_CARDLIB`], `CardFacts` + 64D `CardLib` + `rows/4` tables,
+//!   `obj_in` width `136`).
 //! - `LAYR` (`13` entries): `0` config (`10` LE `u32`s: `d_obj`, `d_hid`,
 //!   `d_opt`, `d_pol`, `pool_shift`, `edge_shift`, `ctx_shift`, `opt_shift`,
 //!   `cards`, `opts`), `1` `obj_in`, `2` `seat_enc`, `3` `trunk`, `4` `ln_trunk`,
@@ -19,6 +22,8 @@
 //!   `11` `card_table`, `12` `opt_table` (`0` bytes when `cards`/`opts == 0`).
 
 pub(crate) mod cache;
+#[cfg(test)]
+mod cardlib_tests;
 pub mod eval;
 #[cfg(test)]
 mod tests;
@@ -27,7 +32,7 @@ pub use eval::{Mlp3, Mlp3Arch};
 
 use gx_encode::Schema;
 use gx_encode::rows::v3::{
-    FRONT_V3, GAME3_DIM, GROUPS3, OBJ3_DIM, OPT3_DIM, PLACES3, SEAT3_DIM, SEATS3,
+    FRONT_V3, GAME3_DIM, GROUPS3, OBJ3_CARDLIB_DIM, OBJ3_DIM, OPT3_DIM, PLACES3, SEAT3_DIM, SEATS3,
 };
 use gx_encode::rows::{ROWS_2, ROWS_4};
 
@@ -47,6 +52,10 @@ pub const FRONT: u32 = FRONT_V3;
 pub const FRONT_KEYED: u32 = crate::mlp::dims::FRONT_KEYED;
 /// Unkeyed front end trained without `CardFacts` over `rows/2`.
 pub const FRONT_NO_FACTS: u32 = crate::attn::FRONT_NO_FACTS;
+/// Unkeyed front end with `CardFacts` + frozen 64D `GXCL` v1 `CardLib` over `rows/2` (`obj_in` width `136`).
+pub const FRONT_CARDLIB: u32 = crate::attn::FRONT_CARDLIB;
+/// Keyed front end with `CardFacts` + frozen 64D `GXCL` v1 `CardLib` + `rows/4` tables over `rows/4` (`obj_in` width `136`).
+pub const FRONT_KEYED_CARDLIB: u32 = 7;
 /// `edge_shift` sentinel skipping `EdgesV3` pooling and zeroing `seat_incoming`.
 pub const EDGE_DISABLED: u8 = 255;
 
@@ -243,8 +252,19 @@ impl Cfg {
         Ok(cfg)
     }
 
-    /// Expected `(kind, k, n)` for all [`LAYER_COUNT`] `LAYR` entries.
-    pub fn shapes(&self) -> [(u8, u32, u32); LAYER_COUNT] {
+    /// Object feature width for `front`: [`OBJ3_CARDLIB_DIM`] (`136`) for
+    /// [`FRONT_CARDLIB`] / [`FRONT_KEYED_CARDLIB`], else [`OBJ3_DIM`] (`72`).
+    #[inline]
+    pub const fn obj_dim_for_front(front: u32) -> usize {
+        if front == FRONT_CARDLIB || front == FRONT_KEYED_CARDLIB {
+            OBJ3_CARDLIB_DIM
+        } else {
+            OBJ3_DIM
+        }
+    }
+
+    /// Expected `(kind, k, n)` for all [`LAYER_COUNT`] `LAYR` entries at `front`.
+    pub fn shapes_for_front(&self, front: u32) -> [(u8, u32, u32); LAYER_COUNT] {
         let (o, h, p, q) = (
             self.d_obj as u32,
             self.d_hid as u32,
@@ -253,7 +273,7 @@ impl Cfg {
         );
         [
             (KIND_CONFIG, 0, 10),
-            (KIND_DENSE, OBJ3_DIM as u32, o),
+            (KIND_DENSE, Self::obj_dim_for_front(front) as u32, o),
             (KIND_DENSE, self.seat_in() as u32, h),
             (KIND_DENSE, self.trunk_in() as u32, h),
             (KIND_LAYERNORM, h, h),
@@ -268,9 +288,14 @@ impl Cfg {
         ]
     }
 
-    /// Total learnable parameter count (dense weights/biases + LayerNorm + tables).
-    pub fn param_count(&self) -> usize {
-        self.shapes()
+    /// Expected `(kind, k, n)` for all [`LAYER_COUNT`] `LAYR` entries (default 72B `obj_in`).
+    pub fn shapes(&self) -> [(u8, u32, u32); LAYER_COUNT] {
+        self.shapes_for_front(self.default_front())
+    }
+
+    /// Total learnable parameter count at `front` (dense weights/biases + LayerNorm + tables).
+    pub fn param_count_for_front(&self, front: u32) -> usize {
+        self.shapes_for_front(front)
             .into_iter()
             .map(|(kind, k, n)| match kind {
                 KIND_DENSE => (k as usize) * (n as usize) + (n as usize),
@@ -279,6 +304,11 @@ impl Cfg {
                 _ => 0,
             })
             .sum()
+    }
+
+    /// Total learnable parameter count at default 72B width.
+    pub fn param_count(&self) -> usize {
+        self.param_count_for_front(self.default_front())
     }
 }
 
@@ -325,18 +355,23 @@ pub fn scratch_cells(c: &Cfg) -> usize {
     acc + GROUPS3 * c.d_obj + PLACES3 * c.d_obj + MAX_OBJS + tmp
 }
 
-/// `u8` scratch byte count required by an `mlp/3` evaluation for `c`.
-pub fn scratch_bytes(c: &Cfg) -> usize {
+/// `u8` scratch byte count required by an `mlp/3` evaluation for `c` at object width `obj_w`.
+pub fn scratch_bytes_for(c: &Cfg, obj_w: usize) -> usize {
     let seat_t = MAX_SEATS * (c.seat_in() + c.d_hid + c.trunk_in()) + c.d_hid;
     let pol_t = MAX_OPTS * (c.opt_in() + c.d_opt + 1 + c.pol1_in() + c.d_pol) + 2 * c.d_opt;
     MAX_SEATS * SEAT3_DIM
-        + MAX_OBJS * OBJ3_DIM
+        + MAX_OBJS * obj_w
         + MAX_OBJS
         + MAX_OPTS * OPT3_DIM
         + 2 * MAX_OBJS * c.d_obj
         + MAX_SEATS * c.d_obj
         + MAX_SEATS * c.d_hid
         + seat_t.max(pol_t)
+}
+
+/// `u8` scratch byte count required by an `mlp/3` evaluation for `c` (default 72B width).
+pub fn scratch_bytes(c: &Cfg) -> usize {
+    scratch_bytes_for(c, OBJ3_DIM)
 }
 
 fn check_heads(info: &ModelInfo, s: &Schema) -> Result<(usize, Option<usize>), LoadError> {
@@ -387,9 +422,11 @@ pub fn read_layers(
     let front_ok = s.name == want_s.name
         && s.hash() == want_s.hash()
         && if cfg.keyed() {
-            net.info.front == FRONT_KEYED
+            net.info.front == FRONT_KEYED || net.info.front == FRONT_KEYED_CARDLIB
         } else {
-            net.info.front == FRONT || net.info.front == FRONT_NO_FACTS
+            net.info.front == FRONT
+                || net.info.front == FRONT_NO_FACTS
+                || net.info.front == FRONT_CARDLIB
         };
     if !front_ok {
         return Err(LoadError::Front {
@@ -398,7 +435,7 @@ pub fn read_layers(
         });
     }
     let (value, policy) = check_heads(&net.info, s)?;
-    let exp = cfg.shapes();
+    let exp = cfg.shapes_for_front(net.info.front);
     let shape = |l: &Layer| (l.kind, l.k, l.n);
     if net.layers.iter().map(shape).ne(exp) {
         return Err(LoadError::Shape("mlp/3 layer table mismatches config"));
@@ -448,7 +485,7 @@ pub fn read_layers(
 /// Writes an `mlp/3` `gxnet/2` file from `info`, `cfg`, and the 12 weight/table payloads.
 pub fn write_net(info: &ModelInfo, cfg: &Cfg, payloads: &[Vec<u8>; LAYER_COUNT - 1]) -> Vec<u8> {
     let cfg_bytes = cfg.to_bytes();
-    let shapes = cfg.shapes();
+    let shapes = cfg.shapes_for_front(info.front);
     let mut layers: Vec<(u8, u32, u32, &[u8])> = Vec::with_capacity(LAYER_COUNT);
     layers.push((shapes[0].0, shapes[0].1, shapes[0].2, &cfg_bytes));
     for (idx, body) in payloads.iter().enumerate() {
@@ -462,8 +499,14 @@ pub fn write_net(info: &ModelInfo, cfg: &Cfg, payloads: &[Vec<u8>; LAYER_COUNT -
     })
 }
 
-/// Builds a seeded `mlp/3` test net with an explicit [`Cfg`].
-pub fn test_net(seed: u64, cfg: Cfg, seats: u8, gold: Option<[u64; 2]>) -> Vec<u8> {
+/// Builds a seeded `mlp/3` test net with an explicit [`Cfg`] and `front` version.
+pub fn test_net_front(
+    seed: u64,
+    cfg: Cfg,
+    front: u32,
+    seats: u8,
+    gold: Option<[u64; 2]>,
+) -> Vec<u8> {
     let mut x = seed;
     let mut draw = move || {
         x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -476,7 +519,7 @@ pub fn test_net(seed: u64, cfg: Cfg, seats: u8, gold: Option<[u64; 2]>) -> Vec<u
         name: format!("mlp3-test-{seed}"),
         arch: NAME.into(),
         major: MAJOR,
-        front: cfg.default_front(),
+        front,
         digest: 0,
         encoder: s.name.into(),
         encoder_hash: s.hash(),
@@ -487,7 +530,7 @@ pub fn test_net(seed: u64, cfg: Cfg, seats: u8, gold: Option<[u64; 2]>) -> Vec<u
         scratch_bytes: 0,
         gold,
     };
-    let shapes = cfg.shapes();
+    let shapes = cfg.shapes_for_front(front);
     let mut ps: Vec<Vec<u8>> = Vec::with_capacity(LAYER_COUNT - 1);
     for (i, &(kind, k, n)) in shapes[1..].iter().enumerate() {
         let mut draw_i8 =
@@ -520,6 +563,11 @@ pub fn test_net(seed: u64, cfg: Cfg, seats: u8, gold: Option<[u64; 2]>) -> Vec<u
         ps.push(body);
     }
     write_net(&info, &cfg, &ps.try_into().expect("12 payloads"))
+}
+
+/// Builds a seeded `mlp/3` test net with an explicit [`Cfg`] and default `front`.
+pub fn test_net(seed: u64, cfg: Cfg, seats: u8, gold: Option<[u64; 2]>) -> Vec<u8> {
+    test_net_front(seed, cfg, cfg.default_front(), seats, gold)
 }
 
 /// Builds a seeded `mlp/3` test net with [`Cfg::DEFAULT`].

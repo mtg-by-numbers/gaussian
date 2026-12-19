@@ -22,7 +22,7 @@ pub(crate) struct EdgeScratch {
 }
 
 impl EdgeScratch {
-    fn new() -> Self {
+    fn new(wide_cache: bool) -> Self {
         let (no, nt, nop) = (
             ROWS_2.blocks[2].rows.max(),
             usize::from(MAX_TARGETS),
@@ -36,7 +36,7 @@ impl EdgeScratch {
             target_seats: vec![(NO_OBJ, NO_SEAT); nt].into(),
             edge_deg: vec![0; no].into(),
             opt_keys: vec![(0, [0; 4]); nop].into(),
-            cache: Mlp3ObjCache::new(),
+            cache: Mlp3ObjCache::new(wide_cache),
         }
     }
     pub(crate) fn as_v3(&mut self) -> gx_encode::rows::v3::EdgesV3<'_> {
@@ -101,7 +101,7 @@ impl Scratch {
             cells: vec![0; info.scratch as usize],
             bytes: vec![0; info.scratch_bytes as usize],
             obj_cache,
-            edges: mlp3.then(|| Box::new(EdgeScratch::new())),
+            edges: mlp3.then(|| Box::new(EdgeScratch::new(info.needs_cardlib()))),
             opt_refs: vec![[gx_encode::rows::v3::NO_OBJ; 3]; max_opts],
             opt_seats: vec![[gx_encode::rows::v3::NO_SEAT; 2]; max_opts],
         }
@@ -122,8 +122,12 @@ impl Scratch {
         if is_attn && self.obj_cache.is_none() {
             self.obj_cache = Some(Box::new(ObjCache::new()));
         }
-        if mlp3 && self.edges.is_none() {
-            self.edges = Some(Box::new(EdgeScratch::new()));
+        if mlp3 {
+            match self.edges.as_deref_mut() {
+                None => self.edges = Some(Box::new(EdgeScratch::new(info.needs_cardlib()))),
+                Some(e) if info.needs_cardlib() => e.cache.ensure_wide(),
+                Some(_) => {}
+            }
         }
         if is_attn || mlp3 {
             let m = gx_encode::rows::ROWS_2.options.rows.max();
@@ -141,7 +145,11 @@ impl Scratch {
         self.cells.len() >= n
             && self.bytes.len() >= info.scratch_bytes as usize
             && (!is_attn || self.obj_cache.is_some())
-            && (!mlp3 || self.edges.is_some())
+            && (!mlp3
+                || self
+                    .edges
+                    .as_ref()
+                    .is_some_and(|e| !info.needs_cardlib() || e.cache.is_wide()))
             && (!(is_attn || mlp3) || self.opt_refs.len() >= ROWS_2.options.rows.max())
     }
 
