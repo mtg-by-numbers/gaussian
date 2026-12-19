@@ -13,6 +13,8 @@
 //! number of activations of each, and each way to pay their costs from the supply's cells and
 //! flexible units, then the exact matching on what is left plus the yields; an activation first
 //! takes that cost-free word out of the supply, so a source never adds both nor pays its own cost.
+//! An entry of no mana cost whose ability taps another permanent (CR 601.2h, 118.10) forfeits that
+//! permanent's own unit too ([`Coupled::push_pair`]): the two units, or the one its ability adds.
 //! Exact within its limits, which only ever refuse: a yield pays the cost being paid and never
 //! another such ability's cost, a unit restricted to anything but the abilities its source meets
 //! pays no such cost (a source of several alternatives pays it with one unit of one alternative,
@@ -62,6 +64,11 @@ pub struct Coupled {
     /// ability merged into the cells, taken out when the entry is activated
     /// (CR 605.3a); 0 for a source with no such ability.
     pub free: [u32; COUPLED],
+    /// Each entry's second forfeited word: the unit of the permanent its
+    /// ability's cost taps, counted as that permanent's own mana and taken
+    /// out with it (CR 601.2h, 118.10; [`Coupled::push_pair`]); 0 for none.
+    /// A flexible unit is a [`flex_word`] of one unit.
+    pub helper: [u32; COUPLED],
     /// Identical sources in each entry.
     pub count: [u8; COUPLED],
     /// The other half of a hybrid symbol in each entry's cost
@@ -183,6 +190,7 @@ impl Coupled {
             cost: [[0; 8]; COUPLED],
             words: [[0; COUPLED_WORDS]; COUPLED],
             free: [0; COUPLED],
+            helper: [0; COUPLED],
             count: [0; COUPLED],
             half: [0; COUPLED],
             pays: [0; COUPLED],
@@ -225,9 +233,27 @@ impl Coupled {
     /// when the classes it keeps are equal too.
     pub fn push_for(
         &mut self,
+        ch: (Pips, u8),
+        words: [u32; COUPLED_WORDS],
+        (free, count): (u32, u8),
+        pays: u128,
+    ) -> bool {
+        self.push_at(ch, words, ([free, 0], count), pays)
+    }
+
+    /// Adds one source whose `{T}` adds its cost-free word `free` or, tapping
+    /// another permanent whose own unit is `helper` (a cell word, or a
+    /// [`flex_word`] of one unit), adds `word` instead (CR 601.2h, 118.10,
+    /// 605.3a): an entry of no mana cost that forfeits both. `false` when full.
+    pub(crate) fn push_pair(&mut self, word: u32, free: u32, helper: u32) -> bool {
+        self.push_at(([0; 8], 0), [word, 0], ([free, helper], 1), 0)
+    }
+
+    fn push_at(
+        &mut self,
         (cost, half): (Pips, u8),
         mut words: [u32; COUPLED_WORDS],
-        (free, count): (u32, u8),
+        ([free, helper], count): ([u32; 2], u8),
         pays: u128,
     ) -> bool {
         if count == 0 {
@@ -252,6 +278,7 @@ impl Coupled {
         let same = |s: &Self, i: &usize| {
             let key = (s.cost.get(*i), s.words.get(*i), s.free.get(*i));
             key == (Some(&cost), Some(&words), Some(&free))
+                && s.helper.get(*i) == Some(&helper)
                 && s.half.get(*i) == Some(&half)
                 && s.pays.get(*i) == Some(&pays)
                 && s.uses.get(*i) == Some(&uses)
@@ -273,13 +300,14 @@ impl Coupled {
             self.cost.get_mut(n),
             self.words.get_mut(n),
             self.free.get_mut(n),
+            self.helper.get_mut(n),
             self.count.get_mut(n),
             self.half.get_mut(n),
-            self.pays.get_mut(n),
-            self.uses.get_mut(n),
+            (self.pays.get_mut(n), self.uses.get_mut(n)),
         ) {
-            (Some(c), Some(w), Some(f), Some(k), Some(h), Some(a), Some(u)) => {
-                (*c, *w, *f, *k, *h, *a, *u) = (cost, words, free, count, half, pays, uses);
+            (Some(c), Some(w), Some(f), Some(e), Some(k), Some(h), (Some(a), Some(u))) => {
+                (*c, *w, *f, *e, *k, *h) = (cost, words, free, helper, count, half);
+                (*a, *u) = (pays, uses);
                 self.len += 1;
                 true
             }
@@ -293,9 +321,11 @@ impl Coupled {
         let n = usize::from(self.len).min(COUPLED);
         let mut out = 0u32;
         let entries = self.cost.iter().zip(&self.words).zip(&self.free);
-        for (((c, ws), &f), &k) in entries.zip(&self.count).take(n) {
-            let paid: u32 =
-                c.iter().map(|&p| u32::from(p)).sum::<u32>() + u32::from(mana::count(f));
+        let entries = entries.zip(&self.helper);
+        for ((((c, ws), &f), &e), &k) in entries.zip(&self.count).take(n) {
+            let paid: u32 = c.iter().map(|&p| u32::from(p)).sum::<u32>()
+                + u32::from(mana::count(f))
+                + u32::from(mana::count(e));
             let added: u32 = if ws[0] & BUNDLE_PAIR != 0 {
                 bundles_of(*ws)
                     .1
@@ -608,6 +638,7 @@ impl<'a> Search<'a> {
             && let (Some(&cost), Some(&ws), Some(&f)) =
                 (self.c.cost.get(i), self.c.words.get(i), self.c.free.get(i))
             && let Some(rest) = forfeit(sup, f)
+            && let Some(rest) = forfeit(&rest, self.c.helper.get(i).copied().unwrap_or(0))
         {
             let mut nl = left;
             if let Some(l) = nl.get_mut(i) {
@@ -683,14 +714,23 @@ impl<'a> Search<'a> {
 
 /// `sup` less the word `w` a coupled source's cost-free `{T}` ability merged
 /// into its cells (CR 605.3a: activating the coupled ability taps the source
-/// instead), or None when the cells no longer hold it. Units of one key are
-/// fungible, so which source's unit leaves does not matter.
+/// instead), or the helper unit [`Coupled::helper`] names (a cell word or one
+/// flexible unit), or None when the supply no longer holds it. Units of one
+/// key are fungible, so which source's unit leaves does not matter.
 fn forfeit(sup: &Supply, w: u32) -> Option<Supply> {
     let n = mana::count(w);
     if n == 0 {
         return Some(*sup);
     }
     let key = mana::key_of(w);
+    if w >> 24 != 0 && mana::ty(key) == mana::NO_TYPE {
+        // A helper's flexible unit ([`flex_word`]).
+        let mut out = *sup;
+        return out
+            .flex
+            .remove_one(key, (w >> 24) as u8 & TYPE_BITS)
+            .then_some(out);
+    }
     if w >> 24 != 0 {
         return tap::forfeit_tap(sup, w);
     }

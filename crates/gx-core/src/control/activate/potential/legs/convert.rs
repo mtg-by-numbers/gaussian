@@ -10,6 +10,11 @@
 //! of both type sets when they carry the same restriction and attributes, else
 //! a bucket of two alternatives. Nothing that was payable stops being so. Only a
 //! leg of one permanent is read: a leg of more takes out more than it adds.
+//!
+//! A source whose `{T}` also adds a cost-free word the walk counted gives up
+//! that word too (CR 605.3a: one `{T}` pays one ability): the pair is then one
+//! coupled entry ([`Coupled::push_pair`](crate::mana::Coupled::push_pair)) that
+//! trades the source's word and the helper's unit for the ability's unit.
 
 use gx_prog::spell::leg;
 use gx_state::event::mana as unit;
@@ -19,11 +24,13 @@ use gx_view::act_sets;
 use gx_view::derive::View;
 
 use super::super::alts::REST;
+use super::super::coupled::tap_free_word;
 use super::super::slot::{self, SlotMana};
 use super::super::{Ctx, GameStore, StepError, mana_mask};
 use super::{Budget, Pools, STARVED, has_tap_leg, set_bit};
 use crate::control::activate::bar::Lost;
 use crate::control::activate::{SLOT_WORDS, bits, costs, plain};
+use crate::mana::coupled::flex_word;
 use crate::mana::{Supply, merge, type_mask};
 
 /// Counts each tap-leg ability `budget` found without a free helper, taking
@@ -97,6 +104,12 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<(), StepError> {
+    // The word `slot`'s cost-free `{T}` put in the cells: the pairing forfeits it.
+    let plain = match tap_free_word(cx, seat, (slot, mask), lost)? {
+        _ if gx_state::mutant::on("tap-pair-keeps-plain-unit") => None,
+        Some(w) if w != 0 => Some(w),
+        _ => None,
+    };
     let mut most = 0;
     for c in bits(cands) {
         if let Some(own) = single(cx, seat, c)? {
@@ -119,20 +132,46 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(other) = only_unit(&made) else {
                 return Ok(());
             };
-            if gx_state::mutant::on("tap-cost-source-keeps-mana") {
-                either(s, other, other);
-            } else if !take_out(s, own) {
-                continue;
-            } else if !either(s, own, other) {
-                // No room for the choice: the source's own unit, as before.
-                put_back(s, own);
-                return Ok(());
+            match put(s, (own, other), plain, &mut cx.env.mana_approx) {
+                None => continue,
+                Some(true) => set_bit(&mut budget.pools.get_or_insert(Pools::EMPTY).tapped, c),
+                Some(false) => {}
             }
-            set_bit(&mut budget.pools.get_or_insert(Pools::EMPTY).tapped, c);
             return Ok(());
         }
     }
     Ok(())
+}
+
+/// Trades the helper's unit `own` for the ability's unit `other` in `s`, the
+/// source's counted cost-free word `plain` forfeited with it (CR 605.3a):
+/// `Some(true)` when the helper is spent, `Some(false)` when `s` keeps both
+/// units and the pairing stops, `None` when `s` lacks `own`.
+fn put(
+    s: &mut Supply,
+    (own, other): (Unit, Unit),
+    plain: Option<u32>,
+    approx: &mut u32,
+) -> Option<bool> {
+    if gx_state::mutant::on("tap-cost-source-keeps-mana") {
+        either(s, other, other);
+        return Some(true);
+    }
+    if let Some(fw) = plain {
+        let ok = s.coupled.push_pair(word(other), fw, word(own));
+        // No room: both units stay, the ability's left out.
+        *approx = approx.saturating_add(u32::from(!ok));
+        return Some(ok);
+    }
+    if !take_out(s, own) {
+        return None;
+    }
+    if !either(s, own, other) {
+        // No room for the choice: the source's own unit, as before.
+        put_back(s, own);
+        return Some(false);
+    }
+    Some(true)
 }
 
 /// How many units of `(key, 0)` the fixed cells of `s` hold; a flexible unit
@@ -150,6 +189,15 @@ fn copies(s: &Supply, (key, mask): Unit) -> u32 {
 
 /// One unit: its key, and the types it can be (0: the key's own type).
 type Unit = (u16, u8);
+
+/// `u` as one mana word: a cell word, or a [`flex_word`] of one unit.
+fn word((key, mask): Unit) -> u32 {
+    if mask == 0 {
+        unit::word(key, 1)
+    } else {
+        flex_word(key, mask, 1)
+    }
+}
 
 /// The one unit source `c` was counted with; `None` for none, or for a shape
 /// this does not take out.
