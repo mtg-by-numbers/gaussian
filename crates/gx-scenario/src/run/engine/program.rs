@@ -386,9 +386,7 @@ impl Program for ScenarioProgram {
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
         self.spell_row(usize::from(routine).checked_sub(1)?)
     }
-    fn up_to_targets(&self, routine: u16) -> u16 {
-        self.up_to_of(routine)
-    }
+    serve_spell::target_words!();
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
         self.ability_row(self.face_row(card, face)?, usize::from(i))
     }

@@ -23,14 +23,20 @@ mod step;
 pub use batched::{BatchWork, forward_batch};
 pub use batched_bwd::loss_grad_batch;
 pub use bwd::loss_grad;
-pub use export::{export_gxnet2, front_for, load};
-pub use fit::{Mlp3Epoch, Mlp3Report, Mlp3Settings, evaluate_parallel, fit, fit_from, report};
+pub use export::{export_gxnet2, front_for, front_for_obj_dim, load};
+pub use fit::{
+    Mlp3Epoch, Mlp3Report, Mlp3Settings, agreement, evaluate_parallel, fit, fit_from, report,
+};
 pub use fwd::{Mlp3Loss, Mlp3Work, forward};
-pub use input::{Mlp3Input, Mlp3InputScratch, Mlp3Target, encode_data_sample};
-pub use param::{Mlp3Layout, Mlp3Params};
+pub use input::{
+    EncodeOpts, Mlp3Input, Mlp3InputScratch, Mlp3Target, apply_cardlib_drop, encode_data_sample,
+    encode_data_sample_opts,
+};
+pub use param::{Mlp3CkptMeta, Mlp3Layout, Mlp3Params};
 pub use quant::{Mlp3Quant, QDense, QTable};
 
-use gx_infer::mlp3::Cfg;
+use gx_encode::rows::v3::{OBJ3_CARDLIB_DIM, OBJ3_DIM};
+use gx_infer::mlp3::{Cfg, FRONT, FRONT_CARDLIB, FRONT_KEYED, FRONT_KEYED_CARDLIB, FRONT_NO_FACTS};
 
 /// Loss weights and training switches for `mlp/3`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,8 +53,42 @@ pub struct Mlp3TrainCfg {
     pub val_mix: f32,
     /// Train through the integer net's forward pass (QAT).
     pub quant: bool,
-    /// Omit `CardFacts` enrichment on unkeyed `rows/2` corpora (`FRONT_NO_FACTS`).
+    /// Omit `CardFacts` enrichment on corpora without compiled `FaceFacts` (`FRONT_NO_FACTS`).
     pub without_facts: bool,
+    /// Append 64D frozen `GXCL` v1 `CardLib` vectors (`obj_dim = 136`, `front = 6` or `7`).
+    pub cardlib: bool,
+    /// Modality dropout probability on the 64D `CardLib` lanes during training (`0.0..=1.0`).
+    pub cardlib_drop: f32,
+}
+
+impl Mlp3TrainCfg {
+    /// Object input width (`136` when `cardlib`, else `72`).
+    #[inline]
+    pub const fn obj_dim(&self) -> usize {
+        if self.cardlib {
+            OBJ3_CARDLIB_DIM
+        } else {
+            OBJ3_DIM
+        }
+    }
+
+    /// `gxnet/2` front-end version for this configuration.
+    #[inline]
+    pub const fn front(&self) -> u32 {
+        match (self.model.keyed(), self.cardlib, self.without_facts) {
+            (true, true, _) => FRONT_KEYED_CARDLIB,
+            (true, false, _) => FRONT_KEYED,
+            (false, true, _) => FRONT_CARDLIB,
+            (false, false, true) => FRONT_NO_FACTS,
+            (false, false, false) => FRONT,
+        }
+    }
+
+    /// Whether `rows/3` `FaceFacts` enrichment is active.
+    #[inline]
+    pub const fn reads_facts(&self) -> bool {
+        !self.without_facts && (!self.model.keyed() || self.cardlib)
+    }
 }
 
 impl Default for Mlp3TrainCfg {
@@ -61,6 +101,8 @@ impl Default for Mlp3TrainCfg {
             val_mix: 0.25,
             quant: false,
             without_facts: false,
+            cardlib: false,
+            cardlib_drop: 0.0,
         }
     }
 }

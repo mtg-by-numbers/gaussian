@@ -267,6 +267,10 @@ pub enum Keyword {
     /// `Some(Relation::Opponent)` restricts it to an opponent of the Aura's
     /// controller; `None` is any player.
     EnchantPlayer(Option<crate::filter::Relation>),
+    // #6278 encore with a cost that is not plain mana (D-LABEL append)
+    /// 702.141a: encore whose cost is not plain mana, such as the mana cost
+    /// of the card that has it; plain mana stays [`Keyword::Encore`].
+    EncoreCost(Box<crate::cost::Cost>),
 }
 
 /// The ids of the "partner—[text]" abilities ([`Keyword::PartnerText`],

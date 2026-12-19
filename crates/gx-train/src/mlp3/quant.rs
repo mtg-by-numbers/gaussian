@@ -253,7 +253,7 @@ impl Mlp3Quant {
         use DenseKind::{Policy, Requant, Value};
         finite("weights", &p.data)?;
         let (lv, l, cfg) = (Level::detect(), p.layout, p.layout.cfg);
-        let mut deq = Mlp3Params::zeros(cfg)?;
+        let mut deq = Mlp3Params::zeros_with_obj_dim(cfg, p.obj_dim())?;
         let obj_in = quant_dense(lv, p, (l.obj_in, Requant, cfg.cards > 0), &mut deq)?;
         let seat_enc = quant_dense(lv, p, (l.seat_enc, Requant, false), &mut deq)?;
         let trunk = quant_dense(lv, p, (l.trunk, Requant, false), &mut deq)?;
@@ -301,7 +301,7 @@ impl Mlp3Quant {
         active_tables: Option<[&[usize]; 2]>,
     ) -> Result<(), Error> {
         use DenseKind::{Policy, Requant, Value};
-        if self.cfg != p.layout.cfg {
+        if self.cfg != p.layout.cfg || self.deq.obj_dim() != p.obj_dim() {
             *self = Self::new(p)?;
             return Ok(());
         }

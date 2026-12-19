@@ -41,3 +41,35 @@ fn catalog_stubs_uncompiled_cards_and_stats_json() {
     stats.fallback_reasons.insert("unmapped:x".into(), 1);
     assert!(parse(stats.to_json().as_bytes()).is_ok());
 }
+
+#[test]
+fn build_facts_assigns_zero_to_stubs_and_attaches_explicit_cardlib() {
+    use gx_encode::facts::{CARDLIB_DIM, CardLib};
+    use gx_server::shadow::{ShadowProgram, build_facts_with_cardlib};
+
+    // Program with 2 compiled cards (keys 1001, 2002) + 2 stubs (ids 3, 4).
+    let prog = ShadowProgram::new(Arc::new(NoProgram), 3, vec![Face::default(); 2]);
+    let mut gxcl = Vec::with_capacity(24 + 4 + CARDLIB_DIM);
+    gxcl.extend_from_slice(b"GXCL");
+    gxcl.extend_from_slice(&1u32.to_le_bytes());
+    gxcl.extend_from_slice(&(CARDLIB_DIM as u32).to_le_bytes());
+    gxcl.extend_from_slice(&1u32.to_le_bytes());
+    gxcl.extend_from_slice(&0x55aa_1122u64.to_le_bytes());
+    gxcl.extend_from_slice(&1001i32.to_le_bytes());
+    let mut v1 = [0u8; CARDLIB_DIM];
+    v1[0] = 42;
+    gxcl.extend_from_slice(&v1);
+    let lib = Arc::new(CardLib::parse(&gxcl).unwrap());
+
+    let facts = build_facts_with_cardlib(&prog, &[1001, 2002], Some(&lib));
+    assert_eq!(facts.key(1), 1001);
+    assert_eq!(facts.key(2), 2002);
+    // Stubs and unknown cards MUST receive key 0 (never key 1).
+    assert_eq!(facts.key(3), 0);
+    assert_eq!(facts.key(4), 0);
+    assert_eq!(facts.card_id_by_key(1), None);
+    assert_eq!(facts.card_id_by_key(1001), Some(1));
+    assert_eq!(facts.cardlib_hash(), 0x55aa_1122);
+    assert_eq!(facts.card_vec(1), Some(&v1));
+    assert_eq!(facts.card_vec(3), Some(&[0u8; CARDLIB_DIM]));
+}

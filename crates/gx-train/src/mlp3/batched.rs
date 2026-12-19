@@ -4,7 +4,7 @@
 
 use core::f64::consts::LN_2;
 
-use gx_encode::rows::v3::{GROUPS3, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM, PLACES3, SEATS3};
+use gx_encode::rows::v3::{GROUPS3, NO_OBJ, NO_SEAT, OPT3_DIM, PLACES3, SEATS3};
 use gx_infer::mlp3::route_policy_head;
 use gx_simd::Level;
 use gx_simd::f32 as k;
@@ -94,18 +94,18 @@ fn head_logits(
 
 fn pack_objs(
     lv: Level,
-    (q, need_f32): (bool, bool),
+    (q, need_f32, obj_w): (bool, bool, usize),
     xs: &[Mlp3Input],
     bw: &mut BatchWork,
 ) -> Result<(), Error> {
-    let (m, w) = (*bw.obj_off.last().unwrap_or(&0) * OBJ3_DIM, &mut bw.w);
+    let (m, w) = (*bw.obj_off.last().unwrap_or(&0) * obj_w, &mut bw.w);
     if !q {
         w.objs_f.resize(m, 0.0);
     } else {
         w.qsc.xu.resize(m, 0);
     }
     for (i, x) in xs.iter().enumerate() {
-        let (a, src) = (bw.obj_off[i] * OBJ3_DIM, &x.feats[..x.objs * OBJ3_DIM]);
+        let (a, src) = (bw.obj_off[i] * obj_w, &x.feats[..x.objs * obj_w]);
         if !q {
             k::expand_u7(lv, src, &mut w.objs_f[a..a + src.len()])?;
         } else {
@@ -210,7 +210,7 @@ pub(crate) fn fwd_board_batch(
     let (d, pw, sin) = (c.d_obj, PLACES3 * c.d_obj, c.seat_in());
     let m_obj = *bw.obj_off.last().unwrap_or(&0);
     let m_seat = *bw.seat_off.last().unwrap_or(&0);
-    pack_objs(ctx.lv, (ctx.qat(), need_f32), xs, bw)?;
+    pack_objs(ctx.lv, (ctx.qat(), need_f32, l.obj_dim()), xs, bw)?;
     let (w, ints) = (&mut bw.w, ctx.qat().then_some(&mut bw.ints));
     let (qo, tbl) = (ctx.q.map(|m| &m.obj_in), Tbl::Cards(xs, &bw.obj_off));
     let out = (&mut w.obj_raw, &mut w.obj_raw_m, ints, &mut w.qsc);

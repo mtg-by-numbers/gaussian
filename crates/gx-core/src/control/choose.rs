@@ -690,22 +690,26 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if !mixed::list(g, at, sink) {
         return Ok(());
     }
+    // Engine point (CR 608.2d): a picked object is listed again.
+    let again = gx_state::mutant::on("pick-offered-again");
     if framed(k) {
         for i in 0..slots(g) {
-            if open_marked(g, &v, at, k, seat, i)
-                && !sink.push(code(class::CHOOSE, base + i as u32))
-            {
+            let listed = open_marked(g, &v, at, k, seat, i)
+                || (again && picked_slot(g, at, i) && cands::marked(g, &v, at, k, seat, i));
+            if listed && !sink.push(code(class::CHOOSE, base + i as u32)) {
                 return Ok(());
             }
         }
     } else {
         for i in 0..slots(g) {
-            if open(g, &v, at, k, seat, i) && !sink.push(code(class::CHOOSE, base + i as u32)) {
+            let listed = open(g, &v, at, k, seat, i) || (again && picked_slot(g, at, i));
+            if listed && !sink.push(code(class::CHOOSE, base + i as u32)) {
                 return Ok(());
             }
         }
     }
-    if byte(g, at + PICKED) >= byte(g, at + MIN) {
+    // Engine point (CR 101.3, 609.3): `DONE` is listed before the minimum is picked.
+    if byte(g, at + PICKED) >= byte(g, at + MIN) || gx_state::mutant::on("pick-done-before-min") {
         sink.push(code(class::DONE, 0));
     }
     Ok(())

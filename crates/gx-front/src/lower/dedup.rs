@@ -87,7 +87,7 @@ pub(crate) fn keyword_redundant(k: &Keyword) -> bool {
         | Keyword::SplitSecond
         | Keyword::Megamorph(_)
         | Keyword::StartYourEngines
-        | Keyword::Encore(_)
+        | Keyword::Encore(_) | Keyword::EncoreCost(_)
         | Keyword::Kicker
         | Keyword::Prowess
         | Keyword::Cascade

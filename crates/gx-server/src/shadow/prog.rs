@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use gx_bench::real::{Missing, RealBook};
 use gx_bench::real_cmdr::link;
-use gx_encode::facts::{CardFacts, card_key};
+use gx_encode::facts::{CardFacts, CardLib, card_key, global_cardlib_checked};
 use gx_view::ce::part::{Face, NoProgram, Program, Static, layout};
 
 use crate::json::Out;
@@ -42,6 +42,7 @@ pub struct ShadowConfig {
     pub manual_mana_bridge: bool,
     pub belief_redeal: bool,
     pub deck_catalog: Vec<Deck>,
+    pub cardlib: Option<Arc<CardLib>>,
 }
 impl Default for ShadowConfig {
     fn default() -> Self {
@@ -51,6 +52,7 @@ impl Default for ShadowConfig {
             manual_mana_bridge: true,
             belief_redeal: true,
             deck_catalog: Vec::new(),
+            cardlib: None,
         }
     }
 }
@@ -273,7 +275,11 @@ impl ShadowCatalog {
         let unknown_card = stub_base.saturating_add(stubs.len() as u16);
         stubs.push(Face::default());
         let prog = ShadowProgram::new(base, stub_base, stubs);
-        let facts = Arc::new(build_facts(&prog, &oracle_keys));
+        let facts = Arc::new(build_facts_with_cardlib(
+            &prog,
+            &oracle_keys,
+            cfg.cardlib.as_ref(),
+        ));
         let own = deck_counts(&start.own_deck.decklist, &name_to_card, unknown_card);
         let opp = start.opponent_deck.as_ref().map_or_else(Vec::new, |d| {
             deck_counts(&d.decklist, &name_to_card, unknown_card)
@@ -292,6 +298,7 @@ impl ShadowCatalog {
             prog: Arc::new(prog),
             facts,
             oracle_keys,
+            cardlib: cfg.cardlib.clone(),
             name_to_card,
             unknown_card,
             own_deck_counts: own,
@@ -358,11 +365,11 @@ impl ShadowCatalog {
         let (mut oid_to_card, mut keys) = (BTreeMap::new(), Vec::with_capacity(usize::from(end)));
         for c in 1..=end {
             let k = linked
-                .names
+                .oracle_ids
                 .get(usize::from(c - 1))
-                .and_then(|n| pool.resolve(n))
-                .map_or(1, |oid| {
-                    oid_to_card.insert(oid.to_owned(), c);
+                .filter(|oid| !oid.is_empty())
+                .map_or(0, |oid| {
+                    oid_to_card.insert(oid.clone(), c);
                     card_key(oid)
                 });
             keys.push(k);
@@ -517,16 +524,34 @@ fn fold_char(c: char) -> Option<&'static str> {
 }
 
 pub fn build_facts(prog: &ShadowProgram, oracle_keys: &[i32]) -> CardFacts {
+    build_facts_with_cardlib(prog, oracle_keys, None)
+}
+
+pub fn build_facts_with_cardlib(
+    prog: &ShadowProgram,
+    oracle_keys: &[i32],
+    cardlib: Option<&Arc<CardLib>>,
+) -> CardFacts {
     let total = prog.total_cards();
     let facts = CardFacts::build(prog, total);
-    if oracle_keys.is_empty() {
-        return facts;
+    let keyed = if oracle_keys.is_empty() {
+        facts
+    } else {
+        let mut keys = oracle_keys.to_vec();
+        keys.resize(usize::from(total), 0);
+        facts
+            .with_keys_sparse(&keys)
+            .unwrap_or_else(|_| CardFacts::build(prog, total))
+    };
+    if let Some(lib) = cardlib {
+        keyed.with_cardlib_shared(Arc::clone(lib))
+    } else if keyed.cardlib_hash() == 0
+        && let Ok(Some(lib)) = global_cardlib_checked()
+    {
+        keyed.with_cardlib_static(lib)
+    } else {
+        keyed
     }
-    let mut keys = oracle_keys.to_vec();
-    keys.resize(usize::from(total), 1);
-    facts
-        .with_keys(&keys)
-        .unwrap_or_else(|_| CardFacts::build(prog, total))
 }
 
 fn deck_counts(entries: &[DeckEntry], map: &BTreeMap<String, u16>, fb: u16) -> Vec<(u16, u32)> {
@@ -549,6 +574,7 @@ pub struct ShadowSession {
     pub prog: Arc<ShadowProgram>,
     pub facts: Arc<CardFacts>,
     pub oracle_keys: Vec<i32>,
+    pub cardlib: Option<Arc<CardLib>>,
     pub name_to_card: BTreeMap<String, u16>,
     pub unknown_card: u16,
     pub own_deck_counts: Vec<(u16, u32)>,
