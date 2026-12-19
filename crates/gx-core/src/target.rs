@@ -339,14 +339,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         // CR 702.18a, 702.11a, 702.11d: shroud, hexproof, hexproof from [quality].
         const TARGET_KW: u64 = chars::kw::SHROUD | chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM;
         if k & TARGET_KW != 0 {
-            // Engine point (CR 115.7a): a changed target may be a shroud object.
-            let shroud = k & chars::kw::SHROUD != 0
-                && !gx_state::mutant::on("retarget-offers-shroud")
-                // Engine point (CR 702.18a): wrong, shroud read as hexproof.
-                && !(by == lc && gx_state::mutant::on("shroud-read-as-hexproof"));
-            // Engine point (CR 702.11b): wrong, hexproof also bars its controller.
-            let foe = by != lc || gx_state::mutant::on("hexproof-bars-its-controller");
-            if shroud || (k & chars::kw::HEXPROOF != 0 && foe) {
+            if shroud_or_hexproof_bars(k, by == lc) {
                 return Ok(0);
             }
             // CR 702.11d: only objects an opponent controls (engine point
@@ -716,6 +709,19 @@ fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(true);
     }
     Ok(false)
+}
+
+/// Whether shroud or hexproof in keywords `k` bars the target (CR 702.18a,
+/// 702.11b); `own` when the targeting player controls it. Engine points
+/// (wrong): a changed target may be a shroud object (CR 115.7a); shroud read
+/// as hexproof (CR 702.18a); hexproof also bars its controller (CR 702.11b).
+#[inline(always)]
+fn shroud_or_hexproof_bars(k: u64, own: bool) -> bool {
+    let shroud = k & chars::kw::SHROUD != 0
+        && !gx_state::mutant::on("retarget-offers-shroud")
+        && !(own && gx_state::mutant::on("shroud-read-as-hexproof"));
+    let foe = !own || gx_state::mutant::on("hexproof-bars-its-controller");
+    shroud || (k & chars::kw::HEXPROOF != 0 && foe)
 }
 
 /// Engine points (CR 702.11f, 702.11g): wrong, "hexproof from" keeps only
