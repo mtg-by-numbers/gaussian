@@ -9,7 +9,9 @@ Reads artefacts only (no engine code runs here):
   --compiled FILE    crates/gx-compile/tests/census.ids (cards that compile), optional
   --print FILE       the release's print-quality.jsonl.gz asset, optional
   --prev-release DIR --prev-verdicts FILE   an older release and its verdicts: the diff
-  --set CODE         keep only the cards whose snapshot record is in set CODE (every table)
+  --set CODE         keep only the cards whose snapshot record is in set CODE (every table; the
+                     oracle-level record names one printing's set, so a reprint in CODE is not
+                     counted; a card the new release dropped is placed by the older one's record)
   --json             print one JSON object instead of text
   --ids-out DIR      with the diff, write lost.ids, changed.ids, gained.ids (one oracle id per line)
   --top N            rows per table (default 12)
@@ -39,7 +41,8 @@ import sys
 
 GENERIC = ("Operand::Term[", "Operand::Vocabulary[", "Ability::Primitive[", "Change::Primitive[")
 PREFIX = {"Status::": "grammar", "Layout::": "layout", "shape:": "shape", "engine:": "engine"}
-FORMATS = ("commander", "legacy", "vintage", "pauper", "modern", "pioneer", "standard")
+FORMATS = ("commander", "legacy", "vintage", "pauper", "modern", "pioneer", "standard")  # ogram::LEGALITY_FORMATS
+POOL_STATUSES = ("legal", "restricted", "banned")  # a status that puts a card in the pool (ogram::in_pool, D23)
 ORDER = ["grammar", "generic", "layout", "kind", "shape", "engine"]
 
 
@@ -88,7 +91,7 @@ def read_faces(release):
 
 
 def read_source(release):
-    """oracle id -> (layout, set_type, legal in a tracked format, set code)."""
+    """oracle id -> (layout, set_type, has a pool status in a tracked format, set code)."""
     out = {}
     with gzip.open(os.path.join(release, "oracle-source.jsonl.gz"), "rt") as f:
         for line in f:
@@ -99,7 +102,7 @@ def read_source(release):
             oid = d.get("oracle_id") or (d.get("card_faces") or [{}])[0].get("oracle_id")
             if oid:
                 leg = d.get("legalities") or {}
-                legal = any(leg.get(f) in ("legal", "restricted") for f in FORMATS)
+                legal = any(leg.get(f) in POOL_STATUSES for f in FORMATS)
                 out[oid] = (d.get("layout", "?"), d.get("set_type", "?"), legal, d.get("set", "?"))
     return out
 
@@ -202,6 +205,7 @@ def build(a):
     compiled = set(read_text(a.compiled).split()) if a.compiled else None
     faces, odd = read_faces(a.release)
     source = read_source(a.release)
+    known = set(faces) | set(source)  # every card the new release has
     code = a.set.lower() if a.set else None
     in_set = (lambda o: o in source and source[o][3].lower() == code) if code else (lambda o: True)
     source = {o: v for o, v in source.items() if in_set(o)}
@@ -227,7 +231,14 @@ def build(a):
     if a.prev_release and a.prev_verdicts:
         pman = load_json(os.path.join(a.prev_release, "manifest.json"))
         pfaces, _ = read_faces(a.prev_release)
-        rep["diff"], ids = diff(faces, verdicts, pfaces, read_verdicts(a.prev_verdicts), in_set)
+        psource = read_source(a.prev_release) if code else {}
+
+        def diff_in_set(o):  # a card the new release dropped is placed by the older release's record
+            if not code or o in known:
+                return in_set(o)
+            return o in psource and psource[o][3].lower() == code
+
+        rep["diff"], ids = diff(faces, verdicts, pfaces, read_verdicts(a.prev_verdicts), diff_in_set)
         rep["diff"]["against"] = pman["tag"]
     return rep, ids
 
@@ -248,7 +259,7 @@ def text(rep):
             p(f"  {c:>7}  {k}")
 
     rows("   outside the population, by layout/set_type:", op["by_kind"], 8)
-    p(f"   of those, legal in a tracked format: {op['legal_in_a_tracked_format']}")
+    p(f"   of those, legal, restricted or banned in a tracked format (our pool rule): {op['legal_in_a_tracked_format']}")
     rows("   those, by layout/set_type:", op["legal_by_kind"], 6)
     rows("   has a face but outside our pool, by layout/set_type:", rep["outside_pool"], 5)
     p(f"   (manifest exclusion list: {op['manifest_exclusions']} ids)")
