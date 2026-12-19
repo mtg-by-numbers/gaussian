@@ -118,3 +118,18 @@ fn another_cap_refuses() {
     let bad = ObjSet::MovedWhere(0, Box::new(Filter::Type(CardType::Land)));
     assert!(compile(vec![reveal(), cast(bad)]).is_err());
 }
+
+/// CR 701.20a: every `REVEAL` line shows the card to every seat (0xff); the scoped
+/// wrong compile `reveal-to-first-seat` shows it to the first seat only (0x01).
+#[test]
+fn a_reveal_line_carries_every_seat_unless_the_toggle_is_on() {
+    let ops = |c: &routine::Compiled| c.ops.iter().map(|o| format!("{o:?}")).collect::<Vec<_>>();
+    let of = |asm: &str| format!("{:?}", assemble_text(asm).expect("assembles")[0]);
+    let (all, first) = (of("REVEAL r0, #255"), of("REVEAL r0, #1"));
+    let off = ops(&compile(vec![reveal(), if_land()]).expect("compiles"));
+    assert!(off.contains(&all) && !off.contains(&first), "{off:?}");
+    gx_compile::toggle::with(Some("reveal-to-first-seat"), || {
+        let on = ops(&compile(vec![reveal(), if_land()]).expect("compiles"));
+        assert!(on.contains(&first) && !on.contains(&all), "{on:?}");
+    });
+}

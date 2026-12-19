@@ -120,7 +120,7 @@ fn chosen_from_hand(
     };
     each_obj(&hand, false, false, t, c, |o| {
         if reveal {
-            format!("REVEAL {o}, #255")
+            format!("REVEAL {o}, #{}", super::library::look::reveal_mask())
         } else {
             format!("LOOK_AT {o}, {chooser_seat}")
         }

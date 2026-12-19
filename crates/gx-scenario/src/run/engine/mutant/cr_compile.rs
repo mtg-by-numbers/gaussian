@@ -292,6 +292,11 @@ impl super::Mutation {
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
                 Some("mana-restriction-ignored")
             }
+            // The rule-wide "a reveal shows the first seat only" (CR 701.20a)
+            // breaks every real `REVEAL` line the same way.
+            Self::Cr2Queries(super::cr2_queries::M::RevealToFirstSeat) => {
+                Some("reveal-to-first-seat")
+            }
             // The rule-wide "no emblem is made" (CR 114.1) breaks a real emblem the same way.
             Self::Cr2Tokens(super::cr2_tokens::M::EmblemNoneMade) => Some("emblem-none-made"),
             // The rule-wide populate mutants (CR 701.36a, 701.36b) break a real
