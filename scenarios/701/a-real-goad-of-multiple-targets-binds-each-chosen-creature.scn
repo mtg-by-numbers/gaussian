@@ -24,7 +24,6 @@ priority p1
 
 [actions]
 p1 cast @provoke target @h2 target @h3
-p1 choose done
 p1 pass
 p2 pass
 p3 pass

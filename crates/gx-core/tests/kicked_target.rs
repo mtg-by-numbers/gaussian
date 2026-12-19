@@ -597,9 +597,8 @@ fn unkicked_only_with_no_candidate_is_castable_only_when_kicker_payable() {
     let armed = gx_alloc::check::arm();
     let d_kick = decision(w.apply(&prio, cast_idx));
     assert_eq!((d_kick.count, arg_of(w.code(&d_kick, 0))), (1, 1));
-    let d_tgt = decision(w.apply(&d_kick, 0));
-    assert_eq!((d_tgt.count, w.code(&d_tgt, 0)), (1, gx_core::legal::code(class::DONE, 0)));
-    let p = decision(w.apply(&d_tgt, 0));
+    // CR 601.2c: the optional target with no candidate is not asked.
+    let p = decision(w.apply(&d_kick, 0));
     assert_eq!(p.kind, DecisionKind::Priority);
     let _ = pass_round(&mut w, p);
     assert_eq!(armed.disarm(), 0);

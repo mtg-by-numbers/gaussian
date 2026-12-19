@@ -1,7 +1,7 @@
 # A real spell (Oracle id 049e9963-1b74-476f-9a81-dbfae543e1c5) that taps "X
 # target nonland permanents": X is announced first, then X targets are chosen
 # (CR 601.2c, 107.3a). With X = 3 no `done` is offered before the third
-# target, and after it the targets are done: a fourth permanent is not offered.
+# target, and after it no fourth target is asked.
 # Resolving taps the three chosen and not the fourth.
 scenario a-real-x-target-word-takes-exactly-x-targets
 cites 601.2c 107.3a

@@ -30,7 +30,6 @@ castable @bolt0
 
 [actions]
 p1 cast @bolt0
-p1 choose done
 p1 cast @probe0 target @bolt0
 p1 pass
 p2 pass

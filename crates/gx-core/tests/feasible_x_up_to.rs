@@ -388,10 +388,6 @@ fn has_done(w: &mut World, d: &Decision) -> bool {
     (0..d.count).any(|i| class_of(w.code(d, i)) == class::DONE)
 }
 
-fn only_done(w: &mut World, d: &Decision) -> bool {
-    d.count == 1 && class_of(w.code(d, 0)) == class::DONE
-}
-
 fn next(w: &mut World, d: &Decision, i: u16) -> Decision {
     match w.apply(d, i) {
         Outcome::Decision(d) => d,
@@ -409,9 +405,9 @@ fn x_is_offered_only_up_to_the_legal_targets() {
 }
 
 /// CR 601.2c, 107.3a: with X = 2 no `DONE` is offered at the first two
-/// targets, and after the second only `DONE` is (the word holds X).
+/// targets, and after the second no third is asked (the word holds X).
 #[test]
-fn x_two_takes_two_targets_then_only_done() {
+fn x_two_takes_two_targets_then_asks_no_third() {
     let mut w = World::new(Book::counted(WORD, EXACT_X));
     let d_x = announce_x(&mut w, 5, 3);
     let x2 = (0..d_x.count).find(|&i| arg_of(w.code(&d_x, i)) == 2).unwrap();
@@ -420,5 +416,5 @@ fn x_two_takes_two_targets_then_only_done() {
     let t1 = next(&mut w, &t0, 0);
     assert!(!has_done(&mut w, &t1), "no DONE below X");
     let t2 = next(&mut w, &t1, 0);
-    assert!(only_done(&mut w, &t2), "at X only DONE");
+    assert_eq!(t2.kind, DecisionKind::Priority, "no target past X");
 }

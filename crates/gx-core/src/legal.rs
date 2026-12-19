@@ -482,6 +482,21 @@ impl<'a> Sink<'a> {
         }
     }
 
+    /// A sink that keeps the first `out.len()` codes and stops at the last of
+    /// them: whether a list holds more than `out.len() - 1` codes, read
+    /// without listing the rest.
+    pub fn head(out: &'a mut [u32]) -> Self {
+        let want = (out.len() as u32).saturating_sub(1);
+        Self {
+            out,
+            want,
+            n: 0,
+            last: None,
+            found: None,
+            disorder: 0,
+        }
+    }
+
     /// A sink that keeps nothing and stops at entry `i`.
     pub fn nth(i: u32) -> Sink<'static> {
         Sink {

@@ -1,7 +1,7 @@
 # Four seats. A real instant (Oracle id 925a0b9b-a1fa-4aad-89d9-e2698ac3582f,
 # {W}) costs {2}{W} more to cast for each target beyond the first (CR 601.2c,
 # 601.2f). Holding {2}{W}{W} pays for two targets only: after two are chosen,
-# the third creature is not offered, only done, and the cast completes cleanly.
+# no third target is asked, and the cast completes cleanly.
 scenario a-real-per-target-spell-caps-targets-at-payable-mana
 cites 601.2c
 source cr-rule 601.2c
@@ -30,14 +30,7 @@ p1 choose target @a
 p1 choose target @b
 
 [expect]
-decision p1 choose
-offered choose done
-not-offered target @c
-
-[actions]
-p1 choose done
-
-[expect]
+decision p1 priority
 zone @shield stack
 pool p1 0
 

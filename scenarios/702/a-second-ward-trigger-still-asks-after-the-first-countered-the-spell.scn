@@ -25,7 +25,7 @@ turn p1 main1
 priority p1
 
 [actions]
-p1 cast @plan target @f1 target @f2 target done
+p1 cast @plan target @f1 target @f2
 p2 choose ordered-ordinals 1 2
 p1 pass
 p2 pass

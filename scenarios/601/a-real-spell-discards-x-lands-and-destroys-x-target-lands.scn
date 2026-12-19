@@ -43,6 +43,9 @@ p1 choose 2
 p1 choose target @l1
 p1 choose target @l2
 
+[expect]
+decision p1 choose
+
 [actions]
 p1 choose @h1
 p1 choose @h3

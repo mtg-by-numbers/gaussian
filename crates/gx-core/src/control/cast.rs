@@ -687,8 +687,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             resolving::list_keeping(cx, f.at as usize, (o, i), (specs, lookahead, by), sink)?;
         } else {
             listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
-                sink.push(code(class::CHOOSE, c));
-                true
+                sink.push(code(class::CHOOSE, c))
             })?;
         }
     }

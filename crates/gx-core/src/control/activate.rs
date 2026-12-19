@@ -78,6 +78,7 @@ mod pay;
 mod plain;
 mod potential;
 mod sacrifice;
+mod source_cost;
 mod stages;
 mod tapping;
 mod targets;
@@ -91,6 +92,7 @@ pub(crate) use chosen::try_first_filter_or_chosen;
 pub use consts::{flag, stage};
 pub(super) use costs::power;
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
+pub(crate) use hand::any as hand_or_yard;
 pub(in crate::control) use listing::try_list_with;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
@@ -328,6 +330,10 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !hand::zone_ok(ab.zone, s.zone, zone::battlefield(r.n)) {
         return Ok(false);
     }
+    // CR 118.6: a cost that is the source's mana cost, and it has none.
+    if !source_cost::payable(cx.g, cx.env.derive.prog, slot, ab) {
+        return Ok(false);
+    }
     if ab.tap && !pay::can_tap(cx, slot) {
         return Ok(false);
     }
@@ -375,7 +381,8 @@ pub(super) fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if let Some(ab) = act_sets::basic_ability_by_routine(routine) {
         return Some(ab);
     }
-    cx.env.derive.prog.ability_by_routine(routine)
+    let ab = cx.env.derive.prog.ability_by_routine(routine)?;
+    Some(source_cost::in_frame(cx, f, ab))
 }
 
 /// An `Activate` frame's decision list: a target (stage 2) or an object

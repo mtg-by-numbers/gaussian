@@ -47,12 +47,9 @@ p1 choose target @b
 p1 choose target p2
 
 [expect]
-decision p1 choose
-offered choose done
-not-offered choose p3
+decision p1 priority
 
 [actions]
-p1 choose done
 p1 pass
 p2 pass
 p3 pass
