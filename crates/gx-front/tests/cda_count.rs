@@ -339,3 +339,22 @@ fn a_release_shaped_fixed_toughness_keeps_the_variable_refusal() {
         Err("PrintedPowerToughness::Variable".to_owned())
     );
 }
+
+/// CR 604.3a (#6229): an equal counted size's toughness is the power's count
+/// member for member, so lowering the power is lowering it: the census names
+/// none of the toughness's members unread.
+#[test]
+fn an_equal_counted_toughness_is_read_with_its_power() {
+    let f = face(
+        "Variable",
+        STAR_0,
+        &[cda_static(&battlefield(&card_type("Land")))],
+    );
+    let s = parse(r#"{"schema":{"types":{}}}"#);
+    let schema = gx_front::census::Schema::new(&s).expect("schema");
+    let (verdict, tally) =
+        gx_front::fields::tallied(|| lower::judge(&schema, &f).map(|_| ()));
+    verdict.expect("the face lowers");
+    let unread = &tally[&(f.oracle_id.clone(), 0)];
+    assert!(unread.iter().all(|p| !p.contains("toughness")), "{unread:?}");
+}

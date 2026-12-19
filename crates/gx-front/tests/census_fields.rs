@@ -72,3 +72,56 @@ fn judging_outside_the_census_keeps_nothing() {
     lower::judge(&schema, &battle()).expect("the battle lowers");
     assert!(!fields::is_tallying() && !fields::is_armed());
 }
+
+/// An invented artifact face with one `{1}, {Q}: gain 1 life` ability under a
+/// reminder-text wrapper (CR 207.2c), its untap part written as the symbol
+/// when `symbol`, else in words.
+fn untapper(symbol: bool) -> FaceRec {
+    let card = json(&format!(
+        r#"{{"abilities":[{{"kind":"WithPresentation","args":{{"label":null,"reminder":true,"ability":
+          {{"kind":"Activated","args":{{"origin":"Ordinary","announcement":{{"modes":null,"targets":[]}},
+            "cost":{{"parts":[{{"Mana":[{{"Generic":1}}]}},{{"ChangeTapState":{{"selections":[{{"choose":null,
+              "objects":{{"kind":"One","args":{{"kind":"Source"}}}}}}],"symbol":{symbol},"tapped":false}}}}]}},
+            "limits":{{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,
+              "once_each_turn":false,"sorcery":false}},
+            "body":{{"instructions":[{{"kind":"Effect","args":{{"operation":{{"kind":"GainLife","args":{{
+              "players":{{"kind":"One","args":{{"kind":"AbilityController"}}}},"amount":{{"kind":"Constant","args":1}}}}}},
+              "result":4294967295}}}}]}}}}}}}}}}],
+        "characteristics":{{"card_types":["Artifact"],"color_indicator":[],"defense":null,"loyalty":null,
+        "mana_cost":[{{"Generic":2}}],"power_toughness":null,"subtypes":[],"supertypes":[]}},
+        "name":"Standin Untapper","schema_version":240}}"#
+    ));
+    FaceRec {
+        oracle_id: "test-untapper".into(),
+        face_index: 0,
+        name: "Standin Untapper".into(),
+        layout: "normal".into(),
+        status: "unique".into(),
+        readings: 1,
+        printed_pt: "Absent".into(),
+        meld: None,
+        pool: true,
+        card,
+    }
+}
+
+/// CR 107.6, 302.6 (#6229): a wrapped `{Q}` cost lowers to the untap part,
+/// whose leg keeps the summoning-sickness rule the symbol brings, so the
+/// census names no unread member: the `symbol` flag is read.
+#[test]
+fn a_wrapped_untap_symbol_cost_is_read() {
+    assert_eq!(census_unread(&untapper(true), None), Vec::<String>::new());
+}
+
+/// CR 107.6, 302.6 (#6229): "untap this" in words is not held to the
+/// summoning-sickness rule, which the untap part's leg applies, so the card
+/// refuses by name instead of compiling with a limit it does not have.
+#[test]
+fn an_untap_cost_in_words_refuses() {
+    let s = json(r#"{"schema":{"types":{}}}"#);
+    let schema = Schema::new(&s).expect("schema");
+    let err = lower::judge(&schema, &untapper(false))
+        .map(|_| ())
+        .expect_err("the untap in words refuses");
+    assert!(err.iter().any(|r| r == "shape:untap cost"), "{err:?}");
+}
