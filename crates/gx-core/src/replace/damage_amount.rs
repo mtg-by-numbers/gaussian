@@ -154,8 +154,14 @@ pub(super) fn noncombat(e: &ReplEntry, ev: &Event) -> Option<bool> {
 
 /// A `MULTIPLY` replacement's new amount: `amount` times `factor` (CR 701.10g
 /// for damage a source would deal). Scoped wrong engine (scenario mutant
-/// `DamageDoubleAdds`): adds the factor instead.
+/// `DamageDoubleAdds`): adds the factor instead; `MultiplierDoubles` uses 2.
 pub(super) fn scaled(amount: u32, factor: u32) -> u32 {
+    // Engine point (CR 614.1a): every multiplier doubles.
+    let factor = if gx_state::mutant::on("multiplier-doubles") {
+        2
+    } else {
+        factor
+    };
     if gx_state::mutant::on("damage-double-adds-two") {
         amount.saturating_add(factor)
     } else {
