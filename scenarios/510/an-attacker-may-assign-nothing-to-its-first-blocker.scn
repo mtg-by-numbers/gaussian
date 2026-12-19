@@ -1,0 +1,52 @@
+# CR 510.1c at the pinned text (no damage assignment order): a blocked creature
+# divides its damage among its blockers as its controller chooses, so a 5/5
+# blocked by a 2/2 and a 4/4 may assign 0 to the 2/2 and all 5 to the 4/4; a
+# second attacker whose lone blocker left assigns nothing and the player is
+# untouched.
+scenario an-attacker-may-assign-nothing-to-its-first-blocker
+cites 510.1c
+source cr-rule 510.1c
+seats 2
+format duel
+tag combat
+def "Ridge Brute" creature 5/5
+def "Small Guard" creature 2/2
+def "Big Guard" creature 4/4
+def "Ridge Cub" creature 1/1
+def "Stray Pup" creature 1/1
+
+[setup]
+card p1 battlefield "Ridge Brute" as @brute
+card p2 battlefield "Small Guard" as @small
+card p2 battlefield "Big Guard" as @big
+card p1 battlefield "Ridge Cub" as @cub
+card p2 battlefield "Stray Pup" as @pup
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @brute p2
+p1 attack @cub p2
+p1 pass
+p2 pass
+p2 block @small @brute
+p2 block @big @brute
+p2 block @pup @cub
+p1 op MOVE @pup exile
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 0
+p1 pass-to p1 main2
+
+[expect]
+zone @small battlefield
+zone @big graveyard
+life p2 20

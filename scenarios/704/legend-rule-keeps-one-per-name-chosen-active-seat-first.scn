@@ -1,0 +1,58 @@
+# CR 704.5j, 101.4 (and 704.3, all at once): each player with two or more legendary permanents of
+# one name keeps one; the active player chooses first, then the next; all
+# state-based actions happen at once, after every choice. p1 keeps one of three,
+# p2 keeps one of two of another name; p2's lone copy of p1's name is not in
+# p1's group; nothing moves until p2 has chosen.
+scenario legend-rule-keeps-one-per-name-chosen-active-seat-first
+cites 704.5j 101.4
+source cr-rule 704.5j
+seats 2
+format duel
+tag sba choose
+def "Queen of the Fen" legendary creature 3/3
+def "Old King Marrow" legendary creature 2/2
+
+[setup]
+card p1 battlefield "Queen of the Fen" as @a1
+card p1 battlefield "Queen of the Fen" as @a2
+card p1 battlefield "Queen of the Fen" as @a3
+card p2 battlefield "Old King Marrow" as @m1
+card p2 battlefield "Old King Marrow" as @m2
+card p2 battlefield "Queen of the Fen" as @q
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+decision p1 choose
+offered choose @a1
+offered choose @a2
+offered choose @a3
+not-offered choose @q
+not-offered choose @m1
+not-offered choose done
+
+[actions]
+p1 choose @a2
+
+[expect]
+decision p2 choose
+offered choose @m1
+offered choose @m2
+not-offered choose @q
+not-offered choose done
+zone @a1 battlefield
+zone @a3 battlefield
+
+[actions]
+p2 choose @m1
+
+[expect]
+zone @a1 graveyard
+zone @a2 battlefield
+zone @a3 graveyard
+zone @m1 battlefield
+zone @m2 graveyard
+zone @q battlefield
+decision p1 priority main1
