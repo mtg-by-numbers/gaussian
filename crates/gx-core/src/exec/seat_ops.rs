@@ -73,6 +73,11 @@ impl Exec<'_> {
         // A count past every slot only repeats drawing from an empty library;
         // capped so a draw loop stays inside the op budget.
         let mut count = amount(n).min(g.regions().slots.len() as u32 + 1);
+        // Engine point (CR 614.7): a draw of no cards still proposes one draw,
+        // so a draw replacement has an event to replace.
+        if count == 0 && gx_state::mutant::on("draw-of-none-proposes-one") {
+            count = 1;
+        }
         if count > 0 {
             self.need_flush(pc)?;
         }

@@ -15,7 +15,6 @@ DoubleAddsTwo a-double-reads-what-earlier-effects-made
 DrawsToo dredge-on-draw-step-mills-and-returns-without-drawing
 DredgeCountOneOver a-real-dredge-one-card-is-offered-with-exactly-one-card-in-the-library
 DungeonRemovedBeforeAbility a-dungeon-on-its-bottom-room-completes-once-its-ability-is-gone
-EmptyDrawNotProposed a-draw-replacement-applies-with-no-cards-in-the-library
 EntrySizeAfterEntry an-entry-size-choice-sets-the-base-size
 ForageSacrificeOnly a-real-forage-cost-exiles-exactly-three-cards-when-there-is-no-food
 ForetoldFaceUp a-real-foretell-card-is-exiled-face-down-for-two

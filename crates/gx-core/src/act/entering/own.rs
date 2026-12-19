@@ -213,6 +213,12 @@ where
     G::Derived: Buffer,
 {
     if e.flags & flags::TAPPED != 0 {
+        // Engine point (CR 614.1d): the entry is read only for a permanent
+        // spell that resolves, not for a permanent put onto the battlefield.
+        if gx_state::mutant::on("enters-tapped-only-from-stack") {
+            let r = g.regions();
+            return Ok(r.slots.get(si).is_some_and(|s| s.zone == zone::stack(r.n)));
+        }
         return Ok(true);
     }
     if e.flags & flags::TAPPED_IF == 0 {

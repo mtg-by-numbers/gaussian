@@ -315,6 +315,11 @@ fn base_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
     };
     pos.base += 1;
     if let Some(bit) = skip_bit(s, p) {
+        // Engine point (CR 614.10a): the skipped step stands as the last
+        // node, so what was queued to follow it still runs.
+        if gx_state::mutant::on("queue-after-skipped-step-runs") {
+            pos.last = s;
+        }
         if bit == skip::COMBAT {
             pos.base = id::MAIN2;
         }

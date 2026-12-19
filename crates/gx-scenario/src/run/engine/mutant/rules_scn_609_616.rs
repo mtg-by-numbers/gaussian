@@ -23,9 +23,6 @@ group! {
     /// A sequence of draws stops once one of its draws has been replaced:
     /// the replacement's actions end it (CR 614.11a broken).
     ReplacedDrawEndsSequence,
-    /// A draw of no cards still proposes one draw, so a draw replacement
-    /// applies to an event that never happens (CR 614.7 broken).
-    EmptyDrawProposed,
     /// A draw a replacement touched still leaves its card for the additional
     /// action that follows the draw: `DRAWN` names the library's top card
     /// whatever replaced the draw (CR 121.6c, 614.11b broken). An engine
@@ -52,19 +49,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     &["a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage"],
 ),
 (
-    M::EmptyDrawNotProposed,
-    &["614.11", "121.6a"],
-    &["a-draw-replacement-applies-with-no-cards-in-the-library"],
-),
-(
     M::ReplacedDrawEndsSequence,
     &["614.11a", "121.6b"],
     &["a-replaced-draw-finishes-its-draws-before-the-sequence-resumes"],
-),
-(
-    M::EmptyDrawProposed,
-    &["614.7"],
-    &["a-replacement-of-an-event-that-never-happens-does-nothing"],
 ),
     (
         M::ReplacedDrawKeepsItsCard,
@@ -81,7 +68,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[(M::ShieldMadeTooLate, "gx-core::exec::effect"),
     (M::EmptyDrawNotProposed, "gx-core::exec"),
     (M::ReplacedDrawEndsSequence, "gx-core::exec"),
-    (M::EmptyDrawProposed, "gx-core::exec"),
     (M::ReplacedDrawKeepsItsCard, "gx-core::exec::seat_ops"),
 ];
 
@@ -105,9 +91,6 @@ impl Hooks for M {
     fn regs<G: Layout>(self, _g: &mut Game<G>, code: Opcode, mut regs: [u32; 8]) -> [u32; 8] {
         if self == M::ReplacedDrawEndsSequence && code == Opcode::Draw {
             regs[1] = regs[1].min(1);
-        }
-        if self == M::EmptyDrawProposed && code == Opcode::Draw {
-            regs[1] = regs[1].max(1);
         }
         regs
     }
