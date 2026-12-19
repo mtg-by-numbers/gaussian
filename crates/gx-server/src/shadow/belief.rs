@@ -22,12 +22,27 @@ const LOG2_MILLI: [i64; 65] = [
 /// `round(1024 * 2^(k / 8))` for `k = 0..=8` (piecewise `2^x` for integer weights).
 const POW2_EIGHTH: [u64; 9] = [1024, 1117, 1218, 1328, 1448, 1579, 1722, 1878, 2048];
 
+/// Current-turn public tallies tracked across `x_public_history_v1` deltas and life changes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TurnTallies {
+    pub life_gained: [u16; 2],
+    pub life_lost: [u16; 2],
+    pub draws: [u16; 2],
+    pub casts: [u16; 2],
+    pub creatures_died: [u16; 2],
+    pub damage_taken: [u16; 2],
+    pub nonland_entered: [u16; 2],
+}
+
 /// Per-game public-information belief tracker stored inside [`crate::shadow::ShadowSession`].
 #[derive(Clone, Debug, Default)]
 pub struct BeliefState {
     own_seat: usize,
     last_seat_step: Option<u64>,
     pending_history_events: u64,
+    turn_key: Option<(u32, usize)>,
+    prev_life: Option<[i32; 2]>,
+    turn_tallies: TurnTallies,
     hist_hand: [Vec<String>; 2],
     hist_lib_top: [BTreeMap<usize, String>; 2],
     hist_lib_bottom: [BTreeMap<usize, String>; 2],
@@ -51,6 +66,18 @@ impl BeliefState {
 
     pub fn opp_ever_seen(&self) -> &BTreeMap<u16, u32> {
         &self.opp_ever_seen_max
+    }
+
+    pub(crate) fn last_seat_step(&self) -> Option<u64> {
+        self.last_seat_step
+    }
+
+    pub(crate) fn turn_tallies_for(&self, turn: u32, active: usize) -> TurnTallies {
+        if self.turn_key == Some((turn, active)) {
+            self.turn_tallies
+        } else {
+            TurnTallies::default()
+        }
     }
 
     pub(crate) fn hist_hand(&self, seat: usize) -> &[String] {
@@ -82,6 +109,7 @@ impl BeliefState {
         let opp = 1 - self.own_seat;
         let events = &req.decision.public_history;
         self.pending_history_events += events.len() as u64;
+        self.sync_turn_key(obs, events);
 
         let mut batch_reveals: BTreeMap<String, u32> = BTreeMap::new();
         let mut batch_unnamed_lib_to_hand = 0u32;
@@ -93,8 +121,46 @@ impl BeliefState {
                 (&mut batch_reveals, &mut batch_unnamed_lib_to_hand),
             );
         }
+        fold_turn_history_events(&mut self.turn_tallies, events, &lookup, prog);
+        self.update_life_tallies(obs);
         self.reconcile_batch_reveals(opp, &batch_reveals, batch_unnamed_lib_to_hand);
         self.record_visible_opponent(obs, opp, &lookup, prog);
+    }
+
+    fn sync_turn_key(&mut self, obs: &Observation, events: &[HistEvent]) {
+        let key = (obs.turn, seat_of(&obs.active_seat, 0));
+        let has_begin = events.iter().any(|e| e.kind == "turn_began");
+        if self.turn_key != Some(key) {
+            if !has_begin {
+                self.turn_tallies = TurnTallies::default();
+            }
+            (self.prev_life, self.turn_key) = (None, Some(key));
+        } else if has_begin {
+            self.prev_life = None;
+        }
+    }
+
+    fn update_life_tallies(&mut self, obs: &Observation) {
+        if obs.players.len() < 2 {
+            return;
+        }
+        let mut cur = [20i32; 2];
+        for p in &obs.players {
+            cur[seat_of(&p.seat, 0)] = p.life;
+        }
+        if let Some(prev) = self.prev_life {
+            for s in 0..2 {
+                let d = cur[s] - prev[s];
+                let mag = d.unsigned_abs().min(u32::from(u16::MAX)) as u16;
+                let dst = if d > 0 {
+                    &mut self.turn_tallies.life_gained[s]
+                } else {
+                    &mut self.turn_tallies.life_lost[s]
+                };
+                *dst = dst.saturating_add(mag);
+            }
+        }
+        self.prev_life = Some(cur);
     }
 
     fn apply_event(
@@ -643,6 +709,56 @@ fn is_public_zone(z: &str) -> bool {
         z,
         "battlefield" | "graveyard" | "stack" | "exile" | "command"
     )
+}
+
+pub(crate) fn fold_turn_history_events(
+    t: &mut TurnTallies,
+    events: &[HistEvent],
+    lookup: &impl Fn(&str) -> Option<u16>,
+    prog: &ShadowProgram,
+) {
+    let bump = |x: &mut u16| *x = x.saturating_add(1);
+    for ev in events {
+        let cid = ev.card.as_ref().and_then(|c| lookup(&c.card_name));
+        match ev.kind.as_str() {
+            "turn_began" => *t = TurnTallies::default(),
+            "draw" => {
+                if let Some(s) = ev.seat.as_deref().map(|x| seat_of(x, 0)) {
+                    bump(&mut t.draws[s]);
+                }
+            }
+            "token_created" => {
+                let ctl = seat_opt(
+                    ev.controller_seat.as_deref().or(ev.owner_seat.as_deref()),
+                    0,
+                );
+                if cid.is_none_or(|c| !is_land_card(prog, c)) {
+                    bump(&mut t.nonland_entered[ctl]);
+                }
+            }
+            "zone_move" => {
+                let ow = seat_opt(ev.owner_seat.as_deref(), 0);
+                let from = ev.from.as_ref().map_or("", |z| z.zone.as_str());
+                let to = ev.to.as_ref().map_or("", |z| z.zone.as_str());
+                if to == "stack" && from != "stack" {
+                    bump(&mut t.casts[ow]);
+                }
+                if from == "battlefield"
+                    && to == "graveyard"
+                    && cid.is_some_and(|c| prog.face(c, 0).types & ty::CREATURE != 0)
+                {
+                    bump(&mut t.creatures_died[ow]);
+                }
+                if to == "battlefield"
+                    && from != "battlefield"
+                    && cid.is_some_and(|c| !is_land_card(prog, c))
+                {
+                    bump(&mut t.nonland_entered[ow]);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 fn is_land_card(prog: &ShadowProgram, cid: u16) -> bool {
