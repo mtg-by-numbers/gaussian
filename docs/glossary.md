@@ -27,7 +27,7 @@ flowchart LR
 ## Build time
 
 <details>
-<summary>Build-time terms: 42 rows</summary>
+<summary>Build-time terms: 44 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -37,6 +37,7 @@ flowchart LR
 | **selection** | A reviewed entry that picks one reading when several remain (`gx-front::readings`). | | [02](hld/02-ir-program-filters.md) |
 | **refusal** | The answer that a card has no acceptable reading; the card is not in the pool. | | [02](hld/02-ir-program-filters.md) |
 | **face release** | A pinned, immutable oracle-grammar data release (faces, outcomes, manifest). | | [02](hld/02-ir-program-filters.md) |
+| **release diff** | What changes between two face releases, by card: lowered before and refused now (lost), lowers now and did not (gained), or a changed reading that lowers both times (changed), the case no census count shows (`tools/cards/origin.py` with `--prev-release`, #6188). | the census | [measurements](agents/skills/measurements/SKILL.md) |
 | **IR** | The source-neutral, typed, closed description of what a card's rules text means. Published in the repo. | the program | [02](hld/02-ir-program-filters.md) |
 | **compile** | Lowering IR to the program: filters to clauses, effects to routines, keywords expanded to abilities. | parse | [02](hld/02-ir-program-filters.md) |
 | **link** | The build step that selects one game's card definitions, templates and tables into one program (`gx-compile::link`). The only meaning of "link". | a CR 607 linked ability; a zone segment | [02](hld/02-ir-program-filters.md) |
@@ -58,6 +59,7 @@ flowchart LR
 | **pairing kind** | The partner variant a card definition carries (partner, partner with, background, doctor's companion), compared by the deck check. | | [702-b](rules/702-b-multiplayer.md) |
 | **engine link id** | A links-pool id the engine mints for its own mark, in a registered range: `0x7F00..=0x7FFF` for a mark that lasts as long as the object it names, `0x7E00..=0x7EFF` for a per-turn mark freed when any turn begins, `0x8000 \| routine` for a once-each-turn key, `0xFFFF` for a permanent's loyalty abilities; CR 607 card links stay `0x0000..=0x00FF`. `gx-core::marks` is the only place one is written (D-ARCH1). | link id, engine routine id | [05](hld/05-cast-resolve.md#linked-ability-record) |
 | **linked-ability id** | A compile-time number naming one pair of linked abilities in a card definition (CR 607). | link id | [05](hld/05-cast-resolve.md) |
+| **run word** | A target word whose count is the announced X, stored as one place whose picks are a counted run of the stack object's targets past the eight places, and read into a set register by `RUN_WORD` (`Program::run_word`; CR 601.2c, 107.3). | a target place | [05](hld/05-cast-resolve.md#x-bounded-target-word-past-eight-places-design-owner-decision-2026-12-18-6080) |
 | **target slot** | One target requirement of an ability: filter, count range, uniqueness group. | | [115](rules/115-targets.md) |
 | **text slot** | A word in a routine or filter that a text-changing effect may replace. | | [06](hld/06-layers.md) |
 
@@ -415,7 +417,7 @@ Terms of the [search primer](blog/13-search-primer.md). gaussian's search sim, r
 Terms of the scenario, wire protocol, service, analytics and encoder docs.
 
 <details>
-<summary>Scenario, service, analytics and encoder terms: 31 rows</summary>
+<summary>Scenario, service, analytics and encoder terms: 32 rows</summary>
 
 | Term | Meaning | Not | Owner |
 |---|---|---|---|
@@ -428,6 +430,7 @@ Terms of the scenario, wire protocol, service, analytics and encoder docs.
 | **dry engine** | The `Engine` that executes nothing and observes nothing; its runs are `dry`. | | [16](hld/16-scenarios.md) |
 | **scenario budget** | A scenario's transition cap, the clock-free time limit. | | [16](hld/16-scenarios.md) |
 | **multiplayer list** | `scenarios/multiplayer.txt`, the ids that need a four-seat pass to follow. | | [16](hld/16-scenarios.md) |
+| **interaction template** | A scenario template whose cases put two or more effects on one event (replacement order, layer order), its expected facts worked out from a formula written from the rule, never read from the engine (planned, #6182). | a single-mechanic template | [16](hld/16-scenarios.md#templates) |
 | **affected scenarios** | The scenarios a change selects through homes and citations. | | [16](hld/16-scenarios.md) |
 | **session** | One seated game held by `gx-server`: store, `derived`, `Scratch`, program, setup, answers so far, and each seat's waiting lines. | | [17](hld/17-wire-protocol.md) |
 | **wire protocol** | The versioned message set between a client and the server, one JSON object per line. | | [17](hld/17-wire-protocol.md) |
