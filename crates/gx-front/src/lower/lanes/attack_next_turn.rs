@@ -68,6 +68,14 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
             &["kind", "affected", "changes", "duration", "evaluation", "source"],
         )
         .map_err(|_| shape("attack next turn"))?;
+        // The creatures that player controls as the turn goes on, not those
+        // they controlled when it resolved (CR 611.2c: a rules-only effect).
+        if at(a, "evaluation").str() != Some("LiveObjects") {
+            return Err(shape("attack next turn evaluation"));
+        }
+        if kind(at(a, "source")) != Some("Source") {
+            return Err(shape("effect source"));
+        }
         let m = must_attack(a).ok_or_else(|| shape("attack next turn"))?;
         // Every creature, no count, the source itself as the one defender.
         let creatures = kind(at(m, "attackers")) == Some("CardType")

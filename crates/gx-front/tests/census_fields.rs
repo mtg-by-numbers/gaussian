@@ -368,3 +368,302 @@ fn a_blocker_count_reads_whose_blockers_it_counts() {
     let err = refusals(&lone_blocked(true));
     assert!(err.iter().any(|r| r == "shape:combat group"), "{err:?}");
 }
+
+/// Whether the census names an unread member of `f` whose path ends in `tail`.
+fn names(f: &FaceRec, tail: &str) -> bool {
+    census_unread(f, None).iter().any(|p| p.ends_with(tail))
+}
+
+/// An invented enchantment: whenever a Mountain is tapped for mana, its
+/// controller adds one more red.
+fn mana_echo() -> FaceRec {
+    let ability = r#"[{"kind":"Triggered","args":{"announcement":{"modes":null,"targets":[]},
+      "body":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"AddMana","args":{
+        "mana":{"Amount":{"amount":{"kind":"Constant","args":1},"color":"Red"}},
+        "players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"EventSubject"}}},
+        "restriction":null}},"result":4294967295}}]},
+      "event":{"Object":{"event":"TappedForMana","objects":{"kind":"Subtype","args":"Mountain"}}},
+      "intervening_if":null,"limits":{"per_turn":null,"total":null}}}]"#;
+    standin("Standin Echo", r#"["Enchantment"]"#, ability, "null")
+}
+
+/// CR 106.12a, 605.4a (#6229): "its controller" of a tapped-for-mana trigger
+/// lowers as the tapper, from a rewritten copy; the original's `players` is read
+/// where the copy's was, so the census names nothing.
+#[test]
+fn a_mana_trigger_reads_its_controller_through_the_tapper() {
+    assert_eq!(census_unread(&mana_echo(), None), Vec::<String>::new());
+}
+
+/// An invented sorcery: look at the top two cards of your library, then put
+/// them back in any order, the put-back's set held in `zone`.
+fn put_back(zone: &str) -> FaceRec {
+    let ability = r#"[{"kind":"Spell","args":{"announcement":{"modes":null,"targets":[]},
+      "body":{"instructions":[
+        {"kind":"Effect","args":{"operation":{"kind":"LookAt","args":{"objects":{"kind":"Take","args":{
+          "count":{"kind":"Constant","args":2},"from":"Top","objects":{"kind":"Zone","args":{
+            "filter":{"kind":"Any"},"kind":"Card","scope":{"Players":{
+              "players":{"kind":"One","args":{"kind":"AbilityController"}},"zone":"Library"}}}}}},
+          "player":{"kind":"AbilityController"}}},"result":0}},
+        {"kind":"Effect","args":{"operation":{"kind":"ReorderLibrary","args":{
+          "chooser":{"kind":"AbilityController"},"end":"Top",
+          "library_owner":{"kind":"AbilityController"},
+          "objects":{"kind":"InZone","args":{"objects":{"kind":"Observed","args":0},"zone":"ZONE"}},
+          "order":"Chosen"}},"result":4294967295}}]}}}]"#
+        .replace("ZONE", zone);
+    standin("Standin Sorter", r#"["Sorcery"]"#, &ability, "null")
+}
+
+/// CR 401.4 (#6229): the put-back orders the looked-at cards still in the
+/// library, so its `zone` is read; a set in another zone is no put-back.
+#[test]
+fn a_put_back_reads_the_zone_of_its_cards() {
+    assert_eq!(census_unread(&put_back("Library"), None), Vec::<String>::new());
+    assert!(!refusals(&put_back("Graveyard")).is_empty());
+}
+
+/// An invented creature: as it enters, tap target creature an opponent
+/// controls; it doesn't untap during its controller's next untap step, the
+/// effect's evaluation `eval`.
+fn freezer(eval: &str) -> FaceRec {
+    let ability = r#"[{"kind":"Triggered","args":{"announcement":{"modes":null,"targets":[
+        {"chooser":null,"constraints":[],"count":{"Exactly":{"kind":"Constant","args":1}},
+         "distribute":null,"filter":{"kind":"AllOf","args":[{"kind":"CardType","args":"Creature"},
+           {"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}]},
+         "kind":{"Object":{"kind":"Permanent","zones":["Battlefield"]}},"players":null,"slot":0}]},
+      "body":{"instructions":[
+        {"kind":"Effect","args":{"operation":{"kind":"SetTapped","args":{
+          "objects":{"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}},"tapped":true}},
+          "result":4294967295}},
+        {"kind":"Effect","args":{"operation":{"kind":"CreateContinuousEffect","args":{
+          "affected":{"Objects":{"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}}},
+          "changes":[{"kind":"Rule","args":{"UntapStep":{"behavior":"Skip",
+            "players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"Affected"}}}}}}],
+          "duration":"DuringControllersNextUntapStep","evaluation":"EVAL","source":{"kind":"Source"}}},
+          "result":4294967294}}]},
+      "event":{"ZoneChange":{"from":null,"objects":{"kind":"SameObject","args":{"kind":"Source"}},
+        "to":"Battlefield"}},"intervening_if":null,"limits":{"per_turn":null,"total":null}}}]"#
+        .replace("EVAL", eval);
+    standin("Standin Freezer", r#"["Creature"]"#, &ability, "[2,2]")
+}
+
+/// CR 611.2c (#6229): on one target a snapshot and a live effect name the same
+/// creature, so "doesn't untap during its controller's next untap step" lowers
+/// either and reads `evaluation`; a fully live effect refuses by name.
+#[test]
+fn an_untap_skip_reads_its_evaluation() {
+    for eval in ["Snapshot", "LiveObjects"] {
+        assert_eq!(census_unread(&freezer(eval), None), Vec::<String>::new(), "{eval}");
+    }
+    let err = refusals(&freezer("Live"));
+    assert!(err.iter().any(|r| r == "EffectEvaluation::Live"), "{err:?}");
+}
+
+/// An invented creature: `{T}`: during target opponent's next turn, creatures
+/// that player controls attack this creature if able, the effect's
+/// evaluation `eval`.
+fn taunter(eval: &str) -> FaceRec {
+    let ability = r#"[{"kind":"Activated","args":{"announcement":{"modes":null,"targets":[
+        {"chooser":null,"constraints":[],"count":{"Exactly":{"kind":"Constant","args":1}},
+         "distribute":null,"filter":{"kind":"Any"},"kind":"Player",
+         "players":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}},"slot":0}]},
+      "body":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"CreateContinuousEffect","args":{
+        "affected":{"Players":{"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}}},
+        "changes":[{"kind":"PlayerRule","args":{"MustAttack":{
+          "attackers":{"kind":"CardType","args":"Creature"},"count":null,
+          "defenders":{"Objects":{"kind":"SameObject","args":{"kind":"Source"}}}}}}],
+        "duration":{"DuringNextTurn":{"kind":"Target","args":{"index":0,"slot":0}}},
+        "evaluation":"EVAL","source":{"kind":"Source"}}},"result":4294967295}}]},
+      "cost":{"parts":["TapSymbol"]},
+      "limits":{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,
+        "once_each_turn":false,"sorcery":true},"origin":"Ordinary"}}]"#
+        .replace("EVAL", eval);
+    standin("Standin Taunter", r#"["Creature"]"#, &ability, "[1,4]")
+}
+
+/// CR 508.1d, 611.2c (#6229): the attack requirement reads the creatures that
+/// player controls as their turn goes on, so it lowers a live effect from the
+/// ability's source and reads `evaluation` and `source`; a snapshot of them
+/// refuses by name.
+#[test]
+fn an_attack_next_turn_reads_its_evaluation() {
+    assert_eq!(census_unread(&taunter("LiveObjects"), None), Vec::<String>::new());
+    let err = refusals(&taunter("Snapshot"));
+    assert!(err.iter().any(|r| r == "shape:attack next turn evaluation"), "{err:?}");
+}
+
+/// An invented artifact: sacrifice it: creatures your opponents control get
+/// -1/-1 until end of turn; those creatures attack this turn if able, the
+/// second effect's evaluation `eval`.
+fn charger(eval: &str) -> FaceRec {
+    let ability = r#"[{"kind":"Activated","args":{"announcement":{"modes":null,"targets":[]},
+      "body":{"instructions":[
+        {"kind":"Effect","args":{"operation":{"kind":"CreateContinuousEffect","args":{
+          "affected":{"Objects":{"kind":"Zone","args":{"filter":{"kind":"AllOf","args":[
+            {"kind":"CardType","args":"Creature"},
+            {"kind":"ControlledBy","args":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}]},
+            "kind":"Permanent","scope":{"Shared":"Battlefield"}}}},
+          "changes":[{"kind":"Pump","args":{"power":{"kind":"Constant","args":-1},
+            "toughness":{"kind":"Constant","args":-1}}}],
+          "duration":"EndOfTurn","evaluation":"Snapshot","source":{"kind":"Source"}}},"result":0}},
+        {"kind":"Effect","args":{"operation":{"kind":"CreateContinuousEffect","args":{
+          "affected":{"Objects":{"kind":"Affected","args":0}},
+          "changes":[{"kind":"Rule","args":{"RequireCombat":{"action":{"Attack":"Any"},
+            "amount":{"AtLeast":{"kind":"Constant","args":1}}}}}],
+          "duration":"EndOfTurn","evaluation":"EVAL","source":{"kind":"Source"}}},
+          "result":4294967295}}]},
+      "cost":{"parts":[{"Sacrifice":{"choose":null,"objects":{"kind":"One","args":{"kind":"Source"}}}}]},
+      "limits":{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,
+        "once_each_turn":false,"sorcery":false},"origin":"Ordinary"}}]"#
+        .replace("EVAL", eval);
+    standin("Standin Charger", r#"["Artifact"]"#, &ability, "null")
+}
+
+/// CR 611.2c (#6229): "those creatures" is the group the first effect changed
+/// whether the card writes the second as a snapshot or live on its objects, so
+/// the reading takes either and reads `evaluation`; a fully live one refuses.
+#[test]
+fn those_creatures_read_the_evaluation_they_fix() {
+    for eval in ["Snapshot", "LiveObjects"] {
+        assert_eq!(census_unread(&charger(eval), None), Vec::<String>::new(), "{eval}");
+    }
+    assert!(!refusals(&charger("Live")).is_empty());
+}
+
+/// An invented artifact: `{T}`: mill a card; you may play that card this
+/// turn, the permission's evaluation `eval`.
+fn miller(eval: &str) -> FaceRec {
+    let ability = r#"[{"kind":"Activated","args":{"announcement":{"modes":null,"targets":[]},
+      "body":{"instructions":[
+        {"kind":"Effect","args":{"operation":{"kind":"Mill","args":{"amount":{"kind":"Constant","args":1},
+          "players":{"kind":"One","args":{"kind":"AbilityController"}}}},"result":0}},
+        {"kind":"Effect","args":{"operation":{"kind":"CreateContinuousEffect","args":{
+          "affected":{"Players":{"kind":"One","args":{"kind":"AbilityController"}}},
+          "changes":[{"kind":"PlayerRule","args":{"PlayPermission":{"action":"Either",
+            "cards":{"kind":"One","args":{"kind":"Result","args":{"index":0,"phase":"After","result":0}}},
+            "cast_effects":null,"counter_payment":null,"filter":{"kind":"Any"},
+            "origins":["Graveyard"],"terms":null}}}],
+          "duration":"EndOfTurn","evaluation":"EVAL","source":{"kind":"Source"}}},
+          "result":4294967295}}]},
+      "cost":{"parts":["TapSymbol"]},
+      "limits":{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,
+        "once_each_turn":false,"sorcery":false},"origin":"Ordinary"}}]"#
+        .replace("EVAL", eval);
+    standin("Standin Miller", r#"["Artifact"]"#, &ability, "null")
+}
+
+/// CR 611.2c, 701.17a (#6229): the permission names the one milled card,
+/// a snapshot or live, so the lane reads `evaluation`.
+#[test]
+fn a_permission_over_a_milled_card_reads_its_evaluation() {
+    for eval in ["Snapshot", "LiveObjects"] {
+        assert!(!names(&miller(eval), ".evaluation"), "{eval}");
+    }
+}
+
+/// An invented creature: whenever a land you control enters, put a +1/+1
+/// counter on this creature; if that land is a Forest, two instead.
+fn landfaller() -> FaceRec {
+    let counters = |n: u8, r: u32| {
+        r#"{"kind":"Effect","args":{"operation":{"kind":"PutCounters","args":{"placements":[
+          {"amount":{"kind":"Constant","args":N},"kind":{"PowerToughness":[1,1]},
+           "recipients":{"kind":"Objects","args":{"kind":"One","args":{"kind":"Source"}}},
+           "selection":null}]}},"result":R}}"#
+            .replace('N', &n.to_string())
+            .replace('R', &r.to_string())
+    };
+    let ability = r#"[{"kind":"Triggered","args":{"announcement":{"modes":null,"targets":[]},
+      "body":{"instructions":[{"kind":"If","args":{
+        "condition":{"kind":"ObjectMatches","args":{"filter":{"kind":"Subtype","args":"Forest"},
+          "object":{"kind":"EventSubject"}}},
+        "otherwise":{"instructions":[ONE]},"then":{"instructions":[TWO]}}}]},
+      "event":{"Player":{"event":"EntersUnderControl","objects":{"kind":"AllOf","args":[
+        {"kind":"CardType","args":"Land"},
+        {"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}]},
+        "players":{"kind":"All"}}},
+      "intervening_if":null,"limits":{"per_turn":null,"total":null}}}]"#
+        .replace("ONE", &counters(1, 4_294_967_294))
+        .replace("TWO", &counters(2, 4_294_967_295));
+    standin("Standin Landfaller", r#"["Creature"]"#, &ability, "[2,2]")
+}
+
+/// CR 603.2, 608.2h (#6229): "if that land is a Forest" lowers through a copy
+/// that reads the test as the source's, then turns it into the event
+/// subject's; the original condition is read where the copy's was.
+#[test]
+fn an_event_subject_test_is_read_through_its_copy() {
+    assert_eq!(census_unread(&landfaller(), None), Vec::<String>::new());
+}
+
+/// An invented creature: whenever it attacks, create a 1/1 red Goblin creature
+/// token tapped and attacking.
+fn raider() -> FaceRec {
+    let ability = r#"[{"kind":"Triggered","args":{"announcement":{"modes":null,"targets":[]},
+      "body":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"CreateTokens","args":{
+        "entry":{"controller":null,"counters":[],
+          "states":[{"Attacking":{"or_planeswalker":false,"player":null}}],"tapped":true},
+        "players":{"kind":"One","args":{"kind":"AbilityController"}},
+        "tokens":[{"amount":{"kind":"Constant","args":1},"words":"CreatingEffect","recipe":{"Defined":{
+          "abilities":[],"abilities_of":null,"card_types":["Creature"],"chosen_color":false,
+          "chosen_creature_type":false,"colors":["Red"],"name":"FromSubtypes",
+          "power_toughness":[{"kind":"Constant","args":1},{"kind":"Constant","args":1}],
+          "subtypes":["Goblin"],"supertypes":[]}}}]}},"result":4294967295}}]},
+      "event":{"Object":{"event":"Attacks","objects":{"kind":"SameObject","args":{"kind":"Source"}}}},
+      "intervening_if":null,"limits":{"per_turn":null,"total":null}}}]"#;
+    standin("Standin Raider", r#"["Creature"]"#, ability, "[2,2]")
+}
+
+/// CR 111.10, 508.4 (#6229): a token made attacking completes its face from
+/// its `words`, as every other made token does, so `words` is read.
+#[test]
+fn an_attacking_token_reads_its_words() {
+    assert_eq!(census_unread(&raider(), None), Vec::<String>::new());
+}
+
+/// An invented enchantment: if tokens would be created under your control
+/// (by an effect, when `effect_only`), twice that many are created instead.
+fn doubler(effect_only: bool) -> FaceRec {
+    let ability = r#"[{"kind":"Replacement","args":{"active":"Battlefield",
+      "body":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"ModifyEvent","args":{
+        "change":{"ReplaceTokens":{"copies":2,"tokens":[]}}}},"result":4294967295}}]},
+      "event":{"Tokens":{"controllers":{"kind":"One","args":{"kind":"AbilityController"}},
+        "creators":null,"each":false,"effect_only":ONLY,"tokens":{"kind":"Any"}}}}}]"#
+        .replace("ONLY", &effect_only.to_string());
+    standin("Standin Doubler", r#"["Enchantment"]"#, &ability, "null")
+}
+
+/// CR 111.1, 614.1a (#6229): every token is made by an effect, so a token
+/// replacement limited to effects hears the same events; either way it reads
+/// `effect_only`.
+#[test]
+fn a_token_replacement_reads_whether_effects_alone_make_its_tokens() {
+    for only in [false, true] {
+        assert_eq!(census_unread(&doubler(only), None), Vec::<String>::new(), "{only}");
+    }
+}
+
+/// An invented creature that enters with a +1/+1 counter if you attacked this
+/// turn.
+fn raid_entry() -> FaceRec {
+    let ability = r#"[{"kind":"Replacement","args":{"active":"SourceEntering",
+      "body":{"instructions":[{"kind":"If","args":{"condition":{"kind":"Compare","args":{
+        "left":{"kind":"EventHistory","args":{"event":{"Player":{"event":"Attacks","objects":null,
+          "players":{"kind":"One","args":{"kind":"ControllerOf","args":{"kind":"EventSubject"}}}}},
+          "measure":"Occurrences","window":"ThisTurn"}},
+        "test":{"kind":"Compare","args":{"comparison":"GreaterOrEqual",
+          "value":{"kind":"Constant","args":1}}}}},
+        "otherwise":{"instructions":[]},
+        "then":{"instructions":[{"kind":"Effect","args":{"operation":{"kind":"ModifyEvent","args":{
+          "change":{"AddCounters":{"amount":{"kind":"Constant","args":1},
+            "kind":{"PowerToughness":[1,1]}}}}},"result":4294967295}}]}}}]},
+      "event":{"Enter":{"objects":{"kind":"SameObject","args":{"kind":"Source"}}}}}}]"#;
+    standin("Standin Raid", r#"["Creature"]"#, ability, "[3,2]")
+}
+
+/// CR 614.1c, 614.12 (#6229): the entering creature's controller is the
+/// entry's "you", read from a rewritten copy; the original condition is read
+/// where the copy's was.
+#[test]
+fn an_entry_condition_is_read_through_its_copy() {
+    assert_eq!(census_unread(&raid_entry(), None), Vec::<String>::new());
+}

@@ -17,7 +17,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{number, player_ref, player_set};
-use crate::lower::{empty, kind, null, tokens, Refusal};
+use crate::lower::{empty, kind, null, predefined, Refusal};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, PlayerRef, PlayerSet};
 use gx_ir::tokens::CreateTokens;
@@ -155,7 +155,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         let made = Box::new(CreateTokens {
             count: number(t.get("amount").unwrap_or(&Value::Null))?,
             who,
-            face: tokens::face(d)?,
+            face: predefined::face(t, d)?,
         });
         let tapped = matches!(e.get("tapped"), Some(Value::Bool(true)));
         Ok(match (walker, at) {

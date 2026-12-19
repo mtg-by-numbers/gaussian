@@ -14,7 +14,8 @@
 //!
 //! Every other shape keeps today's refusal: the mill is not the first
 //! instruction, the cards are not that mill's result, the controller is not the
-//! one who milled, or the permission has a term, a filter or another duration.
+//! one who milled, or the permission has a term, a filter, another duration or
+//! a fully live evaluation.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
@@ -116,8 +117,13 @@ fn permission(inst: &Value, r: i64) -> Option<bool> {
     }
     let op = args(inst).get("operation").filter(|o| kind(o) == Some("CreateContinuousEffect"))?;
     let a = args(op);
+    // The one milled card, named as a snapshot or live (CR 611.2c): the same card.
     if a.get("duration").and_then(Value::str) != Some("EndOfTurn")
         || kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source")
+        || !matches!(
+            a.get("evaluation").and_then(Value::str),
+            Some("Snapshot" | "LiveObjects")
+        )
     {
         return None;
     }
