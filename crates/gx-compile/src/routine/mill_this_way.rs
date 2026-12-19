@@ -517,33 +517,8 @@ pub(super) fn read_before(
         one => core::slice::from_ref(one),
     };
     let reg = sacrifice::moved_reg_in(k, true, t)?;
-    let lki = |p: u8| u16::from(p) | (u16::from(prop::MOVED_LKI | reg) << 8);
-    // Each test leaves 1 or 0 in `v`: (`GET` code, the value it equals) or a
-    // live filter.
-    let mut tests: Vec<Result<(u16, String), Filter>> = Vec::new();
-    for a in atoms {
-        tests.push(match a {
-            // Scenario mutant: only the controller is tested (CR 608.2h broken).
-            Filter::Type(_) | Filter::Not(_)
-                if crate::toggle::on("moved-before-filter-ignored") =>
-            {
-                Err(Filter::Any)
-            }
-            Filter::Controller(Relation::You) => {
-                Ok((lki(prop::CONTROLLER), "ctx.controller".into()))
-            }
-            Filter::Controller(Relation::TargetPlayer(r)) => {
-                Ok((lki(prop::CONTROLLER), format!("r{r}")))
-            }
-            Filter::Type(ty) => Ok((lki(type_code(*ty)?), "#1".into())),
-            Filter::Not(x) => match &**x {
-                Filter::Type(ty) => Ok((lki(type_code(*ty)?), "#0".into())),
-                Filter::Token => Err(a.clone()),
-                _ => return Err(sacrifice::THIS_WAY.into()),
-            },
-            _ => return Err(sacrifice::THIS_WAY.into()),
-        });
-    }
+    let lki = |p: u8| lki_code(p, reg);
+    let tests = before_tests(atoms, reg)?;
     if tests.is_empty() && fold.is_none() {
         return Err(sacrifice::THIS_WAY.into());
     }
@@ -597,6 +572,44 @@ pub(super) fn read_before(
     c.regs = c.regs.max(t.next);
     t.next = mark;
     Ok(format!("r{acc}"))
+}
+
+/// The `GET` code of image property `p` of a member of set register `reg`.
+fn lki_code(p: u8, reg: u8) -> u16 {
+    u16::from(p) | (u16::from(prop::MOVED_LKI | reg) << 8)
+}
+
+/// One test of [`before_tests`]: (`GET` code, the value it equals) or a live filter.
+type BeforeTest = Result<(u16, String), Filter>;
+
+/// [`read_before`]'s tests of `atoms` over set register `reg`, each leaving 1 or 0.
+fn before_tests(atoms: &[Filter], reg: u8) -> Result<Vec<BeforeTest>, Refusal> {
+    let lki = |p: u8| lki_code(p, reg);
+    let mut tests: Vec<BeforeTest> = Vec::new();
+    for a in atoms {
+        tests.push(match a {
+            // Scenario mutant: only the controller is tested (CR 608.2h broken).
+            Filter::Type(_) | Filter::Not(_)
+                if crate::toggle::on("moved-before-filter-ignored") =>
+            {
+                Err(Filter::Any)
+            }
+            Filter::Controller(Relation::You) => {
+                Ok((lki(prop::CONTROLLER), "ctx.controller".into()))
+            }
+            Filter::Controller(Relation::TargetPlayer(r)) => {
+                Ok((lki(prop::CONTROLLER), format!("r{r}")))
+            }
+            Filter::Type(ty) => Ok((lki(type_code(*ty)?), "#1".into())),
+            Filter::Not(x) => match &**x {
+                Filter::Type(ty) => Ok((lki(type_code(*ty)?), "#0".into())),
+                Filter::Token => Err(a.clone()),
+                _ => return Err(sacrifice::THIS_WAY.into()),
+            },
+            _ => return Err(sacrifice::THIS_WAY.into()),
+        });
+    }
+    Ok(tests)
 }
 
 /// The `GET` code of a last-known image's card type `ty` (`prop::LKI_TYPE`).
