@@ -191,6 +191,13 @@ report-only jobs sequentially (9-minute inner deadline each): `coverage`, `mutan
 check, and the Commander views check: one summary line each, a `NEW` line for any finding absent
 from the previous run's `checkers` artifact, and a counted `SKIP` when card data is missing).
 
+**Monthly defect check (`defects.yml`).** On the 1st of each month, `tools/static/report.sh defects`
+(`tools/static/defects.py`) prints the defect rate of the last 30 days' merged pull requests by
+production lines: reverted, named as breaking main, or named by a fix within 72 hours, read from the
+pull requests' own text. `BACK-TO-750` (those over 750 production lines bad at twice the base rate or
+more) sends the limit back to 750 (owner decision 2026-12-19, D-SIZE-1219); `TOO-FEW` means under 20
+of them. Report only, never a required check.
+
 **Policy checks run from the base.** `owner-ok`, `lanes`, `benched`, the `ratchet` with its
 baseline, and the verdict job's `verdict.py` run the base commit's copy, not the pull request's
 (#3492, tracker A3): `tools/gate.sh`'s `policy-base` step builds `.spike/policy-base/<base sha>/`,
