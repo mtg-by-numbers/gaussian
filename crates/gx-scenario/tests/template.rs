@@ -659,10 +659,9 @@ fn the_card_reader_takes_each_number_from_the_printed_record() {
     assert_eq!(printed(&printed_face(&[("Replacement", &plus)])).map(|p| p.effect), Some(Effect::Add(1)));
 }
 
-/// Cards whose cases fail a printed fact on the real engine, by the head of the Oracle id: a
-/// noncombat "plus 1" of a source you control to an opponent removes a spell's damage whole
-/// (life unchanged, the printed card gives 1 more; no pick is asked).
-const REPL_CARD_FINDINGS: &[&str] = &["16604fee"];
+/// Cards whose cases fail a printed fact on the real engine, by the head of the Oracle id. None
+/// now; a finding is listed only after a hand-written scenario reproduces it (#6378).
+const REPL_CARD_FINDINGS: &[&str] = &[];
 
 fn repl_card_cases() -> Option<Vec<Case>> {
     Some(gx_scenario::template::repl_card::expand_repl_order_card(corpus()?).cases)

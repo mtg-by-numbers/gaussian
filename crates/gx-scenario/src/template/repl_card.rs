@@ -282,7 +282,16 @@ fn case(
         setup.push("card p1 hand \"Gen Dart\" as @dart".into());
         setup.push(format!("mana p1 {mana}"));
         let mut a = vec![format!("p1 cast @dart target p{affected}")];
-        a.extend((1..=seats).map(|s| format!("p{s} pass")));
+        // A round of passes from every seat resolves the top object (CR 117.4, 608.1): the spell
+        // and one trigger for each card on the field that fires on casting a noncreature spell
+        // (CR 603.2, 702.108a), counted from the printed keywords.
+        let rounds = 1 + pair
+            .iter()
+            .filter(|(f, _)| f.has_keyword("Prowess"))
+            .count();
+        for _ in 0..rounds {
+            a.extend((1..=seats).map(|s| format!("p{s} pass")));
+        }
         (*n, a.join("\n"))
     } else {
         (BASE, format!("p1 op GAIN_LIFE p{affected} {BASE}"))

@@ -1042,11 +1042,12 @@ beside the corpus-free ones, which stay. `repl-order-card` is built (`template::
   `Z` move and the bump's pull request shows it. A scenario that names an id and was tracked (a
   generated case becomes tracked only when it finds a bug, "Templates") fails `invalid` with
   `setup:unknown-oracle-id` (`vizier.rs:666`); the bump moves it to the class's next card in the same change.
-- **Measured** at the commit this was written against: `repl-order-card: 84 of 108 supported
-  passed, 4 unsupported, 0 misfits, 24 findings`, the same bytes twice. The 24 findings are every
-  case with one card, a noncombat "plus 1" to opponents from a source its controller controls: on
-  the engine the instant's damage to the opponent is removed whole and no pick is asked, where the
-  printed card adds 1. The test lists the card, so a fix shows as a pass to drop from the list.
+- **Measured** at the commit this was written against: `repl-order-card: 108 of 108 supported
+  passed, 4 unsupported, 0 misfits, 0 findings`, the same bytes twice. A damage case passes until
+  the instant has resolved: one round of passes for the spell and one for each card on the
+  battlefield whose printed keywords trigger on casting a noncreature spell (prowess), so such a
+  trigger cannot hide the pick (#6378). A finding is listed in the test only after a hand-written
+  scenario reproduces it.
   `ReplaceChoiceIgnored`, `DeciderIsActive` and `PreventAmountWhole` each fail an `[expect]` fact on
   the other cases.
 
