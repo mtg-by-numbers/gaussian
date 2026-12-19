@@ -1,6 +1,6 @@
 // group: AnyNumber + HOMES + SCOPED + POINTS
 //! Engine points for "any number" on real cards (Part of #5754): a crew cost on
-//! a Vehicle token, a target word of any number and a cast of any number. Each is a cold
+//! a Vehicle token and a target word of any number. Each is a cold
 //! `gx_state::mutant::on` point in `gx-core`, compiled in a debug build only.
 
 group! {
@@ -10,16 +10,12 @@ group! {
     /// A word of any number is offered no DONE before its first target
     /// (CR 601.2c, 107.1c).
     AnyNumberNeedsOne,
-    /// A cast of any number casts the first pick and asks no more
-    /// (CR 608.2g: several are cast, in the order the player picks).
-    CastAnyCastsOne,
 }
 
 /// The `gx_state::mutant::on` name each engine-point variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::CrewOnePowerShort, "crew-one-power-short"),
     (M::AnyNumberNeedsOne, "any-number-needs-one"),
-    (M::CastAnyCastsOne, "cast-any-casts-one"),
 ];
 
 /// No row is rule-wide: each is claim-scoped to its scenario.
@@ -41,11 +37,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-saga-chapter-takes-no-card-at-all",
         ],
     ),
-    (
-        M::CastAnyCastsOne,
-        &["608.2g"],
-        &["a-real-free-cast-of-any-number-asks-again-after-each-cast"],
-    ),
 ];
 
 /// The module each wrong engine breaks (the rule-map Home column).
@@ -55,5 +46,4 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::costs::power",
     ),
     (M::AnyNumberNeedsOne, "gx-core::control::cast"),
-    (M::CastAnyCastsOne, "gx-core::exec::sets"),
 ];

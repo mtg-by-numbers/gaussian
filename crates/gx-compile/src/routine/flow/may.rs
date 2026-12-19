@@ -55,9 +55,7 @@ fn may_cast(steps: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Option<Resu
     };
     let wrong =
         crate::toggle::on("may-set-yes-no") || crate::toggle::on("split-found-choice-skipped");
-    // "You may cast any number of" them is the same list, asked again after
-    // each cast (CR 107.1c): only from a zone's cards.
-    if t.batched || wrong || (x.count != 1 && !matches!(x.set, ObjSet::Zone { .. })) {
+    if t.batched || wrong || x.count != 1 {
         return None;
     }
     match x.set {

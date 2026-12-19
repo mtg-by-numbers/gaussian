@@ -1,10 +1,9 @@
 //! `gx-front::lower::play`: oracle-grammar `Operation::PlayCards` lowered to
 //! `gx-ir::play::PlayCards` (CR 608.2g, 118.9).
 //!
-//! Lowered: casting spells from a card set without paying their mana costs
+//! Lowered: casting one spell from a card set without paying its mana cost
 //! (`action: CastSpell`, `actor: One(AbilityController)`, terms of `cost: Free`
-//! and `into_exile: false` alone, `count: Exactly(Constant 1)` or `AnyNumber`
-//! ([`ANY`]: one at a time, the caster's choice each time, CR 608.2g, 107.1c), `cards`
+//! and `into_exile: false` alone, `count: Exactly(Constant 1)`, `cards`
 //! lowered by [`super::filter::set`] and, when a zone's cards, a hand's). Any
 //! other arrangement refuses by shape.
 //!
@@ -20,10 +19,6 @@ use crate::json::Value;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjSet, Zone};
 use gx_ir::play::PlayCards;
-
-/// `PlayCards::count` for "any number of" them (CR 107.1c, 608.2g); the
-/// compiler casts them with `CAST`'s any-number flag.
-pub const ANY: u8 = u8::MAX;
 
 /// The `cost` and `into_exile` of a `PlayCards` `a` whose `terms` name
 /// nothing else and that has no `group`: every other term at its default
@@ -71,8 +66,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("play cards into exile"));
     }
     let count = a.get("count").unwrap_or(&Value::Null);
-    let any = count.str() == Some("AnyNumber");
-    if !any && (count.is_null() || super::ability::count_one(count).ok() != Some(1)) {
+    if count.is_null() || super::ability::count_one(count).ok() != Some(1) {
         return Err(shape("play cards count"));
     }
     let set = super::filter::set(a.get("cards").unwrap_or(&Value::Null))?;
@@ -90,36 +84,6 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     Ok(Effect::PlayCards(Box::new(PlayCards {
         set,
         free,
-        count: if any { ANY } else { 1 },
+        count: 1,
     })))
-}
-
-/// Whether the ability value `a` holds a `PlayCards` of "any number of" cards
-/// and every `Count::AnyNumber` in it is such a count, the position [`effect`]
-/// lowers (CR 608.2g, 107.1c). Any other "any number of" in the same ability
-/// keeps the count's refusal.
-pub(crate) fn any_count_only(a: &Value) -> bool {
-    let (all, play) = any_counts(a);
-    play > 0 && all == play
-}
-
-/// How many `"AnyNumber"` values `v` holds, and how many are a `PlayCards` count.
-fn any_counts(v: &Value) -> (usize, usize) {
-    match v {
-        Value::Str(s) => (usize::from(s == "AnyNumber"), 0),
-        Value::Arr(items) => items
-            .iter()
-            .map(any_counts)
-            .fold((0, 0), |(a, p), (x, y)| (a + x, p + y)),
-        Value::Obj(entries) => {
-            let (all, play) = entries
-                .iter()
-                .map(|(_, x)| any_counts(x))
-                .fold((0, 0), |(a, p), (x, y)| (a + x, p + y));
-            let own = kind(v) == Some("PlayCards")
-                && args(v).get("count").and_then(Value::str) == Some("AnyNumber");
-            (all, play + usize::from(own))
-        }
-        _ => (0, 0),
-    }
 }

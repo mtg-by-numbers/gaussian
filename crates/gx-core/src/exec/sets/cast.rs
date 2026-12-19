@@ -10,8 +10,7 @@
 //! With `ONE` the op prunes the register to those candidates and casts at most
 //! one: none ends it, one is cast, and two or more ask the caster which
 //! (`Choose` kind `SET`, `control::choose::set`), the others staying where
-//! they are. With `ANY` the caster picks the candidates one at a time, each
-//! pick cast before the next pick list (min 0, `DONE`) is posed.
+//! they are.
 
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::EmitStore;
@@ -53,7 +52,6 @@ impl Exec<'_> {
             | cast_flag::MAY
             | cast_flag::TRANSFORMED
             | cast_flag::ONE
-            | cast_flag::ANY
             | cast_flag::MADNESS
             | cast_flag::SUSPEND;
         if flags & !allowed != 0 {
@@ -68,19 +66,6 @@ impl Exec<'_> {
             cap,
             transformed: flags & cast_flag::TRANSFORMED != 0,
         };
-        if flags & cast_flag::ANY != 0 {
-            let any = One {
-                t,
-                reg,
-                a,
-                opts,
-                flags: flags & !(cast_flag::ANY | cast_flag::ONE | cast_flag::MAY),
-                may: true,
-                pc,
-                op,
-            };
-            return self.cast_any::<J, L, G>(g, d, log, any);
-        }
         if flags & cast_flag::ONE != 0 {
             let one = One {
                 t,
@@ -261,121 +246,6 @@ impl Exec<'_> {
                 })
             }
         }
-    }
-
-    /// `CAST` with [`cast_flag::ANY`] (CR 608.2g, 608.2d, 107.1c): "cast any
-    /// number of them". Set register `a` keeps the candidates not yet cast and
-    /// register `a + 1` is the pick list: the op prunes `a` to the castable
-    /// candidates, copies it into `a + 1` and asks its controller for one card
-    /// or `DONE` (`Choose` kind `SET` on `a + 1`, min 0). The re-run reads the
-    /// pick: none ends the op and the rest stay where they are; a card leaves
-    /// `a` and is cast, and the op runs again once its `Cast` frame pops.
-    /// Every pick leaves `a`, so the op ends after at most one pick list per
-    /// candidate.
-    fn cast_any<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
-        &mut self,
-        g: &mut G,
-        d: &mut G::Derived,
-        log: &mut L,
-        any: One,
-    ) -> Result<(), ExecError>
-    where
-        G::Derived: Buffer,
-    {
-        let One {
-            t,
-            reg,
-            a,
-            opts,
-            flags,
-            pc,
-            op,
-            ..
-        } = any;
-        let bad = ExecError::Operand { pc, op };
-        let list = Self::imm(a).checked_add(1).ok_or(bad)?;
-        let pick = t.reg(usize::from(list)).ok_or(bad)?;
-        let set_asked = self.aux & cast_flag::SET_ASKED != 0;
-        let face_asked = self.aux & cast_flag::FACE_ASKED != 0;
-        self.aux &= !cast_flag::SET_ASKED;
-        if set_asked || face_asked {
-            let Some(o) = Self::member_from(g, t, pick, 0) else {
-                // `DONE`, or a chooser who left (CR 800.4a): nothing more is cast.
-                return Ok(());
-            };
-            let si = ObjRef::from_u32(o).slot as usize;
-            let at = reg + si / 64 * 8;
-            let w = Self::word(g, at) & !(1u64 << (si % 64));
-            Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
-            let mask = self.castable_now(g, d, o, opts, pc, op)?;
-            let face = if mask == 0 {
-                None
-            } else {
-                self.face_pick(g, o, mask, opts)
-            };
-            // Two or more faces: the pick stays in `a + 1` while the frame asks which.
-            if face != Some((cast_flag::ASK_FACE, mask)) {
-                Self::fill::<J, L, G>(g, d, log, (t, pick), None, pc)?;
-            }
-            if let Some((face, mode)) = face {
-                if gx_state::mutant::on("cast-any-casts-one") {
-                    Self::fill::<J, L, G>(g, d, log, (t, reg), None, pc)?;
-                }
-                return Err(ExecError::Cast {
-                    pc,
-                    card: o,
-                    flags,
-                    face,
-                    mode,
-                });
-            }
-            // The pick is no longer castable: its face answer, if any, is spent.
-            self.aux = 0;
-        }
-        let mut left = false;
-        let mut from = 0;
-        while let Some(o) = Self::member_from(g, t, reg, from) {
-            let si = ObjRef::from_u32(o).slot as usize;
-            from = si + 1;
-            if self.castable_now(g, d, o, opts, pc, op)? != 0 {
-                left = true;
-                continue;
-            }
-            let at = reg + si / 64 * 8;
-            let w = Self::word(g, at) & !(1u64 << (si % 64));
-            Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
-        }
-        if !left {
-            return Ok(());
-        }
-        Self::fill::<J, L, G>(g, d, log, (t, pick), Some(reg), pc)?;
-        let seat = self.controller_seat(g, pc, op)?;
-        self.aux |= cast_flag::SET_ASKED;
-        Err(ExecError::Choose {
-            pc,
-            kind: crate::control::choose::kind::SET,
-            seat,
-            min: 0,
-            max: 1,
-            reg: u8::try_from(list).map_err(|_| bad)?,
-        })
-    }
-
-    /// Writes set register `dst` (a byte offset in tail `t`) as a copy of
-    /// register `src`, or empties it with `None`.
-    fn fill<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
-        g: &mut G,
-        d: &mut G::Derived,
-        log: &mut L,
-        (t, dst): (Tail, usize),
-        src: Option<usize>,
-        pc: u16,
-    ) -> Result<(), ExecError> {
-        for w in (0..t.len).step_by(8) {
-            let v = src.map_or(0, |s| Self::word(g, s + w));
-            Self::put_word::<J, L, G>(g, d, log, dst + w, v, pc)?;
-        }
-        Ok(())
     }
 
     /// The seat that controls the resolving routine's controller slot.

@@ -556,13 +556,6 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
     judge_as(schema, f, false)
 }
 
-/// Whether every count of "any number" in ability `a` sits where one lowers:
-/// crew's cost (CR 702.122a), a search's count (CR 701.23a) or a cast's count
-/// (CR 608.2g). Any other one keeps the count's refusal.
-fn any_number_lowers(a: &Value) -> bool {
-    ability::tapcost::handles(a) || library::search_any_number(a) || play::any_count_only(a)
-}
-
 /// [`judge`], with `dfc_face` set when the face is one side of a transforming
 /// or modal double-faced card judged as a whole (`faces::judge_card`), which
 /// lifts the layout gate (CR 712.1).
@@ -592,7 +585,10 @@ pub(crate) fn judge_as(
         schema.ability(a, &mut akinds);
         let grant_ok = enter::lowers_battlefield_grant(a);
         let replace_ok = replace::lowers_battlefield(a) || replace_counter::lowers(a);
-        let tap_ok = any_number_lowers(a);
+        // Crew's cost is the one position a count of "any number" lowers
+        // (CR 702.122a), and a search's count (CR 701.23a); every other one
+        // keeps the count's refusal.
+        let tap_ok = ability::tapcost::handles(a) || library::search_any_number(a);
         let scrubbed_kinds = if library::look::has_chain_kind(&akinds)
             && let Some((scrubbed, filters)) = library::look::scrub_ability(a)
         {

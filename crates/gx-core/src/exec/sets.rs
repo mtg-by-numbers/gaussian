@@ -49,12 +49,7 @@ pub mod cast_flag {
     pub const MAY: u16 = 2;
     /// A copy is cast (CR 707.12; not built).
     pub const COPY: u16 = 4;
-    /// Any number of the candidates, one at a time, the caster's choice each
-    /// time (CR 608.2g, 608.2d, 107.1c): one pick list (min 0, `DONE`) over
-    /// the castable candidates, posed again after each cast until `DONE` or
-    /// none is left. The pick list is set register `a + 1`, a copy of `a`
-    /// that the pick replaces, so the candidates not yet cast stay in `a`
-    /// (`exec::sets::cast`); `MAY` adds nothing, since any number may be none.
+    /// Any number of the candidates (not built).
     pub const ANY: u16 = 8;
     /// Not a cast: `COPY_STACK_OBJECT`'s copy, whose controller may choose
     /// new targets (CR 707.10c) in a `Cast` frame that starts at 601.2c
