@@ -100,7 +100,7 @@ fn spell(e: Effect) -> String {
 }
 
 /// The index sets of size `k` out of `n`, in lexicographic order.
-fn combinations(n: usize, k: usize) -> Vec<Vec<usize>> {
+pub(super) fn combinations(n: usize, k: usize) -> Vec<Vec<usize>> {
     let mut out = vec![Vec::new()];
     for _ in 0..k {
         let mut next = Vec::new();
@@ -115,7 +115,7 @@ fn combinations(n: usize, k: usize) -> Vec<Vec<usize>> {
 }
 
 /// Every order of `0..n`, in lexicographic order.
-fn orders(n: usize) -> Vec<Vec<usize>> {
+pub(super) fn orders(n: usize) -> Vec<Vec<usize>> {
     let mut out = vec![Vec::new()];
     for _ in 0..n {
         let mut next = Vec::new();

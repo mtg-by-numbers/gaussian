@@ -17,7 +17,7 @@ use super::filter::{obj_ref, player_set};
 use super::{Refusal, args, kind, shape};
 use crate::json::Value;
 use gx_ir::effect::Effect;
-use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet};
+use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -69,9 +69,13 @@ pub fn state(v: &Value) -> Option<Filter> {
 }
 
 /// An `ObjectFilter::History` atom `v`: "was activated this turn" (CR 700.10)
-/// or "that convoked it / this spell" (CR 702.51c).
+/// or "that convoked it / this spell" (CR 702.51c); or an
+/// `ObjectFilter::ArrivedThisTurn` atom ([`arrived`]).
 pub fn history(v: &Value) -> Option<Filter> {
     let a = args(v);
+    if kind(v) == Some("ArrivedThisTurn") {
+        return arrived(a);
+    }
     let ev = a.get("event")?;
     let win = a.get("window").and_then(Value::str)?;
     if ev.str() == Some("AbilityActivated") && win == "ThisTurn" {
@@ -90,4 +94,17 @@ pub fn history(v: &Value) -> Option<Filter> {
         }
     }
     None
+}
+
+/// "Put into a graveyard from the battlefield / from a library / from anywhere
+/// this turn" (CR 400.7, 404.1, 500.4): any other `from` is `None`, the
+/// arrival code (`gx_state::facts::arrived`) folding the other zones together.
+fn arrived(a: &Value) -> Option<Filter> {
+    let from = a.get("from")?;
+    match from.str() {
+        _ if from.is_null() => Some(Filter::ArrivedThisTurn(None)),
+        Some("Battlefield") => Some(Filter::ArrivedThisTurn(Some(Zone::Battlefield))),
+        Some("Library") => Some(Filter::ArrivedThisTurn(Some(Zone::Library))),
+        _ => None,
+    }
 }
