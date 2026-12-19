@@ -940,7 +940,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
   under it at an `[expect]` fact, on cases that play real cards.
 
 <details>
-<summary>Templates, 13 rows</summary>
+<summary>Templates, 15 rows</summary>
 
 | Template | CR | Cards | Facts | Wrong engine |
 |---|---|---|---|---|
@@ -958,6 +958,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 | `layer-order` | 613.1, 613.4b, 613.4c, 613.4d, 613.7 | none: a green 2/2 artifact creature with vigilance under 2 to 4 of a static set 1/3, a spell's set 5/1, a static +2/+1, two +1/+1 counters, a static switch, a static add-enchantment, a spell's set-creature, a spell's flying, a static lose-all, a static set-red and a spell's add-blue, in an arrival order | `power`, `toughness`, three `has-type` / `not-type`, two `has-keyword` / `not-keyword`, `colour` | `SetPtLate`, `SwitchEarly`, `StaticSizeIgnored`, `PumpToughnessDropped`, `PlusCountersUnread`, `EffectsFirst`, `EffectsLast`, `SetStaticFirst`, `TypeAddDropped`, `TypeSetAdds`, `ColourAddReplaces`, `LoseAllDropped` |
 | `pick-bounds` | 101.3, 101.4, 608.2d, 609.3, 601.2c, 107.3a, 701.9a, 701.20e, 701.23b, 701.23c, 701.23d | none: 1/1 creatures picked by a resolving spell's pick list of 0 to 1, 1, 0 to 2, 1 to 2, 2 or any number, chosen by its controller or its target opponent, or by a cast's target word of up to one, up to two or exactly X = 2; the same pick list over the chooser's hand (a discard); an each-player pick of one creature (every seat with 0, 1 or 2, one seat empty or alone, the active seat first or last); a search of the searcher's own library, by the caster or its target opponent, for one, two or any number of creature cards, or for one or two cards of no stated quality; a pick of 0 to 1, 1, 0 to 2, 1 to 2, 2 or any number of creature cards from among the looked-at top cards of the library; 0, 1, the minimum less one, the minimum, the maximum and one more candidates; two or four seats; every number of picks the bounds allow | `decision` before each pick, `offered` / `not-offered` for each candidate, a decoy (and a matching card in another hand, the searcher's graveyard, another library or below the looked-at cards) and `done`, then `decision priority`, `tapped` / `untapped` or `zone` | `UpToDoneNotOffered`, `TargetCountDoneEarly`, `PickOfferedAgain`, `PickDoneEarly`, `SearchMustFind`, `SearchQuantityMayFail`, `SearchAnyFindsOne`, `SearchAnyMustFind` |
 | `damage-assign` | 510.1c, 702.19b, 702.2c | none: a power 1, 3 or 5 attacker with no keyword, trample, deathtouch or both, blocked by one 0-power creature (toughness 3, with 0 or 2 marked) or by two (2 and 3; 3 with 2 marked and 1; 1 and 4 with 3 marked); every division from the fewest to the most the rule allows at each ask; two or four seats | `decision choose damage` at each ask, `life` of the attacked seat, `zone` or `zone` and `damage` of each blocker | `DamageAutoDivided`, `DamageDestroysAtOnce` |
+| `repl-order-card` | 616.1, 616.1e, 616.1f, 614.5 | pairs of permanents with one replacement member `GainLifePlus`, `GainLifeTimes`, `DamageMultiply`, `DamagePlus` or `PreventDamageAmount` with plain filters, 3 per member and number; a life gain of 2, or the damage of a real instant with a fixed amount | `decision` for the affected seat, then `life` of every seat, from the printed numbers | `ReplaceChoiceIgnored`, `DeciderIsActive`, `PreventAmountWhole` |
 
 </details>
 
@@ -987,48 +988,67 @@ every case, 486: 168 of permanents, 136 of a hand (a discard, CR 701.9a: the can
 
 `damage-assign` gets its facts from the division rule written over its own parameters: a blocked attacker divides its damage among its blockers as its controller chooses, the last blocker taking the rest (CR 510.1c, pinned text with no damage assignment order); a trampler puts damage past its blockers only while each has lethal, counting damage already marked (702.19b), and with deathtouch lethal is 1 (702.2c). Each ask is answered with its fewest and its most legal amount. It takes every case, 206. Each ask states the range the engine lists with `offered amount LO..HI` (an ask with one legal amount is not posed), so the range is checked whole and not only through the two amounts a case answers with.
 
-##### Real-card instances of `repl-order` and `layer-order` (design, not built)
+##### Real-card instances of `repl-order` and `layer-order`
 
-The two templates above invent their effects. A real-card instance puts one printed card among the
-invented ones, so the engine is checked on a lowered card and not only on a hand-written `def`. It is
-a separate family (`repl-order-card`, `layer-order-card`) beside the corpus-free ones, which stay.
+The two templates above invent their effects. A real-card instance plays printed cards for them, so
+the engine is checked on lowered cards and not only on hand-written `def`s. It is a separate family
+beside the corpus-free ones, which stay. `repl-order-card` is built (`template::repl_card`);
+`layer-order-card` is not yet.
 
-- **Picking by IR.** The one place these families read the lowered card is the choice of card: the
-  matcher walks `Corpus::faces` (`template/face.rs:225`, Oracle-id order), lowers each with
-  `Index::lower_one` (`gx-front/src/lower/index.rs:232`) and keeps a card whose `card.abilities`
-  (`gx-ir/src/card.rs:66`) hold exactly one `Ability::Replacement` (`gx-ir/src/ability.rs:533`) and
-  no other replacement, whose member is one of `GainLifePlus` (`:200`), `GainLifeTimes` (`:290`),
-  `DamageMultiply` (`:215`), `DamagePlus` (`:300`) or `PreventDamageAmount` (`:266`), with the plain
-  filters (any source, each recipient). A gated member (`OnYourTurn`, `:451`; `When`, `:460`) does not
-  qualify in the first cut. For `layer-order` the matcher asks for one static member of the family's
-  kinds (set or add power and toughness, add a type, add or lose a keyword, set a colour) the same way.
-  The card then takes the place of one invented effect; the other effects, the event, and the pick
-  orders are the template's own.
-- **Deterministic.** The shape class is the member's variant and its number. Cards go through
-  `expand::pick` (`template/expand.rs:60`): classes in key order, each walked by `fnv1a` of the Oracle
-  id (`:44`), 3 supported per class, at most 500 cases. The bytes depend on the release only through
-  which ids it holds and what they lower to, so the same pin (`gx-front/src/ogram.rs:37`) gives the
-  same bytes twice. A pin bump may change the picks; its pull request re-runs `gx-template` and states
-  the new `X of Y supported passed` line.
+- **Picking by IR.** The one place the family reads the lowered card is the choice of card: the
+  matcher walks `Corpus::faces` (`template/face.rs:229`, Oracle-id order) for printed records with a
+  replacement, lowers each with `Index::lower_one` (`gx-front/src/lower/index.rs:232`) and keeps a
+  card whose `card.abilities` (`gx-ir/src/card.rs:66`) hold exactly one `Ability::Replacement`
+  (`gx-ir/src/ability.rs:538`), whose member is one of `GainLifePlus` (`:205`), `GainLifeTimes`
+  (`:295`), `DamageMultiply` (`:220`), `DamagePlus` (`:305`) or `PreventDamageAmount` (`:271`), with
+  plain filters: any source or one its controller controls, the players all, "you" or "your
+  opponents", and not combat damage only. A gated member (`OnYourTurn`, `:456`; `When`, `:461`) does
+  not qualify. For `layer-order` the matcher would ask for one static member of the family's kinds
+  (set or add power and toughness, add a type, add or lose a keyword, set a colour) the same way.
+- **Only real cards.** A scenario with an `oracle` def has only `oracle` defs ("Oracle faces"), so a
+  real card cannot take the place of one invented effect. A case is two kept cards of one event kind
+  instead, every pair, in both pick orders, at two seats (the affected seat 2) and four (seat 3, not
+  the active one). The event is a life gain of 2 by an `op`, or the damage of a real instant to the
+  affected seat: the first supported instant in Oracle-id order whose printed record deals a fixed,
+  preventable amount to any one target (a resolving spell restarts after the pick; a one-op routine
+  does not, "Failure modes"). Where each card sits comes from its printed record too: one that
+  reaches "you" is the affected seat's; one that needs a source of yours or reaches opponents is
+  seat 1's, which casts the spell.
+- **Deterministic.** The shape class is the member's variant and its number (`damage-times-2`).
+  Cards go through `expand::pick` (`template/expand.rs:60`): classes in key order, each walked by
+  `fnv1a` of the Oracle id (`:44`), 3 per class that compile and whose printed record the reader
+  reads, and the first 500 cases in pair order. The bytes depend on the release only through which
+  ids it holds and what they lower to, so the same pin (`gx-front/src/ogram.rs:37`) gives the same
+  bytes twice. A pin bump may change the picks; its pull request re-runs `gx-template` and states the
+  new `X of Y supported passed` line.
 - **Numbers.** The lowered member only chooses the card; it gives no number. The multiplier, the
-  addend, the prevented amount and the set values are read from the card's printed record
-  (`template/face.rs`, the release's own face record), the same source every other template uses, and
-  never typed in the template. A card whose printed record the matcher cannot read a number from is
-  refused and counted, not guessed. The expected fact is the fold (`interact.rs:29`) or `eval`
-  (`layers.rs:105`) over those printed numbers, written from the rule; neither the lowering nor the
+  addend, the prevented amount, the event kind and whom the effect reaches are read from the card's
+  printed record (`repl_card::printed`), and the damage from the instant's (`repl_card::dart`), the
+  same source every other template uses, and never typed in the template. The reader takes a record
+  with exactly one replacement, working on the battlefield, and besides it only keywords, activated
+  abilities and casting mechanics (nothing else that could move life); any other record is refused
+  and counted with the unsupported cards, not guessed. The expected life is the fold
+  (`interact.rs:29`) over those printed numbers, written from the rule; neither the lowering nor the
   engine's result is consulted, so a wrong number in the lowering fails a fact and is not tested
   against itself. The rule of "Templates" that a matcher never reads the lowered card for its
   expected values stands.
-- **Names.** A scenario names a card only by Oracle id (`def "N" oracle ID`, "Oracle faces" above) and
-  its case name uses the first eight characters of the id (`template.rs:110`); no printed name,
-  no Oracle text.
+- **Names.** A scenario names a card only by Oracle id (`def "Gen Card A" oracle ID`, "Oracle
+  faces" above) and its case name uses the first eight characters of each id
+  (`tpl-repl-order-card-damage-AAAAAAAA-BBBBBBBB-s2-pick-ab`); no printed name, no Oracle text.
 - **A release drops a picked card.** There is no pinned list of picked cards: the walk is redone on
   every run, so a dropped id is simply not met, and the next card of its class in hash order takes
-  the place (`expand.rs:78`). A card that stays but no longer lowers, or compiles, is counted
-  `unsupported` (`face.rs:249`), not run. Neither changes any file by hand; the line's `Y` and
+  the place (`expand.rs:80`). A card that stays but no longer lowers, or compiles, is counted
+  `unsupported` (`face.rs:251`), not run. Neither changes any file by hand; the line's `Y` and
   `Z` move and the bump's pull request shows it. A scenario that names an id and was tracked (a
   generated case becomes tracked only when it finds a bug, "Templates") fails `invalid` with
   `setup:unknown-oracle-id` (`vizier.rs:666`); the bump moves it to the class's next card in the same change.
+- **Measured** at the commit this was written against: `repl-order-card: 84 of 108 supported
+  passed, 4 unsupported, 0 misfits, 24 findings`, the same bytes twice. The 24 findings are every
+  case with one card, a noncombat "plus 1" to opponents from a source its controller controls: on
+  the engine the instant's damage to the opponent is removed whole and no pick is asked, where the
+  printed card adds 1. The test lists the card, so a fix shows as a pass to drop from the list.
+  `ReplaceChoiceIgnored`, `DeciderIsActive` and `PreventAmountWhole` each fail an `[expect]` fact on
+  the other cases.
 
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an

@@ -290,7 +290,7 @@ fn pick_respects_the_caps_and_is_the_same_twice() {
 #[test]
 fn two_expansions_of_every_template_give_the_same_bytes() {
     let names: Vec<&str> = SPECS.iter().map(|s| s.name).collect();
-    for want in "block-matrix short-pool sacrifice-cost x-symbols lifelink-once crewed-size flashback-exile untap-lock borrowed-permanent that-player repl-order layer-order pick-bounds damage-assign".split(' ') {
+    for want in "block-matrix short-pool sacrifice-cost x-symbols lifelink-once crewed-size flashback-exile untap-lock borrowed-permanent that-player repl-order repl-order-card layer-order pick-bounds damage-assign".split(' ') {
         assert!(names.contains(&want), "missing template {want:?} in {names:?}");
     }
     let Some(corpus) = corpus() else { return };
@@ -308,8 +308,9 @@ fn each_template_passes_clean_and_fails_under_its_wrong_engine() {
     let pin = pin();
     let hybrid: Vec<&str> =
         corpus.faces.iter().filter(|f| pool::hybrid(f)).map(|f| f.oracle_id.as_str()).collect();
-    // The interaction templates read no card and have their own tests below.
-    for spec in SPECS.iter().filter(|s| !matches!(s.name, "repl-order" | "layer-order" | "pick-bounds" | "damage-assign")) {
+    // The interaction templates have their own tests below.
+    let own = ["repl-order", "repl-order-card", "layer-order", "pick-bounds", "damage-assign"];
+    for spec in SPECS.iter().filter(|s| !own.contains(&s.name)) {
         let cases = (spec.expand)(corpus).cases;
         let clean = gx_scenario::template::run_cases(&cases[..3], &pin, Mutation::None);
         assert!(clean.iter().all(|v| *v == Verdict::Pass), "{}: {clean:?}", spec.name);
@@ -625,4 +626,92 @@ fn the_damage_assign_range_line_holds_on_the_real_engine_and_is_read() {
         .collect();
     let v = gx_scenario::template::run_cases(&wide, &pin(), Mutation::None);
     assert!(v.iter().all(|v| matches!(v, Verdict::Finding(m) if m.contains("amounts"))), "{v:?}");
+}
+
+// `repl-order-card` plays real cards: the reader's review runs anywhere, the family needs the data.
+
+fn printed_face(abilities: &[(&str, &str)]) -> Face {
+    let ab = |(k, v): &(&str, &str)| gx_scenario::template::face::Ab {
+        kind: k.to_string(),
+        value: gx_front::json::parse(v.as_bytes()).expect("json"),
+    };
+    Face { abilities: abilities.iter().map(ab).collect(), ..Face::default() }
+}
+
+#[test]
+fn the_card_reader_takes_each_number_from_the_printed_record() {
+    use gx_scenario::template::interact::Effect;
+    use gx_scenario::template::repl_card::{To, printed};
+    let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+    let gain = format!(
+        r#"{{"active":"Battlefield","event":{{"Player":{{"event":"GainLife","players":{you}}}}},"body":{{"instructions":[{{"args":{{"operation":{{"kind":"ModifyEvent","args":{{"change":"Cancel"}}}}}}}},{{"args":{{"operation":{{"kind":"GainLife","args":{{"players":{you},"amount":{{"kind":"Multiply","args":[{{"kind":"Constant","args":3}},{{"kind":"EventAmount"}}]}}}}}}}}}}]}}}}"#
+    );
+    let p = printed(&printed_face(&[("Replacement", &gain), ("Keyword", "null")])).expect("reads");
+    assert_eq!((p.damage, p.effect, p.to), (false, Effect::Multiply(3), To::You));
+    // Another ability that could move life refuses the card: it is counted, not guessed.
+    assert_eq!(printed(&printed_face(&[("Replacement", &gain), ("Triggered", "null")])), None);
+    let dmg = r#"{"active":"Battlefield","event":{"Damage":{"kind":"Any","source_kind":"Any","sources":{"kind":"Any"},"recipients":{"Players":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}}},"body":{"instructions":[{"args":{"operation":{"args":{"change":{"PreventDamage":{"UpTo":{"kind":"Constant","args":2}}}}}}}]}}"#;
+    let p = printed(&printed_face(&[("Replacement", dmg)])).expect("reads");
+    assert_eq!((p.damage, p.effect, p.yours, p.to), (true, Effect::Prevent(2), false, To::Opponents));
+    // Combat damage only never meets a spell's damage.
+    assert_eq!(printed(&printed_face(&[("Replacement", &dmg.replace(r#""kind":"Any","source"#, r#""kind":"Combat","source"#))])), None);
+    let plus = dmg.replace(r#"{"PreventDamage":{"UpTo":{"kind":"Constant","args":2}}}"#, r#"{"SetAmount":{"kind":"Add","args":[{"kind":"EventAmount"},{"kind":"Constant","args":1}]}}"#);
+    assert_eq!(printed(&printed_face(&[("Replacement", &plus)])).map(|p| p.effect), Some(Effect::Add(1)));
+}
+
+/// Cards whose cases fail a printed fact on the real engine, by the head of the Oracle id: a
+/// noncombat "plus 1" of a source you control to an opponent removes a spell's damage whole
+/// (life unchanged, the printed card gives 1 more; no pick is asked).
+const REPL_CARD_FINDINGS: &[&str] = &["16604fee"];
+
+fn repl_card_cases() -> Option<Vec<Case>> {
+    Some(gx_scenario::template::repl_card::expand_repl_order_card(corpus()?).cases)
+}
+
+#[test]
+fn the_repl_order_card_family_is_the_same_twice_and_names_cards_by_id_only() {
+    let Some(corpus) = corpus() else { return };
+    let expand = gx_scenario::template::repl_card::expand_repl_order_card;
+    let (a, b) = (expand(corpus), expand(corpus));
+    assert_eq!((&a.cases, a.unsupported), (&b.cases, b.unsupported));
+    assert!(!a.cases.is_empty() && a.cases.len() <= expand::CAP, "{} cases", a.cases.len());
+    for kind in ["-gain-life-", "-damage-"] {
+        assert!(a.cases.iter().any(|c| c.name.contains(kind)), "no {kind} case");
+    }
+    let mut names: Vec<&str> = a.cases.iter().map(|c| c.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), a.cases.len(), "a name is used twice");
+    for c in &a.cases {
+        let defs = c.text.lines().filter(|l| l.starts_with("def "));
+        assert!(defs.into_iter().all(|l| l.starts_with("def \"Gen ") && l.contains("\" oracle ")), "{}", c.text);
+    }
+}
+
+#[test]
+fn every_repl_order_card_case_passes_but_the_known_findings() {
+    let Some(cases) = repl_card_cases() else { return };
+    let verdicts = gx_scenario::template::run_cases(&cases, &pin(), Mutation::None);
+    for (c, v) in cases.iter().zip(&verdicts) {
+        if REPL_CARD_FINDINGS.iter().any(|id| c.text.contains(&format!(" oracle {id}"))) {
+            assert!(matches!(v, Verdict::Finding(_)), "{} now passes: drop its card from the list", c.name);
+        } else {
+            assert_eq!(*v, Verdict::Pass, "{}", c.name);
+        }
+    }
+}
+
+#[test]
+fn each_repl_order_card_wrong_engine_fails_an_expected_fact() {
+    let Some(cases) = repl_card_cases() else { return };
+    let spec = SPECS.iter().find(|s| s.name == "repl-order-card").expect("spec");
+    let cases: Vec<Case> = cases
+        .into_iter()
+        .filter(|c| !REPL_CARD_FINDINGS.iter().any(|id| c.text.contains(&format!(" oracle {id}"))))
+        .collect();
+    for &wrong in spec.wrong {
+        let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
+        let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
+        assert!(found > 0, "{wrong:?}: every case still passes ({} run)", cases.len());
+    }
 }
