@@ -381,6 +381,7 @@ files! {
     stun_counters = "stun_counters.rs",
     tap_any_controller = "tap_any_controller.rs",
     tap_cost_dead_end = "tap_cost_dead_end.rs",
+    tap_helper_sacrifice_source = "tap_helper_sacrifice_source.rs",
     tap_legs = "tap_legs.rs",
     tap_other_mana_cast = "tap_other_mana_cast.rs",
     tap_x_legs = "tap_x_legs.rs",
