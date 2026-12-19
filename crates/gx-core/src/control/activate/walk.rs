@@ -114,7 +114,8 @@ fn live_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // CR 701.35a: a detained permanent's abilities can't be activated.
         let mut on = st & status::PHASED_OUT == 0 && !gx_view::chars::cant_activate(&v, si);
         if let (true, Some(c)) = (on, want.as_deref_mut().and_then(|w| w.get_mut(b))) {
-            *c = act_sets::to_decode(&v, si, mana, st & status::TAPPED != 0);
+            let tapped = st & status::TAPPED != 0 && !super::pay::tapped_haste_point(&v, si);
+            *c = act_sets::to_decode(&v, si, mana, tapped);
             on = *c != 0;
         }
         live |= u32::from(on) << b;

@@ -242,7 +242,7 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
             if !gx_state::mutant::on("zero-toughness-stays") {
                 b |= 1 << obj::TOUGHNESS;
             }
-        } else if !indestructible
+        } else if (!indestructible || overkill_point(s.damage, t))
             && i32::from(s.damage) >= lethal_line(e.power, t)
             // Engine point (CR 704.5g): lethal damage destroys nothing.
             && !gx_state::mutant::on("lethal-damage-unread")
@@ -630,6 +630,14 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 #[inline(always)]
 pub(crate) fn region_fits(len: usize, s: usize) -> bool {
     Layout::of(len).is_some_and(|l| l.set_bytes * 8 == s)
+}
+
+/// Engine point (CR 702.12b): wrong, an indestructible creature is
+/// destroyed once its marked damage reaches twice its toughness. Debug builds
+/// only.
+#[cold]
+fn overkill_point(damage: u16, t: i16) -> bool {
+    gx_state::mutant::on("indestructible-dies-to-overkill") && i32::from(damage) >= 2 * i32::from(t)
 }
 
 /// The damage that is lethal to a creature of toughness `t` (CR 302.7). Engine

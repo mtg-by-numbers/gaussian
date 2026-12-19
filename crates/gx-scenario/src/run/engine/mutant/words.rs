@@ -87,7 +87,7 @@ pub const ALL: &[(M, &[&str])] = &[
 /// kill. `XReadAsZero` breaks one where word, which only its scenario uses.
 /// `FilterKeywordIgnored` breaks the scenario DSL's `with` word, so it kills
 /// the DSL scenario of CR 702.1d only (the real-Oracle one is killed by an
-/// edge mutant of its own, `follows_edges_j`).
+/// engine point of its own, `cr_702_keyword_points`).
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::FilterKeywordIgnored,

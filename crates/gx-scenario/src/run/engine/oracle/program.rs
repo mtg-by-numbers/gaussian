@@ -125,7 +125,7 @@ impl OracleBook {
 
 impl Program for OracleBook {
     fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
-        mutant::follows_edges_j::hexproof_from(self.mutation, self.book.hexproof_from(card, face))
+        self.book.hexproof_from(card, face)
     }
 
     fn face(&self, card: u16, face: u8) -> Face {

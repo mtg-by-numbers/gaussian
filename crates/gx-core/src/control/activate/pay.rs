@@ -27,7 +27,7 @@ pub(super) fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let Some(st) = cx.g.regions().slots.get(slot as usize).map(|s| s.status) else {
         return false;
     };
-    if st & status::TAPPED != 0 {
+    if st & status::TAPPED != 0 && !tapped_haste_point(&cx.d.view(), usize::from(slot)) {
         return false;
     }
     if st & status::SICK == 0 {
@@ -39,6 +39,17 @@ pub(super) fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         types & super::super::combat::ty::CREATURE == 0
             || ((sig >> gx_view::chars::sig::KEYWORDS) as u64) & gx_view::chars::kw::HASTE != 0
     })
+}
+
+/// Engine point (CR 702.10c): wrong, a tapped creature with haste can pay
+/// a `{T}` cost, as if haste lifted more than summoning sickness. Debug
+/// builds only.
+#[cold]
+pub(super) fn tapped_haste_point(v: &gx_view::derive::View<'_>, si: usize) -> bool {
+    gx_state::mutant::on("haste-taps-while-tapped")
+        && gx_view::chars::sig_at(v, si).is_some_and(|sig| {
+            ((sig >> gx_view::chars::sig::KEYWORDS) as u64) & gx_view::chars::kw::HASTE != 0
+        })
 }
 
 /// 601.2h, 602.2b: the locked mana from the pool, then `{T}`. `Ok(false)`

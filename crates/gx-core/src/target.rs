@@ -339,10 +339,7 @@ fn legal_bits<const MASK: bool, J: Journal, L: FullLog + ?Sized, G: GameStore, C
         // CR 702.18a, 702.11a, 702.11d: shroud, hexproof, hexproof from [quality].
         const TARGET_KW: u64 = chars::kw::SHROUD | chars::kw::HEXPROOF | chars::kw::HEXPROOF_FROM;
         if k & TARGET_KW != 0 {
-            // Engine point (CR 115.7a): a changed target may be a shroud object.
-            let shroud =
-                k & chars::kw::SHROUD != 0 && !gx_state::mutant::on("retarget-offers-shroud");
-            if shroud || (k & chars::kw::HEXPROOF != 0 && by != lc) {
+            if shroud_or_hexproof_bars(k, by == lc) {
                 return Ok(0);
             }
             // CR 702.11d: only objects an opponent controls (engine point
@@ -684,11 +681,12 @@ fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if face & copy_val::PROFILE != 0 {
         return Ok(false);
     }
-    let (hf_colours, hf_types) = cx
-        .env
-        .derive
-        .prog
-        .hexproof_from(copy_val::card(entry.copy), face);
+    let (hf_colours, hf_types) = hexproof_quality_points(
+        cx.env
+            .derive
+            .prog
+            .hexproof_from(copy_val::card(entry.copy), face),
+    );
     let w = colours & 0x1f;
     if hf_colours & w != 0 {
         return Ok(true);
@@ -711,6 +709,37 @@ fn hexproof_from_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         return Ok(true);
     }
     Ok(false)
+}
+
+/// Whether shroud or hexproof in keywords `k` bars the target (CR 702.18a,
+/// 702.11b); `own` when the targeting player controls it. Engine points
+/// (wrong): a changed target may be a shroud object (CR 115.7a); shroud read
+/// as hexproof (CR 702.18a); hexproof also bars its controller (CR 702.11b).
+#[inline(always)]
+fn shroud_or_hexproof_bars(k: u64, own: bool) -> bool {
+    let shroud = k & chars::kw::SHROUD != 0
+        && !gx_state::mutant::on("retarget-offers-shroud")
+        && !(own && gx_state::mutant::on("shroud-read-as-hexproof"));
+    let foe = !own || gx_state::mutant::on("hexproof-bars-its-controller");
+    shroud || (k & chars::kw::HEXPROOF != 0 && foe)
+}
+
+/// Engine points (CR 702.11f, 702.11g): wrong, "hexproof from" keeps only
+/// its first quality (colours before types), or "hexproof from each colour"
+/// keeps only its last colour. Debug builds only.
+#[inline(always)]
+fn hexproof_quality_points((colours, types): (u8, u16)) -> (u8, u16) {
+    if gx_state::mutant::on("hexproof-from-first-quality-only") {
+        if colours != 0 {
+            (colours.isolate_lowest_one(), 0)
+        } else {
+            (0, types.isolate_lowest_one())
+        }
+    } else if colours != 0 && gx_state::mutant::on("hexproof-from-last-colour-only") {
+        (1 << (7 - colours.leading_zeros()), types)
+    } else {
+        (colours, types)
+    }
 }
 
 /// Card types of targeting object `o` (CR 702.11d): its own `chars` types

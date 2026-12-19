@@ -232,7 +232,23 @@ pub(crate) fn pair_may_block<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     }
     // 702.14c: `mine.lands` is 0 when no landwalk applies (no landwalk face, no attacker
     // of `seat` has it, or the defending seat controls no basic land type; 10 "Landwalk").
-    !(a.any(kw::LANDWALK) && mine.lands != 0 && landwalk::landwalked(cx, a, mine.lands))
+    !(a.any(kw::LANDWALK)
+        && ((mine.lands != 0 && landwalk::landwalked(cx, a, mine.lands) && !walkers_cancel(b))
+            || walk_always_point()))
+}
+
+/// Engine point (CR 702.14c): wrong, a landwalker can't be blocked even when
+/// the defending player controls no land of its type. Debug builds only.
+#[cold]
+fn walk_always_point() -> bool {
+    gx_state::mutant::on("landwalk-always-unblockable")
+}
+
+/// Engine point (CR 702.14d): wrong, a blocker that has landwalk itself
+/// cancels the attacker's landwalk. Debug builds only.
+#[cold]
+fn walkers_cancel(b: &Unit) -> bool {
+    gx_state::mutant::on("landwalkers-cancel") && b.any(kw::LANDWALK)
 }
 
 /// CR 702.16f: whether attacker `a` has protection from blocker `b` by a
@@ -500,12 +516,48 @@ fn fear_artifact_point() -> bool {
     gx_state::mutant::on("fear-artifact-only")
 }
 
+/// Engine point (CR 702.9b): wrong, a creature with flying can block only a
+/// creature with flying. Debug builds only.
+#[cold]
+fn flier_point() -> bool {
+    gx_state::mutant::on("flier-blocks-only-fliers")
+}
+
+/// Engine point (CR 702.17b): wrong, reach without flying blocks no flier.
+/// Debug builds only.
+#[cold]
+fn reach_point() -> bool {
+    gx_state::mutant::on("reach-needs-flying")
+}
+
+/// Engine point (CR 702.13b): wrong, an intimidate creature is blocked only
+/// by a creature that shares a colour with it, no artifact. Debug builds only.
+#[cold]
+fn intimidate_colour_point() -> bool {
+    gx_state::mutant::on("intimidate-colour-only")
+}
+
+/// Engine point (CR 702.13b): wrong, intimidate read as fear (an artifact or
+/// a black creature blocks it). Debug builds only.
+#[cold]
+fn intimidate_fear_point() -> bool {
+    gx_state::mutant::on("intimidate-read-as-fear")
+}
+
+/// Engine point (CR 702.16j): wrong, protection from everything stops no
+/// block, only the colour protections do. Debug builds only.
+#[cold]
+fn everything_point() -> bool {
+    gx_state::mutant::on("everything-protection-lets-blocks")
+}
+
 /// CR 509.1b and the evasion keywords: whether `b` may block `a`.
 pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
     const ARTIFACT: u16 = 1;
     const BLACK: u8 = 1 << 2;
     // 702.9b flying, 702.17b reach; 702.31b horsemanship.
-    let flying = !a.any(kw::FLYING) || b.any(kw::FLYING | kw::REACH);
+    let flying = (!a.any(kw::FLYING) || b.any(kw::FLYING) || (b.any(kw::REACH) && !reach_point()))
+        && !(b.any(kw::FLYING) && !a.any(kw::FLYING) && flier_point());
     let horse = if horse_point() {
         a.any(kw::HORSEMANSHIP) == b.any(kw::HORSEMANSHIP)
     } else {
@@ -518,8 +570,13 @@ pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
         || (b.types & ARTIFACT != 0 && !fear_point())
         || (b.colours & BLACK != 0 && !fear_artifact_point());
     // 702.13b intimidate: artifact creatures and creatures sharing a colour.
-    let intim =
-        !a.any(kw::INTIMIDATE) || b.types & ARTIFACT != 0 || b.colours & a.colours & 0x1f != 0;
+    let intim = !a.any(kw::INTIMIDATE)
+        || (b.types & ARTIFACT != 0 && !intimidate_colour_point())
+        || if intimidate_fear_point() {
+            b.colours & BLACK != 0
+        } else {
+            b.colours & a.colours & 0x1f != 0
+        };
     // 702.118b skulk: no creature with greater power.
     // Engine point `skulk-blocked-by-less-only` (wrong): an equal power blocks no more.
     let skulk = !a.any(kw::SKULK)
@@ -530,7 +587,7 @@ pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
         };
     // 702.16f, 702.16j: not by a creature with a colour it has protection from,
     // or any creature when it has protection from everything.
-    let prot = a.protection & gx_view::chars::PROTECTION_EVERYTHING == 0
+    let prot = (a.protection & gx_view::chars::PROTECTION_EVERYTHING == 0 || everything_point())
         && a.protection & b.colours & 0x1f == 0;
     flying && horse && shadow && fear && intim && skulk && prot
 }

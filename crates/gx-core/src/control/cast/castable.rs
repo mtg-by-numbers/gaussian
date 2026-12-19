@@ -402,11 +402,23 @@ fn battle_at_instant(types: u16) -> bool {
     gx_state::mutant::on("battle-cast-at-instant-speed") && types & (1 << 1) != 0
 }
 
+/// Engine point `flash-main-phases-only` (CR 702.8a): wrong, a card with
+/// flash keeps its quick timing only in a main phase.
+#[inline(always)]
+fn flash_main_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    use crate::control::step::id;
+    gx_state::mutant::on("flash-main-phases-only")
+        && !matches!(cx.g.regions().turn_plan.step_no, id::MAIN1 | id::MAIN2)
+}
+
 /// Engine point `flash-needs-empty-stack` (CR 702.8a): wrong, a card with flash
-/// keeps its quick timing only while the stack is empty.
+/// keeps its quick timing only while the stack is empty (or, through
+/// [`flash_main_only`], only in a main phase).
 #[inline(always)]
 fn flash_needs_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
-    gx_state::mutant::on("flash-needs-empty-stack") && !stack_empty(cx.g)
+    (gx_state::mutant::on("flash-needs-empty-stack") && !stack_empty(cx.g)) || flash_main_only(cx)
 }

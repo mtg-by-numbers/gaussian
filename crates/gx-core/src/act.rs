@@ -521,10 +521,6 @@ where
     if to < SEAT_LIMIT {
         return toxic::seat_results(g, d, pcx, ev, src_ch.as_ref(), kw, out);
     }
-    let life = (kw & chars::kw::LIFELINK != 0)
-        .then_some(src_ctl)
-        .flatten()
-        .map(|c| Event::gain_life(ev.batch, c, n, src));
     let (bf, si) = {
         let r = g.regions();
         let bf = zone::battlefield(r.n);
@@ -540,6 +536,13 @@ where
         return Ok(0);
     }
     let t = chars::get(&d.view(), si).map_or(0, |e| chars::types(&e));
+    let life = (kw & chars::kw::LIFELINK != 0)
+        .then_some(src_ctl)
+        .flatten()
+        .map(|c| {
+            let tough = || chars::get(&d.view(), si).map_or(0, |e| e.toughness);
+            Event::gain_life(ev.batch, c, points::lifelink_gain(n, tough), src)
+        });
     let mut k = 0;
     let mut put = |e: Event| {
         if let Some(o) = out.get_mut(k) {
@@ -569,7 +572,7 @@ where
         // Engine point (CR 120.1a): any permanent is dealt damage.
         || gx_state::mutant::on("damage-marks-any-permanent")
     {
-        let dt = u8::from(kw & chars::kw::DEATHTOUCH != 0);
+        let dt = u8::from(points::deathtouch_mark(kw));
         put(Event::new(K::MarkDamage, ev.batch)
             .with_a(to)
             .with_b(src)
