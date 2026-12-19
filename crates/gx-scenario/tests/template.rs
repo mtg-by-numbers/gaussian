@@ -458,17 +458,33 @@ fn the_pick_formula_agrees_with_hand_worked_values() {
 }
 
 #[test]
+fn the_search_bounds_agree_with_hand_worked_values() {
+    use gx_scenario::template::search::bounds;
+    use picks::{ANY, clamp, step};
+    // Worked from CR 701.23b to 701.23d and 609.3 by hand.
+    assert_eq!(bounds(true, 1), (0, 1), "a creature card: may find none");
+    assert_eq!(bounds(false, 2), (2, 2), "two cards: must find both");
+    assert_eq!(bounds(false, ANY), (0, ANY), "any number of cards: none is a number");
+    let (min, max) = bounds(false, 2);
+    assert_eq!(clamp(min, max, 1), (1, 1), "two cards of a one-card library: the one");
+    assert_eq!(step(min, max, 3, 1), Some(false), "two of three, one found: no done");
+    let (min, max) = bounds(true, 2);
+    assert_eq!(step(min, max, 2, 0), Some(true), "two creature cards, both there: done at once");
+}
+
+#[test]
 fn the_pick_bounds_family_is_the_same_twice_and_within_the_cap() {
     let a = all_pick_cases();
     assert_eq!(a, all_pick_cases());
-    assert!(a.len() > 300 && a.len() <= expand::CAP, "{} cases", a.len());
+    assert!(a.len() > 450 && a.len() <= expand::CAP, "{} cases", a.len());
     let mut names: Vec<&str> = a.iter().map(|c| c.name.as_str()).collect();
     names.sort_unstable();
     names.dedup();
     assert_eq!(names.len(), a.len(), "a name is used twice");
 }
 
-/// Every `pick-bounds` case: permanent picks, hand discards and each-player picks.
+/// Every `pick-bounds` case: permanent picks, hand discards, each-player picks, library searches
+/// and looks.
 fn all_pick_cases() -> Vec<Case> {
     picks::all()
 }
@@ -493,7 +509,7 @@ fn every_pick_bounds_case_passes_but_the_known_findings() {
 #[test]
 fn each_pick_bounds_wrong_engine_fails_an_expected_fact() {
     let spec = SPECS.iter().find(|s| s.name == "pick-bounds").expect("spec");
-    assert_eq!(spec.wrong.len(), 4);
+    assert_eq!(spec.wrong.len(), 8);
     let cases: Vec<Case> =
         all_pick_cases().into_iter().filter(|c| !PICK_FINDINGS.contains(&c.name.as_str())).collect();
     for &wrong in spec.wrong {
@@ -505,12 +521,12 @@ fn each_pick_bounds_wrong_engine_fails_an_expected_fact() {
 }
 
 #[test]
-fn the_hand_and_each_player_families_are_hit_by_the_wrong_engines() {
+fn the_hand_each_player_and_library_families_are_hit_by_the_wrong_engines() {
     let cases = all_pick_cases();
     let kills = |wrong, tag: &str| {
-        let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
-        let hit = |c: &Case, v: &Verdict| c.name.contains(tag) && matches!(v, Verdict::Finding(_));
-        cases.iter().zip(&verdicts).filter(|(c, v)| hit(c, v)).count()
+        let tagged: Vec<Case> = cases.iter().filter(|c| c.name.contains(tag)).cloned().collect();
+        let verdicts = gx_scenario::template::run_cases(&tagged, &pin(), wrong);
+        verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count()
     };
     // A discard picks as a permanent does: both list-shape wrong engines show on a hand.
     for wrong in [Mutation::PickOfferedAgain, Mutation::PickDoneEarly] {
@@ -518,6 +534,16 @@ fn the_hand_and_each_player_families_are_hit_by_the_wrong_engines() {
     }
     for wrong in [Mutation::PickOfferedAgain, Mutation::PickDoneEarly, Mutation::UpToDoneNotOffered] {
         eprintln!("each-player under {wrong:?}: {} cases fail a fact", kills(wrong, "-each-"));
+    }
+    // A search's and a look's choice is a pick list too; the search points break its bounds.
+    for (wrong, tag) in [
+        (Mutation::PickOfferedAgain, "-look-"),
+        (Mutation::PickDoneEarly, "-look-"),
+        (Mutation::PickOfferedAgain, "-search-"),
+        (Mutation::SearchMustFind, "-search-quality-"),
+        (Mutation::SearchQuantityMayFail, "-search-plain-"),
+    ] {
+        assert!(kills(wrong, tag) > 0, "{wrong:?}: no {tag} case fails");
     }
 }
 

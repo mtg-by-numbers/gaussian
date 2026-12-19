@@ -16,6 +16,7 @@ pub mod picks;
 pub mod pool;
 pub mod relate;
 pub mod sacrifice;
+pub mod search;
 pub mod two;
 
 use crate::dsl;
@@ -239,6 +240,10 @@ pub const SPECS: &[Spec] = &[
             Mutation::TargetCountDoneEarly,
             Mutation::PickOfferedAgain,
             Mutation::PickDoneEarly,
+            Mutation::SearchMustFind,
+            Mutation::SearchQuantityMayFail,
+            Mutation::SearchAnyFindsOne,
+            Mutation::SearchAnyMustFind,
         ],
     },
 ];
