@@ -92,7 +92,8 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
    (`crates/gx-state/src/event.rs`, the `docs/glossary.md` catalogues), IR enums (`crates/gx-ir/src/`),
    `alloc/signoffs.toml`, the gate (`.github/`, `tools/gate.sh`, and its checks and baselines
    `tools/ci/`, `tools/static/`), `.mergify.yml` and the bench (`crates/gx-bench/src/`, its baseline
-   `docs/hld/spec/bench-baseline.json` and `tools/bench/gate-rows.json`, and its runners
+   `docs/hld/spec/bench-baseline.json`, its fixed drift reference `docs/hld/spec/bench-drift-reference.json` and
+   `tools/bench/gate-rows.json`, and its runners
    `tools/bench/regress.py`, `tools/bench/run.py`). Do not set the label yourself: open the
    pull request without it and say in the body that it needs it. The list lives in
    `tools/ci/owner_ok.py` (`--list`); `.github/CODEOWNERS` and this item name the same paths, and
