@@ -34,7 +34,7 @@ use gx_front::{lower, ogram};
 use gx_prog::card::{CardId, DeckFacts, Identity};
 use gx_prog::format::{Deck, DeckError, Entry, FORMATS, Format, FormatId, Legality};
 
-use crate::real::{Missing, RealBook, deck_facts, legality_of};
+use crate::real::{Missing, RealBook, compile_lowered, deck_facts, legality_of};
 
 /// The most distinct cards one program holds (its routine id space).
 pub const ID_SPACE: usize = 1_023;
@@ -57,6 +57,9 @@ pub const ABSENT: &str = "pool:absent";
 pub const OVERSIZE: &str = "link:deck size";
 /// The reason for lists naming more than [`ID_SPACE`] distinct cards.
 pub const PAST_ID_SPACE: &str = "link:id space";
+/// The compiler's refusal of a card that reads a name the program's name table
+/// lacks (`gx_compile::filter`, CR 201.4).
+const NAME_FILTER: &str = "engine:name filter";
 /// The reason when the chosen cards compile one by one but not as one
 /// program (the program's own error follows in [`Refused::cards`]).
 pub const PROGRAM: &str = "link:program";
@@ -189,8 +192,28 @@ impl Pool {
         self.index.id_by_name(line)
     }
 
+    /// The census's refusal of a lowered card, `None` when it compiles: every
+    /// face with its Class level bars or Case marks ([`compile_lowered`]), and
+    /// a name it reads found among the pool's names (CR 201.4), as the census
+    /// gives every card's. The names are given only to a card refused for a
+    /// name, so other cards never build the table.
+    fn census_refusal(&self, l: &lower::Lowered) -> Option<String> {
+        let st = gx_compile::filter::Subtypes::default();
+        match compile_lowered(l, &st) {
+            Err(k) if k == NAME_FILTER => {
+                let st = gx_compile::filter::Subtypes::default();
+                st.set_card_names(
+                    (0..self.index.len())
+                        .filter_map(|i| Some((self.index.name_at(i)?, i as u16 + 1))),
+                );
+                compile_lowered(l, &st).err()
+            }
+            r => r.err(),
+        }
+    }
+
     /// Why the card `oracle_id` cannot be linked, empty when it can: the
-    /// compiler's refusal for a lowered card (compiled here, on demand),
+    /// census's refusal for a lowered card (`census_refusal`, on demand),
     /// the front end's kinds for a pool card that does not lower, else
     /// [`ABSENT`].
     pub fn reasons(&self, oracle_id: &str) -> Vec<String> {
@@ -204,11 +227,7 @@ impl Pool {
                     if l.is_meld_result() {
                         return vec![MELD_RESULT.to_owned()];
                     }
-                    let st = gx_compile::filter::Subtypes::default();
-                    gx_compile::layout::compile(&l.card, &st)
-                        .err()
-                        .into_iter()
-                        .collect()
+                    self.census_refusal(l).into_iter().collect()
                 })
                 .clone();
         }

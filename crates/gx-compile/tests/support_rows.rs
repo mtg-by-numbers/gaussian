@@ -1,8 +1,8 @@
 //! The per-card status writer: one carddb-shaped `support` row per
 //! tracked-format pool card of the pinned release (engine `gaussian`):
-//! `compiled` (lowers and compiles), `lowered` (lowers, the compiler or the
-//! engine refuses it) or `not_lowered` (the front end refuses it), with the
-//! first refusing kind as the reason. Rows hold Oracle ids and kind names,
+//! `compiled` (lowers and compiles the census's way, below), `lowered`
+//! (lowers, the compiler or the engine refuses it) or `not_lowered` (the
+//! front end refuses it), with the first refusing kind as the reason. Rows hold Oracle ids and kind names,
 //! never card text, and go only to a gitignored directory: the test runs
 //! only when `GX_SUPPORT_OUT` names it, and skips, saying so, otherwise or
 //! when the release is absent. Design: docs/hld/19-analytics.md (card
@@ -10,9 +10,9 @@
 //!
 //! A second file, `support-reasons.tsv`, holds every reason per card, the way
 //! the census compiles it (`compile_lowered` over every face, with Class
-//! levels and Case marks): `oracle_id`, `stage`, `layer` (`front`, `engine`,
-//! `compile`, or `-` when compiled) and `reasons` (`;`-joined, `-` when
-//! none). A card the front end refuses lists all its refusals; one it lowers
+//! levels and Case marks, one name table of every lowered card): `oracle_id`,
+//! `stage`, `layer` (`front`, `engine`, `compile`, or `-` when compiled) and
+//! `reasons` (`;`-joined, `-` when none). A card the front end refuses lists all its refusals; one it lowers
 //! lists the compiler's refusal. `tools/cover/cover.py refresh` drives it
 //! (docs/agents/coverage.md).
 
@@ -34,19 +34,17 @@ fn support_rows() {
     let rel = ogram::Release::open(&dir).expect("the pinned release checks");
     let verdicts = lower::verdicts_shared(&rel).expect("the faces decode");
     let lowered = lower::cached_shared(&rel).expect("the faces decode");
+    let st = names(&lowered);
     let mut rows = String::from("oracle_id\tengine\tstatus\twhy\n");
     let mut li = lowered.iter().peekable();
     for (id, refusals) in verdicts.iter() {
         let card = li.next_if(|l| &l.oracle_id == id);
         let (status, why) = match (refusals.first(), card) {
             (Some(k), _) => ("not_lowered", k.clone()),
-            (None, Some(l)) => {
-                match gx_compile::layout::compile(&l.card, &gx_compile::filter::Subtypes::default())
-                {
-                    Ok(_) => ("compiled", "-".to_string()),
-                    Err(k) => ("lowered", k),
-                }
-            }
+            (None, Some(l)) => match compile_one(l, &st) {
+                Ok(()) => ("compiled", "-".to_string()),
+                Err(k) => ("lowered", k),
+            },
             (None, None) => ("lowered", "lowered cache miss".to_string()),
         };
         let why = why.replace(['\t', '\n', '\r'], " ");
@@ -76,10 +74,17 @@ fn cell(reason: &str) -> String {
     reason.replace(['\t', '\n', '\r'], " ").replace(';', ",")
 }
 
-/// One lowered card through the census's compile path: every face, Class
-/// levels, Case marks.
-fn compile_one(l: &lower::Lowered) -> Result<(), String> {
+/// One table for every card, holding every lowered card's name, as the
+/// census's (CR 201.4).
+fn names(lowered: &[lower::Lowered]) -> gx_compile::filter::Subtypes {
     let st = gx_compile::filter::Subtypes::default();
+    st.set_card_names(lowered.iter().enumerate().map(|(i, l)| (l.name.as_str(), i as u16 + 1)));
+    st
+}
+
+/// One lowered card through the census's compile path: every face, Class
+/// levels, Case marks, the names in `st`.
+fn compile_one(l: &lower::Lowered, st: &gx_compile::filter::Subtypes) -> Result<(), String> {
     let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
     let levels: Vec<gx_compile::class::ClassBar> = l
         .levels
@@ -93,13 +98,14 @@ fn compile_one(l: &lower::Lowered) -> Result<(), String> {
         to_solve: m.to_solve,
         solved_first: m.solved_first,
     });
-    gx_compile::layout::compile_lowered(&faces, l.layout, &levels, case, &st)
+    gx_compile::layout::compile_lowered(&faces, l.layout, &levels, case, st)
         .map(|_| ())
         .map_err(|k| k.to_string())
 }
 
 /// The `support-reasons.tsv` text: one row per pool card, in Oracle-id order.
 fn reason_rows(verdicts: &lower::Verdicts, lowered: &[lower::Lowered]) -> String {
+    let st = names(lowered);
     let mut rows = String::from("oracle_id\tstage\tlayer\treasons\n");
     let mut li = lowered.iter().peekable();
     for (id, refusals) in verdicts {
@@ -107,7 +113,7 @@ fn reason_rows(verdicts: &lower::Verdicts, lowered: &[lower::Lowered]) -> String
         let (stage, reasons): (&str, Vec<String>) = match (refusals.is_empty(), card) {
             (false, _) => ("not_lowered", refusals.clone()),
             (true, None) => ("lowered", vec!["lowered cache miss".into()]),
-            (true, Some(l)) => match compile_one(l) {
+            (true, Some(l)) => match compile_one(l, &st) {
                 Ok(()) => ("compiled", Vec::new()),
                 Err(k) => ("lowered", vec![k]),
             },
@@ -138,7 +144,8 @@ fn reasons_compiled_equals_census() {
         .lines()
         .filter(|l| l.split('\t').nth(1) == Some("compiled"))
         .count();
-    let census = run.cards.iter().filter(|l| compile_one(l).is_ok()).count();
+    let st = names(&run.cards);
+    let census = run.cards.iter().filter(|l| compile_one(l, &st).is_ok()).count();
     assert_eq!(compiled, census, "the table and the census differ");
     assert_eq!(rows.lines().count() - 1, run.verdicts.len(), "one row per pool card");
 }

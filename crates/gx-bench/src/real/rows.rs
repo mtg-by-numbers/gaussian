@@ -36,15 +36,30 @@ pub fn compile_row(l: &lower::Lowered, st: &Subtypes) -> Result<Row, Refusal> {
     if l.levels.is_empty() {
         return compile(&l.card, st);
     }
-    let bars: Vec<gx_compile::class::ClassBar> = l
-        .levels
+    gx_compile::class::compile_class(&l.card, &bars(l), st)
+}
+
+/// The Class level bars the lowering recorded beside a card ([`lower::Lowered::levels`]).
+fn bars(l: &lower::Lowered) -> Vec<gx_compile::class::ClassBar> {
+    l.levels
         .iter()
         .map(|lv| gx_compile::class::ClassBar {
             cost: lv.cost,
             first: lv.first,
         })
-        .collect();
-    gx_compile::class::compile_class(&l.card, &bars, st)
+        .collect()
+}
+
+/// Every face of one lowered card, with its Class level bars or Case marks,
+/// through the census's call ([`gx_compile::layout::compile_lowered`]; CR
+/// 712.1, 717.2a, 720.3a): a deck report and the census give a card one verdict.
+pub fn compile_lowered(l: &lower::Lowered, st: &Subtypes) -> Result<Vec<Row>, Refusal> {
+    let faces: Vec<&gx_front::ir::card::Card> = core::iter::once(&l.card).chain(&l.faces).collect();
+    let case = l.case.map(|m| gx_compile::case::CaseBar {
+        to_solve: m.to_solve,
+        solved_first: m.solved_first,
+    });
+    gx_compile::layout::compile_lowered(&faces, l.layout, &bars(l), case, st)
 }
 
 /// The deck check's facts per card id (see [`Real::facts`]); a name's
