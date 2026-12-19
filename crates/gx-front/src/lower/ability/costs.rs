@@ -238,10 +238,16 @@ pub(in crate::lower) fn cost_part(p: &Value) -> Result<CostPart, Refusal> {
     }
     Ok(match k.as_str() {
         "Mana" => CostPart::Mana(mana_cost(a)?),
+        // CR 107.6, 302.6: `{Q}` untaps the source, and as a symbol it holds a
+        // creature's ability to the summoning-sickness rule, as the engine's
+        // untap leg does; "untap this" in words has no such limit (#6229).
         "ChangeTapState"
             if matches!(a.get("tapped"), Some(Value::Bool(false)))
                 && source_only(field(a, "selections")) =>
         {
+            if !matches!(a.get("symbol"), Some(Value::Bool(true))) {
+                return Err(shape("untap cost"));
+            }
             CostPart::Untap
         }
         // CR 107.3a, 602.2b: "sacrifice X permanents" takes the announced X.

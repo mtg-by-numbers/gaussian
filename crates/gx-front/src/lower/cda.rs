@@ -242,7 +242,13 @@ pub fn size_count(x: &Value) -> Option<Result<Ability, Refusal>> {
                 .and_then(|()| counted_power(power)),
         );
     }
-    let size = size_value(x)?;
+    let (size, toughness) = size_value(x)?;
+    // CR 604.3a (#6229): the toughness is the same count as the power, member
+    // for member (`size_value`), so the power's lowering is the toughness's too.
+    crate::fields::consume(
+        toughness,
+        "CR 604.3a: the toughness equals the power, which lowers",
+    );
     // TC1-I363: an unread key would lower as an unconditional all-zone count.
     Some(statics::check_keys(x, &["kind", "affected", "changes"]).and_then(|()| counted(size)))
 }
@@ -382,8 +388,9 @@ fn chosen_type_static(x: &Value) -> Option<Result<Ability, Refusal>> {
 
 /// The size value of a `CharacteristicDefining` static whose subject is its
 /// own source and whose only change is a base size with equal, counted sides
-/// (CR 604.3a); `None` for a CDA of any other shape.
-fn size_value(x: &Value) -> Option<&Value> {
+/// (CR 604.3a), as its power and its toughness; `None` for a CDA of any other
+/// shape.
+fn size_value(x: &Value) -> Option<(&Value, &Value)> {
     let affected = x.get("affected").unwrap_or(&Value::Null);
     if statics::scope(affected).ok()? != Scope::This {
         return None;
@@ -396,7 +403,7 @@ fn size_value(x: &Value) -> Option<&Value> {
     }
     let a = args(c);
     let (p, t) = (a.get("power")?, a.get("toughness")?);
-    (p == t && counts(p)).then_some(p)
+    (p == t && counts(p)).then_some((p, t))
 }
 
 /// Whether `v` is one `CountObjects` or the `Add` of two (CR 107.1a): "the

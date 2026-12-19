@@ -17,9 +17,9 @@
 //! this lowering can carry (`shape:tap cost`).
 //!
 //! A `ChangeTapState` with `tapped: false` is "untap this" (CR 107.6) and is
-//! left to the shared arm; a count of `AnyNumber` outside crew's power
-//! constraint stays refused by that count's name, because that count lowers
-//! in this one cost position only.
+//! left to the shared arm, which takes only the `{Q}` symbol; a count of
+//! `AnyNumber` outside crew's power constraint stays refused by that count's
+//! name, because that count lowers in this one cost position only.
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
