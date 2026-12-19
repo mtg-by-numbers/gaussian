@@ -119,6 +119,10 @@ fn the_corpus_runs_on_the_core_engine_shard_a() {
         &inputs.unobservable,
         &results,
     );
+    // No new `follows` row rests on fixture-only proofs (16 "Follows by strength").
+    let (listed, mut problems) = ledger::strength::read_fixture(root);
+    problems.extend(ledger::strength::fixture_problems(&rows, &listed));
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
     // The follows set, computed here from the raw results and the mutants
     // directly, never from `prove`'s split (F36: the old check read back
     // what `prove` wrote, so an unproven citation could never fail it).

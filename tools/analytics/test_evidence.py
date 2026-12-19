@@ -59,6 +59,13 @@ class Readers(unittest.TestCase):
         got = e.ledger(LEDGER)
         self.assertEqual((got["proven"], got["ids"]), (2, 4))
 
+    def test_ledger_splits_follows_by_strength(self):
+        got = e.ledger(WIDE.replace("700.1\tfollows\th\tm\t1\t0\t0\t-\t-\ts\tswitch-off only",
+                                    "700.1\tfollows\th\tm\t1\t0\t0\t-\t-\ts\tfixture only\n"
+                                    "700.5\tfollows\th\tm\t1\t0\t0\t-\t-\ts\tshared kill"))
+        self.assertEqual({k: got[k] for k in ("proven", "edge", "fixture", "weak")},
+                         {"proven": 3, "edge": 1, "fixture": 1, "weak": 1})
+
     def test_ledger_keeps_every_status_and_the_shared_partials(self):
         got = e.ledger(WIDE)
         self.assertEqual({k: got[k] for k in ("proven", "partial", "shared", "not_impl", "na", "deferred", "ids")},
@@ -243,7 +250,7 @@ class Verbs(unittest.TestCase):
             self.assertEqual(e.main(["live", "--ledger", tsv, "--date", "2026-12-08T10:00:00Z"], root=self.root), 0)
             self.assertEqual(e.read(data), before)
             text = e.read(page)
-            self.assertIn("On 2026-12-08: 3 proven, 2 partial (1 on a shared wrong engine), 1 not-impl", text)
+            self.assertIn("On 2026-12-08: 3 proven (2 on an edge kill at a production site, 0 on fixture-only wrong engines, 1 on a switch-off or shared kill), 2 partial (1 on a shared wrong engine), 1 not-impl", text)
             self.assertIn("2 of 4 (50.0%)", text.split("### Trend")[1])
             self.assertNotIn("2026-12-08", text.split("### Trend")[1])
             # the same day as the newest row: the live numbers win

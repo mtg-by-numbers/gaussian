@@ -68,7 +68,7 @@ fn a_shared_row_credits_one_id_per_kill() {
         (0, 0, 1)
     );
     assert!(ledger::tsv(&rows).contains("\tscenarios/119/a.scn\tshared mutant\n"));
-    assert!(ledger::summary(&rows).ends_with("follows switch-off only 0, partial shared mutant 1"));
+    assert!(ledger::summary(&rows).ends_with("follows edge 3, fixture only 0, switch-off or shared kill 0; partial shared mutant 1"));
 }
 
 /// 16 "Switch-off only": an id every proof of which is a switch-off mutant
@@ -120,5 +120,5 @@ fn switch_off_only_ids_still_follow_and_are_marked() {
     // b.scn is switch-off only, but c.scn has an edge kill: 119.5 is not marked.
     assert_eq!(row("119.5").status, Status::Follows);
     assert_eq!(row("119.5").credit(), None);
-    assert!(ledger::summary(&rows).contains("follows switch-off only 1,"));
+    assert!(ledger::summary(&rows).contains("follows edge 1, fixture only 0, switch-off or shared kill 1;"));
 }
