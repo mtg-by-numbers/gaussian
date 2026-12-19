@@ -290,6 +290,13 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     window: Option<(bool, bool)>,
     sources: Option<super::player_rules::Sources>,
     plain: Option<super::activate::PlainMemo>,
+    /// The graveyard card whose cast is being tested: no cost leg of a mana
+    /// ability may count it, for it is on the stack before costs are paid
+    /// (CR 601.2a, 601.2h; `origin::printed_testable_for`).
+    yard: Option<u16>,
+    /// The listing's own potential, `met` and `exact` while a walk without
+    /// [`yard`](Self::yard) stands in for them (`Listing::hold_back`).
+    shared: Option<(mana::Supply, super::activate::Met, bool)>,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -308,6 +315,8 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             window: None,
             sources: None,
             plain: None,
+            yard: None,
+            shared: None,
         }
     }
 

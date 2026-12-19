@@ -212,6 +212,11 @@ group! {
     /// `life-spent-on-mana-that-cannot-pay` in
     /// `gx-core::control::activate::potential::slot`.
     LifeSpentOnManaThatCannotPay,
+    /// A mana ability whose cost exiles a card from the graveyard counts the
+    /// card being cast from there, so a cast nothing can pay is listed (wrong,
+    /// CR 601.2a, 601.2h). Engine point `yard-cast-card-pays-mana` in
+    /// `gx-core::control::cast::list_help`.
+    YardCastCardPaysMana,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -320,6 +325,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::LifeSpentOnManaThatCannotPay,
         "life-spent-on-mana-that-cannot-pay",
     ),
+    (M::YardCastCardPaysMana, "yard-cast-card-pays-mana"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -607,6 +613,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["119.4", "601.2g"],
         &["life-is-not-spent-on-mana-the-cast-cannot-take"],
     ),
+    (
+        M::YardCastCardPaysMana,
+        &["601.2h"],
+        &["a-card-cast-from-the-graveyard-does-not-pay-its-own-mana"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -766,6 +777,7 @@ pub const HOMES: &[(M, &str)] = &[
         M::LifeSpentOnManaThatCannotPay,
         "gx-core::control::activate::potential::slot",
     ),
+    (M::YardCastCardPaysMana, "gx-core::control::cast::list_help"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -820,7 +832,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::MoveSelfManaPotentialIgnored
         | M::LifeManaCountsOnce
         | M::TapThenSacCountedOnce
-        | M::LifeSpentOnManaThatCannotPay => None,
+        | M::LifeSpentOnManaThatCannotPay
+        | M::YardCastCardPaysMana => None,
     }
 }
 

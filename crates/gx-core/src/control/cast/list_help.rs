@@ -264,7 +264,76 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             .get_or_insert_with(super::super::activate::PlainMemo::new);
         super::super::activate::try_potential_met(cx, seat, s, met, Some(plain))?;
         self.exact = super::super::activate::Afford::exact_of(s, approx, cx.env.mana_approx);
+        if self.yard.is_some() {
+            self.hold_back(cx, seat)?;
+        }
         Ok(())
+    }
+
+    /// Holds the graveyard card in `slot` back from the cost legs of `seat`'s
+    /// mana abilities while its cast is tested: it is on the stack before any
+    /// mana ability is activated or cost paid (CR 601.2a, 601.2g-h, 118.3).
+    /// [`Self::release`] gives the listing its own potential back.
+    #[inline]
+    pub(super) fn hold<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        slot: u16,
+    ) -> Result<(), StepError> {
+        self.yard = Some(slot);
+        self.hold_back(cx, seat)
+    }
+
+    /// Puts a walk of `seat`'s potential without the held card (`yard`) in
+    /// place of the listing's own one, when that walk is filled and some mana
+    /// ability's cost leg looked at the card ([`Met::took_slot`]): else the
+    /// supply without the card is the same one, and nothing is walked.
+    ///
+    /// [`Met::took_slot`]: super::super::activate::Met::took_slot
+    #[cold]
+    #[inline(never)]
+    fn hold_back<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+    ) -> Result<(), StepError> {
+        let Some(slot) = self.yard else {
+            return Ok(());
+        };
+        // The wrong engine (point `yard-cast-card-pays-mana`) lets a mana
+        // ability's cost exile the very card being cast.
+        if self.shared.is_some()
+            || self.cells.is_some()
+            || !self.met.as_ref().is_some_and(|m| m.took_slot(slot))
+            || gx_state::mutant::on("yard-cast-card-pays-mana")
+        {
+            return Ok(());
+        }
+        let approx = cx.env.mana_approx;
+        let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+        let mut met = super::super::activate::Met::new();
+        super::super::activate::try_potential_into_without_life(
+            cx,
+            seat,
+            ([Some(slot), None], None, None),
+            (0, 0),
+            (&mut s, Some(&mut met), self.plain.as_mut()),
+        )?;
+        let exact = super::super::activate::Afford::exact_of(&s, approx, cx.env.mana_approx);
+        if let (Some(pot), Some(m)) = (self.full.replace(s), self.met.replace(met)) {
+            self.shared = Some((pot, m, core::mem::replace(&mut self.exact, exact)));
+        }
+        Ok(())
+    }
+
+    /// Ends [`Self::hold`]: the listing's own potential is back in place.
+    #[inline]
+    pub(super) fn release(&mut self) {
+        self.yard = None;
+        if let Some((pot, met, exact)) = self.shared.take() {
+            (self.full, self.met, self.exact) = (Some(pot), Some(met), exact);
+        }
     }
     /// Whether `seat` may cast face `face` of `card`, a sorcery-timed spell
     /// without printed flash, now (CR 307.5, 117.1a, 601.3e, 702.8a): its own
