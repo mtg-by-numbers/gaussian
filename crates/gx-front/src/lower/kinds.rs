@@ -165,6 +165,8 @@ pub const LOWERED: &[&str] = &[
     "CostPart::Energy",
     "CostPart::Exert",
     "CostPart::TapHost",
+    // The source's own mana cost (CR 118.6); another object's refuses by kind.
+    "CostPart::ManaCostOf",
     // A tap of other permanents (CR 602.2b) and crew's total-power tap
     // (CR 702.122a); the constraint is crew's own.
     "CostPart::Constrained",
