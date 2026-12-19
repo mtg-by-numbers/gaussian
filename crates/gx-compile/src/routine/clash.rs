@@ -22,8 +22,6 @@ use gx_ir::effect::Effect;
 
 /// `MOVE_SET`'s zone operand: the owner's library, at the bottom.
 const LIBRARY_BOTTOM: u16 = 256;
-/// `REVEAL`'s seat mask: every seat.
-const ALL_SEATS: u16 = 15;
 /// The seats the mask arithmetic reads.
 const SEATS: u16 = 8;
 
@@ -60,7 +58,10 @@ pub(super) fn line(win: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result
     both(&mut v, "e1");
     v.push(format!("TAKE_TOP s{named}, r{seat}, #1"));
     v.push(format!(":i1 FOR_EACH_IN r{card}, s{named}, @e1"));
-    v.push(format!("REVEAL r{card}, #{ALL_SEATS}"));
+    v.push(format!(
+        "REVEAL r{card}, #{}",
+        super::library::look::reveal_mask()
+    ));
     v.push(format!("GET r{mv}, r{card}, #3"));
     v.push(format!("EQ r{card}, r{seat}, ctx.controller"));
     v.push(format!("JUMP_IF r{card}, @m1"));

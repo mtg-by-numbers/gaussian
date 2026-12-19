@@ -27,7 +27,7 @@
 use super::super::operand::filter_ref_regs_x;
 use super::super::{Compiled, Text, filter_ref, filter_ref_regs, player};
 use crate::filter::Refusal;
-use crate::routine::library::look::{ALL, LOOK, TAKE_MAX, each_in, guard, random_bottom};
+use crate::routine::library::look::{LOOK, TAKE_MAX, each_in, guard, random_bottom, reveal_mask};
 use crate::routine::library::{put_found, searched};
 use gx_ir::effect::Destination;
 use gx_ir::filter::{Filter, PlayerRef};
@@ -134,7 +134,7 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
     // CR 701.20a: a reveal shows every card to every player; a look shows
     // them to the looker.
     if all {
-        each_in(1, r, &format!("REVEAL {{o}}, #{ALL}"), t);
+        each_in(1, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
     } else {
         each_in(1, r, &format!("LOOK_AT {{o}}, {seat}"), t);
     }
@@ -153,7 +153,7 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         t.lines.push(format!("SEARCH r{k}, {f}, {seat}"));
         t.lines.push("SET_OP s1, s0, #3".into());
         if reveal {
-            each_in(0, r, &format!("REVEAL {{o}}, #{ALL}"), t);
+            each_in(0, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
         }
         if let Library::RevealArrangeCounters { counter, count, .. } = x {
             put_with_counters(*tapped, (*counter, count), &seat, r, c, t)?;

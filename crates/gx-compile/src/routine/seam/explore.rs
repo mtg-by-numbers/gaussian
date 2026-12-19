@@ -18,7 +18,7 @@
 //! Refusals: `look::guard`'s (a mana ability, a second library set in the
 //! body), `compile:registers`.
 
-use super::super::library::look::{ALL, guard};
+use super::super::library::look::{guard, reveal_mask};
 use super::super::{Compiled, Text, counter::PLUS_ONE, filter_ref, guards::resolve_obj};
 use crate::filter::Refusal;
 use gx_ir::filter::{CardType, Filter, ObjRef, PlayerRef};
@@ -54,7 +54,7 @@ fn explore(o: &str, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     t.lines.push(format!("TAKE_TOP s0, r{w}, #1"));
     let head = t.lines.len();
     t.lines.push(String::new());
-    t.lines.push(format!("REVEAL r{card}, #{ALL}"));
+    t.lines.push(format!("REVEAL r{card}, #{}", reveal_mask()));
     t.lines.push(format!("TEST r{yes}, {land}, r{card}"));
     let to_nonland = t.lines.len();
     t.lines.push(String::new());

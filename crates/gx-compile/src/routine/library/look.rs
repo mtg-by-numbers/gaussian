@@ -51,8 +51,20 @@ pub(in crate::routine) const LOOK: u16 = 0x8000;
 pub(in crate::routine) const ONE_ROOT: u16 = 256;
 /// `MOVE_SET`'s zone operand: the library, position 4 (random).
 pub(in crate::routine) const RANDOM_BOTTOM: u16 = 4 << 8;
-/// `REVEAL`'s mask: every player.
-pub(in crate::routine) const ALL: u8 = 0xff;
+/// `REVEAL`'s mask: every player (CR 701.20a).
+const ALL: u8 = 0xff;
+
+/// The seat mask of every `REVEAL` line the compiler writes (CR 701.20a: a
+/// revealed card is shown to every player). Every site takes it from here, so
+/// the scoped wrong compile `reveal-to-first-seat` (the first seat only) reaches
+/// them all.
+pub(in crate::routine) fn reveal_mask() -> u8 {
+    if crate::toggle::on("reveal-to-first-seat") {
+        0x01
+    } else {
+        ALL
+    }
+}
 
 /// Records on `t` if any line emitted from `start` onward used a library set
 /// (`s1`, `SEARCH`, `SCRY`, or `SURVEIL`).
@@ -147,7 +159,7 @@ pub(super) fn take(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<()
         t.lines.push(format!("SEARCH r{n}, {f}, ctx.controller"));
         t.lines.push("SET_OP s1, s0, #3".into());
         if *reveal {
-            each_in(0, r, &format!("REVEAL {{o}}, #{ALL}"), t);
+            each_in(0, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
         }
         if *to == Dest::BattlefieldAttacking {
             put_attacking(*tapped, r, c, t)?;
@@ -235,7 +247,7 @@ pub(super) fn until(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     t.lines.push(format!("TAKE_TOP s0, ctx.controller, r{i}"));
     let head = t.pc();
     t.lines.push(String::new());
-    t.lines.push(format!("REVEAL r{o}, #{ALL}"));
+    t.lines.push(format!("REVEAL r{o}, #{}", reveal_mask()));
     t.lines.push(format!("SET_ADD s1, r{o}, #0"));
     t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
     t.lines.push(format!("JUMP_IF_NOT r{yes}, #{again}"));
@@ -256,6 +268,6 @@ pub(super) fn found(into: u8, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), 
     }
     c.library = true;
     let r = t.reg()?;
-    each_in(0, r, &format!("REVEAL {{o}}, #{ALL}"), t);
+    each_in(0, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
     Ok(())
 }
