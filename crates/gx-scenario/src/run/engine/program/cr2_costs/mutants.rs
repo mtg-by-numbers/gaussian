@@ -250,7 +250,6 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::ModesRunFirstOnly
         | M::RepeatedModeRunsOnce
         | M::FlashbackStaysInGraveyard
-        | M::IdentityLifeIsFixed
         | M::YardCastIgnoresCondition
         | M::GiftNeverPromised
         | M::GiftForgottenOnLeaving

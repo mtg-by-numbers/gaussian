@@ -74,7 +74,12 @@ pub(super) fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         return Err(no_slot());
     }
     let life = if setup.life == 0 {
-        u32::from(fmt.life(n as u8))
+        // Engine point (CR 903.7): the row's life is not read; a seat starts at 20.
+        u32::from(if gx_state::mutant::on("commander-life-twenty") {
+            20
+        } else {
+            fmt.life(n as u8)
+        })
     } else {
         setup.life
     };

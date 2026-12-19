@@ -152,7 +152,7 @@ impl<G: Layout> Game<G> {
         // count and format row directly (13-seat-header bytes 0 and 6).
         gm.g.regions().header.seat_fields[0] = sc.seats;
         if let Some(b) = gm.g.regions().header.seat_fields.get_mut(6) {
-            *b = super::mutant::cr_8_903::store_row(mutation, row);
+            *b = row;
         }
         gm.touched(None, None, facet::TURN | facet::CONTROL);
         if sc.start == dsl::Start::Game {

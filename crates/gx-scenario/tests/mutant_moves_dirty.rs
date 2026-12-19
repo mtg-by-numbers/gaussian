@@ -30,16 +30,11 @@ struct Case {
 ///
 /// The two callers that already routed through `move_slot_dirty` (`owed.rs`,
 /// `words.rs`) are covered by `owed_moves_dirty.rs`.
-const CASES: [Case; 14] = [
+const CASES: [Case; 13] = [
     Case {
         site: "attach.rs: the IllegalAuraEnters hook",
         mutant: "IllegalAuraEnters",
         scenario: "scenarios/608/an-aura-with-an-illegal-target-goes-to-the-graveyard.scn",
-    },
-    Case {
-        site: "commander.rs: commander_start_mutation",
-        mutant: "CommanderInLibrary",
-        scenario: "scenarios/408/a-commander-starts-in-the-command-zone.scn",
     },
     Case {
         site: "cr2_costs.rs: the FlashbackStaysInGraveyard hook",
@@ -53,8 +48,8 @@ const CASES: [Case; 14] = [
     },
     Case {
         site: "cr2_game.rs: move_one",
-        mutant: "FirstMulliganCounted",
-        scenario: "scenarios/800/the-first-mulligan-of-a-multiplayer-game-is-free.scn",
+        mutant: "StartingSeatSkipsDraw",
+        scenario: "scenarios/800/the-starting-seat-of-a-multiplayer-game-draws.scn",
     },
     Case {
         site: "cr2_keywords.rs: moved_back",

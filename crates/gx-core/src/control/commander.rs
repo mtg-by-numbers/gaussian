@@ -339,10 +339,16 @@ fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             }
             .ok_or(StepError::NoSlot)? as u32;
             let b = cx.batch()?;
+            // Engine point (CR 903.6): the commander starts in its owner's hand.
+            let home = if gx_state::mutant::on("commander-starts-in-hand") {
+                zone::hand(seat)
+            } else {
+                zone::command(n)
+            };
             let ev = Event::zone_move(
                 b,
                 slot | u32::from(card) << 16,
-                zone::pack_dest(zone::command(n), zone::Pos::Top),
+                zone::pack_dest(home, zone::Pos::Top),
                 zone::Cause::Create,
             )
             .with_b(u32::from(card) | (seat as u32) << 24);

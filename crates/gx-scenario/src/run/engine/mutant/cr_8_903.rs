@@ -1,9 +1,9 @@
 //! `gx-scenario::run::engine::mutant::cr_8_903`: mutations for CR 800 to 811
 //! and 903 (multiplayer, Free-for-All attacks, Commander and Brawl deck and
 //! start rules). Each reads a rule wrongly where the scenario meets it: the
-//! deck check's facts or format row, the starting life or the stored format
-//! row, an attack's target as declared, or a concession at one decision
-//! kind. A fixture, never a game.
+//! deck check's facts or format row, the starting life, an attack's target
+//! as declared, or a concession at one decision kind. A fixture, never a
+//! game.
 
 use super::super::{Game, Layout};
 use super::Mutation;
@@ -28,9 +28,6 @@ group! {
     BrawlBasicsNotExempt,
     /// A Brawl game starts at the Commander life total (CR 903.12f).
     BrawlLifeAsCommander,
-    /// A Brawl game keeps the Commander damage rule: the store names the
-    /// Commander row (CR 903.12h).
-    BrawlDamageLoses,
     /// An attacking seat's creatures all attack one opponent, the next seat
     /// (CR 802.1, 802.2, 806.2b, 903.2).
     AttackSingleDefender,
@@ -87,7 +84,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BrawlSizeAsCommander, &["903.12d"]),
     (M::BrawlBasicsNotExempt, &["903.12e"]),
     (M::BrawlLifeAsCommander, &["903.12f"]),
-    (M::BrawlDamageLoses, &["903.12h"]),
     (
         M::AttackSingleDefender,
         &["802.1", "802.2", "806.2", "806.2b", "903.2"],
@@ -257,15 +253,6 @@ pub(in crate::run::engine) fn start_life(m: Mutation, row: u8, seats: u8) -> Opt
     }
     let _ = row;
     gx_prog::format::format(COMMANDER_ROW).map(|f| i32::from(f.life(seats)))
-}
-
-/// The format row the store's seat header holds for row `row`.
-pub(in crate::run::engine) fn store_row(m: Mutation, row: u8) -> u8 {
-    if m == Mutation::BrawlDamageLoses {
-        COMMANDER_ROW
-    } else {
-        row
-    }
 }
 
 impl<G: Layout> Game<G> {

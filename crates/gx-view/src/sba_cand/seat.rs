@@ -113,7 +113,13 @@ pub fn seat_bits(f: &Facts<'_>, seat: usize) -> u8 {
         b |= 1 << SeatCheck::Poison as u8;
     }
     let row = 2 * f.n;
-    if let Some(t) = commander_threshold(f.format)
+    // Engine point (CR 903.12h): every format reads the Commander row's threshold.
+    let format = if gx_state::mutant::on("brawl-damage-loses") {
+        gx_prog::format::FormatId::Commander as u8
+    } else {
+        f.format
+    };
+    if let Some(t) = commander_threshold(format)
         && let Some(cells) = f.cmd_damage.get(seat * row..seat * row + row)
         && cells.iter().any(|&c| {
             c >= t.saturating_add(u8::from(gx_state::mutant::on("commander-damage-needs-22")))

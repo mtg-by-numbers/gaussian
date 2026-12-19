@@ -389,12 +389,12 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
             "Decision",
         ),
         (
-            M::IdentityLifeIsFixed,
+            M::by_name("IdentityLifeIsFixed").expect("engine point"),
             "903/pay-life-equal-to-identity-colours.scn",
             "Life",
         ),
         (
-            M::IdentityLifeIsFixed,
+            M::by_name("IdentityLifeIsFixed").expect("engine point"),
             "903/pay-life-identity-unpayable-without-commander.scn",
             "Offer",
         ),
