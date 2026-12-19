@@ -14,7 +14,7 @@
 
 pub mod boards;
 pub mod corpus;
-mod hand;
+pub mod hand;
 mod lists;
 pub mod under;
 
@@ -39,6 +39,17 @@ pub trait Arena {
     }
     /// Answers `d` with entry `i`; the error text on an engine error.
     fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String>;
+    /// Begins the cast or activation `code` at priority decision `d` without the listing and runs
+    /// to the next decision (`Hand::force`); an error for a game that cannot.
+    fn force(&mut self, _: &Decision, _: u32) -> Result<Outcome, String> {
+        Err("no begin without the listing".into())
+    }
+    /// The activated abilities, mana abilities left out, of the permanents `d`'s seat controls
+    /// and the cards in its hand and graveyard, as action codes, listed or not (`--boards`,
+    /// #6350); none for a game that cannot say.
+    fn activations(&mut self, _: &Decision) -> Vec<u32> {
+        vec![]
+    }
     /// Whether the two stores are equal.
     fn same(&self, other: &Self) -> bool;
     /// The card in slot `slot`.
@@ -351,7 +362,7 @@ fn print(r: &Report, dir: Option<&str>) {
     let under = r.under_cap.is_some();
     let replay = |f: &Fault| match (f.seed, f.table, dir) {
         (u64::MAX, ..) if under => {
-            "offers --hand --under [--filter|--sac|--bard|--wood|--parents|--tender|--gate]"
+            "offers --hand --under [--filter|--sac|--act|--bard|--wood|--parents|--tender|--gate]"
                 .to_owned()
         }
         (u64::MAX, ..) => "offers --hand".to_owned(),
@@ -413,6 +424,7 @@ pub fn run_hand_under(budget: u32, which: &str, r: &mut Report) {
     let start = |_: usize| match which {
         "filter" => hand::Hand::filter(),
         "sac" => hand::Hand::sac(),
+        "act" => hand::Hand::act(),
         "tap" => hand::Hand::under(),
         w => hand::Hand::real(w).expect("the card-data release and a known position"),
     };
@@ -514,9 +526,11 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
         return boards_cli(args, &get, knobs.2);
     }
     if has("--hand") && has("--under") {
-        let which = ["filter", "sac", "bard", "wood", "parents", "tender", "gate"]
-            .into_iter()
-            .find(|w| has(&format!("--{w}")));
+        let which = [
+            "filter", "sac", "act", "bard", "wood", "parents", "tender", "gate",
+        ]
+        .into_iter()
+        .find(|w| has(&format!("--{w}")));
         run_hand_under(knobs.2, which.unwrap_or("tap"), &mut r);
     } else if has("--hand") {
         run_hand(knobs.2, &mut r);

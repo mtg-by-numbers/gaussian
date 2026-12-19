@@ -22,7 +22,7 @@ use gx_view::ce::part::Program;
 use super::{Arena, Fault, Report, Verdict, abandon, search};
 
 /// Units of each type the flooded pool holds.
-const POOL: u8 = 50;
+pub const POOL: u8 = 50;
 
 /// `d`'s legal list over a copy of the position with `POOL` units of every type of mana (that
 /// may pay generic costs) added to the pool of `d`'s seat.

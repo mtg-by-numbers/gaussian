@@ -11,7 +11,10 @@
 //!   list over a flooded pool has (`under::flood`) is begun on a copy the way the answer begins
 //!   it, without the listing (`Hand::force`), and answered on; `UNDER` when some answers put it
 //!   on the stack. No mana is made before the action, so only the mana abilities 601.2g lets the
-//!   seat activate inside the cast count (unlike `under::reach`, which floats mana first).
+//!   seat activate inside the cast count (unlike `under::reach`, which floats mana first). So is
+//!   every activated ability of the seat's permanents and of the cards in its hand and graveyard
+//!   that neither list has (#6350), and an activation begins with the listing's mana test left
+//!   out (`Hand::unpriced`), so a listing that drops a payable one is seen.
 //!
 //! A board whose cards no longer link (a repin) is skipped, never a finding. `--min` prints each
 //! finding's board cut down one card at a time while the finding stays; `--board "BATTLEFIELD;
@@ -24,11 +27,11 @@ use std::collections::BTreeMap;
 use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_compile::layout::{self, types};
 use gx_core::control::{Decision, Outcome};
-use gx_core::legal::{class_of, operand};
+use gx_core::legal::{class, class_of, operand};
 use gx_state::zone;
 
 use super::hand::Hand;
-use super::{Arena as _, Verdict, search, search_from};
+use super::{Arena, Verdict, search, search_from};
 
 /// The fixed card set the boards are drawn from, by role (Oracle ids; see `corpus.rs`).
 pub struct Corpus {
@@ -116,6 +119,8 @@ pub struct Boards {
     /// budget.
     pub unlisted: u64,
     pub unlisted_over: u64,
+    /// Activated abilities neither list has, tried the same way (#6350).
+    pub activations: u64,
     /// Every finding, with its seed.
     pub found: Vec<(u64, Finding)>,
 }
@@ -193,31 +198,73 @@ pub fn check(
             error,
         });
     }
-    for c in live.flooded(&d).into_iter().filter(|c| !plain.contains(c)) {
-        let Some((card, what)) = what(&live, c) else {
+    for c in unlisted((&mut live, &mut work, &mut aux), &d, &plain, budget, b) {
+        if let Some((card, what)) = what(&live, c) {
+            out.push(Finding {
+                kind: "UNDER",
+                card,
+                what,
+                error: String::new(),
+            });
+        }
+    }
+    Some(out)
+}
+
+/// An unlisted activation is searched with the budget over this. One the seat cannot pay spends
+/// its whole budget trying every order of the mana abilities, and most are like that; on seeds 1
+/// to 10,000 a third of the default budget still finds 112 of the 114 the whole one finds, and
+/// on the gated seeds the activations take a seventh of the time.
+const ACT_SHARE: u32 = 3;
+
+/// The casts and activations `live` does not list at priority decision `d` (`plain`) that some
+/// answers complete once begun on a copy without the listing (`Arena::force`; an activation with
+/// the listing's mana test left out, so a listing that drops a payable one is seen, #6350): each
+/// action the list over a flooded pool adds (`under::flood`), then each activated ability of the
+/// seat's objects that neither list has (`Arena::activations`, counted in `b.activations`).
+pub fn unlisted<A: Arena>(
+    (live, work, aux): (&mut A, &mut A, &mut A),
+    d: &Decision,
+    plain: &[u32],
+    budget: u32,
+    b: &mut Boards,
+) -> Vec<u32> {
+    let flooded = live.flooded(d);
+    let more = live.activations(d);
+    let trace = super::TRACE.load(std::sync::atomic::Ordering::Relaxed);
+    let mut out = vec![];
+    let fresh = flooded.iter().filter(|c| !plain.contains(c));
+    let hidden = more
+        .iter()
+        .filter(|c| !plain.contains(c) && !flooded.contains(c));
+    for (extra, &c) in fresh.map(|c| (false, c)).chain(hidden.map(|c| (true, c))) {
+        if !matches!(class_of(c), class::CAST | class::ACTIVATE) {
             continue;
-        };
-        b.unlisted += 1;
-        aux.restore(&live);
-        let Ok(Outcome::Decision(next)) = aux.force(&d, c) else {
+        }
+        if extra {
+            b.activations += 1;
+        } else {
+            b.unlisted += 1;
+        }
+        aux.restore(live);
+        let Ok(Outcome::Decision(next)) = aux.force(d, c) else {
             continue;
         };
         if trace {
             eprintln!("not listed {c:#010x}:");
         }
-        let mut left = budget;
-        match search_from(&live, &aux, &mut work, &next, &mut vec![], &mut left) {
-            Verdict::Completed => out.push(Finding {
-                kind: "UNDER",
-                card,
-                what,
-                error: String::new(),
-            }),
+        let mut left = if class_of(c) == class::ACTIVATE {
+            budget / ACT_SHARE
+        } else {
+            budget
+        };
+        match search_from(&*live, aux, work, &next, &mut vec![], &mut left) {
+            Verdict::Completed => out.push(c),
             Verdict::OverLimit => b.unlisted_over += 1,
             _ => {}
         }
     }
-    Some(out)
+    out
 }
 
 /// The board's distinct Oracle ids and the deck's basic, sorted: card id `k` is entry `k - 1`.
@@ -411,12 +458,13 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
         );
     }
     println!(
-        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} over_limit={} findings={}",
+        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} activations={} over_limit={} findings={}",
         b.played,
         b.skipped,
         b.listed,
         b.listed_over,
         b.unlisted,
+        b.activations,
         b.unlisted_over,
         b.found.len()
     );
