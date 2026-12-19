@@ -55,6 +55,7 @@ fn posing_context_extracts_source_choose_kind_and_cursor() {
             source_object: Some(2),
             choose_kind: u8::MAX,
             cursor: 2,
+            ..PosingContext::default()
         }
     );
 
@@ -80,6 +81,7 @@ fn posing_context_extracts_source_choose_kind_and_cursor() {
             source_object: Some(0),
             choose_kind: u8::MAX,
             cursor: 1,
+            ..PosingContext::default()
         }
     );
 
@@ -137,6 +139,7 @@ fn posing_context_extracts_source_choose_kind_and_cursor() {
             source_object: Some(2),
             choose_kind: u8::MAX,
             cursor: 0,
+            ..PosingContext::default()
         }
     );
     assert_eq!(
@@ -145,6 +148,7 @@ fn posing_context_extracts_source_choose_kind_and_cursor() {
             source_object: Some(2),
             choose_kind: ck::OBJECT,
             cursor: 1,
+            ..PosingContext::default()
         }
     );
     assert_eq!(
@@ -153,6 +157,7 @@ fn posing_context_extracts_source_choose_kind_and_cursor() {
             source_object: Some(2),
             choose_kind: ck::PLAYER,
             cursor: 0,
+            ..PosingContext::default()
         }
     );
 
@@ -201,6 +206,7 @@ fn posing_context_extracts_source_choose_kind_and_cursor() {
             source_object: Some(1),
             choose_kind: u8::MAX,
             cursor: 1,
+            ..PosingContext::default()
         }
     );
     assert_eq!(
@@ -209,6 +215,7 @@ fn posing_context_extracts_source_choose_kind_and_cursor() {
             source_object: Some(1),
             choose_kind: ck::DAMAGE,
             cursor: 1,
+            ..PosingContext::default()
         }
     );
 
@@ -229,6 +236,7 @@ fn posing_context_extracts_source_choose_kind_and_cursor() {
             source_object: Some(2),
             choose_kind: u8::MAX,
             cursor: 3,
+            ..PosingContext::default()
         }
     );
 }
@@ -268,6 +276,7 @@ fn posing_context_never_panics_on_any_frame_kind_or_bad_offset() {
             source_object: None,
             choose_kind: ck::HAND,
             cursor: 0,
+            ..PosingContext::default()
         }
     );
     assert_eq!(
@@ -276,6 +285,7 @@ fn posing_context_never_panics_on_any_frame_kind_or_bad_offset() {
             source_object: None,
             choose_kind: u8::MAX,
             cursor: 0,
+            ..PosingContext::default()
         }
     );
 }

@@ -16,6 +16,9 @@
 //! Cost: `run` reads one slot byte (`cast_as`, with the slot it already has);
 //! everything here is out of line and runs only for a fused spell.
 
+use core::mem::offset_of;
+
+use gx_prog::op::Instr;
 use gx_prog::spell::Spell;
 use gx_state::event::emit::{cast_as, set_tail};
 use gx_state::journal::{FullLog, Journal};
@@ -104,6 +107,32 @@ pub(super) fn routine(prog: &dyn Program, card: u16, fl: u8, whole: Spell<'_>) -
 pub(crate) fn effect_in<'p>(prog: &'p dyn Program, s: &Slot, fl: u8) -> Option<Spell<'p>> {
     let whole = super::effect_of(prog, s)?;
     Some(card_of(s).map_or(whole, |card| half(prog, card, fl, whole)))
+}
+
+/// The instruction at op `pc` of the routine the `Resolve` frame at byte `at`
+/// of `frames` runs, read from the frame bytes and `slots` alone (no store
+/// access), as [`effect_in`] and [`departed`] find it: what a suspended
+/// frame's open choice is for (`choose::role`).
+pub(crate) fn instr_in(
+    prog: &dyn Program,
+    slots: &[Slot],
+    frames: &[u8],
+    at: usize,
+    pc: u16,
+) -> Option<Instr> {
+    let word = |off: usize, w: usize| {
+        frames
+            .get(at + off..at + off + w)
+            .map(|b| b.iter().rev().fold(0u32, |v, &x| v << 8 | u32::from(x)))
+    };
+    let o = ObjRef::from_u32(word(super::OBJ, 4)?);
+    let fl = word(FLAGS, 1)? as u8;
+    let routine = word(offset_of!(FrameResolve, routine), 2)? as u16;
+    let spell = match gx_state::store::resolve(slots, o).and_then(|si| slots.get(usize::from(si))) {
+        Some(s) => effect_in(prog, s, fl)?,
+        None => departed(prog, routine, fl)?,
+    };
+    Instr::decode(*spell.ops.get(usize::from(pc))?).ok()
 }
 
 /// First entry, after the recheck: the left half's dead bits stay in `dead`
