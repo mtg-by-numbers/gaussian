@@ -29,6 +29,7 @@ pub(super) const fn class(k: u8) -> u8 {
         | spell_legs::COLLECT_EVIDENCE => 2,
         spell_legs::BEHOLD => 3,
         spell_legs::FORAGE => 4,
+        spell_legs::CRAFT_EXILE => 5,
         _ => 0,
     }
 }
@@ -49,6 +50,12 @@ pub(super) fn in_zone(k: u8, z: u8, seat: u8, n: usize) -> bool {
     if k == spell_legs::FORAGE {
         return z == zone::battlefield(n) || z == zone::graveyard(usize::from(seat));
     }
+    // CR 702.167a: a craft material is a permanent or a card in the graveyard.
+    if k == spell_legs::CRAFT_EXILE {
+        return z == zone::battlefield(n)
+            || (z == zone::graveyard(usize::from(seat))
+                && !gx_state::mutant::on("craft-yard-unread"));
+    }
     if k != spell_legs::BEHOLD {
         return z == zone_of(k, seat, n);
     }
@@ -64,6 +71,11 @@ pub(super) fn controlled(k: u8, z: u8, n: usize) -> bool {
         // Mutant: a blight takes a creature of any seat.
         && !(k == spell_legs::BLIGHT && gx_state::mutant::on("blight-opponents-creatures")))
         || (matches!(k, spell_legs::BEHOLD | spell_legs::FORAGE) && z == zone::battlefield(n))
+        // CR 702.167a: a permanent the payer controls, never an opponent's
+        // (a graveyard card has no controller). Mutant: any seat's permanent.
+        || (k == spell_legs::CRAFT_EXILE
+            && z == zone::battlefield(n)
+            && !gx_state::mutant::on("craft-opponents-permanents"))
 }
 
 /// The card the ability's source became, for a leg whose filter names it (CR

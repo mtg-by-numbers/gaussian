@@ -205,6 +205,11 @@ pub const REVEAL_HAND: u8 = 60;
 /// card of that hand that passes the filter.
 pub const PUT_FROM_HAND_TOP: u8 = 61;
 
+/// Exile `n` objects as a cost, each a permanent the activator controls or a
+/// card in the activator's graveyard that passes the filter (CR 118.3, 602.2b,
+/// 406.2, 702.167a): craft's materials. One `Choose` decision per object.
+pub const CRAFT_EXILE: u8 = 62;
+
 /// Whether `k` is an additional-cost leg that pays the X announced with the
 /// spell, though no `{X}` of its mana cost shows it (CR 107.3a): life, cards,
 /// or permanents sacrificed ([`SACRIFICE_X`] in an additional-cost record).

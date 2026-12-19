@@ -51,6 +51,9 @@ pub(crate) fn move_leg(
     to: Destination,
     st: &Subtypes,
 ) -> Result<spell::Leg, Refusal> {
+    if let Some(r) = super::craft_leg::of(set, count, to, st) {
+        return r;
+    }
     if let Some(r) = yard_leg(set, count, to, st) {
         return r;
     }

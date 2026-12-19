@@ -11,6 +11,7 @@ use crate::routine;
 
 mod act_mode;
 mod could;
+mod craft_leg;
 mod legs;
 mod xtarget;
 pub(super) use legs::{
