@@ -131,6 +131,9 @@ group! {
     /// A zone exile with a next-end-step return drops its delayed trigger, so
     /// the exiled creatures never return (wrong, CR 603.7c, 610.3).
     ZoneReturnNextEndDropped,
+    /// "Two mana of different colours" adds the first colour picked for every
+    /// unit, so a colour repeats (wrong, CR 106.1).
+    DifferentColoursMayRepeat,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -353,6 +356,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.7c"],
         &["a-real-zone-exile-returns-all-your-creatures-at-the-next-end-step"],
     ),
+    (
+        M::DifferentColoursMayRepeat,
+        &["605.3b"],
+        &["a-real-artifact-adds-two-mana-of-different-colours"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -403,6 +411,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HeldMovedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSearchPutEmpty, "gx-compile::routine::delayed_trigger"),
     (M::ZoneReturnNextEndDropped, "gx-compile::routine::until"),
+    (
+        M::DifferentColoursMayRepeat,
+        "gx-compile::routine::mana::different",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -446,5 +458,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::HeldMovedEmpty => "held-moved-empty",
         M::HeldSearchPutEmpty => "held-search-put-empty",
         M::ZoneReturnNextEndDropped => "zone-return-next-end-dropped",
+        M::DifferentColoursMayRepeat => "different-colours-may-repeat",
     }
 }
