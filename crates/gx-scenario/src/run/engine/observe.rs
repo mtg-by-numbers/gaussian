@@ -4,6 +4,7 @@
 //! Observation never writes the run's state: counters are read through a
 //! one-op `exec` with its own throwaway log and an empty tape.
 
+mod amounts;
 mod objects;
 
 use super::{Game, Layout};
@@ -301,6 +302,14 @@ impl<G: Layout> Game<G> {
     fn observe_keyword(&mut self, e: &Expect) -> Observed {
         match e {
             Expect::Offered(want, verb, args) => {
+                // `offered amount LO..HI` / `amount N`: the numbers an amount
+                // choice lists (CR 510.1c, 702.19b, 601.2d).
+                if let (crate::dsl::Verb::Choose, [crate::dsl::Arg::Word(w), rest @ ..]) =
+                    (*verb, args.as_slice())
+                    && w == "amount"
+                {
+                    return self.amounts_offered(*want, rest);
+                }
                 if let (crate::dsl::Verb::Choose, [crate::dsl::Arg::Name(name)]) =
                     (*verb, args.as_slice())
                 {
@@ -527,6 +536,6 @@ pub(super) fn kind_name(k: gx_core::control::DecisionKind) -> &'static str {
 
 /// An engine error met while observing (F36): the scenario fails, it is
 /// never counted `dry`.
-fn broken(what: &str, e: crate::run::Refusal) -> Observed {
+pub(super) fn broken(what: &str, e: crate::run::Refusal) -> Observed {
     Observed::Broken(format!("{what}: the engine failed while observing: {e}"))
 }

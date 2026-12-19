@@ -362,30 +362,71 @@ pub fn is_event_name(w: &str) -> bool {
         .any(|k| k.name() == w)
 }
 
+/// `offered amount LO..HI`: the amounts the pending choice lists are exactly
+/// `LO` to `HI`; `offered amount N` and `not-offered amount N`: whether it
+/// lists `N` (a combat damage division, CR 510.1c, 702.19b; or another
+/// amount, as a divided spell's share, 601.2d). A range is `[amount, LO, HI]`
+/// and one amount `[amount, N]` after the `choose` verb.
+fn amount(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
+    let line = c.line;
+    let w = c.word("an amount N or a range LO..HI")?;
+    let num = |s: &str| s.parse::<u32>().ok().map(i64::from);
+    let mut args = vec![Arg::Word("amount".into())];
+    match w.split_once("..") {
+        None => match num(w) {
+            Some(n) => args.push(Arg::Int(n)),
+            None => return err(line, format!("offered amount {w:?}: N or LO..HI")),
+        },
+        Some((lo, hi)) => match (num(lo), num(hi)) {
+            // The runner reads each amount of the range: keep it short.
+            (Some(lo), Some(hi)) if lo <= hi && hi - lo <= 4096 && want => {
+                args.extend([Arg::Int(lo), Arg::Int(hi)]);
+            }
+            (Some(_), Some(_)) if !want => {
+                return err(line, "not-offered amount takes one amount, not a range");
+            }
+            _ => {
+                return err(
+                    line,
+                    format!("offered amount {w:?}: LO..HI with LO <= HI, at most 4096 apart"),
+                );
+            }
+        },
+    }
+    Ok(Expect::Offered(want, Verb::Choose, args))
+}
+
+/// The argument of `offered choose`: a card name, `@h`, `done`, an entry
+/// choice's word or a seat.
+fn choose_args(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    if matches!(c.toks.get(c.i), Some(Tok::Str(_))) {
+        return Ok(vec![Arg::Name(c.string("a card name")?)]);
+    }
+    Ok(match c.peek_word() {
+        Some(w) if w.starts_with('@') => {
+            vec![Arg::Word("choose".into()), Arg::Handle(c.handle()?)]
+        }
+        // `choose done`: the choice may stop here (CR 701.23b).
+        Some("done") => vec![Arg::Word(c.word("done")?.to_string())],
+        // `choose Goblin` / `choose U`: a subtype or a colour word of
+        // an entering permanent's choice (CR 614.1c, 205.3m, 105.1).
+        Some(w) if super::parse_seat(w).is_none() => {
+            vec![Arg::Word(c.word("a subtype or a colour")?.to_string())]
+        }
+        _ => vec![Arg::Seat(c.seat()?)],
+    })
+}
+
 /// `offered VERB ARG...`: `attack @h SEAT|@w`, `block @b @a`, `activate @h [N]`,
-/// `cast @h [as face-down]`, `choose SEAT|@h|done`, `target @h`.
+/// `cast @h [as face-down]`, `choose SEAT|@h|done`, `amount N|LO..HI`, `target @h`.
 fn offered(c: &mut Cur<'_>, want: bool) -> Result<Expect, Problem> {
     let line = c.line;
-    let verb = c.word("attack, block, activate, cast, choose, mode or target")?;
+    let verb = c.word("attack, block, activate, cast, choose, mode, amount or target")?;
+    if verb == "amount" {
+        return amount(c, want);
+    }
     if verb == "choose" {
-        let args = if matches!(c.toks.get(c.i), Some(Tok::Str(_))) {
-            vec![Arg::Name(c.string("a card name")?)]
-        } else {
-            match c.peek_word() {
-                Some(w) if w.starts_with('@') => {
-                    vec![Arg::Word("choose".into()), Arg::Handle(c.handle()?)]
-                }
-                // `choose done`: the choice may stop here (CR 701.23b).
-                Some("done") => vec![Arg::Word(c.word("done")?.to_string())],
-                // `choose Goblin` / `choose U`: a subtype or a colour word of
-                // an entering permanent's choice (CR 614.1c, 205.3m, 105.1).
-                Some(w) if super::parse_seat(w).is_none() => {
-                    vec![Arg::Word(c.word("a subtype or a colour")?.to_string())]
-                }
-                _ => vec![Arg::Seat(c.seat()?)],
-            }
-        };
-        return Ok(Expect::Offered(want, Verb::Choose, args));
+        return Ok(Expect::Offered(want, Verb::Choose, choose_args(c)?));
     }
     // `mode N` or `mode done`: the pending mode decision's entry (CR 601.2b).
     if verb == "mode" {
