@@ -64,7 +64,4 @@ gx_tests(
 )
 
 # Read by //tools/eval:run_test, which checks run.py's default-arm words against the arm parser.
-exports_files(
-    ["src/pair/search_arm.rs"],
-    visibility = ["//tools/eval:__pkg__"],
-)
+exports_files(["src/pair/search_arm.rs"])
