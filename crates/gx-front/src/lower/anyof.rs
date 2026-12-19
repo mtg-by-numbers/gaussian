@@ -365,6 +365,11 @@ fn class(e: &TriggerEvent) -> Class {
         T::FacesDilemma(_) => Class::Other(36),
         // CR 702.26a, 702.26c: phasing in is its own occurrence.
         T::PhasesIn(_) => Class::Other(37),
+        // CR 701.22d, 701.25d, 701.44b: scrying, surveiling and exploring are
+        // each their own occurrence.
+        T::Scries(_) => Class::Other(38),
+        T::Surveils(_) => Class::Other(39),
+        T::Explores(_) => Class::Other(40),
         // CR 107.14: getting energy is its own occurrence.
         T::GetsEnergy(_) => Class::Other(27),
         // CR 309.4: a room's ability is its own occurrence.
@@ -394,6 +399,7 @@ fn objects(e: &TriggerEvent) -> Option<&Filter> {
         | T::PhasesIn(f)
         | T::BecomesMonstrous(f)
         | T::Connives(f)
+        | T::Explores(f)
         | T::Fights(f)
         | T::Crewed(f) => Some(f),
         T::AttacksDefender { attackers, .. } | T::AttacksEnchanted { attackers } => Some(attackers),

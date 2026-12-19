@@ -1,0 +1,53 @@
+# Four seats. p1's library is empty. A scry of 2 looks at nothing and moves
+# nothing, yet p1 still scried, so "whenever you scry" triggers (CR 701.22d):
+# p1 gains 1 life. A scry of 0 is no scry at all and triggers nothing (CR
+# 701.22b): the life total stays.
+scenario a-scry-of-an-empty-library-is-still-heard
+cites 701.22b 701.22d
+source cr-rule 701.22d
+seats 4
+format commander
+tag keyword trigger multiplayer
+def "Seer Bell" artifact triggered scries "GAIN_LIFE ctx.controller, #1; RET"
+def "Empty Gaze" sorcery cost {U} does "SCRY ctx.controller, #2, ctx.controller; SET_OP s0, s0, #0; RET"
+def "Blank Gaze" sorcery cost {U} does "SCRY ctx.controller, #0, ctx.controller; SET_OP s0, s0, #0; RET"
+
+[setup]
+card p1 battlefield "Seer Bell"
+card p1 hand "Empty Gaze" as @two
+card p1 hand "Blank Gaze" as @zero
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+mana p1 {U}{U}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @two
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @two graveyard
+count p1 stack 0
+life p1 41
+
+[actions]
+p1 cast @zero
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @zero graveyard
+count p1 stack 0
+decision p1 priority main1
+life p1 41

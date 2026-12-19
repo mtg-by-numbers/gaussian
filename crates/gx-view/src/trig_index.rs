@@ -379,7 +379,11 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Fights
             | On::Crewed
             | On::Expend(_)
-            | On::Dilemma => (EventKind::Act, 0),
+            | On::Dilemma
+            | On::Scries
+            | On::Surveils
+            | On::Explores
+            | On::Amasses => (EventKind::Act, 0),
         }
     };
     let mut f = if (t.on.looks_back() || rebuild::force_look_back(t)) && !rebuild::drop_look_back(t)

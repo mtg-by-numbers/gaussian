@@ -59,6 +59,7 @@ fn declared_ok<G: EmitStore + Source + ?Sized>(
                 || gx_state::mutant::on("becomes-target-seat-ignored")
         }
         (On::Connives, act_kind::CONNIVED) => true,
+        (On::Explores, act_kind::EXPLORED) => true,
         (On::Fights, act_kind::FOUGHT) => true,
         (On::Exerts, act_kind::EXERTED) => seat_ok(t.seat, event_seat(g, at.ev), ctl),
         (On::Crewed, act_kind::CREWED) => true,
@@ -75,6 +76,7 @@ fn declared_cause(cause: u8) -> bool {
         act_kind::BLOCKERS_DECLARED
             | act_kind::BECOMES_TARGET
             | act_kind::CONNIVED
+            | act_kind::EXPLORED
             | act_kind::EXERTED
             | act_kind::FOUGHT
             | act_kind::CREWED
@@ -472,7 +474,7 @@ pub(super) fn event_ok<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
                 return false;
             }
         }
-        // CR 701.62b, 701.54d, 700.13: seat-only `Act` rows.
+        // CR 701.62b, 701.54d, 700.13, 701.22d, 701.25d, 701.47b: seat-only `Act` rows.
         Some(K::Act) => {
             return keyword::seat_act_ok(t, ev, event_seat(g, ev), ctl);
         }
