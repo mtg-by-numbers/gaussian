@@ -127,12 +127,13 @@ pub(crate) fn on_read(v: &Value) {
 
 /// Hook called by [`Value::obj`]: a one-member object is an externally tagged
 /// enum (`{"Turn": {..}}`), and taking its members reads its tag, so the
-/// member is credited; its own members still need their reads. A wider
-/// object's members are credited only by their own reads.
+/// member is credited, as [`Value::get`] of its tag would (so on a cloned or
+/// rewritten tree it is credited by copy); its own members still need their
+/// reads. A wider object's members are credited only by their own reads.
 #[inline]
 pub(crate) fn on_obj(members: &[(String, Value)]) {
-    if let [(_, v)] = members {
-        on_read(v);
+    if let [(k, v)] = members {
+        on_get(k, v);
     }
 }
 
@@ -457,6 +458,30 @@ mod tests {
             let _ = v.get("s").and_then(Value::obj);
         });
         assert_eq!(l.unread(&v), ["e.Turn.who", "s.a", "s.b"]);
+    }
+
+    #[test]
+    fn a_tagged_enums_tag_read_on_a_copy_is_credited_by_copy() {
+        let v = parse(br#"{"parts":[{"Mana":{"g":1}},{"Tap":{"n":2}}]}"#).expect("parse");
+        let copy = v.clone();
+        let ((), l) = armed(&v, || {
+            let ps = copy.get("parts").and_then(Value::arr).expect("parts");
+            let m = ps[0].obj().expect("one member");
+            let _ = m[0].1.get("g");
+        });
+        assert_eq!(l.unread(&v), ["parts[1].Tap"]);
+    }
+
+    #[test]
+    fn a_rewritten_copy_credits_the_changed_nodes_only() {
+        let v = parse(br#"{"body":{"ref":0,"keep":1,"skip":2,"gone":3}}"#).expect("parse");
+        let copy = parse(br#"{"body":{"ref":5,"keep":1,"skip":2}}"#).expect("parse");
+        let ((), l) = armed(&v, || {
+            let _ = copy.get("body").and_then(|b| b.get("ref"));
+            let _ = copy.get("body").and_then(|b| b.get("keep"));
+            super::super::read_rewritten(&v, &copy);
+        });
+        assert_eq!(l.unread(&v), ["body.skip", "body.gone"]);
     }
 
     #[test]

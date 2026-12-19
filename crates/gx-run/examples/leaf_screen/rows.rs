@@ -22,11 +22,11 @@ pub(super) fn sibling_point(
 ) {
     let choices: Vec<u16> = arms
         .iter_mut()
-        .map(|s| s.choose(t, seed, live, last, codes))
+        .map(|s| s.choose(t, live.seed, live, last, codes))
         .collect();
     let (at, extra) = search::place(cands, &choices);
     let edges: Vec<u16> = cands.iter().chain(&extra).copied().collect();
-    let all = truths(a, t, seed, live, &edges);
+    let all = truths(a, t, live, &edges);
     let truths: Vec<f64> = all[..cands.len()]
         .iter()
         .copied()
@@ -43,7 +43,7 @@ pub(super) fn sibling_point(
             stacked += 1;
         }
         for (k, spec) in a.arms.iter().enumerate() {
-            preds[k].push(shares(a, t, seed, &edge, spec)[seat]);
+            preds[k].push(shares(a, t, &edge, spec)[seat]);
         }
     }
     if truths.len() >= 2 && preds.iter().all(|p| p.len() == truths.len()) {

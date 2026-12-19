@@ -11,6 +11,12 @@
 //! so both readings of the effect (live and snapshot) name the same card
 //! (CR 611.2c) and both take it.
 //!
+//! A play permission over the cards in exile linked to the source
+//! (`ExiledWith(Source)`, alone or with `OwnedBy(you)`, from exile) lowers to
+//! [`Library::MayPlayLinked`] under link 0 (CR 607.2a, 305.1, 601.3): the
+//! cards linked as it resolves are marked. A card the source exiles later in
+//! the same window is not (a live reading, CR 611.2a, would take it too).
+//!
 //! The shared lowering refuses this shape twice — a live effect on a player
 //! set as `EffectEvaluation::LiveObjects`, and any player subject as
 //! `EffectSubjects::Players` — so this lane answers before either. Every
@@ -232,6 +238,53 @@ fn graveyard_set(a: &Value, p: &Value) -> Option<Result<Effect, String>> {
     Some(Ok(Effect::TurnRule(Rule::CastFromGraveyard(filter))))
 }
 
+/// A play permission over the cards in exile linked to the source (CR 607.2a,
+/// 305.1, 601.3, 611.2a): `cards` is the shared exile's cards passing
+/// `ExiledWith(Source)`, alone or beside `OwnedBy(you)`, from exile, `filter`
+/// `Any`.
+fn linked_cards(p: &Value, until: PlayUntil) -> Option<Effect> {
+    super::super::statics::check_keys(p, &["action", "cards", "filter", "origins"]).ok()?;
+    let cast_only = match p.get("action").and_then(Value::str) {
+        Some("CastSpell") => true,
+        Some("Either") => false,
+        _ => return None,
+    };
+    if kind(p.get("filter").unwrap_or(&Value::Null)) != Some("Any")
+        || !matches!(
+            p.get("origins").and_then(Value::arr),
+            Some([Value::Str(z)]) if z == "Exile"
+        )
+    {
+        return None;
+    }
+    let cards = p.get("cards")?;
+    let z = args(cards);
+    if kind(cards) != Some("Zone")
+        || kind(z) != Some("Card")
+        || z.get("scope").and_then(|s| s.get("Shared")).and_then(Value::str) != Some("Exile")
+    {
+        return None;
+    }
+    let f = z.get("filter")?;
+    let linked = |f: &Value| kind(f) == Some("ExiledWith") && kind(args(f)) == Some("Source");
+    let yours = |f: &Value| {
+        kind(f) == Some("OwnedBy")
+            && kind(args(f)) == Some("One")
+            && kind(args(args(f))) == Some("AbilityController")
+    };
+    let owned = match (kind(f), args(f).arr()) {
+        _ if linked(f) => false,
+        (Some("AllOf"), Some([l, r])) if linked(l) && yours(r) || yours(l) && linked(r) => true,
+        _ => return None,
+    };
+    Some(Effect::Library(Box::new(Library::MayPlayLinked {
+        link: 0,
+        until,
+        cast_only,
+        owned,
+    })))
+}
+
 /// One `Operation` by kind: `CreateContinuousEffect` over one cast
 /// permission is this lane's, else today's lowering and refusal.
 fn cast_permit(k: &str, a: &Value) -> Answer<Effect> {
@@ -240,6 +293,9 @@ fn cast_permit(k: &str, a: &Value) -> Answer<Effect> {
     }
     let (until, p) = frame(a)?;
     if let Some(e) = exiled_card(p, until) {
+        return Some(Ok(e));
+    }
+    if let Some(e) = linked_cards(p, until) {
         return Some(Ok(e));
     }
     if until != PlayUntil::ThisTurn {

@@ -49,6 +49,7 @@ mod library;
 mod manatrig;
 mod nth;
 mod pending;
+mod reads;
 pub mod upto;
 pub use keyword::{
     LANDWALK_ARG, PROTECTION_ARG, TOXIC_ARG, ability_bit, granted_bits, keyword_bit,
@@ -512,25 +513,7 @@ impl Row {
     /// Whether any filter of this face reads per-turn (source, recipient)
     /// damage pairs (`Program::has_damage_pairs`, CR 120.3).
     pub fn reads_damage_pairs(&self) -> bool {
-        let reads =
-            |f: &gx_prog::filter::Filter| f.reads_damage_pair() || f.reads_damage_seats_any();
-        let ts = |v: &[spell::Target]| v.iter().any(|t| reads(&t.filter));
-        let cond = |c: &spell::Cond| reads(&c.filter);
-        self.repl_filters.iter().any(reads)
-            || self.repl_conds.iter().any(|(c, _)| cond(c))
-            || ts(&self.targets)
-            || routine_reads_damage(&self.words)
-            || self
-                .abilities
-                .iter()
-                .any(|a| ts(&a.targets) || routine_reads_damage(&a.words))
-            || self.triggers.iter().any(|t| {
-                reads(&t.filter)
-                    || ts(&t.targets)
-                    || cond(&t.cond)
-                    || t.members.iter().any(cond)
-                    || routine_reads_damage(&t.words)
-            })
+        self.any_filter(|f| f.reads_damage_pair() || f.reads_damage_seats_any())
     }
 
     /// Whether any routine, trigger condition or entry modifier of this face
@@ -733,15 +716,4 @@ fn compile_rows(
     row.mech.cast_from = row.reads_cast_from();
     crate::dungeon::refuse_free_venture(&row)?;
     routine::validate::finish_row(row)
-}
-
-/// Whether a routine's constant `words` hold an encoded filter that reads a
-/// damage pair (CR 120.3) or the seats a permanent dealt damage of any kind to
-/// (CR 120.3a): a filter operand names its first word, not its length, so every
-/// offset is tried. A word run that merely decodes as one only turns the record on.
-fn routine_reads_damage(words: &[u32]) -> bool {
-    (0..words.len()).any(|k| {
-        gx_prog::filter::Filter::decode(&words[k..])
-            .is_some_and(|f| f.reads_damage_pair() || f.reads_damage_seats_any())
-    })
 }

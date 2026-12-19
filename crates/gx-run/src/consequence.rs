@@ -132,10 +132,10 @@ pub fn sample(
         &t.book,
         &t.facts,
     )?;
-    for (s, a) in arms.iter_mut().enumerate() {
-        a.reset(seed, s as u8);
-    }
     let mut live = Live::begin(t, seed)?;
+    for (s, a) in arms.iter_mut().enumerate() {
+        a.reset(live.seed, s as u8);
+    }
     let mut out = Sampled::default();
     let mut buf = vec![0u8; St::MAX_BYTES];
     while live.decisions < cap {
@@ -160,7 +160,7 @@ pub fn sample(
             }
         }
         let seat = usize::from(live.dec.answerer);
-        let i = live.ask(t, seed, &mut *arms[seat], &codes);
+        let i = live.ask(t, live.seed, &mut *arms[seat], &codes);
         match live.apply(t, i) {
             Ok(true) => {}
             _ => break,

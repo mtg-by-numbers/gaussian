@@ -10,6 +10,8 @@
 //! - [`splitmix64`]: one SplitMix64 step from state `x` (add the
 //!   golden-ratio increment [`GOLDEN`], then the finaliser).
 //! - [`mix`]`(a, b) = splitmix64(a ^ splitmix64(b))`: the one combining step.
+//! - [`game_seed`]`(base, game) = splitmix64(base ^ game)`: game number
+//!   `game` of a series, never the number itself (`docs/seeding.md`).
 //! - [`seat_seed`]`(game_seed, seat) = game_seed ^ (seat + 1)`.
 //! - [`decision_seed`]`(game_seed, seat, ordinal) = mix(seat_seed, ordinal)`.
 //! - [`child`]`(parent, tag) = mix(parent, tag)`: a domain-separated stream,
@@ -34,6 +36,18 @@ pub const fn splitmix64(x: u64) -> u64 {
 /// The one combining step: `splitmix64(a ^ splitmix64(b))`.
 pub const fn mix(a: u64, b: u64) -> u64 {
     splitmix64(a ^ splitmix64(b))
+}
+
+/// The base of the numbered series every harness plays: game `n` of `pair`,
+/// `inspect`, `leaf_screen` and every replay is [`game_seed`]`(NUMBERED, n)`,
+/// so a game named by its number is the same game in each of them.
+pub const NUMBERED: u64 = 0;
+
+/// The seed of game number `game` of the series `base`:
+/// `splitmix64(base ^ game)`. Seat seeds are an XOR with a small constant,
+/// so consecutive raw numbers share seat streams; the hash spreads them.
+pub const fn game_seed(base: u64, game: u64) -> u64 {
+    splitmix64(base ^ game)
 }
 
 /// Seat `seat`'s seed in a game: the game seed XOR (seat index + 1).
