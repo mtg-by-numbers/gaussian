@@ -63,35 +63,20 @@ impl Coupled {
         (0..n).all(|j| self.swap_one(mine, j))
     }
 
+    /// Takes out of `self`, for each entry of `mine` (one source's abilities,
+    /// read as `self` was), its count from one equal entry. `false`, with
+    /// `self` unspecified (callers work on a copy or only shrink), when an
+    /// entry has no equal one.
+    pub(crate) fn remove_like(&mut self, mine: &Self) -> bool {
+        let n = usize::from(mine.len).min(COUPLED);
+        (0..n).all(|j| self.take_one(mine, j, true))
+    }
+
     fn swap_one(&mut self, o: &Self, j: usize) -> bool {
-        let n = usize::from(self.len).min(COUPLED);
-        let Some(i) = (0..n).find(|&i| {
-            self.cost.get(i) == o.cost.get(j)
-                && self.words.get(i) == o.words.get(j)
-                && self.free.get(i) == Some(&0)
-                && self.helper.get(i) == Some(&0)
-                && self.half.get(i) == o.half.get(j)
-                && self.pays.get(i) == o.pays.get(j)
-                && self.uses.get(i) == o.uses.get(j)
-        }) else {
+        if !self.take_one(o, j, false) {
             return false;
-        };
-        let k = o.count.get(j).copied().unwrap_or(0);
-        match self.count.get_mut(i) {
-            Some(c) if *c != REPEAT && *c > k => *c -= k,
-            Some(c) if *c != REPEAT && *c == k => {
-                let last = n - 1;
-                for_each_field!(self, |a| {
-                    if let Some(&v) = a.get(last)
-                        && let Some(d) = a.get_mut(i)
-                    {
-                        *d = v;
-                    }
-                });
-                self.len -= 1;
-            }
-            _ => return false,
         }
+        let k = o.count.get(j).copied().unwrap_or(0);
         let (Some(&cost), Some(&words), Some(&free), Some(&half)) =
             (o.cost.get(j), o.words.get(j), o.free.get(j), o.half.get(j))
         else {
@@ -107,6 +92,41 @@ impl Coupled {
             ([free, 0], k),
             u128::from(pays) << 64 | u128::from(uses),
         )
+    }
+
+    /// Takes entry `j` of `o`'s count out of one entry of `self` equal to it:
+    /// with `same`, in every field; else in all but the forfeited words, which
+    /// must be 0 in `self` (an entry [`Self::swap_for_tap`] replaces).
+    fn take_one(&mut self, o: &Self, j: usize, same: bool) -> bool {
+        let n = usize::from(self.len).min(COUPLED);
+        let Some(i) = (0..n).find(|&i| {
+            self.cost.get(i) == o.cost.get(j)
+                && self.words.get(i) == o.words.get(j)
+                && self.free.get(i) == if same { o.free.get(j) } else { Some(&0) }
+                && self.helper.get(i) == if same { o.helper.get(j) } else { Some(&0) }
+                && self.half.get(i) == o.half.get(j)
+                && self.pays.get(i) == o.pays.get(j)
+                && self.uses.get(i) == o.uses.get(j)
+        }) else {
+            return false;
+        };
+        let k = o.count.get(j).copied().unwrap_or(0);
+        match self.count.get_mut(i) {
+            Some(c) if *c != REPEAT && *c > k => *c -= k,
+            Some(c) if (*c != REPEAT && *c == k) || (same && *c == REPEAT) => {
+                let last = n - 1;
+                for_each_field!(self, |a| {
+                    if let Some(&v) = a.get(last)
+                        && let Some(d) = a.get_mut(i)
+                    {
+                        *d = v;
+                    }
+                });
+                self.len -= 1;
+            }
+            _ => return false,
+        }
+        true
     }
 }
 

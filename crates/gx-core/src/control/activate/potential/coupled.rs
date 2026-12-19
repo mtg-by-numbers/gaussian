@@ -16,7 +16,9 @@
 //! the cells as before, and its entry carries that word: activating the entry
 //! takes it out first (one `{T}`, CR 605.3a), so the source is never counted
 //! twice. A source whose cost-free side is more than one ready constant word
-//! with no cost leg is counted by that side alone.
+//! with no cost leg is counted by that side alone. An ability whose cost also
+//! discards, sacrifices another permanent or exiles a graveyard card
+//! ([`pooled`]) is pushed once the walk's budget claims what that leg takes.
 
 use gx_prog::spell::{Ability, Timing, leg};
 use gx_prog::spell_legs;
@@ -25,6 +27,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::{class, costs, flex, hand, identity, pay, plain};
+use super::legs::Budget;
 use super::slot::LifeBudget;
 use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, counted_yield, free, has_branch,
@@ -42,17 +45,36 @@ pub(in crate::control::activate) fn shaped(ab: &Ability<'_>) -> bool {
         && if gx_state::mutant::on("coupled-filter-tap-only") {
             ab.tap && ab.costs.is_empty()
         } else {
-            ab.costs.iter().all(|l| {
-                [
-                    leg::SACRIFICE_SELF,
-                    leg::REMOVE_COUNTERS_SELF,
-                    leg::ADD_COUNTERS_SELF,
-                ]
-                .contains(&l.kind)
-                    || (l.kind == leg::LIFE && !gx_state::mutant::on("coupled-filter-life-ignored"))
-                    || super::legs::is_per_ab_leg(l.kind)
-            })
+            ab.costs.iter().all(|l| own_leg(l.kind))
         }
+}
+
+/// Whether a coupled ability's cost leg of `kind` takes nothing other sources share.
+fn own_leg(kind: u8) -> bool {
+    [
+        leg::SACRIFICE_SELF,
+        leg::REMOVE_COUNTERS_SELF,
+        leg::ADD_COUNTERS_SELF,
+    ]
+    .contains(&kind)
+        || (kind == leg::LIFE && !gx_state::mutant::on("coupled-filter-life-ignored"))
+        || super::legs::is_per_ab_leg(kind)
+}
+
+/// Whether `ab` has the coupled shape but for legs that take an object other
+/// sources' legs may take too: a card from the hand, another permanent to
+/// sacrifice, a graveyard card (`legs::is_pool_leg`, but tapping another
+/// permanent). [`fill`] pushes it once a leg of the walk's budget claims
+/// what it takes from what the walk left (CR 118.10, 601.2g, 605.3a).
+#[inline]
+pub(super) fn pooled(ab: &Ability<'_>) -> bool {
+    ab.mana
+        && ab.cost != [0; 8]
+        && super::legs::has_pool_leg(ab)
+        && ab.costs.iter().all(|l| {
+            (super::legs::is_pool_leg(l.kind) && l.kind != leg::TAP_UNTAPPED) || own_leg(l.kind)
+        })
+        && !gx_state::mutant::on("coupled-pool-legs-ignored")
 }
 
 /// [`free`], recording in `seen` when `ab` has the coupled shape ([`shaped`])
@@ -63,7 +85,7 @@ pub(super) fn free_or_mark(ab: &Ability<'_>, seen: &mut u8) -> bool {
     if free(ab) {
         return true;
     }
-    if shaped(ab) {
+    if shaped(ab) || pooled(ab) {
         *seen |= 1 << u8::from(!ab.tap);
     }
     false
@@ -113,16 +135,17 @@ pub(super) fn end<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 /// with that word to forfeit (the walks merged it into the cells); one with
 /// any other ready cost-free side is left to the walk that counted it; one
 /// past `mana::COUPLED` entries is left out and counted in `env.mana_approx`.
-/// `seen` is what [`end`] returned: slots outside it are not read.
+/// `seen` is what [`end`] returned: slots outside it are not read. A
+/// [`pooled`] ability's legs claim from `budget`, after the walk's own legs.
 pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, S: SkipSlots>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (skip, lost): (S, Option<&super::super::bar::Lost>),
     seen: [u16; 2],
-    (life, sacked): (&mut LifeBudget, Option<super::legs::Sacked>),
+    budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    let (lo, hi) = (!seen[0], seen[1]);
+    let (lo, hi, sacked) = (!seen[0], seen[1], budget.sacked());
     walk(cx, seat, true, true, |cx, slot, want| {
         // Only a slot `note` was called for can have a coupled ability to push.
         if slot < lo || slot >= hi || skip.skipped(slot) {
@@ -133,17 +156,22 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             Some(m) if m.gone.skipped(slot) => Some(m.by(slot).map_or(Ok(0), |t| rep_word(cx, t))?),
             _ => None,
         };
-        read_slot(cx, seat, (slot, want, gone), (lost, None), (life, &mut *s))?;
+        read_slot(
+            cx,
+            seat,
+            (slot, want, gone),
+            (lost, None, false),
+            (budget, &mut *s),
+        )?;
         Ok(true)
     })
 }
 
 fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    slot: u16,
+    (seat, slot, lost): (u8, u16, Option<&super::super::bar::Lost>),
     (frees, mut cmask, gone): (u64, u64, Option<u32>),
-    (tap, life, s): (Option<u32>, &mut LifeBudget, &mut Supply),
+    (tap, budget, s): (Option<u32>, &mut Budget<'_>, &mut Supply),
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let snow = crate::mana::slot_is_snow(&*cx.d, slot);
@@ -175,27 +203,10 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(fw) = tap_word(tap, (ab0.tap, fw)) else {
             continue;
         };
-        let (ctr_cap, per) = costs::remove_reps(cx, slot, &ab0, spent);
-        let once = ab0
-            .costs
-            .iter()
-            .any(|l| [leg::ONCE_PER_TURN, spell_legs::ONCE_EVER].contains(&l.kind));
-        let cap = if ab0.tap || self_sac || once {
-            1
-        } else {
-            REPEAT
-        };
-        let cap = if per > 0 {
-            cap.min(ctr_cap.min(u16::from(REPEAT - 1)) as u8)
-        } else {
-            cap
-        };
-        // Life it costs (CR 118.3, 119.4): as many uses as the life left.
-        let (cap, lc) = (life_cap(cx, seat, &ab0, life, cap), life_cost(&ab0));
+        let (cap, per) = uses(cx, (seat, slot, lost), (&ab0, self_sac), (budget, spent))?;
         if cap == 0 {
             continue;
         }
-        life.charge(u32::from(cap).saturating_mul(lc));
         let pays = cost_classes(cx, slot)?;
         if !s
             .coupled
@@ -209,17 +220,56 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// How many times `ab` (of `slot`) may be activated, and the counters each
+/// use removes: once if it taps or sacrifices its source or is once per turn
+/// or ever, else as many as its counters (after `spent`), the life left and
+/// what its pool legs claim from `budget` allow. Charges the life it costs.
+fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, lost): (u8, u16, Option<&super::super::bar::Lost>),
+    (ab, self_sac): (&Ability<'_>, bool),
+    (budget, spent): (&mut Budget<'_>, u32),
+) -> Result<(u8, u32), StepError> {
+    let (ctr_cap, per) = costs::remove_reps(cx, slot, ab, spent);
+    let once = ab
+        .costs
+        .iter()
+        .any(|l| [leg::ONCE_PER_TURN, spell_legs::ONCE_EVER].contains(&l.kind));
+    let cap = if ab.tap || self_sac || once {
+        1
+    } else {
+        REPEAT
+    };
+    let cap = if per > 0 {
+        cap.min(ctr_cap.min(u16::from(REPEAT - 1)) as u8)
+    } else {
+        cap
+    };
+    // Life it costs (CR 118.3, 119.4): as many uses as the life left.
+    let (cap, lc) = (life_cap(cx, seat, ab, &mut budget.life, cap), life_cost(ab));
+    // What its pool legs take, from what the walk's legs left (CR 118.10).
+    let cap = if cap != 0 && pooled(ab) {
+        let n = budget.claim_coupled(cx, (seat, slot), (ab, lost), u16::from(cap))?;
+        u8::try_from(n).unwrap_or(REPEAT - 1).min(cap)
+    } else {
+        cap
+    };
+    budget.life.charge(u32::from(cap).saturating_mul(lc));
+    Ok((cap, per))
+}
+
 /// Pushes the coupled abilities of `slot` (`want` its mana abilities) into `s`.
 /// `tap` is the forfeited word of a tap-pay unit (`mana::coupled::tap_forfeit`):
 /// then only an ability that taps its source and has no cost-free word is
 /// pushed, carrying that word (one `{T}` is the ability or the tap-pay, CR
 /// 702.51a, 702.126a, 605.3a); `None` pushes every ability as [`fill`] does.
+/// With `takers`, only the [`takes_shared`] ones are pushed.
 fn read_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (slot, mut want, gone): (u16, u64, Option<u32>),
-    (lost, tap): (Option<&super::super::bar::Lost>, Option<u32>),
-    (life, s): (&mut LifeBudget, &mut Supply),
+    (lost, tap, takers): (Option<&super::super::bar::Lost>, Option<u32>, bool),
+    (budget, s): (&mut Budget<'_>, &mut Supply),
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let (mut frees, mut cmask) = (0u64, 0u64);
@@ -236,12 +286,22 @@ fn read_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         if free(&ab) {
             frees |= 1u64 << i;
-        } else if shaped(&ab) && ready_unpaid(cx, seat, slot, &ab) {
+        } else if (if takers {
+            takes_shared(&ab)
+        } else {
+            shaped(&ab) || pooled(&ab)
+        }) && ready_unpaid(cx, seat, slot, &ab)
+        {
             cmask |= 1u64 << i;
         }
     }
     if cmask != 0 {
-        push_groups(cx, seat, slot, (frees, cmask, gone), (tap, life, s))?;
+        push_groups(
+            cx,
+            (seat, slot, lost),
+            (frees, cmask, gone),
+            (tap, budget, s),
+        )?;
     }
     Ok(())
 }
@@ -276,8 +336,8 @@ pub(crate) fn tap_exclusive<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         cx,
         seat,
         (slot, want, None),
-        (None, Some(tap)),
-        (&mut LifeBudget::new(0), &mut mine),
+        (None, Some(tap), false),
+        (&mut Budget::new(0), &mut mine),
     )?;
     if mine.coupled.len == 0 {
         return Ok(None);
@@ -288,6 +348,42 @@ pub(crate) fn tap_exclusive<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         *supply = next;
     }
     Ok(Some(ok))
+}
+
+/// Whether `ab` is a [`pooled`] ability whose cost takes a permanent or a
+/// graveyard card: what a tap-pay unit (convoke, improvise) or delve may take
+/// too (CR 702.51a, 702.126a, 702.66a, 118.10).
+fn takes_shared(ab: &Ability<'_>) -> bool {
+    pooled(ab)
+        && ab
+            .costs
+            .iter()
+            .any(|l| super::legs::is_pool_leg(l.kind) && !super::legs::is_hand_leg(l.kind))
+}
+
+/// Takes out of `supply` the coupled entries of `seat`'s sources whose cost
+/// takes a permanent or a graveyard card ([`takes_shared`]), before tap-pay
+/// units and delve are counted beside them: the walk did not see those, so an
+/// entry might take the very creature, artifact or card one of them counts (CR
+/// 118.10). An entry not found counts an approximation; the supply only shrinks.
+#[cold]
+pub(crate) fn drop_takers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    supply: &mut Supply,
+) -> Result<(), StepError> {
+    if supply.coupled.len == 0 || gx_state::mutant::on("coupled-takers-beside-tap-pay") {
+        return Ok(());
+    }
+    walk(cx, seat, true, true, |cx, slot, want| {
+        let mut mine = Supply::of([0; unit::CELLS]);
+        let (who, mut budget) = ((slot, want, None), Budget::new(0));
+        read_slot(cx, seat, who, (None, None, true), (&mut budget, &mut mine))?;
+        if mine.coupled.len != 0 && !supply.coupled.remove_like(&mine.coupled) {
+            cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
+        }
+        Ok(true)
+    })
 }
 
 /// The classes the abilities of `slot` admit, whose units may pay the cost of

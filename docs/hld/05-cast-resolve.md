@@ -561,6 +561,19 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   118.3: it cannot also sacrifice itself). In the window, a generic cost of
   more than two units paid from the pool leaves the one or two units the total
   still needs (`activate::filter`, CR 601.2g).
+  An ability of that shape whose cost also discards a card, sacrifices another
+  permanent or exiles a graveyard card (`potential::coupled::pooled`; "{B},
+  {T}, discard a card: add {B}{B}{B}", "{B}, {T}, sacrifice a creature: add
+  {C}{C}{C}") is pushed too once the walk's leg budget claims what that leg
+  takes from what the walk's own legs left (`legs::Budget::claim_coupled`, CR
+  118.3, 118.10); a source a leg of the walk tapped or sacrificed is not, and
+  neither is a claim that would sacrifice a source whose own mana ability
+  sacrifices it. A tap-leg source still takes such a source as its helper
+  before the entry is read. Beside convoke, improvise or delve the entries
+  whose cost takes a permanent or a graveyard card are taken out first
+  (`coupled::drop_takers`): they could take what a tap-pay unit or delve
+  counts. An entry that gives up its source's tap-pay unit counts that one
+  unit in `Coupled::units_upper`, not the word's mask (CR 702.51a).
 - **One matching.** Supply is the pool's cells plus the flexible buckets
   (each bucket node has capacity equal to its unit count); a unit pays
   one pip of any group its mask admits, or one generic pip, matched by

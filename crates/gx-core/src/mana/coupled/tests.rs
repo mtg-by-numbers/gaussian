@@ -264,3 +264,26 @@ fn a_hopeless_cost_is_not_searched() {
     }
     assert!(search(&s, &pips(1, 3).wide(), 0).1 > 0);
 }
+
+/// CR 702.51a, 605.3a: a creature that convokes or pays `{B}` to add `{B}{B}{B}` gives up its
+/// tap-pay unit (one `Multi` alternative) when activated; [`Coupled::units_upper`] counts that
+/// one unit, not its word's mask, so `{B}` and the creature pay `{3}` and never `{4}`.
+#[test]
+fn an_entry_that_forfeits_a_tap_pay_unit_counts_one_unit() {
+    let mut s = Supply::of([0; mana::CELLS]);
+    super::super::merge(&mut s.cells, mana::word(key(2), 1));
+    let gen_only = super::super::multi::GEN_ONLY;
+    assert!(s.multi.push_with(&[tap_pay_key(0)], &[1], &[gen_only]));
+    let mut cost: Pips = [0; 8];
+    cost[2] = 1;
+    let tap = tap_forfeit(0, gen_only);
+    let bbb = [mana::word(key(2), 3), 0];
+    assert!(s.coupled.push_for((cost, 0), bbb, ([tap, 0], 1), 0));
+    assert_eq!(
+        s.coupled.units_upper(),
+        1,
+        "3 out, {{B}} and the tap-pay unit in"
+    );
+    assert!(super::super::pays(&s, &pips(0, 3), 0));
+    assert!(!super::super::pays(&s, &pips(0, 4), 0));
+}

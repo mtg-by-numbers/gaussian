@@ -19,7 +19,7 @@ pub(crate) use alts::buckets;
 pub use cells::plain_ability_word;
 pub(crate) use cells::potential_cells_only;
 pub(in crate::control::activate) use cells::{MultiTrack, plain_word};
-pub(crate) use coupled::tap_exclusive;
+pub(crate) use coupled::{drop_takers, tap_exclusive};
 pub(crate) use energy::spend;
 use legs::Budget;
 pub(crate) use legs::{SkipSlots, claimed_pools, has_tap_pool, shares, takes_hand};
@@ -318,13 +318,12 @@ impl SlotPot {
         self.overflowed |= budget.touched();
         let seen = coupled::end(cx, note);
         if seen != [0; 2] {
-            let sacked = budget.sacked();
             coupled::fill(
                 cx,
                 seat,
                 ([skip, None], lost),
                 seen,
-                (&mut budget.life, sacked),
+                &mut budget,
                 &mut self.full,
             )?;
             self.overflowed |= self.full.coupled.len != 0;
@@ -727,8 +726,7 @@ pub(crate) fn try_potential_into_without_life<
     budget.settle(cx, seat, lost, s)?;
     let seen = coupled::end(cx, note);
     if seen != [0; 2] {
-        let sacked = budget.sacked();
-        coupled::fill(cx, seat, (skip, lost), seen, (&mut budget.life, sacked), s)?;
+        coupled::fill(cx, seat, (skip, lost), seen, &mut budget, s)?;
     }
     // CR 106.12a: each untapped source of a type a "tapped for mana" trigger of
     // `seat` hears adds that row's mana again; one test without such a card.

@@ -320,9 +320,16 @@ impl Coupled {
         let entries = self.cost.iter().zip(&self.words).zip(&self.free);
         let entries = entries.zip(&self.helper);
         for ((((c, ws), &f), &e), &k) in entries.zip(&self.count).take(n) {
-            let paid: u32 = c.iter().map(|&p| u32::from(p)).sum::<u32>()
-                + u32::from(mana::count(f))
-                + u32::from(mana::count(e));
+            // A forfeited word's units are bits 16 to 23: a flexible or tap-pay
+            // word keeps its mask above them.
+            let units = |w: u32| {
+                if gx_state::mutant::on("coupled-forfeit-mask-counted") {
+                    u32::from(mana::count(w))
+                } else {
+                    (w >> 16) & 0xff
+                }
+            };
+            let paid: u32 = c.iter().map(|&p| u32::from(p)).sum::<u32>() + units(f) + units(e);
             let added: u32 = if ws[0] & BUNDLE_PAIR != 0 {
                 bundles_of(*ws)
                     .1

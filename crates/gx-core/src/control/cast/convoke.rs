@@ -578,6 +578,7 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<u8, StepError> {
     let (records, n) = grant::collect(cx.env.derive.prog, tp);
     let recs = records.get(..n).unwrap_or(&[]);
+    activate::drop_takers(cx, seat, supply)?;
     let claimed = activate::claimed_pools(cx, seat, skip)?;
     let mut gen_only = if tp.2 && super::delve::has_delve(cx.env.derive.prog, tp.0, tp.1) {
         super::delve::units_slow(cx, seat, skip, claimed.as_ref().map(|(_, y)| y))?

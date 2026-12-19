@@ -22,10 +22,11 @@ use gx_view::derive::{Buffer, Program, ViewId};
 mod convert;
 mod kinds;
 
+use kinds::has_tap_leg;
 pub(super) use kinds::{
-    has_pool_leg, has_pool_or_ctr, is_free_leg, is_per_ab_leg, is_pool_leg, uncacheable_leg,
+    has_pool_leg, has_pool_or_ctr, is_free_leg, is_hand_leg, is_per_ab_leg, is_pool_leg,
+    uncacheable_leg,
 };
-use kinds::{has_tap_leg, is_hand_leg};
 pub(crate) use kinds::{shares, takes_hand};
 
 use super::alts::Alts;
@@ -284,6 +285,41 @@ impl<'a> Budget<'a> {
         }
         self.mark_self(slot, self_sac, any_tap);
         Ok(())
+    }
+    /// Claims up to `cap` activations of the pool legs of `ab`, a coupled
+    /// ability of `slot` (`coupled::pooled`), from what the walk's legs left.
+    /// None when a leg of the walk sacrificed `slot`, or when this one would
+    /// sacrifice a source whose own mana ability sacrifices it (CR 118.3: the
+    /// supply already counts that mana).
+    #[cold]
+    pub(super) fn claim_coupled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (seat, slot): (u8, u16),
+        (ab, lost): (&Ability<'_>, Option<&Lost>),
+        cap: u16,
+    ) -> Result<u16, StepError> {
+        let before = self.pools.unwrap_or(Pools::EMPTY);
+        if bit(&before.sac, slot) {
+            return Ok(0);
+        }
+        let reps = self.claim(cx, (seat, slot), (ab, lost), (cap, true))?;
+        let after = self.pools.unwrap_or(Pools::EMPTY);
+        for (k, (a, b)) in after.sac.iter().zip(&before.sac).enumerate() {
+            let mut new = a & !b;
+            while new != 0 {
+                let c = (k * 32) as u16 + new.trailing_zeros() as u16;
+                new &= new - 1;
+                if super::coupled::sacs_itself(cx, c)?.is_some() {
+                    self.pools = Some(Pools {
+                        seen: after.seen,
+                        ..before
+                    });
+                    return Ok(0);
+                }
+            }
+        }
+        Ok(reps)
     }
     /// Claims up to `cap` activations of `ab`'s pool legs (dry-run when `!commit`).
     #[cold]

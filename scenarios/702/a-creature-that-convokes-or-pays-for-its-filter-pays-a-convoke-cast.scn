@@ -1,0 +1,65 @@
+# A creature's tap pays for convoke or for its own mana ability, never both
+# (CR 702.51a, 605.3a, 601.2g). A land adds {B}; a black creature pays {B} and
+# taps for {B}{B}{B}; a second creature can only convoke. The land's {B} goes
+# into the black creature and the second creature convokes: four units, so a
+# {4} convoke spell is castable and a {5} one is not.
+scenario a-creature-that-convokes-or-pays-for-its-filter-pays-a-convoke-cast
+cites 702.51a 605.3a
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast convoke mana
+def "Bog Pool" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Kiln Hag" creature 1/1 colour B activated {B}{T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B}{B}
+def "Field Vole" creature 1/1
+def "Hag Hymn" sorcery cost {4} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+def "Hag Psalm" sorcery cost {5} convoke does "GAIN_LIFE ctx.controller, #3; RET"
+
+[setup]
+card p1 battlefield "Bog Pool" as @pool
+card p1 battlefield "Kiln Hag" as @hag
+card p1 battlefield "Field Vole" as @vole
+card p1 hand "Hag Hymn" as @hymn
+card p1 hand "Hag Psalm" as @psalm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @hymn
+not-castable @psalm
+
+[actions]
+p1 activate @pool ability 0
+p1 activate @hag ability 0
+
+[expect]
+tapped @hag
+pool p1 3
+
+[actions]
+p1 cast @hymn
+
+[expect]
+decision p1 choose
+offered convoke
+
+[actions]
+p1 convoke
+
+[expect]
+decision p1 choose
+offered choose @vole
+not-offered choose @hag
+
+[actions]
+p1 choose @vole
+p1 pass
+p2 pass
+
+[expect]
+tapped @vole
+pool p1 0
+life p1 23
+zone @hymn graveyard
