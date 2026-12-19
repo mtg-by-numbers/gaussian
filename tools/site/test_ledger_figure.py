@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ledger_figure as lf  # noqa: E402
 
 ROW = {"commit": "abcdef0123456789", "date": "2026-12-09T10:00:00Z",
-       "ledger": {"ids": 100, "follows": 50, "partial": 10, "not-impl": 30, "n/a": 6, "deferred": 4}}
+       "ledger": {"ids": 100, "proven": 50, "partial": 10, "not_impl": 30, "na": 6, "deferred": 4}}
 HEAD = "<svg><style>.k7{}</style><defs></defs>"
 
 
@@ -15,7 +15,7 @@ class LedgerFigure(unittest.TestCase):
     def test_the_bottom_bar_is_the_row_and_its_widths_add_to_the_bar(self):
         svg = lf.render(ROW, current=HEAD + "\nold\n</svg>\n")
         self.assertTrue(svg.startswith(HEAD))
-        self.assertIn("with the engine, 100 ids, analytics row abcdef01", svg)
+        self.assertIn("with the engine, 100 ids, evidence row abcdef01", svg)
         self.assertIn("(2026-12-09), 50 follows", svg)
         widths = [float(w) for w in re.findall(r'y="142" width="([\d.]+)"', svg)]
         self.assertAlmostEqual(sum(widths), lf.WIDTH, places=0)
