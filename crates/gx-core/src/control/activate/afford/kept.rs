@@ -32,6 +32,36 @@ use crate::mana::Supply;
 /// ability's own cost spends.
 pub(super) type Barred<'a> = (Option<u16>, Option<&'a Lost>, Option<u16>, u32);
 
+/// Whether [`pays`] would keep every candidate of `l` for free, so its answer is
+/// the one given before, asked with no pull and no candidate walk (the common
+/// case: most boards have no mana source that takes a permanent away).
+///
+/// # Why it is exact
+///
+/// With nothing barred, no source of the seat in `among`'s first half, and no
+/// leg of the full walk that looked at a permanent ([`Met::took_any`]), every
+/// candidate [`pays`] meets is free, so it answers yes once the leg has its
+/// picks. Every caller of the mana test has found those picks first: the
+/// listing (`try_ready_in`, `cost_only`, `flex`) asks `costs::payable` before
+/// the mana, with the same candidate context (`removes_self` holds only beside
+/// another leg), and an X total (`xcost::pays_at`) asks it of the leg resolved
+/// for that X. A leg whose filter reads X (`xcost::pays_at` bounding X) is not
+/// asked first, so it is left to [`pays`].
+#[inline]
+pub(super) fn uncontested(
+    l: &Leg,
+    barred: Barred<'_>,
+    (met, among): (&Met, Option<&Lost>),
+) -> bool {
+    let (reserved, lost, _, energy) = barred;
+    reserved.is_none()
+        && lost.is_none()
+        && energy == 0
+        && !l.filter.reads_x()
+        && among.is_some_and(|a| a.iter().take(SLOT_WORDS).all(|&w| w == 0))
+        && !met.took_any()
+}
+
 /// Most potential walks one set search may take; a search that would take more
 /// leaves the answer given before.
 const SETS_MAX: usize = 64;

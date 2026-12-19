@@ -303,7 +303,6 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // ability to pay (CR 118.10, 107.14): its supply is walked without it.
     let energy = super::potential::spend(ab).1;
     let barred = (reserved, lost.as_ref(), outer, energy);
-    let pays = |s: &Supply| mana::pays(s, &t, admit);
     let ok = pays_less(
         cx,
         (seat, &t, admit),
@@ -311,22 +310,26 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         barred,
         af.plain.as_mut(),
     )?;
-    // A permanent the cost leg takes is no mana for it too (CR 601.2h, 118.3).
-    match costs::kept_leg(ab).filter(|_| ok) {
-        Some(l) => kept::pays(
+    // A permanent the cost leg takes is no mana for it too (CR 601.2h, 118.3):
+    // asked only of a yes, and walked only where the mana could take a
+    // candidate ([`kept::uncontested`]).
+    let among = af.barrable.as_ref();
+    match ok.then(|| costs::kept_leg(ab)).flatten() {
+        Some(l) if !kept::uncontested(l, barred, (met, among)) => kept::pays(
             cx,
             (seat, slot, ab),
             (l, t.iter().map(|&p| usize::from(p)).sum()),
             barred,
-            (met, af.barrable.as_ref()),
-            &pays,
+            (met, among),
+            &|s: &Supply| mana::pays(s, &t, admit),
         ),
-        None => Ok(ok),
+        _ => Ok(ok),
     }
 }
 
 /// [`pays_with_admit`]'s answer from the potential less what `barred` keeps out:
 /// read off the full `pot` where that is exact, else walked.
+#[inline]
 fn pays_less<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, t, admit): (u8, &gx_prog::spell::Pips, u128),

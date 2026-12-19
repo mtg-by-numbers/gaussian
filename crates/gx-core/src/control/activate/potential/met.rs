@@ -60,6 +60,15 @@ impl Met {
             s.iter_mut().zip(b).for_each(|(a, b)| *a |= b);
         }
     }
+    /// Whether a source was changed for another, or any slot was looked at as
+    /// something a mana ability's cost leg may pay with.
+    pub(crate) fn took_any(&self) -> bool {
+        self.starved
+            || self
+                .seen
+                .as_ref()
+                .is_some_and(|s| s.iter().any(|&w| w != 0))
+    }
     /// Whether a source was changed for another, or some slot of `set` was
     /// looked at as something to pay with.
     pub(crate) fn took(&self, set: &[u32; SLOT_WORDS]) -> bool {
