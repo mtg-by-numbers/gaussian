@@ -135,3 +135,35 @@ fn an_impulse_window_moves_its_watch_field() {
         assert_eq!(win(r) & !window::WATCH.mask(), flags, "the other fields stay");
     }
 }
+
+/// An activation condition's leg (`tally::ACT_HISTORY`, CR 602.5b: "activate
+/// only if you attacked with two or more creatures this turn") names its
+/// ability's watch by the local id; the link gives it the program's id, keeps
+/// its comparison and leaves the leg's constant alone. A leg naming a watch
+/// its list lacks fails the build.
+#[test]
+fn an_activation_leg_moves_with_its_watch() {
+    use gx_compile::layout::AbilityRow;
+    let (a, b) = (watch(edge::DIED, 7), watch(edge::ATTACKED, 0));
+    let leg = |local: u16| spell::Leg {
+        kind: spell::leg::REQUIRES_CONTROL,
+        n: tally::ACT_HISTORY | 2,
+        filter: tally::history_filter(local, gx_prog::filter::cmp::GE),
+    };
+    let ab = |legs, watches| AbilityRow {
+        legs,
+        watches,
+        ..AbilityRow::default()
+    };
+    let mut first = row(0, a);
+    first.abilities.push(ab(vec![leg(tally::watch_local(0))], vec![b]));
+    let mut rows = vec![first];
+    link(&mut rows, &mut []).expect("links");
+    let l = &rows[0].abilities[0].legs[0];
+    let want = (tally::WATCH_FROM + 1, gx_prog::filter::cmp::GE);
+    assert_eq!(tally::history_of(&l.filter), Some(want), "the program's id");
+    assert_eq!(l.n, tally::ACT_HISTORY | 2);
+    let mut lost = row(0, a);
+    lost.abilities.push(ab(vec![leg(tally::watch_local(1))], vec![b]));
+    assert!(link(&mut [lost], &mut []).is_err());
+}

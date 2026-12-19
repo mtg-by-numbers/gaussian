@@ -64,7 +64,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ActHistoryIgnored,
         &["602.5"],
-        &["an-ability-activated-only-if-a-creature-died-this-turn"],
+        &[
+            "an-ability-activated-only-if-a-creature-died-this-turn",
+            "a-real-ability-needs-attackers-declared-this-turn",
+        ],
     ),
     (
         M::UpkeepStepIgnored,

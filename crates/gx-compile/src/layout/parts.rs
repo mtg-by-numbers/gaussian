@@ -9,7 +9,7 @@ use super::{MAX_TARGETS, Row, types};
 use crate::filter::{self, Refusal, Site, Subtypes, zone_code};
 use crate::routine;
 
-mod act_mode;
+pub(super) mod act_mode;
 mod could;
 mod craft_leg;
 mod legs;
@@ -271,6 +271,13 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         ActCond::Opponent(c) => act_mode::opponent(c, st),
         // CR 106.7: the leg needs the body's type; `could_produce` makes it.
         ActCond::CouldProduce(_) => Err("engine:could-produce body".into()),
+        // CR 602.5b, 508.1a: the activator's attackers this turn, a watch.
+        ActCond::TurnHistory {
+            who: PlayerSet::One(PlayerRef::You),
+            history: gx_ir::arith::History::Attacked,
+            cmp,
+            n,
+        } => Ok(act_mode::attacks(*cmp, *n)),
         c @ (ActCond::YourTurn
         | ActCond::YourUpkeep
         | ActCond::CombatWindow(_)

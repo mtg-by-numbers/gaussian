@@ -683,6 +683,11 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
             if !matches!(origin, Some("Ordinary" | "Crew")) {
                 return Err(format!("ActivationOrigin::{}", origin.unwrap_or("?")));
             }
+            if origin == Some("Ordinary")
+                && let Some(r) = super::cycling::yard_only(x, activated)
+            {
+                return r;
+            }
             activated(x).map(|a| tapcost::crewed(a, origin == Some("Crew")))
         }
         Some("Triggered") => triggered(x, field(x, "event")),

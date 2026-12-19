@@ -119,6 +119,16 @@ pub(crate) fn watch(
     c: &mut Compiled,
     t: &Text<'_>,
 ) -> Result<u16, Refusal> {
+    watch_in(edge, f, &mut c.watches, t.st)
+}
+
+/// [`watch`] into the list `watches` (an activation leg's, CR 602.5b).
+pub(crate) fn watch_in(
+    edge: WatchEdge,
+    f: &gx_ir::filter::Filter,
+    watches: &mut Vec<Watch>,
+    st: &crate::filter::Subtypes,
+) -> Result<u16, Refusal> {
     reads_characteristics(f)?;
     let w = Watch {
         edge: match edge {
@@ -127,13 +137,13 @@ pub(crate) fn watch(
             WatchEdge::Attacked => watch_tally::edge::ATTACKED,
             WatchEdge::Created => watch_tally::edge::CREATED,
         },
-        filter: crate::filter::compile(f, crate::filter::Site::Other, t.st)?,
+        filter: crate::filter::compile(f, crate::filter::Site::Other, st)?,
     };
-    let k = match c.watches.iter().position(|x| *x == w) {
+    let k = match watches.iter().position(|x| *x == w) {
         Some(k) => k,
-        None if c.watches.len() < watch_tally::MAX_WATCHES => {
-            c.watches.push(w);
-            c.watches.len() - 1
+        None if watches.len() < watch_tally::MAX_WATCHES => {
+            watches.push(w);
+            watches.len() - 1
         }
         None => return Err("engine:watched filters in one routine".into()),
     };

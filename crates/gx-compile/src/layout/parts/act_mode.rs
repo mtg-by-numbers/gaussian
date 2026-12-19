@@ -117,3 +117,39 @@ pub(super) fn opponent(c: &Cond, st: &crate::filter::Subtypes) -> Result<spell::
         ..own
     })
 }
+
+/// The id an attack leg ([`attacks`]) holds until [`attack_watch`] names its
+/// watch: a local watch id past every list, so a leg left with it reads no
+/// tally and never holds, and the program's link refuses it.
+const ATTACKS: u16 = tally::WATCH_LOCAL | 0xFF;
+
+/// "Activate only if you attacked (with `n` or more creatures) this turn"
+/// (CR 602.5b, 508.1a, 508.4): a this-turn tally leg on the creatures the
+/// activator declared as attackers, the watch [`attack_watch`] lists.
+pub(super) fn attacks(cmp: Cmp, n: u8) -> spell::Leg {
+    spell::Leg {
+        kind: leg::REQUIRES_CONTROL,
+        n: tally::ACT_HISTORY | u16::from(n),
+        filter: tally::history_filter(ATTACKS, crate::routine::m1p::history::code(cmp)),
+    }
+}
+
+/// Lists the watch of each [`attacks`] leg in `legs` in the ability's own
+/// `watches` and names it in the leg (`tally::watch_local`), as a routine's
+/// read does: every declared attacker counts, as each is a creature (CR
+/// 508.1a), and one put onto the battlefield attacking was not declared (CR
+/// 508.4).
+pub(in crate::layout) fn attack_watch(
+    legs: &mut [spell::Leg],
+    watches: &mut Vec<tally::Watch>,
+    st: &crate::filter::Subtypes,
+) -> Result<(), Refusal> {
+    for l in legs.iter_mut().filter(|l| l.n & tally::ACT_HISTORY != 0) {
+        if let Some((ATTACKS, op)) = tally::history_of(&l.filter) {
+            let edge = gx_ir::arith::WatchEdge::Attacked;
+            let id = crate::routine::m1p::history::watch_in(edge, &Filter::Any, watches, st)?;
+            l.filter = tally::history_filter(id, op);
+        }
+    }
+    Ok(())
+}

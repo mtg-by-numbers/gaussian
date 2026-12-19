@@ -12,14 +12,16 @@
 //! are more than [`MAX_WATCHES`] distinct watches: never a wrap. A held
 //! permission's `IMPULSE_EXILE` window names its watch in the field
 //! `gx_prog::spell::impulse_bits::window::WATCH` (bits 8 to 12), which [`link`]
-//! rewrites too.
+//! rewrites too, and so is an activation condition's leg (CR 602.5b).
 //! Pass-through of card data (D-M2). Same shape as [`super::copyex::link`].
 
 use gx_compile::layout::Row;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::Cond;
+use gx_prog::spell::Leg;
 use gx_prog::spell::impulse_bits::window;
+use gx_prog::spell::tally::{ACT_HISTORY, history_filter, history_of};
 use gx_prog::spell::tally::{Clamp, MAX_WATCHES, WATCH_FROM, WATCH_LOCAL, Watch};
 
 /// The program's watched filters, by watch index.
@@ -62,14 +64,15 @@ fn rewrite(id: u16, map: &[u8]) -> Result<Option<u16>, String> {
     ))
 }
 
-/// One routine: its ops, its condition row if any, its caps, its local list.
+/// One routine: its ops, its condition row if any, its caps, its local list;
+/// the map of its local watches to the program's.
 fn patch(
     ops: &mut [Op],
     cond: Option<&mut Cond>,
     clamp: &mut Clamp,
     local: &mut Vec<Watch>,
     t: &mut Watches,
-) -> Result<(), String> {
+) -> Result<Vec<u8>, String> {
     let list = core::mem::take(local);
     let map = list
         .iter()
@@ -119,6 +122,19 @@ fn patch(
     if !map.is_empty() {
         clamp.remap_watches(&map);
     }
+    Ok(map)
+}
+
+/// An activated ability's activation condition legs (`tally::ACT_HISTORY`,
+/// CR 602.5b) name their watch as its routine's ops do: the same rewrite.
+fn patch_legs(legs: &mut [Leg], map: &[u8]) -> Result<(), String> {
+    for l in legs.iter_mut().filter(|l| l.n & ACT_HISTORY != 0) {
+        if let Some((id, op)) = history_of(&l.filter)
+            && let Some(g) = rewrite(id, map)?
+        {
+            l.filter = history_filter(g, op);
+        }
+    }
     Ok(())
 }
 
@@ -130,7 +146,8 @@ pub fn link(rows: &mut [Row], backs: &mut [Row]) -> Result<Watches, String> {
     for r in rows.iter_mut().chain(backs.iter_mut()) {
         patch(&mut r.ops, None, &mut r.tally, &mut r.watches, &mut t)?;
         for a in &mut r.abilities {
-            patch(&mut a.ops, None, &mut a.tally, &mut a.watches, &mut t)?;
+            let map = patch(&mut a.ops, None, &mut a.tally, &mut a.watches, &mut t)?;
+            patch_legs(&mut a.legs, &map)?;
         }
         for tr in &mut r.triggers {
             patch(
