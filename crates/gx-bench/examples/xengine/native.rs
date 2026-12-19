@@ -267,7 +267,10 @@ pub fn play_native_game_with<P: Program>(
             Outcome::Over => break,
             Outcome::Halt(k) => {
                 out.stalled = true;
-                eprintln!("xengine: seed {}: halt at a {k:?} frame", cfg.seed);
+                eprintln!(
+                    "xengine: game {} (seed {:#x}): halt at a {k:?} frame",
+                    cfg.game_idx, cfg.seed
+                );
                 break;
             }
         };
@@ -311,7 +314,10 @@ pub fn play_native_game_with<P: Program>(
             Ok(next) => next,
             Err(e) => {
                 out.stalled = true;
-                eprintln!("xengine: seed {}: apply: {e:?}", cfg.seed);
+                eprintln!(
+                    "xengine: game {} (seed {:#x}): apply: {e:?}",
+                    cfg.game_idx, cfg.seed
+                );
                 break;
             }
         };

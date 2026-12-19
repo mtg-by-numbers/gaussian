@@ -37,6 +37,15 @@ def splitmix64(x):
     return (z ^ (z >> 31)) & MASK64
 
 
+# The base of a numbered series (crates/gx-policy/src/seed.rs::NUMBERED).
+NUMBERED = 0
+
+
+def game_seed(base, game):
+    """The game seed of game number `game` in the series `base`: splitmix64(base ^ game) (docs/seeding.md)."""
+    return splitmix64((base ^ game) & MASK64)
+
+
 def mix(a, b):
     """The one combining step: splitmix64(a ^ splitmix64(b))."""
     return splitmix64((a & MASK64) ^ splitmix64(b))

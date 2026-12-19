@@ -59,8 +59,10 @@ use gx_bench::real_cmdr::names::{self, Names, Resolved};
 use gx_bench::transition::n4::{Dv, St};
 use gx_oracle::canon::{FNV1A_OFFSET, fnv1a64_update};
 use gx_policy::ViewMode;
+use gx_policy::seed::{NUMBERED, game_seed};
 use gx_prog::format::FormatId;
 use gx_state::scratch::n4::Scratch;
+use gx_view::ce::part::Program;
 
 use canon_adapter::PayScript;
 use canon_adapter::{CanonKind, CanonRunCfg, Script, play_canon_with};
@@ -403,8 +405,9 @@ fn load_decks(
     Ok((linked.book, decks))
 }
 
+/// One `--digest` line; it names the game by its seed-list number.
 fn format_digest_line(
-    seed: u64,
+    number: u64,
     turns: u32,
     lca: (u32, u32, u32),
     life: &[i32],
@@ -416,7 +419,7 @@ fn format_digest_line(
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{seed}\t{turns}\t{}\t{}\t{}\t{life_s}\t{winner}\n",
+        "{number}\t{turns}\t{}\t{}\t{}\t{life_s}\t{winner}\n",
         lca.0, lca.1, lca.2
     )
 }
@@ -546,7 +549,7 @@ fn run(a: &Args) -> Result<bool, String> {
     };
     let c0 = cpu_ns();
     for &game_idx in &order {
-        let seed = seeds[(game_idx % seeds.len() as u64) as usize];
+        let number = seeds[(game_idx % seeds.len() as u64) as usize];
         let rot = (game_idx as usize) % a.seats;
         let seat_decks: Vec<SeatDeck<'_>> = (0..a.seats)
             .map(|s| {
@@ -564,7 +567,7 @@ fn run(a: &Args) -> Result<bool, String> {
             (&mut g, &mut d, &mut x),
             &book,
             run_facts.as_ref(),
-            (game_idx as u32, seed, life, format),
+            (game_idx as u32, number, life, format),
             &seat_decks,
             &mut buf,
         )?;
@@ -614,17 +617,24 @@ struct RunBuffers<'a> {
     kinds: Option<&'a mut Kinds>,
 }
 
-fn run_one_game(
+/// Plays game `game_idx`, numbered `number` by the seed list. The list names
+/// game numbers: the game is dealt, and its seats seeded, from
+/// `game_seed(NUMBERED, number)` (`docs/seeding.md`, #6238), never the raw
+/// number, so no two seats of a numbered series share a stream. The start line
+/// carries that game seed, so every follower draws the same streams from it;
+/// the digest line keeps the number.
+fn run_one_game<P: Program>(
     a: &Args,
     state: (&mut St, &mut Dv, &mut Scratch),
-    book: &gx_bench::real::RealBook,
+    book: &P,
     facts: Option<&FactsTable>,
     meta: (u32, u64, i32, u8),
     seat_decks: &[SeatDeck<'_>],
     out: &mut RunBuffers<'_>,
 ) -> Result<(), String> {
     let (g, d, x) = state;
-    let (game_idx, seed, life, format) = meta;
+    let (game_idx, number, life, format) = meta;
+    let seed = game_seed(NUMBERED, number);
     match &a.policy {
         PolicyChoice::Canon(ck) => {
             let cfg = CanonRunCfg {
@@ -678,7 +688,7 @@ fn run_one_game(
                 out.ls_run.add(&r.ls_lines, r.ls_counts, r.canon);
             }
             *out.digest += &format_digest_line(
-                seed,
+                number,
                 r.turns,
                 (r.lands, r.casts, r.attackers),
                 &r.life[..a.seats],
@@ -706,7 +716,7 @@ fn run_one_game(
             out.start_buf.push_str(&r.start_line);
             out.start_buf.push('\n');
             *out.digest += &format_digest_line(
-                seed,
+                number,
                 r.turns,
                 (r.lands, r.casts, r.attackers),
                 &r.life[..a.seats],
@@ -739,6 +749,10 @@ mod card_facts_tests;
 #[cfg(test)]
 #[path = "xengine/deal_tests.rs"]
 mod deal_tests;
+
+#[cfg(test)]
+#[path = "xengine/seed_tests.rs"]
+mod seed_tests;
 
 #[cfg(test)]
 mod tests {

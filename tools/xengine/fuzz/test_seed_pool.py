@@ -78,6 +78,9 @@ class TestSeed(unittest.TestCase):
 
     def test_primitives_and_below_rejection(self):
         self.assertEqual(seed.splitmix64(0), 0xE220A8397B1DCDAF)
+        # crates/gx-policy/tests/seed.rs pins the same game seeds.
+        self.assertEqual([seed.game_seed(seed.NUMBERED, n) for n in (0, 1, 7)],
+                         [0xE220A8397B1DCDAF, 0x910A2DEC89025CC1, 0x63CBE1E459320DD7])
         self.assertEqual(seed.below(0, 1), 0)
         for bad in (0, -1, (1 << 64) + 1):
             with self.assertRaises(ValueError):
