@@ -10,7 +10,8 @@
 //! | `AddCounters { on: Created(_) }` and every other per-object instruction | `BATCH_OPEN`; `FOR_EACH_IN r, s0, #end`; the op on `r`; `NEXT`; `BATCH_CLOSE` | 608.2c |
 //! | `Continuous { on: Objects(Created(_)) }` | `ADD_EFFECT #part\|SET_SCOPE` over `s0` as it is (CR 611.2c) | 611.2c |
 //!
-//! `s0` collects the creation batch, as for a fight (`routine::fight`). Only
+//! `s0` collects the creation batch, as for a fight (`routine::fight`); a move
+//! before it that a later line reads is kept in another register (`reserve`). Only
 //! the instruction right after one `CreateTokens` of the same list reads it,
 //! and only when nothing between wrote `s0`; any other shape keeps the
 //! refusal `compile:one object as a set`.
@@ -99,12 +100,17 @@ pub(super) fn collects(list: &[Effect], i: usize) -> bool {
 /// Names `s0` ahead of a collect that follows an earlier instruction of
 /// `list`, so that instruction's own set register is another one
 /// (`sacrifice::free_set`): `COLLECT_NEXT s0` empties its register, and a
-/// destroy a choice reads (CR 608.2c) would lose its set.
+/// destroy a choice reads (CR 608.2c) would lose its set. The same for any
+/// collected creation after a move a later line reads.
 pub(super) fn reserve(list: &[Effect], t: &mut Text<'_>) {
     let later = |j: usize| {
         j > 0
             && ((matches!(list[j], Effect::ChooseCards(_) | Effect::Library(_))
                 && collects(list, j))
+                // CR 608.2c: a move a later line reads keeps its set past a
+                // collected creation ("exile all creatures, then make a
+                // token with a counter for each creature exiled this way").
+                || (collects(list, j) && t.this_way.reads_before(j))
                 || matches!(&list[j], Effect::ForEachPlayer(x)
                     if (0..x.body.len()).any(|i| collects(&x.body, i))))
     };

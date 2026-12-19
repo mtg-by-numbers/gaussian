@@ -388,7 +388,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::SacrificedReadAfterMove,
         &["608.2h"],
-        &["a-real-spell-gains-the-sacrificed-creatures-toughness"],
+        &[
+            "a-real-spell-gains-the-sacrificed-creatures-toughness",
+            "a-real-each-player-sacrifice-makes-a-token-of-their-total-power",
+        ],
     ),
     (
         M::ChosenUpToYoursOnly,

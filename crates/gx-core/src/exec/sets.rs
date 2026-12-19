@@ -716,6 +716,10 @@ impl Exec<'_> {
             prop::TOUGHNESS => Some(e.toughness as i32 as u32),
             prop::MANA_VALUE => Some(u32::from(e.mana_value)),
             prop::COLOR_COUNT => Some(super::each::colour_count::of(&e)),
+            // CR 608.2h: a card type of the member as it last existed.
+            t if (prop::LKI_TYPE..prop::LKI_TYPE + 16).contains(&t) => Some(u32::from(
+                gx_view::chars::types(&e) >> (t - prop::LKI_TYPE) & 1,
+            )),
             _ => None,
         }
     }

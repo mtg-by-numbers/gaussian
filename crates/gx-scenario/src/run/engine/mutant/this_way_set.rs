@@ -1,0 +1,53 @@
+// group: ThisWaySet + HOMES + SCOPED
+//! `gx-scenario::run::engine::mutant::this_way_set`: the wrong compiles of a set a
+//! sacrifice, a destroy or an exile moved and a later instruction reads (CR 608.2c,
+//! 608.2h), each a branch behind `toggle::on("name")` ([`toggle`] names it).
+
+group! {
+    ThisWaySet;
+    /// A sacrifice of every matching permanent moves them as a destroy, so an
+    /// indestructible one stays and is not counted (wrong, CR 701.21a).
+    SacrificeAllAsDestroy,
+    /// A total read of what a destroy destroyed is captured before the move, so
+    /// a member the destroy spared is added (wrong, CR 608.2h, 701.8a).
+    DestroyedSumBeforeMove,
+    /// A count of what a move moved reads an empty set, as when the move kept
+    /// no set (wrong, CR 608.2h).
+    MovedCountReadsEmpty,
+    /// A count of moved objects tests only who controlled them, not their card
+    /// types or whether they were tokens (wrong, CR 608.2h).
+    MovedBeforeFilterIgnored,
+}
+
+const SACRIFICE_ALL: &str = "a-real-sacrifice-of-all-your-creatures-counts-the-indestructible-one";
+const DESTROYED_SUM: &str = "a-real-destroy-totals-the-mana-value-of-only-what-it-destroyed";
+const EXILE_COUNT: &str = "a-real-exile-sweep-puts-a-counter-per-exiled-creature-on-the-new-token";
+const NONTOKEN: &str = "a-real-destroy-sweep-counts-only-the-nontoken-creatures";
+const NONARTIFACT: &str = "a-real-destroy-sweep-counts-only-the-nonartifact-creatures";
+
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped: CR ids and the scenario stems each must kill.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (M::SacrificeAllAsDestroy, &["701.21a"], &[SACRIFICE_ALL]),
+    (M::DestroyedSumBeforeMove, &["608.2h"], &[DESTROYED_SUM]),
+    (M::MovedCountReadsEmpty, &["608.2h"], &[EXILE_COUNT]),
+    (M::MovedBeforeFilterIgnored, &["608.2h"], &[NONTOKEN, NONARTIFACT]),
+];
+
+pub const HOMES: &[(M, &str)] = &[
+    (M::SacrificeAllAsDestroy, "gx-compile::routine::sacrifice"),
+    (M::DestroyedSumBeforeMove, "gx-compile::routine::mill_this_way"),
+    (M::MovedCountReadsEmpty, "gx-compile::routine::sacrifice"),
+    (M::MovedBeforeFilterIgnored, "gx-compile::routine::mill_this_way"),
+];
+
+/// The toggle name a wrong compile turns on in `gx_compile::toggle`.
+pub const fn toggle(m: M) -> &'static str {
+    match m {
+        M::SacrificeAllAsDestroy => "sacrifice-all-as-destroy",
+        M::DestroyedSumBeforeMove => "destroyed-sum-before-move",
+        M::MovedCountReadsEmpty => "moved-count-reads-empty",
+        M::MovedBeforeFilterIgnored => "moved-before-filter-ignored",
+    }
+}

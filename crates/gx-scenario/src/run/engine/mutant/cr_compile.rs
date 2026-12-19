@@ -280,6 +280,7 @@ impl super::Mutation {
             Self::CrKeywords3(m) => super::cr_keywords_3::toggle(m),
             Self::Deck096A(m) => super::deck_096_a::toggle(m),
             Self::Deck098A(m) => super::deck_098_a::toggle(m),
+            Self::ThisWaySet(m) => Some(super::this_way_set::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }

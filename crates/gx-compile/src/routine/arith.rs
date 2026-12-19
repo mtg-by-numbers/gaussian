@@ -73,7 +73,14 @@ pub(super) fn amount(x: &Expr, c: &mut Compiled, t: &mut Text<'_>) -> Result<Str
         }
         // CR 608.2h: "that creature's toughness", read before the sacrifice
         // moved it (`routine::sacrifice::capture`).
-        Expr::Sum(p, ObjSet::Moved(k)) => super::sacrifice::moved_prop(*k, *p, t),
+        // CR 608.2h, 701.8a: a destroy's read is folded after the move over the
+        // members it destroyed, each as it last existed (`ThisWay::lki_of`).
+        Expr::Sum(p, ObjSet::Moved(k)) => match super::sacrifice::moved_prop(*k, *p, t) {
+            Err(_) if t.this_way.lki_of(*k) => {
+                super::mill_this_way::read_before(Some(("ADD", *p)), *k, &Filter::Any, c, t)
+            }
+            r => r,
+        },
         Expr::Sum(p, ObjSet::MovedBefore(k, f)) => {
             super::mill_this_way::read_before(Some(("ADD", *p)), *k, f, c, t)
         }
