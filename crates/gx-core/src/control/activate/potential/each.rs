@@ -24,10 +24,10 @@ use super::{Ctx, GameStore, has_legged_free, yield_chosen};
 
 /// The units an each-unit ability adds: `n` units of the restriction key
 /// `key` (type nibble clear), each paying as any type in `mask`.
-pub(super) struct Each {
-    pub(super) key: u16,
-    pub(super) mask: u8,
-    pub(super) n: u8,
+pub(in crate::control::activate) struct Each {
+    pub(in crate::control::activate) key: u16,
+    pub(in crate::control::activate) mask: u8,
+    pub(in crate::control::activate) n: u8,
 }
 
 /// Reads `ab` as `n >= 1` independent choices of one unit among several types
@@ -36,7 +36,7 @@ pub(super) struct Each {
 /// Every op is one of the layout's own (`CHOOSE_VALUE`, `EQ`, the two jumps,
 /// `RET`, `ADD_MANA` of a constant one-unit word) and every choice has the same
 /// number of `ADD_MANA` arms, one per type of the mask.
-pub(super) fn shape(ab: &Ability<'_>, snow: bool) -> Option<Each> {
+pub(in crate::control::activate) fn shape(ab: &Ability<'_>, snow: bool) -> Option<Each> {
     shape_of(ab.effect.ops, ab.effect.consts, snow)
 }
 

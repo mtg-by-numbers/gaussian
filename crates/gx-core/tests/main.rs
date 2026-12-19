@@ -141,6 +141,7 @@ files! {
     discard_instead = "discard_instead.rs",
     divided_distinct_answer = "divided_distinct_answer.rs",
     dmgtrig_per_source = "dmgtrig_per_source.rs",
+    each_unit_source_window = "each_unit_source_window.rs",
     echo = "echo.rs",
     end_turn_combat = "end_turn_combat.rs",
     end_turn_stack = "end_turn_stack.rs",

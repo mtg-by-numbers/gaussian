@@ -1,0 +1,57 @@
+# A permanent that makes {G}{G} by sacrificing itself (Oracle id
+# ddd053ea-5b91-4def-a003-2e297a170d99), and an artifact whose mana ability costs
+# {2}, {T} and its own sacrifice and adds two mana, each of a colour picked as it
+# resolves (Oracle id 9e7ade56-ab68-42ab-8a6f-bc38957f1563), pay a sorcery of
+# {X}{W}{W} with X announced as 0 (Oracle id
+# 0d4ee553-f206-4e70-a7b2-a3670440aee7): the first makes the mana for the
+# second's cost, and the second makes the two white (CR 106.1, 605.3a, 601.2g).
+# The window offers the artifact once its cost is in the pool, and with no
+# source left the two white pay the spell.
+scenario a-sacrificed-source-of-two-mana-of-any-colours-is-offered-once-its-cost-is-in-the-pool
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Bloom" oracle ddd053ea-5b91-4def-a003-2e297a170d99
+def "Stand-in Prism" oracle 9e7ade56-ab68-42ab-8a6f-bc38957f1563
+def "Stand-in Vow" oracle 0d4ee553-f206-4e70-a7b2-a3670440aee7
+
+[setup]
+card p1 battlefield "Stand-in Bloom" as @bloom
+card p1 battlefield "Stand-in Prism" as @prism
+card p1 hand "Stand-in Vow" as @vow
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @vow
+
+[actions]
+p1 cast @vow x 0
+
+[expect]
+decision p1 choose
+offered activate @bloom 1
+not-offered activate @prism
+
+[actions]
+p1 activate @bloom ability 1
+
+[expect]
+zone @bloom graveyard
+pool p1 2
+decision p1 choose
+offered activate @prism
+
+[actions]
+p1 activate @prism
+p1 choose 0
+p1 choose 0
+
+[expect]
+zone @prism graveyard
+zone @vow stack
+pool p1 0

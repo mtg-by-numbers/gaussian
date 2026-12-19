@@ -132,14 +132,35 @@ impl SacCache {
             ab.cost != [0; 8],
         );
         let mut added = [0u32; gx_state::event::mana::CELLS];
-        merge_all(
-            cx,
-            if paid { &mut added } else { &mut s.cells },
-            ab,
-            seat,
-            Some(slot),
-            (chosen, snow),
-        );
+        // CR 106.1, 605.3a: units each of a colour picked as it resolves are
+        // flexible units, as the potential reads them (`potential::each`);
+        // `merge_all` reads no constant word from them.
+        let each = super::potential::each::shape(ab, snow)
+            .filter(|_| !gx_state::mutant::on("pay-window-each-unit-source-unread"));
+        let mut words = [0u32; mana::COUPLED_WORDS];
+        match &each {
+            Some(e) if paid => {
+                words[0] =
+                    mana::coupled::flex_word(e.key, e.mask, e.n) | mana::coupled::INDEPENDENT;
+            }
+            Some(e) => {
+                let units = [(e.key, e.mask); 8];
+                let room = units
+                    .get(..usize::from(e.n))
+                    .is_some_and(|u| s.flex.push_buckets(u));
+                if !room {
+                    return Ok(false);
+                }
+            }
+            None => merge_all(
+                cx,
+                if paid { &mut added } else { &mut s.cells },
+                ab,
+                seat,
+                Some(slot),
+                (chosen, snow),
+            ),
+        }
         // CR 605.1b: the sacrifice runs the "sacrifice" mana triggers that
         // hear it, and their mana is in the pool before the payment goes on.
         if super::costs::sacrifices_self(ab) {
@@ -148,7 +169,10 @@ impl SacCache {
         }
         let own = super::potential::coupled::own_cost_admit(cx, slot)?;
         let ok = |s: &Supply, t: &crate::cost::WidePips| {
-            if paid {
+            if paid && words[0] != 0 {
+                let a = (&ab.cost, &added, words);
+                mana::coupled::pays_after_words(s, a, t, (self.admit, own))
+            } else if paid {
                 mana::coupled::pays_after(s, (&ab.cost, &added), t, (self.admit, own))
             } else {
                 mana::pays(s, t, self.admit)
