@@ -254,6 +254,7 @@ fn window<M>(
         c.defender = crate::control::combat::defender_code(r, v, si, seat, &l.filter);
         c.blocked_by = crate::control::combat::blocked_by_bits(r, &l.filter, obj, &fcx.fx, 0);
         c.turn_history = crate::facts::turn_history_of(r, si);
+        c.blocked_by |= crate::facts::arrived_of(r, si);
     }
     match base {
         None => u64::from(pf::test(&l.filter, &c, &fcx.fx)),
