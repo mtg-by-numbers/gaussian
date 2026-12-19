@@ -4,9 +4,11 @@
 //!
 //! The byte is shared by stage. COSTS holds `costs::PENDING` (the tap slot
 //! plus one, read whole: the byte is clear when that stage runs). In the MANA
-//! stage bit 0 is convoke's suspended tap batch and [`STUCK`] (0x80) is the
-//! payment window's stuck answer, set by `pay::open` and read by the window's
-//! list and its `ABANDON` answer. Every read and write of the byte in the
+//! stage bit 0 is convoke's suspended tap batch, bit 1 says a tap-pay batch
+//! was delivered (the window then reads the permanents it tapped,
+//! `convoke::spent`), and [`STUCK`] (0x80) is the payment window's stuck
+//! answer, set by `pay::open` and read by the window's list and its `ABANDON`
+//! answer. Every read and write of the byte in the
 //! MANA stage masks its own bit: never a whole-byte compare or store.
 
 use core::mem::offset_of;
@@ -21,6 +23,8 @@ use super::super::{Ctx, FrameRef, GameStore, StepError};
 const RESERVE: usize = offset_of!(CastFrame, reserve);
 /// Bit 0: a convoke tap batch is suspended (8-byte delta at `PLAN + 24`).
 const TAP: u64 = 1;
+/// Bit 1: a convoke or improvise tap batch was delivered in this window.
+const PAID: u64 = 2;
 /// Bit 7: the payment window, as `pay::open` posed it, can never pay.
 pub(crate) const STUCK: u64 = 0x80;
 
@@ -63,6 +67,22 @@ pub(crate) fn set_tap_pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     on: bool,
 ) -> Result<(), StepError> {
     write(cx, f, TAP, on)
+}
+
+/// Whether a convoke or improvise tap batch was delivered in this window.
+pub(crate) fn tap_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> bool {
+    read(cx, f, PAID)
+}
+
+/// Sets the delivered-tap bit; nothing clears it but the cast's undo mark.
+pub(crate) fn set_tap_paid<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    write(cx, f, PAID, true)
 }
 
 /// Whether `pay::open` found the window stuck.

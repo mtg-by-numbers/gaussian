@@ -81,22 +81,27 @@ fn add_ok(l: &mut Loaded, v: &gx_view::derive::View<'_>, i: usize) -> bool {
 }
 
 /// CR 702.51c: records each creature among the first `n` staged taps as a
-/// tag-valued `marks::link::CONVOKED` row (`LINK_BY_VALUE`) owned by the spell.
+/// tag-valued `marks::link::CONVOKED` row (`LINK_BY_VALUE`) owned by the spell,
+/// and each other permanent as a `marks::link::TAP_PAID` row, so the window
+/// knows every permanent tapped to pay (CR 601.2g, 601.2h; [`super::spent`]).
 fn record_convoked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     cf: FrameRef,
     n: usize,
 ) -> Result<(), StepError> {
-    let mut tags = [0u16; MAX];
+    let mut tags = [(0u16, 0u16); MAX];
     let mut made = 0usize;
     {
         let v = cx.d.view();
         for e in cx.env.staged.get(..n).unwrap_or(&[]) {
             let slot = usize::from(ObjRef::from_u32(e.a).slot);
-            if chars::get(&v, slot).is_some_and(|c| chars::types(&c) & CREATURE != 0)
-                && let Some(dst) = tags.get_mut(made)
-            {
-                *dst = crate::marks::link::tag(e.a);
+            let link = if chars::get(&v, slot).is_some_and(|c| chars::types(&c) & CREATURE != 0) {
+                crate::marks::link::CONVOKED
+            } else {
+                crate::marks::link::TAP_PAID
+            };
+            if let Some(dst) = tags.get_mut(made) {
+                *dst = (link, crate::marks::link::tag(e.a));
                 made += 1;
             }
         }
@@ -106,8 +111,8 @@ fn record_convoked<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let spell = super::super::obj(cx, cf).to_u32();
     let b = cx.batch()?;
-    for &t in tags.get(..made).unwrap_or(&[]) {
-        let w = u32::from(crate::marks::link::CONVOKED) | u32::from(t) << 16;
+    for &(link, t) in tags.get(..made).unwrap_or(&[]) {
+        let w = u32::from(link) | u32::from(t) << 16;
         let ev = Event::new(EventKind::LinkSet, b)
             .with_a(spell)
             .with_b(w)
@@ -246,6 +251,7 @@ impl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource> Ops<'_, '_,
             } if result & SKIPPED == 0 => Err(OOR),
             Acted::Done { .. } => {
                 record_convoked(c, cf, l.4)?;
+                super::super::reserve::set_tap_paid(c, cf)?;
                 sub_plan_pips(c, cf, &delta)
             }
             Acted::Suspended { .. } => {

@@ -36,6 +36,10 @@ struct FitCtx {
     exclude_me: bool,
     taps: bool,
     exiles: bool,
+    /// The spell whose payment tapped permanents for convoke or improvise,
+    /// none of which a leg that gives its objects up may take (0: none,
+    /// `cast::convoke::spent`, CR 601.2g, 601.2h).
+    spent: u32,
     /// Some replacement watches the event that pays the leg, so it may be one
     /// that can't happen to a candidate (CR 614.17b); asked once, not for each.
     watched: bool,
@@ -97,9 +101,22 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         (exiles || l.kind == leg::DISCARD) && tap::watched(cx, EventKind::ZoneMove)
     };
+    // CR 601.2g, 601.2h: a leg that gives its objects up takes none a payment
+    // open below tapped for convoke or improvise (a counter leg keeps them).
+    let gives_up = !taps
+        && !matches!(
+            l.kind,
+            spell_legs::BLIGHT | spell_legs::REMOVE_COUNTERS_FROM | spell_legs::BEHOLD
+        );
+    let spent = if gives_up {
+        crate::control::cast::convoke::spent::walk_owner(cx)
+    } else {
+        0
+    };
     FitCtx {
         fx,
         n,
+        spent,
         exclude_me: no_me
             || matches!(l.kind, leg::SACRIFICE_OTHER)
             || spell_legs::taps_power(l.kind)
@@ -183,6 +200,7 @@ fn in_place<M>(
     if gone.is_some_and(|g| usize::from(g) == si)
         || (tapped.is_some_and(|t| usize::from(t) == si) && fcx.taps)
         || (fcx.exclude_me && si == usize::from(me))
+        || (fcx.spent != 0 && crate::control::cast::convoke::spent::has(r, fcx.spent, si))
     {
         return false;
     }

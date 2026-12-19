@@ -966,7 +966,16 @@ candidates that keep the pick set assignable, plus `DONE`). Picks change nothing
 until the list closes; on delivery, picks match coloured pips first (maximum
 matching) with remaining picks paying generic, tap in one `act` batch (tap
 replacements and triggers see it; suspended batches hold their delta on the
-`Cast` frame), and lower `PLAN` inside the cast's undo mark. Cast listing
+`Cast` frame), and lower `PLAN` inside the cast's undo mark. A delivered batch
+also records each tapped permanent on the spell (a `CONVOKED` link row for a
+creature, `TAP_PAID` for any other) and sets a reserve bit. From then on the
+window does not offer a mana ability that sacrifices, exiles or returns one of
+them. That holds for its own ability and for another source's chosen cost:
+mana abilities come before costs are paid, and the tap was part of paying them
+(601.2g, 601.2h). `convoke::spent` puts them in the first half of the window's
+`bar`, and `costs::pick` leaves them out of a mana ability's chosen-leg
+candidates. A mana ability that leaves them where they are is still offered,
+since activating it first is a legal order. Cast listing
 affordability and `pay::stuck` count tap-pay permanents alongside mana potential
 double-counting ready free mana sources, and generic-only tap-pay permanents
 (colourless creatures for convoke, artifacts for improvise) reduce generic

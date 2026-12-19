@@ -49,7 +49,8 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// that convoked a spell, carried onto its permanent) are one more per spell
 /// of a convoke deck and every link walk pays for each, so they go with their
 /// owner too; a delayed trigger that names the object may still read them.
-pub const OBJECT_MARKS: [u16; 16] = [
+/// The tap-pay rows (`TAP_PAID`) are read only while the spell is paid for.
+pub const OBJECT_MARKS: [u16; 17] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -66,6 +67,7 @@ pub const OBJECT_MARKS: [u16; 16] = [
     crate::marks::link::MANA_RIDER,
     crate::marks::link::PREPARED_COPY,
     crate::marks::link::CONVOKED,
+    crate::marks::link::TAP_PAID,
 ];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from

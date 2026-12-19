@@ -44,13 +44,15 @@ pub const ABANDON: u32 = 1;
 
 /// What the window must not offer: the frame's own `{T}` source and, for
 /// an `Activate` frame with a chosen cost leg, a source it needs as a
-/// candidate (CR 602.2b, 601.2h); nothing for a `Cast` frame.
+/// candidate (CR 602.2b, 601.2h); for a `Cast` frame, a mana ability that
+/// gives up a permanent the payment tapped for convoke or improvise
+/// (`convoke::spent`, CR 601.2g, 601.2h).
 pub fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<activate::Bar, StepError> {
     if f.kind != FrameKind::Activate {
-        return Ok(activate::Bar::NONE);
+        return Ok(super::cast::convoke::spent::bar(cx, f));
     }
     activate::try_frame_bar(cx, f)
 }
