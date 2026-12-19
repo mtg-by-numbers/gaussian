@@ -347,7 +347,7 @@ fn skip_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     t: &Trigger<'_>,
     (mask, i, n): (u16, usize, usize),
 ) -> Result<bool, StepError> {
-    if gx_state::mutant::on("up-to-empty-target-asked") {
+    if upto::empty_asked() {
         return Ok(false);
     }
     let mut found = false;

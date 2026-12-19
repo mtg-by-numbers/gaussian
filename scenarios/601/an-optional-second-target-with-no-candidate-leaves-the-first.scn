@@ -1,6 +1,7 @@
 # A spell with a target creature and an optional other target creature, with two
 # creatures and no token on the battlefield: nothing can be the second target, and it may be
-# left unchosen, so the first target is still offered (CR 601.2c).
+# left unchosen, so the first target is still offered, and the second is not asked
+# (CR 601.2c).
 scenario an-optional-second-target-with-no-candidate-leaves-the-first
 cites 601.2c
 source cr-rule 601.2c
@@ -30,7 +31,6 @@ offered target @other
 
 [actions]
 p1 choose target @other
-p1 choose done
 p1 pass
 p2 pass
 

@@ -1,7 +1,9 @@
 # Two seats. A real kicker instant (Oracle id 4f6e2e47-34df-4bf3-a546-e06b42840167)
 # targets one creature unkicked and any number when kicked (CR 702.33d, 601.2c):
-# with no creature it is castable kicked (zero targets) when payable and resolves,
-# and uncastable when the kicker cannot be paid.
+# with no creature it is castable kicked (zero targets) when payable, is asked no
+# target (CR 601.2c: nothing is left to choose) and resolves, and it is uncastable
+# when the kicker cannot be paid. Once its caster has a creature, a second kicked
+# copy asks for it and offers `done`.
 scenario a-real-kicked-any-number-spell-casts-with-no-creature
 cites 702.33d
 source cr-rule 702.33d
@@ -9,11 +11,14 @@ seats 2
 format duel
 tag oracle kicker target
 def "Stand-in Ward" oracle 4f6e2e47-34df-4bf3-a546-e06b42840167
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
 card p1 hand "Stand-in Ward" as @kicked
+card p1 hand "Stand-in Ward" as @second
+card p1 hand "Stand-in Bear" as @bear
 card p2 hand "Stand-in Ward" as @unpayable
-mana p1 {2}{W}{W}
+mana p1 {2}{W}{W}{1}{G}{2}{W}{W}
 mana p2 {W}
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
@@ -27,7 +32,25 @@ offered cast @kicked
 p1 cast @kicked kick 1
 
 [expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @kicked graveyard
+
+# With a creature, the kicked word asks for it and offers `done`.
+[actions]
+p1 cast @bear
+p1 pass
+p2 pass
+p1 cast @second kick 1
+
+[expect]
 decision p1 choose
+offered target @bear
 offered choose done
 
 [actions]
@@ -36,7 +59,8 @@ p1 pass
 p2 pass
 
 [expect]
-zone @kicked graveyard
+zone @second graveyard
+zone @bear battlefield
 
 [actions]
 p1 pass

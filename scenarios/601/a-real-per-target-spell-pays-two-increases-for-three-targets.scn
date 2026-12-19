@@ -29,7 +29,6 @@ p1 cast @surge
 p1 choose target @a
 p1 choose target @b
 p1 choose target @c
-p1 choose done
 
 [expect]
 zone @surge stack

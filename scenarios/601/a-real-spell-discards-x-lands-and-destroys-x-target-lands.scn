@@ -45,10 +45,8 @@ p1 choose target @l2
 
 [expect]
 decision p1 choose
-offered choose done
 
 [actions]
-p1 choose done
 p1 choose @h1
 p1 choose @h3
 

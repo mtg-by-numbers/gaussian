@@ -528,7 +528,25 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         cx.set(at + CURSOR, 1, next as u64 + 1)?;
         return Ok(Flow::Continue);
     }
+    // CR 601.2c: an "up to" target with nothing left to choose is not asked;
+    // it and the rest of its word stay unchosen, as `DONE` leaves them.
+    if upto::only_done(|sink| super::enumerate(cx, f, super::DecisionKind::Choose, sink))? {
+        resume_done(cx, f)?;
+        return Ok(Flow::Continue);
+    }
     Ok(ask(seat))
+}
+
+/// Answers the target at the cursor `DONE` unasked, as `cast::resume` would
+/// (CR 601.2c): a copy's target it keeps, else an "up to" word left unchosen.
+fn resume_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    if super::resolving::keep_by_done(cx, f, upto::DONE)? {
+        return Ok(());
+    }
+    super::splice::Ops(cx).answer_done_or_upto(f.at as usize, super::OBJ, upto::DONE)
 }
 
 /// The surcharge stack object `o`'s chosen modes add to its total (CR
