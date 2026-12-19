@@ -316,10 +316,13 @@ blockers, or a trampler with power above lethal. The bounds
   is left, and the rest goes to the player, planeswalker or battle attacked;
   with no live blocker all of it goes there (702.19d). A blocker's lethal
   is its toughness less the damage marked on it and the damage other
-  attackers assign it in the same step (510.1c, `assign::same_step`): an
-  earlier row's settled amount, and a later row's damage when it takes no
-  choice (no trample, this blocker its only live blocker); a later row's
-  choice counts 0, which only ever asks more of the trampler;
+  attackers assign it in the same step (510.1c, `assign::same_step`). The
+  attacking player announces every division at once (510.1), so a blocked
+  trampler with a blocker that blocks another attacker too is asked after
+  every other row (`same_step::late`): its lethal counts each row asked
+  before it at its settled amount, and a row asked after it (another such
+  trampler, later in row order) only when that row takes no choice; a later
+  trampler's choice counts 0, which only ever asks more of the trampler;
 - trample whose attacked planeswalker or battle has left combat (506.4c,
   702.19f): as no trample, so no damage is dropped.
 - trample over planeswalkers (702.19c; printed ability) at a live
