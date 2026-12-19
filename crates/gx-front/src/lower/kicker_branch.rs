@@ -481,7 +481,12 @@ fn lower_entwine(
     let casting = entwine_cost(x)?;
     let (paid, unpaid) = (field(x, "paid"), field(x, "unpaid"));
     entwine_branches_ok(paid, unpaid)?;
+    // The paid branch is the unpaid one with every mode chosen, checked equal member by member
+    // above, so the unpaid lowering is the paid one's too: a member of `paid` is read where
+    // that lowering read its equal in `unpaid` (#3536).
+    let since = crate::fields::mark();
     let spell = super::modal::spell(args(unpaid)).ok_or_else(|| shape("entwine modes"))??;
+    crate::fields::read_rewritten(since, paid, unpaid);
     Ok(vec![Ability::Casting(Box::new(casting)), spell])
 }
 

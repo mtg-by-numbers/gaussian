@@ -16,8 +16,8 @@ use gx_search::sim::Stop;
 use gx_server::sbagent::msg::{Choose, GameStart, parse_choose, parse_game_start};
 use gx_server::sbagent::policy::Policy;
 use gx_server::shadow::{
-    BudgetStop, LeafMode, Prior, SearchConfig, SearchDecider, ShadowCatalog, ShadowConfig,
-    ShadowPolicy,
+    BudgetStop, CandOrder, LeafMode, Prior, SearchConfig, SearchDecider, ShadowCatalog,
+    ShadowConfig, ShadowPolicy, parse_cand_order,
 };
 
 fn synth_catalog() -> ShadowCatalog {
@@ -364,4 +364,37 @@ fn search_decider_requires_cardlib_for_front6_and_front7_and_rejects_custom_cata
     assert!(err.contains("real Oracle catalog"), "unexpected err: {err}");
 
     let _ = (std::fs::remove_file(f6), std::fs::remove_file(f7));
+}
+
+#[test]
+fn search_config_defaults_and_upgraded_knobs_run_cleanly() {
+    let def = SearchConfig::default();
+    assert_eq!(def.cpuct, None);
+    assert_eq!(def.fpu, None);
+    assert_eq!(def.cand_order, None);
+    assert!(!def.hold_world);
+    assert!(!def.tt);
+    assert_eq!(def.urgency, None);
+
+    assert_eq!(parse_cand_order("key").unwrap(), CandOrder::Key);
+    assert_eq!(parse_cand_order("rank").unwrap(), CandOrder::Rank);
+    assert_eq!(parse_cand_order("side").unwrap(), CandOrder::Side);
+    assert_eq!(parse_cand_order("net").unwrap(), CandOrder::Net);
+    assert!(parse_cand_order("other").is_err());
+
+    let mut pol = policy((42, 48, 0, 8), |c| {
+        c.cpuct = Some(49152);
+        c.fpu = Some(16384);
+        c.cand_order = Some(CandOrder::Net);
+        c.hold_world = true;
+        c.tt = true;
+        c.urgency = Some(4096);
+    });
+    let pick = pol.choose(&choose_req(6, ""));
+    assert!([10, 11, 12].contains(&pick));
+    assert_eq!((pol.stats().mapped_ok, pol.stats().fallbacks), (1, 0));
+    let j = parse(pol.stats_json().unwrap().as_bytes()).unwrap();
+    let s = j.get("search").unwrap();
+    assert_eq!(s.get("search_calls").unwrap().uint(), Some(1));
+    assert!(s.get("sims_total").unwrap().uint().unwrap() >= 8);
 }

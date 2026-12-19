@@ -48,6 +48,7 @@ use crate::mana;
 mod assign;
 mod beside;
 mod grant;
+pub(crate) mod spent;
 pub(crate) use assign::{Ops, convoked_by, convoked_count};
 pub(crate) use grant::TapPay;
 pub use grant::spell_records;

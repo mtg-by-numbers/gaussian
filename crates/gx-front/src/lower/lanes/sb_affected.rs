@@ -236,6 +236,16 @@ pub(crate) fn again(ins: &[Value], at_: usize) -> Option<(usize, Result<Effect, 
     };
     let lowered = match read {
         Read::Untap => set(objects).map(Effect::Untap),
+        // "Those creatures" is a fixed group whether the card writes the
+        // effect as a snapshot or live on its objects (CR 611.2c); a fully
+        // live effect, or none, is not this reading.
+        Read::Effect if !matches!(
+            at(o, "evaluation").str(),
+            Some("Snapshot" | "LiveObjects")
+        ) =>
+        {
+            Err(shape("those creatures evaluation"))
+        }
         Read::Effect => {
             let obj = Value::Obj(vec![("Objects".to_owned(), objects.clone())]);
             // Wrong on purpose under a mutant: the effect keeps the evaluation the card

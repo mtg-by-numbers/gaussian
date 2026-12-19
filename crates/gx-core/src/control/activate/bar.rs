@@ -73,6 +73,21 @@ impl Bar {
         }
     }
 
+    /// The permanents in `set` (one bit a slot) barred as a payment's spent
+    /// sources: no mana ability gives one up, as its own source or as a
+    /// chosen cost (the first half of a [`Lost`] set, CR 601.2g, 601.2h).
+    pub(crate) fn spent(set: &[u32; SLOT_WORDS]) -> Self {
+        let mut lost = [0u32; 2 * SLOT_WORDS];
+        if let Some(first) = lost.get_mut(..SLOT_WORDS) {
+            first.copy_from_slice(set);
+        }
+        Self {
+            reserved: None,
+            outer_reserved: None,
+            lost: Some(lost),
+        }
+    }
+
     /// The slot an activation with `{T}` keeps for its own cost.
     pub const fn reserved(&self) -> Option<u16> {
         self.reserved

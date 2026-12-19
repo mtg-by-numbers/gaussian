@@ -297,13 +297,17 @@ fn counted(n: &Value) -> bool {
 /// top or the bottom in the looker's order (CR 401.4).
 fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64) -> Read {
     let whole = field(a, "objects");
-    let whole = if kind(whole) == Some("InZone") {
-        field(args(whole), "objects")
+    // The looked-at cards still in the library: the only ones the put-back
+    // orders (CR 401.4). A set of them in another zone is no put-back.
+    let (whole, in_library) = if kind(whole) == Some("InZone") {
+        let zone = field(args(whole), "zone").str() == Some("Library");
+        (field(args(whole), "objects"), zone)
     } else {
-        whole
+        (whole, true)
     };
     let end = field(a, "end").str();
-    let ok = is_you(field(a, "chooser"))
+    let ok = in_library
+        && is_you(field(a, "chooser"))
         && is_you(field(a, "library_owner"))
         && field(a, "order").str() == Some("Chosen")
         && kind(whole) == Some("Observed")

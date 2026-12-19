@@ -108,14 +108,22 @@ pub(crate) fn choose_priority(
 ) -> Result<Option<u64>, String> {
     choose_priority_with_prior(dec, a, stats, |_, _| None)
 }
-/// Multi-determinization priority search with an optional per-world external
-/// Q16 root policy logit callback (called after staging each determinization).
-pub fn choose_priority_with_prior(
+/// Multi-determinization priority search returning per-wire `(visits, q_sum_q16, det_wins)`
+/// aggregated across determinizations, with an optional per-world external Q16 root prior.
+///
+/// Scale of `q_sum_q16`: `gx_search::tree::Outcome::root_q[i]` is the searching seat's
+/// visit-weighted mean edge value in Q16 of `gx_search::sim::leaf::POT` (`65_536` = 1.0 pot
+/// share; in `[0, 65_536]` for standard leaves, and up to `65_536 + urgency` at `dt = 0`
+/// when `Config::urgency > 0` adds a terminal-win or elimination bonus; FPU reduction is
+/// never included). Each determinization contributes `root_q[i] * root_visits[i]` to
+/// `q_sum_q16` (or `(1, 0)` on a short/unvisited single-wire fallback), so the
+/// visit-weighted mean Q16 value across determinizations is `q_sum_q16 / (visits as i64)`.
+pub fn choose_priority_distribution_with_prior(
     dec: &mut SearchDecider,
     (sess, req, seed): (&ShadowSession, &Choose, u64),
     stats: &mut ShadowStats,
     mut root_prior: impl FnMut(&mut StagedState, &CandidateMap) -> Option<Vec<i32>>,
-) -> Result<Option<u64>, String> {
+) -> Result<BTreeMap<u64, (u64, i64, u32)>, String> {
     let cs = &req.decision.candidates;
     let kind = cs.first().map_or("", |c| c.semantic.kind.as_str());
     let mut tot: BTreeMap<u64, (u64, i64, u32)> = BTreeMap::new();
@@ -143,6 +151,17 @@ pub fn choose_priority_with_prior(
         }
         Ok(true)
     })?;
+    Ok(tot)
+}
+/// Multi-determinization priority search with an optional per-world external
+/// Q16 root policy logit callback (called after staging each determinization).
+pub fn choose_priority_with_prior(
+    dec: &mut SearchDecider,
+    a: (&ShadowSession, &Choose, u64),
+    stats: &mut ShadowStats,
+    root_prior: impl FnMut(&mut StagedState, &CandidateMap) -> Option<Vec<i32>>,
+) -> Result<Option<u64>, String> {
+    let tot = choose_priority_distribution_with_prior(dec, a, stats, root_prior)?;
     let key = |&(&w, &(v, q, m)): &(&u64, &(u64, i64, u32))| (v, q, m, Reverse(w));
     Ok(tot.iter().max_by_key(key).map(|(&w, _)| w))
 }

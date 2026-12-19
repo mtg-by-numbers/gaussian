@@ -233,6 +233,35 @@ fn a_total_or_graveyard_condition_compiles_to_its_leg() {
     }
 }
 
+/// "Activate only if this entered this turn or you control a basic land"
+/// (CR 602.5b) compiles to one `REQUIRES_CONTROL` count of one permanent whose
+/// filter holds the source atom and the entered-this-turn atom of the source's
+/// arm.
+#[test]
+fn a_union_with_the_source_compiles_to_one_count() {
+    use gx_ir::filter::{ObjRef, Supertype};
+    let cond = ActCond::Controls {
+        n: 1,
+        filter: Filter::AnyOf(vec![
+            Filter::AllOf(vec![
+                Filter::SameObject(ObjRef::Source),
+                Filter::EnteredThisTurn,
+            ]),
+            Filter::AllOf(vec![
+                Filter::Supertype(Supertype::Basic),
+                Filter::Type(CardType::Land),
+            ]),
+        ]),
+    };
+    let row = compile(&card(Some(cond)), &Subtypes::default()).expect("compiles");
+    let l = &row.abilities[0].legs;
+    assert_eq!(l.len(), 1);
+    assert_eq!((l[0].kind, l[0].n), (leg::REQUIRES_CONTROL, 1));
+    let f = &l[0].filter;
+    let has = |k: u8| f.atoms[..usize::from(f.atoms_n)].iter().any(|a| a.kind == k);
+    assert!(has(atom::SOURCE) && has(atom::ENTERED_THIS_TURN), "{f:?}");
+}
+
 /// Delirium (CR 602.5b, 205.2a) compiles to one graveyard leg with the
 /// type-count bit and the count, over every card.
 #[test]

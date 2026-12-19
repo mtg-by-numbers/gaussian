@@ -19,7 +19,10 @@ pub use prog::{
     build_facts, build_facts_with_cardlib, splitmix64,
 };
 pub use redeal::BeliefStageStats;
-pub use search::{BudgetStop, LeafMode, Prior, SearchConfig, SearchDecider, SearchStats};
+pub use search::{
+    BudgetStop, CandOrder, LeafMode, Prior, SearchConfig, SearchDecider, SearchStats,
+    parse_cand_order,
+};
 pub use stage::StagedState;
 
 use std::collections::BTreeMap;

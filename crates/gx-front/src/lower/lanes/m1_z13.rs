@@ -297,11 +297,12 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
         return Some(Err(shape("event subject beside a source test")));
     }
     let x2 = map_members(x, |k, v| if k == "body" { as_source(v) } else { v.clone() });
+    let since = crate::fields::mark();
     let lowered = {
         let _deferred = flow::defer_event_check();
         shared_triggered(&x2, ev)
     };
-    Some(lowered.and_then(|a| match a {
+    let lowered = lowered.and_then(|a| match a {
         Ability::Triggered { event, mut body } if evsubj::names_one_object(&event) => {
             if convert(&mut body.effects) != subject {
                 return Err(shape("event subject condition"));
@@ -310,5 +311,11 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
             Ok(Ability::Triggered { event, body })
         }
         _ => Err(shape("event subject outside a trigger")),
-    }))
+    });
+    // Every test the copy read as the source's is now the event subject's, so
+    // a member of `x` is read where the copy's lowering read its twin (#3536).
+    if lowered.is_ok() {
+        crate::fields::read_rewritten(since, x, &x2);
+    }
+    Some(lowered)
 }

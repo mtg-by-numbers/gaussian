@@ -101,6 +101,12 @@ pub fn ability(x: &Value) -> Option<Result<Ability, Refusal>> {
     } else if let Some(zone) = event.get("ZoneChange") {
         super::replace_dies::dies_exile_instead(zone, x)?
     } else if let Some(tokens) = event.get("Tokens") {
+        // Every token the engine makes is made by a spell's or an ability's
+        // effect (CR 111.1), so tokens "an effect would create" are every
+        // token created: `effect_only` either way names the same events.
+        if !matches!(field(tokens, "effect_only"), Value::Bool(_)) {
+            return None;
+        }
         tokens_times(tokens, x).or_else(|| super::token_may::repl(tokens, x))?
     } else {
         let player = event.get("Player")?;
