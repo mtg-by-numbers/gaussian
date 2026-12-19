@@ -546,6 +546,32 @@ fn self_to_library_shuffled_compiles() {
     }
 }
 
+/// `Repl::SelfDiscardedInstead` (CR 614.1a, 701.9a, 113.6) is one discard-only
+/// row of the source in any zone, redirecting to the battlefield, with an
+/// opponent as the source; another causer or destination refuses by name.
+#[test]
+fn discard_instead_is_a_discard_only_self_anywhere_row_with_an_opponent_source() {
+    let repl_of = |by, to| Repl::SelfDiscardedInstead { by, to };
+    let got = rows(repl_of(Relation::Opponent, Destination::BattlefieldYours));
+    let got: Vec<_> = got
+        .iter()
+        .map(|d| (d.zq, d.qualifier, d.affected, d.source, d.routine))
+        .collect();
+    assert_eq!(got, [(
+        1 << 7,
+        8,
+        gx_compile::replace::filter::SELF_ANYWHERE,
+        gx_compile::replace::filter::OPPONENT,
+        gx_compile::replace::routine::code(gx_compile::replace::routine::REDIRECT, 2)
+    )]);
+    for bad in [
+        repl_of(Relation::You, Destination::BattlefieldYours),
+        repl_of(Relation::Opponent, Destination::Exile),
+    ] {
+        assert_eq!(repl(bad), want("engine:discard instead shape"));
+    }
+}
+
 /// "If a source would deal damage to you, prevent `n` of that damage" is one
 /// `YOU` prevention row whose `PREVENT` routine carries `n` (CR 615.10); an
 /// amount of 0, another recipient, source or kind refuses by name.

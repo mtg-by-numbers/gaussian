@@ -1,0 +1,28 @@
+# The same card discarded by its owner's own spell goes into the graveyard:
+# only a discard an opponent causes is replaced (CR 701.9a, 614.1a).
+scenario a-real-card-you-discard-yourself-goes-to-the-graveyard
+cites 701.9a
+source cr-rule 701.9a
+seats 2
+format duel
+def "Card A" oracle 7bb1b48b-aa6b-4064-9355-c43b0f509388
+def "Card B" oracle 18ac2282-83af-4acc-b20b-6a95771da688
+
+[setup]
+card p1 hand "Card A" as @spell
+card p1 hand "Card B" as @big
+mana p1 {B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p1
+p1 pass
+p2 pass
+p1 choose @big
+
+[expect]
+count p1 graveyard 2
+count p1 battlefield 0

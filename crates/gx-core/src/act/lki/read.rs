@@ -81,6 +81,21 @@ pub(crate) fn resolving_group<G: EmitStore + ?Sized>(g: &mut G) -> Option<u16> {
 /// spell cast during resolution sits above it at `stack.first()`). Falls back
 /// to `stack.first()` only when no `Resolve` frame exists on the control stack.
 fn resolving_stack_slot<G: EmitStore + ?Sized>(g: &mut G) -> Option<usize> {
+    resolving_slot(g, true)
+}
+
+/// The controller of the object the innermost `Resolve` frame resolves: the
+/// player whose spell or ability is causing what happens now (CR 608.2,
+/// 701.9a). Unlike [`resolving_stack_slot`] it has no `stack.first()`
+/// fallback: with no `Resolve` frame there is no causing spell or ability (the
+/// cleanup discard, CR 514.1; a discard paid as a cost, CR 118.8), so `None`.
+pub(crate) fn resolving_controller<G: EmitStore + ?Sized>(g: &mut G) -> Option<u8> {
+    let si = resolving_slot(g, false)?;
+    g.regions().slots.get(si).map(|s| s.controller())
+}
+
+/// [`resolving_stack_slot`], with the `stack.first()` fallback when `fallback`.
+fn resolving_slot<G: EmitStore + ?Sized>(g: &mut G, fallback: bool) -> Option<usize> {
     let r = g.regions();
     let stack = zone::stack(r.n);
     let used = r.control.used as usize;
@@ -112,6 +127,9 @@ fn resolving_stack_slot<G: EmitStore + ?Sized>(g: &mut G) -> Option<usize> {
             }
             at = below as usize;
         }
+    }
+    if !fallback {
+        return None;
     }
     zone::segment(r.order, r.zones, r.index, stack)
         .first()
