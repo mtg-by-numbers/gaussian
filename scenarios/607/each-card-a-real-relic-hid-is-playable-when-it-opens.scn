@@ -1,0 +1,91 @@
+# A real legendary artifact (Oracle id 8110f15d) has two abilities: one shows its
+# controller their top card and hides that card in exile face down, linked to it;
+# the other gives them, until the turn ends, leave to play the hidden cards of
+# theirs. Two cards hidden on two turns are both linked to it (CR 607.2a):
+# neither is playable before the second ability resolves (CR 406.3), and each is
+# after (CR 305.1, 601.3, 406.3a).
+scenario each-card-a-real-relic-hid-is-playable-when-it-opens
+cites 607.2a 406.3 406.3a
+source cr-rule 607.2a
+seats 2
+format duel
+tag linked exile oracle
+def "Hush Relic" oracle 8110f15d-82db-4299-a959-09c22475daec
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Field Hound" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Plain Forest" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Hush Relic" as @relic
+card p1 battlefield "White Meadow" as @field
+card p1 battlefield "Green Wood" as @wood
+card p1 library "Field Hound" as @hound
+card p1 library "Filler Card"
+card p1 library "Plain Forest" as @plain
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 6
+turn p1 main1
+priority p1
+
+# Turn one: the top card is looked at and exiled face down, known to p1 alone.
+[actions]
+p1 activate @relic pay @field
+p1 choose done
+p1 pass
+p2 pass
+
+# Resolving, it shows p1 the top card to take.
+[expect]
+decision p1 choose
+offered choose @hound
+
+[actions]
+p1 choose @hound
+
+[expect]
+zone @hound exile
+face-down @hound
+hidden-from @hound p2
+not-castable-impulse @hound
+
+# Turn three: a second card is hidden; the first stays linked beside it.
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @relic pay @field
+p1 choose done
+p1 pass
+p2 pass
+p1 choose @plain
+
+[expect]
+zone @plain exile
+face-down @plain
+zone @hound exile
+not-castable-impulse @hound
+
+# Turn five: the second ability lets p1 play both hidden cards this turn.
+[actions]
+p1 pass-to p2 main1
+p2 pass-to p1 main1
+p1 activate @relic ability 1
+p1 pass
+p2 pass
+
+[expect]
+castable-impulse @hound
+playable @plain
+
+[actions]
+p1 activate @wood
+p1 activate @field
+p1 cast @hound as impulse
+p1 pass
+p2 pass
+p1 play @plain
+
+[expect]
+zone @hound battlefield
+zone @plain battlefield
+lands-played p1 1
