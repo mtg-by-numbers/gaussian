@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:crate_sources.bzl", "CRATE_SRC_FILES")
 load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 
 rust_library(
@@ -61,6 +62,8 @@ gx_tests(
         "watched_history": ["tests/combat_support/mod.rs"],
         "wear_off_skip": ["tests/step_end_support/mod.rs"],
     },
+    data = {"marks_registry": CRATE_SRC_FILES},
+    solo = ["marks_registry"],
     deps = [
         "//crates/gx-compile:gx_compile",
         "//crates/gx-front:gx_front",

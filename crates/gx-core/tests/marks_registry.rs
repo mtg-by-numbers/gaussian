@@ -404,20 +404,12 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// share one pool with nothing separating them).
 #[test]
 fn no_engine_id_is_written_outside_the_registry() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    if !crates.join("gx-core/Cargo.toml").is_file() {
-        // The Bazel sandbox holds no source tree: tools/gate.sh runs this test
-        // through Cargo, as it does for gx-alloc's install check.
-        assert!(
-            std::env::var_os("TEST_SRCDIR").is_some(),
-            "no source tree at {} outside Bazel",
-            crates.display()
-        );
-        eprintln!(
-            "marks_registry: Bazel sandbox, no source tree; the gate runs this through Cargo"
-        );
-        return;
-    }
+    // Cargo reads the tree; Bazel gets every crate's `src_files` as data
+    // (crates/gx-core/BUILD.bazel), found under its runfiles, so the scan runs in both.
+    let crates = match (std::env::var_os("TEST_SRCDIR"), std::env::var_os("TEST_WORKSPACE")) {
+        (Some(dir), Some(ws)) => Path::new(&dir).join(ws).join("crates"),
+        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
+    };
     let mut files = Vec::new();
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(&crates)
         .expect("crates dir")

@@ -37,3 +37,31 @@ CRATE_TEST_SOURCES = [
     "//crates/gx-view:test_sources",
     "//crates/gx-web:test_sources",
 ]
+
+# Each crate's `src_files` (`gx_tests`): `gx-core`'s `marks_registry` scan reads
+# every crate's sources as data, so it runs under Bazel with no Cargo step.
+CRATE_SRC_FILES = [
+    "//crates/gx-alloc:src_files",
+    "//crates/gx-bench:src_files",
+    "//crates/gx-blob:src_files",
+    "//crates/gx-client:src_files",
+    "//crates/gx-compile:src_files",
+    "//crates/gx-core:src_files",
+    "//crates/gx-encode:src_files",
+    "//crates/gx-front:src_files",
+    "//crates/gx-infer:src_files",
+    "//crates/gx-ir:src_files",
+    "//crates/gx-log:src_files",
+    "//crates/gx-oracle:src_files",
+    "//crates/gx-policy:src_files",
+    "//crates/gx-prog:src_files",
+    "//crates/gx-run:src_files",
+    "//crates/gx-scenario:src_files",
+    "//crates/gx-search:src_files",
+    "//crates/gx-server:src_files",
+    "//crates/gx-simd:src_files",
+    "//crates/gx-state:src_files",
+    "//crates/gx-train:src_files",
+    "//crates/gx-view:src_files",
+    "//crates/gx-web:src_files",
+]
