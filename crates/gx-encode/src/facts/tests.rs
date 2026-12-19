@@ -430,3 +430,86 @@ fn cardlib_parse_rejects_malformed_inputs() {
     bad_lane[10] = 128;
     assert!(CardLib::parse(&encode_gxcl(1, CARDLIB_DIM as u32, 1, &[(1, bad_lane)])).is_err());
 }
+
+#[test]
+fn get_by_key_and_card_vec_by_key_resolve_program_and_shared_cardlib() {
+    use std::sync::Arc;
+
+    let (mut v1, mut v2, mut v_ext) = ([0u8; CARDLIB_DIM], [0u8; CARDLIB_DIM], [0u8; CARDLIB_DIM]);
+    (v1[0], v2[5], v_ext[63]) = (17, 88, 123);
+    let bytes = encode_gxcl(
+        1,
+        CARDLIB_DIM as u32,
+        0xfeed_face,
+        &[(100, v1), (200, v2), (999, v_ext)],
+    );
+    let lib = Arc::new(CardLib::parse(&bytes).expect("valid GXCL"));
+
+    // Keys intentionally unsorted to exercise key_index sorting.
+    let f = CardFacts::build(&plain(), 3)
+        .with_keys(&[200, 100, 300])
+        .expect("keys")
+        .with_cardlib_shared(Arc::clone(&lib));
+    for (k, id) in [
+        (200, Some(1)),
+        (100, Some(2)),
+        (300, Some(3)),
+        (0, None),
+        (-5, None),
+        (999, None),
+    ] {
+        assert_eq!(f.card_id_by_key(k), id);
+    }
+    assert_eq!(f.get_by_key(200, 0), f.get(1, 0));
+    assert_eq!(f.get_by_key(100, 0), f.get(2, 0));
+    assert_eq!((f.get_by_key(100, 1), f.get_by_key(999, 0)), (None, None));
+    assert_eq!(f.card_vec_by_key(200), Some(&v2));
+    assert_eq!(f.card_vec_by_key(100), Some(&v1));
+    assert_eq!(f.card_vec_by_key(300), Some(&[0u8; CARDLIB_DIM]));
+    assert_eq!(f.card_vec_by_key(999), Some(&v_ext));
+    assert_eq!(f.card_vec_by_key(555), None);
+
+    let only_lib = CardFacts::from_cardlib(lib);
+    assert_eq!(
+        (only_lib.cardlib_hash(), only_lib.get_by_key(100, 0)),
+        (0xfeed_face, None)
+    );
+    assert_eq!(only_lib.card_vec_by_key(100), Some(&v1));
+    assert_eq!(only_lib.card_vec_by_key(999), Some(&v_ext));
+    assert_eq!(only_lib.card_vec_by_key(555), None);
+}
+
+#[test]
+fn with_keys_sparse_allows_zero_and_rejects_duplicates_and_negatives() {
+    use std::sync::Arc;
+    let base = CardFacts::build(&plain(), 4);
+    assert!(base.clone().with_keys(&[10, 20, 10, 40]).is_err());
+    assert!(base.clone().with_keys_sparse(&[10, -1, 0, 20]).is_err());
+    assert!(base.clone().with_keys_sparse(&[10, 0, 10, 0]).is_err());
+
+    let sparse = base.with_keys_sparse(&[200, 0, 100, 0]).expect("sparse");
+    assert!(sparse.has_keys());
+    assert_eq!([1, 2, 3, 4].map(|c| sparse.key(c)), [200, 0, 100, 0]);
+    assert_eq!(
+        [200, 100, 0].map(|k| sparse.card_id_by_key(k)),
+        [Some(1), Some(3), None]
+    );
+
+    let mut v = [0u8; CARDLIB_DIM];
+    v[0] = 77;
+    let lib = Arc::new(
+        CardLib::parse(&encode_gxcl(1, CARDLIB_DIM as u32, 0x1234, &[(100, v)])).expect("GXCL"),
+    );
+    let with_lib = sparse.with_cardlib_shared(lib);
+    assert_eq!(with_lib.cardlib_hash(), 0x1234);
+    assert_eq!(with_lib.card_vec(3), Some(&v));
+    assert_eq!(with_lib.card_vec(2), Some(&[0u8; CARDLIB_DIM]));
+
+    let stripped = with_lib.without_cardlib();
+    assert!(stripped.has_keys() && stripped.cardlib_hash() == 0);
+    assert_eq!(
+        (stripped.card_vec(3), stripped.card_vec_by_key(100)),
+        (None, None)
+    );
+    assert!(CardLib::load_file(std::path::Path::new("/nonexistent/cardlib.bin")).is_err());
+}
