@@ -96,6 +96,8 @@ pub const CAST_MAY: u16 = 2;
 /// `CAST`'s `b` bit: cast at most one of the set's candidates, its caster's
 /// choice when there are two or more (`gx_core::exec::cast_flag::ONE`; CR 608.2g, 608.2d).
 pub const CAST_ONE: u16 = 64;
+/// `CAST`'s `b` bit: any number, one pick list per cast (`gx_core::exec::cast_flag::ANY`; CR 107.1c).
+pub const CAST_ANY: u16 = 8;
 
 /// The registers an X pump's two numbers are loaded into just before its
 /// `ADD_EFFECT`, which copies them into the record (CR 611.2d): the last

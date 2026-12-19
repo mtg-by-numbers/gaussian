@@ -1,0 +1,74 @@
+# Four seats. A real artifact (Oracle id 775617cd-7264-4365-94c4-ffae4eb9ec8b)
+# has an ability costing {T} and fifty energy: its controller draws seven
+# cards, then may cast any number of spells from their hand without paying
+# their mana costs. Any number is one pick list with a done, asked again after
+# each cast, so the caster picks the order the spells are cast in (CR 608.2g,
+# 608.2d, 107.1c): a pick casts that card for no mana, the list comes back with
+# the cards left, and a done ends it with the rest still in hand.
+scenario a-real-free-cast-of-any-number-asks-again-after-each-cast
+cites 608.2g 107.1c
+source cr-rule 608.2g
+seats 4
+format commander
+tag oracle activate cast choice decision multiplayer energy
+def "Stand-in Conduit" oracle 775617cd-7264-4365-94c4-ffae4eb9ec8b
+def "Bramble Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stand-in Conduit" as @conduit
+card p1 hand "Bramble Cub" as @cub1
+card p1 hand "Bramble Cub" as @cub2
+card p1 hand "Bramble Cub" as @cub3
+energy p1 50
+card p1 library "Filler Card" x 10
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @conduit
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+energy p1 0
+decision p1 choose
+offered choose @cub1
+offered choose @cub2
+offered choose @cub3
+offered choose done
+
+[actions]
+p1 choose @cub2
+
+[expect]
+zone @cub2 stack
+decision p1 choose
+offered choose @cub1
+offered choose @cub3
+offered choose done
+not-offered choose @cub2
+
+[actions]
+p1 choose @cub1
+
+[expect]
+zone @cub1 stack
+decision p1 choose
+offered choose @cub3
+offered choose done
+
+# Both casts trigger the artifact's own cast ability, so the order of the two
+# triggers is asked next.
+[actions]
+p1 choose done
+
+[expect]
+zone @cub3 hand
+zone @cub1 stack
+zone @cub2 stack
+decision p1 trigger-order
