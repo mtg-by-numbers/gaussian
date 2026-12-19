@@ -24,7 +24,6 @@ fn id(row: usize) -> Result<u16, String> {
 
 /// The routine text of a `token` word, as `m` reads it.
 fn text(count: Option<u16>, card: u16, attached: bool, m: Mutation) -> String {
-    let card = if m == Mutation::FaceIgnored { 0 } else { card };
     let (who, pre) = if m == Mutation::UnderNextSeat {
         ("r3", "ADD r3, ctx.controller, #1\n")
     } else {

@@ -524,7 +524,7 @@ impl<'w> Exec<'w> {
                 let (from_ok, to, cause) = match op {
                     // CR 701.8a, 701.21a: only a permanent is destroyed or sacrificed.
                     Opcode::Destroy => (
-                        zn == zone::battlefield(n),
+                        zn == zone::battlefield(n) && !token_spared(g, si),
                         zone::graveyard(owner),
                         Cause::Destroy,
                     ),
@@ -733,4 +733,14 @@ pub const fn damage_unpreventable(src: u32, to: u32, n: u32) -> Event {
 /// amount is 0 (CR 107.1b).
 fn amount(x: u32) -> u32 {
     (x as i32).max(0) as u32
+}
+
+/// Engine point (CR 111.6): wrong, a destroy passes over a token, as if a
+/// token were not a permanent that effects on permanents affect.
+fn token_spared<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> bool {
+    gx_state::mutant::on("token-not-destroyed")
+        && g.regions()
+            .slots
+            .get(si)
+            .is_some_and(|s| s.status & zone::status::TOKEN != 0)
 }
