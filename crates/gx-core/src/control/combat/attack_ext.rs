@@ -19,3 +19,15 @@ pub(super) fn extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     let _ = (cx, u, seat);
     true
 }
+
+/// Engine points (CR 806.2b, 903.2): attack left (only the next seat is
+/// attacked); a range of influence of one (only the seats beside the attacker).
+#[inline(always)]
+pub(super) fn wrong_range(from: u8, s: u8, n: usize) -> bool {
+    let (from, s, n) = (usize::from(from), usize::from(s), n.max(1));
+    let left = (from + 1) % n == s;
+    (gx_state::mutant::on("ffa-attacks-left-only") && !left)
+        || (gx_state::mutant::on("commander-range-of-influence-one")
+            && !left
+            && (s + 1) % n != from)
+}

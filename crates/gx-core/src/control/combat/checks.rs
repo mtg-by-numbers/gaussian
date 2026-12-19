@@ -26,6 +26,7 @@ mod alone;
 mod attack_where;
 mod effect_block;
 mod effect_reqs;
+mod enlist;
 mod exert;
 mod extra;
 mod goaded;
