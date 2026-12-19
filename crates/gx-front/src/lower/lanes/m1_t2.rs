@@ -26,7 +26,10 @@
 //! [`ActCond::Opponent`] of the condition a trigger would read, for the forms
 //! the opponent leg asks of each opponent ([`opponent`]). Delirium, `N` or
 //! more card types among every card of the activator's graveyard, is
-//! [`ActCond::YardTypes`].
+//! [`ActCond::YardTypes`]. An `AnyOf` of conditions that each ask for one of
+//! the activator's permanents or test the source ("only if this land entered
+//! this turn or you control a basic land") is one [`ActCond::Controls`] of
+//! the union ([`any_of`]).
 //!
 //! The release writes the reduction in `limits.modifiers`: one
 //! `ActivationRule` with a `Cost` whose `condition` is null and whose `Reduce`
@@ -178,7 +181,7 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
     // The leg tests the source as its controller's permanent; another
     // player's activation (CR 602.2) would read the wrong controller.
     if any_player
-        && matches!(
+        && (names_source(cond.as_ref()) || matches!(
             cond,
             Some(
                 ActCond::SourceMatches(_)
@@ -189,7 +192,7 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
                     | ActCond::YardTypes(_)
                     | ActCond::Opponent(_)
             )
-        )
+        ))
     {
         return Err(shape("activation limits"));
     }
@@ -237,10 +240,51 @@ fn cond(c: &Value) -> Result<ActCond, Refusal> {
         Some("ObjectMatches") => source_matches(a),
         // "Activate only if an opponent ..." (CR 602.5b, 102.2).
         Some("ExistsPlayer") => opponent(c),
+        // "Activate only if this entered this turn or you control ..."
+        // (CR 602.5b).
+        Some("AnyOf") => any_of(a),
         _ => super::m1_s10::combat_window(c)
             .map(ActCond::CombatWindow)
             .ok_or_else(|| shape("activation limits")),
     }
+}
+
+/// "Activate only if A or B" (CR 602.5b): an `AnyOf` of two or more
+/// conditions, each lowering to "you control a permanent passing `f`"
+/// ([`ActCond::Controls`] with `n` 1) or "the source passes `f`"
+/// ([`ActCond::SourceMatches`] over the count's own leaves), is one count of
+/// at least one of the activator's permanents passing any arm's filter, a
+/// source arm narrowed to the source itself (`SameObject(Source)`). The count
+/// walks the permanents the source test reads (controlled by the activator,
+/// phased in), so the union holds exactly when one arm does, and the
+/// listing, the activation, the mana potential and automatic payment read it
+/// as every `REQUIRES_CONTROL` leg. Any other arm refuses.
+fn any_of(a: &Value) -> Result<ActCond, Refusal> {
+    let refuse = || shape("activation limits");
+    let arms = a.arr().filter(|v| v.len() >= 2).ok_or_else(refuse)?;
+    let mut union = Vec::with_capacity(arms.len());
+    for arm in arms {
+        union.push(match cond(arm)? {
+            ActCond::Controls { n: 1, filter } => filter,
+            ActCond::SourceMatches(f) => {
+                only_testable(&f, |_| false)?;
+                Filter::AllOf(vec![Filter::SameObject(ObjRef::Source), f])
+            }
+            _ => return Err(refuse()),
+        });
+    }
+    Ok(ActCond::Controls {
+        n: 1,
+        filter: Filter::AnyOf(union),
+    })
+}
+
+/// Whether `c` is an [`any_of`] union with a source arm.
+fn names_source(c: Option<&ActCond>) -> bool {
+    let source = |f: &Filter| {
+        matches!(f, Filter::AllOf(v) if v.first() == Some(&Filter::SameObject(ObjRef::Source)))
+    };
+    matches!(c, Some(ActCond::Controls { filter: Filter::AnyOf(v), .. }) if v.iter().any(source))
 }
 
 /// "Activate only if an opponent ..." (CR 602.5b, 102.2): an `ExistsPlayer`

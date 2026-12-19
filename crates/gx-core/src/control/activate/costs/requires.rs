@@ -53,7 +53,10 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let need = l.n.max(1);
     let mut have = 0u16;
-    super::each_unordered(cx, l, (seat, slot, false, None, None), |_| {
+    // Engine point: the source is never counted, as if the filter said
+    // "another", so a test of the source itself never holds.
+    let no_me = gx_state::mutant::on("act-control-skips-source");
+    super::each_unordered(cx, l, (seat, slot, no_me, None, None), |_| {
         have += 1;
         have < need
     });
