@@ -369,7 +369,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CoupledFilterTapOnly,
         &["605.3a", "601.2g"],
-        &["paid-and-repeatable-mana-filters-pay-a-cast"],
+        &[
+            "paid-and-repeatable-mana-filters-pay-a-cast",
+            "a-paid-source-of-three-colours-pays-a-cast-net-of-its-cost",
+        ],
     ),
     (
         M::CoupledFilterFirstColourOnly,

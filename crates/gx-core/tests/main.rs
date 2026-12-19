@@ -117,6 +117,7 @@ files! {
     copy_manifest_dead_reg = "copy_manifest_dead_reg.rs",
     copy_stack = "copy_stack.rs",
     copy_value = "copy_value.rs",
+    costed_source_fed = "costed_source_fed.rs",
     cost_exile_link = "cost_exile_link.rs",
     counted_filter_autopay = "counted_filter_autopay.rs",
     counter_ability = "counter_ability.rs",
