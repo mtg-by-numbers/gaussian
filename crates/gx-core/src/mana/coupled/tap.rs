@@ -104,7 +104,7 @@ impl Coupled {
         self.push_for(
             (cost, half),
             words,
-            (free, k),
+            ([free, 0], k),
             u128::from(pays) << 64 | u128::from(uses),
         )
     }

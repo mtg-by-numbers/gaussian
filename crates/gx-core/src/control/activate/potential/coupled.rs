@@ -30,7 +30,7 @@ use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, counted_yield, free, has_branch,
     is_flow_op, life_cost, lost_ab, steady_count, try_ready, walk, yield_chosen,
 };
-use crate::mana::coupled::{BUNDLE_PAIR, INDEPENDENT, REPEAT, bundle_pair, flex_word, half_word};
+use crate::mana::coupled::{INDEPENDENT, REPEAT, bundle_pair, flex_word, half_word};
 use crate::mana::{COUPLED_WORDS, Supply};
 
 /// Whether `ab` has the coupled shape: a mana ability with a mana cost,
@@ -119,7 +119,7 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     (skip, lost): (S, Option<&super::super::bar::Lost>),
     seen: [u16; 2],
-    (life, sacked): (&mut LifeBudget, Option<[u32; super::super::SLOT_WORDS]>),
+    (life, sacked): (&mut LifeBudget, Option<super::legs::Sacked>),
     s: &mut Supply,
 ) -> Result<(), StepError> {
     let (lo, hi) = (!seen[0], seen[1]);
@@ -129,7 +129,10 @@ pub(super) fn fill<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             return Ok(true);
         }
         // A permanent a leg of the walk sacrificed cannot sacrifice itself too (CR 118.3).
-        let gone = sacked.is_some_and(|m| m.skipped(slot));
+        let gone = match sacked {
+            Some(m) if m.gone.skipped(slot) => Some(m.by(slot).map_or(Ok(0), |t| rep_word(cx, t))?),
+            _ => None,
+        };
         read_slot(cx, seat, (slot, want, gone), (lost, None), (life, &mut *s))?;
         Ok(true)
     })
@@ -139,7 +142,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
-    (frees, mut cmask, gone): (u64, u64, bool),
+    (frees, mut cmask, gone): (u64, u64, Option<u32>),
     (tap, life, s): (Option<u32>, &mut LifeBudget, &mut Supply),
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
@@ -153,7 +156,8 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         };
         let src = (chosen, snow);
-        let Some(words) = live_yield(cx, (seat, slot), src, &ab0, (&mut cmask, gone)) else {
+        let Some((words, taken)) = live_yield(cx, (seat, slot), src, &ab0, (&mut cmask, gone))
+        else {
             continue;
         };
         let self_sac = costs::removes_self(&ab0);
@@ -193,7 +197,10 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         life.charge(u32::from(cap).saturating_mul(lc));
         let pays = cost_classes(cx, slot)?;
-        if !s.coupled.push_for((ab0.cost, half), words, (fw, cap), pays) {
+        if !s
+            .coupled
+            .push_for((ab0.cost, half), words, ([fw, taken], cap), pays)
+        {
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
         (used_tap, used_sac) = (used_tap | ab0.tap, used_sac | self_sac);
@@ -210,7 +217,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn read_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (slot, mut want, gone): (u16, u64, bool),
+    (slot, mut want, gone): (u16, u64, Option<u32>),
     (lost, tap): (Option<&super::super::bar::Lost>, Option<u32>),
     (life, s): (&mut LifeBudget, &mut Supply),
 ) -> Result<(), StepError> {
@@ -268,7 +275,7 @@ pub(crate) fn tap_exclusive<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     read_slot(
         cx,
         seat,
-        (slot, want, false),
+        (slot, want, None),
         (None, Some(tap)),
         (&mut LifeBudget::new(0), &mut mine),
     )?;
@@ -675,25 +682,89 @@ fn one_bundle(ab: &Ability<'_>, src: (u16, bool)) -> Option<[u32; COUPLED_WORDS]
     Some(bundle_pair(rest?, v, v))
 }
 
-/// [`group_yield`], or `None` for a source a leg of the walk sacrificed
-/// (`gone`) whose yield needs it to sacrifice itself (CR 118.3). Only a bundle
-/// of many ([`one_bundle`]) for now: the walk picks its sacrifices first, and
-/// the older entries keep their count.
+/// [`group_yield`] and the word its activation forfeits besides its own. A
+/// source a leg of the walk sacrificed (`gone`: that leg's word, 0 unknown)
+/// whose yield needs it to sacrifice itself feeds the leg or makes its own
+/// mana, never both (CR 118.3): it forfeits the leg's word ([`rep_word`]), and
+/// is left out (`None`) when that word is unknown. A leg that had another
+/// permanent to sacrifice took that one (`legs::spared`).
 fn live_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: (u8, u16),
     src: (u16, bool),
     ab0: &Ability<'_>,
-    (cmask, gone): (&mut u64, bool),
-) -> Option<[u32; COUPLED_WORDS]> {
+    (cmask, gone): (&mut u64, Option<u32>),
+) -> Option<([u32; COUPLED_WORDS], u32)> {
     let ws = group_yield(cx, at, src, ab0, cmask)?;
-    let away = gone && costs::removes_self(ab0) && is_one_bundle(ws);
-    (!away || gx_state::mutant::on("coupled-sacked-source-adds")).then_some(ws)
+    match gone {
+        _ if gx_state::mutant::on("coupled-sacked-source-adds") => Some((ws, 0)),
+        Some(w) if costs::removes_self(ab0) => (w != 0).then_some((ws, w)),
+        _ => Some((ws, 0)),
+    }
 }
 
-/// Whether `ws` is a [`one_bundle`] yield: a bundle pair of one bundle twice.
-fn is_one_bundle(ws: [u32; COUPLED_WORDS]) -> bool {
-    ws[0] & BUNDLE_PAIR != 0 && (ws[0] ^ ws[1]) & 0x00ff_ffff == 0
+/// The one constant word the single mana ability of `taker` that sacrifices
+/// another permanent adds (CR 605.1a), which [`live_yield`] forfeits; 0 when
+/// it has more such abilities or another yield.
+#[cold]
+fn rep_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    taker: u16,
+) -> Result<u32, StepError> {
+    if gx_state::mutant::on("sacked-coupled-source-skipped") {
+        return Ok(0);
+    }
+    let (prog, mut want) = (
+        cx.env.derive.prog,
+        super::super::walk::mana_mask(cx, taker)?,
+    );
+    let src = (
+        chosen_ty(cx, taker),
+        crate::mana::slot_is_snow(&*cx.d, taker),
+    );
+    let mut out = None;
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let Some(ab) = ability_of(cx.g, &*cx.d, prog, taker, i) else {
+            continue;
+        };
+        if ab.mana
+            && ab
+                .costs
+                .iter()
+                .any(|l| [leg::SACRIFICE, leg::SACRIFICE_OTHER].contains(&l.kind))
+        {
+            let w = match const_words(&ab, src) {
+                Some([w, 0]) => w,
+                _ => 0,
+            };
+            out = if out.is_none() { Some(w) } else { Some(0) };
+        }
+    }
+    Ok(out.unwrap_or(0))
+}
+
+/// Which mana ability of `slot` sacrifices it (CR 118.3): `Some(1)` for a
+/// cost-free one ([`free`]), else `Some(0)` for a coupled one ([`shaped`]),
+/// `None` for neither. A leg that sacrifices another permanent takes such a
+/// source last (`legs::spared`).
+pub(super) fn sacs_itself<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> Result<Option<usize>, StepError> {
+    let (prog, mut want) = (cx.env.derive.prog, super::super::walk::mana_mask(cx, slot)?);
+    let mut out = None;
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        match ability_of(cx.g, &*cx.d, prog, slot, i) {
+            Some(ab) if ab.mana && costs::removes_self(&ab) && free(&ab) => return Ok(Some(1)),
+            Some(ab) if shaped(&ab) && costs::removes_self(&ab) => out = Some(0),
+            _ => {}
+        }
+    }
+    Ok(out)
 }
 
 /// Up to [`COUPLED_WORDS`] unbranched constant `ADD_MANA` words of `ab`

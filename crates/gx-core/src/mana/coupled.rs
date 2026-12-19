@@ -67,7 +67,9 @@ pub struct Coupled {
     pub free: [u32; COUPLED],
     /// Each entry's second forfeited word: the units of the permanent its
     /// ability's cost taps, counted as that permanent's own mana and taken
-    /// out with it (CR 601.2h, 118.10; [`Coupled::push_pair`]); 0 for none.
+    /// out with it (CR 601.2h, 118.10; [`Coupled::push_pair`]), or what the
+    /// ability whose cost sacrificed a source that sacrifices itself added
+    /// (CR 118.3: the source feeds that cost or its own); 0 for none.
     /// A cell word of one or more units, or a [`flex_word`] of one unit.
     pub helper: [u32; COUPLED],
     /// Identical sources in each entry.
@@ -216,20 +218,21 @@ impl Coupled {
         free: u32,
         count: u8,
     ) -> bool {
-        self.push_for(ch, words, (free, count), 0)
+        self.push_for(ch, words, ([free, 0], count), 0)
     }
 
     /// [`push_entry`](Self::push_entry) for a source that admits the classes
     /// `pays` (a source's `admit` mask) as an ability; entries merge only
-    /// when the classes it keeps are equal too.
+    /// when the classes it keeps are equal too. `forfeits` is its free word
+    /// and its [`Self::helper`] word (0: none).
     pub fn push_for(
         &mut self,
         ch: (Pips, u8),
         words: [u32; COUPLED_WORDS],
-        (free, count): (u32, u8),
+        (forfeits, count): ([u32; 2], u8),
         pays: u128,
     ) -> bool {
-        self.push_at(ch, words, ([free, 0], count), pays)
+        self.push_at(ch, words, (forfeits, count), pays)
     }
 
     /// Adds one source whose `{T}` adds its cost-free word `free` (0: none) or,
