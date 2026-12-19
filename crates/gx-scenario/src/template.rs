@@ -4,6 +4,7 @@
 //! Nothing here is tracked and nothing feeds the ledger: a case is text, judged once on a
 //! fresh real engine, and written out as an ordinary `.scn` only when it fails.
 
+pub mod assign;
 pub mod block;
 pub mod expand;
 pub mod face;
@@ -223,6 +224,11 @@ pub const SPECS: &[Spec] = &[
             Mutation::ColourAddReplaces,
             Mutation::LoseAllDropped,
         ],
+    },
+    Spec {
+        name: "damage-assign",
+        expand: assign::expand_damage_assign,
+        wrong: &[Mutation::DamageAutoDivided, Mutation::DamageDestroysAtOnce],
     },
     Spec {
         name: "pick-bounds",
