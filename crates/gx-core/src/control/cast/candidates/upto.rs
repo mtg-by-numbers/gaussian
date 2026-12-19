@@ -152,7 +152,7 @@ pub(crate) fn empty_asked() -> bool {
 /// 115.1): an "up to" target with nothing left to choose, which poses no
 /// decision. The cast goes on as if `DONE` were chosen, as a trigger's
 /// target stage goes past such a target (`trigger::targets`). One listing,
-/// kept to two codes.
+/// stopped at its second code (the first real answer after `DONE`).
 pub(crate) fn only_done(
     list: impl FnOnce(&mut crate::legal::Sink) -> Result<(), crate::control::StepError>,
 ) -> Result<bool, crate::control::StepError> {
@@ -161,7 +161,7 @@ pub(crate) fn only_done(
     }
     let mut buf = [0u32; 2];
     let n = {
-        let mut sink = crate::legal::Sink::all(&mut buf);
+        let mut sink = crate::legal::Sink::head(&mut buf);
         list(&mut sink)?;
         sink.count()
     };

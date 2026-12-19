@@ -529,8 +529,12 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         return Ok(Flow::Continue);
     }
     // CR 601.2c: an "up to" target with nothing left to choose is not asked;
-    // it and the rest of its word stay unchosen, as `DONE` leaves them.
-    if upto::only_done(|sink| super::enumerate(cx, f, super::DecisionKind::Choose, sink))? {
+    // it and the rest of its word stay unchosen, as `DONE` leaves them. Only
+    // an "up to" place lists that `DONE` (a copy keeping its target by `DONE`
+    // alone went on above), so a required target is asked without a listing.
+    let up_to = next >= spell.targets.len() || upto::optional(upto::mask_of(cx, o.slot), next);
+    if up_to && upto::only_done(|sink| super::enumerate(cx, f, super::DecisionKind::Choose, sink))?
+    {
         resume_done(cx, f)?;
         return Ok(Flow::Continue);
     }
