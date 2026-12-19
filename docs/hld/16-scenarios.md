@@ -932,7 +932,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
   under it at an `[expect]` fact, on cases that play real cards.
 
 <details>
-<summary>Templates, 11 rows</summary>
+<summary>Templates, 12 rows</summary>
 
 | Template | CR | Cards | Facts | Wrong engine |
 |---|---|---|---|---|
@@ -947,6 +947,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 | `borrowed-permanent` | 701.21a, 109.5, 603.3a | creatures with Blitz, a self-sacrifice activation or a dies trigger, owned by one seat and controlled by another | owner's graveyard on sacrifice, controller's life or hand change, stolen Blitz creature stays | `SacrificeCostToController`, `BlitzSacksStolen`, `StolenTriggerForOwner` |
 | `that-player` | 603.2 | permanents with a step, cast or zone-change trigger acting on `"that player"` | triggering seat's life or hand changes, the other three seats untouched | `EventSubjectPlayerUnfilled` |
 | `repl-order` | 616.1, 616.1e, 616.1f, 614.5 | none: damage by a spell with 2 or 3 of multiply 2, add 1 and 2, prevent 1 and 2; life gain or life loss with 2 or 3 of multiply 2 and 3, add 1 and 2 (no prevent) | `decision` for the affected seat before each pick, then `life` of every seat | `ReplaceChoiceIgnored`, `DeciderIsActive`, `PreventAmountWhole` |
+| `layer-order` | 613.1, 613.4b, 613.4c, 613.4d, 613.7 | none: a green 2/2 artifact creature with vigilance under 2 to 4 of a static set 1/3, a spell's set 5/1, a static +2/+1, two +1/+1 counters, a static switch, a static add-enchantment, a spell's set-creature, a spell's flying, a static lose-all, a static set-red and a spell's add-blue, in an arrival order | `power`, `toughness`, three `has-type` / `not-type`, two `has-keyword` / `not-keyword`, `colour` | `SetPtLate`, `SwitchEarly`, `StaticSizeIgnored`, `PumpToughnessDropped`, `PlusCountersUnread`, `EffectsFirst`, `EffectsLast`, `SetStaticFirst`, `TypeAddDropped`, `TypeSetAdds`, `ColourAddReplaces`, `LoseAllDropped` |
 
 </details>
 
@@ -961,6 +962,13 @@ the fold against values worked by hand. A family has no card classes to bound it
 binds by sampling: `repl-order` takes every pick order of every two-effect group and the three-effect
 groups whose FNV-1a key hash is 2 mod 3, 480 cases. A wrong engine may make a case ask a pick the case
 does not expect; that case is a misfit, and the test needs one case that fails at an `[expect]` fact.
+
+`layer-order` gets its facts from a reference evaluator written from CR 613: layers 4, 5 and 6, then
+sublayers 7b, 7c and 7d, and within one the effects by timestamp, which is the arrival order (a static
+when its source enters, a spell's effect when it resolves, CR 613.7a and 613.7b); no effect of the family
+depends on another (613.8 is not modelled), and no order leaves the creature with toughness below 1. It
+takes every case of two effects, every case of the power and toughness effects alone, and of the rest
+the cases whose name's FNV-1a hash is 0 mod 64: 429 cases.
 
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
