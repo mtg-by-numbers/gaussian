@@ -378,7 +378,12 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   source charges its highest counted `leg::LIFE` sum; `SlotPot` marks itself
   overflowed, `keeps_payable` subtracts the tested ability's life cost, and
   automatic payment uses fixed-life sources after free ones and before
-  self-sacrificing ones).
+  self-sacrificing ones). The walk charges life in the order it meets the
+  sources, so when one got less life than it could use (`Met::life_short`)
+  and the supply does not pay a total, the listing walks again for that total
+  alone (`potential::pays_for_life`): a life-cost ability whose one unit pays
+  none of the total's pips under its `admit` is left out, and its life kept
+  for the others (CR 119.4, 601.2g, 106.6).
 - **Payment agrees with the listing.** The window lists a sacrificing
   mana ability, and automatic payment activates one, only when the pool,
   what that ability adds and every other source's potential still pay the

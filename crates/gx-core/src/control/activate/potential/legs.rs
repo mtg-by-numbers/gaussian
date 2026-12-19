@@ -207,7 +207,7 @@ impl<'a> Budget<'a> {
     ) -> Result<bool, StepError> {
         Ok((!ab.tap || self.can_tap_self(who.1))
             && (!self_sac || self.can_self_sac(who.1))
-            && self.life.fits(cx, who.0, life)
+            && (life == 0 || (self.life.counts(cx, who.0, ab) && self.life.fits(cx, who.0, life)))
             && self.energy.fits(cx, who.0, energy)
             && (!pooled || self.claim_or_starve(cx, who, (ab, lost))?))
     }
@@ -492,10 +492,13 @@ fn take_same<D: Buffer + ?Sized>(
     same
 }
 
+/// How many activations of `ab` the walk counts, and its life cost; `one`
+/// when `ab` is its source's only ability of those costs (so its one unit is
+/// all it adds, [`LifeBudget::counts`]).
 fn pool_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    ab: &Ability<'_>,
+    (ab, one): (&Ability<'_>, bool),
     life: &mut LifeBudget,
 ) -> (u16, u32) {
     let lim = if costs::removes_self(ab) || ab.costs.iter().any(|l| is_per_ab_leg(l.kind)) {
@@ -506,11 +509,15 @@ fn pool_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let lc = life_cost(ab);
     let cap = match lc {
         0 => lim,
+        _ if one && !life.counts(cx, seat, ab) => 0,
         // As many payments as the life left covers (CR 119.4), at most as
         // many as a coupled source repeats: no total asks for more.
-        c if life.fits(cx, seat, c) => u16::try_from(life.rem() / c)
-            .unwrap_or(lim)
-            .min(lim.min(u16::from(crate::mana::coupled::REPEAT - 1))),
+        c if life.fits(cx, seat, c) => {
+            life.got(c, life.rem() / c);
+            u16::try_from(life.rem() / c)
+                .unwrap_or(lim)
+                .min(lim.min(u16::from(crate::mana::coupled::REPEAT - 1)))
+        }
         _ => 0,
     };
     (cap, lc)
@@ -554,7 +561,7 @@ pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
                 alt.note(cx, seat, Some(slot), &ab, src);
             }
         }
-        let (mut cap, lc) = pool_cap(cx, seat, &ab0, &mut budget.life);
+        let (mut cap, lc) = pool_cap(cx, seat, (&ab0, n == 1), &mut budget.life);
         let (ctr_cap, per) = costs::remove_reps(cx, slot, &ab0, spent);
         cap = cap.min(ctr_cap);
         let who = (seat, slot);

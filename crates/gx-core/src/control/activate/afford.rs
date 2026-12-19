@@ -330,8 +330,11 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         return Ok(mana::pays(&s, &t, admit));
     }
     // Nothing barred: an exact `pot` already answered above, a built-short one
-    // answers now.
-    Ok(af.exact || mana::pays(pot, &t, admit))
+    // answers now, or a walk for this payment when its life went to other mana.
+    let short = met.life_short;
+    Ok(af.exact
+        || mana::pays(pot, &t, admit)
+        || (short && super::pays_for_life(cx, seat, &t, admit)?))
 }
 
 /// Whether `ab`'s mana total is lowered by the permanents its activator

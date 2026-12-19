@@ -290,10 +290,7 @@ const BOARDS: u64 = 48;
 /// kind, the action's card by Oracle id, issue). The fix of an issue deletes its lines.
 #[rustfmt::skip]
 const KNOWN: &[(u64, &str, &str, u32)] = &[
-    (4, "UNDER", "78b2b68d-6e27-49f3-8373-6e19faf6f679", 6243),
-    (4, "UNDER", "00173df7-a584-410c-af1d-ada9c791056a", 6243),
     (26, "UNDER", "09537e9f-6c8e-4849-9d35-d4f3950a64d7", 6245),
-    (48, "UNDER", "00cfbea0-e862-468b-90d5-7478eb9847c0", 6243),
 ];
 
 /// One payment model for listing and paying (#6239; CR 117.1a, 601.2f to 601.2h, 602.2b, 605.3a):

@@ -19,6 +19,11 @@ pub(crate) struct Met {
     /// Whether a source was changed for another (`convert`), which reads
     /// sources the walk did not name.
     starved: bool,
+    /// Whether some life-cost mana ability got less than its life covers
+    /// because another took the life first (CR 119.4): a payment the supply
+    /// does not cover may be covered by a walk for that payment alone
+    /// ([`super::pays_for_life`]).
+    pub(crate) life_short: bool,
 }
 impl Met {
     /// Nothing walked yet. No constant: a constant's unused set would be copied.
@@ -28,12 +33,13 @@ impl Met {
             seen: None,
             triggers: true,
             starved: true,
+            life_short: false,
         }
     }
     /// Notes a walk over sources with no cost leg at all.
     #[inline]
     pub(crate) fn note_plain(&mut self) {
-        (self.triggers, self.starved) = (false, false);
+        (self.triggers, self.starved, self.life_short) = (false, false, false);
         self.seen = None;
     }
     /// Notes what the walk with `budget` met. In place: the set is copied only
@@ -46,6 +52,7 @@ impl Met {
     ) {
         let Some(m) = met else { return };
         (m.triggers, m.starved) = (triggers.is_some(), budget.starved());
+        m.life_short = budget.life.short;
         m.seen = budget.seen();
         // What the trigger walk's own legs looked at is read too.
         if let Some(Some(b)) = triggers {

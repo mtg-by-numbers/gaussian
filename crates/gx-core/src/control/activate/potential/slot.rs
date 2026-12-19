@@ -4,7 +4,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
-use gx_prog::spell::Ability;
+use gx_prog::spell::{Ability, GENERIC, Pips, SNOW};
 use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -38,6 +38,13 @@ pub(super) struct LifeBudget {
     spent: u32,
     init: Option<(u32, u32)>,
     pub(super) touched: bool,
+    /// Some ability got less than the life it could pay for, because another
+    /// took it first: the walk's supply depends on its order (#6243).
+    pub(super) short: bool,
+    /// The one payment a walk counts for, its total and `admit` mask: a
+    /// life-cost ability whose one unit pays none of it keeps its life for
+    /// the others ([`pays_some`]).
+    pub(super) only: Option<(Pips, u128)>,
 }
 
 impl LifeBudget {
@@ -47,7 +54,24 @@ impl LifeBudget {
             spent,
             init: None,
             touched: false,
+            short: false,
+            only: None,
         }
+    }
+
+    /// Whether the life-cost ability `ab` is counted: always in a walk for
+    /// every payment; in one for [`only`](Self::only) a payment, unless the one
+    /// unit it adds pays no pip of that total under its `admit` (CR 106.6,
+    /// 119.4, 601.2g: life spent on mana that cannot pay the spell is life the
+    /// sources whose mana can are left without).
+    #[inline]
+    pub(super) fn counts<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        ab: &Ability<'_>,
+    ) -> bool {
+        self.only.is_none_or(|only| pays_some(cx, seat, ab, only))
     }
 
     #[inline]
@@ -79,9 +103,19 @@ impl LifeBudget {
             return true;
         }
         if cost <= initial {
+            self.short = true;
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
         false
+    }
+
+    /// Notes that an ability of life cost `cost` was given `got` payments of
+    /// the ones the life it found when the walk began covers.
+    #[inline]
+    pub(super) fn got(&mut self, cost: u32, got: u32) {
+        if let Some((initial, _)) = self.init {
+            self.short |= cost > 0 && got < initial / cost;
+        }
     }
 
     #[inline]
@@ -95,6 +129,30 @@ impl LifeBudget {
     pub(super) fn rem(&self) -> u32 {
         self.init.map_or(0, |(_, r)| r)
     }
+}
+
+/// Whether the one unit `ab` adds pays some pip of `t` under `admit`: its
+/// class is admitted, and its type is one `t` asks for or it may pay generic
+/// (CR 106.6, 107.4, 601.2g). True when `ab` adds no one unit of a known type,
+/// or `t` asks for snow mana: then it is counted as before.
+fn pays_some<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    ab: &Ability<'_>,
+    (t, admit): (Pips, u128),
+) -> bool {
+    let wants = |i: usize| t.get(i).is_some_and(|&n| n != 0);
+    if wants(SNOW) {
+        return true;
+    }
+    let Some(k) = super::one_unit(cx, ab, seat, false) else {
+        return true;
+    };
+    // Engine point (CR 119.4, 601.2g): wrong, life goes to mana that cannot pay.
+    gx_state::mutant::on("life-spent-on-mana-that-cannot-pay")
+        || (mana::admits(admit, k)
+            && (wants(usize::from(unit::ty(k)))
+                || (wants(GENERIC) && unit::attr(k) & unit::GENERIC != 0)))
 }
 
 /// The card and face whose abilities the permanent in `slot` has (as

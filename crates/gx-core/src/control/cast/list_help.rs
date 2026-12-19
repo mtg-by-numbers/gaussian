@@ -487,7 +487,7 @@ pub(super) fn pays_plain<
 ) -> Result<bool, StepError> {
     let admit = super::super::admit::listing_spell(cx, (card, face), None);
     let t = super::locked_total(spell, red);
-    let ok = memo.pays(&t, admit)
+    let ok = memo.pays_at(cx, seat, &t, admit)?
         || (cx.env.has_casting
             && convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?);
     memo.paid = Some((card, face, ok));

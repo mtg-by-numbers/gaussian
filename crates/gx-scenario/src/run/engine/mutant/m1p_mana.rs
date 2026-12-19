@@ -206,6 +206,12 @@ group! {
     /// Engine point `tap-then-sac-counted-once` in
     /// `gx-core::control::activate::potential::slot`.
     TapThenSacCountedOnce,
+    /// A walk for one payment spends the life of a life-cost mana ability
+    /// whose mana cannot pay it, so a cast paid by another life ability is not
+    /// listed (wrong, CR 119.4, 601.2g). Engine point
+    /// `life-spent-on-mana-that-cannot-pay` in
+    /// `gx-core::control::activate::potential::slot`.
+    LifeSpentOnManaThatCannotPay,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -310,6 +316,10 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::LifeManaCountsOnce, "life-mana-counts-once"),
     (M::TapThenSacCountedOnce, "tap-then-sac-counted-once"),
+    (
+        M::LifeSpentOnManaThatCannotPay,
+        "life-spent-on-mana-that-cannot-pay",
+    ),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -592,6 +602,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3a", "701.21a"],
         &["a-source-tapped-for-mana-can-then-be-sacrificed-for-more"],
     ),
+    (
+        M::LifeSpentOnManaThatCannotPay,
+        &["119.4", "601.2g"],
+        &["life-is-not-spent-on-mana-the-cast-cannot-take"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -747,6 +762,10 @@ pub const HOMES: &[(M, &str)] = &[
         M::TapThenSacCountedOnce,
         "gx-core::control::activate::potential::slot",
     ),
+    (
+        M::LifeSpentOnManaThatCannotPay,
+        "gx-core::control::activate::potential::slot",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -800,7 +819,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::AnyZoneFlagIgnored
         | M::MoveSelfManaPotentialIgnored
         | M::LifeManaCountsOnce
-        | M::TapThenSacCountedOnce => None,
+        | M::TapThenSacCountedOnce
+        | M::LifeSpentOnManaThatCannotPay => None,
     }
 }
 
