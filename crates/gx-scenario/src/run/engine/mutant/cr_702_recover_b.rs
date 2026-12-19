@@ -35,6 +35,9 @@ group! {
     /// A trampler whose blockers are all gone assigns nothing to the player
     /// (CR 702.19d).
     TrampleNoBlockerAssignsNone,
+    /// A trampler's blocker counts only the damage marked on it toward lethal,
+    /// not what other attackers assign it in the same step (CR 702.19b).
+    TrampleLethalMarkedOnly,
     /// Protection stops a spell with the quality from targeting but not an
     /// ability from a source with it (CR 702.16b).
     ProtectionSpellsOnly,
@@ -69,6 +72,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::FearArtifactOnly, "fear-artifact-only"),
     (M::FlashNeedsEmptyStack, "flash-needs-empty-stack"),
     (M::TrampleNoBlockerAssignsNone, "trample-no-blocker-assigns-none"),
+    (M::TrampleLethalMarkedOnly, "trample-lethal-marked-only"),
     (M::ProtectionSpellsOnly, "protection-spells-only"),
     (M::ProtectionLetsAurasStay, "protection-lets-auras-stay"),
     (M::ProtectionPreventsItsOwnDamage, "protection-prevents-its-own-damage"),
@@ -140,6 +144,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["trample-with-no-blocker-left-assigns-all-to-the-player"],
     ),
     (
+        M::TrampleLethalMarkedOnly,
+        &["702.19b"],
+        &[
+            "a-trampler-counts-an-earlier-attackers-damage-to-their-shared-blocker",
+            "a-trampler-counts-a-later-attackers-damage-to-their-shared-blocker",
+        ],
+    ),
+    (
         M::ProtectionSpellsOnly,
         &["702.16b"],
         &["a-dead-sources-trigger-respects-hexproof-from-and-protection"],
@@ -196,6 +208,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FearArtifactOnly, "gx-core::control::combat"),
     (M::FlashNeedsEmptyStack, "gx-core::control::cast"),
     (M::TrampleNoBlockerAssignsNone, "gx-core::control::combat"),
+    (M::TrampleLethalMarkedOnly, "gx-core::control::combat"),
     (M::ProtectionSpellsOnly, "gx-core::target"),
     (M::ProtectionLetsAurasStay, "gx-view::sba_cand"),
     (M::ProtectionPreventsItsOwnDamage, "gx-core::replace"),

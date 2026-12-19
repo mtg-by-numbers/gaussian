@@ -128,7 +128,8 @@ class Main(unittest.TestCase):
                     rows = os.path.join(tmp, "gr.json")
                     if gate_rows is not None:
                         json.dump({"rows": gate_rows}, open(rows, "w"))
-                    rc = r.main(["--baseline", b, "--from", m, "--gate-rows", rows])
+                    rc = r.main(["--baseline", b, "--from", m, "--gate-rows", rows,
+                                 "--reference", os.path.join(tmp, "no-reference.json")])
             finally:
                 if old is None:
                     del os.environ["CI"]
@@ -291,7 +292,7 @@ class Measure(unittest.TestCase):
             json.dump(base(), open(b, "w"))
             json.dump({"results": [{"bench": "transition", "seats": 4, "instructions": 1300.0},
                                    {"bench": "legal", "seats": 4, "instructions": 200.0}]}, open(m, "w"))
-            args = ["--baseline", b, "--from", m, "--gate-rows", "/nonexistent"]
+            args = ["--baseline", b, "--from", m, "--gate-rows", "/nonexistent", "--reference", "/nonexistent"]
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(r.main(args), 1)
                 self.assertEqual(r.main(args + ["--report", "--json", out]), 0)
@@ -375,7 +376,7 @@ class Refresh(unittest.TestCase):
 class RefreshGuard(unittest.TestCase):
     """`--refresh --from`: a regression is never written as the baseline."""
 
-    def run_refresh(self, t, legal=200.0, force=False, gate_rows=None, within=False):
+    def run_refresh(self, t, legal=200.0, force=False, gate_rows=None, within=False, reference=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         d = tmp.name
@@ -385,7 +386,10 @@ class RefreshGuard(unittest.TestCase):
                  "results": [{"bench": "transition", "seats": 4, "instructions": t},
                              {"bench": "legal", "seats": 4, "instructions": legal}]}
         json.dump(fresh, open(fp, "w"))
-        argv = ["--refresh", "--baseline", bp, "--from", fp, "--gate-rows", os.path.join(d, "none.json")]
+        argv = ["--refresh", "--baseline", bp, "--from", fp, "--gate-rows", os.path.join(d, "none.json"),
+                "--reference", os.path.join(d, "no-reference.json")]
+        if reference is not None:
+            json.dump(reference, open(os.path.join(d, "no-reference.json"), "w"))
         if force:
             argv.append("--force")
         self.held = os.path.join(d, "held.md")
@@ -458,3 +462,97 @@ class RefreshGuard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def reference(drift=3.0, **rows):
+    rows = rows or {"transition@4": 1000.0, "legal@4": 200.0}
+    return {"schema": 1, "commit": "ref", "drift_pct": drift, "rows": rows}
+
+
+class Drift(unittest.TestCase):
+    """The fixed reference catches a row that climbs in steps each within tolerance of its moving pin."""
+
+    def test_a_row_within_tolerance_of_its_pin_but_over_the_reference_drifts(self):
+        # the pin was re-pinned to 1019 (+1.9% over the reference 1000), then the row measures 1038:
+        # +1.86% over the pin, within the 2% tolerance, +3.8% over the reference
+        doc = base()
+        doc["results"][0]["instructions"] = 1019.0
+        v = verdicts(doc, now(t=1038.0), ref=reference())
+        self.assertEqual(v["transition@4"]["verdict"], "DRIFTED")
+        self.assertTrue(v["transition@4"]["fails"])
+        self.assertIn("over the fixed reference (drift limit 3.0%)", v["transition@4"]["message"])
+        self.assertEqual(v["legal@4"]["verdict"], "equal")
+
+    def test_without_the_reference_the_same_creep_passes(self):
+        doc = base()
+        doc["results"][0]["instructions"] = 1019.0
+        self.assertEqual(verdicts(doc, now(t=1038.0))["transition@4"]["verdict"], "ok")
+
+    def test_within_the_drift_limit_passes_and_a_row_without_a_reference_is_skipped(self):
+        v = verdicts(base(), now(t=1019.0), ref=reference())
+        self.assertEqual(v["transition@4"]["verdict"], "ok")
+        self.assertAlmostEqual(v["transition@4"]["ref_pct"], 1.9)
+        v = verdicts(base(), now(), ref=reference(**{"legal@4": 10.0}))
+        self.assertEqual(v["transition@4"]["verdict"], "equal")
+        self.assertEqual(v["legal@4"]["verdict"], "DRIFTED")
+
+    def test_a_cheaper_row_passes(self):
+        v = verdicts(base(), now(t=500.0), ref=reference())
+        self.assertEqual(v["transition@4"]["verdict"], "better")
+
+    def test_main_fails_on_drift_and_a_bad_reference_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            b, m, rp = (os.path.join(tmp, n) for n in ("b.json", "m.json", "ref.json"))
+            doc = base()
+            doc["results"][0]["instructions"] = 1019.0
+            json.dump(doc, open(b, "w"))
+            json.dump({"results": [{"bench": "transition", "seats": 4, "instructions": 1038.0},
+                                   {"bench": "legal", "seats": 4, "instructions": 200.0}]}, open(m, "w"))
+            argv = ["--baseline", b, "--from", m, "--gate-rows", os.path.join(tmp, "none.json"), "--reference", rp]
+            json.dump(reference(), open(rp, "w"))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(r.main(argv), 1)
+            self.assertIn("DRIFTED", out.getvalue())
+            json.dump({"rows": {"transition": 1.0}}, open(rp, "w"))
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(r.main(argv), 1)
+
+    def test_set_reference_copies_the_gated_rows_of_the_baseline(self):
+        doc = r.make_reference(base())
+        self.assertEqual(doc["rows"], {"transition@4": 1000.0, "legal@4": 200.0})
+        self.assertEqual(doc["drift_pct"], r.DEFAULT_DRIFT_PCT)
+        with tempfile.TemporaryDirectory() as tmp:
+            b, rp = os.path.join(tmp, "b.json"), os.path.join(tmp, "ref.json")
+            json.dump(base(), open(b, "w"))
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(r.main(["--set-reference", "--baseline", b, "--reference", rp,
+                                         "--gate-rows", os.path.join(tmp, "none.json")]), 0)
+            self.assertEqual(r.load_reference(rp)["rows"], doc["rows"])
+
+    def test_the_committed_reference_is_well_formed_and_covers_every_gated_row(self):
+        ref = r.load_reference(r.REFERENCE)
+        self.assertIsNotNone(ref, "docs/hld/spec/bench-drift-reference.json is missing")
+        _, _, gated = r.gate_config(r.load(r.BASELINE), r.load_gate_rows(r.GATE_ROWS))
+        self.assertEqual(sorted(ref["rows"]), sorted(gated))
+
+    def test_the_reference_is_an_owner_review_path(self):
+        owners = open(os.path.join(r.ROOT, ".github", "CODEOWNERS")).read()
+        self.assertIn("/docs/hld/spec/bench-drift-reference.json", owners)
+
+
+class RefreshDrift(unittest.TestCase):
+    """A refresh holds a row that drifted from the reference at the old pin, like one over tolerance."""
+    run_refresh = RefreshGuard.run_refresh
+
+    def test_drifted_row_is_held_and_the_others_written(self):
+        # old pin 1000 within 2% of fresh 1015, but the reference is 980: +3.57% over it
+        rc, _, _, out = self.run_refresh(1015.0, within=True, reference=reference(**{"transition@4": 980.0}))
+        self.assertEqual(rc, 4)
+        self.assertIn("fixed reference", out)
+        self.assertIn("transition@4", open(self.held).read())
+        self.assertEqual(self.doc["results"][0]["instructions"], 1000.0)
+
+    def test_drifted_row_refuses_a_plain_refresh(self):
+        rc, *_ = self.run_refresh(1015.0, reference=reference(**{"transition@4": 980.0}))
+        self.assertEqual(rc, 3)

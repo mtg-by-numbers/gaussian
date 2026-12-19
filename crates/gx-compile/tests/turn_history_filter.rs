@@ -184,3 +184,87 @@ fn event_object_pair_filter_compiles_and_evaluates() {
     let none = gx_compile::filter::compile_with(&ir, Site::Other, &st, 0);
     assert!(none.is_err());
 }
+
+/// CR 400.7, 404.1, 500.4: "put into a graveyard from <zone> this turn" compiles
+/// to one `ARRIVED_THIS_TURN` atom whose value is the zone's code (any zone: 0),
+/// shares `needs::DEFENDER`, and matches the code in `blocked_by` bits 6-7; a
+/// zone the code cannot tell apart refuses.
+#[test]
+fn arrived_this_turn_compiles_to_the_zone_code_and_evaluates() {
+    use gx_ir::filter::Zone;
+    use gx_prog::filter::{atom::arrived, blocked_by::ARRIVED_SHIFT};
+    let st = Subtypes::default();
+    let cx = FilterCx::default();
+    let at = |code: u8| Candidate {
+        sig: 1u128 << (sig::TYPES + type_bit(CardType::Creature)),
+        blocked_by: code << ARRIVED_SHIFT,
+        ..Candidate::default()
+    };
+    let cases = [
+        (Some(Zone::Battlefield), arrived::BATTLEFIELD, [false, true, false, false]),
+        (Some(Zone::Library), arrived::LIBRARY, [false, false, true, false]),
+        (None, arrived::ANY, [false, true, true, true]),
+    ];
+    for (from, code, want) in cases {
+        let ir = Filter::AllOf(vec![Filter::Type(CardType::Creature), Filter::ArrivedThisTurn(from)]);
+        let f = compile(&ir, Site::Other, &st).expect("compiles");
+        assert_eq!((f.atoms_n, f.atoms[0].kind), (1, atom::ARRIVED_THIS_TURN));
+        assert_eq!((f.atoms[0].cmp, f.atoms[0].value), (cmp::EQ, i16::from(code)));
+        assert!(f.reads_defender() && f.reads_arrived() && !f.reads_turn_history());
+        assert_ne!(f.self_reads & facet::DESIGNATION, 0);
+        for (c, w) in (0..4).zip(want) {
+            assert_eq!(filter::test(&f, &at(c), &cx), w, "{from:?} on code {c}");
+        }
+        let neg = Filter::AllOf(vec![
+            Filter::Type(CardType::Creature),
+            Filter::Not(Box::new(Filter::ArrivedThisTurn(from))),
+        ]);
+        let n = compile(&neg, Site::Other, &st).expect("negated compiles");
+        for (c, w) in (0..4).zip(want) {
+            assert_eq!(filter::test(&n, &at(c), &cx), !w, "not {from:?} on code {c}");
+        }
+    }
+    let hand = Filter::ArrivedThisTurn(Some(Zone::Hand));
+    let e = compile(&hand, Site::Other, &st).expect_err("hand is not a code");
+    assert_eq!(e, "engine:arrived from zone");
+}
+
+/// CR 400.7, 404.1, 608.2h: the 20 release cards whose one refusal was
+/// `ObjectFilter::ArrivedThisTurn` (08dcda8e of list 098 among them: the nonland
+/// cards put into a target player's graveyard from the battlefield this turn)
+/// lower and compile, and each row asks the engine to record arrivals
+/// (`Row::reads_arrivals`), or the count would read a code nobody wrote.
+#[test]
+fn release_arrived_cards_compile_and_read_arrivals() {
+    use gx_front::{lower::index::Index, ogram};
+    let Some(dir) = ogram::default_dir() else {
+        println!("turn_history_filter: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let ix = Index::open(&rel).expect("lowered cache index");
+    let st = Subtypes::default();
+    let ids = concat!(
+        "08dcda8e-704d-444e-a7ca-34586a7f42a7 0e26b429-0469-474a-818a-2d4696c38a05 ",
+        "15cef63b-903e-4f1b-a128-e59157e07c36 175c76c8-f36c-4948-aaa8-0208eac5f0d3 ",
+        "19f5a25a-97fc-41e6-bb26-7c35f4b4e37c 1b9a5170-39c0-4cbf-a041-f3c15f1359ae ",
+        "2fbb6703-3517-4117-9ca4-45e90a6216ce 48060406-dd5a-4df5-84e9-3e797f0248cd ",
+        "4ee401bf-dc86-41a9-84f9-57aa0a314d08 5fd78088-53db-453b-90a3-b8426b0a8269 ",
+        "8a1e8435-16f2-475b-a8a9-7b9f0cf4594a 97cb993c-90ae-49ff-8ccb-b4fe317a43ef ",
+        "bb7389fa-ab01-4ca2-bd18-03cf5b4cedf6 c1d54d0c-53fc-474c-ba89-2aa1be3bf27d ",
+        "c6dc70de-4fa5-466b-af28-0ced885d4e12 cfb23c6b-6e4a-4fc9-b3bb-a3ddc2ba06b8 ",
+        "d03fd358-ff3f-45ab-9601-07dbb535cb51 e3559565-0512-4525-addb-bf27903bcd13 ",
+        "eff736bc-d311-4bef-9c7e-de4ebe32e46f f6ed46e2-08f9-4e89-aae3-e5dd7f30f007"
+    );
+    for id in ids.split_whitespace() {
+        let l = ix.lower_one(id).expect("lower").unwrap_or_else(|| panic!("not lowered: {id}"));
+        let row = gx_compile::layout::compile(&l.card, &st)
+            .unwrap_or_else(|e| panic!("compile refused {id}: {e}"));
+        assert!(row.reads_arrivals(), "{id} must ask for the arrival record");
+    }
+    // A damage-pair card of the test above reads no arrival.
+    let other = "031ddf1e-afcf-4b09-8859-4df0f0ab5dcf";
+    let l = ix.lower_one(other).expect("lower").expect("lowered");
+    let row = gx_compile::layout::compile(&l.card, &st).expect("compiles");
+    assert!(!row.reads_arrivals());
+}

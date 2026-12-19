@@ -226,7 +226,11 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
     let mut r = Report::default();
     let mut h = Hasher::new();
     for seed in first..first + seeds {
-        let start = |s| RealWorld::commander_game(s, Options::DEFAULT);
+        // Game `seed` is dealt from its hash, never the number (`docs/seeding.md`).
+        let start = |n| {
+            let s = gx_policy::seed::game_seed(gx_policy::seed::NUMBERED, n);
+            RealWorld::commander_game(s, Options::DEFAULT)
+        };
         let (a, b) = match (start(seed), start(seed)) {
             (Ok(Some(a)), Ok(Some(b))) => (a, b),
             (Ok(None), _) | (_, Ok(None)) => {

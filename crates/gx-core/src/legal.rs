@@ -108,6 +108,7 @@ pub mod operand {
         pc: u16,
         sba_choice: u8,
     ) -> Option<u32> {
+        use crate::control::combat::attack;
         use crate::control::{FrameKind, Topic, activate, cast};
         match (topic, kind) {
             (Topic::Hand | Topic::Permanent, FrameKind::Choose) => Some(OBJECT_BASE),
@@ -115,6 +116,9 @@ pub mod operand {
                 Some(OBJECT_BASE)
             }
             (Topic::Permanent, FrameKind::Cast) if pc == cast::stage::COSTS => Some(OBJECT_BASE),
+            (Topic::Permanent, FrameKind::DeclareAttackers) if pc == attack::pc::ENLIST => {
+                Some(OBJECT_BASE)
+            }
             (Topic::StateBased, FrameKind::Sba)
                 if sba_choice == gx_view::sba_cand::obj::LEGEND as u8 =>
             {

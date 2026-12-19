@@ -20,9 +20,9 @@ build and stand-in cards, measured in three ways:
 The generator builds nothing: it runs the binaries the job already built. The
 native runs use the release `pair` binary; the Callgrind runs use the same
 code as `--profile profiling` (the release profile plus line tables), so
-inlined frames resolve to the crate that owns them. Its numbers are
-derived pins: only the pins bot writes the page
-(`.github/workflows/pins.yml`). Every number is recorded in
+inlined frames resolve to the crate that owns them. No workflow runs it
+yet: its decisions per second are wall time, so run it by hand on a quiet
+box. Every number is recorded in
 docs/hld/spec/bench-manifest.json, so the page check can trace it.
 
   python3 -I tools/bench/cmdr_profile.py --lists crates/gx-bench/tests/m1 \\

@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use gx_encode::rows::v3::{
-    EncodedV3, GAME3_DIM, GROUPS3, KeysV3, NO_OBJ, OBJ3_DIM, OPT3_DIM, OutV3, PLACES3, SEAT3_DIM,
-    SEATS3, encode_obs_v3_edges, encode_view_v3_with_edges_keys,
+    EncodedV3, GAME3_DIM, GROUPS3, KeysV3, NO_OBJ, OPT3_DIM, OutV3, PLACES3, SEAT3_DIM, SEATS3,
+    encode_obs_v3_edges, encode_obs_v3_edges_keyed, encode_view_v3_with_edges_keys,
+    expand_objs_cardlib_obs, expand_objs_cardlib_obs_keyed, expand_objs_cardlib_view_fallback,
 };
 use gx_encode::view::Pending;
 use gx_encode::{Schema, SeatView, facts::CardFacts, rows::ROWS_2};
@@ -15,8 +16,8 @@ use crate::fixed::softmax_q16;
 use crate::mlp::dims::{object_key, option_key, option_row};
 use crate::mlp::{front::At, model::rescale_policy_logits};
 use crate::mlp3::{
-    Cfg, FRONT_NO_FACTS, Layers, MAJOR, NAME, PolicyHead, read_layers, route_policy_head,
-    scratch_bytes, scratch_cells,
+    Cfg, FRONT, FRONT_CARDLIB, FRONT_KEYED_CARDLIB, Layers, MAJOR, NAME, PolicyHead, read_layers,
+    route_policy_head, scratch_bytes_for, scratch_cells,
 };
 use crate::model::{EvalError, Heads, Model, ModelInfo, Obs, Out, Scratch, equal_shares};
 use crate::scratch::EdgeScratch;
@@ -99,7 +100,7 @@ struct Work<'s> {
 }
 
 impl<'s> Work<'s> {
-    fn new(s: &'s mut Scratch, c: &Cfg) -> Res<Self> {
+    fn new(s: &'s mut Scratch, c: &Cfg, obj_w: usize) -> Res<Self> {
         let (mut i, mut b, refs, oseats, edges) = s.parts_with_edges();
         let edges = edges.ok_or(EvalError::Scratch)?;
         if refs.len() < MAX_OPTS || oseats.len() < MAX_OPTS {
@@ -112,7 +113,7 @@ impl<'s> Work<'s> {
         let tn = (PLACES3 * d).max(SEATS3 * d).max(2 * h + SEATS3);
         Ok(Self {
             seats: take(&mut b, SEATS3 * SEAT3_DIM),
-            objs: take(&mut b, MAX_OBJS * OBJ3_DIM),
+            objs: take(&mut b, MAX_OBJS * obj_w),
             groups: take(&mut b, MAX_OBJS),
             opts: take(&mut b, MAX_OPTS * OPT3_DIM),
             raw: take(&mut b, MAX_OBJS * d),
@@ -205,7 +206,7 @@ impl Mlp3 {
         level: Level,
     ) -> Self {
         info.scratch = scratch_cells(&l.cfg) as u32;
-        info.scratch_bytes = scratch_bytes(&l.cfg) as u32;
+        info.scratch_bytes = scratch_bytes_for(&l.cfg, l.obj_in.k) as u32;
         Self {
             info,
             level,
@@ -215,11 +216,21 @@ impl Mlp3 {
             facts: None,
         }
     }
-    /// Attaches fallback [`CardFacts`] used by `eval` when unkeyed and `front != FRONT_NO_FACTS`.
+    /// Attaches fallback [`CardFacts`] used by `eval` (and by `eval_view` when
+    /// `SeatView` carries none) on `FRONT` (`3`), `FRONT_CARDLIB` (`6`), and
+    /// `FRONT_KEYED_CARDLIB` (`7`).
     #[must_use]
     pub fn with_facts(mut self, facts: Arc<CardFacts>) -> Self {
         self.facts = Some(facts);
         self
+    }
+    #[inline]
+    fn uses_cardlib(&self) -> bool {
+        matches!(self.info.front, FRONT_CARDLIB | FRONT_KEYED_CARDLIB)
+    }
+    #[inline]
+    fn reads_facts(&self) -> bool {
+        matches!(self.info.front, FRONT | FRONT_CARDLIB | FRONT_KEYED_CARDLIB)
     }
     /// The model's configuration.
     pub fn cfg(&self) -> Cfg {
@@ -275,7 +286,8 @@ impl Mlp3 {
         } else {
             &mut w.emb[..n * d]
         };
-        let (keys, feats, acc) = (&w.keys[..n], &w.objs[..n * OBJ3_DIM], &mut w.acc[..n * d]);
+        let row_w = l.obj_in.k;
+        let (keys, feats, acc) = (&w.keys[..n], &w.objs[..n * row_w], &mut w.acc[..n * d]);
         let pair = (&l.obj_in, &l.card_table);
         ke(w.edges
             .cache
@@ -487,26 +499,73 @@ impl Mlp3 {
         s: &mut Scratch,
         out: &mut Out<'_>,
     ) -> Res {
+        self.eval_obs_mode(
+            x,
+            posing_obj,
+            self.info.front == FRONT_KEYED_CARDLIB,
+            want,
+            s,
+            out,
+        )
+    }
+
+    /// Evaluates a `rows/4` keyed observation `x`, resolving `FaceFacts` and
+    /// `CardLib` vectors by 31-bit `OBJ_CARD_KEY` even on unkeyed (`front = 3`
+    /// or `front = 6`) nets.
+    pub fn eval_obs_keyed(
+        &self,
+        x: &Obs<'_>,
+        posing_obj: u16,
+        want: Heads,
+        s: &mut Scratch,
+        out: &mut Out<'_>,
+    ) -> Res {
+        self.eval_obs_mode(x, posing_obj, true, want, s, out)
+    }
+
+    fn eval_obs_mode(
+        &self,
+        x: &Obs<'_>,
+        posing_obj: u16,
+        keyed_obs: bool,
+        want: Heads,
+        s: &mut Scratch,
+        out: &mut Out<'_>,
+    ) -> Res {
         self.info.check_call(want, s, out)?;
         x.check(self.l.cfg.schema()).map_err(|_| EvalError::Obs)?;
-        let mut w = Work::new(s, &self.l.cfg)?;
+        let mut w = Work::new(s, &self.l.cfg, self.l.obj_in.k)?;
         let mut game = [0u8; GAME3_DIM];
-        let facts = (!self.l.cfg.keyed() && self.info.front != FRONT_NO_FACTS)
+        let facts = self
+            .reads_facts()
             .then_some(self.facts.as_deref())
             .flatten();
-        let mut out_v3 = OutV3 {
-            game: &mut game,
-            seats: w.seats,
-            objects: w.objs,
-            groups: w.groups,
-            options: w.opts,
-            opt_refs: w.refs,
-            opt_seats: w.oseats,
+        let mut enc = {
+            let mut out_v3 = OutV3 {
+                game: &mut game,
+                seats: w.seats,
+                objects: w.objs,
+                groups: w.groups,
+                options: w.opts,
+                opt_refs: w.refs,
+                opt_seats: w.oseats,
+            };
+            let mut e3 = w.edges.as_v3();
+            let e = self.l.cfg.edges_enabled().then_some(&mut e3);
+            let r = if keyed_obs {
+                encode_obs_v3_edges_keyed(x.cells, x.rows, x.options, x.n, facts, &mut out_v3, e)
+            } else {
+                encode_obs_v3_edges(x.cells, x.rows, x.options, x.n, facts, &mut out_v3, e)
+            };
+            r.map_err(|_| EvalError::Obs)?
         };
-        let mut e3 = w.edges.as_v3();
-        let e = self.l.cfg.edges_enabled().then_some(&mut e3);
-        let r = encode_obs_v3_edges(x.cells, x.rows, x.options, x.n, facts, &mut out_v3, e);
-        let mut enc = r.map_err(|_| EvalError::Obs)?;
+        if self.uses_cardlib() {
+            if keyed_obs {
+                expand_objs_cardlib_obs_keyed(x.cells, enc.objects, facts, w.objs);
+            } else {
+                expand_objs_cardlib_obs(x.cells, enc.objects, facts, w.objs);
+            }
+        }
         enc.posing_obj = posing_obj;
         if self.l.card_table.rows() > 0 {
             let at = At::default();
@@ -537,37 +596,43 @@ impl Mlp3 {
         out: &mut Out<'_>,
     ) -> Res<usize> {
         self.info.check_call(want, s, out)?;
-        let mut w = Work::new(s, &self.l.cfg)?;
+        let mut w = Work::new(s, &self.l.cfg, self.l.obj_in.k)?;
         let mut game = [0u8; GAME3_DIM];
-        let reads_facts = !self.l.cfg.keyed() && self.info.front != FRONT_NO_FACTS;
-        let facts = reads_facts
+        let facts = self
+            .reads_facts()
             .then(|| {
                 v.facts()
                     .or_else(|| p.and_then(|p| p.facts))
                     .or(self.facts.as_deref())
             })
             .flatten();
-        let mut out_v3 = OutV3 {
-            game: &mut game,
-            seats: w.seats,
-            objects: w.objs,
-            groups: w.groups,
-            options: w.opts,
-            opt_refs: w.refs,
-            opt_seats: w.oseats,
+        let enc = {
+            let mut out_v3 = OutV3 {
+                game: &mut game,
+                seats: w.seats,
+                objects: w.objs,
+                groups: w.groups,
+                options: w.opts,
+                opt_refs: w.refs,
+                opt_seats: w.oseats,
+            };
+            let need_opt = self.l.opt_table.rows() > 0
+                && p.is_some()
+                && self.policy.is_some_and(|pol| want.has(pol));
+            let (mut e3, opt_keys) = w.edges.as_v3_with_opt_keys();
+            let e = self.l.cfg.edges_enabled().then_some(&mut e3);
+            let mut k3 = KeysV3 {
+                obj_keys: w.keys,
+                opt_keys: if need_opt { opt_keys } else { &mut [] },
+            };
+            let k = self.l.cfg.keyed().then_some(&mut k3);
+            encode_view_v3_with_edges_keys(v, p, facts, &mut out_v3, e, k)
+                .map_err(|_| EvalError::Obs)?
         };
-        let need_opt = self.l.opt_table.rows() > 0
-            && p.is_some()
-            && self.policy.is_some_and(|pol| want.has(pol));
-        let (mut e3, opt_keys) = w.edges.as_v3_with_opt_keys();
-        let e = self.l.cfg.edges_enabled().then_some(&mut e3);
-        let mut k3 = KeysV3 {
-            obj_keys: w.keys,
-            opt_keys: if need_opt { opt_keys } else { &mut [] },
-        };
-        let k = self.l.cfg.keyed().then_some(&mut k3);
-        let enc = encode_view_v3_with_edges_keys(v, p, facts, &mut out_v3, e, k)
-            .map_err(|_| EvalError::Obs)?;
+        if self.uses_cardlib() {
+            let fb = self.facts.as_deref().filter(|f| f.cardlib_hash() != 0);
+            expand_objs_cardlib_view_fallback(v, enc.objects, facts, fb, w.objs);
+        }
         self.encode_board(enc, &mut w)?;
         let m = self.trunk((&game, enc, want), &mut w, out)?;
         let wanted = p.and_then(|p| p.wanted);
@@ -587,6 +652,9 @@ impl Model for Mlp3 {
     }
     fn eval(&self, x: &Obs<'_>, want: Heads, s: &mut Scratch, out: &mut Out<'_>) -> Res {
         self.eval_obs(x, NO_OBJ, want, s, out)
+    }
+    fn eval_keyed_obs(&self, x: &Obs<'_>, want: Heads, s: &mut Scratch, out: &mut Out<'_>) -> Res {
+        self.eval_obs_keyed(x, NO_OBJ, want, s, out)
     }
     fn eval_view(
         &self,

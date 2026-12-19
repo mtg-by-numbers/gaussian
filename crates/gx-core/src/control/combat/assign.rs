@@ -16,7 +16,8 @@
 //!   order): any amount from 0 to what is left; the last blocker the rest.
 //! - **Trample with a recipient** (702.19b): any amount from 0 to what is
 //!   left for each blocker but the last. Once a blocker has less than lethal
-//!   (toughness less damage marked; 1 from a deathtouch source, 702.2c),
+//!   (toughness less damage marked and what other attackers assign it this
+//!   step, 510.1c, see `same_step`; 1 from a deathtouch source, 702.2c),
 //!   nothing may go past the blockers, so the last takes the rest. While
 //!   every earlier blocker has lethal, the last takes its lethal (or what
 //!   is left, if less) up to what is left, and the rest goes to the player,
@@ -35,6 +36,7 @@
 //!
 //! Chosen amounts wait in the `CombatDamage` frame (`blocker` handles CR 510.1d, 702.22j-k).
 mod blocker;
+mod same_step;
 mod step_divisions;
 pub(super) use blocker::blocker;
 
@@ -390,6 +392,7 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         };
         seen += 1;
         let rest = (b.toughness.max(0) as u32).saturating_sub(u32::from(b.damage));
+        let rest = rest.saturating_sub(same_step::same_step(cx, at, step, i, p));
         let lethal = if deathtouch { rest.min(1) } else { rest };
         let (lo, hi, default) = bounds(left, lethal, seen == m, over.is_some() && !short);
         let n = match chosen(cx, at, p) {
@@ -532,7 +535,8 @@ pub struct Division {
     pub n: usize,
     /// Each live blocker's object, in block-pair order.
     pub blockers: [u32; DIVISION_MAX],
-    /// Each live blocker's lethal: toughness less damage marked, 1 from a
+    /// Each live blocker's lethal: toughness less damage marked and the
+    /// damage other attackers assign it this step (CR 510.1c), 1 from a
     /// deathtouch source (CR 702.2c).
     pub lethal: [u32; DIVISION_MAX],
     /// The amount already chosen per blocker (`None` while unchosen or settled
@@ -604,6 +608,7 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Some(to) => Over::Recipient(to),
     };
     let deathtouch = u.any(kw::DEATHTOUCH);
+    let step = damage::step_of(cx, dest);
     let mut dv = Division {
         attacker: c.obj,
         total: damage::dealt(cx, &u),
@@ -624,6 +629,7 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let k = dv.n;
         let rest = (b.toughness.max(0) as u32).saturating_sub(u32::from(b.damage));
+        let rest = rest.saturating_sub(same_step::same_step(cx, dest, step, i, p));
         let pick = chosen(cx, dest, p);
         // Past `DIVISION_MAX` live blockers there is no slot: no division.
         *dv.blockers.get_mut(k)? = obj;

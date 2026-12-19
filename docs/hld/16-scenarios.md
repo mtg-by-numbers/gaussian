@@ -604,7 +604,7 @@ scenarios/
 | `four_seat` | `yes` (a four-seat pass), `needed` (multiplayer, none yet) or `-` |
 | `cert` | `A`, `B` or `C` from 12's differ; `-` until it lands |
 | `scenarios` | citing scenario paths, comma-separated, or `-` |
-| `credit` | `switch-off only` (a `follows` row every proof of which is a switch-off mutant), `shared mutant` (a `partial` row only a shared row's kill reached) or `-` |
+| `credit` | on a `follows` row `fixture only` (no proving wrong engine alters a production line), `shared kill` (a proving kill also credits another id) or `switch-off only` (every proving kill switches its rule off); `shared mutant` on a `partial` row only a shared row's kill reached; else `-` (an edge proof) |
 
 </details>
 
@@ -625,8 +625,9 @@ Done when:
 - the ledger row reads follows
 ```
 
-The summary line gives the count per status, then how many `follows` rows are
-switch-off only and how many `partial` rows are a shared mutant.
+The summary line gives the count per status, then the `follows` rows three ways
+(`follows edge E, fixture only F, switch-off or shared kill W`) and how many
+`partial` rows are a shared mutant.
 
 ### Algorithms
 
@@ -708,6 +709,29 @@ kill, in every passing scenario that proves it, is a switch-off still reads
 `follows` and counts; the report marks it `switch-off only` and the summary
 counts it, so the number of rules with only presence proofs stays visible. A
 second scenario with an edge mutant clears the mark.
+
+**Follows by strength** (T2 of the health recheck). One `follows` count hid three
+kinds of proof, so the ledger reports it three ways. A proof is graded per wrong
+engine that kills the scenario on an `[expect]` fact: its **site** is production
+when it turns on a gx-core engine point or a front-end or compile toggle
+(`run::has_site`), and fixture when it only rewrites the store or edits the
+scenario's card around the call.
+
+| Grade | An id's proof | Report `credit` |
+|---|---|---|
+| edge | a kill at a production site that is not a switch-off and credits no other id | `-` |
+| fixture only | every kill is fixture: no production line is altered | `fixture only` |
+| switch-off or shared kill | the kills are at production sites but all switch the rule off, or one also credits another id | `switch-off only`, `shared kill` |
+
+One edge kill in any passing scenario makes the id an edge id. Two ratchets keep
+the grades honest, each a list in `scenarios/` that only shrinks: a new `follows`
+row of the fixture-only grade fails `gx-ledger` and the corpus test
+(`fixture_follows.txt`: the existing ids, counted, stay; the fix for a new one is
+a wrong branch at a production site), and a (wrong engine, scenario) pair that two
+claim-scoped rows name, so that one kill credits two ids, fails the
+`one_wrong_engine_and_scenario_credit_one_id` test (`shared_kills.txt`). A
+rule-wide wrong engine that credits two ids a scenario cites is graded
+`shared kill` by the run itself. No status is changed by hand: the three counts come from the run.
 
 **Affected scenarios.** A changed path `crates/<crate>/src/<module>...` becomes
 `<crate>::<module>` (a `lib.rs` change becomes the whole crate); an id is hit
@@ -848,7 +872,7 @@ nothing in core crates.
   column of a rule map is informational evidence about the reference engine only,
   never an input to gaussian's ledger status.
 - **Dry proves nothing.** `dry`, `not-impl` included, never contributes to `follows` or `partial`.
-- **One id per kill.** A mutant's kill of a scenario credits at most one id.
+- **One id per kill.** A mutant's kill of a scenario credits at most one id per row; a wrong engine named by two rows of one scenario is a *shared kill* (graded weak), and a new such claim-scoped pair is refused.
 - **Every id has a row.** The ledger has exactly one row per id at the pin; an id
   with no rule-map home is `not-impl` with home `unhomed`, and `check.py` fails it.
 - **Every citation exists.** A scenario citing an id not at the pin is `invalid`,
@@ -908,7 +932,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
   under it at an `[expect]` fact, on cases that play real cards.
 
 <details>
-<summary>Templates, 11 rows</summary>
+<summary>Templates, 12 rows</summary>
 
 | Template | CR | Cards | Facts | Wrong engine |
 |---|---|---|---|---|
@@ -923,6 +947,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 | `borrowed-permanent` | 701.21a, 109.5, 603.3a | creatures with Blitz, a self-sacrifice activation or a dies trigger, owned by one seat and controlled by another | owner's graveyard on sacrifice, controller's life or hand change, stolen Blitz creature stays | `SacrificeCostToController`, `BlitzSacksStolen`, `StolenTriggerForOwner` |
 | `that-player` | 603.2 | permanents with a step, cast or zone-change trigger acting on `"that player"` | triggering seat's life or hand changes, the other three seats untouched | `EventSubjectPlayerUnfilled` |
 | `repl-order` | 616.1, 616.1e, 616.1f, 614.5 | none: damage by a spell with 2 or 3 of multiply 2, add 1 and 2, prevent 1 and 2; life gain or life loss with 2 or 3 of multiply 2 and 3, add 1 and 2 (no prevent) | `decision` for the affected seat before each pick, then `life` of every seat | `ReplaceChoiceIgnored`, `DeciderIsActive`, `PreventAmountWhole` |
+| `layer-order` | 613.1, 613.4b, 613.4c, 613.4d, 613.7 | none: a green 2/2 artifact creature with vigilance under 2 to 4 of a static set 1/3, a spell's set 5/1, a static +2/+1, two +1/+1 counters, a static switch, a static add-enchantment, a spell's set-creature, a spell's flying, a static lose-all, a static set-red and a spell's add-blue, in an arrival order | `power`, `toughness`, three `has-type` / `not-type`, two `has-keyword` / `not-keyword`, `colour` | `SetPtLate`, `SwitchEarly`, `StaticSizeIgnored`, `PumpToughnessDropped`, `PlusCountersUnread`, `EffectsFirst`, `EffectsLast`, `SetStaticFirst`, `TypeAddDropped`, `TypeSetAdds`, `ColourAddReplaces`, `LoseAllDropped` |
 
 </details>
 
@@ -937,6 +962,13 @@ the fold against values worked by hand. A family has no card classes to bound it
 binds by sampling: `repl-order` takes every pick order of every two-effect group and the three-effect
 groups whose FNV-1a key hash is 2 mod 3, 480 cases. A wrong engine may make a case ask a pick the case
 does not expect; that case is a misfit, and the test needs one case that fails at an `[expect]` fact.
+
+`layer-order` gets its facts from a reference evaluator written from CR 613: layers 4, 5 and 6, then
+sublayers 7b, 7c and 7d, and within one the effects by timestamp, which is the arrival order (a static
+when its source enters, a spell's effect when it resolves, CR 613.7a and 613.7b); no effect of the family
+depends on another (613.8 is not modelled), and no order leaves the creature with toughness below 1. It
+takes every case of two effects, every case of the power and toughness effects alone, and of the rest
+the cases whose name's FNV-1a hash is 0 mod 64: 429 cases.
 
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an

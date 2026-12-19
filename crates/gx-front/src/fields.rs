@@ -8,11 +8,13 @@
 //! Design: [02-ir-program-filters.md](../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 mod ledger;
+mod tally;
 
 use crate::json::Value;
 
-pub(crate) use ledger::on_get;
 pub use ledger::{ConsumeSite, Credit, Ledger, armed, attempt, is_armed};
+pub(crate) use ledger::{on_get, on_obj};
+pub use tally::{Tally, face, is_tallying, tallied};
 
 /// Whether `v` counts as a present member value: anything other than `null`,
 /// `[]` or `{}`. `false`, `0` and `""` are present.
@@ -31,6 +33,33 @@ pub fn is_present(v: &Value) -> bool {
 #[inline]
 pub fn read(v: &Value) {
     ledger::on_read(v);
+}
+
+/// For a lane that lowered `copy`, a rewritten clone of `orig`, in its place:
+/// credits by address each node of `orig` the rewrite changed (its
+/// counterpart in `copy` differs), walking the two together where their
+/// members and items line up. A node the rewrite left equal is credited only
+/// by the lowering's own reads of the copy (by copy, the `(key, digest)`
+/// match), and a member the rewrite dropped is not credited, so a member
+/// nobody read stays unread. Call it only once the copy has lowered.
+pub fn read_rewritten(orig: &Value, copy: &Value) {
+    if !is_armed() || orig == copy {
+        return;
+    }
+    read(orig);
+    match (orig, copy) {
+        (Value::Obj(o), Value::Obj(c)) => {
+            for (k, v) in o {
+                if let Some((_, w)) = c.iter().find(|(n, _)| n == k) {
+                    read_rewritten(v, w);
+                }
+            }
+        }
+        (Value::Arr(o), Value::Arr(c)) if o.len() == c.len() => {
+            o.iter().zip(c).for_each(|(v, w)| read_rewritten(v, w));
+        }
+        _ => {}
+    }
 }
 
 /// Credits `v` and its entire subtree as deliberately dropped for `why`.

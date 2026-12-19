@@ -259,6 +259,16 @@ pub const ENCHANTED_PLAYER: u8 = 56;
 /// does, `NE` it does not. Reads [`Candidate::name`](super::Candidate::name); the
 /// id is read as a `u16`, the name id of a card of the program.
 pub const NAME_IS: u8 = 57;
+/// The candidate is saddled (CR 702.171b): `EQ` it is, `NE` it is not. Read
+/// against [`Candidate::turn_history`](super::Candidate::turn_history) bit
+/// [`turn_history::SADDLED`].
+pub const SADDLED: u8 = 58;
+/// The candidate was put into the graveyard it is in this turn (CR 400.7,
+/// 404.1, 500.4) from the zone `value` names ([`arrived`]; [`arrived::ANY`]:
+/// from any other zone): `EQ` it was, `NE` it was not. Reads the code in
+/// [`Candidate::blocked_by`](super::Candidate::blocked_by) bits 6-7
+/// ([`blocked_by::ARRIVED_SHIFT`]): `Candidate` is full at 64 bytes.
+pub const ARRIVED_THIS_TURN: u8 = 59;
 
 /// Candidate shares a colour with earlier target `value` (`value < MAX_TARGET_REFS`;
 /// CR 105.2, 115.3): `EQ` only. Reads the candidate's five colour bits against
@@ -337,6 +347,8 @@ pub const ALL: &[(u8, &str)] = &[
     (COMMON_COLOUR, "COMMON_COLOUR"),
     (ENCHANTED_PLAYER, "ENCHANTED_PLAYER"),
     (NAME_IS, "NAME_IS"),
+    (SADDLED, "SADDLED"),
+    (ARRIVED_THIS_TURN, "ARRIVED_THIS_TURN"),
 ];
 
 /// The sets of [`COMMON_COLOUR`] (`value`).
@@ -364,6 +376,8 @@ pub mod turn_history {
     pub const DAMAGED_BY_SOURCE: u8 = 1 << 5;
     /// Dealt damage to the triggering event's object this turn (CR 120.3, 603.2).
     pub const DEALT_TO_EVENT: u8 = 1 << 6;
+    /// Saddled (CR 702.171b; facts bit 45).
+    pub const SADDLED: u8 = 1 << 7;
 }
 
 /// The `value` of a [`DEALT_DAMAGE_TO_PLAYER`] atom (CR 120.3a, 102.2).
@@ -397,6 +411,20 @@ pub mod worn {
     pub const MODIFIED: u8 = 4;
 }
 
+/// The `value` of an [`ARRIVED_THIS_TURN`] atom and the codes it reads
+/// ([`blocked_by::ARRIVED_SHIFT`]), equal to `gx_state::facts::arrived` (facts
+/// word bits 61-62).
+pub mod arrived {
+    /// As a `value`: from any other zone. As a code: not put there this turn.
+    pub const ANY: u8 = 0;
+    /// From the battlefield.
+    pub const BATTLEFIELD: u8 = 1;
+    /// From a library.
+    pub const LIBRARY: u8 = 2;
+    /// From any other zone.
+    pub const OTHER: u8 = 3;
+}
+
 /// Bits of a [`FAMILY`] atom's mask and of [`Candidate::family`](super::Candidate::family).
 pub mod family {
     /// Convoke (CR 702.51a): a casting record that taps creatures to pay.
@@ -421,6 +449,9 @@ pub mod blocked_by {
     }
     /// Convoked the ability's source spell (CR 702.51c).
     pub const CONVOKED_SOURCE: u8 = 1 << 5;
+    /// Bits 6-7 hold the candidate's [`arrived`](super::arrived) code (CR 400.7,
+    /// 404.1), filled with `turn_history` ([`ARRIVED_THIS_TURN`](super::ARRIVED_THIS_TURN)).
+    pub const ARRIVED_SHIFT: u8 = 6;
 }
 
 /// Bits of a [`HOST`] atom's mask and of [`Candidate::host`](super::Candidate::host)

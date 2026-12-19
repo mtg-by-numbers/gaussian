@@ -83,9 +83,9 @@ One move of a game and the rules work it sets off.
 | `cast_resolve` | A player casts a spell at another player, everyone passes, and it resolves. | one cast-to-resolve cycle, including one restore copy of the position; stands for play: the smallest real action | 201,862 | 356,949 |
 | `trigger_wipe` | A wipe destroys 10 creatures per seat; one watcher per seat triggers on each death, and every trigger goes on the stack in APNAP order. | one wipe with every trigger placed, including one restore copy; stands for play: a large trigger batch | 662,239 | 1,543,818 |
 | `trigger_wipe4` | The same wipe with four watchers per seat. | one wipe, four times the triggers; stands for play: the sizing case for trigger storage | 2,422,041 | 6,925,996 |
-| `replace_choice` | A player draws; a draw-two and a gain-life-instead effect both apply, and the player picks the order (CR 616.1). | one draw with its two replacements and the choice; stands for play: replacement effects | 8,704 | 11,395 |
-| `real_game` | Four seats play a whole game of real cards (four 100-card decks, a fixed policy) to its end. | one posed decision of that game: the policy reads the legal list, answers, and the engine steps to the next decision; stands for play: a real game, not a pass-only walk | 12,224 | waiting |
-| `real_cmdr_game` | Four seats play a Commander game of real cards from a fixed Commander deck list, each with its commander, to its end or its turn cap. | one posed decision of that game (policy, `apply`, step to the next decision; the game is recorded); stands for play: a real Commander pod, the design's main case | 17,149 | waiting |
+| `replace_choice` | A player draws; a draw-two and a gain-life-instead effect both apply, and the player picks the order (CR 616.1). | one draw with its two replacements and the choice; stands for play: replacement effects | 8,723 | 11,304 |
+| `real_game` | Four seats play a whole game of real cards (four 100-card decks, a fixed policy) to its end. | one posed decision of that game: the policy reads the legal list, answers, and the engine steps to the next decision; stands for play: a real game, not a pass-only walk | 12,223 | waiting |
+| `real_cmdr_game` | Four seats play a Commander game of real cards from a fixed Commander deck list, each with its commander, to its end or its turn cap. | one posed decision of that game (policy, `apply`, step to the next decision; the game is recorded); stands for play: a real Commander pod, the design's main case | 17,160 | waiting |
 
 </details>
 
@@ -178,7 +178,7 @@ card-data release (see [comparison](README.md#not-like-for-like)).
 
 ## Bench results
 
-Numbers from: commit `def5b64d15`, backend `callgrind`, release profile (fat link-time optimisation, 1 codegen unit). Every number is Callgrind instructions per unit unless a section says otherwise ([how to read these numbers](#how-to-read-these-numbers)); how the numbers are taken: [14](../hld/14-speed-alloc.md#measured).
+Numbers from: commit `7a40dcbcac`, backend `callgrind`, release profile (fat link-time optimisation, 1 codegen unit). Every number is Callgrind instructions per unit unless a section says otherwise ([how to read these numbers](#how-to-read-these-numbers)); how the numbers are taken: [14](../hld/14-speed-alloc.md#measured).
 
 ### Instructions per unit
 
@@ -193,7 +193,7 @@ Each number is `(Ir(n_large) - Ir(n_small)) / (n_large - n_small)` per unit; spr
 | `cast_resolve` | cast with a target, all pass, resolved (incl. one restore copy) | 201,862 | 356,949 | 0.000% / 0.000% | - | - | 0 |
 | `trigger_wipe` | 10 creatures per seat destroyed in one batch, 1 watcher per seat (9 triggers per seat), all placed APNAP (incl. one restore copy) | 662,239 | 1,543,818 | 0.000% / 0.000% | - | - | 0 |
 | `trigger_wipe4` | the same wipe with 4 watchers per seat (36 triggers per seat) | 2,422,041 | 6,925,996 | 0.000% / 0.000% | - | - | 0 |
-| `replace_choice` | a draw meeting two replacements and a choice | 8,704 | 11,395 | 0.000% / 0.000% | - | - | 0 |
+| `replace_choice` | a draw meeting two replacements and a choice | 8,723 | 11,304 | 0.000% / 0.000% | - | - | 0 |
 | `fork` | copy store + derived to a second buffer | 50,860 | 100,273 | 0.000% / 0.000% | - | - | 0 |
 | `search_mark` | action tried: mark, apply to the next decision, rollback | 16,066 | 17,701 | 0.000% / 0.000% | - | - | 0 |
 | `search_fork` | action tried: fork, apply to the next decision, discard | 59,372 | 109,226 | 0.000% / 0.000% | - | - | 0 |
@@ -204,8 +204,8 @@ Each number is `(Ir(n_large) - Ir(n_small)) / (n_large - n_small)` per unit; spr
 | `derive_full` | derived zeroed, full pull of chars (and ce) | 150,600 | 298,554 | 0.000% / 0.000% | - | - | 0 |
 | `legal` | enumerate the legal list at a main-phase priority | 1,948 | 1,979 | 0.000% / 0.000% | - | - | 0 |
 | `blob` | encode + decode the state blob | 2,282,630 | 4,537,278 | 0.000% / 0.000% | - | - | 0 |
-| `real_game` | one posed decision of a four-seat game of real cards (policy, apply, step); skips with no release | 12,224 | waiting | 0.000% / - | - | - | 0 |
-| `real_cmdr_game` | one posed decision of the four-seat Commander game of real cards from a fixed Commander deck list (policy, apply, step; recorded); skips with no release | 17,149 | waiting | 0.000% / - | - | - | 0 |
+| `real_game` | one posed decision of a four-seat game of real cards (policy, apply, step); skips with no release | 12,223 | waiting | 0.000% / - | - | - | 0 |
+| `real_cmdr_game` | one posed decision of the four-seat Commander game of real cards from a fixed Commander deck list (policy, apply, step; recorded); skips with no release | 17,160 | waiting | 0.000% / - | - | - | 0 |
 
 </details>
 
@@ -371,11 +371,11 @@ Self instructions per unit by symbol, differenced like the totals (`callgrind_an
 
 ## Reference engines
 
-Numbers from: gaussian commit `def5b64d15`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`, go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1 (read from each driver binary with `go version -m`: build settings list no -gcflags, no -race, no -ldflags).
+Numbers from: gaussian commit `7a40dcbcac`, release profile (fat link-time optimisation, 1 codegen unit); gorge and dirac at gorge commit `28d54c578e`, go1.26.3 linux/amd64, gc, -trimpath, no -gcflags (optimised: no -N -l), no -race, GOAMD64=v1, CGO_ENABLED=1 (read from each driver binary with `go version -m`: build settings list no -gcflags, no -race, no -ldflags).
 
 ### Method and sources
 
-Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/bench-baseline.json) (commit `def5b64d15`) and [`bench-reference.json`](../hld/spec/bench-reference.json); do not edit by hand. gorge and dirac (gorge's second engine, under `dirac/`) are public reference engines, measured at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e) with driver copies of the engines' own bench loops, differenced the same way. Every row names its workload; Callgrind is compared only with Callgrind. The driver copies are untracked, so every reference number below is not reproducible from this repository, except the two gate rows whose benchmark source is public at the pin; each table says which.
+Generated by `tools/bench/page.py` from [`bench-baseline.json`](../hld/spec/bench-baseline.json) (commit `7a40dcbcac`) and [`bench-reference.json`](../hld/spec/bench-reference.json); do not edit by hand. gorge and dirac (gorge's second engine, under `dirac/`) are public reference engines, measured at gorge commit [`28d54c578e`](https://github.com/adams-shaun/gorge/tree/28d54c578e2addac839f9cc5b159087290a9160e) with driver copies of the engines' own bench loops, differenced the same way. Every row names its workload; Callgrind is compared only with Callgrind. The driver copies are untracked, so every reference number below is not reproducible from this repository, except the two gate rows whose benchmark source is public at the pin; each table says which.
 
 ### Pass-only transition
 
@@ -1083,7 +1083,7 @@ Generated by `tools/bench/page.py` from [`bench-scaling.json`](../hld/spec/bench
 
 ## Number audit
 
-*Number audit at the baseline measured at `def5b64d15`.*
+*Number audit at the baseline measured at `7a40dcbcac`.*
 
 Every published gaussian number is generated from the committed JSON at one baseline and listed in
 [`bench-manifest.json`](../hld/spec/bench-manifest.json) with its source file, row, counter, commit and
@@ -1131,7 +1131,7 @@ Each committed baseline, the change that moved it (its pull request subject, kep
 | #276 | perf: views refresh only changed slots; transition 26% down | default settings (before #283) | 15,982 | 37,641 | 395,610 |
 | #283 | build: a release profile (fat LTO, one codegen unit); the bench baseline re-measured | release profile | 14,756 | 39,493 | 393,574 |
 | #327 | bench: the baseline re-measured at cc0b55dbb8 (optimised build); every page re-audited against it | release profile | 11,630 | 34,501 | 312,429 |
-| `def5b64d15` | this baseline (not yet in the history) | release profile | 6,626 | 16,066 | 201,862 |
+| `7a40dcbcac` | this baseline (not yet in the history) | release profile | 6,626 | 16,066 | 201,862 |
 
 </details>
 
@@ -1148,8 +1148,8 @@ Rows more than 2% away from the previous baseline (#327, measured at `cc0b55dbb8
 
 | Row | Previous | Now | Change |
 |---|---:|---:|---:|
-| `replace_choice@4` | 50,078 | 8,704 | -82.6% |
-| `replace_choice@8` | 62,988 | 11,395 | -81.9% |
+| `replace_choice@4` | 50,078 | 8,723 | -82.6% |
+| `replace_choice@8` | 62,988 | 11,304 | -82.1% |
 | `derive_dirty1@8` | 4,468 | 1,044 | -76.6% |
 | `derive_dirty1@4` | 3,300 | 1,026 | -68.9% |
 | `search_mark@8` | 43,664 | 17,701 | -59.5% |
@@ -1160,10 +1160,10 @@ Rows more than 2% away from the previous baseline (#327, measured at `cc0b55dbb8
 | `undo_16@8` | 923 | 483 | -47.7% |
 | `undo_256@4` | 989 | 551 | -44.3% |
 | `undo_256@8` | 989 | 551 | -44.3% |
-| `search_sim_d32_mark_autopay@4` | 859,130 | 488,137 | -43.2% |
+| `search_sim_d32_mark_autopay@4` | 859,130 | 488,324 | -43.2% |
 | `transition@4` | 11,630 | 6,626 | -43.0% |
-| `search_sim_d32_fork_autopay@4` | 710,657 | 410,945 | -42.2% |
-| `search_sim_d32_mark@4` | 856,835 | 497,466 | -41.9% |
+| `search_sim_d32_fork_autopay@4` | 710,657 | 410,846 | -42.2% |
+| `search_sim_d32_mark@4` | 856,835 | 497,653 | -41.9% |
 | `search_sim_d32_fork@4` | 707,259 | 419,351 | -40.7% |
 | `search_sim_d0_mark_autopay@4` | 69,345 | 43,155 | -37.8% |
 | `legal@4` | 3,129 | 1,948 | -37.7% |
@@ -1171,16 +1171,16 @@ Rows more than 2% away from the previous baseline (#327, measured at `cc0b55dbb8
 | `transition@8` | 8,719 | 5,541 | -36.5% |
 | `legal@8` | 3,108 | 1,979 | -36.3% |
 | `cast_resolve@4` | 312,429 | 201,862 | -35.4% |
-| `search_sim_d8_mark_autopay@4` | 216,414 | 141,537 | -34.6% |
-| `real_game_autopay@4` | 18,922 | 12,389 | -34.5% |
+| `search_sim_d8_mark_autopay@4` | 216,414 | 141,555 | -34.6% |
+| `real_game_autopay@4` | 18,922 | 12,388 | -34.5% |
 | `search_fork@4` | 90,459 | 59,372 | -34.4% |
-| `search_sim_d8_mark@4` | 215,912 | 144,714 | -33.0% |
+| `search_sim_d8_mark@4` | 215,912 | 144,732 | -33.0% |
 | `search_sim_d0_mark@4` | 68,930 | 46,251 | -32.9% |
-| `search_sim_d8_fork_autopay@4` | 237,847 | 161,202 | -32.2% |
+| `search_sim_d8_fork_autopay@4` | 237,847 | 161,158 | -32.2% |
 | `fork@4` | 73,989 | 50,860 | -31.3% |
 | `search_sim_d8_fork@4` | 237,018 | 164,175 | -30.7% |
-| `real_game@4` | 17,448 | 12,224 | -29.9% |
-| `search_sim_d0_fork_autopay@4` | 121,525 | 85,147 | -29.9% |
+| `search_sim_d0_fork_autopay@4` | 121,525 | 85,109 | -30.0% |
+| `real_game@4` | 17,448 | 12,223 | -29.9% |
 | `undo_1@4` | 1,421 | 1,020 | -28.2% |
 | `undo_1@8` | 1,421 | 1,020 | -28.2% |
 | `search_sim_d0_fork@4` | 120,856 | 88,044 | -27.1% |
@@ -1249,15 +1249,21 @@ cycle, and the last rows of `events.log`.
 ## Cadence and budgets
 
 
-The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) in the merge queue, not in the
-pull request set, and skips when the diff touches nothing the bench builds: it measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
+The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) on main's two-hourly
+full gate, not in the pull request set; a pull request that touches a path the bench reads carries the label
+`benched=true` after its author has run `tools/gate.sh --group bench` on the head.
+
+`bench-regress` measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
 row is more than its tolerance over the committed baseline (mode `enforce`, tolerance 2.0% on
 every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: `transition@4`, `legal@4`, `cast_resolve@4`, `derive_dirty1@4`, `undo_1@4`, `search_mark@4`, `trigger_wipe@4`, `replace_choice@4`, `fork@4`, `blob@4`, `transition@8`, `legal@8`, `search_mark@8`, `derive_dirty1@8`, `real_cmdr_game@4`).
-It is one-sided: a row that got cheaper passes with no baseline edit, so pages and baseline move only
-on a refresh (`python3 tools/bench/refresh.py`, owner-approved), which re-measures the whole suite and
-re-makes every page. The main-only `report` workflow runs the full suite and prints its comparison
-against the baseline ([14](../hld/14-speed-alloc.md#regression-gate)).
+It is one-sided: a row that got cheaper passes with no baseline edit.
+
+The `pins` workflow re-measures the
+whole suite once main has changed a path the bench builds and the baseline is at least four hours old, and
+rewrites the baseline, the pages and history.json in its own pull request (a row over tolerance keeps its
+old pin and waits for the owner). `python3 tools/bench/refresh.py` re-makes everything at one commit by
+hand ([14](../hld/14-speed-alloc.md#regression-gate)).
 
 ---
 
-*Provenance.* Measured at `def5b64d15` on 2026-12-18 21:35 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `1d3fdc98d9eb57be`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.
+*Provenance.* Measured at `7a40dcbcac` on 2026-12-19 02:06 UTC, release profile (fat link-time optimisation, 1 codegen unit), binary SHA-256 `242a55441122b1f3`. Counters and tools: Callgrind from valgrind-3.26.0; the hardware counter from perf version 7.0.14; rustc 1.98.0 (88d9e12ae 2026-08-18); C library glibc 2.43; hardware-counter host x86_64 cpu family 26, model 68, stepping 0, kernel 7.0.0-44-generic, 1-minute load 18.9 to 18.2 on 32 cores. Reference engines: gorge and dirac at gorge `28d54c578e`; their numbers are not reproducible from this repository unless a row says so. Every number on this page with its source file, row and counter: [`bench-manifest.json`](../hld/spec/bench-manifest.json). Re-make it: `python3 tools/bench/refresh.py`.

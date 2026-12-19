@@ -256,6 +256,7 @@ impl super::Mutation {
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::EnterSum(m) => Some(super::enter_sum::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
+            Self::Craft(m) => super::craft::toggle(m),
             Self::M1pEmblem(m) => Some(super::m1p_emblem::toggle(m)),
             Self::CrReal5(m) => super::cr_real_5::toggle(m),
             Self::EngDefendingPlayer(m) => Some(super::eng_defending_player::toggle(m)),
@@ -271,11 +272,13 @@ impl super::Mutation {
             Self::CrRealKwC(m) => super::cr_real_kw_c::toggle(m),
             Self::PutEffect(m) => Some(super::put_effect::toggle(m)),
             Self::M1T5(m) => super::m1_t5::toggle(m),
+            Self::Deck098Arrived(m) => super::deck_098_arrived::toggle(m),
             Self::Cr711Real(m) => super::cr_711_real::toggle(m),
             Self::CrKeywords1(m) => super::cr_keywords_1::toggle(m),
             Self::Deck096A2(m) => super::deck_096_a_2::toggle(m),
             Self::CrKeywords3(m) => super::cr_keywords_3::toggle(m),
             Self::Deck096A(m) => super::deck_096_a::toggle(m),
+            Self::Deck098A(m) => super::deck_098_a::toggle(m),
             _ => self.rule_wide_toggle(),
         }
     }

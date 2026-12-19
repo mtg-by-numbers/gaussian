@@ -254,6 +254,7 @@ fn window<M>(
         c.defender = crate::control::combat::defender_code(r, v, si, seat, &l.filter);
         c.blocked_by = crate::control::combat::blocked_by_bits(r, &l.filter, obj, &fcx.fx, 0);
         c.turn_history = crate::facts::turn_history_of(r, si);
+        c.blocked_by |= crate::facts::arrived_of(r, si);
     }
     match base {
         None => u64::from(pf::test(&l.filter, &c, &fcx.fx)),
@@ -292,6 +293,7 @@ const fn exiles(k: u8) -> bool {
             | spell_legs::EXILE_FROM_GRAVEYARD
             | spell_legs::EXILE_FROM_HAND
             | spell_legs::COLLECT_EVIDENCE
+            | spell_legs::CRAFT_EXILE
     )
 }
 
@@ -323,8 +325,10 @@ pub(super) fn pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // CR 701.4a: a behold leg also reads the payer's hand.
     let hand = (l.kind == spell_legs::BEHOLD).then(|| zone::hand(usize::from(seat)));
     // CR 701.61a: a forage leg also reads the payer's graveyard.
-    let hand =
-        hand.or_else(|| (l.kind == spell_legs::FORAGE).then(|| zone::graveyard(usize::from(seat))));
+    let hand = hand.or_else(|| {
+        matches!(l.kind, spell_legs::FORAGE | spell_legs::CRAFT_EXILE)
+            .then(|| zone::graveyard(usize::from(seat)))
+    });
     for z in core::iter::once(z).chain(hand) {
         for &slot in zone::segment(r.order, r.zones, r.index, z) {
             if let Some(w) = set.get_mut(usize::from(slot) / 32) {
@@ -393,8 +397,10 @@ pub(in super::super) fn each_unordered<
     let fcx = fit_ctx(cx, l, who);
     let z0 = yard::zone_of(l.kind, who.0, fcx.n);
     let z1 = (l.kind == spell_legs::BEHOLD).then(|| zone::hand(usize::from(who.0)));
-    let z1 =
-        z1.or_else(|| (l.kind == spell_legs::FORAGE).then(|| zone::graveyard(usize::from(who.0))));
+    let z1 = z1.or_else(|| {
+        matches!(l.kind, spell_legs::FORAGE | spell_legs::CRAFT_EXILE)
+            .then(|| zone::graveyard(usize::from(who.0)))
+    });
     if !fcx.watched {
         let (prog, r, v) = (cx.env.derive.prog, cx.g.regions(), cx.d.view());
         for z in core::iter::once(z0).chain(z1) {
@@ -446,6 +452,7 @@ pub(super) const fn chosen(k: u8) -> bool {
             | spell_legs::BEHOLD
             | spell_legs::BLIGHT
             | spell_legs::FORAGE
+            | spell_legs::CRAFT_EXILE
             | spell_legs::REMOVE_COUNTERS_FROM
     ) || power_x::records(k).is_some()
 }

@@ -15,7 +15,9 @@
 //! - "Stub Call": `{0}` instant whose routine gathers `k0` and `k1` into `s0`
 //!   and runs `CAST` with `ONE` (`FREE | ONE`); "Stub Single" gathers `k0`
 //!   only; "Stub Capped" runs `CAST` with the cap `#1`; "Stub Urge" runs
-//!   `CAST` with `FREE | MAY | ONE`, one pick list with none on it.
+//!   `CAST` with `FREE | MAY | ONE`, one pick list with none on it; "Stub
+//!   Flood" runs `CAST` with `FREE | MAY | ANY` on `s0` (its pick list `s1`):
+//!   any number, one pick list per cast.
 //!
 //! The passes that resolve a cast, and the step after a concession, run armed:
 //! zero allocations.
@@ -52,6 +54,7 @@ const CALL: u16 = 6;
 const SINGLE: u16 = 7;
 const CAPPED: u16 = 8;
 const URGE: u16 = 9;
+const FLOOD: u16 = 10;
 
 /// `{n}` colourless, no coloured pip.
 fn cost(n: u8) -> [u8; 8] {
@@ -70,6 +73,8 @@ struct Book {
     capped_len: usize,
     urge: [Op; 8],
     urge_len: usize,
+    flood: [Op; 8],
+    flood_len: usize,
     consts: [u32; 4],
 }
 
@@ -108,6 +113,14 @@ impl Book {
         )
         .unwrap()
             + 1;
+        let mut flood = [Op::ZERO; 8];
+        let flood_len = assemble(
+            "LOAD r1, k0\nSET_ADD s0, r1, #0\nLOAD r2, k1\nSET_ADD s0, r2, #0\n\
+             CAST s0, #11, #65535\nRET",
+            &mut flood,
+        )
+        .unwrap()
+            + 1;
         Self {
             ret,
             call,
@@ -118,6 +131,8 @@ impl Book {
             capped_len,
             urge,
             urge_len,
+            flood,
+            flood_len,
             consts: [0; 4],
         }
     }
@@ -133,6 +148,7 @@ impl Book {
             SINGLE => (&self.single[..self.single_len], cost(0)),
             CAPPED => (&self.capped[..self.capped_len], cost(0)),
             URGE => (&self.urge[..self.urge_len], cost(0)),
+            FLOOD => (&self.flood[..self.flood_len], cost(0)),
             _ => return None,
         };
         Some(Spell {
@@ -140,7 +156,8 @@ impl Book {
             timing: Timing::Instant,
             ops,
             consts: &self.consts,
-            regs: 0x18,
+            // `ANY` names `s0` and its pick list `s1`.
+            regs: if card == FLOOD { 0x28 } else { 0x18 },
             routine: 100 + card,
             ..Spell::EMPTY
         })
@@ -538,10 +555,109 @@ fn may_with_one_candidate_asks_and_done_casts_nothing() {
     assert_eq!(w.stack_len(), 0);
 }
 
+/// CR 608.2g, 608.2d, 107.1c: `ANY` ("you may cast any number of them") is
+/// one pick list with `DONE`, posed again after each cast: the caster casts
+/// one card, is asked again about the rest, and casts that one too.
+#[test]
+fn any_asks_again_after_each_cast() {
+    let mut w = World::new();
+    let (a, b, caster) = armed(&mut w, FLOOD, PLAIN, OTHER);
+    let d = w.main1();
+    let p = w.cast_card(&d, caster);
+    let armed_alloc = gx_alloc::check::arm();
+    let ch = w.pass_round(p);
+    assert_eq!(armed_alloc.disarm(), 0);
+    assert_eq!((ch.kind, ch.topic), (DecisionKind::Choose, Topic::Library));
+    assert_eq!(
+        w.codes(&ch),
+        vec![
+            code(class::CHOOSE, u32::from(a.slot)),
+            code(class::CHOOSE, u32::from(b.slot)),
+            code(class::DONE, 0),
+        ],
+        "a pick per candidate and a done"
+    );
+    let again = w.pick(&ch, code(class::CHOOSE, u32::from(b.slot)));
+    assert_eq!(w.zone(b), zone::stack(4), "the pick is cast first");
+    assert_eq!(
+        (again.kind, w.codes(&again)),
+        (
+            DecisionKind::Choose,
+            vec![
+                code(class::CHOOSE, u32::from(a.slot)),
+                code(class::DONE, 0)
+            ]
+        ),
+        "the rest are offered again, with a done"
+    );
+    let q = w.pick(&again, code(class::CHOOSE, u32::from(a.slot)));
+    assert_eq!(q.kind, DecisionKind::Priority, "no candidate left: no list");
+    assert_eq!(w.zone(a), zone::stack(4));
+    assert_eq!(w.stack_len(), 2, "both cast while the spell resolved");
+}
+
+/// CR 608.2d, 107.1c: any number may be none: `DONE` at the first list casts
+/// nothing, and `DONE` after one cast leaves the rest where they are.
+#[test]
+fn any_done_stops_casting() {
+    let mut w = World::new();
+    let (a, b, caster) = armed(&mut w, FLOOD, PLAIN, OTHER);
+    let d = w.main1();
+    let p = w.cast_card(&d, caster);
+    let ch = w.pass_round(p);
+    let q = w.pick(&ch, code(class::DONE, 0));
+    assert_eq!(q.kind, DecisionKind::Priority);
+    assert_eq!((w.zone(a), w.zone(b)), (zone::exile(4), zone::exile(4)));
+    assert_eq!(w.stack_len(), 0, "none cast");
+
+    let mut w = World::new();
+    let (a, b, caster) = armed(&mut w, FLOOD, PLAIN, OTHER);
+    let d = w.main1();
+    let p = w.cast_card(&d, caster);
+    let ch = w.pass_round(p);
+    let again = w.pick(&ch, code(class::CHOOSE, u32::from(a.slot)));
+    let q = w.pick(&again, code(class::DONE, 0));
+    assert_eq!(q.kind, DecisionKind::Priority);
+    assert_eq!(w.zone(a), zone::stack(4));
+    assert_eq!(w.zone(b), zone::exile(4), "declined: still where it was");
+    assert_eq!(w.stack_len(), 1);
+}
+
+/// CR 608.2g, 305.9, 601.2h: only castable cards are offered; with none,
+/// `ANY` asks nothing.
+#[test]
+fn any_offers_only_castable_cards() {
+    let mut w = World::new();
+    let (a, b, caster) = armed(&mut w, FLOOD, PLAIN, FIELD);
+    let d = w.main1();
+    let p = w.cast_card(&d, caster);
+    let ch = w.pass_round(p);
+    assert_eq!(
+        w.codes(&ch),
+        vec![
+            code(class::CHOOSE, u32::from(a.slot)),
+            code(class::DONE, 0)
+        ],
+        "one candidate is still asked: any number may be none"
+    );
+    let q = w.pick(&ch, code(class::CHOOSE, u32::from(a.slot)));
+    assert_eq!(q.kind, DecisionKind::Priority, "the land is never offered");
+    assert_eq!(w.zone(b), zone::exile(4));
+
+    let mut w = World::new();
+    let (_, _, caster) = armed(&mut w, FLOOD, FIELD, FIELD);
+    let d = w.main1();
+    let p = w.cast_card(&d, caster);
+    let q = w.pass_round(p);
+    assert_eq!(q.kind, DecisionKind::Priority, "no candidate: no list");
+    assert_eq!(w.stack_len(), 0);
+}
+
 /// The `ONE` bit is `CAST`'s flag 64 and does not disturb the older flags.
 #[test]
 fn the_one_flag_is_its_own_bit() {
     use gx_core::exec::cast_flag;
     assert_eq!(cast_flag::ONE, 64);
     assert_eq!(cast_flag::FREE | cast_flag::MAY | cast_flag::ONE, 67);
+    assert_eq!(cast_flag::FREE | cast_flag::MAY | cast_flag::ANY, 11);
 }

@@ -197,6 +197,7 @@ pub(super) fn library(l: &Library, seen: &mut Seen) {
         Library::PutFoundOnTop(_) | Library::SplitFound { .. } => {}
         Library::SeparateSet(s) => separate_reads(s, seen),
         Library::MayPlayUntil { card, .. } => obj_ref(*card, seen),
+        Library::MayPlayLinked { .. } => {}
     }
 }
 

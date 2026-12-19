@@ -470,6 +470,17 @@ pub enum Repl {
         /// The token the reflexive trigger creates.
         token: Box<crate::tokens::CreateTokens>,
     },
+    // SIGN (#5771): appended last.
+    /// The source, discarded from its owner's hand by a spell or ability a
+    /// player `by` (relative to the owner) controls, goes to `to` in place of
+    /// the owner's graveyard (CR 614.1a, 701.9a, 113.6). The cleanup discard
+    /// and a discard paid as a cost have no such causer (CR 514.1, 118.8).
+    SelfDiscardedInstead {
+        /// Whose spell or ability causes the discard, relative to the owner.
+        by: crate::filter::Relation,
+        /// Where the card goes instead.
+        to: crate::effect::Destination,
+    },
 }
 
 /// One ability of a face.

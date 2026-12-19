@@ -537,6 +537,8 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             if !(ab.mana
                 && want_kind
                 && free(&ab)
+                // A card to discard or exile is the seat's choice (CR 601.2g).
+                && !super::potential::takes_hand(&ab)
                 && mask != 0
                 && !bar.bars(slot, &ab)
                 && try_ready(cx, seat, slot, &ab, true)?

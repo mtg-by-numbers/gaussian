@@ -339,6 +339,7 @@ pub fn rows(c: &Card, st: &Subtypes) -> Result<Rows, Refusal> {
                 | Repl::ToGraveyardInstead { .. }
                 | Repl::DiesInstead { .. }
                 | Repl::SelfToLibraryShuffled { .. }
+                | Repl::SelfDiscardedInstead { .. }
                 | Repl::RegenerateSelf
                 | Repl::CantEnter { .. }
                 | Repl::UmbraArmor,

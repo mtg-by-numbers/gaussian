@@ -423,21 +423,23 @@ impl Table {
         t.add(&self.cards, &dealt, g);
     }
 
-    /// Plays `seed` to its end, the turn cap or `cap` decisions. The program
-    /// comes back unless the game failed to seat or step.
-    pub fn play(&self, book: RealBook, seed: u64, cap: u64) -> (Played, Option<RealBook>) {
-        self.play_ex(book, seed, cap, &Setup::default(), &mut Extras::default())
+    /// Plays game number `n` to its end, the turn cap or `cap` decisions. The
+    /// program comes back unless the game failed to seat or step.
+    pub fn play(&self, book: RealBook, n: u64, cap: u64) -> (Played, Option<RealBook>) {
+        self.play_ex(book, n, cap, &Setup::default(), &mut Extras::default())
     }
 
-    /// [`Self::play`] with `x`: a fault to inject, a trace to fill.
+    /// [`Self::play`] with `x`: a fault to inject, a trace to fill. Game `n`
+    /// is seeded `game_seed(NUMBERED, n)` (`docs/seeding.md`), never `n`.
     pub fn play_ex(
         &self,
         book: RealBook,
-        seed: u64,
+        n: u64,
         cap: u64,
         setup: &Setup,
         x: &mut Extras,
     ) -> (Played, Option<RealBook>) {
+        let seed = gx_policy::seed::game_seed(gx_policy::seed::NUMBERED, n);
         // A trace needs the record whatever the run file says.
         let (real, seating) = self.seating(book, seed, setup, setup.record || x.trace.is_some());
         // A traced game logs into a replay record too (its bundle re-applies it).
@@ -535,5 +537,30 @@ impl Table {
             allocs: st.allocs,
         };
         (played, Some(w.real.book))
+    }
+}
+
+#[cfg(test)]
+mod seed_tests {
+    use std::path::Path;
+
+    use gx_policy::seed::{NUMBERED, game_seed};
+
+    use super::super::policies;
+    use super::super::runfile::RunFile;
+
+    /// [`super::Table::play_ex`] seeds game `n` with `game_seed(NUMBERED, n)`
+    /// (#6238); the stall repro names the number whose seed is the store seed
+    /// it stalled on, 887.
+    #[test]
+    fn the_stall_1994_repro_keeps_its_store_seed() {
+        let text = include_str!("../../../../runs/stall-1994.toml");
+        let rf = RunFile::parse(Path::new("stall-1994.toml"), text, policies())
+            .unwrap_or_else(|e| panic!("{e}"));
+        let (first, last) = rf.run.seeds;
+        assert_eq!(
+            (game_seed(NUMBERED, first), game_seed(NUMBERED, last)),
+            (887, 887)
+        );
     }
 }

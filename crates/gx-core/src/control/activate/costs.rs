@@ -332,7 +332,7 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             .iter()
             .filter(|l| chosen(l.kind))
             .all(|l| pick::one_ok(cx, l, who)),
-        _ => (0..4).all(|c| pool_ok(cx, who, ab.costs, c)),
+        _ => (0..4).chain(Some(5)).all(|c| pool_ok(cx, who, ab.costs, c)),
     }
 }
 

@@ -10,7 +10,11 @@
 #
 # Checks (default):
 #   conflict    git merge-tree --write-tree against BASE (after fetching BASE's remote branch)
-#   cap         changed/added crates/**/*.rs vs 750-line cap and BASE count (WARN >= 710, FAIL > 750 & grew)
+#   cap         changed/added crates/**/*.rs vs the 750-line warning and BASE count (WARN >= 710; never a FAIL:
+#               file length alone refuses nothing, owner decision 2026-12-19, D-SIZE-1219)
+#   size        tools/orch/prsize.py: production .rs lines against the merge base (WARN over 600, FAIL over 1,000;
+#               tests, inline test modules, scenarios, docs and pins do not count) and WARN over 2,500 lines in all
+#               without docs and pins (D-SIZE-1219; GX_PR_WARN, GX_PR_CAP, GX_TOTAL_WARN; bot/* and chunk/* SKIP)
 #   lane        tools/ci/lanes.py --base BASE --head-ref BRANCH; WARN if branch matches no lane glob;
 #               a FAIL names the label to add (`add label lane:<name>`)
 #   pins        tools/ci/pins.py --base BASE (plus working-tree diff)
@@ -62,6 +66,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 export PATH="$HOME/.cargo/bin:$PATH"
 SOFT_CAP=${GX_SOFT_CAP:-750}
 WARN_CAP=$((SOFT_CAP - 40))
+PR_WARN=${GX_PR_WARN:-600}
+PR_CAP=${GX_PR_CAP:-1000}
+TOTAL_WARN=${GX_TOTAL_WARN:-2500}
 BENCH_BUDGET=0.25
 # shellcheck source=tools/lib/jobs.sh
 . "$HERE/../lib/jobs.sh"
@@ -250,20 +257,18 @@ def count_file(path):
         b = fh.read()
     return b.count(b"\n") + (1 if b and not b.endswith(b"\n") else 0)
 
-fails, warns = [], []
+warns = []
 for f in files:
     n = count_file(f)
     was = count_blob(base_sha, f)
     if n > soft and n > was:
-        fails.append(f"{f} ({n} lines, was {was}, cap {soft})")
+        warns.append(f"{f} ({n} lines, was {was}, over the {soft}-line warning: split it if it is a hot spot)")
     elif n > soft:
-        warns.append(f"{f} ({n} lines, over {soft} cap, unchanged/shrunk from {was})")
+        warns.append(f"{f} ({n} lines, over {soft}, unchanged/shrunk from {was})")
     elif n >= warn:
-        warns.append(f"{f} ({n} lines, within {soft - warn} of {soft} cap)")
+        warns.append(f"{f} ({n} lines, within {soft - warn} of {soft})")
 
-if fails:
-    print("FAIL\t" + "; ".join(fails + warns))
-elif warns:
+if warns:
     print("WARN\t" + "; ".join(warns))
 else:
     print(f"PASS\t{len(files)} changed .rs file(s), all under {warn} lines")
@@ -272,6 +277,18 @@ PY
 	cap_status=${cap_out%%$'\t'*}
 	cap_msg=${cap_out#*$'\t'}
 	report cap "$cap_status" $((SECONDS - t0)) "$cap_msg"
+fi
+
+# 2b. size (D-SIZE-1219)
+t0=$SECONDS
+size_branch=$(git branch --show-current 2>/dev/null || true)
+if [ -z "${mb:-}" ] || [ -z "${wt_commit:-}" ] || [ ! -f "$HERE/prsize.py" ]; then
+	report size SKIP $((SECONDS - t0)) "no base, HEAD or tools/orch/prsize.py"
+elif case $size_branch in bot/* | chunk/*) true ;; *) false ;; esac; then
+	report size SKIP $((SECONDS - t0)) "$size_branch is exempt"
+else
+	size_out=$(python3 "$HERE/prsize.py" "$mb" "$wt_commit" --warn "$PR_WARN" --cap "$PR_CAP" --total-warn "$TOTAL_WARN")
+	report size "${size_out%%$'\t'*}" $((SECONDS - t0)) "${size_out#*$'\t'}"
 fi
 
 # 3. lane

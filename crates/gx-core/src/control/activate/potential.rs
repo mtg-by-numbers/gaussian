@@ -22,7 +22,7 @@ pub(in crate::control::activate) use cells::{MultiTrack, plain_word};
 pub(crate) use coupled::tap_exclusive;
 pub(crate) use energy::spend;
 use legs::Budget;
-pub(crate) use legs::{SkipSlots, claimed_pools, has_tap_pool, shares};
+pub(crate) use legs::{SkipSlots, claimed_pools, has_tap_pool, shares, takes_hand};
 pub(crate) use met::Met;
 pub(crate) use slot::{MultiShape, SlotMana, life_cost, slot_mana, unmerge_unit};
 use slot::{

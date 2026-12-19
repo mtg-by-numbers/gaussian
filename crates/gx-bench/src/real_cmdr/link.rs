@@ -543,14 +543,14 @@ pub(super) mod table {
         }
     }
 
-    /// One seeded game, played to its end or `turns`; the program comes back.
+    /// Game number `seed`, seated by `seating`, played to its end or `turns`;
+    /// the program comes back.
     fn game(
         real: Real,
-        seating: Seating,
+        (seating, seed): (Seating, u64),
         families: &[&'static str],
         turns: u32,
     ) -> Result<(SeedRun, RealBook), String> {
-        let seed = seating.seed;
         let (mut w, mut d) = RealWorld::seat(real, seating).map_err(|e| format!("{e:?}"))?;
         let a = gx_alloc::check::arm();
         let mut r = Ok(());
@@ -570,7 +570,8 @@ pub(super) mod table {
         Ok((run, w.real.book))
     }
 
-    /// The games of `seeds` of the linked four lists, one link for all.
+    /// The games numbered `seeds` of the linked four lists, one link for all.
+    /// Game `n` is seeded `game_seed(NUMBERED, n)` (`docs/seeding.md`), never `n`.
     pub(in crate::real_cmdr) fn play(
         pool: &Pool,
         four: &[List],
@@ -582,9 +583,10 @@ pub(super) mod table {
         let table = Table::of(&linked);
         let mut book = linked.book;
         let mut runs = Vec::with_capacity(seeds.len());
-        for &seed in seeds {
+        for &n in seeds {
+            let seed = gx_policy::seed::game_seed(gx_policy::seed::NUMBERED, n);
             let (real, seating) = table.seating(book, seed);
-            let (run, back) = game(real, seating, &families, turns)?;
+            let (run, back) = game(real, (seating, n), &families, turns)?;
             runs.push(run);
             book = back;
         }

@@ -100,7 +100,9 @@ pub(super) const fn of_atom(kind: u8) -> u16 {
         | atom::WAS_DEALT_DAMAGE_THIS_TURN
         | atom::ATTACKED_THIS_TURN
         | atom::DEALT_DAMAGE_THIS_TURN
-        | atom::ACTIVATED_THIS_TURN => DEFENDER,
+        | atom::ACTIVATED_THIS_TURN
+        | atom::SADDLED
+        | atom::ARRIVED_THIS_TURN => DEFENDER,
         atom::BLOCKED_BY_TARGET => DEFENDER | TARGETS,
         atom::CONVOKED_SOURCE => DEFENDER | MARK,
         atom::EVENT_GROUP => EVENT_GROUP,
@@ -157,7 +159,9 @@ pub(super) const fn extra_reads(
         | atom::WAS_DEALT_DAMAGE_THIS_TURN
         | atom::ATTACKED_THIS_TURN
         | atom::DEALT_DAMAGE_THIS_TURN
-        | atom::ACTIVATED_THIS_TURN => (0, f::DESIGNATION, 0),
+        | atom::ACTIVATED_THIS_TURN
+        | atom::SADDLED
+        | atom::ARRIVED_THIS_TURN => (0, f::DESIGNATION, 0),
         // CR 120.3, 603.10a: bit 54 on the candidate plus per-turn DAMAGE_PAIR row.
         atom::WAS_DEALT_DAMAGE_BY_SOURCE | atom::DEALT_DAMAGE_TO_EVENT_OBJECT => {
             (0, f::DESIGNATION | f::LINK, f::LINK)

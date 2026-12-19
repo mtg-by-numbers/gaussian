@@ -105,7 +105,8 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         | Filter::WasDealtDamageThisTurn
         | Filter::AttackedThisTurn
         | Filter::DealtDamageThisTurn
-        | Filter::ActivatedThisTurn => return Err(atom("turn history")),
+        | Filter::ActivatedThisTurn
+        | Filter::ArrivedThisTurn(_) => return Err(atom("turn history")),
         // CR 301.5, 303.4: permanents attached to an object are tested by the
         // program scope (`program_scope`).
         Filter::AttachedTo(_) | Filter::AttachedToMatching(_) => return Err(atom("attached to")),

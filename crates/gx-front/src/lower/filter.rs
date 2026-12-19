@@ -535,8 +535,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         // CR 120.3, 608.2c: "dealt damage this way", by the spell itself.
         Some("DamagedBy") => super::dmgby::filter(a)?,
         Some("Tapped") => Filter::Tapped,
-        // CR 700.10, 702.51c: object-history filters ("activated this turn", "convoked it").
-        Some("History") if let Some(f) = super::transform::history(v) => f,
+        // CR 700.10, 702.51c, 400.7: object history ("activated this turn", "convoked it", arrivals).
+        Some("History" | "ArrivedThisTurn") if let Some(f) = super::transform::history(v) => f,
         // CR 700.9: a counter, an Equipment, or its controller's Aura on it.
         Some("Modified") => Filter::Modified,
         Some("Attacking") => Filter::Attacking,

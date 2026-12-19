@@ -185,10 +185,15 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
     }
 }
 
-/// Evaluates `atom::HOST` (CR 301.5, 303.4, 613) or a per-object this-turn
-/// history atom against `c`; `None` for any other atom kind.
+/// Evaluates `atom::HOST` (CR 301.5, 303.4, 613), `atom::ARRIVED_THIS_TURN` or a
+/// per-object this-turn history atom against `c`; `None` for any other atom kind.
 #[inline]
 const fn bit_lhs(a: &Atom, c: &Candidate) -> Option<(i16, i16)> {
+    // CR 400.7, 404.1: put into its graveyard this turn, from `value`'s zone or any.
+    if a.kind == atom::ARRIVED_THIS_TURN {
+        let code = (c.blocked_by >> super::blocked_by::ARRIVED_SHIFT) as i16;
+        return Some(((code != 0 && (a.value == 0 || code == a.value)) as i16, 1));
+    }
     if a.kind == atom::HOST {
         let mask = a.value as u8;
         // Both control bits name any controller ("attached to a permanent"): a
@@ -227,6 +232,7 @@ const fn turn_history_lhs(kind: u8, bits: u8) -> Option<(i16, i16)> {
         atom::ATTACKED_THIS_TURN => turn_history::ATTACKED,
         atom::DEALT_DAMAGE_THIS_TURN => turn_history::DEALT_DAMAGE,
         atom::ACTIVATED_THIS_TURN => turn_history::ACTIVATED,
+        atom::SADDLED => turn_history::SADDLED,
         atom::WAS_DEALT_DAMAGE_BY_SOURCE => turn_history::DAMAGED_BY_SOURCE,
         atom::DEALT_DAMAGE_TO_EVENT_OBJECT => turn_history::DEALT_TO_EVENT,
         _ => return None,

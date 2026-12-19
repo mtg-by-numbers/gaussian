@@ -20,7 +20,7 @@ use gx_ir::arith::Expr;
 use gx_ir::effect::Effect;
 use gx_ir::filter::{Filter, PlayerRef, Prop, Zone};
 use gx_ir::flow::{Cond, Measure};
-use gx_ir::value::Value as Num;
+use gx_ir::value::{Cmp, Value as Num};
 
 const ENTERS: &str = r#"{"ZoneChange":{"from":null,"objects":{"args":{"kind":"Source"},"kind":"SameObject"},"to":"Battlefield"}}"#;
 const UPKEEP: &str = r#"{"Turn":{"players":{"args":{"kind":"AbilityController"},"kind":"One"},"point":"UpkeepBegins"}}"#;
@@ -372,6 +372,26 @@ fn the_descended_test_of_the_controller_lowers() {
             gx_ir::value::Value::Expr(Box::new(read)),
             gx_ir::value::Cmp::Ge,
             gx_ir::value::Value::Fixed(1)
+        )
+    );
+}
+
+const COMPLETED_YOU: &str = r#"{"args":{"player":{"kind":"AbilityController"},"state":"CompletedDungeon"},"kind":"PlayerState"}"#;
+
+/// CR 309.7: the test that the controller has completed a dungeon reads its completed
+/// count: at least one.
+#[test]
+fn the_completed_dungeon_test_of_the_controller_lowers() {
+    let card = creature(&trigger(UPKEEP, "null", &monarch_if(COMPLETED_YOU)));
+    let Some(Effect::If { cond, .. }) = leading(&card) else {
+        panic!("not a branch");
+    };
+    assert_eq!(
+        cond,
+        Cond::Compare(
+            Num::Expr(Box::new(Expr::DungeonsCompleted(PlayerRef::You))),
+            Cmp::Ge,
+            Num::Fixed(1)
         )
     );
 }

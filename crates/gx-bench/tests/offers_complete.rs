@@ -2,7 +2,8 @@
 //! issue #4458; CR 601.2, 602.2b, 734.1): its search on a toy game with a known answer, the
 //! hand-made first position, and a few seeded Commander games of the card-data release (skipped,
 //! saying so, when it is absent). The games assert the counts add up, never that no fault is
-//! found: the check is a report.
+//! found: the check is a report. The seeded boards (`examples/offers/boards.rs`) are a gate:
+//! their findings must be exactly the known ones.
 
 gx_alloc::install!();
 
@@ -12,6 +13,7 @@ mod offers;
 
 use gx_core::control::{Decision, DecisionKind, Outcome, Topic};
 use gx_core::legal::{class, code};
+use offers::boards::{self, Boards};
 use offers::{Arena, Report, Verdict};
 
 /// A game of questions: a position is the answers so far. After `DEPTH` answers it is a priority
@@ -208,4 +210,53 @@ fn under_finds_the_sets_in_the_order_the_abilities_need() {
     let mut left = 100;
     let got = offers::under::reach((&live, &mut work, &mut aux), &d, CAST, &mut vec![], &mut left);
     assert_eq!(got, offers::under::Reach::Found(vec![M2, M1]));
+}
+
+/// The boards of seeds `1..=BOARDS` (`offers --boards --seeds 48`).
+const BOARDS: u64 = 48;
+
+/// Every disagreement the boards of seeds `1..=BOARDS` show on main, with its issue: (seed,
+/// kind, the action's card by Oracle id, issue). The fix of an issue deletes its lines.
+#[rustfmt::skip]
+const KNOWN: &[(u64, &str, &str, u32)] = &[
+    (1, "UNDER", "05075332-6856-4147-a22d-3a5bd1e96b7b", 6244),
+    (4, "UNDER", "78b2b68d-6e27-49f3-8373-6e19faf6f679", 6243),
+    (4, "UNDER", "00173df7-a584-410c-af1d-ada9c791056a", 6243),
+    (5, "UNDER", "0f909cfd-c643-48d2-983a-da2e38cd2bff", 6243),
+    (26, "UNDER", "09537e9f-6c8e-4849-9d35-d4f3950a64d7", 6245),
+    (27, "FAIL", "00e36265-0cd8-4084-adf5-d1ed44f0d689", 6240),
+    (27, "FAIL", "0d4ee553-f206-4e70-a7b2-a3670440aee7", 6240),
+    (34, "UNDER", "0fcfc145-9371-40a8-9194-84e5fd700a8d", 6246),
+    (48, "UNDER", "00cfbea0-e862-468b-90d5-7478eb9847c0", 6243),
+];
+
+/// One payment model for listing and paying (#6239; CR 117.1a, 601.2f to 601.2h, 602.2b, 605.3a):
+/// on each seeded board every listed cast and activation completes, and every one the seat can
+/// pay for in one action is listed (`offers --boards`). A finding not in [`KNOWN`] fails, and so
+/// does a known one that is gone, so the list only shrinks. Skips, saying so, without the release.
+#[test]
+fn the_seeded_boards_list_what_they_can_pay() {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut b = Boards::default();
+    boards::run(&pool, &offers::corpus::CORPUS, 1..=BOARDS, 300, &mut b);
+    let got: Vec<(u64, &str, &str)> = b.found.iter().map(|(s, f)| (*s, f.kind, f.card)).collect();
+    let known: Vec<(u64, &str, &str)> = KNOWN.iter().map(|&(s, k, c, _)| (s, k, c)).collect();
+    let new: Vec<_> = got.iter().filter(|f| !known.contains(f)).collect();
+    let gone: Vec<_> = KNOWN.iter().filter(|k| !got.contains(&(k.0, k.1, k.2))).collect();
+    eprintln!(
+        "offers_complete boards: played={} skipped={} listed={} unlisted={} findings={}",
+        b.played, b.skipped, b.listed, b.unlisted, got.len()
+    );
+    assert!(b.played >= BOARDS * 9 / 10, "{} of {BOARDS} boards played", b.played);
+    assert!(
+        new.is_empty() && gone.is_empty(),
+        "new findings (replay: offers --boards --first SEED --seeds 1 --min --trace): {new:?}; \
+         gone, delete from KNOWN: {gone:?}"
+    );
 }

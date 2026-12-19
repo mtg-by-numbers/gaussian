@@ -1,0 +1,46 @@
+# CR 103.5: a player who keeps after one mulligan in a duel puts one card on
+# the bottom of their library; with one card there is no order to choose, so
+# the game goes on to priority after the pick.
+scenario spot-mulligan-one-bottom-asks-no-order
+cites 103.5
+source cr-rule 103.5
+seats 2
+format duel
+start game
+tag game mulligan spot
+def "Moss Plot" creature 3/2
+
+[setup]
+card p1 library "Moss Plot" as @c1
+card p1 library "Moss Plot" as @c2
+card p1 library "Moss Plot" as @c3
+card p1 library "Moss Plot" as @c4
+card p1 library "Moss Plot" as @c5
+card p1 library "Moss Plot" as @c6
+card p1 library "Moss Plot" as @c7
+card p2 library "Tide Shoal" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p1 1 2 3 4 5 6 7
+
+[expect]
+decision p1 mulligan
+count p1 hand 7
+
+[actions]
+p1 mulligan
+p2 keep
+p1 keep
+
+[expect]
+decision p1 choose
+count p1 hand 7
+
+[actions]
+p1 choose @c3
+
+[expect]
+library p1 @c3
+count p1 hand 6
+decision p1 priority

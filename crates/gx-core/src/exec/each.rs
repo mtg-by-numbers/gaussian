@@ -230,6 +230,7 @@ impl Exec<'_> {
                 c.blocked_by =
                     crate::control::combat::blocked_by_bits(&r, f, raw, &cx, self.stack_obj);
                 c.turn_history = crate::facts::turn_history_of(&r, si);
+                c.blocked_by |= crate::facts::arrived_of(&r, si);
             }
             crate::facts::fill_damage_pair(&mut c, f, &r, &cx, raw);
             return pf::test(f, &c, &cx);
@@ -470,6 +471,15 @@ impl Exec<'_> {
             prop::SPEED => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed))),
             prop::STEP => s.map(|_| u32::from(g.regions().turn_plan.cursor)), // CR 500.1
             prop::CMDR_CASTS => s.map(|i| crate::control::commander::casts(g, i as u8)),
+            // Engine point (CR 309.7; wrong): the completed count reads 0.
+            prop::DUNGEONS_DONE if gx_state::mutant::on("dungeons-done-reads-zero") => s.map(|_| 0),
+            // CR 309.7, 701.49c: the dungeons the seat has completed.
+            prop::DUNGEONS_DONE => s.and_then(|i| {
+                g.regions()
+                    .seat_facts
+                    .get(i)
+                    .map(|f| u32::from(f.dungeons_done))
+            }),
             prop::DAY_NIGHT => s.map(|_| u32::from(g.regions().header.day_night)), // CR 732.1
             prop::SPELLS_PREV_MAX => s.map(|_| u32::from(g.regions().header.spells_prev_max)), // CR 603.4
             _ => s.and_then(|i| g.regions().seats.get(i).map(|x| u32::from(x.speed >= 4))),

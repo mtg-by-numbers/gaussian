@@ -404,9 +404,27 @@ pub(crate) fn begin_top<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     Ok(())
 }
 
+/// Marks the cards at `slots` as the candidates of the frame at `at`: the
+/// cards a mulligan bottomed, still to be ordered (CR 103.5).
+pub(crate) fn begin_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    slots: &[u16],
+) -> Result<(), StepError> {
+    let s = cx.g.regions().slots.len();
+    let base = usize::from(at) + SET + set_bytes(s);
+    for slot in slots.iter().map(|&c| usize::from(c)).filter(|&i| i < s) {
+        let w = base + slot / 64 * 8;
+        let v = cx.read(w, 8) | 1 << (slot % 64);
+        cx.set(w, 8, v)?;
+    }
+    Ok(())
+}
+
 /// Delivers the frame's picks at once into set register `reg` of the
-/// destination `Resolve` frame; a seat that left delivers nothing (CR
-/// 800.4a). Any other destination is `Unbuilt`.
+/// destination `Resolve` frame, or as the next position of a mulligan's
+/// bottom order to the `Game` frame (CR 103.5); a seat that left delivers
+/// nothing (CR 800.4a). Any other destination is `Unbuilt`.
 pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -415,11 +433,14 @@ pub(super) fn deliver_picks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let dest = cx.read(at + DEST, 2) as u16;
     let (seat, reg) = (byte(cx.g, at + SEAT), byte(cx.g, at + REG));
     let kind = cx.frame(dest).ok_or(StepError::BadFrame(dest))?.kind;
-    if kind != FrameKind::Resolve {
+    if !matches!(kind, FrameKind::Resolve | FrameKind::Game) {
         return Err(StepError::Unbuilt(kind));
     }
     if !has(cx.live_mask(), seat) {
         return Ok(());
+    }
+    if kind == FrameKind::Game {
+        return crate::control::game::ordered(cx, dest, seat, at);
     }
     if gx_state::mutant::on("search-reveals-found") {
         reveal_picks(cx, at)?;

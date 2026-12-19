@@ -27,6 +27,7 @@ use crate::ce::{self, NO_RECORD};
 use crate::derive::{self, DeriveError, Facts, Program};
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_state::event::emit::ce_scope;
+use gx_state::facts::turn_history_byte;
 use gx_state::store::ObjRef;
 use gx_state::store::d06_layers::CeEntry;
 use gx_state::zone;
@@ -156,9 +157,7 @@ impl Cx<'_, '_> {
                 c.defender = u16::from(super::attacked::code(facts, o, you));
             }
             c.blocked_by = super::attacked::blocked_by_source(facts, f, o, e.src);
-            c.turn_history = facts.slot_facts.get(o).map_or(0, |&w| {
-                gx_state::facts::get(w, gx_state::facts::TURN_HISTORY) as u8
-            });
+            c.turn_history = (facts.slot_facts.get(o)).map_or(0, |&w| turn_history_byte(w));
         }
         let mut cx = FilterCx {
             controller: you,

@@ -71,6 +71,12 @@ pub const REVEALED_SHUFFLED: u16 = 1;
 /// argument of `REDIRECT`.
 const EXILE: u16 = 5;
 
+/// The exec zone code of the battlefield (`gx_core::exec::zone_code::BATTLEFIELD`).
+const BATTLEFIELD: u16 = 2;
+
+/// The qualifier row of a discard only (`gx_view::repl_index::qual::DISCARDED`).
+const DISCARDED: u8 = 8;
+
 /// Refuses a filter that reads what an object about to enter does not have yet
 /// (a token's status, counters, tapped or combat state, history); the engine
 /// builds only its types, colours, subtypes, controller and owner (CR 614.12).
@@ -314,6 +320,24 @@ pub(crate) fn row(
     }
     if let Repl::CantEnter { cards, from } = r {
         out.push(cant_enter(cards, *from, pf)?);
+        return Ok(());
+    }
+    // CR 614.1a, 701.9a, 113.6: the source's discard by a spell or ability of
+    // an opponent goes onto the battlefield; the causer is read in the engine.
+    if let Repl::SelfDiscardedInstead { by, to } = r {
+        if *by != Relation::Opponent || *to != Destination::BattlefieldYours {
+            return Err("engine:discard instead shape".into());
+        }
+        out.push(ReplDef {
+            kind: kind::ZONE_MOVE,
+            zq: TO_GRAVEYARD,
+            qualifier: DISCARDED,
+            class: class::OTHER,
+            flags: 0,
+            routine: routine::code(routine::REDIRECT, BATTLEFIELD),
+            affected: filter::SELF_ANYWHERE,
+            source: filter::OPPONENT,
+        });
         return Ok(());
     }
     out.push(def(r, pf)?);

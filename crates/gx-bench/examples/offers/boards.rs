@@ -1,0 +1,423 @@
+//! `offers --boards`: one payment model for listing and paying, as a property over seeded boards
+//! (CR 117.1a, 601.2f to 601.2h, 602.2b, 605.3a, 118.3). A seed draws a small two-seat position
+//! from the fixed card set of `corpus.rs`: mana sources on seat 1's battlefield (neither tapped
+//! nor summoning sick), spells in its hand beside the seven basic lands it holds (both decks are
+//! that basic), sometimes a permanent whose ability costs mana, cards in its graveyard, a life
+//! total. At seat 1's first main-phase priority decision both directions are checked:
+//!
+//! - every listed cast and activation completes through the frames a player answers (`search`):
+//!   `FAIL` when no answers do, `ERROR` when one is an engine error;
+//! - every cast and activation the seat can pay for is listed: an action the list lacks that the
+//!   list over a flooded pool has (`under::flood`) is begun on a copy the way the answer begins
+//!   it, without the listing (`Hand::force`), and answered on; `UNDER` when some answers put it
+//!   on the stack. No mana is made before the action, so only the mana abilities 601.2g lets the
+//!   seat activate inside the cast count (unlike `under::reach`, which floats mana first).
+//!
+//! A board whose cards no longer link (a repin) is skipped, never a finding. `--min` prints each
+//! finding's board cut down one card at a time while the finding stays; `--board "BATTLEFIELD;
+//! HAND;GRAVEYARD;LIFE"` (Oracle ids) checks one board, `--trace` prints every node searched.
+//! `offers --boards-corpus` prints each linkable card's roles and payment shapes, the list
+//! `corpus.rs` was cut from.
+
+use std::collections::BTreeMap;
+
+use gx_bench::real_cmdr::link::{self, List, Pool};
+use gx_compile::layout::{self, types};
+use gx_core::control::{Decision, Outcome};
+use gx_core::legal::{class_of, operand};
+use gx_state::zone;
+
+use super::hand::Hand;
+use super::{Arena as _, Verdict, search, search_from};
+
+/// The fixed card set the boards are drawn from, by role (Oracle ids; see `corpus.rs`).
+pub struct Corpus {
+    /// Permanents with a mana ability.
+    pub sources: &'static [&'static str],
+    /// Cards to cast from the hand.
+    pub spells: &'static [&'static str],
+    /// Permanents with an ability that costs mana or more than `{T}`.
+    pub actors: &'static [&'static str],
+}
+
+/// The deck of both seats: one basic land (seat 1 holds seven, to discard or exile for a cost).
+const BASIC: &str = "56719f6a-1a6c-4c0a-8d21-18f7d7350b68";
+
+/// A board: (battlefield, hand, graveyard) Oracle ids and seat 1's life.
+pub type Board = ([Vec<&'static str>; 3], u32);
+
+/// splitmix64: the boards depend on the seed alone, never on a library's generator.
+fn next(s: &mut u64) -> u64 {
+    *s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *s;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+fn pick(s: &mut u64, from: &'static [&'static str], n: u64, out: &mut Vec<&'static str>) {
+    if from.is_empty() {
+        return;
+    }
+    for _ in 0..n {
+        out.push(from[(next(s) % from.len() as u64) as usize]);
+    }
+}
+
+/// The board of `seed`: two to six sources, zero or one actor, one to three spells, zero to two
+/// graveyard cards; life 20, or 1 to 4 one time in four (a life leg's edge, CR 119.4).
+pub fn board(seed: u64, c: &Corpus) -> Board {
+    let mut s = seed;
+    let (mut bf, mut hand, mut gy) = (vec![], vec![], vec![]);
+    let n = 2 + next(&mut s) % 5;
+    pick(&mut s, c.sources, n, &mut bf);
+    let n = next(&mut s) % 2;
+    pick(&mut s, c.actors, n, &mut bf);
+    let n = 1 + next(&mut s) % 3;
+    pick(&mut s, c.spells, n, &mut hand);
+    let all = [c.sources, c.spells, c.actors];
+    for _ in 0..next(&mut s) % 3 {
+        let k = (next(&mut s) % 3) as usize;
+        pick(&mut s, all[k], 1, &mut gy);
+    }
+    let life = if next(&mut s).is_multiple_of(4) {
+        1 + (next(&mut s) % 4) as u32
+    } else {
+        20
+    };
+    ([bf, hand, gy], life)
+}
+
+/// One disagreement between the listing and the payment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Finding {
+    /// `FAIL` (listed, no answers complete it), `ERROR` (listed, an answer is an engine error)
+    /// or `UNDER` (not listed, some answers complete it once begun).
+    pub kind: &'static str,
+    /// The action's card, by Oracle id.
+    pub card: &'static str,
+    /// The action's class and its face or ability and mode (the slot left out).
+    pub what: (u8, u8, u8),
+    /// The engine's error text, for `ERROR`.
+    pub error: String,
+}
+
+/// What a run of boards found.
+#[derive(Default)]
+pub struct Boards {
+    /// Boards checked.
+    pub played: u64,
+    /// Boards whose cards did not link or whose game did not reach a main phase.
+    pub skipped: u64,
+    /// Listed casts and activations tried, and those whose search spent its budget.
+    pub listed: u64,
+    pub listed_over: u64,
+    /// Actions the flooded list has and the plain list lacks, and those whose search spent its
+    /// budget.
+    pub unlisted: u64,
+    pub unlisted_over: u64,
+    /// Every finding, with its seed.
+    pub found: Vec<(u64, Finding)>,
+}
+
+/// Checks the board of each seed of `seeds` with the search budget `budget`.
+pub fn run(
+    pool: &Pool,
+    c: &Corpus,
+    seeds: impl IntoIterator<Item = u64>,
+    budget: u32,
+    b: &mut Boards,
+) {
+    for seed in seeds {
+        let (zones, life) = board(seed, c);
+        match check(pool, &zones, life, budget, b) {
+            Some(f) => {
+                b.played += 1;
+                b.found.extend(f.into_iter().map(|f| (seed, f)));
+            }
+            None => b.skipped += 1,
+        }
+    }
+}
+
+/// Both directions on one board; `None` when it does not link or reach a main phase.
+pub fn check(
+    pool: &Pool,
+    zones: &[Vec<&'static str>; 3],
+    life: u32,
+    budget: u32,
+    b: &mut Boards,
+) -> Option<Vec<Finding>> {
+    let [(mut live, d), (mut work, _), (mut aux, _)] = start(pool, zones, life)?;
+    let ids = distinct(zones);
+    // The action's card and (class, face or ability, mode), the slot left out.
+    let what = |h: &Hand, c: u32| -> Option<(&'static str, (u8, u8, u8))> {
+        let (slot, ab, mode) = match operand::decode(c) {
+            operand::Action::Cast { slot, face, mode } => (slot, face, mode),
+            operand::Action::Activate { slot, ability } => (slot, ability, 0),
+            _ => return None,
+        };
+        let card = ids
+            .get(usize::from(h.card(slot)).wrapping_sub(1))
+            .copied()?;
+        Some((card, (class_of(c), ab, mode)))
+    };
+    let mut out = vec![];
+    let plain = live.list(&d);
+    let trace = super::TRACE.load(std::sync::atomic::Ordering::Relaxed);
+    if trace {
+        eprintln!("board: {}; listed {plain:x?}", live.board());
+    }
+    for (i, &c) in plain.iter().enumerate() {
+        let Some((card, what)) = what(&live, c) else {
+            continue;
+        };
+        b.listed += 1;
+        if trace {
+            eprintln!("listed {c:#010x}:");
+        }
+        let mut left = budget;
+        let (kind, error) = match search(&live, &mut work, &d, &mut vec![i as u16], &mut left) {
+            Verdict::Completed => continue,
+            Verdict::OverLimit => {
+                b.listed_over += 1;
+                continue;
+            }
+            Verdict::Failed => ("FAIL", String::new()),
+            Verdict::Error(e) => ("ERROR", e),
+        };
+        out.push(Finding {
+            kind,
+            card,
+            what,
+            error,
+        });
+    }
+    for c in live.flooded(&d).into_iter().filter(|c| !plain.contains(c)) {
+        let Some((card, what)) = what(&live, c) else {
+            continue;
+        };
+        b.unlisted += 1;
+        aux.restore(&live);
+        let Ok(Outcome::Decision(next)) = aux.force(&d, c) else {
+            continue;
+        };
+        if trace {
+            eprintln!("not listed {c:#010x}:");
+        }
+        let mut left = budget;
+        match search_from(&live, &aux, &mut work, &next, &mut vec![], &mut left) {
+            Verdict::Completed => out.push(Finding {
+                kind: "UNDER",
+                card,
+                what,
+                error: String::new(),
+            }),
+            Verdict::OverLimit => b.unlisted_over += 1,
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
+/// The board's distinct Oracle ids and the deck's basic, sorted: card id `k` is entry `k - 1`.
+fn distinct(zones: &[Vec<&'static str>; 3]) -> Vec<&'static str> {
+    let mut v: Vec<&'static str> = zones.iter().flatten().copied().chain([BASIC]).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+/// The smallest board found by taking cards away one at a time that still has `f`, and its
+/// life total (20 when that keeps it).
+pub fn minimize(pool: &Pool, seed: u64, c: &Corpus, f: &Finding, budget: u32) -> Board {
+    let (mut zones, mut life) = board(seed, c);
+    let has = |z: &[Vec<&'static str>; 3], life: u32| {
+        check(pool, z, life, budget, &mut Boards::default()).is_some_and(|v| {
+            v.iter()
+                .any(|g| g.kind == f.kind && g.card == f.card && g.what == f.what)
+        })
+    };
+    if life != 20 && has(&zones, 20) {
+        life = 20;
+    }
+    for k in 0..3 {
+        let mut i = 0;
+        while i < zones[k].len() {
+            let mut z = zones.clone();
+            z[k].remove(i);
+            if has(&z, life) {
+                zones = z;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    (zones, life)
+}
+
+/// Three copies of the board's game at its main-phase decision; `None` when it does not link.
+fn start(pool: &Pool, zones: &[Vec<&'static str>; 3], life: u32) -> Option<[(Hand, Decision); 3]> {
+    let ids = distinct(zones);
+    let list = List {
+        main: ids.iter().map(|&c| (c.to_owned(), 1)).collect(),
+        commanders: vec![],
+    };
+    let at = [zone::battlefield(4), zone::hand(1), zone::graveyard(1)];
+    let one = || -> Option<(Hand, Decision)> {
+        let l = link::link(pool, core::slice::from_ref(&list)).ok()?;
+        let id = |c: &str| l.decks[0][ids.iter().position(|&x| x == c).unwrap_or(0)];
+        let put: Vec<(u16, u8)> = (0..3)
+            .flat_map(|k| zones[k].iter().map(move |&c| (id(c), at[k])))
+            .collect();
+        Hand::main(Box::new(l.book), id(BASIC), &put, life)
+    };
+    Some([one()?, one()?, one()?])
+}
+
+/// A board as text: its life total and each zone's Oracle ids.
+pub fn show((zones, life): &Board) -> String {
+    let [bf, hand, gy] = zones;
+    format!(
+        "life {life}; battlefield {}; hand {}; graveyard {}",
+        bf.join(" "),
+        hand.join(" "),
+        gy.join(" ")
+    )
+}
+
+/// The payment shape of a compiled card, by role; `None` for a card no role takes.
+fn shapes(l: &gx_front::lower::Lowered) -> Vec<(&'static str, String)> {
+    let Ok(row) = layout::compile(&l.card, &Default::default()) else {
+        return vec![];
+    };
+    let mut out = vec![];
+    let permanent = row.types & (types::INSTANT | types::SORCERY) == 0;
+    let mana: Vec<_> = row.abilities.iter().filter(|a| a.mana).collect();
+    if permanent && !mana.is_empty() {
+        let mut tags: Vec<String> = mana
+            .iter()
+            .map(|a| {
+                let units: u32 = a.adds.iter().map(|&(_, n)| u32::from(n)).sum();
+                let legs: Vec<String> = a.legs.iter().map(|g| g.kind.to_string()).collect();
+                format!(
+                    "{}{}u{}l{}",
+                    if a.tap { "t" } else { "" },
+                    if a.cost.iter().any(|&p| p > 0) {
+                        "c"
+                    } else {
+                        ""
+                    },
+                    units.min(3),
+                    legs.join(".")
+                )
+            })
+            .collect();
+        tags.sort();
+        tags.dedup();
+        let kind = if row.types & types::LAND != 0 {
+            "land"
+        } else if row.types & types::CREATURE != 0 {
+            "creature"
+        } else {
+            "other"
+        };
+        out.push((
+            "source",
+            format!("{kind}:n{}:{}", mana.len().min(6), tags.join(",")),
+        ));
+    }
+    let paid =
+        |a: &&layout::AbilityRow| !a.mana && (a.cost.iter().any(|&p| p > 0) || !a.legs.is_empty());
+    if permanent && row.abilities.iter().any(|a| paid(&a)) {
+        let mut tags: Vec<String> = row
+            .abilities
+            .iter()
+            .filter(paid)
+            .map(|a| {
+                let legs: Vec<String> = a.legs.iter().map(|g| g.kind.to_string()).collect();
+                format!("{}l{}", if a.tap { "t" } else { "" }, legs.join("."))
+            })
+            .collect();
+        tags.sort();
+        tags.dedup();
+        out.push(("actor", tags.join(",")));
+    }
+    if row.types & types::LAND == 0 && !row.no_cost {
+        let colours = row.cost[..6].iter().filter(|&&p| p > 0).count();
+        let mut tags = vec![format!("c{colours}")];
+        if !row.flex.is_empty() {
+            tags.push("flex".into());
+        }
+        if row.x > 0 {
+            tags.push("x".into());
+        }
+        #[rustfmt::skip]
+        const COSTS: [&str; 12] = ["Convoke", "Delve", "Improvise", "Affinity", "Kicker",
+            "Alternative", "Reduc", "Additional", "Emerge", "Spree", "Offspring", "Bargain"];
+        for k in &l.kinds {
+            if let Some(w) = COSTS.iter().find(|w| k.contains(*w)) {
+                tags.push((*w).to_owned());
+            }
+        }
+        tags.sort();
+        tags.dedup();
+        out.push(("spell", tags.join(",")));
+    }
+    out
+}
+
+/// `--boards-corpus`: every linkable card's roles, at most `per` cards per (role, shape), in
+/// Oracle-id order.
+pub fn corpus(pool: &Pool, per: usize) {
+    let mut by: BTreeMap<(&str, String), Vec<String>> = BTreeMap::new();
+    for l in pool.all() {
+        if !pool.reasons(&l.oracle_id).is_empty() {
+            continue;
+        }
+        for (role, shape) in shapes(l) {
+            let v = by.entry((role, shape)).or_default();
+            if v.len() < per {
+                v.push(l.oracle_id.clone());
+            }
+        }
+    }
+    for ((role, shape), v) in &by {
+        for id in v {
+            println!("{role}\t{shape}\t{id}");
+        }
+    }
+}
+
+/// One line per finding with its board (with `min`, the smallest board that keeps it), then the
+/// counts.
+pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
+    for (seed, f) in &b.found {
+        let board = match min {
+            Some(budget) => minimize(pool, *seed, c, f, budget),
+            None => board(*seed, c),
+        };
+        println!(
+            "{} seed={seed} card={} what={:?} board=[{}]{}",
+            f.kind,
+            f.card,
+            f.what,
+            show(&board),
+            if f.error.is_empty() {
+                String::new()
+            } else {
+                format!(" error={}", f.error)
+            }
+        );
+    }
+    println!(
+        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} over_limit={} findings={}",
+        b.played,
+        b.skipped,
+        b.listed,
+        b.listed_over,
+        b.unlisted,
+        b.unlisted_over,
+        b.found.len()
+    );
+}

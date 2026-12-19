@@ -514,9 +514,9 @@ pub(super) fn build(
             }
         }
         facts::append_meld_results(&opened.index, &mut cards);
+        use gx_front::ir::ability::{Ability, Repl};
+        use gx_front::ir::shield::DamageHow;
         if mutation == Mutation::PreventionIgnored {
-            use gx_front::ir::ability::{Ability, Repl};
-            use gx_front::ir::shield::DamageHow;
             // A card that also changes damage keeps those rows: only its prevention goes.
             for l in &mut cards {
                 l.card.abilities.retain(|a| {
@@ -525,8 +525,6 @@ pub(super) fn build(
             }
         }
         if mutation == Mutation::InsteadIgnored {
-            use gx_front::ir::ability::{Ability, Repl};
-            use gx_front::ir::shield::DamageHow;
             for l in &mut cards {
                 l.card.abilities.retain(|a| {
                     !matches!(
@@ -542,6 +540,7 @@ pub(super) fn build(
                                 | Repl::ToGraveyardInstead { .. }
                                 | Repl::DiesInstead { .. }
                                 | Repl::SelfToLibraryShuffled { .. }
+                                | Repl::SelfDiscardedInstead { .. }
                                 | Repl::TokensTimes(_)
                                 | Repl::TokensChange { .. }
                                 | Repl::TokensOf { .. }

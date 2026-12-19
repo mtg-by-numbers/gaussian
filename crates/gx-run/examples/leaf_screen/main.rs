@@ -253,12 +253,12 @@ fn out_path(a: &Args) -> Result<PathBuf, String> {
 
 /// A copy of `live`; with `settle`, fresh policies answer on the copy until
 /// the stack is empty (or the game is over, stalls, or [`SETTLE_CAP`]
-/// decisions pass).
-fn copy_of(a: &Args, t: &Tables, seed: u64, live: &Live, settle: bool) -> Live {
+/// decisions pass), under `live`'s game seed.
+fn copy_of(a: &Args, t: &Tables, live: &Live, settle: bool) -> Live {
     let mut copy = live.fork();
     if settle
         && !copy.over
-        && let Ok(mut pols) = judge::seats(&a.policy, t, seed)
+        && let Ok(mut pols) = judge::seats(&a.policy, t, live.seed)
     {
         for _ in 0..SETTLE_CAP {
             if copy.g.zone_slots(zone::stack(N)).is_empty() {
@@ -269,7 +269,7 @@ fn copy_of(a: &Args, t: &Tables, seed: u64, live: &Live, settle: bool) -> Live {
                 break;
             }
             let seat = usize::from(copy.dec.answerer);
-            let i = copy.ask(t, seed, &mut *pols[seat], &codes);
+            let i = copy.ask(t, live.seed, &mut *pols[seat], &codes);
             if !matches!(copy.apply(t, i), Ok(true)) {
                 break;
             }
@@ -280,8 +280,8 @@ fn copy_of(a: &Args, t: &Tables, seed: u64, live: &Live, settle: bool) -> Live {
 
 /// `spec`'s shares at `live`, as fractions of the pot; a `+settle` arm scores
 /// the settled copy.
-fn shares(a: &Args, t: &Tables, seed: u64, live: &Live, spec: &ArmSpec) -> [f64; N] {
-    let mut copy = copy_of(a, t, seed, live, spec.settle);
+fn shares(a: &Args, t: &Tables, live: &Live, spec: &ArmSpec) -> [f64; N] {
+    let mut copy = copy_of(a, t, live, spec.settle);
     let mut x = Box::new(Scratch::ZERO);
     let v = value_with(&copy.g, &mut copy.d, &t.book, &mut x, spec.leaf);
     core::array::from_fn(|s| v[s] as f64 / POT as f64)
@@ -300,7 +300,7 @@ fn signal_row(a: &Args, t: &Tables, seed: u64, live: &Live, text: &mut String) {
         live.over
     );
     for (key, settle) in [("x", false), ("xs", true)] {
-        let mut copy = copy_of(a, t, seed, live, settle);
+        let mut copy = copy_of(a, t, live, settle);
         let mut x = Box::new(Scratch::ZERO);
         let g = signals(&copy.g, &mut copy.d, &t.book, &mut x);
         let _ = write!(text, ",\"{key}\":[");
@@ -320,13 +320,13 @@ fn signal_row(a: &Args, t: &Tables, seed: u64, live: &Live, text: &mut String) {
 /// over `--playouts` worlds common to every candidate, played out by
 /// `--playout-policy` (`gx_run::judge::playouts`); a candidate's entry is
 /// `None` when it has no playout left.
-fn truths(a: &Args, t: &Tables, seed: u64, live: &mut Live, cands: &[u16]) -> Vec<Option<f64>> {
+fn truths(a: &Args, t: &Tables, live: &mut Live, cands: &[u16]) -> Vec<Option<f64>> {
     let p = Playouts {
         policy: a.playout(),
         worlds: a.playouts,
         cap: a.playout_cap,
     };
-    judge::playouts(&p, t, seed, live, cands).truth()
+    judge::playouts(&p, t, live.seed, live, cands).truth()
 }
 
 /// What one run summed, per arm.
@@ -359,8 +359,8 @@ fn screen(
     sums: &mut [Sums],
     arms: &mut [search::Searcher<'_>],
 ) -> Result<(), String> {
-    let mut pols = judge::seats(&a.policy, t, seed)?;
     let mut live = Live::begin(t, seed)?;
+    let mut pols = judge::seats(&a.policy, t, live.seed)?;
     let mut text = String::new();
     // Calibration rows wait for the outcome: (decision, per-arm shares).
     let mut cal: Vec<(u64, Vec<[f64; N]>)> = Vec::new();
@@ -374,18 +374,14 @@ fn screen(
             return Err(format!("no legal answer at decision {}", live.decisions));
         }
         if live.decisions.is_multiple_of(a.every) {
-            let per_arm = a
-                .arms
-                .iter()
-                .map(|s| shares(a, t, seed, &live, s))
-                .collect();
+            let per_arm = a.arms.iter().map(|s| shares(a, t, &live, s)).collect();
             cal.push((live.decisions, per_arm));
             if a.signals {
                 signal_row(a, t, seed, &live, &mut text);
             }
         }
         let seat = usize::from(live.dec.answerer);
-        let base = live.ask(t, seed, &mut *pols[seat], &codes);
+        let base = live.ask(t, live.seed, &mut *pols[seat], &codes);
         let last = prev.replace(live.dec);
         if searched(&live.dec, last.map(|p| (p.kind, p.answerer, p.frame))) {
             points += 1;

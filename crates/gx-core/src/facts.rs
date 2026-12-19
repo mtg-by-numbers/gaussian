@@ -75,11 +75,26 @@ pub(crate) fn turn_history_of<B: ?Sized>(
 ) -> u8 {
     r.facts
         .get(si)
-        .map_or(0, |&w| get(w, gx_state::facts::TURN_HISTORY) as u8)
+        .map_or(0, |&w| gx_state::facts::turn_history_byte(w))
+}
+
+/// The graveyard arrival code of live slot `si` (`gx_state::facts::ARRIVED`,
+/// CR 400.7, 404.1) in the bits of `Candidate::blocked_by` the
+/// `ARRIVED_THIS_TURN` atom reads; a site that fills `turn_history` ORs it in.
+#[inline]
+pub(crate) fn arrived_of<B: ?Sized>(r: &gx_state::event::emit::Regions<'_, B>, si: usize) -> u8 {
+    r.facts.get(si).map_or(0, |&w| arrived_bits(w))
+}
+
+/// [`arrived_of`] of facts word `w`.
+#[inline]
+const fn arrived_bits(w: u64) -> u8 {
+    (get(w, gx_state::facts::ARRIVED) as u8) << gx_prog::filter::blocked_by::ARRIVED_SHIFT
 }
 
 /// Fills [`Candidate::turn_history`](gx_prog::filter::Candidate::turn_history)
-/// for live slot `si` when `f` reads `needs::DEFENDER`.
+/// and the arrival code ([`arrived_of`]) for live slot `si` when `f` reads
+/// `needs::DEFENDER`.
 #[inline]
 pub(crate) fn fill_turn_history<B: ?Sized>(
     c: &mut gx_prog::filter::Candidate,
@@ -89,6 +104,7 @@ pub(crate) fn fill_turn_history<B: ?Sized>(
 ) {
     if f.reads_defender() {
         c.turn_history = turn_history_of(r, si);
+        c.blocked_by |= arrived_of(r, si);
     }
 }
 
@@ -245,7 +261,9 @@ pub(crate) fn fill_turn_history_obj<G: EmitStore + ?Sized>(
     obj: u32,
 ) {
     if f.reads_defender() {
-        c.turn_history = get(of(g, group, obj), gx_state::facts::TURN_HISTORY) as u8;
+        let w = of(g, group, obj);
+        c.turn_history = gx_state::facts::turn_history_byte(w);
+        c.blocked_by |= arrived_bits(w);
     }
     if f.reads_attached()
         && c.attached_to == 0
@@ -310,7 +328,7 @@ pub fn clear_turn_history<
     if let Some(start) = first {
         clear_turn_history_slow(cx, start)?;
     }
-    if cx.env.derive.prog.reads_arrivals() {
+    if cx.env.derive.prog.reads_arrivals() && !gx_state::mutant::on("arrivals-never-cleared") {
         clear_arrivals(cx)?;
     }
     Ok(())
@@ -377,6 +395,85 @@ fn clear_turn_history_slow<
                 cx.emit_with(&ev, &[])?;
             }
         }
+    }
+    Ok(())
+}
+
+/// Clears the saddled designation (CR 702.171b) on every battlefield permanent
+/// that has it, as the cleanup step ends "until end of turn" effects (CR 514.2).
+/// Emits nothing when no permanent is saddled.
+#[inline]
+pub fn clear_saddled<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: crate::control::GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut crate::control::Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), crate::control::StepError> {
+    let mask = gx_state::facts::SADDLED.mask();
+    let any = {
+        let r = cx.g.regions();
+        let bf = gx_state::zone::battlefield(r.n);
+        gx_state::zone::segment(r.order, r.zones, r.index, bf)
+            .iter()
+            .any(|&si| r.facts.get(usize::from(si)).is_some_and(|&x| x & mask != 0))
+    };
+    if any {
+        clear_saddled_slow(cx, mask)?;
+    }
+    Ok(())
+}
+
+#[cold]
+#[inline(never)]
+fn clear_saddled_slow<
+    J: gx_state::journal::Journal,
+    L: gx_state::journal::FullLog + ?Sized,
+    G: crate::control::GameStore,
+    C: gx_state::rng::ChanceSource,
+>(
+    cx: &mut crate::control::Ctx<'_, '_, J, L, G, C>,
+    mask: u64,
+) -> Result<(), crate::control::StepError> {
+    let len = {
+        let r = cx.g.regions();
+        let bf = gx_state::zone::battlefield(r.n);
+        gx_state::zone::segment(r.order, r.zones, r.index, bf).len()
+    };
+    let mut batch: Option<u16> = None;
+    for k in 0..len {
+        let found = {
+            let r = cx.g.regions();
+            let bf = gx_state::zone::battlefield(r.n);
+            gx_state::zone::segment(r.order, r.zones, r.index, bf)
+                .get(k)
+                .and_then(|&si| {
+                    let j = usize::from(si);
+                    if r.facts.get(j).copied().unwrap_or(0) & mask == 0 {
+                        return None;
+                    }
+                    r.slots.get(j).map(|s| gx_state::store::ObjRef {
+                        slot: si,
+                        incarnation: s.incarnation,
+                    })
+                })
+        };
+        let Some(obj) = found else {
+            continue;
+        };
+        let b = match batch {
+            Some(id) => id,
+            None => {
+                let id = cx.batch()?;
+                batch = Some(id);
+                id
+            }
+        };
+        let ev = gx_state::event::Event::new(gx_state::event::EventKind::Undesignate, b)
+            .with_a(obj.to_u32())
+            .with_c(u32::from(gx_state::facts::id::SADDLED));
+        cx.emit_with(&ev, &[])?;
     }
     Ok(())
 }

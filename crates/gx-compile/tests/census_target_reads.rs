@@ -111,8 +111,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     }
 }
 
-/// A filter's relation atom: `Relation::TargetPlayer(i)` names the player
-/// target `i`, which is not information about an object.
+/// A filter's relation atom: `Relation::TargetPlayer(i)` names player target `i`, not an object.
 fn relation(r: Relation, seen: &mut Seen) {
     if let Relation::TargetPlayer(i) = r {
         seen.note(i, |_| {});
@@ -244,7 +243,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::IsAttached
         | Filter::HasFamily(_)
         | Filter::DealtDamageToPlayer { .. }
-        | Filter::CastFrom(_) => {}
+        | Filter::CastFrom(_)
+        | Filter::ArrivedThisTurn(_) => {}
     }
 }
 
@@ -265,6 +265,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
+            Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
             | Expr::Performed(_)
