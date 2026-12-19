@@ -739,7 +739,7 @@
           "end": "2026-12-31",
           "state": "planned",
           "open": true,
-          "measure": "the pin is at g0.22.4 and its new spellings lower (#6166); next: a report of which stage refuses each card (the grammar, a node kind, a shape, a mechanic, the compiler) and a diff of two releases that lists every card whose reading changed (#6181); the census run on a release that is not the pin (#6183); then the quality files fetched and a new-set rehearsal",
+          "measure": "the pin is at g0.22.4 and its new spellings lower (#6166); tools/cards/origin.py prints which stage refuses each card (the grammar, a generic form, a layout, a node kind, a shape, a mechanic, the compiler) and, given an older release, the cards lost, gained and whose reading changed while they still lower (#6188); next: its test in the gate (#6181), the census run on a release that is not the pin (#6183), then the quality files fetched and a new-set rehearsal",
           "after": [],
           "gate": "owner approved the plan on Dec 18: grammar fixes go upstream as reports, test cases and small grammar-only pull requests; the pin reads upstream releases only",
           "done_when": "every release is diffed before the pin moves, so a changed reading that still lowers is reviewed; the origin report's totals equal the census floors"
