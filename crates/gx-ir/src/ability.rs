@@ -173,6 +173,13 @@ pub enum ActCond {
     /// still in the game passes the condition, written as a trigger's or a
     /// spell's opponent condition is (CR 602.5b, 102.2, 800.4a).
     Opponent(crate::flow::Cond),
+    // SIGN: #2729 (D-LABEL append)
+    /// "Activate only if there are `n` or more card types among cards in your
+    /// graveyard" (delirium): the cards of the activator's own graveyard show
+    /// at least `n` different card types among them as the ability is begun,
+    /// each type counted once however many cards have it (CR 602.5b, 205.2a,
+    /// 404.1).
+    YardTypes(u8),
 }
 
 /// Timing limits of an activated ability (CR 602.5).

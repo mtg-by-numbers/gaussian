@@ -1,0 +1,67 @@
+# Delirium: a real creature's ability may be begun only while four or more
+# card types are among the cards in its activator's graveyard (CR 602.5b,
+# 205.2a, 404.1). The types are counted, not the cards: an artifact creature
+# card gives two, so three cards can show four types, and four creature cards
+# show one. Both players hold priority with the mana to pay.
+scenario a-real-delirium-ability-needs-four-card-types-in-the-graveyard
+cites 602.5 205.2a
+source cr-rule 602.5
+seats 4
+format commander
+tag activate restriction oracle multiplayer
+def "Ash Stallion" oracle 0dc6a90e-c517-445e-9a93-29b3119fb4dc
+def "Copper Drone" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Wood Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Sudden Growth" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+
+[setup]
+card p1 battlefield "Ash Stallion" as @mine
+card p2 battlefield "Ash Stallion" as @theirs
+card p1 graveyard "Copper Drone" as @myr
+card p1 graveyard "Wood Field" as @field
+card p1 hand "Sudden Growth" as @growth
+card p2 graveyard "Moss Bear" x 4
+mana p1 {G}{1}{B}
+mana p2 {1}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Artifact, creature and land: three types, so not yet.
+[expect]
+not-offered activate @mine
+
+# The instant resolves into the graveyard: four types among three cards.
+[actions]
+p1 cast @growth target @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @growth graveyard
+power @mine 6
+offered activate @mine
+
+[actions]
+p1 activate @mine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+power @mine 7
+
+# Four creature cards are one type.
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-offered activate @theirs

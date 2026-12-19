@@ -24,7 +24,9 @@
 //! tallies the engine keeps; an event it keeps none for (a spell cast) refuses.
 //! "Activate only if an opponent ..." (`ExistsPlayer` over the opponents) is
 //! [`ActCond::Opponent`] of the condition a trigger would read, for the forms
-//! the opponent leg asks of each opponent ([`opponent`]).
+//! the opponent leg asks of each opponent ([`opponent`]). Delirium, `N` or
+//! more card types among every card of the activator's graveyard, is
+//! [`ActCond::YardTypes`].
 //!
 //! The release writes the reduction in `limits.modifiers`: one
 //! `ActivationRule` with a `Cost` whose `condition` is null and whose `Reduce`
@@ -184,6 +186,7 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
                     | ActCond::TotalPower { .. }
                     | ActCond::DifferentPowers { .. }
                     | ActCond::YardWhere { .. }
+                    | ActCond::YardTypes(_)
                     | ActCond::Opponent(_)
             )
         )
@@ -396,7 +399,8 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
 /// The total of the activator's own permanents compared with a constant
 /// (CR 602.5b, 208.1): `Aggregate` `Sum` of `Power`, or `CountDistinct` of
 /// `Powers`, over the shared battlefield's permanents the controller controls,
-/// at least `v`. The reader is the arithmetic family's ([`number`]); `None`
+/// at least `v`, or `CountDistinct` of `CardTypes` over their graveyard
+/// ([`yard_types`]). The reader is the arithmetic family's ([`number`]); `None`
 /// for any other left side. Another set, another comparison or a filter the
 /// leg cannot test refuses.
 fn totals(left: &Value, cmp: Cmp, v: i32) -> Option<Result<ActCond, Refusal>> {
@@ -414,6 +418,7 @@ fn totals_of(left: &Value, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
     let (set, sum) = match *e {
         Expr::Sum(Prop::Power, s) => (s, true),
         Expr::Distinct(s, DistinctProp::Powers) => (s, false),
+        Expr::Distinct(s, DistinctProp::CardTypes) => return yard_types(s, cmp, v),
         _ => return Err(refuse()),
     };
     let ObjSet::Zone {
@@ -438,6 +443,21 @@ fn totals_of(left: &Value, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
         Ok(ActCond::TotalPower { n, filter })
     } else {
         Ok(ActCond::DifferentPowers { n: count(Some(i64::from(v)))?, filter })
+    }
+}
+
+/// Delirium (CR 602.5b, 205.2a, 404.1): `n` or more card types among every
+/// card of the activator's own graveyard. A narrowed set, another player's
+/// graveyard, another zone or another comparison refuses.
+fn yard_types(set: ObjSet, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
+    let you = Some(gx_ir::filter::PlayerSet::One(PlayerRef::You));
+    match set {
+        ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players,
+            filter: Filter::Any | Filter::Card,
+        } if players == you && cmp == Cmp::Ge => Ok(ActCond::YardTypes(count(Some(i64::from(v)))?)),
+        _ => Err(shape("activation limits")),
     }
 }
 

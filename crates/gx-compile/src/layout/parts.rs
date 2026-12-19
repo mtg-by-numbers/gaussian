@@ -249,6 +249,13 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
             n: u16::from(*n),
             filter: filter::compile(f, Site::Other, st)?,
         }),
+        // CR 602.5b, 205.2a: delirium, the card types among every card of the
+        // activator's graveyard.
+        ActCond::YardTypes(n) => Ok(spell::Leg {
+            kind: gx_prog::spell_legs::REQUIRES_YARD,
+            n: gx_prog::spell_legs::YARD_TYPES | u16::from(*n),
+            filter: gx_prog::filter::Filter::ANY,
+        }),
         // CR 602.5, 602.5b: "activate no more than `n` times each turn".
         ActCond::MaxPerTurn(n)
             if (1..=gx_prog::spell_legs::MAX_PER_TURN_N).contains(&u16::from(*n)) =>
