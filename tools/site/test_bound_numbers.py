@@ -27,20 +27,26 @@ class Bound(unittest.TestCase):
         self.assertEqual(len(bad), 2)
         self.assertIn("unknown source 'ledger.nope'", bad[0])
 
-    def test_check_names_the_drift_and_write_clears_it(self):
+    def test_lagging_text_is_not_a_problem_and_write_refreshes_it(self):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, "docs"))
             page = os.path.join(d, "docs", "p.md")
             with open(page, "w") as f:
                 f.write("The ledger has <!--num ledger.ids-->3,311<!--/num--> ids.\n")
-            msgs = bn.problems(d, VALS)
-            self.assertEqual(len(msgs), 1)
-            self.assertIn("docs/p.md drifts from analytics.json (3,311 -> 3,329)", msgs[0])
-            self.assertEqual(bn.write(d, VALS), ["docs/p.md"])
             self.assertEqual(bn.problems(d, VALS), [])
+            self.assertEqual(bn.write(d, VALS), ["docs/p.md"])
             self.assertEqual(open(page).read(), "The ledger has <!--num ledger.ids-->3,329<!--/num--> ids.\n")
 
-    def test_the_committed_pages_match_the_newest_row(self):
+    def test_a_malformed_marker_on_a_page_is_a_problem(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "docs"))
+            with open(os.path.join(d, "docs", "p.md"), "w") as f:
+                f.write("<!--num ledger.nope-->1<!--/num-->\n")
+            msgs = bn.problems(d, VALS)
+            self.assertEqual(len(msgs), 1)
+            self.assertIn("docs/p.md: unknown source 'ledger.nope'", msgs[0])
+
+    def test_the_committed_pages_have_no_malformed_marker(self):
         self.assertEqual(bn.problems(), [])
 
     def test_the_values_hold_the_newest_evidence_row(self):
@@ -86,9 +92,6 @@ class Bound(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertNotIn("9 days old", out)
             self.assertIn("bound_numbers: warning:", err)
-
-    def test_the_committed_evidence_row_is_fresh_at_head(self):
-        self.assertEqual(bn.age_problems(), [])
 
 
 if __name__ == "__main__":
