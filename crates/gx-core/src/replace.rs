@@ -30,7 +30,7 @@ pub(crate) mod lifelink;
 mod numbering;
 mod phase1;
 mod program_filter;
-mod protection;
+pub(crate) mod protection;
 mod qual;
 mod regen;
 mod rider;

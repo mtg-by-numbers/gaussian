@@ -294,6 +294,7 @@ files! {
     priority_quiet_writes = "priority_quiet_writes.rs",
     protection_chosen = "protection_chosen.rs",
     protection_filters = "protection_filters.rs",
+    protection_shield_order = "protection_shield_order.rs",
     prototype = "prototype.rs",
     pt_counter_mana = "pt_counter_mana.rs",
     pump_records_full = "pump_records_full.rs",

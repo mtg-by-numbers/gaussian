@@ -582,9 +582,14 @@ drew-from-empty flag that 704.5b reads ([03](03-events-journal.md), [09](09-sba.
 prevention effect that is always on, so it is not an index entry. Phase 1
 checks a `DamageDealt` row before its probe: a live damaged permanent whose
 `chars` protection byte names one of its live source's colours loses the row
-(result `PREVENTED`). It prevents all of the damage, so its place among the
-other effects (616.1) cannot change the outcome; damage that can't
-be prevented (CR 615.12) is skipped by it. Cost: one `chars` byte per damage row probe, and the
+(result `PREVENTED`). It prevents all of the damage, so its place among
+plain replacement entries (616.1) cannot change the outcome, and those are
+not probed. A prevention shield that still serves the row is different (CR
+615.7: a shield is used up only when applied): the row is probed and the
+shield entries are the candidates of the 616.1 choice, asked of the damaged
+object's controller. Applying one uses it and protection then prevents the
+rest; declining one is protection first and leaves the shield whole (no
+split amount). Damage that can't be prevented (CR 615.12) is skipped by it. Cost: one `chars` byte per damage row probe, and the
 source's colours only when that byte is set. A departed source's last known
 colours are not read.
 
