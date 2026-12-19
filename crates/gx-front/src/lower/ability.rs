@@ -499,7 +499,12 @@ fn cast_lead(
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
-    let x = &*super::lanes::m1_t13::tapper_body(x, ev);
+    super::lanes::m1_t13::tapper_lowered(x, ev, |x| triggered_as(x, ev))
+}
+
+/// [`triggered`] of `x` once a tapped-for-mana trigger's "its controller" is
+/// read as the tapper.
+fn triggered_as(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     // An M1 lane's triggered ability (SEAM-M1), else today's order.
     if let Some(r) = super::lanes::triggered(x, ev) {
         return r;

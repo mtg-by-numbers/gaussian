@@ -96,10 +96,9 @@ fn objects(a: &Value) -> Result<&Value, Refusal> {
 
 fn skip_next(a: &Value, set: ObjSet) -> Result<Effect, Refusal> {
     // CR 611.2c: a live effect on one designated object (an arm of "those
-    // creatures" too) names the same object a snapshot does.
-    if !matches!(set, ObjSet::One(ObjRef::Source | ObjRef::Target(_))) {
-        evaluation(a)?;
-    }
+    // creatures" too) names the same object a snapshot does; `evaluation`
+    // takes both there and refuses a live one on any other set.
+    evaluation(a)?;
     if kind(a.get("source").unwrap_or(&Value::Null)) != Some("Source") {
         return Err(shape("effect source"));
     }
