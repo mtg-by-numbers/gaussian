@@ -28,6 +28,9 @@ group! {
     /// payable alone is listed though no second pick completes it (CR 601.2g,
     /// 601.2h).
     AltTapOnePickAtATime,
+    /// The listing counts a creature a required additional sacrifice needs
+    /// as mana too, when its mana ability sacrifices it (CR 601.2h, 118.3).
+    CastSacrificeLegUnreserved,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,6 +44,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CostLegSkippedAfterMana, "cost-leg-skipped-after-mana"),
     (M::AltTapIgnoresMana, "alt-tap-ignores-mana"),
     (M::AltTapOnePickAtATime, "alt-tap-one-pick-at-a-time"),
+    (
+        M::CastSacrificeLegUnreserved,
+        "cast-sacrifice-leg-unreserved",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -82,6 +89,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "three-tapped-costs-leave-the-mana-payable",
         ],
     ),
+    (
+        M::CastSacrificeLegUnreserved,
+        &["601.2h", "118.3"],
+        &["a-sacrificed-creature-is-not-also-its-mana"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -95,4 +107,8 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CostLegSkippedAfterMana, "gx-core::control::cast::costs"),
     (M::AltTapIgnoresMana, "gx-core::control::cast::costs"),
     (M::AltTapOnePickAtATime, "gx-core::control::cast::costs"),
+    (
+        M::CastSacrificeLegUnreserved,
+        "gx-core::control::cast::required_cost",
+    ),
 ];
