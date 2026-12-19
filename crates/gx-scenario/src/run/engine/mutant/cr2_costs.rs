@@ -315,6 +315,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// (`corpus/cite_homes.rs`).
 pub const HOMES: &[(M, &str)] = &[];
 
+/// The engine point a variant also turns on: X counted off the stack in a
+/// real card's mana cost paid as an activation cost (`act_sets::source_cost`).
+pub const POINTS: &[(M, &str)] = &[(M::XCountsOffStack, "source-cost-x-counts-two")];
+
 impl super::hooks::Hooks for M {
     fn text(self, t: &str) -> Option<String> {
         if self == M::HideawayIgnored && t.contains("HIDEAWAY ") {

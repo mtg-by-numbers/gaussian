@@ -417,7 +417,11 @@ fn static_row(
     if row.statics.len() == crate::statics::MAX_STATICS {
         return Err("engine:static count".into());
     }
+    let held = granted.len();
     let mut r = crate::statics::row_with(s, st, &mut row.combat, granted)?;
+    // Scoped wrong compile (CR 113.6): a static that grants an ability
+    // works from its owner's graveyard, not the battlefield.
+    r.yard |= granted.len() != held && crate::toggle::on("granting-static-works-from-yard");
     crate::routine::linked::remap_static(&mut r);
     row.ascend |= r.ascend;
     row.statics.push(r);

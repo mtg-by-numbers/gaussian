@@ -143,6 +143,13 @@ group! {
     NameUniverseCapped,
 }
 
+/// The engine point a variant also turns on: the mana cost of a granted
+/// ability's source read from its other face (`act_sets::source_cost`).
+pub const POINTS: &[(M, &str)] = &[
+    (M::BackShown, "source-cost-reads-back-face"),
+    (M::PrototypeWholeCost, "source-cost-reads-prototype"),
+];
+
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[

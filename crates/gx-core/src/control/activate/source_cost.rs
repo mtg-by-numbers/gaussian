@@ -67,7 +67,11 @@ pub(super) fn flex<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     ab: &Ability<'_>,
 ) -> &'p [FlexPip] {
     let prog = cx.env.derive.prog;
-    if !prog.has_flex_pips() || !has_source_cost(ab) {
+    // Engine point (CR 107.4e): the source's hybrid and Phyrexian symbols are not read.
+    if !prog.has_flex_pips()
+        || !has_source_cost(ab)
+        || gx_state::mutant::on("source-cost-flex-unread")
+    {
         return &[];
     }
     face(cx.g, prog, slot).map_or(&[], |(card, f)| prog.flex_pips(card, f))
