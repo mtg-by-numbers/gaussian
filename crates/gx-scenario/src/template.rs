@@ -8,6 +8,7 @@ pub mod block;
 pub mod expand;
 pub mod face;
 pub mod five;
+pub mod interact;
 pub mod pool;
 pub mod relate;
 pub mod sacrifice;
@@ -193,6 +194,15 @@ pub const SPECS: &[Spec] = &[
         name: "that-player",
         expand: two::expand_that_player,
         wrong: &[Mutation::EventSubjectPlayerUnfilled],
+    },
+    Spec {
+        name: "repl-order",
+        expand: interact::expand_repl_order,
+        wrong: &[
+            Mutation::ReplaceChoiceIgnored,
+            Mutation::DeciderIsActive,
+            Mutation::PreventAmountWhole,
+        ],
     },
 ];
 
