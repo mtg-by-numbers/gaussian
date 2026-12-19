@@ -238,43 +238,33 @@ fn any_number(v: &Value) -> usize {
     }
 }
 
-/// The crew costs of the token recipes `v` creates: each `Defined` recipe's
-/// own abilities that [`handles`] takes, counted by their "any number"s.
-fn token_crews(v: &Value) -> usize {
+/// The "any number"s of the crew abilities `v` holds below it, each an
+/// `Activated` value whose own cost [`handles_own`] takes: the crew of a
+/// Vehicle token recipe the ability creates (CR 702.122a), a crew a static
+/// grants beside other changes (CR 613.1f) or one a copy's exception adds
+/// (CR 707.9a).
+fn nested_crews(v: &Value) -> usize {
     match v {
-        Value::Obj(entries) => entries
-            .iter()
-            .map(|(k, x)| {
-                if k == "Defined" {
-                    field(x, "abilities")
-                        .arr()
-                        .unwrap_or(&[])
-                        .iter()
-                        .filter(|t| handles_own(t))
-                        .map(any_number)
-                        .sum()
-                } else {
-                    token_crews(x)
-                }
-            })
-            .sum(),
-        Value::Arr(items) => items.iter().map(token_crews).sum(),
+        Value::Obj(_) if kind(v) == Some("Activated") && handles_own(v) => any_number(v),
+        Value::Obj(entries) => entries.iter().map(|(_, x)| nested_crews(x)).sum(),
+        Value::Arr(items) => items.iter().map(nested_crews).sum(),
         _ => 0,
     }
 }
 
 /// Whether the ability value `a`'s own cost is exactly crew's power tap, so
 /// a `Count::AnyNumber` in it is the one position that count lowers. It is
-/// also the crew cost of each Vehicle token recipe the ability creates
-/// (CR 702.122a: the token's own ability), when those are every "any number"
-/// in it. Any other "any number" in the same ability — a sacrifice, a recipe
-/// that is not a crew — keeps the count's refusal, so `judge` may not leave
-/// the kind out of its missing set.
+/// also the crew cost of each crew ability `a` holds (a token recipe's, a
+/// static's grant, a copy exception's; CR 702.122a), when those are every
+/// "any number" in it. Any other "any number" in the same ability — a
+/// sacrifice, a recipe that is not a crew — keeps the count's refusal, so
+/// `judge` may not leave the kind out of its missing set. The other parts
+/// around the crew refuse or lower by their own kinds.
 pub(crate) fn handles(a: &Value) -> bool {
     if handles_own(a) {
         return true;
     }
-    let crews = token_crews(a);
+    let crews = nested_crews(a);
     crews > 0 && any_number(a) == crews
 }
 
@@ -326,8 +316,8 @@ mod tests {
         assert!(handles(&json(CREW)));
     }
 
-    /// CR 613.1f: a static granting crew lowers its own "any number" too, and
-    /// only when the grant is the static's one change.
+    /// CR 613.1f: a static granting crew lowers its own "any number" too,
+    /// beside other changes, which refuse or lower by their own kinds.
     #[test]
     fn a_static_granting_crew_handles_it() {
         let st = format!(
@@ -337,7 +327,20 @@ mod tests {
         let two = format!(
             r#"{{"kind":"Static","args":{{"changes":[{{"kind":"GrantAbility","args":{CREW}}},{{"kind":"GrantKeyword","args":{{"kind":"Flying"}}}}]}}}}"#
         );
-        assert!(!handles(&json(&two)), "one change only");
+        assert!(handles(&json(&two)), "a second change is not a count");
+        let sac = format!(
+            r#"{{"kind":"Static","args":{{"changes":[{{"kind":"GrantAbility","args":{CREW}}},{{"kind":"X","args":{{"choose":"AnyNumber"}}}}]}}}}"#
+        );
+        assert!(!handles(&json(&sac)), "a second any-number is not crew's");
+    }
+
+    /// CR 707.9a, 702.122a: a copy's exception that adds crew lowers its count.
+    #[test]
+    fn a_copy_exception_adding_crew_handles_it() {
+        let copy = format!(
+            r#"{{"kind":"Replacement","args":{{"change":{{"Entry":{{"CopyOf":{{"exceptions":[{{"kind":"SetCardTypes","args":["Artifact"]}},{{"kind":"AddAbilities","args":[{CREW}]}}]}}}}}}}}}}"#
+        );
+        assert!(handles(&json(&copy)));
     }
 
     /// Another key, or a second "any number", keeps the count's refusal.
