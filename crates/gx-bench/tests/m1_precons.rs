@@ -23,6 +23,9 @@ use gx_bench::real_cmdr::names::{self, Section};
 use gx_bench::real_cmdr::playable::{SeedRun, play};
 use gx_prog::format::{FORMATS, FormatId};
 
+#[path = "m1_precons/floors.rs"]
+mod floors;
+
 /// The four committed M1 deck lists, embedded so the tests read no path at run
 /// time (a Bazel sandbox holds only declared inputs; BUILD.bazel lists these as
 /// compile data). Numbers only, never card or deck names.
@@ -33,7 +36,7 @@ const LISTS: [(&str, &str); 4] = [
     ("005", include_str!("m1/005.ids.tsv")),
 ];
 /// The four committed M3 deck lists, embedded and printed by `m1_progress`
-/// under `plus-<stem>` (read by `tools/ci/m1_floors.py`; ignored by
+/// under `plus-<stem>` (held to the floors there; ignored by
 /// `tools/site/roadmap_sources.py`).
 const PLUS_LISTS: [(&str, &str); 4] = [
     ("093", include_str!("m1/093.ids.tsv")),
@@ -43,6 +46,10 @@ const PLUS_LISTS: [(&str, &str); 4] = [
 ];
 /// The four substituted deck list stems written by `tools/decks/subs.py`.
 const SUB_LISTS: [&str; 4] = ["001-sub", "002-sub", "004-sub", "005-sub"];
+/// The M1 floors (roadmap F4): per list, the Oracle ids that compiled and were
+/// blocked at the pins workflow's last re-pin; `m1_progress` holds a run to them
+/// (`floors`).
+const FLOORS: &str = include_str!("m1/m1.floors");
 const SEEDS: [u64; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
 const TURNS: u32 = 240;
 const NO_SUB_LISTS: &str = "no substituted lists: set GX_SUBS_DIR";
@@ -208,14 +215,16 @@ fn verdict_in(dir: &Path, stems: &[&str]) -> Result<String, String> {
     verdict_on(pool, &lists, stems)
 }
 
+/// A list's card count, compiled count (both with copies), and its distinct
+/// compiled and blocked ids.
 fn list_progress(
     pool: &Pool,
     list: &List,
     cache: &mut BTreeMap<String, bool>,
-) -> (u32, u32, usize) {
+) -> (u32, u32, floors::Measured) {
     let mut cards = 0u32;
     let mut compiled = 0u32;
-    let mut blocked: BTreeSet<&str> = BTreeSet::new();
+    let mut ids = floors::Measured::default();
     let entries = list
         .commanders
         .iter()
@@ -228,11 +237,20 @@ fn list_progress(
             .or_insert_with(|| pool.reasons(id).is_empty());
         if ok {
             compiled = compiled.saturating_add(count);
+            ids.compiled.insert(id.to_owned());
         } else if count > 0 {
-            blocked.insert(id);
+            ids.blocked.insert(id.to_owned());
         }
     }
-    (cards, compiled, blocked.len())
+    (cards, compiled, ids)
+}
+
+/// Every list `m1_progress` measures, by its floors stem, with its deck text.
+fn measured_lists() -> impl Iterator<Item = (String, &'static str)> {
+    LISTS
+        .iter()
+        .map(|&(stem, text)| (stem.to_owned(), text))
+        .chain(PLUS_LISTS.iter().map(|&(stem, text)| (format!("plus-{stem}"), text)))
 }
 
 #[test]
@@ -309,21 +327,46 @@ fn m1_progress() {
     };
     let lists = embedded_lists(&LISTS);
     let mut cache: BTreeMap<String, bool> = BTreeMap::new();
-    for (&(stem, _), list) in LISTS.iter().zip(&lists) {
-        let (cards, compiled, blocked) = list_progress(pool, list, &mut cache);
+    let mut now = BTreeMap::new();
+    // The four committed M3 lists print under `plus-<stem>`, so tools/site/roadmap_sources.py
+    // keeps them out of the M1 total; the floors hold them as they hold the M1 lists.
+    for (stem, text) in measured_lists() {
+        let (cards, compiled, ids) = list_progress(pool, &list_from_tsv(text), &mut cache);
+        let blocked = ids.blocked.len();
         println!("m1_progress: {stem} cards={cards} compiled={compiled} blocked={blocked}");
-    }
-    // The four committed M3 lists, under `plus-<stem>` so tools/site/roadmap_sources.py
-    // keeps them out of the M1 total while tools/ci/m1_floors.py gates their counts.
-    for &(stem, text) in &PLUS_LISTS {
-        let list = list_from_tsv(text);
-        let (cards, compiled, blocked) = list_progress(pool, &list, &mut cache);
-        println!("m1_progress: plus-{stem} cards={cards} compiled={compiled} blocked={blocked}");
+        // the pins workflow's re-pin reads these (tools/ci/m1_floors.py)
+        for (kind, set) in [("compiled", &ids.compiled), ("blocked", &ids.blocked)] {
+            let line: Vec<&str> = set.iter().map(String::as_str).collect();
+            println!("m1_ids: {stem} {kind} {}", line.join(" "));
+        }
+        now.insert(stem, ids);
     }
     match link::link(pool, &lists) {
         Ok(linked) => println!("m1_progress: link ok cards={}", linked.book.len()),
         Err(r) => println!("m1_progress: link refused: {}", format_refused(&r)),
     }
+    let pinned = floors::parse(FLOORS).unwrap_or_else(|e| panic!("{e}"));
+    let compiles = |id: &str| pool.reasons(id).is_empty();
+    let in_tree = |stem: &str| floors::deck_in_tree(stem, LISTS[0].0);
+    let bad = floors::violations(&pinned, &now, &compiles, &in_tree);
+    assert!(bad.is_empty(), "m1_progress: the M1 floors: {}", bad.join("; "));
+}
+
+/// The committed floors parse, and a list they hold whose deck file is in the tree is
+/// one `m1_progress` measures (no card release needed).
+#[test]
+fn m1_floored_decks_in_the_tree_are_measured() {
+    let pinned = floors::parse(FLOORS).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!pinned.is_empty(), "m1.floors holds no list");
+    let stems: BTreeSet<String> = measured_lists().map(|(stem, _)| stem).collect();
+    for stem in pinned.keys() {
+        assert!(
+            stems.contains(*stem) || !floors::deck_in_tree(stem, LISTS[0].0),
+            "m1.floors: list {stem}'s deck file is in the tree and m1_progress does not measure it"
+        );
+    }
+    assert!(floors::deck_in_tree(LISTS[0].0, LISTS[0].0));
+    assert!(!floors::deck_in_tree("plus-999", LISTS[0].0));
 }
 
 #[test]
