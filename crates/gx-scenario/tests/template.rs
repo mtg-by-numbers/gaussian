@@ -467,16 +467,9 @@ fn the_pick_bounds_family_is_the_same_twice_and_within_the_cap() {
     assert_eq!(names.len(), a.len(), "a name is used twice");
 }
 
-/// The cases the engine fails on a rule fact: a cast's "up to" target word with no candidate
-/// left for its next place still asks, with `done` its only answer (the trigger path skips it; #6281).
-const PICK_FINDINGS: [&str; 6] = [
-    "tpl-pick-bounds-target-up1-n0-k0-s2",
-    "tpl-pick-bounds-target-up1-n0-k0-s4",
-    "tpl-pick-bounds-target-up2-n0-k0-s2",
-    "tpl-pick-bounds-target-up2-n0-k0-s4",
-    "tpl-pick-bounds-target-up2-n1-k1-s2",
-    "tpl-pick-bounds-target-up2-n1-k1-s4",
-];
+/// The cases the engine fails on a rule fact: none since a cast skips a target place whose only
+/// answer is `done`, as triggers do (#6281). A new finding is listed here with its issue.
+const PICK_FINDINGS: &[&str] = &[];
 
 #[test]
 fn every_pick_bounds_case_passes_but_the_known_findings() {
