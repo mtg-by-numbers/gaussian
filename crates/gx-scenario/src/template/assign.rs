@@ -6,7 +6,7 @@
 //! among its blockers as its controller chooses, the last blocker taking what is left (CR 510.1c,
 //! pinned text, no damage assignment order); a trampler may put damage past its blockers only
 //! while each has lethal, which counts damage already marked (702.19b), and one with deathtouch
-//! needs 1 (702.2c). Blockers have power 0. Deterministic: fixed axes, no sample, no clock.
+//! needs 1 (702.2c). Each ask also states the whole range it offers, `offered amount LO..HI`. Blockers have power 0. Deterministic: fixed axes, no sample, no clock.
 
 use super::expand::Bindings;
 use super::face::Corpus;
@@ -214,7 +214,9 @@ impl Assign {
             if lo == hi {
                 continue;
             }
-            text += "\n\n[expect]\ndecision p1 choose damage\n\n[actions]\n";
+            text += &format!(
+                "\n\n[expect]\ndecision p1 choose damage\noffered amount {lo}..{hi}\n\n[actions]\n"
+            );
             text += &format!("p1 choose {}", self.walk.amounts[i]);
         }
         text += "\np1 pass-to p1 main2";
