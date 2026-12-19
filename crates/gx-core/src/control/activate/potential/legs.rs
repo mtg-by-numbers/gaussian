@@ -152,8 +152,11 @@ impl<'a> Budget<'a> {
     }
     /// The objects the walk's legs sacrificed, when some leg asked (CR 118.3).
     #[inline]
-    pub(super) fn sacked(&self) -> Option<[u32; SLOT_WORDS]> {
-        self.pools.as_ref().map(|p| p.sac)
+    pub(super) fn sacked(&self) -> Option<Sacked> {
+        self.pools.as_ref().map(|p| Sacked {
+            gone: p.sac,
+            by: p.by,
+        })
     }
     /// Whether a ready tap-leg ability found no free helper.
     #[inline]
@@ -351,6 +354,27 @@ fn claim_multi<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(n)
 }
 
+/// The objects a walk's legs sacrificed (CR 118.3): `gone`, and for up to
+/// [`SACKERS`] sources that sacrifice themselves for mana (`coupled::sacs_itself`)
+/// the source whose leg took each, as `(taken, taker)`.
+#[derive(Clone, Copy)]
+pub(super) struct Sacked {
+    pub(super) gone: [u32; SLOT_WORDS],
+    by: [(u16, u16); SACKERS],
+}
+impl Sacked {
+    /// The source whose leg sacrificed `slot`, when it is one [`Sacked`] names
+    /// (never `slot` itself: `(0, 0)` marks an unused entry).
+    pub(super) fn by(&self, slot: u16) -> Option<u16> {
+        self.by
+            .iter()
+            .find(|&&(c, t)| c == slot && t != c)
+            .map(|&(_, t)| t)
+    }
+}
+/// Sacrificed sources of coupled mana a walk keeps the taker of (more are not).
+const SACKERS: usize = 4;
+
 /// Consumed-slot bitsets for one potential walk (CR 118.10).
 #[derive(Clone, Copy)]
 struct Pools {
@@ -366,6 +390,8 @@ struct Pools {
     /// Every candidate a leg looked at, also one it could not take, and also in
     /// a dry run ([`Met::saw`]).
     seen: [u32; SLOT_WORDS],
+    /// [`Sacked::by`]: unused entries are `(0, 0)`.
+    by: [(u16, u16); SACKERS],
 }
 impl Pools {
     const EMPTY: Self = Self {
@@ -376,6 +402,7 @@ impl Pools {
         yard: [0; SLOT_WORDS],
         hand: [0; SLOT_WORDS],
         seen: [0; SLOT_WORDS],
+        by: [(0, 0); SACKERS],
     };
     fn excluded(&self, lost: Option<&Lost>, skip: Skip<'_>, kind: u8, slot: u16, c: u16) -> bool {
         let skipped = skip.is_some_and(|s| s.skipped(c));
@@ -708,13 +735,64 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let reps = total.checked_div(l.n).unwrap_or(0).min(cap);
     if keep {
         let rem = reps.saturating_mul(l.n);
-        convert::mark_claimed(
-            &cx.d.view(),
-            (l.kind, slot, rem >= total),
-            &cands,
-            rem,
-            pools,
-        );
+        mark_taken(cx, (l.kind, slot), (cands, rem, total), pools)?;
     }
     Ok(reps)
+}
+
+/// Marks `rem` of `cands` (`total` of them count) taken by `slot`'s leg of
+/// `kind`. A sacrifice takes the permanents [`spared`] names last, and notes
+/// the taker of each coupled one in [`Pools::by`].
+fn mark_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (kind, slot): (u8, u16),
+    (mut cands, rem, total): ([u32; SLOT_WORDS], u16, u16),
+    pools: &mut Pools,
+) -> Result<(), StepError> {
+    if !matches!(kind, leg::SACRIFICE | leg::SACRIFICE_OTHER) {
+        convert::mark_claimed(&cx.d.view(), (kind, slot, rem >= total), &cands, rem, pools);
+        return Ok(());
+    }
+    let [coupled, own] = spared(cx, &mut cands)?;
+    let (v, mut left) = (cx.d.view(), rem);
+    for (k, set) in [cands, coupled, own].iter().enumerate() {
+        let (n, before) = (bits(set).count() as u16, pools.sac);
+        let take = left.min(n);
+        convert::mark_claimed(&v, (kind, slot, take >= n), set, take, pools);
+        left -= take;
+        let taken = bits(set).filter(|&c| k == 1 && !bit(&before, c) && bit(&pools.sac, c));
+        for c in taken {
+            if let Some(e) = pools.by.iter_mut().find(|e| **e == (0, 0)) {
+                *e = (c, slot);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Takes out of `cands` the permanents whose own mana ability sacrifices them
+/// (`coupled::sacs_itself`): those of a coupled ability, then those of a
+/// cost-free one, to sacrifice only when no other candidate is left (CR 118.3:
+/// a permanent is sacrificed once, so the leg spares the one whose own ability
+/// still makes mana; a coupled one it takes is traded for the leg's mana).
+#[cold]
+fn spared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cands: &mut [u32; SLOT_WORDS],
+) -> Result<[[u32; SLOT_WORDS]; 2], StepError> {
+    let mut out = [[0u32; SLOT_WORDS]; 2];
+    if gx_state::mutant::on("sac-leg-takes-coupled-source") {
+        return Ok(out);
+    }
+    let all = *cands;
+    for c in bits(&all) {
+        if !act_sets::has_mana(&cx.d.view(), usize::from(c)) {
+            continue;
+        }
+        if let Some(set) = super::coupled::sacs_itself(cx, c)?.and_then(|k| out.get_mut(k)) {
+            clear_bit(cands, c);
+            set_bit(set, c);
+        }
+    }
+    Ok(out)
 }

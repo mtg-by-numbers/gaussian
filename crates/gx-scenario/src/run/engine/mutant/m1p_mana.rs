@@ -89,6 +89,13 @@ group! {
     /// A source a leg sacrificed still adds its own bundle by sacrificing
     /// itself (wrong, CR 118.3, 605.3a, 601.2g).
     CoupledSackedSourceAdds,
+    /// A leg that sacrifices one of several permanents takes a source that
+    /// sacrifices itself for mana though another would do (wrong, CR 118.3,
+    /// 601.2g, 605.3a).
+    SacLegTakesCoupledSource,
+    /// A source a repeated leg sacrificed is left out, not traded for one of
+    /// that leg's activations (wrong, CR 118.3, 601.2g, 605.3a).
+    SackedCoupledSourceSkipped,
     /// A mana ability's generic cost of more than two units paid from the pool
     /// inside a payment spends what the plan takes, not what the total spares
     /// (wrong, CR 601.2g, 605.3a).
@@ -222,6 +229,8 @@ pub const POINTS: &[(M, &str)] = &[
         "coupled-bundle-of-many-skipped",
     ),
     (M::CoupledSackedSourceAdds, "coupled-sacked-source-adds"),
+    (M::SacLegTakesCoupledSource, "sac-leg-takes-coupled-source"),
+    (M::SackedCoupledSourceSkipped, "sacked-coupled-source-skipped"),
     (M::FilterPoolSpendsPlanned, "filter-pool-spends-planned"),
     (
         M::CoupledHybridFirstHalfOnly,
@@ -410,7 +419,20 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CoupledSackedSourceAdds,
         &["605.3a", "118.3"],
-        &["a-source-sacrificed-for-mana-cannot-also-sacrifice-itself"],
+        &[
+            "a-source-sacrificed-for-mana-cannot-also-sacrifice-itself",
+            "a-source-sacrificed-for-mana-cannot-also-sacrifice-itself-for-two",
+        ],
+    ),
+    (
+        M::SacLegTakesCoupledSource,
+        &["605.3a", "118.3"],
+        &["a-leg-spares-a-source-that-sacrifices-itself-for-mana"],
+    ),
+    (
+        M::SackedCoupledSourceSkipped,
+        &["605.3a", "118.3"],
+        &["a-source-a-repeated-cost-may-sacrifice-still-makes-its-own-mana"],
     ),
     (
         M::FilterPoolSpendsPlanned,
@@ -586,6 +608,14 @@ pub const HOMES: &[(M, &str)] = &[
         M::CoupledSackedSourceAdds,
         "gx-core::control::activate::potential::coupled",
     ),
+    (
+        M::SacLegTakesCoupledSource,
+        "gx-core::control::activate::potential::legs",
+    ),
+    (
+        M::SackedCoupledSourceSkipped,
+        "gx-core::control::activate::potential::coupled",
+    ),
     (M::FilterPoolSpendsPlanned, "gx-core::control::activate::filter"),
     (
         M::CoupledHybridFirstHalfOnly,
@@ -686,6 +716,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledBundlePairFirstOnly
         | M::CoupledBundleOfManySkipped
         | M::CoupledSackedSourceAdds
+        | M::SacLegTakesCoupledSource
+        | M::SackedCoupledSourceSkipped
         | M::FilterPoolSpendsPlanned
         | M::CoupledHybridFirstHalfOnly
         | M::FirstAbilityNamesTheRestriction
