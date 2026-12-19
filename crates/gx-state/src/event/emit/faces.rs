@@ -124,7 +124,10 @@ impl<B: MarkOps> Regions<'_, B> {
         s.status &= !status::FACE_DOWN;
         s.down = 0;
         s.known = all;
-        s.timestamp = ts;
+        // Engine point (CR 613.7f): turning face up keeps the old timestamp.
+        if !crate::mutant::on("face-turn-keeps-timestamp") {
+            s.timestamp = ts;
+        }
         if s.status & (status::TOKEN | status::COPY | status::FLIPPED) == 0 {
             s.face = 0;
         }
@@ -227,7 +230,10 @@ impl<B: MarkOps> Regions<'_, B> {
         let ts = self.stamp(si, ev)?;
         let s = self.slot_mut(si, ev)?;
         s.face = face;
-        s.timestamp = ts;
+        // Engine point (CR 613.7g): a transform or convert keeps the old timestamp.
+        if !(bit == status::TRANSFORMED && crate::mutant::on("transform-keeps-timestamp")) {
+            s.timestamp = ts;
+        }
         if bit == status::FLIPPED || crate::mutant::on("transformed-status-sticks") {
             s.status |= bit;
         } else {

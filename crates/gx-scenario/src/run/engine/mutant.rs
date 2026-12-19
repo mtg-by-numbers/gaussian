@@ -394,9 +394,6 @@ impl HookPlan {
             Mutation::Cr2Game(_) => Self::ext(false, true, true),
             Mutation::Cr608CopyToken(_)
             | Mutation::Cr608TargetLki(_)
-            | Mutation::Cr613StampAttach(_)
-            | Mutation::Cr613StampFace(_)
-            | Mutation::Cr613StampTransform(_)
             | Mutation::Cr2Pwbattle(_)
             | Mutation::Cr2Costs(_)
             | Mutation::Cr2Tokens(_)

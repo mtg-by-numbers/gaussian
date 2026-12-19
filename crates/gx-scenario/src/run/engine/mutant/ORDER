@@ -44,9 +44,9 @@ cr_8_903::Cr8903 + SCOPED
 cr_608_copy_token::Cr608CopyToken + SCOPED
 cr_608_target_lki::Cr608TargetLki + SCOPED
 cr_609_impossible::Cr609Impossible
-cr_613_stamp_attach::Cr613StampAttach
-cr_613_stamp_face::Cr613StampFace
-cr_613_stamp_transform::Cr613StampTransform
+cr_613_stamp_attach::Cr613StampAttach + HOMES + SCOPED + POINTS
+cr_613_stamp_face::Cr613StampFace + HOMES + SCOPED + POINTS
+cr_613_stamp_transform::Cr613StampTransform + HOMES + SCOPED + POINTS
 cr_701_scry::Cr701Scry
 cr_701_surveil::Cr701Surveil
 cr_701_search::Cr701Search
