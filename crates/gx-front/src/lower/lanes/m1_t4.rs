@@ -641,6 +641,10 @@ pub(in crate::lower) fn ability(a: &Value) -> Answer<Ability> {
         return names_per_player(a).then(|| Err(PER_PLAYER.into()));
     };
     let lowered = super::super::ability::ability(&s.ability);
+    // #3536: the spread copy lowered, so its renumbered references were read.
+    if lowered.is_ok() {
+        crate::fields::read_rewritten(a, &s.ability);
+    }
     Some(lowered.and_then(|mut ab| {
         let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;
         mark(&mut body.targets, &s.places)?;

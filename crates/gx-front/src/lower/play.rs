@@ -87,6 +87,11 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if matches!(&set, ObjSet::Zone { zone, .. } if *zone != Zone::Hand) {
         return Err(shape("play cards zone"));
     }
+    // Every term was read: `cost` and `into_exile` above, each other one held
+    // at its default by `plain_terms` (no flash permission, no look, CR 608.2g).
+    for (_, t) in a.get("terms").and_then(Value::obj).unwrap_or(&[]) {
+        crate::fields::read(t);
+    }
     Ok(Effect::PlayCards(Box::new(PlayCards {
         set,
         free,
