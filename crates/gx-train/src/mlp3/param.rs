@@ -3,11 +3,25 @@
 
 use crate::Error;
 use crate::attn::param::{DenseSpan, LnSpan, Span};
+use crate::mlp3::export::front_for_obj_dim;
 use crate::param::POLICY_INIT;
-use gx_encode::rows::v3::{GAME3_DIM, OBJ3_DIM, OPT3_DIM};
-use gx_infer::mlp3::Cfg;
+use gx_encode::rows::v3::{GAME3_DIM, OBJ3_CARDLIB_DIM, OBJ3_DIM, OPT3_DIM};
+use gx_infer::mlp3::{Cfg, FRONT_CARDLIB, FRONT_KEYED_CARDLIB};
 
-const CKPT_MAGIC: &[u8; 8] = b"gxm3\x01\x00\x00\x00";
+const CKPT_MAGIC_V1: &[u8; 8] = b"gxm3\x01\x00\x00\x00";
+const CKPT_MAGIC_V2: &[u8; 8] = b"gxm3\x02\x00\x00\x00";
+const CKPT_V1_HDR: usize = 48;
+const CKPT_V2_HDR: usize = 65;
+
+/// Metadata stored in a `.gxm3` v2 float checkpoint header to prevent silent
+/// front / feature / CardLib mismatches on `--init` warm-starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mlp3CkptMeta {
+    pub front: u32,
+    pub obj_dim: u32,
+    pub without_facts: bool,
+    pub cardlib_hash: u64,
+}
 
 /// Exact parameter layout for an [`Mlp3Params`] vector of configuration `cfg`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,11 +58,15 @@ fn take_dense(cur: &mut usize, k: usize, n: usize) -> DenseSpan {
 }
 
 impl Mlp3Layout {
-    /// Validates `cfg` and computes its flat parameter layout.
-    pub fn new(cfg: Cfg) -> Result<Self, Error> {
+    /// Validates `cfg` and computes its flat parameter layout at object input width `obj_dim`
+    /// (`OBJ3_DIM = 72` or `OBJ3_CARDLIB_DIM = 136`).
+    pub fn new_with_obj_dim(cfg: Cfg, obj_dim: usize) -> Result<Self, Error> {
         cfg.validate().map_err(Error::Input)?;
+        if obj_dim != OBJ3_DIM && obj_dim != OBJ3_CARDLIB_DIM {
+            return Err(Error::Input("mlp/3 obj_dim must be 72 or 136"));
+        }
         let mut cur = 0usize;
-        let obj_in = take_dense(&mut cur, OBJ3_DIM, cfg.d_obj);
+        let obj_in = take_dense(&mut cur, obj_dim, cfg.d_obj);
         let seat_enc = take_dense(&mut cur, cfg.seat_in(), cfg.d_hid);
         let trunk = take_dense(&mut cur, cfg.trunk_in(), cfg.d_hid);
         let ln_trunk = LnSpan {
@@ -66,7 +84,16 @@ impl Mlp3Layout {
         let card_table = take_span(&mut cur, cfg.cards as usize * cfg.d_obj);
         let opt_table = take_span(&mut cur, cfg.opts as usize * cfg.d_opt);
         let total_len = cur;
-        debug_assert_eq!(total_len, cfg.param_count());
+        let check_front = if obj_dim == OBJ3_CARDLIB_DIM {
+            if cfg.keyed() {
+                FRONT_KEYED_CARDLIB
+            } else {
+                FRONT_CARDLIB
+            }
+        } else {
+            cfg.default_front()
+        };
+        debug_assert_eq!(total_len, cfg.param_count_for_front(check_front));
         Ok(Mlp3Layout {
             cfg,
             obj_in,
@@ -84,6 +111,17 @@ impl Mlp3Layout {
             opt_table,
             total_len,
         })
+    }
+
+    /// Validates `cfg` and computes its flat parameter layout (default `72`-wide `obj_in`).
+    pub fn new(cfg: Cfg) -> Result<Self, Error> {
+        Self::new_with_obj_dim(cfg, OBJ3_DIM)
+    }
+
+    /// Object input width (`72` or `136`).
+    #[inline]
+    pub const fn obj_dim(&self) -> usize {
+        self.obj_in.k
     }
 }
 
@@ -121,18 +159,23 @@ pub struct Mlp3Params {
 }
 
 impl Mlp3Params {
-    /// All-zero parameter or gradient buffer for `cfg`.
-    pub fn zeros(cfg: Cfg) -> Result<Self, Error> {
-        let layout = Mlp3Layout::new(cfg)?;
+    /// All-zero parameter or gradient buffer for `cfg` at object input width `obj_dim`.
+    pub fn zeros_with_obj_dim(cfg: Cfg, obj_dim: usize) -> Result<Self, Error> {
+        let layout = Mlp3Layout::new_with_obj_dim(cfg, obj_dim)?;
         Ok(Mlp3Params {
             data: vec![0.0; layout.total_len],
             layout,
         })
     }
 
-    /// Seeded Glorot initialization (tables start at zero).
-    pub fn init(cfg: Cfg, seed: u64) -> Result<Self, Error> {
-        let mut p = Self::zeros(cfg)?;
+    /// All-zero parameter or gradient buffer for `cfg` (default `72`-wide `obj_in`).
+    pub fn zeros(cfg: Cfg) -> Result<Self, Error> {
+        Self::zeros_with_obj_dim(cfg, OBJ3_DIM)
+    }
+
+    /// Seeded Glorot initialization at object input width `obj_dim` (tables start at zero).
+    pub fn init_with_obj_dim(cfg: Cfg, obj_dim: usize, seed: u64) -> Result<Self, Error> {
+        let mut p = Self::zeros_with_obj_dim(cfg, obj_dim)?;
         let (l, mut x) = (p.layout, seed);
         for (s, open, cap) in [
             (l.obj_in, true, None),
@@ -150,6 +193,17 @@ impl Mlp3Params {
         p.slice_mut(l.ln_trunk.gamma).fill(0.25);
         p.slice_mut(l.ln_trunk.beta).fill(0.5);
         Ok(p)
+    }
+
+    /// Seeded Glorot initialization (default `72`-wide `obj_in`; tables start at zero).
+    pub fn init(cfg: Cfg, seed: u64) -> Result<Self, Error> {
+        Self::init_with_obj_dim(cfg, OBJ3_DIM, seed)
+    }
+
+    /// Object input width (`72` or `136`).
+    #[inline]
+    pub const fn obj_dim(&self) -> usize {
+        self.layout.obj_dim()
     }
 
     #[inline]
@@ -184,11 +238,12 @@ impl Mlp3Params {
 
     /// Zeros weight columns for features always `0` in recorded `rows/2`/`rows/4`
     /// corpora (`commander_casts`, `posing_obj`, and `CardFacts` when
-    /// `without_facts || cfg.keyed()`), preventing untrained weights from firing
-    /// in live `gx-search`.
+    /// `without_facts` or `FRONT_KEYED` (`72`-wide keyed)), preventing untrained
+    /// weights from firing in live `gx-search`.
     pub fn zero_rows2_untrained(&mut self, without_facts: bool) {
         let l = self.layout;
-        let (d_obj, mask_facts) = (l.cfg.d_obj, without_facts || l.cfg.keyed());
+        let is_cardlib = l.obj_dim() == OBJ3_CARDLIB_DIM;
+        let (d_obj, mask_facts) = (l.cfg.d_obj, without_facts || (l.cfg.keyed() && !is_cardlib));
         if mask_facts {
             for row in self.dense_mut(l.obj_in).0.chunks_exact_mut(l.obj_in.k) {
                 row[48..66].fill(0.0);
@@ -216,23 +271,87 @@ impl Mlp3Params {
         h
     }
 
-    /// Serialises this `mlp/3` float checkpoint (`gxm3` magic + 40-byte `Cfg` + LE `f32`s).
-    pub fn save_checkpoint(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(48 + self.data.len() * 4);
-        out.extend_from_slice(CKPT_MAGIC);
+    /// Serialises this `mlp/3` float checkpoint in v2 format (`gxm3\x02` magic +
+    /// 40-byte `Cfg` + `front` + `obj_dim` + `without_facts` + `cardlib_hash` + LE `f32`s).
+    pub fn save_checkpoint_v2(&self, meta: Mlp3CkptMeta) -> Vec<u8> {
+        let mut out = Vec::with_capacity(CKPT_V2_HDR + self.data.len() * 4);
+        out.extend_from_slice(CKPT_MAGIC_V2);
         out.extend_from_slice(&self.layout.cfg.to_bytes());
+        out.extend_from_slice(&meta.front.to_le_bytes());
+        out.extend_from_slice(&meta.obj_dim.to_le_bytes());
+        out.push(u8::from(meta.without_facts));
+        out.extend_from_slice(&meta.cardlib_hash.to_le_bytes());
         out.extend(self.data.iter().flat_map(|v| v.to_le_bytes()));
         out
     }
 
-    /// Loads an `mlp/3` float checkpoint produced by [`Self::save_checkpoint`].
-    pub fn load_checkpoint(bytes: &[u8]) -> Result<Self, Error> {
-        if bytes.len() < 48 || &bytes[..8] != CKPT_MAGIC {
+    /// Serialises this `mlp/3` float checkpoint with default metadata inferred
+    /// from its layout (`without_facts = false`, `cardlib_hash = 0`).
+    pub fn save_checkpoint(&self) -> Vec<u8> {
+        let obj_dim = self.obj_dim();
+        self.save_checkpoint_v2(Mlp3CkptMeta {
+            front: front_for_obj_dim(&self.layout.cfg, false, obj_dim),
+            obj_dim: obj_dim as u32,
+            without_facts: false,
+            cardlib_hash: 0,
+        })
+    }
+
+    /// Loads an `mlp/3` float checkpoint (v2 with [`Mlp3CkptMeta`] or legacy v1).
+    pub fn load_checkpoint_with_meta(bytes: &[u8]) -> Result<(Self, Option<Mlp3CkptMeta>), Error> {
+        if bytes.len() < CKPT_V1_HDR {
             return Err(Error::Input("invalid mlp/3 checkpoint header"));
         }
-        let cfg = Cfg::from_bytes(&bytes[8..48]).map_err(Error::Input)?;
-        let layout = Mlp3Layout::new(cfg)?;
-        let payload = &bytes[48..];
+        let magic = &bytes[..8];
+        let (cfg, layout, meta, payload) = if magic == CKPT_MAGIC_V2 {
+            if bytes.len() < CKPT_V2_HDR {
+                return Err(Error::Input("truncated mlp/3 v2 checkpoint header"));
+            }
+            let cfg = Cfg::from_bytes(&bytes[8..48]).map_err(Error::Input)?;
+            let front = u32::from_le_bytes(bytes[48..52].try_into().unwrap());
+            let obj_dim = u32::from_le_bytes(bytes[52..56].try_into().unwrap());
+            let wf = match bytes[56] {
+                0 => false,
+                1 => true,
+                _ => {
+                    return Err(Error::Input(
+                        "invalid mlp/3 v2 checkpoint without_facts flag",
+                    ));
+                }
+            };
+            let cardlib_hash = u64::from_le_bytes(bytes[57..65].try_into().unwrap());
+            let dim = obj_dim as usize;
+            if dim != OBJ3_DIM && dim != OBJ3_CARDLIB_DIM {
+                return Err(Error::Input("invalid mlp/3 v2 checkpoint obj_dim"));
+            }
+            if front != front_for_obj_dim(&cfg, wf, dim) {
+                return Err(Error::Input("mlp/3 v2 checkpoint front mismatches config"));
+            }
+            let layout = Mlp3Layout::new_with_obj_dim(cfg, dim)?;
+            let meta = Mlp3CkptMeta {
+                front,
+                obj_dim,
+                without_facts: wf,
+                cardlib_hash,
+            };
+            (cfg, layout, Some(meta), &bytes[CKPT_V2_HDR..])
+        } else if magic == CKPT_MAGIC_V1 {
+            let cfg = Cfg::from_bytes(&bytes[8..48]).map_err(Error::Input)?;
+            let payload = &bytes[CKPT_V1_HDR..];
+            let l72 = Mlp3Layout::new_with_obj_dim(cfg, OBJ3_DIM)?;
+            let l136 = Mlp3Layout::new_with_obj_dim(cfg, OBJ3_CARDLIB_DIM)?;
+            let layout = if payload.len() == l72.total_len * 4 {
+                l72
+            } else if payload.len() == l136.total_len * 4 {
+                l136
+            } else {
+                return Err(Error::Input("mlp/3 checkpoint length mismatches config"));
+            };
+            (cfg, layout, None, payload)
+        } else {
+            return Err(Error::Input("invalid mlp/3 checkpoint header"));
+        };
+        let _ = cfg;
         if payload.len() != layout.total_len * 4 {
             return Err(Error::Input("mlp/3 checkpoint length mismatches config"));
         }
@@ -243,6 +362,11 @@ impl Mlp3Params {
             .map(|c| f32::from_le_bytes(*c))
             .collect();
         crate::finite("weights", &data)?;
-        Ok(Mlp3Params { layout, data })
+        Ok((Mlp3Params { layout, data }, meta))
+    }
+
+    /// Loads an `mlp/3` float checkpoint produced by [`Self::save_checkpoint`].
+    pub fn load_checkpoint(bytes: &[u8]) -> Result<Self, Error> {
+        Self::load_checkpoint_with_meta(bytes).map(|(p, _)| p)
     }
 }
