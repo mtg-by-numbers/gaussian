@@ -22,6 +22,13 @@ pub(super) fn effects_at(
     base: usize,
     enclosing: Option<usize>,
 ) -> Result<Vec<Effect>, Refusal> {
+    // A clash's "if you win" effects are a nested body (CR 701.30d).
+    if kind(op) == Some("Clash") {
+        let prev = ENCLOSING.replace(enclosing.or(Some(base)));
+        let r = crate::lower::clash::effect(super::args(op));
+        ENCLOSING.set(prev);
+        return r.map(|e| vec![e]);
+    }
     let mut list = effects_of(op)?;
     if kind(op) == Some("Keyword") {
         let at = |i: u8| enclosing.unwrap_or(base + usize::from(i));

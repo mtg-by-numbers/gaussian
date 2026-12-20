@@ -333,6 +333,8 @@ pub const LOWERED: &[&str] = &[
     "KeywordAction::Airbend",
     "KeywordAction::Detain",
     "KeywordAction::CollectEvidence",
+    // "Clash with an opponent" (CR 701.30), `lower::clash`.
+    "Operation::Clash",
     "CostPart::Keyword",
     "CostKeyword::Blight",
     "CostKeyword::Forage",

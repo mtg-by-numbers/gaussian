@@ -47,6 +47,10 @@ pub(super) fn line(win: &[Effect], c: &mut Compiled, t: &mut Text<'_>) -> Result
     let mut v: Vec<String> = Vec::new();
     // The reveal: the caster's value in `mine`, the opponent's in `theirs`.
     let both = |v: &mut Vec<String>, to: &str| {
+        // Mutant: every seat clashes, not the two alone (CR 701.30b).
+        if crate::toggle::on("clash-every-player") {
+            return;
+        }
         v.push(format!("EQ r{mv}, r{seat}, ctx.controller"));
         v.push(format!("EQ r{card}, r{seat}, r{opp}"));
         v.push(format!("ADD r{mv}, r{mv}, r{card}"));

@@ -19,6 +19,7 @@ pub mod cache;
 pub mod case;
 mod census;
 pub mod census_out;
+pub(crate) mod clash;
 pub mod class;
 pub mod dedup;
 pub mod dungeon;

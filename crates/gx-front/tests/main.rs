@@ -84,6 +84,7 @@ files! {
     choose_objects_shapes = "choose_objects_shapes.rs",
     choose_one_resolution = "choose_one_resolution.rs",
     chosen_value = "chosen_value.rs",
+    clash = "clash.rs",
     class_layout = "class_layout.rs",
     codecs = "codecs.rs",
     combat_tax = "combat_tax.rs",

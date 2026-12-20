@@ -1,7 +1,7 @@
 // group: CrCompileKeywordAct + HOMES + SCOPED + POINTS
 //! `gx-scenario::run::engine::mutant::cr_compile_keyword_act`: the wrong
 //! compiles and engine points of the keyword actions of `KeywordAct` (CR 500.7,
-//! 701.37a, 701.50b, 701.50f, 702.26a), each a `toggle::on("name")` branch in
+//! 701.30b, 701.37a, 701.50b, 701.50f, 702.26a), each a `toggle::on("name")` branch in
 //! `gx-compile` ([`toggle`]) or an engine point in `gx-core` ([`POINTS`]).
 
 group! {
@@ -37,6 +37,9 @@ group! {
     /// A fight emits no fight event, so fight triggers never fire (wrong,
     /// CR 701.14a).
     FightNotAnAct,
+    /// Every seat reveals and may bottom in a clash, not only the controller
+    /// and the opponent they chose (wrong, CR 701.30b).
+    ClashEveryPlayer,
 }
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -101,6 +104,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.14a"],
         &["a-real-fight-trigger-counters-the-fighter-at-the-next-end-step"],
     ),
+    (
+        M::ClashEveryPlayer,
+        &["701.30b"],
+        &["a-real-clash-is-with-one-chosen-opponent-and-the-win-runs-its-step"],
+    ),
 ];
 
 /// The module each wrong compile or engine point breaks.
@@ -122,6 +130,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AirbendOnlyExiles, "gx-compile::routine::keyword_act"),
     (M::AirbendFirstTargetOnly, "gx-compile::routine::keyword_act"),
     (M::FightNotAnAct, "gx-core::exec::damage::fight"),
+    (M::ClashEveryPlayer, "gx-compile::routine::clash"),
 ];
 
 /// The `gx_state::mutant::on` names the engine points turn on.
@@ -148,5 +157,6 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::FightNotAnAct => None,
         M::AirbendOnlyExiles => Some("airbend-only-exiles"),
         M::AirbendFirstTargetOnly => Some("airbend-first-target-only"),
+        M::ClashEveryPlayer => Some("clash-every-player"),
     }
 }
