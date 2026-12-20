@@ -26,7 +26,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::AnyNumberRunHeldToEight,
         &["601.2c"],
-        &["a-real-any-number-spell-destroys-nine-chosen-creatures"],
+        &[
+            "a-real-any-number-spell-destroys-nine-chosen-creatures",
+            "a-real-read-count-ability-destroys-nine-chosen-creatures",
+        ],
     ),
     (
         M::OpenRunOffersNoDone,
@@ -34,6 +37,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-any-number-run-word-ends-with-done",
             "a-real-any-number-spell-destroys-nine-chosen-creatures",
+            "a-real-read-count-ability-word-ends-with-done",
         ],
     ),
 ];

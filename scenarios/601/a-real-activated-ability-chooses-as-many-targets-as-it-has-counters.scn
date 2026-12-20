@@ -23,7 +23,7 @@ card p4 library "Filler Card" x 5
 turn p1 main1
 priority p1
 
-# Two counters: two targets, then the ability goes on the stack.
+# Two counters: two targets, then the ability goes on the stack with no third pick asked.
 [actions]
 p1 activate @two target @a
 
@@ -34,14 +34,6 @@ offered choose done
 
 [actions]
 p1 choose target @b
-
-[expect]
-decision p1 choose
-not-offered target @c
-offered choose done
-
-[actions]
-p1 choose done
 
 [expect]
 decision p1 priority
@@ -57,11 +49,20 @@ zone @a graveyard
 zone @b graveyard
 zone @c battlefield
 
-# No counters: the first place is already past the count, so only done is offered.
+# No counters: the word allows no pick, so no target is asked; the ability goes on the stack
+# and destroys nothing.
 [actions]
 p1 activate @none
 
 [expect]
-decision p1 choose
-not-offered target @c
-offered choose done
+decision p1 priority
+zone @none graveyard
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @c battlefield

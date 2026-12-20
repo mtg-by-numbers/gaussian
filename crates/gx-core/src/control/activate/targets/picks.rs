@@ -7,12 +7,18 @@
 //! written by `cast::run::pick`. Cost: a program with no run word (`Env::run_words`
 //! false) pays one bool test per target decision; else a routine with no run word
 //! pays one `Program::run_word` read there.
+//!
+//! An "up to X", "any number" or read word's run is open (#4344): it is sized as a
+//! spell's is (`cast::run::of_ability`), each pick lists `DONE`, and `DONE` ends the
+//! word, leaving the rest of the run unchosen (CR 601.2c, 602.2b, 115.1d).
 
 use gx_prog::spell::Target;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 
+use super::super::super::cast::candidates::upto;
+use super::super::super::cast::count;
 use super::super::super::cast::run::{self, Run};
 use super::super::super::{Ctx, DecisionKind, FrameRef, GameStore, StepError};
 use super::{CURSOR, OBJ, SEAT, stack_obj};
@@ -23,7 +29,8 @@ use crate::target;
 /// the (seat, source) that activated it.
 type Pick = (Target, ObjRef, Run, usize, (u8, u32));
 
-/// The frame's run word, when the ability has one: its routine's run at frame `at`.
+/// The frame's run word, when the ability has one: its routine's run at frame `at`,
+/// with its count fixed.
 fn run_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -32,7 +39,10 @@ fn run_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return None;
     }
     let ab = super::super::frame_ability(cx, f)?;
-    run::of(cx, ab.effect.routine, f.at as usize)
+    let o = stack_obj(cx, f);
+    run::of_ability(cx, (o, &ab.effect), Some(f.at as usize))
+        .ok()
+        .flatten()
 }
 
 /// Whether the ability's targets are still to be chosen, given the cursor `i` and
@@ -98,10 +108,14 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     f: FrameRef,
     action: u32,
 ) -> Option<Result<(), StepError>> {
+    let p = at_pick(cx, f)?;
+    // CR 601.2c, 115.1d: `DONE` ends an open word's picks; the rest stay unchosen.
+    if action == upto::DONE && (p.2.open || count::done_early()) {
+        return Some(cx.set(f.at as usize + CURSOR, 1, p.2.total as u64));
+    }
     if class_of(action) != class::CHOOSE {
         return None;
     }
-    let p = at_pick(cx, f)?;
     Some(answer(cx, f, p, arg_of(action)))
 }
 

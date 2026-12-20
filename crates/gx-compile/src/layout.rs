@@ -213,6 +213,8 @@ pub struct TriggerRow {
     pub totals: Vec<spell::TargetTotal>,
     /// The ability can't be countered (CR 603.1a, 101.2; `Program::trigger_cant_be_countered`).
     pub cant_be_countered: bool,
+    /// Its run word (`Program::run_word`, CR 601.2c, 603.3d): 0 for none, else 1 + the entry of its targets run where the picks start.
+    pub run_word: u8,
 }
 
 impl Default for TriggerRow {
@@ -247,6 +249,7 @@ impl Default for TriggerRow {
             divide: 0,
             totals: Vec::new(),
             cant_be_countered: false,
+            run_word: 0,
         }
     }
 }

@@ -19,6 +19,11 @@
 //! unchosen (CR 601.2c, 115.1d). Under no X maximum ("any number") the run's count is
 //! fixed at its first write: the count of a run already written, else `start` plus the
 //! word's candidates, at most [`MAX_RUN`] ([`sized`]).
+//!
+//! A word whose number is read from the game (`Program::trigger_count` at the word's place)
+//! is open too, and its run is sized by that number as well: read once, before the first
+//! pick is written (CR 601.2c, 602.2b, 603.3d; [`read_cap`]). A triggered ability's run
+//! ([`of_ability`], no X) is picked at its `TriggerOrder` frame (`trigger::run`).
 
 use gx_prog::spell::{Spell, Target};
 use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
@@ -75,6 +80,16 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     routine: u16,
     at: usize,
 ) -> Option<Run> {
+    of_at(cx, routine, Some(at))
+}
+
+/// [`of`] with X read from the frame at `at`, or none: a triggered ability announces no
+/// X (CR 603.3d), and its run word has no X bit.
+fn of_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    routine: u16,
+    at: Option<usize>,
+) -> Option<Run> {
     if !cx.env.run_words {
         return None;
     }
@@ -82,7 +97,7 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let start = usize::from(prog.run_word(routine)).checked_sub(1)?;
     let counts = prog.target_counts(routine);
     let place = place_of(counts, start)?;
-    let x = cx.read(at + X_AT, 2) as usize;
+    let x = at.map_or(0, |at| cx.read(at + X_AT, 2) as usize);
     let x = if super::count::ignores_max() || counts >> place & 1 == 0 {
         room(start)
     } else {
@@ -99,10 +114,12 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 
 /// `run` of `spell` on stack object `o` with its count fixed (CR 601.2c, 115.1d): a word X
 /// bounds keeps `start + X`; else the count of the run already written (a run keeps the
-/// count it was allocated with), else `start` and the word's candidates, at most [`room`].
+/// count it was allocated with), else `start` and the word's candidates, at most [`room`]
+/// and at most the number the word reads from the game ([`read_cap`]). `ability`: `o` is
+/// an activated or triggered ability.
 fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (o, spell): (ObjRef, &Spell<'_>),
+    (o, spell, ability): (ObjRef, &Spell<'_>, bool),
     mut run: Run,
 ) -> Result<Run, StepError> {
     let prog = cx.env.derive.prog;
@@ -119,18 +136,43 @@ fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(run);
     }
     let spec = spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
-    let (most, mut have) = (room(run.start), 0usize);
     let by = super::controller(cx.g, o);
-    candidates::candidates(cx, spec, o.slot, (by, 0), |c| {
-        have += usize::from(c != OBJECT + u32::from(o.slot));
-        have < most
-    })?;
+    let most = read_cap(cx, (o, by), (spell, ability), run.place)?.min(room(run.start));
+    let mut have = 0usize;
+    if most > 0 {
+        candidates::candidates(cx, spec, o.slot, (by, 0), |c| {
+            have += usize::from(c != OBJECT + u32::from(o.slot));
+            have < most
+        })?;
+    }
     // Engine point (CR 601.2c, 115.1d): the old cap, the word held to the eight places.
     if gx_state::mutant::on("any-number-run-held-to-eight") {
         have = have.min(8usize.saturating_sub(run.place));
     }
     run.total = run.start + have;
     Ok(run)
+}
+
+/// The most picks the number `spell`'s word at `place` reads from the game allows (CR
+/// 601.2c, 602.2b, 603.3d): the count ops run once under stack object `o`'s context, as
+/// the run is sized before its first pick is written; unbounded when the word reads none.
+fn read_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, by): (ObjRef, u8),
+    (spell, ability): (&Spell<'_>, bool),
+    place: usize,
+) -> Result<usize, StepError> {
+    let prog = cx.env.derive.prog;
+    match prog.trigger_count(spell.routine) {
+        // Engine point (CR 601.2c, 603.3d): the read number never bounds the run.
+        Some(read)
+            if usize::from(read.start) == place
+                && !gx_state::mutant::on("run-read-count-ignored") =>
+        {
+            super::super::trigger::count::read_count(cx, (o, by), (ability, spell), read)
+        }
+        _ => Ok(usize::MAX),
+    }
 }
 
 /// The run word of `spell` on stack object `o`, whose cast frame is at `at`, with its
@@ -141,7 +183,20 @@ pub(crate) fn of_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     at: usize,
 ) -> Result<Option<Run>, StepError> {
     match of(cx, spell.routine, at) {
-        Some(run) => sized(cx, (o, spell), run).map(Some),
+        Some(run) => sized(cx, (o, spell, false), run).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// [`of_obj`] for an ability's stack object `o`: an activated ability's, whose frame is at
+/// `Some(at)`, or a triggered ability's (`None`: no X, CR 603.3d).
+pub(crate) fn of_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, effect): (ObjRef, &Spell<'_>),
+    at: Option<usize>,
+) -> Result<Option<Run>, StepError> {
+    match of_at(cx, effect.routine, at) {
+        Some(run) => sized(cx, (o, effect, true), run).map(Some),
         None => Ok(None),
     }
 }
@@ -250,6 +305,17 @@ pub(crate) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     (o, run, i): (ObjRef, &Run, usize),
     (v, legal): (u32, bool),
 ) -> Result<(), StepError> {
+    write(cx, (o, run, i), (v, legal))?;
+    cx.set(at + cursor, 1, i as u64 + 1)
+}
+
+/// [`pick`]'s write, for a frame that keeps its own cursor (a trigger's pc): refuses an
+/// illegal pick or a repeat, else writes entry `i` with the run's whole count.
+pub(crate) fn write<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, run, i): (ObjRef, &Run, usize),
+    (v, legal): (u32, bool),
+) -> Result<(), StepError> {
     if !legal || repeats(cx, (o, run, i), v) {
         return Err(StepError::OutOfRange);
     }
@@ -260,7 +326,7 @@ pub(crate) fn pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         .with_b(v)
         .with_c(c);
     cx.emit_with(&ev, &[])?;
-    cx.set(at + cursor, 1, i as u64 + 1)
+    Ok(())
 }
 
 /// The cast frame `f`'s pick, when its decision is one: the stack object, the spell,

@@ -19,6 +19,9 @@
 //! stack throughout (no other object is put while the frame chooses), so the
 //! frame stays its header (04 "TriggerOrder").
 //!
+//! A run word's place and picks (an "any number of target" word, or one whose number is
+//! read from the game, past the eight places) go through [`super::run`] (#4344).
+//!
 //! Cost: a row whose ability is a stub or a compiled trigger with no target
 //! and no mode pays one program lookup at placement; nothing runs per event.
 
@@ -263,6 +266,11 @@ pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(Stage::Done);
     };
     let i = usize::from(i);
+    // CR 603.3d, 601.2c: a run word's place is skipped and its picks asked past eight.
+    let done = |cx: &mut Ctx<'_, '_, J, L, G, C>| finish_targets(cx, f, o, by.0, &t.effect);
+    if let Some(s) = super::run::stage(cx, f, (o, by, &t), i, done)? {
+        return Ok(s);
+    }
     let n = t.effect.targets.len().min(8);
     let rg = {
         let prog = cx.env.derive.prog;
@@ -432,6 +440,9 @@ pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let Some((o, by, t)) = top(cx) else {
         return Ok(());
     };
+    if let Some(r) = super::run::enumerate(cx, (o, by, &t), usize::from(i), sink) {
+        return r;
+    }
     let ts = (t.effect.targets, usize::from(i));
     if !upto::offer_done(cx, o.slot, usize::from(i), sink)? {
         return Ok(());
@@ -478,11 +489,13 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     }
     let i = f.pc.checked_sub(BASE).ok_or(StepError::OutOfRange)?;
     let (o, by, t) = top(cx).ok_or(StepError::OutOfRange)?;
-    let spec = t
+    if let Some(r) = super::run::resume(cx, f, (o, by, &t), action) {
+        return r;
+    }
+    let spec = *t
         .effect
         .targets
         .get(usize::from(i))
-        .copied()
         .ok_or(StepError::OutOfRange)?;
     let n = t.effect.targets.len().min(8) as u8;
     // CR 601.2c: `DONE` leaves this "up to" target and the rest of its word
