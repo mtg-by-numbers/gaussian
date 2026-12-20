@@ -26,7 +26,6 @@
 use super::m1_thisway::with;
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::ability as lower_ability;
 use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::Ability;
@@ -449,7 +448,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !holds_any(a, true, true, true, true) {
         return None;
     }
-    rewrite(a).map(|copy| lower_ability(&copy))
+    rewrite(a).map(|copy| super::m1_thisway::lowered_copy(a, &copy))
 }
 
 /// Whether kind `k` inside ability `a` must not be refused: the chain's own

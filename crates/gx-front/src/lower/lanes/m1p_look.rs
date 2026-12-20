@@ -28,7 +28,6 @@
 use super::{Answer, Hooks};
 use crate::lower::library::look_read;
 use crate::json::Value;
-use crate::lower::ability::ability as lower_ability;
 use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::Ability;
@@ -535,7 +534,7 @@ fn walk(v: &Value, flags: &mut u8) -> Option<Value> {
 fn ability(a: &Value) -> Answer<Ability> {
     let mut flags = 0;
     let copy = walk(a, &mut flags)?;
-    Some(lower_ability(&copy))
+    Some(super::m1_thisway::lowered_copy(a, &copy))
 }
 
 /// Whether kind `k` inside ability `a` is lowered by a chain this lane

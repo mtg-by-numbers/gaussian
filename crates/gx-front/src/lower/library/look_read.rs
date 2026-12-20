@@ -119,6 +119,15 @@ struct Take<'a> {
 /// card that passes, since its minimum is cut to the cards there are.
 const EVERY: i64 = 100;
 
+/// The set an `InZone` of the library holds, or `v` itself; `None` for an
+/// `InZone` of another zone: the looked-at cards are in the library.
+fn in_library(v: &Value) -> Option<&Value> {
+    if kind(v) != Some("InZone") {
+        return Some(v);
+    }
+    (field(args(v), "zone").str() == Some("Library")).then(|| field(args(v), "objects"))
+}
+
 /// "Put every card that passes": the `Move` of the looked-at cards (all, or
 /// the ones a filter passes) with no choice (CR 701.20a, 608.2c): a mandatory
 /// take, never "any number", which would let the player leave some.
@@ -132,10 +141,8 @@ fn all_of<'a>(moved: i64, m: &'a Value, r0: i64) -> Result<Take<'a>, &'static st
     } else {
         (None, objs)
     };
-    let whole = if kind(whole) == Some("InZone") {
-        field(args(whole), "objects")
-    } else {
-        whole
+    let Some(whole) = in_library(whole) else {
+        return Err("take");
     };
     if !(kind(whole) == Some("Observed") && args(whole).int() == Some(r0))
         || !empty(m.get("qualifiers"))
@@ -249,10 +256,8 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
     } else {
         (None, objs)
     };
-    let whole = if kind(whole) == Some("InZone") {
-        field(args(whole), "objects")
-    } else {
-        whole
+    let Some(whole) = in_library(whole) else {
+        return Some(Err("take"));
     };
     let (Some(r1), true) = (r1, is_you(field(a, "player"))) else {
         return Some(Err("who"));
