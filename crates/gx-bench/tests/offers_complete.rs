@@ -295,8 +295,11 @@ const BOARDS: u64 = 48;
 /// regresses is a new finding: 3837, a mana ability that taps another creature beside a convoke
 /// spell whose green only the creature it would tap pays (#6473); 1768, a sacrifice outlet beside a
 /// creature a land's leg taps and a creature that sacrifices itself for mana, where the outlet
-/// must take both (#6514).
-const SHAPES: &[u64] = &[3837, 1768];
+/// must take both (#6514); 6020, a creature that sacrifices itself for mana, whose card an escape
+/// may exile; 7479 and 5263, a graveyard-exile creature an escape leaves no card, which a mana
+/// ability's cost may tap (#6480); 8136 and 9636, a forage source and another graveyard exile, or
+/// forage beside convoke, sharing the graveyard (#6529).
+const SHAPES: &[u64] = &[3837, 1768, 6020, 7479, 5263, 8136, 9636];
 
 /// Every disagreement the boards of seeds `1..=BOARDS` and [`SHAPES`] show on main, with its
 /// issue: (seed, kind, the action's card by Oracle id, issue). The fix of an issue deletes its

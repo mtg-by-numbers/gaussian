@@ -47,6 +47,7 @@ use crate::mana;
 
 mod assign;
 mod beside;
+mod forage;
 mod grant;
 mod kept;
 pub(crate) mod spent;
@@ -734,10 +735,13 @@ pub(super) fn pays_slow_granted<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         (seat, admit),
         kept::Want::Total(crate::cost::PipCost::wide(total)),
     );
+    cx.env.forage_took = false;
     let gen_only = units_slow(cx, tp, who, (skip, &activate::Bar::NONE), &mut s)?;
     let mut t = *total;
     if let Some(g) = t.get_mut(GENERIC) {
         *g = g.saturating_sub(gen_only);
     }
-    Ok(mana::pays(&s, &t, admit))
+    let took = core::mem::take(&mut cx.env.forage_took);
+    Ok(mana::pays(&s, &t, admit)
+        || (took && forage::pays_without(cx, (seat, skip), tp, total, admit)?))
 }

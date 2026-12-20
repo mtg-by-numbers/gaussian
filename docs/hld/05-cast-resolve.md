@@ -378,7 +378,15 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   permanent a tap leg tapped can still be sacrificed (CR 701.21a): the outlet
   takes it as any other, and when the tap leg's pairing taps such a
   self-sacrificing permanent, the entry's other side is the tap leg's unit and
-  the outlet's (#6514). `potential_cells_only` hands off to the full walk when one is met
+  the outlet's (#6514). A forage leg (`spell_legs::FORAGE`, CR 701.61a) counts
+  as the legs it stands for: three graveyard cards, claimed beside every other
+  graveyard exile, else one Food sacrificed (`potential::legs::yard`, #6529).
+  Delve may take those cards instead, so a delve or convoke cast whose test
+  fails while a forage leg took cards is tested once more with every forage
+  leg counting nothing (`Env::forage_off`, `cast::convoke::forage`). A `{T}`
+  source whose graveyard leg has no card left once the walk's held and lost
+  cards are out is no counted source, so a tap leg may tap it
+  (`legs::yard::short`, CR 118.3, #6480). `potential_cells_only` hands off to the full walk when one is met
   and `SlotPot` marks overflowed so `without_slot` recomputes accurately.
 - **A fixed life payment counts while the seat has life to pay.** A mana
   ability whose only extra cost past `{T}` (and optional self-sacrifice or
@@ -718,7 +726,10 @@ sacrificing its own source, a chosen battlefield sacrifice (`leg::SACRIFICE`,
 exiling cards from your graveyard (`spell_legs::EXILE_FROM_GRAVEYARD`; a
 spell cast from that graveyard is no candidate while its cast is tested, nor
 are as many other cards as its escape cost exiles, those no leg looked at
-first: the listing walks again without them when a leg looked at one,
+first, less one for each card a ready cost-free mana ability puts there by
+sacrificing its own nontoken source before the costs are paid
+(`legs::yard::to_come`, CR 601.2g-h, #6480): the listing walks again without
+them when a leg looked at one,
 `Listing::hold`, `Listing::reserve`, CR 601.2a, 702.138a, #6400, #6426; the
 re-walk for life, `pays_for_life`, leaves them out too),
 discarding or exiling cards from your hand (`leg::DISCARD`,

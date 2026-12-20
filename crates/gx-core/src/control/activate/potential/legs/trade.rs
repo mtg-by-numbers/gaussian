@@ -287,3 +287,30 @@ fn outlet_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     Ok(None)
 }
+
+/// Takes out of `cands` the permanents whose own mana ability sacrifices or, coupled,
+/// taps them (`coupled::spare_kind`): those of a coupled ability, then those of a
+/// cost-free one, to sacrifice only when no other candidate is left (CR 118.3:
+/// a permanent is sacrificed once, so the leg spares the one whose own ability
+/// still makes mana; a coupled one it takes is traded for the leg's mana).
+#[cold]
+pub(super) fn spared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cands: &mut [u32; SLOT_WORDS],
+) -> Result<[[u32; SLOT_WORDS]; 2], StepError> {
+    let mut out = [[0u32; SLOT_WORDS]; 2];
+    if gx_state::mutant::on("sac-leg-takes-coupled-source") {
+        return Ok(out);
+    }
+    let all = *cands;
+    for c in bits(&all) {
+        if !act_sets::has_mana(&cx.d.view(), usize::from(c)) {
+            continue;
+        }
+        if let Some(set) = super::super::coupled::spare_kind(cx, c)?.and_then(|k| out.get_mut(k)) {
+            clear_bit(cands, c);
+            set_bit(set, c);
+        }
+    }
+    Ok(out)
+}

@@ -1,0 +1,71 @@
+# Two seats. Mana abilities are activated before a spell's costs are paid (CR
+# 601.2g-h), so a card that a mana ability's own sacrifice puts into its
+# owner's graveyard is there when escape's exile is paid (CR 702.138a); each
+# card pays one cost once (CR 118.3). A real sorcery with escape that exiles
+# two other cards for {2}{R} (Oracle id 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1)
+# lies in p1's graveyard with two real basic lands that tap for {C} (Oracle id
+# 05d24b0c-904a-46b6-b42a-96a4d91a0dd4). p1 controls a real creature that taps
+# and sacrifices itself for {C}{C} (Oracle id
+# 68ac061a-e4a3-46df-9169-62f6a8481584) and a real creature that taps and
+# exiles a card from p1's graveyard for {R} (Oracle id
+# f35aa497-bd0f-4642-8713-820b9f014da5). The escape's two cards and the red's
+# one are three: the sacrificed creature's card is the third, so the cast is
+# offered, and paid that way (#6480, seed 6020).
+scenario a-real-self-sacrificing-mana-creature-feeds-an-escape-exile
+cites 702.138a
+source cr-rule 702.138a
+seats 2
+format duel
+tag keyword escape mana graveyard sacrifice oracle
+def "Ember Ploy" oracle 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1
+def "Grey Flat" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Ash Digger" oracle f35aa497-bd0f-4642-8713-820b9f014da5
+def "Spark Servant" oracle 68ac061a-e4a3-46df-9169-62f6a8481584
+
+[setup]
+card p1 graveyard "Ember Ploy" as @ploy
+card p1 graveyard "Grey Flat" as @g1
+card p1 graveyard "Grey Flat" as @g2
+card p1 battlefield "Spark Servant" as @servant
+card p1 battlefield "Ash Digger" as @digger
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @ploy escape
+
+[actions]
+p1 activate @servant ability 0
+
+[expect]
+zone @servant graveyard
+pool p1 2
+
+[actions]
+p1 activate @digger ability 0
+p1 choose @g1
+
+[expect]
+zone @g1 exile
+pool p1 3
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+pool p1 3
+
+[actions]
+p1 cast @ploy as escape
+p1 choose @g2
+p1 choose @servant
+
+[expect]
+zone @g2 exile
+zone @servant exile
+zone @ploy stack
+pool p1 0

@@ -62,6 +62,13 @@ pub struct Env<'a, C> {
     /// from the graveyard or a hand is walked again with its card on the stack
     /// only when some condition was read (`cast::list_help::hold`, CR 601.2a).
     pub cond_read: bool,
+    /// While set, a mana ability's forage leg counts nothing (CR 701.61a;
+    /// `activate::potential::legs::yard`): a delve or convoke cast is tested
+    /// again as if no forage leg were there (`cast::convoke::forage`).
+    pub forage_off: bool,
+    /// Scratch, sticky: a forage leg of a walk took graveyard cards; the delve
+    /// and convoke test clears it and reads it (`cast::convoke::forage`).
+    pub forage_took: bool,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
@@ -173,6 +180,8 @@ macro_rules! core_scratch {
                     mana_approx: 0,
                     coupled_seen: [0; 2],
                     cond_read: false,
+                    forage_off: false,
+                    forage_took: false,
                     restricted_mana: prog.has_restricted_mana(),
                     reads_hand_stack: prog.has_hand_stack_reads(),
                     target_totals: prog.has_target_totals(),

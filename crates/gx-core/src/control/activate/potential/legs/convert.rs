@@ -33,7 +33,7 @@ use super::super::alts::REST;
 use super::super::coupled::tap_free_word;
 use super::super::slot::{self, MultiShape, SlotMana, lost_ab};
 use super::super::{Ctx, GameStore, StepError, mana_mask};
-use super::{Budget, Pools, STARVED, bit, has_tap_leg, set_bit};
+use super::{Budget, Pools, STARVED, Skip, bit, has_tap_leg, set_bit};
 use crate::control::activate::bar::Lost;
 use crate::control::activate::walk::decode_overflow_slot;
 use crate::control::activate::{SLOT_WORDS, bits, costs, pay, plain, try_ready};
@@ -365,7 +365,8 @@ pub(super) fn mark_claimed(
 
 /// Whether `cand` already contributes a `{T}` mana ability to `Supply` (CR 118.10).
 /// One that also sacrifices `cand` contributes unless another leg sacrificed
-/// `cand` first (CR 118.3, 601.2h).
+/// `cand` first (CR 118.3, 601.2h); one whose graveyard leg has no card left
+/// once `skip` and `lost` are left out contributes nothing (`yard::short`).
 pub(super) fn is_counted_tap_source<
     J: Journal,
     L: FullLog + ?Sized,
@@ -375,7 +376,7 @@ pub(super) fn is_counted_tap_source<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     cand: u16,
-    lost: Option<&Lost>,
+    (lost, skip): (Option<&Lost>, Skip<'_>),
     pools: &Pools,
 ) -> Result<bool, StepError> {
     let m = act_sets::masks(&cx.d.view(), usize::from(cand));
@@ -406,8 +407,9 @@ pub(super) fn is_counted_tap_source<
         {
             continue;
         }
-        if super::super::coupled::shaped(&ab)
-            || (super::super::free(&ab) && try_ready(cx, seat, cand, &ab, true)?)
+        if (super::super::coupled::shaped(&ab)
+            || (super::super::free(&ab) && try_ready(cx, seat, cand, &ab, true)?))
+            && !super::yard::short(cx, (seat, cand), &ab, (skip, lost))
         {
             return Ok(true);
         }

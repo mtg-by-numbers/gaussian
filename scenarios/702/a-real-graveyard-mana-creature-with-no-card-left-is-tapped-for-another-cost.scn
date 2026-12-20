@@ -1,0 +1,63 @@
+# Two seats. A cost is paid only with what is there to pay it (CR 118.3): a
+# creature whose mana ability exiles a card from its controller's graveyard
+# makes no mana once no card is left for it, so another mana ability may tap it
+# for its own cost. A real sorcery with escape that exiles two other cards for
+# {2}{R} (Oracle id 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1, CR 702.138a) lies in
+# p1's graveyard with two real basic lands that tap for {C} (Oracle id
+# 05d24b0c-904a-46b6-b42a-96a4d91a0dd4): the escape needs both. p1 controls a
+# real creature that taps and exiles a graveyard card for {R} (Oracle id
+# f35aa497-bd0f-4642-8713-820b9f014da5), a real artifact that taps itself and
+# another untapped artifact or creature for {C} (Oracle id
+# 7346c266-19d8-4432-acf5-f00aff074ad5), one such {C} land and a real basic
+# land that taps for {R} (Oracle id a3fb7228-e76b-4e96-a40e-20b5fed75685). The
+# artifact taps the creature: with the two lands that pays {2}{R}, so the
+# escape cast is offered, and paid that way (#6480, seed 7479).
+scenario a-real-graveyard-mana-creature-with-no-card-left-is-tapped-for-another-cost
+cites 702.138a 118.3
+source cr-rule 118.3
+seats 2
+format duel
+tag keyword escape mana graveyard tap oracle
+def "Ember Ploy" oracle 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1
+def "Grey Flat" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Ash Digger" oracle f35aa497-bd0f-4642-8713-820b9f014da5
+def "Stand-in Snare" oracle 7346c266-19d8-4432-acf5-f00aff074ad5
+
+[setup]
+card p1 graveyard "Ember Ploy" as @ploy
+card p1 graveyard "Grey Flat" as @g1
+card p1 graveyard "Grey Flat" as @g2
+card p1 battlefield "Ash Digger" as @digger
+card p1 battlefield "Stand-in Snare" as @snare
+card p1 battlefield "Grey Flat" as @flat
+card p1 battlefield "Red Peak" as @peak
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @ploy escape
+
+[actions]
+p1 activate @snare ability 0
+p1 choose @digger
+
+[expect]
+tapped @snare
+tapped @digger
+pool p1 1
+
+[actions]
+p1 activate @flat ability 0
+p1 activate @peak ability 0
+p1 cast @ploy as escape
+p1 choose @g1
+p1 choose @g2
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @ploy stack
+pool p1 0
