@@ -3,7 +3,8 @@
 //! hand-made first position, and a few seeded Commander games of the card-data release (skipped,
 //! saying so, when it is absent). The games assert the counts add up, never that no fault is
 //! found: the check is a report. The seeded boards (`examples/offers/boards.rs`) are a gate:
-//! their findings must be exactly the known ones.
+//! their findings must be exactly the known ones, and none may be `ILLEGAL` (a payment the window
+//! accepts in an order the rules forbid, `examples/offers/order.rs`, #6397).
 
 gx_alloc::install!();
 
@@ -105,9 +106,11 @@ fn a_few_seeded_games_are_checked() {
         Err(e) => panic!("{e}"),
     }
     assert!(r.tried > 0 && r.abilities.len() > 1, "{} tried", r.tried);
-    assert_eq!(r.tried, r.completed + r.failed + r.over_limit + r.errored);
+    assert_eq!(r.tried, r.completed + r.failed + r.over_limit + r.errored + r.illegal);
     assert_eq!(r.faults.len() as u64, r.failed);
     assert_eq!(r.errors.len() as u64, r.errored);
+    let illegal: Vec<_> = r.illegals.iter().map(|f| (f.seed, f.code, &f.error)).collect();
+    assert!(illegal.is_empty(), "paid in an order the rules forbid: {illegal:?}");
     eprintln!(
         "offers_complete: decisions={} tried={} completed={} failed={} over_limit={} abilities={}",
         r.decisions, r.tried, r.completed, r.failed, r.over_limit, r.abilities.len()
@@ -263,7 +266,8 @@ fn hidden(start: fn() -> (offers::hand::Hand, Decision), hide: bool) -> (u32, Ve
     let plain = live.list(&d);
     let mut b = Boards::default();
     let got = boards::unlisted((&mut live, &mut work, &mut aux), &d, &plain, 300, &mut b);
-    (act, got)
+    assert!(got.iter().all(|g| g.1.is_none()), "{got:?}");
+    (act, got.into_iter().map(|g| g.0).collect())
 }
 
 /// A payable activation the listing does not offer is reported (#6350; CR 602.2b, 605.3a): on
@@ -317,9 +321,171 @@ fn the_seeded_boards_list_what_they_can_pay() {
         b.played, b.skipped, b.listed, b.unlisted, b.activations, got.len()
     );
     assert!(b.played >= BOARDS * 9 / 10, "{} of {BOARDS} boards played", b.played);
+    // A payment the window accepts in an order the rules forbid is a rules bug, never a known
+    // finding (#6397).
+    let illegal: Vec<_> = b.found.iter().filter(|(_, f)| f.kind == "ILLEGAL").collect();
+    assert!(illegal.is_empty(), "paid in an order the rules forbid: {illegal:?}");
     assert!(
         new.is_empty() && gone.is_empty(),
         "new findings (replay: offers --boards --first SEED --seeds 1 --min --trace): {new:?}; \
          gone, delete from KNOWN: {gone:?}"
     );
+}
+
+use offers::order::{self, Obj, Step};
+
+/// A toy payment window (CR 601.2g, 601.2h, 702.51a): a cast of two mana, a creature in slot 5
+/// that can be tapped for convoke (one) or sacrificed by its own mana ability (one), and with
+/// `land` a land in slot 6 that taps for one. A position is the codes answered so far.
+struct Window {
+    trail: Vec<u32>,
+    land: bool,
+}
+
+const CAST: u32 = code(class::CAST, 0x0700);
+const OPEN: u32 = code(class::CHOOSE, gx_core::control::cast::convoke::OPEN);
+const SAC: u32 = code(class::MANA, 0x0500);
+const TAP: u32 = code(class::MANA, 0x0600);
+const DONE: u32 = code(class::DONE, 0);
+
+fn at(kind: DecisionKind, topic: Topic, frame: u16) -> Decision {
+    Decision { seat: 0, answerer: 0, kind, topic, frame, count: 0, tag: 0 }
+}
+
+impl Arena for Window {
+    fn restore(&mut self, from: &Self) {
+        self.trail.clone_from(&from.trail);
+    }
+    fn list(&mut self, d: &Decision) -> Vec<u32> {
+        let has = |c| self.trail.contains(&c);
+        if d.kind == DecisionKind::Priority {
+            return vec![CAST];
+        }
+        let mut v = vec![];
+        // The faulty window: it offers the sacrifice after the convoke tap.
+        if !has(OPEN) && !has(SAC) {
+            v.push(OPEN);
+        }
+        if !has(SAC) {
+            v.push(SAC);
+        }
+        if self.land && !has(TAP) {
+            v.push(TAP);
+        }
+        if self.trail.iter().filter(|&&c| c != CAST).count() >= 2 {
+            v.push(DONE);
+        }
+        v
+    }
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+        let c = self.list(d)[usize::from(i)];
+        self.trail.push(c);
+        let next = if c == DONE {
+            at(DecisionKind::Priority, Topic::Plain, 0)
+        } else {
+            at(DecisionKind::Choose, Topic::Mana, 8)
+        };
+        Ok(Outcome::Decision(next))
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.trail == other.trail
+    }
+    fn card(&self, _: u16) -> u16 {
+        0
+    }
+    fn board(&self) -> String {
+        format!("{:x?}", self.trail)
+    }
+    fn field(&self) -> Vec<Obj> {
+        let has = |c| self.trail.contains(&c);
+        let mut v = vec![];
+        if !has(SAC) {
+            v.push(Obj { slot: 5, incarnation: 1, tapped: has(OPEN) });
+        }
+        if self.land {
+            v.push(Obj { slot: 6, incarnation: 1, tapped: has(TAP) });
+        }
+        v
+    }
+}
+
+/// A payment the window accepts only in a forbidden order is `ILLEGAL`, never a pass (#6397): on
+/// the toy window without the land, the one way to two mana taps the creature for convoke and
+/// then sacrifices it for mana. With the land, the search goes on past that path to a legal one
+/// (convoke, then the land) and completes.
+#[test]
+fn a_payment_only_a_forbidden_order_completes_is_illegal() {
+    for (land, want) in [(false, false), (true, true)] {
+        let mk = || Window { trail: vec![], land };
+        let (live, mut work) = (mk(), mk());
+        let mut left = 100;
+        let v = offers::search(&live, &mut work, &at(DecisionKind::Priority, Topic::Plain, 0), &mut vec![0], &mut left);
+        if want {
+            assert_eq!(v, Verdict::Completed);
+        } else {
+            let Verdict::Illegal(why) = v else { panic!("{v:?}") };
+            assert!(why.contains("gives up slot 0x5, tapped to pay"), "{why}");
+        }
+    }
+}
+
+/// The order check on hand-made paths: a mana ability that gives up a permanent an earlier step
+/// of the window tapped for convoke, or whose source an earlier step gave up, is forbidden; a
+/// mana ability on a permanent tapped for convoke that leaves it on the battlefield is not (its
+/// mana could have been made first), nor is a sacrifice before the tap.
+#[test]
+fn the_order_check_flags_a_permanent_given_up_after_it_paid() {
+    let w = |frame| at(DecisionKind::Choose, Topic::Mana, frame);
+    let creature = |tapped| Obj { slot: 5, incarnation: 1, tapped };
+    let land = |tapped| Obj { slot: 6, incarnation: 1, tapped };
+    let step = |d, code, after: &[Obj]| Step { d, code, after: after.to_vec() };
+    let prio = at(DecisionKind::Priority, Topic::Plain, 0);
+    let before = [creature(false), land(false)];
+    // Cast, convoke tap, sacrifice the creature for mana, pay.
+    let bad = [
+        step(prio, u32::MAX, &before),
+        step(w(8), OPEN, &[creature(true), land(false)]),
+        step(w(8), SAC, &[land(false)]),
+        step(w(8), DONE, &[land(false)]),
+    ];
+    let why = order::illegal(&before, &bad).expect("a convoked creature sacrificed for mana");
+    assert!(why.starts_with("answer 2:"), "{why}");
+    // The sacrifice first, then the convoke tap of something else: legal.
+    let good = [
+        step(prio, u32::MAX, &before),
+        step(w(8), SAC, &[land(false)]),
+        step(w(8), OPEN, &[land(true)]),
+        step(w(8), DONE, &[land(true)]),
+    ];
+    assert_eq!(order::illegal(&before, &good), None);
+    // A mana ability of the convoked creature that keeps it: legal by making its mana first.
+    let keeps = [
+        step(prio, u32::MAX, &before),
+        step(w(8), OPEN, &[creature(true), land(false)]),
+        step(w(8), SAC, &[creature(true), land(false)]),
+        step(w(8), DONE, &[creature(true), land(false)]),
+    ];
+    assert_eq!(order::illegal(&before, &keeps), None);
+    // Given up by another source's chosen cost inside the mana ability's own part (a question of
+    // another frame): still the mana ability's.
+    let outlet = [
+        step(prio, u32::MAX, &before),
+        step(w(8), OPEN, &[creature(true), land(false)]),
+        step(w(8), TAP, &[creature(true), land(false)]),
+        step(at(DecisionKind::Choose, Topic::Permanent, 12), code(class::CHOOSE, 21), &[land(true)]),
+        step(w(8), DONE, &[land(true)]),
+    ];
+    assert!(order::illegal(&before, &outlet).is_some_and(|w| w.contains("gives up slot 0x5")));
+    // A mana ability of a source already given up.
+    let twice = [
+        step(prio, u32::MAX, &before),
+        step(w(8), SAC, &[land(false)]),
+        step(w(8), SAC, &[land(false)]),
+    ];
+    assert!(order::illegal(&before, &twice).is_some_and(|w| w.contains("already given up")));
+    // The prefilter: a convoke tap and one mana ability, or two mana abilities, may be illegal.
+    assert!(order::may_be_illegal(&[u32::MAX, OPEN, SAC, DONE]));
+    assert!(order::may_be_illegal(&[u32::MAX, SAC, TAP, DONE]));
+    assert!(!order::may_be_illegal(&[u32::MAX, OPEN, DONE]));
+    assert!(!order::may_be_illegal(&[u32::MAX, TAP, DONE]));
 }

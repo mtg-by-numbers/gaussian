@@ -471,4 +471,17 @@ impl Arena for Hand {
             bf.iter().map(one).collect::<Vec<_>>().join(" ")
         )
     }
+    fn field(&self) -> Vec<super::order::Obj> {
+        let bf = self.g.zone_slots(zone::battlefield(4));
+        bf.iter()
+            .map(|&slot| {
+                let sl = &self.g.slots[usize::from(slot)];
+                super::order::Obj {
+                    slot,
+                    incarnation: sl.incarnation,
+                    tapped: sl.status & status::TAPPED != 0,
+                }
+            })
+            .collect()
+    }
 }
