@@ -120,6 +120,8 @@ The agent role (`gx-sbagent`, `gx-server::shadow`) answers each `choose` by stag
 
 The choice evaluators (`shadow::choice_eval`) read library and stack lists top first, as `gx-state::zone::segment` holds them (`#6142`, `#6173`).
 
+With `--policy search` the agent answers a priority or combat decision with a tree search (`shadow::search::SearchDecider`). `--determinizations N` stages N independent redeals of the hidden cards (`shadow::multidet`): each world gets an equal share of `--sims` (never below `--min-sims`) and of the decision's time budget, and the visits and visit-weighted values of every root candidate are summed across worlds; a combat plan uses at most four worlds. The decider keeps one `ReusePool` of search buffers across decisions. The other knobs are off or left at the search crate's default until the command line gives them: `--hold-world` (one world per search, dealt once, with a node cache), `--tt` (a transposition table), `--urgency`, `--cpuct`, `--fpu`, `--cand-order`, `--leaf-mode`, `--net-weight`, `--prior`, `--no-stop-early` and `--no-choice-search`.
+
 ### `§5` Search support
 
 Search support is native to gaussian's `Copy` store architecture ([00 overview](00-overview.md#the-store)) and completed across `#5367`, `#5368`, `#5372`, `#5375`, `#5389`, and `#5400`:

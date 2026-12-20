@@ -92,7 +92,7 @@ target/release/gx-train fit \
 ```
 
 <details>
-<summary>Full numbers: key `gx-train fit` flags on `main`, 11 rows</summary>
+<summary>Full numbers: key `gx-train fit` flags on `main`, 14 rows</summary>
 
 | Flag | Default | Purpose |
 |---|---|---|
@@ -106,6 +106,9 @@ target/release/gx-train fit \
 | `--init FILE` | random (`--seed 1`) | Warm-start `mlp` (`.gxtw`/`.gxn`) or `mlp3` (`.gxm3`) from a saved checkpoint |
 | `--checks N` | `0` | Held-out checks per epoch; exports the best checkpoint instead of the last step |
 | `--cards fixed` | off | Populates `rows/3` `CardFacts` from the fixed decks using `GX_ORACLE_DIR` |
+| `--cards-dir DIR` | off | Compiles every deck file in `DIR` into keyed `CardFacts` using `GX_ORACLE_DIR` |
+| `--cardlib PATH` | off | `mlp3` only: attaches a frozen 64-lane `GXCL` v1 card library (front end 6 or 7, object width 136) |
+| `--cardlib-drop F` | `0.0` | Probability, per training sample, of dropping the card-library lanes of its objects, `0.0` to `1.0` |
 | `--threads N` | host CPUs (cap 16) | Parallel step threads; bit-identical weights for every `N` |
 
 </details>
