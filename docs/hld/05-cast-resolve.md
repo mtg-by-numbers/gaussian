@@ -647,7 +647,20 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   601.2i; `activate::afford`: one potential per listing, computed only for
   an ability the pool does not pay). With `{T}` in its cost and its source
   itself a mana source, the potential is taken less that source (601.2h,
-  602.5a). A mana ability with a mana cost still reads the pool alone.
+  602.5a). A mana ability with a mana cost still reads the pool alone, but
+  for one case (`activate::afford::fed`, CR 605.3a, 113.7a): inside a payment
+  window, a mana ability with a mana cost, no `{T}` and a source it keeps is
+  also listed when another ready mana ability with no mana cost must
+  sacrifice that source (its one candidate), its mana with the pool pays the
+  cost, and the window's total stays payable (the step cannot be taken back,
+  as for a sacrificing source); with another candidate the floated order pays
+  the same. Floating
+  that mana first would take the source before the ability is activated, so
+  its `Activate` frame poses a window of its own for the cost (`TOTAL` to
+  `MANA`), the sacrifice happens there, and the ability, apart from its source
+  once activated, still adds its mana. That window lists no ability of this
+  shape of the same permanent, so none is activated twice before its limit
+  is marked, and lets in no other one unpaid, so such windows never nest.
 
 Cost per priority listing (Callgrind, test bench `mana_flex.rs
 flex_listing_cost`, 20 sources, one spell): 40,692 with the flag off,
