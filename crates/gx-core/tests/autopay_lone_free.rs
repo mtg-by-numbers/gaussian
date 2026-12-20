@@ -7,6 +7,9 @@
 //! choice (rule 5). The window would list the land only: the payer taps it, and
 //! the window lists the discard source only, which the seat answers. Board B:
 //! the land and the discard source pay `{2}{B}`, the first window of the path.
+//! Board A paying `{2}{B}`, and the same with a self-sacrificing `{C}` source for
+//! the life source: the land and the discard source pay without it, so the payer
+//! spends neither life nor the permanent (rule 3, #6520).
 //! Every run is armed: zero allocations.
 
 gx_alloc::install!();
@@ -39,6 +42,8 @@ const MIRE: u16 = 2;
 const PACT: u16 = 3;
 /// `{B}, {T}`, discard a card: add `{B}{B}{B}`.
 const WITCH: u16 = 4;
+/// Sacrifice this: add `{C}`.
+const GEM: u16 = 5;
 
 const fn unit(ty: u8, n: u8) -> u32 {
     mana::word(mana::key(0, ty, mana::GENERIC), n)
@@ -59,6 +64,11 @@ const LIFE_ONCE: [Leg; 2] = [
         filter: Filter::ANY,
     },
 ];
+const SAC_SELF: [Leg; 1] = [Leg {
+    kind: leg::SACRIFICE_SELF,
+    n: 1,
+    filter: Filter::ANY,
+}];
 const DISCARD: [Leg; 1] = [Leg {
     kind: leg::DISCARD,
     n: 1,
@@ -85,6 +95,7 @@ impl Book {
             (MIRE, 0) => (true, [0; 8], &KB, &[]),
             (PACT, 0) => (false, [0; 8], &KC, &LIFE_ONCE),
             (WITCH, 0) => (true, B_COST, &KBBB, &DISCARD),
+            (GEM, 0) => (false, [0; 8], &KC, &SAC_SELF),
             _ => return None,
         };
         Some(Ability {
@@ -137,7 +148,7 @@ impl Program for Book {
         self.ability_of(card, i)
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        [MIRE, PACT, WITCH]
+        [MIRE, PACT, WITCH, GEM]
             .into_iter()
             .filter_map(|c| self.ability_of(c, 0))
             .find(|a| a.effect.routine == r)
@@ -275,4 +286,60 @@ fn the_payer_taps_a_lone_free_land_after_floating_a_life_source() {
 fn the_payer_taps_a_lone_free_land_before_a_discard_source() {
     let cost = [0, 0, 1, 0, 0, 0, 0, 2];
     pays_without_asking_for_the_land(cost, &[MIRE, WITCH], 0, 1);
+}
+
+/// Casts the spell under automatic payment, the seat answering each window
+/// with the land (source 0), else the discard source (source 2), else its first
+/// entry (the card to discard). Returns the seat and how many windows listed
+/// the land, once the spell is cast and the discard source paid.
+fn pays_by_choice(w: &mut World) -> (u8, usize) {
+    let armed = gx_alloc::check::arm();
+    let (d, at) = w.cast_offered().expect("the cast is listed");
+    let seat = d.seat;
+    let mut o = w.apply(&d, at);
+    let [land, witch] = [0, 2].map(|k| code(class::MANA, operand(src(seat, k) as u16, 0)));
+    let mut lands = 0;
+    for _ in 0..8 {
+        let d = decision(o);
+        if d.kind == DecisionKind::Priority {
+            break;
+        }
+        assert_eq!((d.kind, d.seat), (DecisionKind::Choose, seat));
+        let mut find = |want: u32| (0..d.count).find(|&i| w.nth(&d, i) == want);
+        let pick = find(land);
+        lands += usize::from(pick.is_some());
+        let pick = pick.or_else(|| find(witch)).unwrap_or(0);
+        o = w.apply(&d, pick);
+    }
+    let d = decision(o);
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!((d.kind, d.seat), (DecisionKind::Priority, seat), "the spell is cast");
+    assert!(w.tapped(src(seat, 2)), "the discard source paid");
+    (seat, lands)
+}
+
+/// Board A paying `{2}{B}` (#6520): the land and the discard source pay it
+/// without the life source, so the payer pays no life itself (CR 605.3a,
+/// 601.2g: a mana ability is activated only when its player chooses, and the
+/// payer takes a costly one only when the payment cannot be made without it).
+/// The seat is asked, picks the land and the discard source, never the life
+/// source, and the spell is cast at 20 life.
+#[test]
+fn the_payer_spends_no_life_the_rest_pays_without() {
+    let mut w = World::new([0, 0, 1, 0, 0, 0, 0, 2], &[MIRE, PACT, WITCH]);
+    let (seat, lands) = pays_by_choice(&mut w);
+    assert!(lands >= 1, "the seat is asked for the land");
+    assert_eq!(w.g.seats[usize::from(seat)].life, 20, "no life was paid");
+}
+
+/// The same board with a `sacrifice this: add {C}` source for the life source:
+/// the land and the discard source pay `{2}{B}` without it, so the payer keeps
+/// it (#6520, the self-sacrificing half of the same rule).
+#[test]
+fn the_payer_sacrifices_nothing_the_rest_pays_without() {
+    let mut w = World::new([0, 0, 1, 0, 0, 0, 0, 2], &[MIRE, GEM, WITCH]);
+    let (seat, lands) = pays_by_choice(&mut w);
+    assert!(lands >= 1, "the seat is asked for the land");
+    let gem = w.g.slots[src(seat, 1) as usize].zone;
+    assert_eq!(gem, zone::battlefield(4), "the sacrificing source is kept");
 }
