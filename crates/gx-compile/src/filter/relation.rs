@@ -244,3 +244,65 @@ pub(super) fn attacked_you(neg: bool) -> super::Lit {
     let c = if neg { cmp::NE } else { cmp::EQ };
     super::Lit::Atom(atom::ATTACKED_CONTROLLER_THIS_COMBAT, c, 1)
 }
+
+/// The targets `ts` with each `WordPlace(k)` read as `SameObject(Target(k))`, and for each of
+/// the first eight places a bit for each `k` it read so: a later place of one word "target" of
+/// several places, not "another target" (CR 115.3, 707.10c; #6522). `None` when none holds one.
+pub(crate) fn word_places(ts: &[Target]) -> (Option<Vec<Target>>, [u8; 8]) {
+    let mut m = [0u8; 8];
+    if !ts.iter().any(|t| marked(&t.filter)) {
+        return (None, m);
+    }
+    let mut out = ts.to_vec();
+    for (k, t) in out.iter_mut().enumerate() {
+        let read = unmark(&mut t.filter);
+        if let Some(b) = m.get_mut(k) {
+            *b = read;
+        }
+    }
+    (Some(out), m)
+}
+
+/// Body `b` with its targets' `WordPlace` read as [`word_places`] reads it; `None` when it
+/// holds none, so a routine compiles the filters it always did.
+pub(crate) fn unmarked_body(b: &gx_ir::effect::Body) -> Option<gx_ir::effect::Body> {
+    let (ts, _) = word_places(&b.targets);
+    ts.map(|targets| gx_ir::effect::Body {
+        targets,
+        ..b.clone()
+    })
+}
+
+/// Flags each `TARGET_REF` atom of `f` compared `NE` whose earlier target is in `word` with
+/// [`atom::WORD_PLACE`](gx_prog::filter::atom::WORD_PLACE): the places [`word_places`] read.
+pub(crate) fn mark_word(f: &mut gx_prog::filter::Filter, word: u8) {
+    use gx_prog::filter::{atom, cmp};
+    for a in f.atoms.iter_mut().take(usize::from(f.atoms_n)) {
+        if a.kind == atom::TARGET_REF && a.cmp == cmp::NE && word >> (a.value & 7) & 1 != 0 {
+            a.value |= atom::WORD_PLACE;
+        }
+    }
+}
+
+fn marked(f: &Filter) -> bool {
+    match f {
+        Filter::WordPlace(_) => true,
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter().any(marked),
+        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => marked(x),
+        _ => false,
+    }
+}
+
+/// Reads each `WordPlace(k)` in `f` as `SameObject(Target(k))`; a bit for each `k` below 8.
+fn unmark(f: &mut Filter) -> u8 {
+    match f {
+        Filter::WordPlace(k) => {
+            let k = *k;
+            *f = Filter::SameObject(ObjRef::Target(k));
+            1u8.checked_shl(u32::from(k)).unwrap_or(0)
+        }
+        Filter::AllOf(v) | Filter::AnyOf(v) => v.iter_mut().fold(0, |m, x| unmark(x) | m),
+        Filter::Not(x) | Filter::AttachedToMatching(x) | Filter::HasTargetMatching(x) => unmark(x),
+        _ => 0,
+    }
+}

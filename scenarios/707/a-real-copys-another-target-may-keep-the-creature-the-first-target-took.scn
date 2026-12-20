@@ -1,0 +1,68 @@
+# Two seats. p1 casts a real instant (Oracle id e51680d1-3e6c-4d1b-9705-36f73d7328cf) with two
+# words "target" of one spec: the first raises a creature's toughness by 2 until end of turn,
+# the second, an "another" target, lowers a creature's power by 2. It targets the first and
+# second of three 2/2 creatures, and p1 copies it with a real instant
+# (Oracle id a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca) that lets the copy take new targets (#6522).
+# The copy's first target changes to the second creature (CR 707.10c, 115.7). The second
+# target is its own word, so it is not a repeat of one word (CR 115.3): the copy may leave it
+# unchanged, though "another" now makes it illegal (CR 707.10c), and is offered keeping it.
+# Kept, the copy raises the second creature's toughness only; its illegal target is not
+# affected (CR 608.2b). (The places of one word "two target creatures" are told apart from
+# this, and a later place may not keep the creature an earlier place took: see the scenario
+# with 787b494b.)
+scenario a-real-copys-another-target-may-keep-the-creature-the-first-target-took
+cites 707.10c
+source cr-rule 707.10c
+seats 2
+format duel
+tag copy cast target choose oracle
+def "Split Drill" oracle e51680d1-3e6c-4d1b-9705-36f73d7328cf
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Split Drill" as @drill
+card p1 hand "Echo Charm" as @echo
+card p2 battlefield "Plain Cub" as @c1
+card p2 battlefield "Plain Cub" as @c2
+card p2 battlefield "Plain Cub" as @c3
+mana p1 {U}{1}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @drill target @c1 target @c2
+p1 cast @echo target @drill
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered target @c2
+offered target @c3
+
+[actions]
+p1 choose target @c2
+
+[expect]
+decision p1 choose
+offered choose done
+not-offered target @c2
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority main1
+zone @echo graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+toughness @c2 4
+power @c2 2
+zone @drill stack

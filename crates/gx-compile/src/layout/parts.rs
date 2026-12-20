@@ -161,6 +161,10 @@ pub(super) fn targets(
 ) -> Result<(Vec<spell::Target>, u16), Refusal> {
     let mut out = Vec::with_capacity(ts.len());
     let mut order = TargetOrder::default();
+    // #6522: a later place of one fixed word reads its earlier places as "another target"
+    // does, and is marked so a copy knows the word (CR 115.3, 707.10c).
+    let (unmarked, word) = filter::word_places(ts);
+    let ts = unmarked.as_deref().unwrap_or(ts);
     let moved = filter::move_forward_exclusions(ts);
     let ts = moved.as_deref().unwrap_or(ts);
     let (promoted, extra) = super::upto::promote_fixed_distinct(
@@ -178,8 +182,12 @@ pub(super) fn targets(
             t.kind,
             TargetKind::UnpaidAltOnly(_) | TargetKind::PaidAltOnly(_)
         );
-        let x = target(t, site, st)?;
+        let mut x = target(t, site, st)?;
         order.step(&x, is_alt, site)?;
+        // A promoted word's places continue it by their bits, and hold no exclusion.
+        if let Some(&w) = word.get(k).filter(|_| extra >> (8 + k) & 1 == 0) {
+            filter::relation::mark_word(&mut x.filter, w);
+        }
         out.push(x);
     }
     order.finish()?;

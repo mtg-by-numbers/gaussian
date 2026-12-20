@@ -1,7 +1,8 @@
 //! Fixed multi-target counts (`Exactly(Constant(n))`, `2 <= n <= 4`, CR 115.1,
 //! 115.3, 601.2c, 608.2c): `m1_t4` spreads a plain object target spec into `n`
-//! required distinct target slots with pairwise `Not(SameObject(Target(k)))`
-//! filters, rewrites `Targets(s)` into a union, and shifts later target slots.
+//! required distinct target slots with pairwise `Not(WordPlace(k))` filters (the
+//! word's own exclusions, #6522), rewrites `Targets(s)` into a union, and shifts
+//! later target slots.
 //!
 //! Hand-written parser-shape samples only: no card names or card data.
 
@@ -124,6 +125,11 @@ fn not_target(k: u8) -> Filter {
     Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(k))))
 }
 
+/// A later place of a fixed word: not the object an earlier place of its word names (#6522).
+fn word_place(k: u8) -> Filter {
+    Filter::Not(Box::new(Filter::WordPlace(k)))
+}
+
 const ENCHANTMENT: &str = r#"{"args":"Enchantment","kind":"CardType"}"#;
 const CREATURE: &str = r#"{"args":"Creature","kind":"CardType"}"#;
 const ANY: &str = r#"{"kind":"Any"}"#;
@@ -141,7 +147,7 @@ fn exactly_two_spreads_into_two_required_distinct_targets() {
     assert_eq!(b.targets[0].filter, Filter::Type(CardType::Enchantment));
     assert_eq!(
         b.targets[1].filter,
-        Filter::AllOf(vec![Filter::Type(CardType::Enchantment), not_target(0)])
+        Filter::AllOf(vec![Filter::Type(CardType::Enchantment), word_place(0)])
     );
     let text = format!("{:?}", b.effects);
     assert!(
@@ -178,14 +184,14 @@ fn exactly_three_and_four_attach_pairwise_distinctness() {
         assert_eq!(t.kind, TargetKind::Object(Zone::Battlefield));
     }
     assert_eq!(b.targets[0].filter, Filter::Any);
-    assert_eq!(b.targets[1].filter, not_target(0));
+    assert_eq!(b.targets[1].filter, word_place(0));
     assert_eq!(
         b.targets[2].filter,
-        Filter::AllOf(vec![not_target(0), not_target(1)])
+        Filter::AllOf(vec![word_place(0), word_place(1)])
     );
     assert_eq!(
         b.targets[3].filter,
-        Filter::AllOf(vec![not_target(0), not_target(1), not_target(2)])
+        Filter::AllOf(vec![word_place(0), word_place(1), word_place(2)])
     );
 }
 
@@ -198,7 +204,7 @@ fn activated_triggered_and_non_battlefield_object_targets_spread() {
     assert_eq!(b.targets.len(), 2);
     assert_eq!(b.targets[0].kind, TargetKind::Object(Zone::Graveyard));
     assert_eq!(b.targets[1].kind, TargetKind::Object(Zone::Graveyard));
-    assert_eq!(b.targets[1].filter, not_target(0));
+    assert_eq!(b.targets[1].filter, word_place(0));
 
     let trig = triggered(&[spell_spec(0, &exactly(2))], &[regenerate(&targets(0))]);
     let b = lowered_body(&trig);
@@ -208,7 +214,7 @@ fn activated_triggered_and_non_battlefield_object_targets_spread() {
     assert_eq!(b.targets[0].filter, Filter::Spell);
     assert_eq!(
         b.targets[1].filter,
-        Filter::AllOf(vec![Filter::Spell, not_target(0)])
+        Filter::AllOf(vec![Filter::Spell, word_place(0)])
     );
 
     // Presentation wrapper (CR 207.2c) around a fixed multi-target ability.
@@ -222,7 +228,7 @@ fn activated_triggered_and_non_battlefield_object_targets_spread() {
     assert_eq!(b.targets.len(), 2);
     assert_eq!(
         b.targets[1].filter,
-        Filter::AllOf(vec![Filter::Type(CardType::Enchantment), not_target(0)])
+        Filter::AllOf(vec![Filter::Type(CardType::Enchantment), word_place(0)])
     );
 }
 
@@ -247,7 +253,7 @@ fn later_slots_shift_and_separate_words_stay_independent() {
     assert_eq!(b.targets[0].filter, Filter::Type(CardType::Creature));
     assert_eq!(
         b.targets[1].filter,
-        Filter::AllOf(vec![Filter::Type(CardType::Creature), not_target(0)])
+        Filter::AllOf(vec![Filter::Type(CardType::Creature), word_place(0)])
     );
     assert_eq!(b.targets[2].filter, Filter::Type(CardType::Enchantment));
     assert_eq!(
@@ -299,7 +305,7 @@ fn shifted_filter_refs_and_mixed_up_to_with_fixed_word() {
     assert_eq!(b.targets[2].filter, Filter::Type(CardType::Creature));
     assert_eq!(
         b.targets[3].filter,
-        Filter::AllOf(vec![Filter::Type(CardType::Creature), not_target(2)])
+        Filter::AllOf(vec![Filter::Type(CardType::Creature), word_place(2)])
     );
 }
 
@@ -319,7 +325,7 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
         ));
         assert_eq!(b.targets.len(), n);
         let mut want = vec![Filter::Type(CardType::Creature)];
-        want.extend((0..(n - 1) as u8).map(not_target));
+        want.extend((0..(n - 1) as u8).map(word_place));
         assert_eq!(b.targets[n - 1].filter, Filter::AllOf(want));
     }
     let var = spell(
@@ -365,7 +371,7 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
     let draw = r#"{"args":{"operation":{"args":{"amount":{"args":1,"kind":"Constant"},
         "players":{"args":0,"kind":"Targets"}},"kind":"Draw"},"result":4294967295},"kind":"Effect"}"#;
     let pb = lowered_body(&spell(&[player_two], &[draw.to_owned()]));
-    assert_eq!((pb.targets.len(), pb.targets[0].kind, &pb.targets[1].filter), (2, TargetKind::Player, &not_target(0)));
+    assert_eq!((pb.targets.len(), pb.targets[0].kind, &pb.targets[1].filter), (2, TargetKind::Player, &word_place(0)));
 
     let dmg_two = format!(
         r#"{{"chooser":null,"constraints":[],"count":{},"distribute":null,
@@ -376,7 +382,7 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
         "preventable":true,"recipients":{"args":0,"kind":"Targets"},"rider":null,
         "source":{"kind":"Source"}},"kind":"DealDamage"},"result":4294967295},"kind":"Effect"}"#;
     let db = lowered_body(&spell(&[dmg_two], &[deal.to_owned()]));
-    assert_eq!((db.targets.len(), db.targets[0].kind, &db.targets[1].filter), (2, TargetKind::Any, &not_target(0)));
+    assert_eq!((db.targets.len(), db.targets[0].kind, &db.targets[1].filter), (2, TargetKind::Any, &word_place(0)));
 
     // Over MAX_TARGETS = 8 total targets stays refused.
     let nine = spell(
@@ -409,5 +415,5 @@ fn out_of_scope_fixed_counts_keep_their_refusal() {
     ));
     let mb = lowered_body(&modal);
     assert_eq!(mb.targets.len(), 3);
-    assert_eq!(mb.targets[2].filter, Filter::AllOf(vec![Filter::Type(CardType::Creature), not_target(1)]));
+    assert_eq!(mb.targets[2].filter, Filter::AllOf(vec![Filter::Type(CardType::Creature), word_place(1)]));
 }

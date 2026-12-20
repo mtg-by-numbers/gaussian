@@ -40,9 +40,9 @@ pub(crate) use operand::NUMBER;
 mod operand_read;
 mod operand_reg;
 mod operand_x;
-mod relation;
+pub(crate) mod relation;
 pub mod sites;
-pub(crate) use relation::{forward_ref, move_forward_exclusions};
+pub(crate) use relation::{forward_ref, move_forward_exclusions, unmarked_body, word_places};
 mod subtypes;
 use clause::{clause, simplify};
 mod word;
@@ -491,6 +491,7 @@ pub(super) fn literal(
             Lit::Atom(atom::SUBTYPE, if neg { cmp::NE } else { cmp::EQ }, id)
         }
         Filter::SameObject(o) => same_object_lit(*o, neg, site)?,
+        Filter::WordPlace(k) => same_object_lit(ObjRef::Target(*k), neg, site)?,
         Filter::AttachedTo(o) => attached_to_lit(*o, neg, site)?,
         // CR 301.5, 303.4, 613: the host's own types, controller and combat status.
         Filter::AttachedToMatching(f) => host::attached_to_matching(f, neg)?,
@@ -606,8 +607,7 @@ pub(crate) fn compile_in(
     if missing & needs::EVENT_PLAYER != 0 {
         return Err(EVENT_PLAYER_SITE.into());
     }
-    // CR 301.5: the object the source is attached to is read only where the
-    // engine fills it.
+    // CR 301.5: the object the source is attached to is read only where the engine fills it.
     if missing & needs::ATTACHED != 0 {
         return Err(ATTACHED_SITE.into());
     }

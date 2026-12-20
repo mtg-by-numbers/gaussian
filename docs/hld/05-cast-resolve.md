@@ -1699,8 +1699,20 @@ stored as a counted run in the targets pool and read at resolution by a set op:
    A copy's places of one word whose specs are the same (#6506) take the same rule
    (`cast::resolving::place_must_keep`), and such a word needs no legal target for each
    place to open the copy's new targets (`joint::copy_words`): a place whose target is
-   gone may still take a spare legal one (CR 707.10c, 115.7). A word whose places differ
-   (a later place reads an earlier target) keeps the joint lookahead and the old test.
+   gone may still take a spare legal one (CR 707.10c, 115.7). A word of two to four
+   places lowered in the filter form (#6522: no continuation bits, each later place "not
+   the earlier target" for every earlier one and marked as its word's, the same spec once
+   those are dropped, and no place outside the word reading its targets;
+   `joint::filter_word`) takes the same rule: a place may not keep a target an earlier place of its word now holds
+   (`joint::word_repeats`), and the margin replaces the joint lookahead, which would ask
+   a later place to change even where it may keep a target that left. The mark tells
+   such a word from a second word "another target" of the same spec, whose target a
+   copy may leave unchanged though illegal (CR 707.10c): the lowering writes a fixed
+   word's exclusions as `Filter::WordPlace` (an IR variant read as `SameObject` of that
+   target), and the compiler reads it back as `SameObject` and flags that atom's value
+   with `atom::WORD_PLACE` (`TARGET_REF` tests the value's low byte, so the flag changes
+   no result). Any other word whose places differ keeps the joint lookahead and the old
+   test.
 
 Slices: PR 1 this note; PR 2 the `ObjSet::RunWord` variant, the `RUN_WORD s, index`
 op (reads the X entries of the run from `index`, drops a pick that is gone; `gx-core`

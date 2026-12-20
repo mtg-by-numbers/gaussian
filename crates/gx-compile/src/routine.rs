@@ -616,6 +616,9 @@ fn compile_tried(
     became: Zone,
     held_once: (bool, Option<u8>, bool),
 ) -> Result<Compiled, Refusal> {
+    // #6522: a fixed word's `WordPlace` compiles as `SameObject(Target(_))` (CR 115.3).
+    let unmarked = crate::filter::unmarked_body(b);
+    let b = unmarked.as_ref().unwrap_or(b);
     let first = compile_at(b, st, (trigger, became, held_once), None);
     word::retry(first, b, st, (trigger, became, held_once))
 }

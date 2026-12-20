@@ -364,14 +364,14 @@ pub(super) fn lhs(f: &Filter, a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<
             ),
             1,
         ),
-        // CR 115.3: the candidate is (or is not) the earlier target `value`;
-        // a target not chosen yet (0) matches nothing.
+        // CR 115.3: the candidate is (or is not) the earlier target `value`'s low byte
+        // (past `atom::WORD_PLACE`); a target not chosen yet (0) matches nothing.
         atom::TARGET_REF => (
             i16::from(
                 c.obj != 0
                     && cx
                         .targets
-                        .get(a.value as u16 as usize)
+                        .get(a.value as u8 as usize)
                         .is_some_and(|&t| t == c.obj),
             ),
             1,

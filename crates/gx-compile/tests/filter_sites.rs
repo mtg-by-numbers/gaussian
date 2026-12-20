@@ -188,6 +188,7 @@ fn samples() -> Vec<Filter> {
         F::HasTargetMatching(Box::new(F::Type(CardType::Creature))),
         F::ArrivedThisTurn(Some(Zone::Battlefield)),
         F::ArrivedThisTurn(None),
+        F::Not(Box::new(F::WordPlace(0))),
     ]
 }
 
@@ -217,7 +218,8 @@ fn listed(f: &Filter) {
         | F::SharesColourAmong(_)
         | F::AttachedToMatching(_)
         | F::HasTargetMatching(_)
-        | F::ArrivedThisTurn(_) => {}
+        | F::ArrivedThisTurn(_)
+        | F::WordPlace(_) => {}
     }
 }
 

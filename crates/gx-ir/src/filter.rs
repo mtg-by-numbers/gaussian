@@ -489,6 +489,13 @@ pub enum Filter {
     /// 500.4): from the battlefield or from a library (`Some`), or from any other
     /// zone (`None`). A token or a copy is not a card (CR 111.7, 707.10).
     ArrivedThisTurn(Option<Zone>),
+    // #6522 an earlier place of the same word (D-LABEL append)
+    /// The object the earlier place `k` of this target's own word names: under `Not`,
+    /// a later place of one word "target" of several places ("two target creatures",
+    /// CR 115.3). It reads as `SameObject(ObjRef::Target(k))` does; it is kept apart
+    /// from "another target", a word of its own, because a copy may leave the second
+    /// kind's target unchanged though illegal (CR 707.10c), never the first kind's.
+    WordPlace(u8),
 }
 
 /// The permanents whose colours a [`Filter::SharesColourAmong`] reads.

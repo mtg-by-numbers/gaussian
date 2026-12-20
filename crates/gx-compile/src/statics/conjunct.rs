@@ -61,7 +61,7 @@ pub(super) fn conjunct(f: &Filter, s: &mut Scope) -> Result<(), Refusal> {
         }
         Filter::Owner(_) => return Err(atom("owner")),
         Filter::Zone(_) => return Err(atom("zone")),
-        Filter::SameObject(_) => return Err(atom("same object")),
+        Filter::SameObject(_) | Filter::WordPlace(_) => return Err(atom("same object")),
         Filter::Compare(..) => return Err(atom("compare")),
         Filter::Tapped => return Err(atom("tapped")),
         Filter::Attacking => return Err(atom("attacking")),

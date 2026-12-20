@@ -449,6 +449,7 @@ files! {
     ward = "ward.rs",
     warp = "warp.rs",
     word_fold = "word_fold.rs",
+    word_place = "word_place.rs",
     worn_filter = "worn_filter.rs",
     x_filter = "x_filter.rs",
     yard_cast = "yard_cast.rs",
