@@ -59,9 +59,7 @@ FrontUpShowsBackSize PutDfcEntersBackFace FrontUpShowsBackSize: front face shows
 GrantTriggerOnRole SorcererNoScry GrantTriggerOnRole: role scope filter grants the trigger wrongly; SorcererNoScry: sorcerer role grants nothing
 HasteInstancesDropped HasteOnlyForTapCosts HasteInstancesDropped: haste removed from the card table; HasteOnlyForTapCosts: haste lifts the tap-cost limit but not the attack limit
 HeldEndsWithTurn HeldForTheOwner HeldEndsWithTurn: held permission expires at end of turn; HeldForTheOwner: held permission goes to the owner
-HorsemanshipInstancesDropped HorsemanshipReadOnTheBlocker HorsemanshipInstancesDropped: horsemanship removed from the card table; HorsemanshipReadOnTheBlocker: the horsemanship block limit is read on the blocker
 IncubatorAtSorcerySpeed IncubatorTransformCostsThree IncubatorAtSorcerySpeed: incubator transform at sorcery speed; IncubatorTransformCostsThree: incubator transform costs one more
-IntimidateInstancesDropped IntimidateReadOnTheBlocker IntimidateInstancesDropped: intimidate removed from the card table; IntimidateReadOnTheBlocker: the intimidate block limit is read on the blocker
 KindTypesLost TokenCreatedExiled KindTypesLost: token card types wiped; TokenCreatedExiled: created token put in exile
 LandPlayUsesStack SpecialActionUsesStack LandPlayUsesStack: engine puts a played land on the stack; SpecialActionUsesStack: harness moves the entered land to the stack
 LifelinkInstancesDropped LifelinkMissesCombatToPlayers LifelinkInstancesDropped: lifelink removed from the card table; LifelinkMissesCombatToPlayers: combat damage to a player gains no life
@@ -91,7 +89,6 @@ RuleKeepsAll SupertypeIgnored RuleKeepsAll: no world permanent ever leaves; Supe
 RuleKeepsOldest SupertypeIgnored RuleKeepsOldest: newest world permanent goes, older stay; SupertypeIgnored: world supertype is not read
 SbaActiveSeatOnly SbaSkipped SbaActiveSeatOnly: life hidden from SBA only when active seat holds priority; SbaSkipped: life always hidden from SBA checks
 ShuffleDropsSetMembers TopPositionGoesToBottom ShuffleDropsSetMembers: shuffle empties the set registers; TopPositionGoesToBottom: put on top goes to the bottom
-SkulkInstancesDropped SkulkReadOnTheBlocker SkulkInstancesDropped: skulk removed from the card table; SkulkReadOnTheBlocker: the skulk block limit is read on the blocker
 SourcesMandatory ZeroNoAck SourcesMandatory: no done while a mana source is listed; ZeroNoAck: no done when the locked total is zero
 SpectacleHistoryReadsController SpectacleUnconditional SpectacleHistoryReadsController: reads the caster life lost, not an opponent; SpectacleUnconditional: lowers with no condition
 StormCountsItself StormReadsTallyAtResolution StormCountsItself: the count includes the storm spell itself; StormReadsTallyAtResolution: the count is read as the trigger resolves, so a response is in it
