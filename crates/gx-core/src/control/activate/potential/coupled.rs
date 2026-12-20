@@ -386,30 +386,6 @@ pub(crate) fn drop_takers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     })
 }
 
-/// The classes the abilities of `slot` admit, whose units may pay the cost of
-/// its coupled mana ability beside the any-ability ones (CR 106.6): the
-/// subtype classes (64 to 127) and the card-type classes (1 to 63), such as
-/// "abilities of artifact sources"; 0 with no restricted mana in the program.
-fn cost_classes<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
-) -> Result<u128, StepError> {
-    if !cx.env.restricted_mana {
-        return Ok(0);
-    }
-    super::super::super::admit::source_mask(cx, slot)
-}
-
-/// The `admit` mask of the cost of a mana ability of `slot` (CR 106.6): the
-/// classes any source's cost admits, and the subtype classes `slot` admits as an
-/// ability ([`cost_classes`]).
-pub(crate) fn own_cost_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
-) -> Result<u128, StepError> {
-    Ok(crate::mana::coupled::COST_ADMIT | cost_classes(cx, slot)? & !u128::from(u64::MAX))
-}
-
 /// The other half of `ab0`'s hybrid symbol (CR 107.4e): a `{T}` source with one
 /// compiles to its yields once for each half, so the next group among `cmask`
 /// is the same but for one pip of the cost, and is taken out of it. 0 for none.
@@ -943,6 +919,9 @@ fn life_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
+mod classes;
+use classes::cost_classes;
+pub(crate) use classes::own_cost_admit;
 mod spare;
 use spare::taps_for;
 pub(super) use spare::{sacs_itself, spare_kind};
