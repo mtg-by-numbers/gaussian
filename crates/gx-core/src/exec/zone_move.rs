@@ -5,7 +5,7 @@
 //! returns the object for the caller's follow-up (`moved`). Cost: one slot
 //! read and one event.
 
-use gx_prog::op::Instr;
+use gx_prog::op::{Instr, Opcode};
 use gx_state::event::{EmitStore, Event};
 use gx_state::store::ObjRef;
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -25,6 +25,24 @@ pub(super) fn stack_exit(s: &Slot, n: usize) -> Option<u8> {
     } else {
         None
     }
+}
+
+/// Whether `EXILE` moves an object from zone `zn`: from any zone (CR 406.7,
+/// 701.13a).
+pub(super) fn exile_from(zn: u8, n: usize) -> bool {
+    // Engine point (CR 701.13a): wrong, only a permanent or a spell is exiled.
+    if gx_state::mutant::on("exile-only-from-play") {
+        return zn == zone::battlefield(n) || zn == zone::stack(n);
+    }
+    zn != zone::NONE
+}
+
+/// Whether an indestructible permanent survives `op`: a destroy only
+/// (CR 702.12b); a sacrifice moves it all the same (CR 701.8c).
+pub(super) fn spares_indestructible(op: Opcode) -> bool {
+    op == Opcode::Destroy
+        // Engine point (CR 701.8c): wrong, indestructible stops a sacrifice.
+        || (op == Opcode::Sacrifice && gx_state::mutant::on("indestructible-stops-sacrifice"))
 }
 
 impl Exec<'_> {

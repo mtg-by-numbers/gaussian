@@ -3,6 +3,18 @@
 use super::*;
 use crate::event::verify::is_damaged;
 
+/// The zone a move from `from` to `to` ends in: `to` (CR 701.13a: an
+/// exiled permanent goes to exile).
+fn exiled_to(n: usize, (from, to): (u8, u8), owner: u8) -> u8 {
+    // Engine point (CR 701.13a): wrong, an exiled permanent goes to its
+    // owner's graveyard.
+    if from == zone::battlefield(n) && to == zone::exile(n) && crate::mutant::on("exile-to-yard") {
+        zone::graveyard(usize::from(owner))
+    } else {
+        to
+    }
+}
+
 impl<B: MarkOps> Regions<'_, B> {
     // ------------------------------------------------ zone moves
 
@@ -194,6 +206,7 @@ impl<B: MarkOps> Regions<'_, B> {
             return Err(MoveError::BadSlot.into());
         };
         let from = if create { zone::NONE } else { cur.zone };
+        let to = exiled_to(self.n, (from, to), cur.owner());
         if (from == zone::NONE) != create || (to == zone::NONE) != (cause == Cause::Cease) {
             return Err(MoveError::BadCause.into());
         }

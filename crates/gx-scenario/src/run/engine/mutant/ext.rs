@@ -62,7 +62,7 @@ macro_rules! ext_groups {
             /// A card-table row's face and timing as the active group reads them.
             pub(in crate::run::engine) fn ext_row(
                 self,
-                ctx: &FaceCtx<'_>,
+                ctx: &FaceCtx,
                 face: &mut Face,
                 timing: &mut Timing,
             ) {

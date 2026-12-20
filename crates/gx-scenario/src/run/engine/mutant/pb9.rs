@@ -107,7 +107,7 @@ impl Hooks for M {
     /// `BattleAttacks`: a card that is a creature and a battle loses the
     /// battle type, so the enter paths' battle guard no longer sees it
     /// (CR 506.3f, 506.3g broken).
-    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx, face: &mut Face, _timing: &mut Timing) {
         if self == M::BattleAttacks && face.types & ty::BATTLE != 0 {
             face.types &= !ty::BATTLE;
         }

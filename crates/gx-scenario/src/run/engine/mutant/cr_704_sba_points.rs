@@ -56,6 +56,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ZeroToughnessStays, &["704.5f"], &["zero-toughness-dies"]),
     (M::LethalDamageUnread, &["704.5g"], &["lethal-damage-destroys"]),
     (
+        M::LethalDamageUnread,
+        &["701.8b"],
+        &["lethal-damage-destroys-a-creature"],
+    ),
+    (
         M::DeathtouchMarkUnread,
         &["704.5h"],
         &["deathtouch-damage-destroys"],

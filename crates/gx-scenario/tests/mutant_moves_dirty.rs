@@ -30,7 +30,7 @@ struct Case {
 ///
 /// The two callers that already routed through `move_slot_dirty` (`owed.rs`,
 /// `words.rs`) are covered by `owed_moves_dirty.rs`.
-const CASES: [Case; 13] = [
+const CASES: [Case; 12] = [
     Case {
         site: "attach.rs: the IllegalAuraEnters hook",
         mutant: "IllegalAuraEnters",
@@ -52,11 +52,6 @@ const CASES: [Case; 13] = [
         scenario: "scenarios/800/the-starting-seat-of-a-multiplayer-game-draws.scn",
     },
     Case {
-        site: "cr2_keywords.rs: moved_back",
-        mutant: "MilledCardLost",
-        scenario: "scenarios/701/a-milled-card-is-found-in-the-graveyard.scn",
-    },
-    Case {
         site: "cr_1a.rs: the NonactiveDraws hook",
         mutant: "NonactiveDraws",
         scenario: "scenarios/102/the-active-seat-draws-in-its-own-draw-step.scn",
@@ -68,8 +63,8 @@ const CASES: [Case; 13] = [
     },
     Case {
         site: "cr_701.rs: cr_701_after",
-        mutant: "MillOneCard",
-        scenario: "scenarios/701/mill-puts-the-top-cards-into-the-graveyard.scn",
+        mutant: "DestroyKept",
+        scenario: "scenarios/701/destroy-moves-to-the-owners-graveyard.scn",
     },
     Case {
         site: "leave.rs: put_back",

@@ -227,6 +227,7 @@ impl<B: MarkOps> Regions<'_, B> {
         if bit == status::TRANSFORMED && crate::mutant::on("transform-clears-damage") {
             self.forget_damage(si, ev)?;
         }
+        self.transform_new_object(si, ev)?;
         let ts = self.stamp(si, ev)?;
         let s = self.slot_mut(si, ev)?;
         s.face = face;
@@ -295,6 +296,17 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_slot(si, slot_at::STATUS, 4, ev.batch)?;
         self.header.damaged = n;
         self.slot_mut(si, ev)?.damage = 0;
+        Ok(())
+    }
+
+    /// Engine point (CR 701.27c): wrong, a transformed permanent is a new
+    /// object (a new incarnation of its slot). Does nothing in a real game.
+    fn transform_new_object(&mut self, si: usize, ev: &Event) -> Result<(), EmitError> {
+        if ev.cause == face_change::TRANSFORM && crate::mutant::on("transform-new-object") {
+            self.save_slot(si, slot_at::INCARNATION, 2, ev.batch)?;
+            let s = self.slot_mut(si, ev)?;
+            s.incarnation = crate::zone::next_incarnation(s.incarnation);
+        }
         Ok(())
     }
 

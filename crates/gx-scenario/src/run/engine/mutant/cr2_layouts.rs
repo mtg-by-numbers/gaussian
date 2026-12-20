@@ -1,38 +1,23 @@
 //! `gx-scenario::run::engine::mutant::cr2_layouts`: the wrong engines of the
-//! wave-2 `layouts` lane (CR 701.27, 701.28, 709, 710, 712, 716, 717, 719). Most effects
-//! are made in the card table (`program::cr2_layouts`) and in the face row
-//! ([`Hooks::row`](super::hooks::Hooks::row)); `StaleTransformRuns` edits the
-//! store after an action, outside `emit` (a fixture, never a game). Only this
-//! group's hooks run while one of its mutations is active.
+//! wave-2 `layouts` lane (CR 701.27, 709, 710, 712, 716, 717, 719). Most effects
+//! are made in the card table (`program::cr2_layouts`); the `after` fixtures
+//! edit the store after an action, outside `emit` (a fixture, never a game).
+//! The transform and convert edges are engine points in
+//! `cr_701_action_points`. Only this group's hooks run while one of its
+//! mutations is active.
 
 use super::Before;
 use crate::dsl::Action;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::op::Opcode;
-use gx_prog::spell::Timing;
 use gx_state::event::emit::cast_as;
-use gx_state::event::{Event, EventKind};
-use gx_state::store::ObjRef;
+use gx_state::event::Event;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::Face;
 use std::any::Any;
-
-/// The creature type bit (`gx_compile::layout::types::CREATURE`; this crate
-/// has no compile dependency, as the sibling groups' own copies).
-const CREATURE: u16 = 1 << 3;
 
 group! {
     Cr2Layouts;
-    /// A transform does nothing (CR 701.27a, 701.27c, 712.15).
-    TransformNoop,
-    /// A convert does nothing (CR 701.28a, 701.28c).
-    ConvertNoop,
-    /// A card that is not double-faced has a back face to turn to (CR 701.27d,
-    /// 701.28d, 712.7).
-    PlainCardsTurn,
-    /// An instant or sorcery face may be turned to (CR 701.27e, 701.28e).
-    SpellFacesTurn,
     /// A split card's mana value is its first half's alone (CR 709.4, 709.4b, 202.3d).
     SplitHalfValue,
     /// A split half is evaluated at the whole card's cost (CR 709.3a, 202.3d).
@@ -56,10 +41,6 @@ group! {
     FlipNoop,
     /// A flipped permanent flips back (CR 710.4).
     FlipsBack,
-    /// An ability of a permanent that already transformed since the ability
-    /// was put onto the stack transforms it again as it resolves (CR 701.27g,
-    /// 701.28f).
-    StaleTransformRuns,
     /// Putting a card onto the battlefield transformed or converted enters
     /// it front face up and ignores that it has no back face or a spell
     /// back face (CR 712.11a, 712.11b, 701.27j, 701.28h).
@@ -68,13 +49,6 @@ group! {
     /// the double-faced layout check, so a non-double-faced card with a
     /// second face reads face 1 as a double-faced back face (CR 712.11a).
     PutTransformedIgnoresLayout,
-    /// A permanent that can't transform still converts: a spell that left the
-    /// stack in the action turns each other front-up permanent over (CR
-    /// 701.28g).
-    ConvertIgnoresCantTransform,
-    /// The "transforms" trigger listens for a permanent becoming tapped, so
-    /// a transform or convert never triggers it (CR 701.27f).
-    TransformsReadAsTapped,
     /// A modal double-faced card's land back face cannot be played as a land
     /// (CR 712.9).
     MdfcBackLandUnplayable,
@@ -153,13 +127,6 @@ pub const POINTS: &[(M, &str)] = &[
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::TransformNoop, &["701.27a"]),
-    (M::TransformNoop, &["701.27c"]),
-    (M::PlainCardsTurn, &["712.7"]),
-    (M::TransformNoop, &["701.27", "701.27a", "701.27c", "712.15"]),
-    (M::ConvertNoop, &["701.28", "701.28a", "701.28c"]),
-    (M::PlainCardsTurn, &["701.27d", "701.28d", "712.7"]),
-    (M::SpellFacesTurn, &["701.27e", "701.28e"]),
     (M::SplitHalfValue, &["709.4", "709.4b", "202.3d"]),
     (M::SplitWholeCost, &["709.3a", "202.3d"]),
     (M::ModalAsNormal, &["712.6e", "712.8b", "712.8c"]),
@@ -175,14 +142,11 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::FlipNoop, &["710.1", "710.1b", "710.1c", "710.2", "710.4"]),
     (M::FlipsBack, &["710.4"]),
     (M::FlipShowsBottomHalf, &["710.1a"]),
-    (M::StaleTransformRuns, &["701.27g", "701.28f"]),
     (
         M::PutTransformedIgnored,
         &["701.27j", "701.28h", "712.11a", "712.11b"],
     ),
     (M::PutTransformedIgnoresLayout, &["712.11a"]),
-    (M::ConvertIgnoresCantTransform, &["701.28g"]),
-    (M::TransformsReadAsTapped, &["701.27f"]),
     (M::MdfcBackLandUnplayable, &["712.9"]),
     (M::MdfcBackLandEntersFront, &["712.9"]),
     (M::PrototypeWholeCost, &["719.2", "719.3"]),
@@ -228,24 +192,12 @@ impl super::hooks::Hooks for M {
         None
     }
 
-    fn row(self, ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
-        // The sorcery face of a double-faced card reads as a creature.
-        if self == M::SpellFacesTurn && ctx.name == "Sorcery Side" {
-            face.types = CREATURE;
-            face.power = 7;
-            face.toughness = 7;
-        }
-    }
-
     fn after<G: Layout>(
         self,
         g: &mut Game<G>,
         b: &Before,
         _saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
-        if self == M::ConvertIgnoresCantTransform {
-            return convert_anyway(g, b);
-        }
         if self == M::FaceDownResolvesUp {
             return face_down_resolves_up(g, b);
         }
@@ -264,44 +216,6 @@ impl super::hooks::Hooks for M {
         if self == M::PrototypeNotCopiable {
             return reset_prototype_token_copy(g, b);
         }
-        if self != M::StaleTransformRuns {
-            return Ok(());
-        }
-        // Each permanent that was transformed before the action and whose
-        // own ability left the stack in it flips again, as if the ability's
-        // instruction were never ignored.
-        let mut flips = Vec::new();
-        {
-            let r = g.g.regions();
-            let (stack, bf) = (zone::stack(r.n), zone::battlefield(r.n));
-            for (i, was) in b.slots.iter().enumerate().take(r.slots.len()) {
-                let me = ObjRef {
-                    slot: i as u16,
-                    incarnation: was.incarnation,
-                }
-                .to_u32();
-                let now = r.slots[i];
-                if was.zone != bf
-                    || now.zone != bf
-                    || now.incarnation != was.incarnation
-                    || was.status & status::TRANSFORMED == 0
-                    || now.status & status::TRANSFORMED == 0
-                {
-                    continue;
-                }
-                let resolved = b.slots.iter().enumerate().any(|(j, a)| {
-                    a.zone == stack
-                        && a.stack_source == me
-                        && r.slots.get(j).is_some_and(|_| zone::bit(r.free, j))
-                });
-                if resolved {
-                    flips.push((me, u32::from(now.face == 0)));
-                }
-            }
-        }
-        for (o, face) in flips {
-            g.emit(Event::new(EventKind::SetFace, 0).with_a(o).with_c(face))?;
-        }
         Ok(())
     }
 
@@ -317,39 +231,6 @@ impl super::hooks::Hooks for M {
         g.emit(ev).ok()?;
         Some(1)
     }
-}
-
-/// The `ConvertIgnoresCantTransform` fixture: a spell that left the stack in
-/// the action turns each other front-up permanent over.
-fn convert_anyway<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
-    let mut turned = Vec::new();
-    {
-        let r = g.g.regions();
-        let (stack, bf) = (zone::stack(r.n), zone::battlefield(r.n));
-        let left = b
-            .slots
-            .iter()
-            .enumerate()
-            .any(|(i, a)| a.zone == stack && r.slots.get(i).is_some_and(|s| s.zone != stack));
-        for (i, was) in b.slots.iter().enumerate().take(r.slots.len()) {
-            let now = r.slots[i];
-            let real = now.card < gx_view::repl_index::stub::FIRST;
-            if left && real && was.zone == bf && now.zone == bf && now.face == 0 {
-                turned.push(ObjRef {
-                    slot: i as u16,
-                    incarnation: now.incarnation,
-                });
-            }
-        }
-    }
-    for o in turned {
-        let ev = Event::new(EventKind::SetFace, 0)
-            .with_a(o.to_u32())
-            .with_c(1)
-            .with_cause(1);
-        g.emit(ev)?;
-    }
-    Ok(())
 }
 
 /// The `MdfcBackLandEntersFront` fixture: any permanent that entered the

@@ -43,7 +43,7 @@ pub(super) fn build(face: &mut Face, w: &FaceWords, cost: &Pips) {
 /// (`OracleBook`).
 pub(in crate::run::engine) fn mutate(
     mutation: Mutation,
-    ctx: &FaceCtx<'_>,
+    ctx: &FaceCtx,
     face: &mut Face,
     timing: &mut Timing,
 ) {

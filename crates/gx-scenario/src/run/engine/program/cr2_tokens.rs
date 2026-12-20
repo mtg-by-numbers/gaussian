@@ -27,14 +27,7 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
     // a convert is a `SetFace`, not a turn face up or down (CR 701.28b).
     TriggerWord {
         name: "turned-face-up",
-        on: |m| {
-            let on = if m == Mutation::FaceUpHearsConvert {
-                On::Transforms
-            } else {
-                On::TurnedFaceUp
-            };
-            (on, seat::ANY)
-        },
+        on: |_| (On::TurnedFaceUp, seat::ANY),
     },
     // "Whenever you manifest dread" (CR 701.62b).
     TriggerWord {

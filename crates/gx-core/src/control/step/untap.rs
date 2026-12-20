@@ -101,7 +101,8 @@ fn collect<G: GameStore>(g: &mut G, view: &View<'_>, seat: usize) -> Exerted {
         if rec.link != EXERT_LINK {
             continue;
         }
-        let bit_hit = rec.value & bit != 0;
+        // Engine point (CR 701.43a): wrong, an exerted permanent untaps anyway.
+        let bit_hit = rec.value & bit != 0 && !gx_state::mutant::on("exert-untaps-anyway");
         let has_ctl = rec.value & SKIP_UNTAP_BIT != 0;
         if !bit_hit && !has_ctl {
             continue;

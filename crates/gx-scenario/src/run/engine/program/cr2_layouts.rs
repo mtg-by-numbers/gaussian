@@ -53,14 +53,7 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
     // "Whenever this permanent transforms" (CR 701.27f): a transform or a convert.
     TriggerWord {
         name: "transforms",
-        on: |m| {
-            let on = if m == Mutation::TransformsReadAsTapped {
-                On::Tapped
-            } else {
-                On::Transforms
-            };
-            (on, seat::ANY)
-        },
+        on: |_| (On::Transforms, seat::ANY),
     },
     // "When you unlock this door" (CR 709.5h), on a Room's half.
     TriggerWord {
@@ -149,14 +142,12 @@ pub(super) fn row(
         row.ops = super::routine(Some(src))?;
         row.regs = super::regs_of(Some(src));
     }
-    // A face-change op the wrong engine never runs (CR 701.27, 701.28, 710):
-    // `SET_FACE r0, #code, #face` becomes a bare `RET`.
+    // A flip the wrong engine never runs (CR 710): `SET_FACE r0, #2, #1`
+    // becomes a bare `RET`.
     let (Mutation::Cr2Layouts(m), Some(t)) = (mutation, d.does.as_deref()) else {
         return Ok(());
     };
     let gone = match m {
-        M::TransformNoop => "SET_FACE r0, #0, #0",
-        M::ConvertNoop => "SET_FACE r0, #1, #0",
         M::FlipNoop => "SET_FACE r0, #2, #1",
         // A flip that turns over as a transform does: the second turns back.
         M::FlipsBack => {
@@ -174,26 +165,11 @@ pub(super) fn row(
 /// The `layouts` lane's links between rows, after every row is built.
 pub(super) fn link(
     p: &mut ScenarioProgram,
-    defs: &[&Def],
+    _defs: &[&Def],
     _ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     layouts(p, mutation);
-    // CR 701.27d, 701.28d, 712.7 broken: every card with one face has the
-    // "Hidden Brute" def as its back, so it can turn over.
-    if mutation == Mutation::PlainCardsTurn
-        && let Some(back) = p.def_of("Hidden Brute")
-    {
-        for (i, d) in defs.iter().enumerate() {
-            if d.faces.names.is_empty()
-                && i != back
-                && let Some(r) = p.rows.get_mut(i)
-            {
-                r.faces = vec![back];
-            }
-        }
-        p.faced = true;
-    }
     Ok(())
 }
 

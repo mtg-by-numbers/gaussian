@@ -85,7 +85,7 @@ fn mills<G: EmitStore + ?Sized>(
         Affected::Seat(s) => Some(s),
         _ => None,
     };
-    let count = n.saturating_mul(u32::from(times)) as usize;
+    let count = crate::exec::mill_asked(n.saturating_mul(u32::from(times)) as usize);
     let mut k = 0;
     for s in 0..g.regions().n as u8 {
         if s == seat || crate::exec::each::left(g, s) || (only && Some(s) != hit) {

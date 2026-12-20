@@ -337,7 +337,15 @@ impl Exec<'_> {
             };
             Event::new(kind, 0).with_a(o).with_b(mask)
         };
-        self.stage(ev, pc)
+        self.stage(ev, pc)?;
+        // Engine point (CR 701.20b): wrong, a revealed card leaves its zone
+        // for exile.
+        if op == Opcode::Reveal && gx_state::mutant::on("reveal-moves-card") {
+            use gx_state::zone::{self, Cause, Pos, pack_dest};
+            let to = pack_dest(zone::exile(g.regions().n), Pos::Top);
+            self.stage(Event::zone_move(0, o, to, Cause::Effect), pc)?;
+        }
+        Ok(())
     }
 
     /// CR 201.2b: whether every object passing `f` has a distinct non-zero name.
