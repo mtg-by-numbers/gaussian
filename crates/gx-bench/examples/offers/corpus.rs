@@ -105,4 +105,13 @@ pub const CORPUS: Corpus = Corpus {
         "c2550f1a-b662-43e7-a0b2-843025739a8f", "7d8af783-e73f-49ce-bcdb-ba55e1650481", "313d7b2f-05fb-49f3-8d8a-361be4412d3c", "67631753-f37a-4f41-a6e6-1edead385acc",
         "95161e23-e4c4-411f-bce5-58a02abc0958", "e2fc5069-374b-4feb-acd9-976ddf90e504", "2e358f7e-c282-4b92-8255-1436c99cda49",
     ],
+    // Cards with escape, one of each colour and exile count 2 to 5 (#6426).
+    escapes: &[
+        "46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1", "0a7d6489-b239-4ce8-aea3-7b5d0e436f70", "312dbc3a-3ffb-4ed2-a278-8950d8ce8c86", "5e1b400f-ec5c-4703-bf30-65bb16bd3ca6",
+        "a1418e8d-dea5-43e1-b041-3f6a88f9a6d7", "fe983088-6e0d-4544-90bd-f5ebb95c3418", "c023538d-2feb-4af5-a44e-b355a190f081", "9c44e556-4c7a-48bf-a108-c584f69c2cfa",
+    ],
+    // The sources whose mana ability exiles cards from the graveyard (all in `sources`).
+    yard_mana: &[
+        "f35aa497-bd0f-4642-8713-820b9f014da5", "9a39ca64-e1a9-42ef-8efd-6aa3edde3d93", "7b18cfad-a1cf-46c2-bcdd-7762c13d50e5",
+    ],
 };

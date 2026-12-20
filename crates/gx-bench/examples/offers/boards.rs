@@ -44,6 +44,10 @@ pub struct Corpus {
     pub spells: &'static [&'static str],
     /// Permanents with an ability that costs mana or more than `{T}`.
     pub actors: &'static [&'static str],
+    /// Cards with escape, dealt to the graveyard of one board in sixteen (`board`).
+    pub escapes: &'static [&'static str],
+    /// Sources whose mana ability exiles a graveyard card, beside an escape card.
+    pub yard_mana: &'static [&'static str],
 }
 
 /// The deck of both seats: one basic land (seat 1 holds seven, to discard or exile for a cost).
@@ -71,7 +75,11 @@ fn pick(s: &mut u64, from: &'static [&'static str], n: u64, out: &mut Vec<&'stat
 }
 
 /// The board of `seed`: two to six sources, zero or one actor, one to three spells, zero to two
-/// graveyard cards; life 20, or 1 to 4 one time in four (a life leg's edge, CR 119.4).
+/// graveyard cards; life 20, or 1 to 4 one time in four (a life leg's edge, CR 119.4). One board
+/// in sixteen is also an escape board: a card with escape and one to five more cards in the
+/// graveyard, and one time in two a source whose mana ability exiles a graveyard card, so the
+/// escape cost and that ability's cost need the same cards (CR 702.138a, 601.2h, 118.3; #6426).
+/// It is drawn last: every other board is the one it was before.
 pub fn board(seed: u64, c: &Corpus) -> Board {
     let mut s = seed;
     let (mut bf, mut hand, mut gy) = (vec![], vec![], vec![]);
@@ -91,6 +99,16 @@ pub fn board(seed: u64, c: &Corpus) -> Board {
     } else {
         20
     };
+    if !c.escapes.is_empty() && next(&mut s).is_multiple_of(16) {
+        pick(&mut s, c.escapes, 1, &mut gy);
+        for _ in 0..1 + next(&mut s) % 5 {
+            let k = (next(&mut s) % 3) as usize;
+            pick(&mut s, all[k], 1, &mut gy);
+        }
+        if next(&mut s).is_multiple_of(2) {
+            pick(&mut s, c.yard_mana, 1, &mut bf);
+        }
+    }
     ([bf, hand, gy], life)
 }
 

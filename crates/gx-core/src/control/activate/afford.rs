@@ -384,7 +384,9 @@ fn pays_less<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // Nothing barred: an exact `pot` already answered above, a built-short one
     // answers now, or a walk for this payment when its life went to other mana.
     let short = met.life_short;
-    Ok(exact || mana::pays(pot, t, admit) || (short && super::pays_for_life(cx, seat, t, admit)?))
+    Ok(exact
+        || mana::pays(pot, t, admit)
+        || (short && super::pays_for_life(cx, (seat, [None::<u16>, None]), t, admit)?))
 }
 
 /// Whether `ab`'s mana total is lowered by the permanents its activator

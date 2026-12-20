@@ -163,6 +163,7 @@ files! {
     entry_grants = "entry_grants.rs",
     entry_grants_cost = "entry_grants_cost.rs",
     entry_grants_face_down = "entry_grants_face_down.rs",
+    escape_yard_count = "escape_yard_count.rs",
     event_group_lki = "event_group_lki.rs",
     exchange_control = "exchange_control.rs",
     exec_legend_stall = "exec_legend_stall.rs",

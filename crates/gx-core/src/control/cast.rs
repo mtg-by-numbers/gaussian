@@ -290,10 +290,10 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     window: Option<(bool, bool)>,
     sources: Option<super::player_rules::Sources>,
     plain: Option<super::activate::PlainMemo>,
-    /// The graveyard card whose cast is being tested: no cost leg of a mana
-    /// ability may count it, for it is on the stack before costs are paid
-    /// (CR 601.2a, 601.2h; `origin::printed_testable_for`).
-    yard: Option<u16>,
+    /// The graveyard cards a cast being tested holds back: no cost leg of a
+    /// mana ability may count the card cast or the cards its cost exiles (CR
+    /// 601.2a, 601.2h, 702.138a; `origin::printed_testable_for`).
+    yard: Option<list_help::YardHold>,
     /// The listing's own potential, `met` and `exact` while a walk without
     /// [`yard`](Self::yard) stands in for them (`Listing::hold_back`).
     shared: Option<(mana::Supply, super::activate::Met, bool)>,
@@ -358,7 +358,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     ) -> Result<bool, StepError> {
         Ok(self.pays(pips, admit)
             || (self.met.as_ref().is_some_and(|m| m.life_short)
-                && super::activate::pays_for_life(cx, seat, pips, admit)?))
+                && self.pays_held(cx, seat, pips, admit)?))
     }
 
     #[inline(always)]
