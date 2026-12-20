@@ -7,7 +7,7 @@
 <text x="577.6" y="98" text-anchor="middle" class="s sm">218</text>
 <rect x="598.0" y="52" width="62.0" height="30" class="k10"/>
 <text x="629.0" y="71" text-anchor="middle" class="wt">331</text>
-<text x="40" y="134" class="s">with the engine, 3,330 ids, evidence row 02eacd55</text>
+<text x="40" y="134" class="s">with the engine, 3,330 ids, evidence row 55a6035c</text>
 <rect x="40.0" y="142" width="349.7" height="30" class="k7"/>
 <text x="214.8" y="161" text-anchor="middle" class="wt">1,878</text>
 <rect x="389.7" y="142" width="23.1" height="30" class="k6"/>
@@ -24,5 +24,5 @@
 <rect x="218" y="212" width="12" height="10" class="k5"/><text x="235" y="221" class="mu">not-impl</text>
 <rect x="314" y="212" width="12" height="10" class="k9"/><text x="331" y="221" class="mu">n/a</text>
 <rect x="375" y="212" width="12" height="10" class="k10"/><text x="392" y="221" class="mu">deferred</text>
-<text x="40" y="244" class="mu">top row: the dry-engine run measured at the earlier pin; bottom row: evidence.json newest row (2026-12-19), 1878 follows</text>
+<text x="40" y="244" class="mu">top row: the dry-engine run measured at the earlier pin; bottom row: evidence.json newest row (2026-12-20), 1878 follows</text>
 </svg>
