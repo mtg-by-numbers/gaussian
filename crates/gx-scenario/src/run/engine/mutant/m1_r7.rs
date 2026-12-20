@@ -52,6 +52,18 @@ group! {
     /// `requires::mode` passes a `YOUR_TURN` leg on any turn: "activate only
     /// during your turn" offered on an opponent's turn (CR 602.5b, 102.1).
     ActYourTurnIgnored,
+    /// The exile count reads every exiled card, whoever owns it: "only if you
+    /// own a card in exile" holds with an opponent's (CR 602.5b, 406.1, 108.3).
+    ActExileReadsEveryOwner,
+    /// The host test leaves its filter unread: "only if enchanted creature is
+    /// white" holds on a green host (CR 602.5b, 303.4).
+    ActHostFilterUnread,
+    /// "An opponent controls more lands than you" holds on a tie (CR 602.5b).
+    ActOpponentMoreTakesEqual,
+    /// A per-turn maximum that is a count is read as the most the marks keep:
+    /// "no more times than the number of snow Swamps you control" allows a
+    /// second use with one (CR 602.5b).
+    ActMaxCountUnread,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -68,6 +80,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ActFewerReadsAtLeast, "act-fewer-reads-at-least"),
     (M::ActLifeReadsRise, "act-life-reads-rise"),
     (M::ActYourTurnIgnored, "act-your-turn-ignored"),
+    (M::ActExileReadsEveryOwner, "act-exile-reads-every-owner"),
+    (M::ActHostFilterUnread, "act-host-filter-unread"),
+    (M::ActOpponentMoreTakesEqual, "act-opponent-more-takes-equal"),
+    (M::ActMaxCountUnread, "act-max-count-unread"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -162,6 +178,26 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.5"],
         &["a-real-ability-needs-two-conditions-at-once"],
     ),
+    (
+        M::ActExileReadsEveryOwner,
+        &["602.5"],
+        &["a-real-ability-needs-a-card-you-own-in-exile"],
+    ),
+    (
+        M::ActHostFilterUnread,
+        &["602.5"],
+        &["a-real-aura-ability-needs-a-white-untapped-host-once-each-turn"],
+    ),
+    (
+        M::ActOpponentMoreTakesEqual,
+        &["602.5"],
+        &["a-real-ability-needs-an-opponent-with-more-lands"],
+    ),
+    (
+        M::ActMaxCountUnread,
+        &["602.5"],
+        &["a-real-ability-is-limited-each-turn-by-a-count"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -193,6 +229,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ActFewerReadsAtLeast, "gx-core::control::activate::costs::requires"),
     (M::ActLifeReadsRise, "gx-core::control::activate::costs::requires"),
     (M::ActYourTurnIgnored, "gx-core::control::activate::costs::requires"),
+    (M::ActExileReadsEveryOwner, "gx-core::control::activate::costs::requires"),
+    (M::ActHostFilterUnread, "gx-core::control::activate::costs::requires"),
+    (M::ActOpponentMoreTakesEqual, "gx-core::control::activate::costs::requires"),
+    (M::ActMaxCountUnread, "gx-core::control::activate::costs::requires"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

@@ -25,7 +25,8 @@
 //! ([`super::m1p_raid::activation`]); an event it keeps none for refuses.
 //! "Activate only if an opponent ..." (`ExistsPlayer` over the opponents) is
 //! [`ActCond::Opponent`] of the condition a trigger would read, for the forms
-//! the opponent leg asks of each opponent ([`opponent`]). Delirium, `N` or
+//! the opponent leg asks of each opponent
+//! ([`super::act_cond_more::opponent`]). Delirium, `N` or
 //! more card types among every card of the activator's graveyard, is
 //! [`ActCond::YardTypes`]. An `AnyOf` of conditions that each ask for one of
 //! the activator's permanents or test the source ("only if this land entered
@@ -54,9 +55,7 @@ use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::{ActCond, Limits};
 use gx_ir::arith::{DistinctProp, Expr};
 use gx_ir::cost::CostPart;
-use gx_ir::effect::Counter;
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, Prop, Relation, Zone};
-use gx_ir::flow::Cond;
 use gx_ir::value::{Cmp, Value as Num};
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`): the
@@ -175,8 +174,8 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
     };
     // The limit takes the condition's one place (`Limits::cond`): a card with
     // both keeps its refusal.
-    let cond = match (cond, max_per_turn(field(l, "modifiers"))?) {
-        (None, Some(n)) => Some(ActCond::MaxPerTurn(n)),
+    let cond = match (cond, super::act_cond_more::max_per_turn(field(l, "modifiers"))?) {
+        (None, Some(m)) => Some(m),
         (c, None) => c,
         (Some(_), Some(_)) => return Err(shape("activation limits")),
     };
@@ -197,6 +196,8 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
                     | ActCond::YardAndBoard { .. }
                     | ActCond::AllOf(_)
                     | ActCond::Not(_)
+                    | ActCond::ExileOwned(_)
+                    | ActCond::MaxPerTurnCount(_)
             )
         ))
     {
@@ -245,7 +246,7 @@ pub(super) fn cond(c: &Value) -> Result<ActCond, Refusal> {
         // "Activate only if this is a creature" (CR 602.5b).
         Some("ObjectMatches") => source_matches(a),
         // "Activate only if an opponent ..." (CR 602.5b, 102.2).
-        Some("ExistsPlayer") => opponent(c),
+        Some("ExistsPlayer") => super::act_cond_more::opponent(c),
         // "Activate only if this entered this turn or you control ..."
         // (CR 602.5b).
         Some("AnyOf") => super::act_cond_more::any_of(a).unwrap_or_else(|| any_of(a)),
@@ -294,60 +295,6 @@ fn names_source(c: Option<&ActCond>) -> bool {
     matches!(c, Some(ActCond::Controls { filter: Filter::AnyOf(v), .. }) if v.iter().any(source))
 }
 
-/// "Activate only if an opponent ..." (CR 602.5b, 102.2): an `ExistsPlayer`
-/// over the activator's opponents (or every other player, all opponents in
-/// free-for-all, CR 102.3), lowered as a trigger's condition is
-/// ([`super::m1_l17::condition`]), in the forms the opponent leg reads for
-/// each opponent: N or more poison counters (CR 122.1f), a this-turn tally
-/// against a constant (CR 500.4), their turn (CR 102.1), and N or more cards
-/// in their graveyard (CR 404.1) or permanents they control passing a filter
-/// the count leg tests (CR 109.5). Any other form refuses.
-fn opponent(c: &Value) -> Result<ActCond, Refusal> {
-    let refuse = || shape("activation limits");
-    let n = |v: &Num| matches!(v, Num::Fixed(1..=255));
-    match super::m1_l17::condition(c).ok_or_else(refuse)?? {
-        c @ Cond::OpponentCounters(Counter::Poison, Cmp::Ge, _) if counter_n(&c) => {
-            Ok(ActCond::Opponent(c))
-        }
-        c @ Cond::OpponentHistory(_, _, Num::Fixed(0..=255)) => Ok(ActCond::Opponent(c)),
-        Cond::Not(x) if *x == Cond::ActivePlayerIs(PlayerRef::You) => {
-            Ok(ActCond::Opponent(Cond::Not(x)))
-        }
-        Cond::OpponentCount(f, Cmp::Ge, v) if n(&v) => opponent_set(f)
-            .map(|f| ActCond::Opponent(Cond::OpponentCount(f, Cmp::Ge, v)))
-            .ok_or_else(refuse),
-        _ => Err(refuse()),
-    }
-}
-
-/// The count of an opponent's poison counters is 1 to 255.
-fn counter_n(c: &Cond) -> bool {
-    matches!(c, Cond::OpponentCounters(_, _, Num::Fixed(1..=255)))
-}
-
-/// An opponent count's filter (`Cond::OpponentCount`, read for the opponent
-/// as "you") in the one form the opponent leg compiles: every card of their
-/// graveyard, `AllOf[Zone(Graveyard), Owner(You)]`, or their permanents
-/// passing a filter [`counted`] accepts, `AllOf[Zone(Battlefield),
-/// Controller(You), f]`. `None` for any other set.
-fn opponent_set(f: Filter) -> Option<Filter> {
-    let mut leaves = Vec::new();
-    flatten(f, &mut leaves);
-    let has = |want: &Filter, l: &[Filter]| l.iter().any(|x| x == want);
-    let (owner, ctl) = (Filter::Owner(Relation::You), Filter::Controller(Relation::You));
-    let (yard, field) = (Filter::Zone(Zone::Graveyard), Filter::Zone(Zone::Battlefield));
-    if has(&yard, &leaves) && has(&owner, &leaves) && !has(&ctl, &leaves) {
-        leaves.retain(|x| ![&yard, &owner, &Filter::Any, &Filter::Card].contains(&x));
-        return leaves.is_empty().then(|| Filter::AllOf(vec![yard, owner]));
-    }
-    if !has(&field, &leaves) || !has(&ctl, &leaves) || has(&owner, &leaves) {
-        return None;
-    }
-    leaves.retain(|x| ![&field, &ctl, &Filter::Any].contains(&x));
-    let rest = counted(Filter::AllOf(leaves)).ok()?;
-    Some(Filter::AllOf(vec![field, ctl, rest]))
-}
-
 /// `a` names the controller and their upkeep.
 pub(super) fn is_your_upkeep(a: &Value) -> bool {
     field(a, "state").str() == Some("InTheirUpkeep")
@@ -359,13 +306,10 @@ pub(super) fn is_your_upkeep(a: &Value) -> bool {
 /// object (`AttachedTo`) or a leaf the leg cannot test refuses.
 fn source_matches(a: &Value) -> Result<ActCond, Refusal> {
     let me = field(a, "object");
-    // "Activate only if enchanted creature is untapped" (CR 602.5b, 303.4): the
-    // object the source is attached to, tested only for being untapped.
+    // "Activate only if enchanted creature is untapped (and white)" (CR
+    // 602.5b, 303.4): the object the source is attached to.
     if kind(me) == Some("AttachedTo") && kind(args(me)) == Some("Source") {
-        return match filter(field(a, "filter"))? {
-            Filter::Not(t) if *t == Filter::Tapped => Ok(ActCond::HostUntapped),
-            _ => Err(shape("activation limits")),
-        };
+        return super::act_cond_more::host(filter(field(a, "filter"))?);
     }
     if kind(me) != Some("Source") || me.get("args").is_some_and(|x| !x.is_null()) {
         return Err(shape("activation limits"));
@@ -659,8 +603,9 @@ fn reduce(mods: &Value) -> Result<Option<CostPart>, Refusal> {
     let [m] = list else {
         return Err(shape("activation cost modifier"));
     };
-    // "Activate no more than N times each turn" is no reduction ([`max_per_turn`]).
-    if max_per_turn(mods)?.is_some() {
+    // "Activate no more than N times each turn" is no reduction
+    // ([`super::act_cond_more::max_per_turn`]).
+    if super::act_cond_more::max_per_turn(mods)?.is_some() {
         return Ok(None);
     }
     if kind(m) != Some("ActivationRule") {
@@ -691,25 +636,6 @@ fn reduce(mods: &Value) -> Result<Option<CostPart>, Refusal> {
     }))
 }
 
-/// The `n` of a modifiers list that is exactly one `ActivationRule` of
-/// `MaxPerTurn` over a constant, "activate no more than N times each turn"
-/// (CR 602.5b): 1 to 8 (the engine's `MAX_PER_TURN_N`), else a refusal;
-/// `None` when the list holds no such rule.
-fn max_per_turn(mods: &Value) -> Result<Option<u8>, Refusal> {
-    let Some([m]) = mods.arr() else {
-        return Ok(None);
-    };
-    let Some(e) = args(m).get("MaxPerTurn").filter(|_| kind(m) == Some("ActivationRule")) else {
-        return Ok(None);
-    };
-    let n = (kind(e) == Some("Constant"))
-        .then(|| args(e).int())
-        .flatten()
-        .and_then(|n| u8::try_from(n).ok())
-        .filter(|&n| (1..=8).contains(&n));
-    n.map(Some).ok_or_else(|| shape("activation limits"))
-}
-
 fn refused() -> Refusal {
     shape("activation cost modifier")
 }
@@ -718,7 +644,7 @@ fn refused() -> Refusal {
 /// Battlefield})` amount, which must name the ability controller at its top
 /// level (the engine leg counts the activator's permanents, so the leaf is
 /// the leg's).
-fn counted_amount(amount: &Value) -> Result<Filter, Refusal> {
+pub(super) fn counted_amount(amount: &Value) -> Result<Filter, Refusal> {
     if kind(amount) != Some("CountObjects") {
         return Err(refused());
     }

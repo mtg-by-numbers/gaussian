@@ -31,6 +31,11 @@
 //! [`spell_legs::FEWER`] turns the permanent count, and
 //! [`spell_legs::CARDS_FEWER`] the card count, into "fewer than `n`"; with
 //! [`spell_legs::LIFE_ABSOLUTE`] the life test reads the total itself.
+//! [`spell_legs::IN_EXILE`] counts the exiled cards the activator owns,
+//! [`spell_legs::HOST_MATCHES`] tests the source's host against the filter,
+//! and an opponent leg with [`spell_legs::OPP_MORE`] compares two counts.
+//! [`max_uses`] is a per-turn maximum, a count with
+//! [`spell_legs::MAX_PER_COUNT`].
 
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Leg, leg, tally};
@@ -150,6 +155,10 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .get(usize::from(seat))
             .is_some_and(|s| s.speed >= 4);
     }
+    // CR 602.5b, 303.4: the host must pass the filter (a colour, say).
+    if l.n & spell_legs::HOST_MATCHES != 0 {
+        return host_matches(cx, slot, l);
+    }
     // CR 602.5b, 303.4: "activate only if enchanted creature is untapped".
     if l.n & leg::HOST_UNTAPPED != 0 {
         return super::taphost::untapped(cx, slot);
@@ -203,6 +212,9 @@ fn cards_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     n: u16,
 ) -> bool {
     use gx_state::zone;
+    if n & spell_legs::IN_EXILE != 0 {
+        return exiled(cx, seat) >= usize::from(n & 0xFF);
+    }
     let r = cx.g.regions();
     let z = if n & leg::IN_HAND != 0 {
         zone::hand(usize::from(seat))
@@ -378,6 +390,9 @@ fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     l: &Leg,
 ) -> bool {
+    if l.n & spell_legs::OPP_MORE != 0 {
+        return more(cx, seat, slot, l);
+    }
     let one = |cx: &mut Ctx<'_, '_, J, L, G, C>, o: u8| {
         if l.n & spell_legs::OPP_POISON == 0 {
             return holds(cx, o, slot, l);
@@ -530,4 +545,109 @@ fn different(
                 .any(|b| name(b) == name(a))
     };
     super::members(set, 0).filter(|&a| first(a)).count() >= want
+}
+
+/// How many cards in exile `seat` owns, face down ones too (CR 406.1, 108.3).
+/// Engine point: every exiled card counts, whoever owns it.
+fn exiled<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> usize {
+    let all = gx_state::mutant::on("act-exile-reads-every-owner");
+    let r = cx.g.regions();
+    zone::segment(r.order, r.zones, r.index, zone::exile(r.n))
+        .iter()
+        .filter(|&&si| {
+            all || r
+                .slots
+                .get(usize::from(si))
+                .is_some_and(|s| s.owner() == seat)
+        })
+        .count()
+}
+
+/// Whether the permanent the source in `slot` is attached to passes the leg's
+/// filter (CR 602.5b, 301.5, 303.4), tested as the count tests a permanent,
+/// its own controller in the activator's place; a source attached to nothing
+/// never holds. Engine point: the filter is not read, so any host passes.
+#[cold]
+#[inline(never)]
+fn host_matches<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    l: &Leg,
+) -> bool {
+    let Some(h) = super::taphost::host(cx, slot) else {
+        return false;
+    };
+    if gx_state::mutant::on("act-host-filter-unread") {
+        return true;
+    }
+    if cx.pull(ViewId::Chars).is_err() {
+        return false;
+    }
+    let ctl = {
+        let v = cx.d.view();
+        gx_view::chars::get(&v, usize::from(h)).map(|e| e.controller())
+    };
+    ctl.is_some_and(|c| super::fits(cx, l, (c, slot, false, None, None), usize::from(h)))
+}
+
+/// Whether some opponent of `seat` still in the game controls more
+/// phased-in permanents passing the leg's filter than `seat` does
+/// (`spell_legs::OPP_MORE`, CR 602.5b, 109.5): each side counted as [`count`]
+/// counts. Engine point: an equal count is taken as more.
+#[cold]
+#[inline(never)]
+fn more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    l: &Leg,
+) -> bool {
+    if cx.pull(ViewId::Chars).is_err() {
+        return false;
+    }
+    let base = Leg {
+        kind: leg::REQUIRES_CONTROL,
+        n: 0,
+        ..*l
+    };
+    let mine = count(cx, seat, slot, &base);
+    let ties = gx_state::mutant::on("act-opponent-more-takes-equal");
+    let n = crate::exec::seats(cx.g).min(8) as u8;
+    (0..n).any(|o| {
+        o != seat && !crate::exec::each::left(cx.g, o) && {
+            let theirs = count(cx, o, slot, &base);
+            theirs > mine || (ties && theirs == mine)
+        }
+    })
+}
+
+/// The most uses this turn a `spell_legs::MAX_PER_TURN` leg allows (CR
+/// 602.5b): `l.n`, or with [`spell_legs::MAX_PER_COUNT`] the number of `seat`'s
+/// phased-in permanents passing the filter as the ability is begun, at most
+/// [`spell_legs::MAX_PER_TURN_N`] (the uses the marks keep). Engine point:
+/// the count is not read, and that most is allowed.
+pub(super) fn max_uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    l: &Leg,
+) -> u16 {
+    if l.n & spell_legs::MAX_PER_COUNT == 0 {
+        return l.n;
+    }
+    if gx_state::mutant::on("act-max-count-unread") {
+        return spell_legs::MAX_PER_TURN_N;
+    }
+    if cx.pull(ViewId::Chars).is_err() {
+        return 0;
+    }
+    let base = Leg {
+        kind: leg::REQUIRES_CONTROL,
+        n: 0,
+        ..*l
+    };
+    count(cx, seat, slot, &base).min(spell_legs::MAX_PER_TURN_N)
 }

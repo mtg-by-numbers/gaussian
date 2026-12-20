@@ -293,7 +293,7 @@ pub(super) fn uses_this_turn<G: GameStore>(g: &mut G, slot: u16, routine: u16) -
 /// (CR 602.5b): the ability is not offered.
 pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
+    (seat, slot): (u8, u16),
     (ab, l, at): (&gx_prog::spell::Ability<'_>, &gx_prog::spell::Leg, u8),
 ) -> bool {
     let routine = ab.effect.routine;
@@ -303,7 +303,9 @@ pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             slot,
             once_link(super::once_per_turn_key(l.n, routine)),
         ),
-        gx_prog::spell_legs::MAX_PER_TURN => uses_this_turn(cx.g, slot, routine) >= l.n,
+        gx_prog::spell_legs::MAX_PER_TURN => {
+            uses_this_turn(cx.g, slot, routine) >= super::requires::max_uses(cx, seat, slot, l)
+        }
         _ => {
             let grant = super::grant_key(cx, slot, ab, at);
             spent(cx.g, slot, super::once_ever_key(l.n, routine), grant)
@@ -321,6 +323,13 @@ pub(super) fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     (routine, n): (u16, u16),
     next: u8,
 ) -> Result<Paid, StepError> {
+    // CR 602.5b: a count was read as the ability was begun; the marks keep
+    // at most `MAX_PER_TURN_N` uses.
+    let n = if n & gx_prog::spell_legs::MAX_PER_COUNT != 0 {
+        MAX_PER_TURN_N
+    } else {
+        n
+    };
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
     let uses = if live {
         uses_this_turn(cx.g, src.slot, routine)
