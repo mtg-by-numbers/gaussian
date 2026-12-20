@@ -284,6 +284,7 @@ files! {
     put_from_hand = "put_from_hand.rs",
     raid = "raid.rs",
     random_look_delayed_draw = "random_look_delayed_draw.rs",
+    read_run_word = "read_run_word.rs",
     readings = "readings.rs",
     recruit_index = "recruit_index.rs",
     reduce_by_count = "reduce_by_count.rs",

@@ -12,14 +12,20 @@
 //! spell itself or make a continuous effect on other objects (`beside`).
 //!
 //! The same lowering takes a spell's lone "up to X target" or "any number of target"
-//! object word (#4344); an activated ability's keeps the spread until its pick loop
-//! reads an open run. The count's flags say how many picks the run holds:
+//! object word (#4344), and an activated ability's too. A triggered ability's words keep
+//! the spread until the program serves a trigger's run word ([`TRIGGERS`]). The count's
+//! flags say how many picks the run holds:
 //!
 //! | Word | `min_x` | `max_x` | Picks (CR) |
 //! |---|---|---|---|
 //! | "X target" | yes | yes | exactly X (601.2c, 107.3a) |
 //! | "up to X target" | no | yes | 0 to X, `DONE` ends them (601.2c) |
 //! | "any number of target" | no | no | 0 or more, `DONE` ends them (115.1d, 601.2c) |
+//! | "up to N target", N read from the game ([`read`]) | no | no | 0 to N, `DONE` ends them (601.2c, 603.3d) |
+//!
+//! A word whose number is read from the game (`lanes::m1_t4_read`) keeps that number as
+//! the body's `read`, over the one place: the engine reads it once, as the spell is cast or
+//! the ability is activated or put on the stack, and sizes the run by it.
 
 use crate::json::Value;
 use crate::lower::lanes::Answer;
@@ -31,6 +37,13 @@ use gx_ir::filter::{ObjRef, ObjSet};
 
 /// The key that marks the union standing for the run word's picks.
 pub(in crate::lower) const RUN: &str = "x_run_word";
+
+/// Whether a triggered ability's "any number of target" word, or its word whose number
+/// is read from the game, is a run word. Not yet: the engine picks a trigger's run
+/// (`gx-core::control::trigger::run`), but the real program serves `Program::run_word`
+/// for spells and activated abilities only (`gx-bench::real::upto::run_word_of`), so
+/// such a word keeps the spread (#4344).
+const TRIGGERS: bool = false;
 
 /// The count of `t` when it is an object word this lane keeps as one place: whether
 /// no fewer than X are chosen, and whether no more than X are (module table).
@@ -103,10 +116,21 @@ fn supported(b: &Body) -> bool {
 /// The ability `a` lowered with its variable word as one place and a run word,
 /// or `None` when `a` is not that shape (it keeps the spread).
 pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
+    lone(a, None)
+}
+
+/// The ability `a` lowered with its "up to N target" word, N read from the game and
+/// lowered to `max`, as one place and a run word; `None` keeps the spread.
+pub(in crate::lower) fn read(a: &Value, max: gx_ir::value::Value) -> Option<Ability> {
+    lone(a, Some(max))
+}
+
+/// [`ability`], or with `read` [`read`].
+fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     let mut out = a.clone();
     let x = inner(&mut out)?;
     let k = x.get("kind").and_then(Value::str)?.to_owned();
-    if !matches!(k.as_str(), "Spell" | "Activated") {
+    if !matches!(k.as_str(), "Spell" | "Activated" | "Triggered") {
         return None;
     }
     let args = field_mut(x, "args")?;
@@ -117,9 +141,14 @@ pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
     let [t] = ann.get("targets")?.arr()? else {
         return None;
     };
-    let (min_x, max_x) = word(t)?;
-    // An open word only on a spell: `cast::run` sizes and ends its picks (CR 601.2c).
-    if !(min_x && max_x) && k != "Spell" {
+    let (min_x, max_x) = if read.is_some() {
+        read_word(t)?
+    } else {
+        word(t)?
+    };
+    // CR 603.3d, 107.3: a triggered ability announces no X, so its "X target" and "up to
+    // X target" words keep their refusal (`m1_t4`); its other words wait for [`TRIGGERS`].
+    if k == "Triggered" && (max_x || !TRIGGERS) {
         return None;
     }
     let mut spec = t.clone();
@@ -146,6 +175,13 @@ pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
         min_x,
         max_x,
     });
+    // CR 601.2c, 603.3d: a number read from the game bounds the picks; the engine reads
+    // it once, as the targets are chosen.
+    body.read = read.map(|max| gx_ir::effect::TargetRead {
+        start: 0,
+        places: 1,
+        max,
+    });
     if !supported(body) {
         return None;
     }
@@ -166,4 +202,17 @@ pub(in crate::lower) fn set(v: &Value) -> Answer<ObjSet> {
         return Some(Ok(ObjSet::RunWord));
     }
     m1_t4::set(v)
+}
+
+/// The count flags of `t` when it is an "up to N target" object word whose N is read from
+/// the game (`lanes::m1_t4_read` checked N): no X bounds it either way.
+fn read_word(t: &Value) -> Option<(bool, bool)> {
+    let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
+    (t.get("count")?.get("UpTo").is_some()
+        && t.get("kind").and_then(|k| k.get("Object")).is_some()
+        && t.get("slot").and_then(Value::int) == Some(0)
+        && plain("chooser")
+        && plain("constraints")
+        && plain("distribute"))
+    .then_some((false, false))
 }

@@ -196,6 +196,7 @@ pub(super) fn trigger_row_with(
         divide,
         totals: upto::totals(body)?,
         cant_be_countered: body.cant_be_countered,
+        run_word: routine::run_index(body),
         ..TriggerRow::default()
     })
 }
@@ -215,7 +216,8 @@ fn trigger_divide(body: &Body, modes: u8, this: u8) -> Result<u16, Refusal> {
 
 /// The bodies a trigger row cannot hold: more targets than the engine's, a modal
 /// pick, and a count of targets read from an announced X (CR 603.3d: a trigger's
-/// X is its event's or source's, not announced).
+/// X is its event's or source's, not announced). A count X bounds neither way is
+/// a run word's one place ([`upto::counts`] checks it).
 fn refuse_shapes(body: &Body) -> Result<(), Refusal> {
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
@@ -223,9 +225,10 @@ fn refuse_shapes(body: &Body) -> Result<(), Refusal> {
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
-    if !body.counts.is_empty() {
+    if body.counts.iter().any(|c| c.min_x || c.max_x) {
         return Err("engine:trigger target count X".into());
     }
+    upto::counts(body)?;
     Ok(())
 }
 

@@ -413,6 +413,7 @@ files! {
     trigger_group_fixes = "trigger_group_fixes.rs",
     trigger_observe = "trigger_observe.rs",
     trigger_player_subject = "trigger_player_subject.rs",
+    trigger_run_word = "trigger_run_word.rs",
     turn_act = "turn_act.rs",
     turn_begin_dropped = "turn_begin_dropped.rs",
     turn_control_returns = "turn_control_returns.rs",

@@ -1668,6 +1668,22 @@ entries `n..n + X` through `cast::run::list` and `cast::run::pick`, and `activat
 through the same window over candidates (`count::window_for`), so X above eight is announced when it
 can be paid. Engine point `x-run-capped-at-eight` (`run::room`) is the old cap.
 
+Read numbers and triggers (#4344 design B, slice 4; it follows slices 2 and 3 below and replaces
+their note that an activated ability's open word keeps the spread). `lower::xrun` also takes an
+activated ability's open word, and a lone "up to N target" word whose N is read from the game
+(`lanes::m1_t4_read`: counters, times kicked, a count of objects) on a spell or an activated
+ability; the word's `read` (`Program::trigger_count`) is kept over the one place. Such a run is open
+and is sized before its first pick is written: the candidates, at most the number read and at most
+32, so the number is read once, as the targets are chosen (CR 601.2c, 602.2b; `run::read_cap`).
+`activate::targets::picks` sizes the run as a spell's is and `DONE` ends it. A triggered ability's
+run is picked at its `TriggerOrder` frame (`trigger::run`, CR 603.3d): the pc steps past the place,
+each pick is `targets::BASE` plus its entry, listed by `run::list` and written by `run::write`, and
+`DONE` ends the word; the trigger row names its run (`TriggerRow::run_word`), and `gx-compile` still
+refuses a trigger count that an X bounds. The front keeps a trigger's words spread (`xrun::TRIGGERS`)
+until the real program serves `Program::run_word` for trigger routines (`gx-bench`'s `real::upto`
+serves spells and activated abilities only). Engine point `run-read-count-ignored` (`run::read_cap`)
+lets the picks run past the number read.
+
 Open words (#4344 design B, slice 2): the same lowering takes a modeless spell's one "up to X
 target" or "any number of target" object word. Its count entry has no X minimum ("up to X": the
 place's max bit only; "any number": no bit, which `gx-compile` accepts only when the body reads a

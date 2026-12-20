@@ -424,6 +424,7 @@ files! {
     trigger_adds_mana = "trigger_adds_mana.rs",
     trigger_cant_be_countered = "trigger_cant_be_countered.rs",
     trigger_read_count = "trigger_read_count.rs",
+    trigger_run_word = "trigger_run_word.rs",
     turn_history = "turn_history.rs",
     turn_history_filter = "turn_history_filter.rs",
     turn_phase_routine = "turn_phase_routine.rs",

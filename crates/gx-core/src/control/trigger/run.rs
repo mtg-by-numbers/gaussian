@@ -1,0 +1,131 @@
+//! `gx-core::control::trigger::run`: the picks of a triggered ability's run word past
+//! the eight places, chosen as it is put on the stack (CR 603.3d, 601.2c, 115.1d; design
+//! 05 "X-bounded target word past eight places"), the twin of `cast::run`'s spell side and
+//! `activate::targets::picks`.
+//!
+//! A trigger's run word is an "any number of target" word, or an "up to N target" word
+//! whose N is read from the game (`Program::trigger_count`): both are open, so each pick
+//! lists `DONE`, which ends the word (CR 601.2c). The run is sized before its first pick
+//! is written (`cast::run::of_ability`): its candidates, at most the read N, at most 32;
+//! so N is read once, as the ability goes on the stack. The word's own place is never
+//! decided: the `TriggerOrder` frame's pc steps past it, then holds `targets::BASE` plus
+//! the pick's entry in the run, each pick listed by `cast::run::list` and written by
+//! `cast::run::write`.
+//!
+//! Cost: a program with no run word (`Env::run_words` false) pays one bool test per
+//! target stage, list and answer; else a routine with no run word pays one
+//! `Program::run_word` read there.
+
+use gx_prog::spell::Trigger;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+
+use super::super::cast::candidates::upto;
+use super::super::cast::count;
+use super::super::cast::run::{self, Run};
+use super::targets::{BASE, Stage};
+use super::{Ctx, FrameRef, GameStore, StepError};
+use crate::legal::{Sink, arg_of, class, class_of};
+use crate::target;
+
+/// The top stack object of a trigger frame: the object, its controller (with its
+/// source) and its trigger.
+pub(super) type Top<'a, 'p> = (ObjRef, (u8, u32), &'a Trigger<'p>);
+
+/// The trigger's run word, sized, when it has one.
+fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, _, t): Top<'_, '_>,
+) -> Result<Option<Run>, StepError> {
+    if !cx.env.run_words {
+        return Ok(None);
+    }
+    run::of_ability(cx, (o, &t.effect), None)
+}
+
+/// The stage at target `i` when the trigger has a run word and `i` is its place or a
+/// pick: the place is skipped, a pick is asked, and past the last pick the targets end
+/// (`done`). `None` for any other target.
+pub(super) fn stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    top: Top<'_, '_>,
+    i: usize,
+    done: impl FnOnce(&mut Ctx<'_, '_, J, L, G, C>) -> Result<Stage, StepError>,
+) -> Result<Option<Stage>, StepError> {
+    let Some(r) = of(cx, top)? else {
+        return Ok(None);
+    };
+    if i == r.place {
+        cx.set_pc(f.at, BASE + i as u16 + 1)?;
+        return Ok(Some(Stage::Moved));
+    }
+    if i < r.start {
+        return Ok(None);
+    }
+    if i >= r.total {
+        return done(cx).map(Some);
+    }
+    // CR 601.2c, 603.3d: an open word always has `DONE`, so the pick is asked.
+    Ok(Some(Stage::Ask(top.1.0)))
+}
+
+/// Lists pick `i` of the trigger's run (CR 601.2c): `Some` when the decision is one.
+pub(super) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    top: Top<'_, '_>,
+    i: usize,
+    sink: &mut Sink,
+) -> Option<Result<(), StepError>> {
+    let r = match of(cx, top) {
+        Ok(Some(r)) if i >= r.start => r,
+        Ok(_) => return None,
+        Err(e) => return Some(Err(e)),
+    };
+    let (o, by, t) = top;
+    let spec = t.effect.targets.get(r.place)?;
+    Some(run::list(cx, (o, &r, i), (spec, by), sink))
+}
+
+/// Answers pick `i` of the trigger's run with `action` (CR 601.2c, 603.3d): `DONE` ends
+/// an open word, a legal target not picked before is written and the pc moves on.
+/// `Some` when the decision is a pick.
+pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    top: Top<'_, '_>,
+    action: u32,
+) -> Option<Result<(), StepError>> {
+    let i = usize::from(f.pc.checked_sub(BASE)?);
+    let r = match of(cx, top) {
+        Ok(Some(r)) if i >= r.start => r,
+        Ok(_) => return None,
+        Err(e) => return Some(Err(e)),
+    };
+    Some(answer(cx, f, top, (&r, i), action))
+}
+
+/// [`resume`]'s answer to pick `i` of run `r`.
+fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, by, t): Top<'_, '_>,
+    (r, i): (&Run, usize),
+    action: u32,
+) -> Result<(), StepError> {
+    // CR 601.2c, 115.1d: `DONE` ends an open word's picks; the rest stay unchosen.
+    if action == upto::DONE && (r.open || count::done_early()) {
+        return cx.set_pc(f.at, BASE + r.total as u16);
+    }
+    if class_of(action) != class::CHOOSE || i >= r.total {
+        return Err(StepError::OutOfRange);
+    }
+    let v = run::object_of(cx, arg_of(action), o.slot)?;
+    let spec = *t.effect.targets.get(r.place).ok_or(StepError::OutOfRange)?;
+    // CR 702.16b, 702.11d: the stack object's colours and types.
+    let colours = target::stack_colours(cx, o.to_u32())?;
+    let legal = target::legal_from(cx, &spec, v, by, colours, o.to_u32())?;
+    run::write(cx, (o, r, i), (v, legal))?;
+    cx.set_pc(f.at, f.pc + 1)
+}

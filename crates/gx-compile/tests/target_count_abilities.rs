@@ -1,9 +1,9 @@
 //! A target word whose number is not a constant on an activated or a
 //! triggered ability (CR 115.1d, 601.2c, 602.2b, 603.3d, 107.3a): "X target",
-//! "up to X target" and "any number of target" spread over eight places ("X target"
-//! alone is one place and a run word); an activated ability keeps the count mask the announce step reads
-//! (`Program::target_counts`); a trigger's X is not announced, so it refuses
-//! by name. Samples are written by hand in the parser's shape: no card text.
+//! "up to X target" and "any number of target" alone on an activated ability are one place
+//! and a run word, with the count mask the announce step reads (`Program::target_counts`);
+//! a trigger's "any number" word spreads over eight places, and its X is not announced,
+//! so it refuses by name. Samples are written by hand in the parser's shape: no card text.
 
 gx_alloc::install!();
 
@@ -82,26 +82,29 @@ fn compile(face: &str) -> Result<layout::Row, String> {
     layout::compile(&card, &Subtypes::default())
 }
 
-/// "Up to X" of an activated ability is eight optional places continuing one word,
-/// capped at X; "X target" alone is one place and a run word whose picks start at
-/// entry 1 (CR 601.2c, 602.2b, 107.3a).
+/// "Up to X" alone on an activated ability is one place and an open run word, capped at
+/// X (its place's max bit only, #4344); "X target" alone is one place and a run word too,
+/// bounded both ways; the picks start at entry 1 (CR 601.2c, 602.2b, 107.3a).
 #[test]
-fn an_activated_word_is_eight_places_and_a_count_mask() {
+fn an_activated_word_alone_is_one_place_and_a_run_word() {
     let row = compile(&activated(r#""X", {"Generic": 1}"#, UP_TO_X)).expect("compiles");
     let a = &row.abilities[0];
-    assert_eq!((a.targets.len(), a.up_to, a.counts), (8, 0xFEFF, 0x00FF));
+    let shape = (a.targets.len(), a.up_to, a.counts, a.run_word);
+    assert_eq!(shape, (1, 0x0001, 0x0001, 2));
     let row = compile(&activated(r#""X", {"Generic": 1}"#, EXACT_X)).expect("compiles");
     let a = &row.abilities[0];
     let shape = (a.targets.len(), a.up_to, a.counts, a.run_word);
     assert_eq!(shape, (1, 0x0001, 0x0101, 2));
 }
 
-/// "Any number of" needs no X: eight optional places, no mask, on an activated
-/// and on a triggered ability.
+/// "Any number of" needs no X, so it has no mask: alone on an activated ability it is one
+/// place and an open run word (#4344); on a triggered ability it is eight optional places
+/// (a trigger's run word is not served yet).
 #[test]
 fn any_number_has_no_mask_on_an_activated_or_a_triggered_ability() {
     let row = compile(&activated(r#"{"Generic": 1}"#, ANY)).expect("activated compiles");
-    assert_eq!((row.abilities[0].targets.len(), row.abilities[0].counts), (8, 0));
+    let a = &row.abilities[0];
+    assert_eq!((a.targets.len(), a.counts, a.run_word), (1, 0, 2));
     let row = compile(&trigger(ANY)).expect("trigger compiles");
     assert_eq!((row.triggers[0].targets.len(), row.triggers[0].up_to), (8, 0xFEFF));
 }
