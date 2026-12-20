@@ -1,0 +1,242 @@
+// group: Cr101712Points + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::cr_101_712_points`: engine points for
+//! the rules of artifacts and Equipment (CR 301), of double-faced cards
+//! (CR 712), of choices made in turn order (CR 101) and of permanents
+//! (CR 110) that only a store-rewriting wrong engine still proved (#6230).
+//! Each variant turns on one `gx_state::mutant` point, a wrong branch where
+//! the rule is carried out. A variant that replaces a fixture of the same
+//! mistake keeps that fixture's name and rows. Compiled in a debug build
+//! only.
+
+group! {
+    Cr101712Points;
+    /// A resolving artifact spell that is no creature goes to its owner's
+    /// graveyard (CR 301.2).
+    ArtifactSpellDies,
+    /// An Equipment attached illegally goes to the graveyard, as an illegal
+    /// Aura does (CR 301.5, 301.5c).
+    EquipmentFalls,
+    /// "Equipped" or "enchanted" reaches a host only from an Aura's or an
+    /// Equipment's source (CR 301.5f).
+    AttachedNeedsAttachKind,
+    /// A noncreature artifact has the power and toughness it prints
+    /// (CR 301.7a).
+    NoncreatureArtifactHasSize,
+    /// A permanent that becomes a creature has a 0/0 printed size, not the
+    /// one it prints (CR 301.7b).
+    VehicleSizeZero,
+    /// Any card with a second face, double-faced or not, enters the
+    /// battlefield transformed when put there transformed (CR 712.11a).
+    PutTransformedIgnoresLayout,
+    /// A card with a spell back face put onto the battlefield transformed
+    /// from any zone goes to its owner's graveyard (CR 712.11b).
+    SpellBackFaceLeavesItsZone,
+    /// A modal double-faced card played as its back land enters front face
+    /// up (CR 712.9).
+    MdfcBackLandEntersFront,
+    /// A spell cast transformed enters the battlefield front face up
+    /// (CR 712.8a).
+    TransformedSpellEntersFront,
+    /// A transformed permanent shows its front face (CR 712.6d).
+    TransformedShowsFrontFace,
+    /// A double-faced card's back face reads as its front face (CR 712.6).
+    BackFaceReadsFront,
+    /// A face-down double-faced permanent shows its own face (CR 712.12).
+    FaceDownDfcShowsFace,
+    /// A face-down double-faced permanent transforms (CR 712.12a).
+    FaceDownTurns,
+    /// A creature that must attack may attack though it can't (CR 101.2).
+    CantYieldsToRequirement,
+    /// A departed seat acts: it draws, takes counters and gets mana
+    /// (CR 101.3).
+    DepartedSeatActs,
+    /// An every-seat choice asks the first seat alone (CR 101.4a).
+    ApnapOneSeat,
+    /// A later seat is shown none of the round's earlier picks (CR 101.4b).
+    EarlierPicksHidden,
+    /// A seat's first two object choices land in each other's register
+    /// (CR 101.4c).
+    ChoicesSwapped,
+    /// The round a seat's pick raises starts at that seat, not the active
+    /// one (CR 101.4d).
+    RaisedChoiceAfterPicker,
+    /// The mulligan bottoms are asked from the seat after the starting seat
+    /// (CR 101.4e).
+    StartChoiceAskedLate,
+    /// A permanent's layer-0 controller is its owner (CR 110.2b).
+    ControllerSeedsFromOwner,
+    /// A resolved effect's record is not applied: only the printed
+    /// characteristics and statics are read (CR 110.3, 112.3).
+    EffectsNotApplied,
+    /// A resolving permanent spell goes to its owner's graveyard (CR 110.4,
+    /// 110.4b, 608.3).
+    PermanentSpellLost,
+    /// The view does not see a tapped status (CR 110.5).
+    TappedStatusUnseen,
+    /// A token copy takes its original's tapped status (CR 110.5a).
+    CopyKeepsStatus,
+    /// A resolving permanent spell enters tapped (CR 110.5b).
+    EntersTapped,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::ArtifactSpellDies, "artifact-spell-to-graveyard"),
+    (M::EquipmentFalls, "illegal-equipment-to-graveyard"),
+    (M::AttachedNeedsAttachKind, "attached-needs-attach-kind"),
+    (M::NoncreatureArtifactHasSize, "noncreature-artifact-has-size"),
+    (M::VehicleSizeZero, "vehicle-size-zero"),
+    (M::PutTransformedIgnoresLayout, "put-transformed-any-layout"),
+    (M::SpellBackFaceLeavesItsZone, "spell-back-face-leaves-its-zone"),
+    (M::MdfcBackLandEntersFront, "modal-land-enters-front"),
+    (M::TransformedSpellEntersFront, "transformed-spell-enters-front"),
+    (M::TransformedShowsFrontFace, "transformed-shows-front-face"),
+    (M::BackFaceReadsFront, "back-face-reads-front"),
+    (M::FaceDownDfcShowsFace, "face-down-dfc-shows-face"),
+    (M::FaceDownTurns, "face-down-transforms"),
+    (M::CantYieldsToRequirement, "cant-yields-to-requirement"),
+    (M::DepartedSeatActs, "departed-seat-acts"),
+    (M::ApnapOneSeat, "apnap-one-seat"),
+    (M::EarlierPicksHidden, "earlier-picks-hidden"),
+    (M::ChoicesSwapped, "choices-swapped"),
+    (M::RaisedChoiceAfterPicker, "raised-choice-after-picker"),
+    (M::StartChoiceAskedLate, "start-choice-asked-late"),
+    (M::ControllerSeedsFromOwner, "controller-seeds-from-owner"),
+    (M::EffectsNotApplied, "effects-not-applied"),
+    (M::PermanentSpellLost, "permanent-spell-lost"),
+    (M::TappedStatusUnseen, "tapped-status-unseen"),
+    (M::CopyKeepsStatus, "copy-keeps-status"),
+    (M::EntersTapped, "permanent-enters-tapped"),
+];
+
+/// The rule-wide engine points, each with the CR ids whose scenarios must
+/// fail on it (a replaced fixture's rows, kept).
+pub const ALL: &[(M, &[&str])] = &[
+    (M::ArtifactSpellDies, &["301.2"]),
+    (M::NoncreatureArtifactHasSize, &["301.7a"]),
+    (M::PutTransformedIgnoresLayout, &["712.11a"]),
+    (M::MdfcBackLandEntersFront, &["712.9"]),
+    (M::TransformedSpellEntersFront, &["712.8a"]),
+    (M::TransformedShowsFrontFace, &["712.6d"]),
+    (M::BackFaceReadsFront, &["712.6"]),
+    (M::FaceDownDfcShowsFace, &["712.12"]),
+    (M::FaceDownTurns, &["712.12a"]),
+    (M::ApnapOneSeat, &["101.4a"]),
+    (M::ChoicesSwapped, &["101.4c"]),
+    (M::StartChoiceAskedLate, &["101.4e"]),
+    (M::ControllerSeedsFromOwner, &["110.2b"]),
+    (M::PermanentSpellLost, &["608.3", "110.4b", "110.4"]),
+    (M::CopyKeepsStatus, &["110.5a"]),
+    (M::EntersTapped, &["110.5b"]),
+];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // 301.5c has two halves; this one is the Equipment on a non-creature.
+    (
+        M::EquipmentFalls,
+        &["301.5", "301.5c"],
+        &["equipment-cannot-stay-on-a-non-creature"],
+    ),
+    // Scoped: the other citers' sources are Auras.
+    (
+        M::AttachedNeedsAttachKind,
+        &["301.5f"],
+        &["a-static-attached-to-follows-a-non-equipment"],
+    ),
+    (
+        M::VehicleSizeZero,
+        &["301.7b"],
+        &[
+            "a-crewed-vehicle-has-its-printed-size",
+            "a-crewed-vehicle-with-a-counted-power-keeps-its-printed-toughness",
+        ],
+    ),
+    // Scoped: the other citers start on the stack, where the graveyard is
+    // right.
+    (
+        M::SpellBackFaceLeavesItsZone,
+        &["712.11b"],
+        &["a-double-faced-card-with-a-spell-back-face-stays-when-put-transformed"],
+    ),
+    // Scoped: every other citer of 101.2 cites another id too, proved by
+    // rows of its own (the fixture's row, kept).
+    (
+        M::CantYieldsToRequirement,
+        &["101.2"],
+        &["a-cant-beats-a-requirement"],
+    ),
+    // Scoped: the venture citer sends no departed seat an action.
+    (
+        M::DepartedSeatActs,
+        &["101.3"],
+        &["a-departed-seat-draws-nothing-and-gets-no-counters-or-mana"],
+    ),
+    // Scoped: a sibling scenario of the id fails on these for a reason of
+    // its own (the lane 8 fixtures' rows, kept).
+    (
+        M::EarlierPicksHidden,
+        &["101.4b"],
+        &[
+            "each-seat-sees-the-earlier-seats-picks",
+            "the-picks-of-a-hidden-choice-stay-face-down",
+        ],
+    ),
+    (
+        M::RaisedChoiceAfterPicker,
+        &["101.4d"],
+        &["a-choice-that-asks-an-earlier-seat-restarts-the-round"],
+    ),
+    (
+        M::EffectsNotApplied,
+        &["110.3", "112.3"],
+        &[
+            "a-nontoken-permanents-characteristics-are-printed-then-modified",
+            "a-noncopy-spell-reads-its-printed-characteristics-as-modified",
+        ],
+    ),
+    // Scoped: the other citer's facts read the store, not the view.
+    (
+        M::TappedStatusUnseen,
+        &["110.5"],
+        &["a-counted-pump-counts-untapped-permanents"],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::ArtifactSpellDies, "gx-core::control::resolve"),
+    // The illegal-attachment bit the 704.5n check reads, and the attach
+    // legality that `gx-core::exec`'s attach op shares (the replaced
+    // fixture's two homes).
+    (M::EquipmentFalls, "gx-view::sba_cand::attach"),
+    (M::EquipmentFalls, "gx-core::exec"),
+    // The walk's reading of the compile's attached-to atom.
+    (M::AttachedNeedsAttachKind, "gx-view::chars"),
+    (M::AttachedNeedsAttachKind, "gx-compile::filter"),
+    (M::NoncreatureArtifactHasSize, "gx-view::chars"),
+    (M::VehicleSizeZero, "gx-view::chars"),
+    (M::PutTransformedIgnoresLayout, "gx-core::exec"),
+    (M::SpellBackFaceLeavesItsZone, "gx-core::exec"),
+    (M::MdfcBackLandEntersFront, "gx-core::control::land"),
+    (M::TransformedSpellEntersFront, "gx-core::control::resolve"),
+    (M::TransformedShowsFrontFace, "gx-view::chars"),
+    (M::BackFaceReadsFront, "gx-view::chars"),
+    (M::FaceDownDfcShowsFace, "gx-view::chars"),
+    (M::FaceDownTurns, "gx-core::exec"),
+    (M::CantYieldsToRequirement, "gx-core::control::combat"),
+    (M::DepartedSeatActs, "gx-core::exec"),
+    (M::ApnapOneSeat, "gx-core::exec"),
+    (M::EarlierPicksHidden, "gx-view::seat_view"),
+    (M::ChoicesSwapped, "gx-core::exec"),
+    (M::RaisedChoiceAfterPicker, "gx-core::exec"),
+    (M::StartChoiceAskedLate, "gx-core::control::game"),
+    (M::ControllerSeedsFromOwner, "gx-view::chars"),
+    (M::EffectsNotApplied, "gx-view::chars"),
+    (M::PermanentSpellLost, "gx-core::control::resolve"),
+    // `status_bits`, which the `chars` seed and patch read.
+    (M::TappedStatusUnseen, "gx-view::emblem"),
+    (M::CopyKeepsStatus, "gx-core::exec"),
+    (M::EntersTapped, "gx-core::control::resolve"),
+];

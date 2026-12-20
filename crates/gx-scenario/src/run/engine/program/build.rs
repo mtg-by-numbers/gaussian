@@ -54,7 +54,6 @@ impl ScenarioProgram {
         };
         let ctx = mutant::FaceCtx {
             has_pt: d.pt.is_some(),
-            is_vehicle: d.statics.subtypes.iter().any(|s| s == "Vehicle"),
             cost_colours,
             unmasked_colours: d.face.colours | cost_colours,
         };

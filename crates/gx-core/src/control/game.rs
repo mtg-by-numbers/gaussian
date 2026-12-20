@@ -322,7 +322,10 @@ fn bottoms<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let n = cx.seats();
     let live = cx.live_mask();
-    let start = cx.read(at + START, 1) as usize;
+    // Engine point (CR 101.4e): wrong, the bottoms are asked from the seat
+    // after the starting seat.
+    let start = cx.read(at + START, 1) as usize
+        + usize::from(gx_state::mutant::on("start-choice-asked-late"));
     for k in 0..n {
         let s = (start + k) % n;
         let owed = cx.read(at + BOTTOMS + s, 1) as u8;

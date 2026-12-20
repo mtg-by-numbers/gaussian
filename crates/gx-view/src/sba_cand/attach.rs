@@ -25,10 +25,16 @@ const LAND: u16 = 1 << 8;
 
 /// The bit an illegal attachment of kind `kind` sets: an Aura goes to the
 /// graveyard (704.5m); Equipment and Fortifications become unattached
-/// (704.5n); anything else attached becomes unattached (704.5p).
-const fn illegal(kind: u8) -> u32 {
+/// (704.5n); anything else attached becomes unattached (704.5p). Engine
+/// point `illegal-equipment-to-graveyard` (CR 301.5): wrong, an Equipment
+/// goes to the graveyard as an illegal Aura does.
+#[inline(always)]
+fn illegal(kind: u8) -> u32 {
     match kind {
         attach::AURA => 1 << obj::AURA,
+        attach::EQUIPMENT if gx_state::mutant::on("illegal-equipment-to-graveyard") => {
+            1 << obj::AURA
+        }
         attach::EQUIPMENT | attach::FORTIFICATION => 1 << obj::EQUIPMENT,
         _ => 1 << obj::UNATTACHABLE,
     }

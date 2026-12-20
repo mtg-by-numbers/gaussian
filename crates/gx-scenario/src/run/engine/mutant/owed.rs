@@ -12,15 +12,13 @@ use gx_prog::op::Opcode;
 use gx_state::event::facet;
 use gx_state::store::{self, ObjRef};
 use gx_state::zone::{self, Pos, status};
-use gx_view::ce::part::{Program, attach};
+use gx_view::ce::part::Program;
 use gx_view::chars::kw;
 
 group! {
     Owed;
     /// A cast leaves the card where it was: it never moves to the stack (CR 601.2a).
     CastLeavesNoStack,
-    /// A permanent spell that resolves goes to its owner's graveyard (CR 608.3).
-    PermanentSpellLost,
     /// The combat damage step gives no priority: the turn goes on to end of combat (CR 510.3).
     DamageStepWithoutPriority,
     /// Damage dealt by an op changes no life total, damage or counter (CR 120.3, 120.3a, 120.3c, 120.3e).
@@ -63,7 +61,6 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::DamageResultsDropped, &["120.3c"]),
     (M::CastLeavesNoStack, &["601.2a", "405.1"]),
-    (M::PermanentSpellLost, &["608.3", "110.4b", "110.4"]),
     (M::DamageStepWithoutPriority, &["510.3"]),
     (M::DamageResultsDropped, &["120.3", "120.3a", "120.3c", "120.3e"]),
     (M::UnattachedLeaves, &["701.3d"]),
@@ -186,7 +183,6 @@ impl<G: Layout> Game<G> {
             (Mutation::UnattachedLeaves, Some((Opcode::Unattach, _))) => self.owed_moves(b)?,
             (
                 Mutation::CastLeavesNoStack
-                | Mutation::PermanentSpellLost
                 | Mutation::StubSpellStays,
                 None,
             ) => {
@@ -253,13 +249,6 @@ impl<G: Layout> Game<G> {
                     if old.zone == zone::hand(owner) && now.zone == stack =>
                 {
                     zone::hand(owner)
-                }
-                Mutation::PermanentSpellLost
-                    if old.zone == stack
-                        && now.zone == bf
-                        && self.prog.face(now.card, now.face).attach != attach::AURA =>
-                {
-                    zone::graveyard(owner)
                 }
                 Mutation::StubSpellStays
                     if old.zone == stack

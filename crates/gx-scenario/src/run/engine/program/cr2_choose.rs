@@ -5,17 +5,14 @@
 //! event words (`dsl::words::cr2_choose::TRIGGERS`).
 //!
 //! Under the `mutant::cr2_choose` engines the routines are read wrongly:
-//! `ApnapOneSeat` turns the every-seat operand of `CHOOSE_OBJ`'s `LOAD`
-//! into seat 0, `OptionalForced` turns `CHOOSE_MAY` into "answered yes",
+//! `OptionalForced` turns `CHOOSE_MAY` into "answered yes",
 //! `VoteSkipsStarter` drops the first seat from a `FOR_EACH_SEAT` and
-//! `ChoiceIgnored` never takes a `JUMP_IF_NOT`, `ChoicesSwapped` swaps the
-//! registers of a routine's first two `CHOOSE_OBJ`s.
+//! `ChoiceIgnored` never takes a `JUMP_IF_NOT`.
 
 use super::{Ids, Row, ScenarioProgram, TriggerWord};
 use crate::dsl::Def;
 use crate::run::engine::Mutation;
 use crate::run::engine::mutant::cr2_choose::M;
-use gx_core::control::choose::ALL_SEATS;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 
@@ -33,17 +30,6 @@ fn rewrite(ops: &mut [Op], f: impl Fn(&Instr) -> Option<Instr>) {
             *op = new;
         }
     }
-}
-
-/// `LOAD rN, #255` (the every-seat operand) becomes `LOAD rN, #0`.
-fn one_seat(i: &Instr) -> Option<Instr> {
-    let [d, Arg::Imm(v), t] = i.args else {
-        return None;
-    };
-    (i.op == Opcode::Load && u32::from(v) == ALL_SEATS).then_some(Instr {
-        op: i.op,
-        args: [d, Arg::Imm(0), t],
-    })
 }
 
 /// `CHOOSE_MAY rN, seat` becomes `LOAD rN, #1`.
@@ -75,18 +61,6 @@ fn never_branch(i: &Instr) -> Option<Instr> {
     })
 }
 
-/// `CHOOSE_OBJ r0, ..` becomes `CHOOSE_OBJ r1, ..` and the reverse: the
-/// first pick lands where the second belongs.
-fn swap_picks(i: &Instr) -> Option<Instr> {
-    let [Arg::Reg(d), f, s] = i.args else {
-        return None;
-    };
-    (i.op == Opcode::ChooseObj && d < 2).then(|| Instr {
-        op: i.op,
-        args: [Arg::Reg(1 - d), f, s],
-    })
-}
-
 /// The `choose` lane's part of def `i`'s row.
 pub(super) fn row(
     _d: &Def,
@@ -106,11 +80,9 @@ pub(super) fn link(
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     let f: fn(&Instr) -> Option<Instr> = match mutation {
-        Mutation::Cr2Choose(M::ApnapOneSeat) => one_seat,
         Mutation::Cr2Choose(M::OptionalForced) => forced,
         Mutation::Cr2Choose(M::VoteSkipsStarter) => skip_starter,
         Mutation::Cr2Choose(M::ChoiceIgnored) => never_branch,
-        Mutation::Cr2Choose(M::ChoicesSwapped) => swap_picks,
         _ => return Ok(()),
     };
     for row in &mut p.rows {

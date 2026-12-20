@@ -84,7 +84,12 @@ pub(crate) fn status_bits(slot: &Slot, zone_b: u8, types: u16) -> u64 {
             && gx_prog::filter::status::TRANSFORMED == 6
             && status::TRANSFORMED >> 1 == 1 << gx_prog::filter::status::TRANSFORMED
     );
-    let st = slot.status;
+    // Engine point (CR 110.5): wrong, the view does not see a tapped status.
+    let st = if gx_state::mutant::on("tapped-status-unseen") {
+        slot.status & !status::TAPPED
+    } else {
+        slot.status
+    };
     let mut b =
         (st & 0x3f) as u64 | ((st & COMBAT_BITS) >> 1) as u64 | ((st & status::SICK) as u64) << 4;
     let ability = zone_b == zone_bit::STACK && slot.stack_source != 0;

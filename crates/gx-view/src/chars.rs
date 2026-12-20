@@ -378,7 +378,7 @@ impl Walk<'_, '_> {
     /// Applies `e` to its members in R. More than 63 started multi-part
     /// effects is a capacity stall (06 "Cost and allocation", F7).
     fn apply_entry(&mut self, e: &CeEntry, mem_buf: &mut [u32]) -> Result<(), DeriveError> {
-        let Some(mut p) = self.part_reaching(e) else {
+        let Some(mut p) = self.part_reaching(e).filter(|_| !apply::effect_dropped(e)) else {
             return Ok(());
         };
         // CR 122.1j: the hone effect is +1/+0 per counter; the build carries

@@ -37,6 +37,13 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // An Equipment put onto the battlefield attached to a land enters
+    // attached (it replaced the fixture `EquipmentAttachesAnywhere`).
+    (
+        M::EffectAttachIgnoresEnchant,
+        &["301.5e"],
+        &["an-equipment-put-onto-a-land-enters-unattached"],
+    ),
     (
         M::AuraCreatureEnchants,
         &["303.4d"],
@@ -85,4 +92,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AuraAttachesItself, "gx-core::exec::attach"),
     (M::AuraAttachesItself, "gx-view::sba_cand::attach"),
     (M::EffectAttachIgnoresEnchant, "gx-core::exec::attach"),
+    (M::EffectAttachIgnoresEnchant, "gx-core::exec"),
 ];

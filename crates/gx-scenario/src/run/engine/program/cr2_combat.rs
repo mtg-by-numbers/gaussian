@@ -437,18 +437,7 @@ fn link_cant(
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
     for (i, d) in defs.iter().enumerate() {
-        let has_must = d
-            .cr2_combat
-            .cant
-            .iter()
-            .any(|c| c.what == Restriction::MustAttack);
         for c in &d.cr2_combat.cant {
-            if c.what == Restriction::Attack
-                && mutation == Mutation::Cr2Combat(M::CantYieldsToRequirement)
-                && has_must
-            {
-                continue;
-            }
             let Some(row) = p.rows.get_mut(i) else {
                 continue;
             };

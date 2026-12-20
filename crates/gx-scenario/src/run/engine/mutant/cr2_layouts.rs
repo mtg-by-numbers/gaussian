@@ -7,7 +7,6 @@
 //! mutations is active.
 
 use super::Before;
-use crate::dsl::Action;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::op::Opcode;
@@ -33,8 +32,6 @@ group! {
     AdventureStackWhole,
     /// An Adventurer card shows the Adventure's power outside the stack (CR 716.4).
     AdventureShown,
-    /// A face-down double-faced permanent transforms (CR 712.12a).
-    FaceDownTurns,
     /// A flip card's front face has no mana value to keep (CR 710.1c).
     FrontCostDropped,
     /// A flip does nothing (CR 710.1).
@@ -45,16 +42,9 @@ group! {
     /// it front face up and ignores that it has no back face or a spell
     /// back face (CR 712.11a, 712.11b, 701.27j, 701.28h).
     PutTransformedIgnored,
-    /// Putting a card onto the battlefield transformed or converted skips
-    /// the double-faced layout check, so a non-double-faced card with a
-    /// second face reads face 1 as a double-faced back face (CR 712.11a).
-    PutTransformedIgnoresLayout,
     /// A modal double-faced card's land back face cannot be played as a land
     /// (CR 712.9).
     MdfcBackLandUnplayable,
-    /// A modal double-faced card played as its back land enters front face up
-    /// (CR 712.9).
-    MdfcBackLandEntersFront,
     /// A Prototype card swaps its normal and prototype cast costs so each face
     /// is evaluated at the other's cost (CR 719.2, 719.3).
     PrototypeWholeCost,
@@ -137,7 +127,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AdventureWholeCost, &["716.3a"]),
     (M::AdventureStackWhole, &["716.3b"]),
     (M::AdventureShown, &["716.4"]),
-    (M::FaceDownTurns, &["712.12a"]),
     (M::FrontCostDropped, &["710.1c"]),
     (M::FlipNoop, &["710.1", "710.1b", "710.1c", "710.2", "710.4"]),
     (M::FlipsBack, &["710.4"]),
@@ -146,9 +135,7 @@ pub const ALL: &[(M, &[&str])] = &[
         M::PutTransformedIgnored,
         &["701.27j", "701.28h", "712.11a", "712.11b"],
     ),
-    (M::PutTransformedIgnoresLayout, &["712.11a"]),
     (M::MdfcBackLandUnplayable, &["712.9"]),
-    (M::MdfcBackLandEntersFront, &["712.9"]),
     (M::PrototypeWholeCost, &["719.2", "719.3"]),
     (M::PrototypeAsNormal, &["702.160"]),
     (M::PrototypeStackWhole, &["719.3a"]),
@@ -182,16 +169,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 )];
 
 impl super::hooks::Hooks for M {
-    fn decide<G: Layout>(self, g: &mut Game<G>, _a: &Action) -> Option<u32> {
-        // The face-down status is gone before any action runs.
-        if self == M::FaceDownTurns {
-            for si in 0..g.g.regions().slots.len() {
-                g.write_slot(si, |s| s.status &= !status::FACE_DOWN);
-            }
-        }
-        None
-    }
-
     fn after<G: Layout>(
         self,
         g: &mut Game<G>,
@@ -203,9 +180,6 @@ impl super::hooks::Hooks for M {
         }
         if self == M::FaceDownReplacesPrinted {
             return face_down_replaces_printed(g, b);
-        }
-        if self == M::MdfcBackLandEntersFront {
-            return reset_modal_land_face(g, b);
         }
         if self == M::PrototypeIgnoredOnBattlefield {
             return reset_prototype_on_battlefield(g, b);
@@ -231,33 +205,6 @@ impl super::hooks::Hooks for M {
         g.emit(ev).ok()?;
         Some(1)
     }
-}
-
-/// The `MdfcBackLandEntersFront` fixture: any permanent that entered the
-/// battlefield back face up without `TRANSFORMED` (played as a modal back-face
-/// land, CR 712.9) is reset to its front face.
-fn reset_modal_land_face<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
-    let bf = zone::battlefield(g.n());
-    let reset: Vec<usize> = {
-        let r = g.g.regions();
-        b.slots
-            .iter()
-            .enumerate()
-            .take(r.slots.len())
-            .filter_map(|(i, was)| {
-                let now = r.slots[i];
-                (was.zone != bf
-                    && now.zone == bf
-                    && now.face != 0
-                    && now.status & status::TRANSFORMED == 0)
-                    .then_some(i)
-            })
-            .collect()
-    };
-    for i in reset {
-        g.write_slot(i, |s| s.face = 0);
-    }
-    Ok(())
 }
 
 /// The `PrototypeIgnoredOnBattlefield` fixture: any permanent that entered the

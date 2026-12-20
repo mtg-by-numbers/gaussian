@@ -7,7 +7,7 @@ use super::hooks::Hooks;
 use crate::dsl::{Action, Arg, Verb};
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
-use gx_state::event::{EmitDerived, push_ability};
+use gx_state::event::push_ability;
 use gx_state::store::ObjRef;
 
 group! {
@@ -22,10 +22,6 @@ group! {
     /// Finishing an "any number" choice first takes the lowest legal player
     /// candidate, so the number chosen is never zero (CR 107.1c broken).
     AnyNumberNeverZero,
-    /// Continuous effects are not applied to a permanent's characteristics:
-    /// every record of one is dropped, so only the printed ones are read
-    /// (CR 110.3 broken).
-    EffectsNotApplied,
 }
 
 /// This group declares no rule-wide row: each wrong engine is scoped.
@@ -49,14 +45,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["107.1c"],
         &["any-number-may-be-a-positive-number-or-zero"],
     ),
-    (
-        M::EffectsNotApplied,
-        &["110.3", "112.3"],
-        &[
-            "a-nontoken-permanents-characteristics-are-printed-then-modified",
-            "a-noncopy-spell-reads-its-printed-characteristics-as-modified",
-        ],
-    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -64,7 +52,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PendingTriggerOwnerControls, "gx-core::control::trigger"),
     (M::ManaAbilityOwnerControls, "gx-core::control::activate"),
     (M::AnyNumberNeverZero, "gx-core::control::choose"),
-    (M::EffectsNotApplied, "gx-view::chars"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
@@ -74,7 +61,6 @@ pub(super) const fn plan(m: M) -> super::HookPlan {
         M::PendingTriggerOwnerControls => super::HookPlan::ext(false, false, false),
         M::ManaAbilityOwnerControls => super::HookPlan::ext(true, false, true),
         M::AnyNumberNeverZero => super::HookPlan::NONE,
-        M::EffectsNotApplied => super::HookPlan::ext(false, false, false),
     }
 }
 
@@ -122,7 +108,6 @@ impl Hooks for M {
     ) -> Result<(), Refusal> {
         match self {
             M::PendingTriggerOwnerControls => pending_trigger_owner_controls(g),
-            M::EffectsNotApplied => effects_not_applied(g),
             M::AnyNumberNeverZero => {}
             M::ManaAbilityOwnerControls => {
                 if let Some(pools) = saved.and_then(|s| s.downcast_ref::<Vec<[u8; 64]>>()) {
@@ -192,36 +177,6 @@ fn pending_trigger_owner_controls<G: Layout>(g: &mut Game<G>) {
     };
     for (i, owner) in fixes {
         g.write_slot(i, |s| s.set_controller(owner));
-    }
-}
-
-/// CR 110.3 broken: every continuous-effect record is freed.
-fn effects_not_applied<G: Layout>(g: &mut Game<G>) {
-    let mut dropped = false;
-    {
-        let r = g.g.regions();
-        for k in 0..r.ce.len() {
-            let free = r
-                .ce_free
-                .get(k / 32)
-                .is_some_and(|w| w & (1 << (k % 32)) != 0);
-            if !free {
-                r.ce[k] = gx_state::store::d06_layers::CeRecord::ZERO;
-                if let Some(w) = r.ce_free.get_mut(k / 32) {
-                    *w |= 1 << (k % 32);
-                }
-                dropped = true;
-            }
-        }
-    }
-    if dropped {
-        {
-            let r = g.g.regions();
-            let live = gx_state::event::verify::ce_live(r.ce, r.ce_free);
-            (r.header.ce_clock, r.header.ce_watch) = live;
-        }
-        g.d.regions().bump_ce_records();
-        g.touched(None, None, gx_state::event::facet::CE);
     }
 }
 

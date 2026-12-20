@@ -104,6 +104,13 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // An Equipment's controller follows its host's (it replaced the fixture
+    // `EquipmentFollowsHost`, the same mistake).
+    (
+        M::AttachedFollowsHostControl,
+        &["301.5d"],
+        &["an-equipment-keeps-its-controller-when-its-creature-changes-hands"],
+    ),
     (
         M::AttachedFollowsHostControl,
         &["303.4e"],
@@ -191,6 +198,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AttachedFollowsHostControl, "gx-core::control::follow"),
+    // The follow writes the host's controller into the attached object's
+    // `CONTROLLER` store column (CR 301.5d).
+    (M::AttachedFollowsHostControl, "gx-state::store"),
     (M::MultiplayerByLiveSeats, "gx-core::control::turn"),
     (
         M::RequirementNamesNextOpponent,

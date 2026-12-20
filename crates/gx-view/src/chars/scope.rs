@@ -98,7 +98,7 @@ impl Cx<'_, '_> {
         if fl.attached {
             let linked = f.resolve(e.src).is_some()
                 && f.slots.get(src).and_then(|x| f.resolve(x.attached)) == Some(o);
-            if !linked {
+            if !linked || self.attached_needs_kind(src) {
                 return false;
             }
             if fl.types_any == 0 && fl.ctl == Rel::Any && pf.is_none() {
@@ -230,6 +230,16 @@ impl Cx<'_, '_> {
             }
         }
         pf::test(f, &c, &cx)
+    }
+
+    /// Engine point `attached-needs-attach-kind` (CR 301.5f): wrong, "equipped"
+    /// or "enchanted" reaches a host only from an Aura's or Equipment's source.
+    #[inline(always)]
+    fn attached_needs_kind(&self, src: usize) -> bool {
+        gx_state::mutant::on("attached-needs-attach-kind")
+            && self.f.slots.get(src).is_some_and(|x| {
+                self.prog.face(x.card, x.face).attach == crate::ce::part::attach::NONE
+            })
     }
 }
 

@@ -77,6 +77,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["113.10c"],
         &["an-effect-removes-the-abilities-a-later-one-grants"],
     ),
+    // A grant made after a removal of every ability is lost (it replaced the
+    // fixture `RemovalBeatsGrant`, the same mistake).
+    (
+        M::LaterGrantLost,
+        &["101.2a"],
+        &["a-later-grant-survives-an-earlier-removal"],
+    ),
     (
         M::EmblemToNextSeat,
         &["114.2"],

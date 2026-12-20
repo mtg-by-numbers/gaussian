@@ -69,7 +69,18 @@ pub(super) fn may_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     cache: &mut UnlessCache,
 ) -> bool {
     let _ = seat;
-    !has(cx, u, ch_flag::CANT_ATTACK) && !unless_restricts(cx, u, ch_flag::CANT_ATTACK, cache)
+    !(has(cx, u, ch_flag::CANT_ATTACK) && !requirement_wins(cx, u))
+        && !unless_restricts(cx, u, ch_flag::CANT_ATTACK, cache)
+}
+
+/// Engine point (CR 101.2): wrong, a creature that must attack may attack
+/// though it can't, the requirement beating the restriction.
+#[inline(always)]
+fn requirement_wins<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    gx_state::mutant::on("cant-yields-to-requirement") && has(cx, u, ch_flag::MUST_ATTACK)
 }
 
 /// Whether creature `u`, which `seat` controls, may block (CR 509.1): not with

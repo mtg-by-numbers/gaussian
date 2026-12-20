@@ -28,9 +28,6 @@ group! {
     MustAttackDropped,
     /// "Attacks each combat if able" reads as "can't attack" (CR 508.1d, 508.1c).
     MustAttackAsCant,
-    /// "Can't attack" yields to "must attack": when a creature has both, the
-    /// restriction is dropped so the requirement wins (CR 101.2).
-    CantYieldsToRequirement,
     /// A goad requires the creature to attack but not to avoid its goader
     /// (CR 701.15b).
     GoadAvoidsNoOne,
@@ -113,11 +110,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-goaded-creature-attacks-each-combat-and-avoids-its-goader",
             "a-goaded-creature-may-attack-its-goader-when-none-else-is-left",
         ],
-    ),
-    (
-        M::CantYieldsToRequirement,
-        &["101.2"],
-        &["a-cant-beats-a-requirement"],
     ),
     // The three "can't ... unless" wrong engines claim only the scenarios
     // written for them: other scenarios cite 508.1c and 509.1b for plain

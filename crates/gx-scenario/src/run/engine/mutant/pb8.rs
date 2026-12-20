@@ -1,71 +1,44 @@
-//! `gx-scenario::run::engine::mutant::pb8`: the wrong engines of the partial
-//! burndown lane 8 (CR 101.4b, 101.4d). Each breaks one half of an APNAP
-//! round's information: what a later seat knows about the earlier picks, and
-//! where a choice a seat's pick raises is posed.
+//! `gx-scenario::run::engine::mutant::pb8`: the wrong engine of the partial
+//! burndown lane 8 (CR 101.4d): where a choice a seat's pick raises is posed.
+//! The lane's other wrong engine, `EarlierPicksHidden` (CR 101.4b), is an
+//! engine point now (`cr_101_712_points`); its kills are tested here still.
 //!
-//! - `EarlierPicksHidden` keeps no record of the picks a round has made: the
-//!   pick set of the open APNAP `Choose` frame is cleared after every action,
-//!   so no later seat sees the choices the earlier seats made (101.4b
-//!   broken). The real engine keeps them in the frame's pick set, the record
-//!   `choose::deliver_all` reads, and `gx_view::seat_view::round_picks` shows
-//!   them to the deciding seat, a hidden pick as a card (101.4a).
 //! - `NoApnapRestart` reads a routine's `LOAD rX, #255` (`ALL_SEATS`, every
 //!   live seat from the active one) as the seat the walk is at, `r0`: the
 //!   choice a seat's pick raises is posed after that seat instead of
 //!   restarting APNAP from the active seat (101.4d broken).
 
-use core::mem::offset_of;
-
 use super::hooks::Hooks;
-use crate::run::Refusal;
-use crate::run::engine::{Game, Layout};
-use gx_state::event::emit::{CHOOSE_KIND, frame};
-use gx_state::store::d04_control_stack::FrameChoose;
 
 group! {
     Pb8;
-    /// An APNAP round keeps no record of its picks: a later seat is shown
-    /// none of the choices the earlier seats made (CR 101.4b broken).
-    EarlierPicksHidden,
     /// A choice a seat's pick raises is posed after that seat, not from the
     /// active seat as a restarted round (CR 101.4d broken).
     NoApnapRestart,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
-/// fail on it. None: each one breaks a word this lane added or a frame byte
-/// the round writes, so the rows are in `SCOPED`.
+/// fail on it. None: it breaks a word this lane added, so the row is in
+/// `SCOPED`.
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
-/// must kill. Scoped because `EarlierPicksHidden` clears the pick set of
-/// every APNAP round, and `NoApnapRestart` rewrites every routine that names
-/// `ALL_SEATS`: a sibling scenario of the same id would fail on it for a
-/// reason of its own.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (
-        M::EarlierPicksHidden,
-        &["101.4b"],
-        &[
-            "each-seat-sees-the-earlier-seats-picks",
-            "the-picks-of-a-hidden-choice-stay-face-down",
-        ],
-    ),
-    (
-        M::NoApnapRestart,
-        &["101.4d"],
-        &["a-choice-that-asks-an-earlier-seat-restarts-the-round"],
-    ),
-];
+/// must kill. Scoped because `NoApnapRestart` rewrites every routine that
+/// names `ALL_SEATS`: a sibling scenario of the same id would fail on it for
+/// a reason of its own.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::NoApnapRestart,
+    &["101.4d"],
+    &["a-choice-that-asks-an-earlier-seat-restarts-the-round"],
+)];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::EarlierPicksHidden, "gx-view::seat_view"),
     (M::NoApnapRestart, "gx-core::control::choose"),
 ];
 
-/// The snapshot and hook plan of one of this group's wrong engines: the
-/// `after` hook and the `text` hook, no slot or life snapshot.
+/// The snapshot and hook plan of this group's wrong engine: the `text`
+/// hook, no slot or life snapshot.
 pub(super) const fn plan(_m: M) -> super::HookPlan {
     super::HookPlan::ext(false, false, false)
 }
@@ -75,44 +48,6 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
 const ALL_SEATS: &str = ", #255";
 
 impl Hooks for M {
-    /// `EarlierPicksHidden`: the open APNAP round's pick set is emptied
-    /// after every decision, so a later seat is shown no earlier pick
-    /// (CR 101.4b broken).
-    fn after<G: Layout>(
-        self,
-        g: &mut Game<G>,
-        b: &super::Before,
-        _saved: Option<&dyn std::any::Any>,
-    ) -> Result<(), Refusal> {
-        if self != M::EarlierPicksHidden || !b.decided {
-            return Ok(());
-        }
-        let r = g.g.regions();
-        let at = usize::from(r.control.top);
-        let used = usize::from(r.control.used).min(r.frames.len());
-        let Some(&[kind, _, s0, s1, _, _, _, _]) = r.frames.get(at..at + frame::HEADER) else {
-            return Ok(());
-        };
-        let size = usize::from(u16::from_le_bytes([s0, s1]));
-        if kind != CHOOSE_KIND || size <= FrameChoose::SIZE || at + size > used {
-            return Ok(());
-        }
-        let Some(&ck) = r.frames.get(at + offset_of!(FrameChoose, ckind)) else {
-            return Ok(());
-        };
-        if ck & gx_view::seat_view::APNAP == 0 {
-            return Ok(());
-        }
-        // The pick set only: a framed kind's candidate set follows it, and a
-        // round with no candidates would answer nothing.
-        let picks = r.slots.len().div_ceil(8).next_multiple_of(8);
-        let end = (at + FrameChoose::SIZE + picks).min(at + size);
-        for x in &mut r.frames[at + FrameChoose::SIZE..end] {
-            *x = 0;
-        }
-        Ok(())
-    }
-
     /// `NoApnapRestart`: a routine that asks every live seat from the active
     /// seat asks the seat the walk is at instead (CR 101.4d broken).
     fn text(self, t: &str) -> Option<String> {

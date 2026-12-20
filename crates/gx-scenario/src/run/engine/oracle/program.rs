@@ -41,13 +41,9 @@ impl OracleBook {
                     || f.power != 0
                     || f.toughness != 0,
             );
-        let is_vehicle = self
-            .vehicle_subtype
-            .is_some_and(|v| self.book.subtypes(card, face).contains(&v));
         let cost_colours = cost.map_or(0, program::face::pips_colours);
         FaceCtx {
             has_pt,
-            is_vehicle,
             cost_colours,
             unmasked_colours: f.colours | cost_colours,
         }
@@ -322,17 +318,8 @@ impl Program for OracleBook {
         Some(p)
     }
 
-    /// `PutTransformedIgnoresLayout` (CR 712.11a): a card that is not
-    /// double-faced reads as one, so a put-transformed instruction turns it.
     fn layout(&self, card: u16) -> u8 {
-        use gx_view::ce::part::layout;
-        let l = self.book.layout(card);
-        let wrong = Mutation::Cr2Layouts(mutant::cr2_layouts::M::PutTransformedIgnoresLayout);
-        if self.mutation == wrong && l != layout::TRANSFORMING && l != layout::MODAL {
-            layout::TRANSFORMING
-        } else {
-            l
-        }
+        self.book.layout(card)
     }
 
     fn has_turn_rules(&self) -> bool {
