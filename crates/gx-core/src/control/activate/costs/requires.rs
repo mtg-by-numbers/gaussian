@@ -626,9 +626,10 @@ fn more<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// The most uses this turn a `spell_legs::MAX_PER_TURN` leg allows (CR
 /// 602.5b): `l.n`, or with [`spell_legs::MAX_PER_COUNT`] the number of `seat`'s
-/// phased-in permanents passing the filter as the ability is begun, at most
-/// [`spell_legs::MAX_PER_TURN_N`] (the uses the marks keep). Engine point:
-/// the count is not read, and that most is allowed.
+/// phased-in permanents passing the filter as the ability is begun, uncapped
+/// (the uses are a tally, `loyalty::tally`). Engine points: the count is not
+/// read, and [`spell_legs::MAX_PER_TURN_N`] is allowed; the count is capped at
+/// that many uses.
 pub(super) fn max_uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -649,5 +650,10 @@ pub(super) fn max_uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         n: 0,
         ..*l
     };
-    count(cx, seat, slot, &base).min(spell_legs::MAX_PER_TURN_N)
+    let n = count(cx, seat, slot, &base);
+    // Wrong engine (CR 602.5b): uses past the eighth `ACT_COUNT` mark are refused.
+    if gx_state::mutant::on("act-count-uses-capped") {
+        return n.min(spell_legs::MAX_PER_TURN_N);
+    }
+    n
 }
