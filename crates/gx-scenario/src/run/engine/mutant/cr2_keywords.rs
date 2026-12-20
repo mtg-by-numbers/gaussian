@@ -164,8 +164,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ClashControllerFirst, &["701.30c"]),
     (M::ClashMovesEarly, &["701.30c"]),
     (M::ClashWinsTies, &["701.30d"]),
-    (M::ClashEveryone, &["701.30b"]),
-    (M::ClashOpponentNotChosen, &["701.30b"]),
     (M::ClashWinIgnored, &["701.30d"]),
     (M::ProliferateOnlyOneKind, &["701.34"]),
     (M::ProliferateUnchosenToo, &["701.34", "701.34a"]),
@@ -182,6 +180,18 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    // The hooks rewrite only the hand-written clash routine; a real clash
+    // card's routine is compiled (`cr_compile_keyword_act` `ClashEveryPlayer`).
+    (
+        M::ClashEveryone,
+        &["701.30b"],
+        &["a-clash-is-with-one-opponent-the-caster-chooses"],
+    ),
+    (
+        M::ClashOpponentNotChosen,
+        &["701.30b"],
+        &["a-clash-is-with-one-opponent-the-caster-chooses"],
+    ),
     // The hook drops a DSL program's hand abilities only, not a real card's.
     (
         M::CyclingHandIgnored,
