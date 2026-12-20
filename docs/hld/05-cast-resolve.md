@@ -1664,9 +1664,12 @@ stored as a counted run in the targets pool and read at resolution by a set op:
    115.3). Every pick has the word's spec, so the later picks can all be answered while
    the displaced ones are no more than the legal targets no pick holds; only a change
    from a target no longer legal lowers that margin. Such a pick may change only while
-   the margin is above 0, else it is kept as it is, unasked (`cast::run::must_keep`). A
-   copy's places need no such test: a copy whose word has fewer legal targets than
-   places takes no new targets (`modes::feasible_copy`), which keeps the same margin.
+   the margin is above 0, else it is kept as it is, unasked (`cast::run::must_keep`).
+   A copy's places of one word whose specs are the same (#6506) take the same rule
+   (`cast::resolving::place_must_keep`), and such a word needs no legal target for each
+   place to open the copy's new targets (`joint::copy_words`): a place whose target is
+   gone may still take a spare legal one (CR 707.10c, 115.7). A word whose places differ
+   (a later place reads an earlier target) keeps the joint lookahead and the old test.
 
 Slices: PR 1 this note; PR 2 the `ObjSet::RunWord` variant, the `RUN_WORD s, index`
 op (reads the X entries of the run from `index`, drops a pick that is gone; `gx-core`

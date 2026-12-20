@@ -1,0 +1,76 @@
+# Two seats. p1 casts a real sorcery (Oracle id 89457fa8-b0e2-4277-b6a9-c6601c59b46d) that
+# destroys six target creatures, one word "target" with six places, at all six creatures. The
+# first is then put into the graveyard, and p1 copies the sorcery with a real instant (Oracle id
+# a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca) that lets the copy take new targets (#6506). The copy's
+# first place holds the gone creature, which it may keep (CR 707.10c). It may not change: every
+# creature left is held by a later place, so taking one starts a chain of places that must
+# change (one object is named once for its word, CR 115.3), and the last of that chain would
+# have nothing to take (CR 601.2c). So the first place is kept unasked. The other five may still
+# trade creatures: each takes the next one's and the sixth moves to the second's. The copy
+# destroys the five creatures left.
+scenario a-real-copys-place-keeps-a-gone-target-no-later-place-could-replace
+cites 707.10c
+source cr-rule 707.10c
+seats 2
+format duel
+tag copy cast target choose oracle
+def "Six Fates" oracle 89457fa8-b0e2-4277-b6a9-c6601c59b46d
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Six Fates" as @fates
+card p1 hand "Echo Charm" as @echo
+card p2 battlefield "Plain Cub" as @c1
+card p2 battlefield "Plain Cub" as @c2
+card p2 battlefield "Plain Cub" as @c3
+card p2 battlefield "Plain Cub" as @c4
+card p2 battlefield "Plain Cub" as @c5
+card p2 battlefield "Plain Cub" as @c6
+mana p1 {4}{B}{B}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fates target @c1 target @c2 target @c3 target @c4 target @c5 target @c6
+p1 op MOVE @c1 graveyard
+p1 cast @echo target @fates
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 graveyard
+decision p1 choose
+not-offered choose done
+offered target @c2
+offered target @c3
+
+[actions]
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+
+[expect]
+decision p1 choose
+offered target @c2
+not-offered choose done
+
+[actions]
+p1 choose target @c2
+
+[expect]
+decision p1 priority main1
+zone @echo graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @c2 graveyard
+zone @c4 graveyard
+zone @c6 graveyard
+zone @fates stack

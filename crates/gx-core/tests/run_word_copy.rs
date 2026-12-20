@@ -76,8 +76,8 @@ struct Book {
     targets: &'static [Target],
     /// "Any number" (no X, no count bit) rather than "X target".
     any: bool,
-    /// "Two target creatures": two places of one word, no run word.
-    places: bool,
+    /// "N target creatures": N places of one word, no run word (0: a run word).
+    places: usize,
     /// The places are mode 0 of "choose one" (the other mode targets nothing).
     modal: bool,
 }
@@ -100,14 +100,14 @@ impl Book {
             copy_n,
             targets: Box::leak(Box::new([creature()])),
             any,
-            places: false,
+            places: 0,
             modal: false,
         }
     }
-    fn places(modal: bool) -> Self {
+    fn places(modal: bool, n: usize) -> Self {
         Self {
-            targets: Box::leak(Box::new([creature(), creature()])),
-            places: true,
+            targets: Box::leak(vec![creature(); n].into_boxed_slice()),
+            places: n,
             modal,
             ..Self::new(true)
         }
@@ -115,7 +115,7 @@ impl Book {
     fn spell(&self) -> Spell<'_> {
         Spell {
             cost: [0, 0, 2, 0, 0, 0, 0, 0],
-            x: u8::from(!self.any && !self.places),
+            x: u8::from(!self.any && self.places == 0),
             targets: self.targets,
             timing: Timing::Instant,
             ops: &self.ops[..self.n],
@@ -169,14 +169,18 @@ impl Program for Book {
         }
     }
     /// The word's own place is "up to": never decided (the lowering's `UpTo(_, 0)`).
-    /// Mode 0 holds both places; mode 1 none.
+    /// Mode 0 holds every place; mode 1 none.
     fn mode_targets(&self, r: u16) -> &[u8] {
-        if r == ROUTINE && self.modal { &[0, 2, 2] } else { &[] }
+        match (r == ROUTINE && self.modal, self.places) {
+            (true, 2) => &[0, 2, 2],
+            (true, 3) => &[0, 3, 3],
+            _ => &[],
+        }
     }
-    /// "Two target creatures": the second place continues the first's word.
+    /// "N target creatures": each place past the first continues the first's word.
     fn up_to_targets(&self, r: u16) -> u16 {
         match (r == ROUTINE, self.places) {
-            (true, true) => 1 << (8 + 1),
+            (true, n @ 1..) => (1..n).fold(0, |m, k| m | 1 << (8 + k)),
             (on, _) => u16::from(on),
         }
     }
@@ -185,7 +189,7 @@ impl Program for Book {
     }
     /// The word's place is entry 0; its picks start at entry 1.
     fn run_word(&self, r: u16) -> u8 {
-        if r == ROUTINE && !self.places { 2 } else { 0 }
+        if r == ROUTINE && self.places == 0 { 2 } else { 0 }
     }
     fn has_run_words(&self) -> bool {
         true
@@ -614,19 +618,9 @@ fn a_copys_place_never_takes_a_target_a_later_place_cannot_replace() {
 /// [`a_copys_place_never_takes_a_target_a_later_place_cannot_replace`] for "two target
 /// creatures", alone or as mode 0 of "choose one", with or without a third creature.
 fn copy_of_places(modal: bool, spare: bool) {
-    let mut w = World::new(Book::places(modal));
+    let mut w = World::new(Book::places(modal, 2));
     let b = w.bears(2 + u32::from(spare));
-    let (d, i) = w.priority(40, SPELL);
-    let mut t = w.next(&d, i);
-    if modal {
-        assert_eq!(t.kind, DecisionKind::Choose, "the mode");
-        t = w.next(&t, 0);
-    }
-    for &s in &b[..2] {
-        let i = w.pick(&t, s);
-        t = w.next(&t, i);
-    }
-    assert_eq!(t.kind, DecisionKind::Priority);
+    let t = cast_places(&mut w, modal, &b[..2]);
     let run = w.top_run();
     w.destroy(b[0]);
     let d = copy_it(&mut w, &t);
@@ -635,5 +629,68 @@ fn copy_of_places(modal: bool, spare: bool) {
         assert_eq!((asked, slots(&w.top_run())), (2, vec![b[1], b[2]]), "{modal}");
     } else {
         assert_eq!((asked, w.top_run()), (0, run), "{modal}");
+    }
+}
+
+/// Casts "N target creatures", alone or as mode 0 of "choose one", at `picks`; the
+/// priority that follows.
+fn cast_places(w: &mut World, modal: bool, picks: &[u16]) -> Decision {
+    let (d, i) = w.priority(40, SPELL);
+    let mut t = w.next(&d, i);
+    if modal {
+        assert_eq!(t.kind, DecisionKind::Choose, "the mode");
+        t = w.next(&t, 0);
+    }
+    for &s in picks {
+        let i = w.pick(&t, s);
+        t = w.next(&t, i);
+    }
+    assert_eq!(t.kind, DecisionKind::Priority);
+    t
+}
+
+/// CR 707.10c, 115.7 (#6506): "two target creatures" at two creatures, both gone, and a
+/// third on the battlefield. The copy is asked: its first place may take the third
+/// creature or keep its gone target. Once the first takes it, the second has nothing else
+/// and is kept unasked; once the first is kept, the second may take it.
+#[test]
+fn a_copys_place_whose_target_is_gone_may_take_a_spare_creature() {
+    for (modal, first) in [(false, true), (true, true), (false, false), (true, false)] {
+        let mut w = World::new(Book::places(modal, 2));
+        let b = w.bears(3);
+        let p = cast_places(&mut w, modal, &b[..2]);
+        let run = w.top_run();
+        w.destroy(b[0]);
+        w.destroy(b[1]);
+        let d = copy_it(&mut w, &p);
+        assert_eq!(d.kind, DecisionKind::Choose, "the copy is asked ({modal})");
+        assert!(w.has_done(&d), "the first place may keep its gone target");
+        let asked = walk(&mut w, d, |k| (first == (k == 0)).then_some(b[2]));
+        let now = w.top_run();
+        if first {
+            assert_eq!((asked, slots(&now)[0], now[1]), (1, b[2], run[1]), "{modal}");
+        } else {
+            assert_eq!((asked, now[0], slots(&now)[1]), (2, run[0], b[2]), "{modal}");
+        }
+    }
+}
+
+/// CR 707.10c, 115.3, 601.2c (#6506): "three target creatures" at three creatures, the
+/// first gone and none spare. Were the first place to take the second's creature, the
+/// second would take the third's and the third would have nothing left. So the first may
+/// only keep its gone target and is not asked; the second and third may still trade.
+#[test]
+fn a_copys_place_with_a_gone_target_is_kept_when_no_creature_is_spare() {
+    for modal in [false, true] {
+        let mut w = World::new(Book::places(modal, 3));
+        let b = w.bears(3);
+        let p = cast_places(&mut w, modal, &b);
+        w.destroy(b[0]);
+        let d = copy_it(&mut w, &p);
+        assert_eq!(d.kind, DecisionKind::Choose, "the copy is asked ({modal})");
+        assert!(!w.has_done(&d), "the first place is kept unasked");
+        let asked = walk(&mut w, d, |k| [b[2], b[1]].get(k).copied());
+        let want = vec![b[0], b[2], b[1]];
+        assert_eq!((asked, slots(&w.top_run())), (2, want), "{modal}");
     }
 }

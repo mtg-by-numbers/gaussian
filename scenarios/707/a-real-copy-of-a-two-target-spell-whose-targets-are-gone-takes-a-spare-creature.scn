@@ -1,0 +1,62 @@
+# Two seats. p1 casts a real instant (Oracle id 787b494b-731b-4e99-8e46-157bc86f6eea) that
+# pumps two target creatures, one word "target" with two places, at the first and second of
+# three creatures. Both are then put into the graveyard, and p1 copies the instant with a real
+# instant (Oracle id a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca) that lets the copy take new targets
+# (#6506, the issue's case with real cards). The word now has one legal target for two places,
+# but the copy may leave any target as it is (CR 707.10c), so it is still asked: its first
+# place may keep its gone creature or take the third (CR 115.7). It takes the third. The second
+# place may not take the third too (one object is named once for its word, CR 115.3) and has
+# nothing else to choose, so it keeps its gone creature unasked. The copy pumps the third
+# creature alone. (This word's second place reads the first's target; a word of more places
+# than a target filter can read is the six-target scenarios' case.)
+scenario a-real-copy-of-a-two-target-spell-whose-targets-are-gone-takes-a-spare-creature
+cites 707.10c
+source cr-rule 707.10c
+seats 2
+format duel
+tag copy cast target choose oracle
+def "Twin Vigor" oracle 787b494b-731b-4e99-8e46-157bc86f6eea
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Twin Vigor" as @vigor
+card p1 hand "Echo Charm" as @echo
+card p2 battlefield "Plain Cub" as @c1
+card p2 battlefield "Plain Cub" as @c2
+card p2 battlefield "Plain Cub" as @c3
+mana p1 {1}{G}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @vigor target @c1 target @c2
+p1 op MOVE @c1 graveyard
+p1 op MOVE @c2 graveyard
+p1 cast @echo target @vigor
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 graveyard
+zone @c2 graveyard
+decision p1 choose
+offered target @c3
+offered choose done
+
+[actions]
+p1 choose target @c3
+
+[expect]
+decision p1 priority main1
+zone @echo graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+power @c3 4
+zone @vigor stack
