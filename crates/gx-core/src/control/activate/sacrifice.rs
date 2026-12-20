@@ -533,15 +533,26 @@ fn free_slot_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 /// itself and those whose cost the seat decides (a discard, a tap of other
 /// permanents, a mana cost; CR 601.2g). When they pay, no life is needed: the
 /// payer pays none and leaves the choice to the seat (CR 605.3a: a mana ability
-/// is activated when its player chooses). Walked once, on the first ready life
-/// source; the sacrifice step asks the same of `lazy_base`, life included.
+/// is activated when its player chooses). For a life source it is walked once,
+/// on the first ready one; for a sacrifice it is `base` (`lazy_base`), life
+/// included, since rule 3 takes life before a permanent.
 fn rest_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    alone: &mut Option<bool>,
+    (alone, base): (&mut Option<bool>, &mut Option<Supply>),
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, bar): (u8, Bar),
+    (seat, bar, life_only): (u8, Bar, bool),
     all: &[u32; 2 * super::SLOT_WORDS],
     (total, admit): (&crate::cost::WidePips, u128),
 ) -> Result<bool, StepError> {
+    if gx_state::mutant::on("autopay-takes-needless-source") {
+        return Ok(false);
+    }
+    if !life_only {
+        return Ok(mana::pays(
+            lazy_base(base, cx, seat, bar, all)?,
+            total,
+            admit,
+        ));
+    }
     if let Some(p) = *alone {
         return Ok(p);
     }
@@ -608,15 +619,9 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             {
                 continue;
             }
-            // The rest pays without any source of this kind: take none
-            // (#6520). For a sacrifice the rest is the base, life included: rule
-            // 3 takes life before a permanent.
-            let rest = if life_only {
-                rest_pays(&mut alone, cx, (seat, bar), &all, (total, admit))?
-            } else {
-                mana::pays(lazy_base(&mut base, cx, seat, bar, &all)?, total, admit)
-            };
-            if rest && !gx_state::mutant::on("autopay-takes-needless-source") {
+            // The rest pays without a source of this kind: take none (#6520).
+            let rest = (&mut alone, &mut base);
+            if rest_pays(rest, cx, (seat, bar, life_only), &all, (total, admit))? {
                 return Ok(false);
             }
             let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
