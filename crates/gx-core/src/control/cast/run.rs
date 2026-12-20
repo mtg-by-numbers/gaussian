@@ -36,8 +36,7 @@
 //! kept by `DONE`, as at a place (`cast::resolving::list_keeping`). A change never leaves a
 //! later pick with no answer (CR 115.3): a pick with a target no longer legal is kept when
 //! a change would take the last target a displaced later pick could move to ([`must_keep`]).
-//! A place needs no such test: a copy whose places' word has fewer legal targets than
-//! places takes no new targets (`modes::feasible_copy`), which keeps the same margin.
+//! A copy's places of one word take the same rule (`cast::resolving::place_must_keep`).
 //!
 //! An X past the run's room, or an "any number" run full with a candidate left, is a
 //! counted capacity stall (D6; `Capacity::Pool`, as the `StackWord` fold names a run over

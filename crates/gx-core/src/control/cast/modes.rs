@@ -199,7 +199,8 @@ pub(super) fn all_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 
 /// Whether mode `mode` of `spell` (the card in `slot`, cast by `seat`) can
 /// have its targets chosen: a legal candidate for each (CR 601.2c), and one
-/// to divide per target (601.2d).
+/// to divide per target (601.2d). `promised` is `Some` for a copy, whose gift
+/// is decided and whose places may keep their targets (CR 707.10c).
 #[inline(never)]
 pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -250,17 +251,12 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
     }
     if upto::has_required_distinct_in(up_to, r.clone()) && !ignores {
-        let sk =
-            super::candidates::feasible::joint::inactive_mask(spell.targets, gift_only, false, 0);
-        return super::candidates::feasible::joint::distinct_words(
-            cx,
-            spell.targets,
-            r,
-            up_to,
-            sk,
-            slot,
-            (seat, 0),
-        );
+        use super::candidates::feasible::joint;
+        let sk = joint::inactive_mask(spell.targets, gift_only, false, 0);
+        if promised.is_some() {
+            return joint::copy_words(cx, spell.targets, r, (up_to, sk), slot, (seat, 0));
+        }
+        return joint::distinct_words(cx, spell.targets, r, up_to, sk, slot, (seat, 0));
     }
     Ok(true)
 }
@@ -387,7 +383,7 @@ fn copy_distinct_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let sk = joint::inactive_mask(spell.targets, g, k, alt);
     let rg = 0..spell.targets.len().min(8);
-    joint::distinct_words(cx, spell.targets, rg, up_to, sk, slot, (seat, 0))
+    joint::copy_words(cx, spell.targets, rg, (up_to, sk), slot, (seat, 0))
 }
 
 fn copy_skip(t: &gx_prog::spell::Target, i: usize, (p, k, alt): (bool, bool, u8), up: u16) -> bool {
