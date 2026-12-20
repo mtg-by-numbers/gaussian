@@ -18,9 +18,6 @@ group! {
     /// damage to the recipient in the batch, not only the sources the
     /// trigger names (CR 120.9 broken).
     DamageTriggerSumsAllSources,
-    /// The way a hybrid or Phyrexian symbol is paid is read as the other one
-    /// the controller was offered (CR 118.13 broken).
-    PipChoiceFlipped,
     /// The payer's answer to an "unless" payment is read as the opposite one:
     /// a payer who pays is taken to decline and the reverse (CR 118.12a broken).
     UnlessAnswerFlipped,
@@ -37,11 +34,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["a-damage-trigger-reads-only-its-own-sources-damage"],
 ),
 (
-    M::PipChoiceFlipped,
-    &["118.13"],
-    &["a-hybrid-or-phyrexian-symbol-can-be-paid-in-more-than-one-way"],
-),
-(
     M::UnlessAnswerFlipped,
     &["118.12a"],
     &["a-payer-may-pay-or-the-effect-happens-unless"],
@@ -51,8 +43,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 pub const HOMES: &[(M, &str)] = &[
     // The amount a damage trigger records is `trigger::dmgtrig::amount`'s sum.
     (M::DamageTriggerSumsAllSources, "gx-core::trigger"),
-    // The pip split a payment applies is `gx-core::cost`'s.
-    (M::PipChoiceFlipped, "gx-core::cost"),
     // The payer's yes or no is `gx-core::control::choose::pay`'s.
     (M::UnlessAnswerFlipped, "gx-core::control::choose"),
 ];
@@ -66,7 +56,7 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
 impl Hooks for M {
     fn decide<G: Layout>(self, g: &mut Game<G>, a: &Action) -> Option<u32> {
         match (self, a.verb, a.args.as_slice()) {
-            (M::PipChoiceFlipped | M::UnlessAnswerFlipped, Verb::Choose, [Arg::Int(i @ 0..=1)]) => {
+            (M::UnlessAnswerFlipped, Verb::Choose, [Arg::Int(i @ 0..=1)]) => {
                 let flipped = code(class::CHOOSE, 1 - *i as u32);
                 let ans = Answer {
                     want: flipped,

@@ -5,7 +5,7 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 
-use gx_prog::spell::{Ability, GENERIC};
+use gx_prog::spell::{Ability, GENERIC, Leg};
 use gx_state::event::Event;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -99,7 +99,7 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let units = t.iter().map(|&n| u32::from(n)).sum();
         crate::trigger::expend::record(cx, seat, units)?;
     }
-    if ab.tap {
+    if ab.tap && !untapped_in_window(cx, f, ab) {
         // `{T}` goes through `act` (D4, CR 603.2): tap replacements and
         // "becomes tapped" triggers see it. The frame moves to commit first,
         // so a tap suspended on a replacement choice resumes there (F17).
@@ -110,6 +110,29 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             .map_err(|e| super::super::replace::step_error(e, f))?;
     }
     Ok(true)
+}
+
+/// False. The wrong engine (point `mana-window-ignores-sources`) takes a mana
+/// ability's mana inside a payment's mana window without tapping its source,
+/// so the source a payment activated stays untapped (CR 118.2).
+#[inline(always)]
+fn untapped_in_window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ab: &Ability<'_>,
+) -> bool {
+    gx_state::mutant::on("mana-window-ignores-sources") && ab.mana && cx.frame(f.below).is_some()
+}
+
+/// Cost part `i` of `ab`, which the cost stage pays next. The wrong engine
+/// (point `cost-part-dropped`) pays none of an activated ability's cost parts
+/// past its mana and `{T}`: its cost stage ends at once (CR 118.1).
+#[inline(always)]
+pub(super) fn leg<'a>(ab: &Ability<'a>, i: u8) -> Option<&'a Leg> {
+    if gx_state::mutant::on("cost-part-dropped") {
+        return None;
+    }
+    ab.costs.get(usize::from(i))
 }
 
 /// The stage after the mana and `{T}`: the other cost parts, if any

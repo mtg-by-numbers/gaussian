@@ -209,12 +209,45 @@ pub(super) fn stack_mana_value(
     prog: &dyn Program,
     copy: u32,
 ) -> u8 {
+    if let Some(v) = bent_value(face_value, slot, zone_b, prog) {
+        return v;
+    }
     if zone_b == zone_bit::STACK && slot.stack_source == 0 && slot.cast_x != 0 {
         let x = u8::try_from(slot.cast_x).unwrap_or(u8::MAX);
         face_value.saturating_add(x.saturating_mul(x_times(prog, copy)))
     } else {
         face_value
     }
+}
+
+/// A slot's `cast_as` byte for a spell cast for its alternative cost from
+/// the graveyard (`gx_core::control::cast::origin::FLASHBACK`, CR 118.9).
+const FLASHBACK: u8 = 8;
+
+/// The wrong engines' mana value of a cast spell on the stack: the mana of
+/// the alternative cost it was cast for (point `alt-cost-is-mana-value`,
+/// CR 118.9c), or its face's plus its additional cost (point
+/// `additional-in-mana-value`, CR 118.8d). `None` for the right engine and
+/// where neither applies.
+#[inline(always)]
+fn bent_value(
+    face_value: u8,
+    slot: &gx_state::store::d01_store_identity_zones::Slot,
+    zone_b: u8,
+    prog: &dyn Program,
+) -> Option<u8> {
+    let alt = gx_state::mutant::on("alt-cost-is-mana-value");
+    let addl = gx_state::mutant::on("additional-in-mana-value");
+    if !(alt || addl) || zone_b != zone_bit::STACK || slot.stack_source != 0 {
+        return None;
+    }
+    let sum = |p: gx_prog::spell::Pips| p.iter().fold(0u8, |a, &n| a.saturating_add(n));
+    let spell = prog.spell(slot.card, slot.face)?;
+    if alt && slot.cast_as == FLASHBACK {
+        let c = super::casting_active(prog, slot.card, slot.face).find(|c| c.flashback())?;
+        return Some(sum(c.cost(spell.cost)));
+    }
+    addl.then(|| face_value.saturating_add(sum(spell.additional)))
 }
 
 /// How many `{X}` the cost of copiable values `copy` has (CR 107.3a, 118.9c,

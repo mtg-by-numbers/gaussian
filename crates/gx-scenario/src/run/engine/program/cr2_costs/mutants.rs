@@ -5,8 +5,6 @@ use super::super::{Row, ScenarioProgram};
 use crate::dsl::Def;
 use crate::run::engine::mutant::cr2_costs::M;
 use gx_prog::casting;
-use gx_prog::costmod::{self, CostMod};
-use gx_prog::spell::GENERIC;
 
 /// CR 601.3 broken: the permission ignores the subtype its word names. The
 /// wrong engine reads the card table's first subtype for every yard cast
@@ -41,17 +39,6 @@ fn power_leg_ignored(row: &mut Row, mana_only: bool) {
             }
         }
     });
-}
-
-/// Mutates every cost-reduction modifier on `row` with `f`.
-fn on_reductions(row: &mut Row, mut f: impl FnMut(&mut CostMod)) {
-    for c in row
-        .cost_mods
-        .iter_mut()
-        .filter(|c| c.flags & costmod::flag::INCREASE == 0)
-    {
-        f(c);
-    }
 }
 
 /// The wrong card tables of the lane's mutant group.
@@ -104,8 +91,6 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         }
         // CR 107.3g broken: X in a cost adds 2 to the mana value off the stack.
         M::XCountsOffStack if d.x => row.face.mana_value = row.face.mana_value.saturating_add(2),
-        // CR 118.1 broken: an ability's cost parts past mana and tap are not paid.
-        M::CostPartDropped => row.abilities.iter_mut().for_each(|a| a.legs.clear()),
         // CR 602.1b, 602.5 broken: "activate only if you control ..." is dropped.
         M::RequiresControlIgnored => row.abilities.iter_mut().for_each(|a| {
             a.legs
@@ -134,11 +119,6 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         M::NoCostValueOne if d.cost.is_none() => row.face.mana_value = 1,
         // CR 202.3 broken: the cost's amount of mana is not counted.
         M::ManaValueZero => row.face.mana_value = 0,
-        // CR 118.7 broken: no reduction or increase of a cost applies.
-        M::ModsDropped => {
-            row.cost_mods.clear();
-            row.casting.retain(|c| !c.reduces());
-        }
         M::CountReductionOwnOnly
         | M::YardCountIgnoresType
         | M::PerCounterOnce
@@ -148,21 +128,6 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::GiftOnlyAlwaysChosen => reduction_mutants(m, row),
         // CR 702.75 broken: `HIDEAWAY` is an op the engine never runs (see
         // the group's `text` hook).
-        // CR 118.7a broken: a generic reduction takes from the first coloured pip.
-        M::GenericReducesColour => on_reductions(row, |c| {
-            c.pips[3] = c.pips[3].saturating_add(c.pips[GENERIC]);
-            c.pips[GENERIC] = 0;
-        }),
-        // CR 118.7b broken: a coloured reduction the cost has no pip for is lost.
-        M::ColouredReductionLost => on_reductions(row, |c| c.pips[..5].fill(0)),
-        // CR 118.7c broken: a coloured reduction takes at most one pip of its colour.
-        M::ColouredSurplusLost => on_reductions(row, |c| {
-            c.pips[..5].iter_mut().for_each(|p| *p = (*p).min(1));
-        }),
-        // CR 118.7d broken: a {C} reduction takes at most one {C} pip.
-        M::ColourlessSurplusLost => on_reductions(row, |c| c.pips[5] = c.pips[5].min(1)),
-        // CR 118.7g broken: a snow reduction is dropped.
-        M::SnowReductionLost => on_reductions(row, |c| c.pips[gx_prog::spell::SNOW] = 0),
         // CR 107.18, 700.2i broken: no weight sum is too much.
         M::ModeBudgetIgnored => row.mode_extra.0.clear(),
         // CR 700.2d broken: a mode that repeats is chosen once at most.
@@ -174,20 +139,9 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
             .iter_mut()
             .take(1)
             .for_each(|c| *c = [0; 8]),
-        // CR 118.8 broken: an additional cost is not paid.
-        M::AdditionalDropped => row.additional = [0; 8],
-        // CR 118.8d broken: an additional cost counts in the mana value.
-        M::AdditionalInManaValue => {
-            let n = row.additional.iter().fold(0u8, |a, &p| a.saturating_add(p));
-            row.face.mana_value = row.face.mana_value.saturating_add(n);
+        M::AltCostAdded | M::NoCostBlocksAlt | M::KickerCostFree => {
+            alt_and_no_cost_mutants(m, d, row);
         }
-        M::AltCostAdded
-        | M::AltCostCompulsory
-        | M::AltCostIsManaValue
-        | M::NoCostCastable
-        | M::NoCostIncreaseCastable
-        | M::NoCostBlocksAlt
-        | M::KickerCostFree => alt_and_no_cost_mutants(m, d, row),
         M::ZeroCostCharged
         | M::XCountsOffStack
         | M::TapLegSkipsTap
@@ -208,7 +162,7 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
     Ok(())
 }
 
-/// Alternative-cost, no-mana-cost, and kicker mutants (CR 118.6, 118.6a, 118.8b, 118.9, 702.33).
+/// Alternative-cost, no-mana-cost, and kicker mutants (CR 118.6a, 118.8b, 118.9, 702.33).
 fn alt_and_no_cost_mutants(m: M, d: &Def, row: &mut Row) {
     match m {
         // CR 702.33a-c, 118.8b broken: kicker and multikicker charge zero mana.
@@ -224,24 +178,6 @@ fn alt_and_no_cost_mutants(m: M, d: &Def, row: &mut Row) {
                     *p = p.saturating_add(b);
                 }
             }
-        }
-        // CR 118.9b broken: the alternative cost is compulsory, in every zone.
-        M::AltCostCompulsory => {
-            if let Some(c) = row.casting.iter().find(|c| c.flashback()) {
-                row.cost = c.pips;
-            }
-        }
-        // CR 118.9c broken: the alternative cost is the mana value.
-        M::AltCostIsManaValue => {
-            if let Some(c) = row.casting.iter().find(|c| c.flashback()) {
-                row.face.mana_value = c.pips.iter().fold(0u8, |a, &p| a.saturating_add(p));
-            }
-        }
-        // CR 118.6 broken: no mana cost reads as {0} and is castable.
-        M::NoCostCastable if d.cost.is_none() => row.face.no_cost = false,
-        // CR 118.6a broken: an additional cost makes an unpayable cost castable.
-        M::NoCostIncreaseCastable if d.cost.is_none() && d.cr2_costs.additional.is_some() => {
-            row.face.no_cost = false;
         }
         // CR 118.6a broken: an alternative cost on a no-cost card stays unpayable.
         M::NoCostBlocksAlt if d.cost.is_none() => {

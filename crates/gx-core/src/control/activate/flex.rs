@@ -249,6 +249,13 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     if class_of(action) != class::CHOOSE || o >= pip.options() {
         return Err(StepError::OutOfRange);
     }
+    // Engine point (CR 118.13): wrong, a two-way symbol records the option
+    // not taken.
+    let o = if gx_state::mutant::on("pip-choice-flipped") && pip.options() == 2 {
+        1 - o
+    } else {
+        o
+    };
     let (choices, idx) = state(cx, f);
     if pip.is_life(o) && prefix(cx, f, seat, ab, choices, idx).1 < 2 {
         return Err(StepError::OutOfRange);

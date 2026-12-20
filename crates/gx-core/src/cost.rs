@@ -12,6 +12,9 @@
 
 use gx_prog::spell::{GENERIC, Pips, SNOW};
 
+/// The `{C}` lane of [`Pips`]: the five coloured lanes come before it.
+const COLOURLESS: usize = 5;
+
 /// A pip vector whose generic lane is `u16` (CR 107.3a, 601.2f).
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct WidePips {
@@ -99,6 +102,7 @@ pub fn total_wide(
     inc: &Pips,
     (only, red): (&Pips, &Pips),
 ) -> Option<WidePips> {
+    let (addl, inc, (only, red)) = read(addl, inc, (only, red));
     let [w, u, b, r, g, c, s] = base.typed;
     let mut t = [w, u, b, r, g, c, s, 0];
     let mut generic = u32::from(base.generic);
@@ -112,17 +116,92 @@ pub fn total_wide(
         return only_first_wide(t, generic, only, red);
     }
     if *red != [0; 8] {
-        let mut extra = u32::from(red[SNOW]);
-        for (p, &r) in t.iter_mut().take(SNOW).zip(red) {
+        let mut extra = u32::from(snow(red[SNOW]));
+        for (ty, (p, &r)) in t.iter_mut().take(SNOW).zip(red).enumerate() {
             let n = (*p).min(r);
             *p -= n;
-            extra += u32::from(r - n);
+            extra += u32::from(surplus(ty, n, r - n));
         }
-        generic = generic.saturating_sub(u32::from(red[GENERIC]) + extra);
+        let g = generic_left(&mut t, red[GENERIC]);
+        generic = generic.saturating_sub(u32::from(g) + extra);
     }
     u16::try_from(generic)
         .ok()
         .map(|g| WidePips::with_generic(t, g))
+}
+
+/// The additional costs, increases and reductions of a total as the engine
+/// reads them: unchanged. The wrong engines drop the additional costs (point
+/// `additional-dropped`, CR 118.8, 118.9d) or every increase and reduction
+/// (point `mods-dropped`, CR 118.7, 118.9d).
+#[inline(always)]
+#[allow(clippy::type_complexity)]
+fn read<'a>(
+    addl: &'a [Pips],
+    inc: &'a Pips,
+    rs: (&'a Pips, &'a Pips),
+) -> (&'a [Pips], &'a Pips, (&'a Pips, &'a Pips)) {
+    const NONE: &Pips = &[0; 8];
+    let addl = if gx_state::mutant::on("additional-dropped") {
+        &[]
+    } else {
+        addl
+    };
+    if gx_state::mutant::on("mods-dropped") {
+        (addl, NONE, (NONE, NONE))
+    } else {
+        (addl, inc, rs)
+    }
+}
+
+/// The surplus `s` of a lane-`ty` reduction that took `n` pips, which lowers
+/// generic (CR 118.7b to 118.7d). The wrong engines lose it: a coloured one
+/// the cost has no pip of (point `coloured-reduction-lost`, 118.7b), a
+/// coloured one past the pips of its colour (`coloured-surplus-lost`,
+/// 118.7c), a `{C}` one past the `{C}` pips (`colourless-surplus-lost`,
+/// 118.7d).
+#[inline(always)]
+fn surplus(ty: usize, n: u8, s: u8) -> u8 {
+    let lost = (gx_state::mutant::on("coloured-reduction-lost") && ty < COLOURLESS && n == 0)
+        || (gx_state::mutant::on("coloured-surplus-lost") && ty < COLOURLESS && n != 0)
+        || (gx_state::mutant::on("colourless-surplus-lost") && ty == COLOURLESS);
+    if lost { 0 } else { s }
+}
+
+/// The snow reduction `r`, which lowers generic (CR 118.7g); none for the
+/// wrong engine (point `snow-reduction-lost`).
+#[inline(always)]
+fn snow(r: u8) -> u8 {
+    if gx_state::mutant::on("snow-reduction-lost") {
+        0
+    } else {
+        r
+    }
+}
+
+/// The generic reduction `g` left for the generic pips (CR 118.7a): all of
+/// it. The wrong engine (point `generic-reduces-colour`) takes it from the
+/// coloured pips of `t` first.
+#[inline(always)]
+fn generic_left(t: &mut Pips, g: u8) -> u8 {
+    if gx_state::mutant::on("generic-reduces-colour") {
+        colour_first(t, g)
+    } else {
+        g
+    }
+}
+
+/// [`generic_left`]'s wrong engine: `g` taken from the coloured lanes of `t`
+/// in order, and what is left.
+#[cold]
+#[inline(never)]
+fn colour_first(t: &mut Pips, mut g: u8) -> u8 {
+    for p in t.iter_mut().take(COLOURLESS) {
+        let n = (*p).min(g);
+        *p -= n;
+        g -= n;
+    }
+    g
 }
 
 fn add(a: &mut Pips, b: &Pips) {
@@ -163,13 +242,14 @@ fn only_first_wide(mut t: Pips, mut generic: u32, only: &Pips, red: &Pips) -> Op
     if !late {
         generic = generic.saturating_sub(only_coloured(&mut t, only));
     }
-    let mut extra = u32::from(red[SNOW]);
-    for (p, &r) in t.iter_mut().take(SNOW).zip(red) {
+    let mut extra = u32::from(snow(red[SNOW]));
+    for (ty, (p, &r)) in t.iter_mut().take(SNOW).zip(red).enumerate() {
         let n = (*p).min(r);
         *p -= n;
-        extra += u32::from(r - n);
+        extra += u32::from(surplus(ty, n, r - n));
     }
-    generic = generic.saturating_sub(u32::from(red[GENERIC]) + extra);
+    let g = generic_left(&mut t, red[GENERIC]);
+    generic = generic.saturating_sub(u32::from(g) + extra);
     if late {
         generic = generic.saturating_sub(only_coloured(&mut t, only));
     }
@@ -199,6 +279,7 @@ fn only_first(mut t: Pips, only: &Pips, reduce: &Pips) -> Pips {
 /// `reduce` (CR 601.2f, 118.7). `reduce[SNOW]` lowers generic only (118.7g):
 /// no reduction lowers a snow pip (107.4h).
 pub fn total(base: &Pips, additional: &[Pips], increase: &Pips, reduce: &Pips) -> Pips {
+    let (additional, increase, (_, reduce)) = read(additional, increase, (&[0; 8], reduce));
     let mut t = *base;
     for a in additional {
         add(&mut t, a);
@@ -234,6 +315,7 @@ pub fn total_with_only(
     increase: &Pips,
     (only, reduce): (&Pips, &Pips),
 ) -> Pips {
+    let (additional, increase, (only, reduce)) = read(additional, increase, (only, reduce));
     let mut t = *base;
     for a in additional {
         add(&mut t, a);
@@ -251,16 +333,12 @@ fn ordinary(t: &mut Pips, reduce: &Pips) {
             let n = (*p).min(*r);
             *p -= n;
             // A coloured or {C} surplus reduces generic (118.7c, 118.7d).
-            extra = extra.saturating_add(r - n);
+            extra = extra.saturating_add(surplus(ty, n, r - n));
         }
     }
     // A snow reduction lowers generic by that much (118.7g).
-    extra = extra.saturating_add(reduce.get(SNOW).copied().unwrap_or(0));
-    let g = reduce
-        .get(GENERIC)
-        .copied()
-        .unwrap_or(0)
-        .saturating_add(extra);
+    extra = extra.saturating_add(snow(reduce.get(SNOW).copied().unwrap_or(0)));
+    let g = generic_left(t, reduce.get(GENERIC).copied().unwrap_or(0)).saturating_add(extra);
     if let Some(p) = t.get_mut(GENERIC) {
         *p = p.saturating_sub(g);
     }
