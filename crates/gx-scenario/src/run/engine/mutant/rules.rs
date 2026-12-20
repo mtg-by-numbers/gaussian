@@ -7,7 +7,7 @@
 use super::super::{Game, Layout};
 use super::Mutation;
 use gx_state::event::{Event, EventKind, mana};
-use gx_state::zone::{self, status};
+use gx_state::zone;
 use gx_view::trig_index::stub as trig;
 
 group! {
@@ -24,9 +24,6 @@ group! {
     SbaSkipped,
     /// One state-based action per check, not all of them at once (CR 704.3).
     SbaOneAtATime,
-    /// The deathtouch mark is not consumed by the check that reads it: it
-    /// stays while damage stays (CR 704.5h, 702.2b).
-    DeathtouchSticks,
     /// A creature's toughness reads at least 1 (CR 704.5f).
     ToughnessFloor,
     /// No card is a planeswalker: 0 loyalty is ignored (CR 704.5i).
@@ -86,7 +83,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BatchSplit, &["603.10a"]),
     (M::SbaSkipped, &["704.5a", "119.6"]),
     (M::SbaOneAtATime, &["704.3"]),
-    (M::DeathtouchSticks, &["702.12a"]),
     (M::ToughnessFloor, &["704.5f"]),
     (M::NoLoyaltyCheck, &["704.5i"]),
     (M::FreeCast, &["601.2h"]),
@@ -208,8 +204,6 @@ const CLEANUP: u8 = 11;
 /// Facts one decision verb did not see.
 #[derive(Default)]
 pub(in crate::run::engine) struct Hidden {
-    /// Slots holding a deathtouch mark before the verb (DeathtouchSticks).
-    sticky: Vec<usize>,
     /// (pending row, its `reserve` word) before the subject was zeroed
     /// (EventSubjectSeatZeroed).
     subjects: Vec<(usize, u16)>,
@@ -268,22 +262,6 @@ impl<G: Layout> Game<G> {
                 if r.header.seat_fields[3] == r.turn_plan.active {
                     self.hide_lives(&mut h);
                 }
-            }
-            Mutation::DeathtouchSticks => {
-                // The check's clear is not staged: marks seen before the verb
-                // are put back after it, where damage is still marked.
-                let marked: Vec<usize> = {
-                    let r = self.g.regions();
-                    (0..r.slots.len())
-                        .filter(|&i| !zone::bit(r.free, i))
-                        .filter(|&i| {
-                            r.slots
-                                .get(i)
-                                .is_some_and(|s| s.status & status::DEATHTOUCHED != 0)
-                        })
-                        .collect()
-                };
-                h.sticky = marked;
             }
             Mutation::EventSubjectSeatZeroed => {
                 self.hide_subject_seats(&mut h);
@@ -368,12 +346,6 @@ impl<G: Layout> Game<G> {
         if h.left != 0 {
             let now = self.g.regions().header.seat_fields[4];
             self.set_left(now | h.left);
-        }
-        for &si in &h.sticky {
-            let marked = self.g.regions().slots.get(si).is_some_and(|x| x.damage != 0);
-            if marked {
-                self.write_slot(si, |x| x.status |= status::DEATHTOUCHED);
-            }
         }
         for &(s, l) in &h.lives {
             if self.g.regions().seats.get(s).is_some_and(|x| x.life == 1) {

@@ -30,16 +30,11 @@ struct Case {
 ///
 /// The two callers that already routed through `move_slot_dirty` (`owed.rs`,
 /// `words.rs`) are covered by `owed_moves_dirty.rs`.
-const CASES: [Case; 12] = [
+const CASES: [Case; 11] = [
     Case {
         site: "attach.rs: the IllegalAuraEnters hook",
         mutant: "IllegalAuraEnters",
         scenario: "scenarios/608/an-aura-with-an-illegal-target-goes-to-the-graveyard.scn",
-    },
-    Case {
-        site: "cr2_costs.rs: the FlashbackStaysInGraveyard hook",
-        mutant: "FlashbackStaysInGraveyard",
-        scenario: "scenarios/702/a-flashback-spell-is-exiled-when-it-is-countered.scn",
     },
     Case {
         site: "cr2_game.rs: dealt",

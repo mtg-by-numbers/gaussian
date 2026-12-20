@@ -13,6 +13,10 @@ use gx_state::zone::status;
 use super::super::checks::{self, Active};
 use super::super::solver::BlockProblem;
 use super::super::{SlotSet, Unit, kw, ty};
+use super::evasion_points::{
+    everything_point, fear_artifact_point, fear_point, flier_point, horse_point,
+    intimidate_colour_point, intimidate_fear_point, reach_point, shadow_point, sides,
+};
 use super::landwalk;
 use crate::control::{Ctx, GameStore, StepError};
 use gx_prog::spell::Pips;
@@ -483,19 +487,6 @@ pub(crate) fn attacker_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     super::super::unit(cx, s as usize)
 }
 
-/// Engine points (CR 702.31b, 702.36b): horsemanship read as shadow, or fear
-/// read as "black creatures only". Debug builds only.
-#[cold]
-fn horse_point() -> bool {
-    gx_state::mutant::on("horsemanship-blocks-only-riders")
-}
-
-/// See [`horse_point`].
-#[cold]
-fn fear_point() -> bool {
-    gx_state::mutant::on("fear-black-only")
-}
-
 /// Engine point (CR 702.111a): menace read as binding the creature that has
 /// it when it blocks, so a lone menace blocker is refused. Debug builds only.
 #[cold]
@@ -509,68 +500,24 @@ fn menace_second_point() -> bool {
     gx_state::mutant::on("menace-second-blocker-not-owed")
 }
 
-/// Engine point (CR 702.36b): fear read as "artifact creatures only", so a
-/// black creature that is no artifact may not block. Debug builds only.
-#[cold]
-fn fear_artifact_point() -> bool {
-    gx_state::mutant::on("fear-artifact-only")
-}
-
-/// Engine point (CR 702.9b): wrong, a creature with flying can block only a
-/// creature with flying. Debug builds only.
-#[cold]
-fn flier_point() -> bool {
-    gx_state::mutant::on("flier-blocks-only-fliers")
-}
-
-/// Engine point (CR 702.17b): wrong, reach without flying blocks no flier.
-/// Debug builds only.
-#[cold]
-fn reach_point() -> bool {
-    gx_state::mutant::on("reach-needs-flying")
-}
-
-/// Engine point (CR 702.13b): wrong, an intimidate creature is blocked only
-/// by a creature that shares a colour with it, no artifact. Debug builds only.
-#[cold]
-fn intimidate_colour_point() -> bool {
-    gx_state::mutant::on("intimidate-colour-only")
-}
-
-/// Engine point (CR 702.13b): wrong, intimidate read as fear (an artifact or
-/// a black creature blocks it). Debug builds only.
-#[cold]
-fn intimidate_fear_point() -> bool {
-    gx_state::mutant::on("intimidate-read-as-fear")
-}
-
-/// Engine point (CR 702.16j): wrong, protection from everything stops no
-/// block, only the colour protections do. Debug builds only.
-#[cold]
-fn everything_point() -> bool {
-    gx_state::mutant::on("everything-protection-lets-blocks")
-}
-
-/// Engine points (CR 702.28a, 702.28b): wrong, shadow is no evasion (a
-/// creature without it blocks a shadow creature), or a shadow creature may
-/// block a creature without shadow. Debug builds only.
-#[cold]
-fn shadow_point(a: &Unit, b: &Unit) -> bool {
-    (gx_state::mutant::on("shadow-blocked-by-any") && a.any(kw::SHADOW))
-        || (gx_state::mutant::on("shadow-blocker-blocks-any") && b.any(kw::SHADOW))
-}
-
 /// CR 509.1b and the evasion keywords: whether `b` may block `a`.
 pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
     const ARTIFACT: u16 = 1;
     const BLACK: u8 = 1 << 2;
     // 702.9b flying, 702.17b reach; 702.31b horsemanship.
-    let flying = (!a.any(kw::FLYING) || b.any(kw::FLYING) || (b.any(kw::REACH) && !reach_point()))
-        && !(b.any(kw::FLYING) && !a.any(kw::FLYING) && flier_point());
+    let (fa, fb) = sides(gx_state::mutant::on("flying-read-on-the-blocker"), a, b);
+    let flying =
+        (!fa.any(kw::FLYING) || fb.any(kw::FLYING) || (fb.any(kw::REACH) && !reach_point()))
+            && !(fb.any(kw::FLYING) && !fa.any(kw::FLYING) && flier_point());
+    let (ha, hb) = sides(
+        gx_state::mutant::on("horsemanship-read-on-the-blocker"),
+        a,
+        b,
+    );
     let horse = if horse_point() {
         a.any(kw::HORSEMANSHIP) == b.any(kw::HORSEMANSHIP)
     } else {
-        !a.any(kw::HORSEMANSHIP) || b.any(kw::HORSEMANSHIP)
+        !ha.any(kw::HORSEMANSHIP) || hb.any(kw::HORSEMANSHIP)
     };
     // 702.28b: shadow blocks and is blocked only by shadow.
     let shadow = a.any(kw::SHADOW) == b.any(kw::SHADOW) || shadow_point(a, b);
@@ -579,20 +526,22 @@ pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
         || (b.types & ARTIFACT != 0 && !fear_point())
         || (b.colours & BLACK != 0 && !fear_artifact_point());
     // 702.13b intimidate: artifact creatures and creatures sharing a colour.
-    let intim = !a.any(kw::INTIMIDATE)
-        || (b.types & ARTIFACT != 0 && !intimidate_colour_point())
+    let (ia, ib) = sides(gx_state::mutant::on("intimidate-read-on-the-blocker"), a, b);
+    let intim = !ia.any(kw::INTIMIDATE)
+        || (ib.types & ARTIFACT != 0 && !intimidate_colour_point())
         || if intimidate_fear_point() {
-            b.colours & BLACK != 0
+            ib.colours & BLACK != 0
         } else {
-            b.colours & a.colours & 0x1f != 0
+            ib.colours & ia.colours & 0x1f != 0
         };
     // 702.118b skulk: no creature with greater power.
     // Engine point `skulk-blocked-by-less-only` (wrong): an equal power blocks no more.
-    let skulk = !a.any(kw::SKULK)
+    let (sa, sb) = sides(gx_state::mutant::on("skulk-read-on-the-blocker"), a, b);
+    let skulk = !sa.any(kw::SKULK)
         || if gx_state::mutant::on("skulk-blocked-by-less-only") {
-            b.power < a.power
+            sb.power < sa.power
         } else {
-            b.power <= a.power
+            sb.power <= sa.power
         };
     // 702.16f, 702.16j: not by a creature with a colour it has protection from,
     // or any creature when it has protection from everything.

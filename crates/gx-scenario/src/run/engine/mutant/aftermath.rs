@@ -1,22 +1,14 @@
 //! `gx-scenario::run::engine::mutant::aftermath`: the wrong engines of the
 //! aftermath half of a split card (CR 702.127a). Each is a fixture around an
-//! action or an expectation, never a game.
+//! action or an expectation, never a game. The exile as the half leaves the
+//! stack is an engine point (`cr_702_rest_points::AftermathToGraveyard`).
 
 use super::hooks::Hooks;
-use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
-use gx_state::zone::{self, Pos};
-use std::any::Any;
-
-/// The cast-as mode of a spell cast as an aftermath half
-/// (`gx_core::control::cast::origin::AFTERMATH`, CR 702.127a).
-const AFTERMATH: u8 = 11;
+use gx_state::zone;
 
 group! {
     Aftermath;
-    /// A spell cast as an aftermath half that leaves the stack goes to its
-    /// owner's graveyard, not to exile (CR 702.127a).
-    AftermathToGraveyard,
     /// A hand offers the aftermath half too, so the second half of the card is
     /// cast from there (CR 702.127a).
     AftermathFromHand,
@@ -30,26 +22,16 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
-        M::AftermathToGraveyard,
-        &["702.127a", "701.6a"],
-        &[
-            "aftermath-half-is-cast-from-the-graveyard-and-exiled-as-it-resolves",
-            "aftermath-countered-spell-is-exiled",
-            "aftermath-copy-of-a-spell-is-not-exiled",
-            "aftermath-spell-returned-to-its-owners-hand-is-exiled",
-        ],
-    ),
-    (
         M::AftermathFromHand,
         &["702.127", "702.127a"],
         &["aftermath-from-a-hand-only-the-first-half-is-offered"],
     ),
 ];
 
-/// The snapshot and hook plan: the slots before the action, no lives, no
-/// `before` hook.
+/// The snapshot and hook plan: no snapshot, no lives, no `before` hook (the
+/// listing hook reads the game as it is).
 pub(super) const fn plan(_m: M) -> super::HookPlan {
-    super::HookPlan::ext(true, false, false)
+    super::HookPlan::ext(false, false, false)
 }
 
 /// Whether the wrong engine of `AftermathFromHand` lists casting the card in
@@ -70,29 +52,4 @@ pub(in crate::run::engine) fn hand_lists<G: Layout>(
         .is_some_and(|s| (0..n).any(|p| s.zone == zone::hand(p)))
 }
 
-impl Hooks for M {
-    /// `AftermathToGraveyard`: a spell cast as an aftermath half that left the
-    /// stack for exile lies in its owner's graveyard instead.
-    fn after<G: Layout>(
-        self,
-        g: &mut Game<G>,
-        b: &super::Before,
-        _saved: Option<&dyn Any>,
-    ) -> Result<(), Refusal> {
-        if self != M::AftermathToGraveyard {
-            return Ok(());
-        }
-        let n = g.n();
-        let (stack, exile) = (zone::stack(n), zone::exile(n));
-        for (i, old) in b.slots.iter().enumerate() {
-            let Some(now) = g.g.regions().slots.get(i).copied() else {
-                continue;
-            };
-            if old.zone == stack && now.zone == exile && old.cast_as == AFTERMATH {
-                let to = zone::graveyard(usize::from(now.owner()));
-                g.move_slot_dirty(i, now.zone, to, Pos::Top)?;
-            }
-        }
-        Ok(())
-    }
-}
+impl Hooks for M {}

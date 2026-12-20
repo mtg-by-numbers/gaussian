@@ -65,6 +65,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["704.5h"],
         &["deathtouch-damage-destroys"],
     ),
+    // The printed-twice scenario: an unread mark is deathtouch failing to
+    // destroy, the keyword's own mistake (CR 702.2).
+    (
+        M::DeathtouchMarkUnread,
+        &["702.2"],
+        &["deathtouch-twice-destroys-the-blocker"],
+    ),
     (M::LegendRuleUnread, &["704.5j"], &["legend-rule-keeps-one"]),
     (M::OpposedCountersStay, &["704.5q"], &["counters-annihilate"]),
 ];

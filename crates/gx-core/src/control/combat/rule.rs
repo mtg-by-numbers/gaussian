@@ -138,3 +138,11 @@ pub(super) fn blockable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     // CR 701.54c (level 1): a Ring-bearer can't be blocked by creatures with greater power.
     !(b.power > a.power && bearers.has(a.obj))
 }
+
+/// Whether `u` has haste for attacking while summoning sick (CR 702.10,
+/// 302.6). Engine point (wrong): haste is read for tap costs only, so a sick
+/// creature with haste may not attack.
+#[inline(always)]
+pub(super) fn hasty(u: &Unit) -> bool {
+    u.any(chars::kw::HASTE) && !gx_state::mutant::on("haste-only-for-tap-costs")
+}
