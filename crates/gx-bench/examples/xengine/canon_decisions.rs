@@ -6,8 +6,7 @@
 mod canon_attackers;
 #[path = "canon_order_index.rs"]
 mod order_index;
-pub(super) use order_index::TrigRow;
-use order_index::order_index;
+pub(super) use order_index::{TrigRow, order_index};
 #[path = "canon_crew.rs"]
 mod crew;
 #[path = "canon_flex_announce.rs"]
@@ -189,7 +188,7 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     /// Poses the trigger order, numbering each source's rows from 0 (`rows` is
-    /// the session's scratch list, a source and its trigger's place for each).
+    /// the session's scratch list: a source, place and event key for each).
     fn trigger_order_loop(
         &mut self,
         d: Decision,
