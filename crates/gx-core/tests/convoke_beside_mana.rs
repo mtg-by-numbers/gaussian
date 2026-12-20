@@ -2,7 +2,8 @@
 //! 702.51a, 702.126a; #6407): mana abilities come before the tap that pays, so a use that
 //! sacrifices the candidate (its own, or another source's leg) is the candidate's mana or its
 //! tap, never both; a use that neither taps nor gives it up comes first and its tap pays after,
-//! so it is both. Invented cards only; zero allocations.
+//! so it is both. A leg that taps another creature may take one no pip needs, and the one the
+//! potential walk chose convokes (#6473). Invented cards only; zero allocations.
 
 gx_alloc::install!();
 
@@ -30,6 +31,9 @@ const PLATE: u16 = 9; // artifact, no ability
 const TOWER: u16 = 10; // land: "{T}: Add {C}" and "{T}, Sacrifice a creature: Add {B}{B}"
 const STOKER: u16 = 11; // creature: "{T}, Sacrifice an artifact: Add {R}{R}"
 const LENS: u16 = 12; // artifact: "{T}: Add {C}"
+const HAVEN: u16 = 13; // land: "{T}: Add {C}" and "{T}, Tap an untapped creature: Add {B}"
+const HUSK: u16 = 14; // colourless creature, no ability
+const RELIC: u16 = 15; // artifact: "{T}, Tap an untapped creature: Add {B}"
 
 const fn units(colour: u8, n: u8) -> [u32; 1] {
     [mana::word(mana::key(0, colour, mana::GENERIC), n)]
@@ -58,17 +62,18 @@ const COUNTER: [Leg; 2] = [
 ];
 /// Sacrifice one permanent of card types `types`.
 const fn sac(types: u16) -> [Leg; 1] {
+    of(leg::SACRIFICE, types)
+}
+/// A leg of `kind` taking one permanent of card types `types`.
+const fn of(kind: u8, types: u16) -> [Leg; 1] {
     let mut f = Filter::ANY;
     let m = (types as u128) << pf::sig::TYPES;
     let c = &mut f.clauses[0];
     (c.mask, c.want, c.patch, f.n) = (m, m, pf::patch::NONE, 1);
-    [Leg {
-        kind: leg::SACRIFICE,
-        n: 1,
-        filter: f,
-    }]
+    [Leg { kind, n: 1, filter: f }]
 }
 const SAC_CREATURE: [Leg; 1] = sac(ty::CREATURE);
+const TAP_CREATURE: [Leg; 1] = of(leg::TAP_UNTAPPED, ty::CREATURE);
 const SAC_ARTIFACT: [Leg; 1] = sac(ty::ARTIFACT);
 
 /// A cost of `b` black, `g` green and `n` generic pips.
@@ -110,9 +115,9 @@ impl Program for Book {
         match c {
             VOLE | DRYAD => (f.types, f.colours, f.power, f.toughness) = (ty::CREATURE, 1 << 4, 1, 1),
             WALL => (f.types, f.colours, f.power, f.toughness) = (ty::CREATURE, 1 << 4, 0, 5),
-            IMP | STOKER => (f.types, f.power, f.toughness) = (ty::CREATURE, 2, 2),
-            KILN | ALTAR | PLATE | LENS => f.types = ty::ARTIFACT,
-            MARSH | TOWER => f.types = ty::LAND,
+            IMP | STOKER | HUSK => (f.types, f.power, f.toughness) = (ty::CREATURE, 2, 2),
+            KILN | ALTAR | PLATE | LENS | RELIC => f.types = ty::ARTIFACT,
+            MARSH | TOWER | HAVEN => f.types = ty::LAND,
             _ => {}
         }
         f.name = u32::from(c);
@@ -147,7 +152,8 @@ impl Program for Book {
             (IMP, 0) => Some(self.mana(r, false, &C, &LIFE)),
             (WALL, 0) => Some(self.mana(r, false, &G, &COUNTER)),
             (DRYAD, 0) => Some(self.mana(r, true, &G, &[])),
-            (TOWER | LENS, 0) => Some(self.mana(r, true, &C, &[])),
+            (TOWER | LENS | HAVEN, 0) => Some(self.mana(r, true, &C, &[])),
+            (HAVEN, 1) | (RELIC, 0) => Some(self.mana(r, true, &B, &TAP_CREATURE)),
             (TOWER, 1) => Some(self.mana(r, true, &BB, &SAC_CREATURE)),
             (STOKER, 0) => Some(self.mana(r, true, &RR, &SAC_ARTIFACT)),
             _ => None,
@@ -289,6 +295,25 @@ fn a_sacrifice_leg_leaves_the_candidate_that_taps_to_pay() {
         (vec![STOKER, LENS, PLATE], pips(0, 0, 4), IMPROVISE, true),
         (vec![STOKER, LENS, PLATE], pips(0, 0, 5), IMPROVISE, false),
         (vec![ALTAR, VOLE, VOLE], pips(0, 1, 2), CONVOKE, true),
+    ]);
+    assert!(wrong.is_empty(), "(flex, battlefield, pips, want): {wrong:?}");
+}
+
+/// CR 601.2g, 601.2h, 702.51a: a land or an artifact whose mana ability taps another untapped
+/// creature may tap the one no pip needs, and the green creature convokes for green; a creature
+/// it taps does not also convoke (#6473).
+#[test]
+fn a_helper_taps_the_creature_no_pip_needs_and_the_other_convokes() {
+    let wrong = wrong(&[
+        (vec![HAVEN, VOLE, HUSK], pips(1, 1, 0), CONVOKE, true),
+        (vec![HAVEN, VOLE, HUSK], pips(1, 1, 1), CONVOKE, false),
+        (vec![HAVEN, VOLE, VOLE, HUSK], pips(1, 2, 0), CONVOKE, true),
+        (vec![HAVEN, VOLE, VOLE, HUSK], pips(1, 2, 1), CONVOKE, false),
+        (vec![RELIC, VOLE, HUSK], pips(1, 1, 0), CONVOKE, true),
+        (vec![RELIC, VOLE, HUSK], pips(1, 1, 1), CONVOKE, false),
+        // One creature: the black or its green tap, beside the land's plain colourless.
+        (vec![HAVEN, VOLE], pips(1, 1, 0), CONVOKE, false),
+        (vec![HAVEN, VOLE], pips(0, 1, 1), CONVOKE, true),
     ]);
     assert!(wrong.is_empty(), "(flex, battlefield, pips, want): {wrong:?}");
 }

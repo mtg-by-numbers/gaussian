@@ -758,8 +758,12 @@ comes first and its tap unit is added beside it (`coupled::exclusive::keeps_unit
 A leg's victim is the walk's choice, made before the spell is known, so
 `convoke::kept` also builds the supply where those candidates are kept out of
 every mana ability's costs and tap to pay, and keeps the one that alone pays
-the spell's printed cost, else the one that pays more. One supply serves the
-listing and every stage, so a total only the other pays is refused.
+the spell's printed cost, else the one that pays more. It also leaves each
+candidate no leg took out of the kept set in turn (at most four), so a leg may
+take that one instead: a land that taps another creature taps the one whose
+colour no pip needs, and the one the walk chose convokes (`kept::left_out`,
+#6473). One supply serves the listing and every stage, so a total only the
+other pays is refused.
 
 #### Activation cost parts
 
