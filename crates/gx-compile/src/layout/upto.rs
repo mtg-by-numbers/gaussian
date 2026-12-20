@@ -29,7 +29,8 @@ pub(super) fn plain(k: TargetKind) -> TargetKind {
 /// The target-count mask of body `b` (CR 601.2c, 107.3a): for each target of
 /// a word the announced X bounds, bit `i` when no more than X are chosen and
 /// bit `8 + i` when no fewer than X may be. The word must be `places`
-/// optional targets in a row from `start`, the first with no continuation.
+/// optional targets in a row from `start`, the first with no continuation. A
+/// count with neither (an "any number" word) is one place a run word reads.
 pub fn counts(b: &Body) -> Result<u16, Refusal> {
     let mut m = 0u16;
     for c in &b.counts {
@@ -43,11 +44,14 @@ pub fn counts(b: &Body) -> Result<u16, Refusal> {
                 .enumerate()
                 .all(|(k, t)| matches!(t.kind, TargetKind::UpTo(_, p) if usize::from(p) == k))
         });
-        if !ok || !c.max_x {
+        // CR 115.1d, 601.2c: a count X bounds neither way is an "any number" word's
+        // one place, and only a run word holds its picks.
+        let any = !c.max_x && !c.min_x && c.places == 1 && crate::routine::run_index(b) != 0;
+        if !ok || !(c.max_x || any) {
             return Err("compile:target count".into());
         }
         for i in lo..hi {
-            m |= 1 << i | u16::from(c.min_x) << (8 + i);
+            m |= u16::from(c.max_x) << i | u16::from(c.min_x) << (8 + i);
         }
     }
     Ok(m)

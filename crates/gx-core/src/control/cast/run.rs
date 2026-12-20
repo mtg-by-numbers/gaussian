@@ -13,6 +13,12 @@
 //! cast frame decision, targets stage and resolution; else a routine with no run word
 //! pays one `Program::run_word` read there. [`recheck`] walks the picks on resolution
 //! (CR 608.2b).
+//!
+//! An "up to X target" or "any number of target" word's run is [`Run::open`] (no X
+//! minimum): each pick lists `DONE`, which ends the word and leaves the rest of the run
+//! unchosen (CR 601.2c, 115.1d). Under no X maximum ("any number") the run's count is
+//! fixed at its first write: the count of a run already written, else `start` plus the
+//! word's candidates, at most [`MAX_RUN`] ([`sized`]).
 
 use gx_prog::spell::{Spell, Target};
 use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
@@ -36,8 +42,10 @@ pub(crate) struct Run {
     pub place: usize,
     /// The entry where the picks start (the body's places).
     pub start: usize,
-    /// The run's count: `start` places and the X picks.
+    /// The run's count: `start` places and the most picks.
     pub total: usize,
+    /// Whether `DONE` ends the picks: the word has no X minimum (CR 601.2c).
+    pub open: bool,
 }
 
 /// How many picks a run starting at entry `start` holds at most.
@@ -52,6 +60,15 @@ pub(crate) fn room(start: usize) -> usize {
     end.saturating_sub(start)
 }
 
+/// The run word's own place, given the count mask and where its picks start: the place X
+/// bounds, else (an "any number" word has no count bit) the place before the picks.
+fn place_of(counts: u16, start: usize) -> Option<usize> {
+    match counts & 0xff {
+        0 => start.checked_sub(1),
+        m => Some(m.trailing_zeros() as usize),
+    }
+}
+
 /// The run word of `routine`, whose frame is at `at`, given the announced X.
 pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -63,9 +80,10 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     }
     let prog = cx.env.derive.prog;
     let start = usize::from(prog.run_word(routine)).checked_sub(1)?;
-    let place = (prog.target_counts(routine) & 0xff).trailing_zeros() as usize;
+    let counts = prog.target_counts(routine);
+    let place = place_of(counts, start)?;
     let x = cx.read(at + X_AT, 2) as usize;
-    let x = if super::count::ignores_max() {
+    let x = if super::count::ignores_max() || counts >> place & 1 == 0 {
         room(start)
     } else {
         x.min(room(start))
@@ -74,7 +92,69 @@ pub(crate) fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         place,
         start,
         total: start + x,
+        // Engine point (CR 601.2c, 115.1d): an open word offers no `DONE`.
+        open: counts >> (8 + place) & 1 == 0 && !gx_state::mutant::on("open-run-offers-no-done"),
     })
+}
+
+/// `run` of `spell` on stack object `o` with its count fixed (CR 601.2c, 115.1d): a word X
+/// bounds keeps `start + X`; else the count of the run already written (a run keeps the
+/// count it was allocated with), else `start` and the word's candidates, at most [`room`].
+fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, spell): (ObjRef, &Spell<'_>),
+    mut run: Run,
+) -> Result<Run, StepError> {
+    let prog = cx.env.derive.prog;
+    if prog.target_counts(spell.routine) >> run.place & 1 != 0 || super::count::ignores_max() {
+        return Ok(run);
+    }
+    let r = cx.g.regions();
+    if let Some((_, n)) = r
+        .slots
+        .get(usize::from(o.slot))
+        .and_then(|s| stack_word::run(s.targets_at))
+    {
+        run.total = n.max(run.start);
+        return Ok(run);
+    }
+    let spec = spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
+    let (most, mut have) = (room(run.start), 0usize);
+    let by = super::controller(cx.g, o);
+    candidates::candidates(cx, spec, o.slot, (by, 0), |c| {
+        have += usize::from(c != OBJECT + u32::from(o.slot));
+        have < most
+    })?;
+    // Engine point (CR 601.2c, 115.1d): the old cap, the word held to the eight places.
+    if gx_state::mutant::on("any-number-run-held-to-eight") {
+        have = have.min(8usize.saturating_sub(run.place));
+    }
+    run.total = run.start + have;
+    Ok(run)
+}
+
+/// The run word of `spell` on stack object `o`, whose cast frame is at `at`, with its
+/// count fixed ([`of`], [`sized`]).
+pub(crate) fn of_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, spell): (ObjRef, &Spell<'_>),
+    at: usize,
+) -> Result<Option<Run>, StepError> {
+    match of(cx, spell.routine, at) {
+        Some(run) => sized(cx, (o, spell), run).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Whether `run`'s picks stop before the next (CR 601.2c, 601.2f, 118.9d): an open word
+/// takes no target whose per-target cost would leave the cast unpayable, as a place does.
+pub(crate) fn stops<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, spell): (ObjRef, &Spell<'_>),
+    run: &Run,
+) -> Result<bool, StepError> {
+    Ok(run.open && super::per_target::capped(cx, f, spell, o)?)
 }
 
 /// The picks entries `start..i` of stack object `o` hold.
@@ -112,7 +192,8 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     (spec, by_source): (&Target, (u8, u32)),
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if super::count::done_early() {
+    // CR 601.2c, 115.1d: an "up to X" or "any number" word may stop at any pick.
+    if run.open || super::count::done_early() {
         sink.push(candidates::upto::DONE);
     }
     let (t, n) = taken(cx.g, o, run, i);
@@ -194,7 +275,7 @@ fn at_pick<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let o = super::obj(cx, f);
     let prog = cx.env.derive.prog;
     let spell = super::spell_for(cx, prog, o.slot)?;
-    let run = of(cx, spell.routine, f.at as usize)?;
+    let run = of_obj(cx, (o, &spell), f.at as usize).ok()??;
     let i = cx.read(f.at as usize + CURSOR, 1) as usize;
     (i >= run.start).then_some((o, spell, run, i))
 }
@@ -210,6 +291,10 @@ pub(crate) fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if kind == DecisionKind::Choose
         && let Some((o, spell, run, i)) = at_pick(cx, f)
     {
+        if stops(cx, f, (o, &spell), &run)? {
+            sink.push(candidates::upto::DONE);
+            return Ok(());
+        }
         let spec = spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
         let by = super::controller(cx.g, o);
         return list(cx, (o, &run, i), (spec, (by, 0)), sink);
@@ -225,9 +310,19 @@ pub(crate) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     d: Decision,
     action: u32,
 ) -> Result<(), StepError> {
+    // CR 601.2c, 115.1d: `DONE` ends an open word's picks; the rest stay unchosen.
+    if action == candidates::upto::DONE
+        && let Some((_, _, run, _)) = at_pick(cx, f)
+        && (run.open || super::count::done_early())
+    {
+        return cx.set(f.at as usize + CURSOR, 1, run.total as u64);
+    }
     if class_of(action) == class::CHOOSE
         && let Some((o, spell, run, i)) = at_pick(cx, f)
     {
+        if stops(cx, f, (o, &spell), &run)? {
+            return Err(StepError::OutOfRange);
+        }
         let v = object_of(cx, arg_of(action), o.slot)?;
         let spec = *spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
         let (by, colours) = (
@@ -257,7 +352,7 @@ pub(crate) fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let Some(start) = usize::from(prog.run_word(spell.routine)).checked_sub(1) else {
         return Ok((0, 0));
     };
-    let place = (prog.target_counts(spell.routine) & 0xff).trailing_zeros() as usize;
+    let place = place_of(prog.target_counts(spell.routine), start).ok_or(StepError::OutOfRange)?;
     let spec = spell.targets.get(place).ok_or(StepError::OutOfRange)?;
     let (ts, n) = super::targets_run(cx.g, o);
     let (mut live, mut chosen) = (0, 0);

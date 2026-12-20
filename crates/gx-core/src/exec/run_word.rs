@@ -1,12 +1,12 @@
-//! `gx-core::exec` `RUN_WORD a, idx` (CR 601.2c, 107.3, 608.2b): the picks of an
-//! X-bounded target word, into set register `a`.
+//! `gx-core::exec` `RUN_WORD a, idx` (CR 601.2c, 107.3, 115.1d, 608.2b): the picks of a
+//! variable target word ("X", "up to X" or "any number of" targets), into set register `a`.
 //!
 //! Design: [05-cast-resolve.md](../../../docs/hld/05-cast-resolve.md) ("X-bounded
 //! target word past eight places"). The resolving stack object's targets run holds
-//! the spec places first and the word's picks after them: entries `idx..idx + X`
-//! (X is `ctx.x`). A pick that was never chosen or is no longer an object
-//! (illegal on resolution, CR 608.2b) is left out of the set; the entries a run
-//! does not hold are not read. The set register is rewritten whole.
+//! the spec places first and the word's picks after them: entries `idx` to the run's
+//! end (`idx + X` under an X, `cast::run`). A pick that was never chosen (`DONE` ended
+//! the word) or is no longer an object (illegal on resolution, CR 608.2b) is left out
+//! of the set. The set register is rewritten whole.
 //!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`.
 
@@ -18,9 +18,9 @@ use gx_view::derive::{Buffer, Source};
 use super::super::{Exec, ExecError, SEAT_LIMIT, live};
 use super::At;
 
-/// The slot bitmap of the live picks among the `x` entries from entry `start` of the
-/// targets run of stack object `me` (CR 608.2b: a pick that is gone is dropped).
-fn picks<G: EmitStore + ?Sized>(g: &mut G, me: u32, start: usize, x: usize) -> [u64; 4096 / 64] {
+/// The slot bitmap of the live picks from entry `start` of the targets run of stack
+/// object `me` (CR 608.2b: a pick that is gone is dropped).
+fn picks<G: EmitStore + ?Sized>(g: &mut G, me: u32, start: usize) -> [u64; 4096 / 64] {
     let mut members = [0u64; 4096 / 64];
     let Some(si) = live(g, me).filter(|_| me >= SEAT_LIMIT) else {
         return members;
@@ -29,7 +29,7 @@ fn picks<G: EmitStore + ?Sized>(g: &mut G, me: u32, start: usize, x: usize) -> [
     let Some((first, n)) = r.slots.get(si).and_then(|s| stack_word::run(s.targets_at)) else {
         return members;
     };
-    let end = n.min(start.saturating_add(x));
+    let end = n;
     let mut found = [0u32; stack_word::MAX_RUN];
     for (dst, e) in found.iter_mut().zip(start..end) {
         *dst = r.targets.get(first + e).map_or(0, |o| o.to_u32());
@@ -55,8 +55,8 @@ fn picks<G: EmitStore + ?Sized>(g: &mut G, me: u32, start: usize, x: usize) -> [
 }
 
 impl Exec<'_> {
-    /// `RUN_WORD a, index`: register `a` = the live picks among the `X` entries
-    /// from entry `index` of the resolving stack object's targets run.
+    /// `RUN_WORD a, index`: register `a` = the live picks from entry `index` of the
+    /// resolving stack object's targets run.
     pub(super) fn run_word_step<J, L, G>(
         &mut self,
         g: &mut G,
@@ -77,9 +77,8 @@ impl Exec<'_> {
         } else {
             self.ctx_of(Ctx::Source)
         };
-        let x = self.ctx_of(Ctx::X) as usize;
         let (t, reg) = self.set_reg(g, a, pc, ins.op)?;
-        let members = picks(g, me, usize::from(Self::imm(b)), x);
+        let members = picks(g, me, usize::from(Self::imm(b)));
         for (i, &w) in members.iter().enumerate() {
             let at = reg + i * 8;
             if at >= reg + t.len {

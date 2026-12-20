@@ -23,9 +23,13 @@ const GAIN: &str = r#"{"args":{"operation":{"args":{"amount":{"args":3,"kind":"C
     "result":4294967294},"kind":"Effect"}"#;
 
 fn lowered(instructions: &[&str]) -> Body {
+    lowered_word(WORD, instructions)
+}
+
+fn lowered_word(word: &str, instructions: &[&str]) -> Body {
     let a = parse(
         format!(
-            r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[{WORD}]}},
+            r#"{{"kind":"Spell","args":{{"announcement":{{"modes":null,"targets":[{word}]}},
             "body":{{"instructions":[{}]}}}}}}"#,
             instructions.join(",")
         )
@@ -47,6 +51,31 @@ fn an_x_target_word_alone_is_one_place_and_a_run_word() {
     assert_eq!(b.effects, vec![Effect::Tap(ObjSet::RunWord)]);
     let c = b.counts[0];
     assert_eq!((c.start, c.places, c.min_x, c.max_x), (0, 1, true, true));
+}
+
+/// CR 601.2c, 115.1d: "up to X" and "any number of" object words alone are one place
+/// and a run word too; the count says X bounds the picks from above only, or not at all.
+#[test]
+fn up_to_x_and_any_number_words_alone_are_open_run_words() {
+    let up_to = WORD.replace(r#"{"Exactly":{"kind":"AnnouncedX"}}"#, r#"{"UpTo":{"kind":"AnnouncedX"}}"#);
+    let any = WORD.replace(r#"{"Exactly":{"kind":"AnnouncedX"}}"#, r#""AnyNumber""#);
+    for (word, want) in [(up_to, (false, true)), (any, (false, false))] {
+        let b = lowered_word(&word, &[TAP_WORD]);
+        assert_eq!(b.targets.len(), 1, "{word}: {:?}", b.targets);
+        assert!(matches!(b.targets[0].kind, TargetKind::UpTo(_, 0)));
+        assert_eq!(b.effects, vec![Effect::Tap(ObjSet::RunWord)]);
+        let c = b.counts[0];
+        assert_eq!((c.start, c.places, c.min_x, c.max_x), (0, 1, want.0, want.1), "{word}");
+    }
+}
+
+/// An "any number" word beside an effect the run word does not gather keeps the spread.
+#[test]
+fn an_any_number_word_with_another_effect_keeps_the_spread() {
+    let any = WORD.replace(r#"{"Exactly":{"kind":"AnnouncedX"}}"#, r#""AnyNumber""#);
+    let b = lowered_word(&any, &[TAP_WORD, GAIN]);
+    assert_eq!(b.targets.len(), 8, "{:?}", b.targets);
+    assert!(b.counts.is_empty());
 }
 
 /// Another effect beside the word is one the compile step does not gather over a run
