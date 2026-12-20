@@ -97,6 +97,77 @@ pub(super) fn castable_card<
     origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo, true)
 }
 
+/// [`castable_in`](super::castable_in) for one card outside a listing
+/// ([`super::castable`]): a card in a hand whose test read an activation
+/// condition is tested again with it on the stack ([`one_moved`]), as the
+/// listing tests it again (`list_help::hold`, CR 601.2a, 601.2g).
+#[inline(always)]
+pub(super) fn one_listing<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    face: u8,
+    memo: &mut Listing<MODS, FLEX>,
+) -> Result<bool, StepError> {
+    let ok = super::castable_in::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, face, memo)?;
+    if !memo.met.as_ref().is_some_and(|m| m.cond) {
+        return Ok(ok);
+    }
+    one_moved::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, (slot, face), memo, ok)
+}
+
+/// [`one_listing`]'s test again, against a walk with the card in `slot` on
+/// the stack ([`Listing::hold_moved`]); `ok` is the answer without the move,
+/// kept for a card not in a hand.
+#[cold]
+#[inline(never)]
+fn one_moved<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+    memo: &mut Listing<MODS, FLEX>,
+    ok: bool,
+) -> Result<bool, StepError> {
+    let (card, in_hand, _) = super::faces::read_card(cx.g, seat, slot);
+    if !in_hand {
+        return Ok(ok);
+    }
+    let again = match memo.hold_moved(cx, seat, slot) {
+        Ok(true) => {
+            memo.paid = None;
+            // `castable_in`'s test, not a call of it, which stays inlined in the listing.
+            castable_card::<_, _, _, _, MODS, FLEX, CASTING>(
+                cx,
+                seat,
+                slot,
+                (card, true),
+                face,
+                memo,
+            )
+        }
+        Ok(false) => Ok(ok),
+        Err(e) => Err(e),
+    };
+    memo.release();
+    again
+}
+
 /// Whether the cast of the card in `slot` has a target with no legal candidate
 /// once its card is on the stack (CR 601.2a, 601.2c; [`on_stack::judged`]). Only
 /// a spell with a target asks, and only a program with a static that reads a

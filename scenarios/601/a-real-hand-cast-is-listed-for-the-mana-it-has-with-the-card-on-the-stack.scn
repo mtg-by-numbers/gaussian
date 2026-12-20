@@ -1,0 +1,56 @@
+# Two seats. A cast puts its card on the stack before any mana ability is
+# activated for it (CR 601.2a, 601.2g), so a mana ability's activation
+# condition is read without the card in its owner's hand. p1 controls a real
+# 2/4 creature costing two generic and two green that taps for three
+# colourless mana only while p1's creatures have total power 8 or more (Oracle
+# id f720f80a-74bc-4681-ad4f-d33152ff988b), a real creature whose power is the
+# number of cards in p1's hand (Oracle id 2876e74f-a242-4995-9702-0b737a1ab67a)
+# and two real basic lands that tap for green (Oracle id
+# 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d). p1's hand holds a second copy of the
+# first creature and five filler cards. With that copy in hand the total power
+# is 8; with it on the stack it is 7, so the colourless mana cannot be made
+# during its cast and the cast is not offered. Made first, while the copy is
+# still in hand, that mana pays for the cast, which is then offered and made
+# (one of the five mana made is left).
+scenario a-real-hand-cast-is-listed-for-the-mana-it-has-with-the-card-on-the-stack
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana hand oracle
+def "Elder Ring" oracle f720f80a-74bc-4681-ad4f-d33152ff988b
+def "Hand Crawler" oracle 2876e74f-a242-4995-9702-0b737a1ab67a
+def "Green Vale" oracle 5f0d3be8-e63e-4ade-ae58-6b0c14f2ce6d
+
+[setup]
+card p1 battlefield "Elder Ring" as @ring
+card p1 battlefield "Hand Crawler" as @crawler
+card p1 battlefield "Green Vale" as @v1
+card p1 battlefield "Green Vale" as @v2
+card p1 hand "Elder Ring" as @ring2
+card p1 hand "Filler Card" x 5
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @crawler 6
+not-castable @ring2
+
+[actions]
+p1 activate @ring ability 0
+
+[expect]
+tapped @ring
+pool p1 3
+castable @ring2
+
+[actions]
+p1 activate @v1 ability 0
+p1 activate @v2 ability 0
+p1 cast @ring2
+
+[expect]
+zone @ring2 stack
+pool p1 1

@@ -155,8 +155,11 @@ fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// [`list`] over a fresh [`Listing`].
-#[inline(never)]
+/// [`list_slots`], and again from where it began when its walk read an
+/// activation condition, each card in a hand tested with it on the stack
+/// (`hold::relist_moved`, CR 601.2a, 601.2g). Any other listing pays for it
+/// the sink's count and last code, and one bool.
+#[inline(always)]
 fn list_with<
     J: Journal,
     L: FullLog + ?Sized,
@@ -173,6 +176,40 @@ fn list_with<
     rules: Option<&Sources>,
     mut af: Option<&mut super::super::activate::Afford>,
 ) -> bool {
+    let from = (sink.n, sink.last);
+    let (ok, cond) = list_slots::<_, _, _, _, MODS, FLEX, CASTING>(
+        cx,
+        seat,
+        sink,
+        held.as_deref_mut(),
+        rules,
+        af.as_deref_mut(),
+    );
+    if !cond {
+        return ok;
+    }
+    hold::relist_moved::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, (sink, held), (rules, af), from)
+}
+
+/// [`list`] over a fresh [`Listing`]: whether the sink takes more, and
+/// whether the listing's walk read an activation condition (`Met::cond`).
+#[inline(never)]
+fn list_slots<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    mut held: Option<&mut Held>,
+    rules: Option<&Sources>,
+    mut af: Option<&mut super::super::activate::Afford>,
+) -> (bool, bool) {
     let mut memo = Listing::<MODS, FLEX>::new();
     if CASTING && let Some(found) = rules {
         memo.sources = Some(*found);
@@ -215,12 +252,13 @@ fn list_with<
             break;
         }
     }
+    let cond = memo.met.as_ref().is_some_and(|m| m.cond);
     if (MODS || FLEX || CASTING)
         && let Some(af) = af
     {
         memo.return_afford(af);
     }
-    ok
+    (ok, cond)
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {

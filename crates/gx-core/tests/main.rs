@@ -107,6 +107,7 @@ files! {
     commander_rules = "commander_rules.rs",
     concession_defers = "concession_defers.rs",
     condition_after_move = "condition_after_move.rs",
+    condition_after_move_hand = "condition_after_move_hand.rs",
     conditional_mana_potential = "conditional_mana_potential.rs",
     control_frames = "control_frames.rs",
     control_view_stall = "control_view_stall.rs",
