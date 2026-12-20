@@ -310,7 +310,14 @@ fn the_seeded_boards_list_what_they_can_pay() {
     };
     let mut b = Boards::default();
     boards::run(&pool, &offers::corpus::CORPUS, 1..=BOARDS, 300, &mut b);
-    let got: Vec<(u64, &str, &str)> = b.found.iter().map(|(s, f)| (*s, f.kind, f.card)).collect();
+    // `ONEOPT` (#6499) is counted by decision kind in the sweep, never a gate: its findings are
+    // the open work of the engine's own questions.
+    let got: Vec<(u64, &str, &str)> = b
+        .found
+        .iter()
+        .filter(|(_, f)| f.kind != "ONEOPT")
+        .map(|(s, f)| (*s, f.kind, f.card))
+        .collect();
     let known: Vec<(u64, &str, &str)> = KNOWN.iter().map(|&(s, k, c, _)| (s, k, c)).collect();
     let new: Vec<_> = got.iter().filter(|f| !known.contains(f)).collect();
     let gone: Vec<_> = KNOWN.iter().filter(|k| !got.contains(&(k.0, k.1, k.2))).collect();
@@ -486,4 +493,58 @@ fn the_order_check_flags_a_permanent_given_up_after_it_paid() {
     assert!(order::may_be_illegal(&[u32::MAX, SAC, TAP, DONE]));
     assert!(!order::may_be_illegal(&[u32::MAX, OPEN, DONE]));
     assert!(!order::may_be_illegal(&[u32::MAX, TAP, DONE]));
+}
+
+/// A toy cast (invented, no card): the first question has two options, the second exactly one
+/// (`DONE`), of topic `then`. A position is the codes answered so far.
+struct Ask {
+    trail: Vec<u32>,
+    then: Topic,
+}
+
+impl Arena for Ask {
+    fn restore(&mut self, from: &Self) {
+        self.trail.clone_from(&from.trail);
+    }
+    fn list(&mut self, d: &Decision) -> Vec<u32> {
+        match (d.kind, self.trail.len()) {
+            (DecisionKind::Priority, _) => vec![CAST],
+            (_, 1) => vec![TAP, SAC],
+            _ => vec![DONE],
+        }
+    }
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+        let c = self.list(d)[usize::from(i)];
+        self.trail.push(c);
+        Ok(Outcome::Decision(match self.trail.len() {
+            1 => at(DecisionKind::Choose, Topic::Mana, 8),
+            2 => at(DecisionKind::Choose, self.then, 8),
+            _ => at(DecisionKind::Priority, Topic::Plain, 0),
+        }))
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.trail == other.trail
+    }
+    fn card(&self, _: u16) -> u16 {
+        0
+    }
+    fn board(&self) -> String {
+        format!("{:x?}", self.trail)
+    }
+}
+
+/// A completed action that posed a question with exactly one legal option reports its decision
+/// kind and topic (#6499), the optional "may" among them (topic `YesNo`, told apart by the
+/// topic); a two-option question is never reported.
+#[test]
+fn a_question_posed_with_one_option_is_reported_with_its_kind() {
+    for then in [Topic::Mana, Topic::YesNo] {
+        let mk = || Ask { trail: vec![], then };
+        let (live, mut work) = (mk(), mk());
+        let mut left = 100;
+        let prio = at(DecisionKind::Priority, Topic::Plain, 0);
+        let (v, ones) = offers::search_ones(&live, &mut work, &prio, &mut vec![0], &mut left);
+        assert_eq!(v, Verdict::Completed);
+        assert_eq!(ones, vec![(DecisionKind::Choose, then)], "the first question has two options");
+    }
 }

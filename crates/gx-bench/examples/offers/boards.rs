@@ -7,6 +7,9 @@
 //!
 //! - every listed cast and activation completes through the frames a player answers (`search`):
 //!   `FAIL` when no answers do, `ERROR` when one is an engine error;
+//! - a listed action's completing answers pose no decision with exactly one legal option
+//!   (`ONEOPT`, #6499; the decision's kind and topic are listed, so an optional "may", topic
+//!   `YesNo`, can be told apart: the rules leave it to the player);
 //! - every path that completes an action is in an order the rules allow (`order.rs`, #6397): a
 //!   listed or unlisted action that only paths in a forbidden order complete is `ILLEGAL`, never
 //!   a pass nor an `UNDER` (the window accepted an order it must refuse);
@@ -34,7 +37,7 @@ use gx_core::legal::{class, class_of, operand};
 use gx_state::zone;
 
 use super::hand::Hand;
-use super::{Arena, Verdict, search, search_from};
+use super::{Arena, Verdict, search_from, search_ones};
 
 /// The fixed card set the boards are drawn from, by role (Oracle ids; see `corpus.rs`).
 pub struct Corpus {
@@ -116,14 +119,16 @@ pub fn board(seed: u64, c: &Corpus) -> Board {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     /// `FAIL` (listed, no answers complete it), `ERROR` (listed, an answer is an engine error),
-    /// `UNDER` (not listed, some answers complete it once begun) or `ILLEGAL` (listed or not,
-    /// only answers in an order the rules forbid complete it, `order.rs`).
+    /// `UNDER` (not listed, some answers complete it once begun), `ILLEGAL` (listed or not,
+    /// only answers in an order the rules forbid complete it, `order.rs`) or `ONEOPT` (listed;
+    /// the answers that complete it pose a decision with exactly one legal option, #6499).
     pub kind: &'static str,
     /// The action's card, by Oracle id.
     pub card: &'static str,
     /// The action's class and its face or ability and mode (the slot left out).
     pub what: (u8, u8, u8),
-    /// The engine's error text, for `ERROR`; the forbidden step, for `ILLEGAL`.
+    /// The engine's error text, for `ERROR`; the forbidden step, for `ILLEGAL`; the decision's
+    /// kind and topic, for `ONEOPT` (`Choose/YesNo` is an optional "may", left to the player).
     pub error: String,
 }
 
@@ -204,7 +209,15 @@ pub fn check(
             eprintln!("listed {c:#010x}:");
         }
         let mut left = budget;
-        let (kind, error) = match search(&live, &mut work, &d, &mut vec![i as u16], &mut left) {
+        let (v, ones) = search_ones(&live, &mut work, &d, &mut vec![i as u16], &mut left);
+        // A listed action that completes still may pose a question with one option (#6499).
+        out.extend(ones.iter().map(|&(k, t)| Finding {
+            kind: "ONEOPT",
+            card,
+            what,
+            error: format!("{k:?}/{t:?}"),
+        }));
+        let (kind, error) = match v {
             Verdict::Completed => continue,
             Verdict::OverLimit => {
                 b.listed_over += 1;
@@ -483,12 +496,14 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
             match (f.kind, f.error.is_empty()) {
                 (_, true) => String::new(),
                 ("ILLEGAL", _) => format!(" order={}", f.error),
+                ("ONEOPT", _) => format!(" decision={}", f.error),
                 _ => format!(" error={}", f.error),
             }
         );
     }
+    let n = |k| b.found.iter().filter(|(_, f)| f.kind == k).count();
     println!(
-        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} activations={} over_limit={} findings={}",
+        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} activations={} over_limit={} findings={} fail={} error={} under={} illegal={} oneopt={}",
         b.played,
         b.skipped,
         b.listed,
@@ -496,6 +511,11 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
         b.unlisted,
         b.activations,
         b.unlisted_over,
-        b.found.len()
+        b.found.len(),
+        n("FAIL"),
+        n("ERROR"),
+        n("UNDER"),
+        n("ILLEGAL"),
+        n("ONEOPT")
     );
 }
