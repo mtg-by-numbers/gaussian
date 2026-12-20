@@ -2905,6 +2905,16 @@ impl Canon {
         self.costed_sources(game, me, &open, None, true)
     }
 
+    /// The plain sources that may pay an unless cost, with their options (`canon_map::unless_payers`): the engine's
+    /// `remaining` is net of the pool it spends, and a mana ability that costs mana is one of `unless_filters`.
+    fn unless_sources<'a>(&mut self, game: &Game, me: PlayerId, options: &'a [ActionOption]) -> (Vec<PaySource>, Vec<Option<&'a ActionOption>>) {
+        let (srcs, opts) = self.pool_and_sources(game, me, options);
+        let costed: Vec<bool> = opts.iter().map(|q| q.is_some_and(|q| is_costed(game, q))).collect();
+        let pays: Vec<bool> = opts.iter().map(|q| q.is_none_or(|q| pays_anything(game, q))).collect();
+        let keep = unless_payers(&srcs, &costed, &pays);
+        srcs.into_iter().zip(opts).zip(keep).filter(|(_, k)| *k).map(|(p, _)| p).unzip()
+    }
+
     /// One step of an unless-pays payment the seat chose to make: the engine's `PayCost` once the pool covers the
     /// cost, else the next source by the canonical rule (grain rule 2); declined when the rule finds none.
     fn unless_pay(&mut self, game: &Game, me: PlayerId, remaining: &ManaCost, options: &[ActionOption]) -> Answer {
@@ -2916,14 +2926,7 @@ impl Canon {
         if let Some(a) = self.costed_step(game, me, options) {
             return a;
         }
-        let (mut srcs, mut opts) = self.pool_and_sources(game, me, options);
-        // Mana already made for this payment has been taken off `remaining` while the pool still shows it: a
-        // bare pool entry is no source here.
-        let keep: Vec<bool> = srcs.iter().zip(&opts).map(|(s, q)| s.opt && q.is_none_or(|q| pays_anything(game, q))).collect();
-        let mut it = keep.iter();
-        srcs.retain(|_| *it.next().unwrap_or(&true));
-        let mut it = keep.iter();
-        opts.retain(|_| *it.next().unwrap_or(&true));
+        let (mut srcs, mut opts) = self.unless_sources(game, me, options);
         // A source that sacrifices a permanent only when no set without one pays (grain rule 2).
         let lean: Vec<bool> = opts.iter().map(|o| !o.is_some_and(|o| sacrifices(game, o))).collect();
         let (lean_srcs, lean_opts): (Vec<_>, Vec<_>) = srcs.iter().zip(&opts).zip(&lean).filter(|(_, k)| **k).map(|((s, o), _)| (*s, *o)).unzip();
@@ -3770,8 +3773,7 @@ impl Canon {
                 // the decline is the one answer.
                 if find(options, ActionKind::PayCost).is_none() && {
                     self.follow(game);
-                    let (srcs, opts) = self.pool_and_sources(game, me, options);
-                    let (srcs, opts): (Vec<PaySource>, Vec<Option<&ActionOption>>) = srcs.into_iter().zip(opts).filter(|(_, q)| q.is_none_or(|q| pays_anything(game, q))).unzip();
+                    let (srcs, opts) = self.unless_sources(game, me, options);
                     let taps = self.tap_costs(game, me, &srcs, &opts, None);
                     let filters = self.unless_filters(game, me, options);
                     let have = i64::from(game.state.player(me).life);
