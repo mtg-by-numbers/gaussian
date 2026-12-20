@@ -23,12 +23,13 @@
 //! only where it would otherwise return.
 //!
 //! A cast from a hand is the same (#6492): a creature whose power counts the
-//! hand's cards is smaller once the card has left it. A listing whose walk
-//! read some condition lists again from where it began ([`relist_moved`]),
-//! each hand card against a walk with it on the stack
-//! ([`Listing::hold_moved`]); a program without casting records then takes
-//! the full walk too, the only one that notes the read. Any other listing
-//! pays a copy of the sink's count and one bool test, after its last card.
+//! hand's cards is smaller once the card has left it. The priority listing
+//! tests the sticky `Env::cond_read` once after its casts; only when it is set
+//! does [`relist_moved`] confirm that the cast listing's own potential read a
+//! condition and, if so, list again from the decision's start, each hand card
+//! against a walk with it on the stack ([`Listing::hold_moved`]). The cast
+//! listing itself is the code it was: a listing that read no condition pays
+//! one bool test per priority decision.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
@@ -46,16 +47,117 @@ use crate::legal::{Held, Sink, class, code};
 use crate::mana;
 use gx_prog::spell::Pips;
 
-/// Lists `seat`'s casts again from `from` (the sink's count and last code as
-/// `list_slots` began; the held codes it took in begin at the first), each
-/// card in a hand tested against a walk with it on the stack
-/// ([`Listing::hold_moved`], CR 601.2a, 601.2g): the first listing's walk read
-/// an activation condition, which the move may change. The potential is the
-/// one `af` holds back from it, or walked again. False when the sink takes no
-/// more.
+/// After the priority listing's casts (`priority::enumerate_with_afford`):
+/// when some activation condition was read (`Env::cond_read`, sticky, so it
+/// may have been read before this decision) and the cast potential in `af`
+/// confirms it, the decision is listed again from its start (CR 601.2a,
+/// 601.2g): the pass, suspend and mana abilities as before (split second is
+/// off here), then the casts with each hand card on the stack
+/// ([`list_moved`]). The activations follow in the caller, as before.
+#[inline(always)]
+pub(in crate::control) fn relist_moved<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (stack_empty, has_mana): (bool, bool),
+    sink: &mut Sink,
+    af: &mut Afford,
+) -> Result<(), StepError> {
+    if !cx.env.cond_read {
+        return Ok(());
+    }
+    relist_read(cx, seat, (stack_empty, has_mana), sink, af)
+}
+
+/// [`relist_moved`] once a condition was read.
 #[cold]
 #[inline(never)]
-pub(super) fn relist_moved<
+fn relist_read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (stack_empty, has_mana): (bool, bool),
+    sink: &mut Sink,
+    af: &mut Afford,
+) -> Result<(), StepError> {
+    if !potential_reads_cond(cx, seat, af) {
+        return Ok(());
+    }
+    // A priority decision's sink is fresh when it begins (`legal::Sink::all`,
+    // `head`, `nth`).
+    (sink.n, sink.last, sink.found, sink.disorder) = (0, None, None, 0);
+    sink.push(code(class::PASS, 0));
+    super::super::super::special::suspend::list(cx, seat, stack_empty, sink)?;
+    if has_mana {
+        super::super::super::activate::try_list_with(cx, seat, class::MANA, sink, af)?;
+    }
+    super::list_opt::<_, _, _, _, true>(cx, seat, sink, Some(af));
+    Ok(())
+}
+
+/// Whether `seat`'s potential walk reads an activation condition: the
+/// `Met::cond` of the walk `af` holds, or of a walk made now. Clears the
+/// sticky `Env::cond_read` first, so a read before this decision costs one
+/// confirmation, not a listing.
+fn potential_reads_cond<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    af: &mut Afford,
+) -> bool {
+    cx.env.cond_read = false;
+    if let Some((pot, met, exact)) = af.take_pot() {
+        let cond = met.cond;
+        af.put_pot(pot, met, exact);
+        return cond;
+    }
+    let approx = cx.env.mana_approx;
+    let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
+    let mut met = Met::new();
+    if super::super::super::activate::try_potential_met(cx, seat, &mut s, &mut met, None).is_err() {
+        return true;
+    }
+    let cond = met.cond;
+    let exact = Afford::exact_of(&s, approx, cx.env.mana_approx);
+    af.put_pot(s, met, exact);
+    cond
+}
+
+/// `list_with`, or with `MOVED` [`list_moved`]: what the cast dispatch
+/// (`list_opt` down to `list_other`) calls for one listing.
+#[inline(always)]
+pub(super) fn list_one<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+    const CASTING: bool,
+    const MOVED: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    sink: &mut Sink,
+    held: Option<&mut Held>,
+    rules: Option<&Sources>,
+    af: Option<&mut Afford>,
+) -> bool {
+    if MOVED {
+        list_moved::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, sink, held, rules, af)
+    } else {
+        super::list_with::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, sink, held, rules, af)
+    }
+}
+
+/// `list_with` with each card in a hand tested against a walk with it on the
+/// stack ([`Listing::hold_moved`], CR 601.2a, 601.2g); the potential is the
+/// full walk `af` holds, or one walked now. False when the sink takes no more.
+#[cold]
+#[inline(never)]
+fn list_moved<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -66,40 +168,31 @@ pub(super) fn relist_moved<
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
-    (sink, mut held): (&mut Sink, Option<&mut Held>),
-    (rules, mut af): (Option<&Sources>, Option<&mut Afford>),
-    from: (u32, Option<u32>),
+    sink: &mut Sink,
+    held: Option<&mut Held>,
+    rules: Option<&Sources>,
+    mut af: Option<&mut Afford>,
 ) -> bool {
-    // The wanted code is found again unless it came before the listing.
-    (sink.n, sink.last) = from;
-    if from.0 <= sink.want {
-        sink.found = None;
-    }
-    if let Some(h) = held.as_deref_mut() {
-        h.at = 0;
-    }
     let mut memo = Listing::<MODS, FLEX>::new();
     if CASTING && let Some(found) = rules {
         memo.sources = Some(*found);
     }
-    if (MODS || FLEX || CASTING)
-        && let Some(af) = af.as_deref_mut()
-    {
+    if let Some(af) = af.as_deref_mut() {
         memo.take_afford(af);
     }
-    let ok = memo.has_pot() || memo.fill_pot(cx, seat).is_ok();
-    let ok = ok && relist_slots::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, sink, held, &mut memo);
-    if (MODS || FLEX || CASTING)
-        && let Some(af) = af
-    {
+    if memo.met.is_none() && memo.fill_pot_full(cx, seat).is_err() {
+        (memo.full, memo.met) = (None, None);
+    }
+    let ok = moved_slots::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, sink, held, &mut memo);
+    if let Some(af) = af {
         memo.return_afford(af);
     }
     ok
 }
 
-/// [`relist_moved`]'s walk over the listing's slots with its potential filled.
+/// [`list_moved`]'s walk over the listing's slots.
 #[inline(always)]
-fn relist_slots<
+fn moved_slots<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -129,11 +222,16 @@ fn relist_slots<
         } else {
             Ok(false)
         };
+        // A pay answer kept for a copy belongs to the walk it was read from.
+        if in_hand {
+            memo.paid = None;
+        }
         // A card whose moved walk failed lists nothing, as a failed test does.
         let more = moved.is_err()
             || list_slot::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, sink, memo, faced);
         if in_hand {
             memo.release();
+            memo.paid = None;
         }
         if !more {
             return false;
@@ -142,9 +240,8 @@ fn relist_slots<
     true
 }
 
-/// Adds the slots `list_slots` walks to `walk`: `seat`'s hand, its
-/// commanders in the command zone, and with faces its cards on an adventure
-/// (for `hold::relist_moved`, which walks them again).
+/// Adds the slots `list_with` walks to `walk`: `seat`'s hand, its
+/// commanders in the command zone, and with faces its cards on an adventure.
 #[inline(always)]
 fn walk_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -163,7 +260,7 @@ fn walk_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
 }
 
-/// Appends the cast actions of the card in `slot`, as `list_slots` does;
+/// Appends the cast actions of the card in `slot`, as `list_with` does;
 /// false when the sink takes no more.
 #[inline(always)]
 fn list_slot<
@@ -183,7 +280,7 @@ fn list_slot<
     faced: bool,
 ) -> bool {
     // `list_card`, `castable_card`: what `list_card_lean` and `castable_in`
-    // call, so that each stays the code it was where `list_slots` calls it.
+    // call, so that each stays the code it was where `list_with` calls it.
     if faced {
         faces::list_card::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, sink, memo)
     } else {
@@ -213,9 +310,7 @@ pub(in crate::control::cast) fn cells_only<
     memo: Option<&mut PlainMemo>,
 ) -> Result<bool, StepError> {
     if !cx.env.has_casting {
-        // A hand cast only: `Env::cond_read`, set now or by an earlier read,
-        // sends the listing to the full walk, whose `Met::cond` is exact.
-        return Ok(potential_cells_only(cx, seat, cells, memo)? && !cx.env.cond_read);
+        return potential_cells_only(cx, seat, cells, memo);
     }
     let outer = core::mem::take(&mut cx.env.cond_read);
     let ok = potential_cells_only(cx, seat, cells, memo);

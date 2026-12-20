@@ -98,9 +98,10 @@ pub(super) fn castable_card<
 }
 
 /// [`castable_in`](super::castable_in) for one card outside a listing
-/// ([`super::castable`]): a card in a hand whose test read an activation
-/// condition is tested again with it on the stack ([`one_moved`]), as the
-/// listing tests it again (`list_help::hold`, CR 601.2a, 601.2g).
+/// ([`super::castable`]): once some activation condition was read
+/// (`Env::cond_read`, sticky), a card in a hand is tested again with it on the
+/// stack ([`one_moved`]), as the listing tests it again (`list_help::hold`,
+/// CR 601.2a, 601.2g).
 #[inline(always)]
 pub(super) fn one_listing<
     J: Journal,
@@ -118,15 +119,16 @@ pub(super) fn one_listing<
     memo: &mut Listing<MODS, FLEX>,
 ) -> Result<bool, StepError> {
     let ok = super::castable_in::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, face, memo)?;
-    if !memo.met.as_ref().is_some_and(|m| m.cond) {
+    if !cx.env.cond_read {
         return Ok(ok);
     }
     one_moved::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, (slot, face), memo, ok)
 }
 
 /// [`one_listing`]'s test again, against a walk with the card in `slot` on
-/// the stack ([`Listing::hold_moved`]); `ok` is the answer without the move,
-/// kept for a card not in a hand.
+/// the stack ([`Listing::hold_moved`]), when the full walk reads an activation
+/// condition (`Met::cond`); `ok` is the answer without the move, kept for a
+/// card not in a hand or a walk that reads none.
 #[cold]
 #[inline(never)]
 fn one_moved<
@@ -146,6 +148,13 @@ fn one_moved<
 ) -> Result<bool, StepError> {
     let (card, in_hand, _) = super::faces::read_card(cx.g, seat, slot);
     if !in_hand {
+        return Ok(ok);
+    }
+    if memo.met.is_none() {
+        memo.cells = None;
+        memo.fill_pot_full(cx, seat)?;
+    }
+    if !memo.met.as_ref().is_some_and(|m| m.cond) {
         return Ok(ok);
     }
     let again = match memo.hold_moved(cx, seat, slot) {

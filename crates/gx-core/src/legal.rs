@@ -462,11 +462,11 @@ pub fn keep<G: gx_view::derive::Source>(
 /// Where an enumerator puts its codes.
 pub struct Sink<'a> {
     out: &'a mut [u32],
-    pub(crate) want: u32,
+    want: u32,
     pub(crate) n: u32,
     pub(crate) last: Option<u32>,
     pub(crate) found: Option<u32>,
-    disorder: u32,
+    pub(crate) disorder: u32,
 }
 
 impl<'a> Sink<'a> {
@@ -582,7 +582,7 @@ impl<'a> Sink<'a> {
 pub struct Held {
     buf: [u32; 32],
     n: usize,
-    pub(crate) at: usize,
+    at: usize,
 }
 
 impl Held {

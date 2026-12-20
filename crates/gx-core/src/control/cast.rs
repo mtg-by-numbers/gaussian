@@ -96,7 +96,7 @@ pub use autopay::autopay_on;
 pub(crate) use faces::options as face_options;
 pub use faces::{arg as operand, split};
 pub use list_help::list;
-pub(in crate::control) use list_help::list_with_afford;
+pub(in crate::control) use list_help::{list_with_afford, relist_moved};
 pub(crate) use origin::inactive_alt_mask;
 pub use targets::{targets_of, targets_run};
 use timing::{header_byte, main_phase, stack_empty};

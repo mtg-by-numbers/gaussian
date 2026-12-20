@@ -23,6 +23,7 @@ use crate::legal::{Held, Sink, class, code};
 use crate::mana;
 
 mod hold;
+pub(in crate::control) use hold::relist_moved;
 pub(super) use hold::{YardHold, cells_only};
 
 /// Appends `seat`'s cast actions, `code(CAST, operand(slot, face, mode))`
@@ -37,7 +38,7 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
 ) {
-    list_opt(cx, seat, sink, None);
+    list_opt::<_, _, _, _, false>(cx, seat, sink, None);
 }
 
 /// [`list`] sharing a caller-owned [`Afford`](super::super::activate::Afford)
@@ -53,11 +54,11 @@ pub(in crate::control) fn list_with_afford<
     sink: &mut Sink,
     af: &mut super::super::activate::Afford,
 ) {
-    list_opt(cx, seat, sink, Some(af));
+    list_opt::<_, _, _, _, false>(cx, seat, sink, Some(af));
 }
 
 #[inline(always)]
-fn list_opt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn list_opt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MOVED: bool>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
@@ -69,16 +70,16 @@ fn list_opt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         || origin::turn_permit::any(cx.g, cx.env.derive.prog, seat)
         || origin::exile_permit::any(cx.g)
     {
-        return list_both(cx, seat, sink, af);
+        return list_both::<_, _, _, _, MOVED>(cx, seat, sink, af);
     }
-    list_printed(cx, seat, sink, None, None, af);
+    list_printed::<_, _, _, _, MOVED>(cx, seat, sink, None, None, af);
 }
 
 /// [`list`] with the casts by another way or from another zone: those first,
 /// held, then the printed ones, which take the held ones in by slot. Out of
 /// line, so a listing without such casts makes no room for either.
 #[inline(never)]
-fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MOVED: bool>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
@@ -89,11 +90,11 @@ fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // nothing writes the store between them.
     let mut rules = None;
     if other.fill(|s| origin::list(cx, seat, s, &mut rules, af.as_deref_mut())) {
-        if list_printed(cx, seat, sink, Some(&mut other), rules.as_ref(), af) {
+        if list_printed::<_, _, _, _, MOVED>(cx, seat, sink, Some(&mut other), rules.as_ref(), af) {
             other.flush(u32::MAX, sink);
         }
     } else {
-        list_printed(cx, seat, sink, None, rules.as_ref(), af.as_deref_mut());
+        list_printed::<_, _, _, _, MOVED>(cx, seat, sink, None, rules.as_ref(), af.as_deref_mut());
         origin::list(cx, seat, sink, &mut rules, af);
     }
 }
@@ -103,7 +104,13 @@ fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// for a program with casting records take it over (nearly every real deck has
 /// such a card), so the others stay the code they were and walk for themselves.
 #[inline(always)]
-fn list_printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn list_printed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MOVED: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
@@ -112,11 +119,11 @@ fn list_printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     af: Option<&mut super::super::activate::Afford>,
 ) -> bool {
     if cx.env.flex_pips || cx.env.has_casting {
-        list_other(cx, seat, sink, held, rules, af)
+        list_other::<_, _, _, _, MOVED>(cx, seat, sink, held, rules, af)
     } else if cx.env.derive.prog.has_cost_mods() {
-        list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held, None, af)
+        hold::list_one::<_, _, _, _, true, false, false, MOVED>(cx, seat, sink, held, None, af)
     } else {
-        list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held, None, None)
+        hold::list_one::<_, _, _, _, false, false, false, MOVED>(cx, seat, sink, held, None, None)
     }
 }
 
@@ -124,7 +131,7 @@ fn list_printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// records: out of line, so the ordinary listing is the code it was before
 /// they existed.
 #[inline(never)]
-fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MOVED: bool>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
@@ -135,31 +142,28 @@ fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mods = cx.env.derive.prog.has_cost_mods();
     match (mods, cx.env.flex_pips, cx.env.has_casting) {
         (false, false, _) => {
-            list_with::<_, _, _, _, false, false, true>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, false, false, true, MOVED>(cx, seat, sink, held, rules, af)
         }
         (true, false, _) => {
-            list_with::<_, _, _, _, true, false, true>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, true, false, true, MOVED>(cx, seat, sink, held, rules, af)
         }
         (false, true, false) => {
-            list_with::<_, _, _, _, false, true, false>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, false, true, false, MOVED>(cx, seat, sink, held, rules, af)
         }
         (true, true, false) => {
-            list_with::<_, _, _, _, true, true, false>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, true, true, false, MOVED>(cx, seat, sink, held, rules, af)
         }
         (false, true, true) => {
-            list_with::<_, _, _, _, false, true, true>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, false, true, true, MOVED>(cx, seat, sink, held, rules, af)
         }
         (true, true, true) => {
-            list_with::<_, _, _, _, true, true, true>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, true, true, true, MOVED>(cx, seat, sink, held, rules, af)
         }
     }
 }
 
-/// [`list_slots`], and again from where it began when its walk read an
-/// activation condition, each card in a hand tested with it on the stack
-/// (`hold::relist_moved`, CR 601.2a, 601.2g). Any other listing pays for it
-/// the sink's count and last code, and one bool.
-#[inline(always)]
+/// [`list`] over a fresh [`Listing`].
+#[inline(never)]
 fn list_with<
     J: Journal,
     L: FullLog + ?Sized,
@@ -176,40 +180,6 @@ fn list_with<
     rules: Option<&Sources>,
     mut af: Option<&mut super::super::activate::Afford>,
 ) -> bool {
-    let from = (sink.n, sink.last);
-    let (ok, cond) = list_slots::<_, _, _, _, MODS, FLEX, CASTING>(
-        cx,
-        seat,
-        sink,
-        held.as_deref_mut(),
-        rules,
-        af.as_deref_mut(),
-    );
-    if !cond {
-        return ok;
-    }
-    hold::relist_moved::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, (sink, held), (rules, af), from)
-}
-
-/// [`list`] over a fresh [`Listing`]: whether the sink takes more, and
-/// whether the listing's walk read an activation condition (`Met::cond`).
-#[inline(never)]
-fn list_slots<
-    J: Journal,
-    L: FullLog + ?Sized,
-    G: GameStore,
-    C: ChanceSource,
-    const MODS: bool,
-    const FLEX: bool,
-    const CASTING: bool,
->(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    sink: &mut Sink,
-    mut held: Option<&mut Held>,
-    rules: Option<&Sources>,
-    mut af: Option<&mut super::super::activate::Afford>,
-) -> (bool, bool) {
     let mut memo = Listing::<MODS, FLEX>::new();
     if CASTING && let Some(found) = rules {
         memo.sources = Some(*found);
@@ -252,13 +222,12 @@ fn list_slots<
             break;
         }
     }
-    let cond = memo.met.as_ref().is_some_and(|m| m.cond);
     if (MODS || FLEX || CASTING)
         && let Some(af) = af
     {
         memo.return_afford(af);
     }
-    (ok, cond)
+    ok
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
