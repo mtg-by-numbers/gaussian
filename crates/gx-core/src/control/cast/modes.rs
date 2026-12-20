@@ -520,8 +520,14 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     {
         // CR 601.2f: an open word whose next target is unpayable ends, as `DONE` would.
         if i < r.total && !super::run::stops(cx, f, (o, spell), r)? {
+            // CR 707.10c: a copy's pick with nothing to choose is left as it is.
+            if super::run::passes(cx, (o, spell), r, i)? {
+                cx.set(at + CURSOR, 1, i as u64 + 1)?;
+                return Ok(Flow::Continue);
+            }
             return Ok(ask(seat));
         }
+        super::run::fits(cx, (o, spell, false), r, i)?;
         cx.set_pc(f.at, stage::CHECK)?;
         return Ok(Flow::Continue);
     }

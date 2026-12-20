@@ -1639,6 +1639,13 @@ stored as a counted run in the targets pool and read at resolution by a set op:
 4. **Resolution.** The recheck (CR 608.2b) walks the run: a pick that is illegal is
    dropped from the set; the spell or ability does nothing only when every target,
    run picks included, is illegal. The set op skips the dropped picks.
+5. **Copy (#6457).** A copy takes the whole run (`CopyStack`). Its new targets (CR
+   707.10c, and a changed target, 115.7a) walk the run as written, to its last chosen
+   pick (`cast::run::Run::keep`): the number of targets is the one chosen, so no pick is
+   open and an unchosen entry stays unchosen. Each pick lists its legal candidates, the
+   target it has among them while legal, else `DONE` keeps it; a pick whose one answer
+   is keeping is not asked. X past the run's room is offered and is a counted capacity
+   stall once announced, as is an "any number" run that is full with a candidate left.
 
 Slices: PR 1 this note; PR 2 the `ObjSet::RunWord` variant, the `RUN_WORD s, index`
 op (reads the X entries of the run from `index`, drops a pick that is gone; `gx-core`

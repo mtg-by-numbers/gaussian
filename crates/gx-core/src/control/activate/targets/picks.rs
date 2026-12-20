@@ -30,19 +30,19 @@ use crate::target;
 type Pick = (Target, ObjRef, Run, usize, (u8, u32));
 
 /// The frame's run word, when the ability has one: its routine's run at frame `at`,
-/// with its count fixed.
+/// with its count fixed. An X past the run's room is a counted capacity stall (D6).
 fn run_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> Option<Run> {
+) -> Result<Option<Run>, StepError> {
     if !cx.env.run_words {
-        return None;
+        return Ok(None);
     }
-    let ab = super::super::frame_ability(cx, f)?;
+    let Some(ab) = super::super::frame_ability(cx, f) else {
+        return Ok(None);
+    };
     let o = stack_obj(cx, f);
     run::of_ability(cx, (o, &ab.effect), Some(f.at as usize))
-        .ok()
-        .flatten()
 }
 
 /// Whether the ability's targets are still to be chosen, given the cursor `i` and
@@ -53,7 +53,7 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     f: FrameRef,
     (i, n): (usize, usize),
 ) -> Result<bool, StepError> {
-    let Some(r) = run_of(cx, f) else {
+    let Some(r) = run_of(cx, f)? else {
         return Ok(i < n);
     };
     let i = if i == r.place {
@@ -62,6 +62,13 @@ pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     } else {
         i
     };
+    // D6: an open run full with a candidate left stalls, as a spell's does.
+    if i >= r.total
+        && let Some(ab) = super::super::frame_ability(cx, f)
+    {
+        let o = stack_obj(cx, f);
+        run::fits(cx, (o, &ab.effect, true), &r, i)?;
+    }
     Ok(i < r.total)
 }
 
@@ -73,7 +80,7 @@ fn at_pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if f.pc != super::super::stage::TARGETS {
         return None;
     }
-    let r = run_of(cx, f)?;
+    let r = run_of(cx, f).ok()??;
     let at = f.at as usize;
     let i = cx.read(at + CURSOR, 1) as usize;
     if i < r.start {

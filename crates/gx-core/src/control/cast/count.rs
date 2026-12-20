@@ -148,7 +148,8 @@ pub(super) fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             && (picked.is_none_or(|p| p.has(i))
                 || gx_state::mutant::on("target-count-window-ignores-mode"))
         {
-            // CR 601.2c, 107.3: an X-bounded word of one place holds picks to the run.
+            // CR 601.2c, 107.3: an X-bounded word of one place is offered every candidate;
+            // an X past the run's room stalls once announced (D6, `run::of`).
             let run = if cx.env.run_words {
                 prog.run_word(spell.routine)
             } else {
@@ -156,7 +157,7 @@ pub(super) fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             };
             let places = run
                 .checked_sub(1)
-                .map_or(end - i, |start| super::run::room(usize::from(start)));
+                .map_or(end - i, |start| super::run::offered(usize::from(start), w));
             let mut have = 0usize;
             if let Some(t) = spell.targets.get(i) {
                 candidates::candidates(cx, t, at.0, (at.1, at.2), |_| {
