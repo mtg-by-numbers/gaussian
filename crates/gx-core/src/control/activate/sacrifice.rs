@@ -535,7 +535,12 @@ fn free_slot_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 /// payer pays none and leaves the choice to the seat (CR 605.3a: a mana ability
 /// is activated when its player chooses). For a life source it is walked once,
 /// on the first ready one; for a sacrifice it is `base` (`lazy_base`), life
-/// included, since rule 3 takes life before a permanent.
+/// included, since rule 3 takes life before a permanent. For a life source,
+/// when `base` does not pay either, a permanent goes in every payment, and the
+/// rest pays too if one rule-5 source, given up for an object the payment
+/// spends nothing else of, makes up the total (`chosen::try_one_covers`,
+/// #6533): the life is then needless. While `base` pays, the life is the
+/// lesser loss, and rule 5 is left out as before.
 fn rest_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (alone, base): (&mut Option<bool>, &mut Option<Supply>),
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -565,7 +570,14 @@ fn rest_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         (u32::MAX, 0),
         (&mut sup, None, None),
     )?;
-    Ok(*alone.insert(mana::pays(&sup, total, admit)))
+    // #6533: when even the life does not pay without giving up a permanent
+    // (`base` short), one rule-5 source whose object nothing else spends may
+    // cover the rest; the life is then needless (CR 605.3a, 601.2g).
+    let pays = mana::pays(&sup, total, admit)
+        || (!mana::pays(lazy_base(base, cx, seat, bar, all)?, total, admit)
+            && !gx_state::mutant::on("autopay-pays-life-a-needed-sacrifice-covers")
+            && super::chosen::try_one_covers(cx, (seat, bar), &sup, total, admit)?);
+    Ok(*alone.insert(pays))
 }
 
 fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
