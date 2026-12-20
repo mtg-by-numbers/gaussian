@@ -385,6 +385,16 @@ fn added(amount: u32, arg: u32) -> u32 {
     })
 }
 
+/// The "plus N" of an `ADD` routine on `ev` (CR 119.10).
+fn add_arg(ev: &Event, arg: u16) -> u32 {
+    // Engine point (CR 119.10): wrong, a would-gain replacement applies twice
+    // to one gain.
+    if gx_state::mutant::on("gain-replacement-twice") && ev.event_kind() == Some(K::GainLife) {
+        return 2 * u32::from(arg);
+    }
+    u32::from(arg)
+}
+
 /// Runs routine `id` on row `at`; returns the result bit. A row that ends
 /// dropped is removed.
 pub fn rewrite<G: EmitStore + ?Sized>(
@@ -438,7 +448,10 @@ pub fn rewrite<G: EmitStore + ?Sized>(
             result::MODIFIED
         }
         routine::ADD => {
-            set(rows, with_amount(&ev, added(amount(&ev), arg as u32)));
+            set(
+                rows,
+                with_amount(&ev, added(amount(&ev), add_arg(&ev, arg))),
+            );
             result::MODIFIED
         }
         routine::REDIRECT => {

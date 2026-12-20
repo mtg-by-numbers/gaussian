@@ -40,6 +40,7 @@ CountsWalkers OnceACreature CountsWalkers: planeswalker attack counts as a playe
 CreatureSagaNoChapters CreatureSagaNoLoreCounter CreatureSagaNoChapters: chapter triggers skipped for a creature saga; CreatureSagaNoLoreCounter: no lore counter at precombat main
 CumulativeUpkeepPaysOnce PayScaleIgnored CumulativeUpkeepPaysOnce: front lowering emits a single payment; PayScaleIgnored: core forces payment scale to one
 DamageEventPlayerIsSource DamageTriggersNeverListed DamageEventPlayerIsSource: damage event player read as the source; DamageTriggersNeverListed: damage triggers never listed in the index
+DamageLossToNextSeat LifeKeptOnDamage DamageLossToNextSeat: the seat after the one dealt damage loses the life; LifeKeptOnDamage: harness gives the damaged seat its life back
 DamageSourceReadsRecipient OpponentPreventionIgnored DamageSourceReadsRecipient: the source filter judges what the damage hits; OpponentPreventionIgnored: the prevention is not there at all
 DeathReadsGraveyardCard DeathReadsOwner DeathReadsGraveyardCard: death read as the graveyard card; DeathReadsOwner: death counted for the owner
 DoubleStrikeInstancesDropped DoubleStrikeReadAsFirstStrike DoubleStrikeInstancesDropped: double strike removed from the card table; DoubleStrikeReadAsFirstStrike: double strike deals no regular-step damage
@@ -68,6 +69,7 @@ LandPlayUsesStack SpecialActionUsesStack LandPlayUsesStack: engine puts a played
 LeaverRecordsEndAtNextTurn NextTurnEndsAtLeave LeaverRecordsEndAtNextTurn: a departed seat's until-your-next-turn effects end at the next turn choice; NextTurnEndsAtLeave: they end as the seat leaves
 LifelinkInstancesDropped LifelinkMissesCombatToPlayers LifelinkInstancesDropped: lifelink removed from the card table; LifelinkMissesCombatToPlayers: combat damage to a player gains no life
 LoreStepAddsNothing LoreStepPutsPlusOne LoreStepAddsNothing: lore step adds no counter; LoreStepPutsPlusOne: lore step adds a plus counter
+LoseEffectWins PreventedLossStillEnds LoseEffectWins: the seat a lose-the-game effect names wins; PreventedLossStillEnds: a loss a can't-lose effect stops still ends the game, the other seats winning
 LoseGameIgnored LossKeepsSeat LoseGameIgnored: lose-game effect does nothing; LossKeepsSeat: departed-seat mask cleared after the loss
 LossDeferred SbaCheckNeedsStack LossDeferred: harness puts the departed-seat mask back after each action; SbaCheckNeedsStack: engine checks state-based actions before priority only with an object on the stack
 ManaAddedColourless ManaAddedTwice ManaAddedColourless: doubled mana all added as colourless; ManaAddedTwice: doubled mana factor one too many
@@ -83,6 +85,7 @@ OwnReductionNotInHand SelfStaticOnlyOnBattlefield OwnReductionNotInHand: engine 
 PaidNumbersSwapped PaidSecondNumberIsTheFirst PaidNumbersSwapped: second number takes the other of power and toughness; PaidSecondNumberIsTheFirst: second number repeats the first
 PendingSourceIsFirstPermanent StackedSourceIsFirstPermanent PendingSourceIsFirstPermanent: waiting trigger row source rewritten; StackedSourceIsFirstPermanent: stack object source rewritten
 PhasesInHearsPhaseOut PhasesInLooksBack PhasesInHearsPhaseOut: the phases-in row is indexed on the phase-out event; PhasesInLooksBack: the phases-in row looks back, so it never sees the returned permanent
+PoisonCapNine PoisonLossOnlyAtTen PoisonCapNine: harness caps poison at nine; PoisonLossOnlyAtTen: engine loses a seat only at exactly ten poison, so eleven survives
 PoolKeptBetweenSteps PoolSurvivesStep PoolKeptBetweenSteps: whole pool reset to a step snapshot; PoolSurvivesStep: lost amounts added back when the cursor moves
 PrototypeNotCopiable TokenCopyFaceDropped PrototypeNotCopiable: prototype token copy reset to face 0 afterwards; TokenCopyFaceDropped: every token copy drops its face
 RealGoadByTargetController RealGoadIsMustAttack RealGoadByTargetController: goader set to the goaded creature controller; RealGoadIsMustAttack: goad lowered to a plain must-attack
@@ -105,4 +108,5 @@ UnlessFlagOff UnlessIgnoresZoneAndSelfOnly UnlessFlagOff: program reports no unl
 UntapNextSeat UntapStepLost UntapNextSeat: active seat re-tapped, next seat untapped; UntapStepLost: untapped permanents re-tapped
 UntilNextTurnEndsAnyTurn UntilNextTurnEndsAtCleanup UntilNextTurnEndsAnyTurn: ends when any turn begins; UntilNextTurnEndsAtCleanup: ends at this turn cleanup
 UntilPhaseInAtUntap UntilPhaseNeverReturns UntilPhaseInAtUntap: phases in early, at the controller untap; UntilPhaseNeverReturns: never phases back in
+WinEffectIsADraw WinsAreNotProhibited WinEffectIsADraw: a win effect ends the game with no winner; WinsAreNotProhibited: a can't-win effect does not stop the win
 XTapCountsTheSource XTapTapsOne XTapCountsTheSource: source own tap counts toward X; XTapTapsOne: tap-X cost taps one permanent

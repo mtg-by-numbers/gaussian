@@ -60,6 +60,12 @@ impl Exec<'_> {
                 // CR 104.4c: the game is a draw, no seat wins.
                 // Wrong engine (CR 104.4c): the first seat wins the "draw".
                 let winner = u32::from(gx_state::mutant::on("draw-effect-seat-one-wins"));
+                // Engine point (CR 104.4): wrong, a draw is a win for every seat left.
+                let winner = if gx_state::mutant::on("draw-everyone-wins") {
+                    every_seat_left(g)
+                } else {
+                    winner
+                };
                 self.stage(Event::new(K::GameOver, 0).with_b(winner), pc)
             }
             _ => {
@@ -74,13 +80,14 @@ impl Exec<'_> {
                     .get(super::super::LEFT_AT)
                     .copied()
                     .unwrap_or(0);
-                // CR 104.3f: a seat that has lost wins nothing.
-                if left & (1 << s) != 0 {
+                // CR 104.3f: a seat that has lost wins nothing. Engine point
+                // (CR 104.3f): wrong, a seat that lost wins anyway.
+                if left & (1 << s) != 0 && !gx_state::mutant::on("lost-seat-wins") {
                     return Ok(());
                 }
                 // CR 104.2b: the effect's player wins; in a game of more
                 // than two every other seat loses with the game's end.
-                self.stage(Event::new(K::GameOver, 0).with_b(1 << s), pc)
+                self.stage(Event::new(K::GameOver, 0).with_b(win_mask(g, s)), pc)
             }
         }
     }
@@ -106,7 +113,10 @@ impl Exec<'_> {
         let life = i64::from(seat.ok_or(ExecError::Operand { pc, op })?.life);
         let diff = total - life;
         let n = u32::try_from(diff.unsigned_abs()).unwrap_or(u32::MAX);
-        if diff > 0 {
+        // Engine point (CR 119.5): wrong, a higher total is reached by a loss.
+        if diff > 0 && gx_state::mutant::on("set-life-up-is-a-loss") {
+            self.stage(Event::lose_life(0, s, n, source), pc)?;
+        } else if diff > 0 {
             self.stage(Event::gain_life(0, s, n, source), pc)?;
         } else if diff < 0 {
             self.stage(Event::lose_life(0, s, n, source), pc)?;
@@ -154,7 +164,12 @@ impl Exec<'_> {
         let ch = d.view();
         for ev in [&gain, &lose] {
             let cand = replace::probe(g, pcx.prog, &idx, &ch, ev, &repl_index::EMPTY, &[]);
-            if !repl_index::is_empty(&cand) && replace::narrow(&idx, &cand).1 {
+            // Engine point (CR 119.7, 119.8): wrong, a half the "can't" stops
+            // leaves the other half to happen.
+            if !repl_index::is_empty(&cand)
+                && replace::narrow(&idx, &cand).1
+                && !gx_state::mutant::on("exchange-half-happens")
+            {
                 return Ok(());
             }
         }
@@ -191,7 +206,11 @@ impl Exec<'_> {
             let at = |i: usize| r.header.seat_fields.get(i).copied().unwrap_or(0);
             (u32::from(at(LEFT_AT)), at(FLAGS_AT))
         };
-        let me = 1u32 << s;
+        let me = 1u32 << loser(g, s);
+        // Engine point (CR 104.3e): wrong, a lose-the-game effect makes its seat win.
+        if gx_state::mutant::on("lose-effect-wins") && flags & verify::GAME_OVER == 0 {
+            return self.stage(Event::new(K::GameOver, 0).with_b(me), pc);
+        }
         let (done, rest) = self
             .work
             .staged
@@ -249,4 +268,45 @@ impl Exec<'_> {
 /// is set or exchanged.
 fn departed<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> bool {
     each::left(g, s) && !gx_state::mutant::on("departed-life-set-or-exchanged")
+}
+
+/// The seat after seat `s` in seat order (a wrong engine's misread seat).
+fn next_seat<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> u8 {
+    ((usize::from(s) + 1) % super::super::seats(g).max(1)) as u8
+}
+
+/// The seat a loss of seat `s` makes leave (CR 104.5).
+fn loser<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> u8 {
+    // Engine point (CR 104.5): wrong, the seat after the loser leaves.
+    if gx_state::mutant::on("loss-leaves-next-seat") {
+        next_seat(g, s)
+    } else {
+        s
+    }
+}
+
+/// Every seat still in the game, as a winner mask (a wrong engine's draw).
+fn every_seat_left<G: EmitStore + ?Sized>(g: &mut G) -> u32 {
+    let all = (1u32 << super::super::seats(g)) - 1;
+    let left = g
+        .regions()
+        .header
+        .seat_fields
+        .get(LEFT_AT)
+        .copied()
+        .unwrap_or(0);
+    all & !u32::from(left)
+}
+
+/// The winner mask of a `WIN_GAME` for seat `s` (CR 104.2b).
+fn win_mask<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> u32 {
+    // Engine point (CR 104.2): wrong, the seat after the named one wins.
+    if gx_state::mutant::on("win-goes-to-next-seat") {
+        return 1 << next_seat(g, s);
+    }
+    // Engine point (CR 104.2b): wrong, the effect ends the game as a draw.
+    if gx_state::mutant::on("win-effect-is-a-draw") {
+        return 0;
+    }
+    1 << s
 }

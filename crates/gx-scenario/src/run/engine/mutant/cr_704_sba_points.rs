@@ -47,6 +47,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["704.5b"],
         &["drew-from-an-empty-library-loses"],
     ),
+    // The same mistake is CR 104.3c's: the loss a short draw brings.
+    (
+        M::DrewEmptySeatSurvives,
+        &["104.3c"],
+        &["drawing-more-than-the-library-loses"],
+    ),
     (M::PoisonLosesAtEleven, &["704.5c"], &["ten-poison-counters-lose"]),
     (
         M::TokenOutsideStays,

@@ -115,7 +115,7 @@ where
             .with_seat(to as u8)
             .with_c(u32::from(counter::POISON) | poison(n) << 8)
     } else {
-        Event::lose_life(ev.batch, to as u8, n, src)
+        Event::lose_life(ev.batch, loser_of(to, seats), n, src)
     };
     let mut k = 0;
     let mut put = |e: Event| {
@@ -259,6 +259,15 @@ fn any_seats<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> u16 {
 /// damage: combat damage is assigned to it and its life total drops.
 pub(crate) fn damage_to_leaver() -> bool {
     gx_state::mutant::on("damage-to-leaver")
+}
+
+/// The seat damage to seat `to` makes lose life (CR 119.2).
+fn loser_of(to: u32, seats: usize) -> u8 {
+    // Engine point (CR 119.2): wrong, the seat after the one dealt damage loses the life.
+    if gx_state::mutant::on("damage-loss-to-next-seat") {
+        return ((to as usize + 1) % seats.max(1)) as u8;
+    }
+    to as u8
 }
 
 #[cfg(test)]

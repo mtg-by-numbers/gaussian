@@ -442,7 +442,8 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         skips: t.skips.get(seat).copied().unwrap_or(0),
         n_ins: t.n_ins(),
         inserted: t.inserted,
-        no_first_draw: !draws && turn_no == 1,
+        // Engine point (CR 103.8a): wrong, the starting seat draws at two seats.
+        no_first_draw: !draws && turn_no == 1 && !gx_state::mutant::on("first-draw-kept"),
         attackers,
     }
 }
