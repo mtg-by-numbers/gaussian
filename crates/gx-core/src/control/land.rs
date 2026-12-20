@@ -370,6 +370,12 @@ pub fn play<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         pack_dest(zone::battlefield(cx.layout_seats()), Pos::Bottom)
     };
     // CR 712.9: it enters with the face it was played as (`b`, 0 the main face).
+    // Engine point: wrong, a land played as its back face enters front face up.
+    let face = if gx_state::mutant::on("modal-land-enters-front") {
+        0
+    } else {
+        face
+    };
     let ev = Event::zone_move(0, o.to_u32(), to, Cause::Play)
         .with_seat(seat)
         .with_b(face);

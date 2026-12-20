@@ -243,7 +243,6 @@ fn layouts(p: &mut ScenarioProgram, mutation: Mutation) {
             }
             (M::ModalAsNormal, 4) => r.layout = 0,
             (M::MdfcBackLandUnplayable, 4) if face.types & LAND != 0 => r.layout = 0,
-            (M::PutTransformedIgnoresLayout, l) if l != 3 && l != 4 => r.layout = 3,
             (M::BackShown, 3) => {
                 r.face.types = face.types;
                 r.face.power = face.power;

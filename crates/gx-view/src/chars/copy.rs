@@ -236,7 +236,12 @@ fn wrong_layer0(n: usize, prog: &dyn Program, slot: &Slot, (mut f, v): (Face, u3
 /// copy names its `base` patch (CR 111.4, 707.10); a face-down permanent
 /// shows its profile (708.2), and copying it copies the profile (707.2).
 pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
-    if slot.status & status::FACE_DOWN != 0 {
+    // Engine point (CR 712.12): wrong, a face-down double-faced permanent
+    // shows its own face.
+    if slot.status & status::FACE_DOWN != 0
+        && !((gx_state::mutant::LIVE && gx_state::mutant::on("face-down-dfc-shows-face"))
+            && prog.layout(slot.card) == layout::TRANSFORMING)
+    {
         // Engine point (CR 613.2c): the copiable values are the card under
         // the profile, not what layer 1 made the permanent.
         let shown = if gx_state::mutant::on("copy-reads-layer0") {
@@ -274,7 +279,7 @@ pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     (f, v)
 }
 
-/// The face slot `slot` shows at layer 0: its own, but for two wrong engines.
+/// The face slot `slot` shows at layer 0: its own, but for four wrong engines.
 /// CR 716.2: a spell cast as an Adventure keeps the card's own characteristics.
 /// CR 723.4: a preparation card shows its prepare spell's characteristics.
 #[inline(always)]
@@ -291,6 +296,16 @@ fn face_mutants(prog: &dyn Program, slot: &Slot) -> u8 {
         && prog.layout(slot.card) == layout::PREPARE
     {
         1
+    } else if slot.face != 0
+        // Engine point (CR 712.6d): wrong, a transformed permanent shows its
+        // front face; (CR 712.6): wrong, a double-faced card's back face reads
+        // as its front.
+        && (gx_state::mutant::on("transformed-shows-front-face")
+            && slot.status & status::TRANSFORMED != 0
+            || gx_state::mutant::on("back-face-reads-front")
+                && matches!(prog.layout(slot.card), layout::TRANSFORMING | layout::MODAL))
+    {
+        0
     } else {
         slot.face
     }

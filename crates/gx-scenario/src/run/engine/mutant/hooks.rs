@@ -25,8 +25,6 @@ use std::any::Any;
 pub(in crate::run::engine) struct FaceCtx {
     /// Whether the face has a printed power/toughness (CR 208.3, 208.5).
     pub(in crate::run::engine) has_pt: bool,
-    /// Whether the face carries the `Vehicle` subtype (CR 301.7b).
-    pub(in crate::run::engine) is_vehicle: bool,
     /// Colour mask from coloured mana symbols in the face's mana cost (CR 202.2).
     pub(in crate::run::engine) cost_colours: u8,
     /// Colour mask before `devoid` zeroes it (cost colours | colour indicator).

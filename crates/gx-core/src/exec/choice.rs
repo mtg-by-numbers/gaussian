@@ -176,6 +176,7 @@ impl Exec<'_> {
         let Arg::Reg(reg) = a else {
             return Err(ExecError::Operand { pc, op });
         };
+        let reg = swapped(reg, from_hand);
         // A suspension inside an open batch would split it (D4).
         if self.open {
             return Err(ExecError::BatchNested(pc));
@@ -234,7 +235,7 @@ impl Exec<'_> {
         let upto = word & 0x80 != 0;
         let n = (word & 0x7F).max(1);
         let min = if upto { 0 } else { n };
-        let s = s & 0xFF;
+        let s = one_seat(s & 0xFF);
         // `ALL_SEATS`: every live seat chooses, the active seat
         // first (CR 101.4); else the one seat named.
         let all = s == ALL_SEATS;
@@ -246,6 +247,7 @@ impl Exec<'_> {
                     .get(Slot::Active as usize)
                     .copied()
                     .unwrap_or(0);
+                let active = self.round_start(routine, pc, op, active);
                 Self::seat(g, active, pc, op)?
             }
         } else {
@@ -259,6 +261,30 @@ impl Exec<'_> {
             max: n,
             reg,
         })
+    }
+
+    /// The seat an every-seat round starts at: the active seat `active`.
+    /// Engine point (CR 101.4d): wrong, the round a seat's pick raises starts
+    /// at that seat, not the active one.
+    #[inline(always)]
+    fn round_start(&self, routine: &Routine<'_>, pc: u16, op: Opcode, active: u32) -> u32 {
+        if gx_state::mutant::on("raised-choice-after-picker") {
+            self.walk_seat(routine, pc, op).unwrap_or(active)
+        } else {
+            active
+        }
+    }
+
+    /// The seat a `FOR_EACH_SEAT` walk before `pc` is at (the engine point
+    /// `raised-choice-after-picker`, CR 101.4d).
+    #[cold]
+    fn walk_seat(&self, routine: &Routine<'_>, pc: u16, op: Opcode) -> Option<u32> {
+        let walk = routine.ops.get(..usize::from(pc))?.iter().find_map(|&w| {
+            Instr::decode(w)
+                .ok()
+                .filter(|i| i.op == Opcode::ForEachSeat)
+        })?;
+        self.val(routine, walk.args[0], pc, op).ok().flatten()
     }
 
     /// Whether object `o` exists now (CR 400.7), is phased in (702.26b), or
@@ -620,4 +646,26 @@ fn modal_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
 ) -> Result<Flow, StepError> {
     let _ = (cx, f);
     Err(exec_error(e, pc))
+}
+
+/// The register a choice writes, `reg`. Engine point (CR 101.4c): wrong, a
+/// seat's first two object choices land in each other's register.
+#[inline(always)]
+fn swapped(reg: u8, from_hand: bool) -> u8 {
+    if gx_state::mutant::on("choices-swapped") && !from_hand && reg < 2 {
+        1 - reg
+    } else {
+        reg
+    }
+}
+
+/// The seat operand `s` of an object choice. Engine point (CR 101.4a): wrong,
+/// an every-seat choice asks the first seat alone.
+#[inline(always)]
+fn one_seat(s: u32) -> u32 {
+    if gx_state::mutant::on("apnap-one-seat") && s == ALL_SEATS {
+        0
+    } else {
+        s
+    }
 }

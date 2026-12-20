@@ -285,10 +285,13 @@ impl Exec<'_> {
             // in its current zone. CR 712.11b, 701.27j, 701.28h: nor does one
             // whose back face is an instant or sorcery enter, and from the
             // stack it goes to its owner's graveyard instead.
+            // Engine point (CR 712.11a): wrong, any card with a second face
+            // enters transformed.
             if !matches!(
                 self.work.derive.prog.layout(sl.card),
                 layout::TRANSFORMING | layout::MODAL
-            ) {
+            ) && !gx_state::mutant::on("put-transformed-any-layout")
+            {
                 return Ok(());
             }
             let row = self.prog_face(sl.card, 1);
@@ -299,7 +302,11 @@ impl Exec<'_> {
             // is an instant or sorcery is not sent to the graveyard: the move is
             // tried with that face up.
             if row.types & SPELL_TYPES != 0 && !gx_state::mutant::on("spell-back-face-enters") {
-                if sl.zone != zone::stack(n) {
+                // Engine point (CR 712.11b): wrong, from any zone the card
+                // goes to its owner's graveyard.
+                if sl.zone != zone::stack(n)
+                    && !gx_state::mutant::on("spell-back-face-leaves-its-zone")
+                {
                     return Ok(());
                 }
                 let gy = zone::graveyard(usize::from(sl.owner()));

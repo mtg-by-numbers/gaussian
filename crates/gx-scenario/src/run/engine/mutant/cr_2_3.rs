@@ -37,8 +37,6 @@ group! {
     /// a permanent never attaches, so no older Role is replaced (CR 303.4c,
     /// 303.7, 303.7a).
     AurasNeverFall,
-    /// Equipment are Auras: attached illegally, one goes to the graveyard (CR 301.5c).
-    EquipmentFalls,
     /// An Aura may enchant any permanent (CR 303.4j).
     AurasEnchantAnything,
     /// No card is a planeswalker: nothing attacks one, damage to it removes
@@ -81,13 +79,8 @@ group! {
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
-/// Claim-scoped wrong engines: CR ids and the scenario file stems each must
-/// kill. 301.5c has two halves; this one is the Equipment on a non-creature.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::EquipmentFalls,
-    &["301.5", "301.5c"],
-    &["equipment-cannot-stay-on-a-non-creature"],
-)];
+/// Claim-scoped wrong engines: none.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[];
 
 pub const ALL: &[(M, &[&str])] = &[
     (M::PowerOffByOne, &["302.4c"]),
@@ -133,7 +126,6 @@ pub(in crate::run::engine) fn face(f: &mut Face, m: Mutation) {
             f.types = ARTIFACT;
         }
         Mutation::AurasNeverFall if f.attach == attach::AURA => f.attach = attach::NONE,
-        Mutation::EquipmentFalls if f.attach == attach::EQUIPMENT => f.attach = attach::AURA,
         Mutation::AurasEnchantAnything if f.attach == attach::AURA => f.enchant = 0,
         Mutation::NoPlaneswalkerTypes => f.types &= !PLANESWALKER,
         Mutation::UncastableAreCastable if f.types & UNCASTABLE != 0 => {
@@ -163,9 +155,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AurasNeverFall, "gx-core::exec"),
     // A Role reads as no Role: the Role table row is never consulted.
     (M::AurasNeverFall, "gx-prog::table"),
-    // An Equipment card reads as an Aura: the attach legality check and sba_cand::attach fail.
-    (M::EquipmentFalls, "gx-core::exec"),
-    (M::EquipmentFalls, "gx-view::sba_cand::attach"),
     // An Aura card has no enchant restriction: the attach op accepts any host.
     (M::AurasEnchantAnything, "gx-core::exec"),
     // An artifact face carries the creature bit: `chars` reads its size.

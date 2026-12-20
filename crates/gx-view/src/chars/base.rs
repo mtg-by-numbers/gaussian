@@ -132,10 +132,7 @@ fn write_base_slot(
     set_field(&mut s, sig::TYPES, 16, face.types as u64);
     set_field(&mut s, sig::SUPER, 8, face.supertypes as u64);
     set_field(&mut s, sig::COLOURS, 8, colour_byte(face.colours as u64));
-    let ctl = match slot.ctl_base & 0xF {
-        0 => slot.controller(),
-        b => b - 1,
-    };
+    let ctl = super::seed::base_controller(slot);
     set_field(&mut s, sig::CTL, 8, seat_bit(ctl as usize) as u64);
     set_field(
         &mut s,

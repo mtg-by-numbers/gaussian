@@ -5,6 +5,14 @@
 use super::keyword::PROTECTION_ARG;
 use super::*;
 
+/// Engine point (CR 110.3, 112.3): wrong, a resolved effect's record is not
+/// applied; only the printed characteristics and statics are read.
+#[inline(always)]
+pub(super) fn effect_dropped(e: &CeEntry) -> bool {
+    (gx_state::mutant::LIVE && gx_state::mutant::on("effects-not-applied"))
+        && e.record != ce::NO_RECORD
+}
+
 /// Applies part `p` to entry `x`: `ctl` is the effect's controller, `left` the
 /// seats that left the game, `regs` a record's registers.
 pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Option<[i16; 3]>) {
@@ -31,7 +39,10 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
             x.set_controller(seat);
             set_field(&mut s, sig::CTL, 8, seat_bit(seat as usize) as u64);
         }
-        Op::AddTypes => types_part(&mut s, p.arg, false),
+        Op::AddTypes => {
+            becomes_creature(x, p.arg, types);
+            types_part(&mut s, p.arg, false);
+        }
         Op::SetTypes => types_part(&mut s, p.arg, true),
         Op::RemoveTypes => set_field(&mut s, sig::TYPES, 16, types & !p.arg),
         Op::AddColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(col | p.arg)),
@@ -117,6 +128,18 @@ fn remove_all(x: &mut ChEntry, s: &mut u128, kw: u64) {
 /// supertypes an add grants) in signature `s` (CR 205.1a, 205.1b). Engine
 /// points: wrong, an added card type replaces the old ones, and a set one is
 /// added to them.
+/// Engine point (CR 301.7b): wrong, a permanent that becomes a creature by
+/// a type-adding part (`arg`, its old types `types`) has a 0/0 printed size,
+/// not the one it prints.
+#[inline(always)]
+fn becomes_creature(x: &mut ChEntry, arg: u64, types: u64) {
+    if (gx_state::mutant::LIVE && gx_state::mutant::on("vehicle-size-zero"))
+        && arg & !types & u64::from(CREATURE) != 0
+    {
+        (x.power, x.toughness) = (0, 0);
+    }
+}
+
 fn types_part(s: &mut u128, arg: u64, set: bool) {
     if set && !super::subtype::set_adds() {
         return set_field(s, sig::TYPES, set_types_width(), arg);

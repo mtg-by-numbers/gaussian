@@ -58,7 +58,10 @@ impl Exec<'_> {
             // CR 712.12a, 713.1c: face-down permanents, meld cards and piled
             // permanents cannot transform or convert.
             face_change::TRANSFORM | face_change::CONVERT
-                if s.status & status::FACE_DOWN == 0
+                if (s.status & status::FACE_DOWN == 0
+                    // Engine point (CR 712.12a): wrong, a face-down permanent
+                    // transforms.
+                    || gx_state::mutant::on("face-down-transforms"))
                     && s.pile == 0
                     && (self.work.derive.prog.layout(s.card) != layout::MELD
                         // Engine point (CR 713.1c): wrong, a meld card transforms.

@@ -37,6 +37,13 @@ pub const ENTERING_COUNTER: u16 = 0x100;
 /// `n = 1` removes every counter of every kind).
 pub const EACH_KIND_COUNTER: u16 = 0x200;
 
+/// Whether seat `s` has left the game, so a draw, mana or counters for it do
+/// nothing (CR 800.4a, 101.3). Engine point: wrong, a departed seat acts.
+#[inline(always)]
+fn departed<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> bool {
+    each::left(g, s) && !gx_state::mutant::on("departed-seat-acts")
+}
+
 impl Exec<'_> {
     /// `DRAW`: CR 121.2 draws one card at a time, each in its own batch.
     pub(super) fn draw<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -62,7 +69,7 @@ impl Exec<'_> {
         // CR 800.4a, 101.3: a seat that left the game draws nothing: no
         // card, no `Draw` event, and no batch at all, so a departed-seat
         // `DRAW` inside an open batch is not an error either.
-        if each::left(g, s) {
+        if departed(g, s) {
             return Ok(());
         }
         // Wrong rule the scenario crate turns on (docs/hld/16-scenarios.md): the
@@ -191,7 +198,7 @@ impl Exec<'_> {
         };
         let s = Self::seat(g, v, pc, op)?;
         // CR 800.4a, 101.3: a seat that left the game has no pool to add to.
-        if each::left(g, s) {
+        if departed(g, s) {
             return Ok(());
         }
         // No count adds nothing (CR 106.5). Engine points (`gx-scenario`
@@ -347,7 +354,7 @@ impl Exec<'_> {
             let s = Self::seat(g, o, pc, op)?;
             // CR 800.4a, 101.3: a departed seat takes no counters. An object
             // operand keeps its own `live` test below.
-            if each::left(g, s) {
+            if departed(g, s) {
                 return Ok(());
             }
             if every {

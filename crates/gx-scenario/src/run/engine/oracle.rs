@@ -50,8 +50,6 @@ pub struct OracleBook {
     names: BTreeMap<String, usize>,
     /// Printed P/T presence per `(def row, face index)`, for `FaceCtx::has_pt`.
     face_has_pt: Vec<Vec<bool>>,
-    /// Subtype id of `"Vehicle"` in this book, for `FaceCtx::is_vehicle`.
-    vehicle_subtype: Option<u16>,
     /// Active mutation applied to faces and spell timings.
     mutation: Mutation,
     /// Rows in the book, token faces included: filler cards take ids above.
@@ -562,7 +560,6 @@ pub(super) fn build(
             .collect();
         let subtypes = program_subtypes(&book);
         let printed = cards.iter().map(|l| opened.printed_faces(l)).collect();
-        let vehicle_subtype = subtypes.get("Vehicle").copied();
         let facts = facts::all(&cards);
         let face_names = face_names(&cards, &opened.index, &book, rows as u16);
         let printed_loyalty = cards.iter().map(card_loyalty).collect();
@@ -572,7 +569,6 @@ pub(super) fn build(
             book,
             names,
             face_has_pt,
-            vehicle_subtype,
             mutation,
             rows: rows as u16,
             subtypes,

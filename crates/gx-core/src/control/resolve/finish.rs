@@ -93,14 +93,12 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             } else {
                 Pos::Bottom
             };
-            let mut zm = resolve_move(o, dest, pos, removed);
-            if dest == zone::battlefield(cx.layout_seats())
-                && let Some(s) = si.and_then(|i| cx.g.regions().slots.get(i))
-                && s.cast_as == gx_state::event::emit::cast_as::TRANSFORMED
-            {
-                zm = zm.with_b(u32::from(s.face) | gx_state::event::emit::enter_face::TRANSFORMED);
+            let zm = resolve_move(o, dest, pos, removed);
+            if dest == zone::battlefield(cx.layout_seats()) {
+                zm.with_b(entry_b(cx, si, zm.b))
+            } else {
+                zm
             }
-            zm
         };
         crate::control::step::stage(cx, 0, ev)?;
         let mut staged = 1 + hide_shown(cx, si, ability, 1)?;
@@ -188,7 +186,7 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let t = gx_view::chars::get(&cx.d.view(), si).map_or(0, |e| gx_view::chars::types(&e));
     let gy = zone::graveyard(owner as usize);
-    if t & PERMANENT == 0 || enchantment_spell_dies(t) || battle_spell_dies(t) {
+    if t & PERMANENT == 0 || spell_dies(t) {
         return Ok((gy, None, false));
     }
     let is_battle = t & BATTLE != 0;
@@ -232,6 +230,51 @@ fn enchantment_spell_dies(t: u16) -> bool {
     gx_state::mutant::on("enchantment-spell-to-graveyard")
         && t & ENCHANTMENT != 0
         && t & CREATURE == 0
+}
+
+/// The `b` word of a resolving permanent spell's move onto the battlefield,
+/// from its move's `b`: a spell cast transformed enters transformed (CR
+/// 712.8a). Engine points: wrong, it enters front face up
+/// (`transformed-spell-enters-front`), and every one enters tapped
+/// (`permanent-enters-tapped`, CR 110.5b).
+fn entry_b<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    si: Option<usize>,
+    b: u32,
+) -> u32 {
+    use gx_state::event::emit::enter_face::{TAPPED, TRANSFORMED};
+    let mut b = b;
+    if let Some(s) = si.and_then(|i| cx.g.regions().slots.get(i))
+        && s.cast_as == gx_state::event::emit::cast_as::TRANSFORMED
+        && !gx_state::mutant::on("transformed-spell-enters-front")
+    {
+        b = u32::from(s.face) | TRANSFORMED;
+    }
+    if gx_state::mutant::on("permanent-enters-tapped") {
+        b |= TAPPED;
+    }
+    b
+}
+
+/// The engine points that send a resolving permanent spell of type set `t`
+/// to its owner's graveyard: `permanent-spell-lost` (CR 110.4, 110.4b,
+/// 608.3: wrong, every one) and the three below.
+#[inline(always)]
+fn spell_dies(t: u16) -> bool {
+    gx_state::mutant::on("permanent-spell-lost")
+        || enchantment_spell_dies(t)
+        || battle_spell_dies(t)
+        || artifact_spell_dies(t)
+}
+
+/// Engine point `artifact-spell-to-graveyard` (CR 301.2): wrong, a resolving
+/// artifact spell that is no creature goes to the graveyard.
+#[inline(always)]
+fn artifact_spell_dies(t: u16) -> bool {
+    // Artifact is 02-signature bit 0.
+    gx_state::mutant::on("artifact-spell-to-graveyard")
+        && t & 1 != 0
+        && t & gx_view::sba_cand::ty::CREATURE == 0
 }
 
 /// Engine point `battle-spell-to-graveyard` (CR 310.2): wrong, a resolving

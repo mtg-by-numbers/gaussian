@@ -227,6 +227,11 @@ fn widen(r: &Refresh<'_, '_, '_>, s: usize) -> Reach {
 /// nibble is reserved (D8).
 pub(super) fn base_controller(slot: &gx_state::store::d01_store_identity_zones::Slot) -> u8 {
     match slot.ctl_base & 0xF {
+        // Engine point (CR 110.2b): wrong, a permanent's layer-0 controller
+        // is its owner.
+        0 if gx_state::mutant::LIVE && gx_state::mutant::on("controller-seeds-from-owner") => {
+            slot.owner()
+        }
         0 => slot.controller(),
         b => b - 1,
     }

@@ -226,6 +226,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DreadNoGraveyard, &["701.62", "701.62a"]),
     (M::SpellTurnsFaceUp, &["701.40g", "701.58g"]),
     (M::AttachReverted, &["701.3", "701.3a"]),
+    // The equip ability's attach never happens (CR 301.5b; its one citer
+    // cites no other id of the row above).
+    (M::AttachReverted, &["301.5b"]),
     (M::EquipReattaches, &["701.3c"]),
     (M::UnattachIgnored, &["701.3d"]),
 ];

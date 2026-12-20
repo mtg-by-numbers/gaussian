@@ -34,3 +34,4 @@ p2 pass
 power @w 2
 toughness @w 2
 zone @w battlefield
+front-face-up @w

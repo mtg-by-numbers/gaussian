@@ -212,6 +212,13 @@ impl Exec<'_> {
             self.kill(a);
             return Ok(());
         };
+        // Engine point (CR 110.5a): wrong, a token copy takes its original's
+        // tapped status.
+        let tapped = tapped
+            || gx_state::mutant::on("copy-keeps-status")
+                && live(g, src)
+                    .and_then(|si| g.regions().slots.get(si).map(|s| s.status))
+                    .is_some_and(|st| st & gx_state::zone::status::TAPPED != 0);
         let Some(who) = self.val(routine, c, pc, op)? else {
             self.kill(a);
             return Ok(());

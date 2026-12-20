@@ -29,8 +29,6 @@ group! {
     FilterZoneWordIgnored,
     /// A filter with no zone word reads every zone, not the battlefield (CR 403.2).
     UnzonedFilterAnyZone,
-    /// A permanent enters tapped (CR 110.5b).
-    EntersTapped,
     /// A moved object keeps its tapped status in any zone (CR 110.5d, 110.5b).
     StatusKept,
     /// A moved object keeps its reference: the old handle still resolves (CR 403.4, 406.7).
@@ -84,7 +82,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::TurnUpNeedsEmptyStack, &["116.2b", "117.1c"]),
     (M::FilterZoneWordIgnored, &["109.2a", "109.2b"]),
     (M::UnzonedFilterAnyZone, &["403.2"]),
-    (M::EntersTapped, &["110.5b"]),
     (M::StatusKept, &["110.5d"]),
     (M::IncarnationKept, &["403.4", "406.7"]),
     (M::ForcedLandCounted, &["305.4"]),
@@ -276,11 +273,6 @@ impl super::hooks::Hooks for M {
         for si in moved(g, b) {
             let old = b.slots[si];
             match self {
-                M::EntersTapped => {
-                    if g.g.regions().slots[si].zone == zone::battlefield(n) {
-                        g.write_slot(si, |x| x.status |= status::TAPPED);
-                    }
-                }
                 M::ForcedLandCounted => {
                     let now = g.g.regions().slots[si];
                     if now.zone == zone::battlefield(n) && old.zone != now.zone {
