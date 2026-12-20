@@ -13,18 +13,63 @@
 //! tested with one bit of the walk's [`Met`]; the slot sets of an escape
 //! exile ([`Listing::reserve`]) are read only on that cast's own cold path.
 //!
+//! The card is on the stack before any mana ability is activated, so an
+//! activation condition is read without it in the graveyard (CR 601.2a,
+//! 601.2g, 602.5b): a creature whose power counts the graveyard's creature
+//! cards is smaller. A listing whose walk read some condition ([`Met::cond`])
+//! is walked again with the card put on the stack under an undo mark
+//! (`on_stack::put`), the way the cast frame moves it, and taken back
+//! ([`Listing::walk_moved`]). A walk that read none tests one more bool, and
+//! only where it would otherwise return.
+//!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::super::activate::{
-    Afford, Met, SLOT_WORDS, SkipSlots, bits, pays_for_life, try_potential_into_without_life,
+    Afford, Met, PlainMemo, SLOT_WORDS, SkipSlots, bits, pays_for_life, potential_cells_only,
+    try_potential_into_without_life,
 };
 use super::super::super::{Ctx, GameStore, StepError};
-use super::super::Listing;
+use super::super::{Listing, on_stack};
 use crate::mana;
 use gx_prog::spell::Pips;
+
+/// The cast listing's cells-only walk of `seat`'s mana (`activate::potential_cells_only`),
+/// refused when it read an activation condition in a program with casting
+/// records (`Env::cond_read`, `Env::has_casting`): a cast from the graveyard
+/// is then walked with its card on the stack, which only the full walk's
+/// [`Listing::hold_back`] does (CR 601.2a, 602.5b). A program without casting
+/// records walks as before.
+#[inline]
+pub(in crate::control::cast) fn cells_only<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cells: &mut [u32; gx_state::event::mana::CELLS],
+    memo: Option<&mut PlainMemo>,
+) -> Result<bool, StepError> {
+    if !cx.env.has_casting {
+        return potential_cells_only(cx, seat, cells, memo);
+    }
+    let outer = core::mem::take(&mut cx.env.cond_read);
+    let ok = potential_cells_only(cx, seat, cells, memo);
+    let read = core::mem::replace(&mut cx.env.cond_read, outer);
+    cx.env.cond_read |= read;
+    Ok(ok? && !(read && !reads_in_yard()))
+}
+
+/// False. The wrong engine (point `listing-reads-condition-in-yard`) reads
+/// every condition with the card cast still in the graveyard.
+#[inline(always)]
+fn reads_in_yard() -> bool {
+    gx_state::mutant::on("listing-reads-condition-in-yard")
+}
 
 /// The graveyard cards one cast holds back: the card cast, and the exile of
 /// its own escape cost when [`Listing::reserve`] named one.
@@ -123,8 +168,10 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
 
     /// Puts a walk of `seat`'s potential without the held cards in place of
     /// the listing's own one, when that walk is filled and some mana ability's
-    /// cost leg looked at a held card ([`Met::took_slot`], [`Met::took`]):
-    /// else the supply without them is the same one, and nothing is walked.
+    /// cost leg looked at a held card ([`Met::took_slot`], [`Met::took`]), or
+    /// some ready test read an activation condition ([`Met::cond`]: then with
+    /// the card cast on the stack, [`Self::walk_moved`]). Else the supply
+    /// without them is the same one, and nothing is walked.
     #[cold]
     #[inline(never)]
     pub(in crate::control::cast) fn hold_back<
@@ -155,7 +202,13 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         // The wrong engine (point `yard-cast-card-pays-mana`) lets a mana
         // ability's cost exile the very card being cast.
         if !took || gx_state::mutant::on("yard-cast-card-pays-mana") {
-            return Ok(());
+            if !m.cond || reads_in_yard() {
+                return Ok(());
+            }
+            return self.walk_moved(cx, seat, esc);
+        }
+        if m.cond && !reads_in_yard() {
+            return self.walk_moved(cx, seat, esc);
         }
         match esc {
             None => self.walk_without(cx, seat, [Some(slot), None]),
@@ -194,6 +247,44 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             self.shared = Some((pot, m, core::mem::replace(&mut self.exact, exact)));
         }
         Ok(())
+    }
+
+    /// [`Self::walk_without`] the held cards with the card cast put on the
+    /// stack first, under an undo mark rolled back after the walk, as the cast
+    /// frame moves it before any mana ability is activated (CR 601.2a, 601.2g,
+    /// 602.5b). The spell is the card's own face where it lies, and its
+    /// routine; `esc` is the escape exile's cards [`Self::hold_back`] chose.
+    #[cold]
+    #[inline(never)]
+    fn walk_moved<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        esc: Option<[u32; SLOT_WORDS]>,
+    ) -> Result<(), StepError> {
+        let Some(slot) = self.yard.as_ref().map(|h| h.slot) else {
+            return Ok(());
+        };
+        let at =
+            cx.g.regions()
+                .slots
+                .get(usize::from(slot))
+                .map(|s| (s.card, s.face));
+        let (card, face) = at.unwrap_or((0, 0));
+        let prog = cx.env.derive.prog;
+        let routine = prog.spell(card, face).map_or(0, |s| s.routine);
+        let mark = on_stack::put(cx, (slot, seat), (routine, face));
+        let walked = match mark {
+            Some((_, Err(e))) => Err(e),
+            _ => match esc {
+                None => self.walk_without(cx, seat, [Some(slot), None]),
+                Some(skip) => self.walk_without(cx, seat, skip),
+            },
+        };
+        if let Some((h, _)) = mark {
+            crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
+        }
+        walked
     }
 
     /// `activate::pays_for_life` for the cast being tested, without the cards

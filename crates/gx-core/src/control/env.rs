@@ -54,6 +54,12 @@ pub struct Env<'a, C> {
     /// `!lowest` and `highest + 1` of the slots it was noted for (zero: none),
     /// so `fill` reads only the slots between.
     pub coupled_seen: [u16; 2],
+    /// A ready test read an activation condition of an ability (CR 602.5b;
+    /// `activate::costs::requires`). Scratch: cleared and read only by the
+    /// walk that fills a listing's potential (`activate::try_potential_met`),
+    /// so a cast from the graveyard is walked again with its card on the stack
+    /// only when some condition was read (`cast::list_help::hold`, CR 601.2a).
+    pub cond_read: bool,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
@@ -164,6 +170,7 @@ macro_rules! core_scratch {
                     stalls: 0,
                     mana_approx: 0,
                     coupled_seen: [0; 2],
+                    cond_read: false,
                     restricted_mana: prog.has_restricted_mana(),
                     reads_hand_stack: prog.has_hand_stack_reads(),
                     target_totals: prog.has_target_totals(),

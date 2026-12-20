@@ -337,7 +337,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         } else {
             None
         };
-        if super::activate::potential_cells_only(cx, seat, &mut cells, memo)? {
+        if list_help::cells_only(cx, seat, &mut cells, memo)? {
             self.cells = Some(cells);
         } else {
             self.fill_pot_full(cx, seat)?;

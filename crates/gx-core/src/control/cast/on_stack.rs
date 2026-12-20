@@ -17,7 +17,7 @@ use gx_prog::filter::needs;
 use gx_prog::spell::Spell;
 use gx_state::event::emit::open_mark;
 use gx_state::event::{Event, EventKind as K};
-use gx_state::journal::{FullLog, Journal};
+use gx_state::journal::{FullLog, Journal, MarkHandle};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 
@@ -128,35 +128,46 @@ pub(super) fn judged<
     if !in_hand {
         return Ok(true);
     }
-    let Ok(h) = open_mark::<J, L, G>(cx.g, cx.log) else {
+    let Some((h, moved)) = put(cx, (slot, seat), (spell.routine, face)) else {
         return Ok(true);
     };
-    let obj = {
-        let r = cx.g.regions();
-        r.slots
-            .get(usize::from(slot))
-            .map(|s| gx_state::store::ObjRef {
-                slot,
-                incarnation: s.incarnation,
-            })
-    };
-    let ok = match obj {
-        Some(o) => {
-            let ev = Event::new(K::PushSpell, 0)
-                .with_a(o.to_u32())
-                .with_b(u32::from(spell.routine))
-                .with_c(u32::from(face))
-                .with_seat(seat);
-            cx.emit_with(&ev, &[]).and_then(|_| {
-                if CASTING && skip != 0 {
-                    candidates::targets_skip(cx, spell, slot, seat, skip)
-                } else {
-                    candidates::targets_feasible(cx, spell, slot, seat)
-                }
-            })
+    let ok = moved.and_then(|moved| {
+        if !moved {
+            Ok(true)
+        } else if CASTING && skip != 0 {
+            candidates::targets_skip(cx, spell, slot, seat, skip)
+        } else {
+            candidates::targets_feasible(cx, spell, slot, seat)
         }
-        None => Ok(true),
-    };
+    });
     crate::rollback::to_mark::<J, L, G>(cx.g, cx.d, cx.log, h)?;
     ok
+}
+
+/// Opens an undo mark and puts the card in `slot` on the stack there as
+/// `seat`'s spell `(routine, face)`, as the cast frame does before any other
+/// step (CR 601.2a): the mark, which the caller rolls back to, and whether the
+/// card moved (false when there is no such slot). `None` when no mark can be
+/// opened.
+pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (slot, seat): (u16, u8),
+    (routine, face): (u16, u8),
+) -> Option<(MarkHandle, Result<bool, StepError>)> {
+    let h = open_mark::<J, L, G>(cx.g, cx.log).ok()?;
+    let inc =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .map(|s| s.incarnation);
+    let Some(incarnation) = inc else {
+        return Some((h, Ok(false)));
+    };
+    let o = gx_state::store::ObjRef { slot, incarnation };
+    let ev = Event::new(K::PushSpell, 0)
+        .with_a(o.to_u32())
+        .with_b(u32::from(routine))
+        .with_c(u32::from(face))
+        .with_seat(seat);
+    Some((h, cx.emit_with(&ev, &[]).map(|_| true)))
 }

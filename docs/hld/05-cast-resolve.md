@@ -707,7 +707,10 @@ re-walk for life, `pays_for_life`, leaves them out too),
 discarding or exiling cards from your hand (`leg::DISCARD`,
 `spell_legs::EXILE_FROM_HAND`; every candidate card but one, which stands for
 the spell cast from the hand, CR 601.2a, #6242), removing counters from itself (`leg::REMOVE_COUNTERS_SELF`), once-per-turn/ever
-limits, an "activate only if" restriction, or a fixed `leg::LIFE` payment within
+limits, an "activate only if" restriction (read with a spell cast from the
+graveyard already on the stack: a walk that read one, `Met::cond`, is walked
+again with the card put there under an undo mark, `Listing::hold`, CR 601.2a,
+602.5b, #6479), or a fixed `leg::LIFE` payment within
 the seat's life (`potential.rs`, `free`), or a mana-cost conversion (`mana::coupled`).
 Variable life and other chosen-object costs (a random or whole-hand discard,
 battlefield exile) stay out of the potential. So a
