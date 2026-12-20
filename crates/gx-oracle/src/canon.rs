@@ -222,7 +222,11 @@
 //! 6. Trigger order is one placement per decision. A placed trigger's modes
 //!    and then its targets are chosen before the next placement (CR 603.3b,
 //!    603.3c, 603.3d). Of one source's triggers, those another object grants
-//!    it have the lower indexes; its own follow in printed order.
+//!    it have the lower indexes; its own follow in printed order. Instances of one printed ability
+//!    of one source (one per creature that died in one event, say) are indexed, ascending, by the
+//!    seat of the player their event names (that player, or its object's controller then; none
+//!    first), then by the ref of the object it names (none first), event order breaking ties (CR
+//!    603.3b, 603.2). An engine that keeps only the player or the object counts the other as none.
 //! 7. Within one attack or block declaration, every bot view is the state
 //!    before the declaration's first pick; `declared` lists the ATTACK
 //!    (creature, defender) or BLOCK (blocker, attacker) picks already made in
