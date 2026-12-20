@@ -442,12 +442,14 @@ through and not kept. What the engine cannot run yet refuses the card with an
 `crates/gx-compile/tests/census.rs` counts them and holds the `cards`,
 `lowered` and `compiled` counts as floors in `census.counts`: a count may rise
 with no edit to the file, a fall fails, and the top refusing kinds are printed, never pinned.
-Beside them it holds one ceiling, `unread` (#3536): the census lowers every face
-under the field ledger (`gx-front::fields::tallied`) and counts the members of
-compiled cards' IR that no lowering read or consumed with a reason. A run above
-the ceiling fails and lists every such member by Oracle id, so a change that lets
-a compiled card drop a field is red on its own pull request; the `pins` workflow
-writes the line and only ever lowers it. A one-member object read through
+Beside them it holds no ceiling for unread members (#3536, #6229): the census lowers
+every face under the field ledger (`gx-front::fields::tallied`), and a compiled card
+whose IR holds a member that no lowering read or consumed with a reason fails the
+census, which lists each such card by Oracle id with its member paths. So a change
+that lets a compiled card drop a field is red on its own pull request, and nothing
+is pinned for it (the `unread` line the `pins` workflow writes is 0). It is a census
+failure rather than a front-end refusal: a few cards that lower and do not compile
+hold unread members, and the ledger doubles a lowering pass that only the census pays. A one-member object read through
 `Value::obj` (an externally tagged enum) counts its member read, and a
 presentation `reminder` flag (CR 207.2a) is consumed. A lane that lowers a
 rewritten copy in the original's place (a reference marked with its effect
