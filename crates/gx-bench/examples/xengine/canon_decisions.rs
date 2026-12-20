@@ -4,6 +4,9 @@
 
 #[path = "canon_attackers.rs"]
 mod canon_attackers;
+#[path = "canon_order_index.rs"]
+mod order_index;
+pub(super) use order_index::{TrigRow, order_index};
 #[path = "canon_crew.rs"]
 mod crew;
 #[path = "canon_flex_announce.rs"]
@@ -185,11 +188,11 @@ impl<P: Program> CanonSession<'_, P> {
     }
 
     /// Poses the trigger order, numbering each source's rows from 0 (`rows` is
-    /// the session's scratch list, a source and its trigger's place for each).
+    /// the session's scratch list: a source, place and event key for each).
     fn trigger_order_loop(
         &mut self,
         d: Decision,
-        rows: &mut Vec<(u16, u8)>,
+        rows: &mut Vec<TrigRow>,
     ) -> Result<Outcome, StepError> {
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
@@ -219,7 +222,8 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "trigger source has no ref");
                 return Ok(Outcome::Decision(d));
             };
-            rows.push((src_ref, self.trigger_place(row)));
+            let key = self.pending_event_key(row);
+            rows.push((src_ref, self.trigger_place(row), key));
             self.cands.push(Cand {
                 code: pack(act::ORDER, src_ref, 0, 0, owner_flag(owner)),
                 native_idx: i as u16,
@@ -227,10 +231,8 @@ impl<P: Program> CanonSession<'_, P> {
             });
         }
         for (i, c) in self.cands.iter_mut().enumerate() {
-            let (r, place) = rows[i];
-            let same = rows.iter().enumerate().filter(|(_, x)| x.0 == r);
-            let before = same.filter(|&(j, x)| (x.1, j) < (place, i)).count();
-            c.code = pack(act::ORDER, r, 0, before as u16, (c.code & 0xff) as u8);
+            let before = order_index(rows, i);
+            c.code = pack(act::ORDER, rows[i].0, 0, before, (c.code & 0xff) as u8);
         }
         let Some(ch) = self.pose_canon(d.answerer, kind::ORDER, 0) else {
             return Ok(Outcome::Decision(d));

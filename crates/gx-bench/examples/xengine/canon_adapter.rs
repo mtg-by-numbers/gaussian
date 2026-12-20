@@ -248,8 +248,8 @@ pub(super) struct CanonSession<'a, P: Program> {
     /// The combat damage step's division plans (CR 510.1c), one block per
     /// attacker, posed at the step's first amount ask (canon_combat_division.rs).
     combat_plans: Vec<u16>,
-    /// The source and the place (`trigger_place`) of each trigger of the posed listing.
-    trig_rows: Vec<(u16, u8)>,
+    /// The source, place (`trigger_place`) and event key of each trigger of the posed listing.
+    trig_rows: Vec<decisions::TrigRow>,
     /// The kicker fold's state (`canon_kick.rs`).
     kick: kick::KickState,
     /// The printed alternative-cost fold's state (`canon_alt.rs`).
