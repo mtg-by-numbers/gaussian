@@ -287,3 +287,42 @@ fn an_entry_that_forfeits_a_tap_pay_unit_counts_one_unit() {
     assert!(super::super::pays(&s, &pips(0, 3), 0));
     assert!(!super::super::pays(&s, &pips(0, 4), 0));
 }
+
+/// CR 601.2g, 601.2h, 118.3 (#6401): units `{R}{R}` a leg made sacrificing the
+/// source of a `{1}, {T}: Add {U}` entry ([`RETURNED`]) pay none of its cost but
+/// come back with its yield; with `{W}` and its own `{C}` beside them, `{U}{R}{R}`
+/// is paid (the `{W}` into the entry) and `{U}{W}` is not. A helper without the
+/// bit is spent.
+#[test]
+fn a_returned_helper_pays_anything_but_its_own_entry() {
+    const W: u8 = 0;
+    const R: u8 = 3;
+    let rr = mana::word(key(R), 2);
+    let mut cost: Pips = [0; 8];
+    cost[GENERIC] = 1;
+    let want = |typed: &[(u8, u8)]| {
+        let mut p: Pips = [0; 8];
+        typed.iter().for_each(|&(t, n)| p[usize::from(t)] = n);
+        p
+    };
+    for (helper, urr) in [(rr | RETURNED, true), (rr, false)] {
+        let mut s = Supply::of([0; mana::CELLS]);
+        for w in [mana::word(key(W), 1), mana::word(key(C), 1), rr] {
+            super::super::merge(&mut s.cells, w);
+        }
+        let free = mana::word(key(C), 1);
+        let u = [mana::word(key(U), 1), 0];
+        assert!(s.coupled.push_for((cost, 0), u, ([free, helper], 1), 0));
+        let ok = |p: &[(u8, u8)]| super::super::pays(&s, &want(p), 0);
+        assert_eq!(
+            ok(&[(U, 1), (R, 2)]),
+            urr,
+            "{{U}}{{R}}{{R}} helper {helper:x}"
+        );
+        assert!(!ok(&[(U, 1), (W, 1)]), "{{U}}{{W}} helper {helper:x}");
+        assert!(
+            ok(&[(W, 1), (C, 1), (R, 2)]),
+            "no activation, helper {helper:x}"
+        );
+    }
+}
