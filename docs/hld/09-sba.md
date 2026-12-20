@@ -352,7 +352,9 @@ The 704.6d set is rebuilt from the graveyard and exile segments (it costs a seat
 test when no return is pending). Legend groups are rebuilt only when a changed
 slot is legendary now or was in a group of two or more, and when a seat has
 left: a slot that was alone in its group and is no legend now changes no other
-slot's membership, and the keys of the slots not re-tested did not move.
+slot's membership, and the keys of the slots not re-tested did not move. The
+group table is the rebuild's working space and is zero again once the set is
+written, so a skipped rebuild leaves no entry of a legend that has gone.
 
 The summary word ORs the built sets a word at a time. A tap or a card moving
 from a library to a hand changes no `chars` field and no check, so it re-tests
@@ -384,7 +386,8 @@ one slot and rebuilds nothing else. An action that a replacement changed
 - After a pass, no live seat has the drew-from-empty flag (`SbaChecked`
   cleared every flag the gather read), and no seat whose `SeatLeaves` was
   dropped lost an object to the departure.
-- The legend group counts equal a fresh count by (controller, name).
+- The legend group counts equal a fresh count by (controller, name) while a
+  rebuild runs, and the table is zero between refreshes.
 
 ### Failure modes
 

@@ -344,3 +344,39 @@ fn a_changed_legend_asks_no_library_card() {
     };
     assert_eq!(probes(0), probes(60));
 }
+
+/// The whole `sba_cand` region, not only the 704.5j set, equals a rebuild from
+/// a zeroed `derived` once a legend alone in its group leaves: the refresh
+/// skips the group rebuild (no other slot's membership moved), so the group
+/// table must hold nothing of the departed legend between refreshes. A search
+/// world compares these bytes with a rebuild (issue 6460: a commander moved
+/// from the battlefield to its owner's hand left its group entry behind).
+#[test]
+fn a_lone_legend_that_leaves_leaves_no_group_behind() {
+    for leave in ["hand", "phase out", "graveyard"] {
+        let mut w = World::new();
+        let king = w.create(KING_A, 1);
+        let queen = w.create(QUEEN, 2);
+        w.create(PLAIN, 1);
+        let _ = w.pull();
+        match leave {
+            "hand" => w.move_to(king, zone::hand(1)),
+            "phase out" => w.phase(king, true),
+            _ => w.move_to(king, zone::graveyard(1)),
+        }
+        let _ = w.pull();
+        let kept = w.d.sba_cand.to_vec();
+        *w.full = Dv::ZERO;
+        let _ = derive::pull(&*w.g, &mut *w.full, &Prog, &mut *w.x, ViewId::SbaCand)
+            .expect("built");
+        let at = kept
+            .iter()
+            .zip(w.full.sba_cand.iter())
+            .position(|(a, b)| a != b);
+        assert_eq!(
+            at, None,
+            "{leave}: the region differs from a rebuild at byte {at:?} (groups at {GROUPS_AT})"
+        );
+        assert!(!bit(&w.legend(), queen), "the other legend is alone");
+    }
+}
