@@ -33,8 +33,6 @@ group! {
     /// The card table drops triggered abilities' targets: a trigger with
     /// no legal target is put on the stack anyway (CR 115.1d, 603.3d).
     TriggerTargetsDropped,
-    /// The card table's faces have no subtypes (CR 205.3a).
-    FaceSubtypesDropped,
     /// The card table's layer-4 subtype statics apply nothing (CR 613.1d).
     SubtypeEffectsDropped,
     /// An ability never targets its own source, as if it were the ability
@@ -74,7 +72,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ActivateAnyTime, &["602.5d"]),
     (M::AbilityTargetsDropped, &["115.1c"]),
     (M::TriggerTargetsDropped, &["115.1d", "603.3d"]),
-    (M::FaceSubtypesDropped, &["205.3a"]),
     (M::SubtypeEffectsDropped, &["613.1d"]),
     (M::SourceNeverTarget, &["115.5"]),
     (M::AnyTargetPlayersOnly, &["115.4"]),

@@ -44,6 +44,10 @@ const DONE_AT: usize = PLAN + 25;
 
 /// How many `{X}` symbols `ab`'s cost has; 0 for none.
 pub(super) fn count(ab: &Ability<'_>) -> u8 {
+    // Engine point (CR 107.3k): wrong, the cost's {X} is dropped.
+    if gx_state::mutant::on("activated-x-dropped") {
+        return 0;
+    }
     ab.costs
         .iter()
         .find(|l| l.kind == leg::X_MANA)

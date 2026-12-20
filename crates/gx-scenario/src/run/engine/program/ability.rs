@@ -457,7 +457,7 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
     // the activator announces, in printed order, before the other legs.
     let (fixed, flex, x) = super::pips::split_flex(&a.cost)?;
     // CR 107.3a, 107.3k: the `{X}` symbols are one announced leg.
-    let mut legs: Vec<Leg> = (x > 0 && mutation != Mutation::ActivatedXDropped)
+    let mut legs: Vec<Leg> = (x > 0)
         .then_some(Leg {
             kind: leg::X_MANA,
             n: x,

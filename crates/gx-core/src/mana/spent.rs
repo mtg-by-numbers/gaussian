@@ -271,3 +271,20 @@ pub(crate) fn whole_cells(
 pub(crate) fn generic_waived() -> bool {
     gx_state::mutant::on("generic-cost-unpaid")
 }
+
+/// Whether mana of type `t` counts toward a generic symbol in the pool check.
+/// Engine point (CR 107.4b): wrong, mana of a colour pays no generic symbol.
+#[inline(always)]
+pub(crate) fn colour_pays_generic(t: usize) -> bool {
+    t + 1 == gx_state::event::mana::TYPES || !gx_state::mutant::on("colour-not-generic")
+}
+
+/// The units that can pay pip `i` of type count `bt`. Engine point (CR
+/// 107.4c): wrong, mana of any type pays `{C}`, the last type.
+#[inline(always)]
+pub(crate) fn colourless_from_any(i: usize, bt: u32, by_type: &[u32]) -> u32 {
+    if i + 1 == by_type.len() && gx_state::mutant::on("colour-pays-colourless") {
+        return by_type.iter().sum();
+    }
+    bt
+}

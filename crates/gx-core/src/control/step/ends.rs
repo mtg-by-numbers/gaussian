@@ -316,7 +316,8 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         let mut i = 0;
         while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {
             i += 1;
-            if dmg == 0 && st & status::DEATHTOUCHED == 0 {
+            // Engine point (CR 703.4p): wrong, the cleanup removes no marked damage.
+            if dmg == 0 && st & status::DEATHTOUCHED == 0 || gx_state::mutant::on("damage-kept") {
                 continue;
             }
             stage(cx, n, Event::new(K::ClearDamage, 0).with_a(o.to_u32()))?;

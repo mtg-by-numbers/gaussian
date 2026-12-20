@@ -628,7 +628,8 @@ fn departed_life_moves_fails_at_life_expectation() {
 
 /// #1110: `UntapBeforePhaseIn` kills `a-permanent-phases-in-and-untaps-in-the-same-step`
 /// (CR 703.4a) at the `untapped @idol` expectation after the untap step (line 34),
-/// not on the pre-untap expectations.
+/// not on the pre-untap expectations. The engine point untaps before phasing, so
+/// the step's untap count after it (line 37) fails too.
 #[test]
 fn untap_before_phase_in_fails_703_4a_at_untapped_expectation() {
     use run::engine::Mutation as M;
@@ -647,7 +648,7 @@ fn untap_before_phase_in_fails_703_4a_at_untapped_expectation() {
     let run::Outcome::Fail(problems) = &bad.outcome else {
         panic!("expected failure, got {:?}", bad.outcome);
     };
-    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems.iter().all(|p| p.line >= 34), "{problems:?}");
     assert_eq!(problems[0].line, 34, "{problems:?}");
     assert_eq!(
         problems[0].msg, "expected Untapped(\"idol\"), engine has tapped true",

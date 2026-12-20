@@ -42,15 +42,6 @@ pub(super) fn phasing_after<G: Layout>(g: &mut Game<G>, m: M, b: &Before) -> Res
             let out_was = old & status::PHASED_OUT != 0;
             match m {
                 M::PhasedOutStaysIn => r.slots[i].status = new & !status::PHASED_OUT,
-                M::UntapBeforePhaseIn
-                    if b.decided
-                        && out_was
-                        && !out_now
-                        && old & status::TAPPED != 0
-                        && new & status::TAPPED == 0 =>
-                {
-                    r.slots[i].status = new | status::TAPPED;
-                }
                 M::PhasingPerInstance if b.decided && out_now && !out_was => {
                     r.slots[i].status = new & !status::PHASED_OUT;
                 }

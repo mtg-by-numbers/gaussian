@@ -161,12 +161,7 @@ pub(super) fn row(
         if mutation == Mutation::Cr2Pwbattle(M::EnterCountersIgnored) {
             continue;
         }
-        let n = if mutation == Mutation::Cr2Pwbattle(M::EnterXIgnored) && n.is_none() {
-            Some(0)
-        } else {
-            *n
-        };
-        push_enters_with(&mut row.entry, name, n)?;
+        push_enters_with(&mut row.entry, name, *n)?;
     }
     counted_per_yard(row, d, ids, mutation)?;
     if let Some([a, b]) = w.enters_as_size {

@@ -412,18 +412,11 @@ pub(super) fn requires_total(
     })
 }
 
-/// `cost untap-this` (CR 107.6): the `{Q}` leg, or under `UntapCostDropped` a
-/// leg that asks and pays nothing (CR 602.2b, 107.6 broken).
-pub(super) fn untap_leg(m: Mutation) -> Leg {
-    let kind = if m == Mutation::UntapCostDropped {
-        leg::REQUIRES_CONTROL
-    } else {
-        gx_prog::spell_legs::UNTAP_SELF
-    };
-    let n = u16::from(kind == gx_prog::spell_legs::UNTAP_SELF);
+/// `cost untap-this` (CR 107.6): the `{Q}` leg.
+pub(super) fn untap_leg() -> Leg {
     Leg {
-        kind,
-        n,
+        kind: gx_prog::spell_legs::UNTAP_SELF,
+        n: 1,
         filter: gx_prog::filter::Filter::ANY,
     }
 }

@@ -423,7 +423,8 @@ fn collect_own_counters<G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
-    let x = if ev.cause == Cause::Create as u8 {
+    // Engine point (CR 107.3m): wrong, an entering permanent's X reads 0.
+    let x = if ev.cause == Cause::Create as u8 || gx_state::mutant::on("enter-x-reads-zero") {
         0
     } else {
         u8::try_from(g.regions().slots.get(si).map_or(0, |s| s.cast_x)).unwrap_or(u8::MAX)

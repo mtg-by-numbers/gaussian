@@ -56,11 +56,6 @@ group! {
     /// off the stack goes back on it (CR 734.1: an illegal action is reversed
     /// entirely; 734.2: the proposing seat keeps priority).
     IllegalActionKeepsCard,
-    /// A step's end leaves each seat's mana pool as it was: unspent mana stays
-    /// in the pool across the step boundary (CR 703.4q: mana pools empty as
-    /// each step and phase ends). Hosted in this group because only its
-    /// `before`/`after` hooks carry a snapshot to restore from.
-    ManaKeptAcrossSteps,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -77,7 +72,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SecondModeDropped, &["700.2d"]),
     (M::CopyLosesModes, &["700.2g"]),
     (M::IllegalActionKeepsCard, &["734.1", "734.2"]),
-    (M::ManaKeptAcrossSteps, &["703.4q"]),
 ];
 
 impl super::hooks::Hooks for M {
@@ -128,7 +122,7 @@ impl super::hooks::Hooks for M {
             let _ = start_late(g);
         }
         let z = gx_state::zone::stack(g.n());
-        let (stack, zones, pools) = {
+        let (stack, zones) = {
             let r = g.g.regions();
             let stack =
                 gx_state::zone::header_of(r.index, z).map_or(0, |h| r.zones[h].len as usize);
@@ -137,17 +131,9 @@ impl super::hooks::Hooks for M {
             // plan takes no zone snapshot of its own.
             let zones = (self == M::IllegalActionKeepsCard)
                 .then(|| r.slots.iter().map(|s| s.zone).collect::<Vec<u8>>());
-            let pools = (self == M::ManaKeptAcrossSteps).then(|| {
-                let n = g.seats as usize;
-                r.seats.iter().take(n).map(|s| s.mana_pool).collect()
-            });
-            (stack, zones, pools)
+            (stack, zones)
         };
-        Some(Box::new(Saved {
-            stack,
-            zones,
-            pools,
-        }))
+        Some(Box::new(Saved { stack, zones }))
     }
 
     fn after<G: Layout>(
@@ -167,11 +153,6 @@ impl super::hooks::Hooks for M {
             && let Some(s) = saved
         {
             keep_rolled_back_card(g, s)?;
-        }
-        if self == M::ManaKeptAcrossSteps
-            && let Some(s) = saved
-        {
-            mana_kept_across_steps(g, s, _b)?;
         }
         let was = saved.map(|s| s.stack);
         let seats = g.n().max(1) as u8;
@@ -197,8 +178,6 @@ struct Saved {
     stack: usize,
     /// Every slot's zone before the action (`IllegalActionKeepsCard` only).
     zones: Option<Vec<u8>>,
-    /// Each seat's mana pool before the action (`ManaKeptAcrossSteps` only).
-    pools: Option<Vec<[u8; 64]>>,
 }
 
 /// [`M::IllegalActionKeepsCard`]: a card the rollback returned from the stack
@@ -267,41 +246,6 @@ fn copies_lose_modes<G: Layout>(g: &mut Game<G>) {
             *w = 0;
         }
     }
-}
-
-/// [`M::ManaKeptAcrossSteps`]: a step boundary leaves each seat's mana pool
-/// as the snapshot before the action had it (CR 703.4q broken).
-fn mana_kept_across_steps<G: Layout>(
-    g: &mut Game<G>,
-    s: &Saved,
-    b: &Before,
-) -> Result<(), Refusal> {
-    let Some(pools) = &s.pools else {
-        return Ok(());
-    };
-    if g.g.regions().turn_plan.step_no == b.step_no {
-        return Ok(());
-    }
-    let mut restored = 0u8;
-    {
-        let r = g.g.regions();
-        for (seat, saved) in pools.iter().enumerate() {
-            if saved.iter().any(|&v| v != 0)
-                && let Some(s) = r.seats.get_mut(seat)
-                && s.mana_pool != *saved
-            {
-                s.mana_pool = *saved;
-                restored |= 1 << seat;
-            }
-        }
-    }
-    let seats = g.seats;
-    for seat in 0..seats {
-        if restored & (1 << seat) != 0 {
-            g.touched(None, Some(usize::from(seat)), gx_state::event::facet::POOL);
-        }
-    }
-    Ok(())
 }
 
 /// Before the last seat's keep ends the mulligans: the starting seat moves

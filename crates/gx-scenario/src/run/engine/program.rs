@@ -172,7 +172,6 @@ pub struct ScenarioProgram {
     has: Has,
     /// Under `CloakNoWard`, face-down profile 1 reads as the plain 2/2 without ward.
     no_cloak_ward: bool,
-    no_subtype_kinds: bool,  // `SubtypeKindsUnread` (CR 205.3d)
     no_hand_abilities: bool, // `CyclingHandIgnored` (CR 702.29a)
     no_ward_life: bool,      // `WardLifeFree` (CR 702.21a, 119.4)
     ward_costs: Vec<Pips>,   // `program::ward`
@@ -195,7 +194,6 @@ impl ScenarioProgram {
     pub fn new(defs: &[&Def], mutation: Mutation) -> Result<Self, (usize, String)> {
         let mut p = Self {
             no_cloak_ward: mutation == Mutation::Cr2Tokens(mutant::cr2_tokens::M::CloakNoWard),
-            no_subtype_kinds: mutation == Mutation::SubtypeKindsUnread,
             no_hand_abilities: mutation
                 == Mutation::Cr2Keywords(mutant::cr2_keywords::M::CyclingHandIgnored),
             no_ward_life: mutation == Mutation::Cr2Keywords(mutant::cr2_keywords::M::WardLifeFree),
@@ -341,7 +339,6 @@ impl Program for ScenarioProgram {
     fn subtype_types(&self, id: u16) -> u16 {
         self.ids
             .name_of(id)
-            .filter(|_| !self.no_subtype_kinds)
             .map_or(0, gx_prog::subtype_kinds::kind_of)
     }
     fn subtype_id_end(&self) -> u16 {

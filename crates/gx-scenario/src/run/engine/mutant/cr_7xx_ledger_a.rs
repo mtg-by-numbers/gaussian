@@ -14,9 +14,6 @@ use gx_view::ce::part::copy_val;
 
 group! {
     Cr7xxLedgerA;
-    /// The untap step untaps the permanents of the seat after the active seat, not the
-    /// active seat's own (CR 703.4c).
-    UntapNextSeat,
     /// The precombat-main action puts a +1/+1 counter on a Saga, not a lore counter (CR 703.4f).
     LoreStepPutsPlusOne,
     /// A battle with no protector is re-chosen while an attacker still attacks it (CR 704.5x).
@@ -65,7 +62,6 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Each wrong engine, its one CR id and the scenario stem it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::UntapNextSeat, &["703.4c"], &["the-untap-step-untaps-the-active-seats-permanents"]),
     (
         M::LoreStepPutsPlusOne,
         &["703.4f"],
@@ -99,7 +95,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::UntapNextSeat, "gx-core::control::step"),
     (M::LoreStepPutsPlusOne, "gx-core::control::step::lore"),
     (M::ProtectorChosenWhileAttacked, "gx-core::control::sba::protector"),
     (M::LeaverSeesStateAfterOthers, "gx-core::trigger::observe"),
@@ -118,30 +113,6 @@ pub const HOMES: &[(M, &str)] = &[
 /// The `after` hook reads the slots as they were.
 pub(super) const fn plan(_m: M) -> super::HookPlan {
     super::HookPlan::ext(true, false, false)
-}
-
-/// [`M::UntapNextSeat`]: a permanent the action untapped for the active seat
-/// is tapped again, and the seat after it has its permanents untapped (CR 703.4c).
-fn untap_next_seat<G: Layout>(g: &mut Game<G>, b: &super::Before) {
-    let bf = zone::battlefield(g.n());
-    let active = usize::from(g.g.regions().turn_plan.active);
-    let next = (active + 1) % usize::from(g.seats);
-    let was = |i: usize| b.slots.get(i).is_some_and(|o| o.zone == bf && o.status & status::TAPPED != 0);
-    let untapped = (g.g.regions().slots.iter().enumerate()).any(|(i, s)| was(i) && s.status & status::TAPPED == 0);
-    if !untapped {
-        return;
-    }
-    for i in 0..b.slots.len() {
-        let Some(now) = g.g.regions().slots.get(i).copied().filter(|s| s.zone == bf) else {
-            continue;
-        };
-        let ctl = usize::from(now.controller());
-        if ctl == active && was(i) {
-            g.write_slot(i, |s| s.status |= status::TAPPED);
-        } else if ctl == next {
-            g.write_slot(i, |s| s.status &= !status::TAPPED);
-        }
-    }
 }
 
 impl M {
@@ -193,9 +164,6 @@ impl super::hooks::Hooks for M {
         b: &super::Before,
         _saved: Option<&dyn std::any::Any>,
     ) -> Result<(), Refusal> {
-        if self == M::UntapNextSeat {
-            untap_next_seat(g, b);
-        }
         self.break_slots(g, b)
     }
 }

@@ -31,12 +31,6 @@ group! {
     ShortDrawForgiven,
     /// Poison is read as at most 9 (CR 104.3d).
     PoisonCapNine,
-    /// Mana of any colour pays a coloured symbol (CR 107.4a).
-    AnyManaPaysColour,
-    /// Coloured mana cannot pay a generic symbol (CR 107.4b).
-    ColourNotGeneric,
-    /// Coloured mana pays {C}: a colourless unit always comes with it (CR 107.4c).
-    ColourPaysColourless,
     /// Green is no type of mana: green units vanish from the pool (CR 106.1a).
     GreenNotMana,
     /// Colourless is no type of mana: colourless units vanish (CR 106.1b).
@@ -68,9 +62,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ZeroLifeKept, &["104.3b"]),
     (M::ShortDrawForgiven, &["104.3c"]),
     (M::PoisonCapNine, &["104.3d"]),
-    (M::AnyManaPaysColour, &["107.4a", "107.4"]),
-    (M::ColourNotGeneric, &["107.4b", "107.4"]),
-    (M::ColourPaysColourless, &["107.4c", "107.4"]),
     (M::GreenNotMana, &["106.1a"]),
     (M::ColourlessNotMana, &["106.1b"]),
     (M::TapForManaFree, &["106.12"]),
@@ -103,9 +94,6 @@ impl<G: Layout> Game<G> {
             self.g.regions().header.seat_fields[7] &= !gx_state::event::verify::GAME_OVER;
         }
         match self.mutation {
-            Mutation::AnyManaPaysColour => self.pool_adds("{W}{U}{B}{R}{G}")?,
-            Mutation::ColourPaysColourless => self.pool_adds("{1}")?,
-            Mutation::ColourNotGeneric => self.pool_not_generic(),
             Mutation::GreenNotMana => self.pool_drops(4),
             Mutation::ColourlessNotMana => self.pool_drops(5),
             Mutation::TapForManaFree | Mutation::TappedTapsAgain => self.untap_every(),
@@ -153,37 +141,6 @@ impl<G: Layout> Game<G> {
             self.move_slot_dirty(slot as usize, hand, lib, zone::Pos::Bottom)?;
         }
         Ok(())
-    }
-
-    /// Every seat holding mana is given `m` more.
-    fn pool_adds(&mut self, m: &str) -> Result<(), Refusal> {
-        for s in 0..self.seats {
-            if self.pool_units(s as usize) > 0 {
-                self.add_mana(s, m)?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Mana of a colour no longer pays generic costs (the attribute bit
-    /// 106.6 clears); colourless mana still does.
-    fn pool_not_generic(&mut self) {
-        use gx_state::event::{facet, mana};
-        for s in 0..self.seats as usize {
-            let Some(x) = self.g.regions().seats.get_mut(s) else {
-                continue;
-            };
-            for i in 0..mana::CELLS {
-                let at = 4 * i;
-                let Some(c) = x.mana_pool.get_mut(at..at + 4) else {
-                    continue;
-                };
-                if mana::ty(u16::from_le_bytes([c[0], c[1]])) != (mana::TYPES - 1) as u8 {
-                    c[1] &= !(mana::GENERIC << 4);
-                }
-            }
-            self.touched(None, Some(s), facet::POOL);
-        }
     }
 
     /// Units of mana type `ty` leave every pool.

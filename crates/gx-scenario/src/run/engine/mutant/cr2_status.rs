@@ -110,9 +110,6 @@ group! {
     /// static reads the life total alone: the starting-life base is dropped
     /// (CR 611.3a, 119.1, 103.4).
     LifeOverStartUsesTotal,
-    /// Untapping runs before phasing in during the untap step, so a tapped
-    /// phased-out permanent phases in still tapped (CR 703.4a).
-    UntapBeforePhaseIn,
     /// Permanent-form Ascend check is missing: no seat ever gets the city's
     /// blessing from an Ascend permanent (CR 702.131b).
     AscendCheckMissing,
@@ -183,11 +180,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::PhasingIndirectByHostStatus,
         &["702.26g"],
         &["a-directly-phased-out-attachment-phases-in-on-its-own"],
-    ),
-    (
-        M::UntapBeforePhaseIn,
-        &["703.4a"],
-        &["a-permanent-phases-in-and-untaps-in-the-same-step"],
     ),
     (
         M::UntappedGateIgnored,
