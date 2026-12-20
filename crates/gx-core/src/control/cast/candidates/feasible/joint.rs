@@ -237,8 +237,19 @@ fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (me, by_source): (u16, (u8, u32)),
     (fixed, chosen): (usize, &mut [u32; MAX_TARGET_REFS]),
 ) -> Result<bool, StepError> {
-    // The specs `k` depends on, directly or through another spec (an earlier
-    // spec's own reads), in announcement order, `k` last.
+    let (order, n) = order(specs, k, fixed);
+    search(
+        cx,
+        specs,
+        order.get(..n).unwrap_or(&[]),
+        (me, by_source),
+        chosen,
+    )
+}
+
+/// The specs from `fixed` that spec `k` depends on, directly or through another spec (an
+/// earlier spec's own reads), in announcement order, `k` (at most 7) last, and how many.
+fn order(specs: &[Target], k: usize, fixed: usize) -> ([u8; 8], usize) {
     let k = k.min(7);
     let mut need = 1u8 << k;
     for j in (0..=k).rev() {
@@ -256,13 +267,75 @@ fn feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             n += 1;
         }
     }
-    search(
+    (order, n)
+}
+
+/// The most legal candidates spec `k` of `specs` has for any choice of the earlier specs it
+/// reads, counted to `cap`, never the stack object `me` itself (CR 601.2b, 601.2c, 115.5): X
+/// is announced, and a run word's run sized, before any target is chosen, so a word whose
+/// filter reads an earlier target ("cards from target player's graveyard") is bounded by
+/// the choice that leaves it the most. Run-word and X-word listings only.
+#[cold]
+#[inline(never)]
+pub(crate) fn most<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (specs, k): (&[Target], usize),
+    me_by: (u16, (u8, u32)),
+    cap: usize,
+) -> Result<usize, StepError> {
+    let (order, n) = order(specs, k, 0);
+    let earlier = order.get(..n.saturating_sub(1)).unwrap_or(&[]);
+    let mut best = 0;
+    tally(
+        (specs, k),
+        earlier,
+        me_by,
+        (&mut [0; MAX_TARGET_REFS], cap, &mut best),
         cx,
-        specs,
-        order.get(..n).unwrap_or(&[]),
-        (me, by_source),
-        chosen,
-    )
+    )?;
+    Ok(best)
+}
+
+/// [`most`] over each choice of the specs in `order`, the earlier choices in `chosen`.
+fn tally<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    (specs, k): (&[Target], usize),
+    order: &[u8],
+    (me, by): (u16, (u8, u32)),
+    (chosen, cap, best): (&mut [u32; MAX_TARGET_REFS], usize, &mut usize),
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let Some((&j, rest)) = order.split_first() else {
+        let (Some(t), mut have) = (specs.get(k), 0usize) else {
+            return Ok(());
+        };
+        candidates_with(cx, t, me, by, Some(chosen), |c| {
+            have += usize::from(c != OBJECT_BASE + u32::from(me));
+            have < cap
+        })?;
+        *best = (*best).max(have);
+        return Ok(());
+    };
+    let Some(s) = specs.get(usize::from(j)) else {
+        return Ok(());
+    };
+    let mut skip = 0;
+    while *best < cap {
+        let Some(c) = nth(cx, s, me, by, chosen, skip)? else {
+            return Ok(());
+        };
+        if let Some(e) = chosen.get_mut(usize::from(j)) {
+            *e = choice_of(cx, c);
+        }
+        tally(
+            (specs, k),
+            rest,
+            (me, by),
+            (&mut *chosen, cap, &mut *best),
+            cx,
+        )?;
+        skip += 1;
+    }
+    Ok(())
 }
 
 /// Offers each legal candidate of spec `i` of `specs` to `each`, ascending, as

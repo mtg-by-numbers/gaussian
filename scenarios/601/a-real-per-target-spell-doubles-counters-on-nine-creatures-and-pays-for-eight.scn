@@ -1,0 +1,68 @@
+# Two seats. A real instant (Oracle id 3319b2df-7354-44b5-afa1-b9bc4a577254, {1}{G}) costs {1}{G}
+# more to cast for each target beyond the first, and doubles the +1/+1 counters on each of any
+# number of target creatures (CR 601.2c, 601.2f, 701.10e). Its word is one place and a run word,
+# so it is not held to the eight places: with mana for nine targets, eight picks leave a ninth
+# offered, and after nine the word ends unasked, as the tenth's increase could not be paid (as
+# `done` would end it). The eight increases and the base cost empty the pool. Each of the nine
+# creatures goes from one counter to two; the tenth keeps one.
+scenario a-real-per-target-spell-doubles-counters-on-nine-creatures-and-pays-for-eight
+cites 601.2c 601.2f
+source cr-rule 601.2c
+seats 2
+format duel
+tag cast cost target counters oracle
+def "Stand-in Shared Valor" oracle 3319b2df-7354-44b5-afa1-b9bc4a577254
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Shared Valor" as @valor
+card p1 battlefield "Plain Cub" as @c1 counter +1/+1 1
+card p1 battlefield "Plain Cub" as @c2 counter +1/+1 1
+card p1 battlefield "Plain Cub" as @c3 counter +1/+1 1
+card p1 battlefield "Plain Cub" as @c4 counter +1/+1 1
+card p1 battlefield "Plain Cub" as @c5 counter +1/+1 1
+card p2 battlefield "Plain Cub" as @c6 counter +1/+1 1
+card p2 battlefield "Plain Cub" as @c7 counter +1/+1 1
+card p2 battlefield "Plain Cub" as @c8 counter +1/+1 1
+card p2 battlefield "Plain Cub" as @c9 counter +1/+1 1
+card p2 battlefield "Plain Cub" as @c10 counter +1/+1 1
+mana p1 {9}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @valor
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+
+[expect]
+decision p1 choose
+offered target @c9
+offered choose done
+
+[actions]
+p1 choose target @c9
+
+[expect]
+zone @valor stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @c1 +1/+1 2
+counter @c5 +1/+1 2
+counter @c6 +1/+1 2
+counter @c8 +1/+1 2
+counter @c9 +1/+1 2
+counter @c10 +1/+1 1

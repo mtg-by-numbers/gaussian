@@ -11,7 +11,8 @@ use gx_compile::routine;
 use gx_ir::change::Change;
 use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{
-    Body, Destination, Effect, Players, Recipient, Target, TargetBase, TargetCount, TargetKind,
+    Body, Counter, Destination, Effect, Players, Recipient, Target, TargetBase, TargetCount,
+    TargetKind,
 };
 use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::keyword::Keyword;
@@ -130,4 +131,77 @@ fn an_exile_of_the_run_word_returned_at_the_end_step_is_one_held_return() {
     }
     assert_eq!(ops.iter().filter(|&&o| o == "DELAY").count(), 1, "{ops:?}");
     assert_eq!(routine::run_index(&b), 2);
+}
+
+/// The op texts of `b` compiled; it must compile.
+fn texts(b: &Body) -> Vec<String> {
+    let c = routine::compile(b, &Subtypes::default()).expect("compiles");
+    c.ops
+        .iter()
+        .filter_map(|&o| gx_prog::op::Instr::decode(o).ok().map(|i| i.to_string()))
+        .collect()
+}
+
+/// CR 701.10e, 608.2f: "double the number of each kind of counter on any number of target
+/// permanents" doubles each pick's counters in one loop over the run word.
+#[test]
+fn doubling_the_counters_of_the_run_word_is_looped() {
+    let mut b = body(vec![Effect::CountersWhole(ObjSet::RunWord, Counter::EachKind, false)]);
+    b.counts[0] = TargetCount { start: 0, places: 1, min_x: false, max_x: false };
+    let ops = names(&b);
+    for op in ["RUN_WORD", "BATCH_OPEN", "FOR_EACH_IN", "ADD_COUNTERS", "NEXT", "BATCH_CLOSE"] {
+        assert!(ops.contains(&op), "{op}: {ops:?}");
+    }
+    assert_eq!(routine::run_index(&b), 2);
+}
+
+/// "<effects> <word> from target player's graveyard": the player's place, then the word's
+/// place and its picks (CR 115.1, 601.2c).
+fn beside_player(effects: Vec<Effect>, open: bool) -> Body {
+    Body {
+        targets: vec![
+            Target { kind: TargetKind::Player, filter: Filter::Any, players: Players::All },
+            Target {
+                kind: TargetKind::UpTo(TargetBase::Object(Zone::Graveyard), 0),
+                filter: Filter::AllOf(vec![
+                    Filter::Zone(Zone::Graveyard),
+                    Filter::Owner(Relation::TargetPlayer(0)),
+                ]),
+                players: Players::All,
+            },
+        ],
+        effects,
+        counts: vec![TargetCount { start: 1, places: 1, min_x: !open, max_x: !open }],
+        ..Body::default()
+    }
+}
+
+/// CR 701.24a, 400.3: a shuffle of a word of the cards one target player owns moves each
+/// pick in one loop and shuffles that player's library (the player's register) once.
+#[test]
+fn a_shuffle_of_a_target_players_cards_on_the_run_word_shuffles_that_library() {
+    let b = beside_player(vec![Effect::Move(ObjSet::RunWord, Destination::LibraryShuffled)], true);
+    let ops = texts(&b);
+    assert!(ops.iter().any(|o| o.starts_with("RUN_WORD")), "{ops:?}");
+    let shuffles: Vec<&String> = ops.iter().filter(|o| o.starts_with("SHUFFLE")).collect();
+    assert_eq!(shuffles, ["SHUFFLE r0"], "{ops:?}");
+    assert_eq!(routine::run_index(&b), 3);
+}
+
+/// CR 120.3, 608.2f: "target creature deals 2 damage to each of X target creatures" loops the
+/// damage over the run word, from the creature's place; the picks follow both places.
+#[test]
+fn damage_from_another_place_to_each_pick_is_looped() {
+    let mut b = body(vec![Effect::DamageFrom {
+        source: ObjRef::Target(0),
+        to: Recipient::Objects(ObjSet::RunWord),
+        amount: gx_ir::value::Value::Fixed(2),
+    }]);
+    b.targets.insert(0, b.targets[0].clone());
+    b.targets[0].kind = TargetKind::Object(Zone::Battlefield);
+    b.counts[0].start = 1;
+    let ops = texts(&b);
+    assert!(ops.iter().any(|o| o.starts_with("DEAL_DAMAGE r0, r1")), "{ops:?}");
+    assert!(ops.iter().any(|o| o.starts_with("FOR_EACH_IN r1")), "{ops:?}");
+    assert_eq!(routine::run_index(&b), 3);
 }

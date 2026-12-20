@@ -11,7 +11,7 @@
 //! | Routine | Op text |
 //! |---|---|
 //! | top | `SET_OP sK, sK, #0`, then `SET_ADD sK, r<i>, #0` for each target `i` of the word (a dead register adds nothing, CR 608.2b) |
-//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `CreateTokenCopiesEach`, a `Library::Put` onto the battlefield, also inside an `If` branch) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
+//! | effect on the word (`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `Move`, `AddCounters`, `CreateTokenCopiesEach`, a `Library::Put` onto the battlefield, `CountersWhole` of a run word, also inside an `If` branch) | `BATCH_OPEN`; `FOR_EACH_IN r<first>, sK, #end`; the effect on `Target(first)`; `NEXT`; `BATCH_CLOSE` (CR 608.2f: one batch) |
 //!
 //! Three more reads of a word, for the exile bodies that name the cards they moved:
 //!
@@ -31,7 +31,9 @@
 //! (`damage::share`): the share of the run entry that holds the loop's object.
 //!
 //! A shuffled-in `Move` of a word of the controller's own cards loops the move
-//! to the library top and shuffles once after `BATCH_CLOSE` (exec `NeedsFlush`).
+//! to the library top and shuffles once after `BATCH_CLOSE` (exec `NeedsFlush`); of a word
+//! of the cards another target's player owns (`Owner(TargetPlayer(k))`), it shuffles the
+//! library of that target's register `r<k>`.
 //!
 //! The word's registers but the first (its loop register) go back to the
 //! allocator. Only the bodies that were refused for registers take this form,
@@ -92,6 +94,9 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
         | Effect::SkipNextUntap(s)
         | Effect::Move(s, _) => Some(s),
         Effect::AddCounters { on, .. } => Some(on),
+        // CR 701.10e, 608.2f: "double the number of each kind of counter on any number of
+        // target permanents", one act per pick of a run word.
+        Effect::CountersWhole(s @ ObjSet::RunWord, ..) => Some(s),
         // CR 707.2, 608.2f: "for each of those creatures, create a token that's a copy".
         Effect::CreateTokenCopiesEach(k) => Some(&mut k.of),
         // CR 400.6, 608.2f: "return two target creature cards to the battlefield".
@@ -496,35 +501,48 @@ fn each(
         return r;
     }
     // A shuffled-in move shuffles after the batch (exec `NeedsFlush`), once,
-    // and only for a word of the controller's own cards, whose owner every
-    // member shares (CR 701.24a, 400.3); any other owner refuses.
+    // and only for a word whose owner every member shares (CR 701.24a, 400.3): the
+    // controller's own cards, or a run word's cards of the player another target names
+    // (its register); any other owner refuses.
+    let run = t.word.as_ref().is_some_and(|p| p.run.is_some())
+        && t.words().get(k).is_some_and(|w| w.len() == 1);
     let mut arm = arm.clone();
     let shuffle = match &mut arm {
         Effect::Move(_, d @ Destination::LibraryShuffled) => {
-            if !super::dest::owner_is_you(first, t) {
-                return Err("engine:shuffle a set of several owners into libraries".into());
-            }
+            let owner = t
+                .targets
+                .get(usize::from(first))
+                .and_then(|s| super::dest::filter_owner_target(&s.filter))
+                .filter(|&k| run && k != first);
+            let seat = match owner {
+                _ if super::dest::owner_is_you(first, t) => "ctx.controller".to_owned(),
+                Some(k) => format!("r{k}"),
+                None => {
+                    return Err("engine:shuffle a set of several owners into libraries".into());
+                }
+            };
             *d = Destination::LibraryTop;
-            true
+            Some(seat)
         }
-        _ => false,
+        _ => None,
     };
     looped(&arm, first, k, shuffle, c, t)
 }
 
-/// The loop over word `k`'s set that performs `arm` on each member (CR 608.2f).
+/// The loop over word `k`'s set that performs `arm` on each member (CR 608.2f), then
+/// shuffles the library of seat `shuffle`, when there is one.
 fn looped(
     arm: &Effect,
     first: u8,
     k: usize,
-    shuffle: bool,
+    shuffle: Option<String>,
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
     // CR 608.2f: a word read inside a batch that is already open (the counters
     // of one instruction placed on two words) joins that batch, never nests one.
     let own = !t.batched;
-    if shuffle && !own {
+    if shuffle.is_some() && !own {
         return Err("compile:registers".into());
     }
     // Scoped wrong compile (CR 608.2f): a word read inside an open batch acts on nothing.
@@ -546,8 +564,8 @@ fn looped(
     if own {
         t.lines.push("BATCH_CLOSE".into());
     }
-    if shuffle {
-        t.lines.push("SHUFFLE ctx.controller".into());
+    if let Some(seat) = shuffle {
+        t.lines.push(format!("SHUFFLE {seat}"));
     }
     t.lines[head] = format!("FOR_EACH_IN r{first}, s@W{k}@, #{end}");
     Ok(())

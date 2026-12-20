@@ -1,0 +1,103 @@
+# Two seats. A real creature (Oracle id cf7352bf-3971-4bb7-88b9-65ab9a219289, {2}{G}) has an enters
+# trigger whose target player shuffles any number of target cards from their graveyard into their
+# library (CR 603.3d, 601.2c, 115.1, 701.24a). The player is a place of its own and the cards are one
+# place and a run word after it, chosen as the trigger is put on the stack, so they are not held to
+# the seven places the player leaves. After seven picks an eighth is still offered, and after eight
+# a ninth and a tenth with `done`; nine are picked, then `done` ends the word. The nine go into that player's library,
+# which grows from five to fourteen cards; the tenth stays in the graveyard (CR 608.2b).
+scenario a-real-trigger-shuffles-nine-cards-from-a-target-players-graveyard
+cites 603.3d 601.2c
+source cr-rule 601.2c
+seats 2
+format duel
+tag trigger target graveyard shuffle oracle
+def "Stand-in Loam Keeper" oracle cf7352bf-3971-4bb7-88b9-65ab9a219289
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10 11 12 13 14
+card p1 hand "Stand-in Loam Keeper" as @keeper
+card p1 graveyard "Plain Cub" as @mine
+card p2 graveyard "Plain Cub" as @g1
+card p2 graveyard "Plain Cub" as @g2
+card p2 graveyard "Plain Cub" as @g3
+card p2 graveyard "Plain Cub" as @g4
+card p2 graveyard "Plain Cub" as @g5
+card p2 graveyard "Plain Cub" as @g6
+card p2 graveyard "Plain Cub" as @g7
+card p2 graveyard "Plain Cub" as @g8
+card p2 graveyard "Plain Cub" as @g9
+card p2 graveyard "Plain Cub" as @g10
+mana p1 {G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @keeper
+p1 pass
+p2 pass
+
+[expect]
+zone @keeper battlefield
+decision p1 choose
+
+[actions]
+p1 choose target p2
+
+[expect]
+decision p1 choose
+offered target @g1
+not-offered target @mine
+
+[actions]
+p1 choose target @g1
+p1 choose target @g2
+p1 choose target @g3
+p1 choose target @g4
+p1 choose target @g5
+p1 choose target @g6
+p1 choose target @g7
+
+[expect]
+decision p1 choose
+offered target @g8
+not-offered target @g7
+
+[actions]
+p1 choose target @g8
+
+[expect]
+decision p1 choose
+offered target @g9
+offered target @g10
+offered choose done
+not-offered target @g8
+
+[actions]
+p1 choose target @g9
+
+[expect]
+decision p1 choose
+offered target @g10
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @g1 library
+zone @g9 library
+zone @g10 graveyard
+zone @mine graveyard
+count p2 library 14
+count p2 graveyard 1
+count p1 library 5

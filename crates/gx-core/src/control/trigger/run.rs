@@ -53,6 +53,17 @@ fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(r)
 }
 
+/// The count a write to the trigger's targets run names (CR 601.2c, 603.3d): its run
+/// word's whole count, so a place chosen before the picks allocates the whole run; else
+/// `n`, the places (`cast::run::whole`). A program with no run word pays one bool test.
+pub(super) fn whole<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    top: Top<'_, '_>,
+    n: u8,
+) -> Result<u8, StepError> {
+    Ok(of(cx, top)?.map_or(n, |r| r.total as u8))
+}
+
 /// The stage at target `i` when the trigger has a run word and `i` is its place or a
 /// pick: the place is skipped, a pick is asked, and past the last pick the targets end
 /// (`done`). `None` for any other target.
