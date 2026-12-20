@@ -7,11 +7,13 @@
 //!
 //! - every listed cast and activation completes through the frames a player answers (`search`):
 //!   `FAIL` when no answers do, `ERROR` when one is an engine error;
-//! - every listed play, run again under automatic payment (`Options::autopay`, a fourth world of
-//!   the same board), poses no mana question with exactly one legal option (`ONEOPT`, #6499):
-//!   the automatic payer should have taken it (#6454). The one-option questions of the other
-//!   topics (a target, a permanent, an announced number, a "may") are the player's to answer and
-//!   are only counted, in one line before the summary;
+//! - every listed play, run again under automatic payment (`Options::autopay`, a second world of
+//!   the same board), poses no mana question whose one legal option is a free mana ability, `{T}`
+//!   and no other cost (`ONEOPT`, #6499): the payer takes such a source itself (rule 1 of
+//!   `autopay`, `mechanical_admit`), so asking is the #6454 bug. A lone costly mana ability, a
+//!   convoke action, and the one-option questions of other topics (a target, a permanent, an
+//!   announced number, a "may") are the player's to answer: they are only counted, in one line
+//!   before the summary;
 //! - every path that completes an action is in an order the rules allow (`order.rs`, #6397): a
 //!   listed or unlisted action that only paths in a forbidden order complete is `ILLEGAL`, never
 //!   a pass nor an `UNDER` (the window accepted an order it must refuse);
@@ -123,7 +125,8 @@ pub struct Finding {
     /// `FAIL` (listed, no answers complete it), `ERROR` (listed, an answer is an engine error),
     /// `UNDER` (not listed, some answers complete it once begun), `ILLEGAL` (listed or not,
     /// only answers in an order the rules forbid complete it, `order.rs`) or `ONEOPT` (listed; under
-    /// automatic payment its first completing path poses a mana question with one option, #6499).
+    /// automatic payment its first completing path poses a mana question whose one option is a
+    /// free mana ability, #6499).
     pub kind: &'static str,
     /// The action's card, by Oracle id.
     pub card: &'static str,
@@ -262,10 +265,11 @@ pub fn check(
 }
 
 /// Each listed play `acts` (its index in the list, its card and what) again in `auto`, a game
-/// with automatic payment, `work` a copy (#6499): a mana question it poses with one option is a
-/// `ONEOPT` finding (the payer should have taken it, #6454); the other topics are the player's
-/// to answer and are counted in `b.context` only.
-fn auto_ones<A: Arena>(
+/// with automatic payment, `work` a copy (#6499): a mana question it poses whose one option is a
+/// free mana ability (`Arena::free_mana`) is a `ONEOPT` finding (the payer takes such a source
+/// itself, #6454); a lone costly one and the other topics are the player's to answer and are
+/// counted in `b.context` only.
+pub fn auto_ones<A: Arena>(
     (auto, work, d): (&mut A, &mut A, &Decision),
     acts: impl Iterator<Item = (usize, (&'static str, (u8, u8, u8)))>,
     budget: u32,
@@ -273,8 +277,8 @@ fn auto_ones<A: Arena>(
 ) {
     for (i, (card, what)) in acts {
         let mut left = budget;
-        for (k, t, first) in search_ones(auto, work, d, &mut vec![i as u16], &mut left).1 {
-            if t == Topic::Mana {
+        for (k, t, first, free) in search_ones(auto, work, d, &mut vec![i as u16], &mut left).1 {
+            if t == Topic::Mana && free {
                 let error = format!("{k:?}/{t:?} {}", if first { "first" } else { "later" });
                 out.push(Finding {
                     kind: "ONEOPT",
@@ -283,7 +287,8 @@ fn auto_ones<A: Arena>(
                     error,
                 });
             } else {
-                *b.context.entry(format!("{k:?}/{t:?}")).or_default() += 1;
+                let costly = if t == Topic::Mana { " costly" } else { "" };
+                *b.context.entry(format!("{k:?}/{t:?}{costly}")).or_default() += 1;
             }
         }
     }

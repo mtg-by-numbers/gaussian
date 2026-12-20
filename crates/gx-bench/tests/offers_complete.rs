@@ -546,7 +546,7 @@ fn a_question_posed_with_one_option_is_reported_with_its_kind() {
         let prio = at(DecisionKind::Priority, Topic::Plain, 0);
         let (v, ones) = offers::search_ones(&live, &mut work, &prio, &mut vec![0], &mut left);
         assert_eq!(v, Verdict::Completed);
-        assert_eq!(ones, vec![(DecisionKind::Choose, then, false)], "the first question has two options, so it is no first window");
+        assert_eq!(ones, vec![(DecisionKind::Choose, then, false, false)], "the first question has two options, so it is no first window");
     }
 }
 
@@ -554,7 +554,7 @@ fn a_question_posed_with_one_option_is_reported_with_its_kind() {
 /// `{C}{C}` pays an artifact's `{2}`, and the artifact's `{U}{R}` pay the cast. Under automatic
 /// payment the cast poses no mana question with one option (#6454, fixed by #6498, #6499). On main
 /// before #6498 it posed one `Choose`/`Mana` that was the first mana window of the cast
-/// (`ones` was `[(Choose, Mana, true)]`).
+/// (`ones` was `[(Choose, Mana, true, true)]`).
 #[test]
 fn board_d_under_automatic_payment_poses_no_one_option_mana_question() {
     let (mut live, d) = Hand::wright(true);
@@ -564,4 +564,59 @@ fn board_d_under_automatic_payment_poses_no_one_option_mana_question() {
     let (v, ones) = offers::search_ones(&live, &mut work, &d, &mut vec![cast as u16], &mut left);
     assert_eq!(v, Verdict::Completed);
     assert_eq!(ones, vec![]);
+}
+
+/// A toy cast whose first mana window lists the one entry `lone` (board D before #6498, #6454):
+/// `TAP` is a free mana ability, `SAC` a costly one (`free_mana`).
+struct Lone {
+    trail: Vec<u32>,
+    lone: u32,
+}
+
+impl Arena for Lone {
+    fn restore(&mut self, from: &Self) {
+        self.trail.clone_from(&from.trail);
+    }
+    fn list(&mut self, d: &Decision) -> Vec<u32> {
+        if d.kind == DecisionKind::Priority { vec![CAST] } else { vec![self.lone] }
+    }
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+        let c = self.list(d)[usize::from(i)];
+        self.trail.push(c);
+        Ok(Outcome::Decision(if c == CAST {
+            at(DecisionKind::Choose, Topic::Mana, 8)
+        } else {
+            at(DecisionKind::Priority, Topic::Plain, 0)
+        }))
+    }
+    fn free_mana(&self, code: u32) -> bool {
+        code == TAP
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.trail == other.trail
+    }
+    fn card(&self, _: u16) -> u16 {
+        0
+    }
+    fn board(&self) -> String {
+        format!("{:x?}", self.trail)
+    }
+}
+
+/// The verdict on a toy of the old board D (#6454): a first mana window whose only entry is a
+/// free mana ability is `ONEOPT`; a lone costly one is not (the payer hands those to the player,
+/// `autopay` rules 1, 3 and 5) and is counted as context.
+#[test]
+fn a_lone_free_mana_ability_is_a_finding_a_costly_one_is_context() {
+    for (lone, findings, costly) in [(TAP, 1, 0), (SAC, 0, 1)] {
+        let mk = || Lone { trail: vec![], lone };
+        let (mut auto, mut work) = (mk(), mk());
+        let d = at(DecisionKind::Priority, Topic::Plain, 0);
+        let (mut b, mut out) = (Boards::default(), vec![]);
+        let acts = [(0usize, ("card", (48u8, 0u8, 0u8)))].into_iter();
+        boards::auto_ones((&mut auto, &mut work, &d), acts, 100, (&mut b, &mut out));
+        assert_eq!(out.len(), findings, "{lone:#x}");
+        assert!(out.iter().all(|f| f.kind == "ONEOPT" && f.error == "Choose/Mana first"));
+        assert_eq!(b.context.get("Choose/Mana costly").copied().unwrap_or(0), costly, "{lone:#x}");
+    }
 }

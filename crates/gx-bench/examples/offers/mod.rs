@@ -53,6 +53,12 @@ pub trait Arena {
     fn activations(&mut self, _: &Decision) -> Vec<u32> {
         vec![]
     }
+    /// Whether `code`, a mana ability to activate, is one the automatic payer's rule takes
+    /// itself: `{T}` and no other cost (`autopay::mechanical_admit`, rule 1; #6499). `false`
+    /// for a game that cannot say.
+    fn free_mana(&self, _: u32) -> bool {
+        false
+    }
     /// Whether the two stores are equal.
     fn same(&self, other: &Self) -> bool;
     /// The card in slot `slot`.
@@ -158,8 +164,9 @@ pub fn search<A: Arena>(
 }
 
 /// A decision's kind and topic, and whether it was the path's first mana question (no `Mana`
-/// decision before it): what a one-option question was about.
-pub type One = (DecisionKind, Topic, bool);
+/// decision before it) and whether its one entry is a free mana ability (`Arena::free_mana`):
+/// what a one-option question was about.
+pub type One = (DecisionKind, Topic, bool, bool);
 
 /// The decisions along the path being walked that pose one option (`open`), and those along
 /// the first path that completed (`first`).
@@ -186,7 +193,7 @@ pub fn search_ones<A: Arena>(
     let mut ones = Ones::default();
     let v = walk((live, live, work), d0, (path, &mut codes, &mut ones), left);
     let mut found = ones.first.unwrap_or_default();
-    found.sort_by_key(|&(k, t, f)| (k as u8, t as u8, f));
+    found.sort_by_key(|&(k, t, f, p)| (k as u8, t as u8, f, p));
     found.dedup();
     (v, found)
 }
@@ -269,7 +276,8 @@ fn walk<A: Arena>(
         codes.push(listed[usize::from(i)]);
         if one {
             let first = !ones.topics.contains(&Topic::Mana);
-            ones.open.push((d.kind, d.topic, first));
+            ones.open
+                .push((d.kind, d.topic, first, work.free_mana(listed[0])));
         }
         ones.topics.push(d.topic);
         let v = walk((base, start, work), d0, (path, codes, ones), left);

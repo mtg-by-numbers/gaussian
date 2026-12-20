@@ -10,6 +10,7 @@
 //! creature you control: add {G}" beside a creature `HELP`, and the hand holds `SPELL`, whose
 //! cost is {G}. The cast is payable (tap `HELP` for the cost, then `SRC` for {G}).
 
+use gx_core::control::cast::autopay;
 use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::step::id::MAIN1;
 use gx_core::control::{
@@ -521,6 +522,14 @@ impl Arena for Hand {
             }
         }
         out
+    }
+    fn free_mana(&self, code: u32) -> bool {
+        let legal::operand::Action::Mana { slot, ability } = legal::operand::decode(code) else {
+            return false;
+        };
+        let card = self.g.slots[usize::from(slot)].card;
+        (self.book.ability(card, 0, ability))
+            .is_some_and(|a| autopay::mechanical_admit(&a, u128::MAX) != 0)
     }
     fn same(&self, other: &Self) -> bool {
         *self.g == *other.g
