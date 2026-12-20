@@ -463,10 +463,10 @@ pub fn keep<G: gx_view::derive::Source>(
 pub struct Sink<'a> {
     out: &'a mut [u32],
     want: u32,
-    n: u32,
-    last: Option<u32>,
-    found: Option<u32>,
-    disorder: u32,
+    pub(crate) n: u32,
+    pub(crate) last: Option<u32>,
+    pub(crate) found: Option<u32>,
+    pub(crate) disorder: u32,
 }
 
 impl<'a> Sink<'a> {

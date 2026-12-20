@@ -64,8 +64,7 @@ pub fn apnap(start: u8, live: u8, n: usize) -> impl Iterator<Item = u8> {
         .filter(move |&s| live & (1 << s) != 0)
 }
 
-/// The first live seat at or after `from` in turn order, or `from` when
-/// none is live.
+/// The first live seat at or after `from` in turn order, or `from` when none is live.
 pub fn first_live(from: u8, live: u8, n: usize) -> u8 {
     apnap(from, live, n).next().unwrap_or(from)
 }
@@ -791,6 +790,7 @@ fn enumerate_with_afford<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     }
     if !ss {
         super::cast::list_with_afford(cx, h, sink, &mut af);
+        super::cast::relist_moved(cx, h, (stack_empty, has_mana), sink, &mut af)?;
     }
     if has_act && (!ss || split_second_acts_point()) {
         super::activate::try_list_with(cx, h, class::ACTIVATE, sink, &mut af)?;

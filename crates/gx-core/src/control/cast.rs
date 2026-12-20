@@ -96,7 +96,7 @@ pub use autopay::autopay_on;
 pub(crate) use faces::options as face_options;
 pub use faces::{arg as operand, split};
 pub use list_help::list;
-pub(in crate::control) use list_help::list_with_afford;
+pub(in crate::control) use list_help::{list_with_afford, relist_moved};
 pub(crate) use origin::inactive_alt_mask;
 pub use targets::{targets_of, targets_run};
 use timing::{header_byte, main_phase, stack_empty};
@@ -259,16 +259,16 @@ fn castable_with<
     let prog = cx.env.derive.prog;
     match (prog.has_cost_mods(), cx.env.flex_pips) {
         (false, false) => {
-            castable_in::<_, _, _, _, false, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+            one_listing::<_, _, _, _, false, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
         }
         (true, false) => {
-            castable_in::<_, _, _, _, true, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+            one_listing::<_, _, _, _, true, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
         }
         (false, true) => {
-            castable_in::<_, _, _, _, false, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+            one_listing::<_, _, _, _, false, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
         }
         (true, true) => {
-            castable_in::<_, _, _, _, true, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+            one_listing::<_, _, _, _, true, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
         }
     }
 }
@@ -809,4 +809,4 @@ mod asked;
 mod castable;
 use asked::ask;
 pub use asked::{Asked, asked, asked_admit, asked_plan, divide_at};
-use castable::castable_card;
+use castable::{castable_card, one_listing};

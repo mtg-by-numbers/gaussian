@@ -55,9 +55,11 @@ pub struct Env<'a, C> {
     /// so `fill` reads only the slots between.
     pub coupled_seen: [u16; 2],
     /// A ready test read an activation condition of an ability (CR 602.5b;
-    /// `activate::costs::requires`). Scratch: cleared and read only by the
-    /// walk that fills a listing's potential (`activate::try_potential_met`),
-    /// so a cast from the graveyard is walked again with its card on the stack
+    /// `activate::costs::requires`). Scratch, sticky: a walk that fills a
+    /// listing's potential clears and restores it (`activate::try_potential_met`,
+    /// `cast::list_help::cells_only`); the priority listing reads it after its
+    /// casts and clears it, and `cast::castable` reads it, so a cast
+    /// from the graveyard or a hand is walked again with its card on the stack
     /// only when some condition was read (`cast::list_help::hold`, CR 601.2a).
     pub cond_read: bool,
     /// `Program::has_restricted_mana`, read once when the environment is
