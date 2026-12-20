@@ -97,6 +97,16 @@ pub(super) fn sacrifice<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     if gx_state::mutant::on("sacrifice-cost-leaves-object") {
         return Ok(true);
     }
+    // Engine point (CR 701.21a, 700.4, 111.7): wrong, a token sacrificed to pay
+    // a cost ceases to exist on the spot, never put into a graveyard, so no
+    // dies ability hears it go.
+    if gx_state::mutant::on("cost-sacrificed-token-ceases")
+        && (cx.g.regions().slots.get(usize::from(o.slot)))
+            .is_some_and(|s| s.status & zone::status::TOKEN != 0)
+    {
+        let gone = pack_dest(zone::NONE, Pos::Top);
+        return emit(cx, f, &Event::zone_move(0, o.to_u32(), gone, Cause::Cease));
+    }
     let seat = if gx_state::mutant::on("sacrifice-cost-to-controller") {
         // Engine point (CR 701.21a): a sacrificed permanent goes to its
         // controller's graveyard instead of its owner's.

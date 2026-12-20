@@ -22,6 +22,7 @@ pub mod repl_card;
 pub mod report;
 pub mod sacrifice;
 pub mod search;
+pub mod token_sac;
 pub mod token_zone;
 pub mod two;
 
@@ -275,6 +276,11 @@ pub const SPECS: &[Spec] = &[
         name: "token-zone",
         expand: token_zone::expand_token_zone,
         wrong: &[Mutation::TokenLeavingCeasesAtOnce],
+    },
+    Spec {
+        name: "token-sac",
+        expand: token_sac::expand_token_sac,
+        wrong: &[Mutation::CostSacrificedTokenSkipsDying],
     },
 ];
 
