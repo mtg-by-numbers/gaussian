@@ -21,7 +21,8 @@
 //! also its own counters, its attacking or blocking and a keyword it lacks. A
 //! this-turn tally against a constant ("only if a creature died this turn",
 //! "only if you gained life this turn") is [`ActCond::TurnHistory`], for the
-//! tallies the engine keeps; an event it keeps none for (a spell cast) refuses.
+//! tallies the engine keeps, and the creatures the activator attacked with
+//! ([`super::m1p_raid::activation`]); an event it keeps none for refuses.
 //! "Activate only if an opponent ..." (`ExistsPlayer` over the opponents) is
 //! [`ActCond::Opponent`] of the condition a trigger would read, for the forms
 //! the opponent leg asks of each opponent ([`opponent`]). Delirium, `N` or
@@ -399,6 +400,10 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
     };
     // "N or more cards in your graveyard", "no cards in hand" (CR 602.5b).
     if let Some(r) = cards_in(field(a, "left"), cmp, v) {
+        return r;
+    }
+    // "Activate only if you attacked (with N or more creatures) this turn".
+    if let Some(r) = super::m1p_raid::activation(field(a, "left"), cmp, v) {
         return r;
     }
     // "Activate only if a creature died this turn" (CR 602.5b, 500.4).

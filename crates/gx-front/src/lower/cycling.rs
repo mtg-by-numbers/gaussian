@@ -6,6 +6,7 @@
 //! | `Ability::Scoped` of the graveyard wrapping an `Activated` ability | `Scoped { zone: Graveyard, .. }` | 113.6b, 602.2 |
 //! | `Ability::Scoped` of the graveyard wrapping a `Static` over objects (a condition on the graveyard and on what its controller has) | `Scoped { zone: Graveyard, .. }` around that `Ability::Static`, its condition on the static | 113.6b, 604.2, 611.3a |
 //! | `Ability::Scoped` of the graveyard wrapping a `Triggered` ability (one that returns its own card from the graveyard) | `Scoped { zone: Graveyard, .. }` around that `Ability::Triggered`, listed while the card is in its owner's graveyard | 113.6b |
+//! | an `Activated` ability whose condition is its own source in its controller's graveyard ([`yard_only`]) | `Scoped { zone: Graveyard, .. }` around it, with no condition | 113.6b, 602.5b |
 //! | `ActivationOrigin::Cycling` (a search included: typecycling) | `Scoped.cycling` | 702.29a, 702.29e |
 //! | `DiscardKind::Cycling` | a kind this family owns; the event itself is the discard family's | 702.29c |
 //! | `Ability::Scoped` of the stack wrapping a `Triggered` ability on its own source's cast ("when you cast this spell") | that `Ability::Triggered`, listed while the spell is on the stack | 113.6k |
@@ -52,7 +53,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cycling/6";
+pub const VERSION: &str = "cycling/7";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -355,7 +356,20 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     } else {
         super::ability::ability(inner)?
     };
-    let lowered = typecycling_draws(cycling, lowered);
+    // CR 113.6b: "activate only if this card is in your graveyard" inside a
+    // graveyard scope repeats it; [`yard_only`] scoped the inner ability.
+    if let Ability::Scoped(s) = &lowered
+        && zone == ScopeZone::Graveyard
+        && s.zone == zone
+    {
+        return Ok(lowered);
+    }
+    wrap(zone, cycling, typecycling_draws(cycling, lowered))
+}
+
+/// The scope `zone` around the lowered activated ability `lowered`: never a
+/// mana ability or a `{T}` cost, and a hand ability moves its own card.
+fn wrap(zone: ScopeZone, cycling: bool, lowered: Ability) -> Result<Ability, Refusal> {
     let Ability::Activated { cost, body, .. } = &lowered else {
         return Err(shape("scoped ability"));
     };
@@ -376,6 +390,66 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
         reinforce: false,
         ability: lowered,
     })))
+}
+
+/// "Activate only if this card is in your graveyard" (CR 113.6b, 602.5b): an
+/// activated ability (its arguments `x`) whose one condition is its own source
+/// in its controller's graveyard says where it works, so it is a graveyard
+/// scope with no condition, offered to the card's owner alone (a card is in
+/// its owner's graveyard, CR 404.1). Inside the release's own graveyard scope
+/// the condition repeats it, and [`scoped`] keeps the one scope. `lower` lowers the copy of `x` without
+/// the condition; a read of the copy credits the original (#6348). Any player
+/// activating it refuses. `None` for any other condition.
+pub fn yard_only(
+    x: &Value,
+    lower: fn(&Value) -> Result<Ability, Refusal>,
+) -> Option<Result<Ability, Refusal>> {
+    if !own_yard(field(field(x, "limits"), "condition")) {
+        return None;
+    }
+    let copy = without_condition(x);
+    let since = crate::fields::mark();
+    let lowered = lower(&copy);
+    if lowered.is_ok() {
+        crate::fields::read_rewritten(since, x, &copy);
+    }
+    Some(lowered.and_then(|a| match a {
+        Ability::Activated { ref limits, .. } if limits.any_player => {
+            Err(shape("scoped graveyard any player"))
+        }
+        a => wrap(ScopeZone::Graveyard, false, a),
+    }))
+}
+
+/// `ObjectMatches { object: Source, filter: InZone(Players { players:
+/// One(AbilityController), zone: Graveyard }) }`, every member read.
+fn own_yard(c: &Value) -> bool {
+    let a = args(c);
+    let me = field(a, "object");
+    let f = field(a, "filter");
+    let p = field(args(f), "Players");
+    let who = field(p, "players");
+    kind(c) == Some("ObjectMatches")
+        && kind(me) == Some("Source")
+        && null(me.get("args"))
+        && kind(f) == Some("InZone")
+        && matches!(args(f).obj(), Some([(k, _)]) if k == "Players")
+        && field(p, "zone").str() == Some("Graveyard")
+        && kind(who) == Some("One")
+        && kind(args(who)) == Some("AbilityController")
+}
+
+/// `x` with `limits.condition` null.
+fn without_condition(x: &Value) -> Value {
+    let swap = |v: &Value, k: &str, f: &dyn Fn(&Value) -> Value| match v {
+        Value::Obj(m) => Value::Obj(
+            m.iter()
+                .map(|(n, w)| (n.clone(), if n == k { f(w) } else { w.clone() }))
+                .collect(),
+        ),
+        _ => v.clone(),
+    };
+    swap(x, "limits", &|l| swap(l, "condition", &|_| Value::Null))
 }
 
 /// The search filter a typecycling origin names (CR 702.29e) must be one the

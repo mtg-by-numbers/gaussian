@@ -64,6 +64,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-unearth-card-returns-from-the-graveyard-for-one-turn",
             "a-real-graveyard-ability-works-only-from-its-owners-graveyard",
+            "a-real-ability-activated-only-from-your-graveyard",
         ],
     ),
     (
