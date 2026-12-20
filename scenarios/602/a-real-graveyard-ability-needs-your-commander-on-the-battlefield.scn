@@ -1,0 +1,41 @@
+# "Activate only if you control your commander" (CR 602.5, 903.3): a real
+# legendary creature card (Oracle id 2a9f2d69-328c-46f4-be37-60b85b197b72)
+# has a {3} ability that exiles it from its owner's graveyard as a cost and
+# makes its controller the monarch. p1's commander is on the battlefield: p1's
+# copy is offered and leaves the graveyard as it is paid. p2's commander is in
+# the command zone and p2 controls another creature: p2's copy is not offered.
+scenario a-real-graveyard-ability-needs-your-commander-on-the-battlefield
+cites 602.5
+source cr-rule 602.5
+seats 2
+format commander
+tag activate restriction oracle commander
+def "Stand-in King" oracle 2a9f2d69-328c-46f4-be37-60b85b197b72
+def "Stand-in Hound" oracle cfb756dd-6fe1-430a-8f04-8b10cac62a86
+def "Stand-in Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+commander p1 "Stand-in Hound" battlefield as @cmd
+commander p2 "Stand-in Hound" as @cmd2
+card p1 graveyard "Stand-in King" as @king
+card p2 graveyard "Stand-in King" as @king2
+card p2 battlefield "Stand-in Bears"
+mana p1 {3}
+mana p2 {3}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @king 0
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-offered activate @king2 0
+
+[actions]
+p2 pass

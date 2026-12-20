@@ -1,0 +1,58 @@
+# Activation conditions that count a subtype on the battlefield and in the
+# graveyard together (CR 602.5, 404.1). A real artifact creature with
+# defender (Oracle id 7ab15fcd-8371-4b3c-b534-e9ef44249213) taps to deal 1
+# damage to a target player only if its controller controls a Desert or has a
+# Desert card in their graveyard; a real Cave land (Oracle id
+# 952ab8fe-f7d3-4673-89de-8c6d3f8a081f) becomes a creature for {2} only if the
+# other Caves its controller controls and the Cave cards in their graveyard
+# number three or more. p1 controls a Desert, another Cave and has two Cave
+# cards in the graveyard: both are offered. p2 has neither a Desert nor more
+# than one other Cave and one Cave card: neither is offered.
+scenario a-real-ability-counts-a-subtype-on-the-battlefield-and-in-the-graveyard
+cites 602.5
+source cr-rule 602.5
+seats 2
+format duel
+tag activate restriction oracle
+def "Stand-in Wall" oracle 7ab15fcd-8371-4b3c-b534-e9ef44249213
+def "Stand-in Maw" oracle 952ab8fe-f7d3-4673-89de-8c6d3f8a081f
+def "Stand-in Desert" oracle 2672e0ca-8d5c-449f-8483-35d0e697fbb2
+def "Stand-in Cave" oracle 4c77767a-8133-43bc-b7a5-09a73259d354
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Wall" as @wall
+card p1 battlefield "Stand-in Maw" as @maw
+card p1 battlefield "Stand-in Desert"
+card p1 battlefield "Stand-in Cave"
+card p1 graveyard "Stand-in Cave" x 2
+card p1 battlefield "Stand-in Plains" x 2
+card p2 battlefield "Stand-in Wall" as @wall2
+card p2 battlefield "Stand-in Maw" as @maw2
+card p2 battlefield "Stand-in Cave"
+card p2 graveyard "Stand-in Cave"
+card p2 battlefield "Stand-in Plains" x 2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @wall 0
+offered activate @maw 1
+
+[actions]
+p1 activate @wall target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-offered activate @wall2 0
+not-offered activate @maw2 1

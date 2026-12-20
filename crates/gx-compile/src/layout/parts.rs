@@ -193,11 +193,12 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
     match cond {
         // CR 602.5b: the engine counts the activator's phased-in permanents
         // that pass `filter` (the source counts when it passes) when the
-        // ability is offered; the cost stage passes the leg by.
+        // ability is offered, filling each one's counters and attachments
+        // (CR 700.9); the cost stage passes the leg by.
         ActCond::Controls { n, filter: f } => Ok(spell::Leg {
             kind: spell::leg::REQUIRES_CONTROL,
             n: u16::from(*n),
-            filter: filter::compile(f, Site::Other, st)?,
+            filter: filter::compile_with(f, Site::Other, st, filter::fills::ACTIVATION)?,
         }),
         // CR 602.5b, 201.2: `n` permanents that share one name.
         ActCond::SharedName { n, filter: f } => Ok(spell::Leg {
@@ -284,6 +285,9 @@ pub(super) fn act_cond(cond: &ActCond, st: &Subtypes) -> Result<spell::Leg, Refu
         | ActCond::CardsIn { .. }
         | ActCond::TurnHistory { .. }
         | ActCond::MaxSpeed) => act_mode::leg(c),
+        // CR 602.5b: names or colours, both zones, "fewer than", a life
+        // total, two conditions; anything else refuses by name.
+        c => act_mode::more(c, st),
     }
 }
 

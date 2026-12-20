@@ -180,6 +180,44 @@ pub enum ActCond {
     /// each type counted once however many cards have it (CR 602.5b, 205.2a,
     /// 404.1).
     YardTypes(u8),
+    // SIGN: #2729 (D-LABEL append)
+    /// The activator's permanents passing `filter` show at least `n`
+    /// different values of `prop` among them as the ability is begun: names
+    /// (CR 201.2) or colours (CR 105.2), a nameless or colourless object
+    /// adding none (CR 602.5b). `filter` names neither a controller nor a
+    /// zone.
+    DifferentAmong {
+        /// The property counted: `Names` or `Colours`.
+        prop: crate::arith::DistinctProp,
+        /// How many different values.
+        n: u8,
+        /// What each counted permanent must be.
+        filter: Filter,
+    },
+    // SIGN: #2729 (D-LABEL append)
+    /// The activator's permanents passing `filter` and the cards of their own
+    /// graveyard passing it number at least `n` together as the ability is
+    /// begun (CR 602.5b, 404.1). `filter` names neither a controller, an owner
+    /// nor a zone.
+    YardAndBoard {
+        /// How many objects, both zones counted.
+        n: u8,
+        /// What each counted object must be.
+        filter: Filter,
+    },
+    // SIGN: #2729 (D-LABEL append)
+    /// Every condition holds as the ability is begun (CR 602.5b): "activate
+    /// only during your turn and only if ...".
+    AllOf(Vec<ActCond>),
+    // SIGN: #2729 (D-LABEL append)
+    /// The condition does not hold as the ability is begun (CR 602.5b): "only
+    /// if you control no creatures", "only if you have one or fewer cards in
+    /// hand".
+    Not(Box<ActCond>),
+    // SIGN: #2729 (D-LABEL append)
+    /// The activator's life total is at least `n` as the ability is begun
+    /// (CR 602.5b, 119.1).
+    LifeAtLeast(u16),
 }
 
 /// Timing limits of an activated ability (CR 602.5).

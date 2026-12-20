@@ -1,0 +1,47 @@
+# An exhaust ability with "activate only during your turn" keeps both limits
+# (CR 602.5, 702.177): a real enchantment (Oracle id
+# e9a24ed8-e844-4c50-b386-bc28da9989b1) has a {4} exhaust ability. It is
+# offered to p1 on p1's turn and is not offered again once used; p2's copy is
+# not offered while p2 holds priority on p1's turn.
+scenario a-real-exhaust-ability-activated-only-during-your-turn
+cites 602.5
+source cr-rule 602.5
+seats 2
+format duel
+tag activate restriction oracle
+def "Stand-in Work" oracle e9a24ed8-e844-4c50-b386-bc28da9989b1
+def "Stand-in Forest" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Work" as @work
+card p1 battlefield "Stand-in Forest" as @land
+card p1 battlefield "Stand-in Forest" as @f1
+card p1 battlefield "Stand-in Forest" as @f2
+card p1 battlefield "Stand-in Forest" as @f3
+card p1 battlefield "Stand-in Forest" as @f4
+card p2 battlefield "Stand-in Work" as @work2
+card p2 battlefield "Stand-in Forest" x 4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @work 0
+
+[actions]
+p1 activate @work target @land pay @f1 pay @f2 pay @f3 pay @f4
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+counter @land +1/+1 4
+not-offered activate @work 0
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-offered activate @work2 0
