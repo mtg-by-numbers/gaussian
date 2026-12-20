@@ -1,8 +1,8 @@
 //! `gx-front::lower::xrun`: an "X target" object word past eight
 //! places (CR 601.2c, 107.3a; design 05 "X-bounded target word past eight places").
 //!
-//! The one target spec of a spell with no modes (an activated ability keeps the spread
-//! until its cast loop reads the run word) is an object word with
+//! The one target spec of a spell or an activated ability with no modes (CR 602.2b: an
+//! ability's targets are chosen as a spell's) is an object word with
 //! `count: Exactly(AnnouncedX)`, no chooser, constraints or division, and every effect is one
 //! `routine::word` gathers on it: lowered to one `UpTo(base, 0)` place, a `TargetCount` and
 //! `ObjSet::RunWord` for each `Targets(0)`. Any other shape keeps the eight-place spread.
@@ -71,7 +71,7 @@ pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
     let mut out = a.clone();
     let x = inner(&mut out)?;
     let k = x.get("kind").and_then(Value::str)?.to_owned();
-    if k != "Spell" {
+    if !matches!(k.as_str(), "Spell" | "Activated") {
         return None;
     }
     let args = field_mut(x, "args")?;

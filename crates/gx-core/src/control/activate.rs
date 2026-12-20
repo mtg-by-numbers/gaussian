@@ -703,7 +703,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             kind: super::DecisionKind::Choose,
         })),
         stage::ANNOUNCE => cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue),
-        stage::TARGETS if targets::pending(cx, f) => Ok(Flow::Decide(super::Ask {
+        stage::TARGETS if targets::pending(cx, f)? => Ok(Flow::Decide(super::Ask {
             seat,
             answerer: seat,
             kind: super::DecisionKind::Choose,
