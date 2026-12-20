@@ -45,6 +45,7 @@ DroppedStepStillRuns SkipIgnored DroppedStepStillRuns: the skip drops the step's
 EchoAskedNotRecorded EchoDueIgnored EchoAskedNotRecorded: asked fact cleared; EchoDueIgnored: due test dropped
 EmblemNoneMade EmblemToNextSeat EmblemNoneMade: routine makes no emblem; EmblemToNextSeat: emblem goes to the next seat
 EmptiesPersisted PersistingWordsPlain EmptiesPersisted: the pool empties a persisting unit at a step end; PersistingWordsPlain: the compile gives the production plain words
+EndTurnKeepsCleanupQuiet EndTurnSkipsSba EndTurnKeepsCleanupQuiet: the triggers waiting as the turn ends are dropped before cleanup; EndTurnSkipsSba: the ending check performs no state-based action, so cleanup removes the lethal damage first
 EntryStampOldest NewestEffectFirst EntryStampOldest: a permanent entering the battlefield is stamped older than the ones already there; NewestEffectFirst: every stamp is right, but the walk applies a layer's newest effect first
 EvolveNoResolutionTest EvolveTwoCounters EvolveNoResolutionTest: the size is not compared again on resolution; EvolveTwoCounters: one trigger puts two counters
 ExertTwiceCancels ExertUntappedIgnored ExertTwiceCancels: second exert clears the mark; ExertUntappedIgnored: untapped permanent is not exerted

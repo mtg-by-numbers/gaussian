@@ -220,6 +220,27 @@ fn drop_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// Drops every pending row unplaced. Only the wrong branches of
+/// `turn_end`'s engine points `end-turn-keeps-cleanup-quiet` and
+/// `end-combat-drops-new-triggers` call it (CR 725.1f, 725.2f).
+#[cold]
+pub(super) fn drop_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let n = cx.g.regions().pending.len();
+    for _ in 0..n {
+        let next = {
+            let r = cx.g.regions();
+            used(r.pending_free, r.pending.len()).next()
+        };
+        let Some(row) = next else {
+            break;
+        };
+        drop_row(cx, row)?;
+    }
+    Ok(())
+}
+
 /// CR 117.5's trigger step (08 "Placement"): pends the state triggers whose
 /// state holds, then pushes a `TriggerOrder` frame when a row is pending.
 /// `None` when nothing is pending.

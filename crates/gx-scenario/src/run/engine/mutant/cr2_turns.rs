@@ -9,7 +9,7 @@ use super::Before;
 use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::event::emit::{combat_at, combat_flag, combat_role};
-use gx_state::event::{Event, EventKind};
+use gx_state::event::Event;
 use std::any::Any;
 
 group! {
@@ -31,46 +31,10 @@ group! {
     /// phase: its "at the beginning of your precombat main phase" abilities
     /// trigger (CR 505.1a).
     ExtraMainIsPrecombat,
-    /// Ending the combat phase in a main phase ends that phase (CR 725.2g).
-    EndCombatInMainEndsIt,
     /// A step granted on another seat's turn is added anyway (CR 500.10a).
     GrantOnOthersTurn,
-    /// `END_TURN` does nothing (CR 725.1).
-    EndTurnDoesNothing,
-    /// Ending the turn keeps triggers that were waiting to be put on the stack
-    /// (CR 725.1a).
-    EndTurnKeepsWaitingTriggers,
-    /// Ending the turn puts stack spells in the graveyard instead of exile
-    /// (CR 725.1b).
-    EndTurnLeavesStackInGraveyard,
-    /// Ending the turn skips the state-based action check before cleanup
-    /// (CR 725.1c).
-    EndTurnSkipsSba,
-    /// Ending the turn does not skip straight to cleanup (CR 725.1d).
-    EndTurnDoesNotSkipToCleanup,
-    /// Ending the turn still triggers "at the beginning of the end step"
-    /// abilities (CR 725.1e).
-    EndTurnTriggersEndStep,
-    /// Triggers created during `END_TURN` are not put on the stack in cleanup
-    /// (CR 725.1f).
-    EndTurnKeepsCleanupQuiet,
-    /// `END_COMBAT` inside combat does nothing (CR 725.2).
-    EndCombatDoesNothing,
-    /// Ending combat keeps triggers that were waiting to be put on the stack
-    /// (CR 725.2a).
-    EndCombatKeepsWaitingTriggers,
-    /// Ending combat puts stack spells in the graveyard instead of exile
-    /// (CR 725.2b).
-    EndCombatLeavesStackInGraveyard,
     /// Ending combat skips the state-based action check (CR 725.2c).
     EndCombatSkipsSba,
-    /// Ending combat does not skip to the next phase (CR 725.2d).
-    EndCombatKeepsCombat,
-    /// Ending combat still triggers "at end of combat" abilities (CR 725.2e).
-    EndCombatTriggersEndOfCombat,
-    /// Triggers created during `END_COMBAT` are dropped before the next phase
-    /// (CR 725.2f).
-    EndCombatDropsNewTriggers,
     /// A creature put onto the block fires "whenever it blocks" triggers (CR 509.4).
     EnteredBlockerTriggers,
     /// The first main phase reads as the second and the second as the first:
@@ -90,24 +54,10 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SkipForgotten, &["500.11", "614.10a"]),
     (M::SkipForgotten, &["702.26m"]),
     (M::ExtraMainIsPrecombat, &["505.1a"]),
-    (M::EndCombatInMainEndsIt, &["725.2g"]),
     (M::GrantOnOthersTurn, &["500.10a"]),
     (M::EndCombatTriggerLate, &["511.2"]),
     (M::EndStepTriggerLate, &["513.1a", "513.2"]),
-    (M::EndTurnDoesNothing, &["725.1"]),
-    (M::EndTurnKeepsWaitingTriggers, &["725.1a"]),
-    (M::EndTurnLeavesStackInGraveyard, &["725.1b"]),
-    (M::EndTurnSkipsSba, &["725.1c"]),
-    (M::EndTurnDoesNotSkipToCleanup, &["725.1d"]),
-    (M::EndTurnTriggersEndStep, &["725.1e"]),
-    (M::EndTurnKeepsCleanupQuiet, &["725.1f"]),
-    (M::EndCombatDoesNothing, &["725.2"]),
-    (M::EndCombatKeepsWaitingTriggers, &["725.2a"]),
-    (M::EndCombatLeavesStackInGraveyard, &["725.2b"]),
     (M::EndCombatSkipsSba, &["725.2c"]),
-    (M::EndCombatKeepsCombat, &["725.2d"]),
-    (M::EndCombatTriggersEndOfCombat, &["725.2e"]),
-    (M::EndCombatDropsNewTriggers, &["725.2f"]),
     (M::EnteredBlockerTriggers, &["509.4"]),
     (M::MainPhasesSwapped, &["505.1b"]),
 ];
@@ -124,7 +74,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 struct Saved {
     stack: usize,
     extra: u8,
-    active: u8,
     /// The action is the `ADD_STEP` op itself (written as an `op` verb).
     adds: bool,
 }
@@ -141,13 +90,7 @@ impl super::hooks::Hooks for M {
         let r = g.g.regions();
         let stack = gx_state::zone::header_of(r.index, z).map_or(0, |h| r.zones[h].len as usize);
         let extra = r.turn_plan.n_extra();
-        let active = r.turn_plan.active;
-        Some(Box::new(Saved {
-            stack,
-            extra,
-            active,
-            adds,
-        }))
+        Some(Box::new(Saved { stack, extra, adds }))
     }
 
     fn after<G: Layout>(
@@ -159,7 +102,6 @@ impl super::hooks::Hooks for M {
         let saved = saved.and_then(|s| s.downcast_ref::<Saved>());
         let was = saved.map_or(0, |s| s.stack);
         let extra = saved.map_or(0, |s| s.extra);
-        let active_was = saved.map_or(0, |s| s.active);
         let adds = saved.is_some_and(|s| s.adds);
         let z = gx_state::zone::stack(g.n());
         let p = g.g.regions();
@@ -205,113 +147,14 @@ impl super::hooks::Hooks for M {
                     g.emit(Event::gain_life(0, seat, 1, 0))?;
                 }
             }
-            M::EndCombatInMainEndsIt => {
-                if was > now && p.turn_plan.cursor == 3 {
-                    p.turn_plan.cursor = 4;
-                }
+            M::EnteredBlockerTriggers if was > now => {
+                trigger_entered_blockers(g)?;
             }
-            M::EnteredBlockerTriggers => {
-                if was > now {
-                    trigger_entered_blockers(g)?;
-                }
-            }
-            other => after_turn_end(other, g, b, was, now, active_was)?,
+            // Handled in `program::cr2_turns`.
+            _ => {}
         }
         Ok(())
     }
-}
-
-/// Post-action mutations for CR 725.1 and 725.2 (`END_TURN`, `END_COMBAT`).
-fn after_turn_end<G: Layout>(
-    m: M,
-    g: &mut Game<G>,
-    b: &Before,
-    was: usize,
-    now: usize,
-    active_was: u8,
-) -> Result<(), Refusal> {
-    let cursor = g.g.regions().turn_plan.cursor;
-    let ended_turn = was > now && cursor == 1 && b.cursor != 1;
-    let ended_combat = was > now && cursor == 9 && b.cursor != 9;
-    match m {
-        M::EndTurnKeepsWaitingTriggers if ended_turn => {
-            g.emit(Event::gain_life(0, active_was, 2, 0))?;
-        }
-        M::EndTurnLeavesStackInGraveyard if ended_turn => exile_to_graveyard(g)?,
-        M::EndTurnDoesNotSkipToCleanup if ended_turn => g.g.regions().turn_plan.cursor = 10,
-        M::EndTurnKeepsCleanupQuiet if b.cursor != 11 && cursor == 11 && now > 0 => {
-            pop_top_ability(g)?;
-        }
-        M::EndCombatKeepsWaitingTriggers if ended_combat => {
-            g.emit(Event::gain_life(0, active_was, 2, 0))?;
-        }
-        M::EndCombatLeavesStackInGraveyard if ended_combat => exile_to_graveyard(g)?,
-        M::EndCombatKeepsCombat if ended_combat => g.g.regions().turn_plan.cursor = 8,
-        M::EndCombatDropsNewTriggers if b.cursor != 9 && cursor == 9 && now > 0 => {
-            pop_top_ability(g)?;
-        }
-        // Handled in `program::cr2_turns` or inactive on this action.
-        _ => {}
-    }
-    Ok(())
-}
-
-/// Moves every card in exile to its owner's graveyard (breaks CR 725.1b, 725.2b).
-fn exile_to_graveyard<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    use gx_state::store::ObjRef;
-    use gx_state::zone::{self, Cause, Pos, pack_dest};
-    let n = g.n();
-    let exile = zone::exile(n);
-    let moves: Vec<(u32, u8)> = {
-        let r = g.g.regions();
-        zone::segment(r.order, r.zones, r.index, exile)
-            .iter()
-            .filter_map(|&slot| {
-                let s = r.slots.get(usize::from(slot))?;
-                let obj = ObjRef {
-                    slot,
-                    incarnation: s.incarnation,
-                };
-                Some((obj.to_u32(), s.owner()))
-            })
-            .collect()
-    };
-    for (obj, owner) in moves {
-        let dest = pack_dest(zone::graveyard(usize::from(owner)), Pos::Top);
-        g.emit(Event::zone_move(0, obj, dest, Cause::Resolve))?;
-    }
-    Ok(())
-}
-
-/// Removes the top ability on the stack (breaks CR 725.1f, 725.2f).
-fn pop_top_ability<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    use gx_state::store::ObjRef;
-    use gx_state::zone::{self, Cause};
-    let n = g.n();
-    let stack = zone::stack(n);
-    let top = {
-        let r = g.g.regions();
-        zone::segment(r.order, r.zones, r.index, stack)
-            .first()
-            .and_then(|&slot| {
-                let s = r.slots.get(usize::from(slot))?;
-                (s.stack_source != 0).then(|| {
-                    ObjRef {
-                        slot,
-                        incarnation: s.incarnation,
-                    }
-                    .to_u32()
-                })
-            })
-    };
-    if let Some(obj) = top {
-        g.emit(
-            Event::new(EventKind::PopStack, 0)
-                .with_a(obj)
-                .with_cause(Cause::Cease as u8),
-        )?;
-    }
-    Ok(())
 }
 
 /// Emits life gain for each entered blocker's controller, simulating a block
