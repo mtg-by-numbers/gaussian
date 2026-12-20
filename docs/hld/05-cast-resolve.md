@@ -416,12 +416,14 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   the life spent (`sacrifice::rest_pays`), made on the first ready life source;
   the sacrifice step's is the walk it already makes. A source that gives up
   another permanent (rule 5) is out of that rest, as a loss the payer would
-  pick itself, with one exception for the life step: when even the life cannot
-  pay without some permanent going, the rest also counts one such source whose
+  pick itself, with one exception: when even the life cannot pay without some
+  permanent going, the rest without any life also counts one such source whose
   object the payment spends nothing else of (no source it may still use, or a
-  free one tapped first; `chosen::try_one_covers`). If that pays, the life is
-  needless and the payer takes none (#6533). While the life and the free
-  sources pay, the payer still pays the life rather than give up a permanent.
+  free one tapped first; `chosen::try_one_covers`). If that pays, the payer
+  takes neither the life (#6533) nor a sacrificing source (#6541): the payment
+  loses one permanent and no life, and either would be a loss on top. While the
+  life and the free sources pay, the payer still pays the life rather than give
+  up a permanent.
 - **A tap gives up the source's other abilities.** Tapping a source for one
   of its `{T}` mana abilities spends the others, as a sacrifice spends the
   source. While the pool cannot pay, a source with two or more ready

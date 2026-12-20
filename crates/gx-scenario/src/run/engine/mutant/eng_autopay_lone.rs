@@ -3,7 +3,8 @@
 //! automatic payment's rule 6, the window of one free source it never poses
 //! (CR 601.2g, 605.3a; #6508), and for its rule 3, which takes a life or
 //! sacrificing source only when the rest cannot pay without one (#6520), and
-//! pays no life when a sacrifice the payment needs anyway covers it (#6533). A variant is a one-line wrong branch in
+//! pays no life when a sacrifice the payment needs anyway covers it (#6533),
+//! nor sacrifices a source of its own beside it (#6541). A variant is a one-line wrong branch in
 //! `gx-core` behind `gx_state::mutant::on("name")`; `CoreEngine` turns the
 //! `POINTS` name on for each engine call (docs/hld/16-scenarios.md, "Engine
 //! points"). Compiled in a debug build only.
@@ -23,6 +24,12 @@ group! {
     /// payment spends nothing else of, pays the total without the life (wrong,
     /// CR 605.3a, 601.2g: the life is then needless; #6533).
     LifePaidBesideNeededSacrifice,
+    /// Automatic payment sacrifices one of its own sources although the
+    /// payment gives up a permanent in any case and one source that gives up
+    /// another permanent, for one the payment spends nothing else of, pays the
+    /// total without it and without life (wrong, CR 605.3a, 601.2g: the
+    /// sacrifice is then needless; #6541).
+    SacrificeBesideNeededSacrifice,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -32,6 +39,10 @@ pub const POINTS: &[(M, &str)] = &[
     (
         M::LifePaidBesideNeededSacrifice,
         "autopay-pays-life-a-needed-sacrifice-covers",
+    ),
+    (
+        M::SacrificeBesideNeededSacrifice,
+        "autopay-sacrifices-beside-a-needed-sacrifice",
     ),
 ];
 
@@ -59,6 +70,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["605.3a", "601.2g"],
         &["the-payer-pays-no-life-beside-a-sacrifice-the-payment-needs"],
     ),
+    (
+        M::SacrificeBesideNeededSacrifice,
+        &["605.3a", "601.2g"],
+        &["the-payer-sacrifices-no-source-beside-a-sacrifice-the-payment-needs"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -73,6 +89,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::LifePaidBesideNeededSacrifice,
+        "gx-core::control::activate::sacrifice",
+    ),
+    (
+        M::SacrificeBesideNeededSacrifice,
         "gx-core::control::activate::sacrifice",
     ),
 ];

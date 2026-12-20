@@ -11,7 +11,8 @@
 //! the life source: the land and the discard source pay without it, so the payer
 //! spends neither life nor the permanent (rule 3, #6520). A life source beside a
 //! source that gives up another permanent the payment needs anyway pays no life
-//! when that source covers the payment without it (#6533).
+//! when that source covers the payment without it (#6533), and sacrifices no
+//! source of its own beside it either (#6541).
 //! Every run is armed: zero allocations.
 
 gx_alloc::install!();
@@ -399,4 +400,42 @@ fn the_payer_pays_no_life_beside_a_sacrifice_the_payment_needs() {
     assert_eq!(pact, zone::battlefield(4), "the life source is kept");
     let vase = w.g.slots[src(seat, 3) as usize].zone;
     assert_ne!(vase, zone::battlefield(4), "the artifact was given up");
+}
+
+/// Casts the spell of `cost` under automatic payment on `board` with no window,
+/// and returns the seat and which of its `board` sources left the battlefield.
+fn pays_alone(cost: [u8; 8], board: &[u16]) -> (World, u8, [bool; 4]) {
+    let mut w = World::new(cost, board);
+    let armed = gx_alloc::check::arm();
+    let (d, at) = w.cast_offered().expect("the cast is listed");
+    let seat = d.seat;
+    let next = decision(w.apply(&d, at));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!((next.kind, next.seat), (DecisionKind::Priority, seat), "paid with no window");
+    let gone = [0, 1, 2, 3].map(|k| w.g.slots[src(seat, k) as usize].zone != zone::battlefield(4));
+    (w, seat, gone)
+}
+
+/// The land, the life source, the self-sacrificing `{C}` source and the source
+/// that gives up another permanent paying `{3}` (#6541): the land and the life
+/// pay two, so a permanent goes in every payment, and the land tapped first and
+/// then given up pays the three with that source, at no life and one permanent.
+/// The payer sacrifices neither its `{C}` source nor any life beside it (CR
+/// 605.3a, 601.2g): both would be losses the payment does not need.
+#[test]
+fn the_payer_sacrifices_no_source_beside_a_sacrifice_the_payment_needs() {
+    let (w, seat, gone) = pays_alone([0, 0, 0, 0, 0, 0, 0, 3], &[MIRE, PACT, GEM, ALTAR]);
+    assert_eq!(w.g.seats[usize::from(seat)].life, 20, "no life was paid");
+    assert_eq!(gone, [true, false, false, false], "only the land was given up");
+}
+
+/// The land, the self-sacrificing `{C}` source, the source that gives up
+/// another permanent and the artifact paying `{3}` (#6541): the land and that
+/// source, giving up the artifact, pay the three. The payer loses the artifact
+/// alone, taps the land and keeps its `{C}` source (CR 605.3a, 601.2g).
+#[test]
+fn the_payer_gives_up_one_permanent_where_one_sacrifice_pays() {
+    let (w, seat, gone) = pays_alone([0, 0, 0, 0, 0, 0, 0, 3], &[MIRE, GEM, ALTAR, VASE]);
+    assert_eq!(gone, [false, false, false, true], "only the artifact was given up");
+    assert!(w.tapped(src(seat, 0)), "the land paid");
 }
