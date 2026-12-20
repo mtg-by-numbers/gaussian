@@ -463,9 +463,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         stage::DIVIDE => {
             let i = cx.read(at + CURSOR, 1) as usize;
-            if let Some(next) =
-                modes::divided(cx.g, prog, &spell, o, cx.env.has_casting).next_from(i)
-            {
+            if let Some(next) = divide::next(cx.g, (prog, cx.env.has_casting), &spell, o, i) {
                 if next != i {
                     cx.set(at + CURSOR, 1, next as u64)?;
                 }

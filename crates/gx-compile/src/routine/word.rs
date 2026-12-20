@@ -26,6 +26,10 @@
 //! (the picks run after the body's `n` places) and its loop register is the register of the word's
 //! own place (the body's first `TargetCount::start`), so the picks past eight places are read as a set.
 //!
+//! A divided spell's damage over its run word (`Damage { Objects(RunWord), Share(place) }`, CR
+//! 601.2d) loops the same way, and each pick's share is `RUN_SHARE rK, r<place>, #n`
+//! (`damage::share`): the share of the run entry that holds the loop's object.
+//!
 //! A shuffled-in `Move` of a word of the controller's own cards loops the move
 //! to the library top and shuffles once after `BATCH_CLOSE` (exec `NeedsFlush`).
 //!
@@ -105,6 +109,11 @@ fn set_of(e: &mut Effect) -> Option<&mut ObjSet> {
             Recipient::Objects(s) => Some(s),
             _ => None,
         },
+        // CR 601.2d, 608.2b: an amount divided over a run word's picks, each dealt its own share.
+        Effect::Damage {
+            to: Recipient::Objects(s @ ObjSet::RunWord),
+            amount: gx_ir::value::Value::Share(_),
+        } => Some(s),
         // CR 120.3, 608.2f: "deals damage to each of X target creatures".
         Effect::DamageFrom {
             to: Recipient::Objects(s),

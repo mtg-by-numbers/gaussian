@@ -5,7 +5,8 @@
 # 208.1). Six legal targets stand across the other three seats, and all six
 # may be chosen, each taking its own share, 2 to the first and 1 to each other: the word is not cut off after
 # four targets (CR 601.2c, 601.2d). On resolution each is dealt its own share
-# in one deal (CR 120.2, 608.2c).
+# in one deal (CR 120.2, 608.2c). The word is one place and a run word, so its picks, and
+# their shares, are entries 1 to 6 of the targets run (entry 0 is the word's own place).
 scenario a-real-divided-damage-among-any-number-of-targets-deals-each-of-six-its-share
 cites 601.2c 601.2d
 source cr-rule 601.2d
@@ -37,8 +38,8 @@ priority p1
 p1 cast @salvo target @a target @b target @c target @d target @e target @f target done divide 2 1 1 1 1 1
 
 [expect]
-share @salvo 0 2
-share @salvo 5 1
+share @salvo 1 2
+share @salvo 6 1
 count p1 stack 1
 
 [actions]

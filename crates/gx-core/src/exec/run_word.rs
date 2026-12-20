@@ -8,11 +8,16 @@
 //! the word) or is no longer an object (illegal on resolution, CR 608.2b) is left out
 //! of the set. The set register is rewritten whole.
 //!
+//! `RUN_SHARE a, o, idx` (CR 601.2d, 608.2b): the divided share of the pick that holds object
+//! `o` (the run word's loop register), its targets-run entry found from `idx`. Shares are
+//! kept per entry (`cast::divide`); a pick written out on resolution holds no share.
+//!
 //! This file is declared by `route.rs` with `#[path]`, so `super` is `route`.
 
 use gx_prog::op::Ctx;
 use gx_state::event::{EmitStore, stack_word};
 use gx_state::journal::{FullLog, Journal};
+use gx_state::store::ObjRef;
 use gx_view::derive::{Buffer, Source};
 
 use super::super::{Exec, ExecError, SEAT_LIMIT, live};
@@ -60,6 +65,29 @@ fn picks<G: EmitStore + ?Sized>(g: &mut G, me: u32, start: usize) -> [u64; 4096 
     members
 }
 
+/// The share of the pick of stack object `me`'s run word that holds object `v`, from entry
+/// `start` of its targets run (CR 601.2d): 0 when no pick holds it.
+fn share<G: EmitStore + ?Sized>(g: &mut G, me: u32, v: u32, start: usize) -> u32 {
+    let Some(si) = live(g, me).filter(|_| me >= SEAT_LIMIT && v != stack_word::UNCHOSEN) else {
+        return 0;
+    };
+    let r = g.regions();
+    let Some((first, n)) = r.slots.get(si).and_then(|s| stack_word::run(s.targets_at)) else {
+        return 0;
+    };
+    let Some(e) = (start..n).find(|&e| r.targets.get(first + e).is_some_and(|t| t.to_u32() == v))
+    else {
+        return 0;
+    };
+    // Engine point `run-shares-swapped` (CR 601.2d): the neighbour entry's share.
+    let e = if gx_state::mutant::on("run-shares-swapped") {
+        e ^ 1
+    } else {
+        e
+    };
+    u32::from(crate::control::cast::share_of(g, ObjRef::from_u32(me), e))
+}
+
 impl Exec<'_> {
     /// `RUN_WORD a, index`: register `a` = the live picks from entry `index` of the
     /// resolving stack object's targets run.
@@ -92,6 +120,27 @@ impl Exec<'_> {
             }
             Self::put_word::<J, L, G>(g, d, log, at, w, pc)?;
         }
+        Ok(())
+    }
+
+    /// `RUN_SHARE a, o, index`: register `a` = the share of the run-word pick holding the
+    /// object in `o`, searched from entry `index` of the resolving stack object's targets run.
+    pub(super) fn run_share_step<G: EmitStore + ?Sized>(
+        &mut self,
+        g: &mut G,
+        at: &At<'_, '_>,
+    ) -> Result<(), ExecError> {
+        let [a, b, c] = at.ins.args;
+        let me = if self.stack_obj != 0 {
+            self.stack_obj
+        } else {
+            self.ctx_of(Ctx::Source)
+        };
+        let v = match self.val(at.routine, b, at.pc, at.ins.op)? {
+            Some(v) => share(g, me, v, usize::from(Self::imm(c))),
+            None => 0,
+        };
+        self.set(a, v);
         Ok(())
     }
 }

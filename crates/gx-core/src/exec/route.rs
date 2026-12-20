@@ -199,6 +199,7 @@ impl Exec<'_> {
             Opcode::AttackNextTurn => self.attack_next_turn_step(g, at)?,
             // CR 601.2c, 107.3, 608.2b: the X-bounded target word's picks.
             Opcode::RunWord => self.run_word_step::<J, L, G>(g, d, log, at)?,
+            Opcode::RunShare => self.run_share_step(g, at)?,
             // CR 701.65a: exile the permanent for its owner to cast for {2}.
             Opcode::Airbend => self.airbend_step(g, at)?,
             Opcode::HasSubtype

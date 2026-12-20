@@ -1722,6 +1722,23 @@ compile step shuffles a word's set once only when every pick is the controller's
 701.24a). Engine point `run-word-reads-eight-picks` (`exec::run_word`) reads only the first eight
 picks.
 
+Divided amounts (#4344 design B, slice 5): `lanes::m1_t5` lowers a spell's object word with an
+amount read as it is cast ("divided as you choose among any number of target creatures", the
+amount the greatest power among its caster's creatures) to one place and an open run word, its
+damage on `ObjSet::RunWord` with the place's `Value::Share`; an activated ability's word and a
+word that may name a player keep the seven places. The run is sized as an "any number" run and
+also at most the amount, read once as it is sized, since each target takes at least 1
+(`cast::divide::run_cap`, CR 601.2d). After the picks, the share stage asks each chosen pick its
+share in entry order (`divide::next`, `run_split`, the bounds `share_bounds` gives a place), and
+share `e` is the share of targets-run entry `e`: the choice run holds a share per entry of the
+targets run (`divide::words`, at most 17 words for 32 entries), so no gx-ir variant and no layout
+change is needed. At resolution `routine::word` loops the picks, and the share of each is
+`RUN_SHARE rK, r<place>, #n` (0xBC): the share of the entry, from `n`, that holds the loop's
+object; a pick the recheck wrote out holds no share (CR 608.2b). Engine point
+`divided-run-held-to-seven` (`divide::run_cap`) holds the word to the seven places of the spread,
+`divide-read-uncapped` (moved to `run_cap`) lets the picks pass the amount, and
+`run-shares-swapped` (`exec::run_word`) reads the neighbouring entry's share.
+
 ### Read-sets and write-sets
 
 <details>
