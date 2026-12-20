@@ -552,8 +552,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   restricted to a use the paid-for ability does not meet pays no such cost,
   while one for the abilities of its card types or subtypes does, in the search
   and in the window alike, and a rider unit always does; a source of several
-  alternatives pays it from one alternative, whose other units stay in the pool
-  unless they are a colour choice; 512 search steps), so no listed cast is
+  alternatives pays it from one alternative, whose other units stay in the pool,
+  those of a colour choice as the colour the paid pip names, or still one colour
+  to choose; 512 search steps), so no listed cast is
   unpayable. `Supply::units` adds each entry's net gain, an
   upper bound. A hybrid symbol in such a cost compiles to the ability once per
   half; the entry holds the second half beside the first (`Coupled::half`) and
@@ -1126,7 +1127,10 @@ answering the window with those abilities in slot order, less the
   filter itself when the pool pays its cost and the pool the payment leaves, its
   yield and every other source pay the locked total, else the lowest-slot plain
   mechanical source whose mana, floated, leads to that within two units of the
-  filter's cost. The filter's payers are floated before it, so its own
+  filter's cost; a source whose mana the payment itself does not admit is
+  floated only into a filter whose cost admits it (CR 106.6, 605.1a), so a pair
+  for abilities of artifacts pays an artifact's filter with no one-option
+  question. The filter's payers are floated before it, so its own
   payment (the pool, which pays by the same matching) spends exactly them. A
   restricted unit in the pool, a cost past two units or sixteen candidates, or a
   surplus whose spent unit the matching picks wrongly for the rest gives no
