@@ -609,6 +609,14 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   (`coupled::drop_takers`): they could take what a tap-pay unit or delve
   counts. An entry that gives up its source's tap-pay unit counts that one
   unit in `Coupled::units_upper`, not the word's mask (CR 702.51a).
+  The `offers --boards` sweep (`gx-bench` example) checks the listing against the window on
+  seeded boards: FAIL is a listed action that is not payable, UNDER a payable one not listed,
+  and ILLEGAL (#6451) an action the search completes only by an order the rules forbid: a
+  mana ability that moves off the battlefield a permanent an earlier, non-mana part tapped
+  for convoke or improvise, or whose own source already left (CR 601.2g, 601.2h, 702.51a,
+  702.126a). Mana restricted to artifact uses pays an artifact's mana-ability cost in both
+  the listing and the window (#6453, CR 106.6, 605.1a), and a permanent that one mana
+  ability taps or sacrifices adds no tap-pay unit for convoke or improvise (#6472).
 - **One matching.** Supply is the pool's cells plus the flexible buckets
   (each bucket node has capacity equal to its unit count); a unit pays
   one pip of any group its mask admits, or one generic pip, matched by
@@ -1605,8 +1613,8 @@ asks for targets belonging to spliced text.
 
 #### X-bounded target word past eight places (design, owner decision 2026-12-18, #6080)
 
-Today "X target ..." is spread over the places the other targets leave of eight
-(`cast::count`), so the announced X is capped at eight (CR 601.2c, 107.3: the rules
+Before this design "X target ..." was spread over the places the other targets leave of eight
+(`cast::count`), so the announced X was capped at eight (CR 601.2c, 107.3: the rules
 cap X only by the legal targets and what can be paid, CR 601.2f-h). Seen at
 `8385270fe`: an activation "untap X target lands" announces 0 to 8 whatever mana is
 available. The engine holds at most eight target places throughout (`targets_of`,
@@ -1645,7 +1653,7 @@ PR 3 is split. Slice 3a (gx-compile, `Program::run_word` table): a body that rea
 `ObjSet::RunWord` compiles as a word (`routine::word`): `RUN_WORD sK, #n` at the top
 (`n` = the body's places, where the picks start), a `FOR_EACH_IN` over it whose loop
 register is the word's own place, and `Row::run_word` / `AbilityRow::run_word` = `n + 1`
-(0 for none), read by `gx-bench`'s `real::upto`. The front does not emit the form yet. Slice
+(0 for none), read by `gx-bench`'s `real::upto`. The front did not emit the form until slice
 3b (the front spread of "X target" to one place plus `RunWord`, the cast loop, the X
 window over candidates, the nine-source scenario and the old-cap mutant) flips both
 together, because a body lowered to a run word needs the repeated pick to fill it.

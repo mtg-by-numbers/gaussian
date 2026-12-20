@@ -456,8 +456,13 @@ named per list, an exile-and-play pair merged, a delayed trigger's reference
 held) takes `fields::mark` before the copy lowers and, once it lowers, credits
 a member of the original only where that lowering read the copy's
 counterpart, by address or as a read of a clone of it (`fields::read_rewritten`).
-A member the rewrite changed that nothing read stays unread, as does one it
-dropped. When the original is itself a copy (one lane lowering another's
+A face whose layout is a sticker sheet (CR 100.2a: a sheet of stickers for other
+cards, never a card in a deck or in play) is refused by the face gate as
+`shape:sticker sheet`, decided by the IR's own `layout` member (#6468); it was the one
+real drop the census found, a blank face with unread `data` and `layout`, so its 48
+faces leave `lowered` and `compiled` (floors lowered by hand, #6467) and the deck
+picker leaves out a face with no card type (#6466). A member the rewrite changed that
+nothing read stays unread, as does one it dropped. When the original is itself a copy (one lane lowering another's
 rewrite), each credit is a read of that copy too, by address and by key and
 digest, so the outer lane's credit finds it.
 
