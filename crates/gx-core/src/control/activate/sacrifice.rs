@@ -427,7 +427,9 @@ pub(crate) fn try_lists<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// Automatic payment's last resort, once the mechanical sources cannot pay
 /// alone (a player keeps the artifact when lands suffice): a self-sacrificing
 /// mana ability with constant `ADD_MANA` ops only (the op check of
-/// `autopay::mechanical`), lowest slot and index first. One that makes the
+/// `autopay::mechanical`), lowest slot and index first; none when the pool and
+/// the sources that sacrifice nothing pay without one (#6520: the seat chooses
+/// then, CR 605.3a, 601.2g). One that makes the
 /// total payable with the pool and the sources that sacrifice nothing wins;
 /// else the first that keeps `total` payable and adds a type the remaining cost
 /// needs. A source is never spent for a type the plan does not need.
@@ -461,7 +463,8 @@ pub(crate) fn try_first_sacrificing<
 
 /// Automatic payment's step after free mechanical sources and before
 /// self-sacrificing sources: a non-sacrificing fixed-life mana ability with
-/// constant `ADD_MANA` ops only, lowest slot and index first (CR 118.3, 119.4).
+/// constant `ADD_MANA` ops only, lowest slot and index first (CR 118.3, 119.4),
+/// and none when the rest pays without one ([`rest_pays`], CR 605.3a, 601.2g).
 pub(crate) fn try_first_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -522,6 +525,49 @@ fn free_slot_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(free_slot.insert((slot, sup)).1)
 }
 
+/// Whether the pool and the rest of the sources pay `total` without a life-cost
+/// or self-sacrificing one (#6520). Nor does the rest hold a source whose cost
+/// gives up another object (rule 5's, whose object the payer picks itself):
+/// `all` marks every object lost, so no sacrifice or graveyard exile finds one
+/// (`legs::Pools::excluded`). What is left are the free sources the payer spends
+/// itself and those whose cost the seat decides (a discard, a tap of other
+/// permanents, a mana cost; CR 601.2g). When they pay, no life is needed: the
+/// payer pays none and leaves the choice to the seat (CR 605.3a: a mana ability
+/// is activated when its player chooses). For a life source it is walked once,
+/// on the first ready one; for a sacrifice it is `base` (`lazy_base`), life
+/// included, since rule 3 takes life before a permanent.
+fn rest_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    (alone, base): (&mut Option<bool>, &mut Option<Supply>),
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, bar, life_only): (u8, Bar, bool),
+    all: &[u32; 2 * super::SLOT_WORDS],
+    (total, admit): (&crate::cost::WidePips, u128),
+) -> Result<bool, StepError> {
+    if gx_state::mutant::on("autopay-takes-needless-source") {
+        return Ok(false);
+    }
+    if !life_only {
+        return Ok(mana::pays(
+            lazy_base(base, cx, seat, bar, all)?,
+            total,
+            admit,
+        ));
+    }
+    if let Some(p) = *alone {
+        return Ok(p);
+    }
+    let mut sup = Supply::of([0; gx_state::event::mana::CELLS]);
+    // All life committed (`u32::MAX`): the walk takes no life-cost ability.
+    try_potential_into_without_life(
+        cx,
+        seat,
+        ([bar.reserved(), None], Some(all), bar.outer_reserved()),
+        (u32::MAX, 0),
+        (&mut sup, None, None),
+    )?;
+    Ok(*alone.insert(mana::pays(&sup, total, admit)))
+}
+
 fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
@@ -539,6 +585,7 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let mut base: Option<Supply> = None;
     let mut cache = SacCache::new(admit, None);
     let mut free_slot: Option<(u16, Supply)> = None;
+    let mut alone: Option<bool> = None;
     let (mut closes, mut needed, mut short) = (None, None, None);
     walk(cx, seat, true, true, |cx, slot, mut want| {
         if bar.reserved() == Some(slot) {
@@ -571,6 +618,11 @@ fn try_first_extra<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 }))
             {
                 continue;
+            }
+            // The rest pays without a source of this kind: take none (#6520).
+            let rest = (&mut alone, &mut base);
+            if rest_pays(rest, cx, (seat, bar, life_only), &all, (total, admit))? {
+                return Ok(false);
             }
             let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
             let pays = if life_only {

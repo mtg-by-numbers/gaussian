@@ -399,7 +399,14 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   locked total, so a flexible gem offers the colours that pay and no other
   (`activate::sacrifice`). Automatic payment tries life-cost sources after the
   mechanical sources cannot pay and sacrificing sources last: a seat whose free
-  lands pay keeps both its life and its artifact.
+  lands pay keeps both its life and its artifact. Either step takes a source
+  only when the payment cannot be made without that kind: when the pool and
+  the other sources pay the total alone, the free ones and those whose cost the
+  seat decides (a discard, a mana cost) among them, it takes none and the
+  window is posed, so the life or the permanent is spent only by the seat's
+  choice (CR 605.3a, 601.2g; #6520). The life step's question is one walk with
+  the life spent (`sacrifice::rest_pays`), made on the first ready life source;
+  the sacrifice step's is the walk it already makes.
 - **A tap gives up the source's other abilities.** Tapping a source for one
   of its `{T}` mana abilities spends the others, as a sacrifice spends the
   source. While the pool cannot pay, a source with two or more ready

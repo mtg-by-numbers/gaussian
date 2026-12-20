@@ -1,0 +1,76 @@
+# Under automatic payment, p1 casts a real instant of {3}{B} that exiles a
+# creature (Oracle id 0456ec64-2c81-4763-a352-8ff64a4c3d6b), targeting a real
+# vanilla creature (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0). Its sources:
+# a real legendary land that taps for {B} (Oracle id
+# 008f2698-1721-45a3-8353-10f2f400dc8f), a real basic land that taps for {B}
+# (Oracle id 56719f6a-1a6c-4c0a-8d21-18f7d7350b68), a real creature sacrificed
+# to add {B} (Oracle id e05c6c80-a91a-45e0-b991-0014fd5a6472) and a real
+# creature that adds {B}{B}{B} for {B}, a tap and a discard (Oracle id
+# 85573cba-07ae-4421-a167-a8569f85c0f7). The two lands and the discard source
+# pay the four without the sacrifice, so the payer keeps that creature: it
+# gives a permanent up only when the payment cannot be made without one, and
+# activating a mana ability is otherwise the player's choice (CR 605.3a,
+# 601.2g; #6520). The seat is asked, with the sacrifice among its options; it
+# taps one land and then the discard source, the payer taps the other land,
+# and the spell is cast with the sacrificing creature still on the battlefield.
+scenario the-payer-sacrifices-nothing-the-rest-pays-without
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Rollick" oracle 0456ec64-2c81-4763-a352-8ff64a4c3d6b
+def "Stand-in Storehouse" oracle 008f2698-1721-45a3-8353-10f2f400dc8f
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+def "Stand-in Witch" oracle 85573cba-07ae-4421-a167-a8569f85c0f7
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Pet" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+
+[setup]
+autopay
+card p1 battlefield "Stand-in Storehouse" as @land
+card p1 battlefield "Stand-in Swamp" as @land2
+card p1 battlefield "Stand-in Pet" as @pet
+card p1 battlefield "Stand-in Witch" as @witch
+card p1 hand "Stand-in Rollick" as @rollick
+card p1 hand "Filler Card" as @spare
+card p1 hand "Filler Card" x 6
+card p2 battlefield "Stand-in Bear" as @bear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @rollick
+
+[actions]
+p1 cast @rollick target @bear
+
+[expect]
+zone @pet battlefield
+pool p1 0
+decision p1 choose
+offered activate @land 0
+offered activate @land2 0
+offered activate @pet 0
+
+[actions]
+p1 activate @land ability 0
+
+[expect]
+tapped @land
+zone @pet battlefield
+decision p1 choose
+offered activate @witch 0
+
+[actions]
+p1 activate @witch ability 0 discard @spare
+
+[expect]
+tapped @witch
+tapped @land2
+zone @spare graveyard
+zone @rollick stack
+zone @pet battlefield
+pool p1 0
