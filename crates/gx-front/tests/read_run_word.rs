@@ -31,9 +31,11 @@ const KICKS: &str = r#"{"UpTo":{"args":{"kind":"Source"},"kind":"TimesKicked"}}"
 const ANY: &str = r#""AnyNumber""#;
 const TAP_WORD: &str = r#"{"args":{"operation":{"args":{"objects":{"args":0,"kind":"Targets"},
     "tapped":true},"kind":"SetTapped"},"result":4294967295},"kind":"Effect"}"#;
-const GAIN: &str = r#"{"args":{"operation":{"args":{"amount":{"args":3,"kind":"Constant"},
-    "players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},
-    "result":4294967294},"kind":"Effect"}"#;
+/// "Deals 4 damage to each of them": an act on the word the compile step does not gather
+/// over a run word.
+const DAMAGE_WORD: &str = r#"{"args":{"operation":{"args":{"additional":[],"amount":{"args":4,
+    "kind":"Constant"},"preventable":true,"recipients":{"args":0,"kind":"Targets"},"rider":null,
+    "source":{"kind":"Source"}},"kind":"DealDamage"},"result":4294967294},"kind":"Effect"}"#;
 
 /// The body of the invented ability of `kind` with `word` and `instructions`.
 fn lowered(kind: &str, word: &str, instructions: &[&str]) -> Body {
@@ -110,7 +112,7 @@ fn a_triggered_word_alone_is_one_place_and_a_run_word() {
 /// number is read over the eight places.
 #[test]
 fn a_read_word_with_another_effect_keeps_the_spread() {
-    let b = lowered("Activated", &word(COUNTERS), &[TAP_WORD, GAIN]);
+    let b = lowered("Activated", &word(COUNTERS), &[TAP_WORD, DAMAGE_WORD]);
     assert_eq!(b.targets.len(), 8, "{:?}", b.targets);
     assert!(b.counts.is_empty());
     assert_eq!(b.read.as_ref().map(|r| (r.start, r.places)), Some((0, 8)));

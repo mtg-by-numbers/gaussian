@@ -8,8 +8,11 @@
 //! `ObjSet::RunWord` for each `Targets(0)`. Any other shape keeps the eight-place spread.
 //!
 //! The effects on the word: destroy, tap, untap, skip the next untap, counters, a move to
-//! another zone and a continuous effect (#4344, `on_word`). Beside them a body may exile the
-//! spell itself or make a continuous effect on other objects (`beside`).
+//! another zone (a shuffle into the library only of the controller's own cards), a put onto
+//! the battlefield, a phase-out or an airbend, a token copy of each pick, a continuous effect,
+//! and a branch of them (#4344, `on_word`). Beside them a body may hold any effect that names
+//! neither the word nor its place: a draw, a life change, tokens, a scry, a delayed trigger,
+//! or a count of the cards the word's act moved (`beside`).
 //!
 //! The same lowering takes a spell's lone "up to X target" or "any number of target"
 //! object word (#4344), and an activated or a triggered ability's too (a trigger's picks:
@@ -31,8 +34,9 @@ use crate::lower::lanes::Answer;
 use crate::lower::lanes::m1_t4::{self, MARK, body_mut, field_mut, inner, mark, node};
 use crate::lower::total_word::{Var, variable};
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Body, Destination, Effect, Recipient, TargetCount};
-use gx_ir::filter::{ObjRef, ObjSet};
+use gx_ir::effect::{Body, Destination, Effect, KeywordAct, Recipient, TargetCount};
+use gx_ir::filter::{Filter, ObjSet, Relation};
+use gx_ir::library::{Chosen, Dest, Library};
 
 /// The key that marks the union standing for the run word's picks.
 pub(in crate::lower) const RUN: &str = "x_run_word";
@@ -71,38 +75,74 @@ fn rewrite(v: &mut Value) {
 }
 
 /// Whether `e` acts on the run word with a set op `routine::word` gathers: one batch
-/// over the picks (CR 608.2f). A move (CR 400.6) and a continuous effect (CR 611.2c:
-/// it affects the objects it names as it resolves) are each one act per pick. A
-/// shuffle into libraries keeps the spread: the compile step shuffles a word's set
-/// once only when every pick is the controller's own card (CR 701.24a).
-fn on_word(e: &Effect) -> bool {
+/// over the picks (CR 608.2f). A move (CR 400.6), a put onto the battlefield (CR 110.2a),
+/// a phase-out (CR 702.26a) or an airbend, a token copy of each pick (CR 707.2)
+/// and a continuous effect (CR 611.2c: it affects the objects it names as it resolves)
+/// are each one act per pick, as is a branch whose arms hold nothing else (CR 608.2c). A
+/// shuffle into libraries takes the run word only when every pick is the controller's
+/// own card (`own`): the compile step shuffles a word's set once (CR 701.24a).
+fn on_word(e: &Effect, own: bool) -> bool {
+    let w = |s: &ObjSet| *s == ObjSet::RunWord;
     match e {
         Effect::Destroy(s)
         | Effect::DestroyNoRegen(s)
         | Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::SkipNextUntap(s)
-        | Effect::AddCounters { on: s, .. } => *s == ObjSet::RunWord,
-        Effect::Move(s, d) => *s == ObjSet::RunWord && *d != Destination::LibraryShuffled,
+        | Effect::AddCounters { on: s, .. } => w(s),
+        Effect::Move(s, d) => w(s) && (own || *d != Destination::LibraryShuffled),
         Effect::Continuous(c) => c.on == Recipient::Objects(ObjSet::RunWord),
+        Effect::CreateTokenCopiesEach(k) => w(&k.of),
+        Effect::KeywordAct(a) => {
+            matches!(&**a, KeywordAct::PhaseOut(s) | KeywordAct::AirbendEach(s) if w(s))
+        }
+        Effect::Library(l) => matches!(&**l, Library::Put {
+            from: Chosen::Set(s),
+            to: Dest::Battlefield | Dest::BattlefieldUnderOwner | Dest::BattlefieldTransformed,
+            ..
+        } if w(s)),
+        Effect::If {
+            cond,
+            then,
+            otherwise,
+        } => {
+            let mut arms = then.iter().chain(otherwise);
+            !format!("{cond:?}").contains("RunWord")
+                && !then.is_empty()
+                && arms.all(|e| on_word(e, own))
+        }
         _ => false,
     }
 }
 
-/// Whether `e` may stand beside the word's effects: it names no run word and is the
-/// spell exiling itself (CR 608.2n) or a continuous effect on other objects.
+/// Whether `e` may stand beside the word's effects: it names neither the run word nor
+/// the word's place (a later instruction may read the cards the word's act moved, CR
+/// 608.2c), so it is the same act on one place as on eight. A choice of objects is not
+/// taken: the compile step refuses it beside a gathered word, so it keeps the spread.
 fn beside(e: &Effect) -> bool {
-    matches!(
-        e,
-        Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile) | Effect::Continuous(_)
-    ) && !format!("{e:?}").contains("RunWord")
+    let t = format!("{e:?}");
+    !t.starts_with("Choose")
+        && !t.contains("RunWord")
+        && !t.contains("Target(")
+        && !t.contains("Share(")
+}
+
+/// Whether the word's cards are the controller's own (`Owner(You)`, as `routine::dest` reads it).
+fn owned(f: &Filter) -> bool {
+    match f {
+        Filter::Owner(Relation::You) => true,
+        Filter::AllOf(parts) => parts.iter().any(owned),
+        _ => false,
+    }
 }
 
 /// Whether `b` acts on the run word and holds only effects `routine::word` gathers on
-/// it (a top-level effect on the set) or effects beside them; any other body keeps
-/// the old spread.
+/// it (a top-level effect on the set, or a branch of them) or effects beside them; any
+/// other body keeps the old spread.
 fn supported(b: &Body) -> bool {
-    b.effects.iter().any(on_word) && b.effects.iter().all(|e| on_word(e) || beside(e))
+    let own = b.targets.first().is_some_and(|t| owned(&t.filter));
+    b.effects.iter().any(|e| on_word(e, own))
+        && b.effects.iter().all(|e| on_word(e, own) || beside(e))
 }
 
 /// The ability `a` lowered with its variable word as one place and a run word,

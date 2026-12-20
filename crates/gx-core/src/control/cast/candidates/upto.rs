@@ -134,12 +134,17 @@ pub(crate) fn offer_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     sink: &mut crate::legal::Sink,
 ) -> Result<bool, crate::control::StepError> {
     let mask = mask_of(cx, me);
-    // Engine point (CR 601.2c, 107.1c): a word of any number needs a first target.
     Ok(!optional(mask, i)
         || gx_state::mutant::on("up-to-done-not-offered")
-        || (!continues(mask, i) && gx_state::mutant::on("any-number-needs-one"))
+        || (!continues(mask, i) && needs_one())
         || !super::total::allows_done(cx, me, i)?
         || sink.push(DONE))
+}
+
+/// Engine point (CR 601.2c, 107.1c): a word of any number needs a first target, at a
+/// place (`offer_done`) and at a run word's first pick (`cast::run::list`).
+pub(crate) fn needs_one() -> bool {
+    gx_state::mutant::on("any-number-needs-one")
 }
 
 /// Engine point (CR 115.6, 601.2c): an "up to" target with nothing left to

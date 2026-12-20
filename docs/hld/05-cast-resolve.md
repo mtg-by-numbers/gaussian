@@ -1765,6 +1765,19 @@ holds that set per card:
 - The causes today: an effect that is not yet a set op over a run word, a modal word, a damage
   word that may name a player, and a word beside another target.
 
+Effects beside the word (#4344 design B, slice 7): `lower::xrun` also takes the word's effects
+that `routine::word` already gathers but the lane did not accept. These are a put onto the
+battlefield (CR 110.2a), a phase-out or an airbend, a token copy of each pick (CR 707.2), and a
+branch whose arms hold only acts on the word (CR 608.2c). A shuffle into the library is taken
+when the word's filter names the controller's own cards, so one library is shuffled once (CR
+701.24a). Beside them a body may hold any effect that names neither the word nor its place: a
+draw, a life change, tokens, a scry, a delayed trigger, or a count of the cards the word's act
+moved. The count reads the one `MOVE_SET` of the gathered set (CR 608.2c). Two first-pass
+refusals now name the set (`compile:one object as a set`), so the gathered retry runs: a
+shuffle of the run word (`dest::shuffled`) and an exile returned at the next end step
+(`until::exile_objs`). 33 cards leave the spread, 25 of them spells. Engine point
+`move-set-stages-eight` (`exec::sets::move_set`) stages only a moved set's first eight members.
+
 ### Read-sets and write-sets
 
 <details>
