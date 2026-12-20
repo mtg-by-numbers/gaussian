@@ -37,13 +37,13 @@
 //!    program has flexible sources), then the greedy loop (fewest types,
 //!    ties by lowest slot, coloured pips W, U, B, R, G, C first, then
 //!    generic and snow).
-//! 3. When no source is left to choose, a mana ability whose only extra
-//!    cost is sacrificing its own source, with constant `ADD_MANA` ops only
-//!    (rule 1's op check), is activated if the pool, the mechanical
-//!    sources and what it adds pay the total (lowest slot, then lowest
-//!    index), else if the total stays payable by the pool, what it adds and
-//!    the other sources and its type is one the remaining cost needs; else
-//!    rule 4.
+//! 3. When no source is left to choose and the rest (the free sources, those
+//!    whose cost the seat decides) cannot pay alone (#6520), a mana ability
+//!    whose only extra cost is its own sacrifice (a life payment first), with
+//!    constant `ADD_MANA` ops only (rule 1's op check), is activated if the
+//!    pool, the other sources and what it adds pay the total (lowest slot, then
+//!    lowest index), else if the total stays payable by them and its type is
+//!    one the remaining cost needs; else rule 4.
 //! 4. A mana ability that costs mana (`activate::filter`), when the supply
 //!    holds one: the plain sources that pay its cost are activated first, then
 //!    the ability, so the total stays payable at each step.
