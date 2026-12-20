@@ -1650,6 +1650,18 @@ entries `n..n + X` through `cast::run::list` and `cast::run::pick`, and `activat
 through the same window over candidates (`count::window_for`), so X above eight is announced when it
 can be paid. Engine point `x-run-capped-at-eight` (`run::room`) is the old cap.
 
+Open words (#4344 design B, slice 2): the same lowering takes a modeless spell's one "up to X
+target" or "any number of target" object word. Its count entry has no X minimum ("up to X": the
+place's max bit only; "any number": no bit, which `gx-compile` accepts only when the body reads a
+run word), so the run is *open*: each pick lists `DONE`, which ends the word and leaves the rest
+of the run unchosen (CR 601.2c, 115.1d). An "any number" run is sized at its first write: the
+count of the run already written, else the places plus the word's candidates, at most 32. A pick
+that a per-target cost would leave unpayable is not offered and the word ends, as at a place
+(`per_target::capped`, CR 601.2f). `RUN_WORD` reads the picks to the run's end (for an X word,
+`n + X`), skipping the unchosen entries. Other effects over the word keep the spread until a
+later slice adds their `routine::word` forms, and so does an activated ability's open word
+(`activate::targets::picks` neither sizes nor ends an open run yet).
+
 ### Read-sets and write-sets
 
 <details>

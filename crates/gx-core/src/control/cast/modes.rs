@@ -507,7 +507,7 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let main = spell.targets.len().min(8);
     // CR 601.2c, 107.3a: an X-bounded word's own place is never decided; its picks
     // follow the other places, X of them.
-    let run = super::run::of(cx, spell.routine, at);
+    let run = super::run::of_obj(cx, (o, spell), at)?;
     let i = match &run {
         Some(r) if i == r.place => {
             cx.set(at + CURSOR, 1, i as u64 + 1)?;
@@ -518,7 +518,8 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if let Some(r) = &run
         && i >= r.start
     {
-        if i < r.total {
+        // CR 601.2f: an open word whose next target is unpayable ends, as `DONE` would.
+        if i < r.total && !super::run::stops(cx, f, (o, spell), r)? {
             return Ok(ask(seat));
         }
         cx.set_pc(f.at, stage::CHECK)?;
