@@ -7,6 +7,9 @@
 //!
 //! - every listed cast and activation completes through the frames a player answers (`search`):
 //!   `FAIL` when no answers do, `ERROR` when one is an engine error;
+//! - every path that completes an action is in an order the rules allow (`order.rs`, #6397): a
+//!   listed or unlisted action that only paths in a forbidden order complete is `ILLEGAL`, never
+//!   a pass nor an `UNDER` (the window accepted an order it must refuse);
 //! - every cast and activation the seat can pay for is listed: an action the list lacks that the
 //!   list over a flooded pool has (`under::flood`) is begun on a copy the way the answer begins
 //!   it, without the listing (`Hand::force`), and answered on; `UNDER` when some answers put it
@@ -94,14 +97,15 @@ pub fn board(seed: u64, c: &Corpus) -> Board {
 /// One disagreement between the listing and the payment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
-    /// `FAIL` (listed, no answers complete it), `ERROR` (listed, an answer is an engine error)
-    /// or `UNDER` (not listed, some answers complete it once begun).
+    /// `FAIL` (listed, no answers complete it), `ERROR` (listed, an answer is an engine error),
+    /// `UNDER` (not listed, some answers complete it once begun) or `ILLEGAL` (listed or not,
+    /// only answers in an order the rules forbid complete it, `order.rs`).
     pub kind: &'static str,
     /// The action's card, by Oracle id.
     pub card: &'static str,
     /// The action's class and its face or ability and mode (the slot left out).
     pub what: (u8, u8, u8),
-    /// The engine's error text, for `ERROR`.
+    /// The engine's error text, for `ERROR`; the forbidden step, for `ILLEGAL`.
     pub error: String,
 }
 
@@ -190,6 +194,7 @@ pub fn check(
             }
             Verdict::Failed => ("FAIL", String::new()),
             Verdict::Error(e) => ("ERROR", e),
+            Verdict::Illegal(e) => ("ILLEGAL", e),
         };
         out.push(Finding {
             kind,
@@ -198,13 +203,17 @@ pub fn check(
             error,
         });
     }
-    for c in unlisted((&mut live, &mut work, &mut aux), &d, &plain, budget, b) {
+    for (c, illegal) in unlisted((&mut live, &mut work, &mut aux), &d, &plain, budget, b) {
         if let Some((card, what)) = what(&live, c) {
             out.push(Finding {
-                kind: "UNDER",
+                kind: if illegal.is_some() {
+                    "ILLEGAL"
+                } else {
+                    "UNDER"
+                },
                 card,
                 what,
-                error: String::new(),
+                error: illegal.unwrap_or_default(),
             });
         }
     }
@@ -222,13 +231,15 @@ const ACT_SHARE: u32 = 3;
 /// the listing's mana test left out, so a listing that drops a payable one is seen, #6350): each
 /// action the list over a flooded pool adds (`under::flood`), then each activated ability of the
 /// seat's objects that neither list has (`Arena::activations`, counted in `b.activations`).
+/// Each with `None`, or with the forbidden step when only paths in an order the rules forbid
+/// complete it (`Verdict::Illegal`), so such a path never counts as a way to pay.
 pub fn unlisted<A: Arena>(
     (live, work, aux): (&mut A, &mut A, &mut A),
     d: &Decision,
     plain: &[u32],
     budget: u32,
     b: &mut Boards,
-) -> Vec<u32> {
+) -> Vec<(u32, Option<String>)> {
     let flooded = live.flooded(d);
     let more = live.activations(d);
     let trace = super::TRACE.load(std::sync::atomic::Ordering::Relaxed);
@@ -259,7 +270,8 @@ pub fn unlisted<A: Arena>(
             budget
         };
         match search_from(&*live, aux, work, &next, &mut vec![], &mut left) {
-            Verdict::Completed => out.push(c),
+            Verdict::Completed => out.push((c, None)),
+            Verdict::Illegal(e) => out.push((c, Some(e))),
             Verdict::OverLimit => b.unlisted_over += 1,
             _ => {}
         }
@@ -450,10 +462,10 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
             f.card,
             f.what,
             show(&board),
-            if f.error.is_empty() {
-                String::new()
-            } else {
-                format!(" error={}", f.error)
+            match (f.kind, f.error.is_empty()) {
+                (_, true) => String::new(),
+                ("ILLEGAL", _) => format!(" order={}", f.error),
+                _ => format!(" error={}", f.error),
             }
         );
     }

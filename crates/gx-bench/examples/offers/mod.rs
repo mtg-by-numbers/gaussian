@@ -11,11 +11,14 @@
 //! own count and line (`ERROR`), never an over-the-limit path. `--lists DIR`: the `.ids.tsv`
 //! lists of DIR, four at a time (`lists.rs`), instead of the fixed decks. `--under`: the other
 //! direction, an action the seat can pay for that is not listed (`under.rs`, issue #5170).
+//! Every path that completes is checked for an order the rules forbid (`order.rs`, #6397): one
+//! that only such paths complete is `ILLEGAL`, never a pass.
 
 pub mod boards;
 pub mod corpus;
 pub mod hand;
 mod lists;
+pub mod order;
 pub mod under;
 
 use std::collections::BTreeSet;
@@ -56,6 +59,11 @@ pub trait Arena {
     fn card(&self, slot: u16) -> u16;
     /// The battlefield, one line: card ids, `T` after a tapped one.
     fn board(&self) -> String;
+    /// The battlefield, for the order check (`order.rs`); empty for a game that cannot say, whose
+    /// paths are then never `ILLEGAL`.
+    fn field(&self) -> Vec<order::Obj> {
+        vec![]
+    }
 }
 
 impl Arena for RealWorld {
@@ -99,6 +107,20 @@ impl Arena for RealWorld {
             bf.iter().map(one).collect::<Vec<_>>().join(" ")
         )
     }
+    fn field(&self) -> Vec<order::Obj> {
+        let g = self.position().0;
+        let bf = g.zone_slots(zone::battlefield(4));
+        bf.iter()
+            .map(|&slot| {
+                let sl = &g.slots[usize::from(slot)];
+                order::Obj {
+                    slot,
+                    incarnation: sl.incarnation,
+                    tapped: sl.status & zone::status::TAPPED != 0,
+                }
+            })
+            .collect()
+    }
 }
 
 /// How one action ended.
@@ -112,6 +134,10 @@ pub enum Verdict {
     OverLimit,
     /// No way found, and an answer on some path was an engine error (the first one's text).
     Error(String),
+    /// No way found, but some answers complete it in an order the rules forbid (the first one's
+    /// reason, `order::illegal`): the window accepted it (#6397). Over `Error`, `OverLimit` and
+    /// `Failed`, since such a path completes.
+    Illegal(String),
 }
 
 /// Whether `code` is `ABANDON` (the cast's way out, never a way to finish).
@@ -146,6 +172,18 @@ pub fn search_from<A: Arena>(
     path: &mut Vec<u16>,
     left: &mut u32,
 ) -> Verdict {
+    // The caller's answers are priority answers, whose codes the order check never reads.
+    let mut codes = vec![u32::MAX; path.len()];
+    walk((base, start, work), d0, (path, &mut codes), left)
+}
+
+/// [`search_from`], with `codes` the code of each answer of `path`.
+fn walk<A: Arena>(
+    (base, start, work): (&A, &A, &mut A),
+    d0: &Decision,
+    (path, codes): (&mut Vec<u16>, &mut Vec<u32>),
+    left: &mut u32,
+) -> Verdict {
     if *left == 0 {
         return Verdict::OverLimit;
     }
@@ -155,7 +193,7 @@ pub fn search_from<A: Arena>(
     for &i in path.iter() {
         match work.answer(&d, i) {
             Ok(Outcome::Decision(n)) => d = n,
-            Ok(_) => return Verdict::Completed,
+            Ok(_) => return order::finish(start, work, d0, path, codes),
             Err(e) => return Verdict::Error(e),
         }
     }
@@ -168,36 +206,41 @@ pub fn search_from<A: Arena>(
         return if same {
             Verdict::Failed
         } else {
-            Verdict::Completed
+            order::finish(start, work, d0, path, codes)
         };
     }
-    let codes = work.list(&d);
+    let listed = work.list(&d);
     if trace {
         eprintln!(
-            "  {path:?} {:?} {:?} {codes:x?}: {}",
+            "  {path:?} {:?} {:?} {listed:x?}: {}",
             d.kind,
             d.topic,
             work.board()
         );
     }
     // Paying now (`DONE`) first, then the listed order.
-    let mut order: Vec<u16> = (0..codes.len() as u16)
-        .filter(|&i| !abandon(codes[usize::from(i)]))
+    let mut order: Vec<u16> = (0..listed.len() as u16)
+        .filter(|&i| !abandon(listed[usize::from(i)]))
         .collect();
-    order.sort_by_key(|&i| class_of(codes[usize::from(i)]) != class::DONE);
-    let (mut over, mut err) = (false, None);
+    order.sort_by_key(|&i| class_of(listed[usize::from(i)]) != class::DONE);
+    let (mut over, mut err, mut ill) = (false, None, None);
     for i in order {
         path.push(i);
-        let v = search_from(base, start, work, d0, path, left);
+        codes.push(listed[usize::from(i)]);
+        let v = walk((base, start, work), d0, (path, codes), left);
         path.pop();
+        codes.pop();
         match v {
             Verdict::Completed => return v,
+            Verdict::Illegal(e) => ill = ill.or(Some(e)),
             Verdict::Error(e) => err = err.or(Some(e)),
             Verdict::OverLimit => over = true,
             Verdict::Failed => {}
         }
     }
-    if let Some(e) = err {
+    if let Some(e) = ill {
+        Verdict::Illegal(e)
+    } else if let Some(e) = err {
         Verdict::Error(e)
     } else if over {
         Verdict::OverLimit
@@ -229,6 +272,9 @@ pub struct Report {
     pub over_limit: u64,
     /// Actions where no way completed and an answer was an engine error.
     pub errored: u64,
+    /// Actions that only paths in an order the rules forbid complete (#6397), and one line each.
+    pub illegal: u64,
+    pub illegals: Vec<Fault>,
     /// The different abilities tried: (class, card, ability or face, mode).
     pub abilities: BTreeSet<(u8, u16, u8, u8)>,
     pub faults: Vec<Fault>,
@@ -282,6 +328,10 @@ pub fn check_decision<A: Arena>(
             Verdict::Error(e) => {
                 r.errored += 1;
                 r.errors.push(fault(e));
+            }
+            Verdict::Illegal(e) => {
+                r.illegal += 1;
+                r.illegals.push(fault(e));
             }
         }
     }
@@ -388,25 +438,28 @@ fn print(r: &Report, dir: Option<&str>) {
             replay(f)
         );
     }
-    for f in &r.errors {
-        println!(
-            "ERROR seed={} decision={} action={:#010x} card={} error={} board=[{}]\n  replay: {}",
-            f.seed,
-            f.decision,
-            f.code,
-            f.card,
-            f.error,
-            f.board,
-            replay(f)
-        );
+    for (kind, faults) in [("ERROR", &r.errors), ("ILLEGAL", &r.illegals)] {
+        for f in faults {
+            println!(
+                "{kind} seed={} decision={} action={:#010x} card={} error={} board=[{}]\n  replay: {}",
+                f.seed,
+                f.decision,
+                f.code,
+                f.card,
+                f.error,
+                f.board,
+                replay(f)
+            );
+        }
     }
     println!(
-        "offers: decisions={} tried={} completed={} failed={} errored={} over_limit={} abilities={}",
+        "offers: decisions={} tried={} completed={} failed={} errored={} illegal={} over_limit={} abilities={}",
         r.decisions,
         r.tried,
         r.completed,
         r.failed,
         r.errored,
+        r.illegal,
         r.over_limit,
         r.abilities.len()
     );
@@ -568,7 +621,7 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
     }
     print(&r, dir);
     std::process::ExitCode::from(u8::from(
-        has("--strict") && !(r.faults.is_empty() && r.errors.is_empty()),
+        has("--strict") && !(r.faults.is_empty() && r.errors.is_empty() && r.illegals.is_empty()),
     ))
 }
 
