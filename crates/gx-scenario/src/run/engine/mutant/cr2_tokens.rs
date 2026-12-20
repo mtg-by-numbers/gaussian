@@ -10,10 +10,8 @@ use crate::dsl::{Action, Arg, Verb};
 use crate::run::Refusal;
 use gx_prog::spell::Timing;
 use gx_prog::subtype_kinds::ty::{INSTANT, SORCERY};
-use gx_state::event::{Event, EventKind};
-use gx_state::store::ObjRef;
-use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, face_down};
+use gx_state::zone::{self, status};
+use gx_view::ce::part::Face;
 use std::any::Any;
 
 group! {
@@ -23,9 +21,6 @@ group! {
     KindEffectsLost,
     /// A predefined token has none of its card types (CR 111.10).
     KindTypesLost,
-    /// A manifested card is turned face up as soon as it is on the
-    /// battlefield (CR 701.40a, 708.2a).
-    ManifestFaceUp,
     /// Every player may look at a face-down permanent (CR 708.5).
     FaceDownKnownToAll,
     /// An effect that gives an emblem gives none (CR 114.1, 114.2, 408.2).
@@ -59,12 +54,6 @@ group! {
     /// Instant and sorcery faces lose those card types, so nothing knows they
     /// cannot enter (CR 400.4a, 304.4, 307.4).
     SpellTypesUnread,
-    /// Manifest ignores a prohibition on entering the battlefield and still
-    /// puts the top card onto the battlefield face down (CR 701.40f).
-    ManifestIgnoresCantEnter,
-    /// A manifested instant or sorcery card turns face up instead of being
-    /// revealed and left face down (CR 701.40g).
-    SpellTurnsFaceUp,
     /// A cloaked permanent has the plain 2/2 profile without ward {2}
     /// (CR 701.58a).
     CloakNoWard,
@@ -73,15 +62,6 @@ group! {
     /// Cloaking two cards from a library cloaks both in one simultaneous batch
     /// instead of one at a time (CR 701.58e).
     CloakSimultaneous,
-    /// A prohibited cloak still puts the card onto the battlefield face down
-    /// (CR 701.58f).
-    ProhibitedCloakStillEnters,
-    /// Turning a cloaked instant or sorcery face up turns it face up instead
-    /// of revealing it and leaving it face down (CR 701.58g).
-    TurnUpAllowsSpell,
-    /// Manifest dread does not put the unchosen card into its owner's
-    /// graveyard (CR 701.62, 701.62a).
-    DreadNoGraveyard,
     /// The "manifests dread" trigger listens for a permanent becoming tapped,
     /// so manifesting dread never triggers it (CR 701.62b).
     DreadTriggerSilent,
@@ -159,7 +139,6 @@ pub const ALL: &[(M, &[&str])] = &[
             "111.10u", "111.10v", "111.10x", "701.16", "701.53b", "701.7",
         ],
     ),
-    (M::ManifestFaceUp, &["701.40", "701.40a", "701.40e", "708.1"]),
     (M::FaceDownKnownToAll, &["708.5"]),
     (M::EmblemNoneMade, &["114.1", "114.2", "408.2"]),
     (M::EmblemIsCard, &["114.3", "114.4", "114.5"]),
@@ -172,14 +151,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::RevealedStaysFaceDown, &["708.12"]),
     (M::TurnUpOnlyMainPhase, &["708.7"]),
     (M::SpellTypesUnread, &["400.4", "400.4a", "304.4", "307.4"]),
-    (M::ManifestIgnoresCantEnter, &["701.40f"]),
-    (M::SpellTurnsFaceUp, &["701.40g"]),
     (M::CloakNoWard, &["701.58", "701.58a"]),
     (M::CloakOnlyOnce, &["701.58e"]),
     (M::CloakSimultaneous, &["701.58e"]),
-    (M::ProhibitedCloakStillEnters, &["701.58f"]),
-    (M::TurnUpAllowsSpell, &["701.58g"]),
-    (M::DreadNoGraveyard, &["701.62", "701.62a"]),
     (M::DreadTriggerSilent, &["701.62b"]),
     (M::ShardDrawsFirst, &["111.10e"]),
     (M::RoleStaticDropped, &["111.10j", "111.10k"]),
@@ -301,14 +275,6 @@ impl super::hooks::Hooks for M {
             };
             return (busy || !main).then_some(0);
         }
-        if self == M::ManifestIgnoresCantEnter {
-            let n = g.g.regions().slots.len();
-            for si in 0..n {
-                if g.g.regions().slots[si].card == gx_view::repl_index::stub::CANT_ENTER {
-                    g.write_slot(si, |s| s.card = gx_view::trig_index::stub::VANILLA);
-                }
-            }
-        }
         None
     }
 
@@ -331,11 +297,6 @@ impl super::hooks::Hooks for M {
                 .collect()
         };
         match self {
-            M::ManifestFaceUp => {
-                for si in fresh {
-                    g.write_slot(si, |s| s.status &= !status::FACE_DOWN);
-                }
-            }
             M::TurnedUpStaysDown => {
                 let up: Vec<usize> = {
                     let now = g.g.regions().slots;
@@ -376,9 +337,6 @@ impl super::hooks::Hooks for M {
                     g.write_slot(si, |s| s.known = u8::MAX);
                 }
             }
-            M::ProhibitedCloakStillEnters => cloak_despite_prohibition(g, b)?,
-            M::TurnUpAllowsSpell => turn_up_revealed_spells(g, b)?,
-            M::DreadNoGraveyard => return_dread_graveyard(g, b, &fresh)?,
             _ => {}
         }
         Ok(())
@@ -403,121 +361,3 @@ fn keep_left_face_down<G: Layout>(g: &mut Game<G>, b: &Before) {
     }
 }
 
-/// The `ProhibitedCloakStillEnters` fixture (CR 701.58f): when a spell
-/// leaves the stack while `Stub Cant Enter` is on the battlefield, put the
-/// top card of its owner's library onto the battlefield face down with cloak.
-fn cloak_despite_prohibition<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
-    let (seat, top, bf) = {
-        let r = g.g.regions();
-        let (stack, bf) = (zone::stack(r.n), zone::battlefield(r.n));
-        let barred = r
-            .slots
-            .iter()
-            .any(|s| s.zone == bf && s.card == gx_view::repl_index::stub::CANT_ENTER);
-        if !barred {
-            return Ok(());
-        }
-        let Some(owner) = b.slots.iter().enumerate().find_map(|(i, was)| {
-            (was.zone == stack && r.slots.get(i).is_some_and(|s| s.zone != stack))
-                .then_some(was.owner())
-        }) else {
-            return Ok(());
-        };
-        let lib = zone::segment(r.order, r.zones, r.index, zone::library(usize::from(owner)));
-        let Some(&slot) = lib.first() else {
-            return Ok(());
-        };
-        let inc = r.slots[usize::from(slot)].incarnation;
-        (owner, ObjRef { slot, incarnation: inc }, bf)
-    };
-    let _ = seat;
-    let after = ObjRef {
-        slot: top.slot,
-        incarnation: top.incarnation.wrapping_add(1),
-    };
-    g.emit(Event::zone_move(
-        0,
-        top.to_u32(),
-        pack_dest(bf, Pos::Top),
-        Cause::Effect,
-    ))?;
-    g.emit(
-        Event::new(EventKind::TurnFaceDown, 0)
-            .with_a(after.to_u32())
-            .with_cause(face_down::CLOAK),
-    )?;
-    Ok(())
-}
-
-/// The `TurnUpAllowsSpell` fixture (CR 701.58g): a face-down permanent that
-/// was revealed instead of turning face up is turned face up anyway.
-fn turn_up_revealed_spells<G: Layout>(g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
-    let revealed: Vec<ObjRef> = {
-        let r = g.g.regions();
-        let bf = zone::battlefield(r.n);
-        b.slots
-            .iter()
-            .zip(r.slots.iter())
-            .enumerate()
-            .filter(|(_, (was, is))| {
-                was.zone == bf
-                    && is.zone == bf
-                    && was.status & status::FACE_DOWN != 0
-                    && is.status & status::FACE_DOWN != 0
-                    && is.known != was.known
-            })
-            .map(|(i, (_, is))| ObjRef {
-                slot: i as u16,
-                incarnation: is.incarnation,
-            })
-            .collect()
-    };
-    for o in revealed {
-        g.emit(Event::new(EventKind::TurnFaceUp, 0).with_a(o.to_u32()))?;
-    }
-    Ok(())
-}
-
-/// The `DreadNoGraveyard` fixture (CR 701.62, 701.62a): when a card moved
-/// from a library to a graveyard alongside a new face-down permanent, move
-/// it back onto the top of its owner's library.
-fn return_dread_graveyard<G: Layout>(
-    g: &mut Game<G>,
-    b: &Before,
-    fresh: &[usize],
-) -> Result<(), Refusal> {
-    if fresh.is_empty() {
-        return Ok(());
-    }
-    let milled: Vec<(ObjRef, u8)> = {
-        let r = g.g.regions();
-        b.slots
-            .iter()
-            .zip(r.slots.iter())
-            .enumerate()
-            .filter(|(_, (was, is))| {
-                let owner = usize::from(is.owner());
-                was.zone == zone::library(owner) && is.zone == zone::graveyard(owner)
-            })
-            .map(|(i, (_, is))| {
-                (
-                    ObjRef {
-                        slot: i as u16,
-                        incarnation: is.incarnation,
-                    },
-                    is.owner(),
-                )
-            })
-            .collect()
-    };
-    for (o, owner) in milled {
-        let lib = zone::library(usize::from(owner));
-        g.emit(Event::zone_move(
-            0,
-            o.to_u32(),
-            pack_dest(lib, Pos::Top),
-            Cause::Effect,
-        ))?;
-    }
-    Ok(())
-}

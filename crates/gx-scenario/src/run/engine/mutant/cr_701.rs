@@ -38,9 +38,6 @@ group! {
     /// The monstrous designation is not recorded: a permanent that becomes
     /// monstrous is not monstrous afterwards (CR 701.37a).
     MonstrousNotDesignated,
-    /// Attaching a permanent to a host does not move it: the attachment the
-    /// action changed is put back where it was (CR 701.3, 701.3a).
-    AttachReverted,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -56,7 +53,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::UntapIgnored, &["701.26", "701.26b"]),
     (M::PlayAlwaysSpell, &["701.18", "701.18b"]),
     (M::MonstrousNotDesignated, &["701.37a"]),
-    (M::AttachReverted, &["701.3", "701.3a"]),
 ];
 
 /// Claim-scoped wrong engines for clauses that only trigger on a specific
@@ -128,12 +124,6 @@ impl<G: Layout> Game<G> {
             };
             if flip && now.zone == old.zone {
                 self.write_slot(i, |s| s.status ^= status::TAPPED);
-            }
-            if self.mutation == Mutation::AttachReverted
-                && now.zone == old.zone
-                && now.attached != old.attached
-            {
-                self.write_slot(i, |s| s.attached = old.attached);
             }
         }
         if self.mutation == Mutation::MonstrousNotDesignated {

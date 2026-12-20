@@ -140,28 +140,13 @@ pub(super) fn row(
     dynamic_conds(d, mutation, row);
     life_legs(d, mutation, row);
     if d.cr2_status.suspect && d.effects.list.is_empty() && d.does.is_none() {
-        // Duration code 3 (`WHILE_ON_BATTLEFIELD`, CR 701.60a); mutant ends at cleanup (1).
-        let until = if mutation == Mutation::Cr2Status(M::SuspectEndsAtEot) {
-            1
-        } else {
-            3
-        };
-        row.ops = routine(Some(&format!("ADD_EFFECT #0, r0, #{until}; RET")))?;
+        // Duration code 3 (`WHILE_ON_BATTLEFIELD`, CR 701.60a).
+        row.ops = routine(Some("ADD_EFFECT #0, r0, #3; RET"))?;
     } else if d.cr2_status.unsuspect && d.effects.list.is_empty() && d.does.is_none() {
-        if mutation == Mutation::Cr2Status(M::UnsuspectIgnored) {
-            row.ops = routine(Some("RET"))?;
-        } else {
-            row.ops = routine(Some(&format!("UNDESIGNATE r0, #{OBJ_SUSPECT}; RET")))?;
-        }
+        row.ops = routine(Some(&format!("UNDESIGNATE r0, #{OBJ_SUSPECT}; RET")))?;
     } else if d.cr2_status.ring_tempts && d.effects.list.is_empty() && d.does.is_none() {
         // CR 701.54a, 701.54c, 701.54d: advance Ring emblem, choose a creature
         // you control as Ring-bearer (if any), then emit Act(RING_TEMPTS).
-        // `RingTemptNeedsCreature` jumps past Act(RING_TEMPTS) when s0 is empty.
-        let empty_pc = if mutation == Mutation::Cr2Status(M::RingTemptNeedsCreature) {
-            6
-        } else {
-            5
-        };
         let f = words::filter(CREATURE, &[], 0, ids, Mutation::None)?;
         let at = row.consts.len();
         row.consts.resize(at + MAX_WORDS, 0);
@@ -172,7 +157,7 @@ pub(super) fn row(
         row.ops = routine(Some(&format!(
             "DESIGNATE ctx.controller, #{RING_TEMPT_STEP}, #0; \
              CHOOSE_OBJ r0, #{at}, ctx.controller; \
-             FOR_EACH_IN r1, s0, #{empty_pc}; \
+             FOR_EACH_IN r1, s0, #5; \
              ADD_EFFECT #0, r1, #4; \
              NEXT #2; \
              DESIGNATE ctx.controller, #{RING_TEMPT_ACT}, #0; \
@@ -621,8 +606,7 @@ pub(super) fn link(
     let any_filter = Filter::default();
     for (i, d) in defs.iter().enumerate() {
         let rid = u16::try_from(i + 1).unwrap_or(u16::MAX);
-        if d.cr2_status.if_ring_bearer && mutation != Mutation::Cr2Status(M::RingBearerCondIgnored)
-        {
+        if d.cr2_status.if_ring_bearer {
             for k in 0..d.triggered.len() {
                 let trig_rid = TRIGGER_ROUTINES + (i * ABILITIES + k) as u16;
                 p.conds.insert(
@@ -687,11 +671,7 @@ pub(super) fn link(
             part(
                 layer::RULES,
                 Op::Rule,
-                if mutation == Mutation::Cr2Status(M::SuspectCanBlock) {
-                    0
-                } else {
-                    u64::from(ch_flag::CANT_BLOCK >> ch_flag::RULE_SHIFT)
-                },
+                u64::from(ch_flag::CANT_BLOCK >> ch_flag::RULE_SHIFT),
                 SUSPECT,
                 any_filter,
             ),

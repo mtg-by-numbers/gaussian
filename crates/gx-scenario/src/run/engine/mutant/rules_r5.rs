@@ -128,6 +128,18 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["614.17d"],
         &["a-cant-enter-effect-from-another-permanent-stops-the-entry"],
     ),
+    // A manifest and a cloak that a "can't enter" effect stops (CR 701.40f,
+    // 701.58f): the same test, reached by the face-down move.
+    (
+        M::CantEnterIgnored,
+        &["701.40f"],
+        &["a-prohibition-stops-manifest"],
+    ),
+    (
+        M::CantEnterIgnored,
+        &["701.58f"],
+        &["a-prohibited-cloak-leaves-the-card-in-its-zone"],
+    ),
     (
         M::CantEnterFromAnyZone,
         &["614.17d"],

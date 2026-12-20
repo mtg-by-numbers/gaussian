@@ -234,6 +234,30 @@ pub fn is_ring_bearer_obj<G: gx_state::event::EmitStore + ?Sized>(
     })
 }
 
+/// Whether the source is the Ring-bearer: a live battlefield permanent with
+/// the designation (CR 701.54e).
+pub(crate) fn ring_bearer_cond<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    v: &gx_view::derive::View<'_>,
+    prog: &dyn gx_view::derive::Program,
+    source: u32,
+    ctl: u8,
+) -> bool {
+    let r = g.regions();
+    let bf = gx_state::zone::battlefield(r.n);
+    let ok = gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
+        .and_then(|si| {
+            let s = r.slots.get(usize::from(si))?;
+            (s.zone == bf && s.status & gx_state::zone::status::PHASED_OUT == 0)
+                .then(|| chars::get(v, usize::from(si)))
+                .flatten()
+        })
+        .is_some_and(|e| e.controller() == ctl);
+    // Engine point (CR 701.54e): wrong, the condition holds of any creature.
+    gx_state::mutant::on("ring-bearer-cond-ignored")
+        || (ok && is_ring_bearer_obj(g, prog, source, Some(ctl)))
+}
+
 /// Whether creature `u` attacks each combat if able (CR 508.1d).
 #[inline]
 pub(super) fn must_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -396,11 +420,14 @@ fn collect_goads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         let goad = prog
             .part(rec.routine, rec.part)
             .is_some_and(|x| x.op == Op::Rule && x.p == GOAD);
+        // Engine points: wrong, only the first goader counts (CR 701.15c), or
+        // a goader's repeat goad counts again (CR 701.15d).
         if goad
+            && !(gx_state::mutant::on("one-goader-counts") && p.total > 0)
             && let Some(c) = p.goads.get_mut(usize::from(rec.controller()))
-            && *c == 0
+            && (*c == 0 || gx_state::mutant::on("repeat-goad-adds-requirement"))
         {
-            *c = 1;
+            *c = c.saturating_add(1);
             p.total += 1;
         }
     }

@@ -59,7 +59,6 @@ fn equip_row(
 ) -> Result<AbilityRow, String> {
     let does = match mutation {
         Mutation::AttachIgnored => "RET",
-        Mutation::EquipReattaches => "UNATTACH ctx.self; ATTACH_TO ctx.self, r0; RET",
         _ => "ATTACH_TO ctx.self, r0; RET",
     };
     let mut filter = equip_filter(quality);

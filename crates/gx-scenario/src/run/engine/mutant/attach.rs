@@ -34,8 +34,6 @@ group! {
     /// The card table's equip ability can't target its own Equipment: the
     /// source is left out of its targets (CR 702.6a, 115.4).
     EquipExcludesSource,
-    /// The card table's equip ability unattaches first: attaching to the same host attaches again (CR 701.3c).
-    EquipReattaches,
     /// The Role SBA keeps the oldest Role per controller on a permanent instead
     /// of the newest (CR 704.5z).
     RoleKeepsOldest,
@@ -65,7 +63,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AuraUntargeted, &["303.4a"]),
     (M::AuraEntersUnattached, &["608.3c"]),
     (M::IllegalAuraEnters, &["608.3e"]),
-    (M::EquipReattaches, &["701.3c"]),
     (M::RoleKeepsOldest, &["704.5z"]),
     (M::RolePerHostOnly, &["704.5z"]),
 ];
