@@ -46,6 +46,7 @@ use gx_view::derive::Source;
 use super::{Exec, ExecError, Routine, SEAT_LIMIT, live, live_existing};
 
 mod arrival;
+mod designated;
 mod full_records;
 mod full_sets;
 mod guard;
@@ -76,75 +77,6 @@ fn on_battlefield<G: EmitStore + ?Sized>(g: &mut G, obj: u32) -> Option<u16> {
 }
 
 impl Exec<'_> {
-    /// Whether `scope` already holds a live or staged suspect record (CR 701.60d).
-    fn already_suspected<G: EmitStore + ?Sized>(&self, g: &mut G, scope: u32) -> bool {
-        let prog = self.work.derive.prog;
-        let r = g.regions();
-        let in_store = r.ce.iter().enumerate().any(|(k, rec)| {
-            !free(r.ce_free, k)
-                && rec.scope == scope
-                && prog
-                    .part(rec.routine, rec.part)
-                    .is_some_and(|p| crate::control::combat::require::is_suspect(&p))
-        });
-        if in_store {
-            return true;
-        }
-        self.work.staged.iter().take(self.staged).any(|ev| {
-            ev.event_kind() == Some(K::CeAdd)
-                && self
-                    .work
-                    .payload
-                    .get(ev.a as usize..)
-                    .and_then(gx_state::event::emit::record_from_words)
-                    .is_some_and(|rec| {
-                        rec.scope == scope
-                            && prog
-                                .part(rec.routine, rec.part)
-                                .is_some_and(|p| crate::control::combat::require::is_suspect(&p))
-                    })
-        })
-    }
-
-    /// Ends any prior Ring-bearer record controlled by `ctl` if its scope is
-    /// not `scope` (CR 701.54a). Returns `true` when `scope` is already `ctl`'s
-    /// Ring-bearer so no new record is needed.
-    fn replace_ring_bearer<G: EmitStore + ?Sized>(
-        &mut self,
-        g: &mut G,
-        ctl: u8,
-        scope: u32,
-        pc: u16,
-    ) -> Result<bool, ExecError> {
-        let prog = self.work.derive.prog;
-        let mut same = false;
-        let mut ends = [0u16; 4];
-        let mut n = 0;
-        {
-            let r = g.regions();
-            for (k, rec) in r.ce.iter().enumerate() {
-                if free(r.ce_free, k) || rec.controller() != ctl {
-                    continue;
-                }
-                let is_rb = prog
-                    .part(rec.routine, rec.part)
-                    .is_some_and(|p| crate::control::combat::require::is_ring_bearer(&p));
-                if !is_rb {
-                    continue;
-                }
-                if rec.scope == scope {
-                    same = true;
-                } else if let Some(slot) = ends.get_mut(n) {
-                    *slot = k as u16;
-                    n += 1;
-                }
-            }
-        }
-        for &k in ends.iter().take(n) {
-            self.stage(Event::new(K::CeEnd, 0).with_c(u32::from(k)), pc)?;
-        }
-        Ok(same)
-    }
     /// Indices the open batch's staged `CeAdd` rows already claim: records
     /// in the low word, locked sets in the high word, as bit masks of the
     /// first 32 records (enough: a batch holds few effects).
@@ -524,6 +456,7 @@ impl Exec<'_> {
             if set != 0 || on_battlefield(g, scope).is_none() || self.already_suspected(g, scope) {
                 return Ok(());
             }
+            dur_kind = designated::suspect_dur(dur_kind);
             scope
         } else if ring {
             if set != 0 || on_battlefield(g, scope).is_none() {

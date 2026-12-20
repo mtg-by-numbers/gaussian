@@ -184,14 +184,6 @@ pub(super) fn row(
     if let Some(kind) = w.kind.as_deref() {
         mutate_kind(kind, d, mutation, row)?;
     }
-    // CR 701.40g broken: an instant or sorcery card with no spell routine
-    // reads as a creature in the card table so TURN_FACE_UP turns it face up.
-    if mutation == Mutation::Cr2Tokens(M::SpellTurnsFaceUp)
-        && d.does.is_none()
-        && row.face.types & (super::INSTANT | super::SORCERY) != 0
-    {
-        row.face.types = super::CREATURE;
-    }
     Ok(())
 }
 

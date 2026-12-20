@@ -559,7 +559,11 @@ impl Exec<'_> {
         } else {
             slot.face
         };
-        if self.prog_face(slot.card, face).types & SPELL_TYPES != 0 {
+        // Engine point (CR 701.40g, 701.58g): wrong, an instant or sorcery
+        // card turns face up.
+        if self.prog_face(slot.card, face).types & SPELL_TYPES != 0
+            && !gx_state::mutant::on("spell-turns-face-up")
+        {
             let all = (1u32 << n) - 1;
             return self.stage(Event::new(K::Reveal, 0).with_a(o.to_u32()).with_b(all), pc);
         }

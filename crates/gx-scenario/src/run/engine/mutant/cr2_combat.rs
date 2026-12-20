@@ -8,10 +8,7 @@ use super::super::{Game, Layout};
 use super::Before;
 use crate::run::Refusal;
 use gx_core::control::combat as cb;
-use gx_core::control::combat::require::GOAD;
-use gx_state::event::{Event, EventKind};
 use gx_state::zone;
-use gx_view::ce::part::{Op, Program};
 use std::any::Any;
 
 group! {
@@ -41,15 +38,9 @@ group! {
     /// A goad requires the creature to attack but not to avoid its goader
     /// (CR 701.15b).
     GoadAvoidsNoOne,
-    /// A goad never ends: it is indefinite, not until its controller's
-    /// next turn (CR 701.15a).
-    GoadNeverEnds,
     /// A goad requires nothing: the creature need not attack at all
     /// (CR 701.15b).
     GoadRequiresNothing,
-    /// A second goad by the same player adds another combat requirement
-    /// instead of having no effect (CR 701.15d).
-    RepeatGoadAddsRequirement,
     /// Block requirements ("blocks if able", "must be blocked", lure) are
     /// dropped from the card table (CR 509.1c).
     BlockReqDropped,
@@ -107,7 +98,6 @@ pub const ALL: &[(M, &[&str])] = &[
     // goader the one player left a goaded creature has no one to avoid, so
     // 701.15b's scenarios fall to `GoadRequiresNothing` alone.
     (M::GoadAvoidsNoOne, &["701.15c"]),
-    (M::RepeatGoadAddsRequirement, &["701.15d"]),
     (M::BlockReqDropped, &["509.1c"]),
     (M::AttackCostDropped, &["508.1g", "508.1h", "508.1i", "508.1j"]),
     (M::BlockCostDropped, &["509.1d", "509.1e", "509.1f"]),
@@ -122,17 +112,9 @@ pub const ALL: &[(M, &[&str])] = &[
 /// golden rule with homes outside combat (a can't-lose effect, #1338), so
 /// its combat face is proven on the combat scenario alone.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    // The two goad wrong engines below break the scenario word's program, which
-    // a goad of a real card (`goad_real`'s scenario) does not use, so they claim
+    // The goad wrong engine below breaks the scenario word's program, which a
+    // goad of a real card (`goad_real`'s scenario) does not use, so it claims
     // only the scenarios written with that word.
-    (
-        M::GoadNeverEnds,
-        &["701.15", "701.15a"],
-        &[
-            "a-goad-lasts-until-its-goaders-next-turn",
-            "a-goaded-creature-may-attack-its-goader-when-none-else-is-left",
-        ],
-    ),
     (
         M::GoadRequiresNothing,
         &["701.15b"],
@@ -242,16 +224,6 @@ impl super::hooks::Hooks for M {
         if self == M::AbilitySourceLkiDropped {
             return drop_ability_source_lki(g, false);
         }
-        if self != M::RepeatGoadAddsRequirement {
-            return Ok(());
-        }
-        // When a seat has goaded a creature two or more times, a broken engine
-        // that counts duplicate goads lets that seat strictly outweigh any
-        // goader with fewer goads on the same creature (CR 701.15d broken).
-        let drop_ids = repeat_goad_outweighed(g);
-        for k in drop_ids {
-            g.emit(Event::new(EventKind::CeEnd, 0).with_c(k as u32))?;
-        }
         Ok(())
     }
 }
@@ -291,45 +263,4 @@ pub(super) fn drop_ability_source_lki<G: Layout>(
         });
     }
     Ok(())
-}
-
-/// Indices of goad records strictly outweighed by another seat's repeat goad
-/// on the same creature.
-fn repeat_goad_outweighed<G: Layout>(g: &mut Game<G>) -> Vec<usize> {
-    let mut active: Vec<(usize, u32, usize)> = Vec::new();
-    {
-        let r = g.g.regions();
-        for (k, rec) in r.ce.iter().enumerate() {
-            let free = r
-                .ce_free
-                .get(k / 32)
-                .is_some_and(|w| w & (1 << (k % 32)) != 0);
-            if free || rec.scope == 0 {
-                continue;
-            }
-            let is_goad = g
-                .prog
-                .part(rec.routine, rec.part)
-                .is_some_and(|x| x.op == Op::Rule && x.p == GOAD);
-            if is_goad {
-                active.push((k, rec.scope, usize::from(rec.controller())));
-            }
-        }
-    }
-    let mut out = Vec::new();
-    for &(k, scope, ctl) in &active {
-        let mut counts = [0u8; 8];
-        for &(_, s, c) in &active {
-            if s == scope
-                && let Some(slot) = counts.get_mut(c)
-            {
-                *slot = slot.saturating_add(1);
-            }
-        }
-        let max = counts.iter().copied().max().unwrap_or(0);
-        if max >= 2 && counts.get(ctl).copied().unwrap_or(0) < max {
-            out.push(k);
-        }
-    }
-    out
 }

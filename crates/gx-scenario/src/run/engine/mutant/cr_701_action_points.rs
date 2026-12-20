@@ -10,8 +10,15 @@
 //! `gx-core::exec::library`, a "can't" replacement's test in
 //! `gx-core::replace`, the face-change fold of `gx-state::event` and the
 //! "transforms" trigger bucket of `gx-view::trig_index`; and the exert lock
-//! of the untap step. A variant that replaces a fixture of the same mistake
-//! keeps its name and rows. Compiled in a debug build only.
+//! of the untap step. A second batch adds goad's tally in
+//! `gx-core::control::combat` and its duration in `gx-view::ce`; the
+//! monstrous fact across a zone change in `gx-state::event`; suspect and
+//! the Ring-bearer in `gx-core::exec` (the records `ADD_EFFECT` makes, the
+//! unsuspect and the tempt), the suspect's rule part in `gx-view::chars` and
+//! the Ring-bearer condition in `gx-core::control::combat`; the manifest,
+//! cloak and manifest dread op and the face-up turn of `gx-core::exec`; and
+//! the attach and unattach op. A variant that replaces a fixture of the same
+//! mistake keeps its name and rows. Compiled in a debug build only.
 
 group! {
     Cr701ActionPoints;
@@ -82,6 +89,60 @@ group! {
     /// An exerted creature untaps during its controller's next untap step
     /// anyway (CR 701.43, 701.43a).
     ExertUntapsAnyway,
+    /// The monstrous designation survives a zone change: a permanent that
+    /// leaves the battlefield and comes back is still monstrous (CR 701.37b).
+    MonstrousSurvivesLeaving,
+    /// Only the first goader's goad counts, so a creature goaded by two
+    /// players may attack the second (CR 701.15c).
+    OneGoaderCounts,
+    /// A second goad by the same player adds another combat requirement
+    /// instead of having no effect (CR 701.15d).
+    RepeatGoadAddsRequirement,
+    /// An effect that lasts until its controller's next turn never ends, so a
+    /// goad outlasts its goader's next turn (CR 701.15a).
+    GoadNeverEnds,
+    /// Suspecting wears off at cleanup instead of lasting until the permanent
+    /// leaves or is unsuspected (CR 701.60, 701.60a).
+    SuspectEndsAtEot,
+    /// Unsuspecting a suspected permanent does nothing (CR 701.60a).
+    UnsuspectIgnored,
+    /// A suspected permanent can still block (CR 701.60c).
+    SuspectCanBlock,
+    /// Suspecting an already-suspected permanent suspects it again, with a
+    /// fresh timestamp (CR 701.60d).
+    RepeatSuspectReapplies,
+    /// Choosing a new Ring-bearer keeps the old Ring-bearer designated too
+    /// (CR 701.54, 701.54a).
+    RingKeepsOldBearer,
+    /// The Ring's tempt count stays stuck at 1, never unlocking levels 2-4
+    /// (CR 701.54c).
+    RingStuckAtOne,
+    /// The Ring tempts a seat with no Ring-bearer silently: "whenever the
+    /// Ring tempts you" does not trigger (CR 701.54d).
+    RingTemptNeedsCreature,
+    /// An "if this creature is your Ring-bearer" condition is ignored
+    /// (CR 701.54e).
+    RingBearerCondIgnored,
+    /// A manifested, cloaked or dread-manifested card enters face up
+    /// (CR 701.40a, 708.2a).
+    ManifestFaceUp,
+    /// Manifest dread does not put the unchosen card into its owner's
+    /// graveyard (CR 701.62, 701.62a).
+    DreadNoGraveyard,
+    /// Manifest dread with an empty library is no manifest dread: nothing
+    /// that listens for one triggers (CR 701.62b).
+    DreadEmptySilent,
+    /// A face-down instant or sorcery card turns face up instead of being
+    /// revealed and left face down (CR 701.40g, 701.58g).
+    SpellTurnsFaceUp,
+    /// Attaching a permanent to a host does not move it: an attach that can
+    /// happen does nothing (CR 701.3, 701.3a).
+    AttachReverted,
+    /// Attaching an object to the host it is attached to attaches it again
+    /// (CR 701.3c).
+    EquipReattaches,
+    /// An unattach does nothing: the object stays attached (CR 701.3d).
+    UnattachIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -111,6 +172,25 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ConvertIgnoresCantTransform, "convert-ignores-cant-transform"),
     (M::TransformsReadAsTapped, "transforms-read-as-tapped"),
     (M::ExertUntapsAnyway, "exert-untaps-anyway"),
+    (M::MonstrousSurvivesLeaving, "monstrous-survives-leaving"),
+    (M::OneGoaderCounts, "one-goader-counts"),
+    (M::RepeatGoadAddsRequirement, "repeat-goad-adds-requirement"),
+    (M::GoadNeverEnds, "next-turn-effect-never-ends"),
+    (M::SuspectEndsAtEot, "suspect-ends-at-eot"),
+    (M::UnsuspectIgnored, "unsuspect-ignored"),
+    (M::SuspectCanBlock, "suspect-can-block"),
+    (M::RepeatSuspectReapplies, "repeat-suspect-reapplies"),
+    (M::RingKeepsOldBearer, "ring-keeps-old-bearer"),
+    (M::RingStuckAtOne, "ring-stuck-at-one"),
+    (M::RingTemptNeedsCreature, "ring-tempt-needs-creature"),
+    (M::RingBearerCondIgnored, "ring-bearer-cond-ignored"),
+    (M::ManifestFaceUp, "manifest-enters-face-up"),
+    (M::DreadNoGraveyard, "dread-no-graveyard"),
+    (M::DreadEmptySilent, "dread-empty-silent"),
+    (M::SpellTurnsFaceUp, "spell-turns-face-up"),
+    (M::AttachReverted, "attach-does-nothing"),
+    (M::EquipReattaches, "reattach-to-same-host"),
+    (M::UnattachIgnored, "unattach-ignored"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -134,6 +214,20 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ConvertIgnoresCantTransform, &["701.28g"]),
     (M::TransformsReadAsTapped, &["701.27f"]),
     (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
+    (M::MonstrousSurvivesLeaving, &["701.37b"]),
+    (M::OneGoaderCounts, &["701.15c"]),
+    (M::RepeatGoadAddsRequirement, &["701.15d"]),
+    (M::SuspectEndsAtEot, &["701.60", "701.60a"]),
+    (M::UnsuspectIgnored, &["701.60a"]),
+    (M::SuspectCanBlock, &["701.60c"]),
+    (M::RepeatSuspectReapplies, &["701.60d"]),
+    (M::RingBearerCondIgnored, &["701.54e"]),
+    (M::ManifestFaceUp, &["701.40", "701.40a", "701.40e", "708.1"]),
+    (M::DreadNoGraveyard, &["701.62", "701.62a"]),
+    (M::SpellTurnsFaceUp, &["701.40g", "701.58g"]),
+    (M::AttachReverted, &["701.3", "701.3a"]),
+    (M::EquipReattaches, &["701.3c"]),
+    (M::UnattachIgnored, &["701.3d"]),
 ];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
@@ -216,6 +310,41 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.28h"],
         &["a-spell-with-a-spell-back-face-goes-to-the-graveyard-when-put-converted"],
     ),
+    // The goads written with the scenario word that cross their goader's
+    // next turn.
+    (
+        M::GoadNeverEnds,
+        &["701.15", "701.15a"],
+        &[
+            "a-goad-lasts-until-its-goaders-next-turn",
+            "a-goaded-creature-may-attack-its-goader-when-none-else-is-left",
+        ],
+    ),
+    // The scenario word's tempt, which a real card's tempt does not use.
+    (
+        M::RingKeepsOldBearer,
+        &["701.54", "701.54a"],
+        &["the-ring-tempts-you-chooses-and-replaces-your-ring-bearer"],
+    ),
+    (
+        M::RingStuckAtOne,
+        &["701.54c"],
+        &[
+            "a-phased-out-blocker-escapes-the-ring-sacrifice",
+            "the-ring-emblem-gains-all-four-abilities",
+        ],
+    ),
+    (
+        M::RingTemptNeedsCreature,
+        &["701.54d"],
+        &["the-ring-tempts-you-triggers-even-with-no-creatures"],
+    ),
+    // Only a library with no card reaches the point.
+    (
+        M::DreadEmptySilent,
+        &["701.62b"],
+        &["manifest-dread-triggers-even-on-an-empty-library"],
+    ),
 ];
 
 /// The module each engine point breaks (the rule-map Home column).
@@ -245,4 +374,23 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ConvertIgnoresCantTransform, "gx-core::replace"),
     (M::TransformsReadAsTapped, "gx-view::trig_index"),
     (M::ExertUntapsAnyway, "gx-core::control::step"),
+    (M::MonstrousSurvivesLeaving, "gx-state::event"),
+    (M::OneGoaderCounts, "gx-core::control::combat"),
+    (M::RepeatGoadAddsRequirement, "gx-core::control::combat"),
+    (M::GoadNeverEnds, "gx-view::ce"),
+    (M::SuspectEndsAtEot, "gx-core::exec"),
+    (M::UnsuspectIgnored, "gx-core::exec"),
+    (M::SuspectCanBlock, "gx-view::chars"),
+    (M::RepeatSuspectReapplies, "gx-core::exec"),
+    (M::RingKeepsOldBearer, "gx-core::exec"),
+    (M::RingStuckAtOne, "gx-core::exec"),
+    (M::RingTemptNeedsCreature, "gx-core::exec"),
+    (M::RingBearerCondIgnored, "gx-core::control::combat"),
+    (M::ManifestFaceUp, "gx-core::exec"),
+    (M::DreadNoGraveyard, "gx-core::exec"),
+    (M::DreadEmptySilent, "gx-core::exec"),
+    (M::SpellTurnsFaceUp, "gx-core::exec::faces"),
+    (M::AttachReverted, "gx-core::exec::attach"),
+    (M::EquipReattaches, "gx-core::exec::attach"),
+    (M::UnattachIgnored, "gx-core::exec::attach"),
 ];

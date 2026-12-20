@@ -172,7 +172,7 @@ impl<B: MarkOps> Regions<'_, B> {
     ) -> Result<Option<u64>, EmitError> {
         let carries = from == zone::stack(self.n) && to == zone::battlefield(self.n);
         let door = if carries { self.door_entering(si) } else { 0 };
-        let new = (if carries { old & CARRY_MASK } else { 0 }) | enter | door;
+        let new = (if carries { old & CARRY_MASK } else { 0 }) | enter | door | monstrous_kept(old);
         if new == old {
             return Ok(None);
         }
@@ -243,5 +243,15 @@ pub(super) fn restore<B>(
             true
         }
         _ => false,
+    }
+}
+
+/// Engine point (CR 701.37b): wrong, the monstrous designation stays with a
+/// card that leaves the battlefield, so it is monstrous when it comes back.
+fn monstrous_kept(old: u64) -> u64 {
+    if crate::mutant::on("monstrous-survives-leaving") {
+        old & reg::MONSTROUS.mask()
+    } else {
+        0
     }
 }

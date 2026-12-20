@@ -204,6 +204,13 @@ impl Exec<'_> {
     ) -> Option<Result<(), ExecError>> {
         match id {
             RING_TEMPT_ACT => {
+                // Engine point (CR 701.54d): wrong, a seat with no Ring-bearer
+                // is not tempted, so no trigger hears it.
+                if gx_state::mutant::on("ring-tempt-needs-creature")
+                    && !self.has_ring_bearer(g, seat)
+                {
+                    return Some(Ok(()));
+                }
                 let ev = Event::new(K::Act, 0)
                     .with_seat(seat)
                     .with_cause(act_kind::RING_TEMPTS);
@@ -489,6 +496,10 @@ impl Exec<'_> {
         obj: u32,
         pc: u16,
     ) -> Result<(), ExecError> {
+        // Engine point (CR 701.60a): wrong, an unsuspect does nothing.
+        if gx_state::mutant::on("unsuspect-ignored") {
+            return Ok(());
+        }
         let Some(si) = live_existing(g, obj) else {
             return Ok(());
         };
@@ -571,7 +582,13 @@ impl Exec<'_> {
             self.stage(ev, pc)?;
             self.flush::<J, L, G>(g, d, log, pc)?;
         }
-        let next = level.saturating_add(1).min(u16::from(u8::MAX));
+        // Engine point (CR 701.54c): wrong, the Ring tempts no seat past its
+        // first level.
+        let next = if gx_state::mutant::on("ring-stuck-at-one") {
+            1
+        } else {
+            level.saturating_add(1).min(u16::from(u8::MAX))
+        };
         let ev = Event::new(K::Designate, 0)
             .with_seat(seat)
             .with_c(u32::from(gx_state::facts::id::RING_LEVEL) | u32::from(next) << 8);

@@ -8,36 +8,6 @@ use crate::run::Refusal;
 use gx_state::event::Event;
 use gx_state::store::ObjRef;
 use gx_state::zone::status;
-use std::any::Any;
-
-/// The monstrous flag of a permanent survives a zone change, so the object
-/// that comes back is monstrous too (CR 701.37b broken): for every slot that
-/// was monstrous before the action and holds a new object now, the bit is put
-/// back in the new incarnation's facts word.
-pub(super) fn monstrous_after<G: Layout>(g: &mut Game<G>, b: &Before, saved: Option<&dyn Any>) {
-    let Some(held) = saved.and_then(|s| s.downcast_ref::<Held>()) else {
-        return;
-    };
-    let mut marked = Vec::new();
-    {
-        let r = g.g.regions();
-        for &i in &held.monstrous {
-            let (Some(now), Some(was)) = (r.slots.get(i), b.slots.get(i)) else {
-                continue;
-            };
-            if now.incarnation == was.incarnation {
-                continue;
-            }
-            if let Some(w) = r.facts.get_mut(i) {
-                *w = gx_state::facts::put(*w, gx_state::facts::MONSTROUS, 1);
-                marked.push(i);
-            }
-        }
-    }
-    for i in marked {
-        g.touched(Some(i), None, gx_state::event::facet::DESIGNATION);
-    }
-}
 
 /// Marks slot `i` phased out indirectly whenever its host is phased out: the
 /// old reading of CR 702.26g, where the attachment's own phase-out never

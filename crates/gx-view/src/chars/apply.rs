@@ -88,6 +88,9 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
         }
         Op::Switch => (x.power, x.toughness) = (x.toughness, x.power),
         // Rules effects: the object's rule bits (CR 613.11).
+        // Engine point (CR 701.60c): wrong, a suspect's rule part (`p` 2,
+        // `gx_core::control::combat::require::SUSPECT`) sets no rule bit.
+        Op::Rule if gx_state::mutant::on("suspect-can-block") && p.p == 2 => {}
         Op::Rule => rules::apply(p, x, &mut s),
         // Sublayer 1a and the subtype parts read the program; never here.
         _ => {}

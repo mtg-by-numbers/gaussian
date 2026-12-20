@@ -265,12 +265,7 @@ pub(super) fn row(
     // `goad`: the spell's one effect on its target until its controller's
     // next turn (duration code 5, CR 701.15a, 611.2b).
     if d.cr2_combat.goad && d.effects.list.is_empty() && d.does.is_none() {
-        let until = if mutation == Mutation::Cr2Combat(M::GoadNeverEnds) {
-            0
-        } else {
-            5
-        };
-        row.ops = routine(Some(&format!("ADD_EFFECT #0, r0, #{until}; RET")))?;
+        row.ops = routine(Some("ADD_EFFECT #0, r0, #5; RET"))?;
     }
     for c in &d.cr2_combat.checks {
         let drop = match c.kind {

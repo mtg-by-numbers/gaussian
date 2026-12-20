@@ -254,28 +254,6 @@ fn subject_count<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, id: u8) -> i32 {
     i32::try_from(n).unwrap_or(i32::MAX)
 }
 
-/// Whether the source is the Ring-bearer: a live battlefield permanent with
-/// the designation (CR 701.54e).
-fn ring_bearer<G: EmitStore + ?Sized>(
-    g: &mut G,
-    v: &gx_view::derive::View<'_>,
-    prog: &dyn Program,
-    source: u32,
-    ctl: u8,
-) -> bool {
-    let r = g.regions();
-    let bf = zone::battlefield(r.n);
-    let ok = gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
-        .and_then(|si| {
-            let s = r.slots.get(usize::from(si))?;
-            (s.zone == bf && s.status & status::PHASED_OUT == 0)
-                .then(|| chars::get(v, usize::from(si)))
-                .flatten()
-        })
-        .is_some_and(|e| e.controller() == ctl);
-    ok && crate::control::combat::require::is_ring_bearer_obj(g, prog, source, Some(ctl))
-}
-
 /// CR 603.4, 726.2: whether the controller `ctl` is the monarch, their own
 /// designation bit. Engine point: the test always holds.
 pub(super) fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
@@ -655,7 +633,9 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::COUNT_VS_DEFENDING => count_vs_defending(g, &v, prog, c, &cx),
         // CR 603.4, 122.1: a count against the source's counters of one kind.
         cond::COUNT_VS_COUNTERS => count_vs_counters(g, &v, prog, c, &cx),
-        cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),
+        cond::RING_BEARER => {
+            crate::control::combat::require::ring_bearer_cond(g, &v, prog, source, ctl)
+        }
         // CR 607.2m, 614.12b: an ability anchored to a word functions only
         // while its object's word choice is that word (CR 607.2f). The mark
         // names the object (CR 400.7), so a source whose slot now holds
