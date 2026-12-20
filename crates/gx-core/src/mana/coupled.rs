@@ -18,15 +18,14 @@
 //! permanent's own unit too ([`Coupled::push_pair`]): the two units, or the one its ability adds.
 //! Exact within its limits, which only ever refuse: a yield pays the cost being paid and never
 //! another such ability's cost, a unit restricted to anything but the abilities its source meets
-//! pays no such cost (a source of several alternatives pays it with one unit of one alternative,
-//! the rest of that alternative lost), and a search past [`BUDGET`] steps answers false. Fixed arrays, no
+//! pays no such cost (a source of several alternatives pays it from one alternative, whose other
+//! units stay unless they are a colour choice), and a search past [`BUDGET`] steps answers false. Fixed arrays, no
 //! allocation (D2).
 
 use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::mana;
 
-use super::{FLEX, GROUPS, Supply, TYPE_BITS, accepts, pays_base, pip_of, type_mask};
-use super::{flex, multi};
+use super::{FLEX, GROUPS, Supply, TYPE_BITS, pays_base, pip_of};
 use crate::cost::{PipCost, WidePips};
 
 mod cost;
@@ -35,7 +34,9 @@ pub(crate) use cost::{pays_cost, tap_forfeit, tap_pay_key};
 mod half;
 pub(crate) use half::half_word;
 use half::other_half;
+mod take;
 mod tap;
+use take::{multi_nodes, take_any};
 
 /// Distinct coupled sources a supply holds (identical ones are counted).
 pub const COUPLED: usize = 4;
@@ -690,9 +691,9 @@ impl<'a> Search<'a> {
             if self.budget == 0 {
                 return false;
             }
-            let next_from = if same { node } else { 0 };
             let next_first = first.or(Some(node));
-            if let Some((ns, na)) = take_any(sup, avail, (sn, node), (g, pay))
+            if let Some((ns, na, back)) = take_any(sup, avail, (sn, node), (g, pay))
+                && let next_from = if same && !back { node } else { 0 }
                 && self.cost(step, (&ns, &na, cur, left), rest, next_from, next_first)
             {
                 return true;
@@ -741,117 +742,6 @@ fn helper(sup: &Supply, h: u32) -> Option<(Supply, u32)> {
         return forfeit(sup, h).map(|s| (s, 0));
     }
     Some(forfeit(sup, h & !RETURNED).map_or((*sup, 0), |s| (s, h & !RETURNED)))
-}
-
-fn take_any(
-    sup: &Supply,
-    avail: &Yields,
-    (sn, node): (usize, usize),
-    (g, pay): (usize, u128),
-) -> Option<(Supply, Yields)> {
-    if node < sn {
-        return take(sup, node, (g, pay)).map(|s| (s, *avail));
-    }
-    let (mut a, rel) = (*avail, node - sn);
-    if let Some(c) = a.0.get_mut(rel) {
-        let (key, n) = (mana::key_of(*c), mana::count(*c));
-        if n == 0 || mana::class(key) != 0 || !accepts(g, key, type_mask(key)) {
-            return None;
-        }
-        *c = u32::from(key) | u32::from(n - 1) << 16;
-        return Some((*sup, a));
-    }
-    let e = a.1.get_mut(rel - mana::CELLS)?;
-    let mask = e.1 & TYPE_BITS;
-    if e.2 == 0 || mask == 0 || mana::class(e.0) != 0 || !accepts(g, e.0, mask) {
-        return None;
-    }
-    e.2 -= 1;
-    Some((*sup, a))
-}
-
-/// `sup` less one unrestricted unit of node `node` (a cell, then a flexible
-/// bucket) that pays a pip of group `g`, or None when it has none.
-fn take(sup: &Supply, node: usize, (g, pay): (usize, u128)) -> Option<Supply> {
-    let mut out = *sup;
-    if node < mana::CELLS {
-        let c = out.cells.get_mut(node)?;
-        let (key, n) = (mana::key_of(*c), mana::count(*c));
-        if n == 0 || !pays_cost(key, pay) || !accepts(g, key, type_mask(key)) {
-            return None;
-        }
-        *c = u32::from(key) | u32::from(n - 1) << 16;
-        return Some(out);
-    }
-    let b = node - mana::CELLS;
-    let fl = usize::from(out.flex.len).min(FLEX);
-    if b >= fl {
-        return take_multi(&mut out, b - fl, (g, pay)).then_some(out);
-    }
-    let key = *out.flex.keys.get(b)?;
-    let raw = *out.flex.masks.get(b)?;
-    let mask = raw & TYPE_BITS;
-    let n = out.flex.counts.get_mut(b)?;
-    if *n == 0
-        || mask == 0
-        || cost::refuses(raw & flex::TAP != 0)
-        || !pays_cost(key, pay)
-        || !accepts(g, key, mask)
-    {
-        return None;
-    }
-    *n -= 1;
-    Some(out)
-}
-
-/// Multi-source buckets a cost's search may take a unit from.
-fn multi_nodes(sup: &Supply) -> usize {
-    if gx_state::mutant::on("coupled-cost-skips-multi") {
-        return 0;
-    }
-    usize::from(sup.multi.len).min(multi::MULTI)
-}
-
-/// Takes the source of bucket `b` of `out.multi` out of it when one of its
-/// alternatives holds a unit that pays a pip of group `g` and that `pay`
-/// admits (CR 605.3a: the source's one `{T}` makes that alternative, and the
-/// cost is paid with one of its units, the others lost; CR 106.6: a unit
-/// restricted to a use the paid-for ability does not meet is not one that
-/// pays, so a land with a restricted second ability still pays with its plain
-/// one).
-fn take_multi(out: &mut Supply, b: usize, (g, pay): (usize, u128)) -> bool {
-    let n = usize::from(out.multi.n_alts.get(b).copied().unwrap_or(0)).min(multi::ALTS);
-    let (Some(&keys), Some(&amts), Some(&masks)) = (
-        out.multi.alt_key.get(b),
-        out.multi.alt_amt.get(b),
-        out.multi.alt_mask.get(b),
-    ) else {
-        return false;
-    };
-    let pays = keys
-        .iter()
-        .zip(&amts)
-        .zip(&masks)
-        .take(n)
-        .any(|((&k, &a), &m)| {
-            let types = if m & TYPE_BITS != 0 {
-                m & TYPE_BITS
-            } else {
-                type_mask(k)
-            };
-            (a == 1 || a > 1 && !gx_state::mutant::on("coupled-cost-one-unit-alts"))
-                && pays_cost(k, pay)
-                && m & !(TYPE_BITS | multi::GEN_ONLY) == 0
-                && if m & multi::GEN_ONLY != 0 {
-                    g == super::G_GENERIC
-                } else {
-                    accepts(g, k, types)
-                }
-        });
-    pays && match (keys.get(..n), amts.get(..n), masks.get(..n)) {
-        (Some(k), Some(a), Some(m)) => out.multi.remove_one(k, a, m),
-        _ => false,
-    }
 }
 
 #[cfg(test)]

@@ -7,7 +7,9 @@
 //! only and `{1}, {T}: add {U}{R}` pay an ability of `{R}`; mana for spells
 //! only does not. Board D (#6402): a permanent of `{T}: add {C}{C}` for artifact
 //! spells or abilities of artifacts and an artifact of `{2}, {T}`, sacrifice
-//! it: add `{U}{R}`, pay `{U}{R}`. Every run is armed: zero allocations.
+//! it: add `{U}{R}`, pay `{U}{R}`. Board E: the same artifact and a permanent of
+//! `{T}: add {U}` for artifact spells or `{T}: add {U}{U}` for abilities of
+//! artifacts, pay `{U}{R}`. Every run is armed: zero allocations.
 
 gx_alloc::install!();
 
@@ -51,6 +53,9 @@ const SCRIBE: u16 = 8;
 const WRIGHT: u16 = 9;
 /// An artifact: `{2}, {T}`, sacrifice it: add `{U}{R}`.
 const KILN: u16 = 10;
+/// `{T}: add {U}`, spent only on artifact spells; `{T}: add {U}{U}`, spent only
+/// on abilities of artifacts.
+const OPERATOR: u16 = 11;
 
 const SPELL_CREATURE: u8 = 2 << 3;
 const ABILITIES: u8 = 1;
@@ -72,6 +77,8 @@ const KUR: [u32; 2] = [U, R];
 const KADVISOR: [u32; 2] = [unit(ABILITIES, 5), unit(ABILITIES, 1)];
 const KSCRIBE: [u32; 2] = [unit(SPELLS, 5), unit(SPELLS, 1)];
 const KWRIGHT: [u32; 2] = [unit(ON_ARTIFACTS, 5), unit(ON_ARTIFACTS, 5)];
+const KOP_SPELL: [u32; 1] = [unit(3 << 3, 1)];
+const KOP_PAIR: [u32; 1] = [mana::word(mana::key(3, 1, mana::GENERIC), 2)];
 const ONE: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 1];
 const TWO: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 2];
 const SAC_SELF: [Leg; 1] = [Leg {
@@ -116,6 +123,8 @@ impl Book {
                 (LIZARD, 0) => (false, [0, 0, 0, 1, 0, 0, 0, 0], &self.spell, &[], &[]),
                 (WRIGHT, 0) => (true, [0; 8], &self.two, &KWRIGHT, &[]),
                 (KILN, 0) => (true, TWO, &self.two, &KUR, &SAC_SELF),
+                (OPERATOR, 0) => (true, [0; 8], &self.add, &KOP_SPELL, &[]),
+                (OPERATOR, 1) => (true, [0; 8], &self.add, &KOP_PAIR, &[]),
                 _ => return None,
             };
         Some(Ability {
@@ -169,7 +178,7 @@ impl Program for Book {
         self.ability_of(card, i)
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        [HAVEN, SIGNET, PRISM, ADVISOR, SCRIBE, LAKE, LIZARD, WRIGHT, KILN]
+        [HAVEN, SIGNET, PRISM, ADVISOR, SCRIBE, LAKE, LIZARD, WRIGHT, KILN, OPERATOR]
             .into_iter()
             .flat_map(|c| (0..5).map(move |i| (c, i)))
             .filter_map(|(c, i)| self.ability_of(c, i))
@@ -385,6 +394,23 @@ fn mana_for_artifact_abilities_pays_an_artifacts_mana_ability_to_the_end() {
     let (d, at) = w.offered(None).expect("offered");
     let o = w.apply(&d, at);
     let next = decision(w.by_hand(o, d.seat, &[(0, 0), (1, 0)]));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!((next.kind, next.seat), (DecisionKind::Priority, d.seat));
+    assert!(w.tapped(src(d.seat, 0)));
+}
+
+/// Board E, the seed 7570 shape (#6402): the one `{T}` of a source of two
+/// alternatives makes the pair for abilities of artifacts, and both its units
+/// pay the artifact's `{2}` (CR 605.3a: the second stays in the pool), so the
+/// listing counts the cast, and the window pays it by hand.
+#[test]
+fn both_units_of_a_restricted_pair_pay_an_artifacts_mana_ability() {
+    assert!(is_offered(cost_of(0, 1, 1, 0), &[OPERATOR, KILN], None));
+    let mut w = World::new(cost_of(0, 1, 1, 0), false, &[OPERATOR, KILN]);
+    let armed = gx_alloc::check::arm();
+    let (d, at) = w.offered(None).expect("offered");
+    let o = w.apply(&d, at);
+    let next = decision(w.by_hand(o, d.seat, &[(0, 1), (1, 0)]));
     assert_eq!(armed.disarm(), 0);
     assert_eq!((next.kind, next.seat), (DecisionKind::Priority, d.seat));
     assert!(w.tapped(src(d.seat, 0)));
