@@ -90,7 +90,10 @@ cast's or activation's cost counts the cost changes
 candidate target, and the cast offers only the targets its cost can be paid with (CR 601.2c, 601.2h). A cast whose text ties `{X}` to a target's mana value is offered when some candidate's value is payable. A cast with `{X}` and targets announces `X` (`NUMBER`, 0 to
 the most payable) before its targets, as gaussian does (CR 601.2b). A counted yield ("Add {G} for each
 creature you control", or "Elf on the battlefield") counts the permanents it names, and is no source when they are none. An unless payment
-spends through the same plan, and mana the engine has already taken off its remaining cost is no source there.
+spends through the same plan, and mana the engine has already taken off its remaining cost is no source there: the engine's
+remaining cost is net of the floating mana it spends, so the pool is never counted again, and a mana ability that costs mana pays
+only through the costed plan below, never as a free tap. Whether the payment is asked at all counts the same sources
+(`canon_map::unless_payers`, CR 118.12, 601.2h).
 A mana ability that itself costs mana ("{1}, {T}: Add one mana of any color", "{1}, {T}: Add {R}{W}") pays only
 when the other sources do not. `canon_map::costed_plan` searches the orders such a payment can be made in (at most
 four such activations) for the one grain rule 2 ranks first, as gaussian's `try_plan_costed`, and gives the taps in

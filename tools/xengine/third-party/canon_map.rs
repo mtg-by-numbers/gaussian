@@ -1565,6 +1565,15 @@ pub fn has_payable_plan_tapping(base: &Owed, flex: &[Flex], sources: &[PaySource
     tap_once_plan(&own_srcs, &own_taps, &plan).is_some() || (!filters.is_empty() && costed_plan(filters, &cap_tapping_sources(sources, taps), &plan).is_some())
 }
 
+/// The sources that may pay an unless cost as something resolves (CR 118.12, 601.2h), as a mask over `sources`. What
+/// the engine owes there is already net of the floating mana it will spend on the payment, so a bare pool entry (one no
+/// option names) would count that mana twice: never a payer. A mana ability that costs mana (`costed`) pays only through
+/// `costed_plan`, which pays its cost first, as in a cast's payment, never as a free tap; and mana that cannot pay a
+/// cost that is no cast's and no activation's (`pays` false, CR 106.6) is none.
+pub fn unless_payers(sources: &[PaySource], costed: &[bool], pays: &[bool]) -> Vec<bool> {
+    sources.iter().zip(costed).zip(pays).map(|((s, &costed), &pays)| s.opt && !costed && pays).collect()
+}
+
 /// The steps of a payment, as `plan_payment` gives them, for what the caller owes.
 pub type Plan<'a> = &'a dyn Fn(&[PaySource]) -> Option<Vec<(usize, Option<usize>)>>;
 

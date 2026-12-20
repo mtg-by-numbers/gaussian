@@ -17,6 +17,8 @@ mod trace;
 // The driver's file readers name nothing of the engine either: compiled here so they build off the box.
 #[path = "xe_files.rs"]
 mod xe_files;
+#[path = "test_unless_pay.rs"]
+mod unless_pay;
 
 use canon::{
     CanonCtx, CanonFixed, CanonPolicy, CanonRandom, MAX_SEATS, act, created_ref, dealt_ref, kind, owner_flag, pack, seat_ref,
