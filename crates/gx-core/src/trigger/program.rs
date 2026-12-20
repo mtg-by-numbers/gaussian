@@ -598,6 +598,10 @@ fn subject_seat<G: EmitStore + Source + ?Sized>(
                 .and_then(|si| g.regions().slots.get(si))
                 .map_or(ctl_of, |s| s.controller())
         }
+        // Engine point (CR 508.3): wrong, the seat attacked, not the attacker's controller.
+        Some(K::DeclareAttacker) if gx_state::mutant::on("attack-watch-reads-defending-seat") => {
+            u8::try_from(ev.c().wrapping_sub(1)).unwrap_or(ctl_of)
+        }
         _ => ctl_of,
     }
 }

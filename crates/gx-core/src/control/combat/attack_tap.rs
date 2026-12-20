@@ -98,7 +98,12 @@ fn stage_attackers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             continue;
         };
         let vigilant = u.any(kw::VIGILANCE) && !vigilance_point(&mut spared);
-        if part != Part::Book && u.status & status::TAPPED == 0 && !vigilant {
+        // Engine point (CR 508.1f): wrong, the attackers stay untapped.
+        if !gx_state::mutant::on("attackers-stay-untapped")
+            && part != Part::Book
+            && u.status & status::TAPPED == 0
+            && !vigilant
+        {
             stage(cx, k, Event::tap(0, c.obj))?;
             k += 1;
         }

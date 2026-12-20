@@ -225,6 +225,8 @@ fn up(pos: &Pos, p: &Plan, e: u8) -> u8 {
 /// 103.8a (first draw at two seats).
 fn dropped(s: u8, p: &Plan) -> bool {
     match s {
+        // Engine point (CR 508.8): wrong, with no attackers combat damage still happens.
+        id::DAMAGE if gx_state::mutant::on("damage-step-kept-without-attackers") => false,
         id::BLOCKERS | id::DAMAGE => !p.attackers,
         id::DRAW => p.no_first_draw,
         // Engine point (CR 505.1): a turn with an attack has no second main phase.

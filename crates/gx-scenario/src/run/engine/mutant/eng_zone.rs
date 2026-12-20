@@ -11,7 +11,7 @@ group! {
     EngZone;
     /// A trigger resolving after its source left the battlefield finds no
     /// new object for the source: the Aura that fell off its host keeps no
-    /// public `new_ref` (CR 400.7f, 704.5m).
+    /// public `new_ref` (CR 400.7f, 704.5m, 603.6e).
     AuraNewObjectLost,
     /// A permanent spell that resolves leaves the effects scoped to it
     /// behind: the permanent is a new object no record names (CR 400.7a,
@@ -114,6 +114,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::AuraNewObjectLost,
         &["400.7f"],
         &["an-aura-trigger-finds-the-card-it-became-after-its-host-left"],
+    ),
+    (
+        M::AuraNewObjectLost,
+        &["603.6e"],
+        &["a-dies-trigger-finds-the-card-in-the-graveyard"],
     ),
     (
         M::SpellEffectsDropped,

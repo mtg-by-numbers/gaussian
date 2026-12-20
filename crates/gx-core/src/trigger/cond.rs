@@ -56,7 +56,23 @@ pub(crate) fn attacked_this_turn<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> boo
         let n = header.len().saturating_sub(at);
         return (0..n).any(|k| header.get(at + k).is_some_and(|&m| m != 0));
     }
+    // Engine point (CR 508.1): wrong, it holds when `s` was attacked.
+    if gx_state::mutant::on("attacked-this-turn-reads-defender") {
+        let n = header.len().saturating_sub(at);
+        return (0..n).any(|k| header.get(at + k).is_some_and(|&m| m >> s & 1 != 0));
+    }
     header.get(at + usize::from(s)).is_some_and(|&m| m != 0)
+}
+
+/// Engine point (CR 508.1m): wrong, a condition tested as attackers are
+/// declared counts the attacking creatures only, so a slot of status `st` that is
+/// not attacking is skipped while the plan's `cursor` is the declare attackers
+/// step.
+#[inline(always)]
+fn wrong_non_attacker(cursor: u8, st: u16) -> bool {
+    gx_state::mutant::on("attack-cond-counts-attackers-only")
+        && cursor == crate::control::step::id::ATTACKERS
+        && st & status::ATTACKING == 0
 }
 
 /// Whether `n cmp value` holds (a `gx_prog::filter::cmp` code).
@@ -331,6 +347,9 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
     let mut n = 0i32;
     for (si, s) in r.slots.iter().enumerate() {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
+            continue;
+        }
+        if wrong_non_attacker(r.turn_plan.cursor, s.status) {
             continue;
         }
         let Some(e) = chars::get_named(v, named, si) else {

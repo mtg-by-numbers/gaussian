@@ -21,8 +21,6 @@ group! {
     AttackerIgnored,
     /// An attack declaration takes the next opponent, not the one chosen (CR 508.1b).
     AttackTargetIgnored,
-    /// Declaring attackers taps none of them (CR 508.1f).
-    AttackersStayUntapped,
     /// A block declaration takes the next legal answer, not the one chosen (CR 509.1a).
     BlockChoiceIgnored,
     /// An attacker whose blockers all left the battlefield is unblocked again (CR 509.1h).
@@ -53,7 +51,6 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::AttackerIgnored, &["508.1a"]),
     (M::AttackTargetIgnored, &["508.1b"]),
-    (M::AttackersStayUntapped, &["508.1f"]),
     (M::BlockChoiceIgnored, &["509.1a"]),
     (M::BlockedFlagCleared, &["509.1h"]),
     (M::LeaverStaysInCombat, &["506.4"]),
@@ -150,16 +147,6 @@ impl<G: Layout> Game<G> {
         // The action entered the combat damage step (CR 510.1).
         let dealt = b.decided && b.cursor != DAMAGE && self.g.regions().turn_plan.cursor == DAMAGE;
         match self.mutation {
-            Mutation::AttackersStayUntapped if b.decided => self.restore_bits(
-                b,
-                |o, s| {
-                    o.status & status::TAPPED == 0
-                        && s.status & (status::ATTACKING | status::TAPPED)
-                            == status::ATTACKING | status::TAPPED
-                },
-                status::TAPPED,
-                false,
-            ),
             Mutation::CombatNeverEnds if b.decided => self.restore_bits(
                 b,
                 |o, s| o.status & IN_COMBAT != 0 && s.status & IN_COMBAT == 0,

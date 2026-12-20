@@ -659,3 +659,19 @@ fn has_lki_block<B: ?Sized>(r: &Regions<'_, B>, q: u32, src: u32, c: u32) -> boo
         xs.get(..n).is_some_and(|s| s.contains(&c))
     })
 }
+
+/// The seat the declare attackers step starts priority with: the active seat
+/// `a` of `n` (CR 508.2). Engine point (CR 508.2): wrong, the seat after it.
+#[inline(always)]
+pub(crate) fn priority_from<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    a: u8,
+    n: usize,
+) -> u8 {
+    if gx_state::mutant::on("attackers-priority-to-next")
+        && g.regions().turn_plan.cursor == super::step::id::ATTACKERS
+    {
+        return ((usize::from(a) + 1) % n.max(1)) as u8;
+    }
+    a
+}

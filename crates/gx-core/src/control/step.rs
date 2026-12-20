@@ -428,7 +428,7 @@ fn give_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let a = active(cx.g);
     let live = cx.live_mask();
     let n = cx.seats();
-    let mut holder = priority::first_live(a, live, n);
+    let mut holder = priority::first_live(super::combat::priority_from(cx.g, a, n), live, n);
     // Engine point (CR 507.2): the beginning of combat step starts priority
     // with the next seat, not the active one.
     // Engine point (CR 117.3a, 117.3): every step starts priority with the

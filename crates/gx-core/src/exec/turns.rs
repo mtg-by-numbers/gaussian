@@ -469,6 +469,15 @@ impl Exec<'_> {
             .map_err(derive_err(pc))?;
         let active = g.regions().turn_plan.active;
         let l = self.look(g, d, si);
+        // Engine point (CR 508.4e): wrong, for a creature already attacking a
+        // later effect's choice of what it attacks replaces the earlier one.
+        if gx_state::mutant::on("last-enter-attacking-wins")
+            && l.status & status::ATTACKING != 0
+            && let Some(def) = self.attackable(g, d, t, active)
+        {
+            let ev = Event::new(K::ReselectAttack, 0).with_a(o).with_b(t);
+            return self.stage(ev.with_c(u32::from(def) + 1), pc);
+        }
         // CR 506.3, 506.3a, 506.3b, 506.3f: a creature (and no battle) under the attacking
         // seat's control; anything else enters but never attacks.
         // Engine points (CR 506.3a, 506.3b): a noncreature enters attacking; a creature
