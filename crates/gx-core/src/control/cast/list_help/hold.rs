@@ -9,71 +9,65 @@
 //! all its tests; a cast that holds cards back some leg looked at is tested
 //! against a walk without them ([`Listing::hold`]).
 //!
+//! Cost: a graveyard cast without an escape exile holds back its one card,
+//! tested with one bit of the walk's [`Met`]; the slot sets of an escape
+//! exile ([`Listing::reserve`]) are read only on that cast's own cold path.
+//!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::super::activate::{
-    Afford, Met, SLOT_WORDS, bits, try_potential_into_without_life,
+    Afford, Met, SLOT_WORDS, SkipSlots, bits, pays_for_life, try_potential_into_without_life,
 };
 use super::super::super::{Ctx, GameStore, StepError};
 use super::super::Listing;
 use crate::mana;
+use gx_prog::spell::Pips;
 
-/// The graveyard cards one cast holds back.
+/// The graveyard cards one cast holds back: the card cast, and the exile of
+/// its own escape cost when [`Listing::reserve`] named one.
 #[derive(Clone, Copy)]
 pub(in crate::control::cast) struct YardHold {
     /// The card being cast.
     slot: u16,
-    /// The graveyard cards the cast's own cost may exile ([`Listing::reserve`]).
-    among: [u32; SLOT_WORDS],
-    /// How many of [`among`](Self::among) that cost exiles.
-    n: u16,
-    /// The cards held back: [`slot`](Self::slot) and `n` of `among`, chosen
-    /// once the listing's walk is known.
-    skip: [u32; SLOT_WORDS],
+    /// How many cards the escape cost exiles, and the graveyard cards it may
+    /// exile; `None` for every other graveyard cast.
+    esc: Option<(u16, [u32; SLOT_WORDS])>,
 }
 
-impl YardHold {
-    fn new(slot: u16, among: [u32; SLOT_WORDS], n: u16) -> Self {
-        let mut h = Self {
-            slot,
-            among,
-            n,
-            skip: [0; SLOT_WORDS],
-        };
-        h.choose(None);
-        h
-    }
-
-    /// Holds back the cast card and `n` of `among`: first the cards no leg of
-    /// the walk `met` looked at, which change nothing, then the rest in slot
-    /// order. Without the cards the cost exiles a mana ability may exile only
-    /// what is left (CR 118.3, 601.2h).
-    fn choose(&mut self, met: Option<&Met>) {
-        let mut skip = [0u32; SLOT_WORDS];
-        set(&mut skip, self.slot);
-        // The wrong engine (point `escape-exiles-pay-mana`) lets a mana
-        // ability exile the cards the escape cost exiles.
-        let mut left = if gx_state::mutant::on("escape-exiles-pay-mana") {
-            0
-        } else {
-            self.n
-        };
-        for looked in [false, true] {
-            for c in bits(&self.among) {
-                if left == 0 {
-                    break;
-                }
-                if c != self.slot && !has(&skip, c) && met.is_some_and(|m| m.saw(c)) == looked {
-                    set(&mut skip, c);
-                    left -= 1;
-                }
+/// The cast card `slot` and `n` of the cards `among`: first the cards no leg
+/// of the walk `met` looked at, which change nothing, then the rest in slot
+/// order. Without the cards the cost exiles a mana ability may exile only
+/// what is left (CR 118.3, 601.2h).
+#[cold]
+fn choose(
+    slot: u16,
+    (n, among): (u16, &[u32; SLOT_WORDS]),
+    met: Option<&Met>,
+) -> [u32; SLOT_WORDS] {
+    let mut skip = [0u32; SLOT_WORDS];
+    set(&mut skip, slot);
+    // The wrong engine (point `escape-exiles-pay-mana`) lets a mana ability
+    // exile the cards the escape cost exiles.
+    let mut left = if gx_state::mutant::on("escape-exiles-pay-mana") {
+        0
+    } else {
+        n
+    };
+    for looked in [false, true] {
+        for c in bits(among) {
+            if left == 0 {
+                break;
+            }
+            if c != slot && !has(&skip, c) && met.is_some_and(|m| m.saw(c)) == looked {
+                set(&mut skip, c);
+                left -= 1;
             }
         }
-        self.skip = skip;
     }
+    skip
 }
 
 fn set(s: &mut [u32; SLOT_WORDS], slot: u16) {
@@ -98,14 +92,10 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         among: [u32; SLOT_WORDS],
         n: u16,
     ) {
-        self.yard = Some(YardHold::new(slot, among, n));
-    }
-
-    /// The cards the cast being tested holds back, for a walk of its own
-    /// (`activate::pays_for_life`); none outside a hold.
-    #[inline]
-    pub(in crate::control::cast) fn held(&self) -> [u32; SLOT_WORDS] {
-        self.yard.map_or([0; SLOT_WORDS], |h| h.skip)
+        self.yard = Some(YardHold {
+            slot,
+            esc: Some((n, among)),
+        });
     }
 
     /// Holds the graveyard card in `slot` back from the cost legs of `seat`'s
@@ -125,16 +115,16 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         seat: u8,
         slot: u16,
     ) -> Result<(), StepError> {
-        if self.yard.is_none_or(|h| h.slot != slot) {
-            self.yard = Some(YardHold::new(slot, [0; SLOT_WORDS], 0));
+        if self.yard.as_ref().is_none_or(|h| h.slot != slot) {
+            self.yard = Some(YardHold { slot, esc: None });
         }
         self.hold_back(cx, seat)
     }
 
     /// Puts a walk of `seat`'s potential without the held cards in place of
     /// the listing's own one, when that walk is filled and some mana ability's
-    /// cost leg looked at a held card ([`Met::took`]): else the supply without
-    /// them is the same one, and nothing is walked.
+    /// cost leg looked at a held card ([`Met::took_slot`], [`Met::took`]):
+    /// else the supply without them is the same one, and nothing is walked.
     #[cold]
     #[inline(never)]
     pub(in crate::control::cast) fn hold_back<
@@ -147,19 +137,48 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
     ) -> Result<(), StepError> {
-        let (Some(h), Some(m)) = (self.yard.as_mut(), self.met.as_ref()) else {
+        let (Some(h), Some(m)) = (self.yard.as_ref(), self.met.as_ref()) else {
             return Ok(());
         };
         if self.shared.is_some() || self.cells.is_some() {
             return Ok(());
         }
-        h.choose(Some(m));
-        let skip = h.skip;
+        let slot = h.slot;
+        let esc = h
+            .esc
+            .as_ref()
+            .map(|(n, among)| choose(slot, (*n, among), Some(m)));
+        let took = match &esc {
+            None => m.took_slot(slot),
+            Some(skip) => m.took(skip),
+        };
         // The wrong engine (point `yard-cast-card-pays-mana`) lets a mana
         // ability's cost exile the very card being cast.
-        if !m.took(&skip) || gx_state::mutant::on("yard-cast-card-pays-mana") {
+        if !took || gx_state::mutant::on("yard-cast-card-pays-mana") {
             return Ok(());
         }
+        match esc {
+            None => self.walk_without(cx, seat, [Some(slot), None]),
+            Some(skip) => self.walk_without(cx, seat, skip),
+        }
+    }
+
+    /// Walks `seat`'s potential without `skip` and puts it in place of the
+    /// listing's own one, which [`Self::release`] restores.
+    #[cold]
+    #[inline(never)]
+    fn walk_without<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+        S: SkipSlots,
+    >(
+        &mut self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        skip: S,
+    ) -> Result<(), StepError> {
         let approx = cx.env.mana_approx;
         let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
         let mut met = Met::new();
@@ -175,6 +194,38 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             self.shared = Some((pot, m, core::mem::replace(&mut self.exact, exact)));
         }
         Ok(())
+    }
+
+    /// `activate::pays_for_life` for the cast being tested, without the cards
+    /// it holds back (none outside a hold). The escape exile's cards are the
+    /// ones [`Self::hold_back`] chose, from the listing's own walk.
+    #[cold]
+    #[inline(never)]
+    pub(in crate::control::cast) fn pays_held<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        pips: &Pips,
+        admit: u128,
+    ) -> Result<bool, StepError> {
+        let Some(h) = self.yard.as_ref() else {
+            return pays_for_life(cx, (seat, [None::<u16>, None]), pips, admit);
+        };
+        let Some((n, among)) = &h.esc else {
+            return pays_for_life(cx, (seat, [Some(h.slot), None]), pips, admit);
+        };
+        let met = match &self.shared {
+            Some((_, m, _)) => Some(m),
+            None if self.cells.is_some() => None,
+            None => self.met.as_ref(),
+        };
+        let skip = choose(h.slot, (*n, among), met);
+        pays_for_life(cx, (seat, skip), pips, admit)
     }
 
     /// Ends [`Self::hold`]: the listing's own potential is back in place.

@@ -667,7 +667,7 @@ impl Extra {
 #[cold]
 pub(crate) fn pays_for_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, skip): (u8, &[u32; super::SLOT_WORDS]),
+    (seat, skip): (u8, impl SkipSlots),
     t: &gx_prog::spell::Pips,
     admit: u128,
 ) -> Result<bool, StepError> {
@@ -676,7 +676,7 @@ pub(crate) fn pays_for_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     try_potential_into_without_life(
         cx,
         seat,
-        (*skip, None, None),
+        (skip, None, None),
         Extra {
             life: 0,
             energy: 0,

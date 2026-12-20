@@ -358,7 +358,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     ) -> Result<bool, StepError> {
         Ok(self.pays(pips, admit)
             || (self.met.as_ref().is_some_and(|m| m.life_short)
-                && super::activate::pays_for_life(cx, (seat, &self.held()), pips, admit)?))
+                && self.pays_held(cx, seat, pips, admit)?))
     }
 
     #[inline(always)]
