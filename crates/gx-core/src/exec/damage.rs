@@ -50,6 +50,16 @@ impl Exec<'_> {
                     src = self.ctx_of(Ctx::Source);
                 }
                 let n = amount(get!(c)).min(0xFF_FFFF);
+                // Engine point (CR 120.8): wrong, 0 damage is dealt as 1.
+                let n = if gx_state::mutant::on("zero-damage-is-dealt")
+                    && n == 0
+                    && op == Opcode::DealDamage
+                {
+                    1
+                } else {
+                    n
+                };
+                let n = self.harmless(g, d, (op, src, n), pc)?;
                 // Engine point (CR 614.7a): 0 damage is proposed, so a
                 // replacement that adds to it has an event to replace.
                 if n == 0 && !gx_state::mutant::on("zero-damage-proposed") {
@@ -59,11 +69,41 @@ impl Exec<'_> {
             }
             Opcode::DealDamageExcess => {
                 let [src, to, n] = [get!(a), get!(b), amount(get!(c)).min(0xFF_FFFF)];
+                let n = self.harmless(g, d, (op, src, n), pc)?;
                 self.excess_damage(g, d, [src, to, n], pc)?;
             }
             _ => return Err(ExecError::Operand { pc, op }),
         }
         Ok(None)
+    }
+
+    /// Engine point `noncreature-source-harmless` (CR 120.2): wrong, only a
+    /// creature deals damage, so `DEAL_DAMAGE` and `DEAL_DAMAGE_EXCESS` from
+    /// any other source deal 0. The source is read only on the wrong branch.
+    #[inline(always)]
+    fn harmless<G: EmitStore + Source + ?Sized>(
+        &mut self,
+        g: &mut G,
+        d: &mut G::Derived,
+        (op, src, n): (Opcode, u32, u32),
+        pc: u16,
+    ) -> Result<u32, ExecError>
+    where
+        G::Derived: Buffer,
+    {
+        if !gx_state::mutant::on("noncreature-source-harmless")
+            || op == Opcode::DealDamageUnpreventable
+        {
+            return Ok(n);
+        }
+        self.work
+            .derive
+            .pull(&*g, d, ViewId::Chars)
+            .map_err(derive_err(pc))?;
+        let creature = live(g, src)
+            .and_then(|s| chars::get(&d.view(), s))
+            .is_some_and(|e| chars::types(&e) & ty::CREATURE != 0);
+        Ok(if creature { n } else { 0 })
     }
 
     /// `DEAL_DAMAGE_EXCESS` of `n` from `src` to `to`: `part = n.min(lethal)`
@@ -135,7 +175,13 @@ impl Exec<'_> {
             (lethal, e.controller())
         };
         let part = n.min(lethal);
-        let excess = n - part;
+        // Engine point (CR 120.4a): wrong, the controller is dealt the whole
+        // amount, not the excess.
+        let excess = if gx_state::mutant::on("excess-is-the-whole-amount") {
+            n
+        } else {
+            n - part
+        };
         if part > 0 {
             self.stage(super::damage(src, to, part, false), pc)?;
         }

@@ -161,6 +161,21 @@ pub(super) fn member(
     })
 }
 
+/// The amount a damage trigger hears for `ev`: `amount`, the carried value.
+/// Engine point `damage-trigger-sums-all-sources` (CR 120.9): wrong, it is all
+/// the damage the batch deals to the recipient of `ev`, whatever its source.
+#[inline(always)]
+pub(super) fn all_sources(rows: &[Event], ev: &Event, amount: u16) -> u16 {
+    if !gx_state::mutant::on("damage-trigger-sums-all-sources") || ev.kind != K::DamageDealt as u8 {
+        return amount;
+    }
+    let n = rows
+        .iter()
+        .filter(|r| r.kind == K::DamageDealt as u8 && r.b == ev.b)
+        .fold(0u32, |a, r| a.saturating_add(r.c()));
+    u16::try_from(n).unwrap_or(u16::MAX)
+}
+
 /// Whether entry `e` is an excess-damage row ([`this::EXCESS`], CR 120.10).
 #[cold]
 #[inline(never)]

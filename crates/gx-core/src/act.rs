@@ -551,7 +551,7 @@ where
         }
     };
     // Engine point (CR 120.3e): damage from any source is dealt as -1/-1 counters.
-    let minus = kw & (chars::kw::INFECT | chars::kw::WITHER) != 0
+    let minus = kw & points::minus_bits() != 0
         || (t & ty::CREATURE != 0 && gx_state::mutant::on("damage-dealt-as-counters"));
     if t & ty::CREATURE != 0 && minus {
         let c = u32::from(counter::MINUS_ONE) | points::minus_counters(kw, n).min(0xFFFF) << 8;
@@ -578,6 +578,9 @@ where
             .with_b(src)
             .with_c(n)
             .with_flags(dt));
+        if let Some(e) = points::destroyed_at_once(g, t, ev) {
+            put(e);
+        }
     }
     // Engine point (CR 120.3h): damage to a battle marks damage and leaves its
     // defense counters.
@@ -633,13 +636,16 @@ fn push_damage_extras<G: EmitStore + ?Sized>(
 }
 
 /// The counters damage `n` removes from a permanent of types `t` (CR 306.8,
-/// 310.6). Engine point `battle-damage-removes-one` (wrong): a battle loses one
-/// defense counter whatever the damage. Debug builds only.
+/// 310.6). Engine points `battle-damage-removes-one` and
+/// `planeswalker-damage-removes-one` (wrong, CR 120.3c): a battle loses one
+/// defense counter, or a planeswalker one loyalty counter, whatever the
+/// damage. Debug builds only.
 #[inline(always)]
 fn battle_loss(t: u16, n: u32) -> u32 {
-    if t & BATTLE != 0 && gx_state::mutant::on("battle-damage-removes-one") {
-        n.min(1)
+    let one = if t & BATTLE != 0 {
+        gx_state::mutant::on("battle-damage-removes-one")
     } else {
-        n
-    }
+        gx_state::mutant::on("planeswalker-damage-removes-one")
+    };
+    if one { n.min(1) } else { n }
 }

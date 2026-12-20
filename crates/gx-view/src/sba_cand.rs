@@ -187,11 +187,15 @@ impl Field {
 
 /// Engine point `copy-ceases-only-in-graveyard` (CR 707.10a), cold: wrong, a
 /// copy off the stack and the battlefield ceases only in a graveyard, and stays
-/// in any other zone. Debug builds only.
+/// in any other zone. Engine point `copy-stays-in-graveyard` (CR 704.5e):
+/// wrong, a copy in a graveyard stays there. Debug builds only.
 #[inline(always)]
 fn copy_ceases_in(n: usize, z: u8) -> bool {
-    !gx_state::mutant::on("copy-ceases-only-in-graveyard")
-        || (0..n).any(|i| z == zone::graveyard(i))
+    let yard = || (0..n).any(|i| z == zone::graveyard(i));
+    if gx_state::mutant::on("copy-stays-in-graveyard") && yard() {
+        return false;
+    }
+    !gx_state::mutant::on("copy-ceases-only-in-graveyard") || yard()
 }
 
 /// The object checks other than 704.5j that slot `si` meets now, a bit per

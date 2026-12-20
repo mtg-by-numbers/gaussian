@@ -364,9 +364,7 @@ impl HookPlan {
             | Mutation::Effects(_)
             | Mutation::Mana(_)
             | Mutation::Cr1a(_)
-            | Mutation::Attach(attach::M::RoleKeepsOldest | attach::M::RolePerHostOnly) => {
-                Self::w1(false, false, false)
-            }
+            | Mutation::Attach(attach::M::RolePerHostOnly) => Self::w1(false, false, false),
             Mutation::Cr702a(_) | Mutation::Cr702b(_) => Self::NONE,
             Mutation::Life(_) => Self::w1(false, true, false),
             Mutation::Moves(_) => Self::w1(true, false, true),

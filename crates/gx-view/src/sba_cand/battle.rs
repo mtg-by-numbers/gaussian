@@ -30,7 +30,9 @@ pub(super) fn defense_bit(f: &Facts<'_>, prog: &dyn Program, s: &Slot, e: &ChEnt
     {
         return 0;
     }
-    if is_siege(prog, e) {
+    // Engine point (CR 704.5w): wrong, a battle that is not a Siege waits for
+    // its own triggered abilities as a Siege does (CR 704.5v).
+    if is_siege(prog, e) || gx_state::mutant::on("battle-held-like-siege") {
         1 << obj::SIEGE_DEFENSE
     } else if gx_state::mutant::on("battle-zero-defense-ignored") {
         // Engine point (CR 310.8): wrong, a non-Siege battle at 0 defense stays.
@@ -53,10 +55,12 @@ pub(super) fn protector_bits(f: &Facts<'_>, prog: &dyn Program, s: &Slot, e: &Ch
         None => 1 << obj::PROTECTOR_NONE,
         Some(p) => {
             let ctl = e.controller();
+            // Engine point (CR 704.5y): wrong, any seat may protect a battle
+            // that is not a Siege.
             let legal = if is_siege(prog, e) {
                 p != ctl
             } else {
-                p == ctl
+                p == ctl || gx_state::mutant::on("battle-protected-by-any-seat")
             };
             if legal {
                 0
