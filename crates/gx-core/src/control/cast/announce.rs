@@ -387,7 +387,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             None => Err(StepError::OutOfRange),
         };
     }
-    let words = choice_words(&spell);
+    let words = divide::words(cx.g, prog, &spell, o);
     let (pool, index, count, b) = if f.pc == stage::DIVIDE {
         let i = cx.read(at + CURSOR, 1) as usize;
         let total = divide::total(cx, &spell, seat)?;
@@ -403,9 +403,8 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         } else {
             v | other << 16
         };
-        let next = modes::divided(cx.g, prog, &spell, o, cx.env.has_casting)
-            .next_from(i + 1)
-            .unwrap_or(spell.targets.len().min(8));
+        let next = divide::next(cx.g, (prog, cx.env.has_casting), &spell, o, i + 1)
+            .unwrap_or(divide::end(prog, &spell));
         cx.set(at + CURSOR, 1, next as u64)?;
         (stack_word::CHOICES, w as u8, words, word)
     } else {
@@ -537,14 +536,17 @@ pub(in crate::control) fn share_bounds<G: EmitStore>(
     spell: &Spell<'_>,
     (i, total): (usize, u16),
 ) -> (u16, u16) {
-    let n = spell.targets.len().min(8);
-    let rg = modes::divided(g, prog, spell, o, prog.has_casting());
-    let given: u16 = (0..i)
-        .filter(|&k| rg.has(k))
-        .map(|k| share_of(g, o, k))
-        .sum();
+    // CR 601.2d: the picks of a run word take the shares a spell divides over one.
+    let (given, rem) = divide::run_split(g, prog, spell, o, i).unwrap_or_else(|| {
+        let n = spell.targets.len().min(8);
+        let rg = modes::divided(g, prog, spell, o, prog.has_casting());
+        let given = (0..i).filter(|&k| rg.has(k)).map(|k| share_of(g, o, k));
+        (
+            given.sum(),
+            (i + 1..n).filter(|&k| rg.has(k)).count() as u16,
+        )
+    });
     let left = total.saturating_sub(given);
-    let rem = (i + 1..n).filter(|&k| rg.has(k)).count() as u16;
     if rem == 0 {
         (left, left)
     } else {
