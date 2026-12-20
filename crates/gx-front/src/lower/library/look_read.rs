@@ -298,7 +298,7 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
 /// `v` with every "the X the source was cast with" read as X: the chain is the
 /// source's own enters trigger, whose X the compiler keeps in `ctx.x` and lets
 /// no other body read (CR 107.3m).
-fn cast_x(v: &Value) -> Value {
+pub(crate) fn cast_x(v: &Value) -> Value {
     match v {
         Value::Obj(_) if kind(v) == Some("CastX") && kind(args(v)) == Some("Source") => {
             Value::Obj(vec![("kind".to_owned(), Value::Str("AnnouncedX".into()))])
@@ -426,7 +426,9 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     let (to, tapped) = take.to;
     let mut out = vec![
         ("n", cast_x(n)),
-        ("pick", take.pick.map_or(Value::Null, cast_x)),
+        // Read as X where `GxLookArrange` lowers it, so the census credits the pick.
+        ("pick", take.pick.cloned().unwrap_or(Value::Null)),
+        ("cast_x", Value::Bool(true)),
         ("take", take.count),
         ("reveal", Value::Bool(take.show || head == "Reveal")),
         ("to", s(to)),

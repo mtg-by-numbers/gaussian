@@ -123,7 +123,7 @@ fn picks_only(v: &Value) -> bool {
 }
 
 /// The lane's own operation kind a rewritten pair carries.
-const OP: &str = "ImpulseExile";
+pub(super) const OP: &str = "ImpulseExile";
 
 /// An ability holding a pair, lowered from a copy with the pair rewritten.
 fn ability(a: &Value) -> Answer<Ability> {
@@ -133,7 +133,7 @@ fn ability(a: &Value) -> Answer<Ability> {
         Err(e) => return Some(Err(e)),
     };
     match rewrite(held.as_ref().unwrap_or(a)) {
-        Ok(Some(copy)) => Some(super::m1_thisway::lowered_copy(a, &copy)),
+        Ok(Some(copy)) => Some(super::fold_credit::lowered(a, &copy, super::fold_credit::impulse)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }
@@ -270,11 +270,12 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
             if chose && (wrapped || top.face_down || window.until == "held") {
                 return Err(shape("impulse choose one"));
             }
-            // CR 608.2c: a later reader of the result has no register here.
+            // CR 608.2c: a later reader of the result has no register here, nor
+            // of the permission's own (an id under `0x8000_0000` is one something reads).
             let used = i + 2 + usize::from(chose);
-            if ins[used..]
-                .iter()
-                .any(|x| mentions(x, r) || mentions(x, top.result))
+            let own = args(next).get("result").and_then(Value::uint);
+            if own.is_some_and(|n| n < 0x8000_0000)
+                || ins[used..].iter().any(|x| mentions(x, r) || mentions(x, top.result))
             {
                 return Err(shape("impulse result"));
             }
