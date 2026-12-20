@@ -5,7 +5,7 @@
 # one Swamp that is not snow: the first activation is offered and resolves,
 # the second is not offered that turn.
 scenario a-real-ability-is-limited-each-turn-by-a-count
-cites 602.5
+cites 602.5 602.5b
 source cr-rule 602.5
 seats 2
 format duel
