@@ -403,9 +403,7 @@ fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut set = [0u32; super::super::activate::SLOT_WORDS];
     for p in super::members(field, 0) {
         let enemy = super::unit(cx, p).is_some_and(|w| {
-            w.types & (ty::PLANESWALKER | ty::BATTLE) != 0
-                && w.defending_seat()
-                    .is_some_and(|d| d != seat && live & (1 << d) != 0)
+            w.types & (ty::PLANESWALKER | ty::BATTLE) != 0 && w.attackable_by(seat, live)
         });
         if enemy && let Some(w) = set.get_mut(p / 32) {
             *w |= 1 << (p % 32);
@@ -554,10 +552,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     else {
         return Ok(false);
     };
-    let Some(d) = w
-        .defending_seat()
-        .filter(|&d| d != seat && live & (1 << d) != 0)
-    else {
+    let Some(d) = w.defending_seat().filter(|_| w.attackable_by(seat, live)) else {
         return Ok(false);
     };
     let def = checks::Defending::Permanent {

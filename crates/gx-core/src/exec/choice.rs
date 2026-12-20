@@ -32,7 +32,7 @@ use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
-use gx_state::zone::status;
+use gx_state::zone::{self, status};
 use gx_view::derive::{Buffer, Source, ViewId};
 
 use super::{Exec, ExecError, Regs, Routine, SEAT_LIMIT, derive_err, live};
@@ -47,6 +47,31 @@ pub mod option;
 mod random;
 
 impl Exec<'_> {
+    /// Whether `CHOOSE_MAY` at `pc` guards a `DRAW` from an empty library:
+    /// the first `DRAW` of the next ops, its seat set by a `LOAD` just before.
+    fn guards_empty_draw<G: EmitStore + ?Sized>(
+        &self,
+        g: &mut G,
+        routine: &Routine<'_>,
+        pc: u16,
+    ) -> bool {
+        let op = |k: usize| Instr::decode(*routine.ops.get(usize::from(pc) + k)?).ok();
+        let Some((k, d)) =
+            (1..5).find_map(|k| op(k).filter(|i| i.op == Opcode::Draw).map(|i| (k, i)))
+        else {
+            return false;
+        };
+        let seat = match op(k - 1).filter(|l| l.op == Opcode::Load && l.args[0] == d.args[0]) {
+            Some(l) => Some(u32::from(Self::imm(l.args[1]))),
+            None => self.val(routine, d.args[0], pc, d.op).ok().flatten(),
+        };
+        let r = g.regions();
+        let lib = seat
+            .filter(|&s| (s as usize) < r.n)
+            .map(|s| zone::library(s as usize));
+        lib.is_some_and(|z| zone::segment(r.order, r.zones, r.index, z).is_empty())
+    }
+
     /// Runs `TEST` or `CHOOSE_MAY`.
     pub(super) fn choice_step<G: EmitStore + Source>(
         &mut self,
@@ -93,6 +118,13 @@ impl Exec<'_> {
                     return Ok(());
                 };
                 let seat = Self::seat(g, s, pc, op)?;
+                // Engine point (CR 121.3, 121.3a): wrong, a draw from an empty
+                // library is not offered.
+                if gx_state::mutant::on("empty-draw-not-offered")
+                    && self.guards_empty_draw(g, routine, pc)
+                {
+                    return Ok(());
+                }
                 // CR 122.5, 608.2d, 702.58a: skip posing a `may` choice when
                 // its sole guarded counter move is impossible.
                 if self.skip_impossible_move_counters(g, routine, a, pc) {

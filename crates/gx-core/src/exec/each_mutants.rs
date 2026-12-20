@@ -44,6 +44,12 @@ pub(super) fn lost_creature<D: Buffer + ?Sized>(d: &D, si: usize) -> bool {
             .is_some_and(|e| gx_view::chars::types(&e) & crate::control::combat::ty::CREATURE == 0)
 }
 
+/// Engine point (CR 400.12): wrong, an action on a zone acts on its first
+/// card only.
+pub(super) fn first_card_only() -> bool {
+    gx_state::mutant::on("zone-action-first-card-only")
+}
+
 /// Whether the wrong engine `group-member-rechecks-type` is on.
 pub(super) fn group_recheck() -> bool {
     gx_state::mutant::on("group-member-rechecks-type")

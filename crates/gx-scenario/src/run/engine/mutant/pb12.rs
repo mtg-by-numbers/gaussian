@@ -6,11 +6,9 @@ use super::hooks::Hooks;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::spell::Timing;
-use gx_state::event::{EmitDerived, Event, EventKind, designation, facet};
+use gx_state::event::{EmitDerived, facet};
 use gx_state::store::ObjRef;
-use gx_state::zone;
 use gx_view::ce::part::{Face, Op, Program, layer};
-use gx_view::chars;
 use gx_view::derive::Buffer;
 
 group! {
@@ -24,12 +22,6 @@ group! {
     PrintedLoyaltyZero,
     /// The program answers a printed defense of 0 (CR 310.4a broken).
     PrintedDefenseZero,
-    /// "The player who protects it" compiles to the ability's own controller
-    /// instead of the source battle's protector (CR 310.9e broken).
-    ProtectorAtomReadsController,
-    /// A battle that stops being a battle has its protector rewritten to its
-    /// controller (CR 310.9g broken).
-    ProtectorFollowsCopy,
     /// A Vehicle that becomes a creature serves a 0/0 printed size
     /// (CR 301.7b broken).
     VehicleSizeZero,
@@ -59,16 +51,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-battles-defense-off-the-battlefield-is-printed"],
     ),
     (
-        M::ProtectorAtomReadsController,
-        &["310.9e"],
-        &["the-player-who-protects-it-means-its-protector"],
-    ),
-    (
-        M::ProtectorFollowsCopy,
-        &["310.9g"],
-        &["a-battle-keeps-its-protector-when-it-stops-being-a-battle"],
-    ),
-    (
         M::VehicleSizeZero,
         &["301.7b"],
         &[
@@ -83,8 +65,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::RemovalBeatsGrant, "gx-view::ce"),
     (M::PrintedLoyaltyZero, "gx-view::chars"),
     (M::PrintedDefenseZero, "gx-view::chars"),
-    (M::ProtectorAtomReadsController, "gx-prog::filter"),
-    (M::ProtectorFollowsCopy, "gx-state::store"),
     (M::VehicleSizeZero, "gx-view::chars"),
 ];
 
@@ -115,7 +95,6 @@ impl Hooks for M {
     ) -> Result<(), Refusal> {
         match self {
             M::RemovalBeatsGrant => removal_beats_grant(g),
-            M::ProtectorFollowsCopy => protector_follows_copy(g),
             _ => Ok(()),
         }
     }
@@ -184,47 +163,3 @@ fn removal_beats_grant<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
     }
     Ok(())
 }
-
-/// [`M::ProtectorFollowsCopy`] (CR 310.9g broken): a permanent that carries a
-/// protector designation but is no longer a battle (it became a copy of a
-/// creature, or lost the battle type) is re-designated to its controller, as
-/// though the designation belonged to the type.
-fn protector_follows_copy<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    gx_view::chars::pull(&*g.g, &mut *g.d, &g.prog, &mut *g.walk)
-        .map_err(|e| Refusal::Refused(format!("chars pull failed: {e:?}")))?;
-    let bf = zone::battlefield(g.n());
-    let changes: Vec<(u32, u8)> = {
-        let v = g.d.view();
-        let r = g.g.regions();
-        r.slots
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.zone == bf)
-            .filter_map(|(i, s)| {
-                gx_state::event::emit::protector_of(s.cmdr)?;
-                let e = chars::get(&v, i)?;
-                (chars::types(&e) & gx_prog::subtype_kinds::ty::BATTLE == 0)
-                    .then(|| (i, e.controller()))
-            })
-            .map(|(i, ctl)| {
-                let s = &r.slots[i];
-                (
-                    ObjRef {
-                        slot: i as u16,
-                        incarnation: s.incarnation,
-                    }
-                    .to_u32(),
-                    ctl,
-                )
-            })
-            .collect()
-    };
-    for (obj, ctl) in changes {
-        let ev = Event::new(EventKind::Designate, 0)
-            .with_a(obj)
-            .with_c(u32::from(designation::PROTECTOR) | (u32::from(ctl) + 1) << 8);
-        g.emit(ev)?;
-    }
-    Ok(())
-}
-

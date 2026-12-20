@@ -87,6 +87,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.52a", "616.1"],
         &["dredge-offers-once-per-draw-and-picks-between-two"],
     ),
+    // The draws after a replaced draw of a sequence never happen.
+    (
+        M::OncePerBatch,
+        &["121.6b"],
+        &["a-replaced-draw-finishes-its-draws-before-the-sequence-resumes"],
+    ),
     (
         M::GrantedOutlivesSource,
         &["702.52a", "113.6"],

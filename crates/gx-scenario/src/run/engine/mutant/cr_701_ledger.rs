@@ -71,6 +71,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::SurveilIgnoresTopOrder, &["701.25a"], &["surveil-puts-the-chosen-cards-into-the-graveyard"]),
     (M::EachSeatFromSeatZero, &["701.38a"], &["a-vote-goes-round-in-turn-order"]),
     (M::EachSeatFromSeatZero, &["701.55d"], &["a-villainous-choice-is-faced-in-apnap-order"]),
+    (M::EachSeatFromSeatZero, &["121.2c"], &["several-seats-draw-in-turn-order-from-the-active-seat"]),
     (M::ExertNeverClears, &["701.43a"], &["an-exerted-creature-does-not-untap-next-turn"]),
     (M::CloakHasNoWard, &["701.58a"], &["cloak-puts-the-top-card-face-down-with-ward"]),
     (M::HealRemovesOneMore, &["701.69a"], &["healing-some-damage-removes-only-that-much-marked-damage"]),
