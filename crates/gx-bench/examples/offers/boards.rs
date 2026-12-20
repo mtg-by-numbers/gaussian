@@ -7,6 +7,13 @@
 //!
 //! - every listed cast and activation completes through the frames a player answers (`search`):
 //!   `FAIL` when no answers do, `ERROR` when one is an engine error;
+//! - every listed play, run again under automatic payment (`Options::autopay`, a second world of
+//!   the same board), poses no mana question whose one legal option is a free mana ability, `{T}`
+//!   and no other cost (`ONEOPT`, #6499): the payer takes such a source itself (rule 1 of
+//!   `autopay`, `mechanical_admit`), so asking is the #6454 bug. A lone costly mana ability, a
+//!   convoke action, and the one-option questions of other topics (a target, a permanent, an
+//!   announced number, a "may") are the player's to answer: they are only counted, in one line
+//!   before the summary;
 //! - every path that completes an action is in an order the rules allow (`order.rs`, #6397): a
 //!   listed or unlisted action that only paths in a forbidden order complete is `ILLEGAL`, never
 //!   a pass nor an `UNDER` (the window accepted an order it must refuse);
@@ -29,12 +36,12 @@ use std::collections::BTreeMap;
 
 use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_compile::layout::{self, types};
-use gx_core::control::{Decision, Outcome};
+use gx_core::control::{Decision, Outcome, Topic};
 use gx_core::legal::{class, class_of, operand};
 use gx_state::zone;
 
 use super::hand::Hand;
-use super::{Arena, Verdict, search, search_from};
+use super::{Arena, Verdict, search, search_from, search_ones};
 
 /// The fixed card set the boards are drawn from, by role (Oracle ids; see `corpus.rs`).
 pub struct Corpus {
@@ -116,14 +123,17 @@ pub fn board(seed: u64, c: &Corpus) -> Board {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     /// `FAIL` (listed, no answers complete it), `ERROR` (listed, an answer is an engine error),
-    /// `UNDER` (not listed, some answers complete it once begun) or `ILLEGAL` (listed or not,
-    /// only answers in an order the rules forbid complete it, `order.rs`).
+    /// `UNDER` (not listed, some answers complete it once begun), `ILLEGAL` (listed or not,
+    /// only answers in an order the rules forbid complete it, `order.rs`) or `ONEOPT` (listed; under
+    /// automatic payment its first completing path poses a mana question whose one option is a
+    /// free mana ability, #6499).
     pub kind: &'static str,
     /// The action's card, by Oracle id.
     pub card: &'static str,
     /// The action's class and its face or ability and mode (the slot left out).
     pub what: (u8, u8, u8),
-    /// The engine's error text, for `ERROR`; the forbidden step, for `ILLEGAL`.
+    /// The engine's error text, for `ERROR`; the forbidden step, for `ILLEGAL`; the decision's
+    /// kind and topic, for `ONEOPT` (`Choose/Mana`, then `first` when no mana question came before it on the path, else `later`).
     pub error: String,
 }
 
@@ -143,6 +153,9 @@ pub struct Boards {
     pub unlisted_over: u64,
     /// Activated abilities neither list has, tried the same way (#6350).
     pub activations: u64,
+    /// Decisions posed with one option under automatic payment that are not `ONEOPT` findings
+    /// (topics other than `Mana`), by kind and topic: context only.
+    pub context: BTreeMap<String, u64>,
     /// Every finding, with its seed.
     pub found: Vec<(u64, Finding)>,
 }
@@ -175,7 +188,11 @@ pub fn check(
     budget: u32,
     b: &mut Boards,
 ) -> Option<Vec<Finding>> {
-    let [(mut live, d), (mut work, _), (mut aux, _)] = start(pool, zones, life)?;
+    let mut three = start(pool, zones, life, false, 3)?.into_iter();
+    let ((mut live, d), (mut work, _), (mut aux, _)) =
+        (three.next()?, three.next()?, three.next()?);
+    let mut two = start(pool, zones, life, true, 2)?.into_iter();
+    let (mut auto, mut auto_work) = (two.next()?, two.next()?.0);
     let ids = distinct(zones);
     // The action's card and (class, face or ability, mode), the slot left out.
     let what = |h: &Hand, c: u32| -> Option<(&'static str, (u8, u8, u8))> {
@@ -204,7 +221,8 @@ pub fn check(
             eprintln!("listed {c:#010x}:");
         }
         let mut left = budget;
-        let (kind, error) = match search(&live, &mut work, &d, &mut vec![i as u16], &mut left) {
+        let v = search(&live, &mut work, &d, &mut vec![i as u16], &mut left);
+        let (kind, error) = match v {
             Verdict::Completed => continue,
             Verdict::OverLimit => {
                 b.listed_over += 1;
@@ -221,6 +239,14 @@ pub fn check(
             error,
         });
     }
+    if auto.0.list(&auto.1) == plain {
+        let ctx = (&mut auto.0, &mut auto_work, &auto.1);
+        let acts = plain
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &c)| Some((i, what(&live, c)?)));
+        auto_ones(ctx, acts, budget, (b, &mut out));
+    }
     for (c, illegal) in unlisted((&mut live, &mut work, &mut aux), &d, &plain, budget, b) {
         if let Some((card, what)) = what(&live, c) {
             out.push(Finding {
@@ -236,6 +262,36 @@ pub fn check(
         }
     }
     Some(out)
+}
+
+/// Each listed play `acts` (its index in the list, its card and what) again in `auto`, a game
+/// with automatic payment, `work` a copy (#6499): a mana question it poses whose one option is a
+/// free mana ability (`Arena::free_mana`) is a `ONEOPT` finding (the payer takes such a source
+/// itself, #6454); a lone costly one and the other topics are the player's to answer and are
+/// counted in `b.context` only.
+pub fn auto_ones<A: Arena>(
+    (auto, work, d): (&mut A, &mut A, &Decision),
+    acts: impl Iterator<Item = (usize, (&'static str, (u8, u8, u8)))>,
+    budget: u32,
+    (b, out): (&mut Boards, &mut Vec<Finding>),
+) {
+    for (i, (card, what)) in acts {
+        let mut left = budget;
+        for (k, t, first, free) in search_ones(auto, work, d, &mut vec![i as u16], &mut left).1 {
+            if t == Topic::Mana && free {
+                let error = format!("{k:?}/{t:?} {}", if first { "first" } else { "later" });
+                out.push(Finding {
+                    kind: "ONEOPT",
+                    card,
+                    what,
+                    error,
+                });
+            } else {
+                let costly = if t == Topic::Mana { " costly" } else { "" };
+                *b.context.entry(format!("{k:?}/{t:?}{costly}")).or_default() += 1;
+            }
+        }
+    }
 }
 
 /// An unlisted activation is searched with the budget over this. One the seat cannot pay spends
@@ -334,7 +390,13 @@ pub fn minimize(pool: &Pool, seed: u64, c: &Corpus, f: &Finding, budget: u32) ->
 }
 
 /// Three copies of the board's game at its main-phase decision; `None` when it does not link.
-fn start(pool: &Pool, zones: &[Vec<&'static str>; 3], life: u32) -> Option<[(Hand, Decision); 3]> {
+fn start(
+    pool: &Pool,
+    zones: &[Vec<&'static str>; 3],
+    life: u32,
+    autopay: bool,
+    n: usize,
+) -> Option<Vec<(Hand, Decision)>> {
     let ids = distinct(zones);
     let list = List {
         main: ids.iter().map(|&c| (c.to_owned(), 1)).collect(),
@@ -347,9 +409,9 @@ fn start(pool: &Pool, zones: &[Vec<&'static str>; 3], life: u32) -> Option<[(Han
         let put: Vec<(u16, u8)> = (0..3)
             .flat_map(|k| zones[k].iter().map(move |&c| (id(c), at[k])))
             .collect();
-        Hand::main(Box::new(l.book), id(BASIC), &put, life)
+        Hand::main_with(Box::new(l.book), id(BASIC), &put, life, autopay)
     };
-    Some([one()?, one()?, one()?])
+    (0..n).map(|_| one()).collect()
 }
 
 /// A board as text: its life total and each zone's Oracle ids.
@@ -483,12 +545,19 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
             match (f.kind, f.error.is_empty()) {
                 (_, true) => String::new(),
                 ("ILLEGAL", _) => format!(" order={}", f.error),
+                ("ONEOPT", _) => format!(" decision={}", f.error),
                 _ => format!(" error={}", f.error),
             }
         );
     }
+    let n = |k| b.found.iter().filter(|(_, f)| f.kind == k).count();
+    let ctx: Vec<String> = b.context.iter().map(|(k, v)| format!("{k}={v}")).collect();
     println!(
-        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} activations={} over_limit={} findings={}",
+        "offers --boards: one option under automatic payment, not findings: {}",
+        ctx.join(" ")
+    );
+    println!(
+        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} activations={} over_limit={} findings={} fail={} error={} under={} illegal={} oneopt={} oneopt_first={}",
         b.played,
         b.skipped,
         b.listed,
@@ -496,6 +565,15 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
         b.unlisted,
         b.activations,
         b.unlisted_over,
-        b.found.len()
+        b.found.len(),
+        n("FAIL"),
+        n("ERROR"),
+        n("UNDER"),
+        n("ILLEGAL"),
+        n("ONEOPT"),
+        b.found
+            .iter()
+            .filter(|(_, f)| f.kind == "ONEOPT" && f.error.ends_with("first"))
+            .count()
     );
 }

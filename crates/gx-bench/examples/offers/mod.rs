@@ -25,7 +25,7 @@ use std::collections::BTreeSet;
 
 use gx_bench::transition::n4::RealWorld;
 use gx_core::control::game::Options;
-use gx_core::control::{Decision, DecisionKind, Outcome};
+use gx_core::control::{Decision, DecisionKind, Outcome, Topic};
 use gx_core::legal::{class, class_of, operand};
 use gx_state::zone;
 
@@ -52,6 +52,12 @@ pub trait Arena {
     /// #6350); none for a game that cannot say.
     fn activations(&mut self, _: &Decision) -> Vec<u32> {
         vec![]
+    }
+    /// Whether `code`, a mana ability to activate, is one the automatic payer's rule takes
+    /// itself: `{T}` and no other cost (`autopay::mechanical_admit`, rule 1; #6499). `false`
+    /// for a game that cannot say.
+    fn free_mana(&self, _: u32) -> bool {
+        false
     }
     /// Whether the two stores are equal.
     fn same(&self, other: &Self) -> bool;
@@ -157,6 +163,41 @@ pub fn search<A: Arena>(
     search_from(live, live, work, d0, path, left)
 }
 
+/// A decision's kind and topic, and whether it was the path's first mana question (no `Mana`
+/// decision before it) and whether its one entry is a free mana ability (`Arena::free_mana`):
+/// what a one-option question was about.
+pub type One = (DecisionKind, Topic, bool, bool);
+
+/// The decisions along the path being walked that pose one option (`open`), and those along
+/// the first path that completed (`first`).
+#[derive(Default)]
+struct Ones {
+    open: Vec<One>,
+    /// The topic of each decision above the one being walked.
+    topics: Vec<Topic>,
+    first: Option<Vec<One>>,
+}
+
+/// [`search`], and with it the decisions the first completing path poses with exactly one
+/// legal option (#6499; not `ABANDON` alone, a dead end), each kind and topic once. Run on a
+/// game with automatic payment, a `Mana` one among them is a question the engine should have
+/// answered itself (#6454); the other topics are the player's to answer.
+pub fn search_ones<A: Arena>(
+    live: &A,
+    work: &mut A,
+    d0: &Decision,
+    path: &mut Vec<u16>,
+    left: &mut u32,
+) -> (Verdict, Vec<One>) {
+    let mut codes = vec![u32::MAX; path.len()];
+    let mut ones = Ones::default();
+    let v = walk((live, live, work), d0, (path, &mut codes, &mut ones), left);
+    let mut found = ones.first.unwrap_or_default();
+    found.sort_by_key(|&(k, t, f, p)| (k as u8, t as u8, f, p));
+    found.dedup();
+    (v, found)
+}
+
 /// Whether `--trace` prints each node `search_from` visits.
 pub static TRACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -174,14 +215,19 @@ pub fn search_from<A: Arena>(
 ) -> Verdict {
     // The caller's answers are priority answers, whose codes the order check never reads.
     let mut codes = vec![u32::MAX; path.len()];
-    walk((base, start, work), d0, (path, &mut codes), left)
+    walk(
+        (base, start, work),
+        d0,
+        (path, &mut codes, &mut Ones::default()),
+        left,
+    )
 }
 
 /// [`search_from`], with `codes` the code of each answer of `path`.
 fn walk<A: Arena>(
     (base, start, work): (&A, &A, &mut A),
     d0: &Decision,
-    (path, codes): (&mut Vec<u16>, &mut Vec<u32>),
+    (path, codes, ones): (&mut Vec<u16>, &mut Vec<u32>, &mut Ones),
     left: &mut u32,
 ) -> Verdict {
     if *left == 0 {
@@ -224,10 +270,24 @@ fn walk<A: Arena>(
         .collect();
     order.sort_by_key(|&i| class_of(listed[usize::from(i)]) != class::DONE);
     let (mut over, mut err, mut ill) = (false, None, None);
+    let one = listed.len() == 1 && !abandon(listed[0]);
     for i in order {
         path.push(i);
         codes.push(listed[usize::from(i)]);
-        let v = walk((base, start, work), d0, (path, codes), left);
+        if one {
+            let first = !ones.topics.contains(&Topic::Mana);
+            ones.open
+                .push((d.kind, d.topic, first, work.free_mana(listed[0])));
+        }
+        ones.topics.push(d.topic);
+        let v = walk((base, start, work), d0, (path, codes, ones), left);
+        if v == Verdict::Completed && ones.first.is_none() {
+            ones.first = Some(ones.open.clone());
+        }
+        ones.topics.pop();
+        if one {
+            ones.open.pop();
+        }
         path.pop();
         codes.pop();
         match v {
@@ -478,6 +538,7 @@ pub fn run_hand_under(budget: u32, which: &str, r: &mut Report) {
         "filter" => hand::Hand::filter(),
         "sac" => hand::Hand::sac(),
         "act" => hand::Hand::act(),
+        "wright" => hand::Hand::wright(false),
         "tap" => hand::Hand::under(),
         w => hand::Hand::real(w).expect("the card-data release and a known position"),
     };
