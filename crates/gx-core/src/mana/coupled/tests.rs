@@ -363,3 +363,63 @@ fn a_rider_unit_pays_a_coupled_cost() {
     assert!(super::super::pays(&s, &pips(1, 1).wide(), 0));
     assert!(pays_cost(rider, 0) && !pays_cost(mana::key(3, C, mana::GENERIC), 0));
 }
+
+/// #6454: every multi-unit alternative kind pays a coupled source's `{1}`
+/// with one unit and keeps the rest (CR 106.1, 106.4, 605.3a): three `{C}`
+/// of a fixed key keep two, three of one colour chosen keep two of that
+/// colour, and one flexible unit keeps none. The `{1}, {T}: add {U}{R}` source
+/// then pays `{U}{R}` and as many generic as were kept, never one more.
+#[test]
+fn every_multi_alternative_kind_keeps_its_rest_paying_a_coupled_cost() {
+    const R: u8 = 3;
+    let colours = 0x1f;
+    let kinds: [(u16, u8, u8, u8); 3] = [
+        (key(C), 3, 0, 2),
+        (key(0), 3, colours | super::super::multi::ONE_TYPE, 2),
+        (key(0), 1, colours, 0),
+    ];
+    for (k, amt, mask, kept) in kinds {
+        let mut s = Supply::of([0; mana::CELLS]);
+        assert!(s.multi.push_with(&[k], &[amt], &[mask]));
+        let ur = [mana::word(key(U), 1), mana::word(key(R), 1)];
+        assert!(s.coupled.push_words(pips(0, 1), ur));
+        let mut cost = pips(1, kept);
+        cost[usize::from(R)] = 1;
+        assert!(
+            super::super::pays(&s, &cost.wide(), 0),
+            "{mask:#x} keeps {kept}"
+        );
+        cost[GENERIC] += 1;
+        assert!(
+            !super::super::pays(&s, &cost.wide(), 0),
+            "{mask:#x} keeps only {kept}"
+        );
+    }
+}
+
+/// #6454: the units a colour choice keeps once one of them paid a generic
+/// pip are still one colour (CR 106.1): three of any one colour, one into
+/// `{1}, {T}: add {U}{R}`, pay `{U}{R}{G}{G}` but not `{U}{R}{W}{G}`; once
+/// one paid a `{U}` pip they are blue.
+#[test]
+fn a_colour_choice_keeps_one_colour_for_its_rest() {
+    const R: u8 = 3;
+    const G: u8 = 4;
+    let one = 0x1f | super::super::multi::ONE_TYPE;
+    let mut s = Supply::of([0; mana::CELLS]);
+    assert!(s.multi.push_with(&[key(0)], &[3], &[one]));
+    let ur = [mana::word(key(U), 1), mana::word(key(R), 1)];
+    assert!(s.coupled.push_words(pips(0, 1), ur));
+    let mut same = pips(1, 0);
+    (same[usize::from(R)], same[usize::from(G)]) = (1, 2);
+    assert!(super::super::pays(&s, &same.wide(), 0));
+    let mut mixed = pips(1, 0);
+    (mixed[0], mixed[usize::from(R)], mixed[usize::from(G)]) = (1, 1, 1);
+    assert!(!super::super::pays(&s, &mixed.wide(), 0));
+    // A `{U}` cost: one blue pays it, the two left are blue too.
+    let mut b = Supply::of([0; mana::CELLS]);
+    assert!(b.multi.push_with(&[key(0)], &[3], &[one]));
+    assert!(b.coupled.push(pips(1, 0), mana::word(key(C), 3)));
+    assert!(super::super::pays(&b, &pips(2, 3).wide(), 0));
+    assert!(!super::super::pays(&b, &pips(3, 2).wide(), 0));
+}

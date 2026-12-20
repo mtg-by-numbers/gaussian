@@ -17,7 +17,8 @@
 //! 3. Else the lowest-slot plain mechanical source whose mana, floated, makes
 //!    that true for some filter within [`DEPTH`] floats: the filter's payers
 //!    are floated before the filter, never after it, so the activation's own
-//!    payment spends exactly them.
+//!    payment spends exactly them. A source whose mana the payment does not
+//!    admit is one only for a filter whose cost admits it (CR 106.6, 605.1a).
 //!
 //! A source with one ability for each colour is a filter for each, and the rule
 //! meets the colour the total lacks last. So a filter whose first try fails is asked
@@ -65,6 +66,10 @@ struct Probe<'a> {
     bar: &'a Bar,
     plains: [At; CANDS],
     n_plains: usize,
+    /// Plain sources whose mana the payment does not admit: each may pay a
+    /// filter's cost (CR 106.6, 605.1a), past [`CANDS`] left out.
+    costs: [At; CANDS],
+    n_costs: usize,
     /// No mana ability the walk met shares a resource with another source
     /// ([`independent`]).
     apart: bool,
@@ -116,6 +121,8 @@ pub(crate) fn try_first_filter_with<
         bar: &bar,
         plains: [(0, 0); CANDS],
         n_plains: 0,
+        costs: [(0, 0); CANDS],
+        n_costs: 0,
         apart: !super::potential::manatrig::in_play(cx)?,
     };
     let mut filters = [(0u16, 0u8, 0u8); CANDS];
@@ -207,6 +214,12 @@ fn record_cand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(false);
         };
         (*x, p.n_plains) = ((slot, i), p.n_plains + 1);
+    } else if !pure
+        && pure_ops_admit(ab, u128::MAX) != 0
+        && plain(cx, p.seat, slot, ab)?
+        && let Some(x) = p.costs.get_mut(p.n_costs)
+    {
+        (*x, p.n_costs) = ((slot, i), p.n_costs + 1);
     }
     Ok(true)
 }
@@ -394,14 +407,19 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if n >= DEPTH || kept.no == Some(true) {
         return Ok(None);
     }
-    for k in 0..p.n_plains {
-        let Some(&x) = p.plains.get(k) else { break };
+    let plains = p.plains.iter().take(p.n_plains).map(|&x| (x, true));
+    let costs = p.costs.iter().take(p.n_costs).map(|&x| (x, false));
+    for (x, admitted) in plains.chain(costs) {
         if floated.iter().take(n).any(|&(s, _)| s == x.0) || x.0 == slot {
             continue;
         }
         let Some(xab) = ability_of(cx.g, &*cx.d, prog, x.0, x.1) else {
             continue;
         };
+        // Mana the payment does not admit is floated only into this cost.
+        if !admitted && pure_ops_admit(&xab, state.1) == 0 {
+            continue;
+        }
         let mut next = pool;
         let src = (chosen_ty(cx, x.0), mana::slot_is_snow(&*cx.d, x.0));
         merge_all(cx, &mut next, &xab, p.seat, Some(x.0), src);
@@ -627,6 +645,8 @@ pub(super) fn spare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         bar: &bar,
         plains: [(0, 0); CANDS],
         n_plains: 0,
+        costs: [(0, 0); CANDS],
+        n_costs: 0,
         apart: false,
     };
     let cap = if coupled::shaped(ab) {

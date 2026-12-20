@@ -112,6 +112,47 @@ fn any_number_of_targets_divide_a_total_read_at_cast() {
     }
 }
 
+/// CR 601.2c, 601.2d, 115.1d: the same word naming objects ("among any number of target
+/// creatures") is one optional place and a run word with no X bound (#4344): the damage is
+/// dealt to the run word's picks, each with the share at the place, and the divided form
+/// keeps the total read at cast. An activated ability's such word keeps the seven places.
+#[test]
+fn an_object_word_divides_a_total_read_at_cast_over_a_run_word() {
+    let object = r#"{"Object":{"kind":"Permanent","zones":["Battlefield"]}}"#;
+    let src = |kind: &str, extra: &str| {
+        format!(
+            r#"{{"kind":"{kind}","args":{{{extra}"announcement":{{"modes":null,"targets":[{{"chooser":null,"constraints":[],"count":"AnyNumber","distribute":{GREATEST_POWER},"filter":{{"kind":"Any"}},"kind":{object},"players":null,"slot":0}}]}},"body":{{"instructions":[{DAMAGE}]}}}}}}"#
+        )
+    };
+    let b = lowered(&parse(src("Spell", "").as_bytes()).expect("parses"));
+    assert_eq!(b.targets.len(), 1);
+    assert!(matches!(b.targets[0].kind, TargetKind::UpTo(_, 0)));
+    assert_eq!(
+        (b.counts.len(), b.counts[0].places, b.counts[0].min_x, b.counts[0].max_x),
+        (1, 1, false, false)
+    );
+    assert_eq!(
+        b.effects,
+        [Effect::Damage {
+            to: Recipient::Objects(ObjSet::RunWord),
+            amount: Num::Share(0),
+        }]
+    );
+    assert!(matches!(
+        b.divided,
+        Some(TargetForm::Divided {
+            total: Num::Expr(_),
+            ..
+        })
+    ));
+    let act = r#""origin":"Ordinary","cost":{"parts":["TapSymbol"]},"limits":{"activators":null,"condition":null,"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false},"#;
+    let a = parse(src("Activated", act).as_bytes()).expect("parses");
+    let Ok(Ability::Activated { body: b, .. }) = ability::ability(&a) else {
+        panic!("not an activated ability");
+    };
+    assert_eq!((b.targets.len(), b.counts.len()), (7, 0));
+}
+
 /// A count that is not the divided number keeps the refusal.
 #[test]
 fn a_count_that_is_not_the_total_refuses() {

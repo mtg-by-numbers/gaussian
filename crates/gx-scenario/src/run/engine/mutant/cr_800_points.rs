@@ -35,7 +35,7 @@ group! {
     /// turn, not where its own turn would begin (CR 800.4m).
     LeaverRecordsEndAtNextTurn,
     /// The starting seat of a multiplayer game skips its first draw
-    /// (CR 800.7).
+    /// (CR 103.8c, 800.7).
     StartingSeatSkipsDraw,
     /// An attacking seat's creatures all attack one opponent, the next seat
     /// (CR 802.1, 802.2, 806.2b, 903.2).
@@ -78,7 +78,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DamageToLeaver, &["800.4e"]),
     (M::ChoiceStaysWithLeaver, &["800.4h"]),
     (M::ActiveLeaveEndsTurn, &["800.4j"]),
-    (M::StartingSeatSkipsDraw, &["800.7"]),
+    (M::StartingSeatSkipsDraw, &["800.7", "103.8c"]),
     (M::AttackSingleDefender, &["802.1", "802.2", "806.2", "806.2b", "903.2"]),
     (M::AttackNeighboursOnly, &["806.2a"]),
     (M::AttackShifted, &["802.2a", "802.4a", "802.4b"]),

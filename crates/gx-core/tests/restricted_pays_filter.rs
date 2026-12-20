@@ -9,7 +9,10 @@
 //! spells or abilities of artifacts and an artifact of `{2}, {T}`, sacrifice
 //! it: add `{U}{R}`, pay `{U}{R}`. Board E: the same artifact and a permanent of
 //! `{T}: add {U}` for artifact spells or `{T}: add {U}{U}` for abilities of
-//! artifacts, pay `{U}{R}`. Every run is armed: zero allocations.
+//! artifacts, pay `{U}{R}`. Board F (#6454): a permanent of three mana of any
+//! one colour and `{1}, {T}: add {U}{R}` pay `{2}{U}{R}`; board G: a permanent
+//! of two mana of any one colour for artifacts and an artifact of `{1}, {T}: add
+//! {U}{R}` pay `{U}{R}`. Every run is armed: zero allocations.
 
 gx_alloc::install!();
 
@@ -56,6 +59,13 @@ const KILN: u16 = 10;
 /// `{T}: add {U}`, spent only on artifact spells; `{T}: add {U}{U}`, spent only
 /// on abilities of artifacts.
 const OPERATOR: u16 = 11;
+/// `{T}`: add three mana of any one colour (one ability a colour).
+const LOTUS: u16 = 12;
+/// `{T}`: add two mana of any one colour, spent only on artifact spells or
+/// abilities of artifacts (one ability a colour).
+const ENGINEER: u16 = 13;
+/// An artifact: `{1}, {T}`: add `{U}{R}`.
+const SIGNET_ART: u16 = 14;
 
 const SPELL_CREATURE: u8 = 2 << 3;
 const ABILITIES: u8 = 1;
@@ -70,6 +80,17 @@ const U: u32 = unit(0, 1);
 const R: u32 = unit(0, 3);
 const G: u32 = unit(0, 4);
 const COLOURS: [[u32; 1]; 5] = [[unit(0, 0)], [U], [unit(0, 2)], [R], [G]];
+const fn units(class: u8, n: u8) -> [[u32; 1]; 5] {
+    let mut out = [[0; 1]; 5];
+    let mut t = 0;
+    while t < 5 {
+        out[t as usize] = [mana::word(mana::key(class, t, mana::GENERIC), n)];
+        t += 1;
+    }
+    out
+}
+const THREES: [[u32; 1]; 5] = units(0, 3);
+const ART_PAIRS: [[u32; 1]; 5] = units(ON_ARTIFACTS, 2);
 const KC: [u32; 1] = [C];
 const KRESTRICTED_U: [u32; 1] = [unit(SPELL_CREATURE, 1)];
 const KGU: [u32; 2] = [G, U];
@@ -125,6 +146,9 @@ impl Book {
                 (KILN, 0) => (true, TWO, &self.two, &KUR, &SAC_SELF),
                 (OPERATOR, 0) => (true, [0; 8], &self.add, &KOP_SPELL, &[]),
                 (OPERATOR, 1) => (true, [0; 8], &self.add, &KOP_PAIR, &[]),
+                (LOTUS, 0..=4) => (true, [0; 8], &self.add, &THREES[usize::from(i)], &[]),
+                (ENGINEER, 0..=4) => (true, [0; 8], &self.add, &ART_PAIRS[usize::from(i)], &[]),
+                (SIGNET_ART, 0) => (true, ONE, &self.two, &KUR, &[]),
                 _ => return None,
             };
         Some(Ability {
@@ -150,7 +174,7 @@ impl Program for Book {
         let types = match card {
             HAVEN => gx_compile::layout::types::LAND,
             SPELL => gx_compile::layout::types::CREATURE,
-            KILN => gx_compile::layout::types::ARTIFACT,
+            KILN | SIGNET_ART => gx_compile::layout::types::ARTIFACT,
             _ => 0,
         };
         Face { types, ..Face::default() }
@@ -178,8 +202,11 @@ impl Program for Book {
         self.ability_of(card, i)
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        [HAVEN, SIGNET, PRISM, ADVISOR, SCRIBE, LAKE, LIZARD, WRIGHT, KILN, OPERATOR]
-            .into_iter()
+        [
+            HAVEN, SIGNET, PRISM, ADVISOR, SCRIBE, LAKE, LIZARD, WRIGHT, KILN, OPERATOR, LOTUS,
+            ENGINEER, SIGNET_ART,
+        ]
+        .into_iter()
             .flat_map(|c| (0..5).map(move |i| (c, i)))
             .filter_map(|(c, i)| self.ability_of(c, i))
             .find(|a| a.effect.routine == r)
@@ -384,19 +411,29 @@ fn mana_for_spells_only_pays_no_mana_abilitys_cost() {
 /// Board D, the seed 1440 shape (#6402): the permanent's restricted `{C}{C}`
 /// pays the artifact's `{2}` (a mana ability of an artifact is an ability of an
 /// artifact, CR 106.6, 605.1a), and the artifact's `{U}{R}` pays the spell, by
-/// hand in the window as the listing counts it.
-/// The automatic payment floats no unit the cast itself cannot spend, so it
-/// asks; the window is answered by hand.
+/// hand in the window as the listing counts it, and by automatic payment: it
+/// floats the pair the cast itself cannot spend into the artifact's cost and
+/// asks nothing, for the window would offer only that pair (#6454).
 #[test]
 fn mana_for_artifact_abilities_pays_an_artifacts_mana_ability_to_the_end() {
-    let mut w = World::new(cost_of(0, 1, 1, 0), false, &[WRIGHT, KILN]);
-    let armed = gx_alloc::check::arm();
-    let (d, at) = w.offered(None).expect("offered");
-    let o = w.apply(&d, at);
-    let next = decision(w.by_hand(o, d.seat, &[(0, 0), (1, 0)]));
-    assert_eq!(armed.disarm(), 0);
-    assert_eq!((next.kind, next.seat), (DecisionKind::Priority, d.seat));
-    assert!(w.tapped(src(d.seat, 0)));
+    pays(cost_of(0, 1, 1, 0), &[WRIGHT, KILN], None, &[(0, 0), (1, 0)], &[0]);
+}
+
+/// Board F (#6454): three of one colour, one unit into the `{1}`, and the two
+/// left pay the `{2}` (CR 106.1, 106.4, 605.3a): listed, and paid both ways.
+#[test]
+fn the_rest_of_a_colour_choice_pays_after_one_unit_pays_a_filter() {
+    pays(cost_of(0, 1, 1, 2), &[LOTUS, LAKE], None, &[(0, 4), (1, 0)], &[0, 1]);
+    assert!(!is_offered(cost_of(0, 1, 1, 3), &[LOTUS, LAKE], None));
+}
+
+/// Board G (#6454): two of one colour for artifacts pay the artifact's `{1}`
+/// (CR 106.6, 605.1a); the unit left stays in the pool, which the spell may not
+/// spend. Automatic payment floats the pair into that cost and asks nothing.
+#[test]
+fn a_colour_choice_for_artifacts_pays_an_artifacts_mana_ability() {
+    pays(cost_of(0, 1, 1, 0), &[ENGINEER, SIGNET_ART], None, &[(0, 0), (1, 0)], &[0, 1]);
+    assert!(!is_offered(cost_of(0, 1, 1, 1), &[ENGINEER, SIGNET_ART], None));
 }
 
 /// Board E, the seed 7570 shape (#6402): the one `{T}` of a source of two
@@ -415,3 +452,4 @@ fn both_units_of_a_restricted_pair_pay_an_artifacts_mana_ability() {
     assert_eq!((next.kind, next.seat), (DecisionKind::Priority, d.seat));
     assert!(w.tapped(src(d.seat, 0)));
 }
+

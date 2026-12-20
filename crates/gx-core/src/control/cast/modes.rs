@@ -490,6 +490,26 @@ pub(super) fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     super::splice::Ops(cx).targets_legal(o, spell, (by, colours))
 }
 
+/// The stage after the targets (CR 601.2d): the shares when the spell divides and has a
+/// chosen target (at a place, or a pick of the run word it divides over), else the check.
+fn after_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+) -> Result<Flow, StepError> {
+    let prog = cx.env.derive.prog;
+    if spell.divide > 0
+        && let Some(first) = super::divide::next(cx.g, (prog, cx.env.has_casting), spell, o, 0)
+    {
+        cx.set(f.at as usize + CURSOR, 1, first as u64)?;
+        cx.set_pc(f.at, stage::DIVIDE)?;
+    } else {
+        cx.set_pc(f.at, stage::CHECK)?;
+    }
+    Ok(Flow::Continue)
+}
+
 /// Stage 2 of the `Cast` frame (CR 601.2c): the next target of the chosen
 /// modes from the cursor on, skipping the targets of the modes not chosen
 /// (700.2c), else 601.2d when the spell divides, else 601.2e.
@@ -528,23 +548,13 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             return Ok(ask(seat));
         }
         super::run::fits(cx, (o, spell, false), r, i)?;
-        cx.set_pc(f.at, stage::CHECK)?;
-        return Ok(Flow::Continue);
+        return after_targets(cx, f, o, spell);
     }
     let Some(next) = rg
         .next_from(i)
         .or_else(|| super::splice::next_target(cx.g, prog, o, main, i))
     else {
-        // 601.2d follows the targets when the spell divides and has chosen targets.
-        if spell.divide > 0
-            && let Some(first) = divided(cx.g, prog, spell, o, cx.env.has_casting).next_from(0)
-        {
-            cx.set(at + CURSOR, 1, first as u64)?;
-            cx.set_pc(f.at, stage::DIVIDE)?;
-        } else {
-            cx.set_pc(f.at, stage::CHECK)?;
-        }
-        return Ok(Flow::Continue);
+        return after_targets(cx, f, o, spell);
     };
     if next != i {
         cx.set(at + CURSOR, 1, next as u64)?;

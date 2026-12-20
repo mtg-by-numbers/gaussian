@@ -19,7 +19,7 @@
 //! Exact within its limits, which only ever refuse: a yield pays the cost being paid and never
 //! another such ability's cost, a unit restricted to anything but the abilities its source meets
 //! pays no such cost (a source of several alternatives pays it from one alternative, whose other
-//! units stay unless they are a colour choice), and a search past [`BUDGET`] steps answers false. Fixed arrays, no
+//! units stay, a colour choice's as one colour), and a search past [`BUDGET`] steps answers false. Fixed arrays, no
 //! allocation (D2).
 
 use gx_prog::spell::{GENERIC, Pips};

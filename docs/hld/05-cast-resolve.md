@@ -552,8 +552,9 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   restricted to a use the paid-for ability does not meet pays no such cost,
   while one for the abilities of its card types or subtypes does, in the search
   and in the window alike, and a rider unit always does; a source of several
-  alternatives pays it from one alternative, whose other units stay in the pool
-  unless they are a colour choice; 512 search steps), so no listed cast is
+  alternatives pays it from one alternative, whose other units stay in the pool,
+  those of a colour choice as the colour the paid pip names, or still one colour
+  to choose; 512 search steps), so no listed cast is
   unpayable. `Supply::units` adds each entry's net gain, an
   upper bound. A hybrid symbol in such a cost compiles to the ability once per
   half; the entry holds the second half beside the first (`Coupled::half`) and
@@ -707,7 +708,10 @@ re-walk for life, `pays_for_life`, leaves them out too),
 discarding or exiling cards from your hand (`leg::DISCARD`,
 `spell_legs::EXILE_FROM_HAND`; every candidate card but one, which stands for
 the spell cast from the hand, CR 601.2a, #6242), removing counters from itself (`leg::REMOVE_COUNTERS_SELF`), once-per-turn/ever
-limits, an "activate only if" restriction, or a fixed `leg::LIFE` payment within
+limits, an "activate only if" restriction (read with a spell cast from the
+graveyard already on the stack: a walk that read one, `Met::cond`, is walked
+again with the card put there under an undo mark, `Listing::hold`, CR 601.2a,
+602.5b, #6479), or a fixed `leg::LIFE` payment within
 the seat's life (`potential.rs`, `free`), or a mana-cost conversion (`mana::coupled`).
 Variable life and other chosen-object costs (a random or whole-hand discard,
 battlefield exile) stay out of the potential. So a
@@ -1126,7 +1130,10 @@ answering the window with those abilities in slot order, less the
   filter itself when the pool pays its cost and the pool the payment leaves, its
   yield and every other source pay the locked total, else the lowest-slot plain
   mechanical source whose mana, floated, leads to that within two units of the
-  filter's cost. The filter's payers are floated before it, so its own
+  filter's cost; a source whose mana the payment itself does not admit is
+  floated only into a filter whose cost admits it (CR 106.6, 605.1a), so a pair
+  for abilities of artifacts pays an artifact's filter with no one-option
+  question. The filter's payers are floated before it, so its own
   payment (the pool, which pays by the same matching) spends exactly them. A
   restricted unit in the pool, a cost past two units or sixteen candidates, or a
   surplus whose spent unit the matching picks wrongly for the rest gives no
@@ -1714,6 +1721,23 @@ other objects; neither names the word. A shuffle into libraries keeps the spread
 compile step shuffles a word's set once only when every pick is the controller's own card (CR
 701.24a). Engine point `run-word-reads-eight-picks` (`exec::run_word`) reads only the first eight
 picks.
+
+Divided amounts (#4344 design B, slice 5): `lanes::m1_t5` lowers a spell's object word with an
+amount read as it is cast ("divided as you choose among any number of target creatures", the
+amount the greatest power among its caster's creatures) to one place and an open run word, its
+damage on `ObjSet::RunWord` with the place's `Value::Share`; an activated ability's word and a
+word that may name a player keep the seven places. The run is sized as an "any number" run and
+also at most the amount, read once as it is sized, since each target takes at least 1
+(`cast::divide::run_cap`, CR 601.2d). After the picks, the share stage asks each chosen pick its
+share in entry order (`divide::next`, `run_split`, the bounds `share_bounds` gives a place), and
+share `e` is the share of targets-run entry `e`: the choice run holds a share per entry of the
+targets run (`divide::words`, at most 17 words for 32 entries), so no gx-ir variant and no layout
+change is needed. At resolution `routine::word` loops the picks, and the share of each is
+`RUN_SHARE rK, r<place>, #n` (0xBC): the share of the entry, from `n`, that holds the loop's
+object; a pick the recheck wrote out holds no share (CR 608.2b). Engine point
+`divided-run-held-to-seven` (`divide::run_cap`) holds the word to the seven places of the spread,
+`divide-read-uncapped` (moved to `run_cap`) lets the picks pass the amount, and
+`run-shares-swapped` (`exec::run_word`) reads the neighbouring entry's share.
 
 ### Read-sets and write-sets
 

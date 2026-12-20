@@ -1460,6 +1460,7 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `RESOLVED` | 0xB9 | `dst` (the resolutions this turn, this one included) | `index` ability index | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 | `ATTACK_NEXT_TURN` | 0xBA | `obj` the seat | `obj` the object it must attack | - | `LINK` | `LinkSet` | [508](../rules/507-508-declare-attackers.md) | new |
 | `RUN_WORD` | 0xBB | `set` | `index` the first entry of the run | - | `STACK`, `ZONE` | `FrameSet` | [05](05-cast-resolve.md) | new |
+| `RUN_SHARE` | 0xBC | `dst` | `obj` a pick of the run word | `index` the first entry of the run | `STACK` | none | [05](05-cast-resolve.md) | new |
 
 </details>
 
@@ -1468,10 +1469,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 26]
+  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 27]
 ```
 
-169 ops, against the 120 target of the vocabulary chart below. Every op that
+170 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1483,7 +1484,8 @@ emits an event may suspend, because `act` can push a `Replace` frame
   choice pool run ([05](05-cast-resolve.md)): `MODE` its mode word, bit m set
   for each chosen mode m (601.2b), 0 for a spell with no modes; `TARGET_SHARE`
   target i's announced share of a divided effect (601.2d), 0 when it divides
-  nothing.
+  nothing. `RUN_SHARE` reads the share of the run-word pick that holds its object,
+  the share kept at that pick's entry of the targets run (601.2d, 608.2b).
 - `CALL` runs a predicate routine (flag `predicate`, [02-routine](#data)) with
   its own registers, `r0` set to the argument. Effect routines are never called:
   the compiler inlines them, so a suspended routine restarts at one pc.

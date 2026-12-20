@@ -20,6 +20,10 @@
 //! fixed at its first write: the count of a run already written, else `start` plus the
 //! word's candidates, at most [`MAX_RUN`] ([`sized`]).
 //!
+//! A word a spell divides an amount over is open, and its run is sized by that amount as
+//! well: each pick takes at least 1 (CR 601.2d; `divide::run_cap`), and each chosen pick is
+//! asked its share after the picks (`divide::next`).
+//!
 //! A word whose number is read from the game (`Program::trigger_count` at the word's place)
 //! is open too, and its run is sized by that number as well: read once, before the first
 //! pick is written (CR 601.2c, 602.2b, 603.3d; [`read_cap`]). A triggered ability's run
@@ -195,7 +199,10 @@ fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let spec = spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
     let by = super::controller(cx.g, o);
-    let most = read_cap(cx, (o, by), (spell, ability), run.place)?.min(room(run.start));
+    // CR 601.2d: a word an amount is divided over takes no more picks than the amount.
+    let most = read_cap(cx, (o, by), (spell, ability), run.place)?
+        .min(room(run.start))
+        .min(super::divide::run_cap(cx, spell, by)?);
     let mut have = 0usize;
     if most > 0 {
         candidates::candidates(cx, spec, o.slot, (by, 0), |c| {
@@ -403,8 +410,10 @@ pub(crate) fn fits<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     let spec = spell.targets.get(run.place).ok_or(StepError::OutOfRange)?;
     let by = super::controller(cx.g, o);
-    // A run the number read from the game ended is whole, though candidates are left.
-    if read_cap(cx, (o, by), (spell, ability), run.place)? <= room(run.start) {
+    // A run the number read from the game, or the amount divided, ended is whole, though
+    // candidates are left.
+    let cap = read_cap(cx, (o, by), (spell, ability), run.place)?;
+    if cap.min(super::divide::run_cap(cx, spell, by)?) <= room(run.start) {
         return Ok(());
     }
     let mut codes = [0u32; 2];
