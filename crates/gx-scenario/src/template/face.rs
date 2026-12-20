@@ -249,15 +249,23 @@ impl Corpus {
 
     /// Whether the card lowers and compiles alone: the only question the compiler answers.
     pub fn supported(&self, oracle_id: &str) -> bool {
-        match self.index.lower_one(oracle_id) {
-            Ok(Some(l)) => RealBook::of(&[&l]).is_ok(),
-            _ => false,
-        }
+        self.compiled(oracle_id).is_some()
     }
 
     /// The card lowered alone, for a matcher that picks by IR (`real`); `None` when it does not lower.
     pub fn lowered(&self, oracle_id: &str) -> Option<Lowered> {
         self.index.lower_one(oracle_id).ok().flatten()
+    }
+
+    /// The card lowered alone when it also compiles alone (`supported`), else `None`.
+    pub fn compiled(&self, oracle_id: &str) -> Option<Lowered> {
+        let l = self.lowered(oracle_id)?;
+        RealBook::of(&[&l]).is_ok().then_some(l)
+    }
+
+    /// Every Oracle id the lowering index holds, any layout, in the index's order.
+    pub fn ids(&self) -> impl Iterator<Item = &str> + '_ {
+        self.index.ids()
     }
 
     /// The first face in Oracle-id order that `want` accepts and that is supported.
