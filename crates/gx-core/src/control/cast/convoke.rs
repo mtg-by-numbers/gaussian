@@ -470,6 +470,7 @@ pub(crate) fn units_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if !tp.has(cx.env.derive.prog, true) {
         return Ok(0);
     }
+    let who = (who, kept::Want::Printed);
     units_slow(cx, tp, who, (skip, &activate::Bar::NONE), supply)
 }
 
@@ -489,9 +490,10 @@ pub(crate) fn frame_units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     if !tp.has(cx.env.derive.prog, true) {
         return Ok(0);
     }
-    // The window's own bar: what the payment already tapped (`spent`).
-    let bar = spent::bar(cx, f);
-    units_slow(cx, tp, (seat, admit), (None, &bar), supply)
+    // The window's own bar: what the payment already tapped (`spent`); the
+    // frame's total chooses the supply (`kept::Want`).
+    let (bar, who) = (spent::bar(cx, f), ((seat, admit), kept::Want::Frame(f)));
+    units_slow(cx, tp, who, (None, &bar), supply)
 }
 
 /// Merges one permanent's tap-pay capability (`allow`) with its existing
@@ -589,7 +591,7 @@ fn merge_slot_tap_pay(
 fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     tp: TapPay,
-    (seat, admit): (u8, u128),
+    ((seat, admit), want): ((u8, u128), kept::Want),
     (skip, bar): (Option<u16>, &activate::Bar),
     supply: &mut mana::Supply,
 ) -> Result<u8, StepError> {
@@ -659,7 +661,7 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // A leg took a candidate a payment may tap instead (CR 601.2g, `kept`).
     let at = ((recs, (tp.0, tp.1)), (seat, admit), (skip, bar));
     let taken = claimed.as_ref().map(|c| &c.0);
-    kept::choose(cx, at, (taken, delve), (supply, &mut gen_only))?;
+    kept::choose(cx, (at, want), (taken, delve), (supply, &mut gen_only))?;
     Ok(gen_only)
 }
 
@@ -728,7 +730,11 @@ pub(super) fn pays_slow_granted<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         return Ok(false);
     }
     let mut s = *cells;
-    let gen_only = units_slow(cx, tp, (seat, admit), (skip, &activate::Bar::NONE), &mut s)?;
+    let who = (
+        (seat, admit),
+        kept::Want::Total(crate::cost::PipCost::wide(total)),
+    );
+    let gen_only = units_slow(cx, tp, who, (skip, &activate::Bar::NONE), &mut s)?;
     let mut t = *total;
     if let Some(g) = t.get_mut(GENERIC) {
         *g = g.saturating_sub(gen_only);

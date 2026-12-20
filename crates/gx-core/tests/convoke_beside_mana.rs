@@ -100,7 +100,7 @@ const IMPROVISE: Casting = Casting {
 
 /// The routine, the spell's pips, its tap-pay record, and whether the program has flexible
 /// sources.
-struct Book([Op; 2], Pips, [Casting; 1], bool);
+struct Book([Op; 2], Pips, [Casting; 2], bool);
 impl Book {
     fn mana(&self, r: u16, tap: bool, made: &'static [u32], costs: &'static [Leg]) -> Ability<'_> {
         let mut a = Ability::default();
@@ -170,13 +170,14 @@ impl Program for Book {
 type St = n4::Store;
 
 /// Whether the first seat to get priority, with `cards` on the battlefield (in slot order) and
-/// seven copies of the spell in hand, is offered the cast.
-fn listed(cards: &[u16], pips: Pips, rec: Casting, flex: bool) -> bool {
+/// seven copies of the spell in hand, is offered the cast (`recs`: the tap-pay record and one
+/// more, `Casting::NONE` for none).
+fn listed(cards: &[u16], pips: Pips, recs: [Casting; 2], flex: bool) -> bool {
     let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
     let x = &mut *Box::new(Scratch::ZERO);
     let mut add = [Op::ZERO; 2];
     assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
-    let book = Book(add, pips, [rec], flex);
+    let book = Book(add, pips, recs, flex);
     let decks = [&[SPELL; 20][..]; 4];
     g.set_rng(&Xoshiro256::from_seed(5));
     let (mut src, mut log) = (StoreRng, ());
@@ -222,12 +223,21 @@ fn listed(cards: &[u16], pips: Pips, rec: Casting, flex: bool) -> bool {
 /// The cases whose `listed` differs from `want`, with and without flexible sources, in both
 /// slot orders. `(battlefield, pips, record, want)`.
 fn wrong(cases: &[(Vec<u16>, Pips, Casting, bool)]) -> Vec<(bool, Vec<u16>, Pips, bool)> {
+    let cases: Vec<_> = cases
+        .iter()
+        .map(|(c, p, r, w)| (c.clone(), *p, [*r, Casting::NONE], *w))
+        .collect();
+    wrong_with(&cases)
+}
+
+/// [`wrong`] with a second casting record beside the tap-pay one.
+fn wrong_with(cases: &[(Vec<u16>, Pips, [Casting; 2], bool)]) -> Vec<(bool, Vec<u16>, Pips, bool)> {
     let mut all = cases.to_vec();
     all.extend(cases.iter().map(|(c, p, r, w)| (c.iter().rev().copied().collect(), *p, *r, *w)));
     [false, true]
         .iter()
         .flat_map(|&flex| all.iter().map(move |c| (flex, c)))
-        .filter(|(flex, (cards, pips, rec, want))| listed(cards, *pips, *rec, *flex) != *want)
+        .filter(|(flex, (cards, pips, recs, want))| listed(cards, *pips, *recs, *flex) != *want)
         .map(|(flex, (cards, pips, _, want))| (flex, cards.clone(), *pips, *want))
         .collect()
 }
@@ -314,6 +324,47 @@ fn a_helper_taps_the_creature_no_pip_needs_and_the_other_convokes() {
         // One creature: the black or its green tap, beside the land's plain colourless.
         (vec![HAVEN, VOLE], pips(1, 1, 0), CONVOKE, false),
         (vec![HAVEN, VOLE], pips(0, 1, 1), CONVOKE, true),
+    ]);
+    assert!(wrong.is_empty(), "(flex, battlefield, pips, want): {wrong:?}");
+}
+
+/// A casting record of `flags` with `generic` generic pips and `green` green ones.
+const fn record(flags: u32, green: u8, generic: u8) -> Casting {
+    Casting {
+        flags,
+        pips: pips(0, green, generic),
+        ..Casting::NONE
+    }
+}
+
+/// CR 601.2f, 601.2g, 601.2h, 702.51a: the supply a payment counts is chosen against the total
+/// cost, not the printed one (#6473). Two green creatures beside an outlet that sacrifices a
+/// creature for two colourless: the outlet's two and one green tap, or both green taps. A
+/// `{1}{G}{G}` spell that costs `{1}` less totals `{G}{G}`, which only the taps pay; so does a
+/// `{G}{G}{G}` one that costs `{G}` less.
+#[test]
+fn the_supply_is_chosen_against_the_total_cost() {
+    let reduce = record(flag::REDUCE, 0, 1);
+    let green = record(flag::REDUCE, 1, 0);
+    let wrong = wrong_with(&[
+        (vec![ALTAR, VOLE, VOLE], pips(0, 2, 1), [CONVOKE, reduce], true),
+        (vec![ALTAR, VOLE, VOLE], pips(0, 2, 2), [CONVOKE, reduce], false),
+        (vec![ALTAR, VOLE, VOLE], pips(0, 3, 0), [CONVOKE, green], true),
+        (vec![ALTAR, VOLE, VOLE], pips(0, 4, 0), [CONVOKE, green], false),
+    ]);
+    assert!(wrong.is_empty(), "(flex, battlefield, pips, want): {wrong:?}");
+}
+
+/// CR 601.2g, 601.2h, 702.51a: more than four candidates (#6473). An outlet sacrifices four
+/// colourless creatures for eight colourless and the fifth, green, convokes; a land taps the
+/// colourless creature, the fifth no leg took, for black and four green creatures convoke.
+#[test]
+fn past_four_candidates_each_kind_is_tried() {
+    let wrong = wrong(&[
+        (vec![ALTAR, HUSK, HUSK, HUSK, HUSK, VOLE], pips(0, 1, 8), CONVOKE, true),
+        (vec![ALTAR, HUSK, HUSK, HUSK, HUSK, VOLE], pips(0, 1, 9), CONVOKE, false),
+        (vec![HAVEN, VOLE, VOLE, VOLE, VOLE, VOLE, HUSK], pips(1, 5, 0), CONVOKE, true),
+        (vec![HAVEN, VOLE, VOLE, VOLE, VOLE, VOLE, HUSK], pips(1, 5, 1), CONVOKE, false),
     ]);
     assert!(wrong.is_empty(), "(flex, battlefield, pips, want): {wrong:?}");
 }

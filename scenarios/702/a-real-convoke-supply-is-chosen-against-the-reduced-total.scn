@@ -1,0 +1,66 @@
+# The total cost is locked with its reductions before mana abilities are
+# activated and convoke taps creatures to pay it (CR 601.2f, 601.2g, 601.2h,
+# 702.51a). Two real artifacts (Oracle id 301a59c1-e372-4c31-a2a8-88c5ba7d822a)
+# each make spells cost {1} less; a real artifact (Oracle id
+# 4d18bcba-a346-445e-a182-6cc30b7e066d) sacrifices a creature for two
+# colourless mana; one green and one white creature; the spell is a real
+# {3}{G}{W} convoke creature (Oracle id 54b3ccdc-e5b0-44d9-bc81-a296fc5dc005),
+# which totals {1}{G}{W}. Without a land, the two creatures' taps pay only two
+# of it, and a sacrifice takes a colour: not castable. With a land that adds
+# {C}, the land and both creatures' taps pay it, though sacrificing a creature
+# would make more mana in all: castable, and it resolves.
+scenario a-real-convoke-supply-is-chosen-against-the-reduced-total
+cites 702.51a 601.2f
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast keyword convoke mana oracle
+def "Stand-in Calendar" oracle 301a59c1-e372-4c31-a2a8-88c5ba7d822a
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Lion" oracle 60ba93eb-39e6-4af2-9c66-cd38f72daff2
+def "Stand-in Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Stand-in Centaur" oracle 54b3ccdc-e5b0-44d9-bc81-a296fc5dc005
+
+[setup]
+card p1 battlefield "Stand-in Calendar" as @cal1
+card p1 battlefield "Stand-in Calendar" as @cal2
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Lion" as @lion
+card p1 hand "Stand-in Waste" as @waste
+card p1 hand "Stand-in Centaur" as @centaur
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @centaur
+
+[actions]
+p1 play @waste
+
+[expect]
+castable @centaur
+
+[actions]
+p1 cast @centaur
+
+[expect]
+decision p1 choose
+offered convoke
+
+[actions]
+p1 activate @waste ability 0
+p1 convoke
+p1 choose @bear
+p1 choose @lion
+p1 pass
+p2 pass
+
+[expect]
+tapped @bear
+tapped @lion
+zone @altar battlefield
+zone @centaur battlefield

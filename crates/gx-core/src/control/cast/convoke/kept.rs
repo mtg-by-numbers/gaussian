@@ -16,7 +16,9 @@
 //! when a leg took such a candidate. A leg may also take a candidate the walk
 //! left (a land taps the creature whose colour no pip needs, and the one the
 //! walk took convokes, #6473), so each candidate no leg took is also left out
-//! of the kept set in turn.
+//! of the kept set in turn. The supplies are compared on the total asked about
+//! first ([`Want`]: a listing's total, or the cast frame's, CR 601.2f), and
+//! every taken or left-out candidate is tried, one per kind ([`first_of`]).
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#payment-order-6012h).
 
@@ -30,18 +32,57 @@ use gx_view::derive::{Buffer, Program, ViewId};
 use gx_prog::casting::Casting;
 use gx_prog::spell::GENERIC;
 
-use super::super::super::{Ctx, GameStore, StepError, activate};
-use super::super::SlotWalk;
+use super::super::super::{Ctx, FrameRef, GameStore, StepError, activate};
+use super::super::{SlotWalk, stage};
 use super::{allowed_pips, merge_slot_tap_pay, pull_tap_repl, tap_prohibited};
+use crate::cost::WidePips;
 use crate::mana;
 
+/// The total a supply is chosen against (CR 601.2f, 601.2g; #6473).
+#[derive(Clone, Copy)]
+pub(super) enum Want {
+    /// None known: the printed cost decides.
+    Printed,
+    /// A listing's total.
+    Total(WidePips),
+    /// The cast frame's: its locked plan from stage `TOTAL` on, else the
+    /// total that stage would lock with the choices made so far.
+    Frame(FrameRef),
+}
+
+impl Want {
+    /// The total, worked out only when two supplies are compared.
+    fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ) -> Result<Option<WidePips>, StepError> {
+        // Engine point (CR 601.2f, 601.2g): the printed cost alone chooses.
+        if gx_state::mutant::on("tap-pay-supply-by-printed-cost") {
+            return Ok(None);
+        }
+        let f = match self {
+            Self::Printed => return Ok(None),
+            Self::Total(t) => return Ok(Some(t)),
+            Self::Frame(f) => f,
+        };
+        if matches!(f.pc, stage::MANA | stage::PAY | stage::COSTS) {
+            return Ok(Some(cx.read_plan(f.at as usize)));
+        }
+        let o = super::super::obj(cx, f);
+        let Some(spell) = super::super::spell_for(cx, cx.env.derive.prog, o.slot) else {
+            return Ok(None);
+        };
+        super::super::total::locked(cx, f, o, &spell, &[0; 8])
+    }
+}
+
 /// Swaps `supply` (with `gen_only`) for the kept one ([`supply`]) when that is
-/// [`better`].
+/// [`better`] for the total `want`.
 #[cold]
 #[inline(never)]
 pub(super) fn choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: Spot<'_, '_>,
+    (at, want): (Spot<'_, '_>, Want),
     (taken, delve): (Option<&[u32; activate::SLOT_WORDS]>, u8),
     (have, gen_only): (&mut mana::Supply, &mut u8),
 ) -> Result<(), StepError> {
@@ -49,14 +90,11 @@ pub(super) fn choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let Some(taken) = taken else {
         return Ok(());
     };
-    if let Some(k) = supply(cx, at, (taken, delve))?
-        && better(
-            (cx.env.derive.prog, spell, admit),
-            (&k.0, k.1),
-            (have, *gen_only),
-        )
-    {
-        (*have, *gen_only) = k;
+    if let Some((k, total)) = supply(cx, at, (taken, delve), want)? {
+        let to = (cx.env.derive.prog, spell, admit, total.as_ref());
+        if better(to, (&k.0, k.1), (have, *gen_only)) {
+            (*have, *gen_only) = k;
+        }
     }
     Ok(())
 }
@@ -84,8 +122,49 @@ type Spot<'r, 'b> = (
     (Option<u16>, &'b activate::Bar),
 );
 
-/// Mixes of kept and taken candidates [`supply`] tries past keeping them all.
-const MIXES: usize = 4;
+/// A candidate's kind: its signature (types, colours and the pips it may pay
+/// with them), name, power and toughness. Copies and tokens of one card are one
+/// kind, and a leg's filter by type, subtype, colour or power takes either, so
+/// each makes the same mix (state past those, such as counters, is not read).
+type Kind = (u128, u32, i16, i16);
+
+/// Kinds one mix loop remembers; past them each candidate is tried.
+const KINDS: usize = 16;
+
+/// The kinds one mix loop has tried, how many, and the candidates it saw.
+type Tried = ([Kind; KINDS], usize, u16);
+
+/// Whether the candidate in `slot` is tried: the first of its kind ([`Kind`])
+/// in one mix loop ([`supply`], [`left_out`]; CR 601.2g, 702.51a). The
+/// candidates tried are bounded by the kinds on the battlefield, not by a
+/// count: a board of tokens of one kind costs one walk.
+fn first_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+    (kinds, n, seen): &mut Tried,
+) -> bool {
+    *seen = seen.saturating_add(1);
+    // Engine point (CR 601.2g, 702.51a): only the first four candidates are
+    // tried, so a fifth that a payment needs stays out of every mix.
+    if gx_state::mutant::on("tap-pay-mixes-capped") {
+        return *seen <= 4;
+    }
+    let v = cx.d.view();
+    let (Some(e), Some(sig)) = (
+        chars::get(&v, usize::from(slot)),
+        chars::sig_at(&v, usize::from(slot)),
+    ) else {
+        return true;
+    };
+    let kind = (sig, e.name, e.power, e.toughness);
+    if kinds.get(..*n).is_some_and(|k| k.contains(&kind)) {
+        return false;
+    }
+    if let Some(k) = kinds.get_mut(*n) {
+        (*k, *n) = (kind, *n + 1);
+    }
+    true
+}
 
 /// The supply where `seat`'s candidates whose tap-pay unit adds to their mana
 /// are kept for tapping (module doc), under the caller's `skip` and `bar`, and
@@ -93,13 +172,15 @@ const MIXES: usize = 4;
 /// leg of the walk took one (`taken`), the first supply then counting them.
 /// With several taken, each kept alone beside the others taken is tried too
 /// (an outlet sacrifices one creature, another convokes a colour), and so is
-/// each candidate no leg took left out ([`left_out`]); the [`better`] one is
-/// kept.
+/// each candidate no leg took left out ([`left_out`]), one per kind it
+/// is of ([`first_of`]); the [`better`] one for the total `want` is kept, and
+/// returned with that total.
 fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ((recs, spell), (seat, admit), (skip, bar)): Spot<'_, '_>,
     (taken, delve): (&[u32; activate::SLOT_WORDS], u8),
-) -> Result<Option<(mana::Supply, u8)>, StepError> {
+    want: Want,
+) -> Result<Option<(Units, Option<WidePips>)>, StepError> {
     // Engine point (CR 601.2g, 702.51a): only the walk's own choice of what
     // its legs take is counted.
     if gx_state::mutant::on("tap-pay-kept-supply-unchecked") {
@@ -140,10 +221,15 @@ fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if n == 0 {
         return Ok(None);
     }
+    let total = want.total(cx)?;
     let ctx = (recs, seat, skip, bar, delve);
     let mut best = build(cx, ctx, &kept)?;
-    let at = (ctx, spell, admit);
-    for slot in activate::bits(&met).take(if n > 1 { MIXES } else { 0 }) {
+    let at = (ctx, spell, admit, total.as_ref());
+    let mut tried = ([(0, 0, 0, 0); KINDS], 0, 0);
+    for slot in activate::bits(&met).filter(|_| n > 1) {
+        if !first_of(cx, slot, &mut tried) {
+            continue;
+        }
         let mut keep = kept;
         for (k, m) in keep.iter_mut().zip(&met) {
             *k &= !m;
@@ -154,23 +240,29 @@ fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         consider(cx, at, &keep, &mut best)?;
     }
     left_out(cx, at, (&kept, &met), &mut best)?;
-    Ok(Some(best))
+    Ok(Some((best, total)))
 }
+
+/// A supply and its generic-only units.
+type Units = (mana::Supply, u8);
 
 /// The caller's records, seat, skipped slot, bar and delve count ([`build`]).
 type Build<'r, 'b> = (&'r [Casting], u8, Option<u16>, &'b activate::Bar, u8);
+
+/// [`Build`] with the spell, its admission mask and the total asked about.
+type At<'r, 'b, 't> = (Build<'r, 'b>, (u16, u8), u128, Option<&'t WidePips>);
 
 /// Builds the supply keeping `keep` ([`build`]) and puts it in `best` when it
 /// is [`better`] for the spell under `admit`.
 fn consider<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (ctx, spell, admit): (Build<'_, '_>, (u16, u8), u128),
+    (ctx, spell, admit, total): At<'_, '_, '_>,
     keep: &[u32; activate::SLOT_WORDS],
     best: &mut (mana::Supply, u8),
 ) -> Result<(), StepError> {
     let s = build(cx, ctx, keep)?;
     if better(
-        (cx.env.derive.prog, spell, admit),
+        (cx.env.derive.prog, spell, admit, total),
         (&s.0, s.1),
         (&best.0, best.1),
     ) {
@@ -180,12 +272,13 @@ fn consider<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Leaves each candidate of `kept` that no leg took (not in `met`) out of the
-/// kept set in turn, at most [`MIXES`] of them, for a leg to take instead of
-/// the walk's choice ([`consider`]; CR 601.2g, 702.51a; #6473): a land taps the
-/// creature whose colour no pip needs, and the one the walk took taps to pay.
+/// kept set in turn, one per kind ([`first_of`]), for a leg to
+/// take instead of the walk's choice ([`consider`]; CR 601.2g, 702.51a;
+/// #6473): a land taps the creature whose colour no pip needs, and the one the
+/// walk took taps to pay.
 fn left_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    at: (Build<'_, '_>, (u16, u8), u128),
+    at: At<'_, '_, '_>,
     (kept, met): (&[u32; activate::SLOT_WORDS], &[u32; activate::SLOT_WORDS]),
     best: &mut (mana::Supply, u8),
 ) -> Result<(), StepError> {
@@ -198,7 +291,11 @@ fn left_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     for (f, m) in free.iter_mut().zip(met) {
         *f &= !m;
     }
-    for slot in activate::bits(&free).take(MIXES) {
+    let mut tried = ([(0, 0, 0, 0); KINDS], 0, 0);
+    for slot in activate::bits(&free) {
+        if !first_of(cx, slot, &mut tried) {
+            continue;
+        }
         let mut keep = *kept;
         if let Some(k) = keep.get_mut(usize::from(slot) / 32) {
             *k &= !(1 << (slot % 32));
@@ -232,15 +329,26 @@ fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// Whether supply `a` (with its generic-only units) is kept over `b`: it
-/// alone pays the spell's printed cost (`flex::pays_printed`); else, when both
-/// or neither do, it pays more generic, or as much and `b` pays no more kinds
-/// of pip than it. One supply serves the listing and every stage alike, so a
-/// total only the other supply pays is refused (#6407, `Left:` in its PR).
+/// alone pays `total`, the total asked about (CR 601.2f; [`Want`]); else, when
+/// both or neither do, it alone pays the spell's printed cost
+/// (`flex::pays_printed`); else it pays more generic, or as much and `b` pays
+/// no more kinds of pip than it.
 fn better(
-    (prog, spell, admit): (&dyn Program, (u16, u8), u128),
+    (prog, spell, admit, total): (&dyn Program, (u16, u8), u128, Option<&WidePips>),
     a: (&mana::Supply, u8),
     b: (&mana::Supply, u8),
 ) -> bool {
+    if let Some(t) = total {
+        let pays = |(s, n): (&mana::Supply, u8)| {
+            let mut t = *t;
+            t.generic = t.generic.saturating_sub(u16::from(n));
+            mana::pays(s, &t, admit)
+        };
+        let (pa, pb) = (pays(a), pays(b));
+        if pa != pb {
+            return pa;
+        }
+    }
     let printed =
         |(s, n): (&mana::Supply, u8)| super::super::flex::pays_printed(prog, spell, (s, n, admit));
     let (pa, pb) = (printed(a), printed(b));
