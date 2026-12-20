@@ -99,6 +99,9 @@ pub fn pick<'a>(
     Picked { faces, unsupported }
 }
 
+/// Eight filler cards in each of four libraries.
+pub const LIBS: &str = "card p1 library \"Filler Card\" x 8\ncard p2 library \"Filler Card\" x 8\ncard p3 library \"Filler Card\" x 8\ncard p4 library \"Filler Card\" x 8";
+
 /// Picks supported faces matching `want`, fills `tpl` for each, and returns the expansion.
 pub fn each(
     corpus: &Corpus,
@@ -108,7 +111,6 @@ pub fn each(
     class: impl Fn(&Face) -> String,
     mut make: impl FnMut(usize, usize, &Face) -> Option<Bindings>,
 ) -> Expansion {
-    const LIBS: &str = "card p1 library \"Filler Card\" x 8\ncard p2 library \"Filler Card\" x 8\ncard p3 library \"Filler Card\" x 8\ncard p4 library \"Filler Card\" x 8";
     let p = pick(
         corpus.faces.iter().filter(|f| want(f)),
         class,

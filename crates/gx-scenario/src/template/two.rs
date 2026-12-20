@@ -13,7 +13,7 @@ const GRAB: &str = "634d6357-af76-4e25-8c63-81522bc726f5";
 const KILL: &str = "4c054431-3667-4e28-9d68-03b43447c35b";
 
 #[derive(Clone, Copy)]
-enum Eff {
+pub(super) enum Eff {
     Gain(i64),
     Lose(i64),
     Draw(i64),
@@ -45,14 +45,14 @@ fn only_ab<'a>(f: &'a Face, k: &str, kws: bool) -> Option<&'a Value> {
     (xs.len() == 1).then(|| &xs[0].value)
 }
 
-fn perm(f: &Face) -> bool {
+pub(super) fn perm(f: &Face) -> bool {
     let any = |s: &str| s.split(' ').any(|t| f.is(t));
     any("Artifact Creature Enchantment Planeswalker")
         && !any("Land Instant Sorcery Battle")
         && !f.subtypes.iter().any(|s| s == "Aura")
 }
 
-fn plain_ann(v: &Value) -> bool {
+pub(super) fn plain_ann(v: &Value) -> bool {
     at(v, &["announcement", "modes"]).is_some_and(Value::is_null)
         && arr_at(v, &["announcement", "targets"]).is_some_and(<[_]>::is_empty)
 }
@@ -71,7 +71,7 @@ fn who_ok(v: Option<&Value>, that: bool) -> bool {
                 || (ak == Some("ControllerOf") && aak == Some("EventSubject"))))
 }
 
-fn single_effect(body: Option<&Value>, that: bool, dmg: bool) -> Option<Eff> {
+pub(super) fn single_effect(body: Option<&Value>, that: bool, dmg: bool) -> Option<Eff> {
     let [ins] = arr_at(body?, &["instructions"])? else {
         return None;
     };
@@ -167,7 +167,7 @@ fn borrow_spec(f: &Face) -> Option<Borrow> {
         .or_else(|| dies_you(f).map(Borrow::Dies))
 }
 
-fn seats_expect(s: usize, eff: Eff, base: i64, ps: &[usize]) -> String {
+pub(super) fn seats_expect(s: usize, eff: Eff, base: i64, ps: &[usize]) -> String {
     let row = |&p: &usize| match eff {
         Eff::Gain(n) => format!("life p{p} {}", if p == s { 20 + n } else { 20 }),
         Eff::Lose(n) => format!("life p{p} {}", if p == s { 20 - n } else { 20 }),

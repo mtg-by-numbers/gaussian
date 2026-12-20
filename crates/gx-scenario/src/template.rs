@@ -22,6 +22,7 @@ pub mod repl_card;
 pub mod report;
 pub mod sacrifice;
 pub mod search;
+pub mod token_zone;
 pub mod two;
 
 use crate::dsl;
@@ -269,6 +270,11 @@ pub const SPECS: &[Spec] = &[
             Mutation::SearchAnyFindsOne,
             Mutation::SearchAnyMustFind,
         ],
+    },
+    Spec {
+        name: "token-zone",
+        expand: token_zone::expand_token_zone,
+        wrong: &[Mutation::TokenLeavingCeasesAtOnce],
     },
 ];
 

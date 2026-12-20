@@ -33,7 +33,13 @@ pub(super) fn candidates<G: EmitStore + ?Sized>(
     }
     let cl = if kind == K::ZoneMove {
         let n = g.regions().n;
-        let c = zone::zone_class(ev.cause, from, unpack_dest(ev.c()).0, n);
+        let mut c = zone::zone_class(ev.cause, from, unpack_dest(ev.c()).0, n);
+        // Engine point (CR 111.7, 603.6c, 603.10a): wrong, a token that leaves
+        // the battlefield for a zone other than a graveyard is classed as
+        // ceasing to exist on the spot, a move no leaves ability hears.
+        if gx_state::mutant::on("token-leaving-ceases-at-once") && token_left(g, ev, c) {
+            c = ZoneClass::Cease;
+        }
         if idx.zq() & (1 << c as u16) == 0 {
             return None;
         }
@@ -42,6 +48,24 @@ pub(super) fn candidates<G: EmitStore + ?Sized>(
         ZoneClass::Enter
     };
     Some(idx.bucket(bucket::id(kind, cl)))
+}
+
+/// Whether `ev` moves a token from the battlefield to a zone other than a
+/// graveyard (class `c`): the engine point of [`candidates`].
+#[cold]
+#[inline(never)]
+fn token_left<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, c: ZoneClass) -> bool {
+    let leaves = matches!(
+        c,
+        ZoneClass::LeaveExile
+            | ZoneClass::LeaveHand
+            | ZoneClass::LeaveLibrary
+            | ZoneClass::LeaveOther
+    );
+    let Some(si) = slot_of(g, ev.a).filter(|_| leaves) else {
+        return false;
+    };
+    (g.regions().slots.get(si)).is_some_and(|s| s.status & zone::status::TOKEN != 0)
 }
 
 /// The controller of an entry's source (CR 603.3a): the delayed record's

@@ -224,15 +224,13 @@ impl fmt::Debug for Mutation {
 }
 
 impl Mutation {
-    /// The wrong engine of that bare name (`"NoHaste"`, `"None"`).
+    /// The wrong engine of that bare name (`"NoHaste"`, `"None"`): any declared variant, a
+    /// template's own included (one with no ledger row, `template::SPECS`).
     pub fn by_name(name: &str) -> Option<Mutation> {
         if name == "None" {
             return Some(Mutation::None);
         }
-        Mutation::all()
-            .map(|(m, _)| m)
-            .chain(Mutation::scoped().map(|(m, _, _)| m))
-            .find(|m| m.to_string() == name)
+        Mutation::variants().find(|m| m.to_string() == name)
     }
 }
 
