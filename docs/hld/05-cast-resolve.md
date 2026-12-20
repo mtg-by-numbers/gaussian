@@ -548,9 +548,13 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   each entry and each way to pay their costs from the cells and flexible units,
   then the matching on what is left plus the yields: a land that pays the
   ability pays nothing else, and the colour it spends is gone. It only ever
-  refuses past its limits (a yield pays no other such ability's cost; a
-  restricted or multi-unit unit pays no such cost; 512 search steps), so no
-  listed cast is unpayable. `Supply::units` adds each entry's net gain, an
+  refuses past its limits (a yield pays no other such ability's cost; a unit
+  restricted to a use the paid-for ability does not meet pays no such cost,
+  while one for the abilities of its card types or subtypes does, in the search
+  and in the window alike, and a rider unit always does; a source of several
+  alternatives pays it from one alternative, whose other units stay in the pool
+  unless they are a colour choice; 512 search steps), so no listed cast is
+  unpayable. `Supply::units` adds each entry's net gain, an
   upper bound. A hybrid symbol in such a cost compiles to the ability once per
   half; the entry holds the second half beside the first (`Coupled::half`) and
   the search pays either (CR 107.4e). A yield whose units are each of a colour

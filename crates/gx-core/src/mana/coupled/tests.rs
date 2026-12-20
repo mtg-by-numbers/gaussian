@@ -326,3 +326,40 @@ fn a_returned_helper_pays_anything_but_its_own_entry() {
         );
     }
 }
+
+/// The seed 7570 shape (#6402): one `{T}` of a source adds `{U}` for artifact
+/// spells or `{U}{U}` for abilities of artifacts; both units of the pair pay an
+/// artifact's `{2}` (the second stays in the pool, CR 605.3a), whose `{U}{R}`
+/// pays the cost.
+#[test]
+fn both_units_of_a_multi_alternative_pay_a_coupled_cost() {
+    let (spells, abilities) = (
+        mana::key(3 << 3, U, mana::GENERIC),
+        mana::key(3, U, mana::GENERIC),
+    );
+    let mut s = Supply::of([0; mana::CELLS]);
+    assert!(s.multi.push(&[spells, abilities], &[1, 2]));
+    let artifact: u128 = (0..64)
+        .filter(|c| c & 7 == 1 || c & 7 == 3)
+        .fold(0, |m, c| m | 1 << c);
+    let (r, two) = (mana::word(key(3), 1), pips(0, 2));
+    assert!(
+        s.coupled
+            .push_for((two, 0), [mana::word(key(U), 1), r], ([0, 0], 1), artifact)
+    );
+    let mut ur: Pips = [0; 8];
+    (ur[usize::from(U)], ur[3]) = (1, 1);
+    assert!(super::super::pays(&s, &ur.wide(), 0));
+}
+
+/// The seed 8574 shape (#6402): a unit with a rider (class 128 and up) is no
+/// restricted unit, so it pays a coupled source's `{1}` like a plain one.
+#[test]
+fn a_rider_unit_pays_a_coupled_cost() {
+    let rider = mana::key(gx_prog::mana_rider::RIDER, C, mana::GENERIC);
+    let mut s = Supply::of([0; mana::CELLS]);
+    super::super::merge(&mut s.cells, mana::word(rider, 2));
+    assert!(s.coupled.push(pips(0, 1), mana::word(key(U), 1)));
+    assert!(super::super::pays(&s, &pips(1, 1).wide(), 0));
+    assert!(pays_cost(rider, 0) && !pays_cost(mana::key(3, C, mana::GENERIC), 0));
+}
