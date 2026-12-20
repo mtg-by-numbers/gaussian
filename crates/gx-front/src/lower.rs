@@ -549,16 +549,26 @@ fn any_number_lowers(a: &Value) -> bool {
     ability::tapcost::handles(a) || library::search_any_number(a) || play::any_count_only(a)
 }
 
-/// [`judge`], with `dfc_face` set when the face is one side of a transforming
-/// or modal double-faced card judged as a whole (`faces::judge_card`), which
-/// lifts the layout gate (CR 712.1).
-pub(crate) fn judge_as(
-    schema: &Schema,
-    f: &FaceRec,
-    dfc_face: bool,
-) -> Result<Lowered, Vec<Refusal>> {
+/// Whether a face's card IR is a sticker sheet (its own `layout` member, under
+/// any record layout): its stickers go on other cards, and the sheet itself is
+/// never a card in a deck or in play, so it refuses whole. The member decides,
+/// so it is read (#3536).
+fn is_sticker_sheet(card: &Value) -> bool {
+    card.get("layout").is_some_and(|l| {
+        crate::fields::read(l);
+        l.str() == Some("StickerSheet")
+    })
+}
+
+/// The face gates of [`judge_as`], before any ability is judged: one unique
+/// reading, not a sticker sheet, and a layout that lowers (`dfc_face` lifts the
+/// last, CR 712.1).
+fn face_gate(f: &FaceRec, dfc_face: bool) -> Result<(), Vec<Refusal>> {
     if f.status != "unique" || f.readings != 1 {
         return Err(vec![format!("Status::{}", f.status)]);
+    }
+    if is_sticker_sheet(&f.card) {
+        return Err(vec![shape("sticker sheet")]);
     }
     if !(dfc_face
         || f.layout == "normal"
@@ -571,6 +581,18 @@ pub(crate) fn judge_as(
     {
         return Err(vec![format!("Layout::{}", f.layout)]);
     }
+    Ok(())
+}
+
+/// [`judge`], with `dfc_face` set when the face is one side of a transforming
+/// or modal double-faced card judged as a whole (`faces::judge_card`), which
+/// lifts the layout gate (CR 712.1).
+pub(crate) fn judge_as(
+    schema: &Schema,
+    f: &FaceRec,
+    dfc_face: bool,
+) -> Result<Lowered, Vec<Refusal>> {
+    face_gate(f, dfc_face)?;
     let mut kinds = BTreeSet::new();
     let mut missing_set = BTreeSet::new();
     for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
