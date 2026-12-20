@@ -355,10 +355,15 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     use crate::legal::{class, code};
     // CR 115.3, 115.7: the one it has is not offered again once the copy has
     // chosen it for an earlier target of the same word.
-    let mut keep = kept_answer(cx, at, o, i).filter(|&k| {
+    let mut keep = kept_answer(cx, at, o, i).filter(|_| {
         gx_state::mutant::on("copy-kept-target-may-repeat")
-            || !super::candidates::feasible::joint::code_repeats(cx, o, k, i)
+            || !super::candidates::feasible::joint::code_repeats(cx, o, i)
     });
+    // CR 115.3, 601.2c: a change never leaves a later place of the word with no answer.
+    if keep.is_some() && place_must_keep(cx, (o, i), (specs, by))? {
+        sink.push(super::candidates::upto::DONE);
+        return Ok(());
+    }
     super::listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
         // The one it has is listed here while it is legal (CR 115.1).
         if keep == Some(c) {
@@ -373,6 +378,82 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         sink.push(super::candidates::upto::DONE);
     }
     Ok(())
+}
+
+/// Whether place `i` of the copy `o` may only keep the target it holds (CR 115.3, 601.2c,
+/// 707.10c; #6506): the run's margin (`cast::run::must_keep`) over the required places of
+/// its word, when they share one spec. A later place that an earlier one displaced (took
+/// the target it holds) must change, so the later places can all be answered while the
+/// displaced ones are no more than the legal targets no place holds. Only a change from a
+/// target that is not legal lowers that margin, by one: such a place changes while the
+/// margin is above 0, and else is kept as it is, unasked (`nothing_to_choose`).
+fn place_must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, i): (ObjRef, usize),
+    (specs, by): (&[gx_prog::spell::Target], u8),
+) -> Result<bool, StepError> {
+    use super::candidates::upto;
+    // Engine point (CR 115.3, 707.10c): a place may take the last target a later place
+    // could move to, and that place is then posed with no answer.
+    if gx_state::mutant::on("copy-place-strands-later") {
+        return Ok(false);
+    }
+    let mask = upto::mask_of(cx, o.slot);
+    let hi = upto::word_end(mask, i, specs.len().min(8));
+    let mut lo = i;
+    while lo > 0 && upto::continues(mask, lo) {
+        lo -= 1;
+    }
+    let Some(spec) = specs.get(i) else {
+        return Ok(false);
+    };
+    let word = specs.get(lo..hi).unwrap_or(&[]);
+    if hi - lo < 2
+        || upto::optional(mask, i)
+        || spec.filter.needs & gx_prog::filter::needs::TARGETS != 0
+        || word.iter().any(|t| t != spec)
+    {
+        return Ok(false);
+    }
+    // The values the places hold, and the codes a listing gives them.
+    let ts = super::targets_of(cx.g, o, hi);
+    let mut codes = [None; 8];
+    for (c, &v) in codes.iter_mut().zip(&ts).take(hi) {
+        *c = listed_as(cx, v);
+    }
+    let earlier = ts.get(lo..i).unwrap_or(&[]);
+    let (mut displaced, mut held) = (0usize, [None; 8]);
+    for k in (i + 1..hi).filter(|&k| !upto::optional(mask, k)) {
+        let v = ts.get(k).copied().unwrap_or(crate::exec::UNCHOSEN);
+        displaced += usize::from(v != crate::exec::UNCHOSEN && earlier.contains(&v));
+        if let (Some(h), Some(&c)) = (held.get_mut(k), codes.get(k)) {
+            *h = c;
+        }
+    }
+    let live = codes.get(i).copied().flatten();
+    let taken = codes.get(lo..i).unwrap_or(&[]);
+    let (mut legal, mut spare) = (false, 0usize);
+    super::candidates::candidates(cx, spec, o.slot, (by, 0), |c| {
+        legal |= live == Some(c);
+        let free = live != Some(c) && !taken.contains(&Some(c)) && !held.contains(&Some(c));
+        spare += usize::from(free);
+        true
+    })?;
+    Ok(!legal && displaced >= spare)
+}
+
+/// The code a candidate list gives target value `v`: a seat as it is, an object while its
+/// slot still holds it (CR 400.7: one that left is a new object).
+fn listed_as<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    v: u32,
+) -> Option<u32> {
+    if v < cx.seats() as u32 {
+        return Some(v);
+    }
+    let r = ObjRef::from_u32(v);
+    let s = cx.g.regions().slots.get(usize::from(r.slot))?;
+    (s.incarnation == r.incarnation).then_some(super::SLOT_BASE + u32::from(r.slot))
 }
 
 /// Whether `DONE` at target `i` of the stack object in `slot` is already an

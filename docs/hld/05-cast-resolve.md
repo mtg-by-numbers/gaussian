@@ -1179,6 +1179,15 @@ answering the window with those abilities in slot order, less the
   source the total needs ends the payment in a rollback (the pick list is not
   narrowed to payable ones; left to #4440). A graveyard exile is the rule above,
   not this one.
+- **A window of one free source is never posed.** When no step above gives one
+  and the window the rule would pose lists one entry only, a mana ability of the
+  mechanical shape (`{T}` and no other cost, any restriction class), the rule
+  activates it, the answer that window forces (`autopay::lone`, CR 601.2g,
+  605.3a; #6508). It happens once a life source is floated, or when the rest of
+  the total needs a source whose cost the seat decides (a discard): the free
+  sources no longer pay alone, so the subset search takes none of them. The
+  window is listed into a sink of two entries, and only after the rule asked; a
+  game without the option runs nothing more.
 - **Every plan.** Beside the rule, `autopay::plan::each_minimal` walks the
   same source targets in the same order and records every paying subset that
   no recorded subset contains: the distinct plans by what they leave untapped,
@@ -1666,9 +1675,12 @@ stored as a counted run in the targets pool and read at resolution by a set op:
    115.3). Every pick has the word's spec, so the later picks can all be answered while
    the displaced ones are no more than the legal targets no pick holds; only a change
    from a target no longer legal lowers that margin. Such a pick may change only while
-   the margin is above 0, else it is kept as it is, unasked (`cast::run::must_keep`). A
-   copy's places need no such test: a copy whose word has fewer legal targets than
-   places takes no new targets (`modes::feasible_copy`), which keeps the same margin.
+   the margin is above 0, else it is kept as it is, unasked (`cast::run::must_keep`).
+   A copy's places of one word whose specs are the same (#6506) take the same rule
+   (`cast::resolving::place_must_keep`), and such a word needs no legal target for each
+   place to open the copy's new targets (`joint::copy_words`): a place whose target is
+   gone may still take a spare legal one (CR 707.10c, 115.7). A word whose places differ
+   (a later place reads an earlier target) keeps the joint lookahead and the old test.
 
 Slices: PR 1 this note; PR 2 the `ObjSet::RunWord` variant, the `RUN_WORD s, index`
 op (reads the X entries of the run from `index`, drops a pick that is gone; `gx-core`

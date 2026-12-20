@@ -122,6 +122,41 @@ pub(crate) fn distinct_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     me: u16,
     by_source: (u8, u32),
 ) -> Result<bool, StepError> {
+    words(cx, specs, range, (up_to, skip_mask, false), me, by_source)
+}
+
+/// [`distinct_words`] for the new targets of the copy in slot `me` (CR 707.10c, 115.7;
+/// #6506): a word whose places share one spec needs no target for each place, as the
+/// copy may keep any of its targets. A place whose target is gone may still take a spare
+/// legal one, and `cast::resolving::list_keeping` keeps it from taking the last target a
+/// later place could move to, so no place is posed with no answer. A word with a target
+/// total (its listing reads the earlier places) is judged as a cast's is.
+#[cold]
+#[inline(never)]
+pub(crate) fn copy_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    specs: &[Target],
+    range: core::ops::Range<usize>,
+    (up_to, skip_mask): (u16, u8),
+    me: u16,
+    by_source: (u8, u32),
+) -> Result<bool, StepError> {
+    // Engine point (CR 707.10c): a copy whose word has fewer legal targets than places
+    // takes no new targets, though a place whose target is gone could take a spare one.
+    let keeps = !gx_state::mutant::on("copy-places-need-every-target");
+    words(cx, specs, range, (up_to, skip_mask, keeps), me, by_source)
+}
+
+/// [`distinct_words`]; `keeps`: the places are a copy's, which may keep their targets
+/// ([`copy_words`]).
+fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    specs: &[Target],
+    range: core::ops::Range<usize>,
+    (up_to, skip_mask, keeps): (u16, u8, bool),
+    me: u16,
+    by_source: (u8, u32),
+) -> Result<bool, StepError> {
     if gx_state::mutant::on("fixed-targets-castability-counts-repeats") {
         return Ok(true);
     }
@@ -141,7 +176,9 @@ pub(crate) fn distinct_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
             };
             let uniform = first_spec.filter.needs & needs::TARGETS == 0
                 && (lo..hi).all(|k| req >> k & 1 == 0 || specs.get(k) == Some(first_spec));
-            if uniform {
+            if uniform && keeps && !super::super::total::has_cap(cx, me, first) {
+                // A copy's place keeps its target when no other is left (CR 707.10c).
+            } else if uniform {
                 let mut count = 0usize;
                 candidates(cx, first_spec, me, by_source, |_| {
                     count += 1;
@@ -386,27 +423,17 @@ pub(crate) fn answer_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         .is_some_and(|t| t.iter().take(usize::from(i)).any(|&x| x == v))
 }
 
-/// [`answer_repeats`] for a listed code `c` (a seat, or a slot + [`OBJECT_BASE`])
-/// at target `i` of `o`: a copy's kept target (CR 707.10c) must not repeat
-/// one the copy has chosen since (CR 115.3, 115.7).
+/// [`answer_repeats`] for the target `i` of the copy `o` holds: kept (CR 707.10c), it
+/// must not repeat one the copy has chosen since (CR 115.3, 115.7). It is compared as the
+/// object it names, so a target that left (a new object, CR 400.7) never repeats the
+/// object now in its slot.
 pub(crate) fn code_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
-    c: u32,
     i: usize,
 ) -> bool {
-    let v = match c.checked_sub(OBJECT_BASE) {
-        None => c,
-        Some(slot) => {
-            let Some(s) = cx.g.regions().slots.get(slot as usize) else {
-                return false;
-            };
-            ObjRef {
-                slot: slot as u16,
-                incarnation: s.incarnation,
-            }
-            .to_u32()
-        }
+    let Some(&v) = cast::targets_of(cx.g, o, i + 1).get(i) else {
+        return false;
     };
     answer_repeats(cx, o, v, i as u8)
 }

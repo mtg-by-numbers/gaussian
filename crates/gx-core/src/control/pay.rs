@@ -68,7 +68,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let bar = bar(cx, f)?;
     cx.pull(ViewId::SbaCand)?;
     // 05 "Automatic payment": the option's rule pays when it can.
-    if autopay::autopay_on(cx.g) {
+    let auto = autopay::autopay_on(cx.g);
+    if auto {
         let t = cx.read_plan(f.at as usize);
         let admit = super::admit::admit(cx, f)?;
         match autopay::try_next_except(cx, seat, &t, bar, admit)? {
@@ -91,6 +92,10 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // One `stuck` run per posing: `window` and `answer` read the bit.
         let on = !pool_pays(cx, f, seat)? && stuck(cx, f, seat, &bar)?;
         set_stuck(cx, f, on)?;
+        // Rule 6: a window of one source of rule 1's shape is not posed.
+        if auto && let Some((slot, i)) = autopay::lone::take(cx, seat, |cx, s| window(cx, f, s))? {
+            return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
+        }
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
