@@ -488,7 +488,36 @@ fn printed_testable<
 }
 
 /// `printed_testable` for branch `mode`: `0` printed, `1` alt, `2` kicked (CR 118.9, 702.33d).
+/// A card cast from `seat`'s own graveyard is held back from the cost legs of
+/// its mana abilities while it is tested ([`Listing::hold`], CR 601.2a).
 pub(super) fn printed_testable_for<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u16, u8),
+    spell: &Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+    branch: (bool, u8),
+) -> Result<bool, StepError> {
+    let here = cx.g.regions().slots.get(usize::from(at.0)).map(|s| s.zone);
+    if here != Some(zone::graveyard(usize::from(seat))) {
+        return testable_here(cx, seat, at, spell, memo, branch);
+    }
+    let ok = memo
+        .hold(cx, seat, at.0)
+        .and_then(|()| testable_here(cx, seat, at, spell, memo, branch));
+    memo.release();
+    ok
+}
+
+/// [`printed_testable_for`] against the potential `memo` holds now.
+fn testable_here<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,

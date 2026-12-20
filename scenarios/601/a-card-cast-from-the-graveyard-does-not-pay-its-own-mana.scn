@@ -1,0 +1,61 @@
+# A spell moves from where it is to the stack before any mana ability is
+# activated or cost paid (CR 601.2a, 601.2g, 601.2h), and a cost needs the
+# object it names (CR 118.3). A creature card in the graveyard may be cast from
+# there for {B} while its controller controls a Zombie; an artifact taps and
+# exiles a creature card from its controller's graveyard for {B}. With the
+# card alone in the graveyard its cast is not offered: once it is cast the
+# artifact has nothing to exile. With a second creature card there it is
+# offered, and the artifact's {B}, made by exiling that card, pays it.
+scenario a-card-cast-from-the-graveyard-does-not-pay-its-own-mana
+cites 601.2h
+source cr-rule 601.2h
+seats 2
+format duel
+tag mana cast graveyard
+def "Grave Shambler" creature 2/1 cost {B} yard-cast-while "Zombie"
+def "Old Zombie" creature 2/2 subtype Zombie
+def "Stand-in Urn" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} cost exile-from-graveyard 1 "creature"
+def "Stand-in Husk" creature cost {2} 1/1
+
+[setup]
+card p1 graveyard "Grave Shambler" as @below
+card p1 battlefield "Old Zombie" as @zombie
+card p1 battlefield "Stand-in Urn" as @urn
+card p1 battlefield "Stand-in Husk" as @husk
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-yard @below
+
+[actions]
+p1 op MOVE @husk graveyard
+
+[expect]
+zone @husk graveyard
+castable-yard @below
+
+[actions]
+p1 activate @urn ability 0
+p1 choose @husk
+
+[expect]
+zone @husk exile
+tapped @urn
+pool p1 1
+
+[actions]
+p1 cast @below as yard
+
+[expect]
+zone @below stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @below battlefield

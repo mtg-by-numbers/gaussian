@@ -667,7 +667,10 @@ closed), and the direct scans do its work. A mana ability counts in the
 potential when it is free: no mana cost and no cost part past `{T}` but
 sacrificing its own source, a chosen battlefield sacrifice (`leg::SACRIFICE`,
 `leg::SACRIFICE_OTHER`), tapping untapped permanents (`leg::TAP_UNTAPPED`),
-exiling cards from your graveyard (`spell_legs::EXILE_FROM_GRAVEYARD`),
+exiling cards from your graveyard (`spell_legs::EXILE_FROM_GRAVEYARD`; a
+spell cast from that graveyard is no candidate while its cast is tested: the
+listing walks again without it when a leg looked at it, `Listing::hold`, CR
+601.2a, #6400),
 discarding or exiling cards from your hand (`leg::DISCARD`,
 `spell_legs::EXILE_FROM_HAND`; every candidate card but one, which stands for
 the spell cast from the hand, CR 601.2a, #6242), removing counters from itself (`leg::REMOVE_COUNTERS_SELF`), once-per-turn/ever
