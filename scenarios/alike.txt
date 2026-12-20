@@ -52,6 +52,7 @@ EndTurnKeepsCleanupQuiet EndTurnSkipsSba EndTurnKeepsCleanupQuiet: the triggers 
 EntryStampOldest NewestEffectFirst EntryStampOldest: a permanent entering the battlefield is stamped older than the ones already there; NewestEffectFirst: every stamp is right, but the walk applies a layer's newest effect first
 EvolveNoResolutionTest EvolveTwoCounters EvolveNoResolutionTest: the size is not compared again on resolution; EvolveTwoCounters: one trigger puts two counters
 ExertTwiceCancels ExertUntappedIgnored ExertTwiceCancels: second exert clears the mark; ExertUntappedIgnored: untapped permanent is not exerted
+ExileSameZoneKeeps SameZoneKeepsObject ExileSameZoneKeeps: only an exile-to-exile move keeps the object; SameZoneKeepsObject: every move to the object's own zone keeps it
 FaceUpNeedsEmptyStack TurnUpNeedsEmptyStack FaceUpNeedsEmptyStack: engine legal check lists no turn-up with a non-empty stack; TurnUpNeedsEmptyStack: observer lists no turn-up with a card on the stack
 FamilyFilterAsksIfConvoked FamilyFilterReadsNothing FamilyFilterAsksIfConvoked: family empty only when nothing is tapped; FamilyFilterReadsNothing: family never filled
 FightEachNeverFights FightEachPairsTheTokens FightEachNeverFights: fight is a no-op; FightEachPairsTheTokens: each fights itself

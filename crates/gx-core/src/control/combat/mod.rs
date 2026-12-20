@@ -138,12 +138,30 @@ impl Unit {
 
     /// The defending player for an attack on this permanent: its protector if
     /// it is a battle (CR 310.9b, 310.9d), else its controller (planeswalker).
-    pub const fn defending_seat(&self) -> Option<u8> {
+    pub fn defending_seat(&self) -> Option<u8> {
         if self.types & ty::BATTLE != 0 {
+            // Engine point (CR 310.9d): wrong, a battle's controller is the
+            // defending player.
+            if gx_state::mutant::on("battle-controller-defends") {
+                return Some(self.controller);
+            }
             self.protector
         } else {
             Some(self.controller)
         }
+    }
+
+    /// Whether `seat` may attack this planeswalker or battle while the seats
+    /// in `live` are in the game (CR 310.5, 310.9b, 508.1b).
+    pub fn attackable_by(&self, seat: u8, live: u8) -> bool {
+        // Engine point (CR 310.5): wrong, a battle cannot be attacked.
+        if gx_state::mutant::on("battle-not-attackable") && self.types & ty::BATTLE != 0 {
+            return false;
+        }
+        // Engine point (CR 310.9b): wrong, a battle's protector may attack it.
+        let own = gx_state::mutant::on("protector-may-attack") && self.types & ty::BATTLE != 0;
+        self.defending_seat()
+            .is_some_and(|d| (d != seat || own) && live & (1 << d) != 0)
     }
 }
 
@@ -354,7 +372,15 @@ pub fn target_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let v = cx.d.view();
     match chars::get(&v, s) {
-        Some(e) if chars::types(&e) & ty::BATTLE != 0 => prot,
+        // Engine point (CR 310.9c): wrong, the seat after the battle's
+        // protector blocks for it.
+        Some(e) if chars::types(&e) & ty::BATTLE != 0 => {
+            if gx_state::mutant::on("battle-blocked-by-next-seat") {
+                prot.map(|p| ((usize::from(p) + 1) % n.max(1)) as u8)
+            } else {
+                prot
+            }
+        }
         Some(e) => Some(e.controller()),
         None => Some(store),
     }

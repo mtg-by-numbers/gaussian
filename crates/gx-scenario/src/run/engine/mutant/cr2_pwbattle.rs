@@ -7,7 +7,6 @@ use super::hooks::Hooks;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::spell::Timing;
-use gx_state::event::emit::{protector_of, with_protector};
 use gx_state::event::{Event, EventKind};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
@@ -36,12 +35,6 @@ group! {
     /// controller is, so the protector's creatures are not offered to block
     /// the battle (CR 310.9d).
     ProtectorCannotBlock,
-    /// A protector may attack the battle it protects, as though it were not
-    /// the defending player (CR 310.9b).
-    ProtectorMayAttack,
-    /// A new protector is written beside the old one instead of replacing it:
-    /// the first protector stays (CR 310.9f).
-    ProtectorKeptOldest,
     /// Defense counters vanish from a battle the moment they are put there:
     /// its defense is not its counters (CR 310.4c, 122.1g).
     DefenseNotCounters,
@@ -95,7 +88,6 @@ pub const ALL: &[(M, &[&str])] = &[
     ),
     (M::ProtectorMoved, &["310.9b", "310.9c"]),
     (M::ProtectorCannotBlock, &["310.9d"]),
-    (M::ProtectorKeptOldest, &["310.9f"]),
     (M::DefenseNotCounters, &["310.4c", "122.1g"]),
     (M::LoyaltyNotCounters, &["306.5c", "122.1e"]),
     (M::NoLoyaltyEntry, &["209.1", "306.5", "306.5b"]),
@@ -113,11 +105,6 @@ pub const ALL: &[(M, &[&str])] = &[
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (
-        M::ProtectorMayAttack,
-        &["310.9b"],
-        &["the-protector-cannot-attack-its-battle"],
-    ),
     (
         M::EnterCountersIgnored,
         &["614.1c", "122.6"],
@@ -178,14 +165,6 @@ impl Hooks for M {
         if self == M::ProtectorCannotBlock {
             return protector_cannot_block(g);
         }
-        if self == M::ProtectorMayAttack {
-            protector_may_attack(g);
-            return Ok(());
-        }
-        if self == M::ProtectorKeptOldest {
-            protector_kept_oldest(g, b);
-            return Ok(());
-        }
         let (bit, id) = match self {
             M::ProtectorMoved
             | M::ProtectorCleared
@@ -233,52 +212,6 @@ impl Hooks for M {
             }
         }
         Ok(())
-    }
-}
-
-/// A non-Siege battle whose protector is its own controller is re-designated
-/// to another seat, so its protector may attack it (CR 310.9b broken).
-fn protector_may_attack<G: Layout>(g: &mut Game<G>) {
-    let n = g.n();
-    let bf = zone::battlefield(n);
-    let n = n as u8;
-    let who: Vec<usize> = g
-        .g
-        .regions()
-        .slots
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| s.zone == bf && protector_of(s.cmdr) == Some(s.controller()))
-        .map(|(si, _)| si)
-        .collect();
-    for si in who {
-        let ctl = g.g.regions().slots[si].controller();
-        let to = (ctl + 1) % n;
-        g.write_slot(si, |x| x.cmdr = with_protector(x.cmdr, Some(to)));
-    }
-}
-
-/// Restores each battle's protector before the action, so a new protector
-/// never replaces the old one (CR 310.9f broken).
-fn protector_kept_oldest<G: Layout>(g: &mut Game<G>, b: &Before) {
-    let bf = zone::battlefield(g.n());
-    let keep: Vec<(usize, u8)> = {
-        let r = g.g.regions();
-        r.slots
-            .iter()
-            .zip(&b.slots)
-            .enumerate()
-            .filter_map(|(si, (now, old))| {
-                let p = protector_of(old.cmdr)?;
-                (now.zone == bf
-                    && now.incarnation == old.incarnation
-                    && protector_of(now.cmdr) != Some(p))
-                .then_some((si, p))
-            })
-            .collect()
-    };
-    for (si, p) in keep {
-        g.write_slot(si, |x| x.cmdr = with_protector(x.cmdr, Some(p)));
     }
 }
 

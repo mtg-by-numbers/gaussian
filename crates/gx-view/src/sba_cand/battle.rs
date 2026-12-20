@@ -71,6 +71,13 @@ pub(super) fn protector_bits(f: &Facts<'_>, prog: &dyn Program, s: &Slot, e: &Ch
     }
 }
 
+/// Engine point (CR 310.9g): wrong, a permanent that is no longer a battle
+/// has its protector checked as a non-Siege battle's.
+#[inline]
+pub(super) fn kept_protector_checked(s: &Slot) -> bool {
+    gx_state::mutant::on("protector-needs-battle-type") && protector_of(s.cmdr).is_some()
+}
+
 /// When a seat's `SEAT_STATUS` changed and some seat has left, re-tests any
 /// battlefield slot whose stored protector is in `f.left` (CR 310.11, 704.5x).
 /// Keeps incremental refresh equal to a full recompute even on a bare

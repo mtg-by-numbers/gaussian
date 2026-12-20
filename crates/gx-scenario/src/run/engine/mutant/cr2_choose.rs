@@ -13,7 +13,6 @@ use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::journal::Full;
 use gx_state::store::d04_control_stack::FrameGame;
 use gx_state::store::d13_multiplayer::SeatHeader;
-use gx_state::store::{self, ObjRef};
 use gx_state::zone;
 use std::any::Any;
 
@@ -39,9 +38,6 @@ group! {
     /// A seat's two choices at one time land in each other's place: the
     /// first pick is used as the second (CR 101.4c).
     ChoicesSwapped,
-    /// Moving the top card of a library into a hand is treated as drawing it,
-    /// emitting `Draw` and firing draw triggers (CR 121.5).
-    MoveToHandIsDraw,
     /// A modal spell's stack object keeps only its first chosen mode: every
     /// mode chosen after it is dropped from the mode word, so it neither
     /// resolves nor is recorded (CR 700.2d: a mode is chosen at most once and
@@ -66,7 +62,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::StartChoiceAskedLate, &["101.4e"]),
     (M::ChoicesSwapped, &["101.4c"]),
     (M::OptionalForced, &["121.3", "121.3a"]),
-    (M::MoveToHandIsDraw, &["121.5"]),
     (M::VoteSkipsStarter, &["701.38", "701.38a"]),
     (M::ChoiceIgnored, &["701.55", "701.55a"]),
     (M::SecondModeDropped, &["700.2d"]),
@@ -77,8 +72,6 @@ pub const ALL: &[(M, &[&str])] = &[
 impl super::hooks::Hooks for M {
     /// [`M::OptionalForced`]: `op DRAW ... may` draws without asking its
     /// seat (the card-table routines are rewritten in `program::cr2_choose`).
-    /// [`M::MoveToHandIsDraw`]: `op MOVE` on the top card of its owner's
-    /// library runs `DRAW` for that seat instead (CR 121.5).
     fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
         match self {
             M::OptionalForced if code == Opcode::Draw => {
@@ -86,26 +79,6 @@ impl super::hooks::Hooks for M {
                     .encode()
                     .ok()?;
                 g.exec(regs[0] as u8, *regs, &[op, Op::ZERO]).ok()?.ok()?;
-                Some(1)
-            }
-            M::MoveToHandIsDraw if code == Opcode::Move => {
-                let obj = ObjRef::from_u32(regs[0]);
-                let owner = {
-                    let r = g.g.regions();
-                    let si = store::resolve(r.slots, obj)?;
-                    let owner = usize::from(r.slots.get(usize::from(si))?.owner());
-                    let top = zone::segment(r.order, r.zones, r.index, zone::library(owner))
-                        .first()
-                        .copied();
-                    (top == Some(si)).then_some(owner)?
-                };
-                let draw = Instr::new(Opcode::Draw, Arg::Reg(0), Arg::Reg(1), Arg::None)
-                    .encode()
-                    .ok()?;
-                let mut draw_regs = [0u32; 8];
-                draw_regs[0] = owner as u32;
-                draw_regs[1] = 1;
-                g.exec(owner as u8, draw_regs, &[draw, Op::ZERO]).ok()?.ok()?;
                 Some(1)
             }
             _ => None,

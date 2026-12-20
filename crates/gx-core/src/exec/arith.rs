@@ -142,6 +142,11 @@ impl Exec<'_> {
                 self.kill(a);
             }
         }
+        // Engine point (CR 100.3): wrong, the drawn result is set aside for a
+        // fixed one: heads, or the die's first face.
+        if gx_state::mutant::on("chance-not-random") {
+            self.set(a, u32::from(!coin));
+        }
         Ok(())
     }
 }

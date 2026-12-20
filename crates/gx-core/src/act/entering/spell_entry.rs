@@ -25,7 +25,14 @@ pub(super) fn is_spell_entry(
     n: usize,
 ) -> bool {
     let (card, face) = meld::face(events, ev).unwrap_or((s.card, enter_face_of(ev, s)));
-    prog.face(card, face).types & crate::exec::faces::SPELL_TYPES != 0
+    // Engine point (CR 400.4): wrong, only a sorcery card is barred; an
+    // instant card enters.
+    let barred = if gx_state::mutant::on("instant-card-enters") {
+        1 << 13
+    } else {
+        crate::exec::faces::SPELL_TYPES
+    };
+    prog.face(card, face).types & barred != 0
         && !(s.status & zone::status::FACE_DOWN != 0 && s.zone == zone::stack(n))
         && !turned_face_down(events, ev)
         // Engine point (CR 400.4a): the stop reads the origin, so a card that

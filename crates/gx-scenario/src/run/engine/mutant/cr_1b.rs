@@ -11,7 +11,7 @@ use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::event::facet;
 use gx_state::store;
-use gx_state::zone::{self, DREW_EMPTY, Pos, status};
+use gx_state::zone::{self, Pos, status};
 use gx_view::ce::part::Program;
 use gx_view::sba_cand::{counter, ty};
 
@@ -26,8 +26,6 @@ group! {
     DamageClearedEarly,
     /// An instruction to draw several cards draws one (CR 121.2).
     DrawsOnlyOne,
-    /// A draw from an empty library is forgotten at once (CR 121.4).
-    EmptyDrawForgotten,
     /// A gain of 0 life is a gain of 1 (CR 119.9). It makes a gain event,
     /// so it breaks 119.9, never 119.10's replacement (#807).
     ZeroGainIsGain,
@@ -64,7 +62,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DamageHitsAnyPermanent, &["120.1", "120.1a"]),
     (M::DamageClearedEarly, &["120.6"]),
     (M::DrawsOnlyOne, &["121.2"]),
-    (M::EmptyDrawForgotten, &["121.4"]),
     (M::ZeroGainIsGain, &["119.9"]),
     (M::ZeroLifeUnpayable, &["119.4b"]),
     (M::PlayerCountersDropped, &["122.1"]),
@@ -139,7 +136,6 @@ impl<G: Layout> Game<G> {
                 self.damage_non_creatures(b);
             }
             Mutation::DamageClearedEarly if b.decided => self.clear_all(b, |s| s.damage = 0),
-            Mutation::EmptyDrawForgotten => self.cr_forget_empty(),
             Mutation::LossDeferred if b.decided => self.restore_left(b),
             Mutation::PoisonLossDeferred if b.decided => self.defer_poison_loss(b),
             Mutation::PlayerCountersDropped if b.cr.op == Some(Opcode::AddCounters) => {
@@ -224,20 +220,6 @@ impl<G: Layout> Game<G> {
     fn restore_left(&mut self, b: &Before) {
         self.g.regions().header.seat_fields[LEFT] = b.cr.left;
         self.touched(None, None, facet::SEAT_STATUS);
-    }
-
-    /// No seat keeps the drew-from-empty mark past an action.
-    fn cr_forget_empty(&mut self) {
-        for si in 0..self.seats as usize {
-            let marked = self.g.regions().seats.get_mut(si).is_some_and(|s| {
-                let m = s.flags & DREW_EMPTY != 0;
-                s.flags &= !DREW_EMPTY;
-                m
-            });
-            if marked {
-                self.touched(None, Some(si), facet::SEAT_STATUS);
-            }
-        }
     }
 
     /// Every counter cell of kind `id` is emptied.

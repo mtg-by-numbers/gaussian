@@ -92,11 +92,27 @@ pub fn reset_transient(old: &Slot, from: ZoneKind, to: ZoneKind) -> Slot {
     if s.status != 0 {
         s.base = old.base;
     }
-    if matches!(from, ZoneKind::Stack) && matches!(to, ZoneKind::Battlefield) {
+    // Engine point (CR 400.7d): wrong, the permanent keeps none of its
+    // spell's choices.
+    if matches!(from, ZoneKind::Stack)
+        && matches!(to, ZoneKind::Battlefield)
+        && !crate::mutant::on("permanent-forgets-its-kicks")
+    {
         s.cast_x = old.cast_x;
         s.cast_flags = old.cast_flags;
     }
     s
+}
+
+/// Whether a wrong engine keeps the object of a move to its own zone `tk`
+/// (`same` when the move's zones are one).
+fn same_zone_kept(same: bool, tk: ZoneKind) -> bool {
+    // Engine point (CR 400.8): wrong, exile to exile keeps the object.
+    (crate::mutant::on("exile-to-exile-same-object") && same && matches!(tk, ZoneKind::Exile))
+        // Engine point (CR 400.10): wrong, the command zone to itself keeps it.
+        || (crate::mutant::on("command-to-command-same-object")
+            && same
+            && matches!(tk, ZoneKind::Command))
 }
 
 impl Parts<'_> {
@@ -192,7 +208,11 @@ impl Parts<'_> {
         } else {
             reset_transient(&old, fk, tk)
         };
-        s.incarnation = next_incarnation(old.incarnation);
+        s.incarnation = if same_zone_kept(from == to, tk) {
+            old.incarnation
+        } else {
+            next_incarnation(old.incarnation)
+        };
         s.zone = to;
         if to != NONE {
             s.timestamp = *self.next_ts;
@@ -245,12 +265,14 @@ impl Parts<'_> {
             return Err(MoveError::BadSeat);
         }
         let lib = library(seat);
-        let top = segment(self.order, self.zones, self.index, lib)
-            .first()
-            .copied();
+        let top = super::drawn(segment(self.order, self.zones, self.index, lib), 0);
         match top {
             None => {
-                if let Some(s) = self.seats.get_mut(seat) {
+                // Engine point (CR 121.4): wrong, a draw from an empty library
+                // leaves no mark.
+                if let Some(s) = self.seats.get_mut(seat)
+                    && !crate::mutant::on("empty-draw-forgotten")
+                {
                     s.flags |= DREW_EMPTY;
                 }
                 Ok(None)

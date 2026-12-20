@@ -92,15 +92,19 @@ impl Exec<'_> {
             }
             let top = {
                 let r = g.regions();
-                zone::segment(r.order, r.zones, r.index, zone::library(s as usize))
-                    .first()
-                    .and_then(|&slot| {
-                        r.slots.get(slot as usize).map(|sl| ObjRef {
-                            slot,
-                            incarnation: sl.incarnation,
-                        })
+                let lib = zone::segment(r.order, r.zones, r.index, zone::library(s as usize));
+                zone::drawn(lib, 0).and_then(|slot| {
+                    r.slots.get(slot as usize).map(|sl| ObjRef {
+                        slot,
+                        incarnation: sl.incarnation,
                     })
+                })
             };
+            // Engine point (CR 121.6a): wrong, a draw from an empty library is
+            // not proposed, so no draw replacement applies to it.
+            if gx_state::mutant::on("empty-draw-not-proposed") && top.is_none() {
+                break;
+            }
             self.stage(Event::draw(0, s, top.map_or(0, ObjRef::to_u32)), pc)?;
             self.flush::<J, L, G>(g, d, log, pc)?;
             // Engine point (`gx-scenario` `mutant::eng_split_one_card`): a

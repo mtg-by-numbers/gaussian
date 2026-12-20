@@ -119,7 +119,13 @@ impl Exec<'_> {
                     slot: si as u16,
                     incarnation: s.incarnation,
                 },
-                s.owner() as usize,
+                // Engine point (CR 400.3): wrong, a card goes to its
+                // controller's library, hand or graveyard.
+                if gx_state::mutant::on("move-to-controllers-zone") {
+                    s.controller() as usize
+                } else {
+                    s.owner() as usize
+                },
                 exit,
             )
         };
@@ -138,8 +144,20 @@ impl Exec<'_> {
             _ => return Err(bad),
         };
         let (to, pos) = exit.map_or((to, pos), |z| (z, Pos::Top));
+        // Engine point (CR 121.5): wrong, a card put into its owner's hand
+        // from the library is drawn.
+        let drawn = gx_state::mutant::on("move-to-hand-is-draw")
+            && to == gx_state::zone::hand(owner)
+            && g.regions()
+                .slots
+                .get(si)
+                .is_some_and(|s| s.zone == gx_state::zone::library(owner));
         self.stage(
-            Event::zone_move(0, obj.to_u32(), pack_dest(to, pos), cause),
+            if drawn {
+                Event::draw(0, owner as u8, obj.to_u32())
+            } else {
+                Event::zone_move(0, obj.to_u32(), pack_dest(to, pos), cause)
+            },
             pc,
         )?;
         // The move first, then the shuffle of the owner's library: shuffled

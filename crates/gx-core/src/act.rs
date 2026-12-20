@@ -458,9 +458,8 @@ pub(crate) fn resolved<G: EmitStore + ?Sized>(
 fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize) -> u32 {
     let r = g.regions();
     let lib = zone::library(seat as usize);
-    zone::segment(r.order, r.zones, r.index, lib)
-        .get(k)
-        .and_then(|&slot| {
+    zone::drawn(zone::segment(r.order, r.zones, r.index, lib), k)
+        .and_then(|slot| {
             r.slots.get(slot as usize).map(|s| ObjRef {
                 slot,
                 incarnation: s.incarnation,

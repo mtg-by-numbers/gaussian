@@ -738,7 +738,8 @@ impl Exec<'_> {
             };
             self.first_seat(g, Self::imm(b), k)
         };
-        if let Some(x) = next {
+        let stop = mutants::first_card_only() && h.op == Opcode::ForEachObj;
+        if let Some(x) = next.filter(|_| !stop) {
             self.set(dst, x);
             self.pc = head.wrapping_add(1);
         }

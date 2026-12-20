@@ -267,6 +267,8 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     }
     if types & ty::BATTLE != 0 {
         b |= battle::defense_bit(f, prog, s, &e) | battle::protector_bits(f, prog, s, &e);
+    } else if battle::kept_protector_checked(s) {
+        b |= battle::protector_bits(f, prog, s, &e);
     }
     // Engine point (CR 704.5q): +1/+1 and -1/-1 counters stay side by side.
     if counters_of(f, s, counter::PLUS_ONE) > 0

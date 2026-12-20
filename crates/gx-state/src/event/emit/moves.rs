@@ -435,9 +435,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let k = K::Draw;
         let s = self.seat(ev, k)?;
         let lib = zone::library(s);
-        let top = zone::segment(self.order, self.zones, self.index, lib)
-            .first()
-            .copied();
+        let top = zone::drawn(zone::segment(self.order, self.zones, self.index, lib), 0);
         let t = Touched {
             seats: 1 << s,
             ..Touched::default()
@@ -529,7 +527,13 @@ impl<B: MarkOps> Regions<'_, B> {
         sl.stack_ability = routine;
         // CR 601.2a, 709.3, 712.8a, 716.3: the face cast and its cast-as mode.
         sl.face = ev.c() as u8;
-        sl.cast_as = (ev.c() >> 8) as u8;
+        // Engine point (CR 400.7g): wrong, the permission it was cast by stays
+        // with the card; the stack object does not get it.
+        sl.cast_as = if crate::mutant::on("cast-permission-dropped-on-stack") {
+            0
+        } else {
+            (ev.c() >> 8) as u8
+        };
         // Engine point (CR 712.8): a spell cast with no face named goes on the
         // stack back face up.
         if sl.face == 0 && sl.cast_as == 0 && crate::mutant::on("dfc-cast-back-by-default") {

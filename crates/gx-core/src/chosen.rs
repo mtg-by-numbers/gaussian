@@ -378,7 +378,15 @@ pub(crate) fn protector_cx<G: EmitStore + ?Sized>(
     if !f.reads_protector() {
         return gx_prog::filter::NO_PROTECTOR;
     }
-    protector_of(g.regions().slots, source)
+    let slots = g.regions().slots;
+    // Engine point (CR 310.9e): wrong, the player who protects it is the
+    // source's controller.
+    if gx_state::mutant::on("protector-reads-controller") {
+        return gx_state::store::resolve(slots, ObjRef::from_u32(source))
+            .and_then(|si| slots.get(usize::from(si)))
+            .map_or(gx_prog::filter::NO_PROTECTOR, |s| s.controller());
+    }
+    protector_of(slots, source)
 }
 
 /// Whether live link record `rec` is a mark of ours (CR 614.1c), riot's
