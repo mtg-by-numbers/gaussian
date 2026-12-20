@@ -79,6 +79,7 @@ files! {
     mutant_moves_dirty = "mutant_moves_dirty.rs",
     no_quoted_text = "no_quoted_text.rs",
     offered_amount = "offered_amount.rs",
+    once_limit_toggle_agrees = "once_limit_toggle_agrees.rs",
     optional_discard_pick = "optional_discard_pick.rs",
     oracle_face = "oracle_face.rs",
     owed_moves_dirty = "owed_moves_dirty.rs",

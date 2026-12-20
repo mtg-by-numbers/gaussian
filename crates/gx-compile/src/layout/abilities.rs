@@ -38,6 +38,30 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
     })
 }
 
+/// The use limits of an activated ability (CR 602.5b): once each turn and once
+/// ever join `legs`, beside a most uses each turn its condition made. The
+/// `once-per-turn-dropped` wrong compile drops every one of them, a most uses
+/// that is a count (`spell_legs::MAX_PER_COUNT`) included, as the scenario
+/// language's `OncePerTurnDropped` drops its limit words
+/// (`gx-scenario::run::engine::program::words::cost_legs`).
+fn use_limits(limits: &gx_ir::ability::Limits, legs: &mut Vec<spell::Leg>) {
+    if crate::toggle::on("once-per-turn-dropped") {
+        legs.retain(|l| l.kind != gx_prog::spell_legs::MAX_PER_TURN);
+        return;
+    }
+    let once = |kind| spell::Leg {
+        kind,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    };
+    if limits.once_each_turn {
+        legs.push(once(spell::leg::ONCE_PER_TURN));
+    }
+    if limits.once {
+        legs.push(once(gx_prog::spell_legs::ONCE_EVER));
+    }
+}
+
 pub(crate) fn ability_row(
     cost: &gx_ir::cost::Cost,
     limits: &gx_ir::ability::Limits,
@@ -67,17 +91,7 @@ pub(crate) fn ability_row(
         Some(cond) => parts::act_mode::push(cond, &mut legs, st)?,
         None => {}
     }
-    let once = |kind| spell::Leg {
-        kind,
-        n: 1,
-        filter: gx_prog::filter::Filter::ANY,
-    };
-    if limits.once_each_turn && !crate::toggle::on("once-per-turn-dropped") {
-        legs.push(once(spell::leg::ONCE_PER_TURN));
-    }
-    if limits.once {
-        legs.push(once(gx_prog::spell_legs::ONCE_EVER));
-    }
+    use_limits(limits, &mut legs);
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
     let paid = paid::mark(cost, body, &mut legs)?;
     // CR 601.2h: pay what needs the source before the leg that removes it.
