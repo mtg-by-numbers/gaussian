@@ -200,7 +200,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         } else {
             continue;
         };
-        let Some(fw) = tap_word(tap, (ab0.tap, fw)) else {
+        let Some(fw) = tap_word(tap, (ab0.tap, self_sac, fw)) else {
             continue;
         };
         let (cap, per) = uses(cx, (seat, slot, lost), (&ab0, self_sac), (budget, spent))?;
@@ -260,9 +260,9 @@ fn uses<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Pushes the coupled abilities of `slot` (`want` its mana abilities) into `s`.
 /// `tap` is the forfeited word of a tap-pay unit (`mana::coupled::tap_forfeit`):
-/// then only an ability that taps its source and has no cost-free word is
-/// pushed, carrying that word (one `{T}` is the ability or the tap-pay, CR
-/// 702.51a, 702.126a, 605.3a); `None` pushes every ability as [`fill`] does.
+/// then only an ability that taps or sacrifices its source and has no cost-free
+/// word is pushed, carrying that word (`exclusive::tap_word`, CR 702.51a,
+/// 702.126a, 605.3a); `None` pushes every ability as [`fill`] does.
 /// With `takers`, only the [`takes_shared`] ones are pushed.
 fn read_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -306,21 +306,10 @@ fn read_slot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// The word an ability forfeits: a tap-pay read (`tap`) keeps the abilities
-/// that tap and add no cost-free word, each forfeiting `tap`; any other read
-/// keeps them all with their own word.
-fn tap_word(tap: Option<u32>, (taps, free): (bool, u32)) -> Option<u32> {
-    match tap {
-        None => Some(free),
-        Some(t) if taps && free == 0 => Some(t),
-        Some(_) => None,
-    }
-}
-
-/// Makes the coupled abilities of `slot` that tap it exclusive with its
-/// tap-pay unit (convoke, improvise): `supply` already holds them as entries
-/// that forfeit nothing, and each becomes one forfeiting `tap` (CR 702.126a,
-/// 605.3a: the source's one `{T}` pays the ability or the spell, never both).
+/// Makes the coupled abilities of `slot` that tap or sacrifice it exclusive
+/// with its tap-pay unit (convoke, improvise; `exclusive::tap_word`): `supply`
+/// holds them as entries that forfeit nothing, each becomes one forfeiting
+/// `tap` (CR 702.126a, 605.3a, 601.2g: one `{T}` or one permanent, never both).
 /// `None` when `slot` has no such ability; `Some(false)` when an entry cannot
 /// be replaced, which the caller counts as an approximation.
 pub(crate) fn tap_exclusive<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -922,7 +911,10 @@ fn life_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 mod classes;
 use classes::cost_classes;
 pub(crate) use classes::own_cost_admit;
+mod exclusive;
 mod spare;
+pub(crate) use exclusive::keeps_unit;
+use exclusive::tap_word;
 use spare::taps_for;
 pub(super) use spare::{sacs_itself, spare_kind};
 

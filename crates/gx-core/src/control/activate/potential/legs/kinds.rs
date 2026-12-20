@@ -108,3 +108,32 @@ pub(in crate::control::activate::potential) fn uncacheable_leg(ab: &Ability<'_>)
             || l.kind == leg::ADD_COUNTERS_SELF
     })
 }
+/// Whether a cost leg of `kind` takes an object a tap-pay unit or delve could
+/// count too: it taps another permanent, or (unless `tap_only`) exiles a
+/// graveyard card or sacrifices a permanent (`legs::claimed_pools`, CR 118.10).
+pub(super) fn claims(kind: u8, tap_only: bool) -> bool {
+    kind == leg::TAP_UNTAPPED
+        || (!tap_only
+            && matches!(
+                kind,
+                spell_legs::EXILE_FROM_GRAVEYARD | leg::SACRIFICE | leg::SACRIFICE_OTHER
+            ))
+}
+/// The permanents a walk's legs took for mana that a convoke or improvise tap
+/// may not count: those a leg tapped, and those another source's leg
+/// sacrificed. Mana abilities come before the tap that pays (CR 601.2g,
+/// 601.2h), so a permanent that tapped to pay is no longer there to sacrifice
+/// (#6407). A source its own ability sacrifices stays: its tap-pay unit and
+/// that mana are one alternative (`convoke::units_slow`).
+pub(super) fn taken(p: &super::Pools) -> [u32; super::SLOT_WORDS] {
+    let mut out = p.tapped;
+    // Engine point (CR 601.2g, 601.2h): a permanent another source's leg
+    // sacrifices for mana is also counted as a tap-pay unit.
+    if gx_state::mutant::on("tap-pay-beside-sacrificed-victim") {
+        return out;
+    }
+    for ((o, s), own) in out.iter_mut().zip(&p.sac).zip(&p.own_sac) {
+        *o |= s & !own;
+    }
+    out
+}

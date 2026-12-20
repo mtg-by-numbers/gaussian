@@ -48,6 +48,7 @@ use crate::mana;
 mod assign;
 mod beside;
 mod grant;
+mod kept;
 pub(crate) mod spent;
 pub(crate) use assign::{Ops, convoked_by, convoked_count};
 pub(crate) use grant::TapPay;
@@ -469,7 +470,7 @@ pub(crate) fn units_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     if !tp.has(cx.env.derive.prog, true) {
         return Ok(0);
     }
-    units_slow(cx, tp, who, skip, supply)
+    units_slow(cx, tp, who, (skip, &activate::Bar::NONE), supply)
 }
 
 /// [`units`] for a `Cast` frame's spell (0 for any other frame or face without
@@ -485,7 +486,12 @@ pub(crate) fn frame_units<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     let Some(tp) = grant::frame_info(cx, f, true)? else {
         return Ok(0);
     };
-    units_without(cx, tp, (seat, admit), None, supply)
+    if !tp.has(cx.env.derive.prog, true) {
+        return Ok(0);
+    }
+    // The window's own bar: what the payment already tapped (`spent`).
+    let bar = spent::bar(cx, f);
+    units_slow(cx, tp, (seat, admit), (None, &bar), supply)
 }
 
 /// Merges one permanent's tap-pay capability (`allow`) with its existing
@@ -584,7 +590,7 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     tp: TapPay,
     (seat, admit): (u8, u128),
-    skip: Option<u16>,
+    (skip, bar): (Option<u16>, &activate::Bar),
     supply: &mut mana::Supply,
 ) -> Result<u8, StepError> {
     let (records, n) = grant::collect(cx.env.derive.prog, tp);
@@ -599,6 +605,7 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if recs.is_empty() {
         return Ok(gen_only);
     }
+    let delve = gen_only;
     cx.pull(ViewId::Chars)?;
     let check_tap = pull_tap_repl(cx)?;
     let mut walk = SlotWalk::empty();
@@ -636,7 +643,7 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if check_tap && tap_prohibited(cx, slot) {
             continue;
         }
-        let sm = activate::slot_mana(cx, seat, slot, admit)?;
+        let sm = kept::slot_mana(cx, (seat, slot), admit)?;
         let v = cx.d.view();
         let Some(e) = chars::get(&v, usize::from(slot)) else {
             continue;
@@ -649,6 +656,10 @@ fn units_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
     }
+    // A leg took a candidate a payment may tap instead (CR 601.2g, `kept`).
+    let at = ((recs, (tp.0, tp.1)), (seat, admit), (skip, bar));
+    let taken = claimed.as_ref().map(|c| &c.0);
+    kept::choose(cx, at, (taken, delve), (supply, &mut gen_only))?;
     Ok(gen_only)
 }
 
@@ -717,7 +728,7 @@ pub(super) fn pays_slow_granted<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         return Ok(false);
     }
     let mut s = *cells;
-    let gen_only = units_slow(cx, tp, (seat, admit), skip, &mut s)?;
+    let gen_only = units_slow(cx, tp, (seat, admit), (skip, &activate::Bar::NONE), &mut s)?;
     let mut t = *total;
     if let Some(g) = t.get_mut(GENERIC) {
         *g = g.saturating_sub(gen_only);
