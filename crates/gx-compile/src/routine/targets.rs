@@ -407,6 +407,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::SharesWith(_, o) => {
             obj_ref(*o, seen);
         }
+        Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
         Filter::Controller(r)
         | Filter::Owner(r)

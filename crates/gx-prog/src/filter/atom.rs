@@ -73,8 +73,14 @@ pub const PROTECTOR: u8 = 16;
 /// `Filter.subs`, CR 205.3): `EQ` has at least one, `NE` has none.
 pub const SUBTYPE_IN: u8 = 17;
 /// Is the earlier target `value` (`value` < 4, CR 115.3): `EQ` is, `NE` is
-/// not ("another target"). Read against [`FilterCx::targets`](super::FilterCx::targets).
+/// not ("another target"). Read against [`FilterCx::targets`](super::FilterCx::targets);
+/// the low byte of `value` names the target, past [`WORD_PLACE`].
 pub const TARGET_REF: u8 = 18;
+/// The flag on a [`TARGET_REF`] atom's `value` whose earlier target is an earlier place of
+/// the candidate's own word "target" ("two target creatures", CR 115.3), not "another
+/// target": a copy may keep the second kind's target though illegal, never the first's
+/// (#6522; CR 707.10c). The test reads `value as u8`, so the flag changes no result.
+pub const WORD_PLACE: i16 = 0x100;
 /// The candidate's declared defender (the seat it was declared against as an
 /// attacker this combat, CR 508.7a, 506.4) is the ability's controller:
 /// `EQ` is, `NE` is not. Read against [`Candidate::defender`]'s high nibble

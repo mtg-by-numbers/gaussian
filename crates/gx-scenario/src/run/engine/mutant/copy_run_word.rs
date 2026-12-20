@@ -2,7 +2,7 @@
 //! `gx-scenario::run::engine::mutant::copy_run_word`: the wrong engine of a copy's new
 //! targets over a run word past eight places (CR 707.10, 707.10c, 601.2c;
 //! `gx_core::control::cast::run`, #6457), over the places of one word (#6506), and over a
-//! word lowered in the filter form (#6522).
+//! word lowered in the filter form, told from "another target" (#6522).
 
 group! {
     CopyRunWord;
@@ -25,6 +25,10 @@ group! {
     /// target") may keep the target an earlier place of its word now names, so the word
     /// names one object twice (CR 115.3, 707.10c; #6522).
     FilterPlaceKeepsRepeat,
+    /// "Another target" of the same spec is read as a later place of one word, so a copy
+    /// whose first target took the second's object may not leave the second unchanged,
+    /// though an unchanged target may stay even when illegal (CR 707.10c; #6522).
+    AnotherTargetReadsAsWord,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -34,6 +38,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PlacesNeedEveryTarget, "copy-places-need-every-target"),
     (M::PlaceStrandsLater, "copy-place-strands-later"),
     (M::FilterPlaceKeepsRepeat, "copy-filter-place-keeps-repeat"),
+    (M::AnotherTargetReadsAsWord, "copy-another-target-reads-as-word"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -71,6 +76,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["707.10c"],
         &["a-real-copys-second-place-may-not-keep-the-creature-its-first-place-took"],
     ),
+    (
+        M::AnotherTargetReadsAsWord,
+        &["707.10c"],
+        &["a-real-copys-another-target-may-keep-the-creature-the-first-target-took"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -83,4 +93,8 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (M::PlaceStrandsLater, "gx-core::control::cast::resolving"),
     (M::FilterPlaceKeepsRepeat, "gx-core::control::cast::resolving"),
+    (
+        M::AnotherTargetReadsAsWord,
+        "gx-core::control::cast::candidates::feasible::joint",
+    ),
 ];

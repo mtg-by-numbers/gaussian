@@ -61,8 +61,7 @@ struct Seen {
 }
 
 impl Seen {
-    /// Records a read of target `i`: only an announced target counts, so a
-    /// register that holds a loop member is not mistaken for one.
+    /// Records a read of target `i`: only an announced target counts (a loop member is not one).
     fn note(&mut self, i: u8, kind: fn(&mut Reads)) {
         if usize::from(i) < self.targets {
             kind(&mut self.reads);
@@ -199,6 +198,7 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::SharesWith(_, o) => {
             obj_ref(*o, seen);
         }
+        Filter::WordPlace(k) => obj_ref(ObjRef::Target(*k), seen),
         Filter::Compare(_, _, v) | Filter::Counters { value: v, .. } => value(v, seen),
         Filter::Controller(r)
         | Filter::Owner(r)

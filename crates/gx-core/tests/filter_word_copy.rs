@@ -2,8 +2,8 @@
 //! in the filter form (#6522): no continuation bits, and each later place "not the earlier
 //! target" for every earlier place. One object is named once for the word (CR 115.3), and no
 //! change leaves a later place with no answer (CR 601.2c). Invented spells only: "N target
-//! creatures" and an instant that copies a spell on the stack. Every engine call runs armed
-//! with zero allocations.
+//! creatures" (and "target creature and another target creature", two words) and an instant
+//! that copies a spell on the stack. Every engine call runs armed with zero allocations.
 
 gx_alloc::install!();
 
@@ -36,8 +36,9 @@ const COPIER: u16 = 2;
 const BEAR: u16 = 9;
 const FIRST: u32 = 300;
 
-/// Place `k` of the word: a creature, and "not target `j`" for each earlier place `j`.
-fn place(k: usize) -> Target {
+/// Place `k` of the word: a creature, and "not target `j`" for each earlier place `j`, marked
+/// as the word's own (`atom::WORD_PLACE`) when `word` (else "another target").
+fn place(k: usize, word: bool) -> Target {
     let mut f = Filter::ANY;
     f.clauses[0] = Clause {
         mask: u128::from(CREATURE) << sig::TYPES,
@@ -49,7 +50,7 @@ fn place(k: usize) -> Target {
         f.atoms[j] = Atom {
             kind: atom::TARGET_REF,
             cmp: cmp::NE,
-            value: j as i16,
+            value: j as i16 | if word { atom::WORD_PLACE } else { 0 },
             clauses: 1,
         };
     }
@@ -84,14 +85,14 @@ struct Book {
 }
 
 impl Book {
-    fn new(places: usize) -> Self {
+    fn new(places: usize, word: bool) -> Self {
         let mut ops = [Op::ZERO; 4];
         let n = assemble("RET", &mut ops).unwrap() + 1;
         let mut copy_ops = [Op::ZERO; 4];
         let copy_n = assemble("COPY_STACK_OBJECT r1, r0, ctx.controller\nRET", &mut copy_ops)
             .unwrap()
             + 1;
-        let targets: Vec<Target> = (0..places).map(place).collect();
+        let targets: Vec<Target> = (0..places).map(|k| place(k, word)).collect();
         Self {
             ops,
             n,
@@ -179,11 +180,18 @@ struct World {
 
 impl World {
     fn new(places: usize) -> Self {
+        Self::with_book(Book::new(places, true))
+    }
+    /// "Target creature and another target creature": two words, the second filtered.
+    fn another() -> Self {
+        Self::with_book(Book::new(2, false))
+    }
+    fn with_book(book: Book) -> Self {
         let mut w = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
-            book: Book::new(places),
+            book,
         };
         w.g.set_rng(&Xoshiro256::from_seed(3));
         let mut deck = [SPELL; 20];
@@ -425,4 +433,20 @@ fn a_copys_first_place_may_take_a_spare_while_later_places_keep_gone_targets() {
     let d = w.keep(&d);
     assert_eq!(d.kind, DecisionKind::Priority);
     assert_eq!(w.top_targets(3), [b[3], b[1], b[2]]);
+}
+
+/// CR 707.10c, 115.3 (#6522): "target creature and another target creature" is two words. The
+/// copy's first target takes the second's creature, and the second may still be left
+/// unchanged though "another" now makes it illegal, so it is offered keeping it.
+#[test]
+fn a_copys_another_target_may_keep_the_creature_the_first_target_took() {
+    let mut w = World::another();
+    let b = w.bears(3);
+    let d = copy_after(&mut w, &b[..2], &[]);
+    assert_eq!(w.offered(&d), (vec![b[0], b[1], b[2]], false));
+    let d = w.pick(&d, b[1]);
+    assert_eq!(w.offered(&d), (vec![b[0], b[2]], true));
+    let d = w.keep(&d);
+    assert_eq!(d.kind, DecisionKind::Priority);
+    assert_eq!(w.top_targets(2), [b[1], b[1]]);
 }

@@ -454,19 +454,19 @@ pub(crate) fn word_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 }
 
 /// The places `lo..hi` of the word holding place `i` when it is lowered in the filter form
-/// (CR 115.3; #6522): two or more places with no continuation bits, each later one "not
-/// the earlier target" for every earlier place of the word, all one spec once those are
-/// dropped, and no place outside the word reading its targets. `None` for any other place.
+/// (CR 115.3; #6522): two or more places with no continuation bits, each later one "not the
+/// earlier target" for every earlier place of the word, marked as its word's
+/// ([`atom::WORD_PLACE`], not "another target"), all one spec once those are dropped, and no
+/// place outside the word reading its targets. `None` for any other place.
 pub(crate) fn filter_word(specs: &[Target], i: usize) -> Option<(usize, usize)> {
+    // Engine point (CR 707.10c): "another target" is read as a later place of one word, so a
+    // copy may not keep a target of it that the earlier target now names.
+    let any = gx_state::mutant::on("copy-another-target-reads-as-word");
     let n = specs.len().min(8);
     let mut lo = 0;
     while lo < n {
         let (mut hi, mut word) = (lo + 1, 1u8 << lo);
-        while specs
-            .get(hi)
-            .filter(|_| hi < n)
-            .is_some_and(|t| excluded(t) & word == word)
-        {
+        while (specs.get(hi).filter(|_| hi < n)).is_some_and(|t| excluded(t, !any) & word == word) {
             word |= 1 << hi;
             hi += 1;
         }
@@ -488,12 +488,15 @@ pub(crate) fn filter_word(specs: &[Target], i: usize) -> Option<(usize, usize)> 
 }
 
 /// The places `t` excludes as "not that target" (CR 115.3): a bit for each `TARGET_REF`
-/// atom compared `NE` that every clause of the filter runs.
-fn excluded(t: &Target) -> u8 {
+/// atom compared `NE` that every clause of the filter runs, with `word` only those marked
+/// [`atom::WORD_PLACE`].
+fn excluded(t: &Target, word: bool) -> u8 {
     let f = &t.filter;
     let every = ((1u16 << f.n.min(8)) - 1) as u8;
+    let marked = |a: &&gx_prog::filter::Atom| !word || a.value & atom::WORD_PLACE != 0;
     (f.atoms.iter().take(usize::from(f.atoms_n)))
         .filter(|a| a.kind == atom::TARGET_REF && a.cmp == cmp::NE && a.clauses & every == every)
+        .filter(marked)
         .fold(0, |m, a| m | 1 << (a.value as u16 & 7))
 }
 

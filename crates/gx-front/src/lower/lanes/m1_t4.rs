@@ -537,12 +537,12 @@ pub(in crate::lower) fn spread_specs(
     Some(out)
 }
 
-/// Attaches pairwise `Not(SameObject(Target(base + k)))` distinctness filters (CR 115.3).
+/// Attaches pairwise `Not(WordPlace(base + k))` distinctness filters: one word (CR 115.3, 707.10c).
 pub fn apply_distinct(ts: &mut [gx_ir::effect::Target], distinct: &[(u8, u8)], base: u8) {
     for (t, &(lo, hi)) in ts.iter_mut().zip(distinct) {
         for k in lo..hi {
             let prev = core::mem::replace(&mut t.filter, Filter::Any);
-            let excl = Filter::Not(Box::new(Filter::SameObject(ObjRef::Target(base + k))));
+            let excl = Filter::Not(Box::new(Filter::WordPlace(base + k)));
             t.filter = super::super::filter::and(prev, excl);
         }
     }
