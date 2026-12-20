@@ -13,7 +13,10 @@
 //! costs and `{T}` (`Bar::keeping`), and taps to pay. Each supply is a payment
 //! the rules allow; one supply serves the listing and every stage of the cast
 //! alike, so `units_slow` keeps the one [`better`] says, never both. Built only
-//! when a leg took such a candidate.
+//! when a leg took such a candidate. A leg may also take a candidate the walk
+//! left (a land taps the creature whose colour no pip needs, and the one the
+//! walk took convokes, #6473), so each candidate no leg took is also left out
+//! of the kept set in turn.
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#payment-order-6012h).
 
@@ -89,8 +92,9 @@ const MIXES: usize = 4;
 /// its generic-only units (`delve` of them already counted); `None` when no
 /// leg of the walk took one (`taken`), the first supply then counting them.
 /// With several taken, each kept alone beside the others taken is tried too
-/// (an outlet sacrifices one creature, another convokes a colour), and the
-/// [`better`] one is kept.
+/// (an outlet sacrifices one creature, another convokes a colour), and so is
+/// each candidate no leg took left out ([`left_out`]); the [`better`] one is
+/// kept.
 fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     ((recs, spell), (seat, admit), (skip, bar)): Spot<'_, '_>,
@@ -138,6 +142,7 @@ fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let ctx = (recs, seat, skip, bar, delve);
     let mut best = build(cx, ctx, &kept)?;
+    let at = (ctx, spell, admit);
     for slot in activate::bits(&met).take(if n > 1 { MIXES } else { 0 }) {
         let mut keep = kept;
         for (k, m) in keep.iter_mut().zip(&met) {
@@ -146,23 +151,68 @@ fn supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if let Some(k) = keep.get_mut(usize::from(slot) / 32) {
             *k |= 1 << (slot % 32);
         }
-        let s = build(cx, ctx, &keep)?;
-        if better(
-            (cx.env.derive.prog, spell, admit),
-            (&s.0, s.1),
-            (&best.0, best.1),
-        ) {
-            best = s;
-        }
+        consider(cx, at, &keep, &mut best)?;
     }
+    left_out(cx, at, (&kept, &met), &mut best)?;
     Ok(Some(best))
+}
+
+/// The caller's records, seat, skipped slot, bar and delve count ([`build`]).
+type Build<'r, 'b> = (&'r [Casting], u8, Option<u16>, &'b activate::Bar, u8);
+
+/// Builds the supply keeping `keep` ([`build`]) and puts it in `best` when it
+/// is [`better`] for the spell under `admit`.
+fn consider<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (ctx, spell, admit): (Build<'_, '_>, (u16, u8), u128),
+    keep: &[u32; activate::SLOT_WORDS],
+    best: &mut (mana::Supply, u8),
+) -> Result<(), StepError> {
+    let s = build(cx, ctx, keep)?;
+    if better(
+        (cx.env.derive.prog, spell, admit),
+        (&s.0, s.1),
+        (&best.0, best.1),
+    ) {
+        *best = s;
+    }
+    Ok(())
+}
+
+/// Leaves each candidate of `kept` that no leg took (not in `met`) out of the
+/// kept set in turn, at most [`MIXES`] of them, for a leg to take instead of
+/// the walk's choice ([`consider`]; CR 601.2g, 702.51a; #6473): a land taps the
+/// creature whose colour no pip needs, and the one the walk took taps to pay.
+fn left_out<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: (Build<'_, '_>, (u16, u8), u128),
+    (kept, met): (&[u32; activate::SLOT_WORDS], &[u32; activate::SLOT_WORDS]),
+    best: &mut (mana::Supply, u8),
+) -> Result<(), StepError> {
+    // Engine point (CR 601.2g, 702.51a): a leg takes only the candidate the
+    // walk chose for it.
+    if gx_state::mutant::on("tap-pay-leg-keeps-walk-victim") {
+        return Ok(());
+    }
+    let mut free = *kept;
+    for (f, m) in free.iter_mut().zip(met) {
+        *f &= !m;
+    }
+    for slot in activate::bits(&free).take(MIXES) {
+        let mut keep = *kept;
+        if let Some(k) = keep.get_mut(usize::from(slot) / 32) {
+            *k &= !(1 << (slot % 32));
+        }
+        consider(cx, at, &keep, best)?;
+    }
+    Ok(())
 }
 
 /// The supply where the candidates in `keep` are kept out of every mana
 /// ability's costs and `{T}` and tap to pay, with its generic-only units.
 fn build<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (recs, seat, skip, bar, delve): (&[Casting], u8, Option<u16>, &activate::Bar, u8),
+    (recs, seat, skip, bar, delve): Build<'_, '_>,
     keep: &[u32; activate::SLOT_WORDS],
 ) -> Result<(mana::Supply, u8), StepError> {
     let mut s = mana::Supply::of([0; unit::CELLS]);

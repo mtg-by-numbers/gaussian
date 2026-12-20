@@ -291,8 +291,14 @@ fn an_unlisted_payable_activation_is_reported() {
 /// The boards of seeds `1..=BOARDS` (`offers --boards --seeds 48`).
 const BOARDS: u64 = 48;
 
-/// Every disagreement the boards of seeds `1..=BOARDS` show on main, with its issue: (seed,
-/// kind, the action's card by Oracle id, issue). The fix of an issue deletes its lines.
+/// Seeds past `BOARDS` checked beside them, each holding a shape an issue named, so a fix that
+/// regresses is a new finding: 3837, a mana ability that taps another creature beside a convoke
+/// spell whose green only the creature it would tap pays (#6473).
+const SHAPES: &[u64] = &[3837];
+
+/// Every disagreement the boards of seeds `1..=BOARDS` and [`SHAPES`] show on main, with its
+/// issue: (seed, kind, the action's card by Oracle id, issue). The fix of an issue deletes its
+/// lines.
 #[rustfmt::skip]
 const KNOWN: &[(u64, &str, &str, u32)] = &[];
 
@@ -310,7 +316,8 @@ fn the_seeded_boards_list_what_they_can_pay() {
         Err(e) => panic!("{e:?}"),
     };
     let mut b = Boards::default();
-    boards::run(&pool, &offers::corpus::CORPUS, 1..=BOARDS, 300, &mut b);
+    let seeds = (1..=BOARDS).chain(SHAPES.iter().copied());
+    boards::run(&pool, &offers::corpus::CORPUS, seeds, 300, &mut b);
     // `ONEOPT` (#6499) is counted by decision kind in the sweep, never a gate: its findings are
     // the open work of the engine's own questions.
     let got: Vec<(u64, &str, &str)> = b
