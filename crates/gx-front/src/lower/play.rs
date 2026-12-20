@@ -41,6 +41,15 @@ pub(crate) fn plain_terms(a: &Value) -> Option<(&Value, &Value)> {
     plain.then(|| get("cost").zip(get("into_exile")))?
 }
 
+/// Credits every term of the `PlayCards` `a` once a lowering took its
+/// [`plain_terms`]: `cost` and `into_exile` the caller tested, each other term
+/// held at its default (no flash permission, no look, CR 608.2g).
+pub(crate) fn read_terms(a: &Value) {
+    for (_, t) in a.get("terms").and_then(Value::obj).unwrap_or(&[]) {
+        crate::fields::read(t);
+    }
+}
+
 /// Whether the `PlayerRule::PlayPermission` payload `p` carries no terms, no
 /// cast effects and no counter payment: the rule that was the bare
 /// `PlayPermission`.
@@ -87,11 +96,7 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if matches!(&set, ObjSet::Zone { zone, .. } if *zone != Zone::Hand) {
         return Err(shape("play cards zone"));
     }
-    // Every term was read: `cost` and `into_exile` above, each other one held
-    // at its default by `plain_terms` (no flash permission, no look, CR 608.2g).
-    for (_, t) in a.get("terms").and_then(Value::obj).unwrap_or(&[]) {
-        crate::fields::read(t);
-    }
+    read_terms(a);
     Ok(Effect::PlayCards(Box::new(PlayCards {
         set,
         free,

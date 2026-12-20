@@ -218,6 +218,10 @@ fn plain_terms(t: &Value, read: &[&str]) -> Result<(), Refusal> {
             "play permission terms"
         }));
     }
+    // Each other term was judged at its default here (CR 601.2, 118.9), so read.
+    for (_, v) in entries.iter().filter(|(k, _)| !read.contains(&k.as_str())) {
+        crate::fields::read(v);
+    }
     Ok(())
 }
 

@@ -229,22 +229,29 @@ fn branch(
             ann = shift_from(&ann, from as i64, shift as i64);
             bd = shift_from(&bd, from as i64, shift as i64);
         }
+        let since = crate::fields::mark();
         let mut ts = announcement(Some(&ann))?;
         super::lanes::m1_t4::mark(&mut ts, &places)?;
         super::lanes::m1_t4::apply_distinct(&mut ts, &distinct, shift as u8);
-        return Ok((ts, program(&bd)?));
+        let effects = program(&bd)?;
+        // #3536: the copy with the word's targets spread and shifted lowered in the
+        // branch's place (CR 601.2c, 702.33d): what it read is the branch's, read.
+        crate::fields::read_rewritten(since, a, &ann);
+        crate::fields::read_rewritten(since, field(args(v), "body"), &bd);
+        return Ok((ts, effects));
     }
     let delayed = super::lanes::m1p_delayed::branch(v)?;
     let v = delayed.as_ref().unwrap_or(v);
     let (ts, bd) = branch_parts(v, "kicker branch fields")?;
-    let shifted;
-    let bd = if shift > 0 {
-        shifted = shift_from(bd, from as i64, shift as i64);
-        &shifted
-    } else {
-        bd
-    };
-    Ok((ts, program(bd)?))
+    if shift == 0 {
+        return Ok((ts, program(bd)?));
+    }
+    let shifted = shift_from(bd, from as i64, shift as i64);
+    let since = crate::fields::mark();
+    let effects = program(&shifted)?;
+    // #3536: the body with its slots moved past the unpaid branch's own (CR 702.33d).
+    crate::fields::read_rewritten(since, bd, &shifted);
+    Ok((ts, effects))
 }
 
 /// Lowers an `Overload` (CR 702.96a) or `Cleave` (CR 702.148a) `CostBranch`
@@ -284,14 +291,13 @@ fn lower_alt(
     let (paid_targets, paid_body) = branch_parts(field(x, "paid"), "cost branch fields")?;
     let (unpaid_targets, unpaid_body) = branch_parts(field(x, "unpaid"), "cost branch fields")?;
     let (targets, prefix, shift) = alt_targets(&paid_targets, &unpaid_targets)?;
-    let paid_shifted;
-    let paid_body = if shift > 0 {
-        paid_shifted = shift_from(paid_body, prefix as i64, shift as i64);
-        &paid_shifted
-    } else {
-        paid_body
-    };
-    let mut paid = program(paid_body)?;
+    let paid_shifted = (shift > 0).then(|| shift_from(paid_body, prefix as i64, shift as i64));
+    let since = crate::fields::mark();
+    let mut paid = program(paid_shifted.as_ref().unwrap_or(paid_body))?;
+    // #3536: the paid body with its slots moved past the unpaid branch's own.
+    if let Some(c) = &paid_shifted {
+        crate::fields::read_rewritten(since, paid_body, c);
+    }
     let unpaid = program(unpaid_body)?;
     // Scoped wrong lowering (CR 702.148): the cleaved spell keeps its text.
     if !overload && crate::toggle::on("cleave-keeps-text") {

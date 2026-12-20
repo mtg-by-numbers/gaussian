@@ -127,6 +127,7 @@ fn moved_before(ins: &[Value], at: usize, cards: &Value) -> Result<usize, Refusa
 /// The one cast: the hidden card, or one card of a lowered set, free or paid for.
 fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
     if super::m1_t10::hidden_card(a) {
+        crate::lower::play::read_terms(a);
         return Ok(Effect::PlayHidden { link: 0 });
     }
     let Some((cost, into_exile)) = crate::lower::play::plain_terms(a) else {
@@ -151,6 +152,7 @@ fn cast(a: &Value, ins: &[Value], at: usize) -> Result<Effect, Refusal> {
     } else {
         crate::lower::filter::set(cards)?
     };
+    crate::lower::play::read_terms(a);
     Ok(Effect::PlayCards(Box::new(PlayCards { set, free, count: 1 })))
 }
 

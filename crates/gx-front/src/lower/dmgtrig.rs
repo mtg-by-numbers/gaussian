@@ -148,7 +148,12 @@ fn matching_of(d: &Value, m: &Value) -> Result<(Value, Effect), Refusal> {
         .get("binding")
         .and_then(Value::int)
         .ok_or_else(|| shape("damage recipients"))?;
-    let cond = condition(&rebound(field(m, "condition"), n))?;
+    let (release, copy) = (field(m, "condition"), rebound(field(m, "condition"), n));
+    let since = crate::fields::mark();
+    let cond = condition(&copy)?;
+    // #3536: the loop's player read as the event's (CR 603.2): what the test read
+    // in that copy is the release's condition, read.
+    crate::fields::read_rewritten(since, release, &copy);
     let Value::Obj(members) = d else {
         return Err(shape("damage recipients"));
     };

@@ -132,6 +132,7 @@ fn cast(a: &Value) -> Result<Effect, Refusal> {
     let terms = a.get("terms").unwrap_or(&Value::Null);
     let cap = terms.get("cast_filter").filter(|f| !f.is_null());
     let plain = with(a, "terms", with(terms, "cast_filter", Value::Null));
+    let since = crate::fields::mark();
     let plain_ok = crate::lower::play::plain_terms(&plain)
         .is_some_and(|(cost, exile)| cost.str() == Some("Free") && matches!(exile, Value::Bool(false)));
     let count = a.get("count").unwrap_or(&Value::Null);
@@ -153,6 +154,9 @@ fn cast(a: &Value) -> Result<Effect, Refusal> {
             _ => return Err(shape("reveal top cast cap")),
         },
     };
+    // #3536: the terms judged in the copy without the cap are the release's, read.
+    crate::lower::play::read_terms(&plain);
+    crate::fields::read_rewritten(since, a, &plain);
     Ok(Effect::PlayCards(Box::new(PlayCards { set, free: true, count: 1 })))
 }
 

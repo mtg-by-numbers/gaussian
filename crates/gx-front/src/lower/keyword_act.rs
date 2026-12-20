@@ -22,10 +22,10 @@ pub(super) fn connive(a: &Value, x: &Value) -> Result<Effect, Refusal> {
     if super::statics::check_keys(x, &["amount", "object"]).is_err() {
         return Err(shape("connive"));
     }
-    let actor = field(a, "actor");
+    let (actor, object) = (field(a, "actor"), field(x, "object"));
     let by_controller = kind(actor) == Some("One")
         && kind(args(actor)) == Some("ControllerOf")
-        && args(args(actor)) == field(x, "object");
+        && args(args(actor)) == object;
     if !by_controller {
         return Err(shape("connive actor"));
     }
@@ -33,10 +33,12 @@ pub(super) fn connive(a: &Value, x: &Value) -> Result<Effect, Refusal> {
         None | Some(Value::Null) => gx_ir::value::Value::Fixed(1),
         Some(v) => number(v)?,
     };
-    Ok(Effect::KeywordAct(Box::new(KeywordAct::Connive(
-        obj_ref(field(x, "object"))?,
-        n,
-    ))))
+    let since = crate::fields::mark();
+    let who = obj_ref(object)?;
+    // CR 701.50a: the conniver's controller connives; the actor names the same
+    // object, so what its lowering read is the actor's object, read (#3536).
+    crate::fields::read_rewritten(since, args(args(actor)), object);
+    Ok(Effect::KeywordAct(Box::new(KeywordAct::Connive(who, n))))
 }
 
 /// The most extra turns one instruction unrolls ("two extra turns", CR 500.7).
