@@ -35,23 +35,21 @@ fn limit_kinds<'a>(legs: impl IntoIterator<Item = &'a gx_prog::spell::Leg>) -> B
     legs.into_iter().map(|l| l.kind).filter(|k| LIMITS.contains(k)).collect()
 }
 
-/// The use-limit leg kinds of a scenario-language card with one ability per
-/// limit word, as `m` compiles it.
-fn scenario_kinds(m: Mutation) -> BTreeSet<u8> {
+/// Each ability's use-limit leg kinds on a scenario-language card with one
+/// ability per limit word (once each turn, once ever, at most three, at most a
+/// count of lands), as `m` compiles it.
+fn scenario_kinds(m: Mutation) -> Vec<BTreeSet<u8>> {
     let text = "scenario t\ncites 602.5b\nsource cr-rule 602.5b\nseats 2\n\
         def \"Limited\" creature 1/1 \
         activated {0} \"RET\" once-each-turn \
         activated {0} \"RET\" once-ever \
-        activated {0} \"RET\" max-per-turn 3\n[setup]\n";
+        activated {0} \"RET\" max-per-turn 3 \
+        activated {0} \"RET\" max-per-turn-count \"you-control land\"\n[setup]\n";
     let sc = dsl::parse(text).expect("the def parses");
     let defs: Vec<_> = sc.defs.iter().map(|s| &s.item).collect();
     let mut prog = ScenarioProgram::new(&defs, m).expect("the program builds");
     prog.bind(1, 0).expect("binds");
-    let mut out = BTreeSet::new();
-    for i in 0..3 {
-        out.extend(limit_kinds(prog.ability(1, 0, i).expect("an activated ability").costs));
-    }
-    out
+    (0..4).map(|i| limit_kinds(prog.ability(1, 0, i).expect("an activated ability").costs)).collect()
 }
 
 fn activated(limits: Limits) -> Ability {
@@ -88,32 +86,20 @@ fn real_kinds(toggle: Option<&'static str>) -> Vec<BTreeSet<u8>> {
 
 #[test]
 fn the_toggle_and_the_scenario_language_drop_the_same_limits() {
-    let all: BTreeSet<u8> = LIMITS.into_iter().collect();
     let toggle = engine().compile_toggle();
     assert_eq!(toggle, Some("once-per-turn-dropped"), "the engine reaches a real card's compile");
-
-    let clean = real_kinds(None);
     let each = |k: u8| BTreeSet::from([k]);
-    assert_eq!(
-        clean,
-        vec![
-            each(leg::ONCE_PER_TURN),
-            each(spell_legs::ONCE_EVER),
-            each(spell_legs::MAX_PER_TURN),
-            each(spell_legs::MAX_PER_TURN),
-        ],
-        "a clean compile keeps every limit, the count's included"
-    );
-    let wrong = real_kinds(toggle);
-    assert!(wrong.iter().all(BTreeSet::is_empty), "the toggle leaves a limit: {wrong:?}");
-    let real_dropped: BTreeSet<u8> =
-        clean.iter().flatten().filter(|k| !wrong.iter().flatten().any(|w| w == *k)).copied().collect();
-
-    let scn_clean = scenario_kinds(Mutation::None);
-    assert_eq!(scn_clean, all, "a clean scenario-language card keeps every limit");
-    let scn_wrong = scenario_kinds(engine());
-    let scn_dropped: BTreeSet<u8> = scn_clean.difference(&scn_wrong).copied().collect();
-
-    assert_eq!(real_dropped, scn_dropped, "the two sides drop the same leg kinds");
-    assert_eq!(real_dropped, all);
+    let limits = vec![
+        each(leg::ONCE_PER_TURN),
+        each(spell_legs::ONCE_EVER),
+        each(spell_legs::MAX_PER_TURN),
+        each(spell_legs::MAX_PER_TURN),
+    ];
+    // Clean, each side keeps every limit, the count's included, ability by ability.
+    assert_eq!(real_kinds(None), limits, "a clean real card");
+    assert_eq!(scenario_kinds(Mutation::None), limits, "a clean scenario-language card");
+    // Under the engine, each side drops every one of them.
+    let none = vec![BTreeSet::new(); 4];
+    assert_eq!(real_kinds(toggle), none, "the toggle leaves a limit on a real card");
+    assert_eq!(scenario_kinds(engine()), none, "the engine leaves a limit on a scenario-language card");
 }
