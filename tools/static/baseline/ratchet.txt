@@ -108,17 +108,14 @@ fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/control.rs	Game::sta
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/ext/cr2_layouts.rs	observe
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/mutant/cr2_costs.rs	<M as Hooks>::after
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/mutant/cr2_delayed.rs	<M as Hooks>::after
-fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/mutant/cr2_game.rs	<M as Hooks>::after
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/mutant/cr2_keywords.rs	<M as Hooks>::after
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/mutant/cr2_objects.rs	<M as Hooks>::after
-fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/mutant/cr_2_3.rs	face
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/mutant/cr_4_5.rs	Game::cr45_step
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/observe.rs	Game::observe_keyword
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/program/ability.rs	trigger_row
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/program/cr2_combat.rs	link_cant
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/program/cr2_keywords.rs	row
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/program/cr2_layers.rs	part
-fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/program/cr2_pwbattle.rs	row
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/program/cr2_status.rs	row
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/program/names.rs	ScenarioProgram::push_card_face_names
 fn-complexity	gx-scenario	crates/gx-scenario/src/run/engine/verbs.rs	Game::cast_probe
@@ -235,9 +232,7 @@ fn-length	gx-scenario	crates/gx-scenario/src/run/engine/control.rs	Game::start_g
 fn-length	gx-scenario	crates/gx-scenario/src/run/engine/deck.rs	verdicts
 fn-length	gx-scenario	crates/gx-scenario/src/run/engine/ext/cr2_status.rs	observe
 fn-length	gx-scenario	crates/gx-scenario/src/run/engine/mutant.rs	HookPlan::of
-fn-length	gx-scenario	crates/gx-scenario/src/run/engine/mutant/cr2_delayed.rs	<M as Hooks>::after
 fn-length	gx-scenario	crates/gx-scenario/src/run/engine/mutant/life.rs	Game::mutate_op
-fn-length	gx-scenario	crates/gx-scenario/src/run/engine/mutant/rules_scn_400_406.rs	<M as Hooks>::after
 fn-length	gx-scenario	crates/gx-scenario/src/run/engine/observe.rs	Game::observe
 fn-length	gx-scenario	crates/gx-scenario/src/run/engine/observe.rs	Game::observe_keyword
 fn-length	gx-scenario	crates/gx-scenario/src/run/engine/oracle.rs	build
