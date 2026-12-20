@@ -1,0 +1,48 @@
+# A real creature taps for two mana of any one colour that may only cast
+# artifact spells or activate abilities of artifacts (Oracle id
+# b36accb4-cde6-4b1d-b549-8c975cfa999d); a real artifact pays {1} and {T} to
+# add {U}{R} (Oracle id 2fda4fe7-8b0c-489c-a000-6d358e614e34). A {U}{R}
+# creature spell (Oracle id 45baa5d1-79aa-4583-b938-0d5feaa5aa0c) is listed
+# and paid: the creature makes two white, one of them pays the artifact's {1}
+# (its mana ability is an ability of an artifact), and the artifact makes the
+# {U}{R}. The other white stays in the pool, which the spell may not spend
+# (CR 106.1, 106.6, 605.3a, 601.2g; #6454).
+scenario a-colour-choice-for-artifacts-pays-an-artifacts-mana-ability-cost
+cites 106.6 605.3a 601.2g
+source cr-rule 106.6
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Engineer" oracle b36accb4-cde6-4b1d-b549-8c975cfa999d
+def "Stand-in Signet" oracle 2fda4fe7-8b0c-489c-a000-6d358e614e34
+def "Stand-in Hunter" oracle 45baa5d1-79aa-4583-b938-0d5feaa5aa0c
+
+[setup]
+card p1 battlefield "Stand-in Engineer" as @eng
+card p1 battlefield "Stand-in Signet" as @signet
+card p1 hand "Stand-in Hunter" as @hunter
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @hunter
+
+[actions]
+p1 cast @hunter
+p1 activate @eng ability 0
+
+[expect]
+tapped @eng
+pool p1 2
+decision p1 choose
+offered activate @signet 0
+
+[actions]
+p1 activate @signet ability 0
+
+[expect]
+tapped @signet
+zone @hunter stack
+pool p1 1
