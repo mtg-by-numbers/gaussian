@@ -555,8 +555,8 @@
           "name": "One finding, one issue; review before merge",
           "start": "2026-12-04",
           "end": "2026-12-20",
-          "state": "done",
-          "measure": "the grouped review follow-ups of #2401 are closed; each new finding is filed as its own issue",
+          "state": "active",
+          "measure": "the issue audit of 12-05 grouped the open review follow-ups under #2401, now closed; each new finding is filed as its own issue; left: no review step runs on an open pull request before merge (the gate and the sweeper check only the `pr` status), so the review-before-merge half is not built",
           "after": [],
           "gate": "signed (D-AUD-4)",
           "done_when": "review runs on the open pull request (report-only two days, then blocking for engine crates); a script files one issue per finding; the grouped issues are split and closed"
@@ -854,7 +854,7 @@
           "start": "2026-12-04T11:49",
           "end": "2026-12-14",
           "state": "done",
-          "measure": "PUCT tree, edge keys and macro edges in; first tree-against-heuristic A/B report-only; a settled leaf, widening and a transposition table (default off) in (#2061, #2066, #2069); a cast's payment plans as macro edges behind `Config.payment_plans` (#2135, #2137, #2197); objects with the same card and different public state are different edges (#2078); opponent narrowing, skip-pass and pair-arm knob suffixes in (#2191); the seat plays the payment plan it chose and a played-card leaf arm is in, default-off (#2245, no default moved); the hosted seat exposes the search knobs, a reuse pool and the multi-determinization root distribution (#6422); strength results with intervals are S3 (#2927)",
+          "measure": "PUCT tree, edge keys and macro edges in; first tree-against-heuristic A/B report-only; a settled leaf, widening and a transposition table (default off) in (#2061, #2066, #2069); the heuristic leaf is in: hbot with its card facts as the walk and a played-card leaf arm (#2245), the played leaf as the default (#2269) and the leaf as five named signals with a weight row (#2293); a cast's payment plans as macro edges behind `Config.payment_plans` (#2135, #2137, #2197); objects with the same card and different public state are different edges (#2078); opponent narrowing, skip-pass and pair-arm knob suffixes in (#2191); the hosted seat exposes the search knobs, a reuse pool and the multi-determinization root distribution (#6422); strength results with intervals are S3 (#2927)",
           "after": [
             "S0",
             "S1"
