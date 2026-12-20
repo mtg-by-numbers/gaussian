@@ -247,8 +247,11 @@ pub(super) fn dealt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
 ) -> u32 {
-    let rule = cx.env.derive.prog.has_rules()
-        && (by_toughness(cx, u) || gx_state::mutant::on("toughness-damage-sticks"));
+    // Engine point (CR 120.2a): wrong, every creature deals combat damage equal
+    // to its toughness.
+    let rule = gx_state::mutant::on("combat-damage-is-toughness")
+        || cx.env.derive.prog.has_rules()
+            && (by_toughness(cx, u) || gx_state::mutant::on("toughness-damage-sticks"));
     chars::combat_damage(i32::from(u.power), i32::from(u.toughness), rule)
 }
 

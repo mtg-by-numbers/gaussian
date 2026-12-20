@@ -55,7 +55,13 @@ pub(super) fn filter_chapters<G: EmitStore>(
             // Engine point (CR 715.4): only the final chapter ability holds it.
             let last = gx_state::mutant::on("saga-hold-final-only")
                 .then(|| prog.final_chapter(card, face));
+            // Engine point (CR 704.5s): wrong, any triggered ability of the
+            // Saga holds it, not only a chapter ability.
+            let any = gx_state::mutant::on("saga-held-by-any-trigger");
             let chapter = |routine: u16| {
+                if any {
+                    return true;
+                }
                 let k = number_of(prog, card, face, routine);
                 k > 0 && last.is_none_or(|f| k == f)
             };

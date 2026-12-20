@@ -10,7 +10,7 @@ use super::{Before, Mutation};
 use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::event::facet;
-use gx_state::store::{self, ObjRef};
+use gx_state::store;
 use gx_state::zone::{self, DREW_EMPTY, Pos, status};
 use gx_view::ce::part::Program;
 use gx_view::sba_cand::{counter, ty};
@@ -33,10 +33,6 @@ group! {
     ZeroGainIsGain,
     /// A payment of 0 life is one that cannot be made (CR 119.4b).
     ZeroLifeUnpayable,
-    /// Damage of 0 is dealt as 1 (CR 120.8, 614.7a, 603.2g).
-    ZeroDamageIsDealt,
-    /// Only a creature deals damage (CR 120.2, 120.2b).
-    NoncreatureSourceHarmless,
     /// Counters on a player are not kept (CR 122.1).
     PlayerCountersDropped,
     /// A tapped permanent untaps at the next decision (CR 110.5c).
@@ -71,9 +67,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::EmptyDrawForgotten, &["121.4"]),
     (M::ZeroGainIsGain, &["119.9"]),
     (M::ZeroLifeUnpayable, &["119.4b"]),
-    (M::ZeroDamageIsDealt, &["120.8"]),
-    (M::ZeroDamageIsDealt, &["614.7a", "603.2g"]),
-    (M::NoncreatureSourceHarmless, &["120.2", "120.2b"]),
     (M::PlayerCountersDropped, &["122.1"]),
     (M::TappedStatusLost, &["110.5", "110.5c"]),
     (M::SpellTargetsDropped, &["115.1a", "115.1b"]),
@@ -130,21 +123,6 @@ impl<G: Layout> Game<G> {
             (Mutation::DrawsOnlyOne, Opcode::Draw) => regs[1] = regs[1].min(1),
             (Mutation::ZeroGainIsGain, Opcode::GainLife) if regs[1] == 0 => regs[1] = 1,
             (Mutation::ZeroLifeUnpayable, Opcode::PayLife) if regs[1] == 0 => regs[1] = u32::MAX >> 1,
-            (Mutation::ZeroDamageIsDealt, Opcode::DealDamage) if regs[2] == 0 => regs[2] = 1,
-            (
-                Mutation::NoncreatureSourceHarmless,
-                Opcode::DealDamage | Opcode::DealDamageExcess,
-            ) => {
-                let slots = self.g.regions().slots;
-                let src = store::resolve(slots, ObjRef::from_u32(regs[0]));
-                let creature = src.is_some_and(|i| {
-                    let s = slots[i as usize];
-                    self.prog.face(s.card, s.face).types & ty::CREATURE != 0
-                });
-                if !creature {
-                    regs[2] = 0;
-                }
-            }
             _ => {}
         }
         regs

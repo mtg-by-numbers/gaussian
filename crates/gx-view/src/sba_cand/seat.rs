@@ -101,7 +101,8 @@ pub fn seat_bits(f: &Facts<'_>, seat: usize) -> u8 {
         return 0;
     };
     let mut b = 0u8;
-    if s.life <= 0 {
+    // Engine point (CR 704.5a): wrong, a player at exactly 0 life survives.
+    if s.life <= 0 && !(gx_state::mutant::on("zero-life-survives") && s.life == 0) {
         b |= 1 << SeatCheck::Life as u8;
     }
     // Engine point (CR 704.5b): a seat that drew from an empty library does not lose.

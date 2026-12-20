@@ -79,7 +79,10 @@ pub(super) fn deathtouch_mark(bits: u64) -> bool {
 /// infect source puts a single counter, whatever the damage.
 #[inline(always)]
 pub(super) fn minus_counters(bits: u64, n: u32) -> u32 {
-    if bits & kw::INFECT != 0 && gx_state::mutant::on("infect-one-counter") {
+    // Wrong (CR 120.3d): a wither source puts a single counter too.
+    if (bits & kw::INFECT != 0 && gx_state::mutant::on("infect-one-counter"))
+        || (gx_state::mutant::on("wither-one-counter") && bits & kw::WITHER != 0)
+    {
         n.min(1)
     } else {
         n
@@ -96,4 +99,36 @@ pub(super) fn wither_mark(bits: u64, ev: &Event) -> Option<Event> {
             .with_b(ev.a)
             .with_c(ev.c())
     })
+}
+
+/// The keyword bits that make damage to a creature -1/-1 counters. Wrong
+/// (CR 120.4c): a wither or infect source's counters are dealt as marked
+/// damage.
+#[inline(always)]
+pub(super) fn minus_bits() -> u64 {
+    if gx_state::mutant::on("wither-as-damage") {
+        0
+    } else {
+        kw::INFECT | kw::WITHER
+    }
+}
+
+/// The move that goes with damage marked on a permanent of types `t`.
+/// Wrong (CR 120.5): the damage destroys a creature at once, not the
+/// state-based check that lethal damage waits for.
+#[inline(always)]
+pub(super) fn destroyed_at_once<G: EmitStore + ?Sized>(
+    g: &mut G,
+    t: u16,
+    ev: &Event,
+) -> Option<Event> {
+    if !gx_state::mutant::on("damage-destroys-at-once") || t & gx_view::sba_cand::ty::CREATURE == 0
+    {
+        return None;
+    }
+    let r = g.regions();
+    let si = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(ev.b))?;
+    let owner = r.slots.get(usize::from(si))?.owner();
+    let dest = zone::pack_dest(zone::graveyard(usize::from(owner)), zone::Pos::Top);
+    Some(Event::zone_move(ev.batch, ev.b, dest, zone::Cause::Destroy))
 }

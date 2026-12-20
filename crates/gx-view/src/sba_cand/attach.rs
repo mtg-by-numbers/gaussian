@@ -34,6 +34,18 @@ const fn illegal(kind: u8) -> u32 {
     }
 }
 
+/// The bit an attached object that must become unattached gets (CR 704.5p).
+/// Engine point `attached-creature-to-graveyard` (wrong): an attached
+/// creature goes to its owner's graveyard as an illegal Aura does.
+#[inline(always)]
+fn unattach_bit(types: u16) -> u32 {
+    if gx_state::mutant::on("attached-creature-to-graveyard") && types & ty::CREATURE != 0 {
+        1 << obj::AURA
+    } else {
+        1 << obj::UNATTACHABLE
+    }
+}
+
 /// The attachment checks slot `si` (a permanent the checks see, with
 /// `chars` entry `e`) meets now.
 pub(super) fn bits(
@@ -82,7 +94,7 @@ pub(super) fn bits(
     if (types & (ty::CREATURE | BATTLE) != 0 && !creature_aura && !battle_stays)
         || kind == attach::NONE
     {
-        return 1 << obj::UNATTACHABLE;
+        return unattach_bit(types);
     }
     if let Some(seat) = host_seat(s.attached) {
         let n = f.n_seats.min(f.n).min(8);
@@ -180,6 +192,11 @@ fn host_fits_face(
         // CR 301.5c: an Equipment that is also a creature can't equip a
         // creature unless it has reconfigure (CR 702.151: its face's `enchant`
         // byte holds `CREATURE`; the attach is then legal while it still is one).
+        // Engine point `equipment-stays-on-land` (CR 704.5n): wrong, an
+        // Equipment stays on a land as a Fortification does.
+        attach::EQUIPMENT if gx_state::mutant::on("equipment-stays-on-land") && ht & LAND != 0 => {
+            true
+        }
         attach::EQUIPMENT => {
             ht & ty::CREATURE != 0
                 && (chars::types(e) & ty::CREATURE == 0

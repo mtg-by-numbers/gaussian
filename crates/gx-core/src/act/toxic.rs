@@ -113,7 +113,7 @@ where
     let hit = if kw & chars::kw::INFECT != 0 {
         Event::new(K::AddCounters, ev.batch)
             .with_seat(to as u8)
-            .with_c(u32::from(counter::POISON) | n.min(0xFFFF) << 8)
+            .with_c(u32::from(counter::POISON) | poison(n) << 8)
     } else {
         Event::lose_life(ev.batch, to as u8, n, src)
     };
@@ -176,6 +176,17 @@ where
         put(Event::gain_life(ev.batch, c, n, src));
     }
     Ok(k)
+}
+
+/// The poison counters `n` infect damage gives a player (CR 120.3b). Engine
+/// point `infect-gives-one-poison` (wrong): one counter whatever the damage.
+#[inline(always)]
+fn poison(n: u32) -> u32 {
+    if gx_state::mutant::on("infect-gives-one-poison") {
+        n.min(1)
+    } else {
+        n.min(0xFFFF)
+    }
 }
 
 /// Stages the poison-counter result of combat damage dealt to seat `to` by a

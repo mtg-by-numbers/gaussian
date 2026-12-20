@@ -280,6 +280,10 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
     if gx_state::mutant::on("cardless-draw-unreplaced") && kind == K::Draw && ev.a == 0 {
         return EMPTY;
     }
+    // Engine point (CR 120.4b): wrong, damage meets no replacement or prevention.
+    if gx_state::mutant::on("damage-skips-replacement") && kind == K::DamageDealt {
+        return EMPTY;
+    }
     let q = if matches!(kind, K::ZoneMove) {
         let q = zone_class_of(g, ev);
         if idx.zq() & (1 << q as u16) == 0 {
@@ -635,5 +639,11 @@ where
         return Ok(cursor);
     }
     lifelink::stage_results(rows, cursor, out.get(..n).ok_or(ReplError::Staging)?)?;
+    // Engine point (CR 120.4d): wrong, the results happen but the damage event
+    // does not: the row goes and its results, now at `cursor`, are probed next.
+    if gx_state::mutant::on("damage-event-not-recorded") {
+        rows.remove(cursor);
+        return Ok(cursor);
+    }
     Ok(cursor + 1)
 }

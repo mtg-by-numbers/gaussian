@@ -100,14 +100,12 @@ pub(super) fn final_chapter(p: &ScenarioProgram, card: u16, face: u8) -> u8 {
 }
 
 /// `Program::trigger_chapter` (CR 715.2b): the chapter number of trigger `i`,
-/// `0` for a trigger that is not a chapter. `SagaHeldByAnyTrigger` reads a
-/// Saga's every other trigger as chapter I.
+/// `0` for a trigger that is not a chapter.
 pub(super) fn trigger_chapter(p: &ScenarioProgram, card: u16, face: u8, i: u8) -> u8 {
     let Some(r) = p.face_at(card, face) else {
         return 0;
     };
     match r.saga.chapters.get(usize::from(i)) {
-        Some(0) if r.saga.is_saga && p.mutation == Mutation::SagaHeldByAnyTrigger => 1,
         Some(&n) => n,
         None => 0,
     }
