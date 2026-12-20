@@ -497,7 +497,7 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mask: u8,
 ) -> Result<bool, StepError> {
     let live = cx.live_mask();
-    let mut mask = mask & live;
+    let mut mask = leavers(mask, cx.seats()) & live;
     if mask == 0 || header_flags(cx) & super::GAME_OVER_FLAG != 0 {
         return Ok(false);
     }
@@ -512,6 +512,16 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let keys = super::replace::Keys::before(cx)?;
     let done = matches!(batch::first(cx, mask)?, Batch::Done(_));
     finish(cx, keys, done).map(|()| true)
+}
+
+/// The seats a departure of seats `mask` makes leave, of `n` (CR 104.3a).
+fn leavers(mask: u8, n: usize) -> u8 {
+    // Engine point (CR 104.3a): wrong, the seat after each conceding seat leaves.
+    if gx_state::mutant::on("concession-next-seat-leaves") {
+        let n = n.clamp(1, 8) as u32;
+        return ((mask << 1) | (mask >> (n - 1))) & (((1u16 << n) - 1) as u8);
+    }
+    mask
 }
 
 /// The departure a host left owed by running the lose-the-game op outside

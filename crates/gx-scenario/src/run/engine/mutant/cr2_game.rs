@@ -1,6 +1,5 @@
 //! `gx-scenario::run::engine::mutant::cr2_game`: the wrong engines of the
-//! wave-2 `game` lane: an effect that ends the game (CR 104.2b, 104.3f,
-//! 104.4c), a deal that is not the deck (CR 100.4, 103.2a), a random result
+//! wave-2 `game` lane: an effect that ends the game (CR 104.2b, 104.4c), a deal that is not the deck (CR 100.4, 103.2a), a random result
 //! no generator gave (CR 100.3) and a loss that ends a game with seats left
 //! (CR 104.3). Only this group's hooks run while one of its mutations is
 //! active.
@@ -20,9 +19,6 @@ group! {
     WinGameIgnored,
     /// DRAW_GAME does nothing: the game goes on (CR 104.4c broken).
     DrawGameIgnored,
-    /// WIN_GAME names a seat that has already lost the winner anyway
-    /// (CR 104.3f broken).
-    LostSeatWins,
     /// EXCHANGE_LIFE swaps the totals whatever "can't gain" or "can't lose"
     /// says (CR 119.7, 119.8 broken).
     ExchangeIgnoresCant,
@@ -71,7 +67,6 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::WinGameIgnored, &["104.2", "104.2b"]),
     (M::DrawGameIgnored, &["104.4", "104.4c"]),
-    (M::LostSeatWins, &["104.3f"]),
     (M::ExchangeIgnoresCant, &["119.7", "119.8"]),
     (M::ConstructedSizeIgnored, &["100.2", "100.2a"]),
     (M::ConstructedCopiesIgnored, &["100.2", "100.2a"]),
@@ -204,10 +199,8 @@ impl Hooks for M {
         code: Option<Opcode>,
         regs: &[u32; 8],
     ) -> Option<Box<dyn Any>> {
-        // The seat WIN_GAME names, or the two seats EXCHANGE_LIFE names,
-        // read before the action.
+        // The two seats EXCHANGE_LIFE names, read before the action.
         match (self, code) {
-            (M::LostSeatWins, Some(Opcode::WinGame)) => Some(Box::new([regs[0], 0])),
             (M::ExchangeIgnoresCant, Some(Opcode::ExchangeLife)) => {
                 Some(Box::new([regs[0], regs[1]]))
             }
@@ -280,19 +273,6 @@ impl Hooks for M {
                     s.life = lx;
                 }
             }
-            return Ok(());
-        }
-        use gx_state::store::d13_multiplayer::SeatHeader;
-        let (flags, winners) = (
-            core::mem::offset_of!(SeatHeader, flags),
-            core::mem::offset_of!(SeatHeader, winners),
-        );
-        let f = &mut g.g.regions().header.seat_fields;
-        if let (Some(over), true) = (f.get(flags).copied(), seat < 8)
-            && over & gx_state::event::verify::GAME_OVER == 0
-        {
-            f[winners] = 1 << seat;
-            f[flags] = over | gx_state::event::verify::GAME_OVER;
         }
         Ok(())
     }

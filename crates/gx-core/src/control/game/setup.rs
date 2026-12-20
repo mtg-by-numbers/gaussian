@@ -78,7 +78,7 @@ pub(super) fn start_inner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         u32::from(if gx_state::mutant::on("commander-life-twenty") {
             20
         } else {
-            fmt.life(n as u8)
+            start_life(fmt, n as u8)
         })
     } else {
         setup.life
@@ -233,4 +233,19 @@ pub(super) fn live_from(from: usize, live: u8, n: usize) -> Option<usize> {
     (0..n)
         .map(|k| (from + k) % n)
         .find(|&s| live & (1 << s) != 0)
+}
+
+/// The starting life of format row `fmt` at `n` seats (CR 103.4, 119.1).
+fn start_life(fmt: &gx_prog::format::Format, n: u8) -> u8 {
+    // Engine point (CR 119.1): wrong, every format starts at the Commander life.
+    if gx_state::mutant::on("start-at-commander-life") {
+        return gx_prog::format::format(gx_prog::format::FormatId::Commander as u8)
+            .map_or(40, |f| f.life(n));
+    }
+    // Engine point (CR 119.1d): wrong, the life is read for four seats at any count.
+    fmt.life(if gx_state::mutant::on("life-read-for-four-seats") {
+        4
+    } else {
+        n
+    })
 }

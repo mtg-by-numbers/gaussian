@@ -168,7 +168,7 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.set_pc(f.at, pc::FIRST)?;
         return Ok(Flow::Continue);
     }
-    deal_rest(cx, f, b, start as u8)?;
+    deal_rest(cx, f, b, starting_seat(start, n))?;
     Ok(Flow::Continue)
 }
 
@@ -195,7 +195,10 @@ fn deal_rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.emit_with(&game_setup(b, n, start, format, 0, autopay), &[])?;
     cx.set(at + START, 1, start as u64)?;
     for s in 0..n {
-        if live & (1 << s) != 0 {
+        // Engine point (CR 103.3): wrong, the starting seat skips its shuffle.
+        if live & (1 << s) != 0
+            && !(gx_state::mutant::on("starting-seat-unshuffled") && s == usize::from(start))
+        {
             shuffle(cx, b, s)?;
         }
     }
@@ -388,7 +391,7 @@ fn push_next_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             // was skipped and the turn number never moved (CR 500.11, 614.10):
             // `reserve` bit 0 marks it pushed.
             let first = turn_no == 0 && cx.read(at + TAKEN, 1) as u8 & 1 == 0;
-            let from = if first { last } else { last + 1 };
+            let from = if first { first_from(last) } else { last + 1 };
             let s = live_from(from % n.max(1), live, n).unwrap_or(last);
             if first {
                 cx.set(at + TAKEN, 1, 1)?;
@@ -413,6 +416,26 @@ fn push_next_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     }
     cx.push(FrameKind::Turn, 0, &body)?;
     Ok(())
+}
+
+/// The starting seat the random result `start` names among `n` (CR 103.1).
+fn starting_seat(start: u32, n: usize) -> u8 {
+    // Engine point (CR 103.1): wrong, the seat after the result's seat starts.
+    if gx_state::mutant::on("starting-seat-is-next-seat") {
+        return ((start as usize + 1) % n.max(1)) as u8;
+    }
+    start as u8
+}
+
+/// The seat the first turn is looked for from: the starting seat `last`
+/// (CR 103.8).
+fn first_from(last: usize) -> usize {
+    // Engine point (CR 103.8): wrong, the first turn goes to seat one.
+    if gx_state::mutant::on("first-turn-to-seat-one") {
+        0
+    } else {
+        last
+    }
 }
 
 /// Mulligans the seat took before keeping that it bottoms: the round, one
