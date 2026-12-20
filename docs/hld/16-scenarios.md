@@ -536,7 +536,11 @@ An interaction template's own engine point, one that only its generated cases ki
 row: both rows need a tracked scenario that fails on it, and a generated case is not
 tracked and feeds no ledger. The template's `Spec::wrong` names it instead
 (`tests/groups.rs` accepts either), and `Mutation::by_name` finds any declared
-variant, so `gx-ledger --mutant NAME --files ...` runs it like any other.
+variant, so `gx-ledger --mutant NAME --files ...` runs it like any other. No tracked
+scenario backs such a point, so `tests/template_own_kills.rs` does: with the card data, every
+variant that only a template names must be killed by one of that template's cases (passing on
+the real engine, failing under it at an `[expect]` fact; a misfit is not a kill), or the test
+fails. Without the release it skips and says so.
 
 #### Stall repros from saved state
 

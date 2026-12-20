@@ -167,6 +167,7 @@ gx_tests(
         "look_at_mutant",
         "tap_own_mutant",
         "template",
+        "template_own_kills",
         "template_token_zone",
         "trigger_round_mutant",
         "vizier",
@@ -239,6 +240,7 @@ gx_tests(
         "look_at_mutant",
         "tap_own_mutant",
         "template",
+        "template_own_kills",
         "template_token_zone",
         "trigger_round_mutant",
         "vizier",
@@ -349,6 +351,7 @@ gx_tests(
         "look_at_mutant": LEDGER_DATA,
         "tap_own_mutant": LEDGER_DATA,
         "template": LEDGER_DATA,
+        "template_own_kills": LEDGER_DATA,
         "template_token_zone": LEDGER_DATA,
     },
     deps = [

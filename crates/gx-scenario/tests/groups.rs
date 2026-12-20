@@ -72,7 +72,8 @@ fn every_group_lists_only_its_own_variants() {
 
 /// Every declared variant appears in `ALL` or `SCOPED`, never both, or is a template's own
 /// wrong engine (`Spec::wrong`: one only a generated case kills, so no tracked scenario backs a
-/// ledger row), and every `SCOPED` variant is declared in its group's `VARIANTS`.
+/// ledger row; `tests/template_own_kills.rs` proves the template kills it), and every `SCOPED`
+/// variant is declared in its group's `VARIANTS`.
 #[test]
 fn every_declared_variant_has_an_all_row() {
     let all_rows: Vec<Mutation> = Mutation::all().map(|(m, _)| m).collect();
