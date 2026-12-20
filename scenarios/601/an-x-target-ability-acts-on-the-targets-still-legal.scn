@@ -30,7 +30,6 @@ p1 choose 3
 p1 choose target @a
 p1 choose target @b
 p1 choose target @c
-p1 choose done
 p1 op EXILE @a
 p1 pass
 p2 pass

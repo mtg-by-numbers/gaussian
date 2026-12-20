@@ -7,8 +7,8 @@
 //! one pick per unit of the announced X: entries `start..start + X` of the targets
 //! run, each decided with the word's spec, an earlier pick never offered again.
 //! Every write names the run's whole count `start + X` (at most [`MAX_RUN`]).
-//! [`enumerate`] and [`resume`] stand before `cast::enumerate` and `cast::resume`
-//! (the front lowers a spell's word alone; an activated ability keeps the spread).
+//! [`enumerate`] and [`resume`] stand before `cast::enumerate` and `cast::resume`;
+//! `activate::targets::picks` is the activated ability's twin (CR 602.2b).
 //! Cost: a program with no run word (`Env::run_words` false) pays one bool test per
 //! cast frame decision, targets stage and resolution; else a routine with no run word
 //! pays one `Program::run_word` read there. [`recheck`] walks the picks on resolution
@@ -42,7 +42,14 @@ pub(crate) struct Run {
 
 /// How many picks a run starting at entry `start` holds at most.
 pub(crate) fn room(start: usize) -> usize {
-    MAX_RUN.saturating_sub(start)
+    // Engine point (CR 601.2c, 107.3): the old spread, the word held to the places
+    // the others leave of eight (X at most `9 - start`).
+    let end = if gx_state::mutant::on("x-run-capped-at-eight") {
+        9
+    } else {
+        MAX_RUN
+    };
+    end.saturating_sub(start)
 }
 
 /// The run word of `routine`, whose frame is at `at`, given the announced X.

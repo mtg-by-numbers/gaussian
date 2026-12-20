@@ -1640,7 +1640,11 @@ Slice 3b, spells: `lower::xrun` lowers a modeless spell's one "X target" object 
 `Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `SkipNextUntap`, `AddCounters` on it) to one place and
 `ObjSet::RunWord`; `cast::run` decides entries `n..n + X` (no pick twice, no `done`) and rechecks them
 on resolution (item 4). Ward, becomes-target, "targets" conditions, cost modifiers and target queries
-read the whole run. An activated ability keeps the spread until its slice.
+read the whole run. Slice 3b, activated abilities (CR 602.2b): `lower::xrun` takes an activated
+ability's word alike; `activate::targets::picks` steps the cursor past the word's place and decides
+entries `n..n + X` through `cast::run::list` and `cast::run::pick`, and `activate::xcost` lists X
+through the same window over candidates (`count::window_for`), so X above eight is announced when it
+can be paid. Engine point `x-run-capped-at-eight` (`run::room`) is the old cap.
 
 ### Read-sets and write-sets
 
