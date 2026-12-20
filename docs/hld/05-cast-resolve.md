@@ -1809,7 +1809,8 @@ holds that set per card:
   spread word fails its own pull request.
 - A listed card that moves to a run word passes, and its line is printed as stale.
 - The causes today: an effect that is not yet a set op over a run word, a modal word, a damage
-  word that may name a player, and a word beside another target.
+  word that may name a player, a total over the picks, two words in one body, and a word in a
+  reflexive trigger.
 
 Effects beside the word (#4344 design B, slice 7): `lower::xrun` also takes the word's effects
 that `routine::word` already gathers but the lane did not accept. These are a put onto the
@@ -1823,6 +1824,25 @@ refusals now name the set (`compile:one object as a set`), so the gathered retry
 shuffle of the run word (`dest::shuffled`) and an exile returned at the next end step
 (`until::exile_objs`). 33 cards leave the spread, 25 of them spells. Engine point
 `move-set-stages-eight` (`exec::sets::move_set`) stages only a moved set's first eight members.
+
+Places before the word (#4344 design B, slice 8): the word may be the last target spec after
+specs of one fixed target each, such as a target player or a target creature you control (CR
+115.1). Those keep their own places, and the word's place and picks follow them.
+
+- The front (`lower::xrun`) keys every check to the word's place. An effect beside the word
+  may name the other places, such as a life loss of the target player (CR 119.3). Damage from
+  another place to each pick is an act on the word (CR 120.3), and so is doubling the
+  counters of each pick (CR 701.10e). A shuffle is taken when every pick is a card the
+  controller owns or the target player owns. The compile step then shuffles that player's
+  library, named by its place's register (CR 701.24a).
+- The engine: a place write names the run's whole count, so the first place chosen allocates
+  the whole run (`cast::run::whole`, `trigger::run::whole`, the activation's target write).
+  A program with no run word pays one bool test there.
+- The word's filter may read an earlier place, as in cards in the target player's graveyard.
+  X is announced (CR 601.2b) and an open run is sized before that place is chosen. Both take
+  the choice there that leaves the word the most candidates (`candidates::feasible::joint::most`).
+- Five cards leave the spread, and one more compiles. That card is an "any number" spell with
+  a cost for each target past the first; `per_target` already counts the run's picks.
 
 ### Read-sets and write-sets
 

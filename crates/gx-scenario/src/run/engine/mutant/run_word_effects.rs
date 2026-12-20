@@ -27,6 +27,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
         "a-real-any-number-spell-destroys-nine-chosen-creatures",
         "a-real-x-spell-returns-nine-creature-cards-to-the-battlefield",
         "a-real-x-spell-taps-nine-targets-and-its-caster-loses-nine-life",
+        "a-real-x-spell-exiles-nine-cards-from-a-target-players-graveyard",
+        "a-real-per-target-spell-doubles-counters-on-nine-creatures-and-pays-for-eight",
     ],
 )];
 

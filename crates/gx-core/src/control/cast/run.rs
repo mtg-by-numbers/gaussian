@@ -42,6 +42,7 @@
 //! counted capacity stall (D6; `Capacity::Pool`, as the `StackWord` fold names a run over
 //! [`MAX_RUN`]), never a shorter run.
 
+use gx_prog::filter::needs;
 use gx_prog::spell::{Spell, Target};
 use gx_state::event::{EmitStore, Event, EventKind as K, stack_word};
 use gx_state::journal::{Capacity, CapacityExceeded, FullLog, Journal};
@@ -207,7 +208,16 @@ fn sized<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .min(room(run.start))
         .min(super::divide::run_cap(cx, spell, by)?);
     let mut have = 0usize;
-    if most > 0 {
+    // CR 601.2c: the run is sized before any place is chosen, so a word that reads an
+    // earlier place counts its candidates for the choice there that leaves it the most.
+    if most > 0 && spec.filter.needs & needs::TARGETS != 0 {
+        have = candidates::feasible::joint::most(
+            cx,
+            (spell.targets, run.place),
+            (o.slot, (by, 0)),
+            most,
+        )?;
+    } else if most > 0 {
         candidates::candidates(cx, spec, o.slot, (by, 0), |c| {
             have += usize::from(c != OBJECT + u32::from(o.slot));
             have < most
@@ -274,6 +284,45 @@ pub(crate) fn of_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         Some(run) => sized(cx, (o, effect, true), run).map(Some),
         None => Ok(None),
     }
+}
+
+/// The count a write to the targets run of `spell` on stack object `o` names (CR 601.2c):
+/// with a run word, the run's count once written, else its places and picks ([`of_obj`],
+/// or [`of_ability`] for an ability, `at` its frame when it announces X), so a place
+/// chosen before the picks allocates the whole run; else `n`, the places. A program with
+/// no run word pays one bool test.
+pub(crate) fn whole<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, spell, ability): (ObjRef, Option<&Spell<'_>>, bool),
+    at: Option<usize>,
+    n: u8,
+) -> Result<u8, StepError> {
+    let Some(spell) = spell.filter(|_| cx.env.run_words) else {
+        return Ok(n);
+    };
+    if let Some((_, have)) =
+        cx.g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .and_then(|s| stack_word::run(s.targets_at))
+    {
+        return Ok(have as u8);
+    }
+    let run = match (ability, at) {
+        (false, Some(at)) => of_obj(cx, (o, spell), at)?,
+        _ => of_ability(cx, (o, spell), at)?,
+    };
+    Ok(run.map_or(n, |r| r.total as u8))
+}
+
+/// [`whole`] for the cast frame at `at`, whose places are its `N_TGT`.
+pub(crate) fn cast_count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, spell): (ObjRef, Option<&Spell<'_>>),
+    at: usize,
+) -> Result<u8, StepError> {
+    let n = cx.read(at + super::N_TGT, 1) as u8;
+    whole(cx, (o, spell, false), Some(at), n)
 }
 
 /// Whether `run`'s picks stop before the next (CR 601.2c, 601.2f, 118.9d): an open word

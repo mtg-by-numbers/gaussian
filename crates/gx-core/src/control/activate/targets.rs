@@ -291,6 +291,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     {
         return Err(StepError::OutOfRange);
     }
+    let n = crate::control::cast::run::whole(cx, (o, Some(&ab.effect), true), Some(at), n)?;
     let b = cx.batch()?;
     let ev = Event::new(K::StackWord, b)
         .with_a(o.to_u32())

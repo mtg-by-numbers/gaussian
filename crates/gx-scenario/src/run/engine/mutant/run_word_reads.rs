@@ -47,7 +47,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::TriggerRunHeldToEight,
         &["603.3d"],
-        &["a-real-trigger-puts-counters-on-nine-chosen-creatures"],
+        &[
+            "a-real-trigger-puts-counters-on-nine-chosen-creatures",
+            "a-real-trigger-shuffles-nine-cards-from-a-target-players-graveyard",
+        ],
     ),
     (
         M::DividedRunHeldToSeven,

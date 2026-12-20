@@ -21,7 +21,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::MoveSetStagesEight,
     &["601.2c"],
-    &["a-real-x-spell-exiles-nine-creature-cards-and-makes-a-token-for-each"],
+    &[
+        "a-real-x-spell-exiles-nine-creature-cards-and-makes-a-token-for-each",
+        "a-real-x-spell-exiles-nine-cards-from-a-target-players-graveyard",
+    ],
 )];
 
 /// The module each engine point breaks.

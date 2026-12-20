@@ -745,7 +745,6 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let o = obj(cx, f);
     let i = cx.read(at + CURSOR, 1) as u8;
-    let n = cx.read(at + N_TGT, 1) as u8;
     let a = arg_of(action);
     // 601.2c, 115.5: only a listed candidate, never the spell itself.
     let seats = cx.seats() as u32;
@@ -794,6 +793,7 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !ok || repeats {
         return Err(StepError::OutOfRange);
     }
+    let n = run::cast_count(cx, (o, spell.as_ref()), at)?;
     let b = cx.batch()?;
     let ev = Event::new(K::StackWord, b)
         .with_a(o.to_u32())

@@ -1,18 +1,23 @@
 //! `gx-front::lower::xrun`: an "X target" object word past eight
 //! places (CR 601.2c, 107.3a; design 05 "X-bounded target word past eight places").
 //!
-//! The one target spec of a spell or an activated ability with no modes (CR 602.2b: an
+//! The last target spec of a spell or an activated ability with no modes (CR 602.2b: an
 //! ability's targets are chosen as a spell's) is an object word with
 //! `count: Exactly(AnnouncedX)`, no chooser, constraints or division, and every effect is one
 //! `routine::word` gathers on it: lowered to one `UpTo(base, 0)` place, a `TargetCount` and
-//! `ObjSet::RunWord` for each `Targets(0)`. Any other shape keeps the eight-place spread.
+//! `ObjSet::RunWord` for each `Targets(p)`, `p` the word's slot. Each spec before it is one
+//! fixed target ("target player", "target creature you control") and keeps its own place, so
+//! the word's place is the last and its picks follow it (CR 115.1, 601.2c). Any other shape
+//! keeps the eight-place spread.
 //!
-//! The effects on the word: destroy, tap, untap, skip the next untap, counters, a move to
-//! another zone (a shuffle into the library only of the controller's own cards), a put onto
-//! the battlefield, a phase-out or an airbend, a token copy of each pick, a continuous effect,
-//! and a branch of them (#4344, `on_word`). Beside them a body may hold any effect that names
-//! neither the word nor its place: a draw, a life change, tokens, a scry, a delayed trigger,
-//! or a count of the cards the word's act moved (`beside`).
+//! The effects on the word: destroy, tap, untap, skip the next untap, counters, doubling the
+//! counters of each, damage to each from another place or the source, a move to another zone
+//! (a shuffle into the library only of cards one player owns: the controller, or the player a
+//! place before the word names), a put onto the battlefield, a phase-out or an airbend, a token
+//! copy of each pick, a continuous effect, and a branch of them (#4344, `on_word`). Beside them
+//! a body may hold any effect that names neither the word nor its place: a draw, a life change
+//! (of a player another place names too), tokens, a scry, a delayed trigger, or a count of the
+//! cards the word's act moved (`beside`).
 //!
 //! The same lowering takes a spell's lone "up to X target" or "any number of target"
 //! object word (#4344), and an activated or a triggered ability's too (a trigger's picks:
@@ -41,23 +46,23 @@ use gx_ir::library::{Chosen, Dest, Library};
 /// The key that marks the union standing for the run word's picks.
 pub(in crate::lower) const RUN: &str = "x_run_word";
 
-/// The count of `t` when it is an object word this lane keeps as one place: whether
-/// no fewer than X are chosen, and whether no more than X are (module table).
-fn word(t: &Value) -> Option<(bool, bool)> {
+/// The count of `t`, the spec at slot `p`, when it is an object word this lane keeps as one
+/// place: whether no fewer than X are chosen, and whether no more than X are (module table).
+fn word(t: &Value, p: i64) -> Option<(bool, bool)> {
     let (min_x, max_x) = match variable(t)? {
         Var::ExactX => (true, true),
         Var::UpToX => (false, true),
         Var::Any => (false, false),
     };
     (t.get("kind").and_then(|k| k.get("Object")).is_some()
-        && t.get("slot").and_then(Value::int) == Some(0))
+        && t.get("slot").and_then(Value::int) == Some(p))
     .then_some((min_x, max_x))
 }
 
-/// Replaces each reference to the word (slot 0) in `v` with the run word's mark.
-fn rewrite(v: &mut Value) {
+/// Replaces each reference to the word (slot `p`) in `v` with the run word's mark.
+fn rewrite(v: &mut Value, p: i64) {
     if v.get("kind").and_then(Value::str) == Some("Targets")
-        && v.get("args").and_then(Value::int) == Some(0)
+        && v.get("args").and_then(Value::int) == Some(p)
     {
         let mut u = node("Union", Value::Arr(vec![node("Targets", Value::Int(0))]));
         if let Value::Obj(o) = &mut u {
@@ -68,8 +73,8 @@ fn rewrite(v: &mut Value) {
         return;
     }
     match v {
-        Value::Arr(a) => a.iter_mut().for_each(rewrite),
-        Value::Obj(o) => o.iter_mut().for_each(|(_, x)| rewrite(x)),
+        Value::Arr(a) => a.iter_mut().for_each(|x| rewrite(x, p)),
+        Value::Obj(o) => o.iter_mut().for_each(|(_, x)| rewrite(x, p)),
         _ => {}
     }
 }
@@ -80,8 +85,11 @@ fn rewrite(v: &mut Value) {
 /// and a continuous effect (CR 611.2c: it affects the objects it names as it resolves)
 /// are each one act per pick, as is a branch whose arms hold nothing else (CR 608.2c). A
 /// shuffle into libraries takes the run word only when every pick is the controller's
-/// own card (`own`): the compile step shuffles a word's set once (CR 701.24a).
-fn on_word(e: &Effect, own: bool) -> bool {
+/// own card or every pick one target player's (`own`): the compile step shuffles that
+/// one library once (CR 701.24a). Damage from another place or the source to each pick
+/// (CR 120.3) and doubling the counters of each (CR 701.10e) are one act per pick too. The
+/// word's place is `p`: no other member may name it.
+fn on_word(e: &Effect, own: bool, p: u8) -> bool {
     let w = |s: &ObjSet| *s == ObjSet::RunWord;
     match e {
         Effect::Destroy(s)
@@ -89,7 +97,13 @@ fn on_word(e: &Effect, own: bool) -> bool {
         | Effect::Tap(s)
         | Effect::Untap(s)
         | Effect::SkipNextUntap(s)
+        | Effect::CountersWhole(s, ..)
         | Effect::AddCounters { on: s, .. } => w(s),
+        Effect::DamageFrom {
+            source,
+            to: Recipient::Objects(ObjSet::RunWord),
+            amount,
+        } => !names_word(&format!("{source:?} {amount:?}"), p),
         Effect::Move(s, d) => w(s) && (own || *d != Destination::LibraryShuffled),
         Effect::Continuous(c) => c.on == Recipient::Objects(ObjSet::RunWord),
         Effect::CreateTokenCopiesEach(k) => w(&k.of),
@@ -107,42 +121,57 @@ fn on_word(e: &Effect, own: bool) -> bool {
             otherwise,
         } => {
             let mut arms = then.iter().chain(otherwise);
-            !format!("{cond:?}").contains("RunWord")
+            !names_word(&format!("{cond:?}"), p)
                 && !then.is_empty()
-                && arms.all(|e| on_word(e, own))
+                && arms.all(|e| on_word(e, own, p))
         }
         _ => false,
     }
 }
 
-/// Whether `e` may stand beside the word's effects: it names neither the run word nor
-/// the word's place (a later instruction may read the cards the word's act moved, CR
-/// 608.2c), so it is the same act on one place as on eight. A choice of objects is not
-/// taken: the compile step refuses it beside a gathered word, so it keeps the spread.
-fn beside(e: &Effect) -> bool {
-    let t = format!("{e:?}");
-    !t.starts_with("Choose")
-        && !t.contains("RunWord")
-        && !t.contains("Target(")
-        && !t.contains("Share(")
+/// Whether the debug text `t` of an IR member names the run word, a share of a divided
+/// amount, or a target at place `p` or past it (the word's place; the run's picks have no
+/// place of their own). The places before `p` are the body's other targets.
+fn names_word(t: &str, p: u8) -> bool {
+    let past = t.split("Target(").skip(1).any(|r| {
+        let n = r.split(')').next().and_then(|n| n.parse::<u8>().ok());
+        n.is_none_or(|n| n >= p)
+    });
+    past || t.contains("RunWord") || t.contains("Share(")
 }
 
-/// Whether the word's cards are the controller's own (`Owner(You)`, as `routine::dest` reads it).
-fn owned(f: &Filter) -> bool {
+/// Whether `e` may stand beside the word's effects: it names neither the run word nor
+/// the word's place `p` (a later instruction may read the cards the word's act moved, CR
+/// 608.2c; it may name the body's other targets, CR 115.1), so it is the same act on one
+/// place as on eight. A choice of objects is not taken: the compile step refuses it
+/// beside a gathered word, so it keeps the spread.
+fn beside(e: &Effect, p: u8) -> bool {
+    let t = format!("{e:?}");
+    !t.starts_with("Choose") && !names_word(&t, p)
+}
+
+/// Whether every card the word may pick has one owner the shuffle can name (CR 108.3): the
+/// controller (`Owner(You)`), or the player another target at a place before `p` names
+/// (`Owner(TargetPlayer(k))`), as `routine::word` reads them.
+fn owned(f: &Filter, p: u8) -> bool {
     match f {
         Filter::Owner(Relation::You) => true,
-        Filter::AllOf(parts) => parts.iter().any(owned),
+        Filter::Owner(Relation::TargetPlayer(k)) => *k < p,
+        Filter::AllOf(parts) => parts.iter().any(|f| owned(f, p)),
         _ => false,
     }
 }
 
-/// Whether `b` acts on the run word and holds only effects `routine::word` gathers on
-/// it (a top-level effect on the set, or a branch of them) or effects beside them; any
-/// other body keeps the old spread.
-fn supported(b: &Body) -> bool {
-    let own = b.targets.first().is_some_and(|t| owned(&t.filter));
-    b.effects.iter().any(|e| on_word(e, own))
-        && b.effects.iter().all(|e| on_word(e, own) || beside(e))
+/// Whether `b`, whose word is at place `p`, acts on the run word and holds only effects
+/// `routine::word` gathers on it (a top-level effect on the set, or a branch of them) or
+/// effects beside them; any other body keeps the old spread.
+fn supported(b: &Body, p: u8) -> bool {
+    let own = b
+        .targets
+        .get(usize::from(p))
+        .is_some_and(|t| owned(&t.filter, p));
+    b.effects.iter().any(|e| on_word(e, own, p))
+        && b.effects.iter().all(|e| on_word(e, own, p) || beside(e, p))
 }
 
 /// The ability `a` lowered with its variable word as one place and a run word,
@@ -170,13 +199,19 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     if !ann.get("modes").is_none_or(Value::is_null) {
         return None;
     }
-    let [t] = ann.get("targets")?.arr()? else {
+    // CR 115.1, 601.2c: the word is the last spec; any before it is one fixed target.
+    let (t, others) = ann.get("targets")?.arr()?.split_last()?;
+    let mut others = others.to_vec();
+    let at = others.len();
+    let p = i64::try_from(at).ok()?;
+    let place = u8::try_from(at).ok()?;
+    if !others.iter().enumerate().all(|(i, o)| one(o, i)) {
         return None;
-    };
+    }
     let (min_x, max_x) = if read.is_some() {
-        read_word(t)?
+        read_word(t, p)?
     } else {
-        word(t)?
+        word(t, p)?
     };
     // CR 603.3d, 107.3: a triggered ability announces no X, so its "X target" and "up to
     // X target" words keep their refusal (`m1_t4`).
@@ -188,21 +223,25 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     let Value::Obj(fields) = args else {
         return None;
     };
+    others.push(spec);
+    let specs = Value::Arr(others);
     for (key, v) in fields.iter_mut() {
         if key == "announcement" {
-            *field_mut(v, "targets")? = Value::Arr(vec![spec.clone()]);
+            *field_mut(v, "targets")? = specs.clone();
         } else {
-            rewrite(v);
+            rewrite(v, p);
         }
     }
     let since = crate::fields::mark();
     let mut lowered = crate::lower::ability::ability(&out).ok()?;
     let body = body_mut(&mut lowered)?;
-    mark(&mut body.targets, &[Some(0)]).ok()?;
+    let mut places = vec![None; at];
+    places.push(Some(0));
+    mark(&mut body.targets, &places).ok()?;
     // CR 601.2c, 107.3a: the number of picks is bounded by the announced X, read once as
     // announced; an "any number" word is bounded by nothing but its candidates (115.1d).
     body.counts.push(TargetCount {
-        start: 0,
+        start: place,
         places: 1,
         min_x,
         max_x,
@@ -210,11 +249,11 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
     // CR 601.2c, 603.3d: a number read from the game bounds the picks; the engine reads
     // it once, as the targets are chosen.
     body.read = read.map(|max| gx_ir::effect::TargetRead {
-        start: 0,
+        start: place,
         places: 1,
         max,
     });
-    if !supported(body) {
+    if !supported(body, place) {
         return None;
     }
     // #3536: the rewritten copy lowered in `a`'s place, so the members the rewrite
@@ -236,15 +275,28 @@ pub(in crate::lower) fn set(v: &Value) -> Answer<ObjSet> {
     m1_t4::set(v)
 }
 
-/// The count flags of `t` when it is an "up to N target" object word whose N is read from
-/// the game (`lanes::m1_t4_read` checked N): no X bounds it either way.
-fn read_word(t: &Value) -> Option<(bool, bool)> {
-    let plain = |k: &str| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[]));
+/// Whether the fields `k` of spec `t` are all empty: no chooser, constraint or division.
+fn plain(t: &Value, k: &[&str]) -> bool {
+    k.iter()
+        .all(|k| t.get(k).is_none_or(|v| v.is_null() || v.arr() == Some(&[])))
+}
+
+/// Whether spec `t` is one fixed target at slot `i` before the word (CR 115.1): exactly
+/// one, with no chooser, constraint or division, so it keeps its own place.
+fn one(t: &Value, i: usize) -> bool {
+    let n = t.get("count").and_then(|c| c.get("Exactly"));
+    n.and_then(|n| n.get("kind")).and_then(Value::str) == Some("Constant")
+        && n.and_then(|n| n.get("args")).and_then(Value::int) == Some(1)
+        && t.get("slot").and_then(Value::int) == i64::try_from(i).ok()
+        && plain(t, &["chooser", "constraints", "distribute"])
+}
+
+/// The count flags of `t`, the spec at slot `p`, when it is an "up to N target" object word
+/// whose N is read from the game (`lanes::m1_t4_read` checked N): no X bounds it either way.
+fn read_word(t: &Value, p: i64) -> Option<(bool, bool)> {
     (t.get("count")?.get("UpTo").is_some()
         && t.get("kind").and_then(|k| k.get("Object")).is_some()
-        && t.get("slot").and_then(Value::int) == Some(0)
-        && plain("chooser")
-        && plain("constraints")
-        && plain("distribute"))
+        && t.get("slot").and_then(Value::int) == Some(p)
+        && plain(t, &["chooser", "constraints", "distribute"]))
     .then_some((false, false))
 }

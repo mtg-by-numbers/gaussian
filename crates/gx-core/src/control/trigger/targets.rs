@@ -497,7 +497,7 @@ pub(super) fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         .targets
         .get(usize::from(i))
         .ok_or(StepError::OutOfRange)?;
-    let n = t.effect.targets.len().min(8) as u8;
+    let n = super::run::whole(cx, (o, by, &t), t.effect.targets.len().min(8) as u8)?;
     // CR 601.2c: `DONE` leaves this "up to" target and the rest of its word
     // unchosen.
     let mask = upto::mask_of(cx, o.slot);

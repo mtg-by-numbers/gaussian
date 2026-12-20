@@ -397,6 +397,7 @@ files! {
     warp = "warp.rs",
     while_source = "while_source.rs",
     x_run_word = "x_run_word.rs",
+    x_run_word_beside = "x_run_word_beside.rs",
     x_run_word_effects = "x_run_word_effects.rs",
     x_run_word_spells = "x_run_word_spells.rs",
     yard_cast = "yard_cast.rs",

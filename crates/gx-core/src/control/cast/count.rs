@@ -12,6 +12,7 @@
 //! Cost: a spell with no count mask pays one `Program::target_counts` read at a
 //! target decision.
 
+use gx_prog::filter::needs;
 use gx_prog::spell::Spell;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -103,6 +104,30 @@ pub(crate) fn read_capped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     Ok(i - start >= have)
 }
 
+/// How many legal candidates the word of `spell` at place `i` has, counted to `places`
+/// (CR 601.2c). X is announced before the targets (CR 601.2b), so a word that reads an
+/// earlier target takes the choice there that leaves it the most.
+fn fillable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (spell, i): (&Spell<'_>, usize),
+    at: (u16, u8, u32),
+    places: usize,
+) -> Result<usize, StepError> {
+    let mut have = 0usize;
+    match spell.targets.get(i) {
+        Some(t) if t.filter.needs & needs::TARGETS != 0 => {
+            let joint = (spell.targets, i);
+            have = candidates::feasible::joint::most(cx, joint, (at.0, (at.1, at.2)), places)?;
+        }
+        Some(t) => candidates::candidates(cx, t, at.0, (at.1, at.2), |_| {
+            have += 1;
+            have < places
+        })?,
+        None => {}
+    }
+    Ok(have)
+}
+
 /// The X of window `w` (64 values from `64 * w`) that the word of `spell`
 /// whose number X sets can still fill: X is at most the word's places and
 /// the legal candidates of its target spec (CR 601.2c). `!0` when no word has
@@ -158,13 +183,7 @@ pub(super) fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
             let places = run
                 .checked_sub(1)
                 .map_or(end - i, |start| super::run::offered(usize::from(start), w));
-            let mut have = 0usize;
-            if let Some(t) = spell.targets.get(i) {
-                candidates::candidates(cx, t, at.0, (at.1, at.2), |_| {
-                    have += 1;
-                    have < places
-                })?;
-            }
+            let have = fillable(cx, (spell, i), at, places)?;
             // X values 0..=have are fillable; the window holds `64 * w..`.
             let lo = usize::from(w) * 64;
             let keep = (have + 1).saturating_sub(lo).min(64);
