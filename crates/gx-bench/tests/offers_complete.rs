@@ -298,8 +298,10 @@ const BOARDS: u64 = 48;
 /// must take both (#6514); 6020, a creature that sacrifices itself for mana, whose card an escape
 /// may exile; 7479 and 5263, a graveyard-exile creature an escape leaves no card, which a mana
 /// ability's cost may tap (#6480); 8136 and 9636, a forage source and another graveyard exile, or
-/// forage beside convoke, sharing the graveyard (#6529).
-const SHAPES: &[u64] = &[3837, 1768, 6020, 7479, 5263, 8136, 9636];
+/// forage beside convoke, sharing the graveyard (#6529); 2700, 5283, 5578 and 6640, a sacrifice
+/// outlet read before a creature that discards a card and sacrifices itself for mana, which must
+/// make its own mana instead (#6528).
+const SHAPES: &[u64] = &[3837, 1768, 6020, 7479, 5263, 8136, 9636, 2700, 5283, 5578, 6640];
 
 /// Every disagreement the boards of seeds `1..=BOARDS` and [`SHAPES`] show on main, with its
 /// issue: (seed, kind, the action's card by Oracle id, issue). The fix of an issue deletes its

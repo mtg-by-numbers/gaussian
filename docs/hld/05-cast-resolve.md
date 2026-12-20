@@ -378,7 +378,15 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   permanent a tap leg tapped can still be sacrificed (CR 701.21a): the outlet
   takes it as any other, and when the tap leg's pairing taps such a
   self-sacrificing permanent, the entry's other side is the tap leg's unit and
-  the outlet's (#6514). A forage leg (`spell_legs::FORAGE`, CR 701.61a) counts
+  the outlet's (#6514). One whose own ability also takes what other sources
+  share (a hand card, another object, life) is not left, so its claim cannot
+  starve a source read later: read before the outlet, it is traded the same
+  way; taken by the outlet, it is traded back after the walk only when what
+  the walk left still pays its ability, which is walked again with the
+  outlet's takes given back: its mana, or the outlet's units for it and for
+  each object the outlet took that the ability takes instead. With two
+  outlets the takes are not told apart and nothing is traded back (#6528).
+  A forage leg (`spell_legs::FORAGE`, CR 701.61a) counts
   as the legs it stands for: three graveyard cards, claimed beside every other
   graveyard exile, else one Food sacrificed (`potential::legs::yard`, #6529).
   Delve may take those cards instead, so a delve or convoke cast whose test

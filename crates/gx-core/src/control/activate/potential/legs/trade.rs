@@ -18,6 +18,14 @@
 //! A permanent a tap leg tapped can still be sacrificed (CR 701.21a): the
 //! outlet takes it as any other candidate, and a self-sacrificing one whose
 //! `{T}` the tap leg spent is not left to its own ability.
+//!
+//! A permanent whose own ability also takes what other sources share (a hand
+//! card, another object, life; #6528) is not left: its claim could starve a
+//! source the walk reads later. Read first, its own ability without `{T}`
+//! marks it ([`own`]) and it is traded as above. Taken by the outlet, it is
+//! traded back once the walk is done ([`give`]), only when what the walk left
+//! still pays its own costs: its own mana, or the outlet's units for it and
+//! for each object the outlet took that its ability then takes.
 
 use gx_prog::spell::{Ability, Leg, leg};
 use gx_state::event::mana as unit;
@@ -54,10 +62,10 @@ fn outlet(ab: &Ability<'_>, l: &Leg) -> bool {
 /// an outlet's ([`outlet`]) in a walk that keeps what it takes and settles
 /// (`flags`), the permanents whose own ready mana ability sacrifices them
 /// ([`own_only`]), and marks `slot` and them for [`run`]; returns how many it
-/// took out.
+/// took out. When `cap` takes all the rest, they are marked as taken ([`give`]).
 pub(super) fn strike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, slot): (u8, u16),
+    (seat, slot, cap): (u8, u16, u16),
     (ab, l, flags): (&Ability<'_>, &Leg, [bool; 2]),
     (lost, cands): (Option<&Lost>, &mut [u32; SLOT_WORDS]),
     pools: &mut Pools,
@@ -68,45 +76,59 @@ pub(super) fn strike<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     set_bit(&mut pools.trade[0], slot);
     let (all, mut n) = (*cands, 0u16);
     for c in bits(&all) {
-        if act_sets::has_mana(&cx.d.view(), usize::from(c)) && own_only(cx, seat, c, lost, pools)? {
+        if act_sets::has_mana(&cx.d.view(), usize::from(c))
+            && own_only(cx, seat, c, lost, pools)? == Some([false, true])
+        {
             clear_bit(cands, c);
             set_bit(&mut pools.trade[1], c);
             n += 1;
         }
     }
+    if usize::from(cap) >= bits(cands).count() {
+        for (t, c) in pools.trade[3].iter_mut().zip(cands.iter()) {
+            *t |= c;
+        }
+    }
     Ok(n)
 }
 
-/// Whether every mana ability of `c` is cost-free, takes `c` away (CR 118.3)
-/// and nothing other sources share, and one of them is ready: a `{T}` one only
-/// while no leg tapped `c`.
+/// Marks `slot` sacrificed by its own mana ability without `{T}` (CR 118.3),
+/// to trade ([`split`]).
+pub(super) fn own(p: &mut Pools, slot: u16) {
+    set_bit(&mut p.sac, slot);
+    set_bit(&mut p.trade[2], slot);
+}
+
+/// Whether every mana ability of `c` is cost-free and takes `c` away (CR
+/// 118.3); if so, `[shares, ready]`: whether one also takes what other sources
+/// share (`super::shares`), and whether one is ready: a `{T}` one only while
+/// no leg tapped `c`.
 fn own_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     c: u16,
     lost: Option<&Lost>,
     pools: &Pools,
-) -> Result<bool, StepError> {
+) -> Result<Option<[bool; 2]>, StepError> {
     let prog = cx.env.derive.prog;
     let at = plain::face_of(cx.g, &*cx.d, prog, c);
-    let (mut want, mut ready) = (mana_mask(cx, c)?, false);
+    let (mut want, mut shares, mut ready) = (mana_mask(cx, c)?, false, false);
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
         let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, c, i) else {
-            return Ok(false);
+            return Ok(None);
         };
-        // One that takes what other sources share (a hand card, an object,
-        // life) is counted apart and has no one shape to trade (`legs::emit_pools`).
-        if !costs::removes_self(&ab) || !free(&ab) || super::shares(&ab) {
-            return Ok(false);
+        if !costs::removes_self(&ab) || !free(&ab) {
+            return Ok(None);
         }
+        shares |= super::shares(&ab);
         ready = ready
             || (!lost_ab(lost, c, &ab)
                 && (!ab.tap || (!bit(&pools.tapped, c) && pay::can_tap(cx, c)))
                 && try_ready(cx, seat, c, &ab, true)?);
     }
-    Ok(ready)
+    Ok(Some([shares, ready]))
 }
 
 /// Trades each permanent an outlet [`strike`] marked could take, and whose own
@@ -122,10 +144,16 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    let Some(p) = budget.pools else {
+    let Some(mut p) = budget.pools else {
         return Ok(());
     };
     let mut done = [0u32; SLOT_WORDS];
+    // Engine point (CR 118.3, 601.2g): a self-sacrificing source with a shared
+    // cost is not traded, so the walk's first read of it decides again.
+    let shared = !(gx_state::mutant::LIVE && gx_state::mutant::on("self-sac-shared-cost-untraded"));
+    if !shared {
+        p.trade[2] = [0; SLOT_WORDS];
+    }
     for t in bits(&p.trade[0]) {
         let Some(y) = outlet_yield(cx, seat, lost, budget, t)? else {
             continue;
@@ -133,7 +161,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         let who = (seat, t, false, budget.outer_reserved, None);
         let [own, left] = split(cx, (who, &y.leg), (&p, &done), (budget.skip, lost));
         for c in bits(&own) {
-            if trade_one(cx, seat, c, &y, s)? {
+            if trade_one(cx, (seat, c, lost), (&y, bit(&p.trade[2], c)), budget, s)? {
                 set_bit(&mut done, c);
             }
         }
@@ -144,6 +172,10 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             }
             set_bit(&mut done, c);
             set_bit(&mut budget.pools.get_or_insert(Pools::EMPTY).sac, c);
+        }
+        // The outlets' takes are known apart only for one outlet.
+        if shared && bits(&p.trade[0]).nth(1).is_none() {
+            give(cx, seat, (lost, &y), budget, (s, &mut done))?;
         }
     }
     Ok(())
@@ -164,7 +196,7 @@ fn split<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             && !bit(done, c)
             && !skip.is_some_and(|k| k.skipped(c))
             && !lost.is_some_and(|x| bar::lost_bit(x, 0, c) || bar::lost_bit(x, 1, c));
-        if free && bit(&p.own_sac, c) && !bit(&p.tapped, c) {
+        if free && (bit(&p.own_sac, c) || bit(&p.trade[2], c)) && !bit(&p.tapped, c) {
             set_bit(&mut out[0], c);
         } else if free && bit(&p.trade[1], c) && !bit(&p.sac, c) {
             set_bit(&mut out[1], c);
@@ -174,15 +206,37 @@ fn split<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     out
 }
 
-/// Trades `c`'s own units for one more activation of the outlet `y`; whether it did.
+/// Trades `c`'s own units for one more activation of the outlet `y`; whether
+/// it did. Those of an ability without `{T}` that `own` marked (`pooled`) are
+/// read by walking `c` again with its claims not taken.
 fn trade_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    c: u16,
-    y: &Yield,
+    (seat, c, lost): (u8, u16, Option<&Lost>),
+    (y, pooled): (&Yield, bool),
+    budget: &mut Budget<'_>,
     s: &mut Supply,
 ) -> Result<bool, StepError> {
-    let Some((u, n)) = convert::single(cx, seat, c)? else {
+    let own = if pooled {
+        let (pools, life) = (budget.pools, budget.life);
+        let mut made = Supply::of([0; unit::CELLS]);
+        let want = mana_mask(cx, c)?;
+        budget.converting = true;
+        let r = slot::source_with_want(cx, seat, c, want, lost, budget, &mut made);
+        (budget.converting, budget.pools, budget.life) = (false, pools, life);
+        r?;
+        cx.pull(ViewId::Chars)?;
+        cx.pull(ViewId::SbaCand)?;
+        match (convert::only_unit(&made), made_words(&made)) {
+            (Some(u), _) => Some((u, 1)),
+            (None, Some([w, 0])) if w >> 24 == 0 => u8::try_from(unit::count(w))
+                .ok()
+                .map(|n| ((unit::key_of(w), 0), n)),
+            _ => None,
+        }
+    } else {
+        convert::single(cx, seat, c)?
+    };
+    let Some((u, n)) = own else {
         return Ok(false);
     };
     let ok = match y.one {
@@ -190,6 +244,100 @@ fn trade_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         None => Some(s.coupled.push_pair([y.word, 0], 0, convert::words(u, n))),
     };
     Ok(ok == Some(true))
+}
+
+/// Trades back each source the outlet `y` took (`strike`) whose own mana
+/// abilities all sacrifice it and one takes a shared cost, when what the walk
+/// left still pays that ability: its mana, or the outlet's units for it and
+/// for each object the outlet took that the ability takes instead (CR 118.3,
+/// 601.2g, 605.3a). The ability is walked again with the outlet's takes not
+/// yet traded given back; what it claims stays claimed only when it trades.
+#[cold]
+fn give<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (lost, y): (Option<&Lost>, &Yield),
+    budget: &mut Budget<'_>,
+    (s, done): (&mut Supply, &mut [u32; SLOT_WORDS]),
+) -> Result<(), StepError> {
+    let Some(p0) = budget.pools else {
+        return Ok(());
+    };
+    for c in bits(&p0.trade[3]) {
+        let (Some(before), life) = (budget.pools, budget.life) else {
+            return Ok(());
+        };
+        if bit(done, c)
+            || bit(&before.own_sac, c)
+            || bit(&before.trade[2], c)
+            || budget.skip.is_some_and(|k| k.skipped(c))
+            || lost.is_some_and(|x| bar::lost_bit(x, 0, c) || bar::lost_bit(x, 1, c))
+            || own_only(cx, seat, c, lost, &before)?.is_none_or(|[sh, _]| !sh)
+        {
+            continue;
+        }
+        let mut back = p0.trade[3];
+        for (b, d) in back.iter_mut().zip(done.iter()) {
+            *b &= !d;
+        }
+        let p = budget.pools.get_or_insert(Pools::EMPTY);
+        for (w, b) in p.sac.iter_mut().zip(&back) {
+            *w &= !b;
+        }
+        let mut made = Supply::of([0; unit::CELLS]);
+        let want = mana_mask(cx, c)?;
+        slot::source_with_want(cx, seat, c, want, lost, budget, &mut made)?;
+        cx.pull(ViewId::Chars)?;
+        cx.pull(ViewId::SbaCand)?;
+        let p = budget.pools.get_or_insert(Pools::EMPTY);
+        let mut gone = p.sac;
+        for (g, b) in gone.iter_mut().zip(&back) {
+            *g &= b;
+        }
+        clear_bit(&mut gone, c);
+        for (w, b) in p.sac.iter_mut().zip(&before.sac) {
+            *w |= b;
+        }
+        (p.own_sac, p.trade[2]) = (before.own_sac, before.trade[2]);
+        let k = bits(&gone).count();
+        let ws = made_words(&made).zip(forfeit(y.word, k));
+        if ws.is_some_and(|(ws, h)| s.coupled.push_pair(ws, 0, h)) {
+            set_bit(done, c);
+            for (d, g) in done.iter_mut().zip(&gone) {
+                *d |= g;
+            }
+        } else {
+            (budget.pools, budget.life) = (Some(before), life);
+        }
+    }
+    Ok(())
+}
+
+/// The outlet's units for one activation of word `w` and `k` more: `w` itself,
+/// or for `k > 0` one cell word of them all; `None` for a flexible `w` then.
+fn forfeit(w: u32, k: usize) -> Option<u32> {
+    if k == 0 {
+        return Some(w);
+    }
+    let n = usize::from(unit::count(w)).checked_mul(k + 1)?;
+    (w >> 24 == 0)
+        .then(|| u8::try_from(n).ok())
+        .flatten()
+        .map(|n| unit::word(unit::key_of(w), n))
+}
+
+/// The words `made` holds: one unit, fixed or flexible, or one or two cell
+/// words; `None` for another shape.
+fn made_words(made: &Supply) -> Option<[u32; 2]> {
+    if let Some(one) = convert::only_unit(made) {
+        return Some([convert::word(one), 0]);
+    }
+    if made.flex.len != 0 || made.multi.len != 0 || made.coupled.len != 0 {
+        return None;
+    }
+    let mut cells = made.cells.iter().copied().filter(|&w| unit::count(w) > 0);
+    let out = [cells.next()?, cells.next().unwrap_or(0)];
+    cells.next().is_none().then_some(out)
 }
 
 /// The word one activation of an outlet adds for `c`, a permanent whose own
@@ -266,23 +414,10 @@ fn outlet_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             r?;
             cx.pull(ViewId::Chars)?;
             cx.pull(ViewId::SbaCand)?;
-            if let Some(one) = convert::only_unit(&made) {
-                let word = convert::word(one);
-                return Ok(Some(Yield {
-                    leg,
-                    word,
-                    one: Some(one),
-                }));
-            }
-            let mut cells = made.cells.iter().filter(|&&w| unit::count(w) > 0);
-            let lone = (made.flex.len == 0 && made.multi.len == 0 && made.coupled.len == 0)
-                .then(|| cells.next().filter(|_| cells.next().is_none()))
-                .flatten();
-            return Ok(lone.map(|&word| Yield {
-                leg,
-                word,
-                one: None,
-            }));
+            let one = convert::only_unit(&made);
+            return Ok(made_words(&made)
+                .filter(|w| w[1] == 0)
+                .map(|[word, _]| Yield { leg, word, one }));
         }
     }
     Ok(None)

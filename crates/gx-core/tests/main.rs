@@ -366,6 +366,7 @@ files! {
     sbacand_stall = "sbacand_stall.rs",
     seat_leaves_cause = "seat_leaves_cause.rs",
     seat_start_life = "seat_start_life.rs",
+    self_sac_shared_cost = "self_sac_shared_cost.rs",
     set_ops = "set_ops.rs",
     several_modes = "several_modes.rs",
     shares_name_fill = "shares_name_fill.rs",

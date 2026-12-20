@@ -381,7 +381,7 @@ impl<'a> Budget<'a> {
             claim_multi(cx, who, (ab, skip, lost), cap, p)?
         };
         if commit && reps > 0 && self_sac && !ab.tap {
-            set_bit(&mut p.sac, slot);
+            trade::own(p, slot);
         }
         if !commit {
             self.pools.get_or_insert(Pools::EMPTY).seen = trial.seen;
@@ -449,9 +449,9 @@ struct Pools {
     seen: [u32; SLOT_WORDS],
     /// [`Sacked::by`]: unused entries are `(0, 0)`.
     by: [(u16, u16); SACKERS],
-    /// Outlets whose leg left self-sacrificing sources to trade, and those
-    /// sources (`trade::strike`).
-    trade: [[u32; SLOT_WORDS]; 2],
+    /// Outlets, the sources they left, those their own ability without `{T}`
+    /// sacrificed, and those the outlets took, to trade (`trade`).
+    trade: [[u32; SLOT_WORDS]; 4],
 }
 impl Pools {
     const EMPTY: Self = Self {
@@ -463,7 +463,7 @@ impl Pools {
         hand: [0; SLOT_WORDS],
         seen: [0; SLOT_WORDS],
         by: [(0, 0); SACKERS],
-        trade: [[0; SLOT_WORDS]; 2],
+        trade: [[0; SLOT_WORDS]; 4],
     };
     fn excluded(&self, lost: Option<&Lost>, skip: Skip<'_>, kind: u8, slot: u16, c: u16) -> bool {
         let skipped = skip.is_some_and(|s| s.skipped(c));
@@ -751,7 +751,7 @@ fn claim_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     total -= trade::strike(
         cx,
-        (seat, slot),
+        (seat, slot, cap),
         (ab, l, [keep, trades]),
         (lost, &mut cands),
         pools,
