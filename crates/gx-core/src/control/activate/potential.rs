@@ -19,7 +19,7 @@ pub(crate) use alts::buckets;
 pub use cells::plain_ability_word;
 pub(crate) use cells::potential_cells_only;
 pub(in crate::control::activate) use cells::{MultiTrack, plain_word};
-pub(crate) use coupled::{drop_takers, tap_exclusive};
+pub(crate) use coupled::{drop_takers, keeps_unit, tap_exclusive};
 pub(crate) use energy::spend;
 use legs::Budget;
 pub(crate) use legs::{SkipSlots, claimed_pools, has_tap_pool, shares, takes_hand};

@@ -293,9 +293,7 @@ const BOARDS: u64 = 48;
 /// Every disagreement the boards of seeds `1..=BOARDS` show on main, with its issue: (seed,
 /// kind, the action's card by Oracle id, issue). The fix of an issue deletes its lines.
 #[rustfmt::skip]
-const KNOWN: &[(u64, &str, &str, u32)] = &[
-    (26, "UNDER", "09537e9f-6c8e-4849-9d35-d4f3950a64d7", 6245),
-];
+const KNOWN: &[(u64, &str, &str, u32)] = &[];
 
 /// One payment model for listing and paying (#6239; CR 117.1a, 601.2f to 601.2h, 602.2b, 605.3a):
 /// on each seeded board every listed cast and activation completes, and every one the seat can

@@ -110,6 +110,7 @@ files! {
     control_frames = "control_frames.rs",
     control_view_stall = "control_view_stall.rs",
     convoke = "convoke.rs",
+    convoke_beside_mana = "convoke_beside_mana.rs",
     convoke_colourless = "convoke_colourless.rs",
     convoke_mana_edges = "convoke_mana_edges.rs",
     convoke_multi_mana = "convoke_multi_mana.rs",

@@ -649,10 +649,7 @@ fn has_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             };
             let hit = ab.mana
                 && super::free(&ab)
-                && ab.costs.iter().any(|l| {
-                    l.kind == leg::TAP_UNTAPPED
-                        || (!tap_only && l.kind == spell_legs::EXILE_FROM_GRAVEYARD)
-                });
+                && ab.costs.iter().any(|l| kinds::claims(l.kind, tap_only));
             if hit {
                 has = true;
                 return Ok(false);
@@ -672,11 +669,12 @@ pub(crate) fn has_tap_pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     has_leg(cx, seat, None, true)
 }
 
-/// `(tapped, yard)` slot bitsets claimed by pool-legged mana abilities.
+/// `(taken, yard)` slot bitsets claimed by pool-legged mana abilities: the
+/// permanents a leg taps or sacrifices (`kinds::taken`), the cards it exiles.
 pub(crate) type ClaimedPools = ([u32; SLOT_WORDS], [u32; SLOT_WORDS]);
 
-/// Battlefield slots tapped and graveyard cards exiled by pool-legged mana
-/// abilities (excluding `skip`), preventing delve / convoke double-counting (CR 118.10).
+/// Battlefield slots tapped or sacrificed and graveyard cards exiled by pool-legged
+/// mana abilities (excluding `skip`), preventing delve / convoke double-counting (CR 118.10).
 #[cold]
 pub(crate) fn claimed_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -694,7 +692,7 @@ pub(crate) fn claimed_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         Ok(true)
     })?;
-    Ok(budget.pools.map(|p| (p.tapped, p.yard)))
+    Ok(budget.pools.map(|p| (kinds::taken(&p), p.yard)))
 }
 
 fn bit(set: &[u32; SLOT_WORDS], slot: u16) -> bool {

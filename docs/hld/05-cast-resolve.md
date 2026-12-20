@@ -734,8 +734,18 @@ source becomes one `Multi` bucket of exclusive alternatives, its mana and its
 tap unit (`merge_slot_tap_pay`, `convoke.rs:505-590`;
 `gx-core::mana::multi`), so a `{T}: Add {R}{R}` green creature still convokes
 `{G}`. A source that cannot be merged keeps its mana and is counted in
-`mana_approx`. A tap use and a sacrifice use of one object do not conflict
-(601.2h pays in any order); two tap uses do.
+`mana_approx`. Mana abilities come before the tap that pays (CR 601.2g,
+601.2h, #6407), so whatever a mana ability taps or sacrifices does not also
+tap to pay: its own "sacrifice this" ability with no `{T}` forfeits its tap
+unit (`coupled::exclusive::tap_word`), and a permanent another source's leg
+sacrifices or taps adds no tap unit (`legs::kinds::taken`). Mana that neither
+taps nor gives up its source (a life or once-each-turn ability with no `{T}`)
+comes first and its tap unit is added beside it (`coupled::exclusive::keeps_unit`).
+A leg's victim is the walk's choice, made before the spell is known, so
+`convoke::kept` also builds the supply where those candidates are kept out of
+every mana ability's costs and tap to pay, and keeps the one that alone pays
+the spell's printed cost, else the one that pays more. One supply serves the
+listing and every stage, so a total only the other pays is refused.
 
 #### Activation cost parts
 
