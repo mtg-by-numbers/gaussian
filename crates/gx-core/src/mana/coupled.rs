@@ -32,6 +32,9 @@ use crate::cost::{PipCost, WidePips};
 mod cost;
 pub use cost::COST_ADMIT;
 pub(crate) use cost::{pays_cost, tap_forfeit, tap_pay_key};
+mod half;
+pub(crate) use half::half_word;
+use half::other_half;
 mod tap;
 
 /// Distinct coupled sources a supply holds (identical ones are counted).
@@ -72,7 +75,8 @@ pub struct Coupled {
     /// out with it (CR 601.2h, 118.10; [`Coupled::push_pair`]), or what the
     /// ability whose cost sacrificed a source that sacrifices itself added
     /// (CR 118.3: the source feeds that cost or its own); 0 for none.
-    /// A cell word of one or more units, or a [`flex_word`] of one unit.
+    /// A cell word of one or more units, or a [`flex_word`] of one unit; with
+    /// [`RETURNED`], a cell word that only may not pay the entry's own cost.
     pub helper: [u32; COUPLED],
     /// Identical sources in each entry.
     pub count: [u8; COUPLED],
@@ -87,39 +91,6 @@ pub struct Coupled {
     /// for use code `c` (1 to 7): the card-type classes (1 to 63) whose
     /// ability use is among them may pay its cost too.
     pub uses: [u8; COUPLED],
-}
-
-/// The [`Coupled::half`] of two costs that differ in one typed pip: `cost`
-/// pays its low four bits' type where `other` pays the type one less than its
-/// high ones. 0 where they differ in any other way.
-pub(crate) fn half_word(cost: &Pips, other: &Pips) -> u8 {
-    let mut out = [0u8; 2];
-    for (t, (&a, &b)) in (0u8..).zip(cost.iter().zip(other)) {
-        let of = match (a == b, usize::from(t) < mana::TYPES) {
-            (true, _) => continue,
-            (false, true) if a == b + 1 => 0,
-            (false, true) if b == a + 1 => 1,
-            _ => return 0,
-        };
-        match out.get_mut(of) {
-            Some(h) if *h == 0 => *h = t + 1,
-            _ => return 0,
-        }
-    }
-    match out {
-        [a, b] if a > 0 && b > 0 => (a - 1) | b << 4,
-        _ => 0,
-    }
-}
-
-/// `cost` with its hybrid symbol paid by the other half.
-fn other_half(cost: &Pips, half: u8) -> Option<Pips> {
-    let mut out = *cost;
-    let to = usize::from(half >> 4).checked_sub(1)?;
-    let from = out.get_mut(usize::from(half & 0xf))?;
-    *from = from.checked_sub(1)?;
-    *out.get_mut(to)? += 1;
-    Some(out)
 }
 
 /// Encodes a colour-choice word of `n` units of one chosen type for
@@ -138,6 +109,11 @@ pub(crate) const INDEPENDENT: u32 = 1 << 30;
 /// (CR 106.1, 605.1a: one ability per bundle): bit 31 of `words[0]`, each
 /// bundle the count of each type in four bits ([`bundle_pair`]).
 pub(crate) const BUNDLE_PAIR: u32 = 1 << 31;
+
+/// A [`Coupled::helper`] cell word's bit: taken out before the entry's cost is
+/// paid and added back with its yield (CR 601.2g, 601.2h, 118.3: what a leg
+/// made sacrificing the source of a `{T}` ability pays anything but its cost).
+pub(crate) const RETURNED: u32 = 1 << 31;
 
 /// The two bundles `a` and `b` (units of each type, at most 15) of keys with
 /// the attribute nibble of `rest` (bits 12 to 15) and no class, as one entry's
@@ -329,7 +305,8 @@ impl Coupled {
                     (w >> 16) & 0xff
                 }
             };
-            let paid: u32 = c.iter().map(|&p| u32::from(p)).sum::<u32>() + units(f) + units(e);
+            let e = if e & RETURNED != 0 { 0 } else { units(e) };
+            let paid: u32 = c.iter().map(|&p| u32::from(p)).sum::<u32>() + units(f) + e;
             let added: u32 = if ws[0] & BUNDLE_PAIR != 0 {
                 bundles_of(*ws)
                     .1
@@ -648,7 +625,7 @@ impl<'a> Search<'a> {
             && let (Some(&cost), Some(&ws), Some(&f)) =
                 (self.c.cost.get(i), self.c.words.get(i), self.c.free.get(i))
             && let Some(rest) = forfeit(sup, f)
-            && let Some(rest) = forfeit(&rest, self.c.helper.get(i).copied().unwrap_or(0))
+            && let Some((rest, back)) = helper(&rest, self.c.helper.get(i).copied().unwrap_or(0))
         {
             let mut nl = left;
             if let Some(l) = nl.get_mut(i) {
@@ -659,6 +636,9 @@ impl<'a> Search<'a> {
             return alts.iter().take(len).any(|&w| {
                 let mut nc = *cur;
                 nc.add(w);
+                if back != 0 {
+                    nc.add([back, 0]);
+                }
                 let st = (&rest, avail, &nc, nl);
                 self.cost((i, passes), st, cost, min_first, None)
                     || other.is_some_and(|c| self.cost((i, passes), st, c, min_first, None))
@@ -751,6 +731,16 @@ fn forfeit(sup: &Supply, w: u32) -> Option<Supply> {
         .find(|c| mana::count(**c) >= n && mana::key_of(**c) == key)?;
     *c = u32::from(key) | u32::from(mana::count(*c) - n) << 16;
     Some(out)
+}
+
+/// `sup` less an entry's [`Coupled::helper`] `h` ([`forfeit`]), and the word its
+/// yield adds back: a [`RETURNED`] one, when the cells hold it; else it is
+/// left (a unit of an alternative the walk merged may still pay the cost).
+fn helper(sup: &Supply, h: u32) -> Option<(Supply, u32)> {
+    if h & RETURNED == 0 {
+        return forfeit(sup, h).map(|s| (s, 0));
+    }
+    Some(forfeit(sup, h & !RETURNED).map_or((*sup, 0), |s| (s, h & !RETURNED)))
 }
 
 fn take_any(

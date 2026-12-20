@@ -583,7 +583,13 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   ("{5}, {T}, sacrifice it: add one of each colour") is one `BUNDLE_PAIR`
   entry of that bundle twice, so every unit of it is added (CR 106.1, 605.1a);
   such a source that a leg of the walk already sacrificed is not pushed (CR
-  118.3: it cannot also sacrifice itself). In the window, a generic cost of
+  118.3: it cannot also sacrifice itself). A paid `{T}` ability of a permanent
+  a leg of the walk sacrificed keeps its entry, but the leg's known constant
+  word is its `RETURNED` helper: taken out before its cost is paid and added
+  back with its yield, so that mana pays anything but that ability's cost (its
+  mana abilities are activated before its `{T}` is paid, and a sacrificed
+  source cannot tap: CR 601.2g, 601.2h, 118.3); the leg takes such a source
+  last (`coupled::spare_kind`, #6401). In the window, a generic cost of
   more than two units paid from the pool leaves the one or two units the total
   still needs (`activate::filter`, CR 601.2g).
   An ability of that shape whose cost also discards a card, sacrifices another

@@ -33,7 +33,7 @@ use super::{
     Ctx, GameStore, SkipSlots, StepError, ability_of, chosen_ty, counted_yield, free, has_branch,
     is_flow_op, life_cost, lost_ab, steady_count, try_ready, walk, yield_chosen,
 };
-use crate::mana::coupled::{INDEPENDENT, REPEAT, bundle_pair, flex_word, half_word};
+use crate::mana::coupled::{INDEPENDENT, REPEAT, RETURNED, bundle_pair, flex_word, half_word};
 use crate::mana::{COUPLED_WORDS, Supply};
 
 /// Whether `ab` has the coupled shape: a mana ability with a mana cost,
@@ -782,8 +782,10 @@ fn one_bundle(ab: &Ability<'_>, src: (u16, bool)) -> Option<[u32; COUPLED_WORDS]
 /// source a leg of the walk sacrificed (`gone`: that leg's word, 0 unknown)
 /// whose yield needs it to sacrifice itself feeds the leg or makes its own
 /// mana, never both (CR 118.3): it forfeits the leg's word ([`rep_word`]), and
-/// is left out (`None`) when that word is unknown. A leg that had another
-/// permanent to sacrifice took that one (`legs::spared`).
+/// is left out (`None`) when that word is unknown. One whose ability taps it
+/// ([`taps_for`]) gets a known cell word back with its yield: it only pays none
+/// of the ability's cost ([`RETURNED`], CR 601.2g, 601.2h). A leg that had
+/// another permanent to sacrifice took that one (`legs::spared`).
 fn live_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: (u8, u16),
@@ -795,6 +797,7 @@ fn live_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     match gone {
         _ if gx_state::mutant::on("coupled-sacked-source-adds") => Some((ws, 0)),
         Some(w) if costs::removes_self(ab0) => (w != 0).then_some((ws, w)),
+        Some(w) if taps_for(ab0) && w != 0 && w >> 24 == 0 => Some((ws, w | RETURNED)),
         _ => Some((ws, 0)),
     }
 }
@@ -839,28 +842,6 @@ fn rep_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(out.unwrap_or(0))
-}
-
-/// Which mana ability of `slot` sacrifices it (CR 118.3): `Some(1)` for a
-/// cost-free one ([`free`]), else `Some(0)` for a coupled one ([`shaped`]),
-/// `None` for neither. A leg that sacrifices another permanent takes such a
-/// source last (`legs::spared`).
-pub(super) fn sacs_itself<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
-) -> Result<Option<usize>, StepError> {
-    let (prog, mut want) = (cx.env.derive.prog, super::super::walk::mana_mask(cx, slot)?);
-    let mut out = None;
-    while want != 0 {
-        let i = want.trailing_zeros() as u8;
-        want &= want - 1;
-        match ability_of(cx.g, &*cx.d, prog, slot, i) {
-            Some(ab) if ab.mana && costs::removes_self(&ab) && free(&ab) => return Ok(Some(1)),
-            Some(ab) if shaped(&ab) && costs::removes_self(&ab) => out = Some(0),
-            _ => {}
-        }
-    }
-    Ok(out)
 }
 
 /// Up to [`COUPLED_WORDS`] unbranched constant `ADD_MANA` words of `ab`
@@ -961,6 +942,10 @@ fn life_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         _ => 0,
     }
 }
+
+mod spare;
+use spare::taps_for;
+pub(super) use spare::{sacs_itself, spare_kind};
 
 #[cfg(test)]
 mod tests;

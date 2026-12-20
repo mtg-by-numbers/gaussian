@@ -813,8 +813,8 @@ fn mark_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
-/// Takes out of `cands` the permanents whose own mana ability sacrifices them
-/// (`coupled::sacs_itself`): those of a coupled ability, then those of a
+/// Takes out of `cands` the permanents whose own mana ability sacrifices or, coupled,
+/// taps them (`coupled::spare_kind`): those of a coupled ability, then those of a
 /// cost-free one, to sacrifice only when no other candidate is left (CR 118.3:
 /// a permanent is sacrificed once, so the leg spares the one whose own ability
 /// still makes mana; a coupled one it takes is traded for the leg's mana).
@@ -832,7 +832,7 @@ fn spared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         if !act_sets::has_mana(&cx.d.view(), usize::from(c)) {
             continue;
         }
-        if let Some(set) = super::coupled::sacs_itself(cx, c)?.and_then(|k| out.get_mut(k)) {
+        if let Some(set) = super::coupled::spare_kind(cx, c)?.and_then(|k| out.get_mut(k)) {
             clear_bit(cands, c);
             set_bit(set, c);
         }
