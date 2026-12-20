@@ -578,7 +578,7 @@ impl<G: Layout> Game<G> {
             Mutation::Replace(_) => self.replace_after(b)?,
             Mutation::Life(_) => self.life_after(b),
             Mutation::Moves(_) => self.moves_after(b)?,
-            Mutation::Leave(_) => self.leave_after(b),
+            Mutation::Leave(_) => {}
             Mutation::Combat(_) => self.combat_after(b),
             Mutation::Keyword(_) => self.keyword_after(),
             Mutation::Copies(_) => self.copies_after(b),

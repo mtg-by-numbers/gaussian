@@ -411,11 +411,13 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // rebuild ([`rebuild::rebuilt`]) drops every row of a left seat but its turn and
     // step rows (800.4j), so only such a row reaches this.
     let live = cx.live_mask();
-    let answerer = if live & (1 << (seat & 7)) != 0 {
-        seat
-    } else {
-        super::priority::next_live(seat, live, cx.seats())
-    };
+    // Engine point (CR 800.4h): wrong, the departed decider keeps the choice.
+    let answerer =
+        if live & (1 << (seat & 7)) != 0 || gx_state::mutant::on("choice-stays-with-leaver") {
+            seat
+        } else {
+            super::priority::next_live(seat, live, cx.seats())
+        };
     Ok(Flow::Decide(Ask {
         seat,
         answerer,

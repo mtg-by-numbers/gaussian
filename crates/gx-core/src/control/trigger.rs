@@ -408,6 +408,13 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// Engine point (CR 800.4d): wrong, a departed seat's pending triggers are
+/// kept: its departure leaves them, and the ordering stage puts them on the
+/// stack instead of dropping them.
+pub(super) fn departed_kept() -> bool {
+    gx_state::mutant::on("departed-triggers-kept")
+}
+
 /// A decision of this frame was withdrawn because its answerer left the
 /// game (13 "Leave"): at a target stage the ability ceased with its
 /// controller (CR 800.4a), so the frame goes back to ordering; the
@@ -444,7 +451,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.set(f.at as usize + BOUND_AT, 4, word | BOUND_HELD)?;
     }
     if let Some(row) = c.departed {
-        drop_row(cx, row)?;
+        if departed_kept() {
+            put_row(cx, f, row)?;
+        } else {
+            drop_row(cx, row)?;
+        }
         return Ok(Flow::Continue);
     }
     // CR 610.3, 610.3d: "until" returns are done, together, before any

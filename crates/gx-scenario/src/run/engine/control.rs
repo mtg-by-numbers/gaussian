@@ -423,12 +423,7 @@ impl<G: Layout> Game<G> {
         if let Some(n) = self.ext_concede(seat) {
             return Ok(n);
         }
-        let mut mask = 1u8 << seat;
-        if self.mutation == super::Mutation::LeaveEndsGame && self.seats > 2 {
-            // The wrong engine: the game ends, one seat stays (800.4 broken).
-            let active = self.g.regions().turn_plan.active;
-            mask = (((1u16 << self.seats) - 1) as u8) & !(1 << active);
-        }
+        let mask = 1u8 << seat;
         self.leave_seats(mask)?;
         self.defer(mask)?;
         Ok(1)
@@ -526,10 +521,7 @@ impl<G: Layout> Game<G> {
         // CR 104.4a broken: the state-based check this step ran may have ended the game.
         self.draw_mutation();
         match o {
-            Outcome::Decision(mut dec) => {
-                self.cr_8_903_decision(&mut dec);
-                Ok(Some(dec))
-            }
+            Outcome::Decision(dec) => Ok(Some(dec)),
             Outcome::Halt(k) => Err(not_impl(format!("the {k:?} frame needs gx-core::control"))),
             Outcome::Over => Ok(None),
         }

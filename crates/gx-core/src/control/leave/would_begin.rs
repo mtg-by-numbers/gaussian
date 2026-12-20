@@ -53,21 +53,36 @@ pub fn end_skipped_turns<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         }
     }
     if normal {
-        let from = if first {
-            last as usize
-        } else {
-            last as usize + 1
-        };
-        for k in 0..n {
-            let s = ((from + k) % n) as u8;
-            if live & (1 << s) != 0 {
-                break;
+        let from = last as usize + usize::from(!first);
+        return passed_over(cx, f, (from, live), done);
+    }
+    Ok(false)
+}
+
+/// The normal turn order from seat `from`: ends the records of every departed
+/// seat it passes over before the first live seat (`done`: the seats already
+/// ended). `true` when a batch waits in a `Replace` frame.
+fn passed_over<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
+    (from, live): (usize, u8),
+    mut done: u8,
+) -> Result<bool, StepError> {
+    let n = cx.seats();
+    for k in 0..n {
+        let s = ((from + k) % n) as u8;
+        if live & (1 << s) != 0 {
+            // Engine point (CR 800.4m): wrong, the next turn's choice ends
+            // every departed seat's records, not only those it passes over.
+            if gx_state::mutant::on("leaver-records-end-at-next-turn") {
+                continue;
             }
-            if done & (1 << s) == 0 {
-                done |= 1 << s;
-                if end_one(cx, f, s)? {
-                    return Ok(true);
-                }
+            break;
+        }
+        if done & (1 << s) == 0 {
+            done |= 1 << s;
+            if end_one(cx, f, s)? {
+                return Ok(true);
             }
         }
     }

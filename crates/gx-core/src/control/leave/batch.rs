@@ -101,7 +101,9 @@ pub(super) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mask: u8,
 ) -> Result<Batch, StepError> {
-    let mark = !tail_state(cx.g).0;
+    // Engine point (CR 800.4a): wrong, a concession is a bare `SeatLeaves`:
+    // no rest is owed, so the leaver's objects stay.
+    let mark = !tail_state(cx.g).0 && !gx_state::mutant::on("leaver-keeps-objects");
     let n = stage_leaves(cx.env.staged, mask, leave_cause::CONCEDE, mark)?;
     propose(cx, n, false)
 }

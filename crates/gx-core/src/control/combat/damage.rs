@@ -363,7 +363,9 @@ pub(super) fn recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         } else {
             t
         };
-        return (cx.live_mask() & (1 << t) != 0).then_some(t);
+        // CR 800.4e: a seat that left is dealt none (engine point there).
+        let here = cx.live_mask() & (1 << t) != 0 || crate::act::damage_to_leaver();
+        return here.then_some(t);
     }
     // CR 506.4c: an object receives it only while its `ATTACKED` row is in
     // combat (the combat check drops the row when it stops being one).

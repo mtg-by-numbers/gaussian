@@ -45,8 +45,6 @@ group! {
     BasicSupertypeInverted,
     /// Commanders stay in the library at the deal (CR 103.2c broken).
     CommanderStaysInDeck,
-    /// A multiplayer game's starting seat skips its first draw (CR 800.7).
-    StartingSeatSkipsDraw,
     /// The first turn goes to the seat after the starting seat (CR 103.8).
     FirstTurnPassedOn,
     /// A Commander deck may carry a sideboard of fifteen (CR 903.5f broken).
@@ -55,9 +53,6 @@ group! {
     ConstructedSideboardUnbounded,
     /// A Brawl game starts at the Commander life, 40 (CR 103.4d, 119.1d broken).
     BrawlStartsAtForty,
-    /// A layer-2 control effect for a departed seat applies anyway and moves
-    /// control to that departed seat (CR 800.4b broken).
-    DepartedSeatControlApplied,
     /// A card put onto the battlefield under a departed seat's control enters
     /// instead of staying in its zone (CR 800.4b broken).
     DepartedSeatEntryAllowed,
@@ -85,7 +80,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::IdentityNotRead, &["903.4"]),
     (M::BasicSupertypeInverted, &["205.4c", "305.8"]),
     (M::CommanderStaysInDeck, &["103.2", "103.2c"]),
-    (M::StartingSeatSkipsDraw, &["800.7"]),
     (M::FirstTurnPassedOn, &["103.8"]),
     (M::CommanderSideboardAllowed, &["903.5f"]),
     (M::ConstructedSideboardUnbounded, &["100.4a"]),
@@ -107,11 +101,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ConstructedFiveCopies,
         &["100.2"],
         &["a-real-constructed-deck-needs-sixty-cards-and-four-copies"],
-    ),
-    (
-        M::DepartedSeatControlApplied,
-        &["800.4b"],
-        &["a-control-effect-for-a-departed-seat-changes-nothing"],
     ),
     (
         M::DepartedSeatEntryAllowed,
@@ -259,19 +248,11 @@ impl Hooks for M {
         b: &super::Before,
         saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
-        if self == M::DepartedSeatControlApplied && b.decided {
-            apply_departed_control(g)?;
-            return Ok(());
-        }
         if self == M::LossEndsGame {
             end_on_one_loss(g);
         }
         if b.decided && g.log.of(TURN_BEGIN) == 1 {
             match self {
-                M::StartingSeatSkipsDraw if g.g.regions().turn_plan.cursor >= MAIN1 => {
-                    let a = usize::from(g.g.regions().turn_plan.active);
-                    return move_one(g, a);
-                }
                 M::FirstTurnPassedOn if g.g.regions().turn_plan.cursor >= 1 => {
                     let n = g.seats;
                     let a = g.g.regions().turn_plan.active;
@@ -314,28 +295,6 @@ impl Hooks for M {
             f[flags] = over | gx_state::event::verify::GAME_OVER;
         }
         Ok(())
-    }
-}
-
-/// The main phase's index in `dsl::STEPS`.
-const MAIN1: u8 = 3;
-
-/// A card of seat `s` moves: its last hand card to the bottom of its library
-/// when the hand already holds eight (the draw undone).
-fn move_one<G: Layout>(g: &mut Game<G>, s: usize) -> Result<(), Refusal> {
-    let (hand, lib) = (zone::hand(s), zone::library(s));
-    let slot = {
-        let r = g.g.regions();
-        let seg = zone::segment(r.order, r.zones, r.index, hand);
-        if seg.len() == 8 {
-            seg.last().copied()
-        } else {
-            None
-        }
-    };
-    match slot {
-        Some(slot) => g.move_slot_dirty(slot as usize, hand, lib, zone::Pos::Bottom),
-        None => Ok(()),
     }
 }
 
@@ -406,60 +365,4 @@ fn left_mask<G: Layout>(g: &mut Game<G>) -> u8 {
         ))
         .copied()
         .unwrap_or(0)
-}
-
-/// CR 800.4b broken: applies any live `Op::Control` record targeting a departed
-/// seat directly via `ControlChange`, emulating a missing layer-2 skip.
-fn apply_departed_control<G: Layout>(g: &mut Game<G>) -> Result<(), Refusal> {
-    use gx_state::event::{Event, EventKind};
-    use gx_state::store::{self, ObjRef};
-    use gx_view::ce::part::{Op, Part};
-
-    let left = left_mask(g);
-    if left == 0 {
-        return Ok(());
-    }
-    let bf = zone::battlefield(g.n());
-    let mut todo: Vec<(u32, u8)> = Vec::new();
-    {
-        let r = g.g.regions();
-        for (k, rec) in r.ce.iter().enumerate() {
-            if r.ce_free
-                .get(k / 32)
-                .is_none_or(|w| w & (1 << (k % 32)) != 0)
-            {
-                continue;
-            }
-            let Some(p) = gx_view::ce::part_of(&g.prog, rec.routine, rec.part) else {
-                continue;
-            };
-            if p.op != Op::Control {
-                continue;
-            }
-            let seat = match (p.arg, p.from_regs) {
-                (_, true) => rec.regs[0] as u8,
-                (Part::EFFECT_CONTROLLER, false) => rec.controller(),
-                (a, false) => a as u8,
-            };
-            if seat >= 8 || left & (1u8 << seat) == 0 {
-                continue;
-            }
-            let Some(si) = store::resolve(r.slots, ObjRef::from_u32(rec.scope)) else {
-                continue;
-            };
-            if r.slots
-                .get(usize::from(si))
-                .is_some_and(|s| s.zone == bf && s.controller() != seat)
-            {
-                todo.push((rec.scope, seat));
-            }
-        }
-    }
-    for (obj, seat) in todo {
-        let ev = Event::new(EventKind::ControlChange, 0)
-            .with_a(obj)
-            .with_seat(seat);
-        g.emit(ev)?;
-    }
-    Ok(())
 }

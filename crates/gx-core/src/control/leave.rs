@@ -442,6 +442,7 @@ impl Leavers<'_> {
             if word_used(r.pending_free, i)
                 && seat_in(self.mask, p.controller & 15)
                 && p.flags & gx_state::event::emit::pflag::ONE_SHOT == 0
+                && !super::trigger::departed_kept()
             {
                 rows.push(
                     Event::new(EventKind::TriggerPut, 0)
@@ -496,9 +497,14 @@ pub fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     mask: u8,
 ) -> Result<bool, StepError> {
     let live = cx.live_mask();
-    let mask = mask & live;
+    let mut mask = mask & live;
     if mask == 0 || header_flags(cx) & super::GAME_OVER_FLAG != 0 {
         return Ok(false);
+    }
+    // Engine point (CR 800.4): wrong, a concession in a multiplayer game ends
+    // it: every seat but the active one leaves.
+    if cx.seats() > 2 && gx_state::mutant::on("leave-ends-game") {
+        mask = live & !(1 << cx.g.regions().turn_plan.active);
     }
     if abandon_casts(cx, mask)? == Abandon::Blocked {
         return Ok(false);
@@ -534,11 +540,33 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     if done {
         rest(cx)?;
+        // Engine point (CR 800.4j): wrong, the active seat's departure ends
+        // the turn (the mark an "end the turn" effect sets, CR 725.1).
+        if gx_state::mutant::on("active-leave-ends-turn") {
+            end_turn_if_active_left(cx)?;
+        }
     }
     withdraw(cx, keys.as_ref())?;
     super::step::departed(cx)?;
     if done {
         drop_mana_abilities(cx)?;
     }
+    Ok(())
+}
+
+/// The wrong branch of `active-leave-ends-turn` (CR 800.4j): when the active
+/// seat has left, the pending end-turn mark is set for it.
+fn end_turn_if_active_left<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let a = cx.g.regions().turn_plan.active;
+    if cx.live_mask() & (1 << a) != 0 {
+        return Ok(());
+    }
+    let b = cx.batch()?;
+    let ev = Event::new(EventKind::SkipNext, b)
+        .with_seat(a)
+        .with_c(u32::from(super::turn_end::END_TURN));
+    cx.emit_with(&ev, &[])?;
     Ok(())
 }

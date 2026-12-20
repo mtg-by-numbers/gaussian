@@ -72,6 +72,12 @@ const _: () = assert!(SLOT_INPUTS == gx_state::event::emit::CHARS_READS);
 /// dirty bits back from `sba_cand`.
 pub const HEADER_INPUTS: FacetSet = facet::SEAT_STATUS;
 
+/// Engine point (CR 800.4b): wrong, a control effect for a departed seat
+/// gives it control, in layer 2 and in the control follow alike.
+pub fn departed_control_applied() -> bool {
+    gx_state::mutant::on("departed-seat-control-applied")
+}
+
 /// Most slots of R the walk lists once; a larger R is read from its set.
 const RLIST: usize = 16;
 

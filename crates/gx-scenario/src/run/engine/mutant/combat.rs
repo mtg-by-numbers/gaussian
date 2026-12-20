@@ -93,7 +93,6 @@ impl<G: Layout> Game<G> {
                     .unwrap_or(t);
                 (slot, next)
             }
-            _ if t < cb::TARGET_OBJ => self.ext_attack(seat, slot, self.cr_8_903_attack(seat, t)),
             _ => self.ext_attack(seat, slot, t),
         }
     }

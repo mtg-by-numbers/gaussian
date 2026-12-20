@@ -432,7 +432,10 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .get(HEADER_FORMAT)
         .copied()
         .unwrap_or(0);
-    let draws = gx_prog::format::format(format).is_none_or(|x| x.starting_player_draws(n));
+    // Engine point (CR 800.7): wrong, the starting seat skips its first draw
+    // whatever the seat count.
+    let draws = gx_prog::format::format(format).is_none_or(|x| x.starting_player_draws(n))
+        && !gx_state::mutant::on("starting-seat-skips-draw");
     let t = &*r.turn_plan;
     Plan {
         // The active seat's own skips (CR 500.11: "skip your next ...").

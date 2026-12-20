@@ -65,6 +65,7 @@ HeldEndsWithTurn HeldForTheOwner HeldEndsWithTurn: held permission expires at en
 IncubatorAtSorcerySpeed IncubatorTransformCostsThree IncubatorAtSorcerySpeed: incubator transform at sorcery speed; IncubatorTransformCostsThree: incubator transform costs one more
 KindTypesLost TokenCreatedExiled KindTypesLost: token card types wiped; TokenCreatedExiled: created token put in exile
 LandPlayUsesStack SpecialActionUsesStack LandPlayUsesStack: engine puts a played land on the stack; SpecialActionUsesStack: harness moves the entered land to the stack
+LeaverRecordsEndAtNextTurn NextTurnEndsAtLeave LeaverRecordsEndAtNextTurn: a departed seat's until-your-next-turn effects end at the next turn choice; NextTurnEndsAtLeave: they end as the seat leaves
 LifelinkInstancesDropped LifelinkMissesCombatToPlayers LifelinkInstancesDropped: lifelink removed from the card table; LifelinkMissesCombatToPlayers: combat damage to a player gains no life
 LoreStepAddsNothing LoreStepPutsPlusOne LoreStepAddsNothing: lore step adds no counter; LoreStepPutsPlusOne: lore step adds a plus counter
 LoseGameIgnored LossKeepsSeat LoseGameIgnored: lose-game effect does nothing; LossKeepsSeat: departed-seat mask cleared after the loss
