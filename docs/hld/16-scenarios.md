@@ -1158,5 +1158,5 @@ ordinary `.scn` under `--out`.
 
 ![CR ledger status counts: dry engine at the old pin, and with the engine now](img/16-ledger.svg)
 
-With only the dry engine nothing follows (top row). With `CoreEngine` the newest evidence row shows <!--num ledger.follows-->1,880<!--/num--> `follows`, <!--num ledger.partial-->122<!--/num--> `partial`
-and <!--num ledger.not-impl-->529<!--/num--> `not-impl` of <!--num ledger.ids-->3,330<!--/num--> ids (`docs/hld/spec/evidence.json`, commit <!--num row.commit-->d3817d31e2e9<!--/num-->, <!--num row.date-->2026-12-19<!--/num-->).
+With only the dry engine nothing follows (top row). With `CoreEngine` the newest evidence row shows <!--num ledger.follows-->1,878<!--/num--> `follows`, <!--num ledger.partial-->124<!--/num--> `partial`
+and <!--num ledger.not-impl-->529<!--/num--> `not-impl` of <!--num ledger.ids-->3,330<!--/num--> ids (`docs/hld/spec/evidence.json`, commit <!--num row.commit-->2439451b73e4<!--/num-->, <!--num row.date-->2026-12-19<!--/num-->).
