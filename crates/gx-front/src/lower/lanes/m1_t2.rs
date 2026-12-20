@@ -30,7 +30,7 @@
 //! [`ActCond::YardTypes`]. An `AnyOf` of conditions that each ask for one of
 //! the activator's permanents or test the source ("only if this land entered
 //! this turn or you control a basic land") is one [`ActCond::Controls`] of
-//! the union ([`any_of`]).
+//! the union ([`any_of`]). [`super::act_cond_more`] reads more shapes first.
 //!
 //! The release writes the reduction in `limits.modifiers`: one
 //! `ActivationRule` with a `Cost` whose `condition` is null and whose `Reduce`
@@ -165,7 +165,8 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
     let l = l.unwrap_or(&Value::Null);
     let any_player = crate::lower::activators::any_player(l)?;
     let once = crate::lower::activators::once(l)?;
-    if !null(l.get("keyword")) {
+    // An exhaust ability ("activate only once", CR 702.177a) keeps its limit.
+    if !null(l.get("keyword")) && !(l.get("keyword").and_then(Value::str) == Some("Exhaust") && once) {
         return Err(shape("activation limits"));
     }
     let cond = match l.get("condition") {
@@ -192,6 +193,10 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
                     | ActCond::YardWhere { .. }
                     | ActCond::YardTypes(_)
                     | ActCond::Opponent(_)
+                    | ActCond::DifferentAmong { .. }
+                    | ActCond::YardAndBoard { .. }
+                    | ActCond::AllOf(_)
+                    | ActCond::Not(_)
             )
         ))
     {
@@ -216,7 +221,7 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
 }
 
 /// The condition `c` as the engine's [`ActCond`].
-fn cond(c: &Value) -> Result<ActCond, Refusal> {
+pub(super) fn cond(c: &Value) -> Result<ActCond, Refusal> {
     let a = args(c);
     // "You control N or more <filter>" (CR 109.5, 602.5b).
     if let Some(v) = crate::lower::flow::controls(c) {
@@ -243,10 +248,11 @@ fn cond(c: &Value) -> Result<ActCond, Refusal> {
         Some("ExistsPlayer") => opponent(c),
         // "Activate only if this entered this turn or you control ..."
         // (CR 602.5b).
-        Some("AnyOf") => any_of(a),
+        Some("AnyOf") => super::act_cond_more::any_of(a).unwrap_or_else(|| any_of(a)),
         _ => super::m1_s10::combat_window(c)
-            .map(ActCond::CombatWindow)
-            .ok_or_else(|| shape("activation limits")),
+            .map(|w| Ok(ActCond::CombatWindow(w)))
+            .or_else(|| super::act_cond_more::not_all(c))
+            .unwrap_or_else(|| Err(shape("activation limits"))),
     }
 }
 
@@ -398,6 +404,9 @@ fn count_cond(a: &Value) -> Result<ActCond, Refusal> {
     let Num::Fixed(v) = number(field(ta, "value"))? else {
         return Err(shape("activation limits"));
     };
+    if let Some(r) = super::act_cond_more::compare(field(a, "left"), cmp, v) {
+        return r;
+    }
     // "N or more cards in your graveyard", "no cards in hand" (CR 602.5b).
     if let Some(r) = cards_in(field(a, "left"), cmp, v) {
         return r;
@@ -511,7 +520,7 @@ fn yard_types(set: ObjSet, cmp: Cmp, v: i32) -> Result<ActCond, Refusal> {
 }
 
 /// The leaves of the conjunction `f`, nested `AllOf`s opened.
-fn flatten(f: Filter, out: &mut Vec<Filter>) {
+pub(super) fn flatten(f: Filter, out: &mut Vec<Filter>) {
     match f {
         Filter::AllOf(v) => v.into_iter().for_each(|x| flatten(x, out)),
         x => out.push(x),
@@ -604,7 +613,10 @@ fn only_testable(f: &Filter, extra: fn(&Filter) -> bool) -> Result<(), Refusal> 
             | Filter::WasDealtDamageThisTurn
             | Filter::AttackedThisTurn
             | Filter::DealtDamageThisTurn
-            | Filter::Compare(Prop::Power, Cmp::Ge, Num::Fixed(_)) => true,
+            | Filter::Compare(Prop::Power | Prop::Toughness, Cmp::Ge, Num::Fixed(_)) => true,
+            // CR 105.2c, 700.9, 506.4, 903.3, 108.3: the walk fills each fact.
+            Filter::Colourless | Filter::Modified | Filter::Attacking | Filter::Commander => true,
+            Filter::Owner(Relation::You) => true,
             // "Nonbasic" is a negated supertype (CR 205.4, 109.2).
             Filter::Not(inner) => {
                 matches!(

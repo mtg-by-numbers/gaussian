@@ -10,9 +10,17 @@
 //! tests, or a count of permanents, or a poison count (`spell_legs::OPP_POISON`),
 //! under the kind `spell_legs::REQUIRES_OPPONENT`: the engine asks it of each
 //! opponent in the activator's place.
+//!
+//! [`more`] makes the legs of different names or colours
+//! (`spell_legs::DIFF_NAMES`, `DIFF_COLOURS`, CR 201.2, 105.2), of a count of
+//! the activator's permanents and graveyard cards together
+//! (`spell_legs::YARD_AND_BOARD`, CR 404.1), of "fewer than" a permanent or
+//! card count (`spell_legs::FEWER`, `CARDS_FEWER`) and of a life total
+//! (`spell_legs::LIFE_ABSOLUTE`, CR 119.1).
 
 use super::Refusal;
 use gx_ir::ability::ActCond;
+use gx_ir::arith::DistinctProp;
 use gx_ir::effect::Counter;
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation, Zone};
 use gx_ir::flow::Cond;
@@ -152,4 +160,70 @@ pub(in crate::layout) fn attack_watch(
         }
     }
     Ok(())
+}
+
+/// Pushes the legs of the condition `c` onto `legs`: one, or one for each
+/// condition of an [`ActCond::AllOf`], each of which must hold (CR 602.5b).
+pub(in crate::layout) fn push(
+    c: &ActCond,
+    legs: &mut Vec<spell::Leg>,
+    st: &crate::filter::Subtypes,
+) -> Result<(), Refusal> {
+    match c {
+        ActCond::AllOf(all) => {
+            for c in all {
+                legs.push(super::act_cond(c, st)?);
+            }
+        }
+        c => legs.push(super::act_cond(c, st)?),
+    }
+    Ok(())
+}
+
+/// The leg of [`ActCond::DifferentAmong`], [`ActCond::YardAndBoard`],
+/// [`ActCond::Not`] of a permanent count or a card count at least `n`, or
+/// [`ActCond::LifeAtLeast`] (CR 602.5b); an `AllOf` is its arms' legs, each
+/// made by `ability_row`, and anything else refuses by name.
+pub(super) fn more(c: &ActCond, st: &crate::filter::Subtypes) -> Result<spell::Leg, Refusal> {
+    let compile = |f: &Filter| crate::filter::compile(f, crate::filter::Site::Other, st);
+    let (kind, n, filter) = match c {
+        ActCond::DifferentAmong { prop, n, filter } => {
+            let bit = match prop {
+                DistinctProp::Names => spell_legs::DIFF_NAMES,
+                DistinctProp::Colours => spell_legs::DIFF_COLOURS,
+                _ => return Err("engine:activation different values".into()),
+            };
+            (
+                spell_legs::REQUIRES_POWERS,
+                bit | u16::from(*n),
+                compile(filter)?,
+            )
+        }
+        ActCond::YardAndBoard { n, filter } => (
+            spell_legs::REQUIRES_YARD,
+            spell_legs::YARD_AND_BOARD | u16::from(*n),
+            compile(filter)?,
+        ),
+        ActCond::LifeAtLeast(n @ 1..=0xFF) => (
+            leg::REQUIRES_CONTROL,
+            leg::LIFE_ABOVE_START | spell_legs::LIFE_ABSOLUTE | n,
+            gx_prog::filter::Filter::ANY,
+        ),
+        // CR 602.5b: "fewer than" the count the inner condition asks for.
+        ActCond::Not(inner) => {
+            let bit = match **inner {
+                ActCond::Controls { n: 1.., .. } => spell_legs::FEWER,
+                ActCond::CardsIn {
+                    n: 1..,
+                    exact: false,
+                    ..
+                } => spell_legs::CARDS_FEWER,
+                _ => return Err("engine:activation negated condition".into()),
+            };
+            let l = super::act_cond(inner, st)?;
+            return Ok(spell::Leg { n: l.n | bit, ..l });
+        }
+        _ => return Err("compile:activation mode".into()),
+    };
+    Ok(spell::Leg { kind, n, filter })
 }

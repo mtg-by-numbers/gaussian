@@ -327,7 +327,7 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::ReduceGenericEach { per, filter: f } => spell::Leg {
             kind: leg::REDUCE_EACH,
             n: u16::from(*per),
-            filter: filter::compile(f, Site::Other, st)?,
+            filter: filter::compile_with(f, Site::Other, st, filter::fills::ACTIVATION)?,
         },
         // Seam M1-IR2 (M1S-1, M1T-3): built by those lanes.
         // CR 118.3, 602.2b, 400.3, 406.2: return a permanent the activator

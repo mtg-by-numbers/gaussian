@@ -27,6 +27,31 @@ group! {
     /// "activate only if an opponent has three or more poison counters"
     /// asks the activator's own (CR 602.5b, 102.2).
     OpponentReadsActivator,
+    /// `requires::holds` counts the activator's permanents without reading the
+    /// leg's filter: "only if you control a creature with toughness 4 or
+    /// greater" holds with any permanent (CR 602.5b).
+    ActControlFilterUnread,
+    /// The activation walk leaves a candidate's attachment and counter state
+    /// unread: no creature is modified, so "an attacking modified creature"
+    /// never holds and a per-modified-creature reduction is none (CR 700.9).
+    ActWornUnfilled,
+    /// `requires::different` counts every passing permanent as a value of its
+    /// own: "seven differently named lands" holds with seven of one name
+    /// (CR 602.5b, 201.2, 105.2).
+    ActDifferentCountsObjects,
+    /// A both-zones count reads the graveyard alone: "you control a Desert or
+    /// a Desert card is in your graveyard" fails with the Desert on the
+    /// battlefield (CR 602.5b, 404.1).
+    ActYardAndBoardSkipsBoard,
+    /// A "fewer than" count is read as "at least": "only if you control no
+    /// creatures" needs a creature (CR 602.5b).
+    ActFewerReadsAtLeast,
+    /// "Only if you have N or more life" reads the life total's rise over the
+    /// starting total (CR 602.5b, 119.1).
+    ActLifeReadsRise,
+    /// `requires::mode` passes a `YOUR_TURN` leg on any turn: "activate only
+    /// during your turn" offered on an opponent's turn (CR 602.5b, 102.1).
+    ActYourTurnIgnored,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -36,6 +61,13 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ActHistoryIgnored, "act-history-ignored"),
     (M::UpkeepStepIgnored, "upkeep-step-ignored"),
     (M::OpponentReadsActivator, "act-opponent-reads-activator"),
+    (M::ActControlFilterUnread, "act-control-filter-unread"),
+    (M::ActWornUnfilled, "act-worn-unfilled"),
+    (M::ActDifferentCountsObjects, "act-different-counts-objects"),
+    (M::ActYardAndBoardSkipsBoard, "act-yard-and-board-skips-board"),
+    (M::ActFewerReadsAtLeast, "act-fewer-reads-at-least"),
+    (M::ActLifeReadsRise, "act-life-reads-rise"),
+    (M::ActYourTurnIgnored, "act-your-turn-ignored"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -85,6 +117,51 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-ability-activated-only-if-an-opponent-controls-four-lands",
         ],
     ),
+    (
+        M::ActControlFilterUnread,
+        &["602.5"],
+        &["a-real-ability-counts-a-creature-by-toughness-or-colour", "a-real-graveyard-ability-needs-your-commander-on-the-battlefield"],
+    ),
+    (
+        M::ActWornUnfilled,
+        &["602.5", "601.2f"],
+        &["a-real-ability-reads-modified-creatures", "a-real-ability-costs-one-less-for-each-modified-creature"],
+    ),
+    (
+        M::ActDifferentCountsObjects,
+        &["602.5"],
+        &["a-real-ability-needs-different-names-or-colours"],
+    ),
+    (
+        M::ActYardAndBoardSkipsBoard,
+        &["602.5"],
+        &["a-real-ability-counts-a-subtype-on-the-battlefield-and-in-the-graveyard"],
+    ),
+    (
+        M::ActFewerReadsAtLeast,
+        &["602.5"],
+        &["a-real-ability-needs-fewer-creatures-or-cards-in-hand"],
+    ),
+    (
+        M::ActLifeReadsRise,
+        &["602.5"],
+        &["a-real-ability-needs-a-life-total"],
+    ),
+    (
+        M::ActYourTurnIgnored,
+        &["602.5"],
+        &["a-real-exhaust-ability-activated-only-during-your-turn"],
+    ),
+    (
+        M::ActHistoryIgnored,
+        &["602.5"],
+        &["a-real-ability-needs-two-conditions-at-once"],
+    ),
+    (
+        M::OpponentReadsActivator,
+        &["602.5"],
+        &["a-real-ability-needs-two-conditions-at-once"],
+    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
@@ -109,6 +186,13 @@ pub const HOMES: &[(M, &str)] = &[
         M::OpponentReadsActivator,
         "gx-core::control::activate::costs::requires",
     ),
+    (M::ActControlFilterUnread, "gx-core::control::activate::costs::requires"),
+    (M::ActWornUnfilled, "gx-core::control::activate::costs::pick"),
+    (M::ActDifferentCountsObjects, "gx-core::control::activate::costs::requires"),
+    (M::ActYardAndBoardSkipsBoard, "gx-core::control::activate::costs::requires"),
+    (M::ActFewerReadsAtLeast, "gx-core::control::activate::costs::requires"),
+    (M::ActLifeReadsRise, "gx-core::control::activate::costs::requires"),
+    (M::ActYourTurnIgnored, "gx-core::control::activate::costs::requires"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines

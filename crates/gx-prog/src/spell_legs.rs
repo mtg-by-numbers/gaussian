@@ -125,6 +125,26 @@ pub const REQUIRES_YARD: u8 = 46;
 /// types among the activator's graveyard cards passing the filter, at least
 /// `n & 0xFF` of them, not the cards (delirium; CR 602.5b, 205.2a).
 pub const YARD_TYPES: u16 = 0x8000;
+/// The bit of a [`REQUIRES_YARD`] leg's `n` that counts the activator's
+/// phased-in permanents passing the filter with their graveyard's cards that
+/// do, at least `n & 0xFF` together (CR 602.5b, 404.1).
+pub const YARD_AND_BOARD: u16 = 0x4000;
+/// The bit of a [`REQUIRES_POWERS`] leg's `n` that counts different names
+/// (CR 201.2), at least `n & 0xFF`, not powers; a nameless object adds none.
+pub const DIFF_NAMES: u16 = 0x8000;
+/// The bit of a [`REQUIRES_POWERS`] leg's `n` that counts colours (CR 105.2),
+/// at least `n & 0xFF`, not powers; colourless adds none.
+pub const DIFF_COLOURS: u16 = 0x4000;
+/// Set in the `n` of a `leg::REQUIRES_CONTROL` permanent count (no mode bit;
+/// `leg::EXACT`'s bit, which only `leg::CARDS_IN` reads): the count must stay
+/// below `n & 0xFF` (CR 602.5b: "only if you control no creatures").
+pub const FEWER: u16 = 0x0800;
+/// With `leg::CARDS_IN`: the count must stay below `n & 0xFF` (CR 602.5b,
+/// 402.1: "one or fewer cards in hand").
+pub const CARDS_FEWER: u16 = 0x0400;
+/// With `leg::LIFE_ABOVE_START`: the life total itself must be at least
+/// `n & 0x3FFF`, not its rise over the starting total (CR 602.5b, 119.1).
+pub const LIFE_ABSOLUTE: u16 = 0x4000;
 /// Pays `n` energy as a cost: removes that many energy counters from the
 /// activator, a payment that cannot be made in full is never offered (CR 107.14,
 /// 118.3, 602.2b).

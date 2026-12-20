@@ -28,6 +28,9 @@
 //! attached to, untapped, instead ([`super::taphost`]).
 //! [`tally::ACT_HISTORY`] compares a this-turn tally of the activator with a
 //! constant (CR 602.5b, 500.4): "activate only if a creature died this turn".
+//! [`spell_legs::FEWER`] turns the permanent count, and
+//! [`spell_legs::CARDS_FEWER`] the card count, into "fewer than `n`"; with
+//! [`spell_legs::LIFE_ABSOLUTE`] the life test reads the total itself.
 
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Leg, leg, tally};
@@ -51,6 +54,19 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if l.n & MODES != 0 {
         return mode(cx, seat, slot, l);
     }
+    // Engine point: the leg's filter is not read, so any permanent counts.
+    if gx_state::mutant::on("act-control-filter-unread") && l.filter != gx_prog::filter::Filter::ANY
+    {
+        return holds(
+            cx,
+            seat,
+            slot,
+            &Leg {
+                filter: gx_prog::filter::Filter::ANY,
+                ..*l
+            },
+        );
+    }
     let need = l.n.max(1);
     let mut have = 0u16;
     // Engine point: the source is never counted, as if the filter said
@@ -69,6 +85,7 @@ const MODES: u16 = leg::LIFE_ABOVE_START
     | leg::CARDS_IN
     | leg::SOURCE_MATCHES
     | leg::MAX_SPEED
+    | spell_legs::FEWER
     | tally::ACT_HISTORY;
 
 /// [`holds`] for a leg with a mode bit: kept out of line, so the common count
@@ -81,7 +98,7 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     l: &Leg,
 ) -> bool {
     if l.n & leg::LIFE_ABOVE_START != 0 {
-        return life_over_start(cx, seat, l.n & !leg::LIFE_ABOVE_START);
+        return life(cx, seat, l.n);
     }
     // CR 602.5b, 102.1: "activate only during your turn" or combat timing window (CR 506.8g).
     if l.n & leg::YOUR_TURN != 0 {
@@ -95,13 +112,22 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         // CR 503.1: the upkeep is the activator's own, so the active seat is
         // tested with the step.
-        return crate::control::step::active(cx.g) == seat
+        // Engine point: the turn is not read.
+        return (crate::control::step::active(cx.g) == seat
+            || gx_state::mutant::on("act-your-turn-ignored"))
             && (l.n & leg::YOUR_UPKEEP == 0
                 || gx_state::mutant::on("upkeep-step-ignored")
                 || cx.g.regions().turn_plan.cursor == crate::control::step::id::UPKEEP);
     }
     if l.n & leg::CARDS_IN != 0 {
         return cards_in(cx, seat, l.n);
+    }
+    // CR 602.5b: "only if you control no creatures".
+    if l.n & spell_legs::FEWER != 0 {
+        return fewer(
+            usize::from(count(cx, seat, slot, l)),
+            usize::from(l.n & 0xFF),
+        );
     }
     if l.n & tally::ACT_HISTORY != 0 {
         return history(cx, seat, l);
@@ -187,9 +213,41 @@ fn cards_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let want = usize::from(n & 0xFF);
     if n & leg::EXACT != 0 {
         have == want
+    } else if n & spell_legs::CARDS_FEWER != 0 {
+        fewer(have, want)
     } else {
         have >= want
     }
+}
+
+/// "Fewer than `want`" (CR 602.5b): `have < want`. Engine point: the count is
+/// read as "at least `want`".
+fn fewer(have: usize, want: usize) -> bool {
+    if gx_state::mutant::on("act-fewer-reads-at-least") {
+        have >= want.max(1)
+    } else {
+        have < want
+    }
+}
+
+/// A `leg::LIFE_ABOVE_START` leg (CR 119.1): with `spell_legs::LIFE_ABSOLUTE`,
+/// "only if you have N or more life", the total itself; else N or more over
+/// the starting total. Engine point: the total is read as its rise.
+fn life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    n: u16,
+) -> bool {
+    if n & spell_legs::LIFE_ABSOLUTE != 0 && !gx_state::mutant::on("act-life-reads-rise") {
+        let want = i32::from(n & 0x3FFF);
+        return cx
+            .g
+            .regions()
+            .seats
+            .get(usize::from(seat))
+            .is_some_and(|s| s.life >= want);
+    }
+    life_over_start(cx, seat, n & 0x3FFF)
 }
 
 /// Whether `seat`'s life total is at least `by` over their starting life total.
@@ -347,7 +405,11 @@ fn opponent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// - `REQUIRES_POWERS`: they show `l.n` or more different powers.
 /// - `REQUIRES_YARD`: there are `l.n` or more of them; with
 ///   [`spell_legs::YARD_TYPES`], they show `l.n & 0xFF` or more different card
-///   types (delirium, CR 205.2a).
+///   types (delirium, CR 205.2a); with [`spell_legs::YARD_AND_BOARD`], the
+///   activator's permanents that pass count with the graveyard's cards,
+///   `l.n & 0xFF` or more together (CR 404.1).
+/// - `REQUIRES_POWERS` with [`spell_legs::DIFF_NAMES`] or
+///   [`spell_legs::DIFF_COLOURS`]: [`different`].
 ///
 /// The passing slots are collected into a fixed set first; nothing allocates.
 #[cold]
@@ -369,6 +431,11 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                 .map(|si| if clamp { power(si).max(0) } else { power(si) })
                 .sum();
             sum >= i64::from(l.n)
+        }
+        spell_legs::REQUIRES_POWERS
+            if l.n & (spell_legs::DIFF_NAMES | spell_legs::DIFF_COLOURS) != 0 =>
+        {
+            different(&v, &set, l.n)
         }
         spell_legs::REQUIRES_POWERS => {
             // Engine point: every passing permanent counts as a power of its own.
@@ -398,6 +465,25 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             };
             have >= usize::from(l.n & 0xFF)
         }
+        _ if l.n & spell_legs::YARD_AND_BOARD != 0 => {
+            // CR 404.1: the graveyard's cards, then the permanents. Engine
+            // point: the permanents are not counted.
+            let board = if gx_state::mutant::on("act-yard-and-board-skips-board") {
+                0
+            } else {
+                count(
+                    cx,
+                    seat,
+                    slot,
+                    &Leg {
+                        kind: leg::REQUIRES_CONTROL,
+                        n: 0,
+                        ..*l
+                    },
+                )
+            };
+            super::members(&set, 0).count() + usize::from(board) >= usize::from(l.n & 0xFF)
+        }
         _ => {
             // Engine point: every card of the graveyard counts, whatever it is.
             let have = if gx_state::mutant::on("yard-count-ignores-filter") {
@@ -415,4 +501,33 @@ fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             have >= usize::from(l.n)
         }
     }
+}
+
+/// Whether the slots of `set` show `n & 0xFF` or more different names (CR
+/// 201.2, [`spell_legs::DIFF_NAMES`]; a nameless object, id 0, adds none) or
+/// colours (CR 105.2, the five colour bits; colourless adds none).
+fn different(
+    v: &gx_view::derive::View<'_>,
+    set: &super::super::super::combat::SlotSet,
+    n: u16,
+) -> bool {
+    let want = usize::from(n & 0xFF);
+    // Engine point: every passing object counts as a value of its own.
+    if gx_state::mutant::on("act-different-counts-objects") {
+        return super::members(set, 0).count() >= want;
+    }
+    if n & spell_legs::DIFF_COLOURS != 0 {
+        let colours = super::members(set, 0).fold(0u8, |m, si| {
+            m | gx_view::chars::get(v, si).map_or(0, |e| gx_view::chars::colours(&e))
+        });
+        return (colours & 0x1F).count_ones() as usize >= want;
+    }
+    let name = |si: usize| gx_view::chars::get(v, si).map_or(0, |e| e.name);
+    let first = |a: usize| {
+        name(a) != 0
+            && !super::members(set, 0)
+                .take_while(|&b| b != a)
+                .any(|b| name(b) == name(a))
+    };
+    super::members(set, 0).filter(|&a| first(a)).count() >= want
 }

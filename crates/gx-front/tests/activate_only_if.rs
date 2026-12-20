@@ -142,7 +142,7 @@ fn cards_in_a_zone_lower() {
         cards("Hand", creature, "GreaterOrEqual", 2),
         cards("Graveyard", creature, "Equal", 2),
         cards("Graveyard", creature, "GreaterOrEqual", 0),
-        cards("Graveyard", any, "Less", 3),
+        cards("Graveyard", any, "Less", 0),
         cards("Hand", any, "GreaterOrEqual", 0),
     ] {
         assert_eq!(
@@ -339,16 +339,6 @@ fn a_source_condition_on_counters_combat_or_a_missing_keyword_lowers() {
         Some(ActCond::SourceMatches(Filter::Not(Box::new(
             Filter::Keyword(Keyword::Defender)
         ))))
-    );
-}
-
-/// The source's own leaves stay its own: a count of attacking permanents
-/// the activator controls still refuses by name.
-#[test]
-fn a_count_of_attacking_permanents_still_refuses() {
-    assert_eq!(
-        lower(&controls_where(r#"{"kind":"Attacking"}"#)).err().as_deref(),
-        Some("shape:activation limits")
     );
 }
 

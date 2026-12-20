@@ -267,6 +267,16 @@ fn window<M>(
     if l.filter.reads_counters() {
         // CR 122.1: "activate only if this has N counters".
         gx_view::chars::fill_counters(&mut c, &l.filter, r.counter_spill, Some(s));
+        // CR 700.9: "a modified creature". Engine point: never modified.
+        if !gx_state::mutant::on("act-worn-unfilled") {
+            gx_view::chars::fill_worn(
+                &mut c,
+                &l.filter,
+                (v, prog),
+                (r.slots, r.counter_spill),
+                (si, seat),
+            );
+        }
     }
     if l.filter.reads_defender() {
         c.defender = crate::control::combat::defender_code(r, v, si, seat, &l.filter);

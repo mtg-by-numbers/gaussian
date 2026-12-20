@@ -64,7 +64,7 @@ pub(crate) fn ability_row(
     }
     match &limits.cond {
         Some(ActCond::CouldProduce(f)) => legs.push(parts::could_produce(f, body, st)?),
-        Some(cond) => legs.push(parts::act_cond(cond, st)?),
+        Some(cond) => parts::act_mode::push(cond, &mut legs, st)?,
         None => {}
     }
     let once = |kind| spell::Leg {
