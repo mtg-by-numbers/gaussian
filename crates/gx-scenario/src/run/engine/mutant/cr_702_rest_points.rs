@@ -187,6 +187,23 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "skulk-twice-not-blocked-by-greater-power",
         ],
     ),
+    // The keyword on the blocker only (#6440): the block the point refuses is
+    // legal, while a fixture that drops the keyword still allows it.
+    (
+        M::HorsemanshipReadOnTheBlocker,
+        &["702.31b"],
+        &["a-creature-with-horsemanship-may-block-one-without-it"],
+    ),
+    (
+        M::IntimidateReadOnTheBlocker,
+        &["702.13b"],
+        &["a-creature-with-intimidate-may-block-one-sharing-no-colour"],
+    ),
+    (
+        M::SkulkReadOnTheBlocker,
+        &["702.118b"],
+        &["a-creature-with-skulk-may-block-one-with-greater-power"],
+    ),
 ];
 
 /// The module each engine point breaks (the rule-map Home column).
