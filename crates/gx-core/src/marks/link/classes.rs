@@ -1,0 +1,111 @@
+//! `gx-core::marks::link::classes`: what a link row's `value` holds for each
+//! registered id (an object tag, a timestamp, or neither) and which ids are
+//! per-turn; re-exported by [`super`], the registry these name.
+//!
+//! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#linked-ability-record).
+
+#[allow(clippy::wildcard_imports)]
+use super::*;
+
+/// Every named link id in [`ALL`] whose `value` is not an object tag
+/// (seat masks, choice indices, counters, modes, permits, delayed row
+/// indices, activation limits). `tests/marks_registry.rs` requires every
+/// id in [`ALL`] to be classified here or in [`TAG_VALUED`].
+pub const NON_TAG_VALUED: &[u16] = &[
+    EXERT,
+    SPLICE.0,
+    SPLICE.0 + 1,
+    SPLICE.0 + 2,
+    SPLICE.0 + 3,
+    SPLICE.0 + 4,
+    SPLICE.1,
+    ACT_COUNT,
+    ACT_COUNT + 1,
+    ACT_COUNT + 2,
+    ACT_COUNT + 3,
+    ACT_COUNT + 4,
+    ACT_COUNT + 5,
+    ACT_COUNT + 6,
+    ACT_COUNT + 7,
+    ACT_TALLY_KEY,
+    ACT_TALLY_KEY + 1,
+    ACT_TALLY_KEY + 2,
+    ACT_TALLY_KEY + 3,
+    ACT_TALLY_N,
+    ACT_TALLY_N + 1,
+    ACT_TALLY_N + 2,
+    ACT_TALLY_N + 3,
+    MANA_WHEN_SPENT,
+    ENTRY_COPY,
+    DEVOUR,
+    AMPLIFY,
+    TRIBUTE,
+    UNEARTHED,
+    ECHO,
+    CHOSEN_TYPE,
+    CHOSEN_COLOUR,
+    CHOSEN_WORD,
+    CHOSEN_SIZE,
+    RING_LEVEL,
+    DAMAGE_SEAT,
+    DAMAGE_SEAT_ANY,
+    CAST_THIS_TURN,
+    READ_AHEAD,
+    EXILE_PERMIT,
+    EXILE_HELD,
+    PERMIT_TYPES,
+    TURN_RULE,
+    GAME_RULE,
+    ATTACKED_SEATS,
+    EXERT_ATTACK,
+    MODES_GAME,
+    MODES_TURN,
+    ATTACKS_TURN,
+    RIOT,
+    REVEAL,
+    UNLEASH,
+    MADNESS,
+    REPL_REFLEX,
+    SUSPEND_HASTE,
+    FORETOLD,
+    PLOTTED,
+    ALT_HASTE,
+    ACT_ONCE,
+    ACT_ONCE_GRANT,
+    MANA_RIDER,
+    HELD,
+    // Mana counts spent to cast the object (`mana::spent`).
+    SPENT_WU,
+    SPENT_BR,
+    SPENT_GC,
+    SPENT_SNOW,
+    WARPED,
+    LOYALTY,
+];
+
+/// Whether a link row with id `id` holds a timestamp in the low 13 bits of
+/// `value` (`gx-blob::canon` mirrors this, pinned by `blob_link_tag`).
+#[inline]
+pub const fn is_ts_valued(id: u16) -> bool {
+    id == ACT_ONCE_GRANT
+}
+
+/// Whether `id` is a per-turn mark, freed when any turn begins.
+#[inline]
+pub const fn is_per_turn(id: u16) -> bool {
+    id >= PER_TURN.0 && id <= PER_TURN.1
+}
+
+/// Whether a link row with id `id` stores a 16-bit object tag in `value`
+/// (`crate::trigger::link::tag`).
+#[inline]
+pub const fn is_tag_valued(id: u16) -> bool {
+    let mut s = TAG_VALUED;
+    while let Some((&(lo, hi), rest)) = s.split_first() {
+        if id >= lo && id <= hi {
+            return true;
+        }
+        s = rest;
+    }
+    false
+}

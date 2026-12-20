@@ -155,8 +155,9 @@ pub const IN_EXILE: u16 = 0x0100;
 pub const HOST_MATCHES: u16 = 0x0004;
 /// The `n` of a [`MAX_PER_TURN`] leg whose most uses each turn is the number
 /// of the activator's phased-in permanents passing the filter as the ability
-/// is begun (CR 602.5, 602.5b), not `n`. At most [`MAX_PER_TURN_N`] uses are
-/// recorded, so that is the most it allows.
+/// is begun (CR 602.5, 602.5b), not `n`. Its uses are one tally for the
+/// ability, not the [`MAX_PER_TURN_N`] marks of a fixed most, so the count is
+/// not capped.
 pub const MAX_PER_COUNT: u16 = 0x8000;
 /// Pays `n` energy as a cost: removes that many energy counters from the
 /// activator, a payment that cannot be made in full is never offered (CR 107.14,
