@@ -11,11 +11,11 @@ source cr-rule 602.2b
 seats 2
 format duel
 tag activate target counters oracle
-def "Verse Requiem" oracle a72213e7-16f0-4fbe-91d3-750ca51a4336
+def "Stand-in Lament" oracle a72213e7-16f0-4fbe-91d3-750ca51a4336
 def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
 
 [setup]
-card p1 battlefield "Verse Requiem" as @req counter verse 9
+card p1 battlefield "Stand-in Lament" as @req counter verse 9
 card p2 battlefield "Plain Cub" as @c1
 card p2 battlefield "Plain Cub" as @c2
 card p2 battlefield "Plain Cub" as @c3
