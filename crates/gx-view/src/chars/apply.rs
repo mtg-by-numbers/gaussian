@@ -25,7 +25,7 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
             };
             // CR 800.4a, 800.4b: a control effect for a departed seat changes
             // nothing; keep the prior layer-2 controller.
-            if left & seat_bit(seat as usize) != 0 {
+            if left & seat_bit(seat as usize) != 0 && !super::departed_control_applied() {
                 return;
             }
             x.set_controller(seat);

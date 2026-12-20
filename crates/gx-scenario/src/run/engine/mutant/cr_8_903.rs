@@ -1,9 +1,8 @@
 //! `gx-scenario::run::engine::mutant::cr_8_903`: mutations for CR 800 to 811
-//! and 903 (multiplayer, Free-for-All attacks, Commander and Brawl deck and
-//! start rules). Each reads a rule wrongly where the scenario meets it: the
-//! deck check's facts or format row, the starting life, an attack's target
-//! as declared, or a concession at one decision kind. A fixture, never a
-//! game.
+//! and 903 (multiplayer, Commander and Brawl deck and start rules). Each
+//! reads a rule wrongly where the scenario meets it: the deck check's facts
+//! or format row, the starting life, or a concession at one decision kind.
+//! A fixture, never a game.
 
 use super::super::{Game, Layout};
 use super::Mutation;
@@ -28,21 +27,9 @@ group! {
     BrawlBasicsNotExempt,
     /// A Brawl game starts at the Commander life total (CR 903.12f).
     BrawlLifeAsCommander,
-    /// An attacking seat's creatures all attack one opponent, the next seat
-    /// (CR 802.1, 802.2, 806.2b, 903.2).
-    AttackSingleDefender,
-    /// A seat attacks only its neighbours, a limited range of influence
-    /// (CR 806.2a).
-    AttackNeighboursOnly,
-    /// A creature attacks the next opponent of the one chosen: its defending
-    /// player is another seat (CR 802.2a, 802.4a, 802.4b).
-    AttackShifted,
     /// A seat that concedes while it orders triggers keeps them: they are
     /// still put on the stack (CR 800.4d).
     OrderConcedeDeferred,
-    /// A choice whose decider left the game stays with the departed decider
-    /// instead of passing to the next live seat in turn order (CR 800.4h).
-    ChoiceStaysWithLeaver,
     /// A colour chosen before the game is dropped: neither the deck check nor
     /// the identity sees it (CR 903.4b).
     ChosenColourIgnored,
@@ -84,13 +71,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BrawlSizeAsCommander, &["903.12d"]),
     (M::BrawlBasicsNotExempt, &["903.12e"]),
     (M::BrawlLifeAsCommander, &["903.12f"]),
-    (
-        M::AttackSingleDefender,
-        &["802.1", "802.2", "806.2", "806.2b", "903.2"],
-    ),
-    (M::AttackNeighboursOnly, &["806.2a"]),
-    (M::AttackShifted, &["802.2a", "802.4a", "802.4b"]),
-    (M::ChoiceStaysWithLeaver, &["800.4h"]),
     (M::ChosenColourIgnored, &["903.4b"]),
     (M::OwnCopyLimitIgnored, &["113.6n"]),
     (M::CommanderLimitIgnored, &["903.5e"]),
@@ -256,22 +236,6 @@ pub(in crate::run::engine) fn start_life(m: Mutation, row: u8, seats: u8) -> Opt
 }
 
 impl<G: Layout> Game<G> {
-    /// An attack at seat `t` by `seat` as the mutation reads it.
-    pub(in crate::run::engine) fn cr_8_903_attack(&self, seat: u8, t: u32) -> u32 {
-        let n = u32::from(self.seats);
-        let me = u32::from(seat);
-        let next = (me + 1) % n;
-        match self.mutation {
-            Mutation::AttackSingleDefender => next,
-            Mutation::AttackNeighboursOnly if t != next && t != (me + n - 1) % n => next,
-            Mutation::AttackShifted => (1..n)
-                .map(|k| (t + k) % n)
-                .find(|&s| s != me)
-                .unwrap_or(t),
-            _ => t,
-        }
-    }
-
     /// A concession the mutation leaves unanswered: the seats of `mask`
     /// concede while one of them holds a decision of the kind it breaks.
     pub(in crate::run::engine) fn cr_8_903_defers(
@@ -287,29 +251,5 @@ impl<G: Layout> Game<G> {
             .pending()?
             .is_some_and(|d| d.kind == kind && mask & (1 << d.answerer) != 0);
         Ok(held)
-    }
-
-    /// CR 800.4h broken: a choice whose decider left the game stays with the
-    /// departed decider instead of passing to the next live seat.
-    pub(in crate::run::engine) fn cr_8_903_decision(
-        &mut self,
-        dec: &mut gx_core::control::Decision,
-    ) {
-        if self.mutation != Mutation::ChoiceStaysWithLeaver {
-            return;
-        }
-        let left = self
-            .g
-            .regions()
-            .header.seat_fields
-            .get(core::mem::offset_of!(
-                gx_state::store::d13_multiplayer::SeatHeader,
-                left
-            ))
-            .copied()
-            .unwrap_or(0);
-        if dec.kind == gx_core::control::DecisionKind::Choose && left & (1 << dec.seat) != 0 {
-            dec.answerer = dec.seat;
-        }
     }
 }

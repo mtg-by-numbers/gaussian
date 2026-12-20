@@ -96,7 +96,7 @@ impl Exec<'_> {
         source: u32,
         pc: u16,
     ) -> Result<(), ExecError> {
-        if each::left(g, s) {
+        if departed(g, s) {
             return Ok(());
         }
         // A life total is signed (CR 107.1b allows a negative total); the
@@ -130,7 +130,7 @@ impl Exec<'_> {
     where
         G::Derived: Buffer,
     {
-        if each::left(g, x) || each::left(g, y) {
+        if departed(g, x) || departed(g, y) {
             return Ok(());
         }
         let (lx, ly) = {
@@ -242,4 +242,11 @@ impl Exec<'_> {
         self.staged += n;
         Ok(())
     }
+}
+
+/// Whether seat `s` has left the game, so a life total set or exchanged
+/// leaves it alone (CR 800.4i). Engine point: wrong, a departed seat's life
+/// is set or exchanged.
+fn departed<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> bool {
+    each::left(g, s) && !gx_state::mutant::on("departed-life-set-or-exchanged")
 }

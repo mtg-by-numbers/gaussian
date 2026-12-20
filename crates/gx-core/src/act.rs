@@ -97,6 +97,7 @@ mod tally;
 mod toxic;
 use commit::commit;
 use shuffle::ShuffleSource;
+pub(crate) use toxic::damage_to_leaver;
 pub mod observe;
 
 pub(crate) use lki::{

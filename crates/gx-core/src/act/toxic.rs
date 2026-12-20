@@ -107,7 +107,7 @@ where
             .unwrap_or(0);
         (seats, left)
     };
-    if to as usize >= seats || left & (1 << (to & 7)) != 0 {
+    if to as usize >= seats || (left & (1 << (to & 7)) != 0 && !damage_to_leaver()) {
         return Ok(0);
     }
     let hit = if kw & chars::kw::INFECT != 0 {
@@ -253,6 +253,12 @@ fn any_seats<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> u16 {
         .filter_map(|i| r.links.get(i))
         .find(|rec| rec.owner == src && rec.link == link::DAMAGE_SEAT_ANY)
         .map_or(0, |rec| rec.value)
+}
+
+/// Engine point (CR 800.4e): wrong, a seat that left the game is dealt
+/// damage: combat damage is assigned to it and its life total drops.
+pub(crate) fn damage_to_leaver() -> bool {
+    gx_state::mutant::on("damage-to-leaver")
 }
 
 #[cfg(test)]

@@ -75,6 +75,10 @@ pub(super) fn deliver<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// controller when the original chooser was one, and every other seat is an
 /// opponent (CR 102.3: no team variant is built), so the two sets are one.
 pub(super) fn seats(live: u8, ctl: u8) -> u8 {
+    // Engine point (CR 800.4g): wrong, the controller may name itself.
+    if gx_state::mutant::on("controller-may-be-proxy") {
+        return live;
+    }
     live & !(1u8 << (ctl & 7))
 }
 

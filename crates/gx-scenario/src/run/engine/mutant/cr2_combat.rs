@@ -7,7 +7,6 @@
 use super::super::{Game, Layout};
 use super::Before;
 use crate::run::Refusal;
-use gx_core::control::combat as cb;
 use gx_state::zone;
 use std::any::Any;
 
@@ -25,9 +24,6 @@ group! {
     BlocksReadAsAttacks,
     /// "Whenever a creature deals combat damage" watches blocks instead (CR 510.3a).
     DamageReadAsBlocks,
-    /// A creature declared against a seat attacks the first opponent
-    /// instead, so only one seat is ever defending (CR 506.2, 506.2a).
-    OnlyFirstOpponentDefends,
     /// "Attacks each combat if able" is never made a requirement (CR 508.1d).
     MustAttackDropped,
     /// "Attacks each combat if able" reads as "can't attack" (CR 508.1d, 508.1c).
@@ -86,7 +82,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AttacksReadAsBlocks, &["508.1m", "508.2a", "508.2b", "508.3a"]),
     (M::AttacksYouReadAsAny, &["508.3c", "508.3"]),
     (M::BlocksReadAsAttacks, &["509.1i", "509.2a", "509.3a", "509.3"]),
-    (M::OnlyFirstOpponentDefends, &["506.2", "506.2a", "802.4", "806.1"]),
     (M::DamageReadAsBlocks, &["510.3a", "603.2a"]),
     (M::MustAttackDropped, &["508.1d"]),
     (M::MustAttackAsCant, &["508.1d"]),
@@ -194,16 +189,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[(M::AbilitySourceLkiDropped, "gx-state::store")];
 
 impl super::hooks::Hooks for M {
-    fn attack<G: Layout>(self, g: &Game<G>, seat: u8, slot: u16, t: u32) -> (u16, u32) {
-        match self {
-            M::OnlyFirstOpponentDefends if t < cb::TARGET_OBJ => {
-                let first = (0..g.seats).find(|&s| s != seat).map_or(t, u32::from);
-                (slot, first)
-            }
-            _ => (slot, t),
-        }
-    }
-
     fn after<G: Layout>(
         self,
         g: &mut Game<G>,

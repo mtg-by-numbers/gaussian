@@ -640,7 +640,7 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // The seats are layer 2's (D12, CR 508.1a, 508.1b): the attacking
     // player, and a planeswalker's or battle's controller in `chars`.
     let (target, def) = if t < TARGET_OBJ {
-        (t, t as u8)
+        super::attack_ext::declared_seat(seat, t, cx.seats())
     } else {
         let p = (t - TARGET_OBJ) as u16;
         let def = super::unit(cx, usize::from(p))
