@@ -58,7 +58,7 @@ pub fn deal(s: &mut u64, c: &Corpus, bf: &mut Vec<&'static str>) {
 
 #[cfg(test)]
 mod tests {
-    use crate::offers::corpus::CORPUS;
+    use super::super::super::corpus::CORPUS;
 
     /// A dealt board holds a reducer one time in sixteen or so, and a reducer is on the
     /// battlefield, beside the sources.
