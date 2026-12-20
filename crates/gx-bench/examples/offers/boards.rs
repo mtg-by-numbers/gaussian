@@ -236,28 +236,13 @@ pub fn check(
             error,
         });
     }
-    // Each listed play again, under automatic payment (#6499): a mana question it poses with
-    // one option is a defect (#6454); the other topics are counted as context only.
     if auto.0.list(&auto.1) == plain {
-        for (i, &c) in plain.iter().enumerate() {
-            let Some((card, what)) = what(&live, c) else {
-                continue;
-            };
-            let mut left = budget;
-            let path = &mut vec![i as u16];
-            for (k, t, first) in search_ones(&auto.0, &mut auto_work, &auto.1, path, &mut left).1 {
-                if t == Topic::Mana {
-                    out.push(Finding {
-                        kind: "ONEOPT",
-                        card,
-                        what,
-                        error: format!("{k:?}/{t:?} {}", if first { "first" } else { "later" }),
-                    });
-                } else {
-                    *b.context.entry(format!("{k:?}/{t:?}")).or_default() += 1;
-                }
-            }
-        }
+        let ctx = (&mut auto.0, &mut auto_work, &auto.1);
+        let acts = plain
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &c)| Some((i, what(&live, c)?)));
+        auto_ones(ctx, acts, budget, (b, &mut out));
     }
     for (c, illegal) in unlisted((&mut live, &mut work, &mut aux), &d, &plain, budget, b) {
         if let Some((card, what)) = what(&live, c) {
@@ -274,6 +259,34 @@ pub fn check(
         }
     }
     Some(out)
+}
+
+/// Each listed play `acts` (its index in the list, its card and what) again in `auto`, a game
+/// with automatic payment, `work` a copy (#6499): a mana question it poses with one option is a
+/// `ONEOPT` finding (the payer should have taken it, #6454); the other topics are the player's
+/// to answer and are counted in `b.context` only.
+fn auto_ones<A: Arena>(
+    (auto, work, d): (&mut A, &mut A, &Decision),
+    acts: impl Iterator<Item = (usize, (&'static str, (u8, u8, u8)))>,
+    budget: u32,
+    (b, out): (&mut Boards, &mut Vec<Finding>),
+) {
+    for (i, (card, what)) in acts {
+        let mut left = budget;
+        for (k, t, first) in search_ones(auto, work, d, &mut vec![i as u16], &mut left).1 {
+            if t == Topic::Mana {
+                let error = format!("{k:?}/{t:?} {}", if first { "first" } else { "later" });
+                out.push(Finding {
+                    kind: "ONEOPT",
+                    card,
+                    what,
+                    error,
+                });
+            } else {
+                *b.context.entry(format!("{k:?}/{t:?}")).or_default() += 1;
+            }
+        }
+    }
 }
 
 /// An unlisted activation is searched with the budget over this. One the seat cannot pay spends
