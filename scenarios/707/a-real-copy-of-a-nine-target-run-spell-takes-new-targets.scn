@@ -1,0 +1,114 @@
+# Two seats. p1 casts a real sorcery (Oracle id df032801-fccf-4bff-aa88-d01650b6c81e) whose
+# "any number of target creatures" word is a run word, on nine of twelve creatures, then copies
+# it with a real instant (Oracle id a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca) that lets the copy
+# take new targets. The copy holds all nine picks, past the eight places (CR 707.10, 601.2c),
+# and each pick may be kept or changed (CR 707.10c): the first and ninth change to two
+# creatures the original did not target and the other seven are kept. The copy pays no life
+# (it is not cast) and resolves first; the original then destroys the two it still targets.
+scenario a-real-copy-of-a-nine-target-run-spell-takes-new-targets
+cites 707.10c
+source cr-rule 707.10c
+seats 2
+format duel
+tag copy cast target choose oracle
+def "Doom Sweep" oracle df032801-fccf-4bff-aa88-d01650b6c81e
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Doom Sweep" as @sweep
+card p1 hand "Echo Charm" as @echo
+card p2 battlefield "Plain Cub" as @c1
+card p2 battlefield "Plain Cub" as @c2
+card p2 battlefield "Plain Cub" as @c3
+card p2 battlefield "Plain Cub" as @c4
+card p2 battlefield "Plain Cub" as @c5
+card p2 battlefield "Plain Cub" as @c6
+card p2 battlefield "Plain Cub" as @c7
+card p2 battlefield "Plain Cub" as @c8
+card p2 battlefield "Plain Cub" as @c9
+card p2 battlefield "Plain Cub" as @c10
+card p2 battlefield "Plain Cub" as @c11
+card p2 battlefield "Plain Cub" as @c12
+mana p1 {2}{B}{R}{R}{R}
+life p1 40
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sweep
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+p1 choose target @c9
+p1 choose done
+p1 cast @echo target @sweep
+
+[expect]
+life p1 13
+zone @sweep stack
+zone @echo stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered target @c1
+offered target @c11
+
+[actions]
+p1 choose target @c11
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+
+[expect]
+decision p1 choose
+offered target @c9
+offered target @c10
+not-offered target @c8
+
+[actions]
+p1 choose target @c10
+
+[expect]
+decision p1 priority main1
+zone @echo graveyard
+life p1 13
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 battlefield
+zone @c9 battlefield
+zone @c2 graveyard
+zone @c8 graveyard
+zone @c10 graveyard
+zone @c11 graveyard
+zone @sweep stack
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @c1 graveyard
+zone @c9 graveyard
+zone @c12 battlefield
+zone @sweep graveyard
+life p1 13
