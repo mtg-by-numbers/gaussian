@@ -41,7 +41,16 @@ fn of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !cx.env.run_words {
         return Ok(None);
     }
-    run::of_ability(cx, (o, &t.effect), None)
+    let mut r = run::of_ability(cx, (o, &t.effect), None)?;
+    // Engine point (CR 603.3d, 601.2c): the old cap, a trigger's word held to the eight
+    // places the spread had.
+    if let Some(r) = r
+        .as_mut()
+        .filter(|_| gx_state::mutant::on("trigger-run-held-to-eight"))
+    {
+        r.total = r.total.min(r.start + 8usize.saturating_sub(r.place));
+    }
+    Ok(r)
 }
 
 /// The stage at target `i` when the trigger has a run word and `i` is its place or a

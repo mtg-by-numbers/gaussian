@@ -46,8 +46,8 @@ pub fn counts_of(rows: &[Row], routine: u16) -> u16 {
 /// (`Program::run_word`; CR 601.2c, 107.3): 0 for a trigger or any other routine.
 pub fn run_word_of(rows: &[Row], routine: u16) -> u8 {
     let row = |card: u16| rows.get(usize::from(card).checked_sub(1)?);
-    let at = if routine >= TRIGGERS {
-        None
+    let at = if let Some((c, i)) = trigger_split(routine) {
+        row(c).and_then(|r| r.triggers.get(usize::from(i)).map(|t| t.run_word))
     } else if let Some(k) = routine.checked_sub(ABILITIES) {
         row(k / 8).and_then(|r| r.abilities.get(usize::from(k % 8)).map(|a| a.run_word))
     } else if routine < statics::BASE {
@@ -87,8 +87,11 @@ pub fn any_totals(rows: &[Row]) -> bool {
 /// Whether some spell or activated ability among `rows` has a run word
 /// (`Program::has_run_words`; CR 601.2c, 107.3a).
 pub fn any_run_word(rows: &[Row]) -> bool {
-    rows.iter()
-        .any(|r| r.run_word != 0 || r.abilities.iter().any(|a| a.run_word != 0))
+    rows.iter().any(|r| {
+        r.run_word != 0
+            || r.abilities.iter().any(|a| a.run_word != 0)
+            || r.triggers.iter().any(|t| t.run_word != 0)
+    })
 }
 
 /// The target count the spell, activated ability or trigger whose routine is

@@ -12,9 +12,8 @@
 //! spell itself or make a continuous effect on other objects (`beside`).
 //!
 //! The same lowering takes a spell's lone "up to X target" or "any number of target"
-//! object word (#4344), and an activated ability's too. A triggered ability's words keep
-//! the spread until the program serves a trigger's run word ([`TRIGGERS`]). The count's
-//! flags say how many picks the run holds:
+//! object word (#4344), and an activated or a triggered ability's too (a trigger's picks:
+//! `gx-core::control::trigger::run`). The count's flags say how many picks the run holds:
 //!
 //! | Word | `min_x` | `max_x` | Picks (CR) |
 //! |---|---|---|---|
@@ -37,13 +36,6 @@ use gx_ir::filter::{ObjRef, ObjSet};
 
 /// The key that marks the union standing for the run word's picks.
 pub(in crate::lower) const RUN: &str = "x_run_word";
-
-/// Whether a triggered ability's "any number of target" word, or its word whose number
-/// is read from the game, is a run word. Not yet: the engine picks a trigger's run
-/// (`gx-core::control::trigger::run`), but the real program serves `Program::run_word`
-/// for spells and activated abilities only (`gx-bench::real::upto::run_word_of`), so
-/// such a word keeps the spread (#4344).
-const TRIGGERS: bool = false;
 
 /// The count of `t` when it is an object word this lane keeps as one place: whether
 /// no fewer than X are chosen, and whether no more than X are (module table).
@@ -147,8 +139,8 @@ fn lone(a: &Value, read: Option<gx_ir::value::Value>) -> Option<Ability> {
         word(t)?
     };
     // CR 603.3d, 107.3: a triggered ability announces no X, so its "X target" and "up to
-    // X target" words keep their refusal (`m1_t4`); its other words wait for [`TRIGGERS`].
-    if k == "Triggered" && (max_x || !TRIGGERS) {
+    // X target" words keep their refusal (`m1_t4`).
+    if k == "Triggered" && max_x {
         return None;
     }
     let mut spec = t.clone();

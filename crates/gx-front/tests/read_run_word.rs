@@ -2,8 +2,7 @@
 //! of counters, times kicked, ...) or an activated ability's "any number of target" word
 //! is one place and a run word (#4344; CR 601.2c, 602.2b, 603.3d): the engine reads the
 //! number once as the targets are chosen and asks the picks after the place. A triggered
-//! ability's words keep the spread until the program serves a trigger's run word. Any
-//! other body keeps the spread of the eight places.
+//! ability's words are too. Any other body keeps the spread of the eight places.
 //!
 //! The samples are written by hand in the parser's shape: no card text.
 
@@ -95,15 +94,15 @@ fn an_activated_any_number_word_alone_is_an_open_run_word() {
     assert!(b.read.is_none());
 }
 
-/// CR 603.3d: a triggered ability's "any number" and read words keep the spread of the
-/// eight places until the program serves a trigger's run word.
+/// CR 603.3d, 601.2c: a triggered ability's "any number" word and its read word alone are
+/// one place and an open run word, as an activated ability's are; only the read word
+/// keeps a number read.
 #[test]
-fn a_triggered_word_keeps_the_spread() {
-    for count in [ANY, KICKS] {
+fn a_triggered_word_alone_is_one_place_and_a_run_word() {
+    for (count, read) in [(ANY, false), (KICKS, true)] {
         let b = lowered("Triggered", &word(count), &[TAP_WORD]);
-        assert_eq!(b.targets.len(), 8, "{count}: {:?}", b.targets);
-        assert!(b.counts.is_empty(), "{count}");
-        assert!(!format!("{:?}", b.effects).contains("RunWord"), "{count}");
+        assert!(is_open_run(&b), "{count}: {b:?}");
+        assert_eq!(b.read.is_some(), read, "{count}");
     }
 }
 

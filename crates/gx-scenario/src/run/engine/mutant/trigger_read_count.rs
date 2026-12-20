@@ -21,6 +21,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["601.2c"],
     &[
         "a-real-trigger-chooses-as-many-targets-as-it-was-kicked",
+        // A trigger whose read word keeps the spread (beside another word's effect).
+        "a-real-attack-trigger-goads-as-many-creatures-as-opponents-attacked",
         // A spell's or an activated ability's lone read word is a run word (#4344): its
         // read is `run-read-count-ignored`'s (group `run_word_reads`).
     ],

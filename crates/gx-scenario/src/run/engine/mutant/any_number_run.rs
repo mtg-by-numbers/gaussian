@@ -29,6 +29,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-any-number-spell-destroys-nine-chosen-creatures",
             "a-real-read-count-ability-destroys-nine-chosen-creatures",
+            "a-real-trigger-puts-counters-on-nine-chosen-creatures",
         ],
     ),
     (
@@ -38,6 +39,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-any-number-run-word-ends-with-done",
             "a-real-any-number-spell-destroys-nine-chosen-creatures",
             "a-real-read-count-ability-word-ends-with-done",
+            "a-real-trigger-puts-counters-on-nine-chosen-creatures",
         ],
     ),
 ];
