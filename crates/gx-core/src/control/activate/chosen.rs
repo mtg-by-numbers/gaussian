@@ -347,8 +347,9 @@ fn try_first_chosen_body<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
 /// given up for an object the payment spends nothing else of: no source the
 /// payment may still use, or a mechanical one made first ([`victim`], not
 /// live). `sacrifice::rest_pays` asks it once a permanent goes in every payment
-/// anyway (#6533). One activation only: a second would trade a permanent for
-/// the life the payer would rather pay (rule 3 takes life before a permanent).
+/// anyway, for the life step (#6533) and the sacrifice step (#6541). One
+/// activation only: a second would trade a permanent for the life the payer
+/// would rather pay (rule 3 takes life before a permanent).
 pub(super) fn try_one_covers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, bar): (u8, Bar),
