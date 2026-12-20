@@ -197,24 +197,28 @@ fn sites<'a>(v: &'a Value, out: &mut Vec<(&'a [Value], usize, usize)>) {
         Value::Obj(m) => {
             for (k, x) in m {
                 match (k.as_str(), x.arr()) {
-                    ("instructions", Some(ins)) => {
-                        let mut i = 0;
-                        while i < ins.len() {
-                            if let Some((used, _)) = matched(ins, i) {
-                                out.push((ins, i, used));
-                                i += used;
-                            } else {
-                                sites(&ins[i], out);
-                                i += 1;
-                            }
-                        }
-                    }
+                    ("instructions", Some(ins)) => list_sites(ins, out),
                     _ => sites(x, out),
                 }
             }
         }
         Value::Arr(xs) => xs.iter().for_each(|x| sites(x, out)),
         _ => {}
+    }
+}
+
+/// The matched sites of one instruction list `ins`, and those nested in the
+/// instructions between them.
+fn list_sites<'a>(ins: &'a [Value], out: &mut Vec<(&'a [Value], usize, usize)>) {
+    let mut i = 0;
+    while i < ins.len() {
+        if let Some((used, _)) = matched(ins, i) {
+            out.push((ins, i, used));
+            i += used;
+        } else {
+            sites(&ins[i], out);
+            i += 1;
+        }
     }
 }
 

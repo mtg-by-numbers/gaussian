@@ -316,7 +316,21 @@ pub(super) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     if !(you && one) {
         return None;
     }
-    let to = match dest.get("OwnersHand") {
+    Some(Pair {
+        objects,
+        player,
+        count,
+        cards: false,
+        to: single_to(dest, objects)?,
+        can_move_battlefield,
+        dest,
+    })
+}
+
+/// Where the controller's one pick of `objects` goes: a permanent to its
+/// owner's hand, or a card from a hand onto the battlefield (attacking or not).
+fn single_to<'a>(dest: &Value, objects: &Value) -> Option<To<'a>> {
+    Some(match dest.get("OwnersHand") {
         Some(h) => {
             if !empty(h.get("counters"))
                 || !empty(h.get("states"))
@@ -338,15 +352,6 @@ pub(super) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
                 }
             }
         }
-    };
-    Some(Pair {
-        objects,
-        player,
-        count,
-        cards: false,
-        to,
-        can_move_battlefield,
-        dest,
     })
 }
 

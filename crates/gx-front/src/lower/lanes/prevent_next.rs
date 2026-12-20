@@ -21,6 +21,9 @@
 //! plain prevention shield row needs no created definition. Every other shape
 //! (combat-only, `RedirectDamage`, extra body instructions, non-constant or
 //! zero limit) answers `None` and keeps today's refusal.
+//! A body instruction whose own `result` another instruction reads (an id
+//! below `0x8000_0000`) has no place in the shield row and refuses with
+//! `shape:prevention result` (CR 615.5).
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 

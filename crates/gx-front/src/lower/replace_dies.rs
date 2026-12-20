@@ -59,40 +59,7 @@ pub(super) fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {
         }
         super::tokens::effects(args(op)).ok()?
     } else {
-        // "Exile it instead. When you do, create a token": the move of the
-        // event's subject to exile, then a reflexive trigger of one creation.
-        let mv = args(dest).get("operation")?;
-        let mv_args = args(mv);
-        if kind(dest) != Some("Effect")
-            || kind(mv) != Some("Move")
-            || kind(field(mv_args, "objects")) != Some("One")
-            || kind(args(field(mv_args, "objects"))) != Some("EventSubject")
-            || !plain_exile(field(mv_args, "destination"))
-            || !field(mv_args, "qualifiers").arr()?.is_empty()
-            || kind(make) != Some("Effect")
-            || kind(op) != Some("ReflexiveTrigger")
-            || !field(args(op), "condition").is_null()
-        {
-            return None;
-        }
-        // CR 603.12: "when you do" is the move just made, and the trigger
-        // targets nothing (its row has no target slot).
-        let ann = field(args(op), "announcement");
-        let untargeted = field(ann, "modes").is_null()
-            && field(ann, "targets").arr().is_some_and(<[_]>::is_empty);
-        if field(args(op), "performed").int() != field(args(dest), "result").int()
-            || field(args(dest), "result").is_null()
-            || !untargeted
-        {
-            return None;
-        }
-        let [inner] = args(op).get("body")?.get("instructions")?.arr()? else {
-            return None;
-        };
-        if kind(inner) != Some("Effect") {
-            return None;
-        }
-        super::tokens::effects(args(args(inner).get("operation")?)).ok()?
+        reflexive_made(dest, make, op)?
     };
     let [Effect::CreateTokens(token)] = made.as_slice() else {
         return None;
@@ -106,6 +73,45 @@ pub(super) fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {
     } else {
         Repl::DiesExileInstead { objects, token }
     })
+}
+
+/// What the reflexive form makes: the move of the event's subject to plain
+/// exile, then a reflexive trigger of one creation on that move.
+fn reflexive_made(dest: &Value, make: &Value, op: &Value) -> Option<Vec<Effect>> {
+    // "Exile it instead. When you do, create a token": the move of the
+    // event's subject to exile, then a reflexive trigger of one creation.
+    let mv = args(dest).get("operation")?;
+    let mv_args = args(mv);
+    if kind(dest) != Some("Effect")
+        || kind(mv) != Some("Move")
+        || kind(field(mv_args, "objects")) != Some("One")
+        || kind(args(field(mv_args, "objects"))) != Some("EventSubject")
+        || !plain_exile(field(mv_args, "destination"))
+        || !field(mv_args, "qualifiers").arr()?.is_empty()
+        || kind(make) != Some("Effect")
+        || kind(op) != Some("ReflexiveTrigger")
+        || !field(args(op), "condition").is_null()
+    {
+        return None;
+    }
+    // CR 603.12: "when you do" is the move just made, and the trigger
+    // targets nothing (its row has no target slot).
+    let ann = field(args(op), "announcement");
+    let untargeted =
+        field(ann, "modes").is_null() && field(ann, "targets").arr().is_some_and(<[_]>::is_empty);
+    if field(args(op), "performed").int() != field(args(dest), "result").int()
+        || field(args(dest), "result").is_null()
+        || !untargeted
+    {
+        return None;
+    }
+    let [inner] = args(op).get("body")?.get("instructions")?.arr()? else {
+        return None;
+    };
+    if kind(inner) != Some("Effect") {
+        return None;
+    }
+    super::tokens::effects(args(args(inner).get("operation")?)).ok()
 }
 
 /// An exile with nothing it arrives with (no counters, no states).

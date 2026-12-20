@@ -71,6 +71,7 @@ files! {
     census_amounts = "census_amounts.rs",
     census_fields = "census_fields.rs",
     census_out = "census_out.rs",
+    census_result = "census_result.rs",
     census_rewrites = "census_rewrites.rs",
     census_tail = "census_tail.rs",
     charge_counters = "charge_counters.rs",

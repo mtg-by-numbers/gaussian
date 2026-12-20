@@ -133,7 +133,7 @@ fn ability(a: &Value) -> Answer<Ability> {
         Err(e) => return Some(Err(e)),
     };
     match rewrite(held.as_ref().unwrap_or(a)) {
-        Ok(Some(copy)) => Some(super::m1p_impulse_fold::lowered(a, &copy)),
+        Ok(Some(copy)) => Some(super::fold_credit::lowered(a, &copy, super::fold_credit::impulse)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }
