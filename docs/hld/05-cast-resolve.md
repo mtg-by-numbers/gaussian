@@ -1662,6 +1662,15 @@ that a per-target cost would leave unpayable is not offered and the word ends, a
 later slice adds their `routine::word` forms, and so does an activated ability's open word
 (`activate::targets::picks` neither sizes nor ends an open run yet).
 
+More effects (#4344 design B, slice 3): `lower::xrun` also takes a move of the word to another
+zone (CR 400.6) and a continuous effect on it (CR 611.2c), which `routine::word` already compiles as
+one loop over the set (`RUN_WORD`, `FOR_EACH_IN`, the effect on the word's place register). Beside
+the word's effects a body may exile the spell itself (CR 608.2n) or make a continuous effect on
+other objects; neither names the word. A shuffle into libraries keeps the spread, because the
+compile step shuffles a word's set once only when every pick is the controller's own card (CR
+701.24a). Engine point `run-word-reads-eight-picks` (`exec::run_word`) reads only the first eight
+picks.
+
 ### Read-sets and write-sets
 
 <details>

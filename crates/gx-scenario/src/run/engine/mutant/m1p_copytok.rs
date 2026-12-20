@@ -89,11 +89,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
     (
         M::WordFoldSkipsSecond,
-        &["107.3", "115.1a"],
-        &[
-            "a-real-x-spell-puts-a-counter-on-each-of-its-chosen-creatures",
-            "a-real-spell-destroys-one-permanent-for-each-of-several-opponents",
-        ],
+        // The X counters word of 6dbeeb49 (the 107.3 stem) is a run word since #4344: no fold.
+        &["115.1a"],
+        &["a-real-spell-destroys-one-permanent-for-each-of-several-opponents"],
     ),
     (
         M::ExileWordFirstOnly,

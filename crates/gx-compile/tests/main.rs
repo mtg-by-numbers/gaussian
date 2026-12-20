@@ -352,6 +352,7 @@ files! {
     routine_filter_operand = "routine_filter_operand.rs",
     routine_pay_legs = "routine_pay_legs.rs",
     rule_untap = "rule_untap.rs",
+    run_word_effects = "run_word_effects.rs",
     run_word_lower = "run_word_lower.rs",
     sacrifice_effect = "sacrifice_effect.rs",
     sacrifice_legs = "sacrifice_legs.rs",
