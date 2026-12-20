@@ -49,6 +49,10 @@ pub(super) fn empty_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     b: u16,
 ) -> Result<(), StepError> {
+    // Engine point (CR 703.4q): wrong, unspent mana stays as a step ends.
+    if gx_state::mutant::on("mana-kept-across-steps") {
+        return Ok(());
+    }
     let n = cx.seats();
     for s in 0..n {
         let full =

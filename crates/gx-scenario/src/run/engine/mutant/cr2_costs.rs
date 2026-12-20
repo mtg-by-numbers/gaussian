@@ -49,9 +49,6 @@ group! {
     /// A spell's mode budget is never checked: modes past it are offered
     /// (CR 107.18, 700.2i).
     ModeBudgetIgnored,
-    /// A mode written again as a repeat is never offered: the mode is
-    /// chosen once (CR 700.2d).
-    RepeatedModeRunsOnce,
     /// The first chosen mode's own cost is not paid (CR 700.2h, 702.172a).
     SpreeFirstModeFree,
     /// Delve records are dropped from card tables (CR 702.66, 702.66a).
@@ -112,7 +109,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::KickerFlagLost, &["702.33d", "702.33e", "702.33f"]),
     (M::StackXForgotten, &["202.3e"]),
     (M::ModeBudgetIgnored, &["700.2i"]),
-    (M::RepeatedModeRunsOnce, &["107.18"]),
     (M::SpreeFirstModeFree, &["700.2h", "702.172a"]),
     (M::GiftOnlyAlwaysChosen, &["702.174m"]),
     (M::CrewCountsOne, &["702.122a"]),

@@ -31,11 +31,8 @@ pub(super) fn apply(p: &Part, x: &mut ChEntry, (ctl, left): (u8, u8), regs: Opti
             x.set_controller(seat);
             set_field(&mut s, sig::CTL, 8, seat_bit(seat as usize) as u64);
         }
-        Op::AddTypes => {
-            let t = field(s, sig::TYPES, 24) | p.arg;
-            set_field(&mut s, sig::TYPES, 24, t);
-        }
-        Op::SetTypes => set_field(&mut s, sig::TYPES, set_types_width(), p.arg),
+        Op::AddTypes => types_part(&mut s, p.arg, false),
+        Op::SetTypes => types_part(&mut s, p.arg, true),
         Op::RemoveTypes => set_field(&mut s, sig::TYPES, 16, types & !p.arg),
         Op::AddColors => set_field(&mut s, sig::COLOURS, 8, colour_byte(col | p.arg)),
         Op::SetColors => {
@@ -114,6 +111,21 @@ fn remove_all(x: &mut ChEntry, s: &mut u128, kw: u64) {
     if !gx_state::mutant::on("granted-rule-survives-loss") {
         x.flags &= !ch_flag::RULE_BITS;
     }
+}
+
+/// Layer 4's set (`set`) or add of the card types `arg` (bits 16 to 24: the
+/// supertypes an add grants) in signature `s` (CR 205.1a, 205.1b). Engine
+/// points: wrong, an added card type replaces the old ones, and a set one is
+/// added to them.
+fn types_part(s: &mut u128, arg: u64, set: bool) {
+    if set && !super::subtype::set_adds() {
+        return set_field(s, sig::TYPES, set_types_width(), arg);
+    }
+    let mut t = field(*s, sig::TYPES, 24);
+    if !set && gx_state::mutant::on("type-add-replaces") && arg as u16 != 0 {
+        t &= !0xFFFF;
+    }
+    set_field(s, sig::TYPES, 24, t | arg);
 }
 
 /// Engine point (CR 113.10c): a grant that comes after an effect removed all

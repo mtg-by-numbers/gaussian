@@ -32,9 +32,6 @@ group! {
     /// A modal spell runs its second mode whichever modes its controller
     /// chose (CR 700.2).
     ChosenModesIgnored,
-    /// The untap step gives priority: the new turn's first decision is in it
-    /// (CR 703.2).
-    UntapGivesPriority,
     /// Priority comes before the untap step's turn-based action is done: the
     /// permanents it untaps are still tapped at the first priority (CR 703.3).
     PriorityBeforeUntap,
@@ -53,11 +50,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["choose-two-modes", "a-mode-that-moves-its-target-reads-it"],
     ),
     (
-        M::UntapGivesPriority,
-        &["703.2"],
-        &["untap-and-cleanup-use-no-stack-and-no-priority"],
-    ),
-    (
         M::PriorityBeforeUntap,
         &["703.3"],
         &["untap-and-cleanup-use-no-stack-and-no-priority"],
@@ -68,7 +60,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::MarkedDamageDestroysAtOnce, "gx-core::exec"),
     (M::ChosenModesIgnored, "gx-ir::ability"),
-    (M::UntapGivesPriority, "gx-core::control::step"),
     (M::PriorityBeforeUntap, "gx-core::control::step"),
 ];
 
@@ -130,10 +121,6 @@ impl Hooks for M {
         let now = g.g.regions().turn_plan.cursor;
         let arrived = now == UPKEEP && b.cursor != UPKEEP && b.cursor != UNTAP;
         match self {
-            M::UntapGivesPriority if arrived => {
-                g.g.regions().turn_plan.cursor = UNTAP;
-                g.touched(None, None, gx_state::event::facet::TURN_PLAN);
-            }
             M::PriorityBeforeUntap if arrived => {
                 let tapped: Vec<usize> = {
                     let r = g.g.regions();

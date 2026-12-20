@@ -456,8 +456,7 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                         if v > u32::from(hi) || !allowed {
                             return Err(StepError::OutOfRange);
                         }
-                        // Engine point (CR 118.4, 107.3): wrong, an X of zero is read as one.
-                        let v = v.max(u32::from(gx_state::mutant::on("zero-x-read-as-one")));
+                        let v = x_points(v);
                         cx.set(at + X_AT, 2, u64::from(v))?;
                         cx.set(at + PART, 1, 3)?;
                         (stack_word::X, 0, 1, v)
@@ -707,4 +706,12 @@ fn frame_spell<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Option<(Spell<'p>, ObjRef)> {
     let o = obj(cx, f);
     super::spell_for(cx, prog, o.slot).map(|s| (s, o))
+}
+
+/// The announced X as the engine reads it. Engine points: wrong, an X of zero
+/// is read as one (CR 118.4, 107.3), or any X as zero (CR 107.3b).
+#[inline(always)]
+fn x_points(v: u32) -> u32 {
+    let v = v.max(u32::from(gx_state::mutant::on("zero-x-read-as-one")));
+    v * u32::from(!gx_state::mutant::on("x-announcement-read-as-zero"))
 }

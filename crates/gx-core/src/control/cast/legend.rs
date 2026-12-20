@@ -30,7 +30,10 @@ const LEGENDARY_HOLDER: u16 =
 /// ordinary spell branches out in one instruction.
 #[inline(always)]
 pub(crate) fn is_legendary_spell(types: u16, supertypes: u8) -> bool {
-    supertypes & gx_view::sba_cand::ty::LEGENDARY != 0 && types & LEGENDARY_SPELL != 0
+    // Engine point (CR 205.4e): wrong, a legendary instant or sorcery is not gated.
+    supertypes & gx_view::sba_cand::ty::LEGENDARY != 0
+        && types & LEGENDARY_SPELL != 0
+        && !gx_state::mutant::on("legendary-spells-unrestricted")
 }
 
 /// Whether `seat` satisfies CR 205.4e for a spell of printed card types

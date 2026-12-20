@@ -13,17 +13,12 @@ const INSTANT: u16 = 1 << 6;
 const KINDRED: u16 = 1 << 7;
 const SORCERY: u16 = 1 << 13;
 const ARTIFACT: u16 = 1 << 0;
-const LEGENDARY: u8 = 1 << 1;
-const SNOW: u8 = 1 << 3;
 const PLANESWALKER: u16 = 1 << 11;
 /// Conspiracy, land, phenomenon, plane, scheme, vanguard.
 const UNCASTABLE: u16 = 1 << 2 | 1 << 8 | 1 << 9 | 1 << 10 | 1 << 12 | 1 << 14;
 
 group! {
     Cr23;
-    /// No card is legendary: the supertype is never read and the legend rule
-    /// never fires (CR 205.4a, 205.4b, 205.4d).
-    LegendsDemoted,
     /// A creature's printed power reads one too high, a token's among them
     /// (CR 200.2, 200.3, 302.4a, 302.4c).
     PowerOffByOne,
@@ -56,10 +51,6 @@ group! {
     UncastableAreCastable,
     /// No creature, instant or sorcery has subtypes (CR 302.3, 304.3, 307.3).
     SpellTypesDropped,
-    /// Only the first card type of a face counts, so an object with two card
-    /// types is read as either alone (CR 205.2a, 205.2b, 205.2c, 300.1,
-    /// 300.2a).
-    FirstTypeOnly,
     /// The kindred card type is a creature: a kindred spell is a creature
     /// spell (CR 308.1, 300.2b).
     KindredIsCreature,
@@ -75,8 +66,6 @@ group! {
     /// An artifact or enchantment spell resolves as an instant does: to its
     /// owner's graveyard (CR 301.2, 303.2).
     PermanentSpellsFizzle,
-    /// No card is snow (CR 205.4g).
-    SnowsDemoted,
     /// Every def row is a nameable card name, a split card's combined row
     /// among them (CR 201.4b; the row names no title id, whose other
     /// scenarios a name-space edit cannot reach).
@@ -102,7 +91,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 
 pub const ALL: &[(M, &[&str])] = &[
     (M::PowerOffByOne, &["302.4c"]),
-    (M::LegendsDemoted, &["205.4a", "205.4b", "205.4d"]),
     (
         M::PowerOffByOne,
         &["200.2", "200.3", "302.4a", "302.4c"],
@@ -124,16 +112,11 @@ pub const ALL: &[(M, &[&str])] = &[
         &["305.9", "311.2", "312.2", "313.2", "314.2", "315.3"],
     ),
     (M::SpellTypesDropped, &["302.3", "304.3", "307.3"]),
-    (
-        M::FirstTypeOnly,
-        &["205.2a", "205.2b", "205.2c", "300.1", "300.2", "300.2a"],
-    ),
     (M::KindredIsCreature, &["300.2b", "308.1"]),
     (M::KindredSubtypesDropped, &["308.2"]),
     (M::FlashIgnored, &["304.5"]),
     (M::VehiclesAlwaysCrewed, &["301.7", "301.7a", "302.4"]),
     (M::PermanentSpellsFizzle, &["301.2", "303.2"]),
-    (M::SnowsDemoted, &["205.4g"]),
     (M::AnyNameAccepted, &["201.4b"]),
     (M::SelfNameMeansAll, &["201.5"]),
     (M::BackFacesUnnamed, &["201.4c", "201.4d", "201.4f"]),
@@ -142,7 +125,6 @@ pub const ALL: &[(M, &[&str])] = &[
 /// A face as the mutation reads it, after the attachment kind is set.
 pub(in crate::run::engine) fn face(f: &mut Face, m: Mutation) {
     match m {
-        Mutation::LegendsDemoted => f.supertypes &= !LEGENDARY,
         Mutation::PowerOffByOne if f.types & CREATURE != 0 => f.power += 1,
         Mutation::ToughnessOffByOne if f.types & CREATURE != 0 => f.toughness += 1,
         Mutation::NoCreatureTypes => f.types &= !CREATURE,
@@ -157,9 +139,6 @@ pub(in crate::run::engine) fn face(f: &mut Face, m: Mutation) {
         Mutation::UncastableAreCastable if f.types & UNCASTABLE != 0 => {
             f.types = (f.types & !UNCASTABLE) | ARTIFACT;
         }
-        Mutation::FirstTypeOnly if f.types != 0 => {
-            f.types = 1 << f.types.trailing_zeros();
-        }
         Mutation::KindredIsCreature if f.types & KINDRED != 0 => {
             f.types = (f.types & !KINDRED) | CREATURE;
         }
@@ -172,7 +151,6 @@ pub(in crate::run::engine) fn face(f: &mut Face, m: Mutation) {
         Mutation::PermanentSpellsFizzle if f.types & (ARTIFACT | ENCHANTMENT) != 0 => {
             f.types = INSTANT;
         }
-        Mutation::SnowsDemoted => f.supertypes &= !SNOW,
         _ => {}
     }
 }

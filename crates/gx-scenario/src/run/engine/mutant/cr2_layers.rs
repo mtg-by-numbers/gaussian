@@ -22,11 +22,6 @@ group! {
     ColourAddReplaces,
     /// An effect that adds a card type does nothing (CR 613.1d, 205.1b).
     TypeAddDropped,
-    /// An effect that adds a card type replaces the types the object had (CR 205.1b).
-    TypeAddReplaces,
-    /// An effect that sets a card type or subtype adds it to the ones the
-    /// object had instead of replacing them (CR 205.1a).
-    TypeSetAdds,
     /// A spell's effect that sets power and toughness always applies before
     /// the statics' (it is the oldest, CR 613.7b).
     EffectsFirst,
@@ -81,8 +76,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ColoursDropped, &["613.1e", "105.3", "613.6"]),
     (M::ColourAddReplaces, &["105.3"]),
     (M::TypeAddDropped, &["205.1b", "613.1", "208.3a"]),
-    (M::TypeAddReplaces, &["205.1b"]),
-    (M::TypeSetAdds, &["205.1a"]),
     (M::EffectsFirst, &["613.7a", "613.7b"]),
     (M::NoncreatureKeepsSize, &["208.3"]),
     (M::FaceSizeDropped, &["208.1"]),

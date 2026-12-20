@@ -219,15 +219,9 @@ impl Program for OracleBook {
             .map(|t| self.mutate_trigger(t))
     }
 
-    /// `RepeatedModeRunsOnce` (CR 700.2d): a spell with a mode written as copies
-    /// chooses one mode at most, so no copy is chosen after the one before it.
+    /// The book's mode pick (CR 700.2d).
     fn mode_pick(&self, routine: u16) -> ModePick {
-        let mut pick = self.book.mode_pick(routine);
-        let wrong = Mutation::Cr2Costs(mutant::cr2_costs::M::RepeatedModeRunsOnce);
-        if self.mutation == wrong && self.book.mode_same(routine) != 0 {
-            pick.max = 1;
-        }
-        pick
+        self.book.mode_pick(routine)
     }
 
     /// `ModeBudgetIgnored` (CR 107.18, 700.2i): no mode has a weight, so each

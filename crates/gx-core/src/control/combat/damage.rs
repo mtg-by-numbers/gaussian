@@ -229,6 +229,11 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(c) = super::row(cx.g, i) else {
             continue;
         };
+        // Engine point (CR 703.4m): wrong, combat damage is dealt one creature
+        // at a time, attackers first: a blocker their damage destroys deals none.
+        if gx_state::mutant::on("damage-in-sequence") && killed_first(cx, &c, k) {
+            continue;
+        }
         if super::is(cx.g, &c, combat_role::BLOCKER) {
             match super::assign::blocker(cx, f.at, (i, &c), k, step, true)? {
                 Walk::Done(n) => k = n,
@@ -237,6 +242,22 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(Walk::Done(k))
+}
+
+/// Whether the first `k` staged damage rows are lethal to row `c`'s creature
+/// ([`deal`]'s engine point, CR 703.4m).
+#[cold]
+fn killed_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    c: &Combatant,
+    k: usize,
+) -> bool {
+    let Some(u) = unit_of(cx, c.obj) else {
+        return false;
+    };
+    let rows = cx.env.staged.get(..k).unwrap_or(&[]);
+    let hit: u32 = rows.iter().filter(|e| e.b == c.obj).map(|e| e.c()).sum();
+    hit + u32::from(u.damage) >= u.toughness.max(0) as u32
 }
 
 /// The combat damage `u` deals (CR 510.1a): its power, or its toughness when

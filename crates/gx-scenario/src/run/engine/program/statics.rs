@@ -21,7 +21,7 @@ pub(super) const STATIC_ROUTINES: u16 = 0x5000;
 pub(super) fn face_subtypes(d: &StaticWords, types: u16, ids: &mut Ids, m: Mutation) -> Subtypes {
     let mut out: Subtypes = [0; gx_prog::filter::SUBTYPE_CELLS];
     let kindred = m == Mutation::KindredSubtypesDropped && types & (1 << 7) != 0;
-    if m == Mutation::FaceSubtypesDropped || m == Mutation::SpellTypesDropped || kindred {
+    if m == Mutation::SpellTypesDropped || kindred {
         return out;
     }
     for (cell, s) in out.iter_mut().zip(&d.subtypes) {
@@ -82,11 +82,6 @@ fn granted_protection(
 /// The packed count argument of a `pump-per` static, with its optional subtype
 /// and active mutation applied (CR 613.4c, 107.1a).
 fn pump_per_arg(arg: u64, sub: &str, ids: &mut Ids, m: Mutation) -> u64 {
-    let arg = crate::run::engine::mutant::cr_2xx_3xx_a::count(
-        arg,
-        gx_view::ce::part::COUNT_TYPES_NOT_SHIFT,
-        m,
-    );
     let base = match m {
         // CR 611.3a, 109.2: the set's "other" and "other than the host" are dropped.
         Mutation::CountOtherIgnored => {
@@ -135,17 +130,7 @@ fn part_shape(
             0,
             0,
         ),
-        SubOp::Set => (
-            layer::L4,
-            if m == Mutation::TypeSetAdds {
-                Op::AddSubtypes
-            } else {
-                Op::SetSubtypes
-            },
-            u64::from(ids.id(&s.name)),
-            0,
-            0,
-        ),
+        SubOp::Set => (layer::L4, Op::SetSubtypes, u64::from(ids.id(&s.name)), 0, 0),
         SubOp::SetPt(p, t) => (layer::L7B, Op::SetPt, 0, p, t),
         // CR 607.2a, 613.4b, 613.1d: the walk reads the last linked card.
         SubOp::SetPtLinked(n) => (

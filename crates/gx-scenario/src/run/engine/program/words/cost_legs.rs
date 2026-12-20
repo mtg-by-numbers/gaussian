@@ -135,7 +135,7 @@ pub(in super::super) fn legs(
             LegWord::MoveToHand(n, fw) | LegWord::MoveToExile(n, fw) => {
                 move_leg(matches!(l, LegWord::MoveToHand(..)), *n, fw, ids, m)
             }
-            LegWord::UntapThis => Ok(cr2_costs::untap_leg(m)),
+            LegWord::UntapThis => Ok(cr2_costs::untap_leg()),
             LegWord::DiscardHand => Ok(Leg {
                 kind: spell_legs::DISCARD_HAND,
                 n: 1,

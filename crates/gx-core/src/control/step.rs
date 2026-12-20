@@ -43,7 +43,7 @@ use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::{FrameHeader, FrameStep};
 use gx_state::store::d13_multiplayer::SeatHeader;
-use gx_state::zone::{self, Cause, Pos, pack_dest};
+use gx_state::zone;
 use gx_view::ce::Point;
 
 use super::{
@@ -51,11 +51,14 @@ use super::{
 };
 use crate::act::{self, ActError, Acted};
 
+mod draw;
 mod ends;
 mod lore;
 mod pool;
 mod untap;
 
+pub use draw::{discard_row, max_hand};
+use draw::{discard_to_hand_size, draw, draw_after_priority};
 pub use ends::{ce_can_end, end_durations, end_turn_start, none_used};
 
 /// Step ids (the `StepBegin` and `StepEnd` operand; CR 500.1), in base
@@ -220,7 +223,9 @@ pub fn push<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     prev: u8,
 ) -> Result<u16, StepError> {
     let mut body = [0u8; FrameStep::SIZE - H];
-    let fl = if has_priority(step) {
+    // Engine point (CR 703.2): wrong, the untap step gives priority.
+    let untap_priority = gx_state::mutant::on("untap-gives-priority") && step == id::UNTAP;
+    let fl = if has_priority(step) || untap_priority {
         0
     } else {
         flag::NO_PRIORITY
@@ -473,14 +478,7 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     };
     cx.set_pc(f.at, next)?;
     match step {
-        id::UNTAP => {
-            super::phasing::untap(cx)?;
-            // CR 703.4b, 732.2: day and night, after phasing and before untapping.
-            super::daynight::untap(cx, f.at)?;
-            if here {
-                untap::untap(cx, f.at, a)?;
-            }
-        }
+        id::UNTAP => untap::step(cx, f.at, a, here)?,
         // Engine point (CR 110.5c): a permanent loses its tapped status at the
         // start of combat, though nothing changed it.
         id::BEGIN_COMBAT if here && gx_state::mutant::on("status-lost-at-step-change") => {
@@ -503,10 +501,12 @@ fn actions<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             lore::put(cx, f.at, a)?;
         }
         // CR 508.1, 509.1, 510.1: the combat frames (10).
-        id::ATTACKERS if here => {
+        // Engine points (CR 703.4i, 703.4j): wrong, no declaration is made as
+        // the declare attackers or declare blockers step begins.
+        id::ATTACKERS if here && !gx_state::mutant::on("attackers-not-declared") => {
             combat::attack::push(cx, a as u8)?;
         }
-        id::BLOCKERS => combat::block::push(cx)?,
+        id::BLOCKERS if !gx_state::mutant::on("blockers-not-declared") => combat::block::push(cx)?,
         // CR 726.2: the monarch's inherent end-step trigger.
         id::END if here => {
             crate::trigger::inherent::monarch_end_step::<J, L, G>(cx.g, cx.d, cx.log, a as u8)
@@ -596,94 +596,6 @@ fn entry<G: EmitStore>(g: &mut G, z: u8, i: usize) -> Option<(ObjRef, u16, u8, u
         s.controller(),
         s.damage,
     ))
-}
-
-/// Engine point (CR 117.2c): wrong, the draw step's draw is made as the step
-/// ends, after its priority, not as it begins (the draw step's
-/// [`flag::DISCARDING`] bit, unused there, marks it made). In release the
-/// point folds to `false`.
-#[inline(always)]
-fn draw_after_priority() -> bool {
-    gx_state::mutant::on("draw-after-priority")
-}
-
-/// CR 504.1: the active seat draws a card, through `act` (a draw
-/// replacement applies, 614.11; an empty library sets the drew-from-empty
-/// flag, 704.5b). `act` names the card (W4-13).
-fn draw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: u16,
-    a: usize,
-) -> Result<(), StepError> {
-    super::daynight::at_draw(cx, f)?;
-    propose_one(cx, f, Event::draw(0, a as u8, 0))?;
-    Ok(())
-}
-
-/// The seat's maximum hand size (CR 402.2): seven plus its hand modifier
-/// (902.3), and no maximum at all while a "you have no maximum hand size"
-/// permanent it controls is active (CR 402.2, `Program::player_rules`).
-pub fn max_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    s: usize,
-) -> Result<u32, StepError> {
-    let m = cx.g.regions().seats.get(s).map_or(0, |x| x.hand_mod);
-    if player_rules::no_max_hand(cx, s as u8)? {
-        return Ok(u32::MAX);
-    }
-    Ok((HAND_SIZE + m as i32).max(0) as u32)
-}
-
-fn hand_count<G: EmitStore>(g: &mut G, s: usize) -> u32 {
-    let r = g.regions();
-    zone::segment(r.order, r.zones, r.index, zone::hand(s)).len() as u32
-}
-
-/// CR 514.1: with more cards than the maximum hand size, the active seat
-/// chooses that many to discard: a `Choose` frame over its hand, whose
-/// picks become [`discard_row`]s proposed through `act` as one batch when it
-/// pops (514.1: simultaneously). [`flag::DISCARDING`] marks the discard
-/// begun. Returns whether a `Choose` was pushed.
-fn discard_to_hand_size<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    f: FrameRef,
-    a: usize,
-) -> Result<bool, StepError> {
-    let over = hand_count(cx.g, a).saturating_sub(max_hand(cx, a)?);
-    if over == 0 {
-        return Ok(false);
-    }
-    let at = f.at as usize;
-    let fl = cx.read(at + FLAGS, 1) as u8;
-    if fl & flag::DISCARDING == 0 {
-        cx.set(at + FLAGS, 1, (fl | flag::DISCARDING) as u64)?;
-    }
-    let n = over.min(u8::MAX as u32) as u8;
-    choose::push(
-        cx,
-        &choose::Spec {
-            kind: choose::kind::HAND,
-            seat: a as u8,
-            min: n,
-            max: n,
-            apnap: false,
-            dest: f.at,
-            reg: 0,
-        },
-    )?;
-    Ok(true)
-}
-
-/// The row for a `Choose` pick delivered to a `Step` frame: the cleanup
-/// discard (CR 514.1, 701.9) moves the card to its owner's graveyard. The
-/// `Choose` frame proposes every pick's row as one batch.
-pub fn discard_row(seat: u8, pick: ObjRef) -> Event {
-    Event::zone_move(
-        0,
-        pick.to_u32(),
-        pack_dest(zone::graveyard(seat as usize), Pos::Top),
-        Cause::Discard,
-    )
 }
 
 /// The end of the step: pools empty, `StepEnd` (CR 500.2, 500.4); then the

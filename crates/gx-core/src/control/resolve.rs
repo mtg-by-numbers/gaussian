@@ -256,8 +256,9 @@ fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// with, kept in its amount as it triggered (CR 107.3m, 113.7a), which the
 /// compiler lets only the source's own enters trigger read.
 fn ctx_x<G: GameStore>(g: &mut G, slot: (u32, u16), amount: u32, triggered: bool) -> u32 {
+    // Engine point (CR 107.3i): wrong, a spell's or ability's X reads 0.
     if !triggered {
-        return u32::from(slot.1);
+        return u32::from(slot.1) * u32::from(!gx_state::mutant::on("x-reads-zero"));
     }
     // Wrong engine: X read from the live source as the ability resolves.
     if gx_state::mutant::on("trigger-cast-x-read-live") {

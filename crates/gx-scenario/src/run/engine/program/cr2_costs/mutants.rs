@@ -130,8 +130,6 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         // the group's `text` hook).
         // CR 107.18, 700.2i broken: no weight sum is too much.
         M::ModeBudgetIgnored => row.mode_extra.0.clear(),
-        // CR 700.2d broken: a mode that repeats is chosen once at most.
-        M::RepeatedModeRunsOnce if row.mode_extra.2 != 0 => row.mode_pick.max = 1,
         // CR 700.2h broken: the first mode's own cost is dropped.
         M::SpreeFirstModeFree => row
             .mode_extra
@@ -151,7 +149,6 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::PendingLkiDropped
         | M::StackXForgotten
         | M::ModesRunFirstOnly
-        | M::RepeatedModeRunsOnce
         | M::YardCastIgnoresCondition
         | M::GiftNeverPromised
         | M::GiftForgottenOnLeaving

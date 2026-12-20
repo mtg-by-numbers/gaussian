@@ -83,6 +83,22 @@ pub(super) fn write_base_face_up(
     write_base_slot(f, prog, si, &slot, sizes, e);
 }
 
+/// Engine points (CR 205.2a, 205.4a, 205.4d, 205.4g): wrong, layer 0 keeps
+/// only the face's first card type, or drops its legendary or snow supertype.
+#[inline(always)]
+fn face_points(face: &mut crate::ce::part::Face) {
+    if gx_state::mutant::on("face-first-type-only") {
+        face.types &= face.types.wrapping_neg();
+    }
+    if gx_state::mutant::on("legends-demoted") {
+        face.supertypes &= !crate::sba_cand::ty::LEGENDARY;
+    }
+    if gx_state::mutant::on("snows-demoted") {
+        // Snow is bit 3 of the supertype byte (CR 205.4g).
+        face.supertypes &= !(1 << 3);
+    }
+}
+
 #[inline(always)]
 fn write_base_slot(
     f: &Facts<'_>,
@@ -109,6 +125,7 @@ fn write_base_slot(
             face.types = 0;
         }
     }
+    face_points(&mut face);
     fused_colours_first_half(prog, slot, copy, &mut face, f.n);
     let zb = ce::zone_bit_of(slot.zone, f.n);
     let mut s = 0u128;
