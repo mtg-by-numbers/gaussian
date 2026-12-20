@@ -14,7 +14,7 @@ use crate::run::engine::mutant::cr2_combat::M;
 use crate::run::engine::mutant::pb2::M as Pb2M;
 use crate::run::engine::mutant::pb3a::M as Pb3aM;
 use gx_core::control::combat::require::GOAD;
-use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind, Scope as CheckScope};
+use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind};
 use gx_prog::filter::Filter as ProgFilter;
 use gx_prog::spell::{Cond, On, cond, seat, this};
 use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, static_cond, zone_bit};
@@ -295,14 +295,7 @@ pub(super) fn row(
             continue;
         }
         let cost = check_pips(c.kind, c.pips.as_deref())?;
-        let scope = match c.scope {
-            CheckScope::AttackingYouOrYours
-                if mutation == Mutation::Cr2Combat(M::TaxIgnoresWalkers) =>
-            {
-                CheckScope::AttackingYou
-            }
-            s => s,
-        };
+        let scope = c.scope;
         let flags = if mutation == Mutation::Cr2Combat(M::TaxIgnoresCondition) {
             0
         } else {

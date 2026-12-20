@@ -356,7 +356,10 @@ fn add_program_triggers(
         list_again(b, (&t, code, at_zone), src, si)?;
         // CR 603.10c: "whenever this becomes unattached" also fires on
         // battlefield unattaching (`Unattach`) and host-change `Attach`.
-        if t.on == gx_prog::spell::On::Unattached {
+        // Engine point (CR 603.10c): wrong, only leaving the battlefield is heard.
+        if t.on == gx_prog::spell::On::Unattached
+            && !gx_state::mutant::on("unattach-heard-only-on-leave")
+        {
             let e = program_entry(&t, src).0;
             b.add(
                 &TrigEntry {

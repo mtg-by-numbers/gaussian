@@ -213,6 +213,11 @@ where
     G::Derived: Buffer,
 {
     if e.flags & flags::TAPPED != 0 {
+        // Engine point (CR 603.6d): wrong, "enters tapped" lands after the
+        // entry, as a trigger would put it, so the move itself carries no tap.
+        if gx_state::mutant::on("entry-tap-lands-late") {
+            return Ok(false);
+        }
         // Engine point (CR 614.1d): the entry is read only for a permanent
         // spell that resolves, not for a permanent put onto the battlefield.
         if gx_state::mutant::on("enters-tapped-only-from-stack") {

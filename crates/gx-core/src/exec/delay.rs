@@ -115,6 +115,13 @@ impl Exec<'_> {
     {
         let slot = |x: Ctx| self.ctx.slots.get(x as usize).copied().unwrap_or(0);
         let (source, controller) = (slot(Ctx::Source), slot(Ctx::Controller) as u8);
+        // Engine points (CR 603.12, 603.12a): wrong, the reflexive trigger is
+        // never made; or one is made per source however many times it happened.
+        if gx_state::mutant::on("reflexive-never-made")
+            || gx_state::mutant::on("reflexive-once") && reflexive_waiting(g, source)
+        {
+            return Ok(());
+        }
         // CR 603.12, 107.1b: the amount the row carries, named by a register.
         let amount = if arg & (delayed::PART | delayed::AMOUNT) == delayed::PART | delayed::AMOUNT {
             let at = usize::from(arg >> delayed::AMOUNT_SHIFT & 7);
@@ -351,11 +358,8 @@ impl Exec<'_> {
             return Err(ExecError::Operand { pc, op });
         }
         let slot = |x: Ctx| self.ctx.slots.get(x as usize).copied().unwrap_or(0);
-        let (source, mut controller) = (slot(Ctx::Source), slot(Ctx::Controller) as u8);
-        // Engine point (CR 603.7e): the active player controls the delayed trigger.
-        if gx_state::mutant::on("delayed-controller-active") {
-            controller = g.regions().turn_plan.active;
-        }
+        let (source, controller) = (slot(Ctx::Source), slot(Ctx::Controller) as u8);
+        let controller = wrong_controller(g, controller);
         let Some(filter) = self.val(at.routine, b, pc, op)? else {
             return Ok(());
         };
@@ -451,4 +455,32 @@ impl Exec<'_> {
         }
         Ok(())
     }
+}
+
+/// Whether a reflexive trigger of `source` already waits in the pending area.
+/// Read only by the wrong branch of engine point `reflexive-once` (CR 603.12a).
+#[cold]
+fn reflexive_waiting<G: EmitStore + ?Sized>(g: &mut G, source: u32) -> bool {
+    let r = g.regions();
+    r.pending.iter().enumerate().any(|(i, p)| {
+        r.pending_free
+            .get(i / 32)
+            .is_some_and(|w| w & (1 << (i % 32)) == 0)
+            && p.source == source
+            && p.flags & gx_state::event::emit::pflag::REFLEXIVE != 0
+    })
+}
+
+/// The delayed trigger's controller, `controller` unless an engine point is on:
+/// the active player controls it (CR 603.7e); or the first seat does
+/// (CR 603.7d, 603.3a). The turn plan is read only on the wrong branch.
+#[inline(always)]
+fn wrong_controller<G: EmitStore + ?Sized>(g: &mut G, controller: u8) -> u8 {
+    if gx_state::mutant::on("delayed-controller-active") {
+        return g.regions().turn_plan.active;
+    }
+    if gx_state::mutant::on("delayed-controller-wrong") {
+        return 0;
+    }
+    controller
 }

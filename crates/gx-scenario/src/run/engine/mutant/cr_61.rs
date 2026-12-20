@@ -18,10 +18,6 @@ group! {
     /// A triggered ability never matches an event: nothing triggers, so
     /// nothing is put on the stack (CR 603.1, 603.3).
     TriggersNeverMatch,
-    /// "At the beginning of your upkeep" listens to the draw step (CR 603.2b).
-    UpkeepReadAsDraw,
-    /// "When this enters" listens to a permanent dying (CR 603.6).
-    EnterReadAsDie,
     /// "Dies" listens to a permanent leaving the battlefield for any zone, so
     /// an exiled creature "dies" too (CR 700.4).
     DiesReadAsLeave,
@@ -49,8 +45,6 @@ group! {
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
     (M::TriggersNeverMatch, &["603.1"]),
-    (M::UpkeepReadAsDraw, &["603.2b"]),
-    (M::EnterReadAsDie, &["603.6"]),
     (M::DiesReadAsLeave, &["700.4"]),
     (M::StaticWorksEverywhere, &["611.3", "611.3b", "604.7"]),
     (M::StaticWorksEverywhere, &["604.7"]),
@@ -69,8 +63,6 @@ impl Mutation {
             (Self::TriggersNeverMatch | Self::NothingTriggers, _) => On::Step(0xFF),
             // CR 603.8: a compiled state row never triggers.
             (Self::StateTriggersIgnored, On::State) => On::Step(0xFF),
-            (Self::UpkeepReadAsDraw, On::Step(1)) => On::Step(2),
-            (Self::EnterReadAsDie, On::Enter) => On::Die,
             (Self::DiesReadAsLeave, On::Die) => On::Leave,
             // CR 603.6c: a "put into a graveyard from anywhere" row is a leave
             // row too: the wrong engine never hears it.

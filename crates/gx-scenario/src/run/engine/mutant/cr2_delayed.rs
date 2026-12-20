@@ -28,17 +28,9 @@ group! {
     /// The reflexive trigger's effect runs inside the resolving spell and
     /// never uses the stack (CR 603.12).
     ReflexiveRunsAtOnce,
-    /// The reflexive trigger is never created (CR 603.12).
-    ReflexiveNeverMade,
-    /// A reflexive trigger is made once however many times its event
-    /// happened in the resolution (CR 603.12a).
-    ReflexiveOnce,
     /// A delayed trigger is created before the spell's own instructions, so
     /// an event they cause triggers it (CR 603.7a).
     DelayedMadeFirst,
-    /// A delayed trigger belongs to the first seat, not to the controller of
-    /// the spell that made it (CR 603.7d, 603.3a).
-    DelayedControllerWrong,
     /// An activated ability's delayed trigger is never created (CR 603.7e).
     AbilityDelayNeverMade,
     /// Triggers of several seats go on the stack with the active seat's on
@@ -90,10 +82,7 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DelayedNeverMade, &["603.7"]),
     (M::DelayedFiresEveryTime, &["603.7b"]),
     (M::ReflexiveRunsAtOnce, &["603.12"]),
-    (M::ReflexiveNeverMade, &["603.12"]),
     (M::DelayedMadeFirst, &["603.7a"]),
-    (M::ReflexiveOnce, &["603.12a"]),
-    (M::DelayedControllerWrong, &["603.7d", "603.3a"]),
     (M::AbilityDelayNeverMade, &["603.7e", "610.2"]),
     (M::StackNotApnap, &["603.3b", "405.3"]),
     (M::DurationsNeverEnd, &["611.2b"]),
@@ -182,18 +171,6 @@ impl super::hooks::Hooks for M {
         saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
         match self {
-            M::DelayedControllerWrong => {
-                let r = g.g.regions();
-                for (i, d) in r.delayed.iter_mut().enumerate() {
-                    let live = r
-                        .delayed_free
-                        .get(i / 32)
-                        .is_some_and(|w| w & (1 << (i % 32)) == 0);
-                    if live {
-                        d.controller = 0;
-                    }
-                }
-            }
             M::UntilPhaseInAtUntap => {
                 let r = g.g.regions();
                 for (i, d) in r.delayed.iter_mut().enumerate() {

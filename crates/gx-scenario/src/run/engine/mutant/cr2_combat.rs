@@ -51,10 +51,6 @@ group! {
     /// "Can't be blocked by objects that pass the filter" is dropped from the
     /// card table, so every blocker may block (CR 509.1b).
     BlockedByIgnored,
-    /// A tax on "you or planeswalkers you control" is served as a tax on the
-    /// seat alone, so attacking a planeswalker that seat controls is free
-    /// (CR 508.1h).
-    TaxIgnoresWalkers,
     /// A tax's "as long as this is untapped" or "as long as this is attacking"
     /// is dropped: the tax is charged whether or not its source is untapped
     /// or attacking (CR 611.3a).
@@ -160,15 +156,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-block-restriction-with-an-unless-reads-current-power",
         ],
     ),
-    // The other attack-cost scenarios tax a creature itself, which this
-    // wrong engine leaves alone.
-    (
-        M::TaxIgnoresWalkers,
-        &["508.1g", "508.1h"],
-        &["an-attack-tax-on-you-or-your-planeswalkers"],
-    ),
-    // Scoped like `TaxIgnoresWalkers`: the other scenarios citing 611.3a gate
-    // a layer part, which a check flag never carries.
+    // Scoped: the other scenarios citing 611.3a gate a layer part, which a
+    // check flag never carries.
     (
         M::TaxIgnoresCondition,
         &["611.3a", "508.1g", "509.1d"],

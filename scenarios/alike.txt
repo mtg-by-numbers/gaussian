@@ -9,7 +9,9 @@ AdventureInsetTakesMainTypes InsetSpellKeepsCardFace AdventureInsetTakesMainType
 AirbendOnlyExiles AirbentPaysManaCost AirbendOnlyExiles: the compile only exiles the permanent and gives no permission; AirbentPaysManaCost: the engine lists the cast at the card's own mana cost
 AscendAtNine BlessingToEverySeat AscendAtNine: blessing at nine permanents; BlessingToEverySeat: blessing designated to every seat
 AscendBlessingDropsAtNine BlessingOneSeat AscendBlessingDropsAtNine: blessing removed once the permanent count falls below ten; BlessingOneSeat: the blessing has one holder, a new holder takes it from the last
+AttackOfferIgnoresTheTotal RestrictedManaPaysTax AttackOfferIgnoresTheTotal: the attack offer reads no locked total cost; RestrictedManaPaysTax: mana barred from spells pays the attack tax
 AttackWatchCountsAny ConditionIgnored AttackWatchCountsAny: attack tally counts every attacker, filter ignored; ConditionIgnored: held permission never asks its condition
+AttackWatchReadsDefendingSeat AttacksWithOncePerCombat AttackWatchReadsDefendingSeat: an attack watcher tests the seat attacked, not the attacker's controller; AttacksWithOncePerCombat: the watcher triggers once a combat, not once an attacker
 BattleCryInstancesRedundant OnlyFirstInstanceTriggers BattleCryInstancesRedundant: program build keeps only the first trigger row; OnlyFirstInstanceTriggers: trigger index skips every trigger after the first
 BeforeAtkOpenInDeclareStep BeforeAtkZero BeforeAtkOpenInDeclareStep: the before-attackers window stays open for an activation throughout the declare attackers step; BeforeAtkZero: it stays open there only while zero attackers are declared
 BeforeBlkZero CombatWindowOpensInMain1 BeforeBlkZero: the before-blockers window stays open when zero blockers are declared; CombatWindowOpensInMain1: the during-combat window also opens in the first main phase

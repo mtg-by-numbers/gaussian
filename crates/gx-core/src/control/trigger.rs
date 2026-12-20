@@ -255,6 +255,13 @@ pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !any_pending(cx) {
         return Ok(None);
     }
+    // Engine point (CR 603.3): wrong, a waiting trigger goes on the stack only
+    // as a step begins, not each time a player would receive priority.
+    if gx_state::mutant::on("triggers-wait-for-next-step")
+        && cx.top().is_some_and(|t| t.kind == FrameKind::Priority)
+    {
+        return Ok(None);
+    }
     // Engine point (CR 509.2a): the triggers of a declaration of blockers are
     // not put on the stack in that step; they wait for the next one.
     if cx.g.regions().turn_plan.cursor == super::step::id::BLOCKERS

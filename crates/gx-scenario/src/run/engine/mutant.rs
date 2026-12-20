@@ -574,7 +574,6 @@ impl<G: Layout> Game<G> {
             Mutation::Rules(_) => {
                 self.unhide(&b.hidden);
                 self.turn_mutation(b.turns);
-                self.drop_event_groups();
             }
             Mutation::Replace(_) => self.replace_after(b)?,
             Mutation::Life(_) => self.life_after(b),

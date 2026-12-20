@@ -23,8 +23,6 @@ group! {
     PermanentSpellLost,
     /// The combat damage step gives no priority: the turn goes on to end of combat (CR 510.3).
     DamageStepWithoutPriority,
-    /// No attackers declared skips nothing: the turn goes on to the damage step (CR 508.8).
-    NoAttackersNoSkip,
     /// Damage dealt by an op changes no life total, damage or counter (CR 120.3, 120.3a, 120.3c, 120.3e).
     DamageResultsDropped,
     /// Damage from a source that left its zone is not dealt (CR 608.2h).
@@ -67,7 +65,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CastLeavesNoStack, &["601.2a", "405.1"]),
     (M::PermanentSpellLost, &["608.3", "110.4b", "110.4"]),
     (M::DamageStepWithoutPriority, &["510.3"]),
-    (M::NoAttackersNoSkip, &["508.8"]),
     (M::DamageResultsDropped, &["120.3", "120.3a", "120.3c", "120.3e"]),
     (M::UnattachedLeaves, &["701.3d"]),
     (M::NoFlash, &["702.8a"]),
@@ -117,8 +114,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     ),
 ];
 
-/// The declare attackers, combat damage and end of combat indexes of `dsl::STEPS`.
-const ATTACKERS: u8 = 5;
+/// The combat damage and end of combat indexes of `dsl::STEPS`.
 const DAMAGE: u8 = 7;
 const END_COMBAT: u8 = 8;
 
@@ -168,11 +164,6 @@ impl<G: Layout> Game<G> {
         let cursor = self.g.regions().turn_plan.cursor;
         let to = match self.mutation {
             Mutation::DamageStepWithoutPriority if b.decided && cursor == DAMAGE => END_COMBAT,
-            Mutation::NoAttackersNoSkip
-                if b.decided && b.cursor == ATTACKERS && cursor == END_COMBAT =>
-            {
-                DAMAGE
-            }
             _ => cursor,
         };
         if to != cursor {

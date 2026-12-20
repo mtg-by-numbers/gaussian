@@ -333,9 +333,12 @@ impl Active {
             let hit = match row.check.scope {
                 Scope::AttackingYou => d == Defending::Player(row.ctl),
                 // CR 508.1h: the seat itself, or a planeswalker it controls.
+                // Engine point (CR 508.1g): wrong, an attack on its planeswalker is free.
                 Scope::AttackingYouOrYours => match d {
                     Defending::Player(s) => s == row.ctl,
-                    Defending::Permanent { seat, walker } => walker && seat == row.ctl,
+                    Defending::Permanent { seat, walker } => {
+                        !gx_state::mutant::on("tax-ignores-walkers") && walker && seat == row.ctl
+                    }
                 },
                 other => matches_creature(other, row.slot, row.attached, row.ctl, u),
             };
@@ -682,7 +685,9 @@ pub(super) fn can_afford_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if no_extra && !taps {
         return Ok(true);
     }
-    let mut need = *base;
+    // Engine point (CR 508.1h): wrong, the offer reads no locked total.
+    let off = gx_state::mutant::on("attack-offer-ignores-the-total");
+    let mut need = if off { Pips::default() } else { *base };
     add_pips(&mut need, extra);
     let mut skip = [0u32; activate::SLOT_WORDS];
     if taps {

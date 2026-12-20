@@ -10,8 +10,9 @@
 //!   the player chosen at declaration). The attack-history trigger's scenario
 //!   (M1Z-12) also kills it: a history count that read the live target would
 //!   count a reselected attacker as not having attacked the watcher's seat.
-//! - `AttackedClearedOnRemoval`: a creature that leaves combat loses the field
-//!   (CR 506.4: removal from combat does not change whom it attacked).
+//!
+//! `AttackedClearedOnRemoval` (CR 508.7a, 506.4) is an engine point now, in
+//! `cr_508_603_points`.
 
 use super::hooks::Hooks;
 use crate::run::Refusal;
@@ -21,7 +22,6 @@ use gx_state::facts::{self, ATTACKED_SEAT};
 group! {
     M1Z11;
     AttackedUsesCurrentTarget,
-    AttackedClearedOnRemoval,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -39,17 +39,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "another-player-attacks-with-two-and-none-attacked-you",
         ],
     ),
-    (
-        M::AttackedClearedOnRemoval,
-        &["508.7a", "508.6", "608.2i"],
-        &["a-creature-that-attacked-you-still-did-after-it-left-combat"],
-    ),
 ];
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::AttackedUsesCurrentTarget, "gx-core::control::combat::declared"),
-    (M::AttackedClearedOnRemoval, "gx-core::control::combat::declared"),
 ];
 
 /// The snapshot and hook plan of one of this group's wrong engines
@@ -78,8 +72,6 @@ impl Hooks for M {
             let want = match (self, row) {
                 (M::AttackedUsesCurrentTarget, Some(c)) if c.target < 4 => u64::from(c.target) + 1,
                 (M::AttackedUsesCurrentTarget, _) => 0,
-                (M::AttackedClearedOnRemoval, None) => 0,
-                _ => held,
             };
             if want != held {
                 r.facts[i] = facts::put(word, ATTACKED_SEAT, want);

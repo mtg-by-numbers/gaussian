@@ -446,6 +446,11 @@ pub fn pend<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source + ?Sized>(
 where
     G::Derived: Buffer,
 {
+    // Engine point (CR 603.2a): wrong, an event while no player could cast a
+    // spell (a step's turn-based actions) triggers nothing.
+    if wrong_in_turn_action(g) {
+        return Ok(());
+    }
     let mut last_source = 0u32;
     for (mi, x) in m.as_slice().iter().enumerate() {
         if x.ctl & group::BATCH_CONT != 0 {
@@ -610,4 +615,26 @@ where
         state_seen::stamp(d, f);
     }
     Ok(n)
+}
+
+/// Whether engine point `triggers-only-at-casting-time` (CR 603.2a) is on and
+/// a turn-based action's frame is on top (a step beginning, the declarations,
+/// combat damage), so no player holds priority. The frames are read only when
+/// the point is on.
+#[inline(always)]
+fn wrong_in_turn_action<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    gx_state::mutant::on("triggers-only-at-casting-time") && in_turn_action(g)
+}
+
+#[cold]
+fn in_turn_action<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    use crate::control::FrameKind as F;
+    let r = g.regions();
+    r.control.depth != 0
+        && crate::control::frame_at(r.frames, r.control.used, r.control.top).is_some_and(|t| {
+            matches!(
+                t.kind,
+                F::Step | F::DeclareAttackers | F::DeclareBlockers | F::CombatDamage
+            )
+        })
 }
