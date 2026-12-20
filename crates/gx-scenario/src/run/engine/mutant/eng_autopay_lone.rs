@@ -2,7 +2,8 @@
 //! `gx-scenario::run::engine::mutant::eng_autopay_lone`: the engine points for
 //! automatic payment's rule 6, the window of one free source it never poses
 //! (CR 601.2g, 605.3a; #6508), and for its rule 3, which takes a life or
-//! sacrificing source only when the rest cannot pay without one (#6520). A variant is a one-line wrong branch in
+//! sacrificing source only when the rest cannot pay without one (#6520), and
+//! pays no life when a sacrifice the payment needs anyway covers it (#6533). A variant is a one-line wrong branch in
 //! `gx-core` behind `gx_state::mutant::on("name")`; `CoreEngine` turns the
 //! `POINTS` name on for each engine call (docs/hld/16-scenarios.md, "Engine
 //! points"). Compiled in a debug build only.
@@ -17,12 +18,21 @@ group! {
     /// pool and the other sources pay the total without one (wrong, CR 605.3a,
     /// 601.2g: the life or the permanent is then the seat's choice).
     AutopayTakesNeedlessSource,
+    /// Automatic payment pays life although the payment gives up a permanent
+    /// in any case and one source that gives up another permanent, for one the
+    /// payment spends nothing else of, pays the total without the life (wrong,
+    /// CR 605.3a, 601.2g: the life is then needless; #6533).
+    LifePaidBesideNeededSacrifice,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::AutopayAsksLoneFreeSource, "autopay-asks-lone-free-source"),
     (M::AutopayTakesNeedlessSource, "autopay-takes-needless-source"),
+    (
+        M::LifePaidBesideNeededSacrifice,
+        "autopay-pays-life-a-needed-sacrifice-covers",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -44,6 +54,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "the-payer-sacrifices-nothing-the-rest-pays-without",
         ],
     ),
+    (
+        M::LifePaidBesideNeededSacrifice,
+        &["605.3a", "601.2g"],
+        &["the-payer-pays-no-life-beside-a-sacrifice-the-payment-needs"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -54,6 +69,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::AutopayTakesNeedlessSource,
+        "gx-core::control::activate::sacrifice",
+    ),
+    (
+        M::LifePaidBesideNeededSacrifice,
         "gx-core::control::activate::sacrifice",
     ),
 ];

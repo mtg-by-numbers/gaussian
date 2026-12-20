@@ -406,7 +406,14 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   window is posed, so the life or the permanent is spent only by the seat's
   choice (CR 605.3a, 601.2g; #6520). The life step's question is one walk with
   the life spent (`sacrifice::rest_pays`), made on the first ready life source;
-  the sacrifice step's is the walk it already makes.
+  the sacrifice step's is the walk it already makes. A source that gives up
+  another permanent (rule 5) is out of that rest, as a loss the payer would
+  pick itself, with one exception for the life step: when even the life cannot
+  pay without some permanent going, the rest also counts one such source whose
+  object the payment spends nothing else of (no source it may still use, or a
+  free one tapped first; `chosen::try_one_covers`). If that pays, the life is
+  needless and the payer takes none (#6533). While the life and the free
+  sources pay, the payer still pays the life rather than give up a permanent.
 - **A tap gives up the source's other abilities.** Tapping a source for one
   of its `{T}` mana abilities spends the others, as a sacrifice spends the
   source. While the pool cannot pay, a source with two or more ready

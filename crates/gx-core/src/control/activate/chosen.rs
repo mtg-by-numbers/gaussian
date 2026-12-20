@@ -341,3 +341,65 @@ fn try_first_chosen_body<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     })?;
     Ok(pick)
 }
+
+/// Whether `rest` (the pool and the sources a walk with every object lost
+/// counts, no life spent) pays `total` with one of this rule's sources added,
+/// given up for an object the payment spends nothing else of: no source the
+/// payment may still use, or a mechanical one made first ([`victim`], not
+/// live). `sacrifice::rest_pays` asks it once a permanent goes in every payment
+/// anyway (#6533). One activation only: a second would trade a permanent for
+/// the life the payer would rather pay (rule 3 takes life before a permanent).
+pub(super) fn try_one_covers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, bar): (u8, Bar),
+    rest: &Supply,
+    total: &crate::cost::WidePips,
+    admit: u128,
+) -> Result<bool, StepError> {
+    let mut covers = false;
+    walk(cx, seat, true, true, |cx, slot, all| {
+        if bar.reserved() == Some(slot) {
+            return Ok(true);
+        }
+        let (prog, mut want) = (cx.env.derive.prog, all);
+        while want != 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            let Some(ab) = ability_of(cx.g, &*cx.d, prog, slot, i) else {
+                break;
+            };
+            let ok = |l: &Leg| l.n == 1 && ab.mana && free(&ab) && pure_ops_admit(&ab, admit) != 0;
+            let Some(l) = the_leg(&ab).filter(ok) else {
+                continue;
+            };
+            // A `{T}` one beside another mana ability: `rest` may count the
+            // other, and the one tap pays only one of them.
+            if life_cost(&ab) != 0
+                || (ab.tap && all.count_ones() > 1)
+                || bar.bars(slot, &ab)
+                || !try_ready(cx, seat, slot, &ab, true)?
+            {
+                continue;
+            }
+            let who = (
+                seat,
+                slot,
+                costs::removes_self(&ab),
+                bar.outer_reserved(),
+                None,
+            );
+            if victim(cx, &l, who, &bar, admit)?.is_none_or(|p| p.live) {
+                continue;
+            }
+            let mut s = *rest;
+            let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+            merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
+            if mana::pays(&s, total, admit) {
+                covers = true;
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    })?;
+    Ok(covers)
+}

@@ -9,7 +9,9 @@
 //! the land and the discard source pay `{2}{B}`, the first window of the path.
 //! Board A paying `{2}{B}`, and the same with a self-sacrificing `{C}` source for
 //! the life source: the land and the discard source pay without it, so the payer
-//! spends neither life nor the permanent (rule 3, #6520).
+//! spends neither life nor the permanent (rule 3, #6520). A life source beside a
+//! source that gives up another permanent the payment needs anyway pays no life
+//! when that source covers the payment without it (#6533).
 //! Every run is armed: zero allocations.
 
 gx_alloc::install!();
@@ -374,4 +376,27 @@ fn the_payer_pays_life_rather_than_sacrifice_another_permanent() {
     assert!(w.tapped(src(seat, 0)), "the land paid");
     let kept = w.g.slots[src(seat, 3) as usize].zone;
     assert_eq!(kept, zone::battlefield(4), "no permanent was sacrificed");
+}
+
+/// The land, the life source, the source that gives up another permanent and
+/// the artifact paying `{3}` (#6533): the land and the life source pay only
+/// two, so a permanent goes in every payment; with the artifact given up, the
+/// land and that source pay the three without the life. The payer pays no
+/// life (CR 605.3a, 601.2g): it gives up the artifact, taps the land, and the
+/// life source stays on the battlefield.
+#[test]
+fn the_payer_pays_no_life_beside_a_sacrifice_the_payment_needs() {
+    let mut w = World::new([0, 0, 0, 0, 0, 0, 0, 3], &[MIRE, PACT, ALTAR, VASE]);
+    let armed = gx_alloc::check::arm();
+    let (d, at) = w.cast_offered().expect("the cast is listed");
+    let seat = d.seat;
+    let next = decision(w.apply(&d, at));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!((next.kind, next.seat), (DecisionKind::Priority, seat), "paid with no window");
+    assert_eq!(w.g.seats[usize::from(seat)].life, 20, "no life was paid");
+    assert!(w.tapped(src(seat, 0)), "the land paid");
+    let pact = w.g.slots[src(seat, 1) as usize].zone;
+    assert_eq!(pact, zone::battlefield(4), "the life source is kept");
+    let vase = w.g.slots[src(seat, 3) as usize].zone;
+    assert_ne!(vase, zone::battlefield(4), "the artifact was given up");
 }
