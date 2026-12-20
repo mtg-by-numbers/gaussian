@@ -130,7 +130,7 @@ pub struct Finding {
     /// The action's class and its face or ability and mode (the slot left out).
     pub what: (u8, u8, u8),
     /// The engine's error text, for `ERROR`; the forbidden step, for `ILLEGAL`; the decision's
-    /// kind and topic, for `ONEOPT` (always `Choose/Mana`).
+    /// kind and topic, for `ONEOPT` (`Choose/Mana`, then `first` when no mana question came before it on the path, else `later`).
     pub error: String,
 }
 
@@ -245,13 +245,13 @@ pub fn check(
             };
             let mut left = budget;
             let path = &mut vec![i as u16];
-            for (k, t) in search_ones(&auto.0, &mut auto_work, &auto.1, path, &mut left).1 {
+            for (k, t, first) in search_ones(&auto.0, &mut auto_work, &auto.1, path, &mut left).1 {
                 if t == Topic::Mana {
                     out.push(Finding {
                         kind: "ONEOPT",
                         card,
                         what,
-                        error: format!("{k:?}/{t:?}"),
+                        error: format!("{k:?}/{t:?} {}", if first { "first" } else { "later" }),
                     });
                 } else {
                     *b.context.entry(format!("{k:?}/{t:?}")).or_default() += 1;
@@ -539,7 +539,7 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
         ctx.join(" ")
     );
     println!(
-        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} activations={} over_limit={} findings={} fail={} error={} under={} illegal={} oneopt={}",
+        "offers --boards: boards={} skipped={} listed={} over_limit={} unlisted={} activations={} over_limit={} findings={} fail={} error={} under={} illegal={} oneopt={} oneopt_first={}",
         b.played,
         b.skipped,
         b.listed,
@@ -552,6 +552,10 @@ pub fn print(pool: &Pool, c: &Corpus, b: &Boards, min: Option<u32>) {
         n("ERROR"),
         n("UNDER"),
         n("ILLEGAL"),
-        n("ONEOPT")
+        n("ONEOPT"),
+        b.found
+            .iter()
+            .filter(|(_, f)| f.kind == "ONEOPT" && f.error.ends_with("first"))
+            .count()
     );
 }

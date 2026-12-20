@@ -157,14 +157,17 @@ pub fn search<A: Arena>(
     search_from(live, live, work, d0, path, left)
 }
 
-/// A decision's kind and topic: what a one-option question was about.
-pub type One = (DecisionKind, Topic);
+/// A decision's kind and topic, and whether it was the path's first mana question (no `Mana`
+/// decision before it): what a one-option question was about.
+pub type One = (DecisionKind, Topic, bool);
 
 /// The decisions along the path being walked that pose one option (`open`), and those along
 /// the first path that completed (`first`).
 #[derive(Default)]
 struct Ones {
     open: Vec<One>,
+    /// The topic of each decision above the one being walked.
+    topics: Vec<Topic>,
     first: Option<Vec<One>>,
 }
 
@@ -183,7 +186,7 @@ pub fn search_ones<A: Arena>(
     let mut ones = Ones::default();
     let v = walk((live, live, work), d0, (path, &mut codes, &mut ones), left);
     let mut found = ones.first.unwrap_or_default();
-    found.sort_by_key(|&(k, t)| (k as u8, t as u8));
+    found.sort_by_key(|&(k, t, f)| (k as u8, t as u8, f));
     found.dedup();
     (v, found)
 }
@@ -265,12 +268,15 @@ fn walk<A: Arena>(
         path.push(i);
         codes.push(listed[usize::from(i)]);
         if one {
-            ones.open.push((d.kind, d.topic));
+            let first = !ones.topics.contains(&Topic::Mana);
+            ones.open.push((d.kind, d.topic, first));
         }
+        ones.topics.push(d.topic);
         let v = walk((base, start, work), d0, (path, codes, ones), left);
         if v == Verdict::Completed && ones.first.is_none() {
             ones.first = Some(ones.open.clone());
         }
+        ones.topics.pop();
         if one {
             ones.open.pop();
         }
@@ -524,6 +530,7 @@ pub fn run_hand_under(budget: u32, which: &str, r: &mut Report) {
         "filter" => hand::Hand::filter(),
         "sac" => hand::Hand::sac(),
         "act" => hand::Hand::act(),
+        "wright" => hand::Hand::wright(false),
         "tap" => hand::Hand::under(),
         w => hand::Hand::real(w).expect("the card-data release and a known position"),
     };

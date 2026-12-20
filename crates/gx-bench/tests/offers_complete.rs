@@ -546,7 +546,7 @@ fn a_question_posed_with_one_option_is_reported_with_its_kind() {
         let prio = at(DecisionKind::Priority, Topic::Plain, 0);
         let (v, ones) = offers::search_ones(&live, &mut work, &prio, &mut vec![0], &mut left);
         assert_eq!(v, Verdict::Completed);
-        assert_eq!(ones, vec![(DecisionKind::Choose, then)], "the first question has two options");
+        assert_eq!(ones, vec![(DecisionKind::Choose, then, false)], "the first question has two options, so it is no first window");
     }
 }
 
@@ -567,5 +567,5 @@ fn board_d_under_automatic_payment_poses_a_one_option_mana_question_until_6454()
         assert_eq!(v, Verdict::Completed, "autopay {autopay}");
         ones
     };
-    assert_eq!(ones(true), vec![(DecisionKind::Choose, Topic::Mana)]);
+    assert_eq!(ones(true), vec![(DecisionKind::Choose, Topic::Mana, true)]);
 }
