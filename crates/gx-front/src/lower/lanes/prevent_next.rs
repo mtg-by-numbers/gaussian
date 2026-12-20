@@ -26,7 +26,7 @@
 
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::{Refusal, args, filter, kind};
+use crate::lower::{Refusal, args, filter, kind, shape};
 use gx_ir::effect::{Effect, Recipient};
 use gx_ir::filter::{Filter, ObjSet, PlayerRef, PlayerSet, Zone};
 use gx_ir::shield::RedirectTo;
@@ -97,6 +97,11 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     let damage = event.get("Damage")?;
     if !plain_damage(damage) || (dest.is_none() && !prevents_all_only(field(a, "body"))) {
         return None;
+    }
+    // CR 615.5: an instruction that reads what the shield prevented has no
+    // register in the shield row; a result id under `0x8000_0000` is one read.
+    if live_result(field(a, "body")) {
+        return Some(Err(shape("prevention result")));
     }
     let to = if each {
         each_recipient(field(damage, "recipients"))?
@@ -201,6 +206,14 @@ fn plain_damage(d: &Value) -> bool {
         && field(d, "source_kind").str() == Some("Any")
         && kind(field(d, "sources")) == Some("Any")
         && field(d, "subject").str() == Some("Recipient")
+}
+
+/// Whether the body's one instruction has a result some instruction reads.
+fn live_result(body: &Value) -> bool {
+    let Some([one]) = field(body, "instructions").arr() else {
+        return false;
+    };
+    field(args(one), "result").uint().is_some_and(|r| r < 0x8000_0000)
 }
 
 /// Whether the replacement's body is exactly one `ModifyEvent` `PreventDamage`

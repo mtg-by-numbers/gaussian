@@ -75,6 +75,17 @@ pub(super) fn dies_exile_instead(zone: &Value, x: &Value) -> Option<Repl> {
         {
             return None;
         }
+        // CR 603.12: "when you do" is the move just made, and the trigger
+        // targets nothing (its row has no target slot).
+        let ann = field(args(op), "announcement");
+        let untargeted = field(ann, "modes").is_null()
+            && field(ann, "targets").arr().is_some_and(<[_]>::is_empty);
+        if field(args(op), "performed").int() != field(args(dest), "result").int()
+            || field(args(dest), "result").is_null()
+            || !untargeted
+        {
+            return None;
+        }
         let [inner] = args(op).get("body")?.get("instructions")?.arr()? else {
             return None;
         };

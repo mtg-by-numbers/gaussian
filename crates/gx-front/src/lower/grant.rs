@@ -38,6 +38,8 @@ fn unwrap_presentation(mut a: &Value) -> (&Value, bool) {
         let Some(next) = args(a).get("ability") else {
             break;
         };
+        // The ability word is judged here: it carries no rule (CR 207.2c).
+        let _ = args(a).get("label");
         a = next;
         wrapped = true;
     }

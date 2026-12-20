@@ -176,7 +176,79 @@ fn walk(v: &Value) -> Option<Value> {
 }
 
 fn ability(a: &Value) -> Answer<Ability> {
-    Some(lower_ability(&walk(a)?))
+    let copy = walk(a)?;
+    let since = crate::fields::mark();
+    let lowered = lower_ability(&copy);
+    if lowered.is_ok() {
+        credit(since, a, &copy);
+    }
+    Some(lowered)
+}
+
+/// The value of member `k` of `v`, found without a read (`Value::get` credits).
+fn raw<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    v.obj()?.iter().find(|(n, _)| n == k).map(|(_, x)| x)
+}
+
+/// Each choice [`rewrite`] takes under `v`, in order: its instructions and where
+/// the choice and its trailing instructions sit.
+fn sites<'a>(v: &'a Value, out: &mut Vec<(&'a [Value], usize, usize)>) {
+    match v {
+        Value::Obj(m) => {
+            for (k, x) in m {
+                match (k.as_str(), x.arr()) {
+                    ("instructions", Some(ins)) => {
+                        let mut i = 0;
+                        while i < ins.len() {
+                            if let Some((used, _)) = matched(ins, i) {
+                                out.push((ins, i, used));
+                                i += used;
+                            } else {
+                                sites(&ins[i], out);
+                                i += 1;
+                            }
+                        }
+                    }
+                    _ => sites(x, out),
+                }
+            }
+        }
+        Value::Arr(xs) => xs.iter().for_each(|x| sites(x, out)),
+        _ => {}
+    }
+}
+
+/// The arms of each `GxChooseCardType` under the copy `v`, in order.
+fn arms<'a>(v: &'a Value, out: &mut Vec<&'a [Value]>) {
+    let op = raw(v, "args").and_then(|a| raw(a, "operation"));
+    if let Some(op) = op.filter(|o| raw(o, "kind").and_then(Value::str) == Some(OP)) {
+        out.push(raw(op, "args").and_then(Value::arr).unwrap_or(&[]));
+        return;
+    }
+    match v {
+        Value::Obj(m) => m.iter().for_each(|(_, x)| arms(x, out)),
+        Value::Arr(xs) => xs.iter().for_each(|x| arms(x, out)),
+        _ => {}
+    }
+}
+
+/// #3536: what lowering an arm read is the original trailing instructions',
+/// each arm being them with the chosen type named (CR 608.2d); with a choice
+/// nested in another's trailing instructions nothing is credited.
+fn credit(since: crate::fields::Mark, a: &Value, copy: &Value) {
+    let (mut found, mut made) = (Vec::new(), Vec::new());
+    sites(a, &mut found);
+    arms(copy, &mut made);
+    if found.len() != made.len() {
+        return;
+    }
+    for ((ins, i, used), each) in found.into_iter().zip(made) {
+        for arm in each.iter().filter_map(Value::arr) {
+            for (o, c) in ins[i + 1..i + used].iter().zip(arm) {
+                crate::fields::read_rewritten(since, o, c);
+            }
+        }
+    }
 }
 
 fn effect(k: &str, a: &Value) -> Answer<Effect> {

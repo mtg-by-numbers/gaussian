@@ -82,6 +82,8 @@ pub(super) struct Pair<'a> {
     /// `ChooseObjects` carried `CanMoveTo` for the battlefield destination
     /// (CR 608.2d, 304.4, 307.4): restrict the pick filter to permanent cards.
     can_move_battlefield: bool,
+    /// The move's destination.
+    dest: &'a Value,
 }
 
 /// What the pair's `Move` names.
@@ -289,6 +291,7 @@ pub(super) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             cards: true,
             to,
             can_move_battlefield,
+            dest,
         });
     }
     if players_cards(objects)
@@ -307,6 +310,7 @@ pub(super) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             cards: true,
             to,
             can_move_battlefield,
+            dest,
         });
     }
     if !(you && one) {
@@ -342,6 +346,7 @@ pub(super) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
         cards: false,
         to,
         can_move_battlefield,
+        dest,
     })
 }
 
@@ -531,7 +536,15 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
 /// (CR 608.2d, 400.3): `Effect::ChooseCards`. The set must be the chooser's
 /// own zone; anything else refuses by shape.
 fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
+    let since = crate::fields::mark();
     let player = player_ref(p.player)?;
+    // CR 110.2a: an arrival's controller matched equal to the chooser is the
+    // chooser, so what lowering the chooser read is that player, read (#3536).
+    if let Some(ctl) = field(field(p.dest, "Battlefield"), "controller").get("Player")
+        && ctl == p.player
+    {
+        crate::fields::read_rewritten(since, ctl, p.player);
+    }
     let mut set = if kind(p.objects) == Some("Union") {
         // "From your hand or graveyard": each zone's set, in order.
         let mut arms = Vec::new();
