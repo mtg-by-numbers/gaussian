@@ -7,6 +7,10 @@
 //! `routine::word` gathers on it: lowered to one `UpTo(base, 0)` place, a `TargetCount` and
 //! `ObjSet::RunWord` for each `Targets(0)`. Any other shape keeps the eight-place spread.
 //!
+//! The effects on the word: destroy, tap, untap, skip the next untap, counters, a move to
+//! another zone and a continuous effect (#4344, `on_word`). Beside them a body may exile the
+//! spell itself or make a continuous effect on other objects (`beside`).
+//!
 //! The same lowering takes a spell's lone "up to X target" or "any number of target"
 //! object word (#4344); an activated ability's keeps the spread until its pick loop
 //! reads an open run. The count's flags say how many picks the run holds:
@@ -22,8 +26,8 @@ use crate::lower::lanes::Answer;
 use crate::lower::lanes::m1_t4::{self, MARK, body_mut, field_mut, inner, mark, node};
 use crate::lower::total_word::{Var, variable};
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Body, Effect, TargetCount};
-use gx_ir::filter::ObjSet;
+use gx_ir::effect::{Body, Destination, Effect, Recipient, TargetCount};
+use gx_ir::filter::{ObjRef, ObjSet};
 
 /// The key that marks the union standing for the run word's picks.
 pub(in crate::lower) const RUN: &str = "x_run_word";
@@ -61,24 +65,39 @@ fn rewrite(v: &mut Value) {
     }
 }
 
-/// Whether `b` is only effects `routine::word` gathers on the run word (a
-/// top-level effect on the set); any other body keeps the old spread.
+/// Whether `e` acts on the run word with a set op `routine::word` gathers: one batch
+/// over the picks (CR 608.2f). A move (CR 400.6) and a continuous effect (CR 611.2c:
+/// it affects the objects it names as it resolves) are each one act per pick. A
+/// shuffle into libraries keeps the spread: the compile step shuffles a word's set
+/// once only when every pick is the controller's own card (CR 701.24a).
+fn on_word(e: &Effect) -> bool {
+    match e {
+        Effect::Destroy(s)
+        | Effect::DestroyNoRegen(s)
+        | Effect::Tap(s)
+        | Effect::Untap(s)
+        | Effect::SkipNextUntap(s)
+        | Effect::AddCounters { on: s, .. } => *s == ObjSet::RunWord,
+        Effect::Move(s, d) => *s == ObjSet::RunWord && *d != Destination::LibraryShuffled,
+        Effect::Continuous(c) => c.on == Recipient::Objects(ObjSet::RunWord),
+        _ => false,
+    }
+}
+
+/// Whether `e` may stand beside the word's effects: it names no run word and is the
+/// spell exiling itself (CR 608.2n) or a continuous effect on other objects.
+fn beside(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::Move(ObjSet::One(ObjRef::Source), Destination::Exile) | Effect::Continuous(_)
+    ) && !format!("{e:?}").contains("RunWord")
+}
+
+/// Whether `b` acts on the run word and holds only effects `routine::word` gathers on
+/// it (a top-level effect on the set) or effects beside them; any other body keeps
+/// the old spread.
 fn supported(b: &Body) -> bool {
-    !b.effects.is_empty()
-        && b.effects.iter().all(|e| {
-            matches!(
-                e,
-                Effect::Destroy(ObjSet::RunWord)
-                    | Effect::DestroyNoRegen(ObjSet::RunWord)
-                    | Effect::Tap(ObjSet::RunWord)
-                    | Effect::Untap(ObjSet::RunWord)
-                    | Effect::SkipNextUntap(ObjSet::RunWord)
-                    | Effect::AddCounters {
-                        on: ObjSet::RunWord,
-                        ..
-                    }
-            )
-        })
+    b.effects.iter().any(on_word) && b.effects.iter().all(|e| on_word(e) || beside(e))
 }
 
 /// The ability `a` lowered with its variable word as one place and a run word,

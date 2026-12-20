@@ -29,7 +29,13 @@ fn picks<G: EmitStore + ?Sized>(g: &mut G, me: u32, start: usize) -> [u64; 4096 
     let Some((first, n)) = r.slots.get(si).and_then(|s| stack_word::run(s.targets_at)) else {
         return members;
     };
-    let end = n;
+    // Engine point (CR 601.2c, 608.2b): the set is read as eight registers wide, so picks
+    // past the eighth are left out.
+    let end = if gx_state::mutant::on("run-word-reads-eight-picks") {
+        n.min(start + 8)
+    } else {
+        n
+    };
     let mut found = [0u32; stack_word::MAX_RUN];
     for (dst, e) in found.iter_mut().zip(start..end) {
         *dst = r.targets.get(first + e).map_or(0, |o| o.to_u32());
