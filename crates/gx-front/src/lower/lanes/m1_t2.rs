@@ -175,7 +175,7 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
     // The limit takes the condition's one place (`Limits::cond`): a card with
     // both keeps its refusal.
     let cond = match (cond, super::act_cond_more::max_per_turn(field(l, "modifiers"))?) {
-        (None, Some(n)) => Some(ActCond::MaxPerTurn(n)),
+        (None, Some(m)) => Some(m),
         (c, None) => c,
         (Some(_), Some(_)) => return Err(shape("activation limits")),
     };
@@ -196,6 +196,8 @@ fn limits_node(l: Option<&Value>, allow_reduce: bool) -> Result<Limits, Refusal>
                     | ActCond::YardAndBoard { .. }
                     | ActCond::AllOf(_)
                     | ActCond::Not(_)
+                    | ActCond::ExileOwned(_)
+                    | ActCond::MaxPerTurnCount(_)
             )
         ))
     {
@@ -304,13 +306,10 @@ pub(super) fn is_your_upkeep(a: &Value) -> bool {
 /// object (`AttachedTo`) or a leaf the leg cannot test refuses.
 fn source_matches(a: &Value) -> Result<ActCond, Refusal> {
     let me = field(a, "object");
-    // "Activate only if enchanted creature is untapped" (CR 602.5b, 303.4): the
-    // object the source is attached to, tested only for being untapped.
+    // "Activate only if enchanted creature is untapped (and white)" (CR
+    // 602.5b, 303.4): the object the source is attached to.
     if kind(me) == Some("AttachedTo") && kind(args(me)) == Some("Source") {
-        return match filter(field(a, "filter"))? {
-            Filter::Not(t) if *t == Filter::Tapped => Ok(ActCond::HostUntapped),
-            _ => Err(shape("activation limits")),
-        };
+        return super::act_cond_more::host(filter(field(a, "filter"))?);
     }
     if kind(me) != Some("Source") || me.get("args").is_some_and(|x| !x.is_null()) {
         return Err(shape("activation limits"));
@@ -645,7 +644,7 @@ fn refused() -> Refusal {
 /// Battlefield})` amount, which must name the ability controller at its top
 /// level (the engine leg counts the activator's permanents, so the leaf is
 /// the leg's).
-fn counted_amount(amount: &Value) -> Result<Filter, Refusal> {
+pub(super) fn counted_amount(amount: &Value) -> Result<Filter, Refusal> {
     if kind(amount) != Some("CountObjects") {
         return Err(refused());
     }

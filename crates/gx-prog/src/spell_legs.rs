@@ -145,6 +145,19 @@ pub const CARDS_FEWER: u16 = 0x0400;
 /// With `leg::LIFE_ABOVE_START`: the life total itself must be at least
 /// `n & 0x3FFF`, not its rise over the starting total (CR 602.5b, 119.1).
 pub const LIFE_ABSOLUTE: u16 = 0x4000;
+/// With `leg::CARDS_IN`: the cards counted are those in exile the activator
+/// owns, face up or face down (CR 406.1, 108.3), not a zone of their own.
+/// `leg::MAX_SPEED`'s bit, which a card count never reads.
+pub const IN_EXILE: u16 = 0x0100;
+/// With `leg::SOURCE_MATCHES`: the permanent the source is attached to, not
+/// the source, must pass the filter (CR 301.5, 303.4), whoever controls it;
+/// a source attached to nothing never holds.
+pub const HOST_MATCHES: u16 = 0x0004;
+/// The `n` of a [`MAX_PER_TURN`] leg whose most uses each turn is the number
+/// of the activator's phased-in permanents passing the filter as the ability
+/// is begun (CR 602.5, 602.5b), not `n`. At most [`MAX_PER_TURN_N`] uses are
+/// recorded, so that is the most it allows.
+pub const MAX_PER_COUNT: u16 = 0x8000;
 /// Pays `n` energy as a cost: removes that many energy counters from the
 /// activator, a payment that cannot be made in full is never offered (CR 107.14,
 /// 118.3, 602.2b).
@@ -254,6 +267,11 @@ pub const REQUIRES_OPPONENT: u8 = 64;
 /// counters (CR 122.1f). The bit is `REQUIRES_CONTROL`'s max-speed mode, which
 /// no opponent leg carries; the filter is unused.
 pub const OPP_POISON: u16 = 0x0100;
+/// With [`REQUIRES_OPPONENT`]: the opponent controls more phased-in permanents
+/// passing the filter than the activator does (CR 602.5b, 109.5: "an opponent
+/// controls more lands than you"). The bit is `REQUIRES_CONTROL`'s life mode,
+/// which no opponent leg carries; the rest of `n` is unused.
+pub const OPP_MORE: u16 = 0x8000;
 
 /// Whether `k` is an additional-cost leg that pays the X announced with the
 /// spell, though no `{X}` of its mana cost shows it (CR 107.3a): life, cards,

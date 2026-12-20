@@ -93,5 +93,9 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | "Only if you control no creatures" and "only if you have one or fewer cards in hand" (real cards): a negated count (`ActCond::Not`, `spell_legs::FEWER` / `CARDS_FEWER`; engine point `act-fewer-reads-at-least`) | 602.5 |
 | "Only if you have 111 or more life" (real card): the life total, not its rise (`ActCond::LifeAtLeast`, `spell_legs::LIFE_ABSOLUTE`; engine point `act-life-reads-rise`) | 602.5, 119.1 |
 | "Only during your turn and only if ..." (real cards): both legs must hold (`ActCond::AllOf`, one leg each; engine points `act-history-ignored`, `act-opponent-reads-activator`); an exhaust ability keeps "only during your turn" (engine point `act-your-turn-ignored`) | 602.5 |
+| A condition on owning an exiled card (real card): an opponent's exiled card does not count, the activator's own does (`ActCond::ExileOwned`, `spell_legs::IN_EXILE` on `CARDS_IN`; engine point `act-exile-reads-every-owner`) | 602.5, 406.1 |
+| A condition that some opponent has more lands than the activator (real card): a tie is not more (`ActCond::Opponent` of `Cond::OpponentHasMore`, `spell_legs::OPP_MORE`; engine point `act-opponent-more-takes-equal`) | 602.5 |
+| An Aura's ability usable once each turn while its host is white and untapped (real card): not on a green host; on a white one it taps the host, and after the host is untapped it stays spent for the turn (`ActCond::HostMatches` beside `HostUntapped`, `spell_legs::HOST_MATCHES`; engine point `act-host-filter-unread`) | 602.5, 303.4 |
+| A per-turn maximum equal to the activator's snow Swamps (real card): with one snow Swamp and one other Swamp, one use a turn (`ActCond::MaxPerTurnCount`, `spell_legs::MAX_PER_COUNT` on `MAX_PER_TURN`, at most eight uses kept; engine point `act-max-count-unread`) | 602.5, 602.5b |
 
 </details>

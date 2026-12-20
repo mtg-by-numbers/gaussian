@@ -20,6 +20,7 @@ files! {
     activate_only_if = "activate_only_if.rs",
     activate_only_if_attacked = "activate_only_if_attacked.rs",
     activate_only_if_more = "activate_only_if_more.rs",
+    activate_only_if_rest = "activate_only_if_rest.rs",
     activate_reduce = "activate_reduce.rs",
     activate_reduce_if = "activate_reduce_if.rs",
     activate_reduce_lowered = "activate_reduce_lowered.rs",

@@ -21,6 +21,7 @@ files! {
     activate_only_if_any = "activate_only_if_any.rs",
     activate_only_if_attacked = "activate_only_if_attacked.rs",
     activate_only_if_more = "activate_only_if_more.rs",
+    activate_only_if_rest = "activate_only_if_rest.rs",
     activate_reduce = "activate_reduce.rs",
     additional_cost_parts = "additional_cost_parts.rs",
     adventure = "adventure.rs",

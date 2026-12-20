@@ -290,11 +290,10 @@ fn a_source_condition_lowers_to_its_filter() {
 /// keeps the refusal by name.
 #[test]
 fn a_source_condition_over_another_object_or_an_untested_leaf_refuses() {
-    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
     let attached = r#"{"kind":"AttachedTo","args":{"kind":"Source"}}"#;
     let tapped = r#"{"kind":"Tapped"}"#;
     for c in [
-        matches_cond(attached, creature),
+        matches_cond(attached, tapped),
         matches_cond(r#"{"kind":"Source"}"#, tapped),
         matches_cond(
             r#"{"kind":"Source"}"#,
@@ -639,7 +638,7 @@ fn an_untapped_host_condition_lowers_and_another_test_on_it_refuses() {
     let untapped = host(r#"{"kind":"Not","args":{"kind":"Tapped"}}"#);
     assert_eq!(limits(&untapped).cond, Some(ActCond::HostUntapped));
     assert!(lower(&host(r#"{"kind":"Tapped"}"#)).is_err());
-    assert!(lower(&host(r#"{"kind":"CardType","args":"Creature"}"#)).is_err());
+    assert!(lower(&host(r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#)).is_err());
 }
 
 /// "Tap enchanted creature" as a cost is `TapHost`.

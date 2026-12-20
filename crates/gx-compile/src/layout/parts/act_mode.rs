@@ -16,14 +16,18 @@
 //! the activator's permanents and graveyard cards together
 //! (`spell_legs::YARD_AND_BOARD`, CR 404.1), of "fewer than" a permanent or
 //! card count (`spell_legs::FEWER`, `CARDS_FEWER`) and of a life total
-//! (`spell_legs::LIFE_ABSOLUTE`, CR 119.1).
+//! (`spell_legs::LIFE_ABSOLUTE`, CR 119.1); and of the cards in exile the
+//! activator owns (`spell_legs::IN_EXILE`, CR 406.1), a test of the source's
+//! host (`spell_legs::HOST_MATCHES`, CR 303.4) and a per-turn maximum that is
+//! a count (`spell_legs::MAX_PER_COUNT`, CR 602.5). An opponent leg may ask
+//! for more permanents than the activator's (`spell_legs::OPP_MORE`).
 
 use super::Refusal;
 use gx_ir::ability::ActCond;
 use gx_ir::arith::DistinctProp;
 use gx_ir::effect::Counter;
 use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation, Zone};
-use gx_ir::flow::Cond;
+use gx_ir::flow::{Cond, Measure};
 use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::{self, leg, tally};
 use gx_prog::spell_legs;
@@ -117,6 +121,18 @@ pub(super) fn opponent(c: &Cond, st: &crate::filter::Subtypes) -> Result<spell::
                 st,
             )?,
             _ => return Err(refuse()),
+        },
+        // CR 602.5b, 109.5: more permanents passing the filter than the
+        // activator, each side counted as the count leg counts.
+        Cond::OpponentHasMore(Measure::Count(f)) => spell::Leg {
+            n: spell_legs::OPP_MORE,
+            ..super::act_cond(
+                &ActCond::Controls {
+                    n: 1,
+                    filter: f.clone(),
+                },
+                st,
+            )?
         },
         _ => return Err(refuse()),
     };
@@ -223,6 +239,30 @@ pub(super) fn more(c: &ActCond, st: &crate::filter::Subtypes) -> Result<spell::L
             let l = super::act_cond(inner, st)?;
             return Ok(spell::Leg { n: l.n | bit, ..l });
         }
+        // CR 406.1, 108.3: the exiled cards the activator owns.
+        ActCond::ExileOwned(n @ 1..) => (
+            leg::REQUIRES_CONTROL,
+            leg::CARDS_IN | spell_legs::IN_EXILE | u16::from(*n),
+            gx_prog::filter::Filter::ANY,
+        ),
+        // CR 301.5, 303.4: the permanent the source is attached to.
+        ActCond::HostMatches(f) => (
+            leg::REQUIRES_CONTROL,
+            leg::SOURCE_MATCHES | spell_legs::HOST_MATCHES,
+            compile(f)?,
+        ),
+        // CR 602.5: the most uses this turn is a count of the activator's
+        // permanents, filled as the count leg fills them.
+        ActCond::MaxPerTurnCount(f) => (
+            spell_legs::MAX_PER_TURN,
+            spell_legs::MAX_PER_COUNT,
+            crate::filter::compile_with(
+                f,
+                crate::filter::Site::Other,
+                st,
+                crate::filter::fills::ACTIVATION,
+            )?,
+        ),
         _ => return Err("compile:activation mode".into()),
     };
     Ok(spell::Leg { kind, n, filter })

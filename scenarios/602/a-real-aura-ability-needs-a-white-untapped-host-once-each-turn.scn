@@ -1,0 +1,50 @@
+# "Activate only if enchanted creature is white and untapped and only once
+# each turn" (CR 602.5, 303.4, 105.2): a real Aura (Oracle id
+# 7f425406-2746-45a1-86bf-f9645015ffc2) has a second ability that taps its
+# host to untap a target land. On a green host it is not offered; on a white
+# untapped host it is, and untaps the land. Once the host is untapped again
+# by the Aura's first ability, the second is still not offered that turn.
+scenario a-real-aura-ability-needs-a-white-untapped-host-once-each-turn
+cites 602.5
+source cr-rule 602.5
+seats 2
+format duel
+tag activate restriction oracle attach
+def "Stand-in Mantle" oracle 7f425406-2746-45a1-86bf-f9645015ffc2
+def "Stand-in Lion" oracle 60ba93eb-39e6-4af2-9c66-cd38f72daff2
+def "Stand-in Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Lion" as @white
+card p1 battlefield "Stand-in Bears" as @green
+card p1 battlefield "Stand-in Plains" as @land tapped
+card p1 battlefield "Stand-in Mantle" attached @white as @onwhite
+card p1 battlefield "Stand-in Mantle" attached @green as @ongreen
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @onwhite 1
+not-offered activate @ongreen 1
+
+[actions]
+p1 activate @onwhite ability 1 target @land
+p1 pass
+p2 pass
+
+[expect]
+tapped @white
+untapped @land
+not-offered activate @onwhite 1
+
+[actions]
+p1 activate @onwhite ability 0
+p1 pass
+p2 pass
+
+[expect]
+untapped @white
+not-offered activate @onwhite 1

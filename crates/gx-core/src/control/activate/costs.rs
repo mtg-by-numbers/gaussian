@@ -244,7 +244,7 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
             leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
-                if loyalty::limit_spent(cx, slot, (ab, l, at)) =>
+                if loyalty::limit_spent(cx, (seat, slot), (ab, l, at)) =>
             {
                 return false;
             }
