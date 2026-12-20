@@ -368,6 +368,8 @@ fn exile_objs(
                 _ => Err(refused()),
             })
             .collect(),
+        // CR 601.2c: a run word's picks are exiled only as a gathered set (`word`).
+        (ObjSet::RunWord, Destination::Exile) => Err("compile:one object as a set".into()),
         _ => Err(refused()),
     }
 }

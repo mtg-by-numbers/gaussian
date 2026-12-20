@@ -512,7 +512,7 @@ impl Exec<'_> {
         };
         let n = g.regions().n;
         let destroy = cause == Cause::Destroy;
-        let mut si = 0;
+        let (mut si, mut k) = (0, 0u8);
         while let Some(o) = if by_library {
             Self::library_member(g, reg, &mut si)
         } else {
@@ -542,7 +542,7 @@ impl Exec<'_> {
             }
             // CR 702.26b: a phased-out permanent is treated as though it does
             // not exist and cannot be affected, whatever the cause.
-            if zn == zone::battlefield(n) && st & status::PHASED_OUT != 0 {
+            if (zn == zone::battlefield(n) && st & status::PHASED_OUT != 0) || past_eight(&mut k) {
                 continue;
             }
             let to = zone_of(zop as u8, owner as usize, n).ok_or(bad)?;
@@ -723,4 +723,11 @@ impl Exec<'_> {
             _ => None,
         }
     }
+}
+
+/// Counts one member a `MOVE_SET` stages. Engine point (CR 601.2c, 608.2c): past the eighth,
+/// the batch stages no more, as if the cards moved were eight registers wide.
+fn past_eight(k: &mut u8) -> bool {
+    *k = k.saturating_add(1);
+    *k > 8 && gx_state::mutant::on("move-set-stages-eight")
 }

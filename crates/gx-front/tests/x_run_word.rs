@@ -18,9 +18,11 @@ const WORD: &str = r#"{"chooser":null,"constraints":[],"count":{"Exactly":{"kind
     "players":null,"slot":0}"#;
 const TAP_WORD: &str = r#"{"args":{"operation":{"args":{"objects":{"args":0,"kind":"Targets"},
     "tapped":true},"kind":"SetTapped"},"result":4294967295},"kind":"Effect"}"#;
-const GAIN: &str = r#"{"args":{"operation":{"args":{"amount":{"args":3,"kind":"Constant"},
-    "players":{"args":{"kind":"AbilityController"},"kind":"One"}},"kind":"GainLife"},
-    "result":4294967294},"kind":"Effect"}"#;
+/// "Deals 4 damage to each of them": an act on the word the compile step does not gather
+/// over a run word.
+const DAMAGE_WORD: &str = r#"{"args":{"operation":{"args":{"additional":[],"amount":{"args":4,
+    "kind":"Constant"},"preventable":true,"recipients":{"args":0,"kind":"Targets"},"rider":null,
+    "source":{"kind":"Source"}},"kind":"DealDamage"},"result":4294967294},"kind":"Effect"}"#;
 
 fn lowered(instructions: &[&str]) -> Body {
     lowered_word(WORD, instructions)
@@ -73,7 +75,7 @@ fn up_to_x_and_any_number_words_alone_are_open_run_words() {
 #[test]
 fn an_any_number_word_with_another_effect_keeps_the_spread() {
     let any = WORD.replace(r#"{"Exactly":{"kind":"AnnouncedX"}}"#, r#""AnyNumber""#);
-    let b = lowered_word(&any, &[TAP_WORD, GAIN]);
+    let b = lowered_word(&any, &[TAP_WORD, DAMAGE_WORD]);
     assert_eq!(b.targets.len(), 8, "{:?}", b.targets);
     assert!(b.counts.is_empty());
 }
@@ -82,7 +84,7 @@ fn an_any_number_word_with_another_effect_keeps_the_spread() {
 /// word yet: the word keeps its places up to the room the spread leaves (eight).
 #[test]
 fn a_body_with_another_effect_keeps_the_spread() {
-    let b = lowered(&[TAP_WORD, GAIN]);
+    let b = lowered(&[TAP_WORD, DAMAGE_WORD]);
     assert_eq!(b.targets.len(), 8, "{:?}", b.targets);
     assert!(!format!("{:?}", b.effects).contains("RunWord"));
 }
@@ -125,7 +127,7 @@ fn an_activated_x_target_word_alone_is_one_place_and_a_run_word() {
 /// An activated ability with another effect beside the word keeps the spread.
 #[test]
 fn an_activated_body_with_another_effect_keeps_the_spread() {
-    let b = activated(&[UNTAP_WORD, GAIN]);
+    let b = activated(&[UNTAP_WORD, DAMAGE_WORD]);
     assert_eq!(b.targets.len(), 8, "{:?}", b.targets);
     assert!(!format!("{:?}", b.effects).contains("RunWord"));
 }

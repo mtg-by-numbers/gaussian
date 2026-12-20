@@ -385,6 +385,12 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Option<Res
     if matches!(arm, Effect::DamageFrom { .. }) && crate::toggle::on("damage-word-first-only") {
         return Some(super::line(&arm, c, t));
     }
+    // Scoped wrong compile (CR 702.26a): only the first target phases out.
+    if matches!(&arm, Effect::KeywordAct(a) if matches!(**a, gx_ir::effect::KeywordAct::PhaseOut(_)))
+        && crate::toggle::on("phase-out-one-by-one")
+    {
+        return Some(super::line(&arm, c, t));
+    }
     // Scoped wrong compile (CR 701.15b, 611.2c): only the first target is affected.
     if matches!(arm, Effect::Continuous(_)) && crate::toggle::on("continuous-word-first-only") {
         return Some(super::line(&arm, c, t));

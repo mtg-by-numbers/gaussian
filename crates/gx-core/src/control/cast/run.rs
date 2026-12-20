@@ -324,7 +324,8 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     sink: &mut Sink,
 ) -> Result<(), StepError> {
     // CR 601.2c, 115.1d: an "up to X" or "any number" word may stop at any pick.
-    if run.open || super::count::done_early() {
+    let first = i == run.start && candidates::upto::needs_one();
+    if (run.open || super::count::done_early()) && !first {
         sink.push(candidates::upto::DONE);
     }
     let (t, n) = taken(cx.g, o, run, i);

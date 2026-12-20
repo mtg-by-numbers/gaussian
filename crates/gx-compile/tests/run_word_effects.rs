@@ -1,7 +1,8 @@
 //! A move and a continuous effect over an X-bounded or "any number" target word's
 //! picks (`ObjSet::RunWord`, #4344 design B slice 3) compile as the word's other
 //! effects do: `RUN_WORD` gathers the picks and one loop applies the effect to each
-//! (CR 400.6, 601.2c, 608.2f, 611.2c). Invented bodies only.
+//! (CR 400.6, 601.2c, 608.2f, 611.2c), as do an own-card shuffle and an exile returned at the
+//! next end step (CR 701.24a, 603.7c). Invented bodies only.
 
 gx_alloc::install!();
 
@@ -12,7 +13,7 @@ use gx_ir::continuous::{Continuous, Duration};
 use gx_ir::effect::{
     Body, Destination, Effect, Players, Recipient, Target, TargetBase, TargetCount, TargetKind,
 };
-use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Zone};
+use gx_ir::filter::{CardType, Filter, ObjRef, ObjSet, Relation, Zone};
 use gx_ir::keyword::Keyword;
 
 /// "<effects> X target creatures": one place, then the run word's picks.
@@ -78,5 +79,55 @@ fn a_continuous_effect_on_the_run_word_is_looped() {
     let at = |op| ops.iter().position(|&x| x == op);
     let (head, effect) = (at("FOR_EACH_IN"), at("ADD_EFFECT"));
     assert!(head.is_some() && head < effect, "{ops:?}");
+    assert_eq!(routine::run_index(&b), 2);
+}
+
+/// "<effects> any number of target creature cards from your graveyard": one place of the
+/// controller's own cards, then the run word's picks.
+fn own_cards(effects: Vec<Effect>) -> Body {
+    Body {
+        targets: vec![Target {
+            kind: TargetKind::UpTo(TargetBase::Object(Zone::Graveyard), 0),
+            filter: Filter::AllOf(vec![
+                Filter::Type(CardType::Creature),
+                Filter::Zone(Zone::Graveyard),
+                Filter::Owner(Relation::You),
+            ]),
+            players: Players::All,
+        }],
+        effects,
+        counts: vec![TargetCount { start: 0, places: 1, min_x: false, max_x: false }],
+        ..Body::default()
+    }
+}
+
+/// CR 701.24a, 608.2f: a shuffle of the controller's own cards on the run word moves each
+/// pick in one loop and shuffles the one library once after the batch.
+#[test]
+fn a_shuffle_of_your_own_cards_on_the_run_word_shuffles_once() {
+    let b = own_cards(vec![Effect::Move(ObjSet::RunWord, Destination::LibraryShuffled)]);
+    let ops = names(&b);
+    for op in ["RUN_WORD", "BATCH_OPEN", "FOR_EACH_IN", "BATCH_CLOSE", "SHUFFLE"] {
+        assert!(ops.contains(&op), "{op}: {ops:?}");
+    }
+    assert_eq!(ops.iter().filter(|&&o| o == "SHUFFLE").count(), 1, "{ops:?}");
+    assert_eq!(routine::run_index(&b), 2);
+}
+
+/// CR 603.7c, 608.2f: "exile any number of target creatures you control, return them at the
+/// beginning of the next end step" exiles the picks in one `MOVE_SET` and one delayed trigger
+/// holds them all.
+#[test]
+fn an_exile_of_the_run_word_returned_at_the_end_step_is_one_held_return() {
+    let mut b = body(vec![
+        Effect::Move(ObjSet::RunWord, Destination::Exile),
+        Effect::ReturnAtNextEndStep { set: ObjSet::Moved(0), under_owner: true },
+    ]);
+    b.counts[0] = TargetCount { start: 0, places: 1, min_x: false, max_x: false };
+    let ops = names(&b);
+    for op in ["RUN_WORD", "MOVE_SET", "DELAY"] {
+        assert!(ops.contains(&op), "{op}: {ops:?}");
+    }
+    assert_eq!(ops.iter().filter(|&&o| o == "DELAY").count(), 1, "{ops:?}");
     assert_eq!(routine::run_index(&b), 2);
 }
