@@ -1,0 +1,56 @@
+# An activated ability exists apart from its source once activated (CR 113.7a),
+# and a mana ability may be activated while a cost is paid (CR 605.3a, 601.2g).
+# An artifact with no tap symbol pays {1} once each turn for one mana of any
+# colour; a creature taps and sacrifices an artifact for {R}{R}; another
+# creature taps for one mana of any colour. A {B}{G} spell is paid so: the
+# filter is activated for {G} with nothing in the pool, its {1} paid by the
+# {R}{R} of sacrificing the filter's own artifact; the filter still adds its
+# {G}, the creature adds {B}, the spell is cast and one {R} is left (#6401).
+scenario a-filter-paid-by-sacrificing-its-own-source-still-adds-its-mana
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana sacrifice
+def "Stand-in Prism" artifact activated {1} "ADD_MANA ctx.controller, k0; RET" adds {W} once-each-turn activated {1} "ADD_MANA ctx.controller, k0; RET" adds {U} once-each-turn activated {1} "ADD_MANA ctx.controller, k0; RET" adds {B} once-each-turn activated {1} "ADD_MANA ctx.controller, k0; RET" adds {R} once-each-turn activated {1} "ADD_MANA ctx.controller, k0; RET" adds {G} once-each-turn
+def "Stand-in Kiln" creature 2/2 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R}{R} cost sacrifice 1 "artifact"
+def "Stand-in Elk" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {W} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G}
+def "Stand-in Bramble" creature 2/2 cost {B}{G}
+
+[setup]
+card p1 battlefield "Stand-in Prism" as @prism
+card p1 battlefield "Stand-in Kiln" as @kiln
+card p1 battlefield "Stand-in Elk" as @elk
+card p1 hand "Stand-in Bramble" as @bramble
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @bramble
+
+[actions]
+p1 cast @bramble
+
+[expect]
+offered activate @prism 4
+
+[actions]
+p1 activate @prism ability 4
+p1 activate @kiln ability 0
+
+[expect]
+decision p1 choose
+offered choose @prism
+
+[actions]
+p1 choose @prism
+p1 activate @elk ability 2
+
+[expect]
+zone @prism graveyard
+zone @bramble stack
+tapped @elk
+tapped @kiln
+pool p1 1

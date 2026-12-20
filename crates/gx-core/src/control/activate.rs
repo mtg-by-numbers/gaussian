@@ -372,7 +372,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if flex::any(ab) {
         return flex::pays(cx, seat, slot, ab, af);
     }
-    afford::pays(cx, seat, slot, ab, af)
+    afford::pays_in(cx, (seat, slot), ab, af)
 }
 
 /// The ability an `Activate` frame began with, by the routine id

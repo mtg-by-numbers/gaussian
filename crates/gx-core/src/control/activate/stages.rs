@@ -40,7 +40,11 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         xcost::total(cx, f, ab, &mut cost);
     }
     cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(cost))?;
-    let next = if !ab.mana && !crate::control::pay::pool_pays(cx, f, seat)? {
+    // CR 605.3a: a mana ability a window let in unpaid pays its cost in a
+    // window of its own ([`super::afford::fed`]).
+    let next = if (!ab.mana && !crate::control::pay::pool_pays(cx, f, seat)?)
+        || (ab.mana && super::afford::fed::opens(cx, f, seat, ab)?)
+    {
         stage::MANA
     } else {
         stage::PAY

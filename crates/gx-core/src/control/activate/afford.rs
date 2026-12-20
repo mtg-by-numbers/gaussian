@@ -26,6 +26,7 @@ use gx_state::zone::{self, status};
 use gx_view::act_sets;
 use gx_view::derive::{Buffer, ViewId};
 
+pub(super) mod fed;
 mod kept;
 mod less;
 
@@ -97,6 +98,25 @@ pub(super) fn pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> Result<bool, StepError> {
     if ab.cost == [0; 8] {
         return Ok(true);
+    }
+    pays_non_zero(cx, seat, slot, ab, af)
+}
+
+/// [`pays`], but a mana ability with a mana cost and no `{T}` is tested where
+/// it stands ([`fed::pays`], CR 605.3a, 113.7a): a payment window may let one
+/// in that its own window pays.
+#[inline]
+pub(super) fn pays_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot): (u8, u16),
+    ab: &Ability<'_>,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
+    if ab.cost == [0; 8] {
+        return Ok(true);
+    }
+    if fed::shaped(ab) {
+        return fed::pays(cx, (seat, slot), ab, af);
     }
     pays_non_zero(cx, seat, slot, ab, af)
 }
