@@ -1083,6 +1083,21 @@ and the second's differences follow them.
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
 
+Which template comes next, and what each one earns: `gx-template --gaps --kills` in a debug build
+(`--top N`, default 20). `--gaps` (`template::gaps`) ranks pairs of effect families, each family a CR
+section of the ledger: a compiled nonland card holds a pair when one of its abilities' parser kinds
+falls in both, and a precon slot when its card does (lists from `$GX_DECKS_DIR/precons`, else
+`~/.cache/gaussian/decks/precons`); a tracked scenario or a generated case crosses a pair when its
+cited ids fall under both sections. It prints the uncovered pairs by precon slots, then cards: the
+next templates' order. `--kills` (`template::kills`) tries each template's passing cases on the
+template's own wrong engines and on those whose rows name an id of a CR rule the case cites (`613`
+for `613.4b`, `702.19` for `702.19b`: wider than the ledger's exact id), lists those a case kills
+at an `[expect]` fact, then tries each killed one on every passing tracked scenario, citing ones
+first (`gx-ledger --mutant M --files ...`), and lists those none kills.
+Measured at the commit this was written against, on four threads (`GX_RUN_THREADS=4`): `--gaps`
+about 80 seconds, `--kills` about 13 minutes; every wrong engine a template kills, a tracked
+scenario kills too.
+
 ### Failure modes
 
 <details>
