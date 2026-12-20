@@ -97,6 +97,7 @@ files! {
     tap_own_mutant = "tap_own_mutant.rs",
     template = "template.rs",
     template_gaps = "template_gaps.rs",
+    template_token_zone = "template_token_zone.rs",
     trig_faces = "trig_faces.rs",
     trigger_round_mutant = "trigger_round_mutant.rs",
     until_return_id = "until_return_id.rs",

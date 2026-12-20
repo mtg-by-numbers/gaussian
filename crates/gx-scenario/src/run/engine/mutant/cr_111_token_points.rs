@@ -40,6 +40,11 @@ group! {
     /// A copy of a permanent spell enters the battlefield as no token
     /// (CR 111.13).
     CopyStaysCard,
+    /// A token that leaves the battlefield for a zone other than a graveyard
+    /// ceases to exist on the spot, so no leaves-the-battlefield ability hears
+    /// it go (CR 111.7, 603.6c, 603.10a). No ledger row: only the
+    /// `token-zone` template's cases kill it (`template::SPECS`).
+    TokenLeavingCeasesAtOnce,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -53,6 +58,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LegendaryTokenNameLost, "legendary-token-unread"),
     (M::StaleTokenCopyCreates, "gone-token-copy-made"),
     (M::CopyStaysCard, "spell-copy-stays-card"),
+    (M::TokenLeavingCeasesAtOnce, "token-leaving-ceases-at-once"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -89,4 +95,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LegendaryTokenNameLost, "gx-view::sba_cand"),
     (M::StaleTokenCopyCreates, "gx-core::exec::faces"),
     (M::CopyStaysCard, "gx-state::event::emit"),
+    (M::TokenLeavingCeasesAtOnce, "gx-core::trigger"),
 ];

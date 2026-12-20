@@ -531,6 +531,13 @@ the stems that must fail) and its `HOMES` row. `CoreEngine` scopes the point wit
 release build from passing the row. The proof rule is unchanged: the mutant must
 fail the scenario at an `[expect]` fact.
 
+An interaction template's own engine point, one that only its generated cases kill
+(#6485), is a variant with its `POINTS` and `HOMES` rows and no `ALL` or `SCOPED`
+row: both rows need a tracked scenario that fails on it, and a generated case is not
+tracked and feeds no ledger. The template's `Spec::wrong` names it instead
+(`tests/groups.rs` accepts either), and `Mutation::by_name` finds any declared
+variant, so `gx-ledger --mutant NAME --files ...` runs it like any other.
+
 #### Stall repros from saved state
 
 A capacity stall is a property of a game, so a scenario cannot hold it. The
@@ -1082,6 +1089,36 @@ and the second's differences follow them.
   (`LoseAllDropped`, `StaticSizeIgnored`) do not reach a real card's program, so the row names the
   engine-point ones that fail an `[expect]` fact here.
 
+##### `token-zone`: tokens and zone-change triggers
+
+The first template from the gap ranking below (its top pair, tokens with zone-change triggers,
+#6485), played with real cards (`template::token_zone`). The subject is a printed permanent whose
+one trigger is a zone change with a fixed life gain, life loss or draw for its controller: its own
+death, its own leaving (for any zone), its own entering, or a watcher of another creature dying or
+entering, maybe only yours or your opponents', maybe "token" or "nontoken". Anything else on the
+card must stay idle in a main phase (quiet keywords, activated abilities, a trigger on a step, an
+attack, a block or combat damage, a way to cast it from a hand or a graveyard); a planeswalker,
+a static, a replacement, a cast trigger or another zone-change trigger refuses the card. Classes are
+the shape and whether the effect draws, three cards each. The facts come from the rules:
+
+- A token destroyed dies, so its own dies trigger fires, and an exiled one does not die
+  (CR 700.4); a leaves trigger fires for a token destroyed, exiled or returned to a hand
+  (603.6c), looking back at it (603.10a). Each time the token then ceases to exist where it
+  went (111.7, 704.5d): no graveyard, exile or hand holds it.
+- A real sorcery makes a token copy of the subject or of a vanilla creature card: the copy enters,
+  so its own enter trigger and a watcher of entering fire (111.1, 603.6a); the subject must be an
+  artifact or creature, and not legendary (two copies would meet the legend rule).
+- A watcher hears the token it names; a "nontoken" one fires for a card and not a token, a "token"
+  one the other way round, so each plays both (`Form::Card` dies by `op DESTROY` or enters by
+  `op MOVE`).
+
+Its wrong engine is `TokenLeavingCeasesAtOnce` (`cr_111_token_points`): a token that leaves the
+battlefield for a zone other than a graveyard is classed as ceasing to exist on the spot
+(`gx-core::trigger::observe::candidates`), so no leaves trigger hears it. It fails the exile and
+hand cases of a leaves trigger at a life or hand fact, and no tracked scenario: every one passes
+on it. Measured at the commit this was written against: `token-zone: 34 of 34 supported passed,
+0 unsupported, 0 misfits, 0 findings`, the same bytes twice.
+
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
@@ -1099,7 +1136,9 @@ at an `[expect]` fact, then tries each killed one on every passing tracked scena
 first (`gx-ledger --mutant M --files ...`), and lists those none kills.
 Measured at the commit this was written against, on four threads (`GX_RUN_THREADS=4`): `--gaps`
 about 80 seconds, `--kills` about 13 minutes; every wrong engine a template kills, a tracked
-scenario kills too.
+scenario kills too. With `token-zone` (#6485): 135 killed by a template's case, and one,
+`TokenLeavingCeasesAtOnce`, by no tracked scenario; tokens with zone-change triggers is no longer
+an uncovered pair (668 left).
 
 ### Failure modes
 

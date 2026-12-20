@@ -167,6 +167,7 @@ gx_tests(
         "look_at_mutant",
         "tap_own_mutant",
         "template",
+        "template_token_zone",
         "trigger_round_mutant",
         "vizier",
         "vizier_aliases",
@@ -238,6 +239,7 @@ gx_tests(
         "look_at_mutant",
         "tap_own_mutant",
         "template",
+        "template_token_zone",
         "trigger_round_mutant",
         "vizier",
         "vizier_aliases",
@@ -347,6 +349,7 @@ gx_tests(
         "look_at_mutant": LEDGER_DATA,
         "tap_own_mutant": LEDGER_DATA,
         "template": LEDGER_DATA,
+        "template_token_zone": LEDGER_DATA,
     },
     deps = [
         "//crates/gx-blob:gx_blob",
