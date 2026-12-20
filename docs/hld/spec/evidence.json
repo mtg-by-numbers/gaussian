@@ -1350,38 +1350,38 @@
   {
    "bench": {
     "against": "f83622ecbee5",
-    "baseline": "f4317bf7990f",
+    "baseline": "65814ffd703c",
     "drift_pct": {
      "blob@4": 0.0,
-     "cast_resolve@4": 0.114,
+     "cast_resolve@4": 0.131,
      "derive_dirty1@4": 0.0,
      "derive_dirty1@8": 0.0,
      "fork@4": 0.0,
-     "legal@4": 0.41,
-     "legal@8": 0.353,
-     "real_cmdr_game@4": -2.148,
-     "replace_choice@4": 0.0,
-     "search_mark@4": 0.306,
-     "search_mark@8": 0.422,
-     "transition@4": 0.095,
-     "transition@8": 0.11,
+     "legal@4": 0.308,
+     "legal@8": 0.252,
+     "real_cmdr_game@4": -2.152,
+     "replace_choice@4": -0.08,
+     "search_mark@4": 0.301,
+     "search_mark@8": 0.442,
+     "transition@4": 0.065,
+     "transition@8": 0.076,
      "trigger_wipe@4": -0.005,
      "undo_1@4": 0.0
     },
     "rows": {
      "blob@4": 2282630.0,
-     "cast_resolve@4": 202604.2,
+     "cast_resolve@4": 202639.2,
      "derive_dirty1@4": 1026.5,
      "derive_dirty1@8": 1044.5,
      "fork@4": 50860.0,
-     "legal@4": 1959.0,
-     "legal@8": 1990.0,
-     "real_cmdr_game@4": 17002.3,
-     "replace_choice@4": 8729.0,
-     "search_mark@4": 16239.8,
-     "search_mark@8": 17913.4,
-     "transition@4": 6649.3,
-     "transition@8": 5564.6,
+     "legal@4": 1957.0,
+     "legal@8": 1988.0,
+     "real_cmdr_game@4": 17001.5,
+     "replace_choice@4": 8722.0,
+     "search_mark@4": 16238.9,
+     "search_mark@8": 17916.9,
+     "transition@4": 6647.3,
+     "transition@8": 5562.7,
      "trigger_wipe@4": 662653.2,
      "undo_1@4": 1020.0
     },
@@ -1389,11 +1389,11 @@
    },
    "census": {
     "cards": 32722,
-    "checked": 1853,
-    "compiled": 22475
+    "checked": 1858,
+    "compiled": 22493
    },
-   "commit": "3202f6a143e46cff22baf64e0308d5d3175cb4a6",
-   "date": "2026-12-20T11:39:24-07:00",
+   "commit": "ce0e53513a5b2940211c1dacc28bca72e04a6f84",
+   "date": "2026-12-20T16:23:20-07:00",
    "four_seat": {
     "deccap": 0,
     "games": 1600,
@@ -1401,8 +1401,8 @@
    },
    "ledger": {
     "deferred": 331,
-    "edge": 1333,
-    "fixture": 450,
+    "edge": 1366,
+    "fixture": 417,
     "ids": 3330,
     "na": 468,
     "not_impl": 529,
@@ -1477,8 +1477,8 @@
     "weak": 95
    },
    "mutants": {
-    "killed": 21,
-    "tried": 26
+    "killed": 15,
+    "tried": 21
    },
    "parity": null
   }
