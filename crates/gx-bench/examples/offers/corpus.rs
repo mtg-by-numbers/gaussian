@@ -114,4 +114,15 @@ pub const CORPUS: Corpus = Corpus {
     yard_mana: &[
         "f35aa497-bd0f-4642-8713-820b9f014da5", "9a39ca64-e1a9-42ef-8efd-6aa3edde3d93", "7b18cfad-a1cf-46c2-bcdd-7762c13d50e5",
     ],
+    // Permanents with a cost modifier row that changes the seat's own spells, the first two of
+    // each compiled shape in `offers --boards-corpus --per 2` (`reducers.rs`, #6525).
+    reducers: &[
+        "09c96077-3804-4f12-a613-5bebc5e0413f", "0c6c5336-9233-4ab1-9d55-79f20be7ea57", "445dd350-5165-4516-8669-9233f5558605", "70a93d0f-9a02-4e60-a2b8-827fd2410604",
+        "e18d8326-c3c3-43c2-ac13-6861c0ef3888", "09bfc3b1-cc40-4cb9-87e4-86b0018caa75", "43f2969e-46eb-4fd4-8b2d-ff81aafcc24a", "0fcfc145-9371-40a8-9194-84e5fd700a8d",
+        "71a7f695-06b9-461d-9646-ffb975b375fc", "bf418a2f-e639-4e52-9cad-5a0713a1829b", "02dbb6f8-ef84-4156-87dc-34033e64fdb7", "36af3c2c-49d7-46ea-ab02-c254b332448e",
+        "78b2b68d-6e27-49f3-8373-6e19faf6f679", "df3d5b86-7b75-4df9-8985-7159cde12261", "f2fcef65-4873-4b1f-a257-b8648097c990", "46484242-28ed-43d2-b33a-1e5c1771acca",
+        "9967b292-1239-4aed-b871-72e40d1f3e26", "86c9b01e-18a2-4616-8e04-5343f97d2efe", "90b4d288-e950-4182-af62-516549a8712c", "1228bd6f-565d-4ad5-bd24-e5aa1ead5dee",
+        "725880b2-1675-414f-b61b-cf6533797dbf", "e233cb5b-7237-4271-8157-9179cc897b6c", "01317d6c-8c11-40e1-8f7b-d36050973ada", "013ca531-1ff7-4efc-a280-4bc3ab574072",
+        "10d13ff6-c4d0-4753-8939-a8a90f0e92bb", "256cea34-4691-4367-a789-17d15460f664",
+    ],
 };

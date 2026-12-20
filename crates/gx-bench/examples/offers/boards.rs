@@ -40,6 +40,9 @@ use gx_core::control::{Decision, Outcome, Topic};
 use gx_core::legal::{class, class_of, operand};
 use gx_state::zone;
 
+#[path = "reducers.rs"]
+mod reducers;
+
 use super::hand::Hand;
 use super::{Arena, Verdict, search, search_from, search_ones};
 
@@ -55,6 +58,9 @@ pub struct Corpus {
     pub escapes: &'static [&'static str],
     /// Sources whose mana ability exiles a graveyard card, beside an escape card.
     pub yard_mana: &'static [&'static str],
+    /// Permanents with a cost modifier row (a reducer or increaser), one or two of them on the
+    /// battlefield of one board in sixteen (`reducers.rs`, #6525).
+    pub reducers: &'static [&'static str],
 }
 
 /// The deck of both seats: one basic land (seat 1 holds seven, to discard or exile for a cost).
@@ -64,7 +70,7 @@ const BASIC: &str = "56719f6a-1a6c-4c0a-8d21-18f7d7350b68";
 pub type Board = ([Vec<&'static str>; 3], u32);
 
 /// splitmix64: the boards depend on the seed alone, never on a library's generator.
-fn next(s: &mut u64) -> u64 {
+pub(super) fn next(s: &mut u64) -> u64 {
     *s = s.wrapping_add(0x9E37_79B9_7F4A_7C15);
     let mut z = *s;
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -72,7 +78,12 @@ fn next(s: &mut u64) -> u64 {
     z ^ (z >> 31)
 }
 
-fn pick(s: &mut u64, from: &'static [&'static str], n: u64, out: &mut Vec<&'static str>) {
+pub(super) fn pick(
+    s: &mut u64,
+    from: &'static [&'static str],
+    n: u64,
+    out: &mut Vec<&'static str>,
+) {
     if from.is_empty() {
         return;
     }
@@ -86,7 +97,8 @@ fn pick(s: &mut u64, from: &'static [&'static str], n: u64, out: &mut Vec<&'stat
 /// in sixteen is also an escape board: a card with escape and one to five more cards in the
 /// graveyard, and one time in two a source whose mana ability exiles a graveyard card, so the
 /// escape cost and that ability's cost need the same cards (CR 702.138a, 601.2h, 118.3; #6426).
-/// It is drawn last: every other board is the one it was before.
+/// It is drawn last: every other board is the one it was before. One board in sixteen more
+/// has one or two reducers on the battlefield (`reducers::deal`, #6525), drawn after that.
 pub fn board(seed: u64, c: &Corpus) -> Board {
     let mut s = seed;
     let (mut bf, mut hand, mut gy) = (vec![], vec![], vec![]);
@@ -116,6 +128,7 @@ pub fn board(seed: u64, c: &Corpus) -> Board {
             pick(&mut s, c.yard_mana, 1, &mut bf);
         }
     }
+    reducers::deal(&mut s, c, &mut bf);
     ([bf, hand, gy], life)
 }
 
@@ -468,6 +481,9 @@ fn shapes(l: &gx_front::lower::Lowered) -> Vec<(&'static str, String)> {
     }
     let paid =
         |a: &&layout::AbilityRow| !a.mana && (a.cost.iter().any(|&p| p > 0) || !a.legs.is_empty());
+    if permanent && let Some(shape) = reducers::shape(&row) {
+        out.push(("reducer", shape));
+    }
     if permanent && row.abilities.iter().any(|a| paid(&a)) {
         let mut tags: Vec<String> = row
             .abilities
