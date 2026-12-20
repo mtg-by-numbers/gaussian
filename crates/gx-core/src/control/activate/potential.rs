@@ -637,7 +637,7 @@ impl Extra {
     fn budget(self, skip: &dyn legs::SkipCheck, outer: Option<u16>) -> Budget<'_> {
         let mut b = Budget::with_skip(self.life, skip, outer).spent_energy(self.energy);
         b.life.only = self.only;
-        b
+        b.settles()
     }
 }
 

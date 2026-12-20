@@ -1,0 +1,38 @@
+# A tapped permanent can still be sacrificed (CR 701.21a), and a permanent is
+# sacrificed once (CR 118.3); mana abilities are activated before the total
+# cost is paid (CR 601.2g, 601.2h). A real land (Oracle id
+# 152e7e91-4eda-4e72-a9fb-bd5cb2e68239) taps for {C}, or taps along with
+# another untapped creature for one mana of any colour; a real creature (Oracle
+# id 68ac061a-e4a3-46df-9169-62f6a8481584) taps and sacrifices itself for two
+# colourless; a real artifact (Oracle id 8d02b297-97c4-4379-9862-0a462400f66f)
+# sacrifices a creature for one mana of any colour; a real creature with no mana
+# ability (Oracle id 4e11c838-68a7-4c97-b064-a46833cf1d2f). The spell is a real
+# instant of three colours (Oracle id d40ea3d9-8c48-4846-b1f4-99018d4fd789):
+# the land taps the plain creature for one colour, the artifact sacrifices that
+# tapped creature for the second, and the self-sacrificing creature for the
+# third instead of its own two colourless. Castable (#6514, seed 1768).
+scenario a-real-altar-takes-a-tapped-creature-and-one-that-sacrifices-itself
+cites 601.2g
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana sacrifice oracle
+def "Stand-in Encampment" oracle 152e7e91-4eda-4e72-a9fb-bd5cb2e68239
+def "Stand-in Servant" oracle 68ac061a-e4a3-46df-9169-62f6a8481584
+def "Stand-in Altar" oracle 8d02b297-97c4-4379-9862-0a462400f66f
+def "Stand-in Shapeshifter" oracle 4e11c838-68a7-4c97-b064-a46833cf1d2f
+def "Stand-in Charm" oracle d40ea3d9-8c48-4846-b1f4-99018d4fd789
+
+[setup]
+card p1 battlefield "Stand-in Encampment" as @land
+card p1 battlefield "Stand-in Servant" as @servant
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Shapeshifter" as @shifter
+card p1 hand "Stand-in Charm" as @charm
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @charm

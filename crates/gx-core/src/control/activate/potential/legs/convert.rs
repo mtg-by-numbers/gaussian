@@ -27,15 +27,16 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
-use gx_view::derive::View;
+use gx_view::derive::{Buffer, View};
 
 use super::super::alts::REST;
 use super::super::coupled::tap_free_word;
-use super::super::slot::{self, MultiShape, SlotMana};
+use super::super::slot::{self, MultiShape, SlotMana, lost_ab};
 use super::super::{Ctx, GameStore, StepError, mana_mask};
-use super::{Budget, Pools, STARVED, has_tap_leg, set_bit};
+use super::{Budget, Pools, STARVED, bit, has_tap_leg, set_bit};
 use crate::control::activate::bar::Lost;
-use crate::control::activate::{SLOT_WORDS, bits, costs, plain};
+use crate::control::activate::walk::decode_overflow_slot;
+use crate::control::activate::{SLOT_WORDS, bits, costs, pay, plain, try_ready};
 use crate::mana::coupled::flex_word;
 use crate::mana::{Supply, merge, type_mask};
 
@@ -138,7 +139,13 @@ fn pair<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let Some(other) = only_unit(&made) else {
                 return Ok(());
             };
-            match put(s, ((own, units), other), plain, &mut cx.env.mana_approx) {
+            let bonus = super::trade::bonus(cx, seat, lost, budget, c)?;
+            match put(
+                s,
+                ((own, units), other),
+                (plain, bonus),
+                &mut cx.env.mana_approx,
+            ) {
                 None => continue,
                 Some(true) => set_bit(&mut budget.pools.get_or_insert(Pools::EMPTY).tapped, c),
                 Some(false) => {}
@@ -195,11 +202,13 @@ fn free_side<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Trades the helper's `units` units of `own` for the ability's unit `other`
 /// in `s`, the source's counted cost-free word `plain` forfeited with them
 /// (CR 605.3a): `Some(true)` when the helper is spent, `Some(false)` when `s`
-/// keeps both sides and the pairing stops, `None` when `s` lacks `own`.
-fn put(
+/// keeps both sides and the pairing stops, `None` when `s` lacks `own`. With
+/// `bonus`, the word an outlet adds for the tapped helper joins `other`
+/// (`trade::bonus`, CR 701.21a).
+pub(super) fn put(
     s: &mut Supply,
     ((own, units), other): ((Unit, u8), Unit),
-    plain: Option<u32>,
+    (plain, bonus): (Option<u32>, Option<u32>),
     approx: &mut u32,
 ) -> Option<bool> {
     if gx_state::mutant::on("tap-cost-source-keeps-mana") {
@@ -207,9 +216,11 @@ fn put(
         return Some(true);
     }
     // Several units: only an entry that forfeits them all is exact (CR 118.10).
-    let plain = plain.or((units > 1).then_some(0));
+    let plain = plain.or((units > 1 || bonus.is_some()).then_some(0));
     if let Some(fw) = plain {
-        let ok = s.coupled.push_pair(word(other), fw, words(own, units));
+        let ok = s
+            .coupled
+            .push_pair([word(other), bonus.unwrap_or(0)], fw, words(own, units));
         // No room: both units stay, the ability's left out.
         *approx = approx.saturating_add(u32::from(!ok));
         return Some(ok);
@@ -239,15 +250,15 @@ fn copies(s: &Supply, (key, mask): Unit) -> u32 {
 }
 
 /// One unit: its key, and the types it can be (0: the key's own type).
-type Unit = (u16, u8);
+pub(super) type Unit = (u16, u8);
 
 /// `u` as one mana word: a cell word, or a [`flex_word`] of one unit.
-fn word(u: Unit) -> u32 {
+pub(super) fn word(u: Unit) -> u32 {
     words(u, 1)
 }
 
 /// `n` units of `u` as one mana word; a flexible unit is only ever one.
-fn words((key, mask): Unit, n: u8) -> u32 {
+pub(super) fn words((key, mask): Unit, n: u8) -> u32 {
     if mask == 0 {
         unit::word(key, n)
     } else {
@@ -258,7 +269,7 @@ fn words((key, mask): Unit, n: u8) -> u32 {
 /// The units source `c` was counted with: one unit, or two or more of one
 /// key in the cells, with their number; `None` for none, or for a shape this
 /// does not take out.
-fn single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     c: u16,
@@ -276,7 +287,7 @@ fn single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The unit of a supply that holds exactly one, fixed or flexible.
-fn only_unit(s: &Supply) -> Option<Unit> {
+pub(super) fn only_unit(s: &Supply) -> Option<Unit> {
     if s.units() != 1 || s.multi.len != 0 || s.coupled.len != 0 {
         return None;
     }
@@ -295,7 +306,7 @@ fn take_out(s: &mut Supply, (key, mask): Unit) -> bool {
     }
 }
 
-fn put_back(s: &mut Supply, (key, mask): Unit) {
+pub(super) fn put_back(s: &mut Supply, (key, mask): Unit) {
     if mask == 0 {
         merge(&mut s.cells, unit::word(key, 1));
     } else {
@@ -350,4 +361,56 @@ pub(super) fn mark_claimed(
             }
         }
     }
+}
+
+/// Whether `cand` already contributes a `{T}` mana ability to `Supply` (CR 118.10).
+/// One that also sacrifices `cand` contributes unless another leg sacrificed
+/// `cand` first (CR 118.3, 601.2h).
+pub(super) fn is_counted_tap_source<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    cand: u16,
+    lost: Option<&Lost>,
+    pools: &Pools,
+) -> Result<bool, StepError> {
+    let m = act_sets::masks(&cx.d.view(), usize::from(cand));
+    let mut want = if m[1] != act_sets::OVERFLOW || !act_sets::is_overflow(m) {
+        u64::from(m[1] & m[2])
+    } else {
+        decode_overflow_slot(cx, cand, true, false)
+    };
+    if want == 0 || !pay::can_tap(cx, cand) {
+        return Ok(false);
+    }
+    let prog = cx.env.derive.prog;
+    let at = plain::face_of(cx.g, &*cx.d, prog, cand);
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let Some((ab, _)) = plain::ability_in(&*cx.d, prog, at, cand, i) else {
+            break;
+        };
+        if !ab.mana
+            || !ab.tap
+            || lost_ab(lost, cand, &ab)
+            || has_tap_leg(&ab)
+            || (costs::removes_self(&ab)
+                && bit(&pools.sac, cand)
+                && (!bit(&pools.own_sac, cand)
+                    || gx_state::mutant::on("tap-sac-source-also-helps")))
+        {
+            continue;
+        }
+        if super::super::coupled::shaped(&ab)
+            || (super::super::free(&ab) && try_ready(cx, seat, cand, &ab, true)?)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

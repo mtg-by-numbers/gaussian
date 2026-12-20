@@ -369,7 +369,16 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   units: those units, or the ability's one. A source whose cost-free side is
   two or more `{T}` abilities of one unit each forfeits the one unit the walk
   counted for them: one flexible unit of their types (a `flex_word`), or the
-  cell unit when they share one type. `potential_cells_only` hands off to the full walk when one is met
+  cell unit when they share one type. A sacrifice outlet (a cost-free mana
+  ability without `{T}` whose one cost sacrifices another permanent) leaves to
+  its own ability a permanent whose every mana ability is cost-free and
+  sacrifices it, whichever the walk reads first, and after the walk each one
+  its own ability counted is traded the same way: its units, or one more
+  activation of the outlet (`potential::legs::trade`, CR 118.3, 601.2g). A
+  permanent a tap leg tapped can still be sacrificed (CR 701.21a): the outlet
+  takes it as any other, and when the tap leg's pairing taps such a
+  self-sacrificing permanent, the entry's other side is the tap leg's unit and
+  the outlet's (#6514). `potential_cells_only` hands off to the full walk when one is met
   and `SlotPot` marks overflowed so `without_slot` recomputes accurately.
 - **A fixed life payment counts while the seat has life to pay.** A mana
   ability whose only extra cost past `{T}` (and optional self-sacrifice or
