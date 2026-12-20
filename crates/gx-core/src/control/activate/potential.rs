@@ -23,7 +23,7 @@ pub(crate) use coupled::{drop_takers, keeps_unit, tap_exclusive};
 pub(crate) use energy::spend;
 use legs::Budget;
 pub(crate) use legs::{SkipSlots, claimed_pools, has_tap_pool, shares, takes_hand};
-pub(crate) use met::Met;
+pub(crate) use met::{Met, try_potential_met};
 pub(crate) use slot::{MultiShape, SlotMana, life_cost, slot_mana, unmerge_unit};
 use slot::{
     SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
@@ -606,23 +606,6 @@ pub(crate) fn try_potential_into_without<
     s: &mut Supply,
 ) -> Result<(), StepError> {
     try_potential_into_without_life(cx, seat, (skip, lost, None), (0, 0), (s, None, None))
-}
-
-/// [`try_potential_into`], and into `met` what the walk met.
-pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
-    s: &mut Supply,
-    met: &mut Met,
-    memo: Option<&mut super::plain::Memo>,
-) -> Result<(), StepError> {
-    try_potential_into_without_life(
-        cx,
-        seat,
-        ([None, None], None, None),
-        (0, 0),
-        (s, Some(met), memo),
-    )
 }
 
 /// What a walk starts from: the life already committed (CR 119.4), the

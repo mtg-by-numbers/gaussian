@@ -56,6 +56,9 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
     l: &Leg,
 ) -> bool {
+    // A condition is read: a walk that meets one is walked again with a
+    // graveyard card being cast on the stack (`Env::cond_read`, CR 601.2a).
+    cx.env.cond_read = true;
     if l.n & MODES != 0 {
         return mode(cx, seat, slot, l);
     }
@@ -365,6 +368,7 @@ pub(super) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     slot: u16,
     l: &Leg,
 ) -> bool {
+    cx.env.cond_read = true;
     if l.kind == gx_prog::spell_legs::COULD_PRODUCE {
         super::could::holds(cx, seat, slot, l)
     } else if l.kind == spell_legs::REQUIRES_OPPONENT {

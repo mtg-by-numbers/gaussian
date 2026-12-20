@@ -23,7 +23,7 @@ use crate::legal::{Held, Sink, class, code};
 use crate::mana;
 
 mod hold;
-pub(super) use hold::YardHold;
+pub(super) use hold::{YardHold, cells_only};
 
 /// Appends `seat`'s cast actions, `code(CAST, operand(slot, face, mode))`
 /// ascending, to a priority decision's list (05: `legal` lists from
@@ -428,7 +428,7 @@ pub(super) fn cells_first<
     } else {
         None
     };
-    if let Ok(true) = super::super::activate::potential_cells_only(cx, seat, &mut cells, plain) {
+    if let Ok(true) = cells_only(cx, seat, &mut cells, plain) {
         memo.cells = Some(cells);
     }
     memo.has_pot()

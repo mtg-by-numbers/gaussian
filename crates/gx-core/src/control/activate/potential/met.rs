@@ -3,8 +3,35 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+
 use super::legs::Budget;
+use super::{Ctx, GameStore, StepError, Supply};
 use crate::control::activate::SLOT_WORDS;
+
+/// [`super::try_potential_into`], and into `met` what the walk met, with
+/// whether some ready test read an activation condition ([`Met::cond`], from
+/// `Env::cond_read`, which a walk nested in another leaves set for the outer).
+pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    s: &mut Supply,
+    met: &mut Met,
+    memo: Option<&mut super::super::plain::Memo>,
+) -> Result<(), StepError> {
+    let outer = core::mem::take(&mut cx.env.cond_read);
+    let walked = super::try_potential_into_without_life(
+        cx,
+        seat,
+        ([None, None], None, None),
+        (0, 0),
+        (s, Some(&mut *met), memo),
+    );
+    met.cond = cx.env.cond_read;
+    cx.env.cond_read |= outer;
+    walked
+}
 
 /// What a potential walk read besides the seat's mana sources, so that a caller
 /// knows whether the walk less some slots would be another one
@@ -24,6 +51,10 @@ pub(crate) struct Met {
     /// does not cover may be covered by a walk for that payment alone
     /// ([`super::pays_for_life`]).
     pub(crate) life_short: bool,
+    /// Whether a ready test of the walk read an activation condition (CR
+    /// 602.5b; [`try_potential_met`]): the move of a card being cast may
+    /// change its answer (CR 601.2a). True unless known.
+    pub(crate) cond: bool,
 }
 impl Met {
     /// Nothing walked yet. No constant: a constant's unused set would be copied.
@@ -34,12 +65,14 @@ impl Met {
             triggers: true,
             starved: true,
             life_short: false,
+            cond: true,
         }
     }
     /// Notes a walk over sources with no cost leg at all.
     #[inline]
     pub(crate) fn note_plain(&mut self) {
         (self.triggers, self.starved, self.life_short) = (false, false, false);
+        self.cond = false;
         self.seen = None;
     }
     /// Notes what the walk with `budget` met. In place: the set is copied only
