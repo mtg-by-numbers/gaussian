@@ -96,6 +96,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 | A condition on owning an exiled card (real card): an opponent's exiled card does not count, the activator's own does (`ActCond::ExileOwned`, `spell_legs::IN_EXILE` on `CARDS_IN`; engine point `act-exile-reads-every-owner`) | 602.5, 406.1 |
 | A condition that some opponent has more lands than the activator (real card): a tie is not more (`ActCond::Opponent` of `Cond::OpponentHasMore`, `spell_legs::OPP_MORE`; engine point `act-opponent-more-takes-equal`) | 602.5 |
 | An Aura's ability usable once each turn while its host is white and untapped (real card): not on a green host; on a white one it taps the host, and after the host is untapped it stays spent for the turn (`ActCond::HostMatches` beside `HostUntapped`, `spell_legs::HOST_MATCHES`; engine point `act-host-filter-unread`) | 602.5, 303.4 |
-| A per-turn maximum equal to the activator's snow Swamps (real card): with one snow Swamp and one other Swamp, one use a turn (`ActCond::MaxPerTurnCount`, `spell_legs::MAX_PER_COUNT` on `MAX_PER_TURN`, at most eight uses kept; engine point `act-max-count-unread`) | 602.5, 602.5b |
+| A per-turn maximum equal to the activator's snow Swamps (real card): with one snow Swamp and one other Swamp, one use a turn (`ActCond::MaxPerTurnCount`, `spell_legs::MAX_PER_COUNT` on `MAX_PER_TURN`; engine point `act-max-count-unread`) | 602.5, 602.5b |
+| The same real card with nine qualifying lands: a ninth use in one turn is offered and resolves, and a tenth is not; the uses are one tally for the ability (`loyalty::tally`, `ACT_TALLY_KEY` and `ACT_TALLY_N`), not the eight marks of a fixed most (engine point `act-count-uses-capped`) | 602.5, 602.5b |
 
 </details>

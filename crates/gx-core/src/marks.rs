@@ -150,6 +150,19 @@ pub mod link {
     /// source's `ObjRef`, so a new object has none (CR 400.7), one row for each
     /// (owner, id, value) (`LINK_BY_VALUE`). Per-turn.
     pub const ACT_COUNT: u16 = 0x7E20;
+    /// First of [`ACT_TALLY_SLOTS`] ids, one for each ability of an object
+    /// whose most uses each turn is a count (CR 602.5b): `ACT_TALLY_KEY + j`
+    /// valued with the routine id binds slot `j` to that ability. The owner is
+    /// the source's `ObjRef` (CR 400.7). Per-turn.
+    pub const ACT_TALLY_KEY: u16 = 0x7E10;
+    /// First of [`ACT_TALLY_SLOTS`] ids: `ACT_TALLY_N + j` holds how many
+    /// times the ability of slot `j` ([`ACT_TALLY_KEY`]) was activated this
+    /// turn, rewritten in place each use, so no use count is capped by an id
+    /// range. Per-turn.
+    pub const ACT_TALLY_N: u16 = 0x7E14;
+    /// How many count-limited abilities of one object [`ACT_TALLY_KEY`] tells
+    /// apart in a turn.
+    pub const ACT_TALLY_SLOTS: u16 = 4;
     /// How many ability indexes [`ONCE_TAKEN`] has an id for.
     pub const ONCE_TAKEN_N: u8 = gx_prog::spell::cond::ONCE_TAKEN_N;
     /// Id on a declared attacker holding the seats it was declared against as a
@@ -456,6 +469,14 @@ pub mod link {
         (ACT_COUNT + 5, "ACT_COUNT_5"),
         (ACT_COUNT + 6, "ACT_COUNT_6"),
         (ACT_COUNT + 7, "ACT_COUNT_7"),
+        (ACT_TALLY_KEY, "ACT_TALLY_KEY_0"),
+        (ACT_TALLY_KEY + 1, "ACT_TALLY_KEY_1"),
+        (ACT_TALLY_KEY + 2, "ACT_TALLY_KEY_2"),
+        (ACT_TALLY_KEY + 3, "ACT_TALLY_KEY_3"),
+        (ACT_TALLY_N, "ACT_TALLY_N_0"),
+        (ACT_TALLY_N + 1, "ACT_TALLY_N_1"),
+        (ACT_TALLY_N + 2, "ACT_TALLY_N_2"),
+        (ACT_TALLY_N + 3, "ACT_TALLY_N_3"),
         (ATTACKED_SEATS, "ATTACKED_SEATS"),
         (EXERT_ATTACK, "EXERT_ATTACK"),
         (ENLISTED_BY, "ENLISTED_BY"),
@@ -502,100 +523,8 @@ pub mod link {
         (RESOLVED, RESOLVED + ONCE_TAKEN_N as u16 - 1),
     ];
 
-    /// Every named link id in [`ALL`] whose `value` is not an object tag
-    /// (seat masks, choice indices, counters, modes, permits, delayed row
-    /// indices, activation limits). `tests/marks_registry.rs` requires every
-    /// id in [`ALL`] to be classified here or in [`TAG_VALUED`].
-    pub const NON_TAG_VALUED: &[u16] = &[
-        EXERT,
-        SPLICE.0,
-        SPLICE.0 + 1,
-        SPLICE.0 + 2,
-        SPLICE.0 + 3,
-        SPLICE.0 + 4,
-        SPLICE.1,
-        ACT_COUNT,
-        ACT_COUNT + 1,
-        ACT_COUNT + 2,
-        ACT_COUNT + 3,
-        ACT_COUNT + 4,
-        ACT_COUNT + 5,
-        ACT_COUNT + 6,
-        ACT_COUNT + 7,
-        MANA_WHEN_SPENT,
-        ENTRY_COPY,
-        DEVOUR,
-        AMPLIFY,
-        TRIBUTE,
-        UNEARTHED,
-        ECHO,
-        CHOSEN_TYPE,
-        CHOSEN_COLOUR,
-        CHOSEN_WORD,
-        CHOSEN_SIZE,
-        RING_LEVEL,
-        DAMAGE_SEAT,
-        DAMAGE_SEAT_ANY,
-        CAST_THIS_TURN,
-        READ_AHEAD,
-        EXILE_PERMIT,
-        EXILE_HELD,
-        PERMIT_TYPES,
-        TURN_RULE,
-        GAME_RULE,
-        ATTACKED_SEATS,
-        EXERT_ATTACK,
-        MODES_GAME,
-        MODES_TURN,
-        ATTACKS_TURN,
-        RIOT,
-        REVEAL,
-        UNLEASH,
-        MADNESS,
-        REPL_REFLEX,
-        SUSPEND_HASTE,
-        FORETOLD,
-        PLOTTED,
-        ALT_HASTE,
-        ACT_ONCE,
-        ACT_ONCE_GRANT,
-        MANA_RIDER,
-        HELD,
-        // Mana counts spent to cast the object (`mana::spent`).
-        SPENT_WU,
-        SPENT_BR,
-        SPENT_GC,
-        SPENT_SNOW,
-        WARPED,
-        LOYALTY,
-    ];
-
-    /// Whether a link row with id `id` holds a timestamp in the low 13 bits of
-    /// `value` (`gx-blob::canon` mirrors this, pinned by `blob_link_tag`).
-    #[inline]
-    pub const fn is_ts_valued(id: u16) -> bool {
-        id == ACT_ONCE_GRANT
-    }
-
-    /// Whether `id` is a per-turn mark, freed when any turn begins.
-    #[inline]
-    pub const fn is_per_turn(id: u16) -> bool {
-        id >= PER_TURN.0 && id <= PER_TURN.1
-    }
-
-    /// Whether a link row with id `id` stores a 16-bit object tag in `value`
-    /// (`crate::trigger::link::tag`).
-    #[inline]
-    pub const fn is_tag_valued(id: u16) -> bool {
-        let mut s = TAG_VALUED;
-        while let Some((&(lo, hi), rest)) = s.split_first() {
-            if id >= lo && id <= hi {
-                return true;
-            }
-            s = rest;
-        }
-        false
-    }
+    mod classes;
+    pub use classes::*;
 }
 
 /// The ability-word namespace of the engine's inherent routine ids (08).

@@ -28,7 +28,9 @@ use gx_view::sba_cand::{counter, counters_in};
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{PART, Paid};
 use crate::marks::link::{ACT_COUNT, ACT_ONCE, ACT_ONCE_GRANT};
-use gx_prog::spell_legs::MAX_PER_TURN_N;
+use gx_prog::spell_legs::{MAX_PER_COUNT, MAX_PER_TURN_N};
+
+mod tally;
 
 /// Bit 15 of `LinkedAbilityRecord.link`: marks a per-turn activation record,
 /// disjoint from card `LINK` ops (`0..=255`); from the engine mark registry
@@ -304,7 +306,13 @@ pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             once_link(super::once_per_turn_key(l.n, routine)),
         ),
         gx_prog::spell_legs::MAX_PER_TURN => {
-            uses_this_turn(cx.g, slot, routine) >= super::requires::max_uses(cx, seat, slot, l)
+            // A count-limited ability keeps a tally, uncapped (`tally`).
+            let uses = if l.n & MAX_PER_COUNT != 0 {
+                tally::uses(cx.g, slot, routine)
+            } else {
+                uses_this_turn(cx.g, slot, routine)
+            };
+            uses >= super::requires::max_uses(cx, seat, slot, l)
         }
         _ => {
             let grant = super::grant_key(cx, slot, ab, at);
@@ -315,7 +323,8 @@ pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 
 /// Pays a "no more than `n` times each turn" leg on `src` (CR 602.5b): fails
 /// when the ability's `n` uses of the turn are spent, else writes use number
-/// `uses` of the turn.
+/// `uses` of the turn. A count-limited leg (`MAX_PER_COUNT`) is paid by
+/// `tally::pay`.
 pub(super) fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -323,13 +332,10 @@ pub(super) fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     (routine, n): (u16, u16),
     next: u8,
 ) -> Result<Paid, StepError> {
-    // CR 602.5b: a count was read as the ability was begun; the marks keep
-    // at most `MAX_PER_TURN_N` uses.
-    let n = if n & gx_prog::spell_legs::MAX_PER_COUNT != 0 {
-        MAX_PER_TURN_N
-    } else {
-        n
-    };
+    // CR 602.5b: a count was read as the ability was begun.
+    if n & MAX_PER_COUNT != 0 {
+        return tally::pay(cx, f, src, routine, next);
+    }
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
     let uses = if live {
         uses_this_turn(cx.g, src.slot, routine)
