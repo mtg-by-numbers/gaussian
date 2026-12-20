@@ -153,6 +153,40 @@ fn filter_options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(left)
 }
 
+/// Whether `card` has at least one face castable under `flags` and mana-value
+/// cap `cap` (`0xFFFF` none) that `seat` can legally and affordably cast now
+/// (CR 601.2, 608.2g). Used by `exec::choice::set_resolve` so `CAST` with
+/// `ONE | MAY` never offers a card whose cast cannot begin.
+pub(crate) fn any_playable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    card: ObjRef,
+    flags: u16,
+    cap: u32,
+) -> Result<bool, StepError> {
+    let mask = if flags & cast_flag::TRANSFORMED != 0 {
+        1
+    } else {
+        let (prog, n) = (cx.env.derive.prog, cx.seats());
+        let Some(s) = cx.g.regions().slots.get(usize::from(card.slot)).copied() else {
+            return Ok(false);
+        };
+        let mut m = 0u8;
+        for (i, opt) in options_of(prog, &s, n).into_iter().enumerate() {
+            let Some((face, _)) = opt else { continue };
+            let Some(sp) = prog.spell(s.card, face) else {
+                continue;
+            };
+            let mv: u32 = sp.cost.iter().map(|&p| u32::from(p)).sum();
+            if cap == 0xFFFF || mv <= cap {
+                m |= 1 << i;
+            }
+        }
+        m
+    };
+    Ok(filter_options(cx, (seat, card, flags), mask, false)? != 0)
+}
+
 /// Suspends `f` after zeroing `PICK_REG` and writing `aux` (CR 608.2g).
 fn suspend_pick<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,

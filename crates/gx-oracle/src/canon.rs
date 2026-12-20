@@ -254,6 +254,9 @@
 //!     adds is one `CHOOSE` of colour `MODE`s for each mana, in turn (CR
 //!     106.1b, 608.2d); nothing is asked when only one colour is possible.
 //!     Colours of mana made during a payment follow rule 2 and are no decision.
+//!     A colour a triggered mana ability asks while a cast or activation is paid (CR
+//!     605.4a, 106.1b) is posed, as a `CHOOSE` of colour `MODE`s, and its purpose is the
+//!     cast's or activation's (rule 10), not the mana source's.
 //!
 //! ## Projection (at each sync point)
 //!
@@ -263,6 +266,8 @@
 //! (sorted), `command: [u16]` (sorted), `battlefield: [BattlefieldEntry]`
 //! (sorted by `obj_ref`), `stack: [u16]` (top first).
 //! `hash` is FNV-1a 64 over those bytes.
+//! A phased-out permanent is treated as though it does not exist (CR 702.26b)
+//! and is omitted from `battlefield`.
 //!
 //! When the game over was reached by a departure (CR 800.4a, 104.2a) no list
 //! names an object a left seat owns, and a left seat's `hand_count` and
@@ -634,7 +639,8 @@ impl SeatProjection<'_> {
 }
 
 /// Sync-point state projection. Callers sort `graveyard`, `exile`, `command`
-/// ascending and `battlefield` ascending by `obj_ref`; `stack` is top first.
+/// ascending and `battlefield` (phased-in permanents only; CR 702.26b)
+/// ascending by `obj_ref`; `stack` is top first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Projection<'a> {
     pub turn: u16,

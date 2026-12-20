@@ -35,13 +35,14 @@ use crate::control::{
 };
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+mod evasion_points;
 mod landwalk;
 pub(super) mod pairs;
 mod send;
 
 pub use pairs::evasion_allows;
 use pairs::{
-    Attackers, blockers, build_solver, can_block, can_block_unit, owed_menace, pair_allowed,
+    Attackers, blockers, build_solver, can_block, can_block_unit, owed_min_blockers, pair_allowed,
 };
 
 /// The frame's stages (its header `pc`).
@@ -180,10 +181,11 @@ fn run_declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         crate::legal::keep_listed(cx.env.legal_tag, n);
         return Ok(Flow::Decide(ask));
     }
-    // CR 702.111b: `options` always offers the second blocker a menace
-    // attacker is owed; with none the seat must not finish with one block.
-    if here && owed_menace(cx, seat).is_some() {
-        return Err(StepError::OutOfRange);
+    if here {
+        let active = checks::Active::collect(cx);
+        if owed_min_blockers(cx, seat, &active).is_some() {
+            return Err(StepError::OutOfRange);
+        }
     }
     if here && cx.env.derive.prog.has_combat_checks() {
         cx.set_pc(f.at, pc::TOTAL)?;
@@ -259,12 +261,10 @@ fn options<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     sink: &mut Sink,
 ) -> Result<bool, StepError> {
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
-    // CR 702.111b: a menace attacker blocked by one creature of this seat
-    // takes this seat's next block, and the seat cannot finish before it.
-    let owed = owed_menace(cx, seat);
     // The seat's possible blockers once, from the battlefield, not a slot
     // scan per blocker and row (F39).
     let active = checks::Active::collect_blocks(cx);
+    let owed = owed_min_blockers(cx, seat, &active);
     let mine = blockers(cx, seat).with_extra(cx, &active);
     let base_cost = checks::declared_block_cost(cx, &active, seat);
     let solved = active
@@ -325,10 +325,13 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     super::pull(cx)?;
     match class_of(action) {
-        class::DONE if owed_menace(cx, seat).is_some() || owes_blocks(cx, seat) => {
-            Err(StepError::OutOfRange)
-        }
         class::DONE => {
+            let active = checks::Active::collect_blocks(cx);
+            if owed_min_blockers(cx, seat, &active).is_some()
+                || (active.has_block_reqs() && owes_blocks(cx, seat, &active))
+            {
+                return Err(StepError::OutOfRange);
+            }
             if cx.env.derive.prog.has_combat_checks() {
                 cx.set_pc(f.at, pc::TOTAL)
             } else {
@@ -344,13 +347,10 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn owes_blocks<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    active: &checks::Active,
 ) -> bool {
-    let active = checks::Active::collect_blocks(cx);
-    if !active.has_block_reqs() {
-        return false;
-    }
     let mine = blockers(cx, seat);
-    build_solver(cx, seat, &mine, &active).1 > 0
+    build_solver(cx, seat, &mine, active).1 > 0
 }
 
 fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -362,8 +362,8 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     super::pull(cx)?;
     let u = super::unit(cx, slot as usize).ok_or(StepError::OutOfRange)?;
-    let owed = owed_menace(cx, seat);
     let active = checks::Active::collect_blocks(cx);
+    let owed = owed_min_blockers(cx, seat, &active);
     let mine = blockers(cx, seat).with_extra(cx, &active);
     let base_cost = checks::declared_block_cost(cx, &active, seat);
     let solved = active

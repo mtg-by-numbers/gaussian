@@ -83,6 +83,8 @@ pub struct Target {
     pub gift_only: bool,
     /// Chosen only if the spell was kicked (CR 702.33g, 601.2c).
     pub kicked_only: bool,
+    /// Chosen only if the spell was not kicked (CR 702.33d, 601.2c).
+    pub unkicked_only: bool,
 }
 
 impl Target {
@@ -95,6 +97,7 @@ impl Target {
             filter: Filter::ANY,
             gift_only: false,
             kicked_only: false,
+            unkicked_only: false,
         }
     }
 }
@@ -426,6 +429,18 @@ pub enum On {
     /// A permanent phases in (CR 702.26a, 702.26c, 603.10): a `PhaseIn` row;
     /// does not look back in time. Appended.
     PhasesIn,
+    /// A player scries (CR 701.22d, 603.2): an `Act` row of action `SCRIED`,
+    /// `seat` the player. Appended.
+    Scries,
+    /// A player surveils (CR 701.25d, 603.2): an `Act` row of action
+    /// `SURVEILED`, `seat` the player. Appended.
+    Surveils,
+    /// A permanent explores (CR 701.44b, 603.2): an `Act` row of action
+    /// `EXPLORED`, `a` the permanent and `seat` its controller. Appended.
+    Explores,
+    /// A player amasses (CR 701.47b, 603.2): an `Act` row of action `AMASSED`,
+    /// `seat` the player. Appended.
+    Amasses,
 }
 
 impl On {

@@ -8,7 +8,6 @@ use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_state::event::emit::shield_flag;
 use gx_prog::op::Opcode;
-use gx_state::zone;
 use std::any::Any;
 
 group! {
@@ -17,15 +16,9 @@ group! {
     /// prevention made in response to a damage spell never exists before the
     /// damage event, so the damage is dealt.
     ShieldMadeTooLate,
-    /// A draw from an empty library is not proposed to the replacement
-    /// probe: no draw replacement is applied to it (CR 614.11 broken).
-    EmptyDrawNotProposed,
     /// A sequence of draws stops once one of its draws has been replaced:
     /// the replacement's actions end it (CR 614.11a broken).
     ReplacedDrawEndsSequence,
-    /// A draw of no cards still proposes one draw, so a draw replacement
-    /// applies to an event that never happens (CR 614.7 broken).
-    EmptyDrawProposed,
     /// A draw a replacement touched still leaves its card for the additional
     /// action that follows the draw: `DRAWN` names the library's top card
     /// whatever replaced the draw (CR 121.6c, 614.11b broken). An engine
@@ -43,7 +36,6 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ShieldMadeTooLate, &["614.4"], &["a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage"]),
-    (M::EmptyDrawNotProposed, &["121.6a"], &["a-draw-replacement-applies-with-no-cards-in-the-library"]),
     (M::ReplacedDrawEndsSequence, &["121.6b"], &["a-replaced-draw-finishes-its-draws-before-the-sequence-resumes"]),
     (M::ReplacedDrawKeepsItsCard, &["614.11b"], &["a-replaced-draw-skips-the-action-on-the-cards-drawn-instead"]),
 (
@@ -52,19 +44,9 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     &["a-prevention-shield-made-in-response-stops-the-damage-but-never-undoes-earlier-damage"],
 ),
 (
-    M::EmptyDrawNotProposed,
-    &["614.11", "121.6a"],
-    &["a-draw-replacement-applies-with-no-cards-in-the-library"],
-),
-(
     M::ReplacedDrawEndsSequence,
     &["614.11a", "121.6b"],
     &["a-replaced-draw-finishes-its-draws-before-the-sequence-resumes"],
-),
-(
-    M::EmptyDrawProposed,
-    &["614.7"],
-    &["a-replacement-of-an-event-that-never-happens-does-nothing"],
 ),
     (
         M::ReplacedDrawKeepsItsCard,
@@ -79,9 +61,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[(M::ShieldMadeTooLate, "gx-core::exec::effect"),
-    (M::EmptyDrawNotProposed, "gx-core::exec"),
     (M::ReplacedDrawEndsSequence, "gx-core::exec"),
-    (M::EmptyDrawProposed, "gx-core::exec"),
     (M::ReplacedDrawKeepsItsCard, "gx-core::exec::seat_ops"),
 ];
 
@@ -106,22 +86,7 @@ impl Hooks for M {
         if self == M::ReplacedDrawEndsSequence && code == Opcode::Draw {
             regs[1] = regs[1].min(1);
         }
-        if self == M::EmptyDrawProposed && code == Opcode::Draw {
-            regs[1] = regs[1].max(1);
-        }
         regs
-    }
-
-    /// `EmptyDrawNotProposed`: the `DRAW` op answers at once when the drawing
-    /// seat's library is empty (`gx-core::exec`'s draw loop never proposes it).
-    fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
-        if self != M::EmptyDrawNotProposed || code != Opcode::Draw {
-            return None;
-        }
-        let seat = regs[0] as usize;
-        let r = g.g.regions();
-        let empty = seat < usize::from(g.seats) && zone::segment(r.order, r.zones, r.index, zone::library(seat)).is_empty();
-        empty.then_some(0)
     }
 
     /// `ShieldMadeTooLate`: a body shield row `SHIELD` just wrote

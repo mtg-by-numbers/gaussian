@@ -75,20 +75,29 @@ fn tapped_any(a: &Value) -> Result<TriggerEvent, Refusal> {
     })
 }
 
-/// `x`, the body of a trigger on `ev`, with "its controller" read as "you" when
-/// `ev` is [`tapped_any`] (CR 106.12a, 605.4a): the row runs for the seat that
-/// tapped, so the one who adds the mana is the ability's controller.
-pub fn tapper_body<'a>(x: &'a Value, ev: &Value) -> std::borrow::Cow<'a, Value> {
+/// `lower` of `x`, the body of a trigger on `ev`, with "its controller" read as
+/// "you" when `ev` is [`tapped_any`] (CR 106.12a, 605.4a): the row runs for the
+/// seat that tapped, so the one who adds the mana is the ability's controller.
+/// Once the rewritten copy lowers, each member of `x` is read where the
+/// lowering read its counterpart in the copy (#3536): "its controller" counts
+/// as read only where the copy's "you" was.
+pub fn tapper_lowered<T, E>(x: &Value, ev: &Value, lower: impl FnOnce(&Value) -> Result<T, E>) -> Result<T, E> {
     if any_tap(ev).is_none() {
-        return std::borrow::Cow::Borrowed(x);
+        return lower(x);
     }
     let items = x.obj().unwrap_or_default();
-    std::borrow::Cow::Owned(Value::Obj(
+    let copy = Value::Obj(
         items
             .iter()
             .map(|(k, v)| (k.clone(), crate::lower::enter::subject_is_you(v)))
             .collect(),
-    ))
+    );
+    let since = crate::fields::mark();
+    let lowered = lower(&copy);
+    if lowered.is_ok() {
+        crate::fields::read_rewritten(since, x, &copy);
+    }
+    lowered
 }
 
 /// One `EventSpec`: this lane's tapped-for-mana events, else the shared arms.

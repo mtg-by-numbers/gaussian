@@ -43,6 +43,10 @@ pub(super) fn named<G: GameStore>(g: &mut G, si: Option<usize>) -> Option<u32> {
 #[cold]
 #[inline(never)]
 pub(super) fn group_handle<G: GameStore>(g: &mut G, si: usize) -> Option<u16> {
+    // Engine point (CR 603.10): wrong, the resolving trigger reads no event group.
+    if gx_state::mutant::on("event-group-dropped") {
+        return None;
+    }
     let r = g.regions();
     gx_state::event::emit::ability_group(r.slots, r.choices, si).map(|(at, _)| at)
 }

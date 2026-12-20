@@ -33,8 +33,6 @@ group! {
     /// The card table drops triggered abilities' targets: a trigger with
     /// no legal target is put on the stack anyway (CR 115.1d, 603.3d).
     TriggerTargetsDropped,
-    /// The card table's faces have no subtypes (CR 205.3a).
-    FaceSubtypesDropped,
     /// The card table's layer-4 subtype statics apply nothing (CR 613.1d).
     SubtypeEffectsDropped,
     /// An ability never targets its own source, as if it were the ability
@@ -74,7 +72,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ActivateAnyTime, &["602.5d"]),
     (M::AbilityTargetsDropped, &["115.1c"]),
     (M::TriggerTargetsDropped, &["115.1d", "603.3d"]),
-    (M::FaceSubtypesDropped, &["205.3a"]),
     (M::SubtypeEffectsDropped, &["613.1d"]),
     (M::SourceNeverTarget, &["115.5"]),
     (M::AnyTargetPlayersOnly, &["115.4"]),
@@ -87,7 +84,7 @@ pub const ALL: &[(M, &[&str])] = &[
 /// kill. `XReadAsZero` breaks one where word, which only its scenario uses.
 /// `FilterKeywordIgnored` breaks the scenario DSL's `with` word, so it kills
 /// the DSL scenario of CR 702.1d only (the real-Oracle one is killed by an
-/// edge mutant of its own, `follows_edges_j`).
+/// engine point of its own, `cr_702_keyword_points`).
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::FilterKeywordIgnored,

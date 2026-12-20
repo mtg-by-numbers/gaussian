@@ -119,6 +119,10 @@ fn the_corpus_runs_on_the_core_engine_shard_a() {
         &inputs.unobservable,
         &results,
     );
+    // No new `follows` row rests on fixture-only proofs (16 "Follows by strength").
+    let (listed, mut problems) = ledger::strength::read_fixture(root);
+    problems.extend(ledger::strength::fixture_problems(&rows, &listed));
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
     // The follows set, computed here from the raw results and the mutants
     // directly, never from `prove`'s split (F36: the old check read back
     // what `prove` wrote, so an unproven citation could never fail it).
@@ -315,12 +319,12 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
             "refused",
         ),
         (
-            M::CastPassesPriority,
+            M::by_name("CastPassesPriority").expect("engine point"),
             "601/cast-one-target-and-resolve.scn",
             "Decision",
         ),
         (
-            M::ResolvePassesPriority,
+            M::by_name("ResolvePassesPriority").expect("engine point"),
             "601/cast-one-target-and-resolve.scn",
             "Decision",
         ),
@@ -330,7 +334,7 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
             "Life",
         ),
         (
-            M::AppliedSetsDropped,
+            M::by_name("LoadedRunsLoseAppliedSets").expect("engine point"),
             "616/three-draw-replacements-apply-once-each.scn",
             "Life",
         ),
@@ -365,17 +369,17 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
             "decides",
         ),
         (
-            M::StepPassesPriority,
+            M::by_name("StepPassesPriority").expect("engine point"),
             "800/a-departed-seat-is-skipped.scn",
             "Decision",
         ),
         (
-            M::StepPassesPriority,
+            M::by_name("StepPassesPriority").expect("engine point"),
             "117/priority-walks-the-table-in-turn-order.scn",
             "Decision",
         ),
         (
-            M::PassSkipsSeat,
+            M::by_name("PassSkipsSeat").expect("engine point"),
             "117/priority-walks-the-table-in-turn-order.scn",
             "Decision",
         ),
@@ -385,12 +389,12 @@ fn the_cast_mutations_fail_at_the_fact_they_break() {
             "Decision",
         ),
         (
-            M::IdentityLifeIsFixed,
+            M::by_name("IdentityLifeIsFixed").expect("engine point"),
             "903/pay-life-equal-to-identity-colours.scn",
             "Life",
         ),
         (
-            M::IdentityLifeIsFixed,
+            M::by_name("IdentityLifeIsFixed").expect("engine point"),
             "903/pay-life-identity-unpayable-without-commander.scn",
             "Offer",
         ),
@@ -624,7 +628,8 @@ fn departed_life_moves_fails_at_life_expectation() {
 
 /// #1110: `UntapBeforePhaseIn` kills `a-permanent-phases-in-and-untaps-in-the-same-step`
 /// (CR 703.4a) at the `untapped @idol` expectation after the untap step (line 34),
-/// not on the pre-untap expectations.
+/// not on the pre-untap expectations. The engine point untaps before phasing, so
+/// the step's untap count after it (line 37) fails too.
 #[test]
 fn untap_before_phase_in_fails_703_4a_at_untapped_expectation() {
     use run::engine::Mutation as M;
@@ -643,7 +648,7 @@ fn untap_before_phase_in_fails_703_4a_at_untapped_expectation() {
     let run::Outcome::Fail(problems) = &bad.outcome else {
         panic!("expected failure, got {:?}", bad.outcome);
     };
-    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems.iter().all(|p| p.line >= 34), "{problems:?}");
     assert_eq!(problems[0].line, 34, "{problems:?}");
     assert_eq!(
         problems[0].msg, "expected Untapped(\"idol\"), engine has tapped true",

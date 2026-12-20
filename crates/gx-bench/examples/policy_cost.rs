@@ -12,6 +12,8 @@
 //! ```text
 //! policy_cost --policy fixed --seed 1 [--turn-cap 40] [--mode both|policy|replay] [--repeats 1]
 //! ```
+//!
+//! `--seed n` names game number `n`, seeded `game_seed(NUMBERED, n)` (`docs/seeding.md`).
 
 #![forbid(unsafe_code)]
 
@@ -24,6 +26,7 @@ use gx_core::control::game::{Options, Setup};
 use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, step};
 use gx_core::legal;
 use gx_log::log as gxlog;
+use gx_policy::seed::{NUMBERED, game_seed};
 use gx_policy::{Baseline, Ctx as PolCtx, Policy, Replay, answer_with_names, baseline};
 use gx_prog::format::FormatId;
 use gx_state::event::{EmitStore, Event};
@@ -345,11 +348,12 @@ fn play_policy_game(
     bufs: &mut Buffers,
     cmdr: &RealCmdr,
     base_pol: Baseline,
-    seed: u64,
+    game: u64,
     turn_cap: u32,
     answers: &mut Vec<u16>,
     record: bool,
 ) -> Result<GameResult, String> {
+    let seed = game_seed(NUMBERED, game);
     if record {
         answers.clear();
     }
@@ -404,7 +408,7 @@ fn play_policy_game(
             ans,
         ) {
             Ok(next) => next,
-            Err(e) => return Err(format!("apply seed {seed}: {e:?}")),
+            Err(e) => return Err(format!("apply game {game}: {e:?}")),
         };
         decisions += 1;
     }
@@ -418,10 +422,11 @@ fn play_policy_game(
 fn play_replay_game(
     bufs: &mut Buffers,
     cmdr: &RealCmdr,
-    seed: u64,
+    game: u64,
     turn_cap: u32,
     answers: &[u16],
 ) -> Result<GameResult, String> {
+    let seed = game_seed(NUMBERED, game);
     let mut replay = Replay::new(answers);
     let mut ords = [0u32; N];
     let mut log = ChainLog::new();
@@ -474,14 +479,14 @@ fn play_replay_game(
             ans,
         ) {
             Ok(next) => next,
-            Err(e) => return Err(format!("replay apply seed {seed}: {e:?}")),
+            Err(e) => return Err(format!("replay apply game {game}: {e:?}")),
         };
         decisions += 1;
     }
 
     if replay.ran_out() || replay.used() != answers.len() {
         return Err(format!(
-            "replay cursor mismatch on seed {seed}: used {} of {} (ran_out={})",
+            "replay cursor mismatch on game {game}: used {} of {} (ran_out={})",
             replay.used(),
             answers.len(),
             replay.ran_out()

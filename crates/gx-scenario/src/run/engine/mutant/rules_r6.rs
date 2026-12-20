@@ -64,6 +64,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["708.10"],
         &["a-face-down-permanent-that-becomes-a-copy-stays-face-down"],
     ),
+    // Showing the copy on a face-down permanent is applying 1b before 1a
+    // (CR 613.2): the scenario that orders the two sublayers fails on it.
+    (
+        M::FaceDownCopyShowsCopiedValues,
+        &["613.2"],
+        &["copy-effects-apply-in-timestamp-order-before-face-down"],
+    ),
     (
         M::RadPaysForEveryMilledCard,
         &["729.1"],

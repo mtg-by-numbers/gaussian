@@ -145,17 +145,20 @@ fn a_later_sacrifice_takes_the_next_set_register() {
     assert_eq!(counts[0].b, 0, "it reads s0, effect 0's set");
 }
 
-/// A later line that names the register (here the collect of the tokens just
-/// made) leaves the set unreliable: the read refuses.
+/// A later collect of the tokens just made would empty the register: `s0` is
+/// named first, so the sacrifice keeps `s1` and the read still finds its set
+/// (CR 608.2c).
 #[test]
-fn a_set_a_later_line_names_refuses() {
+fn a_set_read_past_a_collected_creation_keeps_its_own_register() {
     let made = Effect::AddCounters {
         on: ObjSet::Created(1),
         counter: Counter::PlusOne,
         count: moved(0),
     };
-    let got = compile(vec![sacrifice(), tokens(Value::Fixed(1)), made]);
-    assert_eq!(got.expect_err("refuses"), "compile:this way set");
+    let got = compile(vec![sacrifice(), tokens(Value::Fixed(1)), made]).expect("compiles");
+    let counts: Vec<_> = got.ops.iter().filter(|o| o.code() == 0x2E).collect();
+    assert_eq!(counts.len(), 1, "{}", text(&got));
+    assert_eq!(counts[0].b, 1, "it reads s1, the sacrifice's set: {}", text(&got));
 }
 
 /// "Sacrifice a creature" by one player (`who`), one pick.
@@ -332,17 +335,21 @@ fn a_single_moved_object_takes_no_sum() {
     assert!(!codes(&got).contains(&add), "{}", text(&got));
 }
 
-/// Several choosers make several members, which "that creature" does not
-/// name: the read refuses, as does a read of what no sacrifice moved.
+/// Several choosers make several members: the read is their total, each
+/// power added before the move (CR 608.2h); a destroy's total is folded after
+/// the move over the members it destroyed; a read of what no sacrifice moved
+/// refuses.
 #[test]
-fn a_property_of_several_or_no_sacrifices_refuses() {
-    for e in [
-        compile(vec![sacrifice(), gain_equal(Prop::Power, 0)]),
-        compile(vec![destroy(), gain_equal(Prop::Power, 0)]),
-        compile(vec![gain_equal(Prop::Power, 0)]),
-    ] {
-        assert_eq!(e.expect_err("refuses"), "compile:this way set");
-    }
+fn a_property_of_several_sacrifices_is_their_total_and_of_none_refuses() {
+    let add = assemble_text("ADD r2, r2, r3").expect("assembles")[0].code();
+    let several = compile(vec![sacrifice(), gain_equal(Prop::Power, 0)]).expect("compiles");
+    assert!(codes(&several).contains(&add), "{}", text(&several));
+    let destroyed = compile(vec![destroy(), gain_equal(Prop::Power, 0)]).expect("compiles");
+    // `MOVE_SET` (0x56) keeps each member's image (cause bit 8); the fold reads it.
+    assert!(destroyed.ops.iter().any(|o| o.code() == 0x56 && o.c == 0x101), "{}", text(&destroyed));
+    assert!(destroyed.ops.iter().any(|o| o.code() == 0x20 && o.c == 0x8001), "{}", text(&destroyed));
+    let none = compile(vec![gain_equal(Prop::Power, 0)]);
+    assert_eq!(none.expect_err("refuses"), "compile:this way set");
 }
 
 /// CR 608.2c, 400.7j: "for each creature card exiled this way" over a

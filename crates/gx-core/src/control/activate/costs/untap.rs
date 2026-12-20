@@ -23,12 +23,21 @@ use gx_view::derive::{Buffer, ViewId};
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{PART, Paid, emit};
 
+/// Engine point (CR 107.6): wrong, `{Q}` asks for and pays nothing.
+#[cold]
+fn dropped() -> bool {
+    gx_state::mutant::on("untap-cost-dropped")
+}
+
 /// Whether the permanent in `slot` can pay `{Q}` now: tapped (CR 602.2b) and,
 /// as a creature, not summoning sick unless it has haste (CR 302.6, 702.10c).
 pub(super) fn payable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     slot: u16,
 ) -> bool {
+    if dropped() {
+        return true;
+    }
     let Some(st) =
         cx.g.regions()
             .slots
@@ -70,6 +79,9 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         return Ok(Paid::Fail);
     }
     cx.set(f.at as usize + PART, 1, u64::from(nx))?;
+    if dropped() {
+        return Ok(Paid::On(Flow::Continue));
+    }
     let ev = if gx_state::mutant::on("untap-cost-skips-stun") {
         Event::untap(0, src.to_u32())
     } else {

@@ -20,6 +20,13 @@ pub mod choose_objs {
     /// The cards of one seat's hand or graveyard, `owner` as for [`HAND`]
     /// (CR 608.2d, 400.3).
     pub const HAND_GRAVE: u8 = 4;
+    /// A fixed-object "unless" sacrifice payment (`pay_object`, CR 118.12):
+    /// native `PLAIN` choice over that object, marked for canonical `UNLESS`.
+    pub const PAY_UNLESS: u8 = 5;
+    /// A fixed-object optional sacrifice payment with no consequence on
+    /// declining (`pay_object`, CR 608.2d): native `PLAIN` choice, marked for
+    /// canonical `YES` / `NO`.
+    pub const PAY_MAY: u8 = 6;
 
     pub const fn pack(min: u8, max: u8, mode: u8) -> u32 {
         ((min as u32) << 8) | ((max as u32) << 16) | (((mode & 0x0F) as u32) << 24)
@@ -111,7 +118,14 @@ mod tests {
     #[test]
     fn codec_round_trips() {
         for s in 0..8u8 {
-            for (lo, hi, m) in [(0, 0, 0), (0, 254, 0), (0, 255, 1), (1, 1, 2)] {
+            for (lo, hi, m) in [
+                (0, 0, 0),
+                (0, 254, 0),
+                (0, 255, 1),
+                (1, 1, 2),
+                (0, 1, co::PAY_UNLESS),
+                (0, 1, co::PAY_MAY),
+            ] {
                 assert_eq!(
                     co::unpack(u32::from(s) + co::pack(lo, hi, m)),
                     (s, lo, hi, m, 0)

@@ -91,4 +91,12 @@ fn mana_value(c: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
 }
 
 /// Setup words of the `costs` lane.
-pub(super) const SETUPS: &[ExtWord] = &[];
+pub(super) const SETUPS: &[ExtWord] = &[ExtWord {
+    name: "autopay",
+    parse: nothing,
+    help: "autopay: the game runs with automatic payment, whose rule activates mana abilities itself and poses the mana window only when it does not pay (CR 601.2g, 605.3a)",
+}];
+
+fn nothing(_: &mut Cur<'_>) -> Result<Vec<Arg>, Problem> {
+    Ok(vec![])
+}

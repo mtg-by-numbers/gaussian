@@ -1,0 +1,63 @@
+# Mana abilities are activated before the total cost is paid, and the costs are
+# paid in any order with no partial payment (CR 601.2g, 601.2h); a cost that
+# needs a resource the player cannot supply cannot be paid (CR 118.3). A
+# sorcery costing {R}, with a required additional cost of sacrificing a
+# creature, is held by a seat whose only creature makes {R} by sacrificing
+# itself: that one creature cannot both make the mana and be the creature the
+# cost takes, so the sorcery is not castable. Once a second creature is on the
+# battlefield it is: the first makes the mana and the second is sacrificed.
+scenario a-sacrificed-creature-is-not-also-its-mana
+cites 601.2h 118.3
+source cr-rule 601.2h
+seats 2
+format duel
+tag cast cost
+def "Ember Husk" creature 0/1 activated {0} "ADD_MANA ctx.controller, k0; RET" cost sacrifice this adds {R}
+def "Ruin Rite" sorcery cost {R} additional-sacrifice "creature" 1 target permanent does "DESTROY r0; RET"
+def "Bramble Cub" creature 1/1
+def "Old Mill" land
+
+[setup]
+card p1 battlefield "Ember Husk" as @husk
+card p1 hand "Ruin Rite" as @rite
+card p1 hand "Bramble Cub" as @cub
+card p2 battlefield "Old Mill" as @mill
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @rite
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @cub p1 0
+
+[expect]
+zone @cub battlefield
+castable @rite
+
+[actions]
+p1 activate @husk
+p1 cast @rite target @mill
+
+[expect]
+zone @husk graveyard
+decision p1 choose
+offered choose @cub
+
+[actions]
+p1 choose @cub
+
+[expect]
+zone @rite stack
+zone @cub graveyard
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @rite graveyard
+zone @mill graveyard

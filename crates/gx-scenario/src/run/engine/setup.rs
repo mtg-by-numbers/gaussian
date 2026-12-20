@@ -8,15 +8,10 @@ impl<G: Layout> Game<G> {
     pub(super) fn new(sc: &Scenario, mutation: Mutation, prog: impl Into<Prog>) -> Self {
         let prog = prog.into();
         // Object counter kinds the checks read (gx-view sba_cand::counter);
-        // `CountersKept` files -1/-1 under a kind they do not read, and
-        // `PlusCountersUnread` files +1/+1 under another (0x40 and 0x41: no
-        // rules meaning, and clear of every id `sba_cand::counter` defines).
+        // `PlusCountersUnread` files +1/+1 under another (0x41: no rules
+        // meaning, and clear of every id `sba_cand::counter` defines).
         use gx_view::sba_cand::counter as obj;
-        let minus = if mutation == Mutation::CountersKept {
-            0x40
-        } else {
-            obj::MINUS_ONE
-        };
+        let minus = obj::MINUS_ONE;
         let plus = if mutation == Mutation::PlusCountersUnread {
             0x41
         } else {
@@ -157,7 +152,7 @@ impl<G: Layout> Game<G> {
         // count and format row directly (13-seat-header bytes 0 and 6).
         gm.g.regions().header.seat_fields[0] = sc.seats;
         if let Some(b) = gm.g.regions().header.seat_fields.get_mut(6) {
-            *b = super::mutant::cr_8_903::store_row(mutation, row);
+            *b = row;
         }
         gm.touched(None, None, facet::TURN | facet::CONTROL);
         if sc.start == dsl::Start::Game {

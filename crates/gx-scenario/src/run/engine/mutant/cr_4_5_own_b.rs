@@ -32,6 +32,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::MoveReplacementsOwnOnly, &["400.6"], &["die-replaced-by-exile"]),
     (M::LandPlayUsesStack, &["405.6d"], &["a-special-action-does-not-use-the-stack"]),
+    (M::LandPlayUsesStack, &["701.18a"], &["playing-a-land-puts-it-onto-the-battlefield"]),
     (
         M::LoreAlsoPostcombat,
         &["505.4"],

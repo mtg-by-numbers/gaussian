@@ -1,0 +1,76 @@
+//! `gx-view::trig_index::classes`: the zone-move classes a program trigger
+//! hears (03 "Bucket keys"; CR 603.6, 603.6c).
+
+use gx_prog::spell::On;
+use gx_state::zone::ZoneClass;
+
+/// The zone-move classes of a program trigger's zone change (03 "Bucket
+/// keys"): "leaves the battlefield" is every class out of it (CR 603.6c).
+pub fn zone_classes(on: On) -> u16 {
+    const fn b(c: ZoneClass) -> u16 {
+        1 << c as u16
+    }
+    match on {
+        // Engine point (CR 603.6): wrong, an enters row hears a permanent dying.
+        On::Enter if gx_state::mutant::on("enter-read-as-die") => b(ZoneClass::Die),
+        On::Enter | On::CreatesToken => b(ZoneClass::Enter),
+        On::Die => b(ZoneClass::Die),
+        // CR 701.21a: a sacrifice leaves the battlefield for any zone; `gx-core`'s
+        // subject test keeps only the moves whose cause is a sacrifice.
+        On::Leave | On::Unattached | On::Sacrifice => {
+            b(ZoneClass::Die)
+                | b(ZoneClass::LeaveExile)
+                | b(ZoneClass::LeaveHand)
+                | b(ZoneClass::LeaveLibrary)
+                | b(ZoneClass::LeaveOther)
+        }
+        On::LeaveToExile => b(ZoneClass::LeaveExile),
+        On::LeaveToHand => b(ZoneClass::LeaveHand),
+        On::ToGraveyard => {
+            // Engine point: a card put into a graveyard from a library or a
+            // hand is not heard, only one from the battlefield.
+            if gx_state::mutant::on("to-graveyard-misses-mill") {
+                return b(ZoneClass::Die);
+            }
+            b(ZoneClass::Die) | b(ZoneClass::ToGraveyard)
+        }
+        // CR 701.6a: a countered spell goes to the zone its counter names.
+        On::Countered => {
+            // Engine point: only the graveyard is heard.
+            if gx_state::mutant::on("countered-graveyard-only") {
+                return b(ZoneClass::ToGraveyard);
+            }
+            b(ZoneClass::ToGraveyard)
+                | b(ZoneClass::ToExile)
+                | b(ZoneClass::ToHand)
+                | b(ZoneClass::ToLibrary)
+        }
+        // CR 701.9a, 701.9c, 702.29c: a discard (a cycled card too) is a move from a
+        // hand, to a graveyard or, when a replacement redirects it, to exile, a
+        // library or a hand; `gx-core`'s subject test keeps only the moves whose
+        // cause is a discard.
+        On::Discard => {
+            // Engine point (CR 701.9c): only a move to a graveyard is heard.
+            if gx_state::mutant::on("discard-replaced-not-heard") {
+                return b(ZoneClass::ToGraveyard);
+            }
+            b(ZoneClass::ToGraveyard)
+                | b(ZoneClass::ToExile)
+                | b(ZoneClass::ToHand)
+                | b(ZoneClass::ToLibrary)
+                | b(ZoneClass::ToStack)
+                | b(ZoneClass::ToCommand)
+        }
+        // CR 603.10a: a card leaves a graveyard for any other zone; `gx-core`'s
+        // subject test keeps only the moves whose source zone is a graveyard.
+        On::LeaveGraveyard => {
+            b(ZoneClass::Enter)
+                | b(ZoneClass::ToExile)
+                | b(ZoneClass::ToHand)
+                | b(ZoneClass::ToLibrary)
+                | b(ZoneClass::ToStack)
+                | b(ZoneClass::ToCommand)
+        }
+        _ => 0,
+    }
+}

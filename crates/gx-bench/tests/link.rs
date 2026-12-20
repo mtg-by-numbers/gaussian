@@ -489,6 +489,18 @@ fn an_initiative_card_brings_the_dungeons_into_the_program() {
         "the dungeons follow the lists' cards"
     );
     assert_eq!(with.decks, vec![vec![1]], "the list's card keeps id 1");
+    assert_eq!(
+        without.oracle_ids.len(),
+        without.book.len(),
+        "oracle_ids is 1:1 with book"
+    );
+    assert_eq!(
+        with.oracle_ids.len(),
+        with.book.len(),
+        "oracle_ids includes appended dungeon cards"
+    );
+    assert_eq!(with.oracle_ids[0], INITIATIVE);
+    assert!(with.oracle_ids.len() > 1);
 }
 
 /// The five basic lands by Oracle id, one per colour.
@@ -507,21 +519,29 @@ const BASICS: [&str; 5] = [
 /// card of the program is the source of a trigger put on the stack.
 #[test]
 fn a_real_game_that_takes_the_initiative_ventures() {
-    use gx_core::control::Outcome;
     use gx_bench::real_cmdr::link::Pool;
     use gx_bench::transition::n4::{Policy, RealWorld, Seating};
+    use gx_core::control::Outcome;
     let Some(p) = pool() else { return skip() };
     let _: &Pool = p;
     let mut main = vec![(INITIATIVE.to_owned(), 24)];
     main.extend(BASICS.iter().map(|b| ((*b).to_owned(), 7)));
-    let list = link::List { main, commanders: Vec::new() };
+    let list = link::List {
+        main,
+        commanders: Vec::new(),
+    };
     let l = link::link(p, &[list.clone(), list]).expect("links");
     let dungeons: Vec<u16> = {
         use gx_view::ce::part::Program;
         l.book.dungeons().iter().map(|d| d.card).collect()
     };
     assert!(!dungeons.is_empty(), "the dungeons are linked");
-    let libs = [l.decks[0].clone(), l.decks[1].clone(), Vec::new(), Vec::new()];
+    let libs = [
+        l.decks[0].clone(),
+        l.decks[1].clone(),
+        Vec::new(),
+        Vec::new(),
+    ];
     let real = Real {
         lowerable: l.book.len(),
         decks: libs.clone(),
@@ -551,9 +571,134 @@ fn a_real_game_that_takes_the_initiative_ventures() {
     let reach = w.reach.as_deref().expect("recorded");
     let from_room: u32 = dungeons
         .iter()
-        .map(|&c| reach.counts.triggered.get(usize::from(c)).copied().unwrap_or(0))
+        .map(|&c| {
+            reach
+                .counts
+                .triggered
+                .get(usize::from(c))
+                .copied()
+                .unwrap_or(0)
+        })
         .sum();
-    println!("link: initiative game casts={} room_triggers={from_room}", w.stats.casts);
+    println!(
+        "link: initiative game casts={} room_triggers={from_room}",
+        w.stats.casts
+    );
     assert!(w.stats.casts > 0, "the initiative card was cast");
-    assert!(from_room > 0, "a room's ability triggered: the venture happened");
+    assert!(
+        from_room > 0,
+        "a room's ability triggered: the venture happened"
+    );
+}
+
+/// The committed M1 and M1+ deck lists (`tests/m1`), embedded.
+const M1_LISTS: [&str; 8] = [
+    include_str!("m1/001.ids.tsv"),
+    include_str!("m1/002.ids.tsv"),
+    include_str!("m1/004.ids.tsv"),
+    include_str!("m1/005.ids.tsv"),
+    include_str!("m1/093.ids.tsv"),
+    include_str!("m1/094.ids.tsv"),
+    include_str!("m1/095.ids.tsv"),
+    include_str!("m1/096.ids.tsv"),
+];
+
+/// The census's verdict for one lowered card, built here as `gx-compile`'s
+/// census test builds it: every face, the Class level bars and the Case marks
+/// (`compile_lowered`), with one table holding every pool card's name (CR 201.4).
+fn census_verdict(l: &gx_front::lower::Lowered, st: &gx_compile::filter::Subtypes) -> Vec<String> {
+    let faces: Vec<&gx_front::ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
+    let levels: Vec<gx_compile::class::ClassBar> = l
+        .levels
+        .iter()
+        .map(|lv| gx_compile::class::ClassBar {
+            cost: lv.cost,
+            first: lv.first,
+        })
+        .collect();
+    let case = l.case.map(|m| gx_compile::case::CaseBar {
+        to_solve: m.to_solve,
+        solved_first: m.solved_first,
+    });
+    gx_compile::layout::compile_lowered(&faces, l.layout, &levels, case, st)
+        .err()
+        .into_iter()
+        .collect()
+}
+
+/// A card whose reasons differ from the census: `(oracle id, reasons, census)`.
+type Differs = (String, Vec<String>, Vec<String>);
+
+/// The lowered cards of `ids` whose [`link::Pool::reasons`] differ from the
+/// census's verdict, and how many were compared.
+fn census_disagreements<'a>(
+    p: &link::Pool,
+    ids: impl IntoIterator<Item = &'a str>,
+) -> (usize, Vec<Differs>) {
+    let dir = gx_front::ogram::default_dir().expect("the release is present");
+    let rel = gx_front::ogram::Release::open(&dir).expect("the release opens");
+    let index = gx_front::lower::index::Index::open(&rel).expect("the index opens");
+    let st = gx_compile::filter::Subtypes::default();
+    st.set_card_names((0..index.len()).filter_map(|i| Some((index.name_at(i)?, i as u16 + 1))));
+    let (mut n, mut bad) = (0, Vec::new());
+    for id in ids {
+        let Some(l) = index.lower_one(id).ok().flatten() else {
+            continue;
+        };
+        if l.is_meld_result() {
+            continue;
+        }
+        n += 1;
+        let (ours, census) = (p.reasons(id), census_verdict(&l, &st));
+        if ours != census {
+            bad.push((id.to_owned(), ours, census));
+        }
+    }
+    (n, bad)
+}
+
+/// Cards a front-face-only compile judged unlike the census, one per shape:
+/// a Class whose level bars carry a trigger (CR 717.2a), one reading another
+/// card's name (CR 201.4), a back face the compiler refuses (CR 712.1) and a
+/// Class refused for a level-gated ability.
+const CENSUS_SHAPES: [&str; 4] = [
+    "00c1788d-c52f-4839-9cd8-11fb86c418b6",
+    "00571e7f-4e40-4a07-a529-34580e942338",
+    "8f1c1bd6-8420-4de2-81f4-5faa419da301",
+    "5bbc3ad0-4865-43f0-8baf-e7f4af5db656",
+];
+
+/// 4289: a deck report's reasons are the census's verdict, card for card, on
+/// every lowered card of the M1 and M1+ lists and on [`CENSUS_SHAPES`]: a
+/// card's back faces and its Class level bars or Case marks compile with it,
+/// and a name it reads is found among the pool's names (CR 201.4, 712.1,
+/// 717.2a, 720.3a).
+#[test]
+fn reasons_agree_with_the_census_on_the_m1_lists() {
+    let Some(p) = pool() else { return skip() };
+    let ids: std::collections::BTreeSet<String> = M1_LISTS
+        .iter()
+        .flat_map(|t| real_cmdr::names::ids_tsv(t))
+        .map(|(_, id, _)| id)
+        .chain(CENSUS_SHAPES.map(str::to_owned))
+        .collect();
+    let (n, bad) = census_disagreements(p, ids.iter().map(String::as_str));
+    println!("link: census agreement: {} of {n} M1, M1+ and shape cards differ", bad.len());
+    assert!(n > 0, "the lists hold lowered cards");
+    assert!(bad.is_empty(), "reasons differ from the census: {bad:?}");
+}
+
+/// [`reasons_agree_with_the_census_on_the_m1_lists`] over every lowered pool
+/// card (lowers and compiles the whole pool: run with `--ignored`).
+#[test]
+#[ignore = "lowers the whole pool"]
+fn reasons_agree_with_the_census_on_every_pool_card() {
+    let Some(p) = pool() else { return skip() };
+    let ids: Vec<String> = p.lowered_ids().map(str::to_owned).collect();
+    let (n, bad) = census_disagreements(p, ids.iter().map(String::as_str));
+    println!("link: census agreement: {} of {n} pool cards differ", bad.len());
+    for (id, ours, census) in bad.iter().take(20) {
+        println!("link: differs {id} reasons={ours:?} census={census:?}");
+    }
+    assert!(bad.is_empty(), "{} pool cards differ from the census", bad.len());
 }

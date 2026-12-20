@@ -3,15 +3,12 @@
 //! reads them (02 "Keyword bits"; CR 105.1, 202.2, 702.16a, 702.14a).
 
 use super::super::mutant::{self, FaceCtx, Mutation};
-use super::statics::STATIC_ROUTINES;
 use crate::dsl::FaceWords;
 use gx_prog::spell::{Pips, Timing};
-use gx_view::ce::part::{Face, Filter, Op, Part, Static, attach, layer};
-use gx_view::chars::ch_flag;
+use gx_view::ce::part::{Face, attach};
 
 const CREATURE: u16 = gx_compile::layout::types::CREATURE;
 const PLANESWALKER: u16 = gx_compile::layout::types::PLANESWALKER;
-const LEGENDARY: u8 = 1 << 1;
 
 /// Colour mask from coloured mana symbols in `cost` (CR 202.2).
 pub(in crate::run::engine) fn pips_colours(cost: &Pips) -> u8 {
@@ -46,7 +43,7 @@ pub(super) fn build(face: &mut Face, w: &FaceWords, cost: &Pips) {
 /// (`OracleBook`).
 pub(in crate::run::engine) fn mutate(
     mutation: Mutation,
-    ctx: &FaceCtx<'_>,
+    ctx: &FaceCtx,
     face: &mut Face,
     timing: &mut Timing,
 ) {
@@ -71,7 +68,6 @@ pub(in crate::run::engine) fn mutate(
         Mutation::LandwalkIgnored => {
             face.landwalk = 0;
         }
-        Mutation::NoLegendRule => face.supertypes &= !LEGENDARY,
         Mutation::NoLoyaltyCheck => face.types &= !PLANESWALKER,
         Mutation::ToughnessFloor => face.toughness = face.toughness.max(1),
         Mutation::NoncreaturesAttack => face.types |= CREATURE,
@@ -80,52 +76,14 @@ pub(in crate::run::engine) fn mutate(
         Mutation::EquipmentAsAura if face.attach == attach::EQUIPMENT => {
             face.attach = attach::AURA;
         }
-        Mutation::SorceryAnyTime
-        | Mutation::NonInstantAnyTime
-        | Mutation::CastRestrictionDropped => *timing = Timing::Instant,
+        Mutation::SorceryAnyTime | Mutation::CastRestrictionDropped => {
+            *timing = Timing::Instant;
+        }
         _ => {}
     }
-    mutant::cr_702b::face(face, mutation);
     mutant::cr_1xx_a::face(face, mutation);
     mutant::cr_2_3::face(face, mutation);
     mutant::cr_2xx_3xx_a::face(ctx, face, mutation);
     *timing = mutant::cr_2_3::timing(*timing, orig_types, mutation);
     mutation.ext_row(ctx, face, timing);
-}
-
-/// Under `LandwalkAlways`, a landwalker gets a `CANT_BE_BLOCKED` rule static
-/// on itself so it can't be blocked even when the defending player controls
-/// no matching land (CR 702.14c).
-pub(super) fn landwalk_always(
-    w: &FaceWords,
-    row: usize,
-    k: usize,
-    mutation: Mutation,
-) -> Result<Option<(Static, Part)>, String> {
-    if mutation != Mutation::LandwalkAlways || w.landwalk == 0 {
-        return Ok(None);
-    }
-    let routine = u16::try_from(row * 8 + k)
-        .ok()
-        .filter(|_| k < 8)
-        .and_then(|r| STATIC_ROUTINES.checked_add(r))
-        .ok_or_else(|| format!("at most 8 static abilities, not {}", k + 1))?;
-    Ok(Some((
-        Static {
-            routine,
-            parts: 1,
-            ..Static::default()
-        },
-        Part {
-            ext: 0,
-            layer: layer::RULES,
-            op: Op::Rule,
-            arg: u64::from(ch_flag::CANT_BE_BLOCKED >> ch_flag::RULE_SHIFT),
-            p: 0,
-            t: 0,
-            from_regs: false,
-            cda: false,
-            filter: Filter::SELF,
-        },
-    )))
 }

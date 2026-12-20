@@ -5,27 +5,41 @@ use core::mem::offset_of;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use gx_core::chosen::{CHOSEN_COLOUR_LINK, CHOSEN_TYPE_LINK};
 use gx_core::control::{
     self, Ctx, Decision, Env, FrameKind, Outcome, StoreRng, combat, game, priority, step, turn,
 };
 use gx_core::legal::{self, Sink};
+use gx_core::marks::link as mark_link;
 use gx_encode::facts::CardFacts;
+use gx_front::json::Value;
 use gx_prog::format::FormatId;
-use gx_state::event::emit::{combat_at, emit};
+use gx_state::event::emit::{CREATE_COPY, CREATE_TOKEN, SOURCELESS, combat_at, emit};
 use gx_state::event::verify::{self, Damaged};
-use gx_state::event::{EmitDerived, EmitStore, Event, EventKind, counter, facet, mana};
+use gx_state::event::{
+    EmitDerived, EmitStore, Event, EventKind, counter, designation, facet, mana, push_ability,
+    stack_word, tally,
+};
 use gx_state::journal::NoJournal;
 use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
-use gx_state::store::d04_control_stack::{FrameGame, FrameHeader, FramePriority, FrameTurn};
+use gx_state::store::d04_control_stack::{
+    FrameGame, FrameHeader, FramePriority, FrameStep, FrameTurn,
+};
 use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::store::{ObjRef, n4};
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, Program};
+use gx_view::ce::part::{Face, Program, layout};
 use gx_view::sba_cand::counter as ctr;
 
-use crate::sbagent::msg::{Choose, ObjRec, Observation, PermanentRec, Player};
-use crate::shadow::{ShadowProgram, ShadowSession, build_facts, splitmix64};
+use crate::sbagent::choice::color_idx;
+use crate::sbagent::msg::{
+    Candidate, Choose, ChosenRec, ObjRec, Observation, PermanentRec, Player, StackRec, WireTarget,
+};
+use crate::shadow::belief::fold_turn_history_events;
+use crate::shadow::prog::{stack_ability_routine, subtypes_for};
+use crate::shadow::redeal::{BeliefStageStats, PlannedCard, plan_legacy_redeal, plan_seat_redeal};
+use crate::shadow::{ShadowProgram, ShadowSession, build_facts_with_cardlib};
 
 const TYPES: &str = "artifact battle conspiracy creature dungeon enchantment instant kindred land phenomenon plane planeswalker scheme sorcery vanguard";
 const KWS: &str = "flying reach first_strike double_strike deathtouch lifelink trample vigilance haste menace defender indestructible hexproof shroud flash infect wither ward protection landwalk fear intimidate shadow horsemanship skulk flanking banding hexproof_from toxic split_second phasing decayed changeling devoid prowess exalted morph disguise kicker convoke affinity suspend cumulative_upkeep unearth madness foretell cascade flashback";
@@ -39,6 +53,7 @@ pub struct StagedState {
     pub v2_to_obj: BTreeMap<String, ObjRef>,
     pub obj_to_v2: BTreeMap<u16, String>,
     pub lossy_reasons: Vec<String>,
+    pub belief_stats: BeliefStageStats,
     pub seat: u8,
     pub ordinal: u32,
     pub seed: u64,
@@ -69,19 +84,22 @@ impl StagedState {
 
 struct Stager<'a> {
     sess: &'a ShadowSession,
+    viewer: u8,
     buf: Box<(n4::Store, n4::Derived, Scratch)>,
     prog: ShadowProgram,
     dyn_stubs: bool,
     v2_to_obj: BTreeMap<String, ObjRef>,
     obj_to_v2: BTreeMap<u16, String>,
     lossy: Vec<String>,
+    belief_stats: BeliefStageStats,
     vis: [BTreeMap<u16, u32>; 2],
     attaches: Vec<(ObjRef, String)>,
     attackers: Vec<(ObjRef, u8)>,
+    blockers: Vec<(ObjRef, Vec<String>)>,
 }
 
 impl<'a> Stager<'a> {
-    fn new(sess: &'a ShadowSession, seed: u64) -> Self {
+    fn new(sess: &'a ShadowSession, viewer: u8, seed: u64) -> Self {
         let mut buf = Box::new((n4::Store::EMPTY, n4::Derived::ZERO, Scratch::ZERO));
         buf.0.set_rng(&Xoshiro256::from_seed(seed));
         let r = buf.0.regions();
@@ -93,29 +111,71 @@ impl<'a> Stager<'a> {
         }
         Self {
             sess,
+            viewer,
             buf,
             prog: (*sess.prog).clone(),
             dyn_stubs: false,
             v2_to_obj: BTreeMap::new(),
             obj_to_v2: BTreeMap::new(),
             lossy: Vec::new(),
+            belief_stats: BeliefStageStats::default(),
             vis: [BTreeMap::new(), BTreeMap::new()],
             attaches: Vec::new(),
             attackers: Vec::new(),
+            blockers: Vec::new(),
         }
     }
     fn emit(&mut self, ev: Event) -> Result<ObjRef, String> {
         emit::<NoJournal, (), n4::Store>(&mut self.buf.0, &mut self.buf.1, &mut (), &ev, &[])
             .map_err(|e| format!("{e:?}"))
     }
+    fn stack_word(&mut self, obj: ObjRef, b: u32, pool: u32, idx: u8, n: u8) {
+        let ev = Event::new(EventKind::StackWord, 0)
+            .with_a(obj.to_u32())
+            .with_b(b)
+            .with_c(stack_word::c(pool, idx, n));
+        let _ = self.emit(ev);
+    }
     fn create(&mut self, ow: u8, to: u8, card: u16) -> Result<ObjRef, String> {
+        self.create_made(ow, to, card, false, false)
+    }
+    fn create_made(
+        &mut self,
+        ow: u8,
+        to: u8,
+        card: u16,
+        tok: bool,
+        copy: bool,
+    ) -> Result<ObjRef, String> {
         let slot = {
             let r = self.buf.0.regions();
             (0..r.slots.len()).find(|&i| zone::bit(r.free, i))
         }
         .ok_or("no_free_slot")?;
-        let ev = Event::zone_move(0, slot as u32, pack_dest(to, Pos::Bottom), Cause::Create);
-        self.emit(ev.with_b(u32::from(card) | (u32::from(ow) << 24)))
+        let a = (slot as u32)
+            | if tok || copy {
+                u32::from(card) << 16
+            } else {
+                0
+            };
+        let fl = if tok {
+            CREATE_TOKEN
+        } else if copy {
+            CREATE_COPY
+        } else {
+            0
+        };
+        let ev = Event::zone_move(0, a, pack_dest(to, Pos::Bottom), Cause::Create)
+            .with_b(u32::from(card) | (u32::from(ow) << 24))
+            .with_flags(fl);
+        let obj = self.emit(ev)?;
+        if tok && copy {
+            self.buf.0.regions().slots[usize::from(obj.slot)].status |= status::COPY;
+        }
+        Ok(obj)
+    }
+    fn mark_known_to_viewer(&mut self, obj: ObjRef) {
+        self.buf.0.regions().slots[usize::from(obj.slot)].known |= 1u8 << self.viewer;
     }
     fn bind(&mut self, id: &str, obj: ObjRef) {
         if !id.is_empty() {
@@ -124,32 +184,51 @@ impl<'a> Stager<'a> {
         }
     }
     fn resolve(&mut self, rec: &ObjRec) -> u16 {
+        self.resolve_with_face(rec).0
+    }
+    fn resolve_with_face(&mut self, rec: &ObjRec) -> (u16, bool) {
+        if let Some(full) = rec.full_name.as_deref()
+            && let Some((front, back)) = full.split_once(" // ")
+            && rec
+                .card_name
+                .as_deref()
+                .is_some_and(|n| !n.eq_ignore_ascii_case(front) && n.eq_ignore_ascii_case(back))
+            && let Some(id) = self.sess.lookup_card(full, rec.is_token)
+            && id < self.prog.stub_base()
+        {
+            return (id, true);
+        }
         let id = rec
             .card_name
             .as_deref()
-            .and_then(|nm| self.sess.name_to_card.get(nm).copied());
+            .and_then(|nm| self.sess.lookup_card(nm, rec.is_token));
         if let Some(id) = id {
             if id >= self.prog.stub_base() {
                 self.prog.set_stub(id, face_from_rec(rec));
+                let subs = subtypes_for(&self.prog, &rec.subtypes);
+                self.prog.set_stub_subtypes(id, subs);
                 self.dyn_stubs = true;
             }
-            return id;
+            return (id, false);
+        }
+        if let Some(id) = rec
+            .card_name
+            .as_deref()
+            .and_then(|nm| self.sess.lookup_back_face(nm, rec.is_token))
+        {
+            return (id, true);
         }
         self.dyn_stubs = true;
-        self.prog.push_stub(face_from_rec(rec))
+        let id = self.prog.push_stub(face_from_rec(rec));
+        let subs = subtypes_for(&self.prog, &rec.subtypes);
+        self.prog.set_stub_subtypes(id, subs);
+        (id, false)
     }
     fn stage_player(&mut self, p: &Player) {
         let s = seat_idx(&p.seat);
         let st = &mut self.buf.0.regions().seats[s];
         (st.life, st.lands_played) = (p.life, p.lands_played.min(255) as u8);
-        if p.poison > 0 {
-            let c = u32::from(counter::POISON) | (p.poison.min(0xffff) << 8);
-            let _ = self.emit(
-                Event::new(EventKind::AddCounters, 0)
-                    .with_seat(s as u8)
-                    .with_c(c),
-            );
-        }
+        self.stage_seat_meta(s as u8, p);
         for (k, &v) in &p.mana_pool {
             if v > 0
                 && let Some(ty) = mana_type(k)
@@ -175,9 +254,15 @@ impl<'a> Stager<'a> {
                 } else {
                     z
                 };
-                if let Ok(obj) = self.create(ow as u8, zn, card) {
+                if let Ok(obj) = self.create_made(ow as u8, zn, card, rec.is_token, rec.copy) {
+                    if z == zone::hand(s) && rec.card_name.as_deref().is_some_and(|n| !n.is_empty())
+                    {
+                        self.mark_known_to_viewer(obj);
+                    }
                     self.bind(&rec.object_id, obj);
-                    *self.vis[ow].entry(card).or_default() += 1;
+                    if !rec.is_token {
+                        *self.vis[ow].entry(card).or_default() += 1;
+                    }
                 }
             }
         }
@@ -185,29 +270,57 @@ impl<'a> Stager<'a> {
             self.stage_perm(s, perm);
         }
     }
+    fn stage_seat_meta(&mut self, seat: u8, p: &Player) {
+        let mut emit_s = |k: EventKind, c: u32| {
+            let _ = self.emit(Event::new(k, 0).with_seat(seat).with_c(c));
+        };
+        for (id, n) in [
+            (counter::POISON, p.poison),
+            (counter::ENERGY, p.energy),
+            (counter::RAD, p.rad),
+        ] {
+            if n > 0 {
+                emit_s(EventKind::AddCounters, u32::from(id) | (n.min(0xffff) << 8));
+            }
+        }
+        if p.experience > 0 {
+            emit_s(
+                EventKind::Designate,
+                u32::from(designation::EXPERIENCE) | (p.experience.min(0xffff) << 8),
+            );
+        }
+        for d in &p.designations {
+            if let Some(id) = designation_id(d) {
+                emit_s(EventKind::Designate, u32::from(id));
+            }
+        }
+        if let Some(sp) = p.speed.filter(|&v| v > 0) {
+            emit_s(
+                EventKind::Designate,
+                u32::from(designation::SPEED) | (sp.min(255) << 8),
+            );
+        }
+    }
     fn stage_perm(&mut self, s: usize, perm: &PermanentRec) {
         let (ow, ctl) = (
             seat_idx_or(&perm.obj.owner_seat, s),
             seat_idx_or(&perm.obj.controller_seat, s) as u8,
         );
-        let card = self.resolve(&perm.obj);
-        let Ok(obj) = self.create(ow as u8, zone::battlefield(n4::N), card) else {
+        let (card, back_face) = self.resolve_with_face(&perm.obj);
+        let Ok(obj) = self.create_made(
+            ow as u8,
+            zone::battlefield(n4::N),
+            card,
+            perm.obj.is_token,
+            perm.obj.copy,
+        ) else {
             return self.lossy.push("slot_full".into());
         };
         self.bind(&perm.obj.object_id, obj);
-        *self.vis[ow].entry(card).or_default() += 1;
-        {
-            let sl = &mut self.buf.0.regions().slots[usize::from(obj.slot)];
-            if ctl != ow as u8 {
-                sl.set_controller(ctl);
-            }
-            if perm.summoning_sick {
-                sl.status |= status::SICK;
-            }
-            if perm.damage > 0 {
-                sl.damage = perm.damage.min(u32::from(u16::MAX)) as u16;
-            }
+        if !perm.obj.is_token {
+            *self.vis[ow].entry(card).or_default() += 1;
         }
+        self.set_perm_status(obj, perm, (card, ow as u8, ctl), back_face);
         if perm.tapped {
             let _ = self.emit(Event::tap(0, obj.to_u32()));
         }
@@ -229,6 +342,133 @@ impl<'a> Stager<'a> {
         if perm.attacking {
             self.attackers.push((obj, ctl));
         }
+        if !perm.blocked_attackers.is_empty() {
+            self.blockers.push((obj, perm.blocked_attackers.clone()));
+        }
+        self.stage_chosen(obj, &perm.chosen);
+    }
+    fn set_perm_status(
+        &mut self,
+        obj: ObjRef,
+        perm: &PermanentRec,
+        (card, ow, ctl): (u16, u8, u8),
+        back_face: bool,
+    ) {
+        let has = |k: &str| perm.statuses.iter().any(|x| x.eq_ignore_ascii_case(k));
+        let (tr, fl) = (back_face || has("transformed"), has("flipped"));
+        let down = perm
+            .obj
+            .face_down
+            .then(|| self.prog.face_down_profile(card));
+        let lay = self.prog.layout(card);
+        let sl = &mut self.buf.0.regions().slots[usize::from(obj.slot)];
+        if ctl != ow {
+            sl.set_controller(ctl);
+        }
+        if perm.summoning_sick {
+            sl.status |= status::SICK;
+        }
+        if perm.phased_out {
+            sl.status |= status::PHASED_OUT;
+        }
+        if let Some(p) = down {
+            sl.status |= status::FACE_DOWN;
+            sl.down = p;
+        }
+        if tr {
+            sl.status |= status::TRANSFORMED;
+            if lay == layout::TRANSFORMING {
+                sl.face = 1;
+            }
+        }
+        if fl {
+            sl.status |= status::FLIPPED;
+            if lay == layout::FLIP {
+                sl.face = 1;
+            }
+        }
+        if perm.damage > 0 {
+            sl.damage = perm.damage.min(u32::from(u16::MAX)) as u16;
+        }
+    }
+    fn stage_chosen(&mut self, obj: ObjRef, chosen: &[ChosenRec]) {
+        for ch in chosen {
+            let entry = match ch.kind.to_ascii_lowercase().as_str() {
+                "color" | "colour" => color_idx(&ch.value).map(|c| (CHOSEN_COLOUR_LINK, c as u16)),
+                "creature_type" | "subtype" => (1..self.prog.subtype_id_end())
+                    .find(|&id| {
+                        self.prog
+                            .subtype_name(id)
+                            .is_some_and(|n| n.eq_ignore_ascii_case(&ch.value))
+                    })
+                    .map(|id| (CHOSEN_TYPE_LINK, id)),
+                _ => None,
+            };
+            if let Some((link, val)) = entry {
+                let b = u32::from(link) | (u32::from(val) << 16);
+                let _ = self.emit(
+                    Event::new(EventKind::LinkSet, 0)
+                        .with_a(obj.to_u32())
+                        .with_b(b),
+                );
+            }
+        }
+    }
+    fn stage_exile_permits(&mut self, cands: &[Candidate], seat: u8, turn: u32) {
+        let exile = zone::exile(n4::N);
+        for c in cands {
+            if !matches!(c.semantic.kind.as_str(), "cast_spell" | "play_land") {
+                continue;
+            }
+            let Some(&obj) = c
+                .semantic
+                .source_id
+                .as_deref()
+                .and_then(|id| self.v2_to_obj.get(id))
+            else {
+                continue;
+            };
+            if self.buf.0.slots[usize::from(obj.slot)].zone != exile {
+                continue;
+            }
+            let is_plot = c
+                .semantic
+                .raw_semantic
+                .get("method")
+                .and_then(Value::str)
+                .is_some_and(|m| m.eq_ignore_ascii_case("plot"));
+            let (link, val) = if is_plot {
+                let prior = (turn.wrapping_sub(1) & 0x1FFF) as u16;
+                (mark_link::PLOTTED, u16::from(seat & 7) | (prior << 3))
+            } else {
+                let t = (turn & 0x3FF) as u16;
+                (mark_link::EXILE_PERMIT, u16::from(seat & 7) | (t << 5))
+            };
+            let b = u32::from(link) | (u32::from(val) << 16);
+            let _ = self.emit(
+                Event::new(EventKind::LinkSet, 0)
+                    .with_a(obj.to_u32())
+                    .with_b(b),
+            );
+        }
+    }
+    fn stage_combat(&mut self) {
+        for (obj, ctl) in core::mem::take(&mut self.attackers) {
+            let ev = Event::new(EventKind::DeclareAttacker, 0)
+                .with_seat(ctl)
+                .with_a(obj.to_u32());
+            let _ = self.emit(ev.with_b(u32::from(1 - (ctl & 1))));
+        }
+        for (blk, atts) in core::mem::take(&mut self.blockers) {
+            for att_v2 in atts {
+                if let Some(&att) = self.v2_to_obj.get(&att_v2) {
+                    let ev = Event::new(EventKind::DeclareBlocker, 0)
+                        .with_a(blk.to_u32())
+                        .with_b(att.to_u32());
+                    let _ = self.emit(ev);
+                }
+            }
+        }
     }
     fn stage_stack_and_links(&mut self, obs: &Observation) {
         for (obj, host_v2) in core::mem::take(&mut self.attaches) {
@@ -240,102 +480,173 @@ impl<'a> Stager<'a> {
                 );
             }
         }
-        for st in &obs.stack {
-            let ctl = seat_idx(&st.controller_seat) as u8;
-            let ow = seat_idx_or(&st.owner_seat, usize::from(ctl)) as u8;
-            let card = st
-                .card_name
-                .as_deref()
-                .and_then(|nm| self.sess.name_to_card.get(nm).copied())
-                .unwrap_or(self.sess.unknown_card);
-            if let Ok(obj) = self.create(ow, zone::stack(n4::N), card) {
-                self.bind(&st.object_id, obj);
-                let sp = self.prog.spell(card, 0).map(|x| x.routine);
-                let sl = &mut self.buf.0.regions().slots[usize::from(obj.slot)];
-                sl.set_controller(ctl);
-                if let Some(rt) = sp {
-                    sl.stack_ability = rt;
-                }
-                if st.stack_kind == "spell" {
-                    *self.vis[usize::from(ow)].entry(card).or_default() += 1;
-                }
+        // SpellBench v2 lists `obs.stack` top-first (`obs.stack[0]` is the top
+        // of the stack), and `create` appends with `Pos::Bottom` so index 0 of
+        // `zone::stack` remains the top of the stack (CR 405.2).
+        let mut staged = Vec::with_capacity(obs.stack.len());
+        for (i, st) in obs.stack.iter().enumerate() {
+            if let Some(obj) = self.stage_stack_item(st) {
+                staged.push((obj, i));
             }
+        }
+        for (obj, i) in staged {
+            let tgts = &obs.stack[i].targets;
+            let count = tgts.len().min(stack_word::MAX_RUN);
+            for (k, wt) in tgts.iter().take(count).enumerate() {
+                let w = match wt {
+                    WireTarget::Player(s) => seat_idx(s) as u32,
+                    WireTarget::Object(id) => self
+                        .v2_to_obj
+                        .get(id)
+                        .copied()
+                        .map_or(stack_word::UNCHOSEN, ObjRef::to_u32),
+                    WireTarget::Missing => stack_word::UNCHOSEN,
+                };
+                self.stack_word(obj, w, stack_word::TARGETS, k as u8, count as u8);
+            }
+        }
+    }
+    fn stage_stack_item(&mut self, st: &StackRec) -> Option<ObjRef> {
+        let ctl = seat_idx(&st.controller_seat) as u8;
+        let ow = seat_idx_or(&st.owner_seat, usize::from(ctl)) as u8;
+        let perm_obj = st
+            .source_id
+            .as_deref()
+            .and_then(|id| self.v2_to_obj.get(id).copied());
+        let (card, back) = st
+            .card_name
+            .as_deref()
+            .and_then(|nm| {
+                self.sess
+                    .lookup_card(nm, false)
+                    .map(|id| (id, false))
+                    .or_else(|| self.sess.lookup_back_face(nm, false).map(|id| (id, true)))
+            })
+            .unwrap_or_else(|| {
+                (
+                    perm_obj.map_or(self.sess.unknown_card, |o| {
+                        self.buf.0.slots[usize::from(o.slot)].card
+                    }),
+                    false,
+                )
+            });
+        let obj = self
+            .create_made(ow, zone::stack(n4::N), card, false, st.copy)
+            .ok()?;
+        self.bind(&st.object_id, obj);
+        let face = perm_obj.map_or(u8::from(back), |o| {
+            self.buf.0.slots[usize::from(o.slot)].face
+        });
+        let is_act = matches!(st.stack_kind.as_str(), "activated_ability" | "activated");
+        let is_trig = matches!(st.stack_kind.as_str(), "triggered_ability" | "trigger");
+        let rt = if is_act || is_trig {
+            stack_ability_routine(&self.prog, card, face, st, is_act)
+        } else {
+            self.prog.spell(card, face).map_or(0, |x| x.routine)
+        };
+        let down = st.face_down.then(|| self.prog.face_down_profile(card));
+        {
+            let sl = &mut self.buf.0.regions().slots[usize::from(obj.slot)];
+            sl.set_controller(ctl);
+            if face != 0 {
+                sl.face = face;
+            }
+            if let Some(p) = down {
+                sl.status |= status::FACE_DOWN;
+                sl.down = p;
+            }
+            if is_act || is_trig {
+                sl.stack_source = perm_obj.map_or(SOURCELESS, ObjRef::to_u32);
+                sl.cast_flags = if is_act {
+                    sl.cast_flags | push_ability::ACTIVATED
+                } else {
+                    (sl.cast_flags & !push_ability::ACTIVATED)
+                        | if rt != 0 { push_ability::PROGRAM } else { 0 }
+                };
+            }
+            if rt != 0 {
+                sl.stack_ability = rt;
+            }
+        }
+        if !is_trig && let Some(x) = st.x_value.filter(|&v| v > 0) {
+            self.stack_word(obj, x.min(u32::from(u16::MAX)), stack_word::X, 0, 1);
+        }
+        self.stage_stack_choices(obj, (card, face, rt, is_act, is_trig), st);
+        if st.stack_kind == "spell" && !st.copy {
+            *self.vis[usize::from(ow)].entry(card).or_default() += 1;
+        }
+        Some(obj)
+    }
+    fn stage_stack_choices(
+        &mut self,
+        obj: ObjRef,
+        (card, face, rt, is_act, is_trig): (u16, u8, u16, bool, bool),
+        st: &StackRec,
+    ) {
+        let is_modal = if is_act {
+            self.prog
+                .ability_by_routine(rt)
+                .is_some_and(|a| a.effect.modes > 0)
+        } else if is_trig {
+            self.prog
+                .trigger_by_routine(rt)
+                .is_some_and(|t| t.effect.modes > 0)
+        } else {
+            self.prog.spell(card, face).is_some_and(|sp| sp.modes > 0)
+        };
+        let explicit = st.modes.len() > 1 || st.modes.iter().any(|&m| m > 0);
+        if (st.modes.is_empty() || !(is_modal || explicit)) && st.divided.is_empty() {
+            return;
+        }
+        let mask = st
+            .modes
+            .iter()
+            .filter(|&&m| m < 32)
+            .fold(0u32, |a, &m| a | (1u32 << m));
+        let n = stack_word::run_words(st.divided.len()).min(stack_word::MAX_RUN) as u8;
+        self.stack_word(obj, mask, stack_word::CHOICES, 0, n);
+        for (pi, ch) in st.divided.chunks(2).enumerate() {
+            let wi = 1 + pi;
+            if wi >= usize::from(n) {
+                break;
+            }
+            let (lo, hi) = (
+                ch[0].min(u32::from(u16::MAX)),
+                ch.get(1).copied().unwrap_or(0).min(u32::from(u16::MAX)),
+            );
+            self.stack_word(obj, lo | (hi << 16), stack_word::CHOICES, wi as u8, n);
         }
     }
     fn redeal_hidden(&mut self, obs: &Observation, seed: u64) {
-        let viewer = seat_idx(&obs.viewer);
+        let viewer = usize::from(self.viewer);
         for p in &obs.players {
             let s = seat_idx(&p.seat);
-            let deck = if s == usize::from(self.sess.own_seat) {
-                &self.sess.own_deck_counts
+            let plan = if self.sess.belief_redeal {
+                plan_seat_redeal(
+                    self.sess,
+                    obs,
+                    p,
+                    &self.vis[s],
+                    (s, viewer, seed),
+                    &mut self.belief_stats,
+                )
             } else {
-                &self.sess.opp_deck_counts
+                plan_legacy_redeal(self.sess, obs, p, &self.vis[s], (s, viewer, seed))
             };
-            let mut rem: BTreeMap<u16, u32> = deck.iter().copied().collect();
-            for (&c, &u) in &self.vis[s] {
-                if let Some(v) = rem.get_mut(&c) {
-                    *v = v.saturating_sub(u);
-                }
-            }
-            let (mut kh, mut kl) = (Vec::new(), Vec::new());
-            for k in obs.known.iter().filter(|k| seat_idx(&k.owner_seat) == s) {
-                let cid = self
-                    .sess
-                    .name_to_card
-                    .get(&k.card_name)
-                    .copied()
-                    .unwrap_or(self.sess.unknown_card);
-                if let Some(v) = rem.get_mut(&cid) {
-                    *v = v.saturating_sub(1);
-                }
-                if k.zone == "hand" {
-                    kh.push((cid, k.object_id.as_deref()));
-                } else if k.zone == "library" {
-                    kl.push((cid, k.object_id.as_deref()));
-                }
-            }
-            let mut pool: Vec<u16> = rem
-                .into_iter()
-                .flat_map(|(c, n)| core::iter::repeat_n(c, n as usize))
-                .collect();
-            let mut rng = seed ^ (s as u64).wrapping_mul(0x517c_c1b7_2722_0a95);
-            for i in (1..pool.len()).rev() {
-                rng = splitmix64(rng);
-                pool.swap(i, (rng as usize) % (i + 1));
-            }
-            let mut it = pool.into_iter();
-            if s != viewer && p.hand.is_empty() {
-                self.deal_zone(s as u8, zone::hand(s), p.hand_count as usize, kh, &mut it);
-            }
-            self.deal_zone(
-                s as u8,
-                zone::library(s),
-                p.library_count as usize,
-                kl,
-                &mut it,
-            );
+            self.materialize_zone(s as u8, zone::hand(s), plan.hand);
+            self.materialize_zone(s as u8, zone::library(s), plan.library);
         }
     }
-    fn deal_zone(
-        &mut self,
-        s: u8,
-        z: u8,
-        need: usize,
-        known: Vec<(u16, Option<&str>)>,
-        it: &mut impl Iterator<Item = u16>,
-    ) {
-        let fb = self.sess.unknown_card;
-        let mut dealt = 0;
-        for (cid, oid) in known.into_iter().take(need) {
-            if let Ok(obj) = self.create(s, z, cid)
-                && let Some(id) = oid
-            {
-                self.bind(id, obj);
+    fn materialize_zone(&mut self, s: u8, z: u8, cards: Vec<PlannedCard<'_>>) {
+        for pc in cards {
+            if let Ok(obj) = self.create(s, z, pc.card) {
+                if pc.known_to_viewer {
+                    self.mark_known_to_viewer(obj);
+                }
+                if let Some(id) = pc.object_id {
+                    self.bind(id, obj);
+                }
             }
-            dealt += 1;
-        }
-        for _ in dealt..need {
-            let _ = self.create(s, z, it.next().unwrap_or(fb));
         }
     }
 }
@@ -347,7 +658,9 @@ pub fn stage_observation(
 ) -> Result<StagedState, String> {
     stage_inner(sess, req, seed, true)
 }
-pub(crate) fn stage_board(sess: &ShadowSession, req: &Choose, seed: u64) -> StagedState {
+/// Stages the board, stack, links, and hidden-zone redeal without running
+/// `enter_and_step` (infallible snapshot for choice/mulligan deciders).
+pub fn stage_board(sess: &ShadowSession, req: &Choose, seed: u64) -> StagedState {
     stage_inner(sess, req, seed, false).expect("board stage without step is infallible")
 }
 fn stage_inner(
@@ -357,7 +670,8 @@ fn stage_inner(
     step: bool,
 ) -> Result<StagedState, String> {
     let obs = &req.decision.observation;
-    let mut st = Stager::new(sess, seed);
+    let viewer = seat_idx(&obs.viewer) as u8;
+    let mut st = Stager::new(sess, viewer, seed);
     for p in &obs.players {
         st.stage_player(p);
     }
@@ -380,10 +694,10 @@ fn stage_inner(
         "declare_block" => step::id::BLOCKERS,
         _ => step_id_of(&obs.phase_step),
     };
+    let turn_no = obs.turn.max(1);
     {
         let r = st.buf.0.regions();
-        (r.turn_plan.turn_no, r.turn_plan.active, r.turn_plan.cursor) =
-            (obs.turn.max(1), active, step_id);
+        (r.turn_plan.turn_no, r.turn_plan.active, r.turn_plan.cursor) = (turn_no, active, step_id);
         (
             r.header.seat_fields[1],
             r.header.seat_fields[2],
@@ -393,33 +707,25 @@ fn stage_inner(
             r.combat[combat_at::PHASE_IX] = 1;
         }
     }
-    if kind == "declare_block" {
-        for (obj, ctl) in core::mem::take(&mut st.attackers) {
-            let ev = Event::new(EventKind::DeclareAttacker, 0)
-                .with_seat(ctl)
-                .with_a(obj.to_u32());
-            let _ = st.emit(ev.with_b(u32::from(1 - (ctl & 1))));
-        }
+    if kind != "declare_attack" && !st.attackers.is_empty() {
+        st.stage_combat();
     }
+    stage_turn_history(&mut st.buf.0, sess, &st.prog, req, active);
+    st.stage_exile_permits(&req.decision.candidates, prio, turn_no);
     st.buf.1.regions().bump(facet::ALL);
 
     let (decision, codes) = if step {
-        enter_and_step(&mut st.buf, &st.prog, obs, kind, step_id, active)?
+        enter_and_step(&mut st.buf, &st.prog, obs, kind, step_id, active, prio)?
     } else {
-        let d = Decision {
-            tag: 0,
-            frame: 0,
-            seat: sess.own_seat,
-            answerer: sess.own_seat,
-            kind: gx_core::control::DecisionKind::Priority,
-            topic: gx_core::control::Topic::Plain,
-            count: 0,
-        };
-        (d, Vec::new())
+        (empty_decision(sess.own_seat), Vec::new())
     };
     let _ = gx_view::chars::pull(&st.buf.0, &mut st.buf.1, &st.prog, &mut st.buf.2);
     let facts = if st.dyn_stubs {
-        Arc::new(build_facts(&st.prog, &sess.oracle_keys))
+        Arc::new(build_facts_with_cardlib(
+            &st.prog,
+            &sess.oracle_keys,
+            sess.cardlib.as_ref(),
+        ))
     } else {
         Arc::clone(&sess.facts)
     };
@@ -432,10 +738,53 @@ fn stage_inner(
         v2_to_obj: st.v2_to_obj,
         obj_to_v2: st.obj_to_v2,
         lossy_reasons: st.lossy,
+        belief_stats: st.belief_stats,
         seat: sess.own_seat,
         ordinal: req.decision.seat_step as u32,
         seed,
     })
+}
+
+fn empty_decision(seat: u8) -> Decision {
+    Decision {
+        tag: 0,
+        frame: 0,
+        seat,
+        answerer: seat,
+        kind: gx_core::control::DecisionKind::Priority,
+        topic: gx_core::control::Topic::Plain,
+        count: 0,
+    }
+}
+
+fn stage_turn_history(
+    g: &mut n4::Store,
+    sess: &ShadowSession,
+    prog: &ShadowProgram,
+    req: &Choose,
+    active: u8,
+) {
+    let obs = &req.decision.observation;
+    let mut t = sess.belief.turn_tallies_for(obs.turn, usize::from(active));
+    if sess.belief.last_seat_step() != Some(req.decision.seat_step)
+        && !req.decision.public_history.is_empty()
+    {
+        fold_turn_history_events(
+            &mut t,
+            &req.decision.public_history,
+            &|nm| sess.lookup_card(nm, true),
+            prog,
+        );
+    }
+    for (s, row) in g.regions().history.iter_mut().enumerate().take(2) {
+        (row[tally::LIFE_GAINED], row[tally::LIFE_LOST]) = (t.life_gained[s], t.life_lost[s]);
+        (row[tally::DRAWS], row[tally::CASTS]) = (t.draws[s], t.casts[s]);
+        (
+            row[tally::CREATURES_DIED],
+            row[tally::DAMAGE_TAKEN],
+            row[tally::NONLAND_ENTERED],
+        ) = (t.creatures_died[s], t.damage_taken[s], t.nonland_entered[s]);
+    }
 }
 
 fn enter_and_step(
@@ -445,6 +794,7 @@ fn enter_and_step(
     kind: &str,
     step_id: u8,
     active: u8,
+    prio: u8,
 ) -> Result<(Decision, Vec<u32>), String> {
     let ((g, d, x), mut src, mut log) = ((&mut buf.0, &mut buf.1, &mut buf.2), StoreRng, ());
     let mut env = Env::new(&mut src, prog, x);
@@ -455,6 +805,18 @@ fn enter_and_step(
                 .map_err(|e| format!("combat_frames:{e:?}"))?;
         } else {
             turn::enter(&mut cx, step_id).map_err(|e| format!("turn_enter:{e:?}"))?;
+            if step_id == step::id::CLEANUP
+                && let Some(top) = cx.top().filter(|t| t.kind == FrameKind::Step)
+            {
+                let fl = cx.read(top.at as usize + offset_of!(FrameStep, flags), 1) as u8;
+                let _ = cx.set(
+                    top.at as usize + offset_of!(FrameStep, flags),
+                    1,
+                    u64::from(fl | step::flag::REPEAT),
+                );
+                let _ = cx.set_pc(top.at, step::pc::END);
+                priority::push(&mut cx, prio).map_err(|e| format!("cleanup_prio:{e:?}"))?;
+            }
             if let Some(top) = cx.top().filter(|t| t.kind == FrameKind::Priority) {
                 let _ = cx.set(
                     top.at as usize + offset_of!(FramePriority, passes),
@@ -551,12 +913,18 @@ fn face_from_rec(rec: &ObjRec) -> Face {
         .iter()
         .filter_map(kw)
         .fold(0u64, |m, i| m | (1u64 << i));
+    let colours = rec
+        .colors
+        .iter()
+        .filter_map(|c| color_idx(c))
+        .fold(0u8, |m, i| m | (1u8 << i));
     let cl = |v: Option<i32>| {
         v.unwrap_or(0)
             .clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16
     };
     Face {
         types,
+        colours,
         keywords,
         power: cl(rec.power),
         toughness: cl(rec.toughness),
@@ -584,21 +952,70 @@ fn mana_type(k: &str) -> Option<u8> {
         })
         .flatten()
 }
-fn counter_id(k: &str) -> Option<u8> {
-    match k.to_ascii_lowercase().as_str() {
-        "+1/+1" | "p1p1" => Some(ctr::PLUS_ONE),
-        "-1/-1" | "m1m1" => Some(ctr::MINUS_ONE),
-        "loyalty" => Some(ctr::LOYALTY),
-        "defense" => Some(ctr::DEFENSE),
-        "stun" => Some(ctr::STUN),
-        "shield" => Some(ctr::SHIELD),
-        "finality" => Some(ctr::FINALITY),
-        "lore" => Some(ctr::LORE),
-        "level" => Some(ctr::LEVEL),
-        "charge" => Some(ctr::CHARGE),
-        "time" => Some(ctr::TIME),
+fn designation_id(d: &str) -> Option<u8> {
+    match d.to_ascii_lowercase().replace([' ', '-'], "_").as_str() {
+        "monarch" => Some(designation::MONARCH),
+        "initiative" => Some(designation::INITIATIVE),
+        "city_blessing" | "citys_blessing" | "city's_blessing" => Some(designation::CITYS_BLESSING),
         _ => None,
     }
+}
+const NAMED_CTRS: &str = "loyalty defense stun page shield finality hone lore level charge gold soul incubation fellowship divinity revival wish bait stash time";
+
+fn counter_id(k: &str) -> Option<u8> {
+    let norm = k.to_ascii_lowercase();
+    if let Some(id) = pt_counter_id(&norm) {
+        return Some(id);
+    }
+    let snake = norm.replace([' ', '-'], "_");
+    NAMED_CTRS
+        .split(' ')
+        .position(|w| w == snake)
+        .map(|i| ctr::LOYALTY + i as u8)
+        .or_else(|| {
+            KWS.split(' ')
+                .position(|w| w == snake)
+                .filter(|&i| i < 48)
+                .map(|i| counter::KEYWORD_FROM + i as u8)
+        })
+}
+fn pt_counter_id(s: &str) -> Option<u8> {
+    let (dp, dt) = parse_pt_pair(s)?;
+    match (dp, dt) {
+        (1, 1) => Some(ctr::PLUS_ONE),
+        (-1, -1) => Some(ctr::MINUS_ONE),
+        _ => ctr::PT_COUNTERS
+            .iter()
+            .find(|&&(_, _, p, t)| (p, t) == (dp, dt))
+            .map(|&(_, id, _, _)| id),
+    }
+}
+fn parse_pt_pair(s: &str) -> Option<(i8, i8)> {
+    if let Some((a, b)) = s.split_once('/') {
+        return Some((a.parse().ok()?, b.parse().ok()?));
+    }
+    if let Some((a, b)) = s.split_once('_') {
+        let w = |x: &str| {
+            x.strip_prefix("plus")
+                .and_then(|d| d.parse::<i8>().ok())
+                .or_else(|| {
+                    x.strip_prefix("minus")
+                        .and_then(|d| d.parse::<i8>().ok())
+                        .map(|n| -n)
+                })
+        };
+        return Some((w(a)?, w(b)?));
+    }
+    let b = s.as_bytes();
+    if b.len() == 4 && matches!(b[0], b'p' | b'm') && matches!(b[2], b'p' | b'm') {
+        let sgn = |c: u8, d: u8| {
+            (d as char)
+                .to_digit(10)
+                .map(|n| if c == b'm' { -(n as i8) } else { n as i8 })
+        };
+        return Some((sgn(b[0], b[1])?, sgn(b[2], b[3])?));
+    }
+    None
 }
 fn step_id_of(s: &str) -> u8 {
     match s.to_ascii_lowercase().as_str() {
@@ -607,11 +1024,11 @@ fn step_id_of(s: &str) -> u8 {
         "begin_combat" | "beginning_of_combat" => step::id::BEGIN_COMBAT,
         "declare_attackers" => step::id::ATTACKERS,
         "declare_blockers" => step::id::BLOCKERS,
-        "combat_damage" | "first_strike_damage" | "end_combat" | "end_of_combat" => {
-            step::id::END_COMBAT
-        }
+        "combat_damage" | "first_strike_damage" => step::id::DAMAGE,
+        "end_combat" | "end_of_combat" => step::id::END_COMBAT,
         "main_2" | "main2" | "postcombat_main" => step::id::MAIN2,
-        "end" | "end_step" | "cleanup" => step::id::END,
+        "end" | "end_step" => step::id::END,
+        "cleanup" => step::id::CLEANUP,
         _ => step::id::MAIN1,
     }
 }

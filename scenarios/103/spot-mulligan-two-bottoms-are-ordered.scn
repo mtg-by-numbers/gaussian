@@ -1,0 +1,62 @@
+# CR 103.5: after a London mulligan the player puts as many cards as mulligans
+# taken on the bottom of their library in any order. p1 (seven-card library)
+# mulligans twice in a duel and keeps; after choosing the two cards it is asked
+# their order: one pick per position from the top of the bottomed cards, the
+# last one implied.
+scenario spot-mulligan-two-bottoms-are-ordered
+cites 103.5
+source cr-rule 103.5
+seats 2
+format duel
+start game
+tag game mulligan spot
+def "Moss Plot" creature 3/2
+
+[setup]
+card p1 library "Moss Plot" as @c1
+card p1 library "Moss Plot" as @c2
+card p1 library "Moss Plot" as @c3
+card p1 library "Moss Plot" as @c4
+card p1 library "Moss Plot" as @c5
+card p1 library "Moss Plot" as @c6
+card p1 library "Moss Plot" as @c7
+card p2 library "Tide Shoal" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p1 1 2 3 4 5 6 7
+
+[expect]
+decision p1 mulligan
+count p1 hand 7
+
+[actions]
+p1 mulligan
+p2 keep
+p1 mulligan
+p1 keep
+
+[expect]
+decision p1 choose
+count p1 hand 7
+
+[actions]
+p1 choose @c5
+p1 choose @c2
+
+[expect]
+count p1 hand 5
+decision p1 choose
+known @c2 p1
+known @c5 p1
+not-known @c2 p2
+not-known @c5 p2
+
+[actions]
+p1 choose @c5
+
+[expect]
+library p1 @c5 @c2
+count p1 hand 5
+decision p1 priority

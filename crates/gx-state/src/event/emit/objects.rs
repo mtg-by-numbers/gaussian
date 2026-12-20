@@ -207,7 +207,11 @@ impl<B: MarkOps> Regions<'_, B> {
         if owner >= n || cmdr > 2 {
             return Err(EmitError::BadOperand(k));
         }
-        let at = victim * 2 * n + 2 * owner + (cmdr as usize - 1);
+        let mut at = victim * 2 * n + 2 * owner + (cmdr as usize - 1);
+        // Engine point (CR 903.10a): an owner's commanders share one cell.
+        if crate::mutant::on("commander-damage-summed") {
+            at = victim * 2 * n + 2 * owner;
+        }
         let before = *self.cmd_damage.get(at).ok_or(EmitError::BadOperand(k))?;
         self.save::<{ region::POOLS }>(pool::CMD_DAMAGE, at, &[before], ev.batch)?;
         let add = ev.c().min(u8::MAX as u32) as u8;

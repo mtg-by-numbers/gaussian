@@ -1,0 +1,31 @@
+# A card whose text puts it onto the battlefield instead of the graveyard when
+# a spell or ability of an opponent makes its owner discard it: the opponent's
+# discard spell sends it to the battlefield under its owner's control
+# (CR 614.1a, 701.9a, 113.6).
+scenario a-real-card-an-opponent-makes-you-discard-enters-the-battlefield
+cites 614.1a
+source cr-rule 614.1a
+seats 2
+format duel
+def "Card A" oracle 7bb1b48b-aa6b-4064-9355-c43b0f509388
+def "Card B" oracle 18ac2282-83af-4acc-b20b-6a95771da688
+
+[setup]
+card p1 hand "Card A" as @spell
+card p2 hand "Card B" as @big
+mana p1 {B}{B}
+card p1 library "Filler Card" x 9
+card p2 library "Filler Card" x 9
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @spell target p2
+p1 pass
+p2 pass
+p1 choose @big
+
+[expect]
+count p2 graveyard 0
+count p2 hand 0
+count p2 battlefield 1

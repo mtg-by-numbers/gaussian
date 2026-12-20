@@ -16,8 +16,8 @@ use gx_search::sim::Stop;
 use gx_server::sbagent::msg::{Choose, GameStart, parse_choose, parse_game_start};
 use gx_server::sbagent::policy::Policy;
 use gx_server::shadow::{
-    BudgetStop, LeafMode, Prior, SearchConfig, SearchDecider, ShadowCatalog, ShadowConfig,
-    ShadowPolicy,
+    BudgetStop, CandOrder, LeafMode, Prior, SearchConfig, SearchDecider, ShadowCatalog,
+    ShadowConfig, ShadowPolicy, parse_cand_order,
 };
 
 fn synth_catalog() -> ShadowCatalog {
@@ -120,6 +120,7 @@ fn policy(
     let sc = ShadowConfig {
         seed,
         verbose_stats: true,
+        ..ShadowConfig::default()
     };
     let mut p = ShadowPolicy::new_search(sc, synth_catalog(), cfg).unwrap();
     p.game_start(&game_start());
@@ -204,4 +205,196 @@ fn search_policy_no_leak_on_hidden_opponent_zones() {
         pb.choose(&choose_req(4, hand_b))
     );
     let _ = std::fs::remove_file(net2);
+}
+
+fn write_synth_mlp3_cardlib(tag: &str, front: u32, tables: u32) -> PathBuf {
+    let s = if tables > 0 {
+        &gx_encode::rows::ROWS_4
+    } else {
+        &gx_encode::rows::ROWS_2
+    };
+    let (Rows::Fixed(opts) | Rows::Max(opts)) = s.options.rows;
+    let put = |b: &mut Vec<u8>, t: &str, tail: &[u8]| {
+        b.extend_from_slice(&(t.len() as u32).to_le_bytes());
+        b.extend_from_slice(t.as_bytes());
+        b.extend_from_slice(tail);
+    };
+    let (d_obj, d_hid, d_opt, d_pol) = (4u32, 8u32, 4u32, 4u32);
+    let cfg_words = [d_obj, d_hid, d_opt, d_pol, 3, 0, 2, 0, tables, tables];
+    let mut cfg_bytes = Vec::with_capacity(40);
+    for w in cfg_words {
+        cfg_bytes.extend_from_slice(&w.to_le_bytes());
+    }
+    let dense = |k: u32, n: u32| -> Vec<u8> {
+        let mut v = vec![0u8; (k * n) as usize + n as usize * 4 + 8];
+        let off = (k * n) as usize + n as usize * 4;
+        v[off..off + 4].copy_from_slice(&1u32.to_le_bytes());
+        v[off + 4..off + 8].copy_from_slice(&8u32.to_le_bytes());
+        v
+    };
+    let ln = |n: u32| -> Vec<u8> {
+        let mut v = vec![0u8; n as usize * 8];
+        for i in 0..n as usize {
+            v[i * 4..i * 4 + 4].copy_from_slice(&(256i32).to_le_bytes());
+        }
+        v
+    };
+    let tbl = |rows: u32, d: u32| -> Vec<u8> {
+        if rows == 0 {
+            Vec::new()
+        } else {
+            let mut v = vec![0u8; (rows * d) as usize + 4];
+            let off = (rows * d) as usize;
+            v[off..off + 4].copy_from_slice(&1u32.to_le_bytes());
+            v
+        }
+    };
+    let (seat_in, pol1_in) = (36 + 7 * d_obj, 3 * d_opt + 2 * d_hid);
+    let layers: [(u8, u32, u32, Vec<u8>); 13] = [
+        (0, 0, 10, cfg_bytes),
+        (1, 136, d_obj, dense(136, d_obj)),
+        (1, seat_in, d_hid, dense(seat_in, d_hid)),
+        (1, 2 * d_hid, d_hid, dense(2 * d_hid, d_hid)),
+        (3, d_hid, d_hid, ln(d_hid)),
+        (1, d_hid, 1, dense(d_hid, 1)),
+        (1, 32 + 4 * d_obj, d_opt, dense(32 + 4 * d_obj, d_opt)),
+        (1, pol1_in, d_pol, dense(pol1_in, d_pol)),
+        (1, d_pol, 1, dense(d_pol, 1)),
+        (1, d_pol, 1, dense(d_pol, 1)),
+        (1, d_pol, 1, dense(d_pol, 1)),
+        (4, tables, d_obj, tbl(tables, d_obj)),
+        (4, tables, d_opt, tbl(tables, d_opt)),
+    ];
+    let mut b = [vec![], vec![], vec![], vec![], vec![2, 0], vec![]];
+    put(&mut b[0], &format!("mlp3-{tag}-f{front}"), &[]);
+    put(&mut b[1], s.name, &s.hash().to_le_bytes());
+    put(&mut b[2], "", &[0; 8]);
+    put(&mut b[3], "mlp", &{
+        let mut a = [0u8; 6];
+        a[0..2].copy_from_slice(&3u16.to_le_bytes());
+        a[2..6].copy_from_slice(&front.to_le_bytes());
+        a
+    });
+    put(&mut b[4], "value", &[1, 2, 0, 1, 1]);
+    put(&mut b[4], "policy", &[2, opts as u8, (opts >> 8) as u8, 2, 0]);
+    b[5].extend_from_slice(&(layers.len() as u16).to_le_bytes());
+    let hdr_len = 26 + b.iter().map(|v| 10 + v.len()).sum::<usize>() + layers.len() * 17;
+    let mut off = hdr_len.div_ceil(64) * 64;
+    let mut offs = Vec::with_capacity(layers.len());
+    for (kind, k, n, body) in &layers {
+        let loff = off;
+        offs.push(loff);
+        b[5].push(*kind);
+        b[5].extend_from_slice(&k.to_le_bytes());
+        b[5].extend_from_slice(&n.to_le_bytes());
+        b[5].extend_from_slice(&(loff as u32).to_le_bytes());
+        b[5].extend_from_slice(&(body.len() as u32).to_le_bytes());
+        off = (off + body.len()).div_ceil(64) * 64;
+    }
+    let mut out = b"gxnet/2\0\0\0\x01\0".to_vec();
+    out.extend_from_slice(&(offs[0] as u32).to_le_bytes());
+    out.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 6, 0]);
+    for (t, body) in [*b"NAME", *b"ENC ", *b"VOC ", *b"ARCH", *b"HEAD", *b"LAYR"]
+        .into_iter()
+        .zip(b)
+    {
+        out.extend_from_slice(&t);
+        out.extend_from_slice(&[1, 0]);
+        out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        out.extend_from_slice(&body);
+    }
+    for (loff, (_, _, _, body)) in offs.into_iter().zip(layers) {
+        out.resize(loff, 0);
+        out.extend_from_slice(&body);
+    }
+    let dig = out[24..].iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &x| {
+        (h ^ u64::from(x)).wrapping_mul(0x0000_0100_0000_01b3)
+    });
+    out[16..24].copy_from_slice(&dig.to_le_bytes());
+    let path = std::env::temp_dir().join(format!(
+        "gx_shadow_mlp3_{}_{tag}_f{front}.gxnet",
+        std::process::id()
+    ));
+    std::fs::write(&path, &out).unwrap();
+    path
+}
+
+#[test]
+fn search_decider_requires_cardlib_for_front6_and_front7_and_rejects_custom_catalog_for_front7() {
+    use gx_encode::facts::{CARDLIB_DIM, CardLib};
+
+    let f6 = write_synth_mlp3_cardlib("cl6", 6, 0);
+    let f7 = write_synth_mlp3_cardlib("cl7", 7, 8);
+    let mut gxcl = Vec::with_capacity(24);
+    gxcl.extend_from_slice(b"GXCL");
+    gxcl.extend_from_slice(&1u32.to_le_bytes());
+    gxcl.extend_from_slice(&(CARDLIB_DIM as u32).to_le_bytes());
+    gxcl.extend_from_slice(&0u32.to_le_bytes());
+    gxcl.extend_from_slice(&0x9988_7766u64.to_le_bytes());
+    let lib = Arc::new(CardLib::parse(&gxcl).unwrap());
+
+    // Without CardLib (and assuming GX_CARDLIB unset in tests), front=6 and front=7 must fail loudly.
+    if std::env::var_os("GX_CARDLIB").is_none() {
+        for p in [&f6, &f7] {
+            let sc = SearchConfig {
+                net_path: Some(p.clone()),
+                ..SearchConfig::default()
+            };
+            let err = SearchDecider::new(sc)
+                .err()
+                .expect("missing CardLib must fail");
+            assert!(err.contains("CardLib"), "unexpected err: {err}");
+        }
+    }
+
+    // With explicit --cardlib: front=6 succeeds on Custom catalog; front=7 requires real catalog.
+    let mut sc6 = SearchConfig::default();
+    (sc6.net_path, sc6.cardlib, sc6.sims, sc6.decision_ms) =
+        (Some(f6.clone()), Some(Arc::clone(&lib)), 4, 0);
+    let mut pol6 = ShadowPolicy::new_search(ShadowConfig::default(), synth_catalog(), sc6)
+        .expect("front=6 with CardLib must succeed");
+    pol6.game_start(&game_start());
+    assert!([10, 11, 12].contains(&pol6.choose(&choose_req(5, ""))));
+
+    let mut sc7 = SearchConfig::default();
+    (sc7.net_path, sc7.cardlib) = (Some(f7.clone()), Some(lib));
+    let err = ShadowPolicy::new_search(ShadowConfig::default(), synth_catalog(), sc7)
+        .err()
+        .expect("front=7 on Custom catalog must fail cleanly");
+    assert!(err.contains("real Oracle catalog"), "unexpected err: {err}");
+
+    let _ = (std::fs::remove_file(f6), std::fs::remove_file(f7));
+}
+
+#[test]
+fn search_config_defaults_and_upgraded_knobs_run_cleanly() {
+    let def = SearchConfig::default();
+    assert_eq!(def.cpuct, None);
+    assert_eq!(def.fpu, None);
+    assert_eq!(def.cand_order, None);
+    assert!(!def.hold_world);
+    assert!(!def.tt);
+    assert_eq!(def.urgency, None);
+
+    assert_eq!(parse_cand_order("key").unwrap(), CandOrder::Key);
+    assert_eq!(parse_cand_order("rank").unwrap(), CandOrder::Rank);
+    assert_eq!(parse_cand_order("side").unwrap(), CandOrder::Side);
+    assert_eq!(parse_cand_order("net").unwrap(), CandOrder::Net);
+    assert!(parse_cand_order("other").is_err());
+
+    let mut pol = policy((42, 48, 0, 8), |c| {
+        c.cpuct = Some(49152);
+        c.fpu = Some(16384);
+        c.cand_order = Some(CandOrder::Net);
+        c.hold_world = true;
+        c.tt = true;
+        c.urgency = Some(4096);
+    });
+    let pick = pol.choose(&choose_req(6, ""));
+    assert!([10, 11, 12].contains(&pick));
+    assert_eq!((pol.stats().mapped_ok, pol.stats().fallbacks), (1, 0));
+    let j = parse(pol.stats_json().unwrap().as_bytes()).unwrap();
+    let s = j.get("search").unwrap();
+    assert_eq!(s.get("search_calls").unwrap().uint(), Some(1));
+    assert!(s.get("sims_total").unwrap().uint().unwrap() >= 8);
 }

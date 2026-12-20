@@ -2,7 +2,9 @@
 //! issue #4458; CR 601.2, 602.2b, 734.1): its search on a toy game with a known answer, the
 //! hand-made first position, and a few seeded Commander games of the card-data release (skipped,
 //! saying so, when it is absent). The games assert the counts add up, never that no fault is
-//! found: the check is a report.
+//! found: the check is a report. The seeded boards (`examples/offers/boards.rs`) are a gate:
+//! their findings must be exactly the known ones, and none may be `ILLEGAL` (a payment the window
+//! accepts in an order the rules forbid, `examples/offers/order.rs`, #6397).
 
 gx_alloc::install!();
 
@@ -11,7 +13,9 @@ gx_alloc::install!();
 mod offers;
 
 use gx_core::control::{Decision, DecisionKind, Outcome, Topic};
-use gx_core::legal::{class, code};
+use gx_core::legal::{class, class_of, code};
+use offers::boards::{self, Boards};
+use offers::hand::Hand;
 use offers::{Arena, Report, Verdict};
 
 /// A game of questions: a position is the answers so far. After `DEPTH` answers it is a priority
@@ -103,9 +107,11 @@ fn a_few_seeded_games_are_checked() {
         Err(e) => panic!("{e}"),
     }
     assert!(r.tried > 0 && r.abilities.len() > 1, "{} tried", r.tried);
-    assert_eq!(r.tried, r.completed + r.failed + r.over_limit + r.errored);
+    assert_eq!(r.tried, r.completed + r.failed + r.over_limit + r.errored + r.illegal);
     assert_eq!(r.faults.len() as u64, r.failed);
     assert_eq!(r.errors.len() as u64, r.errored);
+    let illegal: Vec<_> = r.illegals.iter().map(|f| (f.seed, f.code, &f.error)).collect();
+    assert!(illegal.is_empty(), "paid in an order the rules forbid: {illegal:?}");
     eprintln!(
         "offers_complete: decisions={} tried={} completed={} failed={} over_limit={} abilities={}",
         r.decisions, r.tried, r.completed, r.failed, r.over_limit, r.abilities.len()
@@ -208,4 +214,474 @@ fn under_finds_the_sets_in_the_order_the_abilities_need() {
     let mut left = 100;
     let got = offers::under::reach((&live, &mut work, &mut aux), &d, CAST, &mut vec![], &mut left);
     assert_eq!(got, offers::under::Reach::Found(vec![M2, M1]));
+}
+
+/// The invented positions of `hand.rs` with one activation `.1` left out of every priority listing,
+/// as a listing that drops it would.
+struct Hide(offers::hand::Hand, u32);
+
+impl Arena for Hide {
+    fn restore(&mut self, from: &Self) {
+        self.0.restore(&from.0);
+    }
+    fn list(&mut self, d: &Decision) -> Vec<u32> {
+        let mut v = self.0.list(d);
+        if d.kind == DecisionKind::Priority {
+            v.retain(|&c| c != self.1);
+        }
+        v
+    }
+    fn flooded(&mut self, d: &Decision) -> Vec<u32> {
+        let mut v = self.0.flooded(d);
+        v.retain(|&c| c != self.1);
+        v
+    }
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+        self.0.answer(d, i)
+    }
+    fn force(&mut self, d: &Decision, code: u32) -> Result<Outcome, String> {
+        self.0.force(d, code)
+    }
+    fn activations(&mut self, d: &Decision) -> Vec<u32> {
+        self.0.activations(d)
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.0.same(&other.0)
+    }
+    fn card(&self, slot: u16) -> u16 {
+        self.0.card(slot)
+    }
+    fn board(&self) -> String {
+        self.0.board()
+    }
+}
+
+/// `boards::unlisted` on the position `start` with the seat's first activation hidden (or none):
+/// (the activation's code, the codes reported).
+fn hidden(start: fn() -> (offers::hand::Hand, Decision), hide: bool) -> (u32, Vec<u32>) {
+    let (h, d) = start();
+    let mut live = Hide(h, 0);
+    let act = live.activations(&d)[0];
+    live.1 = if hide { act } else { 0 };
+    let (mut work, mut aux) = (Hide(start().0, live.1), Hide(start().0, live.1));
+    let plain = live.list(&d);
+    let mut b = Boards::default();
+    let got = boards::unlisted((&mut live, &mut work, &mut aux), &d, &plain, 300, &mut b);
+    assert!(got.iter().all(|g| g.1.is_none()), "{got:?}");
+    (act, got.into_iter().map(|g| g.0).collect())
+}
+
+/// A payable activation the listing does not offer is reported (#6350; CR 602.2b, 605.3a): on
+/// the invented position `act` ("{1}, {T}: gain 1 life" beside a source of {G}) with the
+/// activation hidden, it is begun without the listing, paid in the window and reported, even
+/// though the list over a flooded pool lacks it too. Not hidden, it is listed, and nothing is
+/// reported. The first position's activation ("{1}, {T}, tap an untapped creature you control",
+/// beside a source that sacrifices itself) cannot be paid: hidden or not (it is not listed,
+/// #4456), it is never reported.
+#[test]
+fn an_unlisted_payable_activation_is_reported() {
+    let (act, got) = hidden(offers::hand::Hand::act, true);
+    assert_eq!(got, [act]);
+    assert_eq!(hidden(offers::hand::Hand::act, false).1, [0u32; 0]);
+    for hide in [true, false] {
+        assert_eq!(hidden(offers::hand::Hand::start, hide).1, [0u32; 0], "hidden {hide}");
+    }
+}
+
+/// The boards of seeds `1..=BOARDS` (`offers --boards --seeds 48`).
+const BOARDS: u64 = 48;
+
+/// Seeds past `BOARDS` checked beside them, each holding a shape an issue named, so a fix that
+/// regresses is a new finding: 3837, a mana ability that taps another creature beside a convoke
+/// spell whose green only the creature it would tap pays (#6473); 1768, a sacrifice outlet beside a
+/// creature a land's leg taps and a creature that sacrifices itself for mana, where the outlet
+/// must take both (#6514).
+const SHAPES: &[u64] = &[3837, 1768];
+
+/// Every disagreement the boards of seeds `1..=BOARDS` and [`SHAPES`] show on main, with its
+/// issue: (seed, kind, the action's card by Oracle id, issue). The fix of an issue deletes its
+/// lines.
+#[rustfmt::skip]
+const KNOWN: &[(u64, &str, &str, u32)] = &[];
+
+/// One payment model for listing and paying (#6239; CR 117.1a, 601.2f to 601.2h, 602.2b, 605.3a):
+/// on each seeded board every listed cast and activation completes, and every one the seat can
+/// pay for in one action is listed (`offers --boards`). A finding not in [`KNOWN`] fails, and so
+/// does a known one that is gone, so the list only shrinks. Skips, saying so, without the release.
+#[test]
+fn the_seeded_boards_list_what_they_can_pay() {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut b = Boards::default();
+    let seeds = (1..=BOARDS).chain(SHAPES.iter().copied());
+    boards::run(&pool, &offers::corpus::CORPUS, seeds, 300, &mut b);
+    // `ONEOPT` (#6499) is counted by decision kind in the sweep, never a gate: its findings are
+    // the open work of the engine's own questions.
+    let got: Vec<(u64, &str, &str)> = b
+        .found
+        .iter()
+        .filter(|(_, f)| f.kind != "ONEOPT")
+        .map(|(s, f)| (*s, f.kind, f.card))
+        .collect();
+    let known: Vec<(u64, &str, &str)> = KNOWN.iter().map(|&(s, k, c, _)| (s, k, c)).collect();
+    let new: Vec<_> = got.iter().filter(|f| !known.contains(f)).collect();
+    let gone: Vec<_> = KNOWN.iter().filter(|k| !got.contains(&(k.0, k.1, k.2))).collect();
+    eprintln!(
+        "offers_complete boards: played={} skipped={} listed={} unlisted={} activations={} findings={}",
+        b.played, b.skipped, b.listed, b.unlisted, b.activations, got.len()
+    );
+    assert!(b.played >= BOARDS * 9 / 10, "{} of {BOARDS} boards played", b.played);
+    // A payment the window accepts in an order the rules forbid is a rules bug, never a known
+    // finding (#6397).
+    let illegal: Vec<_> = b.found.iter().filter(|(_, f)| f.kind == "ILLEGAL").collect();
+    assert!(illegal.is_empty(), "paid in an order the rules forbid: {illegal:?}");
+    assert!(
+        new.is_empty() && gone.is_empty(),
+        "new findings (replay: offers --boards --first SEED --seeds 1 --min --trace): {new:?}; \
+         gone, delete from KNOWN: {gone:?}"
+    );
+}
+
+/// Boards no seed draws, each holding a shape an issue named, checked like the seeded ones: a
+/// finding on any fails (#6473; Oracle ids). No seed can draw them: the corpus's cost changers are
+/// cards in hand, and a seeded board holds one permanent at most beside its mana sources.
+/// - Two artifacts that make spells cost `{1}` less, an artifact that sacrifices a creature for
+///   `{C}{C}`, a green and a white creature and a land for `{C}`, beside a `{3}{G}{W}` convoke
+///   creature: only the land and both creatures' taps pay its reduced total (CR 601.2f).
+/// - That artifact, four colourless artifact creatures and then a green creature, beside an
+///   `{8}{G}` convoke sorcery: four sacrifices and the fifth candidate's green tap pay it.
+const HAND_MADE: &[(&[&str], &[&str])] = &[
+    (
+        &[
+            "301a59c1-e372-4c31-a2a8-88c5ba7d822a",
+            "301a59c1-e372-4c31-a2a8-88c5ba7d822a",
+            "4d18bcba-a346-445e-a182-6cc30b7e066d",
+            "14c8f55d-d177-4c25-a931-ebeb9e6062a0",
+            "60ba93eb-39e6-4af2-9c66-cd38f72daff2",
+            "05d24b0c-904a-46b6-b42a-96a4d91a0dd4",
+        ],
+        &["54b3ccdc-e5b0-44d9-bc81-a296fc5dc005"],
+    ),
+    (
+        &[
+            "4d18bcba-a346-445e-a182-6cc30b7e066d",
+            "4caa8e68-e599-416f-b839-3d009569ff29",
+            "4caa8e68-e599-416f-b839-3d009569ff29",
+            "4caa8e68-e599-416f-b839-3d009569ff29",
+            "4caa8e68-e599-416f-b839-3d009569ff29",
+            "14c8f55d-d177-4c25-a931-ebeb9e6062a0",
+        ],
+        &["31fefd48-6fff-41bf-a559-35a1699357ca"],
+    ),
+];
+
+/// [`HAND_MADE`]'s boards list what they can pay and complete what they list. A board whose cards
+/// no longer link (a repin) is skipped, saying so, as a seeded one is. Skips without the release.
+#[test]
+fn the_hand_made_boards_list_what_they_can_pay() {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut b = Boards::default();
+    for (i, (bf, hand)) in HAND_MADE.iter().enumerate() {
+        let zones = [bf.to_vec(), hand.to_vec(), vec![]];
+        let Some(found) = boards::check(&pool, &zones, 20, 300, &mut b) else {
+            eprintln!("offers_complete: hand-made board {i} does not link: skipped");
+            continue;
+        };
+        let found: Vec<_> = found.iter().filter(|f| f.kind != "ONEOPT").collect();
+        assert!(found.is_empty(), "hand-made board {i}: {found:?}");
+    }
+}
+
+use offers::order::{self, Obj, Step};
+
+/// A toy payment window (CR 601.2g, 601.2h, 702.51a): a cast of two mana, a creature in slot 5
+/// that can be tapped for convoke (one) or sacrificed by its own mana ability (one), and with
+/// `land` a land in slot 6 that taps for one. A position is the codes answered so far.
+struct Window {
+    trail: Vec<u32>,
+    land: bool,
+}
+
+const CAST: u32 = code(class::CAST, 0x0700);
+const OPEN: u32 = code(class::CHOOSE, gx_core::control::cast::convoke::OPEN);
+const SAC: u32 = code(class::MANA, 0x0500);
+const TAP: u32 = code(class::MANA, 0x0600);
+const DONE: u32 = code(class::DONE, 0);
+
+fn at(kind: DecisionKind, topic: Topic, frame: u16) -> Decision {
+    Decision { seat: 0, answerer: 0, kind, topic, frame, count: 0, tag: 0 }
+}
+
+impl Arena for Window {
+    fn restore(&mut self, from: &Self) {
+        self.trail.clone_from(&from.trail);
+    }
+    fn list(&mut self, d: &Decision) -> Vec<u32> {
+        let has = |c| self.trail.contains(&c);
+        if d.kind == DecisionKind::Priority {
+            return vec![CAST];
+        }
+        let mut v = vec![];
+        // The faulty window: it offers the sacrifice after the convoke tap.
+        if !has(OPEN) && !has(SAC) {
+            v.push(OPEN);
+        }
+        if !has(SAC) {
+            v.push(SAC);
+        }
+        if self.land && !has(TAP) {
+            v.push(TAP);
+        }
+        if self.trail.iter().filter(|&&c| c != CAST).count() >= 2 {
+            v.push(DONE);
+        }
+        v
+    }
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+        let c = self.list(d)[usize::from(i)];
+        self.trail.push(c);
+        let next = if c == DONE {
+            at(DecisionKind::Priority, Topic::Plain, 0)
+        } else {
+            at(DecisionKind::Choose, Topic::Mana, 8)
+        };
+        Ok(Outcome::Decision(next))
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.trail == other.trail
+    }
+    fn card(&self, _: u16) -> u16 {
+        0
+    }
+    fn board(&self) -> String {
+        format!("{:x?}", self.trail)
+    }
+    fn field(&self) -> Vec<Obj> {
+        let has = |c| self.trail.contains(&c);
+        let mut v = vec![];
+        if !has(SAC) {
+            v.push(Obj { slot: 5, incarnation: 1, tapped: has(OPEN) });
+        }
+        if self.land {
+            v.push(Obj { slot: 6, incarnation: 1, tapped: has(TAP) });
+        }
+        v
+    }
+}
+
+/// A payment the window accepts only in a forbidden order is `ILLEGAL`, never a pass (#6397): on
+/// the toy window without the land, the one way to two mana taps the creature for convoke and
+/// then sacrifices it for mana. With the land, the search goes on past that path to a legal one
+/// (convoke, then the land) and completes.
+#[test]
+fn a_payment_only_a_forbidden_order_completes_is_illegal() {
+    for (land, want) in [(false, false), (true, true)] {
+        let mk = || Window { trail: vec![], land };
+        let (live, mut work) = (mk(), mk());
+        let mut left = 100;
+        let v = offers::search(&live, &mut work, &at(DecisionKind::Priority, Topic::Plain, 0), &mut vec![0], &mut left);
+        if want {
+            assert_eq!(v, Verdict::Completed);
+        } else {
+            let Verdict::Illegal(why) = v else { panic!("{v:?}") };
+            assert!(why.contains("gives up slot 0x5, tapped to pay"), "{why}");
+        }
+    }
+}
+
+/// The order check on hand-made paths: a mana ability that gives up a permanent an earlier step
+/// of the window tapped for convoke, or whose source an earlier step gave up, is forbidden; a
+/// mana ability on a permanent tapped for convoke that leaves it on the battlefield is not (its
+/// mana could have been made first), nor is a sacrifice before the tap.
+#[test]
+fn the_order_check_flags_a_permanent_given_up_after_it_paid() {
+    let w = |frame| at(DecisionKind::Choose, Topic::Mana, frame);
+    let creature = |tapped| Obj { slot: 5, incarnation: 1, tapped };
+    let land = |tapped| Obj { slot: 6, incarnation: 1, tapped };
+    let step = |d, code, after: &[Obj]| Step { d, code, after: after.to_vec() };
+    let prio = at(DecisionKind::Priority, Topic::Plain, 0);
+    let before = [creature(false), land(false)];
+    // Cast, convoke tap, sacrifice the creature for mana, pay.
+    let bad = [
+        step(prio, u32::MAX, &before),
+        step(w(8), OPEN, &[creature(true), land(false)]),
+        step(w(8), SAC, &[land(false)]),
+        step(w(8), DONE, &[land(false)]),
+    ];
+    let why = order::illegal(&before, &bad).expect("a convoked creature sacrificed for mana");
+    assert!(why.starts_with("answer 2:"), "{why}");
+    // The sacrifice first, then the convoke tap of something else: legal.
+    let good = [
+        step(prio, u32::MAX, &before),
+        step(w(8), SAC, &[land(false)]),
+        step(w(8), OPEN, &[land(true)]),
+        step(w(8), DONE, &[land(true)]),
+    ];
+    assert_eq!(order::illegal(&before, &good), None);
+    // A mana ability of the convoked creature that keeps it: legal by making its mana first.
+    let keeps = [
+        step(prio, u32::MAX, &before),
+        step(w(8), OPEN, &[creature(true), land(false)]),
+        step(w(8), SAC, &[creature(true), land(false)]),
+        step(w(8), DONE, &[creature(true), land(false)]),
+    ];
+    assert_eq!(order::illegal(&before, &keeps), None);
+    // Given up by another source's chosen cost inside the mana ability's own part (a question of
+    // another frame): still the mana ability's.
+    let outlet = [
+        step(prio, u32::MAX, &before),
+        step(w(8), OPEN, &[creature(true), land(false)]),
+        step(w(8), TAP, &[creature(true), land(false)]),
+        step(at(DecisionKind::Choose, Topic::Permanent, 12), code(class::CHOOSE, 21), &[land(true)]),
+        step(w(8), DONE, &[land(true)]),
+    ];
+    assert!(order::illegal(&before, &outlet).is_some_and(|w| w.contains("gives up slot 0x5")));
+    // A mana ability of a source already given up.
+    let twice = [
+        step(prio, u32::MAX, &before),
+        step(w(8), SAC, &[land(false)]),
+        step(w(8), SAC, &[land(false)]),
+    ];
+    assert!(order::illegal(&before, &twice).is_some_and(|w| w.contains("already given up")));
+    // The prefilter: a convoke tap and one mana ability, or two mana abilities, may be illegal.
+    assert!(order::may_be_illegal(&[u32::MAX, OPEN, SAC, DONE]));
+    assert!(order::may_be_illegal(&[u32::MAX, SAC, TAP, DONE]));
+    assert!(!order::may_be_illegal(&[u32::MAX, OPEN, DONE]));
+    assert!(!order::may_be_illegal(&[u32::MAX, TAP, DONE]));
+}
+
+/// A toy cast (invented, no card): the first question has two options, the second exactly one
+/// (`DONE`), of topic `then`. A position is the codes answered so far.
+struct Ask {
+    trail: Vec<u32>,
+    then: Topic,
+}
+
+impl Arena for Ask {
+    fn restore(&mut self, from: &Self) {
+        self.trail.clone_from(&from.trail);
+    }
+    fn list(&mut self, d: &Decision) -> Vec<u32> {
+        match (d.kind, self.trail.len()) {
+            (DecisionKind::Priority, _) => vec![CAST],
+            (_, 1) => vec![TAP, SAC],
+            _ => vec![DONE],
+        }
+    }
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+        let c = self.list(d)[usize::from(i)];
+        self.trail.push(c);
+        Ok(Outcome::Decision(match self.trail.len() {
+            1 => at(DecisionKind::Choose, Topic::Mana, 8),
+            2 => at(DecisionKind::Choose, self.then, 8),
+            _ => at(DecisionKind::Priority, Topic::Plain, 0),
+        }))
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.trail == other.trail
+    }
+    fn card(&self, _: u16) -> u16 {
+        0
+    }
+    fn board(&self) -> String {
+        format!("{:x?}", self.trail)
+    }
+}
+
+/// A completed action that posed a question with exactly one legal option reports its decision
+/// kind and topic (#6499), the optional "may" among them (topic `YesNo`, told apart by the
+/// topic); a two-option question is never reported.
+#[test]
+fn a_question_posed_with_one_option_is_reported_with_its_kind() {
+    for then in [Topic::Mana, Topic::YesNo] {
+        let mk = || Ask { trail: vec![], then };
+        let (live, mut work) = (mk(), mk());
+        let mut left = 100;
+        let prio = at(DecisionKind::Priority, Topic::Plain, 0);
+        let (v, ones) = offers::search_ones(&live, &mut work, &prio, &mut vec![0], &mut left);
+        assert_eq!(v, Verdict::Completed);
+        assert_eq!(ones, vec![(DecisionKind::Choose, then, false, false)], "the first question has two options, so it is no first window");
+    }
+}
+
+/// Board D of `restricted_pays_filter.rs` (an invented board, no card): a restricted pair of
+/// `{C}{C}` pays an artifact's `{2}`, and the artifact's `{U}{R}` pay the cast. Under automatic
+/// payment the cast poses no mana question with one option (#6454, fixed by #6498, #6499). On main
+/// before #6498 it posed one `Choose`/`Mana` that was the first mana window of the cast
+/// (`ones` was `[(Choose, Mana, true, true)]`).
+#[test]
+fn board_d_under_automatic_payment_poses_no_one_option_mana_question() {
+    let (mut live, d) = Hand::wright(true);
+    let (mut work, _) = Hand::wright(true);
+    let cast = live.list(&d).iter().position(|&c| class_of(c) == class::CAST).expect("listed");
+    let mut left = 300;
+    let (v, ones) = offers::search_ones(&live, &mut work, &d, &mut vec![cast as u16], &mut left);
+    assert_eq!(v, Verdict::Completed);
+    assert_eq!(ones, vec![]);
+}
+
+/// A toy cast whose first mana window lists the one entry `lone` (board D before #6498, #6454):
+/// `TAP` is a free mana ability, `SAC` a costly one (`free_mana`).
+struct Lone {
+    trail: Vec<u32>,
+    lone: u32,
+}
+
+impl Arena for Lone {
+    fn restore(&mut self, from: &Self) {
+        self.trail.clone_from(&from.trail);
+    }
+    fn list(&mut self, d: &Decision) -> Vec<u32> {
+        if d.kind == DecisionKind::Priority { vec![CAST] } else { vec![self.lone] }
+    }
+    fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String> {
+        let c = self.list(d)[usize::from(i)];
+        self.trail.push(c);
+        Ok(Outcome::Decision(if c == CAST {
+            at(DecisionKind::Choose, Topic::Mana, 8)
+        } else {
+            at(DecisionKind::Priority, Topic::Plain, 0)
+        }))
+    }
+    fn free_mana(&self, code: u32) -> bool {
+        code == TAP
+    }
+    fn same(&self, other: &Self) -> bool {
+        self.trail == other.trail
+    }
+    fn card(&self, _: u16) -> u16 {
+        0
+    }
+    fn board(&self) -> String {
+        format!("{:x?}", self.trail)
+    }
+}
+
+/// The verdict on a toy of the old board D (#6454): a first mana window whose only entry is a
+/// free mana ability is `ONEOPT`; a lone costly one is not (the payer hands those to the player,
+/// `autopay` rules 1, 3 and 5) and is counted as context.
+#[test]
+fn a_lone_free_mana_ability_is_a_finding_a_costly_one_is_context() {
+    for (lone, findings, costly) in [(TAP, 1, 0), (SAC, 0, 1)] {
+        let mk = || Lone { trail: vec![], lone };
+        let (mut auto, mut work) = (mk(), mk());
+        let d = at(DecisionKind::Priority, Topic::Plain, 0);
+        let (mut b, mut out) = (Boards::default(), vec![]);
+        let acts = [(0usize, ("card", (48u8, 0u8, 0u8)))].into_iter();
+        boards::auto_ones((&mut auto, &mut work, &d), acts, 100, (&mut b, &mut out));
+        assert_eq!(out.len(), findings, "{lone:#x}");
+        assert!(out.iter().all(|f| f.kind == "ONEOPT" && f.error == "Choose/Mana first"));
+        assert_eq!(b.context.get("Choose/Mana costly").copied().unwrap_or(0), costly, "{lone:#x}");
+    }
 }

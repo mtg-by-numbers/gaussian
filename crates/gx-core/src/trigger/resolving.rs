@@ -139,6 +139,9 @@ where
         } else if let Some((keyword::EXALTED_PUMP, _, _)) = special {
             keyword::resolve_pt_mod::<J, L, G>(g, d, log, si, 1, 1)
                 .map_err(crate::act::ActError::Trigger)?;
+        } else if let Some((keyword::ENLIST_PUMP, _, _)) = special {
+            keyword::resolve_enlist::<J, L, G>(g, d, log, si)
+                .map_err(crate::act::ActError::Trigger)?;
         } else if let Some((keyword::FLANKING_DEBUFF, _, _)) = special {
             keyword::resolve_pt_mod::<J, L, G>(g, d, log, si, -1, -1)
                 .map_err(crate::act::ActError::Trigger)?;

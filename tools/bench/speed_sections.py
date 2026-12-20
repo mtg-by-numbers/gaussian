@@ -64,6 +64,10 @@ def _dirac_value(row):
     return row["callgrind"] if row.get("callgrind") is not None else row.get("perf")
 
 
+# the Commander decision row sets gaussian's decks, counter and unit against dirac's (see the fold below the chart)
+UNLIKE = " (not like for like: other decks, counter and unit)"
+
+
 def commander_section(rows, ref, image, chart, ratio_words, desc, num):
     """Markdown lines of the Commander section; [] when the decision row is not measured."""
     g = _inst(rows, DECISION)
@@ -71,7 +75,7 @@ def commander_section(rows, ref, image, chart, ratio_words, desc, num):
         return []
     d = _dirac_value(dirac_pod(ref))
     out = ["## What does a four-seat Commander game cost?", ""]
-    vs = ratio_words(g, [("dirac", d)]) if d is not None else ""
+    vs = ratio_words(g, [("dirac", d)]) + UNLIKE if d is not None else ""
     verdict = f"**gaussian plays one Commander decision, four seats, in {num(g)} instructions"
     out += [verdict + (f": {vs}." if vs else ".") + "**", ""]
     out += chart("One Commander decision, four seats", ["gaussian", OWN_POD], [g, d]) + [""]
@@ -95,7 +99,7 @@ def tiles_items(rows, v, vs, dpg, ref, ratio_words, short_num, num):
     g = _inst(rows, DECISION)
     d = _dirac_value(dirac_pod(ref))
     cmdr = (f"{g:,.0f}" if g is not None else WAITING,
-            ratio_words(g, [("dirac", d)]) if g is not None and d is not None else "")
+            ratio_words(g, [("dirac", d)]) + UNLIKE if g is not None and d is not None else "")
     sim = _inst(rows, SIM)
     whole = _inst(rows, WHOLE)
     return [
@@ -109,6 +113,47 @@ def tiles_items(rows, v, vs, dpg, ref, ratio_words, short_num, num):
         ("One whole Commander game", short_num(whole) if whole is not None else WAITING,
          "instructions, four seats", "" if whole is not None else "waiting for the first measurement", ANCHOR),
     ]
+
+
+SEARCH = ("search_tree_cmdr_s100", 4)
+STALE = "**stale**"
+
+
+def measure_table(doc, rows, ref, num, short_num):
+    """Markdown lines of "What we measure": one row per kind of number, what it is now, when and by whom
+    it was taken, and the command that re-makes it. The bot's rows come from the baseline being rendered;
+    the hand-run rows quote notes.py and say they are stale."""
+    taken = f"`{str(doc['commit'])[:10]}`, {doc.get('date') or 'undated'}, by the pins bot"
+    gate = gated_rows(doc)
+    measured = [r for r in doc.get("results") or [] if r.get("instructions") is not None]
+    zero = [r for r in measured if r.get("allocs") == 0]
+    cmdr, whole = _inst(rows, DECISION), _inst(rows, WHOLE)
+    s100, sim = _inst(rows, SEARCH), _inst(rows, SIM)
+    tol = (doc.get("gate") or {}).get("tolerance_pct")
+    fails = f" (a row more than {tol:.0f}% over the baseline fails the gate)" if tol is not None else ""
+    instr = (f"{len(gate)} rows gated{fails}; {num(cmdr)} per Commander decision (`real_cmdr_game@4`), "
+             f"{short_num(whole) if whole else WAITING} per whole Commander game ([how they moved](#how-has-it-moved))"
+             if cmdr is not None else f"{len(gate)} rows gated{fails}")
+    allocs = (f"none on {len(zero)} of the {len(measured)} rows measured" if len(zero) == len(measured)
+              else f"none on {len(zero)} of the {len(measured)} rows measured; the others allocate")
+    search = WAITING if s100 is None or sim is None else (
+        f"{short_num(s100)} per searched Commander decision at 100 simulations (`search_tree_cmdr_s100@4`); "
+        f"{short_num(sim)} per simulation at depth 8 from a Commander root")
+    engines = (f"dirac and gorge at gorge `{str(ref['commit'])[:10]}`, {notes.REFERENCE_TAKEN}, {STALE}; cantrip at "
+               f"`{notes.ENGINES_AT['cantrip']}` and mtg-kernel at `{notes.ENGINES_AT['mtg-kernel']}`, {notes.ENGINES_AT['date']}, "
+               "instructions only; [every engine-to-engine number](#every-engine-to-engine-number)")
+    return ["## What we measure", "",
+            "Five kinds of number, each with the commit it was taken at. The pins bot re-takes the first three as "
+            "main moves; the last two were run by hand, and each stale one is marked.", "",
+            "| Measure | Now | Taken | Re-make |", "|---|---|---|---|",
+            f"| Instructions per unit of work, Callgrind | {instr} | {taken} | `python3 tools/bench/regress.py` |",
+            f"| Heap allocations per unit | {allocs} | {taken} | `python3 tools/bench/run.py` (each row's `allocs`) |",
+            f"| Search, instructions | {search} | {taken} | "
+            f"`python3 tools/bench/run.py --only {SEARCH[0]}@{SEARCH[1]},{SIM[0]}@{SIM[1]}` |",
+            f"| Wall time per game | {notes.WALL_NOW} | by hand on a quiet box; {STALE} | "
+            f"{notes.WALL_REMAKE} |",
+            f"| Other engines | {engines} | by hand | dirac and gorge: not reproducible from this repository; cantrip: "
+            "`tools/xengine/third-party/headtohead.sh`; mtg-kernel: [how it was run](#how-does-gaussian-compare-with-cantrip-and-mtg-kernel) |", ""]
 
 
 def _sim_row(rows, depth, child, cmdr=False, auto=False):
@@ -204,9 +249,16 @@ def history(doc, ref, path, read=manifest.load):
 
 
 def _gate():
-    """The rows the merge queue gates on (tools/bench/gate-rows.json, read only)."""
+    """The gated rows tools/bench/gate-rows.json adds to the baseline's own (read only)."""
     with open(GATE_ROWS, encoding="utf-8") as f:
         return list(json.load(f)["rows"])
+
+
+def gated_rows(doc=None):
+    """Every row `bench-regress` gates, as tools/bench/regress.py merges them: the baseline's `gate.rows`,
+    then the rows of tools/bench/gate-rows.json it lacks."""
+    own = [str(k) for k in ((doc or {}).get("gate") or {}).get("rows") or []]
+    return own + [k for k in _gate() if k not in own]
 
 
 def _ir(v):
@@ -215,20 +267,50 @@ def _ir(v):
     return "\u2013" if v is None else f"{v:,.1f}"
 
 
-def history_section(hist, image):
-    """Markdown lines of "How has it moved?": the gated rows over the bot's baselines as a share of the
-    first, what moved since the previous baseline, and every baseline in a closed fold. [] until two
-    baselines have been published (there is nothing to compare)."""
+def _first_last(hist, key):
+    """A row's count in the first baseline that measured it and in the newest, or None."""
+    got = [h["rows"][key] for h in hist if (h.get("rows") or {}).get(key) is not None]
+    return (got[0], got[-1]) if len(got) > 1 and got[0] else None
+
+
+def history_verdict(hist, gate):
+    """The bold line over the history: how many gated rows fell since the first baseline, and the one
+    that fell most, as a share of its first count. Empty when no gated row was measured twice."""
+    moves = {k: fl for k in gate for fl in [_first_last(hist, k)] if fl}
+    if not moves:
+        return ""
+    fell = [k for k, (a, b) in moves.items() if b < a]
+    rose = [k for k, (a, b) in moves.items() if b > a]
+    best = min(moves, key=lambda k: moves[k][1] / moves[k][0])
+    share = 100 * moves[best][1] / moves[best][0]
+    first = hist[0]
+    line = (f"**Since `{str(first['commit'])[:7]}` ({str(first.get('date') or 'undated')[:10]}), {len(fell)} of the "
+            f"{len(moves)} gated rows cost fewer instructions and "
+            + (f"{len(rose)} cost more" if rose else "none costs more")
+            + (f"; `{best}` fell most, to {share:.1f}% of its first count.**" if fell else ".**"))
+    return line
+
+
+def history_section(hist, image, doc=None):
+    """Markdown lines of "How has it moved?": a verdict over the window, the gated rows over the bot's
+    baselines as a share of the first, what moved since the previous baseline, and every baseline in a
+    closed fold. [] until two baselines have been published (there is nothing to compare)."""
     if len(hist) < 2:
         return []
-    gate = _gate()
+    gate = gated_rows(doc)
     rows = [k for k in gate if all(k in (h.get("rows") or {}) for h in hist)]
     labels = [str(h["commit"])[:7] for h in hist]
-    out = ["## How has it moved?", "",
-           "The bot re-measures against the committed baseline and publishes the result as the next one; each baseline "
-           "keeps the rows it measured. The rows charted here are the gated ones, the same rows the merge queue watches "
-           "for a regression, each as a share of the first release-profile baseline below. A dash in the fold is a row "
-           "that baseline did not measure.", ""]
+    tol = ((doc or {}).get("gate") or {}).get("tolerance_pct")
+    out = ["## How has it moved?", ""]
+    verdict = history_verdict(hist, gate)
+    out += [verdict, ""] if verdict else []
+    out += ["The pins bot re-measures the whole suite once main has changed a path the bench builds and the baseline "
+            "is at least four hours old, and publishes the result as the next baseline; each baseline keeps the rows "
+            "it measured. The rows charted are the gated ones every baseline measured: `bench-regress` fails main's "
+            "two-hourly full gate when one is more than " + (f"{tol:.0f}% " if tol is not None else "its tolerance ") + "over the baseline, and "
+            "an author runs the same check (`tools/gate.sh --group bench`) before labelling a pull request "
+            "`benched=true`. Each line is a share of the first release-profile baseline; a dash in the fold is a row "
+            "that baseline did not measure.", ""]
     if rows:
         base = {k: hist[0]["rows"][k] for k in rows}
         series = {k: [round(100 * h["rows"][k] / base[k], 1) for h in hist] for k in rows}

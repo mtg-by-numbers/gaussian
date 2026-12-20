@@ -19,7 +19,16 @@ use crate::shadow::{ShadowSession, StagedState, choice_other, search::facts_for_
 
 pub(super) type Work = (n4::Store, n4::Derived, Scratch);
 pub(super) const DISC_KWS: &str = "madness flashback jump-start unearth";
-const PUMP_KWS: &str = "gets +|+1/+1|equip|enchant creature you control|hexproof|indestructible|lifelink|deathtouch|flying|trample|vigilance|first strike|double strike|haste|menace|protection|regenerate|prevent|can't be blocked|proliferate";
+const PUMP_KWS: &str = "gets +|+1/+1|equip|enchant creature you control|hexproof|indestructible|lifelink|deathtouch|flying|trample|vigilance|first strike|double strike|haste|menace|protection|regenerate|can't be blocked|proliferate";
+pub(super) fn is_prevent(t: &str) -> bool {
+    t.split(|c: char| !c.is_ascii_alphabetic())
+        .any(|w| w == "prevent")
+        && !any_kw(t, "can't be prevented|cannot be prevented")
+}
+pub(super) fn is_cr_only(t: &str) -> bool {
+    const PL: &str = "any target|target player|each player|or player|target opponent|each opponent|or opponent|to an opponent|to opponents|opponent loses|opponents lose";
+    (t.contains("creature") || t.contains("fight")) && !any_kw(t, PL)
+}
 pub(super) fn is_fin(k: &str) -> bool {
     k.starts_with("finish_")
 }
@@ -27,7 +36,7 @@ pub(super) fn any_kw(t: &str, kws: &str) -> bool {
     kws.split('|').any(|k| t.contains(k))
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Eff {
     Dmg(i32),
     Kill(bool),
@@ -131,7 +140,10 @@ impl Ctx<'_> {
             E::Gain(n) => [0, 0][em(w, Event::gain_life(0, seat, n.max(0) as u32, 0)) as usize],
             E::Draw(n) => {
                 let m = mv_top(w, (lb, hd, n as usize), Cause::Effect, None);
-                -sgn * 120 * i64::from(n) - i64::from(m == 0 && !opp) * 4000
+                if m < i64::from(n) {
+                    return Some([i64::MIN + 1, i64::MAX][opp as usize]);
+                }
+                -sgn * 120 * i64::from(n)
             }
             E::Discard => [sgn * 150; 2][(mv_top(w, (hd, gy, 1), Cause::Discard, uk) > 0) as usize],
             E::Exile => {
@@ -306,8 +318,45 @@ fn classify_req(s: &ShadowSession, req: &Choose, b: &StagedState, k: &str, f: &C
     let t = format!("{tx} {pu} {} {}", g("cost_kind"), g("purpose")).to_ascii_lowercase();
     let is_t = k == "choose_target";
     cls_text(&t, is_t)
+        .or_else(|| is_t.then(|| undercity_hunter_eff(req)).flatten())
         .or_else(|| is_t.then(|| source_ops_eff(s, req, b, f)).flatten())
         .unwrap_or_else(|| infer_by_zone(req, b, k, &t))
+}
+fn undercity_hunter_eff(req: &Choose) -> Option<Eff> {
+    if !req
+        .decision
+        .context
+        .text
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .is_empty()
+    {
+        return None;
+    }
+    let is_hunter_trig = req.decision.observation.stack.first().is_some_and(|st| {
+        matches!(st.stack_kind.as_str(), "triggered_ability" | "trigger")
+            && st.card_name.as_deref() == Some("Avenging Hunter")
+    });
+    if !is_hunter_trig {
+        return None;
+    }
+    let (mut any, mut all_obj, mut all_pl) = (false, true, true);
+    for c in &req.decision.candidates {
+        if is_fin(&c.semantic.kind) {
+            continue;
+        }
+        any = true;
+        all_obj &= c.semantic.target_player.is_none() && c.semantic.target_object.is_some();
+        all_pl &= c.semantic.target_player.is_some();
+    }
+    if any && all_obj {
+        Some(Eff::Pump(2))
+    } else if any && all_pl {
+        Some(Eff::Dmg(5))
+    } else {
+        None
+    }
 }
 pub(super) fn cls_text(t: &str, is_tgt: bool) -> Option<Eff> {
     let (h, b) = (|w| any_kw(t, w), t.contains("battlefield"));
@@ -323,6 +372,7 @@ pub(super) fn cls_text(t: &str, is_tgt: bool) -> Option<Eff> {
     let rules = [
         (!is_tgt && h("search|tutor"), Eff::Search(b)),
         (!is_tgt && h("keep|legend"), Eff::Keep),
+        (is_prevent(t), Eff::Pump(1)),
         (dmg, Eff::Dmg(parse_num(t, "damage", 2))),
         (deb, Eff::Debuff(parse_num(t, "/-", 2))),
         (ret, Eff::Return(b)),
@@ -342,14 +392,14 @@ pub(super) fn cls_text(t: &str, is_tgt: bool) -> Option<Eff> {
     rules.into_iter().find_map(|(ok, e)| ok.then_some(e))
 }
 fn source_ops_eff(s: &ShadowSession, r: &Choose, b: &StagedState, f: &Candidate) -> Option<Eff> {
-    let stk = r.decision.observation.stack.last();
+    let stk = r.decision.observation.stack.first();
     let sid = stk
         .and_then(|x| x.source_id.as_deref())
         .or(r.decision.context.source_id.as_deref())
         .or(f.semantic.source_id.as_deref());
     let nm = stk
         .and_then(|x| x.card_name.as_deref())
-        .and_then(|n| s.name_to_card.get(n).copied());
+        .and_then(|n| s.lookup_card(n, false));
     let c = nm.or_else(|| Some(b.buf.0.slots[usize::from(b.v2_to_obj.get(sid?)?.slot)].card))?;
     let p = &s.prog;
     let sp = p.spell(c, 0).and_then(|x| ops_eff(x.ops));
@@ -454,7 +504,7 @@ pub(super) fn mv_top(w: &mut Work, (f, to, n): (u8, u8, usize), c: Cause, mk: Op
     let mut moved = 0i64;
     while (moved as usize) < n {
         let r = w.0.regions();
-        let Some(&si) = zone::segment(r.order, r.zones, r.index, f).last() else {
+        let Some(&si) = zone::segment(r.order, r.zones, r.index, f).first() else {
             break;
         };
         let sl = &mut r.slots[usize::from(si)];
@@ -494,7 +544,7 @@ pub(super) fn cand_card(sess: &ShadowSession, base: &StagedState, c: &Candidate)
     let nm = rstr(co, "card_name")
         .or_else(|| rstr(co, "name"))
         .unwrap_or(&c.display_text);
-    sess.name_to_card.get(nm).copied()
+    sess.lookup_card(nm, false)
 }
 fn ci(xs: &[String], w: &str) -> bool {
     xs.iter().any(|s| s.eq_ignore_ascii_case(w))
@@ -518,8 +568,75 @@ fn tgt_obj(sem: &Semantic, is_tgt: bool) -> Option<&str> {
         .or(s)
 }
 pub(super) fn parse_num(t: &str, kw: &str, def: i32) -> i32 {
-    let tok = t.find(kw).and_then(|i| t[..i].split_whitespace().last());
-    tok.and_then(|s| s.trim_start_matches(['+', '-']).parse::<i32>().ok())
-        .filter(|&n| n > 0)
+    t.match_indices(kw)
+        .find_map(|(i, _)| {
+            t[..i]
+                .split_whitespace()
+                .last()?
+                .trim_start_matches(['+', '-'])
+                .parse::<i32>()
+                .ok()
+                .filter(|&n| n > 0)
+        })
         .map_or(def, |n| n.min(99))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mv_top_pops_top_of_six_card_library_not_bottom() {
+        let mut w = alloc_work();
+        let (lb, hd) = (zone::library(0), zone::hand(0));
+        // `create_in` uses `Pos::Bottom`, so card 10 lands at seg[0] (top) and 15 at seg[5] (bottom).
+        for card in 10u16..16 {
+            assert!(create_in(&mut w, 0, lb, card).is_some());
+        }
+        assert_eq!(mv_top(&mut w, (lb, hd, 2), Cause::Effect, None), 2);
+        let r = w.0.regions();
+        let hand_cards: Vec<u16> = zone::segment(r.order, r.zones, r.index, hd)
+            .iter()
+            .map(|&si| r.slots[usize::from(si)].card)
+            .collect();
+        let lib_cards: Vec<u16> = zone::segment(r.order, r.zones, r.index, lb)
+            .iter()
+            .map(|&si| r.slots[usize::from(si)].card)
+            .collect();
+        assert_eq!(hand_cards, vec![10, 11]);
+        assert_eq!(lib_cards, vec![12, 13, 14, 15]);
+    }
+
+    #[test]
+    fn cls_text_prevent_beats_damage_but_unpreventable_still_damages() {
+        assert_eq!(
+            cls_text(
+                "prevent the next 3 damage that would be dealt to target creature.",
+                true
+            ),
+            Some(Eff::Pump(1))
+        );
+        assert_eq!(
+            cls_text(
+                "prevent all combat damage that would be dealt this turn.",
+                true
+            ),
+            Some(Eff::Pump(1))
+        );
+        assert_eq!(
+            cls_text(
+                "damage can't be prevented this turn. deals 3 damage to target player.",
+                true
+            ),
+            Some(Eff::Dmg(3))
+        );
+        assert!(is_cr_only(
+            "target creature you control deals damage equal to twice its power to target creature you don't control."
+        ));
+        assert!(is_cr_only(
+            "deals 3 damage to target creature an opponent controls."
+        ));
+        assert!(!is_cr_only("deals 3 damage to any target."));
+        assert!(!is_cr_only("deals 3 damage to target creature or player."));
+    }
 }

@@ -46,7 +46,7 @@ fn load_runs_before(
         if first < next || len == 0 || first + len > k {
             return Err(StepError::BadFrame(frame.at()));
         }
-        let set = frame.set(at + RUN_SET, o.sets)?;
+        let set = frame.run_set(at + RUN_SET, o.sets)?;
         for (u, s) in union.iter_mut().zip(set.iter()) {
             *u |= *s;
         }
@@ -313,6 +313,9 @@ fn rebuilt_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let passed = i < cursor;
+        if i == cursor {
+            rows.result &= !crate::replace::result::OWN_APPLIED;
+        }
         rows.remove(i);
         cursor -= usize::from(passed);
         // A dropped damage row takes the rows staged from it (CR 120.3,

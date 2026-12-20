@@ -18,9 +18,6 @@ group! {
     /// A sideboard card joins the game at the deal, in its owner's library
     /// (CR 400.11a broken).
     SideboardJoinsTheGame,
-    /// A permanent forgets the kicker its spell paid: the carry from the stack
-    /// to the battlefield drops the cast flags (CR 400.7d broken).
-    PermanentForgetsItsKicks,
     /// A departing seat's `SeatLeaves` row is written but its objects stay
     /// (CR 405.6h broken).
     LeaverObjectsStay,
@@ -68,11 +65,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::SideboardJoinsTheGame,
         &["400.11a"],
         &["a-sideboard-card-is-outside-the-game"],
-    ),
-    (
-        M::PermanentForgetsItsKicks,
-        &["400.7d"],
-        &["a-permanent-reads-the-kicker-its-spell-paid"],
     ),
     (
         M::LeaverObjectsStay,
@@ -123,7 +115,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::DeckCardLeftOutOfLibrary, "gx-core::control::game"),
     (M::SideboardJoinsTheGame, "gx-state::zone"),
-    (M::PermanentForgetsItsKicks, "gx-state::zone"),
     (M::LeaverObjectsStay, "gx-core::control::game"),
     (M::ZoneActionSkipsLastCard, "gx-core::exec"),
     (M::ConcedeOnlyOnOwnTurn, "gx-core::control::game"),
@@ -239,16 +230,6 @@ impl Hooks for M {
         _saved: Option<&dyn Any>,
     ) -> Result<(), Refusal> {
         match self {
-            M::PermanentForgetsItsKicks => {
-                let bf = zone::battlefield(g.n());
-                let len = g.g.regions().slots.len();
-                for si in 0..len {
-                    let s = g.g.regions().slots[si];
-                    if s.zone == bf && s.cast_flags & gx_prog::casting::kick::MASK != 0 {
-                        g.write_slot(si, |sl| sl.cast_flags &= !gx_prog::casting::kick::MASK);
-                    }
-                }
-            }
             M::ZoneActionSkipsLastCard => {
                 let n = g.n();
                 let exiled: Vec<(usize, usize)> = b

@@ -1,6 +1,6 @@
 # Four seats. A real "choose one" instant whose first mode destroys "X target artifacts
 # and/or enchantments" (Oracle id e7564d66-767c-4cd9-a5f0-0f2488a4a74b), cast with X = 2:
-# `done` appears only after the second target, and the two chosen are destroyed.
+# `done` is never offered, no third target is asked, and the two chosen are destroyed.
 scenario a-real-modal-x-target-word-takes-exactly-x-targets
 cites 601.2c 107.3a
 source cr-rule 601.2c
@@ -43,12 +43,9 @@ not-offered target @a
 p1 choose target @b
 
 [expect]
-decision p1 choose
-offered choose done
-not-offered target @c
+decision p1 priority
 
 [actions]
-p1 choose done
 p1 pass
 p2 pass
 p3 pass

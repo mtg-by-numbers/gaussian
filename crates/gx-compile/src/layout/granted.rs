@@ -110,6 +110,44 @@ fn grant_keyword_trigger(tr: TriggerRow, list: &mut Vec<Granted>) -> Result<Vec<
     Ok(vec![Op::GrantTrigger(trig_idx)])
 }
 
+/// Grants encore at the grantee's own mana cost (CR 702.141a, 118.6, 613.1f):
+/// one activated row marked granted, with encore's effect table
+/// ([`crate::mech::encore::granted`]).
+fn grant_encore(
+    c: &gx_ir::cost::Cost,
+    st: &Subtypes,
+    list: &mut Vec<Granted>,
+) -> Result<Vec<Op>, Refusal> {
+    let row = crate::mech::encore::granted(c)?;
+    let k = list
+        .iter()
+        .filter(|g| matches!(g.row, Kind::Activated(_)))
+        .count();
+    let k = u8::try_from(k).map_err(|_| "engine:granted triggers")?;
+    list.push(Granted {
+        row: Kind::Activated(Box::new(row)),
+        effects: crate::mech::encore::table(st)?,
+        tokens: Vec::new(),
+    });
+    Ok(vec![Op::GrantActivated(k)])
+}
+
+/// A granted keyword ability with a row of its own: annihilator, myriad and
+/// encore at the grantee's own mana cost; `None` for any other ability.
+fn grant_keyword(
+    a: &Ability,
+    st: &Subtypes,
+    list: &mut Vec<Granted>,
+) -> Option<Result<Vec<Op>, Refusal>> {
+    use gx_ir::keyword::Keyword;
+    match a {
+        Ability::Keyword(Keyword::Annihilator(n)) => Some(grant_annihilator(*n, list)),
+        Ability::Keyword(Keyword::Myriad) => Some(grant_myriad(list)),
+        Ability::Keyword(Keyword::EncoreCost(c)) => Some(grant_encore(c, st, list)),
+        _ => None,
+    }
+}
+
 /// A granted static that is only rules about its grantee ("this creature can't
 /// be blocked", CR 113.10, 509.1b): one rules part for each rule. A rule bit of
 /// the flags byte is marked [`crate::rule::GRANTED`], so the layer walk puts it
@@ -139,11 +177,8 @@ pub(crate) fn grant_all(
     st: &Subtypes,
     list: &mut Vec<Granted>,
 ) -> Result<Vec<Op>, Refusal> {
-    if let Ability::Keyword(gx_ir::keyword::Keyword::Annihilator(n)) = a {
-        return grant_annihilator(*n, list);
-    }
-    if let Ability::Keyword(gx_ir::keyword::Keyword::Myriad) = a {
-        return grant_myriad(list);
+    if let Some(r) = grant_keyword(a, st, list) {
+        return r;
     }
     if let Ability::Static(s) = a {
         return granted_rules(s);
@@ -295,6 +330,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         modes,
         mode_targets,
         counts,
+        run_word,
         totals,
         count_read,
         divide,
@@ -315,6 +351,7 @@ fn same_row(own: &AbilityRow, g: &AbilityRow) -> bool {
         && *modes == 0
         && mode_targets.is_empty()
         && *counts == 0
+        && *run_word == 0
         && totals.is_empty()
         && count_read.is_none()
         && *divide == 0

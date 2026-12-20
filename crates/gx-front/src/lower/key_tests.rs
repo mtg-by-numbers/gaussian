@@ -104,3 +104,37 @@ fn a_token_face_gets_the_basic_land_mana_of_each_of_its_types() {
     // CR 305.6: no land, no ability.
     assert!(face(r#""Creature""#, r#""Forest""#).abilities.is_empty());
 }
+
+/// An invented face whose card IR has `layout` `layout` and a stand-in sticker
+/// datum, under record layout `normal`.
+fn sheet_face(layout: &str) -> FaceRec {
+    let s = format!(
+        r#"{{"data":[{{"name":"Stickers","value":{{"kind":"Stickers","args":[{{"Name":"Stand"}}]}}}}],"faces":[],"layout":"{layout}","schema_version":240}}"#
+    );
+    FaceRec {
+        oracle_id: "00000000-0000-0000-0000-000000006229".into(),
+        face_index: 0,
+        layout: "normal".into(),
+        pool: true,
+        status: "unique".into(),
+        readings: 1,
+        card: crate::json::parse(s.as_bytes()).expect("sample JSON parses"),
+        printed_pt: "Absent".into(),
+        name: "Stand In".into(),
+        meld: None,
+    }
+}
+
+#[test]
+fn a_sticker_sheet_refuses_by_its_layout() {
+    let schema_json = crate::json::parse(br#"{"schema":{"types":{}}}"#).expect("json");
+    let schema = Schema::new(&schema_json).expect("schema");
+    let sheet = sheet_face("StickerSheet");
+    let why = vec![shape("sticker sheet")];
+    assert_eq!(judge(&schema, &sheet).err(), Some(why.clone()));
+    assert_eq!(faces::judge_card(&schema, &[&sheet]).err(), Some(why));
+    // The same face under any other IR layout is not refused as a sheet.
+    let other = sheet_face("Normal");
+    let kept = judge(&schema, &other).err().unwrap_or_default();
+    assert!(!kept.contains(&shape("sticker sheet")), "{kept:?}");
+}

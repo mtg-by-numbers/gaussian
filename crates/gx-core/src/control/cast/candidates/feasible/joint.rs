@@ -83,10 +83,16 @@ pub(crate) fn all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(true)
 }
 
-/// Bitmask of inactive targets (`gift_only`, `kicked_only`, or `mask`).
-pub(crate) fn inactive_mask(specs: &[Target], skip_gift: bool, skip_kicked: bool, mut m: u8) -> u8 {
+/// Bitmask of inactive targets (`gift_only`, kick-gated opposite `kicked`, or `m`).
+pub(crate) fn inactive_mask(specs: &[Target], skip_gift: bool, kicked: bool, mut m: u8) -> u8 {
+    if !specs
+        .last()
+        .is_some_and(|t| t.gift_only || t.kicked_only || t.unkicked_only)
+    {
+        return m;
+    }
     for (i, t) in specs.iter().take(8).enumerate() {
-        if (skip_gift && t.gift_only) || (skip_kicked && t.kicked_only) {
+        if (skip_gift && t.gift_only) || (kicked && t.unkicked_only) || (!kicked && t.kicked_only) {
             m |= 1 << i;
         }
     }
@@ -116,6 +122,41 @@ pub(crate) fn distinct_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     me: u16,
     by_source: (u8, u32),
 ) -> Result<bool, StepError> {
+    words(cx, specs, range, (up_to, skip_mask, false), me, by_source)
+}
+
+/// [`distinct_words`] for the new targets of the copy in slot `me` (CR 707.10c, 115.7;
+/// #6506): a word whose places share one spec needs no target for each place, as the
+/// copy may keep any of its targets. A place whose target is gone may still take a spare
+/// legal one, and `cast::resolving::list_keeping` keeps it from taking the last target a
+/// later place could move to, so no place is posed with no answer. A word with a target
+/// total (its listing reads the earlier places) is judged as a cast's is.
+#[cold]
+#[inline(never)]
+pub(crate) fn copy_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    specs: &[Target],
+    range: core::ops::Range<usize>,
+    (up_to, skip_mask): (u16, u8),
+    me: u16,
+    by_source: (u8, u32),
+) -> Result<bool, StepError> {
+    // Engine point (CR 707.10c): a copy whose word has fewer legal targets than places
+    // takes no new targets, though a place whose target is gone could take a spare one.
+    let keeps = !gx_state::mutant::on("copy-places-need-every-target");
+    words(cx, specs, range, (up_to, skip_mask, keeps), me, by_source)
+}
+
+/// [`distinct_words`]; `keeps`: the places are a copy's, which may keep their targets
+/// ([`copy_words`]).
+fn words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    specs: &[Target],
+    range: core::ops::Range<usize>,
+    (up_to, skip_mask, keeps): (u16, u8, bool),
+    me: u16,
+    by_source: (u8, u32),
+) -> Result<bool, StepError> {
     if gx_state::mutant::on("fixed-targets-castability-counts-repeats") {
         return Ok(true);
     }
@@ -135,7 +176,9 @@ pub(crate) fn distinct_words<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
             };
             let uniform = first_spec.filter.needs & needs::TARGETS == 0
                 && (lo..hi).all(|k| req >> k & 1 == 0 || specs.get(k) == Some(first_spec));
-            if uniform {
+            if uniform && keeps && !super::super::total::has_cap(cx, me, first) {
+                // A copy's place keeps its target when no other is left (CR 707.10c).
+            } else if uniform {
                 let mut count = 0usize;
                 candidates(cx, first_spec, me, by_source, |_| {
                     count += 1;
@@ -307,7 +350,10 @@ pub(crate) fn distinct<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     let mut chosen = [0u32; MAX_TARGET_REFS];
     distinct_from(
         cx,
-        (specs, up_to),
+        (
+            specs,
+            up_to | u16::from(inactive_mask(specs, true, false, 0)),
+        ),
         0,
         (me, by_source),
         (&mut taken, &mut chosen),
@@ -324,7 +370,7 @@ fn distinct_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     let Some(t) = specs.get(k) else {
         return Ok(true);
     };
-    if k >= 8 || t.gift_only || t.kicked_only || upto::optional(up_to, k) {
+    if k >= 8 || upto::optional(up_to, k) {
         return distinct_from(cx, (specs, up_to), k + 1, (me, by_source), (taken, chosen));
     }
     let mut skip = 0usize;
@@ -377,27 +423,17 @@ pub(crate) fn answer_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         .is_some_and(|t| t.iter().take(usize::from(i)).any(|&x| x == v))
 }
 
-/// [`answer_repeats`] for a listed code `c` (a seat, or a slot + [`OBJECT_BASE`])
-/// at target `i` of `o`: a copy's kept target (CR 707.10c) must not repeat
-/// one the copy has chosen since (CR 115.3, 115.7).
+/// [`answer_repeats`] for the target `i` of the copy `o` holds: kept (CR 707.10c), it
+/// must not repeat one the copy has chosen since (CR 115.3, 115.7). It is compared as the
+/// object it names, so a target that left (a new object, CR 400.7) never repeats the
+/// object now in its slot.
 pub(crate) fn code_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     o: ObjRef,
-    c: u32,
     i: usize,
 ) -> bool {
-    let v = match c.checked_sub(OBJECT_BASE) {
-        None => c,
-        Some(slot) => {
-            let Some(s) = cx.g.regions().slots.get(slot as usize) else {
-                return false;
-            };
-            ObjRef {
-                slot: slot as u16,
-                incarnation: s.incarnation,
-            }
-            .to_u32()
-        }
+    let Some(&v) = cast::targets_of(cx.g, o, i + 1).get(i) else {
+        return false;
     };
     answer_repeats(cx, o, v, i as u8)
 }

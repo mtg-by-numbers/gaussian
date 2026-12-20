@@ -59,15 +59,15 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
     }
     let (mut targets, mut list, mut costs) = (Vec::new(), Vec::new(), Vec::new());
     for o in options {
-        let spell = o.get("ability").filter(|a| kind(a) == Some("Spell"));
+        let orig = o.get("ability").filter(|a| kind(a) == Some("Spell"));
         // CR 608.2c, 603.7c: a mode that reads what its own choice or move made
         // (including in a delayed trigger) has the reads rewritten, as a spell's are.
-        let marked = spell
+        let marked = orig
             .map(super::lanes::m1_l19::branch)
             .transpose()?
             .flatten();
-        let then = marked.as_ref().or(spell).map(branch).transpose()?.flatten();
-        let cur = then.as_ref().or(marked.as_ref()).or(spell);
+        let then = marked.as_ref().or(orig).map(branch).transpose()?.flatten();
+        let cur = then.as_ref().or(marked.as_ref()).or(orig);
         let delayed = cur
             .map(super::lanes::m1p_delayed::branch)
             .transpose()?
@@ -94,11 +94,24 @@ pub fn ability(x: &Value) -> Result<Ability, Refusal> {
             .filter(|m| m.x == 0 && m.flex.is_empty())
             .ok_or_else(|| shape("spree cost"))?;
         costs.push(cost);
+        let since = crate::fields::mark();
         list.push(super::modal::one_mode(
             spell.get("announcement"),
             spell.get("body"),
             &mut targets,
         )?);
+        // #3536: what lowering a rewritten copy read is the original's, the
+        // innermost copy first.
+        let copies = [
+            (cur, delayed.as_ref()),
+            (marked.as_ref().or(orig), then.as_ref()),
+            (orig, marked.as_ref()),
+        ];
+        for (o, c) in copies {
+            if let (Some(o), Some(c)) = (o, c) {
+                crate::fields::read_rewritten(since, o, c);
+            }
+        }
     }
     let n = u8::try_from(list.len()).map_err(|_| "engine:modes".to_owned())?;
     let weighted = ModalWeighted {

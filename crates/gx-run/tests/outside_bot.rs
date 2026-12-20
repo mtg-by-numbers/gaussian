@@ -34,7 +34,14 @@ fn argv(args: &[&str]) -> Vec<String> {
 fn a_registered_outside_bot_is_seated_by_name() {
     let mut policies = Policies::builtin();
     policies.register(|| Box::new(First)).expect("a free name");
-    let out = "target/outside_bot/test-first-vs-hbot.json";
+    // Under the test's scratch directory, never the crate's own tree (a run once left this file tracked);
+    // `pair` wants a `target` component in the path.
+    let dir = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, Into::into)
+        .join(format!("target/outside_bot-{}", std::process::id()));
+    let out = dir.join("test-first-vs-hbot.json");
+    let nope = dir.join("nope.json");
+    let (out_s, nope_s) = (out.to_str().expect("a UTF-8 path"), nope.to_str().expect("a UTF-8 path"));
     let a = argv(&[
         "--candidate",
         "test-first",
@@ -45,10 +52,10 @@ fn a_registered_outside_bot_is_seated_by_name() {
         "--commit",
         "test",
         "--out",
-        out,
+        out_s,
     ]);
     gx_run::pair::run(&a, &policies).expect("the run succeeds");
-    let report = std::fs::read_to_string(out).expect("the report file");
+    let report = std::fs::read_to_string(&out).expect("the report file");
     assert!(report.contains("\"candidate\": \"test-first\""), "{report}");
     assert!(report.contains("\"games\": 4,"), "{report}");
     assert!(report.contains("\"stalled\": 0,"), "{report}");
@@ -63,11 +70,12 @@ fn a_registered_outside_bot_is_seated_by_name() {
         "--commit",
         "test",
         "--out",
-        "target/outside_bot/nope.json",
+        nope_s,
     ]);
     let err = gx_run::pair::run(&a, &policies).expect_err("an unknown name is refused");
     assert!(err.contains("\"nope\""), "{err}");
     for name in policies.names() {
         assert!(err.contains(name), "{name} is listed in {err}");
     }
+    let _ = std::fs::remove_dir_all(&dir);
 }

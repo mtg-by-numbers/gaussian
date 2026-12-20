@@ -131,7 +131,10 @@ pub(super) fn pay_chosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     }
     let exile = match kind {
         leg::MOVE => false,
-        leg::MOVE_EXILE | spell_legs::EXILE_FROM_GRAVEYARD | spell_legs::EXILE_FROM_HAND => true,
+        leg::MOVE_EXILE
+        | spell_legs::EXILE_FROM_GRAVEYARD
+        | spell_legs::EXILE_FROM_HAND
+        | spell_legs::CRAFT_EXILE => true,
         spell_legs::RETURN_FROM_GRAVEYARD => gx_state::mutant::on("yard-return-to-exile"),
         _ => return Ok(false),
     };

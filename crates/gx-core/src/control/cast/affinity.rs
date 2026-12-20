@@ -103,8 +103,33 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     }
     if slice.iter().any(|r| r.counted()) {
         count(cx, seat, slot, slice, &mut totals)?;
+        affinity_points(slice, &mut totals);
     }
     Ok(pips_of(slice, totals.get(..n).unwrap_or(&[])))
+}
+
+/// Engine points (CR 702.41a, 702.41b): wrong, affinity counts nothing, or
+/// only the first instance of it counts. Debug builds only.
+#[cold]
+fn affinity_points(records: &[Casting], totals: &mut [i32]) {
+    let nothing = gx_state::mutant::on("affinity-counts-nothing");
+    let first = gx_state::mutant::on("affinity-first-only");
+    if !nothing && !first {
+        return;
+    }
+    let mut seen = false;
+    for (rec, total) in records.iter().zip(totals.iter_mut()) {
+        if rec.per_type() && (nothing || core::mem::replace(&mut seen, true)) {
+            *total = 0;
+        }
+    }
+}
+
+/// Engine point (CR 702.41a, 205.3): wrong, affinity for a subtype counts
+/// every permanent. Debug builds only.
+#[cold]
+fn subtype_all_point(rec: &Casting) -> bool {
+    rec.per_type() && gx_state::mutant::on("affinity-subtype-counts-all")
 }
 
 /// Whether the condition of an alternative cost `rec` holds for `seat`
@@ -274,7 +299,7 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             } else if rec.per_types != 0 {
                 types & rec.per_types != 0
             } else if rec.subtype != 0 {
-                chars::has_subtype(prog, &e, rec.subtype)
+                chars::has_subtype(prog, &e, rec.subtype) || subtype_all_point(rec)
             } else {
                 false
             };

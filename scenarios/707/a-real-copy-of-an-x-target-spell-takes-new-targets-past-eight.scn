@@ -1,0 +1,55 @@
+# Two seats. p1 casts a real spell (Oracle id 049e9963-1b74-476f-9a81-dbfae543e1c5) that taps
+# "X target" permanents; the word is a run word, with X = 9 at nine of eleven artifacts, then copies it with
+# a real instant (Oracle id a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca) that lets the copy take new
+# targets. The copy keeps X and all nine picks (CR 707.10) and asks each of them anew, past the
+# eight places (CR 707.10c, 601.2c): the first and ninth change, the other seven are kept, and no
+# pick is open (`done` is not offered). The copy resolves first and taps its nine; the original
+# then taps the two it alone still names.
+scenario a-real-copy-of-an-x-target-spell-takes-new-targets-past-eight
+cites 707.10c
+source cr-rule 707.10c
+seats 2
+format duel
+tag copy cast target x choose oracle
+def "Frostwind Surge" oracle 049e9963-1b74-476f-9a81-dbfae543e1c5
+def "Relic Stone" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Frostwind Surge" as @surge
+card p1 hand "Echo Charm" as @echo
+card p2 battlefield "Relic Stone" as @s1
+card p2 battlefield "Relic Stone" as @s2
+card p2 battlefield "Relic Stone" as @s3
+card p2 battlefield "Relic Stone" as @s4
+card p2 battlefield "Relic Stone" as @s5
+card p2 battlefield "Relic Stone" as @s6
+card p2 battlefield "Relic Stone" as @s7
+card p2 battlefield "Relic Stone" as @s8
+card p2 battlefield "Relic Stone" as @s9
+card p2 battlefield "Relic Stone" as @s10
+card p2 battlefield "Relic Stone" as @s11
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge x 9
+p1 choose target @s1
+p1 choose target @s2
+p1 choose target @s3
+p1 choose target @s4
+p1 choose target @s5
+p1 choose target @s6
+p1 choose target @s7
+p1 choose target @s8
+p1 choose target @s9
+p1 cast @echo target @surge
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered target @s10

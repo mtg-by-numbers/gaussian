@@ -29,10 +29,11 @@ impl HandAbilities {
             .iter()
             .map(|r| gx_compile::cycling::printed_mask(&r.abilities))
             .collect();
-        let any = by_card.iter().any(|&m| m != 0);
         let yard = rows
             .iter()
             .any(|r| gx_compile::cycling::graveyard_any(&r.abilities));
+        // A granted graveyard row is in no card's own mask: the walk still runs.
+        let any = yard || by_card.iter().any(|&m| m != 0);
         let yard_triggers = rows.iter().any(|r| {
             r.triggers
                 .iter()
@@ -66,7 +67,8 @@ impl HandAbilities {
         self.command_triggers
     }
 
-    /// Whether some card has one (`Program::has_hand_abilities`).
+    /// Whether some card has one, or some row works from a graveyard, a granted
+    /// one too (`Program::has_hand_abilities`).
     pub fn any(&self) -> bool {
         self.any
     }

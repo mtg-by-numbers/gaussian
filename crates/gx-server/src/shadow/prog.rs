@@ -2,23 +2,60 @@
 //! config, stats and combat plan types.
 //! Design: [28-rl-interface-spec.md](../../../../docs/hld/28-rl-interface-spec.md).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::sync::Arc;
 
-use gx_bench::real::Missing;
+use gx_bench::real::{Missing, RealBook};
 use gx_bench::real_cmdr::link;
-use gx_encode::facts::{CardFacts, card_key};
+use gx_encode::facts::{CardFacts, CardLib, card_key, global_cardlib_checked};
+use gx_prog::spell::{MAX_TRIGGERS, On};
 use gx_view::ce::part::{Face, NoProgram, Program, Static, layout};
 
 use crate::json::Out;
-use crate::sbagent::msg::{DeckEntry, GameStart, push_canonical_str};
+use crate::sbagent::msg::{Choose, Deck, DeckEntry, GameStart, StackRec, push_canonical_str};
+use crate::shadow::belief::BeliefState;
+
+/// Clean single-face sorcery/instant cards from `oracle-grammar` whose
+/// compiled routines create CR 111.10 predefined tokens (with activated or
+/// mana abilities), ensuring those token faces are linked into every real
+/// `ShadowProgram` even when neither deck list contains a maker for them.
+const TOKEN_ANCHORS: &[&str] = &[
+    "Toxin Analysis",       // Clue Token
+    "Vampire's Kiss",       // Blood Token
+    "Fanatical Offering",   // Map Token
+    "Bake into a Pie",      // Food Token
+    "Buy Your Silence",     // Treasure Token
+    "Spawning Breath",      // Eldrazi Spawn Token
+    "Call the Scions",      // Eldrazi Scion Token
+    "Gild",                 // Gold Token
+    "Excavation Explosion", // Powerstone Token
+    "Break Down",           // Junk Token
+    "Sami's Curiosity",     // Lander Token
+];
 
 pub type DynProg = Arc<dyn Program + Send + Sync>;
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ShadowConfig {
     pub seed: u64,
     pub verbose_stats: bool,
+    pub manual_mana_bridge: bool,
+    pub belief_redeal: bool,
+    pub deck_catalog: Vec<Deck>,
+    pub cardlib: Option<Arc<CardLib>>,
+}
+impl Default for ShadowConfig {
+    fn default() -> Self {
+        Self {
+            seed: 0,
+            verbose_stats: false,
+            manual_mana_bridge: true,
+            belief_redeal: true,
+            deck_catalog: Vec::new(),
+            cardlib: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -32,6 +69,12 @@ pub struct ShadowStats {
     pub fallback_reasons: BTreeMap<String, u64>,
     pub lossy_reasons: BTreeMap<String, u64>,
     pub stubbed_cards: u32,
+    pub belief_decisions: u64,
+    pub belief_known_hand_cards: u64,
+    pub belief_known_top_cards: u64,
+    pub belief_known_bottom_cards: u64,
+    pub belief_history_events: u64,
+    pub belief_deck_inferred: u64,
 }
 
 impl ShadowStats {
@@ -41,6 +84,12 @@ impl ShadowStats {
     pub fn to_json_with(&self, extra: Option<(&str, &str)>) -> String {
         let mut o = Out::new();
         o.obj()
+            .uint("belief_decisions", self.belief_decisions)
+            .uint("belief_deck_inferred", self.belief_deck_inferred)
+            .uint("belief_history_events", self.belief_history_events)
+            .uint("belief_known_bottom_cards", self.belief_known_bottom_cards)
+            .uint("belief_known_hand_cards", self.belief_known_hand_cards)
+            .uint("belief_known_top_cards", self.belief_known_top_cards)
             .uint("choice_eval_ok", self.choice_eval_ok)
             .uint("decisions", self.decisions);
         o.uint("fallbacks", self.fallbacks);
@@ -72,6 +121,7 @@ struct StubRouter {
     base: DynProg,
     stub_base: u16,
     stubs: Vec<Face>,
+    stub_subtypes: Vec<gx_prog::filter::Subtypes>,
 }
 impl core::ops::Deref for StubRouter {
     type Target = dyn Program + Send + Sync;
@@ -93,9 +143,18 @@ impl StubRouter {
             None => self.base.face(c, f),
         }
     }
+    fn subtypes(&self, c: u16, f: u8) -> gx_prog::filter::Subtypes {
+        match c.checked_sub(self.stub_base) {
+            Some(i) => self
+                .stub_subtypes
+                .get(usize::from(i))
+                .copied()
+                .unwrap_or([0; gx_prog::filter::SUBTYPE_CELLS]),
+            None => self.base.subtypes(c, f),
+        }
+    }
     stub_guards! {
         layout() -> u8 => layout::NORMAL;
-        subtypes(f: u8) -> gx_prog::filter::Subtypes => [0; gx_prog::filter::SUBTYPE_CELLS];
         statics(f: u8) -> &[Static] => &[];
         spell(f: u8) -> Option<gx_prog::spell::Spell<'_>> => None;
         ability(f: u8, i: u8) -> Option<gx_prog::spell::Ability<'_>> => None;
@@ -108,10 +167,12 @@ impl StubRouter {
 pub struct ShadowProgram(StubRouter);
 impl ShadowProgram {
     pub fn new(base: DynProg, stub_base: u16, stubs: Vec<Face>) -> Self {
+        let stub_subtypes = vec![[0; gx_prog::filter::SUBTYPE_CELLS]; stubs.len()];
         Self(StubRouter {
             base,
             stub_base,
             stubs,
+            stub_subtypes,
         })
     }
     pub fn stub_base(&self) -> u16 {
@@ -127,13 +188,30 @@ impl ShadowProgram {
         if let Some(i) = c.checked_sub(self.0.stub_base).map(usize::from) {
             if i >= self.0.stubs.len() {
                 self.0.stubs.resize(i + 1, Face::default());
+                self.0
+                    .stub_subtypes
+                    .resize(i + 1, [0; gx_prog::filter::SUBTYPE_CELLS]);
             }
             self.0.stubs[i] = f;
+        }
+    }
+    pub fn set_stub_subtypes(&mut self, c: u16, s: gx_prog::filter::Subtypes) {
+        if let Some(i) = c.checked_sub(self.0.stub_base).map(usize::from) {
+            if i >= self.0.stub_subtypes.len() {
+                self.0.stubs.resize(i + 1, Face::default());
+                self.0
+                    .stub_subtypes
+                    .resize(i + 1, [0; gx_prog::filter::SUBTYPE_CELLS]);
+            }
+            self.0.stub_subtypes[i] = s;
         }
     }
     pub fn push_stub(&mut self, f: Face) -> u16 {
         let id = self.0.stub_base.saturating_add(self.0.stubs.len() as u16);
         self.0.stubs.push(f);
+        self.0
+            .stub_subtypes
+            .push([0; gx_prog::filter::SUBTYPE_CELLS]);
         id
     }
 }
@@ -161,6 +239,17 @@ impl ShadowCatalog {
         Self::Custom { prog, names }
     }
     pub fn build_session(&self, start: &GameStart, seed: u64) -> ShadowSession {
+        let cfg = ShadowConfig {
+            seed,
+            ..ShadowConfig::default()
+        };
+        self.build_session_with_config(start, &cfg)
+    }
+    pub fn build_session_with_config(
+        &self,
+        start: &GameStart,
+        cfg: &ShadowConfig,
+    ) -> ShadowSession {
         let mut names: BTreeSet<String> = start
             .own_deck
             .decklist
@@ -169,8 +258,14 @@ impl ShadowCatalog {
             .collect();
         if let Some(d) = &start.opponent_deck {
             names.extend(d.decklist.iter().map(|e| e.name.clone()));
+        } else if cfg.belief_redeal {
+            for d in &cfg.deck_catalog {
+                names.extend(d.decklist.iter().map(|e| e.name.clone()));
+            }
         }
-        let (base, end, mut name_to_card, oracle_keys) = self.compile_names(&names);
+        let mut back_to_card = BTreeMap::new();
+        let (base, end, mut name_to_card, oracle_keys) =
+            self.compile_names(&names, &mut back_to_card);
         let (stub_base, mut stubs, mut stubbed_cards) =
             (end.saturating_add(1).max(1), Vec::new(), 0u32);
         for name in names {
@@ -183,49 +278,87 @@ impl ShadowCatalog {
         let unknown_card = stub_base.saturating_add(stubs.len() as u16);
         stubs.push(Face::default());
         let prog = ShadowProgram::new(base, stub_base, stubs);
-        let facts = Arc::new(build_facts(&prog, &oracle_keys));
+        let facts = Arc::new(build_facts_with_cardlib(
+            &prog,
+            &oracle_keys,
+            cfg.cardlib.as_ref(),
+        ));
         let own = deck_counts(&start.own_deck.decklist, &name_to_card, unknown_card);
         let opp = start.opponent_deck.as_ref().map_or_else(Vec::new, |d| {
             deck_counts(&d.decklist, &name_to_card, unknown_card)
         });
+        let catalog_decks = if start.opponent_deck.is_none() && cfg.belief_redeal {
+            cfg.deck_catalog
+                .iter()
+                .map(|d| deck_counts(&d.decklist, &name_to_card, unknown_card))
+                .filter(|v| !v.is_empty())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let own_seat = u8::from(start.seat == "p1");
         ShadowSession {
             prog: Arc::new(prog),
             facts,
             oracle_keys,
+            cardlib: cfg.cardlib.clone(),
             name_to_card,
+            back_to_card,
             unknown_card,
             own_deck_counts: own,
             opp_deck_counts: opp,
-            own_seat: u8::from(start.seat == "p1"),
-            base_seed: start.agent_seed ^ seed,
+            own_seat,
+            base_seed: start.agent_seed ^ cfg.seed,
             decision_idx: 0,
             stubbed_cards,
             combat_plan: None,
+            belief_redeal: cfg.belief_redeal,
+            engine_known_cards: start.engine_profile.known_cards,
+            belief: BeliefState::new(own_seat, catalog_decks),
         }
     }
     fn compile_names(
         &self,
         names: &BTreeSet<String>,
+        backs: &mut BTreeMap<String, u16>,
     ) -> (DynProg, u16, BTreeMap<String, u16>, Vec<i32>) {
         let Self::Real(pool) = self else {
             let Self::Custom { prog, names: ns } = self else {
                 unreachable!()
             };
-            let m = ns
-                .iter()
-                .enumerate()
-                .map(|(i, n)| (n.clone(), (i + 1) as u16))
-                .collect();
+            let mut m = BTreeMap::new();
+            for (i, n) in ns.iter().enumerate() {
+                insert_aliases(&mut m, backs, n, (i + 1) as u16);
+            }
             return (Arc::clone(prog), ns.len() as u16, m, Vec::new());
         };
-        let ok = |n: &&String| pool.resolve(n).is_some_and(|o| pool.reasons(o).is_empty());
-        let main: Vec<_> = names.iter().filter(ok).map(|n| (n.clone(), 1)).collect();
-        let list = [link::List {
-            main,
-            commanders: Vec::new(),
-        }];
-        let linked = (!list[0].main.is_empty())
-            .then(|| link::link(pool, &list).ok())
+        let mut resolved: Vec<(String, String)> = Vec::new();
+        let mut unique_oids: BTreeSet<String> = BTreeSet::new();
+        for name in names {
+            if let Some(oid) = resolve_pool_id(pool, name)
+                && pool.reasons(&oid).is_empty()
+            {
+                unique_oids.insert(oid.clone());
+                resolved.push((name.clone(), oid));
+            }
+        }
+        for &anchor in TOKEN_ANCHORS {
+            if let Some(oid) = pool.resolve(anchor)
+                && pool.reasons(oid).is_empty()
+            {
+                unique_oids.insert(oid.to_owned());
+            }
+        }
+        let oid_vec: Vec<String> = unique_oids.into_iter().collect();
+        let lists: Vec<link::List> = oid_vec
+            .chunks(link::MAX_DECK as usize)
+            .map(|ch| link::List {
+                main: ch.iter().map(|o| (o.clone(), 1)).collect(),
+                commanders: Vec::new(),
+            })
+            .collect();
+        let linked = (!lists.is_empty())
+            .then(|| link::link(pool, &lists).ok())
             .flatten();
         let Some(linked) = linked else {
             return (Arc::new(NoProgram), 0, BTreeMap::new(), Vec::new());
@@ -234,32 +367,223 @@ impl ShadowCatalog {
             .take_while(|&c| linked.book.row(c).is_some())
             .last()
             .unwrap_or(0);
-        let (mut map, mut keys) = (BTreeMap::new(), Vec::with_capacity(usize::from(end)));
+        let (mut oid_to_card, mut keys) = (BTreeMap::new(), Vec::with_capacity(usize::from(end)));
         for c in 1..=end {
-            let nm = linked.names.get(usize::from(c - 1));
-            let k = nm
-                .and_then(|n| {
-                    map.insert(n.clone(), c);
-                    pool.resolve(n)
-                })
-                .map_or(1, card_key);
+            let k = linked
+                .oracle_ids
+                .get(usize::from(c - 1))
+                .filter(|oid| !oid.is_empty())
+                .map_or(0, |oid| {
+                    oid_to_card.insert(oid.clone(), c);
+                    card_key(oid)
+                });
             keys.push(k);
         }
+        let mut map = BTreeMap::new();
+        for (input_name, oid) in resolved {
+            if let Some(&c) = oid_to_card.get(&oid) {
+                insert_aliases(&mut map, backs, &input_name, c);
+                if let Some(canon) = linked.names.get(usize::from(c - 1)) {
+                    insert_aliases(&mut map, backs, canon, c);
+                }
+            }
+        }
+        index_book_tokens(&linked.book, end, &mut map, backs);
         (Arc::new(linked.book), end, map, keys)
     }
 }
 
+fn insert_aliases(
+    map: &mut BTreeMap<String, u16>,
+    backs: &mut BTreeMap<String, u16>,
+    name: &str,
+    c: u16,
+) {
+    map.entry(name.to_owned()).or_insert(c);
+    if let Cow::Owned(folded) = fold_ascii(name) {
+        map.entry(folded).or_insert(c);
+    }
+    if let Some((front, back)) = name.split_once(" // ") {
+        map.entry(front.to_owned()).or_insert(c);
+        if let Cow::Owned(folded) = fold_ascii(front) {
+            map.entry(folded).or_insert(c);
+        }
+        if !back.is_empty() && back != front {
+            backs.entry(back.to_owned()).or_insert(c);
+            if let Cow::Owned(folded) = fold_ascii(back) {
+                backs.entry(folded).or_insert(c);
+            }
+        }
+    }
+}
+
+fn resolve_pool_id(pool: &link::Pool, name: &str) -> Option<String> {
+    let try_one = |s: &str| pool.resolve(s).map(str::to_owned);
+    if let Some(id) = try_one(name) {
+        return Some(id);
+    }
+    if let Some((front, _)) = name.split_once(" // ")
+        && let Some(id) = try_one(front)
+    {
+        return Some(id);
+    }
+    if let Cow::Owned(folded) = fold_ascii(name) {
+        if let Some(id) = try_one(&folded) {
+            return Some(id);
+        }
+        if let Some((front, _)) = folded.split_once(" // ") {
+            return try_one(front);
+        }
+    }
+    None
+}
+
+fn index_book_tokens(
+    book: &RealBook,
+    end: u16,
+    map: &mut BTreeMap<String, u16>,
+    backs: &mut BTreeMap<String, u16>,
+) {
+    let first = book.len();
+    let mut seen = BTreeMap::new();
+    let mut by_name: BTreeMap<String, (u16, bool)> = BTreeMap::new();
+    let mut back_names: BTreeMap<String, (u16, bool)> = BTreeMap::new();
+    let mut next = first;
+    let cards_end = first.min(usize::from(end)) as u16;
+    let rows = (1..=cards_end).filter_map(|c| book.row(c)).chain(
+        (cards_end.saturating_add(1)..=end).filter_map(|c| {
+            let r = book.row(c)?;
+            (!r.tokens.is_empty()).then_some(r)
+        }),
+    );
+    for row in rows {
+        let faces = row
+            .tokens
+            .spell
+            .iter()
+            .chain(row.tokens.abilities.iter().flat_map(|v| v.iter()))
+            .chain(row.tokens.triggers.iter().flat_map(|v| v.iter()))
+            .chain(row.tokens.repl.iter());
+        for f in faces {
+            let id = *seen.entry((&f.key, f.tapped, f.emblem)).or_insert_with(|| {
+                next += 1;
+                next as u16
+            });
+            if !f.emblem && !f.name.is_empty() {
+                record_token_name(&mut by_name, &f.name, id, f.tapped);
+            }
+            if !f.emblem
+                && let Some(b) = &f.back
+                && !b.name.is_empty()
+                && b.name != f.name
+            {
+                record_token_name(&mut back_names, &b.name, id, f.tapped);
+            }
+        }
+    }
+    for (name, (id, _)) in by_name {
+        map.entry(name).or_insert(id);
+    }
+    for (name, (id, _)) in back_names {
+        backs.entry(name).or_insert(id);
+    }
+}
+
+fn record_token_name(
+    by_name: &mut BTreeMap<String, (u16, bool)>,
+    name: &str,
+    id: u16,
+    tapped: bool,
+) {
+    match by_name.entry(name.to_owned()) {
+        Entry::Vacant(e) => {
+            e.insert((id, tapped));
+        }
+        Entry::Occupied(mut e) if e.get().1 && !tapped => {
+            e.insert((id, false));
+        }
+        Entry::Occupied(_) => {}
+    }
+}
+
+pub(crate) fn fold_ascii(s: &str) -> Cow<'_, str> {
+    if s.is_ascii() {
+        return Cow::Borrowed(s);
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut changed = false;
+    for c in s.chars() {
+        if let Some(rep) = fold_char(c) {
+            out.push_str(rep);
+            changed = true;
+        } else {
+            out.push(c);
+        }
+    }
+    if changed {
+        Cow::Owned(out)
+    } else {
+        Cow::Borrowed(s)
+    }
+}
+
+fn fold_char(c: char) -> Option<&'static str> {
+    Some(match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' => "a",
+        'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' | 'Ā' => "A",
+        'ç' => "c",
+        'Ç' => "C",
+        'è' | 'é' | 'ê' | 'ë' | 'ē' => "e",
+        'È' | 'É' | 'Ê' | 'Ë' | 'Ē' => "E",
+        'ì' | 'í' | 'î' | 'ï' | 'ī' => "i",
+        'Ì' | 'Í' | 'Î' | 'Ï' | 'Ī' => "I",
+        'ñ' => "n",
+        'Ñ' => "N",
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' => "o",
+        'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' | 'Ō' => "O",
+        'ù' | 'ú' | 'û' | 'ü' | 'ū' => "u",
+        'Ù' | 'Ú' | 'Û' | 'Ü' | 'Ū' => "U",
+        'ý' | 'ÿ' => "y",
+        'Ý' | 'Ÿ' => "Y",
+        'æ' => "ae",
+        'Æ' => "Ae",
+        'œ' => "oe",
+        'Œ' => "Oe",
+        'ß' => "ss",
+        'ẞ' => "Ss",
+        _ => return None,
+    })
+}
+
 pub fn build_facts(prog: &ShadowProgram, oracle_keys: &[i32]) -> CardFacts {
+    build_facts_with_cardlib(prog, oracle_keys, None)
+}
+
+pub fn build_facts_with_cardlib(
+    prog: &ShadowProgram,
+    oracle_keys: &[i32],
+    cardlib: Option<&Arc<CardLib>>,
+) -> CardFacts {
     let total = prog.total_cards();
     let facts = CardFacts::build(prog, total);
-    if oracle_keys.is_empty() {
-        return facts;
+    let keyed = if oracle_keys.is_empty() {
+        facts
+    } else {
+        let mut keys = oracle_keys.to_vec();
+        keys.resize(usize::from(total), 0);
+        facts
+            .with_keys_sparse(&keys)
+            .unwrap_or_else(|_| CardFacts::build(prog, total))
+    };
+    if let Some(lib) = cardlib {
+        keyed.with_cardlib_shared(Arc::clone(lib))
+    } else if keyed.cardlib_hash() == 0
+        && let Ok(Some(lib)) = global_cardlib_checked()
+    {
+        keyed.with_cardlib_static(lib)
+    } else {
+        keyed
     }
-    let mut keys = oracle_keys.to_vec();
-    keys.resize(usize::from(total), 1);
-    facts
-        .with_keys(&keys)
-        .unwrap_or_else(|_| CardFacts::build(prog, total))
 }
 
 fn deck_counts(entries: &[DeckEntry], map: &BTreeMap<String, u16>, fb: u16) -> Vec<(u16, u32)> {
@@ -282,7 +606,9 @@ pub struct ShadowSession {
     pub prog: Arc<ShadowProgram>,
     pub facts: Arc<CardFacts>,
     pub oracle_keys: Vec<i32>,
+    pub cardlib: Option<Arc<CardLib>>,
     pub name_to_card: BTreeMap<String, u16>,
+    pub back_to_card: BTreeMap<String, u16>,
     pub unknown_card: u16,
     pub own_deck_counts: Vec<(u16, u32)>,
     pub opp_deck_counts: Vec<(u16, u32)>,
@@ -291,6 +617,165 @@ pub struct ShadowSession {
     pub decision_idx: u64,
     pub stubbed_cards: u32,
     pub combat_plan: Option<CombatPlan>,
+    pub belief_redeal: bool,
+    pub engine_known_cards: bool,
+    pub belief: BeliefState,
+}
+
+impl ShadowSession {
+    /// Updates per-game public-information belief state from a `choose` request.
+    pub fn observe(&mut self, req: &Choose) {
+        if !self.belief_redeal {
+            return;
+        }
+        let map = &self.name_to_card;
+        self.belief
+            .observe(req, |nm| lookup_in_map(map, nm, true), &self.prog);
+    }
+    /// Resolves a SpellBench card or token name to its compiled `CardId`,
+    /// falling back to ASCII diacritic folding, DFC front-face lookup
+    /// (`"A // B"` -> `"A"`), and `"<Name> Token"` for token records.
+    pub fn lookup_card(&self, name: &str, is_token: bool) -> Option<u16> {
+        lookup_in_map(&self.name_to_card, name, is_token)
+    }
+    /// Resolves a transformed DFC or transforming-token back-face name to its `CardId`.
+    pub fn lookup_back_face(&self, name: &str, is_token: bool) -> Option<u16> {
+        lookup_in_map(&self.back_to_card, name, is_token)
+    }
+}
+
+fn lookup_in_map(map: &BTreeMap<String, u16>, name: &str, is_token: bool) -> Option<u16> {
+    let get = |s: &str| map.get(s).copied();
+    if let Some(id) = get(name) {
+        return Some(id);
+    }
+    if let Cow::Owned(folded) = fold_ascii(name)
+        && let Some(id) = get(&folded)
+    {
+        return Some(id);
+    }
+    if let Some((front, _)) = name.split_once(" // ") {
+        if let Some(id) = get(front) {
+            return Some(id);
+        }
+        if let Cow::Owned(folded) = fold_ascii(front)
+            && let Some(id) = get(&folded)
+        {
+            return Some(id);
+        }
+    }
+    if is_token && !name.ends_with(" Token") {
+        let with_tok = format!("{name} Token");
+        if let Some(id) = get(&with_tok) {
+            return Some(id);
+        }
+    }
+    None
+}
+
+pub(super) fn subtypes_for(prog: &ShadowProgram, names: &[String]) -> gx_prog::filter::Subtypes {
+    let mut out = [0u16; gx_prog::filter::SUBTYPE_CELLS];
+    let mut n = 0usize;
+    for sub in names {
+        if n >= out.len() {
+            break;
+        }
+        if let Some(id) = (1..prog.subtype_id_end()).find(|&id| {
+            prog.subtype_name(id)
+                .is_some_and(|nm| nm.eq_ignore_ascii_case(sub))
+        }) {
+            out[n] = id;
+            n += 1;
+        }
+    }
+    out
+}
+
+pub(super) fn stack_ability_routine(
+    prog: &ShadowProgram,
+    card: u16,
+    face: u8,
+    st: &StackRec,
+    is_act: bool,
+) -> u16 {
+    let idx = st.ability_index.and_then(|u| u8::try_from(u).ok());
+    let sp_meta = |e: &gx_prog::spell::Spell<'_>| (e.routine, e.targets.len(), e.modes);
+    if is_act {
+        let abs: Vec<_> = (0..16u8)
+            .filter_map(|i| prog.ability(card, face, i))
+            .collect();
+        let non: Vec<_> = abs
+            .iter()
+            .filter(|a| !a.mana && a.effect.routine != 0)
+            .collect();
+        if let Some(k) = idx {
+            let pick = non
+                .get(usize::from(k))
+                .copied()
+                .or_else(|| abs.get(usize::from(k)));
+            if let Some(a) = pick.filter(|a| a.effect.routine != 0) {
+                return a.effect.routine;
+            }
+        }
+        let cands: Vec<_> = non.iter().map(|a| sp_meta(&a.effect)).collect();
+        return narrow_by_stack(&cands, st)
+            .unwrap_or_else(|| abs.first().map_or(0, |a| a.effect.routine));
+    }
+    if let Some(k) = idx
+        && let Some(tr) = prog
+            .trigger(card, face, k)
+            .filter(|t| t.effect.routine != 0)
+    {
+        return tr.effect.routine;
+    }
+    let trigs: Vec<_> = (0..MAX_TRIGGERS)
+        .filter_map(|i| prog.trigger(card, face, i))
+        .filter(|tr| tr.effect.routine != 0)
+        .collect();
+    if trigs.len() <= 1 {
+        return trigs.first().map_or(0, |tr| tr.effect.routine);
+    }
+    let meta: Vec<_> = trigs.iter().map(|t| sp_meta(&t.effect)).collect();
+    let (nt, modal) = (
+        st.targets.len(),
+        st.modes.len() > 1 || st.modes.iter().any(|&m| m > 0),
+    );
+    let mut exact = meta
+        .iter()
+        .filter(|&&(_, tc, m)| tc == nt && (!modal || m > 0));
+    if let (Some(&(rt, _, _)), None) = (exact.next(), exact.next()) {
+        return rt;
+    }
+    let leaves = |on: On| {
+        matches!(
+            on,
+            On::Die | On::Leave | On::LeaveToExile | On::LeaveToHand | On::ToGraveyard
+        )
+    };
+    let by_zone: Vec<_> = trigs
+        .iter()
+        .filter(|tr| leaves(tr.on) == st.source_id.is_none())
+        .map(|t| sp_meta(&t.effect))
+        .collect();
+    narrow_by_stack(&by_zone, st)
+        .or_else(|| narrow_by_stack(&meta, st))
+        .unwrap_or(trigs[0].effect.routine)
+}
+
+fn narrow_by_stack(cands: &[(u16, usize, u8)], st: &StackRec) -> Option<u16> {
+    let nt = st.targets.len();
+    let modal = st.modes.len() > 1 || st.modes.iter().any(|&m| m > 0);
+    let pick = |exact: bool, req_modal: bool| {
+        cands
+            .iter()
+            .find(|&&(_, tc, m)| (if exact { tc == nt } else { tc >= nt }) && (!req_modal || m > 0))
+    };
+    pick(true, modal)
+        .or_else(|| pick(false, modal))
+        .or_else(|| pick(true, false))
+        .or_else(|| pick(false, false))
+        .or_else(|| cands.first())
+        .map(|&(rt, _, _)| rt)
 }
 
 pub fn splitmix64(mut x: u64) -> u64 {

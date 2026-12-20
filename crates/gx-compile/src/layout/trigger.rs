@@ -196,6 +196,7 @@ pub(super) fn trigger_row_with(
         divide,
         totals: upto::totals(body)?,
         cant_be_countered: body.cant_be_countered,
+        run_word: routine::run_index(body),
         ..TriggerRow::default()
     })
 }
@@ -215,7 +216,8 @@ fn trigger_divide(body: &Body, modes: u8, this: u8) -> Result<u16, Refusal> {
 
 /// The bodies a trigger row cannot hold: more targets than the engine's, a modal
 /// pick, and a count of targets read from an announced X (CR 603.3d: a trigger's
-/// X is its event's or source's, not announced).
+/// X is its event's or source's, not announced). A count X bounds neither way is
+/// a run word's one place ([`upto::counts`] checks it).
 fn refuse_shapes(body: &Body) -> Result<(), Refusal> {
     if body.targets.len() > MAX_TARGETS {
         return Err("compile:targets".into());
@@ -223,9 +225,10 @@ fn refuse_shapes(body: &Body) -> Result<(), Refusal> {
     if parts::has_modal_pick(&body.effects) {
         return Err("engine:modes pick".into());
     }
-    if !body.counts.is_empty() {
+    if body.counts.iter().any(|c| c.min_x || c.max_x) {
         return Err("engine:trigger target count X".into());
     }
+    upto::counts(body)?;
     Ok(())
 }
 
@@ -399,9 +402,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // CR 702.26a, 702.26c, 603.10: the phasing permanent is the event's subject.
         T::PhasesIn(f) => (On::PhasesIn, seat::ANY, f),
         T::BecomesMonstrous(f) => (On::BecomesMonstrous, seat::ANY, f), // CR 701.37a: subject
-        // CR 701.50f, 701.43, 701.43d, 607.2h: connive, exert and linked attack-exert.
         T::Connives(_) | T::ExertedAsAttacks | T::Exerts { .. } | T::Fights(_) => act_parts(ev)?,
-        T::Crewed(f) => (On::Crewed, seat::ANY, f),
+        T::Crewed(_) | T::Scries(_) | T::Surveils(_) | T::Explores(_) => keyword_parts(ev)?,
         // CR 701.21a, 603.10a: the sacrificer is the object's controller, as it
         // last existed.
         T::Sacrifices { players, objects } => (On::Sacrifice, seat_of(players)?, objects),
@@ -548,7 +550,8 @@ fn attack_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
 }
 
 /// The row of an `Act`-event trigger: the conniving permanent is the event's
-/// subject (CR 701.50f); exert (CR 701.43) and its linked trigger (CR 607.2h).
+/// subject (CR 701.50f); exert (CR 701.43, 701.43d) and its linked trigger
+/// (CR 607.2h).
 fn act_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
     match ev {
         TriggerEvent::Connives(f) => Ok((On::Connives, seat::ANY, f)),
@@ -556,6 +559,21 @@ fn act_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
         TriggerEvent::Fights(f) => Ok((On::Fights, seat::ANY, f)),
         TriggerEvent::ExertedAsAttacks => Ok((On::ExertAttack, seat::ANY, &ME)),
         TriggerEvent::Exerts { players, objects } => Ok((On::Exerts, seat_of(players)?, objects)),
+        _ => unreachable!(),
+    }
+}
+
+/// The row of a keyword action's `Act` trigger: the crewed Vehicle is the
+/// event's subject (CR 702.122e); the scrying or surveiling player is the row's
+/// seat, with no object, heard even when the library was empty (CR 701.22d,
+/// 701.25d); the exploring permanent is the event's subject, also when it could
+/// reveal nothing or has left (CR 701.44b, 701.44c).
+fn keyword_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusal> {
+    match ev {
+        TriggerEvent::Crewed(f) => Ok((On::Crewed, seat::ANY, f)),
+        TriggerEvent::Scries(p) => Ok((On::Scries, seat_of(p)?, &ANY)),
+        TriggerEvent::Surveils(p) => Ok((On::Surveils, seat_of(p)?, &ANY)),
+        TriggerEvent::Explores(f) => Ok((On::Explores, seat::ANY, f)),
         _ => unreachable!(),
     }
 }

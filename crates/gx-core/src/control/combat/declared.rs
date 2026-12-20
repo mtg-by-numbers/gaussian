@@ -58,6 +58,15 @@ pub(crate) fn declared_bits<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> u8 {
     if !in_combat_phase(r.turn_plan.cursor) {
         return 0;
     }
+    // Engine point (CR 508.7a): wrong, a creature removed from combat no longer
+    // counts as having attacked the player it was declared against.
+    if gx_state::mutant::on("attacked-cleared-on-removal")
+        && r.slots
+            .get(si)
+            .is_some_and(|s| s.status & gx_state::zone::status::ATTACKING == 0)
+    {
+        return 0;
+    }
     r.facts
         .get(si)
         .map_or(0, |&w| facts::get(w, facts::ATTACKED_SEAT) as u8)

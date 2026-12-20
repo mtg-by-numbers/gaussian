@@ -499,7 +499,12 @@ fn cast_lead(
 /// refused; CR 603.4), the limits, the event, then the targets and body
 /// (CR 603.1).
 pub fn triggered(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
-    let x = &*super::lanes::m1_t13::tapper_body(x, ev);
+    super::lanes::m1_t13::tapper_lowered(x, ev, |x| triggered_as(x, ev))
+}
+
+/// [`triggered`] of `x` once a tapped-for-mana trigger's "its controller" is
+/// read as the tapper.
+fn triggered_as(x: &Value, ev: &Value) -> Result<Ability, Refusal> {
     // An M1 lane's triggered ability (SEAM-M1), else today's order.
     if let Some(r) = super::lanes::triggered(x, ev) {
         return r;
@@ -678,6 +683,11 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
             if !matches!(origin, Some("Ordinary" | "Crew")) {
                 return Err(format!("ActivationOrigin::{}", origin.unwrap_or("?")));
             }
+            if origin == Some("Ordinary")
+                && let Some(r) = super::cycling::yard_only(x, activated)
+            {
+                return r;
+            }
             activated(x).map(|a| tapcost::crewed(a, origin == Some("Crew")))
         }
         Some("Triggered") => triggered(x, field(x, "event")),
@@ -714,8 +724,9 @@ pub fn ability(a: &Value) -> Result<Ability, Refusal> {
 /// An activated ability's cost, limits and body; a "could produce" mana body
 /// gates it (CR 106.7, 602.5b).
 fn activated(x: &Value) -> Result<Ability, Refusal> {
-    let mut limits = limits(x.get("limits"))?;
-    let cost = cost(field(x, "cost"))?;
+    let (mut limits, red) = super::lanes::m1_t2::activated_limits(x.get("limits"))?;
+    let mut cost = cost(field(x, "cost"))?;
+    cost.parts.extend(red);
     let scope = super::mana::could_scope();
     let body = match super::modal::trigger(x) {
         Some(modal) => modal?,

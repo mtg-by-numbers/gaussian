@@ -5,11 +5,32 @@
 //! of every card in the activator's graveyard or hand (`leg::CARDS_IN`, with
 //! `leg::IN_HAND` and `leg::EXACT`; CR 404.1, 402.1). The engine tests them
 //! as the ability is offered (`gx-core::control::activate::costs::requires`).
+//!
+//! "Activate only if an opponent ..." ([`opponent`], CR 102.2) is one of those
+//! tests, or a count of permanents, or a poison count (`spell_legs::OPP_POISON`),
+//! under the kind `spell_legs::REQUIRES_OPPONENT`: the engine asks it of each
+//! opponent in the activator's place.
+//!
+//! [`more`] makes the legs of different names or colours
+//! (`spell_legs::DIFF_NAMES`, `DIFF_COLOURS`, CR 201.2, 105.2), of a count of
+//! the activator's permanents and graveyard cards together
+//! (`spell_legs::YARD_AND_BOARD`, CR 404.1), of "fewer than" a permanent or
+//! card count (`spell_legs::FEWER`, `CARDS_FEWER`) and of a life total
+//! (`spell_legs::LIFE_ABSOLUTE`, CR 119.1); and of the cards in exile the
+//! activator owns (`spell_legs::IN_EXILE`, CR 406.1), a test of the source's
+//! host (`spell_legs::HOST_MATCHES`, CR 303.4) and a per-turn maximum that is
+//! a count (`spell_legs::MAX_PER_COUNT`, CR 602.5). An opponent leg may ask
+//! for more permanents than the activator's (`spell_legs::OPP_MORE`).
 
 use super::Refusal;
 use gx_ir::ability::ActCond;
-use gx_ir::filter::Zone;
+use gx_ir::arith::DistinctProp;
+use gx_ir::effect::Counter;
+use gx_ir::filter::{Filter, PlayerRef, PlayerSet, Relation, Zone};
+use gx_ir::flow::{Cond, Measure};
+use gx_ir::value::{Cmp, Value};
 use gx_prog::spell::{self, leg, tally};
+use gx_prog::spell_legs;
 
 /// The leg of a turn or card-count condition `c`; any other condition is
 /// `act_cond`'s own arm, refused here as a program error.
@@ -52,4 +73,197 @@ pub(super) fn leg(c: &ActCond) -> Result<spell::Leg, Refusal> {
         n,
         filter: gx_prog::filter::Filter::ANY,
     })
+}
+
+/// The leg of "activate only if an opponent ..." (CR 602.5b, 102.2, 800.4a):
+/// the activator's own test of the same condition, of kind
+/// `spell_legs::REQUIRES_OPPONENT`, which the engine asks of each opponent
+/// still in the game. The forms are the front end's (`m1_t2::opponent`): N or
+/// more poison counters (CR 122.1f), a this-turn tally (CR 500.4), their turn
+/// (CR 102.1), N or more cards in their graveyard (CR 404.1) or permanents
+/// they control passing a filter (CR 109.5); any other refuses by name.
+pub(super) fn opponent(c: &Cond, st: &crate::filter::Subtypes) -> Result<spell::Leg, Refusal> {
+    let refuse = || Refusal::from("engine:activation opponent condition");
+    let count = |v: &Value| match *v {
+        Value::Fixed(n) => u8::try_from(n).ok().filter(|n| *n >= 1).ok_or_else(refuse),
+        _ => Err(refuse()),
+    };
+    let own = match c {
+        Cond::OpponentCounters(Counter::Poison, Cmp::Ge, v) => spell::Leg {
+            kind: leg::REQUIRES_CONTROL,
+            n: spell_legs::OPP_POISON | u16::from(count(v)?),
+            filter: gx_prog::filter::Filter::ANY,
+        },
+        Cond::OpponentHistory(history, cmp, Value::Fixed(n)) => leg(&ActCond::TurnHistory {
+            who: PlayerSet::One(PlayerRef::You),
+            history: *history,
+            cmp: *cmp,
+            n: u8::try_from(*n).map_err(|_| refuse())?,
+        })?,
+        Cond::Not(x) if **x == Cond::ActivePlayerIs(PlayerRef::You) => leg(&ActCond::YourTurn)?,
+        Cond::OpponentCount(Filter::AllOf(v), Cmp::Ge, n) => match v.as_slice() {
+            [Filter::Zone(Zone::Graveyard), Filter::Owner(Relation::You)] => {
+                leg(&ActCond::CardsIn {
+                    zone: Zone::Graveyard,
+                    n: count(n)?,
+                    exact: false,
+                })?
+            }
+            [
+                Filter::Zone(Zone::Battlefield),
+                Filter::Controller(Relation::You),
+                f,
+            ] => super::act_cond(
+                &ActCond::Controls {
+                    n: count(n)?,
+                    filter: f.clone(),
+                },
+                st,
+            )?,
+            _ => return Err(refuse()),
+        },
+        // CR 602.5b, 109.5: more permanents passing the filter than the
+        // activator, each side counted as the count leg counts.
+        Cond::OpponentHasMore(Measure::Count(f)) => spell::Leg {
+            n: spell_legs::OPP_MORE,
+            ..super::act_cond(
+                &ActCond::Controls {
+                    n: 1,
+                    filter: f.clone(),
+                },
+                st,
+            )?
+        },
+        _ => return Err(refuse()),
+    };
+    Ok(spell::Leg {
+        kind: spell_legs::REQUIRES_OPPONENT,
+        ..own
+    })
+}
+
+/// The id an attack leg ([`attacks`]) holds until [`attack_watch`] names its
+/// watch: a local watch id past every list, so a leg left with it reads no
+/// tally and never holds, and the program's link refuses it.
+const ATTACKS: u16 = tally::WATCH_LOCAL | 0xFF;
+
+/// "Activate only if you attacked (with `n` or more creatures) this turn"
+/// (CR 602.5b, 508.1a, 508.4): a this-turn tally leg on the creatures the
+/// activator declared as attackers, the watch [`attack_watch`] lists.
+pub(super) fn attacks(cmp: Cmp, n: u8) -> spell::Leg {
+    spell::Leg {
+        kind: leg::REQUIRES_CONTROL,
+        n: tally::ACT_HISTORY | u16::from(n),
+        filter: tally::history_filter(ATTACKS, crate::routine::m1p::history::code(cmp)),
+    }
+}
+
+/// Lists the watch of each [`attacks`] leg in `legs` in the ability's own
+/// `watches` and names it in the leg (`tally::watch_local`), as a routine's
+/// read does: every declared attacker counts, as each is a creature (CR
+/// 508.1a), and one put onto the battlefield attacking was not declared (CR
+/// 508.4).
+pub(in crate::layout) fn attack_watch(
+    legs: &mut [spell::Leg],
+    watches: &mut Vec<tally::Watch>,
+    st: &crate::filter::Subtypes,
+) -> Result<(), Refusal> {
+    for l in legs.iter_mut().filter(|l| l.n & tally::ACT_HISTORY != 0) {
+        if let Some((ATTACKS, op)) = tally::history_of(&l.filter) {
+            let edge = gx_ir::arith::WatchEdge::Attacked;
+            let id = crate::routine::m1p::history::watch_in(edge, &Filter::Any, watches, st)?;
+            l.filter = tally::history_filter(id, op);
+        }
+    }
+    Ok(())
+}
+
+/// Pushes the legs of the condition `c` onto `legs`: one, or one for each
+/// condition of an [`ActCond::AllOf`], each of which must hold (CR 602.5b).
+pub(in crate::layout) fn push(
+    c: &ActCond,
+    legs: &mut Vec<spell::Leg>,
+    st: &crate::filter::Subtypes,
+) -> Result<(), Refusal> {
+    match c {
+        ActCond::AllOf(all) => {
+            for c in all {
+                legs.push(super::act_cond(c, st)?);
+            }
+        }
+        c => legs.push(super::act_cond(c, st)?),
+    }
+    Ok(())
+}
+
+/// The leg of [`ActCond::DifferentAmong`], [`ActCond::YardAndBoard`],
+/// [`ActCond::Not`] of a permanent count or a card count at least `n`, or
+/// [`ActCond::LifeAtLeast`] (CR 602.5b); an `AllOf` is its arms' legs, each
+/// made by `ability_row`, and anything else refuses by name.
+pub(super) fn more(c: &ActCond, st: &crate::filter::Subtypes) -> Result<spell::Leg, Refusal> {
+    let compile = |f: &Filter| crate::filter::compile(f, crate::filter::Site::Other, st);
+    let (kind, n, filter) = match c {
+        ActCond::DifferentAmong { prop, n, filter } => {
+            let bit = match prop {
+                DistinctProp::Names => spell_legs::DIFF_NAMES,
+                DistinctProp::Colours => spell_legs::DIFF_COLOURS,
+                _ => return Err("engine:activation different values".into()),
+            };
+            (
+                spell_legs::REQUIRES_POWERS,
+                bit | u16::from(*n),
+                compile(filter)?,
+            )
+        }
+        ActCond::YardAndBoard { n, filter } => (
+            spell_legs::REQUIRES_YARD,
+            spell_legs::YARD_AND_BOARD | u16::from(*n),
+            compile(filter)?,
+        ),
+        ActCond::LifeAtLeast(n @ 1..=0xFF) => (
+            leg::REQUIRES_CONTROL,
+            leg::LIFE_ABOVE_START | spell_legs::LIFE_ABSOLUTE | n,
+            gx_prog::filter::Filter::ANY,
+        ),
+        // CR 602.5b: "fewer than" the count the inner condition asks for.
+        ActCond::Not(inner) => {
+            let bit = match **inner {
+                ActCond::Controls { n: 1.., .. } => spell_legs::FEWER,
+                ActCond::CardsIn {
+                    n: 1..,
+                    exact: false,
+                    ..
+                } => spell_legs::CARDS_FEWER,
+                _ => return Err("engine:activation negated condition".into()),
+            };
+            let l = super::act_cond(inner, st)?;
+            return Ok(spell::Leg { n: l.n | bit, ..l });
+        }
+        // CR 406.1, 108.3: the exiled cards the activator owns.
+        ActCond::ExileOwned(n @ 1..) => (
+            leg::REQUIRES_CONTROL,
+            leg::CARDS_IN | spell_legs::IN_EXILE | u16::from(*n),
+            gx_prog::filter::Filter::ANY,
+        ),
+        // CR 301.5, 303.4: the permanent the source is attached to.
+        ActCond::HostMatches(f) => (
+            leg::REQUIRES_CONTROL,
+            leg::SOURCE_MATCHES | spell_legs::HOST_MATCHES,
+            compile(f)?,
+        ),
+        // CR 602.5: the most uses this turn is a count of the activator's
+        // permanents, filled as the count leg fills them.
+        ActCond::MaxPerTurnCount(f) => (
+            spell_legs::MAX_PER_TURN,
+            spell_legs::MAX_PER_COUNT,
+            crate::filter::compile_with(
+                f,
+                crate::filter::Site::Other,
+                st,
+                crate::filter::fills::ACTIVATION,
+            )?,
+        ),
+        _ => return Err("compile:activation mode".into()),
+    };
+    Ok(spell::Leg { kind, n, filter })
 }

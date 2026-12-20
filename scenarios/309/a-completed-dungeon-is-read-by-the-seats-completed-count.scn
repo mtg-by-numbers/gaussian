@@ -1,0 +1,56 @@
+# The test that a player has completed a dungeon reads the seat's completed
+# count (CR 309.7, 701.49c): with no completed dungeon the gated gain does
+# nothing, and once a venture from the bottom room has completed one the same
+# test holds and the spell gains 7. The spell is what `gx-compile` emits for a
+# gain gated on `Compare(DungeonsCompleted(you), Ge, 1)`: one `GET` of the
+# seat's completed count (property 36).
+scenario a-completed-dungeon-is-read-by-the-seats-completed-count
+cites 309.7 701.49c
+source cr-rule 309.7
+seats 2
+format duel
+tag keyword-action
+def "Delve Order" instant cost {0} venture
+def "Quick Delve" instant cost {0} venture
+def "Veteran Boast" instant cost {0} does "GET r1, ctx.controller, #36; LT r2, r1, #1; JUMP_IF r2, #4; GAIN_LIFE ctx.controller, #7; RET"
+def "Veteran Brag" instant cost {0} does "GET r1, ctx.controller, #36; LT r2, r1, #1; JUMP_IF r2, #4; GAIN_LIFE ctx.controller, #7; RET"
+def "Bone Cellar" dungeon dungeon-rooms "" triggered room "RET"
+
+[setup]
+card p1 hand "Delve Order" as @one
+card p1 hand "Quick Delve" as @two
+card p1 hand "Veteran Boast" as @early
+card p1 hand "Veteran Brag" as @late
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @early
+p1 pass
+p2 pass
+
+[expect]
+zone @early graveyard
+life p1 20
+
+[actions]
+p1 cast @one
+p1 pass
+p2 pass
+p1 cast @two
+p1 pass
+p2 pass
+
+[expect]
+dungeons-completed p1 1
+
+[actions]
+p1 cast @late
+p1 pass
+p2 pass
+
+[expect]
+zone @late graveyard
+life p1 27

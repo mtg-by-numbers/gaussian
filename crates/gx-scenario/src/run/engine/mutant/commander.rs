@@ -1,14 +1,13 @@
 //! `gx-scenario::run::engine::mutant::commander`: the Commander mutations
-//! (CR 903.6, 903.7, 903.8, 903.9a, 903.9b, 903.10a; 13 "Commander"). Each
-//! edits the store outside `emit` after an action, or hides the commander
-//! marker from one action: the tax count never moves, the 903.9a edge is
-//! lost or re-armed, damage is dealt unmarked or the matrix summed, the 903.9b
-//! entry is missing, or the start puts commanders in the library at 20
-//! life. A fixture, never a game.
+//! (CR 903.8, 903.9a, 903.9b, 903.10a; 13 "Commander"). Each edits the store
+//! outside `emit` after an action, or hides the commander marker from one
+//! action: the tax count never moves, the 903.9a edge is lost or re-armed,
+//! damage is dealt unmarked, or the 903.9b entry is missing. A fixture, never
+//! a game. The game start, its life and the summed damage matrix are engine
+//! points in `cr_903_commander_points`.
 
 use super::super::{Game, Layout};
 use super::Mutation;
-use crate::run::Refusal;
 use core::mem::offset_of;
 use gx_state::event::emit::commander as cmdr;
 use gx_state::event::facet;
@@ -29,21 +28,12 @@ group! {
     CommanderReplacementIgnored,
     /// Combat damage from a commander is not tallied (CR 903.10a, 704.6c).
     CommanderDamageIgnored,
-    /// Commander damage is one total over every commander (CR 903.10a).
-    CommanderDamageSummed,
-    /// The game starts at 20 life (CR 903.7).
-    CommanderLifeTwenty,
-    /// Commanders start in their owners' libraries (CR 903.6).
-    CommanderInLibrary,
     /// The deck check reads any deck size as legal (CR 903.5a).
     DeckSizeIgnored,
     /// The deck check reads any number of copies as legal (CR 903.5b).
     DeckCopiesIgnored,
     /// The deck check reads no colour identity (CR 903.5c).
     DeckIdentityIgnored,
-    /// The commander atom is dropped from a compiled filter, so a target
-    /// filter naming a commander matches every creature (CR 903.3d).
-    CommanderAtomMatchesAnyCreature,
 }
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -54,13 +44,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::CommanderReturnRearmed, &["903.9a"]),
     (M::CommanderReplacementIgnored, &["903.9b"]),
     (M::CommanderDamageIgnored, &["903.10a", "704.6c", "104.3j"]),
-    (M::CommanderDamageSummed, &["903.10a"]),
-    (M::CommanderLifeTwenty, &["903.7"]),
-    (M::CommanderInLibrary, &["903.6", "408.1", "408.3"]),
     (M::DeckSizeIgnored, &["903.5a", "903.5", "702.124b"]),
     (M::DeckCopiesIgnored, &["903.5b", "903.5"]),
     (M::DeckIdentityIgnored, &["903.5c", "903.5"]),
-    (M::CommanderAtomMatchesAnyCreature, &["903.3d"]),
 ];
 
 const CASTS: usize = offset_of!(SeatCmdr, cmd_casts_0);
@@ -115,44 +101,8 @@ impl<G: Layout> Game<G> {
                 }
             }
             Mutation::CommanderReturnRearmed => self.rearm_returns(),
-            Mutation::CommanderDamageSummed => {
-                self.cmd_damage(|row| row.iter().map(|&c| u32::from(c)).sum::<u32>().min(255) as u8)
-            }
             _ => {}
         }
-    }
-
-    /// CR 903.7 and 903.6 broken at the start: life 20, and each commander
-    /// is put into its owner's library.
-    pub(in crate::run::engine) fn commander_start_mutation(&mut self) -> Result<(), Refusal> {
-        match self.mutation {
-            Mutation::CommanderLifeTwenty => {
-                for s in 0..self.seats as usize {
-                    self.set_life(s, 20);
-                }
-            }
-            Mutation::CommanderInLibrary => {
-                let n = self.n();
-                let moves: Vec<(u16, usize)> = {
-                    let r = self.g.regions();
-                    zone::segment(r.order, r.zones, r.index, zone::command(n))
-                        .iter()
-                        .filter_map(|&s| r.slots.get(s as usize).map(|x| (s, x.owner() as usize)))
-                        .collect()
-                };
-                for (slot, owner) in moves {
-                    let to = zone::library(owner);
-                    self.move_slot_dirty(
-                        slot as usize,
-                        zone::command(n),
-                        to,
-                        zone::Pos::Bottom,
-                    )?;
-                }
-            }
-            _ => {}
-        }
-        Ok(())
     }
 
     /// CR 903.9a broken into a pure zone test: every commander in a
@@ -171,30 +121,6 @@ impl<G: Layout> Game<G> {
         for (owner, k) in marks {
             let f = self.g.regions().seats.get(owner).map_or(0, cmdr::flags);
             self.cmdr_byte(owner, FLAGS, f | cmdr::return_bit(k));
-        }
-    }
-
-    /// Rewrites each victim's row of the damage matrix: every cell but the
-    /// first is cleared and the first takes `f(row)` (one total).
-    fn cmd_damage(&mut self, f: impl Fn(&[u8]) -> u8) {
-        let seats = self.seats as usize;
-        let row = 2 * self.n();
-        let r = self.g.regions();
-        for v in 0..seats {
-            let Some(cells) = r.cmd_damage.get_mut(v * row..v * row + row) else {
-                continue;
-            };
-            if cells.iter().all(|&c| c == 0) {
-                continue;
-            }
-            let x = f(cells);
-            cells.fill(0);
-            if let Some(c) = cells.first_mut() {
-                *c = x;
-            }
-        }
-        for v in 0..seats {
-            self.touched(None, Some(v), facet::CMDR_DAMAGE);
         }
     }
 

@@ -83,6 +83,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["horsemanship-twice-blocked-only-by-riders"],
     ),
     (
+        M::HorsemanshipBlocksOnlyRiders,
+        &["702.31b"],
+        &["a-real-horsemanship-creature-may-block-a-creature-without-it"],
+    ),
+    (
         M::FearBlackOnly,
         &["702.36a"],
         &["a-real-fear-creature-is-blocked-by-an-artifact-creature-of-any-colour"],
@@ -131,6 +136,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::HideawayExilesFaceUp,
         &["702.75"],
         &["a-real-hideaway-land-exiles-its-card-face-down"],
+    ),
+    // The hand-written hideaway scenarios: the card exiled face up is the
+    // edge of 702.75a, their first cite.
+    (
+        M::HideawayExilesFaceUp,
+        &["702.75a"],
+        &[
+            "hideaway-plays-the-hidden-card",
+            "hideaway-plays-a-hidden-land",
+            "hideaway-link-dies-with-the-source",
+        ],
     ),
     (
         M::CyclingNeedsEmptyStack,

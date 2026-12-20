@@ -43,7 +43,6 @@ not-offered mode 3
 [actions]
 p1 choose 1
 p1 choose target @g2
-p1 choose done
 p1 choose @h2
 
 [expect]

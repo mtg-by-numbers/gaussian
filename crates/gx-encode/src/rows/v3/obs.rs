@@ -9,7 +9,7 @@ use super::{
     write_object_ext, write_option_v3, write_seat_ext,
 };
 use crate::encoder::EncodeError;
-use crate::facts::CardFacts;
+use crate::facts::{CardFacts, FaceFacts};
 use crate::rows::{
     GAME_W, MAX_OBJECTS, MAX_TARGETS, OBJECT, OBJECT2_W, OPTION2_W, ROWS_2, SEAT, SEAT2_W, TARGET_W,
 };
@@ -39,6 +39,33 @@ pub fn encode_obs_v3_edges(
     options: &[i32],
     n_opts: u16,
     facts: Option<&CardFacts>,
+    out: &mut OutV3<'_>,
+    edges: Option<&mut EdgesV3<'_>>,
+) -> Result<EncodedV3, EncodeError> {
+    encode_obs_v3_edges_mode(cells, rows, options, n_opts, (facts, false), out, edges)
+}
+
+/// Like [`encode_obs_v3_edges`], for a `rows/4` observation whose object
+/// column 2 carries a 31-bit [`crate::facts::card_key`]: resolves [`FaceFacts`]
+/// through [`CardFacts::get_by_key`] in `O(log N)` time with zero allocation.
+pub fn encode_obs_v3_edges_keyed(
+    cells: &[i32],
+    rows: &[u16],
+    options: &[i32],
+    n_opts: u16,
+    facts: Option<&CardFacts>,
+    out: &mut OutV3<'_>,
+    edges: Option<&mut EdgesV3<'_>>,
+) -> Result<EncodedV3, EncodeError> {
+    encode_obs_v3_edges_mode(cells, rows, options, n_opts, (facts, true), out, edges)
+}
+
+fn encode_obs_v3_edges_mode(
+    cells: &[i32],
+    rows: &[u16],
+    options: &[i32],
+    n_opts: u16,
+    (facts, by_key): (Option<&CardFacts>, bool),
     out: &mut OutV3<'_>,
     mut edges: Option<&mut EdgesV3<'_>>,
 ) -> Result<EncodedV3, EncodeError> {
@@ -77,7 +104,15 @@ pub fn encode_obs_v3_edges(
 
     let mut summary = SeatSummary::default();
     let seat_ids = seed_obs_seats(cells, seats, &mut summary);
-    write_obs_objects(cells, objs, facts, &mut summary, out, edges.as_deref_mut());
+    let (obj_edge, atk_edge) = write_obs_objects(
+        cells,
+        objs,
+        facts,
+        by_key,
+        &mut summary,
+        out,
+        edges.as_deref_mut(),
+    );
     let (n_targets, n_target_seats) = match edges {
         Some(e) => write_obs_target_edges(cells, rows, objs, e),
         None => (0, 0),
@@ -89,7 +124,7 @@ pub fn encode_obs_v3_edges(
         options,
         (seats, objs, opts),
         (&seat_ids, &summary),
-        facts,
+        (facts, by_key),
         out,
     );
 
@@ -101,6 +136,8 @@ pub fn encode_obs_v3_edges(
         seat_ids,
         n_targets,
         n_target_seats,
+        has_obj_edges: obj_edge || n_targets > 0,
+        has_attack_edges: atk_edge,
     })
 }
 
@@ -133,6 +170,17 @@ pub fn expand_objs_cardlib_obs(
         } else {
             tail.fill(0);
         }
+    }
+}
+
+#[inline]
+fn lookup_face(facts: Option<&CardFacts>, raw: i32, face: u8, by_key: bool) -> Option<&FaceFacts> {
+    let f = facts?;
+    if by_key {
+        (raw > 0).then(|| f.get_by_key(raw, face)).flatten()
+    } else {
+        let card = u16::try_from(raw).ok().filter(|&c| c != 0)?;
+        f.get(card, face)
     }
 }
 
@@ -218,16 +266,16 @@ fn write_obs_object_head(r: &[i32], power: i16, tough: i16, o: &mut [u8]) {
     o[ATTACHMENTS3] = 0;
 }
 
-fn write_obs_obj_edges(r: &[i32], i: usize, objs: usize, e: &mut EdgesV3<'_>) {
-    e.obj_attached[i] = usize::try_from(r[20])
+fn write_obs_obj_edges(r: &[i32], i: usize, objs: usize, e: &mut EdgesV3<'_>) -> (bool, bool) {
+    let att = usize::try_from(r[20])
         .ok()
         .filter(|&h| h < objs)
         .map_or(NO_OBJ, |h| h as u16);
-    e.obj_blocking[i] = usize::try_from(r[26])
+    let blk = usize::try_from(r[26])
         .ok()
         .filter(|&a| a < objs)
         .map_or(NO_OBJ, |a| a as u16);
-    e.obj_attack_seat[i] = if r[24] == SEAT {
+    let atk = if r[24] == SEAT {
         usize::try_from(r[25])
             .ok()
             .filter(|&s| s < SEATS3)
@@ -235,27 +283,32 @@ fn write_obs_obj_edges(r: &[i32], i: usize, objs: usize, e: &mut EdgesV3<'_>) {
     } else {
         NO_SEAT
     };
+    e.obj_attached[i] = att;
+    e.obj_blocking[i] = blk;
+    e.obj_attack_seat[i] = atk;
+    (att != NO_OBJ || blk != NO_OBJ, atk != NO_SEAT)
 }
 
 fn write_obs_objects(
     cells: &[i32],
     objs: usize,
     facts: Option<&CardFacts>,
+    by_key: bool,
     summary: &mut SeatSummary,
     out: &mut OutV3<'_>,
     mut edges: Option<&mut EdgesV3<'_>>,
-) {
+) -> (bool, bool) {
     let objs_off = ROWS_2.offset(2);
     let ow = usize::from(OBJECT2_W);
+    let (mut obj_edge, mut atk_edge) = (false, false);
     for i in 0..objs {
         let r = &cells[objs_off + i * ow..objs_off + (i + 1) * ow];
         let o = &mut out.objects[i * OBJ3_DIM..(i + 1) * OBJ3_DIM];
         let place = r[0];
-        let card = u16::try_from(r[2]).unwrap_or(0);
         let known = r[3] & 1 != 0;
         let ctrl = r[5];
-        let ff = if known && card != 0 {
-            facts.and_then(|f| f.get(card, 0))
+        let ff = if known {
+            lookup_face(facts, r[2], 0, by_key)
         } else {
             None
         };
@@ -281,7 +334,9 @@ fn write_obs_objects(
         write_object_ext(o, ff, counters, keywords);
         out.groups[i] = pool_group_3(ctrl, place);
         if let Some(e) = edges.as_deref_mut() {
-            write_obs_obj_edges(r, i, objs, e);
+            let (oe, ae) = write_obs_obj_edges(r, i, objs, e);
+            obj_edge |= oe;
+            atk_edge |= ae;
         }
     }
     for i in 0..objs {
@@ -293,6 +348,7 @@ fn write_obs_objects(
             *a = a.saturating_add(32).min(127);
         }
     }
+    (obj_edge, atk_edge)
 }
 
 fn write_obs_target_edges(
@@ -377,7 +433,7 @@ fn write_obs_options(
     options: &[i32],
     counts: (usize, usize, usize),
     state: (&[u8; SEATS3], &SeatSummary),
-    facts: Option<&CardFacts>,
+    (facts, by_key): (Option<&CardFacts>, bool),
     out: &mut OutV3<'_>,
 ) {
     let (seats, objs, opts) = counts;
@@ -420,9 +476,9 @@ fn write_obs_options(
         let ff = subj.and_then(|si| {
             let orow = &cells[objs_off + si * ow..objs_off + (si + 1) * ow];
             let known = orow[3] & 1 != 0;
-            let card = u16::try_from(orow[2]).unwrap_or(0);
-            if known && card != 0 {
-                facts.and_then(|f| f.get(card, face).or_else(|| f.get(card, 0)))
+            if known {
+                lookup_face(facts, orow[2], face, by_key)
+                    .or_else(|| lookup_face(facts, orow[2], 0, by_key))
             } else {
                 None
             }

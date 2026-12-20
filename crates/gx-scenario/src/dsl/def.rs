@@ -216,6 +216,9 @@ pub struct Def {
     /// The spell's up-to target mask (`Program::up_to_targets`): bit `i`
     /// when target `i` may be left unchosen (CR 601.2c); 0: every target.
     pub up_to: u16,
+    /// The spell's target-count mask (`Program::target_counts`): bits `i` and
+    /// `8 + i` when target `i` is a place of a word of exactly X (CR 107.3a).
+    pub counts: u16,
     // Abilities (`words::ability`).
     /// Its activated abilities in printed order (CR 602.1).
     pub activated: Vec<Activated>,

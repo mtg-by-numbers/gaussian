@@ -98,6 +98,9 @@ fn lower(x: &Value) -> Option<Repl> {
     if let Some(e) = event.get("Object") {
         return regenerate_self(x, e, ins);
     }
+    if let Some(e) = event.get("Discard") {
+        return discard_instead(x, e, ins);
+    }
     zone_change(x, event.get("ZoneChange")?, ins)
 }
 
@@ -123,6 +126,33 @@ fn regenerate_self(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
         && kind(target) == Some("One")
         && kind(args(target)) == Some("Source"))
     .then_some(Repl::RegenerateSelf)
+}
+
+/// The discard-instead replacement (CR 614.1a, 701.9a, 113.6), active in every
+/// zone: the source goes onto its owner's battlefield in place of the
+/// graveyard on its own discard by its owner, caused by a spell or ability of
+/// their opponents (not the cleanup discard or a cost), body one
+/// `SetDestination OwnersBattlefield`. Any other event field or body is `None`.
+fn discard_instead(x: &Value, e: &Value, ins: &[Value]) -> Option<Repl> {
+    let [one] = ins else { return None };
+    let players = field(e, "players");
+    let causes = field(e, "causes");
+    let opponents = field(args(causes), "args");
+    let ok = field(x, "active").str() == Some("Everywhere")
+        && e.obj()?.len() == 4
+        && kind(field(e, "card")) == Some("SameObject")
+        && kind(args(field(e, "card"))) == Some("Source")
+        && kind(players) == Some("One")
+        && kind(args(players)) == Some("AbilityController")
+        && kind(causes) == Some("ControlledBy")
+        && kind(args(causes)) == Some("OpponentsOf")
+        && kind(opponents) == Some("AbilityController")
+        && matches!(field(e, "effect_only"), Value::Bool(false))
+        && change(one)?.get("SetDestination")?.str() == Some("OwnersBattlefield");
+    ok.then_some(Repl::SelfDiscardedInstead {
+        by: Relation::Opponent,
+        to: Destination::BattlefieldYours,
+    })
 }
 
 /// "Creatures your opponents control enter tapped", "permanents enter
@@ -270,6 +300,8 @@ fn exempt(a: &Value, k: &str) -> bool {
         k,
         "ReplacementActive::Battlefield"
             | "ReplacementActive::Everywhere"
+            | "ReplacementEvent::Discard"
+            | "Destination::OwnersBattlefield"
             | "Destination::OwnersLibraryShuffled"
             | "Operation::Reveal"
             | "ReplacementEvent::Object"

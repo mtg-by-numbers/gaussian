@@ -1,32 +1,17 @@
 //! `gx-scenario::run::engine::mutant::cr2_damage`: the wrong engines of the
-//! damage lane (CR 120.4a, 701.14a). Only this group's hook runs while its
+//! damage lane (CR 701.14a). Only this group's hook runs while its
 //! mutation is active.
 
 use super::hooks::Hooks;
-use crate::run::engine::verbs::Kind;
-use crate::run::engine::{Game, Layout};
-use gx_prog::op::Opcode;
 
 group! {
     Cr2Damage;
-    /// The excess is the whole amount, not the part above lethal damage
-    /// (CR 120.4a).
-    ExcessIsTheWholeAmount,
     /// A `FIGHT_EACH` does nothing: the tokens made to fight never deal or
     /// take damage (CR 701.14a).
     FightEachNeverFights,
     /// Each token fights another of the tokens, not one of the creatures
     /// (CR 701.14a: "a different one of those creatures").
     FightEachPairsTheTokens,
-    /// A spell's announced X is taken as 0, so the spell is cast for its
-    /// printed cost and reads 0 wherever it asks for X (CR 107.3b).
-    XAnnouncementReadAsZero,
-    /// An effect that reads X reads 0: two reads of one announced value do
-    /// not see it (CR 107.3i).
-    XReadsZero,
-    /// A quotient an effect computes rounds up, so 7 divided by 2 is 4
-    /// (CR 107.1a).
-    QuotientRoundsUp,
     /// No `ADD_MANA` of a mana ability or of an effect adds anything: the
     /// pool keeps what it had (CR 106.3).
     ManaProducedNowhere,
@@ -50,10 +35,6 @@ group! {
 /// This group's wrong engines, each with the CR ids whose scenarios must
 /// fail on it.
 pub const ALL: &[(M, &[&str])] = &[
-    (M::ExcessIsTheWholeAmount, &["120.4a"]),
-    (M::XAnnouncementReadAsZero, &["107.3b"]),
-    (M::XReadsZero, &["107.3i"]),
-    (M::QuotientRoundsUp, &["107.1a"]),
     (M::ManaProducedNowhere, &["106.3"]),
     (M::EmptyManaProducesOne, &["106.5"]),
     (M::SpellAbilityDoesNothing, &["113.3a"]),
@@ -78,32 +59,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 ];
 
 impl Hooks for M {
-    fn regs<G: Layout>(self, _g: &mut Game<G>, code: Opcode, mut regs: [u32; 8]) -> [u32; 8] {
-        if self == M::ExcessIsTheWholeAmount && code == Opcode::DealDamageExcess {
-            regs[2] = regs[2].saturating_mul(2);
-        }
-        regs
-    }
-
-    /// [`M::XAnnouncementReadAsZero`]: the X announcement is answered 0, so
-    /// the spell's cost and its effect both take X as 0 (CR 107.3b).
-    fn choice(self, _index: u32, _count: u32, kind: Kind) -> Option<u32> {
-        (self == M::XAnnouncementReadAsZero && kind == Kind::Announce).then_some(0)
-    }
-
     /// [`M::FightEachNeverFights`]: `FIGHT_EACH` becomes a set clear of the
     /// same length. [`M::FightEachPairsTheTokens`]: `FIGHT_EACH s0, s1` reads
-    /// the token set twice. [`M::XReadsZero`]: every read of the announced X
-    /// loads 0. [`M::QuotientRoundsUp`]: a plain `DIV` rounds up.
-    /// [`M::ManaProducedNowhere`]: every `ADD_MANA` statement goes.
+    /// the token set twice. [`M::ManaProducedNowhere`]: every `ADD_MANA` statement goes.
     /// [`M::EmptyManaProducesOne`]: an `ADD_MANA` of no mana adds one
     /// colourless unit.
     fn text(self, t: &str) -> Option<String> {
         match self {
             M::FightEachNeverFights => Some(t.replace("FIGHT_EACH s0, s1", "SET_OP s1, s1, #0")),
             M::FightEachPairsTheTokens => Some(t.replace("FIGHT_EACH s0, s1", "FIGHT_EACH s0, s0")),
-            M::XReadsZero => Some(t.replace("ctx.x", "#0")),
-            M::QuotientRoundsUp => Some(t.replace("DIV r1, r1, #2", "DIV_UP r1, r1, #2")),
             M::ManaProducedNowhere => Some(
                 t.split(';')
                     .filter(|s| !s.trim_start().starts_with("ADD_MANA "))
@@ -121,7 +85,6 @@ impl Hooks for M {
                 "ADD_MANA ctx.controller, k0; RET",
                 "DRAW ctx.controller, #0; ADD_MANA ctx.controller, k0; RET",
             )),
-            M::ExcessIsTheWholeAmount | M::XAnnouncementReadAsZero => None,
         }
     }
 }

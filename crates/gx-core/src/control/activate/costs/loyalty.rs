@@ -28,7 +28,9 @@ use gx_view::sba_cand::{counter, counters_in};
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{PART, Paid};
 use crate::marks::link::{ACT_COUNT, ACT_ONCE, ACT_ONCE_GRANT};
-use gx_prog::spell_legs::MAX_PER_TURN_N;
+use gx_prog::spell_legs::{MAX_PER_COUNT, MAX_PER_TURN_N};
+
+mod tally;
 
 /// Bit 15 of `LinkedAbilityRecord.link`: marks a per-turn activation record,
 /// disjoint from card `LINK` ops (`0..=255`); from the engine mark registry
@@ -49,7 +51,8 @@ pub use crate::marks::link::ACT_LIMIT_BIT;
 /// that convoked a spell, carried onto its permanent) are one more per spell
 /// of a convoke deck and every link walk pays for each, so they go with their
 /// owner too; a delayed trigger that names the object may still read them.
-pub const OBJECT_MARKS: [u16; 16] = [
+/// The tap-pay rows (`TAP_PAID`) are read only while the spell is paid for.
+pub const OBJECT_MARKS: [u16; 17] = [
     crate::marks::link::MODES_GAME,
     crate::marks::link::ACT_ONCE,
     crate::marks::link::ACT_ONCE_GRANT,
@@ -66,6 +69,7 @@ pub const OBJECT_MARKS: [u16; 16] = [
     crate::marks::link::MANA_RIDER,
     crate::marks::link::PREPARED_COPY,
     crate::marks::link::CONVOKED,
+    crate::marks::link::TAP_PAID,
 ];
 
 /// Link id shared by all loyalty abilities of one permanent (CR 606.3); from
@@ -291,7 +295,7 @@ pub(super) fn uses_this_turn<G: GameStore>(g: &mut G, slot: u16, routine: u16) -
 /// (CR 602.5b): the ability is not offered.
 pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    slot: u16,
+    (seat, slot): (u8, u16),
     (ab, l, at): (&gx_prog::spell::Ability<'_>, &gx_prog::spell::Leg, u8),
 ) -> bool {
     let routine = ab.effect.routine;
@@ -301,7 +305,15 @@ pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             slot,
             once_link(super::once_per_turn_key(l.n, routine)),
         ),
-        gx_prog::spell_legs::MAX_PER_TURN => uses_this_turn(cx.g, slot, routine) >= l.n,
+        gx_prog::spell_legs::MAX_PER_TURN => {
+            // A count-limited ability keeps a tally, uncapped (`tally`).
+            let uses = if l.n & MAX_PER_COUNT != 0 {
+                tally::uses(cx.g, slot, routine)
+            } else {
+                uses_this_turn(cx.g, slot, routine)
+            };
+            uses >= super::requires::max_uses(cx, seat, slot, l)
+        }
         _ => {
             let grant = super::grant_key(cx, slot, ab, at);
             spent(cx.g, slot, super::once_ever_key(l.n, routine), grant)
@@ -311,7 +323,8 @@ pub(super) fn limit_spent<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 
 /// Pays a "no more than `n` times each turn" leg on `src` (CR 602.5b): fails
 /// when the ability's `n` uses of the turn are spent, else writes use number
-/// `uses` of the turn.
+/// `uses` of the turn. A count-limited leg (`MAX_PER_COUNT`) is paid by
+/// `tally::pay`.
 pub(super) fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -319,6 +332,10 @@ pub(super) fn pay_max_per_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     (routine, n): (u16, u16),
     next: u8,
 ) -> Result<Paid, StepError> {
+    // CR 602.5b: a count was read as the ability was begun.
+    if n & MAX_PER_COUNT != 0 {
+        return tally::pay(cx, f, src, routine, next);
+    }
     let live = gx_state::store::resolve(cx.g.regions().slots, src).is_some();
     let uses = if live {
         uses_this_turn(cx.g, src.slot, routine)

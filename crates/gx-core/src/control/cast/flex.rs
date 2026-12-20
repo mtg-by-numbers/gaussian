@@ -574,6 +574,37 @@ pub(super) fn listing_pays_granted<
     Some(pay.search(&base.wide(), flex.get(..cap).unwrap_or(flex), life))
 }
 
+/// Whether `cells`, with `gen_only` generic-only units, pays the printed cost
+/// of `(card, face)` with each hybrid or Phyrexian symbol paid any way it may
+/// (CR 107.4e, 107.4f): `convoke::kept` keeps the supply this spell can use.
+pub(super) fn pays_printed(
+    prog: &dyn Program,
+    (card, face): (u16, u8),
+    (cells, gen_only, admit): (&mana::Supply, u8, u128),
+) -> bool {
+    let Some(spell) = prog.spell(card, face) else {
+        return false;
+    };
+    let (z, flex) = ([0; 8], prog.flex_pips(card, face));
+    let pay = PayCx {
+        cells,
+        gen_only,
+        additional: &spell.additional,
+        more: &[],
+        inc: &z,
+        red: &z,
+        only: &z,
+        admit,
+        any: Spend::No,
+    };
+    let cap = flex.len().min(MAX_FLEX);
+    pay.search(
+        &spell.cost.wide(),
+        flex.get(..cap).unwrap_or(flex),
+        i32::MAX,
+    )
+}
+
 fn apply_wide(pip: FlexPip, opt: u8, mut base: WidePips, life: &mut u16) -> Option<WidePips> {
     let mut d: Pips = [0; 8];
     pip.apply(opt, &mut d, life);

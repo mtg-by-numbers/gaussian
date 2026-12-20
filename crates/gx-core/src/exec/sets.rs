@@ -49,7 +49,12 @@ pub mod cast_flag {
     pub const MAY: u16 = 2;
     /// A copy is cast (CR 707.12; not built).
     pub const COPY: u16 = 4;
-    /// Any number of the candidates (not built).
+    /// Any number of the candidates, one at a time, the caster's choice each
+    /// time (CR 608.2g, 608.2d, 107.1c): one pick list (min 0, `DONE`) over
+    /// the castable candidates, posed again after each cast until `DONE` or
+    /// none is left. The pick list is set register `a + 1`, a copy of `a`
+    /// that the pick replaces, so the candidates not yet cast stay in `a`
+    /// (`exec::sets::cast`); `MAY` adds nothing, since any number may be none.
     pub const ANY: u16 = 8;
     /// Not a cast: `COPY_STACK_OBJECT`'s copy, whose controller may choose
     /// new targets (CR 707.10c) in a `Cast` frame that starts at 601.2c
@@ -507,7 +512,7 @@ impl Exec<'_> {
         };
         let n = g.regions().n;
         let destroy = cause == Cause::Destroy;
-        let mut si = 0;
+        let (mut si, mut k) = (0, 0u8);
         while let Some(o) = if by_library {
             Self::library_member(g, reg, &mut si)
         } else {
@@ -537,7 +542,7 @@ impl Exec<'_> {
             }
             // CR 702.26b: a phased-out permanent is treated as though it does
             // not exist and cannot be affected, whatever the cause.
-            if zn == zone::battlefield(n) && st & status::PHASED_OUT != 0 {
+            if (zn == zone::battlefield(n) && st & status::PHASED_OUT != 0) || past_eight(&mut k) {
                 continue;
             }
             let to = zone_of(zop as u8, owner as usize, n).ok_or(bad)?;
@@ -711,7 +716,18 @@ impl Exec<'_> {
             prop::TOUGHNESS => Some(e.toughness as i32 as u32),
             prop::MANA_VALUE => Some(u32::from(e.mana_value)),
             prop::COLOR_COUNT => Some(super::each::colour_count::of(&e)),
+            // CR 608.2h: a card type of the member as it last existed.
+            t if (prop::LKI_TYPE..prop::LKI_TYPE + 16).contains(&t) => Some(u32::from(
+                gx_view::chars::types(&e) >> (t - prop::LKI_TYPE) & 1,
+            )),
             _ => None,
         }
     }
+}
+
+/// Counts one member a `MOVE_SET` stages. Engine point (CR 601.2c, 608.2c): past the eighth,
+/// the batch stages no more, as if the cards moved were eight registers wide.
+fn past_eight(k: &mut u8) -> bool {
+    *k = k.saturating_add(1);
+    *k > 8 && gx_state::mutant::on("move-set-stages-eight")
 }

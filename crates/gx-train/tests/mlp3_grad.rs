@@ -5,13 +5,14 @@
 gx_alloc::install!();
 
 use gx_encode::rows::ROWS_4;
-use gx_encode::rows::v3::{NO_OBJ, NO_SEAT, OPT3_DIM};
+use gx_encode::rows::v3::{NO_OBJ, NO_SEAT, OBJ3_CARDLIB_DIM, OBJ3_DIM, OPT3_DIM};
 use gx_infer::kit::fixed;
 use gx_infer::mlp3::{Cfg, EDGE_DISABLED};
 use gx_simd::Level;
 use gx_simd::f32::{AdamCfg, adam_step};
 use gx_train::mlp3::{
-    Mlp3Input, Mlp3Params, Mlp3Quant, Mlp3Target, Mlp3TrainCfg, Mlp3Work, forward, loss_grad,
+    BatchWork, Mlp3Input, Mlp3Loss, Mlp3Params, Mlp3Quant, Mlp3Target, Mlp3TrainCfg, Mlp3Work,
+    forward, loss_grad, loss_grad_batch,
 };
 
 fn small_cfg(edge_shift: u8, opt_shift: u8, cards: u32, opts: u32) -> Cfg {
@@ -64,7 +65,8 @@ fn make_rich_sample(dk_col: u8, topic_col: u8, keyed: bool, masked: bool) -> Sam
 
 fn check_grad_multi(cfg: Cfg, samples: &[Sample], tc: &Mlp3TrainCfg) {
     let lv = Level::SCALAR;
-    let mut p = Mlp3Params::init(cfg, 42).expect("init");
+    let obj_dim = tc.obj_dim();
+    let mut p = Mlp3Params::init_with_obj_dim(cfg, obj_dim, 42).expect("init");
     p.data.iter_mut().for_each(|v| *v *= 0.35);
     let l = p.layout;
     p.slice_mut(l.ln_trunk.beta).fill(0.5);
@@ -73,7 +75,10 @@ fn check_grad_multi(cfg: Cfg, samples: &[Sample], tc: &Mlp3TrainCfg) {
             *v = (((i * mul) % 17) as f32 - 8.0) * 0.02;
         }
     }
-    let (mut g, mut w) = (Mlp3Params::zeros(cfg).expect("zeros"), Mlp3Work::default());
+    let (mut g, mut w) = (
+        Mlp3Params::zeros_with_obj_dim(cfg, obj_dim).expect("zeros"),
+        Mlp3Work::default(),
+    );
     for s in samples {
         let t = s.target();
         let _ = loss_grad(lv, tc, (&p, None), (&s.x, &t), &mut w, &mut g).expect("loss_grad");
@@ -214,5 +219,130 @@ fn adam_overfit_decreases_loss_for_float_and_qat() {
             adam_step(lv, &mut p.data, &g.data, &mut m, &mut v, ac).expect("adam");
         }
         assert!(last < first * 0.75, "quant={quant}: loss failed to drop ({first:.4} -> {last:.4})");
+    }
+}
+
+#[test]
+fn batched_loss_grad_matches_single_sample_bit_exact() {
+    let (mut w, mut bw) = (Mlp3Work::default(), BatchWork::default());
+    let cases = [
+        (0, 0, (0, 0), 0.35, 1.0, false),
+        (1, 2, (16, 16), 0.5, 1.0, false),
+        (EDGE_DISABLED, 0, (16, 16), 0.25, 1.0, true),
+        (0, 0, (0, 0), 0.5, 0.0, false),
+        (0, 0, (0, 0), 0.0, 1.0, true),
+    ];
+    for lv in [Level::SCALAR, Level::detect()] {
+        for (es, os, (cards, opts), val_w, pol_w, single_head) in cases {
+            let cfg = small_cfg(es, os, cards, opts);
+            let p = Mlp3Params::init(cfg, 123).expect("init");
+            let q = Mlp3Quant::new(&p).expect("quant");
+            let mut samples = if single_head {
+                vec![make_rich_sample(0, 0, cfg.keyed(), false), make_rich_sample(0, 0, cfg.keyed(), true)]
+            } else {
+                let mut empty = make_rich_sample(80, 0, cfg.keyed(), false);
+                empty.x.objs = 0;
+                empty.pol.clear();
+                let mut no_val = make_rich_sample(16, 70, cfg.keyed(), true);
+                no_val.val.clear();
+                vec![make_rich_sample(0, 0, cfg.keyed(), false), no_val, empty]
+            };
+            let xs: Vec<Mlp3Input> = samples.iter().map(|s| s.x.clone()).collect();
+            let ts: Vec<Mlp3Target<'_>> = samples.iter().map(Sample::target).collect();
+            let tc = Mlp3TrainCfg { model: cfg, val_w, pol_w, val_smooth: 0.1, ..Mlp3TrainCfg::default() };
+            let (mut g_ref, mut g_b) = (Mlp3Params::zeros(cfg).unwrap(), Mlp3Params::zeros(cfg).unwrap());
+            for qopt in [None, Some(&q)] {
+                g_ref.data.fill(0.0);
+                g_b.data.fill(0.0);
+                let mut l_ref = Mlp3Loss::default();
+                for (x, t) in xs.iter().zip(&ts) {
+                    l_ref.add_assign(loss_grad(lv, &tc, (&p, qopt), (x, t), &mut w, &mut g_ref).unwrap());
+                }
+                let l_b = loss_grad_batch(lv, &tc, (&p, qopt), (&xs, &ts), &mut bw, &mut g_b).unwrap();
+                assert_eq!((l_b.value.to_bits(), l_b.policy.to_bits()), (l_ref.value.to_bits(), l_ref.policy.to_bits()));
+                for (idx, (&a, &b)) in g_b.data.iter().zip(&g_ref.data).enumerate() {
+                    assert_eq!(a.to_bits(), b.to_bits(), "grad[{idx}] mismatch: {a} vs {b}");
+                }
+            }
+            samples.clear();
+        }
+    }
+}
+
+fn make_rich_sample_136(dk_col: u8, topic_col: u8, keyed: bool, masked: bool) -> Sample {
+    let mut s = make_rich_sample(dk_col, topic_col, keyed, masked);
+    let mut wide = vec![0u8; s.x.objs * OBJ3_CARDLIB_DIM];
+    for i in 0..s.x.objs {
+        wide[i * OBJ3_CARDLIB_DIM..i * OBJ3_CARDLIB_DIM + OBJ3_DIM]
+            .copy_from_slice(&s.x.feats[i * OBJ3_DIM..(i + 1) * OBJ3_DIM]);
+        for j in 0..(OBJ3_CARDLIB_DIM - OBJ3_DIM) {
+            wide[i * OBJ3_CARDLIB_DIM + OBJ3_DIM + j] = ((i * 29 + j * 5 + 7) % 128) as u8;
+        }
+    }
+    s.x.feats = wide;
+    s
+}
+
+#[test]
+fn gradcheck_and_batched_parity_cardlib_136d_front6_and_front7() {
+    for (cards, opts) in [(0u32, 0u32), (16, 16)] {
+        let cfg = small_cfg(0, 0, cards, opts);
+        let keyed = cfg.keyed();
+        let samples = [
+            make_rich_sample_136(0, 0, keyed, false),
+            make_rich_sample_136(16, 28, keyed, true),
+            make_rich_sample_136(80, 0, keyed, false),
+        ];
+        let tc = Mlp3TrainCfg {
+            model: cfg,
+            val_w: 0.35,
+            pol_w: 1.0,
+            val_smooth: 0.1,
+            cardlib: true,
+            ..Mlp3TrainCfg::default()
+        };
+        check_grad_multi(cfg, &samples, &tc);
+
+        // Verify batched vs single-sample bit-exactness across float and QAT.
+        let (mut w, mut bw) = (Mlp3Work::default(), BatchWork::default());
+        let p = Mlp3Params::init_with_obj_dim(cfg, OBJ3_CARDLIB_DIM, 77).expect("init 136");
+        let q = Mlp3Quant::new(&p).expect("quant 136");
+        let xs: Vec<Mlp3Input> = samples.iter().map(|s| s.x.clone()).collect();
+        let ts: Vec<Mlp3Target<'_>> = samples.iter().map(Sample::target).collect();
+        let (mut g_ref, mut g_b) = (
+            Mlp3Params::zeros_with_obj_dim(cfg, OBJ3_CARDLIB_DIM).unwrap(),
+            Mlp3Params::zeros_with_obj_dim(cfg, OBJ3_CARDLIB_DIM).unwrap(),
+        );
+        for qopt in [None, Some(&q)] {
+            g_ref.data.fill(0.0);
+            g_b.data.fill(0.0);
+            let mut l_ref = Mlp3Loss::default();
+            for (x, t) in xs.iter().zip(&ts) {
+                l_ref.add_assign(
+                    loss_grad(Level::detect(), &tc, (&p, qopt), (x, t), &mut w, &mut g_ref)
+                        .unwrap(),
+                );
+            }
+            let l_b = loss_grad_batch(Level::detect(), &tc, (&p, qopt), (&xs, &ts), &mut bw, &mut g_b)
+                .unwrap();
+            assert_eq!(
+                (l_b.value.to_bits(), l_b.policy.to_bits()),
+                (l_ref.value.to_bits(), l_ref.policy.to_bits())
+            );
+            for (idx, (&a, &b)) in g_b.data.iter().zip(&g_ref.data).enumerate() {
+                assert_eq!(a.to_bits(), b.to_bits(), "136D grad[{idx}] mismatch");
+            }
+            // Confirm cardlib columns (72..136) received non-zero gradients.
+            let cardlib_grad: f32 = g_b
+                .dense(p.layout.obj_in)
+                .0
+                .as_chunks::<OBJ3_CARDLIB_DIM>()
+                .0
+                .iter()
+                .flat_map(|row| &row[OBJ3_DIM..])
+                .map(|v| v.abs())
+                .sum();
+            assert!(cardlib_grad > 0.0, "136D cardlib columns received zero gradient");
+        }
     }
 }

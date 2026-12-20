@@ -285,6 +285,27 @@ fn putter_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry, ev:
         && relation_ok(e.source_filter, false, putter, you)
 }
 
+/// Whether the controller of the spell or ability causing a discard passes
+/// entry `e`'s source filter (CR 614.1a, 701.9a): for the discard-instead
+/// replacement, an opponent of the card's owner. The causer is the
+/// controller of the innermost resolving object; the cleanup discard and a
+/// discard paid as a cost have none, so only `ANY` passes them.
+#[cold]
+#[inline(never)]
+fn discarder_ok<G: EmitStore + ?Sized>(g: &mut G, ch: &View<'_>, e: &ReplEntry) -> bool {
+    // Engine point (CR 614.1a; wrong): any causer, or none, passes.
+    if gx_state::mutant::on("discard-instead-any-causer") {
+        return true;
+    }
+    // Engine point (CR 614.1a; wrong): the redirect is never served.
+    if gx_state::mutant::on("discard-instead-to-graveyard") {
+        return false;
+    }
+    let you = you_of(g, ch, e);
+    let causer = crate::act::lki::resolving_controller(g);
+    relation_ok(e.source_filter, false, causer, you)
+}
+
 /// Whether `ev`'s source passes entry `e`'s source filter (CR 614.2, 615.2;
 /// 07 "Algorithms"). A kind with no source passes only `ANY`.
 pub(super) fn source_ok<G: EmitStore + ?Sized>(
@@ -299,6 +320,9 @@ pub(super) fn source_ok<G: EmitStore + ?Sized>(
     }
     if ev.event_kind() == Some(K::AddCounters) && ev.a != 0 {
         return putter_ok(g, ch, e, ev);
+    }
+    if ev.event_kind() == Some(K::ZoneMove) && ev.cause == Cause::Discard as u8 {
+        return discarder_ok(g, ch, e);
     }
     let Some(src) = source(ev) else {
         return false;

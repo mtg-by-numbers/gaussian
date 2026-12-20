@@ -81,6 +81,8 @@ fn cast(filter: &str) -> String {
     format!(r#"{{"CastSpell":{filter}}}"#)
 }
 
+/// Any source's abilities, in any zone (the release's form; permanents only refuses, CR 602.2b).
+const ANY_ABILITY: &str = r#"{"ActivateAbility":{"permanents_only":false,"sources":{"kind":"Any"}}}"#;
 fn activate(filter: &str) -> String {
     format!(r#"{{"ActivateAbility":{{"permanents_only":true,"sources":{filter}}}}}"#)
 }
@@ -105,6 +107,7 @@ fn mana_registers_its_kinds() {
             "Operand::Program",
             "ManaProduction::CouldProduce",
             "ManaUse::Persists",
+            "ManaProduction::DifferentColors",
         ]
     );
     let f = families::ALL
@@ -115,8 +118,7 @@ fn mana_registers_its_kinds() {
     assert_eq!(f.version, mana::VERSION);
     assert!(families::lowered("ManaUse::Either"));
     assert!(families::lowered("ManaProduction::CouldProduce"));
-    // M1P-4 lowers a spend-as only beside a play permission of the top of the
-    // library (`lanes::m1p_permit`); any other shape refuses by name.
+    // M1P-4 lowers a spend-as only beside a top-of-library permission (`lanes::m1p_permit`).
     assert!(families::lowered("SpendAs::AnyColor"));
 }
 
@@ -205,7 +207,7 @@ fn a_restriction_of_the_set_lowers() {
         Ok(more(c, Use::InstantOrSorcery, Use::None))
     );
     assert_eq!(
-        lower(&two, &activate(r#"{"kind":"Any"}"#)),
+        lower(&two, ANY_ABILITY),
         Ok(more(c, Use::None, Use::Any))
     );
     // Repeated, made once, still colourless.
@@ -228,7 +230,7 @@ fn a_fixed_colour_with_a_card_type_restriction_lowers() {
     let either = format!(
         r#"{{"Either":[{},{}]}}"#,
         cast(ARTIFACT),
-        activate(r#"{"kind":"Any"}"#)
+        ANY_ABILITY
     );
     assert_eq!(
         lower(&amount("Blue", 1), &either),
@@ -769,4 +771,42 @@ fn an_amount_that_is_not_a_board_read_still_refuses() {
         lower(&m, "null"),
         Ok(Effect::AddManaCountedEach { colours, .. }) if colours.len() == 5
     ));
+}
+
+/// CR 106.1: two or three mana of different colours is one effect that picks
+/// no colour twice (not free picks of any colour); four is a choice among the
+/// five sets of four; a count outside 2 to 5 refuses by name.
+#[test]
+fn mana_of_different_colours_never_lowers_free_picks() {
+    let m = |n: u8| format!(r#"{{"DifferentColors":{n}}}"#);
+    assert_eq!(lower(&m(2), "null"), Ok(Effect::AddManaDifferent(2)));
+    assert_eq!(lower(&m(3), "null"), Ok(Effect::AddManaDifferent(3)));
+    let Ok(Effect::ChooseAmong(arms)) = lower(&m(4), "null") else {
+        panic!("four of five is a choice among the sets");
+    };
+    assert_eq!(arms.len(), 5);
+    assert_eq!(
+        lower(&m(6), "null"),
+        Err("shape:mana different colours".to_owned())
+    );
+}
+
+/// CR 106.1, 106.6: two or three mana of different colours that may pay only
+/// one kind of spell keeps its one pick and carries the restriction; a count
+/// outside 2 or 3 refuses by name.
+#[test]
+fn restricted_mana_of_different_colours_keeps_its_pick() {
+    let walker = cast(r#"{"kind":"CardType","args":"Planeswalker"}"#);
+    let m = |n: u8| format!(r#"{{"DifferentColors":{n}}}"#);
+    for n in [2u8, 3] {
+        let Ok(Effect::AddManaDifferentMore(x)) = lower(&m(n), &walker) else {
+            panic!("{n} different colours, restricted");
+        };
+        assert_eq!(x.mana, vec![(Mana::Any, 1); usize::from(n)]);
+        assert_eq!((x.spell, x.ability), (Use::Planeswalker, Use::None));
+    }
+    assert_eq!(
+        lower(&m(4), &walker),
+        Err("shape:mana different colours".to_owned())
+    );
 }

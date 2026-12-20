@@ -454,6 +454,20 @@ impl ModelInfo {
             })
     }
 
+    /// Whether this model requires a frozen 64D `GXCL` `CardLib` table
+    /// (`mlp/3` front `6` / `7` or `attn/1` front `6`).
+    pub fn needs_cardlib(&self) -> bool {
+        (self.arch == crate::mlp3::NAME
+            && self.major == crate::mlp3::MAJOR
+            && matches!(
+                self.front,
+                crate::mlp3::FRONT_CARDLIB | crate::mlp3::FRONT_KEYED_CARDLIB
+            ))
+            || (self.arch == crate::attn::NAME
+                && self.major == crate::attn::MAJOR
+                && self.front == crate::attn::FRONT_CARDLIB)
+    }
+
     /// Checks `want`, `out` and `s` against this model: the common front
     /// of every `eval`.
     pub fn check_call(&self, want: Heads, s: &mut Scratch, out: &Out<'_>) -> Result<(), EvalError> {
@@ -490,6 +504,21 @@ pub trait Model {
         s: &mut Scratch,
         out: &mut Out<'_>,
     ) -> Result<(), EvalError>;
+
+    /// Evaluates a `rows/4` keyed observation (`card_key` in `OBJ_CARD_KEY`
+    /// rather than local `card_id`). Defaults to [`Model::eval`]; models that
+    /// read `CardFacts` / `CardLib` override it so an unkeyed (`rows/2`) net
+    /// can still resolve `FaceFacts` and `CardLib` from a `rows/4` corpus
+    /// without truncating 31-bit keys to `u16`.
+    fn eval_keyed_obs(
+        &self,
+        x: &Obs<'_>,
+        want: Heads,
+        s: &mut Scratch,
+        out: &mut Out<'_>,
+    ) -> Result<(), EvalError> {
+        self.eval(x, want, s, out)
+    }
 
     /// `eval` of each observation; an override is bit for bit the same.
     fn eval_batch(

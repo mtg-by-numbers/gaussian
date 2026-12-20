@@ -89,6 +89,25 @@ fn the_maximum_is_the_printed_number() {
     assert_eq!(c, vec![Change::MaxBlockers(2)]);
 }
 
+/// CR 509.1b, 702.111a: "can't be blocked except by N or more creatures" lowers
+/// to a minimum of N blockers for both `Any` and `CardType(Creature)`
+/// participants (`n >= 2`).
+#[test]
+fn at_least_three_blockers_lowers_to_a_minimum() {
+    let min3_any = BIG.replace("LessOrEqual", "GreaterOrEqual").replace(
+        r#""args":1,"kind":"Constant""#,
+        r#""args":3,"kind":"Constant""#,
+    );
+    let min3_cre = min3_any.replace(
+        r#""participants":{"kind":"Any"}"#,
+        r#""participants":{"args":"Creature","kind":"CardType"}"#,
+    );
+    for card in [min3_any, min3_cre] {
+        let Some(c) = changes(&card) else { return };
+        assert_eq!(c, vec![Change::MinBlockers(3)]);
+    }
+}
+
 /// CR 509.1b: another comparison, amount or participant set is another rule
 /// and refuses.
 #[test]

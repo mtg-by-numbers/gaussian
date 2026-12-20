@@ -20,8 +20,8 @@ use crate::canon::{
     unpack,
 };
 use crate::trace::{
-    CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PermChars, ProjectionBytesRec,
-    ViewMode, chars_byte_len, chars_bytes, chars_hash,
+    CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PermChars, PoolRec, ProjectionBytesRec,
+    ViewMode, ZonesRec, chars_byte_len, chars_bytes, chars_hash,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -777,6 +777,15 @@ fn printed_cost(text: &str, ordinal: u16) -> Option<String> {
 /// value X" and "mana value X or less" do not.
 pub fn x_is_a_targets(text: &str) -> bool {
     text.split("target ").skip(1).any(|t| t.split(['.', '\n']).next().is_some_and(|c| c.contains("mana value X") && !c.contains("mana value X or")))
+}
+
+/// Filters candidate `X` values (`xs`, already bounded by mana payment) against the pending announcement's
+/// `least..=most` bounds and a per-value `stands` predicate that probes whether partner B accepts `X` without
+/// rolling back and with enough legal candidates for every required target step (CR 601.2b-c, 602.2b, 107.3).
+/// Returns the standing values in order, or `None` when none stand.
+pub fn standing_x_values(xs: &[u32], least: u32, most: u32, mut stands: impl FnMut(u32) -> bool) -> Option<Vec<u32>> {
+    let kept: Vec<u32> = xs.iter().copied().filter(|&x| (least..=most).contains(&x) && stands(x)).collect();
+    (!kept.is_empty()).then_some(kept)
 }
 
 /// The values of `X` a spell whose target is fixed by it ("Counter target spell with mana value X") can take: the
@@ -1878,6 +1887,31 @@ pub fn put_in_order(sess: &mut Session, seat: u8, cards: &[(u16, Option<u8>)], a
     put
 }
 
+/// Poses a cost that removes `total` counters from among permanents (CR 601.2h, 602.2b, 118.3) as the contract's
+/// pick list: one `PICK` per permanent still holding a counter (a permanent once, however many kinds it holds),
+/// one pick per counter removed; a pick with one permanent left is elided (grain rule 3). `pools` are each
+/// pool's permanent (ref and owner) and counters held. Per pool, how many counters are removed.
+pub fn pick_counter_pools(sess: &mut Session, seat: u8, purpose: u64, pools: &[((u16, Option<u8>), u32)], total: u32, at: &At) -> Vec<u32> {
+    let mut left: Vec<u32> = pools.iter().map(|p| p.1).collect();
+    let mut taken = vec![0u32; pools.len()];
+    for _ in 0..total {
+        // The first pool of each permanent that still holds a counter stands for it.
+        let mut open: Vec<usize> = Vec::new();
+        for i in 0..pools.len() {
+            if left[i] > 0 && !open.iter().any(|&j| pools[j].0.0 == pools[i].0.0) {
+                open.push(i);
+            }
+        }
+        let recs: Vec<OptRec> = open.iter().map(|&i| OptRec { kind: act::PICK, source: pools[i].0.0, owner: pools[i].0.1, ..OptRec::default() }).collect();
+        let Some(&first) = open.first() else { break };
+        let at_i = sess.decide(seat, kind::CHOOSE, purpose, &recs, at).unwrap_or(0);
+        let i = open.get(at_i).copied().unwrap_or(first);
+        left[i] -= 1;
+        taken[i] += 1;
+    }
+    taken
+}
+
 /// The contract's creature-type list (`tools/xengine/parity/golden/creature_types.tsv`, `|`-separated here; the
 /// engine-neutral test checks the two agree): a chosen creature type's `MODE` is its place in it.
 pub const CREATURE_TYPES: &str = "Advisor|Aenar|Aetherborn|Alien|Ally|Andorian|Android|Angel|Antelope|Ape|Archer|Archon|Armadillo|Army|\
@@ -2072,6 +2106,30 @@ impl Session {
         let n = p.bytes(&mut bytes);
         let mut line = String::new();
         let _ = ProjectionBytesRec { game: self.game, k: self.k, bytes: &bytes[..n] }.write(&mut line);
+        self.push(&line, false);
+    }
+
+    /// The verbose `Y` record of a sync point at the current `k` (#6039): each seat's mana pool, one field per seat in
+    /// seat order, in the `M` record's `pool` encoding (`pool_field`). Side data, never in the rolling digest; nothing
+    /// unless [`Self::verbose`] (gaussian's `emit_pools` writes the same `Y` after its `P`).
+    pub fn pools(&mut self, pools: &str) {
+        if !self.verbose {
+            return;
+        }
+        let mut line = String::new();
+        let _ = PoolRec { game: self.game, k: self.k, pools }.write(&mut line);
+        self.push(&line, false);
+    }
+
+    /// The verbose `L` record of a sync point at the current `k` (#6122): each seat's `hand;library` refs, one field per
+    /// seat in seat order. Side data, never in the rolling digest; nothing unless [`Self::verbose`] (gaussian's
+    /// `emit_zones` writes the same `L` after its `Y`).
+    pub fn zones(&mut self, zones: &str) {
+        if !self.verbose {
+            return;
+        }
+        let mut line = String::new();
+        let _ = ZonesRec { game: self.game, k: self.k, zones }.write(&mut line);
         self.push(&line, false);
     }
 

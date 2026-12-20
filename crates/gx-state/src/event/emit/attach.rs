@@ -293,7 +293,10 @@ impl<B: MarkOps> Regions<'_, B> {
         if let Some(s) = self.slots.get_mut(x) {
             s.attached = ev.b;
             s.attach_next = head;
-            s.timestamp = ts;
+            // Engine point (CR 613.7e): attaching keeps the old timestamp.
+            if !crate::mutant::on("attach-keeps-timestamp") {
+                s.timestamp = ts;
+            }
         }
         if let Some(s) = h.and_then(|h| self.slots.get_mut(h)) {
             s.attach_head = link_of(x);

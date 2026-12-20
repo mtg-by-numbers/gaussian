@@ -30,9 +30,10 @@ group! {
     /// `optional-later-target-strands-first` in
     /// `gx-core::control::cast::candidates::feasible::joint::listed_inner`.
     OptionalLaterTargetStrandsFirst,
-    /// An "up to" target of a trigger with no candidate is asked, though its
-    /// only answer leaves it unchosen (CR 115.6). Engine point
-    /// `up-to-empty-target-asked` in `gx-core::control::trigger::targets`.
+    /// An "up to" target of a trigger or a spell with no candidate is asked,
+    /// though its only answer leaves it unchosen (CR 115.6, 601.2c). Engine
+    /// point `up-to-empty-target-asked` in `gx-core::control::cast::candidates::upto`,
+    /// read by the trigger and the cast target stages.
     UpToEmptyTargetAsked,
 }
 
@@ -60,8 +61,11 @@ pub const ALL: &[(M, &[&str])] = &[];
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UpToEmptyTargetAsked,
-        &["115.6"],
-        &["an-up-to-target-with-no-candidate-goes-on-to-the-next-target"],
+        &["115.6", "601.2c"],
+        &[
+            "an-up-to-target-with-no-candidate-goes-on-to-the-next-target",
+            "an-up-to-target-spell-with-no-candidate-left-asks-no-target",
+        ],
     ),
     (
         M::UpToTargetMayRepeat,

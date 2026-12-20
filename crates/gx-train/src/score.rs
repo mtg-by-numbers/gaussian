@@ -16,7 +16,9 @@
 //! each net. Nets are read as a search reads them: the exported integer file.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use gx_encode::facts::CardFacts;
 use gx_encode::rows::{ROWS_2, ROWS_4};
 use gx_infer::model::{Heads, Obs, POT};
 use gx_infer::{Loaded, Out, Scratch};
@@ -24,11 +26,11 @@ use gx_log::game::End;
 use gx_simd::Level;
 
 use crate::corpus::{self, Record};
-use crate::export;
+use crate::mlp3::cli::{load_facts_and_cardlib, load_model_with_facts};
 
 /// The arguments of `gx-train score`.
 pub const USAGE: &str = "\
-usage: gx-train score --out TSV --net NET.gxn [--net NET.gxn]... [--corpus DIR]... [FILE.gxtrain[.zst]...]";
+usage: gx-train score --out TSV --net NET.gxn [--net NET.gxn]... [--cards-dir DIR] [--cardlib PATH] [--corpus DIR]... [FILE.gxtrain[.zst]...]";
 
 /// One net, its value head and its buffers.
 struct Scorer {
@@ -40,8 +42,8 @@ struct Scorer {
 }
 
 impl Scorer {
-    fn new(b: &[u8], level: Level) -> Result<Scorer, String> {
-        let net = export::load(b, level).map_err(|e| e.to_string())?;
+    fn new(b: &[u8], level: Level, facts: Option<Arc<CardFacts>>) -> Result<Scorer, String> {
+        let net = load_model_with_facts(b, level, facts)?;
         let info = net.info();
         let h = info.head("value").ok_or("no value head")?;
         let (want, at) = (Heads::one(h), info.offset(h));
@@ -56,13 +58,17 @@ impl Scorer {
     }
 
     /// The share of the pot the net gives the seat whose view `x` is.
-    fn own(&mut self, x: &Obs<'_>) -> Result<f64, String> {
+    fn own(&mut self, x: &Obs<'_>, keyed: bool) -> Result<f64, String> {
         let mut out = Out {
             cells: &mut self.cells,
         };
-        self.net
-            .eval(x, self.want, &mut self.sc, &mut out)
-            .map_err(|e| format!("the net refused a record: {e:?}"))?;
+        let res = if keyed {
+            self.net
+                .eval_keyed_obs(x, self.want, &mut self.sc, &mut out)
+        } else {
+            self.net.eval(x, self.want, &mut self.sc, &mut out)
+        };
+        res.map_err(|e| format!("the net refused a record: {e:?}"))?;
         Ok(f64::from(self.cells[self.at]) / f64::from(POT))
     }
 }
@@ -80,10 +86,20 @@ pub fn table(
     nets: &[(String, Vec<u8>)],
     level: Level,
 ) -> Result<String, String> {
+    table_with_facts(files, nets, level, None)
+}
+
+/// Like [`table`], attaching optional `facts` (`CardFacts` + `CardLib`) to `mlp/3` nets.
+pub fn table_with_facts(
+    files: &[PathBuf],
+    nets: &[(String, Vec<u8>)],
+    level: Level,
+    facts: Option<Arc<CardFacts>>,
+) -> Result<String, String> {
     let mut scorers = Vec::with_capacity(nets.len());
     let mut out = String::from("seed\trotation\tseat\tturn\tend_turn\tend\tresult\troot");
     for (name, b) in nets {
-        scorers.push(Scorer::new(b, level).map_err(|e| format!("{name}: {e}"))?);
+        scorers.push(Scorer::new(b, level, facts.clone()).map_err(|e| format!("{name}: {e}"))?);
         out.push('\t');
         out.push_str(name);
     }
@@ -120,7 +136,7 @@ pub fn table(
             if s.net.info().encoder == ROWS_4.name && !r.keyed {
                 return Err("a net that reads card keys needs a rows/4 corpus".to_owned());
             }
-            out.push_str(&format!("\t{:.5}", s.own(&x)?));
+            out.push_str(&format!("\t{:.5}", s.own(&x, r.keyed)?));
         }
         out.push('\n');
         Ok(())
@@ -135,6 +151,7 @@ pub fn table(
 /// Runs `gx-train score` over `args`: one line of what it wrote.
 pub fn run(args: &[String], level: Level) -> Result<String, String> {
     let (mut out, mut nets, mut files) = (None, Vec::new(), Vec::new());
+    let (mut cards_dir, mut cardlib) = (None, None);
     let mut it = args.iter();
     while let Some(f) = it.next() {
         if !f.starts_with("--") {
@@ -148,6 +165,8 @@ pub fn run(args: &[String], level: Level) -> Result<String, String> {
                 v.clone(),
                 std::fs::read(v).map_err(|e| format!("--net {v}: {e}"))?,
             )),
+            "--cards-dir" => cards_dir = Some(PathBuf::from(v)),
+            "--cardlib" => cardlib = Some(PathBuf::from(v)),
             "--corpus" => files
                 .extend(corpus::files_in(v.as_ref()).map_err(|e| format!("--corpus {v}: {e}"))?),
             _ => return Err(format!("unknown flag {f}\n{USAGE}")),
@@ -157,7 +176,9 @@ pub fn run(args: &[String], level: Level) -> Result<String, String> {
     if files.is_empty() {
         return Err(USAGE.to_owned());
     }
-    let t = table(&files, &nets, level)?;
+    let facts =
+        load_facts_and_cardlib(false, cards_dir.as_deref(), cardlib.as_deref())?.map(Arc::new);
+    let t = table_with_facts(&files, &nets, level, facts)?;
     std::fs::write(&out, &t).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(format!(
         "gx-train score: {} files, {} nets, {} samples, {}",

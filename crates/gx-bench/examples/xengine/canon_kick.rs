@@ -80,7 +80,7 @@ impl KickState {
 
 /// What `codes` is, when it is a single kicker's YES / NO ask of `d` (a cast
 /// frame's first announce part, CR 601.2b): `Some(whether YES is offered)`.
-pub(super) fn ask_shape(g: &mut St, d: &Decision, codes: &[u32]) -> Option<bool> {
+pub(super) fn ask_shape(g: &mut St, d: &Decision, codes: &[u32]) -> Option<(bool, bool)> {
     if d.topic != Topic::Announce || codes.is_empty() || codes.len() > 2 {
         return None;
     }
@@ -98,7 +98,7 @@ pub(super) fn ask_shape(g: &mut St, d: &Decision, codes: &[u32]) -> Option<bool>
     };
     let no = codes.iter().any(|&c| n_of(c) == Some(false));
     let yes = codes.iter().any(|&c| n_of(c) == Some(true));
-    (part == 0 && no && codes.iter().all(|&c| n_of(c).is_some())).then_some(yes)
+    (part == 0 && (no || yes) && codes.iter().all(|&c| n_of(c).is_some())).then_some((no, yes))
 }
 
 impl<P: Program> CanonSession<'_, P> {
@@ -118,14 +118,15 @@ impl<P: Program> CanonSession<'_, P> {
             let Action::Cast { slot, face, .. } = decode(c.native_code) else {
                 continue;
             };
-            if self.cast_from_hand(slot)
-                && self.single_kicker(slot, face)
-                && self.kick_offered(d, c.native_idx)
-            {
-                self.cands.push(Cand {
-                    code: c.code | u64::from(FLAG_KICKED),
-                    ..c
-                });
+            if self.cast_from_hand(slot) && self.single_kicker(slot, face) {
+                match self.kick_ask_shape(d, c.native_idx) {
+                    Some((true, true)) => self.cands.push(Cand {
+                        code: c.code | u64::from(FLAG_KICKED),
+                        ..c
+                    }),
+                    Some((false, true)) => self.cands[i].code |= u64::from(FLAG_KICKED),
+                    _ => {}
+                }
             }
         }
     }
@@ -178,15 +179,20 @@ impl<P: Program> CanonSession<'_, P> {
 
     /// Whether beginning the cast of `d`'s option `idx` poses a kicker ask
     /// that lists YES (the engine's own affordability rule).
-    pub(super) fn kick_offered(&mut self, d: &Decision, idx: u16) -> bool {
+    pub(super) fn kick_ask_shape(&mut self, d: &Decision, idx: u16) -> Option<(bool, bool)> {
         self.probe_apply(d, idx, |p, book, rng, out| match out {
             Ok(Outcome::Decision(d2)) => {
                 let mut buf = [0u32; 1024];
                 let n = probe_codes(p, book, rng, &d2, &mut buf);
-                ask_shape(&mut p.g, &d2, &buf[..n]) == Some(true)
+                ask_shape(&mut p.g, &d2, &buf[..n])
             }
-            _ => false,
+            _ => None,
         })
+    }
+
+    #[cfg(test)]
+    pub(super) fn kick_offered(&mut self, d: &Decision, idx: u16) -> bool {
+        matches!(self.kick_ask_shape(d, idx), Some((_, true)))
     }
 }
 

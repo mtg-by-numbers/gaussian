@@ -28,7 +28,6 @@
 use super::{Answer, Hooks};
 use crate::lower::library::look_read;
 use crate::json::Value;
-use crate::lower::ability::ability as lower_ability;
 use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::Ability;
@@ -299,7 +298,10 @@ fn match_reveal_top(ins: &[Value], at: usize) -> Option<(usize, Value)> {
         return None;
     };
     let actor = field(m, "actor");
-    if kind(actor) != Some("One") || args(actor) != who {
+    // CR 701.20a: the reveal before already showed the card, so the move's own
+    // reveal flag changes nothing; a flag of another form keeps the refusal.
+    let flag = matches!(m.get("reveal"), None | Some(Value::Null | Value::Bool(_)));
+    if kind(actor) != Some("One") || args(actor) != who || !flag {
         return None;
     }
     let d = field(m, "destination");
@@ -535,7 +537,7 @@ fn walk(v: &Value, flags: &mut u8) -> Option<Value> {
 fn ability(a: &Value) -> Answer<Ability> {
     let mut flags = 0;
     let copy = walk(a, &mut flags)?;
-    Some(lower_ability(&copy))
+    Some(super::m1_thisway::lowered_copy(a, &copy))
 }
 
 /// Whether kind `k` inside ability `a` is lowered by a chain this lane
@@ -600,10 +602,18 @@ fn arrange(a: &Value) -> Result<Effect, Refusal> {
     if let Some(part) = field(a, "refuse").str() {
         return Err(shape(&format!("look {part}")));
     }
-    let pick = match field(a, "pick") {
+    // CR 107.3m: a pick `look_read` took reads the source's cast X as X; what
+    // lowering that rewrite read is the pick's (#3536).
+    let raw = field(a, "pick");
+    let x = matches!(field(a, "cast_x"), Value::Bool(true)).then(|| look_read::cast_x(raw));
+    let since = crate::fields::mark();
+    let pick = match x.as_ref().unwrap_or(raw) {
         Value::Null => Filter::Any,
         f => filter(f)?,
     };
+    if let Some(x) = &x {
+        crate::fields::read_rewritten(since, raw, x);
+    }
     // CR 400.6: only a permanent card can go onto the battlefield.
     let pick = match (matches!(field(a, "permanent"), Value::Bool(true)), pick) {
         (true, p) if implies_permanent(&p) => p,

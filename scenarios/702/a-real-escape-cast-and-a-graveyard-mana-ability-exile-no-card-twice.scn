@@ -1,0 +1,74 @@
+# Two seats. Escape's cost exiles other cards of the caster's graveyard (CR
+# 702.138a), and each card pays one cost once (CR 118.3, 601.2h). A real sorcery
+# with escape that exiles two other cards for {2}{R} (Oracle id
+# 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1) lies in p1's graveyard with two real
+# basic lands that tap for {C} (Oracle id 05d24b0c-904a-46b6-b42a-96a4d91a0dd4).
+# p1 controls two such lands and a real creature whose mana ability taps it and
+# exiles a card from p1's graveyard for {R} (Oracle id
+# f35aa497-bd0f-4642-8713-820b9f014da5): the only red. With two other cards in
+# the graveyard the escape cast is not offered, since the escape cost needs both
+# and the red needs a third. Once a third card is there it is offered, and the
+# creature's red, made by exiling that card (its reflexive damage resolves
+# first), and the two lands pay it.
+scenario a-real-escape-cast-and-a-graveyard-mana-ability-exile-no-card-twice
+cites 702.138a 601.2h
+source cr-rule 702.138a
+seats 2
+format duel
+tag keyword escape mana graveyard oracle
+def "Ember Ploy" oracle 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1
+def "Grey Flat" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Ash Digger" oracle f35aa497-bd0f-4642-8713-820b9f014da5
+
+[setup]
+card p1 graveyard "Ember Ploy" as @ploy
+card p1 graveyard "Grey Flat" as @g1
+card p1 graveyard "Grey Flat" as @g2
+card p1 hand "Grey Flat" as @spare
+card p1 battlefield "Ash Digger" as @digger
+card p1 battlefield "Grey Flat" as @w1
+card p1 battlefield "Grey Flat" as @w2
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable-as @ploy escape
+
+[actions]
+p1 op MOVE @spare graveyard
+
+[expect]
+zone @spare graveyard
+castable-as @ploy escape
+
+[actions]
+p1 activate @digger ability 0
+p1 choose @spare
+
+[expect]
+zone @spare exile
+tapped @digger
+pool p1 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+pool p1 1
+
+[actions]
+p1 activate @w1 ability 0
+p1 activate @w2 ability 0
+p1 cast @ploy as escape
+p1 choose @g1
+p1 choose @g2
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @ploy stack
+pool p1 0

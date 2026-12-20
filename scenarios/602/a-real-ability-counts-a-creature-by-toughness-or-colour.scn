@@ -1,0 +1,57 @@
+# "Activate only if you control a permanent of a kind" reads each permanent's
+# own characteristics (CR 602.5): its toughness (CR 208.1) and its colour (CR
+# 105.2c, colourless). A real land (Oracle id
+# 71bc69a5-7cec-4abd-b97d-13f8e1f9afac) draws for {4} and a tap only while its
+# controller controls a creature with toughness 4 or greater; a real colourless
+# creature (Oracle id ff3f5b1e-9d53-4258-84ee-cfecf685dd05) regenerates for
+# {1}{B} only while its controller controls another colourless creature. p1
+# has a 2/4 creature and a colourless artifact creature: both are offered and
+# the draw resolves. p2 has a 3/3 and a black creature: neither is offered.
+scenario a-real-ability-counts-a-creature-by-toughness-or-colour
+cites 602.5
+source cr-rule 602.5
+seats 2
+format duel
+tag activate restriction oracle
+def "Stand-in Tower" oracle 71bc69a5-7cec-4abd-b97d-13f8e1f9afac
+def "Stand-in Skin" oracle ff3f5b1e-9d53-4258-84ee-cfecf685dd05
+def "Stand-in Spider" oracle e740ce2f-2134-473c-afa1-1b6d2d1e38ef
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Thopter" oracle a3a98bc9-caa0-49b7-951c-fe4e4f54e4ba
+def "Stand-in Bats" oracle da66f1db-0fde-4112-ae8e-0e63fc686835
+
+[setup]
+card p1 battlefield "Stand-in Tower" as @tower
+card p1 battlefield "Stand-in Skin" as @skin
+card p1 battlefield "Stand-in Spider"
+card p1 battlefield "Stand-in Thopter"
+card p2 battlefield "Stand-in Tower" as @tower2
+card p2 battlefield "Stand-in Skin" as @skin2
+card p2 battlefield "Stand-in Giant"
+card p2 battlefield "Stand-in Bats"
+mana p1 {5}{B}
+mana p2 {5}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @tower 2
+offered activate @skin 0
+
+[actions]
+p1 activate @tower ability 2
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 1
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-offered activate @tower2 2
+not-offered activate @skin2 0

@@ -47,6 +47,20 @@ pub const DILEMMA: u8 = 11;
 /// controller. Observed only, never emitted: `gx-core::trigger::door` hears it
 /// for the rows of other permanents.
 pub const FULLY_UNLOCKED: u8 = 12;
+/// A player scried (CR 701.22d): one `Act` once the scry is done, also when
+/// the library held no card to look at; a scry of 0 is none (CR 701.22b).
+/// `seat` the player. Appended.
+pub const SCRIED: u8 = 13;
+/// A player surveiled (CR 701.25d): as [`SCRIED`]; a surveil of 0 is none
+/// (CR 701.25c). `seat` the player. Appended.
+pub const SURVEILED: u8 = 14;
+/// A permanent explored (CR 701.44b): one `Act` once the explore is done, also
+/// when the library held no card to reveal. `a` the permanent (its last
+/// incarnation when departed, CR 701.44c) and `seat` its controller. Appended.
+pub const EXPLORED: u8 = 15;
+/// A player amassed (CR 701.47b): one `Act` once the amass is done, also when
+/// no Army could be chosen. `seat` the player. Appended.
+pub const AMASSED: u8 = 16;
 
 /// Every action id, with its name: the registry `tests/act_kind_ids.rs` checks (no id
 /// twice, every id listed).
@@ -63,4 +77,8 @@ pub const ALL: &[(u8, &str)] = &[
     (EXPEND, "EXPEND"),
     (DILEMMA, "DILEMMA"),
     (FULLY_UNLOCKED, "FULLY_UNLOCKED"),
+    (SCRIED, "SCRIED"),
+    (SURVEILED, "SURVEILED"),
+    (EXPLORED, "EXPLORED"),
+    (AMASSED, "AMASSED"),
 ];

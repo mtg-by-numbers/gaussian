@@ -11,16 +11,21 @@
 //! own count and line (`ERROR`), never an over-the-limit path. `--lists DIR`: the `.ids.tsv`
 //! lists of DIR, four at a time (`lists.rs`), instead of the fixed decks. `--under`: the other
 //! direction, an action the seat can pay for that is not listed (`under.rs`, issue #5170).
+//! Every path that completes is checked for an order the rules forbid (`order.rs`, #6397): one
+//! that only such paths complete is `ILLEGAL`, never a pass.
 
-mod hand;
+pub mod boards;
+pub mod corpus;
+pub mod hand;
 mod lists;
+pub mod order;
 pub mod under;
 
 use std::collections::BTreeSet;
 
 use gx_bench::transition::n4::RealWorld;
 use gx_core::control::game::Options;
-use gx_core::control::{Decision, DecisionKind, Outcome};
+use gx_core::control::{Decision, DecisionKind, Outcome, Topic};
 use gx_core::legal::{class, class_of, operand};
 use gx_state::zone;
 
@@ -37,12 +42,34 @@ pub trait Arena {
     }
     /// Answers `d` with entry `i`; the error text on an engine error.
     fn answer(&mut self, d: &Decision, i: u16) -> Result<Outcome, String>;
+    /// Begins the cast or activation `code` at priority decision `d` without the listing and runs
+    /// to the next decision (`Hand::force`); an error for a game that cannot.
+    fn force(&mut self, _: &Decision, _: u32) -> Result<Outcome, String> {
+        Err("no begin without the listing".into())
+    }
+    /// The activated abilities, mana abilities left out, of the permanents `d`'s seat controls
+    /// and the cards in its hand and graveyard, as action codes, listed or not (`--boards`,
+    /// #6350); none for a game that cannot say.
+    fn activations(&mut self, _: &Decision) -> Vec<u32> {
+        vec![]
+    }
+    /// Whether `code`, a mana ability to activate, is one the automatic payer's rule takes
+    /// itself: `{T}` and no other cost (`autopay::mechanical_admit`, rule 1; #6499). `false`
+    /// for a game that cannot say.
+    fn free_mana(&self, _: u32) -> bool {
+        false
+    }
     /// Whether the two stores are equal.
     fn same(&self, other: &Self) -> bool;
     /// The card in slot `slot`.
     fn card(&self, slot: u16) -> u16;
     /// The battlefield, one line: card ids, `T` after a tapped one.
     fn board(&self) -> String;
+    /// The battlefield, for the order check (`order.rs`); empty for a game that cannot say, whose
+    /// paths are then never `ILLEGAL`.
+    fn field(&self) -> Vec<order::Obj> {
+        vec![]
+    }
 }
 
 impl Arena for RealWorld {
@@ -86,6 +113,20 @@ impl Arena for RealWorld {
             bf.iter().map(one).collect::<Vec<_>>().join(" ")
         )
     }
+    fn field(&self) -> Vec<order::Obj> {
+        let g = self.position().0;
+        let bf = g.zone_slots(zone::battlefield(4));
+        bf.iter()
+            .map(|&slot| {
+                let sl = &g.slots[usize::from(slot)];
+                order::Obj {
+                    slot,
+                    incarnation: sl.incarnation,
+                    tapped: sl.status & zone::status::TAPPED != 0,
+                }
+            })
+            .collect()
+    }
 }
 
 /// How one action ended.
@@ -99,6 +140,10 @@ pub enum Verdict {
     OverLimit,
     /// No way found, and an answer on some path was an engine error (the first one's text).
     Error(String),
+    /// No way found, but some answers complete it in an order the rules forbid (the first one's
+    /// reason, `order::illegal`): the window accepted it (#6397). Over `Error`, `OverLimit` and
+    /// `Failed`, since such a path completes.
+    Illegal(String),
 }
 
 /// Whether `code` is `ABANDON` (the cast's way out, never a way to finish).
@@ -115,45 +160,147 @@ pub fn search<A: Arena>(
     path: &mut Vec<u16>,
     left: &mut u32,
 ) -> Verdict {
+    search_from(live, live, work, d0, path, left)
+}
+
+/// A decision's kind and topic, and whether it was the path's first mana question (no `Mana`
+/// decision before it) and whether its one entry is a free mana ability (`Arena::free_mana`):
+/// what a one-option question was about.
+pub type One = (DecisionKind, Topic, bool, bool);
+
+/// The decisions along the path being walked that pose one option (`open`), and those along
+/// the first path that completed (`first`).
+#[derive(Default)]
+struct Ones {
+    open: Vec<One>,
+    /// The topic of each decision above the one being walked.
+    topics: Vec<Topic>,
+    first: Option<Vec<One>>,
+}
+
+/// [`search`], and with it the decisions the first completing path poses with exactly one
+/// legal option (#6499; not `ABANDON` alone, a dead end), each kind and topic once. Run on a
+/// game with automatic payment, a `Mana` one among them is a question the engine should have
+/// answered itself (#6454); the other topics are the player's to answer.
+pub fn search_ones<A: Arena>(
+    live: &A,
+    work: &mut A,
+    d0: &Decision,
+    path: &mut Vec<u16>,
+    left: &mut u32,
+) -> (Verdict, Vec<One>) {
+    let mut codes = vec![u32::MAX; path.len()];
+    let mut ones = Ones::default();
+    let v = walk((live, live, work), d0, (path, &mut codes, &mut ones), left);
+    let mut found = ones.first.unwrap_or_default();
+    found.sort_by_key(|&(k, t, f, p)| (k as u8, t as u8, f, p));
+    found.dedup();
+    (v, found)
+}
+
+/// Whether `--trace` prints each node `search_from` visits.
+pub static TRACE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// [`search`] from the position `start` at decision `d0`: each node replays its path from
+/// `start`, and a path completes when it reaches a priority decision over a store other than
+/// `base`'s (`base` is `start` for a listed action, the position before the begin for one
+/// begun without the listing, `boards::check`).
+pub fn search_from<A: Arena>(
+    base: &A,
+    start: &A,
+    work: &mut A,
+    d0: &Decision,
+    path: &mut Vec<u16>,
+    left: &mut u32,
+) -> Verdict {
+    // The caller's answers are priority answers, whose codes the order check never reads.
+    let mut codes = vec![u32::MAX; path.len()];
+    walk(
+        (base, start, work),
+        d0,
+        (path, &mut codes, &mut Ones::default()),
+        left,
+    )
+}
+
+/// [`search_from`], with `codes` the code of each answer of `path`.
+fn walk<A: Arena>(
+    (base, start, work): (&A, &A, &mut A),
+    d0: &Decision,
+    (path, codes, ones): (&mut Vec<u16>, &mut Vec<u32>, &mut Ones),
+    left: &mut u32,
+) -> Verdict {
     if *left == 0 {
         return Verdict::OverLimit;
     }
     *left -= 1;
-    work.restore(live);
+    work.restore(start);
     let mut d = *d0;
     for &i in path.iter() {
         match work.answer(&d, i) {
             Ok(Outcome::Decision(n)) => d = n,
-            Ok(_) => return Verdict::Completed,
+            Ok(_) => return order::finish(start, work, d0, path, codes),
             Err(e) => return Verdict::Error(e),
         }
     }
+    let trace = TRACE.load(std::sync::atomic::Ordering::Relaxed);
     if d.kind == DecisionKind::Priority {
-        return if work.same(live) {
+        let same = work.same(base);
+        if trace {
+            eprintln!("  {path:?} priority, unchanged {same}: {}", work.board());
+        }
+        return if same {
             Verdict::Failed
         } else {
-            Verdict::Completed
+            order::finish(start, work, d0, path, codes)
         };
     }
-    let codes = work.list(&d);
+    let listed = work.list(&d);
+    if trace {
+        eprintln!(
+            "  {path:?} {:?} {:?} {listed:x?}: {}",
+            d.kind,
+            d.topic,
+            work.board()
+        );
+    }
     // Paying now (`DONE`) first, then the listed order.
-    let mut order: Vec<u16> = (0..codes.len() as u16)
-        .filter(|&i| !abandon(codes[usize::from(i)]))
+    let mut order: Vec<u16> = (0..listed.len() as u16)
+        .filter(|&i| !abandon(listed[usize::from(i)]))
         .collect();
-    order.sort_by_key(|&i| class_of(codes[usize::from(i)]) != class::DONE);
-    let (mut over, mut err) = (false, None);
+    order.sort_by_key(|&i| class_of(listed[usize::from(i)]) != class::DONE);
+    let (mut over, mut err, mut ill) = (false, None, None);
+    let one = listed.len() == 1 && !abandon(listed[0]);
     for i in order {
         path.push(i);
-        let v = search(live, work, d0, path, left);
+        codes.push(listed[usize::from(i)]);
+        if one {
+            let first = !ones.topics.contains(&Topic::Mana);
+            ones.open
+                .push((d.kind, d.topic, first, work.free_mana(listed[0])));
+        }
+        ones.topics.push(d.topic);
+        let v = walk((base, start, work), d0, (path, codes, ones), left);
+        if v == Verdict::Completed && ones.first.is_none() {
+            ones.first = Some(ones.open.clone());
+        }
+        ones.topics.pop();
+        if one {
+            ones.open.pop();
+        }
         path.pop();
+        codes.pop();
         match v {
             Verdict::Completed => return v,
+            Verdict::Illegal(e) => ill = ill.or(Some(e)),
             Verdict::Error(e) => err = err.or(Some(e)),
             Verdict::OverLimit => over = true,
             Verdict::Failed => {}
         }
     }
-    if let Some(e) = err {
+    if let Some(e) = ill {
+        Verdict::Illegal(e)
+    } else if let Some(e) = err {
         Verdict::Error(e)
     } else if over {
         Verdict::OverLimit
@@ -185,6 +332,9 @@ pub struct Report {
     pub over_limit: u64,
     /// Actions where no way completed and an answer was an engine error.
     pub errored: u64,
+    /// Actions that only paths in an order the rules forbid complete (#6397), and one line each.
+    pub illegal: u64,
+    pub illegals: Vec<Fault>,
     /// The different abilities tried: (class, card, ability or face, mode).
     pub abilities: BTreeSet<(u8, u16, u8, u8)>,
     pub faults: Vec<Fault>,
@@ -239,12 +389,16 @@ pub fn check_decision<A: Arena>(
                 r.errored += 1;
                 r.errors.push(fault(e));
             }
+            Verdict::Illegal(e) => {
+                r.illegal += 1;
+                r.illegals.push(fault(e));
+            }
         }
     }
 }
 
-/// One seeded Commander game of the fixed decks: see [`play_from`]. `Ok(false)` when the
-/// release is absent.
+/// Game number `seed` of the fixed decks, dealt from `game_seed(NUMBERED, seed)`: see
+/// [`play_from`]. `Ok(false)` when the release is absent.
 fn play_seed(
     seed: u64,
     knobs: (u64, u32, u32),
@@ -252,6 +406,8 @@ fn play_seed(
     r: &mut Report,
 ) -> Result<bool, String> {
     let e = dbg;
+    let n = seed;
+    let seed = gx_policy::seed::game_seed(gx_policy::seed::NUMBERED, n);
     let Some((mut w, d, _)) = RealWorld::commander_game(seed, Options::DEFAULT).map_err(e)? else {
         return Ok(false);
     };
@@ -263,7 +419,7 @@ fn play_seed(
     else {
         return Ok(false);
     };
-    play_from(seed, knobs, only, r, (&mut w, [&mut work, &mut aux], d))?;
+    play_from(n, knobs, only, r, (&mut w, [&mut work, &mut aux], d))?;
     Ok(true)
 }
 
@@ -316,7 +472,7 @@ fn print(r: &Report, dir: Option<&str>) {
     let under = r.under_cap.is_some();
     let replay = |f: &Fault| match (f.seed, f.table, dir) {
         (u64::MAX, ..) if under => {
-            "offers --hand --under [--filter|--sac|--bard|--wood|--parents|--tender|--gate]"
+            "offers --hand --under [--filter|--sac|--act|--bard|--wood|--parents|--tender|--gate]"
                 .to_owned()
         }
         (u64::MAX, ..) => "offers --hand".to_owned(),
@@ -342,25 +498,28 @@ fn print(r: &Report, dir: Option<&str>) {
             replay(f)
         );
     }
-    for f in &r.errors {
-        println!(
-            "ERROR seed={} decision={} action={:#010x} card={} error={} board=[{}]\n  replay: {}",
-            f.seed,
-            f.decision,
-            f.code,
-            f.card,
-            f.error,
-            f.board,
-            replay(f)
-        );
+    for (kind, faults) in [("ERROR", &r.errors), ("ILLEGAL", &r.illegals)] {
+        for f in faults {
+            println!(
+                "{kind} seed={} decision={} action={:#010x} card={} error={} board=[{}]\n  replay: {}",
+                f.seed,
+                f.decision,
+                f.code,
+                f.card,
+                f.error,
+                f.board,
+                replay(f)
+            );
+        }
     }
     println!(
-        "offers: decisions={} tried={} completed={} failed={} errored={} over_limit={} abilities={}",
+        "offers: decisions={} tried={} completed={} failed={} errored={} illegal={} over_limit={} abilities={}",
         r.decisions,
         r.tried,
         r.completed,
         r.failed,
         r.errored,
+        r.illegal,
         r.over_limit,
         r.abilities.len()
     );
@@ -378,6 +537,8 @@ pub fn run_hand_under(budget: u32, which: &str, r: &mut Report) {
     let start = |_: usize| match which {
         "filter" => hand::Hand::filter(),
         "sac" => hand::Hand::sac(),
+        "act" => hand::Hand::act(),
+        "wright" => hand::Hand::wright(false),
         "tap" => hand::Hand::under(),
         w => hand::Hand::real(w).expect("the card-data release and a known position"),
     };
@@ -437,7 +598,7 @@ fn run_tables(
             first..first + seeds
         };
         for seed in range {
-            let d = t.start(seed)?;
+            let d = t.start(gx_policy::seed::game_seed(gx_policy::seed::NUMBERED, seed))?;
             play_from(
                 seed,
                 knobs,
@@ -472,10 +633,18 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
     let mut r = Report::default();
     let only = has("--decision").then(|| get("--decision", 0));
     r.under_cap = has("--under").then(|| get("--decisions", 5));
+    if has("--trace") {
+        TRACE.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    if has("--boards") || has("--board") || has("--boards-corpus") {
+        return boards_cli(args, &get, knobs.2);
+    }
     if has("--hand") && has("--under") {
-        let which = ["filter", "sac", "bard", "wood", "parents", "tender", "gate"]
-            .into_iter()
-            .find(|w| has(&format!("--{w}")));
+        let which = [
+            "filter", "sac", "act", "bard", "wood", "parents", "tender", "gate",
+        ]
+        .into_iter()
+        .find(|w| has(&format!("--{w}")));
         run_hand_under(knobs.2, which.unwrap_or("tap"), &mut r);
     } else if has("--hand") {
         run_hand(knobs.2, &mut r);
@@ -513,8 +682,61 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
     }
     print(&r, dir);
     std::process::ExitCode::from(u8::from(
-        has("--strict") && !(r.faults.is_empty() && r.errors.is_empty()),
+        has("--strict") && !(r.faults.is_empty() && r.errors.is_empty() && r.illegals.is_empty()),
     ))
+}
+
+/// `--boards`, `--board` and `--boards-corpus` (`boards.rs`).
+fn boards_cli(
+    args: &[String],
+    get: &dyn Fn(&str, u64) -> u64,
+    budget: u32,
+) -> std::process::ExitCode {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => return skip(),
+        Err(e) => return fail(&format!("{e:?}")),
+    };
+    let has = |k: &str| args.iter().any(|a| a == k);
+    if has("--boards-corpus") {
+        boards::corpus(&pool, get("--per", 3) as usize);
+        return std::process::ExitCode::SUCCESS;
+    }
+    let mut b = boards::Boards::default();
+    if let Some(text) = args
+        .iter()
+        .position(|a| a == "--board")
+        .and_then(|i| args.get(i + 1))
+    {
+        let parts: Vec<&str> = text.split(';').collect();
+        let ids = |k: usize| -> Vec<&'static str> {
+            let p = parts.get(k).copied().unwrap_or("");
+            p.split_whitespace()
+                .map(|s| &*Box::leak(s.to_owned().into_boxed_str()))
+                .collect()
+        };
+        let life = parts
+            .get(3)
+            .and_then(|l| l.trim().parse().ok())
+            .unwrap_or(20);
+        match boards::check(&pool, &[ids(0), ids(1), ids(2)], life, budget, &mut b) {
+            Some(found) => found
+                .iter()
+                .for_each(|f| println!("{} card={} what={:?} {}", f.kind, f.card, f.what, f.error)),
+            None => println!("board: does not link or reach a main phase"),
+        }
+        return std::process::ExitCode::SUCCESS;
+    }
+    let first = get("--first", 1);
+    boards::run(
+        &pool,
+        &corpus::CORPUS,
+        first..first + get("--seeds", 64),
+        budget,
+        &mut b,
+    );
+    boards::print(&pool, &corpus::CORPUS, &b, has("--min").then_some(budget));
+    std::process::ExitCode::from(u8::from(has("--strict") && !b.found.is_empty()))
 }
 
 fn skip() -> std::process::ExitCode {

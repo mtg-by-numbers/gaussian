@@ -23,10 +23,9 @@
 //! (the compile-time bit, 605.1a) it may activate, a `Choose`-class decision
 //! lists those abilities (class `MANA`) and, once the pool pays the locked
 //! total, `DONE`; each activation runs in an `Activate` frame above this one
-//! (605.3b). Stage 3 (divide) is not built. [`list`] is the priority listing's direct scan,
-//! standing in for `cast_cand`; it and the frame call the same tests
-//! ([`castable`], `mana::plan`, `target::legal`), so a listed cast reaches
-//! stage 8 whenever its targets exist.
+//! (605.3b). [`list`] is the priority listing's direct scan, standing in for
+//! `cast_cand`; it and the frame call the same tests ([`castable`], `mana::plan`,
+//! `target::legal`), so a listed cast reaches stage 8 whenever its targets exist.
 
 use core::mem::offset_of;
 
@@ -80,6 +79,7 @@ mod paid_cost;
 mod per_target;
 mod required_cost;
 pub(crate) mod reserve;
+pub(crate) mod run;
 pub(crate) mod splice;
 mod splice_legs;
 pub(crate) mod suspend;
@@ -96,9 +96,9 @@ pub use autopay::autopay_on;
 pub(crate) use faces::options as face_options;
 pub use faces::{arg as operand, split};
 pub use list_help::list;
-pub(in crate::control) use list_help::list_with_afford;
+pub(in crate::control) use list_help::{list_with_afford, relist_moved};
 pub(crate) use origin::inactive_alt_mask;
-pub use targets::targets_of;
+pub use targets::{targets_of, targets_run};
 use timing::{header_byte, main_phase, stack_empty};
 mod begin;
 mod resolving;
@@ -259,16 +259,16 @@ fn castable_with<
     let prog = cx.env.derive.prog;
     match (prog.has_cost_mods(), cx.env.flex_pips) {
         (false, false) => {
-            castable_in::<_, _, _, _, false, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+            one_listing::<_, _, _, _, false, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
         }
         (true, false) => {
-            castable_in::<_, _, _, _, true, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+            one_listing::<_, _, _, _, true, false, CASTING>(cx, seat, slot, 0, &mut Listing::new())
         }
         (false, true) => {
-            castable_in::<_, _, _, _, false, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+            one_listing::<_, _, _, _, false, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
         }
         (true, true) => {
-            castable_in::<_, _, _, _, true, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
+            one_listing::<_, _, _, _, true, true, CASTING>(cx, seat, slot, 0, &mut Listing::new())
         }
     }
 }
@@ -290,6 +290,13 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     window: Option<(bool, bool)>,
     sources: Option<super::player_rules::Sources>,
     plain: Option<super::activate::PlainMemo>,
+    /// The graveyard cards a cast being tested holds back: no cost leg of a
+    /// mana ability may count the card cast or the cards its cost exiles (CR
+    /// 601.2a, 601.2h, 702.138a; `origin::printed_testable_for`).
+    yard: Option<list_help::YardHold>,
+    /// The listing's own potential, `met` and `exact` while a walk without
+    /// [`yard`](Self::yard) stands in for them (`Listing::hold_back`).
+    shared: Option<(mana::Supply, super::activate::Met, bool)>,
 }
 
 impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
@@ -308,6 +315,8 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             window: None,
             sources: None,
             plain: None,
+            yard: None,
+            shared: None,
         }
     }
 
@@ -328,12 +337,28 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         } else {
             None
         };
-        if super::activate::potential_cells_only(cx, seat, &mut cells, memo)? {
+        if list_help::cells_only(cx, seat, &mut cells, memo)? {
             self.cells = Some(cells);
         } else {
             self.fill_pot_full(cx, seat)?;
         }
         Ok(())
+    }
+
+    /// [`pays`](Self::pays), or, when the listing's walk gave a life-cost mana
+    /// ability less life than it could use, by a walk for this payment alone
+    /// (`activate::pays_for_life`, CR 119.4, 601.2g).
+    #[inline(always)]
+    pub(super) fn pays_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        seat: u8,
+        pips: &Pips,
+        admit: u128,
+    ) -> Result<bool, StepError> {
+        Ok(self.pays(pips, admit)
+            || (self.met.as_ref().is_some_and(|m| m.life_short)
+                && self.pays_held(cx, seat, pips, admit)?))
     }
 
     #[inline(always)]
@@ -438,9 +463,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         stage::DIVIDE => {
             let i = cx.read(at + CURSOR, 1) as usize;
-            if let Some(next) =
-                modes::divided(cx.g, prog, &spell, o, cx.env.has_casting).next_from(i)
-            {
+            if let Some(next) = divide::next(cx.g, (prog, cx.env.has_casting), &spell, o, i) {
                 if next != i {
                     cx.set(at + CURSOR, 1, next as u64)?;
                 }
@@ -621,8 +644,9 @@ fn commit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.set(pa + offset_of!(FramePriority, passes), 1, 0)?;
         cx.set(pa + offset_of!(FramePriority, flags), 1, 0)?;
     }
+    let to = super::priority::after_cast(cx, seat);
     let b = cx.batch()?;
-    cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(seat), &[])?;
+    cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;
     Ok(Flow::Continue)
 }
 
@@ -680,15 +704,14 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
         }
         // A view-pool stall reaches `step` counted, never a 0-option list (D5).
         let lookahead = spell.modes == 0
-            && (!cx.env.has_casting || origin::inactive_alt_mask(cx.g, prog, o) == 0);
+            && (!cx.env.has_casting || announce::lookahead(cx.g, prog, &spell, o, i));
         // Decided once per listing: only a copy's new targets (CR 707.10c)
         // may keep a target; every other cast lists as it always did.
         if resolving::copys_new_targets(cx, f.at as usize, o) {
             resolving::list_keeping(cx, f.at as usize, (o, i), (specs, lookahead, by), sink)?;
         } else {
             listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
-                sink.push(code(class::CHOOSE, c));
-                true
+                sink.push(code(class::CHOOSE, c))
             })?;
         }
     }
@@ -786,4 +809,4 @@ mod asked;
 mod castable;
 use asked::ask;
 pub use asked::{Asked, asked, asked_admit, asked_plan, divide_at};
-use castable::castable_card;
+use castable::{castable_card, one_listing};

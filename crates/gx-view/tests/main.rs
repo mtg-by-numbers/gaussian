@@ -19,6 +19,7 @@ macro_rules! files {
 files! {
     act_sets_oracle = "act_sets_oracle.rs",
     act_sets_reader = "act_sets_reader.rs",
+    act_sets_source_cost = "act_sets_source_cost.rs",
     adopt_rows = "adopt_rows.rs",
     animate_subtype_order = "animate_subtype_order.rs",
     attach_views = "attach_views.rs",
@@ -27,6 +28,7 @@ files! {
     attached_to_scope = "attached_to_scope.rs",
     basic_land_replace = "basic_land_replace.rs",
     cant_untap = "cant_untap.rs",
+    card_masks = "card_masks.rs",
     cda_count = "cda_count.rs",
     cda_count_walk = "cda_count_walk.rs",
     ce_compare_reach = "ce_compare_reach.rs",

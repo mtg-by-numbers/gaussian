@@ -186,8 +186,7 @@ fn where_dropped(w: &Where, m: Mutation) -> bool {
             Mutation::Cr2Status(Cr2StatusM::TappedScopeIgnored)
         ) | (
             Where::Commander,
-            Mutation::CommanderAtomMatchesAnyCreature
-                | Mutation::Cr2Status(Cr2StatusM::CommanderScopeIgnored)
+            Mutation::Cr2Status(Cr2StatusM::CommanderScopeIgnored)
         )
     )
 }
@@ -288,7 +287,7 @@ fn apply_where(
             cmp::EQ,
             i16::from(atom::printed::REINFORCE),
         )?,
-        Where::ProtectorControls => protector_where(f, c, m)?,
+        Where::ProtectorControls => protector_where(f)?,
         // CR 506.2: the controller is the source attacker's defending player
         // (the mutant reads "an opponent" instead).
         Where::DefendingControls
@@ -330,13 +329,8 @@ fn chosen_or_counter(f: &mut Filter, w: &Where, m: Mutation) -> Result<(), Strin
 
 /// CR 310.9e: the candidate's controller is the player who protects the
 /// ability's source, which the tester reads from the source slot's `PROTECTOR`
-/// designation. `ProtectorAtomReadsController` reads the ability's own
-/// controller instead, as a plain `CTRL_EQ` patch.
-fn protector_where(f: &mut Filter, c: &mut Clause, m: Mutation) -> Result<(), String> {
-    if m == Mutation::Pb12(crate::run::engine::mutant::pb12::M::ProtectorAtomReadsController) {
-        c.patch = patch::CTRL_EQ;
-        return Ok(());
-    }
+/// designation.
+fn protector_where(f: &mut Filter) -> Result<(), String> {
     push_atom(f, atom::PROTECTOR, cmp::EQ, 1)
 }
 
@@ -490,6 +484,7 @@ pub(super) fn target(k: TargetKind, m: Mutation) -> Target {
         filter,
         gift_only: false,
         kicked_only: false,
+        unkicked_only: false,
     }
 }
 

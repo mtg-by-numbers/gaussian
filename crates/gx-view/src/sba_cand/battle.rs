@@ -13,18 +13,30 @@ use gx_state::store::d06_layers::ChEntry;
 #[inline]
 pub fn is_siege(prog: &dyn Program, e: &ChEntry) -> bool {
     let siege = prog.siege_subtype();
-    siege != 0 && chars::subtypes(prog, e).contains(&siege)
+    siege != 0
+        && chars::subtypes(prog, e).contains(&siege)
+        // Engine point `siege-subtype-ignored` (CR 310.12): wrong, no battle is a Siege.
+        && !gx_state::mutant::on("siege-subtype-ignored")
 }
 
 /// Zero-defense SBA bit for a battlefield battle (CR 310.7, 310.8, 704.5v,
 /// 704.5w): `SIEGE_DEFENSE` for a Siege, `DEFENSE` for any other battle.
 #[inline]
 pub(super) fn defense_bit(f: &Facts<'_>, prog: &dyn Program, s: &Slot, e: &ChEntry) -> u32 {
-    if super::counters_of(f, s, super::counter::DEFENSE) != 0 {
+    // Engine point `battle-defense-not-counters` (CR 310.4c): wrong, the defense
+    // counters on a battle are no defense, so it always reads as 0.
+    if super::counters_of(f, s, super::counter::DEFENSE) != 0
+        && !gx_state::mutant::on("battle-defense-not-counters")
+    {
         return 0;
     }
-    if is_siege(prog, e) {
+    // Engine point (CR 704.5w): wrong, a battle that is not a Siege waits for
+    // its own triggered abilities as a Siege does (CR 704.5v).
+    if is_siege(prog, e) || gx_state::mutant::on("battle-held-like-siege") {
         1 << obj::SIEGE_DEFENSE
+    } else if gx_state::mutant::on("battle-zero-defense-ignored") {
+        // Engine point (CR 310.8): wrong, a non-Siege battle at 0 defense stays.
+        0
     } else {
         1 << obj::DEFENSE
     }
@@ -43,10 +55,12 @@ pub(super) fn protector_bits(f: &Facts<'_>, prog: &dyn Program, s: &Slot, e: &Ch
         None => 1 << obj::PROTECTOR_NONE,
         Some(p) => {
             let ctl = e.controller();
+            // Engine point (CR 704.5y): wrong, any seat may protect a battle
+            // that is not a Siege.
             let legal = if is_siege(prog, e) {
                 p != ctl
             } else {
-                p == ctl
+                p == ctl || gx_state::mutant::on("battle-protected-by-any-seat")
             };
             if legal {
                 0
@@ -55,6 +69,13 @@ pub(super) fn protector_bits(f: &Facts<'_>, prog: &dyn Program, s: &Slot, e: &Ch
             }
         }
     }
+}
+
+/// Engine point (CR 310.9g): wrong, a permanent that is no longer a battle
+/// has its protector checked as a non-Siege battle's.
+#[inline]
+pub(super) fn kept_protector_checked(s: &Slot) -> bool {
+    gx_state::mutant::on("protector-needs-battle-type") && protector_of(s.cmdr).is_some()
 }
 
 /// When a seat's `SEAT_STATUS` changed and some seat has left, re-tests any

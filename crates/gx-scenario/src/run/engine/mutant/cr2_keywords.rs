@@ -6,15 +6,13 @@ use super::{Before, hooks::Hooks};
 use crate::run::Refusal;
 use crate::run::engine::refused;
 use crate::run::engine::{Game, Layout};
-use gx_core::control::combat::require::EXERT_LINK;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::Timing;
 use gx_state::event::facet;
-use gx_state::store::d05_cast_resolve::LinkedAbilityRecord;
 use gx_state::store::d06_layers::CeRecord;
 use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, Pos};
+use gx_state::zone;
 use gx_view::ce::BUILTIN_CONTROL_ROUTINE;
 use gx_view::ce::part::{Face, Program, attach};
 use gx_view::derive::Buffer;
@@ -35,12 +33,6 @@ group! {
     /// An Aura attaches to any permanent: its enchant restriction is lost
     /// (CR 701.3b).
     AuraAttachesAnywhere,
-    /// A creature dies of lethal damage no more: the state-based action
-    /// leaves it on the battlefield (CR 701.8b).
-    LethalDamageSurvives,
-    /// A milled card goes to exile, where nothing looking in the graveyard
-    /// finds it (CR 701.17c).
-    MilledCardLost,
     /// A shuffle shuffles nothing: the library keeps its order (CR 701.24a).
     ShuffleIgnored,
     /// Damage a spell marks on a permanent is erased as it resolves, so a
@@ -119,9 +111,6 @@ group! {
     /// Connive puts a +1/+1 counter on the creature even when a land card is
     /// discarded (CR 701.50, 701.50a).
     ConniveCountsLand,
-    /// An exerted creature untaps during its controller's next untap step
-    /// anyway (CR 701.43, 701.43a).
-    ExertUntapsAnyway,
     /// A cycling ability works nowhere: no hand ability is listed (CR 702.29a).
     CyclingHandIgnored,
     /// Amass creates an Army token even when you already control an Army (CR 701.47a).
@@ -157,8 +146,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::ExchangeControlPartial, &["701.12a"]),
     (M::GainsHalved, &["701.10d"]),
     (M::AuraAttachesAnywhere, &["701.3b", "702.5", "702.5a"]),
-    (M::LethalDamageSurvives, &["701.8b"]),
-    (M::MilledCardLost, &["701.17c"]),
     (M::FightLeavesNoDamage, &["701.14", "701.14a", "701.14c"]),
     (M::FightZeroPowerDeals, &["701.14d"]),
     (M::FightDepartedDeals, &["701.14b"]),
@@ -189,7 +176,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::AdaptAlways, &["701.46", "701.46a"]),
     (M::AdaptAlways, &["701.46a"]),
     (M::ConniveCountsLand, &["701.50", "701.50a"]),
-    (M::ExertUntapsAnyway, &["701.43", "701.43a"]),
     (M::EchoAskedNotRecorded, &["702.30", "702.30a"]),
 ];
 
@@ -274,30 +260,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 ];
 
 impl M {
-    /// Puts back (`LethalDamageSurvives`) or sends to exile (`MilledCardLost`)
-    /// the cards the action moved to a graveyard.
-    fn moved_back<G: Layout>(self, g: &mut Game<G>, b: &Before) -> Result<(), Refusal> {
-        let n = g.n();
-        let yard = |z: u8| (0..n).any(|s| zone::graveyard(s) == z);
-        for (i, old) in b.slots.iter().enumerate() {
-            let Some(now) = g.g.regions().slots.get(i).copied() else {
-                continue;
-            };
-            if now.zone == old.zone || !yard(now.zone) {
-                continue;
-            }
-            let to = match self {
-                M::LethalDamageSurvives if old.zone == zone::battlefield(n) => old.zone,
-                M::MilledCardLost if (0..n).any(|s| zone::library(s) == old.zone) => {
-                    zone::exile(n)
-                }
-                _ => continue,
-            };
-            g.move_slot_dirty(i, now.zone, to, Pos::Top)?;
-        }
-        Ok(())
-    }
-
     /// Undoes any built-in `EXCHANGE_CONTROL` records and restores the swapped
     /// battlefield controllers (CR 701.12b broken).
     fn undo_exchange_control<G: Layout>(g: &mut Game<G>, b: &Before) {
@@ -399,24 +361,6 @@ impl M {
     fn unask_echo<G: Layout>(g: &mut Game<G>) {
         for w in g.g.regions().facts.iter_mut() {
             *w = gx_state::facts::put(*w, gx_state::facts::ECHO_ASKED, 0);
-        }
-    }
-
-    /// Clears any live [`EXERT_LINK`] records so exerted permanents untap
-    /// normally at their controller's next untap step (CR 701.43a broken).
-    fn clear_exert<G: Layout>(g: &mut Game<G>) {
-        let r = g.g.regions();
-        for k in 0..r.links.len() {
-            let is_free = r
-                .links_free
-                .get(k / 32)
-                .is_some_and(|w| w & (1 << (k % 32)) != 0);
-            if !is_free && r.links[k].link == EXERT_LINK {
-                r.links[k] = LinkedAbilityRecord::ZERO;
-                if let Some(w) = r.links_free.get_mut(k / 32) {
-                    *w |= 1 << (k % 32);
-                }
-            }
         }
     }
 }
@@ -617,17 +561,15 @@ impl Hooks for M {
                     }
                 }
             }
-            M::LethalDamageSurvives | M::MilledCardLost => self.moved_back(g, b)?,
             M::ExchangeControlIgnored => Self::undo_exchange_control(g, b),
             M::ExchangeControlPartial => Self::partial_exchange_control(g, b),
-            M::ExertUntapsAnyway => Self::clear_exert(g),
             M::EchoAskedNotRecorded => Self::unask_echo(g),
             _ => {}
         }
         Ok(())
     }
 
-    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx, face: &mut Face, _timing: &mut Timing) {
         if self == M::AuraAttachesAnywhere && face.attach == attach::AURA {
             face.enchant = 0;
         }

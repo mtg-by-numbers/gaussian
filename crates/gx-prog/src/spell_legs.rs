@@ -121,6 +121,44 @@ pub const REQUIRES_POWERS: u8 = 45;
 /// Never paid: activate only if the activator's graveyard holds at least `n`
 /// cards passing the filter (CR 602.5b, 404.1).
 pub const REQUIRES_YARD: u8 = 46;
+/// The bit of a [`REQUIRES_YARD`] leg's `n` that counts the different card
+/// types among the activator's graveyard cards passing the filter, at least
+/// `n & 0xFF` of them, not the cards (delirium; CR 602.5b, 205.2a).
+pub const YARD_TYPES: u16 = 0x8000;
+/// The bit of a [`REQUIRES_YARD`] leg's `n` that counts the activator's
+/// phased-in permanents passing the filter with their graveyard's cards that
+/// do, at least `n & 0xFF` together (CR 602.5b, 404.1).
+pub const YARD_AND_BOARD: u16 = 0x4000;
+/// The bit of a [`REQUIRES_POWERS`] leg's `n` that counts different names
+/// (CR 201.2), at least `n & 0xFF`, not powers; a nameless object adds none.
+pub const DIFF_NAMES: u16 = 0x8000;
+/// The bit of a [`REQUIRES_POWERS`] leg's `n` that counts colours (CR 105.2),
+/// at least `n & 0xFF`, not powers; colourless adds none.
+pub const DIFF_COLOURS: u16 = 0x4000;
+/// Set in the `n` of a `leg::REQUIRES_CONTROL` permanent count (no mode bit;
+/// `leg::EXACT`'s bit, which only `leg::CARDS_IN` reads): the count must stay
+/// below `n & 0xFF` (CR 602.5b: "only if you control no creatures").
+pub const FEWER: u16 = 0x0800;
+/// With `leg::CARDS_IN`: the count must stay below `n & 0xFF` (CR 602.5b,
+/// 402.1: "one or fewer cards in hand").
+pub const CARDS_FEWER: u16 = 0x0400;
+/// With `leg::LIFE_ABOVE_START`: the life total itself must be at least
+/// `n & 0x3FFF`, not its rise over the starting total (CR 602.5b, 119.1).
+pub const LIFE_ABSOLUTE: u16 = 0x4000;
+/// With `leg::CARDS_IN`: the cards counted are those in exile the activator
+/// owns, face up or face down (CR 406.1, 108.3), not a zone of their own.
+/// `leg::MAX_SPEED`'s bit, which a card count never reads.
+pub const IN_EXILE: u16 = 0x0100;
+/// With `leg::SOURCE_MATCHES`: the permanent the source is attached to, not
+/// the source, must pass the filter (CR 301.5, 303.4), whoever controls it;
+/// a source attached to nothing never holds.
+pub const HOST_MATCHES: u16 = 0x0004;
+/// The `n` of a [`MAX_PER_TURN`] leg whose most uses each turn is the number
+/// of the activator's phased-in permanents passing the filter as the ability
+/// is begun (CR 602.5, 602.5b), not `n`. Its uses are one tally for the
+/// ability, not the [`MAX_PER_TURN_N`] marks of a fixed most, so the count is
+/// not capped.
+pub const MAX_PER_COUNT: u16 = 0x8000;
 /// Pays `n` energy as a cost: removes that many energy counters from the
 /// activator, a payment that cannot be made in full is never offered (CR 107.14,
 /// 118.3, 602.2b).
@@ -204,6 +242,37 @@ pub const REVEAL_HAND: u8 = 60;
 /// as a cost (CR 118.3, 400.3, 602.2b): one `Choose` decision per card, each a
 /// card of that hand that passes the filter.
 pub const PUT_FROM_HAND_TOP: u8 = 61;
+
+/// Exile `n` objects as a cost, each a permanent the activator controls or a
+/// card in the activator's graveyard that passes the filter (CR 118.3, 602.2b,
+/// 406.2, 702.167a): craft's materials. One `Choose` decision per object.
+pub const CRAFT_EXILE: u8 = 62;
+
+/// The mana cost of the ability's own source is part of the ability's mana
+/// cost (CR 118.6, 202.1, 602.2b): the granted-ability decode adds that face's
+/// printed mana cost to `Ability::cost` before the total is locked, so
+/// reductions and increases apply after it (CR 601.2f); `{X}` in it is 0 (CR
+/// 107.3g), its hybrid and Phyrexian symbols are announced as the ability's
+/// own (CR 107.4e, 107.4f), and a source with no mana cost cannot pay it (CR
+/// 118.6). Not paid at the cost stage; `n` unused.
+pub const MANA_COST_OF_SOURCE: u8 = 63;
+
+/// Never paid: activate only if some opponent of the activator still in the
+/// game passes the [`crate::spell::leg::REQUIRES_CONTROL`] test of the same `n`
+/// and filter, read with that opponent in the activator's place (CR 602.5b,
+/// 102.2, 800.4a): permanents they control, cards in their graveyard, a tally
+/// of theirs this turn, their turn. With [`OPP_POISON`] in `n` it tests their
+/// poison counters instead.
+pub const REQUIRES_OPPONENT: u8 = 64;
+/// With [`REQUIRES_OPPONENT`]: the opponent has at least `n & 0xFF` poison
+/// counters (CR 122.1f). The bit is `REQUIRES_CONTROL`'s max-speed mode, which
+/// no opponent leg carries; the filter is unused.
+pub const OPP_POISON: u16 = 0x0100;
+/// With [`REQUIRES_OPPONENT`]: the opponent controls more phased-in permanents
+/// passing the filter than the activator does (CR 602.5b, 109.5: "an opponent
+/// controls more lands than you"). The bit is `REQUIRES_CONTROL`'s life mode,
+/// which no opponent leg carries; the rest of `n` is unused.
+pub const OPP_MORE: u16 = 0x8000;
 
 /// Whether `k` is an additional-cost leg that pays the X announced with the
 /// spell, though no `{X}` of its mana cost shows it (CR 107.3a): life, cards,

@@ -1,0 +1,34 @@
+# An ability usable only while its activator owns some exiled card (CR 602.5,
+# 406.1, 108.3): a real creature (Oracle id
+# 068b9586-53e3-4791-a26c-a6b38d038f66) has a {3}{U}{U} evasion ability with
+# that condition. Only p2 owns an exiled card: the
+# ability is not offered to p1, whose exile holds nothing of theirs, and is
+# offered to p2.
+scenario a-real-ability-needs-a-card-you-own-in-exile
+cites 602.5
+source cr-rule 602.5
+seats 2
+format duel
+tag activate restriction oracle exile
+def "Stand-in Crab" oracle 068b9586-53e3-4791-a26c-a6b38d038f66
+
+[setup]
+card p1 battlefield "Stand-in Crab" as @mine
+card p2 battlefield "Stand-in Crab" as @theirs
+card p2 exile "Filler Card" as @gone
+mana p1 {3}{U}{U}
+mana p2 {3}{U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-offered activate @mine 0
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+offered activate @theirs 0

@@ -30,14 +30,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub mod source_cache;
+mod unpinned;
+use unpinned::{NamedPool, Sums};
 
 /// The pinned release tag.
-pub const TAG: &str = "faces-oracle-20261126100203-s240-g0.22.0-r4";
+pub const TAG: &str = "faces-oracle-20261126100203-s240-g0.22.4-r4";
 /// SHA-256 of the pinned release's `faces.jsonl.gz`.
-pub const FACES_SHA256: &str = "36931fae120fdfe252d8fb63d3b72ee3f632660b43a27743ff6107c8c5a4efd3";
+pub const FACES_SHA256: &str = "99fb6d4e1f4d138d89c3bd3103032a528888de60a678595cf739384835dad0e4";
 /// SHA-256 of the pinned release's `manifest.json`.
 pub const MANIFEST_SHA256: &str =
-    "b247197ba788e593e15d378e673bb9221d751de507cebb686e052cdcf353633f";
+    "ccb015162ed5167f0510801626dbd8e18ed937a3a51029934e4149d0f8ab6fcf";
 /// SHA-256 of the pinned release's `oracle-source.jsonl.gz`.
 pub const SOURCE_SHA256: &str = "30f26d420de629a9c701e1ed5a6b3ebb72f19c1e32227036adadb8bee5b13e8e";
 /// The IR schema version the release is built at.
@@ -252,6 +254,10 @@ pub struct Release {
     dir: PathBuf,
     /// The parsed schema.
     pub schema: Value,
+    /// The tag and the hashes its files must have: the pins, or its own sums.
+    sums: Sums,
+    /// The census pool, when a caller names it (`unpinned.rs`); else the rule's.
+    pool_ids: Option<NamedPool>,
 }
 
 fn read(p: &Path) -> Result<Vec<u8>, Error> {
@@ -313,6 +319,8 @@ impl Release {
         Ok(Self {
             dir: dir.to_path_buf(),
             schema,
+            sums: Sums::pinned(),
+            pool_ids: None,
         })
     }
 
@@ -336,12 +344,12 @@ impl Release {
         if sha256::hex(&gz) != sha {
             return Err(Error::Hash(file));
         }
-        // The bytes hash to the pin, so a held copy of the same file from
-        // another directory is these bytes: share it, hold one per process.
+        // A held copy of the same bytes from another directory is shared:
+        // one per process.
         let mut memo = MEMO.lock().unwrap_or_else(|e| e.into_inner());
         let held = memo
             .iter()
-            .find(|(_, f, _)| *f == file)
+            .find(|(_, f, v)| *f == file && ***v == *gz)
             .map(|(_, _, v)| Arc::clone(v));
         let gz = held.unwrap_or_else(|| Arc::new(gz));
         memo.push((self.dir.clone(), file, Arc::clone(&gz)));
@@ -413,7 +421,7 @@ impl Release {
         {
             return Ok(v);
         }
-        if let Some(index) = source_cache::read(&self.dir) {
+        if let Some(index) = source_cache::read(&self.dir, &self.sums.source) {
             let index = Arc::new(index);
             MEMO.lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -424,7 +432,7 @@ impl Release {
         let mut legalities = BTreeMap::new();
         let mut rules_text = BTreeMap::new();
         let mut color_identities = BTreeMap::new();
-        self.lines("oracle-source.jsonl.gz", SOURCE_SHA256, |r, _| {
+        self.lines("oracle-source.jsonl.gz", &self.sums.source, |r, _| {
             let Some(id) = source_oracle_id(&r) else {
                 return Ok(());
             };
@@ -468,7 +476,7 @@ impl Release {
             rules_text: Arc::new(rules_text),
             color_identities: Arc::new(color_identities),
         };
-        source_cache::write(&self.dir, &index);
+        source_cache::write(&self.dir, &self.sums.source, &index);
         let index = Arc::new(index);
         MEMO.lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -481,7 +489,7 @@ impl Release {
     ///
     /// An owned copy (cloned per call); [`Release::pool_shared`] shares one.
     pub fn pool(&self) -> Result<BTreeSet<String>, Error> {
-        Ok((*self.source_index()?.pool).clone())
+        Ok((*self.pool_shared()?).clone())
     }
 
     /// Each snapshot card's legality status codes by Oracle id (the
@@ -507,6 +515,9 @@ impl Release {
     /// [`Release::pool`] as the process's one shared copy: every call returns the
     /// same allocation, nothing is cloned.
     pub fn pool_shared(&self) -> Result<Arc<BTreeSet<String>>, Error> {
+        if let Some(named) = &self.pool_ids {
+            return Ok(Arc::clone(&named.ids));
+        }
         Ok(Arc::clone(&self.source_index()?.pool))
     }
 
@@ -533,13 +544,13 @@ impl Release {
     /// Decodes the faces (hash checked) and calls `f` on each in file order
     /// with its raw line, `pool` set from [`Release::pool`].
     pub fn faces(&self, mut f: impl FnMut(&FaceRec, &[u8])) -> Result<usize, Error> {
-        let index = self.source_index()?;
-        self.lines("faces.jsonl.gz", FACES_SHA256, |v, line| {
+        let pool = self.pool_shared()?;
+        self.lines("faces.jsonl.gz", &self.sums.faces, |v, line| {
             if v.get("schema_version").and_then(Value::int) != Some(SCHEMA_VERSION) {
                 return Err(Error::Pin("face schema_version"));
             }
             let mut r = FaceRec::of(v);
-            r.pool = index.pool.contains(&r.oracle_id);
+            r.pool = pool.contains(&r.oracle_id);
             f(&r, line);
             Ok(())
         })

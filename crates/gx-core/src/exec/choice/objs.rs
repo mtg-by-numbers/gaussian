@@ -75,6 +75,8 @@ impl Exec<'_> {
             choose_objs::PLAIN => mixed::PLAIN,
             choose_objs::COUNTERS => 0,
             choose_objs::SOURCE => mixed::SOURCE,
+            choose_objs::PAY_UNLESS => mixed::PAY_UNLESS,
+            choose_objs::PAY_MAY => mixed::PAY_MAY,
             choose_objs::HAND | choose_objs::HAND_GRAVE => {
                 let owner = Self::seat(g, u32::from(hand_owner), pc, op)?;
                 // `owner` rides in `a` into `resolve` and is cleared on delivery.
@@ -162,6 +164,23 @@ impl Exec<'_> {
     }
 }
 
+/// Decodes the temporary `mixed::*` bits of a `CHOOSE_OBJS` `ExecError::Choose`
+/// `kind` into `(plain, source, hand, yard, pay_flag)`.
+fn mixed_flags(kind: u8) -> (bool, bool, bool, bool, Option<u8>) {
+    match kind & (mixed::PLAIN | mixed::SOURCE | mixed::HAND) {
+        mixed::PAY_UNLESS => (true, false, false, false, Some(mixed::PAY_UNLESS_FLAG)),
+        mixed::PAY_MAY => (true, false, false, false, Some(mixed::PAY_MAY_FLAG)),
+        f => {
+            let (p, s, h) = (
+                f & mixed::PLAIN != 0,
+                f & mixed::SOURCE != 0,
+                f & mixed::HAND != 0,
+            );
+            (p, s, h, h && p, None)
+        }
+    }
+}
+
 /// The `Resolve` frame's run stopped at a `CHOOSE_OBJS`: suspends the frame at
 /// the op after it and pushes the mixed `Choose` frame above it, with its
 /// candidates marked (`choose::mixed::begin`).
@@ -188,10 +207,7 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         super::library::posed_filter(cx, f, last, Opcode::ChooseObjs)
     {
         crate::control::resolve::suspend(cx, f, regs, pc, kept)?;
-        let plain = kind & mixed::PLAIN != 0;
-        let source = kind & mixed::SOURCE != 0;
-        let hand = kind & mixed::HAND != 0;
-        let yard = hand && plain;
+        let (plain, source, hand, yard, pay_flag) = mixed_flags(kind);
         let spec = Spec {
             kind: kind & !(mixed::PLAIN | mixed::SOURCE | mixed::HAND),
             seat,
@@ -220,6 +236,9 @@ pub(super) fn resolve<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
                 ctl,
                 0,
             )?;
+            if let Some(pf) = pay_flag {
+                mixed::set_pay_flag(cx, frame, pf)?;
+            }
         } else {
             mixed::begin(cx, frame, seat, &filter, (source_obj, x), ctl)?;
         }

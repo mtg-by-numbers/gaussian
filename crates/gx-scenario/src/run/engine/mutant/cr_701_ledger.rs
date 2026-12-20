@@ -23,8 +23,6 @@ group! {
     /// A nonland card played from a hand enters the battlefield as a land
     /// would and uses the land play (CR 701.18b).
     PlayNonlandAsLand,
-    /// A converted permanent is a new object: its marked damage is gone (CR 701.28c).
-    ConvertNewObject,
     /// A villainous choice performs both options (CR 701.55a).
     VillainousBothOptions,
     /// Exchanging life totals: the higher total does not lose (CR 701.12c).
@@ -67,12 +65,13 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::CastWithoutStack, &["701.5b"], &["cast-takes-a-card-to-the-stack-and-pays"]),
     (M::TokenCreatedExiled, &["701.7"], &["a-treasure-token-sacrifices-for-mana"]),
     (M::PlayNonlandAsLand, &["701.18b"], &["play-a-card-as-a-land-or-a-spell"]),
-    (M::ConvertNewObject, &["701.28c"], &["convert-turns-the-same-object-over"]),
     (M::VillainousBothOptions, &["701.55a"], &["a-villainous-choice-is-faced-one-seat-at-a-time"]),
     (M::ExchangeLifeHigherKeeps, &["701.12c"], &["exchange-life-totals-meets-in-the-middle"]),
     (M::TopPositionGoesToBottom, &["701.24g"], &["a-found-card-put-on-top-after-the-shuffle-is-on-top"]),
     (M::SurveilIgnoresTopOrder, &["701.25a"], &["surveil-puts-the-chosen-cards-into-the-graveyard"]),
     (M::EachSeatFromSeatZero, &["701.38a"], &["a-vote-goes-round-in-turn-order"]),
+    (M::EachSeatFromSeatZero, &["701.55d"], &["a-villainous-choice-is-faced-in-apnap-order"]),
+    (M::EachSeatFromSeatZero, &["121.2c"], &["several-seats-draw-in-turn-order-from-the-active-seat"]),
     (M::ExertNeverClears, &["701.43a"], &["an-exerted-creature-does-not-untap-next-turn"]),
     (M::CloakHasNoWard, &["701.58a"], &["cloak-puts-the-top-card-face-down-with-ward"]),
     (M::HealRemovesOneMore, &["701.69a"], &["healing-some-damage-removes-only-that-much-marked-damage"]),
@@ -86,7 +85,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CastWithoutStack, "gx-core::control::cast"),
     (M::TokenCreatedExiled, "gx-state::event"),
     (M::PlayNonlandAsLand, "gx-core::legal"),
-    (M::ConvertNewObject, "gx-core::replace"),
     (M::VillainousBothOptions, "gx-core::control::choose"),
     (M::ExchangeLifeHigherKeeps, "event"),
     (M::TopPositionGoesToBottom, "gx-state::event"),
@@ -167,10 +165,6 @@ impl M {
                 {
                     x.lands_played = x.lands_played.saturating_add(1);
                 }
-            }
-            let flipped = (old.status ^ now.status) & status::TRANSFORMED != 0;
-            if self == M::ConvertNewObject && flipped && now.zone == bf && now.damage != 0 {
-                g.write_slot(i, |s| s.damage = 0);
             }
         }
         Ok(())

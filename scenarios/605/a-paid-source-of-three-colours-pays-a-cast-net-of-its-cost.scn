@@ -1,0 +1,50 @@
+# "{1}, sacrifice this: add {U}{B}{R}" is one mana ability of three words. A
+# player may activate it while paying a cost and pay its {1} with what another
+# source adds (CR 601.2g, 605.3a), so beside a colourless land it pays a
+# {U}{B}{R} spell: the land's {C} goes into its cost and its three units pay
+# the spell. It adds exactly those three colours (CR 106.1), and the land's
+# unit is spent on its cost, so neither {U}{U}{B} nor four generic is paid.
+scenario a-paid-source-of-three-colours-pays-a-cast-net-of-its-cost
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana
+def "Slate Basin" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Ember Shard" artifact activated {1} "ADD_MANA ctx.controller, k0; ADD_MANA ctx.controller, k1; ADD_MANA ctx.controller, k2; RET" adds {U} adds {B} adds {R} cost sacrifice this
+def "Storm Drake" creature 3/3 cost {U}{B}{R}
+def "Grey Drake" creature 3/3 cost {U}{U}{B}
+def "Stone Drake" creature 3/3 cost {4}
+
+[setup]
+card p1 battlefield "Slate Basin" as @basin
+card p1 battlefield "Ember Shard" as @shard
+card p1 hand "Storm Drake" as @storm
+card p1 hand "Grey Drake" as @grey
+card p1 hand "Stone Drake" as @stone
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @storm
+not-castable @grey
+not-castable @stone
+
+[actions]
+p1 cast @storm
+p1 activate @basin
+
+[expect]
+decision p1 choose
+offered activate @shard 0
+
+[actions]
+p1 activate @shard ability 0
+
+[expect]
+zone @storm stack
+zone @shard graveyard
+tapped @basin
+pool p1 0

@@ -205,7 +205,16 @@ impl super::Filter {
                     | super::atom::ATTACKED_THIS_TURN
                     | super::atom::DEALT_DAMAGE_THIS_TURN
                     | super::atom::ACTIVATED_THIS_TURN
+                    | super::atom::SADDLED
             )
         })
+    }
+
+    /// Whether an atom tests the graveyard arrival code (CR 400.7, 404.1):
+    /// shares [`needs::DEFENDER`](super::needs::DEFENDER); the engine records
+    /// the code only for a program that reads it (`Program::reads_arrivals`).
+    pub fn reads_arrived(&self) -> bool {
+        (self.atoms.iter().take(self.atoms_n.into()))
+            .any(|a| a.kind == super::atom::ARRIVED_THIS_TURN)
     }
 }

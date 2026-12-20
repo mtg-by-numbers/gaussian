@@ -11,10 +11,6 @@
 //! candidate against each and sums the pips of the ones that pass, ready
 //! for [`crate::cost::total`], which applies 118.7a to 118.7d.
 //!
-//! Cost: with no program modifier, `has_cost_mods` is one read and the
-//! walk is skipped. Otherwise one walk of the battlefield per listing, then
-//! one filter test per kept row per listed card.
-//!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_prog::costmod::flag;
@@ -167,10 +163,7 @@ impl Active {
         }
     }
 
-    /// The modifiers that change what `caster` pays (CR 601.2f): those of
-    /// battlefield permanents, not phased out (CR 702.26b), that have not
-    /// lost all abilities (CR 613.1f), whose controller (layer 2) is
-    /// `caster` for a "you" modifier or another seat for an "opponents" one.
+    /// The modifiers that change what `caster` pays (CR 601.2f).
     pub(super) fn collect<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         caster: u8,
@@ -180,6 +173,9 @@ impl Active {
         cx.pull(ViewId::Chars)?;
         let v = cx.d.view();
         let copies = chars::copies(v.ce_orders);
+        let mask = (!copies)
+            .then(|| prog.card_masks().map(|m| m.cost_mods))
+            .flatten();
         let r = cx.g.regions();
         let bf = zone::battlefield(r.n);
         let (first, mut typed) = (a.n, false);
@@ -205,7 +201,9 @@ impl Active {
                 let Some(s) = r.slots.get(usize::from(si)) else {
                     continue;
                 };
-                if s.status & status::PHASED_OUT != 0 {
+                if s.status & status::PHASED_OUT != 0
+                    || mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, s.card))
+                {
                     continue;
                 }
                 let Some((card, face)) = source_face(prog, (copies, &v), (s, si), in_command)
@@ -732,7 +730,7 @@ pub(super) fn pays_with<
     let total = crate::cost::total_any(&base, &[spell.additional], &inc, (&only, &red));
     let admit = super::super::admit::listing_spell(cx, (card, face), opt.face_down);
     let printed = opt.face_down.is_none() && has_casting;
-    let ok = memo.pays(&total, admit)
+    let ok = memo.pays_at(cx, seat, &total, admit)?
         || ((printed || grants != 0)
             && super::convoke::pays_slow_granted(
                 cx,

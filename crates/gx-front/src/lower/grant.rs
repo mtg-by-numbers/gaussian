@@ -38,6 +38,8 @@ fn unwrap_presentation(mut a: &Value) -> (&Value, bool) {
         let Some(next) = args(a).get("ability") else {
             break;
         };
+        // The ability word is judged here: it carries no rule (CR 207.2c).
+        let _ = args(a).get("label");
         a = next;
         wrapped = true;
     }
@@ -62,6 +64,7 @@ pub(super) fn expand(
     c: &Value,
     one: fn(&Value) -> Result<Change, Refusal>,
 ) -> Result<Vec<Change>, Refusal> {
+    let _no_self_name = (kind(c) == Some("GrantAbility")).then(super::meld::hold_no_name);
     if kind(c) == Some("GrantAbility")
         && let Some(abs) = super::anyof::abilities(args(c))
     {
@@ -127,7 +130,11 @@ fn self_rules(st: &Value) -> Option<&[Value]> {
 fn is_unlayered(c: &Change) -> bool {
     matches!(
         c,
-        Change::Rule(_) | Change::MaxBlockers(_) | Change::BlockedBy(_) | Change::CantBlock(_)
+        Change::Rule(_)
+            | Change::MaxBlockers(_)
+            | Change::MinBlockers(_)
+            | Change::BlockedBy(_)
+            | Change::CantBlock(_)
     )
 }
 
@@ -149,6 +156,9 @@ fn inner_rules(
 
 /// The change a `GrantAbility` node's payload `a` lowers to.
 pub(super) fn change(a: &Value) -> Result<Change, Refusal> {
+    // CR 201.4, 201.5: a name inside a granted ability is the card named, not the
+    // grantee referring to itself, so it stays a literal `Filter::Named`.
+    let _no_self_name = super::meld::hold_no_name();
     let (inner, wrapped) = unwrap_presentation(a);
     match kind(inner) {
         Some("Activated" | "Triggered") => {
@@ -229,7 +239,7 @@ fn granted_mechanic(inner: &Value) -> Result<Change, Refusal> {
 /// grantee as its source, as a granted activated ability is; granted phasing
 /// is a keyword bit. Any other such mechanic is refused by name: dethrone has
 /// no keyword bit, and split second is not yet read from a static whose scope
-/// is the stack.
+/// is the stack. Granted dredge and encore are their keyword abilities.
 fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal> {
     match (name, ab) {
         (
@@ -262,6 +272,11 @@ fn unit_or_activated(name: Option<&str>, ab: Ability) -> Result<Change, Refusal>
         // keyword ability; `gx-compile::mech::dredge::grant` compiles the
         // graveyard-land static and refuses any other scope or effect.
         (Some("Dredge"), ab @ Ability::Keyword(Keyword::Dredge(_))) => {
+            Ok(Change::GrantAbility(Box::new(ab)))
+        }
+        // CR 702.141a, 113.6b, 613.1f: a static granting encore lowers to the
+        // granted keyword ability, its cost the grantee's own (#6278).
+        (Some("Encore"), ab @ Ability::Keyword(Keyword::Encore(_) | Keyword::EncoreCost(_))) => {
             Ok(Change::GrantAbility(Box::new(ab)))
         }
         (n, _) => Err(format!("shape:granted {}", n.unwrap_or("?"))),

@@ -43,7 +43,9 @@ impl Active {
         if mods.iter().all(Option::is_none) {
             return Ok(hits);
         }
-        let ts = super::super::targets_of(cx.g, o, 8);
+        // Every entry of the run: an "X target" run word's picks pass eight (CR 601.2c).
+        let (ts, n) = super::super::targets_run(cx.g, o);
+        let ts = ts.get(..n).unwrap_or(&[]);
         for (k, &t) in ts.iter().enumerate() {
             if t == UNCHOSEN || t < SEAT_LIMIT || ts.iter().take(k).any(|&x| x == t) {
                 continue;

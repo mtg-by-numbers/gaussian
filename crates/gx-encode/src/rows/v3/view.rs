@@ -5,16 +5,16 @@ use gx_view::chars::kw;
 use gx_view::seat_view;
 
 use super::{
-    ATTACHMENTS3, EdgesV3, EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM, OptCtx,
-    OutV3, SEAT3_DIM, SEATS3, SeatSummary, check_edges_v3, check_out_v3, clamp7, on, pool_group_3,
-    write_object_ext, write_option_v3, write_seat_ext,
+    ATTACHMENTS3, EdgesV3, EncodedV3, GAME3_DIM, KeysV3, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM,
+    OptCtx, OutV3, SEAT3_DIM, SEATS3, SeatSummary, check_edges_v3, check_keys_v3, check_out_v3,
+    clamp7, on, pool_group_3, write_object_ext, write_option_v3, write_seat_ext,
 };
 use crate::encoder::EncodeError;
 use crate::facts::{CardFacts, FaceFacts};
 use crate::rows::{MAX_OBJECTS, OBJECT, ROWS_2, SEAT};
 use crate::view::{Act, Named, Options, Pending, Place, SeatFacts, SeatView};
 
-/// Stack-resident per-object metadata needed for option encoding.
+/// Stack-resident per-object metadata needed only when encoding options.
 struct LiveObjCache {
     card: [u16; MAX_OBJECTS as usize],
     known: [bool; MAX_OBJECTS as usize],
@@ -22,7 +22,6 @@ struct LiveObjCache {
     power: [i16; MAX_OBJECTS as usize],
     tough: [i16; MAX_OBJECTS as usize],
     dt: [bool; MAX_OBJECTS as usize],
-    attached: [u16; MAX_OBJECTS as usize],
 }
 
 impl LiveObjCache {
@@ -34,7 +33,6 @@ impl LiveObjCache {
             power: [0; MAX_OBJECTS as usize],
             tough: [0; MAX_OBJECTS as usize],
             dt: [false; MAX_OBJECTS as usize],
-            attached: [NO_OBJ; MAX_OBJECTS as usize],
         }
     }
 }
@@ -47,6 +45,8 @@ struct LiveCounts {
     obj_targeted: [u8; MAX_OBJECTS as usize],
     n_targets: usize,
     n_target_seats: usize,
+    has_attacks: bool,
+    has_blocks: bool,
 }
 
 impl LiveCounts {
@@ -63,6 +63,8 @@ impl LiveCounts {
             obj_targeted: [0; MAX_OBJECTS as usize],
             n_targets: 0,
             n_target_seats: 0,
+            has_attacks: false,
+            has_blocks: false,
         };
         if let Some(e) = edges.as_deref_mut() {
             e.obj_attached[..objs].fill(NO_OBJ);
@@ -95,6 +97,7 @@ impl LiveCounts {
                 && usize::from(a.attacker) < objs
             {
                 e.obj_attack_seat[usize::from(a.attacker)] = r;
+                self.has_attacks = true;
             }
         }
     }
@@ -114,6 +117,7 @@ impl LiveCounts {
                 let blk = usize::from(b.blocker);
                 if blk < objs && i < objs && e.obj_blocking[blk] == NO_OBJ {
                     e.obj_blocking[blk] = b.attacker;
+                    self.has_blocks = true;
                 }
             }
         }
@@ -206,28 +210,7 @@ pub fn expand_objs_cardlib_view(
     facts: Option<&CardFacts>,
     objs_buf: &mut [u8],
 ) {
-    let dim_in = OBJ3_DIM;
-    let dim_out = super::OBJ3_CARDLIB_DIM;
-    let mut cards = [0u16; MAX_OBJECTS as usize];
-    v.for_each_v3_slot(objs, |i, _place, s, known, _ch, _attached| {
-        if known && i < cards.len() {
-            cards[i] = s.card;
-        }
-    });
-    for i in (0..objs).rev() {
-        let src0 = i * dim_in;
-        let dst0 = i * dim_out;
-        objs_buf.copy_within(src0..src0 + dim_in, dst0);
-        let tail = &mut objs_buf[dst0 + dim_in..dst0 + dim_out];
-        let card = cards[i];
-        if card != 0
-            && let Some(vec) = facts.and_then(|f| f.card_vec(card))
-        {
-            tail.copy_from_slice(vec);
-        } else {
-            tail.fill(0);
-        }
-    }
+    super::cardlib::expand_objs_cardlib_view_fallback(v, objs, facts, None, objs_buf);
 }
 
 /// Writes each listed object's `rows/4` stable card key (`v.facts().key(card)`,
@@ -245,12 +228,6 @@ pub fn write_view_card_keys(v: &SeatView<'_>, objs: usize, keys: &mut [i32]) {
     });
 }
 
-fn copy_attached_edges(objs: usize, attached: &[u16], e: &mut EdgesV3<'_>) {
-    for (dst, &h) in e.obj_attached[..objs].iter_mut().zip(&attached[..objs]) {
-        *dst = if usize::from(h) < objs { h } else { NO_OBJ };
-    }
-}
-
 /// [`encode_view_v3_edges`] with `facts` alone: `None` encodes no card fact,
 /// whatever `v` and `p` carry, as a record encoded without them. Zero heap allocation.
 pub fn encode_view_v3_with_edges(
@@ -258,7 +235,21 @@ pub fn encode_view_v3_with_edges(
     p: Option<&Pending<'_>>,
     facts: Option<&CardFacts>,
     out: &mut OutV3<'_>,
+    edges: Option<&mut EdgesV3<'_>>,
+) -> Result<EncodedV3, EncodeError> {
+    encode_view_v3_with_edges_keys(v, p, facts, out, edges, None)
+}
+
+/// [`encode_view_v3_with_edges`], also populating caller-owned `rows/4` object
+/// and option key buffers in the same [`SeatView`] traversal when `keys` is
+/// `Some`. Zero heap allocation.
+pub fn encode_view_v3_with_edges_keys(
+    v: &SeatView<'_>,
+    p: Option<&Pending<'_>>,
+    facts: Option<&CardFacts>,
+    out: &mut OutV3<'_>,
     mut edges: Option<&mut EdgesV3<'_>>,
+    mut keys: Option<&mut KeysV3<'_>>,
 ) -> Result<EncodedV3, EncodeError> {
     let objs = v.object_count();
     if objs > usize::from(MAX_OBJECTS) {
@@ -279,30 +270,33 @@ pub fn encode_view_v3_with_edges(
     if let Some(e) = edges.as_deref() {
         check_edges_v3(objs, e)?;
     }
+    if let Some(k) = keys.as_deref() {
+        check_keys_v3(objs, n_opts, k)?;
+    }
 
     write_live_game(v, seats, objs, out.game);
 
-    let mut seat_f = [SeatFacts::default(); SEATS3];
-    let mut seat_ids = [NO_SEAT; SEATS3];
     let mut summary = SeatSummary::default();
-    for (r, sf) in seat_f.iter_mut().enumerate().take(seats) {
-        let f = v.seat_facts(r as u8);
-        *sf = f;
-        seat_ids[r] = r as u8;
-        summary.life[r] = f.life;
-        summary.left[r] = f.left;
-        summary.mana_pool[r] = f
-            .mana
-            .iter()
-            .fold(f.mana_other, |a, &b| a.saturating_add(b));
-    }
+    let (seat_f, seat_ids) = collect_live_seats(v, seats, &mut summary);
 
+    let has_edges = edges.is_some();
     let counts = LiveCounts::collect(v, seats, objs, edges.as_deref_mut());
-    let mut cache = LiveObjCache::new();
-    write_live_objects(v, objs, facts, &counts, &mut summary, &mut cache, out);
-    if let Some(e) = edges {
-        copy_attached_edges(objs, &cache.attached, e);
-    }
+    let mut cache = (n_opts > 0).then(LiveObjCache::new);
+    let key_facts = v.facts().or_else(|| p.and_then(|p| p.facts)).or(facts);
+    let sink = ObjSink {
+        cache: cache.as_mut(),
+        obj_attached: edges.map(|e| &mut e.obj_attached[..objs]),
+        obj_keys: keys.as_deref_mut().map(|k| &mut k.obj_keys[..objs]),
+    };
+    let any_attached = write_live_objects(
+        v,
+        objs,
+        (facts, key_facts),
+        &counts,
+        &mut summary,
+        sink,
+        out,
+    );
     summary.compute_ranks(seats);
 
     for (r, f) in seat_f.iter().enumerate().take(seats) {
@@ -311,8 +305,12 @@ pub fn encode_view_v3_with_edges(
         write_seat_ext(dst, r, f.commander_casts, &summary);
     }
 
-    if let (Some(p), Some(opts)) = (p, opts_iter) {
-        write_live_options(p, &opts, (seats, objs), (&cache, &summary), facts, out);
+    if let (Some(p), Some(opts), Some(cache)) = (p, opts_iter, cache.as_ref()) {
+        let ok = keys.and_then(|k| {
+            (!k.opt_keys.is_empty())
+                .then(|| (&mut k.opt_keys[..n_opts], &k.obj_keys[..objs], key_facts))
+        });
+        write_live_options(p, &opts, (seats, objs), (cache, &summary), facts, ok, out);
     }
 
     let posing_obj = p
@@ -328,7 +326,27 @@ pub fn encode_view_v3_with_edges(
         seat_ids,
         n_targets: counts.n_targets,
         n_target_seats: counts.n_target_seats,
+        has_obj_edges: has_edges && (any_attached || counts.has_blocks || counts.n_targets > 0),
+        has_attack_edges: has_edges && counts.has_attacks,
     })
+}
+
+fn collect_live_seats(
+    v: &SeatView<'_>,
+    seats: usize,
+    summary: &mut SeatSummary,
+) -> ([SeatFacts; SEATS3], [u8; SEATS3]) {
+    let (mut seat_f, mut seat_ids) = ([SeatFacts::default(); SEATS3], [NO_SEAT; SEATS3]);
+    for (r, sf) in seat_f.iter_mut().enumerate().take(seats) {
+        let f = v.seat_facts(r as u8);
+        (*sf, seat_ids[r]) = (f, r as u8);
+        (summary.life[r], summary.left[r]) = (f.life, f.left);
+        summary.mana_pool[r] = f
+            .mana
+            .iter()
+            .fold(f.mana_other, |a, &b| a.saturating_add(b));
+    }
+    (seat_f, seat_ids)
 }
 
 fn write_live_game(v: &SeatView<'_>, seats: usize, objs: usize, out: &mut [u8; GAME3_DIM]) {
@@ -342,15 +360,41 @@ fn write_live_game(v: &SeatView<'_>, seats: usize, objs: usize, out: &mut [u8; G
     out[7] = 0;
 }
 
+struct ObjSink<'a> {
+    cache: Option<&'a mut LiveObjCache>,
+    obj_attached: Option<&'a mut [u16]>,
+    obj_keys: Option<&'a mut [i32]>,
+}
+
+fn bump_attachments(v: &SeatView<'_>, objs: usize, att: Option<&[u16]>, objects: &mut [u8]) {
+    let mut bump = |h: u16| {
+        let hi = usize::from(h);
+        if hi < objs {
+            let a = &mut objects[hi * OBJ3_DIM + ATTACHMENTS3];
+            *a = a.saturating_add(32).min(127);
+        }
+    };
+    if let Some(a) = att {
+        a.iter().for_each(|&h| bump(h));
+    } else {
+        v.for_each_v3_slot(objs, |_, _, _, _, _, attached| {
+            if let Some(h) = attached {
+                bump(h);
+            }
+        });
+    }
+}
+
 fn write_live_objects(
     v: &SeatView<'_>,
     objs: usize,
-    facts: Option<&CardFacts>,
+    (facts, key_facts): (Option<&CardFacts>, Option<&CardFacts>),
     counts: &LiveCounts,
     summary: &mut SeatSummary,
-    cache: &mut LiveObjCache,
+    mut sink: ObjSink<'_>,
     out: &mut OutV3<'_>,
-) {
+) -> bool {
+    let kf = sink.obj_keys.as_ref().and(key_facts);
     let mut any_attached = false;
     v.for_each_v3_slot(objs, |i, place, s, known, ch, attached| {
         let card = if known {
@@ -366,12 +410,19 @@ fn write_live_objects(
         let colours = ch.map_or(0, |e| e.colours);
         let mana_value = ch.map_or(0, |e| e.mana_value);
 
-        cache.card[i] = card;
-        cache.known[i] = known;
-        cache.ctrl[i] = controller;
-        cache.dt[i] = keywords & kw::DEATHTOUCH != 0;
-        if let Some(h) = attached {
-            cache.attached[i] = h;
+        if let Some(keys) = sink.obj_keys.as_deref_mut() {
+            keys[i] = if known {
+                kf.map_or(0, |f| f.key(s.card))
+            } else {
+                0
+            };
+        }
+        if let Some(h) = attached
+            && usize::from(h) < objs
+        {
+            if let Some(att) = sink.obj_attached.as_deref_mut() {
+                att[i] = h;
+            }
             any_attached = true;
         }
         let ff = if known && card != 0 {
@@ -386,9 +437,10 @@ fn write_live_objects(
         } else {
             (0, 0)
         };
-        cache.power[i] = power;
-        cache.tough[i] = tough;
-
+        if let Some(c) = sink.cache.as_deref_mut() {
+            (c.card[i], c.known[i], c.ctrl[i]) = (card, known, controller);
+            (c.dt[i], c.power[i], c.tough[i]) = (keywords & kw::DEATHTOUCH != 0, power, tough);
+        }
         if on_bf {
             summary.note_bf_object(
                 usize::from(controller),
@@ -399,7 +451,6 @@ fn write_live_objects(
                 ff,
             );
         }
-
         let o = &mut out.objects[i * OBJ3_DIM..(i + 1) * OBJ3_DIM];
         write_live_slot_v3(
             v,
@@ -421,14 +472,21 @@ fn write_live_objects(
     });
 
     if any_attached {
-        for &h in &cache.attached[..objs] {
-            let hi = usize::from(h);
-            if hi < objs {
-                let a = &mut out.objects[hi * OBJ3_DIM + ATTACHMENTS3];
-                *a = a.saturating_add(32).min(127);
-            }
-        }
+        bump_attachments(v, objs, sink.obj_attached.as_deref(), out.objects);
     }
+    any_attached
+}
+
+type OptKeysOut<'a> = (&'a mut [(i32, [u8; 4])], &'a [i32], Option<&'a CardFacts>);
+
+#[inline(always)]
+fn opt_key_of(a: &Act, obj_keys: &[i32], opt_facts: Option<&CardFacts>) -> (i32, [u8; 4]) {
+    let key = match a.subject {
+        Named::Object(i) => obj_keys.get(usize::from(i)).copied().unwrap_or(0),
+        Named::Card { card, .. } => opt_facts.map_or(0, |f| f.key(card)),
+        _ => 0,
+    };
+    (key, [a.class, a.ability, a.face, a.mode])
 }
 
 fn write_live_options(
@@ -437,6 +495,7 @@ fn write_live_options(
     counts: (usize, usize),
     state: (&LiveObjCache, &SeatSummary),
     facts: Option<&CardFacts>,
+    mut opt_keys: Option<OptKeysOut<'_>>,
     out: &mut OutV3<'_>,
 ) {
     let (seats, objs) = counts;
@@ -466,6 +525,9 @@ fn write_live_options(
             att.map_or(NO_OBJ, |x| x as u16),
         ];
         out.opt_seats[j] = [named_seat, viewer_row];
+        if let Some((ok, obj_keys, opt_facts)) = opt_keys.as_mut() {
+            ok[j] = opt_key_of(&a, obj_keys, *opt_facts);
+        }
 
         let ff = subj.and_then(|si| {
             if cache.known[si] && cache.card[si] != 0 {

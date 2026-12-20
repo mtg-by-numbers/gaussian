@@ -31,24 +31,29 @@ const EDGES: &[Edge] = &[
     Edge {
         scenario: "scenarios/702/a-real-reach-creature-blocks-a-flier.scn",
         mutant: "ReachNeedsFlyingToBlockFlier",
-        dies_on: "offered block @spider @kite",
+        // An engine point: with its one legal block gone, the defender is
+        // asked no blockers decision at all.
+        dies_on: "decision p2 blockers blockers",
         whole: &[],
     },
     Edge {
         scenario: "scenarios/702/a-real-intimidate-creature-is-blocked-by-an-artifact-creature.scn",
         mutant: "IntimidateBlockedByColourOnly",
-        dies_on: "offered block @golem @a",
+        // As above: the golem's block was the only legal one.
+        dies_on: "decision p2 blockers blockers",
         whole: &[],
     },
     Edge {
         scenario: "scenarios/702/a-real-fear-creature-is-blocked-by-a-black-creature.scn",
-        mutant: "FearBlockedByArtifactsOnly",
-        dies_on: "offered block @imp @a",
+        // An engine point: with the black blocker's one legal block gone,
+        // the defender is asked no blockers decision at all.
+        mutant: "FearArtifactOnly",
+        dies_on: "decision p2 blockers blockers",
         whole: &[],
     },
     Edge {
         scenario: "scenarios/702/a-real-horsemanship-creature-may-block-a-creature-without-it.scn",
-        mutant: "RiderBlocksOnlyRiders",
+        mutant: "HorsemanshipBlocksOnlyRiders",
         dies_on: "offered block @guard @runner",
         whole: &[],
     },

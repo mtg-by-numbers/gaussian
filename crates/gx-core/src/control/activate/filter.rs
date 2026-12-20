@@ -17,7 +17,8 @@
 //! 3. Else the lowest-slot plain mechanical source whose mana, floated, makes
 //!    that true for some filter within [`DEPTH`] floats: the filter's payers
 //!    are floated before the filter, never after it, so the activation's own
-//!    payment spends exactly them.
+//!    payment spends exactly them. A source whose mana the payment does not
+//!    admit is one only for a filter whose cost admits it (CR 106.6, 605.1a).
 //!
 //! A source with one ability for each colour is a filter for each, and the rule
 //! meets the colour the total lacks last. So a filter whose first try fails is asked
@@ -65,6 +66,10 @@ struct Probe<'a> {
     bar: &'a Bar,
     plains: [At; CANDS],
     n_plains: usize,
+    /// Plain sources whose mana the payment does not admit: each may pay a
+    /// filter's cost (CR 106.6, 605.1a), past [`CANDS`] left out.
+    costs: [At; CANDS],
+    n_costs: usize,
     /// No mana ability the walk met shares a resource with another source
     /// ([`independent`]).
     apart: bool,
@@ -116,6 +121,8 @@ pub(crate) fn try_first_filter_with<
         bar: &bar,
         plains: [(0, 0); CANDS],
         n_plains: 0,
+        costs: [(0, 0); CANDS],
+        n_costs: 0,
         apart: !super::potential::manatrig::in_play(cx)?,
     };
     let mut filters = [(0u16, 0u8, 0u8); CANDS];
@@ -207,6 +214,12 @@ fn record_cand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             return Ok(false);
         };
         (*x, p.n_plains) = ((slot, i), p.n_plains + 1);
+    } else if !pure
+        && pure_ops_admit(ab, u128::MAX) != 0
+        && plain(cx, p.seat, slot, ab)?
+        && let Some(x) = p.costs.get_mut(p.n_costs)
+    {
+        (*x, p.n_costs) = ((slot, i), p.n_costs + 1);
     }
     Ok(true)
 }
@@ -270,11 +283,12 @@ fn plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 
 /// Cost parts that concern the source alone: its sacrifice, its own limit of
 /// uses, and a condition on the board that no float changes.
-const OWN: [u8; 4] = [
+const OWN: [u8; 5] = [
     leg::SACRIFICE_SELF,
     leg::ONCE_PER_TURN,
     spell_legs::ONCE_EVER,
     leg::REQUIRES_CONTROL,
+    spell_legs::REQUIRES_OPPONENT,
 ];
 
 /// Whether what `ab` adds leaves what every other source adds as it is: it has
@@ -393,14 +407,19 @@ fn reach<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if n >= DEPTH || kept.no == Some(true) {
         return Ok(None);
     }
-    for k in 0..p.n_plains {
-        let Some(&x) = p.plains.get(k) else { break };
+    let plains = p.plains.iter().take(p.n_plains).map(|&x| (x, true));
+    let costs = p.costs.iter().take(p.n_costs).map(|&x| (x, false));
+    for (x, admitted) in plains.chain(costs) {
         if floated.iter().take(n).any(|&(s, _)| s == x.0) || x.0 == slot {
             continue;
         }
         let Some(xab) = ability_of(cx.g, &*cx.d, prog, x.0, x.1) else {
             continue;
         };
+        // Mana the payment does not admit is floated only into this cost.
+        if !admitted && pure_ops_admit(&xab, state.1) == 0 {
+            continue;
+        }
         let mut next = pool;
         let src = (chosen_ty(cx, x.0), mana::slot_is_snow(&*cx.d, x.0));
         merge_all(cx, &mut next, &xab, p.seat, Some(x.0), src);
@@ -490,7 +509,9 @@ impl After {
 /// no way does (CR 601.2g, 605.3a): what [`mana::plan`] takes when that
 /// works, else, for a cost of one or two generic units over unrestricted
 /// mana, the first way (cells in order, the coloured part as planned) that
-/// does, so the units spent are the ones the total needs least.
+/// does, so the units spent are the ones the total needs least; for a larger
+/// generic cost that leaves one or two units, the first way to choose the
+/// units it leaves ([`keep_way`]).
 fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     p: &Probe<'_>,
@@ -507,7 +528,7 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return Ok(Some(base));
     }
     let g = usize::from(ab.cost.get(GENERIC).copied().unwrap_or(0));
-    if !(1..=DEPTH).contains(&g)
+    if g == 0
         || ab.cost.get(SNOW).copied().unwrap_or(0) != 0
         || pool
             .iter()
@@ -524,6 +545,9 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let have = pool.get(i).map_or(0, |&c| unit::count(c));
         have.saturating_sub(t.get(i).copied().unwrap_or(0))
     };
+    if g > DEPTH {
+        return Ok(keep_way(&|t| after.pays(p, pool, t), fixed, &left, g));
+    }
     for i in 0..unit::CELLS {
         let mut one = fixed;
         let Some(x) = one.get_mut(i).filter(|_| left(i, &fixed) > 0) else {
@@ -548,6 +572,46 @@ fn way<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(None)
+}
+
+/// [`way`] for a generic cost of `g` units past [`DEPTH`]: every unit the
+/// coloured part `fixed` leaves goes to it but one or two, tried in cell
+/// order (CR 601.2g, 605.3a: the units kept are the ones the total needs);
+/// `None` when more are left over or no choice `pays`.
+fn keep_way(
+    pays: &dyn Fn(&[u16; unit::CELLS]) -> bool,
+    fixed: [u16; unit::CELLS],
+    left: &dyn Fn(usize, &[u16; unit::CELLS]) -> u16,
+    g: usize,
+) -> Option<[u16; unit::CELLS]> {
+    if gx_state::mutant::on("filter-pool-spends-planned") {
+        return None;
+    }
+    let mut all = fixed;
+    for (i, t) in all.iter_mut().enumerate() {
+        *t += left(i, &fixed);
+    }
+    let spare = |i: usize, t: &[u16; unit::CELLS]| t.get(i) > fixed.get(i);
+    let free = (0..unit::CELLS)
+        .map(|i| usize::from(left(i, &fixed)))
+        .sum::<usize>();
+    match free.checked_sub(g)? {
+        1 => (0..unit::CELLS).filter(|&i| spare(i, &all)).find_map(|i| {
+            let mut one = all;
+            *one.get_mut(i)? -= 1;
+            pays(&one).then_some(one)
+        }),
+        2 => (0..unit::CELLS).filter(|&i| spare(i, &all)).find_map(|i| {
+            let mut one = all;
+            *one.get_mut(i)? -= 1;
+            (i..unit::CELLS).filter(|&j| spare(j, &one)).find_map(|j| {
+                let mut two = one;
+                *two.get_mut(j)? -= 1;
+                pays(&two).then_some(two)
+            })
+        }),
+        _ => None,
+    }
 }
 
 /// The units mana ability `ab`'s cost takes from the pool when it is paid
@@ -581,6 +645,8 @@ pub(super) fn spare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         bar: &bar,
         plains: [(0, 0); CANDS],
         n_plains: 0,
+        costs: [(0, 0); CANDS],
+        n_costs: 0,
         apart: false,
     };
     let cap = if coupled::shaped(ab) {

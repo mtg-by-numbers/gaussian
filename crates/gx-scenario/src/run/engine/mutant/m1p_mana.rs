@@ -83,6 +83,23 @@ group! {
     /// Coupled potential counts only the first of two whole bundles that are
     /// not every way to choose (wrong, CR 106.1, 605.1a, 601.2g).
     CoupledBundlePairFirstOnly,
+    /// Coupled potential skips a source whose one ability adds more types at
+    /// once than an entry has words (wrong, CR 106.1, 605.1a, 601.2g).
+    CoupledBundleOfManySkipped,
+    /// A source a leg sacrificed still adds its own bundle by sacrificing
+    /// itself (wrong, CR 118.3, 605.3a, 601.2g).
+    CoupledSackedSourceAdds,
+    /// A leg that sacrifices one of several permanents takes a source that
+    /// sacrifices itself for mana though another would do (wrong, CR 118.3,
+    /// 601.2g, 605.3a).
+    SacLegTakesCoupledSource,
+    /// A source a repeated leg sacrificed is left out, not traded for one of
+    /// that leg's activations (wrong, CR 118.3, 601.2g, 605.3a).
+    SackedCoupledSourceSkipped,
+    /// A mana ability's generic cost of more than two units paid from the pool
+    /// inside a payment spends what the plan takes, not what the total spares
+    /// (wrong, CR 601.2g, 605.3a).
+    FilterPoolSpendsPlanned,
     /// Coupled potential counts only the first half of a source whose cost is
     /// a hybrid symbol (wrong, CR 107.4e, 601.2g, 605.1a).
     CoupledHybridFirstHalfOnly,
@@ -130,6 +147,46 @@ group! {
     /// A permanent tapped for another source's cost still pays its own mana
     /// (wrong, CR 118.10, 605.1a, 601.2g).
     TapCostSourceKeepsMana,
+    /// A creature counted for its own "{T}, sacrifice this" mana is also the
+    /// creature another source taps for its cost (wrong, CR 601.2h, 118.10).
+    /// Engine point `tap-sac-source-also-helps` in
+    /// `gx-core::control::activate::potential::legs`.
+    TapSacSourceAlsoHelps,
+    /// A land's cost-free `{T}` mana still counts beside its other `{T}`
+    /// ability that taps a creature counted for its own mana (wrong, CR
+    /// 605.3a, 601.2h, 118.10). Engine point `tap-pair-keeps-plain-unit` in
+    /// `gx-core::control::activate::potential::legs`.
+    TapPairKeepsPlainUnit,
+    /// A source counted with two or more units of one type is never the
+    /// creature another source's cost taps, so a cast only that pairing pays
+    /// is not listed (wrong, CR 601.2g, 601.2h, 118.10). Engine point
+    /// `multi-unit-helper-unpaired` in
+    /// `gx-core::control::activate::potential::legs`.
+    MultiUnitHelperUnpaired,
+    /// A source with two or more cost-free `{T}` mana abilities beside one
+    /// whose cost taps another creature keeps its counted unit when that
+    /// creature is paired, so its one `{T}` pays twice and a cast it cannot
+    /// pay is listed (wrong, CR 605.3a, 601.2h, 118.10). Engine point
+    /// `many-plain-taps-unpaired` in
+    /// `gx-core::control::activate::potential::legs`.
+    ManyPlainTapsUnpaired,
+    /// A mana ability whose cost has mana and also discards a card or
+    /// sacrifices another permanent is never counted, so a cast only its mana
+    /// pays is not listed (wrong, CR 605.3a, 601.2g, 118.3). Engine point
+    /// `coupled-pool-legs-ignored` in
+    /// `gx-core::control::activate::potential::coupled`.
+    CoupledPoolLegsIgnored,
+    /// The tap-pay unit a creature's mana ability with a mana cost gives up is
+    /// counted with its word's mask as its number of units, so a convoke cast
+    /// that ability's mana pays is not listed (wrong, CR 702.51a, 605.3a).
+    /// Engine point `coupled-forfeit-mask-counted` in `gx-core::mana::coupled`.
+    CoupledForfeitMaskCounted,
+    /// A mana ability with a mana cost that sacrifices a creature still counts
+    /// beside convoke, so the creature it sacrifices also convokes and a cast
+    /// the seat cannot pay is listed (wrong, CR 601.2g, 601.2h, 702.51a).
+    /// Engine point `coupled-takers-beside-tap-pay` in
+    /// `gx-core::control::activate::potential::coupled`.
+    CoupledTakersBesideTapPay,
     /// Mana restricted to abilities of sources in any zone is read as the
     /// battlefield's, so it pays no cycling ability from a hand (wrong, CR
     /// 106.6, 109.2c, 602.2b, 702.29a). Engine point `mana-any-zone-ignored`
@@ -139,6 +196,27 @@ group! {
     /// source (wrong, CR 605.1a, 601.2g, 118.3). Engine point
     /// `move-self-mana-potential-ignored` in `gx-core::control::activate::potential::legs`.
     MoveSelfManaPotentialIgnored,
+    /// Potential counts a mana ability that costs only life, with no `{T}`,
+    /// once whatever the life left (wrong, CR 119.4, 602.2b, 605.3a). Engine
+    /// point `life-mana-counts-once` in `gx-core::control::activate::potential::legs`.
+    LifeManaCountsOnce,
+    /// A source with a `{T}` mana ability and a "sacrifice this" one without
+    /// `{T}` counts one of them, so a cast it pays by tapping and then
+    /// sacrificing it is not listed (wrong, CR 605.3a, 602.2, 701.21a).
+    /// Engine point `tap-then-sac-counted-once` in
+    /// `gx-core::control::activate::potential::slot`.
+    TapThenSacCountedOnce,
+    /// A walk for one payment spends the life of a life-cost mana ability
+    /// whose mana cannot pay it, so a cast paid by another life ability is not
+    /// listed (wrong, CR 119.4, 601.2g). Engine point
+    /// `life-spent-on-mana-that-cannot-pay` in
+    /// `gx-core::control::activate::potential::slot`.
+    LifeSpentOnManaThatCannotPay,
+    /// A mana ability whose cost exiles a card from the graveyard counts the
+    /// card being cast from there, so a cast nothing can pay is listed (wrong,
+    /// CR 601.2a, 601.2h). Engine point `yard-cast-card-pays-mana` in
+    /// `gx-core::control::cast::list_help`.
+    YardCastCardPaysMana,
 }
 
 /// The `gx_state::mutant::on` name each engine point turns on.
@@ -181,6 +259,14 @@ pub const POINTS: &[(M, &str)] = &[
         "coupled-bundle-pair-first-only",
     ),
     (
+        M::CoupledBundleOfManySkipped,
+        "coupled-bundle-of-many-skipped",
+    ),
+    (M::CoupledSackedSourceAdds, "coupled-sacked-source-adds"),
+    (M::SacLegTakesCoupledSource, "sac-leg-takes-coupled-source"),
+    (M::SackedCoupledSourceSkipped, "sacked-coupled-source-skipped"),
+    (M::FilterPoolSpendsPlanned, "filter-pool-spends-planned"),
+    (
         M::CoupledHybridFirstHalfOnly,
         "coupled-hybrid-first-half-only",
     ),
@@ -221,11 +307,25 @@ pub const POINTS: &[(M, &str)] = &[
         "counter-mana-potential-ignored",
     ),
     (M::TapCostSourceKeepsMana, "tap-cost-source-keeps-mana"),
+    (M::TapSacSourceAlsoHelps, "tap-sac-source-also-helps"),
+    (M::TapPairKeepsPlainUnit, "tap-pair-keeps-plain-unit"),
+    (M::MultiUnitHelperUnpaired, "multi-unit-helper-unpaired"),
+    (M::ManyPlainTapsUnpaired, "many-plain-taps-unpaired"),
+    (M::CoupledPoolLegsIgnored, "coupled-pool-legs-ignored"),
+    (M::CoupledForfeitMaskCounted, "coupled-forfeit-mask-counted"),
+    (M::CoupledTakersBesideTapPay, "coupled-takers-beside-tap-pay"),
     (M::AnyZoneFlagIgnored, "mana-any-zone-ignored"),
     (
         M::MoveSelfManaPotentialIgnored,
         "move-self-mana-potential-ignored",
     ),
+    (M::LifeManaCountsOnce, "life-mana-counts-once"),
+    (M::TapThenSacCountedOnce, "tap-then-sac-counted-once"),
+    (
+        M::LifeSpentOnManaThatCannotPay,
+        "life-spent-on-mana-that-cannot-pay",
+    ),
+    (M::YardCastCardPaysMana, "yard-cast-card-pays-mana"),
 ];
 
 /// This group's wrong engines, each with the CR ids whose scenarios must
@@ -290,7 +390,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ColouredManaPaysAnySpell,
         &["106.6"],
-        &["a-real-red-mana-pays-only-a-creature-spell"],
+        &[
+            "a-real-red-mana-pays-only-a-creature-spell",
+            "a-real-land-adds-two-different-colours-only-for-a-planeswalker-spell",
+        ],
     ),
     (
         M::RiderIgnored,
@@ -326,7 +429,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::CoupledFilterTapOnly,
         &["605.3a", "601.2g"],
-        &["paid-and-repeatable-mana-filters-pay-a-cast"],
+        &[
+            "paid-and-repeatable-mana-filters-pay-a-cast",
+            "a-paid-source-of-three-colours-pays-a-cast-net-of-its-cost",
+        ],
     ),
     (
         M::CoupledFilterFirstColourOnly,
@@ -347,6 +453,34 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::CoupledBundlePairFirstOnly,
         &["605.3a", "601.2g"],
         &["a-paid-source-of-two-irregular-bundles-pays-a-cast-with-either"],
+    ),
+    (
+        M::CoupledBundleOfManySkipped,
+        &["605.3a", "601.2g"],
+        &["a-paid-source-of-three-colours-pays-a-cast-with-any-of-them"],
+    ),
+    (
+        M::CoupledSackedSourceAdds,
+        &["605.3a", "118.3"],
+        &[
+            "a-source-sacrificed-for-mana-cannot-also-sacrifice-itself",
+            "a-source-sacrificed-for-mana-cannot-also-sacrifice-itself-for-two",
+        ],
+    ),
+    (
+        M::SacLegTakesCoupledSource,
+        &["605.3a", "118.3"],
+        &["a-leg-spares-a-source-that-sacrifices-itself-for-mana"],
+    ),
+    (
+        M::SackedCoupledSourceSkipped,
+        &["605.3a", "118.3"],
+        &["a-source-a-repeated-cost-may-sacrifice-still-makes-its-own-mana"],
+    ),
+    (
+        M::FilterPoolSpendsPlanned,
+        &["605.3a", "601.2g"],
+        &["a-paid-source-spares-the-units-the-cast-still-needs"],
     ),
     (
         M::CoupledHybridFirstHalfOnly,
@@ -425,9 +559,64 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-real-artifact-exiling-itself-for-mana-pays-a-cast"],
     ),
     (
+        M::LifeManaCountsOnce,
+        &["605.3a", "119.4"],
+        &["a-life-only-mana-ability-pays-once-for-each-payment-the-life-covers"],
+    ),
+    (
         M::TapCostSourceKeepsMana,
         &["118.10"],
         &["a-source-that-taps-another-permanent-needs-one"],
+    ),
+    (
+        M::TapSacSourceAlsoHelps,
+        &["601.2h", "118.10"],
+        &["a-tap-and-sacrifice-source-is-not-also-a-tap-helper"],
+    ),
+    (
+        M::TapPairKeepsPlainUnit,
+        &["605.3a", "601.2h", "118.10"],
+        &["a-land-that-taps-a-creature-for-mana-gives-up-its-plain-mana"],
+    ),
+    (
+        M::MultiUnitHelperUnpaired,
+        &["601.2h", "118.10"],
+        &["a-two-mana-tap-and-sacrifice-creature-can-be-the-creature-another-source-taps"],
+    ),
+    (
+        M::ManyPlainTapsUnpaired,
+        &["605.3a", "601.2h", "118.10"],
+        &["a-land-of-two-plain-mana-abilities-that-taps-a-creature-gives-up-its-plain-mana"],
+    ),
+    (
+        M::CoupledPoolLegsIgnored,
+        &["605.3a", "601.2g", "118.3"],
+        &["a-paid-filter-that-discards-or-sacrifices-pays-a-cast"],
+    ),
+    (
+        M::CoupledForfeitMaskCounted,
+        &["702.51a", "605.3a"],
+        &["a-creature-that-convokes-or-pays-for-its-filter-pays-a-convoke-cast"],
+    ),
+    (
+        M::CoupledTakersBesideTapPay,
+        &["702.51a", "601.2h"],
+        &["a-creature-a-paid-filter-sacrifices-does-not-also-convoke"],
+    ),
+    (
+        M::TapThenSacCountedOnce,
+        &["605.3a", "701.21a"],
+        &["a-source-tapped-for-mana-can-then-be-sacrificed-for-more"],
+    ),
+    (
+        M::LifeSpentOnManaThatCannotPay,
+        &["119.4", "601.2g"],
+        &["life-is-not-spent-on-mana-the-cast-cannot-take"],
+    ),
+    (
+        M::YardCastCardPaysMana,
+        &["601.2h"],
+        &["a-card-cast-from-the-graveyard-does-not-pay-its-own-mana"],
     ),
 ];
 
@@ -485,6 +674,23 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::activate::potential::coupled",
     ),
     (
+        M::CoupledBundleOfManySkipped,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (
+        M::CoupledSackedSourceAdds,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (
+        M::SacLegTakesCoupledSource,
+        "gx-core::control::activate::potential::legs",
+    ),
+    (
+        M::SackedCoupledSourceSkipped,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (M::FilterPoolSpendsPlanned, "gx-core::control::activate::filter"),
+    (
         M::CoupledHybridFirstHalfOnly,
         "gx-core::control::activate::potential::coupled",
     ),
@@ -534,6 +740,44 @@ pub const HOMES: &[(M, &str)] = &[
         M::TapCostSourceKeepsMana,
         "gx-core::control::activate::potential::legs",
     ),
+    (
+        M::TapSacSourceAlsoHelps,
+        "gx-core::control::activate::potential::legs",
+    ),
+    (
+        M::LifeManaCountsOnce,
+        "gx-core::control::activate::potential::legs",
+    ),
+    (
+        M::TapPairKeepsPlainUnit,
+        "gx-core::control::activate::potential::legs",
+    ),
+    (
+        M::MultiUnitHelperUnpaired,
+        "gx-core::control::activate::potential::legs",
+    ),
+    (
+        M::ManyPlainTapsUnpaired,
+        "gx-core::control::activate::potential::legs",
+    ),
+    (
+        M::CoupledPoolLegsIgnored,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (M::CoupledForfeitMaskCounted, "gx-core::mana::coupled"),
+    (
+        M::CoupledTakersBesideTapPay,
+        "gx-core::control::activate::potential::coupled",
+    ),
+    (
+        M::TapThenSacCountedOnce,
+        "gx-core::control::activate::potential::slot",
+    ),
+    (
+        M::LifeSpentOnManaThatCannotPay,
+        "gx-core::control::activate::potential::slot",
+    ),
+    (M::YardCastCardPaysMana, "gx-core::control::cast::list_help"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -561,6 +805,11 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::CoupledCostSkipsAbilityMana
         | M::CoupledBundlesFirstOnly
         | M::CoupledBundlePairFirstOnly
+        | M::CoupledBundleOfManySkipped
+        | M::CoupledSackedSourceAdds
+        | M::SacLegTakesCoupledSource
+        | M::SackedCoupledSourceSkipped
+        | M::FilterPoolSpendsPlanned
         | M::CoupledHybridFirstHalfOnly
         | M::FirstAbilityNamesTheRestriction
         | M::CoupledCostSourceMaskIgnored
@@ -572,8 +821,19 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         | M::PotentialEachAltsUnread
         | M::CounterManaPotentialIgnored
         | M::TapCostSourceKeepsMana
+        | M::TapSacSourceAlsoHelps
+        | M::TapPairKeepsPlainUnit
+        | M::MultiUnitHelperUnpaired
+        | M::ManyPlainTapsUnpaired
+        | M::CoupledPoolLegsIgnored
+        | M::CoupledForfeitMaskCounted
+        | M::CoupledTakersBesideTapPay
         | M::AnyZoneFlagIgnored
-        | M::MoveSelfManaPotentialIgnored => None,
+        | M::MoveSelfManaPotentialIgnored
+        | M::LifeManaCountsOnce
+        | M::TapThenSacCountedOnce
+        | M::LifeSpentOnManaThatCannotPay
+        | M::YardCastCardPaysMana => None,
     }
 }
 

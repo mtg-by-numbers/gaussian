@@ -114,7 +114,13 @@ where
             Op::RemoveKeywords if step.arg & kw::TOXIC != 0 => sum = 0,
             Op::AddKeywords if step.arg & kw::TOXIC != 0 => {
                 let add = u16::from(((step.arg >> chars::TOXIC_ARG) & 0xFF) as u8);
-                sum = (sum + add).min(255);
+                // Engine point (CR 702.164b): wrong, a granted toxic replaces
+                // the total instead of adding to it.
+                sum = if gx_state::mutant::on("granted-toxic-replaces-total") {
+                    add
+                } else {
+                    (sum + add).min(255)
+                };
             }
             _ => {}
         }

@@ -16,6 +16,14 @@ use gx_ir::tokens::TokenFace;
 /// name, which is also its one artifact subtype.
 pub const NAMED_ARTIFACT_TOKENS: [&str; 1] = ["Heartwood"];
 
+/// The face of the token list item `t` whose recipe is `Defined` `d`, completed
+/// from its `words`: what a lane that makes the token itself lowers.
+pub fn face(t: &Value, d: &Value) -> Result<TokenFace, super::Refusal> {
+    let mut face = super::tokens::face(d)?;
+    complete(&mut face, t.get("words").unwrap_or(&Value::Null));
+    Ok(face)
+}
+
 /// Complete `face` when the recipe's `words` are `Rules` and it is one of
 /// [`NAMED_ARTIFACT_TOKENS`] with no subtype.
 pub fn complete(face: &mut TokenFace, words: &Value) {

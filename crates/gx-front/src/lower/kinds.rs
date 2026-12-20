@@ -71,6 +71,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectEvent::BecomesMonstrous",
     // "Whenever a creature connives" (CR 701.50f), `TriggerEvent::Connives`.
     "ObjectEvent::Connives",
+    // "Whenever a creature you control explores" (CR 701.44b), `TriggerEvent::Explores`.
+    "ObjectEvent::Explores",
     // "Whenever a creature fights" (CR 701.14a), `TriggerEvent::Fights`.
     "ObjectEvent::Fights",
     // "Whenever this Vehicle becomes crewed" (CR 702.122e), `TriggerEvent::Crewed`.
@@ -112,6 +114,10 @@ pub const LOWERED: &[&str] = &[
     "PlayerEvent::Expends",
     // "Whenever you face a dilemma" (CR 700.17), `TriggerEvent::FacesDilemma`.
     "PlayerEvent::FacesDilemma",
+    // "Whenever you scry" and "whenever you surveil" (CR 701.22d, 701.25d),
+    // `TriggerEvent::Scries` and `TriggerEvent::Surveils`.
+    "PlayerEvent::Scries",
+    "PlayerEvent::Surveils",
     // "Whenever you get {E}" (CR 107.14), `TriggerEvent::GetsEnergy`.
     "PlayerEvent::GetsEnergy",
     "PlayerEvent::Draws",
@@ -165,6 +171,8 @@ pub const LOWERED: &[&str] = &[
     "CostPart::Energy",
     "CostPart::Exert",
     "CostPart::TapHost",
+    // The source's own mana cost (CR 118.6); another object's refuses by kind.
+    "CostPart::ManaCostOf",
     // A tap of other permanents (CR 602.2b) and crew's total-power tap
     // (CR 702.122a); the constraint is crew's own.
     "CostPart::Constrained",
@@ -266,6 +274,8 @@ pub const LOWERED: &[&str] = &[
     "ObjectFilter::Token",
     "ObjectFilter::Tapped",
     "ObjectFilter::DamagedBy",
+    // CR 400.7, 404.1: put into a graveyard this turn, `lower::filter`.
+    "ObjectFilter::ArrivedThisTurn",
     // CR 700.9, `Filter::Modified`.
     "ObjectFilter::Modified",
     "ObjectFilter::Attacking",

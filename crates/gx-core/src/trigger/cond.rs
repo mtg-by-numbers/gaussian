@@ -56,7 +56,23 @@ pub(crate) fn attacked_this_turn<G: EmitStore + ?Sized>(g: &mut G, s: u8) -> boo
         let n = header.len().saturating_sub(at);
         return (0..n).any(|k| header.get(at + k).is_some_and(|&m| m != 0));
     }
+    // Engine point (CR 508.1): wrong, it holds when `s` was attacked.
+    if gx_state::mutant::on("attacked-this-turn-reads-defender") {
+        let n = header.len().saturating_sub(at);
+        return (0..n).any(|k| header.get(at + k).is_some_and(|&m| m >> s & 1 != 0));
+    }
     header.get(at + usize::from(s)).is_some_and(|&m| m != 0)
+}
+
+/// Engine point (CR 508.1m): wrong, a condition tested as attackers are
+/// declared counts the attacking creatures only, so a slot of status `st` that is
+/// not attacking is skipped while the plan's `cursor` is the declare attackers
+/// step.
+#[inline(always)]
+fn wrong_non_attacker(cursor: u8, st: u16) -> bool {
+    gx_state::mutant::on("attack-cond-counts-attackers-only")
+        && cursor == crate::control::step::id::ATTACKERS
+        && st & status::ATTACKING == 0
 }
 
 /// Whether `n cmp value` holds (a `gx_prog::filter::cmp` code).
@@ -254,28 +270,6 @@ fn subject_count<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, id: u8) -> i32 {
     i32::try_from(n).unwrap_or(i32::MAX)
 }
 
-/// Whether the source is the Ring-bearer: a live battlefield permanent with
-/// the designation (CR 701.54e).
-fn ring_bearer<G: EmitStore + ?Sized>(
-    g: &mut G,
-    v: &gx_view::derive::View<'_>,
-    prog: &dyn Program,
-    source: u32,
-    ctl: u8,
-) -> bool {
-    let r = g.regions();
-    let bf = zone::battlefield(r.n);
-    let ok = gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
-        .and_then(|si| {
-            let s = r.slots.get(usize::from(si))?;
-            (s.zone == bf && s.status & status::PHASED_OUT == 0)
-                .then(|| chars::get(v, usize::from(si)))
-                .flatten()
-        })
-        .is_some_and(|e| e.controller() == ctl);
-    ok && crate::control::combat::require::is_ring_bearer_obj(g, prog, source, Some(ctl))
-}
-
 /// CR 603.4, 726.2: whether the controller `ctl` is the monarch, their own
 /// designation bit. Engine point: the test always holds.
 pub(super) fn monarch_row<G: EmitStore + ?Sized>(g: &mut G, ctl: u8) -> bool {
@@ -307,7 +301,7 @@ fn kicked_row<G: EmitStore + ?Sized>(g: &mut G, source: u32, c: &Cond) -> bool {
 }
 
 /// Whether the source's spell was kicked, or kicked with a named kicker cost
-/// (CR 702.33d-f): `value` is a kick mask, 0 for any kick.
+/// (CR 702.33d-f): `value` is a kick mask, 0 for any kick (point: any, 702.33f).
 fn kicked<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
     let r = g.regions();
     gx_state::store::resolve(r.slots, ObjRef::from_u32(source))
@@ -315,8 +309,8 @@ fn kicked<G: EmitStore + ?Sized>(g: &mut G, source: u32, value: i16) -> bool {
         .is_some_and(|s| {
             let k = crate::act::lki::slot_kicks(s);
             match value {
-                0 => gx_prog::casting::kick::total(k) > 0,
-                m => k & (m as u16) != 0,
+                m if m != 0 && !gx_state::mutant::on("kicked-with-any-kick") => k & (m as u16) != 0,
+                _ => gx_prog::casting::kick::total(k) > 0,
             }
         })
 }
@@ -353,6 +347,9 @@ pub(super) fn tally<G: EmitStore + ?Sized>(
     let mut n = 0i32;
     for (si, s) in r.slots.iter().enumerate() {
         if s.zone == zone::NONE || s.status & status::PHASED_OUT != 0 {
+            continue;
+        }
+        if wrong_non_attacker(r.turn_plan.cursor, s.status) {
             continue;
         }
         let Some(e) = chars::get_named(v, named, si) else {
@@ -655,7 +652,9 @@ pub(crate) fn holds<G: EmitStore + ?Sized, D: Buffer + ?Sized>(
         cond::COUNT_VS_DEFENDING => count_vs_defending(g, &v, prog, c, &cx),
         // CR 603.4, 122.1: a count against the source's counters of one kind.
         cond::COUNT_VS_COUNTERS => count_vs_counters(g, &v, prog, c, &cx),
-        cond::RING_BEARER => ring_bearer(g, &v, prog, source, ctl),
+        cond::RING_BEARER => {
+            crate::control::combat::require::ring_bearer_cond(g, &v, prog, source, ctl)
+        }
         // CR 607.2m, 614.12b: an ability anchored to a word functions only
         // while its object's word choice is that word (CR 607.2f). The mark
         // names the object (CR 400.7), so a source whose slot now holds

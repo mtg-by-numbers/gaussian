@@ -105,12 +105,13 @@ impl QTable {
     }
 }
 
-fn quant_dense(
+fn quant_dense_into(
     lv: Level,
     p: &Mlp3Params,
     (span, kind, has_table): (DenseSpan, DenseKind, bool),
-    deq: &mut Mlp3Params,
-) -> Result<QDense, Error> {
+    (w, bias): (&mut [i8], &mut [i32]),
+    (dw, db): (&mut [f32], &mut [f32]),
+) -> Result<(i32, u8, f64), Error> {
     let (w_src, b_src) = p.dense(span);
     let amax = f64::from(w_src.iter().fold(0.0f32, |a, &v| a.max(v.abs())));
     let (mult, shift, scale) = scale_for(kind, span.k, amax);
@@ -121,17 +122,24 @@ fn quant_dense(
     };
     let tbl = if has_table { Table::HEADROOM } else { 0 };
     let lim = (head - MAX_PRODUCT * span.k as i64 - tbl).max(0) as f64;
-    let (mut w, (dw, db)) = (vec![0i8; w_src.len()], deq.dense_mut(span));
-    fk::quantize_i8_deq(lv, w_src, scale, &mut w, dw)?;
-    let bias: Vec<i32> = db
-        .iter_mut()
-        .zip(b_src)
-        .map(|(d, &v)| {
-            let q = (f64::from(v) * WMAX / scale).round().clamp(-lim, lim) as i32;
-            *d = (f64::from(q) * scale / WMAX) as f32;
-            q
-        })
-        .collect();
+    fk::quantize_i8_deq(lv, w_src, scale, w, dw)?;
+    for ((q, d), &v) in bias.iter_mut().zip(db.iter_mut()).zip(b_src) {
+        let qi = (f64::from(v) * WMAX / scale).round().clamp(-lim, lim) as i32;
+        (*q, *d) = (qi, (f64::from(qi) * scale / WMAX) as f32);
+    }
+    Ok((mult, shift, scale))
+}
+
+fn quant_dense(
+    lv: Level,
+    p: &Mlp3Params,
+    spec: (DenseSpan, DenseKind, bool),
+    deq: &mut Mlp3Params,
+) -> Result<QDense, Error> {
+    let span = spec.0;
+    let (mut w, mut bias) = (vec![0i8; span.w.len], vec![0i32; span.b.len]);
+    let (mult, shift, scale) =
+        quant_dense_into(lv, p, spec, (&mut w, &mut bias), deq.dense_mut(span))?;
     let dense =
         Dense::from_parts(&w, bias.clone(), span.k, span.n, mult, shift).map_err(Error::Input)?;
     Ok(QDense {
@@ -144,45 +152,78 @@ fn quant_dense(
     })
 }
 
-fn quant_ln(p: &Mlp3Params, span: LnSpan, deq: &mut Mlp3Params) -> LayerNorm {
-    let (scale, lim) = (WMAX * LN_Q8 as f64, 1_000_000_000.0);
-    let qv = |src: &[f32], dst: &mut [f32]| -> Vec<i32> {
-        src.iter()
-            .zip(dst.iter_mut())
-            .map(|(&v, d)| {
-                let q = (f64::from(v) * scale).round().clamp(-lim, lim) as i32;
-                *d = (f64::from(q) / scale) as f32;
-                q
-            })
-            .collect()
-    };
-    let ((g_src, b_src), (dg, db)) = (p.ln(span), deq.ln_mut(span));
-    LayerNorm {
-        gamma: qv(g_src, dg),
-        beta: qv(b_src, db),
-    }
+fn refresh_dense(
+    lv: Level,
+    p: &Mlp3Params,
+    spec: (DenseSpan, DenseKind, bool),
+    qd: &mut QDense,
+    deq: &mut Mlp3Params,
+) -> Result<(), Error> {
+    let (mult, shift, scale) = quant_dense_into(
+        lv,
+        p,
+        spec,
+        (&mut qd.w, &mut qd.bias),
+        deq.dense_mut(spec.0),
+    )?;
+    (qd.mult, qd.shift, qd.scale) = (mult, shift, scale);
+    qd.dense
+        .update(&qd.w, &qd.bias, mult, shift)
+        .map_err(Error::Input)
 }
 
-fn quant_table(
+fn quant_ln_into(p: &Mlp3Params, span: LnSpan, ln: &mut LayerNorm, deq: &mut Mlp3Params) {
+    let (scale, lim) = (WMAX * LN_Q8 as f64, 1_000_000_000.0);
+    let qv = |src: &[f32], dst: &mut [f32], out: &mut Vec<i32>| {
+        out.resize(src.len(), 0);
+        for ((&v, d), q) in src.iter().zip(dst.iter_mut()).zip(out.iter_mut()) {
+            let qi = (f64::from(v) * scale).round().clamp(-lim, lim) as i32;
+            (*q, *d) = (qi, (f64::from(qi) / scale) as f32);
+        }
+    };
+    let ((g_src, b_src), (dg, db)) = (p.ln(span), deq.ln_mut(span));
+    qv(g_src, dg, &mut ln.gamma);
+    qv(b_src, db, &mut ln.beta);
+}
+
+fn refresh_table(
     lv: Level,
     p: &Mlp3Params,
     (span, rows, width): (Span, usize, usize),
     layer_scale: f64,
-    deq: &mut Mlp3Params,
-) -> Result<QTable, Error> {
+    (qt, deq): (&mut QTable, &mut Mlp3Params),
+    active: Option<&[usize]>,
+) -> Result<(), Error> {
     if rows == 0 {
-        return Ok(QTable::default());
+        qt.w.clear();
+        return Ok(());
     }
     let e = p.slice(span);
-    let amax = e.iter().fold(0.0f32, |a, &v| a.max(v.abs()));
+    let amax = match active {
+        Some(act) => act
+            .iter()
+            .flat_map(|&r| &e[r * width..(r + 1) * width])
+            .fold(0.0f32, |a, &v| a.max(v.abs())),
+        None => e.iter().fold(0.0f32, |a, &v| a.max(v.abs())),
+    };
     let mult = (f64::from(amax) / layer_scale)
         .ceil()
         .clamp(1.0, f64::from(Table::MAX_MULT)) as i32;
-    let mut w = vec![0i8; e.len()];
     let step = table_step(mult, layer_scale);
-    fk::quantize_i8_deq(lv, e, step, &mut w, deq.slice_mut(span))?;
-    let table = Table::from_parts(w.clone(), rows, width, mult).map_err(Error::Input)?;
-    Ok(QTable { w, mult, table })
+    qt.w.resize(e.len(), 0);
+    let deq_t = deq.slice_mut(span);
+    if let Some(act) = active {
+        for &r in act {
+            let (lo, hi) = (r * width, (r + 1) * width);
+            fk::quantize_i8_deq(lv, &e[lo..hi], step, &mut qt.w[lo..hi], &mut deq_t[lo..hi])?;
+        }
+    } else {
+        fk::quantize_i8_deq(lv, e, step, &mut qt.w, deq_t)?;
+    }
+    qt.mult = mult;
+    qt.table
+        .update(&qt.w, rows, width, mult)
+        .map_err(Error::Input)
 }
 
 /// Complete quantised integer shadow of an `mlp/3` model plus its dequantised
@@ -212,21 +253,26 @@ impl Mlp3Quant {
         use DenseKind::{Policy, Requant, Value};
         finite("weights", &p.data)?;
         let (lv, l, cfg) = (Level::detect(), p.layout, p.layout.cfg);
-        let mut deq = Mlp3Params::zeros(cfg)?;
+        let mut deq = Mlp3Params::zeros_with_obj_dim(cfg, p.obj_dim())?;
         let obj_in = quant_dense(lv, p, (l.obj_in, Requant, cfg.cards > 0), &mut deq)?;
         let seat_enc = quant_dense(lv, p, (l.seat_enc, Requant, false), &mut deq)?;
         let trunk = quant_dense(lv, p, (l.trunk, Requant, false), &mut deq)?;
-        let ln_trunk = quant_ln(p, l.ln_trunk, &mut deq);
+        let mut ln_trunk = LayerNorm {
+            gamma: Vec::new(),
+            beta: Vec::new(),
+        };
+        quant_ln_into(p, l.ln_trunk, &mut ln_trunk, &mut deq);
         let val_head = quant_dense(lv, p, (l.val_head, Value, false), &mut deq)?;
         let opt_enc = quant_dense(lv, p, (l.opt_enc, Requant, cfg.opts > 0), &mut deq)?;
         let pol1 = quant_dense(lv, p, (l.pol1, Requant, false), &mut deq)?;
         let pol_priority = quant_dense(lv, p, (l.pol_priority, Policy, false), &mut deq)?;
         let pol_target = quant_dense(lv, p, (l.pol_target, Policy, false), &mut deq)?;
         let pol_binary = quant_dense(lv, p, (l.pol_binary, Policy, false), &mut deq)?;
+        let (mut card_table, mut opt_table) = (QTable::default(), QTable::default());
         let cs = (l.card_table, cfg.cards as usize, cfg.d_obj);
-        let card_table = quant_table(lv, p, cs, obj_in.scale, &mut deq)?;
+        refresh_table(lv, p, cs, obj_in.scale, (&mut card_table, &mut deq), None)?;
         let os = (l.opt_table, cfg.opts as usize, cfg.d_opt);
-        let opt_table = quant_table(lv, p, os, opt_enc.scale, &mut deq)?;
+        refresh_table(lv, p, os, opt_enc.scale, (&mut opt_table, &mut deq), None)?;
         Ok(Mlp3Quant {
             cfg,
             obj_in,
@@ -243,6 +289,50 @@ impl Mlp3Quant {
             opt_table,
             deq,
         })
+    }
+
+    /// Re-quantises `p` in place at SIMD level `lv`, reusing every layer,
+    /// packed weight, table, and dequantised buffer when `self.cfg == p.layout.cfg`.
+    pub fn refresh_at(
+        &mut self,
+        lv: Level,
+        p: &Mlp3Params,
+        check_finite: bool,
+        active_tables: Option<[&[usize]; 2]>,
+    ) -> Result<(), Error> {
+        use DenseKind::{Policy, Requant, Value};
+        if self.cfg != p.layout.cfg || self.deq.obj_dim() != p.obj_dim() {
+            *self = Self::new(p)?;
+            return Ok(());
+        }
+        if check_finite {
+            finite("weights", &p.data)?;
+        }
+        let (l, cfg, d) = (p.layout, p.layout.cfg, &mut self.deq);
+        for (spec, qd) in [
+            ((l.obj_in, Requant, cfg.cards > 0), &mut self.obj_in),
+            ((l.seat_enc, Requant, false), &mut self.seat_enc),
+            ((l.trunk, Requant, false), &mut self.trunk),
+            ((l.val_head, Value, false), &mut self.val_head),
+            ((l.opt_enc, Requant, cfg.opts > 0), &mut self.opt_enc),
+            ((l.pol1, Requant, false), &mut self.pol1),
+            ((l.pol_priority, Policy, false), &mut self.pol_priority),
+            ((l.pol_target, Policy, false), &mut self.pol_target),
+            ((l.pol_binary, Policy, false), &mut self.pol_binary),
+        ] {
+            refresh_dense(lv, p, spec, qd, d)?;
+        }
+        quant_ln_into(p, l.ln_trunk, &mut self.ln_trunk, d);
+        let (a0, a1) = active_tables.map_or((None, None), |[c, o]| (Some(c), Some(o)));
+        let cs = (l.card_table, cfg.cards as usize, cfg.d_obj);
+        refresh_table(lv, p, cs, self.obj_in.scale, (&mut self.card_table, d), a0)?;
+        let os = (l.opt_table, cfg.opts as usize, cfg.d_opt);
+        refresh_table(lv, p, os, self.opt_enc.scale, (&mut self.opt_table, d), a1)
+    }
+
+    /// Re-quantises `p` in place at the detected SIMD level with full finiteness check.
+    pub fn refresh(&mut self, p: &Mlp3Params) -> Result<(), Error> {
+        self.refresh_at(Level::detect(), p, true, None)
     }
 
     /// Serialises the 12 weight, LayerNorm, and table payloads in `mlp/3` `LAYR` order.

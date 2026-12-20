@@ -73,6 +73,11 @@ impl Exec<'_> {
         // A count past every slot only repeats drawing from an empty library;
         // capped so a draw loop stays inside the op budget.
         let mut count = amount(n).min(g.regions().slots.len() as u32 + 1);
+        // Engine point (CR 614.7): a draw of no cards still proposes one draw,
+        // so a draw replacement has an event to replace.
+        if count == 0 && gx_state::mutant::on("draw-of-none-proposes-one") {
+            count = 1;
+        }
         if count > 0 {
             self.need_flush(pc)?;
         }
@@ -87,15 +92,19 @@ impl Exec<'_> {
             }
             let top = {
                 let r = g.regions();
-                zone::segment(r.order, r.zones, r.index, zone::library(s as usize))
-                    .first()
-                    .and_then(|&slot| {
-                        r.slots.get(slot as usize).map(|sl| ObjRef {
-                            slot,
-                            incarnation: sl.incarnation,
-                        })
+                let lib = zone::segment(r.order, r.zones, r.index, zone::library(s as usize));
+                zone::drawn(lib, 0).and_then(|slot| {
+                    r.slots.get(slot as usize).map(|sl| ObjRef {
+                        slot,
+                        incarnation: sl.incarnation,
                     })
+                })
             };
+            // Engine point (CR 121.6a): wrong, a draw from an empty library is
+            // not proposed, so no draw replacement applies to it.
+            if gx_state::mutant::on("empty-draw-not-proposed") && top.is_none() {
+                break;
+            }
             self.stage(Event::draw(0, s, top.map_or(0, ObjRef::to_u32)), pc)?;
             self.flush::<J, L, G>(g, d, log, pc)?;
             // Engine point (`gx-scenario` `mutant::eng_split_one_card`): a

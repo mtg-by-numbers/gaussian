@@ -16,9 +16,6 @@ group! {
     /// option the pool cannot pay reads as payable and is offered (CR 107.4e,
     /// 602.2b broken).
     HybridSymbolOneColour,
-    /// An activated cost's `{X}` is dropped: nothing is announced, X is 0
-    /// and nothing is paid for it (CR 107.3a, 107.3k broken).
-    ActivatedXDropped,
     /// A cost's discard at random is a discard the activator chooses (CR
     /// 701.9b broken).
     RandomDiscardChosen,
@@ -28,9 +25,6 @@ group! {
     /// A counted sacrifice by one named player reads its count as one: the
     /// chosen player sacrifices one permanent, not `n` (CR 701.21a broken).
     SingleSeatCountOne,
-    /// A `{Q}` cost asks and pays nothing: an untapped source is offered the
-    /// ability and a tapped one stays tapped (CR 107.6, 602.2b broken).
-    UntapCostDropped,
     /// A cost that exiles cards from your graveyard takes them from the
     /// battlefield instead (CR 406.2, 602.2b broken).
     YardExileFromBattlefield,
@@ -138,10 +132,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     &["107.4e"],
     &["a-hybrid-option-the-rest-cannot-pay-is-not-offered"],
 ), (
-    M::ActivatedXDropped,
-    &["107.3k"],
-    &["x-in-an-activated-cost-is-announced-and-paid"],
-), (
     M::RandomDiscardChosen,
     &["701.9b"],
     &["a-discard-at-random-cost-poses-no-choice"],
@@ -153,13 +143,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::SingleSeatCountOne,
     &["701.21a"],
     &["a-target-player-sacrifices-two-creatures"],
-), (
-    M::UntapCostDropped,
-    &["107.6", "302.6"],
-    &[
-        "an-untap-cost-needs-a-tapped-source",
-        "an-untap-cost-is-paid-again-only-after-the-source-taps",
-    ],
 ), (
     M::YardExileFromBattlefield,
     &["406.2"],

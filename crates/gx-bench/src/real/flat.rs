@@ -6,11 +6,15 @@
 //! Design: [14-speed-alloc.md](../../../../docs/hld/14-speed-alloc.md).
 
 use gx_compile::layout::{Row, types};
+use gx_core::control::activate::plain_ability_word;
 use gx_prog::filter::{Filter, Subtypes};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::spell::{Ability, Cond, Leg, On, Pips, Spell, Target, Timing, Trigger};
+use gx_state::event::mana as unit;
 
+use super::case::Cases;
 use super::casting::Castings;
+use super::class::Levels;
 use super::faces::Faces;
 use super::statics::Statics;
 use super::{ABILITIES, trigger_routine, trigger_split};
@@ -19,39 +23,16 @@ const AB_ANY_PLAYER: u8 = 1 << 0;
 const AB_TAP: u8 = 1 << 1;
 const AB_MANA: u8 = 1 << 2;
 const AB_SORCERY: u8 = 1 << 3;
+const AB_PLAIN: u8 = 1 << 4;
+
+/// Class-and-attributes mask of a mana unit key (mirrors `potential::alts::REST`).
+const MANA_REST: u16 = 0xf0ff;
 
 const SP_IS_SPELL: u8 = 1 << 0;
 const SP_GIFT: u8 = 1 << 1;
 const SP_SORCERY: u8 = 1 << 2;
 
-/// Borrowed per-card-id bitsets indexed by 1-based card id (`w[id / 64] >> (id % 64)`).
-/// Back-face bits are folded into their front card id so a single bit test on
-/// `slot.card` covers every face of a multi-faced card.
-#[derive(Clone, Copy, Debug)]
-pub struct CardMasks<'a> {
-    /// Cards with at least one `player_rules` entry.
-    pub player_rules: &'a [u64],
-    /// Cards with at least one `cost_mods` entry.
-    pub cost_mods: &'a [u64],
-    /// Cards with suspend, foretell, or plot casting records.
-    pub special_hand: &'a [u64],
-    /// Cards with an ability any player may activate.
-    pub any_player: &'a [u64],
-    /// Cards castable from a graveyard (flashback, yard, retrace, jump-start, legged, aftermath).
-    pub yard_cast: &'a [u64],
-    /// Cards with at least one static ability.
-    pub statics: &'a [u64],
-}
-
-impl CardMasks<'_> {
-    /// Whether `card` (1-based card id) is set in bitset `bits`.
-    #[inline]
-    pub fn has(bits: &[u64], card: u16) -> bool {
-        let i = usize::from(card);
-        bits.get(i / 64)
-            .is_some_and(|w| w & (1u64 << (i % 64)) != 0)
-    }
-}
+pub use gx_view::ce::part::CardMasks;
 
 #[derive(Clone, Copy)]
 struct RowSpan {
@@ -67,6 +48,7 @@ struct FlatAbility {
     consts_off: u32,
     targets_off: u32,
     legs_off: u32,
+    plain_word: u32,
     ops_len: u16,
     consts_len: u16,
     targets_len: u16,
@@ -187,7 +169,7 @@ fn has_row_bit(bits: &[u64], card: u16) -> bool {
 }
 
 impl FlatBook {
-    fn push_abilities(&mut self, r: &Row) {
+    fn push_abilities(&mut self, card: u16, r: &Row, class: &Levels, cases: &Cases) {
         let off = self.abilities.len() as u32;
         let total = r.abilities.len() as u16;
         let own = r
@@ -195,7 +177,7 @@ impl FlatBook {
             .len()
             .saturating_sub(usize::from(r.granted_abilities)) as u16;
         self.ab_rows.push(RowSpan { off, own, total });
-        for a in &r.abilities {
+        for (ai, a) in r.abilities.iter().enumerate() {
             let (ops_off, ops_len) = push_slice(&mut self.ops, &a.ops);
             let (consts_off, consts_len) = push_consts(&mut self.consts, &a.adds, &a.words);
             let (targets_off, targets_len) = push_slice(&mut self.targets, &a.targets);
@@ -204,12 +186,14 @@ impl FlatBook {
                 | (u8::from(a.tap) * AB_TAP)
                 | (u8::from(a.mana) * AB_MANA)
                 | (u8::from(a.sorcery) * AB_SORCERY);
+            let idx = self.abilities.len();
             self.abilities.push(FlatAbility {
                 cost: a.cost,
                 ops_off,
                 consts_off,
                 targets_off,
                 legs_off,
+                plain_word: 0,
                 ops_len,
                 consts_len,
                 targets_len,
@@ -221,6 +205,21 @@ impl FlatBook {
                 identity: a.identity,
                 zone: a.zone,
             });
+            if a.mana && a.tap && ai < usize::from(own) {
+                let i = ai as u8;
+                let gated = (cases.any() && cases.ability_solved(card, i))
+                    || (class.any() && {
+                        let (min, up_to) = class.ability_req(card, i);
+                        min > 1 || up_to >= 2
+                    });
+                if let Some(ab) = self.build_ability(card, idx, i)
+                    && let Some(w) = plain_ability_word(&ab, gated)
+                    && let Some(dst) = self.abilities.get_mut(idx)
+                {
+                    dst.flags |= AB_PLAIN;
+                    dst.plain_word = w;
+                }
+            }
         }
     }
 
@@ -319,7 +318,14 @@ impl FlatBook {
         }
     }
 
-    pub(super) fn of(rows: &[Row], casting: &Castings, dfc: &Faces, statics: &Statics) -> Self {
+    pub(super) fn of(
+        rows: &[Row],
+        casting: &Castings,
+        dfc: &Faces,
+        class: &Levels,
+        cases: &Cases,
+        statics: &Statics,
+    ) -> Self {
         let n = rows.len();
         let (row_words, mask_words) = (n.div_ceil(64), (n + 1).div_ceil(64));
         let mut book = Self {
@@ -343,10 +349,11 @@ impl FlatBook {
             statics_mask: vec![0u64; mask_words],
         };
         for (k, r) in rows.iter().enumerate() {
+            let card = (k + 1) as u16;
             book.subtypes.push(r.subtypes);
             book.mark_row(k, r, casting, statics);
-            book.push_abilities(r);
-            book.push_spell((k + 1) as u16, r, casting);
+            book.push_abilities(card, r, class, cases);
+            book.push_spell(card, r, casting);
             book.push_triggers(r);
         }
         // Fold back faces into their front card id so one bit-test covers all faces.
@@ -436,6 +443,56 @@ impl FlatBook {
         let span = *self.ab_rows.get(usize::from(card).checked_sub(1)?)?;
         (u16::from(i) < span.own)
             .then(|| self.build_ability(card, span.off as usize + usize::from(i), i))?
+    }
+
+    #[inline]
+    pub(super) fn plain_mana_word(&self, card: u16, i: u8) -> Option<(u32, u8)> {
+        let span = *self.ab_rows.get(usize::from(card).checked_sub(1)?)?;
+        if u16::from(i) >= span.own {
+            return None;
+        }
+        let a = self.abilities.get(span.off as usize + usize::from(i))?;
+        (a.flags & AB_PLAIN != 0).then_some((a.plain_word, a.identity))
+    }
+
+    #[inline]
+    pub(super) fn plain_mana_multi(
+        &self,
+        card: u16,
+        mut want: u8,
+        seat_id: u8,
+    ) -> Option<(u32, u8)> {
+        let span = *self.ab_rows.get(usize::from(card).checked_sub(1)?)?;
+        let (mut w0, mut rest, mut mask) = (0u32, 0u16, 0u8);
+        while want != 0 {
+            let i = want.trailing_zeros() as u8;
+            want &= want - 1;
+            if u16::from(i) >= span.own {
+                return None;
+            }
+            let a = self.abilities.get(span.off as usize + usize::from(i))?;
+            if a.flags & AB_PLAIN == 0 {
+                return None;
+            }
+            if a.identity != 0 && seat_id & a.identity == 0 {
+                continue;
+            }
+            if a.plain_word == u32::MAX {
+                return None;
+            }
+            let w = a.plain_word;
+            let key = unit::key_of(w);
+            let ty = usize::from(unit::ty(key));
+            let r = key & MANA_REST;
+            if ((w >> 16) & 0xff) != 1 || ty >= unit::TYPES || (mask != 0 && r != rest) {
+                return None;
+            }
+            if mask == 0 {
+                (w0, rest) = (w, r);
+            }
+            mask |= 1u8 << ty;
+        }
+        Some((w0, mask))
     }
 
     #[inline]
@@ -537,12 +594,6 @@ impl FlatBook {
 }
 
 impl super::RealBook {
-    /// Precomputed per-card-id feature bitsets (front-card folded over all faces).
-    #[inline]
-    pub fn card_masks(&self) -> CardMasks<'_> {
-        self.flat.card_masks()
-    }
-
     #[inline]
     pub(super) fn flex_pips_of(&self, row: u16) -> &[gx_prog::spell::FlexPip] {
         if self.flat.has_flex_row(row) {

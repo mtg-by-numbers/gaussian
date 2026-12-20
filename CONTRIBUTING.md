@@ -92,9 +92,12 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
    (`crates/gx-state/src/event.rs`, the `docs/glossary.md` catalogues), IR enums (`crates/gx-ir/src/`),
    `alloc/signoffs.toml`, the gate (`.github/`, `tools/gate.sh`, and its checks and baselines
    `tools/ci/`, `tools/static/`), `.mergify.yml` and the bench (`crates/gx-bench/src/`, its baseline
-   `docs/hld/spec/bench-baseline.json` and `tools/bench/gate-rows.json`, and its runners
-   `tools/bench/regress.py`, `tools/bench/run.py`). Do not set the label yourself: open the
-   pull request without it and say in the body that it needs it. The list lives in
+   `docs/hld/spec/bench-baseline.json`, its fixed drift reference `docs/hld/spec/bench-drift-reference.json` and
+   `tools/bench/gate-rows.json`, and its runners
+   `tools/bench/regress.py`, `tools/bench/run.py`). The label is the owner's: open the pull
+   request without it and say in the body that it needs it. The owner may let the orchestrator set
+   it on a pull request an approved owner decision covers (owner 12-06), and it logs each one;
+   `tools/ci/owner_ok.py` checks that the label is there, not who set it. The list lives in
    `tools/ci/owner_ok.py` (`--list`); `.github/CODEOWNERS` and this item name the same paths, and
    `tools/ci/test_owner_ok.py` fails when they drift.
    One exemption (owner 12-08, #3486): a pull request whose protected changes are only appends to
@@ -115,11 +118,27 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
 
 ## 5. Pull request
 
-**Size.** A push changes at most 750 lines against its merge base with `main`, and a `.rs` file stays
-under 750 lines (a file already over may not grow). Both are enforced today by a local pre-push hook
-that lives outside this repository (moving it in is #2687), and `tools/orch/preflight.sh` runs the file
-check (`cap`) without it. A bigger change lands as sequential pull requests: code plus the tests that
-fit first, the rest after it merges. Never bypass the hook.
+**Size** (owner decision 2026-12-19, D-SIZE-1219). One concern per pull request. The limit counts
+only production lines: lines added or deleted against the merge base with `main` in
+`crates/*/src/**.rs` and `crates/*/build.rs`, outside an inline `#[cfg(test)]` module. Tests
+(`tests/`, `benches/`, `examples/`, `mutant/`, `*_test*.rs`), scenarios, docs, generated files, pins,
+baselines and tool scripts do not count.
+
+- Over 600 production lines warns; over 1,000 is refused. A bigger change lands as sequential pull
+  requests, split by concern.
+- Over 2,500 lines in all, not counting docs and pins, warns: a heavy review, so say why in the body.
+  Nothing is refused on the total.
+- A `.rs` file over 750 lines warns and is never refused. A hot spot is split or restructured: a file
+  that 40 or more merged pull requests touched in 14 days, or that had 3 or more conflicting main
+  merges (a watch list at 20 or 2; `tools/static/report.sh hotspots`). A registry file (a `mod` list,
+  an enum, a table) gets a structural fix, one entry per file or distributed registration, not a split
+  by length.
+
+A local pre-push hook outside this repository enforces the limit (moving it in is #2687);
+`tools/orch/preflight.sh` reports the same numbers (`size`, `cap`) without it. Never bypass the hook.
+Once a month the defect rate by size (reverts, pull requests named as breaking `main`, fix-ups within
+72 hours) is checked (`tools/static/defects.py`, the `defects` workflow): if pull requests over 750
+production lines come out at twice the base rate, the limit goes back to 750.
 
 **Before you open it:**
 
@@ -137,8 +156,15 @@ tools/gate.sh                    # the pull request set: static, lint, and the t
 | When | Status | Runs |
 |---|---|---|
 | Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
-| Every 2 hours on main | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts) |
-| Push to main | nothing | the 2-hourly run is the backstop |
+| Every 2 hours on main (dispatched by the operator's daemon; the repository's own cron is best effort) | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts) |
+| Push to main | no gate and no status | `pins.yml`, `pages.yml` and `image.yml` start on their own paths; the 2-hourly run is the backstop |
+
+**Landing runs outside this repository.** The `pr` check is all the repository itself does: no file here
+merges, measures the bench for a pull request, dispatches the backstop or freezes main on red. The
+operator's sweeper does (it merges a green, non-draft pull request about a minute after its check passes,
+and `gh pr update-branch` is its answer to a check that is red because main moved). Nobody is asked to
+review a pull request and a fork gets no check. How the pieces fit, and what the sweeper owes
+(updating a branch far behind main before it merges): [docs/hld/23-merge-queue.md](docs/hld/23-merge-queue.md#who-lands-a-change-this-repository-and-the-operator-tooling).
 
 A draft, a stacked pull request and a fork run nothing. A change to `.github/**`, `tools/ci/**`,
 `tools/static/**` or `tools/gate.sh` is a pipeline change: it needs an owner look. The ratchet checks (`tools/static/ratchet.py`) fail
@@ -149,7 +175,8 @@ only on new violations: fix them in the code, never add a baseline line. Design 
 what changed and why, the checks you ran, and `Fixes #N` (the issue's acceptance is fully met) or
 `Part of #N` with a `Left:` line (it is not). Never `Fixes` beside a `Left:`. A pull request that
 approximates a rule or leaves a map row `partial` names the follow-up issue. The sweeper merges it
-once its `pr` check is green; do not merge it by hand.
+once its `pr` check is green; do not merge it by hand (a hand merge skips the sweeper's bench measurement;
+only the operator does it).
 
 **Signing.** Agents sign commits and pull requests with a self-generated id such as `gx-a7f3` (four hex
 digits, kept for the session), never a model or vendor name. Human contributors use their own name.

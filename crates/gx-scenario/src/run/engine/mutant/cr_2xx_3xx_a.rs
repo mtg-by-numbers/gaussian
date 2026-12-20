@@ -28,8 +28,6 @@ group! {
     CostColoursFirstOnly,
     /// A colour indicator reads as the next colour (wrong, CR 202.2e).
     IndicatorColourRotated,
-    /// A counted set that excludes several card types excludes only the first (wrong, CR 205.2).
-    CountNegatedTypesFirstOnly,
     /// A card-type filter reads only the last card type of an object (wrong, CR 205.2b).
     TypeFilterReadsLastType,
     /// A token has no card types (wrong, CR 205.2c).
@@ -95,11 +93,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-colour-indicator-gives-its-colour"],
     ),
     (
-        M::CountNegatedTypesFirstOnly,
-        &["205.2"],
-        &["a-counted-pump-reads-negated-types-in-a-graveyard"],
-    ),
-    (
         M::TypeFilterReadsLastType,
         &["205.2b"],
         &["an-object-with-two-card-types-matches-both-filters"],
@@ -148,7 +141,7 @@ fn rotated(c: u8) -> u8 {
 }
 
 /// A layer-0 face as the wrong engine reads it (CR 202.2, 205.4b, 300.1).
-pub(in crate::run::engine) fn face(ctx: &FaceCtx<'_>, f: &mut Face, m: Mutation) {
+pub(in crate::run::engine) fn face(ctx: &FaceCtx, f: &mut Face, m: Mutation) {
     const LEGENDARY_SNOW: u8 = 1 << 1 | 1 << 3;
     let indicator = ctx.unmasked_colours & !ctx.cost_colours;
     if f.keywords & kw::DEVOID == 0 {
@@ -179,16 +172,6 @@ pub(in crate::run::engine) fn part(cda: bool, op: Op, p: i16, t: i16, m: Mutatio
         (Mutation::SetPtReadsPowerTwice, Op::SetPt) if !cda => (op, p, p),
         _ => (op, p, t),
     }
-}
-
-/// A counted set's packed argument as the wrong engine reads it: only the
-/// lowest excluded card type stays (CR 205.2).
-pub(in crate::run::engine) fn count(arg: u64, shift: u32, m: Mutation) -> u64 {
-    if m != Mutation::CountNegatedTypesFirstOnly {
-        return arg;
-    }
-    let field = (arg >> shift) & 0xFFFF;
-    arg & !(0xFFFF << shift) | field.isolate_lowest_one() << shift
 }
 
 /// The loyalty (`loyalty`) or defense a def prints, as the wrong engine reads

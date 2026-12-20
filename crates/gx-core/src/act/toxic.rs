@@ -107,15 +107,15 @@ where
             .unwrap_or(0);
         (seats, left)
     };
-    if to as usize >= seats || left & (1 << (to & 7)) != 0 {
+    if to as usize >= seats || (left & (1 << (to & 7)) != 0 && !damage_to_leaver()) {
         return Ok(0);
     }
     let hit = if kw & chars::kw::INFECT != 0 {
         Event::new(K::AddCounters, ev.batch)
             .with_seat(to as u8)
-            .with_c(u32::from(counter::POISON) | n.min(0xFFFF) << 8)
+            .with_c(u32::from(counter::POISON) | poison(n) << 8)
     } else {
-        Event::lose_life(ev.batch, to as u8, n, src)
+        Event::lose_life(ev.batch, loser_of(to, seats), n, src)
     };
     let mut k = 0;
     let mut put = |e: Event| {
@@ -157,21 +157,36 @@ where
     if kw & chars::kw::INFECT != 0 && gx_state::mutant::on("infect-player-also-loses-life") {
         put(Event::lose_life(ev.batch, to as u8, n, src));
     }
+    // Engine point (CR 702.164c): wrong, noncombat damage gives poison too.
     if kw & chars::kw::TOXIC != 0
-        && ev.flags() & 1 != 0
+        && (ev.flags() & 1 != 0 || gx_state::mutant::on("toxic-ignores-combat-flag"))
         && let Some(e) = event(g, d, pcx, src_ch, ev, to as u8)?
     {
         put(e);
     }
     // CR 120.3f, 702.15b: lifelink gains the source's controller `n` in the
-    // same batch.
+    // same batch. Engine point (CR 702.15): wrong, combat damage to a player
+    // gains nothing.
+    let combat_missed =
+        || gx_state::mutant::on("lifelink-misses-combat-to-players") && ev.flags() & 1 != 0;
     if let Some(c) = src_ch
-        .filter(|_| kw & chars::kw::LIFELINK != 0)
+        .filter(|_| kw & chars::kw::LIFELINK != 0 && !combat_missed())
         .map(|e| e.controller())
     {
         put(Event::gain_life(ev.batch, c, n, src));
     }
     Ok(k)
+}
+
+/// The poison counters `n` infect damage gives a player (CR 120.3b). Engine
+/// point `infect-gives-one-poison` (wrong): one counter whatever the damage.
+#[inline(always)]
+fn poison(n: u32) -> u32 {
+    if gx_state::mutant::on("infect-gives-one-poison") {
+        n.min(1)
+    } else {
+        n.min(0xFFFF)
+    }
 }
 
 /// Stages the poison-counter result of combat damage dealt to seat `to` by a
@@ -238,6 +253,21 @@ fn any_seats<G: EmitStore + ?Sized>(g: &mut G, src: u32) -> u16 {
         .filter_map(|i| r.links.get(i))
         .find(|rec| rec.owner == src && rec.link == link::DAMAGE_SEAT_ANY)
         .map_or(0, |rec| rec.value)
+}
+
+/// Engine point (CR 800.4e): wrong, a seat that left the game is dealt
+/// damage: combat damage is assigned to it and its life total drops.
+pub(crate) fn damage_to_leaver() -> bool {
+    gx_state::mutant::on("damage-to-leaver")
+}
+
+/// The seat damage to seat `to` makes lose life (CR 119.2).
+fn loser_of(to: u32, seats: usize) -> u8 {
+    // Engine point (CR 119.2): wrong, the seat after the one dealt damage loses the life.
+    if gx_state::mutant::on("damage-loss-to-next-seat") {
+        return ((to as usize + 1) % seats.max(1)) as u8;
+    }
+    to as u8
 }
 
 #[cfg(test)]

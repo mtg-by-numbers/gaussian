@@ -1,0 +1,52 @@
+# "This ability costs {1} less to activate for each modified creature you
+# control" (CR 601.2f, 700.9): a real artifact creature (Oracle id
+# 28bb9a58-f45a-4452-a1f4-c7609373085f) draws for {4} and a tap. p1 controls
+# two creatures with +1/+1 counters and one without, and two lands: the draw
+# costs {2}, is offered and resolves. p2 controls one modified creature and
+# two lands: {3} is too much, so it is not offered.
+scenario a-real-ability-costs-one-less-for-each-modified-creature
+cites 602.2b 601.2f
+source cr-rule 601.2f
+seats 2
+format duel
+tag activate cost oracle
+def "Stand-in Guide" oracle 28bb9a58-f45a-4452-a1f4-c7609373085f
+def "Stand-in Bears" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Giant" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Stand-in Piker" oracle 50608184-90d3-43d2-a221-deb186c78323
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Guide" as @guide
+card p1 battlefield "Stand-in Bears" counter +1/+1 1
+card p1 battlefield "Stand-in Giant" counter +1/+1 2
+card p1 battlefield "Stand-in Piker"
+card p1 battlefield "Stand-in Plains" as @pl1
+card p1 battlefield "Stand-in Plains" as @pl2
+card p2 battlefield "Stand-in Guide" as @guide2
+card p2 battlefield "Stand-in Bears" counter +1/+1 1
+card p2 battlefield "Stand-in Plains"
+card p2 battlefield "Stand-in Plains"
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @guide 0
+
+[actions]
+p1 activate @guide pay @pl1 pay @pl2
+p1 pass
+p2 pass
+
+[expect]
+count p1 hand 1
+tapped @guide
+
+[actions]
+p1 pass
+
+[expect]
+decision p2 priority main1
+not-offered activate @guide2 0

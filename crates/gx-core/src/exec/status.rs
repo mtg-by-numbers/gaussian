@@ -52,7 +52,7 @@ use super::super::{Exec, ExecError, SEAT_LIMIT, each, live, live_existing};
 use super::At;
 use crate::control::combat::require::{
     EXERT_LINK, OBJ_CONNIVED, OBJ_CREWED, OBJ_EXERT, OBJ_MONSTROUS, OBJ_PREPARED, OBJ_RENOWNED,
-    OBJ_SKIP_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP, SKIP_UNTAP_BIT,
+    OBJ_SADDLED, OBJ_SKIP_UNTAP, OBJ_SUSPECT, RING_TEMPT_ACT, RING_TEMPT_STEP, SKIP_UNTAP_BIT,
 };
 
 /// The `Act` cause a `DESIGNATE obj, id, seat` stages, for the ids that name one.
@@ -60,6 +60,7 @@ fn obj_act_cause(id: u8) -> Option<u8> {
     match id {
         OBJ_CONNIVED => Some(act_kind::CONNIVED),
         OBJ_CREWED => Some(act_kind::CREWED),
+        gx_prog::enter::DESIGNATE_EXPLORED => Some(act_kind::EXPLORED),
         _ => None,
     }
 }
@@ -138,11 +139,11 @@ impl Exec<'_> {
                     if let Some(c) = obj_act_cause(id as u8).filter(|_| op == Opcode::Designate) {
                         return self.stage_obj_act(g, x, v, c, pc);
                     }
-                    if id as u8 == OBJ_MONSTROUS || id as u8 == OBJ_RENOWNED {
-                        let des = if id as u8 == OBJ_MONSTROUS {
-                            designation::MONSTROUS
-                        } else {
-                            designation::RENOWNED
+                    if matches!(id as u8, OBJ_MONSTROUS | OBJ_RENOWNED | OBJ_SADDLED) {
+                        let des = match id as u8 {
+                            OBJ_MONSTROUS => designation::MONSTROUS,
+                            OBJ_RENOWNED => designation::RENOWNED,
+                            _ => designation::SADDLED,
                         };
                         return self.flag_designation(g, x, des, op == Opcode::Designate, pc);
                     }
@@ -167,7 +168,8 @@ impl Exec<'_> {
         }
     }
 
-    /// `DESIGNATE obj, OBJ_CONNIVED | OBJ_CREWED, seat` (CR 701.50f, 702.122e): stages the
+    /// `DESIGNATE obj, OBJ_CONNIVED | OBJ_CREWED | DESIGNATE_EXPLORED, seat` (CR
+    /// 701.50f, 702.122e, 701.44b): stages the
     /// `Act` of `cause`, `a` the object and `seat` its controller.
     fn stage_obj_act<G: EmitStore + ?Sized>(
         &mut self,
@@ -191,7 +193,8 @@ impl Exec<'_> {
     }
 
     /// The `DESIGNATE` ids of a seat that name an act, not a designation:
-    /// `RING_TEMPT_ACT` (CR 701.54d) and `DESIGNATE_DAY_NIGHT` (CR 732.1);
+    /// `RING_TEMPT_ACT` (CR 701.54d), `DESIGNATE_DAY_NIGHT` (CR 732.1) and
+    /// `DESIGNATE_AMASSED` (CR 701.47b);
     /// `None` for any other id.
     fn seat_act<G: EmitStore + ?Sized>(
         &mut self,
@@ -201,12 +204,26 @@ impl Exec<'_> {
     ) -> Option<Result<(), ExecError>> {
         match id {
             RING_TEMPT_ACT => {
+                // Engine point (CR 701.54d): wrong, a seat with no Ring-bearer
+                // is not tempted, so no trigger hears it.
+                if gx_state::mutant::on("ring-tempt-needs-creature")
+                    && !self.has_ring_bearer(g, seat)
+                {
+                    return Some(Ok(()));
+                }
                 let ev = Event::new(K::Act, 0)
                     .with_seat(seat)
                     .with_cause(act_kind::RING_TEMPTS);
                 Some(self.stage(ev, pc))
             }
             gx_prog::enter::DESIGNATE_DAY_NIGHT => Some(self.set_day_night(g, v as u8, pc)),
+            // CR 701.47b: the seat amassed, whatever the amass could do.
+            gx_prog::enter::DESIGNATE_AMASSED => {
+                let ev = Event::new(K::Act, 0)
+                    .with_seat(seat)
+                    .with_cause(act_kind::AMASSED);
+                Some(self.stage(ev, pc))
+            }
             _ => None,
         }
     }
@@ -271,6 +288,9 @@ impl Exec<'_> {
         let kind = if out { K::PhaseOut } else { K::PhaseIn };
         if !self.staged_for(kind, obj) {
             self.stage(Event::new(kind, 0).with_a(obj), pc)?;
+            if let Some(ev) = crate::control::phasing::unattach_point(g, si, out) {
+                self.stage(ev, pc)?;
+            }
             if !out {
                 let mut rows = [0u16; 8];
                 let count = crate::control::phasing::phase_until_rows(g, obj, &mut rows);
@@ -338,7 +358,9 @@ impl Exec<'_> {
         if !out && crate::control::phasing::phased_indirect(g, si) {
             return Ok(());
         }
-        if !self.phase_one(g, d, si, out, pc)? {
+        if !self.phase_one(g, d, si, out, pc)?
+            || (out && crate::control::phasing::attachments_stay_point())
+        {
             return Ok(());
         }
         let mut at = [0usize; 16];
@@ -450,7 +472,10 @@ impl Exec<'_> {
             }
         }
         // One holder at a time: the others lose it as this seat takes it.
-        if on && matches!(id, designation::MONARCH | designation::INITIATIVE) {
+        // Engine point (CR 702.131c): wrong, the city's blessing has one holder too.
+        let one_holder = matches!(id, designation::MONARCH | designation::INITIATIVE)
+            || (id == designation::CITYS_BLESSING && crate::control::ascend::one_holder_point());
+        if on && one_holder {
             for s in 0..n {
                 if s != usize::from(seat) && has(g, s) {
                     let ev = Event::new(K::Undesignate, 0)
@@ -471,6 +496,10 @@ impl Exec<'_> {
         obj: u32,
         pc: u16,
     ) -> Result<(), ExecError> {
+        // Engine point (CR 701.60a): wrong, an unsuspect does nothing.
+        if gx_state::mutant::on("unsuspect-ignored") {
+            return Ok(());
+        }
         let Some(si) = live_existing(g, obj) else {
             return Ok(());
         };
@@ -553,7 +582,13 @@ impl Exec<'_> {
             self.stage(ev, pc)?;
             self.flush::<J, L, G>(g, d, log, pc)?;
         }
-        let next = level.saturating_add(1).min(u16::from(u8::MAX));
+        // Engine point (CR 701.54c): wrong, the Ring tempts no seat past its
+        // first level.
+        let next = if gx_state::mutant::on("ring-stuck-at-one") {
+            1
+        } else {
+            level.saturating_add(1).min(u16::from(u8::MAX))
+        };
         let ev = Event::new(K::Designate, 0)
             .with_seat(seat)
             .with_c(u32::from(gx_state::facts::id::RING_LEVEL) | u32::from(next) << 8);

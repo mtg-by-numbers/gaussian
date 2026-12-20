@@ -64,8 +64,7 @@ pub fn apnap(start: u8, live: u8, n: usize) -> impl Iterator<Item = u8> {
         .filter(move |&s| live & (1 << s) != 0)
 }
 
-/// The first live seat at or after `from` in turn order, or `from` when
-/// none is live.
+/// The first live seat at or after `from` in turn order, or `from` when none is live.
 pub fn first_live(from: u8, live: u8, n: usize) -> u8 {
     apnap(from, live, n).next().unwrap_or(from)
 }
@@ -152,9 +151,10 @@ pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     }
     // Engine point (CR 508.2b): the attackers' triggers wait until the active
     // seat has had priority.
-    let flow = if gx_state::mutant::on("attack-triggers-after-priority")
+    let flow = if (gx_state::mutant::on("attack-triggers-after-priority")
         && cx.g.regions().turn_plan.cursor == super::step::id::ATTACKERS
-        && holder(cx.g) == super::step::active(cx.g)
+        && holder(cx.g) == super::step::active(cx.g))
+        || triggers_wait_for_a_pass(cx)
     {
         None
     } else {
@@ -164,6 +164,20 @@ pub fn before_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         clear_quiet_below(cx)?;
     }
     Ok(flow)
+}
+
+/// Engine point (CR 117.2a): wrong, a waiting trigger goes on the stack only
+/// once the priority holder has passed, not each time a player would receive
+/// priority. Debug builds only: in release the call folds to `false`.
+#[inline(always)]
+fn triggers_wait_for_a_pass<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    gx_state::mutant::on("triggers-wait-for-a-pass")
+        && cx
+            .top()
+            .filter(|t| t.kind == FrameKind::Priority)
+            .is_some_and(|t| cx.read(t.at as usize + PASSES, 1) == 0)
 }
 
 /// The trigger hook pushed its frame over the `Priority` frame: a quiet mark
@@ -245,7 +259,11 @@ pub(super) fn sba_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     if let Some(flow) = super::daynight::hook(cx)? {
         return Ok(Some(flow));
     }
-    if !sba::check(cx)? {
+    // Engine point (CR 117.2d): the state checks before priority run only
+    // while the stack holds an object.
+    if (gx_state::mutant::on("sba-check-needs-stack") && stack_top(cx.g).is_none())
+        || !sba::check(cx)?
+    {
         return Ok(None);
     }
     loop_again(cx, at, fl)?;
@@ -261,9 +279,17 @@ fn trigger_hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The top object of the stack (CR 117.7, 405.5).
+#[inline]
 pub(super) fn stack_top<G: EmitStore>(g: &mut G) -> Option<(ObjRef, u8)> {
+    stack_end(g, false)
+}
+
+/// The top object of the stack, or its bottom one when `bottom`.
+#[inline]
+fn stack_end<G: EmitStore>(g: &mut G, bottom: bool) -> Option<(ObjRef, u8)> {
     let r = g.regions();
-    let slot = *zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).first()?;
+    let seg = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
+    let slot = *if bottom { seg.last() } else { seg.first() }?;
     let s = r.slots.get(slot as usize)?;
     Some((
         ObjRef {
@@ -472,8 +498,12 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         && passes > 0
         && u32::from(passes) + 1 == live.count_ones()
         && stack_top(cx.g).is_none();
-    if early || u32::from(passes) >= live.count_ones() {
-        match stack_top(cx.g) {
+    // Engine point (CR 117.4): a round of passes needs one pass more than
+    // there are live seats.
+    let round = live.count_ones() + u32::from(gx_state::mutant::on("round-needs-an-extra-pass"));
+    if early || u32::from(passes) >= round {
+        // Engine point (CR 117.7, 405.5): the bottom object resolves first.
+        match stack_end(cx.g, gx_state::mutant::on("stack-resolves-bottom-first")) {
             Some((top, ctl)) => resolve_top(cx, f, top, ctl)?,
             None => cx.pop()?,
         }
@@ -564,14 +594,33 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let passes = (w & 0xff) as u8;
     let fl = ((w >> 16) & 0xff) as u8 & !flag::LOOP_DONE;
     let live = (w >> 8) as u8;
+    // Engine point (CR 117.3d, 117.3, 117.1): the next seat passes at once, so
+    // priority goes to the seat after it.
+    let skip = gx_state::mutant::on("pass-skips-seat");
     let w = (w & 0xff00_0000)
-        | u32::from(passes.saturating_add(1))
+        | u32::from(passes.saturating_add(1 + u8::from(skip)))
         | u32::from(live) << 8
         | u32::from(fl) << 16;
     cx.set(at + PASSES, 4, w as u64)?;
     let live = cx.live_mask();
     let n = cx.seats();
-    give(cx, next_live(d.seat, live, n))
+    let to = next_live(d.seat, live, n);
+    give(cx, if skip { next_live(to, live, n) } else { to })
+}
+
+/// The seat that receives priority once `seat` has cast a spell or activated
+/// an ability (CR 117.3c): `seat` itself. Engine point (wrong): it goes to the
+/// next seat in turn order. Read where a cast and an activation hand priority
+/// back; in release the point folds away and this is `seat`.
+#[inline(always)]
+pub(super) fn after_cast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+) -> u8 {
+    if gx_state::mutant::on("cast-passes-priority") {
+        return next_live(seat, cx.live_mask(), cx.seats());
+    }
+    seat
 }
 
 /// CR 116.3, 117.5 after a special action: the pass count resets and the
@@ -709,7 +758,7 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             (
                 gx_view::act_sets::walked(&v, usize::from(h), true).mask() != 0,
                 gx_view::act_sets::walked(&v, usize::from(h), false).mask() != 0
-                    || cx.env.derive.prog.has_hand_abilities()
+                    || super::activate::hand_or_yard(cx.env.derive.prog)
                     || cx.env.any_player,
             )
         };
@@ -741,6 +790,7 @@ fn enumerate_with_afford<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     }
     if !ss {
         super::cast::list_with_afford(cx, h, sink, &mut af);
+        super::cast::relist_moved(cx, h, (stack_empty, has_mana), sink, &mut af)?;
     }
     if has_act && (!ss || split_second_acts_point()) {
         super::activate::try_list_with(cx, h, class::ACTIVATE, sink, &mut af)?;

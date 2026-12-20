@@ -137,10 +137,10 @@ pub fn play(
         &t.book,
         &t.facts,
     )?;
-    for (s, a) in arms.iter_mut().enumerate() {
-        a.reset(seed, s as u8);
-    }
     let mut live = Live::begin(t, seed)?;
+    for (s, a) in arms.iter_mut().enumerate() {
+        a.reset(live.seed, s as u8);
+    }
     let mut run = Run {
         decisions: 0,
         fault: None,
@@ -162,7 +162,7 @@ pub fn play(
             break;
         }
         let seat = usize::from(live.dec.answerer);
-        let i = live.ask(t, seed, &mut *arms[seat], &codes);
+        let i = live.ask(t, live.seed, &mut *arms[seat], &codes);
         let answered = codes
             .get(usize::from(i))
             .map_or(String::new(), |&c| describe(&live, c));

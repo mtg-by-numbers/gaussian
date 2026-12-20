@@ -99,8 +99,17 @@ fn branch(v: &Value) -> Result<(Vec<Target>, Vec<Effect>), Refusal> {
     let cur = marked.as_ref().unwrap_or(v);
     let delayed = super::lanes::m1p_delayed::branch(cur)?;
     let x = args(delayed.as_ref().unwrap_or(cur));
+    let since = crate::fields::mark();
     let targets = announcement(x.get("announcement"))?;
     let effects = program(field(x, "body"))?;
+    // #3536: what lowering a rewritten copy read is the original's, the
+    // innermost copy first (as `lanes::m1_l19`'s own abilities credit theirs).
+    if let Some(d) = &delayed {
+        crate::fields::read_rewritten(since, cur, d);
+    }
+    if let Some(m) = &marked {
+        crate::fields::read_rewritten(since, v, m);
+    }
     Ok((targets, effects))
 }
 
@@ -147,6 +156,7 @@ pub(super) fn base(k: TargetKind) -> Option<TargetBase> {
         | TargetKind::KickedOnly(b)
         | TargetKind::UnpaidAltOnly(b)
         | TargetKind::PaidAltOnly(b)
+        | TargetKind::UnkickedOnly(b)
         | TargetKind::UpTo(b, _) => Some(b),
         TargetKind::Either(..) => None,
     }

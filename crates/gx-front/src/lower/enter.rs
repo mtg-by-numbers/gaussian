@@ -287,7 +287,7 @@ fn enters_prepared(x: &Value) -> bool {
 }
 
 /// Whether `ev` is `Enter` of the source itself (CR 614.1c).
-fn own_entering(ev: Option<&Value>) -> bool {
+pub(crate) fn own_entering(ev: Option<&Value>) -> bool {
     let objects = ev
         .and_then(|e| e.get("Enter"))
         .and_then(|e| e.get("objects"));
@@ -424,7 +424,12 @@ fn conditional(a: &Value) -> Result<Entry, Refusal> {
         // is the number when the condition holds as
         // it enters, else 0 (CR 614.12).
         (false, false) => {
-            let cond = flow::condition(&subject_is_you(c))?;
+            // The entering object's controller is the entry's "you": each
+            // member of `c` is read where the rewrite's lowering read its twin.
+            let copy = subject_is_you(c);
+            let since = crate::fields::mark();
+            let cond = flow::condition(&copy)?;
+            crate::fields::read_rewritten(since, c, &copy);
             let counters = then
                 .counters
                 .into_iter()

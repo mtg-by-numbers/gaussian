@@ -17,7 +17,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::look::{ALL, LOOK, each_in, guard};
+use super::look::{LOOK, each_in, guard, reveal_mask};
 use crate::filter::Refusal;
 use crate::routine::{Compiled, Text, filter_ref, sacrifice};
 use gx_ir::filter::{Filter, PlayerRef};
@@ -87,7 +87,7 @@ fn line(
     c.library = true;
     let r = t.reg()?;
     t.lines.push(format!("TAKE_TOP s1, ctx.controller, #{n}"));
-    each_in(1, r, &format!("REVEAL {{o}}, #{ALL}"), t);
+    each_in(1, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
     let Opponent {
         mask,
         tmp,

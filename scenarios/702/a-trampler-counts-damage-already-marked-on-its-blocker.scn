@@ -1,0 +1,41 @@
+# CR 702.19b: a trampler must assign lethal damage to its blockers before any
+# goes to the player, and lethal accounts for damage already marked this turn.
+# A 6/6 trampler is blocked by a 2/4 that already has 3 damage: lethal is 1, so
+# 2 (one more than lethal) is legal, where the unmarked 4 would not be, and
+# puts 4 on the player; the blocker dies.
+scenario a-trampler-counts-damage-already-marked-on-its-blocker
+cites 702.19b
+source cr-rule 702.19b
+seats 2
+format duel
+tag combat keyword
+def "Moss Stomper" creature 6/6 keywords trample
+def "Scarred Wall" creature 2/4
+
+[setup]
+card p1 battlefield "Moss Stomper" as @stomper
+card p2 battlefield "Scarred Wall" as @wall damage 3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @stomper p2
+p1 pass
+p2 pass
+p2 block @wall @stomper
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+
+[actions]
+p1 choose 2
+p1 pass-to p1 main2
+
+[expect]
+zone @wall graveyard
+life p2 16

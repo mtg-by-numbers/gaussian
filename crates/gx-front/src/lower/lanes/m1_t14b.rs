@@ -5,7 +5,8 @@
 //! battlefield (CR 613.4c, 202.3, 903.3) lowers here, because the shared
 //! static path takes only a constant or one count ([`lower::statics`]). The
 //! release spells the amount as an `Aggregate` of `Maximum` over a two-arm
-//! `Union`; this lane answers only that exact shape, lowers each arm through
+//! `Union` (to g0.22.0) or over `AnyZone` of "a commander you own" (from
+//! g0.22.4, which lowers to the same two arms); this lane answers only those shapes, lowers each arm through
 //! the shared filter lowering, and hands the rest of the ability to
 //! [`super::super::statics::scope`]. Every other static keeps today's
 //! lowering and refusal.
@@ -99,6 +100,9 @@ fn commander_mv(v: &Value) -> Option<Num> {
 /// its controller owns and one battlefield set of the same. Any other union,
 /// order, or filter is `None`.
 fn commander_arms(v: &Value) -> Option<Vec<ObjSet>> {
+    if super::super::kind(v) == Some("AnyZone") {
+        return any_zone_arms(super::super::args(v));
+    }
     if super::super::kind(v) != Some("Union") {
         return None;
     }
@@ -116,6 +120,28 @@ fn commander_arms(v: &Value) -> Option<Vec<ObjSet>> {
         return None;
     }
     Some(vec![a, b])
+}
+
+/// "Your commanders" in every zone, as the release reads it from g0.22.4
+/// (`AnyZone` of "a commander you own"): the same two arms, which
+/// `gx-compile`'s count reads as the commanders wherever they are (CR 903.3,
+/// 903.3e). Any other filter is `None`.
+fn any_zone_arms(f: &Value) -> Option<Vec<ObjSet>> {
+    let filter = super::super::filter::filter(f).ok()?;
+    let mut has = (false, false);
+    if !commander_filter(&filter, &mut has) || has != (true, true) {
+        return None;
+    }
+    Some(
+        [Zone::Command, Zone::Battlefield]
+            .into_iter()
+            .map(|zone| ObjSet::Zone {
+                zone,
+                players: None,
+                filter: filter.clone(),
+            })
+            .collect(),
+    )
 }
 
 /// The zone a commander set names, when its filter is "a commander you own"

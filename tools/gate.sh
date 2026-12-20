@@ -556,6 +556,7 @@ static_pages() {
 	step bench-more-tests python3 -m unittest tools/bench/test_gameprof.py tools/bench/test_heap.py tools/bench/test_policy_cost.py tools/bench/test_slope.py tools/bench/test_startup.py
 	step gen-tests python3 -m unittest tools/gen/test_gen.py
 	step cards-schema-tests python3 -m unittest tools/cards/test_schema.py
+	step cards-origin-tests python3 -m unittest tools/cards/test_origin.py
 	step decks-tests python3 -m unittest tools/decks/test_subs.py
 	step spike-freeze-tests python3 -m unittest tools/spike/test_freeze_check.py
 }
@@ -656,6 +657,9 @@ static_checks() {
 	step diffbudget-tests python3 -m unittest tools/static/test_diffbudget.py
 	[ "$PR" != 1 ] || TIER=report step clones python3 tools/static/clones.py --report --base "$BASE"
 	step clones-tests python3 -m unittest tools/static/test_clones.py
+	# A pull request that removes or replaces an [expect] fact of an existing scenario names the rule and why (HEALTH T1, #5219).
+	step expect-guard-tests python3 -m unittest tools/static/test_expect_guard.py
+	[ "$PR" != 1 ] || step expect-guard python3 tools/static/expect_guard.py --base "$BASE"
 }
 
 # lint runs as lanes (`lanes`), one per Cargo target directory: target/ (clippy, install-check,

@@ -37,6 +37,7 @@ const PLAYER: Target = Target {
     filter: gx_prog::filter::Filter::ANY,
     gift_only: false,
     kicked_only: false,
+    unkicked_only: false,
 };
 const ONE: [Target; 1] = [PLAYER];
 
@@ -144,6 +145,7 @@ impl Book {
             filter: gx_prog::filter::Filter::ANY,
             gift_only: false,
             kicked_only: false,
+            unkicked_only: false,
         }];
         Spell {
             cost: [0, 0, 0, 1, 0, 0, 0, 0],
@@ -675,6 +677,7 @@ fn entwine_selects_all_modes_and_gates_on_targets_and_cost() {
         filter: gx_prog::filter::Filter::ANY,
         gift_only: false,
         kicked_only: false,
+        unkicked_only: false,
     };
     static TWO: [Target; 2] = [PLAYER, PLAYER];
     static MIXED: [Target; 2] = [PLAYER, BF_CREATURE];

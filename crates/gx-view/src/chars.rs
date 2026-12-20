@@ -72,6 +72,12 @@ const _: () = assert!(SLOT_INPUTS == gx_state::event::emit::CHARS_READS);
 /// dirty bits back from `sba_cand`.
 pub const HEADER_INPUTS: FacetSet = facet::SEAT_STATUS;
 
+/// Engine point (CR 800.4b): wrong, a control effect for a departed seat
+/// gives it control, in layer 2 and in the control follow alike.
+pub fn departed_control_applied() -> bool {
+    gx_state::mutant::on("departed-seat-control-applied")
+}
+
 /// Most slots of R the walk lists once; a larger R is read from its set.
 const RLIST: usize = 16;
 
@@ -163,14 +169,14 @@ pub use keyword::{
     granted_filter_id, granted_landwalk_byte, has, kw, landwalk_variant, protection, with_keywords,
 };
 use patch::{diff, patch_status};
-use seed::{Reach, seed};
+use seed::seed;
 use sig::{field, of as sig_of, set_field};
 pub use subtype::{
     candidate, creature_types_of, fill_counters, fill_face, fill_family, fill_host_of,
     fill_printed, fill_worn, fill_worn_walk, filter_subtypes, has_subtype, is_basic_land_set,
     keeps_abilities, of as subtypes,
 };
-pub use trace::{L6Step, has_layer6, layer6_trace};
+pub use trace::{L6Step, face_up, has_layer6, layer6_trace};
 
 // ---------------------------------------------------------------- read
 
@@ -569,7 +575,7 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 /// games) to avoid zeroing all `MAX_WORDS` (160 bytes) on every walk.
 const SMALL_WORDS: usize = 16;
 
-fn walk_layers<'a>(
+pub(super) fn walk_layers<'a>(
     r: &'a mut Refresh<'_, '_, '_>,
     n_entries: usize,
     stride: usize,
@@ -635,34 +641,6 @@ fn walk_layers<'a>(
     }
 }
 
-/// Runs the walk a from-zero refresh runs over the work buffers, reporting
-/// every applied layer-6 entry to `visit` and committing nothing: no `chars`
-/// byte, no dirty bit and no generation moves. The full seed puts every slot
-/// below `derived`'s mark in R, so nothing the walk reads is a committed
-/// entry of a slot the seed left alone. [`layer6_trace`] wraps it.
-pub(super) fn trace_walk(
-    r: &mut Refresh<'_, '_, '_>,
-    target: usize,
-    visit: &mut dyn FnMut(L6Step),
-) -> Result<(), DeriveError> {
-    let n_entries = ce::count_raw(r.parts.ce_orders);
-    if let Some(n) = r.work.grants.first_mut() {
-        *n = 0;
-    }
-    let seeded = seed(r, Some(Reach::All));
-    if !seeded.nonempty {
-        return Ok(());
-    }
-    let words = r.parts.dr.s / 32;
-    let hi = r.parts.dr.high();
-    let r_words = words.min(hi.div_ceil(32));
-    seed_walk(r, n_entries, r_words, hi);
-    if n_entries != 0 {
-        r.work.started.fill(0);
-    }
-    walk_layers(r, n_entries, words, r_words, &[], Some((target, visit)))
-}
-
 /// Whether some static entry's program filter names a zone (CR 611.3a): its scope
 /// is not the battlefield's alone.
 fn names_a_zone(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
@@ -670,6 +648,27 @@ fn names_a_zone(prog: &dyn Program, ents: &[u8], n: usize) -> bool {
         let e = ce::entry_from_bytes(ents.get(CeEntry::SIZE * i..).unwrap_or(&[]));
         e.record == ce::NO_RECORD && scope::reaches_zones(prog.part_filter(e.routine, e.part))
     })
+}
+
+/// Sublayer 1a: applies the leading copy entries (CR 613.2a) and returns how
+/// many there are. Engine point (CR 613.2a): they apply newest first.
+fn copy_pass(
+    w: &mut Walk<'_, '_>,
+    ce_entries: &[u8],
+    n_entries: usize,
+    mem: &mut [u32],
+) -> Result<usize, DeriveError> {
+    let mut n = 0;
+    while n < n_entries && ce::layer_at(ce_entries, n) == layer::L1A {
+        n += 1;
+    }
+    let newest = gx_state::mutant::on("copy-latest-first");
+    for k in 0..n {
+        let at = CeEntry::SIZE * if newest { n - 1 - k } else { k };
+        let e = ce::entry_from_bytes(ce_entries.get(at..).unwrap_or(&[]));
+        w.apply_entry(&e, mem)?;
+    }
+    Ok(n)
 }
 
 fn walk_entries(
@@ -683,13 +682,7 @@ fn walk_entries(
     // layer's entries are one run and one sweep decodes each entry once.
     // Sublayer 1a (CR 613.2a): copy entries sort first, in timestamp order
     // (613.7); that pass stops at the first entry of a later layer.
-    let mut next = 0;
-    while next < n_entries && ce::layer_at(ce_entries, next) == layer::L1A {
-        let at = CeEntry::SIZE * next;
-        let e = ce::entry_from_bytes(ce_entries.get(at..).unwrap_or(&[]));
-        next += 1;
-        w.apply_entry(&e, mem)?;
-    }
+    let mut next = copy_pass(w, ce_entries, n_entries, mem)?;
     let special = ce::special(ce_orders);
     let has_grants = walk_made::prep(w, ce_orders, ce_entries, n_entries);
     let dep_mask = special & dep::MASK;

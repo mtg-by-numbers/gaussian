@@ -36,15 +36,30 @@ pub fn compile_row(l: &lower::Lowered, st: &Subtypes) -> Result<Row, Refusal> {
     if l.levels.is_empty() {
         return compile(&l.card, st);
     }
-    let bars: Vec<gx_compile::class::ClassBar> = l
-        .levels
+    gx_compile::class::compile_class(&l.card, &bars(l), st)
+}
+
+/// The Class level bars the lowering recorded beside a card ([`lower::Lowered::levels`]).
+fn bars(l: &lower::Lowered) -> Vec<gx_compile::class::ClassBar> {
+    l.levels
         .iter()
         .map(|lv| gx_compile::class::ClassBar {
             cost: lv.cost,
             first: lv.first,
         })
-        .collect();
-    gx_compile::class::compile_class(&l.card, &bars, st)
+        .collect()
+}
+
+/// Every face of one lowered card, with its Class level bars or Case marks,
+/// through the census's call ([`gx_compile::layout::compile_lowered`]; CR
+/// 712.1, 717.2a, 720.3a): a deck report and the census give a card one verdict.
+pub fn compile_lowered(l: &lower::Lowered, st: &Subtypes) -> Result<Vec<Row>, Refusal> {
+    let faces: Vec<&gx_front::ir::card::Card> = core::iter::once(&l.card).chain(&l.faces).collect();
+    let case = l.case.map(|m| gx_compile::case::CaseBar {
+        to_solve: m.to_solve,
+        solved_first: m.solved_first,
+    });
+    gx_compile::layout::compile_lowered(&faces, l.layout, &bars(l), case, st)
 }
 
 /// The deck check's facts per card id (see [`Real::facts`]); a name's
@@ -84,6 +99,8 @@ pub(crate) struct Rare {
     pub(crate) spell_copy: bool,
     /// `Program::has_damage_pairs`: some row reads per-turn damage pairs (CR 120.3).
     pub(crate) damage_pairs: bool,
+    /// `Program::reads_arrivals`: some row reads the graveyard arrival code (CR 400.7).
+    pub(crate) arrivals: bool,
     /// `Program::rare`: the word, set once the book is whole ([`Rare::with_word`]).
     pub(crate) word: u32,
     /// Some row has a state trigger (CR 603.8).
@@ -99,6 +116,7 @@ impl Rare {
             mana_spent: rows.iter().any(Row::reads_mana_spent),
             spell_copy: rows.iter().any(Row::copies_spell),
             damage_pairs: rows.iter().any(Row::reads_damage_pairs),
+            arrivals: rows.iter().any(Row::reads_arrivals),
             word: 0,
             state: rows
                 .iter()
@@ -132,6 +150,9 @@ macro_rules! rare_methods {
         }
         fn has_damage_pairs(&$s) -> bool {
             $s.rare.damage_pairs
+        }
+        fn reads_arrivals(&$s) -> bool {
+            $s.rare.arrivals
         }
         fn rare(&$s) -> u32 {
             $s.rare.word

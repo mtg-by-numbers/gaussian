@@ -1,0 +1,52 @@
+# A permanent with one mana ability that taps it and another that sacrifices
+# it without tapping can do both: tap it first, then sacrifice the tapped
+# permanent (CR 605.3a, 602.2, 701.21a). An artifact adds {G} for {T} and {G}
+# for sacrificing itself, and a land adds {B}: three mana, so a {2}{B} spell
+# is castable and a {3}{B} one is not. Tapping, then sacrificing the artifact
+# and tapping the land pays the first.
+scenario a-source-tapped-for-mana-can-then-be-sacrificed-for-more
+cites 605.3a 701.21a
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana
+def "Moss Charm" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} activated {0} "ADD_MANA ctx.controller, k0; RET" adds {G} cost sacrifice this
+def "Bog Pool" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Fen Shade" creature 2/2 cost {2}{B}
+def "Fen Wraith" creature 3/3 cost {3}{B}
+
+[setup]
+card p1 battlefield "Moss Charm" as @charm
+card p1 battlefield "Bog Pool" as @pool
+card p1 hand "Fen Shade" as @fits
+card p1 hand "Fen Wraith" as @over
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @fits
+not-castable @over
+
+[actions]
+p1 activate @charm ability 0
+
+[expect]
+tapped @charm
+pool p1 1
+
+[actions]
+p1 activate @charm ability 1
+
+[expect]
+zone @charm graveyard
+pool p1 2
+
+[actions]
+p1 activate @pool ability 0
+p1 cast @fits
+
+[expect]
+zone @fits stack
+pool p1 0

@@ -148,14 +148,25 @@ pub(super) fn affected_obj<G: EmitStore + ?Sized>(
 /// Whether `ev` passes qualifier [`qual::NONCOMBAT`] of `e`; `None` for any
 /// other qualifier.
 pub(super) fn noncombat(e: &ReplEntry, ev: &Event) -> Option<bool> {
-    (e.qualifier == qual::NONCOMBAT)
-        .then(|| ev.event_kind() == Some(K::DamageDealt) && ev.flags() & DEALT_COMBAT == 0)
+    (e.qualifier == qual::NONCOMBAT).then(|| {
+        // Engine point (CR 120.2, 510.2): the noncombat qualifier is not read,
+        // so combat damage is modified too.
+        let combat_ok =
+            ev.flags() & DEALT_COMBAT == 0 || gx_state::mutant::on("noncombat-qualifier-ignored");
+        ev.event_kind() == Some(K::DamageDealt) && combat_ok
+    })
 }
 
 /// A `MULTIPLY` replacement's new amount: `amount` times `factor` (CR 701.10g
 /// for damage a source would deal). Scoped wrong engine (scenario mutant
-/// `DamageDoubleAdds`): adds the factor instead.
+/// `DamageDoubleAdds`): adds the factor instead; `MultiplierDoubles` uses 2.
 pub(super) fn scaled(amount: u32, factor: u32) -> u32 {
+    // Engine point (CR 614.1a): every multiplier doubles.
+    let factor = if gx_state::mutant::on("multiplier-doubles") {
+        2
+    } else {
+        factor
+    };
     if gx_state::mutant::on("damage-double-adds-two") {
         amount.saturating_add(factor)
     } else {

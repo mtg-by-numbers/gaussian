@@ -170,6 +170,23 @@ fn gemm_worst_cases() {
             d,
         );
     }
+    // Two-row wide-tile shapes (`nt` 5..=8 and multi-block tails, e.g. 2P Mlp3 `seat_enc`/`trunk`).
+    let mut r = Rng(0x5eed_0028);
+    for &(k, n) in &[
+        (4usize, 65usize),
+        (16, 80),
+        (64, 96),
+        (128, 111),
+        (128, 112),
+        (256, 127),
+        (512, 128),
+        (256, 129),
+        (64, 200),
+    ] {
+        let d = Dims { m: 2, k, n };
+        let bias: Vec<i32> = (0..n).map(|_| r.next() as i32 >> 10).collect();
+        check_gemm(&lv, &r.acts(d.m * d.k), &r.weights(d.n * d.k), &bias, d);
+    }
 }
 #[test]
 fn gemm_rows_are_independent_of_the_batch() {

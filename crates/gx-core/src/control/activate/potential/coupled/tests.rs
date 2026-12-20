@@ -18,7 +18,7 @@ use gx_view::ce::part::{Face, Part, Program, Static};
 
 use super::super::cells::potential_cells_only;
 use super::super::legs::Budget;
-use super::super::slot::{LifeBudget, scan_source};
+use super::super::slot::scan_source;
 use super::super::{SlotPot, try_potential_into_without};
 use super::{begin, end, fill};
 use crate::control::activate::Bar;
@@ -40,6 +40,8 @@ const COUPLED_ONLY: u16 = 4;
 const UNREADY_FREE_AND_COUPLED: u16 = 5;
 /// Cost-free `{T}: Add {G}` alone (ab 0).
 const BASIC_G: u16 = 6;
+/// Cost-free `{T}`, sacrifice another permanent: Add {R}{R} (ab 0).
+const SACKER: u16 = 21;
 
 /// Every slot: the range `fill` reads when a caller met no better.
 const ALL: [u16; 2] = [u16::MAX, u16::MAX];
@@ -60,6 +62,7 @@ const fn w1(ty: u8) -> u32 {
 }
 const EXTRA: [u32; 7] = [w1(0), w1(1), w1(2), w1(3), w1(4), word(3, 2), word(3, 4)];
 const PAIRS: [u32; 5] = [word(0, 2), word(1, 2), word(2, 2), word(3, 2), word(4, 2)];
+const TWO_R: [u32; 1] = [word(3, 2)];
 const fn cl(kind: u8, n: u16) -> Leg {
     Leg {
         kind,
@@ -72,6 +75,8 @@ const LEGS: [Leg; 3] = [
     cl(leg::ONCE_PER_TURN, 0x8001),
     cl(leg::REMOVE_COUNTERS_SELF, 1 | (9 << 8)),
 ];
+
+const SAC_OTHER: [Leg; 1] = [cl(leg::SACRIFICE_OTHER, 1)];
 
 const COUPLED_COST: Pips = {
     let mut p = [0u8; 8];
@@ -172,6 +177,7 @@ impl Book {
             (18, 0..=4) => self.mana_nt(r, COUPLED_COST, &EXTRA[c..c + 1], &LEGS[2..3]),
             (20, 0..=4) => self.mana(r, COUPLED_COST, &PAIRS[c..c + 1], &LEGS[0..1]),
             (19, 0) => self.mana(r, COUPLED_COST, &EXTRA[5..6], &[]),
+            (SACKER, 0) => self.mana(r, [0; 8], &TWO_R, &SAC_OTHER),
             _ => None,
         }
     }
@@ -307,7 +313,7 @@ fn filter_land_shaped_source_notes_coupled_and_forfeits_its_free_word() {
                 0,
                 ([None, None], None),
                 ALL,
-                &mut LifeBudget::new(0),
+                &mut Budget::new(0),
                 &mut s,
             )
             .unwrap();
@@ -430,7 +436,7 @@ fn coupled_only_and_unready_free_sources_note_coupled_and_fill() {
                 0,
                 ([None, None], None),
                 ALL,
-                &mut LifeBudget::new(0),
+                &mut Budget::new(0),
                 &mut s,
             )
             .unwrap();
@@ -521,7 +527,7 @@ fn fill_finds_a_coupled_source_at_either_end() {
                     0,
                     ([None, None], None),
                     range,
-                    &mut LifeBudget::new(0),
+                    &mut Budget::new(0),
                     &mut one,
                 )
                 .unwrap();
@@ -537,7 +543,7 @@ fn fill_finds_a_coupled_source_at_either_end() {
                     0,
                     ([None, None], None),
                     ALL,
-                    &mut LifeBudget::new(0),
+                    &mut Budget::new(0),
                     &mut again,
                 )
                 .unwrap();
@@ -549,4 +555,41 @@ fn fill_finds_a_coupled_source_at_either_end() {
             });
         }
     }
+}
+
+/// CR 601.2g, 601.2h, 118.3 (#6401): a leg that sacrifices the only other
+/// permanent, a filter-land-shaped source, makes `{R}{R}` that pays anything
+/// but that source's own `{1}, {T}` ability: once sacrificed it cannot tap. So
+/// `{W}` (its `{1}` from its own `{C}` or that `{R}`) is not paid, `{R}{R}{C}`
+/// is. Beside a `{T}: Add {G}` source the leg takes that one instead, and the
+/// `{G}` pays the filter: `{W}{W}{R}{R}`.
+#[test]
+fn a_sacrifice_leg_pays_none_of_the_tap_filter_of_the_source_it_takes() {
+    with_sources(&[FILTER_FREE_FIRST, SACKER], false, |cx, _, _| {
+        let mut s = Supply::of([0; unit::CELLS]);
+        try_potential_into_without(cx, 0, ([None, None], None), &mut s).unwrap();
+        assert_eq!(s.coupled.len, 1);
+        let back = crate::mana::coupled::RETURNED;
+        assert_eq!(
+            s.coupled.helper[0],
+            TWO_R[0] | back,
+            "{:x}",
+            s.coupled.helper[0]
+        );
+        assert!(!mana::pays(&s, &pips(&[(0, 1)]), 0), "{{W}}");
+        assert!(
+            mana::pays(&s, &pips(&[(3, 2), (5, 1)]), 0),
+            "{{R}}{{R}}{{C}}"
+        );
+    });
+    with_sources(&[BASIC_G, FILTER_FREE_FIRST, SACKER], false, |cx, _, _| {
+        let mut s = Supply::of([0; unit::CELLS]);
+        try_potential_into_without(cx, 0, ([None, None], None), &mut s).unwrap();
+        assert_eq!((s.coupled.len, s.coupled.helper[0]), (1, 0));
+        assert!(
+            mana::pays(&s, &pips(&[(0, 2), (3, 2)]), 0),
+            "{{W}}{{W}}{{R}}{{R}}"
+        );
+        assert!(!mana::pays(&s, &pips(&[(0, 2), (3, 2), (5, 1)]), 0), "five");
+    });
 }

@@ -215,6 +215,15 @@ fn lower_costed(x: &Value) -> Result<Ability, Refusal> {
     {
         return deny();
     }
+    // Each term but the cost was judged at its default above (CR 118.9): read.
+    for (_, v) in terms
+        .obj()
+        .unwrap_or(&[])
+        .iter()
+        .filter(|(k, _)| k != "cost")
+    {
+        crate::fields::read(v);
+    }
     let Some(("Alternate", cost)) = only(field(terms, "cost")) else {
         return deny();
     };

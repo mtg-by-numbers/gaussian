@@ -379,6 +379,7 @@ fn test_no_leak_anti_clairvoyance() {
                 let cfg = ShadowConfig {
                     seed: 777,
                     verbose_stats: false,
+                    ..ShadowConfig::default()
                 };
                 let (mut pa, mut pb) = (
                     ShadowPolicy::new_hbot(cfg.clone(), cat.clone()),
@@ -430,6 +431,7 @@ fn test_stubbed_cards_and_mapping() {
         ShadowConfig {
             seed: 5,
             verbose_stats: true,
+            ..ShadowConfig::default()
         },
         cat.clone(),
     );

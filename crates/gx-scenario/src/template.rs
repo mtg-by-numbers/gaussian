@@ -4,13 +4,24 @@
 //! Nothing here is tracked and nothing feeds the ledger: a case is text, judged once on a
 //! fresh real engine, and written out as an ordinary `.scn` only when it fails.
 
+pub mod assign;
 pub mod block;
+mod each;
 pub mod expand;
 pub mod face;
 pub mod five;
+pub mod gaps;
+pub mod interact;
+pub mod kills;
+pub mod layer_card;
+pub mod layers;
+pub mod picks;
 pub mod pool;
 pub mod relate;
+pub mod repl_card;
+pub mod report;
 pub mod sacrifice;
+pub mod search;
 pub mod two;
 
 use crate::dsl;
@@ -193,6 +204,71 @@ pub const SPECS: &[Spec] = &[
         name: "that-player",
         expand: two::expand_that_player,
         wrong: &[Mutation::EventSubjectPlayerUnfilled],
+    },
+    Spec {
+        name: "repl-order",
+        expand: interact::expand_repl_order,
+        wrong: &[
+            Mutation::ReplaceChoiceIgnored,
+            Mutation::DeciderIsActive,
+            Mutation::PreventAmountWhole,
+        ],
+    },
+    Spec {
+        name: "repl-order-card",
+        expand: repl_card::expand_repl_order_card,
+        wrong: &[
+            Mutation::ReplaceChoiceIgnored,
+            Mutation::DeciderIsActive,
+            Mutation::PreventAmountWhole,
+        ],
+    },
+    Spec {
+        name: "layer-order",
+        expand: layers::expand_layer_order,
+        wrong: &[
+            Mutation::SetPtLate,
+            Mutation::SwitchEarly,
+            Mutation::StaticSizeIgnored,
+            Mutation::PumpToughnessDropped,
+            Mutation::PlusCountersUnread,
+            Mutation::EffectsFirst,
+            Mutation::StaticStampedOldest,
+            Mutation::SetStaticFirst,
+            Mutation::TypeAddDropped,
+            Mutation::TypeSetAdds,
+            Mutation::ColourAddReplaces,
+            Mutation::LoseAllDropped,
+        ],
+    },
+    Spec {
+        name: "layer-order-card",
+        expand: layer_card::expand_layer_order_card,
+        wrong: &[
+            Mutation::SetPtLate,
+            Mutation::PumpToughnessDropped,
+            Mutation::NewestEffectFirst,
+            Mutation::ColoursDropped,
+        ],
+    },
+    Spec {
+        name: "damage-assign",
+        expand: assign::expand_damage_assign,
+        wrong: &[Mutation::DamageAutoDivided, Mutation::DamageDestroysAtOnce],
+    },
+    Spec {
+        name: "pick-bounds",
+        expand: picks::expand_pick_bounds,
+        wrong: &[
+            Mutation::UpToDoneNotOffered,
+            Mutation::TargetCountDoneEarly,
+            Mutation::PickOfferedAgain,
+            Mutation::PickDoneEarly,
+            Mutation::SearchMustFind,
+            Mutation::SearchQuantityMayFail,
+            Mutation::SearchAnyFindsOne,
+            Mutation::SearchAnyMustFind,
+        ],
     },
 ];
 

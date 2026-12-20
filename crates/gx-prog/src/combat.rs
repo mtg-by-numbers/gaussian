@@ -69,6 +69,15 @@ pub enum Kind {
     /// additional creature"): `n` is the check's first pip byte
     /// ([`Check::pips`]`[0]`, at least 1); several add.
     BlockExtra = 13,
+    /// Attackers in scope that pass [`Check::who`] can't be blocked except by
+    /// `n` or more creatures (CR 509.1b, 702.111a): `n` is the check's first
+    /// pip byte ([`Check::pips`]`[0]`, at least 2).
+    MinBlockers = 14,
+    /// Optional attack cost: the attacking player may tap one untapped creature
+    /// they control that is not attacking as this creature attacks, and it gets
+    /// +X/+0 until end of turn, X the tapped creature's power (CR 702.154a).
+    /// [`Check::scope`] is [`Scope::SelfOnly`]; `pips[0]` is unused (0).
+    MayEnlist = 15,
 }
 
 /// Which creatures or pairs a combat check applies to, relative to its source

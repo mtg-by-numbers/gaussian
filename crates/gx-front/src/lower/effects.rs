@@ -281,10 +281,25 @@ pub(crate) fn your_next_turn(d: &Value) -> bool {
 }
 
 /// Whether `d` is `WhileOnBattlefield(Source)`: "for as long as this stays on
-/// the battlefield" (CR 611.2b, 610.3).
+/// the battlefield" (CR 611.2b, 610.3), or `UntilEvent` of the source itself
+/// leaving the battlefield, "until this leaves the battlefield", which ends the
+/// effect at the same moment (CR 611.2b, 400.7).
 pub(crate) fn while_source(d: &Value) -> bool {
     d.get("WhileOnBattlefield")
         .is_some_and(|w| kind(w) == Some("Source"))
+        || until_source_leaves(d)
+}
+
+/// Whether `d` is `UntilEvent(Object { LeavesBattlefield, SameObject(Source) })`.
+pub(crate) fn until_source_leaves(d: &Value) -> bool {
+    d.get("UntilEvent")
+        .and_then(|u| u.get("Object"))
+        .is_some_and(|o| {
+            o.get("event").and_then(Value::str) == Some("LeavesBattlefield")
+                && o.get("objects").is_some_and(|x| {
+                    kind(x) == Some("SameObject") && kind(args(x)) == Some("Source")
+                })
+        })
 }
 
 /// Whether `d` is `WhileControlled` of the source by the ability's controller:
@@ -331,6 +346,20 @@ pub(crate) fn while_counter(a: &Value) -> Option<&Value> {
         && fa.get("comparison").and_then(Value::str) == Some("Greater")
         && zero)
         .then(|| fa.get("kind"))?
+}
+
+/// Credits the `WhileMatches` object of `a` that [`while_counter`] found equal
+/// to the target `affected` names: what lowering `affected` read since `since`
+/// is that object, read (#3536).
+fn read_counter_object(a: &Value, since: crate::fields::Mark) {
+    let one = a.get("affected").and_then(|x| x.get("Objects"));
+    let w = a.get("duration").and_then(|d| d.get("WhileMatches"));
+    if let (Some(one), Some(o)) = (one, w.and_then(|w| w.get("object")))
+        && kind(o) != Some("Affected")
+        && while_counter(a).is_some()
+    {
+        crate::fields::read_rewritten(since, o, args(one));
+    }
 }
 
 /// The duration of `a` read by [`while_counter`]: its counter kind lowered, or
@@ -406,7 +435,9 @@ pub fn effects_of(a: &Value) -> Result<Vec<Effect>, Refusal> {
         return Err(format!("EffectSubjects::{k}"));
     }
     let mut sets = Vec::new();
+    let since = crate::fields::mark();
     super::filter::set_list(objs, &mut sets)?;
+    read_counter_object(a, since);
     let changes = a
         .get("changes")
         .and_then(Value::arr)
@@ -462,7 +493,9 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         return r;
     }
     let duration = check_effect(a)?;
+    let since = crate::fields::mark();
     let on = read_as(a, on(a.get("affected").unwrap_or(&Value::Null))?);
+    read_counter_object(a, since);
     let changes = a
         .get("changes")
         .and_then(Value::arr)

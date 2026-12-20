@@ -62,7 +62,7 @@ macro_rules! ext_groups {
             /// A card-table row's face and timing as the active group reads them.
             pub(in crate::run::engine) fn ext_row(
                 self,
-                ctx: &FaceCtx<'_>,
+                ctx: &FaceCtx,
                 face: &mut Face,
                 timing: &mut Timing,
             ) {
@@ -156,14 +156,10 @@ ext_groups! {
     cr_608_copy_token::Cr608CopyToken,
     cr_608_target_lki::Cr608TargetLki,
     cr_609_impossible::Cr609Impossible,
-    cr_613_stamp_attach::Cr613StampAttach,
-    cr_613_stamp_face::Cr613StampFace,
-    cr_613_stamp_transform::Cr613StampTransform,
     cr_701_scry::Cr701Scry,
     cr_701_ledger::Cr701Ledger,
     cr_7xx_ledger_a::Cr7xxLedgerA,
     cr_4_5_ledger::Cr45Ledger,
-    cr_5xx_ledger_d::Cr5xxLedgerD,
     cr_left_d::CrLeftD,
     cr_4806_own::Cr4806Own,
     cr_701_surveil::Cr701Surveil,
@@ -265,9 +261,6 @@ ext_groups! {
     follows_edges_d::FollowsEdgesD,
     follows_edges_e::FollowsEdgesE,
     follows_edges_f::FollowsEdgesF,
-    follows_edges_g::FollowsEdgesG,
-    follows_edges_h::FollowsEdgesH,
-    follows_edges_i::FollowsEdgesI,
     follows_edges_j::FollowsEdgesJ,
     look_take::LookTake,
     until_next_turn::UntilNextTurn,

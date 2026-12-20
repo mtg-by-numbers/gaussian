@@ -1,0 +1,133 @@
+# Two seats. A real creature (Oracle id 8ea10a5a-b698-4f7d-a9c8-520f8d835f34, cascade) has an enters
+# trigger that puts three +1/+1 counters on each of any number of target creatures that entered this
+# turn. Its targets are chosen as the trigger is put on the stack (CR 603.3d, 601.2c): the word is one
+# place and a run word, so it is not held to the eight places. Ten creatures are cast first; after
+# eight picks a ninth and a tenth are still offered with `done`; nine are picked, then `done` ends the
+# word. The nine get the counters; the tenth, and a creature that was on the battlefield before the
+# turn, get none (CR 608.2b).
+scenario a-real-trigger-puts-counters-on-nine-chosen-creatures
+cites 603.3d 601.2c
+source cr-rule 601.2c
+seats 2
+format duel
+tag trigger target counters oracle
+def "Stand-in Webkeeper" oracle 8ea10a5a-b698-4f7d-a9c8-520f8d835f34
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Stand-in Webkeeper" as @keeper
+card p1 hand "Plain Cub" as @c1
+card p1 hand "Plain Cub" as @c2
+card p1 hand "Plain Cub" as @c3
+card p1 hand "Plain Cub" as @c4
+card p1 hand "Plain Cub" as @c5
+card p1 hand "Plain Cub" as @c6
+card p1 hand "Plain Cub" as @c7
+card p1 hand "Plain Cub" as @c8
+card p1 hand "Plain Cub" as @c9
+card p1 hand "Plain Cub" as @c10
+card p2 battlefield "Plain Cub" as @old
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# Ten creatures enter this turn.
+[actions]
+p1 cast @c1
+p1 pass
+p2 pass
+p1 cast @c2
+p1 pass
+p2 pass
+p1 cast @c3
+p1 pass
+p2 pass
+p1 cast @c4
+p1 pass
+p2 pass
+p1 cast @c5
+p1 pass
+p2 pass
+p1 cast @c6
+p1 pass
+p2 pass
+p1 cast @c7
+p1 pass
+p2 pass
+p1 cast @c8
+p1 pass
+p2 pass
+p1 cast @c9
+p1 pass
+p2 pass
+p1 cast @c10
+p1 pass
+p2 pass
+
+[expect]
+zone @c10 battlefield
+decision p1 priority
+
+# The creature, then its cascade (no library to reveal), then the creature resolves and enters.
+[actions]
+p1 cast @keeper
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @keeper battlefield
+decision p1 choose
+offered target @c1
+not-offered target @old
+
+[actions]
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+
+[expect]
+decision p1 choose
+offered target @c9
+offered target @c10
+offered choose done
+not-offered target @c8
+
+[actions]
+p1 choose target @c9
+
+[expect]
+decision p1 choose
+offered target @c10
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+counter @c1 +1/+1 3
+counter @c2 +1/+1 3
+counter @c3 +1/+1 3
+counter @c4 +1/+1 3
+counter @c5 +1/+1 3
+counter @c6 +1/+1 3
+counter @c7 +1/+1 3
+counter @c8 +1/+1 3
+counter @c9 +1/+1 3
+counter @c10 +1/+1 0
+counter @old +1/+1 0
+counter @keeper +1/+1 0

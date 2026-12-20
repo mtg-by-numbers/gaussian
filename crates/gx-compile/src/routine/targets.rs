@@ -365,7 +365,7 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         }
         ObjSet::EventGroup => seen.event_group = true,
         ObjSet::Held => seen.outer = true,
-        ObjSet::Created(_) | ObjSet::Found(_) => {}
+        ObjSet::Created(_) | ObjSet::Found(_) | ObjSet::RunWord => {}
         ObjSet::Moved(k) => seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0),
         ObjSet::MovedWhere(k, f) => {
             seen.this_way |= 1u8.checked_shl(u32::from(*k)).unwrap_or(0);
@@ -451,7 +451,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::Enchanted
         | Filter::IsAttached
         | Filter::HasFamily(_)
-        | Filter::CastFrom(_) => {}
+        | Filter::CastFrom(_)
+        | Filter::ArrivedThisTurn(_) => {}
     }
 }
 
@@ -478,10 +479,8 @@ fn value(v: &Value, seen: &mut Seen) {
             }
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
-            Expr::Life(p)
-            | Expr::PartySize(p)
-            | Expr::OpponentsAttacked(p)
-            | Expr::CommanderCasts(p) => player_ref(*p, seen),
+            Expr::Life(p) | Expr::PartySize(p) | Expr::DungeonsCompleted(p) => player_ref(*p, seen),
+            Expr::OpponentsAttacked(p) | Expr::CommanderCasts(p) => player_ref(*p, seen),
             // CR 903.4: the activator's identity, which reads no target.
             Expr::IdentityColours(_) => {}
             Expr::EventAmount

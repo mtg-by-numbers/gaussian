@@ -1,8 +1,8 @@
-//! "Any number" in two shapes the release gives as `Count::AnyNumber`
+//! "Any number" in the shapes the release gives as `Count::AnyNumber`
 //! (Part of #5754): the crew cost of a Vehicle token an ability creates
-//! (CR 702.122a), and a saga chapter's target word of any number of cards
-//! (CR 714.2b, 601.2c). Real cards, cited by Oracle id. Skips, saying so,
-//! when the release is absent.
+//! (CR 702.122a), a saga chapter's target word of any number of cards
+//! (CR 714.2b, 601.2c) and a cast of any number (CR 608.2g, 107.1c). Real
+//! cards, cited by Oracle id. Skips, saying so, when the release is absent.
 
 gx_alloc::install!();
 
@@ -70,6 +70,37 @@ fn real_totaled_cards_lower_with_their_caps() {
     assert_eq!((seen, modal), (4, 1), "all five cards are in the release");
 }
 
+/// An Aura whose static makes the enchanted permanent a Vehicle with crew 5,
+/// and a Vehicle that enters as a copy with crew 3 among its exceptions: the
+/// crew's count no longer refuses; their type changes still do.
+const CREW_GIVEN: [&str; 2] = [
+    "5d47e820-913f-441a-a6cc-37ab3181d79a",
+    "f434e266-d9d6-4058-96ff-a1bd4029d8dc",
+];
+
+#[test]
+fn real_crew_given_beside_other_changes_drops_the_count() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("any_number_real: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema types");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if !f.pool || f.status != "unique" || !CREW_GIVEN.contains(&f.oracle_id.as_str()) {
+            return;
+        }
+        seen += 1;
+        let id = f.oracle_id.as_str();
+        let rs = lower::judge(&schema, f).expect_err("the type change refuses");
+        assert!(!rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
+        assert!(rs.iter().any(|r| r == "SubtypeReplacement::Artifact"), "{id}: {rs:?}");
+    })
+    .expect("faces decode");
+    assert_eq!(seen, 2, "both cards are in the release");
+}
+
 #[test]
 fn real_any_number_cards_lower() {
     let Some(dir) = ogram::default_dir() else {
@@ -88,6 +119,10 @@ fn real_any_number_cards_lower() {
             seen += 1;
             let low = lower::judge(&schema, f);
             assert!(low.is_ok(), "{id}: {:?}", low.err());
+            if id == KICKED {
+                let s = format!("{:?}", low.unwrap().card);
+                assert!(s.contains("UnkickedOnly(") && s.contains("UpTo("), "{id}: {s}");
+            }
         } else if EXEMPT.contains(&id) {
             exempt += 1;
             if let Err(rs) = lower::judge(&schema, f) {
@@ -97,4 +132,40 @@ fn real_any_number_cards_lower() {
     })
     .expect("faces decode");
     assert_eq!((seen, exempt), (6, 3), "all nine cards are in the release");
+}
+
+/// An activated ability that casts any number of spells from its controller's
+/// hand without paying their mana costs (CR 608.2g, 107.1c).
+const CAST_ANY: &str = "775617cd-7264-4365-94c4-ffae4eb9ec8b";
+/// A cast of any number of exiled cards beside a search of every player's
+/// library: the count no longer refuses, the search still does.
+const CAST_ANY_SEARCH: &str = "2274c7ae-5a40-4fd4-a4ac-6f56b23034e4";
+
+#[test]
+fn real_cast_of_any_number_lowers() {
+    let Some(dir) = ogram::default_dir() else {
+        println!("any_number_real: SKIP: {}", ogram::ABSENT);
+        return;
+    };
+    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+    let schema = Schema::new(&rel.schema).expect("schema types");
+    let mut seen = 0;
+    rel.faces(|f, _| {
+        if !f.pool || f.status != "unique" {
+            return;
+        }
+        let id = f.oracle_id.as_str();
+        if id == CAST_ANY {
+            seen += 1;
+            let low = lower::judge(&schema, f).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+            let s = format!("{:?}", low.card);
+            assert!(s.contains("count: 255"), "{id}: {s}");
+        } else if id == CAST_ANY_SEARCH {
+            seen += 1;
+            let rs = lower::judge(&schema, f).expect_err("the other library's search refuses");
+            assert!(!rs.iter().any(|r| r == "Count::AnyNumber"), "{id}: {rs:?}");
+        }
+    })
+    .expect("faces decode");
+    assert_eq!(seen, 2, "both cards are in the release");
 }

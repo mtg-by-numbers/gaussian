@@ -1,0 +1,47 @@
+# A real spell (Oracle id 049e9963-1b74-476f-9a81-dbfae543e1c5) taps "X target nonland permanents",
+# cast with X = 2 at an opponent's creature and artifact. In response the creature gains hexproof
+# (Oracle id 694cb93a-bcc5-44b0-a76c-19ae4a4e5e0f), so that pick is illegal as the spell resolves
+# though it never left the battlefield: only the artifact is tapped (CR 608.2b, 601.2c, 107.3a).
+scenario an-x-target-spell-leaves-a-pick-that-gained-hexproof
+cites 601.2c 107.3a
+source cr-rule 608.2b
+seats 2
+format duel
+tag target x resolve oracle
+def "Frostwind Surge" oracle 049e9963-1b74-476f-9a81-dbfae543e1c5
+def "Relic Stone" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Leaf Guile" oracle 694cb93a-bcc5-44b0-a76c-19ae4a4e5e0f
+
+[setup]
+card p1 hand "Frostwind Surge" as @surge
+card p2 battlefield "Moss Bear" as @bear
+card p2 battlefield "Relic Stone" as @b
+card p2 hand "Leaf Guile" as @guile
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}
+mana p2 {G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge x 2
+p1 choose target @bear
+p1 choose target @b
+p1 pass
+p2 cast @guile target @bear
+p2 pass
+p1 pass
+
+[expect]
+count p2 stack 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @surge graveyard
+tapped @b
+untapped @bear

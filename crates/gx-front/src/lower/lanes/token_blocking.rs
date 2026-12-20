@@ -14,7 +14,7 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::filter::{number, obj_ref, player_set};
-use crate::lower::{empty, kind, null, tokens};
+use crate::lower::{empty, kind, null, predefined};
 use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjRef, PlayerSet};
 use gx_ir::tokens::CreateTokens;
@@ -81,7 +81,7 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         let made = Box::new(CreateTokens {
             count: number(t.get("amount").unwrap_or(&Value::Null))?,
             who,
-            face: tokens::face(d)?,
+            face: predefined::face(t, d)?,
         });
         Ok(Effect::CreateTokensBlocking(made, ObjRef::Target(i)))
     })())

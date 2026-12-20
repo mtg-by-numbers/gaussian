@@ -324,6 +324,15 @@ fn fixed_decks_are_pinned_legal_and_play() {
         assert_eq!(c.decks[k].len(), 99, "deck {k}: 99 cards and a commander");
         assert!(c.commanders[k] > 0, "deck {k}: has a commander");
         c.check(k).unwrap_or_else(|e| panic!("deck {k}: {e:?}"));
+        // CR 100.2a: every deck slot holds a card, a face with at least one card type.
+        for &card in core::iter::once(&c.commanders[k]).chain(&c.decks[k]) {
+            assert_ne!(
+                c.card_types(card),
+                0,
+                "deck {k}: {} has no card type",
+                c.oracle_ids[usize::from(card) - 1]
+            );
+        }
     }
     let Some(r) = n4::real_cmdr_play_fixed(3, TURNS).unwrap_or_else(|e| panic!("seed 3: {e:?}"))
     else {

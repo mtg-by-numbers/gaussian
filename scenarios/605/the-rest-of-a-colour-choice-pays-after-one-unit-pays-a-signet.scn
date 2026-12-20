@@ -1,0 +1,47 @@
+# A real artifact taps for three mana of any one colour (Oracle id
+# 9a02a9a7-39d9-4763-85d3-747a0540b60b); a real artifact pays {1} and {T} to
+# add {U}{R} (Oracle id 2fda4fe7-8b0c-489c-a000-6d358e614e34). A {2}{U}{R}
+# creature spell (Oracle id 1f6bff6c-a2f0-4ed7-8169-acb4d31a7187) is listed
+# and paid: the first artifact makes three green, one green pays the second's
+# {1}, it makes the {U}{R}, and the two green left pay the {2} (CR 106.1,
+# 106.4, 605.3a, 601.2g). Every unit of the colour chosen stays in the pool
+# once one of them is spent, so the listing counts them all (#6454).
+scenario the-rest-of-a-colour-choice-pays-after-one-unit-pays-a-signet
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Lotus" oracle 9a02a9a7-39d9-4763-85d3-747a0540b60b
+def "Stand-in Signet" oracle 2fda4fe7-8b0c-489c-a000-6d358e614e34
+def "Stand-in Geists" oracle 1f6bff6c-a2f0-4ed7-8169-acb4d31a7187
+
+[setup]
+card p1 battlefield "Stand-in Lotus" as @lotus
+card p1 battlefield "Stand-in Signet" as @signet
+card p1 hand "Stand-in Geists" as @geists
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @geists
+
+[actions]
+p1 cast @geists
+p1 activate @lotus ability 4
+
+[expect]
+tapped @lotus
+pool p1 3
+decision p1 choose
+offered activate @signet 0
+
+[actions]
+p1 activate @signet ability 0
+
+[expect]
+tapped @signet
+zone @geists stack
+pool p1 0

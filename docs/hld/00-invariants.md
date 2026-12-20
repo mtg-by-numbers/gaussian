@@ -73,4 +73,4 @@ broken; an amber number means the check covers only part of the rule. The
 14. **Published costs are measured and reproducible.**
     A published cost is an instruction count on the release build, tagged with its commit.
 
-    Enforced by: `bench-pages`, `bench-regress`; `python3 tools/bench/run.py` re-makes every number.
+    Enforced by: `bench-pages`, `bench-regress`; `python3 tools/bench/run.py` re-makes gaussian's numbers; the reference-engine rows cannot be re-made from this repository (`reproducible: false`, `docs/bench/methods.md`).

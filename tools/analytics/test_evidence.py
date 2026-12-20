@@ -59,6 +59,13 @@ class Readers(unittest.TestCase):
         got = e.ledger(LEDGER)
         self.assertEqual((got["proven"], got["ids"]), (2, 4))
 
+    def test_ledger_splits_follows_by_strength(self):
+        got = e.ledger(WIDE.replace("700.1\tfollows\th\tm\t1\t0\t0\t-\t-\ts\tswitch-off only",
+                                    "700.1\tfollows\th\tm\t1\t0\t0\t-\t-\ts\tfixture only\n"
+                                    "700.5\tfollows\th\tm\t1\t0\t0\t-\t-\ts\tshared kill"))
+        self.assertEqual({k: got[k] for k in ("proven", "edge", "fixture", "weak")},
+                         {"proven": 3, "edge": 1, "fixture": 1, "weak": 1})
+
     def test_ledger_keeps_every_status_and_the_shared_partials(self):
         got = e.ledger(WIDE)
         self.assertEqual({k: got[k] for k in ("proven", "partial", "shared", "not_impl", "na", "deferred", "ids")},
@@ -140,6 +147,15 @@ class Readers(unittest.TestCase):
     def test_census_reads_the_floors(self):
         self.assertEqual(e.census("cards\t300\ncompiled\t150\ntop\tX\t3\n"), {"cards": 300, "compiled": 150})
         self.assertIsNone(e.census(""))
+
+    def test_census_counts_the_checked_cards_that_compile(self):
+        floors = "cards\t300\ncompiled\t150\nunread\t9\n"
+        got = e.census(floors, "a\nb\nz\n", "a\nb\nc\n")
+        self.assertEqual(got, {"cards": 300, "compiled": 150, "checked": 2})
+        self.assertEqual(e.census(floors, "", "a\n")["checked"], 0)
+        self.assertNotIn("checked", e.census(floors, None, "a\n"))
+        self.assertEqual(e.cell("census", {"census": got}), "150 compiled, 2 checked")
+        self.assertEqual(e.cell("census", {"census": {"compiled": 22372}}), "22,372 compiled")
 
     def test_bench_keeps_only_gated_rows_with_extra_rows_merged(self):
         b = e.bench(BASELINE, ["x@4"])
@@ -243,7 +259,7 @@ class Verbs(unittest.TestCase):
             self.assertEqual(e.main(["live", "--ledger", tsv, "--date", "2026-12-08T10:00:00Z"], root=self.root), 0)
             self.assertEqual(e.read(data), before)
             text = e.read(page)
-            self.assertIn("On 2026-12-08: 3 proven, 2 partial (1 on a shared wrong engine), 1 not-impl", text)
+            self.assertIn("On 2026-12-08: 3 proven (2 on an edge kill at a production site, 0 on fixture-only wrong engines, 1 on a switch-off or shared kill), 2 partial (1 on a shared wrong engine), 1 not-impl", text)
             self.assertIn("2 of 4 (50.0%)", text.split("### Trend")[1])
             self.assertNotIn("2026-12-08", text.split("### Trend")[1])
             # the same day as the newest row: the live numbers win

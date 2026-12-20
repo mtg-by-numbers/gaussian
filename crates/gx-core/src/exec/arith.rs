@@ -63,6 +63,10 @@ impl Exec<'_> {
                 let r = match op {
                     Opcode::DivUp if frac && same => q.wrapping_add(1),
                     Opcode::Div if frac && !same => q.wrapping_sub(1),
+                    // Engine point (CR 107.1a): wrong, DIV rounds up.
+                    Opcode::Div if frac && gx_state::mutant::on("quotient-rounds-up") => {
+                        q.wrapping_add(1)
+                    }
                     _ => q,
                 };
                 r as u32
@@ -137,6 +141,11 @@ impl Exec<'_> {
             } else if self.result & crate::replace::result::SKIPPED != 0 {
                 self.kill(a);
             }
+        }
+        // Engine point (CR 100.3): wrong, the drawn result is set aside for a
+        // fixed one: heads, or the die's first face.
+        if gx_state::mutant::on("chance-not-random") {
+            self.set(a, u32::from(!coin));
         }
         Ok(())
     }

@@ -156,7 +156,6 @@ impl<G: Layout> Game<G> {
             });
         self.tape.deal_next = None;
         dealt.map_err(at(0))?;
-        self.commander_start_mutation().map_err(at(0))?;
         for (h, card) in handles {
             let r = self.g.regions();
             let slot = (0..r.slots.len())
@@ -424,12 +423,7 @@ impl<G: Layout> Game<G> {
         if let Some(n) = self.ext_concede(seat) {
             return Ok(n);
         }
-        let mut mask = 1u8 << seat;
-        if self.mutation == super::Mutation::LeaveEndsGame && self.seats > 2 {
-            // The wrong engine: the game ends, one seat stays (800.4 broken).
-            let active = self.g.regions().turn_plan.active;
-            mask = (((1u16 << self.seats) - 1) as u8) & !(1 << active);
-        }
+        let mask = 1u8 << seat;
         self.leave_seats(mask)?;
         self.defer(mask)?;
         Ok(1)
@@ -527,10 +521,7 @@ impl<G: Layout> Game<G> {
         // CR 104.4a broken: the state-based check this step ran may have ended the game.
         self.draw_mutation();
         match o {
-            Outcome::Decision(mut dec) => {
-                self.cr_8_903_decision(&mut dec);
-                Ok(Some(dec))
-            }
+            Outcome::Decision(dec) => Ok(Some(dec)),
             Outcome::Halt(k) => Err(not_impl(format!("the {k:?} frame needs gx-core::control"))),
             Outcome::Over => Ok(None),
         }
@@ -725,26 +716,24 @@ fn scan_code<G: Layout>(
         .find(|&i| legal::nth(cx, posing, dec.kind, i).is_some_and(|c| wanted.contains(&Some(c))))
 }
 
-/// The candidate entry of the open `Replace` frame `f` whose source is the
-/// object in `slot`; `None` when no candidate comes from it (a refusal).
+/// Candidate of `Replace` frame `f` whose source is `slot` (or `OWN_ENTRY`).
 fn entry_of_source<G: Layout>(
     cx: &mut Ctx<'_, '_, Full, Counts, G, ScenarioTape>,
     f: ctl::FrameRef,
     slot: usize,
 ) -> Result<Option<usize>, StepError> {
     let mut m = ctl::replace::choices(&mut *cx.g, f);
-    let idx = repl_index::pull(
-        &*cx.g,
-        &mut *cx.d,
-        &cx.env.derive.prog,
-        &mut cx.env.derive.work,
-    )
-    .map_err(|_| StepError::BadFrame(f.at))?;
+    let d = &mut cx.env.derive;
+    let idx = repl_index::pull(&*cx.g, &mut *cx.d, &d.prog, &mut d.work)
+        .map_err(|_| StepError::BadFrame(f.at))?;
     while let Some(i) = repl_index::first(&m) {
         repl_index::remove(&mut m, i);
         if usize::from(ObjRef::from_u32(idx.entry(i).source).slot) == slot {
             return Ok(Some(i));
         }
     }
-    Ok(None)
+    Ok((ctl::replace::has_own_cand(&mut *cx.g, f)
+        && ctl::replace::cursor_event(&mut *cx.g, f)
+            .is_some_and(|ev| usize::from(ObjRef::from_u32(ev.a).slot) == slot))
+    .then_some(usize::from(gx_core::replace::OWN_ENTRY)))
 }

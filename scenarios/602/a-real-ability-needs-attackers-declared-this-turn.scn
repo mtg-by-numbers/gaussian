@@ -1,0 +1,109 @@
+# An activated ability may be begun only while its condition holds (CR
+# 602.5b); "you attacked this turn" counts the attackers the activator
+# declared this turn (CR 508.1a), and so does "with two or more creatures".
+# A real land (Oracle id 7b0d7e62-0287-454a-8702-b0bfa7b41245) draws a card
+# for {1}{W} and a tap only if its activator attacked with two or more
+# creatures this turn; a real creature card (Oracle id
+# cad09970-14c8-4d80-82fe-6c855efb0191) returns itself from its owner's
+# graveyard for {1}{B} only if its owner attacked this turn. Before combat
+# neither is offered. One attacker is enough for the return and not for the
+# draw. On the next turn the tally starts again; two attackers, one of them
+# blocked and killed, are still two declared attackers, so the draw is offered.
+scenario a-real-ability-needs-attackers-declared-this-turn
+cites 602.5 508.1a
+source cr-rule 602.5b
+seats 2
+format duel
+tag activate restriction attack oracle
+def "Stand-in Watchtower" oracle 7b0d7e62-0287-454a-8702-b0bfa7b41245
+def "Stand-in Bloodied Raider" oracle cad09970-14c8-4d80-82fe-6c855efb0191
+def "Stand-in Brute" oracle 0c7163e6-f5a1-45a5-88c2-19dd9ef0a587
+def "Stand-in Guard" oracle 17aa790d-d16a-4a90-b8ba-cd50e62f02f0
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Stand-in Swamp" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Watchtower" as @tower
+card p1 battlefield "Stand-in Plains" as @plains1
+card p1 battlefield "Stand-in Plains" as @plains2
+card p1 battlefield "Stand-in Swamp" as @swamp1
+card p1 battlefield "Stand-in Swamp" as @swamp2
+card p1 battlefield "Stand-in Brute" as @brute
+card p1 graveyard "Stand-in Bloodied Raider" as @raider
+card p2 battlefield "Stand-in Guard" as @guard
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# No attack yet: neither ability is offered; the land's mana ability is.
+[expect]
+offered activate @tower 0
+not-offered activate @tower 1
+not-offered activate @raider 0
+
+# One attacker, unblocked.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @brute p2
+p1 pass
+p2 pass
+p2 block done
+p1 pass-to p1 main2
+
+# One declared attacker: the return is offered, the draw is not.
+[expect]
+life p2 17
+offered activate @raider 0
+not-offered activate @tower 1
+
+[actions]
+p1 activate @raider pay @swamp1 pay @swamp2
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+zone @raider battlefield
+
+# The opponent's turn passes with no attack; p1 draws on the next turn.
+[actions]
+p1 pass-to p2 begin-combat
+p2 pass
+p1 pass
+p2 attack done
+p2 pass-to p1 main1
+
+[expect]
+count p1 hand 1
+not-offered activate @tower 1
+
+# Two attackers; the blocked one dies.
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack @brute p2
+p1 attack @raider p2
+p1 pass
+p2 pass
+p2 block @guard @raider
+p1 pass-to p1 main2
+
+# Two attackers were declared and one is gone: the draw is offered.
+[expect]
+zone @raider graveyard
+life p2 14
+offered activate @tower 1
+
+[actions]
+p1 activate @tower ability 1 pay @plains1 pay @plains2
+p1 choose done
+p1 pass
+p2 pass
+
+[expect]
+tapped @tower
+count p1 hand 2

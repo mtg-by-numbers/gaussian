@@ -1,0 +1,52 @@
+# Horsemanship limits who may block the creature that has it, not what that
+# creature may block: a defender with horsemanship is offered a block on a
+# plain attacker and the block holds, while a plain defender is still refused
+# the attacker that has horsemanship (CR 702.31b).
+scenario a-creature-with-horsemanship-may-block-one-without-it
+cites 702.31b
+source cr-rule 702.31b
+seats 4
+format duel
+tag combat keyword
+def "Mounted Guard" creature 3/3 keywords horsemanship
+def "Mounted Scout" creature 2/2 keywords horsemanship
+def "Filler Bear" creature 2/2
+def "Stone Ox" creature 1/3
+
+[setup]
+card p1 battlefield "Filler Bear" as @bear
+card p1 battlefield "Mounted Scout" as @scout
+card p2 battlefield "Mounted Guard" as @guard
+card p2 battlefield "Stone Ox" as @ox
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack @bear p2
+p1 attack @scout p2
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p2 blockers blockers
+offered block @guard @bear
+not-offered block @ox @scout
+
+[actions]
+p2 block @guard @bear
+p2 block done
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+zone @bear graveyard
+zone @guard battlefield

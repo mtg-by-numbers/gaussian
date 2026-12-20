@@ -1,0 +1,71 @@
+# A land has three mana abilities, each with {T} in its cost: one makes {R},
+# one makes {G}, and the third also taps an untapped creature its controller
+# controls and makes {U}. A player may activate mana abilities while paying a
+# cost (CR 601.2g, 605.3a), but the land's {T} is paid once, so it makes {R},
+# {G} or {U}, only one of them (CR 601.2h, 118.10). Beside one creature that
+# makes {B}, a {1}{U} instant is not castable: the land's {U} needs that
+# creature tapped, leaving only the {U}. With a vanilla creature as well it is:
+# the land taps the vanilla creature for {U} and the first creature makes {B}.
+scenario a-land-of-two-plain-mana-abilities-that-taps-a-creature-gives-up-its-plain-mana
+cites 605.3a 601.2h 118.10
+source cr-rule 605.3a
+seats 2
+format duel
+tag mana cast tap
+def "Tri Ford" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {G} activated {T} "ADD_MANA ctx.controller, k0; RET" adds {U} cost tap 1 "creature"
+def "Gloam Elf" creature 1/1 activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Tide Jab" instant cost {1}{U} target player does "LOSE_LIFE r0, #3; RET"
+def "Bramble Cub" creature 1/1
+
+[setup]
+card p1 battlefield "Tri Ford" as @ford
+card p1 battlefield "Gloam Elf" as @elf
+card p1 hand "Tide Jab" as @jab
+card p1 hand "Bramble Cub" as @cub
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @jab
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @cub p1 0
+
+[expect]
+zone @cub battlefield
+castable @jab
+
+[actions]
+p1 activate @ford ability 2
+
+[expect]
+decision p1 choose
+offered choose @cub
+offered choose @elf
+
+[actions]
+p1 choose @cub
+p1 activate @elf ability 0
+
+[expect]
+tapped @ford
+tapped @cub
+tapped @elf
+pool p1 2
+
+[actions]
+p1 cast @jab target p2
+
+[expect]
+zone @jab stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @jab graveyard
+life p2 17

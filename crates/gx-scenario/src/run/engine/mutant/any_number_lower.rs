@@ -8,6 +8,10 @@ group! {
     /// A kicked branch's "any number of target" word keeps only one target
     /// (wrong, CR 702.33d, 601.2c).
     KickedAnyNumberKeepsOne,
+    /// A kicked branch's "any number of target" word requires at least one
+    /// target, merging slot 0 with the required unkicked target (wrong, CR
+    /// 702.33d, 601.2c).
+    KickedAnyNumberMinOne,
     /// A total cap on an any-number word is not kept (CR 601.2c).
     TotalDropped,
     /// A total of mana value is read as one of power, and the reverse (CR 601.2c).
@@ -19,6 +23,8 @@ group! {
 }
 
 const KICKED: &str = "a-real-kicked-spell-gives-any-number-of-creatures-indestructible";
+const KICKED_ZERO: &str = "a-real-kicked-any-number-spell-casts-with-no-creature";
+const KICKED_ONE: &str = "a-real-kicked-any-number-spell-offers-done-with-one-creature";
 const MV8: &str = "a-real-sorcery-targets-allies-with-total-mana-value-eight-or-less";
 const POW10: &str = "a-real-sorcery-targets-creature-cards-with-total-power-ten-or-less";
 const XCAP: &str = "a-real-creature-destroys-artifacts-and-enchantments-of-total-mana-value-x-or-less";
@@ -29,6 +35,7 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped: CR ids and the scenario stems each must kill on `[expect]`.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::KickedAnyNumberKeepsOne, &["702.33d"], &[KICKED]),
+    (M::KickedAnyNumberMinOne, &["702.33d"], &[KICKED_ZERO, KICKED_ONE]),
     (M::TotalDropped, &["601.2c"], &[MV8, POW10, XCAP, MV10]),
     (M::TotalPropSwapped, &["601.2c"], &[MV8, POW10, XCAP, MV10]),
     (M::TotalCapPlusOne, &["601.2c"], &[MV8, MV10]),
@@ -37,6 +44,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 pub const HOMES: &[(M, &str)] = &[
     (M::KickedAnyNumberKeepsOne, "gx-front::lower::kicker_branch"),
+    (M::KickedAnyNumberMinOne, "gx-front::lower::kicker_branch"),
     (M::TotalDropped, "gx-front::lower::lanes::m1_t4"),
     (M::TotalPropSwapped, "gx-front::lower::lanes::m1_t4"),
     (M::TotalCapPlusOne, "gx-front::lower::lanes::m1_t4"),
@@ -47,6 +55,7 @@ pub const HOMES: &[(M, &str)] = &[
 pub const fn toggle(m: M) -> &'static str {
     match m {
         M::KickedAnyNumberKeepsOne => "kicked-any-number-keeps-one",
+        M::KickedAnyNumberMinOne => "kicked-any-number-min-one",
         M::TotalDropped => "total-dropped",
         M::TotalPropSwapped => "total-prop-swapped",
         M::TotalCapPlusOne => "total-cap-plus-one",

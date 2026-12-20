@@ -1,0 +1,46 @@
+# Four seats. A real creature whose static gives each artifact creature card in
+# its controller's graveyard encore at that card's own mana cost (Oracle id
+# c51078d9-a53a-49ae-9658-2bc00cce2b81) is on p1's battlefield; a real
+# artifact creature card costing {2}{W}{U} (Oracle id
+# aeb6cb00-e8bd-4610-aa39-29663d9c9160) is in p1's graveyard. The graveyard
+# card has the granted ability (CR 613.1f), and activating it exiles the card
+# and pays its mana cost, no more (CR 702.141a, 602.2b): six of ten mana stay.
+# A second copy of the granting card in the graveyard is no artifact, and its
+# own static gives it nothing.
+scenario a-real-static-grants-encore-at-each-cards-own-mana-cost
+cites 702.141a
+source cr-rule 702.141a
+seats 4
+format commander
+tag activate keyword oracle multiplayer token
+def "Stand-in Surgeon" oracle c51078d9-a53a-49ae-9658-2bc00cce2b81
+def "Stand-in Cormorant" oracle aeb6cb00-e8bd-4610-aa39-29663d9c9160
+
+[setup]
+card p1 battlefield "Stand-in Surgeon" as @surgeon
+card p1 graveyard "Stand-in Surgeon" as @spare
+card p1 graveyard "Stand-in Cormorant" as @enc
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {6}{W}{U}{B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @enc
+not-offered activate @spare
+
+[actions]
+p1 activate @enc
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @enc exile
+zone @spare graveyard
+tokens p1 3 creature
+pool p1 6

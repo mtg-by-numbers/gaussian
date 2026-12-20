@@ -30,14 +30,8 @@ macro_rules! fwd {
 }
 
 impl OracleBook {
-    fn face_ctx(&self, card: u16, face: u8, f: &Face, cost: Option<&Pips>) -> FaceCtx<'_> {
+    fn face_ctx(&self, card: u16, face: u8, f: &Face, cost: Option<&Pips>) -> FaceCtx {
         let idx = usize::from(card).checked_sub(1);
-        let name = if face == 0 {
-            idx.and_then(|i| self.def_names.get(i))
-                .map_or("", String::as_str)
-        } else {
-            ""
-        };
         let has_pt = idx
             .and_then(|i| self.face_has_pt.get(i))
             .and_then(|fs| fs.get(usize::from(face)))
@@ -52,7 +46,6 @@ impl OracleBook {
             .is_some_and(|v| self.book.subtypes(card, face).contains(&v));
         let cost_colours = cost.map_or(0, program::face::pips_colours);
         FaceCtx {
-            name,
             has_pt,
             is_vehicle,
             cost_colours,
@@ -107,12 +100,6 @@ impl OracleBook {
         {
             t.this &= !(gx_prog::spell::this::FOR_MANA | gx_prog::spell::this::FOR_MANA_TAPPER);
         }
-        // CR 701.27f: a real "transforms into" row hears a tap, not a transform.
-        if self.mutation == Mutation::TransformsReadAsTapped
-            && t.on == gx_prog::spell::On::Transforms
-        {
-            t.on = gx_prog::spell::On::Tapped;
-        }
         if self.mutation == Mutation::BatchTriggerPerObject && t.on == gx_prog::spell::On::Damage {
             t.this &= !gx_prog::spell::this::PER_SOURCE;
         }
@@ -125,7 +112,7 @@ impl OracleBook {
 
 impl Program for OracleBook {
     fn hexproof_from(&self, card: u16, face: u8) -> (u8, u16) {
-        mutant::follows_edges_j::hexproof_from(self.mutation, self.book.hexproof_from(card, face))
+        self.book.hexproof_from(card, face)
     }
 
     fn face(&self, card: u16, face: u8) -> Face {
@@ -208,6 +195,18 @@ impl Program for OracleBook {
             .map(|a| self.mutate_ability(a))
     }
 
+    fn plain_mana_word(&self, c: u16, f: u8, i: u8) -> Option<Option<(u32, u8)>> {
+        (self.mutation == Mutation::None)
+            .then(|| self.book.plain_mana_word(c, f, i))
+            .flatten()
+    }
+
+    fn plain_mana_multi(&self, c: u16, f: u8, w: u8, sid: u8) -> Option<Option<(u32, u8)>> {
+        (self.mutation == Mutation::None)
+            .then(|| self.book.plain_mana_multi(c, f, w, sid))
+            .flatten()
+    }
+
     fn trigger(&self, card: u16, face: u8, i: u8) -> Option<Trigger<'_>> {
         self.book
             .trigger(card, face, i)
@@ -220,15 +219,9 @@ impl Program for OracleBook {
             .map(|t| self.mutate_trigger(t))
     }
 
-    /// `RepeatedModeRunsOnce` (CR 700.2d): a spell with a mode written as copies
-    /// chooses one mode at most, so no copy is chosen after the one before it.
+    /// The book's mode pick (CR 700.2d).
     fn mode_pick(&self, routine: u16) -> ModePick {
-        let mut pick = self.book.mode_pick(routine);
-        let wrong = Mutation::Cr2Costs(mutant::cr2_costs::M::RepeatedModeRunsOnce);
-        if self.mutation == wrong && self.book.mode_same(routine) != 0 {
-            pick.max = 1;
-        }
-        pick
+        self.book.mode_pick(routine)
     }
 
     /// `ModeBudgetIgnored` (CR 107.18, 700.2i): no mode has a weight, so each
@@ -379,6 +372,7 @@ impl Program for OracleBook {
         fn subtype_name(&self, id: u16) -> Option<&str>;
         fn has_statics(&self) -> bool;
         fn statics_off_field(&self) -> Option<&[u64]>;
+        fn card_masks(&self) -> Option<gx_view::ce::part::CardMasks<'_>>;
         fn meld_pair(&self, card: u16) -> Option<(u16, u16)>;
         fn split_flags(&self, card: u16) -> u8;
         fn has_aftermath(&self) -> bool;
@@ -390,6 +384,7 @@ impl Program for OracleBook {
         fn has_mana_spent(&self) -> bool;
         fn has_spell_copy(&self) -> bool;
         fn has_damage_pairs(&self) -> bool;
+        fn reads_arrivals(&self) -> bool;
         fn features(&self) -> Features;
         fn has_mana_trigger(&self) -> bool;
         fn has_landwalk(&self) -> bool;
@@ -416,6 +411,8 @@ impl Program for OracleBook {
         fn mode_targets(&self, routine: u16) -> &[u8];
         fn up_to_targets(&self, routine: u16) -> u16;
         fn target_counts(&self, routine: u16) -> u16;
+        fn run_word(&self, routine: u16) -> u8;
+        fn has_run_words(&self) -> bool;
         fn target_totals(&self, routine: u16) -> &[gx_prog::spell::TargetTotal];
         fn has_target_totals(&self) -> bool;
         fn mode_costs(&self, routine: u16) -> &[gx_prog::spell::Pips];

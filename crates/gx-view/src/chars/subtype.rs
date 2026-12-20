@@ -28,6 +28,20 @@ use gx_prog::subtype_kinds::ty;
 
 const NONE: ObjectSubtypes = [0; OBJECT_SUBTYPE_CELLS];
 
+/// Engine point (CR 205.1a): wrong, a set card type or subtype is added to
+/// the old ones (read by `apply` and [`apply`]).
+#[inline(always)]
+pub(super) fn set_adds() -> bool {
+    gx_state::mutant::on("type-set-read-as-add")
+}
+
+/// Engine point (CR 205.3c, 205.3d): wrong, a subtype's kind is not checked
+/// against the object's card types.
+#[inline(always)]
+fn kinds_unread() -> bool {
+    gx_state::mutant::on("subtype-kinds-unread")
+}
+
 /// The subtype ids of entry `e`: its own cells after a layer-4 change,
 /// else its face's through the copy value.
 pub fn of(prog: &dyn Program, e: &ChEntry) -> ObjectSubtypes {
@@ -39,7 +53,8 @@ pub fn of(prog: &dyn Program, e: &ChEntry) -> ObjectSubtypes {
         return NONE;
     }
     let card = copy_val::card(e.copy);
-    if spell_type_unlisted(prog, card, face) {
+    // Engine point (CR 205.3a): wrong, the face's printed subtypes are not read.
+    if spell_type_unlisted(prog, card, face) || gx_state::mutant::on("face-subtypes-dropped") {
         return NONE;
     }
     object_subtypes(prog.subtypes(card, face))
@@ -260,6 +275,9 @@ fn clear_for_set(
     all: bool,
     t: u16,
 ) {
+    if set_adds() {
+        return;
+    }
     let set_kinds: u16 = if all {
         ty::CREATURE | ty::KINDRED
     } else {
@@ -346,7 +364,7 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
                 continue;
             }
             let kind = prog.subtype_types(id);
-            if kind != 0 && kind & t == 0 {
+            if kind != 0 && kind & t == 0 && !kinds_unread() {
                 continue;
             }
             let free = cur.iter_mut().find(|c| **c == 0);
@@ -356,6 +374,21 @@ pub(super) fn apply(prog: &dyn Program, x: &mut ChEntry, p: &Part) -> Result<(),
     x.subtypes = cur;
     x.flags |= ch_flag::SUBTYPES;
     Ok(())
+}
+
+/// Engine point (CR 702.1d): wrong, a filter's keyword test reads only the
+/// printed face's keywords, so a granted keyword does not match. Debug
+/// builds only.
+#[cold]
+fn printed_keywords_only(prog: &dyn Program, e: &ChEntry, sig: u128) -> u128 {
+    let face = copy_val::face(e.copy);
+    let printed = if face & copy_val::PROFILE != 0 {
+        0
+    } else {
+        prog.face(copy_val::card(e.copy), face).keywords
+    };
+    let mask = ((1u128 << 48) - 1) << pf::sig::KEYWORDS;
+    sig & !mask | (u128::from(printed) << pf::sig::KEYWORDS) & mask
 }
 
 /// The filter candidate of entry `e`, the object `obj` (an `ObjRef` as
@@ -385,6 +418,9 @@ pub fn candidate(
         }
     }
     land_types_hide_others(&mut sig);
+    if gx_state::mutant::on("keyword-filter-printed-only") {
+        sig = printed_keywords_only(prog, e, sig);
+    }
     Candidate {
         sig,
         power: e.power,
@@ -401,9 +437,14 @@ pub fn candidate(
             NONE
         },
         obj,
+        // Engine point (CR 903.3d): the commander atom passes every object, so
+        // a filter naming a commander matches any creature.
         commander: f.reads_commander()
             && match slot {
-                Some(s) => super::is_commander(s),
+                Some(s) => {
+                    super::is_commander(s)
+                        || gx_state::mutant::on("commander-atom-matches-any-creature")
+                }
                 None => (sig & (1u128 << (pf::sig::STATUS + crate::emblem::STATUS_COMMANDER))) != 0,
             },
         defender: 0,
@@ -489,7 +530,7 @@ pub(super) fn retain_fitting(prog: &dyn Program, x: &mut ChEntry, types: u16) {
     let mut gone = false;
     for c in cur.iter_mut().filter(|c| **c != 0) {
         let kind = prog.subtype_types(*c);
-        if kind != 0 && kind & types == 0 {
+        if kind != 0 && kind & types == 0 && !kinds_unread() {
             *c = 0;
             gone = true;
         }

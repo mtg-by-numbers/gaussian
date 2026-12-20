@@ -39,21 +39,27 @@ pub fn on_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     stack_obj: ObjRef,
     caster: u8,
 ) -> Result<(), StepError> {
-    let mut rows = [Event::ZERO; 8];
-    let mut n = 0usize;
-    {
+    let (first, count) = {
         let r = cx.g.regions();
         let Some(si) = store::resolve(r.slots, stack_obj) else {
             return Ok(());
         };
-        let Some((first, count)) = r
+        let Some(run) = r
             .slots
             .get(usize::from(si))
             .and_then(|s| gx_state::event::emit::stack_word::run(s.targets_at))
         else {
             return Ok(());
         };
-        for i in 0..count.min(8) {
+        run
+    };
+    // Filled only past the early returns: a stack object with no targets run
+    // clears no rows.
+    let mut rows = [Event::ZERO; gx_state::event::emit::stack_word::MAX_RUN];
+    let mut n = 0usize;
+    {
+        let r = cx.g.regions();
+        for i in 0..count {
             let Some(v) = r.targets.get(first + i).map(|o| o.to_u32()) else {
                 continue;
             };

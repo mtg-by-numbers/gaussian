@@ -314,7 +314,15 @@ blockers, or a trampler with power above lethal. The bounds
   the blockers and the last takes the rest; while each earlier blocker has
   lethal, the last takes from its lethal (or what is left, if less) to what
   is left, and the rest goes to the player, planeswalker or battle attacked;
-  with no live blocker all of it goes there (702.19d);
+  with no live blocker all of it goes there (702.19d). A blocker's lethal
+  is its toughness less the damage marked on it and the damage other
+  attackers assign it in the same step (510.1c, `assign::same_step`). The
+  attacking player announces every division at once (510.1), so a blocked
+  trampler with a blocker that blocks another attacker too is asked after
+  every other row (`same_step::late`): its lethal counts each row asked
+  before it at its settled amount, and a row asked after it (another such
+  trampler, later in row order) only when that row takes no choice; a later
+  trampler's choice counts 0, which only ever asks more of the trampler;
 - trample whose attacked planeswalker or battle has left combat (506.4c,
   702.19f): as no trample, so no damage is dropped.
 - trample over planeswalkers (702.19c; printed ability) at a live
@@ -590,6 +598,7 @@ partial).
 | First striker gains double strike after the first step; a regular creature gains first strike after it | 510.4, 702.4d, 702.7c |
 | Attacked planeswalker becomes an artifact: removed from combat; its attacker stays attacking, unblocked, deals no damage | 506.4, 506.4c, 510.1b |
 | Trample 5 into a 2-toughness blocker with 1 damage marked: at most 4 to the player | 702.19b |
+| A 2/2 and a 3/3 trampler blocked by one 0/4, in either row order: 2 on the blocker and 1 to the player is legal | 702.19b, 510.1c |
 | Blocked trampler whose blocker died: all damage to the player | 702.19d |
 | Creature put onto the battlefield attacking in the combat damage step: unblocked, deals no damage that step | 506.3d, 508.4d |
 | Ten attackers, ten blockers, no requirements: zero solver runs | cost |

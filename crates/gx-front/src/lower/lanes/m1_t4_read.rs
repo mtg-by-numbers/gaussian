@@ -7,7 +7,8 @@
 //! targets are chosen and asks no place past it. The same for a spell and an
 //! activated ability, read as it is cast or activated (CR 601.2c, 602.2b) when
 //! the expr does not name the announced X. A word beside another "up to"
-//! word or in a modal ability keeps its refusal.
+//! word or in a modal ability keeps its refusal. A lone word whose effects act
+//! on it as a set is one place and a run word instead (`xrun::read`, #4344).
 //!
 //! Design: [601-602 casting and activating](../../../../../docs/rules/603-triggered-abilities.md).
 
@@ -98,6 +99,11 @@ fn ability(a: &Value) -> Answer<Ability> {
         Ok(m) => m,
         Err(e) => return Some(Err(e)),
     };
+    // #4344: a lone word whose effects act on a set is one place and a run word, its
+    // number read once as the targets are chosen (`xrun::read`); else the spread.
+    if let Some(ab) = crate::lower::xrun::read(a, max.clone()) {
+        return Some(Ok(ab));
+    }
     let lowered = super::m1_t4::ability(&spread)?;
     Some(lowered.and_then(|mut ab| {
         let body = body_mut(&mut ab).ok_or_else(|| shape("up to target"))?;

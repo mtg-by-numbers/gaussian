@@ -1,0 +1,72 @@
+# Two seats. A real instant (Oracle id 14c1adf8-950b-4f64-9c84-956a623448f4, {X}{U}{B}) taps X
+# target artifacts, creatures or lands, and its caster loses X life (CR 601.2c, 107.3a,
+# 701.26a, 119.3). Its word is one place and a run word beside the life loss, so X = 9 is not
+# held to the eight places: all nine chosen creatures, four of the caster's and five of the
+# opponent's, become tapped, and the caster loses 9 life. The tenth creature stays untapped.
+scenario a-real-x-spell-taps-nine-targets-and-its-caster-loses-nine-life
+cites 601.2c
+source cr-rule 601.2c
+seats 2
+format duel
+tag cast target x tap life oracle
+def "Ill Counsel" oracle 14c1adf8-950b-4f64-9c84-956a623448f4
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Ill Counsel" as @counsel
+card p1 battlefield "Plain Cub" as @a1
+card p1 battlefield "Plain Cub" as @a2
+card p1 battlefield "Plain Cub" as @a3
+card p1 battlefield "Plain Cub" as @a4
+card p2 battlefield "Plain Cub" as @b1
+card p2 battlefield "Plain Cub" as @b2
+card p2 battlefield "Plain Cub" as @b3
+card p2 battlefield "Plain Cub" as @b4
+card p2 battlefield "Plain Cub" as @b5
+card p2 battlefield "Plain Cub" as @b6
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @counsel x 9
+p1 choose target @a1
+p1 choose target @a2
+p1 choose target @a3
+p1 choose target @a4
+p1 choose target @b1
+p1 choose target @b2
+p1 choose target @b3
+p1 choose target @b4
+
+[expect]
+decision p1 choose
+offered target @b5
+not-offered choose done
+
+[actions]
+p1 choose target @b5
+
+[expect]
+zone @counsel stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tapped @a1
+tapped @a2
+tapped @a3
+tapped @a4
+tapped @b1
+tapped @b2
+tapped @b3
+tapped @b4
+tapped @b5
+untapped @b6
+life p1 11
+life p2 20

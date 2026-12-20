@@ -258,6 +258,11 @@ pub enum Expr {
     /// 400.7); a copy of the ability on the stack is another ability. Only the
     /// body of a face's own activated or triggered ability reads it.
     TimesResolved,
+    // #3495 (D-LABEL append)
+    /// How many dungeons the player has completed this game (CR 309.7,
+    /// 701.49c). The test that the player has completed one is
+    /// `Compare(DungeonsCompleted(p), Ge, 1)`.
+    DungeonsCompleted(PlayerRef),
 }
 
 /// The crossing a [`Expr::Watched`] tally counts.

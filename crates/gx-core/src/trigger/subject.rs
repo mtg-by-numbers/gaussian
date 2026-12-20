@@ -16,7 +16,10 @@ pub(super) fn subject_of<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, back: boo
     if !names_object(ev) {
         return 0;
     }
-    if back || (kind_of(ev.kind) == Some(K::Act) && ev.cause == act_kind::CONNIVED) {
+    // CR 701.50b, 701.44c: a permanent that left still connived or explored.
+    let held = kind_of(ev.kind) == Some(K::Act)
+        && matches!(ev.cause, act_kind::CONNIVED | act_kind::EXPLORED);
+    if back || held {
         return ev.a;
     }
     let slot = ev.a as u16;
@@ -74,6 +77,7 @@ fn names_object(ev: &Event) -> bool {
             act_kind::BLOCKERS_DECLARED
                 | act_kind::BECOMES_TARGET
                 | act_kind::CONNIVED
+                | act_kind::EXPLORED
                 | act_kind::EXERTED
                 | act_kind::FOUGHT
                 | act_kind::CREWED

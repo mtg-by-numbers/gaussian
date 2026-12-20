@@ -35,7 +35,8 @@
 //! `ObjectRef::Candidate` are exempted only inside an ability where every
 //! occurrence belongs to one of these trees, and `HistoryWindow::ThisCombat`
 //! only when every `ThisCombat` window belongs to the attack-controller shape
-//! ([`exempt`]). `Matching { Attacking, Zone }` (CR 506.4) lowers to the zone
+//! ([`exempt`]). A candidate tree that does not lower refuses under its form's
+//! name, `shape:candidate <form>` ([`named`]), not as the bare kind. `Matching { Attacking, Zone }` (CR 506.4) lowers to the zone
 //! set with `Attacking` added to its filter. The history family
 //! (`EventHistory`, `Occurrences`, `ThisTurn`) is the damage-history lane's
 //! ([`super::m1_s7`]).
@@ -358,6 +359,111 @@ fn check(c: &Value) -> Result<(Filter, bool), String> {
         base
     };
     Ok((f, this_combat))
+}
+
+/// Whether `v` holds `ObjectRef::Candidate` anywhere.
+fn has_candidate(v: &Value) -> bool {
+    kind(v) == Some("Candidate")
+        || v.arr().is_some_and(|a| a.iter().any(has_candidate))
+        || v.obj().is_some_and(|m| m.iter().any(|(_, x)| has_candidate(x)))
+}
+
+/// The form name of one history event of a candidate condition that [`check`]
+/// refuses (CR 109.1, 115.1). An event that lowers with a wrong count,
+/// comparison, polarity or window is `other`.
+fn form(ev: &Value, window: &str, measure: &str) -> &'static str {
+    let (key, body) = match ev.obj() {
+        Some([(k, b)]) => (k.as_str(), b),
+        _ => return "other",
+    };
+    let sub = at(body, "event").str().unwrap_or("");
+    let turn = window == "ThisTurn";
+    if key == "Damage" {
+        let lowers = turn && damage_this_turn(body).is_ok();
+        return match () {
+            () if measure != "Occurrences" => "damage amount",
+            () if lowers => "other",
+            () if window == "ThisGame" => "damage this game",
+            () if matches!(at(body, "kind").str(), Some("Noncombat" | "Excess" | "Combat")) => {
+                "damage kind"
+            }
+            () => "damage pair",
+        };
+    }
+    match (key, sub, window) {
+        ("Pair", "Blocks" | "BecomesBlockedBy", "ThisTurn") | ("Object", "BecomesBlocked", "ThisTurn") => {
+            "block pair this turn"
+        }
+        ("Pair", "BecomesBlockedBy", "ThisCombat") => "blocked by this combat",
+        ("Pair", "Crews" | "Saddles", _) => "crewed or saddled",
+        ("Object", "Attacks" | "Blocks", "ThisCombat") => "attacked or blocked this combat",
+        ("Spell", "Cast", _) => "cast this turn",
+        ("Counters", _, _) => "counters this turn",
+        _ => "other",
+    }
+}
+
+/// The names of the candidate trees of ability `a` that [`check`] does not
+/// lower, one `shape:candidate <form>` string per form, sorted. `None` when
+/// some `Condition` is not about the candidate (the kind stays refused); an
+/// empty list when every tree lowers, which is [`exempt`] (CR 109.1, 115.1).
+pub(crate) fn named(a: &Value) -> Option<Vec<String>> {
+    fn walk(v: &Value, out: &mut std::collections::BTreeSet<&'static str>) -> bool {
+        if let Some(items) = v.arr() {
+            return items.iter().all(|x| walk(x, out));
+        }
+        let Some(members) = v.obj() else {
+            return true;
+        };
+        if kind(v) == Some("Condition") && !one(args(v), out) {
+            return false;
+        }
+        members.iter().all(|(_, x)| walk(x, out))
+    }
+    // One `Condition`'s tree: false when it is not about the candidate.
+    fn one(c: &Value, out: &mut std::collections::BTreeSet<&'static str>) -> bool {
+        let inner = if kind(c) == Some("Not") { args(c) } else { c };
+        let left = at(args(inner), "left");
+        if kind(inner) != Some("Compare") || !has_candidate(c) {
+            return false;
+        }
+        match kind(left) {
+            Some("EventHistory") => {
+                if check(c).is_err() {
+                    let h = args(left);
+                    let name = form(
+                        at(h, "event"),
+                        at(h, "window").str().unwrap_or(""),
+                        at(h, "measure").str().unwrap_or(""),
+                    );
+                    out.insert(name);
+                }
+                true
+            }
+            Some("ManaSpent") => {
+                out.insert("mana spent");
+                true
+            }
+            Some("CountManaSymbols") => {
+                out.insert("other");
+                true
+            }
+            _ => false,
+        }
+    }
+    let mut set = std::collections::BTreeSet::new();
+    walk(a, &mut set).then(|| set.into_iter().map(|n| shape(&format!("candidate {n}"))).collect())
+}
+
+/// What a refused kind `k` of ability `a` reports instead of itself: for
+/// `ObjectFilter::Condition` the [`named`] forms, for `ObjectRef::Candidate`
+/// nothing, when every `Condition` is about the candidate; else `None`.
+pub(crate) fn refuse(a: &Value, k: &str) -> Option<Vec<String>> {
+    match k {
+        "ObjectFilter::Condition" => named(a),
+        "ObjectRef::Candidate" => named(a).map(|_| Vec::new()),
+        _ => None,
+    }
 }
 
 /// An object filter `Condition` of a candidate event-history count.

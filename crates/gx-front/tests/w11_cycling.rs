@@ -87,21 +87,41 @@ fn an_ordinary_hand_ability_has_no_cycling_flag() {
     assert!(!s.cycling);
 }
 
+const PLAINS: &str = r#"{"kind":"Subtype","args":"Plains"}"#;
+
+/// A typecycling hand ability whose origin names `want` and whose search body
+/// has one choice with filter `have`.
+fn typecycling(want: &str, have: &str) -> Value {
+    let search = format!(
+        r#"{{"kind":"Effect","args":{{"operation":{{"kind":"Search","args":{{"choices":[{{"constraints":[],"count":{{"UpTo":{{"kind":"Constant","args":1}}}},"filter":{have}}}]}}}},"result":0}}}}"#
+    );
+    scoped(
+        r#"["Hand"]"#,
+        &format!(r#"{{"Cycling":{{"search":{want}}}}}"#),
+        &[MANA2, SELF_DISCARD],
+        &[&search],
+        "null",
+    )
+}
+
 /// CR 702.29e: typecycling is cycling; its search body is the library
-/// family's, so until that family takes the search the card refuses by the
-/// operation's name, never by the scope.
+/// family's, never the scope's refusal while the origin's filter is one the
+/// body's choice carries.
 #[test]
 fn typecycling_is_cycling_and_refuses_by_its_search() {
-    let search = r#"{"kind":"Effect","args":{"operation":{"kind":"Search","args":{"choices":[]}},"result":0}}"#;
-    let v = scoped(
-        r#"["Hand"]"#,
-        r#"{"Cycling":{"search":{"kind":"Subtype","args":"Plains"}}}"#,
-        &[MANA2, SELF_DISCARD],
-        &[search],
-        "null",
-    );
-    let r = refusal(&v);
+    let r = refusal(&typecycling(PLAINS, PLAINS));
     assert!(!r.starts_with("shape:scoped"), "{r}");
+}
+
+/// CR 702.29e (#6229): an origin filter no choice of the search body carries is
+/// a member the lowering would drop, so the card refuses by name.
+#[test]
+fn a_typecycling_origin_the_body_does_not_search_refuses() {
+    let swamp = r#"{"kind":"Subtype","args":"Swamp"}"#;
+    assert_eq!(
+        refusal(&typecycling(PLAINS, swamp)),
+        "shape:scoped cycling search"
+    );
 }
 
 /// The shapes this family leaves for later refuse by their own name.

@@ -111,8 +111,7 @@ fn obj_ref(o: ObjRef, seen: &mut Seen) {
     }
 }
 
-/// A filter's relation atom: `Relation::TargetPlayer(i)` names the player
-/// target `i`, which is not information about an object.
+/// A filter's relation atom: `Relation::TargetPlayer(i)` names player target `i`, not an object.
 fn relation(r: Relation, seen: &mut Seen) {
     if let Relation::TargetPlayer(i) = r {
         seen.note(i, |_| {});
@@ -169,7 +168,8 @@ fn obj_set(s: &ObjSet, seen: &mut Seen) {
         | ObjSet::Moved(_)
         | ObjSet::Found(_)
         | ObjSet::MovedBefore(..)
-        | ObjSet::Held => {}
+        | ObjSet::Held
+        | ObjSet::RunWord => {}
         ObjSet::MovedWhere(_, f) => filter(f, seen),
         ObjSet::ChosenUpTo(x) => obj_set(&x.set, seen),
     }
@@ -243,7 +243,8 @@ fn filter(f: &Filter, seen: &mut Seen) {
         | Filter::IsAttached
         | Filter::HasFamily(_)
         | Filter::DealtDamageToPlayer { .. }
-        | Filter::CastFrom(_) => {}
+        | Filter::CastFrom(_)
+        | Filter::ArrivedThisTurn(_) => {}
     }
 }
 
@@ -264,6 +265,7 @@ fn value(v: &Value, seen: &mut Seen) {
             Expr::Most(_, s) | Expr::Sum(_, s) | Expr::Distinct(s, _) => obj_set(s, seen),
             Expr::Players(p) => player_set(p, seen),
             Expr::Life(p) | Expr::PartySize(p) | Expr::OpponentsAttacked(p) => player_ref(*p, seen),
+            Expr::DungeonsCompleted(p) => player_ref(*p, seen),
             Expr::IdentityColours(_)
             | Expr::EventAmount
             | Expr::Performed(_)
@@ -411,7 +413,9 @@ fn effect(e: &Effect, seen: &mut Seen) {
         | Effect::AddManaChoice { .. }
         | Effect::AddManaMore(_)
         | Effect::AddManaRider(_)
-        | Effect::AddManaWhenSpent(_) => {}
+        | Effect::AddManaWhenSpent(_)
+        | Effect::AddManaDifferent(_)
+        | Effect::AddManaDifferentMore(_) => {}
         Effect::AddManaCounted { count, .. } | Effect::AddManaCountedEach { count, .. } => {
             value(count, seen)
         }

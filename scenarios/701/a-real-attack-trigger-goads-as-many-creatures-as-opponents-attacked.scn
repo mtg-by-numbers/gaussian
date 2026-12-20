@@ -1,10 +1,11 @@
 # Four seats. A real attacker (Oracle id d974fee0-7d20-465c-a7e3-bc361e241cd4): whenever it attacks,
 # goad up to X target creatures, X the number of opponents you attacked this turn (CR 701.15a,
 # 601.2c). p1 attacks p2 with it and p3 with a second creature, so X is 2: two targets are
-# asked, p3's hound and p4's hound are goaded (CR 701.15b) and a third hound is not.
+# asked and no third, so after the second the trigger is on the stack, p3's hound and p4's hound
+# are goaded (CR 701.15b) and a third hound is not.
 # Eight target places leave the routine no register of its own.
 scenario a-real-attack-trigger-goads-as-many-creatures-as-opponents-attacked
-cites 701.15b
+cites 701.15b 601.2c
 source cr-rule 701.15b
 seats 4
 format commander
@@ -41,6 +42,11 @@ offered choose done
 [actions]
 p1 choose target @h4
 p1 choose target @h3
+
+[expect]
+decision p1 priority
+
+[actions]
 p1 pass
 p2 pass
 p3 pass

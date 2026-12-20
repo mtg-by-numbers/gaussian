@@ -1,0 +1,52 @@
+# A real land (Oracle id 073169f2-da3a-4a93-8c01-b3fd8558d225) has an ability,
+# paid with {1} and a tap, that adds two mana of different colours its
+# controller may spend only to cast a planeswalker spell (CR 106.1, 106.6). A
+# colourless land's {C} in the pool pays the {1}; red then green are picked.
+# The two units and a second colourless land pay a {1}{R}{G} planeswalker
+# spell, and the two units never pay an {R}{G} creature spell: no other land
+# makes red or green, and the restricted units may not pay a creature spell.
+scenario a-real-land-adds-two-different-colours-only-for-a-planeswalker-spell
+cites 106.6
+source cr-rule 106.6
+seats 2
+format duel
+tag cast mana oracle
+def "Spark Lantern" oracle 073169f2-da3a-4a93-8c01-b3fd8558d225
+def "Grey Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+def "Pair Walker" oracle 0c4a2c42-0874-40b4-8d12-47eeadc3e976
+def "Ridge Pair" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+
+[setup]
+card p1 battlefield "Spark Lantern" as @b
+card p1 battlefield "Grey Waste" as @w
+card p1 battlefield "Grey Waste" as @w2
+card p1 hand "Pair Walker" as @pw
+card p1 hand "Ridge Pair" as @rg
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @rg
+
+[actions]
+p1 activate @w
+p1 activate @b ability 1
+p1 choose 3
+
+[expect]
+tapped @b
+tapped @w
+pool p1 2
+count p1 stack 0
+not-castable @rg
+castable @pw
+
+[actions]
+p1 cast @pw pay @w2
+
+[expect]
+zone @pw stack
+tapped @w2
+pool p1 0

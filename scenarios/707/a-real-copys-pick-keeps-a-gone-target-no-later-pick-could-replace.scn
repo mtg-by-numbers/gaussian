@@ -1,0 +1,91 @@
+# Two seats. p1 casts a real spell (Oracle id 049e9963-1b74-476f-9a81-dbfae543e1c5) that
+# taps "X target" permanents, a run word, with X = 9 at all nine artifacts. The first artifact
+# is then put into the graveyard, and p1 copies the spell with a real instant (Oracle id
+# a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca) that lets the copy take new targets (#6491). The copy's
+# first pick holds the gone artifact, which it may keep (CR 707.10c). It may not change: every
+# artifact left is held by a later pick, so taking one starts a chain of picks that must change
+# (one object is named once for its word, CR 115.3), and the last of that chain would have
+# nothing to take. So the first pick is kept unasked. The other eight may still trade
+# artifacts: each takes the next one's and the ninth moves to the second's, and no pick is
+# posed with nothing to choose. The copy taps all eight artifacts left.
+scenario a-real-copys-pick-keeps-a-gone-target-no-later-pick-could-replace
+cites 707.10c
+source cr-rule 707.10c
+seats 2
+format duel
+tag copy cast target x choose oracle
+def "Frostwind Surge" oracle 049e9963-1b74-476f-9a81-dbfae543e1c5
+def "Relic Stone" oracle 2bda1fb1-528c-4e66-89f1-bb1a85e9181e
+def "Echo Charm" oracle a1f55890-31c5-4ed4-a2cd-7a4a9f05f8ca
+
+[setup]
+card p1 hand "Frostwind Surge" as @surge
+card p1 hand "Echo Charm" as @echo
+card p2 battlefield "Relic Stone" as @s1
+card p2 battlefield "Relic Stone" as @s2
+card p2 battlefield "Relic Stone" as @s3
+card p2 battlefield "Relic Stone" as @s4
+card p2 battlefield "Relic Stone" as @s5
+card p2 battlefield "Relic Stone" as @s6
+card p2 battlefield "Relic Stone" as @s7
+card p2 battlefield "Relic Stone" as @s8
+card p2 battlefield "Relic Stone" as @s9
+mana p1 {U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{U}{R}{R}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge x 9
+p1 choose target @s1
+p1 choose target @s2
+p1 choose target @s3
+p1 choose target @s4
+p1 choose target @s5
+p1 choose target @s6
+p1 choose target @s7
+p1 choose target @s8
+p1 choose target @s9
+p1 op MOVE @s1 graveyard
+p1 cast @echo target @surge
+p1 pass
+p2 pass
+
+[expect]
+zone @s1 graveyard
+decision p1 choose
+not-offered choose done
+offered target @s2
+offered target @s3
+
+[actions]
+p1 choose target @s3
+p1 choose target @s4
+p1 choose target @s5
+p1 choose target @s6
+p1 choose target @s7
+p1 choose target @s8
+p1 choose target @s9
+
+[expect]
+decision p1 choose
+offered target @s2
+not-offered choose done
+
+[actions]
+p1 choose target @s2
+
+[expect]
+decision p1 priority main1
+zone @echo graveyard
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+tapped @s2
+tapped @s5
+tapped @s9
+zone @surge stack

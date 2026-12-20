@@ -155,9 +155,14 @@ impl<B: MarkOps> Regions<'_, B> {
             sl.cmdr = (sl.cmdr & !3) | (cmdr & 3);
             sl.status = (sl.status & !MADE) | what;
             sl.base = base;
+            sl.status &= !status::REVEALED;
+            // Engine point (CR 701.20d): wrong, a shuffle keeps each slot's
+            // object and the seats it was revealed to.
+            if crate::mutant::on("shuffle-keeps-reveal") {
+                continue;
+            }
             sl.incarnation = zone::next_incarnation(sl.incarnation);
             sl.known = 0;
-            sl.status &= !status::REVEALED;
         }
     }
 }

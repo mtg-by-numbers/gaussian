@@ -1,9 +1,7 @@
-//! The element-wise kernels: `requant`, `narrow`, `pool_sum`, `pool_max` and
-//! `argmax`, and `add_row`. `requant`, `narrow`, `pool_sum` and `add_row` compile
-//! the scalar code inside the detected tier's target features, so the compiler
-//! vectorises it and every level returns the scalar bits; `pool_max` and
-//! `argmax` run the scalar code on every level. A few instructions an element,
-//! beside a gemm's `k` multiply-adds an output.
+//! The element-wise kernels: `requant`, `narrow`, `pool_sum`, `pool_max`,
+//! `layernorm_u7`, `argmax`, and `add_row`. Every tier returns the scalar
+//! bits; `argmax` runs the scalar code on every level. A few instructions an
+//! element, beside a gemm's `k` multiply-adds an output.
 
 use crate::gemm::{bound, len};
 #[cfg(not(target_arch = "x86_64"))]
@@ -75,9 +73,31 @@ pub fn pool_max(
     group: &[u8],
     out: &mut [u8],
 ) -> Result<(), ShapeError> {
-    let _ = level;
     pool_check(x, width, group, out.len())?;
-    scalar::pool_max(x, width, group, out);
+    kernels::pool_max(level, x, width, group, out);
+    Ok(())
+}
+
+/// Exact integer affine LayerNorm on `u8` activations in place, producing `u7`
+/// (`0..=127`) outputs with Q8 `gamma` and `beta` (`256 = 1.0`) and Q16
+/// variance epsilon `eps_q16`:
+/// `mean_q8 = (sum_j x[j] * 256) / d`, `var_q16 = (sum_j (x[j]*256 - mean_q8)^2) / d`,
+/// `std_q8 = isqrt(var_q16 + eps_q16).max(1)`, `norm_q8 = ((x[j]*256 - mean_q8) * 256) / std_q8`,
+/// `x[j] = clamp((norm_q8 * gamma[j] + beta[j] * 256 + 32768) >> 16, 0, 127)`.
+/// Every level gives the scalar bits; accepts 1 to 65,535 elements.
+pub fn layernorm_u7(
+    level: Level,
+    x: &mut [u8],
+    gamma: &[i32],
+    beta: &[i32],
+    eps_q16: u64,
+) -> Result<(), ShapeError> {
+    if x.is_empty() || x.len() > usize::from(u16::MAX) {
+        return Err(ShapeError::Count(x.len()));
+    }
+    len("gamma", Some(x.len()), gamma.len())?;
+    len("beta", Some(x.len()), beta.len())?;
+    kernels::layernorm_u7(level, x, gamma, beta, eps_q16);
     Ok(())
 }
 

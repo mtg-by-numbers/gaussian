@@ -10,6 +10,7 @@
 //! - [`SeatView::posing_context`] (Cast, Activate, Resolve, Choose -> parent
 //!   Resolve/Cast/CombatDamage/nested Choose, CombatDamage, TriggerOrder, and
 //!   no-panic across every `FrameKind` and corrupt/out-of-range offsets);
+//! - `PosingContext::{min, max, role}`, one fixture per pick role (#6263);
 //! - zero-alloc verification under `gx_alloc::check::arm()`.
 
 gx_alloc::install!();
@@ -26,6 +27,8 @@ use gx_view::sba_cand::ty;
 
 #[path = "seat_view_extra/object_and_zones.rs"]
 mod object_and_zones;
+#[path = "seat_view_extra/pick_role.rs"]
+mod pick_role;
 #[path = "seat_view_extra/posing_and_alloc.rs"]
 mod posing_and_alloc;
 

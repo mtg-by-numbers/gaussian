@@ -124,7 +124,7 @@ fn designation_ids_are_unique_and_appended() {
     assert_eq!(sorted.len(), ids.len(), "duplicate designation id");
     assert!(!ids.contains(&14), "id 14 is reserved for suspected");
     assert_eq!(sorted.first(), Some(&12));
-    assert_eq!(sorted.last(), Some(&53));
+    assert_eq!(sorted.last(), Some(&54));
     for id in &ids {
         assert!(facts::object_entry(*id).is_some() != facts::seat_entry(*id).is_some());
     }
@@ -508,4 +508,20 @@ fn arrived_is_a_two_bit_uncarried_graveyard_value() {
     let e = facts::object_entry(des::ARRIVED).expect("registered");
     assert!(e.value && e.at == At::Graveyard && e.field == f);
     assert_eq!(e.max_value(4), 3);
+}
+
+/// CR 702.171b, 400.7, 514.2: `SADDLED` is an uncarried one-bit battlefield
+/// flag at facts bit 45 (id 54), outside `COPY_MASK`.
+#[test]
+fn saddled_is_an_uncarried_battlefield_flag_at_bit_45() {
+    assert_eq!(mask(facts::SADDLED), 1u64 << 45);
+    assert_eq!(des::SADDLED, 54);
+    assert_eq!(facts::COPY_MASK & mask(facts::SADDLED), 0);
+    assert_eq!(facts::CARRY_MASK & mask(facts::SADDLED), 0);
+    let e = facts::object_entry(des::SADDLED).expect("registered");
+    assert_eq!(mask(e.field), 1u64 << 45);
+    // The candidate byte: bits 53 to 57 stay bits 0 to 4, bit 45 is bit 7.
+    assert_eq!(facts::turn_history_byte(1u64 << 45), 1 << 7);
+    assert_eq!(facts::turn_history_byte(0x1F << 53), 0x1F);
+    assert_eq!(facts::turn_history_byte(!0), 0x9F);
 }

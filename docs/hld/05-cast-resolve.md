@@ -106,7 +106,7 @@ the mana part (601.2h).
 | Rollback | The journal's undo mark, opened at 601.2a and closed at `CastCommitted` ([D6](00-decisions.md)); no compensating events | A second undo log in the store; snapshot the whole state (XMage `bookmarkState`); hand-written per-cost refunds (Forge `refundPayment`) | One mechanism in every journal mode, `NoJournal` included; the events are already the only mutations. CR 734, 601.2e |
 | Restricted mana | A mana unit is (type, attributes, restriction class) in the pool, in `mana_potential` and in payment; up to 255 restriction classes per program (63 card-type pairs, 64 spell subtypes) and 12 distinct unit keys per seat at once, a capacity stall beyond | Price ignoring restrictions, check at spend (gorge's LOUD 106.6 gap); 4 classes per program | One unit type for all three makes the gap impossible; a Commander board holds a handful of restricted sources at once, the program holds many. CR 106.6 |
 | Snow and per-pip restrictions | Two unit attributes: snow (pays `{S}`) and pays-generic (clear for mana that can't be spent on generic costs); the matching takes them as unit attributes | A seventh and eighth mana type (4,096-cell zeta); check at spend | Snow is not a type (107.4h) and the restriction is per pip, not per spell, so both are attributes of the unit; six reserved attribute bits leave room (D23). CR 107.4h, 106.6 |
-| Coupled non-mana costs | Convoke and improvise candidates that are also mana sources become one `Multi` bucket of exclusive alternatives; fixed `leg::LIFE` mana abilities count in the potential within the seat's life total (CR 119.4, 119.8), battlefield-sacrifice (`leg::SACRIFICE`, `leg::SACRIFICE_OTHER`), tap-untapped (`leg::TAP_UNTAPPED`), and graveyard-exile (`spell_legs::EXILE_FROM_GRAVEYARD`) mana abilities count per qualifying object via `potential::legs` (at most once per object, excluding counted `{T}` mana sources from tap helpers and claimed graveyard cards from delve, CR 118.10, 302.6, 406.2, 702.66a), while variable life or remaining chosen-object costs stay out (no exact layer, retired 12-02) | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, one permanent is sacrificed at most once, one graveyard card is exiled at most once, and life paid by every leg together is bounded by the life total (118.10, 119.4). CR 118.10, 119.4, 302.6, 406.2, 702.51a, 702.66a, 702.126a |
+| Coupled non-mana costs | Convoke and improvise candidates that are also mana sources become one `Multi` bucket of exclusive alternatives; fixed `leg::LIFE` mana abilities count in the potential within the seat's life total (CR 119.4, 119.8), battlefield-sacrifice (`leg::SACRIFICE`, `leg::SACRIFICE_OTHER`), tap-untapped (`leg::TAP_UNTAPPED`), graveyard-exile (`spell_legs::EXILE_FROM_GRAVEYARD`), and hand discard or exile (`leg::DISCARD`, `spell_legs::EXILE_FROM_HAND`, one card kept back for the spell, CR 601.2a) mana abilities count per qualifying object via `potential::legs` (at most once per object, excluding counted `{T}` mana sources from tap helpers, one counted for its own "`{T}`, sacrifice this" mana among them, and claimed graveyard cards from delve, CR 118.10, 302.6, 406.2, 702.66a); the cast listing keeps the permanents a required additional sacrifice takes out of every mana ability that would sacrifice them, while their `{T}` mana abilities still count, the sacrifice being paid after the mana (`cast::required_cost`, CR 601.2h, 118.3), while variable life or remaining chosen-object costs stay out (no exact layer, retired 12-02) | Price convoke as extra mana; ignore the life total until payment | One object pays one tap, one permanent is sacrificed at most once, one graveyard card is exiled at most once, and life paid by every leg together is bounded by the life total (118.10, 119.4). CR 118.10, 119.4, 302.6, 406.2, 702.51a, 702.66a, 702.126a |
 | Target-dependent costs | The listing prices the cheapest outcome over the target-condition counts reachable from legal candidates; each 601.2c target option is offered only if that outcome stays payable after it | Lock the cost before targets; reject the cast when the full cost is unaffordable | 601.2f follows 601.2c, so the reduction is real at lock time; pricing reachable outcomes gives no false "no" and no dead end. CR 601.2c, 601.2f |
 | Irreversible mana abilities | Rollback undoes to the mark, then re-emits the kept span: mana abilities that moved a card to or out of a library (not to the stack; since the 2026-11-06 pin only through another object's replacement effect, because 605.1a makes an ability whose own cost or effect does so a stack ability), shuffled or revealed a library, and every earlier mana ability of the cast when a kept one paid a mana cost | Undo everything; forbid such abilities mid-cast | CR 734.1 forbids reversing exactly those; keeping a reversible mana ability is always allowed, which makes the earlier-ability closure legal without tracking which unit paid what |
 | Cost total | One `cost` routine computes base, additional, increases, reductions (118.7), locked at 601.2f into the cost plan | Recompute during payment | CR 601.2f locks it; CR 601.8 and 602.4 then hold for free |
@@ -153,9 +153,14 @@ accepts an answer only if it lists it. A caster can spend mana the
 total needed (a filter that turns `{R}` into `{G}`): when neither the pool nor
 the abilities it could still activate (the listing's potential) can pay, the
 window lists `DONE` with operand 1, *abandon*, instead; payment fails and the
-cast rolls back to its mark (601.2h, 734.1). The
+cast rolls back to its mark (601.2h, 734.1). A window the pool cannot pay that
+lists no source offers abandon too, so a payment decision always has an
+option. The
 potential is computed only when the pool alone cannot pay, so a window that
-pays costs nothing more.
+pays costs nothing more. The test of a source that gives itself up reads
+what it adds as the potential does: units each of a colour picked as the
+ability resolves are that many flexible units, also behind a mana cost of the
+ability's own (#6240).
 
 #### Activation sets
 
@@ -222,6 +227,20 @@ owner's, CR 404.1), so the codes stay in slot order; `ready_in` asks that the
 row's zone match where the card is (`hand::zone_ok`), and the ability keeps its
 own timing (unearth's sorcery speed, 602.5d). A program with none pays the one
 bool.
+
+A card in a graveyard also has the activated abilities a static grants it
+(CR 113.6, 613.1f; the static's scope names the graveyard, CR 611.3a). Past its
+printed ones, in the one index space of `act_sets::ability_at` (index `own + j`),
+the walk lists each granted ability whose row `zone` is a graveyard's, for the
+card's owner only (`hand::walk_granted`, CR 602.2, 404.1). The compile marks such
+a row `gx_compile::cycling::GRANTED` (bit 4 of the row's `zone`): the row sits in
+the granting card's own ability list, so `cycling::hand_mask` skips it and the
+granting card gets no graveyard ability from it, while `cycling::graveyard_any`
+counts it; `hand::zone_ok` strips the bit. The listing's gates read
+`has_hand_abilities` alone, one program read on every priority listing: it is
+true when some face has a hand or graveyard ability, granted ones included, so
+a program whose only graveyard abilities are granted ones reports it too and
+still walks the graveyard.
 
 `mana_potential` keeps, past the activation sets, one 368-byte entry per seat:
 the key it was built under and the seat's `Supply`. `cast_cand` keeps one
@@ -317,6 +336,13 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   acyclic), `bar.lost` half 0 is excluded, and `SlotPot` marks overflowed.
   The flexible-mana flag counts cost-free abilities only, so a sacrificing
   source with one ability per colour is still read as flexible alternatives.
+  A "sacrifice this" ability without `{T}` is read after the source's other
+  abilities (`potential::slot::scan`): when one of those taps the source and
+  none sacrifices it (and the source has no ability with a mana cost), it
+  counts on top of them as a source of its own, tapped first and then
+  sacrificed (CR 605.3a, 602.2, 701.21a); `slot_mana` reports both shares
+  together, so a convoke tap gives up the tap and the sacrifice. Otherwise it
+  is one more alternative.
 - **Tap-untapped and graveyard-exile mana abilities count.** A mana ability
   whose cost past `{T}` taps untapped permanents you control
   (`leg::TAP_UNTAPPED`, CR 605.1a, 601.2g, 602.2b, 118.3, 118.10) or exiles
@@ -335,7 +361,24 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   (`potential::legs::convert`, CR 605.1a, 601.2g, 118.10): one counted source
   is the helper, its unit leaves the supply, and the ability adds its own in
   its place, so a permanent tapped for the cost never also pays with its own
-  mana. `potential_cells_only` hands off to the full walk when one is met
+  mana. When the source's `{T}` also makes a counted cost-free unit, the pair
+  is one coupled entry of no mana cost that forfeits that unit and the
+  helper's (`Coupled::push_pair`, CR 605.3a): both units, or the ability's
+  one. A helper counted with two or more units of one type (with or without
+  sacrificing itself) is paired by the same entry, which forfeits all of its
+  units: those units, or the ability's one. A source whose cost-free side is
+  two or more `{T}` abilities of one unit each forfeits the one unit the walk
+  counted for them: one flexible unit of their types (a `flex_word`), or the
+  cell unit when they share one type. A sacrifice outlet (a cost-free mana
+  ability without `{T}` whose one cost sacrifices another permanent) leaves to
+  its own ability a permanent whose every mana ability is cost-free and
+  sacrifices it, whichever the walk reads first, and after the walk each one
+  its own ability counted is traded the same way: its units, or one more
+  activation of the outlet (`potential::legs::trade`, CR 118.3, 601.2g). A
+  permanent a tap leg tapped can still be sacrificed (CR 701.21a): the outlet
+  takes it as any other, and when the tap leg's pairing taps such a
+  self-sacrificing permanent, the entry's other side is the tap leg's unit and
+  the outlet's (#6514). `potential_cells_only` hands off to the full walk when one is met
   and `SlotPot` marks overflowed so `without_slot` recomputes accurately.
 - **A fixed life payment counts while the seat has life to pay.** A mana
   ability whose only extra cost past `{T}` (and optional self-sacrifice or
@@ -344,7 +387,12 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   source charges its highest counted `leg::LIFE` sum; `SlotPot` marks itself
   overflowed, `keeps_payable` subtracts the tested ability's life cost, and
   automatic payment uses fixed-life sources after free ones and before
-  self-sacrificing ones).
+  self-sacrificing ones). The walk charges life in the order it meets the
+  sources, so when one got less life than it could use (`Met::life_short`)
+  and the supply does not pay a total, the listing walks again for that total
+  alone (`potential::pays_for_life`): a life-cost ability whose one unit pays
+  none of the total's pips under its `admit` is left out, and its life kept
+  for the others (CR 119.4, 601.2g, 106.6).
 - **Payment agrees with the listing.** The window lists a sacrificing
   mana ability, and automatic payment activates one, only when the pool,
   what that ability adds and every other source's potential still pay the
@@ -387,6 +435,19 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   (`shares`), or one whose unit is not found in the cells, still walks. One
   priority list so reads the book in sources plus abilities, not their product
   (`crates/gx-core/tests/mana_walks_scaling.rs`).
+- **An activation's cost leg keeps its permanents out of the mana.** A
+  sacrifice, return, exile or counters leg is paid after the mana (CR 602.2b,
+  601.2h, 118.3), so once the potential less its barred sources pays, the
+  listing keeps a set of the leg's candidates in the first half of a `Lost` set
+  and walks again (`afford::kept`). Their mana abilities that take them away,
+  and other sources' sacrifice legs, cannot have them, but their `{T}` mana
+  still counts. A candidate with no such mana ability that no leg of the full
+  walk looked at is kept with no walk. Keeping every other candidate is one
+  walk. When that walk does not pay, the sets of the size the leg still needs
+  are searched. This is the twin of the cast's required-sacrifice check
+  (#6241). Two candidates that each make the other's mana, or an outlet's only
+  creature, no longer list an activation no payment completes
+  (`crates/gx-core/tests/activation_kept_mana.rs`).
 - **A choice is several abilities.** "Add one mana of any one of these
   types" compiles to one mana ability per type, W U B R G then C order,
   each with the source ability's cost and the 605.1a bit (CR 106.1,
@@ -496,9 +557,14 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   each entry and each way to pay their costs from the cells and flexible units,
   then the matching on what is left plus the yields: a land that pays the
   ability pays nothing else, and the colour it spends is gone. It only ever
-  refuses past its limits (a yield pays no other such ability's cost; a
-  restricted or multi-unit unit pays no such cost; 512 search steps), so no
-  listed cast is unpayable. `Supply::units` adds each entry's net gain, an
+  refuses past its limits (a yield pays no other such ability's cost; a unit
+  restricted to a use the paid-for ability does not meet pays no such cost,
+  while one for the abilities of its card types or subtypes does, in the search
+  and in the window alike, and a rider unit always does; a source of several
+  alternatives pays it from one alternative, whose other units stay in the pool,
+  those of a colour choice as the colour the paid pip names, or still one colour
+  to choose; 512 search steps), so no listed cast is
+  unpayable. `Supply::units` adds each entry's net gain, an
   upper bound. A hybrid symbol in such a cost compiles to the ability once per
   half; the entry holds the second half beside the first (`Coupled::half`) and
   the search pays either (CR 107.4e). A yield whose units are each of a colour
@@ -527,6 +593,40 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   (`BUNDLE_PAIR`): the search tries each as the entry's yield. Any other set
   of bundles keeps the first bundle's answer and counts in `mana_approx`: a
   cast that needs a later bundle is not listed until the mana is made by hand.
+  One ability whose constant words are more types than an entry has words
+  ("{5}, {T}, sacrifice it: add one of each colour") is one `BUNDLE_PAIR`
+  entry of that bundle twice, so every unit of it is added (CR 106.1, 605.1a);
+  such a source that a leg of the walk already sacrificed is not pushed (CR
+  118.3: it cannot also sacrifice itself). A paid `{T}` ability of a permanent
+  a leg of the walk sacrificed keeps its entry, but the leg's known constant
+  word is its `RETURNED` helper: taken out before its cost is paid and added
+  back with its yield, so that mana pays anything but that ability's cost (its
+  mana abilities are activated before its `{T}` is paid, and a sacrificed
+  source cannot tap: CR 601.2g, 601.2h, 118.3); the leg takes such a source
+  last (`coupled::spare_kind`, #6401). In the window, a generic cost of
+  more than two units paid from the pool leaves the one or two units the total
+  still needs (`activate::filter`, CR 601.2g).
+  An ability of that shape whose cost also discards a card, sacrifices another
+  permanent or exiles a graveyard card (`potential::coupled::pooled`; "{B},
+  {T}, discard a card: add {B}{B}{B}", "{B}, {T}, sacrifice a creature: add
+  {C}{C}{C}") is pushed too once the walk's leg budget claims what that leg
+  takes from what the walk's own legs left (`legs::Budget::claim_coupled`, CR
+  118.3, 118.10); a source a leg of the walk tapped or sacrificed is not, and
+  neither is a claim that would sacrifice a source whose own mana ability
+  sacrifices it. A tap-leg source still takes such a source as its helper
+  before the entry is read. Beside convoke, improvise or delve the entries
+  whose cost takes a permanent or a graveyard card are taken out first
+  (`coupled::drop_takers`): they could take what a tap-pay unit or delve
+  counts. An entry that gives up its source's tap-pay unit counts that one
+  unit in `Coupled::units_upper`, not the word's mask (CR 702.51a).
+  The `offers --boards` sweep (`gx-bench` example) checks the listing against the window on
+  seeded boards: FAIL is a listed action that is not payable, UNDER a payable one not listed,
+  and ILLEGAL (#6451) an action the search completes only by an order the rules forbid: a
+  mana ability that moves off the battlefield a permanent an earlier, non-mana part tapped
+  for convoke or improvise, or whose own source already left (CR 601.2g, 601.2h, 702.51a,
+  702.126a). Mana restricted to artifact uses pays an artifact's mana-ability cost in both
+  the listing and the window (#6453, CR 106.6, 605.1a), and a permanent that one mana
+  ability taps or sacrifices adds no tap-pay unit for convoke or improvise (#6472).
 - **One matching.** Supply is the pool's cells plus the flexible buckets
   (each bucket node has capacity equal to its unit count); a unit pays
   one pip of any group its mask admits, or one generic pip, matched by
@@ -569,7 +669,20 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   601.2i; `activate::afford`: one potential per listing, computed only for
   an ability the pool does not pay). With `{T}` in its cost and its source
   itself a mana source, the potential is taken less that source (601.2h,
-  602.5a). A mana ability with a mana cost still reads the pool alone.
+  602.5a). A mana ability with a mana cost still reads the pool alone, but
+  for one case (`activate::afford::fed`, CR 605.3a, 113.7a): inside a payment
+  window, a mana ability with a mana cost, no `{T}` and a source it keeps is
+  also listed when another ready mana ability with no mana cost must
+  sacrifice that source (its one candidate), its mana with the pool pays the
+  cost, and the window's total stays payable (the step cannot be taken back,
+  as for a sacrificing source); with another candidate the floated order pays
+  the same. Floating
+  that mana first would take the source before the ability is activated, so
+  its `Activate` frame poses a window of its own for the cost (`TOTAL` to
+  `MANA`), the sacrifice happens there, and the ability, apart from its source
+  once activated, still adds its mana. That window lists no ability of this
+  shape of the same permanent, so none is activated twice before its limit
+  is marked, and lets in no other one unpaid, so such windows never nest.
 
 Cost per priority listing (Callgrind, test bench `mana_flex.rs
 flex_listing_cost`, 20 sources, one spell): 40,692 with the flag off,
@@ -595,12 +708,24 @@ closed), and the direct scans do its work. A mana ability counts in the
 potential when it is free: no mana cost and no cost part past `{T}` but
 sacrificing its own source, a chosen battlefield sacrifice (`leg::SACRIFICE`,
 `leg::SACRIFICE_OTHER`), tapping untapped permanents (`leg::TAP_UNTAPPED`),
-exiling cards from your graveyard (`spell_legs::EXILE_FROM_GRAVEYARD`),
-removing counters from itself (`leg::REMOVE_COUNTERS_SELF`), once-per-turn/ever
-limits, an "activate only if" restriction, or a fixed `leg::LIFE` payment within
+exiling cards from your graveyard (`spell_legs::EXILE_FROM_GRAVEYARD`; a
+spell cast from that graveyard is no candidate while its cast is tested, nor
+are as many other cards as its escape cost exiles, those no leg looked at
+first: the listing walks again without them when a leg looked at one,
+`Listing::hold`, `Listing::reserve`, CR 601.2a, 702.138a, #6400, #6426; the
+re-walk for life, `pays_for_life`, leaves them out too),
+discarding or exiling cards from your hand (`leg::DISCARD`,
+`spell_legs::EXILE_FROM_HAND`; every candidate card but one, which stands for
+the spell cast from the hand, CR 601.2a, #6242), removing counters from itself (`leg::REMOVE_COUNTERS_SELF`), once-per-turn/ever
+limits, an "activate only if" restriction (read with a spell cast from the
+graveyard already on the stack: a walk that read one, `Met::cond`, is walked
+again with the card put there under an undo mark, `Listing::hold`, CR 601.2a,
+602.5b, #6479; when the cast potential of a priority decision read one, the
+decision is listed again with each hand card tested the same way,
+`hold::relist_moved`, after one test of `Env::cond_read` per decision, #6492), or a fixed `leg::LIFE` payment within
 the seat's life (`potential.rs`, `free`), or a mana-cost conversion (`mana::coupled`).
-Variable life and other chosen-object costs (discard, hand exile, battlefield
-exile) stay out of the potential. So a
+Variable life and other chosen-object costs (a random or whole-hand discard,
+battlefield exile) stay out of the potential. So a
 payable cast that needs one may go unlisted; nothing is ever paid wrongly,
 because payment runs the real abilities one decision at a time.
 
@@ -634,8 +759,26 @@ source becomes one `Multi` bucket of exclusive alternatives, its mana and its
 tap unit (`merge_slot_tap_pay`, `convoke.rs:505-590`;
 `gx-core::mana::multi`), so a `{T}: Add {R}{R}` green creature still convokes
 `{G}`. A source that cannot be merged keeps its mana and is counted in
-`mana_approx`. A tap use and a sacrifice use of one object do not conflict
-(601.2h pays in any order); two tap uses do.
+`mana_approx`. Mana abilities come before the tap that pays (CR 601.2g,
+601.2h, #6407), so whatever a mana ability taps or sacrifices does not also
+tap to pay: its own "sacrifice this" ability with no `{T}` forfeits its tap
+unit (`coupled::exclusive::tap_word`), and a permanent another source's leg
+sacrifices or taps adds no tap unit (`legs::kinds::taken`). Mana that neither
+taps nor gives up its source (a life or once-each-turn ability with no `{T}`)
+comes first and its tap unit is added beside it (`coupled::exclusive::keeps_unit`).
+A leg's victim is the walk's choice, made before the spell is known, so
+`convoke::kept` also builds the supply where those candidates are kept out of
+every mana ability's costs and tap to pay, and keeps the one that alone pays
+the total asked about (`kept::Want`: the listing's total, or the cast frame's
+locked plan, or before stage `TOTAL` the total it would lock; CR 601.2f), else
+the one that alone pays the spell's printed cost, else the one that pays more.
+It also leaves each candidate no leg took out of the kept set in turn, so a leg
+may take that one instead: a land that taps another creature taps the one whose
+colour no pip needs, and the one the walk chose convokes (`kept::left_out`,
+#6473). Each mix is tried once per kind of candidate (`kept::first_of`: its
+signature, name, power and toughness), with no count limit: copies and tokens
+of one card make the same supply for a leg's filter by type, subtype, colour or
+power, so a board of many like creatures costs a few walks.
 
 #### Activation cost parts
 
@@ -722,6 +865,24 @@ the caster has fewer than 2 remaining life, CR 118.3), stage 5 expands the
 chosen halves into the base `Pips` and `CostPlan.life` before increases and
 reductions apply (CR 118.7e, 118.7f), and stage 7 pays any locked life via
 `LoseLife`.
+
+An activated ability whose cost is its source's mana cost (CR 118.6, 202.1,
+602.2b; a granted encore paid with the card's own cost) carries the leg
+`spell_legs::MANA_COST_OF_SOURCE`. The decode of a granted ability
+(`act_sets::with_source_cost`, from `ability_at` and `Reader`) adds the printed
+mana cost of the face it names to the ability's own `Pips`, and the `Activate`
+frame, which reads its ability by routine, adds the same (`activate::source_cost`),
+so the listing's afford test and the locked total see one base, and increases and
+reductions apply after it (CR 601.2f by 602.2b, 118.7). `{X}` in that cost is 0 (CR
+107.3g: `Pips` has no X lane and `Spell.x` is not read). The source's hybrid and
+Phyrexian symbols (`Program::flex_pips` of its face) are announced as the
+ability's own at the leg's place among its symbols, and their life is paid at
+that leg in the cost stage (CR 107.4e, 107.4f, 118.13). A source with no mana
+cost is never offered the ability (CR 118.6; the readiness test in
+`activate::try_ready_in`), as a flashback cost equal to a no-cost card's is
+unpayable. The face is the object's printed one: a graveyard card has no copy
+value, a double-faced card shows its front face (CR 712.6a), a prototype card
+its full cost (CR 719.2), and a split card face 0, the combined card (CR 709.4b).
 
 A spell cast with flashback (CR 702.34a) has the flashback cost as its base in
 place of the mana cost (CR 118.9); additional costs, increases and reductions
@@ -887,7 +1048,16 @@ candidates that keep the pick set assignable, plus `DONE`). Picks change nothing
 until the list closes; on delivery, picks match coloured pips first (maximum
 matching) with remaining picks paying generic, tap in one `act` batch (tap
 replacements and triggers see it; suspended batches hold their delta on the
-`Cast` frame), and lower `PLAN` inside the cast's undo mark. Cast listing
+`Cast` frame), and lower `PLAN` inside the cast's undo mark. A delivered batch
+also records each tapped permanent on the spell (a `CONVOKED` link row for a
+creature, `TAP_PAID` for any other) and sets a reserve bit. From then on the
+window does not offer a mana ability that sacrifices, exiles or returns one of
+them. That holds for its own ability and for another source's chosen cost:
+mana abilities come before costs are paid, and the tap was part of paying them
+(601.2g, 601.2h). `convoke::spent` puts them in the first half of the window's
+`bar`, and `costs::pick` leaves them out of a mana ability's chosen-leg
+candidates. A mana ability that leaves them where they are is still offered,
+since activating it first is a legal order. Cast listing
 affordability and `pay::stuck` count tap-pay permanents alongside mana potential
 double-counting ready free mana sources, and generic-only tap-pay permanents
 (colourless creatures for convoke, artifacts for improvise) reduce generic
@@ -979,7 +1149,10 @@ answering the window with those abilities in slot order, less the
   filter itself when the pool pays its cost and the pool the payment leaves, its
   yield and every other source pay the locked total, else the lowest-slot plain
   mechanical source whose mana, floated, leads to that within two units of the
-  filter's cost. The filter's payers are floated before it, so its own
+  filter's cost; a source whose mana the payment itself does not admit is
+  floated only into a filter whose cost admits it (CR 106.6, 605.1a), so a pair
+  for abilities of artifacts pays an artifact's filter with no one-option
+  question. The filter's payers are floated before it, so its own
   payment (the pool, which pays by the same matching) spends exactly them. A
   restricted unit in the pool, a cost past two units or sixteen candidates, or a
   surplus whose spent unit the matching picks wrongly for the rest gives no
@@ -1019,6 +1192,15 @@ answering the window with those abilities in slot order, less the
   source the total needs ends the payment in a rollback (the pick list is not
   narrowed to payable ones; left to #4440). A graveyard exile is the rule above,
   not this one.
+- **A window of one free source is never posed.** When no step above gives one
+  and the window the rule would pose lists one entry only, a mana ability of the
+  mechanical shape (`{T}` and no other cost, any restriction class), the rule
+  activates it, the answer that window forces (`autopay::lone`, CR 601.2g,
+  605.3a; #6508). It happens once a life source is floated, or when the rest of
+  the total needs a source whose cost the seat decides (a discard): the free
+  sources no longer pay alone, so the subset search takes none of them. The
+  window is listed into a sink of two entries, and only after the rule asked; a
+  game without the option runs nothing more.
 - **Every plan.** Beside the rule, `autopay::plan::each_minimal` walks the
   same source targets in the same order and records every paying subset that
   no recorded subset contains: the distinct plans by what they leave untapped,
@@ -1135,7 +1317,7 @@ test, and on `CastCommitted` returns to the `Resolve` frame with no priority.
 | free | the alternative cost "without paying its mana cost": the cost plan's base is zero; additional costs still apply | 118.9, 118.6a, 601.2f |
 | may | the caster may decline: `Choose` offers `DONE` | 608.2g |
 | copy | cast a copy of the card, not the card | 707.12 |
-| any number | after each cast the op offers the remaining candidates again, in the caster's order | 608.2g |
+| any number | one pick list with `DONE` (any number may be none), posed again after each cast over the candidates left, so the caster picks the order: set register `a` keeps the candidates not yet cast and `a + 1` is the list the pick replaces (`cast_flag::ANY`) | 608.2g, 608.2d, 107.1c |
 | mana value cap (operand c) | the resulting spell's mana value is checked at stage 4; above it, rollback | 702.85a, 701.57a |
 
 The `Resolve` frame guards that contract: it counts the cast requests it meets in
@@ -1465,6 +1647,163 @@ asks for targets belonging to spliced text.
   mechanic against [D23](00-decisions.md). A copy-exception patch in
   `11-patch.toml` (design C) makes spliced text copiable and breaks CR 707.2
   without special-casing every copy path.
+
+#### X-bounded target word past eight places (design, owner decision 2026-12-18, #6080)
+
+Before this design "X target ..." was spread over the places the other targets leave of eight
+(`cast::count`), so the announced X was capped at eight (CR 601.2c, 107.3: the rules
+cap X only by the legal targets and what can be paid, CR 601.2f-h). Seen at
+`8385270fe`: an activation "untap X target lands" announces 0 to 8 whatever mana is
+available. The engine holds at most eight target places throughout (`targets_of`,
+the up-to masks, the frame registers), and the stored layouts are not widened.
+
+Design (option b). An X-bounded word is one place, a *run word*, whose picks are
+stored as a counted run in the targets pool and read at resolution by a set op:
+
+1. **Storage.** A stack object's `targets_at` run holds up to `stack_word::MAX_RUN`
+   (32) entries and is allocated with the count of its first write, so X, announced
+   first (CR 601.2b), sizes it: entries `0..n` are the spec places, entries `n..n+X`
+   the run word's picks. No layout changes; `targets_of` still reads at most eight.
+   A run past 32 is a counted capacity stall, never a cut (D6).
+2. **IR and program.** One appended `ObjSet` variant names the run word's picks (last
+   in its enum, D-LABEL) and one new op in `gx-prog` loads them into a set register
+   in the frame's set tail. `Program` gets a default-bodied `run_word(routine)`
+   accessor (0: none) so no implementor is forced to change.
+3. **Cast.** After X, the word's place repeats its pick X times (one `DONE`-less
+   decision per entry, an earlier pick never offered again, CR 601.2c). The X window
+   (`count::window_for`) counts the word's legal candidates, not its places, so X is
+   offered up to the candidates and the mana (CR 601.2b, 601.2f).
+4. **Resolution.** The recheck (CR 608.2b) walks the run: a pick that is illegal is
+   dropped from the set; the spell or ability does nothing only when every target,
+   run picks included, is illegal. The set op skips the dropped picks.
+5. **Copy (#6457).** A copy takes the whole run (`CopyStack`). Its new targets (CR
+   707.10c, and a changed target, 115.7a) walk the run as written, to its last chosen
+   pick (`cast::run::Run::keep`): the number of targets is the one chosen, so no pick is
+   open and an unchosen entry stays unchosen. Each pick lists its legal candidates, the
+   target it has among them while legal, else `DONE` keeps it; a pick whose one answer
+   is keeping is not asked. X past the run's room is offered and is a counted capacity
+   stall once announced, as is an "any number" run that is full with a candidate left.
+   No pick is left with no answer (#6491): a pick an earlier one displaced (it took the
+   target the pick holds) must change, since one object is named once for its word (CR
+   115.3). Every pick has the word's spec, so the later picks can all be answered while
+   the displaced ones are no more than the legal targets no pick holds; only a change
+   from a target no longer legal lowers that margin. Such a pick may change only while
+   the margin is above 0, else it is kept as it is, unasked (`cast::run::must_keep`).
+   A copy's places of one word whose specs are the same (#6506) take the same rule
+   (`cast::resolving::place_must_keep`), and such a word needs no legal target for each
+   place to open the copy's new targets (`joint::copy_words`): a place whose target is
+   gone may still take a spare legal one (CR 707.10c, 115.7). A word whose places differ
+   (a later place reads an earlier target) keeps the joint lookahead and the old test.
+
+Slices: PR 1 this note; PR 2 the `ObjSet::RunWord` variant, the `RUN_WORD s, index`
+op (reads the X entries of the run from `index`, drops a pick that is gone; `gx-core`
+test with nine picks) and the `Program::run_word` accessor (the storage needs no
+change: a run of up to 32 is already one `StackWord` allocation); PR 3 the front and
+compile lowering of the word to a run word, the cast loop, the X listing and a soak check of "X target creatures" above
+eight, the scenario for nine mana sources and nine lands (X up to 9) and the mutant
+with the old cap (an engine point needs a scenario to kill it). Protected: the
+appended `gx-ir` variant needs the owner's sign-off.
+
+PR 3 is split. Slice 3a (gx-compile, `Program::run_word` table): a body that reads
+`ObjSet::RunWord` compiles as a word (`routine::word`): `RUN_WORD sK, #n` at the top
+(`n` = the body's places, where the picks start), a `FOR_EACH_IN` over it whose loop
+register is the word's own place, and `Row::run_word` / `AbilityRow::run_word` = `n + 1`
+(0 for none), read by `gx-bench`'s `real::upto`. The front did not emit the form until slice
+3b (the front spread of "X target" to one place plus `RunWord`, the cast loop, the X
+window over candidates, the nine-source scenario and the old-cap mutant) flips both
+together, because a body lowered to a run word needs the repeated pick to fill it.
+
+Slice 3b, spells: `lower::xrun` lowers a modeless spell's one "X target" object word (effects
+`Destroy`, `DestroyNoRegen`, `Tap`, `Untap`, `SkipNextUntap`, `AddCounters` on it) to one place and
+`ObjSet::RunWord`; `cast::run` decides entries `n..n + X` (no pick twice, no `done`) and rechecks them
+on resolution (item 4). Ward, becomes-target, "targets" conditions, cost modifiers and target queries
+read the whole run. Slice 3b, activated abilities (CR 602.2b): `lower::xrun` takes an activated
+ability's word alike; `activate::targets::picks` steps the cursor past the word's place and decides
+entries `n..n + X` through `cast::run::list` and `cast::run::pick`, and `activate::xcost` lists X
+through the same window over candidates (`count::window_for`), so X above eight is announced when it
+can be paid. Engine point `x-run-capped-at-eight` (`run::room`) is the old cap.
+
+Read numbers and triggers (#4344 design B, slice 4; it follows slices 2 and 3 below and replaces
+their note that an activated ability's open word keeps the spread). `lower::xrun` also takes an
+activated ability's open word, and a lone "up to N target" word whose N is read from the game
+(`lanes::m1_t4_read`: counters, times kicked, a count of objects) on a spell or an activated
+ability; the word's `read` (`Program::trigger_count`) is kept over the one place. Such a run is open
+and is sized before its first pick is written: the candidates, at most the number read and at most
+32, so the number is read once, as the targets are chosen (CR 601.2c, 602.2b; `run::read_cap`).
+`activate::targets::picks` sizes the run as a spell's is and `DONE` ends it. A triggered ability's
+run is picked at its `TriggerOrder` frame (`trigger::run`, CR 603.3d): the pc steps past the place,
+each pick is `targets::BASE` plus its entry, listed by `run::list` and written by `run::write`, and
+`DONE` ends the word; the trigger row names its run (`TriggerRow::run_word`), and `gx-compile` still
+refuses a trigger count that an X bounds. The front lowers a trigger's lone "any number" or read
+word as a spell's (`lower::xrun`), and `gx-bench`'s `real::upto` serves a trigger routine's run word
+(`run_word_of`, `any_run_word`). Engine point `run-read-count-ignored` (`run::read_cap`) lets the
+picks run past the number read; `trigger-run-held-to-eight` (`trigger::run`) holds a trigger's run
+to the eight places the spread had.
+
+Open words (#4344 design B, slice 2): the same lowering takes a modeless spell's one "up to X
+target" or "any number of target" object word. Its count entry has no X minimum ("up to X": the
+place's max bit only; "any number": no bit, which `gx-compile` accepts only when the body reads a
+run word), so the run is *open*: each pick lists `DONE`, which ends the word and leaves the rest
+of the run unchosen (CR 601.2c, 115.1d). An "any number" run is sized at its first write: the
+count of the run already written, else the places plus the word's candidates, at most 32. A pick
+that a per-target cost would leave unpayable is not offered and the word ends, as at a place
+(`per_target::capped`, CR 601.2f). `RUN_WORD` reads the picks to the run's end (for an X word,
+`n + X`), skipping the unchosen entries. Other effects over the word keep the spread until a
+later slice adds their `routine::word` forms, and so does an activated ability's open word
+(`activate::targets::picks` neither sizes nor ends an open run yet).
+
+More effects (#4344 design B, slice 3): `lower::xrun` also takes a move of the word to another
+zone (CR 400.6) and a continuous effect on it (CR 611.2c), which `routine::word` already compiles as
+one loop over the set (`RUN_WORD`, `FOR_EACH_IN`, the effect on the word's place register). Beside
+the word's effects a body may exile the spell itself (CR 608.2n) or make a continuous effect on
+other objects; neither names the word. A shuffle into libraries keeps the spread, because the
+compile step shuffles a word's set once only when every pick is the controller's own card (CR
+701.24a). Engine point `run-word-reads-eight-picks` (`exec::run_word`) reads only the first eight
+picks.
+
+Divided amounts (#4344 design B, slice 5): `lanes::m1_t5` lowers a spell's object word with an
+amount read as it is cast ("divided as you choose among any number of target creatures", the
+amount the greatest power among its caster's creatures) to one place and an open run word, its
+damage on `ObjSet::RunWord` with the place's `Value::Share`; an activated ability's word and a
+word that may name a player keep the seven places. The run is sized as an "any number" run and
+also at most the amount, read once as it is sized, since each target takes at least 1
+(`cast::divide::run_cap`, CR 601.2d). After the picks, the share stage asks each chosen pick its
+share in entry order (`divide::next`, `run_split`, the bounds `share_bounds` gives a place), and
+share `e` is the share of targets-run entry `e`: the choice run holds a share per entry of the
+targets run (`divide::words`, at most 17 words for 32 entries), so no gx-ir variant and no layout
+change is needed. At resolution `routine::word` loops the picks, and the share of each is
+`RUN_SHARE rK, r<place>, #n` (0xBC): the share of the entry, from `n`, that holds the loop's
+object; a pick the recheck wrote out holds no share (CR 608.2b). Engine point
+`divided-run-held-to-seven` (`divide::run_cap`) holds the word to the seven places of the spread,
+`divide-read-uncapped` (moved to `run_cap`) lets the picks pass the amount, and
+`run-shares-swapped` (`exec::run_word`) reads the neighbouring entry's share.
+
+What stays spread (#4344 design B, slice 6): every other word whose number can pass eight keeps
+the places the other targets leave of eight. The crate test `census_spread_words` (`gx-compile`)
+holds that set per card:
+
+- It counts, for each compiled card of the pinned release, the words whose number can pass eight
+  and the compiled rows with a run word. Player words and counts of players are not counted: a
+  game has at most eight players.
+- A card with more words than run words must be listed by Oracle id in
+  `tests/census_spread_words.ids`, a list kept by hand as a union. A change that compiles a new
+  spread word fails its own pull request.
+- A listed card that moves to a run word passes, and its line is printed as stale.
+- The causes today: an effect that is not yet a set op over a run word, a modal word, a damage
+  word that may name a player, and a word beside another target.
+
+Effects beside the word (#4344 design B, slice 7): `lower::xrun` also takes the word's effects
+that `routine::word` already gathers but the lane did not accept. These are a put onto the
+battlefield (CR 110.2a), a phase-out or an airbend, a token copy of each pick (CR 707.2), and a
+branch whose arms hold only acts on the word (CR 608.2c). A shuffle into the library is taken
+when the word's filter names the controller's own cards, so one library is shuffled once (CR
+701.24a). Beside them a body may hold any effect that names neither the word nor its place: a
+draw, a life change, tokens, a scry, a delayed trigger, or a count of the cards the word's act
+moved. The count reads the one `MOVE_SET` of the gathered set (CR 608.2c). Two first-pass
+refusals now name the set (`compile:one object as a set`), so the gathered retry runs: a
+shuffle of the run word (`dest::shuffled`) and an exile returned at the next end step
+(`until::exile_objs`). 33 cards leave the spread, 25 of them spells. Engine point
+`move-set-stages-eight` (`exec::sets::move_set`) stages only a moved set's first eight members.
 
 ### Read-sets and write-sets
 

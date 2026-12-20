@@ -37,6 +37,12 @@ fn stateless(id: u16) -> bool {
 ///
 /// Most choices are between two different effects, so the second entry's
 /// routine is compared before anything else is read.
+/// Engine point (CR 616.1): the wrong engine orders no two effects.
+#[inline]
+pub(super) fn never_ordered() -> bool {
+    gx_state::mutant::on("replacements-never-ordered")
+}
+
 #[inline]
 pub(super) fn all<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -45,8 +51,7 @@ pub(super) fn all<G: EmitStore + ?Sized>(
     sub: &Bits,
     first: (usize, &ReplEntry),
 ) -> bool {
-    // The wrong engine orders no two effects, whatever they are.
-    if gx_state::mutant::on("replacements-never-ordered") {
+    if never_ordered() {
         return true;
     }
     let mut m = *sub;

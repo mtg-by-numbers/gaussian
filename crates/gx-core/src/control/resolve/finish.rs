@@ -188,7 +188,7 @@ fn destination<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.pull(gx_view::derive::ViewId::Chars)?;
     let t = gx_view::chars::get(&cx.d.view(), si).map_or(0, |e| gx_view::chars::types(&e));
     let gy = zone::graveyard(owner as usize);
-    if t & PERMANENT == 0 || enchantment_spell_dies(t) {
+    if t & PERMANENT == 0 || enchantment_spell_dies(t) || battle_spell_dies(t) {
         return Ok((gy, None, false));
     }
     let is_battle = t & BATTLE != 0;
@@ -232,6 +232,13 @@ fn enchantment_spell_dies(t: u16) -> bool {
     gx_state::mutant::on("enchantment-spell-to-graveyard")
         && t & ENCHANTMENT != 0
         && t & CREATURE == 0
+}
+
+/// Engine point `battle-spell-to-graveyard` (CR 310.2): wrong, a resolving
+/// battle spell goes to the graveyard.
+#[inline(always)]
+fn battle_spell_dies(t: u16) -> bool {
+    gx_state::mutant::on("battle-spell-to-graveyard") && t & gx_view::sba_cand::ty::BATTLE != 0
 }
 
 /// CR 702.49b: stages the hiding of the card an ability showed from its

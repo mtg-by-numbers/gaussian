@@ -243,6 +243,7 @@ impl super::Mutation {
     const fn later_toggle(self) -> Option<&'static str> {
         match self {
             Self::RulesSortG(m) => super::rules_sort_g::toggle(m),
+            Self::KwActHeard(m) => super::kw_act_heard::toggle(m),
             Self::EngMeld(m) => super::eng_meld::toggle(m),
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::CrCompileCountersWhole(m) => Some(super::cr_compile_counters_whole::toggle(m)),
@@ -256,6 +257,7 @@ impl super::Mutation {
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::EnterSum(m) => Some(super::enter_sum::toggle(m)),
             Self::M1pCouldProduce(m) => Some(super::m1p_could_produce::toggle(m)),
+            Self::Craft(m) => super::craft::toggle(m),
             Self::M1pEmblem(m) => Some(super::m1p_emblem::toggle(m)),
             Self::CrReal5(m) => super::cr_real_5::toggle(m),
             Self::EngDefendingPlayer(m) => Some(super::eng_defending_player::toggle(m)),
@@ -271,11 +273,14 @@ impl super::Mutation {
             Self::CrRealKwC(m) => super::cr_real_kw_c::toggle(m),
             Self::PutEffect(m) => Some(super::put_effect::toggle(m)),
             Self::M1T5(m) => super::m1_t5::toggle(m),
+            Self::Deck098Arrived(m) => super::deck_098_arrived::toggle(m),
             Self::Cr711Real(m) => super::cr_711_real::toggle(m),
             Self::CrKeywords1(m) => super::cr_keywords_1::toggle(m),
             Self::Deck096A2(m) => super::deck_096_a_2::toggle(m),
             Self::CrKeywords3(m) => super::cr_keywords_3::toggle(m),
             Self::Deck096A(m) => super::deck_096_a::toggle(m),
+            Self::Deck098A(m) => super::deck_098_a::toggle(m),
+            Self::ThisWaySet(m) => Some(super::this_way_set::toggle(m)),
             _ => self.rule_wide_toggle(),
         }
     }
@@ -291,6 +296,11 @@ impl super::Mutation {
             // breaks a real card's restricted unit the same way.
             Self::Cr2Tokens(super::cr2_tokens::M::RestrictionIgnored) => {
                 Some("mana-restriction-ignored")
+            }
+            // The rule-wide "a reveal shows the first seat only" (CR 701.20a)
+            // breaks every real `REVEAL` line the same way.
+            Self::Cr2Queries(super::cr2_queries::M::RevealToFirstSeat) => {
+                Some("reveal-to-first-seat")
             }
             // The rule-wide "no emblem is made" (CR 114.1) breaks a real emblem the same way.
             Self::Cr2Tokens(super::cr2_tokens::M::EmblemNoneMade) => Some("emblem-none-made"),
@@ -342,6 +352,11 @@ impl super::Mutation {
             // A real card that copies a spell makes none (CR 707.10), as the card table's does.
             Self::Copies(super::copies::M::SpellCopyLost) => Some("spell-copy-lost"),
             Self::Cr60(super::cr_60::M::RestrictionDropped) => Some("activation-restriction-dropped"),
+            // The activation cost reduction mutant (CR 601.2f, 118.7) drops a
+            // real card's generic reduction modifier (`gx-front::lower::lanes::m1_t2`).
+            Self::M1T2(super::m1_t2::M::ActivationReductionDropped) => {
+                Some("activation-reduction-dropped")
+            }
             Self::Cr60(super::cr_60::M::OncePerTurnDropped) => Some("once-per-turn-dropped"),
             // The rule-wide colour mutants (CR 105.2, 105.2c, 202.2) change the
             // colours the compiler gives a real face (`gx-compile::layout`), as

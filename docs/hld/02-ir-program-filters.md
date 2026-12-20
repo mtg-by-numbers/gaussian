@@ -59,10 +59,10 @@ residual routine and its read-sets.
 
 | Decision | Chosen | Alternatives | Why (refs) |
 |---|---|---|---|
-| Whose IR the engine reads | our own `gx-ir`, lowered from oracle-grammar's `oracle-ir` | read `oracle-ir` directly | `oracle-ir` serves printing and round trips: it keeps receipts, spellings and `Named` forms ([`cards.rs`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/crates/oracle-ir/src/ir/cards.rs#L40)), and its schema is at version 240 with 61 frozen versions since 180 ([`ir.rs`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/crates/oracle-ir/src/ir.rs#L9)). One lowering module absorbs that churn. |
-| Which upstream build we read | a pinned **face release** (`faces-oracle-<snapshot>-s<schema>-g<version>`) plus its `frozen_json` schema | build the grammar from source in our tree | Release tags are immutable and carry asset hashes ([`releases.md`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/docs/releases.md)); gorge already pins one this way. |
-| Refusals | the card is not in the pool; its reason goes to `refusals.tsv` | partial card with missing parts | oracle-grammar refuses rather than guess ([`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/src/engine.rs#L175)); a partial card plays wrong silently. |
-| Multiple readings | lower all; drop the ones equal in `gx-ir`; if more than one remains, a reviewed entry in `front/readings.toml` (with a CR or ruling cite) picks one, else refuse | first reading; ranking | upstream returns every distinct reading and never orders them by score ([SPEC](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/SPEC.md#L72)). Two readings can collapse in `gx-ir` when they differ only in printing. |
+| Whose IR the engine reads | our own `gx-ir`, lowered from oracle-grammar's `oracle-ir` | read `oracle-ir` directly | `oracle-ir` serves printing and round trips: it keeps receipts, spellings and `Named` forms ([`cards.rs`](https://github.com/vishvananda/oracle-grammar/blob/85302670d9fbd290785032a849266167392532f1/crates/oracle-ir/src/ir/cards.rs#L40)), and its schema is at version 240 with 61 frozen versions since 180 ([`ir.rs`](https://github.com/vishvananda/oracle-grammar/blob/85302670d9fbd290785032a849266167392532f1/crates/oracle-ir/src/ir.rs#L9)). One lowering module absorbs that churn. |
+| Which upstream build we read | a pinned **face release** (`faces-oracle-<snapshot>-s<schema>-g<version>`) plus its `frozen_json` schema | build the grammar from source in our tree | Release tags are immutable and carry asset hashes ([`releases.md`](https://github.com/vishvananda/oracle-grammar/blob/85302670d9fbd290785032a849266167392532f1/docs/releases.md)); gorge already pins one this way. |
+| Refusals | the card is not in the pool; its reason goes to `refusals.tsv` | partial card with missing parts | oracle-grammar refuses rather than guess ([`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/85302670d9fbd290785032a849266167392532f1/src/engine.rs#L175)); a partial card plays wrong silently. |
+| Multiple readings | lower all; drop the ones equal in `gx-ir`; if more than one remains, a reviewed entry in `front/readings.toml` (with a CR or ruling cite) picks one, else refuse | first reading; ranking | upstream returns every distinct reading and never orders them by score ([SPEC](https://github.com/vishvananda/oracle-grammar/blob/85302670d9fbd290785032a849266167392532f1/SPEC.md#L72)). Two readings can collapse in `gx-ir` when they differ only in printing. |
 | Filter form | up to 4 signature clauses `(sig & mask) == want`, each with an optional context patch, then one residual routine | a tree walk (phase.rs), string properties (Forge), predicate objects (XMage) | the clause test is branch-free and needs no op dispatch; residual work runs only for survivors. |
 | Context-relative atoms | the signature carries one-hot controller and owner bits, so "you control" and "an opponent controls" patch `mask` and `want` from the context at test time | always residual | "you control" is in most battlefield filters; one OR per patch keeps it in the signature. |
 | Keywords | expanded at compile time into templates in the program; a granted keyword is a template id plus a parameter index | a keyword interpreter at run time | one contract, one place per keyword; grants (CR 613 layer 6) need no new code. |
@@ -292,6 +292,15 @@ compare. Three readings of the design above:
   combat table; a creature attacking a planeswalker or battle the controller
   controls attacks no player (508.1b, the reason `TriggerEvent::AttacksDefender`
   carries its `walkers` word), so it answers `0` too.
+- **Filter site table** (`gx-compile::filter::sites`): one table (`SITES`)
+  declares, for every filter site, the guarded facts (`Fact`) whose engine fills
+  them — announced X, computed operands, earlier targets, defending player,
+  event player, counters and attachment state, printed kinds, the card a source
+  became (`SOURCE_CARD`, CR 400.7e) and damage history (`MARK`, CR 510.2). A
+  filter compiled at a site that does not fill a guarded fact it reads refuses
+  by that fact's refusal name; `tests/filter_sites.rs` walks every site against
+  every guarded fact and requires every `needs` bit to be classed in `Fact` or
+  `UNGUARDED`.
 - **A count of counters** (`Filter::Counters`, `atom::COUNTERS`; CR 122.1):
   `value` packs the counter-pool id in its low byte (`atom::ANY_COUNTER` counts
   every kind, loyalty and defense included) and a constant threshold of 0 to
@@ -433,6 +442,31 @@ through and not kept. What the engine cannot run yet refuses the card with an
 `crates/gx-compile/tests/census.rs` counts them and holds the `cards`,
 `lowered` and `compiled` counts as floors in `census.counts`: a count may rise
 with no edit to the file, a fall fails, and the top refusing kinds are printed, never pinned.
+Beside them it holds no ceiling for unread members (#3536, #6229): the census lowers
+every face under the field ledger (`gx-front::fields::tallied`), and a compiled card
+whose IR holds a member that no lowering read or consumed with a reason fails the
+census, which lists each such card by Oracle id with its member paths. So a change
+that lets a compiled card drop a field is red on its own pull request, and nothing
+is pinned for it (the `unread` line the `pins` workflow writes is 0). It is a census
+failure rather than a front-end refusal: a few cards that lower and do not compile
+hold unread members, and the ledger doubles a lowering pass that only the census pays. A one-member object read through
+`Value::obj` (an externally tagged enum) counts its member read, and a
+presentation `reminder` flag (CR 207.2a) is consumed. A lane that lowers a
+rewritten copy in the original's place (a reference marked with its effect
+index, a choice and its act merged, a mode's target slots shifted, a colour
+named per list, an exile-and-play pair merged, a delayed trigger's reference
+held) takes `fields::mark` before the copy lowers and, once it lowers, credits
+a member of the original only where that lowering read the copy's
+counterpart, by address or as a read of a clone of it (`fields::read_rewritten`).
+A face whose layout is a sticker sheet (CR 100.2a: a sheet of stickers for other
+cards, never a card in a deck or in play) is refused by the face gate as
+`shape:sticker sheet`, decided by the IR's own `layout` member (#6468); it was the one
+real drop the census found, a blank face with unread `data` and `layout`, so its 48
+faces leave `lowered` and `compiled` (floors lowered by hand, #6467) and the deck
+picker leaves out a face with no card type (#6466). A member the rewrite changed that
+nothing read stays unread, as does one it dropped. When the original is itself a copy (one lane lowering another's
+rewrite), each credit is a read of that copy too, by address and by key and
+digest, so the outer lane's credit finds it.
 
 **Filters in routines.** An op's
 `filter` operand is an immediate: the index in the routine's constant pool
@@ -472,6 +506,18 @@ the new `Ability::costs` slice (kinds: sacrifice this, sacrifice chosen,
 sacrifice another, discard chosen, pay life); 05 "Activation cost parts"
 says how they are paid. Discard at random, `{Q}`, counter removal and a
 life amount that is not a constant still refuse.
+`CostPart::ManaCostOf(ObjRef)` is "pay this object's mana cost" (CR 118.6,
+202.1, 602.1a); the front lowers it for the source only, and any other
+object's mana cost refuses `CostPart::ManaCostOf`. Encore whose cost is not
+plain mana is `Keyword::EncoreCost(Box<Cost>)` (CR 702.141a), beside
+`Keyword::Encore(ManaCost)` for printed encore; a static that grants it lowers
+to `Change::GrantAbility`. A granted one compiles (`mech::encore::granted`) to
+encore's row with zone `GRAVEYARD | GRANTED` (`gx_compile::cycling`), so the
+granting card works no graveyard ability itself, and the cost legs
+`MANA_COST_OF_SOURCE` then the self-exile, so the source's mana cost is read
+while the card is still in the graveyard (05 "Total cost"). The cost part
+elsewhere still refuses by name (`engine:cost part mana cost of`), and a printed
+`EncoreCost` as `engine:encore cost`.
 
 **Triggered abilities.** The IR's
 `Ability::Triggered` holds a `TriggerEvent` (a zone change with optional
@@ -1413,6 +1459,8 @@ results after it in the same batch ([07 "Damage"](07-replacement.md#algorithms))
 | `COPY_STACK_OBJECT_FOR` | 0xB8 | `dst` (holds the copy's controller on entry) | `obj` the spell | `obj` its new target | `STACK`, `CHARS_COPY` | `CopyStack`, `StackWord` | [707](../rules/707-copying.md) | new |
 | `RESOLVED` | 0xB9 | `dst` (the resolutions this turn, this one included) | `index` ability index | - | `LINK` | `LinkSet` | [603](../rules/603-triggered-abilities.md) | new |
 | `ATTACK_NEXT_TURN` | 0xBA | `obj` the seat | `obj` the object it must attack | - | `LINK` | `LinkSet` | [508](../rules/507-508-declare-attackers.md) | new |
+| `RUN_WORD` | 0xBB | `set` | `index` the first entry of the run | - | `STACK`, `ZONE` | `FrameSet` | [05](05-cast-resolve.md) | new |
+| `RUN_SHARE` | 0xBC | `dst` | `obj` a pick of the run word | `index` the first entry of the run | `STACK` | none | [05](05-cast-resolve.md) | new |
 
 </details>
 
@@ -1421,10 +1469,10 @@ xychart-beta
   title "Ops per op group"
   x-axis ["control", "register", "query", "choice", "zone", "status", "amount", "effect", "turn", "overflow"]
   y-axis "ops" 0 --> 35
-  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 25]
+  bar [13, 16, 16, 10, 32, 12, 14, 16, 14, 27]
 ```
 
-168 ops, against the 120 target of the vocabulary chart below. Every op that
+170 ops, against the 120 target of the vocabulary chart below. Every op that
 emits an event may suspend, because `act` can push a `Replace` frame
 ([07](07-replacement.md)); the choice ops suspend on their `Choose` frame.
 
@@ -1436,7 +1484,8 @@ emits an event may suspend, because `act` can push a `Replace` frame
   choice pool run ([05](05-cast-resolve.md)): `MODE` its mode word, bit m set
   for each chosen mode m (601.2b), 0 for a spell with no modes; `TARGET_SHARE`
   target i's announced share of a divided effect (601.2d), 0 when it divides
-  nothing.
+  nothing. `RUN_SHARE` reads the share of the run-word pick that holds its object,
+  the share kept at that pick's entry of the targets run (601.2d, 608.2b).
 - `CALL` runs a predicate routine (flag `predicate`, [02-routine](#data)) with
   its own registers, `r0` set to the argument. Effect routines are never called:
   the compiler inlines them, so a suspended routine restarts at one pc.
@@ -2020,7 +2069,24 @@ census made at another key is ignored and the test derives its own into
 `TEST_TMPDIR` as before; under `GX_ORACLE_REQUIRE` a stale census panics naming
 both keys, since a stale table under the gate is an error, not a silent
 re-derive. Nothing writes into the shared census: its directory is read-only
-runfiles, where the cache writes ignore their failure. Every crate whose
+runfiles, where the cache writes ignore their failure.
+
+A release that is not the pin (release day and its rehearsal) runs through
+`gx-census --unpinned --release DIR --out DIR`, with no source edit.
+`Release::open_unpinned` (`ogram/unpinned.rs`; `pub`, called by nothing else)
+checks the directory against its own `SHA256SUMS` (the manifest, faces and
+source hashes, and that the manifest names the same ones) and the schema
+version of the manifest and the schema file against `SCHEMA_VERSION`, and skips
+the tag and hash pins; a different schema version needs the front end adapted
+first. The binary prints `gx-census: UNPINNED release <tag>` on stderr and
+writes `key.txt` as `UNPINNED <tag> <key>`, which is never a lowering's key, so
+no reader takes the output for the shared census. `--pool-ids FILE` (one
+Oracle id per line; only with `--unpinned`) names the pool, since a card before
+its release is legal in no format and the legality rule would drop it. A named
+pool's tables are held in the process memo under the directory and a digest of
+its ids, and never read from or written to the caches beside the release or the
+shared census, which hold the rule's pool only, so a later run of that pool never
+reads a restricted table (#6199). Every crate whose
 lowering tests read the table names them in `census_data` — `gx-front`,
 `gx-bench`, `gx-compile`, `gx-server`, `gx-web`, `gx-policy` and `gx-encode` —
 and `tools/build/tests/census_data_test.py` keeps those BUILD lists honest: a
@@ -2243,7 +2309,7 @@ plan removed the cause, not the symptoms, in lanes FILT-1 to FILT-14. Status at 
 </details>
 
 Cards whose first refusal is a filter reason, `cargo test --release -p gx-compile --test tests -- --exact census::census_ratchet`
-over <!--num census.cards-->31,593<!--/num--> pool cards, measured at 826b0570e with release
+over <!--num census.cards-->32,722<!--/num--> pool cards, measured at 826b0570e with release
 `faces-oracle-20261126100203-s240-g0.22.0-r4` (32,722 cards, 22,155 lowered, 21,453 compiled):
 `engine:filter number` 39, `engine:counter filter site` 13, `engine:static controls where reads` 9,
 `engine:filter same object` 9 (atom 3, site 6), `engine:static filter zone` 7 and `engine:static yard filter` 7.
@@ -2269,9 +2335,9 @@ for "targets any" is not built and each such atom needs an IR variant and an own
 Counts are enum variants or branches at the pins: gorge
 [`APICode`](https://github.com/adams-shaun/gorge/blob/28d54c578e2addac839f9cc5b159087290a9160e/engine/cards/compiled_codes.go#L49),
 oracle-grammar
-[`Operation`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/crates/oracle-ir/src/ir/program.rs#L117)
+[`Operation`](https://github.com/vishvananda/oracle-grammar/blob/85302670d9fbd290785032a849266167392532f1/crates/oracle-ir/src/ir/program.rs#L117)
 and
-[`ObjectFilter`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/crates/oracle-ir/src/ir/objects.rs#L484),
+[`ObjectFilter`](https://github.com/vishvananda/oracle-grammar/blob/85302670d9fbd290785032a849266167392532f1/crates/oracle-ir/src/ir/objects.rs#L484),
 Forge
 [`ApiType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/ApiType.java#L15)
 and the `property.equals` or `startsWith` branches of
@@ -2296,7 +2362,7 @@ hand-written and its `Effect` and `TargetFilter` trees are walked at run time.
 | Forge | [`AbilityFactory.getAbility`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/AbilityFactory.java#L200), [`ApiType`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/ability/ApiType.java#L15), [`CardProperty.cardHasProperty`](https://github.com/Card-Forge/forge/blob/06a3c05731cbe807e4a00b957d49c69178fc2076/forge-game/src/main/java/forge/game/card/CardProperty.java#L42) | Each script line becomes a `SpellAbility` whose `ApiType` names one effect class; sub-abilities chain by SVar name. Filters (`ValidTgts`, `ValidCard`) stay strings and are split and compared on every test, about 297 string branches in a 2,135-line file. | partial | Broad and battle-tested, but every filter test re-reads text, read-sets are unknowable, and wording maps to behaviour only through hand-written scripts. |
 | XMage | [`CardImpl`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/cards/CardImpl.java#L56), [`FilterImpl.match`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/filter/FilterImpl.java#L36), [`CyclingAbility`](https://github.com/magefree/mage/blob/7bbfb31587b33f070d5d5efd153ef0d0217afffa/Mage/src/main/java/mage/abilities/keyword/CyclingAbility.java#L17) | One Java class per card builds its abilities in the constructor. A filter is a list of predicate objects ANDed on each test. A keyword is a class that composes an ordinary ability: cycling is an activated ability from the hand with a draw effect. | partial | Typed and precise per card, and its keyword classes are the nearest thing to our expansion contract. But there is no IR: behaviour is code, one class per card. The card classes (`Mage.Sets`) are not in the pinned checkout, so no card class was read. |
 | phase.rs | [`parse_oracle_text`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/phase-parser/src/parser/oracle.rs#L9390), [`matches_target_filter`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/filter.rs#L4627), [`coverage.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/coverage.rs#L6036) | A hand-written parser (785,065 lines of `.rs` in `phase-parser` and `phase-ast` at the pin, counted with `find crates/phase-parser crates/phase-ast -name '*.rs' \| xargs cat \| wc -l`; 233,716 of them in test files) turns Oracle text into `phase-ast` enums. Filters are trees walked per test. Text it cannot read becomes `Effect::Unimplemented`, which `coverage.rs` reports as a gap. | partial | The same input as ours (Oracle text) and a typed AST, but one parser with no refusal or multiple-reading discipline, a tree walk per filter test, and keywords synthesised into abilities in several places (for example [`keywords.rs`](https://github.com/phase-rs/phase/blob/b14f974787d86b6b6ade67aaaed67d32d68d7fd8/crates/engine/src/game/keywords.rs#L518)). Whether a card with a gap can enter a game is not established. |
-| oracle-grammar | [`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/src/engine.rs#L175), [`Parsed`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/src/engine.rs#L210), [`UnifiedCard`](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/crates/oracle-ir/src/ir/cards.rs#L8) | An EBNF grammar with one meaning per production. Every distinct reading is returned, refusals are explicit, the IR is versioned and frozen per schema, and the grammar prints IR back to Oracle text. | our front end | Not a rules engine, by its own scope ([SPEC](https://github.com/vishvananda/oracle-grammar/blob/8c9a5bd7db530cb69e8a7a0783c66c5f580b83bd/SPEC.md#L8)); it gives us the reading, we own the execution. |
+| oracle-grammar | [`Refusal`](https://github.com/vishvananda/oracle-grammar/blob/85302670d9fbd290785032a849266167392532f1/src/engine.rs#L175), [`Parsed`](https://github.com/vishvananda/oracle-grammar/blob/85302670d9fbd290785032a849266167392532f1/src/engine.rs#L210), [`UnifiedCard`](https://github.com/vishvananda/oracle-grammar/blob/85302670d9fbd290785032a849266167392532f1/crates/oracle-ir/src/ir/cards.rs#L8) | An EBNF grammar with one meaning per production. Every distinct reading is returned, refusals are explicit, the IR is versioned and frozen per schema, and the grammar prints IR back to Oracle text. | our front end | Not a rules engine, by its own scope ([SPEC](https://github.com/vishvananda/oracle-grammar/blob/85302670d9fbd290785032a849266167392532f1/SPEC.md#L8)); it gives us the reading, we own the execution. |
 
 How each engine holds a set built during one resolution ("the cards exiled
 this way"):

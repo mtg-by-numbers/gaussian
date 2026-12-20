@@ -1,4 +1,5 @@
-//! `Transition { phase: Before }` reads of a moved set's controller (CR 608.2h).
+//! `Transition { phase: Before }` reads of a moved set's controller, card types
+//! and token status (CR 608.2h).
 
 use std::cell::RefCell;
 
@@ -70,19 +71,38 @@ pub(crate) fn match_before(
     if rest.is_empty() {
         return Ok(with(t, EFFECT, Value::Int(idx)));
     }
-    let [one] = rest.as_slice() else {
-        return Err(err());
-    };
     let before = args(t).get("phase").and_then(Value::str) == Some("Before");
-    if kind(one) != Some("ControlledBy") || !before {
+    if !before || rest.len() > 3 || !rest.iter().all(|a| lki_atom(a)) {
         return Err(err());
     }
+    // The one controller test is kept bare (`players::moved_by` reads it so).
+    let filt = match rest.as_slice() {
+        [one] => (*one).clone(),
+        _ => Value::Obj(vec![
+            ("kind".into(), Value::Str("AllOf".into())),
+            (
+                "args".into(),
+                Value::Arr(rest.into_iter().cloned().collect()),
+            ),
+        ]),
+    };
     let marked = with(&with(t, EFFECT, Value::Int(idx)), BEFORE, Value::Bool(true));
     Ok(with(
         n,
         "args",
-        with(&with(args(n), "filter", (*one).clone()), "objects", marked),
+        with(&with(args(n), "filter", filt), "objects", marked),
     ))
+}
+
+/// Whether `a` is a test the compiler reads of a moved member as it last
+/// existed (CR 608.2h): its controller, a card type or its absence, or "nontoken"
+/// (a token stays one when it leaves the battlefield, CR 111.7, 704.5d).
+fn lki_atom(a: &Value) -> bool {
+    match kind(a) {
+        Some("ControlledBy" | "CardType") => true,
+        Some("Not") => matches!(kind(args(a)), Some("CardType" | "Token")),
+        _ => false,
+    }
 }
 
 /// An `Optional` or `ForEachPlayer` at position `j` of `ins`, its body's

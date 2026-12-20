@@ -1,0 +1,67 @@
+# "Activate only during an opponent's turn" and "only if it's not your turn"
+# (CR 602.5b, 102.1, 102.2): two real cards' abilities, a mana ability among
+# them. In the activator's own turn neither is offered; in an opponent's turn
+# both are, and the one that uses the stack resolves. The opponent's own copy
+# is not offered in that turn. In the activator's own turn the mana ability
+# pays nothing either: a spell of one generic is castable from the other
+# land's mana and a spell of two is not.
+scenario an-ability-activated-only-during-an-opponents-turn
+cites 602.1b 602.5
+source cr-rule 602.5b
+seats 4
+format commander
+tag activate restriction oracle multiplayer mana turn
+def "Foil Sleuth" oracle b5b26cea-9be3-46f7-9603-a6eee0dd107e
+def "Ghost Lot" oracle f2c861d3-b302-4e84-b647-099551007269
+def "Ring Relic" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+def "Stone Relic" oracle c97361b5-af16-4a7b-af85-a429dbaf4ad2
+
+[setup]
+card p1 battlefield "Foil Sleuth" as @sleuth
+card p1 battlefield "Ghost Lot" as @lot
+card p2 battlefield "Foil Sleuth" as @theirs
+card p1 hand "Ring Relic" as @one
+card p1 hand "Stone Relic" as @two
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p1 main2
+priority p1
+
+# The activator's own turn: neither is offered.
+[expect]
+castable @one
+not-castable @two
+not-offered activate @sleuth
+not-offered activate @lot 1
+
+[actions]
+p1 pass-to p1 end
+p1 pass-to p2 upkeep
+
+# The opponent's turn: its own copy is not offered.
+[expect]
+decision p2 priority upkeep
+not-offered activate @theirs
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+
+# An opponent's turn: both are offered.
+[expect]
+decision p1 priority upkeep
+offered activate @sleuth
+offered activate @lot 1
+
+[actions]
+p1 activate @lot ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @lot hand

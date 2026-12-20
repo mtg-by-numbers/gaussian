@@ -1,0 +1,35 @@
+# Mana abilities are activated before the total cost is paid, and convoke taps
+# creatures as that cost is paid (CR 601.2g, 601.2h, 702.51a). A real artifact
+# (Oracle id 4d18bcba-a346-445e-a182-6cc30b7e066d) sacrifices a creature for
+# two colourless mana; four colourless artifact creatures (Oracle id
+# 4caa8e68-e599-416f-b839-3d009569ff29), then a green creature; the spell is a
+# real {8}{G} convoke sorcery (Oracle id 31fefd48-6fff-41bf-a559-35a1699357ca).
+# Sacrificing the four colourless creatures makes eight and the green creature
+# convokes for {G}: castable, though it is the fifth candidate in the battlefield
+# order.
+scenario a-real-fifth-creature-convokes-beside-an-outlet-taking-four
+cites 702.51a 601.2g
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast keyword convoke mana oracle
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Myr" oracle 4caa8e68-e599-416f-b839-3d009569ff29
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Incarnation" oracle 31fefd48-6fff-41bf-a559-35a1699357ca
+
+[setup]
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Myr" as @myr1
+card p1 battlefield "Stand-in Myr" as @myr2
+card p1 battlefield "Stand-in Myr" as @myr3
+card p1 battlefield "Stand-in Myr" as @myr4
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 hand "Stand-in Incarnation" as @incarnation
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @incarnation

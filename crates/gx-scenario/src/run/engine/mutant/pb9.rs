@@ -1,6 +1,9 @@
 //! `gx-scenario::run::engine::mutant::pb9`: the wrong engines of the partial
-//! burndown lane 9 (CR 506.3f, 506.3g, 506.4a, 506.4d, 506.4e, 508.4e). A
-//! fixture, never a game.
+//! burndown lane 9 (CR 506.3f, 506.3g, 506.4a, 506.4d, 506.4e). A fixture,
+//! never a game.
+//!
+//! `LastEnterAttackingWins` (CR 508.4e) is an engine point now, in
+//! `cr_508_603_points`.
 //!
 //! - `RestrictionRemovesAttacker` applies a "can't attack" rule to a creature
 //!   already in combat (CR 506.4a broken): the restriction is read after every
@@ -10,10 +13,6 @@
 //!   still an attacked planeswalker leaves with the creature type, and a
 //!   planeswalker-battle leaves with the planeswalker type though it is
 //!   still a battle.
-//! - `LastEnterAttackingWins` makes a second `ENTER_ATTACKING` remove the
-//!   creature from combat and re-enter it at the new defender, so an
-//!   already-attacking creature loses the choice the first effect gave it
-//!   (CR 508.4e broken).
 //! - `BattleAttacks` reads a card that is a creature and a battle as a plain
 //!   creature, so `ENTER_ATTACKING` and `ENTER_BLOCKING` put it into combat
 //!   (CR 506.3f, 506.3g broken).
@@ -39,9 +38,6 @@ group! {
     /// An attacked permanent leaves with the first of its two types, though
     /// the other still holds it in combat (CR 506.4d, 506.4e broken).
     TypeLossRemovesAtOnce,
-    /// A second `ENTER_ATTACKING` overwrites an already-attacking creature's
-    /// defender (CR 508.4e broken).
-    LastEnterAttackingWins,
     /// A creature that is also a battle is put into combat by
     /// `ENTER_ATTACKING`/`ENTER_BLOCKING` (CR 506.3f, 506.3g broken).
     BattleAttacks,
@@ -68,11 +64,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::LastEnterAttackingWins,
-        &["508.4e"],
-        &["two-enter-attacking-effects-keep-their-own-choice"],
-    ),
-    (
         M::BattleAttacks,
         &["506.3f", "506.3g"],
         &["a-creature-battle-never-enters-attacking-or-blocking"],
@@ -83,7 +74,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 pub const HOMES: &[(M, &str)] = &[
     (M::RestrictionRemovesAttacker, "gx-core::control::combat"),
     (M::TypeLossRemovesAtOnce, "gx-core::control::combat"),
-    (M::LastEnterAttackingWins, "gx-core::exec"),
     (M::BattleAttacks, "gx-core::exec"),
 ];
 
@@ -95,19 +85,10 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
 }
 
 impl Hooks for M {
-    /// `LastEnterAttackingWins`: the second "enters attacking" routine
-    /// removes its creature from combat first, so the new defender wins
-    /// (CR 508.4e broken).
-    fn text(self, t: &str) -> Option<String> {
-        (self == M::LastEnterAttackingWins
-            && t.contains("LOAD r1, #2; ENTER_ATTACKING r0, r1"))
-        .then(|| t.replacen("ENTER_ATTACKING", "REMOVE_FROM_COMBAT r0; ENTER_ATTACKING", 1))
-    }
-
     /// `BattleAttacks`: a card that is a creature and a battle loses the
     /// battle type, so the enter paths' battle guard no longer sees it
     /// (CR 506.3f, 506.3g broken).
-    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, _timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx, face: &mut Face, _timing: &mut Timing) {
         if self == M::BattleAttacks && face.types & ty::BATTLE != 0 {
             face.types &= !ty::BATTLE;
         }

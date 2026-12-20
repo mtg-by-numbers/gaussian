@@ -457,6 +457,7 @@ impl<P: Program> CanonSession<'_, P> {
             Ok(()) => {
                 let hash = self.out.sync_from(self.k, &self.sync_proj);
                 self.emit_pools();
+                self.emit_zones();
                 hash
             }
             Err(err) => {
@@ -724,6 +725,7 @@ impl<P: Program> CanonSession<'_, P> {
             DecisionKind::Choose if self.is_divide_ask(&d) => self.handle_divide(d),
             DecisionKind::Choose if self.is_combat_divide_ask(&d) => self.handle_combat_divide(d),
             DecisionKind::Choose if self.is_unless_ask(&d) => self.handle_unless(d),
+            DecisionKind::Choose if self.is_pay_x_ask(&d) => self.handle_pay_x(d),
             DecisionKind::Choose => self.handle_choose(d),
         }
     }

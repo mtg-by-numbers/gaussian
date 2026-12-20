@@ -11,8 +11,6 @@ use gx_state::zone::{self, ZoneKind};
 
 group! {
     Cr45Ledger;
-    /// A command-zone object put into the command zone keeps its identity (CR 400.10).
-    CommandSameZoneKeeps,
     /// A seat's own hand is known to no seat, its holder included (CR 402.3).
     HandUnknownToHolder,
     /// An attack declaration never opens its mana window (CR 508.1i).
@@ -42,7 +40,6 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Each wrong engine, its one CR id and the scenario stems it must fail.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (M::CommandSameZoneKeeps, &["400.10"], &["a-card-moved-to-its-own-zone-is-a-new-object"]),
     (M::HandUnknownToHolder, &["402.3"], &["a-zone-is-public-or-hidden"]),
     (
         M::AttackNoManaWindow,
@@ -69,7 +66,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each wrong engine breaks (the rule-map Home column).
 pub const HOMES: &[(M, &str)] = &[
-    (M::CommandSameZoneKeeps, "gx-state::zone"),
     (M::HandUnknownToHolder, "gx-view::seat_view"),
     (M::AttackNoManaWindow, "gx-core::control::combat::pay"),
     (M::AttackCostUnpaid, "gx-core::control::combat::pay"),
@@ -91,18 +87,11 @@ impl super::hooks::Hooks for M {
         _saved: Option<&dyn std::any::Any>,
     ) -> Result<(), Refusal> {
         let n = g.n();
-        for (i, old) in b.slots.iter().enumerate() {
+        for i in 0..b.slots.len() {
             let Some(now) = g.g.regions().slots.get(i).copied() else {
                 continue;
             };
             match self {
-                M::CommandSameZoneKeeps
-                    if now.zone == old.zone
-                        && now.incarnation != old.incarnation
-                        && zone::kind(now.zone, n) == ZoneKind::Command =>
-                {
-                    g.write_slot(i, |s| s.incarnation = old.incarnation);
-                }
                 M::HandUnknownToHolder if zone::kind(now.zone, n) == ZoneKind::Hand => {
                     g.write_slot(i, |s| s.known = 0);
                 }

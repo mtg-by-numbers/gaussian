@@ -741,8 +741,17 @@ fn pick(waits: &[u32; MAX], applied: u32, n: usize) -> usize {
         return open.trailing_zeros() as usize;
     }
     let reach = closure(waits, open, n);
+    let free = |i: usize| open & (1 << i) != 0 && get(waits, i) & open == 0;
+    let ready = |i: usize| free(i) || (open & (1 << i) != 0 && in_sink_scc(&reach, i));
+    // Engine point (CR 613.8b): with no free entry, a loop applies newest first.
+    if gx_state::mutant::on("loop-newest-first")
+        && !(0..n).any(free)
+        && let Some(i) = (0..n).rev().find(|&i| ready(i))
+    {
+        return i;
+    }
     (0..n)
-        .find(|&i| open & (1 << i) != 0 && (get(waits, i) & open == 0 || in_sink_scc(&reach, i)))
+        .find(|&i| ready(i))
         .unwrap_or_else(|| open.trailing_zeros() as usize)
 }
 

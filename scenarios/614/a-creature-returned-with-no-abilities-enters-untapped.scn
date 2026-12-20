@@ -1,0 +1,74 @@
+# A real creature (Oracle id 39e32fdf-93bf-4390-8275-0d7d10ad7360) returns a creature card
+# (a17633aa-b1a7-4ae5-b051-6747975d8a2f, which enters tapped with three stun counters) from its
+# controller's graveyard to the battlefield with no abilities as it enters (CR 614.12, 613.1f,
+# 611.2e): its own enters-tapped and counters modifiers do not apply, so it enters untapped with
+# no stun counters. A normal cast still enters tapped with three stun counters; under an
+# opponent's creature making opponents' creatures enter tapped
+# (4bba3663-7f3c-4589-88aa-cf0bfe36b171), the returned creature still enters tapped with no stun
+# counters and no CR 616.1e ordering choice.
+scenario a-creature-returned-with-no-abilities-enters-untapped
+cites 614.12
+source cr-rule 614.12
+seats 2
+format duel
+tag replace entry layer oracle
+def "Stand-in Osteo" oracle 39e32fdf-93bf-4390-8275-0d7d10ad7360
+def "Stand-in Sprite" oracle a17633aa-b1a7-4ae5-b051-6747975d8a2f
+def "Stand-in Noble" oracle 4bba3663-7f3c-4589-88aa-cf0bfe36b171
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 battlefield "Stand-in Osteo" as @osteo
+card p1 battlefield "Blue Shore" as @u1
+card p1 graveyard "Stand-in Sprite" as @returned
+card p1 graveyard "Stand-in Sprite" as @under_noble
+card p1 hand "Stand-in Sprite" as @cast
+card p2 battlefield "White Meadow" as @w1
+card p2 battlefield "White Meadow" as @w2
+card p2 hand "Stand-in Noble" as @noble
+card p1 library "Blue Shore" x 10
+card p2 library "White Meadow" x 10
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @osteo ability 0 target @returned
+p1 pass
+p2 pass
+
+[expect]
+zone @returned battlefield
+untapped @returned
+counter @returned stun 0
+decision p1 priority main1
+
+[actions]
+p1 activate @u1
+p1 cast @cast
+p1 pass
+p2 pass
+
+[expect]
+zone @cast battlefield
+tapped @cast
+counter @cast stun 3
+decision p1 priority main1
+
+[actions]
+p1 pass-to p2 main1
+p2 activate @w1
+p2 activate @w2
+p2 cast @noble
+p2 pass
+p1 pass
+p2 pass-to p1 main1
+p1 activate @osteo ability 0 target @under_noble
+p1 pass
+p2 pass
+
+[expect]
+zone @under_noble battlefield
+tapped @under_noble
+counter @under_noble stun 0
+decision p1 priority main1

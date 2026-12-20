@@ -26,7 +26,6 @@
 use super::m1_thisway::with;
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::ability as lower_ability;
 use crate::lower::filter::{filter, number, player_ref};
 use crate::lower::{Refusal, args, empty, kind, null, shape};
 use gx_ir::ability::Ability;
@@ -157,10 +156,13 @@ fn free_cast_one(pc: &Value) -> bool {
         && args(count).int() == Some(1)
 }
 
+/// What [`exile_chain`] matched: `(result, library, filter, C)` and the cast.
+type ExileChain<'a> = ((&'a Value, &'a Value, &'a Value, &'a Value), &'a Value);
+
 /// An `ExileLibraryUntil` of one card, the found card cast free when its
 /// mana value is at most C, else to its owner's hand, at `ins[at]`: the
-/// chain's `(result, library, filter, C)`.
-fn exile_chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value, &Value)> {
+/// chain's `(result, library, filter, C)` and the cast's `PlayCards` arguments.
+fn exile_chain(ins: &[Value], at: usize) -> Option<ExileChain<'_>> {
     let (res, library, flt) = exile_until_head(ins.get(at)?)?;
     let (r1, "PayCost", pa) = effect_op(ins.get(at + 1)?)? else {
         return None;
@@ -218,7 +220,7 @@ fn exile_chain(ins: &[Value], at: usize) -> Option<(&Value, &Value, &Value, &Val
         && kind(from) == Some("InZone")
         && field(args(from), "zone").str() == Some("Exile")
         && is_exile_match(field(args(from), "objects"), res.int()))
-    .then_some((res, library, flt, cap))
+    .then_some(((res, library, flt, cap), pc))
 }
 
 /// An `ExileLibraryUntil` of one card from your library, optionally cast free
@@ -363,7 +365,8 @@ fn rewrite_body(ins: &[Value]) -> Option<Value> {
     let mut found: Vec<i64> = Vec::new();
     let mut i = 0;
     while i < ins.len() {
-        if let Some((res, library, flt, cap)) = exile_chain(ins, i) {
+        if let Some(((res, library, flt, cap), pc)) = exile_chain(ins, i) {
+            crate::lower::play::read_terms(pc);
             let op = obj(&[
                 ("kind", Value::Str(UNTIL.into())),
                 (
@@ -445,7 +448,7 @@ fn ability(a: &Value) -> Answer<Ability> {
     if !holds_any(a, true, true, true, true) {
         return None;
     }
-    rewrite(a).map(|copy| lower_ability(&copy))
+    rewrite(a).map(|copy| super::m1_thisway::lowered_copy(a, &copy))
 }
 
 /// Whether kind `k` inside ability `a` must not be refused: the chain's own

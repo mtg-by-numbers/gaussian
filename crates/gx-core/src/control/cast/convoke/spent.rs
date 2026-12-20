@@ -1,0 +1,116 @@
+//! `gx-core::control::cast::convoke::spent`: the permanents a payment tapped
+//! for convoke or improvise, which no mana ability may give up afterwards in
+//! the same payment (CR 601.2g, 601.2h, 702.51a, 702.126a).
+//!
+//! Mana abilities are activated before the total cost is paid, and a convoke
+//! or improvise tap is part of paying it. A mana ability that sacrifices,
+//! exiles or returns such a permanent (its own ability, or another source's
+//! chosen leg) would have to come after that tap, which no order allows. A
+//! mana ability that leaves the permanent where it is stays offered: making
+//! its mana first and tapping after is a legal order.
+//!
+//! The record is the spell's `CONVOKED` rows (creatures) and `TAP_PAID` rows
+//! (other permanents), read only once the `Cast` frame's reserve bit says a
+//! tap batch was delivered: a payment with no tap reads one byte.
+//!
+//! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md#payment-order-6012h).
+
+use gx_state::event::emit::Regions;
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+use gx_state::store::ObjRef;
+
+use super::super::super::activate::{self, Bar};
+use super::super::super::{Ctx, FrameKind, FrameRef, GameStore};
+use super::super::reserve::tap_paid;
+use super::super::stage;
+use crate::marks::link::{CONVOKED, TAP_PAID, tag};
+
+/// The spell whose open payment `cf` has tapped permanents for convoke or
+/// improvise, as its object id; 0 when `cf` is no such `Cast` frame.
+fn frame_owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cf: FrameRef,
+) -> u32 {
+    if cf.kind != FrameKind::Cast || cf.pc != stage::MANA || !tap_paid(cx, cf) {
+        return 0;
+    }
+    // Engine point (CR 601.2g, 601.2h): a permanent tapped to pay may still be
+    // given up for mana afterwards.
+    if gx_state::mutant::on("tap-paid-given-up-for-mana") {
+        return 0;
+    }
+    super::super::obj(cx, cf).to_u32()
+}
+
+/// [`frame_owner`] for a cost walk: the payment open on top of the stack (the
+/// window's own listing), or the one a mana ability's `Activate` frame pays
+/// for (CR 605.3a). Never anything else: a spell's own cost legs are paid at
+/// other stages, where a convoked permanent may still pay them (CR 601.2h).
+pub(crate) fn walk_owner<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> u32 {
+    if !cx.env.has_casting {
+        return 0;
+    }
+    let Some(top) = cx.top() else {
+        return 0;
+    };
+    let cf = if top.kind == FrameKind::Activate {
+        match cx.frame(top.below) {
+            Some(b) => b,
+            None => return 0,
+        }
+    } else {
+        top
+    };
+    frame_owner(cx, cf)
+}
+
+/// The link tag of the object now in `si` (`marks::link::tag`).
+fn tag_at<B: ?Sized>(r: &Regions<'_, B>, si: usize) -> Option<u16> {
+    let incarnation = r.slots.get(si)?.incarnation;
+    let slot = u16::try_from(si).ok()?;
+    Some(tag(ObjRef { slot, incarnation }.to_u32()))
+}
+
+/// Whether the permanent in `si` is one `owner`'s payment tapped to pay.
+pub(crate) fn has<B: ?Sized>(r: &Regions<'_, B>, owner: u32, si: usize) -> bool {
+    let Some(want) = tag_at(r, si) else {
+        return false;
+    };
+    crate::marks::used_rows(r.links_free, r.links.len()).any(|i| {
+        r.links.get(i).is_some_and(|rec| {
+            rec.owner == owner && rec.value == want && matches!(rec.link, CONVOKED | TAP_PAID)
+        })
+    })
+}
+
+/// What the window of `cf` must not offer once it has tapped permanents to
+/// pay: a mana ability that gives one of them up, as its own source or as a
+/// chosen cost ([`Bar::spent`]). [`Bar::NONE`] when it has tapped none.
+pub(crate) fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cf: FrameRef,
+) -> Bar {
+    let owner = frame_owner(cx, cf);
+    if owner == 0 {
+        return Bar::NONE;
+    }
+    let mut set = [0u32; activate::SLOT_WORDS];
+    let r = cx.g.regions();
+    for i in crate::marks::used_rows(r.links_free, r.links.len()) {
+        let Some(rec) = r.links.get(i) else {
+            continue;
+        };
+        let si = usize::from(rec.value & 0x0FFF);
+        if rec.owner == owner
+            && matches!(rec.link, CONVOKED | TAP_PAID)
+            && tag_at(&r, si) == Some(rec.value)
+            && let Some(w) = set.get_mut(si / 32)
+        {
+            *w |= 1 << (si % 32);
+        }
+    }
+    Bar::spent(&set)
+}

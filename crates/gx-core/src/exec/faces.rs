@@ -9,17 +9,18 @@
 use crate::trigger::repl_reflex::card_operand;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::emit::patch::{PatchBody, patch_body_to_words};
-use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face, face_change};
+use gx_state::event::emit::{CREATE_PATCH, CREATE_TOKEN, PATCH_WORDS, enter_face};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::free_scan;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
-use gx_view::ce::part::{Face, copy_val, layout};
+use gx_view::ce::part::{Face, copy_val};
 use gx_view::derive::{Buffer, Source};
 
 pub(crate) mod door;
 mod size;
+mod turn;
 use super::{Exec, ExecError, Routine, derive_err, live, live_existing};
 use size::token_size;
 
@@ -28,6 +29,18 @@ use size::token_size;
 /// instant (02-signature bit 6) and sorcery (bit 13; the mask once named
 /// phenomenon's bit 9 by mistake).
 pub(crate) const SPELL_TYPES: u16 = (1 << 6) | (1 << 13);
+
+/// The card a `CREATE_TOKEN` makes its token of (CR 111.3).
+#[inline(always)]
+fn face_of(card: u16) -> u16 {
+    // Engine point (CR 111.3): wrong, the token is made with no face, so it
+    // has none of the characteristics its effect defines.
+    if gx_state::mutant::on("token-face-unset") {
+        0
+    } else {
+        card
+    }
+}
 
 /// Bit 31 of [`Exec::aux`] while `COPY_STACK_OBJECT` waits in a `Replace`
 /// frame: set when the copied spell had targets so [`Exec::restart_copy`]
@@ -76,7 +89,7 @@ impl Exec<'_> {
                     return Ok(());
                 };
                 let seat = Self::seat(g, who, pc, op)?;
-                let card = u16::try_from(card).map_err(|_| bad)?;
+                let card = face_of(u16::try_from(card).map_err(|_| bad)?);
                 // CR 111.3, 608.2h: the size is read once, here, before the
                 // token exists; a count that moves later does not move it.
                 let size = match size {
@@ -96,6 +109,9 @@ impl Exec<'_> {
                     }
                     None => None,
                 };
+                if !self.open {
+                    self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+                }
                 self.create_token::<J, L, G>(
                     g,
                     d,
@@ -186,6 +202,12 @@ impl Exec<'_> {
                 .ok_or(ExecError::Operand { pc, op })?
         } else if let Some(e) = crate::act::held_lki(g, self.group, src) {
             e.copy
+        } else if gx_state::mutant::on("gone-token-copy-made") {
+            // Engine point (CR 111.12): wrong, a copy of an object that no
+            // longer exists is made from the card its slot last held.
+            let r = g.regions();
+            let slot = usize::from(ObjRef::from_u32(src).slot);
+            copy_val::pack(r.slots.get(slot).map_or(0, |s| s.card), 0, 0)
         } else {
             self.kill(a);
             return Ok(());
@@ -201,7 +223,7 @@ impl Exec<'_> {
             return Ok(());
         }
         let (card, face) = (copy_val::card(v), copy_val::face(v));
-        if self.prog_face(card, face).types & SPELL_TYPES != 0 {
+        if self.spell_face(card, face) {
             self.kill(a);
             return Ok(());
         }
@@ -216,6 +238,9 @@ impl Exec<'_> {
         } else {
             v
         };
+        if !self.open {
+            self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
+        }
         self.create_token::<J, L, G>(g, d, log, a, (v, seat, tapped, None), pc)
     }
 
@@ -534,85 +559,27 @@ impl Exec<'_> {
         } else {
             slot.face
         };
-        if self.prog_face(slot.card, face).types & SPELL_TYPES != 0 {
+        // Engine point (CR 701.40g, 701.58g): wrong, an instant or sorcery
+        // card turns face up.
+        if self.prog_face(slot.card, face).types & SPELL_TYPES != 0
+            && !gx_state::mutant::on("spell-turns-face-up")
+        {
             let all = (1u32 << n) - 1;
             return self.stage(Event::new(K::Reveal, 0).with_a(o.to_u32()).with_b(all), pc);
         }
         self.stage(Event::new(K::TurnFaceUp, 0).with_a(o.to_u32()), pc)
     }
 
-    /// The object and face a face change turns `si` to, or none (11's legality table).
-    fn face_target<G: EmitStore + ?Sized>(
-        &self,
-        g: &mut G,
-        v: &gx_view::derive::View<'_>,
-        si: usize,
-        code: u8,
-        want: u8,
-    ) -> Option<(ObjRef, u8)> {
-        let r = g.regions();
-        let s = r.slots.get(si)?;
-        if s.zone != zone::battlefield(r.n) {
-            return None;
-        }
-        // CR 701.27g, 701.28f: an ability of a permanent that tries to
-        // transform or convert it does so only if it has not transformed or
-        // converted since the ability was put onto the stack: its face
-        // change stamped a later timestamp than the ability's own.
-        let own = self
-            .ctx
-            .slots
-            .get(gx_prog::op::Ctx::Source as usize)
-            .copied()
-            .unwrap_or(0);
-        if matches!(code, face_change::TRANSFORM | face_change::CONVERT)
-            && self.since.is_some_and(|ts| s.timestamp > ts)
-            && live(g, own) == Some(si)
-        {
-            return None;
-        }
-        let r = g.regions();
-        let s = r.slots.get(si)?;
-        let face = match code {
-            // CR 712.12a, 713.1c: face-down permanents, meld cards and piled
-            // permanents cannot transform or convert.
-            face_change::TRANSFORM | face_change::CONVERT
-                if s.status & status::FACE_DOWN == 0
-                    && s.pile == 0
-                    && (self.work.derive.prog.layout(s.card) != layout::MELD
-                        // Engine point (CR 713.1c): wrong, a meld card transforms.
-                        || gx_state::mutant::on("meld-card-transforms"))
-                    && !crate::control::daynight::bound(self.work.derive.prog, v, s, si) =>
-            {
-                // Engine point (CR 701.28a): converting turns a permanent to its
-                // back face whichever face is up, never back to the front.
-                u8::from(
-                    s.face == 0
-                        || (code == face_change::CONVERT
-                            && gx_state::mutant::on("convert-always-back")),
-                )
-            }
-            // CR 710.4: flipping is one way (and a piled permanent cannot flip).
-            face_change::FLIP if s.status & status::FLIPPED == 0 && s.pile == 0 => want,
-            _ => return None,
-        };
-        let row = self.prog_face(s.card, face);
-        // CR 712.7, 701.27d: a card with no such face does not change;
-        // 701.27e, 701.28e: nor to an instant or sorcery face.
-        if row == Face::default() || row.types & SPELL_TYPES != 0 {
-            return None;
-        }
-        Some((
-            ObjRef {
-                slot: si as u16,
-                incarnation: s.incarnation,
-            },
-            face,
-        ))
-    }
-
     pub(super) fn prog_face(&self, card: u16, face: u8) -> Face {
         self.work.derive.prog.face(card, face)
+    }
+
+    /// Whether `card`'s `face` is an instant or sorcery, which no token is
+    /// made of (CR 111.5, 304.4, 307.4).
+    fn spell_face(&self, card: u16, face: u8) -> bool {
+        // Engine point (CR 111.5): wrong, a token of an instant or sorcery is made.
+        self.prog_face(card, face).types & SPELL_TYPES != 0
+            && !gx_state::mutant::on("spell-token-created")
     }
 
     /// A token with copiable values `v` (its card, face and patch; 11; CR 111.1,
@@ -636,7 +603,7 @@ impl Exec<'_> {
         let face = copy_val::face(v);
         // CR 111.5, 304.4, 307.4: an instant or sorcery can't enter the
         // battlefield, so a token copy of one is not created.
-        if self.prog_face(card, face).types & SPELL_TYPES != 0 {
+        if self.spell_face(card, face) {
             self.kill(a);
             return Ok(());
         }

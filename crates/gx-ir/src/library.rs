@@ -512,4 +512,19 @@ pub enum Library {
         /// Cast only (a land may not be played).
         cast_only: bool,
     },
+    // SIGN: #5159 list 098, appended
+    /// The controller may play (only cast when `cast_only`) each card in exile
+    /// that an ability of the source exiled under `link` (CR 607.2a), only
+    /// those the controller owns when `owned`, until `until` (CR 305.1, 601.3,
+    /// 611.2a). The cards are the ones linked as the instruction runs.
+    MayPlayLinked {
+        /// Which link the cards are under.
+        link: u8,
+        /// How long they may be played.
+        until: PlayUntil,
+        /// Cast only (a land may not be played).
+        cast_only: bool,
+        /// Only cards the controller owns.
+        owned: bool,
+    },
 }

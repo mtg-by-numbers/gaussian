@@ -22,3 +22,22 @@ pub fn targets_of<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef, count: usize) -> 
     }
     out
 }
+
+/// The whole targets run of stack object `o` and its count: an "X target" run
+/// word's picks lie past the eight entries [`targets_of`] reads (CR 601.2c).
+pub fn targets_run<G: EmitStore + ?Sized>(
+    g: &mut G,
+    o: ObjRef,
+) -> ([u32; stack_word::MAX_RUN], usize) {
+    let mut out = [stack_word::UNCHOSEN; stack_word::MAX_RUN];
+    let r = g.regions();
+    let run = r
+        .slots
+        .get(o.slot as usize)
+        .and_then(|s| stack_word::run(s.targets_at));
+    let (first, n) = run.unwrap_or((0, 0));
+    for (v, t) in out.iter_mut().zip(r.targets.iter().skip(first).take(n)) {
+        *v = t.to_u32();
+    }
+    (out, n)
+}

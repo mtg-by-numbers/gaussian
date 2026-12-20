@@ -43,6 +43,7 @@ use std::collections::BTreeMap;
 
 use gx_core::control::{Decision, Outcome};
 use gx_encode::{Board, Pending, SeatView};
+use gx_policy::seed::{NUMBERED, game_seed};
 use gx_policy::{Ctx, Policy};
 
 use game::{Fixed, Game, N};
@@ -53,7 +54,8 @@ pub type Make<'a> = &'a dyn Fn() -> Box<dyn Policy + Send>;
 /// What a kit run plays.
 #[derive(Clone, Debug)]
 pub struct Cfg {
-    /// The game seeds, played as a series first, each then alone.
+    /// The game numbers, played as a series first, each then alone. Game `n`
+    /// is seeded `game_seed(NUMBERED, n)` (`docs/seeding.md`), never `n`.
     pub seeds: Vec<u64>,
     /// Decisions after which an unended game is counted as capped.
     pub cap: u64,
@@ -86,7 +88,7 @@ pub struct Report {
 pub enum Failure {
     /// `choose` allocated (checked under `gx_alloc::check::arm()`).
     Allocated {
-        /// The game seed.
+        /// The game number (an entry of [`Cfg::seeds`]).
         seed: u64,
         /// The answering seat.
         seat: u8,
@@ -97,7 +99,7 @@ pub enum Failure {
     },
     /// `choose` answered at or past the end of the legal list.
     OutOfRange {
-        /// The game seed.
+        /// The game number (an entry of [`Cfg::seeds`]).
         seed: u64,
         /// The answering seat.
         seat: u8,
@@ -110,14 +112,14 @@ pub enum Failure {
     },
     /// A seed alone gave a seat other answers than in the series.
     SeriesDiffers {
-        /// The game seed.
+        /// The game number (an entry of [`Cfg::seeds`]).
         seed: u64,
         /// The first seat whose answers differ.
         seat: u8,
     },
     /// The first seed played twice by fresh teams gave two games.
     ReplayDiffers {
-        /// The game seed.
+        /// The game number (an entry of [`Cfg::seeds`]).
         seed: u64,
         /// The first seat whose answers differ.
         seat: u8,
@@ -190,14 +192,15 @@ fn allocator_installed() -> Result<(), Failure> {
     }
 }
 
-/// One game of `seed`, each bot reset for it first.
+/// Game number `n`, each bot reset for it first.
 fn play(
     c: &Fixed,
-    seed: u64,
+    n: u64,
     pols: &mut [Box<dyn Policy + Send>; N],
     cfg: &Cfg,
     rep: &mut Report,
 ) -> Result<Played, Failure> {
+    let seed = game_seed(NUMBERED, n);
     for (s, p) in (0u8..).zip(pols.iter_mut()) {
         p.reset(seed, s);
     }
@@ -218,7 +221,7 @@ fn play(
         let codes = w.codes(&d);
         let seat = usize::from(d.answerer);
         let at = ordinal[seat];
-        let i = ask(&mut *pols[seat], &mut w, &d, &codes, seed, at)?;
+        let i = ask(&mut *pols[seat], &mut w, &d, &codes, (n, seed), at)?;
         ordinal[seat] += 1;
         out.answers[seat].push(i);
         out.decisions += 1;
@@ -229,7 +232,7 @@ fn play(
             Outcome::Over => return Ok(out),
             Outcome::Halt(k) => {
                 return Err(Failure::NoGames(format!(
-                    "seed {seed}: halted at {k:?} after {} decisions",
+                    "game {n}: halted at {k:?} after {} decisions",
                     out.decisions
                 )));
             }
@@ -243,7 +246,7 @@ fn ask(
     w: &mut Game<'_>,
     d: &Decision,
     codes: &[u32],
-    seed: u64,
+    (game, seed): (u64, u64),
     ordinal: u32,
 ) -> Result<u16, Failure> {
     let cx = Ctx {
@@ -265,7 +268,7 @@ fn ask(
     let count = armed.disarm();
     if count != 0 {
         return Err(Failure::Allocated {
-            seed,
+            seed: game,
             seat: d.answerer,
             decision: ordinal,
             count,
@@ -274,7 +277,7 @@ fn ask(
     let n = usize::from(d.count).min(codes.len());
     if usize::from(i) >= n.max(1) {
         return Err(Failure::OutOfRange {
-            seed,
+            seed: game,
             seat: d.answerer,
             decision: ordinal,
             index: i,

@@ -25,6 +25,15 @@ pub(super) fn qual_ok<G: EmitStore + ?Sized>(g: &mut G, e: &ReplEntry, ev: &Even
     {
         return false;
     }
+    // Engine point (CR 701.28g): wrong, a "can't transform" effect does not
+    // stop a convert.
+    if e.class() == gx_view::repl_index::class::CANT
+        && ev.event_kind() == Some(K::SetFace)
+        && ev.cause == gx_state::event::emit::face_change::CONVERT
+        && gx_state::mutant::on("convert-ignores-cant-transform")
+    {
+        return false;
+    }
     if e.qualifier == qual::ANY {
         return true;
     }

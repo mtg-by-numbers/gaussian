@@ -52,8 +52,8 @@
 //!    else a mana ability whose only cost past `{T}` taps other permanents
 //!    (`activate::tapping`): the mechanical sources the rest of the total
 //!    needs go first, then the ability, whose tap is the player's decision, not
-//!    the rule's; else the rule does not pay and the window is posed as
-//!    without the option.
+//!    the rule's; else the window is posed as without the option, but
+//! 6. never with one entry only, a source of rule 1's shape: it is taken ([`lone`]).
 //!
 //! The rule reads only the store, so the same state gives the same plan. After a
 //! tap that moved nothing else the rest of the plan is followed, not searched for
@@ -67,6 +67,7 @@ use crate::control::activate::{self as act_, Bar, SLOT_WORDS};
 use crate::cost::{PipCost, WidePips};
 
 pub(crate) mod kept;
+pub(crate) mod lone;
 pub mod plan;
 mod tap_last;
 
@@ -131,7 +132,12 @@ fn rule_one_shape(ab: &Ability<'_>) -> bool {
     ab.mana
         && ab.tap
         && ab.cost == [0; 8]
-        && ab.costs.iter().all(|l| l.kind == leg::REQUIRES_CONTROL)
+        && ab.costs.iter().all(|l| {
+            matches!(
+                l.kind,
+                leg::REQUIRES_CONTROL | gx_prog::spell_legs::REQUIRES_OPPONENT
+            )
+        })
 }
 
 /// Whether another permanent's tap leaves [`mechanical_now`]'s answer for `ab`

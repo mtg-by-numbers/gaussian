@@ -42,8 +42,16 @@ impl TapPay {
         self.3 != 0
             || (self.2
                 && chars::casting_active(prog, self.0, self.1)
-                    .any(|c| c.tap_pay() || (delve && c.delve())))
+                    .any(|c| printed_tap_pay(c) || (delve && c.delve())))
     }
+}
+
+/// Whether printed casting record `c` is a convoke or improvise record
+/// (CR 702.51a, 702.126a). Engine point (wrong): every such record is
+/// ignored, so the spell has neither.
+#[inline(always)]
+fn printed_tap_pay(c: &Casting) -> bool {
+    c.tap_pay() && !gx_state::mutant::on("convoke-ignored")
 }
 
 /// Active `TAP_PAY` records (printed + granted, deduplicated per CR 702.51d, 702.126c).
@@ -58,7 +66,7 @@ pub(super) fn collect(prog: &dyn Program, tp: TapPay) -> ([Casting; MAX_PER_FACE
     };
     if tp.2 {
         chars::casting_active(prog, tp.0, tp.1)
-            .filter(|c| c.tap_pay())
+            .filter(|c| printed_tap_pay(c))
             .for_each(|&c| push(c));
     }
     let mk = |per_types, pips| Casting {

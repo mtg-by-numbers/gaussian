@@ -9,8 +9,10 @@
 //! says so, its planeswalkers, CR 508.1h; every blocker, CR 509.1d).
 //!
 //! A `Change::MaxBlockers(n)` ("can't be blocked by more than `n` creatures",
-//! CR 509.1b) is a [`Kind::MaxBlockers`] check over the same four scopes, with
-//! `n` in its first pip byte and no `by`.
+//! CR 509.1b) or `Change::MinBlockers(n)` ("can't be blocked except by `n` or
+//! more creatures", CR 509.1b, 702.111a) is a [`Kind::MaxBlockers`] or
+//! [`Kind::MinBlockers`] check over the same four scopes, with `n` in its
+//! first pip byte and no `by`.
 //!
 //! A `Change::BlockedBy` is the same kind of check ("the objects can't be
 //! blocked by objects that pass the filter", CR 509.1b): its `by` is the
@@ -404,20 +406,26 @@ pub fn unleash_bar(set: &IrFilter, plus_one: u8, st: &Subtypes) -> Result<Check,
     cant_block(&IrFilter::Any, &scope, st)
 }
 
-/// The check a `Change::MaxBlockers(n)` over the static scope `sc` compiles
-/// to (CR 509.1b): the limit rides in the first pip byte.
-pub fn max_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+/// The check a `Change::MaxBlockers(n)` or `Change::MinBlockers(n)` over `sc`
+/// compiles to (CR 509.1b, 702.111a): `n` rides in the first pip byte.
+fn blocker_limit(kind: Kind, n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
     let (scope, who) = group(sc, st)?;
     let mut pips = [0; 8];
     pips[0] = n;
     Ok(Check {
-        kind: Kind::MaxBlockers,
+        kind,
         scope,
         flags: 0,
         pips,
         who,
         by: Filter::ANY,
     })
+}
+pub fn max_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    blocker_limit(Kind::MaxBlockers, n, sc, st)
+}
+pub fn min_blockers(n: u8, sc: &IrScope, st: &Subtypes) -> Result<Check, Refusal> {
+    blocker_limit(Kind::MinBlockers, n, sc, st)
 }
 
 /// The creature scope a plain battlefield creature filter names for a

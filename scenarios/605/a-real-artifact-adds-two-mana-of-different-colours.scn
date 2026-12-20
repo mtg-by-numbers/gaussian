@@ -1,0 +1,48 @@
+# A real artifact (Oracle id d8afd7b0-7cd0-4caf-ac43-a0e24a93ca09) taps for two
+# mana of two different colours (CR 106.1, 605.3b). The colours are picked as the
+# mana ability resolves, lowest first in white-blue-black-red-green order, the
+# second above the first, so no colour comes twice: a {G}{G} creature is never
+# castable from it, a {1}{R} one is. Picking red first leaves green as the only
+# colour above it; one of each is added, and a {R}{G} creature is then cast from
+# the pool alone.
+scenario a-real-artifact-adds-two-mana-of-different-colours
+cites 605.3b
+source cr-rule 605.3b
+seats 2
+format duel
+tag mana oracle
+def "Twin Vessel" oracle d8afd7b0-7cd0-4caf-ac43-a0e24a93ca09
+def "Moss Pair" oracle 5c2e0762-4994-4c34-b33f-909c2b3f0f43
+def "Ash Hound" oracle 0056e07b-416b-487e-9e6c-3697db402dd4
+def "Ridge Pair" oracle 5314e57b-107c-4478-9cdb-51d1732f9468
+
+[setup]
+card p1 battlefield "Twin Vessel" as @v
+card p1 hand "Moss Pair" as @gg
+card p1 hand "Ash Hound" as @red
+card p1 hand "Ridge Pair" as @rg
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @gg
+castable @red
+
+[actions]
+p1 activate @v
+p1 choose 3
+
+[expect]
+tapped @v
+pool p1 2
+count p1 stack 0
+not-castable @gg
+
+[actions]
+p1 cast @rg
+
+[expect]
+zone @rg stack
+pool p1 0

@@ -42,7 +42,7 @@ mod scalar;
 #[allow(unsafe_code)]
 mod x86;
 
-pub use elem::{add_row, argmax, narrow, pool_max, pool_sum, requant};
+pub use elem::{add_row, argmax, layernorm_u7, narrow, pool_max, pool_sum, requant};
 pub use gemm::{dot, gemm, pack, packed_len};
 pub use level::{EnvError, Level, Tier};
 

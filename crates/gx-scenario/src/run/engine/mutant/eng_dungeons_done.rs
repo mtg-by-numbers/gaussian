@@ -1,0 +1,30 @@
+// group: EngDungeonsDone + HOMES + SCOPED + POINTS
+//! `gx-scenario::run::engine::mutant::eng_dungeons_done`: the engine point for
+//! reading a seat's completed-dungeon count (CR 309.7, 701.49c). A variant is a
+//! one-line wrong branch in `gx-core` behind `gx_state::mutant::on("name")`;
+//! `CoreEngine` turns the `POINTS` name on for each engine call
+//! (docs/hld/16-scenarios.md, "Engine points"). Compiled in a debug build only.
+
+group! {
+    EngDungeonsDone;
+    /// `GET` of a seat's completed-dungeon count reads 0 whatever the seat has
+    /// completed (wrong, CR 309.7).
+    DungeonsDoneReadsZero,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[(M::DungeonsDoneReadsZero, "dungeons-done-reads-zero")];
+
+/// No engine point is rule-wide: each is claim-scoped to its scenarios.
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped engine points: CR ids and the scenario file stems each must
+/// kill on an `[expect]` fact.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
+    M::DungeonsDoneReadsZero,
+    &["309.7"],
+    &["a-completed-dungeon-is-read-by-the-seats-completed-count"],
+)];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[(M::DungeonsDoneReadsZero, "gx-core::exec::each")];

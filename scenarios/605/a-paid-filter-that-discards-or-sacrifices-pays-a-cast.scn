@@ -1,0 +1,73 @@
+# A mana ability may cost mana and more, and is activated while a cost is paid
+# (CR 605.3a, 601.2g); its other cost parts take what they take (CR 118.3). A
+# land adds {B}; a creature pays {B}, taps and discards a card for {B}{B}{B}; an
+# artifact pays {B}, taps and sacrifices a creature for {C}{C}{C}. The land's
+# {B} goes into the creature, one of its three into the artifact, which
+# sacrifices a vanilla creature: five units, so a {5} spell is castable and a
+# {6} one is not, and casting the first discards a card and sacrifices the
+# creature.
+scenario a-paid-filter-that-discards-or-sacrifices-pays-a-cast
+cites 605.3a 601.2g 118.3
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana
+def "Bog Pool" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {B}
+def "Spite Hag" creature 1/1 activated {B}{T} "ADD_MANA ctx.controller, k0; RET" adds {B}{B}{B} cost discard 1
+def "Bone Kiln" artifact activated {B}{T} "ADD_MANA ctx.controller, k0; RET" adds {C}{C}{C} cost sacrifice 1 "creature"
+def "Field Vole" creature 1/1
+def "Grey Colossus" artifact cost {5}
+def "Grey Titan" artifact cost {6}
+
+[setup]
+card p1 battlefield "Bog Pool" as @pool
+card p1 battlefield "Spite Hag" as @hag
+card p1 battlefield "Bone Kiln" as @kiln
+card p1 battlefield "Field Vole" as @vole
+card p1 hand "Grey Colossus" as @colossus
+card p1 hand "Grey Titan" as @titan
+card p1 hand "Filler Card" as @filler
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @colossus
+not-castable @titan
+
+[actions]
+p1 activate @pool ability 0
+p1 activate @hag ability 0
+
+[expect]
+decision p1 choose
+offered choose @filler
+
+[actions]
+p1 choose @filler
+
+[expect]
+zone @filler graveyard
+pool p1 3
+
+[actions]
+p1 activate @kiln ability 0
+
+[expect]
+decision p1 choose
+offered choose @vole
+
+[actions]
+p1 choose @vole
+
+[expect]
+zone @vole graveyard
+pool p1 5
+
+[actions]
+p1 cast @colossus
+
+[expect]
+zone @colossus stack
+pool p1 0

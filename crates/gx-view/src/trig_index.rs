@@ -177,78 +177,11 @@ pub struct TrigDef {
     pub effect: u16,
 }
 
+mod classes;
 mod stack_rows;
 pub mod state_seen;
 pub mod stub;
-
-/// The zone-move classes of a program trigger's zone change (03 "Bucket
-/// keys"): "leaves the battlefield" is every class out of it (CR 603.6c).
-pub fn zone_classes(on: On) -> u16 {
-    const fn b(c: ZoneClass) -> u16 {
-        1 << c as u16
-    }
-    match on {
-        On::Enter | On::CreatesToken => b(ZoneClass::Enter),
-        On::Die => b(ZoneClass::Die),
-        // CR 701.21a: a sacrifice leaves the battlefield for any zone; `gx-core`'s
-        // subject test keeps only the moves whose cause is a sacrifice.
-        On::Leave | On::Unattached | On::Sacrifice => {
-            b(ZoneClass::Die)
-                | b(ZoneClass::LeaveExile)
-                | b(ZoneClass::LeaveHand)
-                | b(ZoneClass::LeaveLibrary)
-                | b(ZoneClass::LeaveOther)
-        }
-        On::LeaveToExile => b(ZoneClass::LeaveExile),
-        On::LeaveToHand => b(ZoneClass::LeaveHand),
-        On::ToGraveyard => {
-            // Engine point: a card put into a graveyard from a library or a
-            // hand is not heard, only one from the battlefield.
-            if gx_state::mutant::on("to-graveyard-misses-mill") {
-                return b(ZoneClass::Die);
-            }
-            b(ZoneClass::Die) | b(ZoneClass::ToGraveyard)
-        }
-        // CR 701.6a: a countered spell goes to the zone its counter names.
-        On::Countered => {
-            // Engine point: only the graveyard is heard.
-            if gx_state::mutant::on("countered-graveyard-only") {
-                return b(ZoneClass::ToGraveyard);
-            }
-            b(ZoneClass::ToGraveyard)
-                | b(ZoneClass::ToExile)
-                | b(ZoneClass::ToHand)
-                | b(ZoneClass::ToLibrary)
-        }
-        // CR 701.9a, 701.9c, 702.29c: a discard (a cycled card too) is a move from a
-        // hand, to a graveyard or, when a replacement redirects it, to exile, a
-        // library or a hand; `gx-core`'s subject test keeps only the moves whose
-        // cause is a discard.
-        On::Discard => {
-            // Engine point (CR 701.9c): only a move to a graveyard is heard.
-            if gx_state::mutant::on("discard-replaced-not-heard") {
-                return b(ZoneClass::ToGraveyard);
-            }
-            b(ZoneClass::ToGraveyard)
-                | b(ZoneClass::ToExile)
-                | b(ZoneClass::ToHand)
-                | b(ZoneClass::ToLibrary)
-                | b(ZoneClass::ToStack)
-                | b(ZoneClass::ToCommand)
-        }
-        // CR 603.10a: a card leaves a graveyard for any other zone; `gx-core`'s
-        // subject test keeps only the moves whose source zone is a graveyard.
-        On::LeaveGraveyard => {
-            b(ZoneClass::Enter)
-                | b(ZoneClass::ToExile)
-                | b(ZoneClass::ToHand)
-                | b(ZoneClass::ToLibrary)
-                | b(ZoneClass::ToStack)
-                | b(ZoneClass::ToCommand)
-        }
-        _ => 0,
-    }
-}
+pub use classes::zone_classes;
 
 /// The `this` byte markers of a counters-put row (`gx-compile::layout::counters`
 /// carries the same values): `gx-prog` has no `On` for counters, so the row
@@ -303,6 +236,16 @@ fn state_entry(t: &Trigger<'_>, source: u32) -> TrigEntry {
 }
 
 /// The entry of an event trigger `t`, and its zone-move classes.
+/// The `StepBegin` key of an `On::Step(s)` row: the step's index plus 1.
+/// Engine point (CR 603.2b): wrong, an upkeep row (1) hears the draw step.
+#[inline(always)]
+fn step_begin(s: u8) -> u8 {
+    if s == 1 && mutant::on("upkeep-read-as-draw") {
+        return 3;
+    }
+    s.saturating_add(1)
+}
+
 fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
     let counters = t.on == On::Enter && t.this & counters::THIS != 0;
     // CR 106.12a, 605.1b: a "tapped for mana" row is a `Tap` row the engine
@@ -328,7 +271,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::LeaveGraveyard
             | On::Unattached
             | On::Discard => (EventKind::ZoneMove, 0), // CR 702.29c-d, `zone_classes`
-            On::Step(s) => (EventKind::StepBegin, s.saturating_add(1)),
+            On::Step(s) => (EventKind::StepBegin, step_begin(s)),
             On::Attacks => (EventKind::DeclareAttacker, 0),
             On::Blocks => (EventKind::DeclareBlocker, 0),
             On::Tapped => (EventKind::Tap, 0),
@@ -341,6 +284,8 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             On::GainLife => (EventKind::GainLife, 0),
             On::LoseLife => (EventKind::LoseLife, 0),
             On::Damage => (EventKind::DamageDealt, 0),
+            // Engine point (CR 701.27f): wrong, "transforms" hears a tap.
+            On::Transforms if mutant::on("transforms-read-as-tapped") => (EventKind::Tap, 0),
             On::Transforms | On::ClassLevel | On::DayNightChanges => (EventKind::SetFace, 0),
             // CR 715.2b: chapter waits for lore counters on its Saga.
             On::Chapter => (EventKind::AddCounters, crate::sba_cand::counter::LORE),
@@ -379,7 +324,11 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
             | On::Fights
             | On::Crewed
             | On::Expend(_)
-            | On::Dilemma => (EventKind::Act, 0),
+            | On::Dilemma
+            | On::Scries
+            | On::Surveils
+            | On::Explores
+            | On::Amasses => (EventKind::Act, 0),
         }
     };
     let mut f = if (t.on.looks_back() || rebuild::force_look_back(t)) && !rebuild::drop_look_back(t)

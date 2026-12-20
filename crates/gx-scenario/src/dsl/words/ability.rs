@@ -149,6 +149,9 @@ pub enum LegWord {
     OnceEver,
     /// `max-per-turn N`: activate no more than N times each turn (CR 602.5b).
     MaxPerTurn(u16),
+    /// `max-per-turn-count "FILTER"`: activate no more times each turn than
+    /// its activator controls permanents passing the filter (CR 602.5b).
+    MaxPerTurnCount(FilterWords),
     /// `activate-only-if-controls N "FILTER"`: activate only while its
     /// controller controls at least N permanents that pass the filter (CR
     /// 602.1b, 602.5); a restriction, never paid.
@@ -572,6 +575,7 @@ pub(super) fn check(line: u32, d: &Def) -> Result<(), Problem> {
             | LegWord::ExileFromGraveyard(_, f)
             | LegWord::ReturnFromGraveyard(_, f)
             | LegWord::RequiresControl(_, f)
+            | LegWord::MaxPerTurnCount(f)
             | LegWord::RequiresSameName(_, f)
             | LegWord::RequiresTotal(_, _, f) => Some(f),
             _ => None,
@@ -643,6 +647,11 @@ pub const WORDS: &[Word] = &[
         name: "max-per-turn",
         parse: once::max_per_turn,
         help: "max-per-turn N: the last activated ability no more than N times each turn per permanent, 1 to 8 (CR 602.5, 602.5b)",
+    },
+    Word {
+        name: "max-per-turn-count",
+        parse: once::max_per_turn_count,
+        help: "max-per-turn-count \"FILTER\": the last activated ability no more times each turn per permanent than its activator controls permanents passing the filter (CR 602.5, 602.5b)",
     },
     Word {
         name: "any-player",

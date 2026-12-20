@@ -9,7 +9,7 @@ use gx_simd::f32 as k;
 
 use crate::Error;
 use crate::attn::param::DenseSpan;
-use crate::layer::{Shape, dense_back, narrow_back, pool_back, spread};
+use crate::layer::{Shape, dense_dx, narrow_back, pool_back, spread};
 use crate::mlp3::Mlp3TrainCfg;
 use crate::mlp3::fwd::{Mlp3Loss, Mlp3Work, edges_iter, forward, policy_head_span};
 use crate::mlp3::input::{Mlp3Input, Mlp3Target};
@@ -19,49 +19,53 @@ use crate::mlp3::quant::Mlp3Quant;
 /// Reusable backward scratch buffers embedded inside [`Mlp3Work`].
 #[derive(Clone, Debug, Default)]
 pub(crate) struct BwdScratch {
-    d_trunk_out: Vec<f32>,
-    d_obj_emb: Vec<f32>,
-    d_pol1_h: Vec<f32>,
-    d_pol1_in: Vec<f32>,
-    d_opt_h: Vec<f32>,
-    d_opt_mean: Vec<f32>,
-    d_opt_max: Vec<f32>,
-    d_opt_in: Vec<f32>,
-    d_t_pre: Vec<f32>,
-    d_trunk_in: Vec<f32>,
-    d_seat_h: Vec<f32>,
-    d_ctx: Vec<f32>,
-    d_seat_in: Vec<f32>,
-    d_pools: Vec<f32>,
-    d_total: Vec<f32>,
-    d_sinc: Vec<f32>,
-    d_obj_raw: Vec<f32>,
-    d_tmp: Vec<f32>,
+    pub(crate) d_trunk_out: Vec<f32>,
+    pub(crate) d_obj_emb: Vec<f32>,
+    pub(crate) d_pol1_h: Vec<f32>,
+    pub(crate) d_pol1_in: Vec<f32>,
+    pub(crate) d_opt_h: Vec<f32>,
+    pub(crate) d_opt_mean: Vec<f32>,
+    pub(crate) d_opt_max: Vec<f32>,
+    pub(crate) d_opt_in: Vec<f32>,
+    pub(crate) d_t_pre: Vec<f32>,
+    pub(crate) d_trunk_in: Vec<f32>,
+    pub(crate) d_seat_h: Vec<f32>,
+    pub(crate) d_ctx: Vec<f32>,
+    pub(crate) d_seat_in: Vec<f32>,
+    pub(crate) d_pools: Vec<f32>,
+    pub(crate) d_total: Vec<f32>,
+    pub(crate) d_sinc: Vec<f32>,
+    pub(crate) d_obj_raw: Vec<f32>,
+    pub(crate) d_tmp: Vec<f32>,
 }
 
-fn zero(v: &mut Vec<f32>, n: usize) {
+pub(crate) fn zero(v: &mut Vec<f32>, n: usize) {
     v.clear();
     v.resize(n, 0.0);
 }
 
-fn add(lv: Level, src: &[f32], dst: &mut [f32]) -> Result<(), Error> {
+pub(crate) fn add(lv: Level, src: &[f32], dst: &mut [f32]) -> Result<(), Error> {
     Ok(k::axpy(lv, 1.0, src, dst)?)
 }
 
-fn gate_inplace(dx: &mut [f32], mask: &[bool]) {
-    for (d, &m) in dx.iter_mut().zip(mask) {
-        if !m {
-            *d = 0.0;
-        }
-    }
+pub(crate) fn gate_buf(
+    lv: Level,
+    dx: &mut Vec<f32>,
+    mask: &[bool],
+    tmp: &mut Vec<f32>,
+) -> Result<(), Error> {
+    tmp.resize(dx.len(), 0.0);
+    k::gate(lv, dx, mask, tmp)?;
+    core::mem::swap(dx, tmp);
+    Ok(())
 }
 
-fn dense_bwd(
+pub(crate) fn dense_bwd(
     lv: Level,
     (p, g): (&Mlp3Params, &mut Mlp3Params),
     sp: DenseSpan,
     (x, dy, m): (&[f32], &[f32], usize),
-    dx: Option<&mut [f32]>,
+    dx: Option<(&mut [f32], bool)>,
 ) -> Result<(), Error> {
     let ((w, _), (dw, db)) = (p.dense(sp), g.dense_mut(sp));
     let s = Shape {
@@ -69,10 +73,20 @@ fn dense_bwd(
         k: sp.k,
         n: sp.n,
     };
-    Ok(dense_back(lv, w, x, dy, s, (dw, db), dx)?)
+    let d = gx_simd::Dims {
+        m: s.n,
+        k: s.m,
+        n: s.k,
+    };
+    k::gemm_tn(lv, dy, x, d, dw)?;
+    k::sum_rows(lv, dy, s.n, db)?;
+    if let Some((dx, set)) = dx {
+        dense_dx(lv, w, dy, s, dx, set)?;
+    }
+    Ok(())
 }
 
-fn ln_bwd_rows(
+pub(crate) fn ln_bwd_rows(
     dy: &[f32],
     (rows, dim): (usize, usize),
     (p, g): (&Mlp3Params, &mut Mlp3Params),
@@ -135,7 +149,7 @@ fn bwd_opt_enc(
     for (ch, &best_j) in w.opt_argmax.iter().enumerate().take(dopt) {
         w.bwd.d_opt_h[best_j * dopt + ch] += w.bwd.d_opt_max[ch];
     }
-    gate_inplace(&mut w.bwd.d_opt_h, &w.opt_h_m);
+    gate_buf(lv, &mut w.bwd.d_opt_h, &w.opt_h_m, &mut w.bwd.d_tmp)?;
 
     let rows = cfg.opts as usize;
     if rows > 0 {
@@ -150,13 +164,13 @@ fn bwd_opt_enc(
             }
         }
     }
-    zero(&mut w.bwd.d_opt_in, n * oin);
+    w.bwd.d_opt_in.resize(n * oin, 0.0);
     dense_bwd(
         lv,
         (bp, g),
         l.opt_enc,
         (&w.opt_in, &w.bwd.d_opt_h, n),
-        Some(&mut w.bwd.d_opt_in),
+        Some((&mut w.bwd.d_opt_in, true)),
     )?;
     if n_obj > 0 {
         let ok = |oi: u16| (oi != NO_OBJ && usize::from(oi) < n_obj).then_some(usize::from(oi));
@@ -191,23 +205,23 @@ fn bwd_policy(
     let (dh, dopt, dpol, pin) = (cfg.d_hid, cfg.d_opt, cfg.d_pol, cfg.pol1_in());
     k::scale(lv, pol_w, &mut w.d_pol_logits);
     let head = policy_head_span(l, &x.opt[..OPT3_DIM]);
-    zero(&mut w.bwd.d_pol1_h, n * dpol);
+    w.bwd.d_pol1_h.resize(n * dpol, 0.0);
     dense_bwd(
         lv,
         (bp, g),
         head,
         (&w.pol1_h, &w.d_pol_logits, n),
-        Some(&mut w.bwd.d_pol1_h),
+        Some((&mut w.bwd.d_pol1_h, true)),
     )?;
-    gate_inplace(&mut w.bwd.d_pol1_h, &w.pol1_m);
+    gate_buf(lv, &mut w.bwd.d_pol1_h, &w.pol1_m, &mut w.bwd.d_tmp)?;
 
-    zero(&mut w.bwd.d_pol1_in, n * pin);
+    w.bwd.d_pol1_in.resize(n * pin, 0.0);
     dense_bwd(
         lv,
         (bp, g),
         l.pol1,
         (&w.pol1_in, &w.bwd.d_pol1_h, n),
-        Some(&mut w.bwd.d_pol1_in),
+        Some((&mut w.bwd.d_pol1_in, true)),
     )?;
 
     zero(&mut w.bwd.d_opt_h, n * dopt);
@@ -340,7 +354,7 @@ fn bwd_trunk(
             (bp, g),
             l.val_head,
             (&w.trunk_out, &w.d_val_logits, m),
-            Some(&mut w.bwd.d_trunk_out),
+            Some((&mut w.bwd.d_trunk_out, false)),
         )?;
     }
     zero(&mut w.bwd.d_t_pre, m * dh);
@@ -352,15 +366,15 @@ fn bwd_trunk(
         ln_s,
         &mut w.bwd.d_t_pre,
     );
-    gate_inplace(&mut w.bwd.d_t_pre, &w.t_pre_m);
+    gate_buf(lv, &mut w.bwd.d_t_pre, &w.t_pre_m, &mut w.bwd.d_tmp)?;
 
-    zero(&mut w.bwd.d_trunk_in, m * tin);
+    w.bwd.d_trunk_in.resize(m * tin, 0.0);
     dense_bwd(
         lv,
         (bp, g),
         l.trunk,
         (&w.trunk_in, &w.bwd.d_t_pre, m),
-        Some(&mut w.bwd.d_trunk_in),
+        Some((&mut w.bwd.d_trunk_in, true)),
     )?;
     zero(&mut w.bwd.d_seat_h, m * dh);
     zero(&mut w.bwd.d_ctx, dh);
@@ -372,15 +386,15 @@ fn bwd_trunk(
     w.bwd.d_tmp.resize(dh, 0.0);
     narrow_back(lv, &w.bwd.d_ctx, cfg.ctx_shift, &w.ctx_m, &mut w.bwd.d_tmp)?;
     spread(lv, &w.bwd.d_tmp, &mut w.bwd.d_seat_h)?;
-    gate_inplace(&mut w.bwd.d_seat_h, &w.seat_h_m);
+    gate_buf(lv, &mut w.bwd.d_seat_h, &w.seat_h_m, &mut w.bwd.d_tmp)?;
 
-    zero(&mut w.bwd.d_seat_in, m * sin);
+    w.bwd.d_seat_in.resize(m * sin, 0.0);
     dense_bwd(
         lv,
         (bp, g),
         l.seat_enc,
         (&w.seat_in, &w.bwd.d_seat_h, m),
-        Some(&mut w.bwd.d_seat_in),
+        Some((&mut w.bwd.d_seat_in, true)),
     )?;
     if n_obj > 0 {
         bwd_seat_pools(lv, cfg, x, w)?;
@@ -439,7 +453,7 @@ fn bwd_board(
             );
         });
     }
-    gate_inplace(&mut w.bwd.d_obj_raw, &w.obj_raw_m);
+    gate_buf(lv, &mut w.bwd.d_obj_raw, &w.obj_raw_m, &mut w.bwd.d_tmp)?;
 
     let cards = cfg.cards as usize;
     if cards > 0 {

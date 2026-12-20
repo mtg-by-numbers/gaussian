@@ -200,8 +200,11 @@ mod tests {
         let run::Outcome::Fail(fails_two) = &bad_two.outcome else {
             panic!("expected Fail, got {:?}", bad_two.outcome);
         };
+        // The engine point pends both exalted triggers as the two attack, so
+        // the declaration stops at their order before priority.
         assert_eq!(
-            fails_two[0].msg, "expected Events(\"TriggerPend\", 0), engine has 2 TriggerPend",
+            fails_two[0].msg,
+            "expected Decision(Seat(0), \"priority\", None), engine has p1 trigger-order in attackers",
             "{fails_two:?}"
         );
 
@@ -235,13 +238,13 @@ mod tests {
         assert!(
             fails_multi
                 .iter()
-                .any(|p| p.msg == "expected Power(\"squire\", 2), engine has 3"),
+                .any(|p| p.msg == "expected Events(\"TriggerPend\", 0), engine has 1 TriggerPend"),
             "{fails_multi:?}"
         );
         assert!(
             fails_multi
                 .iter()
-                .any(|p| p.msg == "expected Events(\"TriggerPend\", 0), engine has 1 TriggerPend"),
+                .any(|p| p.msg == "expected Events(\"TriggerPend\", 1), engine has 2 TriggerPend"),
             "{fails_multi:?}"
         );
     }

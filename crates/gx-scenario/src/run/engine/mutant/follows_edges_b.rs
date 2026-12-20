@@ -1,19 +1,16 @@
 // group: FollowsEdgesB + HOMES + SCOPED + PLAN
 //! `gx-scenario::run::engine::mutant::follows_edges_b`: edge mutants for
 //! switch-off-only or thinly proved `follows` ids (issue #3481, PR 2: CR 103.4,
-//! 603.6c, 702.8a). Each keeps the base rule active and breaks one boundary of
-//! it, scoped to its real-Oracle scenario.
+//! 603.6c). Each keeps the base rule active and breaks one boundary of it,
+//! scoped to its real-Oracle scenario. The 702.8a edge is the engine point
+//! `cr_702_keyword_points::FlashListedOnlyInMainPhases`.
 
 use super::Before;
 use super::hooks::Hooks;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
-use gx_core::control::cast::operand;
-use gx_core::legal::{class, code};
 use gx_state::store::ObjRef;
-use gx_state::zone::{self, ZoneKind};
-use gx_view::chars::kw;
-use gx_view::derive::Program;
+use gx_state::zone;
 
 group! {
     FollowsEdgesB;
@@ -28,9 +25,6 @@ group! {
     /// action is lost, while a watcher still on the battlefield keeps its own
     /// (CR 603.6c broken on the look-back of the leaver's own ability).
     LeaverOwnTriggerLost,
-    /// A card with flash is listed as castable only in a main phase, not in
-    /// the combat of another seat's turn (CR 702.8a broken on the step edge).
-    FlashListedOnlyInMainPhases,
 }
 
 /// No rule-wide rows: each edge mutant is claim-scoped to its scenario.
@@ -54,11 +48,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.6c"],
         &["a-real-dies-trigger-resolves-for-a-creature-that-is-already-gone"],
     ),
-    (
-        M::FlashListedOnlyInMainPhases,
-        &["702.8a"],
-        &["a-real-flash-creature-casts-in-an-opponents-combat"],
-    ),
 ];
 
 /// The module each edge mutant breaks (`Mutation::homes`).
@@ -66,7 +55,6 @@ pub const HOMES: &[(M, &str)] = &[
     (M::FreeForAllStartsAtForty, "gx-prog::format"),
     (M::LastSeatCommanderStartsAtTwenty, "gx-prog::format"),
     (M::LeaverOwnTriggerLost, "gx-core::trigger"),
-    (M::FlashListedOnlyInMainPhases, "gx-core::control::cast::castable"),
 ];
 
 /// Snapshot and hook plan (`HookPlan::of`): `Before.slots` and `Before.turns`
@@ -74,9 +62,6 @@ pub const HOMES: &[(M, &str)] = &[
 pub(super) const fn plan(_m: M) -> super::HookPlan {
     super::HookPlan::LANE
 }
-
-/// The `dsl::STEPS` indexes of the two main phases.
-const MAIN_STEPS: [u8; 2] = [3, 9];
 
 /// Frees every live pending row whose source is no longer on the battlefield.
 fn drop_leavers_triggers<G: Layout>(g: &mut Game<G>) {
@@ -130,29 +115,5 @@ impl Hooks for M {
             }
         }
         Ok(())
-    }
-
-    fn listed<G: Layout>(self, g: &mut Game<G>, want: u32, found: bool) -> bool {
-        if self != M::FlashListedOnlyInMainPhases || !found {
-            return found;
-        }
-        if MAIN_STEPS.contains(&g.g.regions().turn_plan.step_no) {
-            return found;
-        }
-        let n = g.n();
-        let slots: Vec<(usize, u16, u8)> = g
-            .g
-            .regions()
-            .slots
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| zone::kind(s.zone, n) == ZoneKind::Hand)
-            .map(|(i, s)| (i, s.card, s.face))
-            .collect();
-        let flash_cast = slots.into_iter().any(|(i, card, face)| {
-            want == code(class::CAST, operand(i as u16, 0, 0))
-                && g.prog.face(card, face).keywords & kw::FLASH != 0
-        });
-        !flash_cast
     }
 }

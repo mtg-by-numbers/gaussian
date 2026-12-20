@@ -47,12 +47,32 @@ pub(super) const fn has_tail(f: FrameRef, s: usize) -> bool {
 /// Seat mask of legal protectors for a battle controlled by `ctl` (CR 310.9a,
 /// 310.12a): any live opponent for a Siege, or `ctl` itself if live otherwise.
 #[inline]
-pub(super) const fn legal_mask(live: u8, ctl: u8, siege: bool) -> u8 {
-    if siege {
+pub(super) fn legal_mask(live: u8, ctl: u8, siege: bool) -> u8 {
+    // Engine point (CR 310.12a): wrong, a Siege's controller may protect it.
+    if gx_state::mutant::on("siege-protected-by-controller") && siege {
+        live
+    } else if siege {
         live & !(1u8 << ctl)
     } else {
         live & (1u8 << ctl)
     }
+}
+
+/// Whether the controller chooses the protector among the seats in `mask`
+/// (CR 310.11): only when there are two or more.
+fn asks(mask: u8) -> bool {
+    // Engine point (CR 310.11): wrong, the first legal seat becomes the new
+    // protector; the controller does not choose.
+    mask.count_ones() >= 2 && !gx_state::mutant::on("protector-rechosen-unasked")
+}
+
+/// Whether a battle whose designation byte is `cmdr` keeps its protector
+/// over a new choice (CR 310.9f: never).
+fn kept(cmdr: u8) -> bool {
+    // Engine point (CR 310.9f): wrong, a battle that has a protector keeps
+    // it; the new choice is not written.
+    gx_state::mutant::on("protector-kept-oldest")
+        && gx_state::event::emit::protector_of(cmdr).is_some()
 }
 
 /// Clears any battle currently being attacked from `body`'s 704.5x and 704.5y
@@ -195,7 +215,7 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
                 continue;
             }
             let mask = legal_mask(live, ctl, sba_cand::is_siege(prog, &e));
-            if mask.count_ones() < 2 {
+            if !asks(mask) {
                 continue;
             }
             if chosen != 0 && chosen <= 8 && mask & (1u8 << (chosen - 1)) != 0 {
@@ -305,12 +325,12 @@ pub(super) fn stage(
         if !leaving {
             let pick = if chosen != 0 && chosen <= 8 && mask & (1u8 << (chosen - 1)) != 0 {
                 Some(chosen - 1)
-            } else if mask.count_ones() == 1 {
+            } else if mask != 0 && !asks(mask) {
                 Some(mask.trailing_zeros() as u8)
             } else {
                 None
             };
-            if let Some(p) = pick {
+            if let Some(p) = pick.filter(|_| !kept(sl.cmdr)) {
                 rows.push(
                     Event::new(K::Designate, 0)
                         .with_a(o)

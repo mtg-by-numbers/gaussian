@@ -3,8 +3,9 @@
 //! reaches (CR 903).
 //!
 //! The pool is every Commander-legal lowered pool card that
-//! `gx_compile::layout::compile` accepts. Decks are chosen by shape and order,
-//! never by name:
+//! `gx_compile::layout::compile` accepts and that has a card type (CR 100.2a:
+//! a sticker sheet has none and is no card of a deck). Decks are chosen by
+//! shape and order, never by name:
 //!
 //! - the four colours are picked as [`crate::real`] picks them (most
 //!   mono-coloured nonland cards by cost, ties in WUBRG order, a basic land
@@ -274,6 +275,10 @@ pub fn load_fixed_from(
         let l = &all[idx];
         let row =
             compile(&l.card, &st).map_err(|e| Missing::Broken(format!("pinned id {id}: {e}")))?;
+        // CR 100.2a: a pinned deck card must be a card, with at least one card type.
+        if row.types == 0 {
+            return Err(Missing::Broken(format!("pinned id {id}: no card type")));
+        }
         pool.push(PoolCard {
             identity: gx_compile::layout::identity_of(&[&l.card]),
             family: gx_compile::family::family(&l.card, &l.kinds, &row),
@@ -306,6 +311,10 @@ pub fn build(excluded: &[&str]) -> Result<RealCmdr, Missing> {
         .filter(|l| !l.is_meld_result())
         .filter_map(|l| {
             let row = compile(&l.card, &st).ok()?;
+            // CR 100.2a: a deck holds cards, and a face with no card type (a sticker sheet) is none.
+            if row.types == 0 {
+                return None;
+            }
             Some(PoolCard {
                 identity: gx_compile::layout::identity_of(&[&l.card]),
                 family: gx_compile::family::family(&l.card, &l.kinds, &row),
@@ -472,6 +481,15 @@ impl RealCmdr {
             sideboard: &[],
         };
         gx_prog::format::check(&FORMATS[FormatId::Commander as usize], &self.facts, &deck)
+    }
+
+    /// The card types (02-signature bits) of card id `card`; 0 for a face with
+    /// none or an id past the program.
+    pub fn card_types(&self, card: u16) -> u16 {
+        usize::from(card)
+            .checked_sub(1)
+            .and_then(|i| self.book.rows.get(i))
+            .map_or(0, |r| r.types)
     }
 
     /// The four decks as [`link::List`]s by Oracle id in library order.

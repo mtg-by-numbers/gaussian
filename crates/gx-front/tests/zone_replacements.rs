@@ -276,3 +276,84 @@ fn the_either_opponent_creature_exile_lowers() {
     assert!(replace::abilities(&partial).is_none());
     assert!(ability::ability(&partial).is_err());
 }
+
+/// A `Discard` replacement event over `card`, by `causes`.
+fn discard(card: &str, causes: &str, effect_only: bool) -> String {
+    format!(
+        r#"{{"Discard":{{"card":{card},"causes":{causes},"effect_only":{effect_only},"players":{{"args":{{"kind":"AbilityController"}},"kind":"One"}}}}}}"#
+    )
+}
+
+const BY_OPPONENT: &str = r#"{"args":{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"},"kind":"ControlledBy"}"#;
+
+/// CR 614.1a, 701.9a, 113.6: a card that an opponent's spell or ability
+/// makes its owner discard goes onto the battlefield in place of the graveyard.
+#[test]
+fn discard_by_an_opponent_puts_it_onto_the_battlefield() {
+    let onto = effect(r#"{"SetDestination":"OwnersBattlefield"}"#);
+    let a = replacement_ability("Everywhere", &discard(SELF, BY_OPPONENT, false), &[onto]);
+    assert_eq!(
+        ability::ability(&a).expect("lowers"),
+        Ability::Replacement(Repl::SelfDiscardedInstead {
+            by: Relation::Opponent,
+            to: Destination::BattlefieldYours,
+        })
+    );
+}
+
+/// Any causer, an effect-only discard, another card, another zone or another
+/// destination keeps the refusal.
+#[test]
+fn discard_by_any_player_refuses() {
+    let onto = effect(r#"{"SetDestination":"OwnersBattlefield"}"#);
+    let exile = effect(r#"{"SetDestination":"Exile"}"#);
+    let counters = effect(
+        r#"{"AddCounters":{"amount":{"args":2,"kind":"Constant"},"kind":{"PowerToughness":[1,1]}}}"#,
+    );
+    let any_cause = r#"{"kind":"Any"}"#;
+    let others = [
+        replacement_ability("Everywhere", &discard(SELF, any_cause, false), std::slice::from_ref(&onto)),
+        replacement_ability("Everywhere", &discard(SELF, BY_OPPONENT, true), std::slice::from_ref(&onto)),
+        replacement_ability(
+            "Everywhere",
+            &discard(r#"{"kind":"Any"}"#, BY_OPPONENT, false),
+            std::slice::from_ref(&onto),
+        ),
+        replacement_ability("Battlefield", &discard(SELF, BY_OPPONENT, false), std::slice::from_ref(&onto)),
+        replacement_ability("Everywhere", &discard(SELF, BY_OPPONENT, false), &[exile]),
+        // Onto the battlefield with counters is another shape (#5771 PR 3).
+        replacement_ability("Everywhere", &discard(SELF, BY_OPPONENT, false), &[onto, counters]),
+    ];
+    for a in &others {
+        assert!(ability::ability(a).is_err(), "{a:?}");
+    }
+}
+
+/// The pinned release's own cards of the shape lower (CR 614.1a, 701.9a):
+/// the card's replacements hold the discard one. The card that also enters
+/// with two +1/+1 counters keeps its refusal (#5771 PR 3).
+#[test]
+fn real_discard_instead_faces_lower() {
+    let want = Repl::SelfDiscardedInstead {
+        by: Relation::Opponent,
+        to: Destination::BattlefieldYours,
+    };
+    visit("2c189e3b", |schema, f| {
+        let lowered = lower::judge(schema, f).is_ok_and(|l| {
+            l.card.abilities.iter().any(|a| matches!(a, Ability::Replacement(r) if *r == want))
+        });
+        assert!(!lowered, "2c189e3b: the counters are not dropped");
+    });
+    for id in ["18ac2282", "2441696b", "ee2ab1ab"] {
+        visit(id, |schema, f| {
+            let l = lower::judge(schema, f).unwrap_or_else(|r| panic!("{id}: {r:?}"));
+            assert!(
+                l.card
+                    .abilities
+                    .iter()
+                    .any(|a| matches!(a, Ability::Replacement(r) if *r == want)),
+                "{id}"
+            );
+        });
+    }
+}

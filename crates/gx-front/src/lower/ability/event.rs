@@ -306,6 +306,8 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Object", Some("BecomesMonstrous")) => TriggerEvent::BecomesMonstrous(objects()?),
         // CR 701.50f: "whenever a creature you control connives".
         ("Object", Some("Connives")) => TriggerEvent::Connives(objects()?),
+        // CR 701.44b: "whenever a creature you control explores".
+        ("Object", Some("Explores")) => TriggerEvent::Explores(objects()?),
         // CR 702.122e: "whenever this Vehicle becomes crewed".
         ("Object", Some("Crewed")) => TriggerEvent::Crewed(objects()?),
         // CR 603.10a, 404.1: "whenever a card leaves your graveyard"; the
@@ -330,6 +332,9 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         ("Player", Some("CommitsCrime")) => TriggerEvent::CommitsCrime(crime_players(a)?),
         // CR 700.17: "whenever you face a dilemma"; the set is who faces it.
         ("Player", Some("FacesDilemma")) => TriggerEvent::FacesDilemma(crime_players(a)?),
+        // CR 701.22d, 701.25d: "whenever you scry", "whenever you surveil".
+        ("Player", Some("Scries")) => TriggerEvent::Scries(crime_players(a)?),
+        ("Player", Some("Surveils")) => TriggerEvent::Surveils(crime_players(a)?),
         ("Player", Some("Sacrifices")) => TriggerEvent::Sacrifices {
             players: players()?,
             objects: objects()?,

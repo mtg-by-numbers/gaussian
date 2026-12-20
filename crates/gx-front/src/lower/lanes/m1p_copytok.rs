@@ -220,6 +220,14 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
     }
     let tokens = a.get("tokens")?.arr()?;
     let recipe = tokens.first()?.get("recipe")?;
+    // CR 707.2: a copy's characteristics are the copied object's; the words
+    // say only that the creating effect makes it.
+    let words = || tokens.first().and_then(|t| t.get("words")).and_then(Value::str);
+    if (recipe.get("Copy").is_some() || recipe.get("CopyEach").is_some())
+        && words() != Some("CreatingEffect")
+    {
+        return Some(Err(crate::lower::shape("token copy words")));
+    }
     if let Some(each) = recipe.get("CopyEach") {
         return Some(copy_each(tokens, each, a));
     }

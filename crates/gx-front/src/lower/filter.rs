@@ -84,7 +84,9 @@ pub fn supertype(n: &str) -> Result<Supertype, Refusal> {
 }
 
 mod aliases;
+mod paid;
 pub use aliases::{SUBTYPE_ALIASES, subtype};
+pub(crate) use paid::paid_performed_exempt;
 
 /// A colour name; colourless is not a colour (CR 105.1).
 pub fn colour(n: &str) -> Option<Colour> {
@@ -533,8 +535,8 @@ pub fn filter(v: &Value) -> Result<Filter, Refusal> {
         // CR 120.3, 608.2c: "dealt damage this way", by the spell itself.
         Some("DamagedBy") => super::dmgby::filter(a)?,
         Some("Tapped") => Filter::Tapped,
-        // CR 700.10, 702.51c: object-history filters ("activated this turn", "convoked it").
-        Some("History") if let Some(f) = super::transform::history(v) => f,
+        // CR 700.10, 702.51c, 400.7: object history ("activated this turn", "convoked it", arrivals).
+        Some("History" | "ArrivedThisTurn") if let Some(f) = super::transform::history(v) => f,
         // CR 700.9: a counter, an Equipment, or its controller's Aura on it.
         Some("Modified") => Filter::Modified,
         Some("Attacking") => Filter::Attacking,
@@ -644,6 +646,11 @@ pub(super) fn is_zone_player_union(v: &Value) -> bool {
 /// Flattens an `ObjectSet` (including nested `Union` and a `Zone` whose
 /// `scope.Players.players` is a `Union`) into `out`.
 pub fn set_list(v: &Value, out: &mut Vec<ObjSet>) -> Result<(), Refusal> {
+    // CR 601.2c, 107.3a: the picks of an "X target" word are one set, never flattened.
+    if v.get(super::xrun::RUN).is_some() {
+        out.push(ObjSet::RunWord);
+        return Ok(());
+    }
     if kind(v) == Some("Union") {
         let xs = args(v).arr().unwrap_or(&[]);
         if xs.is_empty() {

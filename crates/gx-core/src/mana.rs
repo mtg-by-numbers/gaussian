@@ -618,7 +618,7 @@ fn pays_cells_pips(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool
             continue;
         }
         let t = usize::from(mana::ty(k));
-        let is_gen = mana::attr(k) & mana::GENERIC != 0;
+        let is_gen = mana::attr(k) & mana::GENERIC != 0 && spent::colour_pays_generic(t);
         if let (Some(bt), Some(ng)) = (by_type.get_mut(t), non_gen.get_mut(t)) {
             *bt += n;
             if !is_gen {
@@ -630,8 +630,8 @@ fn pays_cells_pips(cells: &[u32; mana::CELLS], pips: &Pips, admit: u128) -> bool
         }
     }
     let mut need_gen = u32::from(pips.get(GENERIC).copied().unwrap_or(0));
-    for ((&p, &bt), &ng) in pips.iter().zip(&by_type).zip(&non_gen) {
-        let p = u32::from(p);
+    for (i, ((&p, &bt), &ng)) in pips.iter().zip(&by_type).zip(&non_gen).enumerate() {
+        let (p, bt) = (u32::from(p), spent::colourless_from_any(i, bt, &by_type));
         if bt < p && !gx_state::mutant::on("typed-pip-paid-by-any-mana") {
             return false;
         }

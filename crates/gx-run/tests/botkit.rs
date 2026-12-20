@@ -201,3 +201,44 @@ fn the_chars_view_is_attached_only_when_info_asks() {
     // The same bot without `needs_chars` is given no view, so it never errs.
     check(&|| Box::new(Hostile(&INFO)), &cfg()).unwrap_or_else(|f| panic!("{f:?}"));
 }
+
+/// Every `reset` the spy's seats were given, in order: (game seed, seat).
+static RESETS: std::sync::Mutex<Vec<(u64, u8)>> = std::sync::Mutex::new(Vec::new());
+
+/// Answers the first entry and records its resets (`reset` is not armed).
+struct Spy;
+impl Policy for Spy {
+    fn info(&self) -> &'static Info {
+        &INFO
+    }
+    fn reset(&mut self, seed: u64, seat: u8) {
+        RESETS.lock().unwrap_or_else(|e| e.into_inner()).push((seed, seat));
+    }
+    fn choose(&mut self, _: &SeatView<'_>, _: &Pending<'_>, _: &Ctx) -> u16 {
+        0
+    }
+}
+
+/// #6238: game `n` is seeded `game_seed(NUMBERED, n)`, never `n`, so games 11
+/// and 12 share no seat stream (with the raw numbers seats share 8 and 15).
+#[test]
+fn consecutive_games_are_seeded_by_the_hash_of_their_number() {
+    use gx_policy::seed::{NUMBERED, game_seed, seat_seed};
+    let cfg = Cfg {
+        seeds: vec![11, 12],
+        cap: 50,
+    };
+    check(&|| Box::new(Spy), &cfg).unwrap_or_else(|f| panic!("{f:?}"));
+    let got = RESETS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    // The series, each game alone, and the replay of the first.
+    let games = [11u64, 12, 11, 12, 11];
+    let want: Vec<(u64, u8)> = games
+        .iter()
+        .flat_map(|&n| (0..4u8).map(move |s| (game_seed(NUMBERED, n), s)))
+        .collect();
+    assert_eq!(got, want);
+    let mut streams: Vec<u64> = got.iter().map(|&(g, s)| seat_seed(g, s)).collect();
+    streams.sort_unstable();
+    streams.dedup();
+    assert_eq!(streams.len(), 8, "two games of four seats, eight streams");
+}

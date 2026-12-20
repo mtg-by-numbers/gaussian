@@ -55,6 +55,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-villainous-choice-may-pick-an-impossible-option"],
     ),
     (
+        M::ImpossibleDiscardNothing,
+        &["609.3"],
+        &["discarding-more-cards-than-the-hand-holds"],
+    ),
+    (
         M::CloakedNoSpecialTurnUp,
         &["701.58b"],
         &["a-cloaked-creature-turns-up-by-paying-its-cost"],

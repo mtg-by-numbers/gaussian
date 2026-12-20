@@ -51,6 +51,9 @@ pub(crate) fn move_leg(
     to: Destination,
     st: &Subtypes,
 ) -> Result<spell::Leg, Refusal> {
+    if let Some(r) = super::craft_leg::of(set, count, to, st) {
+        return r;
+    }
     if let Some(r) = yard_leg(set, count, to, st) {
         return r;
     }
@@ -324,7 +327,7 @@ fn leg_inner(part: &CostPart, st: &Subtypes) -> Result<spell::Leg, Refusal> {
         CostPart::ReduceGenericEach { per, filter: f } => spell::Leg {
             kind: leg::REDUCE_EACH,
             n: u16::from(*per),
-            filter: filter::compile(f, Site::Other, st)?,
+            filter: filter::compile_with(f, Site::Other, st, filter::fills::ACTIVATION)?,
         },
         // Seam M1-IR2 (M1S-1, M1T-3): built by those lanes.
         // CR 118.3, 602.2b, 400.3, 406.2: return a permanent the activator
@@ -529,6 +532,7 @@ pub(crate) fn part_reason(part: &CostPart) -> &'static str {
         CostPart::TapPower { .. } => "engine:cost part tap power",
         CostPart::OneOf(_) => "engine:cost part one of",
         CostPart::ManaAnyNumberOfTimes(_) => "engine:cost part any amount",
+        CostPart::ManaCostOf(_) => "engine:cost part mana cost of",
         _ => "engine:cost part other",
     }
 }

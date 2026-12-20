@@ -309,6 +309,7 @@ fn creature_spec(mut f: Filter, atom: Atom) -> Target {
         filter: f.with_reads(),
         gift_only: false,
         kicked_only: false,
+        unkicked_only: false,
     }
 }
 

@@ -1,13 +1,16 @@
 //! A creature that "crews Vehicles as though its power were 2 greater" has that
 //! bonus for crew only (CR 702.122a), not for saddle (CR 702.171a): the same 1/1
-//! reaches a crew 3 leg and falls short of a saddle 3 leg. Every run is armed:
-//! zero allocations.
+//! reaches a crew 3 leg and falls short of a saddle 3 leg. Saddling is a
+//! designation (bit 45) that lasts until cleanup ends "until end of turn" effects
+//! and is gone when the permanent leaves the battlefield (CR 702.171b, 514.2,
+//! 400.7). Every run is armed: zero allocations.
 
 gx_alloc::install!();
 
 use gx_compile::layout::types::{ARTIFACT, CREATURE};
 use gx_core::control::game::{self, Setup};
-use gx_core::control::{Ctx, Env, Outcome, StoreRng, activate, step};
+use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, activate, apply, step};
+use gx_core::legal::{self, class, code};
 use gx_prog::filter::Filter;
 use gx_prog::op::assemble;
 use gx_prog::op::d02_ir_program_filters::Op;
@@ -58,6 +61,7 @@ const PILOT_STATIC: [Static; 1] = [Static {
 
 struct Book {
     ops: [Op; 3],
+    saddle_ops: [Op; 3],
 }
 
 impl Book {
@@ -73,7 +77,7 @@ impl Book {
             tap: false,
             mana: false,
             effect: Spell {
-                ops: &self.ops,
+                ops: if routine == R_SADDLE { &self.saddle_ops } else { &self.ops },
                 consts: &[],
                 timing: Timing::Instant,
                 routine,
@@ -163,11 +167,14 @@ impl World {
     fn new() -> Self {
         let mut ops = [Op::ZERO; 3];
         assemble("GAIN_LIFE ctx.controller, #1\nRET", &mut ops).unwrap();
+        let mut saddle_ops = [Op::ZERO; 3];
+        let obj_saddled = gx_core::control::combat::require::OBJ_SADDLED;
+        assemble(&format!("DESIGNATE ctx.self, #{obj_saddled}, #0\nRET"), &mut saddle_ops).unwrap();
         let mut w = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
             x: Box::new(Scratch::ZERO),
-            book: Book { ops },
+            book: Book { ops, saddle_ops },
         };
         w.g.set_rng(&Xoshiro256::from_seed(7));
         let decks: [&[u16]; 2] = [&[FILLER; 20]; 2];
@@ -206,6 +213,66 @@ impl World {
         activate::activatable(&mut cx, 0, o.slot, i, false)
     }
 
+    fn with<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, J, NoLog, St, StoreRng>) -> R) -> R {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        let mut log = NoLog;
+        let mut cx =
+            Ctx::<J, NoLog, St, StoreRng>::new(&mut *self.g, &mut *self.d, &mut log, &mut env);
+        f(&mut cx)
+    }
+
+    fn apply_idx(&mut self, dec: &Decision, idx: u16) -> Decision {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &self.book, &mut *self.x);
+        match apply::<J, NoLog, St, StoreRng>(
+            &mut self.g,
+            &mut self.d,
+            &mut NoLog,
+            &mut env,
+            dec.tag,
+            idx,
+        )
+        .unwrap()
+        {
+            Outcome::Decision(next) => next,
+            other => panic!("expected decision, got {other:?}"),
+        }
+    }
+
+    fn code_of(&mut self, dec: &Decision, idx: u16) -> u32 {
+        let (posing, kind) = (dec.frame, dec.kind);
+        self.with(|cx| {
+            let f = cx.frame(posing).unwrap();
+            legal::nth(cx, f, kind, u32::from(idx)).unwrap()
+        })
+    }
+
+    fn apply_code(&mut self, dec: &Decision, want: u32) -> Decision {
+        let idx = (0..dec.count)
+            .find(|&i| self.code_of(dec, i) == want)
+            .unwrap_or_else(|| panic!("action {want:#x} not offered"));
+        self.apply_idx(dec, idx)
+    }
+
+    fn pass_to(&mut self, mut dec: Decision, seat: u8, want_step: u8) -> Decision {
+        for _ in 0..400 {
+            if dec.kind == DecisionKind::Priority
+                && dec.seat == seat
+                && self.g.turn_plan.active == seat
+                && self.g.turn_plan.cursor == want_step
+            {
+                return dec;
+            }
+            dec = self.apply_idx(&dec, 0);
+        }
+        panic!("never reached seat {seat} step {want_step}");
+    }
+
+    fn saddled(&self, o: ObjRef) -> bool {
+        gx_state::facts::get(self.g.facts[usize::from(o.slot)], gx_state::facts::SADDLED) != 0
+    }
+
     fn start(&mut self) {
         let mut src = StoreRng;
         let mut env = Env::new(&mut src, &self.book, &mut *self.x);
@@ -238,4 +305,71 @@ fn the_crew_bonus_is_not_counted_for_saddle() {
     let _more = w.put(PLAIN);
     assert!(w.offered(saddled, 0), "three 1/1s reach saddle 3");
     drop(guard);
+}
+
+/// CR 702.171a, 702.171b, 514.2: paying the saddle leg and resolving the
+/// ability designates the Mount saddled (bit 45); it is still saddled in the
+/// end step and no longer once the next turn is under way, because the cleanup
+/// step ended "until end of turn" effects.
+#[test]
+fn saddle_designates_until_cleanup() {
+    use gx_core::control::step::id;
+    let mut w = World::new();
+    let mount = w.put(SADDLED);
+    let picks = [w.put(PLAIN), w.put(PLAIN), w.put(PLAIN)];
+    // A spare creature, so the picks end with DONE rather than by exhaustion.
+    let _spare = w.put(PLAIN);
+    let d = {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+        match step::<J, NoLog, St, StoreRng>(&mut w.g, &mut w.d, &mut NoLog, &mut env).unwrap() {
+            Outcome::Decision(d) => d,
+            o => panic!("{o:?}"),
+        }
+    };
+    let mut dec = w.pass_to(d, 0, id::MAIN1);
+    assert!(!w.saddled(mount));
+    dec = w.apply_code(&dec, code(class::ACTIVATE, activate::operand(mount.slot, 0)));
+    for o in picks {
+        dec = w.apply_code(&dec, code(class::CHOOSE, u32::from(o.slot) + 16));
+    }
+    dec = w.apply_code(&dec, code(class::DONE, 0));
+    // Both players pass: the ability resolves.
+    dec = w.apply_code(&dec, code(class::PASS, 0));
+    dec = w.apply_code(&dec, code(class::PASS, 0));
+    assert!(w.saddled(mount), "the resolved saddle ability designates");
+    dec = w.pass_to(dec, 0, id::END);
+    assert!(w.saddled(mount), "still saddled through the end step");
+    let turn = w.g.turn_plan.turn_no;
+    dec = w.pass_to(dec, 1, id::MAIN1);
+    assert!(w.g.turn_plan.turn_no > turn);
+    assert!(!w.saddled(mount), "cleanup ended the saddled designation");
+    let _ = dec;
+}
+
+/// CR 702.171b, 400.7: a Mount that leaves the battlefield and returns is a new
+/// object that is not saddled.
+#[test]
+fn a_blinked_mount_is_not_saddled() {
+    let mut w = World::new();
+    let mount = w.put(SADDLED);
+    w.start();
+    let des = Event::new(K::Designate, 0)
+        .with_a(mount.to_u32())
+        .with_c(u32::from(gx_state::facts::id::SADDLED));
+    gx_state::event::emit::<J, _, _>(&mut *w.g, &mut *w.d, &mut NoLog, &des, &[]).unwrap();
+    assert!(w.saddled(mount));
+    let out = Event::new(K::ZoneMove, 0)
+        .with_a(mount.to_u32())
+        .with_c(pack_dest(zone::exile(4), Pos::Top))
+        .with_cause(Cause::Effect as u8);
+    gx_state::event::emit::<J, _, _>(&mut *w.g, &mut *w.d, &mut NoLog, &out, &[]).unwrap();
+    let back = w.g.obj(mount.slot).unwrap();
+    let ret = Event::new(K::ZoneMove, 0)
+        .with_a(back.to_u32())
+        .with_c(pack_dest(zone::battlefield(4), Pos::Top))
+        .with_cause(Cause::Effect as u8);
+    let again =
+        gx_state::event::emit::<J, _, _>(&mut *w.g, &mut *w.d, &mut NoLog, &ret, &[]).unwrap();
+    assert!(!w.saddled(again), "a zone move clears the designation");
 }

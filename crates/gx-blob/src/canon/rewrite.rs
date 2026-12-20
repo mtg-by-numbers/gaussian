@@ -22,6 +22,10 @@ const PREPARED_COPY_LINK: u16 = 0x7F70;
 /// convoked the owner spell (CR 702.51c).
 const CONVOKED_LINK: u16 = 0x7F77;
 
+/// `gx_core::marks::link::TAP_PAID`: each row holds the tag of a noncreature
+/// permanent tapped to pay the owner spell's cost (CR 702.126a).
+const TAP_PAID_LINK: u16 = 0x7F7F;
+
 /// `gx_core::marks::link::ONCE_TAKEN` and the last id of its 64-id
 /// `(ability index, controller seat)` block: the once-each-turn action marks
 /// hold their source's tag (CR 603.2h, 109.5).
@@ -30,6 +34,10 @@ const ONCE_TAKEN_LINKS: (u16, u16) = (0x7E40, 0x7E7F);
 /// `gx_core::marks::link::DAMAGE_PAIR`: per-turn (source, recipient) damage
 /// pair row holding the recipient's tag (CR 120.3, 603.10a).
 const DAMAGE_PAIR_LINK: u16 = 0x7E0B;
+
+/// `gx_core::marks::link::ENLISTED_BY`: the creature tapped to enlist, its
+/// row holding the enlisting attacker's tag (CR 702.154a).
+const ENLISTED_BY_LINK: u16 = 0x7E0D;
 
 /// `gx_core::marks::link::RESOLVED` and the id of its eighth ability index:
 /// the resolution marks hold their source's tag (CR 603.7h).
@@ -43,7 +51,9 @@ pub const fn is_tag_valued_link(link: u16) -> bool {
     link <= CARD_LINK_MAX
         || link == PREPARED_COPY_LINK
         || link == DAMAGE_PAIR_LINK
+        || link == ENLISTED_BY_LINK
         || link == CONVOKED_LINK
+        || link == TAP_PAID_LINK
         || (link >= ONCE_TAKEN_LINKS.0 && link <= ONCE_TAKEN_LINKS.1)
         || (link >= RESOLVED_LINKS.0 && link <= RESOLVED_LINKS.1)
 }

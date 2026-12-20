@@ -1,4 +1,5 @@
 load("@rules_rust//rust:defs.bzl", "rust_library")
+load("//tools/build:crate_sources.bzl", "CRATE_SRC_FILES")
 load("//tools/build:tests.bzl", "gx_tests", "gx_unit_test")
 
 rust_library(
@@ -25,12 +26,16 @@ gx_tests(
         "attack_every_candidate": ["tests/combat_support/mod.rs"],
         "attack_player": ["tests/combat_support/mod.rs"],
         "attacked_by_damage": ["tests/combat_support/mod.rs"],
+        "block_attackers_once": ["tests/combat_support/mod.rs"],
         "blocked_by_filter": ["tests/combat_support/mod.rs"],
         "combat_band": ["tests/combat_support/mod.rs"],
         "combat_checks": ["tests/combat_support/mod.rs"],
+        "combat_exclude": ["tests/combat_support/mod.rs"],
+        "combat_list_once": ["tests/combat_support/mod.rs"],
         "combat_mark": ["tests/combat_support/mod.rs"],
         "combat_menace_req": ["tests/combat_support/mod.rs"],
         "combat_options_legal": ["tests/combat_support/mod.rs"],
+        "min_blockers": ["tests/combat_support/mod.rs"],
         "declared_defender": ["tests/combat_support/mod.rs"],
         "goad_set": ["tests/combat_support/mod.rs"],
         "static_goad": ["tests/combat_support/mod.rs"],
@@ -54,8 +59,11 @@ gx_tests(
         "w10_enter_modifiers": ["tests/w10_enter_support/world.rs"],
         "w9_sba_departures": ["tests/w9_sba_support/world.rs"],
         "w9_sba_staging": ["tests/w9_sba_support/world.rs"],
+        "watched_history": ["tests/combat_support/mod.rs"],
         "wear_off_skip": ["tests/step_end_support/mod.rs"],
     },
+    data = {"marks_registry": CRATE_SRC_FILES},
+    solo = ["marks_registry"],
     deps = [
         "//crates/gx-compile:gx_compile",
         "//crates/gx-front:gx_front",

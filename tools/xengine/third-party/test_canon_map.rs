@@ -1136,6 +1136,25 @@ fn cards_put_on_one_end_of_a_library_are_ordered_one_pick_each() {
     assert_eq!(s.k, 2, "one card has one order");
 }
 
+/// A cost that removes a counter from one of several permanents (CR 601.2h, 602.2b) is one `PICK` per permanent
+/// (a permanent once, however many kinds it holds); one permanent left is elided; one pick per counter removed.
+#[test]
+fn removing_counters_from_among_permanents_is_one_pick_each() {
+    let at = At { turn: 2, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: false };
+    let (a, b) = ((dealt_ref(0, 4), Some(0)), (dealt_ref(0, 7), Some(0)));
+    let mut s = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    let taken = pick_counter_pools(&mut s, 0, 0, &[(a, 1), (a, 2), (b, 1)], 1, &at);
+    assert_eq!(taken.iter().sum::<u32>(), 1);
+    assert_eq!((s.k, s.elided), (1, 0), "{}", s.lines);
+    assert!(!s.lines.contains(&format!("{:016x}", pack(act::DONE, 0, 0, 0, 0))), "{}", s.lines);
+    let mut one = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    assert_eq!(pick_counter_pools(&mut one, 0, 0, &[(a, 1), (b, 0)], 1, &at), [1, 0]);
+    assert_eq!((one.k, one.elided), (0, 1));
+    let mut two = Session::new(PolicyName::Fixed, 1, 7, 2, true);
+    assert_eq!(pick_counter_pools(&mut two, 0, 0, &[(a, 1), (b, 1)], 2, &at), [1, 1]);
+    assert_eq!((two.k, two.elided), (1, 1));
+}
+
 /// "Put one into your hand" of two cards looked at is one `PICK`; "up to one" lists `DONE` beside them; a place that
 /// takes every card left, or none, asks nothing (grain rule 3).
 #[test]
@@ -1981,6 +2000,38 @@ fn projection_record_is_side_data_in_canons_layout() {
     assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "not in the rolling digest");
 }
 
+/// #6039: the verbose `Y` record is gaussian's `PoolRec` line (one pool field per seat), side data outside the rolling
+/// digest; nothing without the verbose flag.
+#[test]
+fn pool_record_is_side_data_in_gaussians_encoding() {
+    let mut quiet = Session::new(PolicyName::Fixed, 3, 42, 2, false);
+    quiet.pools("000000\t010000");
+    assert!(quiet.lines.is_empty(), "off without the verbose flag");
+    let mut s = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    s.k = 12;
+    s.pools("000000\t010000");
+    assert_eq!(s.lines, "Y\t3\t12\t000000\t010000\n");
+    let mut bare = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    bare.k = 12;
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "not in the rolling digest");
+}
+
+/// #6122: the verbose `L` record is gaussian's `ZonesRec` line (a `hand;library` field per seat), side data outside the
+/// rolling digest; nothing without the verbose flag.
+#[test]
+fn zones_record_is_side_data_in_gaussians_encoding() {
+    let mut quiet = Session::new(PolicyName::Fixed, 3, 42, 2, false);
+    quiet.zones("1,2;a,b\t;");
+    assert!(quiet.lines.is_empty(), "off without the verbose flag");
+    let mut s = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    s.k = 12;
+    s.zones("1,2;a,b\t;");
+    assert_eq!(s.lines, "L\t3\t12\t1,2;a,b\t;\n");
+    let mut bare = Session::new(PolicyName::Fixed, 3, 42, 2, true);
+    bare.k = 12;
+    assert_eq!(s.finish(0, 1).1, bare.finish(0, 1).1, "not in the rolling digest");
+}
+
 /// CR 702.22j, 510.1c: an attacker blocked by creatures including one with banding has the defending
 /// player divide its combat damage as `DIVISION`, one `ASSIGN` per point, options ascending ref with
 /// owner flags and no lethal floor; a trampler offers the defender only once every blocker holds lethal.
@@ -2225,6 +2276,37 @@ fn a_static_free_hand_permission_is_the_first_alternative_cost() {
     assert!(grants_free_hand_cast("Flash. You may cast spells from your hand without paying their mana costs."));
     assert!(!grants_free_hand_cast("When this enters, you may cast a spell from your hand without paying its mana cost."));
     assert!(!grants_free_hand_cast("You may cast spells from your graveyard by paying life."));
+}
+
+/// CR 601.2b-c, 602.2b, 107.3, 700.2c: an `X` announcement filters mana-payable values against the
+/// pending announcement's bounds and whether each `X` stands with the chosen mode's required targets;
+/// a lone standing value (`[0]` with zero legal targets) elides in `Session::decide`.
+#[test]
+fn standing_x_values_caps_and_elides_at_announcement() {
+    let mana_8: Vec<u32> = (0..=8).collect();
+    // Mode 0 ("destroy X target ..."): 3 legal targets, so X > 3 rolls back / lacks candidates.
+    let kept = standing_x_values(&mana_8, 0, u32::MAX, |x| x <= 3);
+    assert_eq!(kept, Some(vec![0, 1, 2, 3]));
+    // Zero legal targets: only X = 0 stands, so the announcement elides (no D line).
+    let zero = standing_x_values(&[0, 1], 0, u32::MAX, |x| x == 0).unwrap();
+    assert_eq!(zero, [0]);
+    let recs: Vec<OptRec> = zero.iter().map(|&x| OptRec { kind: act::NUMBER, mode: x as u16, ..OptRec::default() }).collect();
+    let at = At { turn: 2, step: step::PRECOMBAT_MAIN, active: 0, stack_empty: true };
+    let mut s = Session::new(PolicyName::Fixed, 0, 1, 2, false);
+    assert_eq!(s.decide(0, kind::CHOOSE, purpose_of(act::CAST, dealt_ref(0, 3), Some(0)), &recs, &at), Some(0));
+    assert_eq!((s.k, s.elided), (0, 1));
+    // Mode 1 (fixed single target, e.g. gain twice X life) or "up to X target" (CR 115.6): every payable X stands.
+    assert_eq!(standing_x_values(&mana_8, 0, u32::MAX, |_| true), Some(mana_8.clone()));
+    // Announcement bounds `least..=most` drop out-of-range values before probing `stands`.
+    let mut probed = Vec::new();
+    let bounded = standing_x_values(&mana_8, 1, 4, |x| {
+        probed.push(x);
+        x != 3
+    });
+    assert_eq!(probed, [1, 2, 3, 4]);
+    assert_eq!(bounded, Some(vec![1, 2, 4]));
+    // None stand (e.g. X >= 1 required with zero targets): `None`.
+    assert_eq!(standing_x_values(&[0, 1, 2], 1, u32::MAX, |_| false), None);
 }
 
 /// CR 115.3, 601.2c: `target_excludes_earlier` identifies later "other target" / "another target" / "third target"

@@ -19,6 +19,7 @@
 //! and `mana_subtypes` (`real.rs`, `Subtypes::mana_subtypes`) and the
 //! engine's `admit` (`gx-core` `control/admit.rs`) read the word.
 
+mod different;
 mod each;
 mod persist;
 
@@ -88,31 +89,10 @@ fn chosen_line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), R
 /// Compiles a restricted production `x` into `t`: one `ADD_MANA` per type,
 /// each naming a raw word of the production's class (CR 106.6).
 pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
-    // One unit carries one restriction class: a hand-built `ManaMore` naming
-    // a spell subtype beside an ability or card-type spell restriction cannot
-    // express both (CR 106.6a), so refuse instead of silently dropping either;
-    // `None`/`None` with no subtype cannot compile to unrestricted class 0.
-    use gx_ir::mana::Use;
     if x.of_chosen.is_some() {
         return chosen_line(x, c, t);
     }
-    if x.ability_subtype.is_some() && x.ability_subtype != x.spell_subtype {
-        return Err("compile:mana ability subtype".into());
-    }
-    if x.spell_subtype.is_some() {
-        if x.ability != Use::None {
-            return Err("compile:mana subtype with ability".into());
-        }
-        // Any spell of the subtype, or a creature spell of it (CR 205.3).
-        if !matches!(x.spell, Use::Any | Use::Creature)
-            || (x.ability_subtype.is_some() && x.spell != Use::Any)
-        {
-            return Err("compile:mana subtype with spell type".into());
-        }
-    } else if x.spell == Use::None && x.ability == Use::None {
-        return Err("compile:mana no use".into());
-    }
-    zone_ok(x)?;
+    uses_ok(x)?;
     let any_units = x.mana.iter().filter(|(m, _)| *m == Mana::Any).count();
     // One mana of any colour is split into one ability per colour first
     // (`routine::mana_choices`, CR 605.1a): left here, it is no mana ability.
@@ -136,6 +116,47 @@ pub(super) fn line(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         t.lines.push(format!("ADD_MANA ctx.controller, k@F{off}"));
     }
     Ok(())
+}
+
+/// Compiles `x`, 2 or 3 units of different colours under its restriction
+/// (CR 106.1, 106.6): the picks of `different`, each word of the class `x`'s
+/// uses code. Mana of a chosen creature type, or units other than one of any
+/// colour each, is refused by name.
+fn different_more(x: &ManaMore, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let n = u8::try_from(x.mana.len()).unwrap_or(0);
+    if x.of_chosen.is_some() || !(2..=3).contains(&n) || x.mana.iter().any(|&u| u != (Mana::Any, 1))
+    {
+        return Err("compile:mana different colours restricted".into());
+    }
+    uses_ok(x)?;
+    let class = class_of(x, t)?;
+    different::line(n, class, c, t)
+}
+
+/// The uses of `x` one unit's class can carry (CR 106.6a): a hand-built
+/// `ManaMore` naming a spell subtype beside an ability or card-type spell
+/// restriction cannot express both, so it is refused instead of silently
+/// dropping either; `None`/`None` with no subtype cannot compile to
+/// unrestricted class 0.
+fn uses_ok(x: &ManaMore) -> Result<(), Refusal> {
+    use gx_ir::mana::Use;
+    if x.ability_subtype.is_some() && x.ability_subtype != x.spell_subtype {
+        return Err("compile:mana ability subtype".into());
+    }
+    if x.spell_subtype.is_some() {
+        if x.ability != Use::None {
+            return Err("compile:mana subtype with ability".into());
+        }
+        // Any spell of the subtype, or a creature spell of it (CR 205.3).
+        if !matches!(x.spell, Use::Any | Use::Creature)
+            || (x.ability_subtype.is_some() && x.spell != Use::Any)
+        {
+            return Err("compile:mana subtype with spell type".into());
+        }
+    } else if x.spell == Use::None && x.ability == Use::None {
+        return Err("compile:mana no use".into());
+    }
+    zone_ok(x)
 }
 
 /// The zone of the sources is a flag of a card-type or subtype ability use;
@@ -405,6 +426,8 @@ pub(super) fn is_line(e: &Effect) -> bool {
             | Effect::AddManaWhenSpent(_)
             | Effect::AddManaCounted { .. }
             | Effect::AddManaCountedEach { .. }
+            | Effect::AddManaDifferent(_)
+            | Effect::AddManaDifferentMore(_)
             | Effect::AddManaPersists(..)
     )
 }
@@ -423,6 +446,8 @@ pub(super) fn line_of(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<
             count,
         } => counted(*m, *per, count, 0, c, t)?,
         Effect::AddManaCountedEach { colours, count } => each::line(colours, count, 0, c, t)?,
+        Effect::AddManaDifferent(n) => different::line(*n, 0, c, t)?,
+        Effect::AddManaDifferentMore(x) => different_more(x, c, t)?,
         Effect::AddManaPersists(inner, d) => persist::line(inner, *d, c, t)?,
         _ => return Err("compile:not a mana line".into()),
     }

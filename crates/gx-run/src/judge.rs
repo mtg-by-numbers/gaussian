@@ -65,7 +65,8 @@ pub fn candidates(codes: &[u32], base: u16) -> Vec<u16> {
     out
 }
 
-/// Four fresh seats of policy `name`, reset for game `seed`.
+/// Four fresh seats of policy `name`, reset for game seed `seed` (a
+/// game's [`Live::seed`], never its number).
 pub fn seats<'p>(name: &str, t: &'p Tables, seed: u64) -> Result<[Box<dyn Arm + 'p>; N], String> {
     let policies = gx_policy::Policies::builtin();
     let mut arms = arm::table(&policies, name, name, 0, &t.book, &t.facts)?;
@@ -76,7 +77,7 @@ pub fn seats<'p>(name: &str, t: &'p Tables, seed: u64) -> Result<[Box<dyn Arm + 
 }
 
 /// `name`'s answer at `live`'s posed decision over `codes`, from fresh seats
-/// reset for game `seed` (a seat's memory of the game so far is not
+/// reset for game seed `seed` (a seat's memory of the game so far is not
 /// replayed); nothing is applied.
 pub fn reference(
     name: &str,
@@ -318,7 +319,7 @@ impl<'p> Searcher<'p> {
     }
 
     /// The arm's choice at `live`'s posed decision over `codes`, for game
-    /// `seed`, `prev` the decision answered just before it: the root's
+    /// seed `seed` ([`Live::seed`]), `prev` the decision answered just before it: the root's
     /// `Outcome.choice`, with the decision seed the seat would be asked with
     /// in `pair` (`gx_policy::seed::decision_seed`).
     pub fn choose(

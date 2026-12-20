@@ -1,5 +1,5 @@
 //! `gx-scenario::run::engine::mutant::rules_lists`: the wrong engines that
-//! make ids of the rule lists provable (CR 120.4, 120.4b, 120.4d, 700.2,
+//! make ids of the rule lists provable (CR 120.4, 700.2,
 //! 703.2, 703.3). Each is claim-scoped to the one scenario that exercises its
 //! rule, since its fixture breaks a quantity other scenarios read too. A
 //! fixture, never a game: the op wrong engines answer `DEAL_DAMAGE` themselves
@@ -26,21 +26,12 @@ const SEAT_LIMIT: u32 = 256;
 
 group! {
     RulesLists;
-    /// A damage event skips the replacement stage: prevention never sees it,
-    /// so the damage is marked as dealt (CR 120.4b).
-    DamageSkipsReplacement,
-    /// Damage marks the creature without a damage event ever happening
-    /// (CR 120.4d).
-    DamageEventNotRecorded,
     /// A creature marked with lethal damage is destroyed by the damage itself,
     /// not by the state-based check that follows (CR 120.4, 120.5).
     MarkedDamageDestroysAtOnce,
     /// A modal spell runs its second mode whichever modes its controller
     /// chose (CR 700.2).
     ChosenModesIgnored,
-    /// The untap step gives priority: the new turn's first decision is in it
-    /// (CR 703.2).
-    UntapGivesPriority,
     /// Priority comes before the untap step's turn-based action is done: the
     /// permanents it untaps are still tapped at the first priority (CR 703.3).
     PriorityBeforeUntap,
@@ -53,17 +44,10 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// must kill.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::MarkedDamageDestroysAtOnce, &["120.4"], &[DAMAGE_SCN]),
-    (M::DamageSkipsReplacement, &["120.4b"], &[DAMAGE_SCN]),
-    (M::DamageEventNotRecorded, &["120.4d"], &[DAMAGE_SCN]),
     (
         M::ChosenModesIgnored,
         &["700.2"],
         &["choose-two-modes", "a-mode-that-moves-its-target-reads-it"],
-    ),
-    (
-        M::UntapGivesPriority,
-        &["703.2"],
-        &["untap-and-cleanup-use-no-stack-and-no-priority"],
     ),
     (
         M::PriorityBeforeUntap,
@@ -74,11 +58,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::DamageSkipsReplacement, "gx-core::replace"),
-    (M::DamageEventNotRecorded, "gx-state::event"),
     (M::MarkedDamageDestroysAtOnce, "gx-core::exec"),
     (M::ChosenModesIgnored, "gx-ir::ability"),
-    (M::UntapGivesPriority, "gx-core::control::step"),
     (M::PriorityBeforeUntap, "gx-core::control::step"),
 ];
 
@@ -89,15 +70,10 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
 }
 
 impl Hooks for M {
-    /// The damage wrong engines emit the damage event and its result
-    /// themselves, in place of `DEAL_DAMAGE`'s sequence.
+    /// [`M::MarkedDamageDestroysAtOnce`] emits the damage event and its
+    /// result itself, in place of `DEAL_DAMAGE`'s sequence.
     fn op<G: Layout>(self, g: &mut Game<G>, code: Opcode, regs: &[u32; 8]) -> Option<u32> {
-        if code != Opcode::DealDamage
-            || !matches!(
-                self,
-                M::DamageSkipsReplacement | M::DamageEventNotRecorded | M::MarkedDamageDestroysAtOnce
-            )
-        {
+        if code != Opcode::DealDamage || self != M::MarkedDamageDestroysAtOnce {
             return None;
         }
         let [src, to, n] = [regs[0], regs[1], regs[2]];
@@ -112,13 +88,9 @@ impl Hooks for M {
             .with_a(to)
             .with_b(src)
             .with_c(n);
-        if self != M::DamageEventNotRecorded {
-            g.emit(dealt).ok()?;
-        }
+        g.emit(dealt).ok()?;
         g.emit(mark).ok()?;
-        if self == M::MarkedDamageDestroysAtOnce {
-            destroy_if_lethal(g, to);
-        }
+        destroy_if_lethal(g, to);
         Some(1)
     }
 
@@ -149,10 +121,6 @@ impl Hooks for M {
         let now = g.g.regions().turn_plan.cursor;
         let arrived = now == UPKEEP && b.cursor != UPKEEP && b.cursor != UNTAP;
         match self {
-            M::UntapGivesPriority if arrived => {
-                g.g.regions().turn_plan.cursor = UNTAP;
-                g.touched(None, None, gx_state::event::facet::TURN_PLAN);
-            }
             M::PriorityBeforeUntap if arrived => {
                 let tapped: Vec<usize> = {
                     let r = g.g.regions();

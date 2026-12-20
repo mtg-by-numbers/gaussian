@@ -1,9 +1,10 @@
 //! `gx-front::lower::play`: oracle-grammar `Operation::PlayCards` lowered to
 //! `gx-ir::play::PlayCards` (CR 608.2g, 118.9).
 //!
-//! Lowered: casting one spell from a card set without paying its mana cost
+//! Lowered: casting spells from a card set without paying their mana costs
 //! (`action: CastSpell`, `actor: One(AbilityController)`, terms of `cost: Free`
-//! and `into_exile: false` alone, `count: Exactly(Constant 1)`, `cards`
+//! and `into_exile: false` alone, `count: Exactly(Constant 1)` or `AnyNumber`
+//! ([`ANY`]: one at a time, the caster's choice each time, CR 608.2g, 107.1c), `cards`
 //! lowered by [`super::filter::set`] and, when a zone's cards, a hand's). Any
 //! other arrangement refuses by shape.
 //!
@@ -20,6 +21,10 @@ use gx_ir::effect::Effect;
 use gx_ir::filter::{ObjSet, Zone};
 use gx_ir::play::PlayCards;
 
+/// `PlayCards::count` for "any number of" them (CR 107.1c, 608.2g); the
+/// compiler casts them with `CAST`'s any-number flag.
+pub const ANY: u8 = u8::MAX;
+
 /// The `cost` and `into_exile` of a `PlayCards` `a` whose `terms` name
 /// nothing else and that has no `group`: every other term at its default
 /// (null, false or empty). `None` is the operation that was `PlayWith`.
@@ -34,6 +39,15 @@ pub(crate) fn plain_terms(a: &Value) -> Option<(&Value, &Value)> {
             .all(|(k, v)| k == "cost" || k == "into_exile" || inert(v));
     let get = |k: &str| terms.iter().find(|(n, _)| n == k).map(|(_, v)| v);
     plain.then(|| get("cost").zip(get("into_exile")))?
+}
+
+/// Credits every term of the `PlayCards` `a` once a lowering took its
+/// [`plain_terms`]: `cost` and `into_exile` the caller tested, each other term
+/// held at its default (no flash permission, no look, CR 608.2g).
+pub(crate) fn read_terms(a: &Value) {
+    for (_, t) in a.get("terms").and_then(Value::obj).unwrap_or(&[]) {
+        crate::fields::read(t);
+    }
 }
 
 /// Whether the `PlayerRule::PlayPermission` payload `p` carries no terms, no
@@ -66,7 +80,8 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
         return Err(shape("play cards into exile"));
     }
     let count = a.get("count").unwrap_or(&Value::Null);
-    if count.is_null() || super::ability::count_one(count).ok() != Some(1) {
+    let any = count.str() == Some("AnyNumber");
+    if !any && (count.is_null() || super::ability::count_one(count).ok() != Some(1)) {
         return Err(shape("play cards count"));
     }
     let set = super::filter::set(a.get("cards").unwrap_or(&Value::Null))?;
@@ -81,9 +96,40 @@ pub fn effect(a: &Value) -> Result<Effect, Refusal> {
     if matches!(&set, ObjSet::Zone { zone, .. } if *zone != Zone::Hand) {
         return Err(shape("play cards zone"));
     }
+    read_terms(a);
     Ok(Effect::PlayCards(Box::new(PlayCards {
         set,
         free,
-        count: 1,
+        count: if any { ANY } else { 1 },
     })))
+}
+
+/// Whether the ability value `a` holds a `PlayCards` of "any number of" cards
+/// and every `Count::AnyNumber` in it is such a count, the position [`effect`]
+/// lowers (CR 608.2g, 107.1c). Any other "any number of" in the same ability
+/// keeps the count's refusal.
+pub(crate) fn any_count_only(a: &Value) -> bool {
+    let (all, play) = any_counts(a);
+    play > 0 && all == play
+}
+
+/// How many `"AnyNumber"` values `v` holds, and how many are a `PlayCards` count.
+fn any_counts(v: &Value) -> (usize, usize) {
+    match v {
+        Value::Str(s) => (usize::from(s == "AnyNumber"), 0),
+        Value::Arr(items) => items
+            .iter()
+            .map(any_counts)
+            .fold((0, 0), |(a, p), (x, y)| (a + x, p + y)),
+        Value::Obj(entries) => {
+            let (all, play) = entries
+                .iter()
+                .map(|(_, x)| any_counts(x))
+                .fold((0, 0), |(a, p), (x, y)| (a + x, p + y));
+            let own = kind(v) == Some("PlayCards")
+                && args(v).get("count").and_then(Value::str) == Some("AnyNumber");
+            (all, play + usize::from(own))
+        }
+        _ => (0, 0),
+    }
 }

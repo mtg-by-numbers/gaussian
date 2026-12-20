@@ -175,7 +175,8 @@ fn word_choice(x: &Value) -> Option<&Value> {
 }
 
 /// The entry a `Word` choice `op` of replacement `x` lowers to (CR 614.12b,
-/// 607.2f): one choice between its `n` words, and nothing else in the body.
+/// 607.2f): one choice between its `n` words as the source itself enters, and
+/// nothing else in the body.
 fn entry(x: &Value, op: &Value) -> Result<Ability, Refusal> {
     let terms = op.get("terms").unwrap_or(&Value::Null);
     let n = terms
@@ -204,6 +205,9 @@ fn entry(x: &Value, op: &Value) -> Result<Ability, Refusal> {
     );
     if !one || !plain || !by_you || !sole {
         return Err(refuse());
+    }
+    if !crate::lower::enter::own_entering(x.get("event")) {
+        return Err(shape("word choice event"));
     }
     Ok(Ability::Enter(Box::new(Entry {
         choose: Some(Choose::Word(2)),

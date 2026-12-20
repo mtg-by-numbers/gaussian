@@ -172,9 +172,6 @@ pub struct ScenarioProgram {
     has: Has,
     /// Under `CloakNoWard`, face-down profile 1 reads as the plain 2/2 without ward.
     no_cloak_ward: bool,
-    /// Under `SiegeNotSiege`, the Siege subtype id reads as 0 (CR 310.12a).
-    no_siege: bool,
-    no_subtype_kinds: bool,  // `SubtypeKindsUnread` (CR 205.3d)
     no_hand_abilities: bool, // `CyclingHandIgnored` (CR 702.29a)
     no_ward_life: bool,      // `WardLifeFree` (CR 702.21a, 119.4)
     ward_costs: Vec<Pips>,   // `program::ward`
@@ -197,8 +194,6 @@ impl ScenarioProgram {
     pub fn new(defs: &[&Def], mutation: Mutation) -> Result<Self, (usize, String)> {
         let mut p = Self {
             no_cloak_ward: mutation == Mutation::Cr2Tokens(mutant::cr2_tokens::M::CloakNoWard),
-            no_siege: mutation == Mutation::Cr2Pwbattle(mutant::cr2_pwbattle::M::SiegeNotSiege),
-            no_subtype_kinds: mutation == Mutation::SubtypeKindsUnread,
             no_hand_abilities: mutation
                 == Mutation::Cr2Keywords(mutant::cr2_keywords::M::CyclingHandIgnored),
             no_ward_life: mutation == Mutation::Cr2Keywords(mutant::cr2_keywords::M::WardLifeFree),
@@ -234,12 +229,6 @@ impl ScenarioProgram {
             row.statics.extend(st);
             p.parts.extend(parts);
             p.part_filters.extend(filters);
-            if let Some((st, part)) = face::landwalk_always(&d.face, i, row.statics.len(), mutation)
-                .map_err(|e| (i, e))?
-            {
-                p.parts.insert(st.routine, part);
-                row.statics.push(st);
-            }
             p.effects.extend(effects::parts(d, i, mutation));
             if p.names.insert(d.name.clone(), i).is_some() {
                 return Err((i, format!("a second def of {:?}", d.name)));
@@ -350,7 +339,6 @@ impl Program for ScenarioProgram {
     fn subtype_types(&self, id: u16) -> u16 {
         self.ids
             .name_of(id)
-            .filter(|_| !self.no_subtype_kinds)
             .map_or(0, gx_prog::subtype_kinds::kind_of)
     }
     fn subtype_id_end(&self) -> u16 {
@@ -386,9 +374,7 @@ impl Program for ScenarioProgram {
     fn spell_by_routine(&self, routine: u16) -> Option<Spell<'_>> {
         self.spell_row(usize::from(routine).checked_sub(1)?)
     }
-    fn up_to_targets(&self, routine: u16) -> u16 {
-        self.up_to_of(routine)
-    }
+    serve_spell::target_words!();
     fn ability(&self, card: u16, face: u8, i: u8) -> Option<Ability<'_>> {
         self.ability_row(self.face_row(card, face)?, usize::from(i))
     }
@@ -439,11 +425,7 @@ impl Program for ScenarioProgram {
         self.basic_lands
     }
     fn siege_subtype(&self) -> u16 {
-        if self.no_siege {
-            0
-        } else {
-            self.ids.get("Siege").unwrap_or(0)
-        }
+        self.ids.get("Siege").unwrap_or(0)
     }
     fn role_subtype(&self) -> u16 {
         self.ids.get("Role").unwrap_or(0)

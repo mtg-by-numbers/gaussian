@@ -29,6 +29,10 @@ order; O, P, U, C, F, M and R lines are side data keyed by game and stream index
 A `Y` record (each seat's mana pool at a sync point, #6039) is read into `game["Y"][k]`, side data too: it
 changes no class; at a divergence `detail.pool` names the seats whose pools differ when both sides wrote one.
 
+An `L` record (each seat's `hand;library` refs at a sync point, #6122) is read into `game["L"][k]`, side data too:
+it changes no class; at a divergence `detail.hidden` names `seatN.hand` / `seatN.library` where both sides wrote one
+and they differ (the hand as a sorted list, the library in order).
+
 An `M` record (the payment a leader made) is read into `game["M"][(k, n)]`, side data like `O`,
 `P` and `U`: it is never part of the pair stream, so it changes no class and no rolling digest. Its
 trailing `offer=RRRR:t,…` field (the sources the leader's window offered; XPAY5, report-only) is
@@ -76,6 +80,7 @@ counted on its own so a crashed game is never read as an engine that cannot enco
 """
 import json
 import os
+import re
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -280,6 +285,20 @@ def _pools(f):
     return ("Y", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), tuple(f[2:]))
 
 
+_REFS = re.compile(r"[0-9a-f]{1,4}(,[0-9a-f]{1,4})*")
+
+
+def _zones(f):
+    """`L`: each seat's `hand;library` refs at a sync point (#6122), one field per seat."""
+    pairs = []
+    for p in f[2:]:
+        hand, sep, lib = p.partition(";")
+        if not sep or not all(not x or _REFS.fullmatch(x) for x in (hand, lib)):
+            raise ValueError("invalid zones record")
+        pairs.append((hand, lib))
+    return ("L", _int(f[0], 0, 2**32 - 1), _int(f[1], 0, 2**32 - 1), tuple(pairs))
+
+
 def _shuffle(f):
     seat, n, perm = _int(f[2], 0, 255), _int(f[3], 0, 65535), f[4]
     if len(f) == 6 and f[5] == "f":
@@ -322,7 +341,7 @@ RECORDS = {"D": (9, _decision), "S": (3, _sync), "E": (6, _end), "X": (4, _excep
            "O": (3, _options), "P": (3, _projection), "B": (3, _botview), "U": (3, _view_bytes),
            "C": (3, _chars_hash), "F": (3, _chars_bytes),
            "M": ((8, 9), _pay), "R": ((5, 6, 7), _shuffle),
-           "Y": (tuple(range(3, 11)), _pools),
+           "Y": (tuple(range(3, 11)), _pools), "L": (tuple(range(3, 11)), _zones),
            "G": (5, _given), "N": (9, _left_out)}
 
 
@@ -380,7 +399,7 @@ def parse_trace(path, text=None):
             raise ParseError(f"{path}:{no}: {e}") from None
         game = games.setdefault(rec[1], {
             "stream": [], "O": {}, "P": {}, "U": {}, "O_at": {}, "P_at": {}, "U_at": {},
-            "M": {}, "Y": {}, "R": [], "G": [], "N": [], "C": {}, "F": {}, "C_at": {}, "F_at": {}, "C_seq": [], "F_seq": [],
+            "M": {}, "Y": {}, "L": {}, "R": [], "G": [], "N": [], "C": {}, "F": {}, "C_at": {}, "F_at": {}, "C_seq": [], "F_seq": [],
         })
         if rec[0] == "M":
             # Side data like O, P and U: the payment a leader made, never part of the pair stream.
@@ -389,6 +408,10 @@ def parse_trace(path, text=None):
         if rec[0] == "Y":
             # Side data: the seats' pools at the sync point of k, read only to name a field at a divergence.
             game["Y"][rec[2]] = rec[3]
+            continue
+        if rec[0] == "L":
+            # Side data: the seats' hands and libraries at the sync point of k, read only to name what differs.
+            game["L"][rec[2]] = rec[3]
             continue
         if rec[0] in ("R", "G", "N"):
             # Side data too: a shuffle the leader made after the deal, an object a payment gave up, or a play left
@@ -529,6 +552,20 @@ def _pool_fields(ga, gb, k):
         return []
     return [f"seat{n}.pool" for n in range(max(len(ya), len(yb)))
             if (ya[n] if n < len(ya) else None) != (yb[n] if n < len(yb) else None)]
+
+
+def _hidden_fields(ga, gb, k):
+    """`seatN.hand` / `seatN.library` for each seat whose zone differs at k, from both sides' `L` rows; [] when a side has none."""
+    la, lb = ga.get("L", {}).get(k), gb.get("L", {}).get(k)
+    if la is None or lb is None:
+        return []
+    out = []
+    for n in range(max(len(la), len(lb))):
+        if n >= len(la) or n >= len(lb):
+            out.append(f"seat{n}.hand")
+            continue
+        out += [f"seat{n}.{name}" for name, x, y in zip(("hand", "library"), la[n], lb[n]) if x != y]
+    return out
 
 
 def _walk(sa, sb, start=0):
@@ -791,6 +828,9 @@ def _compare(ga, gb):
     pools = _pool_fields(ga, gb, k)
     if pools:
         detail = dict(detail or {}, pool=pools)
+    hidden = _hidden_fields(ga, gb, k)
+    if hidden:
+        detail = dict(detail or {}, hidden=hidden)
     if detail:
         res["detail"] = detail
     res["depth"] = round(min(1.0, k / _total(sa, sb)), 6)

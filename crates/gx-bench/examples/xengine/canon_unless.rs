@@ -19,7 +19,7 @@ use std::mem::offset_of;
 
 use gx_core::control::{Decision, DecisionKind, Outcome, StepError, Topic, choose, frame_at};
 use gx_core::legal::operand::{Action, decode};
-use gx_oracle::canon::{act, kind, pack};
+use gx_oracle::canon::{act, kind, pack, unpack};
 use gx_oracle::trace::ExceptionClass;
 use gx_state::event::EmitStore;
 use gx_state::store::d04_control_stack::FrameChoose;
@@ -42,18 +42,131 @@ fn payment(frames: &[u8], used: u16, at: u16) -> Option<([u8; 3], u16)> {
 }
 
 impl<P: Program> CanonSession<'_, P> {
-    /// Whether `d` is the election of an "unless you pay" payment (CR 118.12).
+    /// Whether `d` is the election of an "unless you pay" payment (CR 118.12):
+    /// either a `PAY` ask carrying `choose::UNLESS`, or a fixed-object "unless"
+    /// sacrifice (`choose::fixed_pay == Some(true)`).
     pub(super) fn is_unless_ask(&mut self, d: &Decision) -> bool {
-        if d.kind != DecisionKind::Choose || d.topic != Topic::YesNo {
+        if d.kind != DecisionKind::Choose {
             return false;
         }
         let r = EmitStore::regions(self.g);
-        choose::is_unless(r.frames, r.control.used, d.frame)
+        match d.topic {
+            Topic::YesNo => choose::is_unless(r.frames, r.control.used, d.frame),
+            Topic::Permanent => {
+                choose::fixed_pay(r.frames, r.control.used, r.slots.len(), d.frame) == Some(true)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `d` is an optional `{X}` payment ask (`choose::is_pay_x`,
+    /// CR 107.3f, 608.2d), posed as `YES` / `NO` and then `NUMBER` for `X`.
+    pub(super) fn is_pay_x_ask(&mut self, d: &Decision) -> bool {
+        if d.kind != DecisionKind::Choose || d.topic != Topic::Plain {
+            return false;
+        }
+        let r = EmitStore::regions(self.g);
+        choose::is_pay_x(r.frames, r.control.used, d.frame)
+    }
+
+    /// Poses "you may pay {X}. If you do" (CR 107.3f, 608.2d) as `CHOOSE`
+    /// `YES` / `NO`, then on `YES` as `CHOOSE` `NUMBER` `x=0..=max`. Native
+    /// option `0` declines and `x + 1` pays with `X = x`.
+    pub(super) fn handle_pay_x(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        let mut buf = [0u32; 1024];
+        let n = self.list_codes(&d, &mut buf);
+        let mut decline = None;
+        let mut has_pay = false;
+        for (i, &c) in buf[..n].iter().enumerate() {
+            match decode(c) {
+                Action::Choose { n: 0 } => decline = Some((i as u16, c)),
+                Action::Choose { n: v } if u16::try_from(v - 1).is_ok() => has_pay = true,
+                _ => {
+                    self.stop_with(ExceptionClass::Unencodable, "unexpected pay X code");
+                    return Ok(Outcome::Decision(d));
+                }
+            }
+        }
+        let (Some((no_idx, no_code)), true) = (decline, has_pay) else {
+            self.stop_with(ExceptionClass::Unencodable, "incomplete pay X options");
+            return Ok(Outcome::Decision(d));
+        };
+        self.cands.clear();
+        for (a, idx, code) in [(act::YES, 0, 0), (act::NO, no_idx, no_code)] {
+            self.cands.push(Cand {
+                code: pack(a, 0, 0, 0, 0),
+                native_idx: idx,
+                native_code: code,
+            });
+        }
+        let Some(ch) = self.pose_canon(d.answerer, kind::CHOOSE, 0) else {
+            return Ok(Outcome::Decision(d));
+        };
+        if unpack(ch.code).act == act::NO {
+            return self.apply_native(&d, no_idx);
+        }
+        self.cands.clear();
+        for (i, &c) in buf[..n].iter().enumerate() {
+            if let Action::Choose { n: v } = decode(c)
+                && v >= 1
+            {
+                self.cands.push(Cand {
+                    code: pack(act::NUMBER, 0, 0, (v - 1) as u16, 0),
+                    native_idx: i as u16,
+                    native_code: c,
+                });
+            }
+        }
+        let Some(xch) = self.pose_canon(d.answerer, kind::CHOOSE, 0) else {
+            return Ok(Outcome::Decision(d));
+        };
+        self.apply_native(&d, xch.native_idx)
+    }
+
+    /// Encodes a fixed-object payment (`Action::Choose` -> `accept`, `Action::Done`
+    /// -> `decline`) into `self.cands`.
+    pub(super) fn encode_fixed_pay(
+        &mut self,
+        codes: &[u32],
+        accept: u8,
+        decline: u8,
+    ) -> Option<()> {
+        self.cands.clear();
+        for (i, &c) in codes.iter().enumerate() {
+            let code = match decode(c) {
+                Action::Done => pack(decline, 0, 0, 0, 0),
+                Action::Choose { .. } => pack(accept, 0, 0, 0, 0),
+                _ => {
+                    self.stop_with(ExceptionClass::Unencodable, "unexpected fixed pay code");
+                    return None;
+                }
+            };
+            self.cands.push(Cand {
+                code,
+                native_idx: i as u16,
+                native_code: c,
+            });
+        }
+        Some(())
     }
 
     /// Poses the election as `UNLESS` (`PAY` / `DECLINE`, purpose 0) and applies
     /// the pick as the engine's yes (1) or no (0).
     pub(super) fn handle_unless(&mut self, d: Decision) -> Result<Outcome, StepError> {
+        if d.topic == Topic::Permanent {
+            let mut buf = [0u32; 1024];
+            let n = self.list_codes(&d, &mut buf);
+            if self
+                .encode_fixed_pay(&buf[..n], act::PAY, act::DECLINE)
+                .is_none()
+            {
+                return Ok(Outcome::Decision(d));
+            }
+            let Some(ch) = self.pose_canon(d.answerer, kind::UNLESS, 0) else {
+                return Ok(Outcome::Decision(d));
+            };
+            return self.apply_native(&d, ch.native_idx);
+        }
         let mut buf = [0u32; 1024];
         let n = self.list_codes(&d, &mut buf);
         self.cands.clear();

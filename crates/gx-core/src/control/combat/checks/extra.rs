@@ -1,5 +1,5 @@
-//! `gx-core::control::combat::checks::extra`: active [`Kind::BlockExtra`] checks
-//! ("can block an additional creature", CR 509.1a). Design:
+//! `gx-core::control::combat::checks::extra`: active [`Kind::BlockExtra`]
+//! (CR 509.1a) and [`Kind::MinBlockers`] (CR 509.1b, 702.111a) checks. Design:
 //! [10-combat.md](../../../../../../docs/hld/10-combat.md).
 
 use gx_prog::combat::Kind;
@@ -7,7 +7,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::{Active, matches_creature, passes};
-use crate::control::combat::Unit;
+use crate::control::combat::{Unit, kw};
 use crate::control::{Ctx, GameStore};
 
 impl Active {
@@ -58,5 +58,52 @@ impl Active {
             }
         }
         n
+    }
+
+    /// Minimum blockers required for attacker `a` (CR 509.1b, 702.111b): `0`
+    /// unrestricted, `2` for menace, or max across menace and [`Kind::MinBlockers`].
+    #[inline]
+    pub(in crate::control::combat) fn min_blockers_of<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        a: &Unit,
+    ) -> u16 {
+        let min = if a.any(kw::MENACE) { 2 } else { 0 };
+        if !self.min_blockers {
+            return min;
+        }
+        self.min_blockers_slow(cx, a, min)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn min_blockers_slow<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        a: &Unit,
+        mut min: u16,
+    ) -> u16 {
+        for r in self.rows.iter().take(self.n) {
+            if r.check.kind == Kind::MinBlockers
+                && r.check.pips[0] >= 2
+                && matches_creature(r.check.scope, r.slot, r.attached, r.ctl, a)
+                && let Some(c) = cx
+                    .env
+                    .derive
+                    .prog
+                    .combat_checks(r.card, r.face)
+                    .get(usize::from(r.chk))
+                    .copied()
+                && passes(cx, &c.who, a, (r.ctl, r.slot))
+            {
+                min = min.max(u16::from(r.check.pips[0]));
+            }
+        }
+        min
     }
 }

@@ -612,6 +612,10 @@ pub const TRIGGERS: &[&str] = &[
     "faces-dilemma",
     "expend-4",
     "expend-8",
+    "scries",
+    "surveils",
+    "explores",
+    "amasses",
     "taps",
     "room",
 ];

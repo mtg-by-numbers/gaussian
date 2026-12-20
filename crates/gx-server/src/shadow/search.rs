@@ -9,9 +9,10 @@ use std::{
 };
 
 use gx_core::control::DecisionKind;
-use gx_encode::facts::CardFacts;
+use gx_encode::facts::{CardFacts, CardLib, global_cardlib_checked};
 use gx_policy::{Hbot, WithFacts};
 pub use gx_search::eval::Prior;
+pub use gx_search::sim::CandOrder;
 use gx_search::{
     eval::{Net, Spec},
     sim::{Config as SimConfig, Leaf, Root, SearchCtx, Stop},
@@ -48,6 +49,18 @@ impl LeafMode {
     }
 }
 
+pub fn parse_cand_order(s: &str) -> Result<CandOrder, String> {
+    match s {
+        "key" => Ok(CandOrder::Key),
+        "rank" => Ok(CandOrder::Rank),
+        "side" => Ok(CandOrder::Side),
+        "net" => Ok(CandOrder::Net),
+        other => Err(format!(
+            "bad --cand-order: {other} (want key|rank|side|net)"
+        )),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SearchConfig {
     pub sims: u32,
@@ -56,10 +69,16 @@ pub struct SearchConfig {
     pub determinizations: u32,
     pub stop_early: bool,
     pub cpuct: Option<u32>,
+    pub fpu: Option<u32>,
+    pub cand_order: Option<CandOrder>,
+    pub hold_world: bool,
+    pub tt: bool,
+    pub urgency: Option<u32>,
     pub leaf_mode: Option<LeafMode>,
     pub net_weight: Option<i16>,
     pub prior: Option<Prior>,
     pub net_path: Option<PathBuf>,
+    pub cardlib: Option<Arc<CardLib>>,
     pub choice_search: bool,
 }
 impl Default for SearchConfig {
@@ -71,10 +90,16 @@ impl Default for SearchConfig {
             determinizations: 1,
             stop_early: true,
             cpuct: None,
+            fpu: None,
+            cand_order: None,
+            hold_world: false,
+            tt: false,
+            urgency: None,
             leaf_mode: None,
             net_weight: None,
             prior: None,
             net_path: None,
+            cardlib: None,
             choice_search: true,
         }
     }
@@ -129,6 +154,7 @@ pub struct SearchDecider {
     spec: Spec,
     leaf_mode: LeafMode,
     reads_keys: bool,
+    pool: tree::ReusePool,
     pub(crate) stats: SearchStats,
     pub(crate) hbot_fallback: HbotDecider,
 }
@@ -141,9 +167,13 @@ impl SearchDecider {
             spec,
             leaf_mode,
             reads_keys,
+            pool: tree::ReusePool::default(),
             stats,
             hbot_fallback,
         })
+    }
+    pub(crate) fn reads_keys(&self) -> bool {
+        self.reads_keys
     }
     pub fn stats(&self) -> &SearchStats {
         &self.stats
@@ -160,33 +190,72 @@ impl SearchDecider {
         req: &Choose,
         (sims, dl): (u32, Option<Instant>),
     ) -> Outcome {
+        self.run_search_budget_with_prior(s, req, (sims, dl), None)
+    }
+    pub(crate) fn run_search_budget_with_prior(
+        &mut self,
+        s: &mut StagedState,
+        req: &Choose,
+        (sims, dl): (u32, Option<Instant>),
+        root_logits: Option<&[i32]>,
+    ) -> Outcome {
         let _ = gx_view::chars::pull(&s.buf.0, &mut s.buf.1, &s.prog, &mut s.buf.2);
         let facts = facts_for_eval(s, self.reads_keys);
         let eval = self.spec.resolve().with_facts(Arc::clone(&facts));
         let pol = WithFacts::new(Hbot::new(), &facts);
-        let mut t = Box::new(tree::Searcher::with_policy(&s.prog, pol).with_eval(eval));
+        let mut t = Box::new(
+            tree::Searcher::with_policy_pooled(&s.prog, pol, &mut self.pool).with_eval(eval),
+        );
+        t.swap_pool(&mut self.pool);
+        if self.cfg.tt {
+            t.tt_reserve(sims.saturating_mul(4).clamp(256, 16384));
+        }
+        if let Some(logits) = root_logits {
+            t.set_root_prior(logits);
+        }
         let root = Root::new(&s.buf.0, &s.buf.1, &s.prog, s.decision, &s.codes);
         let seed = splitmix64(s.seed ^ req.decision.seat_step.wrapping_mul(0x517c_c1b7_2722_0a95));
         let mut cfg = SimConfig::DEFAULT;
         (cfg.sims, cfg.stop_early, cfg.node_cache) = (sims, self.cfg.stop_early, 0);
         (cfg.opponent_nodes, cfg.max_n, cfg.payment_plans) = (true, true, 1);
         cfg.cpuct = self.cfg.cpuct.unwrap_or(SimConfig::DEFAULT.cpuct);
+        if let Some(v) = self.cfg.fpu {
+            cfg.fpu = v;
+        }
+        if let Some(o) = self.cfg.cand_order {
+            cfg.cand_order = o;
+        }
+        if self.cfg.hold_world {
+            (cfg.worlds, cfg.world_seeds, cfg.node_cache) = (1, true, 255);
+        }
+        if self.cfg.tt {
+            cfg.tt = true;
+        }
+        if let Some(v) = self.cfg.urgency {
+            cfg.urgency = v;
+        }
         cfg.leaf = [Leaf::Mix, Leaf::Played][usize::from(self.leaf_mode == LeafMode::Played)];
         let mut stop = BudgetStop {
             deadline: dl,
             min_sims: self.cfg.min_sims.min(sims),
         };
         let out = t.run(&root, &SearchCtx { seed }, &cfg, &mut stop);
+        (*t).reclaim_into(&mut self.pool);
         self.stats.sims_total += u64::from(out.sims);
         self.stats.early_stops += u64::from(out.stopped_early);
         self.stats.determinizations_total += 1;
         out
     }
-    fn run_search(&mut self, s: &mut StagedState, req: &Choose) -> Outcome {
+    fn run_search_with_prior(
+        &mut self,
+        s: &mut StagedState,
+        req: &Choose,
+        root_logits: Option<&[i32]>,
+    ) -> Outcome {
         let t0 = now();
         let dl =
             effective_ms(self.cfg.decision_ms, &req.clock).map(|m| t0 + Duration::from_millis(m));
-        let out = self.run_search_budget(s, req, (self.cfg.sims, dl));
+        let out = self.run_search_budget_with_prior(s, req, (self.cfg.sims, dl), root_logits);
         self.finish_decision(t0);
         out
     }
@@ -213,13 +282,17 @@ impl SearchDecider {
         }
         (out.base, Some(Variant::Base))
     }
-    fn decide_inner(
+    /// Runs search on `s` with optional external Q16 root policy logits (one
+    /// per legal code index in `s.codes`), mapping the chosen move through
+    /// `cmap` when supplied.
+    pub fn decide_with_root_prior(
         &mut self,
         s: &mut StagedState,
         req: &Choose,
         cmap: Option<&CandidateMap>,
+        root_logits: Option<&[i32]>,
     ) -> Option<usize> {
-        let out = (!s.codes.is_empty()).then(|| self.run_search(s, req))?;
+        let out = (!s.codes.is_empty()).then(|| self.run_search_with_prior(s, req, root_logits))?;
         let p = usize::from(self.pick_anytime(&out).0);
         let Some(c) = cmap else { return Some(p) };
         if c.to_wire(p).is_some() {
@@ -236,6 +309,54 @@ impl SearchDecider {
                     .filter(|&i| c.to_wire(i).is_some())
             })
     }
+    /// Plans combat declarations via search with optional external Q16 root
+    /// policy logits.
+    pub fn plan_combat_with_root_prior(
+        &mut self,
+        s: &mut StagedState,
+        r: &Choose,
+        (b, gid): (bool, u64),
+        root_logits: Option<&[i32]>,
+    ) -> Option<CombatPlan> {
+        let want = if b {
+            DecisionKind::DeclareBlockers
+        } else {
+            DecisionKind::DeclareAttackers
+        };
+        let mut out = BTreeMap::new();
+        if s.decision.kind == want && !s.codes.is_empty() {
+            let res = self.run_search_with_prior(s, r, root_logits);
+            let v = self.pick_anytime(&res).1.unwrap_or(Variant::Base);
+            if v != Variant::None {
+                play_combat(&mut self.hbot_fallback, s, r, (want, v), &mut out);
+            }
+        }
+        Some(CombatPlan {
+            group_id: gid,
+            is_block: b,
+            assignments: out,
+        })
+    }
+    /// Multi-determinization priority search with an optional per-world Q16
+    /// root policy logit provider (enabling 1 root call shared across `D` worlds).
+    pub fn decide_multi_with_root_prior(
+        &mut self,
+        a: (&ShadowSession, &Choose, u64),
+        st: &mut ShadowStats,
+        root_prior: impl FnMut(&mut StagedState, &CandidateMap) -> Option<Vec<i32>>,
+    ) -> Result<Option<u64>, String> {
+        multidet::choose_priority_with_prior(self, a, st, root_prior)
+    }
+    /// Multi-determinization priority search returning per-wire `(visits, q_sum_q16, det_wins)`
+    /// aggregated across determinizations, with an optional per-world Q16 root prior.
+    pub fn decide_multi_distribution_with_root_prior(
+        &mut self,
+        a: (&ShadowSession, &Choose, u64),
+        st: &mut ShadowStats,
+        root_prior: impl FnMut(&mut StagedState, &CandidateMap) -> Option<Vec<i32>>,
+    ) -> Result<BTreeMap<u64, (u64, i64, u32)>, String> {
+        multidet::choose_priority_distribution_with_prior(self, a, st, root_prior)
+    }
 }
 
 impl Decider for SearchDecider {
@@ -247,7 +368,7 @@ impl Decider for SearchDecider {
         self.hbot_fallback.reset(seed, seat);
     }
     fn decide(&mut self, s: &mut StagedState, req: &Choose) -> Option<usize> {
-        self.decide_inner(s, req, None)
+        self.decide_with_root_prior(s, req, None, None)
     }
     fn decide_mapped(
         &mut self,
@@ -255,7 +376,7 @@ impl Decider for SearchDecider {
         r: &Choose,
         c: &CandidateMap,
     ) -> Option<usize> {
-        self.decide_inner(s, r, Some(c))
+        self.decide_with_root_prior(s, r, Some(c), None)
     }
     fn plan_combat(
         &mut self,
@@ -264,24 +385,7 @@ impl Decider for SearchDecider {
         b: bool,
         gid: u64,
     ) -> Option<CombatPlan> {
-        let want = if b {
-            DecisionKind::DeclareBlockers
-        } else {
-            DecisionKind::DeclareAttackers
-        };
-        let mut out = BTreeMap::new();
-        if s.decision.kind == want && !s.codes.is_empty() {
-            let res = self.run_search(s, r);
-            let v = self.pick_anytime(&res).1.unwrap_or(Variant::Base);
-            if v != Variant::None {
-                play_combat(&mut self.hbot_fallback, s, r, (want, v), &mut out);
-            }
-        }
-        Some(CombatPlan {
-            group_id: gid,
-            is_block: b,
-            assignments: out,
-        })
+        self.plan_combat_with_root_prior(s, r, (b, gid), None)
     }
     fn decide_choice(&mut self, sess: &ShadowSession, req: &Choose, seed: u64) -> Option<u64> {
         if !self.cfg.choice_search {
@@ -368,6 +472,21 @@ fn build_spec(cfg: &SearchConfig) -> Result<(Spec, LeafMode, bool), String> {
             spec.set_weights(&[1, 2, 3, 1, 3, w])?;
         }
     }
+    let env_cardlib = if cfg.cardlib.is_none() {
+        global_cardlib_checked()?
+    } else {
+        None
+    };
+    let has_cardlib = cfg.cardlib.is_some() || env_cardlib.is_some();
+    if let Some(n) = net {
+        let info = n.model().info();
+        if info.needs_cardlib() && !has_cardlib {
+            return Err(format!(
+                "net {} ({}/{} front {}) requires a frozen 64D CardLib (pass --cardlib PATH or set GX_CARDLIB)",
+                info.name, info.arch, info.major, info.front
+            ));
+        }
+    }
     spec.check()?;
     spec.check_net()?;
     spec.check_prior()?;
@@ -408,7 +527,10 @@ pub(crate) fn facts_for_eval(s: &StagedState, reads_keys: bool) -> Arc<CardFacts
     if !reads_keys || s.facts.has_keys() {
         return Arc::clone(&s.facts);
     }
-    let ks = vec![1i32; usize::from(s.facts.cards())];
+    let ks = vec![0i32; usize::from(s.facts.cards())];
     let f = (*s.facts).clone();
-    Arc::new(f.with_keys(&ks).unwrap_or_else(|_| (*s.facts).clone()))
+    Arc::new(
+        f.with_keys_sparse(&ks)
+            .unwrap_or_else(|_| (*s.facts).clone()),
+    )
 }

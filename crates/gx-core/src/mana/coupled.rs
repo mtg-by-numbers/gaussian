@@ -7,29 +7,36 @@
 //! activate one while paying (601.2g, 605.3a), paying its mana cost from mana the other sources
 //! make. Such a source is not a unit of the supply but a conversion: some of the other units go
 //! into its cost and its yield comes out. [`Coupled`] holds those sources (a `{T}` ability with up
-//! to [`COUPLED_WORDS`] constant `ADD_MANA` words and no cost part past mana and `{T}`), with the
+//! to [`COUPLED_WORDS`] constant `ADD_MANA` words, or one bundle of more types as a [`BUNDLE_PAIR`]
+//! of it twice, and no cost part past mana and `{T}`), with the
 //! one word its source adds through a cost-free `{T}` mana ability instead (CR 605.3a: one `{T}`
 //! pays one of them), and [`pays`] decides a cost the plain supply cannot pay by trying each
 //! number of activations of each, and each way to pay their costs from the supply's cells and
 //! flexible units, then the exact matching on what is left plus the yields; an activation first
 //! takes that cost-free word out of the supply, so a source never adds both nor pays its own cost.
+//! An entry of no mana cost whose ability taps another permanent (CR 601.2h, 118.10) forfeits that
+//! permanent's own unit too ([`Coupled::push_pair`]): the two units, or the one its ability adds.
 //! Exact within its limits, which only ever refuse: a yield pays the cost being paid and never
 //! another such ability's cost, a unit restricted to anything but the abilities its source meets
-//! pays no such cost (a source of several alternatives pays it with one unit of one alternative,
-//! the rest of that alternative lost), and a search past [`BUDGET`] steps answers false. Fixed arrays, no
+//! pays no such cost (a source of several alternatives pays it from one alternative, whose other
+//! units stay, a colour choice's as one colour), and a search past [`BUDGET`] steps answers false. Fixed arrays, no
 //! allocation (D2).
 
 use gx_prog::spell::{GENERIC, Pips};
 use gx_state::event::mana;
 
-use super::{FLEX, GROUPS, Supply, TYPE_BITS, accepts, pays_base, pip_of, type_mask};
-use super::{flex, multi};
+use super::{FLEX, GROUPS, Supply, TYPE_BITS, pays_base, pip_of};
 use crate::cost::{PipCost, WidePips};
 
 mod cost;
 pub use cost::COST_ADMIT;
 pub(crate) use cost::{pays_cost, tap_forfeit, tap_pay_key};
+mod half;
+pub(crate) use half::half_word;
+use half::other_half;
+mod take;
 mod tap;
+use take::{multi_nodes, take_any};
 
 /// Distinct coupled sources a supply holds (identical ones are counted).
 pub const COUPLED: usize = 4;
@@ -60,8 +67,18 @@ pub struct Coupled {
     pub words: [[u32; COUPLED_WORDS]; COUPLED],
     /// Each entry's forfeited word: what its source's cost-free `{T}` mana
     /// ability merged into the cells, taken out when the entry is activated
-    /// (CR 605.3a); 0 for a source with no such ability.
+    /// (CR 605.3a); 0 for a source with no such ability. A pair entry's
+    /// ([`Coupled::push_pair`]) may be a [`flex_word`] of one unit: the one
+    /// unit its several cost-free `{T}` abilities were counted as.
     pub free: [u32; COUPLED],
+    /// Each entry's second forfeited word: the units of the permanent its
+    /// ability's cost taps, counted as that permanent's own mana and taken
+    /// out with it (CR 601.2h, 118.10; [`Coupled::push_pair`]), or what the
+    /// ability whose cost sacrificed a source that sacrifices itself added
+    /// (CR 118.3: the source feeds that cost or its own); 0 for none.
+    /// A cell word of one or more units, or a [`flex_word`] of one unit; with
+    /// [`RETURNED`], a cell word that only may not pay the entry's own cost.
+    pub helper: [u32; COUPLED],
     /// Identical sources in each entry.
     pub count: [u8; COUPLED],
     /// The other half of a hybrid symbol in each entry's cost
@@ -75,39 +92,6 @@ pub struct Coupled {
     /// for use code `c` (1 to 7): the card-type classes (1 to 63) whose
     /// ability use is among them may pay its cost too.
     pub uses: [u8; COUPLED],
-}
-
-/// The [`Coupled::half`] of two costs that differ in one typed pip: `cost`
-/// pays its low four bits' type where `other` pays the type one less than its
-/// high ones. 0 where they differ in any other way.
-pub(crate) fn half_word(cost: &Pips, other: &Pips) -> u8 {
-    let mut out = [0u8; 2];
-    for (t, (&a, &b)) in (0u8..).zip(cost.iter().zip(other)) {
-        let of = match (a == b, usize::from(t) < mana::TYPES) {
-            (true, _) => continue,
-            (false, true) if a == b + 1 => 0,
-            (false, true) if b == a + 1 => 1,
-            _ => return 0,
-        };
-        match out.get_mut(of) {
-            Some(h) if *h == 0 => *h = t + 1,
-            _ => return 0,
-        }
-    }
-    match out {
-        [a, b] if a > 0 && b > 0 => (a - 1) | b << 4,
-        _ => 0,
-    }
-}
-
-/// `cost` with its hybrid symbol paid by the other half.
-fn other_half(cost: &Pips, half: u8) -> Option<Pips> {
-    let mut out = *cost;
-    let to = usize::from(half >> 4).checked_sub(1)?;
-    let from = out.get_mut(usize::from(half & 0xf))?;
-    *from = from.checked_sub(1)?;
-    *out.get_mut(to)? += 1;
-    Some(out)
 }
 
 /// Encodes a colour-choice word of `n` units of one chosen type for
@@ -126,6 +110,11 @@ pub(crate) const INDEPENDENT: u32 = 1 << 30;
 /// (CR 106.1, 605.1a: one ability per bundle): bit 31 of `words[0]`, each
 /// bundle the count of each type in four bits ([`bundle_pair`]).
 pub(crate) const BUNDLE_PAIR: u32 = 1 << 31;
+
+/// A [`Coupled::helper`] cell word's bit: taken out before the entry's cost is
+/// paid and added back with its yield (CR 601.2g, 601.2h, 118.3: what a leg
+/// made sacrificing the source of a `{T}` ability pays anything but its cost).
+pub(crate) const RETURNED: u32 = 1 << 31;
 
 /// The two bundles `a` and `b` (units of each type, at most 15) of keys with
 /// the attribute nibble of `rest` (bits 12 to 15) and no class, as one entry's
@@ -164,16 +153,6 @@ fn bundles_of(ws: [u32; COUPLED_WORDS]) -> (u8, [[u8; mana::TYPES]; 2]) {
     )
 }
 
-/// One bundle's counts as plain words, one per type held.
-fn bundle_words(attr: u8, v: [u8; mana::TYPES]) -> [u32; COUPLED_WORDS] {
-    let mut out = [0u32; COUPLED_WORDS];
-    let held = v.iter().enumerate().filter(|(_, n)| **n > 0);
-    for (o, (t, &n)) in out.iter_mut().zip(held) {
-        *o = mana::word(mana::key(0, t as u8, attr), n);
-    }
-    out
-}
-
 impl Coupled {
     /// Zeroed literal for [`Supply::of`]: zeroed in place.
     #[inline(always)]
@@ -183,6 +162,7 @@ impl Coupled {
             cost: [[0; 8]; COUPLED],
             words: [[0; COUPLED_WORDS]; COUPLED],
             free: [0; COUPLED],
+            helper: [0; COUPLED],
             count: [0; COUPLED],
             half: [0; COUPLED],
             pays: [0; COUPLED],
@@ -217,17 +197,37 @@ impl Coupled {
         free: u32,
         count: u8,
     ) -> bool {
-        self.push_for(ch, words, (free, count), 0)
+        self.push_for(ch, words, ([free, 0], count), 0)
     }
 
     /// [`push_entry`](Self::push_entry) for a source that admits the classes
     /// `pays` (a source's `admit` mask) as an ability; entries merge only
-    /// when the classes it keeps are equal too.
+    /// when the classes it keeps are equal too. `forfeits` is its free word
+    /// and its [`Self::helper`] word (0: none).
     pub fn push_for(
+        &mut self,
+        ch: (Pips, u8),
+        words: [u32; COUPLED_WORDS],
+        (forfeits, count): ([u32; 2], u8),
+        pays: u128,
+    ) -> bool {
+        self.push_at(ch, words, (forfeits, count), pays)
+    }
+
+    /// Adds one source whose `{T}` adds its cost-free word `free` (0: none)
+    /// or, tapping another permanent whose own units are `helper`, adds
+    /// `words` instead (CR 601.2h, 118.10, 605.3a): an entry of no mana cost
+    /// that forfeits both. Each forfeit is a cell word, or a [`flex_word`] of
+    /// one unit. `false` when full.
+    pub(crate) fn push_pair(&mut self, words: [u32; 2], free: u32, helper: u32) -> bool {
+        self.push_at(([0; 8], 0), words, ([free, helper], 1), 0)
+    }
+
+    fn push_at(
         &mut self,
         (cost, half): (Pips, u8),
         mut words: [u32; COUPLED_WORDS],
-        (free, count): (u32, u8),
+        ([free, helper], count): ([u32; 2], u8),
         pays: u128,
     ) -> bool {
         if count == 0 {
@@ -252,6 +252,7 @@ impl Coupled {
         let same = |s: &Self, i: &usize| {
             let key = (s.cost.get(*i), s.words.get(*i), s.free.get(*i));
             key == (Some(&cost), Some(&words), Some(&free))
+                && s.helper.get(*i) == Some(&helper)
                 && s.half.get(*i) == Some(&half)
                 && s.pays.get(*i) == Some(&pays)
                 && s.uses.get(*i) == Some(&uses)
@@ -273,13 +274,14 @@ impl Coupled {
             self.cost.get_mut(n),
             self.words.get_mut(n),
             self.free.get_mut(n),
+            self.helper.get_mut(n),
             self.count.get_mut(n),
             self.half.get_mut(n),
-            self.pays.get_mut(n),
-            self.uses.get_mut(n),
+            (self.pays.get_mut(n), self.uses.get_mut(n)),
         ) {
-            (Some(c), Some(w), Some(f), Some(k), Some(h), Some(a), Some(u)) => {
-                (*c, *w, *f, *k, *h, *a, *u) = (cost, words, free, count, half, pays, uses);
+            (Some(c), Some(w), Some(f), Some(e), Some(k), Some(h), (Some(a), Some(u))) => {
+                (*c, *w, *f, *e, *k, *h) = (cost, words, free, helper, count, half);
+                (*a, *u) = (pays, uses);
                 self.len += 1;
                 true
             }
@@ -293,9 +295,19 @@ impl Coupled {
         let n = usize::from(self.len).min(COUPLED);
         let mut out = 0u32;
         let entries = self.cost.iter().zip(&self.words).zip(&self.free);
-        for (((c, ws), &f), &k) in entries.zip(&self.count).take(n) {
-            let paid: u32 =
-                c.iter().map(|&p| u32::from(p)).sum::<u32>() + u32::from(mana::count(f));
+        let entries = entries.zip(&self.helper);
+        for ((((c, ws), &f), &e), &k) in entries.zip(&self.count).take(n) {
+            // A forfeited word's units are bits 16 to 23: a flexible or tap-pay
+            // word keeps its mask above them.
+            let units = |w: u32| {
+                if gx_state::mutant::on("coupled-forfeit-mask-counted") {
+                    u32::from(mana::count(w))
+                } else {
+                    (w >> 16) & 0xff
+                }
+            };
+            let e = if e & RETURNED != 0 { 0 } else { units(e) };
+            let paid: u32 = c.iter().map(|&p| u32::from(p)).sum::<u32>() + units(f) + e;
             let added: u32 = if ws[0] & BUNDLE_PAIR != 0 {
                 bundles_of(*ws)
                     .1
@@ -330,7 +342,13 @@ impl Yields {
     }
     fn add(&mut self, ws: [u32; COUPLED_WORDS]) {
         let m = (ws[0] >> 24) as u8 & TYPE_BITS;
-        if m != 0 {
+        if ws[0] & BUNDLE_PAIR != 0 {
+            // A bundle (as both halves of a pair): one plain word per type it holds.
+            let (attr, [v, _]) = bundles_of(ws);
+            for (t, &n) in (0u8..).zip(&v).filter(|(_, n)| **n > 0) {
+                super::merge(&mut self.0, mana::word(mana::key(0, t, attr), n));
+            }
+        } else if m != 0 {
             let n = if ws[0] & INDEPENDENT != 0 {
                 ((ws[0] >> 16) & 0xff) as u8
             } else {
@@ -454,12 +472,39 @@ pub(crate) fn try_after(
     p: &impl PipCost,
     (admit, own): (u128, u128),
 ) -> Option<bool> {
+    try_after_yields(
+        s,
+        (a.0, Yields(*a.1, [(0, 0, 0); COUPLED], 0)),
+        p,
+        (admit, own),
+    )
+}
+
+/// [`pays_after`] for an ability whose yield is, besides its cells, coupled
+/// entry words (a [`flex_word`], with [`INDEPENDENT`] for units each picked on
+/// their own, CR 106.1).
+pub(crate) fn pays_after_words(
+    s: &Supply,
+    (cost, cells, words): (&Pips, &[u32; mana::CELLS], [u32; COUPLED_WORDS]),
+    p: &impl PipCost,
+    (admit, own): (u128, u128),
+) -> bool {
+    let mut cur = Yields(*cells, [(0, 0, 0); COUPLED], 0);
+    cur.add(words);
+    try_after_yields(s, (cost, cur), p, (admit, own)) == Some(true)
+}
+
+fn try_after_yields(
+    s: &Supply,
+    (cost, cur): (&Pips, Yields),
+    p: &impl PipCost,
+    (admit, own): (u128, u128),
+) -> Option<bool> {
     let pips = p.wide();
     let (base, mut search) = Search::new(s, &pips, admit);
     search.after = own;
-    let cur = Yields(*a.1, [(0, 0, 0); COUPLED], 0);
     let st = (&base, &Yields::EMPTY, &cur, s.coupled.count);
-    let ok = search.cost((usize::MAX, 0), st, *a.0, 0, None);
+    let ok = search.cost((usize::MAX, 0), st, *cost, 0, None);
     (ok || search.budget > 0).then_some(ok)
 }
 
@@ -522,9 +567,9 @@ impl<'a> Search<'a> {
         let mut out = [[0; COUPLED_WORDS]; mana::TYPES];
         if ws[0] & BUNDLE_PAIR != 0 {
             let (attr, [x, y]) = bundles_of(ws);
-            out[0] = bundle_words(attr, x);
-            out[1] = bundle_words(attr, y);
-            return (out, 2);
+            let rest = u16::from(attr) << 12;
+            (out[0], out[1]) = (bundle_pair(rest, x, x), bundle_pair(rest, y, y));
+            return (out, 1 + usize::from(x != y));
         }
         let (m, n) = (
             (ws[0] >> 24) as u8 & TYPE_BITS,
@@ -581,6 +626,7 @@ impl<'a> Search<'a> {
             && let (Some(&cost), Some(&ws), Some(&f)) =
                 (self.c.cost.get(i), self.c.words.get(i), self.c.free.get(i))
             && let Some(rest) = forfeit(sup, f)
+            && let Some((rest, back)) = helper(&rest, self.c.helper.get(i).copied().unwrap_or(0))
         {
             let mut nl = left;
             if let Some(l) = nl.get_mut(i) {
@@ -591,6 +637,9 @@ impl<'a> Search<'a> {
             return alts.iter().take(len).any(|&w| {
                 let mut nc = *cur;
                 nc.add(w);
+                if back != 0 {
+                    nc.add([back, 0]);
+                }
                 let st = (&rest, avail, &nc, nl);
                 self.cost((i, passes), st, cost, min_first, None)
                     || other.is_some_and(|c| self.cost((i, passes), st, c, min_first, None))
@@ -642,9 +691,9 @@ impl<'a> Search<'a> {
             if self.budget == 0 {
                 return false;
             }
-            let next_from = if same { node } else { 0 };
             let next_first = first.or(Some(node));
-            if let Some((ns, na)) = take_any(sup, avail, (sn, node), (g, pay))
+            if let Some((ns, na, back)) = take_any(sup, avail, (sn, node), (g, pay))
+                && let next_from = if same && !back { node } else { 0 }
                 && self.cost(step, (&ns, &na, cur, left), rest, next_from, next_first)
             {
                 return true;
@@ -656,14 +705,23 @@ impl<'a> Search<'a> {
 
 /// `sup` less the word `w` a coupled source's cost-free `{T}` ability merged
 /// into its cells (CR 605.3a: activating the coupled ability taps the source
-/// instead), or None when the cells no longer hold it. Units of one key are
-/// fungible, so which source's unit leaves does not matter.
+/// instead), or the helper unit [`Coupled::helper`] names (a cell word or one
+/// flexible unit), or None when the supply no longer holds it. Units of one
+/// key are fungible, so which source's unit leaves does not matter.
 fn forfeit(sup: &Supply, w: u32) -> Option<Supply> {
     let n = mana::count(w);
     if n == 0 {
         return Some(*sup);
     }
     let key = mana::key_of(w);
+    if w >> 24 != 0 && mana::ty(key) == mana::NO_TYPE {
+        // A helper's flexible unit ([`flex_word`]).
+        let mut out = *sup;
+        return out
+            .flex
+            .remove_one(key, (w >> 24) as u8 & TYPE_BITS)
+            .then_some(out);
+    }
     if w >> 24 != 0 {
         return tap::forfeit_tap(sup, w);
     }
@@ -676,115 +734,14 @@ fn forfeit(sup: &Supply, w: u32) -> Option<Supply> {
     Some(out)
 }
 
-fn take_any(
-    sup: &Supply,
-    avail: &Yields,
-    (sn, node): (usize, usize),
-    (g, pay): (usize, u128),
-) -> Option<(Supply, Yields)> {
-    if node < sn {
-        return take(sup, node, (g, pay)).map(|s| (s, *avail));
+/// `sup` less an entry's [`Coupled::helper`] `h` ([`forfeit`]), and the word its
+/// yield adds back: a [`RETURNED`] one, when the cells hold it; else it is
+/// left (a unit of an alternative the walk merged may still pay the cost).
+fn helper(sup: &Supply, h: u32) -> Option<(Supply, u32)> {
+    if h & RETURNED == 0 {
+        return forfeit(sup, h).map(|s| (s, 0));
     }
-    let (mut a, rel) = (*avail, node - sn);
-    if let Some(c) = a.0.get_mut(rel) {
-        let (key, n) = (mana::key_of(*c), mana::count(*c));
-        if n == 0 || mana::class(key) != 0 || !accepts(g, key, type_mask(key)) {
-            return None;
-        }
-        *c = u32::from(key) | u32::from(n - 1) << 16;
-        return Some((*sup, a));
-    }
-    let e = a.1.get_mut(rel - mana::CELLS)?;
-    let mask = e.1 & TYPE_BITS;
-    if e.2 == 0 || mask == 0 || mana::class(e.0) != 0 || !accepts(g, e.0, mask) {
-        return None;
-    }
-    e.2 -= 1;
-    Some((*sup, a))
-}
-
-/// `sup` less one unrestricted unit of node `node` (a cell, then a flexible
-/// bucket) that pays a pip of group `g`, or None when it has none.
-fn take(sup: &Supply, node: usize, (g, pay): (usize, u128)) -> Option<Supply> {
-    let mut out = *sup;
-    if node < mana::CELLS {
-        let c = out.cells.get_mut(node)?;
-        let (key, n) = (mana::key_of(*c), mana::count(*c));
-        if n == 0 || !pays_cost(key, pay) || !accepts(g, key, type_mask(key)) {
-            return None;
-        }
-        *c = u32::from(key) | u32::from(n - 1) << 16;
-        return Some(out);
-    }
-    let b = node - mana::CELLS;
-    let fl = usize::from(out.flex.len).min(FLEX);
-    if b >= fl {
-        return take_multi(&mut out, b - fl, (g, pay)).then_some(out);
-    }
-    let key = *out.flex.keys.get(b)?;
-    let raw = *out.flex.masks.get(b)?;
-    let mask = raw & TYPE_BITS;
-    let n = out.flex.counts.get_mut(b)?;
-    if *n == 0
-        || mask == 0
-        || cost::refuses(raw & flex::TAP != 0)
-        || !pays_cost(key, pay)
-        || !accepts(g, key, mask)
-    {
-        return None;
-    }
-    *n -= 1;
-    Some(out)
-}
-
-/// Multi-source buckets a cost's search may take a unit from.
-fn multi_nodes(sup: &Supply) -> usize {
-    if gx_state::mutant::on("coupled-cost-skips-multi") {
-        return 0;
-    }
-    usize::from(sup.multi.len).min(multi::MULTI)
-}
-
-/// Takes the source of bucket `b` of `out.multi` out of it when one of its
-/// alternatives holds a unit that pays a pip of group `g` and that `pay`
-/// admits (CR 605.3a: the source's one `{T}` makes that alternative, and the
-/// cost is paid with one of its units, the others lost; CR 106.6: a unit
-/// restricted to a use the paid-for ability does not meet is not one that
-/// pays, so a land with a restricted second ability still pays with its plain
-/// one).
-fn take_multi(out: &mut Supply, b: usize, (g, pay): (usize, u128)) -> bool {
-    let n = usize::from(out.multi.n_alts.get(b).copied().unwrap_or(0)).min(multi::ALTS);
-    let (Some(&keys), Some(&amts), Some(&masks)) = (
-        out.multi.alt_key.get(b),
-        out.multi.alt_amt.get(b),
-        out.multi.alt_mask.get(b),
-    ) else {
-        return false;
-    };
-    let pays = keys
-        .iter()
-        .zip(&amts)
-        .zip(&masks)
-        .take(n)
-        .any(|((&k, &a), &m)| {
-            let types = if m & TYPE_BITS != 0 {
-                m & TYPE_BITS
-            } else {
-                type_mask(k)
-            };
-            (a == 1 || a > 1 && !gx_state::mutant::on("coupled-cost-one-unit-alts"))
-                && pays_cost(k, pay)
-                && m & !(TYPE_BITS | multi::GEN_ONLY) == 0
-                && if m & multi::GEN_ONLY != 0 {
-                    g == super::G_GENERIC
-                } else {
-                    accepts(g, k, types)
-                }
-        });
-    pays && match (keys.get(..n), amts.get(..n), masks.get(..n)) {
-        (Some(k), Some(a), Some(m)) => out.multi.remove_one(k, a, m),
-        _ => false,
-    }
+    Some(forfeit(sup, h & !RETURNED).map_or((*sup, 0), |s| (s, h & !RETURNED)))
 }
 
 #[cfg(test)]

@@ -62,6 +62,8 @@ pub mod pc {
     pub const EXERT: u16 = 7;
     /// Announce the bands (CR 508.1e).
     pub const BAND: u16 = 8;
+    /// Choose the creature each enlist attacker taps (CR 702.154a).
+    pub const ENLIST: u16 = 9;
 }
 
 /// Bits of `FrameAttackers.flags`.
@@ -162,6 +164,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             super::attack_tap::tap(cx, f.at)?;
         }
         pc::EXERT => return super::exert::run(cx, f),
+        pc::ENLIST => return super::enlist::run(cx, f),
         pc::BAND => return super::band::run(cx, f),
         pc::TOTAL => total_cost(cx, f)?,
         pc::MANA => return super::pay::open(cx, f, PAY_LAYOUT),
@@ -213,6 +216,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     if f.pc == pc::EXERT {
         super::exert::enumerate(sink);
         return Ok(());
+    }
+    if f.pc == pc::ENLIST {
+        return super::enlist::enumerate(cx, f, sink);
     }
     if f.pc == pc::BAND {
         return super::band::enumerate(cx, f, sink);
@@ -397,9 +403,7 @@ fn walkers<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mut set = [0u32; super::super::activate::SLOT_WORDS];
     for p in super::members(field, 0) {
         let enemy = super::unit(cx, p).is_some_and(|w| {
-            w.types & (ty::PLANESWALKER | ty::BATTLE) != 0
-                && w.defending_seat()
-                    .is_some_and(|d| d != seat && live & (1 << d) != 0)
+            w.types & (ty::PLANESWALKER | ty::BATTLE) != 0 && w.attackable_by(seat, live)
         });
         if enemy && let Some(w) = set.get_mut(p / 32) {
             *w |= 1 << (p % 32);
@@ -417,12 +421,13 @@ pub(super) fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     seat: u8,
     unless: &mut super::rule::UnlessCache,
 ) -> bool {
-    let sick = u.status & status::SICK != 0 && !u.any(kw::HASTE);
+    let sick = u.status & status::SICK != 0 && !super::rule::hasty(u);
     if u.controller != seat
         || u.types & ty::CREATURE == 0
         || sick
         || (u.any(kw::DEFENDER) && !super::rule::ignore_defender(cx, u))
-        || u.status & (status::TAPPED | status::ATTACKING | status::BLOCKING) != 0
+        || u.status & (status::ATTACKING | status::BLOCKING) != 0
+        || (u.status & status::TAPPED != 0 && !tapped_haste_point(u))
     {
         return false;
     }
@@ -430,16 +435,11 @@ pub(super) fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     super::rule::may_attack(cx, u, seat, unless) && super::attack_ext::extra(cx, u, seat)
 }
 
-/// Engine points (CR 806.2b, 903.2): attack left (only the next seat is
-/// attacked); a range of influence of one (only the seats beside the attacker).
-#[inline(always)]
-fn wrong_range(from: u8, s: u8, n: usize) -> bool {
-    let (from, s, n) = (usize::from(from), usize::from(s), n.max(1));
-    let left = (from + 1) % n == s;
-    (gx_state::mutant::on("ffa-attacks-left-only") && !left)
-        || (gx_state::mutant::on("commander-range-of-influence-one")
-            && !left
-            && (s + 1) % n != from)
+/// Engine point (CR 702.10b): wrong, a tapped creature with haste may
+/// attack, as if haste lifted more than summoning sickness. Debug builds only.
+#[cold]
+fn tapped_haste_point(u: &Unit) -> bool {
+    gx_state::mutant::on("haste-attacker-may-be-tapped") && u.any(kw::HASTE)
 }
 
 /// Pushes `slot`'s `ATTACK` codes: each live opponent, then each planeswalker
@@ -459,7 +459,7 @@ pub(super) fn targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let ok = |t: u32| pref.as_ref().is_none_or(|p| p.allows(t));
     for s in 0..n as u8 {
         if s == scan.seat
-            || wrong_range(scan.seat, s, n)
+            || super::attack_ext::wrong_range(scan.seat, s, n)
             || live & (1 << s) == 0
             || !ok(s as u32)
             || !scan.active.may_attack(cx, u, checks::Defending::Player(s))
@@ -552,10 +552,7 @@ fn offered<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     else {
         return Ok(false);
     };
-    let Some(d) = w
-        .defending_seat()
-        .filter(|&d| d != seat && live & (1 << d) != 0)
-    else {
+    let Some(d) = w.defending_seat().filter(|_| w.attackable_by(seat, live)) else {
         return Ok(false);
     };
     let def = checks::Defending::Permanent {
@@ -583,6 +580,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if f.pc == pc::EXERT {
         return super::exert::resume(cx, f, action);
+    }
+    if f.pc == pc::ENLIST {
+        return super::enlist::resume(cx, f, action);
     }
     if f.pc == pc::BAND {
         return super::band::resume(cx, f, action);
@@ -635,7 +635,7 @@ fn declare<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     // The seats are layer 2's (D12, CR 508.1a, 508.1b): the attacking
     // player, and a planeswalker's or battle's controller in `chars`.
     let (target, def) = if t < TARGET_OBJ {
-        (t, t as u8)
+        super::attack_ext::declared_seat(seat, t, cx.seats())
     } else {
         let p = (t - TARGET_OBJ) as u16;
         let def = super::unit(cx, usize::from(p))
@@ -680,7 +680,7 @@ fn live_ref<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// CR 508.1k, 508.1m, 508.2a: observes all declared attackers together in one
 /// closing batch after every attacker is in the attacking state and
 /// characteristics are derived. When a single creature attacks alone
-/// (CR 506.5), pends exalted triggers (CR 702.83a).
+/// (CR 506.5), pends exalted triggers (CR 702.83a; point: any count, 702.83b).
 fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
@@ -716,6 +716,7 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let attackers = k;
     if cx.env.derive.prog.has_combat_checks() {
         super::exert::apply_and_pend(cx, seat, &mut k)?;
+        super::enlist::pend_all(cx, seat)?;
     }
     if !per_attacker_mutant() {
         let env = &mut *cx.env;
@@ -730,7 +731,7 @@ fn observe<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         crate::trigger::keyword::decayed_attacks::<J, L, G>(cx.g, cx.d, cx.log, seat, obj)
             .map_err(crate::trigger::step_error)?;
     }
-    if attackers == 1 {
+    if attackers == 1 || gx_state::mutant::on("exalted-on-two-attackers") {
         crate::trigger::keyword::exalted_attacks_alone::<J, L, G>(
             cx.g,
             cx.d,

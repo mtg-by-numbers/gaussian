@@ -1,0 +1,87 @@
+# Two seats. The real sorcery (Oracle id 52be3da7-1e55-44c4-88bc-fb578a635ec0) divides an
+# amount among any number of target creatures; the amount is the greatest power among the
+# creatures its caster controls as it is cast, here 9 (power 3 and six +1/+1 counters;
+# CR 601.2d, 208.1). Each target takes at least 1, so no more targets are chosen than the
+# amount: the ninth pick, past the eight places, is offered, and after it no tenth is
+# asked though a tenth creature and the caster's own are legal targets (CR 601.2c,
+# 601.2d). Each of the nine takes 1 and is dealt it on resolution (CR 608.2c).
+scenario a-real-divided-damage-ends-its-targets-at-an-amount-of-nine
+cites 601.2c
+source cr-rule 601.2c
+seats 2
+format duel
+tag target divide oracle
+def "Wide Salvo" oracle 52be3da7-1e55-44c4-88bc-fb578a635ec0
+def "Marsh Vole" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Grove Brute" oracle 9cda6cb8-c254-413a-babd-0e24e7b89cc4
+
+[setup]
+card p1 hand "Wide Salvo" as @salvo
+card p1 battlefield "Grove Brute" as @brute counter +1/+1 6
+card p2 battlefield "Marsh Vole" as @v1
+card p2 battlefield "Marsh Vole" as @v2
+card p2 battlefield "Marsh Vole" as @v3
+card p2 battlefield "Marsh Vole" as @v4
+card p2 battlefield "Marsh Vole" as @v5
+card p2 battlefield "Marsh Vole" as @v6
+card p2 battlefield "Marsh Vole" as @v7
+card p2 battlefield "Marsh Vole" as @v8
+card p2 battlefield "Marsh Vole" as @v9
+card p2 battlefield "Marsh Vole" as @v10
+mana p1 {3}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @salvo
+p1 choose target @v1
+p1 choose target @v2
+p1 choose target @v3
+p1 choose target @v4
+p1 choose target @v5
+p1 choose target @v6
+p1 choose target @v7
+p1 choose target @v8
+
+[expect]
+decision p1 choose
+offered target @v9
+offered target @v10
+offered choose done
+
+[actions]
+p1 choose target @v9
+
+[expect]
+decision p1 choose
+not-offered target @v10
+not-offered target @brute
+not-offered choose done
+
+[actions]
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+p1 choose 1
+
+[expect]
+decision p1 priority
+share @salvo 9 1
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+damage @v1 1
+damage @v9 1
+damage @v10 0
+zone @v10 battlefield

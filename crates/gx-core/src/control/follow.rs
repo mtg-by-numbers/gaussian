@@ -101,7 +101,8 @@ fn sync_at<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let mut changes = [Event::ZERO; ROWS];
         let (mut m, mut exiles) = (0, 0);
         for &(obj, seat) in found {
-            let departed = crate::exec::each::left(cx.g, seat);
+            let departed =
+                crate::exec::each::left(cx.g, seat) && !gx_view::chars::departed_control_applied();
             let wrong = gx_state::mutant::on("control-reverts-to-departed-seat");
             // CR 800.4c: control would revert to a seat that has left and no
             // other effect gives the object a controller: it is exiled, never

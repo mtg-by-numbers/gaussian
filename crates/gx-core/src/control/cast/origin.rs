@@ -44,14 +44,9 @@
 //! when it leaves the stack. A mark is an `ObjRef`, so it dies with its
 //! object (CR 400.7); a per-turn one, so it dies with the turn (CR 514.2).
 //!
-//! Cost: with no casting record in the program (`has_casting` false) and no
-//! live mark, one bitmap word test per listing (the engine's links pool).
-//! With casting records, one walk of the seat's graveyard per listing, and
-//! the printed cast's tests for the cards that have a flashback or yard
-//! record; with live marks, one pass over the pool's used rows and a test
-//! per marked card. A per-seat bit "its graveyard holds a card with a
-//! record", kept by the `ZoneMove` fold, would make the walk free when it
-//! holds none.
+//! Cost: with no casting record (`has_casting` false) and no live mark, one
+//! bitmap test per listing; otherwise graveyard/mark/permit scans filtered by
+//! `CardMasks::yard_cast`.
 //!
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md#algorithms).
 
@@ -171,6 +166,7 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     seat: u8,
     sink: &mut Sink,
     rules: &mut Option<Sources>,
+    af: Option<&mut super::super::activate::Afford>,
 ) {
     let prog = cx.env.derive.prog;
     let casting = prog.has_casting();
@@ -187,10 +183,10 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // One copy of the listing for a program with cost modifiers, one for a
     // program with none, as the printed listing does.
     match (prog.has_cost_mods(), cx.env.flex_pips) {
-        (false, false) => others::<_, _, _, _, false, false>(cx, seat, sink, casting, rules),
-        (true, false) => others::<_, _, _, _, true, false>(cx, seat, sink, casting, rules),
-        (false, true) => others::<_, _, _, _, false, true>(cx, seat, sink, casting, rules),
-        (true, true) => others::<_, _, _, _, true, true>(cx, seat, sink, casting, rules),
+        (false, false) => others::<_, _, _, _, false, false>(cx, seat, sink, casting, rules, af),
+        (true, false) => others::<_, _, _, _, true, false>(cx, seat, sink, casting, rules, af),
+        (false, true) => others::<_, _, _, _, false, true>(cx, seat, sink, casting, rules, af),
+        (true, true) => others::<_, _, _, _, true, true>(cx, seat, sink, casting, rules, af),
     }
 }
 
@@ -210,6 +206,7 @@ fn others<
     sink: &mut Sink,
     casting: bool,
     rules: &mut Option<Sources>,
+    mut af: Option<&mut super::super::activate::Afford>,
 ) {
     let memo = &mut Listing::<MODS, FLEX>::new();
     memo.sources = *rules;
@@ -227,8 +224,16 @@ fn others<
     if rules.is_none() {
         *rules = memo.sources;
     }
-    while let Some((slot, [recorded, marked, permitted, offered])) =
-        next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk])
+    let mut first = next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk]);
+    if first.is_none() {
+        return;
+    }
+    if let Some(af) = af.as_deref_mut() {
+        memo.take_afford(af);
+    }
+    while let Some((slot, [recorded, marked, permitted, offered])) = first
+        .take()
+        .or_else(|| next_slot([&mut records, &mut marks, &mut permits, &mut offers.walk]))
     {
         let Some(card) = cx.g.regions().slots.get(usize::from(slot)).map(|s| s.card) else {
             continue;
@@ -241,21 +246,24 @@ fn others<
             (&mut *sink, &mut *memo),
         ) {
             Some(true) => continue,
-            Some(false) => return,
+            Some(false) => break,
             None => {}
         }
         if recorded && !record_codes(cx, seat, (slot, card), sink, memo) {
-            return;
+            break;
         }
         if marked && !turn_permit::push(cx, seat, (slot, card), sink, memo) {
-            return;
+            break;
         }
         if permitted && !exile_permit::push(cx, seat, (slot, card), sink, memo) {
-            return;
+            break;
         }
         if offered && !top_permit::offer(cx, seat, (slot, card), sink, memo, &offers) {
-            return;
+            break;
         }
+    }
+    if let Some(af) = af {
+        memo.return_afford(af);
     }
 }
 
@@ -305,27 +313,30 @@ fn next_slot(mut walks: [&mut SlotWalk; 4]) -> Option<(u16, [bool; 4])> {
     Some((least, hit))
 }
 
-/// Adds to `walk` the graveyard slots of `seat` whose card has a casting
-/// record of the two graveyard permissions. `casting` is the program's
-/// `has_casting`, read once by the caller, and `has_aftermath` is read once
-/// here: program facts, not read again per card.
+/// Adds `seat`'s graveyard slots with a casting record or aftermath to `walk`.
 fn record_slots<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     casting: bool,
     walk: &mut SlotWalk,
 ) {
-    let prog = cx.env.derive.prog;
-    let after = prog.has_aftermath();
     let r = cx.g.regions();
-    for &s in zone::segment(
+    let yard = zone::segment(
         r.order,
         r.zones,
         r.index,
         zone::graveyard(usize::from(seat)),
-    ) {
+    );
+    if yard.is_empty() {
+        return;
+    }
+    let prog = cx.env.derive.prog;
+    let mask = prog.card_masks().map(|m| m.yard_cast);
+    let after = prog.has_aftermath();
+    for &s in yard {
         let record = r.slots.get(usize::from(s)).is_some_and(|x| {
             x.status & (status::TOKEN | status::COPY) == 0
+                && !mask.is_some_and(|b| !gx_view::ce::part::CardMasks::has(b, x.card))
                 && ((casting
                     && chars::casting_active(prog, x.card, 0).any(|c| {
                         c.flashback() || c.yard() || c.retrace() || c.jump_start() || c.legged()
@@ -473,19 +484,40 @@ fn printed_testable<
     printed_cost: bool,
     face: u8,
 ) -> Result<bool, StepError> {
-    printed_testable_for(
-        cx,
-        seat,
-        (slot, card, face),
-        spell,
-        memo,
-        (printed_cost, false),
-    )
+    printed_testable_for(cx, seat, (slot, card, face), spell, memo, (printed_cost, 0))
 }
 
-/// `printed_testable` for the printed branch (`alt_paid = false`) or the face's
-/// alternative-cost branch (`alt_paid = true`), gating alt-branch targets.
-fn printed_testable_for<
+/// `printed_testable` for branch `mode`: `0` printed, `1` alt, `2` kicked (CR 118.9, 702.33d).
+/// A card cast from `seat`'s own graveyard is held back from the cost legs of
+/// its mana abilities while it is tested ([`Listing::hold`], CR 601.2a).
+pub(super) fn printed_testable_for<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    at: (u16, u16, u8),
+    spell: &Spell<'_>,
+    memo: &mut Listing<MODS, FLEX>,
+    branch: (bool, u8),
+) -> Result<bool, StepError> {
+    let here = cx.g.regions().slots.get(usize::from(at.0)).map(|s| s.zone);
+    if here != Some(zone::graveyard(usize::from(seat))) {
+        return testable_here(cx, seat, at, spell, memo, branch);
+    }
+    let ok = memo
+        .hold(cx, seat, at.0)
+        .and_then(|()| testable_here(cx, seat, at, spell, memo, branch));
+    memo.release();
+    ok
+}
+
+/// [`printed_testable_for`] against the potential `memo` holds now.
+fn testable_here<
     J: Journal,
     L: FullLog + ?Sized,
     G: GameStore,
@@ -498,7 +530,7 @@ fn printed_testable_for<
     (slot, card, face): (u16, u16, u8),
     spell: &Spell<'_>,
     memo: &mut Listing<MODS, FLEX>,
-    (printed_cost, alt_paid): (bool, bool),
+    (printed_cost, mode): (bool, u8),
 ) -> Result<bool, StepError> {
     let printed = cx.env.derive.prog.face(card, face);
     // CR 601.3: the card's own cast restriction binds every way to cast it.
@@ -534,12 +566,7 @@ fn printed_testable_for<
     }
     // CR 601.2b, 601.2c, 734: priced at the least X that leaves a target.
     let spell = &mut own.unwrap_or(*spell);
-    let skip = if cx.env.has_casting && !spell.targets.is_empty() {
-        inactive_alt_mask_for(cx.env.derive.prog, card, face, alt_paid)
-    } else {
-        0
-    };
-    if !super::candidates::feasible_priced::<_, _, _, _, true>(cx, spell, slot, seat, skip)?
+    if !super::candidates::feasible_branch(cx, spell, (slot, seat), (card, face), mode)?
         || !super::required_cost::check_tap(cx, memo, id, spell, (false, printed_cost, tap))?
     {
         return Ok(false);
@@ -578,7 +605,7 @@ fn printed_testable_for<
     }
     let admit = super::super::admit::listing_spell(cx, (card, face), None);
     let t = locked_total(spell, &red);
-    Ok(memo.pays(&t, admit)
+    Ok(memo.pays_at(cx, seat, &t, admit)?
         || (cx.env.has_casting
             && super::convoke::pays_slow_skip(
                 cx,
@@ -737,7 +764,7 @@ pub(crate) fn leave_to_slot(
     // The wrong engine (point `jump-start-spell-not-exiled`) lets a jump-start
     // spell go to the graveyard like any other (CR 702.133a).
     let jump = s.cast_as == JUMP_START && !gx_state::mutant::on("jump-start-spell-not-exiled");
-    ((s.cast_as == FLASHBACK || s.cast_as == AFTERMATH || jump || mad)
+    ((aftermath::exiled_cast(s.cast_as) || jump || mad)
         && s.status & (status::TOKEN | status::COPY) == 0)
         .then(|| zone::exile(n))
 }

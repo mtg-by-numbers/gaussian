@@ -136,14 +136,20 @@ cycle, and the last rows of `events.log`.
 
 ## Cadence and budgets
 
-The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) in the merge queue, not in the
-pull request set, and skips when the diff touches nothing the bench builds: it measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
+The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) on main's two-hourly
+full gate, not in the pull request set; a pull request that touches a path the bench reads carries the label
+`benched=true` after its author has run `tools/gate.sh --group bench` on the head.
+
+`bench-regress` measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
 row is more than its tolerance over the committed baseline (mode `{mode}`, tolerance {tolerance}% on
 every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: {rows}).
-It is one-sided: a row that got cheaper passes with no baseline edit, so pages and baseline move only
-on a refresh (`python3 tools/bench/refresh.py`, owner-approved), which re-measures the whole suite and
-re-makes every page. The main-only `report` workflow runs the full suite and prints its comparison
-against the baseline ([14](../hld/14-speed-alloc.md#regression-gate)).
+It is one-sided: a row that got cheaper passes with no baseline edit.
+
+The `pins` workflow re-measures the
+whole suite once main has changed a path the bench builds and the baseline is at least four hours old, and
+rewrites the baseline, the pages and history.json in its own pull request (a row over tolerance keeps its
+old pin and waits for the owner). `python3 tools/bench/refresh.py` re-makes everything at one commit by
+hand ([14](../hld/14-speed-alloc.md#regression-gate)).
 '''
 
 # The number audit of the bench pages and articles: how each number is kept. Figures that moved are
@@ -174,3 +180,35 @@ How each number is kept:
 | the fixed game's decision counts (posed decisions by kind) | carried in `bench-search-sim.json`; the refresh re-counts its common decisions and fails if they moved |
 | the history rows of earlier baselines | dated records of their own commits; rows before #283 ran cargo's default release settings and are marked |
 '''
+
+# The measurements no bot re-takes, each with its commit and date. The reference engines' rows, dirac's halves
+# of the search sim and of the scaling sweep, and gaussian's halves of those two were last assembled on this
+# date (bench-reference.json, bench-search-sim.json and bench-scaling.json, all in af508f8c9a).
+REFERENCE_TAKEN = "2026-11-30"
+# The wall-clock head-to-head (docs/reports/wall-clock-2026-12-02.md): hand-run once on a quiet 32-core box.
+WALL = {"date": "2026-12-02", "gaussian": "bc2e185226", "cantrip": "bf480c7c26",
+        "report": "../reports/wall-clock-2026-12-02.md"}
+WALL_NOW = ("140.5 four-seat Commander games a second on one worker, measured at `51f894bb35` (2026-12-04, "
+            "[scaling to 32 cores](../reports/scaling-32.md)); a two-seat game in 698 us on one core, measured at "
+            "`bc2e185226`, against cantrip's 9,432 us, measured at `bf480c7c26`")
+WALL_REMAKE = ("to measure on a quiet box: `cargo run --release -p gx-bench --bin play -- runs/m1-soak.toml` at two "
+               "seed ranges, timed; the two-seat run is `perf-compare.sh run` as the "
+               "[runbook](../../tools/xengine/runbook.md) sets it up")
+
+# The other engines' instruction counts, hand-run as a sandboxed user (logs and scripts in the run's scratch directory).
+ENGINES_AT = {"date": "2026-12-19", "gaussian": "6858d2f0a2", "cantrip": "9163f83f1a", "mtg-kernel": "30572d5f13"}
+ENGINES = r"""## How does gaussian compare with cantrip and mtg-kernel?
+
+**Inside the engine, on the same two-seat games, gaussian spent 13.8M instructions a game against cantrip's 203M: 15x fewer, measured at `6858d2f0a2` and `9163f83f1a` on 2026-12-19.** On a Burn list with one card swapped for lands, which both play, the gap is 5.5x. mtg-kernel cannot play these decks; on its own Burn mirror its whole process spent 186M a game against gaussian's 10.8M in the engine (14.9M whole) on the same list, measured at `30572d5f13` and `6858d2f0a2`. No wall time was taken (the machine was loaded); the 2026-12-02 row is stale.
+
+[cantrip](https://github.com/cantrip-rs/cantrip-rs) and [mtg-kernel](https://github.com/mtg-kernel/mtg-kernel) are rules engines written in Rust, built unmodified from their public source and run only as a sandboxed user with no network. gaussian deals and cantrip plays the same start lines through gaussian's adapter ([`tools/xengine/third-party`](../../tools/xengine/third-party/README.md)); both answer with the same seeded random draw over the canonical options, so the games are identical (300 of 300 matched on each pair). mtg-kernel plays only its own catalog decks with its own shuffle, driven through its public session API (the raw step function beneath it was not measured) by a uniform draw over its legal actions.
+
+| Two seats, one core, random policy: instructions per game, in the engine (Callgrind) / whole process (hardware counter) | gaussian, fat LTO | cantrip, its release profile, no LTO (fat LTO) | mtg-kernel, its release profile, thin LTO |
+|---|---:|---:|---:|
+| 40-card mono white against mono blue (12-02's pair 1), the same 300 games, measured at `6858d2f0a2`, `9163f83f1a` | 13.8M / 17.4M | 203M / 555M (192M / 511M) | cannot play these decks |
+| mtg-kernel's 60-card Burn mirror, own shuffles, measured at `6858d2f0a2`, `30572d5f13` | 10.8M / 14.9M | lacks 1 of its 12 cards | 186M (284M in its full session) |
+| That Burn list with 4 basic lands for that card, the same 300 games, measured at `6858d2f0a2`, `9163f83f1a` | 9.8M / 13.8M | 54M / 361M (51M / 331M) | not run |
+| Wall time per game, pair 1, fixed policy, one quiet core, **stale**, measured at `bc2e185226`, `bf480c7c26` on 2026-12-02 | 698 us | 9,950 us (9,432 us) | not measured |
+
+In the engine means Callgrind's `xe_engine_step` frame over games 21 to 60 of the same start lines: every deal and answer, without the adapter that turns each engine's requests into canonical options or the policy; most of cantrip's whole-process count falls outside that frame, in the adapter gaussian wrote. mtg-kernel's count is its whole process, since its driver only draws a number; its fast session is the allocation-light one its actors use, its full session the one its training wire uses. Peak memory over 300 games, measured at the same commits: gaussian 93 MB and cantrip 103 MB on pair 1, mtg-kernel 13 MB on Burn. Not like for like: a decision means different things on each engine (on pair 1, 181 canonical decisions a game for gaussian, 740 requests for cantrip; 140 for mtg-kernel on Burn), so the table is per game; mtg-kernel plays the same list, not the same games; the engines support different cards and rules; all three were built with rustc 1.98.0 (mtg-kernel pins 1.94.1). Wall time is to measure on a quiet box (load under 0.1 per core), as [the 12-02 report](../reports/wall-clock-2026-12-02.md) did.
+"""

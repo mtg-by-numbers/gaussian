@@ -150,7 +150,6 @@ fn compile_held(
 fn compile_plain(
     later: &Later,
     i: usize,
-    reflexes: usize,
     consts: Vec<u32>,
     mutation: Mutation,
     row: &mut Row,
@@ -180,8 +179,6 @@ fn compile_plain(
             format!("DELAY #{id}, #{filter}, #{key}")
         }
         None if mutation == Mutation::ReflexiveRunsAtOnce => does.replace("RET", ""),
-        None if mutation == Mutation::ReflexiveNeverMade => return Ok(None),
-        None if mutation == Mutation::ReflexiveOnce && reflexes > 0 => return Ok(None),
         None => format!("REFLEX #{id}"),
     };
     Ok(Some(line))
@@ -198,7 +195,6 @@ pub(super) fn row(
     lasting::row(d, mutation, row)?;
     until::row(d, i, mutation, row)?;
     let mut texts: Vec<(Owner, Vec<String>)> = Vec::new();
-    let mut reflexes = 0;
     let mut held_k = 0usize;
     let base_part = d.effects.list.len() + d.cr2_delayed.lasting.len();
     for later in &d.cr2_delayed.later {
@@ -212,9 +208,8 @@ pub(super) fn row(
                 held_k += 1;
                 compile_held(later, set_reg, part, consts, mutation, row)?
             }
-            None => compile_plain(later, i, reflexes, consts, mutation, row)?,
+            None => compile_plain(later, i, consts, mutation, row)?,
         };
-        reflexes += usize::from(later.event.is_none());
         let Some(line) = line else { continue };
         match texts.iter_mut().find(|(o, _)| *o == later.owner) {
             Some((_, v)) => v.push(line),

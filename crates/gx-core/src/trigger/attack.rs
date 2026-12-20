@@ -404,6 +404,15 @@ where
     if rows.is_empty() {
         return Ok(());
     }
+    // Engine point (CR 508.2a): wrong, a declaration's closing batch is observed
+    // for its first attacker only.
+    let rows = if gx_state::mutant::on("attack-batch-observes-first-only")
+        && rows.first().map(|e| e.kind) == Some(gx_state::event::EventKind::DeclareAttacker as u8)
+    {
+        rows.get(..1).unwrap_or(rows)
+    } else {
+        rows
+    };
     let inherent = super::inherent::ring_active(g) && super::inherent::has_combat_damage(g, rows);
     let batch = g.regions().header.batch_next;
     if pcx.prog.has_ascend() {
@@ -492,7 +501,8 @@ fn earlier(fl: u8, ctl: u8, ev_a: u32, ev_b: u32, r: &Earlier) -> bool {
     }
     if fl & seat::EACH_PLAYER != 0 {
         // "Whenever you attack a player": the player the event attacks.
-        return r.target == ev_b;
+        // Engine point (CR 508.3e): wrong, it counts attackers, not players.
+        return !gx_state::mutant::on("attack-a-player-once-per-attacker") && r.target == ev_b;
     }
     if fl & seat::DEFENDER != 0 {
         // "Whenever you're attacked": the row attacks the controller's seat,

@@ -27,7 +27,7 @@ use super::m1_thisway::{EFFECT, Swap, body_map, with};
 use super::m1_t4;
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::{ability as lower_ability, announcement, body, instructions};
+use crate::lower::ability::{announcement, body, instructions};
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
@@ -58,7 +58,7 @@ fn ability(a: &Value) -> Answer<Ability> {
         return None;
     }
     match body_map(a, mark) {
-        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(Some(copy)) => Some(super::m1_thisway::lowered_copy(a, &copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }
@@ -96,9 +96,15 @@ fn reflexive(a: &Value) -> Result<Effect, Refusal> {
         m1_t4::mark(&mut targets, places)?;
         m1_t4::apply_distinct(&mut targets, distinct, 0);
     }
+    let since = crate::fields::mark();
+    let body = body(bd, targets)?;
+    // The spread copy lowered in the body's place: what it read is the body's (#3536).
+    if let (Some(orig), Some((_, b, ..))) = (a.get("body"), &spread) {
+        crate::fields::read_rewritten(since, orig, b);
+    }
     Ok(Effect::Reflexive {
         after,
-        body: Box::new(body(bd, targets)?),
+        body: Box::new(body),
     })
 }
 

@@ -54,6 +54,23 @@ pub(super) fn max_per_turn(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> 
     }
 }
 
+/// `max-per-turn-count "FILTER"`: the last activated ability no more times
+/// each turn per permanent than its activator controls permanents passing the
+/// filter as it is begun (CR 602.5, 602.5b).
+pub(super) fn max_per_turn_count(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {
+    let line = c.line;
+    let f = super::filter_words(line, &c.string("a filter")?)?;
+    match d.last {
+        Owner::Activated(i) => {
+            if let Some(a) = d.activated.get_mut(i) {
+                a.costs.push(LegWord::MaxPerTurnCount(f));
+            }
+            Ok(())
+        }
+        _ => err(line, "max-per-turn-count follows an activated ability"),
+    }
+}
+
 /// `any-player`: any player may activate the last activated ability (CR
 /// 602.2); the activator pays its cost and controls it (CR 602.2a, 113.8).
 pub(super) fn any_player(c: &mut Cur<'_>, d: &mut Def) -> Result<(), Problem> {

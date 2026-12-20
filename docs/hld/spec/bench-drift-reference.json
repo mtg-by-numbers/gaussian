@@ -1,0 +1,22 @@
+{
+ "schema": 1,
+ "commit": "7a40dcbcaca3fe4df389aa320f045e0a89a95922",
+ "drift_pct": 3.0,
+ "rows": {
+  "transition@4": 6626.3,
+  "legal@4": 1948.0,
+  "cast_resolve@4": 201862.2,
+  "derive_dirty1@4": 1026.5,
+  "undo_1@4": 1020.0,
+  "search_mark@4": 16066.2,
+  "trigger_wipe@4": 662239.2,
+  "replace_choice@4": 8723.0,
+  "fork@4": 50860.0,
+  "blob@4": 2282630.0,
+  "transition@8": 5540.6,
+  "legal@8": 1979.0,
+  "search_mark@8": 17700.9,
+  "derive_dirty1@8": 1044.5,
+  "real_cmdr_game@4": 17159.6
+ }
+}

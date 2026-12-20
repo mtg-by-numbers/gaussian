@@ -14,7 +14,7 @@ use crate::run::engine::mutant::cr2_combat::M;
 use crate::run::engine::mutant::pb2::M as Pb2M;
 use crate::run::engine::mutant::pb3a::M as Pb3aM;
 use gx_core::control::combat::require::GOAD;
-use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind, Scope as CheckScope};
+use gx_prog::combat::{Check as CombatCheck, Kind as CheckKind};
 use gx_prog::filter::Filter as ProgFilter;
 use gx_prog::spell::{Cond, On, cond, seat, this};
 use gx_view::ce::part::{Filter, Op, Part, Rel, Static, layer, static_cond, zone_bit};
@@ -265,12 +265,7 @@ pub(super) fn row(
     // `goad`: the spell's one effect on its target until its controller's
     // next turn (duration code 5, CR 701.15a, 611.2b).
     if d.cr2_combat.goad && d.effects.list.is_empty() && d.does.is_none() {
-        let until = if mutation == Mutation::Cr2Combat(M::GoadNeverEnds) {
-            0
-        } else {
-            5
-        };
-        row.ops = routine(Some(&format!("ADD_EFFECT #0, r0, #{until}; RET")))?;
+        row.ops = routine(Some("ADD_EFFECT #0, r0, #5; RET"))?;
     }
     for c in &d.cr2_combat.checks {
         let drop = match c.kind {
@@ -291,34 +286,16 @@ pub(super) fn row(
             | CheckKind::CantAttackUnless
             | CheckKind::GoadedBySource
             | CheckKind::BlockExtra
-            | CheckKind::MayExert => false,
+            | CheckKind::MinBlockers
+            | CheckKind::MayExert
+            | CheckKind::MayEnlist => false,
             CheckKind::None => true,
         };
         if drop {
             continue;
         }
-        let cost = match &c.pips {
-            // A blocker limit's count is a plain number, in the first pip byte.
-            Some(s) if matches!(c.kind, CheckKind::MaxBlockers | CheckKind::BlockExtra) => {
-                let n = s.parse::<u8>().map_err(|_| format!("blocker count {s}"))?;
-                [n, 0, 0, 0, 0, 0, 0, 0]
-            }
-            Some(s) => pips(s, false)?,
-            None => [0; 8],
-        };
-        // `TaxIgnoresWalkers`: the seat-and-planeswalkers scope is served as
-        // the seat alone (CR 508.1h broken).
-        let scope = match c.scope {
-            CheckScope::AttackingYouOrYours
-                if mutation == Mutation::Cr2Combat(M::TaxIgnoresWalkers) =>
-            {
-                CheckScope::AttackingYou
-            }
-            s => s,
-        };
-        // `TaxIgnoresCondition`: the check is served with no game-state
-        // condition, so it is charged whether or not its source is untapped
-        // or attacking (CR 611.3a broken).
+        let cost = check_pips(c.kind, c.pips.as_deref())?;
+        let scope = c.scope;
         let flags = if mutation == Mutation::Cr2Combat(M::TaxIgnoresCondition) {
             0
         } else {
@@ -340,6 +317,20 @@ pub(super) fn row(
         });
     }
     Ok(())
+}
+
+fn check_pips(kind: CheckKind, raw: Option<&str>) -> Result<[u8; 8], String> {
+    let Some(s) = raw else {
+        return Ok([0; 8]);
+    };
+    if matches!(
+        kind,
+        CheckKind::MaxBlockers | CheckKind::MinBlockers | CheckKind::BlockExtra
+    ) {
+        let n = s.parse::<u8>().map_err(|_| format!("blocker count {s}"))?;
+        return Ok([n, 0, 0, 0, 0, 0, 0, 0]);
+    }
+    pips(s, false)
 }
 
 /// Whom a `cant-attack` or `cant-block` word affects.
@@ -501,13 +492,7 @@ fn link_cant(
                 r,
                 Part {
                     ext: 0,
-                    // `RulesAppliedEarly` sweeps the part with the object-
-                    // changing layers, before layer 4 has made its types.
-                    layer: if mutation == Mutation::Cr2Combat(M::RulesAppliedEarly) {
-                        layer::L2
-                    } else {
-                        layer::RULES
-                    },
+                    layer: layer::RULES,
                     op: Op::Rule,
                     arg: u64::from(bit >> ch_flag::RULE_SHIFT),
                     p: 0,

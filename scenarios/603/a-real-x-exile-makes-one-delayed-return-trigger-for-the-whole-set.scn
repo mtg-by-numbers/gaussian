@@ -26,7 +26,7 @@ turn p1 main1
 priority p1
 
 [actions]
-p1 cast @hide x 2 target @mine target @theirs target done
+p1 cast @hide x 2 target @mine target @theirs
 p1 pass
 p2 pass
 p3 pass

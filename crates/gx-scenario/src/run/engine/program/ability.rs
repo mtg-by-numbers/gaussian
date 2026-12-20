@@ -100,6 +100,7 @@ fn carries_group(on: On) -> bool {
         | On::PhasesIn
         | On::BecomesMonstrous
         | On::Connives
+        | On::Explores
         | On::Fights
         | On::Exerts
         | On::Crewed
@@ -119,6 +120,9 @@ fn carries_group(on: On) -> bool {
         | On::CommitsCrime
         | On::Expend(_)
         | On::Dilemma
+        | On::Scries
+        | On::Surveils
+        | On::Amasses
         | On::GetsEnergy
         | On::Room
         | On::Unlock
@@ -296,7 +300,16 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         words::ability_targets(&t.aim, ids, mutation)?
     };
     let filter = match &t.filter {
-        Some(fw) => words::words_filter(fw, zone_bit::BATTLEFIELD, ids, mutation)?,
+        // CR 109.2, 603.2: an Oracle-lowered becomes-a-target row names no zone
+        // in its subject filter; the row's own battlefield test narrows it.
+        Some(fw) => {
+            let zone = if on == On::BecomesTarget {
+                0
+            } else {
+                zone_bit::BATTLEFIELD
+            };
+            words::words_filter(fw, zone, ids, mutation)?
+        }
         None => Filter::ANY,
     };
     Ok(TriggerRow {
@@ -444,7 +457,7 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
     // the activator announces, in printed order, before the other legs.
     let (fixed, flex, x) = super::pips::split_flex(&a.cost)?;
     // CR 107.3a, 107.3k: the `{X}` symbols are one announced leg.
-    let mut legs: Vec<Leg> = (x > 0 && mutation != Mutation::ActivatedXDropped)
+    let mut legs: Vec<Leg> = (x > 0)
         .then_some(Leg {
             kind: leg::X_MANA,
             n: x,
@@ -492,7 +505,6 @@ fn ability_row(a: &Activated, ids: &mut Ids, mutation: Mutation) -> Result<Abili
                 mutation,
                 Mutation::ActivateAnyTime | Mutation::RestrictionDropped | Mutation::OutlastAnyTime
             ))
-            || mutation == Mutation::ActivatedAsSorceryOnly
             || (a.instant && mutation == Mutation::InstantAbilityAsSorcery)
         {
             Timing::Sorcery

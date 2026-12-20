@@ -1,0 +1,62 @@
+# "Activate only if an opponent has three or more poison counters" (CR
+# 602.5b, 102.2, 122.1f): four real cards' abilities, from the battlefield and
+# from a graveyard. While the activator has three poison counters and each
+# opponent two or fewer, none is offered; once one opponent has three, each
+# is, and the one from the graveyard resolves. A test that reads the
+# activator's own counters, or skips the condition, offers them at first.
+scenario an-ability-activated-only-if-an-opponent-has-three-poison-counters
+cites 602.1b 602.5
+source cr-rule 602.5b
+seats 4
+format commander
+tag activate restriction oracle multiplayer poison
+def "Rot Sphere" oracle 249fdd3e-376c-4ec2-a612-4353e0e61ee2
+def "Rot Rat" oracle 864fc52a-e9f4-4254-901e-b949d96b34eb
+def "Rot Gladiator" oracle 8e33d6e5-30a2-48b4-826c-09aa75bbba27
+def "Rot Dancer" oracle a605864a-f46f-4ebc-8e56-ce7322c918b0
+
+[setup]
+card p1 battlefield "Rot Sphere" as @sphere
+card p1 battlefield "Rot Rat" as @rat
+card p1 graveyard "Rot Gladiator" as @gladiator
+card p1 battlefield "Rot Dancer" as @dancer
+mana p1 {2}{B}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 op ADD_COUNTERS p1 poison 3
+p1 op ADD_COUNTERS p2 poison 2
+
+# The activator has three, no opponent has: none is offered.
+[expect]
+not-offered activate @sphere 6
+not-offered activate @rat
+not-offered activate @gladiator
+not-offered activate @dancer 1
+
+[actions]
+p1 op ADD_COUNTERS p2 poison 1
+
+# An opponent has three: each is offered.
+[expect]
+offered activate @sphere 6
+offered activate @rat
+offered activate @gladiator
+offered activate @dancer 1
+
+[actions]
+p1 activate @gladiator
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @gladiator battlefield
+tapped @gladiator
+life p1 39

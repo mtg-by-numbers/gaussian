@@ -5,22 +5,12 @@
 
 use super::hooks::Hooks;
 use crate::dsl::{Action, Arg, Verb};
-use crate::run::Refusal;
 use crate::run::engine::verbs::{Answer, Kind};
 use gx_core::legal::{class, code};
 use crate::run::engine::{Game, Layout};
-use gx_state::event::push_ability;
-use gx_state::zone;
 
 group! {
     RulesScn118;
-    /// A per-recipient damage trigger's "that much" counts every source's
-    /// damage to the recipient in the batch, not only the sources the
-    /// trigger names (CR 120.9 broken).
-    DamageTriggerSumsAllSources,
-    /// The way a hybrid or Phyrexian symbol is paid is read as the other one
-    /// the controller was offered (CR 118.13 broken).
-    PipChoiceFlipped,
     /// The payer's answer to an "unless" payment is read as the opposite one:
     /// a payer who pays is taken to decline and the reverse (CR 118.12a broken).
     UnlessAnswerFlipped,
@@ -32,16 +22,6 @@ pub const ALL: &[(M, &[&str])] = &[];
 /// Claim-scoped wrong engines: CR ids and the scenario file stems each
 /// must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::DamageTriggerSumsAllSources,
-    &["120.9"],
-    &["a-damage-trigger-reads-only-its-own-sources-damage"],
-),
-(
-    M::PipChoiceFlipped,
-    &["118.13"],
-    &["a-hybrid-or-phyrexian-symbol-can-be-paid-in-more-than-one-way"],
-),
-(
     M::UnlessAnswerFlipped,
     &["118.12a"],
     &["a-payer-may-pay-or-the-effect-happens-unless"],
@@ -49,10 +29,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
 
 /// The module (or mechanism) each wrong engine breaks.
 pub const HOMES: &[(M, &str)] = &[
-    // The amount a damage trigger records is `trigger::dmgtrig::amount`'s sum.
-    (M::DamageTriggerSumsAllSources, "gx-core::trigger"),
-    // The pip split a payment applies is `gx-core::cost`'s.
-    (M::PipChoiceFlipped, "gx-core::cost"),
     // The payer's yes or no is `gx-core::control::choose::pay`'s.
     (M::UnlessAnswerFlipped, "gx-core::control::choose"),
 ];
@@ -66,7 +42,7 @@ pub(super) const fn plan(_m: M) -> super::HookPlan {
 impl Hooks for M {
     fn decide<G: Layout>(self, g: &mut Game<G>, a: &Action) -> Option<u32> {
         match (self, a.verb, a.args.as_slice()) {
-            (M::PipChoiceFlipped | M::UnlessAnswerFlipped, Verb::Choose, [Arg::Int(i @ 0..=1)]) => {
+            (M::UnlessAnswerFlipped, Verb::Choose, [Arg::Int(i @ 0..=1)]) => {
                 let flipped = code(class::CHOOSE, 1 - *i as u32);
                 let ans = Answer {
                     want: flipped,
@@ -76,50 +52,6 @@ impl Hooks for M {
                 g.answer(a, ans).ok()
             }
             _ => None,
-        }
-    }
-
-    fn after<G: Layout>(
-        self,
-        g: &mut Game<G>,
-        b: &super::Before,
-        _saved: Option<&dyn std::any::Any>,
-    ) -> Result<(), Refusal> {
-        if self == M::DamageTriggerSumsAllSources {
-            sum_all_damage(g, b);
-        }
-        Ok(())
-    }
-}
-
-/// A trigger put on the stack as damage was dealt records, as its "that
-/// much", the life every other seat lost in the action, not just the part
-/// its own sources dealt (stands in for `trigger::dmgtrig::amount`).
-fn sum_all_damage<G: Layout>(g: &mut Game<G>, b: &super::Before) {
-    let stack = zone::stack(g.n());
-    let lost: Vec<(u8, u32)> = {
-        let seats = g.g.regions().seats;
-        b.lives
-            .iter()
-            .zip(seats.iter())
-            .enumerate()
-            .map(|(i, (&was, now))| (i as u8, was.saturating_sub(now.life).max(0) as u32))
-            .collect()
-    };
-    let len = g.g.regions().slots.len();
-    for si in 0..len {
-        let s = g.g.regions().slots[si];
-        let own = s.counters_1 & 0xFFFF;
-        let total: u32 = lost
-            .iter()
-            .filter(|&&(seat, _)| seat != s.controller())
-            .map(|&(_, n)| n)
-            .sum();
-        let trig = s.stack_source != 0 && s.cast_flags & push_ability::ACTIVATED == 0;
-        if s.zone == stack && trig && own > 0 && total > own {
-            g.write_slot(si, |sl| {
-                sl.counters_1 = (sl.counters_1 & !0xFFFF) | total.min(0xFFFF);
-            });
         }
     }
 }
