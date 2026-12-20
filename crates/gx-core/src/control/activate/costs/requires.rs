@@ -155,7 +155,7 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .get(usize::from(seat))
             .is_some_and(|s| s.speed >= 4);
     }
-    // CR 602.5b, 303.4: "activate only if enchanted creature is white".
+    // CR 602.5b, 303.4: the host must pass the filter (a colour, say).
     if l.n & spell_legs::HOST_MATCHES != 0 {
         return host_matches(cx, slot, l);
     }

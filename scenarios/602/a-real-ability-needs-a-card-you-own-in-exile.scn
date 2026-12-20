@@ -1,6 +1,7 @@
-# "Activate only if you own a card in exile" (CR 602.5, 406.1, 108.3): a real
-# creature (Oracle id 068b9586-53e3-4791-a26c-a6b38d038f66) has a {3}{U}{U}
-# evasion ability with that condition. Only p2 owns an exiled card: the
+# An ability usable only while its activator owns some exiled card (CR 602.5,
+# 406.1, 108.3): a real creature (Oracle id
+# 068b9586-53e3-4791-a26c-a6b38d038f66) has a {3}{U}{U} evasion ability with
+# that condition. Only p2 owns an exiled card: the
 # ability is not offered to p1, whose exile holds nothing of theirs, and is
 # offered to p2.
 scenario a-real-ability-needs-a-card-you-own-in-exile

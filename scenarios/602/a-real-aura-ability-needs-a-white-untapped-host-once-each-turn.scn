@@ -1,7 +1,7 @@
-# "Activate only if enchanted creature is white and untapped and only once
-# each turn" (CR 602.5, 303.4, 105.2): a real Aura (Oracle id
-# 7f425406-2746-45a1-86bf-f9645015ffc2) has a second ability that taps its
-# host to untap a target land. On a green host it is not offered; on a white
+# An Aura's ability usable once a turn, and only while the creature it is
+# attached to is white and untapped (CR 602.5, 303.4, 105.2): a real Aura
+# (Oracle id 7f425406-2746-45a1-86bf-f9645015ffc2) has a second ability that
+# taps its host to untap a target land. On a green host it is not offered; on a white
 # untapped host it is, and untaps the land. Once the host is untapped again
 # by the Aura's first ability, the second is still not offered that turn.
 scenario a-real-aura-ability-needs-a-white-untapped-host-once-each-turn

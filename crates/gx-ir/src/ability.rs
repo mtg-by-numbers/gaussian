@@ -225,14 +225,14 @@ pub enum ActCond {
     ExileOwned(u8),
     // SIGN: #2729 (D-LABEL append)
     /// The permanent the source is attached to passes `filter` as the ability
-    /// is begun (CR 602.5b, 301.5, 303.4): "activate only if enchanted
-    /// creature is white". Its controller need not be the activator; the
+    /// is begun (CR 602.5b, 301.5, 303.4), as a colour asked of an enchanted
+    /// creature. Its controller need not be the activator; the
     /// condition never holds while the source is attached to nothing.
     /// `filter` names neither a controller nor a zone.
     HostMatches(Filter),
     // SIGN: #2729 (D-LABEL append)
-    /// "Activate no more times each turn than the number of X you control":
-    /// [`ActCond::MaxPerTurn`] whose maximum is the number of the activator's
+    /// A per-turn use limit that is a count: [`ActCond::MaxPerTurn`] whose
+    /// maximum is the number of the activator's
     /// permanents passing `filter` as the ability is begun (CR 602.5,
     /// 602.5b). `filter` names neither a controller nor a zone.
     MaxPerTurnCount(Filter),

@@ -1,6 +1,7 @@
-# "Activate only if an opponent controls more lands than you" (CR 602.5,
-# 109.5): a real creature (Oracle id 1093fdb6-bd4f-46a8-92e3-5aa46b52bb4f)
-# has a {W}, tap land-search ability with that condition. p1 and p2 control
+# An ability usable only while some opponent has more lands on the
+# battlefield than its activator (CR 602.5, 109.5): a real creature (Oracle id
+# 1093fdb6-bd4f-46a8-92e3-5aa46b52bb4f) has a {W}, tap land-search ability
+# with that condition. p1 and p2 control
 # two lands each, p3 one, p4 none: no opponent of p1 has more, so it is not
 # offered to p1 (a tie is not more); p1 and p2 both have more than p3, so it
 # is offered to p3.

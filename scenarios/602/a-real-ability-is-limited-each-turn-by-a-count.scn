@@ -1,5 +1,5 @@
-# "Activate no more times each turn than the number of snow Swamps you
-# control" (CR 602.5, 602.5b): a real enchantment (Oracle id
+# An ability whose uses each turn are capped by how many snow Swamps its
+# activator controls (CR 602.5, 602.5b): a real enchantment (Oracle id
 # ce65c6ed-e5d4-48d8-b569-4e2774b2912c) has a {B} ability that deals 1 damage
 # to each creature and each player. Its controller has one snow Swamp and
 # one Swamp that is not snow: the first activation is offered and resolves,
