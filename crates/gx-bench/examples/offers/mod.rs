@@ -169,10 +169,9 @@ struct Ones {
 }
 
 /// [`search`], and with it the decisions the first completing path poses with exactly one
-/// legal option (#6499; not `ABANDON` alone, a dead end), each kind and topic once. The answers
-/// are the automatic payment's and the player's alike: a question with one option is one the
-/// engine could have taken itself, unless the rules leave the decision to the player (a "may",
-/// topic `YesNo`).
+/// legal option (#6499; not `ABANDON` alone, a dead end), each kind and topic once. Run on a
+/// game with automatic payment, a `Mana` one among them is a question the engine should have
+/// answered itself (#6454); the other topics are the player's to answer.
 pub fn search_ones<A: Arena>(
     live: &A,
     work: &mut A,

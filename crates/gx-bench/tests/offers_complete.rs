@@ -13,8 +13,9 @@ gx_alloc::install!();
 mod offers;
 
 use gx_core::control::{Decision, DecisionKind, Outcome, Topic};
-use gx_core::legal::{class, code};
+use gx_core::legal::{class, class_of, code};
 use offers::boards::{self, Boards};
+use offers::hand::Hand;
 use offers::{Arena, Report, Verdict};
 
 /// A game of questions: a position is the answers so far. After `DEPTH` answers it is a priority
@@ -547,4 +548,24 @@ fn a_question_posed_with_one_option_is_reported_with_its_kind() {
         assert_eq!(v, Verdict::Completed);
         assert_eq!(ones, vec![(DecisionKind::Choose, then)], "the first question has two options");
     }
+}
+
+/// Board D of `restricted_pays_filter.rs` (an invented board, no card): a restricted pair of
+/// `{C}{C}` pays an artifact's `{2}`, and the artifact's `{U}{R}` pay the cast. Under automatic
+/// payment the cast must not pose a mana question with one option (#6454, #6499). On main it
+/// does, one `Choose`/`Mana`; on `bug/coupled-cost-6454` (#6498) it poses none, and this
+/// assertion becomes `assert!(ones.is_empty())`.
+#[test]
+fn board_d_under_automatic_payment_poses_a_one_option_mana_question_until_6454() {
+    let ones = |autopay: bool| {
+        let (live, d) = Hand::wright(autopay);
+        let (mut work, _) = Hand::wright(autopay);
+        let mut live = live;
+        let cast = live.list(&d).iter().position(|&c| class_of(c) == class::CAST).expect("listed");
+        let mut left = 300;
+        let (v, ones) = offers::search_ones(&live, &mut work, &d, &mut vec![cast as u16], &mut left);
+        assert_eq!(v, Verdict::Completed, "autopay {autopay}");
+        ones
+    };
+    assert_eq!(ones(true), vec![(DecisionKind::Choose, Topic::Mana)]);
 }
