@@ -345,6 +345,62 @@ fn the_seeded_boards_list_what_they_can_pay() {
     );
 }
 
+/// Boards no seed draws, each holding a shape an issue named, checked like the seeded ones: a
+/// finding on any fails (#6473; Oracle ids). No seed can draw them: the corpus's cost changers are
+/// cards in hand, and a seeded board holds one permanent at most beside its mana sources.
+/// - Two artifacts that make spells cost `{1}` less, an artifact that sacrifices a creature for
+///   `{C}{C}`, a green and a white creature and a land for `{C}`, beside a `{3}{G}{W}` convoke
+///   creature: only the land and both creatures' taps pay its reduced total (CR 601.2f).
+/// - That artifact, four colourless artifact creatures and then a green creature, beside an
+///   `{8}{G}` convoke sorcery: four sacrifices and the fifth candidate's green tap pay it.
+const HAND_MADE: &[(&[&str], &[&str])] = &[
+    (
+        &[
+            "301a59c1-e372-4c31-a2a8-88c5ba7d822a",
+            "301a59c1-e372-4c31-a2a8-88c5ba7d822a",
+            "4d18bcba-a346-445e-a182-6cc30b7e066d",
+            "14c8f55d-d177-4c25-a931-ebeb9e6062a0",
+            "60ba93eb-39e6-4af2-9c66-cd38f72daff2",
+            "05d24b0c-904a-46b6-b42a-96a4d91a0dd4",
+        ],
+        &["54b3ccdc-e5b0-44d9-bc81-a296fc5dc005"],
+    ),
+    (
+        &[
+            "4d18bcba-a346-445e-a182-6cc30b7e066d",
+            "4caa8e68-e599-416f-b839-3d009569ff29",
+            "4caa8e68-e599-416f-b839-3d009569ff29",
+            "4caa8e68-e599-416f-b839-3d009569ff29",
+            "4caa8e68-e599-416f-b839-3d009569ff29",
+            "14c8f55d-d177-4c25-a931-ebeb9e6062a0",
+        ],
+        &["31fefd48-6fff-41bf-a559-35a1699357ca"],
+    ),
+];
+
+/// [`HAND_MADE`]'s boards list what they can pay and complete what they list. A board whose cards
+/// no longer link (a repin) is skipped, saying so, as a seeded one is. Skips without the release.
+#[test]
+fn the_hand_made_boards_list_what_they_can_pay() {
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut b = Boards::default();
+    for (i, (bf, hand)) in HAND_MADE.iter().enumerate() {
+        let zones = [bf.to_vec(), hand.to_vec(), vec![]];
+        let Some(found) = boards::check(&pool, &zones, 20, 300, &mut b) else {
+            eprintln!("offers_complete: hand-made board {i} does not link: skipped");
+            continue;
+        };
+        let found: Vec<_> = found.iter().filter(|f| f.kind != "ONEOPT").collect();
+        assert!(found.is_empty(), "hand-made board {i}: {found:?}");
+    }
+}
+
 use offers::order::{self, Obj, Step};
 
 /// A toy payment window (CR 601.2g, 601.2h, 702.51a): a cast of two mana, a creature in slot 5
