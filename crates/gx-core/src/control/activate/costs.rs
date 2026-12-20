@@ -74,7 +74,7 @@ mod tap;
 mod untap;
 mod yard;
 use life::pay_life;
-pub(super) use lost::{lost, lost_with};
+pub(super) use lost::{kept_leg, lost, lost_with};
 pub(super) use loyalty::counters as loyalty_counters;
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use moved::removes_self;
