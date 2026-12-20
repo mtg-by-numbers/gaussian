@@ -1,0 +1,45 @@
+// group: AnyNumberRun + SCOPED + POINTS + HOMES
+//! `gx-scenario::run::engine::mutant::any_number_run`: the wrong engines of an "any
+//! number of target" or "up to X target" word held as a run word past the eight places
+//! (CR 601.2c, 115.1d; `gx_core::control::cast::run`, Part of #4344).
+
+group! {
+    AnyNumberRun;
+    /// An "any number of target" run word stops at the eight places the spread had:
+    /// a ninth target is never offered (CR 601.2c, 115.1d).
+    AnyNumberRunHeldToEight,
+    /// An "any number of target" run word offers no `DONE`: the caster must take every
+    /// candidate (CR 601.2c, 115.1d).
+    OpenRunOffersNoDone,
+}
+
+/// The `gx_state::mutant::on` name each variant turns on.
+pub const POINTS: &[(M, &str)] = &[
+    (M::AnyNumberRunHeldToEight, "any-number-run-held-to-eight"),
+    (M::OpenRunOffersNoDone, "open-run-offers-no-done"),
+];
+
+pub const ALL: &[(M, &[&str])] = &[];
+
+/// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::AnyNumberRunHeldToEight,
+        &["601.2c"],
+        &["a-real-any-number-spell-destroys-nine-chosen-creatures"],
+    ),
+    (
+        M::OpenRunOffersNoDone,
+        &["601.2c"],
+        &[
+            "a-real-any-number-run-word-ends-with-done",
+            "a-real-any-number-spell-destroys-nine-chosen-creatures",
+        ],
+    ),
+];
+
+/// The module each engine point breaks.
+pub const HOMES: &[(M, &str)] = &[
+    (M::AnyNumberRunHeldToEight, "gx-core::control::cast::run"),
+    (M::OpenRunOffersNoDone, "gx-core::control::cast::run"),
+];

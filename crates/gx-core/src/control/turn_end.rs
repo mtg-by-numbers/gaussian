@@ -26,6 +26,8 @@ use gx_state::event::{Event, EventKind as K};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
+use gx_state::store::d04_control_stack::FrameStep;
+
 use super::step::{self, flag as step_flag, id, phase, phase_of};
 use super::turn::{ENTRY, Pos};
 use super::{Ctx, Flow, FrameRef, GameStore, StepError};
@@ -74,7 +76,20 @@ fn clear_mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub(super) fn finish_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> Result<Flow, StepError> {
-    if let Some(flow) = super::priority::sba_hook(cx)? {
+    // Engine point (CR 725.2c): wrong, the check while combat ends gives
+    // priority as any other check does; the combat phase goes on.
+    if gx_state::mutant::on("end-combat-check-gives-priority")
+        && cx.g.regions().turn_plan.skips[1] & END_BIT != 0
+    {
+        let seat = step::active(cx.g);
+        clear_mark(cx, seat, END_COMBAT)?;
+        return Ok(Flow::Continue);
+    }
+    // Engine point (CR 725.1c): wrong, ending the turn checks no state-based
+    // action.
+    let skip = gx_state::mutant::on("end-turn-skips-sba")
+        && cx.g.regions().turn_plan.skips[0] & END_BIT != 0;
+    if !skip && let Some(flow) = super::priority::sba_hook(cx)? {
         return Ok(flow);
     }
     cx.pop()?;
@@ -138,17 +153,15 @@ pub(super) fn advance_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     if end_combat {
         clear_mark(cx, seat, END_COMBAT)?;
     }
+    // Engine points (CR 725.1f, 725.2f): wrong, the triggers waiting from the
+    // process are dropped instead of put at the next priority.
+    if end_turn && gx_state::mutant::on("end-turn-keeps-cleanup-quiet")
+        || end_combat && gx_state::mutant::on("end-combat-drops-new-triggers")
+    {
+        super::trigger::drop_all(cx)?;
+    }
     if end_turn {
-        let mask = if n_ins >= 8 { 0xFF } else { (1u8 << n_ins) - 1 };
-        let pos = Pos {
-            base: step::BASE.len() as u8,
-            last: id::CLEANUP,
-            done: old.done | mask,
-            prog: 0,
-        };
-        super::turn::write_pos(cx, f, old, pos)?;
-        step::push(cx, id::CLEANUP, old.last)?;
-        return Ok(Flow::Continue);
+        return to_cleanup(cx, f, old, n_ins);
     }
     let mut pos = old;
     if pos.prog != 0 {
@@ -169,5 +182,62 @@ pub(super) fn advance_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         pos.last = id::END_COMBAT;
     }
     super::turn::write_pos(cx, f, old, pos)?;
+    // Engine points (CR 725.2d, 725.2e): wrong, the end of combat step still
+    // happens, with priority or without it.
+    let late = gx_state::mutant::on("end-combat-keeps-combat");
+    let quiet = gx_state::mutant::on("end-combat-triggers-end-of-combat");
+    if late || quiet {
+        step::push(cx, id::END_COMBAT, old.last)?;
+    }
+    if quiet {
+        no_priority(cx)?;
+    }
     Ok(Flow::Continue)
+}
+
+/// The end-turn half of [`advance_turn`] (CR 725.1d, 725.1e): marks every
+/// inserted entry taken and pushes `CLEANUP` as the turn's last node.
+fn to_cleanup<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    old: Pos,
+    n_ins: u8,
+) -> Result<Flow, StepError> {
+    let mask = if n_ins >= 8 { 0xFF } else { (1u8 << n_ins) - 1 };
+    // Engine points (CR 725.1d, 725.1e): wrong, the end step still
+    // happens before cleanup, with priority or without it.
+    let late = gx_state::mutant::on("end-turn-does-not-skip-to-cleanup");
+    let quiet = gx_state::mutant::on("end-turn-triggers-end-step");
+    let (base, to) = if late || quiet {
+        (step::BASE.len() - 1, id::END)
+    } else {
+        (step::BASE.len(), id::CLEANUP)
+    };
+    let pos = Pos {
+        base: base as u8,
+        last: to,
+        done: old.done | mask,
+        prog: 0,
+    };
+    super::turn::write_pos(cx, f, old, pos)?;
+    step::push(cx, to, old.last)?;
+    if quiet {
+        no_priority(cx)?;
+    }
+    Ok(Flow::Continue)
+}
+
+/// Marks the `Step` frame on top as one that gives no priority. Only the
+/// wrong branches of engine points `end-turn-triggers-end-step` and
+/// `end-combat-triggers-end-of-combat` call it (CR 725.1e, 725.2e).
+#[cold]
+fn no_priority<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    if let Some(t) = cx.top() {
+        let at = t.at as usize + core::mem::offset_of!(FrameStep, flags);
+        let fl = cx.read(at, 1) as u8;
+        cx.set(at, 1, u64::from(fl | step_flag::NO_PRIORITY))?;
+    }
+    Ok(())
 }

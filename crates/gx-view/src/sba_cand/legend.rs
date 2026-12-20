@@ -65,17 +65,38 @@ pub(super) fn group_probe(f: &Facts<'_>, v: &View<'_>, si: usize) -> (Option<(u3
 /// the slot set's members through `set`. A full table is a capacity stall
 /// (09 "Failure modes"). Returns whether a world permanent was seen on the way
 /// (704.5k), so a full refresh pays no second pass over `chars` for it.
+///
+/// The group table is the count's working space and is zero again on return:
+/// an incremental refresh skips this rebuild when a legend alone in its group
+/// leaves (no other slot's membership moves), so an entry kept between
+/// refreshes would hold a departed legend that a rebuild from zero does not
+/// (09 "Invariants and verify"; issue 6460).
 pub(super) fn legend_groups(
     f: &Facts<'_>,
     v: &View<'_>,
     groups: &mut [u8],
     set: &mut [u8],
 ) -> Result<bool, DeriveError> {
+    groups.fill(0);
+    let mut used = 0usize;
+    let got = count_groups(f, v, groups, set, &mut used);
+    if let Some(t) = groups.get_mut(..4 * used) {
+        t.fill(0);
+    }
+    got
+}
+
+/// [`legend_groups`] over a zeroed table; `used` counts the entries it wrote.
+fn count_groups(
+    f: &Facts<'_>,
+    v: &View<'_>,
+    groups: &mut [u8],
+    set: &mut [u8],
+    used: &mut usize,
+) -> Result<bool, DeriveError> {
     let mut world = false;
     let field = Field::of(f);
-    groups.fill(0);
     let cap = groups.len() / 4;
-    let mut used = 0usize;
     let mut has_dup = false;
     for si in field.slots() {
         let (key, is_world) = group_probe(f, v, si);
@@ -86,12 +107,12 @@ pub(super) fn legend_groups(
         // The table holds the name's low 16 bits (09-legend-group); a
         // group of two is confirmed by the whole key below (F17).
         let short = (name as u16, ctl);
-        let at = (0..used).find(|&g| group_key(groups, g) == Some(short));
+        let at = (0..*used).find(|&g| group_key(groups, g) == Some(short));
         let g = match at {
             Some(g) => g,
-            None if used < cap => {
-                used += 1;
-                used - 1
+            None if *used < cap => {
+                *used += 1;
+                *used - 1
             }
             None => return Err(DeriveError::Capacity(ViewId::SbaCand)),
         };
@@ -111,7 +132,7 @@ pub(super) fn legend_groups(
             continue;
         };
         let short = (key.0 as u16, key.1);
-        let many = (0..used).any(|g| {
+        let many = (0..*used).any(|g| {
             group_key(groups, g) == Some(short) && groups.get(4 * g + 3).is_some_and(|&n| n >= 2)
         }) && field
             .slots()

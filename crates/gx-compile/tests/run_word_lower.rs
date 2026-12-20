@@ -77,3 +77,20 @@ fn the_row_names_the_run_word() {
     let row = layout::compile(&card(plain), &Subtypes::default()).expect("compiles");
     assert_eq!(row.run_word, 0);
 }
+
+/// CR 115.1d, 601.2c: an "any number" run word's count has neither X flag: it sets no bit
+/// of the count mask, and the row still names the run. With no run word to hold its
+/// picks, such a count refuses (the one place would hold one target).
+#[test]
+fn an_any_number_count_needs_its_run_word() {
+    let mut b = body(Effect::Untap);
+    b.counts[0].min_x = false;
+    b.counts[0].max_x = false;
+    assert_eq!(layout::upto::counts(&b).expect("compiles"), 0);
+    assert_eq!(routine::run_index(&b), 2);
+    b.effects = vec![Effect::Untap(ObjSet::One(gx_ir::filter::ObjRef::Target(0)))];
+    assert!(layout::upto::counts(&b).is_err());
+    let mut up = body(Effect::Untap);
+    up.counts[0].min_x = false;
+    assert_eq!(layout::upto::counts(&up).expect("compiles"), 1);
+}

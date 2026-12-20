@@ -1215,50 +1215,50 @@
   {
    "bench": {
     "against": "7a40dcbcaca3",
-    "baseline": "9dbc175ef536",
+    "baseline": "f83622ecbee5",
     "drift_pct": {
      "blob@4": 0.0,
-     "cast_resolve@4": 0.166,
+     "cast_resolve@4": 0.253,
      "derive_dirty1@4": 0.0,
      "derive_dirty1@8": 0.0,
      "fork@4": 0.0,
-     "legal@4": -0.051,
-     "legal@8": 0.0,
-     "real_cmdr_game@4": 0.479,
-     "replace_choice@4": 0.092,
-     "search_mark@4": 0.676,
-     "search_mark@8": 0.707,
-     "transition@4": 0.125,
-     "transition@8": 0.199,
-     "trigger_wipe@4": 0.06,
+     "legal@4": 0.154,
+     "legal@8": 0.202,
+     "real_cmdr_game@4": 1.258,
+     "replace_choice@4": 0.069,
+     "search_mark@4": 0.772,
+     "search_mark@8": 0.775,
+     "transition@4": 0.252,
+     "transition@8": 0.323,
+     "trigger_wipe@4": 0.067,
      "undo_1@4": 0.0
     },
     "rows": {
      "blob@4": 2282630.0,
-     "cast_resolve@4": 202197.2,
+     "cast_resolve@4": 202373.3,
      "derive_dirty1@4": 1026.5,
      "derive_dirty1@8": 1044.5,
      "fork@4": 50860.0,
-     "legal@4": 1947.0,
-     "legal@8": 1979.0,
-     "real_cmdr_game@4": 17241.8,
-     "replace_choice@4": 8731.0,
-     "search_mark@4": 16174.8,
-     "search_mark@8": 17826.1,
-     "transition@4": 6634.6,
-     "transition@8": 5551.6,
-     "trigger_wipe@4": 662639.2,
+     "legal@4": 1951.0,
+     "legal@8": 1983.0,
+     "real_cmdr_game@4": 17375.5,
+     "replace_choice@4": 8729.0,
+     "search_mark@4": 16190.2,
+     "search_mark@8": 17838.1,
+     "transition@4": 6643.0,
+     "transition@8": 5558.5,
+     "trigger_wipe@4": 662685.2,
      "undo_1@4": 1020.0
     },
     "tolerance_pct": 2.0
    },
    "census": {
     "cards": 32722,
-    "checked": 1784,
-    "compiled": 22491
+    "checked": 1819,
+    "compiled": 22522
    },
-   "commit": "2439451b73e41022990cfab767bf5b07ecd9dad4",
-   "date": "2026-12-19T16:20:00-07:00",
+   "commit": "02eacd555c1c6cd0ab35fac3015221bfa2cdf0ce",
+   "date": "2026-12-19T22:10:00-07:00",
    "four_seat": {
     "deccap": 0,
     "games": 1600,
@@ -1266,8 +1266,8 @@
    },
    "ledger": {
     "deferred": 331,
-    "edge": 1076,
-    "fixture": 717,
+    "edge": 1188,
+    "fixture": 595,
     "ids": 3330,
     "na": 468,
     "not_impl": 529,
@@ -1339,11 +1339,11 @@
      }
     },
     "shared": 27,
-    "weak": 85
+    "weak": 95
    },
    "mutants": {
-    "killed": 15,
-    "tried": 19
+    "killed": 21,
+    "tried": 25
    },
    "parity": null
   }

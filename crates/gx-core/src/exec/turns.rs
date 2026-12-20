@@ -110,10 +110,21 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let pc = at.pc;
+        // Engine points (CR 725.1, 725.2): wrong, the op does nothing and the
+        // routine goes on.
+        if end_turn && gx_state::mutant::on("end-turn-does-nothing")
+            || !end_turn && gx_state::mutant::on("end-combat-does-nothing")
+        {
+            return Ok(None);
+        }
         if !end_turn {
             // CR 725.2g: ending the combat phase outside a combat phase does nothing.
+            // Engine point (CR 725.2g): wrong, outside combat it ends the
+            // phase it is in, as inside combat.
             let cursor = g.regions().turn_plan.cursor;
-            if !(id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cursor) {
+            if !(id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cursor)
+                && !gx_state::mutant::on("end-combat-in-main-ends-it")
+            {
                 return Ok(None);
             }
         }
@@ -122,7 +133,10 @@ impl Exec<'_> {
         // cease to exist. Flushed first so triggers from exiling the stack
         // (725.1f, 725.2f) are not dropped. On a restart past an earlier exile
         // chunk (`self.iter > 0`), pending triggers were already dropped.
-        if self.iter == 0 {
+        // Engine points (CR 725.1a, 725.2a): wrong, they are kept.
+        let keep = end_turn && gx_state::mutant::on("end-turn-keeps-waiting-triggers")
+            || !end_turn && gx_state::mutant::on("end-combat-keeps-waiting-triggers");
+        if self.iter == 0 && !keep {
             self.drop_pending::<J, L, G>(g, d, log, pc)?;
         }
         // CR 725.1b, 725.2b: exile every object on the stack (including the
@@ -227,6 +241,12 @@ impl Exec<'_> {
                 Event::new(K::PopStack, 0)
                     .with_a(obj)
                     .with_cause(Cause::Cease as u8)
+            } else if end_turn && gx_state::mutant::on("end-turn-leaves-stack-in-graveyard")
+                || !end_turn && gx_state::mutant::on("end-combat-leaves-stack-in-graveyard")
+            {
+                // Engine points (CR 725.1b, 725.2b): wrong, a spell goes to its
+                // owner's graveyard instead of exile.
+                Event::zone_move(0, obj, owner_graveyard(g, obj), Cause::Resolve)
             } else {
                 Event::zone_move(0, obj, exile, Cause::Exile)
             };
@@ -492,4 +512,14 @@ impl Exec<'_> {
         }
         Ok(())
     }
+}
+
+/// The top of `obj`'s owner's graveyard, read only by the wrong branches of
+/// engine points `end-turn-leaves-stack-in-graveyard` and
+/// `end-combat-leaves-stack-in-graveyard` (CR 725.1b, 725.2b).
+#[cold]
+fn owner_graveyard<G: EmitStore>(g: &mut G, obj: u32) -> u32 {
+    let slot = usize::from(ObjRef::from_u32(obj).slot);
+    let owner = g.regions().slots.get(slot).map_or(0, |s| s.owner());
+    pack_dest(zone::graveyard(usize::from(owner)), Pos::Top)
 }

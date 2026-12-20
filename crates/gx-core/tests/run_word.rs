@@ -1,9 +1,9 @@
-//! `RUN_WORD` (CR 601.2c, 107.3, 608.2b): the picks of an X-bounded target word
+//! `RUN_WORD` (CR 601.2c, 107.3, 115.1d, 608.2b): the picks of a variable target word
 //! read from the stack object's targets run, past eight places.
 //!
-//! Each test puts an ability on the stack with a run of one fixed place and
-//! `x` picks, runs `RUN_WORD s0, #1` with `ctx.x = x` inside a synthetic
-//! `Resolve` frame and reads set register `s0` back.
+//! Each test puts an ability on the stack with a run of one fixed place and its
+//! picks, runs `RUN_WORD s0, #1` with `ctx.x = x` inside a synthetic `Resolve` frame
+//! and reads set register `s0` back.
 
 gx_alloc::install!();
 
@@ -206,15 +206,19 @@ fn nine_picks_are_read_past_eight_places() {
     assert_eq!(got, want, "the nine picks and not the fixed place");
 }
 
-/// CR 107.3: the run is as long as X; an entry past X is not a pick.
+/// CR 115.1d, 601.2c: an "any number" word has no X; its picks run to the run's end,
+/// and the entries `DONE` left unchosen are not picks.
 #[test]
-fn only_x_entries_are_picks() {
+fn picks_run_to_the_end_of_the_run_with_no_x() {
     let mut w = World::new();
     let fixed = w.land();
-    let picks: Vec<ObjRef> = (0..5).map(|_| w.land()).collect();
+    let picks: Vec<ObjRef> = (0..9).map(|_| w.land()).collect();
     let mut entries = vec![fixed];
     entries.extend(&picks);
-    assert_eq!(w.run(&entries, 3).len(), 3);
+    entries.extend([ObjRef::from_u32(stack_word::UNCHOSEN); 2]);
+    let mut want: Vec<usize> = picks.iter().map(|o| usize::from(o.slot)).collect();
+    want.sort();
+    assert_eq!(w.run(&entries, 0), want);
 }
 
 /// CR 608.2b: a pick that left the battlefield is dropped from the set.

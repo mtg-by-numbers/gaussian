@@ -6,6 +6,16 @@
 //! `count: Exactly(AnnouncedX)`, no chooser, constraints or division, and every effect is one
 //! `routine::word` gathers on it: lowered to one `UpTo(base, 0)` place, a `TargetCount` and
 //! `ObjSet::RunWord` for each `Targets(0)`. Any other shape keeps the eight-place spread.
+//!
+//! The same lowering takes a spell's lone "up to X target" or "any number of target"
+//! object word (#4344); an activated ability's keeps the spread until its pick loop
+//! reads an open run. The count's flags say how many picks the run holds:
+//!
+//! | Word | `min_x` | `max_x` | Picks (CR) |
+//! |---|---|---|---|
+//! | "X target" | yes | yes | exactly X (601.2c, 107.3a) |
+//! | "up to X target" | no | yes | 0 to X, `DONE` ends them (601.2c) |
+//! | "any number of target" | no | no | 0 or more, `DONE` ends them (115.1d, 601.2c) |
 
 use crate::json::Value;
 use crate::lower::lanes::Answer;
@@ -18,11 +28,17 @@ use gx_ir::filter::ObjSet;
 /// The key that marks the union standing for the run word's picks.
 pub(in crate::lower) const RUN: &str = "x_run_word";
 
-/// Whether `t` is an "X target" object word this lane keeps as one place.
-fn word(t: &Value) -> bool {
-    variable(t) == Some(Var::ExactX)
-        && t.get("kind").and_then(|k| k.get("Object")).is_some()
-        && t.get("slot").and_then(Value::int) == Some(0)
+/// The count of `t` when it is an object word this lane keeps as one place: whether
+/// no fewer than X are chosen, and whether no more than X are (module table).
+fn word(t: &Value) -> Option<(bool, bool)> {
+    let (min_x, max_x) = match variable(t)? {
+        Var::ExactX => (true, true),
+        Var::UpToX => (false, true),
+        Var::Any => (false, false),
+    };
+    (t.get("kind").and_then(|k| k.get("Object")).is_some()
+        && t.get("slot").and_then(Value::int) == Some(0))
+    .then_some((min_x, max_x))
 }
 
 /// Replaces each reference to the word (slot 0) in `v` with the run word's mark.
@@ -65,7 +81,7 @@ fn supported(b: &Body) -> bool {
         })
 }
 
-/// The ability `a` lowered with its "X target" word as one place and a run word,
+/// The ability `a` lowered with its variable word as one place and a run word,
 /// or `None` when `a` is not that shape (it keeps the spread).
 pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
     let mut out = a.clone();
@@ -82,7 +98,9 @@ pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
     let [t] = ann.get("targets")?.arr()? else {
         return None;
     };
-    if !word(t) {
+    let (min_x, max_x) = word(t)?;
+    // An open word only on a spell: `cast::run` sizes and ends its picks (CR 601.2c).
+    if !(min_x && max_x) && k != "Spell" {
         return None;
     }
     let mut spec = t.clone();
@@ -101,12 +119,13 @@ pub(in crate::lower) fn ability(a: &Value) -> Option<Ability> {
     let mut lowered = crate::lower::ability::ability(&out).ok()?;
     let body = body_mut(&mut lowered)?;
     mark(&mut body.targets, &[Some(0)]).ok()?;
-    // CR 601.2c, 107.3a: the number of picks is the announced X, read once as announced.
+    // CR 601.2c, 107.3a: the number of picks is bounded by the announced X, read once as
+    // announced; an "any number" word is bounded by nothing but its candidates (115.1d).
     body.counts.push(TargetCount {
         start: 0,
         places: 1,
-        min_x: true,
-        max_x: true,
+        min_x,
+        max_x,
     });
     if !supported(body) {
         return None;
