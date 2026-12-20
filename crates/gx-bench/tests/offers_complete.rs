@@ -293,8 +293,10 @@ const BOARDS: u64 = 48;
 
 /// Seeds past `BOARDS` checked beside them, each holding a shape an issue named, so a fix that
 /// regresses is a new finding: 3837, a mana ability that taps another creature beside a convoke
-/// spell whose green only the creature it would tap pays (#6473).
-const SHAPES: &[u64] = &[3837];
+/// spell whose green only the creature it would tap pays (#6473); 1768, a sacrifice outlet beside a
+/// creature a land's leg taps and a creature that sacrifices itself for mana, where the outlet
+/// must take both (#6514).
+const SHAPES: &[u64] = &[3837, 1768];
 
 /// Every disagreement the boards of seeds `1..=BOARDS` and [`SHAPES`] show on main, with its
 /// issue: (seed, kind, the action's card by Oracle id, issue). The fix of an issue deletes its

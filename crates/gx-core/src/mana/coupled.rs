@@ -216,11 +216,11 @@ impl Coupled {
 
     /// Adds one source whose `{T}` adds its cost-free word `free` (0: none)
     /// or, tapping another permanent whose own units are `helper`, adds
-    /// `word` instead (CR 601.2h, 118.10, 605.3a): an entry of no mana cost
+    /// `words` instead (CR 601.2h, 118.10, 605.3a): an entry of no mana cost
     /// that forfeits both. Each forfeit is a cell word, or a [`flex_word`] of
     /// one unit. `false` when full.
-    pub(crate) fn push_pair(&mut self, word: u32, free: u32, helper: u32) -> bool {
-        self.push_at(([0; 8], 0), [word, 0], ([free, helper], 1), 0)
+    pub(crate) fn push_pair(&mut self, words: [u32; 2], free: u32, helper: u32) -> bool {
+        self.push_at(([0; 8], 0), words, ([free, helper], 1), 0)
     }
 
     fn push_at(
