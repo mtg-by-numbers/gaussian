@@ -525,12 +525,16 @@ fn free_slot_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(free_slot.insert((slot, sup)).1)
 }
 
-/// Whether the pool and every source but the life-cost and self-sacrificing
-/// ones pay `total` (#6520): the free sources the payer spends itself and the
-/// ones whose cost the seat decides (a discard, a mana cost; CR 601.2g). When
-/// they do, no life is needed: the payer pays none and leaves the choice to the
-/// seat (CR 605.3a: a mana ability is activated only when its player chooses).
-/// Walked once, on the first ready life source.
+/// Whether the pool and the rest of the sources pay `total` without a life-cost
+/// or self-sacrificing one (#6520). Nor does the rest hold a source whose cost
+/// gives up another object (rule 5's, whose object the payer picks itself):
+/// `all` marks every object lost, so no sacrifice or graveyard exile finds one
+/// (`legs::Pools::excluded`). What is left are the free sources the payer spends
+/// itself and those whose cost the seat decides (a discard, a tap of other
+/// permanents, a mana cost; CR 601.2g). When they pay, no life is needed: the
+/// payer pays none and leaves the choice to the seat (CR 605.3a: a mana ability
+/// is activated when its player chooses). Walked once, on the first ready life
+/// source; the sacrifice step asks the same of `lazy_base`, life included.
 fn rest_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     alone: &mut Option<bool>,
     cx: &mut Ctx<'_, '_, J, L, G, C>,

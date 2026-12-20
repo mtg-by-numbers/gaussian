@@ -44,6 +44,10 @@ const PACT: u16 = 3;
 const WITCH: u16 = 4;
 /// Sacrifice this: add `{C}`.
 const GEM: u16 = 5;
+/// Sacrifice another permanent: add `{C}{C}`.
+const ALTAR: u16 = 6;
+/// An artifact with no ability.
+const VASE: u16 = 7;
 
 const fn unit(ty: u8, n: u8) -> u32 {
     mana::word(mana::key(0, ty, mana::GENERIC), n)
@@ -69,6 +73,12 @@ const SAC_SELF: [Leg; 1] = [Leg {
     n: 1,
     filter: Filter::ANY,
 }];
+const SAC_OTHER: [Leg; 1] = [Leg {
+    kind: leg::SACRIFICE_OTHER,
+    n: 1,
+    filter: Filter::ANY,
+}];
+const KCC: [u32; 1] = [unit(5, 2)];
 const DISCARD: [Leg; 1] = [Leg {
     kind: leg::DISCARD,
     n: 1,
@@ -96,6 +106,7 @@ impl Book {
             (PACT, 0) => (false, [0; 8], &KC, &LIFE_ONCE),
             (WITCH, 0) => (true, B_COST, &KBBB, &DISCARD),
             (GEM, 0) => (false, [0; 8], &KC, &SAC_SELF),
+            (ALTAR, 0) => (false, [0; 8], &KCC, &SAC_OTHER),
             _ => return None,
         };
         Some(Ability {
@@ -120,6 +131,7 @@ impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let types = match card {
             MIRE => gx_compile::layout::types::LAND,
+            VASE => gx_compile::layout::types::ARTIFACT,
             SPELL => gx_compile::layout::types::CREATURE,
             _ => 0,
         };
@@ -148,7 +160,7 @@ impl Program for Book {
         self.ability_of(card, i)
     }
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
-        [MIRE, PACT, WITCH, GEM]
+        [MIRE, PACT, WITCH, GEM, ALTAR]
             .into_iter()
             .filter_map(|c| self.ability_of(c, 0))
             .find(|a| a.effect.routine == r)
@@ -342,4 +354,24 @@ fn the_payer_sacrifices_nothing_the_rest_pays_without() {
     assert!(lands >= 1, "the seat is asked for the land");
     let gem = w.g.slots[src(seat, 1) as usize].zone;
     assert_eq!(gem, zone::battlefield(4), "the sacrificing source is kept");
+}
+
+/// The land, the life source and a source that gives up another permanent the
+/// payer picks itself (rule 5) paying `{2}`: the rest the payer weighs leaves
+/// that source out, since its cost is a loss the payer would choose, so the land
+/// alone does not pay and the payer pays the life, as it did before #6520,
+/// rather than sacrifice the artifact (rule 3 takes life before a permanent).
+#[test]
+fn the_payer_pays_life_rather_than_sacrifice_another_permanent() {
+    let mut w = World::new([0, 0, 0, 0, 0, 0, 0, 2], &[MIRE, PACT, ALTAR, VASE]);
+    let armed = gx_alloc::check::arm();
+    let (d, at) = w.cast_offered().expect("the cast is listed");
+    let seat = d.seat;
+    let next = decision(w.apply(&d, at));
+    assert_eq!(armed.disarm(), 0);
+    assert_eq!((next.kind, next.seat), (DecisionKind::Priority, seat), "paid with no window");
+    assert_eq!(w.g.seats[usize::from(seat)].life, 19, "the life source paid");
+    assert!(w.tapped(src(seat, 0)), "the land paid");
+    let kept = w.g.slots[src(seat, 3) as usize].zone;
+    assert_eq!(kept, zone::battlefield(4), "no permanent was sacrificed");
 }
