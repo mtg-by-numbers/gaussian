@@ -9,7 +9,8 @@ use super::*;
 /// applied; only the printed characteristics and statics are read.
 #[inline(always)]
 pub(super) fn effect_dropped(e: &CeEntry) -> bool {
-    gx_state::mutant::on("effects-not-applied") && e.record != ce::NO_RECORD
+    (gx_state::mutant::LIVE && gx_state::mutant::on("effects-not-applied"))
+        && e.record != ce::NO_RECORD
 }
 
 /// Applies part `p` to entry `x`: `ctl` is the effect's controller, `left` the
@@ -132,7 +133,9 @@ fn remove_all(x: &mut ChEntry, s: &mut u128, kw: u64) {
 /// not the one it prints.
 #[inline(always)]
 fn becomes_creature(x: &mut ChEntry, arg: u64, types: u64) {
-    if gx_state::mutant::on("vehicle-size-zero") && arg & !types & u64::from(CREATURE) != 0 {
+    if (gx_state::mutant::LIVE && gx_state::mutant::on("vehicle-size-zero"))
+        && arg & !types & u64::from(CREATURE) != 0
+    {
         (x.power, x.toughness) = (0, 0);
     }
 }

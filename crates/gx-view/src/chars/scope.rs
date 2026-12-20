@@ -236,7 +236,7 @@ impl Cx<'_, '_> {
     /// or "enchanted" reaches a host only from an Aura's or Equipment's source.
     #[inline(always)]
     fn attached_needs_kind(&self, src: usize) -> bool {
-        gx_state::mutant::on("attached-needs-attach-kind")
+        (gx_state::mutant::LIVE && gx_state::mutant::on("attached-needs-attach-kind"))
             && self.f.slots.get(src).is_some_and(|x| {
                 self.prog.face(x.card, x.face).attach == crate::ce::part::attach::NONE
             })

@@ -32,7 +32,9 @@ const LAND: u16 = 1 << 8;
 fn illegal(kind: u8) -> u32 {
     match kind {
         attach::AURA => 1 << obj::AURA,
-        attach::EQUIPMENT if gx_state::mutant::on("illegal-equipment-to-graveyard") => {
+        attach::EQUIPMENT
+            if gx_state::mutant::LIVE && gx_state::mutant::on("illegal-equipment-to-graveyard") =>
+        {
             1 << obj::AURA
         }
         attach::EQUIPMENT | attach::FORTIFICATION => 1 << obj::EQUIPMENT,

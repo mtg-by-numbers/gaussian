@@ -145,7 +145,8 @@ pub(super) fn size_at(v: &View<'_>, slot: usize, tough: bool) -> Option<i16> {
     // Engine point (CR 301.7a): wrong, a noncreature artifact has the size it
     // prints (artifact is 02-signature bit 0).
     if types & super::CREATURE == 0
-        && !(gx_state::mutant::on("noncreature-artifact-has-size") && types & 1 != 0)
+        && !((gx_state::mutant::LIVE && gx_state::mutant::on("noncreature-artifact-has-size"))
+            && types & 1 != 0)
     {
         return Some(0);
     }

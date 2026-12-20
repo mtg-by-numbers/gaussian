@@ -206,7 +206,9 @@ pub fn round_picks(
         let Some(b) = set.get(i / 8) else { break };
         // Engine point (CR 101.4b): wrong, a later seat is shown none of the
         // round's earlier picks.
-        if b & (1 << (i % 8)) == 0 || gx_state::mutant::on("earlier-picks-hidden") {
+        if b & (1 << (i % 8)) == 0
+            || (gx_state::mutant::LIVE && gx_state::mutant::on("earlier-picks-hidden"))
+        {
             continue;
         }
         let card = if sees(s, seat, n) {

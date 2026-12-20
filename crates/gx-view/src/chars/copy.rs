@@ -239,7 +239,7 @@ pub(super) fn layer0(prog: &dyn Program, slot: &Slot) -> (Face, u32) {
     // Engine point (CR 712.12): wrong, a face-down double-faced permanent
     // shows its own face.
     if slot.status & status::FACE_DOWN != 0
-        && !(gx_state::mutant::on("face-down-dfc-shows-face")
+        && !((gx_state::mutant::LIVE && gx_state::mutant::on("face-down-dfc-shows-face"))
             && prog.layout(slot.card) == layout::TRANSFORMING)
     {
         // Engine point (CR 613.2c): the copiable values are the card under

@@ -85,7 +85,7 @@ pub(crate) fn status_bits(slot: &Slot, zone_b: u8, types: u16) -> u64 {
             && status::TRANSFORMED >> 1 == 1 << gx_prog::filter::status::TRANSFORMED
     );
     // Engine point (CR 110.5): wrong, the view does not see a tapped status.
-    let st = if gx_state::mutant::on("tapped-status-unseen") {
+    let st = if gx_state::mutant::LIVE && gx_state::mutant::on("tapped-status-unseen") {
         slot.status & !status::TAPPED
     } else {
         slot.status
