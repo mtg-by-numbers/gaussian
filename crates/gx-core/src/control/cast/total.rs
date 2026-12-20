@@ -147,6 +147,7 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         let Some(mut b) = super::origin::base(cx, f, o, spell) else {
             return Ok(None);
         };
+        compulsory(cx, o, spell, &mut b);
         super::flex::apply_chosen(cx, f, o, &mut b)?;
         if super::flex::reductions_skipped(cx, o) {
             red = [0; 8];
@@ -210,6 +211,33 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     .ok_or_else(|| pool_stall(u64::from(u16::MAX) + 1))?;
     // CR 609.4b: a cast from the library's top may spend mana of any type.
     super::origin::top_permit::any_mana(cx, o, t).map(Some)
+}
+
+/// The base `b` of spell `o`, unchanged. The wrong engine (point
+/// `alt-cost-compulsory`) pays a card's alternative cost wherever it is cast,
+/// its hand included (CR 118.9b): `b` is the cost its flashback record names.
+#[inline(always)]
+fn compulsory<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    spell: &Spell<'_>,
+    b: &mut Pips,
+) {
+    if !gx_state::mutant::on("alt-cost-compulsory") {
+        return;
+    }
+    let prog = cx.env.derive.prog;
+    let Some((card, face)) =
+        cx.g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .map(|s| (s.card, s.face))
+    else {
+        return;
+    };
+    if let Some(c) = gx_view::chars::casting_active(prog, card, face).find(|c| c.flashback()) {
+        *b = c.cost(spell.cost);
+    }
 }
 
 /// `t` with `n` more generic (the commander tax, CR 903.8, 601.2f).

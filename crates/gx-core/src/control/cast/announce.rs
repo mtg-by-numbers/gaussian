@@ -456,6 +456,8 @@ pub(super) fn announce_answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                         if v > u32::from(hi) || !allowed {
                             return Err(StepError::OutOfRange);
                         }
+                        // Engine point (CR 118.4, 107.3): wrong, an X of zero is read as one.
+                        let v = v.max(u32::from(gx_state::mutant::on("zero-x-read-as-one")));
                         cx.set(at + X_AT, 2, u64::from(v))?;
                         cx.set(at + PART, 1, 3)?;
                         (stack_word::X, 0, 1, v)

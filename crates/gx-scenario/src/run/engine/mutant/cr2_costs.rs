@@ -10,38 +10,12 @@ group! {
     ZeroCostCharged,
     /// A card's {X} counts as 2 off the stack (CR 107.3g, 202.3).
     XCountsOffStack,
-    /// An activated ability's life part is dropped from the cost (CR 118.1).
-    CostPartDropped,
     /// An object with no mana cost has mana value 1 (CR 202.3a).
     NoCostValueOne,
     /// Every mana value reads 0 (CR 202.3).
     ManaValueZero,
-    /// No cost reduction or increase applies to a spell (CR 118.7).
-    ModsDropped,
-    /// A reduction by generic mana takes a coloured pip first (CR 118.7a).
-    GenericReducesColour,
-    /// A coloured reduction applies only where the cost has that colour (CR 118.7b).
-    ColouredReductionLost,
-    /// A coloured reduction takes one pip of its colour at most and its surplus is lost (CR 118.7c).
-    ColouredSurplusLost,
-    /// A colourless reduction takes one {C} pip at most and its surplus is lost (CR 118.7d).
-    ColourlessSurplusLost,
-    /// A snow reduction reduces nothing (CR 118.7g).
-    SnowReductionLost,
-    /// An additional cost is not paid (CR 118.8).
-    AdditionalDropped,
-    /// An additional cost counts in the spell's mana value (CR 118.8d, 202.4).
-    AdditionalInManaValue,
     /// An alternative cost is paid on top of the mana cost (CR 118.9).
     AltCostAdded,
-    /// An alternative cost replaces the mana cost in every zone (CR 118.9b).
-    AltCostCompulsory,
-    /// An alternative cost is the spell's mana value (CR 118.9c).
-    AltCostIsManaValue,
-    /// A card with no mana cost reads as {0} and is castable (CR 118.6, 202.1b).
-    NoCostCastable,
-    /// An additional cost makes a card with no mana cost castable (CR 118.6a).
-    NoCostIncreaseCastable,
     /// An alternative cost on a card with no mana cost stays unpayable (CR 118.6a).
     NoCostBlocksAlt,
     /// Optional kicker and multikicker costs charge zero mana (CR 702.33a-c, 118.8b).
@@ -130,21 +104,9 @@ pub const ALL: &[(M, &[&str])] = &[
         &["107.4d", "118.5", "118.5a", "118.3c", "202.1b"],
     ),
     (M::XCountsOffStack, &["107.3g"]),
-    (M::CostPartDropped, &["118.1"]),
     (M::NoCostValueOne, &["202.3a"]),
     (M::ManaValueZero, &["202.3"]),
-    (M::ModsDropped, &["118.7", "118.9d"]),
-    (M::ColouredReductionLost, &["118.7b"]),
-    (M::ColouredSurplusLost, &["118.7c"]),
-    (M::ColourlessSurplusLost, &["118.7d"]),
-    (M::SnowReductionLost, &["118.7g"]),
-    (M::AdditionalDropped, &["118.8", "118.9d"]),
-    (M::AdditionalInManaValue, &["118.8d", "202.4"]),
     (M::AltCostAdded, &["118.9", "118.9a"]),
-    (M::AltCostCompulsory, &["118.9b"]),
-    (M::AltCostIsManaValue, &["118.9c"]),
-    (M::NoCostCastable, &["118.6", "202.1b"]),
-    (M::NoCostIncreaseCastable, &["118.6a"]),
     (M::NoCostBlocksAlt, &["118.6a"]),
     (M::KickerCostFree, &["702.33a", "702.33b", "702.33c", "118.8b"]),
     (M::KickerFlagLost, &["702.33d", "702.33e", "702.33f"]),
@@ -192,11 +154,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::SacrificeAsXNeverSelf,
         &["400.7j"],
         &["x-is-the-sacrificed-objects-toughness-or-mana-value"],
-    ),
-    (
-        M::GenericReducesColour,
-        &["118.7a"],
-        &["a-generic-reduction-leaves-coloured-pips"],
     ),
     (
         M::PendingLkiDropped,

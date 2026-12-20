@@ -43,8 +43,6 @@ group! {
     TappedStatusLost,
     /// A spell or Aura spell is cast with no target chosen (CR 115.1a, 115.1b).
     SpellTargetsDropped,
-    /// A cost's life payment is not made (CR 118.3b).
-    LifePaymentSkipped,
     /// A cast card never leaves the hand for the stack (CR 112.1).
     SpellStaysInHand,
     /// A seat's loss is not applied until the next decision (CR 117.5).
@@ -79,7 +77,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::PlayerCountersDropped, &["122.1"]),
     (M::TappedStatusLost, &["110.5", "110.5c"]),
     (M::SpellTargetsDropped, &["115.1a", "115.1b"]),
-    (M::LifePaymentSkipped, &["118.3b"]),
     (M::SpellStaysInHand, &["112.1"]),
     (M::LossDeferred, &["117.5", "117.2d"]),
     (M::PoisonLossDeferred, &["122.1f"]),

@@ -40,9 +40,6 @@ group! {
     /// An additional cost is left out of the total: the generic mana it takes
     /// comes back to the pool after the cast (CR 118.8a, 601.2f).
     AdditionalCostSkipped,
-    /// The mana window takes its mana without activating anything: the
-    /// source named for the payment is still untapped afterwards (CR 118.2).
-    ManaWindowIgnoresSources,
     /// A cast that cannot be paid for is reversed but its payment is not: the
     /// mana the abandoned activation added stays in the pool (CR 601.6).
     RollbackNotUndone,
@@ -60,7 +57,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SorceryAnyTime, &["307.1", "505.6a"]),
     (M::AnnounceIgnored, &["107.3a", "118.4"]),
     (M::AdditionalCostSkipped, &["118.8a"]),
-    (M::ManaWindowIgnoresSources, &["118.2"]),
     (M::RollbackNotUndone, &["601.6"]),
 ];
 
@@ -88,13 +84,11 @@ pub(in crate::run::engine) struct OnStack {
 
 impl<G: Layout> Game<G> {
     /// The cost mutations' post-cast hook, run after every `cast`:
-    /// [`Mutation::XLeftOut`], [`Mutation::AdditionalCostSkipped`] and
-    /// [`Mutation::ManaWindowIgnoresSources`].
+    /// [`Mutation::XLeftOut`] and [`Mutation::AdditionalCostSkipped`].
     pub(in crate::run::engine) fn x_refund(&mut self, a: &Action) -> Result<(), Refusal> {
         match self.mutation {
             Mutation::XLeftOut => self.x_left_out(a),
             Mutation::AdditionalCostSkipped => self.generic_back(a, 1),
-            Mutation::ManaWindowIgnoresSources => self.untap_payers(a),
             _ => Ok(()),
         }
     }
@@ -108,31 +102,6 @@ impl<G: Layout> Game<G> {
             .with_seat(a.seat.0)
             .with_c(mana::word(key, n));
         self.emit(ev).map(|_| ())
-    }
-
-    /// [`Mutation::ManaWindowIgnoresSources`]: every source the cast named for
-    /// its payment is untapped again, so the mana window's activation never
-    /// happened.
-    fn untap_payers(&mut self, a: &Action) -> Result<(), Refusal> {
-        let slots: Vec<usize> = a
-            .args
-            .windows(2)
-            .filter_map(|w| match w {
-                [Arg::Word(k), Arg::Handle(h)] if k == "pay" => self.live_slot(h),
-                _ => None,
-            })
-            .collect();
-        for slot in slots {
-            let Some(s) = self.g.regions().slots.get(slot).copied() else {
-                continue;
-            };
-            let obj = ObjRef {
-                slot: slot as u16,
-                incarnation: s.incarnation,
-            };
-            self.emit(Event::untap(0, obj.to_u32()))?;
-        }
-        Ok(())
     }
 
     /// [`Mutation::XLeftOut`]: X colourless units back after the cast.

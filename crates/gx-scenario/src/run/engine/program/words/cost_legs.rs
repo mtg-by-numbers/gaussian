@@ -80,9 +80,7 @@ fn move_leg(
 /// only if you control ..." restriction, each named by its own mutation.
 fn dropped(l: &LegWord, m: Mutation) -> bool {
     match l {
-        LegWord::Life(_) | LegWord::LifeIdentity | LegWord::LifeHalf => {
-            matches!(m, Mutation::LifeFree | Mutation::LifePaymentSkipped)
-        }
+        LegWord::Life(_) | LegWord::LifeIdentity | LegWord::LifeHalf => m == Mutation::LifeFree,
         LegWord::LoyaltyAdd(_) | LegWord::LoyaltyRemove(_) => matches!(
             m,
             Mutation::LoyaltyCostDropped

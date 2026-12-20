@@ -296,7 +296,7 @@ fn printed<
     if CASTING && !late && turn_bound::refuses(cx, memo, seat, (card, face))? {
         return Ok(false);
     }
-    if printed.no_cost
+    if (printed.no_cost && !unpayable_read_payable(spell))
         || (printed.types & UNCASTABLE != 0 && !land_and_more(printed.types))
         || !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)?
     {
@@ -421,4 +421,14 @@ fn flash_needs_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
     (gx_state::mutant::on("flash-needs-empty-stack") && !stack_empty(cx.g)) || flash_main_only(cx)
+}
+
+/// False. The wrong engines read a face with no mana cost as payable: always
+/// (engine point `no-cost-castable`, CR 118.6), or once an additional cost
+/// joins it (`unpayable-castable-with-additional`, CR 118.6a).
+#[inline(always)]
+fn unpayable_read_payable(spell: &gx_prog::spell::Spell<'_>) -> bool {
+    gx_state::mutant::on("no-cost-castable")
+        || (gx_state::mutant::on("unpayable-castable-with-additional")
+            && spell.additional != [0; 8])
 }

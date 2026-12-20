@@ -357,7 +357,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let seat = cx.read(at + SEAT, 1) as u8;
     let part = cx.read(at + PART, 1) as u8;
     let i = part & 15;
-    let Some(l) = ab.costs.get(usize::from(i)) else {
+    let Some(l) = super::pay::leg(ab, i) else {
         cx.set(at + PART, 1, 0)?;
         return Ok(Paid::Done);
     };
