@@ -1,8 +1,8 @@
 //! The census's field tally (#3536 part 2): while [`tallied`] runs, every face
 //! the lowering judges through [`face`] is lowered under an armed [`Ledger`]
 //! and the paths of its members present and not read are kept, by Oracle id
-//! and face index. `gx-compile`'s census test counts them per compiled card
-//! and holds each card's count as its ceiling (`census.counts`, `unread-card`).
+//! and face index. `gx-compile`'s census test fails when any compiled card
+//! has one (#6229: no ceiling), naming the card and the member paths.
 //!
 //! Off (no [`tallied`] on the thread), [`face`] is one thread-local check.
 
