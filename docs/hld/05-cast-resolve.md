@@ -1686,10 +1686,11 @@ and is sized before its first pick is written: the candidates, at most the numbe
 run is picked at its `TriggerOrder` frame (`trigger::run`, CR 603.3d): the pc steps past the place,
 each pick is `targets::BASE` plus its entry, listed by `run::list` and written by `run::write`, and
 `DONE` ends the word; the trigger row names its run (`TriggerRow::run_word`), and `gx-compile` still
-refuses a trigger count that an X bounds. The front keeps a trigger's words spread (`xrun::TRIGGERS`)
-until the real program serves `Program::run_word` for trigger routines (`gx-bench`'s `real::upto`
-serves spells and activated abilities only). Engine point `run-read-count-ignored` (`run::read_cap`)
-lets the picks run past the number read.
+refuses a trigger count that an X bounds. The front lowers a trigger's lone "any number" or read
+word as a spell's (`lower::xrun`), and `gx-bench`'s `real::upto` serves a trigger routine's run word
+(`run_word_of`, `any_run_word`). Engine point `run-read-count-ignored` (`run::read_cap`) lets the
+picks run past the number read; `trigger-run-held-to-eight` (`trigger::run`) holds a trigger's run
+to the eight places the spread had.
 
 Open words (#4344 design B, slice 2): the same lowering takes a modeless spell's one "up to X
 target" or "any number of target" object word. Its count entry has no X minimum ("up to X": the

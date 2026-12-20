@@ -97,16 +97,16 @@ fn an_activated_word_alone_is_one_place_and_a_run_word() {
     assert_eq!(shape, (1, 0x0001, 0x0101, 2));
 }
 
-/// "Any number of" needs no X, so it has no mask: alone on an activated ability it is one
-/// place and an open run word (#4344); on a triggered ability it is eight optional places
-/// (a trigger's run word is not served yet).
+/// "Any number of" needs no X, so it has no mask: alone on an activated or a triggered
+/// ability it is one place and an open run word (#4344).
 #[test]
 fn any_number_has_no_mask_on_an_activated_or_a_triggered_ability() {
     let row = compile(&activated(r#"{"Generic": 1}"#, ANY)).expect("activated compiles");
     let a = &row.abilities[0];
     assert_eq!((a.targets.len(), a.counts, a.run_word), (1, 0, 2));
     let row = compile(&trigger(ANY)).expect("trigger compiles");
-    assert_eq!((row.triggers[0].targets.len(), row.triggers[0].up_to), (8, 0xFEFF));
+    let t = &row.triggers[0];
+    assert_eq!((t.targets.len(), t.up_to, t.run_word), (1, 0x0001, 2));
 }
 
 /// An "X target" on an ability whose cost has no `{X}` refuses; so does a
