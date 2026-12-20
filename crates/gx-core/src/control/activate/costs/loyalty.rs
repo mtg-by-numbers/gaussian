@@ -205,6 +205,7 @@ pub(super) fn pay_loyalty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         };
         let c = u32::from(counter::LOYALTY) | (u32::from(n) << 8);
         let ev = Event::new(kind, 0).with_a(src.to_u32()).with_c(c);
+        let ev = super::counters::paid_by(cx, f, ev);
         super::emit(cx, f, &ev)?;
     }
     Ok(Paid::On(Flow::Continue))

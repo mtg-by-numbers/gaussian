@@ -308,6 +308,8 @@ fn damage_to_a_planeswalker_removes_loyalty() {
     assert_eq!(t.log.rows[0].event_kind(), Some(K::DamageDealt));
     assert_eq!(t.log.rows[1].event_kind(), Some(K::RemoveCounters));
     assert_eq!(t.log.rows[0].batch, t.log.rows[1].batch);
+    // CR 120.3c, 122.6: the damage source rides in `b`; no player removes them.
+    assert_eq!((t.log.rows[1].b, t.log.rows[1].seat()), (src.to_u32(), 15));
 }
 
 /// Combat damage's interface (CR 510.2; 07 "Damage"): one `act` call with a

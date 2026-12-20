@@ -589,7 +589,7 @@ where
     {
         let n = battle_loss(t, n);
         let c = u32::from(counter::LOYALTY + u8::from(t & BATTLE != 0)) | n.min(0xFFFF) << 8;
-        put(Event::new(K::RemoveCounters, ev.batch).with_a(to).with_c(c));
+        put(damage_removal(ev.batch, to, src, c));
     }
     push_damage_extras(g, pcx.prog, ev, src_slot, (bf, t, life), put);
     Ok(k)
@@ -648,4 +648,14 @@ fn battle_loss(t: u16, n: u32) -> u32 {
         gx_state::mutant::on("planeswalker-damage-removes-one")
     };
     if one { n.min(1) } else { n }
+}
+
+/// The removal of counters `c` from `to` that damage from `src` causes (CR
+/// 120.3c, 120.3h, 122.6): the source rides in `b`; no player removes them.
+#[inline(always)]
+fn damage_removal(batch: u16, to: u32, src: u32, c: u32) -> Event {
+    Event::new(K::RemoveCounters, batch)
+        .with_a(to)
+        .with_b(src)
+        .with_c(c)
 }

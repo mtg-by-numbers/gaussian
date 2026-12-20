@@ -189,6 +189,11 @@ stubs! {
         flags: flags::STATE,
         ..on(K::ZoneMove, 0, effect::DRAW_1)
     }];
+    /// "Whenever you remove counters, you gain 1 life" (CR 122.6, 602.2b; test card
+    /// set only): an object's removal row names the remover in its seat.
+    REMOVE_WATCH = 0xF180, "Stub Remove Watch" => [
+        on(K::RemoveCounters, filter::YOUR_SEAT, effect::GAIN_1),
+    ];
     /// "Whenever one or more creatures enter, you gain 1 life." (CR 603.2c, 701.58e).
     BATCH_ENTER_WATCH = 0xF780, "Stub Batch Enter Watch" => [TrigDef {
         zq: 1 << ZoneClass::Enter as u16,

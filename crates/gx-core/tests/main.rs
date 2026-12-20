@@ -126,6 +126,7 @@ files! {
     costed_source_fed = "costed_source_fed.rs",
     counted_filter_autopay = "counted_filter_autopay.rs",
     counter_ability = "counter_ability.rs",
+    counter_remover = "counter_remover.rs",
     countered_trigger = "countered_trigger.rs",
     counters_put_trigger = "counters_put_trigger.rs",
     coupled_pool_legs = "coupled_pool_legs.rs",

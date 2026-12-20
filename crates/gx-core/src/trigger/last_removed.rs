@@ -8,12 +8,13 @@
 //! read from it.
 
 use super::slot_of;
-use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_view::sba_cand::{counter, counters_in};
 
 /// Whether a counters row of kind `qualifier` hears `ev`: the counter kind it
 /// names matches (never a step id, CR 122.1a), and a removal is one that
-/// leaves its object none (CR 702.63a). Any other event passes.
+/// leaves its object none (CR 702.63a); an entry of no kind hears every
+/// removal (CR 122.6). Any other event passes.
 pub(super) fn heard<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, qualifier: u8) -> bool {
     let kind = gx_state::event::emit::kind_of(ev.kind);
     if !matches!(kind, Some(K::AddCounters | K::RemoveCounters)) {
@@ -22,14 +23,14 @@ pub(super) fn heard<G: EmitStore + ?Sized>(g: &mut G, ev: &Event, qualifier: u8)
     if qualifier != 0 && ev.c() & 0xff != u32::from(qualifier) {
         return false;
     }
-    kind != Some(K::RemoveCounters) || leaves_none(g, ev)
+    kind != Some(K::RemoveCounters) || qualifier == 0 || leaves_none(g, ev)
 }
 
 /// Whether the `RemoveCounters` row `ev` is a removal that leaves its object
 /// no time counter.
 pub(super) fn leaves_none<G: EmitStore + ?Sized>(g: &mut G, ev: &Event) -> bool {
-    // A seat's counters are never an object's.
-    if ev.seat() != SEAT_NONE || ev.a == 0 || ev.c() >> 8 == 0 {
+    // A seat's counters are never an object's (an object row names the remover).
+    if ev.a == 0 || ev.c() >> 8 == 0 {
         return false;
     }
     // Engine point (CR 603.2, 702.63a): every removal counts, not only the last.

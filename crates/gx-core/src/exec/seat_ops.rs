@@ -360,13 +360,12 @@ impl Exec<'_> {
             if every {
                 held = super::counters::seat_kinds_on(g, usize::from(s), &mut kinds);
             }
-            let ev = Event::new(kind, 0).with_seat(s).with_c(cw);
-            // Provenance (CR 122.6): the object that puts them rides in `b`.
-            if kind == K::AddCounters {
-                ev.with_b(self.ctx_of(Ctx::Source))
-            } else {
-                ev
-            }
+            // Provenance (CR 122.6): the object that puts or removes them rides
+            // in `b`; `seat` is the seat that holds them.
+            Event::new(kind, 0)
+                .with_seat(s)
+                .with_b(self.ctx_of(Ctx::Source))
+                .with_c(cw)
         } else {
             match live_existing(g, o) {
                 Some(si) => {
@@ -381,27 +380,32 @@ impl Exec<'_> {
                     if every {
                         held = super::counters::kinds_on(g, si, &mut kinds);
                     }
-                    let ev = Event::new(kind, 0).with_a(o).with_c(cw);
-                    if kind == K::AddCounters {
-                        // CR 122.6, 122.6a: the player who puts the counters is
-                        // the ability's controller; the source rides in `b`.
-                        let ev = ev.with_b(self.ctx_of(Ctx::Source));
-                        // Engine point (`gx-scenario` `eng_counter_putter`): no
-                        // putting seat, so the row hears the active player.
-                        if gx_state::mutant::on("add-counters-op-names-no-putter") {
-                            ev
-                        } else {
-                            ev.with_seat(self.ctx_of(Ctx::Controller) as u8)
-                        }
-                    } else {
-                        ev
-                    }
+                    self.by_controller(Event::new(kind, 0).with_a(o).with_c(cw))
                 }
                 None => return Ok(()),
             }
         };
         let each = every.then_some((kinds.get(..held).unwrap_or(&[]), count, scaled));
         self.stage_kinds(g, (ev, o), each, pc)
+    }
+
+    /// `ev`, a counter row on an object, with the source that puts or removes
+    /// the counters in `b` and the player who does in `seat`: the ability's
+    /// controller (CR 122.6, 122.6a; a move is a removal and a put, CR 122.5).
+    pub(super) fn by_controller(&self, ev: Event) -> Event {
+        let ev = ev.with_b(self.ctx_of(Ctx::Source));
+        // Engine points (`gx-scenario` `eng_counter_putter`): the row names no
+        // seat, so "you put" or "you remove" hears the active player.
+        let none = if ev.event_kind() == Some(K::AddCounters) {
+            gx_state::mutant::on("add-counters-op-names-no-putter")
+        } else {
+            gx_state::mutant::on("remove-counters-op-names-no-remover")
+        };
+        if none {
+            ev
+        } else {
+            ev.with_seat(self.ctx_of(Ctx::Controller) as u8)
+        }
     }
 
     /// Stages `ev`, or (`each`, an id 0 `ADD_COUNTERS`) one row per kind: each kind

@@ -84,8 +84,8 @@ use pick::{chosen, each, fit_set, fits, needs_candidates, pool_ok};
 pub(super) use tap::{Crew, crew_payable};
 
 const PART: usize = offset_of!(CastFrame, part);
-const SEAT: usize = offset_of!(CastFrame, seat);
-const OBJ: usize = offset_of!(CastFrame, obj);
+pub(super) const SEAT: usize = offset_of!(CastFrame, seat);
+pub(super) const OBJ: usize = offset_of!(CastFrame, obj);
 /// A candidate's code operand: slot `i` is `i + 16`, as targets are.
 pub(super) const SLOT_BASE: u32 = 16;
 /// The most legs an ability may have and the most objects one leg may take:

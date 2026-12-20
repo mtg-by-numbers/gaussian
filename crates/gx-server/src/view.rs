@@ -566,7 +566,7 @@ fn operands(o: &mut Out, f: &mut For<'_>, k: K, ev: &Event) {
         K::AddMana | K::SpendMana | K::AddCounters | K::RemoveCounters | K::StepBegin => {
             if matches!(k, K::AddCounters | K::RemoveCounters) {
                 obj_ref(o, f, "obj", ev.a);
-                if k == K::AddCounters && ev.b != 0 {
+                if ev.b != 0 {
                     obj_ref(o, f, "source", ev.b);
                 }
             }

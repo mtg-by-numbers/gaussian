@@ -9,7 +9,7 @@
 
 use super::super::{Seen, TrigError, slot_of};
 use gx_prog::spell::{MAX_TRIGGERS, Trigger};
-use gx_state::event::{EmitStore, Event, EventKind as K, SEAT_NONE};
+use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::store::d08_triggers::TrigEntry;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Program, Source};
@@ -92,7 +92,8 @@ pub(super) fn fires<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
 /// Whether `ev` is an add or remove of lore counters on an object.
 fn lore_row(ev: &Event) -> Option<u32> {
     let kind = matches!(ev.event_kind(), Some(K::AddCounters | K::RemoveCounters));
-    (kind && ev.seat() == SEAT_NONE && (ev.c() & 0xff) as u8 == counter::LORE).then_some(ev.a)
+    // An object row names it in `a` (and the seat that puts or removes them).
+    (kind && ev.a != 0 && (ev.c() & 0xff) as u8 == counter::LORE).then_some(ev.a)
 }
 
 /// One lore row per object per batch (CR 715.2b, 122.6): two rows naming one
