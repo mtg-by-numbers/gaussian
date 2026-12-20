@@ -15,12 +15,17 @@ group! {
     /// An ability on the back face of a double-faced permanent reads nothing
     /// of the choice made as its front face entered (wrong, CR 607.1b).
     BackFaceReadsNoChoice,
+    /// The cards linked to a source are every card in exile, so a pick among
+    /// the cards exiled with this offers a card another source exiled (wrong,
+    /// CR 607.2a).
+    LinkedSetEveryExiled,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[
     (M::ChoiceBorrowedFromAnother, "choice-borrowed-from-another"),
     (M::BackFaceReadsNoChoice, "back-face-reads-no-choice"),
+    (M::LinkedSetEveryExiled, "linked-set-every-exiled"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -39,10 +44,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["607.1b"],
         &["a-choice-on-the-front-face-is-read-by-the-back-face"],
     ),
+    (
+        M::LinkedSetEveryExiled,
+        &["607.2a"],
+        &["a-real-pick-among-cards-exiled-with-this-offers-only-its-own"],
+    ),
 ];
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
     (M::ChoiceBorrowedFromAnother, "gx-core::chosen"),
     (M::BackFaceReadsNoChoice, "gx-core::target"),
+    (M::LinkedSetEveryExiled, "gx-core::exec::linked"),
 ];

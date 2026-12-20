@@ -24,9 +24,10 @@ pub const HAND_ZONE: u8 = 0x40;
 /// `PAY` ask, a kind this one never shares a frame with.)
 pub const GRAVE_ZONE: u8 = 0x10;
 
-/// Both zone bits of an `OBJECT` choice: its candidates are the cards of the
-/// chooser's graveyard that a set register holds, as the choice is posed
-/// ("a creature card from among the cards milled this way", CR 608.2c, 608.2d).
+/// Both zone bits of an `OBJECT` choice: its candidates are the cards of a
+/// graveyard or of exile that a set register holds, as the choice is posed
+/// ("a creature card from among the cards milled this way", CR 608.2c, 608.2d;
+/// "a card exiled with this", CR 607.2a).
 /// `CHOOSE_HAND` with the set bit of its count word sets it; the graveyard
 /// bit alone is the zone's own cards.
 pub const SET_ZONE: u8 = HAND_ZONE | GRAVE_ZONE;

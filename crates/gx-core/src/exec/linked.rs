@@ -97,6 +97,20 @@ fn row_of(
     }
 }
 
+/// Engine point (CR 607.2a): wrong, every card in exile joins the set, not
+/// only the cards this source's ability exiled. Nothing without the point.
+#[inline(always)]
+fn every_exiled(slots: &[StoreSlot], exile: u8, members: &mut [u64; MEMBER_WORDS]) {
+    if !(gx_state::mutant::LIVE && gx_state::mutant::on("linked-set-every-exiled")) {
+        return;
+    }
+    for (i, sl) in slots.iter().enumerate() {
+        if let Some(w) = members.get_mut(i / 64).filter(|_| sl.zone == exile) {
+            *w |= 1 << (i % 64);
+        }
+    }
+}
+
 impl Exec<'_> {
     /// `LINKED_SET a, b`: register `a` = the cards the resolving ability's
     /// source exiled under link `b` that are still in exile (CR 607.2a).
@@ -165,6 +179,7 @@ impl Exec<'_> {
                     Row::Other => {}
                 }
             }
+            every_exiled(r.slots, exile, &mut members);
         }
         for (i, &w) in members.iter().enumerate() {
             let at = reg + i * 8;

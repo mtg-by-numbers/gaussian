@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `Move(Zone { Exile, filter: ExiledWith { link } }, d)`, `d` a zone | `LINKED_SET s0, #link`; `MOVE_SET s0, #zone, #0` | 607.2a |
 //! | `Move(One(Target(i)), Exile)` on a face that holds such a reader, or a static with `LinkedCreatureCard(link)` | `EXILE ri`; `LINK ri, #link` | 607.2a |
+//! | `ChooseCards { You, Zone { Exile, filter: ExiledWith { link } or AllOf[f.., ExiledWith { link }] }, n, to }` ([`picked`]) | `LINKED_SET sP, #link`; `CHOOSE_HAND rP, #f, rK` (set mode); the move or the put (`put_from_hand`) | 607.2a, 608.2d |
 //!
 //! The link id is the one the face's first reader names ([`face`]): every
 //! `Move` to exile of a target on that face writes it. The IR does not say
@@ -155,6 +156,8 @@ fn card_link<'a>(abilities: impl Iterator<Item = &'a Ability>) -> Option<u8> {
             .into_iter()
             .find_map(|e| match e {
                 Effect::Move(s, _) => reader(s),
+                // CR 607.2a: a pick among the cards exiled with this reads them too.
+                Effect::ChooseCards(x) => picked(&x.set).map(|(link, _)| link),
                 Effect::Library(b) => match &**b {
                     Library::Put {
                         from: Chosen::Set(s),
@@ -177,6 +180,44 @@ pub(super) fn reader(s: &ObjSet) -> Option<u8> {
         } => Some(*link),
         _ => None,
     }
+}
+
+/// The link and the rest of the filter of a set that is the cards in exile
+/// linked to the source, narrowed or not (`AllOf` with one `ExiledWith`).
+pub(super) fn picked(s: &ObjSet) -> Option<(u8, Filter)> {
+    let ObjSet::Zone {
+        zone: Zone::Exile,
+        players: None,
+        filter,
+    } = s
+    else {
+        return None;
+    };
+    let is_link = |f: &Filter| matches!(f, Filter::ExiledWith { .. });
+    match filter {
+        Filter::ExiledWith { link } => Some((*link, Filter::Any)),
+        Filter::AllOf(v) if v.iter().filter(|f| is_link(f)).count() == 1 => {
+            let link = v.iter().find_map(|f| match f {
+                Filter::ExiledWith { link } => Some(*link),
+                _ => None,
+            })?;
+            let mut rest: Vec<Filter> = v.iter().filter(|f| !is_link(f)).cloned().collect();
+            Some((
+                link,
+                if rest.len() == 1 {
+                    rest.remove(0)
+                } else {
+                    Filter::AllOf(rest)
+                },
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// [`picked`] with the link as the ability being compiled reads it (CR 603.11).
+pub(super) fn picked_mapped(s: &ObjSet) -> Option<(u8, Filter)> {
+    picked(s).map(|(link, f)| (mapped(link), f))
 }
 
 /// `Move(s, d)` when `s` reads a link or `d` exiles a target on a face that

@@ -6,6 +6,7 @@
 //! | `PutFromHand { filter, upto: 1, tapped }` | `CHOOSE_HAND r0, #f, ctx.controller`; `BATCH_OPEN`; `FOR_EACH_IN r1, s0, #end`; `PUT_ONTO_BATTLEFIELD r1, ctx.controller, #tapped`; `NEXT`; `BATCH_CLOSE` | 608.2d, 400.6, 614.1d |
 //! | `ChooseCards { player, set: hand or graveyard, n, upto, to: Some(zone) }` ([`cards`]) | `ADD rK, seat, #word`; `CHOOSE_HAND r0, #f, rK`; `MOVE_SET s0, #zone, #cause`; for `n > 1` into a library (`LibraryTop` / `LibraryBottom`), an ordering loop over `s1` (`SEARCH` with `0x8000`, `SET_OP s1, s0, #3`, `MOVE_SET s0`, then `MOVE_SET s1` for the last card) | 608.2d, 400.3, 609.3, 401.4 |
 //! | the same, `to: None` (the battlefield) | `ADD rK, seat, #word`; `CHOOSE_HAND r0, #f, rK`, then the put loop above | 608.2d, 110.2a, 614.1d |
+//! | the same over the cards exiled with the source (`linked`), the controller choosing | `LINKED_SET sP, #link`; `ADD rK, seat, #word`; `CHOOSE_HAND rP, #f, rK` (set mode), then the move or the put loop | 607.2a, 608.2d |
 //!
 //! `CHOOSE_HAND` poses an `OBJECT` choice at the chooser's own hand (the
 //! `HAND_ZONE` flag, `min` 0, so "you may" may choose none: CR 608.2d) and
@@ -143,6 +144,10 @@ pub(super) fn cards_into(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    // CR 607.2a, 608.2d: a card among those exiled with the source.
+    if let Some(picked) = super::linked::picked_mapped(&x.set) {
+        return linked(x, picked, gather, c, t);
+    }
     // CR 608.2d, 400.3: a card of a graveyard that is not the chooser's own.
     match other_yards(x) {
         Some(from) => yards(x, from, gather, c, t),
@@ -346,6 +351,41 @@ fn yards(
         t.lines.push(format!("SET_OP s{all}, s{pool}, #2"));
         return Ok(());
     }
+    finish_cards((pool, k), to, x, (&seat, &seat), c, t)
+}
+
+/// Compiles [`ChooseCards`] over the cards exiled with the source under
+/// `link` that pass `filter` (CR 607.2a, 608.2d, 609.3): `LINKED_SET` fills a
+/// set register, and the controller's one pick list (`CHOOSE_HAND`, set mode)
+/// is over that set, so a card another source exiled is never offered.
+fn linked(
+    x: &ChooseCards,
+    (link, filter): (u8, Filter),
+    gather: Option<u8>,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    if !c.adds.is_empty() {
+        return Err("engine:choose cards in a mana ability".into());
+    }
+    if t.batched || t.found_live {
+        return Err("engine:linked set in a batch".into());
+    }
+    if gather.is_some() || x.player != PlayerRef::You {
+        return Err("engine:linked pick chooser".into());
+    }
+    if x.n > CHOOSE_N_MAX {
+        return Err("engine:choose cards count".into());
+    }
+    let to = zone_move(x, c)?;
+    let pool = sacrifice::free_set(t, "choose cards")?;
+    t.lines.push(format!("LINKED_SET s{pool}, #{link}"));
+    let f = filter_ref_regs(c, &filter, t)?;
+    let seat = player(&x.player, t)?;
+    let k = t.reg()?;
+    let (min, max) = bounds(choose_n(x.n), x.upto);
+    emit_choose_hand_word(k, &seat, min, max, choose_hand::SET, c, t);
+    t.lines.push(format!("CHOOSE_HAND r{pool}, {f}, r{k}"));
     finish_cards((pool, k), to, x, (&seat, &seat), c, t)
 }
 
