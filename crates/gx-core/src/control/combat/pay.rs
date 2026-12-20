@@ -103,7 +103,8 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return cx.set_pc(f.at, lay.pay_pc).map(|()| Flow::Continue);
     }
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
-    if autopay::autopay_on(cx.g) {
+    let auto = autopay::autopay_on(cx.g);
+    if auto {
         let t = load_plan(cx, f, lay);
         let admit = combat_tax(cx);
         match autopay::try_next_except(cx, seat, &t, activate::Bar::NONE, admit)? {
@@ -115,6 +116,11 @@ pub(super) fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         }
     }
     if activate::try_any_mana_bar(cx, seat, activate::Bar::NONE)? {
+        // Rule 6 of automatic payment: a window of one rule-1 source is not posed.
+        let lone = |cx: &mut Ctx<'_, '_, J, L, G, C>, s: &mut Sink<'_>| window(cx, f, lay, s);
+        if auto && let Some((slot, i)) = autopay::lone::take(cx, seat, lone)? {
+            return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
+        }
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,

@@ -845,6 +845,9 @@ tables differ.
   `control::decide` asks `ext_answers` about `cast` and `activate` too, before
   their own answers. The deck check reads a `sideboard SEAT "Name" [N]` setup
   fact of any group as the seat's sideboard (CR 100.4), and the game skips it.
+  The `costs` lane's `autopay` setup word turns on the game option of automatic
+  payment (05 "Automatic payment"), so a scenario states what the payer leaves
+  to the seat.
   `Hooks::start_life` edits the starting life (CR 103.4). In gx-core the
   `Priority` frame asks `control/turn_end.rs::ending` (turns lane; CR 725.1,
   725.2) before its pass count; the stub answers false, at no cost.

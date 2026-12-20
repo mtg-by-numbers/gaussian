@@ -206,8 +206,15 @@ fn mana_value<G: Layout>(g: &mut Game<G>, h: &str, want: i64) -> Observed {
 }
 
 /// `costs`'s setup word `f`, applied to the game.
-pub(in crate::run::engine) fn setup<G: Layout>(_g: &mut Game<G>, f: &ExtFact) -> Result<(), Refusal> {
-    Err(refused(format!("no costs setup word {:?} yet", f.word)))
+pub(in crate::run::engine) fn setup<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Result<(), Refusal> {
+    match (f.word, f.args.as_slice()) {
+        // The game option of automatic payment (the seat header's bit, 05 "Automatic payment").
+        ("autopay", []) => {
+            g.set_autopay(true);
+            Ok(())
+        }
+        _ => Err(refused(format!("no costs setup word {:?} yet", f.word))),
+    }
 }
 
 /// The cast-as mode of a spell cast with its alternative cost from the
