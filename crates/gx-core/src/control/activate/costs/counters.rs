@@ -22,7 +22,7 @@ use gx_state::store::ObjRef;
 use gx_view::sba_cand::counter;
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::{PART, Paid};
+use super::{OBJ, PART, Paid, SEAT};
 
 pub(in crate::control::activate) fn remove_reps<
     J: Journal,
@@ -156,7 +156,11 @@ fn take_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         if take > 0 {
             let word = u32::from(id) | take << 8;
-            let ev = Event::new(event, 0).with_a(src.to_u32()).with_c(word);
+            let ev = paid_by(
+                cx,
+                f,
+                Event::new(event, 0).with_a(src.to_u32()).with_c(word),
+            );
             if !super::emit(cx, f, &ev)? {
                 return Ok(false);
             }
@@ -171,4 +175,22 @@ fn take_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         id += 1;
     }
     Ok(true)
+}
+
+/// `ev`, a counter row a cost stages, with the activation's source in `b` and
+/// its payer in `seat`: the player who pays a cost removes or puts the
+/// counters (CR 602.2b, 118.3, 122.6).
+pub(super) fn paid_by<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    ev: Event,
+) -> Event {
+    let at = f.at as usize;
+    let ev = ev.with_b(cx.read(at + OBJ, 4) as u32);
+    // Engine point (`gx-scenario` `eng_counter_putter`): the row names no payer,
+    // so "you remove" hears the active player.
+    if gx_state::mutant::on("counter-cost-names-no-payer") {
+        return ev;
+    }
+    ev.with_seat(cx.read(at + SEAT, 1) as u8)
 }

@@ -15,7 +15,6 @@ use gx_prog::filter::sig;
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Ctx, Mode, Opcode};
 use gx_prog::spell::{Spell, Timing};
-use gx_state::event::SEAT_NONE;
 use gx_state::zone::status;
 use gx_view::ce::part::zone_bit;
 use gx_view::sba_cand::{self, counter};
@@ -185,7 +184,7 @@ pub fn has_defense_removal(prog: &dyn Program, rows: &[Event]) -> bool {
     prog.siege_subtype() != 0
         && rows.iter().any(|ev| {
             ev.event_kind() == Some(K::RemoveCounters)
-                && ev.seat() == SEAT_NONE
+                && ev.a != 0
                 && (ev.c() & 0xff) as u8 == counter::DEFENSE
                 && (ev.c() >> 8) > 0
         })

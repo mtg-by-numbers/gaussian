@@ -228,7 +228,7 @@ pub fn upkeep<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
 /// Whether `ev` removes time counters from an object.
 fn removes_time(ev: &Event) -> bool {
     ev.event_kind() == Some(K::RemoveCounters)
-        && ev.seat() == gx_state::event::SEAT_NONE
+        && ev.a != 0
         && (ev.c() & 0xff) as u8 == counter::TIME
         && (ev.c() >> 8) > 0
 }

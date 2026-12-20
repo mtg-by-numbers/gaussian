@@ -1,0 +1,90 @@
+# Counters taken off by an effect or paid as a cost are taken off by a player
+# (CR 122.6, 602.2b): the removal row names the ability's controller, or the
+# player who pays the cost, so a watcher on "you remove counters" fires for
+# that player only, whoever holds the turn. A real creature (Oracle id
+# 631eb3e9-a3e0-4341-ad2d-e79142ce537d) holds -1/-1 counters and has an
+# ability that costs one counter and draws. During p1's turn, p2 pays it: p2's
+# watcher fires, p1's does not. p1 then pays its own: p1's fires. Last,
+# p2 runs a removal op on p1's creature: only p2's watcher fires.
+# No compiled card reads who removes counters yet (#2898 PR 2), so the watcher
+# is a test stub; the remover is the real card. Four seats.
+scenario a-trigger-on-you-remove-counters-hears-the-remover
+cites 122.6 602.2b
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger cost oracle multiplayer
+def "Mire Beast" oracle 631eb3e9-a3e0-4341-ad2d-e79142ce537d
+
+[setup]
+card p1 battlefield "Stub Remove Watch"
+card p2 battlefield "Stub Remove Watch"
+card p1 battlefield "Mire Beast" as @mine counter -1/-1 3
+card p2 battlefield "Mire Beast" as @theirs counter -1/-1 3
+mana p1 {U}{U}
+mana p2 {U}{U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# p2 pays a counter during p1's turn: p2 removed it, p1 did not.
+[actions]
+p1 pass
+p2 activate @theirs ability 0
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+counter @theirs -1/-1 2
+life p1 40
+life p2 41
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p2 hand 1
+life p1 40
+
+# p1 pays its own: p1's watcher hears it.
+[actions]
+p1 activate @mine ability 0
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @mine -1/-1 2
+life p1 41
+life p2 41
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 hand 1
+
+# An effect run by p2 takes a counter off p1's creature: p2 removed it.
+[actions]
+p2 op REMOVE_COUNTERS @mine -1/-1 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+counter @mine -1/-1 1
+life p1 41
+life p2 42

@@ -16,7 +16,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
-use super::{PART, Paid, emit};
+use super::{OBJ, PART, Paid, emit};
 
 /// The energy counters `seat` holds.
 fn held<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -113,8 +113,10 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
         n
     };
     let take = take.min(0xff_ffff);
+    // CR 107.14, 122.6: a seat row; the payer holds them, the source rides in `b`.
     let ev = Event::new(EventKind::RemoveCounters, 0)
         .with_seat(seat)
+        .with_b(cx.read(f.at as usize + OBJ, 4) as u32)
         .with_c(u32::from(counter::ENERGY) | take << 8);
     if !emit(cx, f, &ev)? {
         return Ok(Paid::Fail);

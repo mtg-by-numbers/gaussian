@@ -257,11 +257,9 @@ pub(super) fn remove_from<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
             .ok_or(StepError::OutOfRange)?;
     }
     let word = u32::from(kind) | u32::from(amount) << 8;
-    emit(
-        cx,
-        f,
-        &Event::new(EventKind::RemoveCounters, 0)
-            .with_a(o.to_u32())
-            .with_c(word),
-    )
+    let ev = Event::new(EventKind::RemoveCounters, 0)
+        .with_a(o.to_u32())
+        .with_c(word);
+    let ev = super::counters::paid_by(cx, f, ev);
+    emit(cx, f, &ev)
 }

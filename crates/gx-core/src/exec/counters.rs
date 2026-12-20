@@ -13,7 +13,7 @@
 //! Cost: up to three cell compares, then the slot's spill chain.
 
 use gx_prog::filter as pf;
-use gx_prog::op::{Arg, Ctx, Instr, Opcode};
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::{EmitStore, Event, EventKind as K};
 use gx_state::zone;
 
@@ -198,15 +198,11 @@ impl Exec<'_> {
         let n = movable_counters(g, from, to, id, cap);
         if n > 0 {
             let cw = u32::from(id) | n << 8;
-            self.stage(Event::new(K::RemoveCounters, 0).with_a(from).with_c(cw), pc)?;
-            self.stage(
-                Event::new(K::AddCounters, 0)
-                    .with_a(to)
-                    .with_b(self.ctx_of(Ctx::Source))
-                    .with_seat(self.ctx_of(Ctx::Controller) as u8)
-                    .with_c(cw),
-                pc,
-            )?;
+            // CR 122.5, 122.6: the ability's controller removes them, then puts them.
+            let off = Event::new(K::RemoveCounters, 0).with_a(from).with_c(cw);
+            self.stage(self.by_controller(off), pc)?;
+            let on = Event::new(K::AddCounters, 0).with_a(to).with_c(cw);
+            self.stage(self.by_controller(on), pc)?;
         }
         Ok(())
     }
