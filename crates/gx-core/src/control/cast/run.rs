@@ -29,7 +29,11 @@
 //! changed target's, 115.7a) walk the run as written, to its last chosen pick ([`Run::keep`]):
 //! the number of targets is the one chosen (707.10), so no pick is open and an unchosen
 //! entry stays unchosen. Each pick may keep the target it has: listed while legal, else
-//! kept by `DONE`, as at a place (`cast::resolving::list_keeping`).
+//! kept by `DONE`, as at a place (`cast::resolving::list_keeping`). A change never leaves a
+//! later pick with no answer (CR 115.3): a pick with a target no longer legal is kept when
+//! a change would take the last target a displaced later pick could move to ([`must_keep`]).
+//! A place needs no such test: a copy whose places' word has fewer legal targets than
+//! places takes no new targets (`modes::feasible_copy`), which keeps the same margin.
 //!
 //! An X past the run's room, or an "any number" run full with a candidate left, is a
 //! counted capacity stall (D6; `Capacity::Pool`, as the `StackWord` fold names a run over
@@ -321,6 +325,10 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // its listed code while it is the same object.
     let kept = kept(cx.g, o, run, i).filter(|k| !t.iter().take(n).any(|v| v == k));
     let live = kept.and_then(|k| listed_as(cx.g, k));
+    if kept.is_some() && must_keep(cx, (o, run, i), (spec, by_source), live)? {
+        sink.push(candidates::upto::DONE);
+        return Ok(());
+    }
     let mut listed = false;
     candidates::candidates(cx, spec, o.slot, by_source, |c| {
         let dup = t
@@ -338,6 +346,46 @@ pub(crate) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         sink.push(candidates::upto::DONE);
     }
     Ok(())
+}
+
+/// Whether pick `i` of new targets `run`, whose target `live` lists (`None`: not an object
+/// any more), may only keep it (CR 115.3, 601.2c, 707.10c; #6491). Every pick has one spec,
+/// so the later picks can all be answered while those an earlier pick displaced (it took
+/// the target they hold, so they must change) are no more than the legal targets no pick
+/// holds. Only a change from a target no longer legal lowers that margin, by one: such a
+/// pick changes while the margin is above 0, and else is kept as it is.
+fn must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (o, run, i): (ObjRef, &Run, usize),
+    (spec, by_source): (&Target, (u8, u32)),
+    live: Option<u32>,
+) -> Result<bool, StepError> {
+    // Engine point (CR 115.3, 707.10c): a change may take the last target a later pick
+    // could move to, and that pick is then posed with no answer.
+    if gx_state::mutant::on("copy-pick-strands-later") {
+        return Ok(false);
+    }
+    let (ts, n) = super::targets_run(cx.g, o);
+    let earlier = ts.get(run.start..i).unwrap_or(&[]);
+    let later = ts.get(i + 1..run.total.min(n)).unwrap_or(&[]);
+    let displaced = later
+        .iter()
+        .filter(|&&v| v != stack_word::UNCHOSEN && earlier.contains(&v))
+        .count();
+    let mut held = [None; MAX_RUN];
+    for (h, &v) in held.iter_mut().zip(later) {
+        *h = listed_as(cx.g, v);
+    }
+    let (mut legal, mut spare) = (false, 0usize);
+    candidates::candidates(cx, spec, o.slot, by_source, |c| {
+        let taken = earlier
+            .iter()
+            .any(|&v| ObjRef::from_u32(v).slot as u32 + OBJECT == c);
+        legal |= live == Some(c);
+        spare += usize::from(!taken && live != Some(c) && !held.contains(&Some(c)));
+        true
+    })?;
+    Ok(!legal && displaced >= spare)
 }
 
 /// The target pick `i` of `run` has, when its picks are new targets ([`Run::keep`]).
