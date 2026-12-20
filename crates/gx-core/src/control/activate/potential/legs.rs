@@ -22,6 +22,7 @@ use gx_view::derive::{Buffer, Program, ViewId};
 mod convert;
 mod kinds;
 mod trade;
+mod yard;
 
 use kinds::has_tap_leg;
 pub(super) use kinds::{
@@ -29,6 +30,7 @@ pub(super) use kinds::{
     uncacheable_leg,
 };
 pub(crate) use kinds::{shares, takes_hand};
+pub(crate) use yard::to_come;
 
 use super::alts::Alts;
 use super::energy::EnergyBudget;
@@ -686,7 +688,21 @@ fn clear_bit(set: &mut [u32; SLOT_WORDS], slot: u16) {
     }
 }
 
+/// [`claim_one`], or for a forage leg the legs it stands for (`yard::claim`).
 fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    who: (u8, u16, Option<u16>),
+    legs: (&Ability<'_>, &Leg, Skip<'_>, Option<&Lost>),
+    flags: (u16, bool, bool),
+    pools: &mut Pools,
+) -> Result<u16, StepError> {
+    if legs.1.kind == spell_legs::FORAGE {
+        return yard::claim(cx, who, legs, flags, pools);
+    }
+    claim_one(cx, who, legs, flags, pools)
+}
+
+fn claim_one<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, outer): (u8, u16, Option<u16>),
     (ab, l, skip, lost): (&Ability<'_>, &Leg, Skip<'_>, Option<&Lost>),
@@ -744,7 +760,7 @@ fn claim_leg<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let raw = cands;
         for c in bits(&raw) {
             if act_sets::has_mana(&cx.d.view(), usize::from(c))
-                && convert::is_counted_tap_source(cx, seat, c, lost, pools)?
+                && convert::is_counted_tap_source(cx, seat, c, (lost, skip), pools)?
             {
                 clear_bit(&mut cands, c);
                 total -= 1;
@@ -777,7 +793,7 @@ fn mark_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         convert::mark_claimed(&cx.d.view(), (kind, slot, rem >= total), &cands, rem, pools);
         return Ok(());
     }
-    let [coupled, own] = spared(cx, &mut cands)?;
+    let [coupled, own] = trade::spared(cx, &mut cands)?;
     let (v, mut left) = (cx.d.view(), rem);
     for (k, set) in [cands, coupled, own].iter().enumerate() {
         let (n, before) = (bits(set).count() as u16, pools.sac);
@@ -792,31 +808,4 @@ fn mark_taken<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
     }
     Ok(())
-}
-
-/// Takes out of `cands` the permanents whose own mana ability sacrifices or, coupled,
-/// taps them (`coupled::spare_kind`): those of a coupled ability, then those of a
-/// cost-free one, to sacrifice only when no other candidate is left (CR 118.3:
-/// a permanent is sacrificed once, so the leg spares the one whose own ability
-/// still makes mana; a coupled one it takes is traded for the leg's mana).
-#[cold]
-fn spared<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    cands: &mut [u32; SLOT_WORDS],
-) -> Result<[[u32; SLOT_WORDS]; 2], StepError> {
-    let mut out = [[0u32; SLOT_WORDS]; 2];
-    if gx_state::mutant::on("sac-leg-takes-coupled-source") {
-        return Ok(out);
-    }
-    let all = *cands;
-    for c in bits(&all) {
-        if !act_sets::has_mana(&cx.d.view(), usize::from(c)) {
-            continue;
-        }
-        if let Some(set) = super::coupled::spare_kind(cx, c)?.and_then(|k| out.get_mut(k)) {
-            clear_bit(cands, c);
-            set_bit(set, c);
-        }
-    }
-    Ok(out)
 }

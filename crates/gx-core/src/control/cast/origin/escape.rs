@@ -134,8 +134,10 @@ pub(super) fn castable<
     }
     spell.cost = rec.pips;
     // CR 601.2h, 118.3: a card the escape cost exiles pays no mana ability's
-    // exile too, so the mana test holds `n` of those cards back.
+    // exile too, so the mana test holds `n` of those cards back, less the
+    // cards a mana ability's own sacrifice puts there first (CR 601.2g).
     if rec.alt.kind == spell_legs::EXILE_FROM_GRAVEYARD {
+        let come = crate::control::activate::to_come(cx, seat)?;
         let mut among = [0u32; SLOT_WORDS];
         costs::each(cx, o, seat, &rec.alt, |c| {
             if let Some(w) = among.get_mut(usize::from(c.slot) / 32) {
@@ -143,7 +145,7 @@ pub(super) fn castable<
             }
             true
         })?;
-        memo.reserve(slot, among, rec.alt.n);
+        memo.reserve(slot, among, rec.alt.n.saturating_sub(come));
     }
     let ok = printed_testable(cx, seat, (slot, card), &spell, memo, false, 0);
     memo.release();

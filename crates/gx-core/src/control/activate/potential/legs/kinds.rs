@@ -17,6 +17,8 @@ pub(in crate::control::activate::potential) const fn is_pool_leg(kind: u8) -> bo
             | spell_legs::EXILE_FROM_GRAVEYARD
             | leg::DISCARD
             | spell_legs::EXILE_FROM_HAND
+            // CR 701.61a: read as the graveyard or Food leg it stands for (`yard`).
+            | spell_legs::FORAGE
     )
 }
 /// Whether leg kind `kind` takes chosen cards from the activator's hand (CR
@@ -116,7 +118,10 @@ pub(super) fn claims(kind: u8, tap_only: bool) -> bool {
         || (!tap_only
             && matches!(
                 kind,
-                spell_legs::EXILE_FROM_GRAVEYARD | leg::SACRIFICE | leg::SACRIFICE_OTHER
+                spell_legs::EXILE_FROM_GRAVEYARD
+                    | spell_legs::FORAGE
+                    | leg::SACRIFICE
+                    | leg::SACRIFICE_OTHER
             ))
 }
 /// The permanents a walk's legs took for mana that a convoke or improvise tap

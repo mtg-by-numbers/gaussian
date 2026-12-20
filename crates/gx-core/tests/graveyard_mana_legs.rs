@@ -1,0 +1,225 @@
+//! Mana abilities whose costs take graveyard cards or put cards there, beside
+//! casts that need those cards too (CR 118.3, 601.2g-h, 701.61a, 702.138a;
+//! #6480, #6529): a card a mana ability's own sacrifice puts into the
+//! graveyard may pay an escape exile; a source whose graveyard leg has no card
+//! left may be tapped for another source's cost; a forage leg's cards are each
+//! spent once beside every other graveyard exile. Invented cards only; zero
+//! allocations.
+
+gx_alloc::install!();
+
+use gx_compile::layout::types as ty;
+use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, game, step};
+use gx_core::legal::{self, class, class_of};
+use gx_prog::casting::{Casting, flag};
+use gx_prog::filter::{self as pf, Filter};
+use gx_prog::op::{assemble, d02_ir_program_filters::Op};
+use gx_prog::spell::{Ability, Leg, Spell, leg, mana_bit};
+use gx_prog::spell_legs;
+use gx_state::event::{Event, mana};
+use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_state::{journal::Undo, rng::Xoshiro256, scratch::n4::Scratch, store::n4};
+use gx_view::ce::part::{Face, Program};
+
+const FILL: u16 = 1;
+/// A sorcery with escape: `{R}{R}` and the exile of two other graveyard cards.
+const ESC: u16 = 2;
+/// An artifact: "{T}, exile a card from your graveyard: add {R}".
+const URN: u16 = 3;
+/// A vanilla creature card.
+const BODY: u16 = 4;
+/// A creature: "{T}, sacrifice this: add {R}".
+const SAC: u16 = 5;
+/// [`SAC`], put onto the battlefield as a token.
+const SAC_TOKEN: u16 = 6;
+/// An artifact: "{T}, tap an untapped artifact you control: add {R}".
+const HELPER: u16 = 7;
+/// A creature: "{T}, forage: add {R}{R}"; its Food is an enchantment here.
+const FORAGER: u16 = 8;
+/// An enchantment: the forage leg's Food.
+const FOOD: u16 = 9;
+/// A sorcery costing `{R}{R}{R}`.
+const TRIPLE: u16 = 10;
+/// A land: "{T}: add {R}".
+const PEAK: u16 = 11;
+/// A sorcery with delve costing `{4}{R}`.
+const DELVER: u16 = 12;
+
+const fn leg_of(kind: u8, n: u16, bits: u16) -> Leg {
+    let mut f = Filter::ANY;
+    if bits != 0 {
+        let (m, c) = ((bits as u128) << pf::sig::TYPES, &mut f.clauses[0]);
+        (c.mask, c.want, c.patch, f.n) = (m, m, pf::patch::NONE, 1);
+    }
+    Leg { kind, n, filter: f }
+}
+const ANY_CARD: [Leg; 1] = [leg_of(spell_legs::EXILE_FROM_GRAVEYARD, 1, 0)];
+const ITSELF: [Leg; 1] = [leg_of(leg::SACRIFICE_SELF, 1, 0)];
+const AN_ARTIFACT: [Leg; 1] = [leg_of(leg::TAP_UNTAPPED, 1, ty::ARTIFACT)];
+const FORAGE: [Leg; 1] = [leg_of(spell_legs::FORAGE, 3, ty::ENCHANTMENT)];
+const ESCAPE: [Casting; 1] = [Casting {
+    flags: flag::ESCAPE,
+    pips: [0, 0, 0, 2, 0, 0, 0, 0],
+    alt: leg_of(spell_legs::EXILE_FROM_GRAVEYARD, 2, 0),
+    ..Casting::NONE
+}];
+const DELVE: [Casting; 1] = [Casting {
+    flags: flag::DELVE,
+    pips: [0, 0, 0, 0, 0, 0, 0, 1],
+    ..Casting::NONE
+}];
+const RED: [u32; 1] = [mana::word(mana::key(0, 3, mana::GENERIC), 1)];
+const TWO_RED: [u32; 1] = [mana::word(mana::key(0, 3, mana::GENERIC), 2)];
+
+struct Book([Op; 2]);
+impl Program for Book {
+    fn face(&self, c: u16, _: u8) -> Face {
+        let mut f = Face::default();
+        f.types = match c {
+            URN | HELPER => ty::ARTIFACT,
+            BODY | SAC | SAC_TOKEN | FORAGER => ty::CREATURE,
+            FOOD => ty::ENCHANTMENT,
+            ESC | TRIPLE | DELVER => ty::SORCERY,
+            PEAK => ty::LAND,
+            _ => return f,
+        };
+        (f.power, f.toughness, f.name) = (1, 1, u32::from(c));
+        f
+    }
+    fn has_casting(&self) -> bool {
+        true
+    }
+    fn casting(&self, card: u16, _: u8) -> &[Casting] {
+        match card {
+            ESC => &ESCAPE,
+            DELVER => &DELVE,
+            _ => &[],
+        }
+    }
+    fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
+        // The escape card's printed cost no board here pays.
+        let cost = match c {
+            ESC => [0, 0, 0, 0, 0, 0, 0, 9],
+            TRIPLE => [0, 0, 0, 3, 0, 0, 0, 0],
+            DELVER => [0, 0, 0, 1, 0, 0, 0, 4],
+            _ => return None,
+        };
+        let mut s = Spell::EMPTY;
+        s.cost = cost;
+        (s.ops, s.regs, s.routine) = (&self.0[1..], 1, c);
+        Some(s)
+    }
+    fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+        let (costs, made): (&'static [Leg], &'static [u32]) = match (card, i) {
+            (URN, 0) => (&ANY_CARD, &RED),
+            (SAC | SAC_TOKEN, 0) => (&ITSELF, &RED),
+            (HELPER, 0) => (&AN_ARTIFACT, &RED),
+            (FORAGER, 0) => (&FORAGE, &TWO_RED),
+            (PEAK, 0) => (&[], &RED),
+            _ => return None,
+        };
+        let mut a = Ability::default();
+        (a.tap, a.mana, a.costs) = (true, mana_bit(false, true, false, false), costs);
+        (a.effect.ops, a.effect.consts, a.effect.routine) = (&self.0, made, 100 + card);
+        Some(a)
+    }
+}
+
+type St = n4::Store;
+
+/// Whether seat 0's first priority lists a cast, with `bf` on its battlefield
+/// (owned by it; [`SAC_TOKEN`] a token), `hand` in its hand and `gy` in its
+/// graveyard, each in slot order.
+fn listed(bf: &[u16], hand: &[u16], gy: &[u16]) -> bool {
+    let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
+    let (mut x, mut add) = (Box::new(Scratch::ZERO), [Op::ZERO; 2]);
+    assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
+    let (book, decks) = (Book(add), [&[FILL; 20][..]; 4]);
+    g.set_rng(&Xoshiro256::from_seed(7));
+    let (mut src, mut log) = (StoreRng, ());
+    let mut env = Env::new(&mut src, &book, &mut *x);
+    {
+        let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+        let setup = game::Setup { decks: &decks, life: 20, format: 0 };
+        game::start(&mut cx, &setup).unwrap();
+    }
+    let mut o = step::<Undo, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env).unwrap();
+    let dec = loop {
+        let Outcome::Decision(dec) = o else { panic!("{o:?}") };
+        if dec.kind == DecisionKind::Priority {
+            break dec;
+        }
+        o = apply::<Undo, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env, dec.tag, 0).unwrap();
+    };
+    let seat = dec.seat;
+    {
+        let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+        let s = usize::from(seat);
+        let bf_z = pack_dest(zone::battlefield(4), Pos::Bottom);
+        let zones = [(zone::hand(s), hand), (zone::graveyard(s), gy)];
+        for (k, &card) in bf.iter().enumerate() {
+            let b = cx.batch().unwrap();
+            let ev = Event::zone_move(b, 300 + k as u32, bf_z, Cause::Create).with_b(u32::from(card));
+            let sl = &mut cx.g.slots[cx.emit_with(&ev, &[]).unwrap().slot as usize];
+            sl.set_controller(seat);
+            sl.set_owner(seat);
+            sl.status &= !(status::SICK | status::TAPPED | status::TOKEN);
+            if card == SAC_TOKEN {
+                sl.status |= status::TOKEN;
+            }
+        }
+        for (j, (z, cards)) in zones.into_iter().enumerate() {
+            for (k, &card) in cards.iter().enumerate() {
+                let (b, to) = (cx.batch().unwrap(), pack_dest(z, Pos::Top));
+                let id = 400 + 100 * j as u32 + k as u32;
+                let ev = Event::zone_move(b, id, to, Cause::Create).with_b(u32::from(card));
+                cx.g.slots[cx.emit_with(&ev, &[]).unwrap().slot as usize].set_owner(seat);
+            }
+        }
+    }
+    let armed = gx_alloc::check::arm();
+    let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+    let (f, k) = (cx.frame(dec.frame).unwrap(), dec.kind);
+    let count = legal::fill(&mut cx, f, k);
+    let hit = (0..count).any(|i| class_of(legal::nth(&mut cx, f, k, i).unwrap()) == class::CAST);
+    assert_eq!(armed.disarm(), 0);
+    hit
+}
+
+/// CR 601.2g-h, 702.138a: the creature's own sacrifice puts its card into the
+/// graveyard before the escape cost is paid, so the escape may exile it and
+/// leave a card for the other source's exile. A token is no card.
+#[test]
+fn a_card_a_mana_sacrifice_puts_in_the_graveyard_pays_an_escape_exile() {
+    assert!(listed(&[SAC, URN], &[], &[ESC, BODY, BODY]));
+    assert!(listed(&[URN, SAC], &[], &[ESC, BODY, BODY]));
+    assert!(!listed(&[SAC_TOKEN, URN], &[], &[ESC, BODY, BODY]));
+    assert!(!listed(&[SAC, URN], &[], &[ESC, BODY]));
+    assert!(!listed(&[SAC, PEAK], &[], &[ESC, BODY]));
+}
+
+/// CR 118.3, 601.2h, 605.3a: with every other card held for the escape cost,
+/// the graveyard source makes no mana, so the other source may tap it.
+#[test]
+fn a_graveyard_source_with_no_card_left_may_be_tapped_for_a_cost() {
+    assert!(listed(&[HELPER, URN, PEAK], &[], &[ESC, BODY, BODY]));
+    assert!(listed(&[URN, PEAK, HELPER], &[], &[ESC, BODY, BODY]));
+    assert!(!listed(&[HELPER, PEAK], &[], &[ESC, BODY, BODY]));
+    assert!(!listed(&[URN, PEAK], &[], &[ESC, BODY, BODY]));
+}
+
+/// CR 701.61a, 118.3, 702.66a: forage exiles three graveyard cards or
+/// sacrifices a Food; beside another source's exile, each card pays one of
+/// them once, and beside delve the forage may be left unpaid.
+#[test]
+fn forage_mana_shares_the_graveyard_with_other_exiles() {
+    let four = [BODY; 4];
+    assert!(listed(&[FORAGER, URN], &[TRIPLE], &four));
+    assert!(listed(&[URN, FORAGER], &[TRIPLE], &four));
+    assert!(!listed(&[FORAGER, URN], &[TRIPLE], &four[..3]));
+    assert!(listed(&[FORAGER, PEAK], &[TRIPLE], &four[..3]));
+    assert!(!listed(&[FORAGER, PEAK], &[TRIPLE], &four[..2]));
+    assert!(listed(&[FORAGER, FOOD, PEAK], &[TRIPLE], &[]));
+    assert!(listed(&[FORAGER, PEAK], &[DELVER], &four));
+    assert!(!listed(&[FORAGER, PEAK], &[DELVER], &four[..3]));
+}

@@ -1,0 +1,76 @@
+# Two seats. Forage as a cost exiles three cards from the payer's graveyard or
+# sacrifices a Food (CR 701.61a), and each card pays one cost once (CR 118.3).
+# p1 controls a real creature whose mana ability taps it and forages for two
+# mana in any combination of colours (Oracle id
+# 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5) and a real creature whose mana ability
+# taps it and exiles a graveyard card for one mana of any colour (Oracle id
+# 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93), and holds a real instant of three
+# colours (Oracle id d40ea3d9-8c48-4846-b1f4-99018d4fd789). With three real
+# basic lands (Oracle id 05d24b0c-904a-46b6-b42a-96a4d91a0dd4) in its
+# graveyard and no Food the forage takes all three, so the other creature has
+# none and the instant is not castable; with a fourth it is (#6529, seed 8136).
+# p1 then forages three cards for blue and black, the other creature exiles
+# the fourth for the last colour, and the instant is cast with that mana.
+scenario a-real-forage-source-and-a-graveyard-exile-spend-each-card-once
+cites 701.61a 118.3
+source cr-rule 701.61a
+seats 2
+format duel
+tag keyword forage mana graveyard oracle
+def "Stand-in Forager" oracle 7b18cfad-a1cf-46c2-bcdd-7762c13d50e5
+def "Stand-in Tender" oracle 9a39ca64-e1a9-42ef-8efd-6aa3edde3d93
+def "Stand-in Charm" oracle d40ea3d9-8c48-4846-b1f4-99018d4fd789
+def "Grey Flat" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 battlefield "Stand-in Forager" as @forager
+card p1 battlefield "Stand-in Tender" as @tender
+card p1 hand "Stand-in Charm" as @charm
+card p1 hand "Grey Flat" as @spare
+card p1 graveyard "Grey Flat" as @g1
+card p1 graveyard "Grey Flat" as @g2
+card p1 graveyard "Grey Flat" as @g3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @charm
+
+[actions]
+p1 op MOVE @spare graveyard
+
+[expect]
+zone @spare graveyard
+castable @charm
+
+[actions]
+p1 activate @forager ability 1
+p1 choose @g1
+p1 choose @g2
+p1 choose @g3
+p1 choose 1
+p1 choose 2
+
+[expect]
+zone @g3 exile
+zone @spare graveyard
+pool p1 2
+
+[actions]
+p1 activate @tender ability 1
+p1 choose @spare
+
+[expect]
+zone @spare exile
+count p1 graveyard 0
+pool p1 3
+
+[actions]
+p1 cast @charm
+p1 choose 1
+
+[expect]
+zone @charm stack
+pool p1 0
