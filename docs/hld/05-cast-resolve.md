@@ -1655,6 +1655,14 @@ stored as a counted run in the targets pool and read at resolution by a set op:
    target it has among them while legal, else `DONE` keeps it; a pick whose one answer
    is keeping is not asked. X past the run's room is offered and is a counted capacity
    stall once announced, as is an "any number" run that is full with a candidate left.
+   No pick is left with no answer (#6491): a pick an earlier one displaced (it took the
+   target the pick holds) must change, since one object is named once for its word (CR
+   115.3). Every pick has the word's spec, so the later picks can all be answered while
+   the displaced ones are no more than the legal targets no pick holds; only a change
+   from a target no longer legal lowers that margin. Such a pick may change only while
+   the margin is above 0, else it is kept as it is, unasked (`cast::run::must_keep`). A
+   copy's places need no such test: a copy whose word has fewer legal targets than
+   places takes no new targets (`modes::feasible_copy`), which keeps the same margin.
 
 Slices: PR 1 this note; PR 2 the `ObjSet::RunWord` variant, the `RUN_WORD s, index`
 op (reads the X entries of the run from `index`, drops a pick that is gone; `gx-core`

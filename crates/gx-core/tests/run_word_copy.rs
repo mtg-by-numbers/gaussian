@@ -76,6 +76,10 @@ struct Book {
     targets: &'static [Target],
     /// "Any number" (no X, no count bit) rather than "X target".
     any: bool,
+    /// "Two target creatures": two places of one word, no run word.
+    places: bool,
+    /// The places are mode 0 of "choose one" (the other mode targets nothing).
+    modal: bool,
 }
 
 impl Book {
@@ -96,17 +100,28 @@ impl Book {
             copy_n,
             targets: Box::leak(Box::new([creature()])),
             any,
+            places: false,
+            modal: false,
+        }
+    }
+    fn places(modal: bool) -> Self {
+        Self {
+            targets: Box::leak(Box::new([creature(), creature()])),
+            places: true,
+            modal,
+            ..Self::new(true)
         }
     }
     fn spell(&self) -> Spell<'_> {
         Spell {
             cost: [0, 0, 2, 0, 0, 0, 0, 0],
-            x: u8::from(!self.any),
+            x: u8::from(!self.any && !self.places),
             targets: self.targets,
             timing: Timing::Instant,
             ops: &self.ops[..self.n],
             regs: 2,
             routine: ROUTINE,
+            modes: if self.modal { 2 } else { 0 },
             ..Spell::EMPTY
         }
     }
@@ -154,15 +169,23 @@ impl Program for Book {
         }
     }
     /// The word's own place is "up to": never decided (the lowering's `UpTo(_, 0)`).
+    /// Mode 0 holds both places; mode 1 none.
+    fn mode_targets(&self, r: u16) -> &[u8] {
+        if r == ROUTINE && self.modal { &[0, 2, 2] } else { &[] }
+    }
+    /// "Two target creatures": the second place continues the first's word.
     fn up_to_targets(&self, r: u16) -> u16 {
-        u16::from(r == ROUTINE)
+        match (r == ROUTINE, self.places) {
+            (true, true) => 1 << (8 + 1),
+            (on, _) => u16::from(on),
+        }
     }
     fn target_counts(&self, r: u16) -> u16 {
         if r == ROUTINE && !self.any { EXACT_X } else { 0 }
     }
     /// The word's place is entry 0; its picks start at entry 1.
     fn run_word(&self, r: u16) -> u8 {
-        if r == ROUTINE { 2 } else { 0 }
+        if r == ROUTINE && !self.places { 2 } else { 0 }
     }
     fn has_run_words(&self) -> bool {
         true
@@ -509,4 +532,108 @@ fn an_any_number_run_past_its_room_is_a_counted_stall() {
     assert_eq!((picked, w.stalls), (room, 1));
 }
 
+/// Answers a copy's new targets until priority: at each decision the object `want` gives
+/// for the decision's number, when offered, else `DONE`, else the first answer. Every
+/// decision posed must list an answer. The number of decisions asked.
+fn walk(w: &mut World, mut d: Decision, want: impl Fn(usize) -> Option<u16>) -> usize {
+    let mut asked = 0;
+    while d.kind == DecisionKind::Choose {
+        assert!(d.count > 0, "decision {asked} of the copy is posed with no option");
+        let to = want(asked).map(|s| OBJECT_BASE + u32::from(s));
+        let i = w
+            .index(&d, |c| class_of(c) == class::CHOOSE && Some(arg_of(c)) == to)
+            .or_else(|| w.index(&d, |c| class_of(c) == class::DONE))
+            .unwrap_or(0);
+        d = w.next(&d, i);
+        asked += 1;
+    }
+    assert_eq!(d.kind, DecisionKind::Priority);
+    asked
+}
 
+/// CR 707.10c, 115.3, 601.2c (#6491): nine picks at nine creatures, the first creature
+/// gone. Changing the first pick to the second's creature would leave the last pick of the
+/// chain that follows nothing to take, so the first may only keep its target and is not
+/// asked. The others may still trade creatures: each takes the next one's, and the last
+/// moves to the second's.
+#[test]
+fn a_copys_pick_never_takes_a_target_a_later_pick_cannot_replace() {
+    let mut w = World::new(Book::new(false));
+    let b = w.bears(9);
+    let p = cast_x(&mut w, 9, &b);
+    w.destroy(b[0]);
+    let d = copy_it(&mut w, &p);
+    assert!(!w.has_done(&d), "the first pick is kept unasked");
+    let asked = walk(&mut w, d, |k| b.get(k + 2).copied());
+    assert_eq!(asked, 8);
+    let want = [b[0], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[1]];
+    assert_eq!(slots(&w.top_run()[1..]), want);
+}
+
+/// CR 707.10c, 115.3, 601.2c (#6491): nine picks at nine of ten creatures, the first and
+/// the sixth gone. The first pick may change (one creature is spare), and takes the
+/// second's; the second moves to the spare. The sixth pick then has no spare left and is
+/// kept as it is, unasked.
+#[test]
+fn a_copys_pick_with_a_gone_target_changes_only_while_a_target_is_spare() {
+    let mut w = World::new(Book::new(false));
+    let b = w.bears(10);
+    let p = cast_x(&mut w, 9, &b[..9]);
+    let gone = w.top_run()[6];
+    w.destroy(b[0]);
+    w.destroy(b[5]);
+    let mut d = copy_it(&mut w, &p);
+    assert!(w.has_done(&d), "the first pick may keep its gone target");
+    for (k, to) in [b[1], b[9], b[2], b[3], b[4], b[6], b[7]].into_iter().enumerate() {
+        assert_eq!(d.kind, DecisionKind::Choose, "decision {k}");
+        if k == 5 {
+            assert!(!w.has_done(&d), "the sixth pick is kept unasked");
+        }
+        let i = w.pick(&d, to);
+        d = w.next(&d, i);
+    }
+    assert_eq!(d.kind, DecisionKind::Priority);
+    let run = w.top_run();
+    let want = [b[1], b[9], b[2], b[3], b[4], b[5], b[6], b[7], b[8]];
+    assert_eq!(slots(&run[1..]), want);
+    assert_eq!(run[6], gone);
+}
+
+/// CR 707.10c, 115.3, 601.2c: "two target creatures" at two creatures, the first gone. A
+/// copy of it is asked nothing when no creature is spare (it takes no new targets, as the
+/// word has one legal target for two places); with a spare, the first place takes the
+/// second's creature and the second moves to the spare. No place is posed with no answer,
+/// with or without the joint lookahead (a modal spell has none).
+#[test]
+fn a_copys_place_never_takes_a_target_a_later_place_cannot_replace() {
+    for (modal, spare) in [(false, false), (true, false), (false, true), (true, true)] {
+        copy_of_places(modal, spare);
+    }
+}
+
+/// [`a_copys_place_never_takes_a_target_a_later_place_cannot_replace`] for "two target
+/// creatures", alone or as mode 0 of "choose one", with or without a third creature.
+fn copy_of_places(modal: bool, spare: bool) {
+    let mut w = World::new(Book::places(modal));
+    let b = w.bears(2 + u32::from(spare));
+    let (d, i) = w.priority(40, SPELL);
+    let mut t = w.next(&d, i);
+    if modal {
+        assert_eq!(t.kind, DecisionKind::Choose, "the mode");
+        t = w.next(&t, 0);
+    }
+    for &s in &b[..2] {
+        let i = w.pick(&t, s);
+        t = w.next(&t, i);
+    }
+    assert_eq!(t.kind, DecisionKind::Priority);
+    let run = w.top_run();
+    w.destroy(b[0]);
+    let d = copy_it(&mut w, &t);
+    let asked = walk(&mut w, d, |k| b.get(k + 1).copied());
+    if spare {
+        assert_eq!((asked, slots(&w.top_run())), (2, vec![b[1], b[2]]), "{modal}");
+    } else {
+        assert_eq!((asked, w.top_run()), (0, run), "{modal}");
+    }
+}
