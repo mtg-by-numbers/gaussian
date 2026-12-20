@@ -1747,6 +1747,20 @@ object; a pick the recheck wrote out holds no share (CR 608.2b). Engine point
 `divide-read-uncapped` (moved to `run_cap`) lets the picks pass the amount, and
 `run-shares-swapped` (`exec::run_word`) reads the neighbouring entry's share.
 
+What stays spread (#4344 design B, slice 6): every other word whose number can pass eight keeps
+the places the other targets leave of eight. The crate test `census_spread_words` (`gx-compile`)
+holds that set per card:
+
+- It counts, for each compiled card of the pinned release, the words whose number can pass eight
+  and the compiled rows with a run word. Player words and counts of players are not counted: a
+  game has at most eight players.
+- A card with more words than run words must be listed by Oracle id in
+  `tests/census_spread_words.ids`, a list kept by hand as a union. A change that compiles a new
+  spread word fails its own pull request.
+- A listed card that moves to a run word passes, and its line is printed as stale.
+- The causes today: an effect that is not yet a set op over a run word, a modal word, a damage
+  word that may name a player, and a word beside another target.
+
 ### Read-sets and write-sets
 
 <details>
