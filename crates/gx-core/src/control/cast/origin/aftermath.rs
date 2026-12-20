@@ -21,7 +21,7 @@ use gx_view::derive::Program;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
-use super::{AFTERMATH, Listing, operand, printed_testable};
+use super::{AFTERMATH, FLASHBACK, Listing, operand, printed_testable};
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Sink, class, code};
 
@@ -30,6 +30,15 @@ pub(super) fn has(prog: &dyn Program, card: u16) -> bool {
     prog.has_aftermath()
         && prog.layout(card) == layout::SPLIT
         && prog.split_flags(card) & split::AFTERMATH != 0
+}
+
+/// Whether a spell cast as `cast_as` is exiled as it leaves the stack: one
+/// cast with flashback (CR 702.34a) or as an aftermath half (CR 702.127a).
+/// The wrong engines (points `flashback-stays-in-graveyard` and
+/// `aftermath-to-graveyard`) send such a spell to the graveyard.
+pub(super) fn exiled_cast(cast_as: u8) -> bool {
+    (cast_as == FLASHBACK && !gx_state::mutant::on("flashback-stays-in-graveyard"))
+        || (cast_as == AFTERMATH && !gx_state::mutant::on("aftermath-to-graveyard"))
 }
 
 /// Whether `seat` may cast the aftermath half of the graveyard card

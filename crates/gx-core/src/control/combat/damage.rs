@@ -158,7 +158,10 @@ pub(super) fn deals(c: &Combatant, u: &Unit, step: u8) -> bool {
     if step == FIRST {
         snap || victim_point()
     } else if snap {
-        (u.any(kw::DOUBLE_STRIKE) && !shadow_point(u))
+        // Engine point (CR 702.4): wrong, double strike read as first strike.
+        (u.any(kw::DOUBLE_STRIKE)
+            && !shadow_point(u)
+            && !gx_state::mutant::on("double-strike-read-as-first-strike"))
             || gx_state::mutant::on("first-strike-deals-again")
             || lost_double_point(u)
     } else {

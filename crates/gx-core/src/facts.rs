@@ -32,7 +32,10 @@ pub fn of<G: EmitStore + ?Sized>(g: &mut G, group: Option<u16>, obj: u32) -> u64
 pub fn flag_prop(w: u64, p: u8) -> u32 {
     use gx_prog::filter::prop;
     match p {
-        prop::GIFT_PROMISED => u32::from(get(w, gx_state::facts::GIFT) != 0),
+        // Engine point (CR 702.174k): wrong, the promise is never read.
+        prop::GIFT_PROMISED => u32::from(
+            get(w, gx_state::facts::GIFT) != 0 && !gx_state::mutant::on("gift-promise-unread"),
+        ),
         // Engine point (CR 702.96c): an overloaded spell reads as not cast for
         // its alternative cost, so its printed text, "target", is the one used.
         prop::ALT_PAID => u32::from(

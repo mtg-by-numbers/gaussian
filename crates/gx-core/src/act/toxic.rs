@@ -165,9 +165,12 @@ where
         put(e);
     }
     // CR 120.3f, 702.15b: lifelink gains the source's controller `n` in the
-    // same batch.
+    // same batch. Engine point (CR 702.15): wrong, combat damage to a player
+    // gains nothing.
+    let combat_missed =
+        || gx_state::mutant::on("lifelink-misses-combat-to-players") && ev.flags() & 1 != 0;
     if let Some(c) = src_ch
-        .filter(|_| kw & chars::kw::LIFELINK != 0)
+        .filter(|_| kw & chars::kw::LIFELINK != 0 && !combat_missed())
         .map(|e| e.controller())
     {
         put(Event::gain_life(ev.batch, c, n, src));

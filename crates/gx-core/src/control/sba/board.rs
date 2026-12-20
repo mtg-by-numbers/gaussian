@@ -244,6 +244,11 @@ impl Board<'_> {
     /// are bookkeeping (a pass that only consumed marks performed nothing,
     /// 704.3); the count is returned.
     fn stage_seen(&self, set: &[u8], rows: &mut Rows<'_>) -> Result<usize, StepError> {
+        // Engine point (CR 704.5h, 702.12a): no mark is consumed, so a
+        // creature that survived its deathtouch damage keeps the mark.
+        if gx_state::mutant::on("deathtouch-sticks") {
+            return Ok(0);
+        }
         let mut n = 0;
         for si in bits(set, self.hi) {
             let Some(s) = self.slots.get(si).filter(|s| s.zone != zone::NONE) else {

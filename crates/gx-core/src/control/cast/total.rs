@@ -55,6 +55,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         // CR 118.6, 734.1: attempting to pay an unpayable cost is illegal.
         return super::abandon(cx, f);
     };
+    let t = as_reduction(cx, f, t)?;
     cx.write_plan(at, t)?;
     // 601.2b, 601.2h: an alternative cost's tap part is stage `COSTS`, with
     // its picks counted from zero, before the mana window (its taps must not
@@ -74,6 +75,24 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
     }
     cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
+}
+
+/// The locked total `t`, unchanged. The wrong engines (points
+/// `convoke-as-reduction` and `delve-as-reduction`) read convoke, improvise
+/// or delve as a reduction of the total's generic part while it is locked,
+/// not a payment made after it (CR 702.51b, 702.126b, 702.66b).
+#[inline]
+fn as_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    mut t: WidePips,
+) -> Result<WidePips, StepError> {
+    if (gx_state::mutant::on("convoke-as-reduction") && super::convoke::tap_pays(cx, f)?)
+        || (gx_state::mutant::on("delve-as-reduction") && super::delve::delve_face(cx, f).is_some())
+    {
+        t.generic = 0;
+    }
+    Ok(t)
 }
 
 /// The total stage `TOTAL` locks for the cast in frame `f` (CR 601.2f), with

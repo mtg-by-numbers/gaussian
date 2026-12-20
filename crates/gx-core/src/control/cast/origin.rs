@@ -764,7 +764,7 @@ pub(crate) fn leave_to_slot(
     // The wrong engine (point `jump-start-spell-not-exiled`) lets a jump-start
     // spell go to the graveyard like any other (CR 702.133a).
     let jump = s.cast_as == JUMP_START && !gx_state::mutant::on("jump-start-spell-not-exiled");
-    ((s.cast_as == FLASHBACK || s.cast_as == AFTERMATH || jump || mad)
+    ((aftermath::exiled_cast(s.cast_as) || jump || mad)
         && s.status & (status::TOKEN | status::COPY) == 0)
         .then(|| zone::exile(n))
 }

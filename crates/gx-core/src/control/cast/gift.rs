@@ -45,11 +45,18 @@ pub(super) fn promised<G: EmitStore + ?Sized>(g: &mut G, o: ObjRef) -> bool {
     gx_state::facts::get(crate::facts::of(g, None, o.to_u32()), gx_state::facts::GIFT) != 0
 }
 
+/// Engine point (CR 702.174m): wrong, a declined gift keeps its gift-only
+/// targets. Debug builds only.
+#[cold]
+fn keeps_target() -> bool {
+    gx_state::mutant::on("declined-gift-keeps-target")
+}
+
 /// The first target that is gift-only, or the spell's target count: where a
 /// declined gift's target list ends (`Propose` writes the whole list first).
 pub(super) fn target_count(spell: &Spell<'_>, promised: bool) -> usize {
     let n = spell.targets.len().min(8);
-    if promised {
+    if promised || keeps_target() {
         return n;
     }
     spell.targets.iter().position(|t| t.gift_only).unwrap_or(n)
@@ -93,7 +100,7 @@ fn restrict_gift<G: EmitStore + ?Sized>(
     o: ObjRef,
     p: Picked,
 ) -> Picked {
-    if promised(g, o) {
+    if promised(g, o) || keeps_target() {
         return p;
     }
     let mut mask = 0u8;

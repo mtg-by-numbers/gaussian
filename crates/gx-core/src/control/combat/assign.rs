@@ -438,7 +438,9 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                 Ok(_) => {}
                 Err(a) => return Ok(Walk::Ask(a)),
             }
-        } else if put {
+        } else if put && !gx_state::mutant::on("trample-excess-lost") {
+            // Engine point (CR 702.19): wrong, the excess assigned to the
+            // player or planeswalker is never dealt.
             stage(cx, k, exec::damage(c.obj, to, left, true))?;
             k += 1;
         }

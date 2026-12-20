@@ -35,6 +35,7 @@ use crate::control::{
 };
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
+mod evasion_points;
 mod landwalk;
 pub(super) mod pairs;
 mod send;

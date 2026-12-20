@@ -110,6 +110,16 @@ pub(crate) fn tap_pay_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     Ok(tp.has(cx.env.derive.prog, true).then_some(tp))
 }
 
+/// Whether `f` is a `Cast` frame with an active convoke or improvise record
+/// (a `TAP_PAY` record; a `DELVE` one does not count).
+pub(crate) fn tap_pays<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<bool, StepError> {
+    let tp = grant::frame_info(cx, f, true)?;
+    Ok(tp.is_some_and(|tp| tp.has(cx.env.derive.prog, false)))
+}
+
 /// Pulls `repl_index` and reports whether any active replacement listens for
 /// `EventKind::Tap`.
 pub(super) fn pull_tap_repl<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(

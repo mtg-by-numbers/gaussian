@@ -53,8 +53,6 @@ group! {
     PendingLkiDropped,
     /// A spell's announced X is cleared on the stack (CR 202.3e).
     StackXForgotten,
-    /// A spell cast with flashback goes to the graveyard, not exile, when it leaves the stack (CR 702.34a).
-    FlashbackStaysInGraveyard,
     /// A graveyard cast permission ignores the subtype its condition names:
     /// a permanent of any subtype its controller controls satisfies it (CR 601.3).
     YardCastIgnoresCondition,
@@ -82,14 +80,8 @@ group! {
     RepeatedModeRunsOnce,
     /// The first chosen mode's own cost is not paid (CR 700.2h, 702.172a).
     SpreeFirstModeFree,
-    /// Convoke and improvise tap-pay records are dropped from card tables
-    /// (CR 702.51a, 702.126a).
-    ConvokeIgnored,
     /// Delve records are dropped from card tables (CR 702.66, 702.66a).
     DelveIgnored,
-    /// Delve is read as a cost reduction applied while the total cost is
-    /// determined, not a payment after it (CR 702.66b).
-    DelveAsReduction,
     /// The power of a permanent a cost sacrifices is never recorded, so the
     /// ability's X stays 0 (CR 400.7j broken).
     PaidPowerIgnored,
@@ -115,9 +107,6 @@ group! {
     /// A gift-only target is chosen whether or not the gift was promised
     /// (CR 702.174m, 601.2c).
     GiftOnlyAlwaysChosen,
-    /// Convoke and improvise are read as a cost reduction applied while the
-    /// total cost is determined, not a payment after it (CR 702.51b, 702.126b).
-    ConvokeAsReduction,
     /// The `HIDEAWAY` op is never run: nothing is exiled face down or linked
     /// (CR 702.75).
     HideawayIgnored,
@@ -160,13 +149,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::KickerCostFree, &["702.33a", "702.33b", "702.33c", "118.8b"]),
     (M::KickerFlagLost, &["702.33d", "702.33e", "702.33f"]),
     (M::StackXForgotten, &["202.3e"]),
-    (M::FlashbackStaysInGraveyard, &["702.34", "702.34a"]),
     (M::ModeBudgetIgnored, &["700.2i"]),
     (M::RepeatedModeRunsOnce, &["107.18"]),
     (M::SpreeFirstModeFree, &["700.2h", "702.172a"]),
-    (M::ConvokeIgnored, &["702.51a", "702.126", "702.126a"]),
-    (M::ConvokeAsReduction, &["702.51b", "702.126b"]),
-    (M::DelveAsReduction, &["702.66b"]),
     (M::GiftOnlyAlwaysChosen, &["702.174m"]),
     (M::CrewCountsOne, &["702.122a"]),
     (
@@ -376,20 +361,6 @@ impl super::hooks::Hooks for M {
             // CR 702.174b broken: a departed source's kept facts word loses
             // its gift bit in every LKI row and source snapshot.
             M::GiftForgottenOnLeaving => gift_forgotten_on_leaving(g),
-            M::FlashbackStaysInGraveyard => {
-                let n = g.n();
-                let stack = gx_state::zone::stack(n);
-                let exile = gx_state::zone::exile(n);
-                for (i, old) in b.slots.iter().enumerate() {
-                    let Some(now) = g.g.regions().slots.get(i).copied() else {
-                        continue;
-                    };
-                    if old.zone == stack && now.zone == exile && old.cast_as == 8 {
-                        let to = gx_state::zone::graveyard(usize::from(now.owner()));
-                        g.move_slot_dirty(i, now.zone, to, gx_state::zone::Pos::Top)?;
-                    }
-                }
-            }
             _ => {}
         }
         Ok(())

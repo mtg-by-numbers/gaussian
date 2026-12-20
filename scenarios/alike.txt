@@ -40,6 +40,7 @@ CumulativeUpkeepPaysOnce PayScaleIgnored CumulativeUpkeepPaysOnce: front lowerin
 DamageEventPlayerIsSource DamageTriggersNeverListed DamageEventPlayerIsSource: damage event player read as the source; DamageTriggersNeverListed: damage triggers never listed in the index
 DamageSourceReadsRecipient OpponentPreventionIgnored DamageSourceReadsRecipient: the source filter judges what the damage hits; OpponentPreventionIgnored: the prevention is not there at all
 DeathReadsGraveyardCard DeathReadsOwner DeathReadsGraveyardCard: death read as the graveyard card; DeathReadsOwner: death counted for the owner
+DoubleStrikeInstancesDropped DoubleStrikeReadAsFirstStrike DoubleStrikeInstancesDropped: double strike removed from the card table; DoubleStrikeReadAsFirstStrike: double strike deals no regular-step damage
 DroppedStepStillRuns SkipIgnored DroppedStepStillRuns: the skip drops the step's beginning, but the step frame runs the step anyway; SkipIgnored: skip effects are no replacement sources
 EchoAskedNotRecorded EchoDueIgnored EchoAskedNotRecorded: asked fact cleared; EchoDueIgnored: due test dropped
 EmblemNoneMade EmblemToNextSeat EmblemNoneMade: routine makes no emblem; EmblemToNextSeat: emblem goes to the next seat
@@ -53,12 +54,17 @@ FightEachNeverFights FightEachPairsTheTokens FightEachNeverFights: fight is a no
 FinalChapterIsChapterCount SagaFinalIsFirstChapter FinalChapterIsChapterCount: final chapter is the count of chapters; SagaFinalIsFirstChapter: final chapter is the lowest number
 FlankingExtraInstanceDropped FlankingOneInstance FlankingExtraInstanceDropped: one instance dropped when several; FlankingOneInstance: always counts one instance
 FlashListedOnlyInMainPhases NoFlash FlashListedOnlyInMainPhases: flash cast hidden outside main phases; NoFlash: card table drops flash
+FlyingInstancesDropped FlyingReadOnTheBlocker FlyingInstancesDropped: flying removed from the card table; FlyingReadOnTheBlocker: the flying block limit is read on the blocker, not the attacker
 FrontUpShowsBackSize PutDfcEntersBackFace FrontUpShowsBackSize: front face shows the back face size; PutDfcEntersBackFace: put double-faced card enters back face
 GrantTriggerOnRole SorcererNoScry GrantTriggerOnRole: role scope filter grants the trigger wrongly; SorcererNoScry: sorcerer role grants nothing
+HasteInstancesDropped HasteOnlyForTapCosts HasteInstancesDropped: haste removed from the card table; HasteOnlyForTapCosts: haste lifts the tap-cost limit but not the attack limit
 HeldEndsWithTurn HeldForTheOwner HeldEndsWithTurn: held permission expires at end of turn; HeldForTheOwner: held permission goes to the owner
+HorsemanshipInstancesDropped HorsemanshipReadOnTheBlocker HorsemanshipInstancesDropped: horsemanship removed from the card table; HorsemanshipReadOnTheBlocker: the horsemanship block limit is read on the blocker
 IncubatorAtSorcerySpeed IncubatorTransformCostsThree IncubatorAtSorcerySpeed: incubator transform at sorcery speed; IncubatorTransformCostsThree: incubator transform costs one more
+IntimidateInstancesDropped IntimidateReadOnTheBlocker IntimidateInstancesDropped: intimidate removed from the card table; IntimidateReadOnTheBlocker: the intimidate block limit is read on the blocker
 KindTypesLost TokenCreatedExiled KindTypesLost: token card types wiped; TokenCreatedExiled: created token put in exile
 LandPlayUsesStack SpecialActionUsesStack LandPlayUsesStack: engine puts a played land on the stack; SpecialActionUsesStack: harness moves the entered land to the stack
+LifelinkInstancesDropped LifelinkMissesCombatToPlayers LifelinkInstancesDropped: lifelink removed from the card table; LifelinkMissesCombatToPlayers: combat damage to a player gains no life
 LoreStepAddsNothing LoreStepPutsPlusOne LoreStepAddsNothing: lore step adds no counter; LoreStepPutsPlusOne: lore step adds a plus counter
 LoseGameIgnored LossKeepsSeat LoseGameIgnored: lose-game effect does nothing; LossKeepsSeat: departed-seat mask cleared after the loss
 LossDeferred SbaCheckNeedsStack LossDeferred: harness puts the departed-seat mask back after each action; SbaCheckNeedsStack: engine checks state-based actions before priority only with an object on the stack
@@ -85,6 +91,7 @@ RuleKeepsAll SupertypeIgnored RuleKeepsAll: no world permanent ever leaves; Supe
 RuleKeepsOldest SupertypeIgnored RuleKeepsOldest: newest world permanent goes, older stay; SupertypeIgnored: world supertype is not read
 SbaActiveSeatOnly SbaSkipped SbaActiveSeatOnly: life hidden from SBA only when active seat holds priority; SbaSkipped: life always hidden from SBA checks
 ShuffleDropsSetMembers TopPositionGoesToBottom ShuffleDropsSetMembers: shuffle empties the set registers; TopPositionGoesToBottom: put on top goes to the bottom
+SkulkInstancesDropped SkulkReadOnTheBlocker SkulkInstancesDropped: skulk removed from the card table; SkulkReadOnTheBlocker: the skulk block limit is read on the blocker
 SourcesMandatory ZeroNoAck SourcesMandatory: no done while a mana source is listed; ZeroNoAck: no done when the locked total is zero
 SpectacleHistoryReadsController SpectacleUnconditional SpectacleHistoryReadsController: reads the caster life lost, not an opponent; SpectacleUnconditional: lowers with no condition
 StormCountsItself StormReadsTallyAtResolution StormCountsItself: the count includes the storm spell itself; StormReadsTallyAtResolution: the count is read as the trigger resolves, so a response is in it

@@ -137,6 +137,17 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.75"],
         &["a-real-hideaway-land-exiles-its-card-face-down"],
     ),
+    // The hand-written hideaway scenarios: the card exiled face up is the
+    // edge of 702.75a, their first cite.
+    (
+        M::HideawayExilesFaceUp,
+        &["702.75a"],
+        &[
+            "hideaway-plays-the-hidden-card",
+            "hideaway-plays-a-hidden-land",
+            "hideaway-link-dies-with-the-source",
+        ],
+    ),
     (
         M::CyclingNeedsEmptyStack,
         &["702.29a"],

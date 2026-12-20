@@ -85,28 +85,9 @@ fn reduction_mutants(m: M, row: &mut Row) {
         M::PowerReductionCountsNothing => {
             row.casting.retain(|c| !c.per_power());
         }
-        // CR 702.51a, 702.126a broken: convoke and improvise tap-pay records are dropped.
-        M::ConvokeIgnored => {
-            row.casting.retain(|c| !c.tap_pay());
-        }
-        // CR 702.51b, 702.126b broken: convoke and improvise are read as a
-        // cost reduction applied while the total is determined (the generic
-        // part is gone), not a payment made after it is locked.
-        M::ConvokeAsReduction => {
-            if row.casting.iter().any(|c| c.tap_pay()) {
-                row.cost[GENERIC] = 0;
-            }
-        }
         // CR 702.66, 702.66a broken: delve records are dropped.
         M::DelveIgnored => {
             row.casting.retain(|c| !c.delve());
-        }
-        // CR 702.66b broken: delve is read as a cost reduction while the total
-        // is determined, not a payment made after it is locked.
-        M::DelveAsReduction => {
-            if row.casting.iter().any(|c| c.delve()) {
-                row.cost[GENERIC] = 0;
-            }
         }
         // CR 702.174m broken: a gift-only target is chosen whether or not
         // the gift was promised.
@@ -163,10 +144,7 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::PerCounterOnce
         | M::ChosenCostModUnfilled
         | M::PowerReductionCountsNothing
-        | M::ConvokeIgnored
-        | M::ConvokeAsReduction
         | M::DelveIgnored
-        | M::DelveAsReduction
         | M::GiftOnlyAlwaysChosen => reduction_mutants(m, row),
         // CR 702.75 broken: `HIDEAWAY` is an op the engine never runs (see
         // the group's `text` hook).
@@ -220,7 +198,6 @@ pub(super) fn mutants(m: M, d: &Def, row: &mut Row) -> Result<(), String> {
         | M::StackXForgotten
         | M::ModesRunFirstOnly
         | M::RepeatedModeRunsOnce
-        | M::FlashbackStaysInGraveyard
         | M::YardCastIgnoresCondition
         | M::GiftNeverPromised
         | M::GiftForgottenOnLeaving
