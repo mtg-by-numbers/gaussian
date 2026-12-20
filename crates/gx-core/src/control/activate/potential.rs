@@ -659,15 +659,15 @@ impl Extra {
 }
 
 /// Whether `seat` pays `t` under `admit` with a supply walked for that one
-/// payment: a life-cost mana ability whose unit pays none of `t` is left out
-/// and its life kept for the rest (CR 119.4, 601.2g, 106.6). Asked only when
-/// the walk for every payment ([`Met::life_short`]) gave some ability less
-/// life than it could use and its supply does not pay `t`: its order may
-/// have spent the life on mana `t` cannot take.
+/// payment without the cards `skip` holds back (CR 601.2a): a life-cost mana
+/// ability whose unit pays none of `t` is left out and its life kept for the
+/// rest (CR 119.4, 601.2g, 106.6). Asked only when the walk for every payment
+/// ([`Met::life_short`]) gave some ability less life than it could use and its
+/// supply does not pay `t`: its order may have spent the life on mana `t` cannot take.
 #[cold]
 pub(crate) fn pays_for_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
+    (seat, skip): (u8, &[u32; super::SLOT_WORDS]),
     t: &gx_prog::spell::Pips,
     admit: u128,
 ) -> Result<bool, StepError> {
@@ -676,7 +676,7 @@ pub(crate) fn pays_for_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     try_potential_into_without_life(
         cx,
         seat,
-        ([None::<u16>, None], None, None),
+        (*skip, None, None),
         Extra {
             life: 0,
             energy: 0,

@@ -13,6 +13,7 @@
 
 use gx_prog::casting::Casting;
 use gx_prog::spell::{Leg, Pips, Spell};
+use gx_prog::spell_legs;
 use gx_state::event::EmitStore;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -22,6 +23,7 @@ use gx_view::derive::Program;
 
 use super::super::costs;
 use super::{Listing, YARD, printed_testable};
+use crate::control::activate::SLOT_WORDS;
 use crate::control::{Ctx, GameStore, StepError};
 
 /// The cast-as mode of a spell cast with escape (CR 702.138a).
@@ -131,5 +133,19 @@ pub(super) fn castable<
         return Ok(false);
     }
     spell.cost = rec.pips;
-    printed_testable(cx, seat, (slot, card), &spell, memo, false, 0)
+    // CR 601.2h, 118.3: a card the escape cost exiles pays no mana ability's
+    // exile too, so the mana test holds `n` of those cards back.
+    if rec.alt.kind == spell_legs::EXILE_FROM_GRAVEYARD {
+        let mut among = [0u32; SLOT_WORDS];
+        costs::each(cx, o, seat, &rec.alt, |c| {
+            if let Some(w) = among.get_mut(usize::from(c.slot) / 32) {
+                *w |= 1 << (c.slot % 32);
+            }
+            true
+        })?;
+        memo.reserve(slot, among, rec.alt.n);
+    }
+    let ok = printed_testable(cx, seat, (slot, card), &spell, memo, false, 0);
+    memo.release();
+    ok
 }

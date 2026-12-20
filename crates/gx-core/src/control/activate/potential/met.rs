@@ -77,11 +77,15 @@ impl Met {
     /// Whether a source was changed for another, or `slot` was looked at as
     /// something a mana ability's cost leg may pay with.
     pub(crate) fn took_slot(&self, slot: u16) -> bool {
-        self.starved
-            || self.seen.as_ref().is_some_and(|s| {
-                s.get(usize::from(slot) / 32)
-                    .is_some_and(|&w| w & (1 << (slot % 32)) != 0)
-            })
+        self.starved || self.saw(slot)
+    }
+    /// Whether `slot` was looked at as something a mana ability's cost leg may
+    /// pay with ([`Self::took_slot`] without a changed source).
+    pub(crate) fn saw(&self, slot: u16) -> bool {
+        self.seen.as_ref().is_some_and(|s| {
+            s.get(usize::from(slot) / 32)
+                .is_some_and(|&w| w & (1 << (slot % 32)) != 0)
+        })
     }
     fn looked(&self, set: &[u32; SLOT_WORDS]) -> bool {
         self.seen
