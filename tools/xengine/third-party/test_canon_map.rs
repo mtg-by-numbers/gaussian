@@ -537,6 +537,8 @@ fn order_instances_by_event_object_ref() {
     }
     assert_eq!(by_trigger, [2, 0, 1, 3]);
     assert_eq!(order_by_event_ref(&[1, 1], &[0x20, 0x20]), [0, 1]);
+    // The seat the event names sorts before the object's ref: seat 0 (key byte 1) first, though listed second.
+    assert_eq!(order_by_event_ref(&[1, 1], &[event_key(2, 0), event_key(1, 0)]), [1, 0]);
 }
 
 /// CR 509.1c: attacker 10 must be blocked if able, 11 may be: blocking 11 with the only blocker leaves the requirement

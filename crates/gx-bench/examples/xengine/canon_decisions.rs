@@ -223,8 +223,8 @@ impl<P: Program> CanonSession<'_, P> {
                 self.stop_with(ExceptionClass::Unencodable, "trigger source has no ref");
                 return Ok(Outcome::Decision(d));
             };
-            let subject = self.pending_subject(row);
-            rows.push((src_ref, self.trigger_place(row), subject));
+            let key = self.pending_event_key(row);
+            rows.push((src_ref, self.trigger_place(row), key));
             self.cands.push(Cand {
                 code: pack(act::ORDER, src_ref, 0, 0, owner_flag(owner)),
                 native_idx: i as u16,

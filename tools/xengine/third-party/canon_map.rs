@@ -2251,11 +2251,17 @@ pub fn printed_line(card: &str, ability: &str) -> usize {
     })
 }
 
+/// An instance's event key (`canon.rs` grain rule 6): the seat its event names plus one (0 for none) above the ref of
+/// the object it names (0 for none), as gaussian's adapter keys it, so keys sort seat first.
+pub const fn event_key(seat_plus_one: u8, obj_ref: u16) -> u32 {
+    ((seat_plus_one as u32) << 16) | obj_ref as u32
+}
+
 /// The order trigger `0..places.len()` are numbered in before `order_occurrences` counts them (`canon.rs` grain rule 6,
-/// CR 603.3b, 603.2): by place among the source's triggers, then by the ref of the object the trigger's event names
-/// (`subjects`, 0 for none), then by event order, which is the index. One source's instances of one printed ability so
-/// get the same index gaussian gives them, whichever way the engine lists them.
-pub fn order_by_event_ref(places: &[usize], subjects: &[u16]) -> Vec<u32> {
+/// CR 603.3b, 603.2): by place among the source's triggers, then by event key (`subjects`, [`event_key`]), then by
+/// event order, which is the index. One source's instances of one printed ability so get the same index gaussian
+/// gives them, whichever way the engine lists them.
+pub fn order_by_event_ref(places: &[usize], subjects: &[u32]) -> Vec<u32> {
     let mut left: Vec<u32> = (0..places.len() as u32).collect();
     left.sort_by_key(|&i| (places[i as usize], subjects.get(i as usize).copied().unwrap_or(0), i));
     left

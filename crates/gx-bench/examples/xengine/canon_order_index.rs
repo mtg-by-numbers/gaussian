@@ -3,11 +3,17 @@
 //! that file inside its line budget.
 
 /// One pending trigger of a trigger order: its source's ref, its place among
-/// the source's triggers and the ref of the object its event names.
-pub(crate) type TrigRow = (u16, u8, u16);
+/// the source's triggers and its event key ([`event_key`]).
+pub(crate) type TrigRow = (u16, u8, u32);
+
+/// An event key: the seat the event names plus one (0 for none) above the ref
+/// of the object it names (0 for none), so keys sort seat first.
+pub(crate) const fn event_key(seat_plus_one: u8, obj_ref: u16) -> u32 {
+    ((seat_plus_one as u32) << 16) | obj_ref as u32
+}
 
 /// The `ORDER` index `x` of row `i`: how many rows of its source sort before
-/// it by (place, ref of the event's object, row).
+/// it by (place, event key, row).
 pub(crate) fn order_index(rows: &[TrigRow], i: usize) -> u16 {
     let (r, place, subj) = rows[i];
     rows.iter()
@@ -21,17 +27,18 @@ use gx_state::store::ObjRef;
 use gx_view::ce::part::Program;
 
 impl<P: Program> crate::canon_adapter::CanonSession<'_, P> {
-    /// The canonical ref of the object pending `row`'s event names (its
-    /// `subject`), 0 when it names none or the object has no ref.
-    pub(crate) fn pending_subject(&mut self, row: u32) -> u16 {
-        let subject = {
+    /// Pending `row`'s event key: the seat its event names (`reserve` byte 0,
+    /// seat plus one: the player, or the controller its object had) and the
+    /// canonical ref of its `subject` object, 0 for either it lacks.
+    pub(crate) fn pending_event_key(&mut self, row: u32) -> u32 {
+        let (seat, subject) = {
             let r = EmitStore::regions(self.g);
             match r.pending.get(row as usize) {
-                Some(p) => ObjRef::from_u32(p.subject),
+                Some(p) => (p.reserve as u8, ObjRef::from_u32(p.subject)),
                 None => return 0,
             }
         };
-        self.refs.ref_of_objref(self.g, subject).unwrap_or(0)
+        event_key(seat, self.refs.ref_of_objref(self.g, subject).unwrap_or(0))
     }
 }
 
@@ -56,5 +63,14 @@ mod tests {
         let rows: [TrigRow; 2] = [(7, 1, 0x20), (7, 1, 0x20)];
         assert_eq!(order_index(&rows, 0), 0);
         assert_eq!(order_index(&rows, 1), 1);
+    }
+
+    /// The seat the event names comes before the object's ref: seat 1's
+    /// creature (ref 0x10) dying beside seat 0's (ref 0x90) is `x = 1`.
+    #[test]
+    fn instances_index_by_seat_before_object_ref() {
+        let rows: [TrigRow; 2] = [(7, 1, event_key(2, 0x10)), (7, 1, event_key(1, 0x90))];
+        assert_eq!(order_index(&rows, 0), 1);
+        assert_eq!(order_index(&rows, 1), 0);
     }
 }
