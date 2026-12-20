@@ -71,7 +71,14 @@ fn bits_slow(
         let Some(os) = f.slots.get(other).filter(|x| on_battlefield(f, x)) else {
             continue;
         };
-        if os.timestamp <= ts {
+        // Engine point `role-keeps-oldest` (CR 704.5z): wrong, the oldest Role
+        // stays and the newer ones go.
+        let newer = if gx_state::mutant::on("role-keeps-oldest") {
+            os.timestamp < ts
+        } else {
+            os.timestamp > ts
+        };
+        if !newer {
             continue;
         }
         let Some(oe) = chars::get(v, other) else {

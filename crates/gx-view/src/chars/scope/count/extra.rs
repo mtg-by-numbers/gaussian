@@ -55,7 +55,11 @@ impl Extra {
     /// type mask, the relation and the subtype alone). `e` is the counted
     /// part's own entry, whose source and host the "other" bits name.
     pub(super) fn of(arg: u64, ext: u16, f: &Facts<'_>, e: &CeEntry) -> Option<Self> {
-        let not_types = (arg >> COUNT_TYPES_NOT_SHIFT) as u16;
+        let mut not_types = (arg >> COUNT_TYPES_NOT_SHIFT) as u16;
+        // Engine point (CR 205.2): wrong, only the lowest excluded card type is excluded.
+        if gx_state::mutant::on("count-negated-types-first-only") {
+            not_types &= not_types.wrapping_neg();
+        }
         let keyword = ((arg >> COUNT_KEYWORD_SHIFT) & 0x3F) as u8;
         let supers = (ext & EXT_SUPERTYPES) as u8;
         let untapped = arg & COUNT_UNTAPPED != 0;

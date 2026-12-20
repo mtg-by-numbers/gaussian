@@ -21,7 +21,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::library::look::{ALL, each_in};
+use super::library::look::{each_in, reveal_mask};
 use super::{Compiled, Text, player, sacrifice};
 use crate::effects::{CAST_FREE, CAST_MAY, CAST_ONE};
 use crate::filter::Refusal;
@@ -50,7 +50,7 @@ pub(super) fn line(
     let seat = player(who, t)?;
     take(reg, &seat, n, t)?;
     let r = t.reg()?;
-    each_in(reg, r, &format!("REVEAL {{o}}, #{ALL}"), t);
+    each_in(reg, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
     sacrifice::capture(reg, n > 1, t)?;
     sacrifice::record_this_way_reg(t, reg);
     Ok(())

@@ -27,7 +27,11 @@ pub(super) fn pay_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         return Ok(Paid::Fail);
     }
     cx.set(at + PART, 1, u64::from(nx))?;
-    if n > 0 {
+    // Engine point (CR 118.3b): wrong, the life is never subtracted. Engine
+    // point (CR 119.4b): wrong, a payment of 0 life is a loss of 0.
+    if (n > 0 || gx_state::mutant::on("zero-life-payment-is-a-loss"))
+        && !gx_state::mutant::on("life-payment-skipped")
+    {
         // A replacement that drops the whole row (or skips it) lost no life, so
         // the leg it pays did not happen either (CR 119.8, 614.17c).
         let ev = Event::lose_life(0, seat, u32::from(n), src.to_u32());

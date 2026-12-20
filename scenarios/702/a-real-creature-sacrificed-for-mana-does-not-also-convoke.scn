@@ -1,0 +1,40 @@
+# Mana abilities are activated before the total cost is paid, and convoke taps
+# creatures as that cost is paid (CR 601.2g, 702.51a): a creature an ability's
+# cost sacrificed is gone before it could convoke. A real artifact (Oracle id
+# 4d18bcba-a346-445e-a182-6cc30b7e066d) sacrifices a creature for two
+# colourless mana; a green and a white creature; the spell is a real {3}{G}
+# convoke creature (Oracle id 09537e9f-6c8e-4849-9d35-d4f3950a64d7). Only the
+# green creature's convoke pays {G}, and then one sacrifice makes three mana
+# in all: not castable. With a land that adds {C}, the green creature's
+# convoke, the white one's sacrifice and the land pay four: castable.
+scenario a-real-creature-sacrificed-for-mana-does-not-also-convoke
+cites 702.51a 601.2g
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast keyword convoke mana oracle
+def "Stand-in Altar" oracle 4d18bcba-a346-445e-a182-6cc30b7e066d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Lion" oracle 60ba93eb-39e6-4af2-9c66-cd38f72daff2
+def "Stand-in Kavu" oracle 09537e9f-6c8e-4849-9d35-d4f3950a64d7
+def "Stand-in Waste" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
+
+[setup]
+card p1 battlefield "Stand-in Altar" as @altar
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Lion" as @lion
+card p1 hand "Stand-in Waste" as @waste
+card p1 hand "Stand-in Kavu" as @kavu
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @kavu
+
+[actions]
+p1 play @waste
+
+[expect]
+castable @kavu

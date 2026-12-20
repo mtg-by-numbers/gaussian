@@ -12,22 +12,22 @@ use crate::mlp3::{
 };
 use crate::model::{HeadSpec, Model, ModelInfo, Norm, Out, POT, Scratch, Shape, Unit};
 
-const SM: Cfg = Cfg {
+pub(super) const SM: Cfg = Cfg {
     d_obj: 16,
     d_hid: 32,
     d_opt: 16,
     d_pol: 16,
     ..Cfg::DEFAULT
 };
-type RawLayers = Vec<(u8, u32, u32, Vec<u8>)>;
+pub(super) type RawLayers = Vec<(u8, u32, u32, Vec<u8>)>;
 
-fn load(b: &[u8]) -> Result<(crate::mlp3::Layers, usize, Option<usize>), LoadError> {
+pub(super) fn load(b: &[u8]) -> Result<(crate::mlp3::Layers, usize, Option<usize>), LoadError> {
     let reg = Registry::builtin();
     let (net, schema) = read(b, &reg)?;
     read_layers(&net, schema)
 }
 
-fn edit(b: &[u8], f: impl Fn(&mut ModelInfo), g: impl Fn(&mut RawLayers)) -> Vec<u8> {
+pub(super) fn edit(b: &[u8], f: impl Fn(&mut ModelInfo), g: impl Fn(&mut RawLayers)) -> Vec<u8> {
     let reg = Registry::builtin();
     let (net, _) = read(b, &reg).expect("reads");
     let mut info = net.info.clone();
@@ -185,7 +185,7 @@ fn malformed_configs_headers_and_layers_are_refused() {
     })));
 }
 
-fn mk_cfg(cards: u32, opts: u32, edge_shift: u8, opt_shift: u8) -> Cfg {
+pub(super) fn mk_cfg(cards: u32, opts: u32, edge_shift: u8, opt_shift: u8) -> Cfg {
     Cfg {
         cards,
         opts,
@@ -195,14 +195,14 @@ fn mk_cfg(cards: u32, opts: u32, edge_shift: u8, opt_shift: u8) -> Cfg {
     }
 }
 
-fn load_mlp3(b: &[u8], lv: Level) -> Mlp3 {
+pub(super) fn load_mlp3(b: &[u8], lv: Level) -> Mlp3 {
     let reg = Registry::builtin();
     let (net, schema) = read(b, &reg).expect("read");
     let (l, v, p) = read_layers(&net, schema).expect("read_layers");
     Mlp3::new(net.info, l, v, p, lv)
 }
 
-fn eval_one(m: &Mlp3, x: &Owned, pos: u16) -> Vec<i32> {
+pub(super) fn eval_one(m: &Mlp3, x: &Owned, pos: u16) -> Vec<i32> {
     let (mut cells, mut s) = (vec![0; m.info().out_cells()], Scratch::new(m.info()));
     let mut out = Out { cells: &mut cells };
     let r = m.eval_obs(&x.obs(), pos, m.info().all(), &mut s, &mut out);
@@ -219,7 +219,7 @@ fn batch_pair(m: &dyn Model, a: &Owned, b: &Owned) -> (Vec<i32>, Vec<i32>) {
     (b0, b1)
 }
 
-fn rich_obs(s: &Schema, seats: u16, dk: i32, topic: i32, edges: bool) -> Owned {
+pub(super) fn rich_obs(s: &Schema, seats: u16, dk: i32, topic: i32, edges: bool) -> Owned {
     let mut x = fixed(s, 1);
     (x.rows[1], x.rows[2], x.rows[3], x.n) = (seats, 6, u16::from(edges) * 2, 4);
     let (so, sw) = (s.offset(1), s.blocks[1].width());

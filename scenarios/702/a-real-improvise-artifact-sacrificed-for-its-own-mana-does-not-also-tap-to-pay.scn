@@ -1,0 +1,40 @@
+# Mana abilities are activated before the total cost is paid, and improvise
+# taps artifacts as that cost is paid (CR 601.2g, 702.126a). A real artifact
+# creature (Oracle id 6223b1c0-bfe0-490c-b2d4-28537b05f571) pays {1} and
+# sacrifices itself, with no {T}, for three mana of three colours; a real
+# artifact creature with no mana ability (Oracle id
+# 7663ac7c-1de3-4250-b96a-fae9dbd66a27); lands add {B}. The spell is a real
+# {4}{B} improvise creature (Oracle id 15ea4698-86b4-47c5-a9a7-60af16063a61).
+# With one land the first artifact taps for one generic (three mana in all)
+# or is sacrificed (four), never both: not castable. With a second land its
+# sacrifice, that land and the other artifact's tap make five: castable.
+scenario a-real-improvise-artifact-sacrificed-for-its-own-mana-does-not-also-tap-to-pay
+cites 702.126a 601.2g
+source cr-rule 702.126a
+seats 2
+format duel
+tag cast keyword improvise mana oracle
+def "Stand-in Prism" oracle 6223b1c0-bfe0-490c-b2d4-28537b05f571
+def "Stand-in Mite" oracle 7663ac7c-1de3-4250-b96a-fae9dbd66a27
+def "Stand-in Thief" oracle 15ea4698-86b4-47c5-a9a7-60af16063a61
+def "Stand-in Marsh" oracle 56719f6a-1a6c-4c0a-8d21-18f7d7350b68
+
+[setup]
+card p1 battlefield "Stand-in Prism" as @prism
+card p1 battlefield "Stand-in Mite" as @mite
+card p1 battlefield "Stand-in Marsh" as @a
+card p1 hand "Stand-in Marsh" as @b
+card p1 hand "Stand-in Thief" as @thief
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+not-castable @thief
+
+[actions]
+p1 play @b
+
+[expect]
+castable @thief

@@ -10,6 +10,7 @@
 //! | `Transition { phase: After, result: r }` over an exile, read by a `ReturnAfter` (also inside the one `Optional` body the exile is first in, and inside a `ReflexiveTrigger`'s own body, whose effects count from 0; `exile_read`) | `ObjSet::Moved(i)` | 610.3a, 608.2d |
 //! | `InZone { zone: Exile, objects: Transition { phase: After, result: r } }` over an exile | `ObjSet::MovedWhere(i, Filter::Zone(Zone::Exile))` | 400.7, 406.1, 608.2c |
 //! | `Matching { filter, Transition { .. } }` the mover's own filter implies | the same `ObjSet::Moved(i)` (the filter adds nothing) | 608.2c |
+//! | `Matching { filter, Transition { phase: Before, .. } }` over a move of battlefield permanents, the tests the mover does not imply being up to three of a controller, a card type, its absence and "nontoken" (`thisway_lki`) | `ObjSet::MovedBefore(i, rest)` | 608.2h, 111.7 |
 //! | `Matching { filter, Transition { phase: After, result: r } }` over a `Mill` ("a land card was milled this way") | `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.17a |
 //! | `Transition { phase: Before or After, result: r }` over a `Discard`, bare or in a `Matching { filter, .. }` | `ObjSet::Moved(i)`, or `ObjSet::MovedWhere(i, filter)` | 608.2c, 400.7j, 701.9a |
 //! | the same reads inside a spree mode's own `Spell`, whose effects count from 0 (`lower::spree`) | the same | 702.172a, 608.2c |
@@ -80,14 +81,50 @@ fn ability(a: &Value) -> Answer<Ability> {
         return None;
     }
     crate::lower::thisway_lki::with_targets(a, || match body_map_with(a, &|ins, lead| shifted(ins, lead)) {
-        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
         Ok(None) => match modal_map(a, rewrite) {
-            Ok(Some(copy)) => Some(lower_ability(&copy)),
+            Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
             Ok(None) => None,
             Err(e) => Some(Err(e)),
         },
         Err(e) => Some(Err(e)),
     })
+}
+
+/// The shared lowering of `copy`, the rewrite of `a` whose references carry
+/// their effect index; once it lowers, each member of `a` the rewrite marked
+/// (a reference and the nodes holding it) whose mark the lowering read is read
+/// (#3536).
+pub(in crate::lower) fn lowered_copy(a: &Value, copy: &Value) -> Result<Ability, Refusal> {
+    let since = crate::fields::mark();
+    let lowered = lower_ability(copy);
+    if lowered.is_ok() {
+        crate::fields::read_rewritten(since, a, copy);
+    }
+    lowered
+}
+
+/// The instructions of ability `a`'s own body (through a presentation wrapper).
+pub(in crate::lower) fn own_ins(a: &Value) -> &[Value] {
+    if kind(a) == Some("WithPresentation") {
+        return own_ins(args(a).get("ability").unwrap_or(&Value::Null));
+    }
+    let body = args(a).get("body").and_then(|b| b.get("instructions"));
+    body.and_then(Value::arr).unwrap_or(&[])
+}
+
+/// [`lowered_copy`] of a triggered ability's arguments `x` on event `ev`.
+pub(in crate::lower) fn lowered_trigger_copy(
+    x: &Value,
+    copy: &Value,
+    ev: &Value,
+) -> Result<Ability, Refusal> {
+    let since = crate::fields::mark();
+    let lowered = crate::lower::ability::triggered(copy, ev);
+    if lowered.is_ok() {
+        crate::fields::read_rewritten(since, x, copy);
+    }
+    lowered
 }
 
 /// A triggered ability (including each half an `AnyOf` trigger splits into,
@@ -105,8 +142,7 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     match rewrite(ins) {
         Ok(Some(new)) => {
             let body = with(body, "instructions", Value::Arr(new));
-            let copy = with(x, "body", body);
-            Some(crate::lower::ability::triggered(&copy, ev))
+            Some(lowered_trigger_copy(x, &with(x, "body", body), ev))
         }
         Ok(None) => None,
         Err(e) => Some(Err(e)),

@@ -95,6 +95,14 @@ pub mod bound {
 /// names whose effect it is.
 pub const DESIGNATE_DAY_NIGHT: u8 = 19;
 
+/// `DESIGNATE obj, DESIGNATE_EXPLORED, seat`: the permanent `obj` explored,
+/// `seat` its controller (CR 701.44b); the engine stages `Act(EXPLORED)`.
+pub const DESIGNATE_EXPLORED: u8 = 22;
+
+/// `DESIGNATE seat, DESIGNATE_AMASSED, #0`: the seat amassed (CR 701.47b); the
+/// engine stages `Act(AMASSED)`.
+pub const DESIGNATE_AMASSED: u8 = 23;
+
 /// The bits of [`Entry::flags`].
 pub mod flags {
     /// It enters tapped (CR 614.1d).

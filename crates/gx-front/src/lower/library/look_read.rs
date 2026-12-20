@@ -119,6 +119,15 @@ struct Take<'a> {
 /// card that passes, since its minimum is cut to the cards there are.
 const EVERY: i64 = 100;
 
+/// The set an `InZone` of the library holds, or `v` itself; `None` for an
+/// `InZone` of another zone: the looked-at cards are in the library.
+fn in_library(v: &Value) -> Option<&Value> {
+    if kind(v) != Some("InZone") {
+        return Some(v);
+    }
+    (field(args(v), "zone").str() == Some("Library")).then(|| field(args(v), "objects"))
+}
+
 /// "Put every card that passes": the `Move` of the looked-at cards (all, or
 /// the ones a filter passes) with no choice (CR 701.20a, 608.2c): a mandatory
 /// take, never "any number", which would let the player leave some.
@@ -132,10 +141,8 @@ fn all_of<'a>(moved: i64, m: &'a Value, r0: i64) -> Result<Take<'a>, &'static st
     } else {
         (None, objs)
     };
-    let whole = if kind(whole) == Some("InZone") {
-        field(args(whole), "objects")
-    } else {
-        whole
+    let Some(whole) = in_library(whole) else {
+        return Err("take");
     };
     if !(kind(whole) == Some("Observed") && args(whole).int() == Some(r0))
         || !empty(m.get("qualifiers"))
@@ -192,6 +199,27 @@ fn take_dest(d: &Value) -> Option<(Take0, Option<(&Value, &Value)>)> {
     }
 }
 
+/// Whether a pick's `constraints` let it go to the take's place `dest`: none,
+/// or the one that it can move to that place (CR 608.2d). That constraint names
+/// the take's own place, so what the take read of `dest` since `since` is the
+/// constraint's, read (#3536).
+fn allows(constraints: &Value, dest: &Value, since: crate::fields::Mark) -> bool {
+    match constraints.arr().unwrap_or(&[]) {
+        [] => true,
+        [c] => c
+            .get("CanMoveTo")
+            .and_then(|c| c.get("destination"))
+            .is_some_and(|cd| {
+                let same = cd == dest;
+                if same {
+                    crate::fields::read_rewritten(since, cd, dest);
+                }
+                same
+            }),
+        _ => false,
+    }
+}
+
 /// A take read from `body`; `None` when it does not read the looked-at cards.
 fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static str>> {
     if let (Some(moved), "Move", m) = effect_op(body.first()?)?
@@ -228,10 +256,8 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
     } else {
         (None, objs)
     };
-    let whole = if kind(whole) == Some("InZone") {
-        field(args(whole), "objects")
-    } else {
-        whole
+    let Some(whole) = in_library(whole) else {
+        return Some(Err("take"));
     };
     let (Some(r1), true) = (r1, is_you(field(a, "player"))) else {
         return Some(Err("who"));
@@ -249,15 +275,11 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
         return Some(Err("take"));
     }
     let dest = field(m, "destination");
+    let since = crate::fields::mark();
     let Some((to, counters)) = take_dest(dest) else {
         return Some(Err("to"));
     };
-    let allowed = match field(a, "constraints").arr().unwrap_or(&[]) {
-        [] => true,
-        [c] => c.get("CanMoveTo").and_then(|c| c.get("destination")) == Some(dest),
-        _ => false,
-    };
-    if !allowed {
+    if !allows(field(a, "constraints"), dest, since) {
         return Some(Err("constraint"));
     }
     Some(Ok(Take {
@@ -276,7 +298,7 @@ fn take_of<'a>(body: &'a [Value], r0: i64) -> Option<Result<Take<'a>, &'static s
 /// `v` with every "the X the source was cast with" read as X: the chain is the
 /// source's own enters trigger, whose X the compiler keeps in `ctx.x` and lets
 /// no other body read (CR 107.3m).
-fn cast_x(v: &Value) -> Value {
+pub(crate) fn cast_x(v: &Value) -> Value {
     match v {
         Value::Obj(_) if kind(v) == Some("CastX") && kind(args(v)) == Some("Source") => {
             Value::Obj(vec![("kind".to_owned(), Value::Str("AnnouncedX".into()))])
@@ -297,13 +319,17 @@ fn counted(n: &Value) -> bool {
 /// top or the bottom in the looker's order (CR 401.4).
 fn put_back(head: &str, h: &Value, n: &Value, owner: &Value, a: &Value, r0: i64) -> Read {
     let whole = field(a, "objects");
-    let whole = if kind(whole) == Some("InZone") {
-        field(args(whole), "objects")
+    // The looked-at cards still in the library: the only ones the put-back
+    // orders (CR 401.4). A set of them in another zone is no put-back.
+    let (whole, in_library) = if kind(whole) == Some("InZone") {
+        let zone = field(args(whole), "zone").str() == Some("Library");
+        (field(args(whole), "objects"), zone)
     } else {
-        whole
+        (whole, true)
     };
     let end = field(a, "end").str();
-    let ok = is_you(field(a, "chooser"))
+    let ok = in_library
+        && is_you(field(a, "chooser"))
         && is_you(field(a, "library_owner"))
         && field(a, "order").str() == Some("Chosen")
         && kind(whole) == Some("Observed")
@@ -400,7 +426,9 @@ pub(crate) fn read(ins: &[Value], at: usize) -> Option<Read> {
     let (to, tapped) = take.to;
     let mut out = vec![
         ("n", cast_x(n)),
-        ("pick", take.pick.map_or(Value::Null, cast_x)),
+        // Read as X where `GxLookArrange` lowers it, so the census credits the pick.
+        ("pick", take.pick.cloned().unwrap_or(Value::Null)),
+        ("cast_x", Value::Bool(true)),
         ("take", take.count),
         ("reveal", Value::Bool(take.show || head == "Reveal")),
         ("to", s(to)),

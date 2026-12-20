@@ -117,13 +117,17 @@ fn measure_by(binding: &Value, cond: &Value, want: Cmp) -> Result<Measure, Refus
         return Err(shape("exists player comparison"));
     }
     let (left, right) = (field(a, "left"), field(ta, "value"));
-    if unbound(left, b) == *left {
+    let theirs = unbound(left, b);
+    if theirs == *left {
         return Err(shape("exists player binding unused"));
     }
-    let (yours, theirs) = (number(right)?, number(&unbound(left, b))?);
-    if yours != theirs {
+    let yours = number(right)?;
+    let since = crate::fields::mark();
+    if yours != number(&theirs)? {
         return Err(shape("exists player sides differ"));
     }
+    // #3536: the bound side lowered as its copy with the controller in place.
+    crate::fields::read_rewritten(since, left, &theirs);
     match yours {
         Num::Expr(e) if *e == Expr::Life(PlayerRef::You) => Ok(Measure::Life),
         Num::Count(s) => counted(&s).map(Measure::Count),
@@ -252,9 +256,13 @@ pub(crate) fn bound_player_count(
         return Err(shape("exists player binding unused"));
     }
     let op = comparison(field(args(t), "comparison"))?;
-    let Num::Count(set) = number(&unbound(left, b))? else {
+    let copy = unbound(left, b);
+    let since = crate::fields::mark();
+    let Num::Count(set) = number(&copy)? else {
         return Err(shape("exists player measure"));
     };
+    // The bound player read as "you": a member the count read in the copy is read.
+    crate::fields::read_rewritten(since, left, &copy);
     let ObjSet::Zone {
         zone,
         players,
@@ -442,6 +450,7 @@ fn has_full_party_test(v: &Value) -> bool {
 /// test inside an ability that holds it for the controller (CR 726.2, 702.179e,
 /// 700.8c, 700.11).
 fn exempt(a: &Value, k: &str) -> bool {
+    super::dungeon::exempt_completed(a, k) ||
     (matches!(k, "Condition::PlayerState" | "PlayerState::FullParty") && has_full_party_test(a))
         ||
     (matches!(k, "Condition::PlayerState" | "PlayerState::Monarch") && has_monarch_test(a))
@@ -483,6 +492,9 @@ pub fn player_state(c: &Value) -> Option<Result<Cond, Refusal>> {
                 Cmp::Ge,
                 Num::Fixed(1),
             ))
+        } else if super::dungeon::is_completed_you(a) {
+            // CR 309.7: at least one dungeon completed.
+            Ok(super::dungeon::completed_cond())
         } else if is_full_party_you(a) {
             // CR 700.8c: a full party is four.
             Ok(Cond::Compare(

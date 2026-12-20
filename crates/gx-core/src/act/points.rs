@@ -1,5 +1,6 @@
 //! `gx-core::act::points`: engine points on how a damage source's keywords are
-//! read at the moment damage is dealt (wither CR 702.80, infect CR 702.90).
+//! read at the moment damage is dealt (wither CR 702.80, infect CR 702.90,
+//! deathtouch CR 702.2, lifelink CR 702.15).
 //! Each is a wrong branch behind `gx_state::mutant::on`; a normal build never
 //! takes one. Always inlined, so a normal build folds each away.
 
@@ -10,8 +11,10 @@ use gx_view::chars::kw;
 /// The keyword bits a damage source is read with, given the zone it is in.
 /// `zone` is `None` when the source is gone and only its held information is
 /// left. Wrong readings (debug builds only): the held information of a
-/// departed wither or infect source is not read (CR 702.80b, 702.90d), and a
-/// wither or infect source in exile loses the keyword (CR 702.80c, 702.90e).
+/// departed wither or infect source is not read (CR 702.80b, 702.90d), a
+/// wither or infect source in exile loses the keyword (CR 702.80c, 702.90e),
+/// a departed source keeps no keyword (702.2e, 702.15c), and deathtouch or
+/// lifelink counts only from the battlefield (702.2d, 702.15d).
 #[inline(always)]
 pub(super) fn read_keywords<G: EmitStore + ?Sized>(
     g: &mut G,
@@ -38,14 +41,48 @@ pub(super) fn read_keywords<G: EmitStore + ?Sized>(
             bits &= !kw::INFECT;
         }
     }
+    // CR 702.2e, 702.15c: a departed source's held keywords not read.
+    if gx_state::mutant::on("lki-keywords-dropped") && zone.is_none() {
+        bits = 0;
+    }
+    // CR 702.2d, 702.15d: deathtouch or lifelink read only on the battlefield.
+    let off = || zone.is_some_and(|z| z != zone::battlefield(r.n));
+    if gx_state::mutant::on("deathtouch-needs-battlefield-source") && off() {
+        bits &= !kw::DEATHTOUCH;
+    }
+    if gx_state::mutant::on("lifelink-needs-battlefield-source") && off() {
+        bits &= !kw::LIFELINK;
+    }
     bits
+}
+
+/// The life a lifelink source gains for damage `n` to a creature whose
+/// toughness `t` reads (only on the wrong branch). Wrong (CR 702.15b): the
+/// gain is capped at that toughness.
+#[inline(always)]
+pub(super) fn lifelink_gain(n: u32, t: impl FnOnce() -> i16) -> u32 {
+    if gx_state::mutant::on("lifelink-gain-capped-by-toughness") {
+        n.min(t().max(0) as u32)
+    } else {
+        n
+    }
+}
+
+/// Whether damage marks the deathtouch flag. Wrong (CR 702.2b): any damage
+/// does, the source's keywords unread.
+#[inline(always)]
+pub(super) fn deathtouch_mark(bits: u64) -> bool {
+    bits & kw::DEATHTOUCH != 0 || gx_state::mutant::on("deathtouch-source-not-checked")
 }
 
 /// The count of -1/-1 counters damage `n` becomes. Wrong (CR 702.90a): an
 /// infect source puts a single counter, whatever the damage.
 #[inline(always)]
 pub(super) fn minus_counters(bits: u64, n: u32) -> u32 {
-    if bits & kw::INFECT != 0 && gx_state::mutant::on("infect-one-counter") {
+    // Wrong (CR 120.3d): a wither source puts a single counter too.
+    if (bits & kw::INFECT != 0 && gx_state::mutant::on("infect-one-counter"))
+        || (gx_state::mutant::on("wither-one-counter") && bits & kw::WITHER != 0)
+    {
         n.min(1)
     } else {
         n
@@ -62,4 +99,36 @@ pub(super) fn wither_mark(bits: u64, ev: &Event) -> Option<Event> {
             .with_b(ev.a)
             .with_c(ev.c())
     })
+}
+
+/// The keyword bits that make damage to a creature -1/-1 counters. Wrong
+/// (CR 120.4c): a wither or infect source's counters are dealt as marked
+/// damage.
+#[inline(always)]
+pub(super) fn minus_bits() -> u64 {
+    if gx_state::mutant::on("wither-as-damage") {
+        0
+    } else {
+        kw::INFECT | kw::WITHER
+    }
+}
+
+/// The move that goes with damage marked on a permanent of types `t`.
+/// Wrong (CR 120.5): the damage destroys a creature at once, not the
+/// state-based check that lethal damage waits for.
+#[inline(always)]
+pub(super) fn destroyed_at_once<G: EmitStore + ?Sized>(
+    g: &mut G,
+    t: u16,
+    ev: &Event,
+) -> Option<Event> {
+    if !gx_state::mutant::on("damage-destroys-at-once") || t & gx_view::sba_cand::ty::CREATURE == 0
+    {
+        return None;
+    }
+    let r = g.regions();
+    let si = gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(ev.b))?;
+    let owner = r.slots.get(usize::from(si))?.owner();
+    let dest = zone::pack_dest(zone::graveyard(usize::from(owner)), zone::Pos::Top);
+    Some(Event::zone_move(ev.batch, ev.b, dest, zone::Cause::Destroy))
 }

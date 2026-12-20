@@ -7,7 +7,9 @@
 //! damage, from any source, dealt to that player: grouping `SourceRecipient`,
 //! kind and source `Any`, measure `TotalAmount`, window `ThisTurn`. Any other
 //! measure, window, grouping, kind, source, binding or number refuses by
-//! shape.
+//! shape. "An opponent was dealt damage this turn", a count of those events
+//! of at least one, is that total of at least 1: damage is never dealt in 0
+//! (CR 120.8).
 //!
 //! The points of life the controller gained or lost this turn (CR 119.3)
 //! lower to the controller's `LifeGained` / `LifeLost` tally, and "if you
@@ -133,6 +135,13 @@ pub fn opponent_history(binding: &Value, cond: &Value) -> Result<Cond, Refusal> 
         {
             return opponent_sacrifices(h, p, t, b);
         }
+        // CR 120.1, 120.8: "an opponent was dealt damage this turn"; damage is
+        // never dealt in 0, so one occurrence is a total of at least 1.
+        if at(h, "event").get("Damage").is_some() {
+            is(h, "window", "ThisTurn", "history window")?;
+            damage(at(h, "event"), b)?;
+            return at_least_once(History::DamageTaken, t);
+        }
         return lost_life(h, t, b);
     }
     is(h, "measure", "TotalAmount", "history measure")?;
@@ -210,17 +219,18 @@ fn lost_life(h: &Value, t: &Value, b: i64) -> Result<Cond, Refusal> {
     if !bound {
         return Err(shape("history recipient"));
     }
+    at_least_once(History::LifeLost, t)
+}
+
+/// "At least one occurrence" of an event whose tally `hist` counts points (a
+/// loss of life, damage dealt), never 0 for one event: the tally at least 1.
+/// Any other count of occurrences refuses by shape.
+fn at_least_once(hist: History, t: &Value) -> Result<Cond, Refusal> {
     let op = comparison(at(args(t), "comparison"))?;
     match (op, number(at(args(t), "value"))?) {
-        (gx_ir::value::Cmp::Ge, n @ Num::Fixed(1)) => {
-            Ok(Cond::OpponentHistory(History::LifeLost, op, n))
-        }
-        // No loss is of 0 life: more than none is at least one.
-        (gx_ir::value::Cmp::Gt, Num::Fixed(0)) => Ok(Cond::OpponentHistory(
-            History::LifeLost,
-            gx_ir::value::Cmp::Ge,
-            Num::Fixed(1),
-        )),
+        (gx_ir::value::Cmp::Ge, Num::Fixed(1)) | (gx_ir::value::Cmp::Gt, Num::Fixed(0)) => Ok(
+            Cond::OpponentHistory(hist, gx_ir::value::Cmp::Ge, Num::Fixed(1)),
+        ),
         _ => Err(shape("history count")),
     }
 }

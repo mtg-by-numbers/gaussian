@@ -11,6 +11,7 @@ if str(HERE) not in sys.path:
 
 import export  # noqa: E402
 import fuzzdeck  # noqa: E402
+import seed  # noqa: E402
 import summary  # noqa: E402
 
 
@@ -24,13 +25,15 @@ def deck_ids(path):
 
 
 def start_lines(corpus, seeds_by_pair, size):
-    """A synthetic ordered start file: hand = the first 7 deck indices, library the rest."""
+    """A synthetic ordered start file: hand = the first 7 deck indices, library the rest; each line carries the
+    game seed `xengine` deals number n from, game_seed(NUMBERED, n) (#6238)."""
     rows, g = [], 0
-    for pair, seeds in seeds_by_pair:
+    for pair, numbers in seeds_by_pair:
         names = sorted(p.name for p in (corpus / "decks" / pair).glob("*.txt"))
-        for seed in seeds:
+        for n in numbers:
             seats = [{"deck": names[(s + g) % 2], "commanders": [], "hand": list(range(7)), "library": list(range(7, size))} for s in range(2)]
-            rows.append({"schema": 1, "game": g, "seed": seed, "first": g % 2, "life": 20, "seats": seats})
+            rows.append({"schema": 1, "game": g, "seed": seed.game_seed(seed.NUMBERED, n), "first": g % 2, "life": 20,
+                         "seats": seats})
             g += 1
     return rows
 
@@ -84,6 +87,9 @@ class TestPartnerBExport(unittest.TestCase):
         bad = json.loads(json.dumps(self.rows))
         bad[0]["seed"] = 99
         cases = {"seed": bad}
+        raw = json.loads(json.dumps(self.rows))
+        raw[0]["seed"] = 1
+        cases["raw number"] = raw
         shuffled = json.loads(json.dumps(self.rows))
         shuffled[1]["seats"][0]["hand"] = [1, 0, 2, 3, 4, 5, 6]
         cases["not ordered"] = shuffled

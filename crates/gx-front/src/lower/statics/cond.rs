@@ -163,9 +163,12 @@ fn commander_you_own(f: &Value) -> bool {
         && xs.iter().any(owned_by_controller)
 }
 
-/// Whether `x` is `OwnedBy` the ability's controller.
+/// Whether `x` is `OwnedBy` the ability's controller: the one player, not a
+/// set the controller names (their opponents own other commanders, CR 903.3).
 fn owned_by_controller(x: &Value) -> bool {
-    kind(x) == Some("OwnedBy") && kind(args(args(x))) == Some("AbilityController")
+    kind(x) == Some("OwnedBy")
+        && kind(args(x)) == Some("One")
+        && kind(args(args(x))) == Some("AbilityController")
 }
 
 /// The one card type a `Controls` count names: a bare `CardType`, or an

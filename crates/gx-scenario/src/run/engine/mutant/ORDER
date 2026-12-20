@@ -44,9 +44,9 @@ cr_8_903::Cr8903 + SCOPED
 cr_608_copy_token::Cr608CopyToken + SCOPED
 cr_608_target_lki::Cr608TargetLki + SCOPED
 cr_609_impossible::Cr609Impossible
-cr_613_stamp_attach::Cr613StampAttach
-cr_613_stamp_face::Cr613StampFace
-cr_613_stamp_transform::Cr613StampTransform
+cr_613_stamp_attach::Cr613StampAttach + HOMES + SCOPED + POINTS
+cr_613_stamp_face::Cr613StampFace + HOMES + SCOPED + POINTS
+cr_613_stamp_transform::Cr613StampTransform + HOMES + SCOPED + POINTS
 cr_701_scry::Cr701Scry
 cr_701_surveil::Cr701Surveil
 cr_701_search::Cr701Search
@@ -61,11 +61,11 @@ cr2_choose::Cr2Choose
 cr2_objects::Cr2Objects + HOMES + SCOPED
 cr2_delayed::Cr2Delayed + SCOPED
 cr2_layers::Cr2Layers + SCOPED
-cr2_costs::Cr2Costs + HOMES + SCOPED
+cr2_costs::Cr2Costs + HOMES + SCOPED + POINTS
 cr2_queries::Cr2Queries
 cr2_tokens::Cr2Tokens + HOMES + SCOPED
 cr2_keywords::Cr2Keywords + SCOPED
-cr2_layouts::Cr2Layouts + SCOPED
+cr2_layouts::Cr2Layouts + SCOPED + POINTS
 cr2_damage::Cr2Damage + SCOPED
 sagas::Sagas + SCOPED
 m1_l17::M1L17 + HOMES + SCOPED + PLAN + POINTS

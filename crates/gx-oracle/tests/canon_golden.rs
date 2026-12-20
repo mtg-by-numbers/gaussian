@@ -21,9 +21,9 @@ use gx_oracle::canon::{
     unpack,
 };
 use gx_oracle::trace::{
-    DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, ProjectionBytesRec,
-    Record, SyncRec, TRACE_VERSION, TraceError, ViewMode, is_digest_line, parse_hex_bytes_into,
-    parse_hex64, parse_line, parse_options_into,
+    DecisionRec, EndRec, ExceptionClass, ExceptionRec, Header, OptionsRec, PoolRec,
+    ProjectionBytesRec, Record, SyncRec, TRACE_VERSION, TraceError, ViewMode, ZonesRec,
+    is_digest_line, parse_hex_bytes_into, parse_hex64, parse_line, parse_options_into,
 };
 
 const POLICY_GOLDEN: &str = include_str!("../../../tools/xengine/parity/golden/policy.tsv");
@@ -414,6 +414,26 @@ fn trace_format_and_parse_roundtrip() {
         panic!("expected ProjectionRaw");
     }
 
+    buf.clear();
+    let pool = PoolRec {
+        game: 3,
+        k: 12,
+        pools: "000000\t010000,r000100",
+    };
+    pool.write(&mut buf).unwrap();
+    assert!(!is_digest_line(&buf));
+    assert_eq!(parse_line(&buf), Ok(Record::Pool(pool)));
+
+    buf.clear();
+    let zones = ZonesRec {
+        game: 3,
+        k: 12,
+        zones: "1,2,5;a,4001\t;",
+    };
+    zones.write(&mut buf).unwrap();
+    assert!(!is_digest_line(&buf));
+    assert_eq!(parse_line(&buf), Ok(Record::Zones(zones)));
+
     assert_eq!(parse_line(""), Err(TraceError::EmptyLine));
     assert_eq!(parse_line("Z\t0"), Err(TraceError::UnknownTag));
     assert_eq!(parse_hex64("000000000000000G"), Err(TraceError::InvalidHex));
@@ -486,6 +506,8 @@ fn hot_paths_do_not_allocate() {
     let _ = rolling(ROLLING_INIT, trace_line.as_bytes());
     let _ = StartGame::parse(start_line).unwrap();
     let _ = parse_line(trace_line).unwrap();
+    let _ = parse_line("Y\t0\t1\t000000\t010000,r000100").unwrap();
+    let _ = parse_line("L\t0\t1\t1,2;a,b\t;").unwrap();
     let _ = parse_options_into("0000000000000000,0100000000000000", &mut opt_buf).unwrap();
     let _ = parse_hex_bytes_into("0123abcd", &mut hex_buf).unwrap();
 }

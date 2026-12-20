@@ -33,10 +33,10 @@
 //!
 //! Design: [08-triggers.md](../../../../../docs/hld/08-triggers.md).
 
-use super::m1_thisway::{body_map_with, with};
+use super::m1_thisway::{body_map_with, lowered_copy, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::{ability as lower_ability, instructions};
+use crate::lower::ability::instructions;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::{Ability, DelayedTrigger};
 use gx_ir::effect::Effect;
@@ -77,9 +77,9 @@ fn denied() -> Refusal {
 /// An ability holding the pair, lowered from a copy with the pair rewritten.
 fn ability(a: &Value) -> Answer<Ability> {
     match body_map_with(a, &rewrite) {
-        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
         Ok(None) => match modal_created(a) {
-            Ok(Some(copy)) => Some(lower_ability(&copy)),
+            Ok(Some(copy)) => Some(lowered_copy(a, &copy)),
             Ok(None) => None,
             Err(e) => Some(Err(e)),
         },
@@ -170,6 +170,17 @@ fn has_outer_ref(v: &Value) -> bool {
     }
 }
 
+/// `f` of `c`, a rewrite of the delayed trigger `d`, lowered in its place; once
+/// it lowers, each member of `d` whose rewrite it read is read (#3536).
+fn credited<T>(d: &Value, c: Value, f: impl FnOnce(&Value) -> Result<T, Refusal>) -> Result<T, Refusal> {
+    let since = crate::fields::mark();
+    let out = f(&c);
+    if out.is_ok() {
+        crate::fields::read_rewritten(since, d, &c);
+    }
+    out
+}
+
 /// Generic lowering for `DelayedStart::Immediately` (CR 603.7a, 603.7b, 603.7c).
 fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
     let Some(next) = immediate_next(d) else {
@@ -195,7 +206,7 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
         }
         let mut made = None;
         if let (Some(b), Some(r)) = (swap_outer(body, &mut made, &made_ref), made) {
-            return lower_immediate(&with(d, "body", b), Some(ObjSet::One(r)));
+            return credited(d, with(d, "body", b), |c| lower_immediate(c, Some(ObjSet::One(r))));
         }
         // CR 603.7c, 608.2h: "it" of the creating trigger's event, held as it is now.
         let mut subject = None;
@@ -208,7 +219,8 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
                 .then_some(ObjRef::EventSubject)
         }) && subject.is_some()
         {
-            return lower_immediate(&with(d, "body", b), Some(ObjSet::One(ObjRef::EventSubject)));
+            let hold = Some(ObjSet::One(ObjRef::EventSubject));
+            return credited(d, with(d, "body", b), |c| lower_immediate(c, hold));
         }
         let mut target = None;
         let body2 = swap_outer(body, &mut target, &|v| {
@@ -217,10 +229,11 @@ fn lower_immediate(d: &Value, hold: Option<ObjSet>) -> Result<Effect, Refusal> {
         })
         .ok_or_else(denied)?;
         let i = target.ok_or_else(denied)?;
-        return lower_immediate(&with(d, "body", body2), Some(ObjSet::One(ObjRef::Target(i))));
+        let hold = Some(ObjSet::One(ObjRef::Target(i)));
+        return credited(d, with(d, "body", body2), |c| lower_immediate(c, hold));
     }
     let d_clean = with(d, "event", ev.clone());
-    match crate::lower::ability::triggered(&d_clean, &ev)? {
+    match credited(d, d_clean, |c| crate::lower::ability::triggered(c, &ev))? {
         Ability::Triggered { event, body } => Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
             event,
             body,
@@ -310,9 +323,8 @@ fn lower_next_upkeep(d: &Value) -> Result<Effect, Refusal> {
     let Some((body, kept)) = keep_player(d.get("body").unwrap_or(&Value::Null)) else {
         return Err(shape("delayed trigger reads the creating targets"));
     };
-    let d = with(d, "body", body);
     let ev = d.get("event").unwrap_or(&Value::Null);
-    match crate::lower::ability::triggered(&d, ev)? {
+    match credited(d, with(d, "body", body), |c| crate::lower::ability::triggered(c, ev))? {
         Ability::Triggered { event, body } => Ok(Effect::DelayedTrigger(Box::new(DelayedTrigger {
             event,
             body,
@@ -337,7 +349,9 @@ fn lower_held(a: &Value) -> Result<Effect, Refusal> {
         Some("moved") => ObjSet::Moved(i),
         _ => ObjSet::Created(i),
     };
-    lower_immediate(a.get("delayed").ok_or_else(denied)?, Some(hold))
+    // The trigger's own members, without the two [`wrap_held`] put beside them.
+    let held = a.obj().unwrap_or(&[]).iter().filter(|(k, _)| k != "effect" && k != "hold");
+    credited(a, Value::Obj(held.cloned().collect()), |d| lower_immediate(d, Some(hold)))
 }
 
 /// Replaces every node matched by `take` (all yielding one equal id `T`) with
@@ -407,16 +421,13 @@ pub(super) fn can_hold(d: &Value) -> bool {
         && !has_outer_ref(d.get("event").unwrap_or(&Value::Null))
 }
 
+/// `inst` with its delayed trigger `d` as an [`OP_HELD`] of body `body2`: the
+/// trigger's members stay where the release has them, beside the held set's
+/// effect index `n` and `hold`, so what lowering the copy read lines up with
+/// the release (#3536).
 pub(super) fn wrap_held(inst: &Value, d: &Value, body2: Value, n: i64, hold: &str) -> Value {
-    let at = |k: &str, v: Value| (k.to_owned(), v);
-    let op = Value::Obj(vec![
-        at("kind", Value::Str(OP_HELD.into())),
-        at("args", Value::Obj(vec![
-            at("effect", Value::Int(n)),
-            at("hold", Value::Str(hold.into())),
-            at("delayed", with(d, "body", body2)),
-        ])),
-    ]);
+    let held = with(&with(&with(d, "body", body2), "effect", Value::Int(n)), "hold", Value::Str(hold.into()));
+    let op = Value::Obj(vec![("kind".to_owned(), Value::Str(OP_HELD.into())), ("args".to_owned(), held)]);
     with(inst, "args", with(args(inst), "operation", op))
 }
 

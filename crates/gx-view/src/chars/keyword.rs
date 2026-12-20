@@ -133,9 +133,24 @@ pub const HEXPROOF_COLOUR_COUNTS: u8 =
 /// byte while it has the keyword.
 pub fn protection(e: &ChEntry) -> u8 {
     if has(e, kw::PROTECTION) {
-        e.protection
+        protection_points(e.protection)
     } else {
         0
+    }
+}
+
+/// Engine points (CR 702.16g, 702.16i): wrong, a protection from two colours
+/// keeps only the first, or a protection from each colour keeps only the
+/// last. Debug builds only.
+#[inline(always)]
+fn protection_points(p: u8) -> u8 {
+    let colours = p & 0x1f;
+    if colours != 0 && gx_state::mutant::on("protection-first-colour-only") {
+        p & !0x1f | colours.isolate_lowest_one()
+    } else if colours != 0 && gx_state::mutant::on("protection-last-colour-only") {
+        p & !0x1f | 1 << (7 - colours.leading_zeros())
+    } else {
+        p
     }
 }
 

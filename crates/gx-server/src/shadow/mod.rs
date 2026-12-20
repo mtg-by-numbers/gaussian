@@ -2,19 +2,27 @@
 //! hidden-zone redeal, bidirectional candidate mapper and shadow policy.
 //! Design: [28-rl-interface-spec.md](../../../../docs/hld/28-rl-interface-spec.md).
 
+pub mod belief;
 pub mod choice_eval;
 mod choice_other;
+mod mana_bridge;
 pub mod map;
 pub mod multidet;
 pub mod prog;
+pub mod redeal;
 pub mod search;
 pub mod stage;
 
+pub use belief::{BeliefState, parse_deck_catalog_json};
 pub use prog::{
     CombatPlan, DynProg, ShadowCatalog, ShadowConfig, ShadowProgram, ShadowSession, ShadowStats,
-    build_facts, splitmix64,
+    build_facts, build_facts_with_cardlib, splitmix64,
 };
-pub use search::{BudgetStop, LeafMode, Prior, SearchConfig, SearchDecider, SearchStats};
+pub use redeal::BeliefStageStats;
+pub use search::{
+    BudgetStop, CandOrder, LeafMode, Prior, SearchConfig, SearchDecider, SearchStats,
+    parse_cand_order,
+};
 pub use stage::StagedState;
 
 use std::collections::BTreeMap;
@@ -54,6 +62,9 @@ pub trait Decider {
         None
     }
     fn decide_choice(&mut self, _sess: &ShadowSession, _req: &Choose, _seed: u64) -> Option<u64> {
+        None
+    }
+    fn decide_mulligan(&mut self, _sess: &ShadowSession, _req: &Choose, _seed: u64) -> Option<u64> {
         None
     }
     fn extra_stats_json(&self) -> Option<String> {
@@ -131,11 +142,22 @@ impl ShadowPolicy<HbotDecider> {
 }
 impl ShadowPolicy<SearchDecider> {
     pub fn new_search(
-        cfg: ShadowConfig,
+        mut cfg: ShadowConfig,
         cat: ShadowCatalog,
-        sc: SearchConfig,
+        mut sc: SearchConfig,
     ) -> Result<Self, String> {
-        Ok(Self::new(cfg, cat, SearchDecider::new(sc)?))
+        if cfg.cardlib.is_none() {
+            cfg.cardlib = sc.cardlib.clone();
+        } else if sc.cardlib.is_none() {
+            sc.cardlib = cfg.cardlib.clone();
+        }
+        let dec = SearchDecider::new(sc)?;
+        if dec.reads_keys() && matches!(cat, ShadowCatalog::Custom { .. }) {
+            return Err(
+                "keyed (rows/4) net requires a real Oracle catalog for stable card keys".to_owned(),
+            );
+        }
+        Ok(Self::new(cfg, cat, dec))
     }
 }
 impl<D: Decider> ShadowPolicy<D> {
@@ -196,6 +218,37 @@ impl<D: Decider> ShadowPolicy<D> {
             assignments,
         }
     }
+    fn observe_existing(&mut self, req: &Choose) {
+        if let Some(sess) = self.session.as_mut() {
+            sess.observe(req);
+            self.stats.belief_history_events += sess.belief.take_new_history_events();
+        }
+    }
+    fn observe_and_seed(&mut self, req: &Choose) -> u64 {
+        let sess = self.session.get_or_insert_with(|| {
+            let gs = GameStart {
+                seat: req.decision.acting_seat.clone(),
+                ..Default::default()
+            };
+            self.catalog.build_session_with_config(&gs, &self.cfg)
+        });
+        sess.observe(req);
+        self.stats.belief_history_events += sess.belief.take_new_history_events();
+        let dec_seed =
+            splitmix64(sess.base_seed ^ sess.decision_idx.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        sess.decision_idx += 1;
+        dec_seed
+    }
+    fn choose_mulligan(&mut self, req: &Choose, cs: &[Candidate]) -> u64 {
+        self.stats.mapped_ok += 1;
+        let dec_seed = self.observe_and_seed(req);
+        if let Some(sess) = self.session.as_ref()
+            && let Some(cid) = self.decider.decide_mulligan(sess, req, dec_seed)
+        {
+            return cid;
+        }
+        mulligan_pick(req, cs)
+    }
     fn choose_combat(&mut self, req: &Choose, kind: &str, dec_seed: u64) -> u64 {
         let is_block = kind == "declare_block";
         let gid = req.decision.group.as_ref().map_or(u64::MAX, |g| g.group_id);
@@ -237,12 +290,20 @@ impl<D: Decider> ShadowPolicy<D> {
             None => self.fallback(req, &format!("unmapped:{kind}")),
         }
     }
+    fn choose_priority(&mut self, req: &Choose, cid: u64) -> u64 {
+        if self.cfg.manual_mana_bridge
+            && let Some(mana_cid) = mana_bridge::override_priority(req, cid)
+        {
+            return mana_cid;
+        }
+        cid
+    }
 }
 
 impl<D: Decider> Policy for ShadowPolicy<D> {
     fn game_start(&mut self, start: &GameStart) {
         self.fallback.game_start(start);
-        let sess = self.catalog.build_session(start, self.cfg.seed);
+        let sess = self.catalog.build_session_with_config(start, &self.cfg);
         self.stats = ShadowStats {
             stubbed_cards: sess.stubbed_cards,
             ..Default::default()
@@ -255,6 +316,7 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
         let cs = &req.decision.candidates;
         let Some(first) = cs.first() else { return 0 };
         if cs.len() == 1 {
+            self.observe_existing(req);
             self.stats.mapped_ok += 1;
             return first.candidate_id;
         }
@@ -264,27 +326,21 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             .find(|&k| !matches!(k, "finish_target_selection" | "finish_selection"))
             .unwrap_or(first.semantic.kind.as_str());
         if kind == "mulligan" {
-            self.stats.mapped_ok += 1;
-            return mulligan_pick(req, cs);
+            return self.choose_mulligan(req, cs);
         }
         if kind == "choose_starting_player" || kind == "order_pick" {
+            self.observe_existing(req);
             self.stats.mapped_ok += 1;
             return self.fallback.choose(req);
         }
-        let sess = self.session.get_or_insert_with(|| {
-            let gs = GameStart {
-                seat: req.decision.acting_seat.clone(),
-                ..Default::default()
-            };
-            self.catalog.build_session(&gs, self.cfg.seed)
-        });
-        let dec_seed =
-            splitmix64(sess.base_seed ^ sess.decision_idx.wrapping_mul(0x9e37_79b9_7f4a_7c15));
-        sess.decision_idx += 1;
-        if req.decision.context.kind == "choice"
-            && kind != "declare_attack"
-            && kind != "declare_block"
-        {
+        let dec_seed = self.observe_and_seed(req);
+        if kind == "declare_attack" || kind == "declare_block" {
+            return self.choose_combat(req, kind, dec_seed);
+        }
+        let Some(sess) = self.session.as_ref() else {
+            return self.fallback(req, "no_session");
+        };
+        if req.decision.context.kind == "choice" {
             if let Some(cid) = self.decider.decide_choice(sess, req, dec_seed) {
                 self.stats.mapped_ok += 1;
                 self.stats.choice_eval_ok += 1;
@@ -292,11 +348,8 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             }
             return self.fallback(req, &format!("choice:{kind}"));
         }
-        if kind == "declare_attack" || kind == "declare_block" {
-            return self.choose_combat(req, kind, dec_seed);
-        }
         if self.decider.determinizations() > 1 {
-            return match self
+            let cid = match self
                 .decider
                 .decide_multi((sess, req, dec_seed), &mut self.stats)
             {
@@ -307,6 +360,7 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
                 Ok(None) => self.fallback(req, &format!("unmapped_pick:{kind}")),
                 Err(e) => self.fallback(req, &e),
             };
+            return self.choose_priority(req, cid);
         }
         let mut staged = match stage::stage_observation(sess, req, dec_seed) {
             Ok(s) => s,
@@ -318,13 +372,15 @@ impl<D: Decider> Policy for ShadowPolicy<D> {
             return self.fallback(req, &format!("unmapped:{kind}"));
         }
         self.decider.reset(staged.seed, staged.seat);
-        if let Some(idx) = self.decider.decide_mapped(&mut staged, req, &cmap)
+        let cid = if let Some(idx) = self.decider.decide_mapped(&mut staged, req, &cmap)
             && let Some(cid) = cmap.to_wire(idx)
         {
             self.stats.mapped_ok += 1;
-            return cid;
-        }
-        self.fallback(req, &format!("unmapped_pick:{kind}"))
+            cid
+        } else {
+            self.fallback(req, &format!("unmapped_pick:{kind}"))
+        };
+        self.choose_priority(req, cid)
     }
     fn stats_json(&self) -> Option<String> {
         let extra = self.decider.extra_stats_json();
@@ -362,6 +418,14 @@ pub(crate) fn record_combat_code(
 }
 
 pub(crate) fn record_stage(stats: &mut ShadowStats, staged: &StagedState) {
+    let b = staged.belief_stats;
+    if b.active {
+        stats.belief_decisions += 1;
+        stats.belief_known_hand_cards += u64::from(b.known_hand_cards);
+        stats.belief_known_top_cards += u64::from(b.known_top_cards);
+        stats.belief_known_bottom_cards += u64::from(b.known_bottom_cards);
+        stats.belief_deck_inferred += u64::from(b.deck_inferred);
+    }
     if staged.lossy_reasons.is_empty() {
         stats.staged_ok += 1;
         return;

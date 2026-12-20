@@ -67,6 +67,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.5"],
         &["attach-to-an-illegal-object-does-nothing"],
     ),
+    (
+        M::EffectAttachIgnoresEnchant,
+        &["702.5a"],
+        &["a-real-aura-can-enchant-only-what-its-enchant-ability-names"],
+    ),
 ];
 
 /// The module each engine point breaks.

@@ -16,7 +16,8 @@
 //!   order): any amount from 0 to what is left; the last blocker the rest.
 //! - **Trample with a recipient** (702.19b): any amount from 0 to what is
 //!   left for each blocker but the last. Once a blocker has less than lethal
-//!   (toughness less damage marked; 1 from a deathtouch source, 702.2c),
+//!   (toughness less damage marked and what other attackers assign it this
+//!   step, 510.1c, see `same_step`; 1 from a deathtouch source, 702.2c),
 //!   nothing may go past the blockers, so the last takes the rest. While
 //!   every earlier blocker has lethal, the last takes its lethal (or what
 //!   is left, if less) up to what is left, and the rest goes to the player,
@@ -35,13 +36,15 @@
 //!
 //! Chosen amounts wait in the `CombatDamage` frame (`blocker` handles CR 510.1d, 702.22j-k).
 mod blocker;
+mod same_step;
 mod step_divisions;
 pub(super) use blocker::blocker;
+use same_step::in_ask_order;
 
 use core::mem::offset_of;
 pub use step_divisions::{open_divisions, open_step_divisions};
 
-use gx_state::event::emit::{combat_flag, combat_role, protector_of};
+use gx_state::event::emit::{combat_flag, protector_of};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -138,6 +141,15 @@ fn trample_over_pw<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
 ) -> bool {
     use gx_view::chars::{self, ch_flag};
     use gx_view::derive::Buffer;
+    // Engine points (CR 702.19e, 702.19f): wrong, trample over planeswalkers
+    // read as plain trample, or plain trample read as trample over
+    // planeswalkers.
+    if gx_state::mutant::on("trample-over-pw-is-plain") {
+        return false;
+    }
+    if gx_state::mutant::on("plain-trample-overflows") {
+        return true;
+    }
     let prog = cx.env.derive.prog;
     let si = usize::from(u.obj.slot);
     let Some(s) = cx.g.regions().slots.get(si).copied() else {
@@ -390,6 +402,7 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         };
         seen += 1;
         let rest = (b.toughness.max(0) as u32).saturating_sub(u32::from(b.damage));
+        let rest = rest.saturating_sub(same_step::same_step(cx, at, step, i, p));
         let lethal = if deathtouch { rest.min(1) } else { rest };
         let (lo, hi, default) = bounds(left, lethal, seen == m, over.is_some() && !short);
         let n = match chosen(cx, at, p) {
@@ -425,7 +438,9 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
                 Ok(_) => {}
                 Err(a) => return Ok(Walk::Ask(a)),
             }
-        } else if put {
+        } else if put && !gx_state::mutant::on("trample-excess-lost") {
+            // Engine point (CR 702.19): wrong, the excess assigned to the
+            // player or planeswalker is never dealt.
             stage(cx, k, exec::damage(c.obj, to, left, true))?;
             k += 1;
         }
@@ -433,24 +448,22 @@ pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     Ok(Walk::Done(k))
 }
 
-/// The first open amount of the damage frame at `at`, attackers in row
-/// order (CR 510.1).
+/// The first open amount of the damage frame at `at`, attackers in
+/// [`in_ask_order`] (CR 510.1).
 fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     at: u16,
 ) -> Result<Option<Ask>, StepError> {
     let step = damage::step_of(cx, at);
     super::pull(cx)?;
-    for i in 0..super::n_rows(cx.g) {
-        let Some(c) = super::row(cx.g, i) else {
-            continue;
-        };
-        if !super::is(cx.g, &c, combat_role::ATTACKER) {
-            continue;
-        }
-        if let Walk::Ask(a) = attacker(cx, at, (i, &c), 0, step, false)? {
-            return Ok(Some(a));
-        }
+    let first = in_ask_order(cx, |cx, i, c| {
+        Ok(match attacker(cx, at, (i, c), 0, step, false)? {
+            Walk::Ask(a) => Some(a),
+            Walk::Done(_) => None,
+        })
+    })?;
+    if first.is_some() {
+        return Ok(first);
     }
     blocker::pending(cx, at, step)
 }
@@ -532,7 +545,8 @@ pub struct Division {
     pub n: usize,
     /// Each live blocker's object, in block-pair order.
     pub blockers: [u32; DIVISION_MAX],
-    /// Each live blocker's lethal: toughness less damage marked, 1 from a
+    /// Each live blocker's lethal: toughness less damage marked and the
+    /// damage other attackers assign it this step (CR 510.1c), 1 from a
     /// deathtouch source (CR 702.2c).
     pub lethal: [u32; DIVISION_MAX],
     /// The amount already chosen per blocker (`None` while unchosen or settled
@@ -604,6 +618,7 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         Some(to) => Over::Recipient(to),
     };
     let deathtouch = u.any(kw::DEATHTOUCH);
+    let step = damage::step_of(cx, dest);
     let mut dv = Division {
         attacker: c.obj,
         total: damage::dealt(cx, &u),
@@ -624,6 +639,7 @@ fn division_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let k = dv.n;
         let rest = (b.toughness.max(0) as u32).saturating_sub(u32::from(b.damage));
+        let rest = rest.saturating_sub(same_step::same_step(cx, dest, step, i, p));
         let pick = chosen(cx, dest, p);
         // Past `DIVISION_MAX` live blockers there is no slot: no division.
         *dv.blockers.get_mut(k)? = obj;

@@ -73,7 +73,7 @@ impl ChanceLog {
                     l.extend_from_slice(order);
                 }
                 Row::Lib(op) => apply_op(&mut libs, *op),
-                Row::Chance(_) | Row::Placed(_) | Row::Looked(_) => {}
+                Row::Chance(_) | Row::Placed(_) | Row::Looked(_) | Row::One => {}
             }
         }
         for d in &mut out {

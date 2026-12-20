@@ -18,6 +18,12 @@ group! {
     /// `mana-amount-potential-blind` in
     /// `gx-core::control::activate::potential::branch::cond`.
     ManaAmountPotentialBlind,
+    /// The mana potential reads a source's counters before the counter its
+    /// own ability puts first: "put a counter on this, then add one for each"
+    /// counts one short, so a spell it pays is not offered (wrong, CR 106.4,
+    /// 605.3b, 608.2c). Engine point `mana-amount-own-counter-ignored` in
+    /// `gx-core::control::activate::potential::branch::cond`.
+    OwnCounterSkippedByPotential,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -27,6 +33,10 @@ pub const POINTS: &[(M, &str)] = &[
         "mana-amount-counters-fixed-at-one",
     ),
     (M::ManaAmountPotentialBlind, "mana-amount-potential-blind"),
+    (
+        M::OwnCounterSkippedByPotential,
+        "mana-amount-own-counter-ignored",
+    ),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -48,6 +58,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-sources-power-sets-the-mana-it-adds",
         ],
     ),
+    (
+        M::OwnCounterSkippedByPotential,
+        &["605.3b"],
+        &["a-source-that-adds-a-counter-first-reads-the-new-count"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -58,6 +73,10 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::ManaAmountPotentialBlind,
+        "gx-core::control::activate::potential::branch::cond",
+    ),
+    (
+        M::OwnCounterSkippedByPotential,
         "gx-core::control::activate::potential::branch::cond",
     ),
 ];

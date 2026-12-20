@@ -21,7 +21,7 @@ pub(super) const STATIC_ROUTINES: u16 = 0x5000;
 pub(super) fn face_subtypes(d: &StaticWords, types: u16, ids: &mut Ids, m: Mutation) -> Subtypes {
     let mut out: Subtypes = [0; gx_prog::filter::SUBTYPE_CELLS];
     let kindred = m == Mutation::KindredSubtypesDropped && types & (1 << 7) != 0;
-    if m == Mutation::FaceSubtypesDropped || m == Mutation::SpellTypesDropped || kindred {
+    if m == Mutation::SpellTypesDropped || kindred {
         return out;
     }
     for (cell, s) in out.iter_mut().zip(&d.subtypes) {
@@ -82,11 +82,6 @@ fn granted_protection(
 /// The packed count argument of a `pump-per` static, with its optional subtype
 /// and active mutation applied (CR 613.4c, 107.1a).
 fn pump_per_arg(arg: u64, sub: &str, ids: &mut Ids, m: Mutation) -> u64 {
-    let arg = crate::run::engine::mutant::cr_2xx_3xx_a::count(
-        arg,
-        gx_view::ce::part::COUNT_TYPES_NOT_SHIFT,
-        m,
-    );
     let base = match m {
         // CR 611.3a, 109.2: the set's "other" and "other than the host" are dropped.
         Mutation::CountOtherIgnored => {
@@ -135,26 +130,11 @@ fn part_shape(
             0,
             0,
         ),
-        SubOp::Set => (
-            layer::L4,
-            if m == Mutation::TypeSetAdds {
-                Op::AddSubtypes
-            } else {
-                Op::SetSubtypes
-            },
-            u64::from(ids.id(&s.name)),
-            0,
-            0,
-        ),
+        SubOp::Set => (layer::L4, Op::SetSubtypes, u64::from(ids.id(&s.name)), 0, 0),
         SubOp::SetPt(p, t) => (layer::L7B, Op::SetPt, 0, p, t),
         // CR 607.2a, 613.4b, 613.1d: the walk reads the last linked card.
         SubOp::SetPtLinked(n) => (
-            // `SetPtLate` applies the base size after the pumps (CR 613.4b).
-            if m == Mutation::Cr2Layers(CR2_LAYERS::SetPtLate) {
-                layer::L7D
-            } else {
-                layer::L7B
-            },
+            layer::L7B,
             Op::SetPt,
             part::linked::arg(part::linked::SET_PT, n),
             0,
@@ -205,14 +185,9 @@ fn part_shape(
             0,
         ),
         // CR 502.3, 613.11: the rules layer, after every other continuous
-        // effect, so the part's scope filter reads the final values
-        // (`RulesAppliedEarly` sweeps it with the layer-2 effects instead).
+        // effect, so the part's scope filter reads the final values.
         SubOp::CantUntap => (
-            if m == Mutation::RulesAppliedEarly {
-                layer::L2
-            } else {
-                layer::RULES
-            },
+            layer::RULES,
             Op::Rule,
             u64::from(ch_flag::spare::CANT_UNTAP << ch_flag::RULE_SPARE_SHIFT),
             0,
@@ -333,11 +308,7 @@ pub(super) fn statics(
                 op,
                 arg,
                 p,
-                t: if m == Mutation::PumpToughnessDropped {
-                    0
-                } else {
-                    t
-                },
+                t,
                 from_regs: false,
                 cda: (m == Mutation::SetStaticFirst && matches!(s.op, SubOp::Set))
                     || (m == Mutation::AbilityDependencyIgnored && matches!(s.op, SubOp::Grant(_))),
@@ -347,9 +318,6 @@ pub(super) fn statics(
         if !s.wheres.is_empty() {
             let ws: Vec<&_> = s.wheres.iter().collect();
             let mut pf = words::filter(0, &ws, 0, ids, m)?;
-            if m == Mutation::PtDependencyIgnored {
-                pf.chars_reads &= !gx_state::event::chars_field::CHARS_PT;
-            }
             if m == Mutation::KeywordFilterDependencyIgnored {
                 pf.chars_reads &= !gx_state::event::chars_field::CHARS_ABILITIES;
             }

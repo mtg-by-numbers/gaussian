@@ -20,11 +20,8 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
     TriggerWord {
         name: "end-combat",
         on: |m| {
-            // CR 511.2, 725.2e: broken, it triggers as the second main phase begins.
-            let at = if matches!(
-                m,
-                Mutation::EndCombatTriggerLate | Mutation::EndCombatTriggersEndOfCombat
-            ) {
+            // CR 511.2: broken, it triggers as the second main phase begins.
+            let at = if m == Mutation::EndCombatTriggerLate {
                 MAIN2
             } else {
                 END_COMBAT
@@ -35,11 +32,8 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
     TriggerWord {
         name: "end-step",
         on: |m| {
-            // CR 513.1, 725.1e: broken, it triggers as the cleanup step begins.
-            let at = if matches!(
-                m,
-                Mutation::EndStepTriggerLate | Mutation::EndTurnTriggersEndStep
-            ) {
+            // CR 513.1: broken, it triggers as the cleanup step begins.
+            let at = if m == Mutation::EndStepTriggerLate {
                 CLEANUP
             } else {
                 END
@@ -117,9 +111,6 @@ pub(super) fn row(
     row: &mut Row,
 ) -> Result<(), String> {
     let edit = match mutation {
-        Mutation::EndTurnDoesNothing => Some((Opcode::EndTurn, None)),
-        Mutation::EndTurnSkipsSba => Some((Opcode::DealDamage, Some(Opcode::EndTurn))),
-        Mutation::EndCombatDoesNothing => Some((Opcode::EndCombat, None)),
         Mutation::EndCombatSkipsSba => Some((Opcode::DealDamage, Some(Opcode::EndCombat))),
         _ => None,
     };

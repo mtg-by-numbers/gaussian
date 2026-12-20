@@ -3,8 +3,35 @@
 //!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md), "Mana potential".
 
+use gx_state::journal::{FullLog, Journal};
+use gx_state::rng::ChanceSource;
+
 use super::legs::Budget;
+use super::{Ctx, GameStore, StepError, Supply};
 use crate::control::activate::SLOT_WORDS;
+
+/// [`super::try_potential_into`], and into `met` what the walk met, with
+/// whether some ready test read an activation condition ([`Met::cond`], from
+/// `Env::cond_read`, which a walk nested in another leaves set for the outer).
+pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    s: &mut Supply,
+    met: &mut Met,
+    memo: Option<&mut super::super::plain::Memo>,
+) -> Result<(), StepError> {
+    let outer = core::mem::take(&mut cx.env.cond_read);
+    let walked = super::try_potential_into_without_life(
+        cx,
+        seat,
+        ([None, None], None, None),
+        (0, 0),
+        (s, Some(&mut *met), memo),
+    );
+    met.cond = cx.env.cond_read;
+    cx.env.cond_read |= outer;
+    walked
+}
 
 /// What a potential walk read besides the seat's mana sources, so that a caller
 /// knows whether the walk less some slots would be another one
@@ -19,6 +46,15 @@ pub(crate) struct Met {
     /// Whether a source was changed for another (`convert`), which reads
     /// sources the walk did not name.
     starved: bool,
+    /// Whether some life-cost mana ability got less than its life covers
+    /// because another took the life first (CR 119.4): a payment the supply
+    /// does not cover may be covered by a walk for that payment alone
+    /// ([`super::pays_for_life`]).
+    pub(crate) life_short: bool,
+    /// Whether a ready test of the walk read an activation condition (CR
+    /// 602.5b; [`try_potential_met`]): the move of a card being cast may
+    /// change its answer (CR 601.2a). True unless known.
+    pub(crate) cond: bool,
 }
 impl Met {
     /// Nothing walked yet. No constant: a constant's unused set would be copied.
@@ -28,12 +64,15 @@ impl Met {
             seen: None,
             triggers: true,
             starved: true,
+            life_short: false,
+            cond: true,
         }
     }
     /// Notes a walk over sources with no cost leg at all.
     #[inline]
     pub(crate) fn note_plain(&mut self) {
-        (self.triggers, self.starved) = (false, false);
+        (self.triggers, self.starved, self.life_short) = (false, false, false);
+        self.cond = false;
         self.seen = None;
     }
     /// Notes what the walk with `budget` met. In place: the set is copied only
@@ -46,12 +85,22 @@ impl Met {
     ) {
         let Some(m) = met else { return };
         (m.triggers, m.starved) = (triggers.is_some(), budget.starved());
+        m.life_short = budget.life.short;
         m.seen = budget.seen();
         // What the trigger walk's own legs looked at is read too.
         if let Some(Some(b)) = triggers {
             let s = m.seen.get_or_insert([0; SLOT_WORDS]);
             s.iter_mut().zip(b).for_each(|(a, b)| *a |= b);
         }
+    }
+    /// Whether a source was changed for another, or any slot was looked at as
+    /// something a mana ability's cost leg may pay with.
+    pub(crate) fn took_any(&self) -> bool {
+        self.starved
+            || self
+                .seen
+                .as_ref()
+                .is_some_and(|s| s.iter().any(|&w| w != 0))
     }
     /// Whether a source was changed for another, or some slot of `set` was
     /// looked at as something to pay with.
@@ -61,11 +110,15 @@ impl Met {
     /// Whether a source was changed for another, or `slot` was looked at as
     /// something a mana ability's cost leg may pay with.
     pub(crate) fn took_slot(&self, slot: u16) -> bool {
-        self.starved
-            || self.seen.as_ref().is_some_and(|s| {
-                s.get(usize::from(slot) / 32)
-                    .is_some_and(|&w| w & (1 << (slot % 32)) != 0)
-            })
+        self.starved || self.saw(slot)
+    }
+    /// Whether `slot` was looked at as something a mana ability's cost leg may
+    /// pay with ([`Self::took_slot`] without a changed source).
+    pub(crate) fn saw(&self, slot: u16) -> bool {
+        self.seen.as_ref().is_some_and(|s| {
+            s.get(usize::from(slot) / 32)
+                .is_some_and(|&w| w & (1 << (slot % 32)) != 0)
+        })
     }
     fn looked(&self, set: &[u32; SLOT_WORDS]) -> bool {
         self.seen

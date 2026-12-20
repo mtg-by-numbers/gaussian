@@ -96,7 +96,7 @@ thread_local! {
 }
 
 #[inline]
-fn addr(v: &Value) -> usize {
+pub(crate) fn addr(v: &Value) -> usize {
     core::ptr::from_ref(v) as usize
 }
 
@@ -116,6 +116,32 @@ pub(crate) fn on_get(k: &str, v: &Value) {
     });
 }
 
+/// The lengths of the read log and the copy-read log (`0` unarmed): a
+/// [`super::Mark`].
+pub(crate) fn reads_len() -> (usize, usize) {
+    LEDGER.with(|slot| {
+        if slot.armed.get() {
+            let st = slot.state.borrow();
+            (st.reads.len(), st.copy_reads.len())
+        } else {
+            (0, 0)
+        }
+    })
+}
+
+/// What was read after the [`super::Mark`] `since`: the addresses, and each
+/// copy read's `(key, digest)`, both sorted.
+pub(crate) fn reads_since((r, c): (usize, usize)) -> (Vec<usize>, Vec<(String, u64)>) {
+    LEDGER.with(|slot| {
+        let st = slot.state.borrow();
+        let mut a = st.reads.get(r..).unwrap_or(&[]).to_vec();
+        let mut k = st.copy_reads.get(c..).unwrap_or(&[]).to_vec();
+        a.sort_unstable();
+        k.sort_unstable();
+        (a, k)
+    })
+}
+
 #[inline]
 pub(crate) fn on_read(v: &Value) {
     LEDGER.with(|slot| {
@@ -123,6 +149,18 @@ pub(crate) fn on_read(v: &Value) {
             slot.record_read(v);
         }
     });
+}
+
+/// Hook called by [`Value::obj`]: a one-member object is an externally tagged
+/// enum (`{"Turn": {..}}`), and taking its members reads its tag, so the
+/// member is credited, as [`Value::get`] of its tag would (so on a cloned or
+/// rewritten tree it is credited by copy); its own members still need their
+/// reads. A wider object's members are credited only by their own reads.
+#[inline]
+pub(crate) fn on_obj(members: &[(String, Value)]) {
+    if let [(k, v)] = members {
+        on_get(k, v);
+    }
 }
 
 #[inline]
@@ -435,6 +473,102 @@ mod tests {
             assert_eq!(st.copy_reads.capacity(), 0);
             assert_eq!(st.consumes.capacity(), 0);
         });
+    }
+
+    #[test]
+    fn taking_a_tagged_enums_members_reads_its_tag_only() {
+        let v = parse(br#"{"e":{"Turn":{"point":1,"who":2}},"s":{"a":1,"b":2}}"#).expect("parse");
+        let ((), l) = armed(&v, || {
+            let e = v.get("e").and_then(Value::obj).expect("e");
+            let _ = e[0].1.get("point");
+            let _ = v.get("s").and_then(Value::obj);
+        });
+        assert_eq!(l.unread(&v), ["e.Turn.who", "s.a", "s.b"]);
+    }
+
+    #[test]
+    fn a_tagged_enums_tag_read_on_a_copy_is_credited_by_copy() {
+        let v = parse(br#"{"parts":[{"Mana":{"g":1}},{"Tap":{"n":2}}]}"#).expect("parse");
+        let copy = v.clone();
+        let ((), l) = armed(&v, || {
+            let ps = copy.get("parts").and_then(Value::arr).expect("parts");
+            let m = ps[0].obj().expect("one member");
+            let _ = m[0].1.get("g");
+        });
+        assert_eq!(l.unread(&v), ["parts[1].Tap"]);
+    }
+
+    /// A rewritten copy credits a member of the original only where the
+    /// lowering read the copy's counterpart: `moved` changed but nothing read
+    /// it, so it stays unread, as do the untouched `skip` and the dropped `gone`.
+    #[test]
+    fn a_rewritten_copy_credits_only_what_its_lowering_read() {
+        let v = parse(br#"{"body":{"ref":0,"keep":1,"skip":2,"gone":3,"moved":{"t":4}}}"#)
+            .expect("parse");
+        let copy =
+            parse(br#"{"body":{"ref":5,"keep":1,"skip":2,"moved":{"t":6}}}"#).expect("parse");
+        let ((), l) = armed(&v, || {
+            let since = super::super::mark();
+            let _ = copy.get("body").and_then(|b| b.get("ref"));
+            let _ = copy.get("body").and_then(|b| b.get("keep"));
+            super::super::read_rewritten(since, &v, &copy);
+        });
+        assert_eq!(l.unread(&v), ["body.skip", "body.gone", "body.moved"]);
+    }
+
+    /// Reads before the mark are not the copy's lowering: none is credited (and
+    /// the changed `body`, read on the copy, differs from the original's).
+    #[test]
+    fn reads_before_the_mark_are_not_credited() {
+        let v = parse(br#"{"body":{"ref":0}}"#).expect("parse");
+        let copy = parse(br#"{"body":{"ref":5}}"#).expect("parse");
+        let ((), l) = armed(&v, || {
+            let _ = copy.get("body").and_then(|b| b.get("ref"));
+            let since = super::super::mark();
+            super::super::read_rewritten(since, &v, &copy);
+        });
+        assert_eq!(l.unread(&v), ["body"]);
+    }
+
+    /// A lane may lower another lane's rewrite: the outer copy (`mid`, the
+    /// event replaced) keeps `body` equal to the original's, and the inner
+    /// rewrite (`inner`) marks `amount` and `other`. The inner credit reads
+    /// `mid`'s `amount` (by address and by key and digest), so the original's
+    /// `body.amount` is read; `other`, marked but never read, and `skip`,
+    /// never read, stay unread, and the outer credit then finds `mid`'s
+    /// `amount` read by address.
+    #[test]
+    fn a_rewrite_of_a_copy_credits_the_original_by_copy() {
+        let v = parse(br#"{"ev":1,"body":{"amount":{"t":0},"other":{"t":1},"skip":2}}"#)
+            .expect("parse");
+        let mid = parse(br#"{"ev":2,"body":{"amount":{"t":0},"other":{"t":1},"skip":2}}"#)
+            .expect("parse");
+        let inner = parse(
+            br#"{"ev":2,"body":{"amount":{"t":0,"effect":1},"other":{"t":1,"effect":1},"skip":2}}"#,
+        )
+        .expect("parse");
+        let run = |credit: bool| {
+            armed(&v, || {
+                let outer = super::super::mark();
+                let since = super::super::mark();
+                let _ = inner.get("ev");
+                let _ = inner
+                    .get("body")
+                    .and_then(|b| b.get("amount"))
+                    .and_then(|a| a.get("t"));
+                if credit {
+                    super::super::read_rewritten(since, &mid, &inner);
+                    super::super::read_rewritten(outer, &v, &mid);
+                }
+            })
+            .1
+        };
+        assert_eq!(run(true).unread(&v), ["body.other", "body.skip"]);
+        assert_eq!(
+            run(false).unread(&v),
+            ["ev", "body"],
+            "without the credit the marked body is unread"
+        );
     }
 
     #[test]

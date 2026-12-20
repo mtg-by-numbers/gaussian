@@ -3,7 +3,9 @@
 //! card's own abilities, named by a layer-6 `GrantActivated` part; the row is
 //! served by routine only (`Row::granted_abilities`). A granted mana ability
 //! compiles the same way, a mana row (CR 605.1a). A static with no card list
-//! to hold the row and a ninth ability refuse by name.
+//! to hold the row and a ninth ability refuse by name. Granted encore at the
+//! grantee's own mana cost is a graveyard row marked granted; a printed one
+//! refuses by name.
 //!
 //! The cards are invented IR: no card text.
 
@@ -234,4 +236,42 @@ fn a_granted_once_a_turn_row_is_never_shared() {
     assert_eq!(r.abilities.len(), 2);
     assert_eq!(r.granted_abilities, 1);
     assert_eq!(r.statics[0].parts[0].op, Op::GrantActivated(1));
+}
+
+/// Encore at the mana cost of the card that has it (CR 702.141a, 118.6,
+/// 613.1f, #6278): a granted one is one graveyard row marked granted, its
+/// source's mana cost a leg before the exile leg, so the granting card works no
+/// graveyard ability itself; a printed one has no row and refuses by name.
+#[test]
+fn encore_at_its_own_mana_cost_is_a_granted_graveyard_row() {
+    use gx_compile::cycling::{self, GRANTED, GRAVEYARD};
+    use gx_ir::filter::ObjRef;
+    use gx_ir::keyword::Keyword;
+    use gx_prog::spell_legs::{MANA_COST_OF_SOURCE, MOVE_SELF_EXILE};
+    let encore = || {
+        Ability::Keyword(Keyword::EncoreCost(Box::new(Cost {
+            parts: vec![CostPart::ManaCostOf(ObjRef::Source)],
+        })))
+    };
+    let yard = StaticAbility {
+        scope: Scope::Objects(ObjSet::Zone {
+            zone: Zone::Graveyard,
+            players: Some(PlayerSet::One(PlayerRef::You)),
+            filter: Filter::Type(CardType::Creature),
+        }),
+        changes: vec![grant(encore())],
+        cond: None,
+    };
+    let st = Subtypes::default();
+    let r = compile(&creature(vec![Ability::Static(yard)]), &st).expect("compiles");
+    assert_eq!(r.granted_abilities, 1);
+    assert_eq!(r.statics[0].parts[0].op, Op::GrantActivated(0));
+    let ab = &r.abilities[0];
+    assert_eq!((ab.zone, ab.cost, ab.sorcery), (GRAVEYARD | GRANTED, [0; 8], true));
+    let legs: Vec<u8> = ab.legs.iter().map(|l| l.kind).collect();
+    assert_eq!(legs, [MANA_COST_OF_SOURCE, MOVE_SELF_EXILE]);
+    assert_eq!(cycling::hand_mask(&r.abilities), 0, "not the granting card's own");
+    assert!(cycling::graveyard_any(&r.abilities));
+    let printed = compile(&creature(vec![encore()]), &st);
+    assert_eq!(printed.err().as_deref(), Some("engine:encore cost"));
 }

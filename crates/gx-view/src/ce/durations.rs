@@ -55,7 +55,11 @@ fn ends_at(f: &Facts<'_>, v: &View<'_>, rec: &CeRecord, at: Point) -> bool {
         {
             true
         }
-        (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => rec.controller() == s,
+        // Engine point (CR 701.15a): wrong, an effect until its controller's
+        // next turn, such as a goad, never ends.
+        (dur::UNTIL_YOUR_NEXT_TURN, Point::TurnBegins(s)) => {
+            rec.controller() == s && !gx_state::mutant::on("next-turn-effect-never-ends")
+        }
         (dur::WHILE_ON_BATTLEFIELD, _) => on_bf(rec.until).is_none(),
         // The controller is layer 2's, from `chars` (D12, 611.2b).
         (dur::WHILE_CONTROLLED, _) => !on_bf(rec.until)

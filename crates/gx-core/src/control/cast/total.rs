@@ -55,6 +55,7 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         // CR 118.6, 734.1: attempting to pay an unpayable cost is illegal.
         return super::abandon(cx, f);
     };
+    let t = as_reduction(cx, f, t)?;
     cx.write_plan(at, t)?;
     // 601.2b, 601.2h: an alternative cost's tap part is stage `COSTS`, with
     // its picks counted from zero, before the mana window (its taps must not
@@ -74,6 +75,24 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return cx.set_pc(f.at, stage::COSTS).map(|()| Flow::Continue);
     }
     cx.set_pc(f.at, stage::MANA).map(|()| Flow::Continue)
+}
+
+/// The locked total `t`, unchanged. The wrong engines (points
+/// `convoke-as-reduction` and `delve-as-reduction`) read convoke, improvise
+/// or delve as a reduction of the total's generic part while it is locked,
+/// not a payment made after it (CR 702.51b, 702.126b, 702.66b).
+#[inline]
+fn as_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    mut t: WidePips,
+) -> Result<WidePips, StepError> {
+    if (gx_state::mutant::on("convoke-as-reduction") && super::convoke::tap_pays(cx, f)?)
+        || (gx_state::mutant::on("delve-as-reduction") && super::delve::delve_face(cx, f).is_some())
+    {
+        t.generic = 0;
+    }
+    Ok(t)
 }
 
 /// The total stage `TOTAL` locks for the cast in frame `f` (CR 601.2f), with
@@ -128,6 +147,7 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
         let Some(mut b) = super::origin::base(cx, f, o, spell) else {
             return Ok(None);
         };
+        compulsory(cx, o, spell, &mut b);
         super::flex::apply_chosen(cx, f, o, &mut b)?;
         if super::flex::reductions_skipped(cx, o) {
             red = [0; 8];
@@ -191,6 +211,33 @@ pub(super) fn locked_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
     .ok_or_else(|| pool_stall(u64::from(u16::MAX) + 1))?;
     // CR 609.4b: a cast from the library's top may spend mana of any type.
     super::origin::top_permit::any_mana(cx, o, t).map(Some)
+}
+
+/// The base `b` of spell `o`, unchanged. The wrong engine (point
+/// `alt-cost-compulsory`) pays a card's alternative cost wherever it is cast,
+/// its hand included (CR 118.9b): `b` is the cost its flashback record names.
+#[inline(always)]
+fn compulsory<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    spell: &Spell<'_>,
+    b: &mut Pips,
+) {
+    if !gx_state::mutant::on("alt-cost-compulsory") {
+        return;
+    }
+    let prog = cx.env.derive.prog;
+    let Some((card, face)) =
+        cx.g.regions()
+            .slots
+            .get(usize::from(o.slot))
+            .map(|s| (s.card, s.face))
+    else {
+        return;
+    };
+    if let Some(c) = gx_view::chars::casting_active(prog, card, face).find(|c| c.flashback()) {
+        *b = c.cost(spell.cost);
+    }
 }
 
 /// `t` with `n` more generic (the commander tax, CR 903.8, 601.2f).

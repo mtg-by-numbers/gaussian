@@ -10,38 +10,12 @@ group! {
     ZeroCostCharged,
     /// A card's {X} counts as 2 off the stack (CR 107.3g, 202.3).
     XCountsOffStack,
-    /// An activated ability's life part is dropped from the cost (CR 118.1).
-    CostPartDropped,
     /// An object with no mana cost has mana value 1 (CR 202.3a).
     NoCostValueOne,
     /// Every mana value reads 0 (CR 202.3).
     ManaValueZero,
-    /// No cost reduction or increase applies to a spell (CR 118.7).
-    ModsDropped,
-    /// A reduction by generic mana takes a coloured pip first (CR 118.7a).
-    GenericReducesColour,
-    /// A coloured reduction applies only where the cost has that colour (CR 118.7b).
-    ColouredReductionLost,
-    /// A coloured reduction takes one pip of its colour at most and its surplus is lost (CR 118.7c).
-    ColouredSurplusLost,
-    /// A colourless reduction takes one {C} pip at most and its surplus is lost (CR 118.7d).
-    ColourlessSurplusLost,
-    /// A snow reduction reduces nothing (CR 118.7g).
-    SnowReductionLost,
-    /// An additional cost is not paid (CR 118.8).
-    AdditionalDropped,
-    /// An additional cost counts in the spell's mana value (CR 118.8d, 202.4).
-    AdditionalInManaValue,
     /// An alternative cost is paid on top of the mana cost (CR 118.9).
     AltCostAdded,
-    /// An alternative cost replaces the mana cost in every zone (CR 118.9b).
-    AltCostCompulsory,
-    /// An alternative cost is the spell's mana value (CR 118.9c).
-    AltCostIsManaValue,
-    /// A card with no mana cost reads as {0} and is castable (CR 118.6, 202.1b).
-    NoCostCastable,
-    /// An additional cost makes a card with no mana cost castable (CR 118.6a).
-    NoCostIncreaseCastable,
     /// An alternative cost on a card with no mana cost stays unpayable (CR 118.6a).
     NoCostBlocksAlt,
     /// Optional kicker and multikicker costs charge zero mana (CR 702.33a-c, 118.8b).
@@ -53,15 +27,9 @@ group! {
     PendingLkiDropped,
     /// A spell's announced X is cleared on the stack (CR 202.3e).
     StackXForgotten,
-    /// A spell cast with flashback goes to the graveyard, not exile, when it leaves the stack (CR 702.34a).
-    FlashbackStaysInGraveyard,
     /// A graveyard cast permission ignores the subtype its condition names:
     /// a permanent of any subtype its controller controls satisfies it (CR 601.3).
     YardCastIgnoresCondition,
-    /// Affinity for a card type reduces the spell's cost by nothing (CR 702.41a).
-    AffinityCountsNothing,
-    /// Only the first instance of affinity reduces the cost (CR 702.41b).
-    AffinityFirstOnly,
     /// A spell's own total-power cost reduction reduces the cost by nothing (CR 601.2f).
     PowerReductionCountsNothing,
     /// A spell's own count reduction for each permanent on the battlefield
@@ -75,34 +43,16 @@ group! {
     /// "Activate only if you control ..." is dropped from an activated
     /// ability: it is offered whatever its controller controls (CR 602.1b, 602.5).
     RequiresControlIgnored,
-    /// An "if it was kicked with its Nth kicker" intervening trigger condition
-    /// holds for any kick (CR 702.33f, 603.4).
-    KickedWithAnyKick,
     /// A modal spell's routine stops after the first chosen mode: the later
     /// chosen modes do nothing (CR 700.2a).
     ModesRunFirstOnly,
-    /// A mode chosen past the first costs nothing more: escalate's
-    /// surcharge is dropped from the total (CR 702.120a).
-    SurchargeFree,
     /// A spell's mode budget is never checked: modes past it are offered
     /// (CR 107.18, 700.2i).
     ModeBudgetIgnored,
-    /// A mode written again as a repeat is never offered: the mode is
-    /// chosen once (CR 700.2d).
-    RepeatedModeRunsOnce,
     /// The first chosen mode's own cost is not paid (CR 700.2h, 702.172a).
     SpreeFirstModeFree,
-    /// Convoke and improvise tap-pay records are dropped from card tables
-    /// (CR 702.51a, 702.126a).
-    ConvokeIgnored,
     /// Delve records are dropped from card tables (CR 702.66, 702.66a).
     DelveIgnored,
-    /// Delve is read as a cost reduction applied while the total cost is
-    /// determined, not a payment after it (CR 702.66b).
-    DelveAsReduction,
-    /// A life payment for the commanders' colour identity pays 1 whatever
-    /// the identity (CR 903.4f broken).
-    IdentityLifeIsFixed,
     /// The power of a permanent a cost sacrifices is never recorded, so the
     /// ability's X stays 0 (CR 400.7j broken).
     PaidPowerIgnored,
@@ -116,9 +66,6 @@ group! {
     /// A crew leg stops after one creature whatever the total power (CR
     /// 702.122a broken): it needs 1 power, so `DONE` comes at once.
     CrewCountsOne,
-    /// Affinity for a subtype counts every permanent its caster controls
-    /// regardless of subtype (CR 702.41a, 205.3 broken).
-    AffinitySubtypeCountsAll,
     /// A per-counter spell cost reduction applies once instead of once per
     /// counter on its source permanent (CR 601.2f broken).
     PerCounterOnce,
@@ -131,9 +78,6 @@ group! {
     /// A gift-only target is chosen whether or not the gift was promised
     /// (CR 702.174m, 601.2c).
     GiftOnlyAlwaysChosen,
-    /// Convoke and improvise are read as a cost reduction applied while the
-    /// total cost is determined, not a payment after it (CR 702.51b, 702.126b).
-    ConvokeAsReduction,
     /// The `HIDEAWAY` op is never run: nothing is exiled face down or linked
     /// (CR 702.75).
     HideawayIgnored,
@@ -157,37 +101,16 @@ pub const ALL: &[(M, &[&str])] = &[
         &["107.4d", "118.5", "118.5a", "118.3c", "202.1b"],
     ),
     (M::XCountsOffStack, &["107.3g"]),
-    (M::CostPartDropped, &["118.1"]),
     (M::NoCostValueOne, &["202.3a"]),
     (M::ManaValueZero, &["202.3"]),
-    (M::ModsDropped, &["118.7", "118.9d"]),
-    (M::ColouredReductionLost, &["118.7b"]),
-    (M::ColouredSurplusLost, &["118.7c"]),
-    (M::ColourlessSurplusLost, &["118.7d"]),
-    (M::SnowReductionLost, &["118.7g"]),
-    (M::AdditionalDropped, &["118.8", "118.9d"]),
-    (M::AdditionalInManaValue, &["118.8d", "202.4"]),
     (M::AltCostAdded, &["118.9", "118.9a"]),
-    (M::AltCostCompulsory, &["118.9b"]),
-    (M::AltCostIsManaValue, &["118.9c"]),
-    (M::NoCostCastable, &["118.6", "202.1b"]),
-    (M::NoCostIncreaseCastable, &["118.6a"]),
     (M::NoCostBlocksAlt, &["118.6a"]),
     (M::KickerCostFree, &["702.33a", "702.33b", "702.33c", "118.8b"]),
     (M::KickerFlagLost, &["702.33d", "702.33e", "702.33f"]),
     (M::StackXForgotten, &["202.3e"]),
-    (M::FlashbackStaysInGraveyard, &["702.34", "702.34a"]),
-    (M::AffinityCountsNothing, &["702.41", "702.41a"]),
-    (M::AffinityFirstOnly, &["702.41b"]),
-    (M::SurchargeFree, &["702.120", "702.120a"]),
     (M::ModeBudgetIgnored, &["700.2i"]),
-    (M::RepeatedModeRunsOnce, &["107.18"]),
     (M::SpreeFirstModeFree, &["700.2h", "702.172a"]),
-    (M::ConvokeIgnored, &["702.51a", "702.126", "702.126a"]),
-    (M::ConvokeAsReduction, &["702.51b", "702.126b"]),
-    (M::DelveAsReduction, &["702.66b"]),
     (M::GiftOnlyAlwaysChosen, &["702.174m"]),
-    (M::IdentityLifeIsFixed, &["903.4f"]),
     (M::CrewCountsOne, &["702.122a"]),
     (
         M::GiftNeverPromised,
@@ -229,11 +152,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["x-is-the-sacrificed-objects-toughness-or-mana-value"],
     ),
     (
-        M::GenericReducesColour,
-        &["118.7a"],
-        &["a-generic-reduction-leaves-coloured-pips"],
-    ),
-    (
         M::PendingLkiDropped,
         &["702.33d", "608.2h"],
         &["a-kicked-enters-trigger-reads-kicks-after-sba-death"],
@@ -270,11 +188,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         ],
     ),
     (
-        M::KickedWithAnyKick,
-        &["702.33f", "603.4"],
-        &["kicked-with-the-second-kicker-only-reads-the-second"],
-    ),
-    (
         M::YardCastIgnoresCondition,
         &["601.3"],
         &["a-creature-cast-from-the-graveyard-while-you-control-a-subtype"],
@@ -295,11 +208,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["tap-three-untapped-permanents-as-a-cost"],
     ),
     (
-        M::AffinitySubtypeCountsAll,
-        &["702.41a"],
-        &["affinity-for-a-land-type"],
-    ),
-    (
         M::PerCounterOnce,
         &["601.2f"],
         &["reduction-per-counter-on-the-source"],
@@ -314,6 +222,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 /// The module the rule-map `Home` column names for this group's ids
 /// (`corpus/cite_homes.rs`).
 pub const HOMES: &[(M, &str)] = &[];
+
+/// The engine point a variant also turns on: X counted off the stack in a
+/// real card's mana cost paid as an activation cost (`act_sets::source_cost`).
+pub const POINTS: &[(M, &str)] = &[(M::XCountsOffStack, "source-cost-x-counts-two")];
 
 impl super::hooks::Hooks for M {
     fn text(self, t: &str) -> Option<String> {
@@ -402,20 +314,6 @@ impl super::hooks::Hooks for M {
             // CR 702.174b broken: a departed source's kept facts word loses
             // its gift bit in every LKI row and source snapshot.
             M::GiftForgottenOnLeaving => gift_forgotten_on_leaving(g),
-            M::FlashbackStaysInGraveyard => {
-                let n = g.n();
-                let stack = gx_state::zone::stack(n);
-                let exile = gx_state::zone::exile(n);
-                for (i, old) in b.slots.iter().enumerate() {
-                    let Some(now) = g.g.regions().slots.get(i).copied() else {
-                        continue;
-                    };
-                    if old.zone == stack && now.zone == exile && old.cast_as == 8 {
-                        let to = gx_state::zone::graveyard(usize::from(now.owner()));
-                        g.move_slot_dirty(i, now.zone, to, gx_state::zone::Pos::Top)?;
-                    }
-                }
-            }
             _ => {}
         }
         Ok(())

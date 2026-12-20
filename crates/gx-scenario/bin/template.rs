@@ -6,6 +6,7 @@
 //! cargo run -p gx-scenario --bin gx-template -- --relations          # rotate and pad
 //! cargo run -p gx-scenario --bin gx-template -- --relations rotate --out .spike/template-fail
 //! cargo run -p gx-scenario --bin gx-template -- --all   # or --only NAME
+//! cargo run -p gx-scenario --bin gx-template -- --gaps --kills   # the next templates' order
 //! ```
 //!
 //! A template prints `NAME: X of Y supported passed, Z unsupported, M misfits, F findings`.
@@ -15,8 +16,14 @@
 //! not change. A failing case is written under `--out` (default `.spike/template-fail`) as an
 //! ordinary `.scn`. Nothing generated is tracked and nothing feeds the ledger.
 //!
+//! `--gaps [--top N]` prints the uncovered pairs of effect families, most precon slots first
+//! (`template::gaps`; precon lists from `$GX_DECKS_DIR/precons`, else
+//! `~/.cache/gaussian/decks/precons`), and `--kills` the wrong engines each template's cases
+//! kill and those no tracked scenario kills (`template::kills`).
+//!
 //! Exit status 0 whatever the findings are, 2 on a usage error or a missing repo root.
-//! Run it in a debug build or a release one: it runs no wrong engine.
+//! Run it in a debug build or a release one: only `--kills` runs wrong engines, and it needs a
+//! debug build (`gx_state::mutant::LIVE`).
 
 gx_alloc::install!(root);
 
@@ -24,7 +31,8 @@ use gx_scenario::run::engine::Mutation;
 use gx_scenario::run::{self, CoreEngine};
 use gx_scenario::template::face::Corpus;
 use gx_scenario::template::relate::{self, Relation};
-use gx_scenario::template::{self, Case, SPECS, Spec, Verdict};
+use gx_scenario::template::report;
+use gx_scenario::template::{self, Case, Expansion, SPECS, Spec, Verdict};
 use gx_scenario::{dsl, ledger};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -34,6 +42,9 @@ struct Args {
     relations: Vec<&'static str>,
     specs: Vec<&'static Spec>,
     out: Option<PathBuf>,
+    /// `--gaps`: the top this many uncovered pairs.
+    gaps: Option<usize>,
+    kills: bool,
 }
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
@@ -41,6 +52,8 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         relations: Vec::new(),
         specs: Vec::new(),
         out: None,
+        gaps: None,
+        kills: false,
     };
     let mut it = args.iter().peekable();
     while let Some(arg) = it.next() {
@@ -64,12 +77,18 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                     .push(spec.ok_or_else(|| format!("no template {n:?}"))?);
             }
             "--out" => a.out = Some(PathBuf::from(it.next().ok_or("--out needs a path")?)),
+            "--gaps" => a.gaps = Some(a.gaps.unwrap_or(20)),
+            "--top" => {
+                let n = it.next().and_then(|n| n.parse().ok());
+                a.gaps = Some(n.ok_or("--top needs a number")?);
+            }
+            "--kills" => a.kills = true,
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
-    if a.relations.is_empty() && a.specs.is_empty() {
+    if a.relations.is_empty() && a.specs.is_empty() && a.gaps.is_none() && !a.kills {
         return Err(
-            "usage: gx-template [--relations [rotate|pad]] [--all | --only NAME] [--out DIR]"
+            "usage: gx-template [--relations [rotate|pad]] [--all | --only NAME] [--out DIR] [--gaps [--top N]] [--kills]"
                 .into(),
         );
     }
@@ -178,6 +197,30 @@ fn run_template(spec: &Spec, corpus: &Corpus, ctx: &Ctx) {
     );
 }
 
+/// Runs what reads the release: the named templates, then `--gaps` and `--kills` over every
+/// template's cases. Without card data it says so and runs none.
+fn run_corpus(args: &Args, files: &[PathBuf], ctx: &Ctx) -> Result<(), String> {
+    let Some(corpus) = Corpus::open()? else {
+        eprintln!("gx-template: no card data (.cards/oracle-grammar): templates skipped");
+        return Ok(());
+    };
+    for spec in &args.specs {
+        run_template(spec, &corpus, ctx);
+    }
+    if args.gaps.is_none() && !args.kills {
+        return Ok(());
+    }
+    let expanded: Vec<(&Spec, Expansion)> =
+        SPECS.iter().map(|s| (s, (s.expand)(&corpus))).collect();
+    if let Some(top) = args.gaps {
+        print!("{}", report::gaps(&corpus, files, &expanded, top));
+    }
+    if args.kills {
+        print!("{}", report::kills(&ctx.root, &ctx.pin, &expanded));
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args = match parse_args(&args) {
@@ -200,24 +243,19 @@ fn main() -> ExitCode {
     };
     let out = args
         .out
+        .clone()
         .unwrap_or_else(|| root.join(".spike/template-fail"));
     let files = run::files(&root);
     let ctx = Ctx { root, pin, out };
-    if !args.specs.is_empty() {
-        match Corpus::open() {
-            Ok(Some(corpus)) => {
-                for spec in &args.specs {
-                    run_template(spec, &corpus, &ctx);
-                }
-            }
-            Ok(None) => {
-                eprintln!("gx-template: no card data (.cards/oracle-grammar): templates skipped")
-            }
-            Err(e) => {
-                eprintln!("gx-template: {e}");
-                return ExitCode::from(2);
-            }
-        }
+    if args.kills && !report::LIVE {
+        eprintln!("gx-template: --kills runs wrong engines; run it in a debug build");
+        return ExitCode::from(2);
+    }
+    if (!args.specs.is_empty() || args.gaps.is_some() || args.kills)
+        && let Err(e) = run_corpus(&args, &files, &ctx)
+    {
+        eprintln!("gx-template: {e}");
+        return ExitCode::from(2);
     }
     for name in &args.relations {
         let mut t = Tally::default();

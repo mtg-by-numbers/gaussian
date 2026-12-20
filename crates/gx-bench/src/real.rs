@@ -42,8 +42,8 @@ pub mod upto;
 pub mod watches;
 mod windows;
 
-pub use rows::compile_row;
 pub(crate) use rows::{colour_of, deck_facts};
+pub use rows::{compile_lowered, compile_row};
 use windows::ABILITIES;
 pub use windows::{FAR, NEAR, TRIGGERS, trigger_routine, trigger_split};
 
@@ -123,6 +123,8 @@ pub struct RealBook {
     rare: rows::Rare,
     /// Some row has a target-total cap (`Program::has_target_totals`), found once.
     totals: bool,
+    /// Some spell or ability has a run word (`Program::has_run_words`), found once.
+    runs: bool,
     /// The dungeon faces' room graphs, by row (`Program::dungeons`; CR 309.2).
     dungeons: Vec<gx_prog::dungeon::Dungeon>,
 }
@@ -203,6 +205,8 @@ impl Program for RealBook {
     fn has_statics(&self) -> bool { self.statics.any() }
     #[rustfmt::skip]
     fn statics_off_field(&self) -> Option<&[u64]> { self.statics.off_field() }
+    #[rustfmt::skip]
+    fn card_masks(&self) -> Option<gx_view::ce::part::CardMasks<'_>> { Some(self.flat.card_masks()) }
     fn part(&self, routine: u16, part: u8) -> Option<Part> {
         self.statics
             .part(routine, part)
@@ -223,6 +227,10 @@ impl Program for RealBook {
         let (card, i) = trig::printed_ability(routine)?;
         self.ability_row(card, i)
     }
+    #[rustfmt::skip]
+    fn plain_mana_word(&self, c: u16, f: u8, i: u8) -> Option<Option<(u32, u8)>> { Some(self.flat.plain_mana_word(self.dfc.row_of(c, f), i)) }
+    #[rustfmt::skip]
+    fn plain_mana_multi(&self, c: u16, f: u8, w: u8, s: u8) -> Option<Option<(u32, u8)>> { Some(self.flat.plain_mana_multi(self.dfc.row_of(c, f), w, s)) }
     fn has_flex_pips(&self) -> bool {
         self.flex_pips
     }
@@ -573,6 +581,7 @@ impl RealBook {
     pub fn of(cards: &[&lower::Lowered]) -> Result<Self, String> {
         // One subtype table for the program: faces and filters agree.
         let st = Subtypes::default();
+        faces::name_cards(cards, &st);
         let (mut rows, cases) = case::compile_all(cards, &st)?;
         // The back faces of two-faced cards (CR 712.1) are rows after the tokens.
         let mut backs = faces::compile(cards, &mut rows, &st)?;
@@ -608,7 +617,7 @@ impl RealBook {
         let modes = modal::Modes::of(&rows);
         let (hand, cda) = (cycling::HandAbilities::of(&rows), cda::Cdas::of(&rows));
         let (pay, casting) = (pay::CostAbilities::of(&rows), casting::Castings::of(&rows));
-        let flat = flat::FlatBook::of(&rows, &casting, &dfc, &statics);
+        let flat = flat::FlatBook::of(&rows, &casting, &dfc, &class, &cases, &statics);
         let (mana, rules) = (
             mana::RestrictedMana::of(&rows, st.mana_subtypes()?),
             rule::Rules::of(&rows),
@@ -626,6 +635,7 @@ impl RealBook {
             mana: mana.typed(&rows, &mech)?,
             rare: rows::Rare::of(&rows),
             totals: upto::any_totals(&rows),
+            runs: upto::any_run_word(&rows),
             mana_trigger: rows_of::mana_trigger(&rows),
             any_player: rows_of::any_player(&rows),
             triggers: rows.iter().any(|r| !r.triggers.is_empty()),

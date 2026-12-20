@@ -106,13 +106,13 @@ group! {
     /// with no controller, so it offers every seat's creatures (wrong,
     /// CR 608.2d, 109.5).
     TapChoiceDropsController,
-    /// "Becomes a <creature type>" of the three cards whose pinned data reads
-    /// it as an add is lowered as read, so the target keeps its creature
-    /// types (wrong, CR 205.1a, 613.1d).
+    /// "Becomes a <creature type>" is lowered as an add, as the card data read
+    /// it to g0.22.0, so the target keeps its creature types (wrong, CR 205.1a,
+    /// 613.1d).
     BecomesTypeKeepsOthers,
-    /// The two cards of `gx-front::lower::misread` are lowered as the release
-    /// reads them: "permanent card" is any card, "that card" is the source
-    /// (wrong, CR 603.2c, 110.4a, 608.2k).
+    /// Two readings the card data had to g0.22.0 are lowered: "permanent card"
+    /// is any card, "that card" a cost moved is the source (wrong, CR 603.2c,
+    /// 110.4a, 608.2k).
     CardMisreadKept,
     /// "Get N energy" puts one counter whatever the amount (wrong, CR 107.14).
     EnergyGainIsOne,
@@ -131,6 +131,9 @@ group! {
     /// A zone exile with a next-end-step return drops its delayed trigger, so
     /// the exiled creatures never return (wrong, CR 603.7c, 610.3).
     ZoneReturnNextEndDropped,
+    /// "Two mana of different colours" adds the first colour picked for every
+    /// unit, so a colour repeats (wrong, CR 106.1).
+    DifferentColoursMayRepeat,
 }
 
 /// No wrong compile is rule-wide: each is claim-scoped to the scenarios that
@@ -353,6 +356,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["603.7c"],
         &["a-real-zone-exile-returns-all-your-creatures-at-the-next-end-step"],
     ),
+    (
+        M::DifferentColoursMayRepeat,
+        &["605.3b"],
+        &["a-real-artifact-adds-two-mana-of-different-colours"],
+    ),
 ];
 
 /// The module each wrong compile breaks.
@@ -394,7 +402,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::AlternativeCostNonManaDropped, "gx-front::lower::casting"),
     (M::ModalShiftSkipsExternalTarget, "gx-front::lower::modal"),
     (M::TapChoiceDropsController, "gx-front::lower::lanes::m1p_choose"),
-    (M::BecomesTypeKeepsOthers, "gx-front::lower::becomes"),
+    (M::BecomesTypeKeepsOthers, "gx-front::lower::cda"),
     (M::CardMisreadKept, "gx-front::lower::misread"),
     (M::EnergyGainIsOne, "gx-front::lower::keyword_act"),
     (M::EnergyCostPaysNothing, "gx-compile::layout::parts::legs"),
@@ -403,6 +411,10 @@ pub const HOMES: &[(M, &str)] = &[
     (M::HeldMovedEmpty, "gx-compile::routine::delayed_trigger"),
     (M::HeldSearchPutEmpty, "gx-compile::routine::delayed_trigger"),
     (M::ZoneReturnNextEndDropped, "gx-compile::routine::until"),
+    (
+        M::DifferentColoursMayRepeat,
+        "gx-compile::routine::mana::different",
+    ),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_front::toggle` and
@@ -446,5 +458,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::HeldMovedEmpty => "held-moved-empty",
         M::HeldSearchPutEmpty => "held-search-put-empty",
         M::ZoneReturnNextEndDropped => "zone-return-next-end-dropped",
+        M::DifferentColoursMayRepeat => "different-colours-may-repeat",
     }
 }

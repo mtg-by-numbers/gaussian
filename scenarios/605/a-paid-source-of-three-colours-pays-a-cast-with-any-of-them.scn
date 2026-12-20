@@ -1,0 +1,53 @@
+# A mana ability may cost mana and add several types at once (CR 605.1a, 106.1):
+# "{2}, {T}, sacrifice this: add {U}{B}{R}". Beside two colourless lands that pay
+# its cost, it makes all three, so a cast of {R} and a cast of {U}{B}{R} are
+# offered (CR 601.2g: the cost is paid while the spell is cast), and neither
+# {R}{R} nor {G} is. The listed cast is paid through the source's own activation.
+scenario a-paid-source-of-three-colours-pays-a-cast-with-any-of-them
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana
+def "Slate Basin" land activated {T} "ADD_MANA ctx.controller, k0; RET" adds {C}
+def "Triad Lens" artifact activated {2}{T} "ADD_MANA ctx.controller, k0; ADD_MANA ctx.controller, k1; ADD_MANA ctx.controller, k2; RET" adds {U} adds {B} adds {R} cost sacrifice this
+def "Ember Drake" creature 1/1 cost {R}
+def "Triad Drake" creature 3/3 cost {U}{B}{R}
+def "Twin Ember" creature 2/2 cost {R}{R}
+def "Moss Drake" creature 1/1 cost {G}
+
+[setup]
+card p1 battlefield "Slate Basin" as @b1
+card p1 battlefield "Slate Basin" as @b2
+card p1 battlefield "Triad Lens" as @lens
+card p1 hand "Ember Drake" as @ember
+card p1 hand "Triad Drake" as @triad
+card p1 hand "Twin Ember" as @twin
+card p1 hand "Moss Drake" as @moss
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @ember
+castable @triad
+not-castable @twin
+not-castable @moss
+
+[actions]
+p1 cast @triad
+p1 activate @b1
+p1 activate @b2
+
+[expect]
+decision p1 choose
+offered activate @lens 0
+
+[actions]
+p1 activate @lens ability 0
+
+[expect]
+zone @triad stack
+zone @lens graveyard
+pool p1 0

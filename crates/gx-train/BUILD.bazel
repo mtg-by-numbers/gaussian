@@ -11,6 +11,7 @@ rust_library(
     # tests run gradient checks and short fits over whole nets.
     rustc_flags = ["-Copt-level=3"],
     deps = [
+        "//crates/gx-bench:gx_bench",
         "//crates/gx-encode:gx_encode",
         "//crates/gx-infer:gx_infer",
         "//crates/gx-log:gx_log",
@@ -29,6 +30,7 @@ gx_tests(
     # test time (27 s of wall clock on the two test threads); the other files bundle.
     shards = {"attn": ["a", "b", "c"]},
     deps = [
+        "//crates/gx-bench:gx_bench",
         "//crates/gx-encode:gx_encode",
         "//crates/gx-infer:gx_infer",
         "//crates/gx-log:gx_log",

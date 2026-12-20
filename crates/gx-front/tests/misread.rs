@@ -1,6 +1,6 @@
-//! The two cards `lower::misread` corrects (#5109): the pinned data still has
-//! each misreading (else its entry can go), the corrected abilities lower, and
-//! no other id is touched (CR 110.4a, 603.2c, 608.2k).
+//! The two cards `lower::misread` once corrected (#5109): from g0.22.4 the pinned
+//! data reads both right, so nothing is corrected, and the abilities lower
+//! (CR 110.4a, 603.2c, 608.2k).
 
 gx_alloc::install!();
 
@@ -27,7 +27,7 @@ fn event_asks(e: &TriggerEvent) -> bool {
 }
 
 #[test]
-fn the_two_cards_are_corrected_and_lower() {
+fn the_two_cards_read_right_and_lower() {
     let Some(dir) = gx_front::ogram::default_dir() else {
         println!("misread: SKIP: {}", gx_front::ogram::ABSENT);
         return;
@@ -35,8 +35,11 @@ fn the_two_cards_are_corrected_and_lower() {
     let rel = gx_front::ogram::Release::open(&dir).expect("pinned release");
     let (mut typed, mut returns) = (false, false);
     rel.faces(|f, _| {
-        let Some(g) = misread::fix(f) else { return };
-        assert!(misread::fix(&g).is_none(), "corrected once: {}", f.oracle_id);
+        if ![misread::PERMANENT_CARDS, misread::THAT_CARD].contains(&f.oracle_id.as_str()) {
+            return;
+        }
+        // From g0.22.4 the data reads both right; nothing is put back with the mutant off.
+        assert!(misread::fix(f).is_none(), "the wrong engine is on for {}", f.oracle_id);
         let card = lower::lower(f).expect("lowers");
         for a in &card.abilities {
             match a {
@@ -52,6 +55,6 @@ fn the_two_cards_are_corrected_and_lower() {
         }
     })
     .expect("faces");
-    assert!(typed, "the trigger asks for a permanent type, or its entry can go");
-    assert!(returns, "the sacrificed card is held, or its entry can go");
+    assert!(typed, "the trigger asks for a permanent type");
+    assert!(returns, "the sacrificed card is held");
 }

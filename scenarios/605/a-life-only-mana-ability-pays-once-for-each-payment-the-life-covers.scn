@@ -1,0 +1,37 @@
+# A mana ability whose only cost is 2 life, with no {T}, may be activated again
+# while the life lasts (CR 119.4, 602.2b, 605.3a): at 7 life it pays a cast of
+# three red mana by three activations, leaving 1 life, and never a cast of four.
+scenario a-life-only-mana-ability-pays-once-for-each-payment-the-life-covers
+cites 605.3a 119.4
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana life
+def "Blood Well" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {R} cost pay life 2
+def "Trio Drake" creature 3/3 cost {R}{R}{R}
+def "Quad Drake" creature 4/4 cost {R}{R}{R}{R}
+
+[setup]
+life p1 7
+card p1 battlefield "Blood Well" as @well
+card p1 hand "Trio Drake" as @trio
+card p1 hand "Quad Drake" as @quad
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @trio
+not-castable @quad
+
+[actions]
+p1 cast @trio
+p1 activate @well ability 0
+p1 activate @well ability 0
+p1 activate @well ability 0
+
+[expect]
+zone @trio stack
+life p1 1
+pool p1 0

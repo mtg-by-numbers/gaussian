@@ -183,8 +183,8 @@ only the lines of A2 they fail:
 ```text
 thread 'every_baseline_has_a_series_test' panicked at crates/gx-policy/tests/game.rs:80:5:
 assertion `left == right` failed
-  left: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot", "berserk"]
- right: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot"]
+  left: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot", "hbot-v1", "berserk"]
+ right: ["first", "random", "fixed", "fixed-commander", "heuristic", "hbot", "hbot-v1"]
 ```
 
 | File | Test | What to add |
@@ -221,7 +221,7 @@ test berserk_plays_alone_as_in_a_series_shard_f ... ok
 test the_registry_names_every_baseline ... ok
 ```
 
-Test only the crate you changed; the merge queue runs the rest. The same checks, and a replay
+Test only the crate you changed; the pull request check runs the rest. The same checks, and a replay
 of the first game, are also one public call, `gx_run::botkit::check`; B4 runs it on a bot
 in a crate of its own.
 
@@ -235,7 +235,9 @@ cargo run --release -p gx-run --bin pair -- \
 ```
 
 The first command seats the bot against itself and checks the pairing: every seat must
-score exactly the null. The second is the comparison. Their last lines:
+score exactly the null. The second is the comparison. Their last lines (from before the
+#6251 re-baseline of game seeds; a later build plays other games for seeds 1..10, see
+[seeding](seeding.md#seeding-a-series-of-games)):
 
 ```text
 pair: self-check berserk: OK, 3 seeds, win share 0.2500 [0.2500, 0.2500], place 2.5000 [2.5000, 2.5000]
@@ -289,6 +291,13 @@ as the last line, one JSON object of the run's games: `games`, `ended`, `deccap`
 `stalled` (an error or a halt), `capacity_stalled` (games in which the engine counted a
 capacity stall), `allocs` and `max_turn_choices` (the most real choices one turn of any
 game had, CR 733.3). `--summary` counts the process, so a `--batch` refuses it.
+An engine error in `pair` or `play` lists the deck list, seed and rotation and fails the run
+(capacity stalls remain counted stops). `pair --batch` runs several jobs in one process with card
+data and repeated net files loaded once; `--record` and `--train-record` run in parallel under
+`--jobs N` with the same output bytes as one job, and `--train-record` also records `clair-`
+arms under `gxtrain/1.2` (recording seat views with the search sight in the header). `--cpu-limit`
+warns when a game's dearest legal listing or apply exceeds the bound. While a run is active, `pair`
+and `play` write `<out>.live.json`, queried by `live` or served read-only by `live --serve`.
 
 ### A6. Where else the name works
 

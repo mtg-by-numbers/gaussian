@@ -29,73 +29,15 @@ use crate::fit::{
     td_game_targets, value_target,
 };
 
-/// Maximum seats stored inline in [`SampleTargets`].
-pub const MAX_SEATS: usize = 8;
-
 mod arena;
-pub use arena::{ObsArena, PackedObs, decode_i32s, encode_i32s};
-
-/// Prepared per-sample targets and metadata for `attn/1` (zero heap allocs per sample).
-#[derive(Clone, Copy, Debug)]
-pub struct SampleTargets {
-    /// Value training target (blended outcome + root when `val_mix > 0`).
-    pub value: [f32; MAX_SEATS],
-    pub value_len: u8,
-    /// Pure game-outcome shares per seat row (for OOS Brier).
-    pub outcome: [f32; MAX_SEATS],
-    pub outcome_len: u8,
-    /// `aux_place2` soft distribution per seat row.
-    pub place2: [f32; MAX_SEATS],
-    pub place2_len: u8,
-    /// `aux_surv` survival fraction per seat row.
-    pub surv: [f32; MAX_SEATS],
-    pub surv_len: u8,
-    /// `aux_lead4` `+4T` life+board lead delta per seat row.
-    pub lead4: [f32; MAX_SEATS],
-    pub lead4_len: u8,
-    /// Offset into [`AttnData::policy_arena`].
-    pub policy_off: u32,
-    /// Length of policy slice in [`AttnData::policy_arena`].
-    pub policy_len: u16,
-    /// Offset into [`AttnData::opt_q_arena`] and [`AttnData::opt_q_mask_arena`].
-    pub opt_q_off: u32,
-    /// Length of `opt_q` / `opt_q_mask` slices.
-    pub opt_q_len: u16,
-    /// Turn number of this sample.
-    pub turn: u32,
-}
-
-impl SampleTargets {
-    #[inline]
-    pub fn value(&self) -> &[f32] {
-        &self.value[..usize::from(self.value_len)]
-    }
-
-    #[inline]
-    pub fn outcome(&self) -> &[f32] {
-        &self.outcome[..usize::from(self.outcome_len)]
-    }
-
-    #[inline]
-    pub fn place2(&self) -> &[f32] {
-        &self.place2[..usize::from(self.place2_len)]
-    }
-
-    #[inline]
-    pub fn surv(&self) -> &[f32] {
-        &self.surv[..usize::from(self.surv_len)]
-    }
-
-    #[inline]
-    pub fn lead4(&self) -> &[f32] {
-        &self.lead4[..usize::from(self.lead4_len)]
-    }
-}
+pub use arena::{MAX_SEATS, ObsArena, PackedObs, SampleTargets, decode_i32s, encode_i32s};
 
 /// Prepared dataset for `attn/1` training and OOS evaluation.
 #[derive(Clone, Debug)]
 pub struct AttnData {
     pub seats: u8,
+    /// Whether any loaded record came from a `rows/4` keyed corpus.
+    pub keyed: bool,
     pub facts: Option<CardFacts>,
     pub obs: ObsArena,
     pub targets: Vec<SampleTargets>,
@@ -213,9 +155,16 @@ fn ingest_game<R: Borrow<Record>>(
     if stride == 0 {
         return Err(Error::Input("stride must be positive"));
     }
-    if data.facts.is_some() && records.iter().any(|r| r.borrow().keyed) {
-        // Facts are looked up by program card number, which rows/4 replaces.
-        return Err(Error::Input("card facts need a rows/2 corpus, not rows/4"));
+    let any_keyed = records.iter().any(|r| r.borrow().keyed);
+    if any_keyed {
+        if let Some(f) = data.facts.as_ref()
+            && !f.has_keys()
+            && f.cardlib_hash() == 0
+        {
+            // Unkeyed facts are looked up by program card number, which rows/4 replaces.
+            return Err(Error::Input("card facts need a rows/2 corpus, not rows/4"));
+        }
+        data.keyed = true;
     }
     work.meta.clear();
     work.meta.reserve(records.len());
@@ -275,9 +224,10 @@ fn game_meta<R: Borrow<Record>>(
             options: &r.options,
             n: r.n,
         };
+        let meta_facts = (!r.keyed).then_some(data.facts.as_ref()).flatten();
         work.sc
             .input
-            .encode_into(&obs, seats, data.facts.as_ref(), &mut work.sc.groups)?;
+            .encode_into(&obs, seats, meta_facts, &mut work.sc.groups)?;
         let x = &work.sc.input;
         let mut seat_ids = [u8::MAX; MAX_SEATS];
         for (row, slot) in seat_ids.iter_mut().enumerate().take(x.seats.min(MAX_SEATS)) {
@@ -349,6 +299,7 @@ fn ingest_sample<R: Borrow<Record>>(
         opt_q_off,
         opt_q_len,
         turn: r.turn,
+        keyed: r.keyed,
     });
 
     if is_held {
@@ -545,6 +496,7 @@ impl AttnData {
     fn empty(seats: u8, facts: Option<CardFacts>, agree: usize) -> Self {
         AttnData {
             seats,
+            keyed: false,
             facts,
             obs: ObsArena::default(),
             targets: Vec::new(),

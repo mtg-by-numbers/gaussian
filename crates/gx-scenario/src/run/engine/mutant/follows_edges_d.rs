@@ -23,11 +23,20 @@ pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped edge mutants: CR ids and the scenario stems each kills on an
 /// `[expect]` fact.
-pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
-    M::FirstStrikeDealsAgain,
-    &["510.4"],
-    &["a-real-first-striker-deals-damage-only-in-the-first-step"],
-)];
+pub const SCOPED: &[(M, &[&str], &[&str])] = &[
+    (
+        M::FirstStrikeDealsAgain,
+        &["510.4"],
+        &["a-real-first-striker-deals-damage-only-in-the-first-step"],
+    ),
+    // The printed-twice scenario: a first striker that deals damage again is
+    // first strike read wrong (CR 702.7).
+    (
+        M::FirstStrikeDealsAgain,
+        &["702.7"],
+        &["first-strike-twice-strikes-once"],
+    ),
+];
 
 /// The module each edge mutant breaks.
 pub const HOMES: &[(M, &str)] = &[(M::FirstStrikeDealsAgain, "gx-core::control::combat::damage")];

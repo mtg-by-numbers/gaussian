@@ -84,6 +84,29 @@ fn the_limit_is_the_printed_number() {
     assert_eq!(row.combat[0].pips[0], 2);
 }
 
+/// CR 509.1b, 702.111a: "can't be blocked except by three or more creatures"
+/// compiles to a `Kind::MinBlockers` check with `pips[0] == 3`.
+#[test]
+fn minimum_blockers_compiles_to_a_min_blockers_check() {
+    let min3 = BIG
+        .replace("LessOrEqual", "GreaterOrEqual")
+        .replace(
+            r#""args":1,"kind":"Constant""#,
+            r#""args":3,"kind":"Constant""#,
+        )
+        .replace(
+            r#""participants":{"kind":"Any"}"#,
+            r#""participants":{"args":"Creature","kind":"CardType"}"#,
+        );
+    let row = compile(&min3).expect("compiles");
+    assert_eq!(row.combat.len(), 1);
+    let c = &row.combat[0];
+    assert_eq!(c.kind, Kind::MinBlockers);
+    assert_eq!(c.scope, Scope::YourCreatures);
+    assert_eq!(c.pips, [3, 0, 0, 0, 0, 0, 0, 0]);
+    assert!(c.by.is_any());
+}
+
 /// CR 702.83a, 613.1f: "Clues you control have exalted" compiles whole; the
 /// grant is a layer 6 add-keywords part (the exalted signature bit) over the
 /// Clue set, so the exalted trigger's layer 6 read counts each instance

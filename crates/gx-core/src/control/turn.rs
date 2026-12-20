@@ -225,6 +225,8 @@ fn up(pos: &Pos, p: &Plan, e: u8) -> u8 {
 /// 103.8a (first draw at two seats).
 fn dropped(s: u8, p: &Plan) -> bool {
     match s {
+        // Engine point (CR 508.8): wrong, with no attackers combat damage still happens.
+        id::DAMAGE if gx_state::mutant::on("damage-step-kept-without-attackers") => false,
         id::BLOCKERS | id::DAMAGE => !p.attackers,
         id::DRAW => p.no_first_draw,
         // Engine point (CR 505.1): a turn with an attack has no second main phase.
@@ -315,6 +317,11 @@ fn base_step(pos: &mut Pos, p: &Plan) -> Option<Next> {
     };
     pos.base += 1;
     if let Some(bit) = skip_bit(s, p) {
+        // Engine point (CR 614.10a): the skipped step stands as the last
+        // node, so what was queued to follow it still runs.
+        if gx_state::mutant::on("queue-after-skipped-step-runs") {
+            pos.last = s;
+        }
         if bit == skip::COMBAT {
             pos.base = id::MAIN2;
         }
@@ -425,14 +432,18 @@ fn read_plan<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         .get(HEADER_FORMAT)
         .copied()
         .unwrap_or(0);
-    let draws = gx_prog::format::format(format).is_none_or(|x| x.starting_player_draws(n));
+    // Engine point (CR 800.7): wrong, the starting seat skips its first draw
+    // whatever the seat count.
+    let draws = gx_prog::format::format(format).is_none_or(|x| x.starting_player_draws(n))
+        && !gx_state::mutant::on("starting-seat-skips-draw");
     let t = &*r.turn_plan;
     Plan {
         // The active seat's own skips (CR 500.11: "skip your next ...").
         skips: t.skips.get(seat).copied().unwrap_or(0),
         n_ins: t.n_ins(),
         inserted: t.inserted,
-        no_first_draw: !draws && turn_no == 1,
+        // Engine point (CR 103.8a): wrong, the starting seat draws at two seats.
+        no_first_draw: !draws && turn_no == 1 && !gx_state::mutant::on("first-draw-kept"),
         attackers,
     }
 }

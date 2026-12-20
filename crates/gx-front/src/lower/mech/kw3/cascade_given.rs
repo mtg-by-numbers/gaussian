@@ -46,7 +46,8 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     if kind(change) != Some("PlayerRule") || !null(rule.get("nth_each_turn")) {
         return None;
     }
-    let terms = args(rule.get("abilities")?).arr()?;
+    let list = rule.get("abilities")?;
+    let terms = args(list).arr().filter(|_| kind(list) == Some("List"))?;
     let cascade_term = |t: &Value| {
         let t = args(t);
         kind(t).is_none()

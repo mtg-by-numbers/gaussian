@@ -59,12 +59,13 @@ impl SearchDecider {
         req: &Choose,
         cmap: &CandidateMap,
         (sims, dl): Budget,
+        root_logits: Option<&[i32]>,
     ) -> Vec<(u64, u64, i64)> {
         if s.codes.is_empty() {
             return Vec::new();
         }
         self.hbot_fallback.reset(s.seed, s.seat);
-        let out = self.run_search_budget(s, req, (sims, dl));
+        let out = self.run_search_budget_with_prior(s, req, (sims, dl), root_logits);
         let n = usize::from(out.root_n).min(out.root_codes.len());
         let short = out.stopped && (out.scored < self.cfg.min_sims.min(sims) || n == 0);
         if short {
@@ -102,9 +103,27 @@ impl SearchDecider {
 }
 pub(crate) fn choose_priority(
     dec: &mut SearchDecider,
-    (sess, req, seed): (&ShadowSession, &Choose, u64),
+    a: (&ShadowSession, &Choose, u64),
     stats: &mut ShadowStats,
 ) -> Result<Option<u64>, String> {
+    choose_priority_with_prior(dec, a, stats, |_, _| None)
+}
+/// Multi-determinization priority search returning per-wire `(visits, q_sum_q16, det_wins)`
+/// aggregated across determinizations, with an optional per-world external Q16 root prior.
+///
+/// Scale of `q_sum_q16`: `gx_search::tree::Outcome::root_q[i]` is the searching seat's
+/// visit-weighted mean edge value in Q16 of `gx_search::sim::leaf::POT` (`65_536` = 1.0 pot
+/// share; in `[0, 65_536]` for standard leaves, and up to `65_536 + urgency` at `dt = 0`
+/// when `Config::urgency > 0` adds a terminal-win or elimination bonus; FPU reduction is
+/// never included). Each determinization contributes `root_q[i] * root_visits[i]` to
+/// `q_sum_q16` (or `(1, 0)` on a short/unvisited single-wire fallback), so the
+/// visit-weighted mean Q16 value across determinizations is `q_sum_q16 / (visits as i64)`.
+pub fn choose_priority_distribution_with_prior(
+    dec: &mut SearchDecider,
+    (sess, req, seed): (&ShadowSession, &Choose, u64),
+    stats: &mut ShadowStats,
+    mut root_prior: impl FnMut(&mut StagedState, &CandidateMap) -> Option<Vec<i32>>,
+) -> Result<BTreeMap<u64, (u64, i64, u32)>, String> {
     let cs = &req.decision.candidates;
     let kind = cs.first().map_or("", |c| c.semantic.kind.as_str());
     let mut tot: BTreeMap<u64, (u64, i64, u32)> = BTreeMap::new();
@@ -118,8 +137,9 @@ pub(crate) fn choose_priority(
                 Ok(false)
             };
         }
+        let logits = root_prior(&mut s, &cmap);
         let mut best = None;
-        for (wid, v, q) in d.search_root_distribution(&mut s, req, &cmap, b) {
+        for (wid, v, q) in d.search_root_distribution(&mut s, req, &cmap, b, logits.as_deref()) {
             let e = tot.entry(wid).or_default();
             (e.0, e.1) = (e.0.saturating_add(v), e.1.saturating_add(q));
             if best.is_none_or(|(bw, bv, bq)| (v, q, Reverse(wid)) > (bv, bq, Reverse(bw))) {
@@ -131,6 +151,17 @@ pub(crate) fn choose_priority(
         }
         Ok(true)
     })?;
+    Ok(tot)
+}
+/// Multi-determinization priority search with an optional per-world external
+/// Q16 root policy logit callback (called after staging each determinization).
+pub fn choose_priority_with_prior(
+    dec: &mut SearchDecider,
+    a: (&ShadowSession, &Choose, u64),
+    stats: &mut ShadowStats,
+    root_prior: impl FnMut(&mut StagedState, &CandidateMap) -> Option<Vec<i32>>,
+) -> Result<Option<u64>, String> {
+    let tot = choose_priority_distribution_with_prior(dec, a, stats, root_prior)?;
     let key = |&(&w, &(v, q, m)): &(&u64, &(u64, i64, u32))| (v, q, m, Reverse(w));
     Ok(tot.iter().max_by_key(key).map(|(&w, _)| w))
 }

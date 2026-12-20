@@ -156,10 +156,45 @@ fn snapshot<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 pub(super) fn deals(c: &Combatant, u: &Unit, step: u8) -> bool {
     let snap = c.flags & combat_flag::FS_SNAP != 0;
     if step == FIRST {
-        snap
+        snap || victim_point()
+    } else if snap {
+        // Engine point (CR 702.4): wrong, double strike read as first strike.
+        (u.any(kw::DOUBLE_STRIKE)
+            && !shadow_point(u)
+            && !gx_state::mutant::on("double-strike-read-as-first-strike"))
+            || gx_state::mutant::on("first-strike-deals-again")
+            || lost_double_point(u)
     } else {
-        !snap || u.any(kw::DOUBLE_STRIKE) || gx_state::mutant::on("first-strike-deals-again")
+        !late_first_point(u)
     }
+}
+
+/// Engine point (CR 702.7b, 702.4b): wrong, every creature deals damage in
+/// the first-strike step. Debug builds only.
+#[cold]
+fn victim_point() -> bool {
+    gx_state::mutant::on("first-strike-victim-strikes-back")
+}
+
+/// Engine point (CR 702.4d): wrong, a first striker that gains double strike
+/// deals no damage a second time. Debug builds only.
+#[cold]
+fn shadow_point(u: &Unit) -> bool {
+    gx_state::mutant::on("first-strike-shadows-double-strike") && u.any(kw::FIRST_STRIKE)
+}
+
+/// Engine point (CR 702.4c): wrong, a creature that lost double strike after
+/// the first step deals damage again. Debug builds only.
+#[cold]
+fn lost_double_point(u: &Unit) -> bool {
+    gx_state::mutant::on("lost-double-strike-still-deals") && !u.any(kw::FIRST_STRIKE)
+}
+
+/// Engine point (CR 702.7c): wrong, a creature that gains first strike after
+/// the first step deals no damage in the regular step. Debug builds only.
+#[cold]
+fn late_first_point(u: &Unit) -> bool {
+    gx_state::mutant::on("late-first-strike-deals-nothing") && u.any(kw::FIRST_STRIKE)
 }
 
 /// The step (`FIRST` or `REGULAR`) of the damage frame at `at`.
@@ -194,6 +229,11 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let Some(c) = super::row(cx.g, i) else {
             continue;
         };
+        // Engine point (CR 703.4m): wrong, combat damage is dealt one creature
+        // at a time, attackers first: a blocker their damage destroys deals none.
+        if gx_state::mutant::on("damage-in-sequence") && killed_first(cx, &c, k) {
+            continue;
+        }
         if super::is(cx.g, &c, combat_role::BLOCKER) {
             match super::assign::blocker(cx, f.at, (i, &c), k, step, true)? {
                 Walk::Done(n) => k = n,
@@ -204,6 +244,22 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(Walk::Done(k))
 }
 
+/// Whether the first `k` staged damage rows are lethal to row `c`'s creature
+/// ([`deal`]'s engine point, CR 703.4m).
+#[cold]
+fn killed_first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    c: &Combatant,
+    k: usize,
+) -> bool {
+    let Some(u) = unit_of(cx, c.obj) else {
+        return false;
+    };
+    let rows = cx.env.staged.get(..k).unwrap_or(&[]);
+    let hit: u32 = rows.iter().filter(|e| e.b == c.obj).map(|e| e.c()).sum();
+    hit + u32::from(u.damage) >= u.toughness.max(0) as u32
+}
+
 /// The combat damage `u` deals (CR 510.1a): its power, or its toughness when
 /// a rule says so (CR 510.1c, 609.4), never below 0. A game whose program has
 /// no rule reads the power and nothing else.
@@ -212,8 +268,11 @@ pub(super) fn dealt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     u: &Unit,
 ) -> u32 {
-    let rule = cx.env.derive.prog.has_rules()
-        && (by_toughness(cx, u) || gx_state::mutant::on("toughness-damage-sticks"));
+    // Engine point (CR 120.2a): wrong, every creature deals combat damage equal
+    // to its toughness.
+    let rule = gx_state::mutant::on("combat-damage-is-toughness")
+        || cx.env.derive.prog.has_rules()
+            && (by_toughness(cx, u) || gx_state::mutant::on("toughness-damage-sticks"));
     chars::combat_damage(i32::from(u.power), i32::from(u.toughness), rule)
 }
 
@@ -304,7 +363,9 @@ pub(super) fn recipient<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         } else {
             t
         };
-        return (cx.live_mask() & (1 << t) != 0).then_some(t);
+        // CR 800.4e: a seat that left is dealt none (engine point there).
+        let here = cx.live_mask() & (1 << t) != 0 || crate::act::damage_to_leaver();
+        return here.then_some(t);
     }
     // CR 506.4c: an object receives it only while its `ATTACKED` row is in
     // combat (the combat check drops the row when it stops being one).

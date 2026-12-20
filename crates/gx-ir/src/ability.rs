@@ -168,6 +168,74 @@ pub enum ActCond {
     /// permanent the source is attached to resolves and is untapped as the
     /// ability is begun (CR 602.5, 303.4b, 701.26a).
     HostUntapped,
+    // SIGN: #2729 (D-LABEL append)
+    /// "Activate only if an opponent ...": some opponent of the activator
+    /// still in the game passes the condition, written as a trigger's or a
+    /// spell's opponent condition is (CR 602.5b, 102.2, 800.4a).
+    Opponent(crate::flow::Cond),
+    // SIGN: #2729 (D-LABEL append)
+    /// "Activate only if there are `n` or more card types among cards in your
+    /// graveyard" (delirium): the cards of the activator's own graveyard show
+    /// at least `n` different card types among them as the ability is begun,
+    /// each type counted once however many cards have it (CR 602.5b, 205.2a,
+    /// 404.1).
+    YardTypes(u8),
+    // SIGN: #2729 (D-LABEL append)
+    /// The activator's permanents passing `filter` show at least `n`
+    /// different values of `prop` among them as the ability is begun: names
+    /// (CR 201.2) or colours (CR 105.2), a nameless or colourless object
+    /// adding none (CR 602.5b). `filter` names neither a controller nor a
+    /// zone.
+    DifferentAmong {
+        /// The property counted: `Names` or `Colours`.
+        prop: crate::arith::DistinctProp,
+        /// How many different values.
+        n: u8,
+        /// What each counted permanent must be.
+        filter: Filter,
+    },
+    // SIGN: #2729 (D-LABEL append)
+    /// The activator's permanents passing `filter` and the cards of their own
+    /// graveyard passing it number at least `n` together as the ability is
+    /// begun (CR 602.5b, 404.1). `filter` names neither a controller, an owner
+    /// nor a zone.
+    YardAndBoard {
+        /// How many objects, both zones counted.
+        n: u8,
+        /// What each counted object must be.
+        filter: Filter,
+    },
+    // SIGN: #2729 (D-LABEL append)
+    /// Every condition holds as the ability is begun (CR 602.5b): "activate
+    /// only during your turn and only if ...".
+    AllOf(Vec<ActCond>),
+    // SIGN: #2729 (D-LABEL append)
+    /// The condition does not hold as the ability is begun (CR 602.5b): "only
+    /// if you control no creatures", "only if you have one or fewer cards in
+    /// hand".
+    Not(Box<ActCond>),
+    // SIGN: #2729 (D-LABEL append)
+    /// The activator's life total is at least `n` as the ability is begun
+    /// (CR 602.5b, 119.1).
+    LifeAtLeast(u16),
+    // SIGN: #2729 (D-LABEL append)
+    /// The activator owns at least `n` cards in exile as the ability is begun
+    /// (CR 602.5b, 406.1, 108.3): each exiled card they own counts, face up or
+    /// face down, whoever exiled it.
+    ExileOwned(u8),
+    // SIGN: #2729 (D-LABEL append)
+    /// The permanent the source is attached to passes `filter` as the ability
+    /// is begun (CR 602.5b, 301.5, 303.4), as a colour asked of an enchanted
+    /// creature. Its controller need not be the activator; the
+    /// condition never holds while the source is attached to nothing.
+    /// `filter` names neither a controller nor a zone.
+    HostMatches(Filter),
+    // SIGN: #2729 (D-LABEL append)
+    /// A per-turn use limit that is a count: [`ActCond::MaxPerTurn`] whose
+    /// maximum is the number of the activator's
+    /// permanents passing `filter` as the ability is begun (CR 602.5,
+    /// 602.5b). `filter` names neither a controller nor a zone.
+    MaxPerTurnCount(Filter),
 }
 
 /// Timing limits of an activated ability (CR 602.5).
@@ -469,6 +537,17 @@ pub enum Repl {
         objects: Filter,
         /// The token the reflexive trigger creates.
         token: Box<crate::tokens::CreateTokens>,
+    },
+    // SIGN (#5771): appended last.
+    /// The source, discarded from its owner's hand by a spell or ability a
+    /// player `by` (relative to the owner) controls, goes to `to` in place of
+    /// the owner's graveyard (CR 614.1a, 701.9a, 113.6). The cleanup discard
+    /// and a discard paid as a cost have no such causer (CR 514.1, 118.8).
+    SelfDiscardedInstead {
+        /// Whose spell or ability causes the discard, relative to the owner.
+        by: crate::filter::Relation,
+        /// Where the card goes instead.
+        to: crate::effect::Destination,
     },
 }
 

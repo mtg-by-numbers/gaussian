@@ -30,10 +30,12 @@
 
 use std::mem::offset_of;
 
+use gx_compile::routine::pay::{PAY_PHASE, PAY_UNLESS};
 use gx_core::control::{Decision, FrameKind, Outcome, Topic, cast, choose, frame_at};
 use gx_core::legal::operand::{Action, decode};
 use gx_oracle::canon::{act, pack};
 use gx_oracle::trace::ExceptionClass;
+use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::event::EmitStore;
 use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::d05_cast_resolve::CastFrame;
@@ -50,27 +52,55 @@ const ADDL_AT: usize = offset_of!(CastFrame, plan) + 18;
 const COST_CHOICE_ASKED: u16 = 1 << 14;
 
 impl<P: Program> CanonSession<'_, P> {
-    /// Whether `d` is a plain pay ask (CR 118.1, 608.2c) of the spell now
-    /// resolving: the one gorge poses as a mode pick, not as YES / NO.
+    /// Whether `d` is a resolving spell's two-way optional cost (`OneOf`: two
+    /// plain `PAY_COST` asks writing to the same register, `spell-pay-as-mode`).
+    /// A single optional payment on a resolving spell ("may pay [cost]. If the
+    /// player does, ...") stays `YES` / `NO` (CR 608.2d, `canon.rs`).
     pub(super) fn is_spell_pay_ask(&mut self, d: &Decision) -> bool {
         let r = EmitStore::regions(self.g);
         let Some(f) = frame_at(r.frames, r.control.used, d.frame) else {
             return false;
         };
-        let ck = (f.kind == FrameKind::Choose)
+        if f.kind != FrameKind::Choose {
+            return false;
+        }
+        let at = usize::from(f.at);
+        let ck = r.frames.get(at + offset_of!(FrameChoose, ckind)).copied();
+        let plain = ck.is_some_and(|c| c & 0x0f == choose::kind::PAY && c & choose::UNLESS == 0);
+        let Some(&reg) = r.frames.get(at + offset_of!(FrameChoose, reg)) else {
+            return false;
+        };
+        // A stack object with no source is a spell; an ability names its source.
+        let routine = plain
             .then(|| {
-                r.frames
-                    .get(usize::from(f.at) + offset_of!(FrameChoose, ckind))
-                    .copied()
+                zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
+                    .first()
+                    .and_then(|&sl| r.slots.get(usize::from(sl)))
+                    .filter(|s| s.stack_source == 0)
+                    .map(|s| s.stack_ability)
             })
             .flatten();
-        let plain = ck.is_some_and(|c| c & 0x0f == choose::kind::PAY && c & choose::UNLESS == 0);
-        // A stack object with no source is a spell; an ability names its source.
-        plain
-            && zone::segment(r.order, r.zones, r.index, zone::stack(r.n))
-                .first()
-                .and_then(|&sl| r.slots.get(usize::from(sl)))
-                .is_some_and(|s| s.stack_source == 0)
+        let Some(sp) = routine.and_then(|id| self.book.spell_by_routine(id)) else {
+            return false;
+        };
+        let asks = sp
+            .ops
+            .iter()
+            .filter_map(|&w| Instr::decode(w).ok())
+            .filter(|i| {
+                i.op == Opcode::PayCost
+                    && matches!(i.args[0], Arg::Reg(r) if r == reg)
+                    && matches!(i.args[1], Arg::Imm(ix) if ix & (PAY_PHASE | PAY_UNLESS) == 0)
+            })
+            .count();
+        asks >= 2
+    }
+
+    /// Whether `d` is a fixed-object optional sacrifice payment with no
+    /// consequence on declining (`choose::fixed_pay == Some(false)`, CR 608.2d).
+    pub(super) fn is_fixed_pay_may(&mut self, d: &Decision) -> bool {
+        let r = EmitStore::regions(self.g);
+        choose::fixed_pay(r.frames, r.control.used, r.slots.len(), d.frame) == Some(false)
     }
 
     /// Fills the candidate scratch for a spell's pay ask: MODE 0 for yes (pay),
@@ -101,7 +131,7 @@ impl<P: Program> CanonSession<'_, P> {
     /// leader chose is the kicked one, "no" otherwise; `None` for any other
     /// decision.
     pub(super) fn kick_answer(&mut self, d: &Decision, codes: &[u32]) -> Option<u16> {
-        let yes_offered = kick::ask_shape(self.g, d, codes)?;
+        let (no_offered, yes_offered) = kick::ask_shape(self.g, d, codes)?;
         let f = self.frame_ref(d.frame)?;
         if !self.book.has_casting() {
             return None;
@@ -110,7 +140,7 @@ impl<P: Program> CanonSession<'_, P> {
         if !self.book.casting(card, face).iter().any(|c| c.kicker()) {
             return None;
         }
-        let want = std::mem::take(&mut self.kick.cast) && yes_offered;
+        let want = (std::mem::take(&mut self.kick.cast) || !no_offered) && yes_offered;
         codes
             .iter()
             .position(|&c| matches!(decode(c), Action::Choose { n } if (n != 0) == want))

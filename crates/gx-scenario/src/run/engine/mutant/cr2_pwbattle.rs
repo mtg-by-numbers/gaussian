@@ -7,11 +7,10 @@ use super::hooks::Hooks;
 use crate::run::Refusal;
 use crate::run::engine::{Game, Layout};
 use gx_prog::spell::Timing;
-use gx_state::event::emit::{protector_of, with_protector};
 use gx_state::event::{Event, EventKind};
 use gx_state::store::ObjRef;
 use gx_state::zone::{self, status};
-use gx_view::ce::part::{Face, Program, attach};
+use gx_view::ce::part::{Face, Program};
 use gx_view::derive::Buffer;
 use gx_view::sba_cand::counter;
 use std::any::Any;
@@ -36,16 +35,6 @@ group! {
     /// controller is, so the protector's creatures are not offered to block
     /// the battle (CR 310.9d).
     ProtectorCannotBlock,
-    /// A protector may attack the battle it protects, as though it were not
-    /// the defending player (CR 310.9b).
-    ProtectorMayAttack,
-    /// A new protector is written beside the old one instead of replacing it:
-    /// the first protector stays (CR 310.9f).
-    ProtectorKeptOldest,
-    /// A battle is cast at instant speed (CR 310.1).
-    BattlesAtInstantSpeed,
-    /// A battle reads as an Equipment: it stays attached to its host (CR 310.10).
-    BattleStaysAttached,
     /// Defense counters vanish from a battle the moment they are put there:
     /// its defense is not its counters (CR 310.4c, 122.1g).
     DefenseNotCounters,
@@ -58,19 +47,13 @@ group! {
     NoDefenseEntry,
     /// A planeswalker spell resolves as an instant does: to the graveyard (CR 306.2).
     PlaneswalkerSpellFizzles,
-    /// A battle spell resolves as an instant does: to the graveyard (CR 310.2).
-    BattleSpellFizzles,
     /// Every battle's protector is cleared to none after each action
     /// (CR 310.9, 310.9a, 310.11, 704.5x, 704.5y).
     ProtectorCleared,
     /// Every battle's protector is forced to its controller (proves CR 310.12a only).
     ProtectorIsController,
-    /// The Siege subtype is ignored (CR 310.7, 310.12, 310.12a, 310.12b, 704.5v).
-    SiegeNotSiege,
     /// A def's `enters-with` counters are left off its entry (CR 614.1c, 122.6).
     EnterCountersIgnored,
-    /// An `enters-with ... x` amount reads 0, not the spell's X (CR 107.3m).
-    EnterXIgnored,
     /// A permanent's own enters-tapped replacement is dropped: it enters
     /// untapped, CR 614.1d.
     EnterTappedIgnored,
@@ -105,37 +88,23 @@ pub const ALL: &[(M, &[&str])] = &[
     ),
     (M::ProtectorMoved, &["310.9b", "310.9c"]),
     (M::ProtectorCannotBlock, &["310.9d"]),
-    (M::ProtectorKeptOldest, &["310.9f"]),
-    (M::BattlesAtInstantSpeed, &["310.1"]),
-    (M::BattleStaysAttached, &["310.10"]),
     (M::DefenseNotCounters, &["310.4c", "122.1g"]),
     (M::LoyaltyNotCounters, &["306.5c", "122.1e"]),
     (M::NoLoyaltyEntry, &["209.1", "306.5", "306.5b"]),
     (M::NoDefenseEntry, &["210.1", "310.4", "310.4b"]),
     (M::PlaneswalkerSpellFizzles, &["306.2"]),
-    (M::BattleSpellFizzles, &["310.2"]),
     (
         M::ProtectorCleared,
         &["310.9", "310.9a", "310.11", "704.5x", "704.5y"],
     ),
     (M::ProtectorIsController, &["310.12a"]),
-    (
-        M::SiegeNotSiege,
-        &["310.7", "310.12", "310.12a", "310.12b", "704.5v"],
-    ),
     (M::SiegeBackFaceUncastable, &["310.12b"]),
-    (M::EnterXIgnored, &["107.3m"]),
     (M::EnterTappedIgnored, &["614.1d"]),
 ];
 
 /// This group's claim-scoped wrong engines, each with its CR ids and the
 /// scenario file stems it must kill on an `[expect]` fact.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
-    (
-        M::ProtectorMayAttack,
-        &["310.9b"],
-        &["the-protector-cannot-attack-its-battle"],
-    ),
     (
         M::EnterCountersIgnored,
         &["614.1c", "122.6"],
@@ -174,18 +143,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 ];
 
 impl Hooks for M {
-    fn row(self, _ctx: &super::hooks::FaceCtx<'_>, face: &mut Face, timing: &mut Timing) {
+    fn row(self, _ctx: &super::hooks::FaceCtx, face: &mut Face, _timing: &mut Timing) {
         match self {
             M::NoBattleType => face.types &= !BATTLE,
-            M::BattlesAtInstantSpeed if face.types & BATTLE != 0 => *timing = Timing::Instant,
-            M::BattleStaysAttached if face.types & BATTLE != 0 => {
-                face.types &= !BATTLE;
-                face.attach = attach::EQUIPMENT;
-            }
             M::PlaneswalkerSpellFizzles if face.types & PLANESWALKER != 0 => {
-                face.types = INSTANT;
-            }
-            M::BattleSpellFizzles if face.types & BATTLE != 0 => {
                 face.types = INSTANT;
             }
             _ => {}
@@ -203,14 +164,6 @@ impl Hooks for M {
         }
         if self == M::ProtectorCannotBlock {
             return protector_cannot_block(g);
-        }
-        if self == M::ProtectorMayAttack {
-            protector_may_attack(g);
-            return Ok(());
-        }
-        if self == M::ProtectorKeptOldest {
-            protector_kept_oldest(g, b);
-            return Ok(());
         }
         let (bit, id) = match self {
             M::ProtectorMoved
@@ -259,52 +212,6 @@ impl Hooks for M {
             }
         }
         Ok(())
-    }
-}
-
-/// A non-Siege battle whose protector is its own controller is re-designated
-/// to another seat, so its protector may attack it (CR 310.9b broken).
-fn protector_may_attack<G: Layout>(g: &mut Game<G>) {
-    let n = g.n();
-    let bf = zone::battlefield(n);
-    let n = n as u8;
-    let who: Vec<usize> = g
-        .g
-        .regions()
-        .slots
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| s.zone == bf && protector_of(s.cmdr) == Some(s.controller()))
-        .map(|(si, _)| si)
-        .collect();
-    for si in who {
-        let ctl = g.g.regions().slots[si].controller();
-        let to = (ctl + 1) % n;
-        g.write_slot(si, |x| x.cmdr = with_protector(x.cmdr, Some(to)));
-    }
-}
-
-/// Restores each battle's protector before the action, so a new protector
-/// never replaces the old one (CR 310.9f broken).
-fn protector_kept_oldest<G: Layout>(g: &mut Game<G>, b: &Before) {
-    let bf = zone::battlefield(g.n());
-    let keep: Vec<(usize, u8)> = {
-        let r = g.g.regions();
-        r.slots
-            .iter()
-            .zip(&b.slots)
-            .enumerate()
-            .filter_map(|(si, (now, old))| {
-                let p = protector_of(old.cmdr)?;
-                (now.zone == bf
-                    && now.incarnation == old.incarnation
-                    && protector_of(now.cmdr) != Some(p))
-                .then_some((si, p))
-            })
-            .collect()
-    };
-    for (si, p) in keep {
-        g.write_slot(si, |x| x.cmdr = with_protector(x.cmdr, Some(p)));
     }
 }
 

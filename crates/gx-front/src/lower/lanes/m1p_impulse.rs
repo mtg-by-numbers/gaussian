@@ -65,7 +65,6 @@
 use super::{Answer, Hooks};
 use crate::json::Value;
 use super::m1_thisway::body_map_with;
-use crate::lower::ability::ability as lower_ability;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
 use gx_ir::effect::Effect;
@@ -124,7 +123,7 @@ fn picks_only(v: &Value) -> bool {
 }
 
 /// The lane's own operation kind a rewritten pair carries.
-const OP: &str = "ImpulseExile";
+pub(super) const OP: &str = "ImpulseExile";
 
 /// An ability holding a pair, lowered from a copy with the pair rewritten.
 fn ability(a: &Value) -> Answer<Ability> {
@@ -134,7 +133,7 @@ fn ability(a: &Value) -> Answer<Ability> {
         Err(e) => return Some(Err(e)),
     };
     match rewrite(held.as_ref().unwrap_or(a)) {
-        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(Some(copy)) => Some(super::fold_credit::lowered(a, &copy, super::fold_credit::impulse)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }
@@ -271,11 +270,12 @@ fn pairs(ins: &[Value]) -> Result<Option<Value>, Refusal> {
             if chose && (wrapped || top.face_down || window.until == "held") {
                 return Err(shape("impulse choose one"));
             }
-            // CR 608.2c: a later reader of the result has no register here.
+            // CR 608.2c: a later reader of the result has no register here, nor
+            // of the permission's own (an id under `0x8000_0000` is one something reads).
             let used = i + 2 + usize::from(chose);
-            if ins[used..]
-                .iter()
-                .any(|x| mentions(x, r) || mentions(x, top.result))
+            let own = args(next).get("result").and_then(Value::uint);
+            if own.is_some_and(|n| n < 0x8000_0000)
+                || ins[used..].iter().any(|x| mentions(x, r) || mentions(x, top.result))
             {
                 return Err(shape("impulse result"));
             }
@@ -592,7 +592,9 @@ fn terms_of(p: &Value) -> Option<Terms<'_>> {
     };
     let mut any = (false, false);
     let mut condition = None;
-    for (k, v) in terms.obj()? {
+    for (k, _) in terms.obj()? {
+        // #3536: each term is checked, so read by `get` (by copy on a rewrite).
+        let v = terms.get(k)?;
         let inert = v.is_null()
             || matches!(v, Value::Bool(false))
             || v.arr().is_some_and(<[_]>::is_empty);

@@ -35,6 +35,11 @@ pub(crate) fn reads(prog: &dyn Program, e: &CeEntry, p: &Part) -> FieldMask {
         && e.record == NO_RECORD
         && let Some(pf) = prog.part_filter(e.routine, e.part)
     {
+        // Engine point (CR 613.8, 613.8a): a filter on power or toughness
+        // makes no dependency, so layer 7 keeps timestamp order.
+        if gx_state::mutant::on("pt-dependency-ignored") {
+            return 0;
+        }
         return pf.chars_reads & cf::CHARS_PT;
     }
     0

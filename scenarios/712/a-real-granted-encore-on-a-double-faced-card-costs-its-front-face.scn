@@ -1,0 +1,41 @@
+# Four seats. A real creature whose static gives each artifact creature card in
+# its controller's graveyard encore at that card's own mana cost (Oracle id
+# c51078d9-a53a-49ae-9658-2bc00cce2b81), and a real double-faced card whose
+# front face is an artifact creature costing {1} and whose back face has no
+# mana cost (Oracle id 9b5cf592-8385-4115-b27a-98f42bdf6329) in p1's
+# graveyard. In the graveyard the card has its front face's characteristics
+# only (CR 712.6a): the ability, after the card's one printed ability, costs
+# {1} and spends the pool.
+scenario a-real-granted-encore-on-a-double-faced-card-costs-its-front-face
+cites 712.6a
+source cr-rule 712.6a
+seats 4
+format commander
+tag activate faces keyword oracle multiplayer
+def "Stand-in Surgeon" oracle c51078d9-a53a-49ae-9658-2bc00cce2b81
+def "Stand-in Gargoyle" oracle 9b5cf592-8385-4115-b27a-98f42bdf6329
+
+[setup]
+card p1 battlefield "Stand-in Surgeon" as @surgeon
+card p1 graveyard "Stand-in Gargoyle" as @enc
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {1}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @enc 1
+
+[actions]
+p1 activate @enc ability 1
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @enc exile
+pool p1 0

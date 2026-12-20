@@ -50,6 +50,7 @@ mod error;
 pub(crate) mod faces;
 mod follow;
 mod library;
+pub(crate) use library::ScryState;
 pub(crate) use library::put_flag;
 mod mana;
 mod mid_sba;
@@ -72,10 +73,12 @@ pub use codes::{position, zone_code};
 use counters::counters_on;
 pub use error::ExecError;
 use error::derive_err;
+pub(crate) use library::mill_asked;
 use obj_ops::live_existing;
 pub use seat_ops::{EACH_KIND_COUNTER, ENTERING_COUNTER};
 pub use sets::{cast_flag, set_op};
 pub use types::{Context, Done, Regs, Routine, Work};
+use zone_move::{exile_from, spares_indestructible};
 
 /// Values below this in an `obj` operand are seats, not ObjRefs.
 pub const SEAT_LIMIT: u32 = 0x1_0000;
@@ -135,6 +138,8 @@ pub struct Exec<'w> {
     drawn: Option<u32>,
     /// The `replace::result` bits of the last flushed batch.
     result: u8,
+    /// The next flushed batch's entering objects lose all abilities as they enter (CR 614.12).
+    arrival_no_abilities: bool,
 }
 
 /// An operand value: present, or read from a dead register (the op skips).
@@ -179,6 +184,7 @@ impl<'w> Exec<'w> {
             batches: 0,
             drawn: None,
             result: 0,
+            arrival_no_abilities: false,
         }
     }
 
@@ -402,6 +408,7 @@ impl<'w> Exec<'w> {
                 }
                 self.open = false;
                 self.unmade_watch(g);
+                self.arrival_no_abilities = self.arrival_removes_abilities(g, routine);
                 self.flush_via::<J, L, G, C>(g, d, log, chance, pc)?;
                 self.unmade_settle(g);
             }
@@ -519,7 +526,7 @@ impl<'w> Exec<'w> {
                 let (from_ok, to, cause) = match op {
                     // CR 701.8a, 701.21a: only a permanent is destroyed or sacrificed.
                     Opcode::Destroy => (
-                        zn == zone::battlefield(n),
+                        zn == zone::battlefield(n) && !token_spared(g, si),
                         zone::graveyard(owner),
                         Cause::Destroy,
                     ),
@@ -537,13 +544,13 @@ impl<'w> Exec<'w> {
                         zone::graveyard(owner),
                         Cause::Discard,
                     ),
-                    _ => (zn != zone::NONE, zone::exile(n), Cause::Exile), // CR 406.7
+                    _ => (exile_from(zn, n), zone::exile(n), Cause::Exile), // CR 406.7
                 };
                 // CR 702.12b: an indestructible permanent is not destroyed.
                 // CR 702.26b: phased-out permanents were already excluded by
                 // `live_existing` / `find_for_action`.
                 let from_ok =
-                    from_ok && !(op == Opcode::Destroy && self.indestructible(g, d, si, pc)?);
+                    from_ok && !(spares_indestructible(op) && self.indestructible(g, d, si, pc)?);
                 if from_ok {
                     let obj = ObjRef {
                         slot: si as u16,
@@ -564,25 +571,7 @@ impl<'w> Exec<'w> {
                 // CR 701.17a: the top N cards, one batch; fewer when the library is short (701.17b).
                 let s = Self::seat(g, get!(a), pc, op)?;
                 let count = amount(get!(b)) as usize; // CR 107.1b: a negative count mills nothing (F18)
-                let mut i = 0;
-                while i < count {
-                    let obj = {
-                        let r = g.regions();
-                        let lib =
-                            zone::segment(r.order, r.zones, r.index, zone::library(s as usize));
-                        let Some(&slot) = lib.get(i) else { break };
-                        let Some(sl) = r.slots.get(slot as usize) else {
-                            break;
-                        };
-                        ObjRef {
-                            slot,
-                            incarnation: sl.incarnation,
-                        }
-                    };
-                    let to = pack_dest(zone::graveyard(s as usize), Pos::Top);
-                    self.stage(Event::zone_move(0, obj.to_u32(), to, Cause::Mill), pc)?;
-                    i += 1;
-                }
+                self.mill(g, s as usize, count, pc)?;
             }
             Opcode::Draw => self.draw::<J, L, G>(g, d, log, routine, ins, pc)?,
             Opcode::Drawn => self.drawn_op(ins),
@@ -728,4 +717,14 @@ pub const fn damage_unpreventable(src: u32, to: u32, n: u32) -> Event {
 /// amount is 0 (CR 107.1b).
 fn amount(x: u32) -> u32 {
     (x as i32).max(0) as u32
+}
+
+/// Engine point (CR 111.6): wrong, a destroy passes over a token, as if a
+/// token were not a permanent that effects on permanents affect.
+fn token_spared<G: EmitStore + ?Sized>(g: &mut G, si: usize) -> bool {
+    gx_state::mutant::on("token-not-destroyed")
+        && g.regions()
+            .slots
+            .get(si)
+            .is_some_and(|s| s.status & zone::status::TOKEN != 0)
 }

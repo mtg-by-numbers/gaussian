@@ -199,7 +199,8 @@ pub(super) fn all_feasible<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 
 /// Whether mode `mode` of `spell` (the card in `slot`, cast by `seat`) can
 /// have its targets chosen: a legal candidate for each (CR 601.2c), and one
-/// to divide per target (601.2d).
+/// to divide per target (601.2d). `promised` is `Some` for a copy, whose gift
+/// is decided and whose places may keep their targets (CR 707.10c).
 #[inline(never)]
 pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -250,17 +251,12 @@ pub(super) fn feasible_mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
     }
     if upto::has_required_distinct_in(up_to, r.clone()) && !ignores {
-        let sk =
-            super::candidates::feasible::joint::inactive_mask(spell.targets, gift_only, true, 0);
-        return super::candidates::feasible::joint::distinct_words(
-            cx,
-            spell.targets,
-            r,
-            up_to,
-            sk,
-            slot,
-            (seat, 0),
-        );
+        use super::candidates::feasible::joint;
+        let sk = joint::inactive_mask(spell.targets, gift_only, false, 0);
+        if promised.is_some() {
+            return joint::copy_words(cx, spell.targets, r, (up_to, sk), slot, (seat, 0));
+        }
+        return joint::distinct_words(cx, spell.targets, r, up_to, sk, slot, (seat, 0));
     }
     Ok(true)
 }
@@ -387,7 +383,15 @@ fn copy_distinct_ok<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let sk = joint::inactive_mask(spell.targets, g, k, alt);
     let rg = 0..spell.targets.len().min(8);
-    joint::distinct_words(cx, spell.targets, rg, up_to, sk, slot, (seat, 0))
+    joint::copy_words(cx, spell.targets, rg, (up_to, sk), slot, (seat, 0))
+}
+
+fn copy_skip(t: &gx_prog::spell::Target, i: usize, (p, k, alt): (bool, bool, u8), up: u16) -> bool {
+    (t.gift_only && !p)
+        || (t.kicked_only && !k)
+        || (t.unkicked_only && k)
+        || (i < 8 && (alt >> i) & 1 != 0)
+        || upto::optional(up, i)
 }
 
 /// [`feasible`] for stack object `o`, a copy that already has its modes
@@ -408,15 +412,11 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             0
         };
         let up_to = prog.up_to_targets(spell.routine);
+        let flags = (promised == Some(true), kicked, alt_skip);
         for (i, t) in spell.targets.iter().enumerate() {
-            if (t.gift_only && promised != Some(true))
-                || (t.kicked_only && !kicked)
-                || (i < 8 && (alt_skip >> i) & 1 != 0)
-                || upto::optional(up_to, i)
+            if !copy_skip(t, i, flags, up_to)
+                && first_candidate(cx, t, o.slot, (seat, 0))?.is_none()
             {
-                continue;
-            }
-            if first_candidate(cx, t, o.slot, (seat, 0))?.is_none() {
                 return Ok(false);
             }
         }
@@ -424,7 +424,7 @@ pub(crate) fn feasible_copy<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
             cx,
             spell,
             up_to,
-            (promised != Some(true), !kicked, alt_skip),
+            (promised != Some(true), kicked, alt_skip),
             (o.slot, seat),
         );
     }
@@ -486,6 +486,26 @@ pub(super) fn targets_legal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     super::splice::Ops(cx).targets_legal(o, spell, (by, colours))
 }
 
+/// The stage after the targets (CR 601.2d): the shares when the spell divides and has a
+/// chosen target (at a place, or a pick of the run word it divides over), else the check.
+fn after_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    o: ObjRef,
+    spell: &Spell<'_>,
+) -> Result<Flow, StepError> {
+    let prog = cx.env.derive.prog;
+    if spell.divide > 0
+        && let Some(first) = super::divide::next(cx.g, (prog, cx.env.has_casting), spell, o, 0)
+    {
+        cx.set(f.at as usize + CURSOR, 1, first as u64)?;
+        cx.set_pc(f.at, stage::DIVIDE)?;
+    } else {
+        cx.set_pc(f.at, stage::CHECK)?;
+    }
+    Ok(Flow::Continue)
+}
+
 /// Stage 2 of the `Cast` frame (CR 601.2c): the next target of the chosen
 /// modes from the cursor on, skipping the targets of the modes not chosen
 /// (700.2c), else 601.2d when the spell divides, else 601.2e.
@@ -501,20 +521,36 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
     let prog = cx.env.derive.prog;
     let rg = range_with(cx.g, prog, spell, o, cx.env.has_casting);
     let main = spell.targets.len().min(8);
+    // CR 601.2c, 107.3a: an X-bounded word's own place is never decided; its picks
+    // follow the other places, X of them.
+    let run = super::run::of_obj(cx, (o, spell), at)?;
+    let i = match &run {
+        Some(r) if i == r.place => {
+            cx.set(at + CURSOR, 1, i as u64 + 1)?;
+            i + 1
+        }
+        _ => i,
+    };
+    if let Some(r) = &run
+        && i >= r.start
+    {
+        // CR 601.2f: an open word whose next target is unpayable ends, as `DONE` would.
+        if i < r.total && !super::run::stops(cx, f, (o, spell), r)? {
+            // CR 707.10c: a copy's pick with nothing to choose is left as it is.
+            if super::run::passes(cx, (o, spell), r, i)? {
+                cx.set(at + CURSOR, 1, i as u64 + 1)?;
+                return Ok(Flow::Continue);
+            }
+            return Ok(ask(seat));
+        }
+        super::run::fits(cx, (o, spell, false), r, i)?;
+        return after_targets(cx, f, o, spell);
+    }
     let Some(next) = rg
         .next_from(i)
         .or_else(|| super::splice::next_target(cx.g, prog, o, main, i))
     else {
-        // 601.2d follows the targets when the spell divides and has chosen targets.
-        if spell.divide > 0
-            && let Some(first) = divided(cx.g, prog, spell, o, cx.env.has_casting).next_from(0)
-        {
-            cx.set(at + CURSOR, 1, first as u64)?;
-            cx.set_pc(f.at, stage::DIVIDE)?;
-        } else {
-            cx.set_pc(f.at, stage::CHECK)?;
-        }
-        return Ok(Flow::Continue);
+        return after_targets(cx, f, o, spell);
     };
     if next != i {
         cx.set(at + CURSOR, 1, next as u64)?;
@@ -524,7 +560,29 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         cx.set(at + CURSOR, 1, next as u64 + 1)?;
         return Ok(Flow::Continue);
     }
+    // CR 601.2c: an "up to" target with nothing left to choose is not asked;
+    // it and the rest of its word stay unchosen, as `DONE` leaves them. Only
+    // an "up to" place lists that `DONE` (a copy keeping its target by `DONE`
+    // alone went on above), so a required target is asked without a listing.
+    let up_to = next >= spell.targets.len() || upto::optional(upto::mask_of(cx, o.slot), next);
+    if up_to && upto::only_done(|sink| super::enumerate(cx, f, super::DecisionKind::Choose, sink))?
+    {
+        resume_done(cx, f)?;
+        return Ok(Flow::Continue);
+    }
     Ok(ask(seat))
+}
+
+/// Answers the target at the cursor `DONE` unasked, as `cast::resume` would
+/// (CR 601.2c): a copy's target it keeps, else an "up to" word left unchosen.
+fn resume_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<(), StepError> {
+    if super::resolving::keep_by_done(cx, f, upto::DONE)? {
+        return Ok(());
+    }
+    super::splice::Ops(cx).answer_done_or_upto(f.at as usize, super::OBJ, upto::DONE)
 }
 
 /// The surcharge stack object `o`'s chosen modes add to its total (CR
@@ -569,6 +627,12 @@ pub(super) fn extra_of(
     // mode as well, not only for each mode beyond it.
     let first = u32::from(gx_state::mutant::on("escalate-first-mode-pays"));
     let n = u8::try_from(word.count_ones().saturating_sub(1) + first).unwrap_or(u8::MAX);
+    // Engine point (CR 702.120a): wrong, the surcharge is never charged.
+    let n = if gx_state::mutant::on("escalate-surcharge-free") {
+        0
+    } else {
+        n
+    };
     let mut sum = pick.surcharge.map(|p| p.saturating_mul(n));
     for (m, cost) in prog.mode_costs(routine).iter().enumerate() {
         // Engine point (CR 702.172a): a chosen spree mode's cost is not added.

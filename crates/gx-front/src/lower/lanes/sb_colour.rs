@@ -248,13 +248,24 @@ fn subsets(rest: &[Value]) -> Result<Effect, Refusal> {
             .filter(|b| m >> b & 1 == 1 && lost >> b & 1 == 0)
             .map(|b| COLOURS[b])
             .collect();
-        let arm: Vec<Value> = rest.iter().map(|x| named(x, &cs)).collect();
-        crate::lower::ability::instructions(&arm)
+        arm(rest, &cs, m == 1)
     };
-    (1..1usize << COLOURS.len())
-        .map(leaf)
-        .collect::<Result<Vec<_>, _>>()
-        .map(Effect::ChooseSubset)
+    let lists = (1..1usize << COLOURS.len()).map(leaf).collect::<Result<Vec<_>, _>>()?;
+    Ok(Effect::ChooseSubset(lists))
+}
+
+/// Lowers `rest` with its reads of the choice naming `cs`. #3536: on the
+/// first arm (`credit`), each member of `rest` the naming changed is read
+/// where that lowering read its named copy (one naming changes the same nodes
+/// as any).
+fn arm(rest: &[Value], cs: &[&str], credit: bool) -> Result<Vec<Effect>, Refusal> {
+    let arm: Vec<Value> = rest.iter().map(|x| named(x, cs)).collect();
+    let since = crate::fields::mark();
+    let lowered = crate::lower::ability::instructions(&arm);
+    if credit && lowered.is_ok() {
+        rest.iter().zip(&arm).for_each(|(x, c)| crate::fields::read_rewritten(since, x, c));
+    }
+    lowered
 }
 
 /// Lowers the colour choice at `ins[at]` ([`matched`]) to
@@ -267,10 +278,8 @@ pub(crate) fn split(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, R
     }
     let lists = COLOURS
         .iter()
-        .map(|c| {
-            let arm: Vec<Value> = rest.iter().map(|x| named(x, &[c])).collect();
-            crate::lower::ability::instructions(&arm)
-        })
+        .enumerate()
+        .map(|(i, c)| arm(rest, &[c], i == 0))
         .collect::<Result<Vec<_>, _>>();
     Some((used, lists.map(Effect::ChooseAmong)))
 }

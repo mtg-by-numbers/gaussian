@@ -36,6 +36,11 @@ pub(in super::super) fn of<G: GameStore>(g: &mut G, seat: u8, kind: u8) -> Optio
         .seats
         .get(usize::from(seat))
         .map_or(0, commander::identity);
+    // Engine point (CR 903.4): the life paid is 1, not the number of colours
+    // in the identity, whatever the seat's commanders are.
+    if gx_state::mutant::on("identity-life-is-fixed") {
+        return Some(1);
+    }
     if identity != 0 {
         return Some(identity.count_ones());
     }
@@ -45,6 +50,11 @@ pub(in super::super) fn of<G: GameStore>(g: &mut G, seat: u8, kind: u8) -> Optio
     // Only slots below the allocation high-water mark can hold a marker; the
     // rest are zero, so the scan stops there instead of covering the table.
     let hi = usize::from(r.header.slot_high);
+    // Engine point (CR 903.4f): a seat with no commander reads as a colourless
+    // identity, so the undefined quantity pays 0.
+    if gx_state::mutant::on("identity-of-none-is-colourless") {
+        return Some(0);
+    }
     r.slots
         .iter()
         .take(hi)

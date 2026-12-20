@@ -17,6 +17,7 @@
 //! alone.
 
 use gx_prog::spell::{Ability, leg};
+use gx_prog::spell_legs;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
@@ -172,6 +173,26 @@ pub(in super::super) fn lost_with<
         any |= mark_tap_helpers(cx, (seat, slot), ab, &mut out)?;
     }
     Ok(any.then_some(out))
+}
+
+/// The leg of `ab` whose candidates the mana must leave on the battlefield,
+/// when it is `ab`'s only leg that needs candidates: one that sacrifices, returns
+/// or exiles permanents, or puts counters on one or removes them from one
+/// (CR 601.2h: it is paid after the mana, CR 118.3). `afford::kept` keeps a set
+/// of its candidates out of the potential; `None` for every other ability.
+pub(in super::super) fn kept_leg<'a>(ab: &'a Ability<'_>) -> Option<&'a gx_prog::spell::Leg> {
+    let mut legs = ab.costs.iter().filter(|l| needs_candidates(l.kind));
+    let l = legs.next()?;
+    let kept = matches!(
+        l.kind,
+        leg::SACRIFICE
+            | leg::SACRIFICE_OTHER
+            | leg::MOVE
+            | leg::MOVE_EXILE
+            | spell_legs::BLIGHT
+            | spell_legs::REMOVE_COUNTERS_FROM
+    );
+    (kept && legs.next().is_none()).then_some(l)
 }
 
 /// How many permanents `ab`'s [`leg::TAP_UNTAPPED`] legs take together.

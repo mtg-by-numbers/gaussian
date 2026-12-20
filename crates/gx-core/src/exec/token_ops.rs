@@ -289,12 +289,15 @@ impl Exec<'_> {
             Event::zone_move(0, obj.to_u32(), pack_dest(bf, Pos::Top), Cause::Effect),
             pc,
         )?;
-        self.stage(
-            Event::new(K::TurnFaceDown, 0)
-                .with_a(after.to_u32())
-                .with_cause(profile),
-            pc,
-        )?;
+        // Engine point (CR 701.40, 701.40a): wrong, the card enters face up.
+        if !gx_state::mutant::on("manifest-enters-face-up") {
+            self.stage(
+                Event::new(K::TurnFaceDown, 0)
+                    .with_a(after.to_u32())
+                    .with_cause(profile),
+                pc,
+            )?;
+        }
         if !matches!(a, Arg::Reg(_)) {
             return Ok(());
         }
@@ -436,6 +439,12 @@ impl Exec<'_> {
         let [first, _] = top;
         if len == 0 {
             self.kill(a);
+            // Engine point (CR 701.62b): wrong, with no card to look at, no
+            // one has manifested dread.
+            if gx_state::mutant::on("dread-empty-silent") {
+                self.aux = 0;
+                return Ok(());
+            }
             return self.dread_notify::<J, L, G>(g, d, log, seat, pc);
         }
         self.look_at_slots::<J, L, G>(g, d, log, seat, top.get(..len).unwrap_or(&[]), pc)?;
@@ -526,7 +535,8 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         self.aux = dread::pack(dread::NOTIFY, dread::NO_SLOT, dread::NO_SLOT, 0);
-        if other == dread::NO_SLOT {
+        // Engine point (CR 701.62a): wrong, the other card stays in the library.
+        if other == dread::NO_SLOT || gx_state::mutant::on("dread-no-graveyard") {
             return Ok(());
         }
         let info = {

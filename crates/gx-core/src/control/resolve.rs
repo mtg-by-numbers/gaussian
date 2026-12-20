@@ -256,8 +256,9 @@ fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// with, kept in its amount as it triggered (CR 107.3m, 113.7a), which the
 /// compiler lets only the source's own enters trigger read.
 fn ctx_x<G: GameStore>(g: &mut G, slot: (u32, u16), amount: u32, triggered: bool) -> u32 {
+    // Engine point (CR 107.3i): wrong, a spell's or ability's X reads 0.
     if !triggered {
-        return u32::from(slot.1);
+        return u32::from(slot.1) * u32::from(!gx_state::mutant::on("x-reads-zero"));
     }
     // Wrong engine: X read from the live source as the ability resolves.
     if gx_state::mutant::on("trigger-cast-x-read-live") {
@@ -486,10 +487,12 @@ fn recheck<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     )?;
     // CR 702.47d: the spliced parts' targets count with the spell's.
     let (pn, plive, pchosen) = splice::recheck(cx, f, o, main, (by, colours))?;
-    let (n, mut live, chosen) = (n + pn, live + plive, chosen + pchosen);
+    // CR 608.2b: an "X target" run word's picks are rechecked; an illegal one is dropped.
+    let (rlive, rchosen) = cast::run::recheck(cx, (o, spell), by, colours)?;
+    let (n, mut live, chosen) = (n + pn, live + plive + rlive, chosen + pchosen + rchosen);
     // CR 601.2c, 608.2b: a word X bounds keeps the targets still legal.
     let counted = cx.env.derive.prog.target_counts(spell.routine) != 0;
-    if counted && dead != 0 && gx_state::mutant::on("target-count-any-gone-fizzles") {
+    if counted && (dead != 0 || rlive < rchosen) && cast::count::any_gone_fizzles() {
         live = 0;
     }
     // CR 702.33g, 702.96a, 702.148a: unchosen conditional target registers hold no target.
@@ -727,7 +730,12 @@ fn to_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .get(offset_of!(SeatHeader, active))
             .copied()
             .unwrap_or(0);
-    let to = priority::first_live(active, cx.live_mask(), cx.seats());
+    let mut to = priority::first_live(active, cx.live_mask(), cx.seats());
+    // Engine point (CR 117.3b): after a resolution priority goes to the seat
+    // after the active one.
+    if gx_state::mutant::on("resolve-passes-priority") {
+        to = priority::next_live(to, cx.live_mask(), cx.seats());
+    }
     if priority::holder(cx.g) != to {
         let b = cx.batch()?;
         cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;

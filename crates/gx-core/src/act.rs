@@ -97,6 +97,7 @@ mod tally;
 mod toxic;
 use commit::commit;
 use shuffle::ShuffleSource;
+pub(crate) use toxic::damage_to_leaver;
 pub mod observe;
 
 pub(crate) use lki::{
@@ -179,8 +180,26 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
+    act_shuffled_with::<J, L, G, O>(g, d, log, pcx, (p, shuf, false), obs)
+}
+
+/// [`act_shuffled`] with `no_abilities`: when true, entering permanents in this
+/// batch lose all abilities as they enter (CR 614.12, 613.1f, 611.2e), so their
+/// own entry modifiers are suppressed.
+pub(crate) fn act_shuffled_with<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    pcx: &mut PullCx<'_>,
+    (p, shuf, no_abilities): (Proposal<'_>, Option<&dyn ShuffleSource>, bool),
+    obs: &mut O,
+) -> Result<Acted, ActError>
+where
+    G::Derived: Buffer,
+    O: observe::Observe + ?Sized,
+{
     let batch = g.regions().header.batch_next;
-    let scan = if p.events.iter().any(|e| {
+    let mut scan = if p.events.iter().any(|e| {
         e.kind == K::ZoneMove as u8
             || e.kind == K::TurnFaceDown as u8
             || (e.kind == K::SetFace as u8
@@ -191,6 +210,9 @@ where
     } else {
         entering::Scan::default()
     };
+    if no_abilities && scan.has_entries() {
+        scan = scan.with_no_abilities();
+    }
     if p.own.is_empty() && !scan.any() {
         // The no-listener test first, from the index as it stands: a batch
         // whose kinds the last build, plus the slots dirtied since, cannot
@@ -252,7 +274,7 @@ where
     O: observe::Observe + ?Sized,
 {
     let choosing = if scan.any() {
-        entering::stage(g, d, pcx, rows, (p.events, batch), scan)?
+        entering::stage(g, d, pcx, rows, (p.events, p.payload, batch), scan)?
     } else {
         for ev in p.events {
             rows.push(Event { batch, ..*ev })?;
@@ -368,12 +390,14 @@ where
         Phase1::Choose {
             cursor,
             cand,
+            own_cand,
             decider,
         } => {
             let open = control::replace::Open {
                 batch,
                 cursor,
                 cand,
+                own_cand,
                 decider,
             };
             take_batch(g, batch)?;
@@ -434,9 +458,8 @@ pub(crate) fn resolved<G: EmitStore + ?Sized>(
 fn draw_nth<G: EmitStore + ?Sized>(g: &mut G, seat: u8, k: usize) -> u32 {
     let r = g.regions();
     let lib = zone::library(seat as usize);
-    zone::segment(r.order, r.zones, r.index, lib)
-        .get(k)
-        .and_then(|&slot| {
+    zone::drawn(zone::segment(r.order, r.zones, r.index, lib), k)
+        .and_then(|slot| {
             r.slots.get(slot as usize).map(|s| ObjRef {
                 slot,
                 incarnation: s.incarnation,
@@ -498,10 +521,6 @@ where
     if to < SEAT_LIMIT {
         return toxic::seat_results(g, d, pcx, ev, src_ch.as_ref(), kw, out);
     }
-    let life = (kw & chars::kw::LIFELINK != 0)
-        .then_some(src_ctl)
-        .flatten()
-        .map(|c| Event::gain_life(ev.batch, c, n, src));
     let (bf, si) = {
         let r = g.regions();
         let bf = zone::battlefield(r.n);
@@ -517,6 +536,13 @@ where
         return Ok(0);
     }
     let t = chars::get(&d.view(), si).map_or(0, |e| chars::types(&e));
+    let life = (kw & chars::kw::LIFELINK != 0)
+        .then_some(src_ctl)
+        .flatten()
+        .map(|c| {
+            let tough = || chars::get(&d.view(), si).map_or(0, |e| e.toughness);
+            Event::gain_life(ev.batch, c, points::lifelink_gain(n, tough), src)
+        });
     let mut k = 0;
     let mut put = |e: Event| {
         if let Some(o) = out.get_mut(k) {
@@ -525,7 +551,7 @@ where
         }
     };
     // Engine point (CR 120.3e): damage from any source is dealt as -1/-1 counters.
-    let minus = kw & (chars::kw::INFECT | chars::kw::WITHER) != 0
+    let minus = kw & points::minus_bits() != 0
         || (t & ty::CREATURE != 0 && gx_state::mutant::on("damage-dealt-as-counters"));
     if t & ty::CREATURE != 0 && minus {
         let c = u32::from(counter::MINUS_ONE) | points::minus_counters(kw, n).min(0xFFFF) << 8;
@@ -546,12 +572,15 @@ where
         // Engine point (CR 120.1a): any permanent is dealt damage.
         || gx_state::mutant::on("damage-marks-any-permanent")
     {
-        let dt = u8::from(kw & chars::kw::DEATHTOUCH != 0);
+        let dt = u8::from(points::deathtouch_mark(kw));
         put(Event::new(K::MarkDamage, ev.batch)
             .with_a(to)
             .with_b(src)
             .with_c(n)
             .with_flags(dt));
+        if let Some(e) = points::destroyed_at_once(g, t, ev) {
+            put(e);
+        }
     }
     // Engine point (CR 120.3h): damage to a battle marks damage and leaves its
     // defense counters.
@@ -607,13 +636,16 @@ fn push_damage_extras<G: EmitStore + ?Sized>(
 }
 
 /// The counters damage `n` removes from a permanent of types `t` (CR 306.8,
-/// 310.6). Engine point `battle-damage-removes-one` (wrong): a battle loses one
-/// defense counter whatever the damage. Debug builds only.
+/// 310.6). Engine points `battle-damage-removes-one` and
+/// `planeswalker-damage-removes-one` (wrong, CR 120.3c): a battle loses one
+/// defense counter, or a planeswalker one loyalty counter, whatever the
+/// damage. Debug builds only.
 #[inline(always)]
 fn battle_loss(t: u16, n: u32) -> u32 {
-    if t & BATTLE != 0 && gx_state::mutant::on("battle-damage-removes-one") {
-        n.min(1)
+    let one = if t & BATTLE != 0 {
+        gx_state::mutant::on("battle-damage-removes-one")
     } else {
-        n
-    }
+        gx_state::mutant::on("planeswalker-damage-removes-one")
+    };
+    if one { n.min(1) } else { n }
 }

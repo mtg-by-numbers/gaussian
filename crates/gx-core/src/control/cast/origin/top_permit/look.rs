@@ -28,7 +28,28 @@ pub(in crate::control) fn look<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
         return Ok(());
     }
     cx.pull(ViewId::Chars)?;
-    let p = Permits::of(prog, cx.g, &cx.d.view(), None);
+    let r = cx.g.regions();
+    let bf = zone::segment(r.order, r.zones, r.index, zone::battlefield(r.n));
+    if bf.is_empty() {
+        return Ok(());
+    }
+    let rules_mask = prog.card_masks().map(|m| m.player_rules);
+    // Fast scan when card_masks is available and no copy exists: skips constructing
+    // `Permits::NONE` when no battlefield permanent has any player rule.
+    if let Some(bits) = rules_mask
+        && !gx_view::chars::copies(cx.d.view().ce_orders)
+    {
+        let any = bf.iter().any(|&si| {
+            r.slots.get(usize::from(si)).is_some_and(|s| {
+                s.status & zone::status::PHASED_OUT == 0
+                    && gx_view::ce::part::CardMasks::has(bits, s.card)
+            })
+        });
+        if !any {
+            return Ok(());
+        }
+    }
+    let p = Permits::of_with(prog, cx.g, &cx.d.view(), None, rules_mask);
     let mut batch = None;
     for src in p
         .of_kind(kind::PLAY_FROM_TOP)

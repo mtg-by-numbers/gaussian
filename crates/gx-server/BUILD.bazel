@@ -55,6 +55,7 @@ rust_binary(
     deps = [
         ":gx_server",
         "//crates/gx-alloc:gx_alloc",
+        "//crates/gx-encode:gx_encode",
     ],
     visibility = ["//visibility:public"],
 )
@@ -85,6 +86,9 @@ gx_tests(
         "restricted_mana_owed",
         "search_seat",
         "session",
+        "shadow_bridge_fixes",
+        "shadow_bridge_upstream",
+        "shadow_fidelity",
         "soak",
         "tcp_game",
         "w11_deal",
@@ -104,6 +108,9 @@ gx_tests(
         "record",
         "search_seat",
         "session",
+        "shadow_bridge_fixes",
+        "shadow_bridge_upstream",
+        "shadow_fidelity",
         "soak",
         "tcp_game",
         "w11_deal",

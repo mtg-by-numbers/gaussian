@@ -33,16 +33,6 @@ pub(super) fn append_meld_results(index: &Index, cards: &mut Vec<Lowered>) {
     }
 }
 
-/// The names of the defs, then of the melded cards appended after them.
-pub(super) fn def_names<'a>(
-    defs: impl ExactSizeIterator<Item = &'a str>,
-    cards: &'a [Lowered],
-) -> Vec<String> {
-    let n = defs.len();
-    let tail = cards[n..].iter().map(|l| l.name.as_str());
-    defs.chain(tail).map(str::to_owned).collect()
-}
-
 /// The deck check's facts of every def. A "partner with" ability names its
 /// partner by printed name (CR 702.124j), which a scenario's stand-in def name
 /// does not carry, so the names come from the lowered cards.

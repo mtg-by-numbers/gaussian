@@ -1,0 +1,38 @@
+# Four seats. p1's library is empty. A real land that surveils 1 as it enters
+# (Oracle id 840119bf-e60f-4ff7-9c9b-d420d09df545) looks at nothing, yet p1
+# still surveiled (CR 701.25d), so p1's real 1/1 that gets a +1/+1 counter
+# each time its controller surveils (Oracle id
+# 3bb7041c-4f3e-4123-9181-3442ea0c98e8) triggers once and is a 2/2.
+scenario a-real-surveil-of-an-empty-library-is-still-heard
+cites 701.25d
+source cr-rule 701.25d
+seats 4
+format commander
+tag keyword trigger land counters oracle multiplayer
+def "Grave Shrine" oracle 840119bf-e60f-4ff7-9c9b-d420d09df545
+def "Grave Spy" oracle 3bb7041c-4f3e-4123-9181-3442ea0c98e8
+
+[setup]
+card p1 battlefield "Grave Spy" as @spy
+card p1 hand "Grave Shrine" as @shrine
+card p2 library "Filler Card" x 3
+card p3 library "Filler Card" x 3
+card p4 library "Filler Card" x 3
+turn p1 main1
+priority p1
+
+[actions]
+p1 play @shrine
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @shrine battlefield
+count p1 stack 0
+stats @spy 2 2

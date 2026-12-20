@@ -500,6 +500,16 @@ fn run_with(cli: &Cli) -> Result<bool, String> {
         print!("{}", render(&d, !cli.counts));
         let (played, head, kept, s) = seat_of(cli, &pool, &mut rep, stock.as_ref(), &d, &lines);
         stood.push(s);
+        // The count judges the list a game would start: after stand-ins, the
+        // same deck check (CR 903.5b: one copy of a nonbasic card).
+        let mut d = d;
+        if cli.standins {
+            d.link = played.link.clone();
+            d.check = played.check.clone();
+        }
+        if let Some(r) = d.refused() {
+            println!("{r} (list {})", d.name);
+        }
         match unfit(&played, cli.strip).filter(|_| cli.play > 0) {
             Some(why) => println!("not played: list {}: {why}", d.name),
             None => table.push((head, list_of(&kept))),

@@ -678,7 +678,10 @@ card the engine cannot run replaced, and every seat says so ("real list, N
 stand-ins"). The report keeps counting the real measure (`compiled=N/100`); the
 stand-in line follows it: `stood in: N cards (commander: yes|no); playable:
 yes|no`, then the stand-ins as Oracle id pairs (blocked, stand-in, primary
-type), never names.
+type), never names. The count judges the list a game would start: with
+`--standins` the stood-in list's link and deck check replace the real list's, a
+refusal prints `refused: <kind> (list <name>)`, and a refused list is never
+counted clear (one copy of a nonbasic card, CR 903.5b; `Summary::clear`).
 
 ![Card coverage by format](img/15-card-coverage-by-format-3.svg)
 

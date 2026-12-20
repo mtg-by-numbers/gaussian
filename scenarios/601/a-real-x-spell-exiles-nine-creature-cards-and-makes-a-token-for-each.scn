@@ -1,0 +1,73 @@
+# Two seats. A real sorcery (Oracle id 389ad507-8a14-4856-8d19-c90e3104aca8, {X}{2}{B}) exiles
+# X target creature cards from its caster's graveyard, then makes a 2/2 token for each card
+# exiled this way (CR 601.2c, 107.3a, 608.2c). Its word is one place and a run word, so X = 9
+# is not held to the eight places, and the token count reads the nine cards the one move put
+# into exile. The tenth card stays in the graveyard.
+scenario a-real-x-spell-exiles-nine-creature-cards-and-makes-a-token-for-each
+cites 601.2c
+source cr-rule 601.2c
+seats 2
+format duel
+tag cast target x zone token oracle
+def "Night Rite" oracle 389ad507-8a14-4856-8d19-c90e3104aca8
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Night Rite" as @rite
+card p1 graveyard "Plain Cub" as @g1
+card p1 graveyard "Plain Cub" as @g2
+card p1 graveyard "Plain Cub" as @g3
+card p1 graveyard "Plain Cub" as @g4
+card p1 graveyard "Plain Cub" as @g5
+card p1 graveyard "Plain Cub" as @g6
+card p1 graveyard "Plain Cub" as @g7
+card p1 graveyard "Plain Cub" as @g8
+card p1 graveyard "Plain Cub" as @g9
+card p1 graveyard "Plain Cub" as @g10
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @rite x 9
+p1 choose target @g1
+p1 choose target @g2
+p1 choose target @g3
+p1 choose target @g4
+p1 choose target @g5
+p1 choose target @g6
+p1 choose target @g7
+p1 choose target @g8
+
+[expect]
+decision p1 choose
+offered target @g9
+not-offered choose done
+
+[actions]
+p1 choose target @g9
+
+[expect]
+zone @rite stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @g1 exile
+zone @g2 exile
+zone @g3 exile
+zone @g4 exile
+zone @g5 exile
+zone @g6 exile
+zone @g7 exile
+zone @g8 exile
+zone @g9 exile
+zone @g10 graveyard
+count p1 exile 9
+tokens p1 9 creature
+count p1 battlefield 9

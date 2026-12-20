@@ -10,6 +10,11 @@
 //! for the whole count is its `Mana::Any`; a pick for each unit of a count is `AddManaCountedEach`,
 //! one loop in a routine that keeps its registers, so the compile refuses it in a mana ability); any other count that is not a constant (X) is refused `shape:mana repeat amount`.
 //!
+//! "Two mana of different colours" (`DifferentColors`) is `Effect::AddManaDifferent`
+//! for two or three, one pick among the sets of that many colours; four or five
+//! is a choice among the sets (`Effect::ChooseAmong`, CR 106.1). Two or three
+//! with a spending restriction [`restriction`] lowers is `Effect::AddManaDifferentMore`.
+//!
 //! [`restriction`] lowers a fixed production of mana that may be spent only
 //! to cast spells of a card type, to cast spells of one creature subtype, or
 //! to activate abilities of sources of one (CR 106.6, 106.6a) to
@@ -45,6 +50,7 @@ use gx_ir::value::Value as Num;
 mod chosen;
 mod commander;
 mod could;
+mod different;
 mod persist;
 mod prohibit;
 mod prop;
@@ -68,10 +74,11 @@ pub const KINDS: &[&str] = &[
     "Operand::Program",
     "ManaProduction::CouldProduce",
     "ManaUse::Persists",
+    "ManaProduction::DifferentColors",
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "mana/21";
+pub const VERSION: &str = "mana/24";
 
 pub(super) fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -380,14 +387,14 @@ fn clause(
     };
     // "an ability of an artifact" reads `permanents_only`: true is the
     // battlefield's permanents, false a source in any zone (CR 109.2c, 113.7,
-    // 602.2b). A source filter of `Any` has no zone to name. Clauses that
-    // disagree on the zone are refused.
-    if k.as_str() == "ActivateAbility" && kind(field(a, "sources")) != Some("Any") {
+    // 602.2b), which `Use::Any` of an `Any` source is. Clauses that disagree refuse.
+    if k.as_str() == "ActivateAbility" {
         let here = matches!(field(a, "permanents_only"), Value::Bool(false));
-        if any_zone.is_some_and(|z| z != here) {
+        let any = kind(field(a, "sources")) == Some("Any");
+        if (any && !here) || (!any && any_zone.is_some_and(|z| z != here)) {
             return Err(shape("mana restriction"));
         }
-        *any_zone = Some(here);
+        *any_zone = if any { *any_zone } else { Some(here) };
     }
     let (slot, u) = match k.as_str() {
         "CastSpell" if kind(a) == Some("Subtype") => {
@@ -618,25 +625,10 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
                 &mut any_zone,
             )
         })
-        .and_then(|()| mana_of(field(a, "mana")))
+        .and_then(|()| restricted_units(field(a, "mana")))
         .and_then(|mana| {
-            // A subtype class and an ability class are two restrictions: the
-            // compiled unit's one class word cannot carry both (CR 106.6a).
-            if subtype.is_some() && ability != Use::None {
-                return Err(shape("mana restriction"));
-            }
-            // An ability of a subtype's sources goes with the spells of that
-            // same subtype alone: any spell of it, no other use (CR 106.6).
-            if ability_sub.is_some()
-                && (ability_sub != subtype || spell != Use::Any || ability != Use::None)
-            {
-                return Err(shape("mana restriction"));
-            }
-            // Nothing allowed is mana no spell or ability could use.
-            if spell == Use::None && ability == Use::None {
-                return Err(shape("mana restriction"));
-            }
-            Ok(Effect::AddManaMore(Box::new(ManaMore {
+            uses_ok(spell, ability, &subtype, &ability_sub)?;
+            let x = ManaMore {
                 mana,
                 spell,
                 ability,
@@ -646,9 +638,43 @@ pub fn restriction(a: &Value) -> Option<Result<Effect, Refusal>> {
                 prohibition: false,
                 of_chosen: None,
                 spell_prop: None,
-            })))
+            };
+            Ok(different::wrap(a, x))
         });
     Some(lowered)
+}
+
+/// Whether the uses one restricted unit's class carries are a set it can
+/// code, else `shape:mana restriction`.
+fn uses_ok(
+    spell: Use,
+    ability: Use,
+    subtype: &Option<String>,
+    ability_sub: &Option<String>,
+) -> Result<(), Refusal> {
+    // A subtype class and an ability class are two restrictions: the
+    // compiled unit's one class word cannot carry both (CR 106.6a).
+    let both = subtype.is_some() && ability != Use::None;
+    // An ability of a subtype's sources goes with the spells of that
+    // same subtype alone: any spell of it, no other use (CR 106.6).
+    let sources = ability_sub.is_some()
+        && (ability_sub != subtype || spell != Use::Any || ability != Use::None);
+    // Nothing allowed is mana no spell or ability could use.
+    let none = spell == Use::None && ability == Use::None;
+    if both || sources || none {
+        return Err(shape("mana restriction"));
+    }
+    Ok(())
+}
+
+/// The units of a production `m` under a spending restriction: 2 or 3 of any
+/// colour for "mana of different colours" (`different::count`, CR 106.1), else
+/// [`mana_of`].
+fn restricted_units(m: &Value) -> Result<Vec<(Mana, u8)>, Refusal> {
+    match different::count(m) {
+        Some(n) => n.map(|n| vec![(Mana::Any, 1); usize::from(n)]),
+        None => mana_of(m),
+    }
 }
 
 /// Lower an `AddMana` operation's arguments (`super::ability::effect`).
@@ -688,6 +714,7 @@ pub(super) fn add_mana(a: &Value) -> Result<Effect, Refusal> {
         };
     } else {
         if let Some(r) = production(m)
+            .or_else(|| different::colours(m))
             .or_else(|| could::could_produce(m))
             .or_else(|| super::cmdr::mana(m))
         {

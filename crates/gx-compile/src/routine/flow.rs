@@ -74,8 +74,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
             // guarded branch on a condition that cannot be met.)
             let mark = t.next;
             let d = test(k, c, t)?;
-            // CR 118.12: "unless they pay {2}. If they do, ..." is one `If` with
-            // both arms: no to the payment has a consequence here too.
+            // CR 118.12: "unless they pay {2}. If they do, ..." (both arms: no has a consequence).
             if !otherwise.is_empty() {
                 super::pay::unless(k, c, t);
             }
@@ -560,10 +559,10 @@ pub(super) fn fill(t: &mut Text<'_>, at: usize, l: String) {
     }
 }
 
-/// A register operand of `v`'s own, or a new register; never one that holds
-/// a bound value, which later reads of the binding still need (CR 608.2h).
+/// A register operand of `v`'s own, or a new register; never one [`Text::holds`]
+/// (a bound value or the held resolutions count: later reads need it).
 fn dst(v: &[&str], t: &mut Text<'_>) -> Result<String, Refusal> {
-    let bound = |s: &str| t.bound_values.iter().any(|b| s == format!("r{}", b.1));
+    let bound = |s: &str| t.holds(s);
     let clobber = crate::toggle::on("bound-count-clobbered");
     match v
         .iter()
@@ -632,7 +631,8 @@ fn test(k: &C, c: &mut Compiled, t: &mut Text<'_>) -> Result<String, Refusal> {
                 if let Some(r) = drawn_not_test(x, c, t)? {
                     return Ok(r);
                 }
-                let r = test(x, c, t).inspect(|_| super::pay::unless(x, c, t))?;
+                let r = test(x, c, t)?;
+                super::pay::unless(x, c, t);
                 t.lines.push(format!("EQ {r}, {r}, #0"));
                 r
             }

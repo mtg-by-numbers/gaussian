@@ -101,17 +101,33 @@ pub fn seat_bits(f: &Facts<'_>, seat: usize) -> u8 {
         return 0;
     };
     let mut b = 0u8;
-    if s.life <= 0 {
+    // Engine point (CR 704.5a): wrong, a player at exactly 0 life survives.
+    // Engine point (CR 104.3b): wrong, only a life total of exactly 0 loses.
+    if s.life <= 0
+        && !(gx_state::mutant::on("zero-life-survives") && s.life == 0)
+        && !(gx_state::mutant::on("only-zero-life-loses") && s.life < 0)
+    {
         b |= 1 << SeatCheck::Life as u8;
     }
-    if s.flags & DREW_EMPTY != 0 {
+    // Engine point (CR 704.5b): a seat that drew from an empty library does not lose.
+    if s.flags & DREW_EMPTY != 0 && !gx_state::mutant::on("drew-empty-seat-survives") {
         b |= 1 << SeatCheck::DrewEmpty as u8;
     }
-    if s.poison >= POISON_LOSS {
+    // Engine point (CR 704.5c): wrong, a player loses at eleven poison counters.
+    // Engine point (CR 104.3d): wrong, only exactly ten poison counters lose.
+    if s.poison >= POISON_LOSS + u16::from(gx_state::mutant::on("poison-loses-at-eleven"))
+        && !(gx_state::mutant::on("poison-loses-only-at-ten") && s.poison > POISON_LOSS)
+    {
         b |= 1 << SeatCheck::Poison as u8;
     }
     let row = 2 * f.n;
-    if let Some(t) = commander_threshold(f.format)
+    // Engine point (CR 903.12h): every format reads the Commander row's threshold.
+    let format = if gx_state::mutant::on("brawl-damage-loses") {
+        gx_prog::format::FormatId::Commander as u8
+    } else {
+        f.format
+    };
+    if let Some(t) = commander_threshold(format)
         && let Some(cells) = f.cmd_damage.get(seat * row..seat * row + row)
         && cells.iter().any(|&c| {
             c >= t.saturating_add(u8::from(gx_state::mutant::on("commander-damage-needs-22")))

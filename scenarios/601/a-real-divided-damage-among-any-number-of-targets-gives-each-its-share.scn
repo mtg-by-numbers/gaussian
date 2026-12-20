@@ -4,7 +4,8 @@
 # creature has power 3, so 3 is divided (CR 601.2d). p1 picks two of p2's
 # creatures, none more, gives the first 2 and the second the 1 left, and on
 # resolution each is dealt its own share (CR 120.2): the first dies, the
-# second keeps 1 damage.
+# second keeps 1 damage. The word is one place and a run word: the picks, and
+# their shares, are entries 1 and 2 of the targets run (entry 0 is the word's own place).
 scenario a-real-divided-damage-among-any-number-of-targets-gives-each-its-share
 cites 601.2d 601.2c
 source cr-rule 601.2d
@@ -31,8 +32,8 @@ priority p1
 p1 cast @salvo target @a target @b target done divide 2 1
 
 [expect]
-share @salvo 0 2
-share @salvo 1 1
+share @salvo 1 2
+share @salvo 2 1
 count p1 stack 1
 
 [actions]

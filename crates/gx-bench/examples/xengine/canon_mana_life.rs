@@ -28,8 +28,15 @@ pub(in crate::canon_adapter) fn never_paid(kind: u8) -> bool {
             spell_legs::REQUIRES_POWER_SUM,
             spell_legs::REQUIRES_POWERS,
             spell_legs::REQUIRES_YARD,
+            spell_legs::REQUIRES_OPPONENT,
         ]
         .contains(&kind)
+}
+
+/// Whether a cost leg takes the ability's own source away: a sacrifice (CR 701.21a)
+/// or an exile (CR 406.2, 605.1a). Both are tried in the second pass.
+pub(super) fn leaves_self(kind: u8) -> bool {
+    kind == leg::SACRIFICE_SELF || kind == spell_legs::MOVE_SELF_EXILE
 }
 
 /// Total life cost of `ab`'s fixed `leg::LIFE` legs (0 when none).

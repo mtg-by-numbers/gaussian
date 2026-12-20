@@ -1,10 +1,11 @@
 //! `gx-bench::cmdr_set`: whole four-seat Commander games of pinned deck
 //! lists, one table per mechanic profile (`cmdr_<table>@4`, report-only).
 //!
-//! A table is four deck lists of Oracle ids and its seeds. Setup links the
-//! lists ([`link::link`] lowers only their cards) and plays each seed once with
+//! A table is four deck lists of Oracle ids and its game numbers; game `n` is
+//! seeded [`game_seed`]`(NUMBERED, n)` (`docs/seeding.md`). Setup links the
+//! lists ([`link::link`] lowers only their cards) and plays each game once with
 //! [`Hbot`] (the policy the search walks with, D26) and automatic payment,
-//! keeping every answer. One measured unit then plays every seed again from
+//! keeping every answer. One measured unit then plays every game again from
 //! reset to end with the kept answers: the engine's setup, step, legal list and
 //! apply, and no policy. `work` is the unit's decisions, so one row gives
 //! instructions per decision and decisions per game.
@@ -28,7 +29,7 @@ use core::fmt;
 
 use gx_core::control::{Decision, Outcome, game};
 use gx_encode::facts::CardFacts;
-use gx_policy::seed::decision_seed;
+use gx_policy::seed::{NUMBERED, decision_seed, game_seed};
 use gx_policy::{Attach, Ctx, Hbot, Policy as _, answer_with_facts};
 use gx_prog::format::{FORMATS, FormatId};
 use gx_state::event::EmitStore;
@@ -58,14 +59,14 @@ pub struct Table {
     pub name: &'static str,
     /// Each seat's list, `count<TAB>Oracle id<TAB>section` lines.
     pub decks: [&'static str; N],
-    /// The seeds of one unit.
+    /// The game numbers of one unit (each seeded by [`seed_of`]).
     pub seeds: &'static [u64],
 }
 
 /// One recorded game.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Game {
-    /// The game's seed.
+    /// The game's number; its seed is [`seed_of`] of it.
     pub seed: u64,
     /// Every answer, in decision order.
     pub answers: Vec<u16>,
@@ -116,8 +117,16 @@ struct Asker {
     x: Box<Scratch>,
 }
 
+/// The seed of game number `n`: [`game_seed`]`(NUMBERED, n)`, never `n`
+/// itself, so consecutive numbers share no seat stream (#6238).
+pub const fn seed_of(n: u64) -> u64 {
+    game_seed(NUMBERED, n)
+}
+
 impl Asker {
-    fn new(seed: u64) -> Self {
+    /// The seats of game number `n`.
+    fn new(n: u64) -> Self {
+        let seed = seed_of(n);
         Self {
             seed,
             pols: core::array::from_fn(|s| {
@@ -271,11 +280,12 @@ impl Fixture {
         Ok(fx)
     }
 
-    fn start(&mut self, seed: u64) -> Result<Decision, Error> {
+    /// Game number `n` from reset, at [`seed_of`]`(n)`.
+    fn start(&mut self, n: u64) -> Result<Decision, Error> {
         let libraries: [&[u16]; N] = core::array::from_fn(|k| self.libraries[k].as_slice());
         let commanders: [&[u16]; N] = core::array::from_fn(|k| self.commanders[k].as_slice());
         self.world
-            .reset_commander(&libraries, &commanders, seed, OPTIONS)
+            .reset_commander(&libraries, &commanders, seed_of(n), OPTIONS)
     }
 
     fn record(&mut self, seed: u64) -> Result<Game, Error> {

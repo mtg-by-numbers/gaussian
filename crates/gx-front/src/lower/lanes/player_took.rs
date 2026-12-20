@@ -222,7 +222,25 @@ fn rewrite(a: &Value) -> Option<Value> {
 }
 
 fn ability(a: &Value) -> Answer<Ability> {
-    Some(lower_ability(&rewrite(a)?))
+    let copy = rewrite(a)?;
+    let since = crate::fields::mark();
+    let lowered = lower_ability(&copy);
+    // #3536: the reader's count of opponents who did not pay is the copy's
+    // bound counter: the members the rewrite replaced and the lowering read are read.
+    if lowered.is_ok()
+        && let (Some(old), Some(new)) = (reader(a), reader(&copy))
+    {
+        crate::fields::read_rewritten(since, old, new);
+    }
+    Some(lowered)
+}
+
+/// The last instruction of ability `a`'s own body: the reader [`rewrite_pair`] rewrites.
+fn reader(a: &Value) -> Option<&Value> {
+    if kind(a) == Some("WithPresentation") {
+        return reader(field(args(a), "ability"));
+    }
+    field(field(args(a), "body"), "instructions").arr()?.last()
 }
 
 fn exempt(a: &Value, k: &str) -> bool {

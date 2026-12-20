@@ -434,4 +434,17 @@ pub enum TriggerEvent {
         /// What the attacking creature must be.
         attackers: Filter,
     },
+    // SIGN: #2394 (D-LABEL append)
+    /// A player of the set scries (CR 701.22d, 603.2): once the scry is done,
+    /// also when the library held no card; a scry of 0 is none (CR 701.22b).
+    Scries(PlayerSet),
+    // SIGN: #2394 (D-LABEL append)
+    /// A player of the set surveils (CR 701.25d, 603.2): as [`Self::Scries`];
+    /// a surveil of 0 is none (CR 701.25c).
+    Surveils(PlayerSet),
+    // SIGN: #2394 (D-LABEL append)
+    /// A permanent passing the filter explores (CR 701.44b, 701.44c, 603.2):
+    /// once the explore is done, also when nothing could be revealed, and by
+    /// its last known information when it has left the battlefield.
+    Explores(Filter),
 }

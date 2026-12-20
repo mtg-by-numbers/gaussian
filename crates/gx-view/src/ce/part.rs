@@ -9,11 +9,11 @@
 
 mod codes;
 pub use codes::{attach, case_gate, layout, linked, split, static_cond, zone_bit};
-
 mod face;
 pub use face::{Face, copy_val, face_down};
 pub mod features;
 mod forward;
+pub use forward::CardMasks;
 mod no_program;
 pub use no_program::NoProgram;
 

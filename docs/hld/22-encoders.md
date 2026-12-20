@@ -401,7 +401,7 @@ Per-seat visibility follows one rule (`gx_view::seat_view::sees`, [`crates/gx-vi
 | `objects` | Max `512` (`MAX_OBJECTS`) | `21` (`OBJECT_W`) | `10,752` | `43,008` | Listed `Slot`s, `seat_view::sees`, pulled `chars` (when supplied) |
 | `options` | Max `1,024` (`legal::LIST`) | `11` (`OPTION_W`) | `11,264` | `45,056` | `Pending` (`Decision`, `codes`) decoded via `SeatView::options` |
 
-Schema versioning is stamped by `Schema::hash()` ([`schema.rs`](../../crates/gx-encode/src/schema.rs)): FNV-1a 64 over `HASH_FORMAT = b"gxenc/2\0"`, `name`, `version` (`ROWS_1.version = 3`), `hidden`, and every block's name, column names, `Elem` kinds (`Num=0`, `Bits=1`, `Id=2`, `Row=3`), and row bounds. For `rows/1` version `3`, the pinned digest is `0x36c6c0e08873293c` ([`tests/schema.rs`](../../crates/gx-encode/tests/schema.rs)). Every net file carries `NetHeader { format, encoder, encoder_hash }` ([`crates/gx-infer/src/net.rs`](../../crates/gx-infer/src/net.rs)), checked by `Registry::resolve` ([`registry.rs`](../../crates/gx-encode/src/registry.rs)) against the registered schema before evaluation; any mismatch returns `Unknown`, `HashMismatch`, or `HiddenForSeat`.
+Schema versioning is stamped by `Schema::hash()` ([`schema.rs`](../../crates/gx-encode/src/schema.rs)): FNV-1a 64 over `HASH_FORMAT = b"gxenc/3\0"`, `name`, `version` (`ROWS_1.version = 4`), `hidden`, and every block's name, column names, `Elem` kinds (`Num=0`, `Bits=1`, `Id=2`, `Row=3`), row references, and row bounds. For `rows/1` version `4`, the pinned digest is `0x8f2595e0fb2ef216` ([`tests/schema.rs`](../../crates/gx-encode/tests/schema.rs)). Every net file carries `NetHeader { format, encoder, encoder_hash }` ([`crates/gx-infer/src/net.rs`](../../crates/gx-infer/src/net.rs)), checked by `Registry::resolve` ([`registry.rs`](../../crates/gx-encode/src/registry.rs)) against the registered schema before evaluation; any mismatch returns `Unknown`, `HashMismatch`, or `HiddenForSeat`.
 
 <details>
 <summary>Full numbers: SeatView, Pending and rows/1 fields, 63 rows</summary>
@@ -410,12 +410,12 @@ Schema versioning is stamped by `Schema::hash()` ([`schema.rs`](../../crates/gx-
 |---|---|---|---|---|
 | `game` | `turn` | `u32` | `Num` | `TurnPlan.turn_no` |
 | `game` | `step` | `u8` | `Id` | `TurnPlan.cursor` (`gx_core::control::step::id`, `0..=11`) |
-| `game` | `active` | `u8` | `Id` | `seat_fields[2]`, relative to viewer |
-| `game` | `priority` | `u8` | `Id` | `seat_fields[3]`, relative to viewer |
+| `game` | `active` | `u8` | `Row` | `seat_fields[2]`, relative to viewer (`To(seats)`) |
+| `game` | `priority` | `u8` | `Row` | `seat_fields[3]`, relative to viewer (`To(seats)`) |
 | `game` | `seats` | `usize` | `Num` | `seat_fields[0]` (layout `N` while `0`), capped at `MAX_SEATS` |
 | `game` | `stack` | `usize` | `Num` | `zone::stack(n)` length |
 | `game` | `objects` | `usize` | `Num` | `SeatView::object_count()` (`offs[nz]`) |
-| `seats` | `seat` | `u8` | `Id` | `SeatFacts.rel` (`0` = viewer, then turn order) |
+| `seats` | `seat` | `u8` | `Row` | `SeatFacts.rel` (`0` = viewer, then turn order; `To(seats)`) |
 | `seats` | `left` | `bool` | `Bits` | bit `abs & 7` of `seat_fields[4]` (left mask) |
 | `seats` | `life` | `i32` | `Num` | `Seat.life` |
 | `seats` | `poison` | `u16` | `Num` | `Seat.poison` |
@@ -435,11 +435,11 @@ Schema versioning is stamped by `Schema::hash()` ([`schema.rs`](../../crates/gx-
 | `seats` | `mana_other` | `u16` | `Num` | mana cells outside the six types |
 | `seats` | `commander_damage` | `u8` | `Num` | max entry in `cmd_damage[abs*2*n..(abs+1)*2*n]` (CR 903.10a) |
 | `objects` | `place` | `Place` (`u8`) | `Id` | `Battlefield=1`, `Stack=2`, `Exile=3`, `Command=4`, `Graveyard=5`, `Hand=6` (`Library=7` in `FullView` only) |
-| `objects` | `zone_seat` | `Option<u8>` | `Id` | relative seat for graveyard/hand/library; `-1` for shared zones |
+| `objects` | `zone_seat` | `Option<u8>` | `Row` | relative seat for graveyard/hand/library (`To(seats)`); `-1` for shared zones |
 | `objects` | `card` | `u16` | `Id` | `Slot.card` if `known`, else `UNKNOWN_CARD` (`0`) |
 | `objects` | `known` | `bool` | `Bits` | `seat_view::sees(&slot, viewer, n)` (`1` or `0`) |
-| `objects` | `owner` | `u8` | `Id` | `Slot.owner()`, relative to viewer |
-| `objects` | `controller` | `u8` | `Id` | `Slot.controller()`, relative to viewer |
+| `objects` | `owner` | `u8` | `Row` | `Slot.owner()`, relative to viewer (`To(seats)`) |
+| `objects` | `controller` | `u8` | `Row` | `Slot.controller()`, relative to viewer (`To(seats)`) |
 | `objects` | `status` | `u16` | `Bits` | `Slot.status & seat_view::PUBLIC_STATUS`, plus `seat_view::PICKED_ROUND` (bit 15) on an object the open APNAP round has picked so far (CR 101.4b): read from the top `Choose` frame's pick set, only for an object the seat lists, so a pick from a hidden zone names nothing (CR 101.4a) |
 | `objects` | `damage` | `u16` | `Num` | `Slot.damage` |
 | `objects` | `types` | `u16` | `Bits` | `chars::types` when `known` or `public_chars`, and `chars` pulled, else `0` |
@@ -479,6 +479,8 @@ Schema versioning is stamped by `Schema::hash()` ([`schema.rs`](../../crates/gx-
 At every decision, `gx-core::legal` enumerates legal `u32` action codes (`class << 24 | operand`, [`crates/gx-core/src/legal.rs`](../../crates/gx-core/src/legal.rs)) in strictly ascending canonical legal order. Because `class::PASS = 0x00` is the lowest class byte, pass is always index `0` of a priority decision. A policy returns a `u16` index `i` in `0..p.codes.len()`, and `gx_policy::answer` clamps any out-of-range answer to the last legal index (`clamp`, [`crates/gx-policy/src/lib.rs`](../../crates/gx-policy/src/lib.rs)).
 
 No encoder or fair policy decodes raw `u32` action codes to store slots. Instead, `SeatView::options(&p)` ([`view.rs`](../../crates/gx-encode/src/view.rs)) first rejects any decision whose `answerer` is not the viewer (`EncodeError::NotAnswerer`), reads the posing frame once to determine `Operand` ([`view/act.rs`](../../crates/gx-encode/src/view/act.rs)), and returns an [`Options`](../../crates/gx-encode/src/view/options.rs) handle over `p.codes`. Each `Options::get(i)` or `Options::iter()` entry decodes `p.codes[i]` to an `Act` in the exact same list order `i`, replacing every store slot with its list position `Named::Object(at)` via `SeatView::position` (one zone-table lookup plus one zone scan), every seat with `Named::Seat(rel)`, and every known library slot with `Named::Card { card, nth }`.
+
+`SeatView::posing_context(&p)` ([`view/extra.rs`](../../crates/gx-encode/src/view/extra.rs)) says what the decision is for, beside its source object and cursor: `min` and `max`, the picks a `Choose` pick list still needs and allows, clamped to the open candidates as the client wire's are (`gx_core::control::choose::bounds`, CR 609.3; `1`, `1` for the legend rule's keep; `0`, `0` with no pick list), and `role`, what a pick does to what it names (`gx_core::control::choose::PickRole`: `Take`, `Keep`, `Lose`, `Bottom`, `Graveyard`, `Order`, `Pile`, `Pay`, else `None`). The role comes from the posing frame's kind and stage and, for a `Choose` frame, its kind and the frame it delivers to; a library pick inside a resolution (scry, surveil, search, look, manifest dread) also reads the suspended instruction and its state word, so it needs the program attached with `SeatView::with_program` and is `None` without one. No row writes these yet (#6263).
 
 For `class::BLOCK`, `Act::attacker` also carries the attacking creature's list position (`Board::attacker_slot` translated through `named_slot`), while `Act::value` holds the combat row index; `rows/1` writes `value` and omits `attacker`. For `class::ORDER`, `Act::subject` carries the trigger's source (the pending row's `source` ref translated through `named_slot`, `Named::Unlisted` for a source that is no longer an object), while `Act::value` holds the pending row index.
 

@@ -97,7 +97,9 @@ fn can_choose<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !super::feasible_mode(cx, prog, spell, slot, seat, v, None)? {
         return Ok(false);
     }
-    if v > 0 && prog.mode_same(spell.routine) & 1 << v != 0 && chosen & 1 << (v - 1) == 0 {
+    // Engine point (CR 107.18): wrong, a repeated copy of a mode is never offered.
+    let repeat = |c: u32| c & 1 << (v - 1) == 0 || gx_state::mutant::on("repeated-mode-runs-once");
+    if v > 0 && prog.mode_same(spell.routine) & 1 << v != 0 && repeat(chosen) {
         return Ok(false);
     }
     if pick.budget > 0 && weight(prog, spell.routine, chosen | 1 << v) > u32::from(pick.budget) {

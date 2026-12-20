@@ -31,6 +31,8 @@ use super::super::{Ctx, DecisionKind, FrameRef, GameStore, StepError};
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::target;
 
+mod picks;
+
 const OBJ: usize = offset_of!(CastFrame, obj);
 const CURSOR: usize = offset_of!(CastFrame, cursor);
 const N_TGT: usize = offset_of!(CastFrame, n_tgt);
@@ -134,7 +136,7 @@ fn x_ready<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !x::reads(cx.env.derive.prog, &spell) {
         return true;
     }
-    let Ok(Some(least)) = x::first(cx, &spell, (u16::MAX, seat, src), false) else {
+    let Ok(Some(least)) = x::first(cx, &spell, (u16::MAX, seat, src), (false, false)) else {
         return false;
     };
     // CR 606.6, 107.3k: a `-X` loyalty cost allows X up to the counters.
@@ -156,13 +158,15 @@ pub(super) fn stack_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     ObjRef::from_u32(cx.read(f.at as usize + STACK_OBJ, 4) as u32)
 }
 
-/// Whether target `cursor` is still to be chosen.
+/// Whether target `cursor` is still to be chosen; an "X target" run word's picks
+/// follow its places (`picks::pending`, CR 601.2c, 107.3a).
 pub(super) fn pending<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
-) -> bool {
+) -> Result<bool, StepError> {
     let at = f.at as usize;
-    cx.read(at + CURSOR, 1) < cx.read(at + N_TGT, 1)
+    let (i, n) = (cx.read(at + CURSOR, 1), cx.read(at + N_TGT, 1));
+    picks::pending(cx, f, (i as usize, n as usize))
 }
 
 /// The target decision's list: every legal candidate for the target at
@@ -177,6 +181,9 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> Result<(), StepError> {
     if kind != DecisionKind::Choose || f.pc != super::stage::TARGETS {
         return Ok(());
+    }
+    if let Some(r) = picks::enumerate(cx, f, kind, sink) {
+        return r;
     }
     let at = f.at as usize;
     let (src, seat) = (
@@ -216,6 +223,9 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     if f.pc != super::stage::TARGETS {
         return Err(StepError::OutOfRange);
+    }
+    if let Some(r) = picks::resume(cx, f, action) {
+        return r;
     }
     // CR 601.2c: `DONE` leaves an "up to" target unchosen.
     if class_of(action) != class::CHOOSE {

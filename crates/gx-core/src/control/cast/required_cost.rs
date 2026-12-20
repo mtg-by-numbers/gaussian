@@ -9,7 +9,10 @@
 //! by its move at once); [`refuses`] keeps a spell whose caster cannot pay it
 //! out of the listing (CR 601.2b: a cost that cannot be paid cannot be
 //! chosen), the spell itself never counting as a card to discard. The answer
-//! is not memoised in the listing: a copy's own hand differs.
+//! is not memoised in the listing: a copy's own hand differs. The listing then
+//! keeps what a required tap or sacrifice leg takes out of the mana it counts
+//! ([`tap_ok`]): the permanents the leg taps, or for a sacrifice the mana
+//! abilities that would sacrifice them first (CR 601.2g, 601.2h, 118.3).
 //!
 //! **A choice** ([`flag::CHOICE`], "sacrifice a creature or pay {3}{B}"): the
 //! caster announces which way it pays (CR 601.2b) at stage `ANNOUNCE`, after
@@ -37,6 +40,7 @@ use gx_view::derive::Program;
 
 use super::super::{Ctx, Flow, FrameRef, GameStore, StepError};
 use super::{ADDL_AT, abandon, ask, blight_leg, costs, kick};
+use crate::control::activate::SLOT_WORDS;
 use crate::legal::{Sink, arg_of, class, class_of, code};
 
 /// A bit of the frame's `addl` word past the kick flags (`kick::MASK`): the
@@ -200,7 +204,8 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 
 /// The listing's required additional cost for `(card, face)` in `slot`
 /// (CR 601.2b, 118.3, 118.8): `false` when `seat` cannot pay it; sets `*tap`
-/// when a required [`leg::TAP_UNTAPPED`] leg still needs [`tap_ok`]; for a
+/// when a required [`leg::TAP_UNTAPPED`] or [`leg::SACRIFICE`] leg still needs
+/// [`tap_ok`]'s check against the mana it leaves; for a
 /// cost choice whose leg cannot be paid, `own` takes `spell` with the choice's
 /// mana added, the cast's only way.
 #[inline]
@@ -236,8 +241,11 @@ fn listed_slow<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     *tap = recs
         .iter()
         .find(|c| c.flags & flag::ADDITIONAL != 0 && c.alt.kind != 0)
-        .is_some_and(|c| c.alt.kind == leg::TAP_UNTAPPED)
-        && !recs.iter().any(Casting::tap_pay);
+        .is_some_and(|c| match c.alt.kind {
+            leg::TAP_UNTAPPED => !recs.iter().any(Casting::tap_pay),
+            leg::SACRIFICE => !gx_state::mutant::on("cast-sacrifice-leg-unreserved"),
+            _ => false,
+        });
     if let Some(c) = choice {
         let o = slot_obj(cx, slot);
         if !leg_payable(cx, o, seat, &c.alt)? {
@@ -379,7 +387,8 @@ pub(super) fn check_tap<
 
 /// Whether a required additional [`leg::TAP_UNTAPPED`] leg on `(card, face)`
 /// leaves `spell`'s mana cost payable once `l.n` untapped candidates are tapped
-/// together (CR 601.2b, 601.2g, 601.2h).
+/// together (CR 601.2b, 601.2g, 601.2h); for a [`leg::SACRIFICE`] leg, once
+/// `l.n` candidates are kept for it ([`kept`]).
 #[cold]
 #[inline(never)]
 fn tap_ok<
@@ -398,10 +407,13 @@ fn tap_ok<
 ) -> Result<bool, StepError> {
     let (slot, card, face) = id;
     let prog = cx.env.derive.prog;
-    let Some(l) = of_face(prog, card, face, 0).filter(|l| l.kind == leg::TAP_UNTAPPED) else {
+    let Some(l) = of_face(prog, card, face, 0)
+        .filter(|l| matches!(l.kind, leg::TAP_UNTAPPED | leg::SACRIFICE))
+    else {
         return Ok(true);
     };
-    if prog.casting(card, face).iter().any(Casting::tap_pay) {
+    let sac = l.kind == leg::SACRIFICE;
+    if !sac && prog.casting(card, face).iter().any(Casting::tap_pay) {
         return Ok(true);
     }
     let o = slot_obj(cx, slot);
@@ -417,10 +429,29 @@ fn tap_ok<
     })?;
     let n = usize::from(l.n);
     if m < n {
-        return Ok(false);
+        // A sacrifice short of candidates is `refuses`' answer, given before.
+        return Ok(sac);
     }
-    let mut pays = |skip: [Option<u16>; 4]| {
-        pays_without::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, flags, skip)
+    let mut pays = |without: ([Option<u16>; 4], Option<Lost>)| {
+        pays_without::<_, _, _, _, MODS, FLEX>(cx, seat, id, spell, flags, without)
+    };
+    if sac {
+        // Keeping every candidate takes the most from the potential, so when
+        // that pays any `n` of them do: the usual answer, in one walk.
+        let all = cands.get(..m).unwrap_or(&cands);
+        if pays(([None; 4], Some(kept(all.iter()))))? {
+            return Ok(true);
+        }
+        if m == n {
+            return Ok(false);
+        }
+    }
+    let mut pays = |set: [Option<u16>; 4]| {
+        pays(if sac {
+            ([None; 4], Some(kept(set.iter().flatten())))
+        } else {
+            (set, None)
+        })
     };
     if !over && n <= costs::TAP_SET_MAX {
         return costs::some_set(cands.get(..m).unwrap_or(&[]), None, n, &mut pays);
@@ -435,7 +466,26 @@ fn tap_ok<
     Ok(have >= l.n)
 }
 
-/// Whether `spell`'s mana cost stays payable from `seat`'s potential without `skip`.
+/// A potential walk's barred sources, as `activate::bar` keeps them: the
+/// first half bars a source's mana abilities that take it away.
+type Lost = [u32; 2 * SLOT_WORDS];
+
+/// The [`Lost`] set of the permanents a required sacrifice keeps (CR 601.2h,
+/// 118.3): the leg is paid after the mana (stage `PAY`, `costs::after_pay`), so
+/// a kept permanent still taps for mana, but none of its mana abilities that
+/// take it away is there, nor is it there for another source's sacrifice leg.
+fn kept<'a>(slots: impl Iterator<Item = &'a u16>) -> Lost {
+    let mut out = [0u32; 2 * SLOT_WORDS];
+    for &c in slots {
+        if let Some(w) = out.get_mut(usize::from(c) / 32) {
+            *w |= 1 << (c % 32);
+        }
+    }
+    out
+}
+
+/// Whether `spell`'s mana cost stays payable from `seat`'s potential without
+/// `skip`, and with the mana abilities `lost` bars left out.
 fn pays_without<
     J: Journal,
     L: FullLog + ?Sized,
@@ -449,14 +499,14 @@ fn pays_without<
     id: (u16, u16, u8),
     spell: &Spell<'_>,
     (command, printed_cost): (bool, bool),
-    skip: [Option<u16>; 4],
+    (skip, lost): ([Option<u16>; 4], Option<Lost>),
 ) -> Result<bool, StepError> {
     let (slot, card, face) = id;
     let mut m = super::Listing::<MODS, FLEX>::new();
     let s = m
         .full
         .insert(crate::mana::Supply::of([0; gx_state::event::mana::CELLS]));
-    super::super::activate::try_potential_into_without(cx, seat, (skip, None), s)?;
+    super::super::activate::try_potential_into_without(cx, seat, (skip, lost.as_ref()), s)?;
     if MODS {
         let a = m.active.insert(super::costmods::Active::NONE);
         super::costmods::Active::collect(cx, seat, a)?;

@@ -17,6 +17,7 @@ pub(super) fn target_may_be_player(i: u8, targets: &[Target]) -> bool {
                 | TargetKind::Player
                 | TargetKind::GiftOnly(TargetBase::Any | TargetBase::Player)
                 | TargetKind::KickedOnly(TargetBase::Any | TargetBase::Player)
+                | TargetKind::UnkickedOnly(TargetBase::Any | TargetBase::Player)
                 | TargetKind::UpTo(TargetBase::Any | TargetBase::Player, _)
                 | TargetKind::UnpaidAltOnly(TargetBase::Any | TargetBase::Player)
                 | TargetKind::PaidAltOnly(TargetBase::Any | TargetBase::Player)

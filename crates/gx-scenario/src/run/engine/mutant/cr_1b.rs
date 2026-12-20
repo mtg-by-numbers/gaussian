@@ -10,8 +10,8 @@ use super::{Before, Mutation};
 use crate::run::Refusal;
 use gx_prog::op::Opcode;
 use gx_state::event::facet;
-use gx_state::store::{self, ObjRef};
-use gx_state::zone::{self, DREW_EMPTY, Pos, status};
+use gx_state::store;
+use gx_state::zone::{self, Pos, status};
 use gx_view::ce::part::Program;
 use gx_view::sba_cand::{counter, ty};
 
@@ -26,30 +26,17 @@ group! {
     DamageClearedEarly,
     /// An instruction to draw several cards draws one (CR 121.2).
     DrawsOnlyOne,
-    /// A draw from an empty library is forgotten at once (CR 121.4).
-    EmptyDrawForgotten,
     /// A gain of 0 life is a gain of 1 (CR 119.9). It makes a gain event,
     /// so it breaks 119.9, never 119.10's replacement (#807).
     ZeroGainIsGain,
     /// A payment of 0 life is one that cannot be made (CR 119.4b).
     ZeroLifeUnpayable,
-    /// Damage of 0 is dealt as 1 (CR 120.8, 614.7a, 603.2g).
-    ZeroDamageIsDealt,
-    /// Only a creature deals damage (CR 120.2, 120.2b).
-    NoncreatureSourceHarmless,
     /// Counters on a player are not kept (CR 122.1).
     PlayerCountersDropped,
     /// A tapped permanent untaps at the next decision (CR 110.5c).
     TappedStatusLost,
     /// A spell or Aura spell is cast with no target chosen (CR 115.1a, 115.1b).
     SpellTargetsDropped,
-    /// A spell that is not an instant is cast at instant timing
-    /// (CR 117.1a, 301.1, 302.1, 303.1).
-    NonInstantAnyTime,
-    /// An activated ability is activated only as a sorcery (CR 117.1b).
-    ActivatedAsSorceryOnly,
-    /// A cost's life payment is not made (CR 118.3b).
-    LifePaymentSkipped,
     /// A cast card never leaves the hand for the stack (CR 112.1).
     SpellStaysInHand,
     /// A seat's loss is not applied until the next decision (CR 117.5).
@@ -75,18 +62,11 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::DamageHitsAnyPermanent, &["120.1", "120.1a"]),
     (M::DamageClearedEarly, &["120.6"]),
     (M::DrawsOnlyOne, &["121.2"]),
-    (M::EmptyDrawForgotten, &["121.4"]),
     (M::ZeroGainIsGain, &["119.9"]),
     (M::ZeroLifeUnpayable, &["119.4b"]),
-    (M::ZeroDamageIsDealt, &["120.8"]),
-    (M::ZeroDamageIsDealt, &["614.7a", "603.2g"]),
-    (M::NoncreatureSourceHarmless, &["120.2", "120.2b"]),
     (M::PlayerCountersDropped, &["122.1"]),
     (M::TappedStatusLost, &["110.5", "110.5c"]),
     (M::SpellTargetsDropped, &["115.1a", "115.1b"]),
-    (M::NonInstantAnyTime, &["117.1a", "301.1", "302.1", "303.1"]),
-    (M::ActivatedAsSorceryOnly, &["117.1b"]),
-    (M::LifePaymentSkipped, &["118.3b"]),
     (M::SpellStaysInHand, &["112.1"]),
     (M::LossDeferred, &["117.5", "117.2d"]),
     (M::PoisonLossDeferred, &["122.1f"]),
@@ -97,11 +77,9 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SpellCopyNotASpell, &["112.1a"]),
 ];
 
-/// The module each declared wrong engine breaks (`Mutation::homes`).
-pub const HOMES: &[(M, &str)] = &[
-    // Non-instant spells are given instant timing: the sorcery-speed gate is bypassed.
-    (M::NonInstantAnyTime, "gx-core::control::cast"),
-];
+/// The module each declared wrong engine breaks (`Mutation::homes`): none
+/// since the timing mistakes moved to `cr_117_priority_points`.
+pub const HOMES: &[(M, &str)] = &[];
 
 /// What these mutations saw before an action.
 #[derive(Default)]
@@ -142,21 +120,6 @@ impl<G: Layout> Game<G> {
             (Mutation::DrawsOnlyOne, Opcode::Draw) => regs[1] = regs[1].min(1),
             (Mutation::ZeroGainIsGain, Opcode::GainLife) if regs[1] == 0 => regs[1] = 1,
             (Mutation::ZeroLifeUnpayable, Opcode::PayLife) if regs[1] == 0 => regs[1] = u32::MAX >> 1,
-            (Mutation::ZeroDamageIsDealt, Opcode::DealDamage) if regs[2] == 0 => regs[2] = 1,
-            (
-                Mutation::NoncreatureSourceHarmless,
-                Opcode::DealDamage | Opcode::DealDamageExcess,
-            ) => {
-                let slots = self.g.regions().slots;
-                let src = store::resolve(slots, ObjRef::from_u32(regs[0]));
-                let creature = src.is_some_and(|i| {
-                    let s = slots[i as usize];
-                    self.prog.face(s.card, s.face).types & ty::CREATURE != 0
-                });
-                if !creature {
-                    regs[2] = 0;
-                }
-            }
             _ => {}
         }
         regs
@@ -173,7 +136,6 @@ impl<G: Layout> Game<G> {
                 self.damage_non_creatures(b);
             }
             Mutation::DamageClearedEarly if b.decided => self.clear_all(b, |s| s.damage = 0),
-            Mutation::EmptyDrawForgotten => self.cr_forget_empty(),
             Mutation::LossDeferred if b.decided => self.restore_left(b),
             Mutation::PoisonLossDeferred if b.decided => self.defer_poison_loss(b),
             Mutation::PlayerCountersDropped if b.cr.op == Some(Opcode::AddCounters) => {
@@ -258,20 +220,6 @@ impl<G: Layout> Game<G> {
     fn restore_left(&mut self, b: &Before) {
         self.g.regions().header.seat_fields[LEFT] = b.cr.left;
         self.touched(None, None, facet::SEAT_STATUS);
-    }
-
-    /// No seat keeps the drew-from-empty mark past an action.
-    fn cr_forget_empty(&mut self) {
-        for si in 0..self.seats as usize {
-            let marked = self.g.regions().seats.get_mut(si).is_some_and(|s| {
-                let m = s.flags & DREW_EMPTY != 0;
-                s.flags &= !DREW_EMPTY;
-                m
-            });
-            if marked {
-                self.touched(None, Some(si), facet::SEAT_STATUS);
-            }
-        }
     }
 
     /// Every counter cell of kind `id` is emptied.

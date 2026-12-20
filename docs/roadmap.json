@@ -67,13 +67,13 @@
         {
           "id": "M1PLUS",
           "milestone": 16,
-          "links": {"issues": [2362, 2363, 2364, 2365, 2366, 2367, 2368, 2369, 2370, 2371, 2372]},
+          "links": {"issues": [2362, 2363, 2364, 2365, 2366, 2367, 2368, 2369, 2370, 2371, 2372, 2729, 6353]},
           "name": "M1+: five precon lists with no stand-ins, and the whole Foundations set",
           "start": "2026-12-16",
-          "end": "2026-12-16",
+          "end": "2026-12-26",
           "state": "active",
-          "measure": "in work: the seam is merged (#2249: stub files for 25 lanes, IR 44, a per-seat this-turn damage tally; every new variant refused by name, no census change per #2249); the permit, dig and repl chunks are running. Start measure: lists compile 96, 98, 61, 97 and 95 of 100 (all five commanders compile; 53 distinct cards blocked, 39 of them in list three); the Foundations set: 325 of 517 cards compile, 192 blocked (measured on main at the M1+ scope, before #2225)",
-          "measure_source": "the M1+ scope's start measure on main, before #2225; the M1+ lists are not committed",
+          "measure": "in work: the seam is merged (#2249: stub files for 25 lanes, IR 44, a per-seat this-turn damage tally; every new variant refused by name, no census change per #2249). Activation limits (#2729) lower one shape at a time: delirium (#6413), a source test or a control count as one count (#6418), this turn's attacks and \"this card is in your graveyard\" (#6423); 22 cards are still refused by that shape alone (a declare-attackers-step card, two more \"any of\" cards and 19 singles). The offers sweep (#6353) found 112 payable activations that are not listed on seeds 1 to 10,000, 40 left after #6364, #6381 and #6386 and filed as #6397 to #6412; since then the payment window gives up no permanent tapped for convoke or improvise (#6416), an activation's sacrifice or counters cost keeps back what its mana needs (#6419) and a graveyard cast leaves its own card out of its mana's exile (#6425): 172 findings after #6416 and 170 after #6425 on seeds 1 to 10,000, with the three seeds of #6399 gone. Start measure: lists compile 96, 98, 61, 97 and 95 of 100 (all five commanders compile; 53 distinct cards blocked, 39 of them in list three); the Foundations set: 325 of 517 cards compile, 192 blocked (measured on main at the M1+ scope, before #2225)",
+          "measure_source": "the M1+ scope's start measure on main, before #2225 (the M1+ lists are not committed); the activation recount and the offers findings from the pull request tables of #6413, #6418, #6423, #6416, #6419 and #6425",
           "after": ["M1B", "WS"],
           "gate": "the seam is in (#2249); lanes land one file set each",
           "done_when": "each of the five lists compiles all 100 cards and every Foundations card compiles or is refused by name"
@@ -104,7 +104,7 @@
           "start": "2026-12-19",
           "end": "2026-12-19",
           "state": "planned",
-          "measure": "0 of 174 compared games identical",
+          "measure": "0 of 174 compared games identical (a run from before 2026-12-04; not re-measured since)",
           "measure_source": "the cross-engine run on main at 605f78fbd; parity.py output is not published",
           "after": [
             "M1",
@@ -189,9 +189,9 @@
           "links": {"issues": [2911]},
           "name": "Cross-engine state comparison",
           "start": "2026-11-29T22:16",
-          "end": "2026-12-19",
-          "state": "active",
-          "measure": "0 of 174 compared games identical (earlier run); on main at 605f78fbd, four substituted decks, forced canonical minimum payment, 1000 seeds: 191 of 1000 identical under the canon-fixed policy (171 of 1000 before the XE-M2, XE-A3 and XE-A4 work), 15 of 1000 under canon-heuristic, 3 of 1000 under canon-random; 0 excluded, 0 stalls (a hand run, not standing)",
+          "end": "2026-12-31",
+          "state": "planned",
+          "measure": "0 of 174 compared games identical (earlier run); on main at 605f78fbd, four substituted decks, forced canonical minimum payment, 1000 seeds: 191 of 1000 identical under the canon-fixed policy (171 of 1000 before the XE-M2, XE-A3 and XE-A4 work), 15 of 1000 under canon-heuristic, 3 of 1000 under canon-random; 0 excluded, 0 stalls (a hand run, not standing; not re-measured since 2026-12-08). Planned on Dec 20: no merged pull request names #2911, the issue is untouched since Dec 06 and the cross-engine run was last made Dec 08. Left: #2911 (the M2 gate); a fresh run on main restarts the row.",
           "measure_source": "the cross-engine run on main at 605f78fbd; parity.py output is not published",
           "after": [],
           "gate": "none",
@@ -202,9 +202,9 @@
           "milestone": 9,
           "name": "Adapters encode every decision",
           "start": "2026-12-04",
-          "end": "2026-12-20",
+          "end": "2026-12-27",
           "state": "active",
-          "measure": "26 to 48 of 200 games excluded earlier; in the 1000-seed run at 605f78fbd no game is excluded, and gaussian reports 0, 5 and 3 unencodable decisions (fixed, heuristic, random), all after the game's first difference; the canonical mana plan reads a proved two-unit arm (#2210), unless-you-pay is posed as UNLESS (#2213), combat damage as DIVISION (#2218), trample over planeswalkers asks the excess split (#2229, CR 702.19c); the blocker walk offers BLOCK on a menace attacker only while a second blocker is possible (#2246, CR 702.111b); a divided spell's later target lists leave out earlier picks (#2233, CR 115.3)",
+          "measure": "26 to 48 of 200 games excluded earlier; in the 1000-seed run at 605f78fbd no game is excluded, and gaussian reports 0, 5 and 3 unencodable decisions (fixed, heuristic, random), all after the game's first difference; the canonical mana plan reads a proved two-unit arm (#2210), unless-you-pay is posed as UNLESS (#2213), combat damage as DIVISION (#2218), trample over planeswalkers asks the excess split (#2229, CR 702.19c); the blocker walk offers BLOCK on a menace attacker only while a second blocker is possible (#2246, CR 702.111b); a divided spell's later target lists leave out earlier picks (#2233, CR 115.3); a divided trigger or activation is posed as DIVISION (#6059, CR 603.3d), a damage step's divisions by announcing player, the active player first (#6064, CR 510.1), a free cast permission from hand as CAST (#6066), a cost that removes counters from among permanents as the pick list (#6100), optional payments on the written contract (#6098); the glue follows partner B at a pinned commit and leaves out unpayable priority options (#6109). Left on Dec 20: the cross-engine milestone still holds many open issues and closes about a dozen a day, so the end is a week out.",
           "measure_source": "the cross-engine run on main at 605f78fbd; parity.py output is not published",
           "after": [],
           "gate": "none",
@@ -229,9 +229,9 @@
           "links": {"issues": [2400]},
           "name": "Each first difference diagnosed by rule",
           "start": "2026-12-04",
-          "end": "2026-12-19",
+          "end": "2026-12-27",
           "state": "active",
-          "measure": "11 difference classes named on Dec 04; the class census is a tool",
+          "measure": "11 difference classes named on Dec 04; the class census is a tool; the Dec 17 lockstep wave fixed the engine where it was the wrong one: a source-of-damage pick (#6063, #6071, CR 609.7a), a trampler blocked by a banding creature (#6068, CR 702.22j), a copy's new targets (#6086, CR 707.10c), turning a disguised or morph permanent face up (#6081, CR 702.168d), a creature put onto the battlefield with no abilities (#6104, #6133, CR 614.12), becomes-the-target rows (#6107), rebound and hideaway casts as a pick (#6111), an own enters-tapped replacement as a CR 616.1e candidate (#6094); the state projection leaves out phased-out permanents (#6124, CR 702.26b). Left on Dec 20: #2400 stays open; fixes arrive with the cross-engine milestone wave.",
           "after": [
             "X-ADAPT"
           ],
@@ -241,12 +241,12 @@
         {
           "id": "X-PAY",
           "milestone": 9,
-          "links": {"branch": "^agy-qxpay", "expect": 7, "issues": [2413, 4710, 4711]},
+          "links": {"branch": "^agy-qxpay", "expect": 7, "issues": [2413, 4710, 4711, 6397]},
           "name": "One written payment rule, every engine",
           "start": "2026-12-04",
-          "end": "2026-12-20",
+          "end": "2026-12-24",
           "state": "active",
-          "measure": "leader, follower and driver write and follow the M record; the probe reads mana-add events, each colour option alone (#1955); offered-source sets report-only (XPAY4, XPAY5); payment class not zero; the canonical mana plan reads a proved two-unit arm (#2210), an unless-you-pay election is marked and posed as UNLESS (#2213), combat damage is posed as DIVISION (#2218); a must payment gets its cost entry (#2228, CR 118.12); a source with five two-of-one-colour alternatives counts as two units of any one colour it picks (#2247, CR 605.3a)",
+          "measure": "leader, follower and driver write and follow the M record; the probe reads mana-add events, each colour option alone (#1955); offered-source sets report-only (XPAY4, XPAY5); payment class not zero; the canonical mana plan reads a proved two-unit arm (#2210), an unless-you-pay election is marked and posed as UNLESS (#2213), combat damage is posed as DIVISION (#2218); a must payment gets its cost entry (#2228, CR 118.12); a source with five two-of-one-colour alternatives counts as two units of any one colour it picks (#2247, CR 605.3a); the cast listing and the payment window are checked against each other on seeded boards (offers --boards, #6350, #6354): a payable activation that is not listed and a listed one that is not payable are findings, and the families fixed so far are a source that sacrifices itself for mana (#6362, #6344), a land with two plain taps (#6360), life, discard and exile costs (#6334, #6258, #6393), a convoke or improvise tap (#6416), the card cast from a graveyard (#6425), restricted artifact mana paying an artifact's mana ability (#6453) and a permanent that mana taps or sacrifices (#6472); the sweep reports an order the rules forbid as ILLEGAL, not UNDER (#6451). Left on Dec 20: #6397 (the payment window and a mana ability that sacrifices); #2413, #4710 and #4711 are closed; the payment class is not yet zero.",
           "after": [
             "X-ADAPT"
           ],
@@ -256,15 +256,30 @@
         {
           "id": "P-STRENGTH",
           "milestone": 9,
-          "links": {"issues": [2921]},
+          "links": {"issues": [2921, 6230]},
           "name": "Proof strength: red-first, coverage ratchet",
           "start": "2026-12-02T02:23",
-          "end": "2026-12-20",
+          "end": "2026-12-31",
           "state": "active",
-          "measure": "red-first in; ratchet report-only",
+          "measure": "red-first in; the ledger grades follows by strength (an edge kill at a production site, fixture only, a switch-off or a shared kill; #6232) and refuses a new fixture-only row or shared kill; the fixture-only list holds 557 ids after the engine points of #6372 to #6471 (#6230, slice 2; batches 16 to 18 are #6455, #6461 and #6471); the coverage ratchet stays report-only. Left on Dec 20: #2921 (arm the coverage ratchet) and #6230 (the fixture-only list, a few batches a day merged last week).",
+          "measure_source": "scenarios/fixture_follows.txt on main at 37de7a7b47",
           "after": [],
           "gate": "signed; the ratchet arms after a report-only week",
           "done_when": "the coverage ratchet is armed and a refusal-only proof is rejected"
+        },
+        {
+          "id": "CENSUS-READ",
+          "milestone": 12,
+          "links": {"issues": [6229]},
+          "name": "Census reads every member of a compiled card",
+          "start": "2026-12-18",
+          "end": "2026-12-27",
+          "state": "active",
+          "measure": "the census holds the members of compiled cards that no lowering read as a ceiling (#6231) and a checked tier sits beside compiled (#6248); the ceiling fell from 1007 to 576 (#6417), 373 (#6420) and 224 members on 141 cards (#6424); the census read the result ids and the last tail members (129 then 96, #6429, #6434); the one real drop found was the sticker sheets, refused by the front as `shape:sticker sheet` with the census floors lowered by their 48 faces (#6467, #6468), and every other unread member holds the value its lowering assumes; left: any unread member of a compiled card fails with no ceiling (slice 4, #6475, in review)",
+          "measure_source": "the pull request tables of #6417, #6420, #6424, #6429, #6434 and #6468 (crates/gx-compile/tests/census.counts is written by the pins workflow)",
+          "after": [],
+          "gate": "none",
+          "done_when": "a dropped field on a compiled card is red on its own pull request, and the compliance page says how many compiled cards something has actually checked"
         }
       ]
     },
@@ -289,9 +304,9 @@
           "links": {"label": "bug", "issues": [2152]},
           "name": "Open findings burned down, engine first",
           "start": "2026-12-04",
-          "end": "2026-12-20",
+          "end": "2026-12-31",
           "state": "active",
-          "measure": "#2156 half fixed in #2212 (the replacement index hears a shield or finality counter put on after the last build); the engine review of Dec 04 (#2155) and two rounds of slop fixes (#2173, #2188) merged; open: #2146, #2149, #2152, #2156, #2161 (engine and view), #1994, #2192, four server, record or tooling",
+          "measure": "#2156 half fixed in #2212 (the replacement index hears a shield or finality counter put on after the last build); the engine review of Dec 04 (#2155) and two rounds of slop fixes (#2173, #2188) merged; open: #2146, #2149, #2152, #2156, #2161 (engine and view), #1994, #2192, four server, record or tooling. Left on Dec 20: #2152 is closed, but many open issues carry the bug label; the review follow-ups milestone has #6239, #6238, #6230, #6229 and #6222 open.",
           "after": [
             "F3"
           ],
@@ -342,9 +357,9 @@
           "milestone": 6,
           "name": "Structure owed: link registry, LKI, features",
           "start": "2026-12-03",
-          "end": "2026-12-20",
+          "end": "2026-12-27",
           "state": "active",
-          "measure": "facts word, link registry (CORE-2 links, CORE-3 word choice), target look-back end to end (#1896, #1911), shared LKI row in; features word queued; once-each-turn is a trigger condition (#2157, IR 36); a spell you cast that is countered triggers wherever it goes, with a look-back at the stack (#2238, CR 603.10e; \"this spell is countered\" still refuses)",
+          "measure": "facts word, link registry (CORE-2 links, CORE-3 word choice), target look-back end to end (#1896, #1911), shared LKI row in; features word queued; once-each-turn is a trigger condition (#2157, IR 36); a spell you cast that is countered triggers wherever it goes, with a look-back at the stack (#2238, CR 603.10e; \"this spell is countered\" still refuses). Left on Dec 20: the open issues of the seams milestone (#628, #87, #78, #48, #40, #20, #11, #9, #7); a dozen closed in the last week.",
           "after": [],
           "gate": "signed (standing architecture rule)",
           "done_when": "the queued chains merge; no card family brief waits on them"
@@ -355,9 +370,9 @@
           "links": {"issues": [2373]},
           "name": "Granted abilities as layer-6 grants (#1587)",
           "start": "2026-12-04",
-          "end": "2026-12-20",
+          "end": "2026-12-28",
           "state": "active",
-          "measure": "granted trigger op, a Role's attack trigger and the grant-ability IR variant lowered, refused by name in compile (#2052); activated and mana abilities queued",
+          "measure": "granted trigger op, a Role's attack trigger and the grant-ability IR variant lowered, refused by name in compile (#2052); activated and mana abilities queued. Left on Dec 20: #2373 (activated and mana abilities as grants); granted-ability pull requests merge daily.",
           "after": [],
           "gate": "none",
           "done_when": "granted triggered, activated and mana abilities lower and apply at layer 6 (CR 613.1f), each with a scenario and a mutant"
@@ -405,10 +420,11 @@
           "milestone": 20,
           "name": "Engine headroom: opcode word, count flags, event kinds",
           "start": "2026-12-06",
-          "end": "2026-12-20",
+          "end": "2026-12-23",
           "state": "active",
           "open": true,
-          "measure": "free opcodes, event kinds and count bits as the headroom report names them (#2816)",
+          "measure": "free opcodes, event kinds and count bits as the headroom report names them (#2816); an X-bounded target word reads its picks from a run past the eight target places: the RUN_WORD op and Program::run_word (#6165), their compile (#6169), design in #6157; the front spreads \"X target\" to a run word for an activated ability (#6456, #6080), \"up to X\" and \"any number of\" words end with done (#6462, #4344), and a run word carries move and continuous effects, 36 more cards (#6469); a run is at most 32 picks; left: an activated ability's open word, a shuffle into libraries and the remaining effect kinds (#4344). Left on Dec 20: milestone 20 has #5864, #5851, #5091, #2779 and #2740 open; a few close a day.",
+          "measure_source": "the pull request bodies of #6469 (36 cards, counted by a probe at its base); the run capacity is stack_word::MAX_RUN (docs/hld/05-cast-resolve.md)",
           "after": [],
           "gate": "none",
           "done_when": "the headroom report shows room in the opcode word, the count flags and the event kinds, and every issue on the milestone is closed"
@@ -476,9 +492,9 @@
           "links": {"issues": [1771, 2398, 3217], "branch": "^agy-soak-"},
           "name": "No stall: rollback loop, pool capacity",
           "start": "2026-12-04",
-          "end": "2026-12-20",
+          "end": "2026-12-24",
           "state": "active",
-          "measure": "soak loop classes fixed (#1787, #1792); each named capacity stall replays from a state blob cut one decision before it, so a card change elsewhere in the four lists cannot move the gate (#2086, #2186); a seed that no longer stalls reports drift (#2067)",
+          "measure": "soak loop classes fixed (#1787, #1792); each named capacity stall replays from a state blob cut one decision before it, so a card change elsewhere in the four lists cannot move the gate (#2086, #2186); a seed that no longer stalls reports drift (#2067). Left on Dec 20: #3217 (a staging capacity stall on near-real lists) and #13 on the M1 games milestone; slow pace, one pull request in the last week.",
           "after": [],
           "gate": "none",
           "done_when": "200 seeds per policy on the substituted lists end with zero decision-cap aborts and zero capacity stalls (CR 601.2, 106.4, 732.1)"
@@ -509,7 +525,7 @@
           "end": "2026-12-12",
           "state": "done",
           "from": "{m1.blocked} cards blocked",
-          "measure": "runs in CI on the four embedded M1 lists (pull requests touching gx-bench or its dependencies and main's full gate); m1_progress also prints the four embedded M3 lists",
+          "measure": "runs in CI on the four embedded M1 lists (pull requests touching gx-bench or its dependencies and main's full gate); m1_progress also prints the four embedded M3 lists; with stand-ins the deck check runs on the stood-in list, and a list it refuses is not counted clear (#6154, CR 903.5b)",
           "after": [
             "M1-TAIL"
           ],
@@ -539,9 +555,9 @@
           "links": {"issues": [2401]},
           "name": "One finding, one issue; review before merge",
           "start": "2026-12-04",
-          "end": "2026-12-20",
+          "end": "2026-12-31",
           "state": "active",
-          "measure": "the issue audit of 12-05 grouped the open review follow-ups under #2401; each new finding is filed as its own issue",
+          "measure": "the issue audit of 12-05 grouped the open review follow-ups under #2401, now closed; each new finding is filed as its own issue; left: no review step runs on an open pull request before merge (the gate and the sweeper check only the `pr` status), so the review-before-merge half is not built. Left on Dec 20: #2401 closed Dec 19; no issue is open for the review-before-merge half, which is not built; file one.",
           "after": [],
           "gate": "signed (D-AUD-4)",
           "done_when": "review runs on the open pull request (report-only two days, then blocking for engine crates); a script files one issue per finding; the grouped issues are split and closed"
@@ -582,8 +598,8 @@
           "name": "Briefs in issues; fleet tools in own repo",
           "start": "2026-12-10",
           "end": "2026-12-16",
-          "state": "active",
-          "measure": "every brief carries an issue, and the check added in #2418 maps each roadmap row to a milestone",
+          "state": "done",
+          "measure": "every brief is an issue and the roadmap check of #2418 maps each row to a milestone; landing and the fleet tools run in operator tooling outside this repository (#6219)",
           "after": [
             "F3",
             "M1B"
@@ -597,10 +613,11 @@
           "links": {"milestone": 19},
           "name": "Repo hygiene: repo map, contributing, dead config, file caps",
           "start": "2026-12-06",
-          "end": "2026-12-20",
+          "end": "2027-01-17",
           "state": "active",
           "open": true,
           "from": "{milestone.19.open} issues open on the milestone",
+          "measure": "Left on Dec 20: #6217, #3503, #2792, #2700, #2699, #2689, #2688 and #2687; two issues closed in the last week, so about four weeks.",
           "after": [],
           "gate": "none",
           "done_when": "the milestone has no open issue"
@@ -676,9 +693,9 @@
           "milestone": 7,
           "name": "Lowering families: shapes, sets after a move, cost parts",
           "start": "2026-12-04",
-          "end": "2026-12-17",
+          "end": "2026-12-31",
           "state": "active",
-          "measure": "339, 149 and 130 cards clear alone over 117 lists; a chosen permanent moved (#2057) and one moved as a cost (#2060) lower; kicker cost branches lower onto the kicked-only slot (#2177); a choice from hand onto the battlefield (+42, #2080); static amounts, discard legs and proliferate (#2167); granted-ability lowering queued",
+          "measure": "339, 149 and 130 cards clear alone over 117 lists; a chosen permanent moved (#2057) and one moved as a cost (#2060) lower; kicker cost branches lower onto the kicked-only slot (#2177); a choice from hand onto the battlefield (+42, #2080); static amounts, discard legs and proliferate (#2167); the activation-limit shape lowers condition by condition (#6413, #6418, #6423); granted-ability lowering and the single-refusal batches (#4988) stay open",
           "after": [
             "M1B"
           ],
@@ -691,9 +708,9 @@
           "links": {"issues": [2375]},
           "name": "Filters: record core, gates, scopes, consumers",
           "start": "2026-12-04",
-          "end": "2026-12-20",
+          "end": "2026-12-28",
           "state": "active",
-          "measure": "needs word, combined patches, subtype sets, operand slots and one prepared context per scan (+25 compiled, #2168); StaticCond::ControlsWhere seam (#2166); consumers in: X in target filters with castability, computed reads at target and block sites, routine operands from registers, another target (#2194); gates and scopes queued",
+          "measure": "needs word, combined patches, subtype sets, operand slots and one prepared context per scan (+25 compiled, #2168); StaticCond::ControlsWhere seam (#2166); consumers in: X in target filters with castability, computed reads at target and block sites, routine operands from registers, another target (#2194); gates and scopes queued. Left on Dec 20: #2375 (gates, scopes beyond the battlefield, consumers); filter pull requests merge daily.",
           "done_when": "every filter shape the pool uses compiles to the record, with a scenario and a mutant per consumer",
           "after": [],
           "gate": "none"
@@ -728,6 +745,39 @@
       ]
     },
     {
+      "name": "Card grammar and generated scenarios",
+      "rows": [
+        {
+          "id": "GRAMMAR",
+          "milestone": 11,
+          "links": {"issues": [6181, 6183, 6170, 5597, 4633]},
+          "name": "Card grammar: origin report and release diff",
+          "start": "2026-12-18",
+          "end": "2026-12-31",
+          "state": "active",
+          "open": true,
+          "measure": "the pin is at g0.22.4 and its new spellings lower (#6166); tools/cards/origin.py prints which stage refuses each card (the grammar, a generic form, a layout, a node kind, a shape, a mechanic, the compiler) and, given an older release, the cards lost, gained and whose reading changed while they still lower (#6188); its test (#6181) and the census run on a release that is not the pin (#6183) are closed; the four hand corrections the 0.22.4 data makes dead are deleted (#6367, Part of #6170); next: each workaround names its upstream issue with a test that fails once the release fixes it (#5597), a report of a newer release than the pin (#4633), then the quality files fetched and a new-set rehearsal",
+          "after": [],
+          "gate": "owner approved the plan on Dec 18: grammar fixes go upstream as reports, test cases and small grammar-only pull requests; the pin reads upstream releases only",
+          "done_when": "every release is diffed before the pin moves, so a changed reading that still lowers is reviewed; the origin report's totals equal the census floors"
+        },
+        {
+          "id": "SCN-TPL",
+          "milestone": 9,
+          "links": {"issues": [6182, 6184, 6264, 6307]},
+          "name": "Interaction templates: scenarios that cross two effects",
+          "start": "2026-12-18",
+          "end": "2026-12-31",
+          "state": "active",
+          "open": true,
+          "measure": "every template on main covers one mechanic or one interaction family (the scenarios design page, Templates); on main: replacement order and layer order (#6268), pick-list bounds (#6264), damage assignment over blockers, and a real-card instance of replacement order (#6379) and of layer order (#6384) with their design note (#6371); the replacement-order template and the wrong engine no tracked scenario kills (#6182, #6184) are closed; next: the fact for the amounts a numeric choice offers (#6307), a gap ranking and a report of machine-made wrong engines",
+          "after": [],
+          "gate": "owner approved the plan on Dec 18: the templates join the template pilot's rules and its held-out review",
+          "done_when": "each interaction family runs in the ledger, names the wrong engines it kills, and kills one that the tracked corpus does not"
+        }
+      ]
+    },
+    {
       "name": "Bots, search and nets",
       "rows": [
         {
@@ -748,9 +798,9 @@
           "links": {"issues": [2926, 2916]},
           "name": "Heuristic bots play the real decks",
           "start": "2026-12-02T10:16",
-          "end": "2026-12-17",
+          "end": "2026-12-31",
           "state": "active",
-          "measure": "plays substituted lists; real lists wait",
+          "measure": "plays substituted lists (#2926 is closed); the real lists and the eight M3 decks wait on #2916",
           "after": [
             "M1"
           ],
@@ -763,9 +813,9 @@
           "links": {"branch": "^agy-hb\\d"},
           "name": "Default policy port: the in-walk heuristic as hbot",
           "start": "2026-12-04T10:43",
-          "end": "2026-12-20",
+          "end": "2026-12-31",
           "state": "active",
-          "measure": "uniform-random baseline proven, keywords and colours on the view, CardFacts and the hbot frame with its land drop in; the search seat can follow hbot's card facts as the walk (#2245); HB3 to HB9 in, HB10 queued",
+          "measure": "uniform-random baseline proven, keywords and colours on the view, CardFacts and the hbot frame with its land drop in; the search seat can follow hbot's card facts as the walk (#2245); HB3 to HB9 in, HB10 queued. Left on Dec 20: HB10 and the paired A/B; the last hbot pull request merged Dec 15 and no open issue names the row.",
           "after": [
             "BOT-H"
           ],
@@ -778,9 +828,9 @@
           "links": {"branch": "^agy-(sp0|sp1|sb0|sb1)-", "expect": 4},
           "name": "Search S0: tree-simulation bench and counters",
           "start": "2026-12-04",
-          "end": "2026-12-20",
+          "end": "2026-12-31",
           "state": "active",
-          "measure": "flat playout planner, the simulation loop and four report-only Commander search-sim rows in; pay plans and the duplicate-rollout and revisit-rate measures in (#1992, #2009, #2021, #2023); the simulation loop is its own module (#2102), a `search-tree-tt` arm in the pair example (#2093) and a transposition-rate example (#2071), report-only; `search_tree_cmdr_s100_skip` and `_opp0` bench rows (#2204)",
+          "measure": "flat playout planner, the simulation loop and four report-only Commander search-sim rows in; pay plans and the duplicate-rollout and revisit-rate measures in (#1992, #2009, #2021, #2023); the simulation loop is its own module (#2102), a `search-tree-tt` arm in the pair example (#2093) and a transposition-rate example (#2071), report-only; `search_tree_cmdr_s100_skip` and `_opp0` bench rows (#2204). Left on Dec 20: bench rows at three budgets; the search milestone closes about one issue a day against many open; search pull requests merged Dec 18 and Dec 19.",
           "after": [],
           "gate": "owner accepts the search plan; else after M1",
           "done_when": "bench rows for a tree simulation at three budgets are in the committed bench data and repeat exactly"
@@ -805,8 +855,8 @@
           "name": "Search S2: tree core with a heuristic leaf",
           "start": "2026-12-04T11:49",
           "end": "2026-12-14",
-          "state": "active",
-          "measure": "PUCT tree, edge keys and macro edges in; first tree-against-heuristic A/B report-only; a settled leaf, widening and a transposition table (default off) in (#2061, #2066, #2069); leaf waits on hbot; a cast's payment plans as macro edges behind `Config.payment_plans` (#2135, #2137, #2197); objects with the same card and different public state are different edges (#2078); opponent narrowing, skip-pass and pair-arm knob suffixes in (#2191); the seat plays the payment plan it chose and a played-card leaf arm is in, default-off (#2245, no default moved)",
+          "state": "done",
+          "measure": "PUCT tree, edge keys and macro edges in; first tree-against-heuristic A/B report-only; a settled leaf, widening and a transposition table (default off) in (#2061, #2066, #2069); the heuristic leaf is in: hbot with its card facts as the walk and a played-card leaf arm (#2245), the played leaf as the default (#2269) and the leaf as five named signals with a weight row (#2293); a cast's payment plans as macro edges behind `Config.payment_plans` (#2135, #2137, #2197); objects with the same card and different public state are different edges (#2078); opponent narrowing, skip-pass and pair-arm knob suffixes in (#2191); the hosted seat exposes the search knobs, a reuse pool and the multi-determinization root distribution (#6422); strength results with intervals are S3 (#2927)",
           "after": [
             "S0",
             "S1"
@@ -865,8 +915,8 @@
           "name": "Int8 net, SIMD kernels, batch driver",
           "start": "2026-12-12",
           "end": "2026-12-22",
-          "state": "planned",
-          "measure": "eight briefs held",
+          "state": "active",
+          "measure": "gx-infer evaluates each built-in architecture in exact integers, each gx-simd kernel equal to its scalar twin (gxnet kit, eval-corpus --check-scalar); gx_infer::batch frames batches for an outside evaluator; mlp3 keeps its per-object embeddings in a bit-exact cache and runs the policy head only for the candidates a search asks for (#6153); next: the portability gate step and bench rows",
           "after": [
             "M1",
             "NET-IF"
@@ -881,8 +931,8 @@
           "name": "First net from heuristic and search games",
           "start": "2026-12-17",
           "end": "2026-12-26",
-          "state": "planned",
-          "measure": "no training data yet",
+          "state": "active",
+          "measure": "training runs: pair --train-record records games and gx-train fit fits each built-in architecture into a net file the model kit checks (net-howto); the mlp3 fit got sparse card-table updates and an in-place quantized refresh (#6151), batched forward and backward passes that equal the per-sample ones bit for bit (#6155, #6156) and one worker pool kept across batches (#6177); next: a net promoted by a play gate",
           "after": [
             "BOT-H",
             "NETS",
@@ -915,7 +965,7 @@
           "start": "2026-12-04",
           "end": "2026-12-29",
           "state": "active",
-          "measure": "a search seat in the server with caps, answering through a base policy outside its searched points (#2045); strength gates wait on S3",
+          "measure": "a search seat in the server with caps, answering through a base policy outside its searched points (#2045); the outside benchmark's agent seats the search with a hidden-zone redeal that pins known library positions (#6146), follows public history (#6172) and infers a hidden decklist from a catalog (#6178), and pays the mana abilities the environment leaves out (#6142); strength gates wait on S3",
           "after": [
             "S3",
             "S4",
@@ -978,9 +1028,9 @@
           "links": {"milestone": 13, "issues": [2424, 2437]},
           "name": "Server and web findings fixed, unparked",
           "start": "2026-12-12",
-          "end": "2026-12-17",
+          "end": "2026-12-31",
           "state": "planned",
-          "measure": "M1 is closed; the milestone is open",
+          "measure": "M1 is closed; the milestone is open; the two prompt findings (#2424, #2437) are closed; the rest (#5058, #5059 and the older server and web findings) wait for a lane",
           "after": [
             "M1"
           ],
@@ -1061,9 +1111,9 @@
           "links": {"branch": "^agy-(sp[234]|cg\\d)-", "issues": [2396, 2397]},
           "name": "Search-speed levers: listing, fork, chars, start-up",
           "start": "2026-12-04",
-          "end": "2026-12-20",
+          "end": "2026-12-28",
           "state": "active",
-          "measure": "fork by use, one-link table, chars scope and tap patches, dirty-reach block read, release index cache in; a size counts over its members (#1889), one reach per batch (#1947); SP4, PERF-RC1 left; fork copies only the used part of the derived regions and a seat view builds its offset table lazily (#2143), control events fold the frame kinds over a region view the compiler can drop (#2183); the #2184 per-decision target of 2.1x: hot event folds and the step loop (#2217), a cast listing that tests the pay before the target search (#2216), derived views that skip unchanged entries and seat-only markings (#2220); the replacement index stays quiet for a counter event that changes no source entry (#2237)",
+          "measure": "fork by use, one-link table, chars scope and tap patches, dirty-reach block read, release index cache in; a size counts over its members (#1889), one reach per batch (#1947); SP4, PERF-RC1 left; fork copies only the used part of the derived regions and a seat view builds its offset table lazily (#2143), control events fold the frame kinds over a region view the compiler can drop (#2183); the #2184 per-decision target of 2.1x: hot event folds and the step loop (#2217), a cast listing that tests the pay before the target search (#2216), derived views that skip unchanged entries and seat-only markings (#2220); the replacement index stays quiet for a counter event that changes no source entry (#2237). Left on Dec 20: #2396 and #2397; a fork and listing pull request merged Dec 16.",
           "after": [],
           "gate": "one store-layout lane at a time",
           "done_when": "the activation listing tests the full potential first, the chars refresh visits its own dirty slots, and real-card start-up skips the re-hash, each with equal game hashes and no gated row up"
@@ -1073,9 +1123,9 @@
           "milestone": 10,
           "name": "Accepted costs paid back",
           "start": "2026-12-03",
-          "end": "2026-12-20",
-          "state": "active",
-          "measure": "paybacks and speed levers merged (#1760, #1774, #1794, #1795, #1888, #1986, #1989); no list of costs",
+          "end": "2026-12-31",
+          "state": "planned",
+          "measure": "paybacks and speed levers merged (#1760, #1774, #1794, #1795, #1888, #1986, #1989); no list of costs. Planned on Dec 20: no linked issue and no pull request names the row in the last week. Left: the signed-cost list file and the lanes that recover each cost (speed milestone: #2924, #2925, #2952).",
           "after": [],
           "gate": "owner signs each cost",
           "done_when": "every signed cost has a merged lane that recovers at least as much; the list is a file in the repository"
@@ -1101,9 +1151,9 @@
           "links": {"issues": [2396]},
           "name": "Incremental legality: reuse a seat's listing",
           "start": "2026-12-04",
-          "end": "2026-12-20",
-          "state": "active",
-          "measure": "payment test narrowed, empty pool shortcut, reuse rate report-only, memo records in; reserved-source walk its own function (#1976); a second copy whose targets are all seats reuses the first copy's target answer (#2203); listing memo queued; an activation is announced only when payable (#2074); the listing memo chunk queued (IL9 to IL11); the incremental listing, a list plus a delta per change, is a proposal in review (#2234, #2240), not built",
+          "end": "2026-12-31",
+          "state": "planned",
+          "measure": "payment test narrowed, empty pool shortcut, reuse rate report-only, memo records in; reserved-source walk its own function (#1976); a second copy whose targets are all seats reuses the first copy's target answer (#2203); listing memo queued; an activation is announced only when payable (#2074); the listing memo chunk queued (IL9 to IL11); the incremental listing, a list plus a delta per change, is a proposal in review (#2234, #2240), not built. Planned on Dec 20: #2396 untouched since Dec 12 and no pull request on the row in the last week. Left: the listing memo and the incremental listing proposal (#2234, #2240).",
           "after": [],
           "gate": "one store-layout lane at a time",
           "done_when": "a seat's priority listing is reused while nothing it reads changed, with equal game hashes and no gated row up"
@@ -1116,13 +1166,12 @@
         {
           "id": "DOCS",
           "milestone": 18,
-          "links": {"issues": [2403, 4976]},
           "name": "Site and this roadmap in step with main",
           "start": "2026-11-29T03:04",
           "end": "2026-12-31",
           "state": "active",
           "open": true,
-          "measure": "roadmap and site in step every 6 hours; articles 15 and 16 in, then six more (search knobs, card layouts, engine interfaces, layers, filter lowering, turn history), tall and repeated figures cut and flowcharts dropped (#2097, #2141, #2151); the waves part has one Dependencies between waves graph (#2232); the cheaper-decisions article is in (#2239); the pipeline lane list takes seat branch prefixes chunk/, xe/ and bug/ into the cr lane (#2241)",
+          "measure": "design and rules pages in step with main: a rules row moves to follows only when a full ledger run reads it so (#6158); the design pages carry the card-data repin (#6166), the run word (#6157, #6165, #6169) and the shadow agent's belief redeal (#6146, #6172, #6178); this roadmap carries the card-grammar and interaction-template tracks of the plan approved on Dec 18",
           "after": [
             "F4"
           ],

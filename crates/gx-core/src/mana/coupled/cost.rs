@@ -38,8 +38,10 @@ pub(crate) fn refuses(tap: bool) -> bool {
 /// unit does, and so does one restricted to a use the source's ability meets,
 /// the abilities of any source, of its card types or of its creature types
 /// (a changeling has every one, CR 702.73a), since the cost is an ability's.
-/// A unit for spells only pays none: the search only refuses. [`COST_ADMIT`]
-/// is the mask of a source nothing is known of.
+/// A unit with a rider (class 128 and up) has no restriction and pays it, as
+/// [`crate::mana::admits`] reads it (#6402). A unit for spells only pays none:
+/// the search only refuses. [`COST_ADMIT`] is the mask of a source nothing is
+/// known of.
 pub(crate) fn pays_cost(key: u16, mask: u128) -> bool {
     if refuses(mana::ty(key) == TAP_PAY_TYPE) {
         return false;
@@ -50,7 +52,10 @@ pub(crate) fn pays_cost(key: u16, mask: u128) -> bool {
     } else {
         mask
     };
-    c == 0 || (c < 128 && mask >> c & 1 != 0)
+    c == 0
+        || (c < 128 && mask >> c & 1 != 0)
+        || super::super::rider::is_rider(mana::class(key))
+            && !gx_state::mutant::on("coupled-cost-refuses-rider-mana")
 }
 
 /// The `admit` mask of a mana ability's cost: the classes [`pays_cost`] lets

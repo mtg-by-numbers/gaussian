@@ -122,6 +122,12 @@ pub(super) fn apply<G: EmitStore + Source + ?Sized>(
         rows.insert_child(pos, Event::new(K::RemoveFromCombat, batch).with_a(obj))?;
         pos += 1;
     }
+    // Engine point (CR 614.8): the destruction is not replaced; it follows
+    // regeneration's actions, as if "instead" were not implied.
+    if gx_state::mutant::on("regeneration-keeps-destruction") {
+        rows.insert_child(pos, ev)?;
+        pos += 1;
+    }
     // CR 701.19b: a static regeneration has no shield to use up.
     if e.shield == gx_view::repl_index::NIL {
         return Ok(result::INSTEAD);

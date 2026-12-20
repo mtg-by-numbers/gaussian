@@ -44,7 +44,9 @@ pub(super) fn reveal_line(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Res
         filter: gx_ir::filter::Filter::Any,
     } = s
     {
-        return super::each_obj(s, false, false, t, c, |o| format!("REVEAL {o}, #255"));
+        return super::each_obj(s, false, false, t, c, |o| {
+            format!("REVEAL {o}, #{}", super::library::look::reveal_mask())
+        });
     }
     let ObjSet::Moved(k) = s else {
         return Err("compile:reveal set".into());
@@ -52,6 +54,9 @@ pub(super) fn reveal_line(s: &ObjSet, c: &mut Compiled, t: &mut Text<'_>) -> Res
     let Some(reg) = sacrifice::drawn_reg(*k, t) else {
         return Err("compile:reveal set".into());
     };
-    t.lines.push(format!("REVEAL r{reg}, #255"));
+    t.lines.push(format!(
+        "REVEAL r{reg}, #{}",
+        super::library::look::reveal_mask()
+    ));
     Ok(())
 }

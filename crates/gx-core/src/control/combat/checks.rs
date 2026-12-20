@@ -26,6 +26,7 @@ mod alone;
 mod attack_where;
 mod effect_block;
 mod effect_reqs;
+mod enlist;
 mod exert;
 mod extra;
 mod goaded;
@@ -91,17 +92,12 @@ pub(super) struct Active {
     attack_reqs: bool,
     block_costs: bool,
     block_reqs: bool,
-    /// Some collected row is a [`Kind::CantBeBlockedBy`] (CR 509.1b): with
-    /// none, a block pair pays one bool test and reads no `chars` entry.
     block_filters: bool,
-    /// Some collected row is a [`Kind::MaxBlockers`] (CR 509.1b).
     max_blockers: bool,
-    /// Some collected row is a [`Kind::CantAttackYou`] or [`Kind::CantAttackUnless`] (CR 508.1c).
+    min_blockers: bool,
     attack_where: bool,
-    /// Some collected row is a [`Kind::GoadedBySource`] (CR 701.15b).
     goaded: bool,
-    /// More rows than [`MAX_ACTIVE`] were offered: counted as a capacity stall
-    /// by [`Self::collect`] (04 "Failure modes").
+    /// More rows than [`MAX_ACTIVE`] were offered (counted as a capacity stall).
     overflow: bool,
 }
 
@@ -126,6 +122,7 @@ impl Active {
         block_reqs: false,
         block_filters: false,
         max_blockers: false,
+        min_blockers: false,
         attack_where: false,
         goaded: false,
         overflow: false,
@@ -246,6 +243,7 @@ impl Active {
                 }
                 Kind::CantBeBlockedBy => self.block_filters = true,
                 Kind::MaxBlockers => self.max_blockers = true,
+                Kind::MinBlockers => self.min_blockers = true,
                 Kind::CantAttackYou | Kind::CantAttackUnless => self.attack_where = true,
                 Kind::GoadedBySource => self.goaded = true,
                 _ => {}
@@ -335,9 +333,12 @@ impl Active {
             let hit = match row.check.scope {
                 Scope::AttackingYou => d == Defending::Player(row.ctl),
                 // CR 508.1h: the seat itself, or a planeswalker it controls.
+                // Engine point (CR 508.1g): wrong, an attack on its planeswalker is free.
                 Scope::AttackingYouOrYours => match d {
                     Defending::Player(s) => s == row.ctl,
-                    Defending::Permanent { seat, walker } => walker && seat == row.ctl,
+                    Defending::Permanent { seat, walker } => {
+                        !gx_state::mutant::on("tax-ignores-walkers") && walker && seat == row.ctl
+                    }
                 },
                 other => matches_creature(other, row.slot, row.attached, row.ctl, u),
             };
@@ -684,7 +685,9 @@ pub(super) fn can_afford_attack<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if no_extra && !taps {
         return Ok(true);
     }
-    let mut need = *base;
+    // Engine point (CR 508.1h): wrong, the offer reads no locked total.
+    let off = gx_state::mutant::on("attack-offer-ignores-the-total");
+    let mut need = if off { Pips::default() } else { *base };
     add_pips(&mut need, extra);
     let mut skip = [0u32; activate::SLOT_WORDS];
     if taps {

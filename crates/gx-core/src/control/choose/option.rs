@@ -35,6 +35,11 @@ use crate::legal::{Sink, arg_of, class, class_of, code};
 /// in `SET`, removes picked options, and offers `DONE` once `picked >= min`.
 const MULTI_FLAG: u16 = 0x0100;
 
+/// `filter` bit 9: this `OPTION` frame is an optional `{X}` payment ask
+/// (`exec::pay::any_amount` with `X_MANA`, CR 107.3f, 608.2d), where option 0
+/// declines and option `x + 1` pays with `X = x`.
+const PAY_X_FLAG: u16 = 0x0200;
+
 /// An option index is an answer, not an object (never redacted as a slot).
 pub(super) const ANSWERS: bool = true;
 
@@ -50,6 +55,20 @@ fn filter_raw(frames: &[u8], off: usize) -> Option<u16> {
 /// Whether the `OPTION` frame at byte offset `off` in `frames` is multi-pick.
 pub fn is_multi(frames: &[u8], off: usize) -> bool {
     filter_raw(frames, off).is_some_and(|raw| raw & MULTI_FLAG != 0)
+}
+
+/// Whether the frame at `at` is an optional `{X}` payment ask (CR 107.3f, 608.2d):
+/// option 0 declines, option `x + 1` pays with `X = x`.
+pub fn is_pay_x(frames: &[u8], used: u16, at: u16) -> bool {
+    let Some(f) = crate::control::frame_at(frames, used, at) else {
+        return false;
+    };
+    let off = usize::from(f.at);
+    f.kind == FrameKind::Choose
+        && frames
+            .get(off + super::CKIND)
+            .is_some_and(|&c| c & 0x0f == super::kind::OPTION)
+        && filter_raw(frames, off).is_some_and(|raw| raw & PAY_X_FLAG != 0)
 }
 
 /// Whether slot `i` is a candidate for `seat`: never (an option names no
@@ -110,6 +129,20 @@ pub(crate) fn set_count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     n: u8,
 ) -> Result<(), StepError> {
     cx.set(usize::from(at) + FILTER, 2, u64::from(n))
+}
+
+/// Records `n` options in the single-pick `OPTION` frame at `at` and marks it
+/// as an optional `{X}` payment ask ([`PAY_X_FLAG`]).
+pub(crate) fn set_pay_x<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    at: u16,
+    n: u8,
+) -> Result<(), StepError> {
+    cx.set(
+        usize::from(at) + FILTER,
+        2,
+        u64::from(u16::from(n) | PAY_X_FLAG),
+    )
 }
 
 /// Records `n` options in the multi-pick `OPTION` frame at `at`.

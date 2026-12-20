@@ -11,12 +11,19 @@ the decks and compares) and FILES.txt (the only paths the runner may copy; nothi
 Format `partner-b` (needs `--start`, the `start.jsonl` that `xengine --deal ordered --start-out` wrote for
 this corpus) adds decks/pXX/*.order.tsv (`index<TAB>oracle id`, every card in the order the ordered deal
 deals it) and start.jsonl, after checking that the start file fits the corpus: the seeds in `seeds.tsv`
-order, decks of the pair, every deck index once, hand and library in deal order. RUN.tsv gets `format`.
+order (a start line carries the game seed `xengine` dealt from, `game_seed(NUMBERED, n)` of the listed number `n`,
+docs/seeding.md), decks of the pair, every deck index once, hand and library in deal order. RUN.tsv gets `format`.
 `check` exits 1 for a file in FILES.txt outside the allowed set. The returned counts are read by
 `summary.py import`. Design: tools/xengine/README.md ("Fuzzed corpora"), epic #3685 / F7 #3695.
 """
 import argparse, hashlib, json, re, shutil, sys, tomllib
 from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import seed  # noqa: E402
 
 ALLOWED = (re.compile(r"decks/p\d+/[ab]-[WUBRGC]+\.(txt|ids\.tsv|order\.tsv)"),
            re.compile(r"(seeds|RUN|DIGESTS)\.tsv"), re.compile(r"start\.jsonl"))
@@ -48,9 +55,10 @@ def check_start(text, toml, sizes):
     rows = [json.loads(l) for l in text.splitlines() if l.strip()]
     if len(rows) != len(games):
         raise ValueError(f"start file has {len(rows)} games, the corpus {len(games)}")
-    for g, (row, (pid, seed)) in enumerate(zip(rows, games)):
-        if row.get("game") != g or row.get("seed") != seed or len(row.get("seats", [])) != 2:
-            raise ValueError(f"start game {g}: not game {g} of seed {seed} with two seats")
+    for g, (row, (pid, number)) in enumerate(zip(rows, games)):
+        dealt = seed.game_seed(seed.NUMBERED, number)
+        if row.get("game") != g or row.get("seed") != dealt or len(row.get("seats", [])) != 2:
+            raise ValueError(f"start game {g}: not game {g} of number {number} (seed {dealt}) with two seats")
         for s in row["seats"]:
             n = sizes.get((pid, s.get("deck")))
             if n is None:

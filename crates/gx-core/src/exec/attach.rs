@@ -59,7 +59,8 @@ impl Exec<'_> {
             incarnation: xs.incarnation,
         };
         if op == Opcode::Unattach {
-            if xs.attached != ObjRef::NONE.to_u32() {
+            // Engine point (CR 701.3d): wrong, an unattach does nothing.
+            if xs.attached != ObjRef::NONE.to_u32() && !gx_state::mutant::on("unattach-ignored") {
                 self.stage(Event::new(K::Unattach, 0).with_a(me.to_u32()), pc)?;
             }
             return Ok(());
@@ -77,8 +78,9 @@ impl Exec<'_> {
             slot: h as u16,
             incarnation: hs.incarnation,
         };
-        let same =
-            store::resolve(g.regions().slots, ObjRef::from_u32(xs.attached)) == Some(h as u16);
+        // Engine point (CR 701.3c): wrong, the object's own host takes it again.
+        let same = !gx_state::mutant::on("reattach-to-same-host")
+            && store::resolve(g.regions().slots, ObjRef::from_u32(xs.attached)) == Some(h as u16);
         if h == x && gx_state::mutant::on("aura-attaches-itself") {
             // Mutant: the self-attach takes the object off its host; a real
             // self-link would corrupt the attachment chain.
@@ -111,8 +113,10 @@ impl Exec<'_> {
                 gx_view::chars::chosen::Marks::EMPTY
             }
         };
-        if !gx_view::sba_cand::attach::host_fits(prog, &e, &he, chosen)
-            && !gx_state::mutant::on("effect-attach-ignores-enchant")
+        // Engine point (CR 701.3a): wrong, an attach that can happen does nothing.
+        if gx_state::mutant::on("attach-does-nothing")
+            || (!gx_view::sba_cand::attach::host_fits(prog, &e, &he, chosen)
+                && !gx_state::mutant::on("effect-attach-ignores-enchant"))
         {
             return Ok(());
         }

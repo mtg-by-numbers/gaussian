@@ -17,7 +17,7 @@
 
 use super::super::ability::keyword_node;
 use super::super::mech::qualities;
-use super::super::statics;
+use super::super::{cda, statics};
 use super::super::{args, kind, shape};
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -60,6 +60,7 @@ fn changeling(x: &Value) -> Answer<Ability> {
             if kind(c) == Some("AllCreatureTypes"));
     Some(if ok {
         statics::check_keys(x, &["kind", "affected", "changes"])
+            .and_then(|()| cda::identity(x))
             .map(|()| Ability::Keyword(Keyword::Changeling))
     } else {
         Err(shape("changeling"))
@@ -82,6 +83,7 @@ fn devoid(x: &Value) -> Answer<Ability> {
                 && args(c).get("colors").and_then(Value::arr).is_some_and(<[Value]>::is_empty));
     Some(if ok {
         statics::check_keys(x, &["kind", "affected", "changes"])
+            .and_then(|()| cda::identity(x))
             .map(|()| Ability::Keyword(Keyword::Devoid))
     } else {
         Err(shape("devoid"))

@@ -86,14 +86,11 @@ impl TestProg {
             add_mana: add_mana[..n_mana].to_vec(),
             mana_consts: [mana::word(mana::key(0, 3, mana::GENERIC), 1)],
             gain_life: gain_life[..n_life].to_vec(),
-            tgt_creature: [Target {
-                zones: 1 << zone_code::BATTLEFIELD,
-                types: TY_CREATURE,
-                players: false,
-                filter: Filter::ANY,
-                gift_only: false,
-                kicked_only: false,
-            }],
+            tgt_creature: [Target::plain(
+                1 << zone_code::BATTLEFIELD,
+                TY_CREATURE,
+                false,
+            )],
         }
     }
 

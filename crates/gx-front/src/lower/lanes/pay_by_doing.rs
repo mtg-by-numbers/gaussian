@@ -460,8 +460,9 @@ fn discards(action: &[Value]) -> Vec<&Value> {
 
 /// A mandatory control-transfer payment by a target player or event player
 /// followed by "if they do" with no else arm (CR 613.1b, 611.2a, 608.2c):
-/// returns `(payer, object, then)`.
-fn gain_control_pair(ins: &[Value], at: usize) -> Option<(&Value, &Value, &[Value])> {
+/// returns `(payer, object, then)` and the two players the payment names, each
+/// equal to the payer.
+fn gain_control_pair(ins: &[Value], at: usize) -> Option<(&Value, &Value, &[Value], [&Value; 2])> {
     let (pay, iff) = (ins.get(at)?, ins.get(at + 1)?);
     let op = field(args(pay), "operation");
     if kind(pay) != Some("Effect") || kind(iff) != Some("If") || kind(op) != Some("PayCost") {
@@ -504,15 +505,20 @@ fn gain_control_pair(ins: &[Value], at: usize) -> Option<(&Value, &Value, &[Valu
     let then = instrs(field(iff_a, "then"));
     let has_pay = |x: &Value| holds(x, "PayCost") || holds(x, "PaymentChosen");
     let others = ins.iter().enumerate().any(|(i, x)| i != at && i != at + 1 && has_pay(x));
-    (!others && !then.iter().any(has_pay)).then_some((payer, obj, then))
+    let named = [field(pa, "player"), args(ch)];
+    (!others && !then.iter().any(has_pay)).then_some((payer, obj, then, named))
 }
 
 /// The effects of the pair at `at` in `ins` and the instructions it took, or
 /// `None` for any other shape (`ability::instructions`).
 pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refusal>)> {
-    if let Some((payer, obj, then)) = gain_control_pair(ins, at) {
+    if let Some((payer, obj, then, named)) = gain_control_pair(ins, at) {
         let res = (|| {
+            let since = crate::fields::mark();
             let to = crate::lower::filter::player_ref(payer)?;
+            // CR 118.12: the doer and the new controller are the payer, so
+            // what lowering the payer read is theirs, read (#3536).
+            named.iter().for_each(|n| crate::fields::read_rewritten(since, n, payer));
             let on = crate::lower::filter::obj_ref(obj)?;
             let then = instructions(then)?;
             Ok(vec![Effect::GainControlThen(to, on, then)])
@@ -557,6 +563,7 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
         },
         None => None,
     };
+    let since = crate::fields::mark();
     let res = if forced {
         instructions(&inner)
     } else if let Some(who) = decider {
@@ -580,7 +587,27 @@ pub fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Vec<Effect>, Refu
         }
         Ok(e)
     });
+    credit((res.is_ok(), since, beside), &p, dropped, (&inner, &then));
     Some((2, res))
+}
+
+/// #3536: once the pair lowered (`ok`, since `since`), its action and the steps
+/// after it lowered as their marked copies: `inner` starts with the actions
+/// done, and the steps lowered are the rest of `inner`, or `then` when they run
+/// beside the "may" (`beside`). Each is credited where the lowering read it.
+fn credit(
+    (ok, since, beside): (bool, crate::fields::Mark, bool),
+    p: &Plan<'_>,
+    dropped: bool,
+    (inner, then): (&[Value], &[Value]),
+) {
+    if !ok || !crate::fields::is_armed() {
+        return;
+    }
+    let acts: Vec<&Value> = p.action.iter().filter(|i| !(dropped && holds(i, "Attach"))).collect();
+    let steps = if beside { then } else { inner.get(acts.len()..).unwrap_or(&[]) };
+    let pairs = acts.into_iter().zip(inner).chain(p.then.iter().zip(steps));
+    pairs.for_each(|(o, n)| crate::fields::read_rewritten(since, o, n));
 }
 
 /// The number of pairs this lane takes in `v`.

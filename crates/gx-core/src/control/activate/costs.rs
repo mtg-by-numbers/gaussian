@@ -74,7 +74,7 @@ mod tap;
 mod untap;
 mod yard;
 use life::pay_life;
-pub(super) use lost::{lost, lost_with};
+pub(super) use lost::{kept_leg, lost, lost_with};
 pub(super) use loyalty::counters as loyalty_counters;
 pub use loyalty::{OBJECT_MARKS, clear_turn_marks};
 pub(super) use moved::removes_self;
@@ -244,7 +244,7 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
                 remove_loyalty = remove_loyalty.saturating_add(u32::from(l.n));
             }
             leg::ONCE_PER_TURN | spell_legs::ONCE_EVER | spell_legs::MAX_PER_TURN
-                if loyalty::limit_spent(cx, slot, (ab, l, at)) =>
+                if loyalty::limit_spent(cx, (seat, slot), (ab, l, at)) =>
             {
                 return false;
             }
@@ -266,8 +266,8 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             | spell_legs::SACRIFICE_X
             | spell_legs::PAY_ENERGY
             | spell_legs::LIFE_VALUE => {}
-            // CR 118.13: its options are tested together by `flex::pays`.
-            leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA => {}
+            // CR 118.13, 118.6: options tested by `flex::pays`; no cost: `source_cost`.
+            leg::INSTANT_ONLY | leg::FLEX_PIP | leg::X_MANA | spell_legs::MANA_COST_OF_SOURCE => {}
             // CR 601.2f, 118.7: a reduction of the total, not a part to pay;
             // it is applied where the total is locked ([`reduce`]).
             leg::REDUCE_EACH | leg::REDUCE_IF | spell_legs::RECORD_PAID => {}
@@ -332,7 +332,7 @@ pub(super) fn payable_without<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             .iter()
             .filter(|l| chosen(l.kind))
             .all(|l| pick::one_ok(cx, l, who)),
-        _ => (0..4).all(|c| pool_ok(cx, who, ab.costs, c)),
+        _ => (0..4).chain(Some(5)).all(|c| pool_ok(cx, who, ab.costs, c)),
     }
 }
 
@@ -357,7 +357,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     let seat = cx.read(at + SEAT, 1) as u8;
     let part = cx.read(at + PART, 1) as u8;
     let i = part & 15;
-    let Some(l) = ab.costs.get(usize::from(i)) else {
+    let Some(l) = super::pay::leg(ab, i) else {
         cx.set(at + PART, 1, 0)?;
         return Ok(Paid::Done);
     };
@@ -387,8 +387,8 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
                 moved::pay(cx, f, src, l.kind == spell_legs::MOVE_SELF_EXILE)?;
             }
         }
-        // CR 107.4f, 119.4: a symbol announced as 2 life is paid here.
-        leg::FLEX_PIP => {
+        // CR 107.4f, 119.4: a symbol announced as 2 life is paid here (the source's at its leg).
+        leg::FLEX_PIP | spell_legs::MANA_COST_OF_SOURCE => {
             let n = super::flex::life_at(cx, f, ab, usize::from(i));
             return pay_life(cx, f, src, seat, n, nx);
         }

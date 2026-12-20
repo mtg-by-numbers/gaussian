@@ -108,6 +108,7 @@ pub mod operand {
         pc: u16,
         sba_choice: u8,
     ) -> Option<u32> {
+        use crate::control::combat::attack;
         use crate::control::{FrameKind, Topic, activate, cast};
         match (topic, kind) {
             (Topic::Hand | Topic::Permanent, FrameKind::Choose) => Some(OBJECT_BASE),
@@ -115,6 +116,9 @@ pub mod operand {
                 Some(OBJECT_BASE)
             }
             (Topic::Permanent, FrameKind::Cast) if pc == cast::stage::COSTS => Some(OBJECT_BASE),
+            (Topic::Permanent, FrameKind::DeclareAttackers) if pc == attack::pc::ENLIST => {
+                Some(OBJECT_BASE)
+            }
             (Topic::StateBased, FrameKind::Sba)
                 if sba_choice == gx_view::sba_cand::obj::LEGEND as u8 =>
             {
@@ -459,10 +463,10 @@ pub fn keep<G: gx_view::derive::Source>(
 pub struct Sink<'a> {
     out: &'a mut [u32],
     want: u32,
-    n: u32,
-    last: Option<u32>,
-    found: Option<u32>,
-    disorder: u32,
+    pub(crate) n: u32,
+    pub(crate) last: Option<u32>,
+    pub(crate) found: Option<u32>,
+    pub(crate) disorder: u32,
 }
 
 impl<'a> Sink<'a> {
@@ -471,6 +475,21 @@ impl<'a> Sink<'a> {
         Self {
             out,
             want: u32::MAX,
+            n: 0,
+            last: None,
+            found: None,
+            disorder: 0,
+        }
+    }
+
+    /// A sink that keeps the first `out.len()` codes and stops at the last of
+    /// them: whether a list holds more than `out.len() - 1` codes, read
+    /// without listing the rest.
+    pub fn head(out: &'a mut [u32]) -> Self {
+        let want = (out.len() as u32).saturating_sub(1);
+        Self {
+            out,
+            want,
             n: 0,
             last: None,
             found: None,
@@ -643,7 +662,7 @@ pub(crate) fn try_enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         FrameKind::Replace => replace::enumerate(cx, posing, kind, sink)?,
         FrameKind::Sba => crate::control::sba::enumerate(cx, posing, kind, sink)?,
         FrameKind::TriggerOrder => crate::control::trigger::enumerate(cx, posing, kind, sink)?,
-        FrameKind::Cast => crate::control::cast::enumerate(cx, posing, kind, sink)?,
+        FrameKind::Cast => crate::control::cast::run::enumerate(cx, posing, kind, sink)?,
         FrameKind::Activate => crate::control::activate::enumerate(cx, posing, kind, sink)?,
         FrameKind::DeclareAttackers => {
             crate::control::combat::attack::enumerate(cx, posing, kind, sink)?;

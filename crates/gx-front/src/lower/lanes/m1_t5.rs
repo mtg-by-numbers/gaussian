@@ -4,7 +4,8 @@
 //! | Release shape | IR | CR |
 //! |---|---|---|
 //! | a spell, activated or triggered ability with one target word, `count: UpTo(Constant K)` or `Between(1 or 0, Constant K)` with `2 <= K <= 8`, `distribute: Constant N` with `K <= N`, no chooser or constraint, whose leading instructions are `DealDamage` or `PutCounters` of `DistributedShare(0)` to `Targets(0)` (followed optionally by instructions that name no target or share) | `K` targets (`TargetKind::UpTo`, the first plain for a minimum of 1), `Body::divided` = `Divided { total: N }`, each divided instruction once per target `i` with `Targets(i)` and `Value::Share(i)`, then any trailing instructions once | 601.2d, 115.1, 120.2, 122.1 |
-//! | the same spell whose `distribute` is not constant (an aggregate read as it is cast) and whose count is `UpTo(distribute)` or `AnyNumber` ("among any number of target creatures") | `MAX_READ` (7) optional targets, `Divided { up_to: total, total }` with the total's `Value`; the engine caps the chosen targets at the total read as the spell is cast | 601.2c, 601.2d, 115.1d |
+//! | the same spell whose `distribute` is not constant (an aggregate read as it is cast), whose count is `UpTo(distribute)` or `AnyNumber` ("among any number of target creatures") and whose word names objects | one optional place and a run word (`TargetCount` with no X bound, the damage on `Objects(RunWord)` with `Share(0)`), `Divided { up_to: total, total }` with the total's `Value`; the engine sizes the run by the total read as the spell is cast, at most 32 picks, and asks each pick its share (#4344) | 601.2c, 601.2d, 115.1d |
+//! | an activated ability with such a total, or a word that may name a player | `MAX_READ` (7) optional targets, the same `Divided` | 601.2d, 602.2b |
 //! | `DistributedShare(i)` | `Value::Share(i)` | 601.2d |
 //!
 //! The controller divides `N` as the spell is put on the stack, at least 1 to
@@ -24,7 +25,8 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::shape;
 use gx_ir::ability::Ability;
-use gx_ir::effect::TargetForm;
+use gx_ir::effect::{Body, Effect, Recipient, TargetCount, TargetForm};
+use gx_ir::filter::{ObjRef, ObjSet};
 use gx_ir::value::Value as Num;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -54,6 +56,9 @@ struct Word {
     /// number of targets" among which a number read as the spell is cast is
     /// divided (CR 601.2d).
     dynamic: Option<Value>,
+    /// A spell's word with such a total: one place and a run word, its picks past the
+    /// eight places (CR 601.2c, 601.2d; design 05 "X-bounded target word past eight places").
+    run: bool,
 }
 
 fn constant(v: &Value) -> Option<i64> {
@@ -95,11 +100,17 @@ fn word(a: &Value) -> Option<Word> {
             && t.get("slot")?.int() == Some(0)
             && plain("chooser")
             && plain("constraints"))
-        .then(|| Word {
-            max: MAX_READ,
-            total: 0,
-            required: false,
-            dynamic: Some(dist.clone()),
+        .then(|| {
+            // A run holds objects only (`RUN_WORD`), so a word that may name a player
+            // keeps the spread.
+            let run = kind == "Spell" && t.get("kind").and_then(|k| k.get("Object")).is_some();
+            Word {
+                max: if run { 1 } else { MAX_READ },
+                total: 0,
+                required: false,
+                dynamic: Some(dist.clone()),
+                run,
+            }
         });
     };
     let (min, max) = match c.get("UpTo") {
@@ -120,6 +131,7 @@ fn word(a: &Value) -> Option<Word> {
             total,
             required: min == 1,
             dynamic: None,
+            run: false,
         })
 }
 
@@ -257,8 +269,32 @@ fn ability(a: &Value) -> Answer<Ability> {
             up_to,
             total,
         });
+        if w.run {
+            run_word(b);
+        }
         Ok(ab)
     }))
+}
+
+/// `b`'s one place made a run word (CR 601.2c, 601.2d): no X bounds its picks, and the
+/// damage to the place is dealt to each pick with its own share (`gx-compile`'s
+/// `routine::word`, `RUN_SHARE`).
+fn run_word(b: &mut Body) {
+    b.counts.push(TargetCount {
+        start: 0,
+        places: 1,
+        min_x: false,
+        max_x: false,
+    });
+    for e in &mut b.effects {
+        if let Effect::Damage {
+            to: to @ (Recipient::Target(0) | Recipient::Objects(ObjSet::One(ObjRef::Target(0)))),
+            amount: Num::Share(0),
+        } = e
+        {
+            *to = Recipient::Objects(ObjSet::RunWord);
+        }
+    }
 }
 
 /// `DistributedShare(i)`: target `i`'s share (CR 601.2d).

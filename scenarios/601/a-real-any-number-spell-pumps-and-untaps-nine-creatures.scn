@@ -1,0 +1,83 @@
+# Two seats. A real instant (Oracle id 5b01acaf-bcf4-4ac1-ac62-2f25a45c2589, {2}{G}) gives
+# any number of target creatures +2/+2 until end of turn and untaps them, and costs {1}{G}
+# more for each target beyond the first (CR 601.2c, 601.2f, 611.2c). Its word is one place
+# and a run word, so it is not held to the eight places: after eight picks a ninth is
+# offered, and after the ninth (a tenth is still payable from 21 mana) `done` ends the word.
+# Nine targets add eight increases, for {10} and nine {G}, leaving 2 of the 21 mana; all nine
+# creatures are pumped and untapped, and the tenth is not.
+scenario a-real-any-number-spell-pumps-and-untaps-nine-creatures
+cites 601.2c
+source cr-rule 601.2c
+seats 2
+format duel
+tag cast cost target oracle
+def "Verdant Surge" oracle 5b01acaf-bcf4-4ac1-ac62-2f25a45c2589
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Verdant Surge" as @surge
+card p1 battlefield "Plain Cub" as @c1 tapped
+card p1 battlefield "Plain Cub" as @c2 tapped
+card p1 battlefield "Plain Cub" as @c3 tapped
+card p1 battlefield "Plain Cub" as @c4 tapped
+card p1 battlefield "Plain Cub" as @c5 tapped
+card p2 battlefield "Plain Cub" as @c6 tapped
+card p2 battlefield "Plain Cub" as @c7 tapped
+card p2 battlefield "Plain Cub" as @c8 tapped
+card p2 battlefield "Plain Cub" as @c9 tapped
+card p2 battlefield "Plain Cub" as @c10 tapped
+mana p1 {G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @surge
+p1 choose target @c1
+p1 choose target @c2
+p1 choose target @c3
+p1 choose target @c4
+p1 choose target @c5
+p1 choose target @c6
+p1 choose target @c7
+p1 choose target @c8
+
+[expect]
+decision p1 choose
+offered target @c9
+offered choose done
+not-offered target @c8
+
+[actions]
+p1 choose target @c9
+
+[expect]
+decision p1 choose
+offered target @c10
+offered choose done
+
+[actions]
+p1 choose done
+
+[expect]
+zone @surge stack
+pool p1 2
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+power @c1 4
+toughness @c1 4
+power @c5 4
+power @c6 4
+power @c8 4
+power @c9 4
+toughness @c9 4
+untapped @c1
+untapped @c5
+untapped @c9
+power @c10 2
+tapped @c10

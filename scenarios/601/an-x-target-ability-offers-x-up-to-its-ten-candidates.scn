@@ -1,0 +1,74 @@
+# A real creature (Oracle id 30e58e88-ac99-4d32-b2fe-6d6cb6288af3) whose ability costs X mana and a tap
+# and untaps X target lands. Twelve mana is in the pool and ten lands are on the battlefield, so the
+# legal targets, not the mana and not a count of eight places, bound X: X is offered up to 10 and not
+# 11 (CR 601.2c, 107.3, 601.2f through 602.2b). With X = 10 all ten lands are chosen and untapped.
+scenario an-x-target-ability-offers-x-up-to-its-ten-candidates
+cites 601.2c
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate target x oracle
+
+def "Stand-in Untapper" oracle 30e58e88-ac99-4d32-b2fe-6d6cb6288af3
+def "Wide Field" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+
+[setup]
+card p1 battlefield "Stand-in Untapper" as @mage
+card p1 battlefield "Wide Field" as @a tapped
+card p1 battlefield "Wide Field" as @b tapped
+card p1 battlefield "Wide Field" as @c tapped
+card p1 battlefield "Wide Field" as @d tapped
+card p1 battlefield "Wide Field" as @e tapped
+card p1 battlefield "Wide Field" as @f tapped
+card p1 battlefield "Wide Field" as @g tapped
+card p1 battlefield "Wide Field" as @h tapped
+card p1 battlefield "Wide Field" as @i tapped
+card p1 battlefield "Wide Field" as @j tapped
+mana p1 {C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}{C}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @mage
+
+[expect]
+decision p1 choose
+offered mode 9
+offered mode 10
+not-offered mode 11
+
+[actions]
+p1 choose 10
+p1 choose target @a
+p1 choose target @b
+p1 choose target @c
+p1 choose target @d
+p1 choose target @e
+p1 choose target @f
+p1 choose target @g
+p1 choose target @h
+p1 choose target @i
+
+[expect]
+decision p1 choose
+offered target @j
+not-offered target @a
+not-offered choose done
+
+[actions]
+p1 choose target @j
+
+[expect]
+decision p1 priority
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+untapped @a
+untapped @e
+untapped @i
+untapped @j

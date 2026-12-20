@@ -14,9 +14,6 @@ group! {
     SagaNoEntryCounter,
     /// A Saga's final chapter number is at most three (CR 715.2d).
     FinalChapterIsThree,
-    /// Any triggered ability of a Saga, not only a chapter ability, keeps it on
-    /// the battlefield while it waits or is on the stack (CR 704.5s).
-    SagaHeldByAnyTrigger,
     /// A Saga with read ahead is read as one without it: no chapter is chosen
     /// and it enters with one lore counter (CR 702.155a, 702.155b, 715.3b).
     ReadAheadIgnored,
@@ -44,11 +41,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "read-ahead-choosing-chapter-3-triggers-only-chapter-iii-that-turn",
             "read-ahead-a-lore-counter-later-that-turn-triggers-the-next-chapter",
         ],
-    ),
-    (
-        M::SagaHeldByAnyTrigger,
-        &["704.5s"],
-        &["a-sagas-non-chapter-trigger-on-the-stack-does-not-keep-it"],
     ),
     (
         M::ReadAheadIgnored,

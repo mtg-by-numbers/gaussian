@@ -573,7 +573,7 @@ name = "Act"
 group = "history"
 writes = ["HISTORY"]
 payload = [{ operand = "cause", width = 8, means = "action id" }, { operand = "a", width = 32, means = "obj" }, { operand = "b", width = 32, means = "second obj" }]
-names = "notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens)"
+names = "notifications with no state of their own: `Cycled`, `Crewed`, `Saddled`, `Exploited`, `Evolved`, `Mentored`, `Trained`, `Firebent`, `Plotted`, `PhenomenonEncountered` (312.5), `Planeswalk`, `RollToVisit`, `DieStored`, `BlockersDeclared` (509.1h: closes a `DeclareBlockers` batch, frenzy listens), `Scried` (701.22d), `Surveiled` (701.25d), `Explored` (701.44b), `Amassed` (701.47b): heard even when the action could do nothing"
 
 [[kind]]
 ordinal = 63

@@ -4,6 +4,8 @@
 //! |---|---|---|
 //! | `DungeonRoom { name, leads_to, body }`, `body` a spell ability | `Ability::Triggered` of `TriggerEvent::Room { name, leads_to }` with that body | 309.4 |
 //!
+//! | `PlayerState` `CompletedDungeon` of the ability's controller | `Cond::Compare(DungeonsCompleted(You), Ge, 1)` | 309.7 |
+//!
 //! | `Unique` of `VentureOnlyByName` | `Ability::Keyword(Keyword::VentureOnlyByName)` | 701.49d |
 //!
 //! A room is lowered in the order the face lists it, which `gx-compile` reads as
@@ -16,6 +18,10 @@ use super::{Answer, Hooks};
 use crate::json::Value;
 use crate::lower::{args, kind, shape};
 use gx_ir::ability::{Ability, TriggerEvent};
+use gx_ir::arith::Expr;
+use gx_ir::filter::PlayerRef;
+use gx_ir::flow::Cond;
+use gx_ir::value::{Cmp, Value as Num};
 use gx_ir::keyword::Keyword;
 
 /// The parser kinds this lane lowers (joined to `lower::lowered`).
@@ -71,4 +77,37 @@ fn room(x: &Value) -> Result<Ability, crate::lower::Refusal> {
         },
         body,
     })
+}
+
+/// `a` names the controller and a completed dungeon (CR 309.7).
+pub(super) fn is_completed_you(a: &Value) -> bool {
+    a.get("state").and_then(Value::str) == Some("CompletedDungeon")
+        && a.get("player").is_some_and(|p| kind(p) == Some("AbilityController"))
+}
+
+/// The controller has completed a dungeon: the completed count is at least one (CR 309.7).
+pub(super) fn completed_cond() -> Cond {
+    Cond::Compare(
+        Num::Expr(Box::new(Expr::DungeonsCompleted(PlayerRef::You))),
+        Cmp::Ge,
+        Num::Fixed(1),
+    )
+}
+
+/// Whether `v` holds a `PlayerState` of `CompletedDungeon` for the controller.
+fn has_completed_test(v: &Value) -> bool {
+    match v {
+        Value::Arr(a) => a.iter().any(has_completed_test),
+        Value::Obj(m) => {
+            (kind(v) == Some("PlayerState") && is_completed_you(args(v)))
+                || m.iter().any(|(_, x)| has_completed_test(x))
+        }
+        _ => false,
+    }
+}
+
+/// Exempts the parser kinds of the completed-dungeon test inside an ability that
+/// holds it for the controller.
+pub(super) fn exempt_completed(a: &Value, k: &str) -> bool {
+    matches!(k, "Condition::PlayerState" | "PlayerState::CompletedDungeon") && has_completed_test(a)
 }

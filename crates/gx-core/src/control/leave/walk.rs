@@ -25,6 +25,14 @@ fn ability(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
     s.stack_source != 0
 }
 
+/// Engine point (CR 702.26k): wrong, a phased-out permanent stays in the
+/// game when its owner leaves. Debug builds only.
+#[cold]
+fn stays_point(s: &gx_state::store::d01_store_identity_zones::Slot) -> bool {
+    gx_state::mutant::on("phased-out-stays-on-leaving")
+        && s.status & gx_state::zone::status::PHASED_OUT != 0
+}
+
 impl Leavers<'_> {
     pub(super) fn here(
         &self,
@@ -57,7 +65,12 @@ impl Leavers<'_> {
             };
             // An ability on the stack has no owner (CR 113.8): it is not
             // here; [`Leavers::controlled`] takes the leavers' (F3).
-            if self.here(s, i) && !ability(s) && seat_in(self.mask, s.owner()) && at == place {
+            if self.here(s, i)
+                && !ability(s)
+                && seat_in(self.mask, s.owner())
+                && at == place
+                && !stays_point(s)
+            {
                 rows.push(Event::zone_move(
                     0,
                     obj_u32(i, s.incarnation),

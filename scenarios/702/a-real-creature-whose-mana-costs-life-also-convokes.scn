@@ -1,0 +1,31 @@
+# A mana ability may be activated while paying (CR 601.2g, 605.3a), and convoke
+# taps creatures after (CR 601.2h, 702.51a): a creature whose mana ability
+# costs life and no {T} adds that mana and still taps to convoke. A real black
+# creature (Oracle id 6766c5e4-baa7-4db4-a900-c08fbcd98f5d) pays 1 life for
+# {C}; a green creature; a green creature that taps for {G}; the spell is a
+# real {3}{G} convoke creature (Oracle id 09537e9f-6c8e-4849-9d35-d4f3950a64d7).
+# The first adds {C} and convokes for one generic, the second convokes for
+# {G}, the third taps for {G} or convokes: four, castable.
+scenario a-real-creature-whose-mana-costs-life-also-convokes
+cites 702.51a 601.2g 605.3a
+source cr-rule 702.51a
+seats 2
+format duel
+tag cast keyword convoke mana oracle
+def "Stand-in Tongue" oracle 6766c5e4-baa7-4db4-a900-c08fbcd98f5d
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Elf" oracle 3f3b2c10-21f8-4e13-be83-4ef3fa36e123
+def "Stand-in Kavu" oracle 09537e9f-6c8e-4849-9d35-d4f3950a64d7
+
+[setup]
+card p1 battlefield "Stand-in Tongue" as @tongue
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stand-in Elf" as @elf
+card p1 hand "Stand-in Kavu" as @kavu
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @kavu

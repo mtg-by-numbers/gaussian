@@ -13,7 +13,9 @@ use gx_view::chars::{self, kw};
 use gx_view::derive::{Buffer, Source};
 
 use super::instances::instances;
-use super::{DECAYED_ATTACK, EXALTED_PUMP, FLANKING_DEBUFF, TrigError, WardRead, pend};
+use super::{
+    DECAYED_ATTACK, ENLIST_PUMP, EXALTED_PUMP, FLANKING_DEBUFF, TrigError, WardRead, pend,
+};
 
 /// CR 702.83a, 702.83b, 506.5: when a single creature `attacker` controlled by
 /// `seat` attacks alone, pends one [`EXALTED_PUMP`] trigger per non-phased-out
@@ -124,6 +126,21 @@ pub fn pend_flanking<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
         FLANKING_DEBUFF,
         batch,
     )
+}
+
+/// CR 702.154a: pends one [`ENLIST_PUMP`] trigger controlled by `ctl`, whose
+/// source is `attacker`, the creature with enlist (CR 113.7), and whose one
+/// event-group member is `enlisted`, the creature tapped for it.
+pub fn pend_enlist<J: Journal, L: FullLog + ?Sized, G: EmitStore + ?Sized>(
+    g: &mut G,
+    d: &mut G::Derived,
+    log: &mut L,
+    ctl: u8,
+    attacker: u32,
+    enlisted: u32,
+) -> Result<(), TrigError> {
+    let batch = next_batch(g)?;
+    pend::<J, L, G>(g, d, log, ctl, (attacker, enlisted), ENLIST_PUMP, batch)
 }
 
 /// CR 702.147a: "When this creature attacks, sacrifice it at end of combat."

@@ -39,7 +39,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::super::library::look::{ALL, ONE_ROOT, guard, random_bottom};
+use super::super::library::look::{ONE_ROOT, guard, random_bottom, reveal_mask};
 use super::super::operand::filter_ref_regs_with;
 use super::super::{Compiled, Text, amount, player};
 use crate::effects::{CAST_FREE, CAST_MAY};
@@ -147,7 +147,7 @@ pub(crate) fn until_rest(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Res
         t.lines.push(format!("MOVE r{o}, #{EXILE}, #0"));
         t.lines.push(format!("SET_ADD s1, r{o}, #0"));
     } else {
-        t.lines.push(format!("REVEAL r{o}, #{ALL}"));
+        t.lines.push(format!("REVEAL r{o}, #{}", reveal_mask()));
         t.lines.push(format!("SET_ADD s1, r{o}, #0"));
         t.lines.push(format!("TEST r{yes}, {f}, r{o}"));
     }

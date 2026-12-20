@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Play the current stage (tools/eval/stage.toml) and write its panel run document.
 
-  python3 tools/eval/run.py --bin DIR --commit SHA --out RUN.json [--deadline SECONDS]
+  python3 tools/eval/run.py --bin DIR --commit SHA --out RUN.json [--deadline SECONDS] [--stage STAGE.toml]
 
 DIR holds the release `pair` and `leaf_screen` binaries. The three processes (the screen, the arm against
 three hbot seats, the arm against three champion seats) run side by side at nice 19; a process still
@@ -10,7 +10,8 @@ message and never at the runner's kill. Rows and logs stay under target/eval/ on
 
 The deck lists are stage.toml's `lists` directory and, with `decks`, the four stems of it to play (passed as
 `--decks`). The document is written either way; the exit is 1 when the panel is empty (no pair result and no
-screened position), so a stage that cannot play fails its job instead of uploading nothing.
+screened position), so a stage that cannot play fails its job instead of uploading nothing. A stage whose arm
+and champion are one arm under two names (`same_arm`) is refused with exit 2 before anything plays.
 """
 import os, subprocess, sys, time, tomllib
 
@@ -19,12 +20,31 @@ sys.path.insert(0, HERE)
 import panel  # noqa: E402
 
 
+# The arm-name words a tree arm accepts as its defaults (crates/gx-run/src/pair/search_arm.rs, D26:
+# "`-settle` and `-hbot` stay accepted as the defaults"): `search-tree-100-settle` is `search-tree-100`.
+DEFAULT_WORDS = ("settle", "hbot")
+
+
+def canonical(arm):
+    """`arm` less the words after its first that name a default, so two spellings of one arm compare equal."""
+    head, *rest = arm.split("-")
+    return "-".join([head] + [w for w in rest if w not in DEFAULT_WORDS])
+
+
+def same_arm(a, b):
+    """Whether arm names `a` and `b` are the same arm: a pair of them measures nothing."""
+    return canonical(a) == canonical(b)
+
+
 def arg(argv, name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 
 
 def main(argv):
-    st = tomllib.load(open(os.path.join(HERE, "stage.toml"), "rb"))
+    st = tomllib.load(open(arg(argv, "--stage", os.path.join(HERE, "stage.toml")), "rb"))
+    if same_arm(st["arm"], st["champion"]):
+        print(f"eval: refused: the stage's arm {st['arm']!r} and champion {st['champion']!r} are one arm")
+        return 2
     bindir, commit, out = arg(argv, "--bin"), arg(argv, "--commit"), arg(argv, "--out")
     deadline = time.monotonic() + float(arg(argv, "--deadline", "420"))
     work = os.path.join("target", "eval")

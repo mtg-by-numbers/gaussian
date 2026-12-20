@@ -1,0 +1,44 @@
+# An ability that says it may be activated only while its card is in its
+# owner's graveyard works from there alone (CR 113.6b, 602.5b). A real flying
+# creature card (Oracle id 3853ef6a-6771-4708-8ed5-d667f646de5a) has a {2}{W}
+# ability that gives its controller's creatures protection from a chosen
+# colour until end of turn: offered for the copy in p1's graveyard, not for
+# p1's copy on the battlefield or in hand, nor for the copy in p2's graveyard.
+# Activated, its card stays in the graveyard, and as the ability resolves its
+# controller is asked for the colour.
+scenario a-real-ability-activated-only-from-your-graveyard
+cites 113.6b
+source cr-rule 113.6b
+seats 2
+format duel
+tag zone oracle activated
+def "Stand-in Bright Wings" oracle 3853ef6a-6771-4708-8ed5-d667f646de5a
+def "Stand-in Plains" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 graveyard "Stand-in Bright Wings" as @wings
+card p1 battlefield "Stand-in Bright Wings" as @live
+card p1 hand "Stand-in Bright Wings" as @held
+card p2 graveyard "Stand-in Bright Wings" as @theirs
+card p1 battlefield "Stand-in Plains" as @plains1
+card p1 battlefield "Stand-in Plains" as @plains2
+card p1 battlefield "Stand-in Plains" as @plains3
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @wings 0
+not-offered activate @live 0
+not-offered activate @held 0
+not-offered activate @theirs 0
+
+[actions]
+p1 activate @wings pay @plains1 pay @plains2 pay @plains3
+p1 pass
+p2 pass
+
+[expect]
+zone @wings graveyard
+decision p1 choose

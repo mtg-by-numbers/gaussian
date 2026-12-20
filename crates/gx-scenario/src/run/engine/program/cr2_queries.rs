@@ -56,10 +56,7 @@ fn rewrite(m: M, t: &str) -> String {
         M::UntargetedNeedsTarget
         | M::SameTargetRefused
         | M::EquipUntargeted
-        | M::RevealMovesCard
-        | M::RevealTwiceHides
-        | M::LookAtFirstSeat
-        | M::ShuffleKeepsReveal => t.to_string(),
+        | M::LookAtFirstSeat => t.to_string(),
         M::OneAtATime => t
             .replace("BATCH_OPEN;", "LOAD r5, #0;")
             .replace("BATCH_CLOSE;", "LOAD r5, #0;"),

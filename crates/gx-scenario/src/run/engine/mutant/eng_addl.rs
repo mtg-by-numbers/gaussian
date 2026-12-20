@@ -1,6 +1,7 @@
 //! `gx-scenario::run::engine::mutant::eng_addl`: engine points for a required
 //! additional cost with a discard or a sacrifice (CR 601.2b, 601.2h, 118.8,
-//! 118.3). A variant is a one-line wrong branch in `gx-core` behind
+//! 118.3), and for an activation's sacrifice or counters leg beside the mana
+//! that would take its permanents (CR 602.2b). A variant is a one-line wrong branch in `gx-core` behind
 //! `gx_state::mutant::on("name")`; `CoreEngine` turns the `POINTS` name on for
 //! each engine call (docs/hld/16-scenarios.md, "Engine points"). Compiled in a
 //! debug build only. To add one: a variant, a `POINTS` row, a `SCOPED` row, a
@@ -28,6 +29,13 @@ group! {
     /// payable alone is listed though no second pick completes it (CR 601.2g,
     /// 601.2h).
     AltTapOnePickAtATime,
+    /// The listing counts a creature a required additional sacrifice needs
+    /// as mana too, when its mana ability sacrifices it (CR 601.2h, 118.3).
+    CastSacrificeLegUnreserved,
+    /// The activation listing counts a permanent its sacrifice or counters
+    /// leg needs as mana too, when a mana ability would sacrifice it
+    /// (CR 602.2b, 601.2h, 118.3).
+    ActCostLegUnreserved,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -41,6 +49,11 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CostLegSkippedAfterMana, "cost-leg-skipped-after-mana"),
     (M::AltTapIgnoresMana, "alt-tap-ignores-mana"),
     (M::AltTapOnePickAtATime, "alt-tap-one-pick-at-a-time"),
+    (
+        M::CastSacrificeLegUnreserved,
+        "cast-sacrifice-leg-unreserved",
+    ),
+    (M::ActCostLegUnreserved, "act-cost-leg-unreserved"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -82,6 +95,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "three-tapped-costs-leave-the-mana-payable",
         ],
     ),
+    (
+        M::CastSacrificeLegUnreserved,
+        &["601.2h", "118.3"],
+        &["a-sacrificed-creature-is-not-also-its-mana"],
+    ),
+    (
+        M::ActCostLegUnreserved,
+        &["602.2b", "118.3"],
+        &["an-ability-sacrificing-a-creature-does-not-also-count-it-as-mana"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -95,4 +118,12 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CostLegSkippedAfterMana, "gx-core::control::cast::costs"),
     (M::AltTapIgnoresMana, "gx-core::control::cast::costs"),
     (M::AltTapOnePickAtATime, "gx-core::control::cast::costs"),
+    (
+        M::CastSacrificeLegUnreserved,
+        "gx-core::control::cast::required_cost",
+    ),
+    (
+        M::ActCostLegUnreserved,
+        "gx-core::control::activate::afford",
+    ),
 ];

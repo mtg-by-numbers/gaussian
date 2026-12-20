@@ -42,12 +42,28 @@ group! {
     /// A rule a creature was granted ("can't be blocked") outlives a later
     /// "loses all abilities" (wrong, CR 613.1f, 613.7, 113.10).
     GrantedRuleSurvivesLoss,
+    /// A permanent put onto the battlefield with an effect that takes all its
+    /// abilities keeps the enters triggers its printed abilities pended (wrong,
+    /// CR 603.6a, 613.1f, 614.12).
+    ArrivalNoAbilitiesKeepsEnterTriggers,
+    /// A permanent put onto the battlefield with an effect that takes all its
+    /// abilities still applies its own entry modifiers such as entering tapped
+    /// or with counters (wrong, CR 614.12, 613.1f, 611.2e).
+    ArrivalNoAbilitiesKeepsEnterModifiers,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
 pub const POINTS: &[(M, &str)] = &[(M::TapIgnoresTappedState, "tap-ignores-tapped-state"),
     (M::FaceDownSourceTriggers, "face-down-source-triggers"),
     (M::GrantedRuleSurvivesLoss, "granted-rule-survives-loss"),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterTriggers,
+        "arrival-no-abilities-keeps-enter-triggers",
+    ),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterModifiers,
+        "arrival-no-abilities-keeps-enter-modifiers",
+    ),
     (M::SharedLimitCountsEachEvent, "shared-limit-counts-each-event"),
     (
         M::TriggerModeListedWithoutTarget,
@@ -114,6 +130,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["509.1b"],
         &["a-granted-unblockable-rule-ends-with-a-later-loss-of-all-abilities"],
     ),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterTriggers,
+        &["611.3c"],
+        &["a-creature-returned-with-no-abilities-does-not-trigger-its-enters-ability"],
+    ),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterModifiers,
+        &["614.12"],
+        &["a-creature-returned-with-no-abilities-enters-untapped"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -131,6 +157,14 @@ pub const HOMES: &[(M, &str)] = &[
     (M::SharedLimitCountsEachEvent, "gx-core::trigger::group"),
     (M::GrantedSelfRuleDropped, "gx-front::lower::grant"),
     (M::GrantedRuleSurvivesLoss, "gx-view::chars"),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterTriggers,
+        "gx-core::exec::effect",
+    ),
+    (
+        M::ArrivalNoAbilitiesKeepsEnterModifiers,
+        "gx-core::exec::effect",
+    ),
 ];
 
 /// The wrong-compile toggle a variant turns on while the oracle card table is

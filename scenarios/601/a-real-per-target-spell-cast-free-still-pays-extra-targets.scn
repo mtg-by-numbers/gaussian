@@ -37,14 +37,7 @@ p1 choose target @a
 p1 choose target @b
 
 [expect]
-decision p1 choose
-offered choose done
-not-offered target @c
-
-[actions]
-p1 choose done
-
-[expect]
+decision p1 priority
 zone @surge stack
 pool p1 0
 

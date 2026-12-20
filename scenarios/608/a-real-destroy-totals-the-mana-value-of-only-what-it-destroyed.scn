@@ -1,0 +1,61 @@
+# Four-seat Commander (CR 608.2c, 608.2h, 701.8a, 702.12b): a real sorcery
+# (Oracle id b4429e71-434e-480c-a8d1-2ad11de8b2d9) destroys up to one target
+# artifact, creature and enchantment, then, with four card types among the cards
+# in its controller's graveyard, makes an X/X token where X is the total mana
+# value of the permanents destroyed this way. The artifact target is
+# indestructible and stays; the creature (mana value 4) and the enchantment
+# (mana value 3) are destroyed, so the token is 7/7, not 10/10.
+scenario a-real-destroy-totals-the-mana-value-of-only-what-it-destroyed
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag multiplayer destroy token oracle indestructible
+def "Slime Rite" oracle b4429e71-434e-480c-a8d1-2ad11de8b2d9
+def "Iron Mite" oracle f90fe86c-5cca-483b-93c2-6e856fa01c88
+def "Hill Brute" oracle 342199e0-15b6-4824-83da-25caef2592b3
+def "Bright Hymn" oracle e3886fe8-9b76-4613-8891-4ec74657c087
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Pale Field" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+def "Quick Jolt" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Vantorre Glimpse" oracle 273b339c-964b-4a18-8eb5-ceb8abcdfd9e
+
+[setup]
+life p1 40
+life p2 40
+life p3 40
+life p4 40
+commander p1 "Hound Captain" as @c1
+commander p2 "Feline Regent" as @c2
+commander p3 "Goblin Foreman" as @c3
+commander p4 "Sphinx Archivist" as @c4
+card p4 battlefield "Iron Mite" as @mite
+card p2 battlefield "Hill Brute" as @brute
+card p3 battlefield "Bright Hymn" as @hymn
+card p1 graveyard "Moss Bear" as @g1
+card p1 graveyard "Pale Field" as @g2
+card p1 graveyard "Quick Jolt" as @g3
+card p1 graveyard "Vantorre Glimpse" as @g4
+card p1 library "Chalk Flat" x 10
+card p2 library "Chalk Flat" x 10
+card p3 library "Ember Crag" x 10
+card p4 library "Tide Shoal" x 10
+card p1 hand "Slime Rite" as @rite
+await @ooze "Ooze"
+mana p1 {3}{B}{G}
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @rite target @mite target @brute target @hymn
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @mite battlefield
+zone @brute graveyard
+zone @hymn graveyard
+tokens p1 1 creature
+stats @ooze 7 7

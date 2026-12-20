@@ -10,9 +10,12 @@
 //! creature you control: add {G}" beside a creature `HELP`, and the hand holds `SPELL`, whose
 //! cost is {G}. The cast is payable (tap `HELP` for the cost, then `SRC` for {G}).
 
-use gx_core::control::game::{self, Setup};
+use gx_core::control::cast::autopay;
+use gx_core::control::game::{self, Options, Setup};
 use gx_core::control::step::id::MAIN1;
-use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, apply, step};
+use gx_core::control::{
+    Ctx, Decision, DecisionKind, Env, Outcome, StepError, StoreRng, activate, apply, step,
+};
 use gx_core::legal::{self, class, class_of};
 use gx_prog::filter::{self as pf, Filter};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
@@ -24,6 +27,7 @@ use gx_state::rng::Xoshiro256;
 use gx_state::scratch::n4::Scratch;
 use gx_state::store::n4;
 use gx_state::zone::{self, Cause, Pos, pack_dest, status};
+use gx_view::ce::part::features::Features;
 use gx_view::ce::part::{Face, Program};
 
 use gx_bench::real_cmdr::link::{self, List, Pool};
@@ -42,6 +46,23 @@ const SPELL: u16 = 6;
 const FILTER: u16 = 7;
 const BASIC: u16 = 8;
 const SAC: u16 = 9;
+const GAIN: u16 = 10;
+/// Board D of `restricted_pays_filter.rs` (#6402, #6454): `WRIGHT` has "{T}: add {C}{C}", spent
+/// only on artifact spells or abilities of artifacts; `KILN`, an artifact, has "{2}, {T}, sacrifice
+/// this: add {U}{R}".
+const WRIGHT: u16 = 11;
+const KILN: u16 = 12;
+const ON_ARTIFACTS: u8 = 3 << 3 | 3;
+const KWRIGHT: [u32; 2] = [mana::word(mana::key(ON_ARTIFACTS, 5, mana::GENERIC), 1); 2];
+const KUR: [u32; 2] = [
+    mana::word(mana::key(0, 1, mana::GENERIC), 1),
+    mana::word(mana::key(0, 3, mana::GENERIC), 1),
+];
+const SAC_KILN: [Leg; 1] = [Leg {
+    kind: leg::SACRIFICE_SELF,
+    n: 1,
+    filter: Filter::ANY,
+}];
 const UB: [u32; 2] = [
     mana::word(mana::key(0, 1, mana::GENERIC), 1),
     mana::word(mana::key(0, 2, mana::GENERIC), 1),
@@ -70,12 +91,15 @@ const fn creature_leg(kind: u8) -> Leg {
 }
 
 /// The invented program (`ops`: add mana, gain life; each ends in `RET`).
-struct Book([Op; 2], [Op; 3], bool, [Op; 3]);
+struct Book([Op; 2], [Op; 3], bool, [Op; 3], bool);
 
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let mut f = Face::default();
-        if matches!(card, ACT | SPAWN | SRC | HELP | FILTER | BASIC | SAC) {
+        if card == KILN {
+            f.types = gx_compile::layout::types::ARTIFACT;
+        }
+        if matches!(card, ACT | SPAWN | SRC | HELP | FILTER | BASIC | SAC | GAIN) {
             (f.types, f.power, f.toughness) = (gx_compile::layout::types::CREATURE, 1, 1);
         }
         f
@@ -85,7 +109,9 @@ impl Program for Book {
             return None;
         }
         Some(Spell {
-            cost: if self.2 {
+            cost: if self.4 {
+                [0, 1, 0, 1, 0, 0, 0, 0]
+            } else if self.2 {
                 [0, 1, 1, 0, 0, 0, 0, 0]
             } else {
                 [0, 0, 0, 0, 1, 0, 0, 0]
@@ -121,6 +147,19 @@ impl Program for Book {
                 a.mana = mana_bit(false, true, false, false);
                 (a.effect.ops, a.effect.consts) = (&self.3, &UB);
             }
+            (GAIN, 0) => {
+                (a.tap, a.cost[GENERIC]) = (true, 1);
+                (a.effect.ops, a.effect.regs, a.effect.timing) = (&self.1, 1, Timing::Instant);
+            }
+            (WRIGHT, 0) => {
+                (a.tap, a.mana) = (true, mana_bit(false, true, false, false));
+                (a.effect.ops, a.effect.consts) = (&self.3, &KWRIGHT);
+            }
+            (KILN, 0) => {
+                (a.tap, a.cost[GENERIC], a.costs) = (true, 2, &SAC_KILN);
+                a.mana = mana_bit(false, true, false, false);
+                (a.effect.ops, a.effect.consts) = (&self.3, &KUR);
+            }
             (SAC, 0) => {
                 (a.mana, a.costs) = (mana_bit(false, true, false, false), &SAC_OTHER);
                 (a.effect.ops, a.effect.consts) = (&self.0, &GREEN);
@@ -137,7 +176,19 @@ impl Program for Book {
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
         self.ability(r.checked_sub(100)?, 0, 0)
     }
+    fn features(&self) -> Features {
+        Features {
+            flex_mana: self.4,
+            ..Features::NONE
+        }
+    }
+    fn has_restricted_mana(&self) -> bool {
+        self.4
+    }
 }
+
+/// The most abilities of one card `Arena::activations` reads.
+const ABILITIES: u8 = 32;
 
 /// The two-seat game with the board put in by hand.
 pub struct Hand {
@@ -198,6 +249,12 @@ impl Hand {
         Self::with(&[FILTER, BASIC], &[SPELL], true)
     }
 
+    /// The position of the activation check (#6350): `GAIN` has "{1}, {T}: gain 1 life" beside
+    /// `BASIC`, so the activation is payable.
+    pub fn act() -> (Self, Decision) {
+        Self::with(&[GAIN, BASIC], &[], false)
+    }
+
     /// The real-card position `which` of [`BOARDS`]; `None` without the card-data release, or
     /// for a name that is not one. Both decks are one land, so no draw adds an action.
     pub fn real(which: &str) -> Option<(Self, Decision)> {
@@ -221,8 +278,30 @@ impl Hand {
             .flat_map(|k| zones[k].iter().map(move |&c| (c, k)))
             .map(|(c, k)| (id(c), at[k]))
             .collect();
-        let (mut h, mut d) = Self::build(Box::new(l.book), id(SWAMP), &put);
-        // Sorcery-speed casts are listed in a main phase: pass to the first one.
+        Self::main(Box::new(l.book), id(SWAMP), &put, 20)
+    }
+
+    /// The game of `book` (every deck `deck`, `life` each) with `put` created, at seat 1's first
+    /// main-phase priority decision, where sorcery-speed casts are listed; `None` if no pass gets
+    /// there.
+    pub fn main(
+        book: Box<dyn Program>,
+        deck: u16,
+        put: &[(u16, u8)],
+        life: u32,
+    ) -> Option<(Self, Decision)> {
+        Self::main_with(book, deck, put, life, false)
+    }
+
+    /// [`Hand::main`] with automatic payment on or off (`Options::autopay`, #6499).
+    pub fn main_with(
+        book: Box<dyn Program>,
+        deck: u16,
+        put: &[(u16, u8)],
+        life: u32,
+        autopay: bool,
+    ) -> Option<(Self, Decision)> {
+        let (mut h, mut d) = Self::build(book, deck, put, life, autopay);
         while h.g.regions().turn_plan.cursor != MAIN1 {
             let pass = (h.list(&d).iter()).position(|&c| class_of(c) == class::PASS)?;
             let Outcome::Decision(n) = h.answer(&d, pass as u16).ok()? else {
@@ -236,6 +315,24 @@ impl Hand {
     /// The game at its first priority decision with `board` on seat 1's battlefield, neither
     /// summoning sick, and `hand` in its hand.
     fn with(board: &[u16], hand: &[u16], filter: bool) -> (Self, Decision) {
+        Self::with_book(board, hand, (filter, false), false)
+    }
+
+    /// Board D's position (`WRIGHT`, `KILN` and a cast of {U}{R}), with automatic payment on or
+    /// off: the cast is payable by the restricted pair paying `KILN`'s `{2}` and `KILN`'s
+    /// `{U}{R}` paying the spell (CR 106.6, 605.1a). Automatic payment floats nothing the cast
+    /// cannot spend itself, so on a build with #6454 open it poses a mana question with one
+    /// option (#6499).
+    pub fn wright(autopay: bool) -> (Self, Decision) {
+        Self::with_book(&[WRIGHT, KILN], &[SPELL], (false, true), autopay)
+    }
+
+    fn with_book(
+        board: &[u16],
+        hand: &[u16],
+        (filter, restricted): (bool, bool),
+        autopay: bool,
+    ) -> (Self, Decision) {
         let (mut add, mut gain) = ([Op::ZERO; 2], [Op::ZERO; 3]);
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
         let mut two = [Op::ZERO; 3];
@@ -245,15 +342,21 @@ impl Hand {
         )
         .unwrap();
         assemble("GAIN_LIFE ctx.controller, #1\nRET", &mut gain).unwrap();
-        let book = Book(add, gain, filter, two);
+        let book = Book(add, gain, filter, two, restricted);
         let put: Vec<(u16, u8)> = (board.iter().map(|&c| (c, zone::battlefield(4))))
             .chain(hand.iter().map(|&c| (c, zone::hand(1))))
             .collect();
-        Self::build(Box::new(book), FILLER, &put)
+        Self::build(Box::new(book), FILLER, &put, 20, autopay)
     }
 
     /// The game of `program`, every deck of `deck`, with each card of `put` created in its zone.
-    fn build(book: Box<dyn Program>, deck: u16, put: &[(u16, u8)]) -> (Self, Decision) {
+    fn build(
+        book: Box<dyn Program>,
+        deck: u16,
+        put: &[(u16, u8)],
+        life: u32,
+        autopay: bool,
+    ) -> (Self, Decision) {
         let mut h = Self {
             g: Box::new(St::EMPTY),
             d: Box::new(Dv::ZERO),
@@ -268,13 +371,14 @@ impl Hand {
         let mut log = ();
         let mut cx =
             Ctx::<NoJournal, (), St, StoreRng>::new(&mut h.g, &mut h.d, &mut log, &mut env);
-        game::start(
+        game::start_with(
             &mut cx,
             &Setup {
                 decks: &decks,
-                life: 20,
+                life,
                 format: 0,
             },
+            Options { autopay },
         )
         .unwrap();
         for &(card, to) in put {
@@ -309,6 +413,34 @@ impl Hand {
             .unwrap();
         }
     }
+
+    /// Runs `f` over this game's context.
+    fn cx<R>(&mut self, f: impl FnOnce(&mut Ctx<'_, '_, NoJournal, (), St, StoreRng>) -> R) -> R {
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &*self.book, &mut *self.x);
+        let mut log = ();
+        f(&mut Ctx::new(&mut self.g, &mut self.d, &mut log, &mut env))
+    }
+
+    /// Begins ability `i` of the object in `slot` for `seat` with the listing's mana test left
+    /// out (#6350): the begin's checks (control, zone, timing, restrictions, `{T}`, the cost
+    /// parts that are not mana) run over a copy of the position with a pool flooded as
+    /// `under::flood`'s, and the frame opens over the position as it was, so the payment window
+    /// alone must make the mana (CR 601.2g, 602.2b, 605.3a), and a payment that fails rolls back
+    /// to it.
+    fn unpriced(&mut self, seat: u8, slot: u16, i: u8) -> Result<(), StepError> {
+        let (g, d) = (Box::new(*self.g), Box::new(*self.d));
+        let r = self.cx(|cx| {
+            for ty in 0..mana::TYPES as u8 {
+                let key = mana::key(0, ty, mana::GENERIC);
+                gx_core::mana::add(cx, seat, key, super::under::POOL)?;
+            }
+            activate::prepare(cx, seat, slot, i)
+        });
+        (*self.g, *self.d) = (*g, *d);
+        let r = r?;
+        self.cx(|cx| activate::open(cx, r))
+    }
 }
 
 impl Arena for Hand {
@@ -338,6 +470,67 @@ impl Arena for Hand {
         apply::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env, d.tag, i)
             .map_err(|e| format!("{e:?}"))
     }
+    /// Begins `code` as the answer does once the listing has accepted it (`priority::resume`: the
+    /// decision's answer, then the frame's begin; the loop counters left out), without the
+    /// listing, and runs to the next decision; the error text on a refusal. An activation begins
+    /// with the listing's mana test left out ([`Hand::unpriced`]).
+    fn force(&mut self, d: &Decision, code: u32) -> Result<Outcome, String> {
+        let e = |e: StepError| format!("{e:?}");
+        let arg = legal::arg_of(code);
+        let cast = class_of(code) == class::CAST;
+        self.cx(|cx| {
+            cx.answer(d.frame, code)?;
+            if cast {
+                gx_core::control::cast::begin(cx, d.seat, arg)?;
+            }
+            Ok(())
+        })
+        .map_err(e)?;
+        if !cast {
+            let (slot, i) = activate::split(arg);
+            self.unpriced(d.seat, slot, i).map_err(e)?;
+        }
+        let mut src = StoreRng;
+        let mut env = Env::new(&mut src, &*self.book, &mut *self.x);
+        step::<NoJournal, (), St, StoreRng>(&mut self.g, &mut self.d, &mut (), &mut env).map_err(e)
+    }
+    fn activations(&mut self, d: &Decision) -> Vec<u32> {
+        let seat = usize::from(d.seat);
+        let mut out = vec![];
+        for z in [
+            zone::battlefield(4),
+            zone::hand(seat),
+            zone::graveyard(seat),
+        ] {
+            for &s in self.g.zone_slots(z) {
+                let sl = &self.g.slots[usize::from(s)];
+                if z == zone::battlefield(4) && usize::from(sl.controller()) != seat {
+                    continue;
+                }
+                // The front face's own abilities (numbered first); granted ones are left out.
+                for i in 0..ABILITIES {
+                    let Some(a) = self.book.ability(sl.card, 0, i) else {
+                        break;
+                    };
+                    if !a.mana {
+                        out.push(legal::code(
+                            class::ACTIVATE,
+                            u32::from(s) << 8 | u32::from(i),
+                        ));
+                    }
+                }
+            }
+        }
+        out
+    }
+    fn free_mana(&self, code: u32) -> bool {
+        let legal::operand::Action::Mana { slot, ability } = legal::operand::decode(code) else {
+            return false;
+        };
+        let card = self.g.slots[usize::from(slot)].card;
+        (self.book.ability(card, 0, ability))
+            .is_some_and(|a| autopay::mechanical_admit(&a, u128::MAX) != 0)
+    }
     fn same(&self, other: &Self) -> bool {
         *self.g == *other.g
     }
@@ -362,5 +555,18 @@ impl Arena for Hand {
             "battlefield {}",
             bf.iter().map(one).collect::<Vec<_>>().join(" ")
         )
+    }
+    fn field(&self) -> Vec<super::order::Obj> {
+        let bf = self.g.zone_slots(zone::battlefield(4));
+        bf.iter()
+            .map(|&slot| {
+                let sl = &self.g.slots[usize::from(slot)];
+                super::order::Obj {
+                    slot,
+                    incarnation: sl.incarnation,
+                    tapped: sl.status & status::TAPPED != 0,
+                }
+            })
+            .collect()
     }
 }

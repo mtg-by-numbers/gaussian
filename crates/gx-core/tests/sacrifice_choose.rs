@@ -51,6 +51,7 @@ const PLAYER_TARGET: Target = Target {
     filter: ProgFilter::ANY,
     gift_only: false,
     kicked_only: false,
+    unkicked_only: false,
 };
 
 struct NoLog;
@@ -361,6 +362,7 @@ fn choose_obj_dead_register_clears_prior_set_contents() {
                 filter: ProgFilter::ANY,
                 gift_only: false,
                 kicked_only: false,
+                unkicked_only: false,
             },
             PLAYER_TARGET,
         ],

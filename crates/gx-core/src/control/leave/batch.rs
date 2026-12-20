@@ -101,7 +101,9 @@ pub(super) fn first<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     mask: u8,
 ) -> Result<Batch, StepError> {
-    let mark = !tail_state(cx.g).0;
+    // Engine point (CR 800.4a): wrong, a concession is a bare `SeatLeaves`:
+    // no rest is owed, so the leaver's objects stay.
+    let mark = !tail_state(cx.g).0 && !gx_state::mutant::on("leaver-keeps-objects");
     let n = stage_leaves(cx.env.staged, mask, leave_cause::CONCEDE, mark)?;
     propose(cx, n, false)
 }
@@ -120,7 +122,7 @@ pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     lv: Leavers<'_>,
     rest: u8,
 ) -> Result<Batch, StepError> {
-    let over = game_over_row(rest).map(|ev| (ev, tail_state(cx.g).0));
+    let over = over_row(lv.mask, rest).map(|ev| (ev, tail_state(cx.g).0));
     let env = &mut *cx.env;
     let mut rows = Rows {
         out: env.staged,
@@ -147,6 +149,30 @@ pub(super) fn batch<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
         return Ok(Batch::Empty);
     }
     propose(cx, n, all)
+}
+
+/// The `GameOver` row once seats `rest` remain after seats `lv` left
+/// ([`game_over_row`]; CR 104.1, 104.2a, 104.3, 104.4a).
+fn over_row(lv: u8, rest: u8) -> Option<Event> {
+    // Engine point (CR 104.1): wrong, the game goes on while one seat is left.
+    if gx_state::mutant::on("game-goes-on") && rest.count_ones() == 1 {
+        return None;
+    }
+    // Engine point (CR 104.3): wrong, a loss that leaves two seats ends the
+    // game as a draw.
+    if gx_state::mutant::on("two-left-ends-game") && rest.count_ones() == 2 {
+        return Some(Event::new(EventKind::GameOver, 0).with_b(0));
+    }
+    let ev = game_over_row(rest)?;
+    // Engine point (CR 104.2a): wrong, the last seat left does not win.
+    if gx_state::mutant::on("last-seat-draws") {
+        return Some(ev.with_b(0));
+    }
+    // Engine point (CR 104.4a): wrong, seats that all leave at once win together.
+    if gx_state::mutant::on("all-leavers-win") && rest == 0 {
+        return Some(ev.with_b(u32::from(lv)));
+    }
+    Some(ev)
 }
 
 /// The first `n` staged rows as one batch through `act`; `all` says they

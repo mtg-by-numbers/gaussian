@@ -22,6 +22,10 @@ use super::{
 use crate::legal::{Held, Sink, class, code};
 use crate::mana;
 
+mod hold;
+pub(in crate::control) use hold::relist_moved;
+pub(super) use hold::{YardHold, cells_only};
+
 /// Appends `seat`'s cast actions, `code(CAST, operand(slot, face, mode))`
 /// ascending, to a priority decision's list (05: `legal` lists from
 /// `cast_cand`; this direct scan stands in until it is built). One walk in
@@ -34,7 +38,7 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
 ) {
-    list_opt(cx, seat, sink, None);
+    list_opt::<_, _, _, _, false>(cx, seat, sink, None);
 }
 
 /// [`list`] sharing a caller-owned [`Afford`](super::super::activate::Afford)
@@ -50,11 +54,11 @@ pub(in crate::control) fn list_with_afford<
     sink: &mut Sink,
     af: &mut super::super::activate::Afford,
 ) {
-    list_opt(cx, seat, sink, Some(af));
+    list_opt::<_, _, _, _, false>(cx, seat, sink, Some(af));
 }
 
 #[inline(always)]
-fn list_opt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn list_opt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MOVED: bool>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
@@ -66,32 +70,32 @@ fn list_opt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         || origin::turn_permit::any(cx.g, cx.env.derive.prog, seat)
         || origin::exile_permit::any(cx.g)
     {
-        return list_both(cx, seat, sink, af);
+        return list_both::<_, _, _, _, MOVED>(cx, seat, sink, af);
     }
-    list_printed(cx, seat, sink, None, None, af);
+    list_printed::<_, _, _, _, MOVED>(cx, seat, sink, None, None, af);
 }
 
 /// [`list`] with the casts by another way or from another zone: those first,
 /// held, then the printed ones, which take the held ones in by slot. Out of
 /// line, so a listing without such casts makes no room for either.
 #[inline(never)]
-fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MOVED: bool>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-    af: Option<&mut super::super::activate::Afford>,
+    mut af: Option<&mut super::super::activate::Afford>,
 ) {
     let mut other = Held::new();
     // The player rules the first of the two listings finds serve the second:
     // nothing writes the store between them.
     let mut rules = None;
-    if other.fill(|s| origin::list(cx, seat, s, &mut rules)) {
-        if list_printed(cx, seat, sink, Some(&mut other), rules.as_ref(), af) {
+    if other.fill(|s| origin::list(cx, seat, s, &mut rules, af.as_deref_mut())) {
+        if list_printed::<_, _, _, _, MOVED>(cx, seat, sink, Some(&mut other), rules.as_ref(), af) {
             other.flush(u32::MAX, sink);
         }
     } else {
-        list_printed(cx, seat, sink, None, rules.as_ref(), af);
-        origin::list(cx, seat, sink, &mut rules);
+        list_printed::<_, _, _, _, MOVED>(cx, seat, sink, None, rules.as_ref(), af.as_deref_mut());
+        origin::list(cx, seat, sink, &mut rules, af);
     }
 }
 
@@ -100,7 +104,13 @@ fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// for a program with casting records take it over (nearly every real deck has
 /// such a card), so the others stay the code they were and walk for themselves.
 #[inline(always)]
-fn list_printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn list_printed<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MOVED: bool,
+>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
@@ -109,11 +119,11 @@ fn list_printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     af: Option<&mut super::super::activate::Afford>,
 ) -> bool {
     if cx.env.flex_pips || cx.env.has_casting {
-        list_other(cx, seat, sink, held, rules, af)
+        list_other::<_, _, _, _, MOVED>(cx, seat, sink, held, rules, af)
     } else if cx.env.derive.prog.has_cost_mods() {
-        list_with::<_, _, _, _, true, false, false>(cx, seat, sink, held, None, af)
+        hold::list_one::<_, _, _, _, true, false, false, MOVED>(cx, seat, sink, held, None, af)
     } else {
-        list_with::<_, _, _, _, false, false, false>(cx, seat, sink, held, None, None)
+        hold::list_one::<_, _, _, _, false, false, false, MOVED>(cx, seat, sink, held, None, None)
     }
 }
 
@@ -121,7 +131,7 @@ fn list_printed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// records: out of line, so the ordinary listing is the code it was before
 /// they existed.
 #[inline(never)]
-fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, const MOVED: bool>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
@@ -132,22 +142,22 @@ fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mods = cx.env.derive.prog.has_cost_mods();
     match (mods, cx.env.flex_pips, cx.env.has_casting) {
         (false, false, _) => {
-            list_with::<_, _, _, _, false, false, true>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, false, false, true, MOVED>(cx, seat, sink, held, rules, af)
         }
         (true, false, _) => {
-            list_with::<_, _, _, _, true, false, true>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, true, false, true, MOVED>(cx, seat, sink, held, rules, af)
         }
         (false, true, false) => {
-            list_with::<_, _, _, _, false, true, false>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, false, true, false, MOVED>(cx, seat, sink, held, rules, af)
         }
         (true, true, false) => {
-            list_with::<_, _, _, _, true, true, false>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, true, true, false, MOVED>(cx, seat, sink, held, rules, af)
         }
         (false, true, true) => {
-            list_with::<_, _, _, _, false, true, true>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, false, true, true, MOVED>(cx, seat, sink, held, rules, af)
         }
         (true, true, true) => {
-            list_with::<_, _, _, _, true, true, true>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, true, true, true, MOVED>(cx, seat, sink, held, rules, af)
         }
     }
 }
@@ -264,8 +274,12 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             .get_or_insert_with(super::super::activate::PlainMemo::new);
         super::super::activate::try_potential_met(cx, seat, s, met, Some(plain))?;
         self.exact = super::super::activate::Afford::exact_of(s, approx, cx.env.mana_approx);
+        if self.yard.is_some() {
+            self.hold_back(cx, seat)?;
+        }
         Ok(())
     }
+
     /// Whether `seat` may cast face `face` of `card`, a sorcery-timed spell
     /// without printed flash, now (CR 307.5, 117.1a, 601.3e, 702.8a): its own
     /// main phase with an empty stack, or a permission ([`flash::ok_from`]).
@@ -350,10 +364,13 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
     ) -> (bool, bool) {
         match self.window {
             Some(w) => w,
+            // Engine point (CR 117.1a, 301.1, 302.1, 303.1): a spell that is
+            // not an instant may be cast whenever its caster has priority.
             None => *self.window.insert((
-                header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
+                (header_byte(cx.g, offset_of!(SeatHeader, active)) == seat
                     && stack_empty(cx.g)
-                    && main_phase(cx.g),
+                    && main_phase(cx.g))
+                    || gx_state::mutant::on("non-instant-any-time"),
                 cx.env.derive.prog.has_flash_for(),
             )),
         }
@@ -418,7 +435,7 @@ pub(super) fn cells_first<
     } else {
         None
     };
-    if let Ok(true) = super::super::activate::potential_cells_only(cx, seat, &mut cells, plain) {
+    if let Ok(true) = cells_only(cx, seat, &mut cells, plain) {
         memo.cells = Some(cells);
     }
     memo.has_pot()
@@ -484,7 +501,7 @@ pub(super) fn pays_plain<
 ) -> Result<bool, StepError> {
     let admit = super::super::admit::listing_spell(cx, (card, face), None);
     let t = super::locked_total(spell, red);
-    let ok = memo.pays(&t, admit)
+    let ok = memo.pays_at(cx, seat, &t, admit)?
         || (cx.env.has_casting
             && convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?);
     memo.paid = Some((card, face, ok));
@@ -536,4 +553,142 @@ pub(super) fn copy_again<
         }
     }
     super::candidates::targets_feasible(cx, &spell, slot, seat)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::control::{Env, StoreRng, activate::Afford, game};
+    use gx_prog::casting::{Casting, flag as cf};
+    use gx_prog::op::{assemble, d02_ir_program_filters::Op};
+    use gx_prog::spell::{Ability, Spell, Timing};
+    use gx_state::event::{Event, mana as unit};
+    use gx_state::journal::Undo;
+    use gx_state::zone::{self, Cause, Pos, pack_dest};
+    use gx_state::{rng::Xoshiro256, scratch::n2::Scratch, store::n2};
+    use gx_view::ce::part::{Face, Part, Program, Static};
+
+    const U_WORD: [u32; 1] = [unit::word(unit::key(0, 1, unit::GENERIC), 1)];
+    const FB: [Casting; 1] = [Casting {
+        flags: cf::FLASHBACK,
+        pips: [0, 1, 0, 0, 0, 0, 0, 1],
+        ..Casting::NONE
+    }];
+
+    struct Book([Op; 3]);
+    impl Program for Book {
+        fn face(&self, _: u16, _: u8) -> Face {
+            Face::default()
+        }
+        fn statics(&self, _: u16, _: u8) -> &[Static] {
+            &[]
+        }
+        fn part(&self, _: u16, _: u8) -> Option<Part> {
+            None
+        }
+        fn has_casting(&self) -> bool {
+            true
+        }
+        fn features(&self) -> gx_view::ce::part::features::Features {
+            gx_view::ce::part::features::Features {
+                flex_mana: true,
+                ..gx_view::ce::part::features::Features::NONE
+            }
+        }
+        fn casting(&self, c: u16, f: u8) -> &[Casting] {
+            if (c, f) == (2, 0) { &FB } else { &[] }
+        }
+        fn spell(&self, c: u16, f: u8) -> Option<Spell<'_>> {
+            (f == 0 && (c == 2 || c == 3)).then_some(Spell {
+                cost: [0, 1, 0, 0, 0, 0, 0, 0],
+                timing: Timing::Instant,
+                routine: c,
+                ..Spell::EMPTY
+            })
+        }
+        fn ability(&self, c: u16, f: u8, i: u8) -> Option<Ability<'_>> {
+            (c == 1 && f == 0 && i == 0).then_some(Ability {
+                mana: true,
+                tap: true,
+                effect: Spell {
+                    ops: &self.0,
+                    consts: &U_WORD,
+                    routine: 10,
+                    ..Spell::EMPTY
+                },
+                ..Ability::default()
+            })
+        }
+        fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
+            (r == 10).then(|| self.ability(1, 0, 0)).flatten()
+        }
+    }
+
+    #[test]
+    fn origin_list_shares_afford_and_matches_unshared_listing() {
+        let mut ops = [Op::ZERO; 3];
+        assemble("ADD_MANA ctx.controller, k0\nRET", &mut ops).unwrap();
+        let book = Book(ops);
+        let (mut g, mut d, mut x) = (n2::Store::EMPTY, n2::Derived::ZERO, Scratch::ZERO);
+        g.set_rng(&Xoshiro256::from_seed(11));
+        let (mut src, mut log) = (StoreRng, ());
+        let mut env = Env::new(&mut src, &book, &mut x);
+        let mut cx = Ctx::<Undo, (), n2::Store, StoreRng>::new(&mut g, &mut d, &mut log, &mut env);
+        let deck = [1u16; 20];
+        let setup = game::Setup {
+            decks: &[&deck[..]; 2],
+            life: 20,
+            format: 0,
+        };
+        game::start_with(&mut cx, &setup, game::Options { autopay: false }).unwrap();
+        let place = |cx: &mut Ctx<'_, '_, Undo, (), n2::Store, StoreRng>, s: u32, c: u16, z: u8| {
+            let b = cx.batch().unwrap();
+            let ev = Event::zone_move(b, s, pack_dest(z, Pos::Bottom), Cause::Create)
+                .with_b(u32::from(c));
+            let o = cx.emit_with(&ev, &[]).unwrap();
+            let sl = &mut cx.g.slots[usize::from(o.slot)];
+            sl.set_controller(0);
+            sl.status &= !zone::status::SICK;
+        };
+        let run = |cx: &mut Ctx<'_, '_, Undo, (), n2::Store, StoreRng>, af: Option<&mut Afford>| {
+            let mut buf = [0u32; 8];
+            let n = {
+                let mut sink = Sink::all(&mut buf);
+                match af {
+                    Some(a) => list_with_afford(cx, 0, &mut sink, a),
+                    None => list(cx, 0, &mut sink),
+                }
+                sink.count() as usize
+            };
+            (buf, n)
+        };
+        place(&mut cx, 160, 1, zone::battlefield(2));
+        place(&mut cx, 161, 2, zone::graveyard(0));
+        place(&mut cx, 162, 3, zone::hand(0));
+
+        let (p1, pn1) = run(&mut cx, None);
+        let mut af = Afford::new();
+        let (s1, sn1) = run(&mut cx, Some(&mut af));
+        assert_eq!(&s1[..sn1], &p1[..pn1]);
+        assert_eq!(&s1[..sn1], &[code(class::CAST, operand(162, 0, 0))]);
+        assert!(
+            af.take_pot().is_some(),
+            "origin/list_with_afford caches pot"
+        );
+
+        place(&mut cx, 163, 1, zone::battlefield(2));
+        let (p2, pn2) = run(&mut cx, None);
+        let mut af2 = Afford::new();
+        let (c2, cn2) = run(&mut cx, Some(&mut af2));
+        let (w2, wn2) = run(&mut cx, Some(&mut af2));
+        assert_eq!(&c2[..cn2], &p2[..pn2]);
+        assert_eq!(&w2[..wn2], &p2[..pn2]);
+        assert_eq!(
+            &c2[..cn2],
+            &[
+                code(class::CAST, operand(161, 0, origin::FLASHBACK)),
+                code(class::CAST, operand(162, 0, 0))
+            ]
+        );
+    }
 }

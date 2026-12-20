@@ -29,6 +29,21 @@ pub(crate) enum Bound {
     Capped,
 }
 
+/// Engine point (CR 601.2c): a word X bounds is not capped at X.
+pub(crate) fn ignores_max() -> bool {
+    gx_state::mutant::on("target-count-ignores-max")
+}
+
+/// Engine point (CR 601.2c): `DONE` is offered below X.
+pub(crate) fn done_early() -> bool {
+    gx_state::mutant::on("target-count-done-early")
+}
+
+/// Engine point (CR 608.2b): a word X bounds with one target gone acts on none.
+pub(crate) fn any_gone_fizzles() -> bool {
+    gx_state::mutant::on("target-count-any-gone-fizzles")
+}
+
 /// The first target of the word of target `i` under up-to mask `up_to`.
 fn first(up_to: u16, mut i: usize) -> usize {
     while i > 0 && upto::continues(up_to, i) {
@@ -52,12 +67,9 @@ pub(crate) fn bound<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     }
     let place = i - first(prog.up_to_targets(routine), i);
     let x = cx.read(at + X_AT, 2) as usize;
-    if counts >> i & 1 != 0 && place >= x && !gx_state::mutant::on("target-count-ignores-max") {
+    if counts >> i & 1 != 0 && place >= x && !ignores_max() {
         Bound::Capped
-    } else if counts >> (8 + i) & 1 != 0
-        && place < x
-        && !gx_state::mutant::on("target-count-done-early")
-    {
+    } else if counts >> (8 + i) & 1 != 0 && place < x && !done_early() {
         Bound::Below
     } else {
         Bound::Free
@@ -95,11 +107,12 @@ pub(crate) fn read_capped<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 /// whose number X sets can still fill: X is at most the word's places and
 /// the legal candidates of its target spec (CR 601.2c). `!0` when no word has
 /// a minimum.
-pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn window_for<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     spell: &Spell<'_>,
     at: (u16, u8, u32),
     w: u16,
+    kicked: bool,
 ) -> Result<u64, StepError> {
     let prog = cx.env.derive.prog;
     let counts = prog.target_counts(spell.routine);
@@ -121,14 +134,30 @@ pub(super) fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             Some(super::modes::range_with(cx.g, prog, spell, o, false))
         })
         .flatten();
+    let has_kick = super::announce::has_kick_targets(spell);
     let mut i = 0;
     while i < n {
         let end = upto::word_end(up_to, i, n);
+        let skip_kick = has_kick
+            && spell
+                .targets
+                .get(i)
+                .is_some_and(|t| (kicked && t.unkicked_only) || (!kicked && t.kicked_only));
         if counts >> (8 + i) & 1 != 0
+            && !skip_kick
             && (picked.is_none_or(|p| p.has(i))
                 || gx_state::mutant::on("target-count-window-ignores-mode"))
         {
-            let places = end - i;
+            // CR 601.2c, 107.3: an X-bounded word of one place is offered every candidate;
+            // an X past the run's room stalls once announced (D6, `run::of`).
+            let run = if cx.env.run_words {
+                prog.run_word(spell.routine)
+            } else {
+                0
+            };
+            let places = run
+                .checked_sub(1)
+                .map_or(end - i, |start| super::run::offered(usize::from(start), w));
             let mut have = 0usize;
             if let Some(t) = spell.targets.get(i) {
                 candidates::candidates(cx, t, at.0, (at.1, at.2), |_| {

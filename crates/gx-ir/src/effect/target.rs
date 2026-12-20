@@ -2,7 +2,9 @@
 
 #[cfg(doc)]
 use super::Body;
+mod recipient;
 use super::{Filter, PlayerSet, Players, Value, Zone};
+pub use recipient::Recipient;
 
 /// One target specification: its kind and the filter an object target
 /// must pass (CR 115.1, 115.2).
@@ -62,6 +64,10 @@ pub enum TargetKind {
     /// Chosen only when the spell's alternative cost was paid (CR 118.9,
     /// 601.2c, 702.148a).
     PaidAltOnly(TargetBase),
+    // #6074 (owner decision 12-17, append)
+    /// Chosen only if the spell was not kicked (CR 702.33d, 601.2c): a
+    /// required target of the unkicked branch replaced when kicked.
+    UnkickedOnly(TargetBase),
 }
 
 /// How many objects or players one target word announces (CR 115.1, 601.2c).

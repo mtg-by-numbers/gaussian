@@ -48,6 +48,11 @@ pub(super) struct DivBook {
     trig: u16,
     /// Card 1's second ability divides this amount among two target players (CR 602.2b).
     act: u16,
+    /// Optional routine constants, cost pips, legs, and zero cast cost for card 4.
+    pub(super) consts: Vec<u32>,
+    pub(super) cost_pips: [u8; 8],
+    pub(super) legs: Vec<gx_prog::spell::Leg>,
+    pub(super) free: bool,
 }
 
 /// The effect routines of card 1's enters trigger and its divided ability.
@@ -102,6 +107,7 @@ impl DivBook {
             filter: gx_prog::filter::Filter::ANY,
             gift_only: false,
             kicked_only: false,
+            unkicked_only: false,
         };
         Self {
             base: StandInBook::new(),
@@ -115,6 +121,10 @@ impl DivBook {
             gift: false,
             trig: 0,
             act: 0,
+            consts: Vec::new(),
+            cost_pips: [0; 8],
+            legs: Vec::new(),
+            free: false,
         }
     }
 
@@ -158,11 +168,16 @@ impl Program for DivBook {
             return self.base.spell(card, face);
         }
         Some(Spell {
-            cost: [1, 0, 0, 0, 0, 0, 0, 1],
+            cost: if self.free {
+                [0; 8]
+            } else {
+                [1, 0, 0, 0, 0, 0, 0, 1]
+            },
             targets: &self.targets,
             timing: Timing::Sorcery,
             ops: &self.ops,
-            regs: 1,
+            consts: &self.consts,
+            regs: 0x14,
             routine: 4,
             divide: self.divide,
             gift: self.gift,
@@ -230,7 +245,7 @@ impl Program for DivBook {
         let way_b = self.two_ways && key == 4 | 1 << 15;
         (self.unless && (key == 4 || way_b)).then(|| gx_prog::spell::Ability {
             any_player: false,
-            cost: [0; 8],
+            cost: self.cost_pips,
             tap: false,
             mana: false,
             effect: Spell {
@@ -240,7 +255,7 @@ impl Program for DivBook {
                 routine: key,
                 ..Spell::EMPTY
             },
-            costs: &[],
+            costs: &self.legs,
             identity: 0,
             zone: 0,
         })
@@ -462,16 +477,16 @@ fn an_unless_ask_is_posed_as_unless_with_pay_and_decline() {
     assert_eq!(unpack(opts[0]).act, act::PAY);
 }
 
-/// CR 118.1, 608.2c: a spell's own "you may pay" ask is gorge's `unless_pay`
-/// mode pick: options MODE 0 (pay) then MODE 1 (decline), purpose 0, not YES / NO.
+/// CR 118.1, 608.2d: a resolving spell's single "you may pay" ask with no
+/// consequence on declining poses `CHOOSE` `YES` / `NO`, purpose 0, not
+/// `MODE 0` / `1` (`canon.rs`, #6017).
 #[test]
-fn a_spells_may_pay_ask_is_posed_as_modes() {
+fn a_spells_single_may_pay_ask_is_posed_as_yes_no() {
     let book = DivBook::plain_pay();
     let trace = with_session(&book, |sess, o| {
         let d = advance_to(sess, o, |s, d| {
-            d.topic == Topic::YesNo && s.is_spell_pay_ask(d)
+            d.topic == Topic::YesNo && !s.is_unless_ask(d) && !s.is_spell_pay_ask(d)
         });
-        assert!(!sess.is_unless_ask(&d));
         sess.handle_decision(d).expect("pay ask");
         assert!(!sess.stopped, "stopped: {}", sess.out.trace);
         sess.out.trace.clone()
@@ -486,17 +501,12 @@ fn a_spells_may_pay_ask_is_posed_as_modes() {
     let d = ds
         .iter()
         .find(|r| {
-            options_of(&trace, r.k)
-                .iter()
-                .all(|&c| unpack(c).act == act::MODE)
+            options_of(&trace, r.k) == vec![pack(act::YES, 0, 0, 0, 0), pack(act::NO, 0, 0, 0, 0)]
         })
-        .unwrap_or_else(|| panic!("a MODE decision: {trace}"));
-    let opts = options_of(&trace, d.k);
-    assert_eq!(opts.len(), 2, "{opts:016x?}");
+        .unwrap_or_else(|| panic!("a YES/NO decision: {trace}"));
     assert_eq!(
-        opts.iter().map(|&c| unpack(c).x).collect::<Vec<_>>(),
-        vec![0, 1],
-        "MODE 0 (pay), MODE 1 (decline)"
+        gx_oracle::canon::options_hash(&options_of(&trace, d.k)),
+        0x65aa_243c_8024_86f2
     );
 }
 
@@ -615,3 +625,6 @@ fn a_divided_activation_is_posed_as_a_division() {
     assert_eq!(divisions(&trace).len(), 2, "{trace}");
     assert_eq!(shares[0] + shares[1], 4, "{trace}");
 }
+
+#[path = "canon_pay_shape_tests.rs"]
+mod pay_shape_tests;

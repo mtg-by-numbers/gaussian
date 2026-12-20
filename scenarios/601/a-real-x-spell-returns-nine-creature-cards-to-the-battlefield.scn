@@ -1,0 +1,73 @@
+# Two seats. A real sorcery (Oracle id 0d4ee553-f206-4e70-a7b2-a3670440aee7, {X}{W}{W}) returns
+# X target creature cards of mana value 2 or less from its caster's graveyard to the
+# battlefield (CR 601.2c, 107.3a, 110.2a). Its word is one place and a run word, so X = 9 is
+# not held to the eight places: after eight picks a ninth is still asked for, and all nine
+# cards enter together. The tenth card stays in the graveyard.
+scenario a-real-x-spell-returns-nine-creature-cards-to-the-battlefield
+cites 601.2c
+source cr-rule 601.2c
+seats 2
+format duel
+tag cast target x zone oracle
+def "Rank Call" oracle 0d4ee553-f206-4e70-a7b2-a3670440aee7
+def "Plain Cub" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 hand "Rank Call" as @call
+card p1 graveyard "Plain Cub" as @g1
+card p1 graveyard "Plain Cub" as @g2
+card p1 graveyard "Plain Cub" as @g3
+card p1 graveyard "Plain Cub" as @g4
+card p1 graveyard "Plain Cub" as @g5
+card p1 graveyard "Plain Cub" as @g6
+card p1 graveyard "Plain Cub" as @g7
+card p1 graveyard "Plain Cub" as @g8
+card p1 graveyard "Plain Cub" as @g9
+card p1 graveyard "Plain Cub" as @g10
+mana p1 {W}{W}{W}{W}{W}{W}{W}{W}{W}{W}{W}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @call x 9
+p1 choose target @g1
+p1 choose target @g2
+p1 choose target @g3
+p1 choose target @g4
+p1 choose target @g5
+p1 choose target @g6
+p1 choose target @g7
+p1 choose target @g8
+
+[expect]
+decision p1 choose
+offered target @g9
+not-offered choose done
+not-offered target @g8
+
+[actions]
+p1 choose target @g9
+
+[expect]
+zone @call stack
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+zone @g1 battlefield
+zone @g2 battlefield
+zone @g3 battlefield
+zone @g4 battlefield
+zone @g5 battlefield
+zone @g6 battlefield
+zone @g7 battlefield
+zone @g8 battlefield
+zone @g9 battlefield
+zone @g10 graveyard
+count p1 battlefield 9
+count p1 graveyard 2

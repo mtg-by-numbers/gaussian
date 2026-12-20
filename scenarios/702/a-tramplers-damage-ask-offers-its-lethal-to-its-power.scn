@@ -1,0 +1,51 @@
+# The amounts a trampler's damage ask offers run from the blocker's lethal to
+# all the damage it has (CR 702.19b, 510.1c). A 0/4 that can block an
+# additional creature blocks a 2/2 declared first and a 5/5 trampler: the 2/2
+# assigns its 2 to it, which counts toward lethal, so the trampler's
+# controller is offered 2 to 5 for the blocker, not 1 and not 6. It puts 3
+# there (not the default 2) and 2 on the player: the blocker dies and p2 is
+# at 18.
+scenario a-tramplers-damage-ask-offers-its-lethal-to-its-power
+cites 702.19b
+source cr-rule 702.19b
+seats 2
+format duel
+tag combat keyword block
+def "Field Hound" creature 2/2
+def "Ridge Trampler" creature 5/5 keywords trample
+def "Twin Wall" creature 0/4 block-extra 1
+
+[setup]
+card p1 battlefield "Field Hound" as @hound
+card p1 battlefield "Ridge Trampler" as @trampler
+card p2 battlefield "Twin Wall" as @wall
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 begin-combat
+
+[actions]
+p1 pass
+p2 pass
+p1 attack @hound p2
+p1 attack @trampler p2
+p1 pass
+p2 pass
+p2 block @wall @hound
+p2 block @wall @trampler
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose damage
+offered amount 2..5
+offered amount 2
+not-offered amount 1
+not-offered amount 6
+
+[actions]
+p1 choose 3
+p1 pass-to p1 main2
+
+[expect]
+life p2 18
+zone @wall graveyard

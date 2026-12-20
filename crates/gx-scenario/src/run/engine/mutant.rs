@@ -346,7 +346,6 @@ impl HookPlan {
                 | attach::M::AuraNotAura
                 | attach::M::EquipmentAsAura
                 | attach::M::AuraUntargeted
-                | attach::M::EquipReattaches
                 | attach::M::EquipExcludesSource
                 | attach::M::AuraHostControllerIgnored,
             ) => Self::NONE,
@@ -365,11 +364,7 @@ impl HookPlan {
             | Mutation::Effects(_)
             | Mutation::Mana(_)
             | Mutation::Cr1a(_)
-            | Mutation::Cr702a(cr_702a::M::ToxicIgnoresCombatFlag)
-            | Mutation::Cr702b(cr_702b::M::ExaltedOnTwoAttackers)
-            | Mutation::Attach(attach::M::RoleKeepsOldest | attach::M::RolePerHostOnly) => {
-                Self::w1(false, false, false)
-            }
+            | Mutation::Attach(attach::M::RolePerHostOnly) => Self::w1(false, false, false),
             Mutation::Cr702a(_) | Mutation::Cr702b(_) => Self::NONE,
             Mutation::Life(_) => Self::w1(false, true, false),
             Mutation::Moves(_) => Self::w1(true, false, true),
@@ -394,9 +389,6 @@ impl HookPlan {
             Mutation::Cr2Game(_) => Self::ext(false, true, true),
             Mutation::Cr608CopyToken(_)
             | Mutation::Cr608TargetLki(_)
-            | Mutation::Cr613StampAttach(_)
-            | Mutation::Cr613StampFace(_)
-            | Mutation::Cr613StampTransform(_)
             | Mutation::Cr2Pwbattle(_)
             | Mutation::Cr2Costs(_)
             | Mutation::Cr2Tokens(_)
@@ -445,10 +437,6 @@ pub(super) struct Before {
     cr45: cr_4_5::Saved,
     /// What the attachment/Role mutations changed before the action.
     attach: attach::Saved,
-    /// Whether `DeclareAttackers` was pending before the action (`ExaltedOnTwoAttackers`).
-    declaring_attackers: bool,
-    /// `(src, to, n)` of a `DEAL_DAMAGE` op (`ToxicIgnoresCombatFlag`).
-    toxic_dmg: Option<(u32, u32, u32)>,
     /// What the active wave-2 group saved (`hooks::Hooks::before`).
     ext: Option<Box<dyn std::any::Any>>,
 }
@@ -567,17 +555,6 @@ impl<G: Layout> Game<G> {
             Mutation::Cr45(_) => b.cr45 = self.cr45_before(decided),
             Mutation::Attach(_) => b.attach = self.attach_before(),
             Mutation::Mana(_) => b.mana_pools = self.mana_before(),
-            Mutation::Cr702a(cr_702a::M::ToxicIgnoresCombatFlag)
-                if code == Some(Opcode::DealDamage) =>
-            {
-                b.toxic_dmg = Some((regs[0], regs[1], regs[2]));
-            }
-            Mutation::Cr702b(cr_702b::M::ExaltedOnTwoAttackers) if decided => {
-                b.declaring_attackers =
-                    self.pending().ok().flatten().is_some_and(|d| {
-                        d.kind == gx_core::control::DecisionKind::DeclareAttackers
-                    });
-            }
             _ => {}
         }
         Some(())
@@ -597,12 +574,11 @@ impl<G: Layout> Game<G> {
             Mutation::Rules(_) => {
                 self.unhide(&b.hidden);
                 self.turn_mutation(b.turns);
-                self.drop_event_groups();
             }
             Mutation::Replace(_) => self.replace_after(b)?,
             Mutation::Life(_) => self.life_after(b),
             Mutation::Moves(_) => self.moves_after(b)?,
-            Mutation::Leave(_) => self.leave_after(b),
+            Mutation::Leave(_) => {}
             Mutation::Combat(_) => self.combat_after(b),
             Mutation::Keyword(_) => self.keyword_after(),
             Mutation::Copies(_) => self.copies_after(b),
@@ -626,8 +602,6 @@ impl<G: Layout> Game<G> {
             Mutation::Cr60(_) => self.cr_60_after()?,
             Mutation::TrigFaces(_) => self.trig_faces_after(),
             Mutation::Cr701(_) => self.cr_701_after(b)?,
-            Mutation::Cr702a(_) => self.cr_702a_after(b)?,
-            Mutation::Cr702b(_) => self.cr_702b_after(b)?,
             Mutation::Cr7037(_) => self.cr_703_7_after(b)?,
             _ => {}
         }

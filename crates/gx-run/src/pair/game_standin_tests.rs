@@ -3,11 +3,11 @@
 
 use std::path::{Path, PathBuf};
 
-use gx_bench::real_cmdr::link::Pool;
+use gx_bench::real_cmdr::link::{self, List, Pool};
 use gx_bench::real_cmdr::standins::{Stock, stock_cache};
 use gx_prog::format::FormatId;
 
-use super::game::{Tables, link_in};
+use super::game::{Tables, facts_of, link_in};
 
 /// Lists of `gx-bench`'s own tests: the first four link as written, the
 /// last four hold cards that do not compile.
@@ -80,4 +80,28 @@ fn lists_with_a_blocked_card_are_stood_in_for() {
     let built = Stock::build(&fresh, &dir).expect("builds");
     let read = Stock::load(&fresh).expect("reads");
     assert!(stock_cache::render(&built) == stock_cache::render(&read));
+}
+
+/// A card whose ability takes the initiative (CR 726.2), by Oracle id: linking
+/// it appends outside-the-game dungeon cards to the program, so `oracle_ids`
+/// must include them 1:1 with `book` for `facts_of` / `CardFacts::with_keys`.
+const INITIATIVE_ID: &str = "269a02ca-1425-4b32-81f3-440e1caadb17";
+
+#[test]
+fn linked_initiative_card_builds_facts_with_dungeon_keys() {
+    let Some(pool) = pool() else { return };
+    let list = List {
+        main: vec![(INITIATIVE_ID.to_owned(), 1)],
+        commanders: Vec::new(),
+    };
+    let linked = link::link(&pool, core::slice::from_ref(&list)).expect("links initiative card");
+    assert!(
+        linked.book.len() > 1,
+        "expected outside-the-game dungeon cards appended to book, got {}",
+        linked.book.len()
+    );
+    assert_eq!(linked.oracle_ids.len(), linked.book.len());
+    let facts = facts_of(&linked.book, &linked.oracle_ids)
+        .expect("facts_of succeeds with appended dungeon oracle_ids");
+    assert!(facts.has_keys());
 }

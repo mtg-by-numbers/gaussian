@@ -99,7 +99,14 @@ pub(super) fn sum<G: EmitStore>(g: &mut G, prog: &dyn Program, slot: u16, addl: 
         } else if c.multikicker() {
             let n = casting::kick::multi_count(addl);
             if n > 0 {
-                add_pips(&mut out, &c.pips, n);
+                // Engine point (CR 702.33c): wrong, multikicker is charged once
+                // however many times it is paid.
+                let times = if gx_state::mutant::on("multikicker-charged-once") {
+                    1
+                } else {
+                    n
+                };
+                add_pips(&mut out, &c.pips, times);
             }
         }
     }
@@ -126,7 +133,7 @@ pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
     let start = cx.read(at_off + CURSOR, 1) as usize;
     let mut i = start;
     // 702.33g, F24: no kick leads to a kicked-only target with no candidate.
-    let pay = if announce::kick_dead_end(cx, spell, o, seat)? {
+    let pay = if announce::kick_dead_end(cx, spell, o, seat, true)? {
         None
     } else {
         Pay::build(cx, f, seat, spell, o)?
@@ -145,11 +152,31 @@ pub(super) fn advance<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
         }
         i += 1;
     }
+    let prev = cx.read(at_off + ADDL_AT, 2) as u16;
+    if casting::kick::total(prev) == 0 && announce::kick_dead_end(cx, spell, o, seat, false)? {
+        return super::abandon(cx, f).map(Some);
+    }
     cx.set(at_off + PART, 1, 1)?;
     if start != 0 {
         cx.set(at_off + CURSOR, 1, 0)?;
     }
     Ok(None)
+}
+
+fn dead_end_v<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, spell, seat): (ObjRef, &Spell<'_>, u8),
+    (idx, v): (usize, u32),
+) -> Result<bool, StepError> {
+    let prev = cx.read(f.at as usize + ADDL_AT, 2) as u16;
+    if v == 0
+        && (casting::kick::total(prev) != 0
+            || at(cx.g, cx.env.derive.prog, o.slot, idx + 1).is_some())
+    {
+        return Ok(false);
+    }
+    announce::kick_dead_end(cx, spell, o, seat, v > 0)
 }
 
 /// Lists options for a pending kick decision (CR 601.2b, 702.33a-c).
@@ -176,14 +203,15 @@ pub(super) fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     // The answer refuses a kick that strands the target stage (F24), so the list
     // offers none (CR 601.2b, 601.2c).
-    let hi = if announce::kick_dead_end(cx, spell, o, seat)? {
+    let hi = if announce::kick_dead_end(cx, spell, o, seat, true)? {
         0
     } else if rec.multikicker() {
         u32::from(p.max_multi(rec.pips))
     } else {
         u32::from(can_pay_single(cx, seat, o, spell, &rec, &p)?)
     };
-    for v in 0..=hi.min(crate::legal::LIST as u32) {
+    let lo = u32::from(dead_end_v(cx, f, (o, spell, seat), (idx, 0))?);
+    for v in lo..=hi.min(crate::legal::LIST as u32) {
         if !sink.push(code(class::CHOOSE, v)) {
             return Ok(true);
         }
@@ -209,7 +237,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     let Some(rec) = at(cx.g, cx.env.derive.prog, o.slot, idx) else {
         return Ok(Answer::NotKick);
     };
-    if v > 0 && announce::kick_dead_end(cx, spell, o, seat)? {
+    if dead_end_v(cx, f, (o, spell, seat), (idx, v))? {
         return Err(StepError::OutOfRange);
     }
     let pay = Pay::build(cx, f, seat, spell, o)?.ok_or(StepError::OutOfRange)?;
@@ -230,7 +258,7 @@ pub(super) fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
             && gx_state::mutant::on("kicker-paid-unasked")
             && can_pay_single(cx, seat, o, spell, &rec, &pay)?;
         if v == 1 || forced {
-            prev | casting::kick::bit(idx)
+            kept(prev) | casting::kick::bit(idx)
         } else {
             prev
         }
@@ -408,6 +436,70 @@ fn checked_add_times(base: &Pips, step: &Pips, times: u8) -> Option<Pips> {
     Some(out)
 }
 
+/// Whether a spell with `unkicked_only` targets whose unkicked cast failed can
+/// still be cast kicked (CR 702.33d, 601.2b, 601.2c, 601.2f).
+#[cold]
+#[inline(never)]
+pub(super) fn castable<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    (card, in_hand): (u16, bool),
+    face: u8,
+    memo: &mut super::Listing<MODS, FLEX>,
+) -> Result<bool, StepError> {
+    let prog = cx.env.derive.prog;
+    let command = !in_hand && super::super::commander::from_command(cx.g, seat, slot);
+    let Some(mut base) = (in_hand || command)
+        .then(|| prog.spell(card, face))
+        .flatten()
+        .filter(announce::has_unkicked_only)
+    else {
+        return Ok(false);
+    };
+    let printed = prog.face(card, face);
+    if printed.no_cost || printed.types & super::UNCASTABLE != 0 {
+        return Ok(false);
+    }
+    if command {
+        base.cost = total::with_generic(base.cost, super::super::commander::tax(cx.g, slot));
+    }
+    let incarnation =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .map_or(0, |s| s.incarnation);
+    let obj = ObjRef { slot, incarnation };
+    let (mut kicks, mut n) = ([Casting::NONE; 2], 0usize);
+    for c in chars::casting_active(prog, card, face).filter(|c| c.is_kick()) {
+        if let Some(dst) = kicks.get_mut(n) {
+            (*dst, n) = (*c, n + 1);
+        }
+    }
+    let (saved, mut ok) = (memo.paid, false);
+    for rec in kicks.iter().take(n) {
+        let Some(additional) = checked_add_times(&base.additional, &rec.pips, 1) else {
+            continue;
+        };
+        let ks = Spell { additional, ..base };
+        if kick_cost::payable(cx, seat, obj, rec)?
+            && origin::printed_testable_for(cx, seat, (slot, card, face), &ks, memo, (true, 2))?
+        {
+            ok = true;
+            break;
+        }
+    }
+    memo.paid = saved;
+    Ok(ok)
+}
+
 fn lane_cap(base: &Pips, add: &Pips, prior: &Pips, step: &Pips) -> u8 {
     let mut cap = u8::MAX;
     for (((&b, &a), &p), &s) in base
@@ -422,4 +514,15 @@ fn lane_cap(base: &Pips, add: &Pips, prior: &Pips, step: &Pips) -> u8 {
         }
     }
     cap
+}
+
+/// The kick bits an answer keeps. Engine point (CR 702.33b): wrong, the
+/// costs are "and/or" read as "or": paying a later kicker drops an earlier one.
+#[inline]
+fn kept(prev: u16) -> u16 {
+    if gx_state::mutant::on("kickers-one-or-the-other") {
+        0
+    } else {
+        prev
+    }
 }

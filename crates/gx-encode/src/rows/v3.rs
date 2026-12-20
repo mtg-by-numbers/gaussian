@@ -22,13 +22,17 @@
 //! [`Pending`](crate::view::Pending)) allocate nothing and produce
 //! bit-identical features for every field carried by `rows/2`.
 
+mod cardlib;
 mod obs;
 mod view;
 
-pub use obs::{encode_obs_v3, encode_obs_v3_edges, expand_objs_cardlib_obs};
+pub use cardlib::{expand_objs_cardlib_obs_keyed, expand_objs_cardlib_view_fallback};
+pub use obs::{
+    encode_obs_v3, encode_obs_v3_edges, encode_obs_v3_edges_keyed, expand_objs_cardlib_obs,
+};
 pub use view::{
     encode_view_v3, encode_view_v3_edges, encode_view_v3_with, encode_view_v3_with_edges,
-    expand_objs_cardlib_view, write_view_card_keys,
+    encode_view_v3_with_edges_keys, expand_objs_cardlib_view, write_view_card_keys,
 };
 
 use gx_core::legal::class;
@@ -170,6 +174,15 @@ pub struct EdgesV3<'a> {
     pub target_seats: &'a mut [(u16, u8)],
 }
 
+/// Caller-owned `rows/4` key buffers populated alongside `rows/3` features
+/// during a single [`SeatView`](crate::view::SeatView) pass. Zero heap allocation.
+pub struct KeysV3<'a> {
+    /// Each listed object's stable card key (`v.facts().key(card)`, `0` when unknown/unkeyed).
+    pub obj_keys: &'a mut [i32],
+    /// Each option's `(subject_key, [class, ability, face, mode])` (`&mut []` if unneeded).
+    pub opt_keys: &'a mut [(i32, [u8; 4])],
+}
+
 /// Row counts and decision/edge metadata written by [`encode_obs_v3`],
 /// [`encode_view_v3`], [`encode_obs_v3_edges`], or [`encode_view_v3_edges`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,6 +202,10 @@ pub struct EncodedV3 {
     pub n_targets: usize,
     /// Stack-to-seat edges written into [`EdgesV3::target_seats`] (`0` when no edge buffer).
     pub n_target_seats: usize,
+    /// Whether any object-to-object edge (attachment, block, or stack target) was written.
+    pub has_obj_edges: bool,
+    /// Whether any creature-to-seat attack edge was written into [`EdgesV3::obj_attack_seat`].
+    pub has_attack_edges: bool,
 }
 
 /// Maps a [`Place`](crate::view::Place) code (`1..=6`) to a 6-way place bucket (`0..6`).
@@ -605,6 +622,27 @@ pub(super) fn check_edges_v3(objects: usize, edges: &EdgesV3<'_>) -> Result<(), 
         return Err(EncodeError::CellsTooSmall {
             need: objects,
             have: edges.obj_attack_seat.len(),
+        });
+    }
+    Ok(())
+}
+
+/// Checks caller `rows/4` key buffer lengths for `rows/3`.
+pub(super) fn check_keys_v3(
+    objects: usize,
+    options: usize,
+    keys: &KeysV3<'_>,
+) -> Result<(), EncodeError> {
+    if keys.obj_keys.len() < objects {
+        return Err(EncodeError::CellsTooSmall {
+            need: objects,
+            have: keys.obj_keys.len(),
+        });
+    }
+    if !keys.opt_keys.is_empty() && keys.opt_keys.len() < options {
+        return Err(EncodeError::CellsTooSmall {
+            need: options,
+            have: keys.opt_keys.len(),
         });
     }
     Ok(())

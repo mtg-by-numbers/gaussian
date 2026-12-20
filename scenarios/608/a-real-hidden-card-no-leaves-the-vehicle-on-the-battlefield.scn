@@ -54,12 +54,16 @@ p3 pass
 p4 pass
 p1 pass-to p1 empty
 
+# CR 608.2d, 702.75a: declining with `done` leaves the hidden card exiled and
+# the Vehicle on the battlefield.
 [expect]
 life p2 35
 decision p1 choose
+offered choose @hidden
+offered choose done
 
 [actions]
-p1 choose no
+p1 choose done
 
 [expect]
 zone @hidden exile

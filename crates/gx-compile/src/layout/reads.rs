@@ -1,0 +1,45 @@
+//! `gx-compile::layout::reads`: whether a filter a face holds reads a fact the
+//! engine records only for a program that asks for it: the per-turn damage
+//! pairs (`Program::has_damage_pairs`, CR 120.3) and the graveyard arrival code
+//! (`Program::reads_arrivals`, CR 400.7, 404.1).
+
+use gx_prog::filter::Filter;
+use gx_prog::spell;
+
+use super::Row;
+
+impl Row {
+    /// Whether any filter of this face reads the graveyard arrival code
+    /// (`Program::reads_arrivals`, CR 400.7, 404.1, 500.4).
+    pub fn reads_arrivals(&self) -> bool {
+        self.any_filter(Filter::reads_arrived)
+    }
+
+    /// Whether `reads` holds for a filter of this face: a replacement's, a
+    /// target's, a trigger's subject or condition, or one encoded in a
+    /// routine's constant words.
+    pub(super) fn any_filter(&self, reads: impl Fn(&Filter) -> bool + Copy) -> bool {
+        let ts = |v: &[spell::Target]| v.iter().any(|t| reads(&t.filter));
+        let cond = |c: &spell::Cond| reads(&c.filter);
+        self.repl_filters.iter().any(reads)
+            || self.repl_conds.iter().any(|(c, _)| cond(c))
+            || ts(&self.targets)
+            || in_words(&self.words, reads)
+            || (self.abilities.iter()).any(|a| ts(&a.targets) || in_words(&a.words, reads))
+            || self.triggers.iter().any(|t| {
+                reads(&t.filter)
+                    || ts(&t.targets)
+                    || cond(&t.cond)
+                    || t.members.iter().any(cond)
+                    || in_words(&t.words, reads)
+            })
+    }
+}
+
+/// Whether a routine's constant `words` hold an encoded filter for which
+/// `reads` holds: a filter operand names its first word, not its length, so
+/// every offset is tried. A word run that merely decodes as one only turns the
+/// record on.
+fn in_words(words: &[u32], reads: impl Fn(&Filter) -> bool) -> bool {
+    (0..words.len()).any(|k| Filter::decode(&words[k..]).is_some_and(|f| reads(&f)))
+}

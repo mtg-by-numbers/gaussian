@@ -21,7 +21,9 @@
 //! 3. Last run: one batch: a `LibraryOrder` row per end that moves (CR
 //!    701.22a, a reorder that is no shuffle and no zone change), and, for
 //!    surveil, a `ZoneMove` to the graveyard of each picked card (CR
-//!    701.25a: it is put there, so "put into a graveyard" is heard).
+//!    701.25a: it is put there, so "put into a graveyard" is heard), then
+//!    the `Act` of `SCRIED` or `SURVEILED` (CR 701.22d, 701.25d). An empty
+//!    library stages that `Act` alone on the first run; 0 stages nothing.
 //!
 //! Cost: one `LookAt` row per card, one `Choose` frame per decision and
 //! two rows at most at the end; at most `n` decisions, none when `n` is 0.
@@ -169,6 +171,19 @@ impl State {
     }
 }
 
+/// How many cards a scry or surveil of `count` looks at: `count`; one of 0
+/// does nothing (CR 701.22b, 701.25c).
+fn looked(count: u32, surveil: bool) -> u32 {
+    // Engine points (CR 701.22b, 701.25c): wrong, a scry or surveil of 0
+    // looks at one card.
+    let zero_looks = if surveil {
+        gx_state::mutant::on("surveil-zero-looks")
+    } else {
+        gx_state::mutant::on("scry-zero-looks")
+    };
+    if count == 0 && zero_looks { 1 } else { count }
+}
+
 impl Exec<'_> {
     /// Runs `SCRY` or `SURVEIL`.
     pub(super) fn scry_step<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
@@ -203,6 +218,7 @@ impl Exec<'_> {
             return Ok(());
         };
         let count = super::super::amount(count); // CR 107.1b: a negative count is 0
+        let count = looked(count, surveil);
         let tail = usize::from(self.sets.ok_or(bad)?);
         if g.regions()
             .frames
@@ -216,9 +232,18 @@ impl Exec<'_> {
             if count as usize > MAX_N {
                 return Err(ExecError::Unsupported(op));
             }
-            // CR 701.22b: scry 0, and a scry of an empty library, do nothing.
-            if top.is_empty() {
+            // CR 701.22b, 701.25c: a scry or surveil of 0 is no event at all.
+            if count == 0 {
                 return Ok(());
+            }
+            // CR 701.22d, 701.25d: an empty library is looked at and moved
+            // nothing, but the player still scried or surveiled. Engine
+            // point `look-empty-library-not-heard`: it is not heard.
+            if top.is_empty() {
+                if gx_state::mutant::on("look-empty-library-not-heard") {
+                    return Ok(());
+                }
+                return self.looked(seat, surveil, pc);
             }
             for &si in top.as_slice() {
                 let inc = g
@@ -269,7 +294,18 @@ impl Exec<'_> {
         }
         // Done: a later `SCRY` in the routine starts afresh.
         self.aux = 0;
-        self.finish(g, seat, st, surveil, &top, pc)
+        self.finish(g, seat, st, surveil, &top, pc)?;
+        self.looked(seat, surveil, pc)
+    }
+
+    /// Stages the `Act` that says `seat` scried or surveiled, after the
+    /// rows that moved the cards (CR 701.22d, 701.25d).
+    fn looked(&mut self, seat: u8, surveil: bool, pc: u16) -> Result<(), ExecError> {
+        use gx_state::event::emit::act_kind::{SCRIED, SURVEILED};
+        let ev = Event::new(K::Act, 0)
+            .with_seat(seat)
+            .with_cause(if surveil { SURVEILED } else { SCRIED });
+        self.stage(ev, pc)
     }
 
     /// Keeps `st` and stops the run with the `LIBRARY` choice of `min` to

@@ -73,6 +73,51 @@ impl Bar {
         }
     }
 
+    /// The permanents in `set` (one bit a slot) barred as a payment's spent
+    /// sources: no mana ability gives one up, as its own source or as a
+    /// chosen cost (the first half of a [`Lost`] set, CR 601.2g, 601.2h).
+    pub(crate) fn spent(set: &[u32; SLOT_WORDS]) -> Self {
+        let mut lost = [0u32; 2 * SLOT_WORDS];
+        if let Some(first) = lost.get_mut(..SLOT_WORDS) {
+            first.copy_from_slice(set);
+        }
+        Self {
+            reserved: None,
+            outer_reserved: None,
+            lost: Some(lost),
+        }
+    }
+
+    /// This bar, and the permanents in `set` kept besides: no mana ability
+    /// gives one up or taps it, as its own source or as a chosen cost (both
+    /// halves of a [`Lost`] set; `convoke::kept`, CR 601.2g, 702.51a).
+    pub(crate) fn keeping(mut self, set: &[u32; SLOT_WORDS]) -> Self {
+        let lost = self.lost.get_or_insert([0; 2 * SLOT_WORDS]);
+        for (i, w) in lost.iter_mut().enumerate() {
+            *w |= set.get(i % SLOT_WORDS).copied().unwrap_or(0);
+        }
+        self
+    }
+
+    /// The potential of `seat` under this bar [`Self::keeping`] `set`, less the
+    /// slot `skip` (`convoke::kept`; `try_potential_into_bar` otherwise).
+    pub(crate) fn potential_keeping<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+        (seat, skip): (u8, Option<u16>),
+        set: &[u32; SLOT_WORDS],
+        s: &mut crate::mana::Supply,
+    ) -> Result<(), StepError> {
+        let k = self.keeping(set);
+        let how = ([skip, k.reserved], k.lost.as_ref(), k.outer_reserved);
+        super::try_potential_into_without_life(cx, seat, how, (0, 0), (s, None, None))
+    }
+
     /// The slot an activation with `{T}` keeps for its own cost.
     pub const fn reserved(&self) -> Option<u16> {
         self.reserved

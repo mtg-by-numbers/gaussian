@@ -48,8 +48,6 @@ pub struct OracleBook {
     book: RealBook,
     /// The def name of each row (card id = row + 1).
     names: BTreeMap<String, usize>,
-    /// Def names in row order (card id = index + 1), for `FaceCtx::name`.
-    def_names: Vec<String>,
     /// Printed P/T presence per `(def row, face index)`, for `FaceCtx::has_pt`.
     face_has_pt: Vec<Vec<bool>>,
     /// Subtype id of `"Vehicle"` in this book, for `FaceCtx::is_vehicle`.
@@ -266,13 +264,6 @@ impl Prog {
                 .get(name)
                 .and_then(|&row| u16::try_from(row + 1).ok())
                 .or_else(|| b.token_by_size(name)),
-        }
-    }
-
-    pub(crate) fn is_ascend_card(&self, card: u16) -> bool {
-        match self {
-            Prog::Scen(p) => p.is_ascend_card(card),
-            Prog::Real(_) => false,
         }
     }
 
@@ -514,9 +505,9 @@ pub(super) fn build(
             }
         }
         facts::append_meld_results(&opened.index, &mut cards);
+        use gx_front::ir::ability::{Ability, Repl};
+        use gx_front::ir::shield::DamageHow;
         if mutation == Mutation::PreventionIgnored {
-            use gx_front::ir::ability::{Ability, Repl};
-            use gx_front::ir::shield::DamageHow;
             // A card that also changes damage keeps those rows: only its prevention goes.
             for l in &mut cards {
                 l.card.abilities.retain(|a| {
@@ -525,8 +516,6 @@ pub(super) fn build(
             }
         }
         if mutation == Mutation::InsteadIgnored {
-            use gx_front::ir::ability::{Ability, Repl};
-            use gx_front::ir::shield::DamageHow;
             for l in &mut cards {
                 l.card.abilities.retain(|a| {
                     !matches!(
@@ -542,6 +531,7 @@ pub(super) fn build(
                                 | Repl::ToGraveyardInstead { .. }
                                 | Repl::DiesInstead { .. }
                                 | Repl::SelfToLibraryShuffled { .. }
+                                | Repl::SelfDiscardedInstead { .. }
                                 | Repl::TokensTimes(_)
                                 | Repl::TokensChange { .. }
                                 | Repl::TokensOf { .. }
@@ -562,7 +552,6 @@ pub(super) fn build(
             .enumerate()
             .map(|(i, d)| (d.item.name.clone(), i))
             .collect();
-        let def_names = facts::def_names(defs.iter().map(|d| d.item.name.as_str()), &cards);
         let face_has_pt: Vec<Vec<bool>> = cards
             .iter()
             .map(|l| {
@@ -582,7 +571,6 @@ pub(super) fn build(
             printed,
             book,
             names,
-            def_names,
             face_has_pt,
             vehicle_subtype,
             mutation,

@@ -21,7 +21,7 @@ use gx_core::control::{Ctx, Decision, Env, Outcome, StoreRng, apply, commander, 
 use gx_encode::facts::{CardFacts, card_key};
 use gx_encode::view::{Board, FullView};
 use gx_policy::Ctx as PolCtx;
-use gx_policy::seed::decision_seed;
+use gx_policy::seed::{NUMBERED, decision_seed, game_seed};
 use gx_prog::format::{FORMATS, FormatId};
 use gx_state::journal::{FullLog, Journal, NoJournal};
 use gx_state::rng::Xoshiro256;
@@ -89,19 +89,6 @@ pub(super) fn facts_of<S: AsRef<str>>(book: &RealBook, ids: &[S]) -> Result<Card
     let keys: Vec<i32> = ids.iter().map(|id| card_key(id.as_ref())).collect();
     let f = CardFacts::build(book, cards).with_keys(&keys)?;
     Ok(f)
-}
-
-/// The Oracle ids of the program `link::link` makes of `lists`, by card id
-/// (index = id - 1): the distinct cards its lines name, in Oracle-id order.
-pub(super) fn oracle_ids<'a>(pool: &'a Pool, lists: &'a [List]) -> Vec<&'a str> {
-    let mut ids: Vec<&str> = lists
-        .iter()
-        .flat_map(|l| l.main.iter().map(|(c, _)| c).chain(&l.commanders))
-        .filter_map(|line| pool.resolve(line))
-        .collect();
-    ids.sort_unstable();
-    ids.dedup();
-    ids
 }
 
 /// What a played game left behind, in the form the scoring reads it.
@@ -343,7 +330,7 @@ pub(crate) fn link_in(
         [0; N]
     };
     Ok(Tables {
-        facts: facts_of(&linked.book, &oracle_ids(pool, &deck_lists))?,
+        facts: facts_of(&linked.book, &linked.oracle_ids)?,
         book: linked.book,
         decks,
         commanders,
@@ -480,17 +467,27 @@ pub struct Live {
     pub over: bool,
     /// The game's seat count ([`Tables::seats`]).
     pub seats: usize,
+    /// The game seed: [`seed_of`] the game's number, never the number.
+    pub seed: u64,
+}
+
+/// The game seed of game number `game`: `game_seed(NUMBERED, game)`, the one
+/// mapping every tool here uses, so `pair`, `inspect`, `leaf_screen` and the
+/// replays play the same game for the same number (`docs/seeding.md`).
+pub const fn seed_of(game: u64) -> u64 {
+    game_seed(NUMBERED, game)
 }
 
 impl Live {
-    /// `seed`'s game over `t`'s decks, stepped to its first decision.
-    pub fn begin(t: &Tables, seed: u64) -> Result<Live, String> {
-        Self::begin_rotated(t, seed, 0)
+    /// Game number `game` over `t`'s decks, stepped to its first decision.
+    pub fn begin(t: &Tables, game: u64) -> Result<Live, String> {
+        Self::begin_rotated(t, game, 0)
     }
 
-    /// `seed`'s game over `t`'s decks rotated by `deck_shift` (deck `d` sits at
-    /// seat `(d + deck_shift) % N`), stepped to its first decision.
-    pub fn begin_rotated(t: &Tables, seed: u64, deck_shift: usize) -> Result<Live, String> {
+    /// Game number `game` over `t`'s decks rotated by `deck_shift` (deck `d`
+    /// sits at seat `(d + deck_shift) % N`), stepped to its first decision.
+    pub fn begin_rotated(t: &Tables, game: u64, deck_shift: usize) -> Result<Live, String> {
+        let seed = seed_of(game);
         let (mut g, mut d, mut x) = share::take_live_bufs();
         g.set_rng(&Xoshiro256::from_seed(seed));
         let dec = start(t, deck_shift, &mut g, &mut d, &mut x, &t.book)?;
@@ -504,6 +501,7 @@ impl Live {
             decisions: 0,
             over: false,
             seats: t.seats,
+            seed,
         })
     }
 
@@ -521,6 +519,7 @@ impl Live {
             decisions: self.decisions,
             over: self.over,
             seats: self.seats,
+            seed: self.seed,
         }
     }
 
@@ -544,7 +543,9 @@ impl Live {
         f(&v, &dec)
     }
 
-    /// Asks `arm` for the posed decision over `codes`; nothing is applied.
+    /// Asks `arm` for the posed decision over `codes`, with the decision seed
+    /// of game seed `seed` ([`Live::seed`] in play; a judge's playout passes
+    /// its own); nothing is applied.
     pub fn ask(&mut self, t: &Tables, seed: u64, arm: &mut dyn Arm, codes: &[u32]) -> u16 {
         let seat = usize::from(self.dec.answerer);
         let cx = PolCtx {
@@ -619,8 +620,9 @@ impl Live {
     }
 }
 
-/// Plays `seed`'s game to its end or to `cap` decisions, `arms` seated by
-/// seat index. Each arm is reset for its own seat first.
+/// Plays game number `seed` to its end or to `cap` decisions, `arms` seated
+/// by seat index. Each arm is reset for its own seat first, with the game
+/// seed [`seed_of`]`(seed)`.
 ///
 /// `Err` is a stall: an `apply` error or a `Halt`, with its reason.
 pub fn play(
@@ -662,7 +664,7 @@ pub fn play_rotated(
         return Err(format!("game needs {} arms, got {}", t.seats, arms.len()));
     }
     for (s, a) in arms.iter_mut().take(t.seats).enumerate() {
-        a.reset(seed, s as u8);
+        a.reset(seed_of(seed), s as u8);
     }
     let mut live = Live::begin_rotated(t, seed, deck_shift)?;
     lv::begin(seed, cap);
@@ -671,7 +673,6 @@ pub fn play_rotated(
     }
     let r = steps(
         t,
-        seed,
         arms,
         cap,
         &mut live,
@@ -699,7 +700,6 @@ pub fn play_rotated(
 /// [`play_on`]'s loop.
 fn steps(
     t: &Tables,
-    seed: u64,
     arms: &mut [Box<dyn Arm + '_>],
     cap: u64,
     live: &mut Live,
@@ -718,7 +718,7 @@ fn steps(
         }
         let seat = usize::from(live.dec.answerer);
         lv::posed(&probe, &live.dec, &live.g);
-        let i = live.ask(t, seed, &mut *arms[seat], &codes);
+        let i = live.ask(t, live.seed, &mut *arms[seat], &codes);
         arms.iter_mut()
             .take(t.seats)
             .for_each(|a| a.saw(&live.g, &live.dec, &codes, i));

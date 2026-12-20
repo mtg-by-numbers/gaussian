@@ -85,6 +85,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
     ),
     (
         "gx-blob/src/canon/rewrite.rs",
+        "0x7F7F",
+        "mirror of link::TAP_PAID (gx-blob cannot import gx-core), pinned by blob_link_tag",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
         "0x7E40",
         "mirror of link::ONCE_TAKEN (gx-blob cannot import gx-core), pinned by blob_link_tag",
     ),
@@ -129,6 +134,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "the once-each-turn key's value for the reserved 0x7FFF routine, not an id",
     ),
     (
+        "gx-compile/src/routine/validate.rs",
+        "0x7fff",
+        "mask of TAKE_TOP's packed card count (as gx-core exec/sets.rs reads it), not a link id",
+    ),
+    (
         "gx-core/src/exec/library/scry.rs",
         "0x7fff",
         "mask of a packed 15-bit count, not a link id",
@@ -165,6 +175,12 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "0x7F3C",
         "mirror of marks::routine::UNTIL_RETURN: gx-compile is below gx-core \
          (gx-scenario tests/until_return_id.rs holds them equal)",
+    ),
+    (
+        "gx-blob/src/canon/rewrite.rs",
+        "0x7E0D",
+        "mirror of marks::link::ENLISTED_BY: gx-blob is below gx-core \
+         (gx-scenario tests/blob_link_tag.rs holds them equal)",
     ),
     (
         "gx-view/src/chars/chosen.rs",
@@ -393,20 +409,12 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// share one pool with nothing separating them).
 #[test]
 fn no_engine_id_is_written_outside_the_registry() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    if !crates.join("gx-core/Cargo.toml").is_file() {
-        // The Bazel sandbox holds no source tree: tools/gate.sh runs this test
-        // through Cargo, as it does for gx-alloc's install check.
-        assert!(
-            std::env::var_os("TEST_SRCDIR").is_some(),
-            "no source tree at {} outside Bazel",
-            crates.display()
-        );
-        eprintln!(
-            "marks_registry: Bazel sandbox, no source tree; the gate runs this through Cargo"
-        );
-        return;
-    }
+    // Cargo reads the tree; Bazel gets every crate's `src_files` as data
+    // (crates/gx-core/BUILD.bazel), found under its runfiles, so the scan runs in both.
+    let crates = match (std::env::var_os("TEST_SRCDIR"), std::env::var_os("TEST_WORKSPACE")) {
+        (Some(dir), Some(ws)) => Path::new(&dir).join(ws).join("crates"),
+        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
+    };
     let mut files = Vec::new();
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(&crates)
         .expect("crates dir")

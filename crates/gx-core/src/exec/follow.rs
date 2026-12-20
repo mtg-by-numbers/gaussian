@@ -114,6 +114,7 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         self.create_floor = 0;
+        let no_abilities = core::mem::take(&mut self.arrival_no_abilities);
         if self.staged == 0 {
             return Ok(());
         }
@@ -135,7 +136,14 @@ impl Exec<'_> {
             payload,
         };
         let pcx = &mut self.work.derive;
-        match crate::act::act_shuffled::<J, L, G, _>(g, d, log, pcx, (p, shuf), obs) {
+        match crate::act::act_shuffled_with::<J, L, G, _>(
+            g,
+            d,
+            log,
+            pcx,
+            (p, shuf, no_abilities),
+            obs,
+        ) {
             Ok(crate::act::Acted::Done { result, .. }) => self.result = result,
             Ok(crate::act::Acted::Suspended { frame, .. }) => {
                 return Err(ExecError::Suspended { pc, frame });

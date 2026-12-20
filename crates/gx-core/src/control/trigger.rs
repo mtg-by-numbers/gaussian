@@ -43,6 +43,7 @@ use crate::legal::{Sink, class, class_of, code};
 
 pub(in crate::control) mod count;
 mod divide;
+mod run;
 pub(crate) mod targets;
 mod until;
 
@@ -220,6 +221,27 @@ fn drop_row<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// Drops every pending row unplaced. Only the wrong branches of
+/// `turn_end`'s engine points `end-turn-keeps-cleanup-quiet` and
+/// `end-combat-drops-new-triggers` call it (CR 725.1f, 725.2f).
+#[cold]
+pub(super) fn drop_all<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let n = cx.g.regions().pending.len();
+    for _ in 0..n {
+        let next = {
+            let r = cx.g.regions();
+            used(r.pending_free, r.pending.len()).next()
+        };
+        let Some(row) = next else {
+            break;
+        };
+        drop_row(cx, row)?;
+    }
+    Ok(())
+}
+
 /// CR 117.5's trigger step (08 "Placement"): pends the state triggers whose
 /// state holds, then pushes a `TriggerOrder` frame when a row is pending.
 /// `None` when nothing is pending.
@@ -232,6 +254,13 @@ pub fn hook<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .map_err(crate::trigger::step_error)?;
     }
     if !any_pending(cx) {
+        return Ok(None);
+    }
+    // Engine point (CR 603.3): wrong, a waiting trigger goes on the stack only
+    // as a step begins, not each time a player would receive priority.
+    if gx_state::mutant::on("triggers-wait-for-next-step")
+        && cx.top().is_some_and(|t| t.kind == FrameKind::Priority)
+    {
         return Ok(None);
     }
     // Engine point (CR 509.2a): the triggers of a declaration of blockers are
@@ -379,6 +408,13 @@ fn put_rows<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(())
 }
 
+/// Engine point (CR 800.4d): wrong, a departed seat's pending triggers are
+/// kept: its departure leaves them, and the ordering stage puts them on the
+/// stack instead of dropping them.
+pub(super) fn departed_kept() -> bool {
+    gx_state::mutant::on("departed-triggers-kept")
+}
+
 /// A decision of this frame was withdrawn because its answerer left the
 /// game (13 "Leave"): at a target stage the ability ceased with its
 /// controller (CR 800.4a), so the frame goes back to ordering; the
@@ -415,7 +451,11 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.set(f.at as usize + BOUND_AT, 4, word | BOUND_HELD)?;
     }
     if let Some(row) = c.departed {
-        drop_row(cx, row)?;
+        if departed_kept() {
+            put_row(cx, f, row)?;
+        } else {
+            drop_row(cx, row)?;
+        }
         return Ok(Flow::Continue);
     }
     // CR 610.3, 610.3d: "until" returns are done, together, before any

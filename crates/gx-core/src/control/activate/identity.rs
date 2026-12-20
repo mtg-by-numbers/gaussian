@@ -15,16 +15,23 @@
 use gx_state::event::EmitStore;
 use gx_state::event::emit::commander;
 
+/// `seat`'s commander colour identity mask (or `u8::MAX` under the mutant).
+#[inline]
+pub(crate) fn seat_identity<G: EmitStore>(g: &mut G, seat: u8) -> u8 {
+    // Engine point (CR 903.4f): the identity limit of a mana ability is not read.
+    if gx_state::mutant::on("mana-identity-limit-ignored") {
+        return u8::MAX;
+    }
+    g.regions()
+        .seats
+        .get(usize::from(seat))
+        .map_or(0, commander::identity)
+}
+
 /// Whether an ability that needs identity bit `bit` (0: none) may be used
 /// by `seat`: its commanders' colour identity has the bit (CR 903.4, 903.4f).
 pub(crate) fn identity_ok<G: EmitStore>(g: &mut G, seat: u8, bit: u8) -> bool {
-    bit == 0
-        // Engine point (CR 903.4f): the identity limit of a mana ability is not read.
-        || gx_state::mutant::on("mana-identity-limit-ignored")
-        || g.regions()
-            .seats
-            .get(usize::from(seat))
-            .is_some_and(|s| commander::identity(s) & bit != 0)
+    bit == 0 || seat_identity(g, seat) & bit != 0
 }
 
 /// The controller of an activated ability `seat` puts on the stack from

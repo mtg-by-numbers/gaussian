@@ -35,7 +35,6 @@ priority p1
 p1 cast @first x 2
 p1 choose target @d
 p1 choose target @e
-p1 choose done
 p1 choose @a
 p1 choose @b
 p1 pass

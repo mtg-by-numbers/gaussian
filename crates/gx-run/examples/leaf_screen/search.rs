@@ -94,7 +94,7 @@ impl<'p> Searcher<'p> {
     }
 
     /// The arm's choice at `live`'s posed decision over `codes`, for game
-    /// `seed`, `prev` the decision answered just before it.
+    /// seed `seed` ([`Live::seed`]), `prev` the decision answered just before it.
     pub fn choose(
         &mut self,
         t: &Tables,

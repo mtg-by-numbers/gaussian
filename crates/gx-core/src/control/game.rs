@@ -10,6 +10,7 @@
 //! | [`pc::DEAL`] | deal | starting seat by a `Chance` from the env's chance source (CR 103.1), every library shuffled through it (103.3), seven cards drawn (103.5) |
 //! | [`pc::MULLIGAN`] | mulligans | one keep-or-mulligan decision per seat in turn order from the starting seat, round after round; a keep after `k` mulligans bottoms `k` cards through a `Choose` (London mulligan, 103.5), one fewer when the format row makes the first mulligan free (103.5c) |
 //! | [`pc::BOTTOM`] | bottoms | once every live seat has kept, each seat that mulliganed bottoms its cards through a `Choose`, in APNAP order from the starting seat (101.4, 103.5) |
+//! | [`pc::ORDER`] | bottom order | a seat that bottomed two or more cards orders them, one pick per position, the last implied (103.5; [`order`]) |
 //! | [`pc::FIRST`] | start choice | entered from the deal by [`start_choosing`]: the random result's winner chooses the starting seat through a `Choose` (103.1); the rest of the deal follows the answer |
 //! | [`pc::PLAYING`] | turns | whenever `Game` is the top frame, pushes the next `Turn` frame (103.8, 500.7) |
 //!
@@ -62,6 +63,10 @@ pub mod pc {
     /// [`MULLIGAN`]. A stage of its own, so a hand move that waits in a
     /// `Replace` frame resumes here (W4-2).
     pub const REDRAW: u16 = 0x100;
+    /// `ORDER | seat | left << 3`: the seat orders the cards it bottomed,
+    /// `left` of them not yet placed (CR 103.5; [`super::order`]), then back
+    /// to [`BOTTOM`].
+    pub const ORDER: u16 = 0x400;
 }
 
 /// Opening hand size (CR 103.5).
@@ -100,7 +105,9 @@ pub struct Setup<'a> {
 
 pub use super::cast::autopay::Options;
 
+mod order;
 mod setup;
+pub(crate) use order::ordered;
 use setup::{game_setup, live_from, nth_of, seating, shuffle, stage_hand};
 pub use setup::{start, start_choosing, start_with};
 
@@ -137,6 +144,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             Ok(Flow::Continue)
         }
         p if p & !0xff == pc::REDRAW => redraw(cx, f, (p & 0xff) as usize),
+        p if p & !0x3f == pc::ORDER => order::run(cx, f, (p & 7) as u8, (p >> 3 & 7) as u8),
         _ => Err(StepError::BadFrame(f.at)),
     }
 }
@@ -160,7 +168,7 @@ fn deal<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         cx.set_pc(f.at, pc::FIRST)?;
         return Ok(Flow::Continue);
     }
-    deal_rest(cx, f, b, start as u8)?;
+    deal_rest(cx, f, b, starting_seat(start, n))?;
     Ok(Flow::Continue)
 }
 
@@ -187,7 +195,10 @@ fn deal_rest<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx.emit_with(&game_setup(b, n, start, format, 0, autopay), &[])?;
     cx.set(at + START, 1, start as u64)?;
     for s in 0..n {
-        if live & (1 << s) != 0 {
+        // Engine point (CR 103.3): wrong, the starting seat skips its shuffle.
+        if live & (1 << s) != 0
+            && !(gx_state::mutant::on("starting-seat-unshuffled") && s == usize::from(start))
+        {
             shuffle(cx, b, s)?;
         }
     }
@@ -301,8 +312,9 @@ fn finish_mulligans<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 
 /// [`pc::BOTTOM`]: the next seat, in APNAP order from the starting seat
 /// (CR 101.4), that still owes cards puts them on the bottom of its library
-/// through a `Choose` (CR 103.5); a seat that has left owes nothing
-/// (CR 800.4a). When none is left the mulligan stage ends.
+/// through a `Choose` (CR 103.5), then orders them when there are two or
+/// more ([`pc::ORDER`]); a seat that has left owes nothing (CR 800.4a).
+/// When none is left the mulligan stage ends.
 fn bottoms<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -330,6 +342,10 @@ fn bottoms<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             dest: f.at,
             reg: 0,
         };
+        if owed >= 2 {
+            // The Choose's rows land first; the order follows (CR 103.5).
+            cx.set_pc(f.at, pc::ORDER | s as u16 | u16::from(owed.min(7)) << 3)?;
+        }
         super::choose::push(cx, &spec)?;
         return Ok(Flow::Continue);
     }
@@ -375,7 +391,7 @@ fn push_next_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             // was skipped and the turn number never moved (CR 500.11, 614.10):
             // `reserve` bit 0 marks it pushed.
             let first = turn_no == 0 && cx.read(at + TAKEN, 1) as u8 & 1 == 0;
-            let from = if first { last } else { last + 1 };
+            let from = if first { first_from(last) } else { last + 1 };
             let s = live_from(from % n.max(1), live, n).unwrap_or(last);
             if first {
                 cx.set(at + TAKEN, 1, 1)?;
@@ -402,6 +418,26 @@ fn push_next_turn<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     Ok(())
 }
 
+/// The starting seat the random result `start` names among `n` (CR 103.1).
+fn starting_seat(start: u32, n: usize) -> u8 {
+    // Engine point (CR 103.1): wrong, the seat after the result's seat starts.
+    if gx_state::mutant::on("starting-seat-is-next-seat") {
+        return ((start as usize + 1) % n.max(1)) as u8;
+    }
+    start as u8
+}
+
+/// The seat the first turn is looked for from: the starting seat `last`
+/// (CR 103.8).
+fn first_from(last: usize) -> usize {
+    // Engine point (CR 103.8): wrong, the first turn goes to seat one.
+    if gx_state::mutant::on("first-turn-to-seat-one") {
+        0
+    } else {
+        last
+    }
+}
+
 /// Mulligans the seat took before keeping that it bottoms: the round, one
 /// fewer when the format row makes the first mulligan free (CR 103.5c).
 fn to_bottom<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -416,7 +452,9 @@ fn to_bottom<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .get(HEADER_FORMAT)
             .copied()
             .unwrap_or(0);
-    let free = gx_prog::format::format(format).is_some_and(|f| f.first_mulligan_free(n));
+    let free = gx_prog::format::format(format).is_some_and(|f| f.first_mulligan_free(n))
+        // Engine point (CR 800.6, 903.12g): the first mulligan counts.
+        && !gx_state::mutant::on("first-mulligan-counted");
     round.saturating_sub(u8::from(free))
 }
 

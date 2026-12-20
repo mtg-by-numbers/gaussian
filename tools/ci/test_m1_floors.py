@@ -1,83 +1,90 @@
-"""tools/ci/m1_floors.py: a lowered deck count or a raised blocked count fails; the pins path only raises."""
+"""tools/ci/m1_floors.py: the pins re-pin writes each list's counts and the union of its id lines."""
+import io
 import os
 import sys
 import tempfile
 import unittest
 from unittest import mock
-import io
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import m1_floors as m  # noqa: E402
 
-FLOORS = {"001": (96, 4), "plus-001": (90, 10)}
 OUT = "\n".join([
-    "m1_progress: 001 cards=100 compiled=96 blocked=4",
-    "m1_progress: plus-001 cards=100 compiled=91 blocked=9",
-    "m1_progress: link refused: 5 cards blocked",
+    "m1_progress: 001 cards=100 compiled=96 blocked=1",
+    "m1_ids: 001 compiled a b",
+    "m1_ids: 001 blocked x",
+    "m1_progress: plus-093 cards=100 compiled=100 blocked=0",
+    "m1_ids: plus-093 compiled a c",
+    "m1_ids: plus-093 blocked ",
+    "m1_progress: link ok cards=259",
 ])
+FILE = (
+    "001\t96\t1\nplus-093\t100\t0\n"
+    "compiled-id\t001\ta\ncompiled-id\t001\tb\ncompiled-id\tplus-093\ta\ncompiled-id\tplus-093\tc\n"
+    "blocked-id\t001\tx\n"
+)
 
 
-class Check(unittest.TestCase):
-    def test_equal_or_better_passes(self):
-        bad, _ = m.violations(FLOORS, m.parse_counts(OUT))
-        self.assertEqual(bad, [])
+class Parse(unittest.TestCase):
+    def test_a_run_reads_counts_and_ids(self):
+        counts, ids = m.parse_run(OUT)
+        self.assertEqual(counts, {"001": (96, 1), "plus-093": (100, 0)})
+        self.assertEqual(ids[("compiled", "001")], {"a", "b"})
+        self.assertEqual(ids[("blocked", "plus-093")], set())
 
-    def test_a_lowered_compiled_count_fails(self):
-        bad, _ = m.violations(FLOORS, {"001": (95, 4), "plus-001": (91, 9)})
-        self.assertEqual(len(bad), 1)
-        self.assertIn("001 compiles 95, below its floor 96", bad[0])
+    def test_roundtrip(self):
+        self.assertEqual(m.render(*m.parse_floors(FILE)), FILE)
 
-    def test_a_raised_blocked_count_fails(self):
-        bad, _ = m.violations(FLOORS, {"001": (96, 5), "plus-001": (91, 9)})
-        self.assertIn("blocks 5 cards, above its ceiling 4", bad[0])
+    def test_the_first_repin_from_counts_only(self):
+        self.assertEqual(m.render(*m.repin(m.parse_floors("001\t100\t0\n"), m.parse_run(OUT))), FILE)
 
-    def test_no_floor_is_report_only(self):
-        bad, notes = m.violations({}, m.parse_counts(OUT))
-        self.assertEqual(bad, [])
-        self.assertEqual(len(notes), 2)
-
-    def test_unmeasured_is_report_only_unless_required(self):
-        self.assertEqual(m.violations(FLOORS, {})[0], [])
-        self.assertEqual(len(m.violations(FLOORS, {}, require=True)[0]), 2)
+    def test_malformed_lines_name_themselves(self):
+        for text in ("001\tx\t4\n", "001\t1\n", "compiled-id\t001\t\n", "other-id\t001\ta\n"):
+            with self.assertRaises(ValueError, msg=text):
+                m.parse_floors(text)
 
 
 class Repin(unittest.TestCase):
-    def test_raises_and_adds(self):
-        new = m.repin(FLOORS, {"001": (98, 2), "plus-001": (90, 10), "plus-002": (80, 20)})
-        self.assertEqual(new, {"001": (98, 2), "plus-001": (90, 10), "plus-002": (80, 20)})
+    def test_ids_are_a_union_and_counts_restate_the_run(self):
+        later = "\n".join([
+            "m1_progress: 001 cards=100 compiled=97 blocked=0",
+            "m1_ids: 001 compiled a b x",
+            "m1_ids: 001 blocked ",
+        ])
+        counts, ids = m.repin(m.parse_floors(FILE), m.parse_run(later))
+        self.assertEqual(counts["001"], (97, 0))
+        self.assertEqual(counts["plus-093"], (100, 0), "an unmeasured list keeps its line")
+        self.assertEqual(ids[("compiled", "001")], {"a", "b", "x"})
+        self.assertEqual(ids[("blocked", "001")], {"x"}, "a fixed card stays listed")
 
-    def test_refuses_below_a_floor(self):
-        with self.assertRaises(ValueError):
-            m.repin(FLOORS, {"001": (95, 4)})
-
-    def test_roundtrip(self):
-        self.assertEqual(m.parse_floors(m.render(FLOORS)), FLOORS)
-
-    def test_malformed_floor_names_its_line(self):
-        with self.assertRaises(ValueError):
-            m.parse_floors("001\tx\t4\n")
+    def test_crossed_changes_leave_no_room(self):
+        # The case a count floor loses: A fixes x and the bot re-pins; B, checked before, broke b.
+        # The ids only grow, so every card B's base named is still named after A's re-pin.
+        base = m.parse_floors(FILE)
+        after_a = m.repin(base, m.parse_run("m1_progress: 001 cards=100 compiled=97 blocked=0\nm1_ids: 001 compiled a b x"))
+        for key, s in base[1].items():
+            self.assertLessEqual(s, after_a[1][key])
+        self.assertIn("b", after_a[1][("compiled", "001")])
 
 
 class Cli(unittest.TestCase):
-    def run_cli(self, mode, floors_text, out, *extra):
+    def run_cli(self, floors_text, out):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "m1.floors")
             if floors_text is not None:
                 open(p, "w").write(floors_text)
             with mock.patch("sys.stdin", io.StringIO(out)), mock.patch("sys.stdout", io.StringIO()):
-                rc = m.main([mode, "--floors", p, *extra])
+                rc = m.main(["repin", "--floors", p])
             return rc, (open(p).read() if os.path.exists(p) else None)
 
-    def test_missing_file_checks_clean(self):
-        self.assertEqual(self.run_cli("check", None, OUT)[0], 0)
-
-    def test_lowered_count_exits_1(self):
-        rc, _ = self.run_cli("check", m.render(FLOORS), "m1_progress: 001 cards=100 compiled=90 blocked=10")
-        self.assertEqual(rc, 1)
-
     def test_repin_seeds_a_missing_file(self):
-        rc, text = self.run_cli("repin", None, OUT)
-        self.assertEqual((rc, text), (0, "001\t96\t4\nplus-001\t91\t9\n"))
+        self.assertEqual(self.run_cli(None, OUT), (0, FILE))
+
+    def test_a_run_that_measured_nothing_writes_nothing(self):
+        self.assertEqual(self.run_cli("001\t100\t0\n", "m1_progress: SKIP: absent\n"), (0, "001\t100\t0\n"))
+
+    def test_a_malformed_file_exits_1(self):
+        self.assertEqual(self.run_cli("001\tx\t0\n", OUT), (1, "001\tx\t0\n"))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,40 @@
+# The monthly size check of owner decision 2026-12-19 (D-SIZE-1219): the defect rate of the last 30
+# days' merged pull requests by production lines (tools/static/defects.py). Report only: it prints and
+# never fails, and it is not a required check. A `BACK-TO-750` verdict (pull requests over 750
+# production lines bad at twice the base rate or more) goes to the owner: the limit goes back to 750.
+name: defects
+
+on:
+  schedule:
+    - cron: "41 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: defects
+  cancel-in-progress: false
+
+jobs:
+  defects:
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # The gate's pinned Python (tools/toolchain.toml).
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      # The pull requests' titles and bodies come through `gh pr list`: a squash message often cuts the body.
+      - name: defects
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          BASE=HEAD REPORT_NO_TOOLS=1 timeout --signal=TERM --kill-after=20 540 tools/static/report.sh defects || echo "report: defects stopped or failed (report-only)"

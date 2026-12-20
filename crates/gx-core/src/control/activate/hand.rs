@@ -29,6 +29,12 @@
 //! to the hand's slots (a graveyard is its owner's, CR 404.1), so the codes
 //! stay in slot order, and the ability's own timing holds (CR 602.5d).
 //!
+//! A card in a graveyard has the activated abilities a static grants it too
+//! (CR 113.6, 613.1f, 602.2): past its printed ones (`act_sets::ability_at`,
+//! index `own + j`), the walk lists each granted one whose row `zone` is a
+//! graveyard's ([`walk_granted`]). Such a row is marked [`GRANTED`], so the
+//! card whose static grants it gets no graveyard ability of its own from it.
+//!
 //! Cost: a program with none pays one bool. With some, one walk over the
 //! seat's hand segment per priority listing (seven cards typically), one
 //! mask read per card, and `ready_in` only for a card whose mask is set.
@@ -38,9 +44,13 @@
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
-use gx_view::derive::ViewId;
+use gx_view::derive::{Buffer, ViewId};
 
 use super::{Afford, operand, try_ready_in};
+
+/// `Ability.zone` bit of a granted row (`gx_compile::cycling::GRANTED`, CR
+/// 613.1f): the row's zone holds for the object it was granted to.
+const GRANTED: u8 = 1 << 4;
 
 /// `Ability.zone` bit for reinforce (`gx_compile::cycling::REINFORCE`,
 /// CR 702.77b): the ability exists in every zone, not a cycling discard.
@@ -80,7 +90,7 @@ pub(super) fn zone_of(zone: u8, bf: u8) -> u8 {
 /// Whether an ability whose row zone is `ab_zone` works from a card in
 /// `zone` (CR 113.6b: an ability that says where it works works only there).
 pub(super) fn zone_ok(ab_zone: u8, zone: u8, bf: u8) -> bool {
-    let want = ab_zone & !(CYCLING | REINFORCE);
+    let want = ab_zone & !(CYCLING | REINFORCE | GRANTED);
     if want & !COMMAND == HAND && gx_state::mutant::on("hand-ability-battlefield-only") {
         return zone_of(zone, bf) == 0;
     }
@@ -96,6 +106,13 @@ pub(super) fn zone_ok(ab_zone: u8, zone: u8, bf: u8) -> bool {
     want & !COMMAND == at
         || (want == GRAVEYARD && gx_state::mutant::on("graveyard-ability-anywhere"))
 }
+/// Whether the program has abilities a hand or a graveyard works, printed or
+/// granted: `Program::has_hand_abilities` ("some face has a hand or graveyard
+/// ability"), so every listing gate is one program read, as before granted rows.
+pub(crate) fn any(prog: &dyn gx_view::derive::Program) -> bool {
+    prog.has_hand_abilities()
+}
+
 use crate::control::cast::SlotWalk;
 use crate::control::{Ctx, GameStore, StepError};
 use crate::legal::{Held, Sink, class, code};
@@ -154,7 +171,7 @@ pub(super) fn try_list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     seat: u8,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
-    if cx.env.derive.prog.has_hand_abilities() {
+    if any(cx.env.derive.prog) {
         walk_hand(cx, seat, sink)?;
     }
     Ok(())
@@ -198,26 +215,80 @@ fn walk_hand<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         !zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
     };
     let mut af = Afford::new();
+    let yard = prog.has_graveyard_abilities();
     while let Some(slot) = walk.pop() {
-        let Some((card, face, mut want)) = printed(cx, seat, slot) else {
-            continue;
-        };
-        while want != 0 {
-            let i = want.trailing_zeros() as u8;
-            want &= want - 1;
-            let Some(ab) = prog.ability(card, face, i) else {
-                break;
-            };
-            if ab.zone != 0
-                && !(ab.zone & CYCLING != 0 && stack_busy && cycling_empty_stack_point())
-                && try_ready_in(cx, seat, slot, &ab, false, &mut af, 0)?
-                && !sink.push(code(class::ACTIVATE, operand(slot, i)))
-            {
-                return Ok(());
+        if let Some((card, face, mut want)) = printed(cx, seat, slot) {
+            while want != 0 {
+                let i = want.trailing_zeros() as u8;
+                want &= want - 1;
+                let Some(ab) = prog.ability(card, face, i) else {
+                    break;
+                };
+                if ab.zone != 0
+                    && !(ab.zone & CYCLING != 0 && stack_busy && cycling_empty_stack_point())
+                    && try_ready_in(cx, seat, slot, &ab, false, &mut af, 0)?
+                    && !sink.push(code(class::ACTIVATE, operand(slot, i)))
+                {
+                    return Ok(());
+                }
             }
+        }
+        if yard && !walk_granted(cx, seat, slot, sink, &mut af)? {
+            return Ok(());
         }
     }
     Ok(())
+}
+
+/// The face and printed ability count of the card in `slot` when it is in
+/// `seat`'s graveyard and a static grants it an ability (CR 113.6, 613.1f).
+/// `chars` is pulled.
+fn granted_in_yard<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+) -> Option<(Option<(u16, u8)>, u8)> {
+    let prog = cx.env.derive.prog;
+    let s = cx.g.regions().slots.get(usize::from(slot)).copied()?;
+    // The zone first: a hand card costs one compare.
+    if s.zone != zone::graveyard(usize::from(seat))
+        || gx_view::chars::grants_at(cx.d.view().chars, usize::from(slot)).1 == 0
+    {
+        return None;
+    }
+    let face = super::plain::face_of(cx.g, &*cx.d, prog, slot);
+    let own = face.map_or(0, |(card, f)| gx_view::act_sets::own_count(prog, card, f));
+    Some((face, own))
+}
+
+/// Appends the abilities granted to the card in `slot`, in `seat`'s
+/// graveyard, that work from there and are ready now (CR 113.6, 602.2,
+/// 613.1f), as `class::ACTIVATE` codes in index order; `Ok(false)` when
+/// `sink` is full.
+fn walk_granted<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    sink: &mut Sink,
+    af: &mut Afford,
+) -> Result<bool, StepError> {
+    let Some((face, own)) = granted_in_yard(cx, seat, slot) else {
+        return Ok(true);
+    };
+    let prog = cx.env.derive.prog;
+    for i in own..gx_view::act_sets::MAX_SLOT_ABILITIES {
+        let Some(ab) = gx_view::act_sets::ability_at(prog, &cx.d.view(), face, slot.into(), i)
+        else {
+            break;
+        };
+        if ab.zone != 0
+            && try_ready_in(cx, seat, slot, &ab, false, af, i.saturating_add(1))?
+            && !sink.push(code(class::ACTIVATE, operand(slot, i)))
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Whether `seat` may activate an ability of the card in `slot`, which is
@@ -230,11 +301,13 @@ pub(super) fn try_may_activate<J: Journal, L: FullLog + ?Sized, G: GameStore, C:
     seat: u8,
     slot: u16,
 ) -> Result<bool, StepError> {
-    if !cx.env.derive.prog.has_hand_abilities() {
+    if !any(cx.env.derive.prog) {
         return Ok(false);
     }
     cx.pull(ViewId::Chars)?;
-    Ok(printed(cx, seat, slot).is_some())
+    Ok(printed(cx, seat, slot).is_some()
+        || (cx.env.derive.prog.has_graveyard_abilities()
+            && granted_in_yard(cx, seat, slot).is_some()))
 }
 
 /// CR 702.49b: the card whose hand ability is announced (it stays in the hand

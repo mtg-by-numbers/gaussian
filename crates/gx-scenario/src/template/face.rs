@@ -7,6 +7,7 @@
 
 use gx_bench::real::RealBook;
 use gx_front::json::Value;
+use gx_front::lower::Lowered;
 use gx_front::lower::index::Index;
 use gx_front::ogram::{self, FaceRec, Release};
 
@@ -30,7 +31,7 @@ pub enum Sym {
 pub struct Ab {
     /// `Keyword`, `Casting`, `Spell`, `Triggered`, ... (the release's ability kinds).
     pub kind: String,
-    /// The ability's `args`, kept only for `Keyword`, `Casting` and `Spell` (else `Null`).
+    /// The ability's `args`, kept for the kinds a template reads (else `Null`).
     pub value: Value,
 }
 
@@ -151,7 +152,8 @@ fn ability(a: &Value) -> Option<Ab> {
                 value: kw.clone(),
             })
         }
-        "Keyword" | "Casting" | "Spell" | "Activated" | "Triggered" | "Mechanic" => Some(Ab {
+        "Keyword" | "Casting" | "Spell" | "Activated" | "Triggered" | "Mechanic"
+        | "Replacement" | "Static" => Some(Ab {
             kind: kind.into(),
             value: args.clone(),
         }),
@@ -247,10 +249,23 @@ impl Corpus {
 
     /// Whether the card lowers and compiles alone: the only question the compiler answers.
     pub fn supported(&self, oracle_id: &str) -> bool {
-        match self.index.lower_one(oracle_id) {
-            Ok(Some(l)) => RealBook::of(&[&l]).is_ok(),
-            _ => false,
-        }
+        self.compiled(oracle_id).is_some()
+    }
+
+    /// The card lowered alone, for a matcher that picks by IR (`real`); `None` when it does not lower.
+    pub fn lowered(&self, oracle_id: &str) -> Option<Lowered> {
+        self.index.lower_one(oracle_id).ok().flatten()
+    }
+
+    /// The card lowered alone when it also compiles alone (`supported`), else `None`.
+    pub fn compiled(&self, oracle_id: &str) -> Option<Lowered> {
+        let l = self.lowered(oracle_id)?;
+        RealBook::of(&[&l]).is_ok().then_some(l)
+    }
+
+    /// Every Oracle id the lowering index holds, any layout, in the index's order.
+    pub fn ids(&self) -> impl Iterator<Item = &str> + '_ {
+        self.index.ids()
     }
 
     /// The first face in Oracle-id order that `want` accepts and that is supported.

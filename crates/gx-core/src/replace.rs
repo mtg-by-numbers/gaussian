@@ -30,7 +30,7 @@ pub(crate) mod lifelink;
 mod numbering;
 mod phase1;
 mod program_filter;
-mod protection;
+pub(crate) mod protection;
 mod qual;
 mod regen;
 mod rider;
@@ -68,6 +68,10 @@ const _: () = assert!(
 /// row's applied set without running its routine.
 pub const DECLINE: u16 = 0x8000;
 
+/// Virtual entry index for an entering permanent's own entry replacement
+/// (`Program::entry`, CR 614.1c, 614.12, 616.1e). Above `0..MAX_E` and below [`DECLINE`].
+pub const OWN_ENTRY: u16 = repl_index::MAX_E as u16;
+
 /// A decider's answer for a row: the entry index (with optional [`DECLINE`]
 /// bit) and, for a contested finite shield, the amount to prevent (`0` = as
 /// much as the shield can, for every non-split candidate; CR 615.7).
@@ -91,6 +95,10 @@ pub mod result {
     pub const PREVENTED: u8 = 8;
     /// Internal flag: staged batch contains a `PatchAdd` row (cleared on `Phase1::Done`).
     pub(crate) const HAS_PATCH: u8 = 0x80;
+    /// Internal flag: own entering modifiers deferred to phase 1 (cleared on `Phase1::Done`).
+    pub(crate) const OWN_DEFERRED: u8 = 0x40;
+    /// Internal flag: `cursor` applied its deferred own entry (cleared on advance / `Phase1::Done`).
+    pub(crate) const OWN_APPLIED: u8 = 0x20;
 }
 
 /// A self-replacement of the proposing effect (CR 614.15): `routine` runs on
@@ -268,6 +276,14 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
     if kind == K::SetFace && ev.cause == gx_state::event::emit::face_change::MELD {
         return EMPTY;
     }
+    // Engine point (CR 614.11): a draw that finds no card meets no replacement.
+    if gx_state::mutant::on("cardless-draw-unreplaced") && kind == K::Draw && ev.a == 0 {
+        return EMPTY;
+    }
+    // Engine point (CR 120.4b): wrong, damage meets no replacement or prevention.
+    if gx_state::mutant::on("damage-skips-replacement") && kind == K::DamageDealt {
+        return EMPTY;
+    }
     let q = if matches!(kind, K::ZoneMove) {
         let q = zone_class_of(g, ev);
         if idx.zq() & (1 << q as u16) == 0 {
@@ -296,13 +312,8 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
         repl_index::remove(&mut m, i);
         let e = idx.entry(i);
         let shield_ok = shield_serves(g, &e, staged, ev);
-        // Engine point (CR 400.6): a move meets only the replacement effects
-        // of the moving object, not those that come from elsewhere.
-        let own_only = kind == K::ZoneMove
-            && gx_state::mutant::on("zone-move-own-replacements-only")
-            && !matches!(affected(ev), Affected::Obj(v) if v == e.source);
         if shield_ok
-            && !own_only
+            && !point_drops(kind, ev, &e)
             && qual_ok(g, &e, ev)
             && zone_redirect::affected_ok(g, prog, ch, &e, (ev, staged))
                 .unwrap_or_else(|| affected_ok_hot(g, prog, ch, &e, (ev, staged)))
@@ -315,6 +326,23 @@ pub fn probe<G: EmitStore + Source + ?Sized>(
         }
     }
     out
+}
+
+/// Whether an engine point drops candidate `e` for `ev` (never in release).
+#[inline(always)]
+fn point_drops(kind: K, ev: &Event, e: &ReplEntry) -> bool {
+    // Engine point (CR 400.6): a move meets only the replacement effects
+    // of the moving object, not those that come from elsewhere.
+    let own_only = kind == K::ZoneMove
+        && gx_state::mutant::on("zone-move-own-replacements-only")
+        && !matches!(affected(ev), Affected::Obj(v) if v == e.source);
+    // Engine point (CR 111.5): wrong, a prohibition on entering the
+    // battlefield (class "can't") does not stop a token being created.
+    let made = kind == K::ZoneMove
+        && gx_state::mutant::on("token-made-past-cant-enter")
+        && ev.cause == Cause::Create as u8
+        && e.class() == class::CANT;
+    own_only || made
 }
 
 /// The candidates of the earliest CR 616.1 class present, and whether that
@@ -335,6 +363,36 @@ pub fn narrow(idx: &ReplIndex<'_>, cand: &Bits) -> (Bits, bool) {
         }
     }
     (out, best == class::CANT)
+}
+
+/// What a prevention of the fixed amount `arg` leaves of `amount` (CR 615.1).
+/// Engine point: the last point is never prevented.
+fn fixed_left(amount: u32, arg: u32) -> u32 {
+    let left = amount.saturating_sub(arg);
+    if gx_state::mutant::on("prevent-keeps-one") {
+        left.max(1)
+    } else {
+        left
+    }
+}
+
+/// `amount` plus `arg` (CR 614.1). Engine point: "plus N" adds one.
+fn added(amount: u32, arg: u32) -> u32 {
+    amount.saturating_add(if gx_state::mutant::on("plus-adds-one") {
+        1
+    } else {
+        arg
+    })
+}
+
+/// The "plus N" of an `ADD` routine on `ev` (CR 119.10).
+fn add_arg(ev: &Event, arg: u16) -> u32 {
+    // Engine point (CR 119.10): wrong, a would-gain replacement applies twice
+    // to one gain.
+    if gx_state::mutant::on("gain-replacement-twice") && ev.event_kind() == Some(K::GainLife) {
+        return 2 * u32::from(arg);
+    }
+    u32::from(arg)
 }
 
 /// Runs routine `id` on row `at`; returns the result bit. A row that ends
@@ -373,7 +431,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
                 // "Prevent half that damage, rounded up": the rest is rounded down.
                 half_left(amount(&ev))
             } else {
-                amount(&ev).saturating_sub(arg as u32)
+                fixed_left(amount(&ev), arg as u32)
             };
             if left == 0 {
                 rows.remove(at);
@@ -392,7 +450,7 @@ pub fn rewrite<G: EmitStore + ?Sized>(
         routine::ADD => {
             set(
                 rows,
-                with_amount(&ev, amount(&ev).saturating_add(arg as u32)),
+                with_amount(&ev, added(amount(&ev), add_arg(&ev, arg))),
             );
             result::MODIFIED
         }
@@ -505,6 +563,8 @@ pub enum Phase1 {
         cursor: usize,
         /// The earliest-class candidates.
         cand: Bits,
+        /// Whether [`OWN_ENTRY`] is also a candidate (CR 614.1c, 616.1e).
+        own_cand: bool,
         /// Who chooses.
         decider: u8,
     },
@@ -540,6 +600,20 @@ pub fn own_first<G: EmitStore + ?Sized>(
         }
     }
     Ok(())
+}
+
+#[inline(always)]
+fn advance_plain<G: EmitStore + ?Sized>(
+    g: &mut G,
+    rows: &mut Rows<'_>,
+    cursor: usize,
+    ev: &Event,
+) -> usize {
+    if crate::act::entering::names_moved(ev) && !entering::attach_holds(g, rows, cursor, ev) {
+        rows.remove(cursor);
+        return cursor;
+    }
+    cursor + 1
 }
 
 /// The cursor past final row `cursor`. A final `DamageDealt` row first
@@ -578,5 +652,11 @@ where
         return Ok(cursor);
     }
     lifelink::stage_results(rows, cursor, out.get(..n).ok_or(ReplError::Staging)?)?;
+    // Engine point (CR 120.4d): wrong, the results happen but the damage event
+    // does not: the row goes and its results, now at `cursor`, are probed next.
+    if gx_state::mutant::on("damage-event-not-recorded") {
+        rows.remove(cursor);
+        return Ok(cursor);
+    }
     Ok(cursor + 1)
 }

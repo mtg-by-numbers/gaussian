@@ -208,6 +208,13 @@ def gx_tests(lib, deps = [], compile_data = ["src/lib.rs"], shards = {}, data = 
         srcs = ["BUILD.bazel"] + native.glob(["tests/**/*.rs"], allow_empty = True),
         visibility = ["//visibility:public"],
     )
+    # Every crate's non-test sources, for the engine-id literal scan
+    # (`gx-core`'s `marks_registry`), which reads all of them as data.
+    native.filegroup(
+        name = "src_files",
+        srcs = native.glob(["src/**/*.rs"], allow_empty = True),
+        visibility = ["//visibility:public"],
+    )
     known = {src[len("tests/"):-len(".rs")]: True for src in test_srcs}
     variant_names = []
     for variant in variants.values():

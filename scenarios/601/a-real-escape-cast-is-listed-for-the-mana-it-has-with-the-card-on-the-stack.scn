@@ -1,0 +1,65 @@
+# Two seats. A cast puts its card on the stack before any mana ability is
+# activated for it (CR 601.2a, 601.2g), and an activation condition is read as
+# the ability is activated (CR 602.5b). p1 controls a real 2/4 creature that taps
+# for three colourless mana only while p1's creatures have total power 8 or more
+# (Oracle id f720f80a-74bc-4681-ad4f-d33152ff988b), a real 1/1 creature that gets
+# +1/+1 for each creature card in p1's graveyard (Oracle id
+# 43b8456a-3333-4936-a09c-324327619c36) and a real basic land that taps for red
+# (Oracle id a3fb7228-e76b-4e96-a40e-20b5fed75685). p1's graveyard holds a real
+# creature card with escape for {3}{R} and the exile of three other graveyard
+# cards (Oracle id a1418e8d-dea5-43e1-b041-3f6a88f9a6d7) and four real vanilla
+# creature cards (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0). With the escape
+# card in the graveyard the total power is 8; with it on the stack it is 7, so
+# the colourless mana cannot be made during its cast and the cast is not
+# offered. Made first, while the card is still in the graveyard, that mana pays
+# for the cast, which is then offered and made.
+scenario a-real-escape-cast-is-listed-for-the-mana-it-has-with-the-card-on-the-stack
+cites 601.2g 702.138a
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast escape mana graveyard oracle
+def "Elder Ring" oracle f720f80a-74bc-4681-ad4f-d33152ff988b
+def "Yard Fiend" oracle 43b8456a-3333-4936-a09c-324327619c36
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+def "Pit Hound" oracle a1418e8d-dea5-43e1-b041-3f6a88f9a6d7
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Elder Ring" as @ring
+card p1 battlefield "Yard Fiend" as @fiend
+card p1 battlefield "Red Peak" as @peak
+card p1 graveyard "Pit Hound" as @hound
+card p1 graveyard "Ash Bear" as @b1
+card p1 graveyard "Ash Bear" as @b2
+card p1 graveyard "Ash Bear" as @b3
+card p1 graveyard "Ash Bear" as @b4
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+power @fiend 6
+not-castable-as @hound escape
+
+[actions]
+p1 activate @ring ability 0
+
+[expect]
+tapped @ring
+pool p1 3
+castable-as @hound escape
+
+[actions]
+p1 activate @peak ability 0
+p1 cast @hound as escape
+p1 choose @b1
+p1 choose @b2
+p1 choose @b3
+
+[expect]
+zone @hound stack
+zone @b1 exile
+zone @b4 graveyard
+pool p1 0

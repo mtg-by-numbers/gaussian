@@ -134,12 +134,43 @@ pub(crate) fn offer_done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
     sink: &mut crate::legal::Sink,
 ) -> Result<bool, crate::control::StepError> {
     let mask = mask_of(cx, me);
-    // Engine point (CR 601.2c, 107.1c): a word of any number needs a first target.
     Ok(!optional(mask, i)
         || gx_state::mutant::on("up-to-done-not-offered")
-        || (!continues(mask, i) && gx_state::mutant::on("any-number-needs-one"))
+        || (!continues(mask, i) && needs_one())
         || !super::total::allows_done(cx, me, i)?
         || sink.push(DONE))
+}
+
+/// Engine point (CR 601.2c, 107.1c): a word of any number needs a first target, at a
+/// place (`offer_done`) and at a run word's first pick (`cast::run::list`).
+pub(crate) fn needs_one() -> bool {
+    gx_state::mutant::on("any-number-needs-one")
+}
+
+/// Engine point (CR 115.6, 601.2c): an "up to" target with nothing left to
+/// choose is asked anyway, at a cast's and at a trigger's target stage.
+pub(crate) fn empty_asked() -> bool {
+    gx_state::mutant::on("up-to-empty-target-asked")
+}
+
+/// Whether the target decision `list` writes holds `DONE` alone (CR 601.2c,
+/// 115.1): an "up to" target with nothing left to choose, which poses no
+/// decision. The cast goes on as if `DONE` were chosen, as a trigger's
+/// target stage goes past such a target (`trigger::targets`). One listing,
+/// stopped at its second code (the first real answer after `DONE`).
+pub(crate) fn only_done(
+    list: impl FnOnce(&mut crate::legal::Sink) -> Result<(), crate::control::StepError>,
+) -> Result<bool, crate::control::StepError> {
+    if empty_asked() {
+        return Ok(false);
+    }
+    let mut buf = [0u32; 2];
+    let n = {
+        let mut sink = crate::legal::Sink::head(&mut buf);
+        list(&mut sink)?;
+        sink.count()
+    };
+    Ok(n == 1 && buf[0] == DONE)
 }
 
 /// Answers `DONE` at a cast or activation frame (a `CastFrame` at `at` whose

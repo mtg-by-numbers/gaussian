@@ -78,6 +78,7 @@ mod pay;
 mod plain;
 mod potential;
 mod sacrifice;
+mod source_cost;
 mod stages;
 mod tapping;
 mod targets;
@@ -91,17 +92,19 @@ pub(crate) use chosen::try_first_filter_or_chosen;
 pub use consts::{flag, stage};
 pub(super) use costs::power;
 pub use costs::{OBJECT_MARKS, Progress, clear_turn_marks, progress};
+pub(crate) use hand::any as hand_or_yard;
 pub(in crate::control) use listing::try_list_with;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
 pub(crate) use mana_trigger::paying_mana_ability;
 pub(in crate::control) use plain::Memo as PlainMemo;
+pub use potential::plain_ability_word;
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};
 pub(crate) use potential::{
-    Met, SlotMana, buckets, claimed_pools, counted_yield, fold_end, one_unit, potential_cells_only,
-    slot_mana, tap_exclusive, try_potential, try_potential_into, try_potential_into_bar,
-    try_potential_into_without, try_potential_into_without_life, try_potential_met, unmerge_unit,
-    yield_of,
+    Met, SkipSlots, SlotMana, buckets, claimed_pools, counted_yield, drop_takers, fold_end,
+    keeps_unit, one_unit, pays_for_life, potential_cells_only, slot_mana, tap_exclusive,
+    try_potential, try_potential_into, try_potential_into_bar, try_potential_into_without,
+    try_potential_into_without_life, try_potential_met, unmerge_unit, yield_of,
 };
 pub use potential::{
     potential, potential_except, potential_into, potential_into_bar, potential_into_except,
@@ -327,6 +330,10 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if !hand::zone_ok(ab.zone, s.zone, zone::battlefield(r.n)) {
         return Ok(false);
     }
+    // CR 118.6: a cost that is the source's mana cost, and it has none.
+    if !source_cost::payable(cx.g, cx.env.derive.prog, slot, ab) {
+        return Ok(false);
+    }
     if ab.tap && !pay::can_tap(cx, slot) {
         return Ok(false);
     }
@@ -340,6 +347,14 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     if (ab.effect.timing != gx_prog::spell::Timing::Instant || !ab.effect.targets.is_empty())
         && !targets::ready(cx, seat, slot, ab)
+    {
+        return Ok(false);
+    }
+    // Engine point (CR 117.1b): an activated ability that is not a mana
+    // ability is activated only at sorcery speed.
+    if gx_state::mutant::on("activated-as-sorcery-only")
+        && !ab.mana
+        && !targets::sorcery_now(cx.g, seat)
     {
         return Ok(false);
     }
@@ -357,7 +372,7 @@ fn try_ready_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     if flex::any(ab) {
         return flex::pays(cx, seat, slot, ab, af);
     }
-    afford::pays(cx, seat, slot, ab, af)
+    afford::pays_in(cx, (seat, slot), ab, af)
 }
 
 /// The ability an `Activate` frame began with, by the routine id
@@ -374,7 +389,8 @@ pub(super) fn frame_ability<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C
     if let Some(ab) = act_sets::basic_ability_by_routine(routine) {
         return Some(ab);
     }
-    cx.env.derive.prog.ability_by_routine(routine)
+    let ab = cx.env.derive.prog.ability_by_routine(routine)?;
+    Some(source_cost::in_frame(cx, f, ab))
 }
 
 /// An `Activate` frame's decision list: a target (stage 2) or an object
@@ -687,7 +703,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             kind: super::DecisionKind::Choose,
         })),
         stage::ANNOUNCE => cx.set_pc(f.at, stage::TARGETS).map(|()| Flow::Continue),
-        stage::TARGETS if targets::pending(cx, f) => Ok(Flow::Decide(super::Ask {
+        stage::TARGETS if targets::pending(cx, f)? => Ok(Flow::Decide(super::Ask {
             seat,
             answerer: seat,
             kind: super::DecisionKind::Choose,

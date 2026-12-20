@@ -41,6 +41,14 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["a-coloured-pip-needs-mana-of-its-colour"],
     ),
     (
+        M::TypedPipPaidByAnyMana,
+        &["107.4a", "107.4"],
+        &[
+            "a-coloured-symbol-needs-its-colour",
+            "mana-symbols-are-paid-by-their-own-kind-of-mana",
+        ],
+    ),
+    (
         M::TypeChoiceOffersAnySubtype,
         &["205.3e"],
         &["a-subtype-choice-offers-only-subtypes-of-the-right-kind"],

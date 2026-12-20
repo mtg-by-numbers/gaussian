@@ -20,6 +20,15 @@ group! {
     /// token sharing the copies' name is read as a copy (wrong, CR 702.141a,
     /// 111.4, 614.1a, 616.1).
     CopiesByName,
+    /// Granted encore at the grantee's own mana cost is free (wrong, CR
+    /// 702.141a, 602.2b).
+    GrantedCostFree,
+    /// A static that grants an ability works from its owner's graveyard, not
+    /// the battlefield (wrong, CR 113.6).
+    GrantingStaticFromYard,
+    /// The source's hybrid and Phyrexian symbols are not read (wrong, CR
+    /// 107.4e).
+    SourceCostFlexUnread,
 }
 
 const ATTACKS: &str = "a-real-encore-card-makes-a-hasty-token-for-each-opponent-that-must-attack-it";
@@ -29,8 +38,15 @@ const EXTRA: &str = "encore-with-an-extra-token-replacement-keeps-the-extra-toke
 const SAME_NAME: &str =
     "encore-keeps-an-extra-token-sharing-the-copies-name-out-of-the-batch";
 const SAC: &str = "a-real-encore-card-activated-after-combat-makes-tokens-that-are-sacrificed";
+const GRANT: &str = "a-real-static-grants-encore-at-each-cards-own-mana-cost";
+const SHORT: &str = "a-real-granted-encore-one-mana-short-is-not-offered";
+const ENDS: &str = "a-real-granted-encore-ends-when-its-source-leaves";
+const HYBRID: &str = "a-real-granted-encore-announces-the-cards-hybrid-symbol";
 
-pub const POINTS: &[(M, &str)] = &[(M::TokenAttacksAnybody, "encore-attacks-anybody")];
+pub const POINTS: &[(M, &str)] = &[
+    (M::TokenAttacksAnybody, "encore-attacks-anybody"),
+    (M::SourceCostFlexUnread, "source-cost-flex-unread"),
+];
 
 pub const ALL: &[(M, &[&str])] = &[];
 
@@ -45,6 +61,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["702.141a", "111.4", "614.1a", "616.1"],
         &[SAME_NAME],
     ),
+    (M::GrantedCostFree, &["602.2b"], &[SHORT]),
+    (M::GrantedCostFree, &["702.141a"], &[GRANT]),
+    (M::GrantingStaticFromYard, &["113.6"], &[ENDS]),
+    (M::SourceCostFlexUnread, &["107.4e"], &[HYBRID]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -54,6 +74,9 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PairsByPosition, "gx-compile::mech::encore"),
     (M::ExtrasAreCopies, "gx-compile::mech::encore"),
     (M::CopiesByName, "gx-compile::mech::encore"),
+    (M::GrantedCostFree, "gx-compile::mech::encore"),
+    (M::GrantingStaticFromYard, "gx-compile::layout::abilities"),
+    (M::SourceCostFlexUnread, "gx-core::control::activate::source_cost"),
 ];
 
 /// The wrong-compile toggle of a variant (`None` for an engine point).
@@ -65,5 +88,8 @@ pub const fn toggle(m: M) -> Option<&'static str> {
         M::PairsByPosition => Some("encore-pairs-by-position"),
         M::ExtrasAreCopies => Some("encore-extras-are-copies"),
         M::CopiesByName => Some("encore-copies-by-name"),
+        M::GrantedCostFree => Some("granted-encore-cost-free"),
+        M::GrantingStaticFromYard => Some("granting-static-works-from-yard"),
+        M::SourceCostFlexUnread => None,
     }
 }

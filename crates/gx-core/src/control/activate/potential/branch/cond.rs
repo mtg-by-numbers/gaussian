@@ -30,6 +30,7 @@
 use gx_prog::filter::{self as pf, FilterCx};
 use gx_prog::op::d02_ir_program_filters::Op;
 use gx_prog::op::{Arg, Ctx as OpCtx, Instr, Opcode, Slot as OpSlot};
+use gx_state::event::EventKind;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
@@ -306,13 +307,10 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             let (Arg::Ctx(OpCtx::Source), Arg::Imm(k)) = (ins.args[1], ins.args[2]) else {
                 return None;
             };
-            let si = usize::from(source_read(ops, me?, at)?);
+            let k = u8::try_from(k).ok()?;
+            let (si, put) = own_counters(cx, ops, consts, me?, at, k)?;
             // CR 122.1: kind 0 is every kind, as the op counts it.
-            Some(crate::exec::counters::counters_on(
-                cx.g,
-                si,
-                u8::try_from(k).ok()?,
-            ))
+            Some(crate::exec::counters::counters_on(cx.g, usize::from(si), k).saturating_add(put))
         }
         // CR 500.4, 508.6: the controller's this-turn tally (the opponents
         // it attacked), read as the ability resolves.
@@ -345,32 +343,87 @@ fn op_value<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// source, a move or a sacrifice first leaves the live number short of what
 /// the ability reads when it resolves (CR 608.2b), so the walk answers none.
 fn source_read(ops: &[Op], me: u16, at: usize) -> Option<u16> {
-    let pure = |op: &Op| {
-        [
-            Opcode::Load,
-            Opcode::Add,
-            Opcode::Sub,
-            Opcode::Mul,
-            Opcode::Div,
-            Opcode::DivUp,
-            Opcode::Min,
-            Opcode::Max,
-            Opcode::Eq,
-            Opcode::Ne,
-            Opcode::Lt,
-            Opcode::Le,
-            Opcode::Count,
-            Opcode::CountCounters,
-            Opcode::Get,
-            Opcode::GetTally,
-            Opcode::ForEachObj,
-            Opcode::Next,
-            Opcode::AddMana,
-        ]
-        .iter()
-        .any(|&o| op.is(o))
-    };
     ops.get(..at)?.iter().all(pure).then_some(me)
+}
+
+/// Whether `op` only reads the board or registers, or adds to the pool.
+fn pure(op: &Op) -> bool {
+    [
+        Opcode::Load,
+        Opcode::Add,
+        Opcode::Sub,
+        Opcode::Mul,
+        Opcode::Div,
+        Opcode::DivUp,
+        Opcode::Min,
+        Opcode::Max,
+        Opcode::Eq,
+        Opcode::Ne,
+        Opcode::Lt,
+        Opcode::Le,
+        Opcode::Count,
+        Opcode::CountCounters,
+        Opcode::Get,
+        Opcode::GetTally,
+        Opcode::ForEachObj,
+        Opcode::Next,
+        Opcode::AddMana,
+    ]
+    .iter()
+    .any(|&o| op.is(o))
+}
+
+/// The source slot `me` and the counters of kind `k` (0: every kind) that the
+/// ops before the `COUNT_COUNTERS` at `at` put on it: [`source_read`]'s ops,
+/// and `ADD_COUNTERS` of a fixed number of one named kind on the source
+/// itself. The ability puts its counter before it counts (CR 608.2c), so "put
+/// a counter on this, then add one mana for each counter on it" adds the live
+/// count plus the counters it puts (CR 106.4, 122.1, 605.3b). A replacement
+/// that watches counter placement may change the number put (CR 614.1,
+/// 122.6), and the walk then answers none.
+fn own_counters<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ops: &[Op],
+    consts: &[u32],
+    me: u16,
+    at: usize,
+    k: u8,
+) -> Option<(u16, u32)> {
+    if let Some(si) = source_read(ops, me, at) {
+        return Some((si, 0));
+    }
+    if gx_state::mutant::on("mana-amount-own-counter-ignored") {
+        return None;
+    }
+    let mut put = 0u32;
+    for op in ops.get(..at)? {
+        if pure(op) {
+            continue;
+        }
+        let ins = Instr::decode(*op).ok()?;
+        // One named kind (not proliferate's 0, not the entering or each-kind
+        // flags above 0xff) on the ability's own source.
+        let (Opcode::AddCounters, [Arg::Ctx(OpCtx::Source), Arg::Imm(id), n]) = (ins.op, ins.args)
+        else {
+            return None;
+        };
+        if id == 0 || id > 0xff {
+            return None;
+        }
+        // CR 107.1b: a negative number puts none, as `crate::exec` reads it.
+        let n = match n {
+            Arg::Imm(v) => u32::from(v),
+            Arg::Const(c) => (*consts.get(usize::from(c))? as i32).max(0) as u32,
+            _ => return None,
+        };
+        if k == 0 || u16::from(k) == id {
+            put = put.saturating_add(n);
+        }
+    }
+    let watched = cx.pull(ViewId::ReplIndex).is_err()
+        || gx_view::repl_index::read(&*cx.d)
+            .map_or(true, |idx| idx.kinds() & EventKind::AddCounters.mask() != 0);
+    (!watched).then_some((me, put))
 }
 
 /// `op` over `x` and `y`, as `crate::exec::arith` computes it: wrapping for

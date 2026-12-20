@@ -36,6 +36,10 @@ struct FitCtx {
     exclude_me: bool,
     taps: bool,
     exiles: bool,
+    /// The spell whose payment tapped permanents for convoke or improvise,
+    /// none of which a leg that gives its objects up may take (0: none,
+    /// `cast::convoke::spent`, CR 601.2g, 601.2h).
+    spent: u32,
     /// Some replacement watches the event that pays the leg, so it may be one
     /// that can't happen to a candidate (CR 614.17b); asked once, not for each.
     watched: bool,
@@ -97,9 +101,22 @@ fn fit_ctx<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         (exiles || l.kind == leg::DISCARD) && tap::watched(cx, EventKind::ZoneMove)
     };
+    // CR 601.2g, 601.2h: a leg that gives its objects up takes none a payment
+    // open below tapped for convoke or improvise (a counter leg keeps them).
+    let gives_up = !taps
+        && !matches!(
+            l.kind,
+            spell_legs::BLIGHT | spell_legs::REMOVE_COUNTERS_FROM | spell_legs::BEHOLD
+        );
+    let spent = if gives_up {
+        crate::control::cast::convoke::spent::walk_owner(cx)
+    } else {
+        0
+    };
     FitCtx {
         fx,
         n,
+        spent,
         exclude_me: no_me
             || matches!(l.kind, leg::SACRIFICE_OTHER)
             || spell_legs::taps_power(l.kind)
@@ -183,6 +200,7 @@ fn in_place<M>(
     if gone.is_some_and(|g| usize::from(g) == si)
         || (tapped.is_some_and(|t| usize::from(t) == si) && fcx.taps)
         || (fcx.exclude_me && si == usize::from(me))
+        || (fcx.spent != 0 && crate::control::cast::convoke::spent::has(r, fcx.spent, si))
     {
         return false;
     }
@@ -249,11 +267,22 @@ fn window<M>(
     if l.filter.reads_counters() {
         // CR 122.1: "activate only if this has N counters".
         gx_view::chars::fill_counters(&mut c, &l.filter, r.counter_spill, Some(s));
+        // CR 700.9: "a modified creature". Engine point: never modified.
+        if !gx_state::mutant::on("act-worn-unfilled") {
+            gx_view::chars::fill_worn(
+                &mut c,
+                &l.filter,
+                (v, prog),
+                (r.slots, r.counter_spill),
+                (si, seat),
+            );
+        }
     }
     if l.filter.reads_defender() {
         c.defender = crate::control::combat::defender_code(r, v, si, seat, &l.filter);
         c.blocked_by = crate::control::combat::blocked_by_bits(r, &l.filter, obj, &fcx.fx, 0);
         c.turn_history = crate::facts::turn_history_of(r, si);
+        c.blocked_by |= crate::facts::arrived_of(r, si);
     }
     match base {
         None => u64::from(pf::test(&l.filter, &c, &fcx.fx)),
@@ -292,6 +321,7 @@ const fn exiles(k: u8) -> bool {
             | spell_legs::EXILE_FROM_GRAVEYARD
             | spell_legs::EXILE_FROM_HAND
             | spell_legs::COLLECT_EVIDENCE
+            | spell_legs::CRAFT_EXILE
     )
 }
 
@@ -323,8 +353,10 @@ pub(super) fn pool<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     // CR 701.4a: a behold leg also reads the payer's hand.
     let hand = (l.kind == spell_legs::BEHOLD).then(|| zone::hand(usize::from(seat)));
     // CR 701.61a: a forage leg also reads the payer's graveyard.
-    let hand =
-        hand.or_else(|| (l.kind == spell_legs::FORAGE).then(|| zone::graveyard(usize::from(seat))));
+    let hand = hand.or_else(|| {
+        matches!(l.kind, spell_legs::FORAGE | spell_legs::CRAFT_EXILE)
+            .then(|| zone::graveyard(usize::from(seat)))
+    });
     for z in core::iter::once(z).chain(hand) {
         for &slot in zone::segment(r.order, r.zones, r.index, z) {
             if let Some(w) = set.get_mut(usize::from(slot) / 32) {
@@ -393,8 +425,10 @@ pub(in super::super) fn each_unordered<
     let fcx = fit_ctx(cx, l, who);
     let z0 = yard::zone_of(l.kind, who.0, fcx.n);
     let z1 = (l.kind == spell_legs::BEHOLD).then(|| zone::hand(usize::from(who.0)));
-    let z1 =
-        z1.or_else(|| (l.kind == spell_legs::FORAGE).then(|| zone::graveyard(usize::from(who.0))));
+    let z1 = z1.or_else(|| {
+        matches!(l.kind, spell_legs::FORAGE | spell_legs::CRAFT_EXILE)
+            .then(|| zone::graveyard(usize::from(who.0)))
+    });
     if !fcx.watched {
         let (prog, r, v) = (cx.env.derive.prog, cx.g.regions(), cx.d.view());
         for z in core::iter::once(z0).chain(z1) {
@@ -446,6 +480,7 @@ pub(super) const fn chosen(k: u8) -> bool {
             | spell_legs::BEHOLD
             | spell_legs::BLIGHT
             | spell_legs::FORAGE
+            | spell_legs::CRAFT_EXILE
             | spell_legs::REMOVE_COUNTERS_FROM
     ) || power_x::records(k).is_some()
 }

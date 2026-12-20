@@ -234,8 +234,12 @@ fn the_relation_can_fail() {
 // their printed record, expected facts worked out from it.
 
 use gx_scenario::template::SPECS;
+use gx_scenario::template::assign;
 use gx_scenario::template::expand::{self, Bindings};
 use gx_scenario::template::face::{Corpus, Face};
+use gx_scenario::template::interact;
+use gx_scenario::template::layers;
+use gx_scenario::template::picks;
 use gx_scenario::template::pool;
 use std::sync::OnceLock;
 
@@ -286,7 +290,7 @@ fn pick_respects_the_caps_and_is_the_same_twice() {
 #[test]
 fn two_expansions_of_every_template_give_the_same_bytes() {
     let names: Vec<&str> = SPECS.iter().map(|s| s.name).collect();
-    for want in "block-matrix short-pool sacrifice-cost x-symbols lifelink-once crewed-size flashback-exile untap-lock borrowed-permanent that-player".split(' ') {
+    for want in "block-matrix short-pool sacrifice-cost x-symbols lifelink-once crewed-size flashback-exile untap-lock borrowed-permanent that-player repl-order repl-order-card layer-order layer-order-card pick-bounds damage-assign".split(' ') {
         assert!(names.contains(&want), "missing template {want:?} in {names:?}");
     }
     let Some(corpus) = corpus() else { return };
@@ -304,7 +308,9 @@ fn each_template_passes_clean_and_fails_under_its_wrong_engine() {
     let pin = pin();
     let hybrid: Vec<&str> =
         corpus.faces.iter().filter(|f| pool::hybrid(f)).map(|f| f.oracle_id.as_str()).collect();
-    for spec in SPECS {
+    // The interaction templates have their own tests below.
+    let own = ["repl-order", "repl-order-card", "layer-order", "layer-order-card", "pick-bounds", "damage-assign"];
+    for spec in SPECS.iter().filter(|s| !own.contains(&s.name)) {
         let cases = (spec.expand)(corpus).cases;
         let clean = gx_scenario::template::run_cases(&cases[..3], &pin, Mutation::None);
         assert!(clean.iter().all(|v| *v == Verdict::Pass), "{}: {clean:?}", spec.name);
@@ -330,5 +336,480 @@ fn each_template_passes_clean_and_fails_under_its_wrong_engine() {
             let misfits = verdicts.iter().filter(|v| matches!(v, Verdict::Misfit(_))).count();
             assert_eq!(misfits, 0, "{} under {wrong:?}: misfits", spec.name);
         }
+    }
+}
+
+// The `repl-order` family reads no card: these tests run without the card data.
+
+#[test]
+fn the_fold_agrees_with_six_hand_worked_values() {
+    use gx_scenario::template::interact::{Effect::{Add, Multiply, Prevent}, fold};
+    // Worked from CR 616.1f and 614.5 by hand: each effect once, in the picked order.
+    assert_eq!(fold(2, &[Multiply(2), Add(1)]), 5, "(2 x 2) + 1");
+    assert_eq!(fold(2, &[Add(1), Multiply(2)]), 6, "(2 + 1) x 2");
+    assert_eq!(fold(2, &[Prevent(1), Multiply(2)]), 2, "(2 - 1) x 2");
+    assert_eq!(fold(2, &[Prevent(2), Add(1)]), 0, "0 is no event: the add never applies");
+    assert_eq!(fold(2, &[Add(1), Prevent(2)]), 1, "(2 + 1) - 2");
+    assert_eq!(fold(2, &[Multiply(3), Add(2), Prevent(1)]), 7, "((2 x 3) + 2) - 1");
+}
+
+#[test]
+fn the_repl_order_family_is_the_same_twice_and_within_the_cap() {
+    let a = interact::cases();
+    assert_eq!(a, interact::cases());
+    assert!(a.len() > 450 && a.len() <= expand::CAP, "{} cases", a.len());
+    let mut names: Vec<&str> = a.iter().map(|c| c.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), a.len(), "a name is used twice");
+}
+
+#[test]
+fn every_repl_order_case_passes_on_the_real_engine() {
+    let cases = interact::cases();
+    let verdicts = gx_scenario::template::run_cases(&cases, &pin(), Mutation::None);
+    for (c, v) in cases.iter().zip(&verdicts) {
+        assert_eq!(*v, Verdict::Pass, "{}", c.name);
+    }
+}
+
+#[test]
+fn each_repl_order_wrong_engine_fails_an_expected_fact() {
+    let spec = SPECS.iter().find(|s| s.name == "repl-order").expect("spec");
+    assert_eq!(spec.wrong.len(), 3);
+    let cases = interact::cases();
+    for &wrong in spec.wrong {
+        let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
+        let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
+        assert!(found > 0, "{wrong:?}: every case still passes");
+        // A wrong engine may also ask a pick the case does not expect: that case is a misfit.
+    }
+}
+
+// The `layer-order` family reads no card either.
+
+#[test]
+fn the_layer_evaluator_agrees_with_hand_worked_cases() {
+    use layers::{BLUE, CREATURE, ENCHANTMENT, FLYING, PRINTED, Part, RED, VIGILANCE, eval};
+    // Worked from CR 613 by hand on a 2/2: layers, then sublayers, then timestamps.
+    let pt = |a: &[Part]| eval(PRINTED, a).power * 10 + eval(PRINTED, a).toughness;
+    assert_eq!(pt(&[Part::Pump(2, 1), Part::SetPt(1, 3)]), 34, "7b before 7c: 1/3 then +2/+1");
+    assert_eq!(pt(&[Part::SetPt(5, 1), Part::SetPt(1, 3)]), 13, "two sets: the later wins");
+    assert_eq!(pt(&[Part::SetPt(1, 3), Part::SetPt(5, 1)]), 51, "two sets: the later wins");
+    assert_eq!(pt(&[Part::Switch, Part::Pump(2, 1), Part::Counters(2)]), 56, "6/5, switched in 7d");
+    assert_eq!(pt(&[Part::Counters(2), Part::SetPt(1, 3)]), 35, "counters after a later set");
+    let types = |a: &[Part]| eval(PRINTED, a).types;
+    assert_eq!(types(&[Part::AddType(ENCHANTMENT), Part::SetType(CREATURE)]), CREATURE);
+    assert_eq!(types(&[Part::SetType(CREATURE), Part::AddType(ENCHANTMENT)]), CREATURE | ENCHANTMENT);
+    let kws = |a: &[Part]| eval(PRINTED, a).keywords;
+    assert_eq!(kws(&[Part::Grant(FLYING), Part::LoseAll]), 0, "a later loss takes the grant");
+    assert_eq!(kws(&[Part::LoseAll, Part::Grant(FLYING)]), FLYING, "a later grant stays");
+    assert_eq!(kws(&[Part::Grant(FLYING), Part::Lose(FLYING)]), VIGILANCE, "a later loss of one");
+    assert_eq!(kws(&[Part::Lose(FLYING), Part::Grant(FLYING)]), FLYING | VIGILANCE);
+    let colours = |a: &[Part]| eval(PRINTED, a).colours;
+    assert_eq!(colours(&[Part::AddColour(BLUE), Part::SetColour(RED)]), RED);
+    assert_eq!(colours(&[Part::SetColour(RED), Part::AddColour(BLUE)]), RED | BLUE);
+}
+
+#[test]
+fn the_layer_order_family_is_the_same_twice_and_within_the_cap() {
+    let a = layers::cases();
+    assert_eq!(a, layers::cases());
+    assert!(a.len() > 400 && a.len() <= expand::CAP, "{} cases", a.len());
+    let mut names: Vec<&str> = a.iter().map(|c| c.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), a.len(), "a name is used twice");
+}
+
+#[test]
+fn every_layer_order_case_passes_on_the_real_engine() {
+    let cases = layers::cases();
+    let verdicts = gx_scenario::template::run_cases(&cases, &pin(), Mutation::None);
+    for (c, v) in cases.iter().zip(&verdicts) {
+        assert_eq!(*v, Verdict::Pass, "{}", c.name);
+    }
+}
+
+#[test]
+fn each_layer_order_wrong_engine_fails_an_expected_fact_and_misfits_nothing() {
+    let spec = SPECS.iter().find(|s| s.name == "layer-order").expect("spec");
+    let cases = layers::cases();
+    for &wrong in spec.wrong {
+        let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
+        let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
+        assert!(found > 0, "{wrong:?}: every case still passes");
+        let misfits = verdicts.iter().filter(|v| matches!(v, Verdict::Misfit(_))).count();
+        assert_eq!(misfits, 0, "{wrong:?}: misfits");
+    }
+}
+
+// The `pick-bounds` family reads no card either.
+
+#[test]
+fn the_pick_formula_agrees_with_hand_worked_values() {
+    use picks::{ANY, clamp, step};
+    // Worked from CR 609.3 and 101.3 by hand: as many as possible, up to the maximum.
+    assert_eq!(clamp(2, 2, 1), (1, 1), "exactly two of one: the one");
+    assert_eq!(clamp(1, 2, 0), (0, 0), "nothing to pick: nothing asked");
+    assert_eq!(clamp(0, ANY, 3), (0, 3), "any number of three: up to three");
+    assert_eq!(step(1, 2, 3, 0), Some(false), "one to two of three: no done before a pick");
+    assert_eq!(step(1, 2, 3, 1), Some(true), "after one pick: done, or a second");
+    assert_eq!(step(1, 2, 3, 2), None, "two picked: the maximum, nothing more asked");
+    assert_eq!(step(2, 2, 1, 1), None, "the only candidate picked: nothing left");
+    assert_eq!(step(0, 1, 0, 0), None, "no candidate: no pick asked");
+}
+
+#[test]
+fn the_search_bounds_agree_with_hand_worked_values() {
+    use gx_scenario::template::search::bounds;
+    use picks::{ANY, clamp, step};
+    // Worked from CR 701.23b to 701.23d and 609.3 by hand.
+    assert_eq!(bounds(true, 1), (0, 1), "a creature card: may find none");
+    assert_eq!(bounds(false, 2), (2, 2), "two cards: must find both");
+    assert_eq!(bounds(false, ANY), (0, ANY), "any number of cards: none is a number");
+    let (min, max) = bounds(false, 2);
+    assert_eq!(clamp(min, max, 1), (1, 1), "two cards of a one-card library: the one");
+    assert_eq!(step(min, max, 3, 1), Some(false), "two of three, one found: no done");
+    let (min, max) = bounds(true, 2);
+    assert_eq!(step(min, max, 2, 0), Some(true), "two creature cards, both there: done at once");
+}
+
+#[test]
+fn the_pick_bounds_family_is_the_same_twice_and_within_the_cap() {
+    let a = all_pick_cases();
+    assert_eq!(a, all_pick_cases());
+    assert!(a.len() > 450 && a.len() <= expand::CAP, "{} cases", a.len());
+    let mut names: Vec<&str> = a.iter().map(|c| c.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), a.len(), "a name is used twice");
+}
+
+/// Every `pick-bounds` case: permanent picks, hand discards, each-player picks, library searches
+/// and looks.
+fn all_pick_cases() -> Vec<Case> {
+    picks::all()
+}
+
+/// The cases the engine fails on a rule fact: none since a cast skips a target place whose only
+/// answer is `done`, as triggers do (#6281). A new finding is listed here with its issue.
+const PICK_FINDINGS: &[&str] = &[];
+
+#[test]
+fn every_pick_bounds_case_passes_but_the_known_findings() {
+    let cases = all_pick_cases();
+    let verdicts = gx_scenario::template::run_cases(&cases, &pin(), Mutation::None);
+    for (c, v) in cases.iter().zip(&verdicts) {
+        if PICK_FINDINGS.contains(&c.name.as_str()) {
+            assert!(matches!(v, Verdict::Finding(_)), "{} now passes: drop it from the list", c.name);
+        } else {
+            assert_eq!(*v, Verdict::Pass, "{}", c.name);
+        }
+    }
+}
+
+#[test]
+fn each_pick_bounds_wrong_engine_fails_an_expected_fact() {
+    let spec = SPECS.iter().find(|s| s.name == "pick-bounds").expect("spec");
+    assert_eq!(spec.wrong.len(), 8);
+    let cases: Vec<Case> =
+        all_pick_cases().into_iter().filter(|c| !PICK_FINDINGS.contains(&c.name.as_str())).collect();
+    for &wrong in spec.wrong {
+        let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
+        let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
+        eprintln!("pick-bounds under {wrong:?}: {found} of {} cases fail a fact", cases.len());
+        assert!(found > 0, "{wrong:?}: every case still passes");
+    }
+}
+
+#[test]
+fn the_hand_each_player_and_library_families_are_hit_by_the_wrong_engines() {
+    let cases = all_pick_cases();
+    let kills = |wrong, tag: &str| {
+        let tagged: Vec<Case> = cases.iter().filter(|c| c.name.contains(tag)).cloned().collect();
+        let verdicts = gx_scenario::template::run_cases(&tagged, &pin(), wrong);
+        verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count()
+    };
+    // A discard picks as a permanent does: both list-shape wrong engines show on a hand.
+    for wrong in [Mutation::PickOfferedAgain, Mutation::PickDoneEarly] {
+        assert!(kills(wrong, "-hand-") > 0, "{wrong:?}: no hand case fails");
+    }
+    for wrong in [Mutation::PickOfferedAgain, Mutation::PickDoneEarly, Mutation::UpToDoneNotOffered] {
+        eprintln!("each-player under {wrong:?}: {} cases fail a fact", kills(wrong, "-each-"));
+    }
+    // A search's and a look's choice is a pick list too; the search points break its bounds.
+    for (wrong, tag) in [
+        (Mutation::PickOfferedAgain, "-look-"),
+        (Mutation::PickDoneEarly, "-look-"),
+        (Mutation::PickOfferedAgain, "-search-"),
+        (Mutation::SearchMustFind, "-search-quality-"),
+        (Mutation::SearchQuantityMayFail, "-search-plain-"),
+    ] {
+        assert!(kills(wrong, tag) > 0, "{wrong:?}: no {tag} case fails");
+    }
+}
+
+// The `damage-assign` family reads no card either.
+
+#[test]
+fn the_damage_ranges_agree_with_hand_worked_values() {
+    use assign::{lethal, range};
+    // Worked from CR 510.1c, 702.19b and 702.2c by hand.
+    assert_eq!(lethal((3, 2), false), 1, "marked damage counts");
+    assert_eq!(lethal((4, 0), true), 1, "deathtouch: 1 is lethal");
+    assert_eq!(range(5, 3, false, true), (0, 5), "not last: any amount");
+    assert_eq!(range(5, 3, true, false), (5, 5), "last, no trample: the rest");
+    assert_eq!(range(5, 3, true, true), (3, 5), "last, trample, others lethal: lethal up");
+    assert_eq!(range(2, 3, true, true), (2, 2), "less than lethal left: all of it");
+}
+
+#[test]
+fn the_damage_assign_family_is_the_same_twice_and_within_the_cap() {
+    let a = assign::cases();
+    assert_eq!(a, assign::cases());
+    assert!(a.len() > 150 && a.len() <= expand::CAP, "{} cases", a.len());
+    let mut names: Vec<&str> = a.iter().map(|c| c.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), a.len(), "a name is used twice");
+}
+
+/// The cases the engine fails on a rule fact. A new finding is listed here with its issue.
+const ASSIGN_FINDINGS: &[&str] = &[];
+
+#[test]
+fn every_damage_assign_case_passes_but_the_known_findings() {
+    let cases = assign::cases();
+    let verdicts = gx_scenario::template::run_cases(&cases, &pin(), Mutation::None);
+    for (c, v) in cases.iter().zip(&verdicts) {
+        if ASSIGN_FINDINGS.contains(&c.name.as_str()) {
+            assert!(matches!(v, Verdict::Finding(_)), "{} now passes: drop it from the list", c.name);
+        } else {
+            assert_eq!(*v, Verdict::Pass, "{}", c.name);
+        }
+    }
+}
+
+#[test]
+fn each_damage_assign_wrong_engine_fails_an_expected_fact() {
+    let spec = SPECS.iter().find(|s| s.name == "damage-assign").expect("spec");
+    assert_eq!(spec.wrong.len(), 2);
+    let cases: Vec<Case> =
+        assign::cases().into_iter().filter(|c| !ASSIGN_FINDINGS.contains(&c.name.as_str())).collect();
+    for &wrong in spec.wrong {
+        let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
+        let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
+        eprintln!("damage-assign under {wrong:?}: {found} of {} cases fail a fact", cases.len());
+        assert!(found > 0, "{wrong:?}: every case still passes");
+    }
+}
+
+#[test]
+fn the_damage_assign_range_line_holds_on_the_real_engine_and_is_read() {
+    let with: Vec<Case> = assign::cases().into_iter().filter(|c| c.text.contains("offered amount ")).collect();
+    assert!(with.len() > 50, "{} cases state a range", with.len());
+    let clean = gx_scenario::template::run_cases(&with, &pin(), Mutation::None);
+    assert!(clean.iter().all(|v| *v == Verdict::Pass), "a range line fails on the real engine");
+    // The line is read: a range one too wide fails on it (the single-attacker family cannot
+    // tell the lethal-marked-only wrong engine apart, which needs a second attacker).
+    let wide: Vec<Case> = with
+        .iter()
+        .take(8)
+        .map(|c| {
+            let at = c.text.find("offered amount ").expect("a range line") + "offered amount ".len();
+            let end = at + c.text[at..].find("..").expect("a range") + 2;
+            let hi: String = c.text[end..].chars().take_while(char::is_ascii_digit).collect();
+            let bumped = format!("{}", hi.parse::<u32>().expect("number") + 1);
+            let mut c = c.clone();
+            c.text = format!("{}{}{}", &c.text[..end], bumped, &c.text[end + hi.len()..]);
+            c
+        })
+        .collect();
+    let v = gx_scenario::template::run_cases(&wide, &pin(), Mutation::None);
+    assert!(v.iter().all(|v| matches!(v, Verdict::Finding(m) if m.contains("amounts"))), "{v:?}");
+}
+
+// `repl-order-card` plays real cards: the reader's review runs anywhere, the family needs the data.
+
+fn printed_face(abilities: &[(&str, &str)]) -> Face {
+    let ab = |(k, v): &(&str, &str)| gx_scenario::template::face::Ab {
+        kind: k.to_string(),
+        value: gx_front::json::parse(v.as_bytes()).expect("json"),
+    };
+    Face { abilities: abilities.iter().map(ab).collect(), ..Face::default() }
+}
+
+#[test]
+fn the_card_reader_takes_each_number_from_the_printed_record() {
+    use gx_scenario::template::interact::Effect;
+    use gx_scenario::template::repl_card::{To, printed};
+    let you = r#"{"kind":"One","args":{"kind":"AbilityController"}}"#;
+    let gain = format!(
+        r#"{{"active":"Battlefield","event":{{"Player":{{"event":"GainLife","players":{you}}}}},"body":{{"instructions":[{{"args":{{"operation":{{"kind":"ModifyEvent","args":{{"change":"Cancel"}}}}}}}},{{"args":{{"operation":{{"kind":"GainLife","args":{{"players":{you},"amount":{{"kind":"Multiply","args":[{{"kind":"Constant","args":3}},{{"kind":"EventAmount"}}]}}}}}}}}}}]}}}}"#
+    );
+    let p = printed(&printed_face(&[("Replacement", &gain), ("Keyword", "null")])).expect("reads");
+    assert_eq!((p.damage, p.effect, p.to), (false, Effect::Multiply(3), To::You));
+    // Another ability that could move life refuses the card: it is counted, not guessed.
+    assert_eq!(printed(&printed_face(&[("Replacement", &gain), ("Triggered", "null")])), None);
+    let dmg = r#"{"active":"Battlefield","event":{"Damage":{"kind":"Any","source_kind":"Any","sources":{"kind":"Any"},"recipients":{"Players":{"kind":"OpponentsOf","args":{"kind":"AbilityController"}}}}},"body":{"instructions":[{"args":{"operation":{"args":{"change":{"PreventDamage":{"UpTo":{"kind":"Constant","args":2}}}}}}}]}}"#;
+    let p = printed(&printed_face(&[("Replacement", dmg)])).expect("reads");
+    assert_eq!((p.damage, p.effect, p.yours, p.to), (true, Effect::Prevent(2), false, To::Opponents));
+    // Combat damage only never meets a spell's damage.
+    assert_eq!(printed(&printed_face(&[("Replacement", &dmg.replace(r#""kind":"Any","source"#, r#""kind":"Combat","source"#))])), None);
+    let plus = dmg.replace(r#"{"PreventDamage":{"UpTo":{"kind":"Constant","args":2}}}"#, r#"{"SetAmount":{"kind":"Add","args":[{"kind":"EventAmount"},{"kind":"Constant","args":1}]}}"#);
+    assert_eq!(printed(&printed_face(&[("Replacement", &plus)])).map(|p| p.effect), Some(Effect::Add(1)));
+}
+
+/// Cards whose cases fail a printed fact on the real engine, by the head of the Oracle id. None
+/// now; a finding is listed only after a hand-written scenario reproduces it (#6378).
+const REPL_CARD_FINDINGS: &[&str] = &[];
+
+fn repl_card_cases() -> Option<Vec<Case>> {
+    Some(gx_scenario::template::repl_card::expand_repl_order_card(corpus()?).cases)
+}
+
+#[test]
+fn the_repl_order_card_family_is_the_same_twice_and_names_cards_by_id_only() {
+    let Some(corpus) = corpus() else { return };
+    let expand = gx_scenario::template::repl_card::expand_repl_order_card;
+    let (a, b) = (expand(corpus), expand(corpus));
+    assert_eq!((&a.cases, a.unsupported), (&b.cases, b.unsupported));
+    assert!(!a.cases.is_empty() && a.cases.len() <= expand::CAP, "{} cases", a.cases.len());
+    for kind in ["-gain-life-", "-damage-"] {
+        assert!(a.cases.iter().any(|c| c.name.contains(kind)), "no {kind} case");
+    }
+    let mut names: Vec<&str> = a.cases.iter().map(|c| c.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), a.cases.len(), "a name is used twice");
+    for c in &a.cases {
+        let defs = c.text.lines().filter(|l| l.starts_with("def "));
+        assert!(defs.into_iter().all(|l| l.starts_with("def \"Gen ") && l.contains("\" oracle ")), "{}", c.text);
+    }
+}
+
+#[test]
+fn every_repl_order_card_case_passes_but_the_known_findings() {
+    let Some(cases) = repl_card_cases() else { return };
+    let verdicts = gx_scenario::template::run_cases(&cases, &pin(), Mutation::None);
+    for (c, v) in cases.iter().zip(&verdicts) {
+        if REPL_CARD_FINDINGS.iter().any(|id| c.text.contains(&format!(" oracle {id}"))) {
+            assert!(matches!(v, Verdict::Finding(_)), "{} now passes: drop its card from the list", c.name);
+        } else {
+            assert_eq!(*v, Verdict::Pass, "{}", c.name);
+        }
+    }
+}
+
+#[test]
+fn each_repl_order_card_wrong_engine_fails_an_expected_fact() {
+    let Some(cases) = repl_card_cases() else { return };
+    let spec = SPECS.iter().find(|s| s.name == "repl-order-card").expect("spec");
+    let cases: Vec<Case> = cases
+        .into_iter()
+        .filter(|c| !REPL_CARD_FINDINGS.iter().any(|id| c.text.contains(&format!(" oracle {id}"))))
+        .collect();
+    for &wrong in spec.wrong {
+        let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
+        let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
+        assert!(found > 0, "{wrong:?}: every case still passes ({} run)", cases.len());
+    }
+}
+
+// `layer-order-card` plays real cards: the reader's review runs anywhere, the family needs the data.
+
+#[test]
+fn the_layer_card_reader_takes_each_change_from_the_printed_record() {
+    use gx_scenario::template::layer_card::{Eff, Reach, printed};
+    let you = r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#;
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    let other = r#"{"kind":"Not","args":{"kind":"SameObject","args":{"kind":"Source"}}}"#;
+    let st = |filter: &str, changes: &str| {
+        format!(r#"{{"kind":"Ordinary","affected":{{"Objects":{{"kind":"Zone","args":{{"kind":"Permanent","scope":{{"Shared":"Battlefield"}},"filter":{filter}}}}}}},"changes":[{changes}]}}"#)
+    };
+    let pump = r#"{"kind":"Pump","args":{"power":{"kind":"Constant","args":1},"toughness":{"kind":"Constant","args":-1}}}"#;
+    let grant = r#"{"kind":"GrantKeyword","args":{"kind":"DoubleStrike"}}"#;
+    let mine = st(&format!(r#"{{"kind":"AllOf","args":[{creature},{you},{other}]}}"#), &format!("{pump},{grant}"));
+    let p = printed(&printed_face(&[("Static", &mine), ("Activated", "null")])).expect("reads");
+    assert_eq!(p.effs, [Eff::Pump(1, -1), Eff::Grant("double-strike".into())]);
+    assert_eq!((p.reach, p.other), (Reach::You, true));
+    // Another ability that could act as the card moves refuses the card: counted, not guessed.
+    assert_eq!(printed(&printed_face(&[("Static", &mine), ("Triggered", "null")])), None);
+    // A filter beyond creatures, whose controller and "other", is refused.
+    let goblins = st(&format!(r#"{{"kind":"AllOf","args":[{creature},{{"kind":"Subtype","args":"Goblin"}}]}}"#), pump);
+    assert_eq!(printed(&printed_face(&[("Static", &goblins)])), None);
+    let all = r#"{"kind":"RemoveAllAbilities"},{"kind":"SetBasePowerToughness","args":{"power":{"kind":"Constant","args":1},"toughness":{"kind":"Constant","args":1}}},{"kind":"LosesAbility","args":{"kind":"Term","args":{"family":"CheckHasable","form":"Flying","operands":[]}}},{"kind":"Colors","args":{"mode":"Set","colors":["Black"]}}"#;
+    let p = printed(&printed_face(&[("Static", &st(creature, all))])).expect("reads");
+    assert_eq!(p.effs, [Eff::LoseAll, Eff::SetPt(1, 1), Eff::Lose("flying".into()), Eff::Colour(true, 4)]);
+    assert_eq!((p.reach, p.other), (Reach::All, false));
+    // A keyword with a parameter, and a number that is not a constant, are refused.
+    let ward = r#"{"kind":"GrantKeyword","args":{"kind":"Ward","args":{}}}"#;
+    assert_eq!(printed(&printed_face(&[("Static", &st(creature, ward))])), None);
+    let count = pump.replace(r#"{"kind":"Constant","args":1}"#, r#"{"kind":"Count","args":1}"#);
+    assert_eq!(printed(&printed_face(&[("Static", &st(creature, &count))])), None);
+}
+
+/// Cards whose cases fail a printed fact on the real engine, by the head of the Oracle id. None
+/// now; a finding is listed only after a hand-written scenario reproduces it (#6378).
+const LAYER_CARD_FINDINGS: &[&str] = &[];
+
+fn layer_card_cases() -> Option<&'static [Case]> {
+    static C: OnceLock<Vec<Case>> = OnceLock::new();
+    let corpus = corpus()?;
+    Some(C.get_or_init(|| gx_scenario::template::layer_card::expand_layer_order_card(corpus).cases))
+}
+
+#[test]
+fn the_layer_order_card_family_is_the_same_twice_and_names_cards_by_id_only() {
+    let Some(corpus) = corpus() else { return };
+    let expand = gx_scenario::template::layer_card::expand_layer_order_card;
+    let (a, b) = (expand(corpus), expand(corpus));
+    assert_eq!((&a.cases, a.unsupported), (&b.cases, b.unsupported));
+    assert!(!a.cases.is_empty() && a.cases.len() <= expand::CAP, "{} cases", a.cases.len());
+    let mut names: Vec<&str> = a.cases.iter().map(|c| c.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), a.cases.len(), "a name is used twice");
+    // Some pairs arrive in both orders: a timestamp decides them (CR 613.7).
+    let flip = |n: &str| {
+        let ids: Vec<&str> = n.rsplitn(3, '-').take(2).collect();
+        format!("tpl-layer-order-card-{}-{}", ids[0], ids[1])
+    };
+    assert!(a.cases.iter().any(|c| names.binary_search(&flip(&c.name).as_str()).is_ok()), "no pair in both orders");
+    for c in &a.cases {
+        let defs = c.text.lines().filter(|l| l.starts_with("def "));
+        assert!(defs.into_iter().all(|l| l.starts_with("def \"Gen ") && l.contains("\" oracle ")), "{}", c.text);
+    }
+}
+
+#[test]
+fn every_layer_order_card_case_passes_but_the_known_findings() {
+    let Some(cases) = layer_card_cases() else { return };
+    let verdicts = gx_scenario::template::run_cases(cases, &pin(), Mutation::None);
+    for (c, v) in cases.iter().zip(&verdicts) {
+        if LAYER_CARD_FINDINGS.iter().any(|id| c.text.contains(&format!(" oracle {id}"))) {
+            assert!(matches!(v, Verdict::Finding(_)), "{} now passes: drop its card from the list", c.name);
+        } else {
+            assert_eq!(*v, Verdict::Pass, "{}", c.name);
+        }
+    }
+}
+
+#[test]
+fn each_layer_order_card_wrong_engine_fails_an_expected_fact() {
+    let Some(cases) = layer_card_cases() else { return };
+    let spec = SPECS.iter().find(|s| s.name == "layer-order-card").expect("spec");
+    let cases: Vec<Case> = cases
+        .iter()
+        .filter(|c| !LAYER_CARD_FINDINGS.iter().any(|id| c.text.contains(&format!(" oracle {id}"))))
+        .cloned()
+        .collect();
+    for &wrong in spec.wrong {
+        let verdicts = gx_scenario::template::run_cases(&cases, &pin(), wrong);
+        let found = verdicts.iter().filter(|v| matches!(v, Verdict::Finding(_))).count();
+        assert!(found > 0, "{wrong:?}: every case still passes ({} run)", cases.len());
+        let misfits = verdicts.iter().filter(|v| matches!(v, Verdict::Misfit(_))).count();
+        assert_eq!(misfits, 0, "{wrong:?}: misfits");
     }
 }

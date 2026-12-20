@@ -16,6 +16,12 @@ group! {
     /// The graveyard count takes every card of it, not the cards passing the
     /// leg's filter (CR 404.1).
     YardCountIgnoresFilter,
+    /// Delirium counts the activator's graveyard cards, not the card types
+    /// among them (CR 205.2a).
+    YardTypesCountsCards,
+    /// The permanent count passes the ability's own source by, so "this land
+    /// entered this turn" in a union of conditions never holds (CR 602.5b).
+    ControlSkipsSource,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -23,6 +29,8 @@ pub const POINTS: &[(M, &str)] = &[
     (M::PowerSumClampsNegative, "power-sum-clamps-negative"),
     (M::PowersCountEveryObject, "powers-count-every-object"),
     (M::YardCountIgnoresFilter, "yard-count-ignores-filter"),
+    (M::YardTypesCountsCards, "act-yard-types-counts-cards"),
+    (M::ControlSkipsSource, "act-control-skips-source"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenario.
@@ -46,6 +54,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["602.5"],
         &["an-ability-activated-only-if-two-creature-cards-are-in-your-graveyard"],
     ),
+    (
+        M::YardTypesCountsCards,
+        &["602.5"],
+        &["a-real-delirium-ability-needs-four-card-types-in-the-graveyard"],
+    ),
+    (
+        M::ControlSkipsSource,
+        &["602.5"],
+        &["a-real-land-adds-colour-if-it-entered-this-turn-or-you-control-a-basic-land"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -60,6 +78,14 @@ pub const HOMES: &[(M, &str)] = &[
     ),
     (
         M::YardCountIgnoresFilter,
+        "gx-core::control::activate::costs::requires",
+    ),
+    (
+        M::YardTypesCountsCards,
+        "gx-core::control::activate::costs::requires",
+    ),
+    (
+        M::ControlSkipsSource,
         "gx-core::control::activate::costs::requires",
     ),
 ];

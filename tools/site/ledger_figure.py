@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""docs/hld/img/16-ledger.svg: the CR ledger's two stacked bars, the bottom one drawn from the newest analytics row.
+"""docs/hld/img/16-ledger.svg: the CR ledger's two stacked bars, the bottom one drawn from the newest evidence row.
 
 The top bar is the dry engine at the 3,311-id pin (`DRY`, historical: that run is over and does not move). The
-bottom bar and the note under the legend are the newest row of docs/hld/spec/analytics.json (the same row the
-analytics page reads), so the figure says what the page beside it says. The
+bottom bar and the note under the legend are the newest row of docs/hld/spec/evidence.json (the daily row
+tools/site/bound_numbers.py binds the pages to), so the figure says what the prose beside it says. The
 file's own head (its <style> block, the dark block and the marker) is kept as committed; only the body is drawn.
 
   python3 tools/site/ledger_figure.py            # print the counts the figure shows
-  python3 tools/site/ledger_figure.py --check    # fail when the committed figure differs from the row
-  python3 tools/site/ledger_figure.py --write    # redraw it (tools/analytics/analytics.py snapshot does)
+  python3 tools/site/ledger_figure.py --check    # fail when the figure is missing or cannot be drawn from the row
+  python3 tools/site/ledger_figure.py --write    # redraw it (tools/analytics/evidence.py append does)
 """
 import html
 import json
@@ -18,10 +18,11 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
-ANALYTICS = os.path.join(ROOT, "docs", "hld", "spec", "analytics.json")
+EVIDENCE = os.path.join(ROOT, "docs", "hld", "spec", "evidence.json")
 FIGURE = os.path.join(ROOT, "docs", "hld", "img", "16-ledger.svg")
-# state, css class, legend label
+# state, css class; the evidence row spells them proven, partial, not_impl, na, deferred
 STATES = (("follows", "k7"), ("partial", "k6"), ("not-impl", "k5"), ("n/a", "k9"), ("deferred", "k10"))
+EVIDENCE_KEY = {"follows": "proven", "partial": "partial", "not-impl": "not_impl", "n/a": "na", "deferred": "deferred"}
 # the dry-engine run at the 2026-11-06 pin (historical: nothing follows, the ledger had no engine yet)
 DRY = {"title": "dry engine, at the 3,311-id pin (historical)", "ids": 3311,
        "counts": {"follows": 0, "partial": 0, "not-impl": 2762, "n/a": 218, "deferred": 331}}
@@ -39,7 +40,7 @@ def head(svg):
 
 
 def newest_row():
-    with open(ANALYTICS, encoding="utf-8") as f:
+    with open(EVIDENCE, encoding="utf-8") as f:
         return json.load(f)["rows"][-1]
 
 
@@ -61,20 +62,20 @@ def bar(title, counts, ids, y, parts):
 
 def body(row):
     led = row["ledger"]
-    counts = {s: led[s] for s, _ in STATES}
+    counts = {s: led[EVIDENCE_KEY[s]] for s, _ in STATES}
     ids = led["ids"]
     if sum(counts.values()) != ids:
         raise SystemExit(f"ledger_figure: the row's states add to {sum(counts.values())}, not its {ids} ids")
     parts = ['<text x="14" y="18" class="b">CR ledger: where each rule id stands</text>']
     bar(DRY["title"], DRY["counts"], DRY["ids"], 52, parts)
-    bar(f"with the engine, {ids:,} ids, analytics row {row['commit'][:8]}", counts, ids, 142, parts)
+    bar(f"with the engine, {ids:,} ids, evidence row {row['commit'][:8]}", counts, ids, 142, parts)
     parts.append(f'<path d="M{X0} 128V122" class="gr"/>')
     lx = X0
     for state, cls in STATES:
         parts.append(f'<rect x="{lx}" y="212" width="12" height="10" class="{cls}"/><text x="{lx + 17}" y="221" class="mu">{state}</text>')
         lx += 40 + len(state) * 7
     parts.append(f'<text x="{X0}" y="244" class="mu">top row: the dry-engine run measured at the earlier pin; bottom row: '
-                 f'analytics.json newest row ({row["date"][:10]}), {counts["follows"]} follows</text>')
+                 f'evidence.json newest row ({row["date"][:10]}), {counts["follows"]} follows</text>')
     return "\n".join(parts)
 
 
@@ -87,10 +88,18 @@ def render(row=None, current=None):
 
 
 def check():
-    with open(FIGURE, encoding="utf-8") as f:
-        have = f.read()
-    if render(current=have) != have:
-        print("ledger_figure: docs/hld/img/16-ledger.svg differs from the newest analytics row; run tools/site/ledger_figure.py --write")
+    """Structural only: the figure exists, has the head the generator keeps, and the newest row can be drawn.
+
+    It does not compare the figure's text with the newest row: the pins bot is the only writer of both (evidence.py
+    append redraws it and the evidence patch carries it), so a pull request can neither cause nor fix a difference,
+    and a row landing between its check and its merge would turn main red. The bot rewrites the figure on its next run."""
+    try:
+        with open(FIGURE, encoding="utf-8") as f:
+            have = f.read()
+        head(have)
+        render(current=have)
+    except (OSError, ValueError, KeyError, IndexError, json.JSONDecodeError) as e:
+        print(f"ledger_figure: docs/hld/img/16-ledger.svg or the newest evidence row is unusable: {e!r}")
         return 1
     return 0
 
@@ -107,7 +116,7 @@ def main(argv):
         print("ledger_figure: wrote docs/hld/img/16-ledger.svg")
         return 0
     row = newest_row()
-    print({s: row["ledger"][s] for s, _ in STATES}, "of", row["ledger"]["ids"], "ids, row", row["commit"][:12])
+    print({s: row["ledger"][EVIDENCE_KEY[s]] for s, _ in STATES}, "of", row["ledger"]["ids"], "ids, row", row["commit"][:12])
     return 0
 
 

@@ -119,6 +119,7 @@ pub mod until;
 pub mod validate;
 mod value;
 mod word;
+pub use word::run_index;
 mod word_library;
 
 use each_obj::{each_obj, each_obj_ops};

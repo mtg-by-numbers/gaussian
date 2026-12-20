@@ -18,7 +18,8 @@ group! {
     /// A divided spell whose amount is read as it is cast (the greatest power
     /// among its caster's creatures) lets more targets be chosen than that
     /// amount, though each takes at least 1 (CR 601.2d). Engine point
-    /// `divide-read-uncapped` in `gx-core::control::cast::divide`.
+    /// `divide-read-uncapped` in `gx-core::control::cast::divide` (`run_cap`:
+    /// the run word's picks).
     DivideReadUncapped,
     /// An activated ability that divides an amount never writes the shares it
     /// is answered, so each target is dealt 0 (CR 601.2d, 602.2b). Engine point `activate-share-dropped` in
@@ -80,7 +81,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "an-activated-divided-damage-gives-each-chosen-target-its-share",
             "an-activated-divided-damage-keeps-the-other-shares-when-a-target-is-gone",
             "a-real-divided-damage-gives-each-target-its-share",
-            "a-real-divided-damage-among-any-number-of-targets-deals-each-of-six-its-share",
             "a-real-divided-counters-spell-gives-each-target-its-share",
             "an-activated-divided-counters-gives-each-target-its-share",
             "a-triggered-divided-counters-keeps-the-other-share-when-a-target-is-gone",
@@ -89,7 +89,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DivideReadUncapped,
         &["601.2c"],
-        &["a-real-divided-damage-among-any-number-of-targets-stops-at-the-amount"],
+        &[
+            "a-real-divided-damage-among-any-number-of-targets-stops-at-the-amount",
+            "a-real-divided-damage-ends-its-targets-at-an-amount-of-nine",
+        ],
     ),
     (
         M::ActivateShareDropped,

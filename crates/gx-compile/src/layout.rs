@@ -12,13 +12,6 @@
 //! word is left to the caller as (type, amount) (`gx-state::event::mana`
 //! is outside this crate's graph edge).
 //!
-//! What the engine cannot run refuses the card with an `engine:` kind:
-//! targets of activated abilities (`gx-core::control::activate` lists only
-//! target-free abilities), cost parts other than mana and `{T}` (the
-//! `Activate` frame pays only those: `{Q}`, sacrifice, discard, life and
-//! counter removal refuse by part), `{X}` in an activated cost, and the
-//! sorcery-speed and once-each-turn limits (CR 602.5b, 602.5d).
-//!
 //! Design: [11-copy-faces.md](../../../docs/hld/11-copy-faces.md); module map row in [00-overview](../../../docs/hld/00-overview.md#module-map).
 
 use gx_ir::ability::Ability;
@@ -56,6 +49,7 @@ mod library;
 mod manatrig;
 mod nth;
 mod pending;
+mod reads;
 pub mod upto;
 pub use keyword::{
     LANDWALK_ARG, PROTECTION_ARG, TOXIC_ARG, ability_bit, granted_bits, keyword_bit,
@@ -119,6 +113,8 @@ pub struct AbilityRow {
     pub mode_targets: Vec<u8>,
     /// Its target-count mask: words an announced X bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Its run word (`Program::run_word`, CR 601.2c, 107.3): 0 for none, else 1 + the entry of its targets run where the picks start.
+    pub run_word: u8,
     /// Its target-total caps (CR 601.2c; [`upto::totals`], `Program::target_totals`).
     pub totals: Vec<spell::TargetTotal>,
     /// Its target count read from the game (`Program::trigger_count`).
@@ -217,6 +213,8 @@ pub struct TriggerRow {
     pub totals: Vec<spell::TargetTotal>,
     /// The ability can't be countered (CR 603.1a, 101.2; `Program::trigger_cant_be_countered`).
     pub cant_be_countered: bool,
+    /// Its run word (`Program::run_word`, CR 601.2c, 603.3d): 0 for none, else 1 + the entry of its targets run where the picks start.
+    pub run_word: u8,
 }
 
 impl Default for TriggerRow {
@@ -251,6 +249,7 @@ impl Default for TriggerRow {
             divide: 0,
             totals: Vec::new(),
             cant_be_countered: false,
+            run_word: 0,
         }
     }
 }
@@ -369,6 +368,8 @@ pub struct Row {
     pub up_to: u16,
     /// Its spell's target-count mask: words an announced X bounds (CR 601.2c, 107.3a; [`upto::counts`]).
     pub counts: u16,
+    /// Its spell's run word (`Program::run_word`, CR 601.2c, 107.3): 0 for none, else 1 + the entry of its targets run where the picks start.
+    pub run_word: u8,
     /// Its spell's target-total caps (CR 601.2c; [`upto::totals`], `Program::target_totals`).
     pub totals: Vec<spell::TargetTotal>,
     /// Its spell's target count read from the game (`Program::trigger_count`).
@@ -515,25 +516,7 @@ impl Row {
     /// Whether any filter of this face reads per-turn (source, recipient)
     /// damage pairs (`Program::has_damage_pairs`, CR 120.3).
     pub fn reads_damage_pairs(&self) -> bool {
-        let reads =
-            |f: &gx_prog::filter::Filter| f.reads_damage_pair() || f.reads_damage_seats_any();
-        let ts = |v: &[spell::Target]| v.iter().any(|t| reads(&t.filter));
-        let cond = |c: &spell::Cond| reads(&c.filter);
-        self.repl_filters.iter().any(reads)
-            || self.repl_conds.iter().any(|(c, _)| cond(c))
-            || ts(&self.targets)
-            || routine_reads_damage(&self.words)
-            || self
-                .abilities
-                .iter()
-                .any(|a| ts(&a.targets) || routine_reads_damage(&a.words))
-            || self.triggers.iter().any(|t| {
-                reads(&t.filter)
-                    || ts(&t.targets)
-                    || cond(&t.cond)
-                    || t.members.iter().any(cond)
-                    || routine_reads_damage(&t.words)
-            })
+        self.any_filter(|f| f.reads_damage_pair() || f.reads_damage_seats_any())
     }
 
     /// Whether any routine, trigger condition or entry modifier of this face
@@ -736,15 +719,4 @@ fn compile_rows(
     row.mech.cast_from = row.reads_cast_from();
     crate::dungeon::refuse_free_venture(&row)?;
     routine::validate::finish_row(row)
-}
-
-/// Whether a routine's constant `words` hold an encoded filter that reads a
-/// damage pair (CR 120.3) or the seats a permanent dealt damage of any kind to
-/// (CR 120.3a): a filter operand names its first word, not its length, so every
-/// offset is tried. A word run that merely decodes as one only turns the record on.
-fn routine_reads_damage(words: &[u32]) -> bool {
-    (0..words.len()).any(|k| {
-        gx_prog::filter::Filter::decode(&words[k..])
-            .is_some_and(|f| f.reads_damage_pair() || f.reads_damage_seats_any())
-    })
 }

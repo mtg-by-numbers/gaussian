@@ -21,7 +21,7 @@ use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepErro
 use crate::legal::{Sink, arg_of, class, class_of, code};
 use crate::marks::{link, link_value, used_rows};
 
-fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     i: usize,
 ) -> Option<(u32, Unit)> {
@@ -31,6 +31,15 @@ fn attacker<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     let u = super::unit(cx, ObjRef::from_u32(c.obj).slot as usize)?;
     Some((c.obj, u))
+}
+
+/// Leaves the exert stage for the enlist stage, its cursor at the first row.
+fn leave<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<Flow, StepError> {
+    cx.set(f.at as usize + CURSOR, 2, 0)?;
+    cx.set_pc(f.at, pc::ENLIST).map(|()| Flow::Continue)
 }
 
 /// CR 508.1g: offers `YesNo` for each declared attacker with `MayExert`.
@@ -44,7 +53,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     super::pull(cx)?;
     let active = Active::collect(cx);
     if !active.has_may_exert() {
-        return cx.set_pc(f.at, pc::TOTAL).map(|()| Flow::Continue);
+        return leave(cx, f);
     }
     for i in cur..super::n_rows(cx.g) {
         if attacker(cx, i).is_some_and(|(_, u)| active.may_exert(&u).is_some()) {
@@ -57,7 +66,7 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
             }));
         }
     }
-    cx.set_pc(f.at, pc::TOTAL).map(|()| Flow::Continue)
+    leave(cx, f)
 }
 
 /// Legal list at `pc::EXERT`: `CHOOSE | 0` (no) then `CHOOSE | 1` (yes).

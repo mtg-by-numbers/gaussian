@@ -22,9 +22,7 @@ use std::any::Any;
 /// Shared metadata about a card face, available on both DSL defs
 /// (`ScenarioProgram`) and real cards (`OracleBook`).
 #[derive(Clone, Copy, Default)]
-pub(in crate::run::engine) struct FaceCtx<'a> {
-    /// Scenario def name (e.g. `"Sorcery Side"`), empty for unnamed or token faces.
-    pub(in crate::run::engine) name: &'a str,
+pub(in crate::run::engine) struct FaceCtx {
     /// Whether the face has a printed power/toughness (CR 208.3, 208.5).
     pub(in crate::run::engine) has_pt: bool,
     /// Whether the face carries the `Vehicle` subtype (CR 301.7b).
@@ -115,7 +113,7 @@ pub(in crate::run::engine) trait Hooks: Copy {
 
     /// A card-table row's face and timing, as the wrong engine reads them.
     /// Runs on both DSL defs (`ScenarioProgram`) and real cards (`OracleBook`).
-    fn row(self, _ctx: &FaceCtx<'_>, _face: &mut Face, _timing: &mut Timing) {}
+    fn row(self, _ctx: &FaceCtx, _face: &mut Face, _timing: &mut Timing) {}
 
     /// A routine's assembly text, as the wrong engine reads it.
     fn text(self, _t: &str) -> Option<String> {

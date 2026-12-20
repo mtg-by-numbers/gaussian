@@ -189,7 +189,8 @@ fn shadow_choice_eval_all_kinds_and_no_leak() {
     f("", (20, 20, 30), [""; 6], STK, SCS, 2);
     f("deals 3 damage", (0, 20, 30), ps, "", OCS, 2);
     f("Pay 2 life to draw.", (2, 20, 30), [""; 6], "", PAY, 1);
-    f("You may draw a card.", (20, 20, 1), [""; 6], "", BC, 1);
+    f("You may draw a card.", (20, 20, 0), [""; 6], "", BC, 1);
+    f("You may draw a card.", (20, 20, 1), [""; 6], "", BC, 2);
     f("Pay X life, draw X.", (3, 20, 30), [""; 6], "", NM, 2);
     let mut ok =
         |tx, m: (&str, &str), o, cs, w| assert_eq!(pol.choose(&req(tx, 20, m, ("", o), cs)), w);
@@ -223,5 +224,72 @@ fn shadow_choice_eval_all_kinds_and_no_leak() {
     assert_eq!(pa.choose(&r1(ha, ARR)), pb.choose(&r1(hb, ARR)));
     let fb = pol.stats().fallbacks + pa.stats().fallbacks + pb.stats().fallbacks;
     assert_eq!(fb, 0);
+    let _ = std::fs::remove_file(net);
+}
+
+#[test]
+fn shadow_choice_eval_bug_regressions() {
+    let net = synth_net("reg");
+    let mut pol = policy(&net, true);
+    let my = perm("b1", "Sprite", "p0", Some((2, 2)), 1);
+    let opp = perm("o1", "Sprite", "p1", Some((2, 2)), 1);
+    let og = perm("og1", "Giant", "p1", Some((4, 4)), 4);
+    let mut f = |tx, l, p, cs, w| assert_eq!(pol.choose(&req_f(tx, l, p, "", cs)), w);
+
+    // Prevent damage targets own creature / self; unpreventable damage still hits opponent.
+    let ps = ["", &my, "", "", &opp, ""];
+    f(
+        "Prevent the next 3 damage that would be dealt to target creature.",
+        (20, 20, 30),
+        ps,
+        OCS,
+        1,
+    );
+    f(
+        "Prevent the next 3 damage that would be dealt to target player.",
+        (20, 3, 30),
+        ps,
+        PCS,
+        1,
+    );
+    f(
+        "Damage can't be prevented this turn. Deals 3 damage to target player.",
+        (20, 3, 30),
+        ps,
+        PCS,
+        2,
+    );
+
+    // Destroy/Exile target token must not create a token for self; Create a token still does.
+    let md_dt = r#"{"candidate_id":1,"semantic":{"kind":"choose_spell_mode","text":"Destroy target token."}},{"candidate_id":2,"semantic":{"kind":"choose_spell_mode","text":"Draw a card."}}"#;
+    let md_et = r#"{"candidate_id":1,"semantic":{"kind":"choose_spell_mode","text":"Exile target token."}},{"candidate_id":2,"semantic":{"kind":"choose_spell_mode","text":"Draw a card."}}"#;
+    let md_ct = r#"{"candidate_id":1,"semantic":{"kind":"choose_spell_mode","text":"Destroy target artifact."}},{"candidate_id":2,"semantic":{"kind":"choose_spell_mode","text":"Create a 1/1 white Soldier creature token."}}"#;
+    f("Choose one.", (20, 20, 30), [""; 6], md_dt, 2);
+    f("Choose one.", (20, 20, 30), [""; 6], md_et, 2);
+    f("Choose one.", (20, 20, 30), [""; 6], md_ct, 2);
+
+    // Creature-targeted damage (Thraben Charm mode 1) must not subtract opponent life.
+    let tc_bite = r#"{"candidate_id":1,"semantic":{"kind":"choose_spell_mode","text":"Target creature you control deals damage equal to twice its power to target creature you don't control."}},{"candidate_id":2,"semantic":{"kind":"choose_spell_mode","text":"Draw a card."}}"#;
+    let tc_cnt = r#"{"candidate_id":1,"semantic":{"kind":"choose_spell_mode","text":"Thraben Charm deals damage equal to twice the number of creatures you control to target creature."}},{"candidate_id":2,"semantic":{"kind":"choose_spell_mode","text":"Draw a card."}}"#;
+    // Opponent at 2 life with no creatures: mode 1 does nothing, draw wins.
+    f("Choose one.", (20, 2, 30), ["", &my, "", "", "", ""], tc_bite, 2);
+    // We have 0 creatures, opponent at 2 life with a 2/2: mode 1 deals 0, draw wins.
+    f("Choose one.", (20, 2, 30), ["", "", "", "", &opp, ""], tc_cnt, 2);
+    // Our 2/2 deals 4 damage (twice power) to kill opponent's 4/4 Giant: mode 1 wins.
+    f("Choose one.", (20, 20, 30), ["", &my, "", "", &og, ""], tc_bite, 1);
+
+    // CR 104.3c deck-out boundary is n > lib (not n >= lib).
+    f("Draw X cards.", (20, 20, 2), [""; 6], NM, 2);
+    f("Draw X cards.", (20, 20, 0), [""; 6], NM, 1);
+    f("Target player draws 2 cards.", (20, 20, 1), [""; 6], PCS, 2);
+    f("Target player draws 2 cards.", (20, 20, 2), [""; 6], PCS, 1);
+
+    // choose_number must not deal free opponent face damage for creature-only or prevent prompts.
+    let pay_cr = "Pay X life to deal X damage to target creature.";
+    let pay_prev = "Pay X life to prevent the next X damage.";
+    assert_ne!(pol.choose(&req_f(pay_cr, (20, 2, 30), [""; 6], "", NM)), 3);
+    assert_ne!(pol.choose(&req_f(pay_prev, (20, 2, 30), [""; 6], "", NM)), 3);
+
+    assert_eq!(pol.stats().fallbacks, 0);
     let _ = std::fs::remove_file(net);
 }

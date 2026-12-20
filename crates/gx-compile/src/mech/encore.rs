@@ -132,7 +132,7 @@ pub(crate) fn keyword(
     if row.abilities.len() == MAX_ABILITIES {
         return Err("engine:ability count".into());
     }
-    let mut legs = crate::mech::flex_pips(m)
+    let legs = crate::mech::flex_pips(m)
         .iter()
         .map(|f| spell::Leg {
             kind: spell::leg::FLEX_PIP,
@@ -140,6 +140,48 @@ pub(crate) fn keyword(
             filter: gx_prog::filter::Filter::ANY,
         })
         .collect::<Vec<_>>();
+    row.abilities
+        .push(ability(pips(m), legs, crate::cycling::GRAVEYARD)?);
+    ta.resize(row.abilities.len(), Vec::new());
+    ea.resize(row.abilities.len(), Vec::new());
+    if let Some(e) = ea.last_mut() {
+        *e = table(st)?;
+    }
+    Ok(())
+}
+
+/// Granted encore whose cost is the grantee's own mana cost (CR 702.141a,
+/// 118.6, 113.6b, 613.1f): the row a static names, its zone a graveyard's
+/// marked [`GRANTED`](crate::cycling::GRANTED), so the granting card works no
+/// such ability itself. The source's mana cost is the
+/// [`MANA_COST_OF_SOURCE`](gx_prog::spell_legs::MANA_COST_OF_SOURCE) leg, which
+/// comes before the exile leg: the cost is read from the card while it is still
+/// in the graveyard (CR 601.2f, 602.2b). Any other cost refuses by name.
+pub(crate) fn granted(c: &gx_ir::cost::Cost) -> Result<AbilityRow, Refusal> {
+    let [gx_ir::cost::CostPart::ManaCostOf(gx_ir::filter::ObjRef::Source)] = c.parts.as_slice()
+    else {
+        return Err("engine:encore cost".into());
+    };
+    let mut legs = Vec::new();
+    // Scoped wrong compile (CR 702.141a, 602.2b): the encore cost is free.
+    if !toggle::on("granted-encore-cost-free") {
+        legs.push(spell::Leg {
+            kind: gx_prog::spell_legs::MANA_COST_OF_SOURCE,
+            n: 0,
+            filter: gx_prog::filter::Filter::ANY,
+        });
+    }
+    ability(
+        [0; 8],
+        legs,
+        crate::cycling::GRAVEYARD | crate::cycling::GRANTED,
+    )
+}
+
+/// The encore row: mana `cost`, the cost legs `legs` and then the self-exile
+/// leg (a cost, so a countered ability still exiled the card, CR 602.2b),
+/// sorcery timing (CR 602.5d) and the routine, worked from `zone`.
+fn ability(cost: spell::Pips, mut legs: Vec<spell::Leg>, zone: u8) -> Result<AbilityRow, Refusal> {
     // The card is exiled as a cost (CR 702.141a, 602.2b).
     // Scoped wrong compile (CR 702.141): the card stays in the graveyard.
     if !toggle::on("encore-keeps-card") {
@@ -152,8 +194,8 @@ pub(crate) fn keyword(
     if legs.len() > crate::layout::MAX_FLEX + 1 {
         return Err("engine:flex pip in ability cost".into());
     }
-    row.abilities.push(AbilityRow {
-        cost: pips(m),
+    Ok(AbilityRow {
+        cost,
         ops: crate::routine::assemble_text(&text())?,
         // 1 set register (`s0`, high nibble), or 2 when `encore-copies-by-name`
         // filters into `s1`; 8 scalar registers.
@@ -164,13 +206,7 @@ pub(crate) fn keyword(
         }) | 8,
         sorcery: true,
         legs,
-        zone: crate::cycling::GRAVEYARD,
+        zone,
         ..AbilityRow::default()
-    });
-    ta.resize(row.abilities.len(), Vec::new());
-    ea.resize(row.abilities.len(), Vec::new());
-    if let Some(e) = ea.last_mut() {
-        *e = table(st)?;
-    }
-    Ok(())
+    })
 }

@@ -1,6 +1,7 @@
 //! Extended read-only seat-view projections: extra per-object state
 //! ([`ObjectExtra`]), spilled counters ([`SeatView::spill_counters`]),
-//! posing-frame context ([`PosingContext`]), per-seat turn history
+//! posing-frame context ([`PosingContext`]: the source, the pick bounds left
+//! and what a pick does, [`PickRole`]), per-seat turn history
 //! ([`TurnHistory`]), and selectively known hidden-zone cards
 //! ([`SeatView::revealed_hand_objects`], [`SeatView::known_library_objects`]).
 //!
@@ -12,7 +13,9 @@
 
 use core::mem::offset_of;
 
+use gx_core::control::choose::PickRole;
 use gx_core::control::{FrameKind, FrameRef, Topic, choose, frame_at};
+use gx_core::legal::{class, class_of};
 use gx_state::event::emit::{SOURCELESS, class_level, frame, is_solved, protector_of};
 use gx_state::event::{push_ability, tally};
 use gx_state::store::d01_store_identity_zones::Slot;
@@ -107,6 +110,16 @@ pub struct PosingContext {
     pub choose_kind: u8,
     /// Target, mode, pick, or combat-damage row cursor if applicable, else `0`.
     pub cursor: u8,
+    /// Fewest picks still to make on a `Choose` pick list, clamped to the
+    /// open candidates (`gx_core::control::choose::bounds`, CR 609.3); `1` for
+    /// the legend rule's keep (CR 704.5j); else `0`.
+    pub min: u8,
+    /// Most picks still allowed, likewise; `0` for a decision with no pick list.
+    pub max: u8,
+    /// What a pick does to what it names ([`PickRole`]); a library choice in
+    /// a resolution needs the program ([`SeatView::with_program`]), and reads
+    /// [`PickRole::None`] without it.
+    pub role: PickRole,
 }
 
 /// Current-turn history tallies for one seat (`gx_state::event::tally`).
@@ -305,10 +318,38 @@ impl SeatView<'_> {
     /// as a listed position, `FrameChoose.ckind` (or `u8::MAX`), and active
     /// cursor.
     pub fn posing_context(&self, p: &Pending<'_>) -> PosingContext {
+        let (min, max, role) = self.pick_bounds(p);
+        PosingContext {
+            min,
+            max,
+            role,
+            ..self.posing_frame(p)
+        }
+    }
+
+    /// The remaining pick bounds and the [`PickRole`] of `p` (see
+    /// [`PosingContext::min`]). Cost: a few frame reads; one pass over
+    /// `p.codes` for a `Choose` frame.
+    fn pick_bounds(&self, p: &Pending<'_>) -> (u8, u8, PickRole) {
+        let (frames, used) = (self.b.frames, self.b.used);
+        let role = choose::role(self.prog, frames, used, self.b.slots, p.frame);
+        let (min, max) = match frame_at(frames, used, p.frame).map(|f| f.kind) {
+            Some(FrameKind::Choose) => {
+                let open = p.codes.iter().filter(|&&c| class_of(c) == class::CHOOSE);
+                choose::bounds(frames, used, p.frame, open.count()).unwrap_or((0, 0))
+            }
+            _ if role == PickRole::Keep => (1, 1),
+            _ => (0, 0),
+        };
+        (min, max, role)
+    }
+
+    /// [`Self::posing_context`] without the pick bounds and role.
+    fn posing_frame(&self, p: &Pending<'_>) -> PosingContext {
         let empty = PosingContext {
             source_object: None,
             choose_kind: u8::MAX,
-            cursor: 0,
+            ..PosingContext::default()
         };
         let Some(f) = frame_at(self.b.frames, self.b.used, p.frame) else {
             return empty;
@@ -318,22 +359,21 @@ impl SeatView<'_> {
                 source_object: self
                     .frame_u32(f, offset_of!(CastFrame, obj))
                     .and_then(|r| self.resolve_listed(r)),
-                choose_kind: u8::MAX,
                 cursor: self.frame_u8(f, offset_of!(CastFrame, cursor)).unwrap_or(0),
+                ..empty
             },
             FrameKind::Resolve => PosingContext {
                 source_object: self
                     .frame_u32(f, offset_of!(FrameResolve, obj))
                     .and_then(|r| self.resolve_listed(r)),
-                choose_kind: u8::MAX,
-                cursor: 0,
+                ..empty
             },
             FrameKind::CombatDamage => {
                 let (source_object, cursor) = self.damage_frame_source(f);
                 PosingContext {
                     source_object,
-                    choose_kind: u8::MAX,
                     cursor,
+                    ..empty
                 }
             }
             FrameKind::TriggerOrder => self.trigger_order_context(f, p.topic),
@@ -356,9 +396,8 @@ impl SeatView<'_> {
     fn trigger_order_context(&self, f: FrameRef, topic: Topic) -> PosingContext {
         if !matches!(topic, Topic::Target | Topic::Announce) {
             return PosingContext {
-                source_object: None,
                 choose_kind: u8::MAX,
-                cursor: 0,
+                ..PosingContext::default()
             };
         }
         let source_object = self
@@ -377,6 +416,7 @@ impl SeatView<'_> {
             source_object,
             choose_kind: u8::MAX,
             cursor,
+            ..PosingContext::default()
         }
     }
 
@@ -435,6 +475,7 @@ impl SeatView<'_> {
             source_object,
             choose_kind,
             cursor,
+            ..PosingContext::default()
         }
     }
 

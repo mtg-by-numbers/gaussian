@@ -149,22 +149,27 @@ pub fn census_dir_with(
 }
 
 /// The lowerable-faces cache a pass reads: the shared census's `lowered.jsonl`
-/// when [`census_dir`] is some, else [`beside_lowered_path`].
-pub(super) fn cache_path(dir: &Path) -> PathBuf {
-    let key = key();
-    match census_dir_for(&key) {
-        Some(census) => census.join(census_out::LOWERED_FILE),
-        None => beside_lowered(dir, &key),
-    }
+/// when [`census_dir`] is some, else [`beside_lowered_path`]. None for a
+/// release with a named pool: both hold the rule's pool only (#6199).
+pub(super) fn cache_path(rel: &Release) -> Option<PathBuf> {
+    rel.pool_key().is_none().then(|| {
+        let key = key();
+        match census_dir_for(&key) {
+            Some(census) => census.join(census_out::LOWERED_FILE),
+            None => beside_lowered(rel.dir(), &key),
+        }
+    })
 }
 
 /// The per-card verdicts cache matching [`cache_path`].
-pub(super) fn verdicts_cache_path(dir: &Path) -> PathBuf {
-    let key = key();
-    match census_dir_for(&key) {
-        Some(census) => census.join(census_out::VERDICTS_FILE),
-        None => beside_verdicts(dir, &key),
-    }
+pub(super) fn verdicts_cache_path(rel: &Release) -> Option<PathBuf> {
+    rel.pool_key().is_none().then(|| {
+        let key = key();
+        match census_dir_for(&key) {
+            Some(census) => census.join(census_out::VERDICTS_FILE),
+            None => beside_verdicts(rel.dir(), &key),
+        }
+    })
 }
 
 /// Where a pass writes when the shared census is not its source:
@@ -330,7 +335,7 @@ pub fn parse_verdicts(bytes: &[u8]) -> Option<Verdicts> {
 pub(super) fn read_lowered_cache(
     rel: &Release,
 ) -> Result<Option<Vec<Lowered>>, crate::ogram::Error> {
-    let Ok(bytes) = std::fs::read(cache_path(rel.dir())) else {
+    let Some(Ok(bytes)) = cache_path(rel).map(std::fs::read) else {
         return Ok(None);
     };
     let Some(body) = unseal(&bytes) else {

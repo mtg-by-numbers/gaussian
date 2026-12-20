@@ -16,7 +16,7 @@
 //! - [`window`] lists the window: the seat's mana abilities (less one that
 //!   gives its source up and leaves the locked total unpayable,
 //!   `activate::sacrifice`), then `DONE` once the pool pays the total, or
-//!   [`ABANDON`] once nothing can.
+//!   [`ABANDON`] once nothing can or nothing else is listed.
 //! - [`answer`] answers it, accepting what [`window`] lists and nothing
 //!   else: a mana ability pushes its own `Activate` frame above (605.3b, no
 //!   mark of its own: the payer's mark covers it, 734.1); `DONE` moves on to
@@ -44,13 +44,15 @@ pub const ABANDON: u32 = 1;
 
 /// What the window must not offer: the frame's own `{T}` source and, for
 /// an `Activate` frame with a chosen cost leg, a source it needs as a
-/// candidate (CR 602.2b, 601.2h); nothing for a `Cast` frame.
+/// candidate (CR 602.2b, 601.2h); for a `Cast` frame, a mana ability that
+/// gives up a permanent the payment tapped for convoke or improvise
+/// (`convoke::spent`, CR 601.2g, 601.2h).
 pub fn bar<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
 ) -> Result<activate::Bar, StepError> {
     if f.kind != FrameKind::Activate {
-        return Ok(activate::Bar::NONE);
+        return Ok(super::cast::convoke::spent::bar(cx, f));
     }
     activate::try_frame_bar(cx, f)
 }
@@ -66,7 +68,8 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let bar = bar(cx, f)?;
     cx.pull(ViewId::SbaCand)?;
     // 05 "Automatic payment": the option's rule pays when it can.
-    if autopay::autopay_on(cx.g) {
+    let auto = autopay::autopay_on(cx.g);
+    if auto {
         let t = cx.read_plan(f.at as usize);
         let admit = super::admit::admit(cx, f)?;
         match autopay::try_next_except(cx, seat, &t, bar, admit)? {
@@ -89,6 +92,10 @@ pub fn open<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         // One `stuck` run per posing: `window` and `answer` read the bit.
         let on = !pool_pays(cx, f, seat)? && stuck(cx, f, seat, &bar)?;
         set_stuck(cx, f, on)?;
+        // Rule 6: a window of one source of rule 1's shape is not posed.
+        if auto && let Some((slot, i)) = autopay::lone::take(cx, seat, |cx, s| window(cx, f, s))? {
+            return activate::begin_auto(cx, seat, slot, i).map(|()| Flow::Continue);
+        }
         return Ok(Flow::Decide(Ask {
             seat,
             answerer: seat,
@@ -107,6 +114,24 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     f: FrameRef,
     sink: &mut Sink,
 ) -> Result<(), StepError> {
+    let (seat, abilities) = sources(cx, f, sink)?;
+    let t = cx.read_plan(f.at as usize);
+    let pays = pool_pays(cx, f, seat)?;
+    if pays && !withheld(abilities != 0, t.generic == 0 && t.typed == [0; 7]) {
+        sink.push(code(class::DONE, 0));
+    } else if stuck_bit(cx, f) || (!pays && bare(sink.count())) {
+        sink.push(code(class::DONE, ABANDON));
+    }
+    Ok(())
+}
+
+/// The window's sources (mana abilities, then the permanents to tap-pay and
+/// the cards to delve): the payer and how many mana abilities it listed.
+fn sources<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    sink: &mut Sink,
+) -> Result<(u8, u32), StepError> {
     cx.pull(ViewId::SbaCand)?;
     let seat = cx.read(f.at as usize + SEAT, 1) as u8;
     let bar = bar(cx, f)?;
@@ -117,12 +142,30 @@ pub fn window<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let abilities = sink.count();
     super::cast::convoke::list(cx, f, seat, sink)?;
     super::cast::delve::list(cx, f, seat, sink)?;
-    if pool_pays(cx, f, seat)? && !withheld(abilities != 0, t.generic == 0 && t.typed == [0; 7]) {
-        sink.push(code(class::DONE, 0));
-    } else if stuck_bit(cx, f) {
-        sink.push(code(class::DONE, ABANDON));
-    }
-    Ok(())
+    Ok((seat, abilities))
+}
+
+/// Whether a window the pool cannot pay lists `n` sources and nothing to
+/// answer with: it offers [`ABANDON`], so a payment decision always has an
+/// option (CR 601.2h, 734.1; 05 "no dead end"). Reached only when the listing's
+/// potential and the window disagree about a source (#6240).
+#[inline]
+fn bare(n: u32) -> bool {
+    n == 0
+}
+
+/// Whether the window lists no source ([`bare`]): [`answer`]'s test of an
+/// [`ABANDON`] the stuck bit does not cover. Cold: only that answer runs it.
+#[cold]
+#[inline(never)]
+fn lists_none<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+) -> Result<bool, StepError> {
+    let mut one = [0u32; 1];
+    let mut sink = Sink::head(&mut one);
+    sources(cx, f, &mut sink)?;
+    Ok(bare(sink.count()))
 }
 
 /// Engine points, cold: the wrong engines that withhold `DONE` from a window
@@ -209,7 +252,7 @@ pub fn answer<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         class::DONE => {
             let ok = match arg_of(action) {
                 0 => pool_pays(cx, f, seat)?,
-                ABANDON => !pool_pays(cx, f, seat)? && stuck_bit(cx, f),
+                ABANDON => !pool_pays(cx, f, seat)? && (stuck_bit(cx, f) || lists_none(cx, f)?),
                 _ => false,
             };
             if !ok {

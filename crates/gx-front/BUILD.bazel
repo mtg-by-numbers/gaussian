@@ -78,7 +78,7 @@ gx_tests(
     solo = ["lower_index"],
     # Files per bundled test binary: the card-data files are slow (74 s in one bundle of 40).
     bundle_size = 20,
-    heavy = ["source_cache"],
+    heavy = ["source_cache", "unpinned"],
     card_data = [
         "finish_decks_095",
         "anytype",
@@ -178,6 +178,7 @@ gx_tests(
         "granted_trigger",
         "granted_trigger_effect",
         "history_filter",
+        "craft",
         "in_zone_exile",
         "ir_version",
         "keyword_family_filter",
@@ -210,6 +211,7 @@ gx_tests(
         "shared_name",
         "snow_mana",
         "source_cache",
+        "unpinned",
         "spectacle",
         "spell_colour_change",
         "spell_sacrifice_history",
@@ -270,6 +272,7 @@ gx_tests(
         "given_anyof",
         "graft",
         "hand_discard",
+        "craft",
         "in_zone_exile",
         "ir_version",
         "keyword_family_filter",

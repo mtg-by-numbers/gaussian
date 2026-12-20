@@ -595,7 +595,11 @@ fn any_amount<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         reg: min_bits >> 1 & 7,
     };
     let at = choose::push(cx, &spec)?;
-    choose::option::set_count(cx, at, lo as u8 + 1)?;
+    if has_x(&ab) {
+        choose::option::set_pay_x(cx, at, lo as u8 + 1)?;
+    } else {
+        choose::option::set_count(cx, at, lo as u8 + 1)?;
+    }
     Ok(Flow::Continue)
 }
 

@@ -484,6 +484,11 @@ pub enum Filter {
     /// 115.9b): read where a cost is set, after targets are chosen (CR 601.2f).
     /// Only a cost modifier's spell filter lowers it, as the whole filter.
     HasTargetMatching(Box<Filter>),
+    // SIGN: #5159 list 098, appended
+    /// The card was put into the graveyard it is in this turn (CR 400.7, 404.1,
+    /// 500.4): from the battlefield or from a library (`Some`), or from any other
+    /// zone (`None`). A token or a copy is not a card (CR 111.7, 707.10).
+    ArrivedThisTurn(Option<Zone>),
 }
 
 /// The permanents whose colours a [`Filter::SharesColourAmong`] reads.
@@ -581,6 +586,11 @@ pub enum ObjSet {
     /// they last existed before the move ("creatures they controlled that were
     /// exiled this way"; CR 608.2h, 400.7j).
     MovedBefore(u8, Box<Filter>),
+    // #6080 an X-bounded target word past eight places (D-LABEL append)
+    /// The picks of the spell's X-bounded target word, a run kept in the stack
+    /// object's targets after its fixed places ("untap X target lands"; CR 601.2c,
+    /// 107.3, 608.2b). The run is as long as the announced X.
+    RunWord,
 }
 
 /// The payload of [`ObjSet::ChosenUpTo`].

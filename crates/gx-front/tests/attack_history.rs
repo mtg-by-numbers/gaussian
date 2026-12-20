@@ -125,14 +125,15 @@ fn the_counted_attack_batches_lower_to_attacks_with() {
 }
 
 /// Any other window, measure, event shape, count or comparison keeps a named
-/// refusal, never a lowering by guess.
+/// refusal, never a lowering by guess. A tree that no longer names the candidate
+/// keeps the kind.
 #[test]
 fn every_other_history_shape_refuses() {
     let cases = [
         (
             r#""window":"ThisCombat""#,
             r#""window":"ThisTurn""#,
-            "ObjectFilter::Condition",
+            "shape:candidate other",
         ),
         (
             r#""measure":"Occurrences""#,
@@ -142,22 +143,22 @@ fn every_other_history_shape_refuses() {
         (
             r#""comparison":"GreaterOrEqual","value":{"args":1"#,
             r#""comparison":"GreaterOrEqual","value":{"args":2"#,
-            "ObjectFilter::Condition",
+            "shape:candidate other",
         ),
         (
             r#""comparison":"GreaterOrEqual","value":{"args":1"#,
             r#""comparison":"Equal","value":{"args":1"#,
-            "ObjectFilter::Condition",
+            "shape:candidate other",
         ),
         (
             r#""defenders":{"Players":{"args":{"kind":"AbilityController"},"kind":"One"}}}},"measure""#,
             r#""defenders":"Any"}},"measure""#,
-            "ObjectFilter::Condition",
+            "shape:candidate other",
         ),
         (
             r#""kind":"SameObject"},"by":null"#,
             r#""kind":"SameObject"},"by":{"args":{"kind":"AbilityController"},"kind":"One"}"#,
-            "ObjectFilter::Condition",
+            "shape:candidate other",
         ),
         (
             r#""attackers":{"args":{"kind":"Candidate"},"kind":"SameObject"}"#,

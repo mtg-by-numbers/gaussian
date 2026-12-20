@@ -25,10 +25,10 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../../docs/hld/02-ir-program-filters.md).
 
-use super::m1_thisway::{body_map, with};
+use super::m1_thisway::{body_map, lowered_copy, lowered_trigger_copy, own_ins, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::{ability as lower_ability, destination, instructions};
+use crate::lower::ability::{destination, instructions};
 use crate::lower::filter::set;
 use crate::lower::{Refusal, args, kind, null, shape};
 use gx_ir::ability::Ability;
@@ -447,9 +447,33 @@ fn rewrite(ins: &[Value]) -> Result<Option<Vec<Value>>, Refusal> {
 /// rewritten copy; `None` for any other.
 fn ability(a: &Value) -> Answer<Ability> {
     match body_map(a, rewrite) {
-        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(Some(copy)) => {
+            let since = crate::fields::mark();
+            let lowered = lowered_copy(a, &copy);
+            if lowered.is_ok() {
+                credit_tail(since, own_ins(a), own_ins(&copy));
+            }
+            Some(lowered)
+        }
         Ok(None) => None,
         Err(e) => Some(Err(e)),
+    }
+}
+
+/// #3536: [`rewrite`] merges one pair into one instruction and rewrites the
+/// instructions after it (their reads of the pair's count or moved set), so
+/// each of those is credited against its rewrite, which lowered in its place
+/// (where the lowering read it, [`crate::fields::read_rewritten`]).
+/// The instructions before the pair are equal clones.
+fn credit_tail(since: crate::fields::Mark, orig: &[Value], copy: &[Value]) {
+    if !crate::fields::is_armed() || orig.len() != copy.len() + 1 {
+        return;
+    }
+    let Some(i) = orig.iter().zip(copy).position(|(o, c)| o != c) else {
+        return;
+    };
+    for (o, c) in orig[i + 2..].iter().zip(&copy[i + 1..]) {
+        crate::fields::read_rewritten(since, o, c);
     }
 }
 
@@ -466,7 +490,13 @@ fn triggered(x: &Value, ev: &Value) -> Answer<Ability> {
     match rewrite(ins) {
         Ok(Some(new)) => {
             let copy = with(x, "body", with(body, "instructions", Value::Arr(new)));
-            Some(crate::lower::ability::triggered(&copy, ev))
+            let since = crate::fields::mark();
+            let lowered = lowered_trigger_copy(x, &copy, ev);
+            if lowered.is_ok() {
+                let new = field(field(&copy, "body"), "instructions");
+                credit_tail(since, ins, new.arr().unwrap_or(&[]));
+            }
+            Some(lowered)
         }
         Ok(None) => None,
         Err(e) => Some(Err(e)),

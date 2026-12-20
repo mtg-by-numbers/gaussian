@@ -80,9 +80,7 @@ fn move_leg(
 /// only if you control ..." restriction, each named by its own mutation.
 fn dropped(l: &LegWord, m: Mutation) -> bool {
     match l {
-        LegWord::Life(_) | LegWord::LifeIdentity | LegWord::LifeHalf => {
-            matches!(m, Mutation::LifeFree | Mutation::LifePaymentSkipped)
-        }
+        LegWord::Life(_) | LegWord::LifeIdentity | LegWord::LifeHalf => m == Mutation::LifeFree,
         LegWord::LoyaltyAdd(_) | LegWord::LoyaltyRemove(_) => matches!(
             m,
             Mutation::LoyaltyCostDropped
@@ -90,7 +88,7 @@ fn dropped(l: &LegWord, m: Mutation) -> bool {
                 | Mutation::OncePerTurnDropped
         ),
         LegWord::OncePerTurn | LegWord::OnceEver => m == Mutation::OncePerTurnDropped,
-        LegWord::MaxPerTurn(_) => matches!(
+        LegWord::MaxPerTurn(_) | LegWord::MaxPerTurnCount(_) => matches!(
             m,
             Mutation::OncePerTurnDropped | Mutation::RestrictionDropped
         ),
@@ -137,7 +135,7 @@ pub(in super::super) fn legs(
             LegWord::MoveToHand(n, fw) | LegWord::MoveToExile(n, fw) => {
                 move_leg(matches!(l, LegWord::MoveToHand(..)), *n, fw, ids, m)
             }
-            LegWord::UntapThis => Ok(cr2_costs::untap_leg(m)),
+            LegWord::UntapThis => Ok(cr2_costs::untap_leg()),
             LegWord::DiscardHand => Ok(Leg {
                 kind: spell_legs::DISCARD_HAND,
                 n: 1,
@@ -163,9 +161,6 @@ pub(in super::super) fn legs(
             }
             LegWord::Life(n) => Ok(plain_leg(leg::LIFE, *n)),
             LegWord::Energy(n) => Ok(plain_leg(spell_legs::PAY_ENERGY, u16::from(*n))),
-            LegWord::LifeIdentity if m == Mutation::IdentityLifeIsFixed => {
-                Ok(plain_leg(leg::LIFE, 1))
-            }
             LegWord::LifeIdentity => Ok(plain_leg(leg::LIFE_IDENTITY, 0)),
             LegWord::LifeHalf => Ok(plain_leg(gx_prog::spell_legs::LIFE_HALF, 0)),
             LegWord::LoyaltyAdd(n) => Ok(plain_leg(leg::LOYALTY_ADD, *n)),
@@ -175,6 +170,13 @@ pub(in super::super) fn legs(
             LegWord::LoyaltyRemove(n) => Ok(plain_leg(leg::LOYALTY_REMOVE, *n)),
             LegWord::OncePerTurn => Ok(plain_leg(leg::ONCE_PER_TURN, 1)),
             LegWord::MaxPerTurn(n) => Ok(plain_leg(gx_prog::spell_legs::MAX_PER_TURN, *n)),
+            LegWord::MaxPerTurnCount(fw) => cr2_costs::requires_total(
+                gx_prog::spell_legs::MAX_PER_TURN,
+                gx_prog::spell_legs::MAX_PER_COUNT,
+                fw,
+                ids,
+                m,
+            ),
             LegWord::OnceEver => Ok(plain_leg(gx_prog::spell_legs::ONCE_EVER, 1)),
             LegWord::RequiresControl(n, fw) => cr2_costs::requires(false, *n, fw, ids, m),
             LegWord::RequiresSameName(n, fw) => cr2_costs::requires(true, *n, fw, ids, m),

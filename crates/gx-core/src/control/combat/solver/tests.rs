@@ -49,9 +49,11 @@ fn random_problem(rng: &mut Rng, big_boards: &mut usize) -> BlockProblem {
     }
     for a in 0..na {
         prob.att_rew[a] = rng.usize(3) as u16;
-        match rng.usize(3) {
-            1 => prob.a_owed_menace[a] = true,
-            2 => prob.a_fresh_menace[a] = true,
+        match rng.usize(5) {
+            1 => prob.a_owed_min[a] = 1,
+            2 => prob.a_owed_min[a] = 2,
+            3 => prob.a_fresh_min[a] = 2,
+            4 => prob.a_fresh_min[a] = 3,
             _ => {}
         }
     }
@@ -78,20 +80,28 @@ fn oracle_dfs(
         let mut total = pair_reward;
         for (a, &cnt) in counts.iter().enumerate().take(prob.na) {
             let rem_cap = prob.a_cap[a].saturating_sub(u16::from(extra_a == Some(a)));
-            if u16::from(cnt) > rem_cap
-                || (extra_a == Some(a) && prob.a_fresh_menace[a] && cnt == 0)
-            {
+            if u16::from(cnt) > rem_cap {
                 return;
             }
+            let owed = prob.a_owed_min[a];
+            let fresh = prob.a_fresh_min[a];
             if extra_a == Some(a) {
+                let need = if fresh >= 2 {
+                    fresh - 1
+                } else {
+                    owed.saturating_sub(1)
+                };
+                if cnt < need {
+                    return;
+                }
                 continue;
             }
-            if prob.a_owed_menace[a] {
-                if cnt == 0 {
+            if owed > 0 {
+                if cnt < owed {
                     return;
                 }
             } else {
-                if prob.a_fresh_menace[a] && cnt == 1 {
+                if fresh >= 2 && cnt > 0 && cnt < fresh {
                     return;
                 }
                 if cnt > 0 {
@@ -162,8 +172,8 @@ fn max_reward_matches_exhaustive_enumeration() {
             prob.na,
             &prob.blk_req[..prob.nb],
             &prob.att_rew[..prob.na],
-            &prob.a_owed_menace[..prob.na],
-            &prob.a_fresh_menace[..prob.na],
+            &prob.a_owed_min[..prob.na],
+            &prob.a_fresh_min[..prob.na],
             &prob.legal[..prob.nb],
             &prob.free[..prob.nb],
         );
@@ -176,17 +186,17 @@ fn step_problem(prob: &BlockProblem, b: usize, a: usize) -> BlockProblem {
     for j in 0..prob.na {
         next.a_row[j] = prob.a_row[j];
         next.att_rew[j] = prob.att_rew[j];
-        next.a_owed_menace[j] = prob.a_owed_menace[j];
-        next.a_fresh_menace[j] = prob.a_fresh_menace[j];
+        next.a_owed_min[j] = prob.a_owed_min[j];
+        next.a_fresh_min[j] = prob.a_fresh_min[j];
         next.a_cap[j] = prob.a_cap[j];
     }
     next.att_rew[a] = 0;
     next.a_cap[a] = prob.a_cap[a].saturating_sub(1);
-    if prob.a_fresh_menace[a] {
-        next.a_fresh_menace[a] = false;
-        next.a_owed_menace[a] = true;
-    } else if prob.a_owed_menace[a] {
-        next.a_owed_menace[a] = false;
+    if prob.a_fresh_min[a] >= 2 {
+        next.a_fresh_min[a] = 0;
+        next.a_owed_min[a] = prob.a_fresh_min[a] - 1;
+    } else if prob.a_owed_min[a] > 0 {
+        next.a_owed_min[a] -= 1;
     }
     for i in 0..prob.nb {
         if i == b {
@@ -232,7 +242,7 @@ fn extendable_always_admits_free_witness_step() {
                     Some(m_next),
                     "seed={SEED:#x} board_idx={board_idx} pair=({b}, {a}): post-step max_reward mismatch"
                 );
-                if next.a_owed_menace[a] {
+                if next.a_owed_min[a] > 0 {
                     let bit = 1u64 << a;
                     let has_free_partner = (0..next.nb).any(|b2| {
                         next.free[b2] & bit != 0
@@ -241,7 +251,7 @@ fn extendable_always_admits_free_witness_step() {
                     });
                     assert!(
                         has_free_partner,
-                        "seed={SEED:#x} board_idx={board_idx} pair=({b}, {a}): owed menace has no free extendable partner (m_next={m_next})"
+                        "seed={SEED:#x} board_idx={board_idx} pair=({b}, {a}): owed min-blocker has no free extendable partner (m_next={m_next})"
                     );
                 } else if m_next > 0 {
                     let has_free_step = (0..next.nb).any(|b2| {
@@ -272,9 +282,11 @@ fn random_capped_problem(rng: &mut Rng) -> BlockProblem {
         }
     }
     for a in 0..prob.na {
-        match rng.usize(4) {
-            1 => prob.a_owed_menace[a] = true,
-            2 => (prob.a_fresh_menace[a], prob.att_rew[a]) = (true, rng.usize(3) as u16),
+        match rng.usize(6) {
+            1 => prob.a_owed_min[a] = 1,
+            2 => prob.a_owed_min[a] = 2,
+            3 => (prob.a_fresh_min[a], prob.att_rew[a]) = (2, rng.usize(3) as u16),
+            4 => (prob.a_fresh_min[a], prob.att_rew[a]) = (3, rng.usize(3) as u16),
             _ => prob.att_rew[a] = rng.usize(3) as u16,
         }
         prob.set_attacker_cap(a, [0, 1, 2, 3, u16::MAX][rng.usize(5)]);
@@ -293,10 +305,17 @@ fn max_blockers_cap_and_skip_mask_unit_cases() {
         p
     };
     let mut p = mk(2, 1, 0);
-    (p.att_rew[0], p.a_fresh_menace[0]) = (1, true);
+    (p.att_rew[0], p.a_fresh_min[0]) = (1, 2);
     assert_eq!(p.max_reward(&mut n, &mut a, 0, None), Some(0));
     assert!(!p.extendable_excluding(&mut n, &mut a, 0, 0, 0, 0));
     assert!(p.can_skip_blocker(&mut n, &mut a, 0, 0, 0));
+
+    // MinBlockers(3) + MaxBlockers(2) + MustBeBlocked is unblockable even with 3 blockers.
+    let mut r = mk(3, 2, 0);
+    (r.att_rew[0], r.a_fresh_min[0]) = (1, 3);
+    assert_eq!(r.max_reward(&mut n, &mut a, 0, None), Some(0));
+    assert!(!r.extendable_excluding(&mut n, &mut a, 0, 0, 0, 0));
+    assert!(r.can_skip_blocker(&mut n, &mut a, 0, 0, 0));
 
     let mut p = mk(3, 2, 1);
     assert_eq!(p.max_reward(&mut n, &mut a, 0, None), Some(2));
@@ -308,9 +327,12 @@ fn max_blockers_cap_and_skip_mask_unit_cases() {
     assert!(!p.extendable_excluding(&mut n, &mut a, 0, 0, 0, 0));
 
     let mut q = mk(3, u16::MAX, 0);
-    q.a_owed_menace[0] = true;
+    q.a_owed_min[0] = 1;
     assert!(q.can_skip_blocker(&mut n, &mut a, 0, 0b01, 1));
     assert!(!q.can_skip_blocker(&mut n, &mut a, 0, 0b11, 2));
+    q.a_owed_min[0] = 2;
+    assert!(q.can_skip_blocker(&mut n, &mut a, 0, 0, 0));
+    assert!(!q.can_skip_blocker(&mut n, &mut a, 0, 0b01, 1));
 }
 
 #[test]

@@ -219,3 +219,12 @@ fn damage_to_a_creature_reads_as_the_damage_it_marked() {
     assert_eq!(got.matches(&get).count(), 2, "{got}");
     assert!(got.contains("SUB r1, r1, r3") && got.contains("ADD r1, r1, r3"), "{got}");
 }
+
+/// CR 309.7: the completed-dungeon count is one `GET` of the seat's `DUNGEONS_DONE`
+/// property (36) into the amount.
+#[test]
+fn a_dungeons_completed_count_is_one_get_of_the_seat() {
+    let gain = Effect::GainLife(you(), num(Expr::DungeonsCompleted(PlayerRef::You)));
+    let got = compile(vec![gain]).expect("compiles");
+    same(&got, &["GET r0, ctx.controller, #36", "GAIN_LIFE ctx.controller, r0"]);
+}

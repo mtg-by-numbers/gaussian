@@ -185,6 +185,7 @@ expect    := "life" SEAT INT | "count" SEAT ZONE N | "zone" @h ZONE
 VERDICT   := legal | size | copies | identity | chosen | commander
 OFFER     := "attack" @h (SEAT | @h) | "block" @h @h | "activate" @h [N]
            | "target" @h | "choose" (SEAT | @h | "done" | NAME)
+           | "amount" (N | N ".." N)
 DKIND     := priority | choose | trigger-order | attackers | blockers | mulligan
 ZONE      := library | hand | battlefield | graveyard | stack | exile | command
 STEP      := untap | upkeep | draw | main1 | begin-combat | attackers
@@ -245,6 +246,10 @@ pending choice (`choose SEAT|@h`) or finishing that choice with the picks made
 so far (`choose done`, as a search that finds nothing, 701.23b), so a scenario proves what
 a keyword or summoning sickness allows (302.6, 702) and which objects a spell
 may target (115.1, 115.5: `not-offered target @h` of the spell itself).
+`offered amount LO..HI` holds when the amounts the pending choice lists (its
+`CHOOSE | n` entries) are exactly `LO` to `HI`, as a combat damage division's
+ask (510.1c, 702.19b); `offered amount N` and `not-offered amount N` check one
+amount, and a range takes `offered` only (`run::engine::observe::amounts`).
 
 `deck SEAT VERDICT` judges the seat's deck, its `commander` lines and every
 `card` line it owns, with `gx-prog::format::check` against the scenario's
@@ -324,7 +329,10 @@ at 601.2b and read by `ctx.x` at resolution), `modes N` (one of N modes
 announced first; with `modes-pick MIN MAX` from MIN to MAX of them, each once,
 and with `surcharge MANA` that cost more for each mode past the first, CR 700.2,
 702.120a; `modes-chosen-by another`: another player chooses them, the caster picking which when there are several, CR 700.2e), `divide N` (N divided among its targets, at least one each) and
-`up-to` after a `target` (that target may be left unchosen, CR 601.2c).
+`up-to` after a `target` (that target may be left unchosen, CR 601.2c); `word` after a
+later `target` makes it a further place of the word before it (a place differs from the word's earlier
+ones, and an unchosen place leaves the rest unchosen), and `x-count` after a `target` makes it a
+place of a word of exactly the announced X (CR 107.3a).
 
 `activated ACOST "ASM"` gives any def an activated ability, in printed order:
 its mana cost, `{T}`, its effect, and one constant `kI` per `adds MANA` (a mana
@@ -604,7 +612,7 @@ scenarios/
 | `four_seat` | `yes` (a four-seat pass), `needed` (multiplayer, none yet) or `-` |
 | `cert` | `A`, `B` or `C` from 12's differ; `-` until it lands |
 | `scenarios` | citing scenario paths, comma-separated, or `-` |
-| `credit` | `switch-off only` (a `follows` row every proof of which is a switch-off mutant), `shared mutant` (a `partial` row only a shared row's kill reached) or `-` |
+| `credit` | on a `follows` row `fixture only` (no proving wrong engine alters a production line), `shared kill` (a proving kill also credits another id) or `switch-off only` (every proving kill switches its rule off); `shared mutant` on a `partial` row only a shared row's kill reached; else `-` (an edge proof) |
 
 </details>
 
@@ -625,8 +633,9 @@ Done when:
 - the ledger row reads follows
 ```
 
-The summary line gives the count per status, then how many `follows` rows are
-switch-off only and how many `partial` rows are a shared mutant.
+The summary line gives the count per status, then the `follows` rows three ways
+(`follows edge E, fixture only F, switch-off or shared kill W`) and how many
+`partial` rows are a shared mutant.
 
 ### Algorithms
 
@@ -708,6 +717,29 @@ kill, in every passing scenario that proves it, is a switch-off still reads
 `follows` and counts; the report marks it `switch-off only` and the summary
 counts it, so the number of rules with only presence proofs stays visible. A
 second scenario with an edge mutant clears the mark.
+
+**Follows by strength** (T2 of the health recheck). One `follows` count hid three
+kinds of proof, so the ledger reports it three ways. A proof is graded per wrong
+engine that kills the scenario on an `[expect]` fact: its **site** is production
+when it turns on a gx-core engine point or a front-end or compile toggle
+(`run::has_site`), and fixture when it only rewrites the store or edits the
+scenario's card around the call.
+
+| Grade | An id's proof | Report `credit` |
+|---|---|---|
+| edge | a kill at a production site that is not a switch-off and credits no other id | `-` |
+| fixture only | every kill is fixture: no production line is altered | `fixture only` |
+| switch-off or shared kill | the kills are at production sites but all switch the rule off, or one also credits another id | `switch-off only`, `shared kill` |
+
+One edge kill in any passing scenario makes the id an edge id. Two ratchets keep
+the grades honest, each a list in `scenarios/` that only shrinks: a new `follows`
+row of the fixture-only grade fails `gx-ledger` and the corpus test
+(`fixture_follows.txt`: the existing ids, counted, stay; the fix for a new one is
+a wrong branch at a production site), and a (wrong engine, scenario) pair that two
+claim-scoped rows name, so that one kill credits two ids, fails the
+`one_wrong_engine_and_scenario_credit_one_id` test (`shared_kills.txt`). A
+rule-wide wrong engine that credits two ids a scenario cites is graded
+`shared kill` by the run itself. No status is changed by hand: the three counts come from the run.
 
 **Affected scenarios.** A changed path `crates/<crate>/src/<module>...` becomes
 `<crate>::<module>` (a `lib.rs` change becomes the whole crate); an id is hit
@@ -813,6 +845,9 @@ tables differ.
   `control::decide` asks `ext_answers` about `cast` and `activate` too, before
   their own answers. The deck check reads a `sideboard SEAT "Name" [N]` setup
   fact of any group as the seat's sideboard (CR 100.4), and the game skips it.
+  The `costs` lane's `autopay` setup word turns on the game option of automatic
+  payment (05 "Automatic payment"), so a scenario states what the payer leaves
+  to the seat.
   `Hooks::start_life` edits the starting life (CR 103.4). In gx-core the
   `Priority` frame asks `control/turn_end.rs::ending` (turns lane; CR 725.1,
   725.2) before its pass count; the stub answers false, at no cost.
@@ -831,7 +866,7 @@ tables differ.
 | run on gaussian | the engine's transitions, at most `budget` | inside the engine: none in core crates; `scenario.load` at start ([14](14-speed-alloc.md)) |
 | read rule maps | every rules doc once, about 3,300 rows | tooling, unscoped |
 | derive the ledger | one pass over ids, one over results | tooling, unscoped |
-| whole corpus | 1,767 `.scn` files under `scenarios/`, <!--num ledger.ids-->3,329<!--/num--> ids, measured at `b0efcfb2f` (`find scenarios -name '*.scn'`) | the 4-file corpus ran in under 0.1 s in a debug build; not re-measured at this size |
+| whole corpus | 3,908 `.scn` files under `scenarios/`, <!--num ledger.ids-->3,330<!--/num--> ids, counted at `8f7c947678` (`find scenarios -name '*.scn'`) | the 4-file corpus ran in under 0.1 s in a debug build; not re-measured at this size |
 
 </details>
 
@@ -848,7 +883,7 @@ nothing in core crates.
   column of a rule map is informational evidence about the reference engine only,
   never an input to gaussian's ledger status.
 - **Dry proves nothing.** `dry`, `not-impl` included, never contributes to `follows` or `partial`.
-- **One id per kill.** A mutant's kill of a scenario credits at most one id.
+- **One id per kill.** A mutant's kill of a scenario credits at most one id per row; a wrong engine named by two rows of one scenario is a *shared kill* (graded weak), and a new such claim-scoped pair is refused.
 - **Every id has a row.** The ledger has exactly one row per id at the pin; an id
   with no rule-map home is `not-impl` with home `unhomed`, and `check.py` fails it.
 - **Every citation exists.** A scenario citing an id not at the pin is `invalid`,
@@ -908,7 +943,7 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
   under it at an `[expect]` fact, on cases that play real cards.
 
 <details>
-<summary>Templates, 10 rows</summary>
+<summary>Templates, 16 rows</summary>
 
 | Template | CR | Cards | Facts | Wrong engine |
 |---|---|---|---|---|
@@ -922,12 +957,149 @@ supported (it lowers and compiles alone); an unsupported card is counted, not ru
 | `untap-lock` | 502.3, 611.2a | spells that lock a permanent's next untap step, paired with a control Aura | `tapped` after both the former and new controller's untap steps | `SkipUntapPinsController` |
 | `borrowed-permanent` | 701.21a, 109.5, 603.3a | creatures with Blitz, a self-sacrifice activation or a dies trigger, owned by one seat and controlled by another | owner's graveyard on sacrifice, controller's life or hand change, stolen Blitz creature stays | `SacrificeCostToController`, `BlitzSacksStolen`, `StolenTriggerForOwner` |
 | `that-player` | 603.2 | permanents with a step, cast or zone-change trigger acting on `"that player"` | triggering seat's life or hand changes, the other three seats untouched | `EventSubjectPlayerUnfilled` |
+| `repl-order` | 616.1, 616.1e, 616.1f, 614.5 | none: damage by a spell with 2 or 3 of multiply 2, add 1 and 2, prevent 1 and 2; life gain or life loss with 2 or 3 of multiply 2 and 3, add 1 and 2 (no prevent) | `decision` for the affected seat before each pick, then `life` of every seat | `ReplaceChoiceIgnored`, `DeciderIsActive`, `PreventAmountWhole` |
+| `layer-order` | 613.1, 613.4b, 613.4c, 613.4d, 613.7 | none: a green 2/2 artifact creature with vigilance under 2 to 4 of a static set 1/3, a spell's set 5/1, a static +2/+1, two +1/+1 counters, a static switch, a static add-enchantment, a spell's set-creature, a spell's flying, a static lose-all, a static set-red and a spell's add-blue, in an arrival order | `power`, `toughness`, three `has-type` / `not-type`, two `has-keyword` / `not-keyword`, `colour` | `SetPtLate`, `SwitchEarly`, `StaticSizeIgnored`, `PumpToughnessDropped`, `PlusCountersUnread`, `EffectsFirst`, `StaticStampedOldest`, `SetStaticFirst`, `TypeAddDropped`, `TypeSetAdds`, `ColourAddReplaces`, `LoseAllDropped` |
+| `pick-bounds` | 101.3, 101.4, 608.2d, 609.3, 601.2c, 107.3a, 701.9a, 701.20e, 701.23b, 701.23c, 701.23d | none: 1/1 creatures picked by a resolving spell's pick list of 0 to 1, 1, 0 to 2, 1 to 2, 2 or any number, chosen by its controller or its target opponent, or by a cast's target word of up to one, up to two or exactly X = 2; the same pick list over the chooser's hand (a discard); an each-player pick of one creature (every seat with 0, 1 or 2, one seat empty or alone, the active seat first or last); a search of the searcher's own library, by the caster or its target opponent, for one, two or any number of creature cards, or for one or two cards of no stated quality; a pick of 0 to 1, 1, 0 to 2, 1 to 2, 2 or any number of creature cards from among the looked-at top cards of the library; 0, 1, the minimum less one, the minimum, the maximum and one more candidates; two or four seats; every number of picks the bounds allow | `decision` before each pick, `offered` / `not-offered` for each candidate, a decoy (and a matching card in another hand, the searcher's graveyard, another library or below the looked-at cards) and `done`, then `decision priority`, `tapped` / `untapped` or `zone` | `UpToDoneNotOffered`, `TargetCountDoneEarly`, `PickOfferedAgain`, `PickDoneEarly`, `SearchMustFind`, `SearchQuantityMayFail`, `SearchAnyFindsOne`, `SearchAnyMustFind` |
+| `damage-assign` | 510.1c, 702.19b, 702.2c | none: a power 1, 3 or 5 attacker with no keyword, trample, deathtouch or both, blocked by one 0-power creature (toughness 3, with 0 or 2 marked) or by two (2 and 3; 3 with 2 marked and 1; 1 and 4 with 3 marked); every division from the fewest to the most the rule allows at each ask; two or four seats | `decision choose damage` at each ask, `life` of the attacked seat, `zone` or `zone` and `damage` of each blocker | `DamageAutoDivided`, `DamageDestroysAtOnce` |
+| `repl-order-card` | 616.1, 616.1e, 616.1f, 614.5 | pairs of permanents with one replacement member `GainLifePlus`, `GainLifeTimes`, `DamageMultiply`, `DamagePlus` or `PreventDamageAmount` with plain filters, 3 per member and number; a life gain of 2, or the damage of a real instant with a fixed amount | `decision` for the affected seat, then `life` of every seat, from the printed numbers | `ReplaceChoiceIgnored`, `DeciderIsActive`, `PreventAmountWhole` |
+| `layer-order-card` | 613.1, 613.4b, 613.4c, 613.7 | pairs of permanents with one unconditional static over creatures (all, yours or your opponents', maybe "other") whose changes are a fixed pump, a set base size, a bare keyword granted or lost, losing all abilities or a colour set or added, 3 per change and number; a flying creature card with a fixed size of at least 3/3 as the subject | `power`, `toughness`, `has-keyword` / `not-keyword` for each keyword in play, `colour`, from the printed changes through the CR 613 evaluator | `SetPtLate`, `PumpToughnessDropped`, `NewestEffectFirst`, `ColoursDropped` |
 
 </details>
+
+#### Interaction templates
+
+An interaction template reads no card: it crosses its own parameters (the event kind, which effects, who
+controls them, how many seats, which seat is affected, the order picked) and its expander ignores the
+corpus. An expected fact comes from a formula written from the rule over those parameters, never from
+the engine; `repl-order` folds the picked effects over the event's amount (each applies once, in the
+picked order, CR 616.1f and 614.5; an amount that reaches 0 ends the event, CR 614.7, and 120.8 for damage), and a test checks
+the fold against values worked by hand. A family has no card classes to bound it, so the 500-case cap
+binds by sampling: `repl-order` takes every pick order of every two-effect group and the three-effect
+groups whose FNV-1a key hash is 2 mod 3, 480 cases. A wrong engine may make a case ask a pick the case
+does not expect; that case is a misfit, and the test needs one case that fails at an `[expect]` fact.
+
+`layer-order` gets its facts from a reference evaluator written from CR 613: layers 4, 5 and 6, then
+sublayers 7b, 7c and 7d, and within one the effects by timestamp, which is the arrival order (a static
+when its source enters, a spell's effect when it resolves, CR 613.7a and 613.7b); no effect of the family
+depends on another (613.8 is not modelled), and no order leaves the creature with toughness below 1. It
+takes every case of two effects, every case of the power and toughness effects alone, and of the rest
+the cases whose name's FNV-1a hash is 0 mod 64: 429 cases.
+
+`pick-bounds` gets its facts from the bounds clamped to the candidates (CR 609.3, 101.3: as many as
+possible, never more than the maximum): a pick is asked while fewer than the clamped maximum are made,
+`done` is offered once the clamped minimum is, and a picked permanent is not offered again. It takes
+every case, 486: 168 of permanents, 136 of a hand (a discard, CR 701.9a: the candidates are the chooser's own cards of the kind, and a matching card in another hand is never offered), 36 of an each-player pick (CR 101.4: the seats are asked in turn order from the active seat, one with no creature skipped, and each is offered only its own), 112 of a library search and 34 of a look. A search's candidates are the cards of its stated quality in the searched library; with a stated quality its bounds are 0 to the number asked, so it may find none even when matching cards are there (701.23b), and with none they are the number asked, so it finds as many as it can (701.23c, 701.23d; "any number" admits none either way). A look's candidates are the creature cards among the looked-at top cards, at the bounds the permanent family crosses (701.20e). A matching card in the searcher's graveyard, in another library or under the looked-at cards is never offered. None fails on the engine now (a cast's "up to" target word with no candidate left once asked with `done` as the only answer, #6281, is fixed).
+
+`damage-assign` gets its facts from the division rule written over its own parameters: a blocked attacker divides its damage among its blockers as its controller chooses, the last blocker taking the rest (CR 510.1c, pinned text with no damage assignment order); a trampler puts damage past its blockers only while each has lethal, counting damage already marked (702.19b), and with deathtouch lethal is 1 (702.2c). Each ask is answered with its fewest and its most legal amount. It takes every case, 206. Each ask states the range the engine lists with `offered amount LO..HI` (an ask with one legal amount is not posed), so the range is checked whole and not only through the two amounts a case answers with.
+
+##### Real-card instances of `repl-order` and `layer-order`
+
+The two templates above invent their effects. A real-card instance plays printed cards for them, so
+the engine is checked on lowered cards and not only on hand-written `def`s. It is a separate family
+beside the corpus-free ones, which stay. `repl-order-card` (`template::repl_card`) and
+`layer-order-card` (`template::layer_card`) are built; the bullets below are written for the first,
+and the second's differences follow them.
+
+- **Picking by IR.** The one place the family reads the lowered card is the choice of card: the
+  matcher walks `Corpus::faces` (`template/face.rs:229`, Oracle-id order) for printed records with a
+  replacement, lowers each with `Index::lower_one` (`gx-front/src/lower/index.rs:232`) and keeps a
+  card whose `card.abilities` (`gx-ir/src/card.rs:66`) hold exactly one `Ability::Replacement`
+  (`gx-ir/src/ability.rs:538`), whose member is one of `GainLifePlus` (`:205`), `GainLifeTimes`
+  (`:295`), `DamageMultiply` (`:220`), `DamagePlus` (`:305`) or `PreventDamageAmount` (`:271`), with
+  plain filters: any source or one its controller controls, the players all, "you" or "your
+  opponents", and not combat damage only. A gated member (`OnYourTurn`, `:456`; `When`, `:461`) does
+  not qualify.
+- **Only real cards.** A scenario with an `oracle` def has only `oracle` defs ("Oracle faces"), so a
+  real card cannot take the place of one invented effect. A case is two kept cards of one event kind
+  instead, every pair, in both pick orders, at two seats (the affected seat 2) and four (seat 3, not
+  the active one). The event is a life gain of 2 by an `op`, or the damage of a real instant to the
+  affected seat: the first supported instant in Oracle-id order whose printed record deals a fixed,
+  preventable amount to any one target (a resolving spell restarts after the pick; a one-op routine
+  does not, "Failure modes"). Where each card sits comes from its printed record too: one that
+  reaches "you" is the affected seat's; one that needs a source of yours or reaches opponents is
+  seat 1's, which casts the spell.
+- **Deterministic.** The shape class is the member's variant and its number (`damage-times-2`).
+  Cards go through `expand::pick` (`template/expand.rs:60`): classes in key order, each walked by
+  `fnv1a` of the Oracle id (`:44`), 3 per class that compile and whose printed record the reader
+  reads, and the first 500 cases in pair order. The bytes depend on the release only through which
+  ids it holds and what they lower to, so the same pin (`gx-front/src/ogram.rs:37`) gives the same
+  bytes twice. A pin bump may change the picks; its pull request re-runs `gx-template` and states the
+  new `X of Y supported passed` line.
+- **Numbers.** The lowered member only chooses the card; it gives no number. The multiplier, the
+  addend, the prevented amount, the event kind and whom the effect reaches are read from the card's
+  printed record (`repl_card::printed`), and the damage from the instant's (`repl_card::dart`), the
+  same source every other template uses, and never typed in the template. The reader takes a record
+  with exactly one replacement, working on the battlefield, and besides it only keywords, activated
+  abilities and casting mechanics (nothing else that could move life); any other record is refused
+  and counted with the unsupported cards, not guessed. The expected life is the fold
+  (`interact.rs:29`) over those printed numbers, written from the rule; neither the lowering nor the
+  engine's result is consulted, so a wrong number in the lowering fails a fact and is not tested
+  against itself. The rule of "Templates" that a matcher never reads the lowered card for its
+  expected values stands.
+- **Names.** A scenario names a card only by Oracle id (`def "Gen Card A" oracle ID`, "Oracle
+  faces" above) and its case name uses the first eight characters of each id
+  (`tpl-repl-order-card-damage-AAAAAAAA-BBBBBBBB-s2-pick-ab`); no printed name, no Oracle text.
+- **A release drops a picked card.** There is no pinned list of picked cards: the walk is redone on
+  every run, so a dropped id is simply not met, and the next card of its class in hash order takes
+  the place (`expand.rs:80`). A card that stays but no longer lowers, or compiles, is counted
+  `unsupported` (`face.rs:251`), not run. Neither changes any file by hand; the line's `Y` and
+  `Z` move and the bump's pull request shows it. A scenario that names an id and was tracked (a
+  generated case becomes tracked only when it finds a bug, "Templates") fails `invalid` with
+  `setup:unknown-oracle-id` (`vizier.rs:666`); the bump moves it to the class's next card in the same change.
+- **Measured** at the commit this was written against: `repl-order-card: 108 of 108 supported
+  passed, 4 unsupported, 0 misfits, 0 findings`, the same bytes twice. A damage case passes until
+  the instant has resolved: one round of passes for the spell and one for each card on the
+  battlefield whose printed keywords trigger on casting a noncreature spell (prowess), so such a
+  trigger cannot hide the pick (#6378). A finding is listed in the test only after a hand-written
+  scenario reproduces it.
+  `ReplaceChoiceIgnored`, `DeciderIsActive` and `PreventAmountWhole` each fail an `[expect]` fact on
+  the other cases.
+
+`layer-order-card` differs where the family does:
+
+- **Picking by IR.** The matcher keeps a printed record with a static ability whose lowered card
+  holds exactly one `Ability::Static` with no condition over `Scope::Objects`, each change of it a
+  fixed `Pump`, a `GrantKeyword` or `LoseKeyword`, or a non-defining `Cda` of `SetBasePt`,
+  `LoseAllAbilities` or `Colors`. The shape class is the changes in order (`lose-all+set-1-1`).
+- **Numbers.** Each change, its numbers, its keyword and whom it reaches are read from the printed
+  record (`layer_card::printed`): one static over creatures on the battlefield (all, its
+  controller's or its controller's opponents', maybe "other"), and besides it only keywords that do
+  nothing as the card moves and activated abilities; a mechanic, a trigger, any other filter or a
+  number that is not a constant refuses the card. The subject is the first supported creature card
+  in Oracle-id order whose one printed ability is flying, with a fixed size of at least 3/3, read
+  from its printed record too. The expected characteristics are `layers::eval` (`layers.rs`) over
+  the printed changes in arrival order; a creature card loses its own static under another card's
+  "loses all abilities" (CR 613.1f, the effect never reaches its layer), and a case in which a
+  creature would reach toughness 0 after an arrival is not made.
+- **Cases.** Every pair of kept cards arrives by `op MOVE` from hand (no spell, no trigger), each
+  card at the subject's seat unless it reaches only opponents' creatures. A pair arrives in both
+  orders when the evaluator ends them differently (a timestamp decides, CR 613.7), else once.
+  Ranked: those pairs, then pairs with a change beyond a pump or a grant, then the rest, each rank
+  in FNV-1a order of the case name; the first 500 are kept.
+- **Measured** at the commit this was written against: `layer-order-card: 500 of 500 supported
+  passed, 351 unsupported, 0 misfits, 0 findings`, the same bytes twice; 42 cards kept, 17 pairs a
+  timestamp decides. The wrong engines of `layer-order` that change the program a `def` compiles to
+  (`LoseAllDropped`, `StaticSizeIgnored`) do not reach a real card's program, so the row names the
+  engine-point ones that fail an `[expect]` fact here.
 
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
+
+Which template comes next, and what each one earns: `gx-template --gaps --kills` in a debug build
+(`--top N`, default 20). `--gaps` (`template::gaps`) ranks pairs of effect families, each family a CR
+section of the ledger: a compiled nonland card holds a pair when one of its abilities' parser kinds
+falls in both, and a precon slot when its card does (lists from `$GX_DECKS_DIR/precons`, else
+`~/.cache/gaussian/decks/precons`); a tracked scenario or a generated case crosses a pair when its
+cited ids fall under both sections. It prints the uncovered pairs by precon slots, then cards: the
+next templates' order. `--kills` (`template::kills`) tries each template's passing cases on the
+template's own wrong engines and on those whose rows name an id of a CR rule the case cites (`613`
+for `613.4b`, `702.19` for `702.19b`: wider than the ledger's exact id), lists those a case kills
+at an `[expect]` fact, then tries each killed one on every passing tracked scenario, citing ones
+first (`gx-ledger --mutant M --files ...`), and lists those none kills.
+Measured at the commit this was written against, on four threads (`GX_RUN_THREADS=4`): `--gaps`
+about 80 seconds, `--kills` about 13 minutes; every wrong engine a template kills, a tracked
+scenario kills too.
 
 ### Failure modes
 
@@ -1004,5 +1176,5 @@ ordinary `.scn` under `--out`.
 
 ![CR ledger status counts: dry engine at the old pin, and with the engine now](img/16-ledger.svg)
 
-With only the dry engine nothing follows (top row). With `CoreEngine` the newest analytics row shows <!--num ledger.follows-->600<!--/num--> `follows`, <!--num ledger.partial-->90<!--/num--> `partial`
-and <!--num ledger.not-impl-->2,055<!--/num--> `not-impl` of <!--num ledger.ids-->3,329<!--/num--> ids (bottom row; `docs/hld/spec/analytics.json`, commit <!--num row.commit-->56138f5e7072<!--/num-->, <!--num row.date-->2026-12-01<!--/num-->).
+With only the dry engine nothing follows (top row). With `CoreEngine` the newest evidence row shows <!--num ledger.follows-->1,878<!--/num--> `follows`, <!--num ledger.partial-->124<!--/num--> `partial`
+and <!--num ledger.not-impl-->529<!--/num--> `not-impl` of <!--num ledger.ids-->3,330<!--/num--> ids (`docs/hld/spec/evidence.json`, commit <!--num row.commit-->55a6035c3e38<!--/num-->, <!--num row.date-->2026-12-20<!--/num-->).

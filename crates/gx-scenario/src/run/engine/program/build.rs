@@ -53,7 +53,6 @@ impl ScenarioProgram {
             Timing::Sorcery
         };
         let ctx = mutant::FaceCtx {
-            name: &d.name,
             has_pt: d.pt.is_some(),
             is_vehicle: d.statics.subtypes.iter().any(|s| s == "Vehicle"),
             cost_colours,
@@ -82,6 +81,7 @@ impl ScenarioProgram {
             modes: d.modes,
             divide: d.divide,
             up_to: d.up_to,
+            counts: d.counts,
             abilities,
             regs: regs_of(d.does.as_deref()),
             layout: faces::layout(&d.faces, mutation),

@@ -31,10 +31,12 @@
 //! reads [`set`]. Nothing here allocates.
 
 mod basic;
+mod source_cost;
 use basic::basic_abilities;
 pub use basic::{
     BASIC_MANA_ROUTINE_BASE, basic_ability, basic_ability_by_routine, basic_mana_mask,
 };
+pub use source_cost::{has_source_cost, with_source_cost};
 
 use crate::chars::{self, ch_flag};
 use crate::derive::{Facts, Program, View};
@@ -283,7 +285,8 @@ pub fn granted_abilities<'p>(
 /// Ability `i` of slot `si` in its one index space (see [`try_classify`]):
 /// printed ability `i` of `face` (the face [`chars::ability_face`] names,
 /// `None` face down; suppressed under `LOST_ALL`, CR 613.1f / 305.7), then
-/// layer-6 granted abilities from `own` on (CR 113.10a), then layer-4
+/// layer-6 granted abilities from `own` on (CR 113.10a; a cost that is the
+/// source's mana cost read from `face`, [`with_source_cost`]), then layer-4
 /// intrinsic basic-land mana abilities (CR 305.6, 305.7).
 pub fn ability_at<'p>(
     prog: &'p dyn Program,
@@ -308,7 +311,7 @@ pub fn ability_at<'p>(
         .filter(|_| has_sub)
         .map_or(0, |e| basic_mana_mask(prog, &e, face));
     let granted = granted_abilities(prog, v, si).filter(|_| !granted_ignored());
-    granted.chain(basic_abilities(basic)).nth(j)
+    (granted.chain(basic_abilities(basic)).nth(j)).map(|ab| with_source_cost(prog, face, ab))
 }
 
 /// The most granted abilities a [`Reader`] holds.
@@ -378,7 +381,7 @@ impl Reader {
             .get(..usize::from(self.n))
             .and_then(|r| r.get(usize::from(j)))
         {
-            Some(&r) => prog.ability_by_routine(r),
+            Some(&r) => (prog.ability_by_routine(r)).map(|ab| with_source_cost(prog, face, ab)),
             None => basic_abilities(self.basic).nth(usize::from(j.saturating_sub(self.n))),
         }
     }

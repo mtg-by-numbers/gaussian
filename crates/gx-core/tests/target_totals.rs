@@ -162,8 +162,8 @@ fn spell_fixed_mv_and_power_caps() {
     assert_eq!(w.targets(d0), (true, vec![n2.slot]));
     let d1 = w.choose(d0, n2);
     assert_eq!(w.targets(d1), (true, vec![p6.slot, p5.slot]));
-    let d2 = w.choose(d1, p6);
-    assert_eq!(w.targets(d2), (true, vec![]));
+    // CR 601.2c: with no candidate left the third target is not asked.
+    assert_eq!(w.choose(d1, p6).kind, DecisionKind::Priority);
 }
 
 #[test]
@@ -176,8 +176,7 @@ fn spell_cast_x_and_graveyard_ability_caps() {
     assert_eq!(w.targets(d0), (true, vec![m2.slot, m1.slot]));
     let d1 = w.choose(d0, m2);
     assert_eq!(w.targets(d1), (true, vec![m1.slot]));
-    let d2 = w.choose(d1, m1);
-    assert_eq!(w.targets(d2), (true, vec![]));
+    assert_eq!(w.choose(d1, m1).kind, DecisionKind::Priority);
 
     let os = [(CREATURE, 4, 1), (CREATURE, 3, 1), (CREATURE, 2, 1)];
     let (mut w, p, src, [c4, c3, c2]) = W::setup(Book::new(zc::GRAVEYARD, CREATURE, 3, tot(0x07, TotalProp::ManaValue, TotalCap::Fixed(6)), 2, "RET", &os), zc::GRAVEYARD);

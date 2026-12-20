@@ -101,7 +101,8 @@ fn collect<G: GameStore>(g: &mut G, view: &View<'_>, seat: usize) -> Exerted {
         if rec.link != EXERT_LINK {
             continue;
         }
-        let bit_hit = rec.value & bit != 0;
+        // Engine point (CR 701.43a): wrong, an exerted permanent untaps anyway.
+        let bit_hit = rec.value & bit != 0 && !gx_state::mutant::on("exert-untaps-anyway");
         let has_ctl = rec.value & SKIP_UNTAP_BIT != 0;
         if !bit_hit && !has_ctl {
             continue;
@@ -228,6 +229,29 @@ fn also_untaps<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         && crate::control::player_rules::any(cx, ctl, gx_prog::player_rule::kind::UNTAP_OTHERS)?)
 }
 
+/// The untap step's turn-based actions (CR 502.1, 502.2, 502.3, 703.4a to
+/// 703.4c): phasing, then day and night, then the active seat's permanents
+/// untap (`here`: the active seat is still in the game).
+pub(super) fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: u16,
+    a: usize,
+    here: bool,
+) -> Result<(), StepError> {
+    // Engine point (CR 703.4a): wrong, the permanents untap before phasing.
+    let early = here && gx_state::mutant::on("untap-before-phase-in");
+    if early {
+        untap(cx, f, a)?;
+    }
+    crate::control::phasing::untap(cx)?;
+    // CR 703.4b, 732.2: day and night, after phasing and before untapping.
+    crate::control::daynight::untap(cx, f)?;
+    if here && !early {
+        untap(cx, f, a)?;
+    }
+    Ok(())
+}
+
 /// CR 502.3: the permanents the active seat controls untap, simultaneously
 /// (one event batch); control is the layer-2 controller from `chars` (D12,
 /// CR 613.1b). Phased-out permanents are treated as though
@@ -240,6 +264,16 @@ pub(super) fn untap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     f: u16,
     a: usize,
 ) -> Result<(), StepError> {
+    // Engine point (CR 703.1, 703.4c): wrong, the untap step untaps nothing.
+    if gx_state::mutant::on("untap-step-lost") {
+        return Ok(());
+    }
+    // Engine point (CR 703.4c): wrong, the seat after the active one untaps.
+    let a = if gx_state::mutant::on("untap-next-seat") {
+        (a + 1) % cx.seats()
+    } else {
+        a
+    };
     let bf = zone::battlefield(cx.layout_seats());
     cx.pull(ViewId::Chars)?;
     let has_links = {

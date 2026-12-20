@@ -14,6 +14,25 @@ use crate::trace::ExceptionClass;
 const GRANTED: u8 = 128;
 
 impl Canon {
+    /// Whether the seat can pay the spell `source`'s cost with the splice costs of `chosen` and of `card` added
+    /// (CR 702.47a, 601.2f-h). A cost the glue does not follow (an `{X}`, a change of the cost) counts as payable.
+    fn splice_payable(&mut self, game: &Game, me: PlayerId, source: ObjectId, chosen: &[ObjectId], card: ObjectId) -> bool {
+        let def = game.cards.get(game.state.obj(source).card);
+        let changed = !def.own_cost_changes.is_empty()
+            || game.state.zone(Zone::BATTLEFIELD).iter().any(|&c| !game.cards.get(game.state.obj(c).card).cost_changes.is_empty());
+        if def.cost.x != 0 || changed {
+            return true;
+        }
+        let mut total = def.cost;
+        for &c in chosen.iter().chain([&card]) {
+            match game.cards.get(game.state.obj(c).card).splice {
+                Some(s) => total = total.plus(&s),
+                None => return true,
+            }
+        }
+        self.total_payable(game, me, &total)
+    }
+
     /// A choice of cards as gaussian's pick list: one `PICK` decision per card, its options every card that
     /// may be added now (the engine's own rule says which) and `DONE` once the cards chosen are an answer;
     /// it ends at `DONE` or when nothing more may be added. `None` (an `X` written) when the list can
@@ -29,7 +48,8 @@ impl Canon {
         let untaps = matches!(&request.kind, RequestKind::ChooseCards { purpose, .. } if format!("{purpose:?}") == "Untap");
         // A pick that must take every candidate has one outcome: no decision (grain rule 3): "each player sacrifices N"
         // with N on the battlefield, a cost that taps or sacrifices the only two.
-        if !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapForPower { .. })
+        if !matches!(request.kind, RequestKind::DiscardToHandSize { .. } | RequestKind::TapToReduce { .. })
+            && power_goal(request).is_none()
             && let Some(all) = forced_pick(game, request)
         {
             // All of them, but their owner orders what goes on a library (CR 401.4).
@@ -37,28 +57,44 @@ impl Canon {
         }
         let mut chosen: Vec<ObjectId> = Vec::new();
         loop {
-            let (cards, addable, complete): (Vec<ObjectId>, Vec<bool>, bool) = match &request.kind {
-                RequestKind::DiscardToHandSize { count, hand } => {
+            // Creatures tapped for their power: crew and saddle's total (partner B's choice of cards whose goal is power), or
+            // harmonize's one creature, which takes nothing off unless chosen (CR 702.122a, 702.171a, 702.180a).
+            let tapped_for_power = match &request.kind {
+                RequestKind::TapToReduce { cards, powers, .. } => Some((cards, powers.clone(), 0)),
+                _ => power_goal(request),
+            };
+            let (cards, addable, complete): (Vec<ObjectId>, Vec<bool>, bool) = match (&request.kind, tapped_for_power) {
+                (RequestKind::DiscardToHandSize { count, hand }, _) => {
                     let room = chosen.len() < *count as usize;
                     (hand.clone(), hand.iter().map(|c| room && !chosen.contains(c)).collect(), !room)
                 }
-                RequestKind::TapForPower { cards, powers, minimum, .. } => {
-                    let powers: Vec<i32> = powers.iter().map(|&p| i32::from(p)).collect();
+                (_, Some((cards, powers, minimum))) => {
                     let picked: Vec<usize> = chosen.iter().filter_map(|c| cards.iter().position(|x| x == c)).collect();
                     let total: i32 = picked.iter().map(|&i| powers[i]).sum();
                     // While every creature that helps is needed there is no choice.
                     let left: Vec<i32> = powers.iter().enumerate().map(|(i, &p)| if picked.contains(&i) { 0 } else { p.max(0) }).collect();
-                    if let Some(needed) = needed_power(&left, i32::from(*minimum) - total) {
+                    if let Some(needed) = needed_power(&left, minimum - total) {
                         chosen.extend(needed.into_iter().map(|i| cards[i]));
                         continue;
                     }
-                    let (addable, complete) = power_picks(&powers, &picked, i32::from(*minimum));
+                    let (addable, complete) = power_picks(&powers, &picked, minimum);
                     (cards.clone(), addable, complete)
                 }
                 _ => {
                     let (cards, v) = selection_verdict(game, request, &chosen)?;
                     let add: Vec<bool> = (0..cards.len()).map(|i| v.addable.get(i)).collect();
-                    let tapped: Vec<bool> = cards.iter().zip(&add).map(|(&c, &a)| a && (!untaps || game.state.obj(c).tapped)).collect();
+                    let mut tapped: Vec<bool> = cards.iter().zip(&add).map(|(&c, &a)| a && (!untaps || game.state.obj(c).tapped)).collect();
+                    // A splice card whose cost the spell's total cost could not pay with it is not offered (CR 702.47a, 601.2f-h),
+                    // as gaussian lists it (`control/cast/splice.rs`): with none left, no decision.
+                    if let RequestKind::ChooseCards { source, purpose: Purpose::Splice, .. } = &request.kind {
+                        let before = tapped.iter().filter(|&&t| t).count();
+                        for (i, &c) in cards.iter().enumerate() {
+                            tapped[i] = tapped[i] && self.splice_payable(game, me, *source, &chosen, c);
+                        }
+                        if before > 0 && !tapped.contains(&true) {
+                            self.sess.elided += 1;
+                        }
+                    }
                     (cards, if v.complete || tapped.contains(&true) { tapped } else { add }, v.complete)
                 }
             };
@@ -789,5 +825,17 @@ fn color_index(c: Color) -> u16 {
         Color::Black => 2,
         Color::Red => 3,
         Color::Green => 4,
+    }
+}
+
+/// A choice of creatures to tap with total power N or more (crew, saddle, teamwork; CR 702.122a, 702.171a): partner B asks it as a
+/// choice of cards whose goal is a total of power. The cards, each one's power and N.
+pub(crate) fn power_goal(request: &Request) -> Option<(&Vec<ObjectId>, Vec<i32>, i32)> {
+    match &request.kind {
+        RequestKind::ChooseCards { cards, rule, .. } => {
+            let goal = rule.goal.as_ref().filter(|g| g.of == "power")?;
+            Some((cards, goal.worth.clone(), i32::try_from(goal.least).unwrap_or(i32::MAX)))
+        }
+        _ => None,
     }
 }

@@ -142,7 +142,7 @@ fn cards_in_a_zone_lower() {
         cards("Hand", creature, "GreaterOrEqual", 2),
         cards("Graveyard", creature, "Equal", 2),
         cards("Graveyard", creature, "GreaterOrEqual", 0),
-        cards("Graveyard", any, "Less", 3),
+        cards("Graveyard", any, "Less", 0),
         cards("Hand", any, "GreaterOrEqual", 0),
     ] {
         assert_eq!(
@@ -286,17 +286,19 @@ fn a_source_condition_lowers_to_its_filter() {
     );
 }
 
-/// Another object, or a leaf the leg does not test (a state, a counter),
+/// Another object, or a leaf the leg does not test (tapped, not attacking),
 /// keeps the refusal by name.
 #[test]
 fn a_source_condition_over_another_object_or_an_untested_leaf_refuses() {
-    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
     let attached = r#"{"kind":"AttachedTo","args":{"kind":"Source"}}"#;
     let tapped = r#"{"kind":"Tapped"}"#;
     for c in [
-        matches_cond(attached, creature),
+        matches_cond(attached, tapped),
         matches_cond(r#"{"kind":"Source"}"#, tapped),
-        matches_cond(r#"{"kind":"Source"}"#, r#"{"kind":"Attacking"}"#),
+        matches_cond(
+            r#"{"kind":"Source"}"#,
+            r#"{"kind":"Not","args":{"kind":"Attacking"}}"#,
+        ),
     ] {
         assert_eq!(
             lower(&c).err().as_deref(),
@@ -304,6 +306,39 @@ fn a_source_condition_over_another_object_or_an_untested_leaf_refuses() {
             "{c}"
         );
     }
+}
+
+/// CR 602.5b, 122.1, 506.4, 702.1: the source's own counters of a kind
+/// against a constant, its being attacking or blocking, and a keyword it
+/// lacks are leaves the source test reads.
+#[test]
+fn a_source_condition_on_counters_combat_or_a_missing_keyword_lowers() {
+    use gx_front::ir::keyword::Keyword;
+    let src = r#"{"kind":"Source"}"#;
+    let bricks = r#"{"kind":"Counters","args":{"comparison":"GreaterOrEqual","kind":{"Named":"BrickCounter"},"value":{"kind":"Constant","args":3}}}"#;
+    assert!(matches!(
+        limits(&matches_cond(src, bricks)).cond,
+        Some(ActCond::SourceMatches(Filter::Counters {
+            cmp: Cmp::Ge,
+            value: Value::Fixed(3),
+            ..
+        }))
+    ));
+    let combat = r#"{"kind":"AnyOf","args":[{"kind":"Attacking"},{"kind":"Blocking"}]}"#;
+    assert_eq!(
+        limits(&matches_cond(src, combat)).cond,
+        Some(ActCond::SourceMatches(Filter::AnyOf(vec![
+            Filter::Attacking,
+            Filter::Blocking
+        ])))
+    );
+    let no_defender = r#"{"kind":"Not","args":{"kind":"HasKeyword","args":{"kind":"Defender"}}}"#;
+    assert_eq!(
+        limits(&matches_cond(src, no_defender)).cond,
+        Some(ActCond::SourceMatches(Filter::Not(Box::new(
+            Filter::Keyword(Keyword::Defender)
+        ))))
+    );
 }
 
 /// A `Compare` of an `EventHistory` `event` (measure `Occurrences`, this
@@ -504,6 +539,55 @@ fn a_total_of_another_set_or_comparison_refuses() {
     }
 }
 
+/// The different card types among the cards of `players`' `zone` passing
+/// `filter`.
+fn card_types(players: &str, zone: &str, filter: &str) -> String {
+    format!(
+        r#"{{"args":{{"objects":{{"args":{{"filter":{filter},"kind":"Card","scope":{{"Players":{{"players":{players},"zone":"{zone}"}}}}}},"kind":"Zone"}},"property":"CardTypes"}},"kind":"CountDistinct"}}"#
+    )
+}
+
+const YOU: &str = r#"{"args":{"kind":"AbilityController"},"kind":"One"}"#;
+const ANY: &str = r#"{"kind":"Any"}"#;
+
+/// Delirium, "four or more card types among cards in your graveyard" (CR
+/// 602.5b, 205.2a, 404.1), lowers to the graveyard's type count; another
+/// player's graveyard, a narrowed set, another zone, another comparison or
+/// any player activating it refuses.
+#[test]
+fn delirium_lowers_to_the_yard_type_count() {
+    let yard = card_types(YOU, "Graveyard", ANY);
+    assert_eq!(
+        limits(&compare(&yard, "GreaterOrEqual", 4)).cond,
+        Some(ActCond::YardTypes(4))
+    );
+    let theirs = r#"{"args":{"kind":"AbilityController"},"kind":"OpponentsOf"}"#;
+    let creature = r#"{"args":"Creature","kind":"CardType"}"#;
+    for c in [
+        compare(&card_types(theirs, "Graveyard", ANY), "GreaterOrEqual", 4),
+        compare(&card_types(YOU, "Graveyard", creature), "GreaterOrEqual", 4),
+        compare(&card_types(YOU, "Hand", ANY), "GreaterOrEqual", 4),
+        compare(&yard, "Equal", 4),
+        compare(&yard, "GreaterOrEqual", 0),
+    ] {
+        assert_eq!(
+            lower(&c).err().as_deref(),
+            Some("shape:activation limits"),
+            "{c}"
+        );
+    }
+    let all = json(&format!(
+        r#"{{"kind":"Activated","args":{{"origin":"Ordinary","cost":{{"parts":["TapSymbol"]}},
+            "limits":{{"activators":{{"kind":"All"}},"condition":{},"keyword":null,"modifiers":[],"once":false,"once_each_turn":false,"sorcery":false}},
+            "body":{BODY}}}}}"#,
+        compare(&yard, "GreaterOrEqual", 4)
+    ));
+    assert_eq!(
+        ability::ability(&all).err().as_deref(),
+        Some("shape:activation limits")
+    );
+}
+
 /// One `{T}` activated ability whose limits hold the one modifier `rule`
 /// (an `ActivationRule` args object), no condition.
 fn with_rule(rule: &str, condition: &str) -> J {
@@ -554,7 +638,7 @@ fn an_untapped_host_condition_lowers_and_another_test_on_it_refuses() {
     let untapped = host(r#"{"kind":"Not","args":{"kind":"Tapped"}}"#);
     assert_eq!(limits(&untapped).cond, Some(ActCond::HostUntapped));
     assert!(lower(&host(r#"{"kind":"Tapped"}"#)).is_err());
-    assert!(lower(&host(r#"{"kind":"CardType","args":"Creature"}"#)).is_err());
+    assert!(lower(&host(r#"{"kind":"ControlledBy","args":{"kind":"One","args":{"kind":"AbilityController"}}}"#)).is_err());
 }
 
 /// "Tap enchanted creature" as a cost is `TapHost`.
@@ -570,5 +654,124 @@ fn a_tap_of_the_attached_permanent_lowers_to_tap_host() {
     match ability::ability(&j) {
         Ok(Ability::Activated { cost, .. }) => assert_eq!(cost.parts, vec![CostPart::TapHost]),
         other => panic!("expected an activated ability, got {other:?}"),
+    }
+}
+
+/// An `ExistsPlayer` over the ability controller's opponents with `cond`.
+fn some_opponent(cond: &str) -> String {
+    format!(
+        r#"{{"kind":"ExistsPlayer","args":{{"binding":0,"players":{{"kind":"OpponentsOf","args":{{"kind":"AbilityController"}}}},"condition":{cond}}}}}"#
+    )
+}
+
+/// The bound player.
+const BOUND: &str = r#"{"kind":"One","args":{"kind":"Bound","args":0}}"#;
+
+/// `left` compared at least `n`.
+fn at_least(left: &str, n: i32) -> String {
+    format!(
+        r#"{{"kind":"Compare","args":{{"left":{left},"test":{{"kind":"Compare","args":{{"comparison":"GreaterOrEqual","value":{{"kind":"Constant","args":{n}}}}}}}}}}}"#
+    )
+}
+
+/// CR 602.5b, 102.2: "activate only if an opponent ..." lowers to
+/// `ActCond::Opponent` of the opponent condition a trigger reads: poison
+/// counters (CR 122.1f), a loss of life or damage this turn (CR 119.3,
+/// 120.3a), their turn (CR 102.1), cards in their graveyard and lands they
+/// control, the count's filter in one form.
+#[test]
+fn an_opponent_condition_lowers_to_the_opponent_test() {
+    use gx_front::ir::arith::History;
+    use gx_front::ir::effect::Counter;
+    use gx_front::ir::filter::{PlayerRef, Relation, Zone};
+    use gx_front::ir::flow::Cond;
+    let poison = at_least(
+        &format!(
+            r#"{{"kind":"CountCounters","args":{{"information":"CurrentOrLastKnown","kind":{{"Named":"PoisonCounter"}},"recipients":{{"kind":"Players","args":{BOUND}}}}}}}"#
+        ),
+        3,
+    );
+    let lost = at_least(
+        &format!(
+            r#"{{"kind":"EventHistory","args":{{"event":{{"Player":{{"event":"LosesLife","objects":null,"players":{BOUND}}}}},"measure":"Occurrences","window":"ThisTurn"}}}}"#
+        ),
+        1,
+    );
+    let damaged = at_least(
+        &format!(
+            r#"{{"kind":"EventHistory","args":{{"event":{{"Damage":{{"grouping":"SourceRecipient","kind":"Any","recipients":{{"Players":{BOUND}}},"source_kind":"Any","sources":{{"kind":"Any"}},"subject":"Recipient"}}}},"measure":"Occurrences","window":"ThisTurn"}}}}"#
+        ),
+        1,
+    );
+    let turn = r#"{"kind":"PlayerIsActive","args":{"kind":"Bound","args":0}}"#;
+    let yard = at_least(
+        &format!(
+            r#"{{"kind":"CountObjects","args":{{"kind":"Zone","args":{{"filter":{{"kind":"Any"}},"kind":"Card","scope":{{"Players":{{"players":{BOUND},"zone":"Graveyard"}}}}}}}}}}"#
+        ),
+        8,
+    );
+    let lands = at_least(
+        &format!(
+            r#"{{"kind":"CountObjects","args":{{"kind":"Zone","args":{{"filter":{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Land"}},{{"kind":"ControlledBy","args":{BOUND}}}]}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}}}}}}"#
+        ),
+        4,
+    );
+    let opp = |c: Cond| Some(ActCond::Opponent(c));
+    assert_eq!(
+        limits(&some_opponent(&poison)).cond,
+        opp(Cond::OpponentCounters(Counter::Poison, Cmp::Ge, Value::Fixed(3)))
+    );
+    assert_eq!(
+        limits(&some_opponent(&lost)).cond,
+        opp(Cond::OpponentHistory(History::LifeLost, Cmp::Ge, Value::Fixed(1)))
+    );
+    assert_eq!(
+        limits(&some_opponent(&damaged)).cond,
+        opp(Cond::OpponentHistory(History::DamageTaken, Cmp::Ge, Value::Fixed(1)))
+    );
+    assert_eq!(
+        limits(&some_opponent(turn)).cond,
+        opp(Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::You))))
+    );
+    assert_eq!(
+        limits(&some_opponent(&yard)).cond,
+        opp(Cond::OpponentCount(
+            Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), Filter::Owner(Relation::You)]),
+            Cmp::Ge,
+            Value::Fixed(8)
+        ))
+    );
+    assert_eq!(
+        limits(&some_opponent(&lands)).cond,
+        opp(Cond::OpponentCount(
+            Filter::AllOf(vec![
+                Filter::Zone(Zone::Battlefield),
+                Filter::Controller(Relation::You),
+                Filter::Type(CardType::Land),
+            ]),
+            Cmp::Ge,
+            Value::Fixed(4)
+        ))
+    );
+}
+
+/// An opponent condition the opponent leg does not read keeps the refusal:
+/// "an opponent has more life than you" (a comparison with the activator), a
+/// count of an opponent's tapped lands (a leaf the count leg does not test).
+#[test]
+fn an_opponent_condition_the_leg_does_not_read_refuses() {
+    let more_life = r#"{"kind":"Compare","args":{"left":{"kind":"PlayerNumber","args":{"number":"Life","player":{"kind":"Bound","args":0}}},"test":{"kind":"Compare","args":{"comparison":"Greater","value":{"kind":"PlayerNumber","args":{"number":"Life","player":{"kind":"AbilityController"}}}}}}}"#.to_string();
+    let tapped = at_least(
+        &format!(
+            r#"{{"kind":"CountObjects","args":{{"kind":"Zone","args":{{"filter":{{"kind":"AllOf","args":[{{"kind":"CardType","args":"Land"}},{{"kind":"Tapped"}},{{"kind":"ControlledBy","args":{BOUND}}}]}},"kind":"Permanent","scope":{{"Shared":"Battlefield"}}}}}}}}"#
+        ),
+        2,
+    );
+    for c in [more_life, tapped] {
+        assert_eq!(
+            lower(&some_opponent(&c)).err().as_deref(),
+            Some("shape:activation limits"),
+            "{c}"
+        );
     }
 }

@@ -12,8 +12,8 @@ use gx_oracle::canon::{
 };
 use gx_oracle::trace::{
     BotViewRec, CharsBytesRec, CharsRec, DecisionRec, EndRec, ExceptionClass, ExceptionRec,
-    OptionsRec, PermChars, ProjectionBytesRec, SyncRec, ViewBytesRec, chars_byte_len, chars_bytes,
-    chars_hash, is_digest_line,
+    OptionsRec, PermChars, PoolRec, ProjectionBytesRec, SyncRec, ViewBytesRec, ZonesRec,
+    chars_byte_len, chars_bytes, chars_hash, is_digest_line,
 };
 use gx_state::event::emit::commander as cmdr;
 use gx_state::event::{EmitStore, Purpose, SourceFlag};
@@ -488,6 +488,32 @@ impl TraceOut {
             self.emit_chars(k, &pb.bf_chars);
         }
         hash
+    }
+
+    /// Emits the `Y` record of one sync point: `pools` is the seats' pool
+    /// fields joined by tabs. Verbose side data, never in the rolling digest.
+    pub fn pools(&mut self, k: u32, pools: &str) {
+        self.line.clear();
+        let rec = PoolRec {
+            game: self.game_idx,
+            k,
+            pools,
+        };
+        let _ = rec.write(&mut self.line);
+        self.emit_line();
+    }
+
+    /// Emits the `L` record of one sync point: `zones` is the seats' `hand;library`
+    /// fields joined by tabs. Verbose side data, never in the rolling digest.
+    pub fn zones(&mut self, k: u32, zones: &str) {
+        self.line.clear();
+        let rec = ZonesRec {
+            game: self.game_idx,
+            k,
+            zones,
+        };
+        let _ = rec.write(&mut self.line);
+        self.emit_line();
     }
 
     /// Emits the `C` record (and, verbose, its `F` bytes) of one sync point:

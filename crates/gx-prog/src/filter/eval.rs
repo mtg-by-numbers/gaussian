@@ -28,6 +28,11 @@ fn compare(code: u8, v: i16, k: i16) -> bool {
     }
 }
 
+/// Whether the candidate bears the name id the atom's value holds (CR 201.4).
+fn name_is(a: &Atom, c: &Candidate) -> bool {
+    c.name != 0 && c.name == u32::from(a.value as u16)
+}
+
 /// Whether the candidate has a colour or a card type in common with the earlier
 /// target `a.value`, whose low signature word is in `cx.sigs` (CR 105.2, 205.2a).
 fn shares_sig(a: &Atom, c: &Candidate, cx: &FilterCx) -> (i16, i16) {
@@ -97,6 +102,8 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
         // CR 701.42b, 201.2a: the candidate bears the name of the source's meld partner.
         atom::MELD_PARTNER => Some((i16::from(c.name != 0 && c.name == cx.meld_name), 1)),
         // CR 201.2a, 201.5: the candidate bears the source's own name.
+        // CR 201.4: the candidate bears the card name `value` names.
+        atom::NAME_IS => Some((i16::from(name_is(a, c)), 1)),
         atom::SOURCE_NAME => Some((i16::from(c.name != 0 && c.name == cx.source_name), 1)),
         // CR 301.5, 303.4, 702.151a: candidate is attached to some object.
         atom::ATTACHED_ANY => Some((i16::from(c.attached_to != 0), 1)),
@@ -178,10 +185,15 @@ fn extra_lhs(a: &Atom, c: &Candidate, cx: &FilterCx) -> Option<(i16, i16)> {
     }
 }
 
-/// Evaluates `atom::HOST` (CR 301.5, 303.4, 613) or a per-object this-turn
-/// history atom against `c`; `None` for any other atom kind.
+/// Evaluates `atom::HOST` (CR 301.5, 303.4, 613), `atom::ARRIVED_THIS_TURN` or a
+/// per-object this-turn history atom against `c`; `None` for any other atom kind.
 #[inline]
 const fn bit_lhs(a: &Atom, c: &Candidate) -> Option<(i16, i16)> {
+    // CR 400.7, 404.1: put into its graveyard this turn, from `value`'s zone or any.
+    if a.kind == atom::ARRIVED_THIS_TURN {
+        let code = (c.blocked_by >> super::blocked_by::ARRIVED_SHIFT) as i16;
+        return Some(((code != 0 && (a.value == 0 || code == a.value)) as i16, 1));
+    }
     if a.kind == atom::HOST {
         let mask = a.value as u8;
         // Both control bits name any controller ("attached to a permanent"): a
@@ -220,6 +232,7 @@ const fn turn_history_lhs(kind: u8, bits: u8) -> Option<(i16, i16)> {
         atom::ATTACKED_THIS_TURN => turn_history::ATTACKED,
         atom::DEALT_DAMAGE_THIS_TURN => turn_history::DEALT_DAMAGE,
         atom::ACTIVATED_THIS_TURN => turn_history::ACTIVATED,
+        atom::SADDLED => turn_history::SADDLED,
         atom::WAS_DEALT_DAMAGE_BY_SOURCE => turn_history::DAMAGED_BY_SOURCE,
         atom::DEALT_DAMAGE_TO_EVENT_OBJECT => turn_history::DEALT_TO_EVENT,
         _ => return None,

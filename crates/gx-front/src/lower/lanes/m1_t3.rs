@@ -95,17 +95,27 @@ fn opponent_controls(c: &Value) -> Result<(u8, Filter), Refusal> {
     }
     let b = field(a, "binding").int().ok_or_else(refused)?;
     let c = unbound(field(a, "condition"), b);
+    let since = crate::fields::mark();
+    let lowered = counted_by(&c)?;
+    // #3536: the bound opponent read as the controller of the count (CR 102.2):
+    // what the count read in that copy is the release's condition, read.
+    crate::fields::read_rewritten(since, field(a, "condition"), &c);
+    Ok(lowered)
+}
+
+/// [`opponent_controls`]' condition `c` with the bound player as "you".
+fn counted_by(c: &Value) -> Result<(u8, Filter), Refusal> {
     // The "controls" reading: one player's battlefield, at least K.
-    if let Some(v) = crate::lower::flow::controls(&c) {
+    if let Some(v) = crate::lower::flow::controls(c) {
         if kind(v.player) != Some("AbilityController") {
             return Err(refused());
         }
         return pair(v.minimum, filter(v.filter)?);
     }
     // The shared battlefield counted with the bound player as controller.
-    let (a, t) = (args(&c), field(args(&c), "test"));
+    let (a, t) = (args(c), field(args(c), "test"));
     let ta = args(t);
-    if kind(&c) != Some("Compare")
+    if kind(c) != Some("Compare")
         || kind(t) != Some("Compare")
         || comparison(field(ta, "comparison"))? != Cmp::Ge
     {

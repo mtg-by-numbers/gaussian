@@ -6,7 +6,8 @@ use gx_ir::ability::ActCond;
 
 /// What keeps `effects` from being a mana ability's, if anything: a choice
 /// made on resolution, or a pick for each of a count, which is a loop and a
-/// mana ability keeps no register across a pick (CR 605.3b).
+/// mana ability keeps no register across a pick (CR 605.3b). Mana of different
+/// colours is one pick, so it is one (`routine::mana::different`).
 fn mana_blocker(effects: &[gx_ir::effect::Effect]) -> Option<&'static str> {
     if has_mana_choice(effects) {
         return Some("engine:may in a mana ability");
@@ -37,6 +38,30 @@ fn has_mana_choice(effects: &[gx_ir::effect::Effect]) -> bool {
     })
 }
 
+/// The use limits of an activated ability (CR 602.5b): once each turn and once
+/// ever join `legs`, beside a most uses each turn its condition made. The
+/// `once-per-turn-dropped` wrong compile drops every one of them, a most uses
+/// that is a count (`spell_legs::MAX_PER_COUNT`) included, as the scenario
+/// language's `OncePerTurnDropped` drops its limit words
+/// (`gx-scenario::run::engine::program::words::cost_legs`).
+fn use_limits(limits: &gx_ir::ability::Limits, legs: &mut Vec<spell::Leg>) {
+    if crate::toggle::on("once-per-turn-dropped") {
+        legs.retain(|l| l.kind != gx_prog::spell_legs::MAX_PER_TURN);
+        return;
+    }
+    let once = |kind| spell::Leg {
+        kind,
+        n: 1,
+        filter: gx_prog::filter::Filter::ANY,
+    };
+    if limits.once_each_turn {
+        legs.push(once(spell::leg::ONCE_PER_TURN));
+    }
+    if limits.once {
+        legs.push(once(gx_prog::spell_legs::ONCE_EVER));
+    }
+}
+
 pub(crate) fn ability_row(
     cost: &gx_ir::cost::Cost,
     limits: &gx_ir::ability::Limits,
@@ -63,20 +88,10 @@ pub(crate) fn ability_row(
     }
     match &limits.cond {
         Some(ActCond::CouldProduce(f)) => legs.push(parts::could_produce(f, body, st)?),
-        Some(cond) => legs.push(parts::act_cond(cond, st)?),
+        Some(cond) => parts::act_mode::push(cond, &mut legs, st)?,
         None => {}
     }
-    let once = |kind| spell::Leg {
-        kind,
-        n: 1,
-        filter: gx_prog::filter::Filter::ANY,
-    };
-    if limits.once_each_turn && !crate::toggle::on("once-per-turn-dropped") {
-        legs.push(once(spell::leg::ONCE_PER_TURN));
-    }
-    if limits.once {
-        legs.push(once(gx_prog::spell_legs::ONCE_EVER));
-    }
+    use_limits(limits, &mut legs);
     // CR 400.7j: "the sacrificed creature's power" is the leg's own X.
     let paid = paid::mark(cost, body, &mut legs)?;
     // CR 601.2h: pay what needs the source before the leg that removes it.
@@ -86,7 +101,9 @@ pub(crate) fn ability_row(
     }
     let (modes, mode_targets, targets, extra_up_to) =
         parts::ability_modal_targets(body, &legs, st)?;
-    let c = routine::compile(body, st)?;
+    let mut c = routine::compile(body, st)?;
+    // CR 602.5b, 508.1a: an attack condition's leg reads the ability's watch.
+    parts::act_mode::attack_watch(&mut legs, &mut c.watches, st)?;
     if usize::from(c.targets) > targets.len() {
         return Err("compile:target register".into());
     }
@@ -135,6 +152,7 @@ pub(crate) fn ability_row(
         sorcery: limits.sorcery,
         any_player: limits.any_player,
         counts: upto::ability_counts(body, &legs)?,
+        run_word: crate::routine::run_index(body),
         totals: upto::totals(body)?,
         count_read: c.count_read,
         divide: upto::divide(body)?,
@@ -415,7 +433,11 @@ fn static_row(
     if row.statics.len() == crate::statics::MAX_STATICS {
         return Err("engine:static count".into());
     }
+    let held = granted.len();
     let mut r = crate::statics::row_with(s, st, &mut row.combat, granted)?;
+    // Scoped wrong compile (CR 113.6): a static that grants an ability
+    // works from its owner's graveyard, not the battlefield.
+    r.yard |= granted.len() != held && crate::toggle::on("granting-static-works-from-yard");
     crate::routine::linked::remap_static(&mut r);
     row.ascend |= r.ascend;
     row.statics.push(r);

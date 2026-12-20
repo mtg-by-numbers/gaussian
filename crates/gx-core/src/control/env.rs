@@ -54,6 +54,14 @@ pub struct Env<'a, C> {
     /// `!lowest` and `highest + 1` of the slots it was noted for (zero: none),
     /// so `fill` reads only the slots between.
     pub coupled_seen: [u16; 2],
+    /// A ready test read an activation condition of an ability (CR 602.5b;
+    /// `activate::costs::requires`). Scratch, sticky: a walk that fills a
+    /// listing's potential clears and restores it (`activate::try_potential_met`,
+    /// `cast::list_help::cells_only`); the priority listing reads it after its
+    /// casts and clears it, and `cast::castable` reads it, so a cast
+    /// from the graveyard or a hand is walked again with its card on the stack
+    /// only when some condition was read (`cast::list_help::hold`, CR 601.2a).
+    pub cond_read: bool,
     /// `Program::has_restricted_mana`, read once when the environment is
     /// built so a listing test reads a bool, not a dyn call per card.
     pub restricted_mana: bool,
@@ -86,6 +94,10 @@ pub struct Env<'a, C> {
     /// cost's `{X}` and designates its alternative cost (CR 702.35b) only when
     /// this is true, so a program with no madness card pays nothing per cast.
     pub has_madness: bool,
+    /// `Program::has_run_words`, read once with it: the cast frame and resolution
+    /// look for an "X target" run word (CR 601.2c, 608.2b) only when this is true,
+    /// so a program with none pays no `run_word` read per cast or target decision.
+    pub run_words: bool,
 }
 
 impl<'a, C: ChanceSource> Env<'a, C> {
@@ -160,6 +172,7 @@ macro_rules! core_scratch {
                     stalls: 0,
                     mana_approx: 0,
                     coupled_seen: [0; 2],
+                    cond_read: false,
                     restricted_mana: prog.has_restricted_mana(),
                     reads_hand_stack: prog.has_hand_stack_reads(),
                     target_totals: prog.has_target_totals(),
@@ -172,6 +185,7 @@ macro_rules! core_scratch {
                     has_unless_rules: prog.has_unless_rules(),
                     any_player: prog.has_any_player_abilities(),
                     has_madness: prog.has_madness(),
+                    run_words: prog.has_run_words(),
                 }
             }
             fn legal_list(&self) -> (&[u32], &[u8; 16]) {

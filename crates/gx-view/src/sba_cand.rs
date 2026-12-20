@@ -187,11 +187,15 @@ impl Field {
 
 /// Engine point `copy-ceases-only-in-graveyard` (CR 707.10a), cold: wrong, a
 /// copy off the stack and the battlefield ceases only in a graveyard, and stays
-/// in any other zone. Debug builds only.
+/// in any other zone. Engine point `copy-stays-in-graveyard` (CR 704.5e):
+/// wrong, a copy in a graveyard stays there. Debug builds only.
 #[inline(always)]
 fn copy_ceases_in(n: usize, z: u8) -> bool {
-    !gx_state::mutant::on("copy-ceases-only-in-graveyard")
-        || (0..n).any(|i| z == zone::graveyard(i))
+    let yard = || (0..n).any(|i| z == zone::graveyard(i));
+    if gx_state::mutant::on("copy-stays-in-graveyard") && yard() {
+        return false;
+    }
+    !gx_state::mutant::on("copy-ceases-only-in-graveyard") || yard()
 }
 
 /// The object checks other than 704.5j that slot `si` meets now, a bit per
@@ -204,7 +208,10 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
         return 0;
     }
     if !on_battlefield(f, s) {
-        let gone = s.status & status::TOKEN != 0 && s.zone != zone::battlefield(f.n);
+        // Engine point (CR 704.5d): a token outside the battlefield stays.
+        let gone = s.status & status::TOKEN != 0
+            && s.zone != zone::battlefield(f.n)
+            && !gx_state::mutant::on("token-outside-battlefield-stays");
         // CR 704.5e, 707.10a: a copy (not a token) off the stack and the
         // battlefield; one status test already loaded.
         let copy = !gone
@@ -235,14 +242,22 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     if types & ty::CREATURE != 0 {
         let t = e.toughness;
         if t <= 0 {
-            b |= 1 << obj::TOUGHNESS;
-        } else if !indestructible && i32::from(s.damage) >= lethal_line(e.power, t) {
+            // Engine point (CR 704.5f): a creature of toughness 0 stays.
+            if !gx_state::mutant::on("zero-toughness-stays") {
+                b |= 1 << obj::TOUGHNESS;
+            }
+        } else if (!indestructible || overkill_point(s.damage, t))
+            && i32::from(s.damage) >= lethal_line(e.power, t)
+            // Engine point (CR 704.5g): lethal damage destroys nothing.
+            && !gx_state::mutant::on("lethal-damage-unread")
+        {
             b |= 1 << obj::LETHAL;
         }
         // CR 704.5h: the mark is read by this check, destroyed or not.
         if s.status & status::DEATHTOUCHED != 0 {
             b |= 1 << obj::DEATHTOUCH_SEEN;
-            if t > 0 && !indestructible {
+            // Engine point (CR 704.5h): a deathtouch mark destroys nothing.
+            if t > 0 && !indestructible && !gx_state::mutant::on("deathtouch-mark-unread") {
                 b |= 1 << obj::DEATHTOUCH;
             }
         }
@@ -252,8 +267,14 @@ pub fn obj_bits(f: &Facts<'_>, v: &View<'_>, prog: &dyn Program, si: usize) -> u
     }
     if types & ty::BATTLE != 0 {
         b |= battle::defense_bit(f, prog, s, &e) | battle::protector_bits(f, prog, s, &e);
+    } else if battle::kept_protector_checked(s) {
+        b |= battle::protector_bits(f, prog, s, &e);
     }
-    if counters_of(f, s, counter::PLUS_ONE) > 0 && counters_of(f, s, counter::MINUS_ONE) > 0 {
+    // Engine point (CR 704.5q): +1/+1 and -1/-1 counters stay side by side.
+    if counters_of(f, s, counter::PLUS_ONE) > 0
+        && counters_of(f, s, counter::MINUS_ONE) > 0
+        && !gx_state::mutant::on("opposed-counters-stay")
+    {
         b |= 1 << obj::COUNTERS;
     }
     // CR 704.5r: more counters of a kind than the card states it may carry.
@@ -615,6 +636,14 @@ pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
 #[inline(always)]
 pub(crate) fn region_fits(len: usize, s: usize) -> bool {
     Layout::of(len).is_some_and(|l| l.set_bytes * 8 == s)
+}
+
+/// Engine point (CR 702.12b): wrong, an indestructible creature is
+/// destroyed once its marked damage reaches twice its toughness. Debug builds
+/// only.
+#[cold]
+fn overkill_point(damage: u16, t: i16) -> bool {
+    gx_state::mutant::on("indestructible-dies-to-overkill") && i32::from(damage) >= 2 * i32::from(t)
 }
 
 /// The damage that is lethal to a creature of toughness `t` (CR 302.7). Engine

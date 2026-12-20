@@ -31,6 +31,8 @@ pub(super) struct Row {
     pub(super) divide: u16,
     /// Its up-to target mask (`Program::up_to_targets`).
     pub(super) up_to: u16,
+    /// Its target-count mask (`Program::target_counts`).
+    pub(super) counts: u16,
     /// The spell has gift (CR 702.174a); a lane's `row` sets it.
     pub(super) gift: bool,
     pub(super) abilities: Vec<AbilityRow>,

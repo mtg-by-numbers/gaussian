@@ -87,7 +87,36 @@ pub fn part_of(prog: &dyn Program, routine: u16, part: u8) -> Option<part::Part>
             filter: part::Filter::SELF,
         });
     }
-    prog.part(routine, part)
+    let p = prog.part(routine, part)?;
+    Some(if gx_state::mutant::LIVE {
+        walked_in(p)
+    } else {
+        p
+    })
+}
+
+/// Engine points (CR 613.1d, 613.4, 613.4d, 613.11): a program part read in
+/// another layer than its own, as a wrong walk would apply it. Debug builds
+/// only: [`part_of`] never calls it without engine points.
+#[cold]
+fn walked_in(mut p: part::Part) -> part::Part {
+    use gx_state::mutant;
+    use part::Op;
+    let size = matches!(
+        p.op,
+        Op::SetPt | Op::SetPower | Op::SetToughness | Op::SetPtCount
+    );
+    p.layer = match p.layer {
+        // A set of power and toughness, a defining one too, after the switch.
+        layer::L7A | layer::L7B if size && mutant::on("set-pt-late") => layer::L7D,
+        layer::L7D if mutant::on("switch-early") => layer::L7A,
+        // A type change after the power and toughness sublayers.
+        layer::L4 if p.op.is_type_op() && mutant::on("types-change-after-size") => layer::L7D,
+        // A rules effect swept with the control effects, before the others.
+        layer::RULES if mutant::on("rules-applied-early") => layer::L2,
+        l => l,
+    };
+    p
 }
 
 /// Built-in layer-7c `Op::ModPt` routine (`from_regs: true`), used by keyword

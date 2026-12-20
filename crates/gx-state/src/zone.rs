@@ -449,6 +449,21 @@ pub const fn next_incarnation(i: u16) -> u16 {
     }
 }
 
+/// The `k`-th card a run of draws takes from library segment `lib`: from its
+/// top (CR 121.1).
+#[inline]
+pub fn drawn(lib: &[u16], k: usize) -> Option<u16> {
+    // Engine point (CR 121.1): wrong, a draw takes the bottom card.
+    if crate::mutant::on("draw-takes-bottom-card") {
+        return lib
+            .len()
+            .checked_sub(k + 1)
+            .and_then(|i| lib.get(i))
+            .copied();
+    }
+    lib.get(k).copied()
+}
+
 /// The seats that know a slot's identity after it enters zone `to` (01,
 /// "Algorithms"): every seat in a public zone, the owner in its hand, no seat
 /// in any other hidden zone (CR 400.2, 402.3).
@@ -484,7 +499,8 @@ fn widen_ctl(mask: u8, ctl: u8) -> u8 {
 /// `ZoneKind::Hand` reads `facts` (one `ctl_by` byte).
 #[inline]
 pub fn known_after_widened(to: ZoneKind, owner: u8, n: usize, facts: &[SeatFacts]) -> u8 {
-    if to.is_public() {
+    // Engine point (CR 400.2): wrong, every zone is public.
+    if to.is_public() || crate::mutant::on("every-zone-public") {
         ((1u32 << n) - 1) as u8
     } else if matches!(to, ZoneKind::Hand) {
         widen_seat(owner, facts)

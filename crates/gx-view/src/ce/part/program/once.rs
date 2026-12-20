@@ -30,6 +30,21 @@ macro_rules! items {
             let _ = routine;
             None
         }
+        /// The run word of spell or ability `routine` (CR 601.2c, 107.3a): 0 when
+        /// no target word of it is bounded by X past its places, else 1 + the
+        /// entry of its targets run where the word's picks start (the next X
+        /// entries, read by `RUN_WORD`). 0 by default.
+        fn run_word(&self, routine: u16) -> u8 {
+            let _ = routine;
+            0
+        }
+        /// Whether any routine has a [`Program::run_word`], read once with the
+        /// environment so a program with none pays no read per cast or target
+        /// decision (CR 601.2c). False by default; a program whose `run_word` is
+        /// ever non-zero says true.
+        fn has_run_words(&self) -> bool {
+            false
+        }
         /// The target-total constraints of spell or ability `routine` (CR
         /// 601.2c): each row caps the sum of one characteristic across the
         /// chosen targets in its `mask`. Empty by default.
@@ -49,12 +64,30 @@ macro_rules! items {
             let _ = (card, face);
             0
         }
+        /// Precomputed plain-mana `(word, identity)` for printed ability `i` of
+        /// `(card, face)` (`None`: not precomputed; `Some(None)`: not plain;
+        /// `Some(Some((u32::MAX, id)))`: plain without a single constant word).
+        fn plain_mana_word(&self, card: u16, face: u8, i: u8) -> Option<Option<(u32, u8)>> {
+            let _ = (card, face, i);
+            None
+        }
+        /// Precomputed `(w0, type_mask)` for a 2..=6 plain `{T}` mana source
+        /// (`want` ability mask, `seat_id` identity mask; `Some(Some((0, 0)))`
+        /// if all disallowed by `seat_id`).
+        fn plain_mana_multi(&self, c: u16, f: u8, w: u8, sid: u8) -> Option<Option<(u32, u8)>> {
+            let _ = (c, f, w, sid);
+            None
+        }
         /// Whether any filter of the program reads the per-object graveyard
         /// arrival fact (`gx_state::facts::ARRIVED`, CR 400.7, 514.2): `gx-core`
         /// writes it beside the act tally scan and walks graveyards at turn
         /// start only when true. False by default.
         fn reads_arrivals(&self) -> bool {
             false
+        }
+        /// Per-card presence bitsets for hot battlefield/hand scans (`None`: check all).
+        fn card_masks(&self) -> Option<CardMasks<'_>> {
+            None
         }
     };
 }

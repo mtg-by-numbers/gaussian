@@ -110,10 +110,21 @@ impl Exec<'_> {
         G::Derived: Buffer,
     {
         let pc = at.pc;
+        // Engine points (CR 725.1, 725.2): wrong, the op does nothing and the
+        // routine goes on.
+        if end_turn && gx_state::mutant::on("end-turn-does-nothing")
+            || !end_turn && gx_state::mutant::on("end-combat-does-nothing")
+        {
+            return Ok(None);
+        }
         if !end_turn {
             // CR 725.2g: ending the combat phase outside a combat phase does nothing.
+            // Engine point (CR 725.2g): wrong, outside combat it ends the
+            // phase it is in, as inside combat.
             let cursor = g.regions().turn_plan.cursor;
-            if !(id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cursor) {
+            if !(id::BEGIN_COMBAT..=id::END_COMBAT).contains(&cursor)
+                && !gx_state::mutant::on("end-combat-in-main-ends-it")
+            {
                 return Ok(None);
             }
         }
@@ -122,7 +133,10 @@ impl Exec<'_> {
         // cease to exist. Flushed first so triggers from exiling the stack
         // (725.1f, 725.2f) are not dropped. On a restart past an earlier exile
         // chunk (`self.iter > 0`), pending triggers were already dropped.
-        if self.iter == 0 {
+        // Engine points (CR 725.1a, 725.2a): wrong, they are kept.
+        let keep = end_turn && gx_state::mutant::on("end-turn-keeps-waiting-triggers")
+            || !end_turn && gx_state::mutant::on("end-combat-keeps-waiting-triggers");
+        if self.iter == 0 && !keep {
             self.drop_pending::<J, L, G>(g, d, log, pc)?;
         }
         // CR 725.1b, 725.2b: exile every object on the stack (including the
@@ -227,6 +241,12 @@ impl Exec<'_> {
                 Event::new(K::PopStack, 0)
                     .with_a(obj)
                     .with_cause(Cause::Cease as u8)
+            } else if end_turn && gx_state::mutant::on("end-turn-leaves-stack-in-graveyard")
+                || !end_turn && gx_state::mutant::on("end-combat-leaves-stack-in-graveyard")
+            {
+                // Engine points (CR 725.1b, 725.2b): wrong, a spell goes to its
+                // owner's graveyard instead of exile.
+                Event::zone_move(0, obj, owner_graveyard(g, obj), Cause::Resolve)
             } else {
                 Event::zone_move(0, obj, exile, Cause::Exile)
             };
@@ -324,6 +344,20 @@ impl Exec<'_> {
             // CR 509.3e: a removed blocker changes each count it was part of.
             let blocked = super::enter_blocking::blocked_by(g, o);
             self.stage(Event::new(K::RemoveFromCombat, 0).with_a(o), pc)?;
+            // Engine point (CR 506.4c): an attacker of the removed permanent leaves too.
+            if gx_state::mutant::on("attacked-removal-drops-attackers") {
+                let mut i = 0;
+                while let Some(c) = g.regions().combatants.get(i).copied() {
+                    i += 1;
+                    if c.obj != 0
+                        && c.target == o
+                        && c.flags & gx_state::event::emit::combat_role::MASK
+                            == gx_state::event::emit::combat_role::ATTACKER
+                    {
+                        self.stage(Event::new(K::RemoveFromCombat, 0).with_a(c.obj), pc)?;
+                    }
+                }
+            }
             let seat = crate::control::step::active(g);
             // Engine point (CR 509.3e): the removed blocker stages no count row.
             let blocked = if gx_state::mutant::on("removed-blocker-count-unstaged") {
@@ -385,6 +419,12 @@ impl Exec<'_> {
             .get(LEFT_AT)
             .copied()
             .unwrap_or(0);
+        // Engine point (CR 508.4b): a seat that left the game is still attackable.
+        let left = if gx_state::mutant::on("left-seat-still-attacked") {
+            0
+        } else {
+            left
+        };
         let defending =
             |seat: u32| seat != u32::from(active) && (seat as usize) < n && left & (1 << seat) == 0;
         if t < SEAT_LIMIT {
@@ -397,7 +437,9 @@ impl Exec<'_> {
         } else {
             Some(l.controller)
         };
-        (l.on_battlefield && l.types & (ty::PLANESWALKER | ty::BATTLE) != 0)
+        // Engine point (CR 506.3c): any permanent may be attacked.
+        let any = gx_state::mutant::on("unattackable-target-enters");
+        (l.on_battlefield && (any || l.types & (ty::PLANESWALKER | ty::BATTLE) != 0))
             .then_some(def?)
             .filter(|&s| defending(u32::from(s)))
     }
@@ -427,14 +469,32 @@ impl Exec<'_> {
             .map_err(derive_err(pc))?;
         let active = g.regions().turn_plan.active;
         let l = self.look(g, d, si);
+        // Engine point (CR 508.4e): wrong, for a creature already attacking a
+        // later effect's choice of what it attacks replaces the earlier one.
+        if gx_state::mutant::on("last-enter-attacking-wins")
+            && l.status & status::ATTACKING != 0
+            && let Some(def) = self.attackable(g, d, t, active)
+        {
+            let ev = Event::new(K::ReselectAttack, 0).with_a(o).with_b(t);
+            return self.stage(ev.with_c(u32::from(def) + 1), pc);
+        }
         // CR 506.3, 506.3a, 506.3b, 506.3f: a creature (and no battle) under the attacking
         // seat's control; anything else enters but never attacks.
+        // Engine points (CR 506.3a, 506.3b): a noncreature enters attacking; a creature
+        // under another seat's control enters attacking.
+        let any_type = crate::control::combat::noncreature_attacks();
+        let any_seat = crate::control::combat::foreign_creature_attacks();
         let fit = l.on_battlefield
             && l.status & (status::ATTACKING | status::BLOCKING) == 0
-            && l.types & ty::CREATURE != 0
+            && (any_type || l.types & ty::CREATURE != 0)
             && l.types & ty::BATTLE == 0
-            && l.controller == active;
-        if fit && let Some(def) = self.attackable(g, d, t, active) {
+            && (any_seat || l.controller == active);
+        // Engine point (CR 508.4c): a creature put onto the attack never attacks.
+        let dropped = gx_state::mutant::on("entered-attacker-dropped");
+        if fit
+            && !dropped
+            && let Some(def) = self.attackable(g, d, t, active)
+        {
             self.stage(
                 Event::new(K::DeclareAttacker, 0)
                     .with_a(o)
@@ -449,7 +509,26 @@ impl Exec<'_> {
                     }),
                 pc,
             )?;
+            // Engine point (CR 508.4d, 506.3d): it enters as a blocked attacker.
+            if gx_state::mutant::on("entered-attacker-blocked") {
+                self.stage(
+                    Event::new(K::DeclareBlocker, 0)
+                        .with_a(o)
+                        .with_flags(super::enter_blocking::BECOME_BLOCKED),
+                    pc,
+                )?;
+            }
         }
         Ok(())
     }
+}
+
+/// The top of `obj`'s owner's graveyard, read only by the wrong branches of
+/// engine points `end-turn-leaves-stack-in-graveyard` and
+/// `end-combat-leaves-stack-in-graveyard` (CR 725.1b, 725.2b).
+#[cold]
+fn owner_graveyard<G: EmitStore>(g: &mut G, obj: u32) -> u32 {
+    let slot = usize::from(ObjRef::from_u32(obj).slot);
+    let owner = g.regions().slots.get(slot).map_or(0, |s| s.owner());
+    pack_dest(zone::graveyard(usize::from(owner)), Pos::Top)
 }

@@ -262,6 +262,18 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     Ok(true)
 }
 
+/// The seat asked whether its commander returns: the owner, `seat` (CR
+/// 704.6d). Engine point `commander-return-asks-active` (wrong): the active
+/// seat is asked instead.
+#[inline(always)]
+fn return_asker<G: GameStore>(g: &mut G, seat: u8) -> u8 {
+    if gx_state::mutant::on("commander-return-asks-active") {
+        super::step::active(g)
+    } else {
+        seat
+    }
+}
+
 /// The `Sba` frame's handler (09 "Pass": choose, propose, done).
 pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -295,6 +307,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
                     Some((seat, _)) => {
                         cx.set(at + CHOICE, 1, obj::COMMANDER_RETURN as u64)?;
                         cx.set(at + SEAT, 1, seat as u64)?;
+                        let seat = return_asker(cx.g, seat);
                         Ok(Flow::Decide(Ask {
                             seat,
                             answerer: seat,
@@ -324,7 +337,12 @@ fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<Flow, StepError> {
     cx.pop()?;
     match cx.top() {
-        Some(p) if !performed && p.kind == FrameKind::Priority => {
+        // Engine point (CR 704.3): wrong, a pass that performed an action is
+        // not followed by another check before the trigger hook runs.
+        Some(p)
+            if (!performed || gx_state::mutant::on("sba-pass-not-repeated"))
+                && p.kind == FrameKind::Priority =>
+        {
             let fl = cx.read(p.at as usize + PRIORITY_FLAGS, 1) as u8;
             cx.set(p.at as usize + PRIORITY_FLAGS, 1, (fl | QUIET) as u64)?;
         }

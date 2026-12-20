@@ -1,7 +1,8 @@
 //! A target word whose number is not a constant (CR 115.1d, 601.2c, 107.3a):
 //! "X target ...", "up to X target ...", "any number of target ..." in a spell
-//! lower to the places the other targets leave of eight, and the row keeps the
-//! count mask the announce step reads (`Program::target_counts`). Samples are
+//! lower to one place and a run word when the word stands alone, else to the places
+//! the other targets leave of eight, and the row keeps the count mask the announce
+//! step reads (`Program::target_counts`). Samples are
 //! written by hand in the parser's shape: no card text.
 
 gx_alloc::install!();
@@ -68,17 +69,22 @@ fn spell(specs: &[String], body: &[String]) -> Result<layout::Row, String> {
     compile(&card("Spell", r#""X", {"Generic": 1}"#, specs, body))
 }
 
-/// "Up to X" and "X target" spread over eight places continuing one word: each
-/// capped at X, and for "X target" floored at X too. "Any number" has no mask.
+/// "X target", "up to X target" and "any number of target" alone are one place and a
+/// run word (CR 601.2c, 107.3a, 115.1d): the count mask holds the place's bits (a
+/// minimum and a maximum for "X", a maximum for "up to X", none for "any number") and
+/// the row names where the picks start.
 #[test]
-fn a_variable_word_is_eight_places_and_a_count_mask() {
-    for (count, mask) in [(UP_TO_X, 0x00FF), (EXACT_X, 0xFFFF)] {
-        let row = spell(&[spec(0, count)], &[destroy(0)]).expect("compiles");
-        assert_eq!((row.targets.len(), row.up_to, row.counts), (8, 0xFEFF, mask));
-    }
+fn a_variable_word_alone_is_one_place_and_a_run_word() {
+    let row = spell(&[spec(0, UP_TO_X)], &[destroy(0)]).expect("compiles");
+    assert_eq!((row.targets.len(), row.up_to, row.counts), (1, 0x0001, 0x0001));
+    assert_eq!(row.run_word, 2);
+    let row = spell(&[spec(0, EXACT_X)], &[destroy(0)]).expect("compiles");
+    assert_eq!((row.targets.len(), row.up_to, row.counts), (1, 0x0001, 0x0101));
+    assert_eq!(row.run_word, 2);
     let any = compile(&card("Spell", r#"{"Generic": 1}"#, &[spec(0, ANY)], &[destroy(0)]));
     let any = any.expect("compiles");
-    assert_eq!((any.targets.len(), any.counts), (8, 0));
+    assert_eq!((any.targets.len(), any.up_to, any.counts), (1, 0x0001, 0));
+    assert_eq!(any.run_word, 2);
 }
 
 /// Two variable words, and an "X target" without `{X}` in the cost, refuse.

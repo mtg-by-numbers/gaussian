@@ -64,6 +64,8 @@ enum Match<'a> {
     RevealUntil {
         consumed: usize,
         filter: &'a Value,
+        /// The move's filter, matched equal to `filter`.
+        kept: &'a Value,
         to: Dest,
         tapped: bool,
     },
@@ -361,9 +363,10 @@ fn match_reveal_until<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {
         return None;
     }
     let mo = field(ma, "objects");
+    let kept = field(args(mo), "filter");
     if kind(mo) != Some("Matching")
         || !is_observed(field(args(mo), "objects"), rev_res)
-        || field(args(mo), "filter") != flt
+        || kept != flt
     {
         return None;
     }
@@ -377,6 +380,7 @@ fn match_reveal_until<'a>(ins: &'a [Value], at: usize) -> Option<Match<'a>> {
     Some(Match::RevealUntil {
         consumed: 3,
         filter: flt,
+        kept,
         to,
         tapped,
     })
@@ -514,17 +518,23 @@ pub(crate) fn lower_at(
         Match::RevealUntil {
             consumed,
             filter: flt,
+            kept,
             to,
             tapped,
-        } => (
-            consumed,
-            filter(flt).map(|filter| Library::RevealUntil {
+        } => {
+            let since = crate::fields::mark();
+            let f = filter(flt);
+            // CR 701.20a: the card put away is the one revealed, its filter
+            // matched equal to the reveal's, so what the reveal's read is read.
+            crate::fields::read_rewritten(since, kept, flt);
+            let lib = f.map(|filter| Library::RevealUntil {
                 player: PlayerRef::You,
                 filter,
                 to,
                 tapped,
-            }),
-        ),
+            });
+            (consumed, lib)
+        }
         Match::RevealFound { into } => (1, Ok(Library::RevealFound(into))),
         Match::RevealFoundStale => (1, Err(shape("reveal earlier search"))),
     };

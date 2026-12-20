@@ -10,14 +10,15 @@
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use gx_encode::Registry;
-use gx_encode::rows::ROWS_2;
-use gx_infer::file::Archs;
+use gx_encode::facts::CardFacts;
+use gx_encode::rows::{ROWS_2, ROWS_4};
 use gx_infer::model::{Heads, Model, Obs, Out, Scratch};
 use gx_simd::Level;
 
 use crate::corpus::{self, Record};
+use crate::mlp3::cli::{load_facts_and_cardlib, load_model_with_facts};
 
 /// Summary returned by [`eval_corpus`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -87,13 +88,28 @@ fn eval_one(
     } else {
         Heads(Heads::one(layout.val_head).0 | Heads::one(layout.pol_head).0)
     };
-    primary
-        .0
-        .eval(&obs, want, primary.1, &mut Out { cells: primary.2 })
-        .map_err(|e| format!("sample {idx}: primary eval failed: {e:?}"))?;
+    if primary.0.info().encoder == ROWS_4.name && !rec.keyed {
+        return Err(format!(
+            "sample {idx}: net requires rows/4 keyed corpus, got unkeyed rows/2"
+        ));
+    }
+    let pres = if rec.keyed {
+        primary
+            .0
+            .eval_keyed_obs(&obs, want, primary.1, &mut Out { cells: primary.2 })
+    } else {
+        primary
+            .0
+            .eval(&obs, want, primary.1, &mut Out { cells: primary.2 })
+    };
+    pres.map_err(|e| format!("sample {idx}: primary eval failed: {e:?}"))?;
     if let Some((sm, ss, so)) = scalar.as_mut() {
-        sm.eval(&obs, want, ss, &mut Out { cells: so })
-            .map_err(|e| format!("sample {idx}: scalar eval failed: {e:?}"))?;
+        let sres = if rec.keyed {
+            sm.eval_keyed_obs(&obs, want, ss, &mut Out { cells: so })
+        } else {
+            sm.eval(&obs, want, ss, &mut Out { cells: so })
+        };
+        sres.map_err(|e| format!("sample {idx}: scalar eval failed: {e:?}"))?;
         let pv = &primary.2[layout.val_off..layout.val_off + layout.n_seats];
         let sv = &so[layout.val_off..layout.val_off + layout.n_seats];
         if pv != sv {
@@ -165,14 +181,35 @@ pub fn eval_corpus(
     level: Level,
     check_scalar: bool,
 ) -> Result<Summary, String> {
-    let reg = Registry::builtin();
+    eval_corpus_with_facts(
+        net_path,
+        corpus_path,
+        limit,
+        out_path,
+        level,
+        check_scalar,
+        None,
+    )
+}
+
+/// Like [`eval_corpus`], attaching optional `facts` (compiled `CardFacts` +
+/// `CardLib`) to `mlp/3` models before evaluation.
+pub fn eval_corpus_with_facts(
+    net_path: &Path,
+    corpus_path: &Path,
+    limit: usize,
+    out_path: &Path,
+    level: Level,
+    check_scalar: bool,
+    facts: Option<Arc<CardFacts>>,
+) -> Result<Summary, String> {
     let net_bytes = std::fs::read(net_path).map_err(|e| format!("{}: {e}", net_path.display()))?;
-    let model = gx_infer::load(&net_bytes, &reg, &Archs::for_level(level))
-        .map_err(|e| format!("{}: load failed: {e:?}", net_path.display()))?;
+    let model = load_model_with_facts(&net_bytes, level, facts.clone())
+        .map_err(|e| format!("{}: {e}", net_path.display()))?;
     let scalar_model = check_scalar
         .then(|| {
-            gx_infer::load(&net_bytes, &reg, &Archs::for_level(Level::SCALAR))
-                .map_err(|e| format!("{}: scalar load failed: {e:?}", net_path.display()))
+            load_model_with_facts(&net_bytes, Level::SCALAR, facts)
+                .map_err(|e| format!("{}: scalar {e}", net_path.display()))
         })
         .transpose()?;
 
@@ -241,13 +278,22 @@ pub fn eval_corpus(
     })
 }
 
-/// CLI entrypoint for `gx-train gxnet eval-corpus NET CORPUS LIMIT OUT [--check-scalar]`.
+/// CLI entrypoint for `gx-train gxnet eval-corpus NET CORPUS LIMIT OUT [--check-scalar] [--cards-dir DIR] [--cardlib PATH]`.
 pub fn run_cli(args: &[String]) -> Result<(), String> {
     let mut check_scalar = false;
+    let mut cards_dir: Option<PathBuf> = None;
+    let mut cardlib: Option<PathBuf> = None;
     let mut pos: Vec<&str> = Vec::with_capacity(4);
-    for arg in args {
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
         if arg == "--check-scalar" {
             check_scalar = true;
+        } else if arg == "--cards-dir" {
+            let v = it.next().ok_or("--cards-dir: needs a value")?;
+            cards_dir = Some(PathBuf::from(v));
+        } else if arg == "--cardlib" {
+            let v = it.next().ok_or("--cardlib: needs a value")?;
+            cardlib = Some(PathBuf::from(v));
         } else if arg.starts_with("--") {
             return Err(format!("gxnet eval-corpus: unknown flag {arg}"));
         } else {
@@ -256,20 +302,24 @@ pub fn run_cli(args: &[String]) -> Result<(), String> {
     }
     if pos.len() != 4 {
         return Err(
-            "usage: gx-train gxnet eval-corpus NET CORPUS LIMIT OUT [--check-scalar]".to_owned(),
+            "usage: gx-train gxnet eval-corpus NET CORPUS LIMIT OUT [--check-scalar] [--cards-dir DIR] [--cardlib PATH]"
+                .to_owned(),
         );
     }
     let limit: usize = pos[2]
         .parse()
         .map_err(|_| format!("gxnet eval-corpus: invalid limit {:?}", pos[2]))?;
     let lv = Level::from_env().map_err(|e| format!("GX_SIMD: {e:?}"))?;
-    let sum = eval_corpus(
+    let facts =
+        load_facts_and_cardlib(false, cards_dir.as_deref(), cardlib.as_deref())?.map(Arc::new);
+    let sum = eval_corpus_with_facts(
         Path::new(pos[0]),
         Path::new(pos[1]),
         limit,
         Path::new(pos[3]),
         lv,
         check_scalar,
+        facts,
     )?;
     let check_note = if sum.checked_scalar {
         ", scalar=exact"
@@ -286,7 +336,9 @@ pub fn run_cli(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gx_encode::Registry;
     use gx_infer::POT;
+    use gx_infer::file::Archs;
     use gx_log::game::End;
     use gx_log::train::{Cand, Decision, Ending, Header, Shape, Writer};
 

@@ -1,0 +1,112 @@
+# An ability whose uses each turn are capped by how many snow Swamps its
+# activator controls (CR 602.5, 602.5b), with nine of them: the real
+# enchantment (Oracle id ce65c6ed-e5d4-48d8-b569-4e2774b2912c) has a {B}
+# ability that deals 1 damage to each creature and each player. The ninth
+# activation of the turn is offered and resolves; a tenth is not offered.
+scenario a-real-ability-limited-by-a-count-is-used-nine-times
+cites 602.5 602.5b
+source cr-rule 602.5
+seats 2
+format duel
+tag activate restriction oracle
+def "Stand-in Wisps" oracle ce65c6ed-e5d4-48d8-b569-4e2774b2912c
+def "Stand-in Snow Swamp" oracle d8239a86-7184-4005-ba1e-2dddcd756c47
+
+[setup]
+card p1 battlefield "Stand-in Wisps" as @wisps
+card p1 battlefield "Stand-in Snow Swamp" x 9
+mana p1 {B}{B}{B}{B}{B}{B}{B}{B}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 activate @wisps ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 19
+life p2 19
+offered activate @wisps 0
+
+[actions]
+p1 activate @wisps ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 18
+life p2 18
+offered activate @wisps 0
+
+[actions]
+p1 activate @wisps ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 17
+life p2 17
+offered activate @wisps 0
+
+[actions]
+p1 activate @wisps ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 16
+life p2 16
+offered activate @wisps 0
+
+[actions]
+p1 activate @wisps ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 15
+life p2 15
+offered activate @wisps 0
+
+[actions]
+p1 activate @wisps ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 14
+life p2 14
+offered activate @wisps 0
+
+[actions]
+p1 activate @wisps ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 13
+life p2 13
+offered activate @wisps 0
+
+[actions]
+p1 activate @wisps ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 12
+life p2 12
+offered activate @wisps 0
+
+[actions]
+p1 activate @wisps ability 0
+p1 pass
+p2 pass
+
+[expect]
+life p1 11
+life p2 11
+not-offered activate @wisps 0

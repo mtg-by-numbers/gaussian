@@ -8,7 +8,7 @@
 //! permanent's mark, and dynamic board-counted `ADD_MANA` words (`COUNT` plus
 //! register arithmetic). Zero heap allocations.
 
-use gx_core::chosen::chosen_colour;
+use gx_core::chosen::{chosen_colour, chosen_type};
 use gx_core::control::cast::autopay::plan::MAX_WORDS;
 use gx_core::mana;
 use gx_prog::filter::{self as pf, FilterCx};
@@ -94,6 +94,28 @@ impl<P: Program> CanonSession<'_, P> {
         if snow { (unit::SNOW as u16) << 12 } else { 0 }
     }
 
+    /// The rank of the creature type the permanent in `slot` chose as it
+    /// entered (`Program::creature_rank`), 0 when none or when no mana of the
+    /// program is limited to a chosen type (CR 106.6, 607.2d).
+    pub(super) fn chosen_rank(&mut self, slot: u16) -> u8 {
+        if !self.book.has_restricted_mana() || !self.book.chosen_type_mana() {
+            return 0;
+        }
+        let ty = chosen_type(self.g, usize::from(slot)).unwrap_or(0);
+        self.book.creature_rank(ty)
+    }
+
+    /// Replaces the placeholder class of an `OF_TYPE` key with the rank of
+    /// `slot`'s chosen creature type (CR 106.5, 106.6, 607.2d); `None` when it
+    /// chose none (adds nothing), or `Some(key)` for any other key.
+    pub(super) fn resolve_type_key(&mut self, slot: u16, key: u16) -> Option<u16> {
+        if !unit::of_type(unit::attr(key)) {
+            return Some(key);
+        }
+        let w = mana::typed::resolved(unit::word(key, 1), self.chosen_rank(slot))?;
+        Some(unit::key_of(w))
+    }
+
     /// Evaluates an unbranched, untargeted mana ability `ab` of `slot` for
     /// `seat`, returning the admitted mana words it produces on this board, or
     /// `None` if `ab` is branched, targeted, unreadable, or adds zero admitted
@@ -127,6 +149,7 @@ impl<P: Program> CanonSession<'_, P> {
         let consts = ab.effect.consts;
         let mut out = LinearYield::EMPTY;
         let mut chosen_cache: Option<Option<u8>> = None;
+        let mut rank_cache: Option<u8> = None;
         for (pc, &op) in ops.iter().enumerate() {
             if op.is(Opcode::Ret) || op.is(Opcode::Return) {
                 break;
@@ -158,6 +181,15 @@ impl<P: Program> CanonSession<'_, P> {
                 counted_word(&mut cx, pc)?
             } else {
                 continue;
+            };
+            let raw = if unit::of_type(unit::attr(unit::key_of(raw))) {
+                let rank = *rank_cache.get_or_insert_with(|| self.chosen_rank(slot));
+                let Some(rw) = mana::typed::resolved(raw, rank) else {
+                    continue;
+                };
+                rw
+            } else {
+                raw
             };
             let k = unit::key_of(raw);
             if (raw >> 16) & 0xff == 0 {

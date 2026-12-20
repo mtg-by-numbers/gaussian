@@ -124,7 +124,10 @@ impl<B: MarkOps> Regions<'_, B> {
         s.status &= !status::FACE_DOWN;
         s.down = 0;
         s.known = all;
-        s.timestamp = ts;
+        // Engine point (CR 613.7f): turning face up keeps the old timestamp.
+        if !crate::mutant::on("face-turn-keeps-timestamp") {
+            s.timestamp = ts;
+        }
         if s.status & (status::TOKEN | status::COPY | status::FLIPPED) == 0 {
             s.face = 0;
         }
@@ -224,10 +227,14 @@ impl<B: MarkOps> Regions<'_, B> {
         if bit == status::TRANSFORMED && crate::mutant::on("transform-clears-damage") {
             self.forget_damage(si, ev)?;
         }
+        self.transform_new_object(si, ev)?;
         let ts = self.stamp(si, ev)?;
         let s = self.slot_mut(si, ev)?;
         s.face = face;
-        s.timestamp = ts;
+        // Engine point (CR 613.7g): a transform or convert keeps the old timestamp.
+        if !(bit == status::TRANSFORMED && crate::mutant::on("transform-keeps-timestamp")) {
+            s.timestamp = ts;
+        }
         if bit == status::FLIPPED || crate::mutant::on("transformed-status-sticks") {
             s.status |= bit;
         } else {
@@ -289,6 +296,17 @@ impl<B: MarkOps> Regions<'_, B> {
         self.save_slot(si, slot_at::STATUS, 4, ev.batch)?;
         self.header.damaged = n;
         self.slot_mut(si, ev)?.damage = 0;
+        Ok(())
+    }
+
+    /// Engine point (CR 701.27c): wrong, a transformed permanent is a new
+    /// object (a new incarnation of its slot). Does nothing in a real game.
+    fn transform_new_object(&mut self, si: usize, ev: &Event) -> Result<(), EmitError> {
+        if ev.cause == face_change::TRANSFORM && crate::mutant::on("transform-new-object") {
+            self.save_slot(si, slot_at::INCARNATION, 2, ev.batch)?;
+            let s = self.slot_mut(si, ev)?;
+            s.incarnation = crate::zone::next_incarnation(s.incarnation);
+        }
         Ok(())
     }
 
@@ -395,7 +413,10 @@ impl<B: MarkOps> Regions<'_, B> {
             count: (adventure || leaves)
                 .then_some(seat)
                 .filter(|&o| o < self.n),
-            token: resolves && s.status & status::COPY != 0,
+            // Engine point (CR 111.13): wrong, the copy enters as no token.
+            token: resolves
+                && s.status & status::COPY != 0
+                && !crate::mutant::on("spell-copy-stays-card"),
             down: (resolves && down).then_some(s.down),
             reveal: down && !resolves && (from == stack || from == bf),
             adventure,

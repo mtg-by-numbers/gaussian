@@ -20,7 +20,7 @@
 # Env: GH_TOKEN (the App's token), REPO (owner/name), GITHUB_SHA (the commit the run measured),
 # HOLD (the queue hold's reason, or empty), PINS_REMOTE (default https://github.com/$REPO.git; the
 # test points it at a local repository). The patches are in the working directory:
-# pins.patch, stream.patch, bench.patch, coverage.patch, analytics.patch, evidence.patch; held.md, when present, lists the
+# pins.patch, m1-floors.patch, stream.patch, bench.patch, coverage.patch, analytics.patch, evidence.patch, parity.patch; held.md, when present, lists the
 # bench rows kept at their old pin (over tolerance, owner 12-08 A5) and goes into the commit and pull request body.
 set -euo pipefail
 
@@ -86,7 +86,8 @@ main() {
 		pending=$(git rev-parse FETCH_HEAD)
 		base=$(git merge-base "$tip" "$pending" || true)
 		carry pins.patch "the census floors" crates/gx-compile/tests/census.counts crates/gx-compile/tests/census.ids \
-			crates/gx-bench/tests/m1/m1.floors docs/hld/spec/strength.json docs/proving.md 'docs/img/proving-*.svg'
+			docs/hld/spec/strength.json docs/proving.md 'docs/img/proving-*.svg'
+		carry m1-floors.patch "the M1 floors" crates/gx-bench/tests/m1/m1.floors
 		carry stream.patch "the event-stream pins" crates/gx-bench/tests/stream_hash.pins
 		carry bench.patch "the bench baseline and pages" docs/hld/spec/bench-baseline.json docs/hld/spec/bench-manifest.json \
 			docs/bench docs/blog docs/hld/17-wire-protocol.md docs/hld/img/17-answer.svg
@@ -94,10 +95,11 @@ main() {
 		carry analytics.patch "the analytics snapshot" docs/hld/spec/analytics.json docs/analytics.md 'docs/img/analytics-*.svg' \
 			'docs/analytics/*.md' docs/hld/img/16-ledger.svg docs/roadmap.md docs/img/roadmap.svg \
 			README.md docs/hld/16-scenarios.md docs/hld/19-analytics.md
-		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/compliance.md
+		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/compliance.md docs/img/analytics-burndown.svg \
+			README.md docs/quickstart.md docs/hld/02-ir-program-filters.md docs/hld/16-scenarios.md docs/hld/19-analytics.md
 		carry parity.patch "the parity summary" docs/hld/spec/parity-latest.json
 	fi
-	for f in pins.patch stream.patch bench.patch coverage.patch analytics.patch evidence.patch parity.patch; do
+	for f in pins.patch m1-floors.patch stream.patch bench.patch coverage.patch analytics.patch evidence.patch parity.patch; do
 		[ -f "$f" ] || continue
 		# A patch that does not apply is undone and skipped: it must not drop the patches after it (12-06: a
 		# conflicting coverage.patch dropped a fresh bench re-pin). The tree is snapshotted before each apply
@@ -116,10 +118,12 @@ main() {
 		[ -z "$c" ] || cause=$c
 		case "$f" in
 		pins.patch) part="the census floors" ;;
+		m1-floors.patch) part="the M1 floors" ;;
 		stream.patch) part="the event-stream pins" ;;
 		bench.patch) part="the bench baseline and pages" ;;
 		coverage.patch) part="the coverage row" ;;
 		evidence.patch) part="the evidence row" ;;
+		parity.patch) part="the parity summary" ;;
 		*) part="the analytics snapshot" ;;
 		esac
 		what="${what:+$what and }$part"

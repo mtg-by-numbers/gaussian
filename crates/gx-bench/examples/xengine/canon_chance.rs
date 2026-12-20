@@ -106,6 +106,7 @@ enum Row {
     Placed(BottomRec),
     /// A pick whose card was only looked at, with that card's slot.
     Looked(u16),
+    One,
     Lib(LibOp),
 }
 
@@ -136,6 +137,8 @@ pub struct ChanceLog {
     looks: u64,
     /// Picks among one card since the last [`Self::forget_ones`].
     ones: u64,
+    /// Generator draws of picks among one card (rolled back ones left out).
+    pub one_draws: u64,
     /// Bottom records taken and not yet handed over ([`Self::take_bottoms`]).
     taken: Vec<BottomRec>,
     /// Each seat's library slots, top first, as of the last flush, kept moving
@@ -191,6 +194,7 @@ impl Default for ChanceLog {
             bottom_draws: 0,
             looks: 0,
             ones: 0,
+            one_draws: 0,
             taken: Vec::new(),
             libs: Vec::new(),
             follow: None,
@@ -247,6 +251,7 @@ impl ChanceLog {
         self.bottom_draws = 0;
         self.looks = 0;
         self.ones = 0;
+        self.one_draws = 0;
         self.taken.clear();
         self.settled.clear();
     }
@@ -256,7 +261,7 @@ impl ChanceLog {
         match r {
             Row::Shuffle(s) => self.recycle_order(s.order),
             Row::Bottom(_, order, _) => self.recycle_order(order),
-            Row::Chance(_) | Row::Lib(_) | Row::Placed(_) | Row::Looked(_) => {}
+            Row::Chance(_) | Row::Lib(_) | Row::Placed(_) | Row::Looked(_) | Row::One => {}
         }
     }
 
@@ -363,7 +368,7 @@ impl ChanceLog {
                     self.base += 1;
                     self.taken.push(rec);
                 }
-                Row::Looked(_) => self.base += 1,
+                Row::Looked(_) | Row::One => self.base += 1,
                 Row::Lib(op) => {
                     self.base += 1;
                     if let LibOp::Move(slot, ..) = op
@@ -465,7 +470,8 @@ impl FullLog for ChanceLog {
             // A pick among one is no random result: every engine gets the same.
             Some(EventKind::Chance) if ev.a == 1 => {
                 self.ones += 1;
-                self.rows.push(Row::Lib(LibOp::Nop));
+                self.one_draws += 1;
+                self.rows.push(Row::One);
             }
             Some(EventKind::Chance) => {
                 self.chances += 1;
@@ -510,6 +516,7 @@ impl FullLog for ChanceLog {
                     self.bottoms -= 1;
                     self.bottom_draws -= b.order.len() as u64 - 1;
                 }
+                Row::One => self.one_draws -= 1,
                 Row::Bottom(..) | Row::Lib(_) => {}
             }
             self.recycle_row(r);

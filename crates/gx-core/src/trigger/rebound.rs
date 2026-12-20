@@ -8,8 +8,9 @@
 //! record [`record`] makes: a once-only `StepBegin` upkeep trigger of the
 //! spell's controller (filter `YOUR_SEAT`: their next upkeep, not another
 //! player's), naming the card the move makes in exile. Its built-in routine
-//! ([`spell`]) offers the cast (`CAST` with `cast_flag::MAY | cast_flag::FREE`,
-//! a cast during resolution, CR 608.2g, so its timing is ignored; 702.88b:
+//! ([`spell`]) offers the cast (`CAST` with `cast_flag::ONE | cast_flag::MAY |
+//! cast_flag::FREE`, one pick list of the exiled card with `DONE` declining,
+//! CR 608.2d, 608.2g, so its timing is ignored; 702.88b:
 //! without paying its mana cost is an alternative cost, CR 118.9). A card
 //! that left exile before then is a new object (CR 400.7): nothing happens.
 //! A card not cast stays in exile.
@@ -40,7 +41,7 @@ const IMM: u8 = Mode::Imm as u8;
 /// 1: TEST r1, #0, r0                // still in exile (CR 400.7)
 /// 2: JUMP_IF_NOT r1, #5
 /// 3: SET_ADD s0, r0, #0
-/// 4: CAST s0, #(MAY | FREE), #0xFFFF
+/// 4: CAST s0, #(ONE | MAY | FREE), #0xFFFF
 /// 5: RET                            // not cast: it stays in exile
 /// ```
 const OPS: [Op; 6] = [
@@ -58,7 +59,7 @@ const OPS: [Op; 6] = [
         Opcode::Cast,
         IMM | IMM << 2 | IMM << 4,
         0,
-        cast_flag::MAY | cast_flag::FREE,
+        cast_flag::ONE | cast_flag::MAY | cast_flag::FREE,
         0xFFFF,
     ),
     op(Opcode::Ret, 0, 0, 0, 0),
@@ -72,7 +73,22 @@ const OPS_PAYS: [Op; 6] = {
         Opcode::Cast,
         IMM | IMM << 2 | IMM << 4,
         0,
-        cast_flag::MAY,
+        cast_flag::ONE | cast_flag::MAY,
+        0xFFFF,
+    );
+    o
+};
+
+/// [`OPS`] as the wrong engine (scoped point `ReboundMayAsksYesNo`) runs it:
+/// drops `cast_flag::ONE` so the optional cast poses `YES` / `NO` instead of
+/// one pick list with `DONE` (CR 608.2d).
+const OPS_YES_NO: [Op; 6] = {
+    let mut o = OPS;
+    o[4] = op(
+        Opcode::Cast,
+        IMM | IMM << 2 | IMM << 4,
+        0,
+        cast_flag::MAY | cast_flag::FREE,
         0xFFFF,
     );
     o
@@ -83,6 +99,8 @@ const OPS_PAYS: [Op; 6] = {
 pub fn spell() -> Spell<'static> {
     let ops: &'static [Op] = if gx_state::mutant::on("rebound-cast-pays-mana-cost") {
         &OPS_PAYS
+    } else if gx_state::mutant::on("rebound-may-asks-yes-no") {
+        &OPS_YES_NO
     } else {
         &OPS
     };

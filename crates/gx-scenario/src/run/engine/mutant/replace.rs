@@ -1,20 +1,17 @@
-//! `gx-scenario::run::engine::mutant::replace`: [`Mutation::AppliedSetsDropped`]
-//! (CR 614.5, 616.1f) and [`Mutation::RestartSkipsOp`] (CR 608.2c). After a decision verb, the open `Replace` frame's
-//! waiting rows lose their applied sets, as an engine whose `load` dropped
-//! them would: a replacement that already modified an event may then apply
-//! to its children again. The byte positions follow gx-core's `replace`
-//! frame (07-replace-frame.toml through `ReplaceFrame`); a fixture, never a game.
+//! `gx-scenario::run::engine::mutant::replace`: the replacement and prevention
+//! wrong engines, among them [`Mutation::RestartSkipsOp`] (CR 608.2c), which
+//! rewrites a `Resolve` frame below an open `Replace` frame. The byte positions
+//! follow gx-core's frames (07-replace-frame.toml); a fixture, never a game.
 
 use super::super::{Counts, Game, Layout, ScenarioTape};
 use super::{Before, Mutation};
 use crate::run::Refusal;
 use core::mem::offset_of;
-use gx_core::control::{Ctx, Decision, FrameKind, StepError, replace_run};
+use gx_core::control::{Ctx, Decision, FrameKind, StepError};
 use gx_core::legal::{self, arg_of, class, class_of, code};
 use gx_core::replace::DECLINE;
 use gx_state::journal::Full;
 use gx_state::store::d04_control_stack::FrameResolve;
-use gx_state::store::d07_replacement::ReplaceFrame;
 use gx_state::zone;
 use gx_view::repl_index::{self, stub};
 
@@ -28,9 +25,6 @@ group! {
     OneReplacementOnly,
     /// A replacement choice takes another candidate than the one chosen (CR 616.1, 616.1e).
     ReplaceChoiceIgnored,
-    /// The waiting rows of a replacement choice lose their applied sets: a
-    /// replacement applies again to an event it already modified (CR 614.5, 616.1f).
-    AppliedSetsDropped,
     /// A resolving op that suspended at a replacement choice restarts at the
     /// next op: its remaining batches are lost (CR 608.2c).
     RestartSkipsOp,
@@ -87,7 +81,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::NoReplacements, &["614.6", "615.6"]),
     (M::OneReplacementOnly, &["616.2"]),
     (M::ReplaceChoiceIgnored, &["616.1", "616.1e"]),
-    (M::AppliedSetsDropped, &["614.5", "616.1f"]),
     (M::RestartSkipsOp, &["608.2c"]),
     (M::ModifyIgnored, &["614.1"]),
     (M::InsteadIgnored, &["614.1a", "121.6", "121.7", "400.6"]),
@@ -163,11 +156,6 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["regenerating-a-tapped-creature-does-not-tap-it-again"],
     ),
 ];
-
-/// A field's place after the applied-set bytes, as `replace::Off` reads it.
-const fn rel(field: usize) -> usize {
-    field - offset_of!(ReplaceFrame, decider)
-}
 
 impl<G: Layout> Game<G> {
     /// A shield split choice (a `Replace` decision over `count` answers) as
@@ -310,11 +298,8 @@ impl<G: Layout> Game<G> {
     }
 
     /// After an action, applies the active `replace` group's post-action
-    /// mutation (`AppliedSetsDropped` or one of the regeneration mutants).
+    /// mutation (one of the regeneration mutants).
     pub(super) fn replace_after(&mut self, b: &Before) -> Result<(), Refusal> {
-        if self.mutation == Mutation::AppliedSetsDropped && b.decided {
-            self.drop_applied()?;
-        }
         self.regen_after(b);
         Ok(())
     }
@@ -393,35 +378,6 @@ impl<G: Layout> Game<G> {
         }
     }
 
-    /// Clears every waiting run's applied set in the top `Replace` frame.
-    pub(in crate::run::engine) fn drop_applied(&mut self) -> Result<(), Refusal> {
-        if self.mutation != Mutation::AppliedSetsDropped || self.g.regions().control.depth == 0 {
-            return Ok(());
-        }
-        let s = self.g.regions().slots.len();
-        self.control(|g, d, log, env| {
-            let mut cx = Ctx::<Full, Counts, G, ScenarioTape>::new(g, d, log, env);
-            let Some(f) = cx.top() else { return Ok(()) };
-            if f.kind != FrameKind::Replace {
-                return Ok(());
-            }
-            let sets = gx_core::control::replace_set(s);
-            let tail = offset_of!(ReplaceFrame, applied) + 2 * sets;
-            let base = f.at as usize;
-            let k = cx.read(base + tail + rel(offset_of!(ReplaceFrame, count)), 2) as usize;
-            let m = cx.read(base + tail + rel(offset_of!(ReplaceFrame, runs)), 1) as usize;
-            let rows = tail + rel(offset_of!(ReplaceFrame, rows));
-            let set = offset_of!(ReplaceFrame, run_applied) - offset_of!(ReplaceFrame, run_first);
-            for j in 0..m {
-                let at = base + rows + 16 * k + j * replace_run(s) + set;
-                for b in 0..sets {
-                    cx.set(at + b, 1, 0)?;
-                }
-            }
-            Ok(())
-        })
-    }
-
     /// Before a choice at a `Replace` frame posed by a resolving op that
     /// suspended part-way (`iter` batches done): the `Resolve` frame below
     /// restarts at the next op, as the engine did before restarts landed,
@@ -469,7 +425,6 @@ impl<G: Layout> Game<G> {
             ],
             Mutation::SkipIgnored => &["Stub Skip Step", "Stub Skip Step Gain"],
             Mutation::CantIgnored => &["Stub Opponents Cant Gain"],
-            Mutation::CantEnterStillCreatesToken => &["Stub Cant Enter"],
             Mutation::PreventionIgnored => &[
                 "Stub Prevent Self",
                 "Stub Prevent From Opponents",

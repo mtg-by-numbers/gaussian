@@ -1,0 +1,46 @@
+# Craft (CR 702.167a, 602.5d): the cost needs its materials and the ability is
+# sorcery speed. Real artifacts craft with an artifact (Oracle id
+# 2420828e-b886-42d3-81ba-8ee81b6e1eb8, twice) and with exactly two creatures
+# (7cad43df-31c9-47b5-bc05-4a0f6544b396); p1 has one creature, p2 one more.
+# The two-creature craft is not offered. Once p1 activates the first, its
+# ability is on the stack and the second is not offered. Four seats.
+scenario a-real-craft-is-not-offered-without-a-material-or-off-sorcery-timing
+cites 702.167a
+source cr-rule 702.167a
+seats 4
+format commander
+tag keyword cost activate oracle multiplayer
+def "Hollow Landmark" oracle 2420828e-b886-42d3-81ba-8ee81b6e1eb8
+def "Hollow Visage" oracle 7cad43df-31c9-47b5-bc05-4a0f6544b396
+def "Pyre Blade" oracle dac85722-d741-4584-8b98-8ac220958a38
+def "Field Bear" oracle 0994d596-0b15-4156-8e94-5b566dcad6cd
+
+[setup]
+card p1 battlefield "Hollow Landmark" as @art
+card p1 battlefield "Hollow Landmark" as @art2
+card p1 battlefield "Hollow Visage" as @two
+card p1 battlefield "Pyre Blade" as @blade
+card p1 battlefield "Pyre Blade" as @blade2
+card p1 battlefield "Field Bear" as @bear
+card p2 battlefield "Pyre Blade" as @theirs
+card p2 battlefield "Field Bear" as @theirbear
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {W}{W}{W}{W}{W}{W}{B}{B}{B}{B}{B}{B}
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @art 0
+offered activate @art2 0
+not-offered activate @two 0
+
+[actions]
+p1 activate @art ability 0
+p1 choose @blade
+
+[expect]
+count p1 stack 1
+not-offered activate @art2 0

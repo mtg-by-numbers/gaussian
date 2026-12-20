@@ -7,7 +7,7 @@
 use super::super::{Game, Layout};
 use super::Mutation;
 use gx_state::event::{Event, EventKind, mana};
-use gx_state::zone::{self, status};
+use gx_state::zone;
 use gx_view::trig_index::stub as trig;
 
 group! {
@@ -24,23 +24,10 @@ group! {
     SbaSkipped,
     /// One state-based action per check, not all of them at once (CR 704.3).
     SbaOneAtATime,
-    /// Lethal damage is ignored (CR 704.5g).
-    LethalIgnored,
-    /// Deathtouch damage is ignored (CR 704.5h).
-    DeathtouchIgnored,
-    /// The deathtouch mark is not consumed by the check that reads it: it
-    /// stays while damage stays (CR 704.5h, 702.2b).
-    DeathtouchSticks,
     /// A creature's toughness reads at least 1 (CR 704.5f).
     ToughnessFloor,
-    /// No card is legendary: the legend rule is skipped (CR 704.5j).
-    NoLegendRule,
     /// No card is a planeswalker: 0 loyalty is ignored (CR 704.5i).
     NoLoyaltyCheck,
-    /// A token outside the battlefield stays (CR 704.5d).
-    TokensStay,
-    /// -1/-1 counters are a kind the checks do not read (CR 704.5q).
-    CountersKept,
     /// A cast pays nothing: the pool is given back (CR 601.2h).
     FreeCast,
     /// The untap step gives priority (CR 502.4, 500.3).
@@ -69,8 +56,6 @@ group! {
     LeftSeatTakesTurn,
     /// +1/+1 counters are a kind layer 7c does not read (CR 613.4c).
     PlusCountersUnread,
-    /// A batch trigger's event group is dropped before resolution (CR 603.10).
-    EventGroupDropped,
     /// A damage trigger's per-recipient bit is ignored: it triggers once per
     /// source and recipient, each with its own amount (CR 603.2, 510.2).
     PerRecipientPerSource,
@@ -96,14 +81,8 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::BatchSplit, &["603.10a"]),
     (M::SbaSkipped, &["704.5a", "119.6"]),
     (M::SbaOneAtATime, &["704.3"]),
-    (M::LethalIgnored, &["704.5g"]),
-    (M::DeathtouchIgnored, &["704.5h"]),
-    (M::DeathtouchSticks, &["702.12a"]),
     (M::ToughnessFloor, &["704.5f"]),
-    (M::NoLegendRule, &["704.5j"]),
     (M::NoLoyaltyCheck, &["704.5i"]),
-    (M::TokensStay, &["704.5d", "111.7"]),
-    (M::CountersKept, &["704.5q"]),
     (M::FreeCast, &["601.2h"]),
     (M::PriorityInUntap, &["502.4", "500.3"]),
     (M::PriorityInCleanup, &["514.3"]),
@@ -114,7 +93,6 @@ pub const ALL: &[(M, &[&str])] = &[
     (M::SbaActiveSeatOnly, &["704.2"]),
     (M::PlusCountersUnread, &["613.4c"]),
     (M::CleanupNoRecheck, &["514.3a"]),
-    (M::EventGroupDropped, &["603.10"]),
 ];
 
 /// The module each wrong engine breaks (`Mutation::homes`).
@@ -223,10 +201,6 @@ const CLEANUP: u8 = 11;
 /// Facts one decision verb did not see.
 #[derive(Default)]
 pub(in crate::run::engine) struct Hidden {
-    /// (slot, damage, status bits) hidden.
-    slots: Vec<(usize, u16, u16)>,
-    /// Slots holding a deathtouch mark before the verb (DeathtouchSticks).
-    sticky: Vec<usize>,
     /// (pending row, its `reserve` word) before the subject was zeroed
     /// (EventSubjectSeatZeroed).
     subjects: Vec<(usize, u16)>,
@@ -271,14 +245,12 @@ impl<G: Layout> Game<G> {
     /// Hides from a decision verb what the mutation ignores.
     pub(in crate::run::engine) fn hide(&mut self) -> Hidden {
         let mut h = Hidden::default();
-        let (dmg, bits) = match self.mutation {
+        match self.mutation {
             Mutation::LeftSeatTakesTurn => {
                 h.left = self.set_left(0);
-                return h;
             }
             Mutation::SbaSkipped | Mutation::SbaOneAtATime => {
                 self.hide_lives(&mut h);
-                return h;
             }
             Mutation::SbaActiveSeatOnly => {
                 // The verb's seat is the priority holder: a pass by the
@@ -287,60 +259,11 @@ impl<G: Layout> Game<G> {
                 if r.header.seat_fields[3] == r.turn_plan.active {
                     self.hide_lives(&mut h);
                 }
-                return h;
-            }
-            Mutation::LethalIgnored => (true, 0),
-            Mutation::DeathtouchIgnored => (false, status::DEATHTOUCHED),
-            Mutation::DeathtouchSticks => {
-                // The check's clear is not staged: marks seen before the verb
-                // are put back after it, where damage is still marked.
-                let marked: Vec<usize> = {
-                    let r = self.g.regions();
-                    (0..r.slots.len())
-                        .filter(|&i| !zone::bit(r.free, i))
-                        .filter(|&i| {
-                            r.slots
-                                .get(i)
-                                .is_some_and(|s| s.status & status::DEATHTOUCHED != 0)
-                        })
-                        .collect()
-                };
-                h.sticky = marked;
-                return h;
             }
             Mutation::EventSubjectSeatZeroed => {
                 self.hide_subject_seats(&mut h);
-                return h;
             }
-            Mutation::TokensStay => (false, status::TOKEN),
-            _ => return h,
-        };
-        let n = self.n();
-        let live: Vec<usize> = {
-            let r = self.g.regions();
-            (0..r.slots.len())
-                .filter(|&i| !zone::bit(r.free, i))
-                .filter(|&i| {
-                    !dmg || r
-                        .slots
-                        .get(i)
-                        .is_some_and(|s| s.zone == zone::battlefield(n))
-                })
-                .collect()
-        };
-        for si in live {
-            let Some(s) = self.g.regions().slots.get(si).copied() else {
-                continue;
-            };
-            let d = if dmg { s.damage } else { 0 };
-            let b = s.status & bits;
-            if d != 0 || b != 0 {
-                h.slots.push((si, d, b));
-                self.write_slot(si, |x| {
-                    x.damage -= d;
-                    x.status &= !b;
-                });
-            }
+            _ => {}
         }
         h
     }
@@ -421,18 +344,6 @@ impl<G: Layout> Game<G> {
             let now = self.g.regions().header.seat_fields[4];
             self.set_left(now | h.left);
         }
-        for &(si, d, b) in &h.slots {
-            self.write_slot(si, |x| {
-                x.damage = x.damage.saturating_add(d);
-                x.status |= b;
-            });
-        }
-        for &si in &h.sticky {
-            let marked = self.g.regions().slots.get(si).is_some_and(|x| x.damage != 0);
-            if marked {
-                self.write_slot(si, |x| x.status |= status::DEATHTOUCHED);
-            }
-        }
         for &(s, l) in &h.lives {
             if self.g.regions().seats.get(s).is_some_and(|x| x.life == 1) {
                 self.set_life(s, l);
@@ -467,32 +378,6 @@ impl<G: Layout> Game<G> {
         }
         self.g.regions().turn_plan.cursor = to;
         self.touched(None, None, gx_state::event::facet::TURN_PLAN);
-    }
-
-    /// [`Mutation::EventGroupDropped`]: clears the tagged event-group handle
-    /// from `store.choices` on every stack ability so `Resolve` reads no event
-    /// group (breaks the stack-carry path, CR 603.10).
-    pub(in crate::run::engine) fn drop_event_groups(&mut self) {
-        if self.mutation != Mutation::EventGroupDropped {
-            return;
-        }
-        let r = self.g.regions();
-        let stack = zone::segment(r.order, r.zones, r.index, zone::stack(r.n));
-        let mut clear = Vec::new();
-        for &slot in stack {
-            let si = usize::from(slot);
-            if let Some(off) = gx_state::event::emit::ability_group_word_offset(r.slots, r.choices, si)
-                && let Some(s) = r.slots.get(si)
-                && let Some((first, _)) = gx_state::event::stack_word::run(s.choice_at)
-            {
-                clear.push(first + off);
-            }
-        }
-        for idx in clear {
-            if let Some(w) = r.choices.get_mut(idx) {
-                *w = 0;
-            }
-        }
     }
 
     /// The pool's cells, for [`Mutation::FreeCast`].

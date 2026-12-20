@@ -1,0 +1,72 @@
+# Four seats. A real creature with disguise (Oracle id
+# 07d830a7-f0a2-4d46-9a53-101dca681603, disguise {B}{B}) and a real noncreature
+# artifact with disguise (Oracle id 104565b1-2db8-4c01-ae3d-14087768be45,
+# disguise {2}{R}) are cast face down while an enchantment that removes all
+# abilities from creatures (Oracle id ed7bdb3e-5c51-4547-9266-76a791e0b2b0) is
+# on the battlefield. Face up, the creature would have no disguise ability and
+# cannot be turned face up (CR 702.168d, 613.1f, 708.8); the noncreature
+# artifact would not be a creature face up, so it still has disguise and is
+# offered turn-up. Once an instant (Oracle id
+# bdb3ca68-ec1f-4e16-81cc-d23f8f52c728) destroys the enchantment, the creature
+# is offered turn-up and turns face up for {B}{B}.
+scenario a-real-disguised-creature-without-abilities-cannot-turn-face-up
+cites 702.168d 613.1f 708.8
+source cr-rule 702.168d
+seats 4
+format commander
+tag faces cast special layers oracle multiplayer
+def "Dusk Fang" oracle 07d830a7-f0a2-4d46-9a53-101dca681603
+def "Veiled Sidearm Stand-in" oracle 104565b1-2db8-4c01-ae3d-14087768be45
+def "Blank Veil" oracle ed7bdb3e-5c51-4547-9266-76a791e0b2b0
+def "Shatter Vine" oracle bdb3ca68-ec1f-4e16-81cc-d23f8f52c728
+
+[setup]
+card p2 battlefield "Blank Veil" as @veil
+card p1 hand "Dusk Fang" as @fang
+card p1 hand "Veiled Sidearm Stand-in" as @arm
+card p1 hand "Shatter Vine" as @vine
+mana p1 {9}{R}{G}{B}{B}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @fang as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 cast @arm as face-down
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @fang battlefield
+face-down @fang
+zone @arm battlefield
+face-down @arm
+not-playable @fang up
+playable @arm up
+
+[actions]
+p1 cast @vine target @veil
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @veil graveyard
+playable @fang up
+
+[actions]
+p1 play @fang up
+
+[expect]
+face-up @fang
+stats @fang 4 2

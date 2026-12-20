@@ -62,6 +62,7 @@ pub mod count;
 pub mod damage;
 pub mod declared;
 pub(crate) mod defended;
+mod enlist;
 mod exclude;
 mod exert;
 mod pay;
@@ -137,12 +138,30 @@ impl Unit {
 
     /// The defending player for an attack on this permanent: its protector if
     /// it is a battle (CR 310.9b, 310.9d), else its controller (planeswalker).
-    pub const fn defending_seat(&self) -> Option<u8> {
+    pub fn defending_seat(&self) -> Option<u8> {
         if self.types & ty::BATTLE != 0 {
+            // Engine point (CR 310.9d): wrong, a battle's controller is the
+            // defending player.
+            if gx_state::mutant::on("battle-controller-defends") {
+                return Some(self.controller);
+            }
             self.protector
         } else {
             Some(self.controller)
         }
+    }
+
+    /// Whether `seat` may attack this planeswalker or battle while the seats
+    /// in `live` are in the game (CR 310.5, 310.9b, 508.1b).
+    pub fn attackable_by(&self, seat: u8, live: u8) -> bool {
+        // Engine point (CR 310.5): wrong, a battle cannot be attacked.
+        if gx_state::mutant::on("battle-not-attackable") && self.types & ty::BATTLE != 0 {
+            return false;
+        }
+        // Engine point (CR 310.9b): wrong, a battle's protector may attack it.
+        let own = gx_state::mutant::on("protector-may-attack") && self.types & ty::BATTLE != 0;
+        self.defending_seat()
+            .is_some_and(|d| (d != seat || own) && live & (1 << d) != 0)
     }
 }
 
@@ -353,7 +372,15 @@ pub fn target_seat<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     };
     let v = cx.d.view();
     match chars::get(&v, s) {
-        Some(e) if chars::types(&e) & ty::BATTLE != 0 => prot,
+        // Engine point (CR 310.9c): wrong, the seat after the battle's
+        // protector blocks for it.
+        Some(e) if chars::types(&e) & ty::BATTLE != 0 => {
+            if gx_state::mutant::on("battle-blocked-by-next-seat") {
+                prot.map(|p| ((usize::from(p) + 1) % n.max(1)) as u8)
+            } else {
+                prot
+            }
+        }
         Some(e) => Some(e.controller()),
         None => Some(store),
     }
@@ -419,14 +446,41 @@ fn leaves(u: &Unit, flags: u8, active: u8, def: u8) -> bool {
     leaves_as(u.types, u.controller, flags, active, def, u.status)
 }
 
+/// Engine point (CR 506.3a): wrong, a noncreature put onto the attack attacks.
+#[inline(always)]
+pub(crate) fn noncreature_attacks() -> bool {
+    gx_state::mutant::on("noncreature-enters-attacking")
+}
+
+/// Engine point (CR 506.3b): wrong, a creature under another seat's control put
+/// onto the attack attacks.
+#[inline(always)]
+pub(crate) fn foreign_creature_attacks() -> bool {
+    gx_state::mutant::on("foreign-creature-enters-attacking")
+}
+
+/// Engine point (CR 506.3e): wrong, a creature put onto the block for another
+/// seat blocks.
+#[inline(always)]
+pub(crate) fn foreign_blocker_blocks() -> bool {
+    gx_state::mutant::on("foreign-blocker-blocks")
+}
+
 /// [`leaves`] from a combatant's types, controller and slot `status`. An
 /// attacked row of an object that is also a blocking creature (`BLOCKING`)
 /// leaves only when it is neither (CR 506.4d).
 fn leaves_as(types: u16, controller: u8, flags: u8, active: u8, def: u8, status: u16) -> bool {
     let creature = types & ty::CREATURE != 0;
     match flags & combat_role::MASK {
-        combat_role::ATTACKER => !creature || controller != active,
-        combat_role::BLOCKER => !creature || def & (1u8 << (controller & 7)) == 0,
+        // Engine points (CR 506.3a, 506.3b, 506.3e): the check keeps a noncreature
+        // attacker, a foreign attacker and a blocker of another seat.
+        combat_role::ATTACKER => {
+            (!creature && !noncreature_attacks())
+                || (controller != active && !foreign_creature_attacks())
+        }
+        combat_role::BLOCKER => {
+            !creature || (def & (1u8 << (controller & 7)) == 0 && !foreign_blocker_blocks())
+        }
         combat_role::ATTACKED => {
             let blocks =
                 creature && status & status::BLOCKING != 0 && def & (1u8 << (controller & 7)) != 0;
@@ -509,6 +563,7 @@ pub fn removals<G: EmitStore>(
                 let ctl = e.controller();
                 leaves_as(chars::types(&e), ctl, c.flags, active, def, s.status)
                     || (c.flags & combat_role::MASK == combat_role::BLOCKER
+                        && !foreign_blocker_blocks()
                         && defended(g, v, i, &mut first).is_some_and(|d| d != ctl))
             });
         if gone && let Some(slot) = out.get_mut(k) {
@@ -629,4 +684,20 @@ fn has_lki_block<B: ?Sized>(r: &Regions<'_, B>, q: u32, src: u32, c: u32) -> boo
         let (xs, n, _) = lki_row_blocking(&l, r.lki_spill);
         xs.get(..n).is_some_and(|s| s.contains(&c))
     })
+}
+
+/// The seat the declare attackers step starts priority with: the active seat
+/// `a` of `n` (CR 508.2). Engine point (CR 508.2): wrong, the seat after it.
+#[inline(always)]
+pub(crate) fn priority_from<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    a: u8,
+    n: usize,
+) -> u8 {
+    if gx_state::mutant::on("attackers-priority-to-next")
+        && g.regions().turn_plan.cursor == super::step::id::ATTACKERS
+    {
+        return ((usize::from(a) + 1) % n.max(1)) as u8;
+    }
+    a
 }

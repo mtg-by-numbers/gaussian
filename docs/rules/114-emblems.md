@@ -17,7 +17,7 @@ Reference status is the reference engine's status for the rule; this engine's ow
 |---|---|---|---|---|
 | 114 | Group title | none | `definition` | none |
 | 114.1 | Effects put emblems into the command zone | `gx-state::zone` `ZoneMove{cause Create}` into the command zone | `event` | follows; gx follows |
-| 114.2 | "[Player] gets an emblem with [ability]" | `gx-compile::routine` emblem definition and `CREATE_EMBLEM` op | `compile` | follows; gx partial (114.2 partial) |
+| 114.2 | "[Player] gets an emblem with [ability]" | `gx-compile::routine` emblem definition and `CREATE_EMBLEM` op | `compile` | follows; gx follows (1 scn): `scenarios/114/an-effect-gives-its-controller-an-emblem.scn` |
 | 114.3 | No characteristics but its abilities | `gx-view::chars` emblem entry: no types, colours, mana value or name | `view` | follows; gx follows |
 | 114.4 | Emblem abilities function in the command zone | `gx-view::emblem::functions` and `static_zones`, read by `trig_index` and `ce` | `index` | follows; gx follows |
 | 114.5 | Neither a card nor a permanent | `gx-view::emblem::status_bits`: the signature's card and permanent bits are clear | `compile` | follows; gx follows |

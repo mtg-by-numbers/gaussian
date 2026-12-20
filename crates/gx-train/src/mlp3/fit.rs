@@ -1,8 +1,10 @@
 //! Deterministic 64-shard training loop (float + QAT), parallel OOS evaluation,
 //! best-epoch selection, and export report for `mlp/3`.
 
-use gx_infer::kit::Owned;
-use gx_infer::model::{Model, Obs, Out, POT, Scratch};
+use std::ops::Range;
+use std::sync::RwLock;
+
+use gx_encode::rows::v3::OBJ3_CARDLIB_DIM;
 use gx_simd::Level;
 use gx_simd::f32::{self as k, AdamCfg, adam_step};
 
@@ -10,16 +12,26 @@ use crate::Error;
 use crate::attn::data::AttnData;
 use crate::attn::fit::{AttnSettings, EvalMetrics};
 use crate::batch::SHARDS;
+use crate::batch::barrier::ActiveRows;
 use crate::export::Agreement;
 use crate::finite;
 use crate::fit::{LrDecay, Policy, Value, shuffle};
 use crate::mlp3::Mlp3TrainCfg;
-use crate::mlp3::bwd::loss_grad;
-use crate::mlp3::export::{export_gxnet2, load};
-use crate::mlp3::fwd::{Mlp3Loss, Mlp3Work, forward};
-use crate::mlp3::input::{Mlp3Input, Mlp3InputScratch, Mlp3Target, encode_data_sample};
+use crate::mlp3::batched::{BatchWork, forward_batch};
+use crate::mlp3::batched_bwd::loss_grad_batch;
+use crate::mlp3::fwd::Mlp3Loss;
+use crate::mlp3::input::{
+    EncodeOpts, Mlp3Input, Mlp3InputScratch, Mlp3Target, apply_cardlib_drop,
+    encode_data_sample_opts,
+};
 use crate::mlp3::param::Mlp3Params;
+use crate::mlp3::pool::fit_with_pool;
 use crate::mlp3::quant::Mlp3Quant;
+pub use crate::mlp3::report::{agreement, agreement_with, report};
+use crate::mlp3::step::{
+    Mlp3Touched, ShardSlot, check_ranges_finite, norm_sq_blocked, norm_sq_slice,
+    refresh_quant_slot, run_serial_step,
+};
 
 /// All hyperparameters for an `mlp/3` training run.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -109,7 +121,7 @@ pub struct Mlp3Report {
     pub eval: EvalMetrics,
 }
 
-fn first_max<T: PartialOrd + Copy>(x: &[T], mask: &[bool]) -> usize {
+pub(crate) fn first_max<T: PartialOrd + Copy>(x: &[T], mask: &[bool]) -> usize {
     let ok = |i: usize| mask.is_empty() || mask[i];
     let best = (0..x.len()).fold(usize::MAX, |b, i| {
         if ok(i) && (b == usize::MAX || x[i] > x[b]) {
@@ -121,7 +133,7 @@ fn first_max<T: PartialOrd + Copy>(x: &[T], mask: &[bool]) -> usize {
     best.min(x.len().saturating_sub(1))
 }
 
-fn oos_score(m: &EvalMetrics, pol_active: bool) -> f64 {
+pub(crate) fn oos_score(m: &EvalMetrics, pol_active: bool) -> f64 {
     match (m.val_samples > 0, pol_active && m.pol_samples > 0) {
         (true, true) => m.brier_all + 0.5 * m.pol_xe,
         (true, false) => m.brier_all,
@@ -168,10 +180,13 @@ impl EvalAccum {
     }
 }
 
+const EVAL_CHUNK: usize = 16;
+
 #[derive(Clone, Default)]
-struct Worker {
-    w: Mlp3Work,
+pub(crate) struct Worker {
+    bw: BatchWork,
     sc: Mlp3InputScratch,
+    inputs: Vec<Mlp3Input>,
 }
 
 fn shard_slice(batch: &[usize], s: usize) -> &[usize] {
@@ -213,36 +228,64 @@ fn run_shards_par<S: Send>(
     errs.into_iter().flatten().next().map_or(Ok(()), Err)
 }
 
-fn eval_slice(
+fn decode_chunk<'a>(
+    d: &'a AttnData,
+    chunk: &[usize],
+    opts: EncodeOpts,
+    wk: &mut Worker,
+) -> Result<Vec<Mlp3Target<'a>>, Error> {
+    wk.inputs
+        .resize_with(wk.inputs.len().max(chunk.len()), Mlp3Input::default);
+    let mut targets = Vec::with_capacity(chunk.len());
+    for (dst, &idx) in wk.inputs[..chunk.len()].iter_mut().zip(chunk) {
+        core::mem::swap(&mut wk.sc.input, dst);
+        let r = encode_data_sample_opts(d, idx, opts, &mut wk.sc);
+        core::mem::swap(&mut wk.sc.input, dst);
+        r?;
+        let st = &d.targets[idx];
+        let (policy, policy_mask) = (d.policy_slice(st), d.policy_mask_slice(st));
+        targets.push(Mlp3Target {
+            value: st.value(),
+            policy,
+            policy_mask,
+        });
+    }
+    Ok(targets)
+}
+
+fn eval_chunk(
     lv: Level,
     c: &Mlp3TrainCfg,
     (p, q): (&Mlp3Params, Option<&Mlp3Quant>),
-    (d, indices): (&AttnData, &[usize]),
+    (d, chunk): (&AttnData, &[usize]),
     wk: &mut Worker,
-) -> Result<EvalAccum, Error> {
-    let (mut a, keyed) = (EvalAccum::default(), p.layout.cfg.keyed());
-    for &idx in indices {
-        encode_data_sample(d, idx, keyed, &mut wk.sc)?;
-        let (x, st) = (&wk.sc.input, &d.targets[idx]);
-        let (policy, mask) = (d.policy_slice(st), d.policy_mask_slice(st));
-        let t = Mlp3Target {
-            value: st.value(),
-            policy,
-            policy_mask: mask,
-        };
-        let loss = forward(lv, c, (p, q), (x, &t), &mut wk.w)?;
+    a: &mut EvalAccum,
+) -> Result<(), Error> {
+    let opts = EncodeOpts {
+        table_keyed: p.layout.cfg.keyed(),
+        cardlib: c.cardlib,
+        obs_keyed: false,
+        use_facts: c.reads_facts(),
+    };
+    let targets = decode_chunk(d, chunk, opts, wk)?;
+    let xs = &wk.inputs[..chunk.len()];
+    forward_batch(lv, c, (p, q), (xs, &targets), &mut wk.bw)?;
+    for (i, &idx) in chunk.iter().enumerate() {
+        let (x, st) = (&xs[i], &d.targets[idx]);
+        let (loss, vp, pl) = wk.bw.sample_out(i);
         let out = st.outcome();
         if out.len() == x.seats && x.seats > 0 {
             let sq = |(&pr, &ob): (&f32, &f32)| (f64::from(pr) - f64::from(ob)).powi(2);
-            let b: f64 = wk.w.val_probs.iter().zip(out).map(sq).sum();
+            let b: f64 = vp.iter().zip(out).map(sq).sum();
             (a.brier_sum, a.val_n) = (a.brier_sum + b, a.val_n + 1);
             if (1..=12).contains(&st.turn) {
                 (a.brier_early, a.early_n) = (a.brier_early + b, a.early_n + 1);
             }
         }
+        let (policy, mask) = (targets[i].policy, targets[i].policy_mask);
         if x.opts >= 2 && policy.len() == x.opts {
             (a.pol_xe, a.pol_n) = (a.pol_xe + f64::from(loss.policy), a.pol_n + 1);
-            let pa = first_max(&wk.w.pol_logits[..x.opts], mask);
+            let pa = first_max(&pl[..x.opts], mask);
             a.pol_top1 += u64::from(pa == first_max(&policy[..x.opts], mask));
             let (oq, om) = d.opt_q_slice(st);
             if oq.len() == x.opts && om.len() == x.opts && om[pa] {
@@ -254,6 +297,20 @@ fn eval_slice(
             }
         }
     }
+    Ok(())
+}
+
+fn eval_slice(
+    lv: Level,
+    c: &Mlp3TrainCfg,
+    (p, q): (&Mlp3Params, Option<&Mlp3Quant>),
+    (d, indices): (&AttnData, &[usize]),
+    wk: &mut Worker,
+) -> Result<EvalAccum, Error> {
+    let mut a = EvalAccum::default();
+    for chunk in indices.chunks(EVAL_CHUNK) {
+        eval_chunk(lv, c, (p, q), (d, chunk), wk, &mut a)?;
+    }
     Ok(a)
 }
 
@@ -261,6 +318,7 @@ fn evaluate_with_work(
     lv: Level,
     (p, q): (&Mlp3Params, Option<&Mlp3Quant>),
     (d, indices): (&AttnData, &[usize]),
+    without_facts: bool,
     threads: usize,
     workers: &mut [Worker],
 ) -> Result<EvalMetrics, Error> {
@@ -271,6 +329,9 @@ fn evaluate_with_work(
         model: p.layout.cfg,
         val_smooth: 0.0,
         quant: q.is_some(),
+        without_facts,
+        cardlib: p.obj_dim() == OBJ3_CARDLIB_DIM,
+        cardlib_drop: 0.0,
         ..Mlp3TrainCfg::default()
     };
     let th = threads.clamp(1, SHARDS).min(workers.len());
@@ -293,6 +354,18 @@ fn evaluate_with_work(
     Ok(total.finish())
 }
 
+pub(crate) fn evaluate_parallel_with(
+    lv: Level,
+    (p, q): (&Mlp3Params, Option<&Mlp3Quant>),
+    (d, indices): (&AttnData, &[usize]),
+    without_facts: bool,
+    threads: usize,
+) -> Result<EvalMetrics, Error> {
+    let t = threads.clamp(1, SHARDS);
+    let mut workers = vec![Worker::default(); t];
+    evaluate_with_work(lv, (p, q), (d, indices), without_facts, t, &mut workers)
+}
+
 /// Deterministic 64-shard parallel OOS evaluation for `mlp/3`.
 pub fn evaluate_parallel(
     lv: Level,
@@ -300,50 +373,65 @@ pub fn evaluate_parallel(
     (d, indices): (&AttnData, &[usize]),
     threads: usize,
 ) -> Result<EvalMetrics, Error> {
-    let t = threads.clamp(1, SHARDS);
-    let mut workers = vec![Worker::default(); t];
-    evaluate_with_work(lv, (p, q), (d, indices), t, &mut workers)
+    evaluate_parallel_with(lv, (p, q), (d, indices), false, threads)
 }
 
 #[derive(Clone, Copy)]
-struct StepCtx<'a> {
-    lv: Level,
-    c: Mlp3TrainCfg,
-    p: &'a Mlp3Params,
-    q: Option<&'a Mlp3Quant>,
-    d: &'a AttnData,
+pub(crate) struct StepCtx<'a> {
+    pub(crate) lv: Level,
+    pub(crate) c: Mlp3TrainCfg,
+    pub(crate) p: &'a Mlp3Params,
+    pub(crate) q: Option<&'a Mlp3Quant>,
+    pub(crate) d: &'a AttnData,
+    pub(crate) seed: u64,
+    pub(crate) epoch: u32,
 }
 
-fn run_shard(
+pub(crate) fn run_shard(
     x: StepCtx<'_>,
     slice: &[usize],
     g: &mut Mlp3Params,
+    touched: &mut Mlp3Touched,
     wk: &mut Worker,
 ) -> Result<Mlp3Loss, Error> {
-    let (mut acc, keyed) = (Mlp3Loss::default(), x.p.layout.cfg.keyed());
-    g.data.fill(0.0);
-    for &idx in slice {
-        encode_data_sample(x.d, idx, keyed, &mut wk.sc)?;
-        let st = &x.d.targets[idx];
-        let t = Mlp3Target {
-            value: st.value(),
-            policy: x.d.policy_slice(st),
-            policy_mask: x.d.policy_mask_slice(st),
-        };
-        let l = loss_grad(x.lv, &x.c, (x.p, x.q), (&wk.sc.input, &t), &mut wk.w, g)?;
-        acc.add_assign(l);
+    let l = x.p.layout;
+    let keyed = l.cfg.keyed();
+    g.data[..l.dense_len].fill(0.0);
+    touched.clear_tables(g);
+    if slice.is_empty() {
+        return Ok(Mlp3Loss::default());
+    }
+    let opts = EncodeOpts {
+        table_keyed: keyed,
+        cardlib: x.c.cardlib,
+        obs_keyed: false,
+        use_facts: x.c.reads_facts(),
+    };
+    let targets = decode_chunk(x.d, slice, opts, wk)?;
+    if x.c.cardlib && x.c.cardlib_drop > 0.0 {
+        for (inp, &sample_idx) in wk.inputs[..slice.len()].iter_mut().zip(slice) {
+            apply_cardlib_drop(inp, x.seed, x.epoch, sample_idx, x.c.cardlib_drop);
+        }
+    }
+    let xs = &wk.inputs[..slice.len()];
+    if keyed {
+        for inp in xs {
+            touched.note(l, inp);
+        }
+    }
+    let acc = loss_grad_batch(x.lv, &x.c, (x.p, x.q), (xs, &targets), &mut wk.bw, g)?;
+    if keyed {
+        touched.finish();
     }
     Ok(acc)
 }
 
-fn step_batch(
+fn step_batch_serial(
     mut x: StepCtx<'_>,
     batch: &[usize],
-    threads: usize,
-    (shards, workers): (&mut [(Mlp3Params, Mlp3Loss)], &mut [Worker]),
-    grad: &mut Mlp3Params,
+    st: &mut FitState,
 ) -> Result<(Mlp3Loss, usize, usize), Error> {
-    let (th, n) = (threads.clamp(1, SHARDS), batch.len());
+    let n = batch.len();
     if n == 0 {
         return Err(Error::Input("an empty batch"));
     }
@@ -360,51 +448,58 @@ fn step_batch(
         let div = |w: f32, c: usize| if c > 0 { w / c as f32 } else { 0.0 };
         (x.c.val_w, x.c.pol_w) = (div(x.c.val_w, n_val), div(x.c.pol_w, n_pol));
     }
-    grad.data.fill(0.0);
-    let mut total = Mlp3Loss::default();
-    if th <= 1 {
-        let (g0, _) = &mut shards[0];
-        for s in 0..SHARDS {
-            let sl = shard_slice(batch, s);
-            if !sl.is_empty() {
-                total.add_assign(run_shard(x, sl, g0, &mut workers[0])?);
-                k::axpy(x.lv, 1.0, &g0.data, &mut grad.data)?;
-            }
-        }
-    } else {
-        run_shards_par(batch, th, shards, workers, |sl, (g, lo), wk| {
-            *lo = run_shard(x, sl, g, wk)?;
-            Ok(())
-        })?;
-        for (s, (g, lo)) in shards.iter().enumerate().take(SHARDS) {
-            if !shard_slice(batch, s).is_empty() {
-                total.add_assign(*lo);
-                k::axpy(x.lv, 1.0, &g.data, &mut grad.data)?;
-            }
-        }
+    let (inv, dst) = (
+        1.0 / n as f32,
+        (&mut st.grad, &mut st.grad_touched, &mut st.active),
+    );
+    for r in dst.1.drain(..) {
+        dst.0.data[r].fill(0.0);
     }
-    if uniform {
-        k::scale(x.lv, 1.0 / n as f32, &mut grad.data);
-    }
+    let total = run_serial_step(
+        x,
+        batch,
+        (uniform, inv),
+        (&st.shards[0], &mut st.workers[0]),
+        dst,
+    )?;
     Ok((total, n_val, n_pol))
 }
 
-fn clip_grad(lv: Level, g: &mut [f32], max_norm: f32) -> Result<(), Error> {
-    finite("gradient", g)?;
+fn clip_grad(
+    lv: Level,
+    g: &mut [f32],
+    dense_len: usize,
+    touched: &[Range<usize>],
+    max_norm: f32,
+) -> Result<(), Error> {
+    finite("gradient", &g[..dense_len])?;
+    check_ranges_finite("gradient", g, touched)?;
     if max_norm <= 0.0 {
         return Ok(());
     }
-    let norm = g.iter().map(|&v| f64::from(v).powi(2)).sum::<f64>().sqrt();
+    let sq = norm_sq_blocked(&g[..dense_len])
+        + touched
+            .iter()
+            .map(|r| norm_sq_slice(&g[r.clone()]))
+            .sum::<f64>();
+    let norm = sq.sqrt();
     if norm > f64::from(max_norm) {
-        k::scale(lv, (f64::from(max_norm) / norm) as f32, g);
+        let cs = (f64::from(max_norm) / norm) as f32;
+        k::scale(lv, cs, &mut g[..dense_len]);
+        for r in touched {
+            k::scale(lv, cs, &mut g[r.clone()]);
+        }
     }
     Ok(())
 }
 
 struct FitState {
-    shards: Vec<(Mlp3Params, Mlp3Loss)>,
+    shards: Vec<RwLock<ShardSlot>>,
     workers: Vec<Worker>,
     grad: Mlp3Params,
+    grad_touched: Vec<Range<usize>>,
+    active: ActiveRows,
+    quant: Option<Mlp3Quant>,
     m: Vec<f32>,
     v: Vec<f32>,
     pow1: f32,
@@ -415,26 +510,37 @@ fn run_epoch(
     lv: Level,
     s: &Mlp3Settings,
     (d, order): (&AttnData, &[usize]),
-    (quant, lr, th): (bool, f32, usize),
+    (quant, lr, epoch): (bool, f32, u32),
     p: &mut Mlp3Params,
     st: &mut FitState,
 ) -> Result<(f64, f64), Error> {
-    let (mut tv, mut tp, mut nv, mut np) = (0.0f64, 0.0f64, 0usize, 0usize);
+    let (mut tv, mut tp, mut nv, mut np, dense_len) =
+        (0.0f64, 0.0f64, 0usize, 0usize, p.layout.dense_len);
     let cfg = Mlp3TrainCfg { quant, ..s.cfg };
     for chunk in order.chunks(s.batch) {
-        let (q, bufs) = (
-            quant.then(|| Mlp3Quant::new(p)).transpose()?,
-            (&mut st.shards[..], &mut st.workers[..]),
-        );
+        let mut q_slot = st.quant.take();
+        if quant {
+            refresh_quant_slot(lv, &mut q_slot, p, &st.active)?;
+        }
         let ctx = StepCtx {
             lv,
             c: cfg,
             p,
-            q: q.as_ref(),
+            q: if quant { q_slot.as_ref() } else { None },
             d,
+            seed: s.seed,
+            epoch,
         };
-        let (bl, bv, bp) = step_batch(ctx, chunk, th, bufs, &mut st.grad)?;
-        clip_grad(lv, &mut st.grad.data, s.grad_clip)?;
+        let res = step_batch_serial(ctx, chunk, st);
+        st.quant = q_slot;
+        let (bl, bv, bp) = res?;
+        clip_grad(
+            lv,
+            &mut st.grad.data,
+            dense_len,
+            &st.grad_touched,
+            s.grad_clip,
+        )?;
         (st.pow1, st.pow2) = (st.pow1 * 0.9, st.pow2 * 0.999);
         let ac = AdamCfg {
             lr,
@@ -445,13 +551,62 @@ fn run_epoch(
             eps: 1e-8,
             wd: s.weight_decay,
         };
-        adam_step(lv, &mut p.data, &st.grad.data, &mut st.m, &mut st.v, ac)?;
-        finite("weights", &p.data)?;
+        adam_step(
+            lv,
+            &mut p.data[..dense_len],
+            &st.grad.data[..dense_len],
+            &mut st.m[..dense_len],
+            &mut st.v[..dense_len],
+            ac,
+        )?;
+        finite("weights", &p.data[..dense_len])?;
+        for r in &st.active.active {
+            adam_step(
+                lv,
+                &mut p.data[r.clone()],
+                &st.grad.data[r.clone()],
+                &mut st.m[r.clone()],
+                &mut st.v[r.clone()],
+                ac,
+            )?;
+        }
+        check_ranges_finite("weights", &p.data, &st.active.active)?;
         p.zero_rows2_untrained(s.cfg.without_facts);
         (tv, tp) = (tv + f64::from(bl.value), tp + f64::from(bl.policy));
         (nv, np) = (nv + bv, np + bp);
     }
     Ok((tv / nv.max(1) as f64, tp / np.max(1) as f64))
+}
+
+fn init_serial_state(p: &Mlp3Params) -> Result<FitState, Error> {
+    let l = p.layout;
+    let shards = vec![RwLock::new(ShardSlot {
+        g: Mlp3Params::zeros_with_obj_dim(l.cfg, l.obj_dim())?,
+        touched: Mlp3Touched::default(),
+        loss: Mlp3Loss::default(),
+        err: None,
+    })];
+    let active = ActiveRows::from_parts(
+        l.dense_len,
+        [l.card_table.off, l.opt_table.off],
+        [
+            (l.cfg.cards as usize, l.cfg.d_obj),
+            (l.cfg.opts as usize, l.cfg.d_opt),
+        ],
+        &p.data,
+    );
+    Ok(FitState {
+        shards,
+        workers: vec![Worker::default()],
+        grad: Mlp3Params::zeros_with_obj_dim(l.cfg, l.obj_dim())?,
+        grad_touched: Vec::new(),
+        active,
+        quant: None,
+        m: vec![0.0; p.data.len()],
+        v: vec![0.0; p.data.len()],
+        pow1: 1.0,
+        pow2: 1.0,
+    })
 }
 
 /// Trains `mlp/3` starting from `p` (bit-identical across thread counts).
@@ -467,21 +622,17 @@ pub fn fit_from(
             "mlp/3 fit needs positive batch and non-empty train split",
         ));
     }
+    if p.obj_dim() != s.cfg.obj_dim() {
+        return Err(Error::Input(
+            "mlp/3 params obj_dim mismatches settings.cfg.cardlib",
+        ));
+    }
     p.zero_rows2_untrained(s.cfg.without_facts);
     let th = s.threads.clamp(1, SHARDS);
-    let n_sh = if th <= 1 { 1 } else { SHARDS };
-    let shards = (0..n_sh)
-        .map(|_| Ok((Mlp3Params::zeros(p.layout.cfg)?, Mlp3Loss::default())))
-        .collect::<Result<Vec<_>, Error>>()?;
-    let mut st = FitState {
-        shards,
-        workers: vec![Worker::default(); th],
-        grad: Mlp3Params::zeros(p.layout.cfg)?,
-        m: vec![0.0; p.data.len()],
-        v: vec![0.0; p.data.len()],
-        pow1: 1.0,
-        pow2: 1.0,
-    };
+    if th > 1 {
+        return fit_with_pool(lv, s, d, p, th, on_epoch);
+    }
+    let mut st = init_serial_state(&p)?;
     let mut order = d.train.clone();
     let track_best = s.best_epoch && !d.held.is_empty();
     let pol_active = s.policy != Policy::None && s.cfg.pol_w > 0.0;
@@ -493,9 +644,19 @@ pub fn fit_from(
             s.lr_decay.lr(s.lr, epoch, s.epochs),
         );
         let (train_val, train_pol) =
-            run_epoch(lv, s, (d, &order), (quant, lr, th), &mut p, &mut st)?;
-        let q_ev = quant.then(|| Mlp3Quant::new(&p)).transpose()?;
-        let eval = evaluate_with_work(lv, (&p, q_ev.as_ref()), (d, &d.held), th, &mut st.workers)?;
+            run_epoch(lv, s, (d, &order), (quant, lr, epoch), &mut p, &mut st)?;
+        if quant {
+            refresh_quant_slot(lv, &mut st.quant, &p, &st.active)?;
+        }
+        let q_ev = if quant { st.quant.as_ref() } else { None };
+        let eval = evaluate_with_work(
+            lv,
+            (&p, q_ev),
+            (d, &d.held),
+            s.cfg.without_facts,
+            1,
+            &mut st.workers,
+        )?;
         let mut best = false;
         if track_best {
             let score = oos_score(&eval, pol_active);
@@ -523,67 +684,11 @@ pub fn fit(
     d: &AttnData,
     on_epoch: impl FnMut(&Mlp3Epoch),
 ) -> Result<Mlp3Params, Error> {
-    fit_from(lv, s, d, Mlp3Params::init(s.cfg.model, s.seed)?, on_epoch)
-}
-
-/// Float-vs-integer agreement over `xs` (`facts = None`).
-pub fn agreement(
-    lv: Level,
-    p: &Mlp3Params,
-    m: &dyn Model,
-    xs: &[Obs<'_>],
-) -> Result<Agreement, Error> {
-    let info = m.info();
-    let (seats, pol, keyed) = (info.heads[0].len, info.offset(1), p.layout.cfg.keyed());
-    let (mut sc, mut cells, mut w) = (
-        Scratch::new(info),
-        vec![0i32; info.out_cells()],
-        Mlp3Work::default(),
-    );
-    let c = Mlp3TrainCfg {
-        model: p.layout.cfg,
-        val_smooth: 0.0,
-        ..Mlp3TrainCfg::default()
-    };
-    let (mut a, mut sum) = (Agreement::default(), 0.0f64);
-    for x in xs {
-        let inp = Mlp3Input::new(x, usize::from(seats), None, keyed)?;
-        forward(lv, &c, (p, None), (&inp, &Mlp3Target::default()), &mut w)?;
-        finite("shares", &w.val_probs)?;
-        m.eval(x, info.all(), &mut sc, &mut Out { cells: &mut cells })
-            .map_err(|_| Error::Input("the integer mlp/3 net refused an observation"))?;
-        for (&f, &v) in w.val_probs.iter().zip(&cells) {
-            let diff = (f64::from(f) * f64::from(POT) - f64::from(v)).abs();
-            a.share_max = a.share_max.max(diff);
-            sum += diff;
-            a.shares += 1;
-        }
-        let n = usize::from(x.n);
-        if n > 0 {
-            a.decisions += 1;
-            let same = first_max(&w.pol_logits[..n], &[]) == first_max(&cells[pol..pol + n], &[]);
-            a.argmax_same += u32::from(same);
-        }
-        a.observations += 1;
-    }
-    a.share_mean = sum / f64::from(a.shares.max(1));
-    Ok(a)
-}
-
-/// Exports `p` to `gxnet/2`, computes held-out metrics, and checks float-vs-i8 agreement.
-pub fn report(
-    lv: Level,
-    d: &AttnData,
-    p: &Mlp3Params,
-    without_facts: bool,
-    name: &str,
-    threads: usize,
-) -> Result<Mlp3Report, Error> {
-    let file = export_gxnet2(p, name, d.seats, without_facts)?;
-    let loaded = load(&file, lv)?;
-    let obs: Vec<_> = d.agree_obs.iter().map(Owned::obs).collect();
-    let agree = agreement(lv, p, loaded.as_ref(), &obs)?;
-    let q = Mlp3Quant::new(p)?;
-    let eval = evaluate_parallel(lv, (p, Some(&q)), (d, &d.held), threads)?;
-    Ok(Mlp3Report { file, agree, eval })
+    fit_from(
+        lv,
+        s,
+        d,
+        Mlp3Params::init_with_obj_dim(s.cfg.model, s.cfg.obj_dim(), s.seed)?,
+        on_epoch,
+    )
 }

@@ -15,9 +15,6 @@ group! {
     /// A zone change keeps the old object: its incarnation and its tapped,
     /// damage and counter fields stay (CR 400.7).
     MoveKeepsObject,
-    /// A card bound for a library, hand or graveyard goes to its last
-    /// controller's, not its owner's (CR 400.3).
-    MoveToController,
     /// The draw step draws nothing (CR 504.1).
     NoTurnDraw,
     /// The untap step untaps every seat's permanents (CR 502.3).
@@ -48,7 +45,6 @@ group! {
 pub const ALL: &[(M, &[&str])] = &[
     (M::DrawFromBottom, &["121.1"]),
     (M::MoveKeepsObject, &["400.7"]),
-    (M::MoveToController, &["400.3"]),
     (M::NoTurnDraw, &["504.1", "117.2c"]),
     (M::UntapEverySeat, &["502.3"]),
     (M::NoCleanupDiscard, &["514.1", "402.2"]),
@@ -80,14 +76,6 @@ fn owned(z: u8, seats: usize) -> Option<(ZoneKind, usize)> {
     })
 }
 
-fn owned_zone(k: ZoneKind, seat: usize) -> u8 {
-    match k {
-        ZoneKind::Library => zone::library(seat),
-        ZoneKind::Hand => zone::hand(seat),
-        _ => zone::graveyard(seat),
-    }
-}
-
 impl<G: Layout> Game<G> {
     /// Breaks the store after an action under a `moves` mutation.
     pub(super) fn moves_after(&mut self, b: &Before) -> Result<(), Refusal> {
@@ -95,7 +83,6 @@ impl<G: Layout> Game<G> {
             Mutation::MoveKeepsObject => self.keep_objects(b),
             Mutation::SameZoneKeepsObject => self.keep_same_zone(b),
             Mutation::DrawFromBottom => self.draw_from_bottom(b),
-            Mutation::MoveToController => self.move_to_controller(b)?,
             Mutation::NoTurnDraw if b.decided => {
                 self.undo_moves(b, ZoneKind::Library, ZoneKind::Hand)?;
             }
@@ -233,25 +220,6 @@ impl<G: Layout> Game<G> {
                 s.cmdr = from.cmdr;
             }
         }
-    }
-
-    /// Moves every card that went into its owner's library, hand or
-    /// graveyard from under another seat's control into that seat's instead.
-    pub(super) fn move_to_controller(&mut self, b: &Before) -> Result<(), Refusal> {
-        let seats = self.seats as usize;
-        for (i, old) in b.slots.iter().enumerate() {
-            let Some(now) = self.g.regions().slots.get(i).copied() else {
-                continue;
-            };
-            let (ctl, own) = (usize::from(old.controller()), usize::from(now.owner()));
-            if now.zone == old.zone || ctl == own || ctl >= seats {
-                continue;
-            }
-            if let Some((k, _)) = owned(now.zone, seats) {
-                self.move_slot_dirty(i, now.zone, owned_zone(k, ctl), Pos::Top)?;
-            }
-        }
-        Ok(())
     }
 
     /// Puts back every card that went from a `from` zone to a `to` zone.

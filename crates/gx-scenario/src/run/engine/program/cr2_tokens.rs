@@ -27,14 +27,7 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
     // a convert is a `SetFace`, not a turn face up or down (CR 701.28b).
     TriggerWord {
         name: "turned-face-up",
-        on: |m| {
-            let on = if m == Mutation::FaceUpHearsConvert {
-                On::Transforms
-            } else {
-                On::TurnedFaceUp
-            };
-            (on, seat::ANY)
-        },
+        on: |_| (On::TurnedFaceUp, seat::ANY),
     },
     // "Whenever you manifest dread" (CR 701.62b).
     TriggerWord {
@@ -190,14 +183,6 @@ pub(super) fn row(
     }
     if let Some(kind) = w.kind.as_deref() {
         mutate_kind(kind, d, mutation, row)?;
-    }
-    // CR 701.40g broken: an instant or sorcery card with no spell routine
-    // reads as a creature in the card table so TURN_FACE_UP turns it face up.
-    if mutation == Mutation::Cr2Tokens(M::SpellTurnsFaceUp)
-        && d.does.is_none()
-        && row.face.types & (super::INSTANT | super::SORCERY) != 0
-    {
-        row.face.types = super::CREATURE;
     }
     Ok(())
 }
@@ -398,14 +383,6 @@ pub(super) fn link(
     ids: &mut Ids,
     mutation: Mutation,
 ) -> Result<(), (usize, String)> {
-    for d in defs {
-        // CR 111.9: a legendary token is a legendary permanent of its name.
-        if let (Some(t), Mutation::Cr2Tokens(M::LegendaryTokenNameLost)) = (&d.token, mutation)
-            && let Some(r) = p.def_of(&t.name).and_then(|r| p.rows.get_mut(r))
-        {
-            r.face.supertypes &= !super::LEGENDARY;
-        }
-    }
     // CR 114.4: the emblem's abilities do nothing in the command zone.
     if mutation == Mutation::Cr2Tokens(M::EmblemInert) {
         for (i, d) in defs.iter().enumerate() {

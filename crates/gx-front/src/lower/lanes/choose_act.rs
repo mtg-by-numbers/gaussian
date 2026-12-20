@@ -271,13 +271,28 @@ fn strip(objects: &Value, is: impl Fn(&Value) -> bool) -> Option<Value> {
     Some(node("Zone", Value::Obj(kv)))
 }
 
+/// Whether `x` is the conjunct `ControlledBy(One(chooser))`.
+fn controls(x: &Value, chooser: &Value) -> bool {
+    kind(x) == Some("ControlledBy") && kind(args(x)) == Some("One") && args(args(x)) == chooser
+}
+
 /// `objects` with the `ControlledBy(One(chooser))` conjunct taken out.
 fn without_control(objects: &Value, chooser: &Value) -> Option<Value> {
-    strip(objects, |x| {
-        kind(x) == Some("ControlledBy")
-            && kind(args(x)) == Some("One")
-            && args(args(x)) == chooser
-    })
+    strip(objects, |x| controls(x, chooser))
+}
+
+/// Credits the player of each conjunct [`without_control`] took out of
+/// `objects`: it names the chooser, so what lowering `chooser` read since
+/// `since` is that player, read (#3536).
+fn read_control(since: crate::fields::Mark, objects: &Value, chooser: &Value) {
+    let f = field(args(objects), "filter");
+    let xs = match kind(f) {
+        Some("AllOf") => args(f).arr().unwrap_or(&[]),
+        _ => std::slice::from_ref(f),
+    };
+    for x in xs.iter().filter(|x| controls(x, chooser)) {
+        crate::fields::read_rewritten(since, args(args(x)), chooser);
+    }
 }
 
 fn node(k: &str, a: Value) -> Value {
@@ -357,10 +372,12 @@ fn lower(p: &Pair<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
     if tail.iter().any(|x| reads(x, p.results.0, true) || reads(x, p.results.1, false)) {
         return Err(shape("choose act result read"));
     }
+    let since = crate::fields::mark();
     let player = player_ref(p.player)?;
     let refused = || shape("choose another player's permanents");
     let objects = superlative(p.objects);
     let stripped = without_control(objects.as_ref().unwrap_or(p.objects), p.player).ok_or_else(refused)?;
+    read_control(since, p.objects, p.player);
     if has_control(&stripped) {
         return Err(refused());
     }
@@ -512,7 +529,12 @@ fn lower_rest(r: &Rest<'_>, tail: &[Value]) -> Result<Effect, Refusal> {
         // Each player: the loop's own player is the chooser.
         (true, Some(p)) if kind(r.player) == Some("Bound") => (RestChooser::EachControls, p),
         (true, _) => return Err(refused()),
-        (false, Some(p)) => (RestChooser::Controls(player_ref(r.player)?), p),
+        (false, Some(p)) => {
+            let since = crate::fields::mark();
+            let who = player_ref(r.player)?;
+            read_control(since, r.objects, r.player);
+            (RestChooser::Controls(who), p)
+        }
         (false, None) if you && !has_control(r.objects) => {
             if !r.up_to {
                 return Err(shape("choose rest of any controller, not up to"));

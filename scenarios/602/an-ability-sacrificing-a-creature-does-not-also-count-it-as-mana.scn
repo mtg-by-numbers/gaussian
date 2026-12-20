@@ -1,0 +1,62 @@
+# Activating an ability follows the casting steps (CR 602.2b): mana abilities
+# are activated before the costs are paid, and the costs are paid in any
+# order with no partial payment (CR 601.2g, 601.2h). A cost that needs a
+# resource the player cannot supply cannot be paid (CR 118.3). An artifact's
+# ability costs {2} and sacrificing a creature. Beside it is an artifact that
+# sacrifices a creature for {C}{C}, and the seat's only creature cannot both
+# feed that mana and be the creature the cost takes, so the ability is not
+# offered. Once a second creature is on the battlefield it is: one is
+# sacrificed for the mana and the other pays the cost.
+scenario an-ability-sacrificing-a-creature-does-not-also-count-it-as-mana
+cites 602.2b 118.3
+source cr-rule 602.2b
+seats 2
+format duel
+tag activate cost mana
+def "Bone Altar" artifact activated {0} "ADD_MANA ctx.controller, k0; RET" adds {C}{C} cost sacrifice 1 "creature"
+def "Grave Lamp" artifact activated {2} "GAIN_LIFE ctx.controller, #3; RET" cost sacrifice 1 "creature"
+def "Bramble Cub" creature 1/1
+def "Field Mouse" creature 1/1
+
+[setup]
+card p1 battlefield "Bone Altar" as @altar
+card p1 battlefield "Grave Lamp" as @lamp
+card p1 battlefield "Bramble Cub" as @cub
+card p1 hand "Field Mouse" as @mouse
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+offered activate @altar
+not-offered activate @lamp
+
+[actions]
+p1 op PUT_ONTO_BATTLEFIELD @mouse p1 0
+
+[expect]
+zone @mouse battlefield
+offered activate @lamp
+
+[actions]
+p1 activate @altar sacrifice @cub
+
+[expect]
+zone @cub graveyard
+pool p1 2
+offered activate @lamp
+
+[actions]
+p1 activate @lamp sacrifice @mouse
+
+[expect]
+zone @mouse graveyard
+pool p1 0
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 23

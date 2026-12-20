@@ -3,6 +3,7 @@
 //! | IR | Ops | CR |
 //! |---|---|---|
 //! | `Damage { to, amount }` | `DEAL_DAMAGE ctx.self, o, n`, one op per recipient | 120.2 |
+//! | `Share(i)`, `i` a run word's place, in its loop | `RUN_SHARE rK, r<i>, #<first pick>` | 601.2d, 608.2b |
 //! | `DamageFrom { source: Target(s), to, amount }` | `DEAL_DAMAGE rs, o, n` | 120.2, 120.3 |
 //! | `Unpreventable(Damage or DamageFrom)` | the same, as `DEAL_DAMAGE_UNPREVENTABLE` | 615.12 |
 //! | `DamageExcess { source, to: Target(t), amount }` | `DEAL_DAMAGE_EXCESS rs, rt, n` | 120.2, 120.4a |
@@ -22,10 +23,15 @@ use crate::filter::Refusal;
 /// `Resolve` frame leaves dead when that target is illegal, so the op skips
 /// and no damage is dealt (CR 120.2, 608.2b).
 /// The share of a divided amount assigned to target `i` (CR 601.2d):
-/// `TARGET_SHARE` reads it from the resolving spell.
+/// `TARGET_SHARE` reads it from the resolving spell. Inside the loop over a run word whose
+/// place is `i` (`routine::word`), `RUN_SHARE` reads the share of the pick the place's
+/// register holds, its entry found from the run's first pick.
 pub(super) fn share(i: u8, t: &mut Text<'_>) -> Result<String, Refusal> {
     let d = t.reg()?;
-    t.lines.push(format!("TARGET_SHARE r{d}, #{i}"));
+    match t.word.as_ref().and_then(|p| p.run) {
+        Some((place, at)) if place == i => t.lines.push(format!("RUN_SHARE r{d}, r{i}, #{at}")),
+        _ => t.lines.push(format!("TARGET_SHARE r{d}, #{i}")),
+    }
     Ok(format!("r{d}"))
 }
 

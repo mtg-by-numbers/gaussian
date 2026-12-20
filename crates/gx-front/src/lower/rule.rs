@@ -125,7 +125,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "rule/14";
+pub const VERSION: &str = "rule/15";
 
 /// Whether `v` is the unrestricted filter: `"Any"` or `{"kind": "Any"}`.
 fn any(v: &Value) -> bool {
@@ -459,14 +459,23 @@ fn untap_step(v: &Value) -> Result<Rule, Refusal> {
 }
 
 /// The keys a `CombatGroup` reads; any other non-inert key refuses.
-const GROUP_KEYS: [&str; 4] = ["amount", "comparison", "participants", "role"];
+const GROUP_KEYS: [&str; 5] = [
+    "amount",
+    "comparison",
+    "others_only",
+    "participants",
+    "role",
+];
 
-/// The change a `CombatGroup` body `v` lowers to (CR 509.1b): "can't be
-/// blocked by more than one creature" is a blocked attacker with at most `n`
-/// blockers, [`Change::MaxBlockers`] (`n` at least 1: "at most 0" is "can't
-/// be blocked", a different rule). Every other role, comparison, amount or
-/// participant set refuses by shape (`shape:combat group`), as does an unread
-/// key.
+/// The change a `CombatGroup` body `v` lowers to (CR 509.1b, 702.111a): a
+/// blocked attacker with unrestricted creature participants (`Any` or
+/// `CardType(Creature)`) and a constant amount `n` lowers `LessOrEqual` (`n >= 1`)
+/// to [`Change::MaxBlockers`] ("at most 0" is "can't be blocked", a different
+/// rule) and `GreaterOrEqual` (`n >= 2`) to [`Change::MinBlockers`] ("at least
+/// 1" is no restriction). The blockers counted are every blocker: a count of
+/// only the others (`others_only`) is another group and refuses. Every other
+/// role, comparison, amount or participant set refuses by shape
+/// (`shape:combat group`), as does an unread key.
 fn combat_group(v: &Value) -> Result<Change, Refusal> {
     let Some(pairs) = v.obj() else {
         return Err(shape("combat group"));
@@ -478,13 +487,19 @@ fn combat_group(v: &Value) -> Result<Change, Refusal> {
     }
     let field = |k| v.get(k).unwrap_or(&Value::Null);
     let amount = field("amount");
-    let exact = field("role").str() == Some("BlockedAttacker")
-        && field("comparison").str() == Some("LessOrEqual")
-        && kind(field("participants")) == Some("Any")
+    let common = field("role").str() == Some("BlockedAttacker")
+        && matches!(field("others_only"), Value::Null | Value::Bool(false))
+        && unrestricted_creatures(field("participants"))
         && kind(amount) == Some("Constant");
-    match args(amount).int() {
-        Some(n) if exact && n >= 1 => u8::try_from(n)
+    let Some(n) = common.then(|| args(amount).int()).flatten() else {
+        return Err(shape("combat group"));
+    };
+    match field("comparison").str() {
+        Some("LessOrEqual") if n >= 1 => u8::try_from(n)
             .map(Change::MaxBlockers)
+            .map_err(|_| shape("combat group")),
+        Some("GreaterOrEqual") if n >= 2 => u8::try_from(n)
+            .map(Change::MinBlockers)
             .map_err(|_| shape("combat group")),
         _ => Err(shape("combat group")),
     }

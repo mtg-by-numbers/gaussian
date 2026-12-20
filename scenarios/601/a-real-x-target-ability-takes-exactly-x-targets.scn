@@ -1,7 +1,7 @@
 # A real creature (Oracle id 30e58e88-ac99-4d32-b2fe-6d6cb6288af3) with the ability "{X}, {T}: Untap X
 # target lands": X is announced as the activation begins (CR 602.2b, 601.2b), then X targets are
 # chosen (CR 601.2c, 107.3a). With X = 2 no `done` is offered before the second target, and after it
-# only `done` is: a third land is not offered. Resolving untaps the two chosen and not the others.
+# the targets are done: a third land is not offered. Resolving untaps the two chosen and not the others.
 scenario a-real-x-target-ability-takes-exactly-x-targets
 cites 601.2c
 source cr-rule 602.2b
@@ -49,12 +49,9 @@ not-offered choose done
 p1 choose target @b
 
 [expect]
-decision p1 choose
-offered choose done
-not-offered target @c
+decision p1 priority
 
 [actions]
-p1 choose done
 p1 pass
 p2 pass
 

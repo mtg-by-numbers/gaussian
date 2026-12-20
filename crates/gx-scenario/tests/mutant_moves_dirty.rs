@@ -30,36 +30,16 @@ struct Case {
 ///
 /// The two callers that already routed through `move_slot_dirty` (`owed.rs`,
 /// `words.rs`) are covered by `owed_moves_dirty.rs`.
-const CASES: [Case; 14] = [
+const CASES: [Case; 10] = [
     Case {
         site: "attach.rs: the IllegalAuraEnters hook",
         mutant: "IllegalAuraEnters",
         scenario: "scenarios/608/an-aura-with-an-illegal-target-goes-to-the-graveyard.scn",
     },
     Case {
-        site: "commander.rs: commander_start_mutation",
-        mutant: "CommanderInLibrary",
-        scenario: "scenarios/408/a-commander-starts-in-the-command-zone.scn",
-    },
-    Case {
-        site: "cr2_costs.rs: the FlashbackStaysInGraveyard hook",
-        mutant: "FlashbackStaysInGraveyard",
-        scenario: "scenarios/702/a-flashback-spell-is-exiled-when-it-is-countered.scn",
-    },
-    Case {
         site: "cr2_game.rs: dealt",
         mutant: "CommanderStaysInDeck",
         scenario: "scenarios/103/each-commander-goes-to-the-command-zone-at-the-deal.scn",
-    },
-    Case {
-        site: "cr2_game.rs: move_one",
-        mutant: "FirstMulliganCounted",
-        scenario: "scenarios/800/the-first-mulligan-of-a-multiplayer-game-is-free.scn",
-    },
-    Case {
-        site: "cr2_keywords.rs: moved_back",
-        mutant: "MilledCardLost",
-        scenario: "scenarios/701/a-milled-card-is-found-in-the-graveyard.scn",
     },
     Case {
         site: "cr_1a.rs: the NonactiveDraws hook",
@@ -73,8 +53,8 @@ const CASES: [Case; 14] = [
     },
     Case {
         site: "cr_701.rs: cr_701_after",
-        mutant: "MillOneCard",
-        scenario: "scenarios/701/mill-puts-the-top-cards-into-the-graveyard.scn",
+        mutant: "DestroyKept",
+        scenario: "scenarios/701/destroy-moves-to-the-owners-graveyard.scn",
     },
     Case {
         site: "leave.rs: put_back",

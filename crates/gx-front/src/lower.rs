@@ -14,9 +14,7 @@
 
 pub mod ability;
 pub(crate) mod activators;
-pub mod anytype;
 mod backup;
-pub mod becomes;
 pub mod cache;
 pub mod case;
 mod census;
@@ -42,7 +40,6 @@ pub mod play;
 pub mod predefined;
 pub mod proto;
 pub mod saga;
-pub mod selfhit;
 mod shares;
 pub mod split;
 mod spree;
@@ -79,6 +76,7 @@ pub(crate) mod picks;
 pub(crate) mod thisway_lki;
 mod token_may;
 mod total_word;
+mod xrun;
 // Wave 11.
 pub mod cast_filter;
 pub mod casting;
@@ -266,21 +264,9 @@ fn intrinsic(card: &mut Card) {
 type Face = (Card, Layout, Vec<ClassLevel>, Option<CaseMarks>);
 
 fn lower_face(f: &FaceRec) -> Result<Face, Refusal> {
-    // #4509: "any type" read as "any colour" is any type again.
-    if let Some(fixed) = anytype::fix(f)? {
-        return lower_face(&fixed);
-    }
-    // #4009: a creature type "becomes" set, read as added, is a set again.
-    if let Some(fixed) = becomes::fix(f)? {
-        return lower_face(&fixed);
-    }
-    // #5109: a word the reading lost is put back.
-    if let Some(fixed) = misread::fix(f) {
-        return lower_face(&fixed);
-    }
-    // #4417: a misread recipient is corrected on the decoded abilities first.
-    if let Some(fixed) = selfhit::fix(f)? {
-        return lower_face(&fixed);
+    // The `CardMisreadKept` wrong engine: the data's old readings are put back.
+    if let Some(old) = misread::fix(f) {
+        return lower_face(&old);
     }
     let abs = f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]);
     mech::kw2::kickcopy::check_face(abs)?;
@@ -420,6 +406,11 @@ pub struct CensusRun {
     pub verdicts: Verdicts,
     /// Non-empty token-making profiles per pool face: `(oracle_id, profiles)`.
     pub token_faces: Vec<(String, Vec<String>)>,
+    /// Every lowered card's members present and not read by its lowering,
+    /// by Oracle id: JSON paths into the card IR, a later face's under
+    /// `faces[i].` (#3536, [`crate::fields::tallied`]); filled by
+    /// [`census_with_tokens`] only, empty from [`census`].
+    pub unread: BTreeMap<String, Vec<String>>,
 }
 
 /// Walks every pool face, lowers what it can and counts the rest by kind.
@@ -446,15 +437,20 @@ pub struct SharedRun {
     pub verdicts: Arc<Verdicts>,
     /// Non-empty token-making profiles per pool face: `(oracle_id, profiles)`.
     pub token_faces: Vec<(String, Vec<String>)>,
+    /// Every lowered card's members present and not read by its lowering,
+    /// by Oracle id: JSON paths into the card IR, a later face's under
+    /// `faces[i].` (#3536, [`crate::fields::tallied`]); filled by
+    /// [`census_with_tokens`] only, empty from [`census`].
+    pub unread: BTreeMap<String, Vec<String>>,
 }
 
-/// [`census_with_tokens`] once per process and release directory: the first
+/// [`census_with_tokens`] once per process, release directory and pool: the first
 /// call walks the pool faces, later calls (concurrent ones wait for it) return
 /// the same run, so a test program holds one census, not one per test.
 pub fn census_with_tokens_shared(rel: &Release) -> Result<Arc<SharedRun>, crate::ogram::Error> {
-    type Memo = Vec<(std::path::PathBuf, Arc<SharedRun>)>;
+    type Memo = Vec<(census::MemoKey, Arc<SharedRun>)>;
     static RUNS: Mutex<Memo> = Mutex::new(Vec::new());
-    let find = || memo_get(&RUNS, rel.dir());
+    let find = || memo_get(&RUNS, rel);
     if let Some(r) = find() {
         return Ok(r);
     }
@@ -463,15 +459,16 @@ pub fn census_with_tokens_shared(rel: &Release) -> Result<Arc<SharedRun>, crate:
         return Ok(r);
     }
     let run = census_with_tokens(rel)?;
-    let cards = memo_get(&MEMO_LOWERED, rel.dir()).unwrap_or_else(|| Arc::new(run.cards));
-    let verdicts = memo_get(&MEMO_VERDICTS, rel.dir()).unwrap_or_else(|| Arc::new(run.verdicts));
+    let cards = memo_get(&MEMO_LOWERED, rel).unwrap_or_else(|| Arc::new(run.cards));
+    let verdicts = memo_get(&MEMO_VERDICTS, rel).unwrap_or_else(|| Arc::new(run.verdicts));
     let shared = Arc::new(SharedRun {
         census: run.census,
         cards,
         verdicts,
         token_faces: run.token_faces,
+        unread: run.unread,
     });
-    memo_put(&RUNS, rel.dir(), Arc::clone(&shared));
+    memo_put(&RUNS, rel, Arc::clone(&shared));
     Ok(shared)
 }
 static RUNS_INIT: Mutex<()> = Mutex::new(());
@@ -490,22 +487,22 @@ pub fn verdicts(rel: &Release) -> Result<Verdicts, crate::ogram::Error> {
 /// directory returns the same allocation (a caller that changes its copy clones
 /// it, `Arc::make_mut`).
 pub fn verdicts_shared(rel: &Release) -> Result<Arc<Verdicts>, crate::ogram::Error> {
-    if let Some(v) = memo_get(&MEMO_VERDICTS, rel.dir()) {
+    if let Some(v) = memo_get(&MEMO_VERDICTS, rel) {
         return Ok(v);
     }
     let _guard = MEMO_INIT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(v) = memo_get(&MEMO_VERDICTS, rel.dir()) {
+    if let Some(v) = memo_get(&MEMO_VERDICTS, rel) {
         return Ok(v);
     }
-    if let Ok(bytes) = std::fs::read(verdicts_cache_path(rel.dir()))
+    if let Some(Ok(bytes)) = verdicts_cache_path(rel).map(std::fs::read)
         && let Some(out) = cache::parse_verdicts(&bytes)
     {
         let arc = Arc::new(out);
-        memo_put(&MEMO_VERDICTS, rel.dir(), Arc::clone(&arc));
+        memo_put(&MEMO_VERDICTS, rel, Arc::clone(&arc));
         return Ok(arc);
     }
     let run = census_beside(rel, false)?;
-    Ok(memo_get(&MEMO_VERDICTS, rel.dir()).unwrap_or_else(|| Arc::new(run.verdicts)))
+    Ok(memo_get(&MEMO_VERDICTS, rel).unwrap_or_else(|| Arc::new(run.verdicts)))
 }
 
 /// The lowerable pool cards, from the cache [`census`] writes, else by
@@ -545,16 +542,33 @@ pub fn judge(schema: &Schema, f: &FaceRec) -> Result<Lowered, Vec<Refusal>> {
     judge_as(schema, f, false)
 }
 
-/// [`judge`], with `dfc_face` set when the face is one side of a transforming
-/// or modal double-faced card judged as a whole (`faces::judge_card`), which
-/// lifts the layout gate (CR 712.1).
-pub(crate) fn judge_as(
-    schema: &Schema,
-    f: &FaceRec,
-    dfc_face: bool,
-) -> Result<Lowered, Vec<Refusal>> {
+/// Whether every count of "any number" in ability `a` sits where one lowers:
+/// crew's cost (CR 702.122a), a search's count (CR 701.23a) or a cast's count
+/// (CR 608.2g). Any other one keeps the count's refusal.
+fn any_number_lowers(a: &Value) -> bool {
+    ability::tapcost::handles(a) || library::search_any_number(a) || play::any_count_only(a)
+}
+
+/// Whether a face's card IR is a sticker sheet (its own `layout` member, under
+/// any record layout): its stickers go on other cards, and the sheet itself is
+/// never a card in a deck or in play, so it refuses whole. The member decides,
+/// so it is read (#3536).
+fn is_sticker_sheet(card: &Value) -> bool {
+    card.get("layout").is_some_and(|l| {
+        crate::fields::read(l);
+        l.str() == Some("StickerSheet")
+    })
+}
+
+/// The face gates of [`judge_as`], before any ability is judged: one unique
+/// reading, not a sticker sheet, and a layout that lowers (`dfc_face` lifts the
+/// last, CR 712.1).
+fn face_gate(f: &FaceRec, dfc_face: bool) -> Result<(), Vec<Refusal>> {
     if f.status != "unique" || f.readings != 1 {
         return Err(vec![format!("Status::{}", f.status)]);
+    }
+    if is_sticker_sheet(&f.card) {
+        return Err(vec![shape("sticker sheet")]);
     }
     if !(dfc_face
         || f.layout == "normal"
@@ -567,6 +581,18 @@ pub(crate) fn judge_as(
     {
         return Err(vec![format!("Layout::{}", f.layout)]);
     }
+    Ok(())
+}
+
+/// [`judge`], with `dfc_face` set when the face is one side of a transforming
+/// or modal double-faced card judged as a whole (`faces::judge_card`), which
+/// lifts the layout gate (CR 712.1).
+pub(crate) fn judge_as(
+    schema: &Schema,
+    f: &FaceRec,
+    dfc_face: bool,
+) -> Result<Lowered, Vec<Refusal>> {
+    face_gate(f, dfc_face)?;
     let mut kinds = BTreeSet::new();
     let mut missing_set = BTreeSet::new();
     for a in f.card.get("abilities").and_then(Value::arr).unwrap_or(&[]) {
@@ -574,10 +600,7 @@ pub(crate) fn judge_as(
         schema.ability(a, &mut akinds);
         let grant_ok = enter::lowers_battlefield_grant(a);
         let replace_ok = replace::lowers_battlefield(a) || replace_counter::lowers(a);
-        // Crew's cost is the one position a count of "any number" lowers
-        // (CR 702.122a), and a search's count (CR 701.23a); every other one
-        // keeps the count's refusal.
-        let tap_ok = ability::tapcost::handles(a) || library::search_any_number(a);
+        let tap_ok = any_number_lowers(a);
         let scrubbed_kinds = if library::look::has_chain_kind(&akinds)
             && let Some((scrubbed, filters)) = library::look::scrub_ability(a)
         {
@@ -600,8 +623,14 @@ pub(crate) fn judge_as(
                 && !lossactive::exempt(a, k)
                 && !token_may::exempt(a, k)
                 && !mech::kw3::cascade_given::exempt(a, k)
+                && !filter::paid_performed_exempt(a, k)
             {
-                missing_set.insert(k.clone());
+                match lanes::m1_z12::refuse(a, k) {
+                    Some(names) => missing_set.extend(names),
+                    None => {
+                        missing_set.insert(k.clone());
+                    }
+                }
             }
         }
         kinds.extend(akinds);
@@ -617,7 +646,8 @@ pub(crate) fn judge_as(
     if !missing.is_empty() {
         return Err(missing);
     }
-    lower_face(f)
+    // #3536: the census's full pass keeps the face's unread members (`fields::face`).
+    crate::fields::face(&f.oracle_id, f.face_index, &f.card, || lower_face(f))
         .map(|(card, layout, levels, case)| Lowered {
             oracle_id: f.oracle_id.clone(),
             name: f.name.clone(),

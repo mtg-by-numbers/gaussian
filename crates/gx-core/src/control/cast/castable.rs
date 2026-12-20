@@ -89,12 +89,92 @@ pub(super) fn castable_card<
     } else {
         printed::<J, L, G, C, MODS, FLEX, true>(cx, seat, slot, at, face, memo, command)?
     };
-    // CR 601.2b, 118.9: failing that, the alternative cost's test. The wrong
-    // engine (scoped point `AltCostNotListed`) lists the printed cost only.
-    if ok || lean || gx_state::mutant::on("alt-cost-not-listed") {
+    // CR 601.2b, 702.33d, 118.9: failing that, a kicked cast (for a spell
+    // with unkicked-only targets) or an alternative cost.
+    if ok || lean {
         return Ok(ok);
     }
-    origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo)
+    origin::alt_cast::alt_castable(cx, seat, slot, at, face, memo, true)
+}
+
+/// [`castable_in`](super::castable_in) for one card outside a listing
+/// ([`super::castable`]): once some activation condition was read
+/// (`Env::cond_read`, sticky), a card in a hand is tested again with it on the
+/// stack ([`one_moved`]), as the listing tests it again (`list_help::hold`,
+/// CR 601.2a, 601.2g).
+#[inline(always)]
+pub(super) fn one_listing<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    face: u8,
+    memo: &mut Listing<MODS, FLEX>,
+) -> Result<bool, StepError> {
+    let ok = super::castable_in::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, slot, face, memo)?;
+    if !cx.env.cond_read {
+        return Ok(ok);
+    }
+    one_moved::<_, _, _, _, MODS, FLEX, CASTING>(cx, seat, (slot, face), memo, ok)
+}
+
+/// [`one_listing`]'s test again, against a walk with the card in `slot` on
+/// the stack ([`Listing::hold_moved`]), when the full walk reads an activation
+/// condition (`Met::cond`); `ok` is the answer without the move, kept for a
+/// card not in a hand or a walk that reads none.
+#[cold]
+#[inline(never)]
+fn one_moved<
+    J: Journal,
+    L: FullLog + ?Sized,
+    G: GameStore,
+    C: ChanceSource,
+    const MODS: bool,
+    const FLEX: bool,
+    const CASTING: bool,
+>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    (slot, face): (u16, u8),
+    memo: &mut Listing<MODS, FLEX>,
+    ok: bool,
+) -> Result<bool, StepError> {
+    let (card, in_hand, _) = super::faces::read_card(cx.g, seat, slot);
+    if !in_hand {
+        return Ok(ok);
+    }
+    if memo.met.is_none() {
+        memo.cells = None;
+        memo.fill_pot_full(cx, seat)?;
+    }
+    if !memo.met.as_ref().is_some_and(|m| m.cond) {
+        return Ok(ok);
+    }
+    let again = match memo.hold_moved(cx, seat, slot) {
+        Ok(true) => {
+            memo.paid = None;
+            // `castable_in`'s test, not a call of it, which stays inlined in the listing.
+            castable_card::<_, _, _, _, MODS, FLEX, CASTING>(
+                cx,
+                seat,
+                slot,
+                (card, true),
+                face,
+                memo,
+            )
+        }
+        Ok(false) => Ok(ok),
+        Err(e) => Err(e),
+    };
+    memo.release();
+    again
 }
 
 /// Whether the cast of the card in `slot` has a target with no legal candidate
@@ -266,6 +346,7 @@ fn printed<
     let printed = prog.face(card, face);
     if !CASTING
         && printed.sorcery_timed
+        && !battle_at_instant(printed.types)
         && !legend::is_legendary_spell(printed.types, printed.supertypes)
         && memo.sorcery_shut(cx, seat)
     {
@@ -295,7 +376,7 @@ fn printed<
     if CASTING && !late && turn_bound::refuses(cx, memo, seat, (card, face))? {
         return Ok(false);
     }
-    if printed.no_cost
+    if (printed.no_cost && !unpayable_read_payable(spell))
         || (printed.types & UNCASTABLE != 0 && !land_and_more(printed.types))
         || !legend::legendary_allowed(cx, seat, printed.types, printed.supertypes)?
     {
@@ -304,7 +385,8 @@ fn printed<
     // CR 601.3c: a card's own flash-for permission prices its surcharge in.
     let mut ff = None;
     // 307.5, 117.1a, 702.8a: sorcery timing unless flash on printed face.
-    if (spell.timing == Timing::Sorcery || kindred_is_sorcery(printed.types))
+    if ((spell.timing == Timing::Sorcery && !battle_at_instant(printed.types))
+        || kindred_is_sorcery(printed.types))
         && (printed.keywords & gx_view::chars::kw::FLASH == 0 || flash_needs_empty_stack(cx))
         && !memo.sorcery_ok(cx, seat, (card, face))?
         && !(CASTING && flash_for::listed(cx, (card, face), spell, &mut ff))
@@ -393,11 +475,40 @@ fn kindred_is_sorcery(types: u16) -> bool {
     gx_state::mutant::on("kindred-cast-as-sorcery") && types & (1 << 7) != 0
 }
 
+/// Engine point `battle-cast-at-instant-speed` (CR 310.1): wrong, a battle card
+/// is cast at instant speed.
+#[inline(always)]
+fn battle_at_instant(types: u16) -> bool {
+    gx_state::mutant::on("battle-cast-at-instant-speed") && types & (1 << 1) != 0
+}
+
+/// Engine point `flash-main-phases-only` (CR 702.8a): wrong, a card with
+/// flash keeps its quick timing only in a main phase.
+#[inline(always)]
+fn flash_main_only<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> bool {
+    use crate::control::step::id;
+    gx_state::mutant::on("flash-main-phases-only")
+        && !matches!(cx.g.regions().turn_plan.step_no, id::MAIN1 | id::MAIN2)
+}
+
 /// Engine point `flash-needs-empty-stack` (CR 702.8a): wrong, a card with flash
-/// keeps its quick timing only while the stack is empty.
+/// keeps its quick timing only while the stack is empty (or, through
+/// [`flash_main_only`], only in a main phase).
 #[inline(always)]
 fn flash_needs_empty_stack<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
 ) -> bool {
-    gx_state::mutant::on("flash-needs-empty-stack") && !stack_empty(cx.g)
+    (gx_state::mutant::on("flash-needs-empty-stack") && !stack_empty(cx.g)) || flash_main_only(cx)
+}
+
+/// False. The wrong engines read a face with no mana cost as payable: always
+/// (engine point `no-cost-castable`, CR 118.6), or once an additional cost
+/// joins it (`unpayable-castable-with-additional`, CR 118.6a).
+#[inline(always)]
+fn unpayable_read_payable(spell: &gx_prog::spell::Spell<'_>) -> bool {
+    gx_state::mutant::on("no-cost-castable")
+        || (gx_state::mutant::on("unpayable-castable-with-additional")
+            && spell.additional != [0; 8])
 }

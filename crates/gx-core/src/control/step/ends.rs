@@ -53,10 +53,31 @@ fn stage_ends<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let buf = out.get_mut(..room).unwrap_or(&mut []);
         ce::watch(&*cx.g, &v, at, buf)
     };
-    for (i, &k) in out.iter().take(w.written).enumerate() {
-        stage(cx, from + i, Event::new(K::CeEnd, 0).with_c(k as u32))?;
+    let mut n = 0;
+    for &k in out.iter().take(w.written) {
+        if waits_point(cx.g, k) {
+            continue;
+        }
+        stage(cx, from + n, Event::new(K::CeEnd, 0).with_c(k as u32))?;
+        n += 1;
     }
-    Ok((w.written, w.total == w.written))
+    Ok((n, w.total == w.written))
+}
+
+/// Engine point (CR 702.26f): wrong, an effect on a phased-out permanent
+/// waits for it to phase in rather than end. Debug builds only.
+#[cold]
+fn waits_point<G: GameStore>(g: &mut G, k: u16) -> bool {
+    if !gx_state::mutant::on("phased-out-effects-wait") {
+        return false;
+    }
+    let r = g.regions();
+    r.ce.get(usize::from(k))
+        .and_then(|rec| {
+            gx_state::store::resolve(r.slots, gx_state::store::ObjRef::from_u32(rec.scope))
+        })
+        .and_then(|si| r.slots.get(usize::from(si)))
+        .is_some_and(|s| s.status & status::PHASED_OUT != 0)
 }
 
 /// Whether some live record can end at `at`, from the store header's two
@@ -285,6 +306,8 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: u16,
 ) -> Result<bool, StepError> {
+    // CR 702.171b: saddled ends with the "until end of turn" effects.
+    crate::facts::clear_saddled(cx)?;
     let mut n = 0;
     // The header's damaged count (D-P3): with no slot damaged or marked,
     // the battlefield walk is skipped; otherwise it is as before.
@@ -293,7 +316,8 @@ pub(super) fn wear_off<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceS
         let mut i = 0;
         while let Some((o, st, _, dmg)) = entry(cx.g, bf, i) {
             i += 1;
-            if dmg == 0 && st & status::DEATHTOUCHED == 0 {
+            // Engine point (CR 703.4p): wrong, the cleanup removes no marked damage.
+            if dmg == 0 && st & status::DEATHTOUCHED == 0 || gx_state::mutant::on("damage-kept") {
                 continue;
             }
             stage(cx, n, Event::new(K::ClearDamage, 0).with_a(o.to_u32()))?;

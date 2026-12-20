@@ -17,8 +17,8 @@
 
 use gx_state::store::d10_combat::{FlowArc, FlowNode};
 
+use super::Unit;
 use super::checks::{self, Active};
-use super::{Unit, kw};
 
 /// Most blockers or attackers modeled in one seat's block flow.
 pub(super) const MAX_SIDE: usize = 48;
@@ -63,8 +63,8 @@ pub(super) struct BlockProblem {
     /// Lure requirement weight for legal pair `(b_idx, a_idx)` (CR 509.1c),
     /// per pair so filtered lures (`Check::by`) compel only matching blockers.
     pair_lure: [[u8; MAX_SIDE]; MAX_SIDE],
-    a_owed_menace: [bool; MAX_SIDE],
-    a_fresh_menace: [bool; MAX_SIDE],
+    a_owed_min: [u8; MAX_SIDE],
+    a_fresh_min: [u8; MAX_SIDE],
     /// Remaining `Kind::MaxBlockers` capacity for attacker `j` (`u16::MAX` when uncapped).
     a_cap: [u16; MAX_SIDE],
     /// Bit `j` set iff blocker `i` can legally block attacker `j` (`pair_may_block`).
@@ -84,8 +84,8 @@ impl BlockProblem {
             a_row: [0; MAX_SIDE],
             att_rew: [0; MAX_SIDE],
             pair_lure: [[0; MAX_SIDE]; MAX_SIDE],
-            a_owed_menace: [false; MAX_SIDE],
-            a_fresh_menace: [false; MAX_SIDE],
+            a_owed_min: [0; MAX_SIDE],
+            a_fresh_min: [0; MAX_SIDE],
             a_cap: [u16::MAX; MAX_SIDE],
             legal: [0; MAX_SIDE],
             free: [0; MAX_SIDE],
@@ -108,19 +108,21 @@ impl BlockProblem {
         Some(i)
     }
 
-    /// Adds a live attacker at combatant row `row` with `(total, declared)` existing blockers.
+    /// Adds a live attacker at combatant row `row` with `(total, declared)`
+    /// existing blockers and minimum-blocker floor `min` (`0` or `>= 2`).
     pub(super) fn push_attacker(
         &mut self,
         row: usize,
         a: &Unit,
         counts: (usize, usize),
+        min: u8,
         active: &Active,
     ) -> Option<usize> {
         let j = self.na;
         if j >= MAX_SIDE {
             return None;
         }
-        let menace = a.any(kw::MENACE);
+        let min = usize::from(if min >= 2 { min } else { 0 });
         if let Some(r) = self.a_row.get_mut(j) {
             *r = row as u16;
         }
@@ -132,11 +134,19 @@ impl BlockProblem {
                 0
             };
         }
-        if let Some(o) = self.a_owed_menace.get_mut(j) {
-            *o = menace && counts == (1, 1);
+        if let Some(o) = self.a_owed_min.get_mut(j) {
+            *o = if counts.1 > 0 && min > counts.0 {
+                (min - counts.0).min(usize::from(u8::MAX)) as u8
+            } else {
+                0
+            };
         }
-        if let Some(f) = self.a_fresh_menace.get_mut(j) {
-            *f = menace && counts.0 == 0;
+        if let Some(f) = self.a_fresh_min.get_mut(j) {
+            *f = if counts.1 == 0 && min > counts.0 + 1 {
+                (min - counts.0).min(usize::from(u8::MAX)) as u8
+            } else {
+                0
+            };
         }
         self.na += 1;
         Some(j)
@@ -276,8 +286,7 @@ impl BlockProblem {
                 .is_some_and(|rem| rem >= base_m)
     }
 
-    /// Fresh menace attackers that a requirement touches, have capacity for at
-    /// least two blockers, and have at least two free remaining blockers.
+    /// Fresh minimum-blocker attackers touched by a requirement with enough capacity and free blockers.
     fn menace_branches(
         &self,
         skip_mask: u64,
@@ -286,10 +295,11 @@ impl BlockProblem {
         let mut out = [0usize; MAX_BRANCH];
         let mut n = 0usize;
         for j in 0..self.na {
+            let need = usize::from(self.a_fresh_min.get(j).copied().unwrap_or(0));
             if n >= MAX_BRANCH
                 || extra_a == Some(j)
-                || !self.a_fresh_menace.get(j).copied().unwrap_or(false)
-                || self.a_cap.get(j).copied().unwrap_or(u16::MAX) < 2
+                || need < 2
+                || usize::from(self.a_cap.get(j).copied().unwrap_or(u16::MAX)) < need
             {
                 continue;
             }
@@ -308,7 +318,7 @@ impl BlockProblem {
                 }
             }
             if touched
-                && free_cnt >= 2
+                && free_cnt >= need
                 && let Some(dst) = out.get_mut(n)
             {
                 *dst = j;
@@ -491,22 +501,22 @@ fn attacker_state(
     extra_a: Option<usize>,
     active_menace: u64,
 ) -> (u16, bool, i16) {
-    let was_owed = prob.a_owed_menace.get(j).copied().unwrap_or(false);
-    let was_fresh = prob.a_fresh_menace.get(j).copied().unwrap_or(false);
+    let owed = u16::from(prob.a_owed_min.get(j).copied().unwrap_or(0));
+    let fresh = u16::from(prob.a_fresh_min.get(j).copied().unwrap_or(0));
     if extra_a == Some(j) {
-        if was_fresh {
-            return (1, true, 0);
+        if fresh >= 2 {
+            return (fresh - 1, true, 0);
         }
-        return (0, true, 0);
+        return (owed.saturating_sub(1), true, 0);
     }
-    if was_owed {
-        return (1, true, 0);
+    if owed > 0 {
+        return (owed, true, 0);
     }
-    if was_fresh {
+    if fresh >= 2 {
         if active_menace & (1u64 << j) != 0 {
             // Fits: `att_rew` is capped at MAX_WEIGHT (16) in `push_attacker`.
             let rew = prob.att_rew.get(j).copied().unwrap_or(0) as i16;
-            return (2, true, rew);
+            return (fresh, true, rew);
         }
         return (0, false, 0);
     }
@@ -596,11 +606,12 @@ fn add_sink_arcs(g: &mut Graph<'_>, a_node: u16, lb: u16, att_rew: i16, cap_max:
             return false;
         }
         rem -= 1;
-        if lb >= 2 && rem >= 1 {
-            if !g.add_edge(a_node, SNK, 1, -BIG) {
+        let extra_lb = (lb - 1).min(rem);
+        if extra_lb >= 1 {
+            if !g.add_edge(a_node, SNK, extra_lb, -BIG) {
                 return false;
             }
-            rem -= 1;
+            rem -= extra_lb;
         }
     } else if att_rew > 0 && rem >= 1 {
         if !g.add_edge(a_node, SNK, 1, -att_rew) {

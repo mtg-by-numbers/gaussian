@@ -401,6 +401,9 @@ pub(super) fn shuffled(
             super::each_obj(s, alone, true, t, c, top)?;
             super::each_seat(owners, true, t, |p| format!("SHUFFLE {p}"))
         }
+        // CR 601.2c: a run word's picks are read only as a gathered set (`word`), so the
+        // body is compiled again with the word gathered.
+        ObjSet::RunWord => Err("compile:one object as a set".into()),
         _ => Err("engine:shuffle a set of several owners into libraries".into()),
     }
 }

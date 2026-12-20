@@ -233,6 +233,47 @@ fn a_total_or_graveyard_condition_compiles_to_its_leg() {
     }
 }
 
+/// "Activate only if this entered this turn or you control a basic land"
+/// (CR 602.5b) compiles to one `REQUIRES_CONTROL` count of one permanent whose
+/// filter holds the source atom and the entered-this-turn atom of the source's
+/// arm.
+#[test]
+fn a_union_with_the_source_compiles_to_one_count() {
+    use gx_ir::filter::{ObjRef, Supertype};
+    let cond = ActCond::Controls {
+        n: 1,
+        filter: Filter::AnyOf(vec![
+            Filter::AllOf(vec![
+                Filter::SameObject(ObjRef::Source),
+                Filter::EnteredThisTurn,
+            ]),
+            Filter::AllOf(vec![
+                Filter::Supertype(Supertype::Basic),
+                Filter::Type(CardType::Land),
+            ]),
+        ]),
+    };
+    let row = compile(&card(Some(cond)), &Subtypes::default()).expect("compiles");
+    let l = &row.abilities[0].legs;
+    assert_eq!(l.len(), 1);
+    assert_eq!((l[0].kind, l[0].n), (leg::REQUIRES_CONTROL, 1));
+    let f = &l[0].filter;
+    let has = |k: u8| f.atoms[..usize::from(f.atoms_n)].iter().any(|a| a.kind == k);
+    assert!(has(atom::SOURCE) && has(atom::ENTERED_THIS_TURN), "{f:?}");
+}
+
+/// Delirium (CR 602.5b, 205.2a) compiles to one graveyard leg with the
+/// type-count bit and the count, over every card.
+#[test]
+fn delirium_compiles_to_a_yard_type_leg() {
+    use gx_prog::spell_legs as k;
+    let row = compile(&card(Some(ActCond::YardTypes(4))), &Subtypes::default()).expect("compiles");
+    let l = &row.abilities[0].legs;
+    assert_eq!(l.len(), 1);
+    assert_eq!((l[0].kind, l[0].n), (k::REQUIRES_YARD, k::YARD_TYPES | 4));
+    assert_eq!(l[0].filter, ProgFilter::ANY);
+}
+
 /// "Activate no more than three times each turn" compiles to one
 /// `MAX_PER_TURN` leg with the count, and a count of 0 or 9 refuses.
 #[test]
@@ -263,4 +304,93 @@ fn a_host_condition_and_a_host_tap_compile_to_their_legs() {
         legs.iter()
             .any(|l| l.kind == gx_prog::spell_legs::TAP_HOST)
     );
+}
+
+/// "Activate only if there are three or more brick counters on this", "only
+/// if this is attacking or blocking" and "only if this doesn't have defender"
+/// (CR 602.5b, 122.1, 506.4) compile to one source-test leg whose filter
+/// holds the test: a counters atom, or a status or keyword test (no `ANY`).
+#[test]
+fn a_source_test_of_counters_combat_or_a_missing_keyword_compiles() {
+    let counters = Filter::Counters {
+        kind: 20,
+        cmp: Cmp::Ge,
+        value: Value::Fixed(3),
+    };
+    let row = compile(
+        &card(Some(ActCond::SourceMatches(counters))),
+        &Subtypes::default(),
+    )
+    .expect("compiles");
+    let l = &row.abilities[0].legs[0];
+    assert_eq!((l.kind, l.n), (leg::REQUIRES_CONTROL, leg::SOURCE_MATCHES));
+    assert!(
+        (0..usize::from(l.filter.atoms_n)).any(|i| l.filter.atoms[i].kind == atom::COUNTERS),
+        "the counters atom compiled"
+    );
+    for f in [
+        Filter::AnyOf(vec![Filter::Attacking, Filter::Blocking]),
+        Filter::Not(Box::new(Filter::Keyword(
+            gx_ir::keyword::Keyword::Defender,
+        ))),
+    ] {
+        let row = compile(
+            &card(Some(ActCond::SourceMatches(f.clone()))),
+            &Subtypes::default(),
+        )
+        .expect("compiles");
+        let l = &row.abilities[0].legs[0];
+        assert_eq!((l.kind, l.n), (leg::REQUIRES_CONTROL, leg::SOURCE_MATCHES), "{f:?}");
+        assert_ne!(l.filter, ProgFilter::ANY, "{f:?}");
+    }
+}
+
+/// CR 602.5b, 102.2: an opponent condition compiles to one
+/// `REQUIRES_OPPONENT` leg carrying the activator's own test of it: poison
+/// counters (`OPP_POISON`), a this-turn tally (`ACT_HISTORY`), the turn
+/// (`YOUR_TURN`), the graveyard's cards (`CARDS_IN`) or a count of permanents.
+/// A form the leg does not read refuses by name.
+#[test]
+fn an_opponent_condition_compiles_to_one_opponent_leg() {
+    use gx_ir::arith::History;
+    use gx_ir::effect::Counter;
+    use gx_ir::filter::{PlayerRef, Relation, Zone};
+    use gx_ir::flow::Cond;
+    use gx_prog::spell::tally;
+    use gx_prog::spell_legs as k;
+    let lands = Filter::AllOf(vec![
+        Filter::Zone(Zone::Battlefield),
+        Filter::Controller(Relation::You),
+        Filter::Type(CardType::Land),
+    ]);
+    let yard = Filter::AllOf(vec![Filter::Zone(Zone::Graveyard), Filter::Owner(Relation::You)]);
+    for (cond, n) in [
+        (Cond::OpponentCounters(Counter::Poison, Cmp::Ge, Value::Fixed(3)), k::OPP_POISON | 3),
+        (
+            Cond::OpponentHistory(History::LifeLost, Cmp::Ge, Value::Fixed(1)),
+            tally::ACT_HISTORY | 1,
+        ),
+        (
+            Cond::Not(Box::new(Cond::ActivePlayerIs(PlayerRef::You))),
+            leg::YOUR_TURN,
+        ),
+        (Cond::OpponentCount(yard, Cmp::Ge, Value::Fixed(8)), leg::CARDS_IN | 8),
+        (Cond::OpponentCount(lands, Cmp::Ge, Value::Fixed(4)), 4),
+    ] {
+        let row = compile(&card(Some(ActCond::Opponent(cond.clone()))), &Subtypes::default())
+            .expect("compiles");
+        let legs = &row.abilities[0].legs;
+        assert_eq!(legs.len(), 1, "{cond:?}");
+        assert_eq!((legs[0].kind, legs[0].n), (k::REQUIRES_OPPONENT, n), "{cond:?}");
+    }
+    for cond in [
+        Cond::OpponentCounters(Counter::Poison, Cmp::Le, Value::Fixed(3)),
+        Cond::ActivePlayerIs(PlayerRef::You),
+        Cond::OpponentCount(Filter::Type(CardType::Land), Cmp::Ge, Value::Fixed(4)),
+    ] {
+        assert_eq!(
+            compile(&card(Some(ActCond::Opponent(cond))), &Subtypes::default()).err(),
+            Some("engine:activation opponent condition".into())
+        );
+    }
 }

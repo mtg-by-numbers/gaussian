@@ -24,6 +24,10 @@
 //! (`SubtypeEdit::Remove`, `SubtypeEdit::Clear`,
 //! `SubtypeEdit::Add[NonCreature]`), as its own `Change` did until schema 238.
 //!
+//! Every CDA lowered here and in the changeling and devoid lane reads its
+//! `contributes_to_color_identity` flag ([`identity`], CR 903.4): a CDA that
+//! sets a colour and contributes it refuses `shape:cda colour identity`.
+//!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md), [06-layers.md](../../../../docs/hld/06-layers.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
 use super::filter::{card_type, colour, number, subtype};
@@ -107,6 +111,9 @@ fn subtypes(e: &Value) -> Result<CdaChange, Refusal> {
     }
     let (mode, list) = match (e.get("Add"), e.get("Replace").map(|r| r.get("Creature"))) {
         (Some(names), None) => (Mode::Add, Some(names)),
+        // Wrong lowering (scenario mutant `BecomesTypeKeepsOthers`): "becomes a
+        // <creature type>" adds the type, as the release read it to g0.22.0.
+        (None, Some(names)) if crate::toggle::on("becomes-type-keeps-others") => (Mode::Add, names),
         (None, Some(names)) => (Mode::Set, names),
         _ => (Mode::Set, None),
     };
@@ -225,6 +232,44 @@ pub fn size_count(x: &Value) -> Option<Result<Ability, Refusal>> {
     if statics::variant(x) != "CharacteristicDefining" {
         return None;
     }
+    Some(counted_cda(x)?.and_then(|a| identity(x).map(|()| a)))
+}
+
+/// CR 903.4: the colours a characteristic-defining ability sets are part of
+/// its card's colour identity when the release says the ability contributes
+/// them (`contributes_to_color_identity`). The identity the deck check counts
+/// (`gx-compile`'s `layout::identity`) holds a face's mana symbols and colour
+/// indicator and no colour a static sets, so a CDA that sets a colour and
+/// contributes it refuses (`shape:cda colour identity`). One that sets none (a
+/// size, creature types, devoid's empty list, a colour chosen as the permanent
+/// enters, CR 105.4) adds nothing to the identity whichever the flag says.
+pub(crate) fn identity(x: &Value) -> Result<(), Refusal> {
+    let flag = x
+        .get("kind")
+        .and_then(|k| k.get("CharacteristicDefining"))
+        .and_then(|c| c.get("contributes_to_color_identity"));
+    let contributes = !matches!(flag, Some(Value::Bool(false)));
+    let sets_colour = x
+        .get("changes")
+        .and_then(Value::arr)
+        .unwrap_or(&[])
+        .iter()
+        .any(|c| {
+            kind(c) == Some("Colors")
+                && args(c)
+                    .get("colors")
+                    .and_then(Value::arr)
+                    .is_none_or(|cs| !cs.is_empty())
+        });
+    if contributes && sets_colour {
+        return Err(shape("cda colour identity"));
+    }
+    Ok(())
+}
+
+/// [`size_count`] of a characteristic-defining static, before its colour
+/// identity flag is read ([`identity`]).
+fn counted_cda(x: &Value) -> Option<Result<Ability, Refusal>> {
     if let Some(a) = chosen_type_static(x) {
         return Some(a);
     }
@@ -239,7 +284,13 @@ pub fn size_count(x: &Value) -> Option<Result<Ability, Refusal>> {
                 .and_then(|()| counted_power(power)),
         );
     }
-    let size = size_value(x)?;
+    let (size, toughness) = size_value(x)?;
+    // CR 604.3a (#6229): the toughness is the same count as the power, member
+    // for member (`size_value`), so the power's lowering is the toughness's too.
+    crate::fields::consume(
+        toughness,
+        "CR 604.3a: the toughness equals the power, which lowers",
+    );
     // TC1-I363: an unread key would lower as an unconditional all-zone count.
     Some(statics::check_keys(x, &["kind", "affected", "changes"]).and_then(|()| counted(size)))
 }
@@ -379,8 +430,9 @@ fn chosen_type_static(x: &Value) -> Option<Result<Ability, Refusal>> {
 
 /// The size value of a `CharacteristicDefining` static whose subject is its
 /// own source and whose only change is a base size with equal, counted sides
-/// (CR 604.3a); `None` for a CDA of any other shape.
-fn size_value(x: &Value) -> Option<&Value> {
+/// (CR 604.3a), as its power and its toughness; `None` for a CDA of any other
+/// shape.
+fn size_value(x: &Value) -> Option<(&Value, &Value)> {
     let affected = x.get("affected").unwrap_or(&Value::Null);
     if statics::scope(affected).ok()? != Scope::This {
         return None;
@@ -393,7 +445,7 @@ fn size_value(x: &Value) -> Option<&Value> {
     }
     let a = args(c);
     let (p, t) = (a.get("power")?, a.get("toughness")?);
-    (p == t && counts(p)).then_some(p)
+    (p == t && counts(p)).then_some((p, t))
 }
 
 /// Whether `v` is one `CountObjects` or the `Add` of two (CR 107.1a): "the
@@ -544,4 +596,40 @@ pub(super) fn cda_size(f: &FaceRec) -> Sized {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::identity;
+    use crate::json::{Value, parse};
+
+    /// A characteristic-defining static with `changes` and the flag `flag`.
+    fn cda(flag: bool, changes: &str) -> Value {
+        let s = format!(
+            r#"{{"kind":{{"CharacteristicDefining":{{"contributes_to_color_identity":{flag},
+            "keyword":null}}}},"affected":{{"Objects":{{"kind":"One","args":{{"kind":"Source"}}}}}},
+            "changes":[{changes}]}}"#
+        );
+        parse(s.as_bytes()).expect("sample JSON parses")
+    }
+
+    const WHITE: &str = r#"{"kind":"Colors","args":{"colors":["White"],"mode":"Set"}}"#;
+    const NONE: &str = r#"{"kind":"Colors","args":{"colors":[],"mode":"Set"}}"#;
+    const TYPES: &str = r#"{"kind":"AllCreatureTypes"}"#;
+
+    /// CR 903.4: a colour a CDA sets and contributes is not in the identity the
+    /// deck check counts, so it refuses; one it does not contribute is not part
+    /// of the identity, and a CDA that sets no colour adds none either way.
+    #[test]
+    fn a_contributed_cda_colour_refuses() {
+        assert_eq!(
+            identity(&cda(true, WHITE)),
+            Err("shape:cda colour identity".into())
+        );
+        assert_eq!(identity(&cda(false, WHITE)), Ok(()));
+        for flag in [true, false] {
+            assert_eq!(identity(&cda(flag, NONE)), Ok(()));
+            assert_eq!(identity(&cda(flag, TYPES)), Ok(()));
+        }
+    }
 }

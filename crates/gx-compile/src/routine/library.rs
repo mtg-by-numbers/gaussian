@@ -40,6 +40,7 @@ mod pair;
 mod pile_set;
 mod piles;
 
+use super::cast_permit::permit;
 use super::{
     Compiled, Text, each_obj, each_obj_ops, each_seat, filter_ref, filter_ref_regs, hidden, player,
 };
@@ -202,8 +203,7 @@ fn up_to_count(max: &Value, c: &mut Compiled, t: &mut Text<'_>) -> Result<String
     super::amount(max, c, t)
 }
 
-/// Compiles a library instruction `x` into `t`, recording whether it used a
-/// library set (`s1`, `SEARCH`, `SCRY`, `SURVEIL`) on the current path.
+/// Compiles `x` into `t`, noting a library set it used (`s1`, `SEARCH`, `SCRY`, `SURVEIL`).
 pub(super) fn line(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refusal> {
     let start = t.lines.len();
     dispatch(x, c, t)?;
@@ -289,7 +289,7 @@ fn dispatch(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result<(), Refus
         Library::PutAttacking { .. } => put_attacking(x, c, t)?,
         Library::RevealPiles { .. } | Library::RevealPilesChosen { .. } => piles::of(x, c, t)?,
         Library::SeparateSet(s) => pile_set::of(s, c, t)?,
-        Library::MayPlayUntil { .. } => super::cast_permit::play_until(x, t)?,
+        Library::MayPlayUntil { .. } | Library::MayPlayLinked { .. } => permit(x, c, t)?,
     }
     Ok(())
 }

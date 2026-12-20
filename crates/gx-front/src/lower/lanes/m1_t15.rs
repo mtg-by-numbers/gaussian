@@ -68,7 +68,7 @@ pub(super) fn effect_op(inst: &Value) -> Option<(Option<i64>, &str, &Value)> {
 
 /// The pieces of a `ChooseObjects` + `Move` pair this lane takes, before the
 /// object set is lowered.
-struct Pair<'a> {
+pub(super) struct Pair<'a> {
     objects: &'a Value,
     /// Who chooses (the operation's `player`).
     player: &'a Value,
@@ -82,6 +82,8 @@ struct Pair<'a> {
     /// `ChooseObjects` carried `CanMoveTo` for the battlefield destination
     /// (CR 608.2d, 304.4, 307.4): restrict the pick filter to permanent cards.
     can_move_battlefield: bool,
+    /// The move's destination.
+    dest: &'a Value,
 }
 
 /// What the pair's `Move` names.
@@ -215,7 +217,7 @@ fn other_to<'a>(dest: &'a Value, player: &Value, you: bool) -> Option<To<'a>> {
 /// and attacking, the controller choosing what it attacks (CR 508.4, 506.3):
 /// the one state `Attacking` with no named player and no planeswalker option,
 /// and nothing else about how it enters. Any other state keeps its refusal.
-fn attacking_arrival(dest: &Value) -> bool {
+pub(super) fn attacking_arrival(dest: &Value) -> bool {
     let Some(b) = dest.get("Battlefield") else {
         return false;
     };
@@ -237,7 +239,7 @@ fn attacking_arrival(dest: &Value) -> bool {
 /// Matches the pair at `ins[at]` and `ins[at + 1]`: a choice of exactly the
 /// one object the ability's controller picks from a set, then a move of that
 /// choice to its owner's hand or onto the battlefield.
-fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
+pub(super) fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
     let (Some(res), "ChooseObjects", ca) = effect_op(ins.get(at)?)? else {
         return None;
     };
@@ -289,6 +291,7 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             cards: true,
             to,
             can_move_battlefield,
+            dest,
         });
     }
     if players_cards(objects)
@@ -307,12 +310,27 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
             cards: true,
             to,
             can_move_battlefield,
+            dest,
         });
     }
     if !(you && one) {
         return None;
     }
-    let to = match dest.get("OwnersHand") {
+    Some(Pair {
+        objects,
+        player,
+        count,
+        cards: false,
+        to: single_to(dest, objects)?,
+        can_move_battlefield,
+        dest,
+    })
+}
+
+/// Where the controller's one pick of `objects` goes: a permanent to its
+/// owner's hand, or a card from a hand onto the battlefield (attacking or not).
+fn single_to<'a>(dest: &Value, objects: &Value) -> Option<To<'a>> {
+    Some(match dest.get("OwnersHand") {
         Some(h) => {
             if !empty(h.get("counters"))
                 || !empty(h.get("states"))
@@ -334,14 +352,6 @@ fn matched(ins: &[Value], at: usize) -> Option<Pair<'_>> {
                 }
             }
         }
-    };
-    Some(Pair {
-        objects,
-        player,
-        count,
-        cards: false,
-        to,
-        can_move_battlefield,
     })
 }
 
@@ -358,7 +368,7 @@ fn you_control(f: &Filter) -> bool {
 /// Whether `ins[at..at + 3]` is "create a token, then attach this to it":
 /// `CreateTokens` (result `r`), a choice of one of `Created(r)` by the
 /// controller (result `s`), and `Attach` of the source to `Result(s)`.
-fn create_and_attach(ins: &[Value], at: usize) -> bool {
+pub(super) fn create_and_attach(ins: &[Value], at: usize) -> bool {
     let shape = || {
         let (Some(r), "CreateTokens", _) = effect_op(ins.get(at)?)? else {
             return None;
@@ -408,7 +418,7 @@ fn token_and_attach(op: &Value) -> Result<Effect, Refusal> {
 /// Matches "untap up to `n` [permanents]" at `ins[at]` and `ins[at + 1]`: the
 /// ability's controller chooses up to a constant `n` of a battlefield set,
 /// then the choice untaps. Returns `n` and the set's JSON.
-fn untap_up_to(ins: &[Value], at: usize) -> Option<(u8, &Value)> {
+pub(super) fn untap_up_to(ins: &[Value], at: usize) -> Option<(u8, &Value)> {
     let (Some(res), "ChooseObjects", ca) = effect_op(ins.get(at)?)? else {
         return None;
     };
@@ -531,7 +541,15 @@ pub(crate) fn pair(ins: &[Value], at: usize) -> Option<(usize, Result<Effect, Re
 /// (CR 608.2d, 400.3): `Effect::ChooseCards`. The set must be the chooser's
 /// own zone; anything else refuses by shape.
 fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
+    let since = crate::fields::mark();
     let player = player_ref(p.player)?;
+    // CR 110.2a: an arrival's controller matched equal to the chooser is the
+    // chooser, so what lowering the chooser read is that player, read (#3536).
+    if let Some(ctl) = field(field(p.dest, "Battlefield"), "controller").get("Player")
+        && ctl == p.player
+    {
+        crate::fields::read_rewritten(since, ctl, p.player);
+    }
     let mut set = if kind(p.objects) == Some("Union") {
         // "From your hand or graveyard": each zone's set, in order.
         let mut arms = Vec::new();
@@ -594,7 +612,7 @@ fn cards(p: &Pair<'_>) -> Result<Effect, Refusal> {
 
 /// Whether `a` (a `SetTapped`'s arguments) taps the one object the source is
 /// attached to or was last attached to.
-fn taps_last_known_host(a: &Value) -> bool {
+pub(super) fn taps_last_known_host(a: &Value) -> bool {
     let o = field(a, "objects");
     let r = args(o);
     kind(o) == Some("One")
@@ -610,141 +628,24 @@ fn effect(k: &str, a: &Value) -> Answer<Effect> {
         .then_some(Ok(Effect::Tap(ObjSet::One(ObjRef::AttachedToSourceLki))))
 }
 
-/// Whether `a` is a `Sacrifice` of any number of the controller's permanents
-/// of a battlefield set (the arguments of the operation).
-fn sacrifices_any(a: &Value) -> bool {
-    kind(field(a, "players")) == Some("One")
-        && kind(args(field(a, "players"))) == Some("AbilityController")
-        && kind(field(a, "objects")) == Some("Zone")
-        && field(args(field(a, "objects")), "scope")
-            .get("Shared")
-            .and_then(Value::str)
-            == Some("Battlefield")
-}
-
-/// Whether every `"AnyNumber"` count in `v` sits in a `Sacrifice` that
-/// `lower::sacrifice` lowers to `Effect::SacrificeAny`.
-fn any_number_only_in_sacrifice(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        return xs.iter().all(any_number_only_in_sacrifice);
-    }
-    if kind(v) == Some("Sacrifice") && sacrifices_any(args(v)) {
-        return args(v).obj().is_some_and(|kv| {
-            kv.iter()
-                .all(|(k, x)| k == "choose" || any_number_only_in_sacrifice(x))
-        });
-    }
-    match v {
-        Value::Str(s) => s != "AnyNumber",
-        _ => v
-            .obj()
-            .is_none_or(|kv| kv.iter().all(|(_, x)| any_number_only_in_sacrifice(x))),
-    }
-}
-
-/// Whether every `AttachedToCurrentOrLastKnown` reference in `v` sits in a
-/// `SetTapped` that [`effect`] lowers, or a filter on the host.
-fn host_only_in_tap(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        return xs.iter().all(host_only_in_tap);
-    }
-    match kind(v) {
-        Some("SetTapped") if taps_last_known_host(args(v)) => true,
-        // CR 205.3m, 608.2h: a filter on the host: its creature types, or itself.
-        Some("Shares") if crate::lower::shares::on_host_types(args(v)) => true,
-        Some("SameObject") if kind(args(v)) == Some("AttachedToCurrentOrLastKnown") => true,
-        Some("AttachedToCurrentOrLastKnown") => false,
-        _ => v
-            .obj()
-            .is_none_or(|kv| kv.iter().all(|(_, x)| host_only_in_tap(x))),
-    }
-}
-
-/// Whether every `Attacking` state in `v` sits in a destination that
-/// [`attacking_arrival`] takes.
-fn attacking_only_in_arrival(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        return xs.iter().all(attacking_only_in_arrival);
-    }
-    if attacking_arrival(v) {
-        return true;
-    }
-    v.obj().is_none_or(|kv| {
-        kv.iter()
-            .all(|(k, x)| k != "Attacking" && attacking_only_in_arrival(x))
-    })
-}
-
 /// Whether the kind `k` is lowered here inside ability `a`: every
 /// `ChooseObjects` instruction is a pair [`pair`] takes, every `AnyNumber`
 /// count a controller's sacrifice, every last-known host the tap [`effect`] takes.
 fn exempt(a: &Value, k: &str) -> bool {
     match k {
-        "Operation::ChooseObjects" => all_paired(a),
+        "Operation::ChooseObjects" => super::m1_t15_exempt::all_paired(a),
         // CR 608.2d, 304.4, 307.4: `CanMoveTo` lowers only inside a paired
         // `ChooseObjects` + battlefield `Move` (`matched`).
-        "SelectionConstraint::CanMoveTo" => can_move_only_in_paired(a),
+        "SelectionConstraint::CanMoveTo" => super::m1_t15_exempt::can_move_only_in_paired(a),
         // CR 701.21a, 608.2d: a count of "any number" lowers only as the
         // controller's sacrifice of battlefield permanents.
-        "Count::AnyNumber" => any_number_only_in_sacrifice(a),
+        "Count::AnyNumber" => super::m1_t15_exempt::any_number_only_in_sacrifice(a),
         // CR 608.2h, 303.4: the reference lowers only as the one tap of it.
-        "ObjectRef::AttachedToCurrentOrLastKnown" => host_only_in_tap(a),
+        "ObjectRef::AttachedToCurrentOrLastKnown" => super::m1_t15_exempt::host_only_in_tap(a),
         // CR 508.4: the state lowers only as the arrival of a put from hand.
-        "BattlefieldState::Attacking" => attacking_only_in_arrival(a),
+        "BattlefieldState::Attacking" => super::m1_t15_exempt::attacking_only_in_arrival(a),
         // CR 303.4f, 303.7: the state lowers only as the entry of created tokens.
         "BattlefieldState::AttachedTo" => super::put_attached::only_in_arrival(a),
         _ => false,
-    }
-}
-
-/// Whether every `CanMoveTo` constraint in `v` sits in a `ChooseObjects` that
-/// [`matched`] pairs with its following battlefield `Move`.
-fn can_move_only_in_paired(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        let mut i = 0;
-        while i < xs.len() {
-            if matches!(effect_op(&xs[i]), Some((_, "ChooseObjects", _)))
-                && matched(xs, i).is_some()
-            {
-                i += 2;
-                continue;
-            }
-            if !can_move_only_in_paired(&xs[i]) {
-                return false;
-            }
-            i += 1;
-        }
-        return true;
-    }
-    v.obj().is_none_or(|kv| {
-        kv.iter()
-            .all(|(k, x)| k != "CanMoveTo" && can_move_only_in_paired(x))
-    })
-}
-
-fn all_paired(v: &Value) -> bool {
-    if let Some(xs) = v.arr() {
-        let mut i = 0;
-        while i < xs.len() {
-            if matches!(effect_op(&xs[i]), Some((_, "ChooseObjects", _))) {
-                if matched(xs, i).is_none()
-                    && untap_up_to(xs, i).is_none()
-                    && !super::sb_host::is_pair(xs, i)
-                    && !i.checked_sub(1).is_some_and(|j| create_and_attach(xs, j))
-                {
-                    return false;
-                }
-                i += 1;
-            }
-            if !all_paired(&xs[i]) {
-                return false;
-            }
-            i += 1;
-        }
-        return true;
-    }
-    match v.obj() {
-        Some(kv) => kv.iter().all(|(_, x)| all_paired(x)),
-        None => true,
     }
 }
