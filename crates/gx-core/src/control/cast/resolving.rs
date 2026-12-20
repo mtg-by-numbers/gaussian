@@ -352,18 +352,32 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     (specs, lookahead, by): (&[gx_prog::spell::Target], bool, u8),
     sink: &mut crate::legal::Sink,
 ) -> Result<(), StepError> {
+    use super::candidates::feasible::joint;
     use crate::legal::{class, code};
+    // A word in the filter form (#6522): its later places read the earlier targets.
+    let fw =
+        joint::filter_word(specs, i).filter(|_| !super::candidates::total::has_cap(cx, o.slot, i));
     // CR 115.3, 115.7: the one it has is not offered again once the copy has
     // chosen it for an earlier target of the same word.
-    let mut keep = kept_answer(cx, at, o, i).filter(|_| {
-        gx_state::mutant::on("copy-kept-target-may-repeat")
-            || !super::candidates::feasible::joint::code_repeats(cx, o, i)
-    });
+    let mut keep = kept_answer(cx, at, o, i);
+    if keep.is_some() && !gx_state::mutant::on("copy-kept-target-may-repeat") {
+        // Engine point (CR 115.3, 707.10c): a place of a filter-form word may keep the
+        // target an earlier place of its word now names.
+        let word = fw.filter(|_| !gx_state::mutant::on("copy-filter-place-keeps-repeat"));
+        if joint::code_repeats(cx, o, i)
+            || word.is_some_and(|(lo, _)| joint::word_repeats(cx, o, (lo, i)))
+        {
+            keep = None;
+        }
+    }
     // CR 115.3, 601.2c: a change never leaves a later place of the word with no answer.
-    if keep.is_some() && place_must_keep(cx, (o, i), (specs, by))? {
+    if keep.is_some() && place_must_keep(cx, (o, i), (specs, by), fw)? {
         sink.push(super::candidates::upto::DONE);
         return Ok(());
     }
+    // The margin above judges a filter-form word's places, so the joint lookahead (which
+    // asks a later place to change even when it may keep a target that left) is not read.
+    let lookahead = lookahead && fw.is_none();
     super::listed(cx, (specs, i), (o.slot, lookahead), (by, 0), |c| {
         // The one it has is listed here while it is legal (CR 115.1).
         if keep == Some(c) {
@@ -386,11 +400,14 @@ pub(super) fn list_keeping<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
 /// the target it holds) must change, so the later places can all be answered while the
 /// displaced ones are no more than the legal targets no place holds. Only a change from a
 /// target that is not legal lowers that margin, by one: such a place changes while the
-/// margin is above 0, and else is kept as it is, unasked (`nothing_to_choose`).
+/// margin is above 0, and else is kept as it is, unasked (`nothing_to_choose`). A word in
+/// the filter form (`fw`, `joint::filter_word`; #6522) is judged the same way, by the spec
+/// of its first place.
 fn place_must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (o, i): (ObjRef, usize),
     (specs, by): (&[gx_prog::spell::Target], u8),
+    fw: Option<(usize, usize)>,
 ) -> Result<bool, StepError> {
     use super::candidates::upto;
     // Engine point (CR 115.3, 707.10c): a place may take the last target a later place
@@ -399,19 +416,22 @@ fn place_must_keep<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
         return Ok(false);
     }
     let mask = upto::mask_of(cx, o.slot);
-    let hi = upto::word_end(mask, i, specs.len().min(8));
-    let mut lo = i;
-    while lo > 0 && upto::continues(mask, lo) {
-        lo -= 1;
-    }
-    let Some(spec) = specs.get(i) else {
+    let (lo, hi) = fw.unwrap_or_else(|| {
+        let mut lo = i;
+        while lo > 0 && upto::continues(mask, lo) {
+            lo -= 1;
+        }
+        (lo, upto::word_end(mask, i, specs.len().min(8)))
+    });
+    let Some(spec) = specs.get(lo) else {
         return Ok(false);
     };
     let word = specs.get(lo..hi).unwrap_or(&[]);
     if hi - lo < 2
         || upto::optional(mask, i)
-        || spec.filter.needs & gx_prog::filter::needs::TARGETS != 0
-        || word.iter().any(|t| t != spec)
+        || fw.is_none()
+            && (spec.filter.needs & gx_prog::filter::needs::TARGETS != 0
+                || word.iter().any(|t| t != spec))
     {
         return Ok(false);
     }

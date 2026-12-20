@@ -1,7 +1,8 @@
 // group: CopyRunWord + SCOPED + POINTS + HOMES
 //! `gx-scenario::run::engine::mutant::copy_run_word`: the wrong engine of a copy's new
 //! targets over a run word past eight places (CR 707.10, 707.10c, 601.2c;
-//! `gx_core::control::cast::run`, #6457), and over the places of one word (#6506).
+//! `gx_core::control::cast::run`, #6457), over the places of one word (#6506), and over a
+//! word lowered in the filter form (#6522).
 
 group! {
     CopyRunWord;
@@ -20,6 +21,10 @@ group! {
     /// place of its word could move to, so that place is posed with no answer (CR 707.10c,
     /// 115.3; #6506).
     PlaceStrandsLater,
+    /// A copy's place of a word in the filter form (each later place "not the earlier
+    /// target") may keep the target an earlier place of its word now names, so the word
+    /// names one object twice (CR 115.3, 707.10c; #6522).
+    FilterPlaceKeepsRepeat,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -28,6 +33,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopyPickStrandsLater, "copy-pick-strands-later"),
     (M::PlacesNeedEveryTarget, "copy-places-need-every-target"),
     (M::PlaceStrandsLater, "copy-place-strands-later"),
+    (M::FilterPlaceKeepsRepeat, "copy-filter-place-keeps-repeat"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -55,7 +61,15 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::PlaceStrandsLater,
         &["707.10c"],
-        &["a-real-copys-place-keeps-a-gone-target-no-later-place-could-replace"],
+        &[
+            "a-real-copys-place-keeps-a-gone-target-no-later-place-could-replace",
+            "a-real-copys-filter-place-keeps-a-gone-target-the-other-place-still-needs",
+        ],
+    ),
+    (
+        M::FilterPlaceKeepsRepeat,
+        &["707.10c"],
+        &["a-real-copys-second-place-may-not-keep-the-creature-its-first-place-took"],
     ),
 ];
 
@@ -68,4 +82,5 @@ pub const HOMES: &[(M, &str)] = &[
         "gx-core::control::cast::candidates::feasible::joint",
     ),
     (M::PlaceStrandsLater, "gx-core::control::cast::resolving"),
+    (M::FilterPlaceKeepsRepeat, "gx-core::control::cast::resolving"),
 ];

@@ -16,7 +16,7 @@
 //! spec that a later "another target" reads is offered only if that later spec
 //! still has a candidate once it is chosen (CR 601.2c: no dead end).
 
-use gx_prog::filter::{Filter, MAX_TARGET_REFS, atom, needs};
+use gx_prog::filter::{Filter, MAX_TARGET_REFS, atom, cmp, needs};
 use gx_prog::spell::{Spell, Target};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
@@ -436,6 +436,83 @@ pub(crate) fn code_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         return false;
     };
     answer_repeats(cx, o, v, i as u8)
+}
+
+/// Whether the target place `i` of the copy `o` holds is one an earlier place `lo..i` of
+/// its filter-form word ([`filter_word`]) now holds: kept, it would name one object twice
+/// for the word (CR 115.3, 707.10c; #6522). Compared as stored values, so a target that
+/// left (a new object, CR 400.7) never repeats the object now in its slot.
+pub(crate) fn word_repeats<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    (lo, i): (usize, usize),
+) -> bool {
+    let ts = cast::targets_of(cx.g, o, i + 1);
+    ts.get(i).is_some_and(|v| {
+        *v != crate::exec::UNCHOSEN && ts.get(lo..i).is_some_and(|w| w.contains(v))
+    })
+}
+
+/// The places `lo..hi` of the word holding place `i` when it is lowered in the filter form
+/// (CR 115.3; #6522): two or more places with no continuation bits, each later one "not
+/// the earlier target" for every earlier place of the word, all one spec once those are
+/// dropped, and no place outside the word reading its targets. `None` for any other place.
+pub(crate) fn filter_word(specs: &[Target], i: usize) -> Option<(usize, usize)> {
+    let n = specs.len().min(8);
+    let mut lo = 0;
+    while lo < n {
+        let (mut hi, mut word) = (lo + 1, 1u8 << lo);
+        while specs
+            .get(hi)
+            .filter(|_| hi < n)
+            .is_some_and(|t| excluded(t) & word == word)
+        {
+            word |= 1 << hi;
+            hi += 1;
+        }
+        if i >= hi {
+            lo = hi;
+            continue;
+        }
+        let first = base(specs.get(lo)?, 0);
+        let same = first.filter.needs & needs::TARGETS == 0
+            && (lo + 1..hi).all(|k| {
+                let earlier = ((1u16 << k) - (1u16 << lo)) as u8;
+                specs.get(k).is_some_and(|t| base(t, earlier) == first)
+            });
+        let outside = (specs.iter().enumerate())
+            .any(|(k, t)| !(lo..hi).contains(&k) && reads(&t.filter) & word != 0);
+        return (hi - lo >= 2 && same && !outside).then_some((lo, hi));
+    }
+    None
+}
+
+/// The places `t` excludes as "not that target" (CR 115.3): a bit for each `TARGET_REF`
+/// atom compared `NE` that every clause of the filter runs.
+fn excluded(t: &Target) -> u8 {
+    let f = &t.filter;
+    let every = ((1u16 << f.n.min(8)) - 1) as u8;
+    (f.atoms.iter().take(usize::from(f.atoms_n)))
+        .filter(|a| a.kind == atom::TARGET_REF && a.cmp == cmp::NE && a.clauses & every == every)
+        .fold(0, |m, a| m | 1 << (a.value as u16 & 7))
+}
+
+/// `t` without its "not target `j`" atoms for each `j` in `drop`, its needs recomputed.
+fn base(t: &Target, drop: u8) -> Target {
+    let mut b = *t;
+    b.filter.atoms = Default::default();
+    let mut n = 0usize;
+    for a in t.filter.atoms.iter().take(usize::from(t.filter.atoms_n)) {
+        let gone =
+            a.kind == atom::TARGET_REF && a.cmp == cmp::NE && drop >> (a.value as u16 & 7) & 1 != 0;
+        if let Some(slot) = b.filter.atoms.get_mut(n).filter(|_| !gone) {
+            *slot = *a;
+            n += 1;
+        }
+    }
+    b.filter.atoms_n = n as u8;
+    b.filter = b.filter.with_needs();
+    b
 }
 
 /// The first `n` targets the divided spell in slot `me` has chosen (`None`
