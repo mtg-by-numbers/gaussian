@@ -287,7 +287,7 @@ fn enters_prepared(x: &Value) -> bool {
 }
 
 /// Whether `ev` is `Enter` of the source itself (CR 614.1c).
-fn own_entering(ev: Option<&Value>) -> bool {
+pub(crate) fn own_entering(ev: Option<&Value>) -> bool {
     let objects = ev
         .and_then(|e| e.get("Enter"))
         .and_then(|e| e.get("objects"));

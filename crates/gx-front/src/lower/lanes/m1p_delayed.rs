@@ -349,7 +349,9 @@ fn lower_held(a: &Value) -> Result<Effect, Refusal> {
         Some("moved") => ObjSet::Moved(i),
         _ => ObjSet::Created(i),
     };
-    lower_immediate(a.get("delayed").ok_or_else(denied)?, Some(hold))
+    // The trigger's own members, without the two [`wrap_held`] put beside them.
+    let held = a.obj().unwrap_or(&[]).iter().filter(|(k, _)| k != "effect" && k != "hold");
+    credited(a, Value::Obj(held.cloned().collect()), |d| lower_immediate(d, Some(hold)))
 }
 
 /// Replaces every node matched by `take` (all yielding one equal id `T`) with
@@ -419,16 +421,13 @@ pub(super) fn can_hold(d: &Value) -> bool {
         && !has_outer_ref(d.get("event").unwrap_or(&Value::Null))
 }
 
+/// `inst` with its delayed trigger `d` as an [`OP_HELD`] of body `body2`: the
+/// trigger's members stay where the release has them, beside the held set's
+/// effect index `n` and `hold`, so what lowering the copy read lines up with
+/// the release (#3536).
 pub(super) fn wrap_held(inst: &Value, d: &Value, body2: Value, n: i64, hold: &str) -> Value {
-    let at = |k: &str, v: Value| (k.to_owned(), v);
-    let op = Value::Obj(vec![
-        at("kind", Value::Str(OP_HELD.into())),
-        at("args", Value::Obj(vec![
-            at("effect", Value::Int(n)),
-            at("hold", Value::Str(hold.into())),
-            at("delayed", with(d, "body", body2)),
-        ])),
-    ]);
+    let held = with(&with(&with(d, "body", body2), "effect", Value::Int(n)), "hold", Value::Str(hold.into()));
+    let op = Value::Obj(vec![("kind".to_owned(), Value::Str(OP_HELD.into())), ("args".to_owned(), held)]);
     with(inst, "args", with(args(inst), "operation", op))
 }
 

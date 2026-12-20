@@ -241,6 +241,7 @@ fn top_card(inst: &Value) -> Option<(&Value, &Value, i64)> {
 /// The body's instructions with its one reveal renamed and its readers marked;
 /// `lead` effects come before the body's own.
 fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
+    let since = crate::fields::mark();
     let Some(j) = ins.iter().position(|x| top_card(x).is_some()) else {
         return Ok(None);
     };
@@ -260,7 +261,7 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
     while k < ins.len() {
         // The move right after the reveal takes the top card again: the card
         // revealed (CR 701.20b).
-        let ctx = Ctx { r, at, take, again: (k == j + 1).then_some(take) };
+        let ctx = Ctx { r, at, take, again: (k == j + 1).then_some(take), since };
         if let Some(pair) = pick(ins, k, r) {
             let Ok(Some(new)) = mark(&pair, &ctx) else {
                 return Ok(None);
@@ -286,12 +287,14 @@ fn rewrite(ins: &[Value], lead: usize) -> Swap<Vec<Value>> {
 }
 
 /// The context of a marking: the reveal's result `r`, its effect index `at`,
-/// its `take`, and the `take` again where a move or a cast right after it names the top card.
+/// its `take`, the `take` again where a move or a cast right after it names the top card,
+/// and the mark before [`top_card`] read the `take`.
 struct Ctx<'a> {
     r: i64,
     at: i64,
     take: &'a Value,
     again: Option<&'a Value>,
+    since: crate::fields::Mark,
 }
 
 /// `Effect` instruction `x`'s `(result, operation)`, when the operation is of kind `op`.
@@ -372,6 +375,11 @@ fn retarget(v: &Value, c: &Ctx<'_>) -> Option<Value> {
         return None;
     }
     crate::fields::read(o);
+    if again {
+        // CR 701.20b: the top card again is the `take` the reveal read, so
+        // what [`top_card`] read of it is this one's, read (#3536).
+        crate::fields::read_rewritten(c.since, o, c.take);
+    }
     let mut marked = with(
         &obj(&[("kind", Value::Str("Observed".into())), ("args", Value::Int(c.r))]),
         REVEALED,

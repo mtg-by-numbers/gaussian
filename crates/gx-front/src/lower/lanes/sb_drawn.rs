@@ -22,7 +22,7 @@
 use super::m1_thisway::{Swap, body_map, with};
 use super::{Answer, Hooks};
 use crate::json::Value;
-use crate::lower::ability::{ability as lower_ability, instructions};
+use crate::lower::ability::instructions;
 use crate::lower::filter::set;
 use crate::lower::{Refusal, args, kind, shape};
 use gx_ir::ability::Ability;
@@ -100,7 +100,7 @@ fn ability(a: &Value) -> Answer<Ability> {
         return None;
     }
     match body_map(a, rewrite) {
-        Ok(Some(copy)) => Some(lower_ability(&copy)),
+        Ok(Some(copy)) => Some(super::m1_thisway::lowered_copy(a, &copy)),
         Ok(None) => None,
         Err(e) => Some(Err(e)),
     }

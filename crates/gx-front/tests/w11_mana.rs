@@ -81,6 +81,8 @@ fn cast(filter: &str) -> String {
     format!(r#"{{"CastSpell":{filter}}}"#)
 }
 
+/// Any source's abilities, in any zone (the release's form; permanents only refuses, CR 602.2b).
+const ANY_ABILITY: &str = r#"{"ActivateAbility":{"permanents_only":false,"sources":{"kind":"Any"}}}"#;
 fn activate(filter: &str) -> String {
     format!(r#"{{"ActivateAbility":{{"permanents_only":true,"sources":{filter}}}}}"#)
 }
@@ -205,7 +207,7 @@ fn a_restriction_of_the_set_lowers() {
         Ok(more(c, Use::InstantOrSorcery, Use::None))
     );
     assert_eq!(
-        lower(&two, &activate(r#"{"kind":"Any"}"#)),
+        lower(&two, ANY_ABILITY),
         Ok(more(c, Use::None, Use::Any))
     );
     // Repeated, made once, still colourless.
@@ -228,7 +230,7 @@ fn a_fixed_colour_with_a_card_type_restriction_lowers() {
     let either = format!(
         r#"{{"Either":[{},{}]}}"#,
         cast(ARTIFACT),
-        activate(r#"{"kind":"Any"}"#)
+        ANY_ABILITY
     );
     assert_eq!(
         lower(&amount("Blue", 1), &either),

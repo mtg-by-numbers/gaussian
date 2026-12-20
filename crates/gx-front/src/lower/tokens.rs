@@ -92,12 +92,12 @@ pub fn face(d: &Value) -> Result<TokenFace, Refusal> {
     let name = match d.get("name") {
         Some(Value::Str(s)) if s == "FromSubtypes" => None,
         Some(Value::Obj(m)) => match m.first() {
-            Some((k, v @ Value::Str(n))) if k == "Explicit" && !n.is_empty() => {
-                // Read where the face keeps it: the wrong lowering that drops it leaves it unread.
-                (!crate::toggle::on("token-name-from-subtypes")).then(|| {
-                    crate::fields::read(v);
-                    n.clone()
-                })
+            Some((k, Value::Str(n))) if k == "Explicit" && !n.is_empty() => {
+                // Read where the face keeps it, by `get` so a lane's copy of the recipe reads the
+                // release's too (#3536): the wrong lowering that drops it leaves it unread.
+                let off = crate::toggle::on("token-name-from-subtypes");
+                let name = field(d, "name");
+                (!off).then(|| field(name, "Explicit").str().unwrap_or(n).to_owned())
             }
             x => return Err(format!("TokenName::{}", x.map_or("?", |(k, _)| k.as_str()))),
         },

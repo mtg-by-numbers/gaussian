@@ -387,14 +387,14 @@ fn clause(
     };
     // "an ability of an artifact" reads `permanents_only`: true is the
     // battlefield's permanents, false a source in any zone (CR 109.2c, 113.7,
-    // 602.2b). A source filter of `Any` has no zone to name. Clauses that
-    // disagree on the zone are refused.
-    if k.as_str() == "ActivateAbility" && kind(field(a, "sources")) != Some("Any") {
+    // 602.2b), which `Use::Any` of an `Any` source is. Clauses that disagree refuse.
+    if k.as_str() == "ActivateAbility" {
         let here = matches!(field(a, "permanents_only"), Value::Bool(false));
-        if any_zone.is_some_and(|z| z != here) {
+        let any = kind(field(a, "sources")) == Some("Any");
+        if (any && !here) || (!any && any_zone.is_some_and(|z| z != here)) {
             return Err(shape("mana restriction"));
         }
-        *any_zone = Some(here);
+        *any_zone = if any { *any_zone } else { Some(here) };
     }
     let (slot, u) = match k.as_str() {
         "CastSpell" if kind(a) == Some("Subtype") => {

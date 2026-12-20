@@ -78,7 +78,7 @@ pub fn abilities(a: &Value) -> Option<Result<Vec<Ability>, Refusal>> {
     };
     let m = args(c)
         .get("args")
-        .filter(|_| kind(c) == Some("GrantAbility"))?;
+        .filter(|_| kind(c) == Some("GrantAbility") && kind(args(c)) == Some("Mechanic"))?;
     if !stack || !["amount", "cost", "filter"].iter().all(|k| null(m.get(k))) {
         return None;
     }

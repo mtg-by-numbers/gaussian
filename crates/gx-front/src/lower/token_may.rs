@@ -35,6 +35,8 @@ pub(super) fn repl(event: &Value, x: &Value) -> Option<Repl> {
     if kind(one) != Some("Effect")
         || kind(op) != Some("ChooseAction")
         || filter::player_set(field(args(op), "actor")).ok()? != PlayerSet::One(PlayerRef::You)
+        // CR 701.55a: a villainous choice is an opponent's, not the controller's.
+        || matches!(field(args(op), "villainous"), Value::Bool(true))
     {
         return None;
     }
