@@ -72,10 +72,7 @@ pub(super) fn castable_card<
     // `lean`: the casting-record tests do not apply, for a program without
     // casting records or a face without any (one program read, #2523).
     let mut lean = !CASTING;
-    let ok = if !command
-        && let Some((c, f, ok)) = memo.paid
-        && (c, f) == (card, face)
-    {
+    let ok = if !command && let Some(ok) = memo.get_paid(card, face) {
         list_help::copy_again::<_, _, _, _, MODS, FLEX, CASTING>(
             cx,
             memo,
@@ -160,7 +157,7 @@ fn one_moved<
     let wide = memo.moved_differs(cx);
     let again = match memo.hold_moved(cx, seat, slot, wide) {
         Ok(true) => {
-            memo.paid = None;
+            memo.clear_paid();
             // `castable_in`'s test, not a call of it, which stays inlined in the listing.
             castable_card::<_, _, _, _, MODS, FLEX, CASTING>(
                 cx,
@@ -307,7 +304,7 @@ fn unaffordable_targeted<
         let t = locked_total(spell, &[0; 8]);
         // A walk for this payment alone may still pay (`Listing::pays_at`).
         if !memo.pays(&t, 0) && memo.met.as_ref().is_none_or(|m| !m.walks_again()) {
-            memo.paid = Some((card, face, false));
+            memo.note_paid(card, face, false);
             return true;
         }
     }

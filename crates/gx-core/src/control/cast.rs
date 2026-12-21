@@ -284,6 +284,7 @@ struct Listing<const MODS: bool, const FLEX: bool> {
     met: Option<super::activate::Met>,
     exact: bool,
     paid: Option<(u16, u8, bool)>,
+    paid_more: Option<list_help::PaidSpill>,
     seats_only: Option<(u16, u8)>,
     active: Option<costmods::Active>,
     tried: bool,
@@ -309,6 +310,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             met: None,
             exact: true,
             paid: None,
+            paid_more: None,
             seats_only: None,
             active: None,
             tried: false,
@@ -318,6 +320,73 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             yard: None,
             shared: None,
         }
+    }
+
+    #[inline(always)]
+    pub(super) fn get_paid(&self, card: u16, face: u8) -> Option<bool> {
+        if let Some((c, f, ok)) = self.paid {
+            if (c, f) == (card, face) {
+                return Some(ok);
+            }
+            if let Some(more) = &self.paid_more {
+                return more.get(card, face);
+            }
+        }
+        None
+    }
+
+    #[inline(always)]
+    pub(super) fn note_paid(&mut self, card: u16, face: u8, ok: bool) {
+        if let Some(prev) = self.paid
+            && (prev.0, prev.1) != (card, face)
+        {
+            self.spill_paid(prev);
+        }
+        self.paid = Some((card, face, ok));
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn spill_paid(&mut self, prev: (u16, u8, bool)) {
+        self.paid_more
+            .get_or_insert_with(list_help::PaidSpill::new)
+            .push(prev.0, prev.1, prev.2);
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(super) fn set_paid(&mut self, card: u16, face: u8, ok: bool) {
+        if let Some((c, f, cur)) = &mut self.paid
+            && (*c, *f) == (card, face)
+        {
+            *cur = ok;
+            return;
+        }
+        if let Some(more) = &mut self.paid_more
+            && more.update(card, face, ok)
+        {
+            return;
+        }
+        self.note_paid(card, face, ok);
+    }
+
+    #[inline(always)]
+    pub(super) fn clear_paid(&mut self) {
+        self.paid = None;
+        self.paid_more = None;
+    }
+
+    #[inline(always)]
+    pub(super) fn save_paid(&self) -> (Option<(u16, u8, bool)>, Option<list_help::PaidSpill>) {
+        (self.paid, self.paid_more)
+    }
+
+    #[inline(always)]
+    pub(super) fn restore_paid(
+        &mut self,
+        saved: (Option<(u16, u8, bool)>, Option<list_help::PaidSpill>),
+    ) {
+        (self.paid, self.paid_more) = saved;
     }
 
     #[inline]
@@ -331,18 +400,18 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
     ) -> Result<(), StepError> {
-        let mut cells = [0u32; gx_state::event::mana::CELLS];
-        let memo = if MODS || FLEX {
-            self.plain.as_mut()
-        } else {
-            None
-        };
-        if list_help::cells_only(cx, seat, &mut cells, memo)? {
-            self.cells = Some(cells);
-        } else {
-            self.fill_pot_full(cx, seat)?;
+        let cells = self.cells.insert([0u32; gx_state::event::mana::CELLS]);
+        match list_help::cells_only(cx, seat, cells, self.plain.as_mut()) {
+            Ok(true) => Ok(()),
+            Ok(false) => {
+                self.cells = None;
+                self.fill_pot_full(cx, seat)
+            }
+            Err(e) => {
+                self.cells = None;
+                Err(e)
+            }
         }
-        Ok(())
     }
 
     /// [`pays`](Self::pays), or, when the listing's walk gave a life-cost mana
@@ -376,7 +445,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
 /// [`castable`] with the seat's mana potential computed at most once per
 /// listing, not once per hand card, and the payability of the same card's
 /// locked total reused ([`Listing`]).
-#[inline]
+#[inline(always)]
 fn castable_in<
     J: Journal,
     L: FullLog + ?Sized,

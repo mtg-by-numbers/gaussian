@@ -16,11 +16,132 @@ use gx_state::store::d13_multiplayer::SeatHeader;
 
 use super::EMPTY_SUPPLY;
 use super::{
-    Listing, SlotWalk, castable_in, convoke, faces, flash, header_byte, main_phase, operand,
-    origin, stack_empty,
+    Listing, SlotWalk, castable_in, convoke, costmods, faces, flash, header_byte, main_phase,
+    operand, origin, stack_empty,
 };
 use crate::legal::{Held, Sink, class, code};
 use crate::mana;
+
+/// 7-slot spill cache beside `Listing::paid` (8 slots total, stack only).
+/// Allocated on demand only once a second distinct `(card, face)` is seen,
+/// so 1-card or single-copy hands pay zero initialization or scan overhead.
+#[derive(Clone, Copy)]
+pub(super) struct PaidSpill {
+    entries: [u32; 7],
+    len: u8,
+    next: u8,
+}
+
+impl PaidSpill {
+    #[inline(always)]
+    pub(super) const fn new() -> Self {
+        Self {
+            entries: [0; 7],
+            len: 0,
+            next: 0,
+        }
+    }
+
+    #[inline(always)]
+    const fn key(card: u16, face: u8) -> u32 {
+        (card as u32) << 8 | face as u32
+    }
+
+    #[inline(never)]
+    pub(super) fn get(&self, card: u16, face: u8) -> Option<bool> {
+        let k = Self::key(card, face);
+        let n = usize::from(self.len).min(7);
+        for &e in self.entries.get(..n).unwrap_or(&[]) {
+            if e & 0x00ff_ffff == k {
+                return Some(e >> 24 != 0);
+            }
+        }
+        None
+    }
+
+    #[inline(always)]
+    pub(super) fn push(&mut self, card: u16, face: u8, ok: bool) {
+        let k = Self::key(card, face);
+        let v = k | (u32::from(ok) << 24);
+        let n = usize::from(self.len).min(7);
+        for e in self.entries.get_mut(..n).unwrap_or(&mut []) {
+            if *e & 0x00ff_ffff == k {
+                *e = v;
+                return;
+            }
+        }
+        let at = usize::from(self.next) % 7;
+        if let Some(slot) = self.entries.get_mut(at) {
+            *slot = v;
+        }
+        if self.len < 7 {
+            self.len += 1;
+        }
+        self.next = (at as u8 + 1) % 7;
+    }
+
+    #[inline(always)]
+    pub(super) fn update(&mut self, card: u16, face: u8, ok: bool) -> bool {
+        let k = Self::key(card, face);
+        let v = k | (u32::from(ok) << 24);
+        let n = usize::from(self.len).min(7);
+        for e in self.entries.get_mut(..n).unwrap_or(&mut []) {
+            if *e & 0x00ff_ffff == k {
+                *e = v;
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// Shared state passed by one pointer from `list_both` / `list_with_afford`
+/// into `list_printed` / `list_with` (keeps `list_with` at 4 register args).
+pub(super) struct Shared<'a> {
+    pub(super) held: Option<&'a mut Held>,
+    pub(super) rules: Option<&'a Sources>,
+    pub(super) active: Option<&'a mut Option<costmods::Active>>,
+    pub(super) af: Option<&'a mut super::super::activate::Afford>,
+    pub(super) keep: bool,
+}
+
+impl Shared<'_> {
+    #[inline(always)]
+    pub(super) fn take_into<const MODS: bool, const FLEX: bool, const CASTING: bool>(
+        &mut self,
+        memo: &mut Listing<MODS, FLEX>,
+    ) {
+        if CASTING && let Some(found) = self.rules {
+            memo.sources = Some(*found);
+        }
+        if MODS && let Some(act) = self.active.as_deref_mut() {
+            memo.active = act.take();
+        }
+        if let Some(af) = self.af.as_deref_mut() {
+            memo.take_afford(af);
+        }
+    }
+
+    #[inline(always)]
+    pub(super) fn return_from<const MODS: bool, const FLEX: bool>(
+        &mut self,
+        memo: &mut Listing<MODS, FLEX>,
+        cond_read: bool,
+        always_af: bool,
+    ) {
+        if MODS
+            && let Some(act) = self.active.as_deref_mut()
+            && memo.active.is_some()
+        {
+            *act = memo.active.take();
+        }
+        if (always_af || self.keep || cond_read)
+            && let Some(af) = self.af.as_deref_mut()
+        {
+            memo.return_afford(af, cond_read);
+        }
+    }
+}
 
 mod hold;
 pub(in crate::control) use hold::relist_moved;
@@ -38,11 +159,12 @@ pub fn list<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     seat: u8,
     sink: &mut Sink,
 ) {
-    list_opt::<_, _, _, _, false>(cx, seat, sink, None);
+    list_opt::<_, _, _, _, false>(cx, seat, sink, None, false);
 }
 
 /// [`list`] sharing a caller-owned [`Afford`](super::super::activate::Afford)
-/// potential cache across listings on the same board.
+/// potential cache across listings on the same board. When `keep` is false (no
+/// activation listing follows), skips writing `Listing`'s potential back.
 pub(in crate::control) fn list_with_afford<
     J: Journal,
     L: FullLog + ?Sized,
@@ -53,8 +175,9 @@ pub(in crate::control) fn list_with_afford<
     seat: u8,
     sink: &mut Sink,
     af: &mut super::super::activate::Afford,
+    keep: bool,
 ) {
-    list_opt::<_, _, _, _, false>(cx, seat, sink, Some(af));
+    list_opt::<_, _, _, _, false>(cx, seat, sink, Some(af), keep);
 }
 
 #[inline(always)]
@@ -63,6 +186,7 @@ fn list_opt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, cons
     seat: u8,
     sink: &mut Sink,
     af: Option<&mut super::super::activate::Afford>,
+    keep: bool,
 ) {
     if cx.env.has_casting
         || cx.env.derive.prog.has_aftermath()
@@ -70,9 +194,20 @@ fn list_opt<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, cons
         || origin::turn_permit::any(cx.g, cx.env.derive.prog, seat)
         || origin::exile_permit::any(cx.g)
     {
-        return list_both::<_, _, _, _, MOVED>(cx, seat, sink, af);
+        return list_both::<_, _, _, _, MOVED>(cx, seat, sink, af, keep);
     }
-    list_printed::<_, _, _, _, MOVED>(cx, seat, sink, None, None, af);
+    if let Some(af) = af {
+        let mut sh = Shared {
+            held: None,
+            rules: None,
+            active: None,
+            af: Some(af),
+            keep,
+        };
+        list_printed::<_, _, _, _, MOVED>(cx, seat, sink, Some(&mut sh));
+    } else {
+        list_printed::<_, _, _, _, MOVED>(cx, seat, sink, None);
+    }
 }
 
 /// [`list`] with the casts by another way or from another zone: those first,
@@ -84,18 +219,34 @@ fn list_both<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, con
     seat: u8,
     sink: &mut Sink,
     mut af: Option<&mut super::super::activate::Afford>,
+    keep: bool,
 ) {
     let mut other = Held::new();
-    // The player rules the first of the two listings finds serve the second:
-    // nothing writes the store between them.
+    // The player rules and active cost modifiers the first of the two listings
+    // finds serve the second: nothing writes the store between them.
     let mut rules = None;
-    if other.fill(|s| origin::list(cx, seat, s, &mut rules, af.as_deref_mut())) {
-        if list_printed::<_, _, _, _, MOVED>(cx, seat, sink, Some(&mut other), rules.as_ref(), af) {
+    let mut active = None;
+    if other.fill(|s| origin::list(cx, seat, s, &mut rules, &mut active, af.as_deref_mut())) {
+        let mut sh = Shared {
+            held: Some(&mut other),
+            rules: rules.as_ref(),
+            active: Some(&mut active),
+            af,
+            keep,
+        };
+        if list_printed::<_, _, _, _, MOVED>(cx, seat, sink, Some(&mut sh)) {
             other.flush(u32::MAX, sink);
         }
     } else {
-        list_printed::<_, _, _, _, MOVED>(cx, seat, sink, None, rules.as_ref(), af.as_deref_mut());
-        origin::list(cx, seat, sink, &mut rules, af);
+        let mut sh = Shared {
+            held: None,
+            rules: rules.as_ref(),
+            active: Some(&mut active),
+            af: af.as_deref_mut(),
+            keep: true,
+        };
+        list_printed::<_, _, _, _, MOVED>(cx, seat, sink, Some(&mut sh));
+        origin::list(cx, seat, sink, &mut rules, &mut active, af);
     }
 }
 
@@ -114,16 +265,16 @@ fn list_printed<
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-    held: Option<&mut Held>,
-    rules: Option<&Sources>,
-    af: Option<&mut super::super::activate::Afford>,
+    shared: Option<&mut Shared<'_>>,
 ) -> bool {
     if cx.env.flex_pips || cx.env.has_casting {
-        list_other::<_, _, _, _, MOVED>(cx, seat, sink, held, rules, af)
+        list_other::<_, _, _, _, MOVED>(cx, seat, sink, shared)
     } else if cx.env.derive.prog.has_cost_mods() {
-        hold::list_one::<_, _, _, _, true, false, false, MOVED>(cx, seat, sink, held, None, af)
+        hold::list_one::<_, _, _, _, true, false, false, MOVED, true>(cx, seat, sink, shared)
+    } else if shared.is_some() {
+        hold::list_one::<_, _, _, _, false, false, false, MOVED, true>(cx, seat, sink, shared)
     } else {
-        hold::list_one::<_, _, _, _, false, false, false, MOVED>(cx, seat, sink, held, None, None)
+        hold::list_one::<_, _, _, _, false, false, false, MOVED, false>(cx, seat, sink, None)
     }
 }
 
@@ -135,29 +286,27 @@ fn list_other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource, co
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-    held: Option<&mut Held>,
-    rules: Option<&Sources>,
-    af: Option<&mut super::super::activate::Afford>,
+    shared: Option<&mut Shared<'_>>,
 ) -> bool {
     let mods = cx.env.derive.prog.has_cost_mods();
     match (mods, cx.env.flex_pips, cx.env.has_casting) {
         (false, false, _) => {
-            hold::list_one::<_, _, _, _, false, false, true, MOVED>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, false, false, true, MOVED, true>(cx, seat, sink, shared)
         }
         (true, false, _) => {
-            hold::list_one::<_, _, _, _, true, false, true, MOVED>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, true, false, true, MOVED, true>(cx, seat, sink, shared)
         }
         (false, true, false) => {
-            hold::list_one::<_, _, _, _, false, true, false, MOVED>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, false, true, false, MOVED, true>(cx, seat, sink, shared)
         }
         (true, true, false) => {
-            hold::list_one::<_, _, _, _, true, true, false, MOVED>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, true, true, false, MOVED, true>(cx, seat, sink, shared)
         }
         (false, true, true) => {
-            hold::list_one::<_, _, _, _, false, true, true, MOVED>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, false, true, true, MOVED, true>(cx, seat, sink, shared)
         }
         (true, true, true) => {
-            hold::list_one::<_, _, _, _, true, true, true, MOVED>(cx, seat, sink, held, rules, af)
+            hold::list_one::<_, _, _, _, true, true, true, MOVED, true>(cx, seat, sink, shared)
         }
     }
 }
@@ -172,17 +321,16 @@ fn list_with<
     const MODS: bool,
     const FLEX: bool,
     const CASTING: bool,
+    const SHARED: bool,
 >(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     sink: &mut Sink,
-    mut held: Option<&mut Held>,
-    rules: Option<&Sources>,
-    mut af: Option<&mut super::super::activate::Afford>,
+    mut shared: Option<&mut Shared<'_>>,
 ) -> bool {
     let mut memo = Listing::<MODS, FLEX>::new();
-    if CASTING && let Some(found) = rules {
-        memo.sources = Some(*found);
+    if SHARED && let Some(sh) = shared.as_deref_mut() {
+        sh.take_into::<MODS, FLEX, CASTING>(&mut memo);
     }
     let faced = cx.env.derive.prog.features().faces;
     let mut walk = SlotWalk::empty();
@@ -195,14 +343,10 @@ fn list_with<
     if faced {
         faces::adventures(cx.g, seat, &mut walk);
     }
-    if (MODS || FLEX || CASTING)
-        && let Some(af) = af.as_deref_mut()
-    {
-        memo.take_afford(af);
-    }
     let mut ok = true;
     while let Some(slot) = walk.pop() {
-        if let Some(h) = held.as_deref_mut()
+        if SHARED
+            && let Some(h) = shared.as_deref_mut().and_then(|s| s.held.as_deref_mut())
             && !h.flush(code(class::CAST, operand(slot, 0, 0)), sink)
         {
             ok = false;
@@ -222,10 +366,8 @@ fn list_with<
             break;
         }
     }
-    if (MODS || FLEX || CASTING)
-        && let Some(af) = af
-    {
-        memo.return_afford(af);
+    if SHARED && let Some(sh) = shared {
+        sh.return_from(&mut memo, cx.env.cond_read, false);
     }
     ok
 }
@@ -246,7 +388,11 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
 
     #[cold]
     #[inline(never)]
-    pub(super) fn return_afford(&mut self, af: &mut super::super::activate::Afford) {
+    pub(super) fn return_afford(
+        &mut self,
+        af: &mut super::super::activate::Afford,
+        cond_read: bool,
+    ) {
         if self.plain.is_some() {
             af.plain = self.plain.take();
         }
@@ -254,6 +400,12 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             && let (Some(pot), Some(met)) = (self.full.take(), self.met.take())
         {
             af.put_pot(pot, met, self.exact);
+        } else if !cond_read && let Some(cells) = self.cells.take() {
+            let pot = mana::Supply::of(cells);
+            let exact = super::super::activate::Afford::exact_of(&pot, 0, 0);
+            let mut met = super::super::activate::Met::new();
+            met.note_plain();
+            af.put_pot(pot, met, exact);
         }
     }
 
@@ -434,16 +586,12 @@ pub(super) fn cells_first<
         return false;
     }
     memo.tried = true;
-    let mut cells = [0u32; gx_state::event::mana::CELLS];
-    let plain = if MODS || FLEX {
-        memo.plain.as_mut()
-    } else {
-        None
-    };
-    if let Ok(true) = cells_only(cx, seat, &mut cells, plain) {
-        memo.cells = Some(cells);
+    let cells = memo.cells.insert([0u32; gx_state::event::mana::CELLS]);
+    if matches!(cells_only(cx, seat, cells, memo.plain.as_mut()), Ok(true)) {
+        return true;
     }
-    memo.has_pot()
+    memo.cells = None;
+    false
 }
 
 /// The plain path's test once the listing holds its potential, for a spell
@@ -509,7 +657,7 @@ pub(super) fn pays_plain<
     let ok = memo.pays_at(cx, seat, &t, admit)?
         || (cx.env.has_casting
             && convoke::pays_slow(cx, seat, (card, face), memo.supply(), &t, admit)?);
-    memo.paid = Some((card, face, ok));
+    memo.note_paid(card, face, ok);
     Ok(ok)
 }
 
@@ -660,7 +808,7 @@ mod tests {
             let n = {
                 let mut sink = Sink::all(&mut buf);
                 match af {
-                    Some(a) => list_with_afford(cx, 0, &mut sink, a),
+                    Some(a) => list_with_afford(cx, 0, &mut sink, a, true),
                     None => list(cx, 0, &mut sink),
                 }
                 sink.count() as usize

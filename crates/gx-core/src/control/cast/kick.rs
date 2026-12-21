@@ -483,7 +483,7 @@ pub(super) fn castable<
             (*dst, n) = (*c, n + 1);
         }
     }
-    let (saved, mut ok) = (memo.paid, false);
+    let (saved, mut ok) = (memo.save_paid(), false);
     for rec in kicks.iter().take(n) {
         let Some(additional) = checked_add_times(&base.additional, &rec.pips, 1) else {
             continue;
@@ -496,7 +496,7 @@ pub(super) fn castable<
             break;
         }
     }
-    memo.paid = saved;
+    memo.restore_paid(saved);
     Ok(ok)
 }
 

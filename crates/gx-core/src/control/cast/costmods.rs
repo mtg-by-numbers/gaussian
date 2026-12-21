@@ -723,7 +723,7 @@ pub(super) fn pays_with<
         )
     {
         if !skip_memo {
-            memo.paid = Some((card, face, ok));
+            memo.note_paid(card, face, ok);
         }
         return Ok(ok);
     }
@@ -741,7 +741,7 @@ pub(super) fn pays_with<
                 admit,
             )?);
     if !skip_memo {
-        memo.paid = Some((card, face, ok));
+        memo.note_paid(card, face, ok);
     }
     Ok(ok)
 }

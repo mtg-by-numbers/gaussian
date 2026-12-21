@@ -166,7 +166,7 @@ where
     if allows(cx, seat, card, face)? {
         return Ok(false);
     }
-    memo.paid = Some((card, face, false));
+    memo.note_paid(card, face, false);
     Ok(true)
 }
 
