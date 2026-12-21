@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Report-only static checks: they print and never fail. Not part of tools/gate.sh;
-# CI runs them in the `report` job (.github/workflows/report.yml), not a required check.
+# Report-only static checks: they print and never fail, except the checkers when they run nothing
+# (below). Not part of tools/gate.sh; CI runs them in the `report` workflow
+# (.github/workflows/report.yml), not a required check.
 #
 #   tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|hotspots|defects|all]   # default: all
 #
@@ -18,7 +19,9 @@
 #   defects        monthly (not in `all`): the defect rate of the last 30 days' merged PRs by production lines
 #                  (their texts through `gh pr list`; without gh, commit messages: a lower bound);
 #                  BACK-TO-750 when those over 750 are bad twice as often as the rest (D-SIZE-1219)
-#   checkers-build release builds of gx-template, gx-bench and offers (REPORT_NO_BUILD=1 skips it)
+#   checkers-build builds gx-template, gx-bench and offers in Cargo.toml's `fast` profile (release
+#                  optimisation without fat LTO: about 90 s cold, where the LTO release build passed
+#                  its deadline every run; #6579); REPORT_NO_BUILD=1 skips it
 #   relations      `gx-template --relations --out DIR`: every passing scenario with its seats moved round
 #                  and with one irrelevant card added (#4377)
 #   offers         the dead-end check of `offers` over the deck lists of crates/gx-bench/tests/m1, a fixed
@@ -28,15 +31,17 @@
 #   (`checkers` runs the build, the three steps and the summary; `all` does not.) Each of the three prints
 #   one `checker NAME: STATUS findings=N new=M` line (STATUS: OK, FINDINGS, SKIP, STOPPED, ERROR); a finding
 #   whose key is not in $REPORT_PREV/NAME.keys (the last run's artifact) also prints `NEW NAME: KEY`. A
-#   missing card-data release prints SKIP and the summary counts it. They never fail; failing cases and
-#   logs are written under $REPORT_OUT/checkers, the job's artifact.
+#   missing card-data release prints SKIP and the summary counts it. Findings never fail; failing cases and
+#   logs are written under $REPORT_OUT/checkers, the job's artifact. What runs nothing fails (exit 1,
+#   #6579): a build that leaves a binary missing, a step whose binary is missing, and a summary with
+#   0 steps ran.
 #
 # REPORT_DIFF=FILE gives mutants a diff to use instead of asking git for one;
 # REPORT_HEAD_TIME=EPOCH overrides HEAD's committer timestamp for mutants-sweep;
 # REPORT_OUT=DIR overrides the output directory (default target/static-report);
 # REPORT_COVERAGE_LCOV=FILE overrides the all-inputs LCOV used to classify survivors;
 # REPORT_PREV=DIR holds the last run's checkers artifact (default $REPORT_OUT/previous);
-# REPORT_BIN=DIR holds the release binaries (default target/release); the deadlines in seconds are
+# REPORT_BIN=DIR holds the checker binaries (default $CARGO_TARGET_DIR/fast, else target/fast); the deadlines in seconds are
 # CHECKERS_BUILD_DEADLINE (240), RELATIONS_DEADLINE (110), OFFERS_DEADLINE (90), CMDR_DEADLINE (40), and
 # OFFERS_ARGS is the fixed sample of decisions (default `--seeds 16 --every 1 --turns 12 --budget 300`);
 # REPORT_NO_TOOLS=1 skips the tool install (the tests set it).
@@ -58,7 +63,15 @@ MUTANTS_DEADLINE=${MUTANTS_DEADLINE:-480}
 SCRATCH=${REPORT_SCRATCH:-$PWD/target/mutants-scratch}
 LEGACY_TMP=${LEGACY_TMP:-/tmp}
 MUTANTS_PID=
+FAILED=
 mkdir -p "$OUT"
+
+# fail_line TEXT: the checkers' hard failure (#6579): prints TEXT (an error annotation in Actions)
+# and makes the script exit 1 at its end.
+fail_line() {
+	FAILED=1
+	if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error title=report checkers::$1"; else echo "$1"; fi
+}
 
 # Remove cargo-mutants' copies of the tree from the scratch directory.
 sweep_scratch() {
@@ -317,16 +330,29 @@ advisories() {
 
 CHK=$OUT/checkers
 PREV=${REPORT_PREV:-$OUT/previous}
-BIN=${REPORT_BIN:-$PWD/target/release}
+BIN=${REPORT_BIN:-${CARGO_TARGET_DIR:-$PWD/target}/fast}
+CHECKER_BINS=(gx-template offers gx-bench)
 LISTS=crates/gx-bench/tests/m1
 OFFERS_ARGS=${OFFERS_ARGS:---seeds 16 --every 1 --turns 12 --budget 300}
 
 checkers_build() {
 	echo "== checkers-build [tier: report]"
 	[ -z "${REPORT_NO_BUILD:-}" ] || return 0
-	timeout --signal=TERM --kill-after=10 "${CHECKERS_BUILD_DEADLINE:-240}" \
-		cargo build --release -j "${GX_JOBS:-4}" -p gx-scenario --bin gx-template -p gx-bench --bin gx-bench --bin offers 2>&1 | tail -3
-	[ -x "$BIN/gx-template" ] || echo "checkers-build: no binary after the build (stopped or failed); the steps print ERROR"
+	local secs=${CHECKERS_BUILD_DEADLINE:-240} t0=$SECONDS rc=0 b missing=()
+	mkdir -p "$CHK"
+	timeout --signal=TERM --kill-after=10 "$secs" \
+		cargo build --profile fast -j "${GX_JOBS:-4}" -p gx-scenario --bin gx-template -p gx-bench --bin gx-bench --bin offers \
+		>"$CHK/build.log" 2>&1 || rc=$?
+	tail -3 "$CHK/build.log"
+	for b in "${CHECKER_BINS[@]}"; do [ -x "$BIN/$b" ] || missing+=("$b"); done
+	if [ "${#missing[@]}" -gt 0 ]; then
+		case $rc in
+		124 | 137 | 143) fail_line "checkers-build: FAIL: stopped at the ${secs}s deadline; no ${missing[*]} in $BIN" ;;
+		*) fail_line "checkers-build: FAIL: cargo exit $rc; no ${missing[*]} in $BIN (log: $CHK/build.log)" ;;
+		esac
+		return 0
+	fi
+	echo "checkers-build: ${#CHECKER_BINS[@]} of ${#CHECKER_BINS[@]} binaries in $BIN ($((SECONDS - t0))s, cargo exit $rc)"
 }
 
 # Runs a checker binary to $CHK/NAME.log under its deadline; sets RC to its exit code.
@@ -368,7 +394,11 @@ checker_done() {
 checker_end() {
 	local name=$1 secs=$2 detail=$3
 	case $RC in
-	127) checker_done "$name" ERROR "no binary in $BIN (checkers-build first)"; return 0 ;;
+	127)
+		checker_done "$name" ERROR "no binary in $BIN (checkers-build first)"
+		fail_line "checker $name: FAIL: no binary in $BIN; the step ran nothing"
+		return 0
+		;;
 	124 | 137 | 143) checker_done "$name" STOPPED "stopped at the ${secs}s deadline; cut the sample, never the timeout"; return 0 ;;
 	esac
 	if grep -q '^[a-z_-]*: SKIP: ' "$CHK/$name.log"; then
@@ -441,6 +471,7 @@ checkers_summary() {
 		nw=$((nw + new))
 	done
 	echo "checkers: $total steps, $ran ran, $skip SKIP, $stop stopped, $err not run, findings=$fnd new=$nw"
+	[ "$ran" -gt 0 ] || fail_line "checkers-summary: FAIL: 0 of $total steps ran"
 }
 
 headroom() {
@@ -488,5 +519,9 @@ all)
 	;;
 *) echo "usage: tools/static/report.sh [coverage|mutants|mutants-sweep|advisories|headroom|hotspots|defects|checkers|relations|offers|cmdr-check|all]" ;;
 esac
+if [ -n "$FAILED" ]; then
+	echo "report: FAIL (a checker ran nothing; findings alone never fail)"
+	exit 1
+fi
 echo "report: done (report-only; never fails)"
 exit 0
