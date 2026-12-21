@@ -112,10 +112,10 @@ fn card(ev: TriggerEvent) -> Card {
 fn a_row_about_its_own_card_works_from_the_graveyard() {
     let st = Subtypes::default();
     let zone = |ev| layout::compile(&card(ev), &st).expect("the card compiles").triggers[0].zone;
-    assert_eq!(zone(discarded(you(), me(), true)), cycling::GRAVEYARD);
-    assert_eq!(zone(discarded(you(), me(), false)), cycling::GRAVEYARD);
+    assert_eq!(zone(discarded(you(), me(), true)), cycling::DISCARDED);
+    assert_eq!(zone(discarded(you(), me(), false)), cycling::DISCARDED);
     let once = TriggerEvent::OnceEachTurn(Box::new(discarded(you(), me(), true)));
-    assert_eq!(zone(once), cycling::GRAVEYARD);
+    assert_eq!(zone(once), cycling::DISCARDED);
     assert_eq!(zone(discarded(you(), Filter::Any, true)), 0);
     assert_eq!(zone(discarded(PlayerSet::All, Filter::Not(Box::new(me())), false)), 0);
     // The wrong compile leaves the row on the battlefield.

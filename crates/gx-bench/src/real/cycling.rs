@@ -35,9 +35,9 @@ impl HandAbilities {
         // A granted graveyard row is in no card's own mask: the walk still runs.
         let any = yard || by_card.iter().any(|&m| m != 0);
         let yard_triggers = rows.iter().any(|r| {
-            r.triggers
-                .iter()
-                .any(|t| t.zone == gx_compile::cycling::GRAVEYARD)
+            r.triggers.iter().any(|t| {
+                t.zone == gx_compile::cycling::GRAVEYARD || t.zone == gx_compile::cycling::DISCARDED
+            })
         });
         let command_triggers = rows.iter().any(|r| {
             r.triggers.iter().any(|t| {

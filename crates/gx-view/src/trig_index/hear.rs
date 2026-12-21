@@ -1,6 +1,7 @@
 //! `gx-view::trig_index::hear`: the no-listener answer read without a
 //! refresh (03 "No listener"; audit W6-6).
 
+use super::rebuild::DISCARDED;
 use super::{ID, OWED, SLOT_INPUTS, has_defs, read};
 use crate::derive::{self, Buffer, Program, Source};
 use gx_state::event::facet;
@@ -59,7 +60,7 @@ pub(super) fn yard_source(
     prog.has_graveyard_triggers()
         && (0..gx_prog::spell::MAX_TRIGGERS)
             .map_while(|k| prog.trigger(s.card, s.face, k).map(|_| k))
-            .any(|k| prog.trigger_zone(s.card, s.face, k) == 2)
+            .any(|k| matches!(prog.trigger_zone(s.card, s.face, k), 2 | DISCARDED))
 }
 
 /// Whether command-zone slot `s` may list a trigger that works there (CR
@@ -73,22 +74,23 @@ pub(super) fn command_source(
     prog.has_command_triggers()
         && (0..gx_prog::spell::MAX_TRIGGERS)
             .map_while(|k| prog.trigger(s.card, s.face, k).map(|_| k))
-            .any(|k| prog.trigger_zone(s.card, s.face, k) >= 4)
+            .any(|k| matches!(prog.trigger_zone(s.card, s.face, k), 4 | 5))
 }
 
 /// Whether exile slot `s` may list a trigger that works there (CR 113.6b,
-/// 702.62): a face-up card newly exiled is a new source.
+/// 702.62), or one on its own discard that a replacement effect sent here (CR
+/// 702.29c, 701.9c): a face-up card newly exiled is a new source.
 #[cold]
 #[inline(never)]
 pub(super) fn exile_source(
     prog: &dyn Program,
     s: &gx_state::store::d01_store_identity_zones::Slot,
 ) -> bool {
-    prog.has_suspend()
+    (prog.has_suspend() || prog.has_graveyard_triggers())
         && s.status & gx_state::zone::status::FACE_DOWN == 0
         && (0..gx_prog::spell::MAX_TRIGGERS)
             .map_while(|k| prog.trigger(s.card, s.face, k).map(|_| k))
-            .any(|k| prog.trigger_zone(s.card, s.face, k) == 6)
+            .any(|k| matches!(prog.trigger_zone(s.card, s.face, k), 6 | DISCARDED))
 }
 
 /// Whether stack slot `s` may list a row of its own (CR 113.6c, 603.10e): a

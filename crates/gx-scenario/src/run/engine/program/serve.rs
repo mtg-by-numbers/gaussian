@@ -18,6 +18,17 @@ pub(super) fn from_yard(t: &TriggerRow) -> bool {
         || (t.on == gx_prog::spell::On::Discard && t.this & this::CYCLE != 0))
 }
 
+/// `Program::trigger_zone` of the row: 7 for "when you cycle this card", which
+/// works where the discard put the card (CR 702.29c, 701.9c), 2 for another
+/// row its owner's graveyard works ([`from_yard`]), else 0.
+pub(super) fn zone_of(t: &TriggerRow) -> u8 {
+    match (from_yard(t), t.on == gx_prog::spell::On::Discard) {
+        (true, true) => 7,
+        (true, false) => 2,
+        (false, _) => 0,
+    }
+}
+
 impl ScenarioProgram {
     /// Triggered ability `i` of `row`: its own, for the printed list.
     pub(super) fn trigger_row(&self, row: usize, i: usize) -> Option<Trigger<'_>> {
