@@ -136,19 +136,19 @@ cycle, and the last rows of `events.log`.
 
 ## Cadence and budgets
 
-The gate holds the bench. Its `bench` group runs `bench-regress` (`tools/bench/regress.py`) on main's two-hourly
-full gate, not in the pull request set; a pull request that touches a path the bench reads carries the label
-`benched=true` after its author has run `tools/gate.sh --group bench` on the head.
+The bench runs on main three times a day, at 00:00, 08:00 and 16:00 UTC, when the operator's daemon dispatches
+the `pins` workflow; no pull request is measured or waits for it. A hand run of the full gate measures the gated
+rows too (`gh workflow run gate --ref main -f bench=true`).
 
 `bench-regress` measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a
 row is more than its tolerance over the committed baseline (mode `{mode}`, tolerance {tolerance}% on
 every row; the gated rows are the baseline's `gate.rows` and `tools/bench/gate-rows.json`: {rows}).
 It is one-sided: a row that got cheaper passes with no baseline edit.
 
-The `pins` workflow re-measures the
-whole suite once main has changed a path the bench builds and the baseline is at least four hours old, and
-rewrites the baseline, the pages and history.json in its own pull request (a row over tolerance keeps its
-old pin and waits for the owner). `python3 tools/bench/refresh.py` re-makes everything at one commit by
+Each `pins` run re-measures the
+whole suite and rewrites the baseline, the pages and history.json in its own pull request (a gated row over
+tolerance keeps its old pin and turns the run red; the daemon then searches the merges since the pin for the
+one that raised it and files an issue naming it). `python3 tools/bench/refresh.py` re-makes everything at one commit by
 hand ([14](../hld/14-speed-alloc.md#regression-gate)).
 '''
 

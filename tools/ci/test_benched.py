@@ -90,7 +90,7 @@ class Decision(unittest.TestCase):
             rc, out = run(["crates/gx-state/src/x.rs"], "--head-ref", "x", *labels)
             self.assertEqual(rc, 0, out)
             self.assertIn("benched: crates/gx-state/src/x.rs", out)
-            self.assertIn("not measured yet: let opsd merge this", out)
+            self.assertIn("no label needed: main's bench runs three times a day", out)
             self.assertNotIn("FAIL", out)  # a `gate: FAIL` reader, opsd's or a person's, must not see one
 
     def test_the_report_asks_the_author_for_nothing(self):
@@ -102,7 +102,7 @@ class Decision(unittest.TestCase):
     def test_the_event_without_the_label_is_reported_and_passes(self):
         rc, out = run(["crates/gx-prog/src/x.rs"], "--head-ref", "x", env={"GX_PR_LABELS": '["lane:cr"]'})
         self.assertEqual(rc, 0, out)
-        self.assertIn("not measured yet", out)
+        self.assertIn("no label needed", out)
 
     def test_a_diff_it_cannot_read_still_fails(self):
         # a broken checkout, not a finding

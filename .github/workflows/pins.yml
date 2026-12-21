@@ -5,10 +5,9 @@
 # The App key never reaches a self-hosted runner that pull requests share:
 #   census  self-hosted, no secrets: raises the census floors (GX_CENSUS_PIN=1) and uploads the
 #           change as a patch artifact. It also decides whether the bench is due (tools/bench/due.py):
-#           a manual run always; any other run when the baseline's commit is at least four hours
-#           older than HEAD (git commit times) and the census changed, a path the bench builds
-#           changed since the baseline's commit, or that diff cannot be read; never while the bot's
-#           pull request that rewrites the baseline is open (that re-measure is pending).
+#           a manual run always, never a push run. opsd dispatches this workflow three times a day
+#           (00:00, 08:00 and 16:00 UTC; gaussian-ops D-BENCH-3X-1221), so the baseline is re-measured
+#           and re-pinned once a run, not after each merge.
 #   stream  self-hosted, no secrets: re-measures the event-stream pins (GX_STREAM_PIN=1, stream_hash.pins)
 #           and uploads `stream.patch`; the open job writes the cause line from the patch (tools/ci/stream_cause.py).
 #   bench   self-hosted, no secrets, a matrix of shards: each runs `tools/bench/run.py --only <rows>`
@@ -18,19 +17,23 @@
 #           count moved, rewrites the baseline (`regress.py --refresh --within-tolerance --from`: rows
 #           within tolerance re-pin; a row over tolerance keeps its old pin, is listed in the pull request body
 #           and turns this job red until the owner acts; owner 12-08, A5), the bench pages and the article figures, and uploads that diff as a second
-#           patch artifact. Owner 12-01: the bot may write the baseline.
+#           patch artifact. Owner 12-01: the bot may write the baseline. The held rows also go up as the
+#           `bench-held` artifact (held.json, tools/bench/regress.py --held-json): opsd reads it and searches
+#           the merges since the pin for the one that raised them, then files an issue naming it.
+#           Shard 1 also checks that no engine point name survives in the release binary it measured
+#           (tools/static/mutant_points.py; the 2-hourly gate on main no longer runs the bench group).
 #   coverage  self-hosted, no secrets: restores the ever-covered cache (`coverage-ever-<sha>`),
 #           measures corpus line coverage (`tools/coverage/coverage.py measure`, `report`, `ever`,
 #           `ratchet`, `row`, `page`), saves the ever cache, uploads the `coverage-<sha>` artifact
 #           (14-day retention; never raw profiles), and uploads `coverage.patch` (checked with
 #           `pins.py --only-ours`). `GX_COVERAGE_RATCHET` stays report-only when unset.
-#   evidence  self-hosted, no secrets, scheduled or manual runs only: runs gx-ledger and writes the day's
+#   evidence  self-hosted, no secrets, manual runs only (opsd's three a day): runs gx-ledger and writes the day's
 #           evidence row and page (`tools/analytics/evidence.py append`, #2906), uploaded as `evidence.patch`.
-#   parity  self-hosted, no secrets, scheduled or manual runs only: the standing lockstep run
+#   parity  self-hosted, no secrets, manual runs only (opsd's three a day): the standing lockstep run
 #           (tools/xengine/parity/standing.sh, #3436) rewrites docs/hld/spec/parity-latest.json, uploaded
 #           as `parity.patch`. A runner without the decks or the sister driver measures nothing. A
 #           `PARITY DROP` or `PARITY STALE` line still ships the number, then fails the job, so the
-#           scheduled run is red the way the backstop reports red.
+#           run opsd dispatched is red the way the backstop reports red.
 #   m1-floors  self-hosted, no secrets: the M1 and M1+ deck counts (`m1_progress`) raise the floors file
 #           `crates/gx-bench/tests/m1/m1.floors` (tools/ci/m1_floors.py repin), uploaded as `m1-floors.patch`.
 #   open    GitHub-hosted, in the `pins` environment (main only), with the App key
@@ -48,10 +51,11 @@
 #           pins merge (D-PINS-HOURLY): the first run after the hour does.
 #   The analytics page is measured when Pages publishes (pages.yml `measure`), never committed here:
 #   a committed snapshot chased main through the queue and left the site hours stale (12-01).
-# It runs after each push to main that touches code, every two hours as a backstop, and on
-# demand; one run of each kind at a time (push, and schedule or manual), a newer run waiting rather
-# than cancelling, so a steady stream of merges never starves the bench. Whether the bench runs
-# depends on the baseline's age, not the hour, so a delayed or dropped schedule run costs nothing.
+# It runs after each push to main that touches code (census, stream, coverage and the M1 floors; never
+# the bench) and on demand: opsd's dispatch three times a day is the bench run. GitHub's schedule is not
+# used for it: the old `41 */2` cron fired about four times a day out of twelve, up to 70 minutes late
+# (#3019), while opsd's backstop dispatch has kept a 2-hour beat. One run of each kind at a time (push,
+# and manual), a newer run waiting rather than cancelling, so a steady stream of merges never starves the bench.
 # The bench jobs run on the report pool (GX_REPORT_RUNS_ON), not the merge queue's runners.
 name: pins
 
@@ -72,15 +76,14 @@ on:
       - "tools/coverage/**"
       - "scenarios/**"
       - "alloc/**"
-  schedule:
-    - cron: "41 */2 * * *"
+  # No schedule: opsd dispatches the bench run at 00:00, 08:00 and 16:00 UTC (gaussian-ops D-BENCH-3X-1221).
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # A push run waits in its own group; a scheduled or manual run (the bench re-measure) waits in
+  # A push run waits in its own group; a manual run (opsd's bench re-measure) waits in
   # another. One group let each push's pending run replace a pending manual run, so on a busy main
   # the bench never ran (12-01: three dispatches in a row were cancelled while the queue failed
   # bench-regress against a stale baseline).
@@ -203,6 +206,11 @@ jobs:
           mkdir -p .spike
           # --no-cache-sim: instruction counts only (the gate's mode; Ir is the same), about a third of the time.
           timeout --signal=TERM --kill-after=20 540 python3 tools/bench/run.py --no-cache-sim --only "$rows" --out .spike/shard.json
+      # No engine point name survives in the release binary just measured (it was the gate's bench group's step;
+      # the 2-hourly gate leaves the bench out now). Once a run is enough: shard 1 only.
+      - name: mutant points in the release binary
+        if: strategy.job-index == 0
+        run: python3 tools/static/mutant_points.py --release-binary target/release/gx-bench
       - name: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -260,7 +268,8 @@ jobs:
           # listed in held.md (the pull request body) and the `held` step below fails the job, so the
           # regression stays red until the owner acts. Exit 4 = written, with rows held.
           rc=0
-          python3 tools/bench/regress.py --refresh --within-tolerance --held-out held.md --from .spike/merged.json | tee .spike/refresh.out || rc=$?
+          python3 tools/bench/regress.py --refresh --within-tolerance --held-out held.md --held-json held.json \
+            --from .spike/merged.json | tee .spike/refresh.out || rc=$?
           # The rows kept from older runs go into the pull request body beside the held rows.
           [ ! -s missing.md ] || { [ ! -s held.md ] || echo; cat missing.md; } >> held.md
           if [ "$rc" = 4 ]; then echo "held=1" >> "$GITHUB_OUTPUT"; elif [ "$rc" != 0 ]; then exit "$rc"; fi
@@ -281,6 +290,15 @@ jobs:
             held.md
           if-no-files-found: ignore
           retention-days: 1
+      # opsd's culprit search reads this (gaussian-ops D-BENCH-3X-1221): kept a week, the search can take hours.
+      - name: upload the held rows for opsd
+        if: steps.d.outputs.held == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-held
+          path: held.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: held rows need the owner
         if: steps.d.outputs.held == '1'
         run: |

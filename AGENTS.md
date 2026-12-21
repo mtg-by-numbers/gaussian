@@ -27,7 +27,8 @@ on fork PRs): `tools/gate.sh --group static|lint|test|bench [--shard I/K] [--bas
 - `lint`: clippy, `cargo fmt --check`, no-std, doctests, ratchet, bazel-test-data, fixtures.
 - `test`: `bazelisk test` over the shard's crates (`--pr`: only the crates the
   diff touches and their dependents).
-- `bench`: `bench-regress` over the shard's gated rows (not in the pull request set).
+- `bench`: `bench-regress` over the shard's gated rows (not in the pull request set; on main only on a hand run
+  with `-f bench=true`: the pins workflow measures every row three times a day).
 
 Add, check or remove a CI worker box with `ops/runner/worker.sh` ([`ops/runner/README.md`](ops/runner/README.md)).
 The gate also runs the static checks in `tools/static/`; each step prints its tier:
@@ -74,14 +75,15 @@ There is no merge queue (off by owner decision, D29; do not propose it). A chang
    the tests of the crates the diff touches and of every crate that depends on them (a diff of the gate's
    own machinery runs every test).
    `tools/ci/verdict.py` joins the jobs into the one status: `success` only when every group ran and
-   passed; a skipped group is never green. It does not run the bench: a diff on a benched path is
-   measured and labelled by opsd (see Protected paths).
+   passed; a skipped group is never green. It does not run the bench, and nothing measures a pull request:
+   main is measured three times a day (see Protected paths).
 2. **The sweeper** (operator tooling, outside this repository) merges every non-draft pull request
    that is green on its own `pr` check, every 60 seconds, and updates a branch only when it is
    `CONFLICTING`. A `pr` check that is red because of main gets `gh pr update-branch`, never a re-run.
    Open pull requests are capped at 15.
 3. **The backstop on main**: every 2 hours (and by hand, `gh workflow run gate --ref main`) `gate.yml`
-   runs all four groups, every crate's tests and every gated bench row, with no commit status; a red
+   runs all four groups and every crate's tests, with no commit status (its `bench` group says SKIP unless
+   a hand run passes `-f bench=true`); a red
    run (`gh run list --workflow gate --event schedule --branch main --limit 1`) is the orchestrator's
    first priority. A push to main runs no gate and posts no status; it starts only `pins.yml` (when the
    diff touches the bench's inputs), `pages.yml` (the docs site) and `image.yml` (when
@@ -155,13 +157,15 @@ A pull request that changes one of them needs the label `owner-ok`: `tools/ci/ow
 `owner-ok` step over the pull requests themselves (its own on a pull request, every entry of a merge group),
 naming each protected file it refuses, and the pins bot's `bot/pins` may change the derived pins only.
 
-A pull request that touches a path the gated bench rows read (the crates `gx-bench` builds, the generator's
-inputs and the layout and spec TOMLs; `python3 tools/ci/benched.py --list`) is measured by opsd, which adds the
-label `benched=true` and merges only a head it measured itself (`bot/pins` is exempt; the 2-hourly run on main
-runs the bench itself). The `pr` check skips the bench, and its `benched` step only reports: a green `pr` does
-not say that the head was measured. So never merge such a pull request by hand: that skips the only guard. An
-author never adds the label and never runs the bench. Line 1 of the body is
-`Bench: opsd to measure head <full sha>`. A new head is measured again.
+No pull request is measured and none waits for the bench (owner 12-21, gaussian-ops D-BENCH-3X-1221): a green
+`pr` check merges. The `benched` step still says when a pull request touches a path the gated bench rows read
+(`python3 tools/ci/benched.py --list`); it only reports, and the label `benched=true` is not needed. Main is
+measured three times a day (00:00, 08:00 and 16:00 UTC): opsd dispatches `pins.yml`, which measures every row,
+gated ones included (the engine rows, the whole-game and Commander table rows, the search-tree and Commander
+search-sim rows), and re-pins once a run. A gated row over its tolerance keeps its old pin and turns the run red;
+opsd then searches the merges since the pin for the one that raised it, and files an issue naming that pull
+request (area/bench, kind/perf). Never edit the baseline to hide one. An author never runs the bench for a
+pull request.
 
 ## Signing
 

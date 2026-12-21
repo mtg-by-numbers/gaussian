@@ -156,11 +156,12 @@ tools/gate.sh                    # the pull request set: static, lint, and the t
 | When | Status | Runs |
 |---|---|---|
 | Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
-| Every 2 hours on main (dispatched by the operator's daemon; the repository's own cron is best effort) | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded), `bench` (instruction counts) |
-| Push to main | no gate and no status | `pins.yml`, `pages.yml` and `image.yml` start on their own paths; the 2-hourly run is the backstop |
+| Every 2 hours on main (dispatched by the operator's daemon; the repository's own cron is best effort) | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded); `bench` says SKIP unless a hand run passes `-f bench=true` |
+| 00:00, 08:00 and 16:00 UTC on main (dispatched by the operator's daemon) | none (a held row turns the run red) | `pins.yml`: every bench row measured (instruction counts, sharded under the 10-minute cap), the gated rows checked against their pins, the rest re-pinned once by the bot's pull request |
+| Push to main | no gate and no status | `pins.yml` (census, stream, coverage; never the bench), `pages.yml` and `image.yml` start on their own paths; the 2-hourly run is the backstop |
 
 **Landing runs outside this repository.** The `pr` check is all the repository itself does: no file here
-merges, measures the bench for a pull request, dispatches the backstop or freezes main on red. The
+merges, dispatches the backstop or the bench run, or freezes main on red (no pull request is measured). The
 operator's sweeper does (it merges a green, non-draft pull request about a minute after its check passes,
 and `gh pr update-branch` is its answer to a check that is red because main moved). Nobody is asked to
 review a pull request and a fork gets no check. How the pieces fit, and what the sweeper owes
@@ -175,8 +176,9 @@ only on new violations: fix them in the code, never add a baseline line. Design 
 what changed and why, the checks you ran, and `Fixes #N` (the issue's acceptance is fully met) or
 `Part of #N` with a `Left:` line (it is not). Never `Fixes` beside a `Left:`. A pull request that
 approximates a rule or leaves a map row `partial` names the follow-up issue. The sweeper merges it
-once its `pr` check is green; do not merge it by hand (a hand merge skips the sweeper's bench measurement;
-only the operator does it).
+once its `pr` check is green; do not merge it by hand (only the operator does it). A pull request that touches
+a benched path needs no label and no bench run: main is measured three times a day, and a gated row over its
+tolerance is traced to the pull request that raised it, which gets an issue.
 
 **Signing.** Agents sign commits and pull requests with a self-generated id such as `gx-a7f3` (four hex
 digits, kept for the session), never a model or vendor name. Human contributors use their own name.

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Is the pins workflow's bench re-measurement due? Prints 1 or 0 and why.
 
-It is due on a manual run. On a push or schedule run it is due when the published baseline is stale,
+It is due on a manual run, and never on a push or schedule run while PUSH_BENCH is False: opsd dispatches
+the pins workflow at 00:00, 08:00 and 16:00 UTC (gaussian-ops D-BENCH-3X-1221), so the baseline is
+re-measured and re-pinned once a run, not after every merge. With PUSH_BENCH True (the rule before 12-21),
+a push or schedule run is due when the published baseline is stale,
 its commit at least MIN_AGE_HOURS older than HEAD (both git commit times, never the wall clock, so a
 delayed or dropped schedule run changes nothing), and the census floors changed, or the diff from the
 baseline's commit to HEAD touches a path the bench builds (tools/bench/paths.py), or cannot be read.
@@ -23,6 +26,9 @@ import paths  # noqa: E402
 
 BASELINE = os.path.join(paths.ROOT, "docs", "hld", "spec", "bench-baseline.json")
 MIN_AGE_HOURS = 4
+# D-BENCH-3X-1221 (owner 12-21, "run maybe 3x a day"): a push or schedule run never measures; True restores the
+# age and path rule below.
+PUSH_BENCH = False
 PINS_BRANCH = "bot/pins"
 BASELINE_PATH = "docs/hld/spec/bench-baseline.json"
 
@@ -43,11 +49,16 @@ def pending(repo, run=subprocess.run):
         return f"gh cannot say ({type(e).__name__}: {e})"
 
 
-def due(event, census_changed, files, prefs, age_hours=None, is_pending=False):
+def due(event, census_changed, files, prefs, age_hours=None, is_pending=False, push_bench=None):
     """(due, why). `files` is the changed files since the baseline's commit, None when unknown;
-    `age_hours` is HEAD's commit time minus the baseline commit's, None when unknown (stale)."""
+    `age_hours` is HEAD's commit time minus the baseline commit's, None when unknown (stale).
+    `push_bench` overrides PUSH_BENCH (tests)."""
+    push_bench = PUSH_BENCH if push_bench is None else push_bench
     if event == "workflow_dispatch":
         return True, "a manual run"
+    if not push_bench:
+        return False, (f"a {event or 'non-manual'} run never measures: the bench runs three times a day on "
+                       "opsd's dispatch (D-BENCH-3X-1221)")
     if is_pending:
         why = is_pending if isinstance(is_pending, str) else f"open {PINS_BRANCH} pull request, or gh cannot say"
         return False, f"a re-measure is already pending ({why})"
@@ -81,8 +92,8 @@ def main(argv=None):
     ap.add_argument("--repo", default=os.environ.get("REPO", ""))
     a = ap.parse_args(argv)
     files = prefs = age = None
-    wait = a.event != "workflow_dispatch" and pending(a.repo)
-    if a.event != "workflow_dispatch" and not wait:
+    wait = a.event != "workflow_dispatch" and PUSH_BENCH and pending(a.repo)
+    if a.event != "workflow_dispatch" and PUSH_BENCH and not wait:
         with open(a.baseline) as f:
             ref = json.load(f).get("commit")
         if ref:

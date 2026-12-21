@@ -5,7 +5,8 @@
 #   tools/gate.sh                       # the pull request set: static, lint, then test --pr against origin/main
 #   tools/gate.sh --group static|lint|test|bench [--shard I/K] [--base SHA] [--pr]
 #
-# The 2-hourly run on main runs all four groups (test and bench in shards) and one verdict job joins them
+# The 2-hourly run on main runs all four groups (test in shards; bench skips, GX_BENCH=off, unless the run
+# was dispatched with bench=true) and one verdict job joins them
 # (tools/ci/verdict.py). `--pr` runs `test` over the crates the diff since --base touches (a diff
 # of the gate's own machinery runs the whole list); `bench` is not part of the pull request set.
 # Every group first runs toolchain-pin and toolchain (cheap, cached): the pinned Python, Node and
@@ -590,8 +591,8 @@ static_ci() {
 	# pull requests themselves: on a pull request its own, in a merge group every entry of the group.
 	step owner-ok policy python3 tools/ci/owner_ok.py --base "$BASE"
 	step owner-ok-tests python3 -m unittest tools/ci/test_owner_ok.py
-	# Says when a pull request touches what the gated bench rows read and opsd has not measured it yet. It
-	# only reports: opsd holds that merge (#3457). Pull request set only: main's full gate runs the bench.
+	# Says when a pull request touches what the gated bench rows read. It only reports (#3457): no pull request
+	# is measured; main's bench runs three times a day (gaussian-ops D-BENCH-3X-1221). Pull request set only.
 	[ "$PR" != 1 ] || TIER=report step benched policy python3 tools/ci/benched.py --base "$BASE"
 	step benched-tests python3 -m unittest tools/ci/test_benched.py
 	# The queue's scope, intersection, shard and verdict logic (tools/ci), and the group script's deadline.
@@ -732,6 +733,12 @@ group_test() {
 }
 
 group_bench() {
+	# GX_BENCH=off: the 2-hourly full run on main leaves the bench out; it runs three times a day in the pins
+	# workflow, dispatched by opsd (gaussian-ops D-BENCH-3X-1221), and on a hand run with `-f bench=true`.
+	if [ "${GX_BENCH:-on}" = off ]; then
+		SKIP_REASON="bench off in this run (GX_BENCH=off): the pins workflow measures it three times a day"
+		return 0
+	fi
 	CUR_STEP=bench-rows
 	BENCH_ROWS=$(python3 tools/ci/shard.py bench "${SHARD:-1/1}") || fail bench-rows
 	if [ -z "$BENCH_ROWS" ]; then

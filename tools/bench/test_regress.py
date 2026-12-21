@@ -376,15 +376,18 @@ class Refresh(unittest.TestCase):
 class RefreshGuard(unittest.TestCase):
     """`--refresh --from`: a regression is never written as the baseline."""
 
-    def run_refresh(self, t, legal=200.0, force=False, gate_rows=None, within=False, reference=None):
+    def run_refresh(self, t, legal=200.0, force=False, gate_rows=None, within=False, reference=None,
+                    old_extra=(), fresh_extra=()):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         d = tmp.name
         bp, fp = os.path.join(d, "baseline.json"), os.path.join(d, "fresh.json")
-        json.dump(base(), open(bp, "w"))
+        old = base()
+        old["results"] += list(old_extra)
+        json.dump(old, open(bp, "w"))
         fresh = {"schema": 1, "commit": "def", "backend": "callgrind",
                  "results": [{"bench": "transition", "seats": 4, "instructions": t},
-                             {"bench": "legal", "seats": 4, "instructions": legal}]}
+                             {"bench": "legal", "seats": 4, "instructions": legal}] + list(fresh_extra)}
         json.dump(fresh, open(fp, "w"))
         argv = ["--refresh", "--baseline", bp, "--from", fp, "--gate-rows", os.path.join(d, "none.json"),
                 "--reference", os.path.join(d, "no-reference.json")]
@@ -393,8 +396,9 @@ class RefreshGuard(unittest.TestCase):
         if force:
             argv.append("--force")
         self.held = os.path.join(d, "held.md")
+        self.held_json = os.path.join(d, "held.json")
         if within:
-            argv += ["--within-tolerance", "--held-out", self.held]
+            argv += ["--within-tolerance", "--held-out", self.held, "--held-json", self.held_json]
         out = io.StringIO()
         env = {"GITHUB_STEP_SUMMARY": os.path.join(d, "summary.md")}
         with unittest.mock.patch.dict(os.environ, env), \
@@ -556,3 +560,81 @@ class RefreshDrift(unittest.TestCase):
     def test_drifted_row_refuses_a_plain_refresh(self):
         rc, *_ = self.run_refresh(1015.0, reference=reference(**{"transition@4": 980.0}))
         self.assertEqual(rc, 3)
+
+
+class WholeGame(unittest.TestCase):
+    """A whole-game row whose game changed says so, with its cost per decision (D-BENCH-3X-1221 follow-up)."""
+
+    def doc(self, instr, work=None, plays=None):
+        row = {"bench": "real_cmdr_whole", "seats": 4, "instructions": instr}
+        if work is not None:
+            row["work_per_unit"] = work
+        if plays is not None:
+            row["plays"] = plays
+        return row
+
+    def test_same_game_says_nothing(self):
+        self.assertIsNone(r.game_change(self.doc(100.0, 800, {"1": [800, "aa"]}), self.doc(130.0, 800, {"1": [800, "aa"]})))
+        self.assertIsNone(r.game_change(self.doc(100.0), self.doc(130.0)))
+
+    def test_a_longer_game_is_told_from_slower_code(self):
+        # +30% a game, but 30% more decisions: the same cost per decision
+        g = r.game_change(self.doc(100.0, 800), self.doc(130.0, 1040))
+        self.assertEqual((g["work_base"], g["work_now"], g["per_decision_pct"]), (800, 1040, 0.0))
+        # +30% a game over the same decisions: slower code
+        self.assertIsNone(r.game_change(self.doc(100.0, 800), self.doc(130.0, 800)))
+
+    def test_other_play_hashes_count_as_another_game(self):
+        g = r.game_change(self.doc(100.0, 800, {"1": [800, "aa"]}), self.doc(110.0, 800, {"1": [800, "bb"]}))
+        self.assertTrue(g["plays_changed"])
+        self.assertEqual(g["per_decision_pct"], 10.0)
+
+    def test_the_verdict_keeps_failing_and_names_the_change(self):
+        old = base(rows=("real_cmdr_whole@4",))
+        old["results"].append(self.doc(100.0, 800))
+        v = r.compare(old, {"real_cmdr_whole@4": self.doc(130.0, 1040)})[0]
+        self.assertEqual(v["verdict"], "REGRESSED")
+        self.assertTrue(v["fails"])
+        self.assertIn("the game changed", v["message"])
+        self.assertIn("per decision +0.00%", v["message"])
+
+    def test_a_changed_game_within_tolerance_is_a_note_not_a_failure(self):
+        old = base(rows=("real_cmdr_whole@4",))
+        old["results"].append(self.doc(100.0, 800))
+        v = r.compare(old, {"real_cmdr_whole@4": self.doc(101.0, 790)})[0]
+        self.assertFalse(v["fails"])
+        self.assertTrue(v["message"].startswith("row real_cmdr_whole@4: the game changed"))
+
+    def test_the_whole_game_and_commander_rows_are_gated(self):
+        rows = r.load_gate_rows(r.GATE_ROWS)
+        for k in ("real_cmdr_whole@4", "cmdr_mix@4", "cmdr_tokens@4", "search_tree_cmdr_s400@4",
+                  "search_redeal_cmdr@4", "search_sim_cmdr_d48_fork@4"):
+            self.assertIn(k, rows)
+
+
+class HeldForOpsd(unittest.TestCase):
+    """`--held-json`: the rows held, for opsd's culprit search; ungated rows over tolerance are listed, not held."""
+    run_refresh = RefreshGuard.run_refresh
+
+    def test_held_rows_are_written_as_json(self):
+        rc, *_ = self.run_refresh(1100.0, within=True)
+        self.assertEqual(rc, 4)
+        doc = json.load(open(self.held_json))
+        self.assertEqual((doc["baseline_commit"], doc["measured_commit"]), ("abc", "def"))
+        self.assertEqual([(x["row"], x["base"], x["now"], x["verdict"]) for x in doc["rows"]],
+                         [("transition@4", 1000.0, 1100.0, "REGRESSED")])
+
+    def test_nothing_held_writes_no_json(self):
+        rc, *_ = self.run_refresh(1010.0, within=True)
+        self.assertEqual(rc, 0)
+        self.assertFalse(os.path.exists(self.held_json))
+
+    def test_an_ungated_row_over_tolerance_re_pins_and_is_listed(self):
+        row = lambda n: {"bench": "real_cmdr_whole", "seats": 4, "instructions": n}  # noqa: E731
+        rc, _, _, out = self.run_refresh(1010.0, within=True, old_extra=[row(100.0)], fresh_extra=[row(130.0)])
+        self.assertEqual(rc, 0)
+        counts = {x["bench"]: x["instructions"] for x in self.doc["results"]}
+        self.assertEqual(counts["real_cmdr_whole"], 130.0)
+        self.assertIn("Report-only rows over tolerance", open(self.held).read())
+        self.assertIn("real_cmdr_whole@4", out)
+        self.assertFalse(os.path.exists(self.held_json))

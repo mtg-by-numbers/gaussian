@@ -9,6 +9,22 @@
   "legal@8",
   "search_mark@8",
   "derive_dirty1@8",
-  "real_cmdr_game@4"
+  "real_cmdr_game@4",
+  "real_cmdr_whole@4",
+  "cmdr_mix@4",
+  "cmdr_tokens@4",
+  "search_tree_cmdr_s64@4",
+  "search_tree_cmdr_s100@4",
+  "search_tree_cmdr_s100_held8@4",
+  "search_tree_cmdr_s400@4",
+  "search_redeal_cmdr@4",
+  "search_tree_cmdr_s100_skip@4",
+  "search_tree_cmdr_s100_opp0@4",
+  "search_sim_cmdr_d8_mark@4",
+  "search_sim_cmdr_d8_fork@4",
+  "search_sim_cmdr_d32_mark@4",
+  "search_sim_cmdr_d32_fork@4",
+  "search_sim_cmdr_d48_mark@4",
+  "search_sim_cmdr_d48_fork@4"
  ]
 }
