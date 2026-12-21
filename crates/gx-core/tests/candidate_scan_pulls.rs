@@ -16,7 +16,7 @@ use gx_core::target;
 use gx_prog::filter::Filter;
 use gx_prog::spell::Target;
 use gx_state::event::{
-    DerivedRegions, EmitDerived, EmitStore, Event, EventKind as K, Regions, emit,
+    DerivedRegions, EmitDerived, EmitStore, Event, EventKind as K, Regions, RegionsRef, emit,
 };
 use gx_state::journal::{Full, FullLog, FullLogError, FullMark};
 use gx_state::scratch::n4::Scratch;
@@ -95,6 +95,10 @@ impl EmitStore for CountingStore {
     fn regions(&mut self) -> Regions<'_, Self::Marks> {
         self.looks += 1;
         self.inner.regions()
+    }
+
+    fn regions_ref(&self) -> RegionsRef<'_> {
+        self.inner.regions_ref()
     }
 }
 

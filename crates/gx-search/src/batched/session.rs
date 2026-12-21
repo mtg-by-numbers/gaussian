@@ -7,11 +7,8 @@ use std::collections::VecDeque;
 use gx_core::control::{Decision, Outcome};
 use gx_core::legal;
 use gx_encode::facts::CardFacts;
-use gx_encode::rows::{ROWS_2, ROWS_4, Rows2, Rows4};
-use gx_encode::view::{Board, Pending as ViewPending, SeatView};
-use gx_encode::{Out as EncOut, Schema, SeatEncoder};
-use gx_infer::fixed::softmax_q16;
-use gx_infer::model::{Heads, LOGIT_SHIFT, Model, Obs, Out as ModelOut, Scratch as InferScratch};
+use gx_encode::rows::{ROWS_2, ROWS_4};
+use gx_infer::model::{Heads, Model, Scratch as InferScratch};
 use gx_state::play::{fork as n4, scratch::Scratch};
 use gx_view::ce::part::Program;
 
@@ -20,6 +17,7 @@ use crate::determinise::{Dv, ObservationMemory, Redeal, St, world_seed};
 use crate::seat::root::SeatRoot;
 use crate::sim::{CODES, Root, leaf, walk, world::MAX_HELD};
 
+use super::scratch::{EncodeCfg, LeafDecodeCfg, ModelBatchScratch};
 use super::tree::{GumbelRootOpts, ONE_Q16, RootEdgeStat, SEATS, VlTree};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +102,7 @@ pub struct BatchedSearch {
     work: Work,
     pending: VecDeque<Pending>,
     counts: (u32, u32, u64),
+    model_scratch: Option<ModelBatchScratch>,
 }
 
 impl BatchedSearch {
@@ -143,6 +142,7 @@ impl BatchedSearch {
             work,
             pending: VecDeque::new(),
             counts: (0, 0, 1),
+            model_scratch: None,
         };
         if s.codes.len() > 1 && cfg.sims > 0 && sr.dealable() {
             s.deal_worlds(sr, prog, pins);
@@ -173,26 +173,53 @@ impl BatchedSearch {
         let cap = if root_only { 1 } else { max_leaves }.min(self.cfg.vl_batch.max(1));
         let lim = cap.saturating_sub(self.pending.len());
         let mut out = Vec::with_capacity(lim);
-        while out.len() < lim && self.counts.0 + (self.pending.len() as u32) < self.cfg.sims {
-            match self.step_one_sim(prog, root_only, &mut encode) {
-                Some(item) => out.push(item),
-                None => self.counts.0 = self.counts.0.saturating_add(1),
-            }
-        }
+        self.step_leaves_with(prog, max_leaves, |id, g, d, dec, leg| {
+            out.push((id, encode(g, d, dec, leg)));
+        });
         if out.is_empty() && self.pending.is_empty() {
             BatchNeed::Finished(self.finish())
         } else {
             BatchNeed::EvalLeaves(out)
         }
     }
+    fn step_leaves_with<F: FnMut(u64, &St, &Dv, &Decision, &[u32])>(
+        &mut self,
+        prog: &dyn Program,
+        max_leaves: usize,
+        mut on_leaf: F,
+    ) -> usize {
+        if self.worlds.is_empty() {
+            return 0;
+        }
+        let root_only = !self.tree.nodes[0].expanded;
+        let cap = if root_only { 1 } else { max_leaves }.min(self.cfg.vl_batch.max(1));
+        let lim = cap.saturating_sub(self.pending.len());
+        let mut emitted = 0usize;
+        while emitted < lim && self.counts.0 + (self.pending.len() as u32) < self.cfg.sims {
+            if self.step_one_sim(prog, root_only, &mut on_leaf) {
+                emitted += 1;
+            } else {
+                self.counts.0 = self.counts.0.saturating_add(1);
+            }
+        }
+        emitted
+    }
     /// Validates `leaf_id`, reverts virtual loss, expands/merges, and backs up.
     pub fn apply_leaf_eval(&mut self, res: LeafResult) -> Result<(), BatchedError> {
-        let Some(pos) = self.pending.iter().position(|p| p.0 == res.leaf_id) else {
-            return Err(BatchedError::UnknownLeafId(res.leaf_id));
+        self.apply_leaf_eval_slices(res.leaf_id, &res.priors_q16, &res.values)
+    }
+    fn apply_leaf_eval_slices(
+        &mut self,
+        leaf_id: u64,
+        priors_q16: &[u16],
+        values: &[i64],
+    ) -> Result<(), BatchedError> {
+        let Some(pos) = self.pending.iter().position(|p| p.0 == leaf_id) else {
+            return Err(BatchedError::UnknownLeafId(leaf_id));
         };
         let Pending(_, root, seat, path, leg) = self.pending.remove(pos).expect("pos valid");
         self.tree
-            .expand_and_backup(&path, seat, &leg, &res.priors_q16, &res.values);
+            .expand_and_backup(&path, seat, &leg, priors_q16, values);
         self.counts.0 = self.counts.0.saturating_add(u32::from(!root));
         Ok(())
     }
@@ -239,27 +266,31 @@ impl BatchedSearch {
             val_len: usize::from(info.heads[val_head].len),
             pol_off: pol_head.map(|p| info.offset(p)),
         };
+        let enc_cfg = EncodeCfg {
+            schema,
+            keyed,
+            facts,
+        };
         let out_cells = info.out_cells();
         let mut infer_sc = InferScratch::new(info);
+        let mut scratch = self.model_scratch.take().unwrap_or_default();
+        scratch.prepare(batch, schema, out_cells);
 
-        while let BatchNeed::EvalLeaves(ls) = self.step_to_leaves(prog, batch, |g, d, dec, leg| {
-            encode_model_leaf(g, d, dec, leg, schema, keyed, facts)
-        }) {
-            let obs: Vec<Obs<'_>> = ls.iter().map(|(_, e)| e.as_obs()).collect();
-            let mut bufs = vec![vec![0i32; out_cells]; ls.len()];
-            let mut outs: Vec<ModelOut<'_>> = bufs
-                .iter_mut()
-                .map(|c| ModelOut {
-                    cells: c.as_mut_slice(),
-                })
-                .collect();
-            let ok = model
-                .eval_batch(&obs, want_all, &mut infer_sc, &mut outs)
-                .is_ok();
-            for ((id, enc), buf) in ls.into_iter().zip(bufs) {
-                let _ = self.apply_leaf_eval(decode_model_leaf(id, &enc, &buf, ok, dec_cfg));
+        loop {
+            scratch.reset_batch();
+            let emitted = self.step_leaves_with(prog, batch, |id, g, d, dec, leg| {
+                scratch.encode_leaf(id, g, d, dec, leg, enc_cfg);
+            });
+            if emitted == 0 {
+                break;
+            }
+            let ok = scratch.eval_batch(model, want_all, &mut infer_sc);
+            for idx in 0..scratch.len() {
+                let id = scratch.decode_slot(idx, ok, dec_cfg);
+                let _ = self.apply_leaf_eval_slices(id, scratch.priors(), scratch.values());
             }
         }
+        self.model_scratch = Some(scratch);
         self.finish()
     }
 
@@ -284,23 +315,23 @@ impl BatchedSearch {
             }
         }
     }
-    fn queue<L, F: FnMut(&St, &Dv, &Decision, &[u32]) -> L>(
+    fn queue<F: FnMut(u64, &St, &Dv, &Decision, &[u32])>(
         &mut self,
         p: &dyn Program,
         (dec, root): (&Decision, bool),
         (path, leg): (Path, Vec<u32>),
         enc: &mut F,
-    ) -> (u64, L) {
+    ) {
         let (g, d, x, _) = &mut self.work;
         let _ = gx_view::chars::pull(&**g, &mut **d, &p, &mut **x);
-        let (id, item) = (self.counts.2, enc(g, d, dec, &leg));
+        let id = self.counts.2;
+        enc(id, g, d, dec, &leg);
         self.counts.2 = id.saturating_add(1);
         if !root {
             self.tree.apply_virtual_loss(&path);
         }
         let pd = Pending(id, root, dec.answerer, path, leg);
         self.pending.push_back(pd);
-        (id, item)
     }
     fn node_for(&self, depth: u16, path: &[(u32, usize)], seat: u8, leg: &[u32]) -> Option<u32> {
         if depth == 0 {
@@ -312,12 +343,12 @@ impl BatchedSearch {
         let all = leg.iter().all(|&c| nd.edges.iter().any(|e| e.code == c));
         (nd.expanded && nd.seat == seat && all).then_some(cid)
     }
-    fn step_one_sim<L, F: FnMut(&St, &Dv, &Decision, &[u32]) -> L>(
+    fn step_one_sim<F: FnMut(u64, &St, &Dv, &Decision, &[u32])>(
         &mut self,
         prog: &dyn Program,
         root_only: bool,
         enc: &mut F,
-    ) -> Option<(u64, L)> {
+    ) -> bool {
         let w = if root_only {
             0
         } else {
@@ -326,10 +357,16 @@ impl BatchedSearch {
         self.counts.1 = self.counts.1.wrapping_add(u32::from(!root_only));
         let (wg, wd) = &self.worlds[w];
         n4::fork(wg, wd, &mut self.work.0, &mut self.work.1);
-        legal::clear_tag(&mut self.work.2.legal_tag);
+        legal::keep(
+            (&mut self.work.2.legal[..], &mut self.work.2.legal_tag),
+            &*self.work.0,
+            &self.dec,
+            &self.codes,
+        );
         if root_only {
             let (dec, leg) = (self.dec, self.codes.clone());
-            return Some(self.queue(prog, (&dec, true), (Vec::new(), leg), enc));
+            self.queue(prog, (&dec, true), (Vec::new(), leg), enc);
+            return true;
         }
         let (mut path, mut steps, mut depth) = (Vec::new(), 0u32, 0u16);
         let (mut dec, mut n) = (self.dec, self.codes.len());
@@ -337,7 +374,8 @@ impl BatchedSearch {
         loop {
             let Some(cid) = self.node_for(depth, &path, dec.answerer, &self.work.3[..n]) else {
                 let leg = self.work.3[..n].to_vec();
-                return Some(self.queue(prog, (&dec, false), (path, leg), enc));
+                self.queue(prog, (&dec, false), (path, leg), enc);
+                return true;
             };
             let leg = &self.work.3[..n];
             self.tree.note_avail(cid, leg);
@@ -368,7 +406,7 @@ impl BatchedSearch {
             }
             let v = leaf::value(&self.work.0, &mut self.work.1, prog, &mut self.work.2);
             self.tree.backup_terminal(&path, &v);
-            return None;
+            return false;
         }
     }
     fn advance(
@@ -386,6 +424,10 @@ impl BatchedSearch {
             *steps = steps.saturating_add(1);
             if *steps >= self.cfg.max_sim_steps || usize::from(dec.answerer) >= SEATS {
                 return None;
+            }
+            if dec.count == 1 {
+                (tag, ans) = (dec.tag, 0);
+                continue;
             }
             match walk::list_codes(g, d, x, p, &dec, c) {
                 0 => return None,
@@ -413,125 +455,6 @@ impl BatchedSearch {
             sims_done,
             root_stats,
         }
-    }
-}
-
-struct EncLeaf {
-    cells: Vec<i32>,
-    rows: Vec<u16>,
-    options: Vec<i32>,
-    n_opts: u16,
-    n_leg: usize,
-    seat: u8,
-    n_seats: usize,
-}
-
-impl EncLeaf {
-    fn as_obs(&self) -> Obs<'_> {
-        Obs {
-            cells: &self.cells,
-            rows: &self.rows,
-            options: &self.options,
-            n: self.n_opts,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-struct LeafDecodeCfg {
-    val_off: usize,
-    val_len: usize,
-    pol_off: Option<usize>,
-}
-
-fn encode_model_leaf(
-    g: &St,
-    d: &Dv,
-    dec: &Decision,
-    leg: &[u32],
-    schema: &Schema,
-    keyed: bool,
-    facts: Option<&CardFacts>,
-) -> EncLeaf {
-    let mut g_clone = Box::new(St::EMPTY);
-    let mut d_clone = Box::new(Dv::ZERO);
-    n4::fork(g, d, &mut g_clone, &mut d_clone);
-    let chars = Some(gx_view::derive::Buffer::view(&*d_clone));
-    let board = Board::new(&mut *g_clone, chars);
-    let n_seats = board.seats().min(SEATS);
-    let mut view = SeatView::new(board, dec.answerer);
-    if let Some(f) = facts {
-        view = view.with_facts(f);
-    }
-    let mut cells = vec![0i32; schema.cells()];
-    let mut rows = vec![0u16; schema.blocks.len()];
-    let mut options = vec![0i32; schema.option_cells(leg.len())];
-    let mut eo = EncOut {
-        cells: &mut cells,
-        rows: &mut rows,
-    };
-    let mut pend = ViewPending::of(dec, leg);
-    if let Some(f) = facts {
-        pend = pend.with_facts(f);
-    }
-    let n_opts = if keyed {
-        let _ = Rows4.encode(&view, &mut eo);
-        Rows4
-            .encode_options(&view, &pend, &mut options)
-            .unwrap_or(0)
-    } else {
-        let _ = Rows2.encode(&view, &mut eo);
-        Rows2
-            .encode_options(&view, &pend, &mut options)
-            .unwrap_or(0)
-    };
-    EncLeaf {
-        cells,
-        rows,
-        options,
-        n_opts: n_opts as u16,
-        n_leg: leg.len(),
-        seat: dec.answerer,
-        n_seats,
-    }
-}
-
-fn decode_model_leaf(
-    leaf_id: u64,
-    enc: &EncLeaf,
-    buf: &[i32],
-    ok: bool,
-    cfg: LeafDecodeCfg,
-) -> LeafResult {
-    let mut values = vec![0i64; SEATS];
-    let mut priors_q16 = vec![0u16; enc.n_leg];
-    if ok && enc.n_seats > 0 {
-        for rel in 0..enc.n_seats.min(cfg.val_len) {
-            let abs = (usize::from(enc.seat) + rel) % enc.n_seats;
-            if abs < SEATS {
-                values[abs] = i64::from(buf[cfg.val_off + rel]);
-            }
-        }
-        if let Some(po) = cfg.pol_off
-            && enc.n_leg > 0
-            && usize::from(enc.n_opts) == enc.n_leg
-        {
-            let mut shares = vec![0i32; enc.n_leg];
-            if softmax_q16(&buf[po..po + enc.n_leg], LOGIT_SHIFT, &mut shares).is_ok() {
-                for (dst, &sh) in priors_q16.iter_mut().zip(&shares) {
-                    *dst = sh.clamp(1, i32::from(u16::MAX)) as u16;
-                }
-            }
-        }
-    }
-    if priors_q16.iter().all(|&p| p == 0) && !priors_q16.is_empty() {
-        let u = (ONE_Q16 / priors_q16.len() as i64).clamp(1, i64::from(u16::MAX)) as u16;
-        priors_q16.fill(u);
-    }
-    LeafResult {
-        leaf_id,
-        priors_q16,
-        values,
     }
 }
 

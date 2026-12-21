@@ -61,12 +61,12 @@ pub struct Board<'a> {
 }
 
 impl<'a> Board<'a> {
-    /// The board of store `g`. `chars` is the `derived` view after a
-    /// successful `gx_view::chars::pull`, or `None` when the caller has no
-    /// current `chars` (no derived numbers are then read: power, toughness
-    /// and types are 0).
-    pub fn new<G: EmitStore + ?Sized>(g: &'a mut G, chars: Option<View<'a>>) -> Self {
-        let r = g.regions();
+    /// The board of store `g`, borrowed read-only. `chars` is the `derived`
+    /// view after a successful `gx_view::chars::pull`, or `None` when the
+    /// caller has no current `chars` (no derived numbers are then read: power,
+    /// toughness and types are 0).
+    pub fn from_ref<G: EmitStore + ?Sized>(g: &'a G, chars: Option<View<'a>>) -> Self {
+        let r = g.regions_ref();
         Board {
             n: r.n,
             slots: r.slots,
@@ -87,7 +87,7 @@ impl<'a> Board<'a> {
             pending_free: r.pending_free,
             chars,
             combatants: r.combatants,
-            rows: combat::rows(&*r.combat),
+            rows: combat::rows(r.combat),
             pairs: usize::from(u16::from_le_bytes([
                 r.combat.get(combat_at::N_PAIRS).copied().unwrap_or(0),
                 r.combat.get(combat_at::N_PAIRS + 1).copied().unwrap_or(0),
@@ -100,6 +100,11 @@ impl<'a> Board<'a> {
             links: r.links,
             links_free: r.links_free,
         }
+    }
+
+    /// The board of store `g`. Delegates to [`Board::from_ref`].
+    pub fn new<G: EmitStore + ?Sized>(g: &'a mut G, chars: Option<View<'a>>) -> Self {
+        Self::from_ref(&*g, chars)
     }
 
     /// Seat count N of the layout.
