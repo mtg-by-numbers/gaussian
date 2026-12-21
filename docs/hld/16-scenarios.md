@@ -1401,6 +1401,47 @@ grid yet: a discard a replacement effect sends outside the graveyard (#6668). Me
 commit this was written against: `discard-watch: 500 of 500 supported passed, 0 unsupported, 0
 misfits, 0 findings`, the same bytes twice.
 
+##### `devotion-cost`: a spell that costs less for its caster's devotion
+
+The template of the cost reduction by devotion (#6647), played with real cards
+(`template::devotion_cost`). The subject is a printed card whose cost is generic mana and
+symbols of one colour, with "this spell costs {X} less to cast, where X is your devotion to" that
+colour, and nothing else that changes what it costs. The boards are built from real creatures with
+no abilities, picked from the release by their printed costs: one symbol of the colour, a symbol of
+another colour only, and hybrid symbols with the colour where the release has such a creature.
+Each case gives the caster exactly the mana of the reduced cost, or one unit less, and expects the
+spell `castable`, or `not-castable`, from the printed costs alone: devotion is the number of mana
+symbols of the colour among the mana costs of the permanents the caster controls (CR 700.5), a
+hybrid symbol with the colour counts once, and the reduction is counted as the total cost
+is determined and takes generic mana only (601.2f, 118.7a, 118.7c). The boards:
+
+- `empty`, `one`, `hybrid`, `off`: nothing; one symbol of the colour; the hybrid creature; a symbol
+  of another colour (devotion 0);
+- `over`: one more symbol of the colour than the cost has generic mana, so only the coloured
+  symbols are left to pay;
+- `theirs1` to `theirs3`: each other seat in turn controls one symbol of the colour (devotion 0);
+- `mixed`: the caster one symbol of the colour and one of another, the next seat one of the colour.
+
+Every subject is played at every seat, on every board, with both pools; the slot order of the
+battlefield alternates from one case to the next. A spell with a target creature is not played at
+the empty board, where it has no target whatever it costs. Its wrong engines:
+
+- `DevotionReductionIgnored` (`eng_devotion_cost`, `gx-core::control::cast::affinity`): nothing is
+  taken off. It fails only `exact` cases where the caster has devotion.
+- `DevotionReadsAnyController` (`eng_devotion_cost`, `gx-view::chars::devotion`): every player's
+  permanents count. It fails only `short` cases of `theirs` and `mixed`, and every `theirs` seat.
+- `DevotionReductionAnyColour` (`cr_compile_devotion`, `gx-compile::casting`): the record counts
+  every colour. It fails only `short` cases of `off`, `hybrid` and `mixed`.
+
+Two tracked scenarios kill them too, each wrong engine at a fact of its own:
+`scenarios/700/a-real-devotion-cost-reduction-takes-one-generic-for-each-symbol-its-caster-controls.scn`
+(the first two) and
+`scenarios/700/a-real-devotion-cost-reduction-counts-a-hybrid-symbol-once-and-no-other-colour.scn`
+(the first and the third).
+Measured at the commit this was written against: `devotion-cost: 208 of 208 supported passed, 0
+unsupported, 0 misfits, 0 findings`, the same bytes twice.
+
+
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
@@ -1437,7 +1478,9 @@ left). With `haste-grant` (#6485): 182 killed by a template's case, and seven, t
 `TakenHasteUnread`, by no tracked scenario; continuous effects with haste is no longer uncovered (651
 left). With `discard-watch` (#6647): 191 killed by a template's case, and the same
 seven by no tracked scenario; it deepens one family (discard triggers of real cards) and crosses no new
-pair (651 left).
+pair (651 left). With `devotion-cost` (#6647): 194 killed by a template's case, and the same seven
+by no tracked scenario; it deepens one family (cost reductions of real cards) and crosses no new pair
+(651 left).
 
 ### Failure modes
 

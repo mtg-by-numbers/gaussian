@@ -6,6 +6,7 @@
 
 pub mod assign;
 pub mod block;
+pub mod devotion_cost;
 pub mod discard_watch;
 pub mod draw_sac;
 mod each;
@@ -307,6 +308,15 @@ pub const SPECS: &[Spec] = &[
         name: "mana-sac",
         expand: mana_sac::expand_mana_sac,
         wrong: &[Mutation::ManaSacrificeDeathUnheard],
+    },
+    Spec {
+        name: "devotion-cost",
+        expand: devotion_cost::expand_devotion_cost,
+        wrong: &[
+            Mutation::DevotionReductionIgnored,
+            Mutation::DevotionReadsAnyController,
+            Mutation::DevotionReductionAnyColour,
+        ],
     },
     Spec {
         name: "haste-grant",

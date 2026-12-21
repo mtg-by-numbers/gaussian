@@ -44,8 +44,9 @@ pub(super) fn reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 ) -> Result<Pips, StepError> {
     let prog = cx.env.derive.prog;
     if !prog.has_casting()
-        || !chars::casting_active(prog, card, face)
-            .any(|c| c.counted() || (c.reduces() && (c.seat_counter() || c.tally() || c.party())))
+        || !chars::casting_active(prog, card, face).any(|c| {
+            c.counted() || (c.reduces() && (c.seat_counter() || c.tally() || c.by_value()))
+        })
     {
         return Ok([0; 8]);
     }
@@ -63,7 +64,7 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
     let mut records = [Casting::NONE; MAX_PER_FACE];
     let mut n = 0usize;
     for &c in chars::casting_active(prog, card, face)
-        .filter(|c| c.counted() || (c.reduces() && (c.seat_counter() || c.tally() || c.party())))
+        .filter(|c| c.counted() || (c.reduces() && (c.seat_counter() || c.tally() || c.by_value())))
     {
         if let Some(slot) = records.get_mut(n) {
             *slot = c;
@@ -82,30 +83,46 @@ fn count_reduction<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSourc
             *total = tally_max(cx.g, seat, rec.subtype);
         }
     }
-    if slice.iter().any(|r| r.party()) {
-        // CR 700.8, 601.2f: read once, as the total cost is determined.
-        cx.pull(ViewId::Chars)?;
-        let size = i32::from(gx_view::chars::party::size(
-            prog,
-            &cx.g.facts(),
-            &cx.d.view(),
-            seat,
-        ));
-        for (rec, total) in slice.iter().zip(totals.iter_mut()) {
-            if rec.party() {
-                *total = if gx_state::mutant::on("party-reduction-ignored") {
-                    0
-                } else {
-                    size
-                };
-            }
-        }
+    if slice.iter().any(|r| r.by_value()) {
+        value_totals(cx, seat, slice, &mut totals)?;
     }
     if slice.iter().any(|r| r.counted()) {
         count(cx, seat, slot, slice, &mut totals)?;
         affinity_points(slice, &mut totals);
     }
     Ok(pips_of(slice, totals.get(..n).unwrap_or(&[])))
+}
+
+/// The totals of the records that count a value of the caster (`flag::VALUE`,
+/// CR 601.2f, 118.7a): the size of its party (CR 700.8) or its devotion to the
+/// record's colours (CR 700.5), read once, as the total cost is determined.
+/// Devotion is `gx-view`'s count, the one `GET #PIPS` sums on the op path.
+#[inline(never)]
+fn value_totals<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    records: &[Casting],
+    totals: &mut [i32],
+) -> Result<(), StepError> {
+    let prog = cx.env.derive.prog;
+    cx.pull(ViewId::Chars)?;
+    let (f, v) = (cx.g.facts(), cx.d.view());
+    for (rec, total) in records.iter().zip(totals.iter_mut()) {
+        if rec.party() {
+            let size = i32::from(gx_view::chars::party::size(prog, &f, &v, seat));
+            let ignored = gx_state::mutant::on("party-reduction-ignored");
+            *total = if ignored { 0 } else { size };
+        } else if rec.devotion() != 0 {
+            let n = gx_view::chars::devotion::of_seat(prog, &f, &v, seat, rec.devotion());
+            let ignored = gx_state::mutant::on("devotion-reduction-ignored");
+            *total = if ignored {
+                0
+            } else {
+                i32::try_from(n).unwrap_or(i32::MAX)
+            };
+        }
+    }
+    Ok(())
 }
 
 /// Engine points (CR 702.41a, 702.41b): wrong, affinity counts nothing, or
@@ -274,7 +291,7 @@ fn count<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         for (rec, total) in records.iter().zip(totals.iter_mut()) {
             // A graveyard, hand or seat-counter record does not walk the battlefield.
             if rec.seat_counter()
-                || rec.party()
+                || rec.by_value()
                 || (rec.reduces() && rec.tally())
                 || rec.from_yard()
                 || rec.from_hand()

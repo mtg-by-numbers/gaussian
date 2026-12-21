@@ -39,7 +39,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::DevotionBeforeCopy,
         &["700.5a"],
-        &["a-real-devotion-counts-the-cost-a-copy-took"],
+        &[
+            "a-real-devotion-counts-the-cost-a-copy-took",
+            "a-real-devotion-cost-reduction-counts-the-cost-a-copy-took",
+        ],
     ),
     (
         M::SacrificeNeedsACreature,
@@ -65,7 +68,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
-    (M::DevotionBeforeCopy, "gx-core::exec::each"),
+    (M::DevotionBeforeCopy, "gx-view::chars::devotion"),
     (M::SacrificeNeedsACreature, "gx-core::exec::zone_move"),
     (M::PermanentScanTakesOtherZones, "gx-core::trigger::cond"),
     (M::StateActionsBetweenInstructions, "gx-core::exec::mid_sba"),

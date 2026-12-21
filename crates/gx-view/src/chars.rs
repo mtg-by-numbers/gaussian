@@ -106,6 +106,7 @@ mod commit;
 mod copy;
 pub mod count;
 mod dep;
+pub mod devotion;
 pub mod party;
 pub(crate) use copy::{SETS_COLOUR, SETS_SIZE, defines};
 pub use copy::{

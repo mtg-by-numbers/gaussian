@@ -121,9 +121,11 @@ pub mod flag {
     pub const YARD_COST: u32 = 16777216;
     /// Cast only during [`super::Casting::at_least`]'s combat window (CR 506.8).
     pub const COMBAT_WINDOW: u32 = 33_554_432;
-    /// With [`REDUCE`] (CR 601.2f, 118.7a, 700.8): the reduction counts the
-    /// size of the caster's party instead of permanents.
-    pub const PARTY: u32 = 67_108_864;
+    /// With [`REDUCE`] (CR 601.2f, 118.7a): the reduction counts a value of
+    /// the caster instead of permanents. [`super::Casting::subtype`] names
+    /// it: 0, the size of the caster's party (CR 700.8); else the colours
+    /// (WUBRG bits 0 to 4) the caster's devotion is counted to (CR 700.5).
+    pub const VALUE: u32 = 67_108_864;
     /// With [`REDUCE`] and [`AT_LEAST`]: this record's condition is conjoined
     /// with the next casting reduction record's condition (CR 601.2f, 118.7);
     /// its own `pips` are zero and the final record of the chain applies its
@@ -392,10 +394,25 @@ impl Casting {
         self.flags & flag::TALLY != 0
     }
 
-    /// Whether a [`flag::REDUCE`] record counts the caster's party
-    /// ([`flag::PARTY`], CR 700.8).
+    /// Whether a [`flag::REDUCE`] record counts a value of its caster
+    /// ([`flag::VALUE`]): the party size or a devotion.
+    pub const fn by_value(&self) -> bool {
+        self.flags & flag::VALUE != 0
+    }
+
+    /// Whether a [`flag::VALUE`] record counts the caster's party (CR 700.8).
     pub const fn party(&self) -> bool {
-        self.flags & flag::PARTY != 0
+        self.by_value() && self.subtype == 0
+    }
+
+    /// The colours (WUBRG bits 0 to 4) a [`flag::VALUE`] record counts its
+    /// caster's devotion to (CR 700.5); 0 for any other record.
+    pub const fn devotion(&self) -> u8 {
+        if self.by_value() {
+            (self.subtype & 0x1F) as u8
+        } else {
+            0
+        }
     }
 
     /// Whether an [`flag::AT_LEAST`] condition reads a seat counter

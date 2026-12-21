@@ -290,7 +290,7 @@ fn pick_respects_the_caps_and_is_the_same_twice() {
 #[test]
 fn two_expansions_of_every_template_give_the_same_bytes() {
     let names: Vec<&str> = SPECS.iter().map(|s| s.name).collect();
-    for want in "block-matrix short-pool sacrifice-cost x-symbols lifelink-once crewed-size flashback-exile untap-lock borrowed-permanent that-player repl-order repl-order-card layer-order layer-order-card pick-bounds damage-assign token-zone token-sac draw-sac tokens-fly life-zone mana-sac haste-grant discard-watch".split(' ') {
+    for want in "block-matrix short-pool sacrifice-cost x-symbols lifelink-once crewed-size flashback-exile untap-lock borrowed-permanent that-player repl-order repl-order-card layer-order layer-order-card pick-bounds damage-assign token-zone token-sac draw-sac tokens-fly life-zone mana-sac haste-grant discard-watch devotion-cost".split(' ') {
         assert!(names.contains(&want), "missing template {want:?} in {names:?}");
     }
     let Some(corpus) = corpus() else { return };
@@ -308,9 +308,9 @@ fn each_template_passes_clean_and_fails_under_its_wrong_engine() {
     let pin = pin();
     let hybrid: Vec<&str> =
         corpus.faces.iter().filter(|f| pool::hybrid(f)).map(|f| f.oracle_id.as_str()).collect();
-    // The interaction templates have their own tests below, `discard-watch` in its own file.
+    // The interaction templates have their own tests below, `discard-watch` and `devotion-cost` in their own files.
     let own =
-        ["repl-order", "repl-order-card", "layer-order", "layer-order-card", "pick-bounds", "damage-assign", "discard-watch"];
+        ["repl-order", "repl-order-card", "layer-order", "layer-order-card", "pick-bounds", "damage-assign", "discard-watch", "devotion-cost"];
     for spec in SPECS.iter().filter(|s| !own.contains(&s.name)) {
         let cases = (spec.expand)(corpus).cases;
         let clean = gx_scenario::template::run_cases(&cases[..3], &pin, Mutation::None);

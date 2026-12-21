@@ -237,8 +237,9 @@ pub(super) fn index(v: &Value) -> Result<u8, Refusal> {
 }
 
 /// Devotion to the listed colours over the permanents the controller controls
-/// (CR 700.5); any other object set refuses.
-fn devotion(v: &Value) -> Result<Num, Refusal> {
+/// (CR 700.5); any other object set refuses. Also the amount of a spell's own
+/// cost reduction (`crate::lower::casting`).
+pub(crate) fn devotion(v: &Value) -> Result<Num, Refusal> {
     let a = args(v);
     let mut mask = 0u8;
     for c in a.get("colors").and_then(Value::arr).unwrap_or(&[]) {

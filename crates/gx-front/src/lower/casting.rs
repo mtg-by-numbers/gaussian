@@ -69,7 +69,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "casting/12";
+pub const VERSION: &str = "casting/13";
 
 /// The key of a one-entry object, and its value.
 fn only(v: &Value) -> Option<(&str, &Value)> {
@@ -350,6 +350,11 @@ fn reduce(rs: &Value) -> Result<Casting, Refusal> {
     {
         return Ok(Casting::ReduceByValue(v));
     }
+    if let [r] = entries
+        && let Some(v) = reduce_by_devotion(r)
+    {
+        return Ok(Casting::ReduceByValue(v?));
+    }
     let mut out = Vec::new();
     for r in entries {
         let n = amount(r.get("amount").unwrap_or(&Value::Null))?;
@@ -360,6 +365,19 @@ fn reduce(rs: &Value) -> Result<Casting, Refusal> {
         out.push((c, n));
     }
     Ok(Casting::ReduceSelf(out))
+}
+
+/// One uncoloured reduction counted by its caster's devotion to a set of
+/// colours (CR 601.2f, 118.7a, 700.5): "costs {X} less, where X is your
+/// devotion to black". `None` when the amount counts no mana symbols; the
+/// refusal of `lanes::m1_thisway::devotion` when the symbols are not those of
+/// the permanents the caster controls.
+fn reduce_by_devotion(r: &Value) -> Option<Result<gx_ir::value::Value, Refusal>> {
+    if !matches!(r.get("color"), None | Some(Value::Null)) {
+        return None;
+    }
+    let a = r.get("amount")?;
+    (kind(a) == Some("CountManaSymbols")).then(|| super::lanes::m1_thisway::devotion(a))
 }
 
 /// One uncoloured reduction counted by the size of a player's party (CR 601.2f,
