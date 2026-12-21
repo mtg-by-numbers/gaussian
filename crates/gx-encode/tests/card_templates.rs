@@ -155,3 +155,90 @@ fn lookups_and_seat_view_templates_of_are_zero_alloc_and_redacted() {
     assert_eq!(armed.disarm(), 0, "template lookups must not allocate");
     assert_eq!(res, (5, true, Some(2), Some(3), 5, 0));
 }
+
+#[test]
+fn strategic_mana_flag_matches_exact_classification() {
+    use gx_encode::templates::AbilityTemplate;
+
+    static OP_MANA: [ProgOp; 1] = [ProgOp { opcode: Opcode::AddMana as u8, modes: 0, a: 0, b: 0, c: 0 }];
+    static OP_COUNT: [ProgOp; 2] = [
+        ProgOp { opcode: Opcode::Count as u8, modes: 0, a: 0, b: 0, c: 0 },
+        ProgOp { opcode: Opcode::AddMana as u8, modes: 0, a: 0, b: 0, c: 0 },
+    ];
+    static OP_FOREACH: [ProgOp; 1] = [ProgOp { opcode: Opcode::ForEachObj as u8, modes: 0, a: 0, b: 0, c: 0 }];
+    static OP_COUNTERS: [ProgOp; 1] = [ProgOp { opcode: Opcode::CountCounters as u8, modes: 0, a: 0, b: 0, c: 0 }];
+    static LEG_LIFE: [Leg; 1] = [Leg { kind: leg::LIFE, n: 1, filter: ProgFilter::ANY }];
+    static LEG_SAC_SELF: [Leg; 1] = [Leg { kind: leg::SACRIFICE_SELF, n: 1, filter: ProgFilter::ANY }];
+    static LEG_SAC_OTHER: [Leg; 1] = [Leg { kind: leg::SACRIFICE_OTHER, n: 1, filter: ProgFilter::ANY }];
+    static LEG_TAP_UNTAPPED: [Leg; 1] = [Leg { kind: leg::TAP_UNTAPPED, n: 1, filter: ProgFilter::ANY }];
+    static LEG_ADD_CNT: [Leg; 1] = [Leg { kind: leg::ADD_COUNTERS_SELF, n: 1, filter: ProgFilter::ANY }];
+    static LEG_DISCARD: [Leg; 1] = [Leg { kind: leg::DISCARD, n: 1, filter: ProgFilter::ANY }];
+    static LEG_MOVE_EXILE: [Leg; 1] = [Leg { kind: leg::MOVE_EXILE, n: 1, filter: ProgFilter::ANY }];
+
+    struct ManaProg;
+    impl Program for ManaProg {
+        fn face(&self, _: u16, _: u8) -> Face {
+            Face { types: ty::CREATURE, ..Face::default() }
+        }
+        fn ability(&self, c: u16, _: u8, i: u8) -> Option<Ability<'_>> {
+            let eff = |ops: &'static [ProgOp]| Spell { ops, routine: 10 + c * 10 + u16::from(i), ..Spell::EMPTY };
+            Some(match (c, i) {
+                // Card 1: 0..4 non-strategic, 4..8 strategic (within MAX_ABILITIES = 8).
+                (1, 0) => Ability { tap: true, mana: true, effect: eff(&OP_MANA), ..Ability::default() },
+                (1, 1) => Ability { tap: true, mana: true, costs: &LEG_LIFE, effect: eff(&OP_MANA), ..Ability::default() },
+                (1, 2) => Ability { tap: true, mana: true, cost: [0, 0, 0, 0, 0, 0, 0, 1], effect: eff(&OP_MANA), ..Ability::default() },
+                (1, 3) => Ability { tap: false, mana: true, cost: [0, 0, 0, 0, 0, 0, 0, 1], effect: eff(&OP_MANA), ..Ability::default() },
+                (1, 4) => Ability { tap: true, mana: true, costs: &LEG_SAC_SELF, effect: eff(&OP_MANA), ..Ability::default() },
+                (1, 5) => Ability { tap: false, mana: true, cost: [0, 0, 0, 0, 0, 0, 0, 1], costs: &LEG_SAC_OTHER, effect: eff(&OP_MANA), ..Ability::default() },
+                (1, 6) => Ability { tap: true, mana: true, costs: &LEG_TAP_UNTAPPED, effect: eff(&OP_MANA), ..Ability::default() },
+                (1, 7) => Ability { tap: false, mana: true, costs: &LEG_ADD_CNT, effect: eff(&OP_MANA), ..Ability::default() },
+                // Card 2: remaining strategic cases + non-mana activated ability.
+                (2, 0) => Ability { tap: true, mana: true, costs: &LEG_DISCARD, effect: eff(&OP_MANA), ..Ability::default() },
+                (2, 1) => Ability { tap: false, mana: true, costs: &LEG_MOVE_EXILE, effect: eff(&OP_MANA), ..Ability::default() },
+                (2, 2) => Ability { tap: true, mana: true, effect: eff(&OP_COUNT), ..Ability::default() },
+                (2, 3) => Ability { tap: true, mana: true, effect: eff(&OP_FOREACH), ..Ability::default() },
+                (2, 4) => Ability { tap: true, mana: true, effect: eff(&OP_COUNTERS), ..Ability::default() },
+                (2, 5) => Ability { tap: false, mana: true, effect: eff(&OP_MANA), ..Ability::default() },
+                (2, 6) => Ability { tap: false, mana: false, costs: &LEG_SAC_SELF, effect: eff(&OP_COUNT), ..Ability::default() },
+                _ => return None,
+            })
+        }
+        fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
+            (r == 900).then_some(Ability {
+                tap: true,
+                mana: true,
+                costs: &LEG_SAC_SELF,
+                effect: Spell { ops: &OP_MANA, routine: 900, ..Spell::EMPTY },
+                ..Ability::default()
+            })
+        }
+    }
+
+    let facts = CardFacts::build(&ManaProg, 2);
+    let templates = CardTemplates::build(&ManaProg, 2, &facts);
+    let expected: [(u16, u8, bool); 15] = [
+        (1, 0, false), (1, 1, false), (1, 2, false), (1, 3, false),
+        (1, 4, true), (1, 5, true), (1, 6, true), (1, 7, true),
+        (2, 0, true), (2, 1, true), (2, 2, true), (2, 3, true),
+        (2, 4, true), (2, 5, true), (2, 6, false),
+    ];
+    let armed = gx_alloc::check::arm();
+    for (card, idx, want) in expected {
+        let got = templates.is_strategic_mana(card, 0, idx);
+        assert_eq!(got, want, "card {card} ability {idx}");
+        let t_pos = templates.find_activated(card, 0, idx).expect("found");
+        let tpl = &templates.get(card, 0)[t_pos];
+        assert_eq!(tpl.is_strategic_mana(), want, "flag on card {card} ability {idx}");
+        assert_eq!(
+            tpl.flags & AbilityTemplate::STRATEGIC_MANA != 0,
+            want,
+            "bit on card {card} ability {idx}"
+        );
+    }
+    assert!(!templates.is_strategic_mana(0, 0, 0));
+    assert!(!templates.is_strategic_mana(99, 0, 0));
+    assert_eq!(armed.disarm(), 0, "strategic mana lookup is zero-alloc");
+
+    let granted = CardTemplates::build_granted_routine(&ManaProg, 900).expect("granted");
+    assert!(granted.is_strategic_mana());
+}

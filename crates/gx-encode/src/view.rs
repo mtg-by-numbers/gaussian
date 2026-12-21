@@ -74,6 +74,15 @@ pub const MAX_SEATS: usize = 8;
 /// the viewer's hand.
 pub const LISTED: usize = 4 + MAX_SEATS + 1;
 
+/// Maximum slots across all store layouts (`n8::S`, D17) for the lazy O(1)
+/// `slot -> pos` reverse lookup table.
+pub(super) const MAX_SLOTS: usize = gx_state::store::n8::S;
+
+/// Number of `last_pos` misses before materializing the O(1) `slot -> pos`
+/// table, keeping short views (`Rows2`/`Rows3` with few lookups) free of
+/// table-build cost.
+const BUILD_POS_AFTER: u8 = 4;
+
 /// The `Sba` frame's open check byte (`crates/gx-core/src/control/sba.rs`
 /// `CHOICE`): [`obj::LEGEND`] or [`obj::COMMANDER_RETURN`].
 const SBA_CHOICE: usize = offset_of!(SbaFrame, choice);
@@ -415,6 +424,11 @@ pub struct SeatView<'a> {
     /// Last `(slot, pos)` resolved by [`Self::position`], skipping repeated zone scans
     /// for adjacent actions naming the same slot (`u16::MAX`: empty).
     last_pos: core::cell::Cell<(u16, u16)>,
+    /// Number of `last_pos` misses before building [`Self::slot_pos`].
+    pos_misses: core::cell::Cell<u8>,
+    /// Lazy O(1) `slot -> pos` reverse lookup table (`u16::MAX`: unlisted),
+    /// materialized once after [`BUILD_POS_AFTER`] misses.
+    slot_pos: core::cell::OnceCell<[u16; MAX_SLOTS]>,
     /// The pick set of an open APNAP round, read on first use: the bytes of
     /// the top `Choose` frame's slot bitset, as a range of the frame bytes.
     picks: core::cell::OnceCell<Option<(usize, usize)>>,
@@ -455,6 +469,7 @@ fn abs_of(seat: u8, r: u8, k: usize) -> u8 {
 impl<'a> SeatView<'a> {
     /// Seat `seat`'s view of `b`. Reads no zone header: the zone offset
     /// table is built on the first read of a position or the count.
+    #[inline]
     pub fn new(b: Board<'a>, seat: u8) -> Self {
         let n = b.n;
         let k = b.seats();
@@ -498,6 +513,8 @@ impl<'a> SeatView<'a> {
             zone_idx,
             offs: core::cell::OnceCell::new(),
             last_pos: core::cell::Cell::new((u16::MAX, 0)),
+            pos_misses: core::cell::Cell::new(0),
+            slot_pos: core::cell::OnceCell::new(),
             picks: core::cell::OnceCell::new(),
             facts: None,
             prog: None,
@@ -506,6 +523,7 @@ impl<'a> SeatView<'a> {
 
     /// Attaches printed card facts ([`CardFacts`]) to this view for encoders
     /// that read them even when no decision is pending (e.g. leaf evaluation).
+    #[inline]
     pub fn with_facts(mut self, facts: &'a CardFacts) -> Self {
         self.facts = Some(facts);
         self
@@ -514,6 +532,7 @@ impl<'a> SeatView<'a> {
     /// Attaches the program the store runs, so [`SeatView::posing_context`]
     /// can say what a library pick in a resolution does (scry, surveil,
     /// search; [`PosingContext::role`]). A read of card data, not of the store.
+    #[inline]
     pub fn with_program(mut self, prog: &'a dyn Program) -> Self {
         self.prog = Some(prog);
         self
@@ -587,21 +606,30 @@ impl<'a> SeatView<'a> {
     }
 
     /// The position of slot `slot` in the list, if listed: its zone's
-    /// offset plus its index in that zone.
+    /// offset plus its index in that zone. Uses a lazy O(1) `slot -> pos`
+    /// table after [`BUILD_POS_AFTER`] cache misses.
     #[inline]
     fn position(&self, slot: u16) -> Option<u16> {
+        if let Some(tbl) = self.slot_pos.get() {
+            return match tbl.get(usize::from(slot)) {
+                Some(&p) => (p != u16::MAX).then_some(p),
+                None => self.position_linear(slot),
+            };
+        }
         let (prev, pos) = self.last_pos.get();
         if prev == slot && slot != u16::MAX {
             return Some(pos);
         }
-        let z = self.b.slots.get(usize::from(slot))?.zone;
-        let i = match self.zone_idx.get(usize::from(z)).copied() {
-            Some(u8::MAX) => return None,
-            Some(i) => usize::from(i),
-            None => self.zones().position(|l| l.zone == z)?,
-        };
-        let k = self.b.zone(z).iter().position(|&s| s == slot)?;
-        let res = self.offs().get(i)?.saturating_add(k as u16);
+        let misses = self.pos_misses.get();
+        if misses >= BUILD_POS_AFTER {
+            let tbl = self.build_slot_pos();
+            return match tbl.get(usize::from(slot)) {
+                Some(&p) => (p != u16::MAX).then_some(p),
+                None => self.position_linear(slot),
+            };
+        }
+        self.pos_misses.set(misses + 1);
+        let res = self.position_linear(slot)?;
         self.last_pos.set((slot, res));
         Some(res)
     }
@@ -662,6 +690,31 @@ impl<'a> SeatView<'a> {
         }
     }
 
+    /// Walks listed slots up to `limit`, emitting the listed host position of
+    /// every attached object without reading `chars` or redaction flags.
+    pub(crate) fn for_each_attached(&self, limit: usize, mut f: impl FnMut(u16)) {
+        let slots = self.b.slots;
+        let mut i = 0usize;
+        for &l in self.zones() {
+            for &slot in self.b.zone(l.zone) {
+                if i >= limit {
+                    return;
+                }
+                if let Some(s) = slots.get(usize::from(slot))
+                    && s.attached != 0
+                    && let Some(h) = gx_state::store::resolve(
+                        slots,
+                        gx_state::store::ObjRef::from_u32(s.attached),
+                    )
+                    .and_then(|h| self.position(h))
+                {
+                    f(h);
+                }
+                i += 1;
+            }
+        }
+    }
+
     fn named_slot(&self, slot: u16) -> Named {
         match self.position(slot) {
             Some(i) => Named::Object(i),
@@ -696,5 +749,65 @@ impl<'a> SeatView<'a> {
             name_count: p.name_count,
             operand: self.operand(p),
         })
+    }
+}
+
+#[cfg(test)]
+mod pos_tests {
+    use super::*;
+    use gx_state::event::{Event, emit};
+    use gx_state::journal::NoJournal;
+    use gx_state::store::n4::{Derived, N, Store};
+    use gx_state::zone::{Cause, Pos, pack_dest};
+
+    #[test]
+    fn slot_pos_builds_lazily_and_matches_linear_scan() {
+        let mut g = Box::new(Store::EMPTY);
+        let mut d = Box::new(Derived::ZERO);
+        let mut slot = 0u32;
+        for z in [
+            zone::battlefield(N),
+            zone::stack(N),
+            zone::exile(N),
+            zone::command(N),
+            zone::graveyard(0),
+            zone::graveyard(1),
+            zone::hand(0),
+            zone::hand(1),
+            zone::library(0),
+            zone::library(1),
+        ] {
+            for k in 0..4u32 {
+                let owner = slot % N as u32;
+                let ev = Event::zone_move(0, slot, pack_dest(z, Pos::Bottom), Cause::Create)
+                    .with_b((100 + slot + k) | (owner << 24));
+                emit::<NoJournal, (), Store>(&mut g, &mut d, &mut (), &ev, &[]).unwrap();
+                slot += 1;
+            }
+        }
+        let n_slots = g.slots.len() as u16;
+        for seat in 0..N as u8 {
+            let v = SeatView::new(Board::new(&mut *g, None), seat);
+            assert!(v.slot_pos.get().is_none(), "not built on new");
+            // First BUILD_POS_AFTER distinct misses stay on linear scan.
+            for s in 0..u16::from(BUILD_POS_AFTER) {
+                assert_eq!(v.position(s), v.position_linear(s));
+            }
+            assert!(
+                v.slot_pos.get().is_none(),
+                "still lazy through BUILD_POS_AFTER misses"
+            );
+            // Next distinct miss materializes O(1) slot_pos table.
+            let trigger = u16::from(BUILD_POS_AFTER);
+            assert_eq!(v.position(trigger), v.position_linear(trigger));
+            assert!(v.slot_pos.get().is_some(), "built after threshold");
+            // Every slot in store + out-of-range sentinels must match linear scan exactly.
+            for s in 0..n_slots {
+                assert_eq!(v.position(s), v.position_linear(s), "seat {seat} slot {s}");
+            }
+            for s in [MAX_SLOTS as u16, u16::MAX] {
+                assert_eq!(v.position(s), v.position_linear(s));
+            }
+        }
     }
 }

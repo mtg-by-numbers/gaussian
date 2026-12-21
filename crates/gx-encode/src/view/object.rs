@@ -5,8 +5,26 @@ use gx_state::store::d04_control_stack::FrameChoose;
 use gx_state::store::{ObjRef, resolve};
 use gx_view::seat_view;
 
-use super::{LISTED, Object, Pending, Place, SeatView};
+use super::{LISTED, MAX_SLOTS, Object, Pending, Place, SeatView};
 use crate::facts::FaceFacts;
+
+/// Unpacks the three inline counter cells of `s` into `(kind, count)` pairs.
+#[inline(always)]
+pub(super) fn decode_counters(s: &Slot) -> [(u8, u32); 3] {
+    let mut counters = [(0u8, 0u32); 3];
+    if (s.counters_0 | s.counters_1 | s.counters_2) >> 8 != 0 {
+        if s.counters_0 >> 8 != 0 {
+            counters[0] = ((s.counters_0 & 0xff) as u8, s.counters_0 >> 8);
+        }
+        if s.counters_1 >> 8 != 0 {
+            counters[1] = ((s.counters_1 & 0xff) as u8, s.counters_1 >> 8);
+        }
+        if s.counters_2 >> 8 != 0 {
+            counters[2] = ((s.counters_2 & 0xff) as u8, s.counters_2 >> 8);
+        }
+    }
+    counters
+}
 
 impl SeatView<'_> {
     /// The zone offset table, built on first use: `offs[i]` is the list
@@ -24,6 +42,55 @@ impl SeatView<'_> {
                 *o = total;
             }
             offs
+        })
+    }
+
+    /// Linear fallback for [`SeatView::position`]: locates `slot` inside its
+    /// single listed zone segment.
+    #[inline]
+    pub(super) fn position_linear(&self, slot: u16) -> Option<u16> {
+        let z = self.b.slots.get(usize::from(slot))?.zone;
+        let i = match self.zone_idx.get(usize::from(z)).copied() {
+            Some(u8::MAX) => return None,
+            Some(i) => usize::from(i),
+            None => self.zones().position(|l| l.zone == z)?,
+        };
+        let k = self.b.zone(z).iter().position(|&s| s == slot)?;
+        Some(self.offs().get(i)?.saturating_add(k as u16))
+    }
+
+    /// Populates the O(1) `slot -> pos` reverse lookup table once on demand.
+    #[cold]
+    pub(super) fn build_slot_pos(&self) -> &[u16; MAX_SLOTS] {
+        self.slot_pos.get_or_init(|| {
+            let mut tbl = [u16::MAX; MAX_SLOTS];
+            let mut pos = 0u16;
+            for &l in self.zones() {
+                for &s in self.b.zone(l.zone) {
+                    if let Some(dst) = tbl.get_mut(usize::from(s))
+                        && *dst == u16::MAX
+                    {
+                        *dst = pos;
+                    }
+                    pos = pos.saturating_add(1);
+                }
+            }
+            tbl
+        })
+    }
+
+    /// The visible card id of the listed object at position `at`, matching
+    /// `self.object_at(at).map(|o| o.card)` without materializing an [`Object`]
+    /// or decoding `chars` (`0` when hidden / face-down, `None` when `at` is
+    /// out of range).
+    #[inline]
+    pub fn card_of(&self, at: u16) -> Option<u16> {
+        let (_, slot) = self.listed_at(at)?;
+        let s = self.b.slots.get(usize::from(slot)).unwrap_or(&Slot::ZERO);
+        Some(if seat_view::sees(s, self.seat, self.b.n) {
+            s.card
+        } else {
+            seat_view::UNKNOWN_CARD
         })
     }
 
@@ -48,7 +115,7 @@ impl SeatView<'_> {
     /// bit in the top `Choose` frame's pick set. The set is located once per
     /// view; each object then costs one byte test.
     #[inline(always)]
-    fn picked_in_round(&self, slot: usize) -> bool {
+    pub(super) fn picked_in_round(&self, slot: usize) -> bool {
         let Some(top) = self.b.top else {
             return false;
         };
@@ -85,18 +152,7 @@ impl SeatView<'_> {
         let si = usize::from(slot);
         let s = self.b.slots.get(si).unwrap_or(&Slot::ZERO);
         let known = reveal || seat_view::sees(s, self.seat, n);
-        let mut counters = [(0u8, 0u32); 3];
-        if (s.counters_0 | s.counters_1 | s.counters_2) >> 8 != 0 {
-            if s.counters_0 >> 8 != 0 {
-                counters[0] = ((s.counters_0 & 0xff) as u8, s.counters_0 >> 8);
-            }
-            if s.counters_1 >> 8 != 0 {
-                counters[1] = ((s.counters_1 & 0xff) as u8, s.counters_1 >> 8);
-            }
-            if s.counters_2 >> 8 != 0 {
-                counters[2] = ((s.counters_2 & 0xff) as u8, s.counters_2 >> 8);
-            }
-        }
+        let counters = decode_counters(s);
         let attached = if s.attached != 0 {
             resolve(self.b.slots, ObjRef::from_u32(s.attached)).and_then(|h| self.position(h))
         } else {

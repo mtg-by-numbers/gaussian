@@ -367,22 +367,65 @@ struct ObjSink<'a> {
     obj_keys: Option<&'a mut [i32]>,
 }
 
-fn bump_attachments(v: &SeatView<'_>, objs: usize, att: Option<&[u16]>, objects: &mut [u8]) {
-    let mut bump = |h: u16| {
-        let hi = usize::from(h);
-        if hi < objs {
-            let a = &mut objects[hi * OBJ3_DIM + ATTACHMENTS3];
-            *a = a.saturating_add(32).min(127);
+#[inline(always)]
+fn bump_host(objs: usize, h: u16, objects: &mut [u8]) {
+    let hi = usize::from(h);
+    if hi < objs {
+        let a = &mut objects[hi * OBJ3_DIM + ATTACHMENTS3];
+        *a = a.saturating_add(32).min(127);
+    }
+}
+
+struct AttAcc {
+    any: bool,
+    overflow: bool,
+    n: usize,
+    local: [u16; 64],
+}
+
+impl AttAcc {
+    #[inline(always)]
+    fn new() -> Self {
+        Self {
+            any: false,
+            overflow: false,
+            n: 0,
+            local: [0; 64],
         }
-    };
-    if let Some(a) = att {
-        a.iter().for_each(|&h| bump(h));
-    } else {
-        v.for_each_v3_slot(objs, |_, _, _, _, _, attached| {
-            if let Some(h) = attached {
-                bump(h);
+    }
+
+    #[inline(always)]
+    fn note(&mut self, i: usize, h: u16, objs: usize, dst: Option<&mut [u16]>) {
+        if usize::from(h) >= objs {
+            return;
+        }
+        if let Some(att) = dst {
+            att[i] = h;
+        } else if self.n < self.local.len() {
+            self.local[self.n] = h;
+            self.n += 1;
+        } else {
+            self.overflow = true;
+        }
+        self.any = true;
+    }
+
+    #[inline(always)]
+    fn apply(&self, v: &SeatView<'_>, objs: usize, dst: Option<&[u16]>, objects: &mut [u8]) {
+        if !self.any {
+            return;
+        }
+        if let Some(a) = dst {
+            for &h in a {
+                bump_host(objs, h, objects);
             }
-        });
+        } else if !self.overflow {
+            for &h in &self.local[..self.n] {
+                bump_host(objs, h, objects);
+            }
+        } else {
+            v.for_each_attached(objs, |h| bump_host(objs, h, objects));
+        }
     }
 }
 
@@ -396,7 +439,7 @@ fn write_live_objects(
     out: &mut OutV3<'_>,
 ) -> bool {
     let kf = sink.obj_keys.as_ref().and(key_facts);
-    let mut any_attached = false;
+    let mut att = AttAcc::new();
     v.for_each_v3_slot(objs, |i, place, s, known, ch, attached| {
         let card = if known {
             s.card
@@ -418,25 +461,16 @@ fn write_live_objects(
                 0
             };
         }
-        if let Some(h) = attached
-            && usize::from(h) < objs
-        {
-            if let Some(att) = sink.obj_attached.as_deref_mut() {
-                att[i] = h;
-            }
-            any_attached = true;
+        if let Some(h) = attached {
+            att.note(i, h, objs, sink.obj_attached.as_deref_mut());
         }
-        let ff = if known && card != 0 {
-            facts.and_then(|f| f.get(card, 0))
-        } else {
-            None
-        };
+        let ff = (known && card != 0)
+            .then(|| facts.and_then(|f| f.get(card, 0)))
+            .flatten();
         let (power, tough) = if on_bf {
             ch.map_or((0, 0), |e| (e.power, e.toughness))
-        } else if let Some(f) = ff {
-            (f.power, f.toughness)
         } else {
-            (0, 0)
+            ff.map_or((0, 0), |f| (f.power, f.toughness))
         };
         if let Some(c) = sink.cache.as_deref_mut() {
             (c.card[i], c.known[i], c.ctrl[i]) = (card, known, controller);
@@ -472,10 +506,8 @@ fn write_live_objects(
         out.groups[i] = pool_group_3(i32::from(controller), place as i32);
     });
 
-    if any_attached {
-        bump_attachments(v, objs, sink.obj_attached.as_deref(), out.objects);
-    }
-    any_attached
+    att.apply(v, objs, sink.obj_attached.as_deref(), out.objects);
+    att.any
 }
 
 type OptKeysOut<'a> = (&'a mut [(i32, [u8; 4])], &'a [i32], Option<&'a CardFacts>);
