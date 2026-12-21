@@ -38,6 +38,7 @@ use gx_compile::layout::{self, Row};
 use gx_front::json::Value;
 use gx_front::{lower, ogram};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 /// The listed cards whose variable target word is still spread (one Oracle id per line; `#`
 /// starts a comment).
@@ -226,67 +227,134 @@ fn run_words(rows: &[Row]) -> usize {
     seen.len()
 }
 
+/// What the compiled rows of one card hold, for both censuses.
+struct Held {
+    /// The variable target words the card prints (0: none).
+    words: usize,
+    /// Its rows' run words.
+    run: usize,
+    /// The fewest places a spread word of it is held to (a card with one).
+    places: usize,
+    /// The modes its announced mode lists print (0: none).
+    printed_modes: usize,
+    /// The modes its rows choose among.
+    modes: usize,
+}
+
+/// One read of the release and one compile of each card either census asks about.
+struct Pass {
+    /// The pool cards that print a variable target word, and those that print modes.
+    with_words: usize,
+    with_modes: usize,
+    /// The compiled ones, by Oracle id.
+    cards: BTreeMap<String, Held>,
+}
+
+/// The pass both censuses read, made once for the test binary: the faces are decoded and each
+/// card is compiled one time (a second pass for the modes census cost this file's tests a
+/// third more instructions). None without the release.
+fn pass() -> Option<&'static Pass> {
+    static PASS: OnceLock<Option<Pass>> = OnceLock::new();
+    PASS.get_or_init(|| {
+        let dir = ogram::default_dir()?;
+        let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+        // Per Oracle id: the words, the "up to N" numbers and the modes its pool faces print.
+        let mut want = BTreeMap::<String, (usize, Vec<usize>, usize)>::new();
+        rel.faces(|f, _| {
+            if !f.pool {
+                return;
+            }
+            let n = words(&f.card);
+            let mut lists = BTreeMap::new();
+            printed_modes(&f.card, &mut lists);
+            let m: usize = lists.values().sum();
+            if n == 0 && m == 0 {
+                return;
+            }
+            let e = want.entry(f.oracle_id.clone()).or_default();
+            e.0 += n;
+            e.2 += m;
+            if n > 0 {
+                printed_up_to(&f.card, &mut e.1);
+            }
+        })
+        .expect("the faces decode");
+        let cards = lower::cached_shared(&rel).expect("the faces decode");
+        let st = Subtypes::default();
+        // CR 201.4: a name a granted ability names resolves against the program's cards, as in
+        // the pipeline census, so the same cards compile.
+        st.set_card_names(
+            cards
+                .iter()
+                .enumerate()
+                .map(|(i, l)| (l.name.as_str(), i as u16 + 1)),
+        );
+        let mut out = BTreeMap::new();
+        for l in cards.iter() {
+            let Some((words, printed, printed_modes)) = want.get(&l.oracle_id) else {
+                continue;
+            };
+            let faces: Vec<&gx_ir::card::Card> =
+                std::iter::once(&l.card).chain(&l.faces).collect();
+            let levels: Vec<gx_compile::class::ClassBar> = l
+                .levels
+                .iter()
+                .map(|lv| gx_compile::class::ClassBar {
+                    cost: lv.cost,
+                    first: lv.first,
+                })
+                .collect();
+            let case = l.case.map(|m| gx_compile::case::CaseBar {
+                to_solve: m.to_solve,
+                solved_first: m.solved_first,
+            });
+            let Ok(rows) = layout::compile_lowered(&faces, l.layout, &levels, case, &st) else {
+                continue;
+            };
+            let run = run_words(&rows);
+            let places = if *words > run {
+                spread_places(&rows, printed).into_iter().min().unwrap_or(0)
+            } else {
+                0
+            };
+            out.insert(
+                l.oracle_id.clone(),
+                Held {
+                    words: *words,
+                    run,
+                    places,
+                    printed_modes: *printed_modes,
+                    modes: compiled_modes(&rows),
+                },
+            );
+        }
+        Some(Pass {
+            with_words: want.values().filter(|w| w.0 > 0).count(),
+            with_modes: want.values().filter(|w| w.2 > 0).count(),
+            cards: out,
+        })
+    })
+    .as_ref()
+}
+
 #[test]
 fn every_compiled_word_spread_to_eight_places_is_listed() {
-    let Some(dir) = ogram::default_dir() else {
+    let Some(pass) = pass() else {
         println!("census: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let mut want = BTreeMap::<String, usize>::new();
-    let mut printed = BTreeMap::<String, Vec<usize>>::new();
-    rel.faces(|f, _| {
-        let n = words(&f.card);
-        if f.pool && n > 0 {
-            *want.entry(f.oracle_id.clone()).or_default() += n;
-            printed_up_to(&f.card, printed.entry(f.oracle_id.clone()).or_default());
-        }
-    })
-    .expect("the faces decode");
-    let cards = lower::cached_shared(&rel).expect("the faces decode");
-    let st = Subtypes::default();
-    // CR 201.4: a name a granted ability names resolves against the program's cards, as in
-    // the pipeline census, so the same cards compile.
-    st.set_card_names(
-        cards
-            .iter()
-            .enumerate()
-            .map(|(i, l)| (l.name.as_str(), i as u16 + 1)),
-    );
     let (mut compiled, mut on_run, mut beside) = (0, BTreeSet::new(), 0);
     let mut spread = BTreeSet::new();
     let mut held = BTreeMap::<&str, usize>::new();
-    for l in cards.iter() {
-        let Some(&w) = want.get(&l.oracle_id) else {
-            continue;
-        };
-        let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
-        let levels: Vec<gx_compile::class::ClassBar> = l
-            .levels
-            .iter()
-            .map(|lv| gx_compile::class::ClassBar {
-                cost: lv.cost,
-                first: lv.first,
-            })
-            .collect();
-        let case = l.case.map(|m| gx_compile::case::CaseBar {
-            to_solve: m.to_solve,
-            solved_first: m.solved_first,
-        });
-        let Ok(rows) = layout::compile_lowered(&faces, l.layout, &levels, case, &st) else {
-            continue;
-        };
+    for (id, c) in pass.cards.iter().filter(|(_, c)| c.words > 0) {
         compiled += 1;
-        let r = run_words(&rows);
-        if r > 0 {
-            on_run.insert(l.oracle_id.as_str());
+        if c.run > 0 {
+            on_run.insert(id.as_str());
         }
-        if w > r {
-            spread.insert(l.oracle_id.as_str());
-            beside += usize::from(r > 0);
-            let none = Vec::new();
-            let places = spread_places(&rows, printed.get(&l.oracle_id).unwrap_or(&none));
-            held.insert(&l.oracle_id, places.into_iter().min().unwrap_or(0));
+        if c.words > c.run {
+            spread.insert(id.as_str());
+            beside += usize::from(c.run > 0);
+            held.insert(id, c.places);
         }
     }
     let places = listed(LISTED);
@@ -294,7 +362,7 @@ fn every_compiled_word_spread_to_eight_places_is_listed() {
     println!(
         "census: spread-words cards-with-a-word {} compiled {compiled} on-a-run-word {} spread {} \
          (beside a run word {beside}) listed {}",
-        want.len(),
+        pass.with_words,
         on_run.len(),
         spread.len(),
         list.len()
@@ -370,61 +438,22 @@ fn compiled_modes(rows: &[Row]) -> usize {
 
 #[test]
 fn every_compiled_modal_card_holds_its_printed_modes() {
-    let Some(dir) = ogram::default_dir() else {
+    let Some(pass) = pass() else {
         println!("census: SKIP: {}", ogram::ABSENT);
         return;
     };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let mut want = BTreeMap::<String, usize>::new();
-    rel.faces(|f, _| {
-        let mut lists = BTreeMap::new();
-        printed_modes(&f.card, &mut lists);
-        let n: usize = lists.values().sum();
-        if f.pool && n > 0 {
-            *want.entry(f.oracle_id.clone()).or_default() += n;
-        }
-    })
-    .expect("the faces decode");
-    let cards = lower::cached_shared(&rel).expect("the faces decode");
-    let st = Subtypes::default();
-    st.set_card_names(
-        cards
-            .iter()
-            .enumerate()
-            .map(|(i, l)| (l.name.as_str(), i as u16 + 1)),
-    );
     let (mut compiled, mut fewer, mut more) = (0, Vec::new(), 0);
-    for l in cards.iter() {
-        let Some(&w) = want.get(&l.oracle_id) else {
-            continue;
-        };
-        let faces: Vec<&gx_ir::card::Card> = std::iter::once(&l.card).chain(&l.faces).collect();
-        let levels: Vec<gx_compile::class::ClassBar> = l
-            .levels
-            .iter()
-            .map(|lv| gx_compile::class::ClassBar {
-                cost: lv.cost,
-                first: lv.first,
-            })
-            .collect();
-        let case = l.case.map(|m| gx_compile::case::CaseBar {
-            to_solve: m.to_solve,
-            solved_first: m.solved_first,
-        });
-        let Ok(rows) = layout::compile_lowered(&faces, l.layout, &levels, case, &st) else {
-            continue;
-        };
+    for (id, c) in pass.cards.iter().filter(|(_, c)| c.printed_modes > 0) {
         compiled += 1;
-        let have = compiled_modes(&rows);
-        more += usize::from(have > w);
-        if have < w {
-            fewer.push(format!("{} (prints {w}, holds {have})", l.oracle_id));
+        more += usize::from(c.modes > c.printed_modes);
+        if c.modes < c.printed_modes {
+            fewer.push(format!("{id} (prints {}, holds {})", c.printed_modes, c.modes));
         }
     }
     println!(
         "census: modes cards-with-modes {} compiled {compiled} with-more-rows-than-printed {more} \
          with-fewer {}",
-        want.len(),
+        pass.with_modes,
         fewer.len()
     );
     assert!(
