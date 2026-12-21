@@ -14,6 +14,12 @@ macro_rules! items {
         fn has_repl_defs(&self) -> bool {
             false
         }
+        /// Whether any card of the program grants graveyard-land dredge
+        /// (`GRANT_GRAVEYARD_LAND`, CR 702.52a): `repl_index` skips graveyard-grant
+        /// scans when false. Defaults to [`Self::has_repl_defs`].
+        fn has_yard_grants(&self) -> bool {
+            self.has_repl_defs()
+        }
         /// Replacement definitions of `(card, face)` (CR 614.1, 615.1; read only
         /// when [`Self::has_repl_defs`] is true; stub ids come from
         /// [`crate::repl_index::stub::defs`]).

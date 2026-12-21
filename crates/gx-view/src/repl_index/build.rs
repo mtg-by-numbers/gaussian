@@ -126,6 +126,15 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout, moved: bool) -> Result<(), 
     let counts = counts_at(&lay);
     let buf = &*r.parts.repl_index;
     let kept = buf.get(counts + 2).copied();
+    // Shields-only rebuild: no slot moved (granters and graveyard lands are
+    // unchanged), so skip `yard_grant::collect` and keep the stored grant summary.
+    if !r.full && !moved && kept == Some(1 + u8::from(commanders)) {
+        let old = live_count(buf, &lay);
+        let k = usize::from(u16_at(buf, counts)).min(old);
+        #[cfg(debug_assertions)]
+        forms::bump(&forms::SHIELDS);
+        return shields(r, lay, commanders, k, old);
+    }
     let copies = crate::chars::copies(r.parts.ce_orders);
     let grants = yard_grant::collect(r.prog, r.facts, (&*r.parts.chars, copies));
     if r.full || kept != Some(1 + u8::from(commanders)) || grants.changed(buf, grants_at(&lay)) {
@@ -134,16 +143,9 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout, moved: bool) -> Result<(), 
         return full(r, lay, commanders, grants);
     }
     let old = live_count(buf, &lay);
-    let k = usize::from(u16_at(buf, counts)).min(old);
-    if moved {
-        #[cfg(debug_assertions)]
-        forms::bump(&forms::SLOTS);
-        slots(r, lay, commanders, old, grants)
-    } else {
-        #[cfg(debug_assertions)]
-        forms::bump(&forms::SHIELDS);
-        shields(r, lay, commanders, k, old, grants)
-    }
+    #[cfg(debug_assertions)]
+    forms::bump(&forms::SLOTS);
+    slots(r, lay, commanders, old, grants)
 }
 
 /// The full form: zero the region, visit every slot below the mark.
@@ -178,7 +180,7 @@ fn full(
     for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
         add_slot(&mut b, r.prog, facts, (ch, copies), commanders, si, slot)?;
     }
-    finish(b, r.prog, facts, commanders, ch)
+    finish(b, r.prog, facts, commanders, ch, true)
 }
 
 /// The slots form: the source-slot set takes the dirty and owed slots,
@@ -224,7 +226,7 @@ fn slots(
             add_slot(&mut b, prog, facts, (ch, copies), commanders, si, slot)?;
         }
     }
-    finish(b, prog, facts, commanders, ch)
+    finish(b, prog, facts, commanders, ch, true)
 }
 
 /// The shields form: entries from `k` (the slot-entry count) are written
@@ -235,7 +237,6 @@ fn shields(
     commanders: bool,
     k: usize,
     old: usize,
-    grants: yard_grant::YardGrants,
 ) -> Result<(), DeriveError> {
     let ch = &*r.parts.chars;
     let buf = &mut *r.parts.repl_index;
@@ -268,9 +269,9 @@ fn shields(
         n: k,
         kinds,
         zq,
-        grants,
+        grants: yard_grant::YardGrants::EMPTY,
     };
-    finish(b, r.prog, r.facts, commanders, ch)
+    finish(b, r.prog, r.facts, commanders, ch, false)
 }
 
 /// Whether a slot with a dirty input or owed to the view (another view
@@ -409,6 +410,30 @@ fn add_slot(
     Ok(())
 }
 
+/// The replacement definition for one live shield row, or `None` when inert.
+#[inline]
+fn shield_def_of(
+    prog: &dyn Program,
+    sh: &gx_state::store::d07_replacement::Shield,
+) -> Option<ReplDef> {
+    if sh.flags & shield_flag::BODY == 0 && sh.remaining == 0 {
+        return None;
+    }
+    if sh.flags & shield_flag::REGENERATION != 0 {
+        return Some(regen_def());
+    }
+    if sh.flags & shield_flag::BODY != 0 {
+        return prog
+            .has_repl_routines()
+            .then(|| prog.repl_routine_at(sh.rider, sh.source_filter))
+            .flatten();
+    }
+    if super::permanent::is_damage_to(sh.rider) {
+        return Some(super::permanent::shield_redirect(sh));
+    }
+    Some(shield_def(sh.source_filter))
+}
+
 /// Adds the live shield rows in row order (CR 615.7), then writes the kind
 /// mask, the zone-move classes and the kept counts.
 fn finish(
@@ -417,31 +442,20 @@ fn finish(
     facts: &Facts<'_>,
     commanders: bool,
     ch: &[u8],
+    write_grants: bool,
 ) -> Result<(), DeriveError> {
     let k = b.n;
-    for (row, sh) in facts.shields.iter().enumerate() {
-        let free = facts
-            .shields_free
-            .get(row / 32)
-            .is_none_or(|w| w & (1 << (row % 32)) != 0);
-        if !free && (sh.flags & shield_flag::BODY != 0 || sh.remaining != 0) {
-            let def = if sh.flags & shield_flag::REGENERATION != 0 {
-                regen_def()
-            } else if sh.flags & shield_flag::BODY != 0 {
-                let Some(def) = prog
-                    .has_repl_routines()
-                    .then(|| prog.repl_routine_at(sh.rider, sh.source_filter))
-                    .flatten()
-                else {
-                    continue;
-                };
-                def
-            } else if super::permanent::is_damage_to(sh.rider) {
-                super::permanent::shield_redirect(sh)
-            } else {
-                shield_def(sh.source_filter)
+    for (w, &free) in facts.shields_free.iter().enumerate() {
+        let mut live = !free;
+        while live != 0 {
+            let row = w * 32 + live.trailing_zeros() as usize;
+            live &= live - 1;
+            let Some(sh) = facts.shields.get(row) else {
+                break;
             };
-            b.add(&entry_of(&def, sh.recipient, row as u16), def.zq, None)?;
+            if let Some(def) = shield_def_of(prog, sh) {
+                b.add(&entry_of(&def, sh.recipient, row as u16), def.zq, None)?;
+            }
         }
     }
     let (lay, kinds, zq, grants) = (b.lay, b.kinds, b.zq, b.grants);
@@ -458,7 +472,9 @@ fn finish(
     if let Some(x) = buf.get_mut(lay.cant_lose()) {
         *x = mask;
     }
-    grants.write(buf, grants_at(&lay));
+    if write_grants {
+        grants.write(buf, grants_at(&lay));
+    }
     let counts = counts_at(&lay);
     put_u16(buf, counts, k as u16);
     if let Some(x) = buf.get_mut(counts + 2) {
@@ -700,7 +716,7 @@ where
         return None;
     }
     let copies = special & crate::ce::head::special::COPY != 0;
-    let prev_mask = if prog.has_repl_defs() {
+    let prev_mask = if prog.has_yard_grants() {
         Layout::of(parts.repl_index.len(), parts.dr.s)
             .and_then(|lay| parts.repl_index.get(grants_at(&lay)).copied())
             .unwrap_or(0)

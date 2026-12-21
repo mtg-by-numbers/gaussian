@@ -86,7 +86,7 @@ pub fn has_grant_def(
     si: usize,
     sl: &Slot,
 ) -> bool {
-    if !p.has_repl_defs() && sl.card < super::stub::FIRST {
+    if !p.has_yard_grants() {
         return false;
     }
     if build::visible(p, f, ch, si, sl) {
@@ -97,43 +97,60 @@ pub fn has_grant_def(
         && build::slot_defs(p, cp, sl, ch, si).iter().any(is_grant)
 }
 
+#[inline]
+fn collect_slot(
+    (p, f): (&dyn Program, &Facts<'_>),
+    (ch, cp): (&[u8], bool),
+    (bf, off): (u8, bool),
+    (si, sl): (usize, &Slot),
+    out: &mut YardGrants,
+) {
+    if build::visible(p, f, ch, si, sl) {
+        let mut ctl = None;
+        for d in build::piled_defs(p, (cp, f.piles), sl, ch, si).filter(|d| is_grant(d)) {
+            let c = *ctl.get_or_insert_with(|| {
+                if sl.zone == bf {
+                    crate::chars::entry_at(ch, si).controller()
+                } else {
+                    sl.owner()
+                }
+            });
+            out.set(usize::from(c), everywhere::dredge_n(d.routine) as u8);
+        }
+    } else if off && off_bf_ok(ch, si, sl) {
+        for d in build::slot_defs(p, cp, sl, ch, si)
+            .iter()
+            .filter(|d| is_grant(d))
+        {
+            out.set(
+                usize::from(sl.owner()),
+                everywhere::dredge_n(d.routine) as u8,
+            );
+        }
+    }
+}
+
 /// Collects active graveyard-land dredge grants across battlefield and command zone.
 pub fn collect(p: &dyn Program, f: &Facts<'_>, (ch, cp): (&[u8], bool)) -> YardGrants {
-    if !p.has_repl_defs() {
+    if !p.has_yard_grants() {
         return YardGrants::EMPTY;
     }
     let (mut out, bf) = (YardGrants::EMPTY, zone::battlefield(f.n));
-    let mut visit = |si: usize, sl: &Slot, off: bool| {
-        if build::visible(p, f, ch, si, sl) {
-            let ctl = if sl.zone == bf {
-                crate::chars::entry_at(ch, si).controller()
-            } else {
-                sl.owner()
-            };
-            for d in build::piled_defs(p, (cp, f.piles), sl, ch, si).filter(|d| is_grant(d)) {
-                out.set(usize::from(ctl), everywhere::dredge_n(d.routine) as u8);
-            }
-        } else if off && off_bf_ok(ch, si, sl) {
-            for d in build::slot_defs(p, cp, sl, ch, si)
-                .iter()
-                .filter(|d| is_grant(d))
-            {
-                out.set(
-                    usize::from(sl.owner()),
-                    everywhere::dredge_n(d.routine) as u8,
-                );
-            }
-        }
-    };
     if outlives_source() {
         for (si, sl) in f.slots.iter().enumerate().take(f.slot_high) {
-            visit(si, sl, true);
+            collect_slot((p, f), (ch, cp), (bf, true), (si, sl), &mut out);
         }
     } else {
         for z in [bf, zone::command(f.n)] {
             for &raw in zone::segment(f.order, f.zones, f.index, z) {
                 if let Some(sl) = f.slots.get(usize::from(raw)) {
-                    visit(usize::from(raw), sl, false);
+                    collect_slot(
+                        (p, f),
+                        (ch, cp),
+                        (bf, false),
+                        (usize::from(raw), sl),
+                        &mut out,
+                    );
                 }
             }
         }

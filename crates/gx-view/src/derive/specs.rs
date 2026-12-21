@@ -153,11 +153,12 @@ fn stamp_const<const M: u64, const DEPS: u8>(words: &[[u8; 4]; 64 + VIEWS]) -> u
     }
     let mut deps = DEPS;
     while deps != 0 {
-        let d = match deps.trailing_zeros() as usize {
-            c if c == ViewId::Chars as usize => CHARS_OUT,
-            d => d,
+        let idx = match deps.trailing_zeros() as usize {
+            c if c == ViewId::Ce as usize => CE_OUT_WORD,
+            c if c == ViewId::Chars as usize => 64 + CHARS_OUT,
+            d => 64 + d,
         };
-        sum = sum.wrapping_add(words.get(64 + d).map_or(0, |b| u32::from_le_bytes(*b)));
+        sum = sum.wrapping_add(words.get(idx).map_or(0, |b| u32::from_le_bytes(*b)));
         deps &= deps - 1;
     }
     sum
@@ -174,12 +175,14 @@ fn stamp_words(words: &[[u8; 4]], spec: &Spec) -> u32 {
     }
     let mut deps = spec.deps;
     while deps != 0 {
-        // A `chars` dependent reads what `chars` holds, not when it last ran.
-        let d = match deps.trailing_zeros() as usize {
-            c if c == ViewId::Chars as usize => CHARS_OUT,
-            d => d,
+        // Dependents of `ce` and `chars` stamp their output generations, not
+        // when they last ran, so a quiet refresh leaves dependents fresh.
+        let idx = match deps.trailing_zeros() as usize {
+            c if c == ViewId::Ce as usize => CE_OUT_WORD,
+            c if c == ViewId::Chars as usize => 64 + CHARS_OUT,
+            d => 64 + d,
         };
-        sum = sum.wrapping_add(words.get(64 + d).map_or(0, |b| u32::from_le_bytes(*b)));
+        sum = sum.wrapping_add(words.get(idx).map_or(0, |b| u32::from_le_bytes(*b)));
         deps &= deps - 1;
     }
     sum

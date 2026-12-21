@@ -501,6 +501,9 @@ macro_rules! forward_program {
         fn has_static_conds(&$s) -> bool {
             $inner.has_static_conds()
         }
+        fn has_start_engines(&$s) -> bool {
+            $inner.has_start_engines()
+        }
         fn static_cond(&$s, card: u16, face: u8, i: u8) -> u8 {
             $inner.static_cond(card, face, i)
         }
@@ -530,6 +533,9 @@ macro_rules! forward_program {
         }
         fn has_repl_defs(&$s) -> bool {
             $inner.has_repl_defs()
+        }
+        fn has_yard_grants(&$s) -> bool {
+            $inner.has_yard_grants()
         }
         fn repl_defs(&$s, card: u16, face: u8) -> &[$crate::repl_index::ReplDef] {
             $inner.repl_defs(card, face)

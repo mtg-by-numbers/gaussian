@@ -435,6 +435,7 @@ pub(super) fn refresh<'a>(
     let full = cur == 0 || parts.dr.rebuild_owed(i);
     let take_seat = takeable_fresh(&parts.dr, fresh, x, spec.seat_inputs, true);
     let take_slot = takeable_fresh(&parts.dr, fresh, x, spec.slot_inputs, false);
+    let ce_out = super::ce_out_generation(&parts.dr);
     let mut r = Refresh {
         facts,
         parts: &mut *parts,
@@ -455,12 +456,20 @@ pub(super) fn refresh<'a>(
     parts.dr.rebuilt(i);
     set_view_generation(&mut parts.dr, i, sealed(now));
     *views |= x.bit();
-    *moved |= x.bit();
-    let fresh = (fresh | x.bit()) & !dependents(i);
+    let ce_bumped = super::ce_out_generation(&parts.dr) != ce_out;
+    let force_chars =
+        crate::ce::changed(parts.ce_orders) || life_dirty(&parts.dr, parts.ce_orders, facts, prog);
+    let mut fresh = fresh | x.bit();
+    if ce_bumped {
+        *moved |= x.bit();
+        fresh &= !dependents(i);
+    } else if force_chars {
+        // Walk-time dynamic condition moved without changing `ce`'s entries:
+        // `chars` still re-walks, and bumps `CHARS_OUT` if its output moves.
+        fresh &= !ViewId::Chars.bit();
+    }
     parts.dr.set_fresh(u32::from(fresh));
-    let ce_moved = need & ViewId::Chars.bit() != 0
-        && (crate::ce::changed(parts.ce_orders)
-            || life_dirty(&parts.dr, parts.ce_orders, facts, prog));
+    let ce_moved = need & ViewId::Chars.bit() != 0 && force_chars;
     let rest = refresh_closure(facts, parts, prog, work, need, ce_moved, (views, moved))?;
     Ok(n + rest)
 }
