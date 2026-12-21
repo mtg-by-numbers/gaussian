@@ -119,10 +119,9 @@ fn a_named_counter_refuses() {
     );
 }
 
-/// CR 122.1a: only putting counters is this trigger; removing them is out of
-/// scope.
+/// CR 122.1a: a change the release does not name refuses by its name.
 #[test]
-fn a_counter_removal_refuses() {
+fn an_unknown_counter_change_refuses() {
     assert_eq!(
         trigger_event(&json(&counters("Remove", r#"{"PowerToughness":[1,1]}"#))),
         Err("CounterChange::Remove".to_owned())
@@ -172,4 +171,55 @@ fn a_per_turn_above_one_refuses() {
         .err(),
         Some("shape:trigger limits".to_owned())
     );
+}
+
+/// CR 122.6, 603.2c: "whenever you remove a time counter from this": the
+/// removal names its remover, and alone each counter is an occurrence.
+#[test]
+fn a_counter_removal_by_you_lowers_each_counter() {
+    assert_eq!(
+        trigger_event(&json(&counters("Removed", r#"{"Named":"TimeCounter"}"#))),
+        Ok(TriggerEvent::CountersRemoved {
+            objects: Filter::SameObject(ObjRef::Source),
+            counter: Some(Counter::Time),
+            by: Some(PlayerSet::One(PlayerRef::You)),
+            each: true,
+        })
+    );
+}
+
+/// CR 603.2c: "one or more ... are removed" is the subject batch, one
+/// occurrence per removal; a removal of no named kind is of any kind.
+#[test]
+fn a_batched_counter_removal_is_one_occurrence() {
+    let any = r#"{"Counters":{"by":null,"change":"Removed","kind":null,
+        "objects":{"args":{"kind":"Source"},"kind":"SameObject"}}}"#;
+    assert_eq!(
+        trigger_event(&json(&batch_subject(any))),
+        Ok(TriggerEvent::CountersRemoved {
+            objects: Filter::SameObject(ObjRef::Source),
+            counter: None,
+            by: None,
+            each: false,
+        })
+    );
+}
+
+/// CR 113.6b: a triggered ability scoped to exile keeps its scope.
+#[test]
+fn an_exile_scoped_trigger_lowers() {
+    let inner = format!(
+        r#"{{"kind":"Triggered","args":{{"intervening_if":null,
+        "limits":{{"per_turn":null,"total":null}},"announcement":{{"modes":null,"targets":[]}},
+        "body":{DRAW},"event":{}}}}}"#,
+        counters("Removed", r#"{"Named":"TimeCounter"}"#)
+    );
+    let x = json(&format!(
+        r#"{{"kind":"Scoped","args":{{"ability":{inner},"condition":null,"zones":["Exile"]}}}}"#
+    ));
+    let Ability::Scoped(s) = ability(&x).expect("the scoped trigger lowers") else {
+        panic!("not a scoped ability");
+    };
+    assert_eq!(s.zone, gx_ir::scoped::ScopeZone::Exile);
+    assert!(matches!(s.ability, Ability::Triggered { .. }));
 }

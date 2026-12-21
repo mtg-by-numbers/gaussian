@@ -1,8 +1,11 @@
 //! `gx-front::lower::lanes::m1_s5`: the M1S-5 lane's lowering. A trigger on
 //! one or more counters being put on an object (CR 603.2, 122.1a), the
 //! release's subject batch around that event (CR 603.2c), and a
-//! once-each-turn limit (CR 603.2h). The lane keeps its lowering in this one
-//! file (SEAM-M1); every other shape falls through to the shared lowering.
+//! once-each-turn limit (CR 603.2h). A trigger on counters being removed
+//! (CR 603.2, 122.6), by a player when it names one: alone, each counter is an
+//! occurrence (CR 603.2c); in the subject batch, one removal is. The lane
+//! keeps its lowering in this one file (SEAM-M1); every other shape falls
+//! through to the shared lowering.
 
 use super::{Answer, Hooks};
 use crate::json::Value;
@@ -17,6 +20,7 @@ pub const KINDS: &[&str] = &[
     "EventSpec::Counters",
     "BatchPer::Subject",
     "CounterChange::Put",
+    "CounterChange::Removed",
     "CounterKind::PowerToughness",
 ];
 
@@ -45,23 +49,34 @@ fn counter(k: &Value) -> Result<Counter, Refusal> {
     }
 }
 
-/// `{"Counters":{"change":"Put","kind":...,"objects":...,"by":...}}` as one
-/// [`TriggerEvent::CountersPut`]; a removal is out of scope.
-fn counters_put(a: &Value) -> Result<TriggerEvent, Refusal> {
-    let change = field(a, "change").str();
-    if change != Some("Put") {
-        return Err(format!("CounterChange::{}", change.unwrap_or("?")));
-    }
+/// `{"Counters":{"change":...,"kind":...,"objects":...,"by":...}}` as one
+/// [`TriggerEvent::CountersPut`], or for `Removed` one
+/// [`TriggerEvent::CountersRemoved`] of any object counter kind (none: any
+/// kind), each counter an occurrence when `each` (CR 603.2c, 122.6).
+fn counters_event(a: &Value, each: bool) -> Result<TriggerEvent, Refusal> {
     let by = if null(a.get("by")) {
         None
     } else {
         Some(player_set(field(a, "by"))?)
     };
-    Ok(TriggerEvent::CountersPut {
-        objects: filter(field(a, "objects"))?,
-        counter: counter(field(a, "kind"))?,
-        by,
-    })
+    let objects = filter(field(a, "objects"))?;
+    match field(a, "change").str() {
+        Some("Put") => Ok(TriggerEvent::CountersPut {
+            objects,
+            counter: counter(field(a, "kind"))?,
+            by,
+        }),
+        Some("Removed") => Ok(TriggerEvent::CountersRemoved {
+            objects,
+            counter: match a.get("kind") {
+                Some(k) if !k.is_null() => Some(crate::lower::counter::object_kind(k)?),
+                _ => None,
+            },
+            by,
+            each,
+        }),
+        other => Err(format!("CounterChange::{}", other.unwrap_or("?"))),
+    }
 }
 
 /// The inner event of the release's `{"Batch":{"per":"Subject",...}}` when it
@@ -86,7 +101,7 @@ fn subject_batch_inner(ev: &Value) -> Option<Value> {
     if ik != "Counters" {
         return None;
     }
-    counters_put(ia).ok().map(|_| inner.clone())
+    counters_event(ia, false).ok().map(|_| inner.clone())
 }
 
 /// The counters event of the release's subject batch, already lowered.
@@ -98,7 +113,7 @@ fn subject_batch_event(ev: &Value) -> Option<TriggerEvent> {
     if k != "Counters" {
         return None;
     }
-    counters_put(a).ok()
+    counters_event(a, false).ok()
 }
 
 /// One `EventSpec`: this lane's counters event, its release's subject batch,
@@ -106,7 +121,7 @@ fn subject_batch_event(ev: &Value) -> Option<TriggerEvent> {
 fn event(v: &Value) -> Answer<TriggerEvent> {
     if let Some([(k, a)]) = v.obj() {
         if k == "Counters" {
-            return Some(counters_put(a));
+            return Some(counters_event(a, true));
         }
         if k == "Batch" && field(a, "per").str() == Some("Subject") {
             // Only the counters event on the source; every other subject batch

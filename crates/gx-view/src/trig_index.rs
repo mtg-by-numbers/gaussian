@@ -38,6 +38,7 @@ use gx_state::zone::{self, ZoneClass, status};
 
 mod hear;
 mod last;
+pub use last::{each as removal_each, mode as removal_mode};
 pub mod rows;
 pub use hear::may_hear;
 use rows::set_from_bytes;
@@ -338,9 +339,7 @@ fn event_entry(t: &Trigger<'_>, source: u32) -> (TrigEntry, u16) {
         0
     };
     if counters {
-        if t.this & counters::ONCE != 0 {
-            f |= flags::ONCE_EACH_TURN;
-        }
+        f |= last::flags_of(t.this);
     } else {
         if t.this & gx_prog::spell::this::BATCH != 0 {
             f |= flags::BATCH;
@@ -641,6 +640,10 @@ fn lists(
         // when one of its triggers works there; an emblem's rows are its own.
         if slot.zone == zone::command(facts.n) && !crate::emblem::functions(slot, prog, facts.n) {
             return hear::command_source(prog, slot);
+        }
+        // CR 113.6b: a card newly exiled is a source when one of its triggers works there.
+        if slot.zone == zone::exile(facts.n) {
+            return hear::exile_source(prog, slot);
         }
         crate::emblem::functions(slot, prog, facts.n)
             && slot.status & status::PHASED_OUT == 0

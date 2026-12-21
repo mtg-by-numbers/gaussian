@@ -607,6 +607,7 @@ pub(crate) fn compile_with(
     // CR 113.6b: a graveyard or command-zone trigger compiles as its plain trigger,
     // and its rows are then marked with the zone they work from.
     if let Some((plain, yard)) = crate::cycling::yard_triggers(c) {
+        crate::cycling::exile_ok(c)?;
         let mut at = Vec::new();
         let mut row = compile_rows(&plain, st, &mut |idx, s0, t0, a0, r: &Row| {
             let z = yard.get(idx).copied().unwrap_or(0);

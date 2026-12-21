@@ -447,4 +447,22 @@ pub enum TriggerEvent {
     /// once the explore is done, also when nothing could be revealed, and by
     /// its last known information when it has left the battlefield.
     Explores(Filter),
+    // SIGN: gx-d99c #2898 PR 2 (D-LABEL append)
+    /// Counters of `counter` (any kind when `None`) are removed from an object
+    /// passing `objects`, by a player of `by` (any player, or none, when
+    /// `None`): "whenever a time counter is removed from this card", "whenever
+    /// you remove ..." (CR 603.2, 122.6, 602.2b). A removal no player makes
+    /// (damage, a state-based action) is never "by" anyone. With `each`, every
+    /// counter removed is an occurrence (CR 603.2c); without it, one removal
+    /// of one or more counters from one object is one.
+    CountersRemoved {
+        /// What the object must be.
+        objects: Filter,
+        /// The counter kind, any when `None`.
+        counter: Option<crate::effect::Counter>,
+        /// Who removes them, any or none when `None`.
+        by: Option<PlayerSet>,
+        /// Whether each counter is an occurrence of its own.
+        each: bool,
+    },
 }

@@ -1,0 +1,94 @@
+# A compiled trigger on "you remove counters" fires only for the player who
+# removed them (CR 122.6, 113.6b): a real suspended card (Oracle id
+# b2354092-7a4c-4e69-9c0a-0a2e146dc00c) has a trigger that works while it is
+# exiled and hears its owner removing a time counter from it, then surveils.
+# During p1's turn, p2 takes a time counter off it: p2 removed it, so the
+# trigger stays silent. p1 then takes one off: it fires. Last, p1's real
+# creature (Oracle id 14c8f55d-d177-4c25-a931-ebeb9e6062a0) deals damage to
+# p2's real planeswalker (Oracle id cc2b6e58-2d6f-495e-95f3-9496105c4cba): the
+# loyalty counters come off with no player removing them (CR 120.3c), so
+# neither the compiled trigger nor p1's watcher of every removal p1 makes (a
+# test stub) fires, though p1 holds the turn. Four seats.
+scenario a-compiled-you-remove-counters-trigger-hears-only-its-remover
+cites 122.6 113.6b 120.3c
+source cr-rule 122.6
+seats 4
+format commander
+tag counters trigger suspend oracle multiplayer
+def "Stand-in Clock" oracle b2354092-7a4c-4e69-9c0a-0a2e146dc00c
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Walker" oracle cc2b6e58-2d6f-495e-95f3-9496105c4cba
+
+[setup]
+card p1 exile "Stand-in Clock" as @clock counter time 3
+card p1 battlefield "Stand-in Bear" as @bear
+card p1 battlefield "Stub Remove Watch"
+card p2 battlefield "Stand-in Walker" as @walker counter loyalty 3
+card p1 library "Filler Card" as @top
+card p1 library "Filler Card" x 4
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+# p2 removes a time counter from p1's suspended card: p1 removed nothing.
+[actions]
+p2 op REMOVE_COUNTERS @clock time 1
+
+[expect]
+now-counter @clock time 2
+events TriggerPend 0
+count p1 stack 0
+decision p1 priority main1
+
+# p1 removes one: p1's trigger fires and surveils 1.
+[actions]
+p1 op REMOVE_COUNTERS @clock time 1
+
+[expect]
+now-counter @clock time 1
+events TriggerPend 2
+decision p1 trigger-order
+
+[actions]
+p1 order 0
+
+[expect]
+count p1 stack 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 1
+life p1 41
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @top
+
+[expect]
+zone @top graveyard
+count p1 stack 0
+
+# Damage to a planeswalker removes its loyalty; no player removed it.
+[actions]
+p1 op DEAL_DAMAGE @bear @walker 1
+
+[expect]
+now-counter @walker loyalty 2
+events TriggerPend 2
+count p1 stack 0
+life p1 41

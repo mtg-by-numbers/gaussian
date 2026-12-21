@@ -167,7 +167,9 @@ fn is_before_move(ev: &TriggerEvent) -> bool {
         | TriggerEvent::AttacksEnchanted { .. }
         | TriggerEvent::Attacks(_)
         | TriggerEvent::AttacksAlone(_)
-        | TriggerEvent::Blocks(_) => true,
+        | TriggerEvent::Blocks(_)
+        // CR 122.6: a removal of counters is never the source's departure.
+        | TriggerEvent::CountersRemoved { .. } => true,
         TriggerEvent::ZoneChange {
             from,
             to: Zone::Battlefield,

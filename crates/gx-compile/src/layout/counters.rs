@@ -18,15 +18,21 @@ pub const MINUS: u8 = 0x20;
 /// "This ability triggers only once each turn" (CR 603.2h).
 pub const ONCE: u8 = 0x40;
 /// The event is the last counter of the kind being removed, not a placement
-/// (CR 603.2, 122.1, 702.63a); the kind is always time.
+/// (CR 603.2, 122.1, 702.63a); the kind is always time. With a nonzero
+/// [`MODE`] code it is any removal instead ([`removal_bits`]).
 pub const LAST: u8 = 0x80;
+/// The three bits of a removal row's mode code, low bit first: on a row no
+/// zone move or batch reads (`gx-view::trig_index::last` reads the same).
+pub const MODE: [u8; 3] = [0x04, 0x08, 0x20];
 
 /// Whether `ev` is a counters row, refusing the shapes the engine cannot run:
 /// a batch (the front strips the subject batch) and a count above one.
 pub(super) fn marks(ev: &TriggerEvent, batch: bool, nth: Option<u8>) -> Result<bool, Refusal> {
     let counters = matches!(
         ev,
-        TriggerEvent::CountersPut { .. } | TriggerEvent::LastCounterRemoved { .. }
+        TriggerEvent::CountersPut { .. }
+            | TriggerEvent::LastCounterRemoved { .. }
+            | TriggerEvent::CountersRemoved { .. }
     );
     if counters && batch {
         return Err("engine:batch counters trigger".into());
@@ -60,4 +66,62 @@ pub(super) fn this_bits(counter: Counter, nth: Option<u8>) -> u8 {
 /// The `this` marker bits of a last-removal row: the event and the once mark.
 pub(super) fn last_bits(nth: Option<u8>) -> u8 {
     THIS | LAST | if nth.is_some() { ONCE } else { 0 }
+}
+
+/// The `this` bits of a removal row (CR 603.2, 122.6): `THIS | LAST` and a
+/// mode code from 1 to 7, `1 + 2 * kind + each` for the kinds time, +1/+1,
+/// loyalty and (one or more only) any kind; each counter is an occurrence
+/// with `each` (CR 603.2c). Any other kind refuses.
+pub(super) fn removal_bits(
+    counter: Option<Counter>,
+    each: bool,
+    nth: Option<u8>,
+) -> Result<u8, Refusal> {
+    let kind = match counter {
+        Some(Counter::Time) => 0,
+        Some(Counter::PlusOne) => 1,
+        Some(Counter::Loyalty) => 2,
+        None if !each => 3,
+        _ => return Err("engine:counters removed kind".into()),
+    };
+    let code = 1 + 2 * kind + u8::from(each);
+    let mode = MODE
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| code >> i & 1 != 0)
+        .fold(0, |m, (_, b)| m | b);
+    Ok(last_bits(nth) | mode)
+}
+
+/// The carrier, seat and subject of a removal row `ev` (CR 603.2): the
+/// last-removal row (CR 122.1, 702.63a), of time counters only, whose
+/// `LAST` mark is the removal of the last one; or a removal row whose `by`
+/// is the seat the removal row names (CR 122.6), where only "you" compiles,
+/// since a removal no player made passes no other relation's test.
+pub(super) fn removed_parts(
+    ev: &TriggerEvent,
+) -> Result<(gx_prog::spell::On, u8, &gx_ir::filter::Filter), Refusal> {
+    use gx_prog::spell::seat;
+    let at = |s, objects| Ok((gx_prog::spell::On::Enter, s, objects));
+    let (objects, counter, by, each) = match ev {
+        TriggerEvent::LastCounterRemoved { objects, counter } => {
+            if *counter != Counter::Time {
+                return Err("engine:last counter kind".into());
+            }
+            return at(seat::ANY, objects);
+        }
+        TriggerEvent::CountersRemoved {
+            objects,
+            counter,
+            by,
+            each,
+        } => (objects, counter, by, each),
+        _ => return Err("engine:counters removed".into()),
+    };
+    removal_bits(*counter, *each, None)?;
+    match by.as_ref().map(super::parts::seat_of).transpose()? {
+        None => at(seat::ANY, objects),
+        Some(seat::YOU) => at(seat::YOU, objects),
+        Some(_) => Err("engine:counters removed by".into()),
+    }
 }
