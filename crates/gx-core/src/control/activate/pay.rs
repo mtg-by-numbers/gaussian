@@ -101,9 +101,10 @@ pub(super) fn pay<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     }
     if ab.tap && !untapped_in_window(cx, f, ab) {
         // `{T}` goes through `act` (D4, CR 603.2): tap replacements and
-        // "becomes tapped" triggers see it. The frame moves to commit first,
-        // so a tap suspended on a replacement choice resumes there (F17).
-        cx.set_pc(f.at, after_pay(ab))?;
+        // "becomes tapped" triggers see it. The caller (`activate::run`)
+        // advances `f`'s pc to `after_pay(ab)` right after `pay` returns
+        // `Ok(true)`, including when `act` suspended on a `Replace` frame
+        // above `f` (F17).
         let env = &mut *cx.env;
         let ev = [Event::tap(0, src.to_u32())];
         act::act::<J, L, G>(cx.g, cx.d, cx.log, &mut env.derive, &ev, &[], &[])

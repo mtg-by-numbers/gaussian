@@ -7,6 +7,15 @@ use gx_state::store::d01_store_identity_zones::Slot;
 
 /// What phases 2 and 4 tell the trigger side.
 pub trait Observe {
+    /// Whether this observer inspects events (`false` for [`NoObserve`]).
+    /// Monomorphized callers on [`NoObserve`] constant-fold this to `false`,
+    /// compiling away the per-row `resolved` / `lki_of` and `after_write`
+    /// loops; dynamic callers (`&mut dyn Observe`) pay one check per batch
+    /// instead of per-row work.
+    #[inline(always)]
+    fn enabled(&self) -> bool {
+        true
+    }
     /// Phase 2: `ev` is about to be emitted; `lki` is the pre-batch copy
     /// of the object it moves, if any (CR 603.10a, 608.2h).
     fn look_back(&mut self, ev: &Event, lki: Option<&Slot>);
@@ -18,6 +27,10 @@ pub trait Observe {
 pub struct NoObserve;
 
 impl Observe for NoObserve {
+    #[inline(always)]
+    fn enabled(&self) -> bool {
+        false
+    }
     fn look_back(&mut self, _: &Event, _: Option<&Slot>) {}
     fn after_write(&mut self, _: &Event) {}
 }

@@ -39,7 +39,11 @@ pub(super) fn total<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     if xcost::count(ab) > 0 {
         xcost::total(cx, f, ab, &mut cost);
     }
-    cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(cost))?;
+    if cost != [0; 8] {
+        cx.set(f.at as usize + PLAN, 8, u64::from_le_bytes(cost))?;
+    } else {
+        debug_assert_eq!(cx.read(f.at as usize + PLAN, 8), 0);
+    }
     // CR 605.3a: a mana ability a window let in unpaid pays its cost in a
     // window of its own ([`super::afford::fed`]).
     let next = if (!ab.mana && !crate::control::pay::pool_pays(cx, f, seat)?)

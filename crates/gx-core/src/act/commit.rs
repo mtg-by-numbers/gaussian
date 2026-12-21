@@ -57,12 +57,14 @@ where
     let combat = crate::control::combat::rows(&*g.regions().combat) != 0
         && rows.iter().any(|e| e.may_write() & COMBAT_INPUTS != 0)
         && !combat_skip::cannot_touch_combat(g, pcx.prog, rows);
-    let mut watch_died = None;
-    let mut arrived = None;
-    let mut pre = tally::Pre::none(&mut watch_died, &mut arrived);
-    tally::scan(g, d, pcx, rows, &mut pre)?;
     let rare = pcx.prog.rare();
-    commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, &pre, rare))?;
+    if tally::may_tally(rows) {
+        tally::with_scan(g, d, pcx, rows, |g, d, pcx, pre| {
+            commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, pre, rare))
+        })?;
+    } else {
+        commit_rows::<J, L, G, O>(g, d, log, pcx, rows, batch, (run, combat, None, rare))?;
+    }
     // CR 603.8: a state trigger hears the state after each batch, not only at
     // priority; a state true between two batches of one resolution counts.
     // Costs one bit test while the program has no state trigger.
@@ -85,7 +87,7 @@ fn commit_rows<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    (run, combat, pre, rare): (Run<'_, O>, bool, &tally::Pre<'_>, u32),
+    (run, combat, pre, rare): (Run<'_, O>, bool, Option<&tally::Pre<'_>>, u32),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -117,7 +119,13 @@ fn commit_body<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source, O>(
     pcx: &mut PullCx<'_>,
     rows: &[Event],
     batch: u16,
-    (run, combat, snaps, pre, rare): (Run<'_, O>, bool, lki::Snaps<'_>, &tally::Pre<'_>, u32),
+    (run, combat, snaps, pre, rare): (
+        Run<'_, O>,
+        bool,
+        lki::Snaps<'_>,
+        Option<&tally::Pre<'_>>,
+        u32,
+    ),
 ) -> Result<(), ActError>
 where
     G::Derived: Buffer,
@@ -128,10 +136,12 @@ where
         words: run.payload,
         shuf: run.shuf,
     };
-    for i in 0..rows.len() {
-        let ev = resolved(g, rows, i, batch);
-        let lki = lki::lki_of(g, &ev);
-        run.obs.look_back(&ev, lki.as_ref());
+    if run.obs.enabled() {
+        for i in 0..rows.len() {
+            let ev = resolved(g, rows, i, batch);
+            let lki = lki::lki_of(g, &ev);
+            run.obs.look_back(&ev, lki.as_ref());
+        }
     }
     let inherent_dmg = (run.phase1 || crate::trigger::inherent::ring_active(g))
         && crate::trigger::inherent::has_combat_damage(g, rows);
@@ -163,8 +173,10 @@ where
         && listen::unheard(&*g, &mut *d, pcx.prog, rows)
     {
         quiet::<J, L, G>((g, d, log, pcx), rows, batch, (pay, pre))?;
-        for ev in rows {
-            run.obs.after_write(&stamped(ev));
+        if run.obs.enabled() {
+            for ev in rows {
+                run.obs.after_write(&stamped(ev));
+            }
         }
         return Ok(());
     }
@@ -200,8 +212,10 @@ where
         Ok(())
     };
     with_lists(rows.len(), &mut body)?;
-    for ev in rows {
-        run.obs.after_write(&stamped(ev));
+    if run.obs.enabled() {
+        for ev in rows {
+            run.obs.after_write(&stamped(ev));
+        }
     }
     Ok(())
 }
@@ -230,7 +244,7 @@ fn with_lists(
 fn commit_phases<J: Journal, L: FullLog + ?Sized, G: EmitStore + Source>(
     (g, d, log, pcx): (&mut G, &mut G::Derived, &mut L, &mut PullCx<'_>),
     (rows, hosts, batch): (&[Event], &[u32], u16),
-    (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, &tally::Pre<'_>),
+    (pay, snaps, pre): (Pay<'_>, lki::Snaps<'_>, Option<&tally::Pre<'_>>),
     (combat, inherent_dmg, speed_loss, siege_watch, (room, taken)): (
         bool,
         bool,
@@ -264,7 +278,9 @@ where
             patch_hold::hold::<J, L, G>((g, d, log), rows, batch)?
         };
         emit_rows::<J, L, G>(g, d, log, rows, batch, pay)?;
-        tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre)?;
+        if let Some(pre) = pre {
+            tally::write::<J, L, G>((g, d, log, pcx), rows, batch, pre)?;
+        }
         let tri = (|| -> Result<(), crate::trigger::TrigError> {
             if held.is_none() || !gx_state::mutant::on("ceased-token-trigger-lost") {
                 crate::trigger::pend::<J, L, G>(g, d, log, (rows, hosts), batch, matches)?;
