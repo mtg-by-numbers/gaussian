@@ -30,7 +30,7 @@ use gx_prog::op::{Arg, Instr, Opcode};
 use gx_prog::spell::{Ability, FlexPip, On, Spell, Timing, leg};
 use gx_prog::subtype_kinds::ty;
 use gx_state::event::mana;
-use gx_view::ce::part::{Program, layout, zone_bit};
+use gx_view::ce::part::{Program, zone_bit};
 use gx_view::chars::kw;
 use gx_view::sba_cand::counter;
 use gx_view::sba_cand::ty::BASIC;
@@ -376,17 +376,12 @@ impl CardFacts {
     }
 }
 
-/// The faces of a card of layout `layout`, starting at 0 in face order: the
-/// same faces `gx-core`'s cast listing offers (`control::cast::faces`).
-/// A face whose layout has more than one is read only at 0 unless the layout
-/// casts face 1 (a modal double-faced card, an Adventure's inset, a
-/// Prototype's, a bestowed Aura) or splits (both halves, CR 709.4).
+/// The faces of a card of layout `layout`, starting at 0 in face order:
+/// matches [`crate::templates::faces_of_layout`] across single-face, two-face
+/// (`MODAL`, `ADVENTURE`, `OMEN`, `PROTOTYPE`, `BESTOW`, `TRANSFORMING`,
+/// `FLIP`, `MELD`), and three-face (`SPLIT`, `ROOM`) layouts.
 const fn faces_of(layout: u8) -> u8 {
-    match layout {
-        layout::SPLIT => 3,
-        layout::MODAL | layout::ADVENTURE | layout::OMEN | layout::PROTOTYPE | layout::BESTOW => 2,
-        _ => 1,
-    }
+    crate::templates::faces_of_layout(layout)
 }
 
 /// One face's row: the printed face, its spell's class, its mana, and its

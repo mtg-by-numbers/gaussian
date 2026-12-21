@@ -513,3 +513,52 @@ fn with_keys_sparse_allows_zero_and_rejects_duplicates_and_negatives() {
     );
     assert!(CardLib::load_file(std::path::Path::new("/nonexistent/cardlib.bin")).is_err());
 }
+
+#[test]
+fn multi_face_layouts_populate_back_and_split_faces() {
+    use gx_view::ce::part::layout;
+
+    struct MultiLayoutProg;
+    impl Program for MultiLayoutProg {
+        fn layout(&self, card: u16) -> u8 {
+            match card {
+                1 => layout::TRANSFORMING,
+                2 => layout::FLIP,
+                3 => layout::MELD,
+                4 => layout::ROOM,
+                5 => layout::ADVENTURE,
+                _ => layout::NORMAL,
+            }
+        }
+        fn face(&self, card: u16, face: u8) -> Face {
+            Face {
+                types: if face == 0 { ty::CREATURE } else { ty::INSTANT },
+                mana_value: (card as u8) * 10 + face,
+                power: (card as i16) + i16::from(face),
+                toughness: (card as i16) * 2 + i16::from(face),
+                ..Face::default()
+            }
+        }
+    }
+
+    let f = CardFacts::build(&MultiLayoutProg, 6)
+        .with_keys(&[11, 22, 33, 44, 55, 66])
+        .expect("keys");
+    for card in [1u16, 2, 3, 5] {
+        let f0 = f.get(card, 0).expect("front face");
+        let f1 = f.get(card, 1).expect("back face");
+        assert_eq!((f0.mv, f0.power), ((card as u8) * 10, card as i16));
+        assert_eq!(
+            (f1.mv, f1.power, f1.has(kind::INSTANT)),
+            ((card as u8) * 10 + 1, card as i16 + 1, true)
+        );
+        assert!(f.get(card, 2).is_none());
+    }
+    assert_eq!(f.get_by_key(11, 1), f.get(1, 1));
+    for face in 0..=2u8 {
+        let rf = f.get(4, face).expect("room face");
+        assert_eq!(rf.mv, 40 + face);
+    }
+    assert!(f.get(4, 3).is_none());
+    assert!(f.get(6, 1).is_none());
+}

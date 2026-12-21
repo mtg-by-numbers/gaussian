@@ -54,6 +54,26 @@ pub const FRONT_V3: u32 = 3;
 pub const GAME3_DIM: usize = 8;
 /// `rows/3` seat feature width (`u7`, multiple of 4).
 pub const SEAT3_DIM: usize = 28;
+/// Index of the departed-seat boolean (`0` or `127`) inside a `rows/3` seat row.
+pub const SEAT3_LEFT: usize = 5;
+/// Index of the clamped life feature (`clamp7(life * 2)`) inside a `rows/3` seat row.
+pub const SEAT3_LIFE: usize = 6;
+/// Index of the commander-casts feature inside a `rows/3` seat row.
+pub const SEAT3_CMD_CASTS: usize = 20;
+/// Index of the untapped-lands count feature inside a `rows/3` seat row.
+pub const SEAT3_UNTAPPED_LANDS: usize = 21;
+/// Index of the untapped-mana-sources count feature inside a `rows/3` seat row.
+pub const SEAT3_UNTAPPED_MANA: usize = 22;
+/// Index of the total creature board-power feature (`clamp7(board_power * 4)`) inside a `rows/3` seat row.
+pub const SEAT3_BOARD_POWER: usize = 23;
+/// Index of the total creature board-toughness feature (`clamp7(board_tough * 4)`) inside a `rows/3` seat row.
+pub const SEAT3_BOARD_TOUGH: usize = 24;
+/// Index of the creature count feature (`clamp7(creatures * 12)`) inside a `rows/3` seat row.
+pub const SEAT3_CREATURES: usize = 25;
+/// Index of the relative life-rank feature (`0..=127`) inside a `rows/3` seat row.
+pub const SEAT3_LIFE_RANK: usize = 26;
+/// Index of the relative board-rank feature (`0..=127`) inside a `rows/3` seat row.
+pub const SEAT3_BOARD_RANK: usize = 27;
 /// `rows/3` object feature width (`u7`, multiple of 4).
 pub const OBJ3_DIM: usize = 72;
 /// `rows/3` + frozen 64D card-library object feature width (`u7`, multiple of 8).
@@ -432,17 +452,17 @@ pub(super) fn write_object_ext(
 /// Writes the 8 `rows/3` seat extension features (`out[20..28]`).
 #[inline]
 pub(super) fn write_seat_ext(out: &mut [u8], r: usize, commander_casts: u8, sum: &SeatSummary) {
-    out[20] = clamp7(i64::from(commander_casts) * 32);
+    out[SEAT3_CMD_CASTS] = clamp7(i64::from(commander_casts) * 32);
     if r < SEATS3 {
-        out[21] = clamp7(i64::from(sum.untapped_lands[r]) * 12);
-        out[22] = clamp7(i64::from(sum.untapped_mana[r]) * 12);
-        out[23] = clamp7(i64::from(sum.board_power[r]) * 4);
-        out[24] = clamp7(i64::from(sum.board_tough[r]) * 4);
-        out[25] = clamp7(i64::from(sum.creatures[r]) * 12);
-        out[26] = sum.life_rank[r];
-        out[27] = sum.board_rank[r];
+        out[SEAT3_UNTAPPED_LANDS] = clamp7(i64::from(sum.untapped_lands[r]) * 12);
+        out[SEAT3_UNTAPPED_MANA] = clamp7(i64::from(sum.untapped_mana[r]) * 12);
+        out[SEAT3_BOARD_POWER] = clamp7(i64::from(sum.board_power[r]) * 4);
+        out[SEAT3_BOARD_TOUGH] = clamp7(i64::from(sum.board_tough[r]) * 4);
+        out[SEAT3_CREATURES] = clamp7(i64::from(sum.creatures[r]) * 12);
+        out[SEAT3_LIFE_RANK] = sum.life_rank[r];
+        out[SEAT3_BOARD_RANK] = sum.board_rank[r];
     } else {
-        out[21..28].fill(0);
+        out[SEAT3_UNTAPPED_LANDS..SEAT3_DIM].fill(0);
     }
 }
 
