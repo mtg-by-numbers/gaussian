@@ -96,6 +96,7 @@ files! {
     stand_in_names = "stand_in_names.rs",
     tap_own_mutant = "tap_own_mutant.rs",
     template = "template.rs",
+    template_draw_sac = "template_draw_sac.rs",
     template_gaps = "template_gaps.rs",
     template_own_kills = "template_own_kills.rs",
     template_token_sac = "template_token_sac.rs",

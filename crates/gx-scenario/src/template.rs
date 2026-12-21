@@ -6,6 +6,7 @@
 
 pub mod assign;
 pub mod block;
+pub mod draw_sac;
 mod each;
 pub mod expand;
 pub mod face;
@@ -281,6 +282,11 @@ pub const SPECS: &[Spec] = &[
         name: "token-sac",
         expand: token_sac::expand_token_sac,
         wrong: &[Mutation::CostSacrificedTokenSkipsDying],
+    },
+    Spec {
+        name: "draw-sac",
+        expand: draw_sac::expand_draw_sac,
+        wrong: &[Mutation::ReplacedEmptyDrawEndsDraws],
     },
 ];
 

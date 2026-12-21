@@ -67,6 +67,11 @@ group! {
     MoveToHandIsDraw,
     /// A draw from an empty library leaves no mark (CR 121.4).
     EmptyDrawForgotten,
+    /// A replaced draw from an empty library ends a draw of several cards, as
+    /// an unreplaced one does: the later draws are never replaced (CR 121.2,
+    /// 121.6a, 614.11). No ledger row: only the `draw-sac` template's cases kill
+    /// it (`template::SPECS`).
+    ReplacedEmptyDrawEndsDraws,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -94,6 +99,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EmptyDrawNotOffered, "empty-draw-not-offered"),
     (M::MoveToHandIsDraw, "move-to-hand-is-draw"),
     (M::EmptyDrawForgotten, "empty-draw-forgotten"),
+    (M::ReplacedEmptyDrawEndsDraws, "replaced-empty-draw-ends-draws"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -216,4 +222,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::EmptyDrawNotOffered, "gx-core::exec"),
     (M::MoveToHandIsDraw, "gx-core::exec"),
     (M::EmptyDrawForgotten, "gx-state::zone"),
+    (M::ReplacedEmptyDrawEndsDraws, "gx-core::exec"),
 ];
