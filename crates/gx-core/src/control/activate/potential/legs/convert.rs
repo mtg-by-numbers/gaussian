@@ -217,6 +217,22 @@ fn split<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 impl Budget<'_> {
+    /// The walk where `alt`'s permanent chooses otherwise (`one_pay`, CR
+    /// 605.3a): `(slot, true)` makes no mana of its own and any tap leg may
+    /// take it; `(slot, false)` is taken by no tap leg but its own.
+    pub(in super::super) fn alt(mut self, alt: Option<(u16, bool)>) -> Self {
+        if alt.is_some() {
+            self.pools = Some(Pools {
+                alt,
+                ..Pools::EMPTY
+            });
+        }
+        self
+    }
+    /// Whether the walk claimed for some ability with a tap leg.
+    pub(in super::super) const fn tap_leg(&self) -> bool {
+        self.tap_leg
+    }
     /// [`Budget::claim`] of up to `cap` activations of `ab`, an ability of
     /// `who` without `{T}` (`emit_pools`), noting it starved when its tap leg
     /// found no free helper, as `tap_fits` does for one with `{T}`.
@@ -437,6 +453,21 @@ pub(super) fn single<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
     })
 }
 
+/// Whether the pairing trades source `c`'s units: a shape [`single`] reads,
+/// its engine point aside (`one_pay` leaves such a source to the pairing).
+pub(in super::super) fn reads<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    c: u16,
+) -> Result<bool, StepError> {
+    Ok(matches!(
+        slot::slot_mana(cx, seat, c, u128::MAX)?,
+        SlotMana::SingleFixed { .. }
+            | SlotMana::SingleFlex { .. }
+            | SlotMana::Multi(MultiShape::Cells { .. })
+    ))
+}
+
 /// The unit of a supply that holds exactly one, fixed or flexible.
 pub(super) fn only_unit(s: &Supply) -> Option<Unit> {
     if s.units() != 1 || s.multi.len != 0 || s.coupled.len != 0 {
@@ -530,6 +561,10 @@ pub(super) fn is_counted_tap_source<
     (lost, skip): (Option<&Lost>, Skip<'_>),
     pools: &Pools,
 ) -> Result<bool, StepError> {
+    // A permanent whose own mana `one_pay` leaves out is free for the leg.
+    if pools.alt == Some((cand, true)) {
+        return Ok(false);
+    }
     let m = act_sets::masks(&cx.d.view(), usize::from(cand));
     let mut want = if m[1] != act_sets::OVERFLOW || !act_sets::is_overflow(m) {
         u64::from(m[1] & m[2])

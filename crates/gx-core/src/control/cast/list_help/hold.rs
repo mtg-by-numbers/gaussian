@@ -37,7 +37,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 
 use super::super::super::activate::{
-    Afford, Met, PlainMemo, SLOT_WORDS, SkipSlots, bits, pays_for_life, potential_cells_only,
+    Afford, Met, PlainMemo, SLOT_WORDS, SkipSlots, bits, pays_again, potential_cells_only,
     try_potential_into_without_life,
 };
 use super::super::super::{Ctx, GameStore, StepError, commander};
@@ -571,9 +571,9 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         walked
     }
 
-    /// `activate::pays_for_life` for the cast being tested, without the cards
-    /// it holds back (none outside a hold). The escape exile's cards are the
-    /// ones [`Self::hold_back`] chose, from the listing's own walk.
+    /// `activate::pays_again` for the cast being tested, without the cards
+    /// it holds back (none outside a hold), from what the listing's walk noted. The escape exile's cards are the ones [`Self::hold_back`] chose,
+    /// from the listing's own walk.
     #[cold]
     #[inline(never)]
     pub(in crate::control::cast) fn pays_held<
@@ -588,11 +588,14 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         pips: &Pips,
         admit: u128,
     ) -> Result<bool, StepError> {
+        let (again, Some(walked)) = ((pips, admit), self.met.as_ref()) else {
+            return Ok(false);
+        };
         let Some(h) = self.yard.as_ref() else {
-            return pays_for_life(cx, (seat, [None::<u16>, None]), pips, admit);
+            return pays_again(cx, (seat, [None::<u16>, None]), again, walked);
         };
         let Some((n, among)) = &h.esc else {
-            return pays_for_life(cx, (seat, [Some(h.slot), None]), pips, admit);
+            return pays_again(cx, (seat, [Some(h.slot), None]), again, walked);
         };
         let met = match &self.shared {
             Some((_, m, _)) => Some(m),
@@ -600,7 +603,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
             None => self.met.as_ref(),
         };
         let skip = choose(h.slot, (*n, among), met);
-        pays_for_life(cx, (seat, skip), pips, admit)
+        pays_again(cx, (seat, skip), again, walked)
     }
 
     /// Ends [`Self::hold`]: the listing's own potential is back in place.

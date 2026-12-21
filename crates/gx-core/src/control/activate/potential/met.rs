@@ -46,6 +46,8 @@ pub(crate) struct Met {
     /// Whether a source was changed for another (`convert`), which reads
     /// sources the walk did not name.
     starved: bool,
+    /// Whether some ability with a tap leg was claimed for ([`Self::taps_again`]).
+    taps: bool,
     /// Whether some life-cost mana ability got less than its life covers
     /// because another took the life first (CR 119.4): a payment the supply
     /// does not cover may be covered by a walk for that payment alone
@@ -64,6 +66,7 @@ impl Met {
             seen: None,
             triggers: true,
             starved: true,
+            taps: true,
             life_short: false,
             cond: true,
         }
@@ -72,6 +75,7 @@ impl Met {
     #[inline]
     pub(crate) fn note_plain(&mut self) {
         (self.triggers, self.starved, self.life_short) = (false, false, false);
+        self.taps = false;
         self.cond = false;
         self.seen = None;
     }
@@ -85,6 +89,7 @@ impl Met {
     ) {
         let Some(m) = met else { return };
         (m.triggers, m.starved) = (triggers.is_some(), budget.starved());
+        m.taps = budget.tap_leg();
         m.life_short = budget.life.short;
         m.seen = budget.seen();
         // What the trigger walk's own legs looked at is read too.
@@ -119,6 +124,21 @@ impl Met {
             s.get(usize::from(slot) / 32)
                 .is_some_and(|&w| w & (1 << (slot % 32)) != 0)
         })
+    }
+    /// What a payment the walk did not cover may be walked again for
+    /// ([`super::pays_again`]): it was short of life, or [`Self::taps_again`].
+    pub(crate) fn walks_again(&self) -> bool {
+        self.life_short || self.taps_again()
+    }
+    /// Whether some leg looked at something to pay with, an ability with a
+    /// tap leg was claimed for, and no mana trigger added mana: a tap leg may
+    /// choose otherwise ([`super::pays_for_taps`]).
+    pub(crate) const fn taps_again(&self) -> bool {
+        self.taps && !self.triggers && self.seen.is_some()
+    }
+    /// The slots a leg looked at, when [`Self::taps_again`].
+    pub(crate) fn alts(&self) -> Option<&[u32; SLOT_WORDS]> {
+        self.seen.as_ref().filter(|_| self.taps_again())
     }
     fn looked(&self, set: &[u32; SLOT_WORDS]) -> bool {
         self.seen

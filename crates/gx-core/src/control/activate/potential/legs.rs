@@ -24,11 +24,12 @@ mod kinds;
 mod trade;
 mod yard;
 
+pub(super) use convert::reads;
+use kinds::{bit, clear_bit, has_tap_leg, set_bit, take_same};
 pub(super) use kinds::{
     has_pool_leg, has_pool_or_ctr, is_free_leg, is_hand_leg, is_per_ab_leg, is_pool_leg,
     uncacheable_leg,
 };
-use kinds::{has_tap_leg, take_same};
 pub(crate) use kinds::{shares, takes_hand};
 pub(crate) use yard::to_come;
 
@@ -104,6 +105,8 @@ pub(super) struct Budget<'a> {
     converting: bool,
     /// Whether the walk settles (`trade`): only then may an outlet's leg leave a source.
     trading: bool,
+    /// Whether some ability with a tap leg was claimed for (`Met::taps_again`).
+    tap_leg: bool,
     /// Slots with a ready tap-leg ability no free helper fit.
     starved: [u16; STARVED],
     n_starved: u8,
@@ -122,6 +125,7 @@ impl<'a> Budget<'a> {
             pools: None,
             converting: false,
             trading: false,
+            tap_leg: false,
             starved: [0; STARVED],
             n_starved: 0,
         }
@@ -142,16 +146,9 @@ impl<'a> Budget<'a> {
     #[inline]
     pub(super) fn with_skip(extra_life: u32, skip: &'a dyn SkipCheck, outer: Option<u16>) -> Self {
         Self {
-            life: LifeBudget::new(extra_life),
-            energy: EnergyBudget::new(0),
-            legs_touched: false,
             skip: Some(skip),
             outer_reserved: outer,
-            pools: None,
-            converting: false,
-            trading: false,
-            starved: [0; STARVED],
-            n_starved: 0,
+            ..Budget::new(extra_life)
         }
     }
     #[inline]
@@ -347,7 +344,7 @@ impl<'a> Budget<'a> {
         (ab, lost): (&Ability<'_>, Option<&Lost>),
         (cap, commit): (u16, bool),
     ) -> Result<u16, StepError> {
-        self.legs_touched = true;
+        (self.legs_touched, self.tap_leg) = (true, self.tap_leg || has_tap_leg(ab));
         if self.converting {
             return Ok(cap.min(1));
         }
@@ -457,6 +454,8 @@ struct Pools {
     /// Outlets, the sources they left, those their own ability without `{T}`
     /// sacrificed, and those the outlets took, to trade (`trade`).
     trade: [[u32; SLOT_WORDS]; 4],
+    /// The permanent that chooses otherwise ([`Budget::alt`]).
+    alt: Option<(u16, bool)>,
 }
 impl Pools {
     const EMPTY: Self = Self {
@@ -470,9 +469,11 @@ impl Pools {
         seen: [0; SLOT_WORDS],
         by: [(0, 0); SACKERS],
         trade: [[0; SLOT_WORDS]; 4],
+        alt: None,
     };
     fn excluded(&self, lost: Option<&Lost>, skip: Skip<'_>, kind: u8, slot: u16, c: u16) -> bool {
-        let skipped = skip.is_some_and(|s| s.skipped(c));
+        // A permanent whose own mana `one_pay` leaves out is skipped as a source only.
+        let skipped = skip.is_some_and(|s| s.skipped(c) && self.alt != Some((c, true)));
         match kind {
             leg::SACRIFICE | leg::SACRIFICE_OTHER => {
                 bit(&self.sac, c)
@@ -481,7 +482,10 @@ impl Pools {
                     || (bit(&self.sac, slot) && bit(&self.sac_sources, c))
             }
             leg::TAP_UNTAPPED => {
-                bit(&self.tapped, c) || skipped || lost.is_some_and(|l| bar::lost_bit(l, 1, c))
+                bit(&self.tapped, c)
+                    || skipped
+                    || lost.is_some_and(|l| bar::lost_bit(l, 1, c))
+                    || (self.alt == Some((c, false)) && c != slot)
             }
             spell_legs::EXILE_FROM_GRAVEYARD => {
                 bit(&self.yard, c) || skipped || lost.is_some_and(|l| bar::lost_bit(l, 0, c))
@@ -664,21 +668,6 @@ pub(crate) fn claimed_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         convert::take_free(cx, seat, &mut budget, &mut s)?;
     }
     Ok(budget.pools.map(|p| (kinds::taken(&p), p.yard)))
-}
-
-fn bit(set: &[u32; SLOT_WORDS], slot: u16) -> bool {
-    set.get(usize::from(slot) / 32)
-        .is_some_and(|w| w & (1 << (slot % 32)) != 0)
-}
-fn set_bit(set: &mut [u32; SLOT_WORDS], slot: u16) {
-    if let Some(w) = set.get_mut(usize::from(slot) / 32) {
-        *w |= 1 << (slot % 32);
-    }
-}
-fn clear_bit(set: &mut [u32; SLOT_WORDS], slot: u16) {
-    if let Some(w) = set.get_mut(usize::from(slot) / 32) {
-        *w &= !(1 << (slot % 32));
-    }
 }
 
 /// [`claim_one`], or for a forage leg the legs it stands for (`yard::claim`).

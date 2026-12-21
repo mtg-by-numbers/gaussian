@@ -305,7 +305,7 @@ const BOARDS: u64 = 48;
 /// taps a creature counted for its own graveyard-exiling mana, and 9048, a mana ability tapping two
 /// creatures, one of them counted for its own mana (#6529).
 const SHAPES: &[u64] = &[
-    3837, 1768, 6020, 7479, 5263, 8136, 9636, 2700, 5283, 5578, 6640, 8825, 3269, 9048,
+    3837, 1768, 6020, 7479, 5263, 8136, 9636, 2700, 5283, 5578, 6640, 8825, 3269, 9048, 789,
 ];
 
 /// Every disagreement the boards of seeds `1..=BOARDS` and [`SHAPES`] show on main, with its

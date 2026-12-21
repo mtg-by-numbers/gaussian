@@ -12,6 +12,7 @@ mod energy;
 mod legs;
 pub(in crate::control::activate) mod manatrig;
 mod met;
+mod one_pay;
 pub mod proved;
 mod slot;
 mod word;
@@ -24,6 +25,7 @@ pub(crate) use energy::spend;
 use legs::Budget;
 pub(crate) use legs::{SkipSlots, claimed_pools, has_tap_pool, shares, takes_hand, to_come};
 pub(crate) use met::{Met, try_potential_met};
+pub(crate) use one_pay::{pays_again, pays_for_life, pays_for_taps};
 pub(crate) use slot::{MultiShape, SlotMana, life_cost, slot_mana, unmerge_unit};
 use slot::{
     SourceKind, flex_unit_of, has_legged_free, lost_ab, source, source_tracked, source_with_want,
@@ -612,12 +614,14 @@ pub(crate) fn try_potential_into_without<
 /// energy counters of the seat's one count (CR 118.10, 107.14: the energy an
 /// ability's own cost takes is not there for a mana ability to pay), and the
 /// one payment, total and `admit` mask, it counts for, if any
-/// (`LifeBudget::only`). A pair `(life, energy)` counts for every payment.
+/// (`LifeBudget::only`), and the one source that chooses otherwise, if any
+/// (`one_pay::pays_for_taps`). A pair `(life, energy)` counts for every payment.
 #[derive(Clone, Copy)]
 pub(crate) struct Extra {
     life: u32,
     energy: u32,
     only: Option<(gx_prog::spell::Pips, u128)>,
+    alt: Option<(u16, bool)>,
 }
 
 impl From<(u32, u32)> for Extra {
@@ -627,6 +631,7 @@ impl From<(u32, u32)> for Extra {
             life,
             energy,
             only: None,
+            alt: None,
         }
     }
 }
@@ -637,37 +642,8 @@ impl Extra {
     fn budget(self, skip: &dyn legs::SkipCheck, outer: Option<u16>) -> Budget<'_> {
         let mut b = Budget::with_skip(self.life, skip, outer).spent_energy(self.energy);
         b.life.only = self.only;
-        b.settles()
+        b.alt(self.alt).settles()
     }
-}
-
-/// Whether `seat` pays `t` under `admit` with a supply walked for that one
-/// payment without the cards `skip` holds back (CR 601.2a): a life-cost mana
-/// ability whose unit pays none of `t` is left out and its life kept for the
-/// rest (CR 119.4, 601.2g, 106.6). Asked only when the walk for every payment
-/// ([`Met::life_short`]) gave some ability less life than it could use and its
-/// supply does not pay `t`: its order may have spent the life on mana `t` cannot take.
-#[cold]
-pub(crate) fn pays_for_life<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-    (seat, skip): (u8, impl SkipSlots),
-    t: &gx_prog::spell::Pips,
-    admit: u128,
-) -> Result<bool, StepError> {
-    let mut s = Supply::of([0; unit::CELLS]);
-    let only = Some((*t, admit));
-    try_potential_into_without_life(
-        cx,
-        seat,
-        (skip, None, None),
-        Extra {
-            life: 0,
-            energy: 0,
-            only,
-        },
-        (&mut s, None, None),
-    )?;
-    Ok(mana::pays(&s, t, admit))
 }
 
 /// [`try_potential_into_without`] from `extra` ([`Extra`]), with `outer`

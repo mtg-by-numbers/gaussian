@@ -2,7 +2,9 @@
 //! `gx-scenario::run::engine::mutant::tap_cost_helpers`: wrong engines of a
 //! mana ability whose cost taps other untapped creatures, beside creatures
 //! counted for their own `{T}` mana (CR 605.3a, 601.2g-h;
-//! `gx_core::control::activate::potential::legs::convert`, #6529).
+//! `gx_core::control::activate::potential::legs::convert`, #6529), and of the
+//! walk for one payment where such a permanent chooses otherwise
+//! (`gx_core::control::activate::potential::one_pay`, #6405).
 
 group! {
     TapCostHelpers;
@@ -23,6 +25,14 @@ group! {
     /// (wrong, CR 605.3a, 702.51a). Point in
     /// `gx-core::control::activate::potential::legs` (`claimed_pools`).
     TapPairHelpersNotTaken,
+    /// No walk for one payment lets a permanent a tap leg looked at choose
+    /// otherwise: the walk for every payment picks one mana by slot order, so
+    /// a cast only the other pays is not listed (wrong, CR 605.3a, 601.2g).
+    TapAltNeverWalked,
+    /// The permanent that walk lets a tap leg take still makes its own mana:
+    /// one permanent counted in both, so an unpayable cast is listed (wrong,
+    /// CR 605.3a).
+    TapAltFodderKeepsMana,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -31,12 +41,16 @@ pub const POINTS: &[(M, &str)] = &[
     (M::TaplessTapLegNeverPaired, "tapless-tap-leg-never-paired"),
     (M::TapCostHelperCountedTwice, "tap-cost-helper-counted-twice"),
     (M::TapPairHelpersNotTaken, "tap-pair-helpers-not-taken"),
+    (M::TapAltNeverWalked, "tap-alt-never-walked"),
+    (M::TapAltFodderKeepsMana, "tap-alt-fodder-keeps-mana"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
 
 const GRAVE: &str = "a-real-convoke-beside-a-graveyard-mana-creature-another-cost-taps";
 const ELVES: &str = "a-real-creature-tapping-two-creatures-may-tap-a-mana-creature";
+const EITHER: &str = "a-real-artifact-and-creature-tapping-each-other-make-either-mana";
+const BLOOM: &str = "a-real-creature-may-tap-an-artifact-counted-for-its-own-mana";
 
 /// Claim-scoped mutations: CR ids and the scenario stems that must fail on it.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[
@@ -44,9 +58,12 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::TaplessTapLegNeverPaired, &["605.3a"], &[ELVES]),
     (M::TapCostHelperCountedTwice, &["605.3a"], &[GRAVE, ELVES]),
     (M::TapPairHelpersNotTaken, &["605.3a"], &[ELVES]),
+    (M::TapAltNeverWalked, &["605.3a"], &[EITHER]),
+    (M::TapAltFodderKeepsMana, &["605.3a"], &[BLOOM]),
 ];
 
 const CONVERT: &str = "gx-core::control::activate::potential::legs::convert";
+const ONE_PAY: &str = "gx-core::control::activate::potential::one_pay";
 
 /// The module each engine point breaks.
 pub const HOMES: &[(M, &str)] = &[
@@ -57,4 +74,6 @@ pub const HOMES: &[(M, &str)] = &[
         M::TapPairHelpersNotTaken,
         "gx-core::control::activate::potential::legs",
     ),
+    (M::TapAltNeverWalked, ONE_PAY),
+    (M::TapAltFodderKeepsMana, ONE_PAY),
 ];

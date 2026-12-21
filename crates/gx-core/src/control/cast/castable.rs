@@ -304,7 +304,8 @@ fn unaffordable_targeted<
         && memo.exact
     {
         let t = locked_total(spell, &[0; 8]);
-        if !memo.pays(&t, 0) {
+        // A walk for this payment alone may still pay (`Listing::pays_at`).
+        if !memo.pays(&t, 0) && memo.met.as_ref().is_none_or(|m| !m.walks_again()) {
             memo.paid = Some((card, face, false));
             return true;
         }
