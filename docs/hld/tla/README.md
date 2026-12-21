@@ -646,8 +646,11 @@ A corpus is a folder of traces in the recorder's decoded line shape. Runs are cu
 43 seconds of wall time in 22 shards; the largest JVM held 748 MiB. 
 
 `Trace.tla` reads its lines with the `Json` module, which the TLA+ tools ship from release 1.8.0 on. The
-validator therefore needs the 1.8.0 build (the one the numbers here are from; `run.py` pins its sha256 and
-fetches it beside the 1.7.4 jar when missing). `test_validate.py` runs TLC on five hand-written traces
+validator therefore needs the 1.8.0 build (the one the numbers here are from; `run.py` names its sha256).
+That release's tag moves and its asset is rebuilt in place, so the validator never fetches it: the build is
+installed by hand into `$GX_TLA_TOOLS`, and without it `validate.py` ends with one line that says what is
+missing. Until a fixed build with `Json` is proven, trace validation is a step run by hand, not a CI job; the
+model check needs only the fixed 1.7.4 release. `test_validate.py` runs TLC on five hand-written traces
 when Java and that jar are on the machine: the engine's round of priority and an event's two replacement
 choices are accepted, and three wrong ones are refused, at `AllPassed`, at `RightSeat` and at
 `AppliedCarried`.

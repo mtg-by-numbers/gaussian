@@ -23,9 +23,11 @@ was not read to its end fails the run.
 return and checked on from there, so one run can report several refusals
 (the default leaves the run at its first refusal).
 
-Java 11 or newer on PATH; the jar is the 1.8.0 build of the TLA+ tools in
-tools/tla/run.py's folder ($GX_TLA_TOOLS), which ships the `Json` module
-Trace.tla reads its lines with. Work files go under $GX_TLA_META/validate.
+Java 11 or newer on PATH; the jar is the 1.8.0 build of the TLA+ tools, which
+ships the `Json` module Trace.tla reads its lines with. It must already be in
+tools/tla/run.py's folder ($GX_TLA_TOOLS): it is never fetched, and the run
+ends with one line that says so when it is absent. Work files go under
+$GX_TLA_META/validate.
 """
 
 import argparse
@@ -316,6 +318,8 @@ def main(argv=None):
     if not shutil.which("java"):
         sys.exit("validate.py: java is not on PATH")
     jar_path = tlc.trace_jar()
+    if jar_path is None:
+        sys.exit("validate.py: " + tlc.trace_jar_missing())
     meta = Path(os.environ.get("GX_TLA_META") or Path.home() / ".cache" / "gaussian" / "tla-meta") / "validate"
     props = properties((SPEC / "Control.tla").read_text())
     reports, bad = [], False

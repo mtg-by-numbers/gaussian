@@ -77,9 +77,45 @@ class Shards(unittest.TestCase):
         self.assertEqual([(seats, [r[0] for r in group]) for seats, group in got], [(2, ["a"]), (2, ["c", "d"]), (4, ["b"])])
 
 
+class NoJar(unittest.TestCase):
+    """Trace validation never fetches its jar: without it the run ends with one line."""
+
+    def test_an_empty_tools_folder_ends_the_run_with_the_line_and_fetches_nothing(self):
+        if not shutil.which("java"):
+            self.skipTest("java is not on this machine")
+        with tempfile.TemporaryDirectory(prefix="gx-tla-nojar-") as tmp:
+            old = os.environ.get("GX_TLA_TOOLS")
+            os.environ["GX_TLA_TOOLS"] = tmp
+            try:
+                self.assertIsNone(tlc.trace_jar())
+                with self.assertRaises(SystemExit) as stop:
+                    validate.main(["--corpus", "none=" + tmp])
+            finally:
+                if old is None:
+                    del os.environ["GX_TLA_TOOLS"]
+                else:
+                    os.environ["GX_TLA_TOOLS"] = old
+            self.assertIn("no TLA+ tools jar with the Json module", str(stop.exception.code))
+            self.assertIn("not fetched", str(stop.exception.code))
+            self.assertEqual(os.listdir(tmp), [])
+
+    def test_a_jar_of_another_build_is_not_taken(self):
+        with tempfile.TemporaryDirectory(prefix="gx-tla-nojar-") as tmp:
+            (Path(tmp) / tlc.TRACE_JAR).write_bytes(b"not the build")
+            old = os.environ.get("GX_TLA_TOOLS")
+            os.environ["GX_TLA_TOOLS"] = tmp
+            try:
+                self.assertIsNone(tlc.trace_jar())
+            finally:
+                if old is None:
+                    del os.environ["GX_TLA_TOOLS"]
+                else:
+                    os.environ["GX_TLA_TOOLS"] = old
+
+
 def tools():
-    """The jar, when it is already on this machine (a test fetches nothing)."""
-    return tlc.trace_jar(fetch=False) if shutil.which("java") else None
+    """The jar, when it is already on this machine (nothing is ever fetched)."""
+    return tlc.trace_jar() if shutil.which("java") else None
 
 
 class Checker(unittest.TestCase):

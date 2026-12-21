@@ -54,9 +54,9 @@ JAR_ACCEPTED = (
 # Trace validation (tools/tla/validate.py) reads its lines with the `Json`
 # module. The tools ship it from 1.8.0 on; the CommunityModules jar that also
 # has it does not load under 1.7.4 (it needs a class 1.7.4 lacks). The 1.8.0
-# release asset is rebuilt in place, so a fetch is checked against this build.
+# release asset is rebuilt in place (its tag moves), so it is never fetched:
+# the build below must already be in the tools folder, under either name.
 TRACE_JAR = "tla2tools-1.8.0.jar"
-TRACE_JAR_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
 TRACE_JAR_SHA256 = JAR_ACCEPTED[1]
 
 # Seeded defects: (name in `Defects`, what it re-introduces, the invariants one of
@@ -506,19 +506,25 @@ def jar():
     return pinned(JAR, JAR_URL, JAR_SHA256, JAR_ACCEPTED)
 
 
-def trace_jar(fetch=True):
-    """The path of a tla2tools.jar that ships the `Json` module (the 1.8.0 build).
+def trace_jar():
+    """The path of a tla2tools.jar that ships the `Json` module, or None.
 
-    The jar the model check uses when it is that build, else its own file,
-    fetched when missing and `fetch` is set (None when it is not).
+    It is the 1.8.0 build pinned above, looked for in the tools folder under
+    the model check's name and under its own. It is never fetched.
     """
     for name in (JAR, TRACE_JAR):
         path = tools_folder() / name
         if path.exists() and sha256(path) == TRACE_JAR_SHA256:
             return path
-    if not fetch:
-        return None
-    return pinned(TRACE_JAR, TRACE_JAR_URL, TRACE_JAR_SHA256, (TRACE_JAR_SHA256,))
+    return None
+
+
+def trace_jar_missing():
+    """The one line that says what trace validation needs and does not have."""
+    return (
+        "no TLA+ tools jar with the Json module in %s: put the 1.8.0 build of sha256 %s there as %s "
+        "(it is not fetched: that release asset is rebuilt in place)" % (tools_folder(), TRACE_JAR_SHA256, TRACE_JAR)
+    )
 
 
 def workers():
