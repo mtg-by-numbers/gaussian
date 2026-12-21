@@ -16,6 +16,7 @@ pub mod interact;
 pub mod kills;
 pub mod layer_card;
 pub mod layers;
+pub mod life_zone;
 pub mod picks;
 pub mod pool;
 pub mod relate;
@@ -293,6 +294,11 @@ pub const SPECS: &[Spec] = &[
         name: "tokens-fly",
         expand: tokens_fly::expand_tokens_fly,
         wrong: &[Mutation::TokenFlyingUnreadInBlocks],
+    },
+    Spec {
+        name: "life-zone",
+        expand: life_zone::expand_life_zone,
+        wrong: &[Mutation::ZeroLifeWaitsForEmptyStack],
     },
 ];
 

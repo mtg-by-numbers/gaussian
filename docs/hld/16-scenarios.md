@@ -1222,6 +1222,45 @@ blocked by any creature and blocks no flier. It fails every case at a `block` fa
 scenario. Measured at the commit this was written against: `tokens-fly: 44 of 44 supported passed,
 0 unsupported, 0 misfits, 0 findings`, the same bytes twice.
 
+##### `life-zone`: life and zone-change triggers
+
+The fifth template from the gap ranking (its top pair after `tokens-fly`, life with zone-change
+triggers, #6485), played with real cards (`template::life_zone`). The subject is a printed permanent
+whose one trigger is one of `token-zone`'s shapes (its own entering, leaving or death, or a watcher
+of another creature dying or entering, maybe only yours or your opponents', maybe "token" or
+"nontoken"; a token-only enters watcher and a dies trigger on a noncreature are left out) and whose
+effect is one or two fixed gains or losses of life for its controller, each opponent or each player.
+Anything else on the card must stay idle, as in `token-zone`. A creature enters by `op MOVE` from
+its owner's hand and dies by `op DESTROY`. Each case expects every seat's total, or that it lost,
+from a small model of the rules (`life_zone::resolve`), never from the engine. The forms:
+
+- `fire`: on another seat's turn the trigger fires and the totals of the players it names move by
+  its amounts (CR 119.3); "you" is the trigger's controller, not the active player (603.3a).
+- `exile`: the subject is exiled, so a leaves trigger fires and a dies trigger does not (603.6c,
+  603.10a, 700.4). `miss`: a watcher is shown a creature its filter leaves out (a card for a
+  token-only one, a token for a nontoken one, else a creature of the seat it does not name), and
+  nothing fires (603.2).
+- `borrowed`: the leaving subject is owned by the next seat and controlled by the subject's seat; the
+  trigger's controller is whoever controlled it as it left (603.3a, 603.10a), and the card goes to
+  its owner's graveyard.
+- `zero`: the first seat the subject makes lose life starts at that amount, ends at 0 and loses at
+  the next check of the state-based actions (119.6, 704.5a, 104.3b); it is never the active seat.
+- `first` and `last`: a fixed real watcher of another creature dying (each opponent loses 1) or
+  entering (its controller gains 1) is on a third seat and hears the same event. Neither seat is
+  the active one; the triggers go on the stack in turn order from the active seat, so the one whose
+  seat comes later resolves first (603.3b). The two totals start at the first pair (from 20, 1, 2
+  up to 5) at which the order changes the outcome: a seat brought to 0 by the first resolution loses
+  before the second, which leaves the stack if it was that seat's (117.5, 704.5a, 800.4a), and a
+  later "each opponent" no longer names it.
+
+Classes are the shape and the signs of whom the instructions name, three cards each. Its wrong
+engine is `ZeroLifeWaitsForEmptyStack` (`cr_104_119_points`): a seat at 0 or less life is spared by
+the check while the stack holds an object (`gx-core::control::sba`), so a gain still on the stack
+saves it and its own trigger still resolves. It fails 17 `first` and `last` cases, at a `lost` or a
+`life` fact, and no tracked scenario: every one passes on it but one, not-impl on the real engine as
+well. Measured at the commit this was written against: `life-zone: 141 of 141 supported passed, 0
+unsupported, 0 misfits, 0 findings`, the same bytes twice.
+
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
@@ -1249,7 +1288,10 @@ no tracked scenario; draws with sacrifice and with zone-change triggers, and rep
 sacrifice and with zone-change triggers, are no longer uncovered (662 left). With `tokens-fly` (#6485):
 155 killed by a template's case, and four, the three above and `TokenFlyingUnreadInBlocks`, by no
 tracked scenario; tokens with flying, with attacks and with reach, and attacks with flying and with
-reach, are no longer uncovered (656 left).
+reach, are no longer uncovered (656 left). With `life-zone` (#6485): 169 killed by a template's case,
+and five, the four above and `ZeroLifeWaitsForEmptyStack`, by no tracked scenario; life with
+zone-change triggers and with destroy, and zone-change triggers with destroy, are no longer uncovered
+(653 left).
 
 ### Failure modes
 

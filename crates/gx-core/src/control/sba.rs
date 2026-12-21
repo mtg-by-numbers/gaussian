@@ -155,6 +155,22 @@ fn mask_losses(
     any
 }
 
+/// CR 704.5a, 117.5: a seat at 0 or less life loses at this check, with or
+/// without an object on the stack. Engine point: wrong, it waits for the
+/// stack to empty (debug builds only).
+#[inline(always)]
+fn zero_life_point<G: EmitStore>(g: &mut G, loss: &mut [u8; SEAT_CHECKS], summary: &mut u32) {
+    if gx_state::mutant::LIVE
+        && gx_state::mutant::on("zero-life-waits-for-empty-stack")
+        && super::priority::stack_top(g).is_some()
+        && let Some(b) = loss.get_mut(SeatCheck::Life as usize)
+        && *b != 0
+    {
+        *b = 0;
+        *summary &= !SeatCheck::Life.summary_bit();
+    }
+}
+
 /// Gathers (09 "Pass", gather): pulls `sba_cand` and, when any SBA check has
 /// a candidate among the live seats and slots, pushes an `Sba` frame holding
 /// every candidate. Returns whether it pushed.
@@ -207,6 +223,7 @@ pub fn check<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         }
         (body, summary, loss)
     };
+    zero_life_point(cx.g, &mut loss, &mut summary);
     // CR 104.3a: a "can't lose" entry removes its seats from the loss
     // candidates, so a pass whose losses are all blocked ends here: no body
     // write, no frame. A pass with no loss candidate pulls nothing.

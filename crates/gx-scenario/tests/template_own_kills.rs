@@ -57,11 +57,11 @@ fn every_template_only_wrong_engine_is_killed_by_its_template() {
     }
 }
 
-/// The list is the template-only variants, and today it holds the points of `token-zone`, `token-sac`, `draw-sac` and `tokens-fly`.
+/// The list is the template-only variants, and today it holds the points of `token-zone`, `token-sac`, `draw-sac`, `tokens-fly` and `life-zone`.
 #[test]
 fn a_template_only_variant_is_named_by_a_template_and_has_no_ledger_row() {
     let own = template_only();
-    for (name, want) in [("token-zone", Mutation::TokenLeavingCeasesAtOnce), ("token-sac", Mutation::CostSacrificedTokenSkipsDying), ("draw-sac", Mutation::ReplacedEmptyDrawEndsDraws), ("tokens-fly", Mutation::TokenFlyingUnreadInBlocks)] {
+    for (name, want) in [("token-zone", Mutation::TokenLeavingCeasesAtOnce), ("token-sac", Mutation::CostSacrificedTokenSkipsDying), ("draw-sac", Mutation::ReplacedEmptyDrawEndsDraws), ("tokens-fly", Mutation::TokenFlyingUnreadInBlocks), ("life-zone", Mutation::ZeroLifeWaitsForEmptyStack)] {
         assert!(own.iter().any(|(s, m)| s.name == name && *m == want), "{name}: {:?}",
             own.iter().map(|(s, m)| (s.name, m.to_string())).collect::<Vec<_>>());
     }
