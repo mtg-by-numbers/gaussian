@@ -2,8 +2,8 @@
 
 `Control.tla` states the control protocol of [04](../04-control-stack.md) as one action per row of the
 control stream: which row may follow which, and what each row must carry. TLC checks it against eight
-properties under small bounds and must find each of 23 seeded defects. The same actions are what a
-recorded run of the engine will be checked against, row by row.
+properties under small bounds and must find each of 23 seeded defects. The same actions check every
+row of the engine's recorded runs: `Trace.tla` drives them from the rows ([Recorded runs](#recorded-runs)).
 
 ```mermaid
 flowchart LR
@@ -16,10 +16,11 @@ flowchart LR
 
 | File | Holds |
 |---|---|
-| `Control.tla` | the protocol state and its 65 actions, each a guard with named conjuncts and an effect |
-| `MC.tla` | the rules-level state the rows do not carry (ghost variables), the properties, the fairness |
-| `MC.cfg`, `MC-wide.cfg`, `MC-live.cfg` | the base bounds, four seats, the temporal check |
+| `Control.tla` | the protocol state and its 79 actions, each a guard with named conjuncts and an effect |
+| `MC.tla`; `MC.cfg`, `MC-wide.cfg`, `MC-live.cfg` | the rules-level state the rows do not carry (ghost variables), the properties, the fairness; the base bounds, four seats, the temporal check |
 | [`tools/tla/run.py`](../../../tools/tla/run.py) | runs TLC: the base check, every seed, the mutation table; prints one table |
+| `Trace.tla`, `Trace.cfg` | the trace driver: reads the lines of recorded runs, selects each line's action, takes it or records a refusal |
+| [`tools/tla/project.py`](../../../tools/tla/project.py), [`validate.py`](../../../tools/tla/validate.py) | a recorded run becomes lines, one per action instance; a corpus is projected, TLC runs on its shards, the refused rows are printed by property, guard and action |
 
 ## How an action is written
 
@@ -72,26 +73,29 @@ several places of the protocol; the action's suffix says where.
 <!-- main-table -->
 | Event kind | Actions in `Control.tla` |
 |---|---|
-| `FramePush` | `FramePush_Turn`, `_Step`, `_Declare`, `_Priority`, `_Resolve`, `_Sba`, `_TriggerOrder`, `_Replace`, `_Cast` (a Cast or an Activate frame under an undo mark), `_Mana` (an Activate frame of a mana ability), `_Choose` |
+| `FramePush` | `FramePush_Turn`, `_Step`, `_Declare`, `_Priority`, `_Resolve`, `_Sba`, `_SbaCleanup`, `_TriggerOrder`, `_TriggerOrderCleanup`, `_Replace`, `_Cast` (a Cast or an Activate frame under an undo mark), `_Mana` (an Activate frame of a mana ability or a special action), `_Choose` |
 | `FramePop` | `FramePop_Turn`, `_Step`, `_Declare`, `_Priority`, `_Resolve`, `_Sba`, `_TriggerOrder`, `_Replace`, `_Cast`, `_Mana`, `_Choose` |
-| `FrameSet` on a Priority frame | `FrameSet_Depart`, `_Pass`, `_AllPassed`, `_Acted`, `_Flags`, `_Special`, `_LoopDone`, `_Quiet`, `_Unquiet` |
+| `FrameSet` on a Priority frame | `FrameSet_Depart`, `_Pass`, `_AllPassed`, `_Acted`, `_Flags`, `_Special`, `_LoopDone`, `_LoopAgain`, `_Quiet`, `_Unquiet` |
 | `FrameSet` on a TriggerOrder frame | `FrameSet_Bound`, `FrameSet_Round` |
+| `FrameSet` of the seat a Choose or Replace frame asks | `FrameSet_Seat` |
 | `SetDecision` | `SetDecision` |
-| `ChoiceMade` | `ChoiceMade_Keep`, `_Pass`, `_Act`, `_Order`, `_Entry`, `_Pick`, `_Withdrawn` |
+| `ChoiceMade` | `ChoiceMade_Keep`, `_Mulligan`, `_Pass`, `_Act`, `_Mana`, `_Order`, `_Entry`, `_Pick`, `_Withdrawn` |
 | `PriorityTo` | `PriorityTo_Active`, `_Pass`, `_Actor`, `_HolderLeft` |
 | `TurnBegin`, `StepBegin`, `StepEnd` | `TurnBegin`, `StepBegin`, `StepEnd` |
-| `PushSpell`, `PushAbility` | `PushStack` (a cast or an activation), `PushAbility_Trigger` |
-| `PopStack`, or a spell's move off the stack | `LeaveStack_Resolved`, `LeaveStack_Cease` |
+| `PushSpell`, `PushAbility`, `CopyStack` | `PushStack` (a cast or an activation), `PushAbility_Trigger`, `PushCopy` |
+| `PopStack`, or a spell's move off the stack | `LeaveStack_Resolved`, `LeaveStack_Cease`, `LeaveStack_Other` (countered, or moved by an effect) |
 | `CastCommitted` | `CastCommitted` |
 | `TriggerPend` | `TriggerPend` |
-| `TriggerPut` | `TriggerPut_Put`, `TriggerPut_Drop` |
+| `TriggerPut` | `TriggerPut_Put`, `TriggerPut_Drop`, `TriggerPut_Return` (a one-shot row, done unplaced) |
 | `SeatLeaves` | `SeatLeaves` |
 | `TailOwed` | `TailOwed_Set`, `TailOwed_Clear` |
-| `GameOver` | `GameOver` |
+| `GameOver` | `GameOver`, `GameOver_Effect` (an effect ends the game, or a loop no player can stop) |
+| `SkipNext` that ends the turn or the combat phase | `SkipNext_End` |
 | `MarkOpen`, `MarkClose` | `MarkOpen`, `MarkClose` |
 | a rollback to the undo mark (no row: the journal is cut) | `Rollback` |
-| any other rules event | `Effect` |
+| any other rules event | `Effect`; `Note` for a bookkeeping row of an Sba pass (it performs nothing) |
 | a concession (a session command, no row) | `Concede` |
+| a call of the engine returns (no row) | `Return` |
 | `SbaChecked`, a `FrameSet` on any other frame | none: not protocol state |
 
 ## Where each parameter comes from
@@ -100,7 +104,7 @@ An action's parameters are fields of its row or of the frame the row writes. The
 the row's kind, the kind of the top frame and, for `ChoiceMade`, the class of the action code.
 
 <details>
-<summary>Full numbers: parameters by action, 16 rows</summary>
+<summary>Full numbers: parameters by action, 24 rows</summary>
 
 | Action | Parameter | Read from |
 |---|---|---|
@@ -108,16 +112,23 @@ the row's kind, the kind of the top frame and, for `ChoiceMade`, the class of th
 | `ChoiceMade_Act(class)` | `class` | the class of the row's action code: cast, activate, mana ability, special action |
 | `ChoiceMade_Entry(e)` | `e` | the entry at the chosen index of the Replace frame's candidate list |
 | `FramePush_Turn(a)` | `a` | the active seat of the pushed Turn frame |
+| `FramePush_Step(n)` | `n` | the step id of the pushed Step frame (the engine's 0 to 11, plus one) |
+| `FramePush_Declare(c)` | `c` | the pushed frame's kind: 1 attackers, 2 blockers, 3 combat damage |
+| `FramePush_Mana(s)` | `s` | the pushed Activate frame's seat |
+| `FrameSet_Seat(s)` | `s` | the frame's seat byte after the write |
 | `FramePush_Cast(kind)` | `kind` | the pushed frame's kind, Cast or Activate |
 | `FramePush_Replace(d)` | `d` | the decider in the pushed frame's body |
 | `FramePush_Choose(s)` | `s` | the pushed frame's seat |
 | `PriorityTo_*(s)` | `s` | the row's seat |
 | `FrameSet_*(w)` on a Priority frame | `w` | the frame's four bytes after the write: pass counter, live seats, loop-done flag, quiet mark |
-| `PushAbility_Trigger(s)`, `TriggerPut_Put(s)`, `TriggerPut_Drop(s)` | `s` | the controller in the row |
-| `TriggerPend(s)` | `s` | the controller in the row |
+| `PushAbility_Trigger(s)`, `PushCopy(s)` | `s` | the controller in the row |
+| `TriggerPut_Put(s)`, `TriggerPut_Drop(s)`, `TriggerPut_Return(s)` | `s` | the controller of the pending row the `TriggerPut` names (the driver keeps row to controller) |
+| `TriggerPend(s)` | `s` | the controller in the pending record the row stages |
 | `SeatLeaves(s, cause)` | both | the row's seat and cause (lose, concede) |
-| `LeaveStack_Cease(j)` | `j` | the stack position of the object the row names (the driver keeps object id to position) |
-| `GameOver(w)` | `w` | the row's winners |
+| `LeaveStack_Cease(j)`, `LeaveStack_Other(j)` | `j` | the stack position of the object the row names (the driver keeps object id to position) |
+| `GameOver(w)`, `GameOver_Effect(w)` | `w` | the row's winners |
+| `SkipNext_End(on)` | `on` | the row's flag: the ending begins, or is over |
+| `Return(what)` | `what` | how the call returned: with a decision, or with the game over |
 | `Concede(s)` | `s` | the session command's seat |
 | every other action | none | the row's kind and the top frame's kind select it |
 
@@ -359,6 +370,186 @@ Every action of `MC.tla` fires in the base check. "States generated" is how ofte
 
 </details>
 
+## Recorded runs
+
+Every row of a recorded run is checked by TLC against the actions above. `tools/tla/project.py` turns a
+run into lines, one per action instance; `Trace.tla` reads them, picks each line's action from its family
+and the protocol state, and takes it when its guard holds. A line whose guard fails is a refused row, printed
+with the names of the conjuncts that failed.
+
+```mermaid
+flowchart LR
+  trace[("recorded run")] --> project["project.py"]
+  project --> lines[("lines, ndjson")]
+  lines --> driver["Trace.tla"]
+  control["Control.tla actions"] --> driver
+  driver --> tlc{"TLC"}
+  tlc --> table["refused rows, by guard"]
+```
+
+There is no second copy of the next-state relation: the projector selects and never judges, and the
+driver calls the same `X` and `FailedX` the model check uses. TLC never fails on a bad trace: each line has
+one successor, and the last line read is counted against the file (`validate.py` fails a shard that was
+not read to its end).
+
+| Corpus | Runs | Rows | Checked in full | Adopted | Dropped | Refused rows (runs), first per run | Refused rows (runs), all |
+|---|---:|---:|---:|---:|---:|---|---|
+| soak (288 whole games, four seats) | 288 | 6,045,513 | 4,156,647 | 0 | 1,888,866 | 0 in 0 | 0 in 0 |
+| scenarios | 4,080 | 807,813 | 484,674 | 119,896 | 203,243 | 3 in 3 | 3 in 3 |
+| templates | 3,390 | 326,399 | 157,889 | 92,302 | 76,208 | 0 in 0 | 0 in 0 |
+| relations (scenarios turned and padded) | 10,778 | 2,190,241 | 1,328,845 | 332,086 | 529,310 | 12 in 12 | 12 in 12 |
+| wrong engines (831 engine points) | 1,448 | 295,224 | 179,929 | 45,260 | 70,035 | 71 in 71 | 106 in 71 |
+
+The real engine's four corpora hold 9,369,966 rows, 6,128,055 of them checked in full. Its only refused
+rows are one class: the Resolve frame of one ability pops while the ability is still on the stack
+(`ObjectLeftStack` of `FramePop_Resolve`, CR 608.2n), 3 scenarios and their 12 relations. The soak, where
+every call is the engine's own, has none. On the wrong engines 46 of 831 engine points have a refused trace
+that the real engine does not share on the same scenario, 14 of the 16 that are seeds here among them.
+
+### What a line is
+
+A line has a family (`a`), a frame or cause kind (`k`), a seat (`s`), the Priority frame's word
+(`p`, `l`, `d`, `q`), a count (`n`), the row's index and source line (`r`, `g`), how many rows it covers
+(`c`) and whether a harness wrote it (`h`). The driver selects the action by the family, the top frame and
+which rows the running handler still owes (`mid`).
+
+<details>
+<summary>Full numbers: line families, 22 rows</summary>
+
+| Family | From | Selects |
+|---|---|---|
+| `Begin`, `End` | the trace's header and end line | the driver's own: a new run starts from the initial state |
+| `Start`, `Push`, `Pop` | `FramePush`, `FramePop` | the `FramePush_` and `FramePop_` action of the frame's kind; a Step frame pushed in cleanup hosts `_SbaCleanup` and `_TriggerOrderCleanup` |
+| `SetP` | `FrameSet` on a Priority frame | by `mid`: `FrameSet_Pass`, `_Acted`, `_Flags`, `_Special`, `_Quiet`; else by the frame: `_Depart`, `_AllPassed`, `_LoopAgain`, `_LoopDone`; `_Unquiet` when the frame is not on top |
+| `SetT` | `FrameSet` of the TriggerOrder frame's bound | `FrameSet_Bound`, `FrameSet_Round` |
+| `SetS` | `FrameSet` of a Choose or Replace frame's seat | `FrameSet_Seat` |
+| `Ask` | `SetDecision` | `SetDecision` |
+| `Ans` | `ChoiceMade` | by the class of the action code: `ChoiceMade_Pass`, `_Keep`, `_Mulligan`, `_Act`, `_Mana`, `_Order`, `_Entry`, `_Pick`, `_Withdrawn` |
+| `Prio` | `PriorityTo` | by `mid`: `PriorityTo_Pass`, `_Actor`, `_Active`; else `_HolderLeft` |
+| `TurnBegin`, `StepBegin`, `StepEnd` | the same kinds | the same actions; the row's seat and step are checked against the frame |
+| `PushSpell`, `PushAbility`, `PushCopy` | `PushSpell`, `PushAbility`, `CopyStack` | `PushStack`, `PushAbility_Trigger`, `PushCopy` |
+| `LeaveStack` | `PopStack`, or a `ZoneMove` of an object on the stack | `LeaveStack_Resolved` (the resolving object), `_Cease` (a leaver's), `_Other` |
+| `CastCommitted`, `MarkOpen`, `MarkClose` | the same kinds; a mark under the action's own is dropped | the same actions |
+| `Pend` | `TriggerPend` | `TriggerPend` |
+| `Put`, `Drop` | `TriggerPut` by its cause | `TriggerPut_Put`, `_Drop`, `_Return` (a one-shot row) |
+| `SeatLeaves`, `TailOwed`, `GameOver` | the same kinds | `SeatLeaves`, `TailOwed_Set`, `_Clear`, `GameOver`, `GameOver_Effect` |
+| `Ending` | `SkipNext` that ends the turn or the combat phase | `SkipNext_End` |
+| `Effect` | every other rules event; neighbours are one line | `Effect`, or `Note` for a bookkeeping row of an Sba pass |
+| `Save`, `Undo`, `Rollback` | a rollback of the journal (see below) | the driver's snapshot and restore; `Rollback` |
+| `Concede`, `Blocked` | a `leave` call; `Blocked` when it returned having written nothing | `Concede`; `Blocked` must fail `Concede` for the one reason a concession waits (another seat's open action) |
+| `Ret` | a call's return | `Return` for a decision or the game's end |
+| `Settle` | the scenario harness's settle call begins | the driver's own (see below) |
+| `Unknown` | a kind the reader does not know | refused (`UnknownRow`) |
+
+</details>
+
+### Adopted, dropped, opaque
+
+- **Checked in full**: every row inside the engine's own calls `step`, `apply`, `leave` and `start`, and
+  the scenario harness's `settle` call, which runs the engine's own handlers. The soak is checked in full.
+- **Adopted** (`h` 1): rows a harness wrote and that are no move of the game: a scenario's setup before
+  play, an injected position, an op run directly, and anything written while no Game frame is at the bottom.
+  The state takes the row's effect. Three things are still checked: a pop pops the top frame, a kind is
+  known, and a question left by the call asks the seat its Choose or Replace frame names and has options.
+- **Settle** (`h` 2): after an op the scenario harness reopens the loop before priority and withdraws the
+  decision the op made stale. The driver has three steps of its own for it: the rest of a departure the op
+  began may be written, the reopening write must be the frame's word with both loop marks clear, and a
+  withdrawal needs a decision. Every other row of the call is checked in full.
+- **Dropped**: rows that are not protocol state, by one table in `project.py`, each with its reason and
+  counted.
+- **Opaque**: the inside of a Cast or an Activate frame (its stages, payments and the undo marks under the
+  action's own), of a Declare frame, of a Choose frame, of mulligans, and which entries a Replace frame
+  offers. The frame is pushed and popped by the protocol; its body is not read.
+
+<details>
+<summary>Full numbers: dropped rows of the real engine's corpora, 8 rows</summary>
+
+| Dropped | Rows |
+|---|---:|
+| a `FrameSet` of another frame's stage or registers (the spec infers each frame's stage from the rows that follow; it does not read the stage byte) | 2,082,139 |
+| `SaveLine`: journal bookkeeping under an open undo mark | 359,246 |
+| a `PushSpell` written and cut at once: the option listing asks whether a spell could be cast | 218,531 |
+| `StackWord`: a stack object's targets and choice pools, card values | 24,470 |
+| an undo mark opened under the action's own (a payment inside a cast) | 13,076 |
+| `EmptyBatch`: a batch that wrote nothing | 87 |
+| `SbaChecked`: the check read its flags | 65 |
+| a `FrameSet` of the TriggerOrder frame's stage or held bit (not the round's bound) | 13 |
+
+</details>
+
+A frame's body is cut at 64 staged words in a recorded row. No action parameter lies past the cut: the
+farthest the projector reads is the decider of a Replace frame, word 20 at four seats and word 40 at eight.
+
+### Rollbacks
+
+The journal is cut back at a rollback ([03](../03-events-journal.md)). The projector keeps every row it
+cuts: each is checked in the order it was written, with a `Save` line before the first row a rollback will
+cut and an `Undo` line at the rollback, where the driver restores the protocol state it saved. A rollback to
+the action's own undo mark is the spec's `Rollback` (CR 734.1). So a wrong row inside an attempt that was
+later undone is still refused. Two shapes are dropped and counted instead: a `PushSpell` written and cut at
+once, and the undo marks under the action's own.
+
+### What the recorded runs added
+
+The spec was written from the design docs. The engine's runs showed where the documented protocol is
+wider than the spec was; each row below widened one guard, kept its name and its property, and is not
+explored by the model where the last column says so (a ghost guard of `MC.tla` keeps the model's bounds).
+
+<details>
+<summary>Full numbers: guards the recorded runs widened, 20 rows</summary>
+
+| Guard (action) | Was | Now | Rule | In the model |
+|---|---|---|---|---|
+| `NextInTurnOrder`, now `ActiveLive` (`FramePush_Turn`) | the next seat in turn order | any live seat | CR 500.7: extra turns | turn order (ghost) |
+| `StepLeft` (`FramePush_Step`) | the turn's next step | the step the row names | CR 103.8, 508.8, 510.4: steps a turn leaves out | in order (ghost) |
+| `StepEnded` (`FramePop_Step`) | the step ended | or it never began | CR 614.10: a skipped step | ended only (ghost) |
+| `StepAtBegin` (`StepBegin`) | a pushed step | or the cleanup step again | CR 514.3a | not explored |
+| `StepGivesPriority` (`FramePush_Priority`) | not untap, not cleanup | cleanup too, once something happened in it | CR 514.3a | not explored |
+| `DeclareDone` (`FramePush_Priority`, `PriorityTo_Active`) | a declaring step has declared | only the attack step must | CR 509.1 with nothing to declare | attack step only, as before |
+| `AllPassed` (`FramePop_Priority`) | every seat passed | or the turn or combat is being ended | CR 725.1 | not explored |
+| `EventPoint` (`Effect`) | a step's actions, a resolution, an Sba pass, a cast's choices | also the game's start, a turn between steps, a step's begin, a declaration, a Choose, Replace or TriggerOrder frame, the open loop | costs, mulligans, turn-based actions, hooks | the old points (ghost) |
+| `PosingFrame` (`SetDecision`) | one kind per frame | a TriggerOrder frame also asks a put trigger's choices; a Declare frame also asks a choice; a resolution asks directly | CR 603.3d, 608.2 | one kind (ghost) |
+| `RightSeat` (`SetDecision`) | mulligans in seat order; a cast asks its seat | any seat yet to keep; a cast or a resolution may ask another seat | CR 103.5, 700.2 | as before (ghost) |
+| `FrameReady` (`SetDecision`) | a cast asks at its choices | a copy's frame and an activation also ask earlier | CR 707.10c, 602.2 | as before (ghost) |
+| `Options` (`SetDecision`) | a mulligan decision has two options | one or two | a seat at zero cards can only keep | two (ghost) |
+| `HostProposes` (`FramePush_Replace`) | a resolution, or an Sba pass at its choice | any frame that proposes an event batch; an Sba pass again for a later batch | [07](../07-replacement.md) | as before (ghost) |
+| `DeciderLive`, now `DeciderSeat` (`FramePush_Replace`) | the decider is live | the decider is a seat; the question's own `SeatLive` and `Answerer` still hold | CR 800.4h | live (ghost) |
+| `ControllerLive`, now `ControllerSeat` (`TriggerPend`) | a live seat | any seat; a leaver's row is dropped before the next decision (`LeaversGone`) | CR 800.4d | live (ghost) |
+| `LeftSeat` (`TriggerPut_Drop`) | the row's seat left | or its trigger has no legal target, or a resolution removes it | CR 603.3d, 725.1a | a leaver's rows (ghost) |
+| `DepartureDone` (`FramePop_Sba`) | no object and no row of a leaver | no object of a leaver; its rows go at the trigger hook | CR 800.4a | as before (ghost) |
+| `ActionBegins`, `Committed`, `RefusedOrLeaving` (`MarkOpen`, `MarkClose`, `Rollback`) | a cast or an activation from a priority decision, or in a resolution | also a mana ability or a special action, and actions begun in a Choose, Replace or Declare frame | CR 605.3a, 116.2 | as before (ghost) |
+| `ResolveOnTop`, now `HostOnTop` (`FramePush_Choose`) | over a Resolve frame | over any frame that can ask | [04](../04-control-stack.md) nesting | Resolve only (ghost) |
+| `NotOver`, `TwoLive`, `NoTailOwed` (`LeaveStack_Resolved`, `FramePop_Resolve`) | handlers stop when the game ends or a departure's rest is owed | a resolution that made a seat lose still ends | CR 608.2n before CR 800.4a | as before (ghost) |
+
+</details>
+
+`Concede` no longer needs a pending decision (`AtDecision`): a scenario may concede between two calls. The
+model still concedes only at a decision.
+
+Thirteen actions exist only for recorded runs and the model never fires them: `ChoiceMade_Mulligan`,
+`ChoiceMade_Mana`, `FramePush_SbaCleanup`, `FramePush_TriggerOrderCleanup`, `FrameSet_LoopAgain`,
+`FrameSet_Seat`, `TriggerPut_Return`, `LeaveStack_Other`, `PushCopy`, `Note`, `SkipNext_End`,
+`GameOver_Effect` and `Return`. Each needs state the model does not bound (redraws, the cleanup step's
+repeat, copies, effects that end the turn or the game) or is the driver's bookkeeping. Their guards are
+checked by the recorded runs alone.
+
+### Run it
+
+```sh
+python3 tools/tla/validate.py --corpus soak=DIR --corpus scenarios=DIR   # the tables
+python3 tools/tla/validate.py --corpus scenarios=DIR --resync            # every refusal of a run, not the first
+python3 tools/tla/validate.py --corpus scenarios=DIR --strict            # exit 1 on a refused row
+python3 tools/tla/project.py --stats TRACE.ndjson.gz                     # one run's counts
+python3 tools/tla/test_project.py && python3 tools/tla/test_validate.py  # the tests
+```
+
+A corpus is a folder of traces in the recorder's decoded line shape. Runs are cut into shards of at most
+200,000 lines, one seat count per shard, and at most 8 JVMs run at once. The soak's 6 million rows take
+38 seconds of wall time in 22 shards; the largest JVM held 759 MiB. `Trace.tla` reads its lines with the
+`Json` module of the CommunityModules release pinned in `run.py`. `test_validate.py` runs TLC on three
+hand-written traces when Java and the jars are on the machine: the engine's round of priority is accepted, and
+two wrong ones are refused at `AllPassed` and at `RightSeat`.
+
 ## Engine points
 
 The engine's debug builds carry 1,906 named engine points; each makes one decision of the engine wrong. Most
@@ -367,12 +558,33 @@ seeds.
 
 | Engine points | Count | Which |
 |---|---|---|
-| seeded here, found by TLC | 16 | the `point` rows of the seed table |
+| seeded here, found by TLC | 16 | the `point` rows of the seed table; the recorded runs of 14 of them are refused too |
 | expressible with the state the model has, not yet seeded | 11 | `departed-triggers-kept`, `concession-next-seat-leaves`, `last-seat-draws`, `all-leavers-win`, `leave-ends-game`, `untap-gives-priority`, `mana-ability-priority-to-active`, `mana-ability-check-deferred`, `reversal-passes-priority`, `zero-life-waits-for-empty-stack`, `triggers-wait-for-next-step` |
 | need a property the model does not state | 1 | `stack-resolves-bottom-first` (the model resolves the top object by construction) |
 | not expressible: the model has no such state | the rest | combat (`attack-triggers-after-priority`, `block-triggers-wait-for-damage`, `begin-combat-priority-to-next`), the turn plan (`active-leave-ends-turn`, the `end-turn-` points), mulligans, and every point about a cost, a target, mana or a card's text |
 
+The table is about the model. The recorded runs of the wrong engines are a second test of the same
+guards: of the 831 engine points under the engine's control folder, 46 have a run with a refused row that
+the real engine does not have on the same scenario. Among them are 10 of the 11 points of the second row
+(not `zero-life-waits-for-empty-stack`), `stack-resolves-bottom-first`, and the combat and end-of-turn
+points the last row names. Two seeds are not refused in their recorded runs: `sba-check-needs-stack`
+(whether a state-based action is due is not in the rows) and `loaded-runs-lose-applied-sets` (which entries
+applied is in the Replace frame's body, which the projector does not read).
+
+Of the 85 points whose site is in the protocol's own files (priority, state-based actions, triggers,
+replacement, departure, game, turn, step), 28 are refused. The other 57 are not, for these reasons:
+
+| Why a point is not refused | Points |
+|---|---:|
+| not visible: the lines the spec reads are the same as the real engine's (the branch changes values only) | 8 |
+| loose by design: an option count, a seat or a step that comes from the cards or the turn plan | 17 |
+| loose by design: both engines take an allowed path (whether a state-based action, a trigger or a question exists is a value) | 30 |
+| the difference is inside a scenario's harness call (adopted) | 2 |
+
 ## What is loose, and what is left out
+
+This section is about the model (`MC.tla`): what it explores. `Control.tla` states more than the model
+explores; [What the recorded runs added](#what-the-recorded-runs-added) lists it.
 
 Loose (the frame exists so the stack stays well formed, its inside is not modelled):
 
@@ -387,12 +599,14 @@ Loose (the frame exists so the stack stays well formed, its inside is not modell
 
 Left out:
 
-- The turn plan's inserted steps and extra turns; the cleanup step's own check and repeat (CR 514.3a), so in
-  the model a state-based action or a trigger that arises in cleanup waits for the next step with priority.
-- Replacement of `TurnBegin`, `StepBegin` or `CastCommitted` (a skipped step or turn), and Replace frames
-  hosted by a Step, a Turn or a Cast frame.
-- A trigger's own target and mode choices; a mana ability activated inside a cast's payment; nested undo marks.
-- The draw for a mandatory loop (CR 733.4); "can't lose" effects; a seat controlled by another (CR 724).
+- The turn plan's inserted and skipped steps and extra turns; the cleanup step's own check and repeat
+  (CR 514.3a); a turn or a combat phase ended by an effect (CR 725). The recorded runs check these.
+- Replace frames hosted by a Step, a Declare or a Cast frame; a trigger's own target and mode choices; a
+  mana ability activated inside a cast's payment; copies on the stack. The recorded runs check these.
+- Replacement of `TurnBegin`, `StepBegin` or `CastCommitted` by a Replace frame hosted by a Turn frame;
+  nested undo marks (dropped from recorded runs too).
+- "Can't lose" effects; a seat controlled by another (CR 724). The draw for a mandatory loop (CR 733.4) is
+  an action for recorded runs only.
 - Capacity stalls and the refusals of `apply` (a stale tag, an index out of range).
 - A game entered mid-turn by a scenario: the model starts at the mulligans.
 
@@ -404,6 +618,7 @@ python3 tools/tla/run.py --mutations --liveness   # also the mutation table and 
 python3 tools/tla/run.py --wide --coverage        # also four seats; states by action
 python3 tools/tla/run.py --only stale             # one run by name
 python3 tools/tla/test_run.py                     # the runner's own tests (no Java)
+python3 tools/tla/validate.py --corpus NAME=DIR   # recorded runs: see "Recorded runs"
 ```
 
 The runner needs Java 11 or newer. It fetches `tla2tools.jar` (release 1.7.4, sha256 pinned in the script)

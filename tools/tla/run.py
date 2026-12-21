@@ -50,6 +50,13 @@ JAR_ACCEPTED = (
     JAR_SHA256,
     "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7",
 )
+# Trace validation (tools/tla/validate.py) reads its lines with the `Json`
+# module. The tools ship it from 1.8.0 on; the CommunityModules jar that also
+# has it does not load under 1.7.4 (it needs a class 1.7.4 lacks). The 1.8.0
+# release asset is rebuilt in place, so a fetch is checked against this build.
+TRACE_JAR = "tla2tools-1.8.0.jar"
+TRACE_JAR_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar"
+TRACE_JAR_SHA256 = JAR_ACCEPTED[1]
 
 # Seeded defects: (name in `Defects`, what it re-introduces, the invariants one of
 # which TLC must report). "point" is an engine point of the same name
@@ -96,7 +103,7 @@ MUTATIONS = (
         "step-ends-before-all-pass",
         "P-PRIO",
         "Control.tla",
-        '[] i = 7 -> <<"AllPassed", Top.passes >= Round \\/ EndsEarly>>',
+        '[] i = 7 -> <<"AllPassed", Top.passes >= Round \\/ EndsEarly \\/ Ending>>',
         '[] i = 7 -> <<"AllPassed", TRUE>>',
         "MC.cfg",
         ("RoundSound",),
@@ -177,7 +184,7 @@ MUTATIONS = (
         "any-seat-asked",
         "P-REPL",
         "Control.tla",
-        '[] i = 9  -> <<"RightSeat", PoseSeat(seat)>>',
+        '[] i = 9  -> <<"RightSeat", PoseSeat(seat, kind)>>',
         '[] i = 9  -> <<"RightSeat", TRUE>>',
         "MC.cfg",
         ("ReplDecider", "PrioRight", "DeciderLive"),
@@ -258,7 +265,7 @@ MUTATIONS = (
         "any-option-count",
         "P-OPT",
         "Control.tla",
-        '[] i = 12 -> <<"Options", PoseCount(seat, n)>>',
+        '[] i = 12 -> <<"Options", PoseCount(seat, kind, n)>>',
         '[] i = 12 -> <<"Options", TRUE>>',
         "MC.cfg",
         ("Options",),
@@ -267,8 +274,8 @@ MUTATIONS = (
         "choose-frame-anywhere",
         "P-WF",
         "Control.tla",
-        'CASE i = 6 -> <<"ResolveOnTop", Top.k = "Resolve">>                         \\* P-WF\n    [] i = 7 -> <<"ChooserLive"',
-        'CASE i = 6 -> <<"ResolveOnTop", TRUE>>                                      \\* P-WF\n    [] i = 7 -> <<"ChooserLive"',
+        'CASE i = 6 -> <<"HostOnTop", Top.k \\in ChooseHosts>>                        \\* P-WF\n    [] i = 7 -> <<"ChooserLive"',
+        'CASE i = 6 -> <<"HostOnTop", TRUE>>                                         \\* P-WF\n    [] i = 7 -> <<"ChooserLive"',
         "MC.cfg",
         ("WellFormed",),
     ),
@@ -411,23 +418,47 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def jar():
-    """The path of tla2tools.jar, fetched when missing; its sha256 is checked."""
-    tools = Path(os.environ.get("GX_TLA_TOOLS") or Path.home() / ".cache" / "gaussian" / "tla-tools")
-    path = tools / JAR
+def tools_folder():
+    return Path(os.environ.get("GX_TLA_TOOLS") or Path.home() / ".cache" / "gaussian" / "tla-tools")
+
+
+def pinned(name, url, pin, accepted):
+    """The path of a jar in the tools folder, fetched when missing; its sha256 is checked."""
+    tools = tools_folder()
+    path = tools / name
     if not path.exists():
         tools.mkdir(parents=True, exist_ok=True)
-        part = tools / (JAR + ".part")
-        print("fetching %s" % JAR_URL, file=sys.stderr)
-        with urllib.request.urlopen(JAR_URL, timeout=120) as response, open(part, "wb") as f:
+        part = tools / (name + ".part")
+        print("fetching %s" % url, file=sys.stderr)
+        with urllib.request.urlopen(url, timeout=120) as response, open(part, "wb") as f:
             shutil.copyfileobj(response, f)
-        if sha256(part) != JAR_SHA256:
+        if sha256(part) != pin:
             part.unlink()
-            sys.exit("run.py: %s does not have the pinned sha256 %s" % (JAR_URL, JAR_SHA256))
+            sys.exit("run.py: %s does not have the pinned sha256 %s" % (url, pin))
         part.replace(path)
-    if sha256(path) not in JAR_ACCEPTED:
-        sys.exit("run.py: %s is not a pinned tla2tools.jar (sha256 %s)" % (path, sha256(path)))
+    if sha256(path) not in accepted:
+        sys.exit("run.py: %s is not a pinned %s (sha256 %s)" % (path, name, sha256(path)))
     return path
+
+
+def jar():
+    """The path of tla2tools.jar."""
+    return pinned(JAR, JAR_URL, JAR_SHA256, JAR_ACCEPTED)
+
+
+def trace_jar(fetch=True):
+    """The path of a tla2tools.jar that ships the `Json` module (the 1.8.0 build).
+
+    The jar the model check uses when it is that build, else its own file,
+    fetched when missing and `fetch` is set (None when it is not).
+    """
+    for name in (JAR, TRACE_JAR):
+        path = tools_folder() / name
+        if path.exists() and sha256(path) == TRACE_JAR_SHA256:
+            return path
+    if not fetch:
+        return None
+    return pinned(TRACE_JAR, TRACE_JAR_URL, TRACE_JAR_SHA256, (TRACE_JAR_SHA256,))
 
 
 def workers():

@@ -84,9 +84,20 @@ CountsAt ==
     [] OTHER                  -> 0..1
 OptionalAsk == Top.k \in {"Cast", "Activate", "Declare"}
 
+(* ghost guard: the model's frames pose one kind each, the seats keep in
+   seat order, a cast asks after its object is on the stack and a
+   resolution asks through a Choose frame (Control's guards are wider: see
+   README "What the recorded runs added"). *)
+ModelAsk(seat, kind, n) ==
+  /\ kind = PoseKind
+  /\ Top.k = "Game" => seat = MullSeat /\ n = 2
+  /\ Top.k \in {"Cast", "Activate"} => Top.pc = "choices" /\ seat = Top.seat
+  /\ Top.k # "Resolve"
+
 M_SetDecision ==
   \E seat \in Seats, ans \in Seats, kind \in Kinds, n \in CountsAt :
     /\ SetDecision(seat, ans, kind, n)
+    /\ ModelAsk(seat, kind, n)
     /\ Top.k = "Sba" => batch      \* ghost guard: the pass asks about what it gathered
     /\ IF OptionalAsk THEN Spend ELSE Keep
     /\ UNCHANGED <<due, batch, staged, losing, expect, passed, lastPut, applied,
@@ -125,15 +136,18 @@ M_Withdrawn == ChoiceMade_Withdrawn /\ UNCHANGED gvars
 (***************************************************************************)
 (* Game, Turn, Step.                                                       *)
 (***************************************************************************)
-M_PushTurn    == (\E a \in Seats : FramePush_Turn(a)) /\ UNCHANGED gvars
+(* ghost guard: turns go round in turn order (no extra turn, CR 500.7). *)
+M_PushTurn    == (\E a \in Seats : a = NextActive /\ FramePush_Turn(a)) /\ UNCHANGED gvars
 M_TurnBegin   == TurnBegin /\ UNCHANGED gvars
-M_PushStep    == FramePush_Step /\ UNCHANGED gvars
+(* ghost guard: the turn's steps in order (no step skipped or inserted). *)
+M_PushStep    == Top.k = "Turn" /\ FramePush_Step(Top.n) /\ UNCHANGED gvars
 M_PopTurn     == FramePop_Turn /\ UNCHANGED gvars
 M_StepBegin   == StepBegin /\ UNCHANGED gvars
-M_PushDeclare == FramePush_Declare /\ UNCHANGED gvars
+M_PushDeclare == FramePush_Declare(1) /\ UNCHANGED gvars
 M_PopDeclare  == FramePop_Declare /\ UNCHANGED gvars
 M_StepEnd     == StepEnd /\ UNCHANGED gvars
-M_PopStep     == FramePop_Step /\ UNCHANGED gvars
+(* ghost guard: the model skips no step (CR 614.10 is a replacement). *)
+M_PopStep     == FramePop_Step /\ Top.pc = "ended" /\ UNCHANGED gvars
 
 M_PushPriority ==
   /\ FramePush_Priority
@@ -211,6 +225,7 @@ M_PushSba ==
 M_PopSba ==
   /\ FramePop_Sba
   /\ over \/ (~batch /\ staged = {})          \* ghost guard: the batch is written
+  /\ over \/ LeaversGone                       \* ghost guard: the model's rest drops every row
   /\ UNCHANGED gvars
 
 M_PushTriggerOrder ==
@@ -226,6 +241,8 @@ M_PushTriggerOrder ==
 M_PushReplace ==
   \E d \in Seats :
     /\ FramePush_Replace(d)
+    /\ d \in Live
+    /\ ~ReplaceHostWide                          \* ghost guard: the model's hosts
     /\ Spend
     /\ applied' = {}
     /\ affected' = d
@@ -239,7 +256,9 @@ M_PopReplace ==
 
 M_Bound       == FrameSet_Bound /\ UNCHANGED gvars
 M_PushTrigger == (\E s \in Seats : PushAbility_Trigger(s)) /\ UNCHANGED gvars
-M_Drop        == (\E s \in Seats : TriggerPut_Drop(s)) /\ UNCHANGED gvars
+(* ghost guard: the model drops only a left seat's rows (its triggers have
+   no targets). *)
+M_Drop        == (\E s \in left : TriggerPut_Drop(s)) /\ UNCHANGED gvars
 M_PopTriggerOrder == FramePop_TriggerOrder /\ UNCHANGED gvars
 
 M_Put ==
@@ -259,6 +278,11 @@ M_Round ==
 M_Pend ==
   \E s \in Seats :
     /\ TriggerPend(s)
+    /\ s \in Live                                \* ghost guard: no row for a leaver
+    /\ \/ EffectCore                             \* ghost guard: the model's events
+       \/ Run /\ Top.k = "TriggerOrder"
+       \/ LoopOpen
+       \/ mid.k = "reset.passes"
     /\ RowsTotal < MaxRows
     /\ Spend
     /\ UNCHANGED <<due, batch, staged, losing, expect, passed, lastPut, applied,
@@ -269,6 +293,8 @@ M_Pend ==
 (***************************************************************************)
 M_MarkOpen ==
   /\ MarkOpen
+  /\ Top.k \notin MarkInPlace \cup (MarkHosts \ {"Resolve"})   \* ghost guard: the model's marks
+  /\ mid.k \notin {"mana", "special"}
   /\ gmark' = [due |-> due, losing |-> losing]
   /\ IF Top.k = "Resolve" THEN Spend ELSE Keep
   /\ UNCHANGED <<due, batch, staged, losing, expect, passed, lastPut, applied,
@@ -276,6 +302,8 @@ M_MarkOpen ==
 
 M_Rollback ==
   /\ Rollback
+  /\ \/ mid.k = "concede"                         \* ghost guard: the model's refusals
+     \/ mid.k = "idle" /\ Top.k \in {"Cast", "Activate"} /\ Top.pc \in {"propose", "choices"}
   /\ due' = gmark.due
   /\ losing' = gmark.losing
   /\ UNCHANGED <<batch, staged, expect, passed, lastPut, applied, affected, winners,
@@ -285,21 +313,28 @@ M_PushCast      == (\E kind \in {"Cast", "Activate"} : FramePush_Cast(kind))
                    /\ UNCHANGED gvars
 M_PushStack     == PushStack /\ UNCHANGED gvars
 M_CastCommitted == CastCommitted /\ UNCHANGED gvars
-M_MarkClose     == MarkClose /\ UNCHANGED gvars
+M_MarkClose ==
+  /\ MarkClose
+  /\ Top.pc = "committed" \/ (Top.k = "Activate" /\ Top.pc = "choices")   \* ghost guard
+  /\ UNCHANGED gvars
 M_PopCast       == FramePop_Cast /\ UNCHANGED gvars
-M_PushMana      == FramePush_Mana /\ UNCHANGED gvars
+M_PushMana      == (\E s \in Seats : FramePush_Mana(s)) /\ mid.k = "mana" /\ UNCHANGED gvars
 M_PopMana       == FramePop_Mana /\ UNCHANGED gvars
 M_PopChoose     == FramePop_Choose /\ UNCHANGED gvars
-M_LeaveStack    == LeaveStack_Resolved /\ UNCHANGED gvars
+(* ghost guard: in the model a resolution ends where every handler runs (a
+   departure's rest is written at once, and nothing follows GameOver). *)
+M_LeaveStack    == LeaveStack_Resolved /\ Run /\ UNCHANGED gvars
 
 M_PushChoose ==
   /\ \E s \in Seats : FramePush_Choose(s)
+  /\ Top.k \notin ChooseHosts \ {"Resolve"}      \* ghost guard: the model's host
   /\ Spend
   /\ UNCHANGED <<due, batch, staged, losing, expect, passed, lastPut, applied,
                  affected, winners, bad, gmark>>
 
 M_PopResolve ==
   /\ FramePop_Resolve
+  /\ Run
   /\ expect' = active
   /\ UNCHANGED <<due, batch, staged, losing, passed, lastPut, applied, affected,
                  winners, bad, budget, gmark>>
@@ -311,6 +346,7 @@ M_PopResolve ==
 (***************************************************************************)
 M_Perform ==
   /\ Effect
+  /\ EffectCore                                  \* ghost guard: the model's events
   /\ InSba /\ batch
   /\ batch' = FALSE
   /\ \/ due' = FALSE /\ Keep
@@ -320,6 +356,7 @@ M_Perform ==
 
 M_EffectDue ==
   /\ Effect
+  /\ EffectCore
   /\ ~InSba /\ ~due
   /\ due' = TRUE
   /\ Spend
@@ -329,6 +366,7 @@ M_EffectDue ==
 M_EffectLosing ==
   \E s \in Live \ losing :
     /\ Effect
+    /\ EffectCore
     /\ ~InSba
     /\ losing' = losing \cup {s}
     /\ Spend
@@ -341,7 +379,8 @@ M_EffectLosing ==
 (* subject).  The Sba pass writes SeatLeaves for the seats it staged; a    *)
 (* seat that conceded meanwhile is forgotten (#424).                       *)
 (***************************************************************************)
-M_Concede == (\E s \in Seats : Concede(s)) /\ UNCHANGED gvars
+(* ghost guard: the session concedes at a decision. *)
+M_Concede == (\E s \in Seats : Concede(s)) /\ Asked /\ UNCHANGED gvars
 
 M_SeatLeaves ==
   \E s \in Seats, cause \in {"lose", "concede"} :
@@ -423,7 +462,7 @@ Nests(below, above) ==
     [] below = "Step"     -> above \in {"Priority", "Declare"}
     [] below = "Priority" -> above \in {"Cast", "Activate", "Resolve", "Sba",
                                         "TriggerOrder"}
-    [] below = "Resolve"  -> above \in {"Choose", "Replace", "Cast"}
+    [] below = "Resolve"  -> above \in {"Choose", "Replace", "Cast", "Activate"}
     [] below = "Sba"      -> above = "Replace"
     [] OTHER              -> FALSE
 WellFormed ==
