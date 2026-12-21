@@ -152,7 +152,7 @@ pub(crate) fn ability_row(
         sorcery: limits.sorcery,
         any_player: limits.any_player,
         counts: upto::ability_counts(body, &legs)?,
-        run_word: crate::routine::run_index(body),
+        run_word: crate::routine::ability_run_index(body)?,
         totals: upto::totals(body)?,
         count_read: c.count_read,
         divide: upto::divide(body)?,

@@ -317,7 +317,7 @@ fn walk_only(list: &[Effect], ctx: Ctx, seen: &mut Seen) {
 }
 
 /// Whether any effect at any depth of `list` is a modal choice.
-fn has_modes(list: &[Effect]) -> bool {
+pub(crate) fn has_modes(list: &[Effect]) -> bool {
     list.iter().any(|e| match e {
         Effect::Modal(_)
         | Effect::ModalPick(_)

@@ -159,10 +159,15 @@ fn a_mode_x_word_is_one_place_and_keeps_its_count_entry() {
     assert!(format!("{:?}", m.modes[1].1).contains("RunWord"), "{m:?}");
 }
 
-/// A mode's "X target" word its body does not act on as one set keeps the
-/// spread over the places the other modes leave of five.
+/// Known deviation, #4344: this states what the lowering does today, not the rule. A mode's
+/// "X target" word its body does not act on as one set is still spread over the places the
+/// other modes leave of five, so X is held to four here, against CR 107.3a and 601.2c (X is
+/// bounded by the legal targets and by what can be paid). No compiled face of the pinned
+/// release takes this path: `gx-compile`'s `census_spread_words` lists every spread word
+/// with its measured places and fails on one that is not listed. When #4344 ends the spread
+/// this expectation goes with it.
 #[test]
-fn a_mode_x_word_no_set_op_acts_on_stays_spread() {
+fn known_deviation_4344_a_mode_x_word_no_set_op_acts_on_is_held_to_four_places() {
     let a = spell(&[
         mode(&[spec(CARD, EXACT_X, 0)], GAIN),
         mode(&[spec(PLAIN, "null", 0)], GAIN),

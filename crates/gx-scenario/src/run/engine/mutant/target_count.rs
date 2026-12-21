@@ -67,7 +67,10 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::UpToXNoneFizzles,
         &["107.3a"],
-        &["an-up-to-x-spell-with-no-target-still-resolves"],
+        &[
+            "an-up-to-x-spell-with-no-target-still-resolves",
+            "a-real-modal-up-to-x-target-word-left-unchosen-beside-its-other-mode-still-resolves",
+        ],
     ),
     (
         M::TargetCountWindowIgnoresMode,

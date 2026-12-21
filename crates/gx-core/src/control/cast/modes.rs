@@ -599,8 +599,10 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         .or_else(|| super::splice::next_target(cx.g, prog, o, main, i))
     else {
         // CR 700.2c, 601.2c: the picks follow the last place of the chosen modes, which
-        // need not be the body's last place.
-        if let Some(r) = run.filter(|_| spell.modes > 0) {
+        // need not be the body's last place. Engine point: the stage ends at that place,
+        // so the word of a mode that is not the body's last gets no pick.
+        let jump = spell.modes > 0 && !gx_state::mutant::on("modal-run-word-picks-skipped");
+        if let Some(r) = run.filter(|_| jump) {
             cx.set(at + CURSOR, 1, r.start as u64)?;
             return Ok(Flow::Continue);
         }

@@ -1861,9 +1861,14 @@ lies and goes on to the picks after the last place of the chosen modes (`cast::m
 Two such words in one spell, a spell whose modes repeat or have a budget, and a modal ability's
 "any number" word keep the spread. An open run's pick with no candidate left is not asked, as an
 "up to" place is not (CR 601.2c, 115.6; `upto::only_done`): the cast goes on as if `DONE` were
-chosen. An activated ability's open X word still asks it (no compiled card has one). Wrong
-lowering `modal-x-word-keeps-places` (`lower::modal`) keeps the spread; engine point
-`run-word-of-unchosen-mode-picked` (`cast::run`) asks the picks whatever modes were chosen.
+chosen. An activated ability's open X word still asks it (no compiled card has one). A copy
+that takes new targets reads the picks it holds, each asked anew, and holds none for a mode its
+original left unchosen (CR 707.10, 707.10c, 700.2g). Only a spell's target stage knows the
+chosen modes, so gx-compile refuses a run word in a modal activated or triggered ability by
+name (`engine:modal ability run word`, `routine::ability_run_index`); the front lowers none.
+Wrong lowering `modal-x-word-keeps-places` (`lower::modal`) keeps the spread; engine points
+(`cast::modes`): `run-word-of-unchosen-mode-picked` asks the picks whatever modes were chosen,
+and `modal-run-word-picks-skipped` ends the stage at the last chosen place.
 
 Open words (#4344 design B, slice 2): the same lowering takes a modeless spell's one "up to X
 target" or "any number of target" object word. Its count entry has no X minimum ("up to X": the

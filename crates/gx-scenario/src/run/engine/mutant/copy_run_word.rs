@@ -51,6 +51,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &[
             "a-real-copy-of-a-nine-target-run-spell-takes-new-targets",
             "a-real-copy-of-an-x-target-spell-takes-new-targets-past-eight",
+            "a-real-copy-of-a-modal-x-target-spell-takes-new-targets-past-its-mode-places",
         ],
     ),
     (

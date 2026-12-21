@@ -11,6 +11,10 @@ group! {
     /// A modal spell asks the picks of its "X target" word though the word's
     /// mode was not chosen (CR 700.2c).
     RunWordOfUnchosenModePicked,
+    /// A modal spell's target stage ends at the last place of its chosen modes, so the
+    /// picks of an "X target" word that is not the body's last place are never asked
+    /// (CR 700.2c, 601.2c).
+    ModalRunWordPicksSkipped,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -20,6 +24,7 @@ pub const POINTS: &[(M, &str)] = &[
         M::RunWordOfUnchosenModePicked,
         "run-word-of-unchosen-mode-picked",
     ),
+    (M::ModalRunWordPicksSkipped, "modal-run-word-picks-skipped"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -39,6 +44,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["700.2c"],
         &["a-real-modal-spell-asks-no-x-targets-for-the-mode-it-left-unchosen"],
     ),
+    (
+        M::ModalRunWordPicksSkipped,
+        &["700.2c"],
+        &["a-real-modal-x-target-word-takes-five-targets-past-its-mode-places"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -48,4 +58,5 @@ pub const HOMES: &[(M, &str)] = &[
         M::RunWordOfUnchosenModePicked,
         "gx-core::control::cast::modes",
     ),
+    (M::ModalRunWordPicksSkipped, "gx-core::control::cast::modes"),
 ];
