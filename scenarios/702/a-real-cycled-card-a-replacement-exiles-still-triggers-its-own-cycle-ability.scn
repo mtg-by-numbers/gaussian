@@ -1,0 +1,63 @@
+# "When you cycle this card" triggers from whatever zone the cycled card is put in (CR
+# 702.29c): under a replacement effect that exiles every card that would be put into a
+# graveyard (CR 701.9c, 614.1a), the cycled card is in exile and its own trigger still goes
+# on the stack. A real sorcery with cycling {3}{B} (Oracle id
+# 52fa7e9b-36d9-409c-8981-6f8dfd8bb031) creates one creature token when it is cycled; p4
+# controls a real enchantment with that replacement effect (Oracle id
+# 087f9ad7-e74f-40e2-8102-1ed2925d0418). p2 cycles the sorcery in p3's turn: the card is
+# exiled, the trigger is above the cycling ability, and p2 has the token before the draw.
+scenario a-real-cycled-card-a-replacement-exiles-still-triggers-its-own-cycle-ability
+cites 702.29c
+source cr-rule 702.29c
+seats 4
+format duel
+tag keyword cycling trigger replacement multiplayer oracle
+def "Cycler" oracle 52fa7e9b-36d9-409c-8981-6f8dfd8bb031
+def "Exiling Rule" oracle 087f9ad7-e74f-40e2-8102-1ed2925d0418
+
+[setup]
+card p2 hand "Cycler" as @cycled
+card p4 battlefield "Exiling Rule"
+mana p2 {3}{B}
+card p1 library "Filler Card" x 8
+card p2 library "Filler Card" x 8
+card p3 library "Filler Card" x 8
+card p4 library "Filler Card" x 8
+turn p3 main1
+priority p3
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 activate @cycled discard @cycled
+
+[expect]
+zone @cycled exile
+count p2 graveyard 0
+count p2 stack 2
+
+# The trigger resolves first: a token, and no card drawn yet.
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 battlefield 1
+count p2 hand 0
+count p2 stack 1
+
+# The cycling ability resolves: the card is drawn.
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p2 battlefield 1
+count p2 hand 1
+count p2 stack 0
+zone @cycled exile

@@ -122,7 +122,7 @@ fn the_family_is_the_same_twice_covers_every_seat_pair_and_way_and_passes() {
             }
         }
     }
-    for form in ["-t1-cycled", "-t2-spell", "-t3-cost", "-t4-milled"] {
+    for form in ["-t1-cycled", "-t2-spell", "-t3-cost", "-t4-milled", "-t3-exiled"] {
         assert!(a.cases.iter().any(|x| x.name.ends_with(form)), "no {form} case");
     }
     // Every class has one card over its whole grid: sixteen pairs of seats (for a card
@@ -183,4 +183,11 @@ fn each_wrong_engine_fails_the_cases_of_its_mistake_and_no_other() {
     let moved = found(Mutation::DiscardHearsAnyCause);
     assert!(moved.iter().any(|n| n.ends_with("-milled")), "{moved:?}");
     assert!(moved.iter().all(|n| n.ends_with("-milled") || n.ends_with("-spell")), "{moved:?}");
+    // A card that hears itself, listed from a graveyard only: every case that cycles it
+    // under the exiling replacement effect, and no other.
+    let yard = found(Mutation::OwnDiscardHeardFromGraveyardOnly);
+    let cases = dw::expand_discard_watch(corpus().expect("card data")).cases;
+    let exiled: Vec<String> = cases.iter().filter(|c| c.name.ends_with("-exiled")).map(|c| c.name.clone()).collect();
+    assert!(exiled.len() >= 32, "{} exiled cases", exiled.len());
+    assert_eq!(yard, exiled);
 }

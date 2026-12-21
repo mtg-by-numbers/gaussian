@@ -389,7 +389,7 @@ pub trait Program {
         false
     }
     /// Whether some trigger works from its owner's graveyard (CR 113.6b;
-    /// [`trigger_zone`](Self::trigger_zone) 2). False by default.
+    /// [`trigger_zone`](Self::trigger_zone) 2 or 7). False by default.
     fn has_graveyard_triggers(&self) -> bool {
         false
     }
@@ -399,8 +399,10 @@ pub trait Program {
         false
     }
     /// The zone trigger `i` of `(card, face)` works from: 0, the battlefield,
-    /// 2, its owner's graveyard (CR 113.6b), or 4, the command zone or the
-    /// battlefield (CR 903.6). 0 by default.
+    /// 2, its owner's graveyard (CR 113.6b), 4, the command zone or the
+    /// battlefield (CR 903.6), 5, the command zone alone, 6, exile (a suspend
+    /// card's), or 7, where its own discard put the card (CR 702.29c, 701.9c).
+    /// 0 by default.
     fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8 {
         let _ = (card, face, i);
         0

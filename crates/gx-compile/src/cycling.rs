@@ -55,6 +55,12 @@ pub const COMMAND_ALONE: u8 = 5;
 /// a suspend card's ([`exile_ok`]), so `Program::has_suspend` gates the listing.
 pub const EXILE: u8 = 6;
 
+/// `TriggerRow.zone` of a trigger on its own card's discard ("when you cycle
+/// this card", "when you discard this card"; [`crate::discard::own`]): it
+/// works where the discard put the card, its owner's graveyard or, under a
+/// replacement effect, exile (CR 702.29c, 701.9c, 113.6b).
+pub const DISCARDED: u8 = 7;
+
 /// The bit of `AbilityRow.zone` that adds the command zone to a hand ability
 /// (CR 702.49d, commander ninjutsu): the ability works from a hand or from
 /// the command zone, for a commander its owner has there.
@@ -179,9 +185,9 @@ pub fn yard_static(
 
 /// `c` with each scoped triggered ability (CR 113.6b) unwrapped to its plain
 /// trigger (a graveyard one with its put of itself under its owner's control,
-/// [`owner_returns`]), and the row `zone` per ability: [`GRAVEYARD`] (also for
-/// a trigger on its own card's discard, [`crate::discard::own`]),
-/// [`COMMAND_OR_BATTLEFIELD`] or 0 for the others; `None` when `c` has no
+/// [`owner_returns`]), and the row `zone` per ability: [`GRAVEYARD`],
+/// [`DISCARDED`] for a trigger on its own card's discard
+/// ([`crate::discard::own`]), [`COMMAND_OR_BATTLEFIELD`] or 0 for the others; `None` when `c` has no
 /// such ability. `crate::layout::compile_with` compiles the plain card and
 /// marks those rows' `zone`.
 pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
@@ -195,7 +201,7 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
         },
         // CR 702.29c, 113.6b: a trigger on its own card's discard works where
         // the discard put the card.
-        Ability::Triggered { event, .. } if crate::discard::own(event) => GRAVEYARD,
+        Ability::Triggered { event, .. } if crate::discard::own(event) => DISCARDED,
         _ => 0,
     };
     if !c.abilities.iter().any(|a| zone(a) != 0) {
@@ -209,7 +215,7 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
         {
             *a = x.ability.clone();
         }
-        if *z == GRAVEYARD {
+        if *z == GRAVEYARD || *z == DISCARDED {
             owner_returns(a);
         }
     }

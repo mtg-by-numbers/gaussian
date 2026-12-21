@@ -1375,12 +1375,15 @@ on the card must stay idle. Three fixed real cards do the rest: a creature card 
 cycling, a creature whose one ability costs the discard of a card, and a sorcery whose target player
 discards two cards. A card reaches a graveyard one of four ways: `cycled`, `spell` (the sorcery's
 effect), `cost` (the creature's cost) and `milled` (from a library, never a discard, CR 701.17a).
+A card that hears itself has a fifth way, `exiled`: it is cycled (or, with no cycling, discarded to
+the creature's cost) while a real enchantment exiles every card that would be put into a graveyard;
+the seat that controls the enchantment moves round the table.
 Each case expects the trigger, or no trigger, from a small model of the rules and the printed
 record, never from the engine: an ability that hears a discard triggers once for each card, for
 the players it names relative to its controller (CR 701.9a, 603.2); a cycled card is a discarded
 card and is heard once (702.29a, 702.29d); "cycle" hears only a card discarded to pay a cycling
-cost (702.29c); a card that hears itself triggers from the graveyard it is put in, under its
-owner's control (702.29c, 113.6b).
+cost (702.29c); a card that hears itself triggers from the zone the discard put it in, its owner's
+graveyard or, under a replacement effect, exile, under its owner's control (702.29c, 701.9c, 113.6b).
 
 Classes are whose discards, whether only cycled cards and whether the card hears itself: seven
 hold a compiled card, three cards each. The first card of each class is played over the whole
@@ -1389,7 +1392,7 @@ card that hears itself, its owner and the seat whose turn it is) times every way
 over a short walk of the four seats; the grids come first, so the cap of 500 cuts only walks. The
 slot order of the cards on the battlefield and in each hand alternates from one case to the next.
 Its wrong engines, the first three wrong compiles of `cr_compile_discard` (`gx-compile::discard`)
-and the fourth an engine point of `eng_discard`:
+and the last two engine points of `eng_discard`:
 
 - `DiscardRowAnySeat`: the row names any player, so a watcher of its controller's discards hears an
   opponent's and a watcher of opponents' hears its controller's. It fails only cases where the rule
@@ -1400,15 +1403,20 @@ and the fourth an engine point of `eng_discard`:
   so it never triggers from the graveyard. It fails only cases of the cards that hear themselves.
 - `DiscardHearsAnyCause`: every move to a graveyard is a discard. It fails `milled` cases, and
   `spell` cases where the resolved sorcery's own move to the graveyard is heard.
+- `OwnDiscardHeardFromGraveyardOnly` (`gx-view::trig_index`): a card that hears itself is listed
+  from a graveyard only. It fails every `exiled` case and no other (the test asserts the set).
 
-All four are also killed by a tracked scenario
+All five are also killed by a tracked scenario
 (`scenarios/701/a-real-opponent-discard-watcher-hears-each-card-and-not-its-own-controller.scn`,
 `scenarios/702/a-real-cycle-watcher-hears-a-cycled-card-and-not-a-plain-discard.scn`,
 `scenarios/702/a-real-card-triggers-from-the-graveyard-when-cycled-and-not-when-discarded.scn`,
-`scenarios/701/a-real-card-triggers-from-the-graveyard-when-its-owner-discards-it.scn`). Not in the
-grid yet: a discard a replacement effect sends outside the graveyard (#6668). Measured at the
-commit this was written against: `discard-watch: 500 of 500 supported passed, 0 unsupported, 0
-misfits, 0 findings`, the same bytes twice.
+`scenarios/701/a-real-card-triggers-from-the-graveyard-when-its-owner-discards-it.scn`,
+`scenarios/702/a-real-cycled-card-a-replacement-exiles-still-triggers-its-own-cycle-ability.scn`).
+Not in the grid: a watcher's discard under the replacement effect (a tracked scenario of CR 701.9c
+has it), and a replacement effect that puts the card into a hand, a library or onto the battlefield
+(#6687).
+Measured at the commit this was written against: `discard-watch: 500 of 500 supported passed,
+0 unsupported, 0 misfits, 0 findings`, the same bytes twice.
 
 ##### `devotion-cost`: a spell that costs less for its caster's devotion
 
@@ -1489,7 +1497,9 @@ left). With `discard-watch` (#6647): 191 killed by a template's case, and the sa
 seven by no tracked scenario; it deepens one family (discard triggers of real cards) and crosses no new
 pair (651 left). With `devotion-cost` (#6647): 194 killed by a template's case, and the same seven
 by no tracked scenario; it deepens one family (cost reductions of real cards) and crosses no new pair
-(651 left).
+(651 left). With the `exiled` way of `discard-watch` (#6668): 196 killed by a template's case
+(the new `OwnDiscardHeardFromGraveyardOnly`, and `DiscardReplacedNotHeard`, which only tracked
+scenarios killed before), and the same seven by no tracked scenario.
 
 ### Failure modes
 

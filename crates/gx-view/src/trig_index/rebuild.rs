@@ -30,6 +30,11 @@ const COMMAND_ALONE: u8 = 5;
 /// suspend card's only, so `Program::has_suspend` gates the walk.
 const EXILE: u8 = 6;
 
+/// `Program::trigger_zone` of a trigger on its own card's discard ("when you
+/// cycle this card"; CR 702.29c, 701.9c, 113.6b): it lists where the discard
+/// put the card, its owner's graveyard or, under a replacement effect, exile.
+pub(super) const DISCARDED: u8 = 7;
+
 /// Where a source sits for listing: the battlefield, an owner's graveyard,
 /// the command zone or exile.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -51,9 +56,15 @@ impl Where {
                     || (code == COMMAND_ALONE
                         && gx_state::mutant::on("command-alone-trigger-on-battlefield"))
             }
-            Self::Graveyard => code == GRAVEYARD,
+            Self::Graveyard => code == GRAVEYARD || code == DISCARDED,
             Self::Command => code == COMMAND || code == COMMAND_ALONE,
-            Self::Exile => code == EXILE,
+            // Engine point (CR 702.29c, 701.9c): a card that hears its own discard
+            // is listed from a graveyard only, so one a replacement exiles is deaf.
+            Self::Exile => {
+                code == EXILE
+                    || (code == DISCARDED
+                        && !gx_state::mutant::on("own-discard-heard-from-graveyard-only"))
+            }
         }
     }
 }
@@ -69,7 +80,8 @@ struct Build<'b> {
     yard: bool,
     /// `Program::has_command_triggers`, read once per build.
     command: bool,
-    /// `Program::has_suspend`, read once per build: exile may list (CR 113.6b).
+    /// `Program::has_suspend` or `Program::has_graveyard_triggers` (a
+    /// [`DISCARDED`] row), read once per build: exile may list (CR 113.6b).
     exile: bool,
     /// Engine point (CR 113.6b): a command-zone trigger is listed from a graveyard too.
     anywhere: bool,
@@ -289,7 +301,8 @@ fn add_command_rows(
 }
 
 /// A card in exile lists the triggers that work there (CR 113.6b), its printed
-/// face's: only while some card has suspend ([`EXILE`]).
+/// face's: only while some card has suspend ([`EXILE`]) or a trigger on its own
+/// discard ([`DISCARDED`]).
 #[inline]
 fn add_exile_rows(
     b: &mut Build<'_>,
@@ -614,7 +627,7 @@ fn new_build<'b>(buf: &'b mut [u8], lay: Layout, prog: &dyn Program) -> Build<'b
         state: 0,
         yard: prog.has_graveyard_triggers(),
         command,
-        exile: prog.has_suspend(),
+        exile: prog.has_suspend() || prog.has_graveyard_triggers(),
         anywhere: command && gx_state::mutant::on("command-zone-trigger-listed-everywhere"),
     }
 }
