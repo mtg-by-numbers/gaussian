@@ -1,0 +1,41 @@
+# The rules sections of docs/hld/tla/rules: one TLA+ module per section and
+# per translator (`<module>_A.tla`, `<module>_B.tla`). `kinds` is the
+# section's part of the shared event alphabet (ALPHABET.md); both translations
+# use exactly these kinds. `rules` is what the section must read: rule numbers
+# and ranges of the Comprehensive Rules, cited by id only. `bounds` is the
+# small model TLC checks (seats, objects, the numbers a count ranges over).
+
+[stack]
+module = "Stack"
+title = "priority and the stack"
+rules = ["117", "405", "608.1", "608.2a", "608.2b", "608.2c", "608.2g", "608.2m", "608.2n", "500.2", "500.3", "601.2i", "603.2", "603.3", "707.10", "733.1", "800.4a", "800.4j", "103.1", "104.1"]
+kinds = ["Start", "TurnBegin", "StepBegin", "StepEnd", "Grant", "Pass", "Put", "Done", "Undo", "Resolved", "Gone", "Act", "Trig", "TrigDrop", "Leaves", "Over"]
+bounds = { seats = 2, objs = 2, nums = 1 }
+
+[turn]
+module = "Turn"
+title = "turn structure"
+rules = ["500", "501", "502", "503", "504", "505", "506.1", "507.1", "508.1", "508.8", "509.1", "510.1", "510.4", "511.1", "512.1", "513.1", "514", "101.4", "103.8", "800.4j", "800.4k", "800.7", "103.1", "104.1"]
+kinds = ["Start", "TurnBegin", "StepBegin", "StepEnd", "Attack", "Leaves", "Over"]
+bounds = { seats = 3, objs = 1, nums = 1 }
+
+[trigger]
+module = "Trigger"
+title = "triggered abilities waiting and going on the stack"
+rules = ["603.2", "603.3", "603.3a", "603.3b", "603.3c", "603.3d", "603.4", "608.2a", "117.2a", "117.5", "405.3", "101.4", "800.4d", "103.1", "104.1"]
+kinds = ["Start", "TurnBegin", "Trig", "TrigDrop", "Put", "Grant", "Gone", "Resolved", "Leaves", "Over"]
+bounds = { seats = 3, objs = 3, nums = 1 }
+
+[sba]
+module = "Sba"
+title = "state-based actions that make a player lose"
+rules = ["704.1", "704.2", "704.3", "704.4", "704.5a", "704.5b", "704.5c", "704.6c", "903.10a", "117.5", "119.6", "104.3b", "104.3c", "104.3d", "121.4", "103.1", "104.1"]
+kinds = ["Start", "Check", "Life", "DrawEmpty", "Poison", "CmdDmg", "Grant", "Leaves", "Over"]
+bounds = { seats = 2, objs = 1, nums = 2 }
+
+[leave]
+module = "Leave"
+title = "leaving the game and the end of the game"
+rules = ["104.1", "104.2a", "104.3a", "104.4a", "104.5", "800.4a", "800.4d", "800.4j", "800.4k", "103.1"]
+kinds = ["Start", "TurnBegin", "Grant", "Pass", "Put", "Trig", "Act", "Resolved", "Gone", "Leaves", "Over"]
+bounds = { seats = 3, objs = 2, nums = 1 }

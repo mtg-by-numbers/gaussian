@@ -5,6 +5,11 @@ control stream: which row may follow which, and what each row must carry. TLC ch
 properties under small bounds and must find each of 27 seeded defects. The same actions check every
 row of the engine's recorded runs: `Trace.tla` drives them from the rows ([Recorded runs](#recorded-runs)).
 
+This spec was written from the engine's control flow, so it says what the engine does, and its seeded
+defects measure nothing about bugs it would find. The modules written from the rules, each compared with
+the engine and the other sources, are in [`rules/`](rules/) (how:
+[`tools/tla/rules/README.md`](../../../tools/tla/rules/README.md)).
+
 ```mermaid
 flowchart LR
   rows[("event rows")] --> control["Control.tla actions"]
