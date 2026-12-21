@@ -1506,15 +1506,31 @@
     "rows": {
      "blob@4": 2282630.0,
      "cast_resolve@4": 202664.2,
+     "cmdr_mix@4": 232596335.0,
+     "cmdr_tokens@4": 209213219.0,
      "derive_dirty1@4": 1026.5,
      "derive_dirty1@8": 1044.5,
      "fork@4": 50860.0,
      "legal@4": 1957.0,
      "legal@8": 1988.0,
      "real_cmdr_game@4": 17006.8,
+     "real_cmdr_whole@4": 131754414.8,
      "replace_choice@4": 8724.0,
      "search_mark@4": 16251.1,
      "search_mark@8": 17929.1,
+     "search_redeal_cmdr@4": 219157.6,
+     "search_sim_cmdr_d32_fork@4": 816063.2,
+     "search_sim_cmdr_d32_mark@4": 944482.7,
+     "search_sim_cmdr_d48_fork@4": 1198521.0,
+     "search_sim_cmdr_d48_mark@4": 1403149.4,
+     "search_sim_cmdr_d8_fork@4": 287502.7,
+     "search_sim_cmdr_d8_mark@4": 296035.2,
+     "search_tree_cmdr_s100@4": 34813631.0,
+     "search_tree_cmdr_s100_held8@4": 29460954.8,
+     "search_tree_cmdr_s100_opp0@4": 96221178.7,
+     "search_tree_cmdr_s100_skip@4": 46639730.2,
+     "search_tree_cmdr_s400@4": 162589199.0,
+     "search_tree_cmdr_s64@4": 21103880.2,
      "transition@4": 6647.7,
      "transition@8": 5562.7,
      "trigger_wipe@4": 662443.2,
@@ -1523,12 +1539,12 @@
     "tolerance_pct": 2.0
    },
    "census": {
-    "cards": 32722,
-    "checked": 1879,
-    "compiled": 22499
+    "cards": 32731,
+    "checked": 1883,
+    "compiled": 22505
    },
-   "commit": "09e68cb531e08cef3a91ffd3b8dfe3be63d2ed02",
-   "date": "2026-12-21T01:47:20-07:00",
+   "commit": "8d689d0b3b40037a5e2b15a7f0bad3bafd48a46a",
+   "date": "2026-12-21T05:05:26-07:00",
    "four_seat": {
     "deccap": 0,
     "games": 1600,
@@ -1612,8 +1628,8 @@
     "weak": 95
    },
    "mutants": {
-    "killed": 17,
-    "tried": 25
+    "killed": 14,
+    "tried": 21
    },
    "parity": null
   }

@@ -103,7 +103,7 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
-| 2026-12-21 | `09e68cb` | 1,878 of 3,330 (56.4%) | 17 of 25 (68.0%) | not yet measured | 22,499 compiled, 1,879 checked | +0.07% worst, 0 of 15 over 2%, measured at `f88fc0f` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-21 | `8d689d0` | 1,878 of 3,330 (56.4%) | 14 of 21 (66.7%) | not yet measured | 22,505 compiled, 1,883 checked | +0.07% worst, 0 of 15 over 2%, measured at `f88fc0f` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
 | 2026-12-20 | `9c35742` | 1,878 of 3,330 (56.4%) | 17 of 25 (68.0%) | not yet measured | 22,499 compiled, 1,873 checked | -2.15% worst, 0 of 15 over 2%, measured at `6dc46b9` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
 | 2026-12-19 | `02eacd5` | 1,878 of 3,330 (56.4%) | 21 of 25 (84.0%) | not yet measured | 22,522 compiled, 1,819 checked | +1.26% worst, 0 of 15 over 2%, measured at `f83622e` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
 | 2026-12-18 | `9b47d3a` | 1,875 of 3,330 (56.3%) | 2 of 2 (100.0%) | not yet measured | 22,409 compiled, 1,733 checked | +0.22% worst, 0 of 15 over 2%, measured at `7a40dcb` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
@@ -114,7 +114,7 @@ that already reports it (`tools/analytics/evidence.py`); a number with no cheap 
 
 | Date | Commit | Ledger coverage | Mutant kill rate | Parity | Census | Bench drift | Four-seat no-stall |
 |---|---|---|---|---|---|---|---|
-| 2026-12-21 | `09e68cb` | 1,878 of 3,330 (56.4%) | 17 of 25 (68.0%) | not yet measured | 22,499 compiled, 1,879 checked | +0.07% worst, 0 of 15 over 2%, measured at `f88fc0f` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
+| 2026-12-21 | `8d689d0` | 1,878 of 3,330 (56.4%) | 14 of 21 (66.7%) | not yet measured | 22,505 compiled, 1,883 checked | +0.07% worst, 0 of 15 over 2%, measured at `f88fc0f` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
 | 2026-12-20 | `9c35742` | 1,878 of 3,330 (56.4%) | 17 of 25 (68.0%) | not yet measured | 22,499 compiled, 1,873 checked | -2.15% worst, 0 of 15 over 2%, measured at `6dc46b9` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
 | 2026-12-19 | `02eacd5` | 1,878 of 3,330 (56.4%) | 21 of 25 (84.0%) | not yet measured | 22,522 compiled, 1,819 checked | +1.26% worst, 0 of 15 over 2%, measured at `f83622e` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
 | 2026-12-18 | `9b47d3a` | 1,875 of 3,330 (56.3%) | 2 of 2 (100.0%) | not yet measured | 22,409 compiled, 1,733 checked | +0.22% worst, 0 of 15 over 2%, measured at `7a40dcb` | 1,600 of 1,600 no stall (100.0%); 0 capped; stand-in lists |
