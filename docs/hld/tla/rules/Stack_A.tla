@@ -24,7 +24,7 @@ Init ==
     st = [ mode |-> "off", order |-> << >>, live |-> {}, active |-> 0,
            step |-> "none", stack |-> << >>, who |-> 0, obj |-> 0, robj |-> 0,
            back |-> "idle", expect |-> 0, why |-> "", passed |-> {},
-           pback |-> {}, waiting |-> {}, granted |-> FALSE ]
+           pback |-> {}, waiting |-> {}, granted |-> FALSE, gone |-> {} ]
 
 OnStack(o) == \E i \in 1..Len(st.stack) : st.stack[i].o = o
 Top        == st.stack[Len(st.stack)]
@@ -33,21 +33,25 @@ CtrlOf(o)  == (CHOOSE i \in 1..Len(st.stack) : st.stack[i].o = o)
 Ctrl(o)    == st.stack[CtrlOf(o)].p
 
 (* The first seat of L met going round the turn order after seat p; 0 when  *)
-(* L is empty. p must be in the order.                                       *)
+(* L is empty. Seats are numbered in turn order, so this works for a seat p  *)
+(* that has already left (it is no longer in the order).                     *)
 NextIn(p, L) ==
     IF L = {} THEN 0
-    ELSE LET n  == Len(st.order)
-             i  == CHOOSE j \in 1..n : st.order[j] = p
-             at(k) == st.order[((i - 1 + k) % n) + 1]
-             k  == CHOOSE c \in 1..n :
-                      at(c) \in L /\ \A d \in 1..(c - 1) : at(d) \notin L
-         IN at(k)
+    ELSE IF \E s \in L : s > p
+         THEN CHOOSE s \in L : s > p /\ \A t \in L : t > p => s <= t
+         ELSE CHOOSE s \in L : \A t \in L : s <= t
 
 (* The seat the active player's priority goes to: the active player, or the *)
 (* next seat in turn order when the active player has left (800.4j).        *)
 ActiveOrNext(L) ==
     IF st.active \in L THEN st.active
-    ELSE IF st.active \in Range(st.order) THEN NextIn(st.active, L) ELSE 0
+    ELSE IF st.active = 0 THEN 0 ELSE NextIn(st.active, L)
+
+WObjs   == { w.o : w \in st.waiting }
+\* an object on the stack whose controller is still in the game
+Alive(o) == OnStack(o) /\ Ctrl(o) \in st.live
+\* an object is resolving and its controller is still in the game
+ResAlive == st.mode = "res" /\ Alive(st.robj)
 
 Started == st.mode \notin { "off", "over" }
 NoPrioStep(x) == x \in { "untap", "cleanup" }
@@ -67,7 +71,7 @@ R_104_1(e) == st.mode # "over"
 \* other time is while an object resolves and its effect lets a player cast (608.2g).
 R_117_1a(e) == (e.k = "Put" /\ e.x = "spell") =>
                    \/ st.mode = "prio" /\ st.who = e.p
-                   \/ st.mode = "res"
+                   \/ ResAlive
 
 \* @rule 117.1b: an ability is activated by the player who holds priority.
 R_117_1b(e) == (e.k = "Put" /\ e.x = "activated") =>
@@ -78,10 +82,12 @@ R_117_1c(e) == (e.k = "Act" /\ e.x = "special") =>
                    (st.mode = "prio" /\ st.who = e.p)
 
 \* @rule 117.1d: a mana ability is activated by the player who holds priority,
-\* or while a spell is cast or an ability activated, or while an object resolves.
+\* or the player who is casting the spell or activating the ability (not another
+\* player), or while an object resolves.
 R_117_1d(e) == (e.k = "Act" /\ e.x = "mana") =>
                    \/ st.mode = "prio" /\ st.who = e.p
-                   \/ st.mode \in { "cast", "res" }
+                   \/ st.mode = "cast" /\ st.who = e.p
+                   \/ ResAlive
 
 \* @rule 117.2e: no player receives or holds priority while an object resolves.
 R_117_2e(e) == (e.k \in { "Grant", "Pass" }) => st.mode # "res"
@@ -134,9 +140,12 @@ R_500_2(e) == /\ (e.k = "StepEnd") =>
               /\ (e.k \in { "StepBegin", "TurnBegin" }) => st.mode = "between"
 
 \* @rule 500.3: a step in which no player received priority (untap, and a
-\* cleanup step with nothing to do) ends with an empty stack and no ability waiting.
+\* cleanup step with nothing to do) ends once its own actions are done, with an
+\* empty stack. A trigger waiting in the untap step just waits (502.4).
+\* @reading: a cleanup step with an ability waiting is not one of those steps
+\* (514.3a gives priority), so it may not end idle; the alternative is no condition.
 R_500_3(e) == (e.k = "StepEnd" /\ st.mode = "idle") =>
-                  (st.stack = << >> /\ st.waiting = {})
+                  (st.stack = << >> /\ (e.x = "cleanup" => st.waiting = {}))
 
 \* @rule 601.2i: the spell or ability a player finishes casting or activating
 \* is the one that player began.
@@ -144,20 +153,32 @@ R_601_2i(e) == (e.k = "Done") =>
                    (st.mode = "cast" /\ st.who = e.p /\ st.obj = e.o)
 
 \* @rule 603.2: an ability triggers once per event and is not yet on the stack.
-R_603_2(e) == (e.k = "Trig") => (e.o \notin st.waiting /\ ~OnStack(e.o))
+R_603_2(e) == (e.k = "Trig") => (e.o \notin WObjs /\ ~OnStack(e.o))
 
 \* @rule 603.3: an ability that is put on the stack as a triggered ability has
 \* triggered and is waiting; it is put there when a player would receive
 \* priority, so not while a player holds it, casts, or an object resolves;
-\* and it goes on the stack in no other way.
+\* and it goes on the stack in no other way. No player would receive priority in
+\* the untap step (502.4), so a trigger waiting there is not put on the stack yet.
 R_603_3(e) == /\ (e.k = "Put" /\ e.x = "triggered") =>
-                    (e.o \in st.waiting /\ st.mode = "idle")
-              /\ (e.k = "Put" /\ e.x # "triggered") => e.o \notin st.waiting
-              /\ (e.k = "TrigDrop") => e.o \in st.waiting
+                    (e.o \in WObjs /\ st.mode = "idle" /\ st.step # "untap")
+              /\ (e.k = "Put" /\ e.x # "triggered") => e.o \notin WObjs
+              /\ (e.k = "TrigDrop") => e.o \in WObjs
+
+\* @rule 603.3a: the seat a trigger fired for is its controller: the player it triggered
+\* for, so it is put on the stack under that same player.
+R_603_3a(e) == (e.k = "Put" /\ e.x = "triggered") =>
+                   \A w \in st.waiting : w.o = e.o => w.p = e.p
+
+\* @rule 800.4d: a triggered ability whose controller has left the game is not
+\* put on the stack.
+R_800_4d(e) == (e.k = "Put" /\ e.x = "triggered") =>
+                   \A w \in st.waiting : w.o = e.o => w.p \in st.live
 
 \* @rule 608.1: an object resolves only when every player has passed in
 \* succession, and it is the top object then.
-R_608_1(e) == (e.k = "Resolved") => (st.mode = "res" /\ st.robj = e.o)
+R_608_1(e) == (e.k = "Resolved") =>
+                  (st.mode = "res" /\ st.robj = e.o /\ OnStack(e.o))
 
 \* @rule 608.2a: only a resolving triggered ability with an intervening
 \* condition is removed for that condition being false.
@@ -174,7 +195,19 @@ R_608_2b(e) == (e.k = "Gone" /\ e.x = "fizzled") =>
 R_608_2c(e) == (e.k = "Gone" /\ e.x \in { "countered", "moved" }) =>
                    (st.mode = "res" /\ OnStack(e.o))
 
-\* @rule 707.10: a copy of a spell or ability is put on the stack only by the
+\* @rule 701.6: to counter is to cancel an object on the stack by an effect, so
+\* the object that is resolving is not itself countered.
+\* @reading: an object never counters itself (115.5 for a targeted effect, the
+\* same for an untargeted one); the alternative lets a resolver counter itself.
+R_701_6(e) == (e.k = "Gone" /\ e.x = "countered") => e.o # st.robj
+
+\* @rule 405.6a: effects exist only as the result of an object resolving, so a
+\* copy put on the stack, a counter or a move comes from a resolving object
+\* whose controller is still in the game.
+R_405_6a(e) == ((e.k = "Put" /\ e.x = "copy") \/
+                (e.k = "Gone" /\ e.x \in { "countered", "moved" })) => ResAlive
+
+\* @rule 707.10: a stack copy appears only through the
 \* effect of an object that is resolving.
 R_707_10(e) == (e.k = "Put" /\ e.x = "copy") => st.mode = "res"
 
@@ -188,16 +221,22 @@ R_733_1(e) == (e.k = "Undo") =>
 \* controller's departure only when that player has left; a player who has
 \* left neither receives priority nor puts an object on the stack; and when
 \* the holder of priority leaves, the next player in turn order receives it.
+\* @reading: the departed player's stack objects are off the stack at once, as
+\* the Leaves event is applied; a later Gone "left" is only the record of an
+\* object that already left that way (allowed once, never required).
 R_800_4a(e) == /\ (e.k = "Leaves") => e.p \in st.live
+               /\ (e.k = "Resolved" \/ (e.k = "Gone" /\ e.x # "left")) =>
+                      (OnStack(e.o) /\ Ctrl(e.o) \in st.live)
                /\ (e.k = "Gone" /\ e.x = "left") =>
-                      (OnStack(e.o) /\ Ctrl(e.o) \notin st.live)
+                      (e.o \in st.gone)
                /\ (e.k \in { "Grant", "Put", "Act", "Pass" }) => e.p \in st.live
                /\ (e.k = "Grant" /\ st.why = "800.4a") => e.p = st.expect
 
 Rules == { "103.1", "104.1", "117.1a", "117.1b", "117.1c", "117.1d", "117.2e",
            "117.3", "117.3a", "117.3b", "117.3c", "117.3d", "117.4", "117.5",
-           "405.2", "405.6c", "500.2", "500.3", "601.2i", "603.2", "603.3",
-           "608.1", "608.2a", "608.2b", "608.2c", "707.10", "733.1", "800.4a" }
+           "405.2", "405.6a", "405.6c", "500.2", "500.3", "601.2i", "603.2", "603.3",
+           "603.3a", "608.1", "608.2a", "608.2b", "608.2c", "701.6", "707.10",
+           "733.1", "800.4a", "800.4d" }
 
 Ok(r, e) ==
     CASE r = "103.1"  -> R_103_1(e)
@@ -215,19 +254,23 @@ Ok(r, e) ==
       [] r = "117.4"  -> R_117_4(e)
       [] r = "117.5"  -> R_117_5(e)
       [] r = "405.2"  -> R_405_2(e)
+      [] r = "405.6a" -> R_405_6a(e)
       [] r = "405.6c" -> R_405_6c(e)
       [] r = "500.2"  -> R_500_2(e)
       [] r = "500.3"  -> R_500_3(e)
       [] r = "601.2i" -> R_601_2i(e)
       [] r = "603.2"  -> R_603_2(e)
       [] r = "603.3"  -> R_603_3(e)
+      [] r = "603.3a" -> R_603_3a(e)
       [] r = "608.1"  -> R_608_1(e)
       [] r = "608.2a" -> R_608_2a(e)
       [] r = "608.2b" -> R_608_2b(e)
       [] r = "608.2c" -> R_608_2c(e)
+      [] r = "701.6"  -> R_701_6(e)
       [] r = "707.10" -> R_707_10(e)
       [] r = "733.1"  -> R_733_1(e)
       [] r = "800.4a" -> R_800_4a(e)
+      [] r = "800.4d" -> R_800_4d(e)
 
 (* The rules event e breaks now: the first two alone when they fail, since  *)
 (* the others read a state that is not there yet or no longer.              *)
@@ -256,7 +299,8 @@ Apply(e) ==
                        !.active = c.active, !.step = c.step, !.stack = c.stack,
                        !.who = c.prio, !.granted = (c.prio # 0),
                        !.passed = Range(c.passed),
-                       !.waiting = { c.waiting[i].o : i \in 1..Len(c.waiting) } ]
+                       !.waiting = { [ o |-> c.waiting[i].o, p |-> c.waiting[i].p ] :
+                                       i \in 1..Len(c.waiting) } ]
       [] e.k = "TurnBegin" -> [ st EXCEPT !.active = e.p ]
       [] e.k = "StepBegin" ->
            [ st EXCEPT !.step = e.x, !.mode = "idle", !.who = 0, !.passed = {},
@@ -283,7 +327,7 @@ Apply(e) ==
            THEN [ st EXCEPT !.stack = pushed, !.back = st.mode, !.mode = "cast",
                             !.who = e.p, !.obj = e.o, !.pback = st.passed ]
            ELSE IF e.x = "triggered"
-           THEN [ st EXCEPT !.stack = pushed, !.waiting = st.waiting \ { e.o } ]
+           THEN [ st EXCEPT !.stack = pushed, !.waiting = { w \in st.waiting : w.o # e.o } ]
            ELSE [ st EXCEPT !.stack = pushed ]
       [] e.k = "Done" ->
            IF st.back = "prio"
@@ -302,24 +346,32 @@ Apply(e) ==
            ELSE st
       [] e.k = "Resolved" -> Finished(e.o)
       [] e.k = "Gone" ->
-           IF st.mode = "res" /\ st.robj = e.o /\ e.x \in { "fizzled", "if", "left" }
+           IF e.x = "left" THEN [ st EXCEPT !.gone = st.gone \ { e.o } ]
+           ELSE IF st.mode = "res" /\ st.robj = e.o
            THEN Finished(e.o)
            ELSE [ st EXCEPT !.stack = Without(e.o) ]
-      [] e.k = "Trig" -> [ st EXCEPT !.waiting = st.waiting \cup { e.o } ]
-      [] e.k = "TrigDrop" -> [ st EXCEPT !.waiting = st.waiting \ { e.o } ]
+      [] e.k = "Trig" -> [ st EXCEPT !.waiting = st.waiting \cup { [ o |-> e.o, p |-> e.p ] } ]
+      [] e.k = "TrigDrop" -> [ st EXCEPT !.waiting = { w \in st.waiting : w.o # e.o } ]
       [] e.k = "Leaves" ->
-           LET L == st.live \ { e.p } IN
-           IF st.mode = "prio" /\ st.who = e.p
-           THEN [ st EXCEPT !.live = L, !.mode = "idle", !.who = 0,
-                            !.expect = NextIn(e.p, L), !.why = "800.4a" ]
-           ELSE IF st.mode = "cast" /\ st.who = e.p
-           THEN [ st EXCEPT !.live = L, !.obj = 0, !.who = 0,
-                            !.mode = IF st.back = "prio" THEN "idle" ELSE st.back,
-                            !.expect = IF st.back = "prio" THEN NextIn(e.p, L) ELSE st.expect,
-                            !.why = IF st.back = "prio" THEN "800.4a" ELSE st.why ]
-           ELSE IF st.mode = "idle" /\ st.expect = e.p
-           THEN [ st EXCEPT !.live = L, !.expect = NextIn(e.p, L) ]
-           ELSE [ st EXCEPT !.live = L ]
+           LET L == st.live \ { e.p }
+               Mine == { st.stack[i].o : i \in { n \in 1..Len(st.stack) : st.stack[n].p = e.p } }
+               base ==
+                 IF st.mode = "res" /\ st.robj \in Mine
+                 THEN [ st EXCEPT !.live = L, !.mode = "idle", !.who = 0, !.robj = 0,
+                                  !.passed = {}, !.expect = ActiveOrNext(L), !.why = "117.3b" ]
+                 ELSE IF st.mode = "prio" /\ st.who = e.p
+                 THEN [ st EXCEPT !.live = L, !.mode = "idle", !.who = 0,
+                                  !.expect = NextIn(e.p, L), !.why = "800.4a" ]
+                 ELSE IF st.mode = "cast" /\ st.who = e.p
+                 THEN [ st EXCEPT !.live = L, !.obj = 0, !.who = 0,
+                                  !.mode = IF st.back = "prio" THEN "idle" ELSE st.back,
+                                  !.expect = IF st.back = "prio" THEN NextIn(e.p, L) ELSE st.expect,
+                                  !.why = IF st.back = "prio" THEN "800.4a" ELSE st.why ]
+                 ELSE IF st.mode = "idle" /\ st.expect = e.p
+                 THEN [ st EXCEPT !.live = L, !.expect = NextIn(e.p, L) ]
+                 ELSE [ st EXCEPT !.live = L ]
+           IN [ base EXCEPT !.stack = SelectSeq(st.stack, LAMBDA r : r.p # e.p),
+                            !.gone = st.gone \cup Mine ]
       [] e.k = "Over" -> [ st EXCEPT !.mode = "over" ]
 
 -----------------------------------------------------------------------------
@@ -339,7 +391,7 @@ I_117_4 == st.mode = "res" => st.live \subseteq st.passed
 I_800_4a == st.mode = "prio" => st.who \in st.live
 
 \* @rule 603.3: an ability that waits to be put on the stack is not on it.
-I_603_3 == \A o \in st.waiting : ~OnStack(o)
+I_603_3 == \A w \in st.waiting : ~OnStack(w.o)
 
 Inv == I_405_2 /\ I_500_2 /\ I_117_4 /\ I_800_4a /\ I_603_3
 =============================================================================

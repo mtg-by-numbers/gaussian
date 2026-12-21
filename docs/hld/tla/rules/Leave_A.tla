@@ -68,7 +68,7 @@ R_800_4b(e) == (e.k = "Put" /\ e.x # "triggered") => e.p \in st.live
 \* @rule 800.4d: a triggered ability controlled by a player who has left is not put on the stack.
 R_800_4d(e) == (e.k = "Put" /\ e.x = "triggered") => e.p \in st.live
 
-\* @rule 800.4j: when the active player has left, priority goes to the next player in turn order who is still in; a player who left never receives it or passes it.
+\* @rule 800.4j: when the active player has left, the first remaining player after them in seat order gets priority; a player who left never receives it or passes it.
 \* @reading: a Pass by a seat that left is refused alongside the Grant, as a player no longer in the game cannot hold priority.
 R_800_4j(e) == (e.k \in { "Grant", "Pass" }) => e.p \in st.live
 

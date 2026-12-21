@@ -69,7 +69,7 @@ R_505_1(e) == (e.k = "StepBegin" /\ e.x = "main2") => Fresh(e.x)
 \* @rule 506.1: the beginning-of-combat step does not run again right after itself; only a combat phase added after a finished phase repeats it.
 R_506_1(e) == (e.k = "StepBegin" /\ e.x = "begin_combat") => Fresh(e.x)
 
-\* @rule 510.4: after a first combat damage step the phase gets a second combat damage step next, before anything else begins.
+\* @rule 510.4: a first-strike damage step is followed at once by one more damage step in the same phase.
 R_510_4(e) == (e.k = "StepBegin" /\ st.fd) => e.x = "damage"
 
 \* @rule 103.8a: when a game starts with exactly two seats, the first turn of the game has no draw step.
@@ -82,7 +82,7 @@ R_508_1(e) ==
     /\ (e.k = "Attack") => (st.step = "attackers" /\ e.p = st.active /\ st.att # "yes")
     /\ (e.k = "StepEnd" /\ e.x = "attackers") => (st.att # "no" \/ st.active = 0)
 
-\* @rule 508.8: with no attackers declared, the declare-blockers and combat-damage steps are skipped.
+\* @rule 508.8: a combat with no attacker goes from declaring attackers straight to its last step.
 \* @reading: these steps need a declaration with at least one attacker made in this combat; a position taken inside a turn does not say, so it constrains nothing. Zero declared attackers means no creature is attacking (the case of a creature put onto the battlefield attacking afterwards is not carried by the alphabet).
 R_508_8(e) ==
     (e.k = "StepBegin" /\ e.x \in { "blockers", "first_damage", "damage" }) => (st.att = "unk" \/ (st.att = "yes" /\ st.nat > 0))

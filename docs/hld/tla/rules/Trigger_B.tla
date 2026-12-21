@@ -7,10 +7,10 @@ Kinds == { "Start", "TurnBegin", "Trig", "TrigDrop", "Put", "Grant", "Gone", "Re
 
 \* wait: set of [o, p, r]; r = 0 is the round being put on the stack now, r = 1 a later round.
 \* busy: a triggered ability has been put on the stack since the last priority grant.
-\* stk: numbers of the objects on the stack. ord: the seats in turn order at the start. live: seats still in.
+\* stk: numbers of the objects on the stack. ctl: set of [o, p], controller of each object on the stack. ord: the seats in turn order at the start. live: seats still in.
 \* active: the active player, 0 when unknown.
 Init == st = [ on |-> FALSE, over |-> FALSE, ord |-> << >>, live |-> {}, active |-> 0,
-               wait |-> {}, busy |-> FALSE, stk |-> {} ]
+               wait |-> {}, busy |-> FALSE, stk |-> {}, nt |-> {}, ctl |-> {} ]
 
 Range(s) == { s[i] : i \in 1..Len(s) }
 WaitO(w) == { x.o : x \in w }
@@ -60,8 +60,18 @@ R_603_3d(e) == (e.k = "TrigDrop") => IsWaiting(e.o)
 \* @rule 603.4: an ability is removed on resolving for a false intervening condition only if it has one.
 R_603_4(e) == (e.k = "Gone" /\ e.x = "if") => Sh(e.o).iif
 
-\* @rule 608.2a: the ability checking its intervening condition is one on the stack, and is removed from there.
-R_608_2a(e) == (e.k = "Gone" /\ e.x = "if") => OnStack(e.o)
+\* @rule 608.2a: only a triggered ability on the stack is removed for a false intervening condition; a spell or other object put on the stack is not.
+\* @reading: an object of the start snapshot's stack has unknown kind, so it is not refused; only objects Put as something other than triggered are.
+R_608_2a(e) == (e.k = "Gone" /\ e.x = "if") => (OnStack(e.o) /\ e.o \notin st.nt)
+
+\* @rule 104.2a: when only one seat is left of several, that player wins at once, so the game is already ended: only the end itself (and the bookkeeping of the leaver's objects leaving) may follow.
+\* @reading: a leaving player's objects leaving the stack (Gone "left") is part of the leave and is still allowed; every other event, triggers and drops included, is refused. The alternative lets triggers and drops through.
+R_104_2a(e) == (e.k \notin {"Over"} /\ ~(e.k = "Gone" /\ e.x = "left")) => ~(Len(st.ord) > 1 /\ Cardinality(st.live) = 1)
+
+\* @rule 800.4a: when a player leaves, the objects that player controlled on the stack leave the game; afterwards such an object cannot be countered, resolve, or leave the stack in any other way.
+\* @reading: the controller recorded at Put (or in the start snapshot's stack) stands for the owner; an object whose controller has left may only go by Gone "left".
+R_800_4a(e) == (e.k \in {"Gone", "Resolved"} /\ ~(e.k = "Gone" /\ e.x = "left")) =>
+    ~(\E c \in st.ctl : c.o = e.o /\ c.p \notin st.live)
 
 \* @rule 117.2a: each time a player would receive priority, the abilities of the current round have already been put on the stack.
 R_117_2a(e) == (e.k = "Grant") => ~(\E x \in st.wait : x.r = 0)
@@ -72,7 +82,7 @@ R_117_5(e) == (e.k = "Grant") => st.wait = {}
 \* @rule 800.4d: a triggered ability whose controller has left the game is not put on the stack.
 R_800_4d(e) == (e.k = "Put" /\ e.x = "triggered") => e.p \in st.live
 
-Rules == { "103.1", "104.1", "603.2", "603.3", "603.3a", "603.3b", "603.3d", "603.4", "608.2a", "117.2a", "117.5", "800.4d" }
+Rules == { "103.1", "104.1", "603.2", "603.3", "603.3a", "603.3b", "603.3d", "603.4", "608.2a", "117.2a", "117.5", "800.4d", "104.2a", "800.4a" }
 Ok(r, e) == CASE r = "103.1" -> R_103_1(e)
               [] r = "104.1" -> R_104_1(e)
               [] r = "603.2" -> R_603_2(e)
@@ -85,6 +95,8 @@ Ok(r, e) == CASE r = "103.1" -> R_103_1(e)
               [] r = "117.2a" -> R_117_2a(e)
               [] r = "117.5" -> R_117_5(e)
               [] r = "800.4d" -> R_800_4d(e)
+              [] r = "104.2a" -> R_104_2a(e)
+              [] r = "800.4a" -> R_800_4a(e)
 Broken(e) == IF ~R_103_1(e) THEN { "103.1" }
              ELSE IF ~R_104_1(e) THEN { "104.1" }
              ELSE { r \in Rules : ~Ok(r, e) }
@@ -96,18 +108,19 @@ Apply(e) ==
                        !.live = Range(Snaps[e.o].order),
                        !.active = Snaps[e.o].active,
                        !.wait = { [o |-> x.o, p |-> x.p, r |-> 0] : x \in Range(Snaps[e.o].waiting) },
-                       !.stk = { Snaps[e.o].stack[i].o : i \in 1..Len(Snaps[e.o].stack) } ]
+                       !.stk = { Snaps[e.o].stack[i].o : i \in 1..Len(Snaps[e.o].stack) },
+                       !.ctl = { [o |-> Snaps[e.o].stack[i].o, p |-> Snaps[e.o].stack[i].p] : i \in 1..Len(Snaps[e.o].stack) } ]
       [] e.k = "TurnBegin" -> [ st EXCEPT !.active = e.p ]
       [] e.k = "Trig" ->
            [ st EXCEPT !.wait = Norm(st.wait \cup { [o |-> e.o, p |-> e.p, r |-> IF st.busy THEN 1 ELSE 0] }) ]
       [] e.k = "TrigDrop" -> [ st EXCEPT !.wait = Norm({ x \in st.wait : x.o # e.o }) ]
       [] e.k = "Put" ->
            IF e.x = "triggered"
-           THEN [ st EXCEPT !.wait = Norm({ x \in st.wait : x.o # e.o }), !.busy = TRUE, !.stk = st.stk \cup { e.o } ]
-           ELSE [ st EXCEPT !.stk = st.stk \cup { e.o } ]
+           THEN [ st EXCEPT !.wait = Norm({ x \in st.wait : x.o # e.o }), !.busy = TRUE, !.stk = st.stk \cup { e.o }, !.ctl = st.ctl \cup { [o |-> e.o, p |-> e.p] } ]
+           ELSE [ st EXCEPT !.stk = st.stk \cup { e.o }, !.nt = st.nt \cup { e.o }, !.ctl = st.ctl \cup { [o |-> e.o, p |-> e.p] } ]
       [] e.k = "Grant" -> [ st EXCEPT !.busy = FALSE ]
-      [] e.k = "Gone" -> [ st EXCEPT !.stk = st.stk \ { e.o } ]
-      [] e.k = "Resolved" -> [ st EXCEPT !.stk = st.stk \ { e.o } ]
+      [] e.k = "Gone" -> [ st EXCEPT !.stk = st.stk \ { e.o }, !.nt = st.nt \ { e.o }, !.ctl = { c \in st.ctl : c.o # e.o } ]
+      [] e.k = "Resolved" -> [ st EXCEPT !.stk = st.stk \ { e.o }, !.nt = st.nt \ { e.o }, !.ctl = { c \in st.ctl : c.o # e.o } ]
       [] e.k = "Leaves" -> [ st EXCEPT !.live = st.live \ { e.p } ]
       [] e.k = "Over" -> [ st EXCEPT !.over = TRUE ]
 

@@ -11,7 +11,7 @@ Kinds == { "Start", "TurnBegin", "Trig", "TrigDrop", "Put", "Grant", "Gone",
 \* st.bt: the batch being put now, a subset of waiting (empty: none begun).
 \* st.stack: records [o, p, h] (h: how it was put, "?" when from a snapshot).
 Init == st = [ on |-> FALSE, over |-> FALSE, ord |-> << >>, active |-> 0,
-               waiting |-> {}, bt |-> {}, stack |-> {} ]
+               waiting |-> {}, bt |-> {}, stack |-> {}, won |-> FALSE ]
 
 Rng(s) == { s[i] : i \in 1..Len(s) }
 Seats == Rng(st.ord)
@@ -30,6 +30,16 @@ R_103_1(e) == IF e.k = "Start" THEN ~st.on ELSE st.on
 
 \* @rule 104.1: when the game has ended nothing more happens in it.
 R_104_1(e) == ~st.over
+
+\* @rule 104.2a: when all opponents of a player have left, that player wins at once, so the game is
+\* decided and nothing but its end may follow.
+\* @reading: "the game ends" is read as: only the Over event may follow the leave that leaves one seat;
+\* applies only when the game had two or more seats before that leave (a one-seat snapshot has no opponents).
+\* @reading: dropping a waiting ability whose controller has left is part of that leave's bookkeeping
+\* (800.4a, 800.4d: it is never put on the stack), not a new happening, so it is still allowed after the
+\* win; dropping any other waiting ability stays refused.
+R_104_2a(e) == st.won =>
+    (e.k = "Over" \/ (e.k = "TrigDrop" /\ \E w \in st.waiting : w.o = e.o /\ w.p \notin Seats))
 
 \* @rule 603.2: an ability that triggers waits as one new object; an object that already waits or
 \* is on the stack does not trigger again under the same number.
@@ -86,11 +96,12 @@ R_608_2a(e) == (e.k = "Gone" /\ e.x = "if") =>
 R_101_4(e) == (e.k = "Put" /\ e.x = "triggered") =>
     \A w \in Cur : (w.p \in Seats /\ e.p \in Seats) => Rank(e.p) <= Rank(w.p)
 
-Rules == { "103.1", "104.1", "603.2", "603.3", "603.3a", "603.3b", "603.3d", "800.4d",
+Rules == { "103.1", "104.1", "104.2a", "603.2", "603.3", "603.3a", "603.3b", "603.3d", "800.4d",
            "117.5", "117.2a", "405.3", "603.4", "608.2a", "101.4" }
 Ok(r, e) ==
     CASE r = "103.1"   -> R_103_1(e)
       [] r = "104.1"   -> R_104_1(e)
+      [] r = "104.2a"  -> R_104_2a(e)
       [] r = "603.2"   -> R_603_2(e)
       [] r = "603.3"   -> R_603_3(e)
       [] r = "603.3a"  -> R_603_3a(e)
@@ -111,7 +122,7 @@ Apply(e) ==
                        !.ord = Snaps[e.o].order,
                        !.active = Snaps[e.o].active,
                        !.waiting = Rng(Snaps[e.o].waiting),
-                       !.bt = {},
+                       !.bt = {}, !.won = FALSE,
                        !.stack = { [o |-> s.o, p |-> s.p, h |-> "?"] : s \in Rng(Snaps[e.o].stack) } ]
       [] e.k = "TurnBegin" -> [ st EXCEPT !.active = e.p ]
       [] e.k = "Trig" -> [ st EXCEPT !.waiting = st.waiting \cup { [o |-> e.o, p |-> e.p] } ]
@@ -126,7 +137,8 @@ Apply(e) ==
       [] e.k = "Grant" -> st
       [] e.k = "Gone" -> [ st EXCEPT !.stack = { s \in st.stack : s.o # e.o } ]
       [] e.k = "Resolved" -> [ st EXCEPT !.stack = { s \in st.stack : s.o # e.o } ]
-      [] e.k = "Leaves" -> [ st EXCEPT !.ord = SelectSeq(st.ord, LAMBDA s : s # e.p) ]
+      [] e.k = "Leaves" -> [ st EXCEPT !.ord = SelectSeq(st.ord, LAMBDA s : s # e.p),
+                                       !.won = (Len(st.ord) >= 2 /\ Len(SelectSeq(st.ord, LAMBDA s : s # e.p)) = 1) ]
       [] e.k = "Over" -> [ st EXCEPT !.over = TRUE ]
 
 \* @rule 603.3: a waiting ability is not yet on the stack, and each waits once.

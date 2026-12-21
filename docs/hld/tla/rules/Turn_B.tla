@@ -80,7 +80,7 @@ R_800_4k(e) == (e.k = "TurnBegin") => e.p \in st.live
 \* @rule 800.4j: when the active player has left, the turn still runs to its completion before another begins.
 R_800_4j(e) == (e.k = "TurnBegin" /\ st.active = 0 /\ st.inTurn /\ ~st.unk) => (st.last = 13 /\ st.step = "none")
 
-\* @rule 103.8a: in a two-player game the starting player's first turn has no draw step.
+\* @rule 103.8a: with two players, whoever starts has no draw step in their first turn.
 R_103_8a(e) == (e.k = "StepBegin" /\ e.x = "draw") => ~(st.t1 /\ st.two)
 
 \* @rule 800.4a: leaving the game is something a player in the game does; a seat that has already left cannot leave again, whatever the label.

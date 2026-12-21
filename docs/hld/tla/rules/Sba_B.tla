@@ -41,22 +41,22 @@ R_704_5a(e) == (e.k = "Grant") => (st.low \cap st.live = {})
 \* @rule 119.6: same condition, as a state-based action.
 R_119_6(e) == (e.k = "Grant") => (st.low \cap st.live = {})
 
-\* @rule 104.3b: a player at 0 or less life loses the next time a player would receive priority.
+\* @rule 104.3b: a player at 0 or less life loses when state-based actions are next checked.
 R_104_3b(e) == (e.k = "Grant") => (st.low \cap st.live = {})
 
 \* @rule 704.5b: a player who tried to draw from an empty library since the last check has lost before priority.
 R_704_5b(e) == (e.k = "Grant") => (st.drew \cap st.live = {})
 
-\* @rule 104.3c: a player required to draw more than the library holds loses the next time a player would receive priority.
+\* @rule 104.3c: a player required to draw more than the library holds loses when state-based actions are next checked.
 R_104_3c(e) == (e.k = "Grant") => (st.drew \cap st.live = {})
 
-\* @rule 121.4: a player who tried to draw from an empty library loses the next time a player would receive priority.
+\* @rule 121.4: a player who tried to draw from an empty library loses when state-based actions are next checked.
 R_121_4(e) == (e.k = "Grant") => (st.drew \cap st.live = {})
 
 \* @rule 704.5c: a player with ten or more poison counters has lost before anyone gets priority.
 R_704_5c(e) == (e.k = "Grant") => (st.pois \cap st.live = {})
 
-\* @rule 104.3d: ten or more poison counters: the player loses the next time a player would receive priority.
+\* @rule 104.3d: ten or more poison counters: the player loses when state-based actions are next checked.
 R_104_3d(e) == (e.k = "Grant") => (st.pois \cap st.live = {})
 
 \* @rule 704.6c: a player dealt 21 or more by one commander has lost before anyone gets priority.

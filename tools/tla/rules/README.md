@@ -99,3 +99,19 @@ python3 tools/tla/rules/tlc.py trace Stack_A lists.jsonl
 ```
 
 The rules text is not in the repository and no file here quotes it.
+
+## Known wrong today
+
+The modules are sources that can be wrong like any other; these are the defects a judge has ruled on and
+nobody has repaired yet.
+
+- `Trigger_A` and `Trigger_B` both refuse a second `Leaves` in one state-based check (they cite 104.2a) when
+  that check makes two players lose together. A judge ruled the refusal unsupported (104.4a). Both
+  translations made the same mistake, so their cross-check could not show it; a real engine trace did.
+- `Trigger_B` refuses two events after the last opponent has left (a dropped waiting ability, an object
+  gone from the stack); both were ruled against it.
+- The `Stack` pair has not been cross-checked since its second repair; the first two rounds ended with 82
+  and then at least 14 classes of disagreement.
+- The alphabet has no word for a step or phase an effect adds, an effect that ends the turn or the combat,
+  a skipped step, a win by effect or a drawn game by loop: the modules refuse those traces, and the refusal
+  says nothing about the engine.
