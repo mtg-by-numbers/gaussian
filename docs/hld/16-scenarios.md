@@ -718,6 +718,19 @@ line each in `scenarios/alike.txt` (both names, what each does). The `alike_chec
 test of `gx-scenario` fails on an alike pair that is not listed and on a listed pair
 that is not alike any more.
 
+**Forced picks** (#6626). A posed decision whose answers cannot differ is a question
+with one answer: a `Choose` with no `DONE` whose picks still owed reach its options, or
+any decision but priority with one option (an `ABANDON` is neither). `gx-ledger
+--forced-picks [--seeds N]` runs every scenario once, then `N` whole offers games (the
+Commander policy, seeds as `offers` deals them), and prints each such decision (where,
+the seat, the shape, the posing routine as `frame/topic[/k<choice kind>][ posing op]`,
+the source card's Oracle id), one line per routine and `forced-picks: N decisions over M
+scenarios, K distinct routines` (an offers game is one place). A report: whether a routine
+is a bug or a kept decision is judged against CR 608.2d. An order question is a real
+choice and is never one: gaussian asks an order one position at a time (`ORDER` codes, or
+one card, `min` = `max` = 1, of the two or more left), never the last card, and a
+`Choose` frame's answer is a set, so the sequence of its picks holds no order.
+
 **Switch-off only** (#3481). A mutant that switches its whole rule off (no
 haste at all, a shuffle that does nothing) proves the rule is present, not that
 its edges are right. The ledger reads this from the mutant's bare name

@@ -11,6 +11,7 @@
 
 pub mod alike;
 pub mod checked;
+pub mod forced;
 pub mod strength;
 pub mod suggest;
 pub mod synthetic;

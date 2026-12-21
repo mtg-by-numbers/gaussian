@@ -13,7 +13,12 @@
 //! cargo run -p gx-scenario --bin gx-ledger -- --synthetic-ids
 //! cargo run -p gx-scenario --bin gx-ledger -- --alike
 //! cargo run -p gx-scenario --bin gx-ledger -- --files scenarios/119/a-duel-starts-at-twenty.scn
+//! cargo run -p gx-scenario --bin gx-ledger -- --forced-picks --seeds 8
 //! ```
+//!
+//! `--forced-picks` runs every scenario once on the real engine, then `--seeds N`
+//! (default 4) whole offers games, and prints each posed decision whose answers
+//! cannot differ, one line per routine, and the count line ([`ledger::forced`], #6626).
 //!
 //! `--checked FILE` (with the full ledger only) also writes the Oracle ids that real-card
 //! scenarios name when a wrong engine kills the scenario, one per line ([`ledger::checked`]).
@@ -69,6 +74,7 @@ fn points_compiled_out(live: bool, registered: bool) -> bool {
 fn runs_mutants(a: &Args) -> bool {
     !a.run_only
         && !a.synthetic_ids
+        && !a.forced_picks
         && a.affected.is_empty()
         && (a.files.is_empty() || a.mutant.is_some())
 }
@@ -87,6 +93,8 @@ struct Args {
     titles: bool,
     synthetic_ids: bool,
     alike: bool,
+    forced_picks: bool,
+    seeds: Option<u64>,
 }
 
 fn reject_mode_flags(mode: &str, a: &Args, affected_seen: bool) -> Result<(), String> {
@@ -142,6 +150,14 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--titles" => a.titles = true,
             "--synthetic-ids" => a.synthetic_ids = true,
             "--alike" => a.alike = true,
+            "--forced-picks" => a.forced_picks = true,
+            "--seeds" => {
+                a.seeds = Some(
+                    it.next()
+                        .and_then(|v| v.parse().ok())
+                        .ok_or("--seeds needs a number")?,
+                );
+            }
             "--mutant" => {
                 a.mutant = Some(it.next().ok_or("--mutant needs a name")?.clone());
             }
@@ -156,6 +172,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         (a.titles, "--titles"),
         (a.synthetic_ids, "--synthetic-ids"),
         (a.alike, "--alike"),
+        (a.forced_picks, "--forced-picks"),
     ];
     for (on, mode) in modes {
         if !on {
@@ -175,6 +192,9 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             ));
         }
         reject_mode_flags(mode, &a, affected_seen)?;
+    }
+    if a.seeds.is_some() && !a.forced_picks {
+        return Err("--seeds needs --forced-picks".into());
     }
     if a.run_only && files_seen {
         return Err("--run-only cannot be combined with --files".into());
@@ -367,6 +387,24 @@ fn alike(root: &Path, pin: &ledger::Pin, results: &[run::RunResult], bad: usize)
     status(bad + problems.len())
 }
 
+/// Runs `--forced-picks`: the corpus, then `seeds` offers games (to turn 40).
+fn forced_picks(root: &Path, pin: &ledger::Pin, seeds: u64) -> ExitCode {
+    let (mut hits, ran) = ledger::forced::corpus(root, pin);
+    eprintln!("forced-picks: {ran} scenarios run");
+    match ledger::forced::offers(1, seeds, 40) {
+        Ok(Some(h)) => hits.extend(h),
+        Ok(None) => eprintln!("forced-picks: offers SKIP: the card-data release is absent"),
+        Err(e) => {
+            eprintln!("gx-ledger: offers: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
+    for l in ledger::forced::lines(&hits) {
+        println!("{l}");
+    }
+    ExitCode::SUCCESS
+}
+
 /// Runs `--synthetic-ids`: parses every scenario and prints the synthetic-only CR ids.
 fn synthetic_ids(root: &Path, inputs: &ledger::Inputs) -> ExitCode {
     let rep = match ledger::synthetic::scan(root, &inputs.pin) {
@@ -453,6 +491,9 @@ fn main() -> ExitCode {
     }
     if args.synthetic_ids {
         return synthetic_ids(&root, &inputs);
+    }
+    if args.forced_picks {
+        return forced_picks(&root, &inputs.pin, args.seeds.unwrap_or(4));
     }
     if !args.affected.is_empty() {
         return run_affected(&root, &inputs, &args.affected);
@@ -635,6 +676,16 @@ mod tests {
         let a = parse_args(&s(&["--out", "o.tsv", "--checked", "c.txt"])).expect("full ledger");
         assert_eq!(a.checked.as_deref(), Some(Path::new("c.txt")));
         assert!(parse_args(&s(&["--alike", "--files", "a.scn"])).is_err());
+    }
+
+    #[test]
+    fn parse_forced_picks_is_a_report_mode() {
+        let a = parse_args(&s(&["--forced-picks", "--seeds", "2"])).expect("with seeds");
+        assert!(a.forced_picks && a.seeds == Some(2) && !runs_mutants(&a));
+        assert!(parse_args(&s(&["--seeds", "2"])).is_err());
+        assert!(parse_args(&s(&["--forced-picks", "--seeds"])).is_err());
+        assert!(parse_args(&s(&["--forced-picks", "--run-only"])).is_err());
+        assert!(parse_args(&s(&["--forced-picks", "--alike"])).is_err());
     }
 
     #[test]
