@@ -3,24 +3,38 @@
 //! Design: [05-cast-resolve.md](../../../../../docs/hld/05-cast-resolve.md); module map row in [00-overview](../../../../../docs/hld/00-overview.md#module-map).
 //!
 //! `finish` releases the targets run and moves the spell (or pops the
-//! ability); `destination` picks where a resolved spell goes. Moved out of
-//! `resolve.rs` unchanged.
+//! ability); `destination` picks where a resolved spell goes.
+//!
+//! `finish` is the one exit of a resolution (CR 608.2n): every way the
+//! `Resolve` frame ends (the routine done, a stub, the rad ability, a removal
+//! without effect, a leave that waited on a replacement choice, a turn being
+//! ended) comes here, and only here is the frame popped ([`done`] is private
+//! to this file). An object still on the stack is taken off first; one that
+//! is gone (a stub trigger's own `PopStack`, a leave already folded, the stack
+//! exiled by CR 725.1b) only pops the frame.
+
+use core::mem::offset_of;
 
 use gx_state::event::{Event, EventKind as K, stack_word};
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
+use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone::{self, Cause, Pos, pack_dest};
 
-use super::{DEAD, FLAGS, battle, bestow, done, flag, mark};
-use crate::control::{Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError, cast};
+use super::{DEAD, FLAGS, battle, bestow, flag, mark};
+use crate::control::{
+    Ask, Ctx, DecisionKind, Flow, FrameRef, GameStore, StepError, cast, priority,
+};
 
 /// 608.2n: releases the targets run, moves a spell to its owner's
 /// graveyard (an ability leaves by `PopStack`) through `act` (D4, F8), pops
 /// the frame and gives the active player priority (117.3b). A leave that
 /// waits on a replacement choice sets [`flag::LEAVING`] and keeps the frame.
 /// `removed`: the object did not resolve (608.2b, 603.4), so a permanent
-/// spell goes to the graveyard too, never to [`destination`].
+/// spell goes to the graveyard too, never to [`destination`]. The one exit
+/// of a resolution (module docs): an object no longer on the stack is not
+/// moved again, and the frame only pops.
 pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -30,8 +44,13 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
 ) -> Result<Flow, StepError> {
     let (si, has_run, ability, owner) = {
         let r = cx.g.regions();
+        let stack = zone::stack(r.n);
         match gx_state::store::resolve(r.slots, o)
             .and_then(|si| Some((si, r.slots.get(si as usize)?)))
+            .filter(|(_, s)| s.zone == stack)
+            // Engine point (CR 608.2n): wrong, the resolution ends with the
+            // object left on the stack.
+            .filter(|_| !gx_state::mutant::on("resolved-object-stays-on-stack"))
         {
             Some((si, s)) => (
                 Some(si as usize),
@@ -130,6 +149,44 @@ pub(super) fn finish<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSou
         }
     }
     done(cx)
+}
+
+/// The frame pops and the active player receives priority (117.3b), unless
+/// the turn or combat phase is being ended (CR 725.1c, 725.2c: no priority).
+fn done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<Flow, StepError> {
+    cx.pop()?;
+    crate::control::loops::on_resolve(cx)?;
+    if !crate::control::turn_end::ending(cx) {
+        to_active(cx)?;
+    }
+    Ok(Flow::Continue)
+}
+
+/// CR 117.3b: after a resolution the active player (or the next live seat,
+/// 800.4j) receives priority.
+fn to_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+) -> Result<(), StepError> {
+    let active =
+        cx.g.regions()
+            .header
+            .seat_fields
+            .get(offset_of!(SeatHeader, active))
+            .copied()
+            .unwrap_or(0);
+    let mut to = priority::first_live(active, cx.live_mask(), cx.seats());
+    // Engine point (CR 117.3b): after a resolution priority goes to the seat
+    // after the active one.
+    if gx_state::mutant::on("resolve-passes-priority") {
+        to = priority::next_live(to, cx.live_mask(), cx.seats());
+    }
+    if priority::holder(cx.g) != to {
+        let b = cx.batch()?;
+        cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;
+    }
+    Ok(())
 }
 
 /// The `attached` word an Aura spell's first target `t` makes (CR 608.3c): an

@@ -32,7 +32,9 @@
 //!    owner's graveyard (608.2n), or an ability leaves by `PopStack`, all
 //!    through `act` so replacements and triggers see the move (D4; a choice there sets
 //!    [`flag::LEAVING`]); the frame pops
-//!    and the active player receives priority (CR 117.3b).
+//!    and the active player receives priority (CR 117.3b). Every exit of
+//!    this handler, the stub's and the rad ability's included, leaves
+//!    through [`finish`], the only place the frame pops (#6683).
 
 use core::mem::offset_of;
 
@@ -42,10 +44,9 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::store::ObjRef;
 use gx_state::store::d04_control_stack::FrameResolve;
-use gx_state::store::d13_multiplayer::SeatHeader;
 use gx_state::zone;
 
-use super::{Ctx, Decision, DecisionKind, Flow, FrameRef, GameStore, StepError, cast, priority};
+use super::{Ctx, Decision, DecisionKind, Flow, FrameRef, GameStore, StepError, cast};
 use crate::exec::{Context, Exec, ExecError, Regs, Routine, Work};
 use crate::legal::Sink;
 use crate::target;
@@ -118,7 +119,7 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize;
     let o = ObjRef::from_u32(cx.read(at + OBJ, 4) as u32);
     let fl = cx.read(at + FLAGS, 1) as u8;
-    if let Some(flow) = waiting(cx, f, fl)? {
+    if let Some(flow) = waiting(cx, f, o, fl)? {
         return Ok(flow);
     }
     let prog = cx.env.derive.prog;
@@ -180,8 +181,9 @@ pub fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let (regs, last, iter, aux) = (ex.regs, ex.pc.saturating_sub(1), ex.iter, ex.aux);
     match r {
         Ok(_) => {
+            // CR 725.1b, 725.2b: the stack, this object with it, was exiled.
             if super::turn_end::ending(cx) {
-                return done(cx);
+                return finish(cx, f, o, 0, false);
             }
             if let Some(card) = fused.filter(|_| fl & flag::RIGHT_HALF == 0) {
                 return fused::to_right(cx, f, o, card);
@@ -240,10 +242,11 @@ fn protector<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 fn waiting<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
+    o: ObjRef,
     fl: u8,
 ) -> Result<Option<Flow>, StepError> {
     if fl & flag::LEAVING != 0 {
-        return done(cx).map(Some);
+        return finish(cx, f, o, 0, false).map(Some);
     }
     if fl & flag::ORDERING != 0 {
         return copy_order::run(cx, f).map(Some);
@@ -550,7 +553,10 @@ pub(crate) fn load_regs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 /// stack (W4B-1, F3). A spell with no routine resolves with no effect and
 /// still leaves the stack through [`finish`]: a permanent spell enters the
 /// battlefield (CR 608.3a), any other goes to its owner's graveyard
-/// (608.2n). Popping the frame alone left it on the stack for ever.
+/// (608.2n). Popping the frame alone left it on the stack for ever. The rad
+/// ability (CR 122.1i) stages its own rows; done at once or after a
+/// replacement choice, it too leaves through [`finish`] (#6683: it popped
+/// the frame alone, and the next round of passes resolved it again).
 fn stub<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     f: FrameRef,
@@ -572,13 +578,13 @@ fn stub<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         let n = super::rad::rows(cx, o)?;
         return match super::step::propose(cx, f.at, n)? {
             super::step::Proposed::Suspended => mark(cx, f, flag::PROPOSED),
-            super::step::Proposed::Done(_) => done(cx),
+            super::step::Proposed::Done(_) => finish(cx, f, o, 0, false),
         };
     }
     let r = crate::trigger::resolve::<J, L, G>(cx.g, cx.d, cx.log, &mut cx.env.derive, o)
         .map_err(|e| super::replace::step_error(e, f))?;
     match r {
-        Resolved::Done | Resolved::Removed => done(cx),
+        Resolved::Done | Resolved::Removed => finish(cx, f, o, 0, false),
         Resolved::Suspended => mark(cx, f, flag::PROPOSED),
         Resolved::Leaving => mark(cx, f, flag::LEAVING),
     }
@@ -594,19 +600,6 @@ fn mark<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let at = f.at as usize + FLAGS;
     let fl = cx.read(at, 1) as u8;
     cx.set(at, 1, u64::from(fl | bit))?;
-    Ok(Flow::Continue)
-}
-
-/// The frame pops and the active player receives priority (117.3b), unless
-/// the turn or combat phase is being ended (CR 725.1c, 725.2c: no priority).
-fn done<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<Flow, StepError> {
-    cx.pop()?;
-    super::loops::on_resolve(cx)?;
-    if !super::turn_end::ending(cx) {
-        to_active(cx)?;
-    }
     Ok(Flow::Continue)
 }
 
@@ -716,29 +709,4 @@ pub fn resume<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     } else {
         battle::resume(cx, f, d, action)
     }
-}
-
-/// CR 117.3b: after a resolution the active player (or the next live seat,
-/// 800.4j) receives priority.
-fn to_active<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
-) -> Result<(), StepError> {
-    let active =
-        cx.g.regions()
-            .header
-            .seat_fields
-            .get(offset_of!(SeatHeader, active))
-            .copied()
-            .unwrap_or(0);
-    let mut to = priority::first_live(active, cx.live_mask(), cx.seats());
-    // Engine point (CR 117.3b): after a resolution priority goes to the seat
-    // after the active one.
-    if gx_state::mutant::on("resolve-passes-priority") {
-        to = priority::next_live(to, cx.live_mask(), cx.seats());
-    }
-    if priority::holder(cx.g) != to {
-        let b = cx.batch()?;
-        cx.emit_with(&Event::new(K::PriorityTo, b).with_seat(to), &[])?;
-    }
-    Ok(())
 }

@@ -86,6 +86,7 @@ files! {
     owed_moves_dirty = "owed_moves_dirty.rs",
     proliferate_mutants = "proliferate_mutants.rs",
     protection_arg_id = "protection_arg_id.rs",
+    rad_resolves_once = "rad_resolves_once.rs",
     real = "real.rs",
     resolve_review = "resolve_review.rs",
     revfix_b1_mutants = "revfix_b1_mutants.rs",

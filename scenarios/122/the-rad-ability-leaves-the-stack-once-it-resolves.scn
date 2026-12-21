@@ -1,0 +1,64 @@
+# The rad ability resolves once: as its resolution ends it leaves the stack
+# (CR 608.2n), so another round of passes after it finds an empty stack and
+# mills nothing more (CR 122.1i, 729.1).
+scenario the-rad-ability-leaves-the-stack-once-it-resolves
+cites 122.1i 608.2n 729.1
+source cr-rule 608.2n
+seats 4
+format duel
+tag counters mill
+def "Field Hound" creature 2/2
+def "Filler Land" land
+
+[setup]
+rad p1 2
+card p1 library "Field Hound" as @drawn
+card p1 library "Filler Land" as @milled-land
+card p1 library "Field Hound" as @milled-hound
+card p1 library "Field Hound" x 3
+card p2 library "Filler Land" x 5
+card p3 library "Filler Land" x 5
+card p4 library "Filler Land" x 5
+turn p4 end
+priority p4
+
+[actions]
+p1 pass-to p1 main1
+
+[expect]
+count p1 stack 1
+count p1 graveyard 0
+count p1 library 5
+rad p1 2
+life p1 20
+
+# It resolves: two cards are milled, one of them a nonland, so 1 life is lost
+# and one rad counter is removed. The ability has left the stack, and the
+# active seat holds priority in the same main phase (CR 117.3b).
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+decision p1 priority main1
+count p1 graveyard 2
+count p1 library 3
+rad p1 1
+life p1 19
+
+# A second round of passes: the ability is gone, so nothing more is milled
+# and no more life is lost. With the stack empty the round ends the phase.
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 graveyard 2
+count p1 library 3
+rad p1 1
+life p1 19
