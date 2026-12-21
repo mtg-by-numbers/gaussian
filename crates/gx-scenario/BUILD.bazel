@@ -313,6 +313,8 @@ gx_tests(
         "corpus": LEDGER_DATA,
         # Fast real-engine corpus pass without mutation proof or ledger derivation.
         "real": LEDGER_DATA,
+        # The rad ability's generated cases and their wrong engine (#6683).
+        "rad_resolves_once": LEDGER_DATA,
         # The trigger and face scenarios and their mutations.
         "trig_faces": LEDGER_DATA,
         # The 301 and 303 scenarios' cited ids are homed where their killing
