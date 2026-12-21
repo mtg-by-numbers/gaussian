@@ -1,0 +1,48 @@
+# A real land has three mana abilities that each tap it (Oracle id
+# 184c5a0d-7654-4421-86e4-7f04bcf49494): one adds {C}, one costs {1} and adds
+# {R}, one costs {2} and adds {B} or {G}. Mana abilities are activated while a
+# cost is paid, their own mana costs paid by other sources (CR 601.2g, 605.3a),
+# so two of five real lands that tap for {C} (Oracle id
+# d16298ac-67bd-4f9d-9979-23c1b7e4b359) pay the {2} and the land adds {G}: a
+# real {G} sorcery that targets a land (Oracle id
+# 49d189dd-9ce7-434f-931b-7110cd5255e7) is castable (#6409, seed 1235), and
+# so are a real {3}{G} creature (Oracle id
+# 00f1d167-c143-471d-bd52-da2a65d087c4), with the other three lands, and a
+# real {R} creature (Oracle id 031cd561-d9b1-4a0e-bc38-bc09e80563c3). The land
+# taps once, so it makes {R} or {G}, never both: a real {R}{G} creature (Oracle
+# id 04576b4d-2977-4cdf-b4a5-b0b47995e962) is not castable, nor is a real
+# {4}{G} one (Oracle id 019461d9-63ae-43d3-a9d4-bd745d0cf46c), as the land
+# makes no {C} when it makes the {G} (CR 605.3a).
+scenario a-real-land-of-two-paid-tap-abilities-makes-the-mana-of-either
+cites 605.3a 601.2g
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana oracle
+def "Stand-in Ford" oracle 184c5a0d-7654-4421-86e4-7f04bcf49494
+def "Stand-in Grey" oracle d16298ac-67bd-4f9d-9979-23c1b7e4b359
+def "Stand-in Trek" oracle 49d189dd-9ce7-434f-931b-7110cd5255e7
+def "Stand-in Four" oracle 00f1d167-c143-471d-bd52-da2a65d087c4
+def "Stand-in Five" oracle 019461d9-63ae-43d3-a9d4-bd745d0cf46c
+def "Stand-in Pair" oracle 04576b4d-2977-4cdf-b4a5-b0b47995e962
+def "Stand-in Kid" oracle 031cd561-d9b1-4a0e-bc38-bc09e80563c3
+
+[setup]
+card p1 battlefield "Stand-in Ford" as @ford
+card p1 battlefield "Stand-in Grey" x 5
+card p1 hand "Stand-in Trek" as @trek
+card p1 hand "Stand-in Four" as @four
+card p1 hand "Stand-in Five" as @five
+card p1 hand "Stand-in Pair" as @pair
+card p1 hand "Stand-in Kid" as @kid
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @trek
+castable @four
+castable @kid
+not-castable @five
+not-castable @pair

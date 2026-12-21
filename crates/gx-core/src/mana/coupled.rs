@@ -30,6 +30,7 @@ use crate::cost::{PipCost, WidePips};
 
 mod cost;
 pub use cost::COST_ADMIT;
+use cost::use_classes;
 pub(crate) use cost::{pays_cost, tap_forfeit, tap_pay_key};
 mod half;
 pub(crate) use half::half_word;
@@ -37,6 +38,7 @@ use half::other_half;
 mod take;
 mod tap;
 use take::{multi_nodes, take_any};
+use tap::{forfeit, helper};
 
 /// Distinct coupled sources a supply holds (identical ones are counted).
 pub const COUPLED: usize = 4;
@@ -92,7 +94,15 @@ pub struct Coupled {
     /// for use code `c` (1 to 7): the card-type classes (1 to 63) whose
     /// ability use is among them may pay its cost too.
     pub uses: [u8; COUPLED],
+    /// Each entry's tap group: entries of one nonzero tag are abilities of
+    /// sources of one shape that share one `{T}` (CR 605.3a), so activating one
+    /// takes a use from each; 0 for none. [`TIE_EXTRA`] marks all but a
+    /// source's first, which a full supply gives up for another entry.
+    pub tie: [u8; COUPLED],
 }
+
+/// A [`Coupled::tie`] bit: the entry is not its source's first ability.
+pub(crate) const TIE_EXTRA: u8 = 0x80;
 
 /// Encodes a colour-choice word of `n` units of one chosen type for
 /// [`Coupled::push_entry`] (CR 106.1: the units share the choice).
@@ -167,6 +177,7 @@ impl Coupled {
             half: [0; COUPLED],
             pays: [0; COUPLED],
             uses: [0; COUPLED],
+            tie: [0; COUPLED],
         }
     }
 
@@ -211,7 +222,7 @@ impl Coupled {
         (forfeits, count): ([u32; 2], u8),
         pays: u128,
     ) -> bool {
-        self.push_at(ch, words, (forfeits, count), pays)
+        self.push_tied(ch, words, (forfeits, count), (pays, 0))
     }
 
     /// Adds one source whose `{T}` adds its cost-free word `free` (0: none)
@@ -220,15 +231,17 @@ impl Coupled {
     /// that forfeits both. Each forfeit is a cell word, or a [`flex_word`] of
     /// one unit. `false` when full.
     pub(crate) fn push_pair(&mut self, words: [u32; 2], free: u32, helper: u32) -> bool {
-        self.push_at(([0; 8], 0), words, ([free, helper], 1), 0)
+        self.push_tied(([0; 8], 0), words, ([free, helper], 1), (0, 0))
     }
 
-    fn push_at(
+    /// [`push_for`](Self::push_for) of an entry of the tap group `tie`
+    /// ([`Self::tie`]); entries merge only when it is equal too.
+    pub(crate) fn push_tied(
         &mut self,
         (cost, half): (Pips, u8),
         mut words: [u32; COUPLED_WORDS],
         ([free, helper], count): ([u32; 2], u8),
-        pays: u128,
+        (pays, tie): (u128, u8),
     ) -> bool {
         if count == 0 {
             return true;
@@ -255,7 +268,7 @@ impl Coupled {
                 && s.helper.get(*i) == Some(&helper)
                 && s.half.get(*i) == Some(&half)
                 && s.pays.get(*i) == Some(&pays)
-                && s.uses.get(*i) == Some(&uses)
+                && (s.uses.get(*i), s.tie.get(*i)) == (Some(&uses), Some(&tie))
         };
         if let Some(i) = (0..n).find(|i| same(self, i)) {
             return match self.count.get_mut(i) {
@@ -270,6 +283,11 @@ impl Coupled {
                 _ => false,
             };
         }
+        // Full: a source's later `{T}` ability makes room for another entry.
+        if n >= COUPLED && tie & TIE_EXTRA == 0 && self.evict_extra() {
+            let pays = u128::from(pays) << 64 | u128::from(uses);
+            return self.push_tied((cost, half), words, ([free, helper], count), (pays, tie));
+        }
         match (
             self.cost.get_mut(n),
             self.words.get_mut(n),
@@ -277,11 +295,15 @@ impl Coupled {
             self.helper.get_mut(n),
             self.count.get_mut(n),
             self.half.get_mut(n),
-            (self.pays.get_mut(n), self.uses.get_mut(n)),
+            (
+                self.pays.get_mut(n),
+                self.uses.get_mut(n),
+                self.tie.get_mut(n),
+            ),
         ) {
-            (Some(c), Some(w), Some(f), Some(e), Some(k), Some(h), (Some(a), Some(u))) => {
+            (Some(c), Some(w), Some(f), Some(e), Some(k), Some(h), (Some(a), Some(u), Some(t))) => {
                 (*c, *w, *f, *e, *k, *h) = (cost, words, free, helper, count, half);
-                (*a, *u) = (pays, uses);
+                (*a, *u, *t) = (pays, uses, tie);
                 self.len += 1;
                 true
             }
@@ -387,9 +409,12 @@ fn search(s: &Supply, pips: &WidePips, admit: u128) -> (bool, u32) {
         return (false, 0);
     }
     let (base, mut search) = Search::new(s, pips, admit);
-    let st = (&base, &Yields::EMPTY, &Yields::EMPTY, s.coupled.count);
+    let (st, start) = (
+        (&base, &Yields::EMPTY, &Yields::EMPTY, s.coupled.count),
+        search.budget,
+    );
     let ok = search.entry((0, 1), 0, st, false);
-    (ok, BUDGET - search.budget)
+    (ok, start - search.budget)
 }
 
 /// Whether no activation of the coupled sources can make `s` pay `pips`, by
@@ -440,15 +465,6 @@ fn refuted(s: &Supply, pips: &WidePips, admit: u128) -> bool {
     all.apply(&mut free)
         && free.cells.iter().any(|&c| mana::count(c) == 0)
         && !pays_base(&free, pips, admit)
-}
-
-/// The card-type classes (1 to 63) whose ability use is among `uses` (bit `c`
-/// for use code `c`): the class of spell use `s` and ability use `c` is
-/// `s << 3 | c`, so each code is one column of eight.
-fn use_classes(uses: u8) -> u64 {
-    (0..8).fold(0u64, |m, c| {
-        m | (u64::from(uses >> c & 1) * (0x0101_0101_0101_0101 << c))
-    })
 }
 
 type After<'a> = (&'a Pips, &'a [u32; mana::CELLS]);
@@ -523,11 +539,19 @@ impl<'a> Search<'a> {
     fn new(s: &'a Supply, pips: &'a WidePips, admit: u128) -> (Supply, Self) {
         let mut base = *s;
         base.coupled.len = 0;
+        // Each later ability of a source doubles the ways to choose (CR 605.3a).
+        let n = usize::from(s.coupled.len).min(COUPLED);
+        let extra = s
+            .coupled
+            .tie
+            .iter()
+            .take(n)
+            .filter(|&&t| t & TIE_EXTRA != 0);
         let search = Self {
             c: &s.coupled,
             pips,
             admit,
-            budget: BUDGET,
+            budget: BUDGET << extra.count(),
             after: COST_ADMIT,
         };
         (base, search)
@@ -590,6 +614,23 @@ impl<'a> Search<'a> {
         (out, len)
     }
 
+    /// `left` less one use of entry `i` and of each entry of its tap group
+    /// ([`Coupled::tie`], CR 605.3a: one `{T}` pays one of them).
+    fn used(&self, mut left: [u8; COUPLED], i: usize) -> [u8; COUPLED] {
+        let group = |j: usize| self.c.tie.get(j).map_or(0, |t| t & !TIE_EXTRA);
+        let tied = |j: usize| j == i || (group(i) != 0 && group(j) == group(i));
+        let n = usize::from(self.c.len).min(COUPLED);
+        for (_, l) in left
+            .iter_mut()
+            .enumerate()
+            .take(n)
+            .filter(|(j, _)| tied(*j))
+        {
+            *l = l.saturating_sub(u8::from(*l != REPEAT));
+        }
+        left
+    }
+
     fn entry(
         &mut self,
         (i, passes): (usize, u8),
@@ -628,10 +669,7 @@ impl<'a> Search<'a> {
             && let Some(rest) = forfeit(sup, f)
             && let Some((rest, back)) = helper(&rest, self.c.helper.get(i).copied().unwrap_or(0))
         {
-            let mut nl = left;
-            if let Some(l) = nl.get_mut(i) {
-                *l -= u8::from(*l != REPEAT);
-            }
+            let nl = self.used(left, i);
             let (alts, len) = self.alts(ws);
             let other = other_half(&cost, self.c.half.get(i).copied().unwrap_or(0));
             return alts.iter().take(len).any(|&w| {
@@ -701,47 +739,6 @@ impl<'a> Search<'a> {
         }
         false
     }
-}
-
-/// `sup` less the word `w` a coupled source's cost-free `{T}` ability merged
-/// into its cells (CR 605.3a: activating the coupled ability taps the source
-/// instead), or the helper unit [`Coupled::helper`] names (a cell word or one
-/// flexible unit), or None when the supply no longer holds it. Units of one
-/// key are fungible, so which source's unit leaves does not matter.
-fn forfeit(sup: &Supply, w: u32) -> Option<Supply> {
-    let n = mana::count(w);
-    if n == 0 {
-        return Some(*sup);
-    }
-    let key = mana::key_of(w);
-    if w >> 24 != 0 && mana::ty(key) == mana::NO_TYPE {
-        // A helper's flexible unit ([`flex_word`]).
-        let mut out = *sup;
-        return out
-            .flex
-            .remove_one(key, (w >> 24) as u8 & TYPE_BITS)
-            .then_some(out);
-    }
-    if w >> 24 != 0 {
-        return tap::forfeit_tap(sup, w);
-    }
-    let mut out = *sup;
-    let c = out
-        .cells
-        .iter_mut()
-        .find(|c| mana::count(**c) >= n && mana::key_of(**c) == key)?;
-    *c = u32::from(key) | u32::from(mana::count(*c) - n) << 16;
-    Some(out)
-}
-
-/// `sup` less an entry's [`Coupled::helper`] `h` ([`forfeit`]), and the word its
-/// yield adds back: a [`RETURNED`] one, when the cells hold it; else it is
-/// left (a unit of an alternative the walk merged may still pay the cost).
-fn helper(sup: &Supply, h: u32) -> Option<(Supply, u32)> {
-    if h & RETURNED == 0 {
-        return forfeit(sup, h).map(|s| (s, 0));
-    }
-    Some(forfeit(sup, h & !RETURNED).map_or((*sup, 0), |s| (s, h & !RETURNED)))
 }
 
 #[cfg(test)]

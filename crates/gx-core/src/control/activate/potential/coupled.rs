@@ -175,8 +175,8 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> Result<(), StepError> {
     let prog = cx.env.derive.prog;
     let snow = crate::mana::slot_is_snow(&*cx.d, slot);
-    let (chosen, mut free_tap, mut used_tap, mut used_sac, mut spent) =
-        (chosen_ty(cx, slot), None, false, false, 0u32);
+    let (chosen, mut free_tap, mut used_sac, mut spent) = (chosen_ty(cx, slot), None, false, 0u32);
+    let mut held = tie::Held::default();
     while cmask != 0 {
         let i0 = cmask.trailing_zeros() as u8;
         cmask &= cmask - 1;
@@ -190,7 +190,7 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         };
         let self_sac = costs::removes_self(&ab0);
         let half = other_half(cx, (seat, slot), (chosen, snow), (&ab0, words), &mut cmask);
-        if (ab0.tap && used_tap) || (self_sac && used_sac) {
+        if self_sac && used_sac {
             continue;
         }
         let fw = if !ab0.tap {
@@ -208,15 +208,14 @@ fn push_groups<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             continue;
         }
         let pays = cost_classes(cx, slot)?;
-        if !s
-            .coupled
-            .push_for((ab0.cost, half), words, ([fw, taken], cap), pays)
-        {
+        let e = ((ab0.cost, half), words, ([fw, taken], cap), pays);
+        if !held.add(&mut s.coupled, ab0.tap, e) {
             cx.env.mana_approx = cx.env.mana_approx.saturating_add(1);
         }
-        (used_tap, used_sac) = (used_tap | ab0.tap, used_sac | self_sac);
+        used_sac |= self_sac;
         spent = spent.saturating_add(u32::from(cap).saturating_mul(per));
     }
+    cx.env.mana_approx = cx.env.mana_approx.saturating_add(held.push(&mut s.coupled));
     Ok(())
 }
 
@@ -385,7 +384,7 @@ fn other_half<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (ab0, words): (&Ability<'_>, [u32; COUPLED_WORDS]),
     cmask: &mut u64,
 ) -> u8 {
-    if *cmask == 0 || !ab0.tap || gx_state::mutant::on("coupled-hybrid-first-half-only") {
+    if *cmask == 0 || !ab0.tap {
         return 0;
     }
     let j = cmask.trailing_zeros() as u8;
@@ -401,7 +400,7 @@ fn other_half<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         return 0;
     }
     *cmask = rest;
-    half.0
+    half.0 * u8::from(!gx_state::mutant::on("coupled-hybrid-first-half-only"))
 }
 
 fn group_yield<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -913,6 +912,7 @@ use classes::cost_classes;
 pub(crate) use classes::own_cost_admit;
 mod exclusive;
 mod spare;
+mod tie;
 pub(crate) use exclusive::keeps_unit;
 use exclusive::tap_word;
 use spare::taps_for;

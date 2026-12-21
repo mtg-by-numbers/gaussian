@@ -423,3 +423,64 @@ fn a_colour_choice_keeps_one_colour_for_its_rest() {
     assert!(super::super::pays(&b, &pips(2, 3).wide(), 0));
     assert!(!super::super::pays(&b, &pips(3, 2).wide(), 0));
 }
+
+/// CR 605.3a: two entries of one tap group (one source's `{1}, {T}` for `{R}`
+/// and `{2}, {T}` for `{G}`) give one use between them, each forfeiting the
+/// source's `{C}`; untied, six `{C}` would make both. Two such sources merge
+/// and give one use each.
+#[test]
+fn a_tap_group_gives_one_use_between_its_entries() {
+    let (r, g) = (mana::word(key(3), 1), mana::word(key(4), 1));
+    let (one, two) = (pips(0, 1), pips(0, 2));
+    let rg: Pips = core::array::from_fn(|i| u8::from(i == 3 || i == 4));
+    let c = mana::word(key(C), 1);
+    let make = |tie: u8, sources: u8, plain: u8| {
+        let mut s = Supply::of([0; mana::CELLS]);
+        super::super::merge(&mut s.cells, mana::word(key(C), plain + sources));
+        for _ in 0..sources {
+            assert!(s.coupled.push_tied((one, 0), [r, 0], ([c, 0], 1), (0, tie)));
+            assert!(s.coupled.push_tied((two, 0), [g, 0], ([c, 0], 1), (0, tie)));
+        }
+        assert_eq!(s.coupled.len, 2);
+        s
+    };
+    let wide = |p: Pips| p.wide();
+    assert!(super::super::pays(&make(0, 1, 5), &wide(rg), 0), "untied");
+    assert!(!super::super::pays(&make(7, 1, 5), &wide(rg), 0), "tied");
+    let g_only: Pips = core::array::from_fn(|i| u8::from(i == 4));
+    assert!(
+        super::super::pays(&make(7, 1, 2), &wide(g_only), 0),
+        "{{G}}"
+    );
+    assert!(
+        super::super::pays(&make(7, 2, 3), &wide(rg), 0),
+        "two sources"
+    );
+    assert!(
+        !super::super::pays(&make(7, 2, 2), &wide(rg), 0),
+        "two of two"
+    );
+}
+
+/// A full supply gives up a source's later `{T}` ability ([`TIE_EXTRA`]) for
+/// another source's entry, never a first one; a later one finds no room.
+#[test]
+fn a_full_supply_gives_up_a_later_tap_ability_first() {
+    let word = |t: u8| [mana::word(key(t), 1), 0];
+    let one = pips(0, 1);
+    let mut s = Supply::of([0; mana::CELLS]);
+    assert!(s.coupled.push_tied((one, 0), word(0), ([0, 0], 1), (0, 7)));
+    assert!(
+        s.coupled
+            .push_tied((one, 0), word(2), ([0, 0], 1), (0, 7 | TIE_EXTRA))
+    );
+    assert!(s.coupled.push_tied((one, 0), word(3), ([0, 0], 1), (0, 0)));
+    assert!(s.coupled.push_tied((one, 0), word(4), ([0, 0], 1), (0, 0)));
+    let extra = (pips(0, 2), word(1), ([0, 0], 1), (0, 9 | TIE_EXTRA));
+    assert!(!s.coupled.push_tied((extra.0, 0), extra.1, extra.2, extra.3));
+    assert!(s.coupled.push_tied((one, 0), word(1), ([0, 0], 1), (0, 0)));
+    assert_eq!(s.coupled.len, 4);
+    let words = &s.coupled.words;
+    assert!(!words.iter().any(|w| w[0] == word(2)[0]), "{words:?}");
+    assert!(!s.coupled.push_tied((one, 0), word(5), ([0, 0], 1), (0, 0)));
+}

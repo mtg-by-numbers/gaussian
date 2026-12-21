@@ -70,3 +70,12 @@ pub const COST_ADMIT: u128 = {
     }
     m
 };
+
+/// The card-type classes (1 to 63) whose ability use is among `uses` (bit `c`
+/// for use code `c`): the class of spell use `s` and ability use `c` is
+/// `s << 3 | c`, so each code is one column of eight.
+pub(super) fn use_classes(uses: u8) -> u64 {
+    (0..8).fold(0u64, |m, c| {
+        m | (u64::from(uses >> c & 1) * (0x0101_0101_0101_0101 << c))
+    })
+}
