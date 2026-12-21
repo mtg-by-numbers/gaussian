@@ -131,18 +131,11 @@ where
     G::Derived: Buffer,
     O: observe::Observe + ?Sized,
 {
-    let stamped = |ev: &Event| Event { batch, ..*ev };
     let pay = Pay {
         words: run.payload,
         shuf: run.shuf,
     };
-    if run.obs.enabled() {
-        for i in 0..rows.len() {
-            let ev = resolved(g, rows, i, batch);
-            let lki = lki::lki_of(g, &ev);
-            run.obs.look_back(&ev, lki.as_ref());
-        }
-    }
+    obs_look_back(run.obs, g, rows, batch);
     let inherent_dmg = (run.phase1 || crate::trigger::inherent::ring_active(g))
         && crate::trigger::inherent::has_combat_damage(g, rows);
     let speed_loss = crate::trigger::inherent::has_speed_loss(g, rows);
@@ -173,11 +166,7 @@ where
         && listen::unheard(&*g, &mut *d, pcx.prog, rows)
     {
         quiet::<J, L, G>((g, d, log, pcx), rows, batch, (pay, pre))?;
-        if run.obs.enabled() {
-            for ev in rows {
-                run.obs.after_write(&stamped(ev));
-            }
-        }
+        obs_after_write(run.obs, rows, batch);
         return Ok(());
     }
     let siege_watch = if siege_rem {
@@ -212,12 +201,33 @@ where
         Ok(())
     };
     with_lists(rows.len(), &mut body)?;
-    if run.obs.enabled() {
-        for ev in rows {
-            run.obs.after_write(&stamped(ev));
+    obs_after_write(run.obs, rows, batch);
+    Ok(())
+}
+
+#[inline(always)]
+fn obs_look_back<G: EmitStore + Source, O: observe::Observe + ?Sized>(
+    obs: &mut O,
+    g: &mut G,
+    rows: &[Event],
+    batch: u16,
+) {
+    if obs.enabled() {
+        for i in 0..rows.len() {
+            let ev = resolved(g, rows, i, batch);
+            let lki = lki::lki_of(g, &ev);
+            obs.look_back(&ev, lki.as_ref());
         }
     }
-    Ok(())
+}
+
+#[inline(always)]
+fn obs_after_write<O: observe::Observe + ?Sized>(obs: &mut O, rows: &[Event], batch: u16) {
+    if obs.enabled() {
+        for ev in rows {
+            obs.after_write(&Event { batch, ..*ev });
+        }
+    }
 }
 
 /// Runs `body` over the match list a batch of `rows` rows needs. A batch whose
