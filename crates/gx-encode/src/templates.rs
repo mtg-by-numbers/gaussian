@@ -11,8 +11,9 @@
 
 use gx_core::control::activate::MAX_ABILITIES;
 use gx_prog::casting::{Casting, flag as cast_flag};
+use gx_prog::op::Opcode;
 use gx_prog::op::d02_ir_program_filters::Op as ProgOp;
-use gx_prog::spell::{Ability, On, Pips, Spell, Target, Timing, Trigger};
+use gx_prog::spell::{Ability, On, Pips, Spell, Target, Timing, Trigger, leg};
 use gx_prog::subtype_kinds::ty;
 use gx_view::ce::part::{Op as CeOp, Part, Program, Rel, Static, layout, zone_bit};
 
@@ -81,8 +82,24 @@ pub struct TemplateKey {
 pub struct AbilityTemplate {
     pub kind: TemplateKind,
     pub index: u8,
+    /// Precomputed 1-bit property flags (see [`AbilityTemplate::STRATEGIC_MANA`]).
+    pub flags: u8,
     pub routine: u16,
     pub leaves: Vec<(i32, i32)>,
+}
+
+impl AbilityTemplate {
+    /// Precomputed flag bit: this [`TemplateKind::ManaAbility`] is strategically
+    /// non-redundant with `AUTOPAY` (sacrifice-cost, special non-tap/non-mana
+    /// cost, or variable board-counted mana production).
+    pub const STRATEGIC_MANA: u8 = 1 << 0;
+
+    /// Returns `true` when this template is a strategically non-redundant
+    /// Priority mana ability (O(1) precomputed bit test).
+    #[inline]
+    pub const fn is_strategic_mana(&self) -> bool {
+        self.flags & Self::STRATEGIC_MANA != 0
+    }
 }
 
 /// Precomputed [`AbilityTemplate`] table indexed by `(card, face)` (`1..=cards`).
@@ -127,6 +144,19 @@ impl CardTemplates {
             .iter()
             .find(|t| t.kind == key.kind && t.index == key.ordinal)
     }
+    /// Returns `true` when `(card, face, ability_idx)` is a precomputed
+    /// strategic Priority mana ability (O(1) bit check on the matching
+    /// [`AbilityTemplate`]).
+    #[inline]
+    pub fn is_strategic_mana(&self, card: u16, face: u8, ability_idx: u8) -> bool {
+        card != 0
+            && self
+                .get(card, face)
+                .iter()
+                .find(|t| t.kind == TemplateKind::ManaAbility && t.index == ability_idx)
+                .is_some_and(AbilityTemplate::is_strategic_mana)
+    }
+
     /// Finds the index within `self.get(card, face)` of activated or mana ability `ability_idx`.
     pub fn find_activated(&self, card: u16, face: u8, ability_idx: u8) -> Option<usize> {
         self.get(card, face).iter().position(|t| {
@@ -270,18 +300,39 @@ impl Leaves {
             }
         }
     }
-    fn finish(self, kind: TemplateKind, index: u8, routine: u16) -> AbilityTemplate {
+    fn finish_with_flags(
+        self,
+        kind: TemplateKind,
+        index: u8,
+        flags: u8,
+        routine: u16,
+    ) -> AbilityTemplate {
         AbilityTemplate {
             kind,
             index,
+            flags,
             routine,
             leaves: self.0,
         }
+    }
+    fn finish(self, kind: TemplateKind, index: u8, routine: u16) -> AbilityTemplate {
+        self.finish_with_flags(kind, index, 0, routine)
     }
     fn finish_effect(mut self, kind: TemplateKind, index: u8, eff: &Spell<'_>) -> AbilityTemplate {
         self.targets(eff.targets);
         self.opcodes(eff.ops);
         self.finish(kind, index, eff.routine)
+    }
+    fn finish_effect_flags(
+        mut self,
+        kind: TemplateKind,
+        index: u8,
+        flags: u8,
+        eff: &Spell<'_>,
+    ) -> AbilityTemplate {
+        self.targets(eff.targets);
+        self.opcodes(eff.ops);
+        self.finish_with_flags(kind, index, flags, eff.routine)
     }
 }
 
@@ -426,7 +477,59 @@ fn build_ability(idx: u8, ab: &Ability<'_>, ff: Option<&FaceFacts>) -> AbilityTe
     if let Some(f) = ff {
         push_ability_facts(&mut l, idx, ab.mana, f);
     }
-    l.finish_effect(kind, idx, &ab.effect)
+    let flags = if is_strategic_mana_ability(ab) {
+        AbilityTemplate::STRATEGIC_MANA
+    } else {
+        0
+    };
+    l.finish_effect_flags(kind, idx, flags, &ab.effect)
+}
+
+/// Returns `true` when `ab` is a mana ability that is strategically
+/// non-redundant with `AUTOPAY`:
+/// 1. Sacrifice-cost or special non-tap/non-life cost legs;
+/// 2. Variable / board-counted mana routines (`Count`, `ForEachObj`, `CountCounters`);
+/// 3. Non-tap, zero-mana-cost mana abilities (excluding mana-cost filter loops).
+fn is_strategic_mana_ability(ab: &Ability<'_>) -> bool {
+    if !ab.mana {
+        return false;
+    }
+    if ab.costs.iter().any(|c| is_strategic_mana_leg(c.kind)) {
+        return true;
+    }
+    if ab
+        .effect
+        .ops
+        .iter()
+        .any(|op| is_variable_mana_opcode(op.opcode))
+    {
+        return true;
+    }
+    !ab.tap && ab.cost.iter().all(|&c| c == 0)
+}
+
+const fn is_strategic_mana_leg(kind: u8) -> bool {
+    matches!(
+        kind,
+        leg::SACRIFICE_SELF
+            | leg::SACRIFICE
+            | leg::SACRIFICE_OTHER
+            | leg::SACRIFICE_OTHER_POWER
+            | leg::TAP_UNTAPPED
+            | leg::TAP_POWER
+            | leg::ADD_COUNTERS_SELF
+            | leg::REMOVE_COUNTERS_SELF
+            | leg::DISCARD
+            | leg::DISCARD_RANDOM
+            | leg::MOVE
+            | leg::MOVE_EXILE
+    )
+}
+
+const fn is_variable_mana_opcode(opcode: u8) -> bool {
+    opcode == Opcode::Count as u8
+        || opcode == Opcode::ForEachObj as u8
+        || opcode == Opcode::CountCounters as u8
 }
 
 fn push_ability_facts(l: &mut Leaves, idx: u8, mana: bool, f: &FaceFacts) {

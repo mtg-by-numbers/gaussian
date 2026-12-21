@@ -367,22 +367,12 @@ struct ObjSink<'a> {
     obj_keys: Option<&'a mut [i32]>,
 }
 
-fn bump_attachments(v: &SeatView<'_>, objs: usize, att: Option<&[u16]>, objects: &mut [u8]) {
-    let mut bump = |h: u16| {
-        let hi = usize::from(h);
-        if hi < objs {
-            let a = &mut objects[hi * OBJ3_DIM + ATTACHMENTS3];
-            *a = a.saturating_add(32).min(127);
-        }
-    };
-    if let Some(a) = att {
-        a.iter().for_each(|&h| bump(h));
-    } else {
-        v.for_each_v3_slot(objs, |_, _, _, _, _, attached| {
-            if let Some(h) = attached {
-                bump(h);
-            }
-        });
+#[inline(always)]
+fn bump_host(objs: usize, h: u16, objects: &mut [u8]) {
+    let hi = usize::from(h);
+    if hi < objs {
+        let a = &mut objects[hi * OBJ3_DIM + ATTACHMENTS3];
+        *a = a.saturating_add(32).min(127);
     }
 }
 
@@ -397,6 +387,9 @@ fn write_live_objects(
 ) -> bool {
     let kf = sink.obj_keys.as_ref().and(key_facts);
     let mut any_attached = false;
+    let mut local_att = [0u16; 64];
+    let mut n_att = 0usize;
+    let mut att_overflow = false;
     v.for_each_v3_slot(objs, |i, place, s, known, ch, attached| {
         let card = if known {
             s.card
@@ -423,6 +416,11 @@ fn write_live_objects(
         {
             if let Some(att) = sink.obj_attached.as_deref_mut() {
                 att[i] = h;
+            } else if n_att < local_att.len() {
+                local_att[n_att] = h;
+                n_att += 1;
+            } else {
+                att_overflow = true;
             }
             any_attached = true;
         }
@@ -473,7 +471,17 @@ fn write_live_objects(
     });
 
     if any_attached {
-        bump_attachments(v, objs, sink.obj_attached.as_deref(), out.objects);
+        if let Some(a) = sink.obj_attached.as_deref() {
+            for &h in a {
+                bump_host(objs, h, out.objects);
+            }
+        } else if !att_overflow {
+            for &h in &local_att[..n_att] {
+                bump_host(objs, h, out.objects);
+            }
+        } else {
+            v.for_each_attached(objs, |h| bump_host(objs, h, out.objects));
+        }
     }
     any_attached
 }

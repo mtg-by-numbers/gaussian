@@ -21,13 +21,17 @@ use gx_state::event::{push_ability, tally};
 use gx_state::store::d01_store_identity_zones::Slot;
 use gx_state::store::d04_control_stack::{FrameChoose, FrameResolve};
 use gx_state::store::d05_cast_resolve::CastFrame;
+use gx_state::store::d06_layers::ChEntry;
 use gx_state::store::d10_combat::FrameDamage;
 use gx_state::store::{ObjRef, resolve};
 use gx_state::zone::{self, status};
 use gx_view::ce::part::copy_val;
 use gx_view::{chars, seat_view};
 
+use super::object::decode_counters;
 use super::{Listed, Object, Pending, Place, SeatView};
+
+const _: () = assert!(chars::sig::KEYWORDS == 80);
 
 /// Maximum parent-frame hops followed from a `Choose` frame when locating the
 /// posing object (cycle guard).
@@ -188,19 +192,95 @@ impl SeatView<'_> {
         Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 
-    /// Extended fields of the listed object at position `at`, or `None` when
-    /// `at` is out of range.
-    pub fn object_extra(&self, at: u16) -> Option<ObjectExtra> {
-        let (l, slot) = self.listed_at(at)?;
+    /// Single-pass fused visitor over all listed objects in list order,
+    /// yielding `(Object, ObjectExtra)` bit-for-bit identical to
+    /// [`Self::objects`] paired with [`Self::object_extra`]. Decodes each
+    /// readable `ChEntry` once (reading `by_toughness` and `cant_untap` from
+    /// the already-decoded signature word) with one visibility check per slot.
+    #[inline]
+    pub fn for_each_object_full(&self, mut f: impl FnMut(Object, ObjectExtra)) {
+        let mut at = 0u16;
+        for &l in self.zones() {
+            for &slot in self.b.zone(l.zone) {
+                let (obj, extra) = self.object_with_extra(at, l.place, l.zone_seat, slot);
+                f(obj, extra);
+                at = at.saturating_add(1);
+            }
+        }
+    }
+
+    #[inline]
+    fn object_with_extra(
+        &self,
+        at: u16,
+        place: Place,
+        zone_seat: Option<u8>,
+        slot: u16,
+    ) -> (Object, ObjectExtra) {
         let n = self.b.n;
         let si = usize::from(slot);
         let s = self.b.slots.get(si).unwrap_or(&Slot::ZERO);
         let known = seat_view::sees(s, self.seat, n);
         let readable = known || seat_view::public_chars(s, n);
         let ch = if readable { self.b.chars(si) } else { None };
-        let supertypes = ch.map_or(0, |e| {
-            (u128::from_le_bytes(e.signature) >> chars::sig::SUPER) as u8
-        });
+        let sig = ch.map_or(0u128, |e| u128::from_le_bytes(e.signature));
+        let spare = (sig >> chars::sig::SPARE) as u8;
+        let on_bf = place == Place::Battlefield;
+        let attached = if s.attached != 0 {
+            resolve(self.b.slots, ObjRef::from_u32(s.attached)).and_then(|h| self.position(h))
+        } else {
+            None
+        };
+        let obj = Object {
+            at,
+            place,
+            zone_seat,
+            card: if known {
+                s.card
+            } else {
+                seat_view::UNKNOWN_CARD
+            },
+            known,
+            owner: self.rel(s.owner()),
+            controller: self.rel(s.controller()),
+            status: s.status & seat_view::PUBLIC_STATUS
+                | if self.picked_in_round(si) {
+                    seat_view::PICKED_ROUND
+                } else {
+                    0
+                },
+            damage: s.damage,
+            counters: decode_counters(s),
+            more_counters: s.spill != zone::END,
+            attached,
+            commander: known && s.cmdr & 3 != 0,
+            types: ((sig >> chars::sig::TYPES) & 0xFFFF) as u16,
+            keywords: (sig >> chars::sig::KEYWORDS) as u64,
+            colours: (sig >> chars::sig::COLOURS) as u8,
+            power: if on_bf { ch.map_or(0, |e| e.power) } else { 0 },
+            toughness: if on_bf {
+                ch.map_or(0, |e| e.toughness)
+            } else {
+                0
+            },
+            mana_value: ch.map_or(0, |e| e.mana_value),
+            by_toughness: on_bf && (spare & chars::ch_flag::spare::TOUGHNESS_DAMAGE != 0),
+        };
+        let extra = self.build_extra(place, si, s, (known, readable), (ch, sig));
+        (obj, extra)
+    }
+
+    #[inline]
+    fn build_extra(
+        &self,
+        place: Place,
+        si: usize,
+        s: &Slot,
+        (known, readable): (bool, bool),
+        (ch, sig): (Option<ChEntry>, u128),
+    ) -> ObjectExtra {
+        let supertypes = (sig >> chars::sig::SUPER) as u8;
+        let spare = (sig >> chars::sig::SPARE) as u8;
         let (subtypes, n_sub) = match ch {
             Some(e) => compact_subtypes(e.subtypes),
             None => ([0; 8], 0),
@@ -208,8 +288,8 @@ impl SeatView<'_> {
         let all_creature_types =
             ch.is_some_and(|e| e.flags & chars::ch_flag::ALL_CREATURE_TYPES != 0);
         let ch_flags = ch.map_or(0, |e| u16::from(e.flags));
-        let on_bf = l.place == Place::Battlefield;
-        let on_stack = l.place == Place::Stack;
+        let on_bf = place == Place::Battlefield;
+        let on_stack = place == Place::Stack;
         let stack_kind = classify_stack(on_stack, s);
         let stack_source = if on_stack {
             self.resolve_listed(s.stack_source)
@@ -219,7 +299,7 @@ impl SeatView<'_> {
         let stack_visible = on_stack && (known || stack_kind != StackKind::Spell);
         let (copy_card, copy_face) = copy_of(ch);
         let (class_level, case_solved, protector) = self.bf_extra(s, on_bf && readable);
-        Some(ObjectExtra {
+        ObjectExtra {
             face: if known { s.face } else { 0 },
             cast_as: if readable { s.cast_as } else { 0 },
             status_full: if known {
@@ -249,16 +329,25 @@ impl SeatView<'_> {
             copy_card,
             copy_face,
             protection: ch.map_or(0, |e| e.protection),
-            cant_untap: readable
-                && self
-                    .b
-                    .chars
-                    .as_ref()
-                    .is_some_and(|v| chars::cant_untap(v, si)),
+            cant_untap: spare & chars::ch_flag::spare::CANT_UNTAP != 0,
             class_level,
             case_solved,
             protector,
-        })
+        }
+    }
+
+    /// Extended fields of the listed object at position `at`, or `None` when
+    /// `at` is out of range.
+    pub fn object_extra(&self, at: u16) -> Option<ObjectExtra> {
+        let (l, slot) = self.listed_at(at)?;
+        let n = self.b.n;
+        let si = usize::from(slot);
+        let s = self.b.slots.get(si).unwrap_or(&Slot::ZERO);
+        let known = seat_view::sees(s, self.seat, n);
+        let readable = known || seat_view::public_chars(s, n);
+        let ch = if readable { self.b.chars(si) } else { None };
+        let sig = ch.map_or(0u128, |e| u128::from_le_bytes(e.signature));
+        Some(self.build_extra(l.place, si, s, (known, readable), (ch, sig)))
     }
 
     fn bf_extra(&self, s: &Slot, show: bool) -> (u8, bool, Option<u8>) {

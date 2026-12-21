@@ -628,3 +628,94 @@ fn encode_view_v3_matches_rows2_plus_encode_obs_v3_bit_for_bit_zero_alloc() {
     assert_eq!(refs_a, refs_b);
     assert_eq!(oseats_a, oseats_b);
 }
+
+#[test]
+fn encode_view_v3_attachments_single_pass_and_overflow_match_obs_bit_for_bit() {
+    let prog = SynthProg::new();
+    let facts = CardFacts::build(&prog, 7);
+
+    // Test both typical (<= 64) and overflow (> 64) attachment counts without `edges`.
+    for n_auras in [3usize, 70usize] {
+        let mut store = Box::new(n4::Store::EMPTY);
+        let mut derived = Box::new(n4::Derived::ZERO);
+        // Slots 0..4 are host permanents on battlefield.
+        let n_hosts = 4usize;
+        for h in 0..n_hosts {
+            let ev = Event::zone_move(
+                0,
+                h as u32,
+                pack_dest(zone::battlefield(4), Pos::Bottom),
+                Cause::Create,
+            )
+            .with_b(2);
+            emit::<NoJournal, (), n4::Store>(&mut store, &mut derived, &mut (), &ev, &[]).unwrap();
+        }
+        let host_refs: Vec<u32> = (0..n_hosts)
+            .map(|h| store.obj(h as u16).expect("host").to_u32())
+            .collect();
+        for a in 0..n_auras {
+            let slot = (n_hosts + a) as u32;
+            let ev = Event::zone_move(
+                0,
+                slot,
+                pack_dest(zone::battlefield(4), Pos::Bottom),
+                Cause::Create,
+            )
+            .with_b(1);
+            emit::<NoJournal, (), n4::Store>(&mut store, &mut derived, &mut (), &ev, &[]).unwrap();
+            // Spread auras across hosts (host 0 gets >= 1, host 3 gets many to test cap at 127).
+            store.slots[slot as usize].attached = host_refs[a % n_hosts];
+        }
+
+        let objs = n_hosts + n_auras;
+        let view = SeatView::new(Board::new(&mut *store, None), 0).with_facts(&facts);
+
+        let mut r2_cells = vec![0i32; ROWS_2.cells()];
+        let mut r2_rows = vec![0u16; ROWS_2.blocks.len()];
+        let mut r2_out = Out {
+            cells: &mut r2_cells,
+            rows: &mut r2_rows,
+        };
+        Rows2.encode(&view, &mut r2_out).expect("rows2");
+
+        let mut game_a = [0u8; GAME3_DIM];
+        let mut seats_a = [0u8; 4 * SEAT3_DIM];
+        let mut objs_a = vec![0u8; objs * OBJ3_DIM];
+        let mut groups_a = vec![0u8; objs];
+        let mut out_a = OutV3 {
+            game: &mut game_a,
+            seats: &mut seats_a,
+            objects: &mut objs_a,
+            groups: &mut groups_a,
+            options: &mut [],
+            opt_refs: &mut [],
+            opt_seats: &mut [],
+        };
+        encode_obs_v3(&r2_cells, &r2_rows, &[], 0, Some(&facts), &mut out_a).expect("obs v3");
+
+        let mut game_b = [0u8; GAME3_DIM];
+        let mut seats_b = [0u8; 4 * SEAT3_DIM];
+        let mut objs_b = vec![0u8; objs * OBJ3_DIM];
+        let mut groups_b = vec![0u8; objs];
+        {
+            let _guard = gx_alloc::check::arm();
+            let mut out_b = OutV3 {
+                game: &mut game_b,
+                seats: &mut seats_b,
+                objects: &mut objs_b,
+                groups: &mut groups_b,
+                options: &mut [],
+                opt_refs: &mut [],
+                opt_seats: &mut [],
+            };
+            encode_view_v3(&view, None, None, &mut out_b).expect("view v3");
+        }
+
+        assert_eq!(game_a, game_b, "n_auras={n_auras}");
+        assert_eq!(seats_a, seats_b, "n_auras={n_auras}");
+        assert_eq!(objs_a, objs_b, "n_auras={n_auras}");
+        assert_eq!(groups_a, groups_b, "n_auras={n_auras}");
+        // Verify host 0 actually received attachment bumps.
+        assert!(objs_b[ATTACHMENTS3] >= 32, "n_auras={n_auras}");
+    }
+}
