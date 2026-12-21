@@ -44,7 +44,9 @@ pub(super) fn run<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     left: u8,
 ) -> Result<Flow, StepError> {
     let (cards, n) = bottom(cx, seat, left);
-    if n < 2 || !has(cx.live_mask(), seat) {
+    // Engine point: the bottomed cards stay in pick order, none asked.
+    let unordered = gx_state::mutant::on("mulligan-bottoms-unordered");
+    if n < 2 || unordered || !has(cx.live_mask(), seat) {
         cx.set_pc(f.at, pc::BOTTOM)?;
         return Ok(Flow::Continue);
     }

@@ -1,0 +1,66 @@
+# CR 103.5: a player who keeps after three mulligans in a duel (no free
+# mulligan) puts three cards on the bottom of their library, in any order.
+# After choosing the three cards, p1 orders them: two picks from the top of
+# the bottomed cards; the third card is the last one and is not asked.
+scenario spot-mulligan-three-bottoms-in-a-duel-are-ordered
+cites 103.5
+source cr-rule 103.5
+seats 2
+format duel
+start game
+tag game mulligan spot
+def "Moss Plot" creature 3/2
+
+[setup]
+card p1 library "Moss Plot" as @c1
+card p1 library "Moss Plot" as @c2
+card p1 library "Moss Plot" as @c3
+card p1 library "Moss Plot" as @c4
+card p1 library "Moss Plot" as @c5
+card p1 library "Moss Plot" as @c6
+card p1 library "Moss Plot" as @c7
+card p2 library "Tide Shoal" x 10
+tape seating p1
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p2 1 2 3 4 5 6 7 8 9 10
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p1 1 2 3 4 5 6 7
+tape shuffle p1 1 2 3 4 5 6 7
+
+[expect]
+decision p1 mulligan
+count p1 hand 7
+
+[actions]
+p1 mulligan
+p2 keep
+p1 mulligan
+p1 mulligan
+p1 keep
+
+[expect]
+decision p1 choose
+count p1 hand 7
+
+[actions]
+p1 choose @c1
+p1 choose @c4
+p1 choose @c6
+
+[expect]
+count p1 hand 4
+decision p1 choose
+
+[actions]
+p1 choose @c4
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose @c6
+
+[expect]
+library p1 @c4 @c6 @c1
+count p1 hand 4
+decision p1 priority
