@@ -1,0 +1,4 @@
+{
+ "about": "The fixed reference of the chained drift (tools/bench/drift.py, docs/bench/deck-cost-drift.md): the owner's to move, and the commit the bench's drift reference names (bench-baseline.json, moved to 8d689d0b3b on 12-21 by #6680), so the two agree. The drift since it is the product of every merge's cost after it.",
+ "commit": "8d689d0b3b40037a5e2b15a7f0bad3bafd48a46a"
+}

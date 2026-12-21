@@ -136,8 +136,9 @@ cycle, and the last rows of `events.log`.
 
 ## Cadence and budgets
 
-The bench runs on main three times a day, at 00:00, 08:00 and 16:00 UTC, when the operator's daemon dispatches
-the `pins` workflow; no pull request is measured or waits for it. A hand run of the full gate measures the gated
+The bench runs on main once a day, at 07:00 UTC, when the operator's daemon dispatches the `pins` workflow,
+in 30-minute jobs (the one exception to the 10-minute rule); no pull request is measured or waits for it. A failed
+run stops merging until a re-run on a newer main passes. A hand run of the full gate measures the gated
 rows too (`gh workflow run gate --ref main -f bench=true`).
 
 `bench-regress` measures every gated row under Callgrind (`Ir` only) on the release profile and fails when a

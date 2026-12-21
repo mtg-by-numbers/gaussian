@@ -19,8 +19,9 @@ card pool, the deck links and the deal are taken out, so the figure is the game'
 instructions in 160 million. That setup is printed as its own line.
 
 Comparing two runs: only games whose play hash is equal on both sides drive the flags (the corpus total over
-+2%, a deck's mirror games over +10%, one game over +25%), comparing instructions like for like. A game whose
-play changed is compared per decision and printed as advisory. Every game that cannot be compared is a flag: on
++2%, a deck's mirror games over +10%), comparing instructions like for like; a single game over +25% is a
+pointer with its replay command, never a flag. A game whose play changed is compared per decision and printed
+as advisory. Every game that cannot be compared is a flag: on
 one side only, an error or a timeout on either side, unplayed by the deadline, uncounted, or newly ending in a
 cap, a stall, an error or a panic. `ci` has a deadline (420 s by default) and still compares what finished.
 
@@ -60,11 +61,11 @@ PODS = (("001", "087", "095", "117"), ("002", "093", "096", "098"), ("003", "004
 CYCLIC = ("0123", "1230", "2301", "3012")
 SEARCH = {"strategy": "tree", "sims": 16, "worlds": 0, "max_steps": 32, "limit": 4, "cpuct": 1.25}
 CAP = 20000
-TOTAL, DECK, GAME = 0.02, 0.10, 0.25  # the flag lines: corpus, deck, one game with an equal hash
+TOTAL, DECK, GAME = 0.02, 0.10, 0.25  # the flag lines: corpus, deck; a game over GAME is a pointer
 Z_FLAG = 3.5
 BAD_SHARE = 0.05  # a deck with more of its games capped or broken than this is flagged in the daily table
 BROKEN = ("error", "panic")
-DAILY_HOUR = 8  # UTC: opsd's morning bench slot
+DAILY_HOUR = 7  # UTC: opsd's one bench run a day (gaussian-ops D-BENCH-DAILY-1221)
 # Seconds a process may take: a game is well under one, a loop to the decision cap a few; a hang or a tenfold
 # slowdown ends here as an error, never at the job's outer timeout.
 PROC_BASE, PROC_PER_GAME = 30, 10
@@ -341,40 +342,37 @@ def pct(r):
     return f"{(r - 1) * 100:+.2f}%"
 
 
-def compare(base, head, binary="PLAY"):
-    """(lines, flags, advisory) of head against base.
-
-    Only games whose play is the same on both sides drive the cost flags (corpus, deck, game): their counts
-    compare like for like. A game whose play changed is compared per decision and reported as advisory, since
-    two different games' costs per decision differ for reasons that are not cost. Every game that cannot be
-    compared is a flag: an error or timeout on either side, unplayed, uncounted, on one side only, or a game
-    that now ends in a cap, a stall, an error or a panic where the base's did not."""
+def tally(base, head):
+    """The numbers of head against base, before any wording: the cost ratio over the games whose play is the
+    same (`ratio`, None when no game kept its play), per deck over its mirror games (`decks`), the advisory
+    per-decision ratio over the games whose play changed (`changed_ratio`), every compared game as
+    (ratio, key, same) in `moved`, and `gaps`: every game that could not be compared or newly ends badly."""
     b, h = status(base), status(head)
-    lines, flags, advisory, moved = [], [], [], []
+    gaps, moved = [], []
     same_b = same_h = chg_b = chg_h = 0.0
     decks, chg_decks = {}, {}
     n_same = n_chg = 0
     for e in base.get("errors", []):
-        flags.append(f"error {e['key']} on base: {e['error'][-160:]}")
+        gaps.append(f"error {e['key']} on base: {e['error'][-160:]}")
     for e in head.get("errors", []):
-        flags.append(f"error {e['key']} on head: {e['error'][-160:]}")
+        gaps.append(f"error {e['key']} on head: {e['error'][-160:]}")
     unplayed = [k for k in sorted(b.keys() | h.keys()) if "unplayed" in (b.get(k, ("",))[0], h.get(k, ("",))[0])]
     if unplayed:
         why = "; ".join(sorted({d.get("unplayed_why") or "not finished by the deadline"
                                 for d in (base, head) if d.get("unplayed")}))
-        flags.append(f"{len(unplayed)} games unplayed: {why} (base "
-                     f"{sum(b.get(k, ('',))[0] == 'unplayed' for k in unplayed)}, head "
-                     f"{sum(h.get(k, ('',))[0] == 'unplayed' for k in unplayed)})")
+        gaps.append(f"{len(unplayed)} games unplayed: {why} (base "
+                    f"{sum(b.get(k, ('',))[0] == 'unplayed' for k in unplayed)}, head "
+                    f"{sum(h.get(k, ('',))[0] == 'unplayed' for k in unplayed)})")
     for key in sorted(b.keys() | h.keys()):
         bs, hs = b.get(key, ("absent", "")), h.get(key, ("absent", ""))
         if bs[0] != "ok" or hs[0] != "ok":
             if "unplayed" not in (bs[0], hs[0]) and "error" not in (bs[0], hs[0]):
-                flags.append(f"game {key} not compared: base {bs[0]}, head {hs[0]}")
+                gaps.append(f"game {key} not compared: base {bs[0]}, head {hs[0]}")
             continue
         (bi, bd, bh, g), (hi, hd, hh, hg) = bs[1], hs[1]
         bo, ho = g["rows"][0]["outcome"], hg["rows"][0]["outcome"]
         if ho != "ended" and ho != bo:
-            flags.append(f"game {key} now ends in {ho} (base: {bo})")
+            gaps.append(f"game {key} now ends in {ho} (base: {bo})")
         if bh == hh:
             n_same += 1
             r = hi / bi
@@ -384,43 +382,61 @@ def compare(base, head, binary="PLAY"):
                 acc = decks.setdefault(g["decks"][0], [0.0, 0.0])
                 acc[0] += bi
                 acc[1] += hi
-            if r > 1 + GAME:
-                flags.append(f"game {key} {pct(r)} with the same play (over +{GAME:.0%})")
         else:
             n_chg += 1
             r = (hi / max(hd, 1)) / (bi / max(bd, 1))
             chg_b += bi
             chg_h += bi * r
             if g["group"] == "mirror":
-                chg_decks.setdefault(g["decks"][0], 0)
-                chg_decks[g["decks"][0]] += 1
+                chg_decks[g["decks"][0]] = chg_decks.get(g["decks"][0], 0) + 1
         moved.append((r, key, bh == hh))
-    if not moved:
+    both = base.get("setup", {}).keys() & head.get("setup", {}).keys()
+    setup = (sum(head["setup"][k] for k in both) / sum(base["setup"][k] for k in both)) if both else None
+    return {"ratio": same_h / same_b if same_b else None, "n_same": n_same, "n_changed": n_chg,
+            "decks": {d: y / x for d, (x, y) in decks.items()}, "changed_decks": chg_decks,
+            "changed_ratio": chg_h / chg_b if chg_b else None, "moved": moved, "gaps": gaps, "setup": setup}
+
+
+def compare(base, head, binary="PLAY"):
+    """(lines, flags, advisory) of head against base.
+
+    Only games whose play is the same on both sides drive the cost flags (the corpus and a deck): their counts
+    compare like for like. A single game's rise is a pointer, never a flag: it names the game and its replay
+    command. A game whose play changed is compared per decision and reported as advisory, since two different
+    games' costs per decision differ for reasons that are not cost. Every game that cannot be compared is a
+    flag: an error or timeout on either side, unplayed, uncounted, on one side only, or a game that now ends in
+    a cap, a stall, an error or a panic where the base's did not."""
+    t = tally(base, head)
+    lines, flags, advisory = [], list(t["gaps"]), []
+    if not t["moved"]:
         return ["widecheck: no game was counted on both sides: nothing compared"], flags + ["nothing compared"], advisory
-    if same_b:
-        total = same_h / same_b
-        lines.append(f"widecheck: corpus {pct(total)} over the {n_same} games whose play is the same "
+    n_same, n_chg = t["n_same"], t["n_changed"]
+    if t["ratio"] is not None:
+        lines.append(f"widecheck: corpus {pct(t['ratio'])} over the {n_same} games whose play is the same "
                      f"({n_chg} changed play)")
-        if total > 1 + TOTAL:
-            flags.insert(0, f"corpus total {pct(total)} over the games whose play is the same (over +{TOTAL:.0%})")
+        if t["ratio"] > 1 + TOTAL:
+            flags.insert(0, f"corpus total {pct(t['ratio'])} over the games whose play is the same (over +{TOTAL:.0%})")
     else:
         lines.append(f"widecheck: no game kept its play ({n_chg} changed): cost is not compared like for like")
         advisory.append(f"play changed in all {n_chg} compared games: no like-for-like cost")
     if n_chg:
-        advisory.append(f"play changed in {n_chg} games: {pct(chg_h / chg_b)} per decision over them (not a cost "
-                        "comparison: different games)")
-    for d, (x, y) in sorted(decks.items(), key=lambda kv: -kv[1][1] / kv[1][0]):
-        lines.append(f"  deck {d}: {pct(y / x)}" + (f" ({chg_decks[d]} mirror games changed play)" if d in chg_decks else ""))
-        if y / x > 1 + DECK:
-            flags.append(f"deck {d} {pct(y / x)} over its mirror games whose play is the same (over +{DECK:.0%})")
-    for d in sorted(set(chg_decks) - set(decks)):
-        advisory.append(f"deck {d}: play changed in all its {chg_decks[d]} mirror games")
-    both = base.get("setup", {}).keys() & head.get("setup", {}).keys()
-    if both:
-        sb, sh = sum(base["setup"][k] for k in both), sum(head["setup"][k] for k in both)
-        lines.append(f"  setup (card pool, links, deal; not in the totals): {pct(sh / sb)}")
+        advisory.append(f"play changed in {n_chg} games: {pct(t['changed_ratio'])} per decision over them (not a "
+                        "cost comparison: different games)")
+    chg = t["changed_decks"]
+    for d, r in sorted(t["decks"].items(), key=lambda kv: -kv[1]):
+        lines.append(f"  deck {d}: {pct(r)}" + (f" ({chg[d]} mirror games changed play)" if d in chg else ""))
+        if r > 1 + DECK:
+            flags.append(f"deck {d} {pct(r)} over its mirror games whose play is the same (over +{DECK:.0%})")
+    for d in sorted(set(chg) - set(t["decks"])):
+        advisory.append(f"deck {d}: play changed in all its {chg[d]} mirror games")
+    risen = sorted((m for m in t["moved"] if m[2] and m[0] > 1 + GAME), key=lambda m: -m[0])
+    if risen:
+        advisory.append(f"{len(risen)} games rose over +{GAME:.0%} with the same play (pointers, never a flag: the "
+                        f"corpus and deck lines carry the cost); the most: {risen[0][1]} {pct(risen[0][0])}")
+    if t["setup"] is not None:
+        lines.append(f"  setup (card pool, links, deal; not in the totals): {pct(t['setup'])}")
     lines.append("  worst 10 games (replay and profile with the command on each line):")
-    for r, key, same in sorted(moved, key=lambda t: -t[0])[:10]:
+    for r, key, same in sorted(t["moved"], key=lambda m: -m[0])[:10]:
         lines.append(f"    {key} {pct(r)} {'same play' if same else 'play changed, per decision'}: "
                      f"python3 -I tools/bench/widecheck.py replay {key} --bin {binary} [--callgrind]")
     return lines, flags, advisory
@@ -541,10 +557,11 @@ def write_daily(rows, meta, data_file, page_file):
 
 
 def due(data_files, now, hour=DAILY_HOUR):
-    """Whether the day's table is due at `now` (a UTC struct_time): 08:00 UTC has passed and no data file has a
-    run of this date. The pins workflow runs at opsd's 00:00, 08:00 and 16:00 dispatches; this keeps the table to
-    the first run after 08:00, and a missed slot is caught by the next run. Pass main's file and the open pins
-    pull request's copy: a table made at 08:00 whose pull request has not merged by 16:00 is not made twice."""
+    """Whether the day's table is due at `now` (a UTC struct_time): 07:00 UTC has passed and no data file has a
+    run of this date. opsd dispatches the pins workflow once a day at 07:00 (and re-runs it on each new main head
+    while a failed bench holds merging); this keeps the table to the first run after 07:00. Pass main's file and the
+    open pins pull request's copy: a table made at 07:00 whose pull request has not merged by a re-run is not made
+    twice."""
     if now.tm_hour < hour:
         return False
     today = time.strftime("%Y-%m-%d", now)
@@ -723,7 +740,7 @@ def main(argv=None):
     dl.add_argument("--page")
     dl.add_argument("--commit", default="")
     dl.add_argument("--deadline", type=float, help="seconds; a block not started by then fails the run")
-    du = sub.add_parser("due", help="print 1 when the day's table is due (no run today, 08:00 UTC passed), else 0")
+    du = sub.add_parser("due", help="print 1 when the day's table is due (no run today, 07:00 UTC passed), else 0")
     du.add_argument("--data", required=True, action="append",
                     help="a data file; repeat it (main's and the pending pins pull request's): due when none has today")
     rp = sub.add_parser("replay")

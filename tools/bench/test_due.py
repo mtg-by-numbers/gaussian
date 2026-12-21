@@ -21,14 +21,14 @@ FRESH = 1.0
 HIT = ["docs/x.md", "crates/gx-core/src/a.rs"]
 
 
-class ThreeADay(unittest.TestCase):
-    """D-BENCH-3X-1221: only opsd's dispatch (a manual run) measures; a push or schedule run never does."""
+class OnceADay(unittest.TestCase):
+    """D-BENCH-DAILY-1221: only opsd's dispatch (a manual run) measures; a push or schedule run never does."""
 
     def test_push_and_schedule_never_measure(self):
         for event in ("push", "schedule"):
             ok, why = due.due(event, True, HIT, PREFS, STALE)
             self.assertFalse(ok)
-            self.assertIn("D-BENCH-3X-1221", why)
+            self.assertIn("D-BENCH-DAILY-1221", why)
 
     def test_manual_run_still_measures(self):
         self.assertTrue(due.due("workflow_dispatch", False, [], PREFS, FRESH)[0])
