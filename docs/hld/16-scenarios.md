@@ -1304,6 +1304,51 @@ creature, at the watcher's life fact, and no tracked scenario: every one passes 
 not-impl on the real engine as well. Measured at the commit this was written against: `mana-sac:
 37 of 37 supported passed, 0 unsupported, 0 misfits, 0 findings`, the same bytes twice.
 
+##### `haste-grant`: continuous effects with haste
+
+The seventh template from the gap ranking (its top pair after `mana-sac`, continuous effects with
+haste: 137 precon slots in 75 lists, 448 cards; #6485), played with real cards
+(`template::haste_grant`). The subject is a printed card
+whose one acting ability grants haste, maybe with other keywords that leave attacking alone (any but
+defender) and a fixed pump:
+
+- a target grant: an instant or sorcery, or a permanent's one activated ability that costs mana and
+  maybe a tap, aimed at one target creature (any, maybe "or artifact", maybe with a power or mana
+  value cap the plain creature is under; or its controller's, maybe "another") with one effect until
+  end of turn;
+- a steal: the same, aimed at any creature or another player's, that first takes control of it until
+  end of turn and maybe untaps it;
+- a static: a permanent (no Aura, Equipment or planeswalker) whose one static grants the same
+  changes to the creatures its controller controls, maybe "other", or to all creatures.
+
+Anything else on the card must stay idle: quiet keywords, ways to cast it, a spell's own colour,
+activated abilities nobody activates (none beside an activated grant) and a trigger on its own
+entering (a permanent subject starts on the battlefield, so it never enters). Every creature is a
+fixed real vanilla 2/2; the acting seat holds one since its turn began and one that came this turn.
+Each case expects keywords, sizes, controllers and attack offers from a small model of the rules,
+never from the engine. The forms:
+
+- `own`: a target grant on the acting seat's creature that came this turn. It has the keywords and
+  the pumped size, and may attack while the other new creature may not (CR 302.6, 702.10b, 613.1f);
+  in the next seat's first main phase the effect has ended in the cleanup step (611.2a, 514.2).
+- `steal`: a steal of another seat's creature held since long ago (tapped when the subject untaps
+  it): its controller is the acting seat, it is untapped and may attack, even its owner; in the next
+  seat's turn it is back with its owner without the keywords. For a static, a fixed real Aura of
+  control is cast on the creature instead: once the acting seat controls it, the static reaches it
+  (613.1b before 613.1f, 611.3a), so it may attack although it is new to its controller.
+- `enter`: a creature put onto the battlefield after the static's source gains the grant (611.3a).
+- `leave`: the static's source is exiled, the grant stops (611.3a), and the creatures that came
+  this turn may no longer attack.
+
+Classes are the kind, whom it reaches, whether it steals, whether it pumps and whether it grants
+more than haste, three cards each. Its wrong engine is `TakenHasteUnread` (`cr_702_keyword_points`):
+the attack check reads no haste on a summoning-sick creature that a control effect gave its
+controller (`gx-core::control::combat`), so a creature taken with haste may not attack. It fails
+every `steal` case at an attack fact, and no tracked scenario at an `[expect]` fact: one tracked
+scenario fails on it with a refused attack action, which is no kill. Measured at the commit this
+was written against: `haste-grant: 41 of 41 supported passed, 0 unsupported, 0 misfits, 0
+findings`, the same bytes twice.
+
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
@@ -1336,6 +1381,8 @@ and five, the four above and `ZeroLifeWaitsForEmptyStack`, by no tracked scenari
 zone-change triggers and with destroy, and zone-change triggers with destroy, are no longer uncovered
 (653 left). With `mana-sac` (#6485): 175 killed by a template's case, and six, the five above and
 `ManaSacrificeDeathUnheard`, by no tracked scenario; mana with sacrifice is no longer uncovered (652
+left). With `haste-grant` (#6485): 182 killed by a template's case, and seven, the six above and
+`TakenHasteUnread`, by no tracked scenario; continuous effects with haste is no longer uncovered (651
 left).
 
 ### Failure modes

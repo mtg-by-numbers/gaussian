@@ -98,6 +98,7 @@ files! {
     template = "template.rs",
     template_draw_sac = "template_draw_sac.rs",
     template_gaps = "template_gaps.rs",
+    template_haste_grant = "template_haste_grant.rs",
     template_life_zone = "template_life_zone.rs",
     template_mana_sac = "template_mana_sac.rs",
     template_own_kills = "template_own_kills.rs",

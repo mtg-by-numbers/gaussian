@@ -421,7 +421,9 @@ pub(super) fn candidate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     seat: u8,
     unless: &mut super::rule::UnlessCache,
 ) -> bool {
-    let sick = u.status & status::SICK != 0 && !super::rule::hasty(u);
+    let sick = u.status & status::SICK != 0
+        && (!super::rule::hasty(u)
+            || (gx_state::mutant::LIVE && super::rule::taken_haste_unread(cx, u)));
     if u.controller != seat
         || u.types & ty::CREATURE == 0
         || sick

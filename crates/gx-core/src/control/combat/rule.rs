@@ -157,3 +157,18 @@ pub(super) fn blockable<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 pub(super) fn hasty(u: &Unit) -> bool {
     u.any(chars::kw::HASTE) && !gx_state::mutant::on("haste-only-for-tap-costs")
 }
+
+/// Engine point (CR 302.6, 702.10b, 613.1b): wrong, a summoning-sick creature
+/// that a control effect gave its controller (its slot keeps a base
+/// controller) reads no haste for attacking, as if haste lifted only the
+/// sickness of a creature that entered. Debug builds only.
+#[cold]
+#[inline(never)]
+pub(super) fn taken_haste_unread<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    u: &Unit,
+) -> bool {
+    gx_state::mutant::on("taken-haste-unread")
+        && (cx.g.regions().slots.get(usize::from(u.obj.slot)))
+            .is_some_and(|s| s.ctl_base & 0xF != 0)
+}
