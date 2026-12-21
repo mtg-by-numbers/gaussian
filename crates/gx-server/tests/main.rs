@@ -55,6 +55,7 @@ files! {
     shadow_known = "shadow_known.rs",
     shadow_multidet = "shadow_multidet.rs",
     shadow_no_leak = "shadow_no_leak.rs",
+    shadow_obs_fidelity = "shadow_obs_fidelity.rs",
     shadow_prog = "shadow_prog.rs",
     shadow_search = "shadow_search.rs",
     shadow_stage = "shadow_stage.rs",

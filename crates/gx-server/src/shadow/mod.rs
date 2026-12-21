@@ -5,9 +5,11 @@
 pub mod belief;
 pub mod choice_eval;
 mod choice_other;
+pub mod fidelity;
 mod mana_bridge;
 pub mod map;
 pub mod multidet;
+mod observed;
 pub mod prog;
 pub mod redeal;
 pub mod search;

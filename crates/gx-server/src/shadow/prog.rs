@@ -10,7 +10,7 @@ use gx_bench::real::{Missing, RealBook};
 use gx_bench::real_cmdr::link;
 use gx_encode::facts::{CardFacts, CardLib, card_key, global_cardlib_checked};
 use gx_prog::spell::{MAX_TRIGGERS, On};
-use gx_view::ce::part::{Face, NoProgram, Program, Static, layout};
+use gx_view::ce::part::{Face, Filter, NoProgram, Op, Part, Program, Static, layer, layout};
 
 use crate::json::Out;
 use crate::sbagent::msg::{Choose, Deck, DeckEntry, GameStart, StackRec, push_canonical_str};
@@ -134,12 +134,22 @@ fn write_map(o: &mut Out, key: &str, m: &BTreeMap<String, u64>) {
     o.end_obj();
 }
 
+/// The first routine id of the shadow's keyword grants: routine `KW_GRANT_BASE + b` is one
+/// layer-6 "it gains keyword `b`" part on the record's own object, for an observed keyword the
+/// staged state lacks ([`super::observed`]). The built-in routines sit above the range.
+pub(crate) const KW_GRANT_BASE: u16 = 0xFF00;
+/// The keyword bits a grant routine exists for: flying through wither (`chars::kw` bits 0 to
+/// 16); ward, protection and landwalk need a quality the wire does not give.
+pub(crate) const KW_GRANTS: u16 = 17;
+
 #[derive(Clone)]
 struct StubRouter {
     base: DynProg,
     stub_base: u16,
     stubs: Vec<Face>,
     stub_subtypes: Vec<gx_prog::filter::Subtypes>,
+    /// The base program uses no routine id of the grant range.
+    kw_grants: bool,
 }
 impl core::ops::Deref for StubRouter {
     type Target = dyn Program + Send + Sync;
@@ -155,6 +165,22 @@ macro_rules! stub_guards {
     };
 }
 impl StubRouter {
+    fn part(&self, routine: u16, i: u8) -> Option<Part> {
+        match routine.checked_sub(KW_GRANT_BASE) {
+            Some(b) if b < KW_GRANTS && self.kw_grants => (i == 0).then_some(Part {
+                ext: 0,
+                layer: layer::L6,
+                op: Op::AddKeywords,
+                arg: 1u64 << b,
+                p: 0,
+                t: 0,
+                from_regs: false,
+                cda: false,
+                filter: Filter::SELF,
+            }),
+            _ => self.base.part(routine, i),
+        }
+    }
     fn face(&self, c: u16, f: u8) -> Face {
         match c.checked_sub(self.stub_base) {
             Some(i) => self.stubs.get(usize::from(i)).copied().unwrap_or_default(),
@@ -186,12 +212,22 @@ pub struct ShadowProgram(StubRouter);
 impl ShadowProgram {
     pub fn new(base: DynProg, stub_base: u16, stubs: Vec<Face>) -> Self {
         let stub_subtypes = vec![[0; gx_prog::filter::SUBTYPE_CELLS]; stubs.len()];
+        let kw_grants =
+            (KW_GRANT_BASE..KW_GRANT_BASE + KW_GRANTS).all(|r| base.part(r, 0).is_none());
         Self(StubRouter {
             base,
             stub_base,
             stubs,
             stub_subtypes,
+            kw_grants,
         })
+    }
+    /// The routine of an until-end-of-turn grant of keyword bit `b`, if the program has it.
+    pub(crate) fn kw_grant_routine(&self, b: u32) -> Option<u16> {
+        let b = u16::try_from(b)
+            .ok()
+            .filter(|&b| b < KW_GRANTS && self.0.kw_grants)?;
+        Some(KW_GRANT_BASE + b)
     }
     pub fn stub_base(&self) -> u16 {
         self.0.stub_base

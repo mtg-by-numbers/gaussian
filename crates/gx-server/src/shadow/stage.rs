@@ -40,13 +40,14 @@ use crate::sbagent::msg::{
     Candidate, Choose, ChosenRec, ObjRec, Observation, PermanentRec, Player, StackRec, WireTarget,
 };
 use crate::shadow::belief::fold_turn_history_events;
+use crate::shadow::observed::stage_observed;
 use crate::shadow::prog::{stack_ability_routine, subtypes_for};
 use crate::shadow::redeal::{BeliefStageStats, PlannedCard, plan_legacy_redeal, plan_seat_redeal};
 use crate::shadow::{ShadowProgram, ShadowSession, build_facts_with_cardlib};
 
 const TYPES: &str = "artifact battle conspiracy creature dungeon enchantment instant kindred land phenomenon plane planeswalker scheme sorcery vanguard";
 const SUPERTYPES: &str = "basic legendary ongoing snow world";
-const KWS: &str = "flying reach first_strike double_strike deathtouch lifelink trample vigilance haste menace defender indestructible hexproof shroud flash infect wither ward protection landwalk fear intimidate shadow horsemanship skulk flanking banding hexproof_from toxic split_second phasing decayed changeling devoid prowess exalted morph disguise kicker convoke affinity suspend cumulative_upkeep unearth madness foretell cascade flashback";
+pub(crate) const KWS: &str = "flying reach first_strike double_strike deathtouch lifelink trample vigilance haste menace defender indestructible hexproof shroud flash infect wither ward protection landwalk fear intimidate shadow horsemanship skulk flanking banding hexproof_from toxic split_second phasing decayed changeling devoid prowess exalted morph disguise kicker convoke affinity suspend cumulative_upkeep unearth madness foretell cascade flashback";
 
 pub struct StagedState {
     pub buf: Box<(n4::Store, n4::Derived, Scratch)>,
@@ -278,8 +279,34 @@ impl<'a> Stager<'a> {
         {
             return (id, true, id);
         }
+        // A token copy of a known card has the card's size: what the wire adds is a pump,
+        // staged until end of turn after the base, not baked into the stub.
+        let pt_delta = match (self.token_copy_base(rec), rec.power, rec.toughness) {
+            (Some((bp, bt)), Some(p), Some(t)) => (p - bp, t - bt),
+            _ => pt_delta,
+        };
         let slot_id = self.bind_stub(None, rec, pt_delta);
         (slot_id, false, slot_id)
+    }
+    /// The printed size of a token copy of a card the program knows: an embalmed token keeps
+    /// the card's size, an eternalized one is 4/4. Other unlinked tokens have no base on the
+    /// wire, so their observed size stays their stub's base.
+    fn token_copy_base(&self, rec: &ObjRec) -> Option<(i32, i32)> {
+        let nm = rec.card_name.as_deref()?.strip_suffix(" Token")?;
+        let (card, eternal) = match nm.strip_suffix(" Eternalized") {
+            Some(c) => (c, true),
+            None => (nm.strip_suffix(" Embalmed")?, false),
+        };
+        let id = self
+            .sess
+            .lookup_card(card, false)
+            .filter(|&id| id < self.prog.stub_base())?;
+        let f = self.prog.face(id, 0);
+        Some(if eternal {
+            (4, 4)
+        } else {
+            (f.power.into(), f.toughness.into())
+        })
     }
     fn stage_player(&mut self, obs: &Observation, p: &Player) {
         let s = seat_idx(&p.seat);
@@ -887,6 +914,9 @@ fn stage_inner(
     stage_turn_history(&mut st.buf.0, sess, &st.prog, req, active);
     st.stage_exile_permits(&req.decision.candidates, prio, turn_no);
     st.buf.1.regions().bump(facet::ALL);
+    let (g, d, x) = &mut *st.buf;
+    let (_, lossy) = stage_observed((g, d, x), &st.prog, obs, &st.v2_to_obj);
+    st.lossy.extend(lossy);
 
     let (decision, codes) = if step {
         enter_and_step(&mut st.buf, &st.prog, obs, kind, step_id, active, prio)?
@@ -1135,7 +1165,7 @@ fn face_matches_stack(prog: &ShadowProgram, card: u16, want: u8, alt: u8, st: &S
         && u8::try_from(st.mana_value) == Ok(fw.mana_value)
 }
 
-fn parse_types(ts: &[String]) -> u16 {
+pub(crate) fn parse_types(ts: &[String]) -> u16 {
     ts.iter()
         .filter_map(|t| TYPES.split(' ').position(|w| w.eq_ignore_ascii_case(t)))
         .fold(0u16, |m, i| m | (1u16 << i))
@@ -1166,14 +1196,10 @@ fn face_from_rec_with_delta(rec: &ObjRec, (dp, dt): (i32, i32)) -> Face {
                 .position(|w| w.eq_ignore_ascii_case(t))
         })
         .fold(0u8, |m, i| m | (1u8 << i));
-    let kw = |k: &String| {
-        KWS.split(' ')
-            .position(|w| w == k.to_ascii_lowercase().replace([' ', '-'], "_"))
-    };
     let keywords = rec
         .keywords
         .iter()
-        .filter_map(kw)
+        .filter_map(|k| keyword_bit(k))
         .fold(0u64, |m, i| m | (1u64 << i));
     let colours = rec
         .colors
@@ -1196,7 +1222,12 @@ fn face_from_rec_with_delta(rec: &ObjRec, (dp, dt): (i32, i32)) -> Face {
     }
 }
 
-fn seat_idx(s: &str) -> usize {
+/// The `chars` keyword bit of a wire keyword name (`first strike`, `first_strike`).
+pub(crate) fn keyword_bit(k: &str) -> Option<u32> {
+    let k = k.to_ascii_lowercase().replace([' ', '-'], "_");
+    KWS.split(' ').position(|w| w == k).map(|i| i as u32)
+}
+pub(crate) fn seat_idx(s: &str) -> usize {
     usize::from(s == "p1")
 }
 fn seat_idx_or(s: &str, fb: usize) -> usize {
@@ -1206,7 +1237,7 @@ fn seat_idx_or(s: &str, fb: usize) -> usize {
         _ => fb,
     }
 }
-fn mana_type(k: &str) -> Option<u8> {
+pub(crate) fn mana_type(k: &str) -> Option<u8> {
     (k.len() == 1)
         .then(|| {
             "WUBRGC"
@@ -1225,7 +1256,7 @@ fn designation_id(d: &str) -> Option<u8> {
 }
 const NAMED_CTRS: &str = "loyalty defense stun page shield finality hone lore level charge gold soul incubation fellowship divinity revival wish bait stash time";
 
-fn counter_id(k: &str) -> Option<u8> {
+pub(crate) fn counter_id(k: &str) -> Option<u8> {
     let norm = k.to_ascii_lowercase();
     if let Some(id) = pt_counter_id(&norm) {
         return Some(id);
