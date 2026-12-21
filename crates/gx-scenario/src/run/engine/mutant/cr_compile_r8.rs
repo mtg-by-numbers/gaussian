@@ -19,6 +19,10 @@ group! {
     /// "echo due" mark is written and its echo never triggers (wrong, CR
     /// 702.30a).
     EchoEntryFlagDropped,
+    /// Echo's resolution re-test reads only the source's controller, so a
+    /// permanent that left the battlefield with its echo trigger waiting is
+    /// still asked to pay (wrong, CR 702.30a, 603.4, 400.7).
+    EchoDepartedSourceDue,
     /// A rebound face compiles without rebound, so the spell resolves into
     /// its owner's graveyard (wrong, CR 702.88a).
     ReboundNotCompiled,
@@ -69,6 +73,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::EchoEntryFlagDropped,
         &["702.30", "702.30a"],
         &["a-real-echo-creature-is-sacrificed-unless-its-echo-is-paid"],
+    ),
+    (
+        M::EchoDepartedSourceDue,
+        &["702.30a"],
+        &["a-real-echo-trigger-asks-nothing-once-its-permanent-has-left"],
     ),
     (
         M::DisguiseBitNotCompiled,
@@ -136,6 +145,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::PrototypeLowersAsNormal, "gx-front::lower"),
     (M::EchoSacrificeDropped, "gx-front::lower::mech::kw2::echo"),
     (M::EchoEntryFlagDropped, "gx-compile::enter"),
+    (M::EchoDepartedSourceDue, "gx-compile::routine::flow::row::echo"),
     (M::ReboundNotCompiled, "gx-compile::mech"),
     (M::DisguiseBitNotCompiled, "gx-compile::mech"),
     (M::ExploreLandCounted, "gx-compile::routine::seam::explore"),
@@ -158,6 +168,7 @@ pub const fn toggle(m: M) -> &'static str {
         M::PrototypeLowersAsNormal => "prototype-lowers-as-normal",
         M::EchoSacrificeDropped => "echo-sacrifice-dropped",
         M::EchoEntryFlagDropped => "echo-entry-flag-dropped",
+        M::EchoDepartedSourceDue => "echo-departed-source-due",
         M::ReboundNotCompiled => "rebound-not-compiled",
         M::DisguiseBitNotCompiled => "disguise-bit-not-compiled",
         M::ExploreLandCounted => "explore-land-gets-counter",
