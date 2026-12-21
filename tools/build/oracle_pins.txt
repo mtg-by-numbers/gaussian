@@ -1,11 +1,11 @@
 # Derived from crates/gx-front/src/ogram.rs; never edit by hand.
 # Regenerate with `python3 tools/build/tests/oracle_pins_test.py --write`;
 # `test_pin_stamp_matches_ogram` fails when this file and ogram.rs disagree.
-TAG = faces-oracle-20261126100203-s240-g0.22.4-r4
-FACES_SHA256 = 99fb6d4e1f4d138d89c3bd3103032a528888de60a678595cf739384835dad0e4
-MANIFEST_SHA256 = ccb015162ed5167f0510801626dbd8e18ed937a3a51029934e4149d0f8ab6fcf
-SOURCE_SHA256 = 30f26d420de629a9c701e1ed5a6b3ebb72f19c1e32227036adadb8bee5b13e8e
-SCHEMA_SHA256 = 063e8e356506fdb0faf84d396b31fee14fa8cd98c2899af0cd51a39af4bce080
-SCHEMA_FILE = schema-240.json
-ABSENT = oracle-grammar release absent: put the pinned release (faces.jsonl.gz, oracle-source.jsonl.gz, manifest.json, SHA256SUMS, schema-240.json) in .cards/oracle-grammar/ at the workspace root, or name its directory in GX_ORACLE_DIR (Bazel: --repo_env=GX_ORACLE_DIR=<abs path> or tools/cards/fetch.sh)
-SCHEMA_VERSION = 240
+TAG = faces-oracle-20261219100206-s241-g0.25.0-r4
+FACES_SHA256 = 093c18b92cad5ee38ae497056718776d27a46a1f595680ea69c84efce7e3142d
+MANIFEST_SHA256 = c58a5f2198ae416edb6c70f093f1523b77c7c0bec04caaa53b3d380008581445
+SOURCE_SHA256 = f46635c8e8ae810202238627fd954eaec453735918f7b2384c50e6b77e1530f3
+SCHEMA_SHA256 = 05b67c8c402a166ceab545715f71fda0c6a1f1caf9253746a6a716ff677c3034
+SCHEMA_FILE = schema-241.json
+ABSENT = oracle-grammar release absent: put the pinned release (faces.jsonl.gz, oracle-source.jsonl.gz, manifest.json, SHA256SUMS, schema-241.json) in .cards/oracle-grammar/ at the workspace root, or name its directory in GX_ORACLE_DIR (Bazel: --repo_env=GX_ORACLE_DIR=<abs path> or tools/cards/fetch.sh)
+SCHEMA_VERSION = 241
