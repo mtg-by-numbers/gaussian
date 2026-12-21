@@ -122,6 +122,7 @@ not listed here does not exist.
 | | `control::combat::solver` | requirement maximum and extendability tests | `check` |
 | | `control::combat::map` | proposed, not built: the attack and block maps with their facts, and the reason a pair or `DONE` is withheld ([27](27-decision-api.md)) | `check`, `decision` |
 | | `control::player_rules` | the player rules a seat has now (CR 402.2, 305.2, 601.3e, 702.11c): one battlefield walk per read, behind the program's flag | `check` |
+| | `control::monitor` | the rules monitors: what every reachable position must satisfy, checked by one hook after every `step` and `apply` of an armed thread; test builds only ([00-invariants](00-invariants.md#rules-monitors)) | `check` |
 | | `control::subgame` | `Subgame`: a game inside a game (CR 728.6, 730, [15](15-everything-in.md)) | `frame` |
 | | `control::rad` | the rad counters' inherent triggered ability and the rows it stages (CR 122.1i, 729.1) | `event` |
 | | `replace` | the `repl_index` probe and replacement routines (CR 614 to 616) | `index`, `op` |

@@ -74,3 +74,64 @@ broken; an amber number means the check covers only part of the rule. The
     A published cost is an instruction count on the release build, tagged with its commit.
 
     Enforced by: `bench-pages`, `bench-regress`; `python3 tools/bench/run.py` re-makes gaussian's numbers; the reference-engine rows cannot be re-made from this repository (`reproducible: false`, `docs/bench/methods.md`).
+
+## Rules monitors
+
+The fourteen rules above are about the engine's own construction. A rules monitor is about the
+game: a statement the rules make of every position a game can reach, checked in plain code over
+the store's fields. No monitor calls the routine it checks, and none needs a second engine.
+
+The limit: a monitor is not independent of the engine's views. The monitors read the engine's own
+`chars` (types, toughness, keywords, the copied face), `counters_in`, the replacement index's
+`cant_lose` mask, `attached_to` and `is_emblem`. A mistake in one of those, a layer bug above all,
+fools the engine and the monitor alike: both read the same wrong toughness and agree. A monitor
+catches the engine acting wrongly on values it computed, not computing them wrongly. That is why
+a second tier exists that compares positions instead of reading one (the checks that need a copy,
+below; the observation check `R-OBS-1`, which compares what a seat is shown with the store), and
+why the scenarios with their expectations stay the test of the layers.
+
+One hook runs them: `gx_core::control::monitor`, called at the end of every `control::step` and
+`control::apply`. It does nothing unless the calling thread is armed
+(`gx_state::mutant::monitor::arm`), and without debug assertions the call is compiled out, exactly
+as the engine points of `gx_state::mutant` are; the code remains (`control::monitor` is an ordinary
+public module, and `position` can be called directly). A release build of `step` and `apply` is
+instruction for instruction what it was. An armed thread keeps, for each monitor, the first check
+that saw it broken and how many did; the number of that check with the game's seed is a replayable
+address.
+
+<!-- main-table -->
+| Id | What must hold | When it is checked |
+|---|---|---|
+| `R-OFF-1` | an answer taken from a posed list is applied without an engine error | after every `apply` |
+| `R-OFF-3` | a decision whose answers cannot differ is not posed (CR 608.2d); report only | every posed decision |
+| `R-OFF-4` | a posed list is not empty and repeats no answer | every posed decision |
+| `R-ZON-1` | every live object is in exactly one zone list, and each list entry is live in that zone (CR 400.1); each seat keeps its number of cards | every check |
+| `R-SBA-1` | no state-based condition holds (CR 704.5a, 704.5b, 704.5c, 704.5d, 704.5f, 704.5g, 704.5i, 704.5q, 704.6c, and of 704.5m the half "an Aura attached to nothing": whether its host is a legal one is not checked) | a priority decision. The clauses over permanents (704.5f, g, i, m, q) need `chars` fresh; when it is stale they are not made and `R-MON-1` counts the check. The loss clauses (704.5a to c, 704.6c) are made at every priority decision: with the replacement index fresh, its can't-lose seats are excused; with it stale (the engine reads it only for a loss it saw), a loss that holds is a finding unless some object could drop a loss, and then `R-MON-2` counts it. The token clause (704.5d) reads the store alone |
+| `R-SBA-2` | a seat that left owns nothing, controls nothing and is asked nothing (CR 800.4a) | every posed decision |
+| `R-MAN-2` | a pool holds no mana from an earlier step but mana an effect keeps (CR 500.5) | the first check of a step |
+| `R-TRG-1` | two waiting triggers are not the same in every field (CR 603.2c); report only | every check |
+| `R-TRG-2` | no trigger waits (CR 603.3b) | a priority decision |
+| `R-CAP-1` | no capacity stall | after every `step` and `apply` |
+| `R-CAP-1a` | the call approximated no mana answer (a declared, counted limit of the payment search; the detail is how many this call added, not the `Env`'s total); report only | after every `step` and `apply` |
+| `R-DOM-1` | stored values are in their domain: seats in range, no wrapped count, no timestamp from the future, attachments name a live host that lists them back | every check (a host that is gone: a priority decision) |
+| `R-CMB-1` | what is attacking or blocking is a creature on its side of the combat (CR 506.4) | a priority decision with `chars` fresh (else `R-MON-1`) |
+| `R-MON-1` | a priority check could read fresh `chars`; report only | a priority decision |
+| `R-MON-2` | a loss that holds could be decided: the replacement index was fresh, or nothing could drop a loss; report only | a priority decision |
+
+`R-OFF-3`, `R-TRG-1`, `R-CAP-1a`, `R-MON-1` and `R-MON-2` only report; a report id never shares
+its number with a blocking one, so a report cannot hide a blocking clause of the same run.
+`R-MON-1` and `R-MON-2` are the monitors' own blind checks, counted so that "nothing found" is
+never read as "everything checked". The partner contract keeps some one-option decisions, and two
+waiting triggers can be equal by rule (an ability made to trigger again, CR 603.2d; one blocker
+of two attackers), which the waiting rows alone cannot tell from a doubled trigger. An armed
+thread keeps the first clause of each id, so a second clause of an id broken in the same run is
+counted and not named. `R-CAP-1`'s detail word names the capacity that ran out.
+
+`gx-core`'s `monitor_clauses` test shows these clauses able to fire: `R-ZON-1` clauses 1 to 4,
+the loyalty, poison, empty-library and unattached-Aura clauses of `R-SBA-1`, `R-DOM-1` clauses 1
+to 5, the blocker clause of `R-CMB-1` and the repeated answer of `R-OFF-4`. Each gets a position
+the real engine made, broken by one store write that no event carried, and the unbroken position
+must break nothing. It shows that a clause can fire, not that some engine mistake leads to it.
+
+Checks that need a copy of the position stay in the whole-game tools: that every listed cast and
+activation can be completed, and that every payable one is listed (`offers`).

@@ -26,6 +26,7 @@ mod answer;
 pub mod game;
 pub mod leave;
 pub mod loops;
+pub mod monitor;
 
 pub mod activate;
 pub mod cast;
@@ -649,8 +650,26 @@ pub fn step<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     log: &mut L,
     env: &mut Env<'_, C>,
 ) -> Result<Outcome, StepError> {
+    let approx = env.mana_approx;
     let r = run_step(&mut Ctx::<J, L, G, C>::new(g, d, log, env));
-    count(env, r)
+    let r = count(env, r);
+    watch(g, d, env, &r, (false, approx));
+    r
+}
+
+/// The rules monitors' hook (`monitor`): nothing unless the thread is armed,
+/// and compiled away without debug assertions.
+#[inline(always)]
+fn watch<G: GameStore, C>(
+    g: &G,
+    d: &G::Derived,
+    env: &Env<'_, C>,
+    r: &Result<Outcome, StepError>,
+    was: (bool, u32),
+) {
+    if monitor::LIVE && gx_state::mutant::monitor::armed() != 0 {
+        monitor::after(g, d, env, r, was);
+    }
 }
 
 fn count<T, C>(env: &mut Env<'_, C>, r: Result<T, StepError>) -> Result<T, StepError> {
@@ -740,9 +759,12 @@ pub fn apply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     tag: u32,
     index: u16,
 ) -> Result<Outcome, StepError> {
+    let approx = env.mana_approx;
     let r = {
         let mut cx = Ctx::<J, L, G, C>::new(g, d, log, env);
         answer::answer_decision(&mut cx, tag, index).and_then(|()| run_step(&mut cx))
     };
-    count(env, r)
+    let r = count(env, r);
+    watch(g, d, env, &r, (true, approx));
+    r
 }
