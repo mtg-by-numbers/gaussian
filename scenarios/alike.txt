@@ -48,7 +48,6 @@ DamageSourceReadsRecipient OpponentPreventionIgnored DamageSourceReadsRecipient:
 DeathReadsGraveyardCard DeathReadsOwner DeathReadsGraveyardCard: death read as the graveyard card; DeathReadsOwner: death counted for the owner
 DoubleStrikeInstancesDropped DoubleStrikeReadAsFirstStrike DoubleStrikeInstancesDropped: double strike removed from the card table; DoubleStrikeReadAsFirstStrike: double strike deals no regular-step damage
 DroppedStepStillRuns SkipIgnored DroppedStepStillRuns: the skip drops the step's beginning, but the step frame runs the step anyway; SkipIgnored: skip effects are no replacement sources
-EchoAskedNotRecorded EchoDueIgnored EchoAskedNotRecorded: asked fact cleared; EchoDueIgnored: due test dropped
 EmblemNoneMade EmblemToNextSeat EmblemNoneMade: routine makes no emblem; EmblemToNextSeat: emblem goes to the next seat
 EmptiesPersisted PersistingWordsPlain EmptiesPersisted: the pool empties a persisting unit at a step end; PersistingWordsPlain: the compile gives the production plain words
 EndTurnKeepsCleanupQuiet EndTurnSkipsSba EndTurnKeepsCleanupQuiet: the triggers waiting as the turn ends are dropped before cleanup; EndTurnSkipsSba: the ending check performs no state-based action, so cleanup removes the lethal damage first
