@@ -23,11 +23,11 @@ use gx_front::json::Value;
 const TPL: &str = include_str!("../../templates/token-sac.tpl");
 const NAME: &str = "token-sac";
 /// A real creature whose one ability costs only a sacrificed creature and pumps itself.
-const OUTLET: &str = "aa76cc50-5be0-4844-b3a4-fb33fca3cdd3";
+pub(super) const OUTLET: &str = "aa76cc50-5be0-4844-b3a4-fb33fca3cdd3";
 /// A real instant: a target player sacrifices a creature.
-const EDICT: &str = "058917c1-21ab-488a-9f9c-591c55f3c596";
+pub(super) const EDICT: &str = "058917c1-21ab-488a-9f9c-591c55f3c596";
 /// A real vanilla creature card: the token, or the card, a sacrifice takes.
-const PLAIN: &str = "009a8e38-74d0-4b4a-b8ca-62c9f3183531";
+pub(super) const PLAIN: &str = "009a8e38-74d0-4b4a-b8ca-62c9f3183531";
 const ALL: [usize; 4] = [1, 2, 3, 4];
 
 /// What one sacrifice may take: card types (none for any permanent), whether "another", and

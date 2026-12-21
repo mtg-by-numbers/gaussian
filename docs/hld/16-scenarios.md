@@ -1158,6 +1158,41 @@ scenarios, so the template's point is the cost path only. Measured at the commit
 against: `token-sac: 52 of 52 supported passed, 1 unsupported, 0 misfits, 0 findings`, the same
 bytes twice.
 
+##### `draw-sac`: draws and sacrifice
+
+The third template from the gap ranking (draws with sacrifice, #6485), played with real cards
+(`template::draw_sac`). Three kinds of subject, each a printed card:
+
+- An outlet: a permanent whose one activated ability costs mana, maybe a tap, and the sacrifice of
+  the card itself or of one permanent a `token-sac` filter takes, and has its controller draw a
+  fixed number of cards. It is activated by a seat that is not the active one, so a loss leaves the
+  turn where it was.
+- A watcher from `token-sac`'s shapes whose effect draws: a creature that hears its own death or
+  leaving, or a permanent that hears another creature die, maybe only yours or your opponents',
+  maybe "token" or "nontoken". The creature goes by a fixed real outlet's cost or by a fixed real
+  edict the active seat casts; when the watcher hears another seat's creature, that seat
+  sacrifices it, and the watcher's controller draws all the same (CR 603.3a, 603.10a, 700.4).
+- An edict from `token-sac`'s shapes: a target opponent, or the next two seats, each hold a fixed
+  real creature that draws a card as it dies and a plain creature card; each chooses in turn order
+  (701.21a, 101.4) and gives up the drawer, and the dies triggers go on the stack in APNAP order
+  (603.3b). The first draws from the library the case names, the second from an empty one.
+
+The library is the drawing seat's, in four forms: eight cards (the draws take the top ones,
+121.1, 121.2); none (the draw takes nothing and the seat loses at the next check of the
+state-based actions, not at once, 121.4, 704.5b); one card fewer than the draw (that card is
+drawn, then the seat loses); none, with the stand-in `Stub Draw To Life` that gives 1 life instead
+of each draw (each draw is still replaced on an empty library, and a seat that drew nothing does not
+lose, 121.6a, 614.11). Every other seat draws nothing and stays in the game.
+
+Classes are the kind, the filter's token word or the shape, and whether more than one card is
+drawn, three cards each. Its wrong engine is `ReplacedEmptyDrawEndsDraws` (`cr_100_400_points`): a
+replaced draw from an empty library ends a draw of several cards, as an unreplaced one does
+(`gx-core::exec::seat_ops`), so the later draws are never replaced. It fails, at a life fact, each
+case where the stand-in replaces two or more draws, and no tracked scenario; a wider point, every
+draw of several stopping once the library is empty, is killed by a tracked scenario of CR 104.
+Measured at the commit this was written against: `draw-sac: 85 of 85 supported passed, 0
+unsupported, 0 misfits, 0 findings`, the same bytes twice.
+
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
@@ -1179,7 +1214,10 @@ scenario kills too. With `token-zone` (#6485): 135 killed by a template's case, 
 `TokenLeavingCeasesAtOnce`, by no tracked scenario; tokens with zone-change triggers is no longer
 an uncovered pair (668 left). With `token-sac` (#6485): 135 killed by a template's case, and two,
 `TokenLeavingCeasesAtOnce` and `CostSacrificedTokenSkipsDying`, by no tracked scenario; tokens with
-sacrifice and zone-change triggers with sacrifice are no longer uncovered (666 left).
+sacrifice and zone-change triggers with sacrifice are no longer uncovered (666 left). With `draw-sac`
+(#6485): 142 killed by a template's case, and three, the two above and `ReplacedEmptyDrawEndsDraws`, by
+no tracked scenario; draws with sacrifice and with zone-change triggers, and replacement effects with
+sacrifice and with zone-change triggers, are no longer uncovered (662 left).
 
 ### Failure modes
 

@@ -157,8 +157,11 @@ impl Exec<'_> {
                 });
             // CR 121.4: once an unreplaced draw finds an empty library, the
             // seat's empty-draw flag is set and repeating it would do nothing
-            // more (no card drawn, no draw trigger, no draw tally).
-            if top.is_none() && self.result == 0 {
+            // more (no card drawn, no draw trigger, no draw tally); a replaced
+            // one goes on (121.6a). Engine point: wrong, that ends it too.
+            let ends =
+                gx_state::mutant::LIVE && gx_state::mutant::on("replaced-empty-draw-ends-draws");
+            if top.is_none() && (self.result == 0 || ends) {
                 break;
             }
         }
