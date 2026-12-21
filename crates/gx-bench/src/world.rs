@@ -130,12 +130,15 @@ impl World {
     pub fn copy_from(&mut self, from: &World) {
         fk::copy_store(&from.g, &mut self.g);
         *self.d = *from.d;
+        // A copied state may be a sibling at this list's tag (04 "Flow").
+        gx_core::legal::clear_tag(&mut self.x.legal_tag);
     }
 
     /// Makes this world a fork of `from` that copies live bytes only
     /// (`gx_state::fork`, 14 "Store slab fork").
     pub fn fork_from(&mut self, from: &World) {
         fk::fork(&from.g, &from.d, &mut self.g, &mut self.d);
+        gx_core::legal::clear_tag(&mut self.x.legal_tag);
     }
 
     /// Adds `{R}` and two generic units to `seat`'s pool.

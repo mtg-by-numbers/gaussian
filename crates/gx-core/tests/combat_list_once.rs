@@ -272,3 +272,51 @@ fn a_kept_list_answers_posed_as_the_posed_one_did() {
         assert!(posed(&w, &d).is_none(), "board {seed}: a long list is kept");
     }
 }
+
+/// Three attackers against two blockers, at the attack declaration: its
+/// list (at least two codes) as `step` posed it.
+fn three_attackers(seed: u64) -> (W, Decision, Vec<u32>) {
+    let mut w = W::new(seed);
+    let a = w.active();
+    for _ in 0..3 {
+        w.create(BEAR, a);
+    }
+    for _ in 0..2 {
+        w.create(BEAR, next_seat(a));
+    }
+    let d = w.to(DecisionKind::DeclareAttackers);
+    let codes = posed(&w, &d).expect("a list is posed");
+    assert!(codes.len() >= 2, "{codes:x?}");
+    (w, d, codes)
+}
+
+/// A list kept under its own tag (as `step` posed it, or as a caller that
+/// listed it gives it back with `legal::keep`) answers through `apply`'s
+/// debug check of the cached code: every entry, armed, with zero allocations.
+#[test]
+fn a_kept_list_answers_through_the_cached_code_check() {
+    for i in 0..2u16 {
+        let (mut w, d, codes) = three_attackers(1);
+        let list = (&mut w.x.legal[..], &mut w.x.legal_tag);
+        legal::keep(list, &*w.g, &d, &codes);
+        assert!(matches!(w.apply(&d, i), Outcome::Decision(_)), "entry {i}");
+    }
+}
+
+/// A caller that copies a sibling state into a store in place without
+/// `legal::clear_tag` leaves another state's list under a tag that matches
+/// (04 "Flow"; #6590): here the kept list has two entries swapped, both
+/// legal here. In debug builds `apply` checks a cached code it takes against
+/// a fresh listing and fails, rather than answering another option.
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "without legal::clear_tag")]
+fn a_list_of_another_state_under_a_matching_tag_fails_apply() {
+    let (mut w, d, mut codes) = three_attackers(1);
+    codes.swap(0, 1);
+    let list = (&mut w.x.legal[..], &mut w.x.legal_tag);
+    legal::keep(list, &*w.g, &d, &codes);
+    let mut src = StoreRng;
+    let mut env = Env::new(&mut src, &w.book, &mut *w.x);
+    let _ = apply::<Undo, (), St, StoreRng>(&mut w.g, &mut w.d, &mut w.log, &mut env, d.tag, 0);
+}

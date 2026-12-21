@@ -343,10 +343,13 @@ impl RealWorld {
         r
     }
 
-    /// Copies `from`'s store, `derived` and counters (a restart).
+    /// Copies `from`'s store, `derived` and counters (a restart, or a copy of
+    /// a sibling line) and forgets the posed list this world's `Scratch` holds:
+    /// a sibling can reach the same list tag with another list (04 "Flow").
     pub fn copy_from(&mut self, from: &RealWorld) {
         *self.g = *from.g;
         *self.d = *from.d;
+        legal::clear_tag(&mut self.x.legal_tag);
         self.land_turn = from.land_turn;
         self.turn = from.turn;
         self.active = from.active;

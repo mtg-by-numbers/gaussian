@@ -1,6 +1,7 @@
 //! `CoreEngine`'s `Engine` impl. Each call runs inside
 //! `gx_state::mutant::with`, so a registered engine point (`Mutation::engine_point`,
-//! docs/hld/16-scenarios.md, "Engine points") is on for that call only.
+//! docs/hld/16-scenarios.md, "Engine points") is on for that call only, and a
+//! wrong engine without one turns on `WRONG_ENGINE` (`Mutation::switch`).
 
 use super::*;
 use gx_state::event::verify::PatchRefs;
@@ -21,7 +22,7 @@ impl CoreEngine {
 
 impl Engine for CoreEngine {
     fn setup(&mut self, sc: &Scenario) -> Result<(), Lined<Refusal>> {
-        gx_state::mutant::with(self.mutation.engine_point(), || {
+        gx_state::mutant::with(self.mutation.switch(), || {
             self.game = None;
             let seed = self.rng_fallback;
             self.game = Some(if sc.seats as usize <= n2::N {
@@ -36,12 +37,12 @@ impl Engine for CoreEngine {
     }
     fn tape(&mut self, entry: &TapeEntry) -> Result<(), Refusal> {
         gx_state::mutant::with(
-            self.mutation.engine_point(),
+            self.mutation.switch(),
             || each!(self, g => g.tape(entry), Err(refused("no game"))),
         )
     }
     fn apply(&mut self, action: &Action) -> Result<u32, Refusal> {
-        gx_state::mutant::with(self.mutation.engine_point(), || {
+        gx_state::mutant::with(self.mutation.switch(), || {
             each!(self, g => g.rebind_commanders(), ());
             let r = if action.verb != Verb::Op {
                 each!(self, g => g.decide(action), Err(refused("no game")))
@@ -69,13 +70,13 @@ impl Engine for CoreEngine {
         })
     }
     fn observe(&mut self, expect: &Expect) -> Observed {
-        gx_state::mutant::with(self.mutation.engine_point(), || {
+        gx_state::mutant::with(self.mutation.switch(), || {
             each!(self, g => g.rebind_commanders(), ());
             each!(self, g => g.expect(expect), Observed::Unknown)
         })
     }
     fn open_decision(&mut self) -> Option<String> {
-        gx_state::mutant::with(self.mutation.engine_point(), || {
+        gx_state::mutant::with(self.mutation.switch(), || {
             // An optional `op` held at its choice is open (`may`).
             if let Some(m) = each!(self, g => g.may, None) {
                 return Some(format!("p{} choose", m.seat + 1));

@@ -18,6 +18,27 @@
 /// Whether engine points are compiled in (a debug build).
 pub const LIVE: bool = cfg!(debug_assertions);
 
+/// The name a harness turns on for a wrong engine that has no engine point of
+/// its own (it breaks the store from outside, between engine calls): no
+/// [`on`] site matches it, and [`any`] reads it.
+pub const WRONG_ENGINE: &str = "wrong-engine";
+
+/// Whether a wrong engine runs on this thread (any name [`with`] turned on).
+/// The real engine's debug-only checks of its callers' contracts stand down
+/// there: a wrong engine breaks the store on purpose. Always `false` in an
+/// optimised build.
+#[inline(always)]
+pub fn any() -> bool {
+    #[cfg(debug_assertions)]
+    {
+        live::ON.get().is_some()
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        false
+    }
+}
+
 #[cfg(debug_assertions)]
 mod live {
     extern crate std;

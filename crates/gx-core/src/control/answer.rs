@@ -35,11 +35,55 @@ pub(super) fn answer_decision<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
         None
     };
     let code = match code {
-        Some(c) => c,
+        Some(c) => {
+            #[cfg(debug_assertions)]
+            cached_is_listed(cx, posing, dec.kind, index, c);
+            c
+        }
         None => legal::try_nth(cx, posing, dec.kind, index as u32)?.ok_or(StepError::OutOfRange)?,
     };
     legal::clear_tag(cx.env.legal_tag);
     answer_atomic(cx, dec, posing, code)
+}
+
+/// Debug builds only (04 "Invariants and verify"): a code `apply` read from
+/// the cached list for entry `index` is not another entry of this state's
+/// list. A caller that copies a sibling state into a store in place without
+/// [`legal::clear_tag`] (04 "Flow") leaves another state's list under a tag
+/// that matches, and its entry `index` can be another option this state
+/// offers: answering it would take an option the seat did not pick. A code
+/// this state does not list at all is left to the answer's own checks (tests
+/// poison the cache that way to reach those refusals); a listing that stalls
+/// on capacity checks nothing, nor does a wrong engine (`mutant::any`), which
+/// writes behind posed lists on purpose. One listing up to `index` per cached answer;
+/// the whole list only when that entry differs.
+#[cfg(debug_assertions)]
+fn cached_is_listed<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    posing: FrameRef,
+    kind: super::DecisionKind,
+    index: u16,
+    c: u32,
+) {
+    if gx_state::mutant::any() {
+        return;
+    }
+    let Ok(listed) = legal::try_nth(cx, posing, kind, u32::from(index)) else {
+        return;
+    };
+    if listed == Some(c) {
+        return;
+    }
+    let mut k = 0u32;
+    while let Ok(Some(other)) = legal::try_nth(cx, posing, kind, k) {
+        assert!(
+            other != c,
+            "apply read a cached code {c:#x} for entry {index} that this state lists at entry {k} \
+             (entry {index} is {listed:x?}): a caller copied a state into the store in place \
+             without legal::clear_tag (04 \"Flow\")"
+        );
+        k += 1;
+    }
 }
 
 /// Mark-buffer headroom for an unguarded priority cast or activation under an

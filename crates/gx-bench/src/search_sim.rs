@@ -242,6 +242,9 @@ fn trace_on() -> bool {
 #[inline(never)]
 fn sim_child_fork(w: &mut RealWorld, r: &SimRoot) {
     fk::fork(&r.g, &r.d, &mut w.g, &mut w.d);
+    // The last rollout, from this root or another, may have left a list
+    // under the tag of a decision this fork reaches (04 "Flow").
+    legal::clear_tag(&mut w.x.legal_tag);
     w.set_pol(&r.pol);
 }
 
