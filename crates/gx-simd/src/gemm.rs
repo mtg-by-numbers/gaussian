@@ -137,7 +137,7 @@ fn biases(k: usize, bias: &[i32]) -> Result<(), ShapeError> {
 
 /// Every activation at most [`MAX_ACT`]: one pass of `or`, then the first
 /// offender only when there is one.
-fn acts(level: Level, x: &[u8]) -> Result<(), ShapeError> {
+pub(crate) fn acts(level: Level, x: &[u8]) -> Result<(), ShapeError> {
     if arch::or_bytes(level, x) <= MAX_ACT {
         return Ok(());
     }

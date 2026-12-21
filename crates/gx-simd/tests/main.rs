@@ -17,6 +17,7 @@ macro_rules! files {
 }
 
 files! {
+    attn_kernels = "attn_kernels.rs",
     elem = "elem.rs",
     f32 = "f32.rs",
     f32_golden = "f32_golden.rs",
