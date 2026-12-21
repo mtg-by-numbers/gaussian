@@ -176,6 +176,74 @@ class OriginTest(unittest.TestCase):
         self.assertEqual(r["diff"]["counts"]["gone"], 1)
         self.assertEqual(self.report("--set", "aaa")["diff"]["counts"]["gone"], 0)
 
+    def test_set_takes_several_codes(self):
+        r = self.report("--set", "aaa, BBB")
+        self.assertEqual(r["funnel"]["counts"][0], ["cards", 11])
+        self.assertEqual(r["diff"]["counts"]["gone"], 1)
+
+    def test_a_schema_move_alone_changes_no_reading(self):
+        # Every face carries the release's schema version; a move restamps them all.
+        src = {o: ("normal", "core", "aaa", "legal") for o in ("p-keep", "p-kind")}
+        write_release(self.tmp / "s1", "rel-s1", {"p-keep": {"t": 1, "schema_version": 1}, "p-kind": {"t": 2, "schema_version": 1}}, src)
+        write_release(self.tmp / "s2", "rel-s2", {"p-keep": {"t": 1, "schema_version": 2}, "p-kind": {"t": 3, "schema_version": 2}}, src)
+        d = json.loads(run("--release", str(self.tmp / "s2"), "--verdicts", self.nv, "--prev-release", str(self.tmp / "s1"),
+                           "--prev-verdicts", self.ov, "--json"))["diff"]
+        self.assertEqual(d["counts"]["changed"], 1)  # p-kind's tree; p-keep only has a new stamp
+        self.assertEqual(d["counts"]["changed_meaning"], 0)
+
+    def test_set_ids_out_lists_the_sets_cards_that_have_a_face(self):
+        out = self.tmp / "set.ids"
+        txt = run("--release", self.new, "--set", "bbb,aaa", "--set-ids-out", str(out))
+        ids = out.read_text().split()
+        self.assertEqual(ids, sorted(list(NEW_VERDICTS) + ["o-pool"]))  # x-pop and x-ban have no face
+        self.assertEqual(txt, "set bbb,aaa: 14 records, 12 with a face, 2 without\n")
+        run("--release", self.new, "--set", "bbb", "--set-ids-out", str(out))
+        self.assertEqual(out.read_text(), "p-new\n")
+
+    def queue(self, stages, *extra):
+        """The queue of sets aaa and bbb with every card supported but `stages`."""
+        ids = list(NEW_VERDICTS) + ["o-pool"]
+        lines = [o + "\t" + "\t".join(stages.get(o, ["supported"])) + "\n" for o in ids]
+        (self.tmp / "cards.tsv").write_text("".join(lines))
+        return run("--release", self.new, "--set", "aaa,bbb", "--queue", str(self.tmp / "cards.tsv"), *extra)
+
+    def test_queue_lists_what_stops_each_card_in_the_pool_or_not(self):
+        stages = {
+            "o-pool": ["lower", "Thing::Variant", "shape:z"],  # outside the pool: no census counts it
+            "p-kind": ["lower", "Thing::Variant"],
+            "p-mix": ["compile", "engine:q r"],
+        }
+        r = json.loads(self.queue(stages, "--verdicts", self.nv, "--prev-release", self.old, "--json"))
+        self.assertEqual((r["records"], r["with_a_face"], r["supported"]), (14, 12, 9))
+        self.assertEqual(r["todo"], [
+            {"id": "o-pool", "stage": "lower", "reasons": ["Thing::Variant", "shape:z"]},
+            {"id": "p-kind", "stage": "lower", "reasons": ["Thing::Variant"]},
+            {"id": "p-mix", "stage": "compile", "reasons": ["engine:q r"]},
+        ])
+        by = {x["reason"]: (x["set_cards"], x["pool_cards"]) for x in r["reasons"]}
+        # pool cards: the census's count of cards with the word (p-kind, r-d, r-e), not this set's
+        self.assertEqual(by, {"Thing::Variant": (2, 3), "shape:z": (1, 0), "compile: engine:q r": (1, 0)})
+        self.assertEqual([x["id"] for x in r["without_a_face"]], ["x-ban", "x-pop"])
+        self.assertEqual(r["new_since"], {"against": "rel-old", "ids": ["p-new"]})
+
+    def test_queue_text_says_x_of_y_supported(self):
+        txt = self.queue({"p-kind": ["lower", "Thing::Variant"]})
+        self.assertIn("14 records, 12 with a face: 11 of 12 supported, 1 not\n", txt)
+        self.assertIn("  p-kind  lower    Thing::Variant\n", txt)
+        self.assertIn("      1        -  Thing::Variant\n", txt)  # no pool census given
+        self.assertIn("no face published: x-ban (normal/core)\n", txt)
+
+    def test_queue_refuses_a_list_that_misses_a_card(self):
+        (self.tmp / "short.tsv").write_text("p-new\tsupported\n")
+        with self.assertRaises(SystemExit) as e:
+            run("--release", self.new, "--set", "aaa,bbb", "--queue", str(self.tmp / "short.tsv"))
+        self.assertIn("no line for 11 of the sets' cards", str(e.exception))
+
+    def test_set_modes_need_a_set_and_the_report_needs_verdicts(self):
+        for args in (["--queue", "x"], ["--set-ids-out", "x"], []):
+            with self.assertRaises(SystemExit):
+                run("--release", self.new, *args)
+
     def test_text_ends_funnel_in_census_counts_form(self):
         txt = run("--release", self.new, "--verdicts", self.nv, "--compiled", self.compiled)
         self.assertIn("cards\t11\nlowered\t2\ncompiled\t1\n", txt)

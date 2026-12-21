@@ -21,6 +21,7 @@ files! {
     audit_controls = "audit_controls.rs",
     autopay_real_game = "autopay_real_game.rs",
     backup = "backup.rs",
+    cards_stage = "cards_stage.rs",
     cda_statics = "cda_statics.rs",
     cmdr_set = "cmdr_set.rs",
     emblem_link = "emblem_link.rs",
