@@ -25,12 +25,15 @@ fn me(f: &Filter) -> bool {
 }
 
 /// The program event, the player relation (`gx_prog::spell::seat`) and the
-/// filter on the event's object of a discard event of `players` and `cards`.
-pub fn row<'a>(
-    players: &PlayerSet,
-    cards: &'a Filter,
+/// filter on the event's object of the discard event `ev`. The seam's first
+/// variant, `Discards`, holds a discard instruction, which is no event.
+pub fn row(
+    ev: &TriggerEvent,
     seat_of: fn(&PlayerSet) -> Result<u8, Refusal>,
-) -> Result<(On, u8, &'a Filter), Refusal> {
+) -> Result<(On, u8, &Filter), Refusal> {
+    let TriggerEvent::Discarded { players, cards, .. } = ev else {
+        return Err("engine:discard event".into());
+    };
     let plain = *cards == Filter::Any || me(cards) || matches!(cards, Filter::Not(b) if me(b));
     if !plain {
         return Err("engine:discard card filter".into());

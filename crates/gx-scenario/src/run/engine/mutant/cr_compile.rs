@@ -187,7 +187,6 @@ impl super::Mutation {
             Self::CrCompileAfterRead(m) => Some(super::cr_compile_after_read::toggle(m)),
             Self::CrCompileFirstAttack(m) => Some(super::cr_compile_first_attack::toggle(m)),
             Self::CrCompileIncubate(m) => Some(super::cr_compile_incubate::toggle(m)),
-            Self::CrCompileDiscard(m) => Some(super::cr_compile_discard::toggle(m)),
             Self::GoadReal(m) => super::goad_real::toggle(m),
             Self::GoadSets(m) => super::goad_sets::toggle(m),
             Self::Mobilize(m) => super::mobilize::toggle(m),
@@ -249,6 +248,7 @@ impl super::Mutation {
             Self::WhileSource(m) => super::while_source::toggle(m),
             Self::CrCompileCountersWhole(m) => Some(super::cr_compile_counters_whole::toggle(m)),
             Self::CrCompilePersist(m) => Some(super::cr_compile_persist::toggle(m)),
+            Self::CrCompileDiscard(m) => Some(super::cr_compile_discard::toggle(m)),
             // The rule-wide "durations never end" (CR 611.2b) breaks a real
             // effect that lasts while its source stays the same way.
             Self::Cr2Delayed(super::cr2_delayed::M::DurationsNeverEnd) => {

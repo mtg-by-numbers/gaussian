@@ -177,60 +177,73 @@ pub fn out(body: &Value, damage: bool) -> Option<(Out, bool)> {
     let op = at(op, &["args", "operation"])?;
     let a = op.get("args")?;
     let o = match str_at(op, &["kind"])? {
-        "DealDamage" if damage => {
-            let r = a.get("recipients")?;
-            let each = str_at(r, &["kind"]) == Some("Players")
-                && str_at(r, &["args", "kind"]) == Some("OpponentsOf")
-                && str_at(r, &["args", "args", "kind"]) == Some("AbilityController")
-                && arr_at(a, &["additional"]).is_some_and(<[_]>::is_empty)
-                && a.get("rider").is_some_and(Value::is_null);
-            let n = each.then(|| constant(a.get("amount")))??;
-            (n > 0).then_some(Out::Each(n))?
-        }
-        "CreateContinuousEffect" => {
-            let [ch] = arr_at(a, &["changes"])? else {
-                return None;
-            };
-            let me = source(at(a, &["affected", "Objects"]))
-                && str_at(a, &["duration"]) == Some("EndOfTurn")
-                && str_at(ch, &["kind"]) == Some("Pump");
-            let p = me.then(|| constant(at(ch, &["args", "power"])))??;
-            let t = constant(at(ch, &["args", "toughness"]))?;
-            (p > 0 && t >= 0).then_some(Out::Power(p))?
-        }
-        "PutCounters" => {
-            let [pl] = arr_at(a, &["placements"])? else {
-                return None;
-            };
-            let plus = arr_at(pl, &["kind", "PowerToughness"])
-                .is_some_and(|x| x.iter().map(Value::int).eq([Some(1), Some(1)]));
-            let me = plus
-                && str_at(pl, &["recipients", "kind"]) == Some("Objects")
-                && source(at(pl, &["recipients", "args"]))
-                && pl.get("selection").is_some_and(Value::is_null);
-            let n = me.then(|| constant(pl.get("amount")))??;
-            (n > 0).then_some(Out::Power(n))?
-        }
-        "CreateTokens" => {
-            let [tok] = arr_at(a, &["tokens"])? else {
-                return None;
-            };
-            let d = at(tok, &["recipe", "Defined"])?;
-            let creature = arr_at(d, &["card_types"])
-                .is_some_and(|t| t.iter().map(Value::str).eq([Some("Creature")]));
-            let lives = arr_at(d, &["power_toughness"])
-                .and_then(|pt| constant(pt.get(1)))
-                .is_some_and(|t| t > 0);
-            let plain = you(a.get("players"))
-                && at(a, &["entry", "controller"]).is_some_and(Value::is_null)
-                && arr_at(d, &["abilities"]).is_some_and(<[_]>::is_empty)
-                && d.get("abilities_of").is_some_and(Value::is_null);
-            let n = (creature && lives && plain).then(|| constant(tok.get("amount")))??;
-            (n > 0).then_some(Out::Tokens(n))?
-        }
+        "DealDamage" if damage => each_damage(a)?,
+        "CreateContinuousEffect" => pump(a)?,
+        "PutCounters" => plus_counters(a)?,
+        "CreateTokens" => plain_tokens(a)?,
         _ => return None,
     };
     Some((o, may))
+}
+
+/// Damage to each opponent of the ability's controller, a fixed amount and nothing else.
+fn each_damage(a: &Value) -> Option<Out> {
+    let r = a.get("recipients")?;
+    let each = str_at(r, &["kind"]) == Some("Players")
+        && str_at(r, &["args", "kind"]) == Some("OpponentsOf")
+        && str_at(r, &["args", "args", "kind"]) == Some("AbilityController")
+        && arr_at(a, &["additional"]).is_some_and(<[_]>::is_empty)
+        && a.get("rider").is_some_and(Value::is_null);
+    let n = each.then(|| constant(a.get("amount")))??;
+    (n > 0).then_some(Out::Each(n))
+}
+
+/// A fixed pump of the source until end of turn.
+fn pump(a: &Value) -> Option<Out> {
+    let [ch] = arr_at(a, &["changes"])? else {
+        return None;
+    };
+    let me = source(at(a, &["affected", "Objects"]))
+        && str_at(a, &["duration"]) == Some("EndOfTurn")
+        && str_at(ch, &["kind"]) == Some("Pump");
+    let p = me.then(|| constant(at(ch, &["args", "power"])))??;
+    let t = constant(at(ch, &["args", "toughness"]))?;
+    (p > 0 && t >= 0).then_some(Out::Power(p))
+}
+
+/// A fixed number of +1/+1 counters on the source.
+fn plus_counters(a: &Value) -> Option<Out> {
+    let [pl] = arr_at(a, &["placements"])? else {
+        return None;
+    };
+    let plus = arr_at(pl, &["kind", "PowerToughness"])
+        .is_some_and(|x| x.iter().map(Value::int).eq([Some(1), Some(1)]));
+    let me = plus
+        && str_at(pl, &["recipients", "kind"]) == Some("Objects")
+        && source(at(pl, &["recipients", "args"]))
+        && pl.get("selection").is_some_and(Value::is_null);
+    let n = me.then(|| constant(pl.get("amount")))??;
+    (n > 0).then_some(Out::Power(n))
+}
+
+/// A fixed number of creature tokens with no abilities and toughness over 0, for the
+/// ability's controller.
+fn plain_tokens(a: &Value) -> Option<Out> {
+    let [tok] = arr_at(a, &["tokens"])? else {
+        return None;
+    };
+    let d = at(tok, &["recipe", "Defined"])?;
+    let creature =
+        arr_at(d, &["card_types"]).is_some_and(|t| t.iter().map(Value::str).eq([Some("Creature")]));
+    let lives = arr_at(d, &["power_toughness"])
+        .and_then(|pt| constant(pt.get(1)))
+        .is_some_and(|t| t > 0);
+    let plain = you(a.get("players"))
+        && at(a, &["entry", "controller"]).is_some_and(Value::is_null)
+        && arr_at(d, &["abilities"]).is_some_and(<[_]>::is_empty)
+        && d.get("abilities_of").is_some_and(Value::is_null);
+    let n = (creature && lives && plain).then(|| constant(tok.get("amount")))??;
+    (n > 0).then_some(Out::Tokens(n))
 }
 
 /// The discard event of a triggered ability `t`: who, whether only a cycled card, and
@@ -373,6 +386,7 @@ fn pass_until(from: usize, to: usize) -> String {
 
 /// One case: the subject's controller or owner at seat `c`, the card lost by seat `d` (the
 /// owner, for a card that hears itself) in seat `t`'s main phase, `way`, in slot order `flip`.
+#[derive(Clone, Copy)]
 pub struct Play {
     pub c: usize,
     pub d: usize,
@@ -381,14 +395,10 @@ pub struct Play {
     pub flip: bool,
 }
 
-/// The holes of one case, or `None` when the subject cannot be played that way.
-pub fn play(s: &Subject, base: i64, p: &Play, spell_mana: &str) -> Option<Bindings> {
-    let (h, Play { c, d, t, way, flip }) = (&s.heard, p);
-    let (c, d, t, way, flip) = (*c, *d, *t, *way, *flip);
-    if h.own && (c != d || (way == Way::Cycled && s.cycling.is_none())) {
-        return None;
-    }
-    let fires = h.fires(c, d, way);
+/// The setup lines and the libraries of a case, or `None` when the cycling cost is one
+/// no pool pays.
+fn setup_of(s: &Subject, p: &Play, spell_mana: &str) -> Option<(Vec<String>, String)> {
+    let (h, Play { c, d, t, way, flip }) = (&s.heard, *p);
     // The battlefield of each seat, in slot order.
     let mut field: Vec<String> = Vec::new();
     if !h.own {
@@ -396,9 +406,6 @@ pub fn play(s: &Subject, base: i64, p: &Play, spell_mana: &str) -> Option<Bindin
     }
     if way == Way::Cost {
         field.push(format!("card p{d} battlefield \"Outlet\" as @outlet"));
-    }
-    if flip {
-        field.reverse();
     }
     // The hand of the seat that loses the card: the card and one other, in slot order.
     let gone = if h.own {
@@ -408,7 +415,6 @@ pub fn play(s: &Subject, base: i64, p: &Play, spell_mana: &str) -> Option<Bindin
     } else {
         "\"Filler Card\" as @gone"
     };
-    let lost = if h.own { "@sub" } else { "@gone" };
     let mut hand: Vec<String> = Vec::new();
     let mut libs = expand::LIBS.to_string();
     match way {
@@ -426,6 +432,7 @@ pub fn play(s: &Subject, base: i64, p: &Play, spell_mana: &str) -> Option<Bindin
         }
     }
     if flip {
+        field.reverse();
         hand.reverse();
     }
     let mut setup = field;
@@ -444,49 +451,39 @@ pub fn play(s: &Subject, base: i64, p: &Play, spell_mana: &str) -> Option<Bindin
         }
         Way::Cost | Way::Milled => {}
     }
-    // The event, then what is on the stack of the trigger's controller before anything resolves.
-    let (act, own_stack) = match way {
+    Some((setup, libs))
+}
+
+/// The actions that make the card go, how many objects of the seat that loses it they put
+/// on the stack, and the seat with priority once the trigger, if any, is on the stack.
+fn event_of(p: &Play, lost: &str) -> (String, usize, usize) {
+    let Play { d, t, way, .. } = *p;
+    match way {
         Way::Cycled => (
             format!("{}p{d} activate {lost} discard {lost}", pass_until(t, d)),
             1,
+            d,
         ),
         Way::Cost => (
             format!("{}p{d} activate @outlet discard {lost}", pass_until(t, d)),
             1,
+            d,
         ),
         Way::Spell => (
             format!("p{t} cast @spell target p{d}\n{}", pass_round(t)),
             0,
+            t,
         ),
-        Way::Milled => (format!("p{t} op MILL p{d} 1\np{t} pass"), 0),
-    };
-    let stack = usize::from(fires) + if c == d { own_stack } else { 0 };
-    let mut body = format!("[actions]\n{act}\n\n[expect]\ncount p{c} stack {stack}\n");
-    if way != Way::Milled || h.own {
-        body.push_str(&format!("zone {lost} graveyard\n"));
-    } else {
-        body.push_str(&format!("count p{d} graveyard 1\n"));
+        Way::Milled => (format!("p{t} op MILL p{d} 1\np{t} pass"), 0, t % 4 + 1),
     }
-    // The trigger resolves first: it is the last object put on the stack.
-    let holder = match way {
-        Way::Cycled | Way::Cost => d,
-        Way::Spell => t,
-        Way::Milled => t % 4 + 1,
-    };
-    let mut rest = String::new();
-    if fires {
-        rest.push_str(&pass_round(holder));
-        rest.push('\n');
-        if h.may {
-            rest.push_str(&format!("p{c} choose yes\n"));
-        }
-        rest.push_str(&format!("p{t} pass-to p{t} empty"));
-    } else {
-        rest.push_str(&format!("p{holder} pass-to p{t} empty"));
-    }
+}
+
+/// The facts once the stack is empty: each life total, the controller's permanents, the
+/// subject's power when the trigger changes it.
+fn facts_of(h: &Heard, p: &Play, base: i64, fires: bool) -> Vec<String> {
+    let Play { c, d, way, .. } = *p;
     let mut life = [20i64; 4];
-    let mut tokens = 0;
-    let mut power = base;
+    let (mut tokens, mut power) = (0, base);
     if fires {
         match h.out {
             Out::Life(n) => life[c - 1] += n,
@@ -505,6 +502,39 @@ pub fn play(s: &Subject, base: i64, p: &Play, spell_mana: &str) -> Option<Bindin
         facts.push(format!("power @sub {power}"));
     }
     facts.push(format!("count p{c} stack 0"));
+    facts
+}
+
+/// The holes of one case, or `None` when the subject cannot be played that way.
+pub fn play(s: &Subject, base: i64, p: &Play, spell_mana: &str) -> Option<Bindings> {
+    let (h, Play { c, d, t, way, .. }) = (&s.heard, *p);
+    if h.own && (c != d || (way == Way::Cycled && s.cycling.is_none())) {
+        return None;
+    }
+    let fires = h.fires(c, d, way);
+    let (setup, libs) = setup_of(s, p, spell_mana)?;
+    let lost = if h.own { "@sub" } else { "@gone" };
+    // The event, then what is on the stack of the trigger's controller before anything resolves.
+    let (act, own_stack, holder) = event_of(p, lost);
+    let stack = usize::from(fires) + if c == d { own_stack } else { 0 };
+    let mut body = format!("[actions]\n{act}\n\n[expect]\ncount p{c} stack {stack}\n");
+    if way != Way::Milled || h.own {
+        body.push_str(&format!("zone {lost} graveyard\n"));
+    } else {
+        body.push_str(&format!("count p{d} graveyard 1\n"));
+    }
+    // The trigger resolves first: it is the last object put on the stack.
+    let rest = if fires {
+        let yes = if h.may {
+            format!("p{c} choose yes\n")
+        } else {
+            String::new()
+        };
+        format!("{}\n{yes}p{t} pass-to p{t} empty", pass_round(holder))
+    } else {
+        format!("p{holder} pass-to p{t} empty")
+    };
+    let facts = facts_of(h, p, base, fires);
     body.push_str(&format!(
         "\n[actions]\n{rest}\n\n[expect]\n{}",
         facts.join("\n")

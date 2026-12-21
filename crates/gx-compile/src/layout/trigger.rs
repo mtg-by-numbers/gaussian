@@ -431,10 +431,8 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // CR 309.4: an inert row; the engine pends a room's ability itself.
         T::Room { .. } => (On::Room, seat::ANY, &ANY),
         T::Damage(x) => crate::dmgtrig::row(x)?,
-        // The seam's first variant holds a discard instruction, which is no event.
-        T::Discards(_) => return Err("engine:discard event".into()),
         // CR 701.9a, 702.29c: the discarder is the row's seat relation.
-        T::Discarded { players, cards, .. } => crate::discard::row(players, cards, seat_of)?,
+        T::Discards(_) | T::Discarded { .. } => crate::discard::row(ev, seat_of)?,
         // CR 603.2, 122.1a: an inert `On::Enter` row carried by the
         // `counters` marker bits; `gx-view::trig_index` reads them as the
         // `K::AddCounters` event and the counter id.
