@@ -101,7 +101,8 @@ pub(super) fn counted_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
         return None;
     };
     // As in `taken_arm`: the amount may count any zone or characteristic.
-    cx.env.cond_always = true;
+    // Engine point: the amount's read is not noted.
+    cx.env.cond_always |= !gx_state::mutant::on("mana-count-unnoted");
     reg_value(cx, ops, consts, (seat, me), r, at, DEPTH)
 }
 

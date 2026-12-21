@@ -1,0 +1,54 @@
+# Two seats. A card on an adventure is cast from exile (CR 716.3d), and a
+# cast puts its card on the stack before any mana ability is activated for
+# it (CR 601.2a, 601.2g): an activation condition that counts the cards in
+# exile its activator owns is read without it (CR 602.5b, 406.1). p1's
+# artifact taps for red only while p1 owns a card in exile. p1 casts the
+# Adventure of a creature card costing {R}; it resolves and the card waits
+# in exile on an adventure, the one card p1 owns there. With the card in
+# exile the artifact makes {R}; with it on the stack it makes none, so the
+# creature is not offered. The count of exile is the only thing the move
+# changes (no part of the board reads a hand or the stack), so it must not
+# let the listing skip the moved test (#6575). Made first, while the card is
+# still in exile, the {R} pays for the cast, which is then offered and made.
+scenario a-cast-from-an-adventure-is-listed-for-the-mana-it-has-with-the-card-on-the-stack
+cites 601.2g 716.3d
+source cr-rule 601.2g
+seats 2
+format duel
+tag cast mana faces
+def "Exile Lamp" artifact activated {T} "ADD_MANA ctx.controller, k0; RET" adds {R} activate-only-if-exiled 1
+def "Roving Squire" creature 2/2 cost {R} back "Squire Errand" layout adventure
+def "Squire Errand" sorcery cost {0} target player does "LOSE_LIFE r0, #1; RET"
+
+[setup]
+card p1 battlefield "Exile Lamp" as @lamp
+card p1 hand "Roving Squire" as @sq
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @sq face 1 as inset target p2
+p1 pass
+p2 pass
+
+[expect]
+life p2 19
+zone @sq exile
+not-castable-face @sq 0
+
+[actions]
+p1 activate @lamp ability 0
+
+[expect]
+tapped @lamp
+pool p1 1
+castable-face @sq 0
+
+[actions]
+p1 cast @sq
+
+[expect]
+zone @sq stack
+pool p1 0

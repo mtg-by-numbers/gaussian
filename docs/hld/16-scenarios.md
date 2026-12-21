@@ -127,6 +127,7 @@ AWORD     := "cost" ("sacrifice" ("this" | N STR) | "discard" N [STR]
            | "pay" "life" N) | "as-sorcery"
            | "activate-only-if-controls" N STR
            | "activate-only-if-controls-either" N STR STR
+           | "activate-only-if-exiled" N
 TKIND     := player | creature | permanent | spell | any
            | player-or-planeswalker | graveyard-card
 WHERE     := you-control | opponent-controls | you-own | another

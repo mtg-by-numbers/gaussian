@@ -268,7 +268,8 @@ fn cards_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     use gx_state::zone;
     if n & spell_legs::IN_EXILE != 0 {
         // A card cast from exile (an adventure) leaves it (`Env::cond_always`).
-        cx.env.cond_always = true;
+        // Engine point: the exile count's read is not noted.
+        cx.env.cond_always |= !gx_state::mutant::on("exile-count-unnoted");
         return exiled(cx, seat) >= usize::from(n & 0xFF);
     }
     let r = cx.g.regions();

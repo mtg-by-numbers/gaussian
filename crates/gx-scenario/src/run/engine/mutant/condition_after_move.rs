@@ -4,7 +4,7 @@
 //! that the card's move to the stack changes (CR 601.2a, 601.2g, 602.5b): from
 //! the graveyard and from a hand (`gx_core::control::cast::list_help::hold`,
 //! #6479, #6492), and only when the move can change what the condition reads
-//! (#6575).
+//! (#6575), an adventure cast from exile among them.
 
 group! {
     ConditionAfterMove;
@@ -30,6 +30,19 @@ group! {
     /// card on the stack once another ability's condition was read, and is
     /// listed (wrong, CR 601.2a, 601.2g).
     ManaBranchUnnoted,
+    /// The listing takes a mana amount counted from the board (one green for
+    /// each creature with power 4 or more) to read nothing the move of a card
+    /// being cast changes, so a hand cast whose payment needs the count a
+    /// power the hand sets raises is not tested with its card on the stack
+    /// once another ability's condition was read, and is listed (wrong, CR
+    /// 601.2a, 601.2g).
+    ManaCountUnnoted,
+    /// The listing takes a count of the cards in exile its activator owns to
+    /// read nothing the move of a card being cast changes, so a cast from an
+    /// adventure whose payment needs the mana ability that count turns on is
+    /// not tested with its card on the stack, and is listed (wrong, CR 601.2a,
+    /// 601.2g, 716.3d).
+    ExileCountUnnoted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -44,6 +57,8 @@ pub const POINTS: &[(M, &str)] = &[
     ),
     (M::ConditionFieldsUnread, "condition-fields-unread"),
     (M::ManaBranchUnnoted, "mana-branch-unnoted"),
+    (M::ManaCountUnnoted, "mana-count-unnoted"),
+    (M::ExileCountUnnoted, "exile-count-unnoted"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -62,6 +77,8 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-hand-cast-is-listed-for-the-mana-it-has-with-the-card-on-the-stack",
             "a-real-hand-cast-is-listed-for-a-power-condition-with-the-card-on-the-stack",
             "a-real-hand-cast-is-listed-for-a-mana-branch-with-the-card-on-the-stack",
+            "a-real-hand-cast-is-listed-for-a-counted-mana-amount-with-the-card-on-the-stack",
+            "a-cast-from-an-adventure-is-listed-for-the-mana-it-has-with-the-card-on-the-stack",
         ],
     ),
     (
@@ -73,6 +90,16 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ManaBranchUnnoted,
         &["601.2g"],
         &["a-real-hand-cast-is-listed-for-a-mana-branch-with-the-card-on-the-stack"],
+    ),
+    (
+        M::ManaCountUnnoted,
+        &["601.2g"],
+        &["a-real-hand-cast-is-listed-for-a-counted-mana-amount-with-the-card-on-the-stack"],
+    ),
+    (
+        M::ExileCountUnnoted,
+        &["601.2g"],
+        &["a-cast-from-an-adventure-is-listed-for-the-mana-it-has-with-the-card-on-the-stack"],
     ),
 ];
 
@@ -93,5 +120,13 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::ManaBranchUnnoted,
         "gx-core::control::activate::potential::branch::cond",
+    ),
+    (
+        M::ManaCountUnnoted,
+        "gx-core::control::activate::potential::branch::cond",
+    ),
+    (
+        M::ExileCountUnnoted,
+        "gx-core::control::activate::costs::requires",
     ),
 ];
