@@ -395,6 +395,17 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   pairing and keeps only those free helpers as taken, so they are no convoke
   or improvise candidates; a paired source stays as before, its tap-pay unit
   merging with the mana the pairing already traded (CR 605.3a, 702.51a, #6529).
+  The walk picks for every payment at once, by slot order and unit shape, so
+  a total its supply does not pay is asked again when some leg looked at a
+  permanent and a source of the seat has a tap leg (`Met::taps_again`,
+  `potential::one_pay::pays_for_taps`): for each permanent a leg looked at, a
+  walk where its own mana is left out and any tap leg may take it (only for a
+  mana shape the pairing does not trade, `legs::convert::reads`), then one
+  where no other source's tap leg takes it. Each is a payment the rules allow,
+  so the cast or activation is listed when one pays (two sources that tap each
+  other, or a helper whose mana shape the pairing does not trade; CR 605.3a,
+  118.3, #6405). The exact-potential prefilters of the cast and activation
+  listings leave such a total to that test.
   A forage leg (`spell_legs::FORAGE`, CR 701.61a) counts
   as the legs it stands for: three graveyard cards, claimed beside every other
   graveyard exile, else one Food sacrificed (`potential::legs::yard`, #6529).

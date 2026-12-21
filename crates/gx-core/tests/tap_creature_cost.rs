@@ -46,6 +46,18 @@ const CONV3: u16 = 12;
 const SERVANT: u16 = 13;
 /// A green creature: "{T}, tap an untapped creature you control: add {B}".
 const POLLEN: u16 = 14;
+/// A green creature: "tap an untapped artifact you control: add {G}" (no `{T}`).
+const LOOM: u16 = 15;
+/// An artifact: "{T}: add {R}" and "{T}: add {C}{C}".
+const SIGIL: u16 = 16;
+/// A sorcery costing `{G}`.
+const GREEN: u16 = 17;
+/// A sorcery costing `{1}{G}`.
+const DUO: u16 = 18;
+/// A sorcery costing `{B}{G}`.
+const PAIR: u16 = 19;
+/// A sorcery costing `{1}{B}{G}`.
+const PAIR3: u16 = 20;
 
 const fn leg_of(kind: u8, n: u16, bits: u16) -> Leg {
     let mut f = Filter::ANY;
@@ -58,6 +70,7 @@ const fn leg_of(kind: u8, n: u16, bits: u16) -> Leg {
 const ANY_CARD: [Leg; 1] = [leg_of(spell_legs::EXILE_FROM_GRAVEYARD, 1, 0)];
 const A_CREATURE: [Leg; 1] = [leg_of(leg::TAP_UNTAPPED, 1, ty::CREATURE)];
 const TWO_CREATURES: [Leg; 1] = [leg_of(leg::TAP_UNTAPPED, 2, ty::CREATURE)];
+const AN_ARTIFACT: [Leg; 1] = [leg_of(leg::TAP_UNTAPPED, 1, ty::ARTIFACT)];
 const CONVOKE: [Casting; 1] = [Casting {
     flags: flag::TAP_PAY,
     pips: [1, 1, 1, 1, 1, 0, 0, 1],
@@ -78,11 +91,11 @@ impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let mut f = Face::default();
         (f.types, f.colours) = match c {
-            RELIC => (ty::ARTIFACT, 0),
+            RELIC | SIGIL => (ty::ARTIFACT, 0),
             CINDER | EMBER | SERVANT => (ty::CREATURE, 1 << 3),
-            VOLE | BIRCH | DRYAD | POLLEN => (ty::CREATURE, 1 << 4),
+            VOLE | BIRCH | DRYAD | POLLEN | LOOM => (ty::CREATURE, 1 << 4),
             BODY => (ty::CREATURE, 0),
-            CONV | CONV3 | BLACK | TWO => (ty::SORCERY, 0),
+            CONV | CONV3 | BLACK | TWO | GREEN | DUO | PAIR | PAIR3 => (ty::SORCERY, 0),
             _ => return f,
         };
         (f.power, f.toughness, f.name) = (1, 1, u32::from(c));
@@ -92,7 +105,11 @@ impl Program for Book {
         true
     }
     fn casting(&self, card: u16, _: u8) -> &[Casting] {
-        if matches!(card, CONV | CONV3) { &CONVOKE } else { &[] }
+        if matches!(card, CONV | CONV3) {
+            &CONVOKE
+        } else {
+            &[]
+        }
     }
     fn spell(&self, c: u16, _: u8) -> Option<Spell<'_>> {
         let cost = match c {
@@ -100,6 +117,10 @@ impl Program for Book {
             CONV3 => [0, 0, 1, 0, 1, 0, 0, 1],
             BLACK => [0, 0, 1, 0, 0, 0, 0, 0],
             TWO => [0, 0, 1, 0, 0, 0, 0, 1],
+            GREEN => [0, 0, 0, 0, 1, 0, 0, 0],
+            DUO => [0, 0, 0, 0, 1, 0, 0, 1],
+            PAIR => [0, 0, 1, 0, 1, 0, 0, 0],
+            PAIR3 => [0, 0, 1, 0, 1, 0, 0, 1],
             _ => return None,
         };
         let mut s = Spell::EMPTY;
@@ -116,6 +137,9 @@ impl Program for Book {
             (DRYAD, 0) => (true, &[], &G),
             (SERVANT, 0) => (true, &ITSELF, &CC),
             (POLLEN, 0) => (true, &A_CREATURE, &B),
+            (LOOM, 0) => (false, &AN_ARTIFACT, &G),
+            (SIGIL, 0) => (true, &[], &R),
+            (SIGIL, 1) => (true, &[], &CC),
             _ => return None,
         };
         let mut a = Ability::default();
@@ -139,12 +163,18 @@ fn listed(bf: &[u16], hand: &[u16], gy: &[u16]) -> bool {
     let mut env = Env::new(&mut src, &book, &mut *x);
     {
         let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
-        let setup = game::Setup { decks: &decks, life: 20, format: 0 };
+        let setup = game::Setup {
+            decks: &decks,
+            life: 20,
+            format: 0,
+        };
         game::start(&mut cx, &setup).unwrap();
     }
     let mut o = step::<Undo, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env).unwrap();
     let dec = loop {
-        let Outcome::Decision(dec) = o else { panic!("{o:?}") };
+        let Outcome::Decision(dec) = o else {
+            panic!("{o:?}")
+        };
         if dec.kind == DecisionKind::Priority {
             break dec;
         }
@@ -158,7 +188,8 @@ fn listed(bf: &[u16], hand: &[u16], gy: &[u16]) -> bool {
         let zones = [(zone::hand(s), hand), (zone::graveyard(s), gy)];
         for (k, &card) in bf.iter().enumerate() {
             let b = cx.batch().unwrap();
-            let ev = Event::zone_move(b, 300 + k as u32, bf_z, Cause::Create).with_b(u32::from(card));
+            let ev =
+                Event::zone_move(b, 300 + k as u32, bf_z, Cause::Create).with_b(u32::from(card));
             let sl = &mut cx.g.slots[cx.emit_with(&ev, &[]).unwrap().slot as usize];
             sl.set_controller(seat);
             sl.set_owner(seat);
@@ -212,7 +243,10 @@ fn a_creature_counted_for_its_graveyard_mana_is_tapped_for_another_cost() {
         (&[RELIC, EMBER, VOLE], CONV, &[], true),
         (&[RELIC, EMBER, VOLE], CONV3, &[], false),
     ]);
-    assert!(w.is_empty(), "(battlefield, spell, graveyard cards, want): {w:?}");
+    assert!(
+        w.is_empty(),
+        "(battlefield, spell, graveyard cards, want): {w:?}"
+    );
 }
 
 /// CR 605.3a, 601.2h: an ability without `{T}` whose cost taps two creatures
@@ -232,7 +266,10 @@ fn a_tapless_ability_tapping_two_creatures_may_tap_a_mana_creature() {
         (&[BIRCH, DRYAD, VOLE], CONV3, &[], false),
         (&[BIRCH, VOLE], BLACK, &[], true),
     ]);
-    assert!(w.is_empty(), "(battlefield, spell, graveyard cards, want): {w:?}");
+    assert!(
+        w.is_empty(),
+        "(battlefield, spell, graveyard cards, want): {w:?}"
+    );
 }
 
 /// CR 605.3a, 702.51a: beside a creature whose `{T}` mana ability taps one other
@@ -242,5 +279,61 @@ fn a_tapless_ability_tapping_two_creatures_may_tap_a_mana_creature() {
 #[test]
 fn a_one_creature_tap_leg_beside_convoke_is_listed_as_before() {
     let w = wrong(&[(&[POLLEN, SERVANT, DRYAD], CONV, &[], true)]);
-    assert!(w.is_empty(), "(battlefield, spell, graveyard cards, want): {w:?}");
+    assert!(
+        w.is_empty(),
+        "(battlefield, spell, graveyard cards, want): {w:?}"
+    );
+}
+
+/// CR 605.3a, 601.2h: a creature whose ability without `{T}` taps an artifact
+/// for `{G}`, beside an artifact whose `{T}` ability taps that creature for
+/// `{B}`: one of the two abilities, so `{G}` or `{B}`, never both. Which one
+/// the walk counts depends on slot order; the payment asked about chooses
+/// (#6405, seed 789).
+#[test]
+fn two_sources_tapping_each_other_pay_either_colour() {
+    let w = wrong(&[
+        (&[LOOM, RELIC], BLACK, &[], true),
+        (&[LOOM, RELIC], GREEN, &[], true),
+        (&[LOOM, RELIC], TWO, &[], false),
+        (&[LOOM, RELIC], DUO, &[], false),
+    ]);
+    assert!(
+        w.is_empty(),
+        "(battlefield, spell, graveyard cards, want): {w:?}"
+    );
+}
+
+/// CR 605.3a, 601.2h: an artifact counted for "`{R}` or `{C}{C}`" may be
+/// tapped by the creature's ability for `{G}` instead: `{G}` is payable, and
+/// `{1}{G}` is not, for the artifact makes its own mana or is tapped for the
+/// cost, never both (#6405, seed 2730).
+#[test]
+fn an_artifact_of_two_mana_shapes_is_tapped_for_another_cost() {
+    let w = wrong(&[
+        (&[LOOM, SIGIL], GREEN, &[], true),
+        (&[LOOM, SIGIL], DUO, &[], false),
+        (&[LOOM, SIGIL], TWO, &[], false),
+    ]);
+    assert!(
+        w.is_empty(),
+        "(battlefield, spell, graveyard cards, want): {w:?}"
+    );
+}
+
+/// CR 605.3a, 601.2h: a creature whose `{T}` taps another creature for `{B}`,
+/// beside one that sacrifices itself for `{C}{C}` and one that taps for `{G}`:
+/// the pairing takes the `{G}` creature by unit shape, but a `{B}{G}` spell
+/// needs the sacrificing one tapped for the cost and the `{G}` beside it
+/// (#6588 item 3, without convoke). Two mana of those two colours at most.
+#[test]
+fn the_payment_chooses_which_creature_the_tap_cost_takes() {
+    let w = wrong(&[
+        (&[POLLEN, SERVANT, DRYAD], PAIR, &[], true),
+        (&[POLLEN, SERVANT, DRYAD], PAIR3, &[], false),
+    ]);
+    assert!(
+        w.is_empty(),
+        "(battlefield, spell, graveyard cards, want): {w:?}"
+    );
 }

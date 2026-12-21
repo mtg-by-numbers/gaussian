@@ -1,0 +1,37 @@
+# One {T} pays one ability (CR 605.3a). p1 controls a real creature whose
+# mana ability without {T} taps an untapped nontoken artifact for {G} (Oracle
+# id 24aaadda-ef1c-44eb-9b01-4847bf454cd5) and a real artifact whose own {T}
+# makes three mana of any one colour (Oracle id
+# 9a02a9a7-39d9-4763-85d3-747a0540b60b). The artifact makes its own three or
+# is tapped for the creature's {G}, never both: a real {G} instant that
+# targets a creature (Oracle id 5748ebf1-24e3-499d-ab7c-c2cebd462a24) and a
+# real {1}{B} sorcery (Oracle id 1be478ee-87f3-4265-94d7-08521703c888) are
+# castable, and a real {4} artifact (Oracle id
+# a699c663-8131-4045-9265-a83e86609374) is not (#6405).
+scenario a-real-creature-may-tap-an-artifact-counted-for-its-own-mana
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana tap oracle
+def "Stand-in Smith" oracle 24aaadda-ef1c-44eb-9b01-4847bf454cd5
+def "Stand-in Bloom" oracle 9a02a9a7-39d9-4763-85d3-747a0540b60b
+def "Stand-in Surge" oracle 5748ebf1-24e3-499d-ab7c-c2cebd462a24
+def "Stand-in Wither" oracle 1be478ee-87f3-4265-94d7-08521703c888
+def "Stand-in Engine" oracle a699c663-8131-4045-9265-a83e86609374
+
+[setup]
+card p1 battlefield "Stand-in Bloom" as @bloom
+card p1 battlefield "Stand-in Smith" as @smith
+card p1 hand "Stand-in Surge" as @surge
+card p1 hand "Stand-in Wither" as @wither
+card p1 hand "Stand-in Engine" as @engine
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @surge
+castable @wither
+not-castable @engine

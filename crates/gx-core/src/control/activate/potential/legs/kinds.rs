@@ -146,6 +146,21 @@ pub(super) fn taken(p: &super::Pools) -> [u32; super::SLOT_WORDS] {
     out
 }
 
+pub(super) fn bit(set: &[u32; super::SLOT_WORDS], slot: u16) -> bool {
+    set.get(usize::from(slot) / 32)
+        .is_some_and(|w| w & (1 << (slot % 32)) != 0)
+}
+pub(super) fn set_bit(set: &mut [u32; super::SLOT_WORDS], slot: u16) {
+    if let Some(w) = set.get_mut(usize::from(slot) / 32) {
+        *w |= 1 << (slot % 32);
+    }
+}
+pub(super) fn clear_bit(set: &mut [u32; super::SLOT_WORDS], slot: u16) {
+    if let Some(w) = set.get_mut(usize::from(slot) / 32) {
+        *w &= !(1 << (slot % 32));
+    }
+}
+
 /// Takes out of `mask` the abilities of `slot` whose costs are `want`, and
 /// returns them.
 pub(super) fn take_same<D: Buffer + ?Sized>(

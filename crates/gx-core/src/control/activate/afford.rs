@@ -155,11 +155,12 @@ fn pays_non_zero<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 /// only adds units, so a pool that paid would make the potential pay:
 /// CR 601.2g, 605.3a; `exact` rules out a potential that dropped a unit),
 /// and returns `false` at [`pays_with_admit`]'s test on the same cached
-/// supply. Within one listing nothing writes the store, so the pool and the
-/// cache are what they were when it was filled. This test computes nothing
-/// and has no error path, so no new capacity stall can surface; an
-/// [`Afford::new`] (single tests) has no cache and behaves exactly as
-/// before.
+/// supply (unless a tap leg may choose otherwise, `Met::taps_again`, which
+/// this leaves to that test). Within one listing nothing writes the store, so
+/// the pool and the cache are what they were when it was filled. This test
+/// computes nothing and has no error path, so no new capacity stall can
+/// surface; an [`Afford::new`] (single tests) has no cache and behaves
+/// exactly as before.
 pub(super) fn ruled_out_cached(restricted_mana: bool, ab: &Ability<'_>, af: &Afford) -> bool {
     ab.cost != [0; 8]
         && !ab.mana
@@ -169,7 +170,7 @@ pub(super) fn ruled_out_cached(restricted_mana: bool, ab: &Ability<'_>, af: &Aff
         && af
             .pot
             .as_ref()
-            .is_some_and(|(pot, _)| !mana::pays(pot, &ab.cost, 0))
+            .is_some_and(|(pot, met)| !met.taps_again() && !mana::pays(pot, &ab.cost, 0))
 }
 
 /// [`ruled_out_cached`] before a target search, filling the cache first from
@@ -311,7 +312,10 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
             (&*pot, &*met)
         }
     };
-    if af.exact && !mana::pays(pot, &t, admit) {
+    // Unpaid by an exact `pot`: only a walk where a tap leg chooses otherwise
+    // may pay (`potential::pays_for_taps`, CR 605.3a).
+    let unpaid = af.exact && !mana::pays(pot, &t, admit);
+    if unpaid && !met.taps_again() {
         return Ok(false);
     }
     // A source its own `{T}` needs, or one a chosen cost leg needs as a
@@ -323,13 +327,21 @@ pub(super) fn pays_with_admit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
     // ability to pay (CR 118.10, 107.14): its supply is walked without it.
     let energy = super::potential::spend(ab).1;
     let barred = (reserved, lost.as_ref(), outer, energy);
-    let ok = pays_less(
-        cx,
-        (seat, &t, admit),
-        (pot, met, af.exact),
-        barred,
-        af.plain.as_mut(),
-    )?;
+    let ok = (!unpaid
+        && pays_less(
+            cx,
+            (seat, &t, admit),
+            (pot, met, af.exact),
+            barred,
+            af.plain.as_mut(),
+        )?)
+        || (met.taps_again()
+            && super::potential::pays_for_taps(
+                cx,
+                (seat, [reserved, None], lost.as_ref(), outer),
+                (&t, admit, energy),
+                met,
+            )?);
     // A permanent the cost leg takes is no mana for it too (CR 601.2h, 118.3):
     // asked only of a yes, and walked only where the mana could take a
     // candidate ([`kept::uncontested`]).
@@ -386,7 +398,7 @@ fn pays_less<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let short = met.life_short;
     Ok(exact
         || mana::pays(pot, t, admit)
-        || (short && super::pays_for_life(cx, (seat, [None::<u16>, None]), t, admit)?))
+        || (short && super::potential::pays_for_life(cx, (seat, [None::<u16>, None]), t, admit)?))
 }
 
 /// Whether `ab`'s mana total is lowered by the permanents its activator

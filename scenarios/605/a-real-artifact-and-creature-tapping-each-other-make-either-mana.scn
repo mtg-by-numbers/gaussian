@@ -1,0 +1,39 @@
+# One {T} pays one ability (CR 605.3a), and tapping an untapped permanent as
+# a cost needs that permanent untapped (CR 118.3). p1 controls a real creature
+# whose mana ability without {T} taps an untapped nontoken artifact for {G}
+# (Oracle id 24aaadda-ef1c-44eb-9b01-4847bf454cd5) and a real artifact that
+# taps itself and an untapped creature for one mana of any colour (Oracle id
+# 61822bbe-0407-4425-b8d7-0263a8c521ec). The creature taps the artifact, or
+# the artifact taps itself and the creature: one of the two abilities, never
+# both. The second pays {U}, so a real {X}{U} sorcery (Oracle id
+# 2fbf95b4-bcf4-4b5e-b5dc-0294f2b48d3e) is castable with X 0, and a real {B}
+# instant (Oracle id 08ae9f91-48c8-4721-a82d-063defc1b727) too (#6405, seed
+# 789). One mana at most: a real {1}{B} sorcery (Oracle id
+# 1be478ee-87f3-4265-94d7-08521703c888) is not castable.
+scenario a-real-artifact-and-creature-tapping-each-other-make-either-mana
+cites 605.3a
+source cr-rule 605.3a
+seats 2
+format duel
+tag cast mana tap oracle
+def "Stand-in Smith" oracle 24aaadda-ef1c-44eb-9b01-4847bf454cd5
+def "Stand-in Idol" oracle 61822bbe-0407-4425-b8d7-0263a8c521ec
+def "Stand-in Ebb" oracle 2fbf95b4-bcf4-4b5e-b5dc-0294f2b48d3e
+def "Stand-in Haze" oracle 08ae9f91-48c8-4721-a82d-063defc1b727
+def "Stand-in Wither" oracle 1be478ee-87f3-4265-94d7-08521703c888
+
+[setup]
+card p1 battlefield "Stand-in Smith" as @smith
+card p1 battlefield "Stand-in Idol" as @idol
+card p1 hand "Stand-in Ebb" as @ebb
+card p1 hand "Stand-in Haze" as @haze
+card p1 hand "Stand-in Wither" as @wither
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable @ebb
+castable @haze
+not-castable @wither
