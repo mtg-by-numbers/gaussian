@@ -230,3 +230,48 @@ fn an_equal_row_writes_nothing() {
     adopt::adopted(&mut *b.d, false);
     assert!(b.d.fresh_mask() & ViewId::Chars.bit() as u32 != 0);
 }
+
+#[test]
+fn adopted_keeps_dependents_fresh_and_matches_rebuild() {
+    let mut b = Board::new(&[(1, lib(0)), (3, lib(0)), (1, zone::hand(1)), (3, zone::hand(1))]);
+    let p = b.pinned().expect("chars is fresh");
+    assert!(b.moves(&p, 0, 1) && b.moves(&p, 2, 3));
+    let root = Box::new(*b.d);
+    b.swap_cards(0, 1);
+    b.swap_cards(2, 3);
+    let moved = adopt::adopt_row(&root.view(), &mut b.d.parts(), 1, 0)
+        | adopt::adopt_row(&root.view(), &mut b.d.parts(), 0, 1)
+        | adopt::adopt_row(&root.view(), &mut b.d.parts(), 3, 2)
+        | adopt::adopt_row(&root.view(), &mut b.d.parts(), 2, 3);
+    assert!(moved);
+    adopt::adopted(&mut *b.d, moved);
+    for v in [ViewId::TrigIndex, ViewId::ReplIndex, ViewId::SbaCand] {
+        assert!(
+            b.d.fresh_mask() & u32::from(v.bit()) != 0,
+            "{v:?} should stay in fresh_mask"
+        );
+        assert!(
+            derive::is_fresh(&b.d.parts().dr, v),
+            "{v:?} stamp should stay fresh"
+        );
+        assert_eq!(
+            derive::pull(&*b.g, &mut *b.d, &Prog, &mut *b.w, v).expect("pull"),
+            derive::Pull::Fresh,
+            "{v:?} should not rebuild after plain row adoption"
+        );
+    }
+    assert!(b.equals_rebuild());
+
+    // A dependent that was already stale before `adopted` must stay stale.
+    b.d.parts().dr.unfresh(u32::from(ViewId::SbaCand.bit()));
+    let root2 = Box::new(*b.d);
+    b.swap_cards(0, 1);
+    let moved2 = adopt::adopt_row(&root2.view(), &mut b.d.parts(), 1, 0)
+        | adopt::adopt_row(&root2.view(), &mut b.d.parts(), 0, 1);
+    assert!(moved2);
+    adopt::adopted(&mut *b.d, moved2);
+    assert!(b.d.fresh_mask() & u32::from(ViewId::TrigIndex.bit()) != 0);
+    assert!(b.d.fresh_mask() & u32::from(ViewId::ReplIndex.bit()) != 0);
+    assert!(b.d.fresh_mask() & u32::from(ViewId::SbaCand.bit()) == 0);
+    assert!(b.equals_rebuild());
+}

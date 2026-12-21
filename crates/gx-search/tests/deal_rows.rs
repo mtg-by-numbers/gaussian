@@ -236,3 +236,103 @@ fn a_world_of_a_seat_root_dealt_after_worlds_equals_one_dealt_fresh() {
     assert!(worlds > 0 && moved > 0, "{worlds} worlds, {moved} rows moved");
 }
 
+/// When a redeal moves every dealt row (`rows_marked == 0`), `TrigIndex`,
+/// `ReplIndex`, and `SbaCand` stay fresh (no rebuild on `derive::pull`) and
+/// match a full rebuild from `Derived::ZERO` byte-for-byte; and `world_of`
+/// (reusing `SeatRoot`'s cached sorted units and pin sets) matches a direct
+/// `Redeal::world` on the seat root bit-for-bit, including non-zero `base` and
+/// mixed `origin` subgames.
+#[test]
+fn redeal_keeps_trig_repl_sba_fresh_and_matches_rebuild() {
+    let mut rng = 0x517c_c1b7_2722_0a95u64;
+    let mut w = Box::new(Scratch::ZERO);
+    let (mut sr, mut cached) = (SeatRoot::new(), Redeal::new());
+    let mut checked_fresh = 0u32;
+    for b in 0..24u32 {
+        let (mut g, mut d) = board(&mut rng, false);
+        // For half the boards, reveal all libraries (b < 6) or all hands
+        // (6..12) so every hidden card shares one zone per owner and every
+        // deal moves 100% of rows (`rows_marked == 0`), exercising
+        // `adopt::adopted`'s keep-fresh path end-to-end.
+        if b < 12 {
+            let reveal_zone_mod = if b < 6 { 1 } else { 0 };
+            for s in g.slots.iter_mut().take(usize::from(g.header.slot_high)) {
+                if usize::from(s.zone) < 3 * N && s.zone % 3 == reveal_zone_mod {
+                    s.known = 0xFF;
+                }
+            }
+            pull(&g, &mut d, &mut w);
+        }
+        // Exercise both the `u64` fast path and the `u128` general path
+        // (non-zero `base`, mixed `origin`).
+        if b % 6 == 4 {
+            for s in g.slots.iter_mut().take(usize::from(g.header.slot_high)) {
+                if s.card == 3 {
+                    s.base = 0x0012_3456;
+                }
+            }
+            pull(&g, &mut d, &mut w);
+        } else if b % 6 == 5 {
+            for (i, s) in g.slots.iter_mut().take(usize::from(g.header.slot_high)).enumerate() {
+                s.origin = (i % 3) as u16;
+            }
+            pull(&g, &mut d, &mut w);
+        }
+        for seat in 0..N as u8 {
+            if sr.of((&g, &d), seat, Lists::Exact, &Prog, &mut w).is_err() {
+                continue;
+            }
+            for k in 0..3 {
+                let ws = world_seed(u64::from(b) + 100, k) ^ u64::from(seat);
+                let (mut ag, mut ad) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+                let (mut bg, mut bd) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
+                let mut direct = Redeal::new();
+                let x = cached
+                    .world_of(&sr, &mut ag, &mut ad, seat, ws)
+                    .expect("world_of");
+                let y = direct
+                    .world(sr.store(), sr.derived(), &mut bg, &mut bd, seat, ws)
+                    .expect("world");
+                assert!(fk::live_eq(&ag, &bg), "b={b} seat={seat} k={k}: stores differ");
+                let xp: Vec<_> = cached.dealt_pairs().collect();
+                let yp: Vec<_> = direct.dealt_pairs().collect();
+                assert_eq!(xp, yp, "b={b} seat={seat} k={k}: dealt_pairs differ");
+                assert_eq!(
+                    (x.hidden, x.moved, x.rows_moved, x.rows_marked),
+                    (y.hidden, y.moved, y.rows_moved, y.rows_marked),
+                    "b={b} seat={seat} k={k}: dealt counts differ"
+                );
+                if x.rows_marked == 0 && x.rows_moved > 0 {
+                    for v in [ViewId::TrigIndex, ViewId::ReplIndex, ViewId::SbaCand] {
+                        assert!(
+                            ad.fresh_mask() & u32::from(v.bit()) != 0,
+                            "b={b} seat={seat} k={k}: {v:?} dropped from fresh_mask"
+                        );
+                        assert!(
+                            derive::is_fresh(&ad.parts().dr, v),
+                            "b={b} seat={seat} k={k}: {v:?} stamp stale"
+                        );
+                        assert_eq!(
+                            derive::pull(&*ag, &mut *ad, &Prog, &mut *w, v).expect("pull"),
+                            derive::Pull::Fresh,
+                            "b={b} seat={seat} k={k}: {v:?} rebuilt after plain redeal"
+                        );
+                    }
+                    let rd = rebuilt(&ag, &mut w);
+                    assert_eq!(
+                        snapshot(&ad),
+                        snapshot(&rd),
+                        "b={b} seat={seat} k={k}: fresh views disagree with rebuild"
+                    );
+                    assert_eq!(
+                        ad.mana_potential, rd.mana_potential,
+                        "b={b} seat={seat} k={k}: mana_potential disagrees with rebuild"
+                    );
+                    checked_fresh += 1;
+                }
+            }
+        }
+    }
+    assert!(checked_fresh > 0, "no plain redeal exercised freshness");
+}
+

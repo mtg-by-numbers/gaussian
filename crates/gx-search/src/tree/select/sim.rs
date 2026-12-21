@@ -268,6 +268,9 @@ impl<'a, P: Policy + Clone> Searcher<'a, P> {
         sim: &Sim,
         out: &mut Outcome,
     ) -> u16 {
+        if self.tree.edge(e).n < 2 {
+            return NO_SNAP;
+        }
         let w = sim.world.0;
         if let Some(s) = self.snaps.find(w, parent, e) {
             return s;

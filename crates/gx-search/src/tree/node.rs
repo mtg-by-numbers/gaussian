@@ -536,9 +536,15 @@ impl Tree {
     /// is the available edges' priors summed ([`Tree::prior_of`]), read only
     /// with priors on.
     pub fn score(&self, i: u32, e: u32, a: usize, lo: i128, hi: i128, psum: i128) -> i128 {
+        let q = if hi > lo { self.play_q(i, e) } else { 0 };
+        self.score_with_q(e, q, a, lo, hi, psum)
+    }
+
+    #[inline]
+    fn score_with_q(&self, e: u32, play_q: i128, a: usize, lo: i128, hi: i128, psum: i128) -> i128 {
         let edge = &self.edges[e as usize];
         let q = if hi > lo {
-            (self.play_q(i, e) - lo) * ONE / (hi - lo)
+            (play_q - lo) * ONE / (hi - lo)
         } else {
             0
         };
@@ -563,19 +569,29 @@ impl Tree {
     /// PUCT over `avail` (edges of node `i`, in candidate order): the highest
     /// score, ties to the first.
     pub fn select(&self, i: u32, avail: &[u32]) -> Option<u32> {
+        let a = avail.len();
         let (mut lo, mut hi) = (i128::MAX, i128::MIN);
         let mut psum = 0;
-        for &e in avail {
+        let mut qs = [0i128; MAX_CANDIDATES];
+        for (idx, &e) in avail.iter().enumerate() {
             let q = self.play_q(i, e);
+            if let Some(slot) = qs.get_mut(idx) {
+                *slot = q;
+            }
             lo = lo.min(q);
             hi = hi.max(q);
             if self.priors {
-                psum += self.prior_of(e, avail.len());
+                psum += self.prior_of(e, a);
             }
         }
         let mut best: Option<(i128, u32)> = None;
-        for &e in avail {
-            let s = self.score(i, e, avail.len(), lo, hi, psum);
+        for (idx, &e) in avail.iter().enumerate() {
+            let q = if hi > lo {
+                qs.get(idx).copied().unwrap_or_else(|| self.play_q(i, e))
+            } else {
+                0
+            };
+            let s = self.score_with_q(e, q, a, lo, hi, psum);
             if best.is_none_or(|(b, _)| s > b) {
                 best = Some((s, e));
             }
@@ -731,5 +747,31 @@ mod tests {
         assert_eq!(isqrt(u64::from(u32::MAX) << 16), 16_777_215);
         assert_eq!(isqrt(u64::MAX - 1), ref_u128(u64::MAX - 1));
         assert_eq!(isqrt(u64::MAX), ref_u128(u64::MAX));
+    }
+
+    #[test]
+    fn select_matches_score_over_all_edges() {
+        let (mut t, e) = half_tried();
+        for (priors, fpu) in [(false, 0), (false, 6_554), (true, 0), (true, 16_384)] {
+            t.set_priors(priors);
+            t.set_fpu(fpu);
+            let lo = e.iter().map(|&x| t.play_q(0, x)).min().unwrap();
+            let hi = e.iter().map(|&x| t.play_q(0, x)).max().unwrap();
+            let psum: i128 = if priors {
+                e.iter().map(|&x| t.prior_of(x, e.len())).sum()
+            } else {
+                0
+            };
+            let best = e
+                .iter()
+                .map(|&x| t.score(0, x, e.len(), lo, hi, psum))
+                .max()
+                .unwrap();
+            let first = e
+                .iter()
+                .copied()
+                .find(|&x| t.score(0, x, e.len(), lo, hi, psum) == best);
+            assert_eq!(t.select(0, &e), first);
+        }
     }
 }

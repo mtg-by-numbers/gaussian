@@ -156,6 +156,13 @@ pub struct SeatRoot {
     seat: u8,
     lists: Lists,
     dealable: bool,
+    /// True when built by [`Self::of`] (masked sight): open marks passed,
+    /// hidden links are blanked, and `re` holds the canonical hidden runs,
+    /// slots, and sorted `(unit, sr_slot)` keys for `g`.
+    fenced: bool,
+    /// True when `re`'s `pinned`/`riders`/`plain`/`hand` sets computed during
+    /// [`Self::of`] are bit-identical for the resulting `(g, d)`.
+    pinned_ready: bool,
     /// Monotonic counter bumped on every `of` / `of_root` rebuild so
     /// [`Redeal::world_of`] can cache per-root pinned sets and sorted units.
     stamp: u64,
@@ -177,6 +184,8 @@ impl SeatRoot {
             seat: 0,
             lists: Lists::Exact,
             dealable: false,
+            fenced: false,
+            pinned_ready: false,
             stamp: 0,
         }
     }
@@ -184,6 +193,18 @@ impl SeatRoot {
     /// Monotonic stamp of the current seat root (0 before first build).
     pub(crate) fn stamp(&self) -> u64 {
         self.stamp
+    }
+
+    /// Whether this seat root was built via [`Self::of`] for `seat` and is
+    /// dealable (hidden links already blanked, marks checked, sorted units cached).
+    pub(crate) fn fenced_for(&self, seat: u8) -> bool {
+        self.fenced && self.dealable && self.seat == seat
+    }
+
+    /// The internal `Redeal` holding cached `runs`/`dealt`/`sorted_units` (and
+    /// `pinned`/`plain`/`hand` when the second flag is true).
+    pub(crate) fn cached_redeal(&self) -> (&Redeal, bool) {
+        (&self.re, self.pinned_ready)
     }
 
     /// The store, as the seat may know it (after a successful [`Self::of`]).
@@ -229,6 +250,8 @@ impl SeatRoot {
             self.seat = root.answerer();
             self.lists = Lists::Exact;
             self.dealable = true;
+            self.fenced = false;
+            self.pinned_ready = false;
             self.stamp = self.stamp.wrapping_add(1).max(1);
             return Ok(Fenced::default());
         }
@@ -252,6 +275,9 @@ impl SeatRoot {
         self.seat = seat;
         self.lists = lists;
         self.dealable = false;
+        self.fenced = false;
+        self.pinned_ready = false;
+        self.stamp = self.stamp.wrapping_add(1).max(1);
         let (sg, sd) = (&mut *self.g, &mut *self.d);
         n4::fork(g, d, sg, sd);
         let refused = self.re.check_marks(sg, seat).err();
@@ -268,18 +294,30 @@ impl SeatRoot {
         // A row moved from a slot whose status was cleared would carry the
         // old face: with any cleared, every sorted slot is marked instead.
         self.re.set_move_rows(status_cleared == 0);
-        let (rows_moved, rows_marked) = self.re.mark_derived((g, d), sd);
+        let (rows_moved, rows_marked, pin_ok) = self.re.mark_derived_checked((g, d), sd);
         if status_cleared > 0 {
             sd.regions().bump(STATUS_FACETS);
         }
+        let mut all_fresh = true;
         for v in PULLED {
-            derive::pull(sg, sd, book, x, v).map_err(Unmade::Pull)?;
+            if !matches!(
+                derive::pull(sg, sd, book, x, v).map_err(Unmade::Pull)?,
+                derive::Pull::Fresh
+            ) {
+                all_fresh = false;
+            }
         }
         if let Some(why) = refused {
             return Err(Unmade::Refused(why));
         }
         self.dealable = true;
-        self.stamp = self.stamp.wrapping_add(1).max(1);
+        self.fenced = true;
+        self.pinned_ready = pin_ok
+            && status_cleared == 0
+            && links_blanked == 0
+            && rows_marked == 0
+            && all_fresh
+            && self.re.riders_empty();
         Ok(Fenced {
             hidden,
             moved,
