@@ -336,6 +336,18 @@ struct MovePlan {
     pt: usize,
 }
 
+impl MovePlan {
+    #[inline]
+    fn src_seg(self) -> Option<(usize, usize)> {
+        self.hf.map(|h| (h, self.pf))
+    }
+
+    #[inline]
+    fn dst_seg(self) -> Option<(usize, usize)> {
+        self.ht.map(|h| (h, self.pt))
+    }
+}
+
 const ORDER_REMOVED: u8 = 1;
 const ORDER_INSERTED: u8 = 2;
 
@@ -356,7 +368,23 @@ impl<'a, B> Regions<'a, B> {
             counter_spill: self.counter_spill,
             counter_free: self.counter_free,
             locked: self.locked,
+            locked_free: self.locked_free,
         }
+    }
+
+    /// Executes a move already validated by [`Self::plan_move`], avoiding a
+    /// duplicate `position()` lookup and zone-header check.
+    #[inline]
+    fn apply_plan(&mut self, plan: &MovePlan) -> Result<ObjRef, EmitError> {
+        self.parts()
+            .apply_move(
+                plan.slot,
+                plan.from,
+                plan.to,
+                plan.src_seg(),
+                plan.dst_seg(),
+            )
+            .map_err(EmitError::from)
     }
 }
 

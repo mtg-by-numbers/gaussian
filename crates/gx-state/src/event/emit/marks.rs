@@ -221,30 +221,29 @@ impl<B> Restore<'_, '_, '_, B> {
 
     /// A slot record restore: the bytes back at `off`, and what they dirty.
     fn slot(&mut self, t: usize, off: usize, p: &[u8]) -> bool {
-        let Some(old) = self.r.slots.get(t) else {
+        let Some(sl) = self.r.slots.get_mut(t) else {
             return false;
         };
         if off + p.len() > SLOT_BYTES {
             return false;
         }
-        let (was, linked) = (old.status, old.attached);
-        let mut b = bytes::slot_to_bytes(old);
-        let Some(dst) = b.get_mut(off..off + p.len()) else {
-            return false;
-        };
-        dst.copy_from_slice(p);
-        let new = bytes::slot_from_bytes(&b);
-        if let Some(d) = self.r.slots.get_mut(t) {
-            *d = new;
+        let (was, linked) = (sl.status, sl.attached);
+        if !save::slot_write_field(sl, off, p) {
+            let mut b = bytes::slot_to_bytes(sl);
+            let Some(dst) = b.get_mut(off..off + p.len()) else {
+                return false;
+            };
+            dst.copy_from_slice(p);
+            *sl = bytes::slot_from_bytes(&b);
         }
-        let f = slot_restore_facets(off, p.len(), was, new.status);
+        let (now_status, now_attached) = (sl.status, sl.attached);
+        let f = slot_restore_facets(off, p.len(), was, now_status);
         self.d.set_dirty_slot(t, f);
         self.facets |= f;
         // A restored `attached` link moves the slot between hosts:
         // they go dirty as `emit` set them (`hosts_moved`, W6-1).
         if off < slot_at::ATTACHED + 4 && off + p.len() > slot_at::ATTACHED {
-            let now = new.attached;
-            for h in super::attach::hosts_moved(linked, now)
+            for h in super::attach::hosts_moved(linked, now_attached)
                 .into_iter()
                 .flatten()
             {
@@ -256,19 +255,19 @@ impl<B> Restore<'_, '_, '_, B> {
 
     /// A seat record restore.
     fn seat(&mut self, t: usize, off: usize, p: &[u8]) -> bool {
-        let Some(old) = self.r.seats.get(t) else {
+        let Some(sl) = self.r.seats.get_mut(t) else {
             return false;
         };
         if off + p.len() > bytes::SEAT_BYTES {
             return false;
         }
-        let mut b = bytes::seat_to_bytes(old);
-        let Some(dst) = b.get_mut(off..off + p.len()) else {
-            return false;
-        };
-        dst.copy_from_slice(p);
-        if let Some(d) = self.r.seats.get_mut(t) {
-            *d = bytes::seat_from_bytes(&b);
+        if !save::seat_write_field(sl, off, p) {
+            let mut b = bytes::seat_to_bytes(sl);
+            let Some(dst) = b.get_mut(off..off + p.len()) else {
+                return false;
+            };
+            dst.copy_from_slice(p);
+            *sl = bytes::seat_from_bytes(&b);
         }
         let f = verify::seat_range_facets(off, p.len());
         self.d.set_dirty_seat(t, f);
@@ -287,20 +286,38 @@ impl<B> Restore<'_, '_, '_, B> {
             u16::from_le_bytes([pt0, pt1]) as usize,
         );
         let r = &mut *self.r;
-        if flags & ORDER_INSERTED != 0 {
+        let inserted = flags & ORDER_INSERTED != 0;
+        let removed = flags & ORDER_REMOVED != 0;
+        if inserted && removed {
             let Some(zh) = r.zones.get(ht) else {
                 return false;
             };
-            if pt >= zh.len as usize || r.order.get(zh.start as usize + pt) != Some(&slot) {
+            if pt >= zh.len as usize
+                || r.order.get(zh.start as usize + pt) != Some(&slot)
+                || hf >= r.zones.len()
+                || zone::used(r.zones) > r.order.len()
+            {
                 return false;
             }
-            zone::remove(r.order, r.zones, ht, pt);
-        }
-        if flags & ORDER_REMOVED != 0 {
-            if hf >= r.zones.len() || zone::used(r.zones) >= r.order.len() {
+            if zone::relocate(r.order, r.zones, ht, pt, hf, pf) == zone::END {
                 return false;
             }
-            zone::insert(r.order, r.zones, hf, pf, slot);
+        } else {
+            if inserted {
+                let Some(zh) = r.zones.get(ht) else {
+                    return false;
+                };
+                if pt >= zh.len as usize || r.order.get(zh.start as usize + pt) != Some(&slot) {
+                    return false;
+                }
+                zone::remove(r.order, r.zones, ht, pt);
+            }
+            if removed {
+                if hf >= r.zones.len() || zone::used(r.zones) >= r.order.len() {
+                    return false;
+                }
+                zone::insert(r.order, r.zones, hf, pf, slot);
+            }
         }
         self.facets |= facet::ORDER;
         self.d.set_dirty_slot(slot as usize, facet::ORDER);

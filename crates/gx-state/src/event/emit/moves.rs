@@ -117,16 +117,22 @@ impl<B: MarkOps> Regions<'_, B> {
             cell = next;
             steps += 1;
         }
-        let sets = ce_scope::SETS as usize;
-        let words = self.locked.len() / sets;
-        for set in 0..sets {
-            let w = set * words + si / 32;
-            if self
-                .locked
-                .get(w)
-                .is_some_and(|&x| x & (1 << (si % 32)) != 0)
-            {
-                self.save_word(pool::LOCKED, w, ev)?;
+        let [free0, ..] = *self.locked_free;
+        let mut live = !free0 & ((1u32 << ce_scope::SETS) - 1);
+        if live != 0 {
+            let sets = ce_scope::SETS as usize;
+            let words = self.locked.len() / sets;
+            while live != 0 {
+                let set = live.trailing_zeros() as usize;
+                live &= live - 1;
+                let w = set * words + si / 32;
+                if self
+                    .locked
+                    .get(w)
+                    .is_some_and(|&x| x & (1 << (si % 32)) != 0)
+                {
+                    self.save_word(pool::LOCKED, w, ev)?;
+                }
             }
         }
         Ok(())
@@ -262,7 +268,7 @@ impl<B: MarkOps> Regions<'_, B> {
             (sl.card, sl.face) = (card, face);
             sl.set_owner(owner);
         }
-        let r = self.parts().zone_move(si as u16, from, to, pos, cause)?;
+        let r = self.apply_plan(&plan)?;
         self.pile_done::<PILE>((si, to), pile, pile_ctx);
         self.enter_under(ev, (si, from, to), cause);
         self.header.damaged = damaged;
@@ -464,7 +470,7 @@ impl<B: MarkOps> Regions<'_, B> {
                 let plan = self.plan_move(slot, lib, zone::hand(s), Pos::Bottom)?;
                 self.journal_move(&plan, ev.batch)?;
                 self.save_tally(s, tally::DRAWS, ev.batch)?;
-                let r = self.parts().draw(s)?.unwrap_or(ObjRef::NONE);
+                let r = self.apply_plan(&plan)?;
                 if let Some(t) = self
                     .history
                     .get_mut(s)
@@ -518,7 +524,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let facts = self.facts_move_save(si, (from, stack), ev.batch)?;
         let stale = Some(super::triggers::Sweep::Stale(ev.a));
         let swept = self.marks_sweep_save(stale, ev.batch)?;
-        let r = self.parts().push_spell(si as u16)?;
+        let r = self.apply_plan(&plan)?;
         self.header.damaged = damaged;
         self.marks_sweep_put(swept);
         self.face_carry_put(si, carry);
@@ -572,9 +578,7 @@ impl<B: MarkOps> Regions<'_, B> {
         let stack = zone::stack(self.n);
         let plan = self.plan_move(si as u16, zone::NONE, stack, Pos::Top)?;
         self.journal_move(&plan, ev.batch)?;
-        let r = self
-            .parts()
-            .move_slot(si as u16, zone::NONE, stack, Pos::Top)?;
+        let r = self.apply_plan(&plan)?;
         let sl = self.slots.get_mut(si).ok_or(MoveError::BadSlot)?;
         sl.set_controller(s as u8);
         // CR 602.2 vs 603.3: the stack object says which kind of ability it is.
@@ -655,8 +659,7 @@ impl<B: MarkOps> Regions<'_, B> {
         // it. Journalled before the move and written after it (all or
         // nothing), like the releases above; the zero word is one load.
         let facts = self.facts_move_save(si, (stack, zone::NONE), ev.batch)?;
-        self.parts()
-            .move_slot(si as u16, stack, zone::NONE, Pos::Top)?;
+        self.apply_plan(&plan)?;
         match group_plan {
             Some(gp) => self.pop_stack_group_put(gp),
             None => self.ability_lki_put(lki),
