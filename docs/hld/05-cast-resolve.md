@@ -386,6 +386,15 @@ An activation's `lost` set holds two slot sets: the sources whose mana ability s
   outlet's takes given back: its mana, or the outlet's units for it and for
   each object the outlet took that the ability takes instead. With two
   outlets the takes are not told apart and nothing is traded back (#6528).
+  A helper is also a `{T}` source whose own mana ability carries a pool leg
+  (a graveyard exile, say): only that ability tapped it (`Pools::own_tap`), so
+  the pairing may take it. A mana ability without `{T}` whose leg taps two or
+  more permanents is paired when the free helpers (the source itself among
+  them) are one short: one counted source joins them and gives up its unit;
+  with two or more short, nothing is paired. `claimed_pools` runs the same
+  pairing and keeps only those free helpers as taken, so they are no convoke
+  or improvise candidates; a paired source stays as before, its tap-pay unit
+  merging with the mana the pairing already traded (CR 605.3a, 702.51a, #6529).
   A forage leg (`spell_legs::FORAGE`, CR 701.61a) counts
   as the legs it stands for: three graveyard cards, claimed beside every other
   graveyard exile, else one Food sacrificed (`potential::legs::yard`, #6529).

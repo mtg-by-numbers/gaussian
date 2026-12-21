@@ -17,18 +17,18 @@ use gx_state::event::mana as unit;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::act_sets;
-use gx_view::derive::{Buffer, Program, ViewId};
+use gx_view::derive::{Buffer, ViewId};
 
 mod convert;
 mod kinds;
 mod trade;
 mod yard;
 
-use kinds::has_tap_leg;
 pub(super) use kinds::{
     has_pool_leg, has_pool_or_ctr, is_free_leg, is_hand_leg, is_per_ab_leg, is_pool_leg,
     uncacheable_leg,
 };
+use kinds::{has_tap_leg, take_same};
 pub(crate) use kinds::{shares, takes_hand};
 pub(crate) use yard::to_come;
 
@@ -205,7 +205,7 @@ impl<'a> Budget<'a> {
         s: &mut Supply,
     ) -> Result<(), StepError> {
         if self.n_starved != 0 {
-            convert::run(cx, seat, lost, self, s)?;
+            convert::run(cx, seat, lost, self, s, None)?;
         }
         if self.pools.is_some_and(|p| p.trade[0] != [0; SLOT_WORDS]) {
             trade::run(cx, seat, lost, self, s)?;
@@ -277,7 +277,9 @@ impl<'a> Budget<'a> {
             set_bit(&mut p.own_sac, slot);
         }
         if tapped {
-            set_bit(&mut self.pools.get_or_insert(Pools::EMPTY).tapped, slot);
+            let p = self.pools.get_or_insert(Pools::EMPTY);
+            set_bit(&mut p.tapped, slot);
+            set_bit(&mut p.own_tap, slot);
         }
     }
     #[cold]
@@ -441,6 +443,9 @@ struct Pools {
     /// `{T}` one still taps the source, so no other leg taps it (CR 118.3).
     own_sac: [u32; SLOT_WORDS],
     tapped: [u32; SLOT_WORDS],
+    /// Those of `tapped` only their own `{T}` mana ability tapped: `convert`
+    /// may trade that mana for another source's tap cost (CR 605.3a).
+    own_tap: [u32; SLOT_WORDS],
     yard: [u32; SLOT_WORDS],
     /// Hand cards discarded or exiled by a hand leg (CR 118.3).
     hand: [u32; SLOT_WORDS],
@@ -459,6 +464,7 @@ impl Pools {
         sac_sources: [0; SLOT_WORDS],
         own_sac: [0; SLOT_WORDS],
         tapped: [0; SLOT_WORDS],
+        own_tap: [0; SLOT_WORDS],
         yard: [0; SLOT_WORDS],
         hand: [0; SLOT_WORDS],
         seen: [0; SLOT_WORDS],
@@ -496,25 +502,6 @@ impl Pools {
             _ => {}
         }
     }
-}
-
-fn take_same<D: Buffer + ?Sized>(
-    d: &D,
-    prog: &dyn Program,
-    (slot, at): (u16, Option<(u16, u8)>),
-    want: &[Leg],
-    mask: &mut u64,
-) -> u64 {
-    let (mut same, mut scan) = (0u64, *mask);
-    while scan != 0 {
-        let j = scan.trailing_zeros() as u8;
-        scan &= scan - 1;
-        if plain::ability_in(d, prog, at, slot, j).is_some_and(|(ab, _)| ab.costs == want) {
-            *mask &= !(1u64 << j);
-            same |= 1u64 << j;
-        }
-    }
-    same
 }
 
 /// How many activations of `ab` the walk counts, and its life cost; `one`
@@ -591,7 +578,7 @@ pub(super) fn emit_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chanc
         cap = cap.min(ctr_cap);
         let who = (seat, slot);
         let reps = if has_pool_leg(&ab0) {
-            budget.claim(cx, who, (&ab0, lost), (cap, true))?
+            budget.claim_pool(cx, who, (&ab0, lost), cap)?
         } else {
             budget.legs_touched = true;
             cap
@@ -670,6 +657,12 @@ pub(crate) fn claimed_pools<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         Ok(true)
     })?;
+    // The free creatures a paired leg of several taps are taken too (CR 605.3a).
+    if budget.starved()
+        && !(gx_state::mutant::LIVE && gx_state::mutant::on("tap-pair-helpers-not-taken"))
+    {
+        convert::take_free(cx, seat, &mut budget, &mut s)?;
+    }
     Ok(budget.pools.map(|p| (kinds::taken(&p), p.yard)))
 }
 

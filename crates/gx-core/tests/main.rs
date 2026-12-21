@@ -397,6 +397,7 @@ files! {
     stun_counters = "stun_counters.rs",
     tap_any_controller = "tap_any_controller.rs",
     tap_cost_dead_end = "tap_cost_dead_end.rs",
+    tap_creature_cost = "tap_creature_cost.rs",
     tap_helper_multi_unit = "tap_helper_multi_unit.rs",
     tap_helper_plain_land = "tap_helper_plain_land.rs",
     tap_helper_sacrifice_source = "tap_helper_sacrifice_source.rs",
