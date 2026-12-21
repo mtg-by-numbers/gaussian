@@ -36,11 +36,14 @@
 #           run opsd dispatched is red the way the backstop reports red.
 #   deck-cost  self-hosted, no secrets, manual runs only (opsd's three a day), once a day (#4348): its build
 #           job builds release `play` when the day's table is due (`tools/bench/widecheck.py due`: 08:00 UTC
-#           passed and docs/bench/deck-cost.json has no run of this date, so opsd's 08:00 dispatch runs it and
-#           the 16:00 one finds it done), and the measure job plays the 12 precons' mirror tables
-#           (`widecheck.py daily`) and rewrites deck-cost.json and the generated table of
-#           docs/bench/deck-cost.md, uploaded as `deck-cost.patch`. Two jobs: the release build alone takes
-#           most of a 10-minute cap.
+#           passed and neither main's docs/bench/deck-cost.json nor the open bot/pins's has a run of this date,
+#           so opsd's 08:00 dispatch runs it and the 16:00 one finds it done, merged or not), and the measure
+#           job plays the 12 precons' mirror tables (`widecheck.py daily`) and rewrites deck-cost.json and the
+#           generated table of docs/bench/deck-cost.md, uploaded as `deck-cost.patch`. Two jobs: a cold
+#           release build took 340 to 412 s here and a day's incremental one 157 s (4 jobs; fat LTO is serial),
+#           under the build's 540 s; the table took 40 s on 16 jobs, under its 420 s deadline. A failed build
+#           or table fails its job, so the run is red, prints a `FAIL` line, writes no table, and the next
+#           dispatch (16:00, then 00:00 for the next day) finds the table still due and tries again.
 #   m1-floors  self-hosted, no secrets: the M1 and M1+ deck counts (`m1_progress`) raise the floors file
 #           `crates/gx-bench/tests/m1/m1.floors` (tools/ci/m1_floors.py repin), uploaded as `m1-floors.patch`.
 #   open    GitHub-hosted, in the `pins` environment (main only), with the App key
@@ -602,16 +605,27 @@ jobs:
       - name: due
         id: due
         run: |
-          due=$(python3 -I tools/bench/widecheck.py due --data docs/bench/deck-cost.json)
+          # the open pins pull request may hold today's table, made at 08:00 and not merged yet
+          mkdir -p .spike
+          if git fetch -q --depth=1 origin bot/pins 2>/dev/null; then
+            git show FETCH_HEAD:docs/bench/deck-cost.json > .spike/pending-deck-cost.json 2>/dev/null || true
+          fi
+          due=$(python3 -I tools/bench/widecheck.py due --data docs/bench/deck-cost.json --data .spike/pending-deck-cost.json)
           echo "due=$due" >> "$GITHUB_OUTPUT"
-          [ "$due" = 1 ] || echo "deck-cost: not due (before 08:00 UTC, or today's table is in)"
+          [ "$due" = 1 ] || echo "deck-cost: not due (before 08:00 UTC, or today's table is on main or in the open bot/pins)"
       - name: build
         if: steps.due.outputs.due == '1'
         run: |
           set -euo pipefail
           export PATH="$HOME/.cargo/bin:$PATH"
           export CARGO_TARGET_DIR="$RUNNER_WORKSPACE/.gx-cache/deck-cost-target"
-          timeout --signal=TERM --kill-after=20 540 cargo build -q --release -p gx-bench --bin play
+          rc=0
+          timeout --signal=TERM --kill-after=20 540 cargo build -q --release -p gx-bench --bin play || rc=$?
+          if [ "$rc" != 0 ]; then
+            echo "::error title=deck-cost build failed::cargo build exit $rc; no table today until a later dispatch builds"
+            echo "deck-cost: FAIL release build exit $rc (124: over 540 s); the table stays due and the next dispatch tries again"
+            exit 1
+          fi
           cp "$CARGO_TARGET_DIR/release/play" play
       - name: upload play
         if: steps.due.outputs.due == '1'
@@ -623,12 +637,21 @@ jobs:
 
   deck-cost:
     needs: deck-cost-build
-    if: needs.deck-cost-build.outputs.due == '1'
+    # also after a failed build, to say so in its own job: a skipped job would hide that no table was made
+    if: always() && !cancelled() && needs.deck-cost-build.outputs.due == '1'
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
     timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
     outputs:
       changed: ${{ steps.d.outputs.changed }}
     steps:
+      - name: build
+        if: needs.deck-cost-build.result != 'success'
+        env:
+          RESULT: ${{ needs.deck-cost-build.result }}
+        run: |
+          echo "::error title=deck-cost not made::the build job ended $RESULT; no table today until a later dispatch"
+          echo "deck-cost: FAIL the release build ended $RESULT; no table is written and the next dispatch tries again"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -646,9 +669,11 @@ jobs:
           set -euo pipefail
           eval "$(tools/toolchain.sh env)"
           chmod +x .spike/deck-cost-bin/play
+          # widecheck fails (exit 1, `widecheck: FAIL`) on a failed or unplayed block or a deck with no counted
+          # game, and then writes nothing; its deadline (420 s) ends a slow run before the job's cap
           timeout --signal=TERM --kill-after=20 480 python3 -I tools/bench/widecheck.py daily --bin .spike/deck-cost-bin/play \
-            --out .spike/deck-cost --commit "$(git rev-parse --short=10 HEAD)" --data docs/bench/deck-cost.json --page docs/bench/deck-cost.md \
-            | tee .spike-deck-cost.out
+            --out .spike/deck-cost --deadline 420 --commit "$(git rev-parse --short=10 HEAD)" \
+            --data docs/bench/deck-cost.json --page docs/bench/deck-cost.md | tee .spike-deck-cost.out
           git add -N -- docs/bench/deck-cost.json
           git diff --name-only | python3 -I tools/ci/pins.py --only-ours
           git diff --binary -- docs/bench/deck-cost.json docs/bench/deck-cost.md > deck-cost.patch
