@@ -239,7 +239,7 @@ pub(super) fn start_engines_bit(
     e: &ChEntry,
 ) -> u32 {
     let ctl = usize::from(e.controller());
-    if !prog.has_static_conds()
+    if !prog.has_start_engines()
         || s.status & status::FACE_DOWN != 0
         || e.flags & ch_flag::LOST_ALL != 0
         || ctl >= f.n_seats.min(8)
@@ -281,7 +281,7 @@ pub(super) fn retest_seat_driven(
     if desig_dirty {
         tested += super::dungeon::retest(f, sc, lay, prog, live);
     }
-    if !(status_dirty || desig_dirty) || !prog.has_static_conds() {
+    if !(status_dirty || desig_dirty) || !prog.has_start_engines() {
         return tested;
     }
     let any_zero = (0..f.n_seats.min(f.n).min(8))

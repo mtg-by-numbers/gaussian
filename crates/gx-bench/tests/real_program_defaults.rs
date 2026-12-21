@@ -60,6 +60,8 @@ const KEPT: &[(&str, &str)] = &[
     ("has_turn_entries", "no real card with an \"as this transforms\" ability compiles yet (all 4 have other front gaps), so false is right until PR 3 wires RealBook (CR 701.27i)"),
     ("turn_entry", "as `has_turn_entries` (CR 701.27i)"),
     ("granted_static", "no real card compiles a granted static routine yet, so None is right until PR 3 wires RealBook (CR 113.10, 613.1f)"),
+    ("has_start_engines", "defaults to `has_static_conds`, which RealBook overrides; a follow-up owner-ok PR wires a dedicated `Statics` flag (CR 702.179a)"),
+    ("has_yard_grants", "defaults to `has_repl_defs`, which RealBook overrides; a follow-up owner-ok PR wires a dedicated `Replaces` flag (CR 702.52a)"),
 ];
 
 /// `src` without its `//` comments.

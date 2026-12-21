@@ -309,6 +309,55 @@ fn stamp(slot: &Slot) -> u32 {
     }
 }
 
+/// Words of a stack slot bitmap covering up to `n8::S` slots.
+const MAX_WORDS: usize = gx_state::store::n8::S.div_ceil(64);
+
+/// Calls `f(si, slot)` in ascending slot order over the public shared zones
+/// (`battlefield`, `stack`, `exile`, `command`) when `off_field_empty`, else
+/// over `0..facts.slot_high`.
+#[inline]
+fn for_each_candidate(
+    f: &Facts<'_>,
+    off_field_empty: bool,
+    mut visit: impl FnMut(usize, &Slot) -> Result<(), DeriveError>,
+) -> Result<(), DeriveError> {
+    if !off_field_empty {
+        for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
+            visit(si, slot)?;
+        }
+        return Ok(());
+    }
+    let mut set = [0u64; MAX_WORDS];
+    let mut words_hi = 0usize;
+    for z in [
+        gx_state::zone::battlefield(f.n),
+        gx_state::zone::stack(f.n),
+        gx_state::zone::exile(f.n),
+        gx_state::zone::command(f.n),
+    ] {
+        for &raw in gx_state::zone::segment(f.order, f.zones, f.index, z) {
+            let si = usize::from(raw);
+            if si < f.slot_high
+                && let Some(w) = set.get_mut(si / 64)
+            {
+                *w |= 1u64 << (si % 64);
+                words_hi = words_hi.max(si / 64 + 1);
+            }
+        }
+    }
+    for (wi, &word) in set.iter().take(words_hi).enumerate() {
+        let mut m = word;
+        while m != 0 {
+            let si = wi * 64 + m.trailing_zeros() as usize;
+            m &= m - 1;
+            if let Some(slot) = f.slots.get(si) {
+                visit(si, slot)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 #[inline(never)]
 pub(super) fn add(
     f: &Facts<'_>,
@@ -333,74 +382,98 @@ pub(super) fn add(
     let mask = (statics_on && !has_copy)
         .then(|| prog.card_masks().map(|m| m.statics))
         .flatten();
-    for (si, slot) in f.slots.iter().take(f.slot_high).enumerate() {
+    let off_field_empty = !statics_on || off_field.is_some_and(|w| w.iter().all(|&x| x == 0));
+    for_each_candidate(f, off_field_empty, |si, slot| {
         bases |= slot.ctl_base;
         effect += add_hone(f, prog, b, (si, slot), (effect, effects))?;
         if !statics_on || !may_function((off_field, mask), slot, f.n, hidden) {
-            continue;
+            return Ok(());
         }
         let here = zone_bit_of(slot.zone, f.n);
         if here == 0 {
-            continue;
+            return Ok(());
         }
         let top = face_for(f, prog, (si, slot), has_copy);
         // A merged permanent has the statics of every component (CR 702.140e).
         let lower = crate::chars::lower_faces(prog, f.piles, slot);
         for (nth, (card, face)) in core::iter::once(top).chain(lower).enumerate() {
-            let statics = prog.statics(card, face);
-            if statics.is_empty() {
-                continue;
-            }
-            let src = ObjRef {
-                slot: si as u16,
-                incarnation: slot.incarnation,
-            };
-            let level = class_level(prog, slot.ctl_base);
-            let sets = exception_sets(f, prog, (si, slot), has_copy);
-            let unsolved = prog.has_cases() && !gx_state::event::emit::is_solved(slot.ctl_base);
-            for (idx, st) in statics.iter().enumerate() {
-                if sets != 0 && defines_set(prog, st, sets) {
-                    continue;
-                }
-                let Some(zones) = zones_now(
-                    f,
-                    prog,
-                    (slot, here),
-                    (card, face, idx as u8, st.zones),
-                    (level, unsolved),
-                ) else {
-                    continue;
-                };
-                let codes = b.dyn_codes;
-                let Some(reserve) = (!conds).then_some(0).or_else(|| {
-                    kept_reserve(f, prog, b, (si, slot), (card, face, idx as u8), monarch)
-                }) else {
-                    continue;
-                };
-                // A lower component's conditioned static is not listed: its entry
-                // names no component, so the walk would read the top's static at
-                // `idx` (needs a component index in the entry's reserve word).
-                if nth > 0 && reserve != 0 {
-                    b.dyn_codes = codes;
-                    continue;
-                }
-                if effect >= effects {
-                    return Err(DeriveError::Capacity(ID));
-                }
-                let walks = !gate_power_unwalked(prog, reserve, (card, face, idx as u8));
-                push_kept(
-                    prog,
-                    b,
-                    st,
-                    (src.to_u32(), stamp(slot), zones),
-                    (effect as u16, reserve, codes),
-                    walks,
-                )?;
-                effect += 1;
-            }
+            add_face_statics(
+                (f, prog),
+                b,
+                (si, slot, here, nth),
+                (card, face),
+                (has_copy, conds, monarch),
+                (&mut effect, effects),
+            )?;
         }
-    }
+        Ok(())
+    })?;
     b.special |= (u32::from(bases & 0xF != 0) * head::special::CONTROLS)
         | (u32::from(b.dyn_codes != 0) * head::special::DYNAMIC);
+    Ok(())
+}
+
+/// Pushes each active static of component `(card, face)` of `slot` into `b`.
+#[inline]
+fn add_face_statics(
+    (f, prog): (&Facts<'_>, &dyn Program),
+    b: &mut Builder<'_>,
+    (si, slot, here, nth): (usize, &Slot, u8, usize),
+    (card, face): (u16, u8),
+    (has_copy, conds, monarch): (bool, bool, bool),
+    (effect, effects): (&mut usize, usize),
+) -> Result<(), DeriveError> {
+    let statics = prog.statics(card, face);
+    if statics.is_empty() {
+        return Ok(());
+    }
+    let src = ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    };
+    let level = class_level(prog, slot.ctl_base);
+    let sets = exception_sets(f, prog, (si, slot), has_copy);
+    let unsolved = prog.has_cases() && !gx_state::event::emit::is_solved(slot.ctl_base);
+    for (idx, st) in statics.iter().enumerate() {
+        if sets != 0 && defines_set(prog, st, sets) {
+            continue;
+        }
+        let Some(zones) = zones_now(
+            f,
+            prog,
+            (slot, here),
+            (card, face, idx as u8, st.zones),
+            (level, unsolved),
+        ) else {
+            continue;
+        };
+        let codes = b.dyn_codes;
+        let Some(reserve) = (!conds)
+            .then_some(0)
+            .or_else(|| kept_reserve(f, prog, b, (si, slot), (card, face, idx as u8), monarch))
+        else {
+            continue;
+        };
+        // A lower component's conditioned static is not listed: its entry
+        // names no component, so the walk would read the top's static at
+        // `idx` (needs a component index in the entry's reserve word).
+        if nth > 0 && reserve != 0 {
+            b.dyn_codes = codes;
+            continue;
+        }
+        if *effect >= effects {
+            return Err(DeriveError::Capacity(ID));
+        }
+        let walks = !gate_power_unwalked(prog, reserve, (card, face, idx as u8));
+        push_kept(
+            prog,
+            b,
+            st,
+            (src.to_u32(), stamp(slot), zones),
+            (*effect as u16, reserve, codes),
+            walks,
+        )?;
+        *effect += 1;
+    }
     Ok(())
 }

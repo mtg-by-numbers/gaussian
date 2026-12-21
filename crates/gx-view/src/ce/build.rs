@@ -1,7 +1,7 @@
 //! `ce`'s entry builder: collects entries into a slice, marks header bits, and
 //! sorts them into walk order (CR 613.3, 613.7; 06 "Data").
 
-use super::{ID, entry_from_bytes, entry_to_bytes, flag, head, part};
+use super::{ID, entry_to_bytes, flag, head, part, set_u16, u16_at, u32_at};
 use crate::derive::DeriveError;
 use gx_state::store::d06_layers::CeEntry;
 
@@ -134,6 +134,21 @@ impl Builder<'_> {
     }
 }
 
+/// Inline walk-order key read directly from a 32-byte encoded `CeEntry`
+/// (offsets match [`super::entry_to_bytes`]: `src` 0..4, `ts` 4..8, `part` 14,
+/// `layer` 15, `flags` 24, `effect` 28..30).
+#[inline(always)]
+fn key_bytes(b: &[u8]) -> (u8, u8, u32, u16, u16, u8) {
+    let layer = b.get(15).copied().unwrap_or(0);
+    let cda = b.get(24).copied().unwrap_or(0) & flag::CDA != 0;
+    let ts = u32_at(b, 4);
+    let slot = if cda { u16_at(b, 0) } else { 0 };
+    let effect = u16_at(b, 28);
+    let part = b.get(14).copied().unwrap_or(0);
+    let (layer, class, ts) = rank(layer, cda, ts);
+    (layer, class, ts, slot, effect, part)
+}
+
 /// Puts the first `n` entries of `out` in walk order and numbers them:
 /// an insertion sort, entries are few (S/2 at most).
 pub(super) fn sort(out: &mut [u8], n: usize) {
@@ -147,19 +162,15 @@ pub(super) fn sort(out: &mut [u8], n: usize) {
             ) else {
                 break;
             };
-            if key(&entry_from_bytes(a)) <= key(&entry_from_bytes(b)) {
+            if key_bytes(a) <= key_bytes(b) {
                 break;
             }
             a.swap_with_slice(b);
             j -= 1;
         }
     }
+    // `CeEntry.order` sits at byte offset 20 (two LE bytes).
     for i in 0..n {
-        let at = CeEntry::SIZE * i;
-        if let Some(b) = out.get_mut(at..at + CeEntry::SIZE) {
-            let mut e = entry_from_bytes(b);
-            e.order = i as u16;
-            b.copy_from_slice(&entry_to_bytes(&e));
-        }
+        set_u16(out, CeEntry::SIZE * i + 20, i as u16);
     }
 }

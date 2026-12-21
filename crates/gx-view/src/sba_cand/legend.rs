@@ -45,19 +45,30 @@ pub fn group_probes() -> usize {
     PROBES.load(core::sync::atomic::Ordering::Relaxed)
 }
 
-/// Slot `si`'s legend key and whether it is a world permanent, from one
-/// `chars` read and one supertype byte (the group checks of 704.5j and 704.5k).
-pub(super) fn group_probe(f: &Facts<'_>, v: &View<'_>, si: usize) -> (Option<(u32, u8)>, bool) {
+/// Slot `si`'s legend key and whether it is a world permanent, from an
+/// already-decoded `ChEntry` (no second 56-byte decode).
+pub(super) fn group_probe_with(
+    f: &Facts<'_>,
+    si: usize,
+    e: Option<&gx_state::store::d06_layers::ChEntry>,
+) -> (Option<(u32, u8)>, bool) {
     #[cfg(debug_assertions)]
     PROBES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-    let on = f.slots.get(si).is_some_and(|s| on_battlefield(f, s));
-    let Some(e) = on.then(|| chars::get(v, si)).flatten() else {
+    let Some(e) = e else {
         return (None, false);
     };
-    let st = supertypes(&e);
+    let st = supertypes(e);
     let key = (st & ty::LEGENDARY != 0 && e.name != 0 && !legend_unread() && !token_unread(f, si))
         .then_some((e.name, e.controller()));
     (key, st & ty::WORLD != 0 && !world::ignored())
+}
+
+/// Slot `si`'s legend key and whether it is a world permanent, from one
+/// `chars` read and one supertype byte (the group checks of 704.5j and 704.5k).
+pub(super) fn group_probe(f: &Facts<'_>, v: &View<'_>, si: usize) -> (Option<(u32, u8)>, bool) {
+    let on = f.slots.get(si).is_some_and(|s| on_battlefield(f, s));
+    let e = on.then(|| chars::get(v, si)).flatten();
+    group_probe_with(f, si, e.as_ref())
 }
 
 /// The 704.5j legend groups (09-legend-group): rebuilt from the slots when a

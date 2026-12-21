@@ -492,30 +492,35 @@ fn add_records(
     b: &mut Builder<'_>,
 ) -> Result<usize, DeriveError> {
     let mut effect = 0;
-    for (k, rec) in f.ce.iter().enumerate() {
-        if derive::has(f.ce_free, k) {
-            continue;
-        }
-        if rec.dur_kind == dur::UNTIL_YOUR_NEXT_TURN && rec.controller() < 8 {
-            b.special |= 1 << (head::special::NEXT_TURN_SHIFT + u32::from(rec.controller()));
-        }
-        let parts = record_parts(rec, prog);
-        // CR 613.6: each part of the effect applies in its own layer. Engine
-        // point: the effect applies its first part alone.
-        let parts = if gx_state::mutant::on("first-part-only") {
-            parts.min(1)
-        } else {
-            parts
-        };
-        let at = (k, sum::record_hash(rec), sum::off_field(f, rec));
-        for i in 0..parts {
-            if let Some(e) = record_entry(at, effect, rec, i, parts > 1, prog) {
-                let p = part_of(prog, e.routine, e.part);
-                b.mark(prog, p.as_ref(), e.layer);
-                b.push(e)?;
+    for (w, &free) in f.ce_free.iter().enumerate() {
+        let mut live = !free;
+        while live != 0 {
+            let k = w * 32 + live.trailing_zeros() as usize;
+            live &= live - 1;
+            let Some(rec) = f.ce.get(k) else {
+                break;
+            };
+            if rec.dur_kind == dur::UNTIL_YOUR_NEXT_TURN && rec.controller() < 8 {
+                b.special |= 1 << (head::special::NEXT_TURN_SHIFT + u32::from(rec.controller()));
             }
+            let parts = record_parts(rec, prog);
+            // CR 613.6: each part of the effect applies in its own layer. Engine
+            // point: the effect applies its first part alone.
+            let parts = if gx_state::mutant::on("first-part-only") {
+                parts.min(1)
+            } else {
+                parts
+            };
+            let at = (k, sum::record_hash(rec), sum::off_field(f, rec));
+            for i in 0..parts {
+                if let Some(e) = record_entry(at, effect, rec, i, parts > 1, prog) {
+                    let p = part_of(prog, e.routine, e.part);
+                    b.mark(prog, p.as_ref(), e.layer);
+                    b.push(e)?;
+                }
+            }
+            effect += 1;
         }
-        effect += 1;
     }
     Ok(effect)
 }
@@ -663,8 +668,10 @@ fn build(r: &mut Refresh<'_, '_, '_>, at: usize) -> Result<(usize, u32, u16, boo
 /// states), walk every slot otherwise.
 fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let old_n = u16_at(r.parts.ce_orders, head::COUNT) as usize;
+    let old_flags = u16_at(r.parts.ce_orders, head::FLAGS);
     let old_sum = u32_at(r.parts.ce_orders, head::SUM);
-    let old_blessing = (special(r.parts.ce_orders) >> head::special::BLESSING_SHIFT) as u8;
+    let old_special = special(r.parts.ce_orders);
+    let old_blessing = (old_special >> head::special::BLESSING_SHIFT) as u8;
     let old_word = u32_at(r.parts.ce_orders, head::DYN_CODES);
     let old_crown = old_word >> head::MONARCH_SEATS_SHIFT;
     let side = !r.full && old_n.saturating_mul(2) <= r.parts.ce_entries.len() / CeEntry::SIZE;
@@ -733,6 +740,23 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         head::DYN_CODES,
         u32::from(dyn_codes) | (u32::from(seats) << head::MONARCH_SEATS_SHIFT) | walked,
     );
+    finish_orders(
+        r,
+        (n, flags, sum, dyn_codes),
+        (diff, old_flags, old_sum, old_special, old_word),
+    );
+    Ok(n as u32)
+}
+
+/// Writes the `ce_orders` tail (read hints, `DYN` bit, checksum, `REACH_SRC`)
+/// and bumps `CE_OUT` when `ce`'s output differs from the previous build.
+#[inline]
+fn finish_orders(
+    r: &mut Refresh<'_, '_, '_>,
+    (n, flags, sum, dyn_codes): (usize, u16, u32, u16),
+    (diff, old_flags, old_sum, old_special, old_word): (Diff, u16, u32, u32, u32),
+) {
+    let o = &mut *r.parts.ce_orders;
     crate::chars::seed::record_reads(r.prog, o, &*r.parts.ce_entries);
     // The fresh mask carries the bit the pull reads with it (gx-state
     // `set_dyn`): set only when the last build saw a live-zone dynamic static.
@@ -741,7 +765,15 @@ fn rebuild(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
         x.copy_from_slice(&sum.to_le_bytes());
     }
     write_reach_src(o, &*r.parts.ce_entries, n, r.parts.dr.s);
-    Ok(n as u32)
+    let output_changed = r.full
+        || !matches!(diff, Diff::Same)
+        || sum != old_sum
+        || u32_at(o, head::SPECIAL) != old_special
+        || (u32_at(o, head::DYN_CODES) & 0x00FF_FFFF) != (old_word & 0x00FF_FFFF)
+        || (flags & head::GRANTS_STATIC) != (old_flags & head::GRANTS_STATIC);
+    if output_changed {
+        derive::bump_ce_out(&mut r.parts.dr);
+    }
 }
 
 // ---------------------------------------------------------------- durations

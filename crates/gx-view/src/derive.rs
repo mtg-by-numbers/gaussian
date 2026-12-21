@@ -76,6 +76,13 @@ pub const CHARS_EPOCH: usize = COUNT;
 /// own generation, so a refresh that moved nothing (a tap) leaves them fresh.
 pub const CHARS_OUT: usize = COUNT + 1;
 
+/// Word index in `derived.generations` (0..64 facet-word range, unused by any
+/// facet) of the `ce` output generation: one more each time a `ce` refresh
+/// changes `ce_entries` or `ce_orders`. Views that depend on `ce` stamp this
+/// word, not `ce`'s own generation, so a quiet `ce` refresh leaves them fresh.
+pub const CE_OUT_WORD: usize = 63;
+const _: () = assert!(gx_state::event::facet::COUNT <= CE_OUT_WORD && CE_OUT_WORD < 64);
+
 impl ViewId {
     /// Every view, in dependency order.
     pub const ALL: [ViewId; COUNT] = [
@@ -463,6 +470,23 @@ pub(crate) fn set_view_generation(dr: &mut DerivedRegions<'_>, v: usize, g: u32)
     }
 }
 
+/// The `ce` output generation ([`CE_OUT_WORD`]): bumped only when a `ce`
+/// refresh actually changes `ce_entries` or `ce_orders`.
+#[inline]
+pub(crate) fn ce_out_generation(dr: &DerivedRegions<'_>) -> u32 {
+    dr.generation(CE_OUT_WORD)
+}
+
+/// Bumps the `ce` output generation ([`CE_OUT_WORD`]) by one (D11).
+#[inline]
+pub(crate) fn bump_ce_out(dr: &mut DerivedRegions<'_>) {
+    let at = 4 * CE_OUT_WORD;
+    let next = dr.generation(CE_OUT_WORD).wrapping_add(1);
+    if let Some(b) = dr.generations.get_mut(at..at + 4) {
+        b.copy_from_slice(&next.to_le_bytes());
+    }
+}
+
 /// The owed-set index of view `v` (gx-state `OWED_VIEWS`), if it has one:
 /// `trig_index` 0, `repl_index` 1, `sba_cand` 2.
 pub const fn owed_index(v: ViewId) -> Option<usize> {
@@ -682,6 +706,7 @@ fn refresh_closure<'a>(
         let take_seat = takeable_fresh(&parts.dr, fresh, x, spec.seat_inputs, true);
         let take_slot = takeable_fresh(&parts.dr, fresh, x, spec.slot_inputs, false);
         let out = parts.dr.view_generation(CHARS_OUT);
+        let ce_out = ce_out_generation(&parts.dr);
         let mut r = Refresh {
             facts,
             parts: &mut *parts,
@@ -716,7 +741,12 @@ fn refresh_closure<'a>(
         }
         fresh |= x.bit();
         *views |= x.bit();
-        if x != ViewId::Chars || parts.dr.view_generation(CHARS_OUT) != out {
+        let output_moved = match x {
+            ViewId::Ce => ce_out_generation(&parts.dr) != ce_out,
+            ViewId::Chars => parts.dr.view_generation(CHARS_OUT) != out,
+            _ => true,
+        };
+        if output_moved {
             *moved |= x.bit();
             let deps = dependents(i);
             fresh &= !deps;

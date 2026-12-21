@@ -579,6 +579,12 @@ impl Program for NonDefault {
     fn has_static_conds(&self) -> bool {
         true
     }
+    fn has_start_engines(&self) -> bool {
+        true
+    }
+    fn has_yard_grants(&self) -> bool {
+        true
+    }
     fn static_cond(&self, _: u16, _: u8, _: u8) -> u8 {
         static_cond::MONARCH
     }
@@ -723,7 +729,13 @@ fn assert_forwards_non_default(p: &dyn Program) {
     assert_eq!(p.trigger_case_gate(1, 0, 0), case_gate::REQUIRES_SOLVED);
     assert!(p.trigger_solves_by_routine(1) && p.trigger_batch(1));
     assert_eq!(p.record_min_level(1, 0, 0, 0), 4);
-    assert!(p.has_static_conds() && p.has_dynamic_static_conds() && p.has_ascend());
+    assert!(
+        p.has_static_conds()
+            && p.has_start_engines()
+            && p.has_yard_grants()
+            && p.has_dynamic_static_conds()
+            && p.has_ascend()
+    );
     assert_eq!(p.static_cond(1, 0, 0), static_cond::MONARCH);
     assert_eq!(p.static_cond_arg(1, 0, 0), (0b100, 3));
     assert_eq!(p.choosable_names(), &[3, 7]);

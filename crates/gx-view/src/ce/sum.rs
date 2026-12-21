@@ -22,7 +22,7 @@
 use super::head::special as sp;
 use super::part::{Op, Part, Program};
 use super::{part_of, record_parts};
-use crate::derive::{self, Facts};
+use crate::derive::Facts;
 use gx_state::event::emit::{ce_scope, record_to_bytes};
 use gx_state::store::d06_layers::CeRecord;
 
@@ -126,17 +126,25 @@ fn locked_sum(mut h: u32, words: &[u32], high: usize) -> u32 {
 pub(super) fn record_sum(f: &Facts<'_>, prog: &dyn Program, risky: bool) -> u32 {
     let mut h = checksum(FNV, &[risky as u8]);
     let words = f.locked.len() / ce_scope::SETS as usize;
-    for (k, rec) in f.ce.iter().enumerate() {
-        if derive::has(f.ce_free, k) || (!risky && narrow_record(rec, prog)) {
-            continue;
-        }
-        h = checksum(h, &record_to_bytes(rec));
-        if let Some(set) = ce_scope::set(rec.scope) {
-            h = locked_sum(
-                h,
-                f.locked.get(set * words..(set + 1) * words).unwrap_or(&[]),
-                f.slot_high,
-            );
+    for (w, &free) in f.ce_free.iter().enumerate() {
+        let mut live = !free;
+        while live != 0 {
+            let k = w * 32 + live.trailing_zeros() as usize;
+            live &= live - 1;
+            let Some(rec) = f.ce.get(k) else {
+                break;
+            };
+            if !risky && narrow_record(rec, prog) {
+                continue;
+            }
+            h = checksum(h, &record_to_bytes(rec));
+            if let Some(set) = ce_scope::set(rec.scope) {
+                h = locked_sum(
+                    h,
+                    f.locked.get(set * words..(set + 1) * words).unwrap_or(&[]),
+                    f.slot_high,
+                );
+            }
         }
     }
     h

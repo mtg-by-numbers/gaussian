@@ -89,6 +89,12 @@ macro_rules! items {
         fn card_masks(&self) -> Option<CardMasks<'_>> {
             None
         }
+        /// Whether any face carries Start your engines! (`static_cond::START_YOUR_ENGINES`,
+        /// CR 702.179a): `sba_cand` skips per-permanent and designation scans when false.
+        /// Defaults to [`Self::has_static_conds`].
+        fn has_start_engines(&self) -> bool {
+            self.has_static_conds()
+        }
     };
 }
 pub(in crate::ce::part) use items;
