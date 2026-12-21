@@ -10,7 +10,8 @@ gx_alloc::install!();
 
 use gx_compile::layout::types as ty;
 use gx_core::control::{Ctx, DecisionKind, Env, Outcome, StoreRng, apply, game, step};
-use gx_core::legal::{self, class, class_of};
+use gx_core::control::activate::operand;
+use gx_core::legal::{self, class, class_of, code};
 use gx_prog::casting::{Casting, flag};
 use gx_prog::filter::{self as pf, Filter};
 use gx_prog::op::{assemble, d02_ir_program_filters::Op};
@@ -109,6 +110,12 @@ impl Program for Book {
         (s.ops, s.regs, s.routine) = (&self.0[1..], 1, c);
         Some(s)
     }
+    fn spell_by_routine(&self, r: u16) -> Option<Spell<'_>> {
+        self.spell(r, 0)
+    }
+    fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
+        self.ability(r.checked_sub(100)?, 0, 0)
+    }
     fn ability(&self, card: u16, _: u8, i: u8) -> Option<Ability<'_>> {
         let (costs, made): (&'static [Leg], &'static [u32]) = match (card, i) {
             (URN, 0) => (&ANY_CARD, &RED),
@@ -131,6 +138,19 @@ type St = n4::Store;
 /// (owned by it; [`SAC_TOKEN`] a token), `hand` in its hand and `gy` in its
 /// graveyard, each in slot order.
 fn listed(bf: &[u16], hand: &[u16], gy: &[u16]) -> bool {
+    run(bf, hand, gy, false).0
+}
+
+/// Whether the window offered [`SAC`]'s ability, and the zones of [`ESC`],
+/// [`BODY`] and [`SAC`] once the cast is on the stack ([`run`]).
+type Paid = (bool, [Vec<u8>; 3]);
+
+/// [`listed`], and with `play` the first listed cast played through its
+/// payment window: a [`SAC`] mana ability first when the window offers one,
+/// then any other, then `DONE`, and each card choice's first option. Gives
+/// whether the window offered [`SAC`]'s ability and, once the caster has
+/// priority again, the zones of the cards [`ESC`], [`BODY`] and [`SAC`] are in.
+fn run(bf: &[u16], hand: &[u16], gy: &[u16], play: bool) -> (bool, Option<Paid>) {
     let (mut g, mut d) = (Box::new(St::EMPTY), Box::new(n4::Derived::ZERO));
     let (mut x, mut add) = (Box::new(Scratch::ZERO), [Op::ZERO; 2]);
     assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
@@ -177,13 +197,59 @@ fn listed(bf: &[u16], hand: &[u16], gy: &[u16]) -> bool {
             }
         }
     }
-    let armed = gx_alloc::check::arm();
-    let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
-    let (f, k) = (cx.frame(dec.frame).unwrap(), dec.kind);
-    let count = legal::fill(&mut cx, f, k);
-    let hit = (0..count).any(|i| class_of(legal::nth(&mut cx, f, k, i).unwrap()) == class::CAST);
-    assert_eq!(armed.disarm(), 0);
-    hit
+    let hit = {
+        let armed = gx_alloc::check::arm();
+        let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+        let (f, k) = (cx.frame(dec.frame).unwrap(), dec.kind);
+        let count = legal::fill(&mut cx, f, k);
+        let hit =
+            (0..count).any(|i| class_of(legal::nth(&mut cx, f, k, i).unwrap()) == class::CAST);
+        assert_eq!(armed.disarm(), 0);
+        hit
+    };
+    if !(play && hit) {
+        return (hit, None);
+    }
+    // The board was set after the decision was posed: pose it again (as `sba7`).
+    g.control.flags &= !gx_state::event::emit::DECISION_PENDING;
+    let o = step::<Undo, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env).unwrap();
+    let Outcome::Decision(mut dec) = o else { panic!("{o:?}") };
+    let (mut cast, mut offered) = (false, false);
+    for _ in 0..40 {
+        let codes: Vec<u32> = {
+            let mut cx = Ctx::<Undo, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+            let (f, k) = (cx.frame(dec.frame).unwrap(), dec.kind);
+            let count = legal::fill(&mut cx, f, k);
+            (0..count).map(|i| legal::nth(&mut cx, f, k, i).unwrap()).collect()
+        };
+        if cast && dec.kind == DecisionKind::Priority {
+            let zones = |card: u16| -> Vec<u8> {
+                g.slots.iter().filter(|s| s.card == card).map(|s| s.zone).collect()
+            };
+            return (hit, Some((offered, [zones(ESC), zones(BODY), zones(SAC)])));
+        }
+        let sac = g.slots.iter().enumerate().find_map(|(i, s)| {
+            (s.card == SAC && s.zone == zone::battlefield(4))
+                .then(|| code(class::MANA, operand(i as u16, 0)))
+        });
+        let at = |want: &dyn Fn(u32) -> bool| codes.iter().position(|&c| want(c));
+        let i = if dec.kind == DecisionKind::Priority {
+            cast = true;
+            at(&|c| class_of(c) == class::CAST)
+        } else if let Some(i) = sac.and_then(|m| at(&|c| c == m)) {
+            offered = true;
+            Some(i)
+        } else {
+            at(&|c| class_of(c) == class::MANA)
+                .or_else(|| at(&|c| class_of(c) == class::CHOOSE))
+                .or_else(|| at(&|c| c == code(class::DONE, 0)))
+        };
+        let i = i.unwrap_or_else(|| panic!("{dec:?}: {codes:x?}"));
+        let o = apply::<Undo, (), St, StoreRng>(&mut g, &mut d, &mut (), &mut env, dec.tag, i as u16);
+        let Outcome::Decision(next) = o.unwrap() else { panic!("no decision") };
+        dec = next;
+    }
+    panic!("the cast did not finish")
 }
 
 /// CR 601.2g-h, 702.138a: the creature's own sacrifice puts its card into the
@@ -195,7 +261,27 @@ fn a_card_a_mana_sacrifice_puts_in_the_graveyard_pays_an_escape_exile() {
     assert!(listed(&[URN, SAC], &[], &[ESC, BODY, BODY]));
     assert!(!listed(&[SAC_TOKEN, URN], &[], &[ESC, BODY, BODY]));
     assert!(!listed(&[SAC, URN], &[], &[ESC, BODY]));
-    assert!(!listed(&[SAC, PEAK], &[], &[ESC, BODY]));
+}
+
+/// CR 601.2g-h, 702.138a: one other graveyard card is short of the escape's
+/// two now, but the creature's own sacrifice for mana puts the second there
+/// before the costs are paid, so the cast is listed, the window offers that
+/// sacrifice, and the escape exiles both cards. A token is no card, and with
+/// nothing to come the count stays short (#6546).
+#[test]
+fn an_escape_short_of_cards_now_counts_the_card_a_mana_sacrifice_brings() {
+    assert!(listed(&[SAC, PEAK], &[], &[ESC, BODY]));
+    assert!(listed(&[PEAK, SAC], &[], &[ESC, BODY]));
+    assert!(listed(&[SAC, SAC], &[], &[ESC]));
+    assert!(!listed(&[SAC_TOKEN, PEAK], &[], &[ESC, BODY]));
+    assert!(!listed(&[PEAK, PEAK], &[], &[ESC, BODY]));
+    assert!(!listed(&[SAC, PEAK], &[], &[ESC]));
+    let (hit, paid) = run(&[SAC, PEAK], &[], &[ESC, BODY], true);
+    let (offered, [esc, body, sac]) = paid.expect("listed and played");
+    assert!(hit && offered, "the window offers the sacrifice");
+    assert_eq!(esc.last(), Some(&zone::stack(4)), "{esc:?}");
+    assert_eq!(body.last(), Some(&zone::exile(4)), "{body:?}");
+    assert!(sac.contains(&zone::exile(4)), "{sac:?}");
 }
 
 /// CR 118.3, 601.2h, 605.3a: with every other card held for the escape cost,

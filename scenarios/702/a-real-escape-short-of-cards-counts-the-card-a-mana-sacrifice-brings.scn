@@ -1,0 +1,58 @@
+# Two seats. Mana abilities are activated before a spell's costs are paid (CR
+# 601.2g-h), so a card that a mana ability's own sacrifice puts into its
+# owner's graveyard is there when escape's exile is paid (CR 702.138a). Escape
+# is castable when the graveyard is one card short now and that card is still
+# to come. A real sorcery with escape that exiles two other cards for {2}{R}
+# (Oracle id 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1) lies in p1's graveyard with
+# one real Aura card (Oracle id b5bc4adf-9105-4901-989c-63612314af5c). p1
+# controls a real creature that taps and sacrifices itself for {C}{C} (Oracle
+# id 68ac061a-e4a3-46df-9169-62f6a8481584) and a real basic land that taps for
+# {R} (Oracle id a3fb7228-e76b-4e96-a40e-20b5fed75685). The cast is offered,
+# and paid: the creature's card is the second card exiled (#6546).
+scenario a-real-escape-short-of-cards-counts-the-card-a-mana-sacrifice-brings
+cites 702.138a
+source cr-rule 702.138a
+seats 2
+format duel
+tag keyword escape mana graveyard sacrifice oracle
+def "Ember Ploy" oracle 46fd9b9e-ef8f-41d6-9f1d-040bb7fe74c1
+def "Gilt Charm" oracle b5bc4adf-9105-4901-989c-63612314af5c
+def "Spark Servant" oracle 68ac061a-e4a3-46df-9169-62f6a8481584
+def "Red Peak" oracle a3fb7228-e76b-4e96-a40e-20b5fed75685
+
+[setup]
+card p1 graveyard "Ember Ploy" as @ploy
+card p1 graveyard "Gilt Charm" as @charm
+card p1 battlefield "Spark Servant" as @servant
+card p1 battlefield "Red Peak" as @peak
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[expect]
+castable-as @ploy escape
+
+[actions]
+p1 activate @servant ability 0
+
+[expect]
+zone @servant graveyard
+pool p1 2
+
+[actions]
+p1 activate @peak
+
+[expect]
+pool p1 3
+
+[actions]
+p1 cast @ploy as escape
+p1 choose @charm
+p1 choose @servant
+
+[expect]
+zone @charm exile
+zone @servant exile
+zone @ploy stack
+pool p1 0

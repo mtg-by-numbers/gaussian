@@ -17,6 +17,11 @@ group! {
     /// The potential counts no mana ability with a forage cost, so a cast its
     /// mana pays is not listed (wrong, CR 701.61a, 601.2g).
     ForageManaUncounted,
+    /// An escape cast whose graveyard is short of the cards its cost exiles
+    /// counts only the cards there now, not the ones a mana ability's own
+    /// sacrifice puts there first, so a payable escape cast is not listed
+    /// (wrong, CR 601.2g-h, 702.138a).
+    EscapeCountIgnoresCardsToCome,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -24,6 +29,10 @@ pub const POINTS: &[(M, &str)] = &[
     (M::EscapeIgnoresManaSacrifice, "escape-ignores-mana-sacrifice"),
     (M::YardSourceCountedWithoutCards, "yard-source-counted-without-cards"),
     (M::ForageManaUncounted, "forage-mana-uncounted"),
+    (
+        M::EscapeCountIgnoresCardsToCome,
+        "escape-count-ignores-cards-to-come",
+    ),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -45,6 +54,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         &["701.61a"],
         &["a-real-forage-source-and-a-graveyard-exile-spend-each-card-once"],
     ),
+    (
+        M::EscapeCountIgnoresCardsToCome,
+        &["702.138a"],
+        &["a-real-escape-short-of-cards-counts-the-card-a-mana-sacrifice-brings"],
+    ),
 ];
 
 /// The module each engine point breaks.
@@ -60,5 +74,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::ForageManaUncounted,
         "gx-core::control::activate::potential::legs::yard",
+    ),
+    (
+        M::EscapeCountIgnoresCardsToCome,
+        "gx-core::control::cast::origin::escape",
     ),
 ];

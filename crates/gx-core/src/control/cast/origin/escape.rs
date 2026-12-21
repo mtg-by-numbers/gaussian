@@ -129,15 +129,22 @@ pub(super) fn castable<
         slot,
         incarnation: inc,
     };
-    if costs::count(cx, o, seat, &rec.alt)? < rec.alt.n {
+    let have = costs::count(cx, o, seat, &rec.alt)?;
+    let yard = rec.alt.kind == spell_legs::EXILE_FROM_GRAVEYARD;
+    // The cards still to come, walked once and only for an exile leg.
+    let mut come = None;
+    if have < rec.alt.n && !short_now_enough_later(cx, seat, &rec, have, &mut come)? {
         return Ok(false);
     }
     spell.cost = rec.pips;
     // CR 601.2h, 118.3: a card the escape cost exiles pays no mana ability's
     // exile too, so the mana test holds `n` of those cards back, less the
     // cards a mana ability's own sacrifice puts there first (CR 601.2g).
-    if rec.alt.kind == spell_legs::EXILE_FROM_GRAVEYARD {
-        let come = crate::control::activate::to_come(cx, seat)?;
+    if yard {
+        let come = match come {
+            Some(c) => c,
+            None => crate::control::activate::to_come(cx, seat)?,
+        };
         let mut among = [0u32; SLOT_WORDS];
         costs::each(cx, o, seat, &rec.alt, |c| {
             if let Some(w) = among.get_mut(usize::from(c.slot) / 32) {
@@ -150,4 +157,33 @@ pub(super) fn castable<
     let ok = printed_testable(cx, seat, (slot, card), &spell, memo, false, 0);
     memo.release();
     ok
+}
+
+/// Whether escape's exile, `have` graveyard cards short of its count now, is
+/// met once the cards a mana ability's own sacrifice puts there are counted
+/// (`to_come`, stored in `come`): mana abilities are activated before costs
+/// are paid, so those cards are there to exile (CR 601.2g-h, 702.138a). Only
+/// escape's leg, which takes any other card; a graveyard cost of its own may
+/// take only some, so it counts the cards there now. Cold: only a short count
+/// runs it.
+#[cold]
+#[inline(never)]
+fn short_now_enough_later<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    rec: &Casting,
+    have: u16,
+    come: &mut Option<u16>,
+) -> Result<bool, StepError> {
+    // The wrong engine (point `escape-count-ignores-cards-to-come`) counts
+    // only the cards there now.
+    if !rec.escape()
+        || rec.alt.kind != spell_legs::EXILE_FROM_GRAVEYARD
+        || (gx_state::mutant::LIVE && gx_state::mutant::on("escape-count-ignores-cards-to-come"))
+    {
+        return Ok(false);
+    }
+    let c = crate::control::activate::to_come(cx, seat)?;
+    *come = Some(c);
+    Ok(have.saturating_add(c) >= rec.alt.n)
 }
