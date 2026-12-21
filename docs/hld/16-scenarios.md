@@ -1123,6 +1123,41 @@ hand cases of a leaves trigger at a life or hand fact, and no tracked scenario: 
 on it. Measured at the commit this was written against: `token-zone: 34 of 34 supported passed,
 0 unsupported, 0 misfits, 0 findings`, the same bytes twice.
 
+##### `token-sac`: tokens and sacrifice
+
+The second template from the gap ranking (tokens with sacrifice, #6485), played with real cards
+(`template::token_sac`). Three kinds of subject, each a printed card:
+
+- An outlet: a permanent whose one acting ability costs mana, maybe a tap, and the sacrifice of one
+  permanent its filter takes (a creature or a union with one, maybe "another", maybe "token" or
+  "nontoken"), with a fixed life gain, life loss or draw for its controller. Its controller holds a
+  creature token and a creature card, and an opponent a creature token. The choice offers only the
+  controller's permanents the filter takes, the outlet itself when it may (CR 701.21a); the token
+  picked is gone with no graveyard or exile holding it (111.7, 704.5d), the card picked is in the
+  graveyard, and the effect happens either way.
+- An edict: an instant or sorcery whose one instruction makes a target player, each player or each
+  opponent sacrifice one creature. The caster holds none; one target opponent, or the next two seats,
+  each hold a creature token and a creature card. Each sacrificing player chooses among only their
+  own, in turn order from the active player (701.21a, 101.4); the first picks the token, the second
+  the card, and the token ceases.
+- A watcher from `token-zone`'s shapes: a creature that hears its own death or leaving (it is the
+  token), or a permanent that hears another creature die, maybe only yours or your opponents',
+  maybe "token" or "nontoken". The token is sacrificed by a fixed real outlet (a cost whose effect
+  touches no life or hand) or by a fixed real edict its controller casts on itself; a sacrificed
+  token goes to the graveyard, so it dies and leaves and the abilities that look back hear it
+  (700.4, 603.6c, 603.10a), then it ceases. A "nontoken" or "token" watcher also plays the card
+  sacrificed as a cost, the control that fires the other way.
+
+Classes are the kind, the filter's token word or the shape, and whether the effect draws, three
+cards each. Its wrong engine is `CostSacrificedTokenSkipsDying` (`cr_111_token_points`): a token
+sacrificed to pay a cost ceases to exist on the spot, never put into a graveyard
+(`gx-core::control::activate::costs::moved::sacrifice`), so no dies or leaves ability hears it. It
+fails, at a life or hand fact, each watcher case that should hear a token sacrificed as a cost, and
+no tracked scenario. A wider point, every sacrificed token skipping its death, is killed by tracked encore
+scenarios, so the template's point is the cost path only. Measured at the commit this was written
+against: `token-sac: 52 of 52 supported passed, 1 unsupported, 0 misfits, 0 findings`, the same
+bytes twice.
+
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
@@ -1142,7 +1177,9 @@ Measured at the commit this was written against, on four threads (`GX_RUN_THREAD
 about 80 seconds, `--kills` about 13 minutes; every wrong engine a template kills, a tracked
 scenario kills too. With `token-zone` (#6485): 135 killed by a template's case, and one,
 `TokenLeavingCeasesAtOnce`, by no tracked scenario; tokens with zone-change triggers is no longer
-an uncovered pair (668 left).
+an uncovered pair (668 left). With `token-sac` (#6485): 135 killed by a template's case, and two,
+`TokenLeavingCeasesAtOnce` and `CostSacrificedTokenSkipsDying`, by no tracked scenario; tokens with
+sacrifice and zone-change triggers with sacrifice are no longer uncovered (666 left).
 
 ### Failure modes
 

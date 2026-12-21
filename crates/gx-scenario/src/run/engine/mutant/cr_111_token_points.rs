@@ -45,6 +45,11 @@ group! {
     /// it go (CR 111.7, 603.6c, 603.10a). No ledger row: only the
     /// `token-zone` template's cases kill it (`template::SPECS`).
     TokenLeavingCeasesAtOnce,
+    /// A token sacrificed to pay a cost ceases to exist on the spot, never put
+    /// into a graveyard, so no dies ability hears it go (CR 701.21a, 700.4,
+    /// 111.7). No ledger row: only the `token-sac` template's cases kill it
+    /// (`template::SPECS`).
+    CostSacrificedTokenSkipsDying,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -59,6 +64,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::StaleTokenCopyCreates, "gone-token-copy-made"),
     (M::CopyStaysCard, "spell-copy-stays-card"),
     (M::TokenLeavingCeasesAtOnce, "token-leaving-ceases-at-once"),
+    (M::CostSacrificedTokenSkipsDying, "cost-sacrificed-token-ceases"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -96,4 +102,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::StaleTokenCopyCreates, "gx-core::exec::faces"),
     (M::CopyStaysCard, "gx-state::event::emit"),
     (M::TokenLeavingCeasesAtOnce, "gx-core::trigger"),
+    (M::CostSacrificedTokenSkipsDying, "gx-core::control::activate::costs::moved"),
 ];

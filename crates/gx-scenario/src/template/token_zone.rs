@@ -147,7 +147,7 @@ pub fn forms(s: Shape) -> Vec<(Form, bool)> {
     }
 }
 
-fn parts(v: &Value) -> &[Value] {
+pub(super) fn parts(v: &Value) -> &[Value] {
     match str_at(v, &["kind"]) {
         Some("AllOf") => arr_at(v, &["args"]).unwrap_or(&[]),
         _ => std::slice::from_ref(v),
@@ -245,7 +245,7 @@ fn played(t: &Value) -> Option<(Shape, Eff)> {
 /// An ability that does nothing in a case: a quiet keyword, an activated ability nobody
 /// activates, a way to cast the card face down or from a hand, or a trigger on a step, an
 /// attack, a block or combat damage (a case never leaves main1).
-fn idle(a: &Ab) -> bool {
+pub(super) fn idle(a: &Ab) -> bool {
     let v = &a.value;
     let fight = str_at(v, &["event", "Object", "event"])
         .is_some_and(|e| ["Attacks", "Blocks"].contains(&e));
@@ -292,7 +292,7 @@ fn class(f: &Face) -> String {
 }
 
 /// The effect when the trigger fires, else none: life and hands as they started.
-fn fired(e: Eff, fires: bool) -> Eff {
+pub(super) fn fired(e: Eff, fires: bool) -> Eff {
     match (e, fires) {
         (_, true) => e,
         (Eff::Draw(_), false) => Eff::Draw(0),

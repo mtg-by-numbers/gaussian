@@ -57,12 +57,14 @@ fn every_template_only_wrong_engine_is_killed_by_its_template() {
     }
 }
 
-/// The list is the template-only variants, and today it holds `token-zone`'s point.
+/// The list is the template-only variants, and today it holds `token-zone`'s and `token-sac`'s points.
 #[test]
 fn a_template_only_variant_is_named_by_a_template_and_has_no_ledger_row() {
     let own = template_only();
-    assert!(own.iter().any(|(s, m)| s.name == "token-zone" && *m == Mutation::TokenLeavingCeasesAtOnce), "{:?}",
-        own.iter().map(|(s, m)| (s.name, m.to_string())).collect::<Vec<_>>());
+    for (name, want) in [("token-zone", Mutation::TokenLeavingCeasesAtOnce), ("token-sac", Mutation::CostSacrificedTokenSkipsDying)] {
+        assert!(own.iter().any(|(s, m)| s.name == name && *m == want), "{name}: {:?}",
+            own.iter().map(|(s, m)| (s.name, m.to_string())).collect::<Vec<_>>());
+    }
     for (_, m) in &own {
         assert!(Mutation::all().all(|(r, _)| r != *m) && Mutation::scoped().all(|(r, _, _)| r != *m), "{m}");
     }
