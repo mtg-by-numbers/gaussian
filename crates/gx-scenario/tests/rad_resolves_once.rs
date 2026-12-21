@@ -92,7 +92,7 @@ fn case(s: u8, rad: u32, top: &str, pyres: u8) -> (Case, Want) {
         want.life, want.rad, want.graveyard, want.exile, want.library
     );
     let text = format!(
-        "# generated\nscenario {name}\ncites 122.1i 608.2n\nsource cr-rule 608.2n\nseats 4\nformat duel\n\
+        "# generated\nscenario {name}\ncites 122.1i 729.1\nsource cr-rule 122.1i\nseats 4\nformat duel\n\
          tag counters mill\ndef \"Field Hound\" creature 2/2\ndef \"Filler Land\" land\n\
          def \"Quick Charm\" instant\n\
          def \"Stand-in Pyre\" enchantment replacement spell-cards-to-exile-instead\n\n\

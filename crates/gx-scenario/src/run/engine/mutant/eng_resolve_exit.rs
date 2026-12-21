@@ -19,10 +19,12 @@ pub const POINTS: &[(M, &str)] = &[(M::ResolvedObjectStaysOnStack, "resolved-obj
 pub const ALL: &[(M, &[&str])] = &[];
 
 /// Claim-scoped engine points: CR ids and the scenario file stems each must
-/// kill on an `[expect]` fact.
+/// kill on an `[expect]` fact. The claim is the rad ability's (CR 122.1i: it
+/// resolves once); a 608.2n claim would put the scenario, which casts no
+/// spell, under 608.2n's rule-wide `SpellExiled`.
 pub const SCOPED: &[(M, &[&str], &[&str])] = &[(
     M::ResolvedObjectStaysOnStack,
-    &["608.2n"],
+    &["122.1i"],
     &["the-rad-ability-leaves-the-stack-once-it-resolves"],
 )];
 

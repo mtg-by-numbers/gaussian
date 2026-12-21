@@ -2,8 +2,8 @@
 # (CR 608.2n), so another round of passes after it finds an empty stack and
 # mills nothing more (CR 122.1i, 729.1).
 scenario the-rad-ability-leaves-the-stack-once-it-resolves
-cites 122.1i 608.2n 729.1
-source cr-rule 608.2n
+cites 122.1i 729.1
+source cr-rule 122.1i
 seats 4
 format duel
 tag counters mill
