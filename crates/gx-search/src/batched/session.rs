@@ -6,6 +6,12 @@ use std::collections::VecDeque;
 
 use gx_core::control::{Decision, Outcome};
 use gx_core::legal;
+use gx_encode::facts::CardFacts;
+use gx_encode::rows::{ROWS_2, ROWS_4, Rows2, Rows4};
+use gx_encode::view::{Board, Pending as ViewPending, SeatView};
+use gx_encode::{Out as EncOut, Schema, SeatEncoder};
+use gx_infer::fixed::softmax_q16;
+use gx_infer::model::{Heads, LOGIT_SHIFT, Model, Obs, Out as ModelOut, Scratch as InferScratch};
 use gx_state::play::{fork as n4, scratch::Scratch};
 use gx_view::ce::part::Program;
 
@@ -14,7 +20,7 @@ use crate::determinise::{Dv, ObservationMemory, Redeal, St, world_seed};
 use crate::seat::root::SeatRoot;
 use crate::sim::{CODES, Root, leaf, walk, world::MAX_HELD};
 
-use super::tree::{ONE_Q16, RootEdgeStat, SEATS, VlTree};
+use super::tree::{GumbelRootOpts, ONE_Q16, RootEdgeStat, SEATS, VlTree};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BatchedConfig {
@@ -26,6 +32,14 @@ pub struct BatchedConfig {
     pub max_depth: u16,
     pub max_sim_steps: u32,
     pub seed: u64,
+    /// Enable single-tree Gumbel min-max completed-Q root selection.
+    pub gumbel_root: bool,
+    /// Top-`m` actions considered at root when `gumbel_root` is enabled.
+    pub gumbel_m: u16,
+    /// Min-max completed-Q scale in Q16 (`1_966` ≈ `0.03`, gorge recipe).
+    pub gumbel_c_scale_q16: i64,
+    /// Cap on `max_n` inside Gumbel sigma (`96`, prevents deep-search prior obliteration).
+    pub gumbel_max_n_cap: u32,
 }
 impl Default for BatchedConfig {
     fn default() -> Self {
@@ -38,6 +52,10 @@ impl Default for BatchedConfig {
             max_depth: 12,
             max_sim_steps: 256,
             seed: 1,
+            gumbel_root: false,
+            gumbel_m: 16,
+            gumbel_c_scale_q16: 1_966,
+            gumbel_max_n_cap: 96,
         }
     }
 }
@@ -81,6 +99,7 @@ pub struct BatchedSearch {
     dec: Decision,
     codes: Vec<u32>,
     tree: VlTree,
+    gumbels_q16: Vec<i64>,
     worlds: Vec<(Box<St>, Box<Dv>)>,
     work: Work,
     pending: VecDeque<Pending>,
@@ -109,11 +128,17 @@ impl BatchedSearch {
     ) -> Self {
         let (g, d) = (Box::new(St::EMPTY), Box::new(Dv::ZERO));
         let work = (g, d, Box::new(Scratch::ZERO), Box::new([0; CODES]));
+        let gumbels_q16 = if cfg.gumbel_root {
+            sample_gumbels_q16(cfg.seed, legal.len())
+        } else {
+            Vec::new()
+        };
         let mut s = Self {
             cfg,
             dec,
             codes: legal.to_vec(),
             tree: VlTree::new(dec.answerer),
+            gumbels_q16,
             worlds: Vec::new(),
             work,
             pending: VecDeque::new(),
@@ -190,6 +215,54 @@ impl BatchedSearch {
         }
         self.finish()
     }
+    /// Synchronous driver evaluating up to `cfg.vl_batch` (e.g. `8`) leaves per
+    /// round through `model.eval_batch` (zero tree splitting; works directly with
+    /// `mlp/4`'s `STACK = 8` AVX-512 VNNI batch path).
+    pub fn run_model_batched(
+        &mut self,
+        prog: &dyn Program,
+        model: &dyn Model,
+        facts: Option<&CardFacts>,
+    ) -> BatchedResult {
+        let batch = self.cfg.vl_batch.max(1);
+        let info = model.info();
+        let keyed = info.encoder == ROWS_4.name;
+        let schema = if keyed { &ROWS_4 } else { &ROWS_2 };
+        let val_head = info.head("value").unwrap_or(0);
+        let pol_head = info.head("policy");
+        let want_all = match pol_head {
+            Some(p) => Heads(Heads::one(val_head).0 | Heads::one(p).0),
+            None => Heads::one(val_head),
+        };
+        let dec_cfg = LeafDecodeCfg {
+            val_off: info.offset(val_head),
+            val_len: usize::from(info.heads[val_head].len),
+            pol_off: pol_head.map(|p| info.offset(p)),
+        };
+        let out_cells = info.out_cells();
+        let mut infer_sc = InferScratch::new(info);
+
+        while let BatchNeed::EvalLeaves(ls) = self.step_to_leaves(prog, batch, |g, d, dec, leg| {
+            encode_model_leaf(g, d, dec, leg, schema, keyed, facts)
+        }) {
+            let obs: Vec<Obs<'_>> = ls.iter().map(|(_, e)| e.as_obs()).collect();
+            let mut bufs = vec![vec![0i32; out_cells]; ls.len()];
+            let mut outs: Vec<ModelOut<'_>> = bufs
+                .iter_mut()
+                .map(|c| ModelOut {
+                    cells: c.as_mut_slice(),
+                })
+                .collect();
+            let ok = model
+                .eval_batch(&obs, want_all, &mut infer_sc, &mut outs)
+                .is_ok();
+            for ((id, enc), buf) in ls.into_iter().zip(bufs) {
+                let _ = self.apply_leaf_eval(decode_model_leaf(id, &enc, &buf, ok, dec_cfg));
+            }
+        }
+        self.finish()
+    }
+
     fn deal_worlds(&mut self, sr: &SeatRoot, prog: &dyn Program, pins: Option<&ObservationMemory>) {
         let (target, mut re) = (self.cfg.worlds.clamp(1, MAX_HELD) as usize, Redeal::new());
         let (empty, seat) = (ObservationMemory::new(), self.dec.answerer);
@@ -269,7 +342,21 @@ impl BatchedSearch {
             let leg = &self.work.3[..n];
             self.tree.note_avail(cid, leg);
             let (cp, vp) = (self.cfg.c_puct_q16, self.cfg.vl_penalty_q16);
-            let ans = self.tree.select_puct(cid, leg, cp, vp).map(|(ei, code)| {
+            let picked = if cid == 0 && self.cfg.gumbel_root {
+                self.tree.select_gumbel_root(
+                    leg,
+                    &self.gumbels_q16,
+                    GumbelRootOpts {
+                        m: self.cfg.gumbel_m,
+                        c_scale_q16: self.cfg.gumbel_c_scale_q16,
+                        max_n_cap: self.cfg.gumbel_max_n_cap,
+                        vl_penalty_q16: vp,
+                    },
+                )
+            } else {
+                self.tree.select_puct(cid, leg, cp, vp)
+            };
+            let ans = picked.map(|(ei, code)| {
                 path.push((cid, ei));
                 leg.iter().position(|&x| x == code).unwrap_or(0) as u16
             });
@@ -309,7 +396,17 @@ impl BatchedSearch {
     }
     fn finish(&self) -> BatchedResult {
         let fb = || self.codes.first().copied().unwrap_or(0);
-        let best_action = self.tree.best_action().unwrap_or_else(fb);
+        let best_action = if self.cfg.gumbel_root {
+            self.tree
+                .best_action_gumbel(
+                    &self.gumbels_q16,
+                    self.cfg.gumbel_c_scale_q16,
+                    self.cfg.gumbel_max_n_cap,
+                )
+                .unwrap_or_else(fb)
+        } else {
+            self.tree.best_action().unwrap_or_else(fb)
+        };
         let (sims_done, root_stats) = (self.counts.0, self.tree.root_stats());
         BatchedResult {
             best_action,
@@ -317,4 +414,148 @@ impl BatchedSearch {
             root_stats,
         }
     }
+}
+
+struct EncLeaf {
+    cells: Vec<i32>,
+    rows: Vec<u16>,
+    options: Vec<i32>,
+    n_opts: u16,
+    n_leg: usize,
+    seat: u8,
+    n_seats: usize,
+}
+
+impl EncLeaf {
+    fn as_obs(&self) -> Obs<'_> {
+        Obs {
+            cells: &self.cells,
+            rows: &self.rows,
+            options: &self.options,
+            n: self.n_opts,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct LeafDecodeCfg {
+    val_off: usize,
+    val_len: usize,
+    pol_off: Option<usize>,
+}
+
+fn encode_model_leaf(
+    g: &St,
+    d: &Dv,
+    dec: &Decision,
+    leg: &[u32],
+    schema: &Schema,
+    keyed: bool,
+    facts: Option<&CardFacts>,
+) -> EncLeaf {
+    let mut g_clone = Box::new(St::EMPTY);
+    let mut d_clone = Box::new(Dv::ZERO);
+    n4::fork(g, d, &mut g_clone, &mut d_clone);
+    let chars = Some(gx_view::derive::Buffer::view(&*d_clone));
+    let board = Board::new(&mut *g_clone, chars);
+    let n_seats = board.seats().min(SEATS);
+    let mut view = SeatView::new(board, dec.answerer);
+    if let Some(f) = facts {
+        view = view.with_facts(f);
+    }
+    let mut cells = vec![0i32; schema.cells()];
+    let mut rows = vec![0u16; schema.blocks.len()];
+    let mut options = vec![0i32; schema.option_cells(leg.len())];
+    let mut eo = EncOut {
+        cells: &mut cells,
+        rows: &mut rows,
+    };
+    let mut pend = ViewPending::of(dec, leg);
+    if let Some(f) = facts {
+        pend = pend.with_facts(f);
+    }
+    let n_opts = if keyed {
+        let _ = Rows4.encode(&view, &mut eo);
+        Rows4
+            .encode_options(&view, &pend, &mut options)
+            .unwrap_or(0)
+    } else {
+        let _ = Rows2.encode(&view, &mut eo);
+        Rows2
+            .encode_options(&view, &pend, &mut options)
+            .unwrap_or(0)
+    };
+    EncLeaf {
+        cells,
+        rows,
+        options,
+        n_opts: n_opts as u16,
+        n_leg: leg.len(),
+        seat: dec.answerer,
+        n_seats,
+    }
+}
+
+fn decode_model_leaf(
+    leaf_id: u64,
+    enc: &EncLeaf,
+    buf: &[i32],
+    ok: bool,
+    cfg: LeafDecodeCfg,
+) -> LeafResult {
+    let mut values = vec![0i64; SEATS];
+    let mut priors_q16 = vec![0u16; enc.n_leg];
+    if ok && enc.n_seats > 0 {
+        for rel in 0..enc.n_seats.min(cfg.val_len) {
+            let abs = (usize::from(enc.seat) + rel) % enc.n_seats;
+            if abs < SEATS {
+                values[abs] = i64::from(buf[cfg.val_off + rel]);
+            }
+        }
+        if let Some(po) = cfg.pol_off
+            && enc.n_leg > 0
+            && usize::from(enc.n_opts) == enc.n_leg
+        {
+            let mut shares = vec![0i32; enc.n_leg];
+            if softmax_q16(&buf[po..po + enc.n_leg], LOGIT_SHIFT, &mut shares).is_ok() {
+                for (dst, &sh) in priors_q16.iter_mut().zip(&shares) {
+                    *dst = sh.clamp(1, i32::from(u16::MAX)) as u16;
+                }
+            }
+        }
+    }
+    if priors_q16.iter().all(|&p| p == 0) && !priors_q16.is_empty() {
+        let u = (ONE_Q16 / priors_q16.len() as i64).clamp(1, i64::from(u16::MAX)) as u16;
+        priors_q16.fill(u);
+    }
+    LeafResult {
+        leaf_id,
+        priors_q16,
+        values,
+    }
+}
+
+/// Deterministic integer Gumbel(0, 1) noise in Q16 (`base-2` scale matching `log2_q16`),
+/// derived strictly from `seed` with zero floating-point arithmetic.
+fn sample_gumbels_q16(seed: u64, n: usize) -> Vec<i64> {
+    let mut x = seed ^ 0x6a09_e667_f3bc_c908;
+    let mut out = Vec::with_capacity(n);
+    for _ in 0..n {
+        x = x.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = x;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        let u = ((z ^ (z >> 31)) >> 32).clamp(1, u64::from(u32::MAX) - 1) as u32;
+        // Approximate `-log2(-log2(u / 2^32))` in Q16:
+        // Let `neg_log2_u = 32 * ONE - log2(u)` (> 0), then `g = -log2(neg_log2_u / ONE)`.
+        let msb_u = 31 - u.leading_zeros();
+        let frac_u = ((u64::from(u) << (31 - msb_u)) >> 15) & 0xffff;
+        let log2_u = i64::from(msb_u) * ONE_Q16 + frac_u as i64;
+        let neg_log2_u = (32 * ONE_Q16 - log2_u).max(1) as u32;
+        let msb_n = 31 - neg_log2_u.leading_zeros();
+        let frac_n = ((u64::from(neg_log2_u) << (31 - msb_n)) >> 15) & 0xffff;
+        let log2_n = i64::from(msb_n) * ONE_Q16 + frac_n as i64;
+        out.push(16 * ONE_Q16 - log2_n);
+    }
+    out
 }
