@@ -15,7 +15,11 @@
 //!
 //! A payment by another player (`Effect::PayBy`) adds [`PAY_PAYER`] (bit 7)
 //! and the payer's register number in the high byte to both ops' index:
-//! the payer's seat is put in that register first (CR 118.12).
+//! the payer's seat is put in that register first (CR 118.12). When the cost
+//! is one object picked (a sacrifice, discard, tap or move of one), the pair
+//! sits behind a test of the payer against the ability's controller: a payer
+//! who is the controller as it resolves gets the pick list instead
+//! (`pay_chosen::by_fork`, CR 608.2d).
 //!
 //! `j` (0 or 1) numbers the payment among the routine's, in order, and `#F`
 //! is the offset of the payment's **cost entry** in the routine's constant
@@ -494,6 +498,13 @@ pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
         return r;
     }
     let who = super::player(&x.payer, t)?;
+    // CR 608.2d, 118.12: a payer who is the ability's controller as it
+    // resolves picks the one object from a list (`pay_chosen::by_fork`).
+    let fork = if x.must {
+        None
+    } else {
+        super::pay_chosen::by_fork(&x.pay, &who, c, t)?
+    };
     let must = if x.must { PAY_MUST } else { 0 };
     // "Pay life equal to ...", by another player (CR 118.12, 608.2c): the
     // amount's register, then the payer's seat in the register after it.
@@ -512,7 +523,18 @@ pub(super) fn line_by(x: &PayBy, c: &mut Compiled, t: &mut Text<'_>) -> Result<(
     } else {
         r.unwrap_or(0) << PAYER_SHIFT
     };
-    pair(&x.pay, c, t, must | PAY_PAYER | at, Some(&x.payer))
+    let k = entry_pair(
+        &x.pay,
+        c,
+        t,
+        must | PAY_PAYER | at,
+        Some(&x.payer),
+        |_, _| (),
+    )?;
+    match fork {
+        Some(f) => super::pay_chosen::by_join(&x.pay, f, k, c, t),
+        None => Ok(()),
+    }
 }
 
 /// Compiles "you may pay `x` for each `k` counter on this" into `t` (CR

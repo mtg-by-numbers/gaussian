@@ -1,0 +1,51 @@
+# Two seats. A real instant (Oracle id 2167ac25-d042-4b48-b770-8b94acc1a965) returns a target nonland
+# permanent to its owner's hand; that permanent's controller may then sacrifice a land, and if they do may
+# copy the spell. p1 targets p2's creature, so p2 is the payer: another player's payment stays a yes or no
+# (the pick of the land follows a yes), and the land is p2's own.
+scenario a-real-optional-sacrifice-by-another-player-stays-yes-or-no
+cites 608.2d 701.21a
+source cr-rule 608.2d
+seats 2
+format duel
+tag choose sacrifice oracle
+def "Stub Bounce Sac" oracle 2167ac25-d042-4b48-b770-8b94acc1a965
+def "Moss Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+
+[setup]
+card p1 hand "Stub Bounce Sac" as @spell
+card p2 battlefield "Moss Bear" as @bear
+card p1 battlefield "Blue Shore" as @l1
+card p1 battlefield "Blue Shore" as @l2
+card p2 battlefield "Blue Shore" as @o1
+mana p1 {U}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell target @bear
+p1 pass
+p2 pass
+
+[expect]
+decision p2 choose
+not-offered choose @o1
+not-offered choose @l1
+
+[actions]
+p2 choose yes
+
+[expect]
+decision p2 choose
+offered choose @o1
+not-offered choose @l1
+
+[actions]
+p2 choose @o1
+
+[expect]
+zone @o1 graveyard
+zone @bear hand
+decision p2 choose

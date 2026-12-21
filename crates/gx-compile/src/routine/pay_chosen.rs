@@ -6,6 +6,7 @@
 //! | `Pay` of one `Discard { 1, f, random: false }` (CR 701.9a: "you may discard a card. If you do, ...") | one `CHOOSE_HAND` pick list of the controller's hand cards that pass `f`, a pick each, and a decline ("up to one"); `MOVE_SET sN, #3, #4` discards the pick; `COUNT_SET rK, sN, #0` | 118.12, 608.2d, 701.9a |
 //! | `Pay` of `OneOf` whose options are all the same single-object pick action in the same zone (CR 118.12, 608.2d: "unless you discard an X or Y card") | the same single pick list over `Filter::AnyOf` of every option's filter, with `DONE` and no `PAY_COST` | 118.12, 608.2d |
 //! | `Pay` of one `Move` from the battlefield to hand or exile whose set names no player (CR 118.12a: "unless you return an enchantment to its owner's hand") | `ADD rK, ctx.controller, #(1 << 8)`; `CHOOSE_OBJS rM, #f, rK` (a pick of a permanent of any seat that passes `f`, or none); `MOVE_SET s0, #zone, #cause`; `COUNT_SET rK, s0, #0`; refuses when `s0` is taken | 118.12a, 608.2d |
+//! | `PayBy` (not `must`) of one such pick part (sacrifice, discard, tap or move of one object), the payer a player the ability names | `EQ rE, <payer>, ctx.controller`; `JUMP_IF rE, #pick`; the payer's `PAY_COST` pair into `rK` (`pay::line_by`, a yes or no); `JUMP #end`; at `#pick` the pick list above, then `MAX rK, rP, rP`: the payer who is the ability's controller as it resolves picks, another player keeps the yes or no | 118.12, 608.2d |
 //! | `Cond::Paid(n)`, `n` this payment's effect index | a copy of `rK` (`pay::cond`) | 608.2c |
 //!
 //! The payment has no `PAY_COST` ops: what is paid is the pick, which the
@@ -61,6 +62,73 @@ pub(super) fn line(x: &Pay, c: &mut Compiled, t: &mut Text<'_>) -> Option<Result
         tapped: false,
     };
     Some(emit(&pick, c, t))
+}
+
+/// Opens a payment by a player the ability names, `x` (CR 118.12, 608.2d),
+/// when it is one part that [`line`] would pose as a pick list: `who` (the
+/// payer's operand) is tested against the ability's controller, and the
+/// `JUMP_IF` to the pick, filled by [`by_join`], is returned with its
+/// register. `None` for any other payment: the payer's yes or no alone.
+pub(super) fn by_fork(
+    x: &Pay,
+    who: &str,
+    c: &Compiled,
+    t: &mut Text<'_>,
+) -> Result<Option<(usize, u8)>, Refusal> {
+    let [part] = x.cost.parts.as_slice() else {
+        return Ok(None);
+    };
+    // Test-only wrong compile (CR 608.2d): the caster who pays is asked yes or no first.
+    if crate::toggle::on("payer-pick-yes-no")
+        || crate::toggle::on("may-set-yes-no")
+        || crate::toggle::on("split-found-choice-skipped")
+        || !c.adds.is_empty()
+        || t.batched
+        || pick_spec(part).is_none()
+    {
+        return Ok(None);
+    }
+    let mark = t.next;
+    let e = t.reg()?;
+    t.lines.push(format!("EQ r{e}, {who}, ctx.controller"));
+    let at = t.pc();
+    t.lines.push(String::new());
+    t.next = mark;
+    Ok(Some((at, e)))
+}
+
+/// Closes [`by_fork`] after the payer's `PAY_COST` pair, whose result register
+/// is `k`: a jump past the pick, then the controller's pick list (the one
+/// [`line`] compiles for `You`), its paid count copied into `k` so a later
+/// `Cond::Paid` reads either path (CR 118.12, 608.2c, 608.2d).
+pub(super) fn by_join(
+    x: &Pay,
+    (at, e): (usize, u8),
+    k: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let [part] = x.cost.parts.as_slice() else {
+        return Err("compile:payer pick".into());
+    };
+    let skip = t.pc();
+    t.lines.push(String::new());
+    let pick = t.pc();
+    let floor = t.next;
+    single_pick(part, c, t).ok_or_else(|| Refusal::from("compile:payer pick"))??;
+    let Some((_, paid)) = t.chosen_pays.pop() else {
+        return Err("compile:payer pick".into());
+    };
+    t.lines.push(format!("MAX r{k}, r{paid}, r{paid}"));
+    t.next = floor;
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(at) {
+        *l = format!("JUMP_IF r{e}, #{pick}");
+    }
+    if let Some(l) = t.lines.get_mut(skip) {
+        *l = format!("JUMP #{end}");
+    }
+    Ok(())
 }
 
 /// Which single-object optional pick action and zone a cost part performs,
