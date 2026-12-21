@@ -728,6 +728,19 @@ A report: a scenario's verdict never changes. A wrong engine is seen by the moni
 its runs shows a clause the real engine's run of the same scenario does not. The decision rule of
 `R-OFF-3` is the one **Forced picks** uses (`gx_core::control::monitor::shape`).
 
+**Position-copy checks.** `gx-ledger --copies` (before `--files`) copies the position at every
+decision a scenario run reaches, the real engine's and each wrong engine's, lists the decision
+again on one copy and applies each listed answer to its own
+([00-invariants](00-invariants.md#position-copy-checks)). It
+prints one line per finding: `copy`, the engine, the scenario, the id, what was seen (the kind,
+the decision's kind and topic, the answer's class, the error and the facets it left changed), the
+decision of the run that first showed it, that answer's code and the count; then `copied`, each
+engine with its runs, decisions, answers listed and applied, decisions cut to a sample, answers
+left out, and answers not judged (a frame not built, a refused random draw). A report: a
+scenario's verdict never changes. A wrong engine is seen when one of its runs shows a finding
+the real engine's run of the same scenario does not. A copy answers from a seeded generator, not
+the scenario's tape: the tape holds the results of the scenario's own line only.
+
 **Forced picks** (#6626). A posed decision whose answers cannot differ is a question
 with one answer: a `Choose` with no `DONE` whose picks still owed reach its options, or
 any decision but priority with one option (an `ABANDON` is neither). `gx-ledger

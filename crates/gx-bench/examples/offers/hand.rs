@@ -532,6 +532,9 @@ impl Arena for Hand {
         (self.book.ability(card, 0, ability))
             .is_some_and(|a| autopay::mechanical_admit(&a, u128::MAX) != 0)
     }
+    fn parts(&self) -> Option<super::fork::Parts<'_>> {
+        Some((&self.g, &self.d, &*self.book))
+    }
     fn same(&self, other: &Self) -> bool {
         *self.g == *other.g
     }

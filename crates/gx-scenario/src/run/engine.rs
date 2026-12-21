@@ -25,6 +25,7 @@ mod ask;
 mod combat;
 mod commander;
 mod control;
+mod copies;
 mod counts;
 mod deck;
 mod ext;
@@ -82,7 +83,12 @@ use tape::Rec;
 /// A store layout the engine can build: the empty store of its module. Its
 /// views are pulled by `act` (`gx_view::derive`, 07).
 pub trait Layout:
-    Copy + EmitStore<Derived: gx_view::derive::Buffer> + gx_view::derive::Source + gx_blob::StoreCodec
+    Copy
+    + PartialEq
+    + EmitStore<Derived: gx_view::derive::Buffer + Copy>
+    + gx_view::derive::Source
+    + gx_blob::StoreCodec
+    + verify::StoreFacets
 {
     /// The blob layout for seat redaction (`gx-blob::redact`).
     const BLOB: gx_blob::redact::Layout;
@@ -214,6 +220,9 @@ pub struct Game<G: Layout> {
     /// An `activate` answers its hybrid and Phyrexian symbols itself (the
     /// compliance adapter); scenarios answer them as lines.
     auto_flex: bool,
+    /// The copy the position-copy checks answer on, made at an armed run's
+    /// first decision (`copies`).
+    copies: Option<Box<copies::Copies<G>>>,
 }
 
 /// A refusal: the scenario fails at that line.

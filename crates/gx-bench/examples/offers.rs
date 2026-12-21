@@ -5,6 +5,9 @@
 //! direction, a payable action that is not listed (#5170). See `offers/under.rs`.
 //! `offers --boards [--first S] [--seeds N] [--min] [--strict]`, `offers --board "BF;HAND;GY;LIFE"`
 //! and `offers --boards-corpus [--per K]`: both directions on seeded boards. See `offers/boards.rs`.
+//! `--answers [--answers-cap N] [--answers-depth D] [--answers-nodes M] [--no-search]`, with the
+//! games or the boards: every listed answer of every decision applied on a copy, and each
+//! decision listed again there. See `offers/topics.rs`.
 
 #[path = "offers/mod.rs"]
 mod offers;

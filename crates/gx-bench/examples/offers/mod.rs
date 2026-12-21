@@ -16,11 +16,13 @@
 
 pub mod boards;
 pub mod corpus;
+pub mod fork;
 pub mod hand;
 mod lists;
 #[path = "../monitors.rs"]
 pub mod monitors;
 pub mod order;
+pub mod topics;
 pub mod under;
 
 use std::collections::BTreeSet;
@@ -63,6 +65,11 @@ pub trait Arena {
     }
     /// Whether the two stores are equal.
     fn same(&self, other: &Self) -> bool;
+    /// The position: the store, `derived` and the program (`fork.rs`, the copy checks); `None`
+    /// for a game that is not one over the four-seat store.
+    fn parts(&self) -> Option<fork::Parts<'_>> {
+        None
+    }
     /// The card in slot `slot`.
     fn card(&self, slot: u16) -> u16;
     /// The battlefield, one line: card ids, `T` after a tapped one.
@@ -95,6 +102,10 @@ impl Arena for RealWorld {
     }
     fn same(&self, other: &Self) -> bool {
         self.position().0 == other.position().0
+    }
+    fn parts(&self) -> Option<fork::Parts<'_>> {
+        let (g, d) = self.position();
+        Some((g, d, &self.real.book))
     }
     fn card(&self, slot: u16) -> u16 {
         self.position().0.slots[usize::from(slot)].card
@@ -350,6 +361,11 @@ pub struct Report {
     pub under: under::Under,
     /// What the rules monitors saw broken (`monitors.rs`).
     pub monitors: monitors::Monitors,
+    /// `--answers`: every listed answer of every decision, on a copy (`topics.rs`).
+    pub answers: Option<topics::Knobs>,
+    pub topics: topics::Topics,
+    /// `--no-search`: the casts and activations of a priority decision are not searched.
+    pub no_search: bool,
 }
 
 /// Tries every listed cast and activation of priority decision `d` of `live`.
@@ -441,6 +457,15 @@ fn play_from(
     let (mut offers, mut checked) = (0u64, 0u64);
     while w.stats.turns <= turns {
         let at = w.stats.decisions;
+        if let Some(k) = r.answers
+            && only.is_none_or(|n| n == at)
+        {
+            let listed = w.list(&d);
+            if let Some(p) = w.parts() {
+                monitors::on_copy(|| r.topics.check(p, &d, &listed, (seed, at, r.table), k));
+            }
+            r.monitors.drain(seed, at, "copy");
+        }
         if let Some(cap) = r.under_cap
             && d.kind == DecisionKind::Priority
             && only.is_none_or(|n| n == at)
@@ -461,7 +486,7 @@ fn play_from(
                 });
                 r.monitors.drain(seed, at, "forced");
             }
-        } else if d.kind == DecisionKind::Priority && only.is_none_or(|n| n == at) {
+        } else if d.kind == DecisionKind::Priority && !r.no_search && only.is_none_or(|n| n == at) {
             let codes = w.list(&d);
             let any = codes
                 .iter()
@@ -658,6 +683,8 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
     let mut r = Report::default();
     let only = has("--decision").then(|| get("--decision", 0));
     r.under_cap = has("--under").then(|| get("--decisions", 5));
+    r.answers = has("--answers").then(|| answers_knobs(&get, 1));
+    r.no_search = has("--no-search");
     if has("--trace") {
         TRACE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
@@ -706,10 +733,32 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
         }
     }
     print(&r, dir);
+    if r.answers.is_some() {
+        r.topics
+            .print(|(seed, decision, table)| match (table, dir) {
+                (Some(t), Some(d)) => format!(
+                    "offers --answers --lists {d} --table {t} --seed {seed} --decision {decision}"
+                ),
+                _ => format!("offers --answers --seed {seed} --decision {decision}"),
+            });
+    }
     r.monitors.print("offers");
     std::process::ExitCode::from(u8::from(
-        has("--strict") && !(r.faults.is_empty() && r.errors.is_empty() && r.illegals.is_empty()),
+        has("--strict")
+            && !(r.faults.is_empty()
+                && r.errors.is_empty()
+                && r.illegals.is_empty()
+                && r.topics.found.is_empty()),
     ))
+}
+
+/// `--answers-cap`, `--answers-depth` (`depth` when not given) and `--answers-nodes`.
+fn answers_knobs(get: &dyn Fn(&str, u64) -> u64, depth: u64) -> topics::Knobs {
+    topics::Knobs {
+        cap: get("--answers-cap", 64) as usize,
+        depth: get("--answers-depth", depth).max(1) as usize,
+        nodes: get("--answers-nodes", 4096) as u32,
+    }
 }
 
 /// `--boards`, `--board` and `--boards-corpus` (`boards.rs`).
@@ -728,7 +777,12 @@ fn boards_cli(
         boards::corpus(&pool, get("--per", 3) as usize);
         return std::process::ExitCode::SUCCESS;
     }
-    let mut b = boards::Boards::default();
+    let mut b = boards::Boards {
+        // A board is one priority decision: the questions of its plays are below it.
+        answers: has("--answers").then(|| answers_knobs(get, 3)),
+        no_search: has("--no-search"),
+        ..Default::default()
+    };
     if let Some(text) = args
         .iter()
         .position(|a| a == "--board")
@@ -753,6 +807,10 @@ fn boards_cli(
             None => println!("board: does not link or reach a main phase"),
         }
         b.monitors.drain(0, 0, "forced");
+        if b.answers.is_some() {
+            b.topics
+                .print(|_| "offers --answers --board ...".to_owned());
+        }
         b.monitors.print("offers --board");
         return std::process::ExitCode::SUCCESS;
     }
@@ -765,8 +823,15 @@ fn boards_cli(
         &mut b,
     );
     boards::print(&pool, &corpus::CORPUS, &b, has("--min").then_some(budget));
+    if b.answers.is_some() {
+        b.topics.print(|(seed, ..)| {
+            let board = boards::arg(&boards::board(seed, &corpus::CORPUS));
+            format!("offers --answers --board \"{board}\"")
+        });
+    }
     b.monitors.print("offers --boards");
-    std::process::ExitCode::from(u8::from(has("--strict") && !b.found.is_empty()))
+    let found = !(b.found.is_empty() && b.topics.found.is_empty());
+    std::process::ExitCode::from(u8::from(has("--strict") && found))
 }
 
 fn skip() -> std::process::ExitCode {

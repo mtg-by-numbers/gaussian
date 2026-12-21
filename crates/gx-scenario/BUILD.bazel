@@ -323,6 +323,7 @@ gx_tests(
         "word_claims": glob(["claims/**"]),
         "coloured_mana_mutants": LEDGER_DATA,
         "emblem_mutants": LEDGER_DATA,
+        "copies": LEDGER_DATA,
         "copy_relation": LEDGER_DATA,
         "core_copy_mutants": LEDGER_DATA,
         "offered_amount": LEDGER_DATA,

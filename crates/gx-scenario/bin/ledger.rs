@@ -31,6 +31,12 @@
 //! output: the engine (`real` or the wrong engine), the path, the invariant id, its clause, the
 //! first check that saw it, a detail word and the count. A report; the exit status is the mode's.
 //!
+//! `--copies` (before `--files`) turns on the position-copy checks (`run::copies`) for every
+//! scenario run of the mode: each listed answer of each decision a run reaches is applied to a
+//! copy. One `copy` line per finding (the engine, the path, the invariant id, what was seen, the
+//! decision of the run that first showed it and the count), then one `copied` line per engine
+//! with what its copies covered, lists cut to a sample included. A report, as `--monitors` is.
+//!
 //! `--files PATH...` runs only the named repo-relative scenario files on the real engine
 //! and prints one tab-separated verdict line per file; it is the red-first proof's runner.
 //! `--mutant NAME --files PATH...` runs them on that wrong engine instead: a `fail` with
@@ -101,6 +107,7 @@ struct Args {
     forced_picks: bool,
     seeds: Option<u64>,
     monitors: bool,
+    copies: bool,
 }
 
 fn reject_mode_flags(mode: &str, a: &Args, affected_seen: bool) -> Result<(), String> {
@@ -136,6 +143,7 @@ fn forced_flag(
     match flag {
         "--forced-picks" => a.forced_picks = true,
         "--monitors" => a.monitors = true,
+        "--copies" => a.copies = true,
         "--seeds" => {
             let n = it.next().and_then(|v| v.parse().ok());
             a.seeds = Some(n.ok_or("--seeds needs a number")?);
@@ -472,20 +480,46 @@ fn fixture_ratchet(root: &Path, rows: &[ledger::Row]) -> usize {
     problems.len()
 }
 
-/// `--monitors`: prints the monitors' report when the mode has ended, after its own output.
-struct MonitorReport(bool);
+/// `--monitors` and `--copies`: prints their reports when the mode has ended, after its own output.
+struct MonitorReport(bool, bool);
 
 impl MonitorReport {
-    /// Arms the monitors when the arguments ask, and holds the report until the mode ends.
+    /// Arms the monitors and the copy checks when the arguments ask, and holds the reports
+    /// until the mode ends.
     fn arm(args: Args) -> (Args, Self) {
         run::monitors::watch(args.monitors);
-        let on = args.monitors;
-        (args, Self(on))
+        run::copies::watch(args.copies);
+        let on = (args.monitors, args.copies);
+        (args, Self(on.0, on.1))
+    }
+
+    /// The `copy` lines, then one `copied` line per engine.
+    fn copies() {
+        let found = run::copies::found();
+        for f in &found {
+            println!("{}", f.line());
+        }
+        let tallies = run::copies::tallies();
+        for (engine, t) in &tallies {
+            println!(
+                "copied\t{engine}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                t.runs, t.decisions, t.listed, t.applied, t.cut, t.left_out, t.unbuilt, t.no_chance
+            );
+        }
+        eprintln!(
+            "copies: {} findings in {} runs of {} engines",
+            found.len(),
+            tallies.values().map(|t| t.runs).sum::<u32>(),
+            tallies.len()
+        );
     }
 }
 
 impl Drop for MonitorReport {
     fn drop(&mut self) {
+        if self.1 {
+            Self::copies();
+        }
         if !self.0 {
             return;
         }

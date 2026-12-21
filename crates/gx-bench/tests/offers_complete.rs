@@ -695,3 +695,134 @@ fn a_lone_free_mana_ability_is_a_finding_a_costly_one_is_context() {
         assert_eq!(b.context.get("Choose/Mana costly").copied().unwrap_or(0), costly, "{lone:#x}");
     }
 }
+
+/// `--answers` (`examples/offers/topics.rs`): a cut list keeps both ends, repeats nothing, stays in
+/// order and has exactly the cap's entries; a list within the cap is taken whole. Every list
+/// length to 300 against every cap to 70.
+#[test]
+fn answers_sample_spreads_a_cut_list_and_takes_a_short_one_whole() {
+    use offers::topics::sample;
+    for n in 0..300usize {
+        for cap in 2..70usize {
+            let picks = sample(n, cap);
+            assert_eq!(picks.len(), n.min(cap), "n {n} cap {cap}");
+            assert!(picks.windows(2).all(|w| w[0] < w[1]), "n {n} cap {cap}: {picks:?}");
+            assert!(picks.iter().all(|&i| usize::from(i) < n), "n {n} cap {cap}");
+            if n > cap {
+                assert_eq!((picks[0], usize::from(picks[cap - 1])), (0, n - 1), "n {n} cap {cap}");
+            }
+        }
+    }
+}
+
+/// The two answers `apply` must refuse: only the refusal itself, over an unchanged store, passes.
+#[test]
+fn answers_refusal_needs_the_error_and_an_unchanged_store() {
+    use gx_core::control::StepError::{OutOfRange, Stale};
+    use offers::topics::refused;
+    assert!(refused(&Err(Stale), Stale, ""));
+    assert!(!refused(&Err(Stale), Stale, "CONTROL"));
+    assert!(!refused(&Err(OutOfRange), Stale, ""));
+    assert!(!refused(&Ok(Outcome::Over), Stale, ""));
+}
+
+/// Every listed answer of every hand-made position, three decisions deep, on a copy
+/// (`Topics::check`): the engine answers each without an error, and the walk counts what it
+/// reached by topic. Nothing is found: the first position's dead end is three answers deep in
+/// one action, which the search of `mod.rs` reports, not an answer the engine cannot take.
+#[test]
+fn answers_apply_on_every_hand_made_position() {
+    use offers::topics::{Knobs, Topics};
+    let k = Knobs { cap: 64, depth: 3, nodes: 4096 };
+    let starts = [
+        ("start", Hand::start()),
+        ("under", Hand::under()),
+        ("sac", Hand::sac()),
+        ("filter", Hand::filter()),
+        ("act", Hand::act()),
+        ("wright", Hand::wright(false)),
+    ];
+    for (name, (mut live, d)) in starts {
+        let listed = live.list(&d);
+        let mut t = Topics::default();
+        t.check(live.parts().expect("a four-seat store"), &d, &listed, (0, 0, None), k);
+        let found: Vec<&String> = t.found.keys().collect();
+        assert_eq!((t.decisions, t.cut, t.left_out, t.over_budget), (1, 0, 0, 0), "{name}");
+        assert!(t.reached > 1 && t.applied >= t.reached, "{name}: the walk went below the decision");
+        assert!(found.is_empty(), "{name}: {found:?}");
+    }
+}
+
+/// What `--answers` finds on the real engine today, each with its issue: a finding that is not
+/// here fails, and so does one that is gone, so the list only shrinks.
+const ANSWERS_KNOWN: &[(&str, &str, &str)] = &[
+    // The Food's own ability is begun; its mana window lists the creature's ability, whose only
+    // Food is the source being paid for, and taking it changes nothing (CR 118.3, 601.2g).
+    ("food", "NOOP Choose/Mana MANA card=f2f09757-1931-47c0-a5f0-39280445489d", "#6705"),
+    // Listing the announce decision of a convoke spell with hybrid symbols emits a frame
+    // write, so the decision's tag moves under a caller that lists it.
+    ("convoke", "TAG Choose/Announce card=d709f396-021f-49eb-adb5-374aa790eaae", "#6706"),
+];
+
+/// A Food, a creature whose mana ability sacrifices a Food, two lands.
+const FOOD: [&[&str]; 3] = [
+    &[
+        "04a0382f-7e4e-4450-ae70-18999379d875",
+        "f2f09757-1931-47c0-a5f0-39280445489d",
+        "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6",
+        "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6",
+    ],
+    &[],
+    &[],
+];
+
+/// Five creatures and an artifact with a mana ability; in hand a creature spell with convoke
+/// and two hybrid symbols.
+const CONVOKE: [&[&str]; 3] = [
+    &[
+        "b5eb72bb-897f-4911-a797-3153c31df3e0",
+        "85573cba-07ae-4421-a167-a8569f85c0f7",
+        "f720f80a-74bc-4681-ad4f-d33152ff988b",
+        "90b4d288-e950-4182-af62-516549a8712c",
+        "43f2969e-46eb-4fd4-8b2d-ff81aafcc24a",
+        "7346c266-19d8-4432-acf5-f00aff074ad5",
+    ],
+    &["d709f396-021f-49eb-adb5-374aa790eaae"],
+    &[],
+];
+
+/// `--answers` on two hand-made real-card boards, two decisions deep, without the two
+/// directions: its findings are exactly [`ANSWERS_KNOWN`]. Skips, saying so, without the release.
+#[test]
+fn answers_on_real_card_boards_find_exactly_the_known() {
+    use offers::topics::Knobs;
+    let pool = match gx_bench::real_cmdr::link::Pool::load() {
+        Ok(p) => p,
+        Err(gx_bench::real::Missing::Absent) => {
+            return eprintln!("offers_complete: SKIP: {}", gx_front::ogram::ABSENT);
+        }
+        Err(e) => panic!("{e:?}"),
+    };
+    let mut got = vec![];
+    for (name, board) in [("food", FOOD), ("convoke", CONVOKE)] {
+        let zones = board.map(<[&str]>::to_vec);
+        let mut b = Boards {
+            answers: Some(Knobs { cap: 64, depth: 2, nodes: 4096 }),
+            no_search: true,
+            ..Default::default()
+        };
+        boards::check(&pool, &zones, 20, 300, &mut b).expect("the board links");
+        assert!(b.topics.applied > 100, "{name}: {} answers applied", b.topics.applied);
+        let sigs = b.topics.found.keys();
+        got.extend(sigs.map(|sig| (name, sig.split(':').next().unwrap_or("").to_owned())));
+    }
+    let known: Vec<(&str, String)> =
+        ANSWERS_KNOWN.iter().map(|&(b, s, _)| (b, s.to_owned())).collect();
+    let new: Vec<_> = got.iter().filter(|f| !known.contains(f)).collect();
+    let gone: Vec<_> = known.iter().filter(|k| !got.contains(k)).collect();
+    assert!(
+        new.is_empty() && gone.is_empty(),
+        "new findings (replay: offers --answers --no-search --board ...): {new:?}; \
+         gone, delete from ANSWERS_KNOWN: {gone:?}"
+    );
+}

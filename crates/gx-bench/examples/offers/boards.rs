@@ -175,6 +175,12 @@ pub struct Boards {
     pub seed: u64,
     /// What the rules monitors saw broken on the boards and their copies (`monitors.rs`).
     pub monitors: super::monitors::Monitors,
+    /// `--answers`: every listed answer of the board's decision and of the questions below it,
+    /// on a copy (`topics.rs`).
+    pub answers: Option<super::topics::Knobs>,
+    pub topics: super::topics::Topics,
+    /// `--no-search`: only `--answers` runs on a board, not the two directions.
+    pub no_search: bool,
 }
 
 /// Checks the board of each seed of `seeds` with the search budget `budget`.
@@ -232,6 +238,15 @@ pub fn check(
     let trace = super::TRACE.load(std::sync::atomic::Ordering::Relaxed);
     if trace {
         eprintln!("board: {}; listed {plain:x?}", live.board());
+    }
+    if let (Some(k), Some(p)) = (b.answers, live.parts()) {
+        b.topics.cards.clone_from(&ids);
+        // Every copy starts from the board's own transition memory, not the last copy's end.
+        let at = (b.seed, 0, None);
+        super::monitors::on_copy(|| b.topics.check(p, &d, &plain, at, k));
+    }
+    if b.no_search {
+        return Some(vec![]);
     }
     for (i, &c) in plain.iter().enumerate() {
         let Some((card, what)) = what(&live, c) else {
@@ -435,6 +450,17 @@ fn start(
         Hand::main_with(Box::new(l.book), id(BASIC), &put, life, autopay)
     };
     (0..n).map(|_| one()).collect()
+}
+
+/// A board as `--board` reads it: `BATTLEFIELD;HAND;GRAVEYARD;LIFE`.
+pub fn arg((zones, life): &Board) -> String {
+    let [bf, hand, gy] = zones;
+    format!(
+        "{};{};{};{life}",
+        bf.join(" "),
+        hand.join(" "),
+        gy.join(" ")
+    )
 }
 
 /// A board as text: its life total and each zone's Oracle ids.

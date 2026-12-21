@@ -8,6 +8,7 @@
 //! [`DryEngine`] executes nothing, so a clean run is [`Outcome::Dry`];
 //! [`engine::CoreEngine`] runs gaussian's store and op interpreter.
 
+pub mod copies;
 pub mod engine;
 mod files;
 pub mod monitors;

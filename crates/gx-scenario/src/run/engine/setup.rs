@@ -84,6 +84,7 @@ impl<G: Layout> Game<G> {
             pending_scry_bottom: None,
             initial: (0, 0),
             auto_flex: false,
+            copies: None,
         }
     }
 
