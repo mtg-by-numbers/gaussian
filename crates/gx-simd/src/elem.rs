@@ -3,7 +3,7 @@
 //! bits; `argmax` runs the scalar code on every level. A few instructions an
 //! element, beside a gemm's `k` multiply-adds an output.
 
-use crate::gemm::{bound, len};
+use crate::gemm::{acts, bound, len};
 #[cfg(not(target_arch = "x86_64"))]
 use crate::scalar::portable as kernels;
 #[cfg(target_arch = "x86_64")]
@@ -26,6 +26,103 @@ pub fn requant(
     }
     len("out", Some(acc.len()), out.len())?;
     kernels::requant(level, acc, mult, shift, out);
+    Ok(())
+}
+
+/// Signed symmetric requantisation:
+/// `out[i] = clamp((acc[i] * mult + 2^(shift - 1)) >> shift, -127, 127)`, in
+/// `i64` with halves rounded up. `shift` is 1 to 62. Every level gives the
+/// scalar bits.
+pub fn requant_i8(
+    level: Level,
+    acc: &[i32],
+    mult: i32,
+    shift: u8,
+    out: &mut [i8],
+) -> Result<(), ShapeError> {
+    if !(1..=62).contains(&shift) {
+        return Err(ShapeError::Shift(shift));
+    }
+    len("out", Some(acc.len()), out.len())?;
+    kernels::requant_i8(level, acc, mult, shift, out);
+    Ok(())
+}
+
+/// Shape of one attention head slice `[head_off..head_off + d_head]` over
+/// `m` active rows of stride `d`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct AttnShape {
+    /// Active entity rows.
+    pub m: usize,
+    /// Full row stride across all heads.
+    pub d: usize,
+    /// Width of one attention head.
+    pub d_head: usize,
+    /// Column offset of this head inside each row.
+    pub head_off: usize,
+}
+
+/// Computes `m x m` attention dot-product scores for one head slice
+/// `[head_off..head_off + d_head]` of row-stride-`d` `q` (`u8` in `0..=127`)
+/// and `k` (`i8`): `out[i * m + j] = sum_c q[i * d + head_off + c] * k[j * d + head_off + c]`.
+/// Every level returns the scalar bits.
+pub fn attn_qk_scores(
+    level: Level,
+    q: &[u8],
+    k: &[i8],
+    shape: AttnShape,
+    out: &mut [i32],
+) -> Result<(), ShapeError> {
+    let AttnShape {
+        m,
+        d,
+        d_head,
+        head_off,
+    } = shape;
+    len("q", m.checked_mul(d), q.len())?;
+    len("k", m.checked_mul(d), k.len())?;
+    len("out", m.checked_mul(m), out.len())?;
+    if head_off.checked_add(d_head).is_none_or(|e| e > d) {
+        return Err(ShapeError::Len {
+            what: "head_slice",
+            want: head_off.saturating_add(d_head),
+            got: d,
+        });
+    }
+    bound(d_head, 0)?;
+    acts(level, q)?;
+    kernels::attn_qk_scores(level, q, k, shape, out);
+    Ok(())
+}
+
+/// Q16 weighted average over one head slice `[head_off..head_off + d_head]` of
+/// row-stride-`d` `v` (`u8` in `0..=127`):
+/// `out[c] = clamp((sum_j weights[j] * v[j * d + head_off + c] + 32768) >> 16, 0, 127)`.
+/// Every level returns the scalar bits.
+pub fn attn_wv_u8(
+    level: Level,
+    weights: &[i32],
+    v: &[u8],
+    shape: AttnShape,
+    out: &mut [u8],
+) -> Result<(), ShapeError> {
+    let AttnShape {
+        m,
+        d,
+        d_head,
+        head_off,
+    } = shape;
+    len("weights", Some(m), weights.len())?;
+    len("v", m.checked_mul(d), v.len())?;
+    len("out", Some(d_head), out.len())?;
+    if head_off.checked_add(d_head).is_none_or(|e| e > d) {
+        return Err(ShapeError::Len {
+            what: "head_slice",
+            want: head_off.saturating_add(d_head),
+            got: d,
+        });
+    }
+    kernels::attn_wv_u8(level, weights, v, shape, out);
     Ok(())
 }
 

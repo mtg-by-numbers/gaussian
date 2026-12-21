@@ -61,6 +61,68 @@ pub(crate) fn requant(acc: &[i32], mult: i32, shift: u8, out: &mut [u8]) {
 }
 
 #[inline(always)]
+pub(crate) fn requant_i8(acc: &[i32], mult: i32, shift: u8, out: &mut [i8]) {
+    let half = 1i64 << (shift - 1);
+    for (o, a) in out.iter_mut().zip(acc) {
+        let v = (i64::from(*a) * i64::from(mult) + half) >> shift;
+        *o = v.clamp(-127, 127) as i8;
+    }
+}
+
+pub(crate) fn attn_qk_scores(
+    q: &[u8],
+    k: &[i8],
+    m: usize,
+    d: usize,
+    d_head: usize,
+    head_off: usize,
+    out: &mut [i32],
+) {
+    for i in 0..m {
+        let qi = &q[i * d + head_off..i * d + head_off + d_head];
+        let row = &mut out[i * m..(i + 1) * m];
+        for (j, dst) in row.iter_mut().enumerate() {
+            let kj = &k[j * d + head_off..j * d + head_off + d_head];
+            *dst = dot4(qi, kj);
+        }
+    }
+}
+
+pub(crate) fn attn_wv_u8(
+    weights: &[i32],
+    v: &[u8],
+    m: usize,
+    d: usize,
+    d_head: usize,
+    head_off: usize,
+    out: &mut [u8],
+) {
+    if d_head == 0 {
+        return;
+    }
+    let mut acc = [0i32; 256];
+    let mut col = 0;
+    while col < d_head {
+        let chunk = (d_head - col).min(acc.len());
+        let a = &mut acc[..chunk];
+        a.fill(0);
+        for (j, &wj) in weights.iter().enumerate().take(m) {
+            if wj == 0 {
+                continue;
+            }
+            let vr = &v[j * d + head_off + col..j * d + head_off + col + chunk];
+            for (s, &x) in a.iter_mut().zip(vr) {
+                *s = s.wrapping_add(wj.wrapping_mul(i32::from(x)));
+            }
+        }
+        for (dst, &s) in out[col..col + chunk].iter_mut().zip(a.iter()) {
+            *dst = ((s.wrapping_add(32_768)) >> 16).clamp(0, 127) as u8;
+        }
+        col += chunk;
+    }
+}
+
+#[inline(always)]
 pub(crate) fn narrow(x: &[i32], shift: u8, out: &mut [u8]) {
     for (o, v) in out.iter_mut().zip(x) {
         *o = (*v >> shift).clamp(0, 127) as u8;
@@ -175,7 +237,7 @@ pub(crate) fn argmax(x: &[i32]) -> u16 {
 /// The dispatch where no SIMD kernel exists: every level runs the scalar code.
 #[cfg(not(target_arch = "x86_64"))]
 pub(crate) mod portable {
-    use crate::{Block, Dims, Level};
+    use crate::{AttnShape, Block, Dims, Level};
 
     pub(crate) fn gemm(_: Level, x: &[u8], w: &[Block], bias: &[i32], d: Dims, out: &mut [i32]) {
         super::gemm(x, w, bias, d, out);
@@ -191,6 +253,32 @@ pub(crate) mod portable {
 
     pub(crate) fn requant(_: Level, acc: &[i32], mult: i32, shift: u8, out: &mut [u8]) {
         super::requant(acc, mult, shift, out);
+    }
+
+    pub(crate) fn requant_i8(_: Level, acc: &[i32], mult: i32, shift: u8, out: &mut [i8]) {
+        super::requant_i8(acc, mult, shift, out);
+    }
+
+    pub(crate) fn attn_qk_scores(_: Level, q: &[u8], k: &[i8], shape: AttnShape, out: &mut [i32]) {
+        super::attn_qk_scores(q, k, shape.m, shape.d, shape.d_head, shape.head_off, out);
+    }
+
+    pub(crate) fn attn_wv_u8(
+        _: Level,
+        weights: &[i32],
+        v: &[u8],
+        shape: AttnShape,
+        out: &mut [u8],
+    ) {
+        super::attn_wv_u8(
+            weights,
+            v,
+            shape.m,
+            shape.d,
+            shape.d_head,
+            shape.head_off,
+            out,
+        );
     }
 
     pub(crate) fn narrow(_: Level, x: &[i32], shift: u8, out: &mut [u8]) {

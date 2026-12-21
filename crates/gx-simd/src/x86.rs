@@ -24,7 +24,7 @@ mod elem;
 mod f32;
 mod f32_elem;
 
-pub(crate) use elem::{layernorm_u7, pool_max};
+pub(crate) use elem::{attn_qk_scores, attn_wv_u8, layernorm_u7, pool_max};
 
 use core::arch::x86_64::*;
 
@@ -727,6 +727,7 @@ macro_rules! elem_tiers {
 
 elem_tiers! {
     requant(acc: &[i32], mult: i32, shift: u8, out: &mut [u8]);
+    requant_i8(acc: &[i32], mult: i32, shift: u8, out: &mut [i8]);
     narrow(x: &[i32], shift: u8, out: &mut [u8]);
     pool_sum(x: &[u8], width: usize, group: &[u8], out: &mut [i32]);
     add_row(w: &[i8], mult: i32, out: &mut [i32]);

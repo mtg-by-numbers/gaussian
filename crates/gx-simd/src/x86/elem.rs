@@ -3,7 +3,7 @@
 
 use core::arch::x86_64::*;
 
-use crate::{Level, Tier, scalar};
+use crate::{AttnShape, Level, Tier, scalar};
 
 /// `pool_max` at `level`; the caller checked every slice length and group id.
 pub(crate) fn pool_max(level: Level, x: &[u8], width: usize, group: &[u8], out: &mut [u8]) {
@@ -26,6 +26,57 @@ pub(crate) fn layernorm_u7(level: Level, x: &mut [u8], gamma: &[i32], beta: &[i3
         Tier::Avx2 => unsafe { layernorm_u7_2(x, gamma, beta, eps_q16) },
         // SAFETY: as in `pool_max`: the Level's tier was detected on this CPU.
         Tier::Avx512Vnni => unsafe { layernorm_u7_512(x, gamma, beta, eps_q16) },
+    }
+}
+
+/// `attn_qk_scores` at `level`; the caller checked every slice length and bound.
+pub(crate) fn attn_qk_scores(level: Level, q: &[u8], k: &[i8], shape: AttnShape, out: &mut [i32]) {
+    let AttnShape {
+        m,
+        d,
+        d_head,
+        head_off,
+    } = shape;
+    if m == 0 || d_head == 0 {
+        out.fill(0);
+        return;
+    }
+    match level.tier() {
+        Tier::Scalar => scalar::attn_qk_scores(q, k, m, d, d_head, head_off, out),
+        // SAFETY: as in `pool_max`: the Level's tier was detected on this CPU.
+        Tier::Avx2 => unsafe { attn_qk_scores2(q, k, m, d, d_head, head_off, out) },
+        // SAFETY: as in `pool_max`: the Level's tier was detected on this CPU.
+        Tier::Avx512Vnni => unsafe { attn_qk_scores512(q, k, m, d, d_head, head_off, out) },
+    }
+}
+
+/// `attn_wv_u8` at `level`; the caller checked every slice length.
+pub(crate) fn attn_wv_u8(
+    level: Level,
+    weights: &[i32],
+    v: &[u8],
+    shape: AttnShape,
+    out: &mut [u8],
+) {
+    let AttnShape {
+        m,
+        d,
+        d_head,
+        head_off,
+    } = shape;
+    if d_head == 0 {
+        return;
+    }
+    if m == 0 {
+        out.fill(0);
+        return;
+    }
+    match level.tier() {
+        Tier::Scalar => scalar::attn_wv_u8(weights, v, m, d, d_head, head_off, out),
+        // SAFETY: as in `pool_max`: the Level's tier was detected on this CPU.
+        Tier::Avx2 => unsafe { attn_wv_u8_2(weights, v, m, d, d_head, head_off, out) },
+        // SAFETY: as in `pool_max`: the Level's tier was detected on this CPU.
+        Tier::Avx512Vnni => unsafe { attn_wv_u8_512(weights, v, m, d, d_head, head_off, out) },
     }
 }
 
@@ -228,4 +279,199 @@ fn layernorm_u7_512(x: &mut [u8], gamma: &[i32], beta: &[i32], eps_q16: u64) {
     if i < d {
         scalar::layernorm_u7_tail(&mut x[i..], &gamma[i..], &beta[i..], mean_q8, std_q8, inv);
     }
+}
+
+#[target_feature(enable = "avx512f,avx512bw,avx512vl,avx512vnni")]
+fn attn_qk_scores512(
+    q: &[u8],
+    k: &[i8],
+    m: usize,
+    d: usize,
+    d_head: usize,
+    head_off: usize,
+    out: &mut [i32],
+) {
+    if d_head == 32 {
+        let (qp, kp) = (q.as_ptr(), k.as_ptr());
+        let zero = _mm512_setzero_si512();
+        for i in 0..m {
+            // SAFETY: `i < m` and `head_off + 32 <= d` with `q.len() == m * d`. AVX-512F/VNNI held.
+            let qv = unsafe { _mm256_loadu_si256(qp.add(i * d + head_off).cast()) };
+            let qq = _mm512_broadcast_i64x4(qv);
+            let row = &mut out[i * m..(i + 1) * m];
+            let mut j = 0;
+            while j + 2 <= m {
+                // SAFETY: `j + 1 < m` and `head_off + 32 <= d` with `k.len() == m * d`. AVX-512F/VNNI held.
+                let (kj0, kj1) = unsafe {
+                    (
+                        _mm256_loadu_si256(kp.add(j * d + head_off).cast()),
+                        _mm256_loadu_si256(kp.add((j + 1) * d + head_off).cast()),
+                    )
+                };
+                let kk = _mm512_inserti64x4::<1>(_mm512_castsi256_si512(kj0), kj1);
+                let p = _mm512_dpbusd_epi32(zero, qq, kk);
+                let lo = _mm512_castsi512_si256(p);
+                let hi = _mm512_extracti64x4_epi64::<1>(p);
+                let s1 = _mm256_hadd_epi32(lo, hi);
+                let s2 = _mm256_hadd_epi32(s1, s1);
+                let s3 = _mm_add_epi32(
+                    _mm256_castsi256_si128(s2),
+                    _mm256_extracti128_si256::<1>(s2),
+                );
+                row[j] = _mm_cvtsi128_si32(s3);
+                row[j + 1] = _mm_extract_epi32::<1>(s3);
+                j += 2;
+            }
+            if j < m {
+                // SAFETY: `j < m` and `head_off + 32 <= d` with `k.len() == m * d`. AVX-512VL/VNNI held.
+                let kj = unsafe { _mm256_loadu_si256(kp.add(j * d + head_off).cast()) };
+                let p = _mm256_dpbusd_epi32(_mm256_setzero_si256(), qv, kj);
+                let s = _mm_add_epi32(_mm256_castsi256_si128(p), _mm256_extracti128_si256::<1>(p));
+                let s = _mm_add_epi32(s, _mm_shuffle_epi32::<0b0100_1110>(s));
+                let s = _mm_add_epi32(s, _mm_shuffle_epi32::<0b1011_0001>(s));
+                row[j] = _mm_cvtsi128_si32(s);
+            }
+        }
+        return;
+    }
+    for i in 0..m {
+        let qi = &q[i * d + head_off..i * d + head_off + d_head];
+        let row = &mut out[i * m..(i + 1) * m];
+        for (j, dst) in row.iter_mut().enumerate() {
+            let kj = &k[j * d + head_off..j * d + head_off + d_head];
+            *dst = super::dot512(qi, kj);
+        }
+    }
+}
+
+#[target_feature(enable = "avx2")]
+fn attn_qk_scores2(
+    q: &[u8],
+    k: &[i8],
+    m: usize,
+    d: usize,
+    d_head: usize,
+    head_off: usize,
+    out: &mut [i32],
+) {
+    if d_head == 32 {
+        let (qp, kp, ones) = (q.as_ptr(), k.as_ptr(), _mm256_set1_epi16(1));
+        for i in 0..m {
+            // SAFETY: `i < m` and `head_off + 32 <= d` with `q.len() == m * d`. AVX2 held.
+            let qv = unsafe { _mm256_loadu_si256(qp.add(i * d + head_off).cast()) };
+            let row = &mut out[i * m..(i + 1) * m];
+            for (j, dst) in row.iter_mut().enumerate() {
+                // SAFETY: `j < m` and `head_off + 32 <= d` with `k.len() == m * d`. AVX2 held.
+                let kj = unsafe { _mm256_loadu_si256(kp.add(j * d + head_off).cast()) };
+                let p = _mm256_madd_epi16(_mm256_maddubs_epi16(qv, kj), ones);
+                let s = _mm_add_epi32(_mm256_castsi256_si128(p), _mm256_extracti128_si256::<1>(p));
+                let s = _mm_add_epi32(s, _mm_shuffle_epi32::<0b0100_1110>(s));
+                let s = _mm_add_epi32(s, _mm_shuffle_epi32::<0b1011_0001>(s));
+                *dst = _mm_cvtsi128_si32(s);
+            }
+        }
+        return;
+    }
+    for i in 0..m {
+        let qi = &q[i * d + head_off..i * d + head_off + d_head];
+        let row = &mut out[i * m..(i + 1) * m];
+        for (j, dst) in row.iter_mut().enumerate() {
+            let kj = &k[j * d + head_off..j * d + head_off + d_head];
+            *dst = super::dot2(qi, kj);
+        }
+    }
+}
+
+#[target_feature(enable = "avx512f,avx512bw,avx512vl")]
+fn attn_wv_u8_512(
+    weights: &[i32],
+    v: &[u8],
+    m: usize,
+    d: usize,
+    d_head: usize,
+    head_off: usize,
+    out: &mut [u8],
+) {
+    let (vp, op) = (v.as_ptr(), out.as_mut_ptr());
+    let (zero, half, v127) = (
+        _mm512_setzero_si512(),
+        _mm512_set1_epi32(32_768),
+        _mm512_set1_epi32(127),
+    );
+    if d_head == 32 {
+        let (mut a0, mut a1) = (zero, zero);
+        for (j, &wj) in weights.iter().enumerate().take(m) {
+            if wj == 0 {
+                continue;
+            }
+            let vw = _mm512_set1_epi32(wj);
+            // SAFETY: `j < m` and `head_off + 32 <= d` with `v.len() == m * d`. AVX-512F held.
+            let (b0, b1) = unsafe {
+                (
+                    _mm_loadu_si128(vp.add(j * d + head_off).cast()),
+                    _mm_loadu_si128(vp.add(j * d + head_off + 16).cast()),
+                )
+            };
+            a0 = _mm512_add_epi32(a0, _mm512_mullo_epi32(vw, _mm512_cvtepu8_epi32(b0)));
+            a1 = _mm512_add_epi32(a1, _mm512_mullo_epi32(vw, _mm512_cvtepu8_epi32(b1)));
+        }
+        let y0 = _mm512_min_epi32(
+            _mm512_max_epi32(_mm512_srai_epi32::<16>(_mm512_add_epi32(a0, half)), zero),
+            v127,
+        );
+        let y1 = _mm512_min_epi32(
+            _mm512_max_epi32(_mm512_srai_epi32::<16>(_mm512_add_epi32(a1, half)), zero),
+            v127,
+        );
+        // SAFETY: `out.len() == 32`. AVX-512F held.
+        unsafe {
+            _mm_storeu_si128(op.cast(), _mm512_cvtepi32_epi8(y0));
+            _mm_storeu_si128(op.add(16).cast(), _mm512_cvtepi32_epi8(y1));
+        }
+        return;
+    }
+    let mut col = 0;
+    while col + 16 <= d_head {
+        let mut a = zero;
+        for (j, &wj) in weights.iter().enumerate().take(m) {
+            if wj == 0 {
+                continue;
+            }
+            let vw = _mm512_set1_epi32(wj);
+            // SAFETY: `j < m` and `head_off + col + 16 <= d` with `v.len() == m * d`. AVX-512F held.
+            let b = unsafe { _mm_loadu_si128(vp.add(j * d + head_off + col).cast()) };
+            a = _mm512_add_epi32(a, _mm512_mullo_epi32(vw, _mm512_cvtepu8_epi32(b)));
+        }
+        let y = _mm512_min_epi32(
+            _mm512_max_epi32(_mm512_srai_epi32::<16>(_mm512_add_epi32(a, half)), zero),
+            v127,
+        );
+        // SAFETY: `col + 16 <= d_head == out.len()`. AVX-512F held.
+        unsafe { _mm_storeu_si128(op.add(col).cast(), _mm512_cvtepi32_epi8(y)) };
+        col += 16;
+    }
+    if col < d_head {
+        scalar::attn_wv_u8(
+            weights,
+            v,
+            m,
+            d,
+            d_head - col,
+            head_off + col,
+            &mut out[col..],
+        );
+    }
+}
+
+#[target_feature(enable = "avx2")]
+fn attn_wv_u8_2(
+    weights: &[i32],
+    v: &[u8],
+    m: usize,
+    d: usize,
+    d_head: usize,
+    head_off: usize,
+    out: &mut [u8],
+) {
+    scalar::attn_wv_u8(weights, v, m, d, d_head, head_off, out);
 }
