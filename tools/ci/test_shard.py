@@ -112,9 +112,9 @@ class Deal(unittest.TestCase):
         sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
         import regress
         with open(regress.BASELINE) as fh:
-            gated = regress.gate_config(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))[2]
+            dealt = shard.all_rows(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))
         for row in cost["bench"]:
-            self.assertIn(row, gated)
+            self.assertIn(row, dealt)
 
     def test_missing_cost_file_is_empty(self):
         self.assertEqual(shard.load_cost(os.path.join(HERE, "no-such-cost.json")), {"test": {}, "bench": {}})
@@ -161,6 +161,9 @@ class Only(unittest.TestCase):
         self.assertEqual(lines, ["//crates/gx-core/..."])
 
 
+BENCH_PLAN_LIMIT = 320
+
+
 class Bench(unittest.TestCase):
     def rows(self):
         import regress
@@ -175,10 +178,42 @@ class Bench(unittest.TestCase):
 
     def test_rows_by_cost_keep_order_and_isolate_the_heavy_row(self):
         rows = ["a", "b", "heavy", "c"]
-        self.assertEqual(shard.deal_rows_by_cost(rows, 1, 2, {"heavy": 50}), ["heavy"])
-        self.assertEqual(shard.deal_rows_by_cost(rows, 2, 2, {"heavy": 50}), ["a", "b", "c"])
-        self.assertEqual(shard.deal_rows_by_cost(rows, 1, 1, {}), rows)
-        self.assertEqual(shard.deal_rows_by_cost(rows, 3, 3, {}), ["c"])
+        cost = {"a": 1, "b": 1, "heavy": 50, "c": 1}
+        self.assertEqual(shard.deal_rows_by_cost(rows, 1, 2, cost), ["heavy"])
+        self.assertEqual(shard.deal_rows_by_cost(rows, 2, 2, cost), ["a", "b", "c"])
+        self.assertEqual(shard.deal_rows_by_cost(rows, 1, 1, cost), rows)
+
+    def test_a_row_without_a_recorded_cost_is_an_error(self):
+        with self.assertRaises(shard.MissingCost) as cm:
+            shard.deal_rows_by_cost(["a", "b", "c"], 1, 2, {"a": 1})
+        self.assertIn("b, c", str(cm.exception))
+
+    def test_every_dealt_row_has_a_recorded_cost(self):
+        """The backstop: a row added to run.py ROWS, the baseline or the gate without a line in
+        shard-cost.json fails here, not as a shard that ran out its 540 s (pins run 50764423712, shard 21)."""
+        import regress
+        with open(regress.BASELINE) as fh:
+            doc = json.load(fh)
+        gate = regress.load_gate_rows(regress.GATE_ROWS)
+        cost = shard.load_cost()["bench"]
+        every = shard.all_rows(doc, gate) + self.rows()
+        self.assertEqual([r for r in every if r not in cost], [], "add these to shard-cost.json bench (see its about)")
+
+    def test_no_bench_shard_plans_more_than_the_limit(self):
+        """Each bench-all shard of 80 plans at most BENCH_PLAN_LIMIT recorded seconds. The job spends 540 s
+        in all and a loaded runner's fixed time (build) was seen up to 232 s, so 320 s of rows is the most."""
+        cost = shard.load_cost()["bench"]
+        planned = [sum(cost[r] for r in shard.bench_all_rows(j, 80)) for j in range(1, 81)]
+        self.assertLessEqual(max(planned), BENCH_PLAN_LIMIT, planned)
+
+    def test_cli_missing_cost_exits_1(self):
+        real = shard.load_cost
+        shard.load_cost = lambda path=shard.COST: {"test": {}, "bench": {}}
+        try:
+            rc, _ = run_main(["bench-all", "1/80"])
+        finally:
+            shard.load_cost = real
+        self.assertEqual(rc, 1)
 
     def test_real_rows_disjoint_and_cover(self):
         sys.path.insert(0, os.path.join(ROOT, "tools", "bench"))
