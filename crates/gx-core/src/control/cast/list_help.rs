@@ -341,17 +341,22 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         if open {
             return false;
         }
-        !rules || ((MODS || FLEX) && self.sources_empty(cx, seat))
+        !rules || ((MODS || FLEX) && self.no_permission(cx, seat))
     }
 
+    /// Whether nothing can let `seat` cast at instant timing (CR 601.3e): no
+    /// permanent whose player rules it has, and no flash an effect gave it for
+    /// the turn (611.2a), whose source may have left, as when it was sacrificed
+    /// to pay the cost (#6027).
     #[cold]
     #[inline(never)]
-    fn sources_empty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    fn no_permission<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         &mut self,
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
     ) -> bool {
         self.sources(cx, seat).is_ok_and(Sources::is_empty)
+            && !flash::turn_any(cx.g, cx.env.derive.prog, seat)
     }
 
     /// The window (active seat, stack, step) and `has_flash_for`, read

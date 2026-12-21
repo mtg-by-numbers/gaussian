@@ -6,7 +6,11 @@
 //!
 //! - the book says `has_flash_for` (a book without the ability does not);
 //! - in the upkeep, a sorcery-speed creature in hand is not listed before the ability
-//!   resolves and is listed after it, in the same step.
+//!   resolves and is listed after it, in the same step;
+//! - the same when the book also holds a card with a hybrid pip (#6027): such a book
+//!   lists casts through the flexible-pip listing, whose shut-window test once
+//!   looked only for permanents with a flash rule and so never saw the turn rule
+//!   once its source (sacrificed as a cost) had left.
 
 gx_alloc::install!();
 
@@ -16,9 +20,9 @@ use gx_core::control::{Ctx, Decision, DecisionKind, Env, Outcome, StoreRng, appl
 use gx_core::legal::{self, class, class_of};
 use gx_front::ir::ability::Ability;
 use gx_front::ir::card::Card;
-use gx_front::ir::cost::{Cost, CostPart};
+use gx_front::ir::cost::{Cost, CostPart, FlexPip, ManaCost};
 use gx_front::ir::effect::{Body, Effect};
-use gx_front::ir::filter::{CardType, Filter, ObjRef, ObjSet};
+use gx_front::ir::filter::{CardType, Colour, Filter, ObjRef, ObjSet};
 use gx_front::ir::rule::Rule;
 use gx_front::lower::Lowered;
 use gx_state::event::{EmitStore, Event};
@@ -67,6 +71,22 @@ fn plain() -> Lowered {
             types: vec![CardType::Creature],
             pt: Some((1, 1)),
             cost: Some(Default::default()),
+            ..Card::default()
+        },
+        ..Lowered::default()
+    }
+}
+
+/// Stand-in 3: a creature with one hybrid pip (CR 107.4e). Never dealt: it only makes
+/// the book one with flexible pips (`Program::has_flex_pips`).
+fn hybrid() -> Lowered {
+    let mut cost = ManaCost::default();
+    assert!(cost.flex.push(FlexPip::Hybrid(Colour::W, Colour::U)));
+    Lowered {
+        card: Card {
+            types: vec![CardType::Creature],
+            pt: Some((1, 1)),
+            cost: Some(cost),
             ..Card::default()
         },
         ..Lowered::default()
@@ -140,11 +160,27 @@ fn has(list: &[u32], c: u8) -> bool {
 #[test]
 fn a_sorcery_speed_creature_is_listed_at_instant_timing_after_the_ability_resolves() {
     let (a, b) = (granter(), plain());
+    listed_after_the_ability(RealBook::of(&[&a, &b]).expect("the program"));
+}
+
+#[test]
+fn a_book_with_hybrid_pips_lists_the_creature_after_the_ability_resolves() {
+    let (a, b, c) = (granter(), plain(), hybrid());
+    let book = RealBook::of(&[&a, &b, &c]).expect("the program");
+    assert!(book.has_flex_pips(), "the book lists through the flexible-pip listing");
+    listed_after_the_ability(book);
+}
+
+/// Plays a game on `book` (cards 1 and 2 are the granter and the plain creature):
+/// the active seat's first priority puts the granter onto the battlefield and the
+/// creature in hand; the seat activates the ability in that step, and once it has
+/// resolved, the creature is listed in the same step.
+fn listed_after_the_ability(book: RealBook) {
     let mut w = W {
         g: Box::new(St::EMPTY),
         d: Box::new(Dv::ZERO),
         x: Box::new(Scratch::ZERO),
-        book: RealBook::of(&[&a, &b]).expect("the program"),
+        book,
     };
     w.g.set_rng(&Xoshiro256::from_seed(5));
     let deck: Vec<u16> = (0..40).map(|i| 1 + (i % 2)).collect();
