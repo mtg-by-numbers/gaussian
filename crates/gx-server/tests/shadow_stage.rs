@@ -68,8 +68,14 @@ fn stage_board_stages_without_stepping() {
     assert!(staged.codes.is_empty());
     assert!(staged.v2_to_obj.contains_key("h1"));
     let r = staged.buf.0.regions();
-    assert_eq!(zone::segment(r.order, r.zones, r.index, zone::hand(0)).len(), 1);
-    assert_eq!(zone::segment(r.order, r.zones, r.index, zone::hand(1)).len(), 7);
+    assert_eq!(
+        zone::segment(r.order, r.zones, r.index, zone::hand(0)).len(),
+        1
+    );
+    assert_eq!(
+        zone::segment(r.order, r.zones, r.index, zone::hand(1)).len(),
+        7
+    );
 }
 
 #[test]
@@ -82,7 +88,12 @@ fn shadow_policy_mulligan_hook_overrides_land_heuristic() {
         fn decide(&mut self, _: &mut StagedState, _: &Choose) -> Option<usize> {
             Some(0)
         }
-        fn decide_mulligan(&mut self, sess: &ShadowSession, req: &Choose, seed: u64) -> Option<u64> {
+        fn decide_mulligan(
+            &mut self,
+            sess: &ShadowSession,
+            req: &Choose,
+            seed: u64,
+        ) -> Option<u64> {
             self.saw_mulligan += 1;
             let _ = stage::stage_board(sess, req, seed);
             self.override_keep.then(|| {
@@ -177,7 +188,10 @@ fn search_decider_and_searcher_accept_one_shot_root_prior() {
         .find(|&i| out1.root_codes[i] == 0)
         .map(|i| out1.root_prior[i])
         .unwrap();
-    assert!(p_code0 > 50_000, "expected strong prior on code 0, got {p_code0}");
+    assert!(
+        p_code0 > 50_000,
+        "expected strong prior on code 0, got {p_code0}"
+    );
 
     // Second run without set_root_prior reverts to the default evaluator prior.
     let out2 = searcher.run(&root, &SearchCtx { seed: 99 }, &cfg, &mut Never);
@@ -219,4 +233,196 @@ fn search_decider_and_searcher_accept_one_shot_root_prior() {
         .unwrap();
     assert!(mpick.is_some());
     assert_eq!(calls, 2);
+}
+
+#[test]
+fn candidate_map_distinguishes_faces_cast_as_claimed_and_choose_color() {
+    use gx_core::control::cast::operand as cast_op;
+    use gx_core::control::{Decision, DecisionKind, Topic};
+    use gx_core::legal::{
+        class, code,
+        operand::{Action, decode},
+    };
+    use gx_prog::subtype_kinds::ty;
+    use gx_server::shadow::map::CandidateMap;
+    use gx_state::event::emit::cast_as;
+    use gx_view::ce::part::{Face, layout};
+
+    struct MultiCastProg;
+    impl Program for MultiCastProg {
+        fn layout(&self, c: u16) -> u8 {
+            match c {
+                1 => layout::ADVENTURE,
+                2 => layout::SPLIT,
+                3 => layout::MODAL,
+                _ => layout::NORMAL,
+            }
+        }
+        fn face(&self, c: u16, f: u8) -> Face {
+            match (c, f) {
+                (1, 0) => Face {
+                    types: ty::CREATURE,
+                    mana_value: 3,
+                    power: 4,
+                    toughness: 3,
+                    ..Face::default()
+                },
+                (1, 1) => Face {
+                    types: ty::INSTANT,
+                    mana_value: 2,
+                    ..Face::default()
+                },
+                (2, 1) => Face {
+                    types: ty::INSTANT,
+                    mana_value: 2,
+                    ..Face::default()
+                },
+                (2, 2) => Face {
+                    types: ty::SORCERY,
+                    mana_value: 3,
+                    ..Face::default()
+                },
+                (3, 0) | (3, 1) => Face {
+                    types: ty::LAND,
+                    ..Face::default()
+                },
+                _ => Face {
+                    types: ty::INSTANT,
+                    mana_value: 1,
+                    ..Face::default()
+                },
+            }
+        }
+    }
+
+    let cat = ShadowCatalog::custom(
+        Arc::new(MultiCastProg),
+        vec![
+            "Giant // Stomp".to_owned(),
+            "Fire // Ice".to_owned(),
+            "Front Crag // Back Crag".to_owned(),
+            "Dart".to_owned(),
+        ],
+    );
+    let gs = parse_game_start(
+        &parse(br#"{"game_id":"cm1","seat":"p0","agent_seed":5,"own_deck":{"deck_id":"d0","name":"Own","decklist":[{"name":"Giant // Stomp","count":4},{"name":"Fire // Ice","count":4},{"name":"Front Crag // Back Crag","count":4},{"name":"Dart","count":4}]},"opponent_deck":{"deck_id":"d1","name":"Opp","decklist":[{"name":"Dart","count":20}]}}"#).unwrap(),
+    );
+    let sess = cat.build_session(&gs, 3);
+
+    // 1. Adventure (normal vs inset), Split (left vs right), MDFC pathway (face 0 vs face 1),
+    //    Graveyard Flashback vs Retrace, plus stack Adventure inset (`cast_as::INSET`) and Split right half (`face=2, HALF`).
+    let req = parse_choose(
+        &parse(br#"{"game_id":"cm1","decision":{"acting_seat":"p0","seat_step":1,"context":{"kind":"priority"},"observation":{"viewer":"p0","turn":4,"phase_step":"precombat_main","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{"seat":"p0","life":20,"hand_count":3,"library_count":10,"hand":[{"object_id":"adv","card_name":"Giant // Stomp","full_name":"Giant // Stomp","owner_seat":"p0","controller_seat":"p0","zone":"hand","characteristics":{}},{"object_id":"spl","card_name":"Fire // Ice","full_name":"Fire // Ice","owner_seat":"p0","controller_seat":"p0","zone":"hand","characteristics":{}},{"object_id":"mdfc","card_name":"Front Crag // Back Crag","full_name":"Front Crag // Back Crag","owner_seat":"p0","controller_seat":"p0","zone":"hand","characteristics":{}}],"battlefield":[],"graveyard":[{"object_id":"gy","card_name":"Dart","owner_seat":"p0","controller_seat":"p0","zone":"graveyard","characteristics":{}}],"exile":[]},{"seat":"p1","life":20,"hand_count":0,"library_count":10,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}],"stack":[{"object_id":"st_adv","card_name":"Stomp","owner_seat":"p0","controller_seat":"p0","stack_kind":"spell"},{"object_id":"st_ice","card_name":"Ice","owner_seat":"p0","controller_seat":"p0","stack_kind":"spell"},{"object_id":"st_fire","card_name":"Fire","owner_seat":"p0","controller_seat":"p0","stack_kind":"spell"}],"known":[]},"candidates":[{"candidate_id":10,"semantic":{"kind":"cast_spell","method":"adventure","source":{"object_id":"adv"}}},{"candidate_id":11,"semantic":{"kind":"cast_spell","method":"normal","source":{"object_id":"adv"}}},{"candidate_id":20,"display_text":"Cast Ice","semantic":{"kind":"cast_spell","source":{"object_id":"spl"}}},{"candidate_id":21,"display_text":"Cast Fire","semantic":{"kind":"cast_spell","source":{"object_id":"spl"}}},{"candidate_id":30,"display_text":"Play Back Crag","semantic":{"kind":"play_land","source":{"object_id":"mdfc"}}},{"candidate_id":31,"display_text":"Play Front Crag","semantic":{"kind":"play_land","source":{"object_id":"mdfc"}}},{"candidate_id":40,"semantic":{"kind":"cast_spell","method":"retrace","source":{"object_id":"gy"}}},{"candidate_id":41,"semantic":{"kind":"cast_spell","method":"flashback","source":{"object_id":"gy"}}}]}}"#).unwrap(),
+    );
+
+    let mut staged = stage::stage_board(&sess, &req, 77);
+    let s_adv = staged.v2_to_obj["adv"].slot;
+    let s_spl = staged.v2_to_obj["spl"].slot;
+    let s_mdfc = staged.v2_to_obj["mdfc"].slot;
+    let s_gy = staged.v2_to_obj["gy"].slot;
+    let land_code =
+        |slot: u16, face: u8| code(class::SPECIAL, gx_core::control::land::operand(slot, face));
+    staged.codes = vec![
+        land_code(s_mdfc, 0),
+        land_code(s_mdfc, 1),
+        code(class::CAST, cast_op(s_adv, 0, cast_as::NORMAL)),
+        code(class::CAST, cast_op(s_adv, 1, cast_as::INSET)),
+        code(class::CAST, cast_op(s_spl, 1, cast_as::HALF)),
+        code(class::CAST, cast_op(s_spl, 2, cast_as::HALF)),
+        code(class::CAST, cast_op(s_gy, 0, 8)),
+        code(class::CAST, cast_op(s_gy, 1, 9)),
+    ];
+    let cmap = CandidateMap::build(&staged, &req);
+    assert!(
+        cmap.unmapped_kinds.is_empty(),
+        "unmapped={:?}",
+        cmap.unmapped_kinds
+    );
+    let act = |cid: u64| decode(staged.codes[cmap.to_code(cid).unwrap()]);
+    assert_eq!(
+        act(10),
+        Action::Cast {
+            slot: s_adv,
+            face: 1,
+            mode: cast_as::INSET
+        }
+    );
+    assert_eq!(
+        act(11),
+        Action::Cast {
+            slot: s_adv,
+            face: 0,
+            mode: cast_as::NORMAL
+        }
+    );
+    assert_eq!(
+        act(20),
+        Action::Cast {
+            slot: s_spl,
+            face: 2,
+            mode: cast_as::HALF
+        }
+    );
+    assert_eq!(
+        act(21),
+        Action::Cast {
+            slot: s_spl,
+            face: 1,
+            mode: cast_as::HALF
+        }
+    );
+    assert_eq!(
+        act(30),
+        Action::PlayLand {
+            slot: s_mdfc,
+            face: 1
+        }
+    );
+    assert_eq!(
+        act(31),
+        Action::PlayLand {
+            slot: s_mdfc,
+            face: 0
+        }
+    );
+    assert_eq!(
+        act(40),
+        Action::Cast {
+            slot: s_gy,
+            face: 1,
+            mode: 9
+        }
+    );
+    assert_eq!(
+        act(41),
+        Action::Cast {
+            slot: s_gy,
+            face: 0,
+            mode: 8
+        }
+    );
+
+    // 2. String `"choose_color"` candidates map cleanly to `Action::Choose { n: 0..=4 }`.
+    let col_req = parse_choose(
+        &parse(br#"{"game_id":"cm2","decision":{"acting_seat":"p0","seat_step":2,"context":{"kind":"choice"},"observation":{"viewer":"p0","turn":4,"phase_step":"precombat_main","active_seat":"p0","priority_seat":"p0","passed_seats":[],"players":[{"seat":"p0","life":20,"hand_count":0,"library_count":10,"hand":[],"battlefield":[],"graveyard":[],"exile":[]},{"seat":"p1","life":20,"hand_count":0,"library_count":10,"hand":[],"battlefield":[],"graveyard":[],"exile":[]}],"stack":[],"known":[]},"candidates":[{"candidate_id":100,"display_text":"White","semantic":{"kind":"choose_color","color":"W"}},{"candidate_id":101,"display_text":"Blue","semantic":{"kind":"choose_color","color":"blue"}},{"candidate_id":102,"display_text":"Black","semantic":{"kind":"choose_color","value":"B"}},{"candidate_id":103,"display_text":"Red","semantic":{"kind":"choose_color"}},{"candidate_id":104,"display_text":"G","semantic":{"kind":"choose_color","color":"green"}}]}}"#).unwrap(),
+    );
+    let mut col_staged = stage::stage_board(&sess, &col_req, 12);
+    col_staged.decision = Decision {
+        tag: 0,
+        frame: 0,
+        seat: 0,
+        answerer: 0,
+        kind: DecisionKind::Choose,
+        topic: Topic::Plain,
+        count: 5,
+    };
+    col_staged.codes = (0..5u32).map(|n| code(class::CHOOSE, n)).collect();
+    let col_map = CandidateMap::build(&col_staged, &col_req);
+    assert!(col_map.unmapped_kinds.is_empty());
+    for (cid, want_n) in [(100u64, 0u32), (101, 1), (102, 2), (103, 3), (104, 4)] {
+        assert_eq!(
+            decode(col_staged.codes[col_map.to_code(cid).unwrap()]),
+            Action::Choose { n: want_n }
+        );
+    }
 }
