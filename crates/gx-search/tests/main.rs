@@ -27,6 +27,7 @@ files! {
     held_worlds = "held_worlds.rs",
     in_force = "in_force.rs",
     playout = "playout.rs",
+    pvs = "pvs.rs",
     repeat = "repeat.rs",
     sim = "sim.rs",
     tree = "tree.rs",

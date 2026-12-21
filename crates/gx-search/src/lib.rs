@@ -10,6 +10,7 @@ pub mod determinise;
 pub mod eval;
 pub mod fork;
 pub mod playout;
+pub mod pvs;
 pub mod seat;
 pub mod sim;
 pub mod tree;
