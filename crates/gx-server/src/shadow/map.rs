@@ -10,13 +10,21 @@ use gx_core::marks::used_rows;
 use gx_front::json::Value;
 use gx_prog::op::{Arg, Instr, Opcode};
 use gx_state::{
-    event::mana,
+    event::{emit::cast_as, mana},
     store::{ObjRef, n4},
     zone,
 };
-use gx_view::{act_sets, chars, derive::Buffer};
+use gx_view::{
+    act_sets,
+    ce::part::{Program, layout},
+    chars,
+    derive::Buffer,
+};
 
-use crate::sbagent::msg::{Candidate, Choose};
+use crate::sbagent::{
+    choice::color_idx,
+    msg::{Candidate, Choose, ObjRec},
+};
 use crate::shadow::{CombatPlan, StagedState};
 
 #[derive(Clone, Debug, Default)]
@@ -33,7 +41,7 @@ impl CandidateMap {
             staged.codes.iter().map(|&c| decode(c)).collect::<Vec<_>>(),
         );
         for c in &req.decision.candidates {
-            if let Some(idx) = match_candidate(staged, &decoded, c, &out.code_to_wire) {
+            if let Some(idx) = match_candidate(staged, req, &decoded, c, &out.code_to_wire) {
                 out.wire_to_code.insert(c.candidate_id, idx);
                 out.code_to_wire.entry(idx).or_insert(c.candidate_id);
             } else {
@@ -81,6 +89,7 @@ fn fill_extra_mana_codes(
 
 fn match_candidate(
     staged: &StagedState,
+    req: &Choose,
     actions: &[Action],
     c: &Candidate,
     claimed: &BTreeMap<usize, u64>,
@@ -98,20 +107,10 @@ fn match_candidate(
         .and_then(|u| u8::try_from(u).ok());
     match sem.kind.as_str() {
         "pass" => actions.iter().position(|a| matches!(a, Action::Pass)),
-        "play_land" => {
-            let s = src_slot?;
-            actions
-                .iter()
-                .position(|a| matches!(*a, Action::PlayLand { slot, .. } if slot == s))
-        }
-        "cast_spell" => {
-            let s = src_slot?;
-            actions
-                .iter()
-                .position(|a| matches!(*a, Action::Cast { slot, .. } if slot == s))
-        }
-        "special_action" => match_special(actions, src_slot?, &sem.raw_semantic),
-        "activate_ability" => match_activate(staged, actions, src_slot?, ab),
+        "play_land" => match_play_land(req, actions, src_slot?, c, claimed),
+        "cast_spell" => match_cast(staged, req, actions, src_slot?, c, claimed),
+        "special_action" => match_special(actions, src_slot?, &sem.raw_semantic, claimed),
+        "activate_ability" => match_activate(staged, actions, src_slot?, ab, claimed),
         "activate_mana_ability" => match_mana(
             staged,
             actions,
@@ -131,27 +130,311 @@ fn match_candidate(
                         .slot,
                 )
             };
-            actions
-                .iter()
-                .position(|a| matches!(*a, Action::Choose { n } if target(n) == want))
+            find_pref(
+                actions,
+                claimed,
+                |a| matches!(*a, Action::Choose { n } if target(n) == want),
+            )
         }
         "choose_boolean" | "optional_cost" | "optional_cast" => {
             let want = u32::from(sem.value.or(sem.pay).or(sem.cast_it)?);
-            actions
-                .iter()
-                .position(|a| matches!(*a, Action::Choose { n } if n == want))
+            find_pref(
+                actions,
+                claimed,
+                |a| matches!(*a, Action::Choose { n } if n == want),
+            )
         }
-        "choose_number" | "choose_spell_mode" | "choose_color" | "arrange_card" => {
+        "choose_color" => match_color(actions, c, claimed),
+        "choose_number" | "choose_spell_mode" | "arrange_card" => {
             let want = ["mode_index", "option_index", "amount", "value"]
                 .into_iter()
                 .find_map(|k| sem.raw_semantic.get(k).and_then(Value::uint))
                 .and_then(|u| u32::try_from(u).ok())?;
-            actions
-                .iter()
-                .position(|a| matches!(*a, Action::Choose { n } if n == want))
+            find_pref(
+                actions,
+                claimed,
+                |a| matches!(*a, Action::Choose { n } if n == want),
+            )
         }
         _ => None,
     }
+}
+
+fn find_pref(
+    actions: &[Action],
+    claimed: &BTreeMap<usize, u64>,
+    pred: impl Fn(&Action) -> bool,
+) -> Option<usize> {
+    let mut first = None;
+    for (i, a) in actions.iter().enumerate() {
+        if pred(a) {
+            if !claimed.contains_key(&i) {
+                return Some(i);
+            }
+            first.get_or_insert(i);
+        }
+    }
+    first
+}
+
+fn match_color(actions: &[Action], c: &Candidate, claimed: &BTreeMap<usize, u64>) -> Option<usize> {
+    let raw = &c.semantic.raw_semantic;
+    let str_col = ["color", "colour", "value"]
+        .into_iter()
+        .find_map(|k| raw.get(k).and_then(Value::str).and_then(color_idx))
+        .or_else(|| color_idx(&c.display_text))
+        .map(|i| i as u32);
+    let num_col = ["option_index", "color", "colour", "value"]
+        .into_iter()
+        .find_map(|k| raw.get(k).and_then(Value::uint))
+        .and_then(|u| u32::try_from(u).ok());
+    let want = str_col.or(num_col)?;
+    find_pref(
+        actions,
+        claimed,
+        |a| matches!(*a, Action::Choose { n } if n == want),
+    )
+}
+
+fn find_obs_obj<'a>(req: &'a Choose, id: &str) -> Option<&'a ObjRec> {
+    req.decision.observation.players.iter().find_map(|p| {
+        p.hand
+            .iter()
+            .chain(p.battlefield.iter().map(|b| &b.obj))
+            .chain(&p.graveyard)
+            .chain(&p.exile)
+            .find(|o| o.object_id == id)
+    })
+}
+
+fn cand_face_label(c: &Candidate) -> Option<&str> {
+    let raw = &c.semantic.raw_semantic;
+    ["face_name", "spell_name", "card_name"]
+        .into_iter()
+        .find_map(|k| raw.get(k).and_then(Value::str))
+        .or_else(|| {
+            raw.get("source")
+                .and_then(|s| s.get("card_name"))
+                .and_then(Value::str)
+        })
+        .or_else(|| {
+            raw.get("card")
+                .and_then(|s| s.get("card_name"))
+                .and_then(Value::str)
+        })
+        .filter(|s| !s.is_empty())
+        .or_else(|| (!c.display_text.is_empty()).then_some(c.display_text.as_str()))
+}
+
+fn split_name_side(req: &Choose, c: &Candidate) -> Option<u8> {
+    let id = c.semantic.source_id.as_deref()?;
+    let rec = find_obs_obj(req, id)?;
+    let full = rec
+        .full_name
+        .as_deref()
+        .filter(|s| s.contains(" // "))
+        .or_else(|| rec.card_name.as_deref().filter(|s| s.contains(" // ")))?;
+    let (front, back) = full.split_once(" // ")?;
+    let label = cand_face_label(c)?;
+    if label.eq_ignore_ascii_case(full) {
+        return Some(2);
+    }
+    let has_f = label.eq_ignore_ascii_case(front)
+        || label
+            .to_ascii_lowercase()
+            .contains(&front.to_ascii_lowercase());
+    let has_b = label.eq_ignore_ascii_case(back)
+        || label
+            .to_ascii_lowercase()
+            .contains(&back.to_ascii_lowercase());
+    match (has_f, has_b) {
+        (true, false) => Some(0),
+        (false, true) => Some(1),
+        _ => None,
+    }
+}
+
+fn explicit_face(raw: &Value, is_split: bool) -> Option<u8> {
+    if let Some(u) = raw
+        .get("face")
+        .and_then(Value::uint)
+        .and_then(|u| u8::try_from(u).ok())
+    {
+        return Some(u);
+    }
+    if let Some(u) = raw
+        .get("face_index")
+        .and_then(Value::uint)
+        .and_then(|u| u8::try_from(u).ok())
+    {
+        return Some(if is_split { u.saturating_add(1) } else { u });
+    }
+    let s = raw
+        .get("face")
+        .or_else(|| raw.get("half"))
+        .and_then(Value::str)?;
+    match s.to_ascii_lowercase().as_str() {
+        "front" | "main" => Some(if is_split { 1 } else { 0 }),
+        "back" | "adventure" | "omen" | "inset" | "prototype" | "bestow" => Some(1),
+        "left" | "left_half" | "split_left" => Some(if is_split { 1 } else { 0 }),
+        "right" | "right_half" | "split_right" => Some(if is_split { 2 } else { 1 }),
+        "fuse" | "fused" | "both" => Some(0),
+        _ => None,
+    }
+}
+
+fn match_play_land(
+    req: &Choose,
+    actions: &[Action],
+    s: u16,
+    c: &Candidate,
+    claimed: &BTreeMap<usize, u64>,
+) -> Option<usize> {
+    let want_face = explicit_face(&c.semantic.raw_semantic, false)
+        .or_else(|| split_name_side(req, c).filter(|&x| x <= 1));
+    if let Some(wf) = want_face {
+        let hit = find_pref(
+            actions,
+            claimed,
+            |a| matches!(*a, Action::PlayLand { slot, face } if slot == s && face == wf),
+        );
+        if hit.is_some_and(|i| !claimed.contains_key(&i)) {
+            return hit;
+        }
+    }
+    find_pref(
+        actions,
+        claimed,
+        |a| matches!(*a, Action::PlayLand { slot, .. } if slot == s),
+    )
+}
+
+fn method_hint(raw: &Value, disp: &str, is_split: bool) -> (Option<u8>, Option<u8>) {
+    if let Some(ca) = raw
+        .get("cast_as")
+        .and_then(Value::uint)
+        .and_then(|u| u8::try_from(u).ok())
+    {
+        return match ca {
+            18 => (Some(1), Some(12)),
+            19 => (Some(2), Some(12)),
+            21 => (Some(1), Some(9)),
+            24 => (Some(2), Some(9)),
+            25 => (Some(3), Some(9)),
+            m => (None, Some(m & 0xf)),
+        };
+    }
+    let m = ["method", "cast_method", "alt_cost", "half"]
+        .into_iter()
+        .find_map(|k| raw.get(k).and_then(Value::str))
+        .map(|s| s.to_ascii_lowercase().replace('-', "_"));
+    if let Some(m) = m.as_deref() {
+        return match m {
+            "adventure" | "omen" | "inset" => (Some(1), Some(cast_as::INSET)),
+            "prototype" => (Some(1), Some(cast_as::PROTOTYPE)),
+            "bestow" => (Some(1), Some(cast_as::NORMAL)),
+            "fuse" | "fused" | "both" => (Some(0), Some(cast_as::FUSED)),
+            "left" | "left_half" | "split_left" | "door_left" => (Some(1), Some(cast_as::HALF)),
+            "right" | "right_half" | "split_right" | "door_right" => (Some(2), Some(cast_as::HALF)),
+            "aftermath" => (Some(2), Some(11)),
+            "flashback" => (Some(0), Some(8)),
+            "yard" => (Some(0), Some(9)),
+            "retrace" => (Some(1), Some(9)),
+            "jump_start" | "jumpstart" => (Some(2), Some(9)),
+            "escape" => (Some(3), Some(9)),
+            "exile" | "impulse" | "exile_permit" => (None, Some(12)),
+            "foretell" => (Some(1), Some(12)),
+            "plot" => (Some(2), Some(12)),
+            "morph" | "disguise" | "face_down" | "facedown" => (Some(0), Some(cast_as::FACE_DOWN)),
+            "transformed" | "disturb" | "more_than_meets_the_eye" => {
+                (Some(1), Some(cast_as::TRANSFORMED))
+            }
+            "on_adventure" => (Some(0), Some(cast_as::ON_ADVENTURE)),
+            "normal" => (
+                None,
+                Some(if is_split {
+                    cast_as::HALF
+                } else {
+                    cast_as::NORMAL
+                }),
+            ),
+            _ => (None, None),
+        };
+    }
+    let dl = disp.to_ascii_lowercase();
+    if dl.contains("flashback") {
+        (Some(0), Some(8))
+    } else if dl.contains("adventure") {
+        (Some(1), Some(cast_as::INSET))
+    } else if dl.contains("escape") {
+        (Some(3), Some(9))
+    } else if dl.contains("foretell") {
+        (Some(1), Some(12))
+    } else if dl.contains("plot") {
+        (Some(2), Some(12))
+    } else {
+        (None, None)
+    }
+}
+
+fn match_cast(
+    staged: &StagedState,
+    req: &Choose,
+    actions: &[Action],
+    s: u16,
+    c: &Candidate,
+    claimed: &BTreeMap<usize, u64>,
+) -> Option<usize> {
+    let card = staged.buf.0.slots.get(usize::from(s)).map_or(0, |x| x.card);
+    let lay = staged.prog.layout(card);
+    let is_split = matches!(lay, layout::SPLIT | layout::ROOM);
+    let raw = &c.semantic.raw_semantic;
+    let (mf, mm) = method_hint(raw, &c.display_text, is_split);
+    let mut wf = explicit_face(raw, is_split).or(mf);
+    let mut wm = mm;
+    if wf.is_none()
+        && wm.is_none()
+        && let Some(side) = split_name_side(req, c)
+    {
+        (wf, wm) = match (lay, side) {
+            (layout::SPLIT | layout::ROOM, 0) => (Some(1), Some(cast_as::HALF)),
+            (layout::SPLIT | layout::ROOM, 1) => (Some(2), Some(cast_as::HALF)),
+            (layout::SPLIT, 2) => (Some(0), Some(cast_as::FUSED)),
+            (layout::ADVENTURE | layout::OMEN, 1) => (Some(1), Some(cast_as::INSET)),
+            (layout::PROTOTYPE, 1) => (Some(1), Some(cast_as::PROTOTYPE)),
+            (_, 0) => (Some(0), None),
+            (_, 1) => (Some(1), None),
+            _ => (None, None),
+        };
+    }
+    let try_cast = |f: Option<u8>, m: Option<u8>| {
+        find_pref(actions, claimed, |a| {
+            matches!(*a, Action::Cast { slot, face, mode }
+                if slot == s && f.is_none_or(|x| face == x) && m.is_none_or(|x| mode == x))
+        })
+    };
+    if (wf.is_some() || wm.is_some())
+        && let Some(i) = try_cast(wf, wm).filter(|i| !claimed.contains_key(i))
+    {
+        return Some(i);
+    }
+    if is_split
+        && let Some(f0) = wf.filter(|&f| f <= 1 && wm != Some(cast_as::FUSED))
+        && let Some(i) = try_cast(Some(f0 + 1), wm).filter(|i| !claimed.contains_key(i))
+    {
+        return Some(i);
+    }
+    if wm.is_some()
+        && let Some(i) = try_cast(None, wm).filter(|i| !claimed.contains_key(i))
+    {
+        return Some(i);
+    }
+    if wf.is_some()
+        && let Some(i) = try_cast(wf, None).filter(|i| !claimed.contains_key(i))
+    {
+        return Some(i);
+    }
+    try_cast(None, None)
 }
 
 fn slot_face(staged: &StagedState, slot: u16) -> Option<(u16, u8)> {
@@ -251,21 +534,34 @@ fn mana_choice_type(raw: &Value) -> Option<u8> {
         .flatten()
 }
 
-fn match_special(actions: &[Action], s: u16, raw: &Value) -> Option<usize> {
+fn match_special(
+    actions: &[Action],
+    s: u16,
+    raw: &Value,
+    claimed: &BTreeMap<usize, u64>,
+) -> Option<usize> {
     match raw.get("action").and_then(Value::str) {
-        Some("plot") => actions
-            .iter()
-            .position(|a| matches!(*a, Action::Plot { slot } if slot == s)),
-        Some("foretell") => actions
-            .iter()
-            .position(|a| matches!(*a, Action::Foretell { slot } if slot == s)),
-        Some("suspend") => actions
-            .iter()
-            .position(|a| matches!(*a, Action::Suspend { slot } if slot == s)),
-        Some("turn_face_up") => actions
-            .iter()
-            .position(|a| matches!(*a, Action::TurnFaceUp { slot } if slot == s)),
-        _ => actions.iter().position(|a| {
+        Some("plot") => find_pref(
+            actions,
+            claimed,
+            |a| matches!(*a, Action::Plot { slot } if slot == s),
+        ),
+        Some("foretell") => find_pref(
+            actions,
+            claimed,
+            |a| matches!(*a, Action::Foretell { slot } if slot == s),
+        ),
+        Some("suspend") => find_pref(
+            actions,
+            claimed,
+            |a| matches!(*a, Action::Suspend { slot } if slot == s),
+        ),
+        Some("turn_face_up") => find_pref(
+            actions,
+            claimed,
+            |a| matches!(*a, Action::TurnFaceUp { slot } if slot == s),
+        ),
+        _ => find_pref(actions, claimed, |a| {
             matches!(
                 *a,
                 Action::Plot { slot }
@@ -283,8 +579,9 @@ fn match_activate(
     actions: &[Action],
     s: u16,
     ab: Option<u8>,
+    claimed: &BTreeMap<usize, u64>,
 ) -> Option<usize> {
-    actions.iter().position(|a| {
+    find_pref(actions, claimed, |a| {
         matches!(
             *a,
             Action::Activate { slot, ability }
@@ -343,7 +640,7 @@ fn match_mana(
         .or_else(|| {
             find_pref(&|ability| ab.is_none_or(|w| ability_ordinal(staged, s, ability, true) == w))
         })
-        .or_else(|| match_activate(staged, actions, s, ab))
+        .or_else(|| match_activate(staged, actions, s, ab, claimed))
 }
 
 pub fn pick_combat_candidate(plan: &CombatPlan, req: &Choose) -> Option<u64> {
