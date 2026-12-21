@@ -30,7 +30,9 @@
 //! (`engine:mode targets`). A mode's "up to N target" (`1 <= N <= 8`) and fixed
 //! multi-target (`2 <= N <= 8`) words spread as in [`lanes::m1_t4`] (CR 601.2c); so does
 //! a modal spell's "X target" or "up to X target" word, which takes the places the
-//! other modes' targets leave of eight and keeps its count entry in the body (CR 107.3a).
+//! other modes' targets leave of five and keeps its count entry in the body (CR 107.3a),
+//! unless it is the spell's one such word and its mode reads it as a run word: then it is
+//! one place whose picks follow the body's places (#6639; `modeword::run_mode`).
 //! A pick with a budget (CR 107.18, 700.2i; `min` may be 0) or with repetition
 //! `MayRepeat` (CR 700.2d; `max > 1`) lowers to one [`Effect::ModalWeighted`]: each
 //! mode is written as copies next to each other (as many as its weight fits in the
@@ -66,7 +68,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "modal/14";
+pub const VERSION: &str = "modal/15";
 
 /// The ability a `Spell` ability's arguments `x` whose announcement has
 /// modes lower to, or `None` for today's `ModeSelection` refusal
@@ -213,6 +215,7 @@ fn lower(x: &Value, modes: &Value, allow_pick: bool) -> Result<Body, Refusal> {
         max,
         room: None,
         any_only: !allow_pick,
+        run: false,
     };
     let Filled {
         targets,
@@ -297,6 +300,19 @@ struct Copies {
     /// variable word (see [`lower`]).
     room: Option<usize>,
     any_only: bool,
+    /// Whether the spell's one variable word is tried as a run word ([`Copies::fill`]).
+    run: bool,
+}
+
+/// How a mode's variable word lowers ([`one_mode_in`]).
+struct Word<'a> {
+    /// The most targets the mode may have when the word spreads.
+    room: usize,
+    any_only: bool,
+    /// Where the word's count entry goes (CR 601.2c, 107.3a).
+    counts: &'a mut Vec<TargetCount>,
+    /// Lower the word as one place and a run word, or not at all (`modeword::run_mode`).
+    run: bool,
 }
 
 /// What a modal body's options lower to, in mode order.
@@ -322,6 +338,20 @@ impl Copies {
             })
             .collect();
         self.room = (!self.repeat && self.budget == 0).then(|| fixed.iter().sum());
+        // CR 601.2c, 107.3a, 700.2c (#6639): a spell's one word X bounds is one place and
+        // a run word where its mode's effects are read from one (`modeword::run_mode`), so X
+        // is not held to the places the other modes leave. Two such words keep the spread:
+        // a body has one run.
+        let words = options.iter().filter(|o| {
+            o.get("announcement")
+                .is_some_and(|a| super::modeword::mode_has_word(a, self.any_only))
+        });
+        // Scoped wrong lowering (CR 601.2c, 107.3a): the word keeps the places the other
+        // modes leave, so X past them is never offered.
+        self.run = self.room.is_some()
+            && !self.any_only
+            && words.count() == 1
+            && !crate::toggle::on("modal-x-word-keeps-places");
         let mut f = Filled::default();
         for (o, own) in options.iter().zip(fixed) {
             self.add(
@@ -368,11 +398,31 @@ impl Copies {
                         .is_some_and(|a| super::modeword::mode_has_word(a, self.any_only))
                 })
                 .and_then(|all| (WORD_ROOM + own).checked_sub(all));
-            list.push(one_mode_in(
-                (o.get("announcement"), o.get("body")),
-                targets,
-                room.map(|r| (r, self.any_only, &mut *counts)),
-            )?);
+            let parts = (o.get("announcement"), o.get("body"));
+            let any_only = self.any_only;
+            // A mode that is not the run word's shape, or refuses as one, spreads.
+            let run = room.filter(|_| self.run).and_then(|room| {
+                let word = Word {
+                    room,
+                    any_only,
+                    counts: &mut *counts,
+                    run: true,
+                };
+                one_mode_in(parts, targets, Some(word)).ok().flatten()
+            });
+            let mode = match run {
+                Some(mode) => mode,
+                None => {
+                    let word = room.map(|room| Word {
+                        room,
+                        any_only,
+                        counts: &mut *counts,
+                        run: false,
+                    });
+                    one_mode_in(parts, targets, word)?.ok_or_else(|| shape("mode word"))?
+                }
+            };
+            list.push(mode);
             weights.push(w);
             same.push(c > 0);
         }
@@ -390,25 +440,30 @@ pub(super) fn one_mode(
     mode_body: Option<&Value>,
     targets: &mut Vec<gx_ir::effect::Target>,
 ) -> Result<(u8, Vec<Effect>), Refusal> {
-    one_mode_in((ann, mode_body), targets, None)
+    one_mode_in((ann, mode_body), targets, None)?.ok_or_else(|| shape("mode word"))
 }
 
-/// [`one_mode`] with room for a variable word: the most targets the mode may
-/// have, and where its count entry goes (CR 601.2c, 107.3a).
+/// [`one_mode`] with a variable word ([`Word`]). `None`, with nothing written: the word
+/// was to be a run word and the mode is not that shape (`xrun::gathers`).
 fn one_mode_in(
     (ann, mode_body): (Option<&Value>, Option<&Value>),
     targets: &mut Vec<gx_ir::effect::Target>,
-    word: Option<(usize, bool, &mut Vec<TargetCount>)>,
-) -> Result<(u8, Vec<Effect>), Refusal> {
-    let spread = ann.zip(mode_body).and_then(|(a, b)| {
-        super::modeword::spread_mode(
+    word: Option<Word<'_>>,
+) -> Result<Option<(u8, Vec<Effect>)>, Refusal> {
+    let run = word.as_ref().is_some_and(|w| w.run);
+    let spread = ann.zip(mode_body).and_then(|(a, b)| match &word {
+        Some(w) if w.run => super::modeword::run_mode(a, b),
+        w => super::modeword::spread_mode(
             a,
             b,
-            word.as_ref().map(|w| w.0),
-            word.as_ref().is_some_and(|w| w.1),
-        )
+            w.as_ref().map(|w| w.room),
+            w.as_ref().is_some_and(|w| w.any_only),
+        ),
     });
-    let (release_body, spread_since) = (mode_body, crate::fields::mark());
+    if run && spread.is_none() {
+        return Ok(None);
+    }
+    let (release_ann, release_body, spread_since) = (ann, mode_body, crate::fields::mark());
     let (ann, mode_body, places, distinct) = match &spread {
         Some((a, b, p, d, _)) => (Some(a), Some(b), Some(p), Some(d)),
         None => (ann, mode_body, None, None),
@@ -444,16 +499,27 @@ fn one_mode_in(
     if let (Some(o), Some((_, c, ..))) = (release_body, &spread) {
         crate::fields::read_rewritten(spread_since, o, c);
     }
+    if run {
+        // The word is the mode's last target: every effect is one read from a run word,
+        // or stands beside it. Its count became one target in the copy lowered above.
+        let place = first.saturating_add(u8::try_from(own.len()).unwrap_or(u8::MAX)) - 1;
+        if !super::xrun::gathers(&effects, own.last(), place) {
+            return Ok(None);
+        }
+        if let (Some(o), Some((c, ..))) = (release_ann, &spread) {
+            crate::fields::read_rewritten(spread_since, o, c);
+        }
+    }
     if let Some((_, _, _, _, Some(c))) = &spread
-        && let Some((_, _, counts)) = word
+        && let Some(w) = word
     {
-        counts.push(TargetCount {
+        w.counts.push(TargetCount {
             start: first + c.start,
             ..*c
         });
     }
     targets.extend(own);
-    Ok((first, effects))
+    Ok(Some((first, effects)))
 }
 
 /// Shifts target references inside each target spec's `filter` of a mode

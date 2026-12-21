@@ -110,7 +110,7 @@ fn full(need: usize) -> StepError {
 
 /// The run word's own place, given the count mask and where its picks start: the place X
 /// bounds, else (an "any number" word has no count bit) the place before the picks.
-fn place_of(counts: u16, start: usize) -> Option<usize> {
+pub(super) fn place_of(counts: u16, start: usize) -> Option<usize> {
     match counts & 0xff {
         0 => start.checked_sub(1),
         m => Some(m.trailing_zeros() as usize),
@@ -254,12 +254,17 @@ fn read_cap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 }
 
 /// The run word of `spell` on stack object `o`, whose cast frame is at `at`, with its
-/// count fixed ([`of`], [`sized`]).
+/// count fixed ([`of`], [`sized`]); none when its mode was not chosen (`modes::word_unchosen`).
 pub(crate) fn of_obj<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (o, spell): (ObjRef, &Spell<'_>),
     at: usize,
 ) -> Result<Option<Run>, StepError> {
+    // CR 700.2c: only the chosen modes' targets are chosen, so the word of a mode left
+    // unchosen has no picks, whatever X is.
+    if spell.modes > 0 && cx.env.run_words && super::modes::word_unchosen(cx, o, spell) {
+        return Ok(None);
+    }
     let Some(run) = of(cx, spell.routine, at)? else {
         return Ok(None);
     };

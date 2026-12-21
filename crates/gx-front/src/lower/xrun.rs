@@ -39,7 +39,7 @@ use crate::lower::lanes::Answer;
 use crate::lower::lanes::m1_t4::{self, MARK, body_mut, field_mut, inner, mark, node};
 use crate::lower::total_word::{Var, variable};
 use gx_ir::ability::Ability;
-use gx_ir::effect::{Body, Destination, Effect, KeywordAct, Recipient, TargetCount};
+use gx_ir::effect::{Body, Destination, Effect, KeywordAct, Recipient, Target, TargetCount};
 use gx_ir::filter::{Filter, ObjSet, Relation};
 use gx_ir::library::{Chosen, Dest, Library};
 
@@ -48,7 +48,7 @@ pub(in crate::lower) const RUN: &str = "x_run_word";
 
 /// The count of `t`, the spec at slot `p`, when it is an object word this lane keeps as one
 /// place: whether no fewer than X are chosen, and whether no more than X are (module table).
-fn word(t: &Value, p: i64) -> Option<(bool, bool)> {
+pub(in crate::lower) fn word(t: &Value, p: i64) -> Option<(bool, bool)> {
     let (min_x, max_x) = match variable(t)? {
         Var::ExactX => (true, true),
         Var::UpToX => (false, true),
@@ -60,7 +60,7 @@ fn word(t: &Value, p: i64) -> Option<(bool, bool)> {
 }
 
 /// Replaces each reference to the word (slot `p`) in `v` with the run word's mark.
-fn rewrite(v: &mut Value, p: i64) {
+pub(in crate::lower) fn rewrite(v: &mut Value, p: i64) {
     if v.get("kind").and_then(Value::str) == Some("Targets")
         && v.get("args").and_then(Value::int) == Some(p)
     {
@@ -166,12 +166,15 @@ fn owned(f: &Filter, p: u8) -> bool {
 /// `routine::word` gathers on it (a top-level effect on the set, or a branch of them) or
 /// effects beside them; any other body keeps the old spread.
 fn supported(b: &Body, p: u8) -> bool {
-    let own = b
-        .targets
-        .get(usize::from(p))
-        .is_some_and(|t| owned(&t.filter, p));
-    b.effects.iter().any(|e| on_word(e, own, p))
-        && b.effects.iter().all(|e| on_word(e, own, p) || beside(e, p))
+    gathers(&b.effects, b.targets.get(usize::from(p)), p)
+}
+
+/// [`supported`] for `effects` alone, the word's spec `t` at place `p`: a body's, or one
+/// mode's of a modal spell whose last word it is (CR 700.2c; `modeword::run_mode`).
+pub(in crate::lower) fn gathers(effects: &[Effect], t: Option<&Target>, p: u8) -> bool {
+    let own = t.is_some_and(|t| owned(&t.filter, p));
+    effects.iter().any(|e| on_word(e, own, p))
+        && effects.iter().all(|e| on_word(e, own, p) || beside(e, p))
 }
 
 /// The ability `a` lowered with its variable word as one place and a run word,
@@ -283,7 +286,7 @@ fn plain(t: &Value, k: &[&str]) -> bool {
 
 /// Whether spec `t` is one fixed target at slot `i` before the word (CR 115.1): exactly
 /// one, with no chooser, constraint or division, so it keeps its own place.
-fn one(t: &Value, i: usize) -> bool {
+pub(in crate::lower) fn one(t: &Value, i: usize) -> bool {
     let n = t.get("count").and_then(|c| c.get("Exactly"));
     n.and_then(|n| n.get("kind")).and_then(Value::str) == Some("Constant")
         && n.and_then(|n| n.get("args")).and_then(Value::int) == Some(1)

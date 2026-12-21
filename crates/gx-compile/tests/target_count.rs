@@ -97,9 +97,9 @@ fn what_is_not_lowered_keeps_its_refusal() {
 }
 
 /// A modal spell's "X target" word (CR 700.2c, 601.2c, 107.3a): the word's
-/// places sit among the modes' targets, the row's count mask marks only them
-/// (the player mode's target is not bounded by X), and the body reads the word
-/// as one gathered set.
+/// one place sits among the modes' targets, the row's count mask marks only it
+/// (the player mode's target is not bounded by X), and the routine has a run
+/// word, so X is not held to the places (#6639).
 #[test]
 fn a_mode_word_is_marked_among_the_modes_targets() {
     let player = r#"{"chooser": null, "constraints": [], "count": {"Exactly": {"args": 1, "kind": "Constant"}},
@@ -125,7 +125,9 @@ fn a_mode_word_is_marked_among_the_modes_targets() {
         mode(player, gain)
     );
     let row = compile(&face).expect("compiles");
-    // Four places for the word, then the player mode's one target.
-    assert_eq!(row.targets.len(), 5);
-    assert_eq!(row.counts, 0x0F0F);
+    // One place for the word, then the player mode's one target.
+    assert_eq!(row.targets.len(), 2);
+    assert_eq!((row.up_to, row.counts), (0x0001, 0x0101));
+    // The picks follow the body's two places.
+    assert_eq!(row.run_word, 3);
 }

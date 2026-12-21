@@ -1,0 +1,55 @@
+# Four seats. A real sorcery (Oracle id 1b704798-0c69-4c18-ac7e-42933ce90028) destroys "up to
+# X target artifacts and/or enchantments" and makes twice X tokens. Two artifacts are on the
+# battlefield and X = 4 is paid. Choosing fewer targets than X is legal, so once both are
+# chosen the third pick has no candidate and poses no question: the cast goes on as if `done`
+# were chosen (CR 601.2c, 115.6), as an "up to" place does. Resolving destroys the two and
+# makes eight tokens.
+scenario a-real-up-to-x-target-word-with-no-target-left-asks-no-pick
+cites 601.2c 115.6
+source cr-rule 601.2c
+seats 4
+format commander
+tag target x oracle
+def "Gnawing Swarm" oracle 1b704798-0c69-4c18-ac7e-42933ce90028
+def "Twin Cairn" oracle 6ad8011d-3471-4369-9d68-b264cc027487
+
+[setup]
+card p1 hand "Gnawing Swarm" as @swarm
+card p2 battlefield "Twin Cairn" as @a
+card p3 battlefield "Twin Cairn" as @b
+mana p1 {8}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @swarm x 4
+
+[expect]
+decision p1 choose
+offered target @a
+offered target @b
+offered choose done
+
+[actions]
+p1 choose target @a
+p1 choose target @b
+
+[expect]
+decision p1 priority
+zone @swarm stack
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+count p1 stack 0
+zone @a graveyard
+zone @b graveyard
+count p1 battlefield 8

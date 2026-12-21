@@ -60,6 +60,25 @@ pub(crate) fn range<G: EmitStore + ?Sized>(
     range_with(g, prog, spell, o, prog.has_casting())
 }
 
+/// Whether the run word of modal `spell` on stack object `o` is the word of a mode that
+/// was not chosen (CR 700.2c, 601.2b: the modes are chosen before X and the targets).
+pub(super) fn word_unchosen<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    o: ObjRef,
+    spell: &Spell<'_>,
+) -> bool {
+    let prog = cx.env.derive.prog;
+    let Some(start) = usize::from(prog.run_word(spell.routine)).checked_sub(1) else {
+        return false;
+    };
+    // Engine point (CR 700.2c): the word's picks are asked whatever modes were chosen.
+    if gx_state::mutant::on("run-word-of-unchosen-mode-picked") {
+        return false;
+    }
+    let chosen = range_with(cx.g, prog, spell, o, cx.env.has_casting);
+    super::run::place_of(prog.target_counts(spell.routine), start).is_some_and(|p| !chosen.has(p))
+}
+
 /// [`range`] with explicit `check_alt` (cached `cx.env.has_casting`, or false
 /// for abilities and triggers).
 #[inline(always)]
@@ -506,6 +525,40 @@ fn after_targets<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
     Ok(Flow::Continue)
 }
 
+/// The run word's pick at cursor `i` (CR 601.2c, 107.3a): asked, passed over, or, past its
+/// last pick, the stage after the targets.
+fn word_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    f: FrameRef,
+    (o, spell): (ObjRef, &Spell<'_>),
+    r: &super::run::Run,
+    (i, seat): (usize, u8),
+) -> Result<Flow, StepError> {
+    let at = f.at as usize;
+    // CR 601.2f: an open word whose next target is unpayable ends, as `DONE` would.
+    if i < r.total && !super::run::stops(cx, f, (o, spell), r)? {
+        // CR 707.10c: a copy's pick with nothing to choose is left as it is.
+        if super::run::passes(cx, (o, spell), r, i)? {
+            cx.set(at + CURSOR, 1, i as u64 + 1)?;
+            return Ok(Flow::Continue);
+        }
+        // CR 601.2c: an open word with no candidate left is not asked; the rest of
+        // its picks stay unchosen, as `DONE` leaves them.
+        if r.open
+            && !r.keep
+            && upto::only_done(|sink| {
+                super::run::enumerate(cx, f, super::DecisionKind::Choose, sink)
+            })?
+        {
+            cx.set(at + CURSOR, 1, r.total as u64)?;
+            return Ok(Flow::Continue);
+        }
+        return Ok(ask(seat));
+    }
+    super::run::fits(cx, (o, spell, false), r, i)?;
+    after_targets(cx, f, o, spell)
+}
+
 /// Stage 2 of the `Cast` frame (CR 601.2c): the next target of the chosen
 /// modes from the cursor on, skipping the targets of the modes not chosen
 /// (700.2c), else 601.2d when the spell divides, else 601.2e.
@@ -531,25 +584,26 @@ pub(super) fn targets_stage<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Ch
         }
         _ => i,
     };
+    // CR 700.2c: a modal spell's word may lie before another chosen mode's places.
+    let rg = match &run {
+        Some(r) if spell.modes > 0 => rg.without(1 << r.place),
+        _ => rg,
+    };
     if let Some(r) = &run
         && i >= r.start
     {
-        // CR 601.2f: an open word whose next target is unpayable ends, as `DONE` would.
-        if i < r.total && !super::run::stops(cx, f, (o, spell), r)? {
-            // CR 707.10c: a copy's pick with nothing to choose is left as it is.
-            if super::run::passes(cx, (o, spell), r, i)? {
-                cx.set(at + CURSOR, 1, i as u64 + 1)?;
-                return Ok(Flow::Continue);
-            }
-            return Ok(ask(seat));
-        }
-        super::run::fits(cx, (o, spell, false), r, i)?;
-        return after_targets(cx, f, o, spell);
+        return word_stage(cx, f, (o, spell), r, (i, seat));
     }
     let Some(next) = rg
         .next_from(i)
         .or_else(|| super::splice::next_target(cx.g, prog, o, main, i))
     else {
+        // CR 700.2c, 601.2c: the picks follow the last place of the chosen modes, which
+        // need not be the body's last place.
+        if let Some(r) = run.filter(|_| spell.modes > 0) {
+            cx.set(at + CURSOR, 1, r.start as u64)?;
+            return Ok(Flow::Continue);
+        }
         return after_targets(cx, f, o, spell);
     };
     if next != i {

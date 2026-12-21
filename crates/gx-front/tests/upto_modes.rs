@@ -2,9 +2,10 @@
 //! the M1T-4 lane's spread, applied to each mode's own targets. The modes'
 //! targets stay concatenated in mode order, so a later mode's targets move up
 //! by the places the earlier mode's word takes. A spell's mode may also carry
-//! an "X target" or "up to X target" word (CR 107.3a): it takes the places
-//! the other modes leave of five, and the body keeps its count entry. Wider
-//! words keep `shape:cost count`.
+//! an "X target" or "up to X target" word (CR 107.3a): a word its mode's body
+//! acts on as one set takes one place and is a run word (#6639), and any
+//! other takes the places the other modes leave of five; the body keeps its
+//! count entry. Wider words keep `shape:cost count`.
 //!
 //! The samples are written by hand in the parser's shape: no card text.
 
@@ -128,31 +129,48 @@ fn a_later_modes_references_follow_the_spread() {
 const EXACT_X: &str = r#"{"Exactly":{"kind":"AnnouncedX"}}"#;
 const UP_TO_X: &str = r#"{"UpTo":{"kind":"AnnouncedX"}}"#;
 
-/// CR 601.2c, 107.3a: an "X target" word in a mode is spread over the places
-/// the other modes leave, with a floor at X; "up to X" in a later mode has
-/// none, and its entry starts past the earlier modes' targets.
+/// CR 601.2c, 107.3a: an "X target" word its mode's body moves as one set
+/// takes one place, with a floor at X (#6639: X is not held to the places);
+/// "up to X" in a later mode has no floor, and its entry starts past the
+/// earlier modes' targets.
 #[test]
-fn a_mode_x_word_spreads_and_keeps_its_count_entry() {
+fn a_mode_x_word_is_one_place_and_keeps_its_count_entry() {
     let a = spell(&[
         mode(&[spec(CARD, EXACT_X, 0)], MOVE_ALL),
         mode(&[spec(PLAIN, "null", 0)], GAIN),
     ]);
     let b = lowered(&a);
-    assert_eq!(b.targets.len(), 5);
+    assert_eq!(b.targets.len(), 2);
     assert_eq!(b.counts.len(), 1);
     let c = b.counts[0];
-    assert_eq!((c.start, c.places, c.min_x, c.max_x), (0, 4, true, true));
+    assert_eq!((c.start, c.places, c.min_x, c.max_x), (0, 1, true, true));
     let a = spell(&[
         mode(&[spec(PLAIN, "null", 0)], GAIN),
         mode(&[spec(CARD, UP_TO_X, 0)], MOVE_ALL),
     ]);
     let b = lowered(&a);
+    assert_eq!(b.targets.len(), 2);
     let c = b.counts[0];
-    assert_eq!((c.start, c.places, c.min_x, c.max_x), (1, 4, false, true));
+    assert_eq!((c.start, c.places, c.min_x, c.max_x), (1, 1, false, true));
     let [Effect::Modal(m)] = b.effects.as_slice() else {
         panic!("not a modal")
     };
     assert_eq!(m.modes[1].0, 1);
+    assert!(format!("{:?}", m.modes[1].1).contains("RunWord"), "{m:?}");
+}
+
+/// A mode's "X target" word its body does not act on as one set keeps the
+/// spread over the places the other modes leave of five.
+#[test]
+fn a_mode_x_word_no_set_op_acts_on_stays_spread() {
+    let a = spell(&[
+        mode(&[spec(CARD, EXACT_X, 0)], GAIN),
+        mode(&[spec(PLAIN, "null", 0)], GAIN),
+    ]);
+    let b = lowered(&a);
+    assert_eq!(b.targets.len(), 5);
+    let c = b.counts[0];
+    assert_eq!((c.start, c.places, c.min_x, c.max_x), (0, 4, true, true));
 }
 
 /// Wider words, other counts and more than eight targets keep refusing.
