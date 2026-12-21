@@ -17,12 +17,14 @@ is `//...` by construction. K=1 prints `//...` alone.
 shard that is left with nothing prints nothing. A pattern that names no crate here goes to shard 1.
 
 `bench`: the gated rows in the order tools/bench/regress.py reads them, each weighed by its recorded
-Callgrind seconds (shard-cost.json; 1 when not listed) and dealt the same way, in regress.py's order
+Callgrind seconds (shard-cost.json; a row not listed is an error) and dealt the same way, in regress.py's order
 within a shard. The rows of one shard run in parallel, so the heaviest row is best alone.
 
 `bench-all`: every row of the baseline's results (the pins workflow measures them all, to rewrite the
-baseline), dealt by position, the rows kept from an older run (`measured_at`, tools/bench/merge.py) first so
-every shard measures its stale rows before the rest, with any gated row the baseline lacks, then any other row run.py ROWS lists and the baseline lacks, last.
+baseline), the rows kept from an older run (`measured_at`, tools/bench/merge.py) first, with any gated row the
+baseline lacks, then any other row run.py ROWS lists and the baseline lacks, last; dealt by recorded cost like
+`bench`, in that order within a shard. A row with no recorded cost is an error (`MissingCost`, exit 1): position
+dealing once put two heavy rows in one job that ran out of its 540 s.
 """
 import argparse
 import json
@@ -110,10 +112,18 @@ def bench_rows(j, b):
     return deal_rows_by_cost(rows, j, b, load_cost()["bench"])
 
 
+class MissingCost(ValueError):
+    """A row to deal has no recorded cost in shard-cost.json: it would be dealt as a free row and could land
+    beside a heavy one past the job's time limit."""
+
+
 def deal_rows_by_cost(rows, j, b, seconds):
-    """Rows of shard `j` of `b`, dealt by cost (`seconds`, 1 when not listed), in `rows` order."""
+    """Rows of shard `j` of `b`, dealt by cost (`seconds`, every row must be listed), in `rows` order."""
+    missing = [r for r in rows if r not in seconds]
+    if missing:
+        raise MissingCost("no recorded bench cost in tools/ci/shard-cost.json for: " + ", ".join(missing))
     order = {r: n for n, r in enumerate(rows)}
-    mine = set(deal([(r, seconds.get(r, 1)) for r in rows], b)[j - 1])
+    mine = set(deal([(r, seconds[r]) for r in rows], b)[j - 1])
     return sorted(mine, key=order.get)
 
 
@@ -133,7 +143,7 @@ def bench_all_rows(j, b):
     import regress  # noqa: E402  (tools/bench)
     with open(regress.BASELINE) as fh:
         rows = all_rows(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))
-    return deal_rows(rows, j, b)
+    return deal_rows_by_cost(rows, j, b, load_cost()["bench"])
 
 
 def deal_rows(rows, j, b):
@@ -176,6 +186,14 @@ def main(argv=None):
         i, k = parse_spec(a.shard)
     except ValueError as e:
         ap.error(str(e))
+    try:
+        return run_group(a, i, k)
+    except MissingCost as e:
+        print(f"shard.py: {e}", file=sys.stderr)
+        return 1
+
+
+def run_group(a, i, k):
     if a.group == "test":
         only = None
         if a.only:
