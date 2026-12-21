@@ -264,6 +264,7 @@ impl Redeal {
     ) -> Result<Dealt, Refused> {
         let (root_g, root_d) = (sr.store(), sr.derived());
         let stamp = sr.stamp();
+        let fenced = sr.fenced_for(seat) && self.sight == Sight::Masked;
         let hit = stamp != 0
             && self.cache_stamp == stamp
             && self.cache_seat == seat
@@ -272,16 +273,39 @@ impl Redeal {
         n4::fork(root_g, root_d, g, d);
         let (hidden, moved) = if hit {
             self.deal_from_cache(g, ws, pins)
+        } else if fenced {
+            // `SeatRoot::of` already verified open marks and sorted each
+            // owner's hidden units for `sr.store()`: reuse them directly.
+            let (cached, _) = sr.cached_redeal();
+            self.copy_sorted_from(cached);
+            self.deal_from_cache(g, ws, pins)
         } else {
             self.check_marks(g, seat)?;
             self.deal_identities_cached(g, seat, ws, pins)
         };
         reseed_chance(g, ws);
-        let links_blanked = self.blank_hidden_links(g, seat);
+        // `SeatRoot::of` already blanked hidden links for `seat` and pulled
+        // all views, so a masked world of a fenced seat root needs no link pass.
+        let links_blanked = if fenced {
+            self.n_links = 0;
+            0
+        } else {
+            self.blank_hidden_links(g, seat)
+        };
         let (rows_moved, rows_marked) = if hit {
             self.mark_derived_with((root_g, root_d), d, self.cache_pinned_ok)
         } else {
-            let mv = self.move_rows && self.pin(root_g, d);
+            let mv = if self.move_rows {
+                let (cached, pinned_ready) = sr.cached_redeal();
+                if fenced && pinned_ready {
+                    self.copy_pins_from(cached);
+                    true
+                } else {
+                    self.pin(root_g, d)
+                }
+            } else {
+                false
+            };
             self.cache_stamp = stamp;
             self.cache_seat = seat;
             self.cache_sight = self.sight;
@@ -298,6 +322,28 @@ impl Redeal {
         })
     }
 
+    /// Copies the cached hidden runs, slot lists, and sorted units computed by
+    /// `SeatRoot::of`.
+    fn copy_sorted_from(&mut self, src: &Redeal) {
+        self.runs = src.runs;
+        for (t, &c) in self.runs.iter().enumerate() {
+            if c == 0 {
+                continue;
+            }
+            let run = t * lay::S..t * lay::S + c;
+            self.dealt[run.clone()].copy_from_slice(&src.dealt[run.clone()]);
+            self.sorted_units[run.clone()].copy_from_slice(&src.sorted_units[run]);
+        }
+    }
+
+    /// Copies the cached pin/rider/plain/hand bitsets computed by `SeatRoot::of`.
+    fn copy_pins_from(&mut self, src: &Redeal) {
+        self.pinned = src.pinned;
+        self.riders = src.riders;
+        self.plain = src.plain;
+        self.hand = src.hand;
+    }
+
     /// Blanks the value of every linked-ability record (CR 607) whose owner
     /// is hidden from `seat`, but a kind of [`seat_view::PUBLIC_LINKS`] (the rule of `seat_view::redact_links`, in the
     /// same one pass that remembers the owners for [`Self::mark_derived`]).
@@ -305,19 +351,30 @@ impl Redeal {
     pub fn blank_hidden_links(&mut self, g: &mut St, seat: u8) -> u32 {
         let r = g.regions();
         let n = r.n;
+        let len = r.links.len();
         self.n_links = 0;
         let mut k = 0;
-        for l in r.links.iter_mut() {
-            let owner = usize::from(l.owner as u16);
-            if l.owner != 0
-                && !seat_view::link_is_public(l.link)
-                && r.slots.get(owner).is_some_and(|s| self.deals(s, seat, n))
-            {
-                l.value = 0;
-                k += 1;
-                if let Some(x) = self.link_owners.get_mut(self.n_links) {
-                    *x = owner as u16;
-                    self.n_links += 1;
+        for (wi, &word) in r.links_free.iter().enumerate() {
+            let mut live = !word;
+            while live != 0 {
+                let bit = live.trailing_zeros() as usize;
+                live &= live - 1;
+                let idx = wi * 32 + bit;
+                if idx >= len {
+                    break;
+                }
+                let l = &mut r.links[idx];
+                let owner = usize::from(l.owner as u16);
+                if l.owner != 0
+                    && !seat_view::link_is_public(l.link)
+                    && r.slots.get(owner).is_some_and(|s| self.deals(s, seat, n))
+                {
+                    l.value = 0;
+                    k += 1;
+                    if let Some(x) = self.link_owners.get_mut(self.n_links) {
+                        *x = owner as u16;
+                        self.n_links += 1;
+                    }
                 }
             }
         }
@@ -331,8 +388,26 @@ impl Redeal {
     /// clears the fresh mask). `d` is the fork of `root.1`, not yet written.
     /// Returns (rows moved, rows marked).
     pub fn mark_derived(&mut self, root: (&St, &Dv), d: &mut Dv) -> (u32, u32) {
+        let (moved, marked, _) = self.mark_derived_checked(root, d);
+        (moved, marked)
+    }
+
+    /// Like [`Self::mark_derived`], also reporting whether `adopt::pinned`
+    /// succeeded on the root (used by `SeatRoot::of` to detect when its
+    /// `pinned`/`plain`/`hand` sets carry over unchanged to the seat root).
+    pub(crate) fn mark_derived_checked(
+        &mut self,
+        root: (&St, &Dv),
+        d: &mut Dv,
+    ) -> (u32, u32, bool) {
         let mv = self.move_rows && self.pin(root.0, d);
-        self.mark_derived_with(root, d, mv)
+        let (moved, marked) = self.mark_derived_with(root, d, mv);
+        (moved, marked, mv)
+    }
+
+    /// Whether the last `pin` pass found no CDA riders.
+    pub(crate) fn riders_empty(&self) -> bool {
+        self.riders.iter().all(|&w| w == 0)
     }
 
     /// Reads what may move from root `g` (`d` its `derived`, or a fork of it not

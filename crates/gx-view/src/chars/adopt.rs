@@ -278,12 +278,34 @@ fn eq56(a: &[u8; 56], b: &[u8; 56]) -> bool {
 }
 
 /// After the rows of one redeal moved (`moved`: any [`adopt_row`] returned
-/// true): the `chars` output generation goes up and its dependents leave the
-/// fresh mask, as `refresh_closure` does after a refresh that moved `chars`.
+/// true): the `chars` output generation goes up, and every already-fresh built
+/// dependent (`trig_index`, `repl_index`, `sba_cand`) stays fresh with its view
+/// generation advanced to match the bumped `CHARS_OUT` stamp.
+///
+/// Soundness: [`pinned`] and [`row_moves`] guarantee that no moved slot is
+/// referenced by `trig_index`, `repl_index`, `ce` (unless relocated via
+/// `ce::relocate`), or `sba_cand`, and every moved pair lies in one hidden hand
+/// or library with identical non-identity frame fields, so those built views
+/// remain byte-identical to a rebuild from `Derived::ZERO`. Unbuilt dependents
+/// and dependents that were already stale leave the fresh mask as before.
 pub fn adopted<D: Buffer + ?Sized>(d: &mut D, moved: bool) {
     if moved {
         let mut dr = d.parts().dr;
+        let fresh = dr.fresh();
+        let deps = derive::dependents(ViewId::Chars as usize);
         dr.bump_view(derive::CHARS_OUT);
-        dr.unfresh(u32::from(derive::dependents(ViewId::Chars as usize)));
+        let mut keep = 0u32;
+        for v in ViewId::ALL {
+            let bit = u32::from(v.bit());
+            if u32::from(deps) & bit != 0 && v.spec().built && fresh & bit != 0 {
+                let s = derive::stamp(&dr, v.spec());
+                derive::set_view_generation(&mut dr, v as usize, derive::sealed(s));
+                keep |= bit;
+            }
+        }
+        let drop = u32::from(deps) & !keep;
+        if drop != 0 {
+            dr.unfresh(drop);
+        }
     }
 }
