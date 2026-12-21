@@ -1,0 +1,44 @@
+# Two seats. The same real sorcery (Oracle id 6e13c619-706d-4c77-bc7d-187df0fd054a) reveals three cards (p1
+# controls three lands with three names): two creature cards and, between them, an instant card. Both creature
+# cards enter tapped with no pick (CR 608.2d: the spell takes every permanent card revealed), and the instant card,
+# the only one left, goes to the bottom with no order asked (CR 401.4: the order is random).
+scenario a-real-reveal-puts-its-permanents-onto-the-battlefield-and-a-spell-card-on-the-bottom-unasked
+cites 401.4
+source cr-rule 401.4
+seats 2
+format duel
+tag library order oracle
+def "Stand-in Reveal Lands Named" oracle 6e13c619-706d-4c77-bc7d-187df0fd054a
+def "Brown Brute" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+def "Stand-in Burn" oracle 4457ed35-7c10-48c8-9776-456485fdf070
+def "Blue Shore" oracle b2c6aa39-2d2a-459c-a555-fb48ba993373
+def "Green Wood" oracle b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6
+def "White Meadow" oracle bc71ebf6-2056-41f7-be35-b2e5c34afa99
+
+[setup]
+card p1 hand "Stand-in Reveal Lands Named" as @spell
+card p1 battlefield "Blue Shore" as @l1
+card p1 battlefield "Green Wood" as @l2
+card p1 battlefield "White Meadow" as @l3
+card p1 library "Brown Brute" as @a
+card p1 library "Stand-in Burn" as @burn
+card p1 library "Brown Brute" as @b
+card p1 library "Filler Card" as @f1
+card p1 library "Filler Card" as @f2
+mana p1 {6}{G}{G}
+card p2 library "Filler Card" x 5
+turn p1 main1 number 3
+priority p1
+
+[actions]
+p1 cast @spell
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority
+zone @a battlefield
+zone @b battlefield
+tapped @a
+tapped @b
+library p1 @f1 @f2 @burn
