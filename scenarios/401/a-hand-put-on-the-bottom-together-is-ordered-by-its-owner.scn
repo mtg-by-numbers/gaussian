@@ -1,0 +1,56 @@
+# Two seats. A real artifact (Oracle id 37abcc92-9466-47ea-9e0b-5eda2eb62c8e) has a trigger at the
+# start of each player's draw step: that player's whole hand goes to the bottom of their library, and
+# they then draw as many cards as went there. The cards go in together, so their owner arranges them
+# (CR 401.4): p1 picks one card at a time, each going to the bottom in turn, and the draw then takes
+# the three cards that were on top before the move.
+scenario a-hand-put-on-the-bottom-together-is-ordered-by-its-owner
+cites 401.4
+source cr-rule 401.4
+seats 2
+format duel
+tag choose library hand oracle
+def "Stub Hand Bottom" oracle 37abcc92-9466-47ea-9e0b-5eda2eb62c8e
+
+[setup]
+card p1 battlefield "Stub Hand Bottom" as @box
+card p1 hand "Filler Card" as @h1
+card p1 hand "Filler Card" as @h2
+card p1 library "Filler Card" as @d1
+card p1 library "Filler Card" as @f1
+card p1 library "Filler Card" as @f2
+card p2 library "Filler Card" x 5
+turn p1 upkeep number 3
+priority p1
+
+[actions]
+p1 pass
+p2 pass
+p1 pass
+p2 pass
+
+[expect]
+decision p1 choose
+offered choose @h1
+offered choose @h2
+offered choose @d1
+
+[actions]
+p1 choose @h2
+
+[expect]
+decision p1 choose
+offered choose @h1
+offered choose @d1
+not-offered choose @h2
+
+[actions]
+p1 choose @d1
+
+[expect]
+decision p1 priority draw
+zone @f1 hand
+zone @f2 hand
+zone @h2 hand
+zone @d1 library
+zone @h1 library
+library p1 @d1 @h1
