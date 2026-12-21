@@ -40,6 +40,7 @@
 use gx_prog::filter::cmp;
 use gx_prog::spell::{Leg, leg, tally};
 use gx_prog::spell_legs;
+use gx_state::event::chars_field::FieldMask;
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_state::zone;
@@ -75,6 +76,7 @@ pub(super) fn holds<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
             },
         );
     }
+    note_fields(cx, l);
     let need = l.n.max(1);
     let mut have = 0u16;
     // Engine point: the source is never counted, as if the filter said
@@ -132,6 +134,7 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     }
     // CR 602.5b: "only if you control no creatures".
     if l.n & spell_legs::FEWER != 0 {
+        note_fields(cx, l);
         return fewer(
             usize::from(count(cx, seat, slot, l)),
             usize::from(l.n & 0xFF),
@@ -158,6 +161,8 @@ fn mode<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
             .get(usize::from(seat))
             .is_some_and(|s| s.speed >= 4);
     }
+    // The host's or the source's own characteristics are read from here on.
+    note_fields(cx, l);
     // CR 602.5b, 303.4: the host must pass the filter (a colour, say).
     if l.n & spell_legs::HOST_MATCHES != 0 {
         return host_matches(cx, slot, l);
@@ -206,6 +211,52 @@ fn history<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     })
 }
 
+/// Notes the characteristics a count or a match of the leg's filter reads
+/// (`Env::cond_fields`, D12; [`filter_reads`]) and the layer-2 controller. The
+/// tests of life, the turn, a tally, speed and a zone's card count read none.
+#[inline(always)]
+fn note_fields<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    l: &Leg,
+) {
+    use gx_state::event::chars_field::CHARS_CONTROLLER;
+    cx.env.cond_fields |= filter_reads(&l.filter) | CHARS_CONTROLLER;
+}
+
+/// The characteristics of a candidate `f` reads (D12 `chars_reads`), or every
+/// field for a filter that reads X, a target or an operand, which its fields
+/// do not tell, and for one whose reads were never computed (no field noted on
+/// a filter that tests something: `Filter::with_reads` not run).
+#[inline(always)]
+pub(super) fn filter_reads(f: &gx_prog::filter::Filter) -> FieldMask {
+    use gx_prog::filter::needs;
+    // Engine point: the filter is taken to read no characteristic.
+    if gx_state::mutant::on("condition-fields-unread") {
+        return 0;
+    }
+    if f.needs & (needs::X | needs::TARGETS | needs::OPERANDS) != 0
+        || (f.chars_reads == 0 && !f.is_any())
+    {
+        FieldMask::MAX
+    } else {
+        f.chars_reads
+    }
+}
+
+/// The characteristics the ready test of cost leg `l` reads (`Env::cond_fields`,
+/// CR 601.2a): what its filter reads ([`filter_reads`]), and power for a leg
+/// that taps a total power (crew, saddle).
+#[inline(always)]
+pub(super) fn leg_reads(l: &Leg) -> FieldMask {
+    use gx_state::event::chars_field::CHARS_PT;
+    let power = if spell_legs::taps_power(l.kind) {
+        CHARS_PT
+    } else {
+        0
+    };
+    filter_reads(&l.filter) | power
+}
+
 /// Whether `seat` has at least `n & 0xFF` cards (exactly that many with
 /// [`leg::EXACT`]) in their graveyard, or their hand with [`leg::IN_HAND`]
 /// (CR 602.5b, 404.1, 402.1): the zone's segment length, every card counted.
@@ -216,10 +267,15 @@ fn cards_in<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 ) -> bool {
     use gx_state::zone;
     if n & spell_legs::IN_EXILE != 0 {
+        // A card cast from exile (an adventure) leaves it (`Env::cond_always`).
+        cx.env.cond_always = true;
         return exiled(cx, seat) >= usize::from(n & 0xFF);
     }
     let r = cx.g.regions();
     let z = if n & leg::IN_HAND != 0 {
+        // The move of a card cast from this hand changes the count
+        // (`Env::cond_always`, CR 601.2a).
+        cx.env.cond_always = true;
         zone::hand(usize::from(seat))
     } else {
         zone::graveyard(usize::from(seat))
@@ -370,8 +426,17 @@ pub(super) fn other<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> bool {
     cx.env.cond_read = true;
     if l.kind == gx_prog::spell_legs::COULD_PRODUCE {
-        super::could::holds(cx, seat, slot, l)
-    } else if l.kind == spell_legs::REQUIRES_OPPONENT {
+        let yes = super::could::holds(cx, seat, slot, l);
+        cx.env.cond_fields |= super::could::reads(cx, l);
+        return yes;
+    }
+    // A name, an opponent's board or a total may read any characteristic; a
+    // graveyard total reads cards that are not on the board, so it is walked
+    // again with the card moved whatever the board reads (`Env::cond_always`,
+    // CR 601.2a).
+    cx.env.cond_fields = FieldMask::MAX;
+    cx.env.cond_always |= l.kind == spell_legs::REQUIRES_YARD;
+    if l.kind == spell_legs::REQUIRES_OPPONENT {
         opponent(cx, seat, slot, l)
     } else if is_total(l.kind) {
         total(cx, seat, slot, l)

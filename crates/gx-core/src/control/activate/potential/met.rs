@@ -21,6 +21,8 @@ pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     memo: Option<&mut super::super::plain::Memo>,
 ) -> Result<(), StepError> {
     let outer = core::mem::take(&mut cx.env.cond_read);
+    let always = core::mem::take(&mut cx.env.cond_always);
+    let fields = core::mem::take(&mut cx.env.cond_fields);
     let walked = super::try_potential_into_without_life(
         cx,
         seat,
@@ -28,8 +30,11 @@ pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C
         (0, 0),
         (s, Some(&mut *met), memo),
     );
-    met.cond = cx.env.cond_read;
+    (met.cond, met.always) = (cx.env.cond_read, cx.env.cond_always);
+    met.fields = cx.env.cond_fields;
     cx.env.cond_read |= outer;
+    cx.env.cond_always |= always;
+    cx.env.cond_fields |= fields;
     walked
 }
 
@@ -57,6 +62,14 @@ pub(crate) struct Met {
     /// 602.5b; [`try_potential_met`]): the move of a card being cast may
     /// change its answer (CR 601.2a). True unless known.
     pub(crate) cond: bool,
+    /// Whether the walk read something the move of a card being cast changes
+    /// whatever the board reads (`Env::cond_always`: a count of a hand or of
+    /// exile, a graveyard total, a counted mana amount or branch). True unless
+    /// known.
+    pub(crate) always: bool,
+    /// The characteristics those conditions and the cost legs' ready tests read
+    /// (`Env::cond_fields`). All unless known.
+    pub(crate) fields: gx_state::event::chars_field::FieldMask,
 }
 impl Met {
     /// Nothing walked yet. No constant: a constant's unused set would be copied.
@@ -69,6 +82,8 @@ impl Met {
             taps: true,
             life_short: false,
             cond: true,
+            always: true,
+            fields: gx_state::event::chars_field::FieldMask::MAX,
         }
     }
     /// Notes a walk over sources with no cost leg at all.
@@ -76,7 +91,7 @@ impl Met {
     pub(crate) fn note_plain(&mut self) {
         (self.triggers, self.starved, self.life_short) = (false, false, false);
         self.taps = false;
-        self.cond = false;
+        (self.cond, self.always, self.fields) = (false, false, 0);
         self.seen = None;
     }
     /// Notes what the walk with `budget` met. In place: the set is copied only
@@ -97,6 +112,13 @@ impl Met {
             let s = m.seen.get_or_insert([0; SLOT_WORDS]);
             s.iter_mut().zip(b).for_each(|(a, b)| *a |= b);
         }
+    }
+    /// Whether the walk read characteristics it does not note in
+    /// [`Self::fields`]: a cost leg looked at candidates, a mana trigger added
+    /// mana, or a source was changed for another (CR 601.2a; the moved test of
+    /// a hand cast, `cast::list_help::hold`).
+    pub(crate) fn reads_unnoted(&self) -> bool {
+        self.starved || self.triggers || self.seen.is_some()
     }
     /// Whether a source was changed for another, or any slot was looked at as
     /// something a mana ability's cost leg may pay with.

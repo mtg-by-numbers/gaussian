@@ -64,6 +64,10 @@ pub(super) fn taken_arm<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     seat: u8,
     jump_pc: usize,
 ) -> Option<bool> {
+    // The predicate may count any zone or characteristic: a hand cast is
+    // walked again with its card on the stack (`Env::cond_always`, CR 601.2a).
+    // Engine point: the predicate's read is not noted.
+    cx.env.cond_always |= !gx_state::mutant::on("mana-branch-unnoted");
     let ins = Instr::decode(*ops.get(jump_pc)?).ok()?;
     // The `if / else` lowering (`gx-compile::routine::flow`) jumps to the
     // `then` arm when the predicate's register is nonzero: zero, and a register
@@ -96,6 +100,8 @@ pub(super) fn counted_word<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     let (Opcode::AddMana, Some(&Arg::Reg(r))) = (ins.op, ins.args.get(1)) else {
         return None;
     };
+    // As in `taken_arm`: the amount may count any zone or characteristic.
+    cx.env.cond_always = true;
     reg_value(cx, ops, consts, (seat, me), r, at, DEPTH)
 }
 

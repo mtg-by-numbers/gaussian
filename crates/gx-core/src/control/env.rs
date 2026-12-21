@@ -62,6 +62,21 @@ pub struct Env<'a, C> {
     /// from the graveyard or a hand is walked again with its card on the stack
     /// only when some condition was read (`cast::list_help::hold`, CR 601.2a).
     pub cond_read: bool,
+    /// A walk read something the move of a card being cast changes whatever the
+    /// board reads: a condition's count of a hand or of exile (the zones a cast
+    /// card leaves, `activate::costs::requires`), a graveyard total, or a mana
+    /// amount or branch counted from the game (`activate::potential::branch`).
+    /// Scratch, sticky like [`cond_read`](Self::cond_read): a walk that fills a
+    /// listing's potential takes it, notes its own as `Met::always` and restores
+    /// it, so a hand cast is walked again with its card on the stack whenever a
+    /// condition was read (`cast::list_help::hold`, CR 601.2a).
+    pub cond_always: bool,
+    /// The characteristics those conditions and the cost legs' ready tests read
+    /// (D12 `chars_reads`; `activate::costs::payable_without`), taken
+    /// and noted like [`cond_always`](Self::cond_always) as `Met::fields`: a
+    /// characteristic the move of a card from a hand cannot change
+    /// (`gx_view::chars::hand_stack_writes`) keeps the condition's answer.
+    pub cond_fields: gx_state::event::chars_field::FieldMask,
     /// While set, a mana ability's forage leg counts nothing (CR 701.61a;
     /// `activate::potential::legs::yard`): a delve or convoke cast is tested
     /// again as if no forage leg were there (`cast::convoke::forage`).
@@ -180,6 +195,8 @@ macro_rules! core_scratch {
                     mana_approx: 0,
                     coupled_seen: [0; 2],
                     cond_read: false,
+                    cond_always: false,
+                    cond_fields: 0,
                     forage_off: false,
                     forage_took: false,
                     restricted_mana: prog.has_restricted_mana(),

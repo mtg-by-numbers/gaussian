@@ -3,7 +3,8 @@
 //! of a cast whose payment needs a mana ability with an activation condition
 //! that the card's move to the stack changes (CR 601.2a, 601.2g, 602.5b): from
 //! the graveyard and from a hand (`gx_core::control::cast::list_help::hold`,
-//! #6479, #6492).
+//! #6479, #6492), and only when the move can change what the condition reads
+//! (#6575).
 
 group! {
     ConditionAfterMove;
@@ -17,6 +18,18 @@ group! {
     /// needs a mana ability the card's move to the stack turns off is listed
     /// (wrong, CR 601.2a, 601.2g).
     ListingReadsConditionInHand,
+    /// The listing takes the filter of a condition or a cost leg to read no
+    /// characteristic, so a hand cast whose payment needs a mana ability that
+    /// counts creatures by a power the hand sets is not tested with its card on
+    /// the stack, and is listed (wrong, CR 601.2a, 601.2g).
+    ConditionFieldsUnread,
+    /// The listing takes the predicate of a mana ability's branch (two mana
+    /// instead of one while some creature has power 4 or more) to read nothing
+    /// the move of a card being cast changes, so a hand cast whose payment
+    /// needs the branch a power the hand sets turns on is not tested with its
+    /// card on the stack once another ability's condition was read, and is
+    /// listed (wrong, CR 601.2a, 601.2g).
+    ManaBranchUnnoted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -29,6 +42,8 @@ pub const POINTS: &[(M, &str)] = &[
         M::ListingReadsConditionInHand,
         "listing-reads-condition-in-hand",
     ),
+    (M::ConditionFieldsUnread, "condition-fields-unread"),
+    (M::ManaBranchUnnoted, "mana-branch-unnoted"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -43,7 +58,21 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (
         M::ListingReadsConditionInHand,
         &["601.2g"],
-        &["a-real-hand-cast-is-listed-for-the-mana-it-has-with-the-card-on-the-stack"],
+        &[
+            "a-real-hand-cast-is-listed-for-the-mana-it-has-with-the-card-on-the-stack",
+            "a-real-hand-cast-is-listed-for-a-power-condition-with-the-card-on-the-stack",
+            "a-real-hand-cast-is-listed-for-a-mana-branch-with-the-card-on-the-stack",
+        ],
+    ),
+    (
+        M::ConditionFieldsUnread,
+        &["601.2g"],
+        &["a-real-hand-cast-is-listed-for-a-power-condition-with-the-card-on-the-stack"],
+    ),
+    (
+        M::ManaBranchUnnoted,
+        &["601.2g"],
+        &["a-real-hand-cast-is-listed-for-a-mana-branch-with-the-card-on-the-stack"],
     ),
 ];
 
@@ -56,5 +85,13 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::ListingReadsConditionInHand,
         "gx-core::control::cast::list_help::hold",
+    ),
+    (
+        M::ConditionFieldsUnread,
+        "gx-core::control::activate::costs::requires",
+    ),
+    (
+        M::ManaBranchUnnoted,
+        "gx-core::control::activate::potential::branch::cond",
     ),
 ];

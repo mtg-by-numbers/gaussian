@@ -157,7 +157,8 @@ fn one_moved<
     if !memo.met.as_ref().is_some_and(|m| m.cond) {
         return Ok(ok);
     }
-    let again = match memo.hold_moved(cx, seat, slot) {
+    let wide = memo.moved_differs(cx);
+    let again = match memo.hold_moved(cx, seat, slot, wide) {
         Ok(true) => {
             memo.paid = None;
             // `castable_in`'s test, not a call of it, which stays inlined in the listing.

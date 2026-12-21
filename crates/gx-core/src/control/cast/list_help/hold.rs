@@ -31,10 +31,24 @@
 //! listing itself is the code it was: a listing that read no condition pays
 //! one bool test per priority decision.
 //!
+//! The move changes the walk only through what the walk reads (#6575): a count
+//! of the hand or of exile, a graveyard total, or a mana amount or branch
+//! counted from the game ([`Met::always`]); on a board that reads a hand or the stack
+//! (`on_stack::board_reads`, the header bit the target test reads), the
+//! characteristics a part reading them writes; or the card itself, taken by a
+//! cost leg ([`Met::took_slot`]). When the board's only such part is a counted
+//! power, a walk whose conditions and cost-leg tests read no power (a count of
+//! artifacts, a land type, what a land could produce: [`Met::fields`]) and that
+//! read nothing else unnoted ([`Met::reads_unnoted`]) is the walk with the card moved, so no card
+//! is moved for it, and a decision with no card to move is not listed again
+//! ([`hand_differs`]).
+//!
 //! Design: [05-cast-resolve.md](../../../../../../docs/hld/05-cast-resolve.md).
 
 use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
+use gx_state::zone;
+use gx_view::derive::Buffer;
 
 use super::super::super::activate::{
     Afford, Met, PlainMemo, SLOT_WORDS, SkipSlots, bits, pays_again, potential_cells_only,
@@ -83,7 +97,7 @@ fn relist_read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     sink: &mut Sink,
     af: &mut Afford,
 ) -> Result<(), StepError> {
-    if !potential_reads_cond(cx, seat, af) {
+    if !potential_reads_cond(cx, seat, af) || !hand_differs(cx, seat, af) {
         return Ok(());
     }
     // A priority decision's sink is fresh when it begins (`legal::Sink::all`,
@@ -123,6 +137,54 @@ fn potential_reads_cond<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
     let exact = Afford::exact_of(&s, approx, cx.env.mana_approx);
     af.put_pot(s, met, exact);
     cond
+}
+
+/// Whether some card in `seat`'s hand has a walk with it on the stack that may
+/// differ from the walk `af` holds ([`moved_differs`]). True when `af` holds no
+/// walk.
+fn hand_differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    af: &mut Afford,
+) -> bool {
+    let Some((pot, met, exact)) = af.take_pot() else {
+        return true;
+    };
+    let r = cx.g.regions();
+    let hand = zone::segment(r.order, r.zones, r.index, zone::hand(usize::from(seat)));
+    // A failed read is answered by the move, which reads it again.
+    let differs =
+        hand.iter().any(|&slot| met.took_slot(slot)) || moved_differs(cx, &met).unwrap_or(true);
+    af.put_pot(pot, met, exact);
+    differs
+}
+
+/// Whether the move of a card from a hand to the stack may change what the
+/// walk `met` read (CR 601.2a, 602.5b): something the move changes whatever
+/// the board reads ([`Met::always`]: a count of a hand or of exile, a graveyard
+/// total, a counted mana amount or branch), or, on a board that reads a hand or
+/// the stack, a characteristic a part reading them writes
+/// (`gx_view::chars::hand_stack_writes`). Only a counted power or toughness is
+/// told apart: the walk reads the sources' types, abilities and controller
+/// without noting them, so any other write may change it. A power is read by a
+/// condition or a cost leg's ready test that notes it ([`Met::fields`]: a total
+/// power or a power filter, not a count of artifacts or a land type) or by a
+/// read the walk does not note ([`Met::reads_unnoted`]). The card a cost leg looked at is the
+/// caller's test ([`Met::took_slot`]).
+fn moved_differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    met: &Met,
+) -> Result<bool, StepError> {
+    use gx_state::event::chars_field::CHARS_PT;
+    if met.always {
+        return Ok(true);
+    }
+    if !on_stack::board_reads(cx)? {
+        return Ok(false);
+    }
+    let prog = cx.env.derive.prog;
+    let w = gx_view::chars::hand_stack_writes(prog, &cx.d.view(), &mut |_| {});
+    Ok(w & !CHARS_PT != 0 || met.reads_unnoted() || met.fields & w != 0)
 }
 
 /// `list_with`, or with `MOVED` [`list_moved`]: what the cast dispatch
@@ -208,6 +270,7 @@ fn moved_slots<
     memo: &mut Listing<MODS, FLEX>,
 ) -> bool {
     let faced = cx.env.derive.prog.features().faces;
+    let wide = memo.moved_differs(cx);
     let mut walk = SlotWalk::empty();
     walk_of(cx, seat, faced, &mut walk);
     while let Some(slot) = walk.pop() {
@@ -218,7 +281,7 @@ fn moved_slots<
         }
         let (_, in_hand, _) = faces::read_card(cx.g, seat, slot);
         let moved = if in_hand {
-            memo.hold_moved(cx, seat, slot)
+            memo.hold_moved(cx, seat, slot, wide)
         } else {
             Ok(false)
         };
@@ -421,11 +484,30 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         self.hold_back(cx, seat)
     }
 
+    /// [`moved_differs`] for the listing's own full walk: true when it holds
+    /// none or the test fails, so the card is moved.
+    pub(in crate::control::cast) fn moved_differs<
+        J: Journal,
+        L: FullLog + ?Sized,
+        G: GameStore,
+        C: ChanceSource,
+    >(
+        &self,
+        cx: &mut Ctx<'_, '_, J, L, G, C>,
+    ) -> bool {
+        self.met
+            .as_ref()
+            .is_none_or(|m| moved_differs(cx, m).unwrap_or(true))
+    }
+
     /// Puts a walk of `seat`'s potential with the card in `slot` (in a hand,
     /// or an adventure in exile) on the stack in place of the listing's own full one, as
     /// [`Self::walk_moved`] does for a graveyard card: whether it stands in,
     /// which [`Self::release`] ends (CR 601.2a, 601.2g). False, with nothing
-    /// walked, when the listing holds no full walk, or in the wrong engine
+    /// walked, when the listing holds no full walk, when the move cannot change
+    /// what the walk read (no cost leg looked at the card, and `wide`, the
+    /// listing's [`Listing::moved_differs`], is false: the moved walk would be
+    /// the listing's own), or in the wrong engine
     /// that reads the conditions with the card in the hand (point
     /// `listing-reads-condition-in-hand`).
     #[cold]
@@ -440,9 +522,13 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
         slot: u16,
+        wide: bool,
     ) -> Result<bool, StepError> {
         let wrong = gx_state::mutant::on("listing-reads-condition-in-hand");
         if wrong || self.cells.is_some() || self.full.is_none() || self.shared.is_some() {
+            return Ok(false);
+        }
+        if !wide && self.met.as_ref().is_some_and(|m| !m.took_slot(slot)) {
             return Ok(false);
         }
         self.yard = Some(YardHold { slot, esc: None });
