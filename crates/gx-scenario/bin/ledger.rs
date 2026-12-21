@@ -17,7 +17,7 @@
 //! ```
 //!
 //! `--forced-picks` runs every scenario once on the real engine, then `--seeds N`
-//! (default 4) whole offers games, and prints each posed decision whose answers
+//! (default 4; `--seeds` implies the mode) whole offers games, and prints each posed decision whose answers
 //! cannot differ, one line per routine, and the count line ([`ledger::forced`], #6626).
 //!
 //! `--checked FILE` (with the full ledger only) also writes the Oracle ids that real-card
@@ -120,6 +120,25 @@ fn path_of(it: &mut std::slice::Iter<'_, String>, flag: &str) -> Result<PathBuf,
         .ok_or_else(|| format!("{flag} needs a path"))
 }
 
+/// `--forced-picks`, or `--seeds N` (the offers games it plays, 4 by default; it implies
+/// it); any other argument is unknown.
+fn forced_flag(
+    a: &mut Args,
+    flag: &str,
+    it: &mut std::slice::Iter<'_, String>,
+) -> Result<(), String> {
+    match flag {
+        "--forced-picks" => a.forced_picks = true,
+        "--seeds" => {
+            let n = it.next().and_then(|v| v.parse().ok());
+            a.seeds = Some(n.ok_or("--seeds needs a number")?);
+            a.forced_picks = true;
+        }
+        other => return Err(format!("unknown argument {other:?}")),
+    }
+    Ok(())
+}
+
 fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut a = Args::default();
     let mut affected_seen = false;
@@ -150,18 +169,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             "--titles" => a.titles = true,
             "--synthetic-ids" => a.synthetic_ids = true,
             "--alike" => a.alike = true,
-            "--forced-picks" => a.forced_picks = true,
-            "--seeds" => {
-                a.seeds = Some(
-                    it.next()
-                        .and_then(|v| v.parse().ok())
-                        .ok_or("--seeds needs a number")?,
-                );
-            }
             "--mutant" => {
                 a.mutant = Some(it.next().ok_or("--mutant needs a name")?.clone());
             }
-            other => return Err(format!("unknown argument {other:?}")),
+            other => forced_flag(&mut a, other, &mut it)?,
         }
     }
     if a.affected.iter().any(|x| x == "--files") {
@@ -192,9 +203,6 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
             ));
         }
         reject_mode_flags(mode, &a, affected_seen)?;
-    }
-    if a.seeds.is_some() && !a.forced_picks {
-        return Err("--seeds needs --forced-picks".into());
     }
     if a.run_only && files_seen {
         return Err("--run-only cannot be combined with --files".into());
@@ -387,6 +395,15 @@ fn alike(root: &Path, pin: &ledger::Pin, results: &[run::RunResult], bad: usize)
     status(bad + problems.len())
 }
 
+/// Runs `--synthetic-ids` or `--forced-picks`, the modes that run no mutant and write no ledger.
+fn scan(root: &Path, inputs: &ledger::Inputs, a: &Args) -> ExitCode {
+    if a.forced_picks {
+        forced_picks(root, &inputs.pin, a.seeds.unwrap_or(4))
+    } else {
+        synthetic_ids(root, inputs)
+    }
+}
+
 /// Runs `--forced-picks`: the corpus, then `seeds` offers games (to turn 40).
 fn forced_picks(root: &Path, pin: &ledger::Pin, seeds: u64) -> ExitCode {
     let (mut hits, ran) = ledger::forced::corpus(root, pin);
@@ -489,11 +506,8 @@ fn main() -> ExitCode {
         };
         return run_files(&root, &inputs.pin, &args.files, mutation);
     }
-    if args.synthetic_ids {
-        return synthetic_ids(&root, &inputs);
-    }
-    if args.forced_picks {
-        return forced_picks(&root, &inputs.pin, args.seeds.unwrap_or(4));
+    if args.synthetic_ids || args.forced_picks {
+        return scan(&root, &inputs, &args);
     }
     if !args.affected.is_empty() {
         return run_affected(&root, &inputs, &args.affected);
@@ -682,10 +696,15 @@ mod tests {
     fn parse_forced_picks_is_a_report_mode() {
         let a = parse_args(&s(&["--forced-picks", "--seeds", "2"])).expect("with seeds");
         assert!(a.forced_picks && a.seeds == Some(2) && !runs_mutants(&a));
-        assert!(parse_args(&s(&["--seeds", "2"])).is_err());
+        assert!(
+            parse_args(&s(&["--seeds", "2"]))
+                .expect("implies it")
+                .forced_picks
+        );
         assert!(parse_args(&s(&["--forced-picks", "--seeds"])).is_err());
         assert!(parse_args(&s(&["--forced-picks", "--run-only"])).is_err());
         assert!(parse_args(&s(&["--forced-picks", "--alike"])).is_err());
+        assert!(parse_args(&s(&["--forced"])).is_err());
     }
 
     #[test]
