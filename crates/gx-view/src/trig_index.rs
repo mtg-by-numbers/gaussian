@@ -582,6 +582,9 @@ pub const fn region_fits(len: usize, s: usize) -> bool {
 }
 
 mod rebuild;
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub use rebuild::{form_counts, reset_form_counts};
 
 /// The entry of definition `def` (ability `ability`) of a source at `source`.
 pub fn entry_of(def: &TrigDef, source: u32, ability: u16) -> TrigEntry {
@@ -655,40 +658,35 @@ fn lists(
     })
 }
 
-/// Whether a rebuild would write the bytes the index holds (08 "Data",
-/// quiet refresh): built before, no delayed record moved since
-/// ([`derive::TRIG_SEEN`]), and no slot with a dirty input or owed to the
-/// view (another view took its bit, or `chars` flipped its abilities) was a
-/// source at the last build (its per-object head is set) or is one now. A
-/// slot that is not a source costs one test.
-fn quiet(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
-    let dr = &r.parts.dr;
-    if r.full || dr.view_generation(derive::TRIG_SEEN) != derive::seen_sum(dr, facet::DELAYED) {
-        return false;
-    }
+/// Whether any slot with a dirty input or owed to the view (another view took
+/// its bit, or `chars` flipped its abilities) was a source at the last build
+/// (its per-object head is set) or is one now.
+fn slots_moved(r: &Refresh<'_, '_, '_>, lay: Layout) -> bool {
     let (buf, ch, f, p) = (&*r.parts.trig_index, &*r.parts.chars, r.facts, r.prog);
     let copies = crate::chars::copies(r.parts.ce_orders);
     // A slot that gained or lost a granted list is a source either way, so
     // the pool's header and the slot's count are part of the test.
     let pool = crate::chars::granted_high_water(&*r.parts.chars_spill) != 0;
-    !derive::any_owed(dr, SLOT_INPUTS, OWED, |si| {
+    derive::any_owed(&r.parts.dr, SLOT_INPUTS, OWED, |si| {
         u16_at(buf, lay.by_object() + 2 * si) != NIL || lists(f, p, (ch, copies, pool), si)
     })
 }
 
-/// derive's refresh: a full rebuild over the battlefield slots and the used
-/// delayed records, or none when [`quiet`]. Returns the slots re-tested.
+/// derive's refresh: quiet when nothing moved, else the cheapest of three
+/// rebuild forms (`full`, `slots`, `delayed`). Returns the slots re-tested.
 #[inline(never)]
 pub(crate) fn refresh(r: &mut Refresh<'_, '_, '_>) -> Result<u32, DeriveError> {
     let s = r.facts.slots.len();
     let lay = Layout::of(r.parts.trig_index.len(), s).ok_or(DeriveError::Mismatch)?;
-    if quiet(r, lay) {
+    let seen = derive::seen_sum(&r.parts.dr, facet::DELAYED);
+    let delayed_moved = r.full || r.parts.dr.view_generation(derive::TRIG_SEEN) != seen;
+    let moved = !r.full && slots_moved(r, lay);
+    if !delayed_moved && !moved {
         r.parts.dr.take_slots(r.take_slot);
         r.parts.dr.clear_owed(OWED);
         return Ok(0);
     }
-    let seen = derive::seen_sum(&r.parts.dr, facet::DELAYED);
-    let n = rebuild::rebuild(r, lay)?;
+    let n = rebuild::rebuild(r, lay, moved)?;
     derive::set_view_generation(&mut r.parts.dr, derive::TRIG_SEEN, seen);
     r.parts.dr.clear_owed(OWED);
     Ok(n)
