@@ -89,7 +89,11 @@ BOUND_SET = 1 << 16
 
 
 def line(a, r=0, g=0, **kw):
-    """One projected line: every field present, so the spec reads any of them."""
+    """One projected line: every field present, so the spec reads any of them.
+
+    The push of a Replace frame has one field more, `x`: the entries already
+    applied to its event (each an entry's number plus one).
+    """
     out = {"a": a, "k": "", "s": NO_SEAT, "t": 0, "n": 0, "p": 0, "l": 0, "d": 0, "q": 0, "r": r, "g": g, "c": 1, "h": 0}
     out.update(kw)
     return out
@@ -99,10 +103,15 @@ def seats_of(mask):
     return [s for s in range(16) if mask & (1 << s)]
 
 
+def bits(data):
+    """The numbers of the bits set in `data`, low bit of the first byte first."""
+    return [8 * i + j for i, byte in enumerate(data) for j in range(8) if byte >> j & 1]
+
+
 class Frame:
     """One frame the projector tracks: kind, offset, and its bytes."""
 
-    __slots__ = ("k", "at", "size", "bytes", "mana", "line", "seat")
+    __slots__ = ("k", "at", "size", "bytes", "mana", "line", "seat", "cand")
 
     def __init__(self, k, at, size, st):
         self.k = k
@@ -117,6 +126,7 @@ class Frame:
         self.mana = False
         self.line = None  # the Push line, while no other line follows it
         self.seat = NO_SEAT  # the seat register as the lines have told it
+        self.cand = ()  # a Replace frame's candidates (entry numbers)
 
     def write(self, off, width, value):
         for i in range(width):
@@ -207,6 +217,7 @@ class Projector:
         layout = 2 if seats <= 2 else 4 if seats <= 4 else 8
         sets = (160 * layout // 32 + 3) // 4 * 4
         self.seat_at = {"Choose": 9, "Replace": 8 + 2 * sets}
+        self.entry_bytes = sets
         self.played = self.header.get("harness") == "soak"
         self.call = None
         self.effect = None  # the open Effect line
@@ -425,6 +436,18 @@ class Projector:
             self.emit("Push", d, g, k="Mana" if f.mana else fk, s=b[16])
         elif fk == "Resolve":
             self.emit("Push", d, g, k="Resolve", s=b[14])
+        elif fk == "Replace":
+            # 07 "Data": the entries applied to the cursor row, its candidates,
+            # the decider, then the batch id and the cursor. The event a frame
+            # is for is its batch and cursor.
+            at = self.seat_at[fk]
+            sets = self.entry_bytes
+            f.seat = b[at]
+            f.cand = bits(b[8 + sets : at])
+            batch = b[at + 8] | b[at + 9] << 8
+            cursor = b[at + 12] | b[at + 13] << 8
+            event = 1 + ((batch & 0x3FFF) << 16 | cursor)
+            f.line = self.emit("Push", d, g, k=fk, s=f.seat, n=event, x=[e + 1 for e in bits(b[8 : 8 + sets])])
         elif fk in self.seat_at:
             f.seat = b[self.seat_at[fk]]
             f.line = self.emit("Push", d, g, k=fk, s=f.seat)
@@ -493,7 +516,13 @@ class Projector:
 
     def on_ChoiceMade(self, d, g):
         cls = CLASSES.get(d["cls"], "class%d" % d["cls"])
-        self.emit("Ans", d, g, k=cls, n=d["op"] & 0xFFFF)
+        entry = d["op"] & 0xFFFF
+        top = self.st.top()
+        if top is not None and top.k == "Replace":
+            # The entry chosen, plus one; 0 when the answer names none of the
+            # frame's candidates (an optional replacement is declined).
+            entry = entry + 1 if entry in top.cand else 0
+        self.emit("Ans", d, g, k=cls, n=entry)
 
     def on_PriorityTo(self, d, g):
         self.holder_known = True

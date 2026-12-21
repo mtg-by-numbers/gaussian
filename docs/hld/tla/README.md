@@ -2,7 +2,7 @@
 
 `Control.tla` states the control protocol of [04](../04-control-stack.md) as one action per row of the
 control stream: which row may follow which, and what each row must carry. TLC checks it against eight
-properties under small bounds and must find each of 23 seeded defects. The same actions check every
+properties under small bounds and must find each of 27 seeded defects. The same actions check every
 row of the engine's recorded runs: `Trace.tla` drives them from the rows ([Recorded runs](#recorded-runs)).
 
 ```mermaid
@@ -17,10 +17,35 @@ flowchart LR
 | File | Holds |
 |---|---|
 | `Control.tla` | the protocol state and its 79 actions, each a guard with named conjuncts and an effect |
-| `MC.tla`; `MC.cfg`, `MC-wide.cfg`, `MC-live.cfg` | the rules-level state the rows do not carry (ghost variables), the properties, the fairness; the base bounds, four seats, the temporal check |
-| [`tools/tla/run.py`](../../../tools/tla/run.py) | runs TLC: the base check, every seed, the mutation table; prints one table |
+| `MC.tla`; `MC.cfg`, `MC-b3.cfg`, `MC-order.cfg`, `MC-wide.cfg`, `MC-live.cfg` | the rules-level state the rows do not carry (ghost variables), the properties, the fairness; the base bounds, the deep and the ordering bounds, four seats, the temporal check |
+| [`tools/tla/run.py`](../../../tools/tla/run.py) | runs TLC: the base, deep and ordering checks, every seed, the mutation table; prints one table |
 | `Trace.tla`, `Trace.cfg` | the trace driver: reads the lines of recorded runs, selects each line's action, takes it or records a refusal |
 | [`tools/tla/project.py`](../../../tools/tla/project.py), [`validate.py`](../../../tools/tla/validate.py) | a recorded run becomes lines, one per action instance; a corpus is projected, TLC runs on its shards, the refused rows are printed by property, guard and action |
+
+## Terms of this folder
+
+The pages of this folder use the [glossary](../../glossary.md)'s words (frame, decision, pass counter, undo
+mark, tail-owed bit, event batch, APNAP order). The words below are this folder's own, or are used by a
+design doc without a glossary row; each names the doc that uses it.
+
+<details>
+<summary>Terms of this folder: 11 rows</summary>
+
+| Term | Meaning | Used by |
+|---|---|---|
+| quiet mark | the bit of a `Priority` frame that an `Sba` pass sets as it pops having performed nothing: the state-based check is not run again until a row clears it (CR 704.3) | [04](../04-control-stack.md) |
+| loop-done flag | the bit of a `Priority` frame that says CR 117.5's loop (the state-based check, then the trigger put) has finished since the last row that could change its answer; a priority decision is posed only while it is set | [04](../04-control-stack.md), [13](../13-multiplayer.md) |
+| decider | the seat a `Replace` frame names to choose among the entries that apply to an event (CR 616.1) | [07](../07-replacement.md) |
+| answerer | the seat that answers a decision: the seat asked, or the next live seat in turn order when the seat asked has left (CR 800.4h) | [04](../04-control-stack.md), [13](../13-multiplayer.md) |
+| rest of a departure | the rows a leaving seat still owes after its first batch, while the tail-owed bit is set (CR 800.4a) | [13](../13-multiplayer.md) |
+| engine point | one named place in the engine that a debug build can switch to a deliberately wrong behaviour, so a scenario or a check can be shown to catch it | [16](../16-scenarios.md) |
+| seeded defect (seed) | a name in the spec's `Defects` constant that gives one guard or effect the shape of a past defect or of an engine point; TLC must report it | this folder |
+| mutation | one line of the spec edited in a copy, to show that a property can fail | this folder |
+| ghost variable, ghost guard | a variable of `MC.tla` that holds rules-level state the rows do not carry (is a state-based action due, who has passed), and a conjunct over one; they limit what the model's environment offers and never feed a protocol variable | this folder |
+| recorded run | one game or scenario written as a trace: every row of the `Full` journal in order, with the engine's calls and returns | this folder |
+| refused row | a row of a recorded run whose action's guard fails in `Trace.tla`; printed with the conjuncts that failed | this folder |
+
+</details>
 
 ## How an action is written
 
@@ -104,20 +129,21 @@ An action's parameters are fields of its row or of the frame the row writes. The
 the row's kind, the kind of the top frame and, for `ChoiceMade`, the class of the action code.
 
 <details>
-<summary>Full numbers: parameters by action, 24 rows</summary>
+<summary>Full numbers: parameters by action, 25 rows</summary>
 
 | Action | Parameter | Read from |
 |---|---|---|
 | `SetDecision(seat, ans, kind, n)` | all four | the decision record the row writes: seat, answering seat, kind, count |
 | `ChoiceMade_Act(class)` | `class` | the class of the row's action code: cast, activate, mana ability, special action |
-| `ChoiceMade_Entry(e)` | `e` | the entry at the chosen index of the Replace frame's candidate list |
+| `ChoiceMade_Entry(e, by)` | `e` | the row's entry id when the Replace frame's candidate set holds it; else no entry (the answer declines, or names a choice that is not an entry) |
+| every answer (`ChoiceMade_Keep(by)` to `_Pick(by)`) | `by` | the seat that sent the answer. The row does not carry it: a recorded run passes the decision's answerer, so `ByAnswerer` holds there by construction and only the model check tests it |
 | `FramePush_Turn(a)` | `a` | the active seat of the pushed Turn frame |
 | `FramePush_Step(n)` | `n` | the step id of the pushed Step frame (the engine's 0 to 11, plus one) |
 | `FramePush_Declare(c)` | `c` | the pushed frame's kind: 1 attackers, 2 blockers, 3 combat damage |
 | `FramePush_Mana(s)` | `s` | the pushed Activate frame's seat |
 | `FrameSet_Seat(s)` | `s` | the frame's seat byte after the write |
 | `FramePush_Cast(kind)` | `kind` | the pushed frame's kind, Cast or Activate |
-| `FramePush_Replace(d)` | `d` | the decider in the pushed frame's body |
+| `FramePush_Replace(d, ev, ap)` | all three | the pushed frame's body: the decider; the event (its batch id and the cursor of the batch's row); the set of entries already applied to it |
 | `FramePush_Choose(s)` | `s` | the pushed frame's seat |
 | `PriorityTo_*(s)` | `s` | the row's seat |
 | `FrameSet_*(w)` on a Priority frame | `w` | the frame's four bytes after the write: pass counter, live seats, loop-done flag, quiet mark |
@@ -144,14 +170,53 @@ that carry its name in `Control.tla`. The rules are paraphrased; the ids are the
 
 | Property | Says | Invariants | Main guards |
 |---|---|---|---|
-| P-PRIO | The seat asked is the one the rules name: the active seat after a step begins or an object resolves, the actor after a cast or an activation, the next seat in turn order after a pass (CR 117.3a to 117.3d). No seat is asked once all have passed in succession, and a round of passes ends only when all have (CR 117.4). | `PrioRight`, `PrioNotAllPassed`, `RoundSound` | `HolderIsActive`, `NextLiveSeat`, `TheActor`, `AllPassed`, the `Word` of `FrameSet_Pass` and `FrameSet_Depart` |
-| P-SBA | No seat has priority while a state-based action is due; the check repeats until a pass performs nothing (CR 704.3, 117.5). | `SbaBeforePrio` | `FrameReady` (loop done), `NotQuiet`, the `Word` of `FrameSet_Flags`, `_Special`, `_Depart`, `_Quiet`, `_Unquiet` |
+| P-PRIO | The seat asked is the one the rules name: the active seat after a step begins or an object resolves, the actor after a cast or an activation, the next seat in turn order after a pass (CR 117.3a to 117.3d). No seat is asked once all have passed in succession, and a round of passes ends only when all have (CR 117.4). No seat has priority in the untap step (CR 502.4). | `PrioRight`, `PrioNotAllPassed`, `RoundSound`, `CounterIsPassed`, `PriorityStep` | `HolderIsActive`, `NextLiveSeat`, `TheActor`, `AllPassed`, `StepGivesPriority`, the `Word` of `FrameSet_Pass` and `FrameSet_Depart` |
+| P-SBA | No seat has priority while a state-based action is due; the check repeats until a pass performs nothing (CR 704.3, 117.5); the triggers are put after the check. | `SbaBeforePrio`, `CheckBeforePut` | `FrameReady` (loop done), `NotQuiet`, the `Word` of `FrameSet_Flags`, `_Special`, `_Depart`, `_Quiet`, `_Unquiet` |
 | P-TRIG | No seat has priority while a trigger waits; one round's puts are in APNAP order, each controller ordering its own; a trigger that arrives during a round waits for the next (CR 603.3, 603.3b). | `TrigBeforePrio`, `ApnapOrder` | `NothingPending`, `ApnapSeat`, `RoundNotBegun`, `PutOwed`, `RoundDone` |
-| P-REPL | The affected seat chooses among the entries that apply, and an entry applies once to an event (CR 616.1, 616.1f, 614.5). | `ReplDecider`, `ReplOnce` | `RightSeat`, `AppliedOnce`, `DeciderLive` |
-| P-LEAVE | A seat leaves once. No decision waits on a seat that left, or while an object or a trigger of a leaver remains, or while the rest of a departure is owed, or when one seat is left. The game ends once and names the seats left (CR 800.4a, 800.4d, 800.4h, 104.2a, 104.4a). | `LeaveOnce`, `AnswererLive`, `DeciderLive`, `LeaversCleared`, `TailFirst`, `GameEnds`, `OverOnce`, `OverRight` | `NotLeftYet`, `Answerer`, `SeatLive`, `LeaversGone`, `DepartureDone`, `NoTailOwed`, `TwoLive`, `OneSeatLeft`, `Winners` |
-| P-OPT | A question has an option. A question the rules answer alone is not asked: one trigger is put unasked, one applicable entry applies unasked ([27](../27-decision-api.md), CR 603.3b, 616.1). | `Options` | `Options` (`PoseCount`), `Offered` |
-| P-WF | The frame stack nests as [04](../04-control-stack.md)'s table allows, the decision belongs to the top frame, an open undo mark has its frame, one object resolves at a time. `TypeOK` and `GhostOK` check the model's own variables. | `TypeOK`, `GhostOK`, `WellFormed` | the first conjunct of every guard (which frame is on top, which row the handler owes) |
+| P-REPL | The affected seat chooses among the entries that apply, and an entry applies once to an event: a frame takes one answer, and the event's next frame carries what was applied (CR 616.1, 616.1f, 614.5). | `ReplDecider`, `ReplOnce` | `RightSeat`, `AppliedOnce`, `AppliedCarried`, `FrameReady` (one answer a frame) |
+| P-LEAVE | A seat leaves once, and a concession removes the seat that conceded and undoes no other seat's open action. No decision waits on a seat that left, or while an object or a trigger of a leaver remains, or while the rest of a departure is owed (a replacement choice that the rest itself waits on aside), or when one seat is left. The answerer answers. The game ends once and names the seats left; seats that lose together leave together (CR 800.4a, 800.4d, 800.4h, 104.2a, 104.4a, 734.1). | `LeaveOnce`, `LeaverConcedes`, `BystanderMarkKept`, `LosersGathered`, `LosersTogether`, `AnswerByAnswerer`, `AnswererLive`, `DeciderLive`, `LeaversCleared`, `TailFirst`, `GameEnds`, `OverOnce`, `OverRight` | `NotLeftYet`, `DeparturePoint`, `NoBystanderMark`, `ByAnswerer`, `Answerer`, `SeatLive`, `LeaversGone`, `DepartureDone`, `NoTailOwed`, `TwoLive`, `OneSeatLeft`, `Winners` |
+| P-OPT | A question has an option. A question the rules answer alone is not asked: one trigger is put unasked, one applicable entry applies unasked ([27](../27-decision-api.md), CR 603.3b, 616.1). A question that waits has an answer its answerer can give. | `Options`, `Answerable` | `Options` (`PoseCount`), `Offered` |
+| P-WF | The frames of the turn nest in one way, and Choose, Replace and a mana ability's frame sit above a frame that can need them ([04](../04-control-stack.md)); the decision belongs to the top frame, an open undo mark has its frame, one object resolves at a time. `TypeOK` and `GhostOK` check the model's own variables. | `TypeOK`, `GhostOK`, `WellFormed` | the first conjunct of every guard (which frame is on top, which row the handler owes) |
 | P-PROG | The engine never stalls: every state but a finished game has a next row (deadlock check), a decision or the end of the game is always reached, and a handler writes all its rows (temporal, under weak fairness of the engine's actions). | `Progress`, `HandlersFinish` | `StepLeft`, `DeclareOwed`, `PriorityDone`, the handler order in `mid` |
+
+</details>
+
+An invariant that only says again what one guard says adds no evidence beyond the guard's own mutation,
+and one that holds only because a ghost guard keeps the model's environment in line is an assumption about
+the engine, not a result. The fold says which is which.
+
+<details>
+<summary>Full numbers: how each invariant holds, 27 rows</summary>
+
+| Invariant | Property | How it holds | Broken by |
+|---|---|---|---|
+| `PrioRight` | P-PRIO | proved from protocol guards (the ghost `expect` is written by the answers only) | `cast-passes-priority`, `resolve-passes-priority`, `step-passes-priority`, `push-priority-any-holder` |
+| `PrioNotAllPassed` | P-PRIO | proved | `round-needs-an-extra-pass`, `loop-runs-after-all-passed` |
+| `RoundSound` | P-PRIO | proved | `empty-stack-ends-before-last-pass`, `step-ends-before-all-pass` |
+| `CounterIsPassed` | P-PRIO | proved (the frame's counter against the ghost set of seats that passed) | `pass-not-counted`, `pass-skips-seat`, `passes-not-corrected` |
+| `PriorityStep` | P-PRIO | restates `StepGivesPriority` | `untap-gives-priority` |
+| `SbaBeforePrio` | P-SBA | assumed: the ghost guards of `M_LoopDone` and `M_PopSba` (whether a state-based action is due is not in the rows) | 4 seeds, `loop-skips-the-check` |
+| `CheckBeforePut` | P-SBA | assumed: the ghost guard of `M_PushTriggerOrder` | `hook-puts-before-the-check` |
+| `TrigBeforePrio` | P-TRIG | proved | `triggers-wait-for-a-pass`, 4 mutations |
+| `ApnapOrder` | P-TRIG | proved | `trigger-during-put-joins-order`, `any-seat-puts-next`, `any-seat-orders` (`MC-order.cfg`) |
+| `ReplDecider` | P-REPL | restates `RightSeat` | `replace-decider-active`, `any-seat-asked` |
+| `ReplOnce` | P-REPL | proved from `AppliedOnce` and `AppliedCarried` (the ghost keeps the event's true applied set) | `loaded-runs-lose-applied-sets`, `entry-chosen-again` |
+| `LeaveOnce` | P-LEAVE | restates `NotLeftYet` | `stale-seat-leaves`, `left-seat-leaves-again` |
+| `LeaverConcedes` | P-LEAVE | restates `DeparturePoint` | `concession-next-seat-leaves` |
+| `BystanderMarkKept` | P-LEAVE | restates `NoBystanderMark` | `concession-undoes-another-seats-action` |
+| `LosersGathered` | P-LEAVE | assumed: a ghost guard of `M_SeatLeaves` | `pass-removes-an-unstaged-seat` |
+| `LosersTogether` | P-LEAVE | assumed: a ghost guard of `M_GameOver` | `last-loser-wins` |
+| `AnswerByAnswerer` | P-LEAVE | restates `ByAnswerer` | `any-seat-answers` |
+| `AnswererLive` | P-LEAVE | restates `Answerer` | `choice-stays-with-leaver`, `any-answerer` |
+| `DeciderLive` | P-LEAVE | restates `SeatLive` | `left-seat-asked` |
+| `LeaversCleared` | P-LEAVE | proved (two guards: the departure's end and the question's own) | `leaver-keeps-objects` |
+| `TailFirst` | P-LEAVE | restates `NoTailOwed` | `handlers-run-while-tail-owed` |
+| `GameEnds` | P-LEAVE | restates `TwoLive` | `game-goes-on`, `last-seat-is-asked` |
+| `OverOnce` | P-LEAVE | restates `NotOver` | `game-over-twice` |
+| `OverRight` | P-LEAVE | proved | `two-left-ends-game`, `any-winners` |
+| `Options` | P-OPT | restates `Options` | 3 seeds, `any-option-count` |
+| `Answerable` | P-OPT | proved (the count asked against the answers' own `Offered`) | `one-option-pick-refused` |
+| `WellFormed` | P-WF | proved | `handler-runs-under-a-decision`, `resolve-pops-with-object` |
 
 </details>
 
@@ -182,49 +247,57 @@ flowchart LR
 ```
 
 Three seeds carry issue numbers. `stale-seat-leaves` is #424: a seat staged to lose by an Sba pass concedes
-while the pass waits on a choice, and the pass then writes its stale `SeatLeaves`. `leave-keeps-quiet` and
-`leave-keeps-loop-done` have the shape #5908 and #2990 describe (a state-based check, and a trigger put,
-one pass late after a concession). Both issues were closed as not reproduced on main, so these two seeds
-re-introduce a described shape, not a defect that was fixed.
+while the pass waits on a choice, and the pass then writes its stale `SeatLeaves` (the issue's second half,
+the rest run again by the departure step, is not modelled). `leave-keeps-loop-done` has the shape #5908
+and #2990 both describe: after a concession at a priority decision the state-based check, and the trigger
+put, come one pass late. Both issues were closed as not reproduced on main, so the seed re-introduces a
+described shape, not a defect that was fixed. `leave-keeps-quiet` is the neighbouring shape with no issue:
+it needs a concession inside CR 117.5's loop, after a quiet pass.
+`concession-undoes-another-seats-action` is #433: a concession rolled back every other seat's open cast.
 
 <details>
-<summary>Full numbers: seeded defects, 23 rows</summary>
+<summary>Full numbers: seeded defects, 27 rows</summary>
 
 | Seed | From | What goes wrong | TLC reports | Trace length | Distinct states | Wall |
 |---|---|---|---|---|---|---|
-| `stale-seat-leaves` | #424 | an Sba pass writes `SeatLeaves` for a seat that conceded while the pass waited on a choice | caught: `LeaveOnce` | 26 | 7,869 | 3s |
-| `leave-keeps-quiet` | #5908 | the departure step keeps the quiet mark: the state-based check is skipped once after a seat leaves | caught: `SbaBeforePrio` | 29 | 12,924 | 4s |
-| `leave-keeps-loop-done` | #2990 | the departure step keeps the loop-done flag: neither the check nor the trigger put runs before the next priority | caught: `SbaBeforePrio` | 25 | 6,260 | 3s |
-| `round-needs-an-extra-pass` | point | a round of passes needs one pass more than there are live seats | caught: `PrioNotAllPassed` | 32 | 20,163 | 5s |
-| `empty-stack-ends-before-last-pass` | point | with the stack empty the step ends one pass early | caught: `RoundSound` | 26 | 7,972 | 3s |
-| `pass-skips-seat` | point | a pass hands priority two seats on and counts two | caught: `PrioRight` | 23 | 4,740 | 3s |
-| `cast-passes-priority` | point | after a cast the next seat receives priority, not the caster | caught: `PrioRight` | 29 | 12,277 | 4s |
-| `resolve-passes-priority` | point | after a resolution the seat after the active seat receives priority | caught: `PrioRight` | 44 | 60,513 | 15s |
-| `step-passes-priority` | point | a step gives priority to the seat after the active seat | caught: `PrioRight` | 19 | 3,322 | 3s |
-| `passes-not-corrected` | shape | the pass counter is not lowered for a seat that passed and then left | caught: `RoundSound` | 35 | 29,026 | 7s |
-| `sba-check-needs-stack` | point | state-based actions are checked only while the stack holds an object | caught: `SbaBeforePrio` | 19 | 3,416 | 2s |
-| `sba-pass-not-repeated` | point | a pass that performed something still marks the frame quiet: the check does not repeat | caught: `SbaBeforePrio` | 23 | 5,073 | 3s |
-| `triggers-wait-for-a-pass` | point | waiting triggers are put only once the holder has passed | caught: `TrigBeforePrio` | 19 | 3,289 | 2s |
-| `trigger-during-put-joins-order` | point | a trigger that arrives during a round joins that round | caught: `ApnapOrder` | 24 | 5,471 | 4s |
-| `replace-decider-active` | point | the active seat makes every replacement choice | caught: `ReplDecider` | 19 | 3,341 | 2s |
-| `loaded-runs-lose-applied-sets` | point | an entry already applied to the event is offered and chosen again | caught: `ReplOnce` | 22 | 4,207 | 3s |
-| `choice-stays-with-leaver` | point | a choice of a seat that left is still answered by that seat | caught: `AnswererLive` | 25 | 6,328 | 3s |
-| `leaver-keeps-objects` | point | a leaver's objects stay on the stack and its triggers stay pending | caught: `LeaversCleared` | 24 | 5,195 | 3s |
-| `game-goes-on` | point | the game does not end when one seat is left | caught: `GameEnds` | 14 | 1,779 | 2s |
-| `two-left-ends-game` | point | the game ends while two seats are left | caught: `OverRight` | 7 | 117 | 1s |
-| `one-option-order` | shape | a seat is asked to order one trigger | caught: `Options` | 19 | 3,368 | 3s |
-| `one-candidate-replacement-asks` | shape | a replacement choice is asked with one entry left | caught: `Options` | 23 | 4,602 | 3s |
-| `empty-pick-list` | shape | a Choose frame asks with no option | caught: `Options` | 41 | 49,808 | 15s |
+| `stale-seat-leaves` | #424 | an Sba pass writes `SeatLeaves` for a seat that conceded while the pass waited on a choice | caught: `LeaveOnce` | 25 | 18,175 | 4s |
+| `leave-keeps-quiet` | shape | the departure step keeps the quiet mark: the state-based check is skipped once after a seat leaves | caught: `SbaBeforePrio` | 28 | 26,981 | 5s |
+| `leave-keeps-loop-done` | #5908, #2990 | the departure step keeps the loop-done flag: neither the check nor the trigger put runs before the next priority | caught: `SbaBeforePrio` | 25 | 17,787 | 4s |
+| `round-needs-an-extra-pass` | point | a round of passes needs one pass more than there are live seats | caught: `PrioNotAllPassed` | 32 | 45,893 | 8s |
+| `empty-stack-ends-before-last-pass` | point | with the stack empty the step ends one pass early | caught: `RoundSound` | 26 | 21,557 | 4s |
+| `pass-skips-seat` | point | a pass hands priority two seats on and counts two | caught: `CounterIsPassed` | 21 | 11,880 | 3s |
+| `cast-passes-priority` | point | after a cast the next seat receives priority, not the caster | caught: `PrioRight` | 29 | 30,339 | 5s |
+| `resolve-passes-priority` | point | after a resolution the seat after the active seat receives priority | caught: `PrioRight` | 44 | 117,409 | 20s |
+| `step-passes-priority` | point | a step gives priority to the seat after the active seat | caught: `PrioRight` | 19 | 9,266 | 2s |
+| `passes-not-corrected` | shape | the pass counter is not lowered for a seat that passed and then left | caught: `CounterIsPassed` | 29 | 29,376 | 6s |
+| `pass-not-counted` | shape | a pass does not raise the pass counter | caught: `CounterIsPassed` | 21 | 11,572 | 3s |
+| `sba-check-needs-stack` | point | state-based actions are checked only while the stack holds an object | caught: `SbaBeforePrio` | 19 | 9,337 | 3s |
+| `sba-pass-not-repeated` | point | a pass that performed something still marks the frame quiet: the check does not repeat | caught: `SbaBeforePrio` | 23 | 14,866 | 4s |
+| `triggers-wait-for-a-pass` | point | waiting triggers are put only once the holder has passed | caught: `TrigBeforePrio` | 19 | 9,402 | 3s |
+| `trigger-during-put-joins-order` | point | a trigger that arrives during a round joins that round | caught: `ApnapOrder` | 24 | 15,890 | 4s |
+| `replace-decider-active` | point | the active seat makes every replacement choice | caught: `ReplDecider` | 8 | 225 | 1s |
+| `loaded-runs-lose-applied-sets` | point | the next frame of an event starts with nothing applied: an entry already applied is offered and chosen again | caught: `ReplOnce` | 13 | 2,544 | 1s |
+| `choice-stays-with-leaver` | point | a choice of a seat that left is still answered by that seat | caught: `AnswererLive` | 27 | 23,248 | 5s |
+| `any-seat-answers` | shape | an answer is taken from a seat that is not the decision's answerer | caught: `AnswerByAnswerer` | 3 | 6 | 0s |
+| `concession-next-seat-leaves` | point | a concession removes the seat after the one that conceded | caught: `LeaverConcedes` | 4 | 14 | 1s |
+| `concession-undoes-another-seats-action` | #433 | a concession is accepted while another seat's cast is open, and rolls it back | caught: `BystanderMarkKept` | 24 | 15,757 | 3s |
+| `leaver-keeps-objects` | point | a leaver's objects stay on the stack and its triggers stay pending | caught: `LeaversCleared` | 23 | 5,040 | 2s |
+| `game-goes-on` | point | the game does not end when one seat is left | caught: `GameEnds` | 14 | 3,396 | 2s |
+| `two-left-ends-game` | point | the game ends while two seats are left | caught: `OverRight` | 7 | 166 | 1s |
+| `one-option-order` | shape | a seat is asked to order one trigger | caught: `Options` | 19 | 9,691 | 3s |
+| `one-candidate-replacement-asks` | shape | a replacement choice is asked with one entry left | caught: `Options` | 16 | 5,460 | 2s |
+| `empty-pick-list` | shape | a Choose frame asks with no option | caught: `Options` | 41 | 92,666 | 17s |
 
 </details>
 
 ## Mutations
 
 A property that no change can break is decoration. Each row is one line of the spec edited in a copy (the
-edit is in `tools/tla/run.py`), and what TLC then reports.
+edit is in `tools/tla/run.py`), and what TLC then reports. Four rows edit a ghost guard of `MC.tla`: they
+show that an assumed invariant is not empty, not that the engine keeps it.
 
 <details>
-<summary>Full numbers: mutations, 24 rows</summary>
+<summary>Full numbers: mutations, 30 rows</summary>
 
 | Mutation | Property | The edit | TLC reports | Trace length |
 |---|---|---|---|---|
@@ -235,21 +308,27 @@ edit is in `tools/tla/run.py`), and what TLC then reports.
 | `hook-ignores-quiet-mark` | P-SBA | the quiet-mark write also sets the loop-done flag | caught: `TrigBeforePrio` | 21 |
 | `special-action-keeps-loop-done` | P-SBA | a special action no longer clears the loop-done flag | caught: `TrigBeforePrio` | 22 |
 | `loop-skips-the-check` | P-SBA | the loop ends though a state-based action is due (the ghost guard of `M_LoopDone` in `MC.tla`) | caught: `SbaBeforePrio` | 19 |
+| `hook-puts-before-the-check` | P-SBA | the trigger hook runs though a state-based action is due (the ghost guard of `M_PushTriggerOrder` in `MC.tla`) | caught: `CheckBeforePut` | 19 |
+| `untap-gives-priority` | P-PRIO | the untap step gives priority | caught: `PriorityStep` | 14 |
+| `any-seat-orders` | P-TRIG | any seat with two rows is asked to order them (`MC-order.cfg`) | caught: `ApnapOrder` | 21 |
 | `loop-done-with-rows-pending` | P-TRIG | `FrameSet_LoopDone` no longer needs the pending rows gone | caught: `TrigBeforePrio` | 19 |
 | `any-seat-puts-next` | P-TRIG | any seat with a row may put next | caught: `ApnapOrder` | 24 |
-| `entry-chosen-again` | P-REPL | `ChoiceMade_Entry` accepts an applied entry | caught: `ReplOnce` | 22 |
-| `any-seat-asked` | P-REPL | `SetDecision` accepts any seat | caught: `PrioRight` | 18 |
+| `entry-chosen-again` | P-REPL | `ChoiceMade_Entry` accepts an applied entry | caught: `ReplOnce` | 13 |
+| `any-seat-asked` | P-REPL | `SetDecision` accepts any seat | caught: `ReplDecider` | 8 |
 | `left-seat-leaves-again` | P-LEAVE | `SeatLeaves` accepts a seat that left | caught: `LeaveOnce` | 40 |
 | `any-answerer` | P-LEAVE | `SetDecision` accepts any answering seat | caught: `AnswererLive` | 8 |
 | `left-seat-asked` | P-LEAVE | `SetDecision` accepts a seat that left | caught: `DeciderLive` | 22 |
-| `departure-ends-early` | P-LEAVE | `TailOwed_Clear` no longer needs the leaver's objects gone | caught: `Deadlock` | 31 |
-| `handlers-run-while-tail-owed` | P-LEAVE | handlers run while the rest of a departure is owed | caught: `TailFirst` | 47 |
+| `pass-removes-an-unstaged-seat` | P-LEAVE | the Sba pass removes a seat it did not find at a losing condition (a ghost guard of `M_SeatLeaves`) | caught: `LosersGathered` | 18 |
+| `last-loser-wins` | P-LEAVE | the game ends inside the pass before every loser has left (a ghost guard of `M_GameOver`) | caught: `LosersTogether` | 25 |
+| `departure-ends-early` | P-LEAVE | `TailOwed_Clear` no longer needs the leaver's objects gone | caught: `Deadlock` | 24 |
+| `handlers-run-while-tail-owed` | P-LEAVE | handlers run while the rest of a departure is owed | caught: `TailFirst` | 17 |
 | `last-seat-is-asked` | P-LEAVE | handlers run with one seat left | caught: `GameEnds` | 14 |
-| `game-over-twice` | P-LEAVE | `GameOver` may be written again | caught: `OverOnce` | 14 |
-| `any-winners` | P-LEAVE | `GameOver` accepts any winners | caught: `OverRight` | 13 |
-| `any-option-count` | P-OPT | `SetDecision` accepts any count | caught: `Options` | 2 |
-| `choose-frame-anywhere` | P-WF | a Choose frame is pushed over any frame | caught: `WellFormed` | 2 |
+| `game-over-twice` | P-LEAVE | `GameOver` may be written again | caught: `OverOnce` | 13 |
+| `any-winners` | P-LEAVE | `GameOver` accepts any winners | caught: `OverRight` | 12 |
+| `any-option-count` | P-OPT | `SetDecision` accepts any count | caught: `Options` | 16 |
+| `handler-runs-under-a-decision` | P-WF | handlers run while a decision waits for its answer | caught: `WellFormed` | 28 |
 | `resolve-pops-with-object` | P-WF | the Resolve frame pops with its object still on the stack | caught: `WellFormed` | 40 |
+| `one-option-pick-refused` | P-OPT | a pick with one option is not accepted | caught: `Answerable` | 23 |
 | `priority-frame-never-pops` | P-PROG | the Priority frame never pops | caught: `Deadlock` | 30 |
 | `no-step-gives-priority` | P-PROG | no step gives priority | caught: `Progress` | 68 |
 
@@ -266,107 +345,123 @@ with no row stalls the same way, so the mutation `any-seat-puts-next` lets any s
 
 ## Bounds and numbers
 
-TLC 2026.12.16 (a build of release 1.8.0), 4 workers, on a shared machine (load about 80 of 96 threads), breadth-first, deadlock check on.
+TLC 2026.12.16 (a build of release 1.8.0), 4 workers, on a shared machine (load 40 to 140 on 128 threads), breadth-first, deadlock check on.
 
-| Config | Seats | Steps of a turn | Budget | States generated | Distinct | Depth | Wall |
-|---|---|---|---|---|---|---|---|
-| `MC.cfg` | 3 | 4 | 2 | 870,180 | 691,830 | 231 | 151s |
-| `MC-wide.cfg` | 4 | 4 | 1 | 651,513 | 532,222 | 328 | 143s |
-| `MC-live.cfg` | 3 | 4 | 1 | 64,828 | 53,350 | 217 | 62s |
+| Config | Seats | Steps of a turn | Budget | Trigger rows | States generated | Distinct | Depth | Wall |
+|---|---|---|---|---|---|---|---|---|
+| `MC.cfg` | 3 | 4 | 2 | 2 | 1,492,629 | 1,134,765 | 228 | 222s |
+| `MC-b3.cfg` | 3 | 1 | 3 | 0 | 2,713,063 | 2,004,956 | 144 | 328s |
+| `MC-order.cfg` | 2 | 1 | 3 | 3 | 166,808 | 124,186 | 92 | 18s |
+| `MC-wide.cfg` | 4 | 4 | 1 | 2 | 1,295,005 | 1,033,818 | 324 | 266s |
+| `MC-live.cfg` | 3 | 4 | 1 | 2 | 105,960 | 84,922 | 214 | 91s |
 
 - **Seats: 3** in the base check. Fewer cannot show APNAP order among non-active seats, a game that goes on
   after a seat leaves, or a pass counter corrected for a leaver. The wide check has 4, the game's own count.
 - **Steps**: untap (no priority), main, attack (a declaration, then priority), cleanup (no priority): one
   step of each kind the protocol tells apart. Turns are not bounded: the state space is finite without it.
+  The deep and the ordering checks have a turn of one step (main), so a third optional event fits.
 - **Budget: 2** optional events in one behaviour: an action other than a pass, a trigger, a state-based
   action coming due, a seat reaching a losing condition, a Replace or Choose frame, a question of a cast or
   a declaration. Every seed needs at most two. Concessions are free: any live seat may concede at any decision.
+- **The deep check** (`MC-b3.cfg`: budget 3, no trigger rows) reaches what two events cannot: a seat loses
+  inside a resolution, its object leaves the stack and the Resolve frame pops while the rest of the
+  departure is owed (first at depth 43), and a replacement choice is posed above that resolution with the
+  leaver's object still on the stack (depth 45). **The ordering check** (`MC-order.cfg`: 2 seats, budget 3,
+  3 trigger rows) reaches a seat ordering two triggers while the other seat's row waits; at the base bounds
+  that never happens, and "each controller orders its own" was unchecked there.
 - **Trigger rows: 2** waiting at once (two controllers, or one controller ordering two). **Entries: 3** per
   replacement choice (the least that lets a chosen entry be offered again).
-- **Growth**: at budget 1, from 3 seats to 4 the distinct states grow 10.0 times (53,350 to 532,222); at 3 seats, from budget 1 to 2 they grow 13.0 times (53,350 to 691,830). Four seats at budget 2 would by these ratios have about 7 million states: a run was stopped after 6 minutes at 970,266 distinct states and depth 59, with no violation.
+- **Growth**: at budget 1, from 3 seats to 4 the distinct states grow 12.2 times (84,922 to 1,033,818); at
+  3 seats, from budget 1 to 2 they grow 13.4 times (84,922 to 1,134,765). Four seats at budget 2 would by
+  these ratios have about 14 million states and was not run.
 
 The temporal check runs at budget 1. It checks `Progress` and `HandlersFinish` under weak fairness of the
 engine's actions taken together; the players' answers and concessions are not fair, so a decision may wait
-forever. At the base bounds (budget 2) the same two properties were checked once: no
-violation, 691,830 distinct states, 18 minutes.
+forever. At the base bounds (budget 2) the same two properties were checked once by hand on this spec: no
+violation, 1,134,765 distinct states, 26 minutes.
 
-Every action of `MC.tla` fires in the base check. "States generated" is how often the action fired;
-"distinct" counts the states it was first to reach, so the stuttering `M_Done` has none.
+Every action of `MC.tla` but one fires in the base check. `M_EventOver` does not: it ends a replacement
+event whose host can propose no frame any more, which needs two departures while a rest waits on a choice,
+and with three seats the second departure ends the game (the four-seat check deadlocks at depth 13 without
+it). "States generated" is how often the
+action fired; "distinct" counts the states it was first to reach, so the stuttering `M_Done` has none.
 
 <details>
-<summary>Full numbers: states by action in the base check, 69 rows</summary>
+<summary>Full numbers: states by action in the base check, 71 rows</summary>
 
 | Action | Distinct states | States generated |
 |---|---|---|
 | `MCInit` | 1 | 1 |
-| `M_Act` | 4,464 | 4,596 |
-| `M_Acted` | 2,580 | 3,324 |
-| `M_AllPassed` | 2,265 | 2,265 |
-| `M_Bound` | 2,130 | 2,130 |
-| `M_CastCommitted` | 3,720 | 3,720 |
-| `M_Cease` | 1,836 | 5,112 |
-| `M_Concede` | 75,111 | 75,111 |
-| `M_Depart` | 5,816 | 10,662 |
-| `M_Done` | 0 | 45,271 |
-| `M_Drop` | 120 | 189 |
-| `M_EffectDue` | 2,007 | 6,677 |
-| `M_EffectLosing` | 9,432 | 14,043 |
-| `M_Entry` | 12,291 | 22,086 |
-| `M_Flags` | 3,555 | 4,845 |
-| `M_GameOver` | 63,792 | 63,843 |
-| `M_Keep` | 93 | 165 |
-| `M_LeaveStack` | 4,256 | 5,007 |
-| `M_LoopDone` | 9,737 | 13,371 |
-| `M_MarkClose` | 3,720 | 5,382 |
-| `M_MarkOpen` | 2,628 | 2,628 |
+| `M_Act` | 6,024 | 6,156 |
+| `M_Acted` | 3,252 | 4,104 |
+| `M_AllPassed` | 3,153 | 3,153 |
+| `M_Bound` | 3,408 | 3,408 |
+| `M_CastCommitted` | 4,834 | 4,896 |
+| `M_Cease` | 2,180 | 5,922 |
+| `M_Concede` | 128,193 | 128,193 |
+| `M_Depart` | 6,905 | 12,210 |
+| `M_Done` | 0 | 82,708 |
+| `M_Drop` | 174 | 513 |
+| `M_EffectDue` | 2,353 | 7,942 |
+| `M_EffectLosing` | 11,378 | 16,321 |
+| `M_Entry` | 45,630 | 45,630 |
+| `M_EventOver` | 0 | 0 |
+| `M_Flags` | 4,779 | 6,405 |
+| `M_GameOver` | 114,873 | 115,083 |
+| `M_Keep` | 198 | 354 |
+| `M_LeaveStack` | 4,027 | 5,391 |
+| `M_LoopDone` | 11,148 | 14,625 |
+| `M_MarkClose` | 4,896 | 7,344 |
+| `M_MarkOpen` | 3,408 | 3,408 |
 | `M_Order` | 330 | 330 |
-| `M_Pass` | 9,522 | 19,836 |
-| `M_Pend` | 10,167 | 21,513 |
-| `M_Perform` | 1,958 | 2,001 |
-| `M_Pick` | 155 | 4,383 |
-| `M_PopCast` | 1,802 | 3,720 |
-| `M_PopChoose` | 41 | 1,404 |
-| `M_PopDeclare` | 1,513 | 2,238 |
-| `M_PopMana` | 1,544 | 1,662 |
-| `M_PopPriority` | 3,412 | 3,444 |
-| `M_PopReplace` | 5,418 | 7,362 |
-| `M_PopResolve` | 3,354 | 5,169 |
-| `M_PopSba` | 8,729 | 13,236 |
-| `M_PopStep` | 11,162 | 11,501 |
-| `M_PopTriggerOrder` | 1,269 | 1,824 |
-| `M_PopTurn` | 2,799 | 2,799 |
-| `M_PushCast` | 2,628 | 2,628 |
+| `M_Pass` | 10,860 | 22,788 |
+| `M_Pend` | 11,808 | 25,602 |
+| `M_Perform` | 1,889 | 2,295 |
+| `M_Pick` | 192 | 17,109 |
+| `M_PopCast` | 2,183 | 4,896 |
+| `M_PopChoose` | 24 | 1,404 |
+| `M_PopDeclare` | 1,796 | 3,123 |
+| `M_PopMana` | 1,927 | 2,052 |
+| `M_PopPriority` | 2,818 | 3,522 |
+| `M_PopReplace` | 34,948 | 93,420 |
+| `M_PopResolve` | 3,396 | 5,337 |
+| `M_PopSba` | 16,446 | 52,827 |
+| `M_PopStep` | 11,495 | 11,807 |
+| `M_PopTriggerOrder` | 1,993 | 2,604 |
+| `M_PopTurn` | 2,934 | 2,934 |
+| `M_PushCast` | 3,804 | 3,804 |
 | `M_PushChoose` | 864 | 864 |
-| `M_PushDeclare` | 2,019 | 2,154 |
-| `M_PushMana` | 1,116 | 1,116 |
-| `M_PushPriority` | 2,101 | 5,060 |
-| `M_PushReplace` | 1,572 | 1,572 |
-| `M_PushResolve` | 1,834 | 2,265 |
-| `M_PushSba` | 4,105 | 4,260 |
-| `M_PushStack` | 2,578 | 2,628 |
-| `M_PushStep` | 11,097 | 11,097 |
-| `M_PushTrigger` | 3,096 | 3,096 |
-| `M_PushTriggerOrder` | 1,516 | 3,312 |
-| `M_PushTurn` | 2,734 | 2,890 |
-| `M_Put` | 2,470 | 3,096 |
-| `M_Quiet` | 2,628 | 2,691 |
-| `M_Rollback` | 283 | 6,552 |
+| `M_PushDeclare` | 2,840 | 3,015 |
+| `M_PushMana` | 1,506 | 1,506 |
+| `M_PushPriority` | 2,486 | 5,954 |
+| `M_PushReplace` | 6,936 | 12,066 |
+| `M_PushReplaceNext` | 30,330 | 30,330 |
+| `M_PushResolve` | 2,611 | 3,153 |
+| `M_PushSba` | 5,296 | 5,436 |
+| `M_PushStack` | 3,754 | 3,804 |
+| `M_PushStep` | 11,223 | 11,223 |
+| `M_PushTrigger` | 3,876 | 4,374 |
+| `M_PushTriggerOrder` | 2,791 | 4,092 |
+| `M_PushTurn` | 2,929 | 3,130 |
+| `M_Put` | 3,286 | 3,876 |
+| `M_Quiet` | 3,156 | 3,279 |
+| `M_Rollback` | 348 | 8,904 |
 | `M_Round` | 498 | 498 |
-| `M_SeatLeaves` | 84,899 | 85,335 |
-| `M_SetDecision` | 34,530 | 34,530 |
-| `M_SetPass` | 9,522 | 9,522 |
-| `M_Special` | 742 | 1,662 |
-| `M_StepBegin` | 7,407 | 11,097 |
-| `M_StepEnd` | 11,501 | 11,501 |
-| `M_TailClear` | 83,124 | 83,547 |
-| `M_TailSet` | 79,721 | 81,252 |
-| `M_ToActive` | 1,643 | 4,788 |
-| `M_ToActor` | 1,097 | 1,290 |
-| `M_ToHolderLeft` | 824 | 1,932 |
-| `M_ToNext` | 8,774 | 9,522 |
-| `M_TurnBegin` | 2,734 | 2,734 |
-| `M_Unquiet` | 0 | 222 |
-| `M_Withdrawn` | 49,444 | 82,617 |
+| `M_SeatLeaves` | 140,443 | 143,181 |
+| `M_SetDecision` | 60,693 | 60,693 |
+| `M_SetPass` | 10,860 | 10,860 |
+| `M_Special` | 933 | 2,052 |
+| `M_StepBegin` | 6,575 | 11,223 |
+| `M_StepEnd` | 11,807 | 11,807 |
+| `M_TailClear` | 139,568 | 140,253 |
+| `M_TailSet` | 112,302 | 116,376 |
+| `M_ToActive` | 610 | 2,895 |
+| `M_ToActor` | 1,427 | 1,626 |
+| `M_ToHolderLeft` | 899 | 2,214 |
+| `M_ToNext` | 9,780 | 10,860 |
+| `M_TurnBegin` | 2,662 | 2,929 |
+| `M_Unquiet` | 1 | 222 |
+| `M_Withdrawn` | 81,818 | 140,313 |
 
 </details>
 
@@ -377,21 +472,12 @@ run into lines, one per action instance; `Trace.tla` reads them, picks each line
 and the protocol state, and takes it when its guard holds. A line whose guard fails is a refused row, printed
 with the names of the conjuncts that failed.
 
-```mermaid
-flowchart LR
-  trace[("recorded run")] --> project["project.py"]
-  project --> lines[("lines, ndjson")]
-  lines --> driver["Trace.tla"]
-  control["Control.tla actions"] --> driver
-  driver --> tlc{"TLC"}
-  tlc --> table["refused rows, by guard"]
-```
-
 There is no second copy of the next-state relation: the projector selects and never judges, and the
 driver calls the same `X` and `FailedX` the model check uses. TLC never fails on a bad trace: each line has
 one successor, and the last line read is counted against the file (`validate.py` fails a shard that was
 not read to its end).
 
+<!-- main-table -->
 | Corpus | Runs | Rows | Checked in full | Adopted | Dropped | Refused rows (runs), first per run | Refused rows (runs), all |
 |---|---:|---:|---:|---:|---:|---|---|
 | soak (288 whole games, four seats) | 288 | 6,045,513 | 4,156,647 | 0 | 1,888,866 | 0 in 0 | 0 in 0 |
@@ -404,14 +490,16 @@ The real engine's four corpora hold 9,369,966 rows, 6,128,055 of them checked in
 rows are one class: the Resolve frame of one ability pops while the ability is still on the stack
 (`ObjectLeftStack` of `FramePop_Resolve`, CR 608.2n), 3 scenarios and their 12 relations. The soak, where
 every call is the engine's own, has none. On the wrong engines 46 of 831 engine points have a refused trace
-that the real engine does not share on the same scenario, 14 of the 16 that are seeds here among them.
+that the real engine does not share on the same scenario, 15 of the 17 that are seeds here among them.
 
 ### What a line is
 
 A line has a family (`a`), a frame or cause kind (`k`), a seat (`s`), the Priority frame's word
 (`p`, `l`, `d`, `q`), a count (`n`), the row's index and source line (`r`, `g`), how many rows it covers
-(`c`) and whether a harness wrote it (`h`). The driver selects the action by the family, the top frame and
-which rows the running handler still owes (`mid`).
+(`c`) and whether a harness wrote it (`h`). A Replace frame's push also carries its event (`n`: the batch
+id and the cursor of the batch's row) and the entries already applied (`x`); an answer on a Replace frame
+carries the entry chosen. The driver selects the action by the family, the top frame and which rows the
+running handler still owes (`mid`).
 
 <details>
 <summary>Full numbers: line families, 22 rows</summary>
@@ -458,8 +546,9 @@ which rows the running handler still owes (`mid`).
 - **Dropped**: rows that are not protocol state, by one table in `project.py`, each with its reason and
   counted.
 - **Opaque**: the inside of a Cast or an Activate frame (its stages, payments and the undo marks under the
-  action's own), of a Declare frame, of a Choose frame, of mulligans, and which entries a Replace frame
-  offers. The frame is pushed and popped by the protocol; its body is not read.
+  action's own), of a Declare frame, of a Choose frame, of mulligans, and how many entries a Replace frame
+  offers. The frame is pushed and popped by the protocol; its body is not read, but for a Replace frame's
+  decider, event and applied entries.
 
 <details>
 <summary>Full numbers: dropped rows of the real engine's corpora, 8 rows</summary>
@@ -478,7 +567,9 @@ which rows the running handler still owes (`mid`).
 </details>
 
 A frame's body is cut at 64 staged words in a recorded row. No action parameter lies past the cut: the
-farthest the projector reads is the decider of a Replace frame, word 20 at four seats and word 40 at eight.
+farthest the projector reads is the cursor of a Replace frame's event, word 26 at four seats and word 46 at
+eight. The applied sets of a Replace frame's waiting runs lie after its staged rows and can pass the cut;
+no action reads them.
 
 ### Rollbacks
 
@@ -519,12 +610,19 @@ explored by the model where the last column says so (a ghost guard of `MC.tla` k
 | `DepartureDone` (`FramePop_Sba`) | no object and no row of a leaver | no object of a leaver; its rows go at the trigger hook | CR 800.4a | as before (ghost) |
 | `ActionBegins`, `Committed`, `RefusedOrLeaving` (`MarkOpen`, `MarkClose`, `Rollback`) | a cast or an activation from a priority decision, or in a resolution | also a mana ability or a special action, and actions begun in a Choose, Replace or Declare frame | CR 605.3a, 116.2 | as before (ghost) |
 | `ResolveOnTop`, now `HostOnTop` (`FramePush_Choose`) | over a Resolve frame | over any frame that can ask | [04](../04-control-stack.md) nesting | Resolve only (ghost) |
-| `NotOver`, `TwoLive`, `NoTailOwed` (`LeaveStack_Resolved`, `FramePop_Resolve`) | handlers stop when the game ends or a departure's rest is owed | a resolution that made a seat lose still ends | CR 608.2n before CR 800.4a | as before (ghost) |
+| `NotOver`, `TwoLive`, `NoTailOwed` (`LeaveStack_Resolved`, `FramePop_Resolve`) | handlers stop when the game ends or a departure's rest is owed | a resolution that made a seat lose still ends | CR 608.2n before CR 800.4a | explored (`MC-b3.cfg`) |
 
 </details>
 
 `Concede` no longer needs a pending decision (`AtDecision`): a scenario may concede between two calls. The
 model still concedes only at a decision.
+
+A rest of a departure that needs a replacement choice widened four more guards ([13](../13-multiplayer.md),
+"Split departure"; the engine's step loop leaves the rest alone while a Replace frame is on top):
+`HandlerDone` and `NoDecisionPosed` of `FramePush_Replace` (the rest may push the frame inside the
+concession, above the decision it is about to withdraw), `LeaversGone` of `SetDecision` (the choice is
+posed while the bit is set and the leaver's objects are still there), and `NoTailOwed` of
+`ChoiceMade_Withdrawn` (the old decision is withdrawn while the rest waits). The model explores them.
 
 Thirteen actions exist only for recorded runs and the model never fires them: `ChoiceMade_Mulligan`,
 `ChoiceMade_Mana`, `FramePush_SbaCleanup`, `FramePush_TriggerOrderCleanup`, `FrameSet_LoopAgain`,
@@ -545,10 +643,14 @@ python3 tools/tla/test_project.py && python3 tools/tla/test_validate.py  # the t
 
 A corpus is a folder of traces in the recorder's decoded line shape. Runs are cut into shards of at most
 200,000 lines, one seat count per shard, and at most 8 JVMs run at once. The soak's 6 million rows take
-38 seconds of wall time in 22 shards; the largest JVM held 759 MiB. `Trace.tla` reads its lines with the
-`Json` module of the CommunityModules release pinned in `run.py`. `test_validate.py` runs TLC on three
-hand-written traces when Java and the jars are on the machine: the engine's round of priority is accepted, and
-two wrong ones are refused at `AllPassed` and at `RightSeat`.
+43 seconds of wall time in 22 shards; the largest JVM held 748 MiB. 
+
+`Trace.tla` reads its lines with the `Json` module, which the TLA+ tools ship from release 1.8.0 on. The
+validator therefore needs the 1.8.0 build (the one the numbers here are from; `run.py` pins its sha256 and
+fetches it beside the 1.7.4 jar when missing). `test_validate.py` runs TLC on five hand-written traces
+when Java and that jar are on the machine: the engine's round of priority and an event's two replacement
+choices are accepted, and three wrong ones are refused, at `AllPassed`, at `RightSeat` and at
+`AppliedCarried`.
 
 ## Engine points
 
@@ -558,18 +660,22 @@ seeds.
 
 | Engine points | Count | Which |
 |---|---|---|
-| seeded here, found by TLC | 16 | the `point` rows of the seed table; the recorded runs of 14 of them are refused too |
-| expressible with the state the model has, not yet seeded | 11 | `departed-triggers-kept`, `concession-next-seat-leaves`, `last-seat-draws`, `all-leavers-win`, `leave-ends-game`, `untap-gives-priority`, `mana-ability-priority-to-active`, `mana-ability-check-deferred`, `reversal-passes-priority`, `zero-life-waits-for-empty-stack`, `triggers-wait-for-next-step` |
+| seeded here, found by TLC | 17 | the `point` rows of the seed table; the recorded runs of 15 of them are refused too |
+| a mutation here, with its property | 1 | `untap-gives-priority` (`PriorityStep`) |
+| expressible with the state the model has, not yet seeded | 9 | `departed-triggers-kept`, `last-seat-draws`, `all-leavers-win`, `leave-ends-game`, `mana-ability-priority-to-active`, `mana-ability-check-deferred`, `reversal-passes-priority`, `zero-life-waits-for-empty-stack`, `triggers-wait-for-next-step` |
 | need a property the model does not state | 1 | `stack-resolves-bottom-first` (the model resolves the top object by construction) |
 | not expressible: the model has no such state | the rest | combat (`attack-triggers-after-priority`, `block-triggers-wait-for-damage`, `begin-combat-priority-to-next`), the turn plan (`active-leave-ends-turn`, the `end-turn-` points), mulligans, and every point about a cost, a target, mana or a card's text |
 
 The table is about the model. The recorded runs of the wrong engines are a second test of the same
 guards: of the 831 engine points under the engine's control folder, 46 have a run with a refused row that
-the real engine does not have on the same scenario. Among them are 10 of the 11 points of the second row
-(not `zero-life-waits-for-empty-stack`), `stack-resolves-bottom-first`, and the combat and end-of-turn
-points the last row names. Two seeds are not refused in their recorded runs: `sba-check-needs-stack`
-(whether a state-based action is due is not in the rows) and `loaded-runs-lose-applied-sets` (which entries
-applied is in the Replace frame's body, which the projector does not read).
+the real engine does not have on the same scenario. Among them are `untap-gives-priority`, 8 of the 9
+points of the third row (not `zero-life-waits-for-empty-stack`), `stack-resolves-bottom-first`, and the
+combat and end-of-turn points the last row names. Two seeds are not refused in their recorded runs.
+`sba-check-needs-stack`: whether a state-based action is due is not in the rows.
+`loaded-runs-lose-applied-sets`: its one recorded run is a scenario op (adopted), and the engine point
+loses the applied set of a waiting run, which the rows show as another event of the batch (another
+cursor). The guard `AppliedCarried` binds the next frame of the same event only, because the rows do not
+name the event a new one descends from; the seed has that same-event shape.
 
 Of the 85 points whose site is in the protocol's own files (priority, state-based actions, triggers,
 replacement, departure, game, turn, step), 28 are refused. The other 57 are not, for these reasons:
@@ -592,9 +698,20 @@ Loose (the frame exists so the stack stays well formed, its inside is not modell
 - **Combat**: one opaque Declare frame in the attack step asks the active seat and pops. No blockers, no
   damage steps, no combat triggers of their own.
 - **Choose and Declare frames** may pop without asking, and a Choose frame may ask any number of times.
-- **The Sba pass** asks about its batch as a whole and hosts at most one Replace frame.
-- **Split departure**: only the bracket `TailOwed` 1, the rest's rows, a Replace frame that may ask while the
-  rest is owed, `TailOwed` 0. The Sba pass's own departures write no `TailOwed`.
+- **The Sba pass** asks about its batch as a whole. Its own departures write no `TailOwed`, and their rest
+  never waits on a replacement choice.
+- **Replacement**: one event at a time, hosted by a resolution, by an Sba pass at its choice, or by the owed
+  rest of a departure. A frame takes one entry and pops; while two entries or more are left, the event's
+  next frame follows and must carry what was applied. `Control.tla` allows more than the model explores
+  here, because the recorded runs show it: a frame may pop without asking (555 of 1,475 pushes in the
+  scenarios, templates and soak), the option count is not the candidate count (69 pushes), a mana ability
+  activated at the question poses it again on the same frame (CR 605.3a), and a new event may start with
+  entries its parent event applied (3 pushes).
+- **Split departure**: the bracket `TailOwed` 1, the rest's rows, `TailOwed` 0. A seat that loses inside a
+  resolution owes its rest until the object has left the stack and the Resolve frame has popped. A rest
+  that needs a replacement choice pushes the Replace frame and waits: the question is posed while the bit
+  is set, and a concession with no question left to withdraw ends there. A withdrawal of that question by a
+  second concession is allowed by `Control.tla` and is not reached at the bounds here.
 - **Effect** stands for every rules event. In an Sba frame any `Effect` marks the pass as having performed.
 
 Left out:
@@ -603,6 +720,8 @@ Left out:
   (CR 514.3a); a turn or a combat phase ended by an effect (CR 725). The recorded runs check these.
 - Replace frames hosted by a Step, a Declare or a Cast frame; a trigger's own target and mode choices; a
   mana ability activated inside a cast's payment; copies on the stack. The recorded runs check these.
+- A seat that leaves while a row of its own is held (set off during a round's put): the branch of
+  `TriggerPut_Drop` that drops a held row is not reached at any bounds here.
 - Replacement of `TurnBegin`, `StepBegin` or `CastCommitted` by a Replace frame hosted by a Turn frame;
   nested undo marks (dropped from recorded runs too).
 - "Can't lose" effects; a seat controlled by another (CR 724). The draw for a mandatory loop (CR 733.4) is
@@ -613,7 +732,7 @@ Left out:
 ## Run
 
 ```sh
-python3 tools/tla/run.py                          # base check, then every seed
+python3 tools/tla/run.py                          # base, deep and ordering checks, then every seed
 python3 tools/tla/run.py --mutations --liveness   # also the mutation table and the temporal check
 python3 tools/tla/run.py --wide --coverage        # also four seats; states by action
 python3 tools/tla/run.py --only stale             # one run by name

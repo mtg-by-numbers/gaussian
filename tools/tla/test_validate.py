@@ -97,6 +97,8 @@ class Checker(unittest.TestCase):
             "real": test_project.round_trace(),
             "early-pop": test_project.round_trace(early_pop=True),
             "wrong-seat": test_project.round_trace(wrong_seat=True),
+            "replace": test_project.replace_trace(),
+            "replace-lost": test_project.replace_trace(lost=True),
         }
         for name, raw in traces.items():
             with open(corpus / (name + ".ndjson"), "w") as fh:
@@ -115,7 +117,7 @@ class Checker(unittest.TestCase):
 
     def test_every_line_was_read(self):
         self.assertEqual(self.report["unread"], [])
-        self.assertEqual(self.report["runs"], 3)
+        self.assertEqual(self.report["runs"], 5)
 
     def test_the_engines_round_is_accepted(self):
         self.assertEqual(self.refused("real"), [])
@@ -124,6 +126,14 @@ class Checker(unittest.TestCase):
         got = self.refused("early-pop")
         self.assertEqual(len(got), 1)
         self.assertEqual((got[0][1], got[0][0]), ("FramePop_Priority", [("P-PRIO", "AllPassed")]))
+
+    def test_an_events_second_replacement_choice_is_accepted_when_it_carries_the_first(self):
+        self.assertEqual(self.refused("replace"), [])
+
+    def test_an_events_next_frame_that_starts_empty_is_refused(self):
+        got = self.refused("replace-lost")
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0][1], got[0][0]), ("FramePush_Replace", [("P-REPL", "AppliedCarried")]))
 
     def test_a_decision_for_a_seat_without_priority_is_refused(self):
         got = self.refused("wrong-seat")

@@ -48,6 +48,8 @@ Lines  == ndJsonDeserialize(TraceFile)
 NLines == Len(Lines)
 
 SeatOf(x)  == IF x \in Seats THEN x ELSE NoSeat
+(* The entries a Replace frame's push says are applied (the line's x). *)
+Applied(e) == {e.x[j] : j \in 1..Len(e.x)}
 MaskSet(m) == {s \in Seats : (m \div (2 ^ s)) % 2 = 1}
 WordOf(e)  == [passes |-> e.p, live |-> MaskSet(e.l), ld |-> e.d = 1, q |-> e.q = 1]
 
@@ -209,14 +211,14 @@ Extra(tag, e) ==
 Fail(tag, e) ==
   Extra(tag, e) \cup
   CASE tag = "SetDecision"          -> FailedSetDecision(SeatOf(e.s), SeatOf(e.t), e.k, e.n)
-    [] tag = "ChoiceMade_Keep"      -> FailedChoiceMade_Keep
-    [] tag = "ChoiceMade_Mulligan"  -> FailedChoiceMade_Mulligan
-    [] tag = "ChoiceMade_Pass"      -> FailedChoiceMade_Pass
-    [] tag = "ChoiceMade_Act"       -> FailedChoiceMade_Act(e.k)
-    [] tag = "ChoiceMade_Order"     -> FailedChoiceMade_Order
-    [] tag = "ChoiceMade_Entry"     -> FailedChoiceMade_Entry(e.n)
-    [] tag = "ChoiceMade_Pick"      -> FailedChoiceMade_Pick
-    [] tag = "ChoiceMade_Mana"      -> FailedChoiceMade_Mana
+    [] tag = "ChoiceMade_Keep"      -> FailedChoiceMade_Keep(decision.ans)
+    [] tag = "ChoiceMade_Mulligan"  -> FailedChoiceMade_Mulligan(decision.ans)
+    [] tag = "ChoiceMade_Pass"      -> FailedChoiceMade_Pass(decision.ans)
+    [] tag = "ChoiceMade_Act"       -> FailedChoiceMade_Act(e.k, decision.ans)
+    [] tag = "ChoiceMade_Order"     -> FailedChoiceMade_Order(decision.ans)
+    [] tag = "ChoiceMade_Entry"     -> FailedChoiceMade_Entry(e.n, decision.ans)
+    [] tag = "ChoiceMade_Pick"      -> FailedChoiceMade_Pick(decision.ans)
+    [] tag = "ChoiceMade_Mana"      -> FailedChoiceMade_Mana(decision.ans)
     [] tag = "SkipNext_End"         -> FailedSkipNext_End(e.n = 1)
     [] tag = "GameOver_Effect"      -> FailedGameOver_Effect(MaskSet(e.l))
     [] tag = "ChoiceMade_Withdrawn" -> FailedChoiceMade_Withdrawn
@@ -251,7 +253,7 @@ Fail(tag, e) ==
     [] tag = "FramePush_TriggerOrder" -> FailedFramePush_TriggerOrder
     [] tag = "FramePush_TriggerOrderCleanup" -> FailedFramePush_TriggerOrderCleanup
     [] tag = "FramePop_Sba"         -> FailedFramePop_Sba
-    [] tag = "FramePush_Replace"    -> FailedFramePush_Replace(SeatOf(e.s))
+    [] tag = "FramePush_Replace"    -> FailedFramePush_Replace(SeatOf(e.s), e.n, Applied(e))
     [] tag = "FramePop_Replace"     -> FailedFramePop_Replace
     [] tag = "FrameSet_Bound"       -> FailedFrameSet_Bound
     [] tag = "FrameSet_Seat"        -> FailedFrameSet_Seat(SeatOf(e.s))
@@ -290,14 +292,14 @@ Fail(tag, e) ==
 
 Do(tag, e) ==
   CASE tag = "SetDecision"          -> SetDecision(SeatOf(e.s), SeatOf(e.t), e.k, e.n)
-    [] tag = "ChoiceMade_Keep"      -> ChoiceMade_Keep
-    [] tag = "ChoiceMade_Mulligan"  -> ChoiceMade_Mulligan
-    [] tag = "ChoiceMade_Pass"      -> ChoiceMade_Pass
-    [] tag = "ChoiceMade_Act"       -> ChoiceMade_Act(e.k)
-    [] tag = "ChoiceMade_Order"     -> ChoiceMade_Order
-    [] tag = "ChoiceMade_Entry"     -> ChoiceMade_Entry(e.n)
-    [] tag = "ChoiceMade_Pick"      -> ChoiceMade_Pick
-    [] tag = "ChoiceMade_Mana"      -> ChoiceMade_Mana
+    [] tag = "ChoiceMade_Keep"      -> ChoiceMade_Keep(decision.ans)
+    [] tag = "ChoiceMade_Mulligan"  -> ChoiceMade_Mulligan(decision.ans)
+    [] tag = "ChoiceMade_Pass"      -> ChoiceMade_Pass(decision.ans)
+    [] tag = "ChoiceMade_Act"       -> ChoiceMade_Act(e.k, decision.ans)
+    [] tag = "ChoiceMade_Order"     -> ChoiceMade_Order(decision.ans)
+    [] tag = "ChoiceMade_Entry"     -> ChoiceMade_Entry(e.n, decision.ans)
+    [] tag = "ChoiceMade_Pick"      -> ChoiceMade_Pick(decision.ans)
+    [] tag = "ChoiceMade_Mana"      -> ChoiceMade_Mana(decision.ans)
     [] tag = "SkipNext_End"         -> SkipNext_End(e.n = 1)
     [] tag = "GameOver_Effect"      -> GameOver_Effect(MaskSet(e.l))
     [] tag = "Settle" ->
@@ -314,7 +316,9 @@ Do(tag, e) ==
                         tailOwed, over, mark>>
     [] tag = "Settle_Withdraw" ->
          /\ decision' = NoDecision
-         /\ UNCHANGED <<frames, mid, holder, active, stack, pending, held, left,
+         /\ frames' = IF decision.fr \in 1..Depth /\ frames[decision.fr].k = "Replace"
+                      THEN [frames EXCEPT ![decision.fr].pc = "withdrawn"] ELSE frames
+         /\ UNCHANGED <<mid, holder, active, stack, pending, held, left,
                         tailOwed, over, mark>>
     [] tag = "ChoiceMade_Withdrawn" -> ChoiceMade_Withdrawn
     [] tag = "FramePush_Turn"       -> FramePush_Turn(SeatOf(e.s))
@@ -348,7 +352,7 @@ Do(tag, e) ==
     [] tag = "FramePush_TriggerOrder" -> FramePush_TriggerOrder
     [] tag = "FramePush_TriggerOrderCleanup" -> FramePush_TriggerOrderCleanup
     [] tag = "FramePop_Sba"         -> FramePop_Sba
-    [] tag = "FramePush_Replace"    -> FramePush_Replace(SeatOf(e.s))
+    [] tag = "FramePush_Replace"    -> FramePush_Replace(SeatOf(e.s), e.n, Applied(e))
     [] tag = "FramePop_Replace"     -> FramePop_Replace
     [] tag = "FrameSet_Bound"       -> FrameSet_Bound
     [] tag = "FrameSet_Seat"        -> FrameSet_Seat(SeatOf(e.s))
@@ -401,7 +405,8 @@ AFrame(e) ==
     [] e.k = "Resolve"  -> Fr("Resolve", "run", SeatOf(e.s))
     [] e.k = "Choose"   -> Fr("Choose", "ask", SeatOf(e.s))
     [] e.k = "Sba"      -> Fr("Sba", "choose", NoSeat)
-    [] e.k = "Replace"  -> Fr("Replace", "choose", SeatOf(e.s))
+    [] e.k = "Replace"  -> [Fr("Replace", "choose", SeatOf(e.s)) EXCEPT
+                              !.ev = e.n, !.set = Applied(e)]
     [] e.k = "Declare"  -> [Fr("Declare", "ask", active) EXCEPT !.n = e.n]
     [] OTHER            -> Fr("TriggerOrder", "", NoSeat)
 
@@ -435,7 +440,12 @@ AFrames(e) ==
     [] e.a = "Push" /\ e.k = "Turn" /\ Top.k = "Game" ->
          Append(WithTop([Top EXCEPT !.n = 1, !.set = Seats]), AFrame(e))
     [] e.a = "Push" -> Append(frames, AFrame(e))
+    [] e.a = "Pop" /\ Top.k = "Replace" /\ Depth >= 2 ->
+         [Popped EXCEPT ![Depth - 1].ev = Top.ev, ![Depth - 1].ap = Top.set]
     [] e.a = "Pop" -> Popped
+    [] e.a = "Ans" /\ Top.k = "Replace" /\ e.k \in {"choose", "withdrawn"} ->
+         WithTop([Top EXCEPT !.pc = IF e.k = "choose" THEN "answered" ELSE "withdrawn",
+                             !.set = IF e.k = "choose" /\ e.n >= 1 THEN @ \cup {e.n} ELSE @])
     [] e.a = "SetP" /\ e.t < Depth /\ frames[Depth - e.t].k = "Priority" ->
          [frames EXCEPT ![Depth - e.t] = Written(@, WordOf(e))]
     [] e.a = "SetT" /\ Top.k = "TriggerOrder" ->

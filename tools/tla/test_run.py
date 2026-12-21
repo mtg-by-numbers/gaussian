@@ -1,5 +1,7 @@
 """Tests of tools/tla/run.py that need no Java: the parser, the verdicts, and that
 the seed and mutation tables still match the spec's text."""
+import contextlib
+import io
 import os
 import re
 import sys
@@ -120,13 +122,15 @@ class Tables(unittest.TestCase):
 
     def test_every_expected_name_is_an_invariant_or_a_property_of_its_config(self):
         named = {}
-        for cfg in ("MC.cfg", "MC-live.cfg", "MC-wide.cfg"):
+        for cfg in ("MC.cfg", "MC-b3.cfg", "MC-order.cfg", "MC-live.cfg", "MC-wide.cfg"):
             named[cfg] = set(re.findall(r"^\s+(\w+)\s*$", self.spec(cfg), re.M)) | {"Deadlock"}
         for name, _source, expected in run.SEEDS:
             self.assertTrue(set(expected) <= named["MC.cfg"], name)
         for name, _prop, _module, _old, _new, cfg, expected in run.MUTATIONS:
             self.assertTrue(set(expected) <= named[cfg], name)
         self.assertEqual(named["MC.cfg"], named["MC-wide.cfg"])
+        self.assertEqual(named["MC.cfg"], named["MC-b3.cfg"])
+        self.assertEqual(named["MC.cfg"], named["MC-order.cfg"])
 
     def test_every_mutation_edits_one_line_of_the_spec(self):
         for name, _prop, module, old, new, _cfg, _expected in run.MUTATIONS:
@@ -147,10 +151,15 @@ class Tables(unittest.TestCase):
     def test_the_plan_runs_the_base_check_first_and_filters_by_name(self):
         args = run.argparse.Namespace(wide=True, liveness=True, mutations=True, only=None)
         names = [r[0] for r in run.plan(args)]
-        self.assertEqual(names[:3], ["base", "wide", "liveness"])
-        self.assertEqual(len(names), 3 + len(run.SEEDS) + len(run.MUTATIONS))
+        self.assertEqual(names[:5], ["base", "deep", "order", "wide", "liveness"])
+        self.assertEqual(len(names), 5 + len(run.SEEDS) + len(run.MUTATIONS))
         args.only = ["seed game"]
         self.assertEqual([r[0] for r in run.plan(args)], ["seed game-goes-on"])
+
+    def test_a_name_no_run_has_is_an_error_not_a_pass(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(run.main(["--only", "no-such-run"]), 2)
+        self.assertIn("no-such-run", err.getvalue())
 
     def test_the_table_has_one_line_per_run(self):
         rows = [run.row("base", run.parse(CLEAN), 127.4, "pass"), run.row("seed x", run.parse(BROKEN), 3.2, "caught")]

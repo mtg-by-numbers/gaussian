@@ -91,6 +91,48 @@ def round_trace(early_pop=False, wrong_seat=False):
     return rows.end()
 
 
+REPLACE = {"fk": "Replace", "at": 136, "pc": 1}
+
+
+def replace_frame(rows, applied, cand):
+    """A Replace frame of a two-seat game over the Priority frame: batch 7, cursor 3, decider seat 0.
+
+    07 "Data" at two seats: 12 bytes of applied entries, 12 of candidates,
+    the decider, then the batch id and the cursor.
+    """
+    st = [0] * 28
+    st[0], st[6], st[12], st[16], st[18] = applied, cand, 0, 7, 3
+    return rows.push("Replace", 136, 64, st)
+
+
+def choose_entry(rows, entry):
+    rows.e("SetDecision", seat=0, ans=0, dk="Choose", df=0, n=2, **REPLACE)
+    rows.add("ret", o="decision")
+    rows.add("dec", seat=0, pri=0, left=0, stack=0, trig=[0, 0], fs=FRAMES + [["Replace", 1, 136]])
+    rows.add("call", o="apply", idx=entry)
+    rows.e("ChoiceMade", cls=80, op=entry, **REPLACE)
+    return rows.e("FramePop", **REPLACE)
+
+
+def replace_trace(lost=False):
+    """One event needs two replacement choices: two frames, the second carrying the first's entry.
+
+    lost: the second frame starts with nothing applied and offers the entry
+    again (CR 614.5, 616.1f).
+    """
+    rows = opening(Rows())
+    rows.add("call", o="step")
+    replace_frame(rows, 0b000, 0b111)
+    choose_entry(rows, 0)
+    if lost:
+        replace_frame(rows, 0b000, 0b111)
+    else:
+        replace_frame(rows, 0b001, 0b110)
+    choose_entry(rows, 1)
+    ask(rows, 0)
+    return rows.end()
+
+
 def families(lines):
     return [ln["a"] for ln in lines]
 
@@ -225,6 +267,22 @@ class Selection(unittest.TestCase):
     def test_a_replace_frames_decider_follows_the_layouts_sets(self):
         at = {seats: project.Projector(Rows(seats=seats).end(), 0).seat_at["Replace"] for seats in (2, 3, 4, 8)}
         self.assertEqual(at, {2: 32, 3: 48, 4: 48, 8: 88})
+
+    def test_a_replace_frame_carries_its_event_and_its_applied_entries(self):
+        lines, _stats = project.project(replace_trace())
+        first, second = [ln for ln in lines if ln["a"] == "Push" and ln["k"] == "Replace"]
+        self.assertEqual((first["s"], first["x"], second["x"]), (0, [], [1]))
+        self.assertEqual(first["n"], second["n"])
+        self.assertEqual(first["n"], 1 + (7 << 16 | 3))
+        self.assertEqual([ln["n"] for ln in lines if ln["a"] == "Ans"], [1, 2])
+
+    def test_an_answer_that_names_no_candidate_applies_no_entry(self):
+        rows = opening(Rows())
+        rows.add("call", o="step")
+        replace_frame(rows, 0, 0b011)
+        choose_entry(rows, 320)
+        lines, _stats = project.project(rows.end())
+        self.assertEqual([ln["n"] for ln in lines if ln["a"] == "Ans"], [0])
 
     def test_a_concession_that_writes_nothing_is_a_blocked_line(self):
         rows = opening(Rows())

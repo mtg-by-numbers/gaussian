@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Model-checks the control protocol's TLA+ spec (docs/hld/tla) with TLC.
 
-    python3 tools/tla/run.py                 # the base check, then every seeded defect
+    python3 tools/tla/run.py                 # the base, deep and ordering checks, then every seeded defect
     python3 tools/tla/run.py --mutations     # also: every guard removal of the mutation table
     python3 tools/tla/run.py --liveness      # also: the temporal properties (MC-live.cfg)
     python3 tools/tla/run.py --wide          # also: the wide bounds (MC-wide.cfg)
@@ -11,8 +11,9 @@
 
 It prints one table: config, states generated, distinct states, depth, wall
 time, verdict and, for a seed or a mutation, what TLC reported broken and the
-length of the counterexample. It exits 1 when the base check (or the wide or
-liveness one) fails, or when a seed or a mutation is NOT caught.
+length of the counterexample. It exits 1 when a check (base, deep, ordering,
+wide or liveness) fails, or when a seed or a mutation is NOT caught, and 2
+when --only names no run.
 
 A seed is a name in the spec's `Defects` constant: the run is MC.cfg with that
 one name on. A mutation is a one-line edit of a copy of the spec (the table
@@ -63,15 +64,16 @@ TRACE_JAR_SHA256 = JAR_ACCEPTED[1]
 # (gx_state::mutant); "#N" is a past issue whose protocol shape the seed has.
 SEEDS = (
     ("stale-seat-leaves", "#424", ("LeaveOnce",)),
-    ("leave-keeps-quiet", "#5908", ("SbaBeforePrio",)),
-    ("leave-keeps-loop-done", "#2990", ("TrigBeforePrio", "SbaBeforePrio")),
+    ("leave-keeps-quiet", "shape", ("SbaBeforePrio",)),
+    ("leave-keeps-loop-done", "#5908, #2990", ("TrigBeforePrio", "SbaBeforePrio")),
     ("round-needs-an-extra-pass", "point", ("PrioNotAllPassed",)),
     ("empty-stack-ends-before-last-pass", "point", ("RoundSound",)),
-    ("pass-skips-seat", "point", ("PrioRight", "RoundSound")),
+    ("pass-skips-seat", "point", ("PrioRight", "RoundSound", "CounterIsPassed")),
     ("cast-passes-priority", "point", ("PrioRight",)),
     ("resolve-passes-priority", "point", ("PrioRight",)),
     ("step-passes-priority", "point", ("PrioRight",)),
-    ("passes-not-corrected", "shape", ("RoundSound", "PrioNotAllPassed")),
+    ("passes-not-corrected", "shape", ("RoundSound", "PrioNotAllPassed", "CounterIsPassed")),
+    ("pass-not-counted", "shape", ("CounterIsPassed",)),
     ("sba-check-needs-stack", "point", ("SbaBeforePrio",)),
     ("sba-pass-not-repeated", "point", ("SbaBeforePrio",)),
     ("triggers-wait-for-a-pass", "point", ("TrigBeforePrio",)),
@@ -79,6 +81,9 @@ SEEDS = (
     ("replace-decider-active", "point", ("ReplDecider",)),
     ("loaded-runs-lose-applied-sets", "point", ("ReplOnce",)),
     ("choice-stays-with-leaver", "point", ("AnswererLive",)),
+    ("any-seat-answers", "shape", ("AnswerByAnswerer",)),
+    ("concession-next-seat-leaves", "point", ("LeaverConcedes",)),
+    ("concession-undoes-another-seats-action", "#433", ("BystanderMarkKept",)),
     ("leaver-keeps-objects", "point", ("LeaversCleared",)),
     ("game-goes-on", "point", ("GameEnds",)),
     ("two-left-ends-game", "point", ("OverRight",)),
@@ -154,6 +159,33 @@ MUTATIONS = (
         ("SbaBeforePrio",),
     ),
     (
+        "hook-puts-before-the-check",
+        "P-SBA",
+        "MC.tla",
+        "/\\ FramePush_TriggerOrder\n  /\\ SbaClear",
+        "/\\ FramePush_TriggerOrder\n  /\\ TRUE",
+        "MC.cfg",
+        ("CheckBeforePut",),
+    ),
+    (
+        "untap-gives-priority",
+        "P-PRIO",
+        "Control.tla",
+        'GivesPriority(id) == id \\notin {"untap", "cleanup"}',
+        'GivesPriority(id) == id # "cleanup"',
+        "MC.cfg",
+        ("PriorityStep",),
+    ),
+    (
+        "any-seat-orders",
+        "P-TRIG",
+        "Control.tla",
+        'seat = (IF kind = "TriggerOrder" THEN Placing ELSE Top.seat)',
+        '(kind = "TriggerOrder" \\/ seat = Top.seat)',
+        "MC-order.cfg",
+        ("ApnapOrder",),
+    ),
+    (
         "loop-done-with-rows-pending",
         "P-TRIG",
         "Control.tla",
@@ -175,8 +207,8 @@ MUTATIONS = (
         "entry-chosen-again",
         "P-REPL",
         "Control.tla",
-        'e \\notin Top.set \\/ Def("loaded-runs-lose-applied-sets")>>',
-        "TRUE>>",
+        '<<"AppliedOnce", e \\notin Top.set>>',
+        '<<"AppliedOnce", TRUE>>',
         "MC.cfg",
         ("ReplOnce",),
     ),
@@ -215,6 +247,24 @@ MUTATIONS = (
         '[] i = 10 -> <<"SeatLive", TRUE>>',
         "MC.cfg",
         ("DeciderLive",),
+    ),
+    (
+        "pass-removes-an-unstaged-seat",
+        "P-LEAVE",
+        "MC.tla",
+        "/\\ InSba => s \\in staged                                    \\* ghost guard",
+        "/\\ TRUE",
+        "MC.cfg",
+        ("LosersGathered",),
+    ),
+    (
+        "last-loser-wins",
+        "P-LEAVE",
+        "MC.tla",
+        "/\\ InSba => staged \\cap Live = {}   \\* ghost guard: they lose together (CR 104.4a)",
+        "/\\ TRUE",
+        "MC.cfg",
+        ("LosersTogether",),
     ),
     (
         "departure-ends-early",
@@ -271,11 +321,11 @@ MUTATIONS = (
         ("Options",),
     ),
     (
-        "choose-frame-anywhere",
+        "handler-runs-under-a-decision",
         "P-WF",
         "Control.tla",
-        'CASE i = 6 -> <<"HostOnTop", Top.k \\in ChooseHosts>>                        \\* P-WF\n    [] i = 7 -> <<"ChooserLive"',
-        'CASE i = 6 -> <<"HostOnTop", TRUE>>                                         \\* P-WF\n    [] i = 7 -> <<"ChooserLive"',
+        '[] i = 2 -> <<"NoDecisionPosed", ~Asked>>                        \\* P-WF\n    [] i = 3 -> <<"NotOver", ~over>>                                 \\* P-WF',
+        '[] i = 2 -> <<"NoDecisionPosed", TRUE>>                          \\* P-WF\n    [] i = 3 -> <<"NotOver", ~over>>                                 \\* P-WF',
         "MC.cfg",
         ("WellFormed",),
     ),
@@ -287,6 +337,15 @@ MUTATIONS = (
         '[] i = 7 -> <<"ObjectLeftStack", TRUE>>',
         "MC.cfg",
         ("WellFormed",),
+    ),
+    (
+        "one-option-pick-refused",
+        "P-OPT",
+        "Control.tla",
+        '[] i = 7 -> <<"Offered", decision.n >= 1>>                                \\* P-OPT\nChoiceMade_Pick(by) ==',
+        '[] i = 7 -> <<"Offered", decision.n >= 2>>                                \\* P-OPT\nChoiceMade_Pick(by) ==',
+        "MC.cfg",
+        ("Answerable",),
     ),
     (
         "priority-frame-never-pops",
@@ -396,6 +455,7 @@ def mutated(text, old, new):
 def plan(args):
     """The runs, in order: (name, kind, cfg file, defect, mutation, expected)."""
     runs = [("base", "check", "MC.cfg", None, None, ())]
+    runs += [("deep", "check", "MC-b3.cfg", None, None, ()), ("order", "check", "MC-order.cfg", None, None, ())]
     if args.wide:
         runs.append(("wide", "check", "MC-wide.cfg", None, None, ()))
     if args.liveness:
@@ -543,6 +603,9 @@ def main(argv=None):
     ap.add_argument("--list", action="store_true", help="print the runs and stop")
     args = ap.parse_args(argv)
     runs = plan(args)
+    if not runs:
+        print("run.py: no run has a name with %s in it" % " or ".join(args.only or ()), file=sys.stderr)
+        return 2
     if args.list:
         for name, kind, cfg, _defect, _mutation, expected in runs:
             print("%-48s %-9s %-12s %s" % (name, kind, cfg, " or ".join(expected) or "no error"))

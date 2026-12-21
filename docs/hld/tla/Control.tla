@@ -64,14 +64,17 @@ Def(d) == d \in Defects
 (* Records.  Every frame has every field, so a guard reads any of them on  *)
 (* any kind: k kind, pc stage, seat (whose frame it is), the Priority      *)
 (* frame's pass counter, live seats, loop-done flag ld and quiet mark q, a *)
-(* small number n and a set.                                               *)
+(* small number n and a set.  A Replace frame's ev is the event its choice *)
+(* is for and its set the entries already applied to that event; the frame *)
+(* under it keeps both (ev, ap) as the Replace frame pops, for the event's *)
+(* next frame (07 "Flow").                                                 *)
 (***************************************************************************)
 FrameKinds == {"Game", "Turn", "Step", "Priority", "Cast", "Activate", "Resolve",
                "Choose", "TriggerOrder", "Sba", "Replace", "Declare"}
 
 Fr(k, pc, seat) ==
   [k |-> k, pc |-> pc, seat |-> seat, passes |-> 0, live |-> {}, ld |-> FALSE,
-   q |-> FALSE, n |-> 0, set |-> {}]
+   q |-> FALSE, n |-> 0, set |-> {}, ev |-> 0, ap |-> {}]
 
 NoFrame    == Fr("None", "", NoSeat)
 NoDecision == [seat |-> NoSeat, ans |-> NoSeat, kind |-> "none", fr |-> 0, n |-> 0]
@@ -166,9 +169,13 @@ Run == Holds(RunG, 5)
 (* Where the rows of a departure's rest may be written: after a concession's
    SeatLeaves, by the step loop while the bit is set, or by the Sba pass
    whose batch made a seat leave (13 "Leave"). *)
+(* A Replace frame on top that has not posed its decision: the batch that
+   pushed it waits on its choice.  When that batch is a departure's rest,
+   the rest goes on once the frame has popped (13 "Split departure"). *)
+ChoiceWaits == Top.k = "Replace" /\ ~(Asked /\ decision.fr = Depth)
 TailCtx ==
   /\ ~over
-  /\ \/ mid.k = "rest"
+  /\ \/ mid.k = "rest" /\ ~ChoiceWaits
      \/ mid.k = "idle" /\ ~Asked /\ tailOwed /\ Top.k # "Replace"
      \/ mid.k = "idle" /\ ~Asked /\ Top.k = "Sba" /\ Top.pc = "act" /\ left # {}
 
@@ -200,7 +207,7 @@ EffectCtx == EffectCore \/ EffectWide
 TypeOK ==
   /\ frames \in Seq([k : FrameKinds, pc : STRING, seat : 0..N, passes : 0..(N + 2),
                      live : SUBSET Seats, ld : BOOLEAN, q : BOOLEAN, n : Nat,
-                     set : SUBSET Nat])
+                     set : SUBSET Nat, ev : Nat, ap : SUBSET Nat])
   /\ Depth >= 1
   /\ decision \in [seat : 0..N, ans : 0..N, kind : STRING, fr : Nat, n : Nat]
   /\ mid \in [k : STRING, seat : 0..N, nx : STRING]
@@ -261,6 +268,7 @@ PoseReady ==
                                  /\ holder \in Live
     [] Top.k = "TriggerOrder" -> ~LeftRows                \* CR 800.4d first
     [] Top.k = "Sba"          -> Top.pc = "choose"
+    [] Top.k = "Replace"      -> Top.pc = "choose"        \* one answer a frame (07)
     [] Top.k = "Cast"         -> Top.pc = "choices" \/ (Top.pc = "propose" /\ CopyFrame)
     [] Top.k = "Activate"     -> Top.pc \in {"propose", "choices", "mana"}
     [] OTHER                  -> TRUE
@@ -292,8 +300,10 @@ G_SetDecision(seat, ans, kind, n, i) ==
                    ans = (IF seat \in Live \/ Def("choice-stays-with-leaver")
                           THEN seat ELSE NextLive(seat))>>
     [] i = 12 -> <<"Options", PoseCount(seat, kind, n)>>                      \* P-OPT
-    [] i = 13 -> <<"LeaversGone",                                             \* P-LEAVE
-                   LeaversGone \/ Def("leaver-keeps-objects")>>
+    [] i = 13 -> <<"LeaversGone",                             \* P-LEAVE; 13: or the rest waits
+                   \/ LeaversGone
+                   \/ tailOwed /\ Top.k = "Replace"
+                   \/ Def("leaver-keeps-objects")>>
 SetDecision(seat, ans, kind, n) ==
   /\ Holds(LAMBDA i : G_SetDecision(seat, ans, kind, n, i), 13)
   /\ decision' = [seat |-> seat, ans |-> ans, kind |-> kind, fr |-> Depth, n |-> n]
@@ -306,102 +316,109 @@ FailedSetDecision(seat, ans, kind, n) ==
 (* ChoiceMade: an answer.  The row is written before the posing frame's    *)
 (* resume, so the answer's rows follow it (mid says which).                *)
 (***************************************************************************)
-AwaitG(kinds, i) ==
+(* `by` is the seat that answers: the decision's answerer and no other (04
+   "Algorithms": a decision names its answerer; 13: the next live seat when
+   the seat asked has left, CR 800.4h). *)
+AwaitG(kinds, by, i) ==
   CASE i = 1 -> <<"DecisionPosed", Asked /\ decision.kind \in kinds>>         \* P-WF
     [] i = 2 -> <<"HandlerDone", mid.k = "idle">>                             \* P-WF
     [] i = 3 -> <<"NotOver", ~over>>                                          \* P-WF
     [] i = 4 -> <<"PosedByTop", decision.fr = Depth>>                         \* P-WF
+    [] i = 5 -> <<"ByAnswerer", by = decision.ans \/ Def("any-seat-answers")>> \* P-LEAVE
 
 (* Keep (CR 103.5).  A mulligan itself is not modelled. *)
-G_ChoiceMade_Keep(i) == AwaitG({"Mulligan"}, i)
-ChoiceMade_Keep ==
-  /\ Holds(G_ChoiceMade_Keep, 4)
+G_ChoiceMade_Keep(by, i) == AwaitG({"Mulligan"}, by, i)
+ChoiceMade_Keep(by) ==
+  /\ Holds(LAMBDA i : G_ChoiceMade_Keep(by, i), 5)
   /\ frames' = WithTop([Top EXCEPT !.set = @ \cup {decision.seat}])
   /\ decision' = NoDecision
   /\ UNCHANGED <<mid, holder, active, stack, pending, held, left, tailOwed, over, mark>>
-FailedChoiceMade_Keep == Failed(G_ChoiceMade_Keep, 4)
+FailedChoiceMade_Keep(by) == Failed(LAMBDA i : G_ChoiceMade_Keep(by, i), 5)
 
 (* Mulligan (CR 103.5): the seat's hand is shuffled back and redrawn; it is
    asked again in a later round. *)
-G_ChoiceMade_Mulligan(i) == AwaitG({"Mulligan"}, i)
-ChoiceMade_Mulligan ==
-  /\ Holds(G_ChoiceMade_Mulligan, 4)
+G_ChoiceMade_Mulligan(by, i) == AwaitG({"Mulligan"}, by, i)
+ChoiceMade_Mulligan(by) ==
+  /\ Holds(LAMBDA i : G_ChoiceMade_Mulligan(by, i), 5)
   /\ decision' = NoDecision
   /\ UNCHANGED <<frames, mid, holder, active, stack, pending, held, left, tailOwed,
                  over, mark>>
-FailedChoiceMade_Mulligan == Failed(G_ChoiceMade_Mulligan, 4)
+FailedChoiceMade_Mulligan(by) == Failed(LAMBDA i : G_ChoiceMade_Mulligan(by, i), 5)
 
 (* Pass (CR 117.3d): the counter and the next seat follow. *)
-G_ChoiceMade_Pass(i) == AwaitG({"Priority"}, i)
-ChoiceMade_Pass ==
-  /\ Holds(G_ChoiceMade_Pass, 4)
+G_ChoiceMade_Pass(by, i) == AwaitG({"Priority"}, by, i)
+ChoiceMade_Pass(by) ==
+  /\ Holds(LAMBDA i : G_ChoiceMade_Pass(by, i), 5)
   /\ mid' = Mid("pass", decision.seat, "")
   /\ decision' = NoDecision
   /\ UNCHANGED <<frames, holder, active, stack, pending, held, left, tailOwed, over, mark>>
-FailedChoiceMade_Pass == Failed(G_ChoiceMade_Pass, 4)
+FailedChoiceMade_Pass(by) == Failed(LAMBDA i : G_ChoiceMade_Pass(by, i), 5)
 
 (* Any other priority action: a cast, an activation, a mana ability or a
    special action (CR 601.2a, 602.2a, 605.3a, 116).  It is offered only
    when the list holds more than pass. *)
 ActClasses == {"cast", "activate", "mana", "special"}
-G_ChoiceMade_Act(class, i) ==
-  IF i <= 4 THEN AwaitG({"Priority"}, i) ELSE
-  CASE i = 5 -> <<"ActionClass", class \in ActClasses>>                       \* P-WF
-    [] i = 6 -> <<"Offered", decision.n >= 2>>                                \* P-OPT
-ChoiceMade_Act(class) ==
-  /\ Holds(LAMBDA i : G_ChoiceMade_Act(class, i), 6)
+G_ChoiceMade_Act(class, by, i) ==
+  IF i <= 5 THEN AwaitG({"Priority"}, by, i) ELSE
+  CASE i = 6 -> <<"ActionClass", class \in ActClasses>>                       \* P-WF
+    [] i = 7 -> <<"Offered", decision.n >= 2>>                                \* P-OPT
+ChoiceMade_Act(class, by) ==
+  /\ Holds(LAMBDA i : G_ChoiceMade_Act(class, by, i), 7)
   /\ mid' = Mid(class, decision.seat, "")
   /\ decision' = NoDecision
   /\ UNCHANGED <<frames, holder, active, stack, pending, held, left, tailOwed, over, mark>>
-FailedChoiceMade_Act(class) == Failed(LAMBDA i : G_ChoiceMade_Act(class, i), 6)
+FailedChoiceMade_Act(class, by) == Failed(LAMBDA i : G_ChoiceMade_Act(class, by, i), 7)
 
 (* Order (CR 603.3b): the seat names which of its rows goes next. *)
-G_ChoiceMade_Order(i) == AwaitG({"TriggerOrder"}, i)
-ChoiceMade_Order ==
-  /\ Holds(G_ChoiceMade_Order, 4)
+G_ChoiceMade_Order(by, i) == AwaitG({"TriggerOrder"}, by, i)
+ChoiceMade_Order(by) ==
+  /\ Holds(LAMBDA i : G_ChoiceMade_Order(by, i), 5)
   /\ mid' = IF Top.k = "TriggerOrder" THEN Mid("order", decision.seat, "") ELSE Idle
   /\ decision' = NoDecision
   /\ UNCHANGED <<frames, holder, active, stack, pending, held, left, tailOwed, over, mark>>
-FailedChoiceMade_Order == Failed(G_ChoiceMade_Order, 4)
+FailedChoiceMade_Order(by) == Failed(LAMBDA i : G_ChoiceMade_Order(by, i), 5)
 
-(* A replacement choice (CR 616.1): entry e applies; an entry the decider
-   has chosen for this event is not chosen again (CR 614.5, 616.1f). *)
-G_ChoiceMade_Entry(e, i) ==
-  IF i <= 4 THEN AwaitG({"Choose"}, i) ELSE
-  CASE i = 5 -> <<"ReplaceChoice", Top.k = "Replace">>                        \* P-REPL
-    [] i = 6 -> <<"AppliedOnce",                                              \* P-REPL
-                  e \notin Top.set \/ Def("loaded-runs-lose-applied-sets")>>
-ChoiceMade_Entry(e) ==
-  /\ Holds(LAMBDA i : G_ChoiceMade_Entry(e, i), 6)
-  /\ frames' = WithTop([Top EXCEPT !.set = @ \cup {e}])
+(* A replacement choice (CR 616.1): entry e applies, and the frame has its
+   one answer (07 "Flow": it pops; the event's next choice is a new frame).
+   An entry already applied to the event is not chosen again (CR 614.5,
+   616.1f).  NoEntry: an optional replacement is declined, nothing applies. *)
+NoEntry == 0
+G_ChoiceMade_Entry(e, by, i) ==
+  IF i <= 5 THEN AwaitG({"Choose"}, by, i) ELSE
+  CASE i = 6 -> <<"ReplaceChoice", Top.k = "Replace">>                        \* P-REPL
+    [] i = 7 -> <<"AppliedOnce", e \notin Top.set>>          \* CR 614.5, 616.1f, P-REPL
+ChoiceMade_Entry(e, by) ==
+  /\ Holds(LAMBDA i : G_ChoiceMade_Entry(e, by, i), 7)
+  /\ frames' = WithTop([Top EXCEPT !.pc = "answered",
+                                    !.set = IF e = NoEntry THEN @ ELSE @ \cup {e}])
   /\ decision' = NoDecision
   /\ UNCHANGED <<mid, holder, active, stack, pending, held, left, tailOwed, over, mark>>
-FailedChoiceMade_Entry(e) == Failed(LAMBDA i : G_ChoiceMade_Entry(e, i), 6)
+FailedChoiceMade_Entry(e, by) == Failed(LAMBDA i : G_ChoiceMade_Entry(e, by, i), 7)
 
 (* A mana ability is activated at a choice or a payment (CR 605.3a): the
    question is posed again once its frame pops. *)
-G_ChoiceMade_Mana(i) ==
-  IF i <= 4 THEN AwaitG({"Choose", "Declare"}, i) ELSE
-  CASE i = 5 -> <<"Offered", decision.n >= 1>>                                \* P-OPT
-ChoiceMade_Mana ==
-  /\ Holds(G_ChoiceMade_Mana, 5)
+G_ChoiceMade_Mana(by, i) ==
+  IF i <= 5 THEN AwaitG({"Choose", "Declare"}, by, i) ELSE
+  CASE i = 6 -> <<"Offered", decision.n >= 1>>                                \* P-OPT
+ChoiceMade_Mana(by) ==
+  /\ Holds(LAMBDA i : G_ChoiceMade_Mana(by, i), 6)
   /\ decision' = NoDecision
   /\ UNCHANGED <<frames, mid, holder, active, stack, pending, held, left, tailOwed,
                  over, mark>>
-FailedChoiceMade_Mana == Failed(G_ChoiceMade_Mana, 5)
+FailedChoiceMade_Mana(by) == Failed(LAMBDA i : G_ChoiceMade_Mana(by, i), 6)
 
 (* Any other choice: a cast's announcement, target or payment, a pick of a
    Choose frame, a state-based choice, a declaration. *)
-G_ChoiceMade_Pick(i) ==
-  IF i <= 4 THEN AwaitG({"Choose", "Declare"}, i) ELSE
-  CASE i = 5 -> <<"NotReplaceChoice", Top.k # "Replace">>                     \* P-REPL
-    [] i = 6 -> <<"Offered", decision.n >= 1>>                                \* P-OPT
-ChoiceMade_Pick ==
-  /\ Holds(G_ChoiceMade_Pick, 6)
+G_ChoiceMade_Pick(by, i) ==
+  IF i <= 5 THEN AwaitG({"Choose", "Declare"}, by, i) ELSE
+  CASE i = 6 -> <<"NotReplaceChoice", Top.k # "Replace">>                     \* P-REPL
+    [] i = 7 -> <<"Offered", decision.n >= 1>>                                \* P-OPT
+ChoiceMade_Pick(by) ==
+  /\ Holds(LAMBDA i : G_ChoiceMade_Pick(by, i), 7)
   /\ decision' = NoDecision
   /\ UNCHANGED <<frames, mid, holder, active, stack, pending, held, left, tailOwed,
                  over, mark>>
-FailedChoiceMade_Pick == Failed(G_ChoiceMade_Pick, 6)
+FailedChoiceMade_Pick(by) == Failed(LAMBDA i : G_ChoiceMade_Pick(by, i), 7)
 
 (***************************************************************************)
 (* Game, Turn and Step frames (CR 103, 500 to 514).                        *)
@@ -641,7 +658,9 @@ FailedFrameSet_Depart(w) == Failed(LAMBDA i : G_FrameSet_Depart(w, i), 8)
 
 (* A pass (CR 117.3d): the counter rises and the loop-done flag clears. *)
 PassWord == [Word(Top) EXCEPT
-               !.passes = @ + (IF Def("pass-skips-seat") THEN 2 ELSE 1), !.ld = FALSE]
+               !.passes = @ + (IF Def("pass-skips-seat") THEN 2
+                               ELSE IF Def("pass-not-counted") THEN 0 ELSE 1),
+               !.ld = FALSE]
 G_FrameSet_Pass(w, i) ==
   CASE i = 1 -> <<"AfterPass", mid.k = "pass">>                               \* P-WF
     [] i = 2 -> <<"Word", w = PassWord>>                             \* CR 117.4, P-PRIO
@@ -866,31 +885,50 @@ FailedFramePop_Sba == Failed(G_FramePop_Sba, 3)
 
 (***************************************************************************)
 (* The Replace frame (CR 616.1; 07): a staged batch waits on the decider's *)
-(* choice among two or more entries.  Its host is the Sba pass or a        *)
-(* resolution here; the batch may be the rest of a departure, which then   *)
-(* stays owed while the frame asks (13 "Split departure").                 *)
+(* choice among two or more entries.  One frame takes one answer and pops; *)
+(* the event's next choice is a new frame that carries the entries already *)
+(* applied (CR 614.5, 616.1f).  The batch may be the rest of a departure,  *)
+(* which then stays owed while the frame asks (13 "Split departure").      *)
 (***************************************************************************)
 (* The hosts the recorded runs add: any frame that proposes an event batch
-   (07 "Hosts"); under a Priority frame only while its loop is open; the Sba
-   pass again for a later batch of the same pass. *)
+   (04 "The frame state machine": pushed above whichever frame needs it);
+   under a Priority frame only while its loop is open; the Sba pass again
+   for a later batch of the same pass. *)
 ReplaceHostWide ==
   \/ Top.k \in {"Step", "Declare", "Cast", "Activate"}
   \/ Top.k = "Sba" /\ Top.pc = "act"
   \/ Top.k = "Priority" /\ ~Top.ld
-G_FramePush_Replace(d, i) ==
-  IF i <= 4 THEN RunG(i) ELSE
-  CASE i = 5 -> <<"HostProposes",                                             \* P-WF
+(* A concession's rest proposes a batch that needs a choice: the frame is
+   pushed inside the departure, the pending decision is then withdrawn, and
+   the rest goes on after the answer (13 "Split departure"; #374, #682). *)
+RestProposes == mid.k = "rest" /\ tailOwed /\ ~ChoiceWaits
+(* ev names the event, ap the entries already applied to it.  The frame of
+   an event that had a frame over this host carries what that frame left
+   (CR 614.5, 616.1f); which entries a new event inherits is the cards'. *)
+Carried == IF Def("loaded-runs-lose-applied-sets") THEN {} ELSE Top.ap
+G_FramePush_Replace(d, ev, ap, i) ==
+  CASE i = 1 -> <<"HandlerDone", mid.k = "idle" \/ RestProposes>>             \* P-WF
+    [] i = 2 -> <<"NoDecisionPosed", ~Asked \/ RestProposes>>                 \* P-WF
+    [] i = 3 -> RunG(3)
+    [] i = 4 -> RunG(4)
+    [] i = 5 -> <<"HostProposes",                                             \* P-WF
                   \/ Top.k = "Resolve"
                   \/ Top.k = "Sba" /\ Top.pc = "choose" /\ ~tailOwed
-                  \/ ReplaceHostWide>>
+                  \/ ReplaceHostWide
+                  \/ TailCtx>>
     [] i = 6 -> <<"DeciderSeat", d \in Seats>>                       \* CR 616.1, P-REPL
-FramePush_Replace(d) ==
-  /\ Holds(LAMBDA i : G_FramePush_Replace(d, i), 6)
+    [] i = 7 -> <<"AppliedCarried",                           \* CR 614.5, 616.1f, P-REPL
+                  ev >= 1 /\ (ev = Top.ev => ap = Carried)>>
+FramePush_Replace(d, ev, ap) ==
+  /\ Holds(LAMBDA i : G_FramePush_Replace(d, ev, ap, i), 7)
   /\ frames' = Append(IF Top.k = "Sba" THEN WithTop([Top EXCEPT !.pc = "act"]) ELSE frames,
-                      Fr("Replace", "choose", d))
-  /\ UNCHANGED <<decision, mid, holder, active, stack, pending, held, left, tailOwed,
+                      [Fr("Replace", "choose", d) EXCEPT !.ev = ev, !.set = ap])
+  \* a concession with no decision left to withdraw ends here: its rest waits
+  /\ mid' = IF mid.k = "rest" /\ ~Asked THEN Idle ELSE mid
+  /\ UNCHANGED <<decision, holder, active, stack, pending, held, left, tailOwed,
                  over, mark>>
-FailedFramePush_Replace(d) == Failed(LAMBDA i : G_FramePush_Replace(d, i), 6)
+FailedFramePush_Replace(d, ev, ap) ==
+  Failed(LAMBDA i : G_FramePush_Replace(d, ev, ap, i), 7)
 
 (* A Choose or Replace frame turns to the next seat that chooses (each
    player in APNAP order, CR 101.4; the next decider of a batch's
@@ -911,7 +949,7 @@ G_FramePop_Replace(i) ==
   CASE i = 6 -> <<"ReplaceOnTop", Top.k = "Replace">>                         \* P-WF
 FramePop_Replace ==
   /\ Holds(G_FramePop_Replace, 6)
-  /\ frames' = Popped
+  /\ frames' = [Popped EXCEPT ![Depth - 1].ev = Top.ev, ![Depth - 1].ap = Top.set]
   /\ UNCHANGED <<decision, mid, holder, active, stack, pending, held, left, tailOwed,
                  over, mark>>
 FailedFramePop_Replace == Failed(G_FramePop_Replace, 6)
@@ -1360,7 +1398,8 @@ G_Concede(s, i) ==
     [] i = 2 -> <<"NotOver", ~over>>                                          \* P-LEAVE
     [] i = 3 -> <<"SeatLive", s \in Live>>                                    \* P-LEAVE
     [] i = 4 -> <<"NoBystanderMark",                                 \* CR 734.1, P-LEAVE
-                  ~mark.open \/ mark.seat = s \/ decision.seat = s>>
+                  \/ ~mark.open \/ mark.seat = s \/ decision.seat = s
+                  \/ Def("concession-undoes-another-seats-action")>>
 Concede(s) ==
   /\ Holds(LAMBDA i : G_Concede(s, i), 4)
   /\ mid' = Mid("concede", s, "")
@@ -1370,8 +1409,9 @@ FailedConcede(s) == Failed(LAMBDA i : G_Concede(s, i), 4)
 
 (* SeatLeaves(s, cause).  A seat leaves once: a row for a seat that has left
    is refused (#424). *)
+Conceder == IF Def("concession-next-seat-leaves") THEN NextLive(mid.seat) ELSE mid.seat
 LeavesBy(s, cause) ==
-  \/ mid.k = "concede" /\ s = mid.seat /\ cause = "concede" /\ ~mark.open
+  \/ mid.k = "concede" /\ s = Conceder /\ cause = "concede" /\ ~mark.open
   \/ mid.k = "idle" /\ ~Asked /\ Top.k = "Sba" /\ cause = "lose"  \* CR 704.5a to 704.5c
   \/ Run /\ Top.k = "Resolve" /\ cause = "lose" /\ ~mark.open      \* CR 104.3, an effect
 G_SeatLeaves(s, cause, i) ==
@@ -1469,17 +1509,22 @@ FailedGameOver_Effect(w) == Failed(LAMBDA i : G_GameOver_Effect(w, i), 7)
 
 (* After a departure the pending decision is withdrawn, whoever answers it
    (ChoiceMade with the withdrawn code): its frame runs again and reads who
-   is left.  A Replace frame keeps its applied entries (13 "Leave"). *)
+   is left.  The event of a Replace frame keeps its applied entries (13
+   "Leave"). *)
 G_ChoiceMade_Withdrawn(i) ==
   CASE i = 1 -> <<"AfterDeparture", mid.k = "rest">>                          \* P-LEAVE
     [] i = 2 -> <<"DecisionPosed", Asked>>                                    \* P-WF
-    [] i = 3 -> <<"NoTailOwed", ~tailOwed>>                                   \* P-LEAVE
+    [] i = 3 -> <<"NoTailOwed", ~tailOwed \/ ChoiceWaits>>     \* 13: or the rest waits, P-LEAVE
     [] i = 4 -> <<"GameDecided", over \/ TwoLive>>                            \* P-LEAVE
+(* A Replace frame whose decision is withdrawn does not ask again: it pops
+   and the event's frame is pushed anew (07 "Flow"). *)
 ChoiceMade_Withdrawn ==
   /\ Holds(G_ChoiceMade_Withdrawn, 4)
   /\ decision' = NoDecision
   /\ mid' = Idle
-  /\ UNCHANGED <<frames, holder, active, stack, pending, held, left, tailOwed, over,
+  /\ frames' = IF decision.fr \in 1..Depth /\ frames[decision.fr].k = "Replace"
+               THEN [frames EXCEPT ![decision.fr].pc = "withdrawn"] ELSE frames
+  /\ UNCHANGED <<holder, active, stack, pending, held, left, tailOwed, over,
                  mark>>
 FailedChoiceMade_Withdrawn == Failed(G_ChoiceMade_Withdrawn, 4)
 
