@@ -44,6 +44,9 @@ fn pool_counts_spend_as_by_kind() {
     assert_eq!((colour, kind), (COLOUR, TYPE), "the pinned release's spend_as readings moved");
 }
 
-/// `spend_as` nodes of each kind in the pinned release's faces.
-const COLOUR: usize = 48;
-const TYPE: usize = 43;
+/// `spend_as` nodes of each kind in the pinned release's faces. The 12-19
+/// snapshot rewords both faces of one card outside the pool
+/// (`651a726b-2a2b-4a4e-bf80-72b3c6264687`) from any colour to any type, and
+/// g0.25.0 reads them so: two nodes moved from `AnyColor` to `AnyType`.
+const COLOUR: usize = 46;
+const TYPE: usize = 45;
