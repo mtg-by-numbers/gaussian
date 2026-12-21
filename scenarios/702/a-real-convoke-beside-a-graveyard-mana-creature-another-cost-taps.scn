@@ -21,17 +21,17 @@ format duel
 tag cast keyword convoke mana graveyard tap oracle
 def "Grey Flat" oracle 05d24b0c-904a-46b6-b42a-96a4d91a0dd4
 def "Ash Digger" oracle f35aa497-bd0f-4642-8713-820b9f014da5
-def "Stand-in Relic" oracle 61822bbe-0407-4425-b8d7-0263a8c521ec
+def "Stand-in Idol" oracle 61822bbe-0407-4425-b8d7-0263a8c521ec
 def "Stand-in Cleric" oracle 71a7f695-06b9-461d-9646-ffb975b375fc
-def "Stand-in Colossus" oracle 6970f285-dc2b-437b-b099-ca1d3ef106ab
+def "Stand-in Giant" oracle 6970f285-dc2b-437b-b099-ca1d3ef106ab
 def "Stand-in Spirit" oracle 886382dc-5284-4b84-ad8c-8d8463d42fa0
 
 [setup]
 card p1 graveyard "Grey Flat" as @flat
 card p1 battlefield "Ash Digger" as @digger
-card p1 battlefield "Stand-in Relic" as @relic
+card p1 battlefield "Stand-in Idol" as @idol
 card p1 battlefield "Stand-in Cleric" as @cleric
-card p1 hand "Stand-in Colossus" as @colossus
+card p1 hand "Stand-in Giant" as @giant
 card p1 hand "Stand-in Spirit" as @spirit
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
@@ -39,5 +39,5 @@ turn p1 main1
 priority p1
 
 [expect]
-castable @colossus
+castable @giant
 not-castable @spirit

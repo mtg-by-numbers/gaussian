@@ -17,22 +17,22 @@ format duel
 tag cast keyword convoke mana tap oracle
 def "Stand-in Ranger" oracle 667c5676-7a18-4fa9-b965-b26797538e23
 def "Stand-in Elf" oracle 68954295-54e3-4303-a6bc-fc4547a4e3a3
-def "Stand-in Gas" oracle 08ae9f91-48c8-4721-a82d-063defc1b727
-def "Stand-in Shrivel" oracle 1be478ee-87f3-4265-94d7-08521703c888
-def "Stand-in Boost" oracle d7fa5c42-7cd5-42e7-a42e-724c1a3df96a
+def "Stand-in Haze" oracle 08ae9f91-48c8-4721-a82d-063defc1b727
+def "Stand-in Wither" oracle 1be478ee-87f3-4265-94d7-08521703c888
+def "Stand-in Lift" oracle d7fa5c42-7cd5-42e7-a42e-724c1a3df96a
 
 [setup]
 card p1 battlefield "Stand-in Ranger" as @ranger
 card p1 battlefield "Stand-in Elf" as @elf
-card p1 hand "Stand-in Gas" as @gas
-card p1 hand "Stand-in Shrivel" as @shrivel
-card p1 hand "Stand-in Boost" as @boost
+card p1 hand "Stand-in Haze" as @haze
+card p1 hand "Stand-in Wither" as @wither
+card p1 hand "Stand-in Lift" as @lift
 card p1 library "Filler Card" x 5
 card p2 library "Filler Card" x 5
 turn p1 main1
 priority p1
 
 [expect]
-castable @gas
-not-castable @shrivel
-not-castable @boost
+castable @haze
+not-castable @wither
+not-castable @lift
