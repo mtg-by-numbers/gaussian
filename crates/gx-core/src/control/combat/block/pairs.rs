@@ -14,7 +14,7 @@ use super::super::checks::{self, Active};
 use super::super::solver::BlockProblem;
 use super::super::{SlotSet, Unit, kw, ty};
 use super::evasion_points::{
-    everything_point, fear_artifact_point, fear_point, flier_point, horse_point,
+    everything_point, fear_artifact_point, fear_point, flier_point, flies, horse_point,
     intimidate_colour_point, intimidate_fear_point, reach_point, shadow_point, sides,
 };
 use super::landwalk;
@@ -506,9 +506,8 @@ pub fn evasion_allows(a: &Unit, b: &Unit) -> bool {
     const BLACK: u8 = 1 << 2;
     // 702.9b flying, 702.17b reach; 702.31b horsemanship.
     let (fa, fb) = sides(gx_state::mutant::on("flying-read-on-the-blocker"), a, b);
-    let flying =
-        (!fa.any(kw::FLYING) || fb.any(kw::FLYING) || (fb.any(kw::REACH) && !reach_point()))
-            && !(fb.any(kw::FLYING) && !fa.any(kw::FLYING) && flier_point());
+    let flying = (!flies(fa) || flies(fb) || (fb.any(kw::REACH) && !reach_point()))
+        && !(flies(fb) && !flies(fa) && flier_point());
     let (ha, hb) = sides(
         gx_state::mutant::on("horsemanship-read-on-the-blocker"),
         a,
