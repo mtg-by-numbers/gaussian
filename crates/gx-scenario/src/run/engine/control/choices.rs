@@ -233,6 +233,7 @@ impl<G: Layout> Game<G> {
     /// Tracks the library decisions of a scry or a surveil (CR 701.22a), so
     /// the answers of its ordering loop count from the top.
     pub(in crate::run::engine) fn note_library_pick(&mut self, dec: &ctl::Decision) {
+        self.note_forced(dec); // `gx-ledger --forced-picks` (`pending::forced`)
         if dec.kind == ctl::DecisionKind::Choose && dec.topic != ctl::Topic::Library {
             self.log.scry_offered = None;
         } else if dec.kind == ctl::DecisionKind::Choose {

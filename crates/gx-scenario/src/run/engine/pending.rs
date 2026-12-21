@@ -7,6 +7,7 @@ use super::{CoreEngine, Either, Game, Layout};
 use crate::run::Refusal;
 use gx_core::control::{self as ctl, FrameKind};
 use gx_core::legal::class;
+pub mod forced;
 
 /// The shape of a pending `Choose` decision as the adapter sees it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
