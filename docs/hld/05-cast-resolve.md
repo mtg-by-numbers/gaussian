@@ -784,7 +784,8 @@ again with the card put there under an undo mark, `Listing::hold`, CR 601.2a,
 602.5b, #6479; when the cast potential of a priority decision read one, the
 decision is listed again with each hand card tested the same way,
 `hold::relist_moved`, after one test of `Env::cond_read` per decision, #6492; only when the move can change what the
-walk read: a count of a hand or of exile or a counted mana amount or branch, `Met::always`; on a board that reads a hand
+walk read: a count of a hand or of exile, a counted mana amount or branch (each also sets `Env::cond_read`) or the empty
+stack a sorcery-speed mana ability needs, `Met::always`; on a board that reads a hand
 or the stack, any characteristic but a counted power, or a power that a condition or an unnoted read takes,
 `Met::fields` and `Met::reads_unnoted` against `chars::hand_stack_writes`; or a card a cost leg looked at, #6575), or a fixed `leg::LIFE` payment within
 the seat's life (`potential.rs`, `free`), or a mana-cost conversion (`mana::coupled`).

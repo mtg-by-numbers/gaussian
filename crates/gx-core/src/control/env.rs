@@ -65,7 +65,8 @@ pub struct Env<'a, C> {
     /// A walk read something the move of a card being cast changes whatever the
     /// board reads: a condition's count of a hand or of exile (the zones a cast
     /// card leaves, `activate::costs::requires`), a graveyard total, or a mana
-    /// amount or branch counted from the game (`activate::potential::branch`).
+    /// amount or branch counted from the game (`activate::potential::branch`),
+    /// or the empty stack a sorcery-speed ability needs (`activate::targets`).
     /// Scratch, sticky like [`cond_read`](Self::cond_read): a walk that fills a
     /// listing's potential takes it, notes its own as `Met::always` and restores
     /// it, so a hand cast is walked again with its card on the stack whenever a

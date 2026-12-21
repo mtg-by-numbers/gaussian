@@ -43,6 +43,12 @@ group! {
     /// not tested with its card on the stack, and is listed (wrong, CR 601.2a,
     /// 601.2g, 716.3d).
     ExileCountUnnoted,
+    /// The listing takes the timing test of a mana ability activated only as
+    /// a sorcery to read nothing the move of a card being cast changes, so a
+    /// hand cast whose payment needs that ability while the stack is empty is
+    /// not tested with its card on the stack, and is listed (wrong, CR 601.2a,
+    /// 601.2g, 602.5d).
+    SorceryTimingUnnoted,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -59,6 +65,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ManaBranchUnnoted, "mana-branch-unnoted"),
     (M::ManaCountUnnoted, "mana-count-unnoted"),
     (M::ExileCountUnnoted, "exile-count-unnoted"),
+    (M::SorceryTimingUnnoted, "sorcery-timing-unnoted"),
 ];
 
 pub const ALL: &[(M, &[&str])] = &[];
@@ -79,6 +86,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
             "a-real-hand-cast-is-listed-for-a-mana-branch-with-the-card-on-the-stack",
             "a-real-hand-cast-is-listed-for-a-counted-mana-amount-with-the-card-on-the-stack",
             "a-cast-from-an-adventure-is-listed-for-the-mana-it-has-with-the-card-on-the-stack",
+            "a-hand-cast-is-listed-for-a-sorcery-speed-mana-ability-with-the-card-on-the-stack",
         ],
     ),
     (
@@ -100,6 +108,11 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
         M::ExileCountUnnoted,
         &["601.2g"],
         &["a-cast-from-an-adventure-is-listed-for-the-mana-it-has-with-the-card-on-the-stack"],
+    ),
+    (
+        M::SorceryTimingUnnoted,
+        &["601.2g"],
+        &["a-hand-cast-is-listed-for-a-sorcery-speed-mana-ability-with-the-card-on-the-stack"],
     ),
 ];
 
@@ -128,5 +141,9 @@ pub const HOMES: &[(M, &str)] = &[
     (
         M::ExileCountUnnoted,
         "gx-core::control::activate::costs::requires",
+    ),
+    (
+        M::SorceryTimingUnnoted,
+        "gx-core::control::activate::targets",
     ),
 ];

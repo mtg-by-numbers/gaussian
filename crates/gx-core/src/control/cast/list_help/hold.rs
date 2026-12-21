@@ -32,8 +32,9 @@
 //! one bool test per priority decision.
 //!
 //! The move changes the walk only through what the walk reads (#6575): a count
-//! of the hand or of exile, a graveyard total, or a mana amount or branch
-//! counted from the game ([`Met::always`]); on a board that reads a hand or the stack
+//! of the hand or of exile, a graveyard total, a mana amount or branch
+//! counted from the game, or the empty stack a sorcery-speed mana ability
+//! needs ([`Met::always`]); on a board that reads a hand or the stack
 //! (`on_stack::board_reads`, the header bit the target test reads), the
 //! characteristics a part reading them writes; or the card itself, taken by a
 //! cost leg ([`Met::took_slot`]). When the board's only such part is a counted
@@ -162,7 +163,7 @@ fn hand_differs<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
 /// Whether the move of a card from a hand to the stack may change what the
 /// walk `met` read (CR 601.2a, 602.5b): something the move changes whatever
 /// the board reads ([`Met::always`]: a count of a hand or of exile, a graveyard
-/// total, a counted mana amount or branch), or, on a board that reads a hand or
+/// total, a counted mana amount or branch, a sorcery-speed timing), or, on a board that reads a hand or
 /// the stack, a characteristic a part reading them writes
 /// (`gx_view::chars::hand_stack_writes`). Only a counted power or toughness is
 /// told apart: the walk reads the sources' types, abilities and controller

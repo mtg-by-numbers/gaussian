@@ -64,8 +64,8 @@ pub(crate) struct Met {
     pub(crate) cond: bool,
     /// Whether the walk read something the move of a card being cast changes
     /// whatever the board reads (`Env::cond_always`: a count of a hand or of
-    /// exile, a graveyard total, a counted mana amount or branch). True unless
-    /// known.
+    /// exile, a graveyard total, a counted mana amount or branch, the empty
+    /// stack a sorcery-speed ability needs). True unless known.
     pub(crate) always: bool,
     /// The characteristics those conditions and the cost legs' ready tests read
     /// (`Env::cond_fields`). All unless known.
