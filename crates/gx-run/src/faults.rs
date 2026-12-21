@@ -9,15 +9,81 @@
 //! `Exec` error is a fault too, with its seed; today the harness counts it as
 //! a stall. Any other stall (a `Halt`, another refusal) is told apart and
 //! printed with its seed, decision and reason, and counted.
+//!
+//! With `GX_TRACE_DIR` set the game runs under the `Full` journal and its event
+//! trace goes to `<dir>/<decks>/s<seed>-<policy>[-c<N>].ndjson` (`trace`, over
+//! `gx_log::trace`); unset, it runs as before. [`Opts::concede`] has a seat
+//! concede between two answers (CR 104.3a), as a session lets it: about one
+//! decision in that many.
 
 use std::fmt::Write as _;
 
 use gx_core::control::Decision;
 use gx_core::legal::operand::{self, Action};
 use gx_policy::Policies;
+use std::path::Path;
 
 use crate::pair::arm;
-use crate::pair::game::{Live, Tables};
+use crate::pair::game::{LEFT, Live, Source, Tables};
+
+mod trace;
+use trace::Logged;
+pub use trace::Tap;
+
+/// How [`play_with`] plays: who sits, and whether seats concede.
+#[derive(Clone, Copy, Debug)]
+pub struct Opts<'a> {
+    /// The policy at every seat (`random`, `hbot`, ...).
+    pub policy: &'a str,
+    /// A seat concedes before about one decision in this many; 0: never.
+    pub concede: u64,
+    /// Where the game's trace goes, whatever the environment says.
+    pub trace: Option<&'a Path>,
+}
+
+impl Default for Opts<'_> {
+    fn default() -> Self {
+        Opts {
+            policy: "random",
+            concede: 0,
+            trace: None,
+        }
+    }
+}
+
+/// A SplitMix64 step: the concession draw, apart from every policy's draw.
+const fn mix(x: u64) -> u64 {
+    let x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    let x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+/// The seat that concedes before this decision, if the draw says one does: a
+/// seat still in the game, drawn from the game seed, the table's deck names and
+/// the decision number (so two tables do not concede at the same decisions).
+fn conceder(live: &Live, t: &Tables, concede: u64) -> Option<u8> {
+    if concede == 0 {
+        return None;
+    }
+    let table = match &t.source {
+        Source::Fixed => live.seed,
+        Source::Lists(stems) => stems
+            .iter()
+            .flat_map(|s| s.bytes())
+            .fold(live.seed, |h, b| mix(h ^ u64::from(b))),
+    };
+    let draw = mix(table ^ live.decisions.wrapping_mul(0x2545_F491_4F6C_DD1D));
+    if !draw.is_multiple_of(concede) {
+        return None;
+    }
+    let left = live.g.header.seat_fields[LEFT];
+    let live_seats: Vec<u8> = (0..live.seats as u8)
+        .filter(|s| left & (1 << s) == 0)
+        .collect();
+    let pick = (draw / concede) as usize % live_seats.len().max(1);
+    live_seats.get(pick).copied()
+}
 
 /// What went wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,15 +195,27 @@ pub fn play(
     cap: u64,
     tamper: &dyn Fn(&Decision, &mut Vec<u32>),
 ) -> Result<Run, String> {
+    play_with(t, seed, cap, tamper, &Opts::default())
+}
+
+/// [`play`] with the seats' policy and the concessions `o` names.
+pub fn play_with(
+    t: &Tables,
+    seed: u64,
+    cap: u64,
+    tamper: &dyn Fn(&Decision, &mut Vec<u32>),
+    o: &Opts<'_>,
+) -> Result<Run, String> {
     let mut arms = arm::table(
         &Policies::builtin(),
-        "random",
-        "random",
+        o.policy,
+        o.policy,
         0,
         &t.book,
         &t.facts,
     )?;
-    let mut live = Live::begin(t, seed)?;
+    let mut log = Logged::open(t, seed, cap, o);
+    let mut live = log.begin(t, seed)?;
     for (s, a) in arms.iter_mut().enumerate() {
         a.reset(live.seed, s as u8);
     }
@@ -146,45 +224,82 @@ pub fn play(
         fault: None,
         stalled: None,
     };
-    while live.decisions < cap {
+    let end = loop {
+        if live.decisions >= cap {
+            break "cap";
+        }
+        let goes_on = match conceder(&live, t, o.concede) {
+            Some(seat) => log.concede(&mut live, t, seat),
+            None => Ok(true),
+        };
+        if let Some(end) = run.stopped(seed, &live, goes_on, String::new()) {
+            break end;
+        }
         let mut codes = live.codes(t);
         tamper(&live.dec, &mut codes);
-        let fault = |kind, live: &Live, detail: String, answered: String| Fault {
+        if codes.is_empty() {
+            run.fault = Some(Fault::at(Kind::Empty, seed, &live, String::new()));
+            break "empty-list";
+        }
+        let seat = usize::from(live.dec.answerer);
+        let i = live.ask(t, live.seed, &mut *arms[seat], &codes);
+        let code = codes.get(usize::from(i)).copied();
+        let answered = code.map_or(String::new(), |c| describe(&live, c));
+        let r = log.apply(&mut live, t, i, code.unwrap_or(0));
+        if let Some(end) = run.stopped(seed, &live, r, answered) {
+            break end;
+        }
+    };
+    log.end(end);
+    run.decisions = live.decisions;
+    Ok(run)
+}
+
+impl Fault {
+    /// A fault of game number `seed` at the decision `live` poses.
+    fn at(kind: Kind, seed: u64, live: &Live, answered: String) -> Fault {
+        Fault {
             kind,
             seed,
             decision: live.decisions,
             at: live.dec,
-            detail,
+            detail: String::new(),
             answered,
-        };
-        if codes.is_empty() {
-            run.fault = Some(fault(Kind::Empty, &live, String::new(), String::new()));
-            break;
         }
-        let seat = usize::from(live.dec.answerer);
-        let i = live.ask(t, live.seed, &mut *arms[seat], &codes);
-        let answered = codes
-            .get(usize::from(i))
-            .map_or(String::new(), |&c| describe(&live, c));
-        match live.apply(t, i) {
-            Ok(true) => {}
-            Ok(false) => break,
+    }
+}
+
+impl Run {
+    /// Reads an engine call's result: `None` while the game goes on, else why it stopped,
+    /// with the fault or stall kept.
+    fn stopped(
+        &mut self,
+        seed: u64,
+        live: &Live,
+        r: Result<bool, String>,
+        answered: String,
+    ) -> Option<&'static str> {
+        match r {
+            Ok(true) => None,
+            Ok(false) => Some("over"),
             Err(e) if e.contains("Exec(") => {
-                run.fault = Some(fault(Kind::Exec, &live, e, answered));
-                break;
+                let detail = e;
+                self.fault = Some(Fault {
+                    detail,
+                    ..Fault::at(Kind::Exec, seed, live, answered)
+                });
+                Some("exec-error")
             }
             Err(e) => {
-                run.stalled = Some(Stall {
+                self.stalled = Some(Stall {
                     seed,
                     decision: live.decisions,
                     reason: e,
                 });
-                break;
+                Some("stall")
             }
         }
     }
-    run.decisions = live.decisions;
-    Ok(run)
 }
 
 /// The report of a seed range: every fault line, then the counts.

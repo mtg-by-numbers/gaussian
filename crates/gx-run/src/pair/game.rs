@@ -37,6 +37,8 @@ use crate::pair::tally::{self, End};
 use crate::pair::train::{Asked, Trainer};
 use crate::pair::{cost, live as lv};
 
+mod logged;
+
 /// The store the four-seat layout is built for.
 pub type St = n4::Store;
 /// Its `derived` buffer.
@@ -406,14 +408,14 @@ pub(super) fn refused(r: &link::Refused) -> String {
 }
 
 /// Starts `seed`'s game over `t`'s decks shifted by `deck_shift` (seat `i`
-/// gets deck `(i + n - shift) % n`) and steps it to its first decision.
-fn start(
+/// gets deck `(i + n - shift) % n`) and steps it to its first decision,
+/// under journal mode `J` with event log `log`.
+fn start<J: Journal, L: FullLog>(
     t: &Tables,
     deck_shift: usize,
-    g: &mut St,
-    d: &mut Dv,
-    x: &mut Scratch,
+    (g, d, x): (&mut St, &mut Dv, &mut Scratch),
     program: &dyn gx_view::ce::part::Program,
+    log: &mut L,
 ) -> Result<Decision, String> {
     let n = t.seats;
     let shift = deck_shift % n;
@@ -427,8 +429,7 @@ fn start(
     let opts = Options { autopay: true };
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, program, &mut *x);
-    let mut log = ();
-    let mut cx = Ctx::<NoJournal, (), St, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+    let mut cx = Ctx::<J, L, St, StoreRng>::new(&mut *g, &mut *d, &mut *log, &mut env);
     if t.format == FormatId::Commander {
         let cmds: [&[u16]; N] =
             core::array::from_fn(|i| core::slice::from_ref(&t.commanders[at(i)]));
@@ -439,7 +440,7 @@ fn start(
     .map_err(|e| format!("start refused: {e:?}"))?;
     let mut src = StoreRng;
     let mut env = Env::new(&mut src, program, &mut *x);
-    match step::<NoJournal, (), St, StoreRng>(&mut *g, &mut *d, &mut (), &mut env) {
+    match step::<J, L, St, StoreRng>(&mut *g, &mut *d, log, &mut env) {
         Ok(Outcome::Decision(dec)) => Ok(dec),
         Ok(other) => Err(format!("no first decision: {other:?}")),
         Err(e) => Err(format!("first step refused: {e:?}")),
@@ -487,22 +488,7 @@ impl Live {
     /// Game number `game` over `t`'s decks rotated by `deck_shift` (deck `d`
     /// sits at seat `(d + deck_shift) % N`), stepped to its first decision.
     pub fn begin_rotated(t: &Tables, game: u64, deck_shift: usize) -> Result<Live, String> {
-        let seed = seed_of(game);
-        let (mut g, mut d, mut x) = share::take_live_bufs();
-        g.set_rng(&Xoshiro256::from_seed(seed));
-        let dec = start(t, deck_shift, &mut g, &mut d, &mut x, &t.book)?;
-        Ok(Live {
-            g,
-            d,
-            x,
-            dec,
-            ordinal: [0; N],
-            left_at: [None; N],
-            decisions: 0,
-            over: false,
-            seats: t.seats,
-            seed,
-        })
+        Self::begin_with::<NoJournal, ()>(t, game, deck_shift, &mut ())
     }
 
     /// A copy of the game at this decision, with a fresh `Scratch` (the legal

@@ -33,5 +33,6 @@ Where each directory of the repository lives, what calls it and whether it is st
 | `tools/site` | Builds the docs site from `docs/` | `tools/site/build.py` | live | area/docs |
 | `tools/spike` | Doc checks (CR id homes, pins, sizes, prose, repo map) | `tools/spike/check.py` | live | area/docs |
 | `tools/static` | The gate's static and lint steps, the ratchet, the report job's script and their baselines | `tools/static/check.sh` | live | area/pipeline |
+| `tools/tla` | Readers over the event traces a test harness writes when `GX_TRACE_DIR` is set (`gx_log::trace`): `rows.py` rebuilds the frame stack from the rows, names what each control row holds and checks it against the store's stack at every decision; `census.py` counts frame pushes, decisions, rollbacks and seat departures through it (issue #6650); reads files only, run by hand, no gate step | `tools/tla/rows.py` | live | area/rules |
 | `tools/web` | Builds and tests the reference browser client at its pin with the overlay | `tools/web/client.sh` | live | area/pipeline |
 | `tools/xengine` | Cross-engine comparison of 2026-12-01 (runbook, per-engine drivers); only `parity/` is tested by the gate (the rest is experiment #2689) | `tools/xengine/README.md` | history | area/oracle |
