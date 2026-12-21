@@ -22,6 +22,11 @@ group! {
     /// after the last one run, so a row that took the place just freed is
     /// missed (CR 605.4a).
     ManaSacrificeScanFromLast,
+    /// A permanent sacrificed while a mana ability is paid or resolves dies
+    /// unheard: no dies or leaves ability triggers on it, only a "sacrifice"
+    /// one (CR 605.3b, 700.4, 603.6c). No ledger row: only the `mana-sac`
+    /// template's cases kill it (`template::SPECS`).
+    ManaSacrificeDeathUnheard,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -30,6 +35,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::ManaSacrificeAtOnceAlways, "sacrifice-mana-at-once-always"),
     (M::ManaSacrificeCountedNotMade, "sacrifice-mana-counted-not-made"),
     (M::ManaSacrificeScanFromLast, "sacrifice-mana-scan-from-last"),
+    (M::ManaSacrificeDeathUnheard, "mana-sacrifice-death-unheard"),
 ];
 
 /// No engine point is rule-wide: each is claim-scoped to its scenarios.
@@ -66,4 +72,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ManaSacrificeAtOnceAlways, "gx-core::trigger::observe"),
     (M::ManaSacrificeCountedNotMade, "gx-core::trigger::observe"),
     (M::ManaSacrificeScanFromLast, "gx-core::control::activate::mana_trigger"),
+    (M::ManaSacrificeDeathUnheard, "gx-core::trigger::observe"),
 ];

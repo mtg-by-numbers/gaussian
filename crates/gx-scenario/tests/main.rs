@@ -99,6 +99,7 @@ files! {
     template_draw_sac = "template_draw_sac.rs",
     template_gaps = "template_gaps.rs",
     template_life_zone = "template_life_zone.rs",
+    template_mana_sac = "template_mana_sac.rs",
     template_own_kills = "template_own_kills.rs",
     template_token_sac = "template_token_sac.rs",
     template_token_zone = "template_token_zone.rs",

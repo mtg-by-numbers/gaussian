@@ -135,7 +135,7 @@ pub fn made(body: Option<&Value>) -> Option<(i64, Face)> {
 
 /// An activated ability whose costs are mana and maybe a tap, with no target, condition or
 /// activator rule, that makes the tokens.
-fn activated(v: &Value) -> Option<(Vec<Sym>, i64, Face)> {
+fn activated(v: &Value, made: Made) -> Option<(Vec<Sym>, i64, Face)> {
     let free = |k: &str| at(v, &["limits", k]).is_some_and(Value::is_null);
     (plain_ann(v) && free("condition") && free("activators")).then_some(())?;
     let mut mana = Vec::new();
@@ -150,7 +150,7 @@ fn activated(v: &Value) -> Option<(Vec<Sym>, i64, Face)> {
 
 /// What ability `a` of face `f` makes, when it makes the tokens: a spell's ability (`spell`), an
 /// activation, or a trigger on the card's own entering or a creature's own death.
-fn acting(f: &Face, a: &Ab, spell: bool) -> Option<(Kind, Vec<Sym>, i64, Face)> {
+fn acting(f: &Face, a: &Ab, spell: bool, made: Made) -> Option<(Kind, Vec<Sym>, i64, Face)> {
     let v = &a.value;
     let shape = (a.kind == "Triggered" && v.get("intervening_if").is_some_and(Value::is_null))
         .then(|| token_zone::event(v.get("event")?))
@@ -158,7 +158,7 @@ fn acting(f: &Face, a: &Ab, spell: bool) -> Option<(Kind, Vec<Sym>, i64, Face)> 
     let kind = match (a.kind.as_str(), shape) {
         ("Spell", _) if spell => Kind::Spell,
         ("Activated", _) if !spell => {
-            let (mana, n, t) = activated(v)?;
+            let (mana, n, t) = activated(v, made)?;
             return Some((Kind::Activated, mana, n, t));
         }
         ("Triggered", Some(Shape::Enters)) if !spell => Kind::Enters,
@@ -180,13 +180,21 @@ fn idle(a: &Ab) -> bool {
 /// tokens, or a permanent (no planeswalker) whose one acting ability does, everything else
 /// [`idle`] (and no other activated ability beside an activated maker).
 pub fn maker(f: &Face) -> Option<Maker> {
+    maker_of(f, made)
+}
+
+/// What an instruction body makes: a count of tokens and the token as a face ([`made`]).
+pub type Made = fn(Option<&Value>) -> Option<(i64, Face)>;
+
+/// The subject a face is, as [`maker`] reads it, for the tokens `made` reads.
+pub fn maker_of(f: &Face, made: Made) -> Option<Maker> {
     let spell = f.types == ["Instant"] || f.types == ["Sorcery"];
     if !spell && (!perm(f) || f.is("Planeswalker")) {
         return None;
     }
     let mut found = None;
     for a in &f.abilities {
-        match acting(f, a, spell) {
+        match acting(f, a, spell, made) {
             Some(x) if found.is_none() => found = Some(x),
             None if idle(a) => {}
             _ => return None,

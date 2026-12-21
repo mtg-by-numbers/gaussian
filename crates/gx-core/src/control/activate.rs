@@ -96,7 +96,7 @@ pub(crate) use hand::any as hand_or_yard;
 pub(in crate::control) use listing::try_list_with;
 pub use listing::{any_mana, any_mana_bar, list, list_paying, list_paying_bar};
 pub(crate) use listing::{try_any_mana_bar, try_list_paying_bar};
-pub(crate) use mana_trigger::paying_mana_ability;
+pub(crate) use mana_trigger::{paying_mana_ability, top_activate_flags};
 pub(in crate::control) use plain::Memo as PlainMemo;
 pub use potential::plain_ability_word;
 pub use potential::proved::{coupled_ready, each_unit, object_reps, proved_yield};

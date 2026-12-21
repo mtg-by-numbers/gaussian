@@ -17,6 +17,7 @@ pub mod kills;
 pub mod layer_card;
 pub mod layers;
 pub mod life_zone;
+pub mod mana_sac;
 pub mod picks;
 pub mod pool;
 pub mod relate;
@@ -299,6 +300,11 @@ pub const SPECS: &[Spec] = &[
         name: "life-zone",
         expand: life_zone::expand_life_zone,
         wrong: &[Mutation::ZeroLifeWaitsForEmptyStack],
+    },
+    Spec {
+        name: "mana-sac",
+        expand: mana_sac::expand_mana_sac,
+        wrong: &[Mutation::ManaSacrificeDeathUnheard],
     },
 ];
 
