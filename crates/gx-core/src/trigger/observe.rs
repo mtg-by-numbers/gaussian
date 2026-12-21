@@ -266,6 +266,42 @@ fn mana_now<G: EmitStore + ?Sized>(g: &mut G, prog: &dyn Program, e: &TrigEntry)
     }
 }
 
+/// Whether entry `e` stays out of `ev`'s matching: a Room's own "fully
+/// unlock" row ([`own_fully_unlock`]), or a wrong engine's deaf row.
+fn passed_over<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ev: &Event,
+    e: &TrigEntry,
+) -> bool {
+    own_fully_unlock(prog, ev, e)
+        || (gx_state::mutant::LIVE && mana_sacrifice_unheard(g, prog, ev, e))
+}
+
+/// Engine point (CR 605.3b, 700.4, 603.6c): wrong, a permanent sacrificed while
+/// a mana ability is paid or resolves (not a pay frame's cost) dies unheard: no
+/// dies or leaves row hears the move, only a "sacrifice" row does. Debug
+/// builds only.
+#[cold]
+#[inline(never)]
+fn mana_sacrifice_unheard<G: EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    ev: &Event,
+    e: &TrigEntry,
+) -> bool {
+    ev.kind == K::ZoneMove as u8
+        && ev.cause == zone::Cause::Sacrifice as u8
+        && gx_state::mutant::on("mana-sacrifice-death-unheard")
+        && {
+            use crate::control::activate::{flag, top_activate_flags};
+            top_activate_flags(g) & (flag::NO_STACK | flag::COST_ONLY) == flag::NO_STACK
+        }
+        && prog
+            .trigger_by_routine(e.ability)
+            .is_none_or(|t| t.on != gx_prog::spell::On::Sacrifice)
+}
+
 /// [`group::SPELL_SOURCE`] when `e` is a cast row of an ability a permanent
 /// gives to the spells it hears (CR 113.7, 702.85a); 0 otherwise.
 fn spell_source(prog: &dyn Program, e: &TrigEntry) -> u8 {
@@ -323,7 +359,7 @@ pub(super) fn collect<G: EmitStore + Source + ?Sized, D: Buffer + ?Sized>(
         };
         for i in bits(&c) {
             let e = idx.entry(i);
-            if (e.flags & flags::LOOK_BACK != 0) != back || own_fully_unlock(prog, ev, &e) {
+            if (e.flags & flags::LOOK_BACK != 0) != back || passed_over(g, prog, ev, &e) {
                 continue;
             }
             // CR 704.8: a wrong engine lets a leaver see the batch after the

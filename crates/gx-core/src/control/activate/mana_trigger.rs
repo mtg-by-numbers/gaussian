@@ -139,17 +139,27 @@ fn too_many(need: usize) -> StepError {
 /// [`this::FOR_MANA`] is flagged to run from [`sacrificed_for_mana`]
 /// (`trigger::observe::mana_now`).
 pub(crate) fn paying_mana_ability<G: EmitStore + ?Sized>(g: &mut G) -> bool {
+    top_activate_flags(g) & super::flag::NO_STACK != 0
+}
+
+/// The flags of the top frame when it is an `Activate` frame, else 0: a mana
+/// ability's carry [`super::flag::NO_STACK`], a pay frame's
+/// [`super::flag::COST_ONLY`] too.
+pub(crate) fn top_activate_flags<G: EmitStore + ?Sized>(g: &mut G) -> u8 {
     let r = g.regions();
     if r.control.depth == 0 {
-        return false;
+        return 0;
     }
     let Some(f) = crate::control::frame_at(r.frames, r.control.used, r.control.top) else {
-        return false;
+        return 0;
     };
-    f.kind == crate::control::FrameKind::Activate
-        && r.frames
-            .get(usize::from(f.at) + super::FLAGS)
-            .is_some_and(|b| b & super::flag::NO_STACK != 0)
+    if f.kind != crate::control::FrameKind::Activate {
+        return 0;
+    }
+    r.frames
+        .get(usize::from(f.at) + super::FLAGS)
+        .copied()
+        .unwrap_or(0)
 }
 
 /// Runs the waiting "sacrifice" rows marked [`this::FOR_MANA`] that the

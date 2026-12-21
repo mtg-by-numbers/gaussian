@@ -1274,6 +1274,36 @@ saves it and its own trigger still resolves. It fails 17 `first` and `last` case
 well. Measured at the commit this was written against: `life-zone: 141 of 141 supported passed, 0
 unsupported, 0 misfits, 0 findings`, the same bytes twice.
 
+##### `mana-sac`: mana and sacrifice
+
+The sixth template from the gap ranking (its top pair after `life-zone`, mana with sacrifice: 138
+precon slots in 59 lists, 340 cards; #6485), played with real cards (`template::mana_sac`). Two kinds of subject, each a printed card:
+
+- An outlet: a permanent whose one acting ability is a mana ability (no target, CR 605.1a) whose
+  costs are one sacrifice, of the card itself or of one permanent a `token-sac` filter takes, maybe a
+  tap and maybe mana, and whose one instruction adds a fixed amount for its controller: one kind, a
+  fixed bundle, a choice among bundles of one size, or a fixed number of units of chosen colours.
+  Its controller holds the fixed real watcher (an enchantment: a creature dying gains its controller
+  1 life), a creature token and a creature card; an opponent holds a creature token. The sacrifice
+  offers only the controller's permanents the filter takes (701.21a, 602.2b); the mana is in the
+  pool at once, with no stack (605.3b); a creature sacrificed dies, so the watcher's trigger goes on
+  the stack before the next priority and resolves with the mana still in the pool (700.4, 603.3,
+  106.4); a token sacrificed then ceases (111.7). Forms: `self`, `card` and `token`.
+- A maker: a card whose one acting ability makes one to four Treasures for its controller, untapped
+  (`tokens_fly::maker_of`: cast, activated, entering from a hand or destroyed). Each Treasure is an
+  artifact token, no creature, so it taps the turn it is made (111.10a, 302.6); each is tapped and
+  sacrificed for one mana, and none is left in any zone (111.7). Form: `make`.
+
+The pool facts count units, not colours. Classes are the kind; for an outlet what its sacrifice
+takes, whether it taps, whether it costs mana and whether a colour is chosen; for a maker its way
+and whether it makes more than one; three cards each. Its wrong engine is
+`ManaSacrificeDeathUnheard` (`eng_sacrifice`): a permanent sacrificed while a mana ability is paid
+or resolves (not a pay frame's cost) dies unheard (`gx-core::trigger::observe`), so no dies or
+leaves ability triggers, only a "sacrifice" one. It fails the 17 cases whose sacrifice is a
+creature, at the watcher's life fact, and no tracked scenario: every one passes on it but one,
+not-impl on the real engine as well. Measured at the commit this was written against: `mana-sac:
+37 of 37 supported passed, 0 unsupported, 0 misfits, 0 findings`, the same bytes twice.
+
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
@@ -1304,7 +1334,9 @@ tracked scenario; tokens with flying, with attacks and with reach, and attacks w
 reach, are no longer uncovered (656 left). With `life-zone` (#6485): 169 killed by a template's case,
 and five, the four above and `ZeroLifeWaitsForEmptyStack`, by no tracked scenario; life with
 zone-change triggers and with destroy, and zone-change triggers with destroy, are no longer uncovered
-(653 left).
+(653 left). With `mana-sac` (#6485): 175 killed by a template's case, and six, the five above and
+`ManaSacrificeDeathUnheard`, by no tracked scenario; mana with sacrifice is no longer uncovered (652
+left).
 
 ### Failure modes
 
