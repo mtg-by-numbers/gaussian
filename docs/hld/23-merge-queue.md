@@ -13,9 +13,9 @@ owner.
    the repository merges a pull request.
 3. **The backstop gate on main.** Every 2 hours the full gate (all four groups, every
    crate's tests; the `bench` group says SKIP unless a hand run asks for it) runs on main's
-   head. A red run is the orchestrator's first priority. Three times a day (00:00, 08:00 and
-   16:00 UTC) the pins workflow measures every bench row on main instead (see "The bench, three
-   times a day" below).
+   head. A red run is the orchestrator's first priority. Once a day (07:00 UTC) the pins workflow
+   measures every bench row on main instead, and a failed run freezes merging (see "The bench,
+   once a day" below).
 
 Open pull requests are capped at 15. Landing does not live in this repository alone: the next
 section says what this repository does and what operator tooling does. Terms: [glossary](../glossary.md#landing). The
@@ -37,7 +37,7 @@ repository), under the operator's authority, and a reader of the tree cannot see
 | Run `static`, `lint` and the crates' tests, one status `pr` | `gate.yml` on a self-hosted runner (never a fork) | yes: `tools/gate.sh`, `tools/ci/verdict.py` |
 | Judge protected paths, lanes, ratchets, bench tolerance and drift | the gate's steps, run from the base commit's copy | yes (`tools/ci/`, `tools/static/`, `tools/bench/regress.py`) |
 | **Merge** a green pull request (every 60 s) | the sweeper | no |
-| Measure the bench on main three times a day, find the merge behind a held row, file its issue | the operator's daemon (dispatches `pins.yml`; reads its `bench-held` artifact; measures midpoints with `bench-sha.yml`) | the measuring, the pins and the held list: `pins.yml`, `tools/bench/regress.py` |
+| Measure the bench and every merge's cost on main once a day, freeze merging on a failed run, find the merge behind a held row, file its issue and the day's drift retro | the operator's daemon (dispatches `pins.yml`; reads its `bench-held` artifact; measures midpoints with `bench-sha.yml`) | the measuring, the pins and the held list: `pins.yml`, `tools/bench/regress.py` |
 | Dispatch the backstop gate on main every 2 hours | the operator's daemon (`gh workflow run gate --ref main`) | the cron in `gate.yml` is best effort: it fired 23 times in about 130 slots in the week of the 12-19 audit |
 | Freeze merging and revert on a red main | the sweeper and the orchestrator | no |
 | Refuse a push over 1,000 production lines; warn over 600, over 2,500 lines in all and on a file over 750 (D-SIZE-1219) | a pre-push hook outside the tree (#2687); `tools/orch/preflight.sh` reports the same (`size`, `cap`) | partly |
@@ -80,7 +80,7 @@ two crossed changes is the signal that the net was needed.
 |---|---|---|
 | Pull request (non-draft, to main, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
 | Every 2 hours on main (dispatched by the operator's daemon; the cron `41 */2 * * *` is best effort), and by hand from main | none; the run's conclusion is the result | all four groups: `static`, `lint`, `test` (sharded), every crate, empty base; `bench` is one job that says SKIP unless a hand run passes `-f bench=true` |
-| 00:00, 08:00 and 16:00 UTC on main (dispatched by the operator's daemon; `pins.yml` has no cron) | none; a held row turns the run red | `pins.yml`'s bench: every row (`GX_PINS_BENCH_SHARDS` jobs), the gated rows checked against their pins and the drift reference, the rest re-pinned once by the bot's pull request |
+| 07:00 UTC on main (dispatched by the operator's daemon; `pins.yml` has no cron), and again on each new head while a failed run holds merging | none; a held row or a failed shard turns the run red and freezes merging | `pins.yml`'s bench: every row (`GX_PINS_BENCH_SHARDS` jobs), the gated rows checked against their pins and the drift reference, the rest re-pinned once by the bot's pull request; and the chained drift: every merge since the ledger's last that changes `play` (up to `GX_DRIFT_SHARDS` jobs) |
 | Push to main | none; no gate runs | `pins.yml` (census, stream, coverage and the M1 floors; never the bench; only when the push touches `crates/**`, `Cargo.lock`, `tools/cards/**`, `tools/gen/**`, `tools/bench/**`, `tools/coverage/**`, `scenarios/**`, `alloc/**` or the toolchain files), `pages.yml` (publishes the docs site), `image.yml` (only when `deploy/docker/**` changes) |
 
 A draft, a stacked pull request (its base is not main) and a fork run nothing. A new push
@@ -152,13 +152,15 @@ group is split (more shards) when its 95th-percentile time passes 6 minutes. The
 check does not run the bench. Its `benched` step (`tools/ci/benched.py`) reports a pull
 request that touches a benchmarked path; it fails nothing, and no label is needed.
 
-**The bench, three times a day** (owner 12-21, gaussian-ops D-BENCH-3X-1221). Until 12-21 opsd
+**The bench, once a day** (owner 12-21, gaussian-ops D-BENCH-3X-1221, then D-BENCH-DAILY-1221). Until 12-21 opsd
 measured the head and merge base of every pull request that touched a benched path and held its
 merge until then (`benched=true`). The per-decision rows it measured never reached code that only
 whole games run: #6518 raised `real_cmdr_whole@4` by 29.8% and `cmdr_mix@4` by 12.2% while every
 gated row moved under 0.1% (the pins bot's baseline measured at `f4317bf799` against the one before it),
 and since neither row was gated the bot re-pinned both at the new level. Now no pull request is measured or held (opsd's live key `bench.gaussian.per_pr` switches
-the old rule back on). At 00:00, 08:00 and 16:00 UTC opsd dispatches `pins.yml`; GitHub's schedule is
+the old rule back on). Once a day at 07:00 UTC (the quietest merge hour of the week to 12-21) opsd dispatches `pins.yml`, whose bench
+jobs, and only they, may run 30 minutes; a failed run (a shard that failed or timed out, or a held row)
+freezes merging until a re-run on a newer main passes, and a `fixes-main` pull request still merges. GitHub's schedule is
 not used, because it fired a fraction of its slots (#3019; 23 of about 130 in the week of the 12-19
 audit) while opsd's backstop dispatch has kept time. The run builds `gx-bench` once (`bench-build`, `tools/bench/buildonce.py`: the shards take the binary from a
 per-key cache on the box and measure at once), measures every row in shards (the rows the bench skips are not
@@ -177,6 +179,18 @@ whole-game row whose game changed (another count of decisions a unit, or other p
 beside its verdict, with its cost per decision, so a rules fix that lengthens the game is told from
 slower code; the owner decides. A row no gate reads still re-pins, and one that rose over tolerance
 is listed in the bot's pull request body.
+
+**The chained drift, in the same run** (#4348, `tools/bench/drift.py`, `docs/bench/deck-cost-drift.md`).
+The per-pull-request limits of the fast, wide check cannot stop creep, so the daily run also measures every merge
+to main since the ledger's last, its parent against itself over the check's 300 games, and chains the ratios since
+the owner's reference (`docs/hld/spec/widecheck-reference.json`, the commit the bench's drift reference names).
+`drift-plan` deals the merges that change `play` (877 in the week to 12-21, 18 to 251 a day) in order into runs of
+at most 20, one per `drift` shard (at most `GX_DRIFT_SHARDS`, 8 when unset; 30-minute jobs); each shard builds its
+commits incrementally in a source directory kept on its runner, shares builds through the box cache, and plays
+each once (a warm merge took 48 s, median). A day with more than the shards hold carries the rest: the ledger
+stops before them, the plan and the retro list them, and the next run measures them first. `drift-retro` appends
+the ledger and uploads the retro, from which opsd files or updates one retro issue a day when the drift since the
+last retro is over 0.1%.
 
 Pools and shard counts are repository variables (`GX_PR_RUNS_ON`, `GX_BATCH_RUNS_ON`,
 `GX_TEST_SHARDS`, `GX_PR_TEST_SHARDS`, `GX_BENCH_SHARDS`); a change is a setting, never a

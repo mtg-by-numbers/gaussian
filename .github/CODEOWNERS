@@ -28,6 +28,7 @@
 /docs/hld/spec/bench-baseline.json  @mtg-by-numbers/maintainers
 # The fixed reference for cumulative drift (regress.py --set-reference): moved only by the owner.
 /docs/hld/spec/bench-drift-reference.json @mtg-by-numbers/maintainers
+/docs/hld/spec/widecheck-reference.json @mtg-by-numbers/maintainers
 /tools/bench/regress.py             @mtg-by-numbers/maintainers
 /tools/bench/run.py                 @mtg-by-numbers/maintainers
 /tools/bench/gate-rows.json         @mtg-by-numbers/maintainers

@@ -220,6 +220,22 @@ class PinsOpen(unittest.TestCase):
         self.assertIn("the bench baseline and pages (carried) and the per-deck cost table",
                       git("log", "-1", "--format=%s", head, cwd=self.remote), out)
 
+    def test_a_fresh_drift_ledger_wins_over_the_open_one_and_the_table_is_carried(self):
+        # #4348: the drift ledger and page are their own part; the bench carry leaves docs/bench/deck-cost* out
+        self.pending({"docs/bench/deck-cost.json": "older table\n", "docs/bench/deck-cost-merges.json": "older ledger\n",
+                      "docs/bench/deck-cost-drift.md": "older drift\n"})
+        self.own_patch("drift.patch", {"docs/bench/deck-cost-merges.json": "fresh ledger\n",
+                                        "docs/bench/deck-cost-drift.md": "fresh drift\n"})
+        out = self.run_open(state={"open": "12"})
+        head = self.bot_pins()
+        self.assertIsNotNone(head, out)
+        self.assertNotIn("pins part skipped", out)
+        self.assertEqual(git("show", head + ":docs/bench/deck-cost-merges.json", cwd=self.remote), "fresh ledger")
+        self.assertEqual(git("show", head + ":docs/bench/deck-cost-drift.md", cwd=self.remote), "fresh drift")
+        self.assertEqual(git("show", head + ":docs/bench/deck-cost.json", cwd=self.remote), "older table")
+        self.assertIn("the per-deck cost table (carried) and the chained drift",
+                      git("log", "-1", "--format=%s", head, cwd=self.remote), out)
+
     def test_a_dropped_carry_keeps_the_carries_before_it(self):
         # 12-21 review: a carry that did not apply reset the tree to main's tip, dropping every earlier carry
         write(os.path.join(self.seed, "docs", "hld", "spec", "coverage.json"), "cov 1\n")

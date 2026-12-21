@@ -5,8 +5,8 @@
 # The App key never reaches a self-hosted runner that pull requests share:
 #   census  self-hosted, no secrets: raises the census floors (GX_CENSUS_PIN=1) and uploads the
 #           change as a patch artifact. It also decides whether the bench is due (tools/bench/due.py):
-#           a manual run always, never a push run. opsd dispatches this workflow three times a day
-#           (00:00, 08:00 and 16:00 UTC; gaussian-ops D-BENCH-3X-1221), so the baseline is re-measured
+#           a manual run always, never a push run. opsd dispatches this workflow once a day
+#           (07:00 UTC; gaussian-ops D-BENCH-DAILY-1221), so the baseline is re-measured
 #           and re-pinned once a run, not after each merge.
 #   stream  self-hosted, no secrets: re-measures the event-stream pins (GX_STREAM_PIN=1, stream_hash.pins)
 #           and uploads `stream.patch`; the open job writes the cause line from the patch (tools/ci/stream_cause.py).
@@ -29,23 +29,39 @@
 #           `ratchet`, `row`, `page`), saves the ever cache, uploads the `coverage-<sha>` artifact
 #           (14-day retention; never raw profiles), and uploads `coverage.patch` (checked with
 #           `pins.py --only-ours`). `GX_COVERAGE_RATCHET` stays report-only when unset.
-#   evidence  self-hosted, no secrets, manual runs only (opsd's three a day): runs gx-ledger and writes the day's
+#   evidence  self-hosted, no secrets, manual runs only (opsd's once a day): runs gx-ledger and writes the day's
 #           evidence row and page (`tools/analytics/evidence.py append`, #2906), uploaded as `evidence.patch`.
-#   parity  self-hosted, no secrets, manual runs only (opsd's three a day): the standing lockstep run
+#   parity  self-hosted, no secrets, manual runs only (opsd's once a day): the standing lockstep run
 #           (tools/xengine/parity/standing.sh, #3436) rewrites docs/hld/spec/parity-latest.json, uploaded
 #           as `parity.patch`. A runner without the decks or the sister driver measures nothing. A
 #           `PARITY DROP` or `PARITY STALE` line still ships the number, then fails the job, so the
 #           run opsd dispatched is red the way the backstop reports red.
-#   deck-cost  self-hosted, no secrets, manual runs only (opsd's three a day), once a day (#4348): its build
-#           job builds release `play` when the day's table is due (`tools/bench/widecheck.py due`: 08:00 UTC
+#   deck-cost  self-hosted, no secrets, manual runs only (opsd's once a day, #4348): its build
+#           job builds release `play` when the day's table is due (`tools/bench/widecheck.py due`: 07:00 UTC
 #           passed and neither main's docs/bench/deck-cost.json nor the open bot/pins's has a run of this date,
-#           so opsd's 08:00 dispatch runs it and the 16:00 one finds it done, merged or not), and the measure
+#           so opsd's 07:00 dispatch runs it and a re-run that day finds it done, merged or not), and the measure
 #           job plays the 12 precons' mirror tables (`widecheck.py daily`) and rewrites deck-cost.json and the
 #           generated table of docs/bench/deck-cost.md, uploaded as `deck-cost.patch`. Two jobs: a cold
 #           release build took 340 to 412 s here and a day's incremental one 157 s (4 jobs; fat LTO is serial),
 #           under the build's 540 s; the table took 40 s on 16 jobs, under its 420 s deadline. A failed build
 #           or table fails its job, so the run is red, prints a `FAIL` line, writes no table, and the next
-#           dispatch (16:00, then 00:00 for the next day) finds the table still due and tries again.
+#           dispatch (a re-run while merging is frozen, else the next day's) finds the table still due and tries again.
+#   drift-plan  self-hosted, no secrets, manual runs only (#4348): `tools/bench/drift.py plan` lists the first-parent
+#           merges since docs/bench/deck-cost-merges.json's last (or the open bot/pins's, when newer) that change what
+#           `play` is built from, and deals them in order into contiguous runs of at most 20, one per drift shard
+#           (at most GX_DRIFT_SHARDS, 8 when unset). More than that is carried: the plan and the ledger stop
+#           before the first merge that does not fit, this job and the retro list every carried merge, and the
+#           next run measures them first. Last week 18 to 251 merges a day changed `play` (877 in 7 days).
+#   drift   self-hosted, no secrets, a matrix of up to GX_DRIFT_SHARDS 30-minute jobs (D-BENCH-DAILY-1221):
+#           `drift.py chain` over its run, every commit built incrementally (fast profile) in a source directory
+#           kept on the runner between days ($RUNNER_WORKSPACE/.gx-cache/drift-src) and played once over the fast,
+#           wide check's 300 games; a build already in the box cache (~/.cache/gaussian/widecheck, the pull request
+#           check's) is taken from it and each new one put there. A warm merge took 48 s (median; 71 s p90): 20 fit
+#           with time for the first build. A merge its 25-minute deadline does not reach is left without a record,
+#           so the ledger lists it as not measured, never as free.
+#   drift-retro  self-hosted, no secrets: appends the shards' records to the ledger (`drift.py ledger --plan`),
+#           rewrites docs/bench/deck-cost-drift.md, uploads `drift.patch` and the day's retro (`deck-cost-retro`:
+#           retro.json, retro.md) for opsd's bench_main, which files or updates the retro issue.
 #   m1-floors  self-hosted, no secrets: the M1 and M1+ deck counts (`m1_progress`) raise the floors file
 #           `crates/gx-bench/tests/m1/m1.floors` (tools/ci/m1_floors.py repin), uploaded as `m1-floors.patch`.
 #   open    GitHub-hosted, in the `pins` environment (main only), with the App key
@@ -64,7 +80,7 @@
 #   The analytics page is measured when Pages publishes (pages.yml `measure`), never committed here:
 #   a committed snapshot chased main through the queue and left the site hours stale (12-01).
 # It runs after each push to main that touches code (census, stream, coverage and the M1 floors; never
-# the bench) and on demand: opsd's dispatch three times a day is the bench run. GitHub's schedule is not
+# the bench) and on demand: opsd's dispatch once a day is the bench run. GitHub's schedule is not
 # used for it: the old `41 */2` cron fired about four times a day out of twelve, up to 70 minutes late
 # (#3019), while opsd's backstop dispatch has kept a 2-hour beat. One run of each kind at a time (push,
 # and manual), a newer run waiting rather than cancelling, so a steady stream of merges never starves the bench.
@@ -88,7 +104,7 @@ on:
       - "tools/coverage/**"
       - "scenarios/**"
       - "alloc/**"
-  # No schedule: opsd dispatches the bench run at 00:00, 08:00 and 16:00 UTC (gaussian-ops D-BENCH-3X-1221).
+  # No schedule: opsd dispatches the bench run once a day at 07:00 UTC (gaussian-ops D-BENCH-DAILY-1221).
   workflow_dispatch:
 
 permissions:
@@ -641,14 +657,14 @@ jobs:
       - name: due
         id: due
         run: |
-          # the open pins pull request may hold today's table, made at 08:00 and not merged yet
+          # the open pins pull request may hold today's table, made at 07:00 and not merged yet
           mkdir -p .spike
           if git fetch -q --depth=1 origin bot/pins 2>/dev/null; then
             git show FETCH_HEAD:docs/bench/deck-cost.json > .spike/pending-deck-cost.json 2>/dev/null || true
           fi
           due=$(python3 -I tools/bench/widecheck.py due --data docs/bench/deck-cost.json --data .spike/pending-deck-cost.json)
           echo "due=$due" >> "$GITHUB_OUTPUT"
-          [ "$due" = 1 ] || echo "deck-cost: not due (before 08:00 UTC, or today's table is on main or in the open bot/pins)"
+          [ "$due" = 1 ] || echo "deck-cost: not due (before 07:00 UTC, or today's table is on main or in the open bot/pins)"
       - name: build
         if: steps.due.outputs.due == '1'
         run: |
@@ -723,12 +739,162 @@ jobs:
           path: deck-cost.patch
           retention-days: 1
 
+  drift-plan:
+    # The chained drift (#4348, tools/bench/drift.py, docs/bench/deck-cost-drift.md): the day's merges, dealt into shards.
+    if: github.event_name != 'push'
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2000  # the first-parent merges since the ledger's last (251 on the busiest day of the week to 12-21)
+      - name: plan
+        id: plan
+        env:
+          MAX_SHARDS: ${{ vars.GX_DRIFT_SHARDS || '8' }}
+        run: |
+          set -euo pipefail
+          mkdir -p .spike/drift-plan
+          # the open pins pull request may hold yesterday's ledger, not merged yet: the plan starts from it when newer
+          if git fetch -q --depth=1 origin bot/pins 2>/dev/null; then
+            git show FETCH_HEAD:docs/bench/deck-cost-merges.json > .spike/pending-ledger.json 2>/dev/null || true
+          fi
+          python3 -I tools/bench/drift.py plan --pending .spike/pending-ledger.json --to HEAD --max-shards "$MAX_SHARDS" \
+            --out .spike/drift-plan | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1])); print("matrix=" + json.dumps(p["matrix"])); print("shards=%d" % len(p["shards"]))' \
+            .spike/drift-plan/plan.json >> "$GITHUB_OUTPUT"
+          if grep -q "OVER CAPACITY" "$GITHUB_STEP_SUMMARY"; then
+            echo "::warning title=drift over capacity::more merges changed play than the drift shards hold; the carried ones are listed above and in the retro, and the next run measures them first"
+          fi
+      - name: upload plan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drift-plan
+          path: .spike/drift-plan
+          retention-days: 2
+
+  drift:
+    needs: drift-plan
+    if: needs.drift-plan.outputs.shards != '0'
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 30  # D-BENCH-DAILY-1221: the once-a-day bench's 30-minute jobs (tools/static/workflows.py EXCEPTIONS)
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.drift-plan.outputs.matrix) }}
+    steps:
+      - name: start
+        run: echo "JOB_T0=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2000
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: measure this run of merges
+        env:
+          SHARD: ${{ matrix.shard }}
+          FROM: ${{ matrix.from }}
+          TO: ${{ matrix.to }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          mkdir -p .spike/drift
+          echo "drift: shard $SHARD measures ${FROM::10}..${TO::10}"
+          # the chain's own deadline ends at 25 of the job's 30 minutes; the merges it does not reach get no
+          # record, and the ledger lists them as not measured
+          left=$(( 1500 - ($(date +%s) - JOB_T0) ))
+          rc=0
+          timeout --signal=TERM --kill-after=20 $(( left + 60 )) python3 -I tools/bench/drift.py chain --from "$FROM" --to "$TO" \
+            --src "$RUNNER_WORKSPACE/.gx-cache/drift-src" --records ".spike/drift/shard-$SHARD.jsonl" \
+            --deadline "$left" | tee -a "$GITHUB_STEP_SUMMARY" || rc=$?
+          n=$(wc -l < ".spike/drift/shard-$SHARD.jsonl" 2>/dev/null || echo 0)
+          echo "drift: shard $SHARD wrote $n records"
+          if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo "gate: TIMEOUT drift shard $SHARD"; exit 1; fi
+          if [ "$rc" != 0 ]; then echo "gate: FAIL drift shard $SHARD (exit $rc)"; exit 1; fi
+      - name: upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drift-shard-${{ matrix.shard }}
+          path: .spike/drift
+          retention-days: 2
+          if-no-files-found: ignore
+
+  drift-retro:
+    needs: [drift-plan, drift]
+    # also after a failed or partial shard: its merges are listed as not measured, never dropped
+    if: always() && !cancelled() && needs.drift-plan.result == 'success'
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    permissions:
+      contents: read
+      pull-requests: read  # an accepted rule cost's label and body line
+    outputs:
+      changed: ${{ steps.p.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2000
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: drift-plan
+          path: .spike/drift-plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: drift-shard-*
+          path: .spike/drift
+      - name: ledger and retro
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          led=docs/bench/deck-cost-merges.json
+          cp .spike/drift-plan/ledger.json "$led"  # main's ledger, or the open bot/pins's when the plan took it
+          mkdir -p .spike/drift
+          python3 -I tools/bench/drift.py prs --repo "$REPO" --to "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["to"])' .spike/drift-plan/plan.json)" \
+            --out .spike/prs.json || echo '{}' > .spike/prs.json
+          python3 -I tools/bench/drift.py ledger --plan .spike/drift-plan/plan.json --records .spike/drift --prs .spike/prs.json \
+            --retro .spike/retro --page docs/bench/deck-cost-drift.md | tee -a "$GITHUB_STEP_SUMMARY"
+          cat .spike/retro/retro.md >> "$GITHUB_STEP_SUMMARY"
+      - name: upload retro
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deck-cost-retro  # opsd's bench_main reads retro.json and files or updates the day's retro issue
+          path: |
+            .spike/retro/retro.json
+            .spike/retro/retro.md
+          retention-days: 7
+      - name: patch
+        id: p
+        run: |
+          set -euo pipefail
+          git add -N -- docs/bench/deck-cost-merges.json docs/bench/deck-cost-drift.md
+          git diff --name-only | python3 -I tools/ci/pins.py --only-ours
+          git diff --binary -- docs/bench/deck-cost-merges.json docs/bench/deck-cost-drift.md > drift.patch
+          if [ -s drift.patch ]; then echo "changed=1" >> "$GITHUB_OUTPUT"; else echo "drift: nothing changed"; echo "changed=0" >> "$GITHUB_OUTPUT"; fi
+      - name: upload patch
+        if: steps.p.outputs.changed == '1'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pins-patch-drift
+          path: drift.patch
+          retention-days: 1
+
   open:
-    needs: [census, stream, bench-merge, coverage, evidence, m1-floors, deck-cost, parity]
+    needs: [census, stream, bench-merge, coverage, evidence, m1-floors, deck-cost, drift-retro, parity]
     # Runs when any patch exists, also when another side failed (a bench regression refused, a
     # shard timed out, a coverage ratchet failure): the patches that succeeded still go out, and
     # the failed run stays red.
-    if: ${{ always() && !cancelled() && (needs.census.outputs.changed == '1' || needs.stream.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1' || needs.coverage.outputs.changed == '1' || needs.evidence.outputs.changed == '1' || needs.parity.outputs.changed == '1' || needs['m1-floors'].outputs.changed == '1' || needs['deck-cost'].outputs.changed == '1') }}
+    if: ${{ always() && !cancelled() && (needs.census.outputs.changed == '1' || needs.stream.outputs.changed == '1' || needs.bench-merge.outputs.changed == '1' || needs.coverage.outputs.changed == '1' || needs.evidence.outputs.changed == '1' || needs.parity.outputs.changed == '1' || needs['m1-floors'].outputs.changed == '1' || needs['deck-cost'].outputs.changed == '1' || needs['drift-retro'].outputs.changed == '1') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pins

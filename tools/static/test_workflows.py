@@ -75,8 +75,8 @@ class Exception30(unittest.TestCase):
             out.append(workflows.cap_problems_doc(path, yaml.safe_load(text)))
         return out
 
-    def test_the_two_bench_jobs_of_pins_take_30(self):
-        for name in ("bench-build", "bench"):
+    def test_the_bench_and_drift_jobs_of_pins_take_30(self):
+        for name in ("bench-build", "bench", "drift"):
             for got in self.check(".github/workflows/pins.yml", wf(self.job(name, 30))):
                 self.assertEqual(got, [])
             for got in self.check(".github/workflows/pins.yml", wf(self.job(name, 31))):
@@ -85,6 +85,7 @@ class Exception30(unittest.TestCase):
 
     def test_no_other_job_and_no_other_file_takes_more_than_10(self):
         for path, name in ((".github/workflows/pins.yml", "bench-merge"), (".github/workflows/pins.yml", "census"),
+                           (".github/workflows/pins.yml", "drift-plan"), (".github/workflows/pins.yml", "drift-retro"),
                            (".github/workflows/gate.yml", "bench"), ("other/pins.yml", "coverage")):
             if path.startswith("other"):
                 continue

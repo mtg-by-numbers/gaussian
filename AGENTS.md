@@ -28,7 +28,7 @@ on fork PRs): `tools/gate.sh --group static|lint|test|bench [--shard I/K] [--bas
 - `test`: `bazelisk test` over the shard's crates (`--pr`: only the crates the
   diff touches and their dependents).
 - `bench`: `bench-regress` over the shard's gated rows (not in the pull request set; on main only on a hand run
-  with `-f bench=true`: the pins workflow measures every row three times a day).
+  with `-f bench=true`: the pins workflow measures every row once a day).
 
 Add, check or remove a CI worker box with `ops/runner/worker.sh` ([`ops/runner/README.md`](ops/runner/README.md)).
 The gate also runs the static checks in `tools/static/`; each step prints its tier:
@@ -76,7 +76,7 @@ There is no merge queue (off by owner decision, D29; do not propose it). A chang
    own machinery runs every test).
    `tools/ci/verdict.py` joins the jobs into the one status: `success` only when every group ran and
    passed; a skipped group is never green. It does not run the bench, and nothing measures a pull request:
-   main is measured three times a day (see Protected paths).
+   main is measured once a day (see Protected paths).
 2. **The sweeper** (operator tooling, outside this repository) merges every non-draft pull request
    that is green on its own `pr` check, every 60 seconds, and updates a branch only when it is
    `CONFLICTING`. A `pr` check that is red because of main gets `gh pr update-branch`, never a re-run.
@@ -160,7 +160,7 @@ naming each protected file it refuses, and the pins bot's `bot/pins` may change 
 No pull request is measured and none waits for the bench (owner 12-21, gaussian-ops D-BENCH-3X-1221): a green
 `pr` check merges. The `benched` step still says when a pull request touches a path the gated bench rows read
 (`python3 tools/ci/benched.py --list`); it only reports, and the label `benched=true` is not needed. Main is
-measured three times a day (00:00, 08:00 and 16:00 UTC): opsd dispatches `pins.yml`, which measures every row,
+measured once a day (07:00 UTC, D-BENCH-DAILY-1221): opsd dispatches `pins.yml`, which measures every row,
 gated ones included (the engine rows, the whole-game and Commander table rows, the search-tree and Commander
 search-sim rows), and re-pins once a run. A gated row over its tolerance keeps its old pin and turns the run red;
 opsd then searches the merges since the pin for the one that raised it, and files an issue naming that pull

@@ -6,7 +6,7 @@ other gate step reads these files. With PyYAML present the files are parsed;
 without it, a plain one-line value holding ": " is rejected, which is the
 mistake that broke the report job once (a `run:` line with a colon in it).
 
-Owner rule (11-30): no single test execution runs more than 10 minutes (one exception, EXCEPTIONS: the pins bench jobs, 30; D-BENCH-DAILY-1221). So every
+Owner rule (11-30): no single test execution runs more than 10 minutes (one exception, EXCEPTIONS: the pins bench and drift jobs, 30; D-BENCH-DAILY-1221). So every
 job of every workflow has `timeout-minutes`, a literal integer from 1 to 10. A job
 that needs longer is split into jobs; a cap is never raised. Without PyYAML a small
 indentation-based reader finds each job under the top-level `jobs:` key.
@@ -24,7 +24,7 @@ MAX_CAP = 10
 # The one named exception to the 10-minute rule (owner 12-21, D-BENCH-DAILY-1221): the pins bench runs once a day,
 # off the pull request path, and a failure stops the pipeline, so its build job and its shard jobs may run 30
 # minutes. (workflow file, job) -> cap. Nothing else is raised.
-EXCEPTIONS = {("pins.yml", "bench-build"): 30, ("pins.yml", "bench"): 30}
+EXCEPTIONS = {("pins.yml", "bench-build"): 30, ("pins.yml", "bench"): 30, ("pins.yml", "drift"): 30}  # the daily drift shards (#4348)
 KEY = re.compile(r"^(\s*)([A-Za-z_][\w-]*):(?:\s+(.*?))?\s*$")
 WHY = "every job is capped at 10 (split the job, never raise the cap)"
 
