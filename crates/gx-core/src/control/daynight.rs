@@ -305,6 +305,7 @@ mod tests {
             repl_index: &zero,
             trig_index: &zero,
             mana_potential: &zero,
+            cast_cand: &zero,
             chars: &zero,
             chars_spill: &zero,
             ce_entries: &zero,

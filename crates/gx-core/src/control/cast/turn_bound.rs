@@ -128,6 +128,9 @@ where
     C: ChanceSource,
 {
     let (n, when_attacked, window) = bounds(cx.env.derive.prog, card, face);
+    if when_attacked || window != combat_window::NONE {
+        cx.env.step_read = true;
+    }
     if when_attacked && !attacked_now(cx.g, seat) {
         return Ok(false);
     }

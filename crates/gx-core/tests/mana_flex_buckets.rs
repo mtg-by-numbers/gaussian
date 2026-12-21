@@ -350,6 +350,7 @@ fn removing_a_source_decrements_its_bucket() {
     let mut w2 = World::new(&[DUAL_BR; FLEX + 1], cost);
     let p2 = w2.priority();
     w2.g.slots[usize::from(BASE_SLOT)].status |= status::TAPPED;
+    gx_state::event::EmitDerived::regions(&mut *w2.d).bump(gx_state::event::facet::TAPPED);
     let armed = gx_alloc::check::arm();
     let (n2, approx2) = w2.enumerate_window(&p2);
     let has_cast = w2.offered(n2).iter().any(|&c| class_of(c) == class::CAST);

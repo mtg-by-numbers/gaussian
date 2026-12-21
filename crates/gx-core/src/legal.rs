@@ -573,6 +573,22 @@ impl<'a> Sink<'a> {
     pub fn disorder(&self) -> u32 {
         self.disorder
     }
+
+    /// Whether a bounded sink (`nth` or `head`) already hit its target index.
+    #[inline]
+    pub(crate) fn stopped(&self) -> bool {
+        self.found.is_some()
+    }
+
+    /// The slice of codes written from index `start` to `self.n`, when this
+    /// sink captures every code (`Sink::all`) and fit all of them in `out`.
+    #[inline]
+    pub(crate) fn kept_since(&self, start: u32) -> Option<&[u32]> {
+        if self.want != u32::MAX || (self.n as usize) > self.out.len() {
+            return None;
+        }
+        self.out.get(start as usize..self.n as usize)
+    }
 }
 
 /// Codes an enumerator has produced ahead of another's, held to merge into

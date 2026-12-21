@@ -81,9 +81,9 @@ pub(in crate::control) fn relist_moved<
     (stack_empty, has_mana): (bool, bool),
     sink: &mut Sink,
     af: &mut Afford,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     if !cx.env.cond_read {
-        return Ok(());
+        return Ok(false);
     }
     relist_read(cx, seat, (stack_empty, has_mana), sink, af)
 }
@@ -97,10 +97,11 @@ fn relist_read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     (stack_empty, has_mana): (bool, bool),
     sink: &mut Sink,
     af: &mut Afford,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
     if !potential_reads_cond(cx, seat, af) || !hand_differs(cx, seat, af) {
-        return Ok(());
+        return Ok(false);
     }
+    cx.env.listing_memo.1 = 0;
     // A priority decision's sink is fresh when it begins (`legal::Sink::all`,
     // `head`, `nth`).
     (sink.n, sink.last, sink.found, sink.disorder) = (0, None, None, 0);
@@ -110,7 +111,7 @@ fn relist_read<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
         super::super::super::activate::try_list_with(cx, seat, class::MANA, sink, af)?;
     }
     super::list_opt::<_, _, _, _, true>(cx, seat, sink, Some(af), true);
-    Ok(())
+    Ok(true)
 }
 
 /// Whether `seat`'s potential walk reads an activation condition: the
@@ -128,14 +129,14 @@ fn potential_reads_cond<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         af.put_pot(pot, met, exact);
         return cond;
     }
-    let approx = cx.env.mana_approx;
     let mut s = mana::Supply::of([0; gx_state::event::mana::CELLS]);
     let mut met = Met::new();
-    if super::super::super::activate::try_potential_met(cx, seat, &mut s, &mut met, None).is_err() {
+    let Ok(exact) =
+        super::super::super::activate::try_potential_met(cx, seat, &mut s, &mut met, None)
+    else {
         return true;
-    }
+    };
     let cond = met.cond;
-    let exact = Afford::exact_of(&s, approx, cx.env.mana_approx);
     af.put_pot(s, met, exact);
     cond
 }

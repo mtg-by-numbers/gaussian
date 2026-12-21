@@ -416,7 +416,6 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         cx: &mut Ctx<'_, '_, J, L, G, C>,
         seat: u8,
     ) -> Result<(), StepError> {
-        let approx = cx.env.mana_approx;
         let s = self
             .full
             .insert(mana::Supply::of([0; gx_state::event::mana::CELLS]));
@@ -424,8 +423,7 @@ impl<const MODS: bool, const FLEX: bool> Listing<MODS, FLEX> {
         let plain = self
             .plain
             .get_or_insert_with(super::super::activate::PlainMemo::new);
-        super::super::activate::try_potential_met(cx, seat, s, met, Some(plain))?;
-        self.exact = super::super::activate::Afford::exact_of(s, approx, cx.env.mana_approx);
+        self.exact = super::super::activate::try_potential_met(cx, seat, s, met, Some(plain))?;
         if self.yard.is_some() {
             self.hold_back(cx, seat)?;
         }
@@ -819,9 +817,9 @@ mod tests {
         place(&mut cx, 161, 2, zone::graveyard(0));
         place(&mut cx, 162, 3, zone::hand(0));
 
-        let (p1, pn1) = run(&mut cx, None);
         let mut af = Afford::new();
         let (s1, sn1) = run(&mut cx, Some(&mut af));
+        let (p1, pn1) = run(&mut cx, None);
         assert_eq!(&s1[..sn1], &p1[..pn1]);
         assert_eq!(&s1[..sn1], &[code(class::CAST, operand(162, 0, 0))]);
         assert!(

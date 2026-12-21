@@ -13,7 +13,7 @@ macro_rules! check {
             use gx_bench::transition::$m::{St, World};
             use gx_core::control::{Decision, Outcome};
             use gx_state::event::{Event, open_mark, rollback};
-            use gx_state::fork::$m::live_eq;
+            use gx_state::fork::$m::{derived_live_eq, live_eq};
             use gx_state::journal::Undo;
 
             fn same(a: &World, b: &World, at: &str) {
@@ -25,7 +25,7 @@ macro_rules! check {
                     let first = a.g.frames.iter().zip(b.g.frames.iter()).position(|(x, y)| x != y);
                     panic!("{at}: live store bytes differ: frames {fr} marks {mb} heads {ha} {hb} used {ua} {ub} first {first:?}");
                 }
-                assert!(*a.d == *b.d, "{at}: derived differs");
+                assert!(derived_live_eq(&a.d, &b.d), "{at}: derived differs");
             }
 
             fn walk(w: &mut World, mut d: Decision, n: u32, seed: u32) -> Option<Decision> {

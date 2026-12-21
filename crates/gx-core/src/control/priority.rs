@@ -769,6 +769,30 @@ fn split_second_acts_point() -> bool {
     gx_state::mutant::on("split-second-casts-only")
 }
 
+#[inline]
+fn memo_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (cursor, step_no, sorcery): (u8, u8, bool),
+) -> Option<gx_view::cast_cand::Key> {
+    use gx_view::cast_cand::{FLAG_COMBAT_DECLARED, FLAG_SORCERY, Key};
+    if cx.env.forage_off || gx_state::mutant::any() {
+        return None;
+    }
+    let stamp = gx_view::mana_potential::stamp(&gx_view::derive::Buffer::view(&*cx.d));
+    if stamp == 0 {
+        return None;
+    }
+    let combat =
+        super::combat::declared::in_combat_phase(cursor) && super::combat::any_attacker(cx.g);
+    let flags = (u8::from(sorcery) * FLAG_SORCERY) | (u8::from(combat) * FLAG_COMBAT_DECLARED);
+    Some(Key {
+        stamp,
+        flags,
+        cursor,
+        step_no,
+    })
+}
+
 /// Priority legal list (04): pass (0), special actions, mana, casts, activations.
 pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
@@ -778,54 +802,140 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
 ) -> Result<(), StepError> {
     if kind == DecisionKind::Priority {
         cx.pull(gx_view::derive::ViewId::SbaCand)?;
-        sink.push(code(class::PASS, 0));
-        let h = holder(cx.g);
-        let stack_empty = {
-            let r = cx.g.regions();
-            zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
-        };
-        let (has_mana, has_act) = {
-            let v = gx_view::derive::Buffer::view(&*cx.d);
-            (
-                gx_view::act_sets::walked(&v, usize::from(h), true).mask() != 0,
-                gx_view::act_sets::walked(&v, usize::from(h), false).mask() != 0
-                    || super::activate::hand_or_yard(cx.env.derive.prog)
-                    || cx.env.any_player,
-            )
-        };
-        let ss = !stack_empty
-            && (stack_has_split_second(cx) & !super::special::spares_controller(cx.g, h));
-        if !has_mana && !has_act {
-            super::special::suspend::list(cx, h, stack_empty, sink)?;
-            if !ss {
-                super::cast::list(cx, h, sink);
-            }
+        if !sink.push(code(class::PASS, 0)) {
             return Ok(());
         }
-        enumerate_with_afford(cx, h, (stack_empty, ss, has_mana, has_act), sink)?;
+        let h = holder(cx.g);
+        let (stack_empty, cursor, step_no, active) = {
+            let r = cx.g.regions();
+            let active = r
+                .header
+                .seat_fields
+                .get(core::mem::offset_of!(
+                    gx_state::store::d13_multiplayer::SeatHeader,
+                    active
+                ))
+                .copied()
+                .unwrap_or(u8::MAX);
+            (
+                zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty(),
+                r.turn_plan.cursor,
+                r.turn_plan.step_no,
+                active,
+            )
+        };
+        super::special::suspend::list(cx, h, stack_empty, sink)?;
+        if sink.stopped() {
+            return Ok(());
+        }
+        let sorcery = active == h
+            && (cursor == super::step::id::MAIN1 || cursor == super::step::id::MAIN2)
+            && stack_empty;
+        let key = memo_key(cx, (cursor, step_no, sorcery));
+        if let Some(k) = key {
+            let v = gx_view::derive::Buffer::view(&*cx.d);
+            if let Some((codes, total)) = gx_view::cast_cand::hit(&v, usize::from(h), k) {
+                gx_view::cast_cand::emit_codes(codes, total, |c| sink.push(c));
+                return Ok(());
+            }
+        }
+        enumerate_suffix(cx, h, stack_empty, key, sink)?;
     }
     Ok(())
 }
 
 #[inline(never)]
+fn enumerate_suffix<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    h: u8,
+    stack_empty: bool,
+    key: Option<gx_view::cast_cand::Key>,
+    sink: &mut Sink,
+) -> Result<(), StepError> {
+    let start = sink.count();
+    let prev_step = core::mem::take(&mut cx.env.step_read);
+    let memo = key.map_or((0, 0, 0), |k| {
+        let sf = u8::from(k.flags & gx_view::cast_cand::FLAG_SORCERY != 0)
+            * gx_view::mana_potential::FLAG_SORCERY;
+        (h, k.stamp, sf)
+    });
+    let prev_memo = core::mem::replace(&mut cx.env.listing_memo, memo);
+    let (has_mana, has_act) = {
+        let v = gx_view::derive::Buffer::view(&*cx.d);
+        (
+            gx_view::act_sets::walked(&v, usize::from(h), true).mask() != 0,
+            gx_view::act_sets::walked(&v, usize::from(h), false).mask() != 0
+                || super::activate::hand_or_yard(cx.env.derive.prog)
+                || cx.env.any_player,
+        )
+    };
+    let ss =
+        !stack_empty && (stack_has_split_second(cx) & !super::special::spares_controller(cx.g, h));
+    let res = if !has_mana && !has_act {
+        if !ss {
+            super::cast::list(cx, h, sink);
+        }
+        Ok(((0u32, sink.count().saturating_sub(start), 0u32), false))
+    } else {
+        enumerate_with_afford(cx, h, (stack_empty, ss, has_mana, has_act), start, sink)
+    };
+    cx.env.listing_memo = prev_memo;
+    let (counts, relisted) = res?;
+    let step_exact =
+        cx.env.step_read || cx.env.cond_read || super::cast::origin::exile_permit::any(cx.g);
+    cx.env.step_read |= prev_step;
+    if !relisted
+        && let Some(k) = key
+        && let Some(codes) = sink.kept_since(start)
+        && let (Ok(nm), Ok(nc), Ok(na)) = (
+            u16::try_from(counts.0),
+            u16::try_from(counts.1),
+            u16::try_from(counts.2),
+        )
+    {
+        let mut parts = gx_view::derive::Buffer::parts(&mut *cx.d);
+        gx_view::cast_cand::store(
+            &mut parts,
+            usize::from(h),
+            k,
+            step_exact,
+            (nm, nc, na),
+            codes,
+        );
+    }
+    Ok(())
+}
+
+#[inline]
 fn enumerate_with_afford<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     h: u8,
     (stack_empty, ss, has_mana, has_act): (bool, bool, bool, bool),
+    start: u32,
     sink: &mut Sink,
-) -> Result<(), StepError> {
+) -> Result<((u32, u32, u32), bool), StepError> {
     let mut af = super::activate::Afford::new();
-    super::special::suspend::list(cx, h, stack_empty, sink)?;
     if has_mana && !(ss && split_second_mana_point()) {
         super::activate::try_list_with(cx, h, class::MANA, sink, &mut af)?;
     }
+    let after_mana = sink.count();
+    let mut relisted = false;
     if !ss {
         let keep_af = has_act && (!ss || split_second_acts_point());
         super::cast::list_with_afford(cx, h, sink, &mut af, keep_af);
-        super::cast::relist_moved(cx, h, (stack_empty, has_mana), sink, &mut af)?;
+        relisted = super::cast::relist_moved(cx, h, (stack_empty, has_mana), sink, &mut af)?;
     }
+    let after_cast = sink.count();
     if has_act && (!ss || split_second_acts_point()) {
         super::activate::try_list_with(cx, h, class::ACTIVATE, sink, &mut af)?;
     }
-    Ok(())
+    let after_act = sink.count();
+    Ok((
+        (
+            after_mana.saturating_sub(start),
+            after_cast.saturating_sub(after_mana),
+            after_act.saturating_sub(after_cast),
+        ),
+        relisted,
+    ))
 }

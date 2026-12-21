@@ -130,6 +130,7 @@ macro_rules! layout {
             }
         }
         impl Buffer for gx_state::store::$m::Derived {
+            #[inline]
             fn parts(&mut self) -> Parts<'_> {
                 Parts {
                     n: gx_state::store::$m::N,
@@ -144,6 +145,7 @@ macro_rules! layout {
                     repl_index: &mut self.repl_index,
                     trig_index: &mut self.trig_index,
                     mana_potential: &mut self.mana_potential,
+                    cast_cand: &mut self.cast_cand,
                     chars: &mut self.chars,
                     chars_spill: &mut self.chars_spill,
                     ce_entries: &mut self.ce_entries,
@@ -155,6 +157,7 @@ macro_rules! layout {
                 let [.., a, b, c, d] = self.generations;
                 u32::from_le_bytes([a, b, c, d])
             }
+            #[inline]
             fn view(&self) -> View<'_> {
                 View {
                     n: gx_state::store::$m::N,
@@ -164,6 +167,7 @@ macro_rules! layout {
                     repl_index: &self.repl_index,
                     trig_index: &self.trig_index,
                     mana_potential: &self.mana_potential,
+                    cast_cand: &self.cast_cand,
                     chars: &self.chars,
                     chars_spill: &self.chars_spill,
                     ce_entries: &self.ce_entries,

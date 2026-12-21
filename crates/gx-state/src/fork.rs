@@ -11,7 +11,11 @@
 //! `used` (zero in both, D7), and the regions of views not built yet
 //! (`mana_potential`, `cast_cand`, `seat_view`: zero in every `derived`),
 //! except the first `3 x N x (S/8 + 8) + 3 x S + (S/8 + 8)` bytes of `mana_potential`, which hold the
-//! activation sets and face-down permanent set (gx-view `act_sets`) and are copied.
+//! activation sets and face-down permanent set (gx-view `act_sets`) and are copied,
+//! and the `2 x N` four-byte per-seat key words of `SeatSupply` (past `ACT_SETS`
+//! in `mana_potential`) and `ListingMemo` (in `cast_cand`), which fork clears to
+//! zero so a reused buffer never reads a memo entry from an earlier world
+//! (05 "Incremental behaviour").
 //! `derived`'s `ce_entries`, `ce_orders` and `chars_spill` are copied to what
 //! their own headers count ([`ce_bytes`], `CE_ORDERS_LIVE`, [`spill_bytes`]; each
 //! doc names the writers that keep the rest zero), and `ce_members`, which
@@ -453,6 +457,24 @@ fn copy_act_sets(
     }
 }
 
+/// Zeroes the `2 * n` per-seat key words of `SeatSupply` (past `act_sets` in
+/// `mana_potential`) and `ListingMemo` (in `cast_cand`) so a forked buffer
+/// never hits a cached entry from a previous world (05 "Incremental behaviour").
+#[inline]
+fn clear_memo_keys(mana: &mut [u8], cast: &mut [u8], act_sets: usize, n: usize) {
+    use crate::store::d05_cast_resolve::{ListingMemo, SeatSupply};
+    for seat in 0..n {
+        let m_at = act_sets + seat * SeatSupply::SIZE;
+        if let Some(k) = mana.get_mut(m_at..m_at + 4) {
+            k.fill(0);
+        }
+        let c_at = seat * ListingMemo::SIZE;
+        if let Some(k) = cast.get_mut(c_at..c_at + 4) {
+            k.fill(0);
+        }
+    }
+}
+
 /// The bytes of `ce_entries` a fork copies: every row below the larger of the
 /// two buffers' entry counts (`ce_orders`' header), or the whole region when
 /// either buffer owes a `ce` rebuild.
@@ -530,8 +552,8 @@ macro_rules! layout {
         pub mod $m {
             use super::{
                 CE_BITMAPS_AT, COMBAT_PAIRS, COMBAT_ROWS, INDEX_ENTRY_BYTES, REPL_VIEW,
-                TRIG_VIEW, ce_bytes, combat_count, copy_act_sets, copy_index, copy_rows,
-                copy_sba_cand, extent_pair, size, spill_bytes, words,
+                TRIG_VIEW, ce_bytes, clear_memo_keys, combat_count, copy_act_sets, copy_index,
+                copy_rows, copy_sba_cand, extent_pair, size, spill_bytes, words,
             };
             use crate::store::$m::{Derived, N, S, Store};
             use crate::zone;
@@ -591,6 +613,15 @@ macro_rules! layout {
             // The combat header holds both counts the tables are copied to.
             const _: () = assert!(
                 COMBAT_PAIRS + 2 <= size(|x: &Store| &x.combat)
+            );
+            // Both per-seat memo tables fit their reserved regions.
+            const _: () = assert!(
+                ACT_SETS + N * crate::store::d05_cast_resolve::SeatSupply::SIZE
+                    <= size(|x: &Derived| &x.mana_potential)
+            );
+            const _: () = assert!(
+                N * crate::store::d05_cast_resolve::ListingMemo::SIZE
+                    <= size(|x: &Derived| &x.cast_cand)
             );
 
             /// Copies `g`'s live store bytes into `dg`: the frames below
@@ -704,6 +735,7 @@ macro_rules! layout {
                     (N, S, dh),
                     ACT_SETS,
                 );
+                clear_memo_keys(&mut dd.mana_potential, &mut dd.cast_cand, ACT_SETS, N);
                 derived_fields!(copy!(dd, d;));
             }
 
@@ -720,6 +752,26 @@ macro_rules! layout {
                 if let (Some(t), Some(f)) = (to.get_mut(a..b), from.get(a..b)) {
                     t.copy_from_slice(f);
                 }
+            }
+
+            /// Whether two `derived` buffers hold the same live bytes: every
+            /// region equal except the lazy per-seat memo tails
+            /// (`mana_potential[ACT_SETS..]` and `cast_cand`), whose `2 * N`
+            /// key words fork clears to zero instead of copying their payloads
+            /// (05 "Incremental behaviour").
+            pub fn derived_live_eq(a: &Derived, b: &Derived) -> bool {
+                derived_fields!(eq!(a, b;))
+                    && derived_pad_fields!(eq!(a, b;))
+                    && counted_fields!(eq!(a, b;))
+                    && a.repl_index == b.repl_index
+                    && a.trig_index == b.trig_index
+                    && a.sba_cand == b.sba_cand
+                    && a.ce_members == b.ce_members
+                    && a.dirty == b.dirty
+                    && a.slot_marks == b.slot_marks
+                    && a.chars == b.chars
+                    && a.mana_potential.get(..ACT_SETS) == b.mana_potential.get(..ACT_SETS)
+                    && a.seat_view == b.seat_view
             }
 
             /// Whether two stores hold the same live bytes: every region

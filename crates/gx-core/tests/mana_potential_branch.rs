@@ -506,7 +506,9 @@ fn a_battlefield_condition_asks_the_battlefield_only() {
     let board = [SOURCE_G, HUGE, COND_D];
     let mut w = World::new(1, &board);
     assert_eq!(green(&w.potential()), 3, "the Druid is there: 1 + 2");
-    // The views are fresh now: what is asked next, the condition asks.
+    // The views are fresh now: bump `POOL` (unread by views) to bypass the
+    // cached `SeatSupply` so the condition walk runs again.
+    gx_state::event::EmitDerived::regions(&mut *w.d).bump(gx_state::event::facet::POOL);
     w.book.asked.set(0);
     let sup = w.with(|cx| potential(cx, 1));
     assert_eq!(green(&sup), 3);

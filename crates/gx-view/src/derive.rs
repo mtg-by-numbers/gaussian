@@ -323,8 +323,12 @@ pub struct Parts<'a> {
     /// The `mana_potential` region (05): its first [`crate::act_sets::bytes`]
     /// bytes hold the per-seat activation sets (three per seat) and the
     /// three ability-mask bytes per slot that `sba_cand`'s refresh keeps
-    /// ([`crate::act_sets`]).
+    /// ([`crate::act_sets`]), followed by `N` per-seat `SeatSupply` records
+    /// ([`crate::mana_potential`]).
     pub mana_potential: &'a mut [u8],
+    /// The `cast_cand` region (05): `N` per-seat `ListingMemo` records
+    /// ([`crate::cast_cand`]).
+    pub cast_cand: &'a mut [u8],
     /// `chars`: one 48-byte `ChEntry` per slot (06).
     pub chars: &'a mut [u8],
     /// `chars` spill: entry 0 is the pool header (the u16 high-water mark at
@@ -352,6 +356,8 @@ pub struct View<'a> {
     pub trig_index: &'a [u8],
     /// The `mana_potential` region (see [`Parts::mana_potential`]).
     pub mana_potential: &'a [u8],
+    /// The `cast_cand` region (see [`Parts::cast_cand`]).
+    pub cast_cand: &'a [u8],
     /// `chars`.
     pub chars: &'a [u8],
     /// `chars` spill (see [`Parts::chars_spill`]).

@@ -13,13 +13,24 @@ use crate::control::activate::SLOT_WORDS;
 /// [`super::try_potential_into`], and into `met` what the walk met, with
 /// whether some ready test read an activation condition ([`Met::cond`], from
 /// `Env::cond_read`, which a walk nested in another leaves set for the outer).
+/// Returns whether the supply is exact (no declared limit counted and at least
+/// one empty pool cell), serving from `derived.mana_potential`'s per-seat
+/// `SeatSupply` cache when fresh (05 D-IL2).
 pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     s: &mut Supply,
     met: &mut Met,
     memo: Option<&mut super::super::plain::Memo>,
-) -> Result<(), StepError> {
+) -> Result<bool, StepError> {
+    cx.pull(gx_view::derive::ViewId::SbaCand)?;
+    let key = super::cache::key_of(cx, seat);
+    if let Some(k) = key
+        && let Some(exact) = super::cache::try_load_supply(cx, seat, k, s, Some(met))
+    {
+        return Ok(exact);
+    }
+    let approx = cx.env.mana_approx;
     let outer = core::mem::take(&mut cx.env.cond_read);
     let always = core::mem::take(&mut cx.env.cond_always);
     let fields = core::mem::take(&mut cx.env.cond_fields);
@@ -35,7 +46,12 @@ pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx.env.cond_read |= outer;
     cx.env.cond_always |= always;
     cx.env.cond_fields |= fields;
-    walked
+    walked?;
+    let exact = super::super::afford::Afford::exact_of(s, approx, cx.env.mana_approx);
+    if let Some(k) = key {
+        super::cache::store_supply(cx, seat, k, s, met, exact);
+    }
+    Ok(exact)
 }
 
 /// What a potential walk read besides the seat's mana sources, so that a caller
@@ -93,6 +109,18 @@ impl Met {
         self.taps = false;
         (self.cond, self.always, self.fields) = (false, false, 0);
         self.seen = None;
+    }
+    /// Whether this `Met` equals [`Self::note_plain`]: no cost leg looked at
+    /// any slot, no mana triggers fired, no life-budget shortfall, and no
+    /// activation condition was read.
+    #[inline]
+    pub(super) fn is_plain(&self) -> bool {
+        !self.triggers
+            && !self.life_short
+            && !self.cond
+            && !self.always
+            && self.fields == 0
+            && !self.took_any()
     }
     /// Notes what the walk with `budget` met. In place: the set is copied only
     /// when a leg asked, and most walks have no such leg.

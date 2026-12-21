@@ -503,7 +503,10 @@ fn same_as_a_whole_copy<P: Program>(src: &CardRoot, other: &CardRoot, book: &P, 
         fk::live_eq(&a, &b),
         "after the fork: the live store bytes differ"
     );
-    assert!(*da == *db, "after the fork: `derived` differs");
+    assert!(
+        fk::derived_live_eq(&da, &db),
+        "after the fork: `derived` differs"
+    );
     // The same one decision on both keeps them equal: a bounded copy that
     // left a live byte behind reads it here.
     play_one(&mut a, &mut da, book, x, src.decision.tag);
@@ -512,7 +515,10 @@ fn same_as_a_whole_copy<P: Program>(src: &CardRoot, other: &CardRoot, book: &P, 
         fk::live_eq(&a, &b),
         "after a decision: the live store bytes differ"
     );
-    assert!(*da == *db, "after a decision: `derived` differs");
+    assert!(
+        fk::derived_live_eq(&da, &db),
+        "after a decision: `derived` differs"
+    );
 }
 
 #[test]

@@ -173,6 +173,9 @@ fn a_list_reads_granted_mana_abilities_in_line_with_their_number() {
     for (k, grants) in [4u8, 8, 16].into_iter().enumerate() {
         let mut w = World::new(grants);
         let p = w.priority();
+        // Invalidate the priority listing memo populated during `priority()`
+        // so `list(&p)` measures a fresh listing's program reads.
+        w.d.cast_cand.fill(0);
         let (codes, r) = w.list(&p);
         reads[k] = r;
         for i in 0..grants {
