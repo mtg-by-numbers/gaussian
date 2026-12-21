@@ -69,22 +69,27 @@ minute each at 4 jobs; a build of the same inputs is taken from the runner box's
 seeds on both: each deck's mirror table for 16 seeds, six fixed mixed pods of four decks in four seat orders
 for 4 seeds, and each deck's mirror once with a search seat (tree search, 16 simulations) at seat 0. Each game
 is its own process, less its table's setup, so every game has its own count, exact to about 1,000 instructions
-in 160 million. Playing the corpus takes about 10 seconds a side on 8 cores; with both builds the check takes
-about 3 minutes, and about a minute and a half when the base build is in the cache. The `fast` profile's counts differ
+in 160 million. Playing the corpus takes about 13 seconds a side on 8 cores; with both builds the check took
+163 seconds on #6518, and about a minute and a half when the base build is in the cache. The `fast` profile's counts differ
 from release, but both sides use it and only their ratio is read: on #6518 the two profiles flag the same decks
 within a point (below).
 
-A game whose play hash is the same on both sides compares instructions; a game whose play changed compares
-instructions per decision. It flags:
+Only games whose play hash is the same on both sides drive the flags: the same game on both sides compares
+instructions, like for like. It flags:
 
 | What | Over |
 |---|--:|
-| the corpus total | +2% |
-| one deck (its mirror games) | +10% |
+| the corpus total, over the games whose play is the same | +2% |
+| one deck, over its mirror games whose play is the same | +10% |
 | one game whose play is the same | +25% |
 
-It also flags a game that ends in an error or a panic at the head and did not at the base, and a process that
-failed.
+A game whose play changed is compared per decision and printed as advisory (`play changed`), never a flag: two
+different games differ in cost per decision for reasons that are not cost. Every game it cannot compare is a
+flag, never a silent drop: a game on one side only, a process that failed or timed out on either side, a game
+that now ends in a cap, a stall, an error or a panic where the base's ended, and a game whose table setup has
+no count. Each process has a time limit (30 seconds and 10 a game), and the whole run a deadline (420 seconds
+from the start, builds included): what has not started by then is flagged as unplayed, and what finished is
+still compared.
 
 It prints the 10 games that rose most, each with the command that replays it under `perf stat` or Callgrind:
 `python3 -I tools/bench/widecheck.py replay KEY --bin PLAY [--callgrind]`.
@@ -100,7 +105,7 @@ and every per-decision row less than 0.1%. On the commits just before and after 
 | Profile | Corpus | Deck 087 | Deck 098 | Deck 117 | Games over +25% |
 |---|--:|--:|--:|--:|--:|
 | `fast` | +7.56% | +30.23% | +24.59% | +23.46% | 36 |
-| release | +7.77% | +30.97% | +24.65% | +23.33% | 36 |
+| release | +7.76% | +30.96% | +24.64% | +23.33% | 36 |
 
-Across two docs-only commits, each side built on its own, it stays quiet: the corpus at +0.00% and no game
-past +0.03%. (A diff that changes nothing `play` is built from ends before building: QUIET.)
+Every one of the 300 games kept its play, so every one drives the flags. Across two docs-only commits, each side
+built on its own, it stays quiet: the corpus at +0.00% and no game past +0.04%. (A diff that changes nothing `play` is built from ends before building: QUIET.)

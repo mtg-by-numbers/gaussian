@@ -5,8 +5,10 @@ what moved and the flags; `--blocking` (not yet used by CI) makes a flag exit 1.
 
   python3 -I tools/bench/widecheck.py run --bin PLAY --out DIR [--corpus pr|daily] [--seeds N] [--jobs N]
   python3 -I tools/bench/widecheck.py compare BASE_DIR HEAD_DIR [--blocking]
-  python3 -I tools/bench/widecheck.py ci --base SHA [--jobs N] [--blocking]
+  python3 -I tools/bench/widecheck.py ci --base SHA [--jobs N] [--blocking] [--deadline S]
+  python3 -I tools/bench/widecheck.py same-build --base SHA [--head SHA]
   python3 -I tools/bench/widecheck.py daily --bin PLAY --out DIR [--seeds N] [--data FILE] [--page FILE]
+  python3 -I tools/bench/widecheck.py due --data FILE [--data FILE]
   python3 -I tools/bench/widecheck.py replay KEY --bin PLAY [--callgrind]
 
 The pull request corpus (`pr`) is 300 games at fixed seeds: each deck as a mirror table (one deck at all four
@@ -16,13 +18,17 @@ process's user instructions less those of the same table stopped before its firs
 card pool, the deck links and the deal are taken out, so the figure is the game's own, exact to about 1,000
 instructions in 160 million. That setup is printed as its own line.
 
-Comparing two runs: a game whose play hash is equal on both sides compares instructions; a game whose play
-changed compares instructions per decision (scaled to the base's decisions, so it adds to the totals). Flags:
-the corpus total over +2%, a deck (its mirror games) over +10%, one game over +25% with an equal hash.
+Comparing two runs: only games whose play hash is equal on both sides drive the flags (the corpus total over
++2%, a deck's mirror games over +10%, one game over +25%), comparing instructions like for like. A game whose
+play changed is compared per decision and printed as advisory. Every game that cannot be compared is a flag: on
+one side only, an error or a timeout on either side, unplayed by the deadline, uncounted, or newly ending in a
+cap, a stall, an error or a panic. `ci` has a deadline (420 s by default) and still compares what finished.
 
 `daily` plays the mirror tables only, in blocks of seeds per process, and writes the per-deck table: per
 decision, per turn and per game as multiples of the median deck, with an outlier flag (robust z of the log
-over the decks, median and 1.4826 x MAD, at |z| > 3.5).
+over the decks, median and 1.4826 x MAD, at |z| > 3.5); a deck with no ended game or more than 5% of its games
+capped or broken is flagged for that. A failed block, or a deck with no counted game, fails the run and writes
+no table.
 
 The deck lists are committed Oracle id lists (no card names): eight in crates/gx-bench/tests/m1/, the other
 four in tools/bench/widecheck/. The card data is GX_ORACLE_DIR, as for `play`. With no perf, no binary or no
@@ -30,14 +36,18 @@ card data the run says so and exits 2: never a silent pass.
 """
 
 import argparse
+import fcntl
+import fnmatch
 import hashlib
 import json
 import os
 import shutil
+import signal
 import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -52,10 +62,14 @@ SEARCH = {"strategy": "tree", "sims": 16, "worlds": 0, "max_steps": 32, "limit":
 CAP = 20000
 TOTAL, DECK, GAME = 0.02, 0.10, 0.25  # the flag lines: corpus, deck, one game with an equal hash
 Z_FLAG = 3.5
+BAD_SHARE = 0.05  # a deck with more of its games capped or broken than this is flagged in the daily table
 BROKEN = ("error", "panic")
 DAILY_HOUR = 8  # UTC: opsd's morning bench slot
-# What the play binary is built from: a change outside these cannot change a count.
-BUILD_INPUTS = ("crates", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo", "tools/gen", "alloc")
+# Seconds a process may take: a game is well under one, a loop to the decision cap a few; a hang or a tenfold
+# slowdown ends here as an error, never at the job's outer timeout.
+PROC_BASE, PROC_PER_GAME = 30, 10
+DEADLINE = 420  # `ci`: seconds from its start; what has not started by then is counted as unplayed
+STALE = 3600  # `ci` sweeps its own scratch directories older than this (a killed run leaves them)
 
 
 def game(table, decks, order, seed, seat0="hbot", group="mirror"):
@@ -141,14 +155,73 @@ def play_env(decks):
     return env
 
 
-def play_one(binary, it, work, env):
-    """Runs one item; returns (item, instructions, rows, summary, error)."""
+RUNNING = set()  # the process groups this run started: a SIGTERM kills them before the scratch is removed
+STOPPING = threading.Event()  # set by SIGTERM: queued items start nothing
+_RUN_LOCK = threading.Lock()
+
+
+def run_proc(cmd, timeout=None, **kw):
+    """subprocess.run in its own process group, killed whole on a timeout (perf's child too) or a SIGTERM."""
+    with _RUN_LOCK:
+        if STOPPING.is_set():
+            raise subprocess.TimeoutExpired(cmd, 0)
+        p = subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+        RUNNING.add(p)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        kill(p)
+        p.communicate()
+        raise
+    finally:
+        with _RUN_LOCK:
+            RUNNING.discard(p)
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
+def kill(p):
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def on_term(signum, frame):
+    """SIGTERM (the job's timeout): kill every child group, then unwind so the scratch directories go."""
+    with _RUN_LOCK:
+        STOPPING.set()
+        for p in list(RUNNING):
+            kill(p)
+    raise SystemExit(128 + signum)
+
+
+def proc_limit(it):
+    return PROC_BASE + PROC_PER_GAME * (it["seeds"][1] - it["seeds"][0] + 1)
+
+
+def play_one(binary, it, work, env, deadline=None):
+    """Runs one item; returns (item, instructions, rows, summary, error). The error is "unplayed" for an item
+    not finished by `deadline` (not started, or cut at it), "timeout after N s" for one that ran past its own
+    limit."""
+    limit = proc_limit(it)
+    cut = False
+    if STOPPING.is_set():
+        return it, None, [], {}, "unplayed"
+    if deadline is not None:
+        left = deadline - time.time()
+        if left <= 0:
+            return it, None, [], {}, "unplayed"
+        cut = left < limit
+        limit = min(limit, left)
     name = hashlib.sha1(it["key"].encode()).hexdigest()[:12]
     rf, out = os.path.join(work, name + ".toml"), name + ".jsonl"
     with open(rf, "w") as f:
         f.write(runfile(it, out))
-    p = subprocess.run(["perf", "stat", "-x,", "-e", "instructions:u", "--", binary, rf, "--workers", "1"],
-                       cwd=work, env=env, capture_output=True, text=True)
+    try:
+        p = run_proc(["perf", "stat", "-x,", "-e", "instructions:u", "--", binary, rf, "--workers", "1"],
+                     timeout=limit, cwd=work, env=env, text=True)
+    except subprocess.TimeoutExpired:
+        return it, None, [], {}, "unplayed" if cut or STOPPING.is_set() else f"timeout after {limit:.0f} s"
     ir = instructions(p.stderr)
     rows = []
     if os.path.exists(os.path.join(work, out)):
@@ -161,7 +234,7 @@ def play_one(binary, it, work, env):
     return it, ir, rows, summary, err
 
 
-def split_out(binary, games, setup, work, env, jobs):
+def split_out(binary, games, setup, work, env, jobs, deadline=None):
     """A block's game that hit a cap, stalled or broke is replayed alone and taken out of the block's count and
     rows (kept under `out`): one loop to the decision cap costs as much as a hundred games and would swamp its
     deck's figures."""
@@ -169,7 +242,7 @@ def split_out(binary, games, setup, work, env, jobs):
             for g in games if len(g["rows"]) > 1 and g["instr"] is not None
             for r in g["rows"] if r["outcome"] != "ended"]
     with ThreadPoolExecutor(jobs) as ex:
-        done = list(ex.map(lambda t: play_one(binary, t[1], work, env), todo))
+        done = list(ex.map(lambda t: play_one(binary, t[1], work, env, deadline), todo))
     for (g, _), (it, ir, rows, _, err) in zip(todo, done):
         if err or len(rows) != 1:
             g["instr"] = None  # the block cannot be split: it counts for nothing
@@ -186,8 +259,10 @@ def default_jobs():
     return max(1, int(os.environ.get("GX_JOBS") or min(16, os.cpu_count() or 2)))
 
 
-def run(binary, out, name="pr", seeds=None, jobs=None, log=print):
-    """Plays a corpus with `binary`; writes and returns OUT/widecheck.json."""
+def run(binary, out, name="pr", seeds=None, jobs=None, log=print, deadline=None):
+    """Plays a corpus with `binary`; writes and returns OUT/widecheck.json. An item not started by `deadline`
+    (a time.time() value) is listed under `unplayed`; one that fails or times out under `errors`."""
+    binary = os.path.abspath(binary)  # the processes run in the work directory
     os.makedirs(out, exist_ok=True)
     work = os.path.join(out, "work")
     os.makedirs(work, exist_ok=True)
@@ -197,14 +272,25 @@ def run(binary, out, name="pr", seeds=None, jobs=None, log=print):
     todo = setup_items(items) + items
     jobs = jobs or default_jobs()
     t0 = time.time()
+    setup, games, errors, standins, unplayed = {}, [], [], {}, []
+    why = "not finished by the deadline"
     # A new build lowers the card release into the box's lowered cache on its first run (keyed by the lowering
     # sources); processes that start cold all pay for it. One stand-in table's setup first, alone, warms it.
+    # If it fails, nothing else is played: the run is an error, never an empty pass.
     warm = next((s for s in todo if s.get("cap") == 0 and "087" in s["decks"]), todo[0])  # 087 has stand-ins
-    play_one(binary, dict(warm, key="warm/" + warm["key"]), work, env)
-    with ThreadPoolExecutor(jobs) as ex:
-        done = list(ex.map(lambda it: play_one(binary, it, work, env), todo))
-    setup, games, errors, standins = {}, [], [], {}
+    _, _, _, _, werr = play_one(binary, dict(warm, key="warm/" + warm["key"]), work, env, deadline)
+    if werr:
+        errors.append({"key": "warm-up", "error": werr})
+        unplayed = [it["key"] for it in items]
+        why = "the warm-up failed"
+        done = []
+    else:
+        with ThreadPoolExecutor(jobs) as ex:
+            done = list(ex.map(lambda it: play_one(binary, it, work, env, deadline), todo))
     for it, ir, rows, summ, err in done:
+        if err == "unplayed" and it.get("cap") != 0:
+            unplayed.append(it["key"])  # an unplayed setup leaves its games uncounted, and they say so
+            continue
         if err:
             errors.append({"key": it["key"], "error": err})
             continue
@@ -219,26 +305,36 @@ def run(binary, out, name="pr", seeds=None, jobs=None, log=print):
     for g in games:
         base = setup.get((g["table"], g["order"], g["seat0"]))
         g["instr"] = None if base is None else g["process"] - base
-    split_out(binary, games, setup, work, env, jobs)
+    split_out(binary, games, setup, work, env, jobs, deadline)
     data = {"version": 1, "corpus": name, "binary": os.path.abspath(binary), "lists": digest, "jobs": jobs,
             "wall_s": round(time.time() - t0, 1), "setup": {"/".join(k): v for k, v in sorted(setup.items())},
-            "standins": dict(sorted(standins.items())), "games": games, "errors": errors}
+            "standins": dict(sorted(standins.items())), "games": games, "errors": errors, "unplayed": unplayed,
+            "unplayed_why": why if unplayed else ""}
     with open(os.path.join(out, "widecheck.json"), "w") as f:
         json.dump(data, f, indent=0)
     shutil.rmtree(work, ignore_errors=True)
     log(f"widecheck: {len(games)} processes, {sum(len(g['rows']) for g in games)} games, "
-        f"{len(errors)} errors, {data['wall_s']} s on {jobs} jobs")
+        f"{len(errors)} errors, {len(unplayed)} unplayed, {data['wall_s']} s on {jobs} jobs")
     return data
 
 
-def per_game(data):
-    """key -> (instructions, decisions, hash, item) for single-game items with a count."""
-    out = {}
-    for g in data["games"]:
-        if len(g["rows"]) == 1 and g.get("instr") is not None:
+def status(data):
+    """Every game key of a run: ("ok", (instructions, decisions, hash, item)) or (why not, detail)."""
+    st = {}
+    for g in data.get("games", []):
+        if g.get("instr") is None:
+            st[g["key"]] = ("uncounted", "its table's setup has no count")
+        elif len(g["rows"]) != 1:
+            st[g["key"]] = ("uncounted", f"{len(g['rows'])} rows")
+        else:
             r = g["rows"][0]
-            out[g["key"]] = (g["instr"], r["decisions"], r["hash"], g)
-    return out
+            st[g["key"]] = ("ok", (g["instr"], r["decisions"], r["hash"], g))
+    for k in data.get("unplayed", []):
+        st[k] = ("unplayed", "not started by the deadline")
+    for e in data.get("errors", []):
+        if not e["key"].startswith(("setup/", "warm")):
+            st[e["key"]] = ("error", e["error"])
+    return st
 
 
 def pct(r):
@@ -246,53 +342,88 @@ def pct(r):
 
 
 def compare(base, head, binary="PLAY"):
-    """(lines, flags) of head against base."""
-    b, h = per_game(base), per_game(head)
-    lines, flags, moved = [], [], []
-    tot_b = tot_h = 0.0
-    decks = {}
-    changed = 0
-    for key in sorted(b.keys() & h.keys()):
-        (bi, bd, bh, g), (hi, hd, hh, _) = b[key], h[key]
-        same = bh == hh
-        changed += not same
-        r = hi / bi if same else (hi / max(hd, 1)) / (bi / max(bd, 1))
-        tot_b += bi
-        tot_h += bi * r
-        if g["group"] == "mirror":
-            acc = decks.setdefault(g["decks"][0], [0.0, 0.0])
-            acc[0] += bi
-            acc[1] += bi * r
-        moved.append((r, key, same, g))
-        if same and r > 1 + GAME:
-            flags.append(f"game {key} {pct(r)} with the same play (over +{GAME:.0%})")
-        if h[key][3]["rows"][0]["outcome"] in BROKEN and g["rows"][0]["outcome"] not in BROKEN:
-            flags.append(f"broken {key} now ends in {h[key][3]['rows'][0]['outcome']} (base: {g['rows'][0]['outcome']})")
-    gone = sorted(b.keys() - h.keys())
-    if not tot_b:
-        return ["widecheck: no game was played on both sides: nothing compared"], ["nothing compared"]
-    total = tot_h / tot_b
-    lines.append(f"widecheck: corpus {pct(total)} over {len(moved)} games ({changed} with changed play, compared per "
-                 f"decision); {len(gone)} base games missing from head")
-    if total > 1 + TOTAL:
-        flags.insert(0, f"corpus total {pct(total)} (over +{TOTAL:.0%})")
+    """(lines, flags, advisory) of head against base.
+
+    Only games whose play is the same on both sides drive the cost flags (corpus, deck, game): their counts
+    compare like for like. A game whose play changed is compared per decision and reported as advisory, since
+    two different games' costs per decision differ for reasons that are not cost. Every game that cannot be
+    compared is a flag: an error or timeout on either side, unplayed, uncounted, on one side only, or a game
+    that now ends in a cap, a stall, an error or a panic where the base's did not."""
+    b, h = status(base), status(head)
+    lines, flags, advisory, moved = [], [], [], []
+    same_b = same_h = chg_b = chg_h = 0.0
+    decks, chg_decks = {}, {}
+    n_same = n_chg = 0
+    for e in base.get("errors", []):
+        flags.append(f"error {e['key']} on base: {e['error'][-160:]}")
+    for e in head.get("errors", []):
+        flags.append(f"error {e['key']} on head: {e['error'][-160:]}")
+    unplayed = [k for k in sorted(b.keys() | h.keys()) if "unplayed" in (b.get(k, ("",))[0], h.get(k, ("",))[0])]
+    if unplayed:
+        why = "; ".join(sorted({d.get("unplayed_why") or "not finished by the deadline"
+                                for d in (base, head) if d.get("unplayed")}))
+        flags.append(f"{len(unplayed)} games unplayed: {why} (base "
+                     f"{sum(b.get(k, ('',))[0] == 'unplayed' for k in unplayed)}, head "
+                     f"{sum(h.get(k, ('',))[0] == 'unplayed' for k in unplayed)})")
+    for key in sorted(b.keys() | h.keys()):
+        bs, hs = b.get(key, ("absent", "")), h.get(key, ("absent", ""))
+        if bs[0] != "ok" or hs[0] != "ok":
+            if "unplayed" not in (bs[0], hs[0]) and "error" not in (bs[0], hs[0]):
+                flags.append(f"game {key} not compared: base {bs[0]}, head {hs[0]}")
+            continue
+        (bi, bd, bh, g), (hi, hd, hh, hg) = bs[1], hs[1]
+        bo, ho = g["rows"][0]["outcome"], hg["rows"][0]["outcome"]
+        if ho != "ended" and ho != bo:
+            flags.append(f"game {key} now ends in {ho} (base: {bo})")
+        if bh == hh:
+            n_same += 1
+            r = hi / bi
+            same_b += bi
+            same_h += hi
+            if g["group"] == "mirror":
+                acc = decks.setdefault(g["decks"][0], [0.0, 0.0])
+                acc[0] += bi
+                acc[1] += hi
+            if r > 1 + GAME:
+                flags.append(f"game {key} {pct(r)} with the same play (over +{GAME:.0%})")
+        else:
+            n_chg += 1
+            r = (hi / max(hd, 1)) / (bi / max(bd, 1))
+            chg_b += bi
+            chg_h += bi * r
+            if g["group"] == "mirror":
+                chg_decks.setdefault(g["decks"][0], 0)
+                chg_decks[g["decks"][0]] += 1
+        moved.append((r, key, bh == hh))
+    if not moved:
+        return ["widecheck: no game was counted on both sides: nothing compared"], flags + ["nothing compared"], advisory
+    if same_b:
+        total = same_h / same_b
+        lines.append(f"widecheck: corpus {pct(total)} over the {n_same} games whose play is the same "
+                     f"({n_chg} changed play)")
+        if total > 1 + TOTAL:
+            flags.insert(0, f"corpus total {pct(total)} over the games whose play is the same (over +{TOTAL:.0%})")
+    else:
+        lines.append(f"widecheck: no game kept its play ({n_chg} changed): cost is not compared like for like")
+        advisory.append(f"play changed in all {n_chg} compared games: no like-for-like cost")
+    if n_chg:
+        advisory.append(f"play changed in {n_chg} games: {pct(chg_h / chg_b)} per decision over them (not a cost "
+                        "comparison: different games)")
     for d, (x, y) in sorted(decks.items(), key=lambda kv: -kv[1][1] / kv[1][0]):
-        lines.append(f"  deck {d}: {pct(y / x)}")
+        lines.append(f"  deck {d}: {pct(y / x)}" + (f" ({chg_decks[d]} mirror games changed play)" if d in chg_decks else ""))
         if y / x > 1 + DECK:
-            flags.append(f"deck {d} {pct(y / x)} (over +{DECK:.0%})")
+            flags.append(f"deck {d} {pct(y / x)} over its mirror games whose play is the same (over +{DECK:.0%})")
+    for d in sorted(set(chg_decks) - set(decks)):
+        advisory.append(f"deck {d}: play changed in all its {chg_decks[d]} mirror games")
     both = base.get("setup", {}).keys() & head.get("setup", {}).keys()
     if both:
         sb, sh = sum(base["setup"][k] for k in both), sum(head["setup"][k] for k in both)
         lines.append(f"  setup (card pool, links, deal; not in the totals): {pct(sh / sb)}")
     lines.append("  worst 10 games (replay and profile with the command on each line):")
-    for r, key, same, g in sorted(moved, key=lambda t: -t[0])[:10]:
+    for r, key, same in sorted(moved, key=lambda t: -t[0])[:10]:
         lines.append(f"    {key} {pct(r)} {'same play' if same else 'play changed, per decision'}: "
                      f"python3 -I tools/bench/widecheck.py replay {key} --bin {binary} [--callgrind]")
-    for key in gone[:10]:
-        lines.append(f"  missing in head: {key}")
-    for e in head.get("errors", [])[:10]:
-        flags.append(f"error {e['key']}: {e['error'][-160:]}")
-    return lines, flags
+    return lines, flags, advisory
 
 
 def robust(values):
@@ -307,21 +438,22 @@ def robust(values):
 
 
 def deck_table(data):
-    """Per deck: games, turns, decisions, instructions per decision / turn / game; x median and robust z."""
+    """Per deck: games, turns, decisions, instructions per decision / turn / game; x median and robust z. A deck
+    with no ended game, or more than BAD_SHARE of its games capped or broken, is flagged for that."""
     acc = {}
     for g in data["games"]:
-        if g["group"] != "mirror" or g.get("instr") is None:
+        if g["group"] != "mirror":
             continue
         a = acc.setdefault(g["decks"][0], {"games": 0, "turns": 0, "decisions": 0, "instr": 0, "capped": 0, "broken": 0})
         ended = [r for r in g["rows"] if r["outcome"] == "ended"]
-        if len(ended) < len(g["rows"]):
-            continue  # a single game that did not end: counted below, never in the figures
+        if g.get("instr") is None or len(ended) < len(g["rows"]):
+            continue  # an uncounted block, or a single game that did not end: never in the figures
         a["games"] += len(ended)
         a["turns"] += sum(r["turns"] for r in ended)
         a["decisions"] += sum(r["decisions"] for r in ended)
         a["instr"] += g["instr"]
     for g in data["games"]:
-        if g["group"] == "mirror" and g["decks"][0] in acc:
+        if g["group"] == "mirror":
             a = acc[g["decks"][0]]
             for r in g.get("out", []) + [r for r in g["rows"] if r["outcome"] != "ended"]:
                 a["broken" if r["outcome"] in BROKEN else "capped"] += 1
@@ -330,18 +462,24 @@ def deck_table(data):
         rows[d] = dict(a, standins=data.get("standins", {}).get(d), per_decision=a["instr"] / max(a["decisions"], 1),
                        per_turn=a["instr"] / max(a["turns"], 1), per_game=a["instr"] / max(a["games"], 1),
                        decisions_per_turn=a["decisions"] / max(a["turns"], 1), turns_per_game=a["turns"] / max(a["games"], 1))
+    live = [d for d, r in rows.items() if r["games"]]
     for f in ("per_decision", "per_turn", "per_game", "decisions_per_turn", "turns_per_game"):
-        vals = {d: r[f] for d, r in rows.items()}
+        vals = {d: rows[d][f] for d in live}
         med = statistics.median(vals.values()) if vals else 1
         z = robust(vals)
         for d in rows:
-            rows[d][f + "_x"] = vals[d] / med
+            rows[d][f + "_x"] = rows[d][f] / med if med else 0.0
             rows[d][f + "_z"] = z.get(d, 0.0)
     for d, r in rows.items():
+        bad = r["capped"] + r["broken"]
         r["flag"] = abs(r["per_game_z"]) > Z_FLAG or abs(r["per_decision_z"]) > Z_FLAG
         # which factor drives the flag: more turns, more decisions per turn, or more cost per decision
         r["driver"] = max(("turns per game", "turns_per_game_z"), ("decisions per turn", "decisions_per_turn_z"),
                           ("cost per decision", "per_decision_z"), key=lambda t: abs(r[t[1]]))[0]
+        if not r["games"]:
+            r["flag"], r["driver"] = True, "no game ended"
+        elif bad > BAD_SHARE * (r["games"] + bad):
+            r["flag"], r["driver"] = True, f"{bad} of {r['games'] + bad} games capped or broken"
     return rows
 
 
@@ -402,19 +540,22 @@ def write_daily(rows, meta, data_file, page_file):
             f.write(text)
 
 
-def due(data_file, now, hour=DAILY_HOUR):
-    """Whether the day's table is due at `now` (a UTC struct_time): 08:00 UTC has passed and the data file has
-    no run of this date. The pins workflow runs often (every two hours, and opsd's 00:00, 08:00 and 16:00
-    dispatches); this keeps it to the first run after 08:00, and a missed slot is caught by the next run."""
+def due(data_files, now, hour=DAILY_HOUR):
+    """Whether the day's table is due at `now` (a UTC struct_time): 08:00 UTC has passed and no data file has a
+    run of this date. The pins workflow runs at opsd's 00:00, 08:00 and 16:00 dispatches; this keeps the table to
+    the first run after 08:00, and a missed slot is caught by the next run. Pass main's file and the open pins
+    pull request's copy: a table made at 08:00 whose pull request has not merged by 16:00 is not made twice."""
     if now.tm_hour < hour:
         return False
     today = time.strftime("%Y-%m-%d", now)
-    try:
-        with open(data_file) as f:
-            runs = json.load(f).get("runs", [])
-    except FileNotFoundError:
-        runs = []
-    return all(r.get("date") != today for r in runs)
+    for data_file in [data_files] if isinstance(data_files, str) else data_files:
+        try:
+            with open(data_file) as f:
+                if any(r.get("date") == today for r in json.load(f).get("runs", [])):
+                    return False
+        except (FileNotFoundError, ValueError):
+            continue
+    return True
 
 
 def git(*a, cwd=ROOT):
@@ -422,42 +563,83 @@ def git(*a, cwd=ROOT):
     return p.stdout.strip() if p.returncode == 0 else ""
 
 
-def build_key(sha):
-    """A digest of the tree objects the play binary is built from at `sha`."""
-    return hashlib.sha256("".join(f"{p}={git('rev-parse', f'{sha}:{p}')};" for p in BUILD_INPUTS).encode()).hexdigest()[:20]
+def build_inputs(root=ROOT):
+    """What the play binary is built from: every crate, and the inputs outside them that tools/ci/benched.py
+    names for the bench (the Cargo files, the toolchain pin, the generator and its layout and spec TOMLs, the
+    allocator sign-offs). One list, so the two never drift."""
+    sys.path.insert(0, os.path.join(root, "tools", "ci"))
+    try:
+        import benched
+    finally:
+        sys.path.pop(0)
+    return ("crates/",) + tuple(benched.EXTRA)
 
 
-def build(sha, cache, jobs, profile="fast", log=print):
+def build_key(sha, root=ROOT):
+    """A digest of the tree objects the play binary is built from at `sha` (a glob input: its matching entries)."""
+    parts = []
+    for p in build_inputs(root):
+        if any(c in p for c in "*?["):
+            listed = git("ls-tree", sha, os.path.dirname(p) + "/", cwd=root).splitlines()
+            parts.append(p + "=" + "|".join(sorted(x for x in listed if fnmatch.fnmatchcase(x.split("\t", 1)[-1], p))))
+        else:
+            parts.append(p + "=" + git("rev-parse", f"{sha}:{p.rstrip('/')}", cwd=root))
+    return hashlib.sha256(";".join(parts).encode()).hexdigest()[:20]
+
+
+def build(sha, cache, jobs, profile="fast", log=print, deadline=None):
     """A play binary built at `sha` in `profile`, from the box cache keyed by build_key and the profile.
 
     `fast` (no LTO, 16 units) builds in about a minute where `release` (fat LTO) takes six: two release builds do
     not fit a 10-minute job. Both sides use the same profile and only their ratio is read, never a fast count
-    on its own (runs/README.md)."""
+    on its own (runs/README.md). One build per key at a time (a lock per key): a second run of the same key
+    waits and takes the first one's binary. The binary is published by a rename of a file in its own directory,
+    so a reader sees the whole file or none."""
     key = f"{build_key(sha)}-{profile}"
     dest = os.path.join(cache, "bin", key, "play")
-    if os.path.isfile(dest):
-        os.utime(os.path.dirname(dest))
-        log(f"widecheck: play at {sha[:10]} from the cache ({key})")
-        return dest
-    work = tempfile.mkdtemp(prefix="widecheck-build-", dir=cache)
-    src, target = os.path.join(work, "src"), os.path.join(work, "target")
-    try:
-        os.makedirs(src)
-        arch = subprocess.run(["git", "-C", ROOT, "archive", sha], capture_output=True, check=True).stdout
-        subprocess.run(["tar", "-x", "-C", src], input=arch, check=True)
-        t0 = time.time()
-        env = dict(os.environ, CARGO_TARGET_DIR=target, CARGO_BUILD_JOBS=os.environ.get("CARGO_BUILD_JOBS") or str(jobs))
-        p = subprocess.run(["cargo", "build", "-q", "--profile", profile, "-p", "gx-bench", "--bin", "play"], cwd=src, env=env)
-        if p.returncode:
-            raise RuntimeError(f"cargo build at {sha[:10]} failed (exit {p.returncode})")
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        shutil.copy2(os.path.join(target, profile, "play"), dest + ".tmp")
-        os.replace(dest + ".tmp", dest)
-        log(f"widecheck: built play at {sha[:10]} ({profile}) in {time.time() - t0:.0f} s ({key})")
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    os.makedirs(os.path.join(cache, "locks"), exist_ok=True)
+    with open(os.path.join(cache, "locks", key), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if os.path.isfile(dest):
+            os.utime(os.path.dirname(dest))
+            log(f"widecheck: play at {sha[:10]} from the cache ({key})")
+            return dest
+        work = tempfile.mkdtemp(prefix="widecheck-build-", dir=cache)
+        src, target = os.path.join(work, "src"), os.path.join(work, "target")
+        try:
+            os.makedirs(src)
+            arch = subprocess.run(["git", "-C", ROOT, "archive", sha], capture_output=True, check=True).stdout
+            subprocess.run(["tar", "-x", "-C", src], input=arch, check=True)
+            t0 = time.time()
+            env = dict(os.environ, CARGO_TARGET_DIR=target, CARGO_BUILD_JOBS=os.environ.get("CARGO_BUILD_JOBS") or str(jobs))
+            left = None if deadline is None else max(1.0, deadline - time.time())
+            try:
+                p = run_proc(["cargo", "build", "-q", "--profile", profile, "-p", "gx-bench", "--bin", "play"],
+                             timeout=left, cwd=src, env=env, text=True)
+            except subprocess.TimeoutExpired:
+                raise RuntimeError(f"cargo build at {sha[:10]} did not finish by the deadline") from None
+            if p.returncode:
+                raise RuntimeError(f"cargo build at {sha[:10]} failed (exit {p.returncode}): {p.stderr.strip()[-400:]}")
+            fd, tmp = tempfile.mkstemp(prefix=".play-", dir=os.path.dirname(dest))
+            with os.fdopen(fd, "wb") as out, open(os.path.join(target, profile, "play"), "rb") as built:
+                shutil.copyfileobj(built, out)
+            os.chmod(tmp, 0o755)
+            os.replace(tmp, dest)
+            log(f"widecheck: built play at {sha[:10]} ({profile}) in {time.time() - t0:.0f} s ({key})")
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
     prune(os.path.join(cache, "bin"))
     return dest
+
+
+def sweep(cache, now=None, age=STALE):
+    """Removes this tool's scratch directories in `cache` older than `age` seconds (a killed run's)."""
+    now = time.time() if now is None else now
+    for name in os.listdir(cache):
+        path = os.path.join(cache, name)
+        if name.startswith("widecheck-") and os.path.isdir(path) and now - os.path.getmtime(path) > age:
+            shutil.rmtree(path, ignore_errors=True)
 
 
 def prune(bindir, keep=24):
@@ -477,14 +659,28 @@ def preconditions(binary=None):
     return None
 
 
-def report(lines, flags, blocking, most=12):
+def flag_kind(f):
+    """Per-game flags group by what they say (a rise, a new ending, not compared), errors together."""
+    w = f.split(" ")
+    if w[0] == "game" and len(w) > 2:
+        return "game rise" if w[2][:1] in "+-" else "game " + w[2]
+    return "error" if w[0] == "error" else f
+
+
+def report(lines, flags, blocking, advisory=(), most=12):
+    """Prints the comparison; a run of per-game flags of one kind is cut at `most` lines with a count."""
     for line in lines:
         print(line)
-    games = [f for f in flags if f.startswith("game ")]  # the rest (corpus, decks, broken games, errors) all print
-    for f in [f for f in flags if not f.startswith("game ")] + games[:most]:
-        print(f"widecheck: FLAG {f}")
-    if len(games) > most:
-        print(f"widecheck: FLAG and {len(games) - most} more games over +{GAME:.0%} with the same play")
+    kinds = {}
+    for f in flags:
+        kinds.setdefault(flag_kind(f), []).append(f)
+    for kind, fs in kinds.items():
+        for f in fs[:most]:
+            print(f"widecheck: FLAG {f}")
+        if len(fs) > most:
+            print(f"widecheck: FLAG and {len(fs) - most} more like the last")
+    for a in advisory:
+        print(f"widecheck: ADVISORY {a}")
     verdict = "FLAG" if flags else "QUIET"
     print(f"widecheck: {verdict}" + ("" if blocking else " (report-only: never fails)"))
     return 1 if flags and blocking else 0
@@ -499,6 +695,7 @@ def main(argv=None):
     r.add_argument("--corpus", default="pr", choices=("pr", "daily"))
     r.add_argument("--seeds", type=int)
     r.add_argument("--jobs", type=int)
+    r.add_argument("--deadline", type=float, help="seconds; what has not started by then is unplayed")
     c = sub.add_parser("compare")
     c.add_argument("base")
     c.add_argument("head")
@@ -511,6 +708,12 @@ def main(argv=None):
     ci.add_argument("--profile", default="fast", choices=("fast", "release"))
     ci.add_argument("--force", action="store_true", help="measure even when both sides build the same binary")
     ci.add_argument("--cache", default=os.path.join(os.path.expanduser("~"), ".cache", "gaussian", "widecheck"))
+    ci.add_argument("--deadline", type=float, default=DEADLINE,
+                    help=f"seconds from the start (default {DEADLINE}); builds and games past it are flagged, and "
+                         "what finished is still compared")
+    sb = sub.add_parser("same-build", help="print 1 when both commits build the same play binary, else 0")
+    sb.add_argument("--base", required=True)
+    sb.add_argument("--head", default="HEAD")
     dl = sub.add_parser("daily")
     dl.add_argument("--bin", required=True)
     dl.add_argument("--out", required=True)
@@ -519,20 +722,29 @@ def main(argv=None):
     dl.add_argument("--data")
     dl.add_argument("--page")
     dl.add_argument("--commit", default="")
+    dl.add_argument("--deadline", type=float, help="seconds; a block not started by then fails the run")
     du = sub.add_parser("due", help="print 1 when the day's table is due (no run today, 08:00 UTC passed), else 0")
-    du.add_argument("--data", required=True)
+    du.add_argument("--data", required=True, action="append",
+                    help="a data file; repeat it (main's and the pending pins pull request's): due when none has today")
     rp = sub.add_parser("replay")
     rp.add_argument("key")
     rp.add_argument("--bin", required=True)
     rp.add_argument("--callgrind", action="store_true")
     a = ap.parse_args(argv)
+    t_start = time.time()
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, on_term)
 
+    if a.cmd == "same-build":
+        print(int(build_key(git("rev-parse", a.base)) == build_key(git("rev-parse", a.head))))
+        return 0
     if a.cmd == "compare":
         with open(os.path.join(a.base, "widecheck.json")) as f:
             base = json.load(f)
         with open(os.path.join(a.head, "widecheck.json")) as f:
             head = json.load(f)
-        return report(*compare(base, head, head.get("binary", "PLAY")), a.blocking)
+        lines, flags, adv = compare(base, head, head.get("binary", "PLAY"))
+        return report(lines, flags, a.blocking, adv)
     if a.cmd == "due":
         print(int(due(a.data, time.gmtime())))
         return 0
@@ -541,8 +753,8 @@ def main(argv=None):
         print(f"widecheck: SKIP {why}. Nothing was measured.", file=sys.stderr)
         return 2
     if a.cmd == "run":
-        run(a.bin, a.out, a.corpus, a.seeds, a.jobs)
-        return 0
+        data = run(a.bin, a.out, a.corpus, a.seeds, a.jobs, deadline=a.deadline and t_start + a.deadline)
+        return 1 if data["errors"] or data["unplayed"] else 0
     if a.cmd == "replay":
         it = next((i for i in corpus("pr") + corpus("daily") if i["key"] == a.key), None)
         if it is None:
@@ -559,11 +771,17 @@ def main(argv=None):
         print(f"widecheck: run file {rf} (GX_DECKS_DIR={env['GX_DECKS_DIR']})", flush=True)
         return subprocess.run([*tool, a.bin, rf, "--workers", "1"], cwd=work, env=env).returncode
     if a.cmd == "daily":
-        data = run(a.bin, a.out, "daily", a.seeds, a.jobs)
-        if data["errors"]:
-            print(f"widecheck: {len(data['errors'])} blocks failed: {data['errors'][0]}", file=sys.stderr)
+        data = run(a.bin, a.out, "daily", a.seeds, a.jobs, deadline=a.deadline and t_start + a.deadline)
+        if data["errors"] or data["unplayed"]:
+            print(f"widecheck: FAIL {len(data['errors'])} blocks failed, {len(data['unplayed'])} unplayed; no table is "
+                  f"written. First: {(data['errors'] or [{'key': data['unplayed'][0], 'error': 'unplayed'}])[0]}",
+                  file=sys.stderr)
             return 1
         rows = deck_table(data)
+        missing = [d for d in DECKS if d not in rows]
+        if missing:
+            print(f"widecheck: FAIL no counted game for decks {', '.join(missing)}; no table is written", file=sys.stderr)
+            return 1
         meta = {"commit": a.commit or git("rev-parse", "--short=10", "HEAD"), "seeds": a.seeds,
                 "date": time.strftime("%Y-%m-%d", time.gmtime()), "lists": data["lists"]}
         print(deck_page(rows, meta))
@@ -577,13 +795,23 @@ def main(argv=None):
     if build_key(head) == build_key(base) and not a.force:
         print("widecheck: QUIET the diff changes nothing the play binary is built from")
         return 0
+    deadline = t_start + a.deadline
     jobs = a.jobs or default_jobs()
     os.makedirs(a.cache, exist_ok=True)
-    bins = {side: build(sha, a.cache, jobs, a.profile) for side, sha in (("base", base), ("head", head))}
+    sweep(a.cache)
+    try:
+        bins = {side: build(sha, a.cache, jobs, a.profile, deadline=deadline) for side, sha in (("base", base), ("head", head))}
+    except (RuntimeError, subprocess.CalledProcessError) as e:
+        print(f"widecheck: FAIL {e}")
+        return 3
     out = tempfile.mkdtemp(prefix="widecheck-", dir=a.cache)
     try:
-        res = {side: run(b, os.path.join(out, side), "pr", jobs=jobs) for side, b in bins.items()}
-        return report(*compare(res["base"], res["head"], bins["head"]), a.blocking)
+        # the base gets half of what is left, so a slow base cannot leave the head nothing
+        res = {"base": run(bins["base"], os.path.join(out, "base"), "pr", jobs=jobs,
+                           deadline=time.time() + (deadline - time.time()) / 2)}
+        res["head"] = run(bins["head"], os.path.join(out, "head"), "pr", jobs=jobs, deadline=deadline)
+        lines, flags, adv = compare(res["base"], res["head"], bins["head"])
+        return report(lines, flags, a.blocking, adv)
     finally:
         shutil.rmtree(out, ignore_errors=True)
 
