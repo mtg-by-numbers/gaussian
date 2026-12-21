@@ -111,6 +111,7 @@ TITLES = {
     "blog/34-neural-search-and-distillation.md": "Neural search and nets",
     "bench/README.md": "How fast is gaussian",
     "bench/methods.md": "Methods and data",
+    "bench/deck-cost.md": "What each deck costs",
     "eval/README.md": "Evaluation panel",
     "policy-cost.md": "Policy cost",
 }
