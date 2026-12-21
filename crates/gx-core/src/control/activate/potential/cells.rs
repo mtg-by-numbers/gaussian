@@ -108,7 +108,7 @@ pub(in crate::control::activate) fn plain_word(
         .flatten()
 }
 
-enum PlainLookup {
+pub(super) enum PlainLookup {
     Word(u32),
     Skip,
     Fallback,
@@ -116,21 +116,21 @@ enum PlainLookup {
 }
 
 #[inline(always)]
-fn lookup_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn lookup_plain<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     (card, face, i): (u16, u8, u8),
     pre_ok: bool,
     memo: &mut plain::Memo,
 ) -> PlainLookup {
+    if !pre_ok {
+        return PlainLookup::Miss;
+    }
     let key = plain::key(card, face, i);
     if let Some(w) = memo.get_word(key) {
         return PlainLookup::Word(w);
     }
-    if let Some(pre) = pre_ok
-        .then(|| cx.env.derive.prog.plain_mana_word(card, face, i))
-        .flatten()
-    {
+    if let Some(pre) = cx.env.derive.prog.plain_mana_word(card, face, i) {
         return match pre {
             Some((_, id)) if id != 0 && !super::super::identity::identity_ok(cx.g, seat, id) => {
                 PlainLookup::Skip
@@ -167,33 +167,40 @@ fn potential_cells_only_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, 
         // `ability_of` is `face_of` then `ability_at`; the face is read once.
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
         let (card, face) = at.unwrap_or((0, u8::MAX));
+        let pre_ok = at.is_some()
+            && chars::flags_at(cx.d.view().chars, usize::from(slot)) & chars::ch_flag::LOST_ALL
+                == 0;
         while want != 0 {
             let i = want.trailing_zeros() as u8;
             want &= want - 1;
-            let key = plain::key(card, face, i);
-            let w = if let Some(w) = memo.get_word(key) {
-                w
-            } else {
-                let Some((ab, own)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
-                    break;
-                };
-                let Some(w) = plain_word(prog, &ab).filter(|_| own) else {
-                    if !super::coupled::free_or_mark(&ab, &mut saw)
-                        || !try_ready(cx, seat, slot, &ab, true)?
-                    {
-                        continue;
-                    }
-                    super::coupled::note(cx, slot, saw);
-                    if super::each::fixed(cx, slot, want, &ab) {
-                        let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-                        merge_all(cx, cells, &ab, seat, Some(slot), src);
-                        return Ok(true);
-                    }
-                    ok = false;
-                    return Ok(false);
-                };
-                memo.note(key, w);
-                w
+            let w = match lookup_plain(cx, seat, (card, face, i), pre_ok, memo) {
+                PlainLookup::Word(w) => w,
+                PlainLookup::Skip => continue,
+                lookup => {
+                    let Some((ab, own)) = plain::ability_in(&*cx.d, prog, at, slot, i) else {
+                        break;
+                    };
+                    let w = matches!(lookup, PlainLookup::Miss)
+                        .then(|| plain_word(prog, &ab).filter(|_| own))
+                        .flatten();
+                    let Some(w) = w else {
+                        if !super::coupled::free_or_mark(&ab, &mut saw)
+                            || !try_ready(cx, seat, slot, &ab, true)?
+                        {
+                            continue;
+                        }
+                        super::coupled::note(cx, slot, saw);
+                        if super::each::fixed(cx, slot, want, &ab) {
+                            let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+                            merge_all(cx, cells, &ab, seat, Some(slot), src);
+                            return Ok(true);
+                        }
+                        ok = false;
+                        return Ok(false);
+                    };
+                    memo.note(plain::key(card, face, i), w);
+                    w
+                }
             };
             // A plain ability, decoded now or before: `free`, ready is `{T}`
             // (see `plain`), no cost leg, and `merge_all` merges its one word.

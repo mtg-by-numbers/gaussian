@@ -429,13 +429,14 @@ impl Mech {
 
 /// Non-fallible wrapper retained for `plan::collect_admit` (owned by `I1459d`);
 /// [`try_canonical_step`] pulls `SbaCand` and `Chars` before calling `plan`.
-fn mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+fn mech_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
     slot: u16,
     admit: u128,
+    memo: &mut plan::MechMemo,
 ) -> Mech {
-    try_mech(cx, seat, slot, admit).unwrap_or(Mech::EMPTY)
+    try_mech_with(cx, seat, slot, admit, Some(memo)).unwrap_or(Mech::EMPTY)
 }
 
 fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
@@ -444,41 +445,47 @@ fn try_mech<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     slot: u16,
     admit: u128,
 ) -> Result<Mech, StepError> {
-    let prog = cx.env.derive.prog;
+    try_mech_with(cx, seat, slot, admit, None)
+}
+
+fn try_mech_with<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    seat: u8,
+    slot: u16,
+    admit: u128,
+    mut memo: Option<&mut plan::MechMemo>,
+) -> Result<Mech, StepError> {
     let snow = mana::slot_is_snow(&*cx.d, slot);
     let mut m = Mech::EMPTY;
     let mut want = act_::mana_mask(cx, slot)?;
+    let (at, pre_ok) = plan::slot_face(cx, slot);
+    let (card, face) = at.unwrap_or((0, u8::MAX));
     while want != 0 {
         let i = want.trailing_zeros() as u8;
         want &= want - 1;
-        let Some(ab) = act_::ability_of(cx.g, &*cx.d, prog, slot, i) else {
+        if pre_ok && let Some(w) = memo.as_deref().and_then(|mm| mm.get(card, face, i)) {
+            plan::apply_plain_unit(cx, &mut m, (slot, i, w, snow, admit));
+            continue;
+        }
+        let Some((ab, own)) = plan::ability_at(cx, at, pre_ok, slot, i) else {
             break;
         };
+        if pre_ok
+            && own
+            && let Some(mm) = memo.as_deref_mut()
+            && let Some(w) = plan::plain_pure_one_unit(cx.env.derive.prog, &ab)
+        {
+            mm.note(card, face, i, w);
+            plan::apply_plain_unit(cx, &mut m, (slot, i, w, snow, admit));
+            continue;
+        }
         m.steady &= is_steady(&ab);
         if mechanical_now(cx, &ab, seat, slot, admit) == 0
             || !act_::try_ready(cx, seat, slot, &ab, true)?
         {
             continue;
         }
-        if m.first.is_some() {
-            m.multi = true;
-        } else {
-            m.first = Some(i);
-        }
-        match act_::one_unit(cx, &ab, seat, snow) {
-            Some(k) => {
-                let t = usize::from(unit::ty(k));
-                if m.mask & (1 << t) == 0 {
-                    // The first ability adding a type names that type's unit.
-                    if let (Some(a), Some(key)) = (m.abil.get_mut(t), m.keys.get_mut(t)) {
-                        *a = i;
-                        *key = k;
-                    }
-                }
-                m.mask |= 1 << t;
-            }
-            None => m.units = false,
-        }
+        plan::record_ability(&mut m, i, act_::one_unit(cx, &ab, seat, snow));
     }
     Ok(m)
 }

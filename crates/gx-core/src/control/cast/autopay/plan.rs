@@ -35,7 +35,7 @@ use gx_state::journal::{FullLog, Journal};
 use gx_state::rng::ChanceSource;
 use gx_view::derive::{Buffer, ViewId};
 
-use super::{Ctx, GameStore, act_, mech};
+use super::{Ctx, GameStore, Mech, act_, mech_with};
 use crate::mana::{self, Supply};
 
 mod search;
@@ -253,11 +253,12 @@ pub(super) fn collect_steady<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
     let mine = act_::controlled(cx, seat, true);
     let _ = cx.pull(ViewId::Chars);
     let (mut n, mut steady) = (0usize, true);
+    let mut memo = MechMemo::new();
     for slot in act_::bits(&mine) {
         if reserved == Some(slot) {
             continue;
         }
-        let m = mech(cx, seat, slot, admit);
+        let m = mech_with(cx, seat, slot, admit, &mut memo);
         steady &= m.steady;
         let Some(first) = m.first else {
             continue;
@@ -299,6 +300,215 @@ pub(super) fn collect_steady<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
         n += 1;
     }
     Some((n, steady))
+}
+
+/// Per-collection stack memo of verified pure-ops 1-unit plain `{T}` mana
+/// abilities (strictly `ADD_MANA` + `RET`, never painlands or side effects).
+pub(super) struct MechMemo {
+    keys: [u32; 8],
+    words: [u32; 8],
+    len: u8,
+    next: u8,
+}
+
+impl MechMemo {
+    #[inline]
+    pub(super) const fn new() -> Self {
+        Self {
+            keys: [u32::MAX; 8],
+            words: [0; 8],
+            len: 0,
+            next: 0,
+        }
+    }
+
+    #[inline(always)]
+    const fn key(card: u16, face: u8, i: u8) -> u32 {
+        (card as u32) << 16 | (face as u32) << 8 | i as u32
+    }
+
+    #[inline(always)]
+    pub(super) fn get(&self, card: u16, face: u8, i: u8) -> Option<u32> {
+        let n = usize::from(self.len).min(8);
+        if n == 0 {
+            return None;
+        }
+        let k = Self::key(card, face, i);
+        for (&ek, &w) in self.keys.get(..n)?.iter().zip(self.words.get(..n)?.iter()) {
+            if ek == k {
+                return Some(w);
+            }
+        }
+        None
+    }
+
+    #[inline(always)]
+    pub(super) fn note(&mut self, card: u16, face: u8, i: u8, word: u32) {
+        let at = usize::from(self.next) & 7;
+        if let (Some(k), Some(w)) = (self.keys.get_mut(at), self.words.get_mut(at)) {
+            *k = Self::key(card, face, i);
+            *w = word;
+        }
+        if usize::from(self.len) < 8 {
+            self.len += 1;
+        }
+        self.next = self.next.wrapping_add(1);
+    }
+}
+
+/// Face of a battlefield slot and whether printed abilities apply (no `LOST_ALL`).
+#[inline]
+pub(super) fn slot_face<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> (Option<(u16, u8)>, bool) {
+    let prog = cx.env.derive.prog;
+    let at =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .copied()
+            .and_then(|s| {
+                let v = cx.d.view();
+                let copies = gx_view::chars::copies(v.ce_orders);
+                gx_view::chars::ability_face(prog, copies, &s, v.chars, usize::from(slot))
+            });
+    let pre_ok = at.is_some()
+        && gx_view::chars::flags_at(cx.d.view().chars, usize::from(slot))
+            & gx_view::chars::ch_flag::LOST_ALL
+            == 0;
+    (at, pre_ok)
+}
+
+/// Decodes ability `i` of `slot` reusing `at` and `pre_ok`, returning whether printed.
+#[inline]
+pub(super) fn ability_at<'p, J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'p, '_, J, L, G, C>,
+    at: Option<(u16, u8)>,
+    pre_ok: bool,
+    slot: u16,
+    i: u8,
+) -> Option<(gx_prog::spell::Ability<'p>, bool)> {
+    let prog = cx.env.derive.prog;
+    if pre_ok
+        && let Some((c, f)) = at
+        && let Some(ab) = prog.ability(c, f, i)
+    {
+        return Some((ab, true));
+    }
+    if crate::control::activate::plain::mana_grants_ignored() {
+        return None;
+    }
+    gx_view::act_sets::ability_at(prog, &cx.d.view(), at, usize::from(slot), i)
+        .map(|ab| (ab, false))
+}
+
+/// Verified pure-ops 1-unit plain `{T}` mana word (matches `plain::is_plain`
+/// plus autopay rule 1 `pure_ops_admit`, rejecting side-effect ops).
+pub(super) fn plain_pure_one_unit(
+    prog: &dyn gx_view::derive::Program,
+    ab: &gx_prog::spell::Ability<'_>,
+) -> Option<u32> {
+    use gx_prog::op::{Instr, Opcode};
+    let r = ab.effect.routine;
+    if !ab.mana
+        || !ab.tap
+        || ab.cost != [0; 8]
+        || !ab.costs.is_empty()
+        || ab.identity != 0
+        || ab.zone != 0
+        || ab.effect.timing != gx_prog::spell::Timing::Instant
+        || !ab.effect.targets.is_empty()
+        || (prog.has_cases() && prog.ability_requires_solved(r))
+        || (prog.has_class_levels() && {
+            let (min, up_to) = prog.ability_level_req(r);
+            !(min <= 1 && up_to < 2)
+        })
+    {
+        return None;
+    }
+    let mut found = None;
+    for &op in ab.effect.ops {
+        if let Some(w) = act_::yield_of(op, ab.effect.consts) {
+            if found.is_some() {
+                return None;
+            }
+            found = Some(w);
+        } else if Instr::decode(op).map_or(true, |ins| ins.op != Opcode::Ret) {
+            return None;
+        }
+    }
+    let w = found?;
+    let k = unit::key_of(w);
+    ((w >> 16) & 0xff == 1
+        && usize::from(unit::ty(k)) < unit::TYPES
+        && mana::resolved(w, None) == Some(w))
+    .then_some(w)
+}
+
+/// `{T}` readiness for a live battlefield slot (exact twin of `activate::pay::can_tap`).
+#[inline]
+pub(super) fn slot_can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    slot: u16,
+) -> bool {
+    use gx_state::zone::status;
+    let Some(st) =
+        cx.g.regions()
+            .slots
+            .get(usize::from(slot))
+            .map(|s| s.status)
+    else {
+        return false;
+    };
+    let v = cx.d.view();
+    if st & status::TAPPED != 0
+        && !crate::control::activate::pay::tapped_haste_point(&v, usize::from(slot))
+    {
+        return false;
+    }
+    if st & status::SICK == 0 {
+        return true;
+    }
+    gx_view::chars::sig_at(&v, usize::from(slot)).is_none_or(|sig| {
+        let types = ((sig >> gx_view::chars::sig::TYPES) & 0xffff) as u16;
+        types & crate::control::combat::ty::CREATURE == 0
+            || ((sig >> gx_view::chars::sig::KEYWORDS) as u64) & gx_view::chars::kw::HASTE != 0
+    })
+}
+
+#[inline(always)]
+pub(super) fn apply_plain_unit<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    m: &mut Mech,
+    (slot, i, w, snow, admit): (u16, u8, u32, bool, u128),
+) {
+    let k = unit::key_of(mana::with_snow(w, snow));
+    if mana::admits(admit, k) && slot_can_tap(cx, slot) {
+        record_ability(m, i, Some(k));
+    }
+}
+
+#[inline(always)]
+pub(super) fn record_ability(m: &mut Mech, i: u8, unit_key: Option<u16>) {
+    if m.first.is_some() {
+        m.multi = true;
+    } else {
+        m.first = Some(i);
+    }
+    match unit_key {
+        Some(k) => {
+            let t = usize::from(unit::ty(k));
+            if m.mask & (1 << t) == 0
+                && let (Some(a), Some(key)) = (m.abil.get_mut(t), m.keys.get_mut(t))
+            {
+                *a = i;
+                *key = k;
+            }
+            m.mask |= 1 << t;
+        }
+        None => m.units = false,
+    }
 }
 
 fn sort_by_key(cands: &[Cand], order: &mut [u8]) {

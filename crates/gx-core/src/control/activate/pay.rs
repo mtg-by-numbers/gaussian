@@ -45,7 +45,7 @@ pub(super) fn can_tap<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSo
 /// a `{T}` cost, as if haste lifted more than summoning sickness. Debug
 /// builds only.
 #[cold]
-pub(super) fn tapped_haste_point(v: &gx_view::derive::View<'_>, si: usize) -> bool {
+pub(in crate::control) fn tapped_haste_point(v: &gx_view::derive::View<'_>, si: usize) -> bool {
     gx_state::mutant::on("haste-taps-while-tapped")
         && gx_view::chars::sig_at(v, si).is_some_and(|sig| {
             ((sig >> gx_view::chars::sig::KEYWORDS) as u64) & gx_view::chars::kw::HASTE != 0

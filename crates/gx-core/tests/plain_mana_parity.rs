@@ -43,6 +43,7 @@ struct Book {
     pre: bool,
     flex: bool,
     add: [Op; 2],
+    pain: [Op; 3],
 }
 
 #[rustfmt::skip]
@@ -50,13 +51,22 @@ impl Book {
     fn new(pre: bool, flex: bool) -> Self {
         let mut add = [Op::ZERO; 2];
         assemble("ADD_MANA ctx.controller, k0\nRET", &mut add).unwrap();
-        Self { pre, flex, add }
+        let mut pain = [Op::ZERO; 3];
+        assemble("ADD_MANA ctx.controller, k0\nLOSE_LIFE ctx.controller, #1\nRET", &mut pain).unwrap();
+        Self { pre, flex, add, pain }
     }
     fn tap(&self, consts: &'static [u32], identity: u8) -> Ability<'_> {
         Ability {
             any_player: false, cost: [0; 8], tap: true, mana: true,
             effect: Spell { ops: &self.add, consts, regs: 1, timing: Timing::Instant, ..Spell::EMPTY },
             costs: &[], identity, zone: 0,
+        }
+    }
+    fn pain_tap(&self, consts: &'static [u32]) -> Ability<'_> {
+        Ability {
+            any_player: false, cost: [0; 8], tap: true, mana: true,
+            effect: Spell { ops: &self.pain, consts, regs: 1, timing: Timing::Instant, ..Spell::EMPTY },
+            costs: &[], identity: 0, zone: 0,
         }
     }
     fn ab(&self, card: u16, i: u8) -> Option<Ability<'_>> {
@@ -66,6 +76,7 @@ impl Book {
             (2, 1) => Some(self.tap(&W[4], 0)),
             (3, 0..=4) => Some(self.tap(&W[usize::from(i)], 1 << i)),
             (4, 0) => Some(self.tap(&W[5], 0)),
+            (6, 0) => Some(self.pain_tap(&W[4])),
             _ => None,
         }
     }
@@ -153,13 +164,70 @@ fn plain_mana_word_and_multi_parity() {
     ];
     for ab in bad { assert_eq!(plain_ability_word(&ab, false), None); }
     let cases: &[(&[u16], Option<u16>, bool)] = &[
-        (&[1], None, false), (&[1, 1], None, true), (&[2], None, true), (&[3], None, true),
+        (&[1], None, false), (&[1, 1], None, false), (&[3], Some(10), false),
+        (&[3, 1, 1], Some(10), false), (&[4, 1], None, false), (&[1, 3, 5], Some(12), false),
+        (&[6, 1, 1], None, false),
+        (&[1, 1], None, true), (&[2], None, true), (&[3], None, true),
         (&[3], Some(10), true), (&[3], Some(11), true), (&[3], Some(12), true),
         (&[3, 2, 1], Some(11), true), (&[4, 1], None, true), (&[1, 2, 3, 5], Some(12), true),
+        (&[6, 1, 1], None, true),
     ];
     for &(b, c, f) in cases { assert_eq!(measure(b, c, true, f), measure(b, c, false, f)); }
     assert_eq!(measure(&[3], None, true, true).3, [false; 5]);
     assert_eq!(measure(&[3], Some(10), true, true).3, [false, false, false, false, true]);
     assert_eq!(measure(&[3], Some(11), true, true).3, [false, true, false, false, true]);
     assert_eq!(measure(&[3], Some(12), true, true).3, [true; 5]);
+}
+
+#[test]
+fn autopay_collect_skips_painland_and_memoizes_basics() {
+    use gx_core::control::cast::autopay::plan::{self, Cand, MAX_CANDS};
+    let book = Book::new(true, false);
+    // Painland still classifies as plain_ability_word (has no flow ops), but
+    // autopay Rule 1 must reject it because LOSE_LIFE is a side effect.
+    assert_eq!(plain_ability_word(&book.pain_tap(&W[4]), false), Some(W[4][0]));
+    let run = |pre: bool| {
+        let (mut g, mut d, mut x) = (
+            Box::new(n4::Store::EMPTY),
+            Box::new(n4::Derived::ZERO),
+            Box::new(Scratch::ZERO),
+        );
+        g.set_rng(&Xoshiro256::from_seed(42));
+        let deck = [1u16; 40];
+        let decks = [&deck[..]; 4];
+        let lists: [&[u16]; 4] = [&[]; 4];
+        let (b, mut src, mut log) = (Book::new(pre, false), StoreRng, ());
+        let mut env = Env::new(&mut src, &b, &mut *x);
+        let mut cx =
+            Ctx::<NoJournal, (), n4::Store, StoreRng>::new(&mut *g, &mut *d, &mut log, &mut env);
+        commander::start_with(
+            &mut cx,
+            &Setup {
+                decks: &decks,
+                life: 40,
+                format: 0,
+            },
+            &lists,
+            Options::DEFAULT,
+        )
+        .unwrap();
+        let bf = pack_dest(zone::battlefield(4), Pos::Bottom);
+        for (k, &c) in [1u16, 6, 1, 1].iter().enumerate() {
+            let batch = cx.batch().unwrap();
+            let o = cx
+                .emit_with(
+                    &Event::zone_move(batch, 300 + k as u32, bf, Cause::Create).with_b(u32::from(c)),
+                    &[],
+                )
+                .unwrap();
+            cx.g.slots[o.slot as usize].set_controller(0);
+        }
+        let mut out = [Cand::EMPTY; MAX_CANDS];
+        let n = plan::collect(&mut cx, 0, None, &mut out).unwrap();
+        out[..n].to_vec()
+    };
+    let a = run(true);
+    let b = run(false);
+    assert_eq!(a, b);
+    assert_eq!(a.len(), 3, "three basic lands collected; painland excluded");
 }
