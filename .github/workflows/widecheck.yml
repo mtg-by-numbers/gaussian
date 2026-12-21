@@ -1,0 +1,98 @@
+# widecheck: the fast, wide check on a pull request (#4348, docs/bench/deck-cost.md). It builds `play` at the
+# pull request's base (the merge commit's first parent) and at its head (the merge commit), in the `fast`
+# profile, about a minute each; a build of the same inputs comes from the runner box's cache
+# (~/.cache/gaussian/widecheck). It plays 300 real Commander games of the 12 precons at fixed seeds on both
+# under `perf stat -e instructions:u` and flags, over the games whose play is the same, the corpus total over
+# +2%, a deck over +10% and one game over +25% (tools/bench/widecheck.py). A game whose play changed is
+# advisory; every game it cannot compare (one side only, an error, a timeout, unplayed by the 420-second
+# deadline, newly capped or broken) is a flag. The gated bench rows play fixed positions and missed #6518
+# (whole games +12% to +30%, every per-decision row under 0.1%); this plays whole games.
+#
+# Report-only: it posts no commit status, is no required check and is not part of the `pr` verdict
+# (tools/ci/verdict.py); its step ends green on a flag, a failed build or its deadline, and says which. Its
+# summary and log carry the flags and the 10 games that rose most, each with its replay command. Once a week of
+# runs shows no false alarm, a follow-up passes --blocking and joins it to the verdict.
+#
+# Only a diff on a path `play` is built from starts it (the paths below; the list is tools/ci/benched.py's), and
+# one whose build inputs are the same on both sides (`widecheck.py same-build`) ends QUIET before it fetches
+# the card data or the toolchain. A draft, a fork and a stacked pull request run nothing.
+name: widecheck
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    # what `play` is built from (tools/ci/benched.py: the crates, the Cargo files, the toolchain pin, the
+    # generator and its layout and spec TOMLs, the allocator sign-offs) and the check itself
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+      - "tools/gen/**"
+      - "alloc/signoffs.toml"
+      - "docs/hld/layouts/**"
+      - "docs/hld/spec/*.toml"
+      - "tools/bench/widecheck.py"
+      - "tools/bench/widecheck/**"
+      - "tools/ci/benched.py"
+      - ".github/workflows/widecheck.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: widecheck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  widecheck:
+    # Never a fork's code on the self-hosted runners.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == false && github.base_ref == 'main'
+    # the report pool, as the bench jobs (pins.yml): never the pr check's runners
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2  # HEAD is refs/pull/N/merge; HEAD^1 is the main it was merged onto, the base
+      # The base is the merge commit's first parent, not the event's base.sha (the main the branch last saw):
+      # the head is that merge, so HEAD^1 against HEAD is exactly the pull request's change.
+      - name: same build
+        id: same
+        run: |
+          same=$(python3 -I tools/bench/widecheck.py same-build --base HEAD^1 --head HEAD)
+          echo "same=$same" >> "$GITHUB_OUTPUT"
+          if [ "$same" = 1 ]; then
+            echo "widecheck: QUIET the diff changes nothing the play binary is built from"
+            echo "gate: PASS widecheck (report-only)"
+          fi
+      - name: card data
+        if: steps.same.outputs.same == '0'
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        if: steps.same.outputs.same == '0'
+        run: tools/toolchain.sh fetch
+      - name: widecheck
+        if: steps.same.outputs.same == '0'
+        run: |
+          set +e -o pipefail  # the shell is -e: keep the exit code to report it
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          # widecheck's own deadline is 420 s (builds and games): what has not finished by then is flagged as
+          # unplayed and the rest is compared. The outer timeout is only for a hang in the tool itself; its
+          # SIGTERM kills the games and removes the scratch directories.
+          timeout --signal=TERM --kill-after=20 480 python3 -I tools/bench/widecheck.py ci --base HEAD^1 --head HEAD \
+            | tee .spike-widecheck.out
+          rc=$?
+          { echo '## widecheck (report-only)'; echo '```'; cat .spike-widecheck.out; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # Report-only: the step ends green whatever happened, and says what did.
+          case $rc in
+            0) echo "gate: PASS widecheck (report-only)" ;;
+            124|137|143) echo "gate: TIMEOUT widecheck (report-only)" ;;
+            *) echo "gate: FAIL widecheck exit $rc (report-only)" ;;
+          esac

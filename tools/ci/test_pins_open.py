@@ -180,6 +180,67 @@ class PinsOpen(unittest.TestCase):
         head = self.bot_pins()
         self.assertEqual(git("show", head + ":docs/hld/spec/bench-baseline.json", cwd=self.remote), "fresh baseline")
 
+    def own_patch(self, name, files):
+        """This run's patch `name`: `files` (path -> text) written on the measured commit."""
+        for path, text in files.items():
+            write(os.path.join(self.run_dir, path), text)
+        git("add", "-N", "docs", cwd=self.run_dir)
+        with open(os.path.join(self.run_dir, name), "w") as f:
+            f.write(git("diff", "--binary", cwd=self.run_dir) + "\n")
+        git("reset", "-q", cwd=self.run_dir)
+        git("checkout", "-q", "--", ".", cwd=self.run_dir)
+        for path in files:
+            if os.path.exists(os.path.join(self.run_dir, path)):
+                git("clean", "-qf", "--", path, cwd=self.run_dir)
+
+    def pending(self, files):
+        """An earlier run's pushed bot/pins holding `files` (path -> text), on the measured commit."""
+        git("checkout", "-q", "-b", "bot/pins", cwd=self.seed)
+        for path, text in files.items():
+            write(os.path.join(self.seed, path), text)
+        git("add", "-A", cwd=self.seed)
+        git("commit", "-q", "-m", "earlier pins", cwd=self.seed)
+        git("push", "-q", self.remote, "bot/pins", cwd=self.seed)
+        git("checkout", "-q", "main", cwd=self.seed)
+
+    def test_a_fresh_deck_table_wins_over_the_open_one_and_the_bench_is_carried(self):
+        # 12-21 review: the bench carry named all of docs/bench, so it carried the open pull request's older
+        # per-deck table and this run's fresh one then failed to apply over it
+        self.pending({"docs/hld/spec/bench-baseline.json": "new baseline\n",
+                      "docs/bench/deck-cost.json": "older table\n", "docs/bench/deck-cost.md": "older page\n"})
+        self.own_patch("deck-cost.patch", {"docs/bench/deck-cost.json": "fresh table\n",
+                                            "docs/bench/deck-cost.md": "fresh page\n"})
+        out = self.run_open(state={"open": "12"})
+        head = self.bot_pins()
+        self.assertIsNotNone(head, out)
+        self.assertNotIn("pins part skipped", out)
+        self.assertEqual(git("show", head + ":docs/bench/deck-cost.json", cwd=self.remote), "fresh table")
+        self.assertEqual(git("show", head + ":docs/bench/deck-cost.md", cwd=self.remote), "fresh page")
+        self.assertEqual(git("show", head + ":docs/hld/spec/bench-baseline.json", cwd=self.remote), "new baseline")
+        self.assertIn("the bench baseline and pages (carried) and the per-deck cost table",
+                      git("log", "-1", "--format=%s", head, cwd=self.remote), out)
+
+    def test_a_dropped_carry_keeps_the_carries_before_it(self):
+        # 12-21 review: a carry that did not apply reset the tree to main's tip, dropping every earlier carry
+        write(os.path.join(self.seed, "docs", "hld", "spec", "coverage.json"), "cov 1\n")
+        self.measured = self.commit("coverage row")
+        shutil.rmtree(self.run_dir)  # the run measured the commit that has the row
+        git("clone", "-q", "--depth", "1", "file://" + self.remote, self.run_dir)
+        self.pending({"docs/hld/spec/bench-baseline.json": "new baseline\n",
+                      "docs/hld/spec/coverage.json": "cov 2\n"})
+        self.land_on_main("docs/hld/spec/coverage.json", "cov 1\n", "cov 3\n")  # the coverage carry conflicts
+        self.own_patch("deck-cost.patch", {"docs/bench/deck-cost.json": "fresh table\n"})
+        out = self.run_open(state={"open": "12"})
+        self.assertIn("pins carry dropped", out)
+        head = self.bot_pins()
+        self.assertIsNotNone(head, out)
+        self.assertEqual(git("show", head + ":docs/hld/spec/bench-baseline.json", cwd=self.remote), "new baseline")
+        self.assertEqual(git("show", head + ":docs/hld/spec/coverage.json", cwd=self.remote), "cov 3")
+        self.assertEqual(git("show", head + ":docs/bench/deck-cost.json", cwd=self.remote), "fresh table")
+        subject = git("log", "-1", "--format=%s", head, cwd=self.remote)
+        self.assertIn("the bench baseline and pages (carried)", subject)
+        self.assertNotIn("coverage", subject)
+
     def test_a_lone_patch_that_conflicts_with_the_tip_is_not_pushed(self):
         self.measure("row3 3\n", "row3 4\n")
         self.land_on_main("docs/floors.txt", "row3 3\n", "row3 5\n")
