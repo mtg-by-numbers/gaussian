@@ -18,6 +18,8 @@ pub mod boards;
 pub mod corpus;
 pub mod hand;
 mod lists;
+#[path = "../monitors.rs"]
+pub mod monitors;
 pub mod order;
 pub mod under;
 
@@ -75,6 +77,7 @@ pub trait Arena {
 impl Arena for RealWorld {
     fn restore(&mut self, from: &Self) {
         self.copy_from(from);
+        monitors::copied();
     }
     fn list(&mut self, d: &Decision) -> Vec<u32> {
         let mut buf = [0u32; 512];
@@ -345,6 +348,8 @@ pub struct Report {
     /// `--under`: the priority decisions to check in a game, and its counts.
     pub under_cap: Option<u64>,
     pub under: under::Under,
+    /// What the rules monitors saw broken (`monitors.rs`).
+    pub monitors: monitors::Monitors,
 }
 
 /// Tries every listed cast and activation of priority decision `d` of `live`.
@@ -407,6 +412,7 @@ fn play_seed(
 ) -> Result<bool, String> {
     let e = dbg;
     let n = seed;
+    monitors::start();
     let seed = gx_policy::seed::game_seed(gx_policy::seed::NUMBERED, n);
     let Some((mut w, d, _)) = RealWorld::commander_game(seed, Options::DEFAULT).map_err(e)? else {
         return Ok(false);
@@ -444,7 +450,16 @@ fn play_from(
             offers += u64::from(mana);
             if mana && checked < cap && (only.is_some() || offers.is_multiple_of(every)) {
                 checked += 1;
-                under::check_decision((w, work, aux), &d, (seed, at), budget, r);
+                monitors::on_copy(|| {
+                    under::check_decision(
+                        (&mut *w, &mut *work, &mut *aux),
+                        &d,
+                        (seed, at),
+                        budget,
+                        r,
+                    )
+                });
+                r.monitors.drain(seed, at, "forced");
             }
         } else if d.kind == DecisionKind::Priority && only.is_none_or(|n| n == at) {
             let codes = w.list(&d);
@@ -453,10 +468,16 @@ fn play_from(
                 .any(|&c| matches!(class_of(c), class::CAST | class::ACTIVATE));
             offers += u64::from(any);
             if any && (only.is_some() || offers.is_multiple_of(every)) {
-                check_decision(w, work, &d, (seed, at), budget, r);
+                monitors::on_copy(|| {
+                    check_decision(&mut *w, &mut *work, &d, (seed, at), budget, r)
+                });
+                r.monitors.drain(seed, at, "copy");
             }
         }
-        match w.play(&d).map_err(dbg)? {
+        let played = w.play(&d);
+        r.monitors.drain(seed, at, "game");
+        // An error is the game's own, whatever the monitors noted of it: the caller counts it.
+        match played.map_err(dbg)? {
             Outcome::Decision(n) => d = n,
             _ => break,
         }
@@ -598,6 +619,7 @@ fn run_tables(
             first..first + seeds
         };
         for seed in range {
+            monitors::start();
             let d = t.start(gx_policy::seed::game_seed(gx_policy::seed::NUMBERED, seed))?;
             play_from(
                 seed,
@@ -620,6 +642,9 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
             .unwrap_or(d)
     };
     let has = |k: &str| args.iter().any(|a| a == k);
+    if has("--monitor-mask") {
+        monitors::only(get("--monitor-mask", 0) as u32);
+    }
     let dir = args
         .iter()
         .position(|a| a == "--lists")
@@ -681,6 +706,7 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
         }
     }
     print(&r, dir);
+    r.monitors.print("offers");
     std::process::ExitCode::from(u8::from(
         has("--strict") && !(r.faults.is_empty() && r.errors.is_empty() && r.illegals.is_empty()),
     ))
@@ -719,12 +745,15 @@ fn boards_cli(
             .get(3)
             .and_then(|l| l.trim().parse().ok())
             .unwrap_or(20);
+        monitors::start();
         match boards::check(&pool, &[ids(0), ids(1), ids(2)], life, budget, &mut b) {
             Some(found) => found
                 .iter()
                 .for_each(|f| println!("{} card={} what={:?} {}", f.kind, f.card, f.what, f.error)),
             None => println!("board: does not link or reach a main phase"),
         }
+        b.monitors.drain(0, 0, "forced");
+        b.monitors.print("offers --board");
         return std::process::ExitCode::SUCCESS;
     }
     let first = get("--first", 1);
@@ -736,6 +765,7 @@ fn boards_cli(
         &mut b,
     );
     boards::print(&pool, &corpus::CORPUS, &b, has("--min").then_some(budget));
+    b.monitors.print("offers --boards");
     std::process::ExitCode::from(u8::from(has("--strict") && !b.found.is_empty()))
 }
 

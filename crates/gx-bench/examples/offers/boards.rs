@@ -171,6 +171,10 @@ pub struct Boards {
     pub context: BTreeMap<String, u64>,
     /// Every finding, with its seed.
     pub found: Vec<(u64, Finding)>,
+    /// The seed of the board being checked.
+    pub seed: u64,
+    /// What the rules monitors saw broken on the boards and their copies (`monitors.rs`).
+    pub monitors: super::monitors::Monitors,
 }
 
 /// Checks the board of each seed of `seeds` with the search budget `budget`.
@@ -183,7 +187,11 @@ pub fn run(
 ) {
     for seed in seeds {
         let (zones, life) = board(seed, c);
-        match check(pool, &zones, life, budget, b) {
+        super::monitors::start();
+        b.seed = seed;
+        let checked = check(pool, &zones, life, budget, b);
+        b.monitors.drain(seed, 0, "forced");
+        match checked {
             Some(f) => {
                 b.played += 1;
                 b.found.extend(f.into_iter().map(|f| (seed, f)));
@@ -260,6 +268,8 @@ pub fn check(
             .filter_map(|(i, &c)| Some((i, what(&live, c)?)));
         auto_ones(ctx, acts, budget, (b, &mut out));
     }
+    // Up to here every answer came from a posed list; from here the tool begins unlisted actions.
+    b.monitors.drain(b.seed, 0, "copy");
     for (c, illegal) in unlisted((&mut live, &mut work, &mut aux), &d, &plain, budget, b) {
         if let Some((card, what)) = what(&live, c) {
             out.push(Finding {

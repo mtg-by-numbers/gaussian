@@ -10,6 +10,7 @@
 
 pub mod engine;
 mod files;
+pub mod monitors;
 
 pub use engine::CoreEngine;
 pub use files::{
@@ -73,6 +74,10 @@ pub trait Engine {
     /// after the last action asserts it. None by default.
     fn open_decision(&mut self) -> Option<String> {
         None
+    }
+    /// The engine's name in a report: `real`, or the wrong engine's.
+    fn label(&self) -> String {
+        String::from("real")
     }
 }
 

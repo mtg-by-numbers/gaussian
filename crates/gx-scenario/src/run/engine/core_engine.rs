@@ -75,6 +75,12 @@ impl Engine for CoreEngine {
             each!(self, g => g.expect(expect), Observed::Unknown)
         })
     }
+    fn label(&self) -> String {
+        match self.mutation {
+            Mutation::None => String::from("real"),
+            m => format!("{m}"),
+        }
+    }
     fn open_decision(&mut self) -> Option<String> {
         gx_state::mutant::with(self.mutation.switch(), || {
             // An optional `op` held at its choice is open (`may`).

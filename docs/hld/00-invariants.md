@@ -94,7 +94,8 @@ One hook runs them: `gx_core::control::monitor`, called at the end of every `con
 `control::apply`. It does nothing unless the calling thread is armed
 (`gx_state::mutant::monitor::arm`), and without debug assertions the call is compiled out, exactly
 as the engine points of `gx_state::mutant` are; the code remains (`control::monitor` is an ordinary
-public module, and `position` can be called directly). A release build of `step` and `apply` is
+public module, and `position` can be called directly), and the whole-game tools still take the
+findings table, always empty, once a decision. A release build of `step` and `apply` is
 instruction for instruction what it was. An armed thread keeps, for each monitor, the first check
 that saw it broken and how many did; the number of that check with the game's seed is a replayable
 address.
@@ -127,11 +128,22 @@ of two attackers), which the waiting rows alone cannot tell from a doubled trigg
 thread keeps the first clause of each id, so a second clause of an id broken in the same run is
 counted and not named. `R-CAP-1`'s detail word names the capacity that ran out.
 
-`gx-core`'s `monitor_clauses` test shows these clauses able to fire: `R-ZON-1` clauses 1 to 4,
-the loyalty, poison, empty-library and unattached-Aura clauses of `R-SBA-1`, `R-DOM-1` clauses 1
-to 5, the blocker clause of `R-CMB-1` and the repeated answer of `R-OFF-4`. Each gets a position
-the real engine made, broken by one store write that no event carried, and the unbroken position
-must break nothing. It shows that a clause can fire, not that some engine mistake leads to it.
+The monitors run over every scenario and every wrong engine with `gx-ledger --monitors`
+([16-scenarios](16-scenarios.md), "Rules monitors"), and over whole games in the debug builds of
+`offers` and `audit` (`gx-bench`), which print one `MONITOR` line per clause with the seed and
+decision that first showed it. An error of the played game is the tool's error whether or not a
+monitor noted it.
+
+Every blocking clause is shown able to fire, in one of two tests. The `monitors` test of
+`gx-scenario` holds 23 registered wrong engines, each with a scenario: through the hook, the
+clause must see the wrong engine, and the real engine must pass the same scenario and break
+nothing. No registered wrong engine reaches the other clauses on a scenario without real cards
+(`R-ZON-1` clauses 1 to 4, the loyalty clause of `R-SBA-1`, `R-DOM-1` clauses 1 to 5, the blocker
+clause of `R-CMB-1`, the repeated answer of `R-OFF-4`): most would need a corrupted zone list or
+stored field, and the engine points change decisions, not storage. `gx-core`'s `monitor_clauses`
+test shows those on a position the real engine made, broken by one store write that no event
+carried, and checks that the unbroken position breaks nothing. It is a weaker proof than a wrong
+engine: it shows the clause can fire, not that some engine mistake leads to it.
 
 Checks that need a copy of the position stay in the whole-game tools: that every listed cast and
 activation can be completed, and that every payable one is listed (`offers`).

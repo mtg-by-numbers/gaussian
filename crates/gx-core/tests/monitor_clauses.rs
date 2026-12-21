@@ -1,9 +1,10 @@
 //! The rules monitors' clauses on a store broken from outside the engine
 //! (`control::monitor::position`; docs/hld/00-invariants.md, "Rules monitors").
-//! Each clause here gets a position the real engine made and one direct
-//! store write that no event carried: most need a corrupted zone list or
-//! stored field, which no engine point makes. The unbroken position breaks
-//! nothing.
+//! `gx-scenario`'s `tests/monitors.rs` shows the clauses a registered wrong
+//! engine reaches through the hook. No registered wrong engine reaches most of
+//! the ones here (the poison and empty-library losses are in both), so each
+//! gets a position the real engine made and one direct store write that no
+//! event carried. The unbroken position breaks nothing.
 //! Also: the loss clauses without a fresh index of replacements, the two
 //! counted skips, the Aura test's type condition and a seat number past the
 //! seat mask.
@@ -228,7 +229,7 @@ impl W {
     }
 }
 
-/// The ids that only report.
+/// The ids that only report (`gx-scenario`'s `tests/monitors.rs` holds the same list).
 const REPORT: &[&str] = &["R-OFF-3", "R-TRG-1", "R-CAP-1a", "R-MON-1", "R-MON-2"];
 
 fn blocking(notes: &[Noted]) -> Vec<Noted> {

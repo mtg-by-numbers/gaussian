@@ -353,6 +353,7 @@ gx_tests(
         "m1_z11_mutants": LEDGER_DATA,
         "m1_z8_mutants": LEDGER_DATA,
         "modes_mutants": LEDGER_DATA,
+        "monitors": LEDGER_DATA,
         "mutant_moves_dirty": LEDGER_DATA,
         "oracle_face": LEDGER_DATA,
         "owed_moves_dirty": LEDGER_DATA,

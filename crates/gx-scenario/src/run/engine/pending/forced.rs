@@ -8,7 +8,7 @@ use super::super::snapshot::source_slot;
 use super::super::{CoreEngine, Either, Game, Layout};
 use core::mem::offset_of;
 use gx_core::control::{self as ctl, DecisionKind, FrameKind};
-use gx_core::legal::{class, class_of, operand};
+use gx_core::legal::{class, class_of};
 use gx_prog::op::Instr;
 use gx_state::event::RegionsRef;
 use gx_state::store::ObjRef;
@@ -37,15 +37,12 @@ pub struct Forced {
 
 /// The shape of a `kind` decision with `options` (`done`: a `DONE` is listed;
 /// `owed`: a `Choose` frame's picks still required); `None` when answers differ.
+/// The rule is the engine monitor's (`gx_core::control::monitor::shape`).
 pub fn shape(kind: DecisionKind, options: usize, done: bool, owed: Option<u8>) -> Option<Shape> {
-    if kind == DecisionKind::Priority || done || options == 0 {
-        None
-    } else if options == 1 {
-        Some(Shape::One)
-    } else {
-        owed.filter(|&o| usize::from(o) >= options)
-            .map(|_| Shape::All)
-    }
+    ctl::monitor::shape(kind, options, done, owed).map(|all| match all {
+        true => Shape::All,
+        false => Shape::One,
+    })
 }
 
 /// The forced shape of `dec` listing `codes` over store `r` and program `prog`;
@@ -59,10 +56,10 @@ pub fn describe(
     if codes.iter().any(|&c| class_of(c) == class::ORDER) {
         return None;
     }
-    let abandon = |c: u32| matches!(operand::decode(c), operand::Action::Abandon);
-    let listed = |c: u32| class_of(c) != class::DONE;
-    let done = codes.iter().any(|&c| !listed(c) && !abandon(c));
-    let options = codes.iter().filter(|&&c| listed(c)).count();
+    let options = codes
+        .iter()
+        .filter(|&&c| class_of(c) != class::DONE)
+        .count();
     let posing = ctl::frame_at(r.frames, r.control.used, dec.frame)?;
     let le = |f: ctl::FrameRef, off: usize, n: usize| {
         let a = usize::from(f.at) + off;
@@ -71,12 +68,8 @@ pub fn describe(
     };
     let byte = |off: usize| le(posing, off, 1).unwrap_or(0) as u8;
     let mut routine = format!("{:?}/{:?}", posing.kind, dec.topic);
-    let (mut owed, mut under) = (None, posing);
+    let mut under = posing;
     if posing.kind == FrameKind::Choose {
-        if byte(offset_of!(FrameChoose, picked)) > 0 {
-            return None;
-        }
-        owed = Some(byte(offset_of!(FrameChoose, min)));
         // The choice kind (`choose::kind`): the `ckind` nibble, or `kindx` past it.
         let k = match byte(offset_of!(FrameChoose, kindx)) {
             0 => byte(offset_of!(FrameChoose, ckind)) & 0x0f,
@@ -86,7 +79,11 @@ pub fn describe(
         let dest = le(posing, offset_of!(FrameChoose, dest), 2)? as u16;
         under = ctl::frame_at(r.frames, r.control.used, dest).unwrap_or(posing);
     }
-    let shape = shape(dec.kind, options, done, owed)?;
+    // One rule with the engine's `R-OFF-3` monitor: the frame is read there too.
+    let shape = match ctl::monitor::forced(r, dec, codes)? {
+        true => Shape::All,
+        false => Shape::One,
+    };
     let off = match under.kind {
         FrameKind::Resolve => Some(offset_of!(FrameResolve, obj)),
         FrameKind::Cast | FrameKind::Activate => Some(offset_of!(CastFrame, obj)),
