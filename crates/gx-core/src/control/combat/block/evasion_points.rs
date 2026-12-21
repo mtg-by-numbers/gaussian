@@ -34,6 +34,17 @@ pub(super) fn flier_point() -> bool {
     gx_state::mutant::on("flier-blocks-only-fliers")
 }
 
+/// Whether `u` has flying as the block check reads it. Engine point
+/// (CR 111.3, 702.9b): wrong, a token's flying is unread, so a token flier is
+/// blocked by any creature and blocks no flier. Debug builds only.
+#[inline(always)]
+pub(super) fn flies(u: &Unit) -> bool {
+    u.any(kw::FLYING)
+        && !(gx_state::mutant::LIVE
+            && u.status & gx_state::zone::status::TOKEN != 0
+            && gx_state::mutant::on("token-flying-unread-in-blocks"))
+}
+
 /// Engine point (CR 702.17b): wrong, reach without flying blocks no flier.
 /// Debug builds only.
 #[cold]

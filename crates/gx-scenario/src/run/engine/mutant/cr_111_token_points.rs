@@ -50,6 +50,11 @@ group! {
     /// 111.7). No ledger row: only the `token-sac` template's cases kill it
     /// (`template::SPECS`).
     CostSacrificedTokenSkipsDying,
+    /// The block check reads no flying on a token: a token flier is blocked
+    /// by a creature with neither flying nor reach, and blocks no flier
+    /// (CR 111.3, 702.9b). No ledger row: only the `tokens-fly` template's
+    /// cases kill it (`template::SPECS`).
+    TokenFlyingUnreadInBlocks,
 }
 
 /// The `gx_state::mutant::on` name each variant turns on.
@@ -65,6 +70,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::CopyStaysCard, "spell-copy-stays-card"),
     (M::TokenLeavingCeasesAtOnce, "token-leaving-ceases-at-once"),
     (M::CostSacrificedTokenSkipsDying, "cost-sacrificed-token-ceases"),
+    (M::TokenFlyingUnreadInBlocks, "token-flying-unread-in-blocks"),
 ];
 
 /// The rule-wide engine points, each with the CR ids whose scenarios must
@@ -103,4 +109,5 @@ pub const HOMES: &[(M, &str)] = &[
     (M::CopyStaysCard, "gx-state::event::emit"),
     (M::TokenLeavingCeasesAtOnce, "gx-core::trigger"),
     (M::CostSacrificedTokenSkipsDying, "gx-core::control::activate::costs::moved"),
+    (M::TokenFlyingUnreadInBlocks, "gx-core::control::combat"),
 ];

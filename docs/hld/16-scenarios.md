@@ -1193,6 +1193,35 @@ draw of several stopping once the library is empty, is killed by a tracked scena
 Measured at the commit this was written against: `draw-sac: 85 of 85 supported passed, 0
 unsupported, 0 misfits, 0 findings`, the same bytes twice.
 
+##### `tokens-fly`: tokens with flying
+
+The fourth template from the gap ranking (its top pair after `draw-sac`, tokens with flying, #6485),
+played with real cards (`template::tokens_fly`). The subject is a printed card whose one acting
+ability makes one to four creature tokens of one fixed recipe with flying for its controller,
+untapped and with nothing more: an instant or sorcery, cast; an activated ability that costs mana
+and maybe a tap; a trigger on the card's own entering (it is put onto the battlefield from a hand);
+or a creature's trigger on its own death (it is destroyed). The token's other keywords are only ones
+that change no block (vigilance, haste, lifelink, deathtouch, first strike, double strike, trample,
+hexproof, indestructible). Besides its acting ability the card has only quiet keywords, ways to cast
+it and activated abilities nobody activates (none beside an activated maker): a trigger could act as
+a case passes turns. The facts come from the recipe and the rules:
+
+- The tokens are made for the controller alone, each with the recipe's size, flying, card type,
+  subtypes and colours (CR 111.1, 111.3); a case binds each with `await`.
+- `block`: on an opponent's turn its flier and its plain creature attack the maker. The token may
+  block either, and the maker's plain creature only the plain one (702.9b, 509.1a, 509.1b).
+- `attack`: an opponent holds a plain creature, a flier and a creature with reach. On the maker's next
+  turn the token may attack, held since that turn began (302.6, 508.1a), and only the flier and the
+  reacher may block it (702.9b, 702.17b). Attackers are offered in slot order, so a case with one
+  token declares it alone.
+
+Classes are the kind, one token or more, whether the token has another keyword, and whether it is an
+artifact, three cards each. Its wrong engine is `TokenFlyingUnreadInBlocks` (`cr_111_token_points`):
+the block check reads no flying on a token (`gx-core::control::combat::block`), so a token flier is
+blocked by any creature and blocks no flier. It fails every case at a `block` fact, and no tracked
+scenario. Measured at the commit this was written against: `tokens-fly: 44 of 44 supported passed,
+0 unsupported, 0 misfits, 0 findings`, the same bytes twice.
+
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an
 ordinary `.scn` under `--out`.
@@ -1217,7 +1246,10 @@ an uncovered pair (668 left). With `token-sac` (#6485): 135 killed by a template
 sacrifice and zone-change triggers with sacrifice are no longer uncovered (666 left). With `draw-sac`
 (#6485): 142 killed by a template's case, and three, the two above and `ReplacedEmptyDrawEndsDraws`, by
 no tracked scenario; draws with sacrifice and with zone-change triggers, and replacement effects with
-sacrifice and with zone-change triggers, are no longer uncovered (662 left).
+sacrifice and with zone-change triggers, are no longer uncovered (662 left). With `tokens-fly` (#6485):
+155 killed by a template's case, and four, the three above and `TokenFlyingUnreadInBlocks`, by no
+tracked scenario; tokens with flying, with attacks and with reach, and attacks with flying and with
+reach, are no longer uncovered (656 left).
 
 ### Failure modes
 

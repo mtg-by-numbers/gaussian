@@ -25,6 +25,7 @@ pub mod sacrifice;
 pub mod search;
 pub mod token_sac;
 pub mod token_zone;
+pub mod tokens_fly;
 pub mod two;
 
 use crate::dsl;
@@ -287,6 +288,11 @@ pub const SPECS: &[Spec] = &[
         name: "draw-sac",
         expand: draw_sac::expand_draw_sac,
         wrong: &[Mutation::ReplacedEmptyDrawEndsDraws],
+    },
+    Spec {
+        name: "tokens-fly",
+        expand: tokens_fly::expand_tokens_fly,
+        wrong: &[Mutation::TokenFlyingUnreadInBlocks],
     },
 ];
 
