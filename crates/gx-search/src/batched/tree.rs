@@ -40,6 +40,15 @@ pub struct VlTree {
     pub nodes: Vec<VlNode>,
 }
 
+/// Parameters for root-level Gumbel completed-Q selection.
+#[derive(Clone, Copy, Debug)]
+pub struct GumbelRootOpts {
+    pub m: u16,
+    pub c_scale_q16: i64,
+    pub max_n_cap: u32,
+    pub vl_penalty_q16: i64,
+}
+
 impl VlTree {
     pub fn new(seat: u8) -> Self {
         Self {
@@ -138,6 +147,103 @@ impl VlTree {
         }
         best.map(|(_, c)| c)
     }
+    /// Selects the final root action under Gumbel min-max completed-Q scoring
+    /// (`gumbel + log2_prior + (50 + max_n.min(max_n_cap)) * c_scale * q_norm`),
+    /// falling back to [`Self::best_action`] when no root edge was visited.
+    pub fn best_action_gumbel(
+        &self,
+        gumbels_q16: &[i64],
+        c_scale_q16: i64,
+        max_n_cap: u32,
+    ) -> Option<u32> {
+        let r = &self.nodes[0];
+        if r.edges.is_empty() {
+            return None;
+        }
+        let s = usize::from(r.seat) % SEATS;
+        let max_n = r.edges.iter().map(|e| e.visits).max().unwrap_or(0);
+        if max_n == 0 {
+            return self.best_action();
+        }
+        let v_mix = root_v_mix(r, s);
+        let (q_min, q_span) = root_q_minmax(r, s, v_mix);
+        let sigma_mult = i128::from(50 + max_n.min(max_n_cap)) * i128::from(c_scale_q16);
+        let mut best: Option<(i128, u32)> = None;
+        for (i, e) in r.edges.iter().enumerate() {
+            if e.visits == 0 {
+                continue;
+            }
+            let q = mean_or(e, s, v_mix);
+            let q_norm = i128::from(q - q_min) * ONE / i128::from(q_span);
+            let g = i128::from(gumbels_q16.get(i).copied().unwrap_or(0));
+            let lp = i128::from(log2_q16(u32::from(e.prior_q16.max(1))));
+            let score = g + lp + (sigma_mult * q_norm) / ONE;
+            if best.is_none_or(|(bs, _)| score > bs) {
+                best = Some((score, e.code));
+            }
+        }
+        best.map(|(_, c)| c).or_else(|| self.best_action())
+    }
+
+    /// Root-level Gumbel selection for single-tree batched IS-MCTS: scores legal
+    /// root actions by `gumbel + log2_prior + sigma(q_norm)` (min-max normalised,
+    /// capped at `max_n_cap`), restricting to the top-`m` scored legal actions and
+    /// selecting the least-visited (incl. virtual loss) among them so `vl_batch`
+    /// leaves explore in parallel without collapsing onto one branch.
+    pub fn select_gumbel_root(
+        &self,
+        legal: &[u32],
+        gumbels_q16: &[i64],
+        opts: GumbelRootOpts,
+    ) -> Option<(usize, u32)> {
+        let GumbelRootOpts {
+            m,
+            c_scale_q16,
+            max_n_cap,
+            vl_penalty_q16: vp,
+        } = opts;
+        let r = self.nodes.first()?;
+        let s = usize::from(r.seat) % SEATS;
+        let max_n = r
+            .edges
+            .iter()
+            .map(|e| e.visits.saturating_add(e.vl_visits))
+            .max()
+            .unwrap_or(0);
+        let v_mix = root_v_mix(r, s);
+        let (q_min, q_span) = root_q_minmax(r, s, v_mix);
+        let sigma_mult = i128::from(50 + max_n.min(max_n_cap)) * i128::from(c_scale_q16);
+
+        let mut scored: Vec<(i128, u32, usize, u32)> = Vec::with_capacity(legal.len());
+        for &code in legal {
+            if let Some(ei) = r.edges.iter().position(|e| e.code == code) {
+                let e = &r.edges[ei];
+                let ne = e.visits.saturating_add(e.vl_visits);
+                let q = if ne > 0 {
+                    (i128::from(e.value_sum[s]) - i128::from(e.vl_visits) * i128::from(vp))
+                        / i128::from(ne)
+                } else {
+                    i128::from(v_mix)
+                };
+                let q_norm = (q - i128::from(q_min)) * ONE / i128::from(q_span);
+                let g = i128::from(gumbels_q16.get(ei).copied().unwrap_or(0));
+                let lp = i128::from(log2_q16(u32::from(e.prior_q16.max(1))));
+                let score = g + lp + (sigma_mult * q_norm) / ONE;
+                scored.push((score, ne, ei, code));
+            }
+        }
+        if scored.is_empty() {
+            return None;
+        }
+        // Keep top-`m` by Gumbel score, then pick the least-visited among them (ties by highest score).
+        scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.2.cmp(&b.2)));
+        let cap = usize::from(m.max(1)).min(scored.len());
+        scored[..cap]
+            .iter()
+            .min_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+            .map(|&(_, _, ei, code)| (ei, code))
+    }
+
     pub fn root_stats(&self) -> Vec<RootEdgeStat> {
         let (r, s) = (&self.nodes[0], usize::from(self.nodes[0].seat) % SEATS);
         let row = |e: &VlEdge| {
@@ -188,6 +294,49 @@ fn add_vals(dst: &mut [i64; SEATS], vals: &[i64]) {
         *s = s.saturating_add(v);
     }
 }
+fn root_v_mix(r: &VlNode, s: usize) -> i64 {
+    let mut n_tot = 0i128;
+    let mut q_sum = 0i128;
+    for e in &r.edges {
+        if e.visits > 0 {
+            n_tot += i128::from(e.visits);
+            q_sum += i128::from(e.value_sum[s]);
+        }
+    }
+    let v_root = if r.visits > 0 {
+        i128::from(r.value_sum[s]) / i128::from(r.visits)
+    } else {
+        ONE / 2
+    };
+    if n_tot > 0 {
+        ((v_root + q_sum) / (1 + n_tot)) as i64
+    } else {
+        v_root as i64
+    }
+}
+
+fn root_q_minmax(r: &VlNode, s: usize, v_mix: i64) -> (i64, i64) {
+    let (mut lo, mut hi) = (i64::MAX, i64::MIN);
+    for e in &r.edges {
+        let q = mean_or(e, s, v_mix);
+        lo = lo.min(q);
+        hi = hi.max(q);
+    }
+    if lo > hi {
+        (0, 1)
+    } else {
+        (lo, (hi - lo).max(1))
+    }
+}
+
+/// Monotone integer `log2(x) * 65536` for `x >= 1` (piecewise-linear mantissa).
+fn log2_q16(x: u32) -> i64 {
+    let x = x.max(1);
+    let msb = 31 - x.leading_zeros();
+    let frac = ((u64::from(x) << (31 - msb)) >> 15) & 0xffff;
+    i64::from(msb) * ONE_Q16 + frac as i64
+}
+
 fn puct(e: &VlEdge, s: usize, (ps, m): (i128, usize), (cp, vp): (u32, i64)) -> i128 {
     let ne = i128::from(e.visits.saturating_add(e.vl_visits));
     let num = i128::from(e.value_sum[s]) - i128::from(e.vl_visits) * i128::from(vp);
