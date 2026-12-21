@@ -11,6 +11,8 @@
 
 gx_alloc::install!();
 
+use std::sync::OnceLock;
+
 use gx_front::census::Schema;
 use gx_front::json;
 use gx_front::lower;
@@ -40,14 +42,32 @@ fn face_rec(card: &str) -> FaceRec {
     }
 }
 
+/// The pinned release and every face of it, read once per test process.
+struct Pool {
+    rel: ogram::Release,
+    faces: Vec<FaceRec>,
+}
+
+/// The shared pool, or `None` with no release.
+fn pool() -> Option<&'static Pool> {
+    static POOL: OnceLock<Option<Pool>> = OnceLock::new();
+    POOL.get_or_init(|| {
+        let dir = ogram::default_dir()?;
+        let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+        let mut faces = Vec::new();
+        rel.faces(|f, _| faces.push(f.clone())).expect("faces");
+        Some(Pool { rel, faces })
+    })
+    .as_ref()
+}
+
 /// The census verdict of the face, or `None` with no release.
 fn judge(card: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
-    let Some(dir) = ogram::default_dir() else {
+    let Some(pool) = pool() else {
         println!("turn_history: SKIP: {}", ogram::ABSENT);
         return None;
     };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema");
+    let schema = Schema::new(&pool.rel.schema).expect("schema");
     Some(lower::judge(&schema, &face_rec(card)))
 }
 
@@ -111,23 +131,13 @@ fn every_other_shape_refuses() {
 /// The census verdict of the release's own face (or card for multi-face
 /// layouts) for Oracle id prefix `id`.
 fn real(id: &str) -> Option<Result<lower::Lowered, Vec<String>>> {
-    let dir = ogram::default_dir()?;
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema");
-    let mut faces = Vec::new();
-    rel.faces(|f, _| {
-        if f.oracle_id.starts_with(id) {
-            faces.push(f.clone());
-        }
-    })
-    .expect("faces");
+    let pool = pool()?;
+    let schema = Schema::new(&pool.rel.schema).expect("schema");
+    let faces: Vec<&FaceRec> = pool.faces.iter().filter(|f| f.oracle_id.starts_with(id)).collect();
     match faces.as_slice() {
         [] => None,
         [one] => Some(lower::judge(&schema, one)),
-        many => {
-            let refs: Vec<&FaceRec> = many.iter().collect();
-            Some(lower::judge_card(&schema, &refs))
-        }
+        many => Some(lower::judge_card(&schema, many)),
     }
 }
 
