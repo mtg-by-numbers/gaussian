@@ -17,7 +17,10 @@ the reason of each dropped class), and the refused rows by property, guard
 conjunct and action, each with up to three addresses (trace file, source line,
 row index). The property of a conjunct is read from its comment in Control.tla.
 The count of lines TLC says it read is checked against the shard: a shard that
-was not read to its end fails the run.
+was not read to its end fails the run. So does a corpus with no run or no row
+(an empty or mistyped folder), a run with no header or no end line (a trace
+that was cut), and a row of a kind or a line of a type this tool does not
+know. A refused row alone fails the run only with --strict.
 
 --resync: after a refused row the run is adopted up to the engine's next
 return and checked on from there, so one run can report several refusals
@@ -247,6 +250,7 @@ def validate(name, folder, args, jar_path, meta, props):
         "dropped": total.get("dropped", {}),
         "diag": total.get("diag", {}),
         "unknown": total.get("unknown", 0),
+        "broken": total.get("broken", {}),
         "rejects": len(rejects),
         "rejected_runs": len(rejected_runs),
         "rejected": by_run,
@@ -288,7 +292,11 @@ def render(report, root=None):
     for what, n in sorted(r["diag"].items(), key=lambda kv: -kv[1]):
         out.append("  projector  %7d  %s" % (n, what))
     if r["unknown"]:
-        out.append("  unknown kinds: %d rows" % r["unknown"])
+        out.append("  UNKNOWN ROWS: %d (a kind or a line type this tool does not know; each is a refused row)" % r["unknown"])
+    for what, n in sorted(r["broken"].items()):
+        out.append("  BROKEN RUNS: %d with %s" % (n, what))
+    if not r["runs"] or not r["rows"]:
+        out.append("  EMPTY CORPUS: %d runs, %d rows" % (r["runs"], r["rows"]))
     for c in r["classes"]:
         out.append("  %-7s %-22s %-26s %6d rows %5d runs  at %s" % (c["property"], c["conjunct"], c["action"], c["count"], c["runs"], c["state"]))
         for path, src, row in c["examples"]:
@@ -322,19 +330,26 @@ def main(argv=None):
         sys.exit("validate.py: " + tlc.trace_jar_missing())
     meta = Path(os.environ.get("GX_TLA_META") or Path.home() / ".cache" / "gaussian" / "tla-meta") / "validate"
     props = properties((SPEC / "Control.tla").read_text())
-    reports, bad = [], False
+    reports, bad = [], []
     for spec in args.corpus:
         name, _, folder = spec.partition("=")
         report = validate(name, folder, args, jar_path, meta, props)
         reports.append(report)
-        bad = bad or bool(report["unread"])
+        if report["unread"]:
+            bad.append("%s: a shard was not read to its end" % name)
+        if not report["runs"] or not report["rows"]:
+            bad.append("%s: no run or no row (an empty or mistyped corpus)" % name)
+        if report["broken"]:
+            bad.append("%s: %d broken runs (no header or no end line)" % (name, sum(report["broken"].values())))
+        if report["unknown"]:
+            bad.append("%s: %d unknown rows" % (name, report["unknown"]))
         print(render(report, args.root))
         sys.stdout.flush()
     if args.json:
         with open(args.json, "w") as fh:
             json.dump(reports, fh, indent=1)
     if bad:
-        print("validate: FAIL a shard was not read to its end")
+        print("validate: FAIL " + "; ".join(bad))
         return 1
     refused = sum(r["rejects"] for r in reports)
     if args.strict and refused:

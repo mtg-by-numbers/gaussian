@@ -3,6 +3,8 @@ the shards; and, when Java and the 1.8.0 tools jar are on this machine, TLC itse
 on three traces written by hand: the engine's round of priority is accepted and
 two wrong engines are refused at the guard that names their mistake."""
 import argparse
+import contextlib
+import io
 import json
 import os
 import re
@@ -111,6 +113,71 @@ class NoJar(unittest.TestCase):
                     del os.environ["GX_TLA_TOOLS"]
                 else:
                     os.environ["GX_TLA_TOOLS"] = old
+
+
+class BadInput(unittest.TestCase):
+    """A corpus that checks nothing must not pass (TLC is needed: skipped without it)."""
+
+    def run_on(self, files):
+        if tools() is None:
+            self.skipTest("java or the 1.8.0 tools jar is not on this machine: TLC was not run")
+        with tempfile.TemporaryDirectory(prefix="gx-tla-bad-") as tmp:
+            corpus = Path(tmp) / "corpus"
+            corpus.mkdir()
+            for name, raw in files.items():
+                with open(corpus / (name + ".ndjson"), "w") as fh:
+                    for d in raw:
+                        fh.write(json.dumps(d) + "\n")
+            old = os.environ.get("GX_TLA_META")
+            os.environ["GX_TLA_META"] = str(Path(tmp) / "meta")
+            out = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out):
+                    code = validate.main(["--corpus", "bad=" + str(corpus), "--jobs", "1", "--heap", "1g"])
+            finally:
+                if old is None:
+                    del os.environ["GX_TLA_META"]
+                else:
+                    os.environ["GX_TLA_META"] = old
+            return code, out.getvalue()
+
+    def test_a_whole_run_passes(self):
+        code, out = self.run_on({"real": test_project.round_trace()})
+        self.assertEqual(code, 0, out)
+        self.assertIn("validate: PASS", out)
+
+    def test_an_empty_folder_fails(self):
+        code, out = self.run_on({})
+        self.assertEqual(code, 1, out)
+        self.assertIn("EMPTY CORPUS", out)
+
+    def test_an_empty_file_and_a_header_alone_fail(self):
+        for raw in ([], test_project.round_trace()[:1]):
+            code, out = self.run_on({"empty": raw})
+            self.assertEqual(code, 1, out)
+            self.assertIn("EMPTY CORPUS", out)
+            self.assertIn("BROKEN RUNS", out)
+
+    def test_a_run_cut_before_its_end_line_fails(self):
+        raw = test_project.round_trace()
+        code, out = self.run_on({"cut": raw[: len(raw) // 2]})
+        self.assertEqual(code, 1, out)
+        self.assertIn("no end line", out)
+
+    def test_rows_of_an_unknown_kind_fail(self):
+        raw = test_project.round_trace()
+        raw.insert(-1, {"t": "e", "i": 999, "k": "NoSuchKind"})
+        code, out = self.run_on({"unknown": raw})
+        self.assertEqual(code, 1, out)
+        self.assertIn("UNKNOWN ROWS: 1", out)
+        self.assertIn("UnknownRow", out)
+
+    def test_lines_of_an_unknown_type_fail(self):
+        raw = test_project.round_trace()
+        raw.insert(-1, {"t": "zzz"})
+        code, out = self.run_on({"unknown": raw})
+        self.assertEqual(code, 1, out)
+        self.assertIn("UNKNOWN ROWS: 1", out)
 
 
 def tools():

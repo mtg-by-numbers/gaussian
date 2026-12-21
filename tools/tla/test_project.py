@@ -192,10 +192,52 @@ class Lines(unittest.TestCase):
         self.assertEqual(lines[-2]["a"], "Unknown")
         self.assertEqual(stats["unknown"], 1)
 
+    def test_a_kind_outside_the_event_table_is_an_unknown_line(self):
+        raw = round_trace()
+        raw.insert(-1, {"t": "e", "i": 999, "k": "NoSuchKind"})
+        lines, stats = project.project(raw)
+        self.assertEqual(stats["unknown"], 1)
+        self.assertEqual([ln["k"] for ln in lines if ln["a"] == "Unknown"], ["NoSuchKind"])
+
+    def test_a_control_kind_with_no_handler_is_an_unknown_line_not_an_effect(self):
+        kinds = dict(project.kinds())
+        project._KINDS["FrameSwap"] = "control"
+        try:
+            raw = round_trace()
+            raw.insert(-1, {"t": "e", "i": 999, "k": "FrameSwap"})
+            lines, stats = project.project(raw)
+        finally:
+            project._KINDS.clear()
+            project._KINDS.update(kinds)
+        self.assertEqual(stats["unknown"], 1)
+        self.assertEqual([ln["k"] for ln in lines if ln["a"] == "Unknown"], ["FrameSwap"])
+
+    def test_every_control_kind_of_the_event_table_has_a_handler_or_a_reason(self):
+        for name, group in project.kinds().items():
+            if group in project.CONTROL_GROUPS:
+                self.assertTrue(hasattr(project.Projector, "on_" + name) or name in project.DROPPED, name)
+
+    def test_a_line_of_an_unknown_type_is_an_unknown_line(self):
+        raw = round_trace()
+        raw.insert(-1, {"t": "zzz"})
+        lines, stats = project.project(raw)
+        self.assertEqual(stats["unknown"], 1)
+        self.assertEqual([ln["k"] for ln in lines if ln["a"] == "Unknown"], ["line zzz"])
+
+    def test_a_run_with_no_end_line_or_no_header_is_counted_as_broken(self):
+        whole = project.project(round_trace())[1]
+        self.assertEqual(whole["broken"], {})
+        cut = project.project(round_trace()[:-1])[1]
+        self.assertEqual(cut["broken"], {project.BROKEN_NO_END: 1})
+        headless = project.project(round_trace()[1:])[1]
+        self.assertEqual(headless["broken"], {project.BROKEN_NO_HEADER: 1})
+        empty = project.project([])[1]
+        self.assertEqual(sorted(empty["broken"]), sorted([project.BROKEN_NO_END, project.BROKEN_NO_HEADER]))
+
     def test_neighbouring_rules_events_are_one_effect_line(self):
         rows = opening(Rows())
         rows.add("call", o="step")
-        raw = rows.e("Draw", s=0).e("LifeChange", s=0).e("Draw", s=1).end()
+        raw = rows.e("Draw", s=0).e("LoseLife", s=0).e("Draw", s=1).end()
         lines, _ = project.project(raw)
         self.assertEqual((lines[-2]["a"], lines[-2]["c"]), ("Effect", 3))
 

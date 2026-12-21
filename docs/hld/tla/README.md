@@ -16,7 +16,7 @@ flowchart LR
 
 | File | Holds |
 |---|---|
-| `Control.tla` | the protocol state and its 79 actions, each a guard with named conjuncts and an effect |
+| `Control.tla` | the protocol state and its 78 actions, each a guard with named conjuncts and an effect |
 | `MC.tla`; `MC.cfg`, `MC-b3.cfg`, `MC-order.cfg`, `MC-wide.cfg`, `MC-live.cfg` | the rules-level state the rows do not carry (ghost variables), the properties, the fairness; the base bounds, the deep and the ordering bounds, four seats, the temporal check |
 | [`tools/tla/run.py`](../../../tools/tla/run.py) | runs TLC: the base, deep and ordering checks, every seed, the mutation table; prints one table |
 | `Trace.tla`, `Trace.cfg` | the trace driver: reads the lines of recorded runs, selects each line's action, takes it or records a refusal |
@@ -527,7 +527,7 @@ running handler still owes (`mid`).
 | `Concede`, `Blocked` | a `leave` call; `Blocked` when it returned having written nothing | `Concede`; `Blocked` must fail `Concede` for the one reason a concession waits (another seat's open action) |
 | `Ret` | a call's return | `Return` for a decision or the game's end |
 | `Settle` | the scenario harness's settle call begins | the driver's own (see below) |
-| `Unknown` | a kind the reader does not know | refused (`UnknownRow`) |
+| `Unknown` | a row the decoder could not name, a kind outside `events.toml`, a control-stream kind (groups `control`, `choice`, `stack`) with no handler and no drop reason, or a line of an unknown type | refused (`UnknownRow`), and `validate.py` fails |
 
 </details>
 
@@ -537,8 +537,13 @@ running handler still owes (`mid`).
   the scenario harness's `settle` call, which runs the engine's own handlers. The soak is checked in full.
 - **Adopted** (`h` 1): rows a harness wrote and that are no move of the game: a scenario's setup before
   play, an injected position, an op run directly, and anything written while no Game frame is at the bottom.
-  The state takes the row's effect. Three things are still checked: a pop pops the top frame, a kind is
-  known, and a question left by the call asks the seat its Choose or Replace frame names and has options.
+  "Setup before play" includes the engine's own `step` calls before a scenario's play note (its
+  mulligan decisions). The state takes the row's effect. Three things are still checked: a pop pops the
+  top frame, a kind is known, and a question left by the call asks the seat its Choose or Replace frame
+  names and has options. Nothing else is: a review wrote a seat leaving twice, the game ending twice, a
+  game over with no winner while two seats play, and priority to a seat that had just left into adopted
+  rows of two scenarios, and each run validated with no refused row. Departures made by a scenario's op
+  are in this class; the soak has no adopted row.
 - **Settle** (`h` 2): after an op the scenario harness reopens the loop before priority and withdraws the
   decision the op made stale. The driver has three steps of its own for it: the rest of a departure the op
   began may be written, the reopening write must be the frame's word with both loop marks clear, and a
@@ -583,8 +588,10 @@ once, and the undo marks under the action's own.
 ### What the recorded runs added
 
 The spec was written from the design docs. The engine's runs showed where the documented protocol is
-wider than the spec was; each row below widened one guard, kept its name and its property, and is not
-explored by the model where the last column says so (a ghost guard of `MC.tla` keeps the model's bounds).
+wider than the spec was; each row below widened one guard, which kept its name, and is not explored by
+the model where the last column says so (a ghost guard of `MC.tla` keeps the model's bounds). A widened
+guard does not always still check the property its tag names: "What the widened guards no longer check",
+below, lists the ones that do not.
 
 <details>
 <summary>Full numbers: guards the recorded runs widened, 20 rows</summary>
@@ -623,6 +630,53 @@ A rest of a departure that needs a replacement choice widened four more guards (
 concession, above the decision it is about to withdraw), `LeaversGone` of `SetDecision` (the choice is
 posed while the bit is set and the leaver's objects are still there), and `NoTailOwed` of
 `ChoiceMade_Withdrawn` (the old decision is withdrawn while the rest waits). The model explores them.
+
+The fold's 20 rows are not every widening. The recorded runs also widened: `AfterManaAnswer` of
+`FramePush_Mana` (any of six host frames), `FrameKind` of `FramePush_Cast` (it accepts a frame of any
+kind the row names), `DropPoint` of `TriggerPut_Drop` (a drop inside any resolution), `PriorityDone` of
+`StepEnd` (through `MayGivePriority`), the Declare branch of `RightSeat` (any seat for a blockers or a
+damage frame), two branches of `Options`, `ActorLive` of `MarkOpen`, and two branches of `EventPoint`
+(a later batch of an Sba pass; the reset of the passes).
+
+#### What the widened guards no longer check
+
+A review weakened guards by hand and looked for a seed, a mutation or a recorded run that noticed. These
+did not, so on a recorded run each of the conjuncts below is a type check or always true, and the property
+tag it carries says more than it checks:
+
+<details>
+<summary>Full numbers: conjuncts that are type checks or always true on a recorded run, 13 rows</summary>
+
+| Conjunct (action) | What it still checks | Wrong behaviour it accepts |
+|---|---|---|
+| `RightSeat` (`SetDecision`) under a Cast, Activate, Resolve or Sba frame | nothing: the branch is `TRUE` | a choice of a cast, an activation, a resolution or a state-based action asked of any seat (`SeatLive` and `Answerer` still hold) |
+| `RightSeat` under a Game frame; under a Declare frame for blockers and damage | a seat yet to keep; any seat | a seat that kept asked again is refused, but which of the seats yet to keep is asked is free; any seat may be asked at blockers |
+| `NotOver`, `NoTailOwed` of `RunR` (`LeaveStack_Resolved`, `FramePop_Resolve`) | nothing: implied by the action's own "a Resolve frame is on top" | a resolution going on after the game ended or while a rest is owed |
+| `TwoLive` of `RunR` | nothing any run or seed exercises | a resolution ending with one seat left, no rest owed and the game not over |
+| `StepLeft` (`FramePush_Step`) | the step is a step | any step in any order, a step twice in a turn |
+| `StepEnded` (`FramePop_Step`) | ended, or never begun | a step popped before its end where the run does not show a begin |
+| `ActiveLive` (`FramePush_Turn`), `DeciderSeat` (`FramePush_Replace`), `ControllerSeat` (`TriggerPend`), `SeatLive` (`FrameSet_Seat`), `PayerLive` (`FramePush_Mana`) | the seat is a seat (the first: nothing the runs exercise) | a turn, a replacement choice, a trigger row, a choice or a mana ability for a seat that left |
+| `EventPoint` (`Effect`), the open-loop branch | the frame is a Priority frame | a rules event after the loop of CR 117.5 is done, with no second run of the loop |
+| `LeftSeat` (`TriggerPut_Drop`) | nothing the runs exercise beyond `DropPoint` | a live seat's waiting trigger dropped |
+| `WinnersLive`, `ResolveOnTop` (`GameOver_Effect`) | nothing the runs exercise | an effect ending the game at any Priority frame, or naming a departed seat a winner |
+| `DecisionOrOver` (`Return`) | nothing the runs exercise | the engine returning "decision" with none posed |
+| `Options`, Game branch | one or two options | the count is not tied to the seat's hand |
+| `NoTailOwed` (`ChoiceMade_Withdrawn`), `RefusedOrLeaving` (`Rollback`), `HandlerDone` (`FramePush_Replace`), `AfterManaAnswer` (`FramePush_Mana`) | held by no invariant at the base bounds | the model check passes with each set to `TRUE` |
+
+</details>
+
+The nesting guards (`HostOnTop`, `HostProposes`, `NoDecisionPosed`, `ActionBegins`) are held by `WellFormed`
+in the model and by no recorded run: with all of them `TRUE` the same rows are refused in every corpus.
+Tightening these (for a cast, the frame's own seat unless the row carries a chooser; for a turn, the Turn
+frame's active byte against the row; a mutation row for `TwoLive`, `LeftSeat`, `DecisionOrOver` and the
+withdrawal's `NoTailOwed`) is left over and is listed in the tracking issue.
+
+What a recorded run is refused for, shown by hand-edited runs: two neighbouring rows swapped, a deleted
+`FramePop`, a priority decision asked of a departed seat, a pass handed to the wrong seat, a row of an
+unknown kind. What `validate.py` fails on without `--strict`: an empty corpus, a run with no header or no
+end line, an unknown row or line, a shard TLC did not read to its end. A refused row alone does not fail
+the command without `--strict`, and `--strict` fails today on the 15 rows of the one known finding (there
+is no expected-refusals file yet).
 
 Thirteen actions exist only for recorded runs and the model never fires them: `ChoiceMade_Mulligan`,
 `ChoiceMade_Mana`, `FramePush_SbaCleanup`, `FramePush_TriggerOrderCleanup`, `FrameSet_LoopAgain`,
@@ -743,6 +797,9 @@ python3 tools/tla/test_run.py                     # the runner's own tests (no J
 python3 tools/tla/validate.py --corpus NAME=DIR   # recorded runs: see "Recorded runs"
 ```
 
-The runner needs Java 11 or newer. It fetches `tla2tools.jar` (release 1.7.4, sha256 pinned in the script)
-into `$GX_TLA_TOOLS` when missing, works in `$GX_TLA_META` so TLC's state files stay out of the repository,
+The runner needs Java 11 or newer. It fetches `tla2tools.jar` (release 1.7.4, a fixed release, sha256 pinned
+in the script) into `$GX_TLA_TOOLS` when missing, which is what a clean machine runs. The numbers above are
+from the 1.8.0 build of 2026-12-16 that the trace validation needs; on release 1.7.4 the base, deep and
+ordering checks give the same state counts and depths and the 27 seeds are caught by the same invariants
+(run once, 12-21). It works in `$GX_TLA_META` so TLC's state files stay out of the repository,
 and exits 1 when the base check fails or a seed is not caught.

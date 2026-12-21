@@ -14,8 +14,13 @@ The projector selects; it never judges. It tracks only what selection needs:
 the frame stack with kinds and the bytes of each frame's body (for the
 Priority frame's word and the TriggerOrder frame's bound), stack object to
 stack position, and the controller of each pending trigger row. Whether a row
-is allowed is the spec's job. A kind it cannot map becomes an `Unknown` line,
-which the spec refuses.
+is allowed is the spec's job. A row becomes an `Unknown` line, which the spec
+refuses, when the decoder could not name it, when its kind is not in
+docs/hld/spec/events.toml, or when its kind is of the control stream (the
+groups `control`, `choice` and `stack`) and has neither a handler nor a
+reason in `DROPPED` here; so does a line of a type the recorder does not
+write. A rules event of any other group with no handler is an `Effect`.
+A run with no header line or no end line is counted as broken.
 
 Rows that carry no protocol state are dropped by the one table `DROPPED`
 below, each with its reason, and counted. Every other rules event is an
@@ -44,6 +49,8 @@ import copy
 import gzip
 import json
 import sys
+import tomllib
+from pathlib import Path
 
 VERSION = 1
 
@@ -81,6 +88,20 @@ ONE_SHOT = 128  # the pending record's flag of an "until" return (emit::pflag)
 CMDR_RETURN = 9  # the designation a commander's offered return holds (event.rs)
 END_KINDS = (5, 6)  # SkipNext operands: the turn, the combat phase is being ended (control::turn_end)
 HARNESS_CALLS = ("inject", "op")
+EVENTS = Path(__file__).resolve().parents[2] / "docs" / "hld" / "spec" / "events.toml"
+CONTROL_GROUPS = ("control", "choice", "stack")  # every kind of these has a handler or a reason in DROPPED
+BROKEN_NO_HEADER = "no header line"
+BROKEN_NO_END = "no end line (the run was cut)"
+_KINDS = {}
+
+
+def kinds():
+    """Kind name to group, from the event table (read once)."""
+    if not _KINDS:
+        with open(EVENTS, "rb") as fh:
+            for kind in tomllib.load(fh)["kind"]:
+                _KINDS[kind["name"]] = kind.get("group", "")
+    return _KINDS
 FIELDS = ("a", "k", "s", "t", "n", "p", "l", "d", "q", "r", "g", "c", "h")
 NO_SEAT = 15
 QUIET = 0x80
@@ -204,7 +225,7 @@ class Projector:
         self.raw = raw
         self.run_id = run_id
         self.out = []
-        self.stats = {"rows": 0, "full": 0, "adopted": 0, "dropped": {}, "unknown": 0, "diag": {}}
+        self.stats = {"rows": 0, "full": 0, "adopted": 0, "dropped": {}, "unknown": 0, "diag": {}, "broken": {}}
         self.st = State()
         self.saved = []  # (State copy, the row was the action's MarkOpen)
         self.harness = False
@@ -265,6 +286,8 @@ class Projector:
     def run(self):
         saves, kinds, probe_rows = rollback_plan(self.raw)
         head = self.header
+        if not head:
+            self.stats["broken"][BROKEN_NO_HEADER] = 1
         self.out.append(line("Begin", k=head.get("harness", ""), n=head.get("seats", 0), s=self.run_id))
         for g, d in enumerate(self.raw):
             t = d["t"]
@@ -294,7 +317,11 @@ class Projector:
             elif t == "end":
                 self.effect = None
                 self.out.append(line("End", k=d.get("why", ""), n=d.get("rows", 0), g=g, c=0))
+            elif t != "trace" or g != 0:
+                self.stats["unknown"] += 1
+                self.emit("Unknown", d, g, k="line " + str(t))
         if not self.out or self.out[-1]["a"] != "End":
+            self.stats["broken"][BROKEN_NO_END] = 1
             self.out.append(line("End", k="cut", c=0))
         self.out[0]["t"] = len(self.out)
         return self.out, self.stats
@@ -401,9 +428,9 @@ class Projector:
             handler(d, g)
         elif k in DROPPED:
             self.drop(DROPPED[k])
-        elif "kn" in d:
+        elif "kn" in d or kinds().get(k, "control") in CONTROL_GROUPS:
             self.stats["unknown"] += 1
-            self.emit("Unknown", d, g, k=str(d.get("kn")))
+            self.emit("Unknown", d, g, k=str(d.get("kn", k)))
         elif self.bookkeeping(d):
             self.emit("Effect", d, g, k="note")
         else:
@@ -649,7 +676,7 @@ def project_file(path, run_id=0):
 def merge(total, stats):
     for key in ("rows", "full", "adopted", "unknown"):
         total[key] = total.get(key, 0) + stats[key]
-    for key in ("dropped", "diag"):
+    for key in ("dropped", "diag", "broken"):
         into = total.setdefault(key, {})
         for name, n in stats[key].items():
             into[name] = into.get(name, 0) + n
