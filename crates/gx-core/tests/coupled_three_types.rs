@@ -7,6 +7,13 @@
 //! as words) and "Quint" (`{5}, {T}`, sacrifice it: add one of each colour),
 //! and a library of instants whose cost each case sets. Every engine call runs
 //! armed: zero allocations.
+//!
+//! Also a mana ability whose cost is two generic and `{T}`, beside a `{1}, {T}`
+//! one of the same source, counted when other sources pay those two (CR
+//! 605.3a, 601.2g, 602.2b; #6409): "Ford" (`{T}`: add `{C}`; `{1}, {T}`: add
+//! `{R}`; `{2}, {T}`: add `{B}` or `{G}`, two abilities), "Sluice" (Ford
+//! without its `{1}, {T}` ability) and "Lens" (`{T}`: add `{C}`; `{1}, {T}`:
+//! add one mana of any colour, five abilities), each board in both slot orders.
 
 gx_alloc::install!();
 
@@ -36,6 +43,9 @@ const GROVE: u16 = 2;
 const TRIAD: u16 = 3;
 const QUINT: u16 = 4;
 const SLATE: u16 = 5;
+const FORD: u16 = 6;
+const SLUICE: u16 = 7;
+const LENS: u16 = 8;
 
 const SPELL_ROUTINE: u16 = 50;
 const ROUTINES: u16 = 100;
@@ -47,6 +57,15 @@ const ONE_G: [u32; 1] = [colour(4)];
 const ONE_C: [u32; 1] = [colour(5)];
 const U_B_R: [u32; 3] = [colour(1), colour(2), colour(3)];
 const W_U_B_R_G: [u32; 5] = [colour(0), colour(1), colour(2), colour(3), colour(4)];
+/// One unit of each type, W, U, B, R, G then C.
+const ONE: [[u32; 1]; 6] = [
+    [colour(0)],
+    [colour(1)],
+    [colour(2)],
+    [colour(3)],
+    [colour(4)],
+    [colour(5)],
+];
 const SAC_SELF: [Leg; 1] = [Leg {
     kind: leg::SACRIFICE_SELF,
     n: 1,
@@ -140,6 +159,18 @@ impl Book {
             (SLATE, 0) => Some(self.mana(r, (&self.add, &ONE_C), [0; 8], &[])),
             (TRIAD, 0) => Some(self.mana(r, (&self.add3, &U_B_R), pips(2, [0; 5]), &SAC_SELF)),
             (QUINT, 0) => Some(self.mana(r, (&self.add5, &W_U_B_R_G), pips(5, [0; 5]), &SAC_SELF)),
+            // Each ability: (type added, generic cost).
+            (FORD | SLUICE | LENS, _) => {
+                let (t, n) = match (card, i) {
+                    (_, 0) => (5, 0),
+                    (FORD, 1) => (3, 1),
+                    (FORD, 2) | (SLUICE, 1) => (2, 2),
+                    (FORD, 3) | (SLUICE, 2) => (4, 2),
+                    (LENS, 1..=5) => (usize::from(i) - 1, 1),
+                    _ => return None,
+                };
+                Some(self.mana(r, (&self.add, &ONE[t]), pips(n, [0; 5]), &[]))
+            }
             _ => None,
         }
     }
@@ -148,7 +179,7 @@ impl Book {
 impl Program for Book {
     fn face(&self, card: u16, _: u8) -> Face {
         let types = match card {
-            GROVE | SLATE => ty::LAND,
+            GROVE | SLATE | FORD | SLUICE | LENS => ty::LAND,
             TRIAD | QUINT => ty::ARTIFACT,
             _ => return Face::default(),
         };
@@ -355,4 +386,60 @@ fn a_paid_source_of_five_colours_adds_one_of_each() {
     assert!(!cast_listed(pips(0, [0, 0, 0, 0, 2]), &five), "GG of five");
     assert!(!cast_listed(pips(1, [1; 5]), &five), "1WUBRG of five");
     assert!(cast_listed(pips(0, [0, 0, 0, 0, 2]), &six), "GG of six");
+}
+
+/// [`cast_listed`] with `cards` in order and reversed, which must agree.
+fn both_orders(cost: Pips, cards: &[u16]) -> bool {
+    let mut back = cards.to_vec();
+    back.reverse();
+    let (a, b) = (cast_listed(cost, cards), cast_listed(cost, &back));
+    assert_eq!(a, b, "slot order changed the listing of {cards:?}");
+    a
+}
+
+const G: Pips = pips(0, [0, 0, 0, 0, 1]);
+const B: Pips = pips(0, [0, 0, 1, 0, 0]);
+const R: Pips = pips(0, [0, 0, 0, 1, 0]);
+const RG: Pips = pips(0, [0, 0, 0, 1, 1]);
+const G1: Pips = pips(1, [0, 0, 0, 0, 1]);
+
+/// CR 605.3a, 601.2g: two Slates pay Ford's `{2}` and it adds `{G}` (or
+/// `{B}`), so a `{G}` spell is listed; its `{1}` ability adds `{R}`.
+#[test]
+fn two_other_lands_pay_the_two_generic_ability() {
+    let board = [SLATE, SLATE, FORD];
+    assert!(both_orders(G, &board), "{{G}}");
+    assert!(both_orders(B, &board), "{{B}}");
+    assert!(both_orders(R, &board), "{{R}}");
+    assert!(both_orders(pips(1, [0; 5]), &board), "{{1}}");
+}
+
+/// CR 605.3a: one `{T}` pays one of Ford's abilities: `{R}{G}` is not listed
+/// even with lands to spare, and one Slate does not pay `{2}` (Ford's own
+/// `{C}` is not made when it is tapped for another ability).
+#[test]
+fn one_tap_pays_one_ability_and_two_need_two_lands() {
+    let five = [SLATE, SLATE, SLATE, SLATE, SLATE, FORD];
+    assert!(!both_orders(RG, &five), "{{R}}{{G}} of five");
+    assert!(both_orders(G1, &[SLATE, SLATE, SLATE, FORD]), "{{1}}{{G}}");
+    assert!(!both_orders(G1, &[SLATE, SLATE, FORD]), "{{1}}{{G}} of two");
+    assert!(!both_orders(G, &[SLATE, FORD]), "{{G}} of one");
+}
+
+/// Two Fords: each may take a different ability (`{R}` and `{G}`), paid by
+/// three other lands; two lands pay only one of them.
+#[test]
+fn two_sources_of_two_abilities_take_one_each() {
+    assert!(both_orders(RG, &[SLATE, SLATE, SLATE, FORD, FORD]), "three");
+    assert!(!both_orders(RG, &[SLATE, SLATE, FORD, FORD]), "two");
+    assert!(both_orders(G, &[SLATE, FORD, FORD]), "{{G}} by the other Ford");
+}
+
+/// The controls: the `{2}` ability alone (Sluice) and a `{1}` ability of any
+/// colour (Lens) are listed on the same board.
+#[test]
+fn the_controls_are_listed() {
+    assert!(both_orders(G, &[SLATE, SLATE, SLUICE]), "Sluice");
+    assert!(both_orders(G, &[SLATE, SLATE, LENS]), "Lens");
+    assert!(!both_orders(G, &[SLATE, SLUICE]), "Sluice of one");
 }
