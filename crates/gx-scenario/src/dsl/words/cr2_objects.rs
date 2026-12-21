@@ -20,6 +20,8 @@ pub const TRIGGERS: &[&str] = &[
     "enters-from-graveyard",
     "discard",
     "opponent-discards",
+    "opponent-cycles",
+    "discard-from-graveyard",
     "opponent-loses-life",
     "cycle",
     "player-loses",

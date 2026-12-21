@@ -1,0 +1,64 @@
+# A card whose ability works from its owner's graveyard and triggers "whenever
+# you discard another card" hears each other card its owner discards (CR
+# 701.9a, 113.6b). Its own discard is not another card's: a second copy, put
+# into the graveyard by being discarded, does not trigger itself, and the copy
+# already there hears it once.
+scenario a-card-in-a-graveyard-hears-another-card-discarded-and-not-its-own-discard
+cites 701.9a 113.6b
+source cr-rule 701.9a
+seats 2
+format duel
+tag trigger
+def "Grave Tally" sorcery cost {1}{B} triggered discard-from-graveyard another "GAIN_LIFE ctx.controller, #2; RET"
+
+[setup]
+card p1 graveyard "Grave Tally" as @first
+card p1 hand "Filler Card" as @plain
+card p1 hand "Grave Tally" as @second
+card p1 hand "Filler Card" as @third
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep
+priority p1
+
+# Another card is discarded: the card in the graveyard hears it.
+[actions]
+p1 op DISCARD p1 1 0
+p1 choose @plain
+
+[expect]
+zone @plain graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 22
+count p1 stack 0
+
+# A second copy is discarded: the first hears it, the second does not hear itself.
+[actions]
+p1 op DISCARD p1 1 0
+p1 choose @second
+
+[expect]
+zone @second graveyard
+count p1 stack 1
+
+[actions]
+p1 pass
+p2 pass
+
+[expect]
+life p1 24
+count p1 stack 0
+
+# Now each copy hears another card discarded.
+[actions]
+p1 op DISCARD p1 1 0
+
+[expect]
+zone @third graveyard
+count p1 stack 2

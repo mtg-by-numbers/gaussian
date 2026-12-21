@@ -61,6 +61,65 @@ fn a_body_is_read_as_one_fact_and_whether_it_is_optional() {
 }
 
 #[test]
+fn a_trigger_with_one_target_creature_is_read_with_what_the_creature_gets() {
+    let creature = r#"{"kind":"CardType","args":"Creature"}"#;
+    let foe = format!(r#"{{"kind":"AllOf","args":[{{"kind":"AnyOf","args":[{creature},{{"kind":"Subtype","args":"Vehicle"}}]}},{{"kind":"ControlledBy","args":{OPPONENTS}}}]}}"#);
+    let aimed = |filter: &str, body: &str| {
+        v(&format!(
+            r#"{{"announcement":{{"modes":null,"targets":[{{"chooser":null,"constraints":[],"count":{{"Exactly":{{"kind":"Constant","args":1}}}},"distribute":null,"filter":{filter},"kind":{{"Object":{{"kind":"Permanent","zones":["Battlefield"]}}}},"players":null,"slot":0}}]}},"body":{body},"event":{{"Discard":{{"cards":{{"kind":"Any"}},"grouping":"Card","kind":"Cycling","players":{YOU},"source_only":true}}}},"intervening_if":null,"limits":{{"per_turn":null,"total":null}}}}"#
+        ))
+    };
+    let it = r#"{"kind":"One","args":{"kind":"Target","args":{"index":0,"slot":0}}}"#;
+    let pump = |p: i64, t: i64| {
+        effect(&format!(
+            r#"{{"kind":"CreateContinuousEffect","args":{{"affected":{{"Objects":{it}}},"changes":[{{"kind":"Pump","args":{{"power":{{"kind":"Constant","args":{p}}},"toughness":{{"kind":"Constant","args":{t}}}}}}}],"duration":"EndOfTurn","evaluation":"Snapshot","source":{{"kind":"Source"}}}}}}"#
+        ))
+    };
+    let any = aimed(creature, &pump(6, 6));
+    assert_eq!((dw::aim(&any), dw::event(&any)), (Some(false), Some((Who::You, true, true))));
+    let got = dw::aimed_out(any.get("body").expect("body"), false);
+    assert_eq!(got, Some((Out::Aimed { power: 6, toughness: 6, foes: false }, false)));
+    let theirs = aimed(&foe, &pump(-3, 0));
+    assert_eq!(dw::aim(&theirs), Some(true));
+    let got = dw::aimed_out(theirs.get("body").expect("body"), true);
+    assert_eq!(got, Some((Out::Aimed { power: -3, toughness: 0, foes: true }, false)));
+    let counter = effect(&format!(
+        r#"{{"kind":"PutCounters","args":{{"placements":[{{"amount":{{"kind":"Constant","args":1}},"kind":{{"PowerToughness":[1,1]}},"recipients":{{"kind":"Objects","args":{it}}},"selection":null}}]}}}}"#
+    ));
+    let may = format!(r#"{{"instructions":[{{"kind":"Optional","args":{{"body":{counter},"decider":{{"kind":"AbilityController"}}}}}}]}}"#);
+    let got = dw::aimed_out(&v(&may), false);
+    assert_eq!(got, Some((Out::Aimed { power: 1, toughness: 1, foes: false }, true)));
+    // No target, a target that is no creature, a body about another object: not read.
+    assert_eq!(dw::aim(&trigger("Cycling", YOU, true, &gain(1))), None);
+    assert_eq!(dw::aim(&aimed(r#"{"kind":"CardType","args":"Artifact"}"#, &pump(1, 1))), None);
+    assert_eq!(dw::aimed_out(&v(&gain(1)), false), None);
+}
+
+#[test]
+fn a_case_with_a_target_offers_the_creatures_the_text_allows_and_sizes_the_one_chosen() {
+    let heard = |foes| Heard { who: Who::You, cycled: true, own: true, out: Out::Aimed { power: -3, toughness: 0, foes }, may: false };
+    let s = |foes| Subject { heard: heard(foes), cycling: Some(Vec::new()) };
+    let at = |foes, way, flip| dw::play(&s(foes), 0, &Play { c: 2, d: 2, t: 1, way, flip }, "{2}{B}").expect("a case");
+    // Seat 2's own creature, and one each of seats 3 and 4 (the turn is seat 1's).
+    let b = at(false, Way::Cycled, false);
+    for line in ["card p2 battlefield \"Piece\" as @ally", "card p3 battlefield \"Piece\" as @foe", "card p4 battlefield \"Piece\" as @far"] {
+        assert!(b["setup"].contains(line), "{}", b["setup"]);
+    }
+    let body = &b["body"];
+    assert!(body.contains("decision p2 choose\noffered target @foe\noffered target @far\noffered target @ally"), "{body}");
+    assert!(body.contains("p2 choose target @foe") && body.contains("stats @foe -1 2\nstats @ally 2 2\nstats @far 2 2"), "{body}");
+    // Only an opponent's creature: the controller's own is not offered, and the next case
+    // aims at the other opponent's.
+    let body = &at(true, Way::Exiled, true)["body"];
+    assert!(body.contains("not-offered target @ally") && body.contains("p2 choose target @far"), "{body}");
+    assert!(body.contains("stats @far -1 2\nstats @ally 2 2\nstats @foe 2 2"), "{body}");
+    // No cycling, no trigger: nothing pends and every creature keeps its size.
+    let body = &at(false, Way::Cost, false)["body"];
+    assert!(body.contains("events TriggerPend 0") && !body.contains("choose target"), "{body}");
+    assert!(body.contains("stats @foe 2 2\nstats @ally 2 2\nstats @far 2 2"), "{body}");
+}
+
+#[test]
 fn a_trigger_fires_for_the_seats_it_names_and_the_way_it_names() {
     let h = |who, cycled| Heard { who, cycled, own: false, out: Out::Life(1), may: false };
     assert!(h(Who::You, false).fires(2, 2, Way::Spell) && !h(Who::You, false).fires(2, 3, Way::Spell));

@@ -15,6 +15,7 @@ def "Cycler" oracle {{cycler}}
 def "Outlet" oracle {{outlet}}
 def "Spell" oracle {{spell}}
 def "Exiler" oracle {{exiler}}
+def "Piece" oracle {{piece}}
 
 [setup]
 {{setup}}

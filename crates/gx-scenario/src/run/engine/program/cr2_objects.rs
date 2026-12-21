@@ -45,6 +45,26 @@ pub(super) const TRIGGERS: &[TriggerWord] = &[
         name: "opponent-discards",
         on: |_| (On::Discard, seat::OPPONENT),
     },
+    // "Whenever an opponent cycles a card" (CR 702.29c, 113.8); `ability::trigger_row`
+    // adds the mark. Under `OpponentCycleRowAnySeat` the row names no seat.
+    TriggerWord {
+        name: "opponent-cycles",
+        on: |m| {
+            let who = if m == Mutation::OpponentCycleRowAnySeat {
+                seat::ANY
+            } else {
+                seat::OPPONENT
+            };
+            (On::Discard, who)
+        },
+    },
+    // "Whenever you discard a card", on a card whose ability works from its owner's
+    // graveyard (CR 113.6b, 701.9a): with `another`, not the card's own discard.
+    // `ability::trigger_row` marks the row's zone.
+    TriggerWord {
+        name: "discard-from-graveyard",
+        on: |_| (On::Discard, seat::YOU),
+    },
     // "Whenever an opponent loses life" (CR 119.3, 603.2c).
     TriggerWord {
         name: "opponent-loses-life",

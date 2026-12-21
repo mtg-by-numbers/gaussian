@@ -24,6 +24,9 @@ pub(super) struct TriggerRow {
     pub(super) seat: u8,
     pub(super) this: u8,
     pub(super) batch: bool,
+    /// The row works from its owner's graveyard whatever its relation (CR 113.6b):
+    /// the `discard-from-graveyard` word.
+    pub(super) yard: bool,
     pub(super) filter: Filter,
     pub(super) ops: Vec<Op>,
     /// Its targets (CR 115.1d, 603.3d) and constant pool.
@@ -49,6 +52,7 @@ impl Default for TriggerRow {
             consts: Vec::new(),
             regs: 0,
             batch: false,
+            yard: false,
             cant_be_countered: false,
         }
     }
@@ -216,7 +220,11 @@ fn mana_marker(word: &str, mutation: Mutation) -> u8 {
 
 /// The discard rows read no object filter (CR 701.9a): refuse one by name.
 fn discard_filter_refused(t: &Triggered) -> Result<(), String> {
-    if matches!(t.on.as_str(), "discard" | "opponent-discards" | "cycle") && t.filter.is_some() {
+    let word = matches!(
+        t.on.as_str(),
+        "discard" | "opponent-discards" | "cycle" | "opponent-cycles" | "discard-from-graveyard"
+    );
+    if word && t.filter.is_some() {
         return Err(format!("not-impl: {} takes no filter (CR 701.9a)", t.on));
     }
     Ok(())
@@ -226,7 +234,7 @@ fn discard_filter_refused(t: &Triggered) -> Result<(), String> {
 /// "enters from a graveyard" hears only a move out of one.
 fn cycle_bit(word: &str) -> u8 {
     match word {
-        "cycle" => this::CYCLE,
+        "cycle" | "opponent-cycles" => this::CYCLE,
         "enters-from-graveyard" => this::FROM_GRAVEYARD,
         _ => 0,
     }
@@ -317,6 +325,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         seat,
         this,
         batch,
+        yard: t.on == "discard-from-graveyard",
         cant_be_countered: t.cant_be_countered,
         filter,
         ops: routine(Some(&words::text(&copy_lost(&t.does, mutation), mutation)))?,

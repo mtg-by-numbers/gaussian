@@ -19,11 +19,16 @@
 //! not discarded (CR 701.17a). Every expected fact comes from the printed record and these
 //! rules, never from the engine.
 
+pub mod model;
+pub mod read;
+
 use super::expand::{self, Bindings};
-use super::face::{Corpus, Face, Sym, arr_at, at, int_at, plain_syms, str_at, sym};
-use super::two::{Eff, perm, plain_ann, single_effect};
+use super::face::{Corpus, Face, Sym, at};
+use super::two::perm;
 use super::{Case, Expansion, case_name, pass_round};
-use gx_front::json::Value;
+pub use model::{Heard, Out, Rule, Way, Who};
+use read::scoped_trigger;
+pub use read::{aim, aimed_out, cycling, event, out};
 
 /// One of the two templates: its name, its text, and whether its subjects hear themselves.
 #[derive(Clone, Copy)]
@@ -53,333 +58,10 @@ const SPELL: &str = "ad44cf74-b717-48fb-9fa2-77512024d76a";
 const EXILER: &str = "087f9ad7-e74f-40e2-8102-1ed2925d0418";
 /// The mana of [`CYCLER`]'s cycling cost.
 const CYCLE_MANA: &str = "{2}";
-
-/// Whose discards an ability hears, relative to its controller.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Who {
-    You,
-    Opponent,
-    Any,
-}
-
-impl Who {
-    /// Whether a discard by seat `d` is one a controller at seat `c` hears.
-    pub fn hears(self, c: usize, d: usize) -> bool {
-        match self {
-            Who::You => c == d,
-            Who::Opponent => c != d,
-            Who::Any => true,
-        }
-    }
-}
-
-/// What the trigger does, as a fact the scenario can read.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Out {
-    /// Its controller's life total changes by this much.
-    Life(i64),
-    /// The player who discarded loses this much life.
-    That(i64),
-    /// Each opponent of its controller loses this much life.
-    Each(i64),
-    /// The watcher's own power rises by this much (until end of turn, or by counters).
-    Power(i64),
-    /// Its controller creates this many creature tokens.
-    Tokens(i64),
-}
-
-/// A discard trigger: who it hears, whether only a cycled card, whether only its own card,
-/// what it does, and whether its controller may decline.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Heard {
-    pub who: Who,
-    pub cycled: bool,
-    pub own: bool,
-    pub out: Out,
-    pub may: bool,
-}
-
-/// How the card reaches the graveyard.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Way {
-    /// Discarded to pay its own cycling cost.
-    Cycled,
-    /// Discarded by a spell's effect.
-    Spell,
-    /// Discarded to pay the cost of a permanent's ability.
-    Cost,
-    /// Put there from a library: no discard.
-    Milled,
-    /// Discarded while a replacement effect exiles it instead (a card that hears itself
-    /// only): cycled when it has cycling, else to pay the cost of a permanent's ability.
-    Exiled,
-}
-
-impl Way {
-    pub const ALL: [Way; 5] = [Way::Cycled, Way::Spell, Way::Cost, Way::Milled, Way::Exiled];
-
-    fn word(self) -> &'static str {
-        match self {
-            Way::Cycled => "cycled",
-            Way::Spell => "spell",
-            Way::Cost => "cost",
-            Way::Milled => "milled",
-            Way::Exiled => "exiled",
-        }
-    }
-
-    /// Whether the card, with cycling or without, is discarded to pay a cycling cost.
-    pub fn cycles(self, cycling: bool) -> bool {
-        self == Way::Cycled || (self == Way::Exiled && cycling)
-    }
-
-    /// Whether the card is discarded to pay the cost of the outlet's ability.
-    fn outlet(self, cycling: bool) -> bool {
-        self == Way::Cost || (self == Way::Exiled && !cycling)
-    }
-
-    /// The seat that controls the exiling permanent of [`Way::Exiled`]: it moves round the
-    /// table with the owner's seat `c` and the turn's seat `t`, and is the owner's once in four.
-    fn exiler(self, c: usize, t: usize) -> Option<usize> {
-        (self == Way::Exiled).then_some((c + t) % 4 + 1)
-    }
-}
-
-/// How a discard trigger is decided: the rule, or the one mistake of a wrong engine.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Rule {
-    /// CR 701.9a, 702.29c, 702.29d, 113.6b, 603.2.
-    Right,
-    /// The row names no seat: any player's discard is heard (`DiscardRowAnySeat`).
-    AnySeat,
-    /// A "cycle" row has no mark: any discard is heard (`CycleRowHearsAnyDiscard`).
-    AnyDiscard,
-    /// A card that hears itself is listed on the battlefield, never where the discard
-    /// put it (`OwnDiscardRowOnBattlefield`).
-    OwnOnBattlefield,
-    /// Every card put into a graveyard is heard as discarded by its owner
-    /// (`DiscardHearsAnyCause`).
-    AnyCause,
-    /// A card that hears itself is listed from a graveyard only
-    /// (`OwnDiscardHeardFromGraveyardOnly`).
-    YardOnly,
-}
-
-impl Heard {
-    /// Whether the trigger triggers when seat `d` loses a card `way`, its controller (for its
-    /// own card, its owner) at seat `c`. A card with a trigger on its own cycling has cycling.
-    pub fn fires(&self, c: usize, d: usize, way: Way) -> bool {
-        way != Way::Milled && self.who.hears(c, d) && (!self.cycled || way.cycles(true))
-    }
-
-    /// How many times the trigger triggers in play `p` when it is decided by `rule`; the
-    /// card has cycling when `cycling`. By the rule it is [`Heard::fires`], once. A wrong
-    /// rule is one change to that: `AnyCause` also hears the card milled and, for a watcher,
-    /// the resolved spell put into the graveyard of the seat whose turn it is.
-    pub fn triggers(&self, rule: Rule, p: &Play, cycling: bool) -> u32 {
-        let Play { c, d, t, way, .. } = *p;
-        let who = |seat| rule == Rule::AnySeat || self.who.hears(c, seat);
-        let kind = |cycled: bool| !self.cycled || cycled || rule == Rule::AnyDiscard;
-        let deaf = self.own
-            && (rule == Rule::OwnOnBattlefield || (rule == Rule::YardOnly && way == Way::Exiled));
-        if deaf {
-            return 0;
-        }
-        let mut n = u32::from(way != Way::Milled && who(d) && kind(way.cycles(cycling)));
-        if rule == Rule::AnyCause && kind(false) {
-            n += u32::from(way == Way::Milled && who(d));
-            n += u32::from(way == Way::Spell && !self.own && who(t));
-        }
-        n
-    }
-
-    fn cites(&self) -> &'static str {
-        match (self.own, self.cycled) {
-            (true, true) => "702.29c 113.6b 701.9a",
-            (true, false) => "701.9a 113.6b",
-            (false, true) => "702.29c 702.29a 603.2",
-            (false, false) => "701.9a 702.29d 603.2",
-        }
-    }
-}
-
-fn you(v: Option<&Value>) -> bool {
-    v.is_some_and(|v| {
-        str_at(v, &["kind"]) == Some("One")
-            && str_at(v, &["args", "kind"]) == Some("AbilityController")
-    })
-}
-
-fn source(v: Option<&Value>) -> bool {
-    v.is_some_and(|v| {
-        str_at(v, &["kind"]) == Some("One") && str_at(v, &["args", "kind"]) == Some("Source")
-    })
-}
-
-fn constant(v: Option<&Value>) -> Option<i64> {
-    let v = v?;
-    (str_at(v, &["kind"]) == Some("Constant")).then(|| int_at(v, &["args"]))?
-}
-
-/// The one operation of `body`, and whether it is optional ("you may").
-fn one_op(body: &Value) -> Option<(&Value, bool)> {
-    let [ins] = arr_at(body, &["instructions"])? else {
-        return None;
-    };
-    match str_at(ins, &["kind"])? {
-        "Effect" => Some((body, false)),
-        "Optional" if str_at(ins, &["args", "decider", "kind"]) == Some("AbilityController") => {
-            let inner = at(ins, &["args", "body"])?;
-            let [one] = arr_at(inner, &["instructions"])? else {
-                return None;
-            };
-            (str_at(one, &["kind"]) == Some("Effect")).then_some((inner, true))
-        }
-        _ => None,
-    }
-}
-
-/// What a trigger body does ([`Out`]) and whether it is optional; `None` for a body the
-/// template does not read. `damage` is false for a source whose damage is not a plain loss
-/// of life (lifelink, infect, wither).
-pub fn out(body: &Value, damage: bool) -> Option<(Out, bool)> {
-    let (body, may) = one_op(body)?;
-    let life = |e| match e {
-        Eff::Gain(n) => Some(Out::Life(n)),
-        Eff::Lose(n) => Some(Out::Life(-n)),
-        Eff::Draw(_) => None,
-    };
-    if let Some(o) = single_effect(Some(body), false, false).and_then(life) {
-        return Some((o, may));
-    }
-    if let Some(Eff::Lose(n)) = single_effect(Some(body), true, damage) {
-        return Some((Out::That(n), may));
-    }
-    let op = at(body, &["instructions"])?.arr()?.first()?;
-    let op = at(op, &["args", "operation"])?;
-    let a = op.get("args")?;
-    let o = match str_at(op, &["kind"])? {
-        "DealDamage" if damage => each_damage(a)?,
-        "CreateContinuousEffect" => pump(a)?,
-        "PutCounters" => plus_counters(a)?,
-        "CreateTokens" => plain_tokens(a)?,
-        _ => return None,
-    };
-    Some((o, may))
-}
-
-/// Damage to each opponent of the ability's controller, a fixed amount and nothing else.
-fn each_damage(a: &Value) -> Option<Out> {
-    let r = a.get("recipients")?;
-    let each = str_at(r, &["kind"]) == Some("Players")
-        && str_at(r, &["args", "kind"]) == Some("OpponentsOf")
-        && str_at(r, &["args", "args", "kind"]) == Some("AbilityController")
-        && arr_at(a, &["additional"]).is_some_and(<[_]>::is_empty)
-        && a.get("rider").is_some_and(Value::is_null);
-    let n = each.then(|| constant(a.get("amount")))??;
-    (n > 0).then_some(Out::Each(n))
-}
-
-/// A fixed pump of the source until end of turn.
-fn pump(a: &Value) -> Option<Out> {
-    let [ch] = arr_at(a, &["changes"])? else {
-        return None;
-    };
-    let me = source(at(a, &["affected", "Objects"]))
-        && str_at(a, &["duration"]) == Some("EndOfTurn")
-        && str_at(ch, &["kind"]) == Some("Pump");
-    let p = me.then(|| constant(at(ch, &["args", "power"])))??;
-    let t = constant(at(ch, &["args", "toughness"]))?;
-    (p > 0 && t >= 0).then_some(Out::Power(p))
-}
-
-/// A fixed number of +1/+1 counters on the source.
-fn plus_counters(a: &Value) -> Option<Out> {
-    let [pl] = arr_at(a, &["placements"])? else {
-        return None;
-    };
-    let plus = arr_at(pl, &["kind", "PowerToughness"])
-        .is_some_and(|x| x.iter().map(Value::int).eq([Some(1), Some(1)]));
-    let me = plus
-        && str_at(pl, &["recipients", "kind"]) == Some("Objects")
-        && source(at(pl, &["recipients", "args"]))
-        && pl.get("selection").is_some_and(Value::is_null);
-    let n = me.then(|| constant(pl.get("amount")))??;
-    (n > 0).then_some(Out::Power(n))
-}
-
-/// A fixed number of creature tokens with no abilities and toughness over 0, for the
-/// ability's controller.
-fn plain_tokens(a: &Value) -> Option<Out> {
-    let [tok] = arr_at(a, &["tokens"])? else {
-        return None;
-    };
-    let d = at(tok, &["recipe", "Defined"])?;
-    let creature =
-        arr_at(d, &["card_types"]).is_some_and(|t| t.iter().map(Value::str).eq([Some("Creature")]));
-    let lives = arr_at(d, &["power_toughness"])
-        .and_then(|pt| constant(pt.get(1)))
-        .is_some_and(|t| t > 0);
-    let plain = you(a.get("players"))
-        && at(a, &["entry", "controller"]).is_some_and(Value::is_null)
-        && arr_at(d, &["abilities"]).is_some_and(<[_]>::is_empty)
-        && d.get("abilities_of").is_some_and(Value::is_null);
-    let n = (creature && lives && plain).then(|| constant(tok.get("amount")))??;
-    (n > 0).then_some(Out::Tokens(n))
-}
-
-/// The discard event of a triggered ability `t`: who, whether only a cycled card, and
-/// whether only its own card. One trigger for each card, of any kind; nothing else is read.
-pub fn event(t: &Value) -> Option<(Who, bool, bool)> {
-    let d = at(t, &["event", "Discard"])?;
-    let cycled = match str_at(d, &["kind"])? {
-        "Any" => false,
-        "Cycling" => true,
-        _ => return None,
-    };
-    let p = d.get("players")?;
-    let who = match str_at(p, &["kind"])? {
-        "All" => Who::Any,
-        "One" if you(Some(p)) => Who::You,
-        "OpponentsOf" if str_at(p, &["args", "kind"]) == Some("AbilityController") => Who::Opponent,
-        _ => return None,
-    };
-    let Value::Bool(own) = *d.get("source_only")? else {
-        return None;
-    };
-    let plain = str_at(d, &["grouping"]) == Some("Card")
-        && str_at(d, &["cards", "kind"]) == Some("Any")
-        && plain_ann(t)
-        && t.get("intervening_if").is_some_and(Value::is_null)
-        && at(t, &["limits", "per_turn"]).is_some_and(Value::is_null)
-        && at(t, &["limits", "total"]).is_some_and(Value::is_null);
-    plain.then_some((who, cycled, own))
-}
-
-/// The mana of a cycling ability `s` (a hand scope around an activated ability of cycling
-/// origin with no search, whose cost is mana and the discard of the card itself).
-pub fn cycling(s: &Value) -> Option<Vec<Sym>> {
-    let hand = arr_at(s, &["zones"]).is_some_and(|z| z.iter().map(Value::str).eq([Some("Hand")]));
-    let a = at(s, &["ability"])?;
-    let act = (hand && str_at(a, &["kind"]) == Some("Activated")).then(|| a.get("args"))??;
-    at(act, &["origin", "Cycling", "search"]).filter(|v| v.is_null())?;
-    let [mana, disc] = arr_at(act, &["cost", "parts"])? else {
-        return None;
-    };
-    let me = str_at(disc, &["Discard", "filter", "kind"]) == Some("SameObject")
-        && str_at(disc, &["Discard", "filter", "args", "kind"]) == Some("Source");
-    let syms: Vec<Sym> = arr_at(mana, &["Mana"])?.iter().map(sym).collect();
-    (me && plain_syms(&syms, false)).then_some(syms)
-}
-
-/// The trigger of a scope `s` of every zone around a triggered ability ("when you cycle
-/// this card").
-fn scoped_trigger(s: &Value) -> Option<&Value> {
-    let every = arr_at(s, &["zones"]).is_some_and(|z| z.len() == 8);
-    let a = at(s, &["ability"])?;
-    (every && str_at(a, &["kind"]) == Some("Triggered") && s.get("condition")?.is_null())
-        .then(|| a.get("args"))?
-}
+/// A real vanilla green 2/2 creature card: the creatures a trigger with a target is offered.
+const PIECE: &str = "0994d596-0b15-4156-8e94-5b566dcad6cd";
+/// [`PIECE`]'s printed power and toughness.
+const SIZE: (i64, i64) = (2, 2);
 
 /// A subject: its trigger and, for a card with cycling, the mana of the cycling cost.
 #[derive(Clone, PartialEq, Debug)]
@@ -403,7 +85,10 @@ pub fn subject(f: &Face) -> Option<Subject> {
         let t = own.or((a.kind == "Triggered").then_some(&a.value));
         if let Some(t) = t.filter(|t| at(t, &["event", "Discard"]).is_some()) {
             let (who, cycled, own) = event(t)?;
-            let (out, may) = out(t.get("body")?, damage)?;
+            let (out, may) = match aim(t) {
+                Some(foes) => aimed_out(t.get("body")?, foes)?,
+                None => out(t.get("body")?, damage)?,
+            };
             heard.push(Heard {
                 who,
                 cycled,
@@ -425,9 +110,12 @@ pub fn subject(f: &Face) -> Option<Subject> {
     if bar.split(' ').any(|k| f.has_keyword(k)) {
         return None;
     }
+    // A target creature must live through what it gets.
+    let lives = !matches!(h.out, Out::Aimed { toughness, .. } if SIZE.1 + toughness <= 0);
     let ok = if h.own {
         // The card stays in a hand or a graveyard: only what works there matters.
         h.who == Who::You
+            && lives
             && !matches!(h.out, Out::Power(_) | Out::That(_))
             && (cycle.is_some() || !h.cycled)
             && !f
@@ -435,8 +123,10 @@ pub fn subject(f: &Face) -> Option<Subject> {
                 .iter()
                 .any(|a| matches!(a.kind.as_str(), "Replacement" | "Mechanic"))
     } else {
+        // A watcher with a target is not read: the cards that hear themselves have the class.
         rest == 0
             && perm(f)
+            && !matches!(h.out, Out::Aimed { .. })
             && (!matches!(h.out, Out::Power(_)) || (f.is("Creature") && f.size.is_some()))
     };
     ok.then_some(Subject {
@@ -445,14 +135,43 @@ pub fn subject(f: &Face) -> Option<Subject> {
     })
 }
 
-/// A subject's class: whose discards, whether only cycled ones, whether its own card.
+/// A subject's class: whose discards, whether only cycled ones, whether its own card, and
+/// for a trigger with a target, which creatures it may be.
 pub fn class(f: &Face) -> String {
     subject(f).map_or_else(String::new, |s| {
+        let aim = match s.heard.out {
+            Out::Aimed { foes: true, .. } => "/foe",
+            Out::Aimed { foes: false, .. } => "/any",
+            _ => "",
+        };
         format!(
-            "{:?}/{}/{}",
+            "{:?}/{}/{}{aim}",
             s.heard.who, s.heard.cycled as u8, s.heard.own as u8
         )
     })
+}
+
+/// The creatures a trigger with a target is offered, in a play with the trigger's controller
+/// at seat `c` and the turn at seat `t`: one of its controller's (`@ally`) and one each of
+/// two opponents (`@foe`, `@far`), whose seats move round the table with the turn.
+fn pieces(c: usize, t: usize) -> [(usize, &'static str); 3] {
+    let foes: Vec<usize> = (1..=4).filter(|&p| p != c).collect();
+    [
+        (c, "@ally"),
+        (foes[t % 3], "@foe"),
+        (foes[(t + 1) % 3], "@far"),
+    ]
+}
+
+/// The creature a trigger with a target is aimed at in play `p`, and the two it is not:
+/// `@foe` in one case and, in the next, its controller's own (the far opponent's when only
+/// an opponent's may be chosen).
+fn aimed_at(p: &Play, foes: bool) -> [&'static str; 3] {
+    match (p.flip, foes) {
+        (false, _) => ["@foe", "@ally", "@far"],
+        (true, false) => ["@ally", "@foe", "@far"],
+        (true, true) => ["@far", "@ally", "@foe"],
+    }
 }
 
 /// The seats from `from` round the table up to, not including, `to`, each passing once.
@@ -492,6 +211,11 @@ fn setup_of(s: &Subject, p: &Play, spell_mana: &str) -> Option<(Vec<String>, Str
     }
     if let Some(e) = way.exiler(c, t) {
         field.push(format!("card p{e} battlefield \"Exiler\""));
+    }
+    if matches!(h.out, Out::Aimed { .. }) {
+        for (seat, handle) in pieces(c, t) {
+            field.push(format!("card p{seat} battlefield \"Piece\" as {handle}"));
+        }
     }
     // The hand of the seat that loses the card: the card and one other, in slot order.
     let gone = if h.own {
@@ -569,6 +293,7 @@ fn facts_of(h: &Heard, p: &Play, base: i64, (fires, outlet): (bool, bool)) -> Ve
             Out::Each(n) => (1..=4).filter(|&p| p != c).for_each(|p| life[p - 1] -= n),
             Out::Power(n) => power += n,
             Out::Tokens(n) => tokens = n,
+            Out::Aimed { .. } => {}
         }
     }
     let mut facts: Vec<String> = (1..=4)
@@ -577,10 +302,24 @@ fn facts_of(h: &Heard, p: &Play, base: i64, (fires, outlet): (bool, bool)) -> Ve
     let mine = i64::from(!h.own)
         + i64::from(outlet && c == d)
         + i64::from(way.exiler(c, t) == Some(c))
+        + i64::from(matches!(h.out, Out::Aimed { .. }))
         + tokens;
     facts.push(format!("count p{c} battlefield {mine}"));
     if matches!(h.out, Out::Power(_)) {
         facts.push(format!("power @sub {power}"));
+    }
+    // The creature aimed at has what the trigger gives; the others their printed size.
+    if let Out::Aimed {
+        power,
+        toughness,
+        foes,
+    } = h.out
+    {
+        for (i, handle) in aimed_at(p, foes).into_iter().enumerate() {
+            let on = i64::from(fires && i == 0);
+            let (pw, tg) = (SIZE.0 + on * power, SIZE.1 + on * toughness);
+            facts.push(format!("stats {handle} {pw} {tg}"));
+        }
     }
     facts.push(format!("count p{c} stack 0"));
     facts
@@ -603,7 +342,21 @@ pub fn play(s: &Subject, base: i64, p: &Play, spell_mana: &str) -> Option<Bindin
     // The event, then what is on the stack of the trigger's controller before anything resolves.
     let (act, own_stack, holder) = event_of(p, lost, cycling);
     let stack = usize::from(fires) + if c == d { own_stack } else { 0 };
-    let mut body = format!("[actions]\n{act}\n\n[expect]\ncount p{c} stack {stack}\n");
+    let mut body = format!("[actions]\n{act}\n\n[expect]\n");
+    // A trigger with a target: its controller is offered the creatures the text allows as
+    // the trigger is put on the stack (CR 603.3d), and picks one. With no trigger, none pends.
+    if let Out::Aimed { foes, .. } = h.out {
+        if fires {
+            let [it, ..] = aimed_at(p, foes);
+            let ally = if foes { "not-offered" } else { "offered" };
+            body.push_str(&format!(
+                "events TriggerPend 1\ndecision p{c} choose\noffered target @foe\noffered target @far\n{ally} target @ally\n\n[actions]\np{c} choose target {it}\n\n[expect]\n"
+            ));
+        } else {
+            body.push_str("events TriggerPend 0\n");
+        }
+    }
+    body.push_str(&format!("count p{c} stack {stack}\n"));
     if way == Way::Exiled {
         body.push_str(&format!("zone {lost} exile\ncount p{d} graveyard 0\n"));
     } else if way != Way::Milled || h.own {
@@ -722,6 +475,7 @@ fn expand(corpus: &Corpus, kind: Kind) -> (Expansion, Vec<Named>) {
         return Default::default();
     };
     let fixed = Bindings::from([
+        ("piece", PIECE.to_string()),
         ("cycler", cy.oracle_id.clone()),
         ("outlet", ou.oracle_id.clone()),
         ("spell", sp.oracle_id.clone()),

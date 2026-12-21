@@ -14,15 +14,17 @@ use gx_prog::spell::{Spell, Trigger, this};
 /// the card is after the event (CR 603.6c).
 pub(super) fn from_yard(t: &TriggerRow) -> bool {
     let own = t.this & this::RELATION_MASK == this::SOURCE;
-    own && (t.on == gx_prog::spell::On::ToGraveyard
-        || (t.on == gx_prog::spell::On::Discard && t.this & this::CYCLE != 0))
+    t.yard
+        || own
+            && (t.on == gx_prog::spell::On::ToGraveyard
+                || (t.on == gx_prog::spell::On::Discard && t.this & this::CYCLE != 0))
 }
 
 /// `Program::trigger_zone` of the row: 7 for "when you cycle this card", which
 /// works where the discard put the card (CR 702.29c, 701.9c), 2 for another
 /// row its owner's graveyard works ([`from_yard`]), else 0.
 pub(super) fn zone_of(t: &TriggerRow) -> u8 {
-    match (from_yard(t), t.on == gx_prog::spell::On::Discard) {
+    match (from_yard(t), t.on == gx_prog::spell::On::Discard && !t.yard) {
         (true, true) => 7,
         (true, false) => 2,
         (false, _) => 0,

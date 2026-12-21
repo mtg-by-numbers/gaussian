@@ -1359,15 +1359,16 @@ scenario fails on it with a refused attack action, which is no kill. Measured at
 was written against: `haste-grant: 41 of 41 supported passed, 0 unsupported, 0 misfits, 0
 findings`, the same bytes twice.
 
-##### `discard-watch`: discarded and cycled cards heard by real cards
+##### `discard-watch` and `discard-own`: discarded and cycled cards heard by real cards
 
-The template of the discard-trigger lowering (#6647), played with real cards
-(`template::discard_watch`). The subject is a printed card of one of two kinds:
+The two templates of the discard-trigger lowering (#6647), played with real cards
+(`template::discard_watch`, one generator). The subject is a printed card, and each kind of subject
+has its own template, so each has the whole cap of 500 cases:
 
-- a watcher: a permanent whose one triggered ability hears each card you, an opponent or any
-  player discards, or only the cards cycled;
-- a card that hears itself: one trigger on its own cycling or its own discard, which the card-data
-  release writes inside a scope of every zone.
+- `discard-watch`, a watcher: a permanent whose one triggered ability hears each card you, an
+  opponent or any player discards, or only the cards cycled;
+- `discard-own`, a card that hears itself: one trigger on its own cycling or its own discard, which
+  the card-data release writes inside a scope of every zone.
 
 The trigger's body must be one fact a scenario can read (life for its controller, life lost by the
 player who discarded or by each opponent, a size change on its own permanent, tokens); anything else
@@ -1386,25 +1387,35 @@ cost (702.29c); a card that hears itself triggers from the zone the discard put 
 graveyard or, under a replacement effect, exile, under its owner's control (702.29c, 701.9c, 113.6b).
 
 Classes are whose discards, whether only cycled cards and whether the card hears itself: seven
-hold a compiled card, three cards each. The first card of each class is played over the whole
+hold a compiled card (CLASSES_LINE), three cards each. The first card of each class is played over the whole
 grid, sixteen pairs of seats (the watcher's controller and the player who loses the card; for a
 card that hears itself, its owner and the seat whose turn it is) times every way, and the others
 over a short walk of the four seats; the grids come first, so the cap of 500 cuts only walks. The
 slot order of the cards on the battlefield and in each hand alternates from one case to the next.
-Its wrong engines, the first three wrong compiles of `cr_compile_discard` (`gx-compile::discard`)
-and the last two engine points of `eng_discard`:
+Their wrong engines are the first three wrong compiles of `cr_compile_discard`
+(`gx-compile::discard`) and the last two engine points of `eng_discard`. The generator keeps, for
+every case, the subject and the play it was made from (`plays_watch`, `plays_own`), and
+`Heard::triggers` says how many times the trigger triggers in a play when it is decided by the rule
+or by one wrong rule (`Rule`). The test predicts each wrong engine's failing cases from that model
+alone, the cases where the wrong rule and the rule give another number, and asserts the engine
+fails exactly those, by name; a case that ends any other way than a pass or a failed `[expect]`
+fact (an error, a misfit) fails the test.
 
-- `DiscardRowAnySeat`: the row names any player, so a watcher of its controller's discards hears an
-  opponent's and a watcher of opponents' hears its controller's. It fails only cases where the rule
-  names no trigger for the pair of seats, never a `milled` one.
-- `CycleRowHearsAnyDiscard`: a "cycle" row without the cycling mark. It fails only `spell` and
-  `cost` cases of the cycle classes.
-- `OwnDiscardRowOnBattlefield`: a card that hears itself keeps the battlefield as its row's zone,
-  so it never triggers from the graveyard. It fails only cases of the cards that hear themselves.
-- `DiscardHearsAnyCause`: every move to a graveyard is a discard. It fails `milled` cases, and
-  `spell` cases where the resolved sorcery's own move to the graveyard is heard.
-- `OwnDiscardHeardFromGraveyardOnly` (`gx-view::trig_index`): a card that hears itself is listed
-  from a graveyard only. It fails every `exiled` case and no other (the test asserts the set).
+- `DiscardRowAnySeat` (`Rule::AnySeat`): the row names any player, so a watcher of its controller's
+  discards hears an opponent's and a watcher of opponents' hears its controller's. Watchers only: a
+  card that hears itself has one seat.
+- `CycleRowHearsAnyDiscard` (`Rule::AnyDiscard`): a "cycle" row without the cycling mark: `spell`
+  and `cost` cases of the cycle classes.
+- `OwnDiscardRowOnBattlefield` (`Rule::OwnOnBattlefield`): a card that hears itself keeps the
+  battlefield as its row's zone, so it never triggers: every case of `discard-own` where the rule
+  names a trigger.
+- `DiscardHearsAnyCause` (`Rule::AnyCause`): every move to a graveyard is a discard: `milled`
+  cases, and a watcher's `spell` cases where the resolved sorcery's own move to its owner's
+  graveyard is heard.
+- `OwnDiscardHeardFromGraveyardOnly` (`Rule::YardOnly`, `gx-view::trig_index`): a card that hears
+  itself is listed from a graveyard only: every `exiled` case and no other.
+
+EXACT_LINE
 
 All five are also killed by a tracked scenario
 (`scenarios/701/a-real-opponent-discard-watcher-hears-each-card-and-not-its-own-controller.scn`,
@@ -1415,8 +1426,13 @@ All five are also killed by a tracked scenario
 Not in the grid: a watcher's discard under the replacement effect (a tracked scenario of CR 701.9c
 has it), and a replacement effect that puts the card into a hand, a library or onto the battlefield
 (#6687).
-Measured at the commit this was written against: `discard-watch: 500 of 500 supported passed,
-0 unsupported, 0 misfits, 0 findings`, the same bytes twice.
+Two shapes no pool card of the release has are tracked scenarios with stand-ins:
+`scenarios/702/an-opponents-cycled-card-triggers-a-watcher-that-names-opponents.scn` (the word
+`opponent-cycles`; wrong engines `CycleHearsPlainDiscard` and the wrong stand-in compile
+`OpponentCycleRowAnySeat`) and
+`scenarios/701/a-card-in-a-graveyard-hears-another-card-discarded-and-not-its-own-discard.scn` (the
+word `discard-from-graveyard` with `another`; wrong engine `TriggerSourceIgnored`).
+MEASURED_LINE
 
 ##### `devotion-cost`: a spell that costs less for its caster's devotion
 
