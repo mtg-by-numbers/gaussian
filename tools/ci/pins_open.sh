@@ -20,7 +20,8 @@
 # Env: GH_TOKEN (the App's token), REPO (owner/name), GITHUB_SHA (the commit the run measured),
 # HOLD (the queue hold's reason, or empty), PINS_REMOTE (default https://github.com/$REPO.git; the
 # test points it at a local repository). The patches are in the working directory:
-# pins.patch, m1-floors.patch, stream.patch, bench.patch, coverage.patch, analytics.patch, evidence.patch, parity.patch; held.md, when present, lists the
+# pins.patch, m1-floors.patch, stream.patch, bench.patch, coverage.patch, analytics.patch, evidence.patch, parity.patch,
+# deck-cost.patch; held.md, when present, lists the
 # bench rows kept at their old pin (over tolerance, owner 12-08 A5) and goes into the commit and pull request body.
 set -euo pipefail
 
@@ -98,8 +99,9 @@ main() {
 		carry evidence.patch "the evidence row" docs/hld/spec/evidence.json docs/compliance.md docs/img/analytics-burndown.svg \
 			README.md docs/quickstart.md docs/hld/02-ir-program-filters.md docs/hld/16-scenarios.md docs/hld/19-analytics.md
 		carry parity.patch "the parity summary" docs/hld/spec/parity-latest.json
+		carry deck-cost.patch "the per-deck cost table" docs/bench/deck-cost.json docs/bench/deck-cost.md
 	fi
-	for f in pins.patch m1-floors.patch stream.patch bench.patch coverage.patch analytics.patch evidence.patch parity.patch; do
+	for f in pins.patch m1-floors.patch stream.patch bench.patch coverage.patch analytics.patch evidence.patch parity.patch deck-cost.patch; do
 		[ -f "$f" ] || continue
 		# A patch that does not apply is undone and skipped: it must not drop the patches after it (12-06: a
 		# conflicting coverage.patch dropped a fresh bench re-pin). The tree is snapshotted before each apply
@@ -124,6 +126,7 @@ main() {
 		coverage.patch) part="the coverage row" ;;
 		evidence.patch) part="the evidence row" ;;
 		parity.patch) part="the parity summary" ;;
+		deck-cost.patch) part="the per-deck cost table" ;;
 		*) part="the analytics snapshot" ;;
 		esac
 		what="${what:+$what and }$part"

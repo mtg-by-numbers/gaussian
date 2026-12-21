@@ -1,0 +1,66 @@
+# widecheck: the fast, wide check on a pull request (#4348, docs/bench/deck-cost.md). It builds `play` at the
+# pull request's base and at its head (the `fast` profile, about a minute each; a build of the same inputs comes
+# from the runner box's cache, ~/.cache/gaussian/widecheck), plays 300 real Commander games of the 12 precons at
+# fixed seeds on both under `perf stat -e instructions:u`, and flags the corpus total over +2%, a deck over +10%
+# and one game over +25% when its play is the same (tools/bench/widecheck.py). The gated bench rows play fixed
+# positions and missed #6518 (whole games +12% to +30%, every per-decision row under 0.1%); this plays whole games.
+#
+# Report-only: it posts no commit status, is no required check and is not part of the `pr` verdict
+# (tools/ci/verdict.py); its step ends green on a flag, a failed build or its deadline, and says which. Its
+# summary and log carry the flags and the 10 games that rose most, each with its replay command. Once a week of
+# runs shows no false alarm, a follow-up passes --blocking and joins it to the verdict.
+#
+# A pull request whose diff changes nothing `play` is built from (crates/, the Cargo files, the toolchain pin,
+# tools/gen/, alloc/) ends at once: QUIET. A draft, a fork and a stacked pull request run nothing.
+name: widecheck
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: widecheck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  widecheck:
+    # Never a fork's code on the self-hosted runners.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == false && github.base_ref == 'main'
+    runs-on: ${{ fromJSON(vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      # The base's tree, for `git archive` (the build) and the build-input digest.
+      - name: base commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git fetch -q --depth=1 origin "$BASE"
+      - name: widecheck
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set +e -o pipefail  # the shell is -e: keep the exit code to report it
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          # HEAD is the pull request merged onto BASE (checkout's default ref), so the diff is the pull request's.
+          timeout --signal=TERM --kill-after=20 540 python3 -I tools/bench/widecheck.py ci --base "$BASE" | tee .spike-widecheck.out
+          rc=$?
+          { echo '## widecheck (report-only)'; echo '```'; cat .spike-widecheck.out; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # Report-only: the step ends green whatever happened, and says what did.
+          case $rc in
+            0) echo "gate: PASS widecheck (report-only)" ;;
+            124|137|143) echo "gate: TIMEOUT widecheck (report-only)" ;;
+            *) echo "gate: FAIL widecheck exit $rc (report-only)" ;;
+          esac

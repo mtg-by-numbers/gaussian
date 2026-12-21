@@ -218,6 +218,16 @@ from the previous run's `checkers` artifact, and a counted `SKIP` when card data
 checkers build in Cargo's `fast` profile (no fat LTO) and are the one part that fails: a missing
 binary or 0 steps ran turns the job and the run red (#6579); findings never do.
 
+**Fast, wide check (`widecheck.yml`).** On a non-draft pull request to main from this repository whose
+diff touches what `play` is built from, `tools/bench/widecheck.py ci` builds `play` at the base and the
+head (`fast` profile; a build of the same inputs comes from the box cache `~/.cache/gaussian/widecheck`)
+and plays 300 real Commander games of the 12 precons at fixed seeds on both, one process per game under
+`perf stat`. It flags the corpus total over +2%, a deck over +10% and one game over +25% with an equal
+play hash, and prints the 10 games that rose most with their replay commands (`docs/bench/deck-cost.md`).
+Report-only: no status, not in the `pr` verdict, its step always ends green and says what happened; it
+becomes blocking once a week of runs shows no false alarm (#4348). The per-deck table on the same page is
+the `pins` workflow's `deck-cost` job, once a day.
+
 **Monthly defect check (`defects.yml`).** On the 1st of each month, `tools/static/report.sh defects`
 (`tools/static/defects.py`) prints the defect rate of the last 30 days' merged pull requests by
 production lines: reverted, named as breaking main, or named by a fix within 72 hours, read from the
