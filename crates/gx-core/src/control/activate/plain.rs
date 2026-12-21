@@ -67,7 +67,7 @@ pub(crate) fn face_of<G: EmitStore, D: Buffer + ?Sized>(
 
 /// The broken-engine point that drops the granted abilities of mana sources.
 #[inline]
-fn mana_grants_ignored() -> bool {
+pub(in crate::control) fn mana_grants_ignored() -> bool {
     gx_state::mutant::on("granted-mana-ability-ignored")
 }
 

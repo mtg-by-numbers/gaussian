@@ -139,12 +139,13 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
         }
         let prog = cx.env.derive.prog;
         let at = plain::face_of(cx.g, &*cx.d, prog, slot);
+        let flags = gx_view::chars::flags_at(
+            gx_view::derive::Buffer::view(&*cx.d).chars,
+            usize::from(slot),
+        );
+        let pre_ok = at.is_some() && flags & gx_view::chars::ch_flag::LOST_ALL == 0;
         let mut track =
             if mana_class && orig_want < 128 && (2..=6).contains(&orig_want.count_ones()) {
-                let flags = gx_view::chars::flags_at(
-                    gx_view::derive::Buffer::view(&*cx.d).chars,
-                    usize::from(slot),
-                );
                 let memo = af.plain.get_or_insert_with(plain::Memo::new);
                 super::potential::MultiTrack::new_plain(memo, at, orig_want, flags)
             } else {
@@ -158,7 +159,7 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
             match list_ability(
                 cx,
                 (seat, slot, i, want != 0),
-                (cls, paying, at),
+                (cls, paying, at, pre_ok),
                 bar,
                 (&mut past, &mut track, af, sink),
             )? {
@@ -175,10 +176,36 @@ fn list_except_nonempty<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chance
 }
 
 #[inline(always)]
+fn list_plain_fast<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, card, face, i): (u8, u16, u16, u8, u8),
+    (cls, bar): (u8, Bar),
+    (track, af, sink): (&mut super::potential::MultiTrack, &mut Afford, &mut Sink),
+) -> Option<bool> {
+    let key = plain::key(card, face, i);
+    if let Some(w) = af.plain.as_ref().and_then(|m| m.get(key)) {
+        track.step_word(w);
+    } else if let Some(Some((w, id))) = cx.env.derive.prog.plain_mana_word(card, face, i) {
+        if id != 0 {
+            track.drop_out();
+            if !super::identity::identity_ok(cx.g, seat, id) {
+                return Some(true);
+            }
+        } else {
+            af.plain.get_or_insert_with(plain::Memo::new).note(key, w);
+            track.step_word(w);
+        }
+    } else {
+        return None;
+    }
+    Some(bar.bars_plain(slot) || !pay::can_tap(cx, slot) || sink.push(code(cls, operand(slot, i))))
+}
+
+#[inline(always)]
 fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     (seat, slot, i, more): (u8, u16, u8, bool),
-    (cls, paying, at): (u8, bool, Option<(u16, u8)>),
+    (cls, paying, at, pre_ok): (u8, bool, Option<(u16, u8)>, bool),
     bar: Bar,
     (past, track, af, sink): (
         &mut plain::Past,
@@ -190,32 +217,41 @@ fn list_ability<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     let mana_class = cls == crate::legal::class::MANA;
     let prog = cx.env.derive.prog;
     let (card, face) = at.unwrap_or((0, u8::MAX));
-    let key = plain::key(card, face, i);
-    if mana_class && let Some(w) = af.plain.as_ref().and_then(|m| m.get(key)) {
-        track.step_word(w);
-    } else {
-        let printed = at.and_then(|(c, f)| prog.ability(c, f, i));
-        let own = printed.is_some();
-        let granted = || past.beyond(&*cx.d, prog, at, (slot, i, more));
-        let Some(ab) = printed.or_else(granted) else {
-            track.drop_out();
-            return Ok(None);
-        };
-        if !(mana_class && own && plain::is_plain(prog, &ab)) {
-            track.drop_out();
-            if ab.mana == mana_class
-                && !bar.bars(slot, &ab)
-                && try_ready_in(cx, seat, slot, &ab, paying, af, i.saturating_add(1))?
-                && !sink.push(code(cls, operand(slot, i)))
-            {
-                return Ok(Some(false));
-            }
-            return Ok(Some(true));
-        }
-        let w = super::potential::plain_word(prog, &ab).unwrap_or(plain::NO_WORD);
-        af.plain.get_or_insert_with(plain::Memo::new).note(key, w);
-        track.step_word(w);
+    if mana_class
+        && pre_ok
+        && let Some(more) = list_plain_fast(
+            cx,
+            (seat, slot, card, face, i),
+            (cls, bar),
+            (track, af, sink),
+        )
+    {
+        return Ok(Some(more));
     }
+    let printed = at
+        .filter(|_| pre_ok)
+        .and_then(|(c, f)| prog.ability(c, f, i));
+    let own = printed.is_some();
+    let granted = || past.beyond(&*cx.d, prog, at, (slot, i, more));
+    let Some(ab) = printed.or_else(granted) else {
+        track.drop_out();
+        return Ok(None);
+    };
+    if !(mana_class && own && plain::is_plain(prog, &ab)) {
+        track.drop_out();
+        if ab.mana == mana_class
+            && !bar.bars(slot, &ab)
+            && try_ready_in(cx, seat, slot, &ab, paying, af, i.saturating_add(1))?
+            && !sink.push(code(cls, operand(slot, i)))
+        {
+            return Ok(Some(false));
+        }
+        return Ok(Some(true));
+    }
+    let w = super::potential::plain_word(prog, &ab).unwrap_or(plain::NO_WORD);
+    let key = plain::key(card, face, i);
+    af.plain.get_or_insert_with(plain::Memo::new).note(key, w);
+    track.step_word(w);
     Ok(Some(
         bar.bars_plain(slot) || !pay::can_tap(cx, slot) || sink.push(code(cls, operand(slot, i))),
     ))

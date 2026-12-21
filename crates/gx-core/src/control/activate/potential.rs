@@ -675,64 +675,10 @@ pub(crate) fn try_potential_into_without_life<
     let note = coupled::begin(cx);
     let mut budget = extra.budget(&skip, outer);
     if !cx.env.derive.prog.features().flex_mana {
-        walk(cx, seat, true, true, |cx, slot, mut want| {
-            if skip.skipped(slot) {
-                return Ok(true);
+        walk(cx, seat, true, true, |cx, slot, want| {
+            if !skip.skipped(slot) {
+                nonflex_source(cx, (seat, slot, want), lost, &mut budget, s, memo)?;
             }
-            let (prog, mut saw) = (cx.env.derive.prog, 0u8);
-            let at = super::plain::face_of(cx.g, &*cx.d, prog, slot);
-            let (card, face) = at.unwrap_or((0, u8::MAX));
-            while want != 0 {
-                let i = want.trailing_zeros() as u8;
-                want &= want - 1;
-                let key = super::plain::key(card, face, i);
-                let w = if let Some(w) = memo.get_word(key) {
-                    w
-                } else {
-                    let Some((ab, own)) = super::plain::ability_in(&*cx.d, prog, at, slot, i)
-                    else {
-                        break;
-                    };
-                    let Some(w) = cells::plain_word(prog, &ab).filter(|_| own) else {
-                        if lost_ab(lost, slot, &ab)
-                            || !coupled::free_or_mark(&ab, &mut saw)
-                            || !try_ready(cx, seat, slot, &ab, true)?
-                        {
-                            continue;
-                        }
-                        coupled::note(cx, slot, saw);
-                        if each::fixed(cx, slot, want, &ab) {
-                            let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
-                            merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
-                        } else {
-                            // A sacrifice/restriction leg on this source: the flag may
-                            // not count it, so read all alternatives, never just first.
-                            source(cx, seat, slot, lost, &mut budget, s)?;
-                        }
-                        return Ok(true);
-                    };
-                    memo.note(key, w);
-                    w
-                };
-                // A plain ability, decoded now or before (`cells::plain_word`):
-                // `free`, barred only by the `{T}` half of `lost`, ready is `{T}`.
-                if lost.is_some_and(|l| super::bar::lost_bit(l, 1, slot))
-                    || !super::pay::can_tap(cx, slot)
-                {
-                    continue;
-                }
-                coupled::note(cx, slot, saw);
-                if want == 0 || !has_legged_free(cx, slot, want) {
-                    mana::merge(
-                        &mut s.cells,
-                        mana::with_snow(w, mana::slot_is_snow(&*cx.d, slot)),
-                    );
-                } else {
-                    source(cx, seat, slot, lost, &mut budget, s)?;
-                }
-                return Ok(true);
-            }
-            coupled::note(cx, slot, saw);
             Ok(true)
         })?;
     } else {
@@ -752,5 +698,75 @@ pub(crate) fn try_potential_into_without_life<
     // `seat` hears adds that row's mana again; one test without such a card.
     let triggers = manatrig::bonus(cx, seat, skip, (lost, outer), (extra.life, extra.energy), s)?;
     Met::note(met, &budget, triggers);
+    Ok(())
+}
+
+#[inline(always)]
+fn nonflex_source<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    (seat, slot, mut want): (u8, u16, u64),
+    lost: Option<&super::bar::Lost>,
+    budget: &mut Budget<'_>,
+    s: &mut Supply,
+    memo: &mut super::plain::Memo,
+) -> Result<(), StepError> {
+    let (prog, mut saw) = (cx.env.derive.prog, 0u8);
+    let at = super::plain::face_of(cx.g, &*cx.d, prog, slot);
+    let (card, face) = at.unwrap_or((0, u8::MAX));
+    let pre_ok = at.is_some()
+        && gx_view::chars::flags_at(
+            gx_view::derive::Buffer::view(&*cx.d).chars,
+            usize::from(slot),
+        ) & gx_view::chars::ch_flag::LOST_ALL
+            == 0;
+    while want != 0 {
+        let i = want.trailing_zeros() as u8;
+        want &= want - 1;
+        let w = match cells::lookup_plain(cx, seat, (card, face, i), pre_ok, memo) {
+            cells::PlainLookup::Word(w) => w,
+            cells::PlainLookup::Skip => continue,
+            lookup => {
+                let Some((ab, own)) = super::plain::ability_in(&*cx.d, prog, at, slot, i) else {
+                    break;
+                };
+                let w = matches!(lookup, cells::PlainLookup::Miss)
+                    .then(|| cells::plain_word(prog, &ab).filter(|_| own))
+                    .flatten();
+                let Some(w) = w else {
+                    if lost_ab(lost, slot, &ab)
+                        || !coupled::free_or_mark(&ab, &mut saw)
+                        || !try_ready(cx, seat, slot, &ab, true)?
+                    {
+                        continue;
+                    }
+                    coupled::note(cx, slot, saw);
+                    if each::fixed(cx, slot, want, &ab) {
+                        let src = (chosen_ty(cx, slot), mana::slot_is_snow(&*cx.d, slot));
+                        merge_all(cx, &mut s.cells, &ab, seat, Some(slot), src);
+                    } else {
+                        source(cx, seat, slot, lost, budget, s)?;
+                    }
+                    return Ok(());
+                };
+                memo.note(super::plain::key(card, face, i), w);
+                w
+            }
+        };
+        if lost.is_some_and(|l| super::bar::lost_bit(l, 1, slot)) || !super::pay::can_tap(cx, slot)
+        {
+            continue;
+        }
+        coupled::note(cx, slot, saw);
+        if want == 0 || !has_legged_free(cx, slot, want) {
+            mana::merge(
+                &mut s.cells,
+                mana::with_snow(w, mana::slot_is_snow(&*cx.d, slot)),
+            );
+        } else {
+            source(cx, seat, slot, lost, budget, s)?;
+        }
+        return Ok(());
+    }
+    coupled::note(cx, slot, saw);
     Ok(())
 }
