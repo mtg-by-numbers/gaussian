@@ -7,6 +7,10 @@
 //! | `Move(d)` | `CHOOSE_OBJ rS, #f, seat`; `MOVE_SET sS, #zone, #cause` (`dest::set_zone`) | 608.2d, 400.3 |
 //! | `Destroy`, `DestroyNoRegen`, `Tap`, `Untap` | `CHOOSE_OBJ rS, #f, seat`; `BATCH_OPEN`; `FOR_EACH_IN rO, sS, #end`; the op on `rO`; `NEXT`; `BATCH_CLOSE` | 608.2d, 701.8a, 701.26 |
 //!
+//! An `Untap` offers only tapped permanents and a `Tap` only untapped ones
+//! ([`pick_filter`], CR 701.26a, 701.26b, 608.2d): with no candidate nothing is
+//! asked.
+//!
 //! The seat operand is the chooser's seat, with `n << 8` above it when `n` is
 //! more than one: one pick list for all `n` (CR 609.3: fewer candidates, all of
 //! them). Refusals: `engine:choose act in a mana ability`, `... in a batch`
@@ -19,7 +23,7 @@ mod rest;
 use super::{Compiled, Text, dest, filter_ref_regs, player, sacrifice};
 use crate::filter::Refusal;
 use gx_ir::effect::{ChooseActKind, Effect};
-use gx_ir::filter::{ObjSet, Zone};
+use gx_ir::filter::{Filter, ObjSet, Zone};
 
 /// Whether `e` is one of the choose-then-act effects [`line`] compiles.
 pub(super) fn takes(e: &Effect) -> bool {
@@ -58,7 +62,7 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     let moved = moved_to(x.act, c)?;
     let set_reg = sacrifice::free_set(t, "choose act")?;
     let mark = t.next;
-    let f = filter_ref_regs(c, filter, t)?;
+    let f = filter_ref_regs(c, &pick_filter(x.act, filter), t)?;
     let seat = player(&x.player, t)?;
     // Test-only wrong compile (docs/hld/16-scenarios.md, "Oracle faces"): the
     // ability's controller chooses, whoever the chooser is.
@@ -90,6 +94,23 @@ pub(super) fn line(e: &Effect, c: &mut Compiled, t: &mut Text<'_>) -> Result<(),
     act_on(x.act, set_reg, t)?;
     t.next = mark;
     Ok(())
+}
+
+/// The pick filter of an act on the chosen permanents themselves: `filter` with
+/// `Tapped` for `Untap` and `Not(Tapped)` for `Tap`, so a permanent the act
+/// cannot change is never offered (CR 701.26a, 701.26b, 608.2d); `filter` as is
+/// for the other acts. Test-only wrong compile (docs/hld/16-scenarios.md,
+/// "Oracle faces"): the tapped state is not read.
+pub(super) fn pick_filter(act: ChooseActKind, filter: &Filter) -> Filter {
+    let state = match act {
+        ChooseActKind::Untap => Filter::Tapped,
+        ChooseActKind::Tap => Filter::Not(Box::new(Filter::Tapped)),
+        _ => return filter.clone(),
+    };
+    if crate::toggle::on("choose-act-offers-any-state") {
+        return filter.clone();
+    }
+    super::chosen::with_state(filter.clone(), state)
 }
 
 /// The zone and cause a `Move` act sends its permanents to, or `None` for the

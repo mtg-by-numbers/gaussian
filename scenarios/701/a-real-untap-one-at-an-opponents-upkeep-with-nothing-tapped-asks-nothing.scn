@@ -1,0 +1,51 @@
+# Two seats. The same real creature (Oracle id 51f091a7-9b0b-4362-8e9c-c174752f369b). p1's two stand-ins are tapped
+# at the end of p2's turn and untap in p1's untap step (CR 701.26b), so at the beginning of p2's next upkeep every
+# creature p1 controls is untapped. Only a tapped permanent can be untapped (CR 701.26b) and a player cannot choose
+# an impossible option (CR 608.2d): the pick has no candidate, so the ability resolves without asking p1 anything and
+# p2, the active player, gets priority.
+scenario a-real-untap-one-at-an-opponents-upkeep-with-nothing-tapped-asks-nothing
+cites 701.26b
+source cr-rule 701.26b
+seats 2
+format duel
+tag untap choice oracle
+def "Stub Rival Upkeep Untap" oracle 51f091a7-9b0b-4362-8e9c-c174752f369b
+def "Ash Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Stub Rival Upkeep Untap" as @src
+card p1 battlefield "Ash Bear" as @u1 tapped
+card p1 battlefield "Ash Bear" as @u2 tapped
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p2 end number 2
+priority p2
+
+[actions]
+p2 pass-to p1 main1
+
+[expect]
+untapped @u1
+untapped @u2
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p1 attack done
+p1 pass-to p2 upkeep
+
+[expect]
+decision p2 priority
+count p1 stack 1
+
+[actions]
+p2 pass
+p1 pass
+
+[expect]
+decision p2 priority
+count p1 stack 0
+untapped @u1
+untapped @u2
+untapped @src

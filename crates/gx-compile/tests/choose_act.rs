@@ -323,3 +323,44 @@ fn a_controller_over_every_player_is_refused() {
     let got = routine::compile(&b, &Subtypes::default());
     assert!(got.is_err(), "{got:?}");
 }
+
+fn creatures_and(state: Filter) -> ObjSet {
+    ObjSet::Zone {
+        zone: Zone::Battlefield,
+        players: None,
+        filter: Filter::AllOf(vec![
+            Filter::Permanent,
+            Filter::Type(CardType::Creature),
+            state,
+        ]),
+    }
+}
+
+fn words_of(set: ObjSet, act: ChooseActKind) -> Vec<u32> {
+    let e = Effect::ChooseAct(Box::new(ChooseAct {
+        player: PlayerRef::You,
+        set,
+        n: 1,
+        act,
+    }));
+    let b = body(Vec::new(), vec![e]);
+    routine::compile(&b, &Subtypes::default())
+        .expect("compiles")
+        .words
+}
+
+/// A pick to untap lists only tapped permanents and a pick to tap only untapped
+/// ones (CR 701.26a, 701.26b, 608.2d): the pick's filter is the set's with the
+/// state conjoined, once; the other acts keep the set's filter as is.
+#[test]
+fn an_untap_pick_offers_only_tapped_and_a_tap_pick_only_untapped() {
+    let tapped = Filter::Tapped;
+    let untapped = Filter::Not(Box::new(Filter::Tapped));
+    let untap = words_of(creatures(), ChooseActKind::Untap);
+    assert_eq!(untap, words_of(creatures_and(tapped.clone()), ChooseActKind::Untap));
+    assert_eq!(untap, words_of(creatures_and(tapped), ChooseActKind::Destroy));
+    let tap = words_of(creatures(), ChooseActKind::Tap);
+    assert_eq!(tap, words_of(creatures_and(untapped.clone()), ChooseActKind::Tap));
+    assert_eq!(tap, words_of(creatures_and(untapped), ChooseActKind::Destroy));
+    assert_ne!(untap, words_of(creatures(), ChooseActKind::Destroy));
+}

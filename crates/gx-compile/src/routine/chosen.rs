@@ -33,17 +33,18 @@ use gx_ir::effect::Destination;
 use gx_ir::filter::{ChosenUpTo, Filter, ObjSet, PlayerRef, Relation, Zone};
 use gx_prog::op::choose_objs;
 
-/// Conjoins `Filter::Tapped` onto `filter` unless already present
-/// (CR 701.26b, 608.2d: only tapped permanents can be untapped).
-fn with_tapped(filter: Filter) -> Filter {
+/// Conjoins `state` (`Tapped`, or `Not(Tapped)`) onto `filter` unless already
+/// present (CR 701.26, 608.2d: only tapped permanents can be untapped, only
+/// untapped ones tapped). Shared with `choose_act::pick_filter`.
+pub(super) fn with_state(filter: Filter, state: Filter) -> Filter {
     match filter {
-        Filter::Tapped => Filter::Tapped,
-        Filter::AllOf(v) if v.contains(&Filter::Tapped) => Filter::AllOf(v),
+        f if f == state => f,
+        Filter::AllOf(v) if v.contains(&state) => Filter::AllOf(v),
         Filter::AllOf(mut v) => {
-            v.push(Filter::Tapped);
+            v.push(state);
             Filter::AllOf(v)
         }
-        other => Filter::AllOf(vec![other, Filter::Tapped]),
+        other => Filter::AllOf(vec![other, state]),
     }
 }
 
@@ -102,7 +103,7 @@ pub(super) fn choose(
     let base = if !untap || crate::toggle::on("chosen-up-to-offers-untapped") {
         set_filter
     } else {
-        with_tapped(set_filter)
+        with_state(set_filter, Filter::Tapped)
     };
     let filter = if crate::toggle::on("chosen-up-to-yours-only") {
         Filter::AllOf(vec![base, Filter::Controller(Relation::You)])
