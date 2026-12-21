@@ -116,7 +116,6 @@ pub(crate) use sacrifice::{
     try_lists,
 };
 pub(crate) use tapping::try_first_tapping;
-pub(in crate::control) use targets::sorcery_now;
 use walk::walk;
 pub(crate) use walk::{controlled, each, mana_mask, try_controlled};
 

@@ -9,13 +9,19 @@ use gx_view::mana_potential::{self as mp, FLAG_EXACT, FLAG_SORCERY, FlexIn, Mult
 use super::{Ctx, GameStore, Met};
 use crate::mana::Supply;
 
+/// Returns `(stamp, sorcery_flag)` for `seat`, reusing `Env::listing_memo`
+/// when inside a `priority::enumerate` pass for the same seat.
 #[inline]
-fn key_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
+pub(super) fn key_of<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
 ) -> Option<(u32, u8)> {
     if cx.env.forage_off {
         return None;
+    }
+    let (ms, mk, mf) = cx.env.listing_memo;
+    if mk != 0 && ms == seat {
+        return Some((mk, mf));
     }
     let stamp = mp::stamp(&cx.d.view());
     (stamp != 0).then(|| {
@@ -38,11 +44,11 @@ fn lookup<'v>(v: &View<'v>, (key, sflag): (u32, u8), seat: u8) -> Option<(mp::He
 /// cached entry needs the full path, `None` on miss/bypass.
 #[inline]
 pub(super) fn try_load_cells<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cx: &Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    k: (u32, u8),
     cells: &mut [u32; unit::CELLS],
 ) -> Option<bool> {
-    let k = key_of(cx, seat)?;
     let v = cx.d.view();
     let (h, e) = lookup(&v, k, seat)?;
     if h.flex_len != 0 || h.multi_len != 0 || h.flags & FLAG_EXACT == 0 {
@@ -57,11 +63,9 @@ pub(super) fn try_load_cells<J: Journal, L: FullLog + ?Sized, G: GameStore, C: C
 pub(super) fn store_cells<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    (key, sflag): (u32, u8),
     cells: &[u32; unit::CELLS],
 ) {
-    let Some((key, sflag)) = key_of(cx, seat) else {
-        return;
-    };
     let exact = cells.iter().any(|&c| unit::count(c) == 0);
     let flags = sflag | (u8::from(exact) * FLAG_EXACT);
     mp::write_cells(&mut cx.d.parts(), usize::from(seat), key, flags, cells);
@@ -70,12 +74,12 @@ pub(super) fn store_cells<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Chan
 /// Loads `seat`'s cached `SeatSupply` into `s`, returning `Some(exact)` on hit.
 #[inline]
 pub(super) fn try_load_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
-    cx: &mut Ctx<'_, '_, J, L, G, C>,
+    cx: &Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    k: (u32, u8),
     s: &mut Supply,
     met: Option<&mut Met>,
 ) -> Option<bool> {
-    let k = key_of(cx, seat)?;
     let v = cx.d.view();
     let (h, e) = lookup(&v, k, seat)?;
     mp::read_cells(e, &mut s.cells);
@@ -108,6 +112,7 @@ pub(super) fn try_load_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: 
 pub(super) fn store_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     seat: u8,
+    (key, sflag): (u32, u8),
     s: &Supply,
     met: &Met,
     exact: bool,
@@ -115,9 +120,6 @@ pub(super) fn store_supply<J: Journal, L: FullLog + ?Sized, G: GameStore, C: Cha
     if s.coupled.len != 0 || !met.is_plain() {
         return;
     }
-    let Some((key, sflag)) = key_of(cx, seat) else {
-        return;
-    };
     let flags = sflag | (u8::from(exact) * FLAG_EXACT);
     let mut parts = cx.d.parts();
     if s.flex.len == 0 && s.multi.len == 0 {

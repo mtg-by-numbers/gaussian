@@ -520,10 +520,6 @@ pub(crate) fn try_potential_into<J: Journal, L: FullLog + ?Sized, G: GameStore, 
     seat: u8,
     s: &mut Supply,
 ) -> Result<(), StepError> {
-    cx.pull(gx_view::derive::ViewId::SbaCand)?;
-    if cache::try_load_supply(cx, seat, s, None).is_some() {
-        return Ok(());
-    }
     let mut met = Met::new();
     try_potential_met(cx, seat, s, &mut met, None).map(|_| ())
 }

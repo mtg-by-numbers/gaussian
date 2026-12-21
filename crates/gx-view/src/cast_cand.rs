@@ -23,7 +23,9 @@ const CURSOR_AT: usize = at::FLAGS + 1;
 const STEP_NO_AT: usize = at::N_ACT + 2;
 
 const _: () = {
-    assert!(MAX_CODES == 636 && CURSOR_AT < at::N_MANA && STEP_NO_AT < at::CODES);
+    assert!(MAX_CODES == 636 && at::KEY == 0 && at::FLAGS == 4 && CURSOR_AT == 5);
+    assert!(at::N_MANA == 6 && at::N_CAST == 8 && at::N_ACT == 10 && STEP_NO_AT == 12);
+    assert!(at::CODES == 16);
 };
 
 /// Pulls the view current; reports [`DeriveError::NotBuilt`] (lazy per-seat cache).
@@ -60,37 +62,40 @@ pub fn entry_mut<'a>(parts: &'a mut Parts<'_>, seat: usize) -> Option<&'a mut [u
     parts.cast_cand.get_mut(from..from + ListingMemo::SIZE)
 }
 
-#[inline]
-fn get_u16(e: &[u8], off: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(e.get(off..off + 2)?.try_into().ok()?))
-}
-
-#[inline]
-fn put(e: &mut [u8], off: usize, src: &[u8]) {
-    if let Some(d) = e.get_mut(off..off + src.len()) {
-        d.copy_from_slice(src);
-    }
-}
-
 /// Returns `(codes_bytes, total_codes)` when `seat`'s memo hits `k`.
 #[inline]
 pub fn hit<'v>(v: &View<'v>, seat: usize, k: Key) -> Option<(&'v [u8], usize)> {
     let e = (k.stamp != 0).then(|| entry(v, seat))??;
-    if u32::from_le_bytes(e.get(at::KEY..at::KEY + 4)?.try_into().ok()?) != k.stamp {
+    let &[
+        k0,
+        k1,
+        k2,
+        k3,
+        flags,
+        cursor,
+        m0,
+        m1,
+        c0,
+        c1,
+        a0,
+        a1,
+        step_no,
+        _,
+        _,
+        _,
+    ] = e.first_chunk::<16>()?;
+    if u32::from_le_bytes([k0, k1, k2, k3]) != k.stamp {
         return None;
     }
-    let flags = *e.get(at::FLAGS)?;
     if (flags & MATCH_FLAGS) != (k.flags & MATCH_FLAGS) {
         return None;
     }
-    if flags & FLAG_STEP_EXACT != 0
-        && (*e.get(CURSOR_AT)? != k.cursor || *e.get(STEP_NO_AT)? != k.step_no)
-    {
+    if flags & FLAG_STEP_EXACT != 0 && (cursor != k.cursor || step_no != k.step_no) {
         return None;
     }
-    let total = usize::from(get_u16(e, at::N_MANA)?)
-        + usize::from(get_u16(e, at::N_CAST)?)
-        + usize::from(get_u16(e, at::N_ACT)?);
+    let total = usize::from(u16::from_le_bytes([m0, m1]))
+        + usize::from(u16::from_le_bytes([c0, c1]))
+        + usize::from(u16::from_le_bytes([a0, a1]));
     (total <= MAX_CODES)
         .then(|| e.get(at::CODES..at::CODES + 4 * total).map(|b| (b, total)))
         .flatten()
@@ -124,12 +129,15 @@ pub fn store(
         return;
     };
     let flags = (k.flags & MATCH_FLAGS) | (u8::from(step_exact) * FLAG_STEP_EXACT);
-    put(e, at::KEY, &k.stamp.to_le_bytes());
-    put(e, at::FLAGS, &[flags, k.cursor]);
-    put(e, at::N_MANA, &nm.to_le_bytes());
-    put(e, at::N_CAST, &nc.to_le_bytes());
-    put(e, at::N_ACT, &na.to_le_bytes());
-    put(e, STEP_NO_AT, &[k.step_no]);
+    if let Some(h) = e.first_chunk_mut::<16>() {
+        let [k0, k1, k2, k3] = k.stamp.to_le_bytes();
+        let [m0, m1] = nm.to_le_bytes();
+        let [c0, c1] = nc.to_le_bytes();
+        let [a0, a1] = na.to_le_bytes();
+        *h = [
+            k0, k1, k2, k3, flags, k.cursor, m0, m1, c0, c1, a0, a1, k.step_no, 0, 0, 0,
+        ];
+    }
     if let Some(dst) = e.get_mut(at::CODES..at::CODES + 4 * total) {
         for (chunk, &code) in dst.as_chunks_mut::<4>().0.iter_mut().zip(codes.iter()) {
             *chunk = code.to_le_bytes();

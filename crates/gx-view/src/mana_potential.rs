@@ -37,6 +37,7 @@ const _: () = {
     assert!(facet::TURN.is_power_of_two() && TURN_BIT < FACET_COUNT);
     assert!(facet::TURN_PLAN.is_power_of_two() && TURN_PLAN_BIT < FACET_COUNT);
     assert!(facet::CONTROL.is_power_of_two() && CONTROL_BIT < FACET_COUNT);
+    assert!(at::KEY == 0 && at::FLAGS == 4 && at::FLEX_LEN + 1 == at::MULTI_LEN);
 };
 
 /// Pulls the view current; reports [`DeriveError::NotBuilt`] (lazy per-seat cache).
@@ -63,17 +64,26 @@ pub fn stamp(v: &View<'_>) -> u32 {
     if bypass_dyn(v) {
         return 0;
     }
-    let Some(w) = v
-        .generations
-        .as_chunks::<4>()
-        .0
-        .first_chunk::<{ 64 + VIEWS }>()
-    else {
+    let Some(gens) = v.generations.first_chunk::<{ 4 * (64 + VIEWS) }>() else {
         return 0;
     };
-    let mut sum = 0u32;
-    for b in w.iter().take(FACET_COUNT) {
-        sum = sum.wrapping_add(u32::from_le_bytes(*b));
+    let Some(w) = gens.as_chunks::<4>().0.first_chunk::<{ 64 + VIEWS }>() else {
+        return 0;
+    };
+    let Some(facets) = w.first_chunk::<FACET_COUNT>() else {
+        return 0;
+    };
+    let (quads, tail) = facets.as_chunks::<4>();
+    let (mut s0, mut s1, mut s2, mut s3) = (0u32, 0u32, 0u32, 0u32);
+    for &[a, b, c, d] in quads {
+        s0 = s0.wrapping_add(u32::from_le_bytes(a));
+        s1 = s1.wrapping_add(u32::from_le_bytes(b));
+        s2 = s2.wrapping_add(u32::from_le_bytes(c));
+        s3 = s3.wrapping_add(u32::from_le_bytes(d));
+    }
+    let mut sum = s0.wrapping_add(s1).wrapping_add(s2.wrapping_add(s3));
+    for &b in tail {
+        sum = sum.wrapping_add(u32::from_le_bytes(b));
     }
     let at_w = |i: usize| w.get(i).map_or(0, |b| u32::from_le_bytes(*b));
     let raw = sum
@@ -117,15 +127,13 @@ pub struct Header {
 #[inline]
 pub fn header(v: &View<'_>, seat: usize) -> Option<Header> {
     let e = entry(v, seat)?;
-    let key = u32::from_le_bytes(e.get(at::KEY..at::KEY + 4)?.try_into().ok()?);
-    let flags = *e.get(at::FLAGS)?;
-    let flex_len = *e.get(at::FLEX_LEN)?;
-    let multi_len = *e.get(at::MULTI_LEN)?;
+    let &[k0, k1, k2, k3, flags, _, _, _] = e.first_chunk::<8>()?;
+    let &[flex_len, multi_len] = e.get(at::FLEX_LEN..at::FLEX_LEN + 2)?.first_chunk::<2>()?;
     if usize::from(flex_len) > FLEX || usize::from(multi_len) > MULTI {
         return None;
     }
     Some(Header {
-        key,
+        key: u32::from_le_bytes([k0, k1, k2, k3]),
         flags,
         flex_len,
         multi_len,
@@ -258,10 +266,11 @@ pub fn write_full(
 }
 
 fn write_head(e: &mut [u8], key: u32, flags: u8, (fl, ml): (u8, u8), cells: &[u32; CELLS]) {
-    wr_u8(e, at::KEY, Some(&key.to_le_bytes()));
-    wr_u8(e, at::FLAGS, Some(&[flags]));
-    wr_u8(e, at::FLEX_LEN, Some(&[fl]));
-    wr_u8(e, at::MULTI_LEN, Some(&[ml]));
+    if let Some(h) = e.first_chunk_mut::<8>() {
+        let [k0, k1, k2, k3] = key.to_le_bytes();
+        *h = [k0, k1, k2, k3, flags, 0, 0, 0];
+    }
+    wr_u8(e, at::FLEX_LEN, Some(&[fl, ml]));
     if let Some(dst) = e.get_mut(at::CELLS..at::CELLS + 4 * CELLS) {
         for (c, &v) in dst.as_chunks_mut::<4>().0.iter_mut().zip(cells.iter()) {
             *c = v.to_le_bytes();

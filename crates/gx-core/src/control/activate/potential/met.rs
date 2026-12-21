@@ -24,7 +24,10 @@ pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     memo: Option<&mut super::super::plain::Memo>,
 ) -> Result<bool, StepError> {
     cx.pull(gx_view::derive::ViewId::SbaCand)?;
-    if let Some(exact) = super::cache::try_load_supply(cx, seat, s, Some(met)) {
+    let key = super::cache::key_of(cx, seat);
+    if let Some(k) = key
+        && let Some(exact) = super::cache::try_load_supply(cx, seat, k, s, Some(met))
+    {
         return Ok(exact);
     }
     let approx = cx.env.mana_approx;
@@ -45,7 +48,9 @@ pub(crate) fn try_potential_met<J: Journal, L: FullLog + ?Sized, G: GameStore, C
     cx.env.cond_fields |= fields;
     walked?;
     let exact = super::super::afford::Afford::exact_of(s, approx, cx.env.mana_approx);
-    super::cache::store_supply(cx, seat, s, met, exact);
+    if let Some(k) = key {
+        super::cache::store_supply(cx, seat, k, s, met, exact);
+    }
     Ok(exact)
 }
 

@@ -31,11 +31,11 @@ const BASIC_G: u16 = 1;
 const DUAL_UG: u16 = 2;
 const MULTI_RR_GG: u16 = 3;
 const FILTER_1_TO_UB: u16 = 4;
-const SORCERY_MANA: u16 = 5;
-const INSTANT_1G: u16 = 6;
-const SORCERY_2G: u16 = 7;
-const COMBAT_INSTANT: u16 = 8;
-const CREATURE_UPKEEP: u16 = 9;
+const CARD_MANA_SLOW: u16 = 5;
+const CARD_FAST_1G: u16 = 6;
+const CARD_SLOW_2G: u16 = 7;
+const CARD_COMBAT_TRICK: u16 = 8;
+const CARD_UPKEEP_BODY: u16 = 9;
 
 const W_U: [u32; 1] = [unit::word(unit::key(0, 1, unit::GENERIC), 1)];
 const W_B: [u32; 1] = [unit::word(unit::key(0, 2, unit::GENERIC), 1)];
@@ -105,10 +105,10 @@ impl Book {
 impl Program for Book {
     fn face(&self, c: u16, _: u8) -> Face {
         let (types, p, t) = match c {
-            BASIC_G | DUAL_UG | MULTI_RR_GG | FILTER_1_TO_UB | SORCERY_MANA => (LAND, 0, 0),
-            INSTANT_1G | COMBAT_INSTANT => (INSTANT, 0, 0),
-            SORCERY_2G => (SORCERY, 0, 0),
-            CREATURE_UPKEEP => (CREATURE, 2, 2),
+            BASIC_G | DUAL_UG | MULTI_RR_GG | FILTER_1_TO_UB | CARD_MANA_SLOW => (LAND, 0, 0),
+            CARD_FAST_1G | CARD_COMBAT_TRICK => (INSTANT, 0, 0),
+            CARD_SLOW_2G => (SORCERY, 0, 0),
+            CARD_UPKEEP_BODY => (CREATURE, 2, 2),
             _ => (LAND, 0, 0),
         };
         Face {
@@ -136,7 +136,7 @@ impl Program for Book {
         true
     }
     fn casting(&self, c: u16, f: u8) -> &[Casting] {
-        if f == 0 && c == COMBAT_INSTANT {
+        if f == 0 && c == CARD_COMBAT_TRICK {
             &COMBAT_CAST
         } else {
             &[]
@@ -147,28 +147,28 @@ impl Program for Book {
             return None;
         }
         match c {
-            INSTANT_1G => Some(Spell {
+            CARD_FAST_1G => Some(Spell {
                 cost: [0, 0, 0, 0, 1, 0, 0, 1],
                 ops: &self.noop,
                 timing: Timing::Instant,
                 routine: c,
                 ..Spell::EMPTY
             }),
-            SORCERY_2G => Some(Spell {
+            CARD_SLOW_2G => Some(Spell {
                 cost: [0, 0, 0, 0, 1, 0, 0, 2],
                 ops: &self.noop,
                 timing: Timing::Sorcery,
                 routine: c,
                 ..Spell::EMPTY
             }),
-            COMBAT_INSTANT => Some(Spell {
+            CARD_COMBAT_TRICK => Some(Spell {
                 cost: [0, 0, 0, 0, 1, 0, 0, 0],
                 ops: &self.noop,
                 timing: Timing::Instant,
                 routine: c,
                 ..Spell::EMPTY
             }),
-            CREATURE_UPKEEP => Some(Spell {
+            CARD_UPKEEP_BODY => Some(Spell {
                 cost: [0, 0, 0, 0, 1, 0, 0, 1],
                 ops: &self.noop,
                 timing: Timing::Sorcery,
@@ -191,8 +191,8 @@ impl Program for Book {
             (FILTER_1_TO_UB, 0) => {
                 Some(self.mana_ab(&W_UB, Timing::Instant, [0, 0, 0, 0, 0, 0, 0, 1]))
             }
-            (SORCERY_MANA, 0) => Some(self.mana_ab(&W_G, Timing::Sorcery, [0; 8])),
-            (CREATURE_UPKEEP, 0) => Some(Ability {
+            (CARD_MANA_SLOW, 0) => Some(self.mana_ab(&W_G, Timing::Sorcery, [0; 8])),
+            (CARD_UPKEEP_BODY, 0) => Some(Ability {
                 any_player: false,
                 cost: [0, 0, 0, 0, 1, 0, 0, 0],
                 tap: false,
@@ -213,7 +213,7 @@ impl Program for Book {
     fn ability_by_routine(&self, r: u16) -> Option<Ability<'_>> {
         match r {
             100 => self.ability(BASIC_G, 0, 0),
-            201 => self.ability(CREATURE_UPKEEP, 0, 0),
+            201 => self.ability(CARD_UPKEEP_BODY, 0, 0),
             _ => None,
         }
     }
@@ -393,7 +393,7 @@ fn seat_supply_cache_roundtrips_cells_flex_multi_and_invalidates_on_fork_and_rol
     assert_eq!(forked_pot, want, "forked buffer computes fresh supply");
 
     // 4. Sorcery-timed mana ability responds to sorcery_now flip.
-    let _s4 = create_perm(&mut g, &mut d, &mut x, &book, seat, SORCERY_MANA, 203);
+    let _s4 = create_perm(&mut g, &mut d, &mut x, &book, seat, CARD_MANA_SLOW, 203);
     g.turn_plan.cursor = gx_core::control::step::id::UPKEEP;
     let pot_upkeep = {
         let mut env = Env::new(&mut src, &book, &mut *x);
@@ -428,45 +428,45 @@ fn listing_memo_parity_across_steps_combat_windows_fork_and_rollback() {
     let deck0 = [
         BASIC_G,
         DUAL_UG,
-        INSTANT_1G,
-        SORCERY_2G,
-        COMBAT_INSTANT,
-        CREATURE_UPKEEP,
+        CARD_FAST_1G,
+        CARD_SLOW_2G,
+        CARD_COMBAT_TRICK,
+        CARD_UPKEEP_BODY,
         BASIC_G,
         DUAL_UG,
-        INSTANT_1G,
-        SORCERY_2G,
-        COMBAT_INSTANT,
-        CREATURE_UPKEEP,
+        CARD_FAST_1G,
+        CARD_SLOW_2G,
+        CARD_COMBAT_TRICK,
+        CARD_UPKEEP_BODY,
         BASIC_G,
         DUAL_UG,
         MULTI_RR_GG,
-        INSTANT_1G,
-        SORCERY_2G,
-        COMBAT_INSTANT,
-        CREATURE_UPKEEP,
+        CARD_FAST_1G,
+        CARD_SLOW_2G,
+        CARD_COMBAT_TRICK,
+        CARD_UPKEEP_BODY,
         BASIC_G,
     ];
     let deck1 = [
         BASIC_G,
         DUAL_UG,
-        INSTANT_1G,
-        COMBAT_INSTANT,
-        CREATURE_UPKEEP,
+        CARD_FAST_1G,
+        CARD_COMBAT_TRICK,
+        CARD_UPKEEP_BODY,
         BASIC_G,
         DUAL_UG,
-        INSTANT_1G,
-        SORCERY_2G,
-        COMBAT_INSTANT,
+        CARD_FAST_1G,
+        CARD_SLOW_2G,
+        CARD_COMBAT_TRICK,
         BASIC_G,
         DUAL_UG,
-        INSTANT_1G,
-        SORCERY_2G,
-        COMBAT_INSTANT,
+        CARD_FAST_1G,
+        CARD_SLOW_2G,
+        CARD_COMBAT_TRICK,
         BASIC_G,
         DUAL_UG,
-        INSTANT_1G,
-        CREATURE_UPKEEP,
+        CARD_FAST_1G,
+        CARD_UPKEEP_BODY,
         BASIC_G,
     ];
     let (mut g, mut d, mut x) = start_game(&book, &[&deck0[..], &deck1[..]], 42);

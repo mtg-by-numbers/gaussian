@@ -772,21 +772,16 @@ fn split_second_acts_point() -> bool {
 #[inline]
 fn memo_key<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
-    seat: u8,
+    (cursor, step_no, sorcery): (u8, u8, bool),
 ) -> Option<gx_view::cast_cand::Key> {
     use gx_view::cast_cand::{FLAG_COMBAT_DECLARED, FLAG_SORCERY, Key};
-    if cx.env.forage_off || gx_state::mutant::on("flash-main-phases-only") {
+    if cx.env.forage_off || gx_state::mutant::any() {
         return None;
     }
     let stamp = gx_view::mana_potential::stamp(&gx_view::derive::Buffer::view(&*cx.d));
     if stamp == 0 {
         return None;
     }
-    let (cursor, step_no) = {
-        let r = cx.g.regions();
-        (r.turn_plan.cursor, r.turn_plan.step_no)
-    };
-    let sorcery = super::activate::sorcery_now(cx.g, seat);
     let combat =
         super::combat::declared::in_combat_phase(cursor) && super::combat::any_attacker(cx.g);
     let flags = (u8::from(sorcery) * FLAG_SORCERY) | (u8::from(combat) * FLAG_COMBAT_DECLARED);
@@ -811,15 +806,32 @@ pub fn enumerate<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>
             return Ok(());
         }
         let h = holder(cx.g);
-        let stack_empty = {
+        let (stack_empty, cursor, step_no, active) = {
             let r = cx.g.regions();
-            zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty()
+            let active = r
+                .header
+                .seat_fields
+                .get(core::mem::offset_of!(
+                    gx_state::store::d13_multiplayer::SeatHeader,
+                    active
+                ))
+                .copied()
+                .unwrap_or(u8::MAX);
+            (
+                zone::segment(r.order, r.zones, r.index, zone::stack(r.n)).is_empty(),
+                r.turn_plan.cursor,
+                r.turn_plan.step_no,
+                active,
+            )
         };
         super::special::suspend::list(cx, h, stack_empty, sink)?;
         if sink.stopped() {
             return Ok(());
         }
-        let key = memo_key(cx, h);
+        let sorcery = active == h
+            && (cursor == super::step::id::MAIN1 || cursor == super::step::id::MAIN2)
+            && stack_empty;
+        let key = memo_key(cx, (cursor, step_no, sorcery));
         if let Some(k) = key {
             let v = gx_view::derive::Buffer::view(&*cx.d);
             if let Some((codes, total)) = gx_view::cast_cand::hit(&v, usize::from(h), k) {
@@ -842,6 +854,12 @@ fn enumerate_suffix<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
 ) -> Result<(), StepError> {
     let start = sink.count();
     let prev_step = core::mem::take(&mut cx.env.step_read);
+    let memo = key.map_or((0, 0, 0), |k| {
+        let sf = u8::from(k.flags & gx_view::cast_cand::FLAG_SORCERY != 0)
+            * gx_view::mana_potential::FLAG_SORCERY;
+        (h, k.stamp, sf)
+    });
+    let prev_memo = core::mem::replace(&mut cx.env.listing_memo, memo);
     let (has_mana, has_act) = {
         let v = gx_view::derive::Buffer::view(&*cx.d);
         (
@@ -853,14 +871,16 @@ fn enumerate_suffix<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     };
     let ss =
         !stack_empty && (stack_has_split_second(cx) & !super::special::spares_controller(cx.g, h));
-    let (counts, relisted) = if !has_mana && !has_act {
+    let res = if !has_mana && !has_act {
         if !ss {
             super::cast::list(cx, h, sink);
         }
-        ((0u32, sink.count().saturating_sub(start), 0u32), false)
+        Ok(((0u32, sink.count().saturating_sub(start), 0u32), false))
     } else {
-        enumerate_with_afford(cx, h, (stack_empty, ss, has_mana, has_act), start, sink)?
+        enumerate_with_afford(cx, h, (stack_empty, ss, has_mana, has_act), start, sink)
     };
+    cx.env.listing_memo = prev_memo;
+    let (counts, relisted) = res?;
     let step_exact =
         cx.env.step_read || cx.env.cond_read || super::cast::origin::exile_permit::any(cx.g);
     cx.env.step_read |= prev_step;
@@ -886,7 +906,7 @@ fn enumerate_suffix<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSour
     Ok(())
 }
 
-#[inline(never)]
+#[inline]
 fn enumerate_with_afford<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource>(
     cx: &mut Ctx<'_, '_, J, L, G, C>,
     h: u8,

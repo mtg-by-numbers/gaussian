@@ -154,6 +154,7 @@ pub(super) fn put<J: Journal, L: FullLog + ?Sized, G: GameStore, C: ChanceSource
     (slot, seat): (u16, u8),
     (routine, face): (u16, u8),
 ) -> Option<(MarkHandle, Result<bool, StepError>)> {
+    cx.env.listing_memo.1 = 0;
     let h = open_mark::<J, L, G>(cx.g, cx.log).ok()?;
     let inc =
         cx.g.regions()

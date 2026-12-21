@@ -817,9 +817,9 @@ mod tests {
         place(&mut cx, 161, 2, zone::graveyard(0));
         place(&mut cx, 162, 3, zone::hand(0));
 
-        let (p1, pn1) = run(&mut cx, None);
         let mut af = Afford::new();
         let (s1, sn1) = run(&mut cx, Some(&mut af));
+        let (p1, pn1) = run(&mut cx, None);
         assert_eq!(&s1[..sn1], &p1[..pn1]);
         assert_eq!(&s1[..sn1], &[code(class::CAST, operand(162, 0, 0))]);
         assert!(
