@@ -99,11 +99,17 @@ class Glue:
     def emit(self, k, p=0, o=0, x=""):
         if self.events is None:
             return None
+        asked_again = self.reask
         if k != "Leaves":             # anything else that happens ends a pending "asked again"
             self.reask = None         # (a second player leaving does not: the question is still open)
         self.events.append([k, p, o, x, self.row])
         n = len(self.events)
-        self.log.append((self.row, lambda: self.events.__delitem__(slice(n - 1, None)) if self.events is not None else None))
+
+        def undo():
+            self.reask = asked_again  # an event that is rolled back ended nothing
+            if self.events is not None:
+                del self.events[n - 1:]
+        self.log.append((self.row, undo))
         return n - 1
 
     def set(self, d, key, value):

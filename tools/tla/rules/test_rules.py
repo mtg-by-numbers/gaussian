@@ -168,6 +168,14 @@ class Glue(unittest.TestCase):
         g.rollback(10)
         self.assertEqual([e[0] for e in g.events], ["Start", "Put", "Undo"])
 
+    def test_a_rolled_back_put_does_not_end_an_asked_again(self):
+        g = self.soak()
+        g.row, g.reask = 10, 1
+        g.put({}, 5, 1, "spell")
+        self.assertIsNone(g.reask)
+        g.rollback(10)
+        self.assertEqual(g.reask, 1)
+
     def test_a_second_leaving_keeps_the_question_open(self):
         g = self.soak()
         g.reask = 1
