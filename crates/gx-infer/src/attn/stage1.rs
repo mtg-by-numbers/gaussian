@@ -126,7 +126,7 @@ impl<'s> Stage1Bufs<'s> {
         let d = c.d_model;
         let kh = c.k_latents * c.n_heads;
         let obj_len = n_obj * d;
-        let cached = d == OBJ_CACHE_DIM && kh <= OBJ_CACHE_SCORES;
+        let cached = d == OBJ_CACHE_DIM && kh <= OBJ_CACHE_SCORES && digest != 0;
         let row_w = l.obj_in.k;
         let Some(cache) = cached.then(|| self.obj_cache.take()).flatten() else {
             project_objects(
@@ -336,5 +336,115 @@ pub(super) fn weighted_sum_8_packed(weights: &[i32], v_head: &[u8], dst: &mut [u
     }
     for (o, &s) in dst.iter_mut().zip(acc.iter()) {
         *o = ((s + 32_768) >> 16).clamp(0, 127) as u8;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::attn::{Cfg, LayerNorm};
+    use crate::mlp::Dense;
+    use gx_encode::rows::v3::OBJ3_DIM;
+
+    fn dummy_layers(weight: i8, bias: i32) -> Layers {
+        let cfg = Cfg::DEFAULT;
+        let d = cfg.d_model;
+        let mk = |k: usize, n: usize| {
+            let bytes = Dense::bytes(&vec![weight; k * n], &vec![bias; n], 1, 8);
+            Dense::read(&bytes, k, n).expect("valid dense")
+        };
+        let ln = |dim: usize| LayerNorm {
+            gamma: vec![256; dim],
+            beta: vec![0; dim],
+        };
+        Layers {
+            cfg,
+            obj_in: mk(OBJ3_DIM, d),
+            latents: vec![weight.max(1); cfg.k_latents * d],
+            k_proj: mk(d, d),
+            v_proj: mk(d, d),
+            o_proj: mk(d, d),
+            ln_attn: ln(d),
+            ffn1: mk(d, 2 * d),
+            ffn2: mk(2 * d, d),
+            ln_ffn: ln(d),
+            seat_enc: mk(28, cfg.d_seat),
+            trunk1: mk(cfg.trunk_in(), cfg.h_trunk),
+            ln_trunk: ln(cfg.h_trunk),
+            trunk2: mk(cfg.h_trunk, cfg.h_trunk),
+            val_head: mk(cfg.h_trunk, 1),
+            opt_in: mk(32, cfg.d_opt),
+            pol1: mk(cfg.pol1_in(), cfg.d_pol),
+            pol2: mk(cfg.d_pol, 1),
+        }
+    }
+
+    #[test]
+    fn zero_digest_bypasses_obj_cache_and_prevents_stale_hits() {
+        let (la, lb) = (dummy_layers(17, 64), dummy_layers(-29, 2048));
+        let d = la.cfg.d_model;
+        let kh = la.cfg.k_latents * la.cfg.n_heads;
+        let mut cache = ObjCache::new();
+        let mut raw_a = vec![0u8; Stage1Bufs::scratch_bytes(d, OBJ3_DIM)];
+        let mut raw_b = vec![0u8; Stage1Bufs::scratch_bytes(d, OBJ3_DIM)];
+        let (mut acc, mut sc) = (vec![0i32; 2 * d], vec![0i32; 2 * kh]);
+
+        // Populate shared cache under digest 0 with model A, then evaluate model B under digest 0.
+        {
+            let mut slice = raw_a.as_mut_slice();
+            let mut bufs = Stage1Bufs::take(&mut slice, Some(&mut cache), d, OBJ3_DIM);
+            bufs.objs_u7[..2 * OBJ3_DIM].fill(64);
+            let used = bufs
+                .encode(Level::SCALAR, 0, &la, (2, true), (&mut acc, &mut sc))
+                .expect("encode A");
+            assert!(!used, "digest == 0 must bypass ObjCache");
+        }
+        assert_eq!((cache.digest, cache.hits, cache.misses), (None, 0, 0));
+
+        let (emb_b_shared, v_b_shared) = {
+            let mut slice = raw_b.as_mut_slice();
+            let mut bufs = Stage1Bufs::take(&mut slice, Some(&mut cache), d, OBJ3_DIM);
+            bufs.objs_u7[..2 * OBJ3_DIM].fill(64);
+            let used = bufs
+                .encode(Level::SCALAR, 0, &lb, (2, true), (&mut acc, &mut sc))
+                .expect("encode B shared");
+            assert!(!used, "digest == 0 must bypass ObjCache");
+            (bufs.obj_emb[..2 * d].to_vec(), bufs.v_obj[..2 * d].to_vec())
+        };
+        assert_eq!((cache.digest, cache.hits, cache.misses), (None, 0, 0));
+
+        // Fresh uncached model B must match bit-for-bit and differ from model A.
+        let mut raw_fresh = vec![0u8; Stage1Bufs::scratch_bytes(d, OBJ3_DIM)];
+        let mut slice = raw_fresh.as_mut_slice();
+        let mut bufs_fresh = Stage1Bufs::take(&mut slice, None, d, OBJ3_DIM);
+        bufs_fresh.objs_u7[..2 * OBJ3_DIM].fill(64);
+        bufs_fresh
+            .encode(Level::SCALAR, 0, &lb, (2, true), (&mut acc, &mut sc))
+            .expect("encode B fresh");
+        assert_eq!(&bufs_fresh.obj_emb[..2 * d], &emb_b_shared[..]);
+        assert_eq!(&bufs_fresh.v_obj[..2 * d], &v_b_shared[..]);
+
+        // Non-zero digest uses ObjCache: first batch records 2 misses, second batch records 2 hits.
+        let mut raw_nz = vec![0u8; Stage1Bufs::scratch_bytes(d, OBJ3_DIM)];
+        let emb_nz = {
+            let mut slice_nz = raw_nz.as_mut_slice();
+            let mut bufs_nz = Stage1Bufs::take(&mut slice_nz, Some(&mut cache), d, OBJ3_DIM);
+            bufs_nz.objs_u7[..2 * OBJ3_DIM].fill(64);
+            let used = bufs_nz
+                .encode(Level::SCALAR, 42, &lb, (2, true), (&mut acc, &mut sc))
+                .expect("encode B cached miss");
+            assert!(used);
+            let used_hit = bufs_nz
+                .encode(Level::SCALAR, 42, &lb, (2, true), (&mut acc, &mut sc))
+                .expect("encode B cached hit");
+            assert!(used_hit);
+            bufs_nz.obj_emb[..2 * d].to_vec()
+        };
+        assert_eq!((cache.digest, cache.misses, cache.hits), (Some(42), 2, 2));
+        assert_eq!(&emb_nz[..], &emb_b_shared[..]);
+        assert_ne!(
+            emb_b_shared,
+            raw_a[OBJ3_DIM * MAX_OBJS..OBJ3_DIM * MAX_OBJS + 2 * d]
+        );
     }
 }

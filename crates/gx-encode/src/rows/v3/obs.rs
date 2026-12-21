@@ -5,8 +5,8 @@ use gx_view::chars::kw;
 
 use super::{
     ATTACHMENTS3, EdgesV3, EncodedV3, GAME3_DIM, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM, OptCtx,
-    OutV3, SEAT3_DIM, SEATS3, SeatSummary, check_edges_v3, check_out_v3, clamp7, on, pool_group_3,
-    write_object_ext, write_option_v3, write_seat_ext,
+    OutV3, SEAT3_DIM, SEAT3_LEFT, SEAT3_LIFE, SEATS3, SeatSummary, check_edges_v3, check_out_v3,
+    clamp7, on, pool_group_3, write_object_ext, write_option_v3, write_seat_ext,
 };
 use crate::encoder::EncodeError;
 use crate::facts::{CardFacts, FaceFacts};
@@ -407,8 +407,8 @@ fn write_obs_seats(
         dst[2] = on(s0 == 2);
         dst[3] = on(s0 == 3);
         dst[4] = on((4..=7).contains(&s0));
-        dst[5] = on(s[1] & 1 != 0);
-        dst[6] = clamp7(i64::from(s[2]) * 2);
+        dst[SEAT3_LEFT] = on(s[1] & 1 != 0);
+        dst[SEAT3_LIFE] = clamp7(i64::from(s[2]) * 2);
         dst[7] = clamp7(i64::from(s[3]) * 12);
         dst[8] = clamp7(i64::from(s[8]) * 12);
         dst[9] = clamp7(i64::from(s[9]));

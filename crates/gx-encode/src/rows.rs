@@ -46,8 +46,10 @@ pub use v2::{MAX_TARGETS, OBJECT2_W, OPTION2_W, ROWS_2, Rows2, SEAT2_W, TARGET_W
 pub use v3::{
     ATTACHMENTS3, EdgesV3, EncodedV3, FRONT_V3, GAME3_DIM, GROUPS3, KeysV3, NO_OBJ, NO_SEAT,
     OBJ3_CARDLIB_DIM, OBJ3_DIM, OPT3_DIM, OutV3, PLACES3, PLACES3_6, ROWS_3_NAME, RowsVersion,
-    SEAT3_DIM, SEATS3, encode_obs_v3, encode_obs_v3_edges, encode_obs_v3_edges_keyed,
-    encode_view_v3, encode_view_v3_edges, encode_view_v3_with, encode_view_v3_with_edges,
+    SEAT3_BOARD_POWER, SEAT3_BOARD_RANK, SEAT3_BOARD_TOUGH, SEAT3_CMD_CASTS, SEAT3_CREATURES,
+    SEAT3_DIM, SEAT3_LEFT, SEAT3_LIFE, SEAT3_LIFE_RANK, SEAT3_UNTAPPED_LANDS, SEAT3_UNTAPPED_MANA,
+    SEATS3, encode_obs_v3, encode_obs_v3_edges, encode_obs_v3_edges_keyed, encode_view_v3,
+    encode_view_v3_edges, encode_view_v3_with, encode_view_v3_with_edges,
     encode_view_v3_with_edges_keys, expand_objs_cardlib_obs, expand_objs_cardlib_obs_keyed,
     expand_objs_cardlib_view, expand_objs_cardlib_view_fallback, place_bucket_6, pool_group_3,
     write_view_card_keys,

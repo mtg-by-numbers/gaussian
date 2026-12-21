@@ -6,8 +6,9 @@ use gx_view::seat_view;
 
 use super::{
     ATTACHMENTS3, EdgesV3, EncodedV3, GAME3_DIM, KeysV3, NO_OBJ, NO_SEAT, OBJ3_DIM, OPT3_DIM,
-    OptCtx, OutV3, SEAT3_DIM, SEATS3, SeatSummary, check_edges_v3, check_keys_v3, check_out_v3,
-    clamp7, on, pool_group_3, write_object_ext, write_option_v3, write_seat_ext,
+    OptCtx, OutV3, SEAT3_DIM, SEAT3_LEFT, SEAT3_LIFE, SEATS3, SeatSummary, check_edges_v3,
+    check_keys_v3, check_out_v3, clamp7, on, pool_group_3, write_object_ext, write_option_v3,
+    write_seat_ext,
 };
 use crate::encoder::EncodeError;
 use crate::facts::{CardFacts, FaceFacts};
@@ -613,8 +614,8 @@ fn write_live_seat_head(
     out[2] = on(rel == 2);
     out[3] = on(rel == 3);
     out[4] = on((4..=7).contains(&rel));
-    out[5] = on(f.left);
-    out[6] = clamp7(i64::from(f.life) * 2);
+    out[SEAT3_LEFT] = on(f.left);
+    out[SEAT3_LIFE] = clamp7(i64::from(f.life) * 2);
     out[7] = clamp7(i64::from(f.poison) * 12);
     out[8] = clamp7(i64::from(f.hand) * 12);
     out[9] = clamp7(i64::from(f.library));

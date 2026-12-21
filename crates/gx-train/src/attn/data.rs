@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use gx_encode::facts::CardFacts;
-use gx_encode::rows::v3::SEAT3_DIM;
+use gx_encode::rows::v3::{SEAT3_BOARD_POWER, SEAT3_CREATURES, SEAT3_DIM, SEAT3_LEFT, SEAT3_LIFE};
 use gx_infer::kit::Owned;
 use gx_infer::model::Obs;
 
@@ -69,20 +69,20 @@ fn norm8(v: &[f64; MAX_SEATS], len: usize) -> Option<[f32; MAX_SEATS]> {
 }
 
 /// Computes each absolute seat's life+board score from `InputV3`'s `u7` seat features.
-fn abs_seat_scores(r: &Record, x: &InputV3, seats: usize) -> [(f32, bool); MAX_SEATS] {
+fn abs_seat_scores(viewer_seat: u8, x: &InputV3, seats: usize) -> [(f32, bool); MAX_SEATS] {
     let mut out = [(0.0f32, true); MAX_SEATS];
     let cap = seats.min(MAX_SEATS);
     for row in 0..x.seats.min(MAX_SEATS) {
-        let abs = (usize::from(r.seat) + x.seat_ids[row].unwrap_or(row)) % seats.max(1);
+        let abs = (usize::from(viewer_seat) + x.seat_ids[row].unwrap_or(row)) % seats.max(1);
         let base = row * SEAT3_DIM;
-        let life = f32::from(x.seat[base + 1]) / 127.0;
-        let left = x.seat[base + 19] != 0;
-        let power = f32::from(x.seat[base + 22]) / 127.0;
-        let perms = f32::from(x.seat[base + 25]) / 127.0;
+        let life = f32::from(x.seat[base + SEAT3_LIFE]) / 127.0;
+        let left = x.seat[base + SEAT3_LEFT] != 0;
+        let power = f32::from(x.seat[base + SEAT3_BOARD_POWER]) / 127.0;
+        let creatures = f32::from(x.seat[base + SEAT3_CREATURES]) / 127.0;
         let score = if left {
             0.0
         } else {
-            life + 0.5 * power + 0.25 * perms
+            life + 0.5 * power + 0.25 * creatures
         };
         if abs < cap {
             out[abs] = (score, left);
@@ -235,7 +235,7 @@ fn game_meta<R: Borrow<Record>>(
                 *slot = id as u8;
             }
         }
-        let sc = abs_seat_scores(r, x, seats);
+        let sc = abs_seat_scores(r.seat, x, seats);
         let lead_now = lead_scores(&sc, seats);
         work.meta.push(GameMeta {
             n_seats: x.seats.min(MAX_SEATS) as u8,
@@ -697,5 +697,52 @@ impl AttnData {
             + self.opt_q_arena.capacity() * core::mem::size_of::<f32>()
             + self.opt_q_mask_arena.capacity() * core::mem::size_of::<bool>()
             + (self.train.capacity() + self.held.capacity()) * core::mem::size_of::<usize>()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_encode::rows::{OBJECT2_W, ROWS_2, SEAT2_W};
+
+    #[test]
+    fn abs_seat_scores_reads_exact_seat3_columns() {
+        const TY_CREATURE: i32 = 1 << 3;
+        const TY_LAND: i32 = 1 << 8;
+        let (mut cells, rows) = (vec![0i32; ROWS_2.cells()], [1u16, 3, 3, 0]);
+        let (so, sw, oo, ow) = (
+            ROWS_2.offset(1),
+            usize::from(SEAT2_W),
+            ROWS_2.offset(2),
+            usize::from(OBJECT2_W),
+        );
+        // Seat 0 (viewer=1 -> abs 1): life=30, energy=5 (distractor col 19 != left); 2 untapped lands + 1 5/5 creature.
+        (cells[so], cells[so + 2], cells[so + 5]) = (0, 30, 5);
+        // Seat 1 (rel=1 -> distractor col 1 == 127; abs 2): life=10, rad=4.
+        (cells[so + sw], cells[so + sw + 2], cells[so + sw + 4]) = (1, 10, 4);
+        // Seat 2 (abs 0): departed (left=1 -> col 5 == 127), life=40.
+        (
+            cells[so + 2 * sw],
+            cells[so + 2 * sw + 1],
+            cells[so + 2 * sw + 2],
+        ) = (2, 1, 40);
+        for (i, (t, p, th)) in [(TY_LAND, 0, 0), (TY_LAND, 0, 0), (TY_CREATURE, 5, 5)]
+            .into_iter()
+            .enumerate()
+        {
+            let r = &mut cells[oo + i * ow..oo + (i + 1) * ow];
+            (r[0], r[3], r[5], r[8], r[9], r[10]) = (1, 1, 0, t, p, th);
+        }
+        let obs = Obs {
+            cells: &cells,
+            rows: &rows,
+            options: &[],
+            n: 0,
+        };
+        let x = InputV3::new(&obs, 3, None).expect("encodes");
+        let sc = abs_seat_scores(1, &x, 3);
+        assert_eq!(sc[0], (0.0, true), "departed seat 2 -> abs 0");
+        assert!(!sc[1].1 && (sc[1].0 - (60.0 + 0.5 * 20.0 + 0.25 * 12.0) / 127.0).abs() < 1e-6);
+        assert!(!sc[2].1 && (sc[2].0 - 20.0 / 127.0).abs() < 1e-6);
     }
 }
