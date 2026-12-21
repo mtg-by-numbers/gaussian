@@ -6,6 +6,7 @@
 //! | `PutFromHand { filter, upto: 1, tapped }` | `CHOOSE_HAND r0, #f, ctx.controller`; `BATCH_OPEN`; `FOR_EACH_IN r1, s0, #end`; `PUT_ONTO_BATTLEFIELD r1, ctx.controller, #tapped`; `NEXT`; `BATCH_CLOSE` | 608.2d, 400.6, 614.1d |
 //! | `ChooseCards { player, set: hand or graveyard, n, upto, to: Some(zone) }` ([`cards`]) | `ADD rK, seat, #word`; `CHOOSE_HAND r0, #f, rK`; `MOVE_SET s0, #zone, #cause`; for `n > 1` into a library (`LibraryTop` / `LibraryBottom`), an ordering loop over `s1` (`SEARCH` with `0x8000`, `SET_OP s1, s0, #3`, `MOVE_SET s0`, then `MOVE_SET s1` for the last card) | 608.2d, 400.3, 609.3, 401.4 |
 //! | the same, `to: None` (the battlefield) | `ADD rK, seat, #word`; `CHOOSE_HAND r0, #f, rK`, then the put loop above | 608.2d, 110.2a, 614.1d |
+//! | `Move(set, d)` read later as `Moved(i)` (`sacrifice::move_this_way`), `set` one player's hand or graveyard, `d` the top or bottom of a library ([`order_moved`]) | after `MOVE_SET s0`: `SET_OP sK, s0, #1` (the set the read names), then the ordering loop above, each card added back to `sK` as it lands (`SET_OP sK, s0, #2`) | 401.4, 400.7, 608.2c |
 //! | the same over the cards exiled with the source (`linked`), the controller choosing | `LINKED_SET sP, #link`; `ADD rK, seat, #word`; `CHOOSE_HAND rP, #f, rK` (set mode), then the move or the put loop | 607.2a, 608.2d |
 //!
 //! `CHOOSE_HAND` poses an `OBJECT` choice at the chooser's own hand (the
@@ -99,6 +100,26 @@ pub(super) fn order_in_library(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
+    order_kept(zone, (cause, None), seat, k, c, t)
+}
+
+/// [`order_in_library`], with `keep` (a set register past `s1`) holding the
+/// moved cards throughout: each move to the library end makes a card a new
+/// object, whose old slot leaves every set register (CR 400.7), so the loop
+/// adds each card back as it lands (`SET_OP sK, s0, #2`).
+pub(super) fn order_kept(
+    zone: u16,
+    (cause, keep): (u8, Option<u8>),
+    seat: &str,
+    k: u8,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let add = |t: &mut Text<'_>, from: u8| {
+        if let Some(g) = keep {
+            t.lines.push(format!("SET_OP s{g}, s{from}, #2"));
+        }
+    };
     let any = filter_ref(c, &Filter::Any, t.st)?;
     let count = t.reg()?;
     t.lines.push(format!("COUNT_SET r{count}, s0, #0"));
@@ -111,6 +132,7 @@ pub(super) fn order_in_library(
     t.lines.push(format!("SEARCH r{k}, {any}, {seat}"));
     t.lines.push("SET_OP s1, s0, #3".into());
     t.lines.push(format!("MOVE_SET s0, #{zone}, #{cause}"));
+    add(t, 0);
     t.lines.push(format!("COUNT_SET r{count}, s1, #0"));
     t.lines.push(format!("LE r{count}, r{count}, #1"));
     let to_last = t.pc();
@@ -118,12 +140,69 @@ pub(super) fn order_in_library(
     t.lines.push(format!("JUMP #{loop_head}"));
     let last = t.pc();
     t.lines.push(format!("MOVE_SET s1, #{zone}, #{cause}"));
+    add(t, 1);
     let end = t.pc();
     if let Some(l) = t.lines.get_mut(to_end) {
         *l = format!("JUMP_IF r{count}, #{end}");
     }
     if let Some(l) = t.lines.get_mut(to_last) {
         *l = format!("JUMP_IF r{count}, #{last}");
+    }
+    Ok(())
+}
+
+/// After `sacrifice::move_this_way` moved `s` to `d` in `s0`: when `s` is one
+/// player's hand or graveyard and `d` the top or bottom of a library, the
+/// cards arrived together and their owner orders them (CR 401.4). The read of
+/// the move is pointed at a set register the loop refills ([`order_kept`]),
+/// since the loop leaves only its last card in `s0`. The order is posed only
+/// when `s0` holds the move, `s1` is free and a register is free for the read;
+/// otherwise the move stays as it was.
+pub(super) fn order_moved(
+    s: &ObjSet,
+    d: Destination,
+    c: &mut Compiled,
+    t: &mut Text<'_>,
+) -> Result<(), Refusal> {
+    let owner = match (s, d) {
+        (
+            ObjSet::Zone {
+                zone: Zone::Hand | Zone::Graveyard,
+                players: Some(PlayerSet::One(p)),
+                ..
+            },
+            Destination::LibraryTop | Destination::LibraryBottom,
+        ) => p,
+        _ => return Ok(()),
+    };
+    let zone = if d == Destination::LibraryTop { 0 } else { 256 };
+    let in_s0 = t
+        .lines
+        .last()
+        .is_some_and(|l| l.starts_with("MOVE_SET s0,"));
+    // Scenario mutant: the cards stay in the order they were collected in.
+    if !in_s0 || sacrifice::names_set(t, 1) || crate::toggle::on("library-set-no-order") {
+        return Ok(());
+    }
+    let at = t.this_way.at;
+    let read = t.this_way.moves.iter().position(|m| m.0 == at && m.1 == 0);
+    let keep = match read {
+        Some(_) => match (2..sacrifice::MAX_SET).find(|&i| !sacrifice::names_set(t, i)) {
+            Some(k) => Some(k),
+            None => return Ok(()),
+        },
+        None => None,
+    };
+    if let Some(k) = keep {
+        t.lines.push(format!("SET_OP s{k}, s0, #1"));
+    }
+    let seat = player(owner, t)?;
+    let r = t.reg()?;
+    order_kept(zone, (0, keep), &seat, r, c, t)?;
+    if let (Some(i), Some(k)) = (read, keep)
+        && let Some(m) = t.this_way.moves.get_mut(i)
+    {
+        *m = (at, k, t.lines.len());
     }
     Ok(())
 }

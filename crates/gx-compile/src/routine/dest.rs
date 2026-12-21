@@ -88,7 +88,8 @@ pub(super) fn line(
         return done;
     }
     if t.this_way.read() {
-        return super::sacrifice::move_this_way(s, d, c, t);
+        super::sacrifice::move_this_way(s, d, c, t)?;
+        return super::put_from_hand::order_moved(s, d, c, t);
     }
     let op = move_op(d, c)?;
     super::each_obj(s, alone, true, t, c, |o| op.replace("{o}", o))

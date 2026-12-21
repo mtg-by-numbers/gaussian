@@ -100,7 +100,7 @@ pub(super) fn free_set(t: &Text<'_>, what: &str) -> Result<u8, Refusal> {
 }
 
 /// Set registers a routine may name (`s0` to `s5`, `effects::sets`).
-const MAX_SET: u8 = 6;
+pub(super) const MAX_SET: u8 = 6;
 
 /// `CHOOSE_OBJ`'s seat-word "up to" bit (`gx-core::exec::choice`): `min` 0 so
 /// `DONE` is offered immediately (CR 608.2d).
