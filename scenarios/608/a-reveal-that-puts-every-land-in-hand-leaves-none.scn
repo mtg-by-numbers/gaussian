@@ -2,7 +2,7 @@
 # top four cards and puts the lands among them into the hand, the rest into the
 # graveyard. All of the lands go: how many there are is read from the revealed
 # cards as the spell resolves (CR 608.2h), so the player may not stop after the
-# first.
+# first, and with every land taken there is nothing to pick (CR 608.2d).
 scenario a-reveal-that-puts-every-land-in-hand-leaves-none
 cites 608.2h
 source cr-rule 608.2h
@@ -30,22 +30,7 @@ p1 pass
 p2 pass
 
 [expect]
-decision p1 choose
-offered choose @w1
-offered choose @w2
-not-offered choose done
-
-[actions]
-p1 choose @w1
-
-[expect]
-decision p1 choose
-not-offered choose done
-
-[actions]
-p1 choose @w2
-
-[expect]
+decision p1 priority
 zone @w1 hand
 zone @w2 hand
 zone @b1 graveyard

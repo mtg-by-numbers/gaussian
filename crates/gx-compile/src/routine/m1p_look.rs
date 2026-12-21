@@ -8,6 +8,7 @@
 //! | `RevealArrange { player, .. }` | the same, from `player`'s library (`TAKE_TOP s1, <player>, ..`), with a `REVEAL rK, #255` of every card taken from the top in place of the `LOOK_AT` (no second reveal of the picks); `player` chooses and the picks enter under their control | 701.20a, 110.2a |
 //! | `n` a number the game gives (a mana value, a power) | `TAKE_TOP s1, ctx.controller, rN`, `rN` computed once before it (CR 608.2h); a pick that compares against X in a triggered ability's body reads `ADD rM, ctx.x, #0` (CR 107.3m) | 107.1b, 701.20a |
 //! | take `Exactly(k)` | `LOAD rK, #k \| k << 8 \| 0x8000`: the choice's minimum is `k`, cut to the cards that pass | 701.20a |
+//! | take `Exactly(255)`, more than a look holds: every card that passes | `SET_OP s0, s0, #0`, then over `s1`: `TEST rY, #pick, rO`, `JUMP_IF_NOT rY` past `SET_ADD s0, rO, #0`, `NEXT`; no choice is asked | 608.2d, 701.20a |
 //! | rest `Bottom` | `MOVE_SET s1, #1024, #0` (the library at position 4, random) | 401.4 |
 //! | rest `Graveyard` | `MOVE_SET s1, #3, #0`, its set kept for a later `Count(Moved(k))` of the look (the rest, never the cards taken) | 701.20a, 608.2c, 614.6 |
 //! | rest `Top`, `n` is 1 | none: the one card not taken is still on top | 401.4 |
@@ -44,6 +45,8 @@ const LIBRARY_BOTTOM: u16 = 256;
 const PICK_ONE: u32 = 1 | (1 << 8) | LOOK as u32;
 /// `SEARCH`'s count for any number of cards.
 const ANY: u16 = 255;
+/// The largest minimum `SEARCH`'s counts word holds under the look bit.
+const LEAST_MAX: u16 = 0x7f;
 
 /// A variant's player, count, pick, take, whether a taken card is revealed,
 /// destination, tapped flag, rest and whether it is a reveal of every card.
@@ -143,14 +146,18 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         Take::Any => (ANY, 0),
         // CR 701.20a: a mandatory take of every card that passes, up to `k`
         // (the choice's minimum is cut to the cards it offers).
-        Take::Exactly(k) => (u16::from(*k), u16::from(*k)),
+        Take::Exactly(k) => (u16::from(*k), u16::from(*k).min(LEAST_MAX)),
     };
     if most > 0 {
         let f = pick_ref(pick, c, t)?;
-        let k = t.reg()?;
-        t.lines
-            .push(format!("LOAD r{k}, #{}", most | least << 8 | LOOK));
-        t.lines.push(format!("SEARCH r{k}, {f}, {seat}"));
+        if every(take) {
+            take_every(&f, r, t)?;
+        } else {
+            let k = t.reg()?;
+            t.lines
+                .push(format!("LOAD r{k}, #{}", most | least << 8 | LOOK));
+            t.lines.push(format!("SEARCH r{k}, {f}, {seat}"));
+        }
         t.lines.push("SET_OP s1, s0, #3".into());
         if reveal {
             each_in(0, r, &format!("REVEAL {{o}}, #{}", reveal_mask()), t);
@@ -166,6 +173,38 @@ pub(crate) fn arrange(x: &Library, c: &mut Compiled, t: &mut Text<'_>) -> Result
         }
     }
     leave_rest(rest, *n == Value::Fixed(1), &seat, c, t)
+}
+
+/// Whether the take is of every card that passes: `Exactly` more cards than a
+/// look holds ([`TAKE_MAX`]), so the take leaves none that passes and there is
+/// nothing to choose (CR 608.2d, 701.20a). The wrong compile
+/// (`every-card-take-asked`) asks a pick of each card anyway.
+fn every(take: &Take) -> bool {
+    matches!(take, Take::Exactly(k) if i32::from(*k) >= TAKE_MAX)
+        && !crate::toggle::on("every-card-take-asked")
+}
+
+/// The cards of `s1` that pass the pick `f`, into `s0` (cleared first), with
+/// no choice: a take of every card that passes (CR 608.2d, 701.20a).
+fn take_every(f: &str, r: u8, t: &mut Text<'_>) -> Result<(), Refusal> {
+    let yes = t.reg()?;
+    t.lines.push("SET_OP s0, s0, #0".into());
+    let head = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("TEST r{yes}, {f}, r{r}"));
+    let skip = t.pc();
+    t.lines.push(String::new());
+    t.lines.push(format!("SET_ADD s0, r{r}, #0"));
+    let next = t.pc();
+    t.lines.push(format!("NEXT #{head}"));
+    let end = t.pc();
+    if let Some(l) = t.lines.get_mut(head) {
+        *l = format!("FOR_EACH_IN r{r}, s1, #{end}");
+    }
+    if let Some(l) = t.lines.get_mut(skip) {
+        *l = format!("JUMP_IF_NOT r{yes}, #{next}");
+    }
+    Ok(())
 }
 
 /// Where the cards not taken go (CR 401.4); `one` when only one was looked at.

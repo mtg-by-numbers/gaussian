@@ -147,6 +147,30 @@ fn a_mandatory_take_from_the_owners_library() {
     assert_eq!(ops_of(&b), want(text));
 }
 
+/// CR 608.2d, 701.20a, 401.4: a reveal that takes every card that passes
+/// (`Exactly(255)`, more than a look holds) asks nothing: the passing cards go
+/// into `s0` by a `TEST` loop, with no `SEARCH`, and the rest to the bottom at
+/// random.
+#[test]
+fn a_take_of_every_card_that_passes_asks_nothing() {
+    let b = body(vec![Library::RevealArrange {
+        player: PlayerRef::You,
+        n: Value::Fixed(3),
+        pick: in_library(CardType::Creature),
+        take: Take::Exactly(255),
+        to: Dest::Battlefield,
+        tapped: true,
+        rest: Rest::Bottom,
+    }]);
+    let text = "TAKE_TOP s1, ctx.controller, #3; BATCH_OPEN; FOR_EACH_IN r0, s1, #5; \
+        REVEAL r0, #255; NEXT #2; BATCH_CLOSE; SET_OP s0, s0, #0; FOR_EACH_IN r0, s1, #12; \
+        TEST r1, #0, r0; JUMP_IF_NOT r1, #11; SET_ADD s0, r0, #0; NEXT #7; \
+        SET_OP s1, s0, #3; BATCH_OPEN; FOR_EACH_IN r0, s0, #17; \
+        PUT_ONTO_BATTLEFIELD r0, ctx.controller, #1; NEXT #14; BATCH_CLOSE; \
+        MOVE_SET s1, #1024, #0; RET";
+    assert_eq!(ops_of(&b), want(text));
+}
+
 #[test]
 fn rest_on_the_bottom_is_a_random_bottom() {
     let b = body(vec![arrange(

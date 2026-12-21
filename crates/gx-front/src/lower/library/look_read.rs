@@ -115,9 +115,10 @@ struct Take<'a> {
     counters: Option<(&'a Value, &'a Value)>,
 }
 
-/// More cards than any look takes: a mandatory take of this many is of every
-/// card that passes, since its minimum is cut to the cards there are.
-const EVERY: i64 = 100;
+/// More cards than any look takes (the compile's most, 255): a mandatory take
+/// of this many is of every card that passes, which the compile moves with no
+/// choice (CR 608.2d, 701.20a).
+const EVERY: i64 = 255;
 
 /// The set an `InZone` of the library holds, or `v` itself; `None` for an
 /// `InZone` of another zone: the looked-at cards are in the library.
