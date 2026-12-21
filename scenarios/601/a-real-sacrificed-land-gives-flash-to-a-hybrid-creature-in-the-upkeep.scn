@@ -1,0 +1,50 @@
+# Two seats. A real land (Oracle id 7536eb66-959d-4dca-9b75-895572ef733c) has an
+# ability, with the land itself sacrificed as part of its cost, that lets its
+# controller cast spells this turn as though they had flash (CR 601.3e, 611.2a).
+# p1 activates it in its own upkeep. Once it resolves, p1 gets priority again in
+# that upkeep (CR 117.3b) and a real creature card in its hand (Oracle id
+# b8ca5877-ac9e-4b15-8c23-c70f61b01895, one hybrid symbol) is castable there,
+# though no permanent gives the permission: the land that gave it has left (#6027).
+scenario a-real-sacrificed-land-gives-flash-to-a-hybrid-creature-in-the-upkeep
+cites 601.3e
+source cr-rule 601.3e
+seats 2
+format duel
+tag cast timing oracle
+def "Stand-in Spent Land" oracle 7536eb66-959d-4dca-9b75-895572ef733c
+def "Twin Bloom Scout" oracle b8ca5877-ac9e-4b15-8c23-c70f61b01895
+
+[setup]
+card p1 battlefield "Stand-in Spent Land" as @gate
+card p1 hand "Twin Bloom Scout" as @scout
+mana p1 {G}{G}
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+turn p1 upkeep number 3
+priority p1
+
+[expect]
+decision p1 priority upkeep
+not-castable @scout
+
+[actions]
+p1 activate @gate ability 1
+p1 pass
+p2 pass
+
+[expect]
+decision p1 priority upkeep
+zone @gate graveyard
+castable @scout
+
+[actions]
+p1 cast @scout
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 0
+
+[expect]
+zone @scout stack

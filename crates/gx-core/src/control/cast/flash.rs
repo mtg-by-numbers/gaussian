@@ -69,6 +69,22 @@ fn turn_covers<G: gx_state::event::EmitStore + ?Sized>(
     })
 }
 
+/// Whether an effect gave `seat` flash for some spells this turn (CR 601.3e,
+/// 611.2a): a listing's shut-window test reads it beside the permanents' rules;
+/// which spells it covers is [`turn_covers`]'s, per card.
+pub(super) fn turn_any<G: gx_state::event::EmitStore + ?Sized>(
+    g: &mut G,
+    prog: &dyn Program,
+    seat: u8,
+) -> bool {
+    // Wrong on purpose under a mutant: only a permanent's rule opens the window.
+    if gx_state::mutant::LIVE && gx_state::mutant::on("turn-flash-needs-a-permanent") {
+        return false;
+    }
+    prog.has_turn_rules()
+        && crate::marks::turn_rule::any(g, seat, gx_prog::player_rule::kind::FLASH_FOR, |_| true)
+}
+
 /// [`ok`] from the permanents a listing found once (`Listing::sources`): which
 /// rules the seat has is the same for every card of the listing, only the
 /// filter test is the card's own.
