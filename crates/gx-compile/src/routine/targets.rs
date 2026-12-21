@@ -24,18 +24,21 @@ use reads::{damage_from, may_by, note_paid_cond};
 
 mod seam;
 
+/// What one walk of a body found. `routine::asof` turns it into the body's plan.
 #[derive(Default)]
-struct Seen {
+pub(super) struct Seen {
+    /// Every object reference met, in body order, with what is read of it (`asof::Tag`).
+    pub(super) refs: Vec<(ObjRef, super::asof::Read)>,
     hi: u8,
     mask: u8,
     /// Target indexes whose divided share is read (`Value::Share`, CR 601.2d).
     share: u8,
-    info: u8,
-    moved: u8,
+    pub(super) info: u8,
+    pub(super) moved: u8,
     /// Bit mask of effect indexes `k` read as `ObjSet::Moved*` / `MovedBefore`.
-    this_way: u8,
+    pub(super) this_way: u8,
     /// Bit mask of effect indexes `k` read as `ObjSet::MovedBefore(k, _)` (LKI capture).
-    this_way_lki: u8,
+    pub(super) this_way_lki: u8,
     /// Bit mask of effect indexes `i` read as `Expr::Performed(i)`.
     performed: u8,
     /// The body reads `Expr::Performed(CARRIED)` (`reflexive`).
@@ -46,10 +49,10 @@ struct Seen {
     /// Bit mask of targets an instruction walked so far moved, in any branch
     /// (unlike `returned`, which a branch resets).
     moved_any: u8,
-    ctl: leaf::Ctl,
+    pub(super) ctl: leaf::Ctl,
     /// Bit mask of targets read as `TargetBecame` before any move of them.
-    became_early: u8,
-    info_after_return: u8,
+    pub(super) became_early: u8,
+    pub(super) info_after_return: u8,
     /// Bit mask of cost part indexes `0..8` read as `Expr::Of(p, Paid(k))` (CR 400.7j).
     paid: u8,
     /// The first property `p` those reads name (the ability's X).
@@ -73,7 +76,7 @@ struct Seen {
     /// A read of the event's group (`ObjSet::EventGroup`, [`reads_event_group`]).
     event_group: bool,
     /// The counts `Expr::CountersOn(k, Target(i))` reads, as `(k, i)` once each.
-    counted: Vec<(Option<Counter>, u8)>,
+    pub(super) counted: Vec<(Option<Counter>, u8)>,
     /// The history tests a condition makes of a target ([`history`]).
     history: Vec<(u8, Filter)>,
 }
@@ -106,6 +109,13 @@ pub(crate) fn cond_mask(c: &Cond) -> u8 {
     seen.mask
 }
 
+/// The one walk of `b`'s own effects (`asof::Plan::of`).
+pub(super) fn walk(b: &Body) -> Seen {
+    let mut seen = Seen::default();
+    effects(&b.effects, &mut seen);
+    seen
+}
+
 /// One past the highest target index read by `b`'s own effects (CR 115.1).
 pub(super) fn used(b: &Body) -> u8 {
     let mut seen = Seen::default();
@@ -124,19 +134,10 @@ pub(super) fn info_mask(b: &Body) -> u8 {
     seen.info
 }
 
-/// Bit mask of target indexes `i` whose information the body reads after a
-/// `Library::Put` returning `Target(i)` to the battlefield (CR 400.7, 608.2h).
-/// Reads on the `Put` itself (such as `OwnerOf(Target(i))`) run before the
-/// return and are not included.
-pub(super) fn info_after_return_mask(b: &Body) -> u8 {
-    let mut seen = Seen::default();
-    effects(&b.effects, &mut seen);
-    seen.info_after_return
-}
-
 /// Sets bit `i` of the information mask (and of `info_after_return` when
 /// target `i` was already returned to the battlefield earlier in the body).
 fn note_info(i: u8, seen: &mut Seen) {
+    super::asof::reads(&mut seen.refs, super::asof::Read::Info);
     note(i, seen);
     if i < 8 {
         let bit = 1 << i;
@@ -145,33 +146,6 @@ fn note_info(i: u8, seen: &mut Seen) {
             seen.info_after_return |= bit;
         }
     }
-}
-
-/// Bit mask of target indexes `i` the body can move with a zone op of its
-/// own (`Destroy`, `Counter` or `Move` of `ObjSet::One(ObjRef::Target(i))`).
-/// Only those targets need the copy taken at pc 0: a target the body never
-/// moves keeps its followed register current (CR 608.2h).
-pub(super) fn moved_mask(b: &Body) -> u8 {
-    let mut seen = Seen::default();
-    effects(&b.effects, &mut seen);
-    seen.moved
-}
-
-/// The `(kind, target)` pairs the body counts with `Expr::CountersOn`, once
-/// each (CR 122.1): the ones of a target the body moves are counted before
-/// its first effect, since a target that left has none (CR 122.2, 608.2h).
-pub(super) fn counted(b: &Body) -> Vec<(Option<Counter>, u8)> {
-    let mut seen = Seen::default();
-    effects(&b.effects, &mut seen);
-    seen.counted
-}
-
-/// Bit masks of effect indexes `k` `0..8` the body reads as moved sets
-/// (`this_way`) and as last-known moved sets (`this_way_lki`, CR 608.2h).
-pub(super) fn this_way_mask(b: &Body) -> (u8, u8) {
-    let mut seen = Seen::default();
-    effects(&b.effects, &mut seen);
-    (seen.this_way, seen.this_way_lki)
 }
 
 /// Bit mask of effect indexes `i` `0..8` the body reads as `Expr::Performed(i)`:
@@ -261,14 +235,6 @@ pub(crate) fn paid_held_mask(b: &Body) -> (u8, u8) {
     seen.paid_held
 }
 
-/// Bit mask of target indexes `i` the body reads as `TargetBecame(i)` before
-/// any earlier instruction moves target `i`: no object a move made (CR 400.7).
-pub(super) fn became_early(b: &Body) -> u8 {
-    let mut seen = Seen::default();
-    effects(&b.effects, &mut seen);
-    seen.became_early
-}
-
 /// Sets bit `i` of the moved mask.
 fn note_moved(s: &ObjSet, seen: &mut Seen) {
     if let ObjSet::One(ObjRef::Target(i)) = *s
@@ -287,6 +253,7 @@ fn note(i: u8, seen: &mut Seen) {
 }
 
 fn obj_ref(o: ObjRef, seen: &mut Seen) {
+    seen.refs.push((o, super::asof::Read::Act));
     match o {
         ObjRef::Target(i) => note(i, seen),
         // CR 608.2h: the host is read as the target last had it (a kept reference).
@@ -331,7 +298,14 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
     match p {
         PlayerRef::Target(i) => note(i, seen),
         PlayerRef::ControllerOf(o) | PlayerRef::OwnerOf(o) => {
+            use super::asof::Read::{Controller, Owner};
             obj_ref(o, seen);
+            let read = if matches!(p, PlayerRef::ControllerOf(_)) {
+                Controller
+            } else {
+                Owner
+            };
+            super::asof::reads(&mut seen.refs, read);
             if let ObjRef::Target(i) = o {
                 note_info(i, seen);
                 leaf::read_controller(p, i, seen);
@@ -520,6 +494,7 @@ fn value(v: &Value, seen: &mut Seen) {
                 // CR 400.7j, 608.2h: the power, toughness or mana value of
                 // the object a cost paid; two different ones have no form.
                 ObjRef::Paid(k) => {
+                    seen.refs.push((*o, super::asof::Read::Info));
                     let known = |q: Option<Prop>| q == Some(*p);
                     if k >= 8 {
                         seen.paid_other = true;
@@ -551,6 +526,7 @@ fn cond(c: &Cond, seen: &mut Seen) {
             value(b, seen);
         }
         Cond::Is(ObjRef::Paid(k), f) => {
+            seen.refs.push((ObjRef::Paid(*k), super::asof::Read::Info));
             note_paid_cond(*k, f, seen);
             filter(f, seen);
         }

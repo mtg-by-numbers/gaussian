@@ -67,6 +67,7 @@ files! {
     census = "census.rs",
     census_cost_order = "census_cost_order.rs",
     census_mech = "census_mech.rs",
+    census_rows_digest = "census_rows_digest.rs",
     census_shared_limit = "census_shared_limit.rs",
     census_spread_words = "census_spread_words.rs",
     census_target_reads = "census_target_reads.rs",

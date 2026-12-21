@@ -1331,6 +1331,36 @@ resumes, or an undo and replay, keeps the entries). A move that never ran (a
 declined `May`, a false `If`) writes no entry, and the read takes the live
 object.
 
+#### As of when
+
+A body's object references are read at different times (#6643): a target is acted on as
+announced (CR 601.2c), its information is read as the instruction runs (608.2h), or as it was
+before the body moved it, or its controller as the body began (608.2c); the object a step made
+is read after that step (400.7); a host, an event's object and a paid object are read as they
+last existed (608.2h, 113.7a, 400.7j). `gx-compile::routine::asof` decides this in one pass
+per routine body:
+
+- `asof::Plan::of(body)` runs once, in `routine::new_text`, over the walk of
+  `routine::targets` (exhaustive over the IR). It gives each `ObjRef` one `Tag`: the
+  reference, what is read of it (`Act`, `Info`, `Controller`, `Owner`) and the time
+  (`Announced`, `Now`, `Start`, `Before`, `After`, `LastKnown`). `asof::decide` is the rule.
+- The routine's prologue reads the plan, never the body: `Plan::before` names the targets
+  copied at pc 0 (the target LKI above), `Plan::start` the controllers read at pc 0,
+  `Plan::moved` and `Plan::counted` the counts and history tests made first, and
+  `Plan::after_return` and `Plan::too_early` the two reads that refuse.
+- `census_target_reads` walks, with a walker of its own, the `Spell`, `Activated` and
+  `Triggered` bodies of each pool card's front face that compile, and their reflexive bodies,
+  and fails when an `ObjRef` there has no tag or the pass tags one the walker did not meet.
+  It does not check the time a tag names (the time and the prologue's masks come from one
+  computation), nor other faces, delayed-trigger bodies, token and granted abilities, class
+  levels or the moved sets. Before an effect family reads a tag, those bodies join the
+  census or a reference with no tag refuses (#6643, slice 2).
+- `census_rows_digest` prints one digest over every card's compiled rows and, asked, writes
+  one line per card, so "this slice changed no program" is a `cmp` of two files.
+
+The effect families still pick their operand themselves (`Text::copy`); the issue's PR split
+moves them onto the tags.
+
 **A yes or no inside a resolution** (608.2d; w7-flow):
 
 - `CHOOSE_MAY rD, seat` zeroes `rD` and stops the run with `ExecError::Choose`

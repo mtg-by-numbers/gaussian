@@ -134,11 +134,11 @@ pub(super) fn answered(
 /// counted by `COUNT_COUNTERS` before the first effect (the target is legal
 /// there, CR 608.2b) and the read after the move is that register. A target
 /// the body never moves is counted where it is read.
-pub(super) fn pre_count(b: &gx_ir::effect::Body, t: &mut Text<'_>) -> Result<(), Refusal> {
-    if t.targets.len() != 1 || super::targets::moved_mask(b) & 1 == 0 {
+pub(super) fn pre_count(t: &mut Text<'_>) -> Result<(), Refusal> {
+    if t.targets.len() != 1 || t.asof.moved() & 1 == 0 {
         return Ok(());
     }
-    for (k, i) in super::targets::counted(b) {
+    for (k, i) in t.asof.counted().to_vec() {
         if i != 0 {
             continue;
         }
@@ -169,7 +169,7 @@ pub(super) fn pre_test(
     c: &mut Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    let moved = super::targets::moved_mask(b);
+    let moved = t.asof.moved();
     for (i, f) in super::targets::history::tests(b) {
         if moved & (1 << i) == 0 || usize::from(i) >= t.targets.len() {
             continue;

@@ -86,7 +86,7 @@ fn delayed_and_attached(e: &Effect, seen: &mut Seen) {
         }
         Effect::CreateTokenCopies(k) => {
             match k.of {
-                ObjRef::Paid(p) if p < 8 => seen.paid_held.1 |= 1 << p,
+                ObjRef::Paid(p) if p < 8 => held_paid(p, true, seen),
                 o => obj_ref(o, seen),
             }
             player_ref(k.who, seen);
@@ -189,7 +189,7 @@ fn planned(e: &Effect, seen: &mut Seen) {
                 obj_ref(ObjRef::Target(i), seen);
             }
             match &d.hold {
-                Some(ObjSet::One(ObjRef::Paid(k))) if *k < 8 => seen.paid_held.0 |= 1 << k,
+                Some(ObjSet::One(ObjRef::Paid(k))) if *k < 8 => held_paid(*k, false, seen),
                 Some(s) => obj_set(s, seen),
                 None => {}
             }
@@ -241,5 +241,16 @@ fn planned(e: &Effect, seen: &mut Seen) {
         // 603.12: a reflexive trigger's body is its own routine's; CR
         // 701.34a, 104.3e, 700.2b: these read no target.
         _ => {}
+    }
+}
+
+/// Notes the object cost part `k < 8` paid as held by a delayed trigger, or by a token copy
+/// when `copy` (CR 603.7c, 400.7j, 707.2): a reference of the body like any other.
+fn held_paid(k: u8, copy: bool, seen: &mut Seen) {
+    seen.refs
+        .push((ObjRef::Paid(k), crate::routine::asof::Read::Act));
+    match copy {
+        true => seen.paid_held.1 |= 1 << k,
+        false => seen.paid_held.0 |= 1 << k,
     }
 }
