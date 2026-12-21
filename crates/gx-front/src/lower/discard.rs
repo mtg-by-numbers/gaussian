@@ -3,6 +3,7 @@
 //! | Operation | Lowers to |
 //! |---|---|
 //! | `Discard { amount, players, random: false }` | `Discard::Cards` (the amount is a number the lowering already reads: a constant, X, a count) |
+//! | `EventSpec::Discard { grouping: Card, kind: Any or Cycling, players, cards, source_only }` | `TriggerEvent::Discarded` ([`event`]) |
 //!
 //! "Discard your hand" is the grammar's count of the cards in that hand, so it
 //! lowers as a count that reaches every card and the engine poses no choice.
@@ -15,18 +16,26 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::filter::{number, player_set};
+use super::filter::{filter, number, player_set};
 use super::{Refusal, shape};
 use crate::json::Value;
-use gx_ir::ability::TriggerEvent;
+use gx_ir::ability::{Ability, TriggerEvent};
 use gx_ir::discard::Discard;
 use gx_ir::effect::Effect;
+use gx_ir::filter::{Filter, ObjRef};
 
 /// The parser kinds this family lowers (joined to `super::lowered`).
-pub const KINDS: &[&str] = &["Operation::Discard"];
+pub const KINDS: &[&str] = &[
+    "Operation::Discard",
+    // "Whenever you discard a card", "when you cycle this card" (CR 701.9a,
+    // 702.29c, 702.29d), `TriggerEvent::Discarded`.
+    "EventSpec::Discard",
+    "DiscardGrouping::Card",
+    "DiscardKind::Any",
+];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "discard/1";
+pub const VERSION: &str = "discard/2";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -50,8 +59,75 @@ fn cards(a: &Value) -> Result<Discard, Refusal> {
     })
 }
 
-/// The event an `EventSpec::Discard` `ev` lowers to, or `None` for today's `EventSpec::<kind>` refusal (`super::ability::trigger_event`).
+/// The event an `EventSpec::Discard` `ev` lowers to, or `None` for any other event (`super::ability::trigger_event`).
 pub fn event(ev: &Value) -> Option<Result<TriggerEvent, Refusal>> {
-    let _ = ev;
-    None
+    ev.get("Discard").map(discarded)
+}
+
+/// A discard event (CR 701.9a, 603.2): one trigger for each card a player of
+/// the set discards. A cycled card is a discarded card (CR 702.29a), so
+/// "cycle or discard" is the plain event (CR 702.29d) and "cycle" the one that
+/// asks for the cycling cost (CR 702.29c). "This card" is the source as the
+/// card to be (CR 109.2). Refused by name: one trigger for all the cards a
+/// player discards at once (`DiscardGrouping::Player`, CR 603.2c) and a
+/// discard a named spell or ability causes (`DiscardKind::CausedBy`).
+fn discarded(a: &Value) -> Result<TriggerEvent, Refusal> {
+    match field(a, "grouping").str() {
+        Some("Card") => {}
+        g => return Err(format!("DiscardGrouping::{}", g.unwrap_or("?"))),
+    }
+    let cycled = match field(a, "kind").str() {
+        Some("Any") => false,
+        Some("Cycling") => true,
+        _ => return Err("DiscardKind::CausedBy".into()),
+    };
+    let cards = filter(field(a, "cards"))?;
+    let me = Filter::SameObject(ObjRef::Source);
+    let cards = match (field(a, "source_only"), cards) {
+        (Value::Bool(false), f) => f,
+        (Value::Bool(true), Filter::Any) => me,
+        (Value::Bool(true), f) => Filter::AllOf(vec![me, f]),
+        _ => return Err(shape("discard source")),
+    };
+    Ok(TriggerEvent::Discarded {
+        players: player_set(field(a, "players"))?,
+        cards,
+        cycled,
+    })
+}
+
+/// The zones of a scope that names every zone, in the release's order.
+const EVERY_ZONE: [&str; 8] = [
+    "Battlefield",
+    "Graveyard",
+    "Hand",
+    "Library",
+    "Stack",
+    "Exile",
+    "Command",
+    "Ante",
+];
+
+/// A scope `x` of every zone around a trigger on its own card's discard,
+/// "when you cycle this card" (CR 702.29c: it triggers from whatever zone the
+/// cycled card is put in), as that trigger with no scope: the event names the
+/// card, and the compiler lists it where the discard put it. `None` for any
+/// other scope.
+pub fn own_scope(x: &Value) -> Option<Result<Ability, Refusal>> {
+    let inner = field(x, "ability");
+    let own = field(super::args(inner), "event")
+        .get("Discard")
+        .is_some_and(|d| matches!(d.get("source_only"), Some(Value::Bool(true))));
+    let zones = field(x, "zones").arr().unwrap_or(&[]);
+    let every = zones.len() == EVERY_ZONE.len()
+        && EVERY_ZONE
+            .iter()
+            .all(|z| zones.iter().any(|v| v.str() == Some(z)));
+    if !(own && every && super::kind(inner) == Some("Triggered")) {
+        return None;
+    }
+    if !super::null(x.get("condition")) {
+        return Some(Err(shape("scoped condition")));
+    }
+    Some(super::ability::ability(inner))
 }

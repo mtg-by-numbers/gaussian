@@ -317,7 +317,7 @@ fn class(e: &TriggerEvent) -> Class {
         T::GainsLife(_) => Class::Other(5),
         T::LosesLife(_) => Class::Other(6),
         T::Damage(_) => Class::Other(7),
-        T::Discards(_) => Class::Other(8),
+        T::Discards(_) | T::Discarded { .. } => Class::Other(8),
         // CR 603.2, 122.1a: counters put is its own occurrence.
         T::CountersPut { .. } => Class::Other(9),
         // CR 603.2, 122.1: a counter running out is its own occurrence; it is

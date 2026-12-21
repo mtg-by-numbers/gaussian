@@ -153,7 +153,7 @@ fn ability(a: &Value) -> Option<Ab> {
             })
         }
         "Keyword" | "Casting" | "Spell" | "Activated" | "Triggered" | "Mechanic"
-        | "Replacement" | "Static" => Some(Ab {
+        | "Replacement" | "Static" | "Scoped" => Some(Ab {
             kind: kind.into(),
             value: args.clone(),
         }),

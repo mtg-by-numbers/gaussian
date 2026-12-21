@@ -179,7 +179,8 @@ pub fn yard_static(
 
 /// `c` with each scoped triggered ability (CR 113.6b) unwrapped to its plain
 /// trigger (a graveyard one with its put of itself under its owner's control,
-/// [`owner_returns`]), and the row `zone` per ability: [`GRAVEYARD`],
+/// [`owner_returns`]), and the row `zone` per ability: [`GRAVEYARD`] (also for
+/// a trigger on its own card's discard, [`crate::discard::own`]),
 /// [`COMMAND_OR_BATTLEFIELD`] or 0 for the others; `None` when `c` has no
 /// such ability. `crate::layout::compile_with` compiles the plain card and
 /// marks those rows' `zone`.
@@ -192,6 +193,9 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
             ScopeZone::Exile => EXILE,
             ScopeZone::Hand | ScopeZone::HandOrCommand => 0,
         },
+        // CR 702.29c, 113.6b: a trigger on its own card's discard works where
+        // the discard put the card.
+        Ability::Triggered { event, .. } if crate::discard::own(event) => GRAVEYARD,
         _ => 0,
     };
     if !c.abilities.iter().any(|a| zone(a) != 0) {
@@ -203,11 +207,10 @@ pub fn yard_triggers(c: &Card) -> Option<(Card, Vec<u8>)> {
         if *z != 0
             && let Ability::Scoped(x) = a
         {
-            let mut inner = x.ability.clone();
-            if *z == GRAVEYARD {
-                owner_returns(&mut inner);
-            }
-            *a = inner;
+            *a = x.ability.clone();
+        }
+        if *z == GRAVEYARD {
+            owner_returns(a);
         }
     }
     Some((plain, flags))

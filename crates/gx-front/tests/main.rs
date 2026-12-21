@@ -130,6 +130,7 @@ files! {
     devoid_cda = "devoid_cda.rs",
     dies_exile_instead = "dies_exile_instead.rs",
     discard_hand_cost = "discard_hand_cost.rs",
+    discard_trigger = "discard_trigger.rs",
     distinct_pump = "distinct_pump.rs",
     divided_share = "divided_share.rs",
     dmgtrig_per_source = "dmgtrig_per_source.rs",

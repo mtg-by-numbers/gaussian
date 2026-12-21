@@ -9,6 +9,7 @@
 //! | an `Activated` ability whose condition is its own source in its controller's graveyard ([`yard_only`]) | `Scoped { zone: Graveyard, .. }` around it, with no condition | 113.6b, 602.5b |
 //! | `ActivationOrigin::Cycling` (a search included: typecycling) | `Scoped.cycling` | 702.29a, 702.29e |
 //! | `DiscardKind::Cycling` | a kind this family owns; the event itself is the discard family's | 702.29c |
+//! | `Ability::Scoped` of every zone wrapping a `Triggered` ability on its own card's discard ("when you cycle this card") | that `Ability::Triggered` (`super::discard::own_scope`) | 702.29c |
 //! | `Ability::Scoped` of the stack wrapping a `Triggered` ability on its own source's cast ("when you cast this spell") | that `Ability::Triggered`, listed while the spell is on the stack | 113.6k |
 //!
 //! The wrapped ability lowers through `super::ability::ability` as any
@@ -53,7 +54,7 @@ pub const KINDS: &[&str] = &[
 ];
 
 /// Bumped whenever this family's lowering changes (`super::families::key`).
-pub const VERSION: &str = "cycling/7";
+pub const VERSION: &str = "cycling/8";
 
 fn field<'a>(v: &'a Value, k: &str) -> &'a Value {
     v.get(k).unwrap_or(&Value::Null)
@@ -295,6 +296,11 @@ fn scoped(x: &Value) -> Result<Ability, Refusal> {
     // (CR 101.2, 113.6e): a face fact, not a scoped activated ability.
     if stack_scope(x) {
         return own_cast(x).unwrap_or_else(|| cant_be_countered(x));
+    }
+    // CR 702.29c: "when you cycle this card" works wherever the cycled card
+    // is put, which the release writes as a scope of every zone.
+    if let Some(r) = super::discard::own_scope(x) {
+        return r;
     }
     let zone = zone(x)?;
     let inner = field(x, "ability");

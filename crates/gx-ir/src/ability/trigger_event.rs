@@ -465,4 +465,18 @@ pub enum TriggerEvent {
         /// Whether each counter is an occurrence of its own.
         each: bool,
     },
+    // #6647 (D-LABEL, appended)
+    /// A player of `players` discards a card passing `cards` (CR 701.9a,
+    /// 603.2): "whenever an opponent discards a card". With `cycled`, only a
+    /// card discarded to pay a cycling cost (CR 702.29c): "when you cycle
+    /// this card"; without it a cycled card, being discarded, is heard once
+    /// (CR 702.29d). The card is read where the discard put it (CR 701.9c).
+    Discarded {
+        /// Who discards, relative to the trigger's controller.
+        players: PlayerSet,
+        /// What the discarded card must be.
+        cards: Filter,
+        /// Only a card that was cycled.
+        cycled: bool,
+    },
 }
