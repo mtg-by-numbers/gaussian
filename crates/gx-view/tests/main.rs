@@ -119,6 +119,7 @@ files! {
     subtype_set_changeling = "subtype_set_changeling.rs",
     subtypes = "subtypes.rs",
     trig_counters = "trig_counters.rs",
+    trig_index_incremental = "trig_index_incremental.rs",
     turn_members = "turn_members.rs",
     types_reached_same_effect = "types_reached_same_effect.rs",
     views_rebuild_w6 = "views_rebuild_w6.rs",

@@ -1,5 +1,19 @@
-//! Full rebuild of the trigger index from battlefield permanents and delayed
-//! trigger records (08 "Data", CR 603.2, 603.7, 717.2a, 720.3a, 720.3c).
+//! 3-form rebuild of the trigger index from permanents, stack/graveyard/
+//! command/exile sources, and delayed trigger records (08 "Data", CR 603.2,
+//! 603.7, 717.2a, 720.3a, 720.3c):
+//!
+//! - **Full** (never built or rebuild owed): zero + `0xFF` links, scan only
+//!   active zone segments (`battlefield + stack + command`, plus `graveyard`
+//!   and `exile` only when enabled) in ascending slot order, then delayed rows.
+//! - **Delayed** (only `DELAYED` moved, no slot moved): keep entries `0..k`
+//!   (non-delayed slot entries) and rewrite only the delayed tail `k..`.
+//! - **Slots** (slot inputs moved on an already-built index): collect previous
+//!   source slots from `by_object[0..clear_hi]` (4 slots/word via `u64::MAX`
+//!   skip) plus dirty/owed slots, clear only previously-live entries/buckets,
+//!   and rebuild entries from that sparse ascending set + delayed rows.
+//!
+//! All three forms write byte-identical regions without touching unused bucket
+//! space (preserving `gx-state::fork` compatibility byte for byte).
 
 use gx_prog::spell::MAX_TRIGGERS;
 use gx_state::event::EventKind;
@@ -449,82 +463,161 @@ pub(super) fn drop_look_back(t: &gx_prog::spell::Trigger<'_>) -> bool {
 }
 
 /// Adds one entry for each used delayed record of the store (CR 603.7; D1:
-/// the index is rebuilt from them).
+/// the index is rebuilt from them), iterating `!delayed_free` word-wise.
 fn add_delayed(
     b: &mut Build<'_>,
     facts: &derive::Facts<'_>,
     prog: &dyn Program,
 ) -> Result<(), DeriveError> {
-    for (row, rec) in facts.delayed.iter().enumerate() {
-        if derive::has(facts.delayed_free, row) {
-            continue;
-        }
-        let mut f = flags::DELAYED;
-        if rec.flags & 1 != 0 {
-            f |= flags::ONCE;
-        }
-        // CR 603.7: a compiled card's delayed trigger is keyed and flagged as
-        // its program row is (look-back, "one or more"); the row's own filter
-        // runs at observe time through `filter::PROGRAM`.
-        if rec.subject_filter == super::filter::PROGRAM {
-            let Some(t) = prog.trigger_by_routine(rec.routine) else {
-                continue;
+    for (w, &free) in facts.delayed_free.iter().enumerate() {
+        let mut live = !free;
+        while live != 0 {
+            let row = w * 32 + live.trailing_zeros() as usize;
+            live &= live - 1;
+            let Some(rec) = facts.delayed.get(row) else {
+                break;
             };
-            let (mut e, zq) = program_entry(&t, rec.source);
-            if prog.trigger_batch(rec.routine) {
-                e.flags |= flags::BATCH;
+            let mut f = flags::DELAYED;
+            if rec.flags & 1 != 0 {
+                f |= flags::ONCE;
             }
-            e.ability = ABILITY_RECORD | (rec.routine & !ABILITY_RECORD);
-            e.flags |= f;
-            e.row = row as u16;
+            // CR 603.7: a compiled card's delayed trigger is keyed and flagged as
+            // its program row is (look-back, "one or more"); the row's own filter
+            // runs at observe time through `filter::PROGRAM`.
+            if rec.subject_filter == super::filter::PROGRAM {
+                let Some(t) = prog.trigger_by_routine(rec.routine) else {
+                    continue;
+                };
+                let (mut e, zq) = program_entry(&t, rec.source);
+                if prog.trigger_batch(rec.routine) {
+                    e.flags |= flags::BATCH;
+                }
+                e.ability = ABILITY_RECORD | (rec.routine & !ABILITY_RECORD);
+                e.flags |= f;
+                e.row = row as u16;
+                b.add(&e, zq, None)?;
+                continue;
+            }
+            // CR 603.10a, 603.10c: a leaves trigger of its own source and a
+            // "becomes unattached" trigger see the state before the batch.
+            if (rec.kind == EventKind::ZoneMove as u8
+                && rec.subject_filter & super::filter::SELF != 0)
+                || rec.kind == EventKind::Unattach as u8
+            {
+                f |= flags::LOOK_BACK;
+            }
+            let e = TrigEntry {
+                source: rec.source,
+                ability: ABILITY_RECORD | (rec.routine & !ABILITY_RECORD), // CR 603.7b
+                subject_filter: rec.subject_filter,
+                condition: condition::NONE,
+                kind: rec.kind,
+                qualifier: rec.qualifier,
+                zones: 0,
+                flags: f,
+                row: row as u16,
+            };
+            let zq = if rec.kind == EventKind::ZoneMove as u8 {
+                zq_of_row(rec.qualifier)
+            } else {
+                0
+            };
             b.add(&e, zq, None)?;
-            continue;
         }
-        // CR 603.10a, 603.10c: a leaves trigger of its own source and a
-        // "becomes unattached" trigger see the state before the batch.
-        if (rec.kind == EventKind::ZoneMove as u8 && rec.subject_filter & super::filter::SELF != 0)
-            || rec.kind == EventKind::Unattach as u8
-        {
-            f |= flags::LOOK_BACK;
-        }
-        let e = TrigEntry {
-            source: rec.source,
-            ability: ABILITY_RECORD | (rec.routine & !ABILITY_RECORD), // CR 603.7b
-            subject_filter: rec.subject_filter,
-            condition: condition::NONE,
-            kind: rec.kind,
-            qualifier: rec.qualifier,
-            zones: 0,
-            flags: f,
-            row: row as u16,
-        };
-        let zq = if rec.kind == EventKind::ZoneMove as u8 {
-            zq_of_row(rec.qualifier)
-        } else {
-            0
-        };
-        b.add(&e, zq, None)?;
     }
     Ok(())
 }
 
-/// Clears an already-built `trig_index` back to its empty built state, touching
-/// only what the last build made live (its entries, set buckets and `next` prefix).
-fn clear_built(buf: &mut [u8], lay: &Layout, hi: usize) {
-    let old_live = live_hi(buf, lay);
-    let old_kinds = buf
-        .get(lay.kinds()..lay.kinds() + 16)
-        .and_then(|b| <[u8; 16]>::try_from(b).ok())
-        .map_or(u128::MAX, u128::from_le_bytes);
-    let old_zq = u16_at(buf, lay.zq());
-    fill(buf, 0, TrigEntry::SIZE * old_live, 0);
-    fill(buf, lay.live(), lay.live() + lay.set_bytes(), 0);
-    clear_buckets(buf, lay, old_kinds, usize::from(old_zq));
-    fill(buf, lay.kinds(), lay.by_object(), 0);
-    fill(buf, lay.by_object(), lay.by_object() + 2 * hi, 0xFF);
-    fill(buf, lay.next(), lay.next() + 2 * old_live, 0xFF);
-    if let Some(x) = buf.get_mut(lay.state()..) {
-        x.fill(0);
+#[cfg(debug_assertions)]
+mod forms {
+    use core::sync::atomic::{AtomicU32, Ordering};
+
+    pub(super) static FULL: AtomicU32 = AtomicU32::new(0);
+    pub(super) static SLOTS: AtomicU32 = AtomicU32::new(0);
+    pub(super) static DELAYED: AtomicU32 = AtomicU32::new(0);
+
+    pub(super) fn bump(c: &AtomicU32) {
+        c.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// Counts of the three rebuild forms since the last reset (`[full, slots,
+/// delayed]`); compiled only under `cfg(debug_assertions)` for tests.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn form_counts() -> [u32; 3] {
+    use core::sync::atomic::Ordering;
+    [
+        forms::FULL.load(Ordering::Relaxed),
+        forms::SLOTS.load(Ordering::Relaxed),
+        forms::DELAYED.load(Ordering::Relaxed),
+    ]
+}
+
+/// Resets [`form_counts`] to zero; compiled only under `cfg(debug_assertions)`.
+#[cfg(debug_assertions)]
+#[doc(hidden)]
+pub fn reset_form_counts() {
+    use core::sync::atomic::Ordering;
+    forms::FULL.store(0, Ordering::Relaxed);
+    forms::SLOTS.store(0, Ordering::Relaxed);
+    forms::DELAYED.store(0, Ordering::Relaxed);
+}
+
+/// Words of a stack slot bitmap covering up to `n8::S` slots.
+const MAX_WORDS: usize = gx_state::store::n8::S.div_ceil(64);
+
+/// Sparse ascending slot set kept on the stack (160 B, zero allocation).
+struct SlotSet {
+    words: [u64; MAX_WORDS],
+    hi: usize,
+}
+
+impl SlotSet {
+    const fn new() -> Self {
+        Self {
+            words: [0; MAX_WORDS],
+            hi: 0,
+        }
+    }
+
+    #[inline]
+    fn set(&mut self, si: usize) {
+        let w = si / 64;
+        if let Some(word) = self.words.get_mut(w) {
+            *word |= 1u64 << (si % 64);
+            if w + 1 > self.hi {
+                self.hi = w + 1;
+            }
+        }
+    }
+
+    #[inline]
+    fn add_zone(&mut self, facts: &derive::Facts<'_>, z: u8) {
+        for &raw in zone::segment(facts.order, facts.zones, facts.index, z) {
+            let si = usize::from(raw);
+            if si < facts.slot_high {
+                self.set(si);
+            }
+        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = usize> + '_ {
+        self.words
+            .iter()
+            .take(self.hi)
+            .enumerate()
+            .flat_map(|(w, &v)| {
+                let mut m = v;
+                core::iter::from_fn(move || {
+                    if m == 0 {
+                        return None;
+                    }
+                    let b = m.trailing_zeros() as usize;
+                    m &= m - 1;
+                    Some(w * 64 + b)
+                })
+            })
     }
 }
 
@@ -533,6 +626,26 @@ fn fill(buf: &mut [u8], a: usize, b: usize, v: u8) {
     if let Some(x) = buf.get_mut(a..b) {
         x.fill(v);
     }
+}
+
+/// Clears bit `i` of the set at byte `at`.
+#[inline]
+fn clear_bit(buf: &mut [u8], at: usize, i: usize) {
+    if let Some(x) = buf.get_mut(at + i / 8) {
+        *x &= !(1 << (i % 8));
+    }
+}
+
+/// Entry `i`'s `kind` byte (offset 10).
+#[inline]
+fn kind_byte_at(buf: &[u8], i: usize) -> u8 {
+    buf.get(TrigEntry::SIZE * i + 10).copied().unwrap_or(0)
+}
+
+/// Entry `i`'s `flags` byte (offset 13).
+#[inline]
+fn flags_byte_at(buf: &[u8], i: usize) -> u8 {
+    buf.get(TrigEntry::SIZE * i + 13).copied().unwrap_or(0)
 }
 
 /// One past the highest live entry row of a built index (0 when none).
@@ -576,21 +689,78 @@ fn clear_buckets(buf: &mut [u8], lay: &Layout, mut kinds: u128, zq: usize) {
     }
 }
 
-/// Resets `buf` for a rebuild: every per-object head and entry link starts at
-/// NIL (0xFFFF: both bytes 0xFF). When the index was already built (sentinel
-/// 0xFF at the tail of `next`), clear only previously-live entries, set
-/// buckets, and `next` prefix instead of zeroing the full 12+ KB region.
-fn reset(buf: &mut [u8], lay: &Layout, s: usize, hi: usize) {
-    const _: () = assert!(NIL == 0xFFFF);
-    let already_built = buf.get(lay.next() + 2 * lay.e - 1).copied() == Some(0xFF);
-    if already_built {
-        clear_built(buf, lay, hi.min(s));
-    } else {
-        buf.fill(0);
-        for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
-            if let Some(x) = buf.get_mut(at..at + 2 * n) {
-                x.fill(0xFF);
+/// Clears entries `from..to` (delayed tail): their bucket bits, live bits,
+/// `next` links, and 16-byte rows.
+fn clear_tail(buf: &mut [u8], lay: &Layout, from: usize, to: usize) {
+    for i in from..to {
+        match EventKind::from_u8(kind_byte_at(buf, i)) {
+            Some(kind @ EventKind::ZoneMove) => {
+                for c in 0..ZoneClass::COUNT as u8 {
+                    let cl = ZoneClass::from_u8(c).unwrap_or(ZoneClass::Other);
+                    clear_bit(buf, lay.bucket(bucket::id(kind, cl) as usize), i);
+                }
             }
+            Some(kind) => {
+                let b = bucket::id(kind, ZoneClass::Enter);
+                if b != bucket::NONE {
+                    clear_bit(buf, lay.bucket(b as usize), i);
+                }
+            }
+            None => {}
+        }
+        clear_bit(buf, lay.live(), i);
+        put_u16(buf, lay.next() + 2 * i, NIL);
+        fill(buf, TrigEntry::SIZE * i, TrigEntry::SIZE * (i + 1), 0);
+    }
+}
+
+/// Scans `by_object[0..hi]` 4 `u16`s at a time (`u64::MAX` skips 4 empty
+/// slots in one compare), resets every live head back to `NIL`, and records
+/// those previously-listed source slots that are still in an active zone in
+/// `set`.
+fn collect_and_clear_sources(
+    buf: &mut [u8],
+    lay: &Layout,
+    hi: usize,
+    facts: &derive::Facts<'_>,
+    zones: (u8, u8),
+    flags_z: (bool, bool, bool),
+    set: &mut SlotSet,
+) {
+    let base = lay.by_object();
+    let end = base + 2 * hi;
+    let Some(slice) = buf.get_mut(base..end) else {
+        return;
+    };
+    let (chunks, rem) = slice.as_chunks_mut::<8>();
+    for (ci, chunk) in chunks.iter_mut().enumerate() {
+        if u64::from_le_bytes(*chunk) == u64::MAX {
+            continue;
+        }
+        for (j, pair) in chunk.as_chunks::<2>().0.iter().enumerate() {
+            if u16::from_le_bytes(*pair) != NIL {
+                let si = ci * 4 + j;
+                if let Some(slot) = facts.slots.get(si)
+                    && si < facts.slot_high
+                    && !skip_zone(slot.zone, zones, (flags_z.0, flags_z.1), flags_z.2)
+                {
+                    set.set(si);
+                }
+            }
+        }
+        *chunk = [0xFF; 8];
+    }
+    let tail_base = chunks.len() * 4;
+    for (j, pair) in rem.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        if u16::from_le_bytes(*pair) != NIL {
+            let si = tail_base + j;
+            if let Some(slot) = facts.slots.get(si)
+                && si < facts.slot_high
+                && !skip_zone(slot.zone, zones, (flags_z.0, flags_z.1), flags_z.2)
+            {
+                set.set(si);
+            }
+            *pair = [0xFF; 2];
         }
     }
 }
@@ -619,90 +789,295 @@ fn new_build<'b>(buf: &'b mut [u8], lay: Layout, prog: &dyn Program) -> Build<'b
     }
 }
 
-pub(super) fn rebuild(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
+/// Adds every trigger entry sourced by slot `si` (caller already checked
+/// `!skip_zone`).
+#[inline]
+fn add_slot(
+    b: &mut Build<'_>,
+    (facts, prog): (&derive::Facts<'_>, &dyn Program),
+    (ch, spill, hi, pool, copies): (&[u8], &[u8], usize, bool, bool),
+    exile: u8,
+    (si, slot): (usize, &gx_state::store::d01_store_identity_zones::Slot),
+) -> Result<(), DeriveError> {
+    // CR 702.26b: a phased-out permanent has no abilities at all, printed
+    // or granted. The functions test is the emblem row's (08 "Data").
+    if !crate::emblem::functions(slot, prog, facts.n) || slot.status & status::PHASED_OUT != 0 {
+        // CR 603.10e: a spell on the stack lists its own "when this spell is
+        // countered" rows, and no other.
+        add_stack_rows(b, prog, facts.n, (ch, copies), (slot, si))?;
+        add_yard_rows(b, prog, facts.n, (slot, si))?;
+        add_command_rows(b, prog, facts.n, (slot, si))?;
+        add_exile_rows(b, prog, (slot, si), exile)?;
+        return Ok(());
+    }
+    let src = ObjRef {
+        slot: si as u16,
+        incarnation: slot.incarnation,
+    }
+    .to_u32();
+    // CR 113.10, 613.1f, 708.2: layer 6's grants reach the object before
+    // the face-down, lost-all and ability-face skips below, which then
+    // strip its printed rows only.
+    if pool {
+        add_granted(
+            b,
+            prog,
+            (spill, hi),
+            (si, src),
+            crate::chars::grants_at(ch, si),
+        )?;
+    }
+    // CR 603.2f: a hidden object's abilities do not trigger.
+    let hidden = status::PHASED_OUT | status::FACE_DOWN;
+    let shown =
+        slot.status & status::FACE_DOWN != 0 && gx_state::mutant::on("face-down-source-triggers");
+    if slot.status & hidden != 0 && !shown {
+        return Ok(());
+    }
+    // An object that lost all its abilities in layer 6 has no printed
+    // triggered ability (CR 613.1f, 603.2; F10), as in `repl_index`.
+    if crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0 {
+        return Ok(());
+    }
+    // The face whose abilities it has: a copy's copiable values (CR
+    // 707.2, 613.2a), a transformed permanent's back (712.6d).
+    let mut faces = crate::chars::ability_faces(prog, (copies, facts.piles), slot, ch, si);
+    if shown {
+        faces.show(slot.card, slot.face);
+    }
+    // A merged permanent has the triggers of every component (CR 702.140e).
+    for (card, face) in faces {
+        for (k, def) in stub::defs(card).iter().enumerate() {
+            b.add(&entry_of(def, src, k as u16), def.zq, Some(si))?;
+        }
+        add_program_triggers(
+            b,
+            prog,
+            (slot.ctl_base, Where::Battlefield),
+            (card, face),
+            src,
+            si,
+        )?;
+    }
+    Ok(())
+}
+
+/// Writes `state`, `kinds`, and `zq` from `b` into `b.buf`.
+fn finish_buf(b: Build<'_>, lay: Layout) {
+    let (kinds, zq, state) = (b.kinds, b.zq, b.state);
+    let buf = b.buf;
+    put_u16(buf, lay.state(), state);
+    if let Some(x) = buf.get_mut(lay.kinds()..lay.kinds() + 16) {
+        x.copy_from_slice(&kinds.to_le_bytes());
+    }
+    put_u16(buf, lay.zq(), zq);
+}
+
+/// Delayed-only form: slot entries `0..k` stay; only the delayed tail `k..` is
+/// cleared and rewritten from `!delayed_free`.
+fn delayed_only(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
+    #[cfg(debug_assertions)]
+    forms::bump(&forms::DELAYED);
+    let buf = &mut *r.parts.trig_index;
+    let old_live = live_hi(buf, &lay);
+    let mut k = old_live;
+    while k > 0 && flags_byte_at(buf, k - 1) & flags::DELAYED != 0 {
+        k -= 1;
+    }
+    clear_tail(buf, &lay, k, old_live);
+    if let Some(x) = buf.get_mut(lay.state()..) {
+        x.fill(0);
+    }
+    let (mut kinds, mut state) = (0u128, 0u16);
+    for i in 0..k {
+        if flags_byte_at(buf, i) & flags::STATE != 0 {
+            state += 1;
+        }
+        if let Some(ek) = EventKind::from_u8(kind_byte_at(buf, i)) {
+            kinds |= ek.mask();
+        }
+    }
+    let mut zq = 0u16;
+    if kinds & EventKind::ZoneMove.mask() != 0 {
+        let bytes = k.div_ceil(8).min(lay.set_bytes());
+        for c in 0..ZoneClass::COUNT as u8 {
+            let cl = ZoneClass::from_u8(c).unwrap_or(ZoneClass::Other);
+            let at = lay.bucket(bucket::id(EventKind::ZoneMove, cl) as usize);
+            if buf
+                .get(at..at + bytes)
+                .is_some_and(|s| s.iter().any(|&b| b != 0))
+            {
+                zq |= 1 << c;
+            }
+        }
+    }
+    let mut b = new_build(buf, lay, r.prog);
+    b.n = k;
+    b.kinds = kinds;
+    b.zq = zq;
+    b.state = state;
+    add_delayed(&mut b, r.facts, r.prog)?;
+    finish_buf(b, lay);
+    r.parts.dr.take_slots(r.take_slot);
+    Ok(r.facts.slots.len() as u32)
+}
+
+/// Slots incremental form: visits only previous source slots (from `by_object`)
+/// union dirty/owed slots that sit in an active zone, in exact ascending slot
+/// order, then delayed rows.
+fn slots_form(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
+    #[cfg(debug_assertions)]
+    forms::bump(&forms::SLOTS);
+    let (facts, prog) = (r.facts, r.prog);
+    let clear_hi = r
+        .parts
+        .dr
+        .high()
+        .max(facts.slot_high)
+        .min(facts.slots.len());
+    let zones = (zone::battlefield(facts.n), zone::exile(facts.n));
+    let mut b = new_build(r.parts.trig_index, lay, prog);
+    let (yard, exiled, anywhere) = (b.yard, b.exile, b.anywhere);
+    let mut set = SlotSet::new();
+    {
+        let buf = &mut *b.buf;
+        let old_live = live_hi(buf, &lay);
+        let old_kinds = buf
+            .get(lay.kinds()..lay.kinds() + 16)
+            .and_then(|s| <[u8; 16]>::try_from(s).ok())
+            .map_or(u128::MAX, u128::from_le_bytes);
+        let old_zq = u16_at(buf, lay.zq());
+        collect_and_clear_sources(
+            buf,
+            &lay,
+            clear_hi,
+            facts,
+            zones,
+            (yard, exiled, anywhere),
+            &mut set,
+        );
+        fill(buf, 0, TrigEntry::SIZE * old_live, 0);
+        fill(buf, lay.live(), lay.live() + lay.set_bytes(), 0);
+        clear_buckets(buf, &lay, old_kinds, usize::from(old_zq));
+        fill(buf, lay.kinds(), lay.by_object(), 0);
+        fill(buf, lay.next(), lay.next() + 2 * old_live, 0xFF);
+        if let Some(x) = buf.get_mut(lay.state()..) {
+            x.fill(0);
+        }
+    }
+    derive::any_owed(&r.parts.dr, super::SLOT_INPUTS, super::OWED, |si| {
+        if si < facts.slot_high
+            && let Some(slot) = facts.slots.get(si)
+            && !skip_zone(slot.zone, zones, (yard, exiled), anywhere)
+        {
+            set.set(si);
+        }
+        false
+    });
+    if set.hi != 0 {
+        let ch = &*r.parts.chars;
+        let spill = &*r.parts.chars_spill;
+        let hi = spill.len() / 16;
+        let pool = crate::chars::granted_high_water(spill) != 0;
+        let copies = crate::chars::copies(r.parts.ce_orders);
+        for si in set.iter() {
+            if let Some(slot) = facts.slots.get(si) {
+                add_slot(
+                    &mut b,
+                    (facts, prog),
+                    (ch, spill, hi, pool, copies),
+                    zones.1,
+                    (si, slot),
+                )?;
+            }
+        }
+    }
+    add_delayed(&mut b, facts, prog)?;
+    finish_buf(b, lay);
+    r.parts.dr.take_slots(r.take_slot);
+    Ok(facts.slots.len() as u32)
+}
+
+/// Full form: zeroes the region, resets all links to `NIL`, and scans slots
+/// linearly when `slot_high <= 64` (or `anywhere`), else active zone segments
+/// in ascending slot order to skip library/hand cards.
+fn full_form(r: &mut Refresh<'_, '_, '_>, lay: Layout) -> Result<u32, DeriveError> {
+    #[cfg(debug_assertions)]
+    forms::bump(&forms::FULL);
+    const _: () = assert!(NIL == 0xFFFF);
     let (facts, prog) = (r.facts, r.prog);
     let s = facts.slots.len();
-    let clear_hi = r.parts.dr.high().max(facts.slot_high);
-    reset(r.parts.trig_index, &lay, s, clear_hi);
+    r.parts.trig_index.fill(0);
+    for (at, n) in [(lay.by_object(), s), (lay.next(), lay.e)] {
+        if let Some(x) = r.parts.trig_index.get_mut(at..at + 2 * n) {
+            x.fill(0xFF);
+        }
+    }
     let mut b = new_build(r.parts.trig_index, lay, prog);
-    let hidden = status::PHASED_OUT | status::FACE_DOWN;
     let ch = &*r.parts.chars;
     let spill = &*r.parts.chars_spill;
     let hi = spill.len() / 16;
     let pool = crate::chars::granted_high_water(spill) != 0;
     let copies = crate::chars::copies(r.parts.ce_orders);
-    let (bf, exile) = (zone::battlefield(facts.n), zone::exile(facts.n));
-    for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
-        if skip_zone(slot.zone, (bf, exile), (b.yard, b.exile), b.anywhere) {
-            continue;
-        }
-        // CR 702.26b: a phased-out permanent has no abilities at all, printed
-        // or granted. The functions test is the emblem row's (08 "Data").
-        if !crate::emblem::functions(slot, prog, facts.n) || slot.status & status::PHASED_OUT != 0 {
-            // CR 603.10e: a spell on the stack lists its own "when this spell is
-            // countered" rows, and no other.
-            add_stack_rows(&mut b, prog, facts.n, (ch, copies), (slot, si))?;
-            add_yard_rows(&mut b, prog, facts.n, (slot, si))?;
-            add_command_rows(&mut b, prog, facts.n, (slot, si))?;
-            add_exile_rows(&mut b, prog, (slot, si), exile)?;
-            continue;
-        }
-        let src = ObjRef {
-            slot: si as u16,
-            incarnation: slot.incarnation,
-        }
-        .to_u32();
-        // CR 113.10, 613.1f, 708.2: layer 6's grants reach the object before
-        // the face-down, lost-all and ability-face skips below, which then
-        // strip its printed rows only.
-        if pool {
-            add_granted(
-                &mut b,
-                prog,
-                (spill, hi),
-                (si, src),
-                crate::chars::grants_at(ch, si),
-            )?;
-        }
-        // CR 603.2f: a hidden object's abilities do not trigger.
-        let shown = slot.status & status::FACE_DOWN != 0
-            && gx_state::mutant::on("face-down-source-triggers");
-        if slot.status & hidden != 0 && !shown {
-            continue;
-        }
-        // An object that lost all its abilities in layer 6 has no printed
-        // triggered ability (CR 613.1f, 603.2; F10), as in `repl_index`.
-        if crate::chars::flags_at(ch, si) & crate::chars::ch_flag::LOST_ALL != 0 {
-            continue;
-        }
-        // The face whose abilities it has: a copy's copiable values (CR
-        // 707.2, 613.2a), a transformed permanent's back (712.6d).
-        let mut faces = crate::chars::ability_faces(prog, (copies, facts.piles), slot, ch, si);
-        if shown {
-            faces.show(slot.card, slot.face);
-        }
-        // A merged permanent has the triggers of every component (CR 702.140e).
-        for (card, face) in faces {
-            for (k, def) in stub::defs(card).iter().enumerate() {
-                b.add(&entry_of(def, src, k as u16), def.zq, Some(si))?;
+    let zones = (zone::battlefield(facts.n), zone::exile(facts.n));
+    if b.anywhere || facts.slot_high <= 64 {
+        for (si, slot) in facts.slots.iter().take(facts.slot_high).enumerate() {
+            if !skip_zone(slot.zone, zones, (b.yard, b.exile), b.anywhere) {
+                add_slot(
+                    &mut b,
+                    (facts, prog),
+                    (ch, spill, hi, pool, copies),
+                    zones.1,
+                    (si, slot),
+                )?;
             }
-            add_program_triggers(
-                &mut b,
-                prog,
-                (slot.ctl_base, Where::Battlefield),
-                (card, face),
-                src,
-                si,
-            )?;
+        }
+    } else {
+        let mut set = SlotSet::new();
+        set.add_zone(facts, zones.0);
+        set.add_zone(facts, zone::stack(facts.n));
+        set.add_zone(facts, zone::command(facts.n));
+        if b.yard {
+            for seat in 0..facts.n {
+                set.add_zone(facts, zone::graveyard(seat));
+            }
+        }
+        if b.exile {
+            set.add_zone(facts, zones.1);
+        }
+        for si in set.iter() {
+            if let Some(slot) = facts.slots.get(si)
+                && !skip_zone(slot.zone, zones, (b.yard, b.exile), b.anywhere)
+            {
+                add_slot(
+                    &mut b,
+                    (facts, prog),
+                    (ch, spill, hi, pool, copies),
+                    zones.1,
+                    (si, slot),
+                )?;
+            }
         }
     }
     add_delayed(&mut b, facts, prog)?;
-    let (kinds, zq, state) = (b.kinds, b.zq, b.state);
-    put_u16(r.parts.trig_index, lay.state(), state);
-    if let Some(x) = r.parts.trig_index.get_mut(lay.kinds()..lay.kinds() + 16) {
-        x.copy_from_slice(&kinds.to_le_bytes());
-    }
-    put_u16(r.parts.trig_index, lay.zq(), zq);
+    finish_buf(b, lay);
     r.parts.dr.take_slots(r.take_slot);
-    Ok(s as u32)
+    Ok(facts.slots.len() as u32)
+}
+
+pub(super) fn rebuild(
+    r: &mut Refresh<'_, '_, '_>,
+    lay: Layout,
+    moved: bool,
+) -> Result<u32, DeriveError> {
+    let already_built =
+        !r.full && r.parts.trig_index.get(lay.next() + 2 * lay.e - 1).copied() == Some(0xFF);
+    if !already_built {
+        return full_form(r, lay);
+    }
+    if moved {
+        slots_form(r, lay)
+    } else {
+        delayed_only(r, lay)
+    }
 }
