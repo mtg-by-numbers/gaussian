@@ -9,9 +9,17 @@ Reads artefacts only (no engine code runs here):
   --compiled FILE    crates/gx-compile/tests/census.ids (cards that compile), optional
   --print FILE       the release's print-quality.jsonl.gz asset, optional
   --prev-release DIR --prev-verdicts FILE   an older release and its verdicts: the diff
-  --set CODE         keep only the cards whose snapshot record is in set CODE (every table; the
-                     oracle-level record names one printing's set, so a reprint in CODE is not
+  --set CODE[,CODE]  keep only the cards whose snapshot record is in one of the sets (every table;
+                     the oracle-level record names one printing's set, so a reprint in CODE is not
                      counted; a card the new release dropped is placed by the older one's record)
+  --set-ids-out FILE with --set and no --verdicts: write the Oracle ids of the sets' records that
+                     have a face, one per line (the id list `cards --ids` and `gx-census
+                     --pool-ids` take), print the counts and stop
+  --queue FILE       with --set: the per-card stages of those ids (`cards --ids`, see
+                     tools/cards/setq.sh): print the sets' cards that are not supported yet, each
+                     with its stage and reasons, and the reasons by how many cards they hold
+                     back (with --verdicts, the pool's census: beside the pool cards each is on);
+                     a card before its release is in no pool, so no census counts it
   --json             print one JSON object instead of text
   --ids-out DIR      with the diff, write lost.ids, changed.ids, gained.ids (one oracle id per line)
   --top N            rows per table (default 12)
@@ -26,6 +34,9 @@ test_origin.py checks the prefixes against those files):
   kind      anything else     an IR node kind the front end has no lowering for
   shape     `shape:*`         a kind we lower, in an arrangement we do not
   engine    `engine:*`        lowered in principle; the engine lacks the mechanic
+
+The diff compares readings without their `schema_version` stamp: a schema move restamps every
+face and changes no reading by that alone.
 
 Stages before the origins: `outside-population` (no face published) and `outside-pool` (a
 face exists; our pool rule leaves the card out). A card that lowers but is not in the compiled
@@ -84,7 +95,9 @@ def read_faces(release):
             rs = d.get("readings") or []
             if len(rs) != 1:
                 odd.add(d["identity"]["provider_id"])
-            body = json.dumps(rs[0]["card"], sort_keys=True) if rs else ""
+            card = dict(rs[0]["card"]) if rs else {}
+            card.pop("schema_version", None)  # a stamp, not a reading: a schema move changes every one
+            body = json.dumps(card, sort_keys=True) if rs else ""
             ident = d["identity"]
             faces[ident["provider_id"]][ident["face_index"]] = hashlib.sha256(body.encode()).hexdigest()
     return faces, odd
@@ -199,6 +212,78 @@ def diff(faces, verdicts, pfaces, pver, in_set):
             "words_new": new_words.most_common(), "words_gone": gone_words.most_common()}, {"lost": lost, "changed": meaning, "gained": gained}
 
 
+def set_codes(arg):
+    """The lower-cased set codes of a `--set` value, or None."""
+    return {c.strip().lower() for c in arg.split(",") if c.strip()} if arg else None
+
+
+def read_cards(path):
+    """`cards --ids` lines: oracle id -> (stage, reasons)."""
+    out = {}
+    with open(path) as f:
+        for line in f:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) >= 2:
+                out[parts[0]] = (parts[1], [w for w in parts[2:] if w])
+    return out
+
+
+def set_ids(a):
+    """The sets' records: (ids with a face, ids without), each sorted."""
+    code = set_codes(a.set)
+    source = read_source(a.release)
+    faces, _ = read_faces(a.release)
+    ids = sorted(o for o, v in source.items() if v[3].lower() in code)
+    return [o for o in ids if o in faces], [o for o in ids if o not in faces], source
+
+
+def queue(a):
+    """What stops each of the sets' cards: the report of --queue."""
+    man = load_json(os.path.join(a.release, "manifest.json"))
+    faced, bare, source = set_ids(a)
+    cards = read_cards(a.queue)
+    missing = [o for o in faced if o not in cards]
+    if missing:
+        sys.exit(f"origin.py: --queue has no line for {len(missing)} of the sets' cards (first {missing[0]}): run it on --set-ids-out's list")
+    todo = [(o, cards[o][0], cards[o][1]) for o in faced if cards[o][0] != "supported"]
+    pool = read_verdicts(a.verdicts) if a.verdicts else None
+    reasons = collections.Counter(w for _, stage, ws in todo if stage == "lower" for w in ws)
+    reasons.update(f"compile: {ws[0] if ws else '?'}" for _, stage, ws in todo if stage == "compile")
+    on_pool = collections.Counter(w for ws in pool.values() for w in set(ws)) if pool is not None else None
+    rep = {
+        "release": man["tag"], "schema": man["model"]["schema_version"], "set": a.set,
+        "records": len(faced) + len(bare), "with_a_face": len(faced), "supported": len(faced) - len(todo),
+        "todo": [{"id": o, "stage": stage, "reasons": ws} for o, stage, ws in todo],
+        "reasons": [{"reason": w, "set_cards": n, "pool_cards": None if on_pool is None else on_pool.get(w, 0)} for w, n in reasons.most_common()],
+        "without_a_face": [{"id": o, "kind": f"{source[o][0]}/{source[o][1]}"} for o in bare],
+    }
+    if a.prev_release:
+        pfaces, _ = read_faces(a.prev_release)
+        rep["new_since"] = {"against": load_json(os.path.join(a.prev_release, "manifest.json"))["tag"], "ids": [o for o in faced if o not in pfaces]}
+    return rep
+
+
+def queue_text(rep):
+    p = print
+    p(f"release {rep['release']}  schema {rep['schema']}  set {rep['set']}")
+    p(f"{rep['records']} records, {rep['with_a_face']} with a face: {rep['supported']} of {rep['with_a_face']} supported, {len(rep['todo'])} not")
+    if "new_since" in rep:
+        n = rep["new_since"]
+        p(f"new since {n['against']}: {len(n['ids'])}")
+        for o in n["ids"]:
+            p(f"  {o}")
+    if rep["todo"]:
+        p("\nnot supported (oracle id, stage, reasons)")
+        for r in rep["todo"]:
+            p(f"  {r['id']}  {r['stage']:<8} {'; '.join(r['reasons'])}")
+        p("\nby reason (the sets' cards it is on, pool cards it is on, reason)")
+        for r in rep["reasons"]:
+            pool = "-" if r["pool_cards"] is None else r["pool_cards"]
+            p(f"  {r['set_cards']:>5}  {pool:>7}  {r['reason']}")
+    for r in rep["without_a_face"]:
+        p(f"no face published: {r['id']} ({r['kind']})")
+
+
 def build(a):
     man = load_json(os.path.join(a.release, "manifest.json"))
     verdicts = read_verdicts(a.verdicts)
@@ -206,8 +291,8 @@ def build(a):
     faces, odd = read_faces(a.release)
     source = read_source(a.release)
     known = set(faces) | set(source)  # every card the new release has
-    code = a.set.lower() if a.set else None
-    in_set = (lambda o: o in source and source[o][3].lower() == code) if code else (lambda o: True)
+    code = set_codes(a.set)
+    in_set = (lambda o: o in source and source[o][3].lower() in code) if code else (lambda o: True)
     source = {o: v for o, v in source.items() if in_set(o)}
     faces = {o: v for o, v in faces.items() if in_set(o)}
     odd = {o for o in odd if in_set(o)}
@@ -236,7 +321,7 @@ def build(a):
         def diff_in_set(o):  # a card the new release dropped is placed by the older release's record
             if not code or o in known:
                 return in_set(o)
-            return o in psource and psource[o][3].lower() == code
+            return o in psource and psource[o][3].lower() in code
 
         rep["diff"], ids = diff(faces, verdicts, pfaces, read_verdicts(a.prev_verdicts), diff_in_set)
         rep["diff"]["against"] = pman["tag"]
@@ -296,16 +381,35 @@ def text(rep):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--release", required=True)
-    ap.add_argument("--verdicts", required=True)
+    ap.add_argument("--verdicts")
     ap.add_argument("--compiled")
     ap.add_argument("--print", dest="printq")
     ap.add_argument("--prev-release")
     ap.add_argument("--prev-verdicts")
     ap.add_argument("--set")
+    ap.add_argument("--set-ids-out")
+    ap.add_argument("--queue")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--ids-out")
     ap.add_argument("--top", type=int, default=12)
     a = ap.parse_args(argv)
+    if (a.set_ids_out or a.queue) and not set_codes(a.set):
+        sys.exit("origin.py: --set-ids-out and --queue need --set")
+    if a.set_ids_out:
+        faced, bare, _ = set_ids(a)
+        with open(a.set_ids_out, "w") as f:
+            f.writelines(o + "\n" for o in faced)
+        print(f"set {a.set}: {len(faced) + len(bare)} records, {len(faced)} with a face, {len(bare)} without")
+        return
+    if a.queue:
+        rep = queue(a)
+        if a.json:
+            print(json.dumps(rep, indent=1, sort_keys=True))
+        else:
+            queue_text(rep)
+        return
+    if not a.verdicts:
+        sys.exit("origin.py: --verdicts is required (but for --set-ids-out and --queue)")
     rep, ids = build(a)
     if a.ids_out:
         if ids is None:

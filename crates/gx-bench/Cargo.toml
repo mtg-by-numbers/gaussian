@@ -29,6 +29,11 @@ path = "examples/xengine.rs"
 name = "offers"
 path = "examples/offers.rs"
 
+# The stage that stops each named card, in the pool or not (#6647); sources under examples/cards/.
+[[bin]]
+name = "cards"
+path = "examples/cards.rs"
+
 # The audit of decisions whose answers all lead to one position, and of game invariants (#5172); sources under examples/audit/.
 [[bin]]
 name = "audit"

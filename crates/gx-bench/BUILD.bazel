@@ -70,6 +70,16 @@ rust_binary(
     visibility = ["//visibility:public"],
 )
 
+# The stage that stops each named card, in the pool or not (`cards`, #6647).
+# `tests/cards_stage.rs` includes `examples/cards/mod.rs` by path.
+rust_binary(
+    name = "cards",
+    srcs = ["examples/cards.rs"] + glob(["examples/cards/*.rs"]),
+    crate_root = "examples/cards.rs",
+    deps = DEPS + DEV_DEPS + [":gx_bench"],
+    visibility = ["//visibility:public"],
+)
+
 rust_binary(
     name = "audit",
     srcs = ["examples/audit.rs"] + glob(["examples/audit/*.rs"]),
@@ -96,6 +106,7 @@ rust_binary(
 gx_tests(
     lib = ":gx_bench",
     card_data = [
+        "cards_stage",
         "may_pay_reflexive",
         "real_class",
         "real_dies_exile",
@@ -191,6 +202,7 @@ gx_tests(
         "audit_controls",
         "autopay_real_game",
         "backup",
+        "cards_stage",
         "cmdr_set",
         "fork_extent",
         "granted_named",
@@ -289,6 +301,7 @@ gx_tests(
     data = {"m1_precons": glob(["tests/m1/*.ids.tsv"])},
     extra_srcs = {
         "audit_controls": glob(["examples/audit/*.rs"]),
+        "cards_stage": glob(["examples/cards/*.rs"]),
         "offers_complete": glob(["examples/offers/*.rs"]),
         "play_evidence": glob(["examples/play/*.rs"]),
         "play_peaks": glob(["examples/play/*.rs"]),
