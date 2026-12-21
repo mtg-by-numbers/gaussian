@@ -502,7 +502,10 @@ fn one_mode_in(
     if run {
         // The word is the mode's last target: every effect is one read from a run word,
         // or stands beside it. Its count became one target in the copy lowered above.
-        let place = first.saturating_add(u8::try_from(own.len()).unwrap_or(u8::MAX)) - 1;
+        let last = (usize::from(first) + own.len()).checked_sub(1);
+        let Some(place) = last.and_then(|p| u8::try_from(p).ok()) else {
+            return Ok(None);
+        };
         if !super::xrun::gathers(&effects, own.last(), place) {
             return Ok(None);
         }
