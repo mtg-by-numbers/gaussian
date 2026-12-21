@@ -6,7 +6,9 @@
 # controller's next upkeep its trigger is put on the stack, the creature is
 # returned to its owner's hand in response, and the trigger resolves with no
 # payment question: the controller gets priority in the upkeep with the
-# creature in hand and the land untapped. Four seats.
+# creature in hand and the land untapped. Cast again, it is a new object
+# whose echo is due at the next upkeep and is paid; at the upkeep after
+# that nothing is due. Four seats.
 scenario a-real-echo-trigger-asks-nothing-once-its-permanent-has-left
 cites 702.30a 603.4
 source cr-rule 702.30a
@@ -56,3 +58,52 @@ p4 pass
 decision p1 priority upkeep
 zone @debtor hand
 untapped @patch
+
+[actions]
+p1 pass-to p1 main1
+p1 activate @patch
+p1 cast @debtor
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @debtor battlefield
+
+[actions]
+p1 pass-to p1 upkeep
+
+[expect]
+# The new object's echo is due.
+events TriggerPend 2
+
+[actions]
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+decision p1 choose
+
+[actions]
+p1 choose 1
+p1 activate @patch
+
+[expect]
+zone @debtor battlefield
+
+[actions]
+p1 pass-to p1 begin-combat
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+p1 attack done
+p1 pass-to p1 upkeep
+
+[expect]
+# Asked once: nothing is due at this upkeep.
+events TriggerPend 2
+decision p1 priority upkeep
