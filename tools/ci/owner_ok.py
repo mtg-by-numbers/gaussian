@@ -80,6 +80,7 @@ PROTECTED = (
     "crates/gx-bench/src/",
     "docs/hld/spec/bench-baseline.json",
     "docs/hld/spec/bench-drift-reference.json",
+    "docs/hld/spec/widecheck-reference.json",
     "tools/bench/regress.py",
     "tools/bench/run.py",
     "tools/bench/gate-rows.json",

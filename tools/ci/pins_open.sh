@@ -21,7 +21,7 @@
 # HOLD (the queue hold's reason, or empty), PINS_REMOTE (default https://github.com/$REPO.git; the
 # test points it at a local repository). The patches are in the working directory:
 # pins.patch, m1-floors.patch, stream.patch, bench.patch, coverage.patch, analytics.patch, evidence.patch, parity.patch,
-# deck-cost.patch; held.md, when present, lists the
+# deck-cost.patch, drift.patch; held.md, when present, lists the
 # bench rows kept at their old pin (over tolerance, owner 12-08 A5) and goes into the commit and pull request body.
 set -euo pipefail
 
@@ -93,7 +93,7 @@ main() {
 		carry m1-floors.patch "the M1 floors" crates/gx-bench/tests/m1/m1.floors
 		carry stream.patch "the event-stream pins" crates/gx-bench/tests/stream_hash.pins
 		carry bench.patch "the bench baseline and pages" docs/hld/spec/bench-baseline.json docs/hld/spec/bench-manifest.json \
-			docs/bench ':(exclude)docs/bench/deck-cost.*' docs/blog docs/hld/17-wire-protocol.md docs/hld/img/17-answer.svg
+			docs/bench ':(exclude)docs/bench/deck-cost*' docs/blog docs/hld/17-wire-protocol.md docs/hld/img/17-answer.svg
 		carry coverage.patch "the coverage row" docs/hld/spec/coverage.json docs/coverage.md 'docs/img/coverage-*.svg'
 		carry analytics.patch "the analytics snapshot" docs/hld/spec/analytics.json docs/analytics.md 'docs/img/analytics-*.svg' \
 			'docs/analytics/*.md' docs/hld/img/16-ledger.svg docs/roadmap.md docs/img/roadmap.svg \
@@ -104,8 +104,10 @@ main() {
 		# the per-deck table lives under docs/bench but is its own part: the bench carry above leaves it out, so a
 		# run with a fresh table and no bench applies its own over main, never over a carried older table
 		carry deck-cost.patch "the per-deck cost table" docs/bench/deck-cost.json docs/bench/deck-cost.md
+		# the chained drift's ledger and page (#4348), the same: docs/bench/deck-cost* is not the bench's
+		carry drift.patch "the chained drift" docs/bench/deck-cost-merges.json docs/bench/deck-cost-drift.md
 	fi
-	for f in pins.patch m1-floors.patch stream.patch bench.patch coverage.patch analytics.patch evidence.patch parity.patch deck-cost.patch; do
+	for f in pins.patch m1-floors.patch stream.patch bench.patch coverage.patch analytics.patch evidence.patch parity.patch deck-cost.patch drift.patch; do
 		[ -f "$f" ] || continue
 		# A patch that does not apply is undone and skipped: it must not drop the patches after it (12-06: a
 		# conflicting coverage.patch dropped a fresh bench re-pin). The tree is snapshotted before each apply
@@ -131,6 +133,7 @@ main() {
 		evidence.patch) part="the evidence row" ;;
 		parity.patch) part="the parity summary" ;;
 		deck-cost.patch) part="the per-deck cost table" ;;
+		drift.patch) part="the chained drift" ;;
 		*) part="the analytics snapshot" ;;
 		esac
 		what="${what:+$what and }$part"

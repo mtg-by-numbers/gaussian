@@ -92,7 +92,8 @@ python3 tools/spike/check.py                 # every CR id has one home; diagram
    (`crates/gx-state/src/event.rs`, the `docs/glossary.md` catalogues), IR enums (`crates/gx-ir/src/`),
    `alloc/signoffs.toml`, the gate (`.github/`, `tools/gate.sh`, and its checks and baselines
    `tools/ci/`, `tools/static/`), `.mergify.yml` and the bench (`crates/gx-bench/src/`, its baseline
-   `docs/hld/spec/bench-baseline.json`, its fixed drift reference `docs/hld/spec/bench-drift-reference.json` and
+   `docs/hld/spec/bench-baseline.json`, its fixed drift reference `docs/hld/spec/bench-drift-reference.json`,
+   the chained drift's reference `docs/hld/spec/widecheck-reference.json` and
    `tools/bench/gate-rows.json`, and its runners
    `tools/bench/regress.py`, `tools/bench/run.py`). The label is the owner's: open the pull
    request without it and say in the body that it needs it. The owner may let the orchestrator set
@@ -157,7 +158,7 @@ tools/gate.sh                    # the pull request set: static, lint, and the t
 |---|---|---|
 | Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
 | Every 2 hours on main (dispatched by the operator's daemon; the repository's own cron is best effort) | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded); `bench` says SKIP unless a hand run passes `-f bench=true` |
-| 00:00, 08:00 and 16:00 UTC on main (dispatched by the operator's daemon) | none (a held row turns the run red) | `pins.yml`: every bench row measured (instruction counts, built once, then sharded into 30-minute jobs (the one exception to the 10-minute cap, D-BENCH-DAILY-1221)), the gated rows checked against their pins, the rest re-pinned once by the bot's pull request |
+| 07:00 UTC on main (dispatched by the operator's daemon) | none (a held row or a failed shard turns the run red and freezes merging) | `pins.yml`: every bench row measured (instruction counts, built once, then sharded into 30-minute jobs (the one exception to the 10-minute cap, D-BENCH-DAILY-1221)), the gated rows checked against their pins, the rest re-pinned once by the bot's pull request |
 | Push to main | no gate and no status | `pins.yml` (census, stream, coverage; never the bench), `pages.yml` and `image.yml` start on their own paths; the 2-hourly run is the backstop |
 
 **Landing runs outside this repository.** The `pr` check is all the repository itself does: no file here
@@ -177,7 +178,7 @@ what changed and why, the checks you ran, and `Fixes #N` (the issue's acceptance
 `Part of #N` with a `Left:` line (it is not). Never `Fixes` beside a `Left:`. A pull request that
 approximates a rule or leaves a map row `partial` names the follow-up issue. The sweeper merges it
 once its `pr` check is green; do not merge it by hand (only the operator does it). A pull request that touches
-a benched path needs no label and no bench run: main is measured three times a day, and a gated row over its
+a benched path needs no label and no bench run: main is measured once a day, and a gated row over its
 tolerance is traced to the pull request that raised it, which gets an issue.
 
 **Signing.** Agents sign commits and pull requests with a self-generated id such as `gx-a7f3` (four hex

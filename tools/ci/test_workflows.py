@@ -117,8 +117,8 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertIn("missing.md", step_run_block(job, "rewrite the baseline and the pages"))
         self.assertIn("always()", job.split("name: missing rows")[1])
 
-    def test_pins_bench_runs_three_times_a_day_on_opsd_dispatch(self):
-        """D-BENCH-3X-1221: no schedule (opsd dispatches at 00, 08, 16 UTC); held rows go up for opsd; the
+    def test_pins_bench_runs_once_a_day_on_opsd_dispatch(self):
+        """D-BENCH-DAILY-1221: no schedule (opsd dispatches at 07 UTC); held rows go up for opsd; the
         mutant-point scan of the release binary moved here from the gate's bench group."""
         text = PINS_YML.read_text(encoding="utf-8")
         head = text[:text.index("\njobs:")]
@@ -131,12 +131,13 @@ class WorkflowRegressionTests(unittest.TestCase):
         self.assertIn("tools/static/mutant_points.py --release-binary", build)
         self.assertNotIn("mutant_points", job_block(text, "bench"))
 
-    def test_pins_only_the_bench_build_and_shard_jobs_run_30_minutes(self):
+    def test_pins_only_the_bench_build_bench_and_drift_shards_run_30_minutes(self):
         """D-BENCH-DAILY-1221: the once-a-day bench is the one exception to the 10-minute job rule."""
         text = PINS_YML.read_text(encoding="utf-8")
-        for name in ("bench-build", "bench"):
+        for name in ("bench-build", "bench", "drift"):
             self.assertIn("timeout-minutes: 30", job_block(text, name))
-        for name in ("census", "bench-merge", "coverage", "stream", "m1-floors", "deck-cost-build", "parity"):
+        for name in ("census", "bench-merge", "coverage", "stream", "m1-floors", "deck-cost-build", "deck-cost",
+                     "drift-plan", "drift-retro", "parity"):
             self.assertRegex(job_block(text, name), r"timeout-minutes: 10\b", name)
 
     def test_pins_bench_builds_once_and_shards_only_measure(self):
@@ -161,6 +162,38 @@ class WorkflowRegressionTests(unittest.TestCase):
             self.assertRegex(step, r"timeout --signal=TERM --kill-after=20 (1[0-7]\d\d)\b")
             self.assertIn("gate: TIMEOUT", step)
             self.assertIn("gate: FAIL", step)
+
+    def test_pins_drift_measures_the_days_merges_in_shards_and_lists_what_did_not_fit(self):
+        """#4348: the chained drift runs once a day in the pins run, never on a push: a plan deals the merges that
+        change play into shards (a matrix), each shard chains its run under the 30-minute cap, and the retro job
+        appends the ledger, lists the carried and unmeasured merges and uploads the retro and drift.patch."""
+        text = PINS_YML.read_text(encoding="utf-8")
+        self.assertFalse((ROOT / ".github" / "workflows" / "merge-cost.yml").exists(), "no per-push measurement")
+        plan = job_block(text, "drift-plan")
+        self.assertIn("if: github.event_name != 'push'", plan)
+        run = step_run_block(plan, "plan")
+        for needle in ("drift.py plan", "--pending", '--max-shards "$MAX_SHARDS"', "OVER CAPACITY", "matrix="):
+            self.assertIn(needle, run)
+        self.assertIn("vars.GX_DRIFT_SHARDS", plan)
+        shard = job_block(text, "drift")
+        self.assertIn("needs: drift-plan", shard)
+        self.assertIn("fromJSON(needs.drift-plan.outputs.matrix)", shard)
+        self.assertIn("needs.drift-plan.outputs.shards != '0'", shard)
+        run = step_run_block(shard, "measure this run of merges")
+        for needle in ("drift.py chain", '--src "$RUNNER_WORKSPACE/.gx-cache/drift-src"', "--deadline", "gate: TIMEOUT",
+                       "gate: FAIL"):
+            self.assertIn(needle, run)
+        self.assertNotIn("cargo build", run)  # the chain builds incrementally itself
+        retro = job_block(text, "drift-retro")
+        self.assertIn("always()", retro.split("steps:")[0])
+        self.assertIn("needs: [drift-plan, drift]", retro)
+        run = step_run_block(retro, "ledger and retro")
+        for needle in ("drift.py ledger --plan", "--page docs/bench/deck-cost-drift.md", "drift.py prs"):
+            self.assertIn(needle, run)
+        self.assertIn("name: deck-cost-retro", retro)
+        self.assertIn("name: pins-patch-drift", retro)
+        self.assertIn("drift-retro", job_block(text, "open").split("steps:")[0])
+        self.assertNotIn("drift.py", job_block(text, "deck-cost"))  # the table job is the table only
 
     def test_pins_coverage_skip_is_decided_by_coverage_skip_py(self):
         # #1575: the decision (push vs schedule backstop) lives in tools/ci/coverage_skip.py, tested there.
