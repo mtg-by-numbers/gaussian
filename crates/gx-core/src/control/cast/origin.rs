@@ -629,7 +629,7 @@ pub(super) fn self_reduction(prog: &dyn gx_view::derive::Program, card: u16, fac
                 && !c.targets_match()
                 && !c.seat_counter()
                 && !c.tally()
-                && !c.party()
+                && !c.by_value()
         }) {
             for (r, p) in red.iter_mut().zip(c.pips) {
                 *r = r.saturating_add(p);

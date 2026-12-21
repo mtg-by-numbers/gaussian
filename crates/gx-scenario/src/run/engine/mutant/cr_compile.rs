@@ -255,6 +255,7 @@ impl super::Mutation {
                 Some("while-source-never-ends")
             }
             Self::LookCount(m) => Some(super::look_count::toggle(m)),
+            Self::CrCompileDevotion(m) => Some(super::cr_compile_devotion::toggle(m)),
             Self::LookEvery(m) => Some(super::look_every::toggle(m)),
             Self::EnterColour(m) => Some(super::enter_colour::toggle(m)),
             Self::EnterSum(m) => Some(super::enter_sum::toggle(m)),

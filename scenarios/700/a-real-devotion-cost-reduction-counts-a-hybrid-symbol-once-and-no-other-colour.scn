@@ -1,0 +1,47 @@
+# A real creature spell that costs {X} less to cast, where X is its caster's devotion to
+# white (Oracle id a2ea435c-5a61-4c98-bb76-8ff4ef0a0da9, printed cost three generic and
+# two white). A hybrid symbol with white counts once towards devotion to white, and a
+# symbol of another colour never (CR 700.5). p3 controls a real creature whose cost has
+# two green-white hybrid symbols (a5207cb5-7519-4802-85c5-ac8c4313693e) and one whose cost
+# has a green symbol only (14c8f55d-d177-4c25-a931-ebeb9e6062a0); no other player controls
+# a permanent. p3's devotion to white is two: the spell costs one generic and two white,
+# and nothing is left in the pool.
+scenario a-real-devotion-cost-reduction-counts-a-hybrid-symbol-once-and-no-other-colour
+cites 700.5
+source cr-rule 700.5
+seats 4
+format commander
+tag cost devotion multiplayer oracle
+def "Devout Spell" oracle a2ea435c-5a61-4c98-bb76-8ff4ef0a0da9
+def "Hybrid Body" oracle a5207cb5-7519-4802-85c5-ac8c4313693e
+def "Green Body" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Green Body"
+card p3 battlefield "Hybrid Body"
+card p3 hand "Devout Spell" as @m
+mana p3 {1}{W}{W}
+card p1 library "Green Body" x 5
+card p2 library "Green Body" x 5
+card p3 library "Green Body" x 5
+card p4 library "Green Body" x 5
+turn p3 main1
+priority p3
+
+[expect]
+castable @m
+
+[actions]
+p3 cast @m
+
+[expect]
+pool p3 0
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+zone @m battlefield

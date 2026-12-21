@@ -237,8 +237,8 @@ fn a_party_reduction_compiles_to_a_party_record() {
             .map(|()| rows.records[0])
     };
     let r = row(Value::Expr(Box::new(Expr::PartySize(PlayerRef::You)))).expect("compiles");
-    assert_eq!(r.flags, flag::REDUCE | flag::PARTY);
-    assert!(r.party() && !r.counted());
+    assert_eq!(r.flags, flag::REDUCE | flag::VALUE);
+    assert!(r.party() && r.devotion() == 0 && !r.counted());
     assert_eq!(r.pips[GENERIC], 1);
     assert_eq!(
         row(Value::Fixed(2)),
@@ -248,4 +248,34 @@ fn a_party_reduction_compiles_to_a_party_record() {
         row(Value::Expr(Box::new(Expr::PartySize(PlayerRef::Target(0))))),
         Err("engine:value reduction".to_owned())
     );
+}
+
+/// CR 601.2f, 118.7a, 700.5: a reduction by the caster's devotion is one
+/// `VALUE` record of {1} a symbol whose `subtype` holds the colours; it is no
+/// party record, and devotion to no colour refuses by name.
+#[test]
+fn a_devotion_reduction_compiles_to_a_value_record_with_its_colours() {
+    use gx_ir::arith::Expr;
+    use gx_ir::value::Value;
+    let row = |v: Value| {
+        let mut rows = Rows::default();
+        casting::row(&Casting::ReduceByValue(v), &Subtypes::default(), &mut rows)
+            .map(|()| rows.records[0])
+    };
+    for mask in [0b00001u8, 0b00100, 0b10010, 0b11111] {
+        let r = row(Value::Expr(Box::new(Expr::Devotion(mask)))).expect("compiles");
+        assert_eq!(r.flags, flag::REDUCE | flag::VALUE, "{mask:#b}");
+        assert_eq!((r.devotion(), r.subtype), (mask, u16::from(mask)));
+        assert!(r.by_value() && !r.party() && !r.counted() && !r.filtered());
+        assert_eq!((r.pips[GENERIC], r.per_types), (1, 0));
+    }
+    assert_eq!(
+        row(Value::Expr(Box::new(Expr::Devotion(0)))),
+        Err("engine:value reduction".to_owned())
+    );
+    // The wrong compile counts every colour.
+    let wrong = gx_compile::toggle::with(Some("devotion-reduction-any-colour"), || {
+        row(Value::Expr(Box::new(Expr::Devotion(0b00100))))
+    });
+    assert_eq!(wrong.expect("compiles").devotion(), 0b11111);
 }

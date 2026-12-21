@@ -83,3 +83,49 @@ fn reduce_by_the_size_of_a_party_lowers() {
     };
     assert_eq!(*e, Expr::PartySize(PlayerRef::You));
 }
+
+/// The release's "mana symbols of these colours among the permanents you control".
+fn symbols_of(colors: &str, controller: &str) -> String {
+    format!(
+        r#"{{"kind":"CountManaSymbols","args":{{"colors":{colors},"objects":{{"kind":"Zone","args":{{"kind":"Permanent","scope":{{"Shared":"Battlefield"}},"filter":{{"kind":"ControlledBy","args":{{"kind":"One","args":{{"kind":"{controller}"}}}}}}}}}}}}}}"#
+    )
+}
+
+/// CR 601.2f, 118.7a, 700.5: "costs {X} less, where X is your devotion to"
+/// a colour lowers to a reduction by that devotion, one bit a colour in WUBRG
+/// order; two colours are one devotion to both.
+#[test]
+fn reduce_by_devotion_lowers_with_its_colours() {
+    use gx_ir::arith::Expr;
+    use gx_ir::value::Value as V;
+    for (colors, mask) in [
+        (r#"["White"]"#, 0b00001u8),
+        (r#"["Blue"]"#, 0b00010),
+        (r#"["Black"]"#, 0b00100),
+        (r#"["Red","Green"]"#, 0b11000),
+    ] {
+        let amount = symbols_of(colors, "AbilityController");
+        let v = json(&format!(r#"{{"ReduceCost":[{{"color":null,"amount":{amount}}}]}}"#));
+        let Casting::ReduceByValue(V::Expr(e)) = lowered(&v) else {
+            panic!("{colors}: not ReduceByValue");
+        };
+        assert_eq!(*e, Expr::Devotion(mask), "{colors}");
+    }
+}
+
+/// Symbols counted over another set of permanents, a reduction of coloured
+/// mana, and no colour at all are not devotion: each refuses.
+#[test]
+fn a_symbol_count_that_is_not_devotion_refuses() {
+    let refused = |entry: String| {
+        let v = json(&format!(r#"{{"ReduceCost":[{entry}]}}"#));
+        casting::ability(&v).expect("a casting ability").is_err()
+    };
+    let yours = symbols_of(r#"["Black"]"#, "AbilityController");
+    let theirs = symbols_of(r#"["Black"]"#, "ActivePlayer");
+    let none = symbols_of("[]", "AbilityController");
+    assert!(refused(format!(r#"{{"color":null,"amount":{theirs}}}"#)));
+    assert!(refused(format!(r#"{{"color":null,"amount":{none}}}"#)));
+    assert!(refused(format!(r#"{{"color":"Black","amount":{yours}}}"#)));
+    assert!(!refused(format!(r#"{{"color":null,"amount":{yours}}}"#)));
+}

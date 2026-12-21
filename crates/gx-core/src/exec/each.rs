@@ -18,11 +18,9 @@
 
 use gx_prog::filter::{self as pf, FilterCx, prop, seats as seat_set};
 use gx_prog::op::{Arg, Ctx, Instr, Opcode};
-use gx_prog::spell::FlexKind;
 use gx_state::event::EmitStore;
 use gx_state::store::ObjRef;
 use gx_state::zone::status;
-use gx_view::ce::part::copy_val;
 use gx_view::chars;
 use gx_view::derive::{Buffer, Source, ViewId};
 
@@ -525,32 +523,12 @@ impl Exec<'_> {
         let Some(e) = gx_view::chars::get(&d.view(), si) else {
             return Ok(None);
         };
-        let (mut card, mut face) = (copy_val::card(e.copy), copy_val::face(e.copy));
-        // Wrong rule the scenario crate turns on (docs/hld/16-scenarios.md): devotion
-        // reads the slot's own card, before any copy effect.
-        if gx_state::mutant::on("devotion-before-copy")
-            && let Some(s) = g.regions().slots.get(si)
-        {
-            (card, face) = (s.card, s.face);
-        }
-        let prog = self.work.derive.prog;
-        let has = |colour: u8| u32::from(mask >> colour & 1);
-        let Some(spell) = prog
-            .spell(card, face)
-            .filter(|_| face & copy_val::PROFILE == 0)
-        else {
-            return Ok(Some(0));
-        };
-        let mut n: u32 = (0..5u8)
-            .map(|k| has(k) * spell.cost.get(usize::from(k)).map_or(0, |&n| u32::from(n)))
-            .sum();
-        for f in prog.flex_pips(card, face) {
-            n += match f.kind {
-                FlexKind::Hybrid | FlexKind::HybridPhyrexian => has(f.a) + has(f.b),
-                FlexKind::TwoGeneric | FlexKind::Phyrexian => has(f.a),
-            };
-        }
-        Ok(Some(n))
+        // The count is `gx-view`'s, shared with the cast path (a cost reduction
+        // by devotion, `control::cast::affinity`).
+        let (f, prog) = (g.facts(), self.work.derive.prog);
+        Ok(Some(gx_view::chars::devotion::symbols(
+            prog, &f, &e, si, mask,
+        )))
     }
 
     /// `GET #CONTROL_ENDS` of slot `si`: 1 when a layer-2 control effect that
