@@ -84,3 +84,162 @@ pub fn with<R>(name: Option<&'static str>, f: impl FnOnce() -> R) -> R {
         f()
     }
 }
+
+/// The invariant monitor's switch, memory and findings (`gx-core`'s
+/// `control::monitor`; docs/hld/00-invariants.md, "Rules monitors"). Test-only,
+/// like the engine points above: live only with debug assertions, and with them
+/// off [`armed`] is a constant 0, so the hook in `step` and `apply` compiles away.
+/// Each thread has its own switch: a harness arms it for the games it plays
+/// and takes what they broke.
+pub mod monitor {
+    /// Invariant ids a mask can hold (bit `id`), and the size of the findings table.
+    pub const IDS: usize = 32;
+    /// Words of memory the transition checks keep between two checks.
+    pub const MEM: usize = 12;
+
+    /// One broken invariant: the first time its id was seen since [`arm`].
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct Broken {
+        /// The invariant (`control::monitor::Id` as a number; 0 is none).
+        pub id: u8,
+        /// Which clause of it.
+        pub what: u8,
+        /// The check it was seen at, counted from 1 since [`arm`]: with the
+        /// game's seed, the replayable address.
+        pub at: u32,
+        /// A slot, seat, row or error code.
+        pub detail: u32,
+        /// Times the id was seen since [`arm`].
+        pub count: u32,
+    }
+
+    impl Broken {
+        const NONE: Self = Self {
+            id: 0,
+            what: 0,
+            at: 0,
+            detail: 0,
+            count: 0,
+        };
+    }
+
+    #[cfg(debug_assertions)]
+    mod live {
+        extern crate std;
+        use super::{Broken, IDS, MEM};
+        use core::cell::Cell;
+        std::thread_local! {
+            pub(super) static MASK: Cell<u32> = const { Cell::new(0) };
+            pub(super) static AT: Cell<u32> = const { Cell::new(0) };
+            pub(super) static MEMORY: Cell<[u32; MEM]> = const { Cell::new([0; MEM]) };
+            pub(super) static FOUND: Cell<[Broken; IDS]> = const { Cell::new([Broken::NONE; IDS]) };
+        }
+    }
+
+    /// The ids this thread checks, bit `id` each; 0 (always, without debug
+    /// assertions) is off.
+    #[inline(always)]
+    pub fn armed() -> u32 {
+        #[cfg(debug_assertions)]
+        {
+            live::MASK.get()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            0
+        }
+    }
+
+    /// Arms this thread for the ids in `mask` and forgets its count, memory
+    /// and findings: called where a game starts (0 turns it off).
+    pub fn arm(mask: u32) {
+        #[cfg(debug_assertions)]
+        {
+            live::MASK.set(mask);
+            live::AT.set(0);
+            live::MEMORY.set([0; MEM]);
+            live::FOUND.set([Broken::NONE; IDS]);
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = mask;
+        }
+    }
+
+    /// Counts one check and returns its number, from 1.
+    pub fn tick() -> u32 {
+        #[cfg(debug_assertions)]
+        {
+            let n = live::AT.get().wrapping_add(1);
+            live::AT.set(n);
+            n
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            0
+        }
+    }
+
+    /// The transition checks' memory.
+    pub fn memory() -> [u32; MEM] {
+        #[cfg(debug_assertions)]
+        {
+            live::MEMORY.get()
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            [0; MEM]
+        }
+    }
+
+    /// Replaces the transition checks' memory.
+    pub fn remember(m: [u32; MEM]) {
+        #[cfg(debug_assertions)]
+        {
+            live::MEMORY.set(m);
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = m;
+        }
+    }
+
+    /// Notes that invariant `id` (clause `what`) is broken at the current
+    /// check: the first sighting of an id is kept, later ones counted.
+    pub fn note(id: u8, what: u8, detail: u32) {
+        #[cfg(debug_assertions)]
+        {
+            let mut f = live::FOUND.get();
+            if let Some(b) = f.get_mut(usize::from(id)) {
+                if b.count == 0 {
+                    *b = Broken {
+                        id,
+                        what,
+                        at: live::AT.get(),
+                        detail,
+                        count: 0,
+                    };
+                }
+                b.count = b.count.saturating_add(1);
+                live::FOUND.set(f);
+            }
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            let _ = (id, what, detail);
+        }
+    }
+
+    /// What was broken since [`arm`], one entry per id (`count` 0: not seen),
+    /// and forgets it; the switch stays as it is.
+    pub fn take() -> [Broken; IDS] {
+        #[cfg(debug_assertions)]
+        {
+            live::FOUND.replace([Broken::NONE; IDS])
+        }
+        #[cfg(not(debug_assertions))]
+        {
+            [Broken::NONE; IDS]
+        }
+    }
+}

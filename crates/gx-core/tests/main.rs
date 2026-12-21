@@ -285,6 +285,7 @@ files! {
     min_blockers = "min_blockers.rs",
     modal_trigger_runtime = "modal_trigger_runtime.rs",
     modes_divided_up_to = "modes_divided_up_to.rs",
+    monitor_clauses = "monitor_clauses.rs",
     move_set_destroy = "move_set_destroy.rs",
     move_set_destroy_replace = "move_set_destroy_replace.rs",
     moved_source_exec = "moved_source_exec.rs",
