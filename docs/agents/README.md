@@ -4,10 +4,10 @@ How gaussian is built by agents and people together: one orchestrator plans, bri
 
 ![How the ten skills hand work on: the tick briefs a worker, the worker's handoff goes to the landing train, then wave-end and the publish round; three rule skills (invariants, measurements, docs-pages) bind the worker.](img/agents-map.svg)
 
-Skills: [orchestrate-tick](skills/orchestrate-tick/) · [lanes-worktrees](skills/lanes-worktrees/) · [landing-train](skills/landing-train/) · [wave-end](skills/wave-end/) · [publish-round](skills/publish-round/) · [worker-briefs](skills/worker-briefs/) · [worker-workflows](skills/worker-workflows/) · [invariants](skills/invariants/) · [measurements](skills/measurements/) · [docs-pages](skills/docs-pages/) · [commander-perf-pass](skills/commander-perf-pass/).
+Skills: [orchestrate-tick](skills/orchestrate-tick/) · [lanes-worktrees](skills/lanes-worktrees/) · [landing-train](skills/landing-train/) · [wave-end](skills/wave-end/) · [publish-round](skills/publish-round/) · [worker-briefs](skills/worker-briefs/) · [worker-workflows](skills/worker-workflows/) · [invariants](skills/invariants/) · [measurements](skills/measurements/) · [docs-pages](skills/docs-pages/) · [commander-perf-pass](skills/commander-perf-pass/) · [confidence-audit](skills/confidence-audit/) · [lockstep-round](skills/lockstep-round/).
 
 <details>
-<summary>Full numbers: when to use each skill, 11 rows</summary>
+<summary>Full numbers: when to use each skill, 13 rows</summary>
 
 | Skill | Use it when |
 |---|---|
@@ -22,6 +22,8 @@ Skills: [orchestrate-tick](skills/orchestrate-tick/) · [lanes-worktrees](skills
 | [measurements](skills/measurements/) | you need a number: bench rows and the baseline, census, ledger, analytics, the cost clause |
 | [docs-pages](skills/docs-pages/) | you write or generate a docs page: visuals first, folds, themed diagrams, the screenshot check |
 | [commander-perf-pass](skills/commander-perf-pass/) | you make Commander play faster: profile the whole-game tables, fix one structural cause, prove play is unchanged, record what was dropped |
+| [confidence-audit](skills/confidence-audit/) | you need to know how sure we are the engine is right and what raises that most: the evidence map, the bug history by finder and missed check, oracles ranked by bugs caught per cost |
+| [lockstep-round](skills/lockstep-round/) | the standing run with partner B has a new build with diverged games: replay, cluster by first difference, attribute, fix or file, log the round |
 
 </details>
 
