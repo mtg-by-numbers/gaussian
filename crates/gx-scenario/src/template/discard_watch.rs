@@ -585,7 +585,7 @@ fn cases_of(
                     d,
                     t,
                     way,
-                    flip: n % 2 == 0,
+                    flip: n.is_multiple_of(2),
                 };
                 let Some(mut b) = play(s, base, &p, spell_mana) else {
                     continue;
