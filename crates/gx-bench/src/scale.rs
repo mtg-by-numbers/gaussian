@@ -61,6 +61,8 @@ impl ScaleWorld {
     fn copy_from(&mut self, from: &ScaleWorld) {
         *self.g = *from.g;
         *self.d = *from.d;
+        // A copied state may be a sibling at this list's tag (04 "Flow").
+        gx_core::legal::clear_tag(&mut self.x.legal_tag);
     }
 
     fn act(&mut self, evs: &[Event]) -> Result<Acted, Error> {

@@ -123,3 +123,46 @@ fn comparison_tells_equal_from_differing() {
     assert_eq!(same_ending(3, |i| Ok(if i == 2 { b } else { a })), Same::Differ);
     assert!(matches!(same_ending(2, |_| Err("boom".into())), Same::Error(_)));
 }
+
+/// A copy of the live position taken after the copy played a sibling answer (#6590, 04 "Flow"):
+/// the sibling line can reach the live line's next decision at the same list tag (generation,
+/// frame, seat, kind, count, generator and timestamp: a library pick draws and stamps nothing)
+/// with another list. `RealWorld::copy_from` forgets the copy's kept list, so at every choice of
+/// 2 to 32 answers inside the first 320 decisions of seed 2, compared answer by answer on a copy
+/// as the audit compares them (up to the first two that differ; the first collision is a library
+/// choice at decision 308), the copy lists what the live world lists and takes every answer.
+#[test]
+fn a_copy_after_a_sibling_answer_lists_and_answers_as_live() {
+    let seed = gx_policy::seed::game_seed(gx_policy::seed::NUMBERED, 2);
+    let Some((mut w, mut d, _)) = RealWorld::commander_game(seed, Options::DEFAULT).unwrap() else {
+        eprintln!("audit_controls: SKIP: {}", gx_front::ogram::ABSENT);
+        return;
+    };
+    let (mut work, _, _) = RealWorld::commander_game(seed, Options::DEFAULT).unwrap().expect("data present");
+    let mut h = Hasher::new();
+    let mut asked = 0u32;
+    for at in 0..320u32 {
+        let mut live = [0u32; 512];
+        let n = w.posed(&d, &mut live).3;
+        if d.kind != DecisionKind::Priority && d.topic != Topic::Mana && (2..=32).contains(&n) {
+            asked += 1;
+            let same = same_ending(n as u16, |i| {
+                work.copy_from(&w);
+                let mut copy = [0u32; 512];
+                let cn = work.posed(&d, &mut copy).3;
+                if copy[..cn] != live[..n] {
+                    return Err(format!("the copy lists {:x?}, live {:x?}", &copy[..cn], &live[..n]));
+                }
+                work.play_at::<gx_state::journal::NoJournal>(&d, i)
+                    .map_err(|e| format!("{e:?}"))?;
+                h.of(work.position().0)
+            });
+            assert!(!matches!(same, Same::Error(_)), "decision {at} ({:?}): {same:?}", d.topic);
+        }
+        match w.play(&d).unwrap() {
+            Outcome::Decision(next) => d = next,
+            _ => break,
+        }
+    }
+    assert!(asked >= 5, "{asked} choices");
+}

@@ -439,6 +439,20 @@ pub(super) struct Before {
     ext: Option<Box<dyn std::any::Any>>,
 }
 
+impl Mutation {
+    /// The name every engine call of this wrong engine turns on
+    /// (`gx_state::mutant::with`): its engine point, else
+    /// `gx_state::mutant::WRONG_ENGINE`, so the real engine's debug checks of
+    /// its callers stand down while hooks break the store from outside
+    /// (`gx_state::mutant::any`); `None` for the real engine.
+    pub fn switch(self) -> Option<&'static str> {
+        if self == Mutation::None {
+            return None;
+        }
+        self.engine_point().or(Some(gx_state::mutant::WRONG_ENGINE))
+    }
+}
+
 impl<G: Layout> Game<G> {
     /// A decision verb the mutation answers itself: `Some` when it did.
     pub(super) fn mutate_decide(&mut self, a: &Action) -> Option<u32> {

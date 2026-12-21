@@ -226,7 +226,7 @@ impl CoreEngine {
     /// waiting, a deferred concession); `Refused` when the round trip
     /// differs. `None` before a setup.
     pub fn checkpoint(&mut self) -> Option<Result<(), Refusal>> {
-        gx_state::mutant::with(self.mutation.engine_point(), || match &mut self.game {
+        gx_state::mutant::with(self.mutation.switch(), || match &mut self.game {
             Some(Either::N2(g)) => Some(g.checkpoint()),
             Some(Either::N4(g)) => Some(g.checkpoint()),
             Some(Either::N8(g)) => Some(g.checkpoint()),
@@ -246,7 +246,7 @@ impl CoreEngine {
         (face, modes): (u8, usize),
         x: Option<u32>,
     ) -> Option<Result<(), Refusal>> {
-        gx_state::mutant::with(self.mutation.engine_point(), || match &mut self.game {
+        gx_state::mutant::with(self.mutation.switch(), || match &mut self.game {
             Some(Either::N2(g)) => Some(g.complete_cast_mana(seat, handle, (face, modes), x)),
             Some(Either::N4(g)) => Some(g.complete_cast_mana(seat, handle, (face, modes), x)),
             Some(Either::N8(g)) => Some(g.complete_cast_mana(seat, handle, (face, modes), x)),

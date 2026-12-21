@@ -655,7 +655,23 @@ pub(super) fn with_book_cast<P: Program, R>(
                     slots,
                     refs: obj_refs,
                 };
+                let want = buf[ci];
                 pre(&mut sess, dec, &board);
+                // `pre` writes behind the posed list's back (counters, a tap), which can move the
+                // action in the list or drop it. Moved: answer it at its entry in this state's list
+                // with the kept list forgotten (04 "Flow"). Dropped: answer the posed entry from the
+                // kept list, the action the seat was offered, and let the answer's checks take it.
+                let kept = sess.x.legal_tag;
+                gx_core::legal::clear_tag(&mut sess.x.legal_tag);
+                buf.fill(0);
+                let n = sess.list_codes(&dec, &mut buf);
+                let ci = match buf[..n].iter().position(|&c| c == want) {
+                    Some(at) => at,
+                    None => {
+                        sess.x.legal_tag = kept;
+                        ci
+                    }
+                };
                 o = sess.apply_native(&dec, ci as u16).expect("initiate");
                 return body(&mut sess, o, &board);
             }

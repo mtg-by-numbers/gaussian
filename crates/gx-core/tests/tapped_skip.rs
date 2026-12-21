@@ -261,12 +261,15 @@ fn eight_tapped_sources_and_one_untapped_pay_as_before() {
     let d = w.until_cast();
     let armed = gx_alloc::check::arm();
     let me = d.seat;
-    let at = w.find(&d, class::CAST).unwrap();
     for s in 0..4u8 {
         for k in 0..8 {
             w.g.slots[src(s, k) as usize].status |= status::TAPPED;
         }
     }
+    // The taps are written behind the posed list's back, and the list
+    // shrinks: forget it (04 "Flow") and find the cast in this state's list.
+    gx_core::legal::clear_tag(&mut w.x.legal_tag);
+    let at = w.find(&d, class::CAST).unwrap();
     let pot = w.with(|cx| potential(cx, me));
     let first = w.with(|cx| autopay::next(cx, me, &ONE));
     let p = decision(w.apply(&d, at));
