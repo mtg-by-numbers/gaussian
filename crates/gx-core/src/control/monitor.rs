@@ -197,7 +197,8 @@ fn seats(r: &RegionsRef<'_>) -> usize {
 /// Whether the answers of a `kind` decision with `options` listed can differ
 /// (`done`: a stop is listed; `owed`: a `Choose` frame's picks still required):
 /// `Some(true)` when every option is owed, `Some(false)` when one option is
-/// listed, `None` when they can differ (CR 608.2d).
+/// listed, `None` when they can differ (CR 608.2d). The one rule: `gx-ledger
+/// --forced-picks` reads it too.
 pub fn shape(kind: DecisionKind, options: usize, done: bool, owed: Option<u8>) -> Option<bool> {
     if kind == DecisionKind::Priority || done || options == 0 {
         None

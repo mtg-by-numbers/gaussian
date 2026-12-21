@@ -26,6 +26,11 @@
 //! `--run-only` runs each scenario once on the real engine without mutation checks or
 //! ledger output; it is the corpus coverage input.
 //!
+//! `--monitors` (before `--files`) arms the rules monitors (`run::monitors`) for every scenario
+//! run of the mode and prints one `monitor` line per invariant a run broke, after the mode's own
+//! output: the engine (`real` or the wrong engine), the path, the invariant id, its clause, the
+//! first check that saw it, a detail word and the count. A report; the exit status is the mode's.
+//!
 //! `--files PATH...` runs only the named repo-relative scenario files on the real engine
 //! and prints one tab-separated verdict line per file; it is the red-first proof's runner.
 //! `--mutant NAME --files PATH...` runs them on that wrong engine instead: a `fail` with
@@ -95,6 +100,7 @@ struct Args {
     alike: bool,
     forced_picks: bool,
     seeds: Option<u64>,
+    monitors: bool,
 }
 
 fn reject_mode_flags(mode: &str, a: &Args, affected_seen: bool) -> Result<(), String> {
@@ -129,6 +135,7 @@ fn forced_flag(
 ) -> Result<(), String> {
     match flag {
         "--forced-picks" => a.forced_picks = true,
+        "--monitors" => a.monitors = true,
         "--seeds" => {
             let n = it.next().and_then(|v| v.parse().ok());
             a.seeds = Some(n.ok_or("--seeds needs a number")?);
@@ -465,10 +472,44 @@ fn fixture_ratchet(root: &Path, rows: &[ledger::Row]) -> usize {
     problems.len()
 }
 
+/// `--monitors`: prints the monitors' report when the mode has ended, after its own output.
+struct MonitorReport(bool);
+
+impl MonitorReport {
+    /// Arms the monitors when the arguments ask, and holds the report until the mode ends.
+    fn arm(args: Args) -> (Args, Self) {
+        run::monitors::watch(args.monitors);
+        let on = args.monitors;
+        (args, Self(on))
+    }
+}
+
+impl Drop for MonitorReport {
+    fn drop(&mut self) {
+        if !self.0 {
+            return;
+        }
+        let found = run::monitors::found();
+        for f in &found {
+            println!("{}", f.line());
+        }
+        let runs = run::monitors::runs();
+        for (engine, n) in &runs {
+            println!("monitored\t{engine}\t{n}");
+        }
+        let total = runs.values().sum::<u32>();
+        eprintln!(
+            "monitors: {} findings in {total} runs of {} engines",
+            found.len(),
+            runs.len()
+        );
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let args = match parse_args(&args) {
-        Ok(a) => a,
+    let (args, _report) = match parse_args(&args) {
+        Ok(a) => MonitorReport::arm(a),
         Err(e) => {
             eprintln!("gx-ledger: {e}");
             return ExitCode::from(2);

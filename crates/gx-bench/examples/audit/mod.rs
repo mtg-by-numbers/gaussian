@@ -14,6 +14,8 @@
 //! A report only: the exit status is 0 whatever it finds, except with `--strict`.
 
 pub mod inv;
+#[path = "../monitors.rs"]
+pub mod monitors;
 
 use std::collections::BTreeMap;
 
@@ -87,6 +89,7 @@ fn after_answer(
     i: u16,
 ) -> Result<Hash, String> {
     work.copy_from(live);
+    monitors::copied();
     // The answer needs the decision's legal list in the copy's own scratch.
     work.posed(d, &mut [0u32; 512]);
     work.play_at::<NoJournal>(d, i)
@@ -113,6 +116,8 @@ pub struct Report {
     pub same: BTreeMap<String, Seen>,
     /// Invariant signatures.
     pub broken: BTreeMap<String, Seen>,
+    /// What the rules monitors saw broken (`monitors.rs`).
+    pub monitors: monitors::Monitors,
 }
 
 impl Report {
@@ -157,7 +162,11 @@ pub fn play_game(
                     r.too_many += 1;
                 } else {
                     r.sampled += 1;
-                    match same_ending(n as u16, |i| after_answer(w, work, h, &d, i)) {
+                    let same = monitors::on_copy(|| {
+                        same_ending(n as u16, |i| after_answer(w, work, h, &d, i))
+                    });
+                    r.monitors.drain(seed, at, "copy");
+                    match same {
                         Same::Differ => r.differ += 1,
                         Same::Error(e) => r.errors.push(format!(
                             "seed={seed} decision={at} kind={:?}/{:?} list={n} count={} {e}",
@@ -172,7 +181,9 @@ pub fn play_game(
                 }
             }
         }
-        match w.play(&d).map_err(dbg)? {
+        let played = w.play(&d);
+        r.monitors.drain(seed, at, "game");
+        match played.map_err(dbg)? {
             Outcome::Decision(next) => d = next,
             _ => break,
         }
@@ -217,6 +228,9 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
             .and_then(|v| v.parse().ok())
             .unwrap_or(d)
     };
+    if args.iter().any(|a| a == "--monitor-mask") {
+        monitors::only(get("--monitor-mask", 0) as u32);
+    }
     let knobs = Knobs {
         every: get("--every", 8).max(1),
         turns: get("--turns", 6) as u32,
@@ -226,6 +240,7 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
     let mut r = Report::default();
     let mut h = Hasher::new();
     for seed in first..first + seeds {
+        monitors::start();
         // Game `seed` is dealt from its hash, never the number (`docs/seeding.md`).
         let start = |n| {
             let s = gx_policy::seed::game_seed(gx_policy::seed::NUMBERED, n);
@@ -249,6 +264,7 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
         }
     }
     print(&r);
+    r.monitors.print("audit");
     let found = !(r.same.is_empty() && r.broken.is_empty() && r.errors.is_empty());
     std::process::ExitCode::from(u8::from(args.iter().any(|a| a == "--strict") && found))
 }

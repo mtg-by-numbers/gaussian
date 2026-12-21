@@ -447,6 +447,7 @@ impl Arena for Hand {
     fn restore(&mut self, from: &Self) {
         *self.g = *from.g;
         *self.d = *from.d;
+        super::monitors::copied();
     }
     fn list(&mut self, d: &Decision) -> Vec<u32> {
         let mut src = StoreRng;

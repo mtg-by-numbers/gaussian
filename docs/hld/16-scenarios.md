@@ -719,6 +719,15 @@ line each in `scenarios/alike.txt` (both names, what each does). The `alike_chec
 test of `gx-scenario` fails on an alike pair that is not listed and on a listed pair
 that is not alike any more.
 
+**Rules monitors.** `gx-ledger --monitors` (before `--files`) arms the rules monitors
+([00-invariants](00-invariants.md#rules-monitors)) for every scenario run, the real engine's
+and each wrong engine's, and prints one line per broken clause: `monitor`, the engine (`real` or
+the wrong engine's name), the scenario, the id, the clause, the check that first saw it, a detail
+(a slot, seat or row) and how many checks saw it; then `monitored`, each engine and its runs.
+A report: a scenario's verdict never changes. A wrong engine is seen by the monitors when one of
+its runs shows a clause the real engine's run of the same scenario does not. The decision rule of
+`R-OFF-3` is the one **Forced picks** uses (`gx_core::control::monitor::shape`).
+
 **Forced picks** (#6626). A posed decision whose answers cannot differ is a question
 with one answer: a `Choose` with no `DONE` whose picks still owed reach its options, or
 any decision but priority with one option (an `ABANDON` is neither). `gx-ledger

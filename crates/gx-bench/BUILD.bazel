@@ -64,7 +64,7 @@ rust_binary(
 # `tests/offers_complete.rs` includes `examples/offers/mod.rs` by path.
 rust_binary(
     name = "offers",
-    srcs = ["examples/offers.rs"] + glob(["examples/offers/*.rs"]),
+    srcs = ["examples/offers.rs", "examples/monitors.rs"] + glob(["examples/offers/*.rs"]),
     crate_root = "examples/offers.rs",
     deps = DEPS + DEV_DEPS + [":gx_bench"],
     visibility = ["//visibility:public"],
@@ -82,7 +82,7 @@ rust_binary(
 
 rust_binary(
     name = "audit",
-    srcs = ["examples/audit.rs"] + glob(["examples/audit/*.rs"]),
+    srcs = ["examples/audit.rs", "examples/monitors.rs"] + glob(["examples/audit/*.rs"]),
     crate_root = "examples/audit.rs",
     deps = DEPS + DEV_DEPS + [":gx_bench"],
     visibility = ["//visibility:public"],
@@ -300,9 +300,9 @@ gx_tests(
     # m1_precons asks at run time whether a floored list's deck file is still in the tree.
     data = {"m1_precons": glob(["tests/m1/*.ids.tsv"])},
     extra_srcs = {
-        "audit_controls": glob(["examples/audit/*.rs"]),
+        "audit_controls": glob(["examples/audit/*.rs", "examples/monitors.rs"]),
         "cards_stage": glob(["examples/cards/*.rs"]),
-        "offers_complete": glob(["examples/offers/*.rs"]),
+        "offers_complete": glob(["examples/offers/*.rs", "examples/monitors.rs"]),
         "play_evidence": glob(["examples/play/*.rs"]),
         "play_peaks": glob(["examples/play/*.rs"]),
         "play_policy_seats": glob(["examples/play/*.rs"]),

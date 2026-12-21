@@ -21,6 +21,9 @@
 //! `~/.cache/gaussian/decks/precons`), and `--kills` the wrong engines each template's cases
 //! kill and those no tracked scenario kills (`template::kills`).
 //!
+//! `--monitors` arms the rules monitors for every run and prints their `monitor` lines
+//! ([00-invariants.md](../../../docs/hld/00-invariants.md), "Rules monitors").
+//!
 //! Exit status 0 whatever the findings are, 2 on a usage error or a missing repo root.
 //! Run it in a debug build or a release one: only `--kills` runs wrong engines, and it needs a
 //! debug build (`gx_state::mutant::LIVE`).
@@ -222,8 +225,29 @@ fn run_corpus(args: &Args, files: &[PathBuf], ctx: &Ctx) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let args = match parse_args(&args) {
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // `--monitors`: every case and relation run is armed (`run::monitors`), a report.
+    let monitors = args.iter().any(|a| a == "--monitors");
+    args.retain(|a| a != "--monitors");
+    run::monitors::watch(monitors);
+    let code = run_args(&args);
+    if monitors {
+        let found = run::monitors::found();
+        for f in &found {
+            println!("{}", f.line());
+        }
+        let runs = run::monitors::runs();
+        eprintln!(
+            "monitors: {} findings in {} runs",
+            found.len(),
+            runs.values().sum::<u32>()
+        );
+    }
+    code
+}
+
+fn run_args(args: &[String]) -> ExitCode {
+    let args = match parse_args(args) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("gx-template: {e}");
