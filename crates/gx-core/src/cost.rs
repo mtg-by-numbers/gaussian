@@ -103,6 +103,14 @@ pub fn total_wide(
     (only, red): (&Pips, &Pips),
 ) -> Option<WidePips> {
     let (addl, inc, (only, red)) = read(addl, inc, (only, red));
+    if increase_last(inc) {
+        let late = total_wide(base, addl, &[0; 8], (only, red))?;
+        let [w, u, b, r, g, c, s] = late.typed;
+        let mut t = [w, u, b, r, g, c, s, 0];
+        add(&mut t, inc);
+        let generic = u16::try_from(u32::from(late.generic) + u32::from(inc[GENERIC])).ok()?;
+        return Some(WidePips::with_generic(t, generic));
+    }
     let [w, u, b, r, g, c, s] = base.typed;
     let mut t = [w, u, b, r, g, c, s, 0];
     let mut generic = u32::from(base.generic);
@@ -128,6 +136,14 @@ pub fn total_wide(
     u16::try_from(generic)
         .ok()
         .map(|g| WidePips::with_generic(t, g))
+}
+
+/// Engine point `increase-after-reduction` (CR 601.2f, 118.7a): wrong, a total
+/// with an increase takes its reductions first and adds the increase after,
+/// so a reduction that ran out of generic mana no longer reaches it.
+#[inline(always)]
+fn increase_last(inc: &Pips) -> bool {
+    gx_state::mutant::on("increase-after-reduction") && *inc != [0; 8]
 }
 
 /// The additional costs, increases and reductions of a total as the engine
@@ -280,6 +296,11 @@ fn only_first(mut t: Pips, only: &Pips, reduce: &Pips) -> Pips {
 /// no reduction lowers a snow pip (107.4h).
 pub fn total(base: &Pips, additional: &[Pips], increase: &Pips, reduce: &Pips) -> Pips {
     let (additional, increase, (_, reduce)) = read(additional, increase, (&[0; 8], reduce));
+    if increase_last(increase) {
+        let mut t = total(base, additional, &[0; 8], reduce);
+        add(&mut t, increase);
+        return t;
+    }
     let mut t = *base;
     for a in additional {
         add(&mut t, a);
@@ -316,6 +337,11 @@ pub fn total_with_only(
     (only, reduce): (&Pips, &Pips),
 ) -> Pips {
     let (additional, increase, (only, reduce)) = read(additional, increase, (only, reduce));
+    if increase_last(increase) {
+        let mut t = total_with_only(base, additional, &[0; 8], (only, reduce));
+        add(&mut t, increase);
+        return t;
+    }
     let mut t = *base;
     for a in additional {
         add(&mut t, a);

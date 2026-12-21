@@ -6,7 +6,7 @@ gx_alloc::install!();
 
 use gx_scenario::ledger;
 use gx_scenario::run::engine::Mutation;
-use gx_scenario::template::devotion_cost::{self as dc, Board, Subject};
+use gx_scenario::template::devotion_cost::{self as dc, Board, Count, Subject};
 use gx_scenario::template::face::{Corpus, Sym};
 use gx_scenario::template::{Verdict, expand, run_cases};
 use std::sync::OnceLock;
@@ -54,8 +54,18 @@ fn only_the_casters_symbols_of_the_colour_count_on_every_board() {
         for k in 1..=3 {
             assert_eq!(of(Board::Theirs(k)), Some(0));
         }
-        let hybrid = p.hybrid.map(|f| dc::symbols(&f.cost, 'W'));
+        // The hybrid board is played while its symbols are fewer than the generic mana.
+        let hybrid = p.hybrid.map(|f| dc::symbols(&f.cost, 'W')).filter(|h| *h < s.generic);
         assert_eq!(of(Board::Hybrid), hybrid);
+        // The wrong counts: every seat's symbols, and every colour's (a hybrid symbol twice).
+        let by = |b, how| dc::count(&s, &p, b, c, how);
+        assert_eq!(by(Board::Theirs(2), Count::AnySeat), Some(1));
+        assert_eq!(by(Board::Mixed, Count::AnySeat), Some(2));
+        assert_eq!(by(Board::Off, Count::AnyColour), Some(1));
+        assert_eq!(by(Board::Mixed, Count::AnyColour), Some(2));
+        assert_eq!(by(Board::Hybrid, Count::AnyColour), hybrid.map(|h| 2 * h));
+        assert!(dc::overcounts(&s, &p, Board::Off, c, Count::AnyColour));
+        assert!(!dc::overcounts(&s, &p, Board::Over, c, Count::AnySeat), "the generic mana is the most taken off");
     }
 }
 
@@ -72,7 +82,8 @@ fn the_family_is_the_same_twice_covers_every_seat_and_board_and_passes() {
     for f in &subjects {
         let head = format!("tpl-devotion-cost-{}-", &f.oracle_id[..8]);
         let s = dc::subject(f).expect("a subject");
-        let hybrid = dc::pieces(corpus, s.colour).is_some_and(|p| p.hybrid.is_some());
+        let hybrid = dc::pieces(corpus, s.colour)
+            .is_some_and(|p| p.hybrid.is_some_and(|h| dc::symbols(&h.cost, s.colour) < s.generic));
         for c in 1..=4 {
             for board in ["empty", "one", "over", "hybrid", "off", "theirs1", "theirs2", "theirs3", "mixed"] {
                 for pool in ["exact", "short"] {
@@ -101,36 +112,83 @@ fn the_family_is_the_same_twice_covers_every_seat_and_board_and_passes() {
     }
 }
 
-/// The names of the cases `wrong` fails at an `[expect]` fact.
+/// The names of the cases `wrong` fails at an `[expect]` fact; any other verdict but a pass
+/// (an error, a misfit) fails the test.
 fn found(wrong: Mutation) -> Vec<String> {
     let cases = dc::expand_devotion_cost(corpus().expect("card data")).cases;
     let verdicts = run_cases(&cases, &pin(), wrong);
-    (cases.iter().zip(&verdicts))
-        .filter(|(_, v)| matches!(v, Verdict::Finding(_)))
-        .map(|(c, _)| c.name.clone())
-        .collect()
+    let mut out = Vec::new();
+    for (c, v) in cases.iter().zip(&verdicts) {
+        match v {
+            Verdict::Pass => {}
+            Verdict::Finding(_) => out.push(c.name.clone()),
+            other => panic!("{wrong:?} on {}: {other:?}", c.name),
+        }
+    }
+    out
+}
+
+/// The names of the cases the model says fail, in case order: `wrong` is asked for each
+/// subject, board, seat and pool that is played.
+fn predicted(corpus: &Corpus, wrong: impl Fn(&Subject, &dc::Pieces<'_>, Board, usize, bool) -> bool) -> Vec<String> {
+    let cases = dc::expand_devotion_cost(corpus).cases;
+    let mut out = Vec::new();
+    for f in corpus.faces.iter().filter(|f| dc::subject(f).is_some() && corpus.supported(&f.oracle_id)) {
+        let s = dc::subject(f).expect("a subject");
+        let Some(p) = dc::pieces(corpus, s.colour) else { continue };
+        for c in 1..=4 {
+            for board in Board::ALL {
+                for short in [false, true] {
+                    if dc::devotion(&s, &p, board, c).is_some() && wrong(&s, &p, board, c, short) {
+                        let pool = if short { "short" } else { "exact" };
+                        let word = match board {
+                            Board::Empty => "empty".to_string(),
+                            Board::One => "one".to_string(),
+                            Board::Over => "over".to_string(),
+                            Board::Hybrid => "hybrid".to_string(),
+                            Board::Off => "off".to_string(),
+                            Board::Theirs(k) => format!("theirs{k}"),
+                            Board::Mixed => "mixed".to_string(),
+                        };
+                        out.push(format!("tpl-devotion-cost-{}-c{c}-{word}-{pool}", &f.oracle_id[..8]));
+                    }
+                }
+            }
+        }
+    }
+    // In the order of the cases, and only the cases the expansion kept.
+    let order = |n: &String| cases.iter().position(|c| c.name == *n);
+    out.retain(|n| order(n).is_some());
+    out.sort_by_key(order);
+    out
 }
 
 #[test]
-fn each_wrong_engine_fails_the_cases_of_its_mistake_and_no_other() {
-    if corpus().is_none() {
-        return;
-    }
-    let board = |n: &str, words: &[&str]| words.iter().any(|w| n.contains(&format!("-{w}-")));
-    // Nothing taken off: the exact pool no longer pays wherever the caster has devotion.
-    let ignored = found(Mutation::DevotionReductionIgnored);
-    assert!(!ignored.is_empty(), "DevotionReductionIgnored fails no case");
-    assert!(ignored.iter().all(|n| n.ends_with("-exact") && board(n, &["one", "over", "hybrid", "mixed"])), "{ignored:?}");
-    // Every player's permanents: one unit less pays wherever another seat has a symbol.
-    let any_seat = found(Mutation::DevotionReadsAnyController);
-    assert!(!any_seat.is_empty(), "DevotionReadsAnyController fails no case");
-    assert!(any_seat.iter().all(|n| n.ends_with("-short") && board(n, &["theirs1", "theirs2", "theirs3", "mixed"])), "{any_seat:?}");
+fn each_wrong_engine_fails_exactly_the_cases_of_its_mistake() {
+    let Some(corpus) = corpus() else { return };
+    // Nothing taken off: the exact pool no longer pays wherever the caster has devotion;
+    // one unit less never pays, as before.
+    let ignored = predicted(corpus, |s, p, b, c, short| !short && dc::devotion(s, p, b, c) > Some(0));
+    assert!(!ignored.is_empty());
+    assert_eq!(found(Mutation::DevotionReductionIgnored), ignored);
+    // Every player's permanents: wherever another seat's symbols take more off, one unit
+    // less pays, and the exact pool is not emptied.
+    let any_seat = predicted(corpus, |s, p, b, c, _| dc::overcounts(s, p, b, c, Count::AnySeat));
     for k in 1..=3 {
         assert!(any_seat.iter().any(|n| n.contains(&format!("-theirs{k}-"))), "no theirs{k} case: {any_seat:?}");
     }
-    // Every colour: one unit less pays wherever the caster has a symbol of another colour.
-    let any_colour = found(Mutation::DevotionReductionAnyColour);
-    assert!(!any_colour.is_empty(), "DevotionReductionAnyColour fails no case");
-    assert!(any_colour.iter().all(|n| n.ends_with("-short") && board(n, &["off", "hybrid", "mixed"])), "{any_colour:?}");
-    assert!(any_colour.iter().any(|n| n.contains("-off-")), "{any_colour:?}");
+    assert_eq!(found(Mutation::DevotionReadsAnyController), any_seat);
+    // Every colour: the same wherever the caster has a symbol of another colour, or a
+    // hybrid symbol.
+    let any_colour = predicted(corpus, |s, p, b, c, _| dc::overcounts(s, p, b, c, Count::AnyColour));
+    for word in ["-off-", "-hybrid-", "-mixed-"] {
+        assert!(any_colour.iter().any(|n| n.contains(word)), "no {word} case: {any_colour:?}");
+    }
+    assert_eq!(found(Mutation::DevotionReductionAnyColour), any_colour);
+    println!(
+        "template_devotion_cost: cases failed: nothing taken off {}, any seat {}, any colour {}",
+        ignored.len(),
+        any_seat.len(),
+        any_colour.len()
+    );
 }

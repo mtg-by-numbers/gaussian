@@ -93,7 +93,8 @@ fn symbols_of(colors: &str, controller: &str) -> String {
 
 /// CR 601.2f, 118.7a, 700.5: "costs {X} less, where X is your devotion to"
 /// a colour lowers to a reduction by that devotion, one bit a colour in WUBRG
-/// order; two colours are one devotion to both.
+/// order; devotion to two colours refuses (#6681: a hybrid symbol of both
+/// would count twice).
 #[test]
 fn reduce_by_devotion_lowers_with_its_colours() {
     use gx_ir::arith::Expr;
@@ -102,7 +103,7 @@ fn reduce_by_devotion_lowers_with_its_colours() {
         (r#"["White"]"#, 0b00001u8),
         (r#"["Blue"]"#, 0b00010),
         (r#"["Black"]"#, 0b00100),
-        (r#"["Red","Green"]"#, 0b11000),
+        (r#"["Green"]"#, 0b10000),
     ] {
         let amount = symbols_of(colors, "AbilityController");
         let v = json(&format!(r#"{{"ReduceCost":[{{"color":null,"amount":{amount}}}]}}"#));
@@ -111,6 +112,12 @@ fn reduce_by_devotion_lowers_with_its_colours() {
         };
         assert_eq!(*e, Expr::Devotion(mask), "{colors}");
     }
+    let two = symbols_of(r#"["Red","Green"]"#, "AbilityController");
+    let v = json(&format!(r#"{{"ReduceCost":[{{"color":null,"amount":{two}}}]}}"#));
+    assert_eq!(
+        casting::ability(&v).expect("a casting ability"),
+        Err("shape:cost amount devotion colours".to_owned())
+    );
 }
 
 /// Symbols counted over another set of permanents, a reduction of coloured

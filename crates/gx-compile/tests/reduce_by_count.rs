@@ -250,9 +250,10 @@ fn a_party_reduction_compiles_to_a_party_record() {
     );
 }
 
-/// CR 601.2f, 118.7a, 700.5: a reduction by the caster's devotion is one
-/// `VALUE` record of {1} a symbol whose `subtype` holds the colours; it is no
-/// party record, and devotion to no colour refuses by name.
+/// CR 601.2f, 118.7a, 700.5: a reduction by the caster's devotion to one
+/// colour is one `VALUE` record of {1} a symbol whose `subtype` holds the
+/// colour; it is no party record, and devotion to no colour, or to two or
+/// more (#6681), refuses by name.
 #[test]
 fn a_devotion_reduction_compiles_to_a_value_record_with_its_colours() {
     use gx_ir::arith::Expr;
@@ -262,17 +263,20 @@ fn a_devotion_reduction_compiles_to_a_value_record_with_its_colours() {
         casting::row(&Casting::ReduceByValue(v), &Subtypes::default(), &mut rows)
             .map(|()| rows.records[0])
     };
-    for mask in [0b00001u8, 0b00100, 0b10010, 0b11111] {
+    for mask in [0b00001u8, 0b00100, 0b10000] {
         let r = row(Value::Expr(Box::new(Expr::Devotion(mask)))).expect("compiles");
         assert_eq!(r.flags, flag::REDUCE | flag::VALUE, "{mask:#b}");
         assert_eq!((r.devotion(), r.subtype), (mask, u16::from(mask)));
         assert!(r.by_value() && !r.party() && !r.counted() && !r.filtered());
         assert_eq!((r.pips[GENERIC], r.per_types), (1, 0));
     }
-    assert_eq!(
-        row(Value::Expr(Box::new(Expr::Devotion(0)))),
-        Err("engine:value reduction".to_owned())
-    );
+    for mask in [0u8, 0b10010, 0b11111] {
+        assert_eq!(
+            row(Value::Expr(Box::new(Expr::Devotion(mask)))),
+            Err("engine:value reduction".to_owned()),
+            "{mask:#b}"
+        );
+    }
     // The wrong compile counts every colour.
     let wrong = gx_compile::toggle::with(Some("devotion-reduction-any-colour"), || {
         row(Value::Expr(Box::new(Expr::Devotion(0b00100))))

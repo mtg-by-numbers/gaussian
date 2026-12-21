@@ -9,8 +9,9 @@
 //! determined and takes generic mana only (CR 601.2f, 118.7a, 118.7c). Each case puts real
 //! creatures with no abilities on the battlefield, gives the caster exactly the mana of the
 //! reduced cost, or one unit less, and expects the spell castable, or not (a spell with a
-//! target creature is not played at an empty board). Every expected fact comes from the
-//! printed costs and these rules, never from the engine.
+//! target creature is not played at an empty board); with the exact mana the spell is then
+//! cast and the pool is expected empty, so what is listed is what is paid. Every expected
+//! fact comes from the printed costs and these rules, never from the engine.
 
 use super::expand::{self, Bindings};
 use super::face::{Corpus, Face, Sym, arr_at, str_at};
@@ -135,7 +136,8 @@ fn piece(f: &Face) -> bool {
 }
 
 /// The real creatures a subject's cases use, by name: one symbol of the colour, a symbol of
-/// another colour only, and (when the release has one) hybrid symbols with the colour.
+/// another colour only, and (when the release has one) hybrid symbols with the colour, the
+/// creature with the fewest of them.
 pub struct Pieces<'a> {
     pub one: &'a Face,
     pub off: &'a Face,
@@ -152,7 +154,8 @@ pub fn pieces(corpus: &Corpus, colour: char) -> Option<Pieces<'_>> {
     let off = (corpus.faces.iter().filter(ok))
         .find(|f| symbols(&f.cost, colour) == 0 && coloured(f) == 1 && !hybrids(f))?;
     let hybrid = (corpus.faces.iter().filter(ok))
-        .find(|f| hybrids(f) && coloured(f) == 0 && symbols(&f.cost, colour) > 0);
+        .filter(|f| hybrids(f) && coloured(f) == 0 && symbols(&f.cost, colour) > 0)
+        .min_by_key(|f| symbols(&f.cost, colour));
     Some(Pieces { one, off, hybrid })
 }
 
@@ -202,8 +205,16 @@ impl Board {
     }
 
     /// The permanents of the board for a caster at seat `c`: the seat, the piece's name and
-    /// how many; `None` when the board needs a piece the release does not have.
-    fn cards(self, s: &Subject, c: usize, hybrid: bool) -> Option<Vec<(usize, &'static str, u32)>> {
+    /// how many; `None` when the board needs a piece the release does not have. `hybrid` is
+    /// the hybrid piece's symbols of the colour: its board is played only when they are
+    /// fewer than the subject's generic mana, so a count of both halves of a hybrid symbol
+    /// takes more off than the rule does.
+    fn cards(
+        self,
+        s: &Subject,
+        c: usize,
+        hybrid: Option<u32>,
+    ) -> Option<Vec<(usize, &'static str, u32)>> {
         let next = |k: usize| (c + k - 1) % 4 + 1;
         Some(match self {
             // A spell with a target creature has no target here, whatever it costs.
@@ -211,7 +222,7 @@ impl Board {
             Board::Empty => vec![],
             Board::One => vec![(c, "One", 1)],
             Board::Over => vec![(c, "One", s.generic + 1)],
-            Board::Hybrid if hybrid => vec![(c, "Hybrid", 1)],
+            Board::Hybrid if hybrid.is_some_and(|h| h < s.generic) => vec![(c, "Hybrid", 1)],
             Board::Hybrid => return None,
             Board::Off => vec![(c, "Off", 1)],
             Board::Theirs(k) => vec![(next(k), "One", 1)],
@@ -220,21 +231,66 @@ impl Board {
     }
 }
 
-/// The caster's devotion to the subject's colour on `board`: the symbols of the colour in
-/// the printed costs of the permanents the caster controls (CR 700.5).
-pub fn devotion(s: &Subject, p: &Pieces<'_>, board: Board, c: usize) -> Option<u32> {
+/// Which permanents and which symbols a count of devotion reads: the rule, and the two
+/// wrong rules of the template's wrong engines.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Count {
+    /// The caster's permanents, the symbols of the colour (CR 700.5).
+    Rule,
+    /// Every player's permanents.
+    AnySeat,
+    /// The symbols of every colour, a hybrid symbol once for each of its two.
+    AnyColour,
+}
+
+/// The symbols a count reads in one printed cost.
+fn counted(cost: &[Sym], colour: char, how: Count) -> u32 {
+    if how != Count::AnyColour {
+        return symbols(cost, colour);
+    }
+    cost.iter()
+        .map(|s| match s {
+            Sym::Color(_) => 1,
+            Sym::Hybrid(..) => 2,
+            _ => 0,
+        })
+        .sum()
+}
+
+/// The hybrid piece's symbols of the subject's colour, if the release has the piece.
+fn hybrid_symbols(s: &Subject, p: &Pieces<'_>) -> Option<u32> {
+    p.hybrid.map(|f| symbols(&f.cost, s.colour))
+}
+
+/// What `how` counts on `board` for a caster at seat `c`; `None` when the board is not
+/// played for the subject.
+pub fn count(s: &Subject, p: &Pieces<'_>, board: Board, c: usize, how: Count) -> Option<u32> {
     let cost = |name: &str| match name {
         "One" => Some(&p.one.cost),
         "Off" => Some(&p.off.cost),
         _ => p.hybrid.map(|f| &f.cost),
     };
     let mut n = 0;
-    for (seat, name, count) in board.cards(s, c, p.hybrid.is_some())? {
-        if seat == c {
-            n += count * symbols(cost(name)?, s.colour);
+    for (seat, name, k) in board.cards(s, c, hybrid_symbols(s, p))? {
+        if seat == c || how == Count::AnySeat {
+            n += k * counted(cost(name)?, s.colour, how);
         }
     }
     Some(n)
+}
+
+/// The caster's devotion to the subject's colour on `board`: the symbols of the colour in
+/// the printed costs of the permanents the caster controls (CR 700.5).
+pub fn devotion(s: &Subject, p: &Pieces<'_>, board: Board, c: usize) -> Option<u32> {
+    count(s, p, board, c, Count::Rule)
+}
+
+/// Whether a count by `how` takes more generic mana off the subject's cost than the rule
+/// does on `board` (the reduction stops at the generic mana, CR 118.7c): the cases a wrong
+/// engine that counts so gets wrong, with the exact pool and with one unit less.
+pub fn overcounts(s: &Subject, p: &Pieces<'_>, board: Board, c: usize, how: Count) -> bool {
+    let taken = |how| count(s, p, board, c, how).map(|n| n.min(s.generic));
+    taken(how) > taken(Count::Rule)
 }
 
 /// The mana that pays the subject's cost with `off` generic mana taken off, or one unit less
@@ -251,7 +307,9 @@ fn pool(s: &Subject, off: u32, short: bool) -> String {
     expand::mana(&cost, 0).unwrap_or_default()
 }
 
-/// One case's holes, or `None` when the board needs a piece the release does not have.
+/// One case's holes, or `None` when the board is not played for the subject. The first
+/// permanent of the board has a handle, the target of a subject with a target. With the
+/// exact pool the spell is cast and the pool expected empty.
 fn holes(
     s: &Subject,
     p: &Pieces<'_>,
@@ -261,12 +319,14 @@ fn holes(
     flip: bool,
 ) -> Option<Bindings> {
     let off = devotion(s, p, board, c)?;
-    let mut field: Vec<String> = (board.cards(s, c, p.hybrid.is_some())?.iter())
-        .map(|(seat, name, n)| match n {
-            1 => format!("card p{seat} battlefield \"{name}\""),
-            n => format!("card p{seat} battlefield \"{name}\" x {n}"),
-        })
-        .collect();
+    let mut field = Vec::new();
+    for (i, (seat, name, n)) in (board.cards(s, c, hybrid_symbols(s, p))?.iter()).enumerate() {
+        let handle = if i == 0 { " as @t" } else { "" };
+        field.push(format!("card p{seat} battlefield \"{name}\"{handle}"));
+        if *n > 1 {
+            field.push(format!("card p{seat} battlefield \"{name}\" x {}", n - 1));
+        }
+    }
     if flip {
         field.reverse();
     }
@@ -284,15 +344,20 @@ fn holes(
         p.hybrid
             .map(|f| format!("def \"Hybrid\" oracle {}", f.oracle_id)),
     );
+    let fact = if short {
+        "not-castable @a".to_string()
+    } else {
+        let target = if s.targets { " target @t" } else { "" };
+        format!(
+            "castable @a\n\n[actions]\np{c} cast @a{target}\n\n[expect]\npool p{c} 0\ncount p{c} stack 1"
+        )
+    };
     Some(Bindings::from([
         ("defs", defs.join("\n")),
         ("setup", setup.join("\n")),
         ("libs", expand::LIBS.to_string()),
         ("c", c.to_string()),
-        (
-            "fact",
-            format!("{}castable @a", if short { "not-" } else { "" }),
-        ),
+        ("fact", fact),
     ]))
 }
 

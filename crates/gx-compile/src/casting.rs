@@ -171,8 +171,8 @@ fn by_count(set: &ObjSet, st: &Subtypes) -> Result<prog::Casting, Refusal> {
 }
 
 /// A reduction of {1} per unit of a value (CR 601.2f, 118.7a): the size of
-/// the caster's party (CR 700.8) or its devotion to a set of colours (CR
-/// 700.5, the record's `subtype`); any other value refuses by name.
+/// the caster's party (CR 700.8) or its devotion to one colour (CR 700.5,
+/// the record's `subtype`; two colours wait for #6681); any other refuses.
 fn by_value(v: &gx_ir::value::Value) -> Result<prog::Casting, Refusal> {
     use gx_ir::{arith::Expr, filter::PlayerRef, value::Value};
     let Value::Expr(e) = v else {
@@ -181,7 +181,7 @@ fn by_value(v: &gx_ir::value::Value) -> Result<prog::Casting, Refusal> {
     match **e {
         Expr::PartySize(PlayerRef::You) => Ok(counted(flag::VALUE, 0, 0)),
         // Wrong compile (scenario mutant): devotion to every colour.
-        Expr::Devotion(mask) if mask & 0x1F != 0 => {
+        Expr::Devotion(mask) if (mask & 0x1F).count_ones() == 1 => {
             let all = crate::toggle::on("devotion-reduction-any-colour");
             let mask = if all { 0x1F } else { mask & 0x1F };
             Ok(counted(flag::VALUE, 0, u16::from(mask)))

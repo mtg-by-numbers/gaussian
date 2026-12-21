@@ -4,6 +4,7 @@
 # controls count for nothing; a hybrid symbol with that colour counts once; and the reduction
 # takes generic mana only, never a coloured symbol of the spell's own cost. The spell's caster
 # holds exactly the mana of the reduced cost, or one unit less: it can be cast, or it cannot.
+# With the exact mana it is then cast, and the pool is empty: what is listed is what is paid.
 # The expected fact is worked out from the printed costs alone, never from the compiled cards.
 # Wrong engines: DevotionReductionIgnored (nothing is taken off), DevotionReadsAnyController
 # (every player's permanents count), DevotionReductionAnyColour (every colour's symbols count).

@@ -1,0 +1,51 @@
+# A real creature spell costs {X} less to cast, where X is its caster's devotion to black
+# (Oracle id f8b1ac76-2f9b-454e-a20a-1cb79c23f414, printed cost six generic and one
+# black). The total cost is determined, reductions included, before mana abilities are
+# activated, and it is then locked in (CR 601.2f, 601.2g, 700.5). p2 controls two real
+# creatures, each a black symbol, each with "sacrifice this: add one black mana" (Oracle id
+# e05c6c80-a91a-45e0-b991-0014fd5a6472): devotion two, so the spell costs four generic and
+# one black. p2 has four mana and pays the fifth by sacrificing one of the two while
+# paying. Its devotion is then one, and the cost is still the one that was determined.
+scenario a-real-devotion-cost-reduction-is-counted-before-a-counted-creature-is-sacrificed-for-mana
+cites 601.2f 601.2g 700.5
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost devotion mana sacrifice multiplayer oracle
+def "Deep Giant" oracle f8b1ac76-2f9b-454e-a20a-1cb79c23f414
+def "Bog Husk" oracle e05c6c80-a91a-45e0-b991-0014fd5a6472
+def "Green Body" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p2 battlefield "Bog Husk" as @paid
+card p2 battlefield "Bog Husk" as @kept
+card p2 hand "Deep Giant" as @m
+mana p2 {4}
+card p1 library "Green Body" x 5
+card p2 library "Green Body" x 5
+card p3 library "Green Body" x 5
+card p4 library "Green Body" x 5
+turn p2 main1
+priority p2
+
+[expect]
+castable @m
+
+[actions]
+p2 cast @m pay @paid
+
+[expect]
+zone @paid graveyard
+pool p2 0
+count p2 stack 1
+decision p2 priority main1
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+zone @m battlefield
+zone @kept battlefield

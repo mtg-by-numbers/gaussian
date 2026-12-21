@@ -1,0 +1,45 @@
+# A real instant costs {X} less to cast, where X is its caster's devotion to black (Oracle
+# id 746dc1d8-f245-47be-abd5-50ca6ac0d1af, printed cost two generic and two black). A real
+# artifact makes noncreature spells cost one generic more (Oracle id
+# 0c6c5336-9233-4ab1-9d55-79f20be7ea57). Cost increases are applied before cost
+# reductions (CR 601.2f, 118.7a), and a reduction takes generic mana only (CR 118.7c). p3
+# controls three real creatures with one black symbol each
+# (008290c2-499d-425b-9a6c-c4aeb47c33ff): devotion three. The cost is three generic and two
+# black with the increase, then two black with the reduction; had the reduction come
+# first it would have stopped at the two generic of the printed cost and left one to pay.
+# p3 has exactly two black mana.
+scenario a-real-cost-increase-is-applied-before-a-devotion-cost-reduction
+cites 601.2f 118.7a 700.5
+source cr-rule 601.2f
+seats 4
+format commander
+tag cost devotion increase multiplayer oracle
+def "Dusk Verdict" oracle 746dc1d8-f245-47be-abd5-50ca6ac0d1af
+def "Toll Relic" oracle 0c6c5336-9233-4ab1-9d55-79f20be7ea57
+def "Grave Bear" oracle 008290c2-499d-425b-9a6c-c4aeb47c33ff
+def "Green Body" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p1 battlefield "Toll Relic"
+card p3 battlefield "Grave Bear" as @a
+card p3 battlefield "Grave Bear"
+card p3 battlefield "Grave Bear"
+card p4 battlefield "Green Body" as @victim
+card p3 hand "Dusk Verdict" as @m
+mana p3 {B}{B}
+card p1 library "Green Body" x 5
+card p2 library "Green Body" x 5
+card p3 library "Green Body" x 5
+card p4 library "Green Body" x 5
+turn p3 main1
+priority p3
+
+[expect]
+castable @m
+
+[actions]
+p3 cast @m target @victim
+
+[expect]
+pool p3 0
+count p3 stack 1

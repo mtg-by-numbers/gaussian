@@ -1419,13 +1419,16 @@ colour, and nothing else that changes what it costs. The boards are built from r
 no abilities, picked from the release by their printed costs: one symbol of the colour, a symbol of
 another colour only, and hybrid symbols with the colour where the release has such a creature.
 Each case gives the caster exactly the mana of the reduced cost, or one unit less, and expects the
-spell `castable`, or `not-castable`, from the printed costs alone: devotion is the number of mana
+spell `castable`, or `not-castable`; with the exact mana the spell is then cast and the pool is
+expected empty, so what is listed is what is paid. The facts come from the printed costs alone: devotion is the number of mana
 symbols of the colour among the mana costs of the permanents the caster controls (CR 700.5), a
 hybrid symbol with the colour counts once, and the reduction is counted as the total cost
 is determined and takes generic mana only (601.2f, 118.7a, 118.7c). The boards:
 
-- `empty`, `one`, `hybrid`, `off`: nothing; one symbol of the colour; the hybrid creature; a symbol
-  of another colour (devotion 0);
+- `empty`, `one`, `hybrid`, `off`: nothing; one symbol of the colour; the hybrid creature (the one
+  with the fewest hybrid symbols, and only for a subject with more generic mana than that, so a
+  count of both halves of a symbol takes more off than the rule does); a symbol of another colour
+  (devotion 0);
 - `over`: one more symbol of the colour than the cost has generic mana, so only the coloured
   symbols are left to pay;
 - `theirs1` to `theirs3`: each other seat in turn controls one symbol of the colour (devotion 0);
@@ -1436,18 +1439,23 @@ battlefield alternates from one case to the next. A spell with a target creature
 the empty board, where it has no target whatever it costs. Its wrong engines:
 
 - `DevotionReductionIgnored` (`eng_devotion_cost`, `gx-core::control::cast::affinity`): nothing is
-  taken off. It fails only `exact` cases where the caster has devotion.
+  taken off. It fails every `exact` case where the caster has devotion.
 - `DevotionReadsAnyController` (`eng_devotion_cost`, `gx-view::chars::devotion`): every player's
-  permanents count. It fails only `short` cases of `theirs` and `mixed`, and every `theirs` seat.
+  permanents count. It fails every case, `exact` and `short`, where the other seats' symbols take
+  more generic mana off: `theirs` and `mixed`.
 - `DevotionReductionAnyColour` (`cr_compile_devotion`, `gx-compile::casting`): the record counts
-  every colour. It fails only `short` cases of `off`, `hybrid` and `mixed`.
+  every colour. It fails every case where the caster's symbols of other colours take more off:
+  `off`, `hybrid` and `mixed`.
+
+The test works each set out from the printed costs (`devotion_cost::count`, `overcounts`) and
+asserts it exactly, and fails on any verdict that is neither a pass nor a failed fact.
 
 Two tracked scenarios kill them too, each wrong engine at a fact of its own:
 `scenarios/700/a-real-devotion-cost-reduction-takes-one-generic-for-each-symbol-its-caster-controls.scn`
 (the first two) and
 `scenarios/700/a-real-devotion-cost-reduction-counts-a-hybrid-symbol-once-and-no-other-colour.scn`
 (the first and the third).
-Measured at the commit this was written against: `devotion-cost: 208 of 208 supported passed, 0
+Measured at the commit this was written against: `devotion-cost: 200 of 200 supported passed, 0
 unsupported, 0 misfits, 0 findings`, the same bytes twice.
 
 
