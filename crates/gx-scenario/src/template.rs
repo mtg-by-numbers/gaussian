@@ -12,6 +12,7 @@ pub mod expand;
 pub mod face;
 pub mod five;
 pub mod gaps;
+pub mod haste_grant;
 pub mod interact;
 pub mod kills;
 pub mod layer_card;
@@ -305,6 +306,11 @@ pub const SPECS: &[Spec] = &[
         name: "mana-sac",
         expand: mana_sac::expand_mana_sac,
         wrong: &[Mutation::ManaSacrificeDeathUnheard],
+    },
+    Spec {
+        name: "haste-grant",
+        expand: haste_grant::expand_haste_grant,
+        wrong: &[Mutation::TakenHasteUnread],
     },
 ];
 

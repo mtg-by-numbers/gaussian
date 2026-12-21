@@ -61,6 +61,11 @@ group! {
     HasteAttackerMayBeTapped,
     /// A tapped creature with haste is offered its `{T}` ability (CR 702.10c).
     HasteTapCostPaidWhileTapped,
+    /// A summoning-sick creature that a control effect gave its controller
+    /// reads no haste for attacking: a creature taken with haste may not
+    /// attack (CR 302.6, 702.10b, 613.1b). No ledger row: only the
+    /// `haste-grant` template's cases kill it (`template::SPECS`).
+    TakenHasteUnread,
     /// A creature with hexproof can't be the target of its own controller's
     /// spells either (CR 702.11b).
     HexproofBlocksItsController,
@@ -120,6 +125,7 @@ pub const POINTS: &[(M, &str)] = &[
     (M::LandwalkersCancel, "landwalkers-cancel"),
     (M::HasteAttackerMayBeTapped, "haste-attacker-may-be-tapped"),
     (M::HasteTapCostPaidWhileTapped, "haste-taps-while-tapped"),
+    (M::TakenHasteUnread, "taken-haste-unread"),
     (M::HexproofBlocksItsController, "hexproof-bars-its-controller"),
     (M::HexproofFromFirstQualityOnly, "hexproof-from-first-quality-only"),
     (M::HexproofFromLastColourOnly, "hexproof-from-last-colour-only"),
@@ -288,6 +294,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::LandwalkersCancel, "gx-core::control::combat"),
     (M::HasteAttackerMayBeTapped, "gx-core::control::combat"),
     (M::HasteTapCostPaidWhileTapped, "gx-core::control::activate"),
+    (M::TakenHasteUnread, "gx-core::control::combat"),
     (M::HexproofBlocksItsController, "gx-core::target"),
     (M::HexproofFromFirstQualityOnly, "gx-core::target"),
     (M::HexproofFromLastColourOnly, "gx-core::target"),
