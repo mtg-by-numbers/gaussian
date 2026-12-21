@@ -402,8 +402,8 @@ def cmd_cross(args):
                 seen.add(key)
                 c["run"] = str(run)
                 classes.append(c)
-    for c in classes:
-        print(json.dumps({"a": a, "b": b_mod, "snap": game_start(b["seats"]), **c}))
+                # Written as found: a run that is stopped keeps the classes it reached.
+                print(json.dumps({"a": a, "b": b_mod, "snap": game_start(b["seats"]), **c}), flush=True)
     done = len(classes) < args.max
     print(f"cross\t{a}\t{b_mod}\tseats={b['seats']} objs={b['objs']} nums={b['nums']}\t"
           f"distinct={stats.get('distinct', '?')} joint states, {stats.get('events', '?')} events compared in each\t"
