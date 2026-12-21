@@ -78,11 +78,7 @@ fn token_copy_transformed_face_down_and_phased_out_status_bits() {
     let Some(cat) = real_cat() else { return };
     let sess = cat.build_session(
         &gs(
-            &[
-                "The Modern Age // Vector Glider",
-                "Grizzly Bears",
-                "Island",
-            ],
+            &["The Modern Age // Vector Glider", "Grizzly Bears", "Island"],
             &["Island"],
         ),
         7,
@@ -99,7 +95,10 @@ fn token_copy_transformed_face_down_and_phased_out_status_bits() {
     .join(",");
     let req = choose_json(
         (1, 3, "precombat_main"),
-        (&player_json("p0", 20, &bf, ""), &player_json("p1", 20, "", "")),
+        (
+            &player_json("p0", 20, &bf, ""),
+            &player_json("p1", 20, "", ""),
+        ),
         ("", r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#),
         "",
     );
@@ -118,7 +117,11 @@ fn token_copy_transformed_face_down_and_phased_out_status_bits() {
 
     for id in ["dfc_full", "dfc_back"] {
         let sl = slot_of(id);
-        assert_ne!(sl.status & status::TRANSFORMED, 0, "{id} should be transformed");
+        assert_ne!(
+            sl.status & status::TRANSFORMED,
+            0,
+            "{id} should be transformed"
+        );
         assert_eq!(sl.face, 1, "{id} should use back face 1");
         let ch = gx_view::chars::get(&staged.buf.1.view(), usize::from(staged.v2_to_obj[id].slot))
             .unwrap();
@@ -165,12 +168,16 @@ fn stack_targets_x_copy_modes_and_compiled_triggers() {
     .join(",");
     let req = choose_json(
         (1, 4, "precombat_main"),
-        (&player_json("p0", 20, &bf, ""), &player_json("p1", 20, "", "")),
+        (
+            &player_json("p0", 20, &bf, ""),
+            &player_json("p1", 20, "", ""),
+        ),
         (&stack, r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#),
         "",
     );
     let mut staged = stage::stage_observation(&sess, &req, 42).unwrap();
-    let slot_of = |s: &stage::StagedState, id: &str| s.buf.0.slots[usize::from(s.v2_to_obj[id].slot)];
+    let slot_of =
+        |s: &stage::StagedState, id: &str| s.buf.0.slots[usize::from(s.v2_to_obj[id].slot)];
 
     // Counterspell copy: status::COPY set; non-modal spell does NOT allocate dummy choice_at for modes:[0].
     let sl_cs = slot_of(&staged, "st_cs");
@@ -205,20 +212,40 @@ fn stack_targets_x_copy_modes_and_compiled_triggers() {
     let cv = staged.buf.1.view();
     let view = SeatView::new(Board::new(&mut staged.buf.0, Some(cv)), 0);
     let targets: Vec<_> = view.stack_targets().collect();
-    let pos = |pl: Place, card: u16| view.objects().find(|o| o.place == pl && o.card == card).unwrap().at;
+    let pos = |pl: Place, card: u16| {
+        view.objects()
+            .find(|o| o.place == pl && o.card == card)
+            .unwrap()
+            .at
+    };
     let cs_at = pos(Place::Stack, sl_cs.card);
     let bolt_at = pos(Place::Stack, bolt_card);
     let ab_at = pos(Place::Stack, sl_ab.card);
     let gf_at = pos(Place::Battlefield, gf_card);
-    assert!(targets.iter().any(|t| t.source == cs_at && t.target == Named::Object(bolt_at)));
-    assert!(targets.iter().any(|t| t.source == bolt_at && t.target == Named::Seat(1)));
-    assert!(targets.iter().any(|t| t.source == ab_at && t.target == Named::Object(gf_at)));
+    assert!(
+        targets
+            .iter()
+            .any(|t| t.source == cs_at && t.target == Named::Object(bolt_at))
+    );
+    assert!(
+        targets
+            .iter()
+            .any(|t| t.source == bolt_at && t.target == Named::Seat(1))
+    );
+    assert!(
+        targets
+            .iter()
+            .any(|t| t.source == ab_at && t.target == Named::Object(gf_at))
+    );
 }
 
 #[test]
 fn player_designations_counters_and_turn_history() {
     let Some(cat) = real_cat() else { return };
-    let mut sess = cat.build_session(&gs(&["Grizzly Bears", "Lightning Bolt", "Forest"], &["Forest"]), 19);
+    let mut sess = cat.build_session(
+        &gs(&["Grizzly Bears", "Lightning Bolt", "Forest"], &["Forest"]),
+        19,
+    );
 
     let p0_d1 = player_json(
         "p0",
@@ -253,13 +280,23 @@ fn player_designations_counters_and_turn_history() {
         assert_eq!(r.seats[0].energy, 3);
         assert_eq!(r.seats[0].rad, 2);
         assert_ne!(r.seats[0].designations & (1 << designation::MONARCH), 0);
-        assert_ne!(r.seats[0].designations & (1 << designation::CITYS_BLESSING), 0);
+        assert_ne!(
+            r.seats[0].designations & (1 << designation::CITYS_BLESSING),
+            0
+        );
         assert_ne!(r.seats[1].designations & (1 << designation::INITIATIVE), 0);
         assert_eq!(r.seats[1].speed, 2);
         assert_eq!(r.seat_facts[0].experience, 4);
     }
     let th_stateless = SeatView::new(Board::new(&mut st_stateless.buf.0, None), 0).turn_history(0);
-    assert_eq!((th_stateless.draws, th_stateless.casts, th_stateless.nonland_entered), (1, 1, 1));
+    assert_eq!(
+        (
+            th_stateless.draws,
+            th_stateless.casts,
+            th_stateless.nonland_entered
+        ),
+        (1, 1, 1)
+    );
 
     // Stateful observe across two decisions in the same turn accumulates deltas + life changes.
     sess.observe(&req1);
@@ -270,7 +307,10 @@ fn player_designations_counters_and_turn_history() {
     .join(",");
     let req2 = choose_json(
         (2, 3, "precombat_main"),
-        (&player_json("p0", 23, "", ""), &player_json("p1", 17, "", "")),
+        (
+            &player_json("p0", 23, "", ""),
+            &player_json("p1", 17, "", ""),
+        ),
         ("", r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#),
         &hist_d2,
     );
@@ -278,27 +318,39 @@ fn player_designations_counters_and_turn_history() {
     let mut st2 = stage::stage_observation(&sess, &req2, 12).unwrap();
     let v2 = SeatView::new(Board::new(&mut st2.buf.0, None), 0);
     let (h0, h1) = (v2.turn_history(0), v2.turn_history(1));
-    assert_eq!((h0.draws, h0.casts, h0.creatures_died, h0.nonland_entered), (1, 1, 1, 2));
+    assert_eq!(
+        (h0.draws, h0.casts, h0.creatures_died, h0.nonland_entered),
+        (1, 1, 1, 2)
+    );
     assert_eq!((h0.life_gained, h0.life_lost), (3, 0));
     assert_eq!((h1.life_gained, h1.life_lost), (0, 3));
 
     // Next turn resets turn_history.
     let req3 = choose_json(
         (3, 4, "upkeep"),
-        (&player_json("p0", 23, "", ""), &player_json("p1", 17, "", "")),
+        (
+            &player_json("p0", 23, "", ""),
+            &player_json("p1", 17, "", ""),
+        ),
         ("", r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#),
         r#"{"kind":"turn_began","turn":4,"active_seat":"p0"}"#,
     );
     sess.observe(&req3);
     let mut st3 = stage::stage_observation(&sess, &req3, 13).unwrap();
     let h3 = SeatView::new(Board::new(&mut st3.buf.0, None), 0).turn_history(0);
-    assert_eq!((h3.draws, h3.casts, h3.creatures_died, h3.life_gained), (0, 0, 0, 0));
+    assert_eq!(
+        (h3.draws, h3.casts, h3.creatures_died, h3.life_gained),
+        (0, 0, 0, 0)
+    );
 }
 
 #[test]
 fn pt_counters_wall_of_roots_keyword_counters_and_exact_steps() {
     let Some(cat) = real_cat() else { return };
-    let sess = cat.build_session(&gs(&["Wall of Roots", "Grizzly Bears", "Forest"], &["Forest"]), 23);
+    let sess = cat.build_session(
+        &gs(&["Wall of Roots", "Grizzly Bears", "Forest"], &["Forest"]),
+        23,
+    );
 
     let bf = [
         r#"{"object_id":"wor","card_name":"Wall of Roots","owner_seat":"p0","controller_seat":"p0","zone":"battlefield","characteristics":{"types":["creature"],"subtypes":["plant","wall"],"keywords":["defender"],"mana_value":2,"power":0,"toughness":3},"permanent":{"tapped":false,"summoning_sick":false,"damage":0,"counters":{"m0m1":2}}}"#,
@@ -309,7 +361,10 @@ fn pt_counters_wall_of_roots_keyword_counters_and_exact_steps() {
     // 1. combat_damage maps to step::id::DAMAGE (not END_COMBAT), and PT/keyword counters work.
     let req_dmg = choose_json(
         (1, 4, "combat_damage"),
-        (&player_json("p0", 20, &bf, ""), &player_json("p1", 20, "", "")),
+        (
+            &player_json("p0", 20, &bf, ""),
+            &player_json("p1", 20, "", ""),
+        ),
         ("", r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#),
         "",
     );
@@ -318,14 +373,33 @@ fn pt_counters_wall_of_roots_keyword_counters_and_exact_steps() {
     assert_eq!(st_dmg.buf.0.turn_plan.cursor, step::id::DAMAGE);
 
     let wor_si = usize::from(st_dmg.v2_to_obj["wor"].slot);
-    let m0m1_id = ctr::PT_COUNTERS.iter().find(|&&(n, _, _, _)| n == "-0/-1").unwrap().1;
-    assert_eq!(ctr::counters_in(&st_dmg.buf.0.counter_spill, &st_dmg.buf.0.slots[wor_si], m0m1_id), 2);
+    let m0m1_id = ctr::PT_COUNTERS
+        .iter()
+        .find(|&&(n, _, _, _)| n == "-0/-1")
+        .unwrap()
+        .1;
+    assert_eq!(
+        ctr::counters_in(
+            &st_dmg.buf.0.counter_spill,
+            &st_dmg.buf.0.slots[wor_si],
+            m0m1_id
+        ),
+        2
+    );
     let wor_ch = gx_view::chars::get(&st_dmg.buf.1.view(), wor_si).unwrap();
-    assert_eq!((wor_ch.power, wor_ch.toughness), (0, 3), "Wall of Roots 0/5 with two -0/-1 counters = 0/3");
+    assert_eq!(
+        (wor_ch.power, wor_ch.toughness),
+        (0, 3),
+        "Wall of Roots 0/5 with two -0/-1 counters = 0/3"
+    );
 
     let bear_si = usize::from(st_dmg.v2_to_obj["bear"].slot);
     let bear_ch = gx_view::chars::get(&st_dmg.buf.1.view(), bear_si).unwrap();
-    assert_eq!((bear_ch.power, bear_ch.toughness), (3, 4), "Bear 2/2 + (+1/+0) + (+0/+2) = 3/4");
+    assert_eq!(
+        (bear_ch.power, bear_ch.toughness),
+        (3, 4),
+        "Bear 2/2 + (+1/+0) + (+0/+2) = 3/4"
+    );
     let sig = u128::from_le_bytes(bear_ch.signature);
     let kws = (sig >> 80) as u64;
     assert_ne!(kws & kw_bits::FLYING, 0);
@@ -342,7 +416,10 @@ fn pt_counters_wall_of_roots_keyword_counters_and_exact_steps() {
     // 2. cleanup maps to step::id::CLEANUP (not END) and stays in cleanup on the same turn!
     let req_cln = choose_json(
         (2, 4, "cleanup"),
-        (&player_json("p0", 20, &bf, ""), &player_json("p1", 20, "", "")),
+        (
+            &player_json("p0", 20, &bf, ""),
+            &player_json("p1", 20, "", ""),
+        ),
         ("", r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#),
         "",
     );
@@ -358,12 +435,7 @@ fn granted_mana_abilities_abundant_growth_and_sea_gate_mapping() {
     let Some(cat) = real_cat() else { return };
     let sess = cat.build_session(
         &gs(
-            &[
-                "Abundant Growth",
-                "Forest",
-                "Drossforge Bridge",
-                "Sea Gate",
-            ],
+            &["Abundant Growth", "Forest", "Drossforge Bridge", "Sea Gate"],
             &["Mountain"],
         ),
         31,
@@ -400,7 +472,10 @@ fn granted_mana_abilities_abundant_growth_and_sea_gate_mapping() {
     .join(",");
     let req = choose_json(
         (1, 4, "precombat_main"),
-        (&player_json("p0", 20, &bf, ""), &player_json("p1", 20, "", "")),
+        (
+            &player_json("p0", 20, &bf, ""),
+            &player_json("p1", 20, "", ""),
+        ),
         ("", &cands),
         "",
     );
@@ -422,10 +497,12 @@ fn granted_mana_abilities_abundant_growth_and_sea_gate_mapping() {
     }
     // Forest's 5 granted colors + printed G map to 6 distinct mana abilities; Bridge's 7 map to 7 distinct!
     let distinct_abs = |cids: std::ops::RangeInclusive<u64>| -> BTreeSet<u8> {
-        cids.map(|cid| match decode(staged.codes[cmap.to_code(cid).unwrap()]) {
-            Action::Mana { ability, .. } => ability,
-            other => panic!("expected Action::Mana for cid {cid}, got {other:?}"),
-        })
+        cids.map(
+            |cid| match decode(staged.codes[cmap.to_code(cid).unwrap()]) {
+                Action::Mana { ability, .. } => ability,
+                other => panic!("expected Action::Mana for cid {cid}, got {other:?}"),
+            },
+        )
         .collect()
     };
     assert_eq!(distinct_abs(1..=6).len(), 6);
@@ -440,7 +517,10 @@ fn custom_catalog_step_and_counter_sanity_without_card_data() {
     let bf = r#"{"object_id":"w","card_name":"Wall","owner_seat":"p0","controller_seat":"p0","zone":"battlefield","token":true,"characteristics":{"types":["creature"],"mana_value":0,"power":0,"toughness":5},"permanent":{"tapped":false,"summoning_sick":false,"damage":0,"counters":{"-0/-1":3,"+2/+2":1}}}"#;
     let req = choose_json(
         (1, 2, "combat_damage"),
-        (&player_json("p0", 20, bf, r#","designations":["monarch"]"#), &player_json("p1", 20, "", "")),
+        (
+            &player_json("p0", 20, bf, r#","designations":["monarch"]"#),
+            &player_json("p1", 20, "", ""),
+        ),
         ("", r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#),
         "",
     );
@@ -448,9 +528,89 @@ fn custom_catalog_step_and_counter_sanity_without_card_data() {
     let si = usize::from(st.v2_to_obj["w"].slot);
     assert_ne!(st.buf.0.slots[si].status & status::TOKEN, 0);
     assert_eq!(st.buf.0.turn_plan.cursor, step::id::DAMAGE);
-    assert_ne!(st.buf.0.seats[0].designations & (1 << designation::MONARCH), 0);
-    let m0m1 = ctr::PT_COUNTERS.iter().find(|&&(n, _, _, _)| n == "-0/-1").unwrap().1;
-    let p2p2 = ctr::PT_COUNTERS.iter().find(|&&(n, _, _, _)| n == "+2/+2").unwrap().1;
-    assert_eq!(ctr::counters_in(&st.buf.0.counter_spill, &st.buf.0.slots[si], m0m1), 3);
-    assert_eq!(ctr::counters_in(&st.buf.0.counter_spill, &st.buf.0.slots[si], p2p2), 1);
+    assert_ne!(
+        st.buf.0.seats[0].designations & (1 << designation::MONARCH),
+        0
+    );
+    let m0m1 = ctr::PT_COUNTERS
+        .iter()
+        .find(|&&(n, _, _, _)| n == "-0/-1")
+        .unwrap()
+        .1;
+    let p2p2 = ctr::PT_COUNTERS
+        .iter()
+        .find(|&&(n, _, _, _)| n == "+2/+2")
+        .unwrap()
+        .1;
+    assert_eq!(
+        ctr::counters_in(&st.buf.0.counter_spill, &st.buf.0.slots[si], m0m1),
+        3
+    );
+    assert_eq!(
+        ctr::counters_in(&st.buf.0.counter_spill, &st.buf.0.slots[si], p2p2),
+        1
+    );
+    let ch = gx_view::chars::get(&st.buf.1.view(), si).unwrap();
+    assert_eq!(
+        (ch.power, ch.toughness),
+        (0, 5),
+        "stubbed token counter P/T must match wire P/T without double-counting"
+    );
+}
+
+#[test]
+fn closed_decklist_resolves_opponent_basic_lands_and_keys_stubs() {
+    let Some(cat) = real_cat() else { return };
+    // Closed-decklist (`opponent_deck: null`, no deck_catalog): own deck is Mono-Blue Island only.
+    let raw_gs = r#"{"game_id":"cd1","seat":"p0","agent_seed":29,"own_deck":{"deck_id":"d0","name":"MonoU","decklist":[{"name":"Island","count":20}]},"opponent_deck":null}"#;
+    let start = parse_game_start(&parse(raw_gs.as_bytes()).unwrap());
+    let mut sess = cat.build_session(&start, 11);
+    assert_eq!(
+        sess.stubbed_cards, 0,
+        "pre-linked basic anchors must not inflate stubbed_cards"
+    );
+
+    for basic in [
+        "Plains",
+        "Island",
+        "Swamp",
+        "Mountain",
+        "Forest",
+        "Snow-Covered Mountain",
+    ] {
+        let cid = sess
+            .lookup_card(basic, false)
+            .expect("basic land pre-linked");
+        assert!(
+            cid < sess.prog.stub_base(),
+            "{basic} must compile below stub_base"
+        );
+        assert!(sess.facts.key(cid) > 0, "{basic} must have real card_key");
+        assert!(
+            sess.facts.get(cid, 0).is_some_and(|f| f.produces != 0),
+            "{basic} must produce mana"
+        );
+    }
+
+    // Opponent plays Mountain + Lightning Bolt (unlinked non-basic in closed-decklist mode).
+    let opp_bf = r#"{"object_id":"om1","card_name":"Mountain","owner_seat":"p1","controller_seat":"p1","zone":"battlefield","characteristics":{"types":["land"],"supertypes":["basic"],"subtypes":["mountain"],"mana_value":0},"permanent":{"tapped":false,"summoning_sick":false,"damage":0}}"#;
+    let opp_gy = r#""graveyard":[{"object_id":"ob1","card_name":"Lightning Bolt","owner_seat":"p1","controller_seat":"p1","zone":"graveyard","characteristics":{"types":["instant"],"colors":["red"],"mana_value":1}}],"hand_count":3,"library_count":15"#;
+    let p1 = format!(
+        r#"{{"seat":"p1","life":20,"lands_played_this_turn":1,"mana_pool":{{}},"hand":[],"battlefield":[{opp_bf}],{opp_gy},"exile":[]}}"#
+    );
+    let req = choose_json(
+        (1, 2, "precombat_main"),
+        (&player_json("p0", 20, "", ""), &p1),
+        ("", r#"{"candidate_id":0,"semantic":{"kind":"pass"}}"#),
+        "",
+    );
+    sess.observe(&req);
+    let st = stage::stage_observation(&sess, &req, 42).unwrap();
+    let mtn_card = st.buf.0.slots[usize::from(st.v2_to_obj["om1"].slot)].card;
+    assert!(mtn_card < st.prog.stub_base());
+    let bolt_card = st.buf.0.slots[usize::from(st.v2_to_obj["ob1"].slot)].card;
+    assert!(
+        st.facts.key(bolt_card) > 0,
+        "dynamically stubbed real opponent card receives real oracle card_key"
+    );
 }

@@ -34,6 +34,24 @@ const TOKEN_ANCHORS: &[&str] = &[
     "Sami's Curiosity",     // Lander Token
 ];
 
+/// Basic lands always linked into every real `ShadowProgram` so closed-decklist
+/// opponent lands resolve with full mana abilities, `Basic` supertype, subtypes,
+/// stable `card_key`, and 64D `CardLib` vectors even when absent from `own_deck`.
+const BASIC_ANCHORS: &[&str] = &[
+    "Plains",
+    "Island",
+    "Swamp",
+    "Mountain",
+    "Forest",
+    "Wastes",
+    "Snow-Covered Plains",
+    "Snow-Covered Island",
+    "Snow-Covered Swamp",
+    "Snow-Covered Mountain",
+    "Snow-Covered Forest",
+    "Snow-Covered Wastes",
+];
+
 pub type DynProg = Arc<dyn Program + Send + Sync>;
 
 #[derive(Clone, Debug)]
@@ -297,11 +315,16 @@ impl ShadowCatalog {
             Vec::new()
         };
         let own_seat = u8::from(start.seat == "p1");
+        let real_pool = match self {
+            Self::Real(p) => Some(Arc::clone(p)),
+            Self::Custom { .. } => None,
+        };
         ShadowSession {
             prog: Arc::new(prog),
             facts,
             oracle_keys,
             cardlib: cfg.cardlib.clone(),
+            pool: real_pool,
             name_to_card,
             back_to_card,
             unknown_card,
@@ -332,24 +355,7 @@ impl ShadowCatalog {
             }
             return (Arc::clone(prog), ns.len() as u16, m, Vec::new());
         };
-        let mut resolved: Vec<(String, String)> = Vec::new();
-        let mut unique_oids: BTreeSet<String> = BTreeSet::new();
-        for name in names {
-            if let Some(oid) = resolve_pool_id(pool, name)
-                && pool.reasons(&oid).is_empty()
-            {
-                unique_oids.insert(oid.clone());
-                resolved.push((name.clone(), oid));
-            }
-        }
-        for &anchor in TOKEN_ANCHORS {
-            if let Some(oid) = pool.resolve(anchor)
-                && pool.reasons(oid).is_empty()
-            {
-                unique_oids.insert(oid.to_owned());
-            }
-        }
-        let oid_vec: Vec<String> = unique_oids.into_iter().collect();
+        let (resolved, oid_vec) = collect_pool_oids(pool, names);
         let lists: Vec<link::List> = oid_vec
             .chunks(link::MAX_DECK as usize)
             .map(|ch| link::List {
@@ -391,6 +397,34 @@ impl ShadowCatalog {
         index_book_tokens(&linked.book, end, &mut map, backs);
         (Arc::new(linked.book), end, map, keys)
     }
+}
+
+fn collect_pool_oids(
+    pool: &link::Pool,
+    names: &BTreeSet<String>,
+) -> (Vec<(String, String)>, Vec<String>) {
+    let mut resolved = Vec::new();
+    let mut unique_oids = BTreeSet::new();
+    for name in names {
+        if let Some(oid) = resolve_pool_id(pool, name).filter(|o| pool.reasons(o).is_empty()) {
+            unique_oids.insert(oid.clone());
+            resolved.push((name.clone(), oid));
+        }
+    }
+    for &basic in BASIC_ANCHORS {
+        if !names.contains(basic)
+            && let Some(oid) = resolve_pool_id(pool, basic).filter(|o| pool.reasons(o).is_empty())
+        {
+            unique_oids.insert(oid.clone());
+            resolved.push((basic.to_owned(), oid));
+        }
+    }
+    for &anchor in TOKEN_ANCHORS {
+        if let Some(oid) = pool.resolve(anchor).filter(|o| pool.reasons(o).is_empty()) {
+            unique_oids.insert(oid.to_owned());
+        }
+    }
+    (resolved, unique_oids.into_iter().collect())
 }
 
 fn insert_aliases(
@@ -607,6 +641,7 @@ pub struct ShadowSession {
     pub facts: Arc<CardFacts>,
     pub oracle_keys: Vec<i32>,
     pub cardlib: Option<Arc<CardLib>>,
+    pub(crate) pool: Option<Arc<link::Pool>>,
     pub name_to_card: BTreeMap<String, u16>,
     pub back_to_card: BTreeMap<String, u16>,
     pub unknown_card: u16,
@@ -641,6 +676,13 @@ impl ShadowSession {
     /// Resolves a transformed DFC or transforming-token back-face name to its `CardId`.
     pub fn lookup_back_face(&self, name: &str, is_token: bool) -> Option<u16> {
         lookup_in_map(&self.back_to_card, name, is_token)
+    }
+    /// Resolves an unlinked card name's stable 31-bit [`card_key`] from the real Oracle pool, if loaded.
+    pub fn lookup_oracle_key(&self, name: &str) -> i32 {
+        self.pool
+            .as_ref()
+            .and_then(|p| resolve_pool_id(p, name))
+            .map_or(0, |oid| card_key(&oid))
     }
 }
 
