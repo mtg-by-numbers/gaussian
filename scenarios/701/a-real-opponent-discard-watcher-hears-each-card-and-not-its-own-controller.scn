@@ -7,7 +7,7 @@
 # triggers nothing, for p1 is no opponent of p1; and a card milled from p3's library is
 # no discard.
 scenario a-real-opponent-discard-watcher-hears-each-card-and-not-its-own-controller
-cites 701.9a 603.2
+cites 701.9a
 source cr-rule 701.9a
 seats 4
 format duel
