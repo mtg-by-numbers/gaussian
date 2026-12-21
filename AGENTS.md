@@ -89,9 +89,9 @@ There is no merge queue (off by owner decision, D29; do not propose it). A chang
    diff touches the bench's inputs), `pages.yml` (the docs site) and `image.yml` (when
    `deploy/docker/**` changes).
 
-Every job has `timeout-minutes: 10` and ends with a `gate:` verdict line. A timeout is not a red test:
+Every job has `timeout-minutes: 10` and ends with a `gate:` verdict line (one exception, below). A timeout is not a red test:
 it ends `gate: TIMEOUT <what>` and `retry.yml` re-runs it once; any other failure ends `gate: FAIL` and
-is never re-run. Raising a timeout is never the fix: split the group (more shards) or the test. Pools
+is never re-run. Raising a timeout is never the fix: split the group (more shards) or the test. The one exception (owner 12-21, D-BENCH-DAILY-1221): `pins.yml`'s `bench-build` and `bench` shard jobs have `timeout-minutes: 30`, because the bench runs once a day, off the pull request path, and a failure stops the pipeline; `tools/static/workflows.py` names them and caps nothing else above 10. Pools
 and shard counts are repository variables (`GX_PR_RUNS_ON`, `GX_BATCH_RUNS_ON`, `GX_TEST_SHARDS`,
 `GX_PR_TEST_SHARDS`, `GX_BENCH_SHARDS`), a setting and never a pull request. A runner states its core
 budget in `GX_JOBS`; the Bazel and Cargo steps obey it. The toolchain pin, the retry rule and the

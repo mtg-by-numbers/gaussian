@@ -2,7 +2,7 @@
 
     python3 tools/ci/shard.py test I/K [--only PATTERNFILE]   Bazel patterns of test shard I of K
     python3 tools/ci/shard.py bench J/B                       gated bench rows of shard J, comma-separated
-    python3 tools/ci/shard.py bench-matrix [B]                the pins bot's matrix (JSON), B default 48
+    python3 tools/ci/shard.py bench-matrix [B]                the pins bot's matrix (JSON), B default from the recorded cost
     python3 tools/ci/shard.py bench-all J/B                   every baseline row of shard J, comma-separated
 
 `test`: a crate with a `tests/` directory or a BUILD.bazel is weighed by its count of `tests/*.rs`
@@ -15,6 +15,9 @@ is `//...` by construction. K=1 prints `//...` alone.
 
 `--only FILE` keeps only the crates named in the patterns scope.py printed (`//...` means all): a
 shard that is left with nothing prints nothing. A pattern that names no crate here goes to shard 1.
+
+`bench-all` leaves out the rows the baseline marks `waiting` (the @8 rows the bench skips: they measure nothing);
+shard 1 carries them so the merge still sees every row. The default shard count is `bench_default_shards()`.
 
 `bench`: the gated rows in the order tools/bench/regress.py reads them, each weighed by its recorded
 Callgrind seconds (shard-cost.json; a row not listed is an error) and dealt the same way, in regress.py's order
@@ -139,28 +142,64 @@ def all_rows(doc, extra=()):
     return rows + [k for k in (f"{n}@{s}" for n, s in run.ROWS) if k not in rows]
 
 
+def skipped_rows(doc):
+    """The baseline's rows the bench skips (`waiting`, no count: the @8 rows with no counter run): they measure
+    nothing, so they cost no shard time and are not dealt (80 shards once held 16 of them alone, each paying a build)."""
+    return [f"{r['bench']}@{r['seats']}" for r in doc.get("results", []) if r.get("waiting") and r.get("instructions") is None]
+
+
+def bench_all_plan(doc, extra=()):
+    """(measured rows, skipped rows) of the pins bot's run, both in `all_rows` order."""
+    rows = all_rows(doc, extra)
+    skip = set(skipped_rows(doc))
+    return [r for r in rows if r not in skip], [r for r in rows if r in skip]
+
+
 def bench_all_rows(j, b):
+    """Shard `j` of `b`: the measurable rows dealt by cost; the skipped rows ride in shard 1 (run.py reports
+    them as waiting at no cost, so the merge still sees every row)."""
     import regress  # noqa: E402  (tools/bench)
     with open(regress.BASELINE) as fh:
-        rows = all_rows(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))
-    return deal_rows_by_cost(rows, j, b, load_cost()["bench"])
+        rows, skipped = bench_all_plan(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))
+    mine = deal_rows_by_cost(rows, j, b, load_cost()["bench"])
+    return mine + (skipped if j == 1 else [])
+
+
+def bench_default_shards():
+    """How many shards the pins bot uses when GX_PINS_BENCH_SHARDS is unset: enough that the estimated wall of a
+    shard (recorded seconds of the measurable rows, times BENCH_WALL_FACTOR, over the count) fits BENCH_PLAN_WALL,
+    never fewer than BENCH_SHARDS_MIN."""
+    import regress  # noqa: E402  (tools/bench)
+    with open(regress.BASELINE) as fh:
+        rows, _ = bench_all_plan(json.load(fh), regress.load_gate_rows(regress.GATE_ROWS))
+    cost = load_cost()["bench"]
+    total = sum(cost.get(r, 1) for r in rows)
+    return max(BENCH_SHARDS_MIN, -(-int(total * BENCH_WALL_FACTOR) // BENCH_PLAN_WALL))
 
 
 def deal_rows(rows, j, b):
     return [r for n, r in enumerate(rows) if n % b == j - 1]
 
 
-BENCH_SHARDS_DEFAULT = 48
+# A shard builds nothing (tools/bench/buildonce.py builds once), so its job is its rows. The rows of a shard run
+# in parallel (run.py runs 8 at once), so a shard takes far less than the sum of its rows' recorded seconds: shard
+# 2 of 5 (17 rows, 1677 recorded seconds) measured 173 s wall, 13 min of CPU, on a box at load 80 (12-21), a factor
+# of 0.103. The plan uses 0.15 and keeps a shard's estimated wall within BENCH_PLAN_WALL, 25 of the job's 30
+# minutes (D-BENCH-DAILY-1221); with the cost file of today that allows one shard, so BENCH_SHARDS_MIN, the
+# report pool's runners, sets the count: fewer shards leave a runner idle and make the run longer.
+BENCH_WALL_FACTOR = 0.15
+BENCH_PLAN_WALL = 1500
+BENCH_SHARDS_MIN = 5
 BENCH_SHARDS_MAX = 96
 
 
 def bench_matrix(value=None):
     """JSON list of "J/B" shard specs for the pins bot; B is `value` (the GX_PINS_BENCH_SHARDS variable),
-    48 when unset or not a number, kept within 1..96."""
+    bench_default_shards() when unset or not a number, kept within 1..96."""
     try:
-        b = int(str(value or "").strip() or BENCH_SHARDS_DEFAULT)
+        b = int(str(value or "").strip() or bench_default_shards())
     except ValueError:
-        b = BENCH_SHARDS_DEFAULT
+        b = bench_default_shards()
     b = max(1, min(BENCH_SHARDS_MAX, b))
     return json.dumps([f"{j}/{b}" for j in range(1, b + 1)])
 

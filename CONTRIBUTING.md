@@ -157,7 +157,7 @@ tools/gate.sh                    # the pull request set: static, lint, and the t
 |---|---|---|
 | Pull request (non-draft, from this repository) | `pr` | `static`, `lint`, `test` over the crates the diff touches and those that depend on them |
 | Every 2 hours on main (dispatched by the operator's daemon; the repository's own cron is best effort) | none (the run's conclusion is the result) | all four groups: `static`, `lint`, `test` (sharded); `bench` says SKIP unless a hand run passes `-f bench=true` |
-| 00:00, 08:00 and 16:00 UTC on main (dispatched by the operator's daemon) | none (a held row turns the run red) | `pins.yml`: every bench row measured (instruction counts, sharded under the 10-minute cap), the gated rows checked against their pins, the rest re-pinned once by the bot's pull request |
+| 00:00, 08:00 and 16:00 UTC on main (dispatched by the operator's daemon) | none (a held row turns the run red) | `pins.yml`: every bench row measured (instruction counts, built once, then sharded into 30-minute jobs (the one exception to the 10-minute cap, D-BENCH-DAILY-1221)), the gated rows checked against their pins, the rest re-pinned once by the bot's pull request |
 | Push to main | no gate and no status | `pins.yml` (census, stream, coverage; never the bench), `pages.yml` and `image.yml` start on their own paths; the 2-hourly run is the backstop |
 
 **Landing runs outside this repository.** The `pr` check is all the repository itself does: no file here

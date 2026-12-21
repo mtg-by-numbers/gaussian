@@ -10,9 +10,10 @@
 #           and re-pinned once a run, not after each merge.
 #   stream  self-hosted, no secrets: re-measures the event-stream pins (GX_STREAM_PIN=1, stream_hash.pins)
 #           and uploads `stream.patch`; the open job writes the cause line from the patch (tools/ci/stream_cause.py).
-#   bench   self-hosted, no secrets, a matrix of shards: each runs `tools/bench/run.py --only <rows>`
-#           for its share of the baseline's rows (tools/ci/shard.py bench-all) and uploads its run.
-#           A full run is far over the 10 minute cap, so no job runs it whole.
+#   bench-build  self-hosted, no secrets: builds the bench binary once (tools/bench/buildonce.py) into the box cache.
+#   bench   self-hosted, no secrets, a matrix of shards: each runs `tools/bench/run.py --bin <that binary> --only <rows>`
+#           for its share of the baseline's rows (tools/ci/shard.py bench-all: the rows the bench skips are not dealt)
+#           and uploads its run. A full run is far over the 10 minute cap, so no job runs it whole.
 #   bench-merge  self-hosted, no secrets: merges the shard runs (tools/bench/merge.py), and when a
 #           count moved, rewrites the baseline (`regress.py --refresh --within-tolerance --from`: rows
 #           within tolerance re-pin; a row over tolerance keeps its old pin, is listed in the pull request body
@@ -174,7 +175,7 @@ jobs:
           line=$(python3 tools/bench/due.py "${args[@]}")
           echo "pins: bench due: $line"
           echo "bench=${line%% *}" >> "$GITHUB_OUTPUT"
-          # The bot's shard count is a repository variable (default 48), not a PR (D-BENCH-PAGE Q2).
+          # The bot's shard count is a repository variable (default: the recorded row seconds over BENCH_PLAN_SECONDS, tools/ci/shard.py), not a PR (D-BENCH-PAGE Q2).
           echo "bench_shards=$(python3 tools/ci/shard.py bench-matrix "$PINS_BENCH_SHARDS")" >> "$GITHUB_OUTPUT"
       - name: upload
         if: steps.d.outputs.changed == '1'
@@ -184,11 +185,44 @@ jobs:
           path: pins.patch
           retention-days: 1
 
-  bench:
+  # One build of the bench binary for the run's shards (tools/bench/buildonce.py): they used to build it each (155-232 s
+  # of every shard; 4.2 of a run's 6.6 runner-hours, pins run 50764423712). It lands in a per-key cache on the box,
+  # published by a rename; a shard on another box would build it itself under the same lock.
+  bench-build:
     needs: census
     if: needs.census.outputs.bench == '1'
     runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
-    timeout-minutes: 10  # owner rule 11-30: no test run over 10 minutes
+    timeout-minutes: 30  # D-BENCH-DAILY-1221: the once-a-day bench is the one 30-minute job (tools/static/workflows.py EXCEPTIONS)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: card data
+        run: tools/cards/fetch.sh
+      - name: toolchain
+        run: tools/toolchain.sh fetch
+      - name: build gx-bench once
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          eval "$(tools/toolchain.sh env)"
+          # The inner deadline (25 of the job's 30 minutes) ends in a verdict line before the job is killed.
+          rc=0
+          bin=$(timeout --signal=TERM --kill-after=20 1500 python3 tools/bench/buildonce.py ensure --sha "$GITHUB_SHA") || rc=$?
+          if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo "gate: TIMEOUT bench build"; exit 1; fi
+          if [ "$rc" != 0 ]; then echo "gate: FAIL bench build (exit $rc)"; exit 1; fi
+          echo "pins: gx-bench built at $bin"
+      # No engine point name survives in the release binary just built (it was the gate's bench group's step;
+      # the 2-hourly gate leaves the bench out now). Once a run is enough: here, not in every shard.
+      - name: mutant points in the release binary
+        run: |
+          eval "$(tools/toolchain.sh env)"
+          python3 tools/static/mutant_points.py --release-binary "$(python3 tools/bench/buildonce.py ensure --sha "$GITHUB_SHA")"
+
+  bench:
+    needs: [census, bench-build]
+    if: needs.census.outputs.bench == '1'
+    runs-on: ${{ fromJSON(vars.GX_REPORT_RUNS_ON || vars.GX_PR_RUNS_ON || '["self-hosted","gaussian"]') }}
+    timeout-minutes: 30  # D-BENCH-DAILY-1221: the once-a-day bench is the one 30-minute job (tools/static/workflows.py EXCEPTIONS)
     strategy:
       fail-fast: false
       matrix:
@@ -214,13 +248,14 @@ jobs:
           rows=$(python3 tools/ci/shard.py bench-all "$SHARD")
           echo "pins: shard $SHARD measures: $rows"
           mkdir -p .spike
+          # The binary bench-build left in the box cache (built here only when this runner is another box).
+          bin=$(python3 tools/bench/buildonce.py ensure --sha "$GITHUB_SHA")
           # --no-cache-sim: instruction counts only (the gate's mode; Ir is the same), about a third of the time.
-          timeout --signal=TERM --kill-after=20 540 python3 tools/bench/run.py --no-cache-sim --only "$rows" --out .spike/shard.json
-      # No engine point name survives in the release binary just measured (it was the gate's bench group's step;
-      # the 2-hourly gate leaves the bench out now). Once a run is enough: shard 1 only.
-      - name: mutant points in the release binary
-        if: strategy.job-index == 0
-        run: python3 tools/static/mutant_points.py --release-binary target/release/gx-bench
+          # The inner deadline (26 of the job's 30 minutes) ends in a verdict line before the job is killed.
+          rc=0
+          timeout --signal=TERM --kill-after=20 1560 python3 tools/bench/run.py --bin "$bin" --no-cache-sim --only "$rows" --out .spike/shard.json || rc=$?
+          if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo "gate: TIMEOUT bench shard $SHARD"; exit 1; fi
+          if [ "$rc" != 0 ]; then echo "gate: FAIL bench shard $SHARD (exit $rc)"; exit 1; fi
       - name: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

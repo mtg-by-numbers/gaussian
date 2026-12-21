@@ -21,7 +21,7 @@ stops after GX_BENCH_TIMEOUT seconds (default 1800). Callgrind output and the
 link the program runs from live under GX_BENCH_SCRATCH (default target/bench-scratch
 in the workspace), never /tmp.
 
-  python3 tools/bench/run.py [--out .spike/bench/bench.json] [--only NAME[@SEATS],...]
+  python3 tools/bench/run.py [--bin BUILT_GX_BENCH (tools/bench/buildonce.py; implies --no-build)] [--out .spike/bench/bench.json] [--only NAME[@SEATS],...]
                              [--compare OLD.json] [--backend callgrind|perf] [--no-build]
                              [--fallback PERF.json] [--no-top] [--no-cache-sim] [--repeats N]
   python3 tools/bench/run.py --show FILE.json [--compare OLD.json]
@@ -540,6 +540,7 @@ def main():
     ap.add_argument("--compare")
     ap.add_argument("--backend", choices=["callgrind", "perf"])
     ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--bin", help="a built gx-bench to measure (tools/bench/buildonce.py ensure prints one); implies --no-build")
     ap.add_argument("--no-top", action="store_true")
     ap.add_argument("--no-cache-sim", action="store_true", help="callgrind without --cache-sim=yes: Ir only")
     ap.add_argument("--repeats", type=int, default=1, help="callgrind runs per count (default 1)")
@@ -557,6 +558,9 @@ def main():
         with open(a.show) as f:
             table(json.load(f)["results"], base)
         return 0
+    if a.bin:
+        global BIN
+        BIN, a.no_build = os.path.abspath(a.bin), True
     backend = pick_backend(a.backend)
     if backend is None:
         print("bench: skipped (no counter)")
