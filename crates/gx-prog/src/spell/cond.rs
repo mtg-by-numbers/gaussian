@@ -222,6 +222,10 @@ pub const SPELLS_LAST_TURN_MAX: u8 = 49;
 /// passing the filter (read for that seat as "you") comparing by `cmp` with
 /// `value` (CR 508.3a, 603.2). False when the source attacks no player.
 pub const DEFENDER_COUNT: u8 = 50;
+/// The active player's turns begun (CR 500.1; the seat fact, counted as the
+/// turn begins) compare by `cmp` with `value`, when the event occurs (CR
+/// 603.2): "at the beginning of your first upkeep" is `EQ 1` on an upkeep row.
+pub const ACTIVE_TURNS: u8 = 51;
 
 /// Every kind with its name: a new kind takes its line here and the next unused
 /// number (`tests/id_registry.rs`).
@@ -277,4 +281,5 @@ pub const ALL: &[(u8, &str)] = &[
     (TRIBUTE_UNPAID, "TRIBUTE_UNPAID"),
     (SPELLS_LAST_TURN_MAX, "SPELLS_LAST_TURN_MAX"),
     (DEFENDER_COUNT, "DEFENDER_COUNT"),
+    (ACTIVE_TURNS, "ACTIVE_TURNS"),
 ];

@@ -1450,6 +1450,40 @@ Two tracked scenarios kill them too, each wrong engine at a fact of its own:
 Measured at the commit this was written against: `devotion-cost: 208 of 208 supported passed, 0
 unsupported, 0 misfits, 0 findings`, the same bytes twice.
 
+##### `first-upkeep`: a trigger at its owner's first upkeep, from the command zone
+
+The template of the trigger "at the beginning of your first upkeep" (#6647), played with a
+stand-in (`template::first_upkeep`): the one printed card of this shape in the card-data release is
+outside the census pool until its set is released, and a scenario cannot name a card outside the
+pool. The subject is a legendary creature with one ability that works only in the command zone
+(the def word `works-in-command`): at the beginning of its owner's first upkeep (the trigger word
+`first-upkeep`) that player mills a fixed number of cards; two subjects, milling four and one.
+A case names four things: the owner's seat; the seat whose turn is ending as the case starts; the
+turns the owner has begun before that (0, 1 or 3, written with the setup word `turns-begun`; the
+seat whose turn is ending has always begun one); and where the card is, in the command zone as its
+owner's commander or on the battlefield. It plays to the owner's next upkeep, lets the ability
+resolve if it triggered, and plays on to the owner's upkeep after that. The expected facts come
+from the subject's text and the rules alone: the ability works only in the command zone (CR 113.6b,
+903.6); a player's first upkeep is the upkeep of the first turn that player begins (500.1, 503.1);
+and it triggers once (603.2). So the ability triggers at the first of the two upkeeps only with the
+card in the command zone and no turn begun before, and never at the second. Every subject is played
+by every owner, from every start, with every count that start allows and in both places (88 cases
+a subject); the card's slot alternates from one case to the next. Its wrong engines:
+
+- `FirstUpkeepIsEveryUpkeep` (`scn_first_upkeep`, the stand-in table's compile of the word): the
+  row tests nothing. It fails every case with the card in the command zone, and no other.
+- `FirstUpkeepReadsTheGameTurn` (`eng_first_upkeep`, `gx-core::trigger::cond::turn_count`): the
+  turns all the seats have begun together are read. It fails every case in which the ability
+  triggers, and no other.
+
+The test asserts both sets exactly, from the model, and fails on any verdict that is neither a
+pass nor a failed fact. Both are also killed by the tracked scenario
+`scenarios/503/a-commanders-first-upkeep-trigger-fires-once-for-each-owner-from-the-command-zone.scn`,
+each at a fact of its own. Not in the grid: a player whose upkeep step is skipped in their first
+turn (#6698), and the printed card itself, whose lowering and compile are unit tests until the
+pool admits it (`gx-compile` `first_upkeep::`). Measured at the commit this was written against:
+`first-upkeep: 176 of 176 supported passed, 0 unsupported, 0 misfits, 0 findings`, the same bytes twice.
+
 
 `gx-template --all` (or `--only NAME`) prints `NAME: X of Y supported passed, Z unsupported, M
 misfits, F findings` per template, the same bytes on a second run; a failing case is written as an

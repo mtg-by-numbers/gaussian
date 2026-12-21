@@ -35,6 +35,8 @@ pub const LOWERED: &[&str] = &[
     "EventSpec::Batch",
     "EventSpec::FirstEachTurn",
     "EventSpec::NthEachTurn",
+    // "Your first upkeep" (CR 603.2, 503.1): the wrapper around an upkeep.
+    "EventSpec::FirstEachGame",
     "EventSpec::ClassLevel",
     "EventSpec::SagaChapter",
     // Lore counters (CR 122.1, 715.3), beside the lane's stun and page.

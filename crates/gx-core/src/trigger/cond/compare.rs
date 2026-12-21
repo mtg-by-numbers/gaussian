@@ -243,6 +243,8 @@ pub(super) fn holds<G: EmitStore + ?Sized>(
         cond::OPP_COUNT => opponent_count(g, v, prog, c, cx, ctl),
         cond::DEFENDER_MOST_LIFE => defender_most_life(g, v, cx.source),
         cond::DEFENDER_COUNT => defender_count(g, v, prog, c, cx),
+        // CR 500.1, 503.1: the turns begun of the player whose turn it is.
+        cond::ACTIVE_TURNS => super::turn_count::active_turns(g, c),
         _ => false,
     }
 }

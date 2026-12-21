@@ -49,6 +49,9 @@ pub(super) struct Has {
     pub(super) mana_trigger: bool,
     /// Any def's "when you cycle this card" (`Program::has_graveyard_triggers`, CR 702.29c).
     pub(super) yard_triggers: bool,
+    /// Any def's trigger that works in the command zone (`Program::has_command_triggers`,
+    /// CR 113.6b, 903.6).
+    pub(super) command_triggers: bool,
     /// Any def's "whenever you commit a crime" (`Program::has_crimes`, CR 700.13).
     pub(super) crimes: bool,
     /// Any def's ops give a seat a rule for the turn (`Program::has_turn_rules`, CR 611.2a).
@@ -134,6 +137,7 @@ impl ScenarioProgram {
             flex_pips: any(|r| !r.flex.is_empty()),
             mana_trigger: false,
             yard_triggers: any(|r| r.triggers.iter().any(super::serve::from_yard)),
+            command_triggers: any(|r| r.triggers.iter().any(|t| t.command)),
             crimes: any(|r| {
                 r.triggers
                     .iter()

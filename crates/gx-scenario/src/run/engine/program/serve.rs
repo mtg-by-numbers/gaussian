@@ -18,6 +18,17 @@ pub(super) fn from_yard(t: &TriggerRow) -> bool {
         || (t.on == gx_prog::spell::On::Discard && t.this & this::CYCLE != 0))
 }
 
+/// `Program::trigger_zone` of the row: 5 for one that works in the command zone
+/// alone (CR 113.6b, 903.6), 2 for one its owner's graveyard works
+/// ([`from_yard`]), else 0.
+pub(super) fn zone(t: &TriggerRow) -> u8 {
+    match (t.command, from_yard(t)) {
+        (true, _) => 5,
+        (false, true) => 2,
+        (false, false) => 0,
+    }
+}
+
 impl ScenarioProgram {
     /// Triggered ability `i` of `row`: its own, for the printed list.
     pub(super) fn trigger_row(&self, row: usize, i: usize) -> Option<Trigger<'_>> {

@@ -478,5 +478,8 @@ pub enum TriggerEvent {
         cards: Filter,
         /// Only a card that was cycled.
         cycled: bool,
-    },
+    }, // #6647 (D-LABEL, appended)
+    /// The first time in the game the inner event occurs for the player it
+    /// names (CR 603.2, 503.1): "at the beginning of your first upkeep".
+    FirstEachGame(Box<TriggerEvent>),
 }

@@ -1,0 +1,92 @@
+# A legendary creature has an ability that works only in the command zone: at the
+# beginning of its owner's first upkeep that player mills four cards (CR 503.1, 603.2,
+# 113.6b, 903.6). A first upkeep is the upkeep of the first turn that player begins (CR
+# 500.1). p1 has begun one turn (the one that is ending); p2 and p3 have begun none. p1,
+# p2 and p3 each have the card as their commander; p4 has a copy of it on the
+# battlefield, where the ability does not work. p2 and p3 each mill four at their own
+# first upkeep; p4 mills nothing; p1, whose upkeep is in its second turn, mills nothing;
+# and p2 mills nothing more at its second upkeep.
+scenario a-commanders-first-upkeep-trigger-fires-once-for-each-owner-from-the-command-zone
+cites 503.1
+source cr-rule 503.1
+seats 4
+format commander
+tag trigger upkeep commander multiplayer
+def "Silt Regent" legendary creature 0/5 cost {4}{U}{B} keywords defender triggered first-upkeep "MILL ctx.controller, #4; RET" works-in-command
+
+[setup]
+commander p1 "Silt Regent" as @one
+commander p2 "Silt Regent" as @two
+commander p3 "Silt Regent" as @three
+card p4 battlefield "Silt Regent" as @field
+card p1 library "Filler Card" x 12
+card p2 library "Filler Card" x 12
+card p3 library "Filler Card" x 12
+card p4 library "Filler Card" x 12
+turns-begun p1 1
+turn p1 end
+priority p1
+
+[actions]
+p1 pass-to p2 upkeep
+
+# p2's first upkeep: its commander's ability triggers, and only that one.
+[expect]
+turns-begun p2 1
+count p2 stack 1
+count p1 stack 0
+count p3 stack 0
+
+[actions]
+p2 pass
+p3 pass
+p4 pass
+p1 pass
+
+[expect]
+count p2 graveyard 4
+count p2 library 8
+zone @two command
+
+[actions]
+p2 pass-to p3 upkeep
+
+# p3's first upkeep, in the second turn of the scenario.
+[expect]
+count p3 stack 1
+
+[actions]
+p3 pass
+p4 pass
+p1 pass
+p2 pass
+
+[expect]
+count p3 graveyard 4
+
+[actions]
+p3 pass-to p4 upkeep
+
+# p4's first upkeep: the card on the battlefield has no such ability there.
+[expect]
+turns-begun p4 1
+count p4 stack 0
+
+[actions]
+p4 pass-to p1 upkeep
+
+# p1's upkeep is in the second turn p1 begins.
+[expect]
+turns-begun p1 2
+count p1 stack 0
+count p1 graveyard 0
+
+[actions]
+p1 pass-to p2 upkeep
+
+# p2's second upkeep: nothing more.
+[expect]
+turns-begun p2 2
+count p2 stack 0
+count p2 graveyard 4
+count p4 graveyard 0

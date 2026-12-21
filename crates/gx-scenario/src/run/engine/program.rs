@@ -495,8 +495,10 @@ impl Program for ScenarioProgram {
     fn trigger_zone(&self, card: u16, face: u8, i: u8) -> u8 {
         let t = self.face_row(card, face).and_then(|r| self.rows.get(r));
         t.and_then(|r| r.triggers.get(usize::from(i)))
-            .map_or(0, |t| if serve::from_yard(t) { 2 } else { 0 })
+            .map_or(0, serve::zone)
     }
+    #[rustfmt::skip]
+    fn has_command_triggers(&self) -> bool { self.has.command_triggers }
     fn trigger_by_routine(&self, routine: u16) -> Option<Trigger<'_>> {
         self.trigger_of(routine)
     }

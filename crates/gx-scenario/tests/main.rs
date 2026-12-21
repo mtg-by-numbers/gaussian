@@ -100,6 +100,7 @@ files! {
     template_devotion_cost = "template_devotion_cost.rs",
     template_discard_watch = "template_discard_watch.rs",
     template_draw_sac = "template_draw_sac.rs",
+    template_first_upkeep = "template_first_upkeep.rs",
     template_gaps = "template_gaps.rs",
     template_haste_grant = "template_haste_grant.rs",
     template_life_zone = "template_life_zone.rs",

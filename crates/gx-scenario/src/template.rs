@@ -12,6 +12,7 @@ pub mod draw_sac;
 mod each;
 pub mod expand;
 pub mod face;
+pub mod first_upkeep;
 pub mod five;
 pub mod gaps;
 pub mod haste_grant;
@@ -320,6 +321,14 @@ pub const SPECS: &[Spec] = &[
             Mutation::DevotionReductionIgnored,
             Mutation::DevotionReadsAnyController,
             Mutation::DevotionReductionAnyColour,
+        ],
+    },
+    Spec {
+        name: "first-upkeep",
+        expand: first_upkeep::expand_first_upkeep,
+        wrong: &[
+            Mutation::FirstUpkeepIsEveryUpkeep,
+            Mutation::FirstUpkeepReadsTheGameTurn,
         ],
     },
     Spec {

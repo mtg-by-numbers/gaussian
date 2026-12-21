@@ -42,6 +42,7 @@ fn supported_event(ev: &TriggerEvent) -> bool {
         | TriggerEvent::TappedForMana { .. }
         | TriggerEvent::OnceEachTurn(_)
         | TriggerEvent::NthEachTurn(..)
+        | TriggerEvent::FirstEachGame(_)
         // CR 506.5: the declaration's alone test is a printed row's; no
         // delayed record carries it, so a delayed one stays refused.
         | TriggerEvent::AttacksAlone(_)

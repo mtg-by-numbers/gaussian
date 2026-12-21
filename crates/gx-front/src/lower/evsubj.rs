@@ -76,12 +76,13 @@ pub(crate) fn is_self_source(f: &Filter) -> bool {
     }
 }
 
-/// Unwraps per-turn wrappers without unwrapping `Batch` (CR 603.2c).
+/// Unwraps per-turn and first-in-the-game wrappers without unwrapping `Batch` (CR 603.2c).
 fn single_event(mut ev: &TriggerEvent) -> &TriggerEvent {
     loop {
         match ev {
             TriggerEvent::OnceEachTurn(inner)
             | TriggerEvent::NthEachTurn(inner, _)
+            | TriggerEvent::FirstEachGame(inner)
             | TriggerEvent::PairOther(inner, _) => ev = inner,
             _ => return ev,
         }

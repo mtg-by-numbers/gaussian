@@ -186,6 +186,7 @@ files! {
     filter_vs_tree = "filter_vs_tree.rs",
     filter_worthy = "filter_worthy.rs",
     finish_decks_095 = "finish_decks_095.rs",
+    first_upkeep = "first_upkeep.rs",
     flashback_cost = "flashback_cost.rs",
     flex_pips = "flex_pips.rs",
     flush_pool = "flush_pool.rs",

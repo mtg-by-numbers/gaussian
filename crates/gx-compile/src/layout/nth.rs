@@ -213,3 +213,71 @@ pub(super) fn members(
     }
     routine::trigger_members(body, on, cond, st)
 }
+
+/// A trigger event without its "the first time in the game" wrapper
+/// (`TriggerEvent::FirstEachGame`, CR 603.2, 503.1), and whether it had one.
+/// Only an upkeep of named players is wrapped, each one's own first: "at the
+/// beginning of your first upkeep". Over every player the text means the
+/// first upkeep of the game, which the row's test does not say.
+pub(super) fn peel_first(ev: &TriggerEvent) -> Result<(&TriggerEvent, bool), Refusal> {
+    use gx_ir::ability::Step;
+    match ev {
+        TriggerEvent::FirstEachGame(inner) => match inner.as_ref() {
+            TriggerEvent::Step {
+                step: Step::Upkeep,
+                players: gx_ir::filter::PlayerSet::All,
+            } => Err("engine:first upkeep of the game".into()),
+            e @ TriggerEvent::Step {
+                step: Step::Upkeep, ..
+            } => Ok((e, true)),
+            _ => Err("engine:first each game".into()),
+        },
+        other => Ok((other, false)),
+    }
+}
+
+/// The refusal of a count wrapper found inside another event, where no row
+/// can hold it.
+pub(super) fn nested(ev: &TriggerEvent) -> Refusal {
+    match ev {
+        TriggerEvent::FirstEachGame(_) => "engine:first each game".into(),
+        _ => "engine:nested nth each turn".into(),
+    }
+}
+
+/// The row condition of a first upkeep: the turns begun of the player whose
+/// upkeep it is are one (`cond::ACTIVE_TURNS`; CR 500.1, 503.1).
+fn first_turn() -> spell::Cond {
+    spell::Cond {
+        kind: spell::cond::ACTIVE_TURNS,
+        cmp: gx_prog::filter::cmp::EQ,
+        value: 1,
+        ..spell::Cond::NONE
+    }
+}
+
+/// A row's condition and members with the first-upkeep test added, when its
+/// event had the wrapper (`first`): alone, or [`cond::ALL_OF`] with the body's
+/// one intervening "if" (CR 603.4).
+pub(super) fn first_cond(
+    first: bool,
+    cond: spell::Cond,
+    members: [spell::Cond; 2],
+) -> Result<(spell::Cond, [spell::Cond; 2]), Refusal> {
+    if !first {
+        return Ok((cond, members));
+    }
+    Ok(match cond.kind {
+        spell::cond::NONE => (first_turn(), members),
+        spell::cond::ANY_OF | spell::cond::ALL_OF => {
+            return Err("engine:first each game with a compound if".into());
+        }
+        _ => (
+            spell::Cond {
+                kind: spell::cond::ALL_OF,
+                ..spell::Cond::NONE
+            },
+            [first_turn(), cond],
+        ),
+    })
+}

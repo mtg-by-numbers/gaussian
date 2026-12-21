@@ -125,6 +125,7 @@ pub(super) fn trigger_row_with(
     if limited && (held || once_ix.is_none_or(|i| i >= gx_prog::spell::cond::ONCE_TAKEN_N)) {
         return Err("engine:once each turn outside a face's trigger".into());
     }
+    let (ev, first_game) = nth::peel_first(ev)?;
     let (ev, batch, nth, once) = peel_event(ev)?;
     let (ev, pair_other) = blocked::peel(ev);
     crate::discard::unbatched(ev, batch)?;
@@ -171,6 +172,8 @@ pub(super) fn trigger_row_with(
     let (mut tally, divide) = (Box::new(c.tally), trigger_divide(body, modes, this)?);
     tally.row(&cond);
     expend_cap(on, &mut tally);
+    let members = nth::members(on, first_attack, body, cond, st)?;
+    let (cond, members) = nth::first_cond(first_game, cond, members)?;
     Ok(TriggerRow {
         tally,
         on,
@@ -183,7 +186,7 @@ pub(super) fn trigger_row_with(
         regs: c.regs.max(targets.len() as u8).max(1),
         targets,
         cond,
-        members: nth::members(on, first_attack, body, cond, st)?,
+        members,
         batch,
         modes,
         mode_targets,
@@ -458,7 +461,7 @@ pub(super) fn event_parts(ev: &TriggerEvent) -> Result<(On, u8, &Filter), Refusa
         // ability's tap by `this::FOR_MANA`; the seat is who must tap it.
         T::TappedForMana { by, objects, .. } => (On::Tapped, seat_of(by)?, objects),
         T::Batch(_) | T::PairOther(..) => return Err("engine:nested batch trigger".into()),
-        T::NthEachTurn(..) => return Err("engine:nested nth each turn".into()),
+        T::NthEachTurn(..) | T::FirstEachGame(_) => return Err(nth::nested(ev)),
         // CR 715.2b: a chapter ability is about its own Saga.
         T::Chapter(_) => (On::Chapter, seat::ANY, &ME),
         // CR 701.27f: "whenever this transforms" is about the transformed object.

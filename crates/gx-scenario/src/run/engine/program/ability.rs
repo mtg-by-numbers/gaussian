@@ -24,6 +24,9 @@ pub(super) struct TriggerRow {
     pub(super) seat: u8,
     pub(super) this: u8,
     pub(super) batch: bool,
+    /// The row works only while its card is in the command zone (CR 113.6b,
+    /// 903.6): the def word `works-in-command`.
+    pub(super) command: bool,
     pub(super) filter: Filter,
     pub(super) ops: Vec<Op>,
     /// Its targets (CR 115.1d, 603.3d) and constant pool.
@@ -49,6 +52,7 @@ impl Default for TriggerRow {
             consts: Vec::new(),
             regs: 0,
             batch: false,
+            command: false,
             cant_be_countered: false,
         }
     }
@@ -317,6 +321,7 @@ fn trigger_row(t: &Triggered, ids: &mut Ids, mutation: Mutation) -> Result<Trigg
         seat,
         this,
         batch,
+        command: false,
         cant_be_countered: t.cant_be_countered,
         filter,
         ops: routine(Some(&words::text(&copy_lost(&t.does, mutation), mutation)))?,

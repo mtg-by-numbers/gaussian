@@ -148,6 +148,27 @@ fn counted_spells(f: &Filter) -> bool {
     }
 }
 
+/// "The first time each turn" (`FirstEachTurn`: [`nth`] with a count of one)
+/// or "the first time in the game" (`FirstEachGame`; CR 603.2, 503.1), around
+/// the event `ev`. In the game, only "at the beginning of [a player's] first
+/// upkeep" is read, that player's own first one. Over every player the text
+/// means the first upkeep of the game, another count: refused by name.
+fn first(kind: &str, ev: TriggerEvent) -> Result<TriggerEvent, Refusal> {
+    if kind == "FirstEachTurn" {
+        return nth(ev, 1);
+    }
+    match ev {
+        TriggerEvent::Step {
+            step: Step::Upkeep,
+            players: PlayerSet::All,
+        } => Err(shape("first each game all players")),
+        ev @ TriggerEvent::Step {
+            step: Step::Upkeep, ..
+        } => Ok(TriggerEvent::FirstEachGame(Box::new(ev))),
+        _ => Err(shape("first each game")),
+    }
+}
+
 /// An `NthEachTurn` event `a`: the Nth occurrence of its inner event, except
 /// "expend N", which is a total of mana (CR 700.14), not a count of events.
 fn nth_event(a: &Value) -> Result<TriggerEvent, Refusal> {
@@ -377,7 +398,7 @@ pub fn trigger_event(v: &Value) -> Result<TriggerEvent, Refusal> {
         }
         // CR 603.2: "the first time each turn" and "the Nth time each turn"
         // around a player event's own points or cards.
-        ("FirstEachTurn", None) => nth(trigger_event(a)?, 1)?,
+        ("FirstEachTurn" | "FirstEachGame", None) => first(k, trigger_event(a)?)?,
         ("NthEachTurn", None) => nth_event(a)?,
         (k, e) => {
             // An attack event, then damage and discard events: their

@@ -1,16 +1,26 @@
 //! `gx-scenario::run::engine::ext::cr2_turns`: the `turns` lane's expectations,
 //! setup words and verbs on the engine: `turn-choices` writes and reads the
-//! `Turn` frame's real-choice count (CR 733.3); no verb is answered.
+//! `Turn` frame's real-choice count (CR 733.3) and `turns-begun` a seat's
+//! turns-begun fact (CR 500.1); no verb is answered.
 
 use super::super::verbs::Answer;
 use super::super::{Game, Layout, Observed, refused};
 use gx_prog::op::Opcode;
 use crate::dsl::{Action, Arg, ExtFact};
+use gx_state::event::{Event, EventKind};
 use gx_state::store::d04_control_stack::{FrameGame, FrameTurn};
 use crate::run::Refusal;
 
 /// `turns`'s expectation `f`, read from the game.
 pub(in crate::run::engine) fn observe<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> Observed {
+    if let ("turns-begun", [Arg::Seat(s), Arg::Int(want)]) = (f.word, f.args.as_slice()) {
+        let n = g.g.regions().seat_facts.get(usize::from(s.0)).map_or(0, |x| i64::from(x.turns_taken));
+        return if n == *want {
+            Observed::Holds
+        } else {
+            Observed::Differs(format!("{n} turns begun"))
+        };
+    }
     let ("turn-choices", [Arg::Int(want)]) = (f.word, f.args.as_slice()) else {
         return Observed::Unknown;
     };
@@ -33,6 +43,14 @@ pub(in crate::run::engine) fn setup<G: Layout>(g: &mut Game<G>, f: &ExtFact) -> 
         ("turn-choices", [Arg::Int(n)]) => {
             g.initial.1 = u16::try_from(*n).map_err(|_| refused("a count is below 65536"))?;
             Ok(())
+        }
+        // CR 500.1: the seat fact, written as the turn's beginning writes it.
+        ("turns-begun", [Arg::Seat(s), Arg::Int(n)]) => {
+            let n = u16::try_from(*n).map_err(|_| refused("a count is below 65536"))?;
+            let ev = Event::new(EventKind::Designate, 0)
+                .with_seat(s.0)
+                .with_c(u32::from(gx_state::facts::id::TURNS_TAKEN) | (u32::from(n) << 8));
+            g.emit(ev).map(|_| ())
         }
         _ => Err(refused(format!("no turns setup word {:?} yet", f.word))),
     }

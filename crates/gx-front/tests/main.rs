@@ -165,6 +165,7 @@ files! {
     fight = "fight.rs",
     fight_each = "fight_each.rs",
     finish_decks_095 = "finish_decks_095.rs",
+    first_upkeep = "first_upkeep.rs",
     fixed_targets = "fixed_targets.rs",
     flashback_cost = "flashback_cost.rs",
     freerunning = "freerunning.rs",

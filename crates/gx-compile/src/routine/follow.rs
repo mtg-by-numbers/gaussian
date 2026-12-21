@@ -174,9 +174,9 @@ fn is_before_move(ev: &TriggerEvent) -> bool {
             to: Zone::Battlefield,
             ..
         } if *from != Some(Zone::Battlefield) => true,
-        TriggerEvent::NthEachTurn(inner, _) | TriggerEvent::OnceEachTurn(inner) => {
-            is_before_move(inner)
-        }
+        TriggerEvent::NthEachTurn(inner, _)
+        | TriggerEvent::OnceEachTurn(inner)
+        | TriggerEvent::FirstEachGame(inner) => is_before_move(inner),
         _ => false,
     }
 }
