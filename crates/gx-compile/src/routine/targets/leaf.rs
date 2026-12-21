@@ -275,9 +275,9 @@ pub(super) fn tokens(k: &gx_ir::tokens::CreateTokens, seen: &mut Seen) {
 /// Bit masks of targets whose controller the body changes with a continuous
 /// effect, and whose controller it names (CR 608.2c, 608.2h).
 #[derive(Default)]
-pub(super) struct Ctl {
-    pub(super) controlled: u8,
-    pub(super) read: u8,
+pub(in crate::routine) struct Ctl {
+    pub(in crate::routine) controlled: u8,
+    pub(in crate::routine) read: u8,
 }
 
 /// Notes that `p` names the controller of target `i`.
@@ -340,18 +340,4 @@ pub(super) fn discard(d: &Discard, seen: &mut Seen) {
             filter(f, seen);
         }
     }
-}
-
-/// Bit mask of target indexes whose controller a continuous effect of the body changes.
-pub(in crate::routine) fn controlled_mask(b: &gx_ir::effect::Body) -> u8 {
-    let mut seen = super::Seen::default();
-    super::effects(&b.effects, &mut seen);
-    seen.ctl.controlled
-}
-
-/// Bit mask of target indexes whose controller the body names.
-pub(in crate::routine) fn controller_read_mask(b: &gx_ir::effect::Body) -> u8 {
-    let mut seen = super::Seen::default();
-    super::effects(&b.effects, &mut seen);
-    seen.ctl.read
 }

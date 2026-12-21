@@ -39,6 +39,7 @@ use gx_prog::spell::On;
 mod drawn_lines;
 use drawn_lines::{drawn_line, reveal_line};
 mod arith;
+pub mod asof;
 mod attach;
 mod carries;
 mod cast_permit;
@@ -258,6 +259,8 @@ pub(crate) struct Text<'s> {
     /// reads no information about or never moves.
     /// Slots `8..16` hold the controller of target `i - 8` read at the start (CR 608.2c).
     pub(super) copies: [u8; 16],
+    /// When each object reference of the body is read (`asof`, #6643).
+    pub(super) asof: asof::Plan,
     /// The lines emitted before the body's first effect (the target copies):
     /// an `Intervening` is first only at this pc (CR 603.4).
     prologue: usize,
@@ -651,6 +654,7 @@ fn new_text<'s>(
         batch_seats: Vec::new(),
         after_batch: Vec::new(),
         copies: [NO_COPY; 16],
+        asof: asof::Plan::of(b),
         prologue: 0,
         pre_counts: Default::default(),
         token_dest: None,
@@ -687,10 +691,10 @@ fn compile_at(
     let base = plan.map_or(c.targets.max(b.targets.len().min(8) as u8), |p| p.base);
     let mut t = new_text(b, st, base, (trigger, became, held_once), plan);
     // CR 608.2h: a target read after it moves keeps its original reference (its LKI).
-    follow::check_late(b)?;
+    follow::check_late(&t.asof)?;
     reflexive::check(&b.effects)?;
     word::gather(&mut t);
-    t.snapshot_targets(b)?;
+    t.snapshot_targets()?;
     resolved::prologue(b, &mut t)?;
     value::prologue(b, &mut c, &mut t)?;
     t.prologue = t.lines.len();

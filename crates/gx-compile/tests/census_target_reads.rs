@@ -31,6 +31,8 @@ use gx_ir::flow::{Cond, Measure};
 use gx_ir::library::{Chosen, Library, Pair};
 use gx_ir::value::Value;
 
+#[path = "census_target_reads/asof.rs"]
+mod asof;
 #[path = "census_target_reads/costs.rs"]
 mod costs;
 use costs::{cost, library};
@@ -58,6 +60,12 @@ struct Seen {
     /// The announced target count (CR 601.2c).
     targets: usize,
     reads: Reads,
+    /// Every object reference met, in body order.
+    refs: Vec<ObjRef>,
+    /// Whether a reflexive trigger's body is left to `inner` instead of walked.
+    split: bool,
+    /// The reflexive bodies left unwalked.
+    inner: Vec<Body>,
 }
 
 impl Seen {
@@ -92,6 +100,7 @@ fn note_owner(r: &mut Reads) {
 }
 
 fn obj_ref(o: ObjRef, seen: &mut Seen) {
+    seen.refs.push(o);
     match o {
         ObjRef::Target(i) | ObjRef::HostOfTarget(i) => seen.note(i, |_| {}),
         ObjRef::HostOfSourceHost => {}
@@ -132,7 +141,8 @@ fn player_ref(p: PlayerRef, seen: &mut Seen) {
                 seen.note(i, note_owner);
             }
         }
-        // You, Bound, EventSubject, GiftedPlayer, ActivePlayer, DefendingPlayerOf.
+        PlayerRef::DefendingPlayerOf(o) | PlayerRef::EnchantedBy(o) => obj_ref(o, seen),
+        // You, Bound, EventSubject, GiftedPlayer, ActivePlayer, Held.
         _ => {}
     }
 }
@@ -587,8 +597,14 @@ fn effect(e: &Effect, seen: &mut Seen) {
             if let Some(s) = &d.hold {
                 obj_set(s, seen);
             }
+            // CR 603.7c: the player the trigger keeps is read as it is made.
+            if let Some(p) = d.player {
+                player_ref(p, seen);
+            }
         }
         Effect::CreateShield(x) => filter(&x.sources, seen),
+        // CR 603.12: a reflexive trigger's body is a routine of its own (`inner`).
+        Effect::Reflexive { body, .. } if seen.split => seen.inner.push((**body).clone()),
         Effect::Reflexive { body, .. } => effects(&body.effects, seen),
         Effect::PutFromHand { filter: f, .. } => filter(f, seen),
         Effect::ReturnAfter { objects, until } => {

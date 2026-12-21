@@ -202,7 +202,7 @@ pub(super) fn prologue(
     c: &mut super::Compiled,
     t: &mut Text<'_>,
 ) -> Result<(), Refusal> {
-    super::counters_on::pre_count(b, t)?;
+    super::counters_on::pre_count(t)?;
     super::counters_on::pre_test(b, c, t)?;
     reserve(&b.effects, t);
     Ok(())

@@ -1,0 +1,42 @@
+# Four seats. A real instant (Oracle id fa360a9d-3cff-4833-9ce2-b2f53d26127f)
+# destroys target Equipment, then deals damage to the creature that Equipment
+# was attached to. The damage is dealt after the Equipment left, so its host
+# is read as it was before the destroy (CR 608.2h): of two equipped creatures,
+# the one the destroyed Equipment was on dies, and the other, with its own
+# Equipment, is untouched.
+scenario a-real-destroyed-equipment-is-read-as-it-was-last-attached
+cites 608.2h
+source cr-rule 608.2h
+seats 4
+format commander
+tag attach target oracle multiplayer
+def "Stand-in Unmaker" oracle fa360a9d-3cff-4833-9ce2-b2f53d26127f
+def "Stand-in Relic" oracle 452e3f5f-ce17-4682-966b-5cc100210aee
+def "Stand-in Bear" oracle 14c8f55d-d177-4c25-a931-ebeb9e6062a0
+
+[setup]
+card p3 battlefield "Stand-in Bear" as @host
+card p4 battlefield "Stand-in Bear" as @other
+card p2 battlefield "Stand-in Relic" attached @host as @relic
+card p4 battlefield "Stand-in Relic" attached @other as @kept
+card p1 hand "Stand-in Unmaker" as @unmaker
+card p1 library "Filler Card" x 5
+card p2 library "Filler Card" x 5
+card p3 library "Filler Card" x 5
+card p4 library "Filler Card" x 5
+mana p1 {2}{R}
+turn p1 main1
+priority p1
+
+[actions]
+p1 cast @unmaker target @relic
+p1 pass
+p2 pass
+p3 pass
+p4 pass
+
+[expect]
+zone @relic graveyard
+zone @host graveyard
+zone @other battlefield
+zone @kept battlefield

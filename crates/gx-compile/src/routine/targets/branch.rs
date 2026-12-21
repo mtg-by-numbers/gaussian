@@ -47,9 +47,11 @@ pub(super) fn exclusive_lists(lists: &[Vec<Effect>], seen: &mut Seen) {
 /// A body run once per player: walked twice when it returns an object, so a
 /// later player's pass sees what an earlier one returned.
 pub(super) fn for_each_player(body: &[Effect], seen: &mut Seen) {
-    let before = seen.returned;
+    let (before, met) = (seen.returned, seen.refs.len());
     effects(body, seen);
     if seen.returned != before {
+        // The second pass meets the same references: each keeps one tag.
+        seen.refs.truncate(met);
         effects(body, seen);
     }
 }

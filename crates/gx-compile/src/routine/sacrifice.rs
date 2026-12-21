@@ -42,7 +42,7 @@
 //!
 //! Design: [02-ir-program-filters.md](../../../../docs/hld/02-ir-program-filters.md); module map row in [00-overview](../../../../docs/hld/00-overview.md#module-map).
 
-use super::{Compiled, Text, each_obj, filter_ref_regs, player, targets};
+use super::{Compiled, Text, each_obj, filter_ref_regs, player};
 use crate::filter::Refusal;
 use gx_ir::effect::{Body, Destination, Effect};
 use gx_ir::filter::{Filter, ObjRef, ObjSet, PlayerRef, PlayerSet, Prop, Relation, Zone};
@@ -488,7 +488,7 @@ impl ThisWay {
     /// The state for compiling `b`.
     pub(super) fn new(b: &Body) -> ThisWay {
         let ends = super::m1p::delayed::mask(b);
-        let (reads, lki_reads) = targets::this_way_mask(b);
+        let (reads, lki_reads) = super::asof::Plan::of(b).this_way();
         let props = prop_reads(b);
         ThisWay {
             reads,

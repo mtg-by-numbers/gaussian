@@ -48,8 +48,13 @@ group! {
     /// target's controller now (the caster), not the one it had when the spell
     /// began resolving (wrong, CR 608.2c, 608.2h).
     ControllerReadAfterControlChange,
+    /// The as-of pass reads a target the body moves as the op runs, with no
+    /// copy taken before the move, so a read after it sees the card the
+    /// target became (wrong, CR 608.2h).
+    MovedTargetReadAsTheOpRuns,
 }
 
+const MOVED_HOST: &str = "a-real-destroyed-equipment-is-read-as-it-was-last-attached";
 const EXILER: &str = "a-real-exile-spell-has-the-creatures-controller-manifest";
 const TWO: &str = "a-real-manifest-spell-takes-two-cards-one-at-a-time";
 const SURGE: &str = "a-real-manifest-spell-puts-its-counters-on-the-card-it-manifested";
@@ -113,6 +118,7 @@ pub const SCOPED: &[(M, &[&str], &[&str])] = &[
     (M::ExiledCastIgnoresFilter, &["608.2g"], &[PILOT_CAST]),
     (M::ExiledRestTopOfLibrary, &["608.2g"], &[PILOT_CAST]),
     (M::ControllerReadAfterControlChange, &["608.2h"], &[CONTROL_THEN_DRAW]),
+    (M::MovedTargetReadAsTheOpRuns, &["608.2h"], &[MOVED_HOST, EXILER]),
 ];
 
 pub const HOMES: &[(M, &str)] = &[
@@ -128,6 +134,7 @@ pub const HOMES: &[(M, &str)] = &[
     (M::ExiledCastIgnoresFilter, "gx-compile::routine::reveal_top"),
     (M::ExiledRestTopOfLibrary, "gx-compile::routine::mill_this_way"),
     (M::ControllerReadAfterControlChange, "gx-compile::routine::value"),
+    (M::MovedTargetReadAsTheOpRuns, "gx-compile::routine::asof"),
 ];
 
 /// The toggle name a wrong compile turns on in `gx_compile::toggle`.
@@ -145,5 +152,6 @@ pub const fn toggle(m: M) -> &'static str {
         M::ExiledCastIgnoresFilter => "exiled-cast-ignores-filter",
         M::ExiledRestTopOfLibrary => "exiled-rest-top-of-library",
         M::ControllerReadAfterControlChange => "controller-read-after-control-change",
+        M::MovedTargetReadAsTheOpRuns => "asof-moved-target-read-now",
     }
 }
