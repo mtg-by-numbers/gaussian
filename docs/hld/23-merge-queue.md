@@ -189,7 +189,9 @@ passes while the baseline is stale; without valgrind it skips locally, never in 
 report-only jobs sequentially (9-minute inner deadline each): `coverage`, `mutants` (over the last
 3 hours of changes), `advisories`, and `checkers` (`gx-template` relations, the `offers` dead-end
 check, and the Commander views check: one summary line each, a `NEW` line for any finding absent
-from the previous run's `checkers` artifact, and a counted `SKIP` when card data is missing).
+from the previous run's `checkers` artifact, and a counted `SKIP` when card data is missing). The
+checkers build in Cargo's `fast` profile (no fat LTO) and are the one part that fails: a missing
+binary or 0 steps ran turns the job and the run red (#6579); findings never do.
 
 **Monthly defect check (`defects.yml`).** On the 1st of each month, `tools/static/report.sh defects`
 (`tools/static/defects.py`) prints the defect rate of the last 30 days' merged pull requests by

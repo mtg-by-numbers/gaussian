@@ -162,6 +162,16 @@ class WorkflowRegressionTests(unittest.TestCase):
             self.assertGreaterEqual(fetch, 0, f"report.yml {name} has no card data step")
             self.assertLess(fetch, job.index(f"- name: {step}\n"), f"{name}: fetch comes before the run")
 
+    def test_report_checkers_that_run_nothing_turn_the_run_red(self):
+        """#6579: the checkers job printed ERROR for 8 runs and the run stayed green."""
+        job = job_block((WORKFLOWS / "report.yml").read_text(encoding="utf-8"), "checkers")
+        self.assertNotIn("continue-on-error", job)
+        for step, cmd in (("build", "checkers-build"), ("relations", "relations"), ("offers", "offers"),
+                          ("cmdr-table check", "cmdr-check"), ("summary", "checkers-summary")):
+            run = step_run_block(job, step)
+            self.assertIn(f"tools/static/report.sh {cmd}", run)
+            self.assertNotIn("||", run, f"{step}: a failure must fail the step")
+
     def test_pages_job_skips_a_cancelled_run(self):
         job = job_block(PAGES_YML.read_text(encoding="utf-8"), "pages")
         lines = job.splitlines()

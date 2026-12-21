@@ -620,6 +620,17 @@ STUB_BENCH = """#!/usr/bin/env bash
 if [ "$STUB_MODE" = skip ]; then echo "cmdr_table: SKIP: card data absent"; exit 0; fi
 echo "views: 10 decisions, chars equal a rebuild from zero at each"
 """
+# Stub `cargo build` for checkers-build: records its argv, then STUB_BUILD picks the outcome
+# (ok: writes the three binaries to STUB_BIN; fail: exit 101 with none; hang: sleeps past the deadline).
+STUB_BUILD_CARGO = """#!/usr/bin/env bash
+printf '%s\\n' "$@" >"$STUB_ARGS"
+case "$STUB_BUILD" in
+ok) for b in gx-template offers gx-bench; do printf '#!/bin/sh\\n' >"$STUB_BIN/$b"; chmod +x "$STUB_BIN/$b"; done
+    echo "    Finished fast profile" ;;
+fail) echo "error: could not compile gx-core" >&2; exit 101 ;;
+hang) exec sleep 30 ;;
+esac
+"""
 
 
 class ReportCheckers(unittest.TestCase):
@@ -640,7 +651,8 @@ class ReportCheckers(unittest.TestCase):
 
     def run_report(self, cmd="checkers", **extra):
         env = dict(os.environ, REPORT_NO_TOOLS="1", REPORT_NO_BUILD="1", REPORT_OUT=self.out,
-                   REPORT_BIN=self.bins, REPORT_PREV=self.prev, HOME=self.d, **extra)
+                   REPORT_BIN=self.bins, REPORT_PREV=self.prev, HOME=self.d, GITHUB_ACTIONS="")
+        env.update(extra)
         return subprocess.run(["bash", REPORT, cmd], env=env, capture_output=True, text=True, timeout=60)
 
     def test_findings_are_new_without_an_earlier_artifact(self):
@@ -670,16 +682,64 @@ class ReportCheckers(unittest.TestCase):
         self.assertIn("checker cmdr: SKIP", p.stdout)
         self.assertIn("checkers: 3 steps, 1 ran, 2 SKIP, 0 stopped, 0 not run", p.stdout)
 
-    def test_a_missing_binary_is_an_error_line_and_a_deadline_is_a_stop(self):
+    def test_a_missing_binary_fails_the_step_and_a_deadline_is_a_stop(self):
+        # #6579: a step that ran nothing exits 1 (it printed ERROR and went green 8 runs in a row).
         os.remove(os.path.join(self.bins, "gx-bench"))
         p = self.run_report()
-        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.returncode, 1, p.stdout)
         self.assertIn("checker cmdr: ERROR", p.stdout)
+        self.assertIn("checker cmdr: FAIL: no binary in", p.stdout)
+        self.assertIn("checkers: 3 steps, 2 ran, 0 SKIP, 0 stopped, 1 not run", p.stdout)
+        self.assertEqual(self.run_report("relations").returncode, 0)
+        self.assertEqual(self.run_report("cmdr-check").returncode, 1)
         slow = os.path.join(self.bins, "gx-template")
         with open(slow, "w", encoding="utf-8") as f:
             f.write("#!/usr/bin/env bash\nexec sleep 30\n")
         p = self.run_report("relations", RELATIONS_DEADLINE="1")
         self.assertIn("checker relations: STOPPED", p.stdout)
+        self.assertEqual(p.returncode, 0, p.stdout)
+
+    def test_zero_steps_ran_fails_the_summary(self):
+        p = self.run_report(REPORT_BIN=os.path.join(self.d, "empty"))
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("checkers: 3 steps, 0 ran, 0 SKIP, 0 stopped, 3 not run", p.stdout)
+        self.assertIn("checkers-summary: FAIL: 0 of 3 steps ran", p.stdout)
+        self.assertEqual(self.run_report("checkers-summary").returncode, 1)
+        # Findings alone never fail.
+        p = self.run_report()
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertEqual(self.run_report("checkers-summary").returncode, 0)
+
+    def build(self, mode, **extra):
+        cargo_bin = os.path.join(self.d, ".cargo", "bin")
+        os.makedirs(cargo_bin, exist_ok=True)
+        with open(os.path.join(cargo_bin, "cargo"), "w", encoding="utf-8") as f:
+            f.write(STUB_BUILD_CARGO)
+        os.chmod(os.path.join(cargo_bin, "cargo"), 0o755)
+        built = os.path.join(self.d, "fast")
+        os.makedirs(built, exist_ok=True)
+        args = os.path.join(self.d, "build-args.txt")
+        p = self.run_report("checkers-build", REPORT_NO_BUILD="", REPORT_BIN=built, STUB_BIN=built,
+                            STUB_BUILD=mode, STUB_ARGS=args, **extra)
+        return p, args
+
+    def test_the_build_makes_three_fast_binaries(self):
+        p, args = self.build("ok")
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertIn("checkers-build: 3 of 3 binaries in", p.stdout)
+        with open(args, encoding="utf-8") as f:
+            argv = f.read().split()
+        self.assertEqual(argv[:3], ["build", "--profile", "fast"])
+        self.assertNotIn("--release", argv)
+
+    def test_a_failed_or_stopped_build_fails(self):
+        p, _ = self.build("fail")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("checkers-build: FAIL: cargo exit 101; no gx-template offers gx-bench in", p.stdout)
+        self.assertIn("could not compile", p.stdout)
+        p, _ = self.build("hang", CHECKERS_BUILD_DEADLINE="1")
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("checkers-build: FAIL: stopped at the 1s deadline; no gx-template offers gx-bench", p.stdout)
 
 
 if __name__ == "__main__":
