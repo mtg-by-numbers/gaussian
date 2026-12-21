@@ -8,6 +8,8 @@
 
 gx_alloc::install!();
 
+use std::sync::OnceLock;
+
 use gx_front::census::Schema;
 use gx_front::fields;
 use gx_front::ir::effect::Effect;
@@ -42,25 +44,42 @@ fn replacements(card: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// The pinned release and every face of it, read once per test process.
+struct Pool {
+    rel: ogram::Release,
+    faces: Vec<ogram::FaceRec>,
+}
+
+/// The shared pool, or `None` with no release.
+fn pool() -> Option<&'static Pool> {
+    static POOL: OnceLock<Option<Pool>> = OnceLock::new();
+    POOL.get_or_init(|| {
+        let dir = ogram::default_dir()?;
+        let rel = ogram::Release::open(&dir).expect("the pinned release checks");
+        let mut faces = Vec::new();
+        rel.faces(|f, _| faces.push(f.clone())).expect("faces read");
+        Some(Pool { rel, faces })
+    })
+    .as_ref()
+}
+
 /// Runs `each` over the faces whose Oracle id starts with one of `prefixes`;
-/// false with no release. One pass over the release for all prefixes.
+/// false with no release. One pass over the shared faces for all prefixes.
 fn visit_many(prefixes: &[&str], mut each: impl FnMut(&str, &Schema, &ogram::FaceRec)) -> bool {
-    let Some(dir) = ogram::default_dir() else {
+    let Some(pool) = pool() else {
         println!("created_replacements: SKIP: {}", ogram::ABSENT);
         return false;
     };
-    let rel = ogram::Release::open(&dir).expect("the pinned release checks");
-    let schema = Schema::new(&rel.schema).expect("schema types");
+    let schema = Schema::new(&pool.rel.schema).expect("schema types");
     let mut seen = vec![0usize; prefixes.len()];
-    rel.faces(|f, _| {
+    for f in &pool.faces {
         for (i, prefix) in prefixes.iter().enumerate() {
             if f.oracle_id.starts_with(prefix) {
                 seen[i] += 1;
                 each(prefix, &schema, f);
             }
         }
-    })
-    .expect("faces read");
+    }
     for (prefix, count) in prefixes.iter().zip(seen) {
         assert!(count > 0, "{prefix} is in the release");
     }
